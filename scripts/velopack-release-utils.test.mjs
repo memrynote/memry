@@ -42,6 +42,7 @@ describe('release state', () => {
   it('creates an empty state for a draft tag', () => {
     assert.deepEqual(createReleaseState({ draftTag: 'vnext' }), {
       appVersion: null,
+      canary: false,
       completed: [],
       draftCreatedAt: null,
       draftTag: 'vnext',
@@ -71,6 +72,7 @@ describe('release state', () => {
 
     assert.deepEqual(state, {
       appVersion: '2026.508.1',
+      canary: false,
       completed: ['dispatch', 'build'],
       draftCreatedAt: null,
       draftTag: 'vnext',
@@ -214,6 +216,7 @@ describe('release state', () => {
 
     assert.deepEqual(next, {
       appVersion: null,
+      canary: false,
       completed: ['dispatch', 'build'],
       draftCreatedAt: null,
       draftTag: 'vnext',

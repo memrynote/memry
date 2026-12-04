@@ -7,6 +7,9 @@ import { extractErrorMessage } from '@/lib/ipc-error'
 import { useT } from '@memry/i18n/renderer'
 import { notesService } from '@/services/notes-service'
 import { flushAllPendingSaves } from '@/lib/save-registry'
+import { createLogger } from '@/lib/logger'
+
+const log = createLogger('ApplyTemplateToNoteDialog')
 
 interface ApplyTemplateToNoteDialogProps {
   noteId: string | null
@@ -56,17 +59,25 @@ function ApplyTemplateToNoteDialogActive({
         onClose()
         return
       }
-      // Typing not saved yet is the body the template meets, and is not saved over it after.
-      await flushAllPendingSaves()
-      const note = await notesService.get(noteId)
-      const hasContent = !!note?.content?.trim()
+      let hasContent: boolean
+      try {
+        // Typing not saved yet is the body the template meets, and is not saved over it after.
+        await flushAllPendingSaves()
+        const note = await notesService.get(noteId)
+        hasContent = !!note?.content?.trim()
+      } catch (err) {
+        log.warn('note read before apply failed', { noteId, templateId, err })
+        toast.error(extractErrorMessage(err, t('applyTemplateConfirm.failed')))
+        onClose()
+        return
+      }
       if (hasContent) {
         setPendingTemplateId(templateId)
       } else {
         await apply(templateId, 'full')
       }
     },
-    [noteId, apply, onClose]
+    [noteId, apply, onClose, t]
   )
 
   const pendingTemplateName = templates.find((tpl) => tpl.id === pendingTemplateId)?.name ?? ''

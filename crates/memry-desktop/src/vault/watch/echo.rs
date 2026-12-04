@@ -1,19 +1,21 @@
 //! The app's own writes must not come back as outside edits.
 //!
 //! A writer (12e's write-back, a rename, a delete) records what it is about to put on disk
-//! before it does. When the watcher sees that path it compares the file's hash with the
-//! recorded ones and drops the event on a match. A path keeps every write recorded and not yet
-//! seen (up to [`PENDING_PER_PATH`]): a second save recorded before the watcher looked at the
-//! first one's file must not turn that file into an outside edit (#4222). Seeing one write's
-//! bytes ends the writes recorded before it, which it replaced. There is no time window: a
-//! recorded entry stays until the file is seen with other content (an outside edit, which then
-//! passes and clears the entry) or until it is evicted, oldest first, past [`CAPACITY`]. An
-//! evicted entry costs one redundant event, which the consumer's own hash check settles.
-//!
-//! A file put back from outside to the bytes of an earlier app write still pending at its path
-//! (a revert within one debounce of the later save) is absorbed as that write: the watcher
-//! cannot tell the two apart by content, so the revert is not reported as an outside edit and
-//! the document keeps the later save's text.
+//! before it does, and a writer that knows when its bytes are in the file says so
+//! ([`EchoGuard::writing`]). When the watcher sees that path it takes a step
+//! ([`EchoGuard::reading`]) before it hashes the file, and drops the event when the file held
+//! bytes of the app's at some moment of the read: a write in flight, the last write that
+//! landed, or a write that a later one superseded after the read began (Electron's
+//! `app-writes.ts`, #5707). A path keeps every write recorded and not yet seen (up to
+//! [`PENDING_PER_PATH`]): a second save recorded before the watcher looked at the first one's
+//! file must not turn that file into an outside edit (#4222). A landed write supersedes every
+//! write recorded before it at its path, since writes of one note are serialized: those bytes,
+//! put back from outside right after the next save (a `git checkout`, an editor saving the
+//! buffer it loaded), are an edit. Seeing one write's bytes ends the writes recorded before it,
+//! which it replaced; any other bytes are an outside edit and end every write but one that
+//! landed after the read began. There is no time window: a recorded entry stays until then or
+//! until it is evicted, oldest first, past [`CAPACITY`]. An evicted entry costs one redundant
+//! event, which the consumer's own hash check settles.
 //!
 //! A folder the app moves away whole is one record for the folder and everything below it
 //! ([`EchoGuard::will_remove_tree`]): an entry-wise move (#2206) reports each entry's going, and
@@ -35,15 +37,58 @@ use std::sync::Mutex;
 pub const CAPACITY: usize = 4096;
 /// The writes of one path recorded and not yet seen; past it the oldest goes. Writes of one note
 /// are serialized, so more than a couple pending means the watcher fell far behind. A dropped
-/// write's bytes, seen later, are an outside edit to [`EchoGuard::absorbs_write`], which clears
-/// the path's whole record: that event and the echo of every write still pending there reach
-/// the consumer, whose hash check settles each one the row names.
+/// write's bytes, seen later, are an outside edit to [`EchoGuard::sighting`], which ends the
+/// path's record: that event and the echo of every write still pending there reach the
+/// consumer, whose hash check settles each one the row names.
 pub const PENDING_PER_PATH: usize = 16;
+
+/// What the bytes a read found at a path are to the app ([`EchoGuard::sighting`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Sighting {
+    /// The echo of a write of the app's.
+    Own,
+    /// An outside edit made after a write of other bytes landed: a change even when the bytes
+    /// are what the watcher saw before that write, which it never saw.
+    AfterOwn,
+    /// Bytes of no write of the app's recorded there.
+    Other,
+}
+
+/// When the watcher began to read a file ([`EchoGuard::reading`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Reading(u64);
+
+/// One write of the app's at a path. Steps order landings and reads, which often fall in one
+/// clock tick.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Write {
+    hash: String,
+    /// The step its bytes landed at, when its writer said so.
+    landed: Option<u64>,
+    /// The step a later write of the path landed at: a read begun after it no longer finds
+    /// these bytes in the file.
+    superseded: Option<u64>,
+}
+
+impl Write {
+    fn new(hash: &str) -> Self {
+        Self {
+            hash: hash.to_owned(),
+            landed: None,
+            superseded: None,
+        }
+    }
+
+    /// `observed` is these bytes, and they were in the file at some moment of `read`.
+    fn owns(&self, observed: &str, read: Reading) -> bool {
+        self.hash == observed && self.superseded.is_none_or(|at| at > read.0)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Expected {
-    /// The hashes of the app's writes not yet seen, oldest first; never empty.
-    Hashes(VecDeque<String>),
+    /// The app's writes not yet seen, oldest first; never empty.
+    Writes(VecDeque<Write>),
     Gone,
     /// The path and everything below it; `settled` once the mover saw it go.
     GoneTree {
@@ -66,9 +111,15 @@ impl Expected {
 struct State {
     order: VecDeque<String>,
     by_path: HashMap<String, Expected>,
+    step: u64,
 }
 
 impl State {
+    fn next_step(&mut self) -> u64 {
+        self.step += 1;
+        self.step
+    }
+
     fn put(&mut self, path: &str, what: Expected) {
         if self.by_path.insert(path.to_owned(), what).is_none() {
             self.order.push_back(path.to_owned());
@@ -87,6 +138,13 @@ impl State {
     }
 }
 
+fn push_bounded(writes: &mut VecDeque<Write>, write: Write) {
+    writes.push_back(write);
+    while writes.len() > PENDING_PER_PATH {
+        writes.pop_front();
+    }
+}
+
 #[derive(Default)]
 pub struct EchoGuard {
     state: Mutex<State>,
@@ -101,15 +159,79 @@ impl EchoGuard {
     /// before it and not yet seen stay recorded.
     pub fn will_write(&self, path: &str, hash: &str) {
         let mut state = self.lock();
-        if let Some(Expected::Hashes(hashes)) = state.by_path.get_mut(path) {
-            hashes.retain(|pending| pending != hash);
-            hashes.push_back(hash.to_owned());
-            while hashes.len() > PENDING_PER_PATH {
-                hashes.pop_front();
-            }
+        if let Some(Expected::Writes(writes)) = state.by_path.get_mut(path) {
+            writes.retain(|pending| pending.hash != hash);
+            push_bounded(writes, Write::new(hash));
             return;
         }
-        state.put(path, Expected::Hashes(VecDeque::from([hash.to_owned()])));
+        state.put(path, Expected::Writes(VecDeque::from([Write::new(hash)])));
+    }
+
+    /// The app writes bytes hashed `hash` to `path` with `write`: recorded before it as
+    /// [`Self::will_write`] does; landed once it succeeded, which supersedes the writes
+    /// recorded at `path` before it; ended when it failed and wrote nothing, leaving a write
+    /// another writer recorded at `path` meanwhile. The lock is not held across `write`.
+    pub fn writing<T, E>(
+        &self,
+        path: &str,
+        hash: &str,
+        write: impl FnOnce() -> Result<T, E>,
+    ) -> Result<T, E> {
+        self.will_write(path, hash);
+        let written = write();
+        match &written {
+            Ok(_) => self.landed(path, hash),
+            Err(_) => self.failed(path, hash),
+        }
+        written
+    }
+
+    /// The write of `hash` at `path` told by [`Self::writing`] did not happen: its record
+    /// goes, by hash, since the back record may be another writer's told during it.
+    fn failed(&self, path: &str, hash: &str) {
+        let mut state = self.lock();
+        let Some(Expected::Writes(writes)) = state.by_path.get_mut(path) else {
+            return;
+        };
+        if let Some(at) = (writes.iter()).rposition(|w| w.hash == hash && w.landed.is_none()) {
+            writes.remove(at);
+        }
+        if writes.is_empty() {
+            state.forget(path);
+        }
+    }
+
+    /// The write of `hash` at `path` is in the file. A record the watcher ended meanwhile comes
+    /// back: the bytes are the app's again. A removal recorded since keeps its record.
+    fn landed(&self, path: &str, hash: &str) {
+        let mut state = self.lock();
+        let step = state.next_step();
+        if !state.by_path.contains_key(path) {
+            let mut landed = Write::new(hash);
+            landed.landed = Some(step);
+            state.put(path, Expected::Writes(VecDeque::from([landed])));
+            return;
+        }
+        let Some(Expected::Writes(writes)) = state.by_path.get_mut(path) else {
+            return;
+        };
+        let at = match (writes.iter()).rposition(|w| w.hash == hash && w.landed.is_none()) {
+            Some(at) => at,
+            None => {
+                push_bounded(writes, Write::new(hash));
+                writes.len() - 1
+            }
+        };
+        for earlier in writes.range_mut(..at) {
+            earlier.superseded.get_or_insert(step);
+        }
+        writes[at].landed = Some(step);
+    }
+
+    /// The watcher is about to read a file it then gives [`Self::sighting`]: taken before
+    /// the read, so a write that lands during it still counts as the app's.
+    pub fn reading(&self) -> Reading {
+        Reading(self.lock().next_step())
     }
 
     /// The write told last with [`Self::will_write`] did not happen (a file was there first):
@@ -117,9 +239,9 @@ impl EchoGuard {
     /// Only right after that `will_write`: a write told for no record is [`Self::disown`]'s.
     pub fn cancel_write(&self, path: &str) {
         let mut state = self.lock();
-        if let Some(Expected::Hashes(hashes)) = state.by_path.get_mut(path) {
-            hashes.pop_back();
-            if hashes.is_empty() {
+        if let Some(Expected::Writes(writes)) = state.by_path.get_mut(path) {
+            writes.pop_back();
+            if writes.is_empty() {
                 state.forget(path);
             }
         }
@@ -129,9 +251,9 @@ impl EchoGuard {
     /// that hash is no longer the app's there. The other writes recorded stay.
     pub fn disown(&self, path: &str, hash: &str) {
         let mut state = self.lock();
-        if let Some(Expected::Hashes(hashes)) = state.by_path.get_mut(path) {
-            hashes.retain(|pending| pending != hash);
-            if hashes.is_empty() {
+        if let Some(Expected::Writes(writes)) = state.by_path.get_mut(path) {
+            writes.retain(|pending| pending.hash != hash);
+            if writes.is_empty() {
                 state.forget(path);
             }
         }
@@ -188,26 +310,35 @@ impl EchoGuard {
     /// The hash the app last recorded a write of at `path`, when one is recorded.
     pub fn expected_hash(&self, path: &str) -> Option<String> {
         match self.lock().by_path.get(path) {
-            Some(Expected::Hashes(hashes)) => hashes.back().cloned(),
+            Some(Expected::Writes(writes)) => writes.back().map(|write| write.hash.clone()),
             _ => None,
         }
     }
 
-    /// `path` was seen with `observed`. True when that is one of the app's own writes recorded
-    /// there: it stays recorded, with the writes after it, and those before it end, since it
-    /// replaced them. Any other content is an outside edit and clears the record. A removal's
-    /// record is [`Self::seen_file`]'s to end.
-    pub fn absorbs_write(&self, path: &str, observed: &str) -> bool {
+    /// `path` was seen with `observed` by the read begun at `read`. [`Sighting::Own`] when those
+    /// were bytes of the app's in the file at some moment of the read: that write stays
+    /// recorded, with the writes after it, and those before it end, since it replaced them. Any
+    /// other content is an outside edit and ends every write but one that landed after the read
+    /// began, which the file may hold now. A removal's record is [`Self::seen_file`]'s to end.
+    pub fn sighting(&self, path: &str, observed: &str, read: Reading) -> Sighting {
         let mut state = self.lock();
-        let Some(Expected::Hashes(hashes)) = state.by_path.get_mut(path) else {
-            return false;
+        let Some(Expected::Writes(writes)) = state.by_path.get_mut(path) else {
+            return Sighting::Other;
         };
-        if let Some(at) = hashes.iter().position(|hash| hash == observed) {
-            hashes.drain(..at);
-            return true;
+        if let Some(at) = writes.iter().position(|write| write.owns(observed, read)) {
+            writes.drain(..at);
+            return Sighting::Own;
         }
-        state.forget(path);
-        false
+        let after_own =
+            (writes.iter()).any(|write| write.landed.is_some() && write.hash != observed);
+        writes.retain(|write| write.landed.is_some_and(|at| at > read.0));
+        if writes.is_empty() {
+            state.forget(path);
+        }
+        match after_own {
+            true => Sighting::AfterOwn,
+            false => Sighting::Other,
+        }
     }
 
     /// The file at `path` was seen present. The app's removal of it is over if `there` (a look
@@ -281,217 +412,5 @@ impl EchoGuard {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn an_own_write_is_absorbed_until_the_content_differs() {
-        let echo = EchoGuard::default();
-        echo.will_write("a.md", "h1");
-        assert!(echo.absorbs_write("a.md", "h1"));
-        assert!(
-            echo.absorbs_write("a.md", "h1"),
-            "several events of one write"
-        );
-        assert!(!echo.absorbs_write("a.md", "h2"), "an outside edit passes");
-        assert!(!echo.absorbs_write("a.md", "h1"), "and clears the record");
-        assert!(
-            !echo.absorbs_write("b.md", "h1"),
-            "another path is never absorbed"
-        );
-    }
-
-    fn on_disk(path: &str) -> bool {
-        !path.ends_with("gone")
-    }
-
-    #[test]
-    fn an_own_removal_is_absorbed_and_a_recreated_file_is_not() {
-        let echo = EchoGuard::default();
-        echo.will_remove("a.md");
-        assert!(echo.absorbs_removal("a.md"));
-        echo.seen_file("a.md", on_disk);
-        assert!(
-            !echo.absorbs_write("a.md", "h"),
-            "back with content: an outside create"
-        );
-        assert!(!echo.absorbs_removal("a.md"));
-    }
-
-    #[test]
-    fn a_removal_record_is_spent_once_the_file_is_seen_back() {
-        let echo = EchoGuard::default();
-        echo.will_remove("a.pdf");
-        echo.seen_file("a.pdf", on_disk);
-        assert!(!echo.absorbs_removal("a.pdf"));
-        echo.will_write("a.md", "h");
-        echo.seen_file("a.md", on_disk);
-        assert!(
-            echo.absorbs_write("a.md", "h"),
-            "a write record is not touched"
-        );
-    }
-
-    /// The watcher looked, then the app removed the path: the look is stale, and the disk,
-    /// looked at again, says so.
-    #[test]
-    fn a_removal_outlives_a_look_that_the_disk_no_longer_bears_out() {
-        let echo = EchoGuard::default();
-        echo.will_remove("a.gone");
-        echo.seen_file("a.gone", on_disk);
-        echo.seen_folder("a.gone", on_disk);
-        assert!(!echo.absorbs_write("a.gone", "h"));
-        assert!(echo.absorbs_removal("a.gone"));
-    }
-
-    #[test]
-    fn a_folder_seen_ends_the_removals_below_it_that_are_back() {
-        let echo = EchoGuard::default();
-        for path in ["j/2025", "j/2025/Jan", "j/2025/Feb.gone", "j/20255", "j"] {
-            echo.will_remove(path);
-        }
-        echo.seen_folder("j/2025", on_disk);
-        let kept = [
-            ("j/2025", false),
-            ("j/2025/Jan", false),
-            ("j/2025/Feb.gone", true),
-            ("j/20255", true),
-            ("j", true),
-        ];
-        for (path, kept) in kept {
-            assert_eq!(echo.absorbs_removal(path), kept, "{path}");
-        }
-    }
-
-    #[test]
-    fn a_rescan_ends_every_removal_that_is_back() {
-        let echo = EchoGuard::default();
-        for path in ["j/2025", "j/2025/Jan", "a.md", "b.gone"] {
-            echo.will_remove(path);
-        }
-        echo.seen_all(on_disk);
-        let kept = [
-            ("j/2025", false),
-            ("j/2025/Jan", false),
-            ("a.md", false),
-            ("b.gone", true),
-        ];
-        for (path, kept) in kept {
-            assert_eq!(echo.absorbs_removal(path), kept, "{path}");
-        }
-    }
-
-    #[test]
-    fn a_tree_record_absorbs_everything_below_it_and_no_sighting_ends_it_mid_move() {
-        let echo = EchoGuard::default();
-        echo.will_remove_tree("Work");
-        for path in ["Work", "Work/Plan.md", "Work/Sub/Deep.md"] {
-            assert!(echo.absorbs_removal(path), "{path}");
-        }
-        assert!(!echo.absorbs_removal("Workshop/a.md"));
-        // The folder is still there while its entries leave: neither a rescan nor its sighting
-        // ends the record before the mover says it is gone.
-        echo.seen_all(on_disk);
-        echo.seen_folder("Work", on_disk);
-        echo.seen_file("Work", on_disk);
-        assert!(echo.absorbs_removal("Work/Plan.md"));
-
-        echo.removed_tree("Work");
-        echo.seen_folder("Work", on_disk);
-        assert!(!echo.absorbs_removal("Work/Plan.md"), "the folder is back");
-        assert!(!echo.absorbs_removal("Work"));
-    }
-
-    #[test]
-    fn a_narrowed_tree_record_keeps_only_what_is_still_gone() {
-        let echo = EchoGuard::default();
-        echo.will_remove_tree("Work");
-        echo.narrow_tree("Work", ["Work/Staged.md".to_owned()]);
-        assert!(echo.absorbs_removal("Work/Staged.md"));
-        assert!(!echo.absorbs_removal("Work/Plan.md"));
-        assert!(!echo.absorbs_removal("Work"));
-    }
-
-    #[test]
-    fn a_removal_that_fails_leaves_the_record_as_it_was() {
-        let echo = EchoGuard::default();
-        let failed = || Err::<(), _>(io::ErrorKind::Other.into());
-        assert!(echo.removing("a.md", failed).is_err());
-        assert!(!echo.absorbs_removal("a.md"));
-        echo.will_write("c.md", "h");
-        assert!(echo.removing("c.md", failed).is_err());
-        assert!(
-            echo.absorbs_write("c.md", "h"),
-            "the own write was forgotten"
-        );
-        echo.removing("b.md", || Ok(())).unwrap();
-        assert!(echo.absorbs_removal("b.md"));
-    }
-
-    #[test]
-    fn every_write_recorded_before_the_file_is_seen_is_absorbed_in_turn() {
-        let echo = EchoGuard::default();
-        echo.will_write("a.md", "h1");
-        echo.will_write("a.md", "h2");
-        assert!(echo.absorbs_write("a.md", "h1"), "the first save's file");
-        assert!(echo.absorbs_write("a.md", "h2"), "the second save's file");
-        assert!(
-            !echo.absorbs_write("a.md", "h1"),
-            "the first save's bytes back after the second's are an edit"
-        );
-    }
-
-    #[test]
-    fn a_cancelled_write_keeps_the_writes_recorded_before_it() {
-        let echo = EchoGuard::default();
-        echo.will_write("a.md", "h1");
-        echo.will_write("a.md", "h2");
-        echo.cancel_write("a.md");
-        assert_eq!(echo.expected_hash("a.md").as_deref(), Some("h1"));
-        echo.cancel_write("a.md");
-        assert!(!echo.absorbs_write("a.md", "h1"));
-    }
-
-    /// A write the app leaves for the watcher to report (`AppEdit`, a feed that did not take
-    /// the text) toggles back to an earlier save still pending: only that save's hash goes.
-    #[test]
-    fn a_disowned_write_ends_only_its_own_hash() {
-        let echo = EchoGuard::default();
-        echo.will_write("a.md", "h0");
-        echo.will_write("a.md", "h1");
-        echo.disown("a.md", "h0");
-        assert!(!echo.absorbs_write("a.md", "h0"), "the disowned bytes pass");
-        echo.will_write("a.md", "h0");
-        echo.will_write("a.md", "h1");
-        echo.disown("a.md", "h2");
-        assert!(echo.absorbs_write("a.md", "h0"), "a hash never recorded");
-        echo.disown("a.md", "h0");
-        assert!(echo.absorbs_write("a.md", "h1"), "a later save stays");
-        echo.disown("a.md", "h1");
-        assert_eq!(echo.expected_hash("a.md"), None);
-    }
-
-    #[test]
-    fn the_writes_pending_at_one_path_are_bounded() {
-        let echo = EchoGuard::default();
-        for n in 0..=PENDING_PER_PATH {
-            echo.will_write("a.md", &format!("h{n}"));
-        }
-        assert!(!echo.absorbs_write("a.md", "h0"), "the oldest went");
-        for n in 0..=PENDING_PER_PATH {
-            echo.will_write("a.md", &format!("h{n}"));
-        }
-        assert!(echo.absorbs_write("a.md", "h1"));
-    }
-
-    #[test]
-    fn the_record_is_bounded_and_drops_the_oldest() {
-        let echo = EchoGuard::default();
-        for n in 0..CAPACITY + 10 {
-            echo.will_write(&format!("{n}.md"), "h");
-        }
-        assert!(!echo.absorbs_write("0.md", "h"));
-        assert!(echo.absorbs_write(&format!("{}.md", CAPACITY + 9), "h"));
-        assert_eq!(echo.lock().by_path.len(), CAPACITY);
-    }
-}
+#[path = "echo_tests.rs"]
+mod tests;

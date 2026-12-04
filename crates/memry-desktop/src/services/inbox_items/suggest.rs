@@ -17,6 +17,7 @@ use memry_core::api::inbox_suggest::{
 use memry_core::api::note_files::NoteFiles;
 use memry_core::api::search::Search;
 use memry_core::domain::embedding_input::{EmbeddingTask, build_embedding_input};
+use memry_core::domain::inbox::note_folders::NoteFolderSignals;
 use memry_core::domain::inbox::suggest::{MIN_CONTENT_LENGTH, SIMILAR_NOTE_LIMIT, folder_of};
 use memry_core::domain::note_list::NoteSort;
 use serde::{Deserialize, Serialize};
@@ -89,6 +90,30 @@ impl From<InboxSuggestion> for FilingSuggestionView {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, specta::Type)]
 pub struct InboxSuggestionsResponse {
     pub suggestions: Vec<FilingSuggestionView>,
+}
+
+/// `FolderSuggestion` of `folder-view:get-folder-suggestions`.
+#[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
+pub struct FolderSuggestionView {
+    /// Folder path, `""` for the vault root.
+    pub path: String,
+    pub confidence: f64,
+    pub reason: String,
+}
+
+/// `GetFolderSuggestionsResponse`.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, specta::Type)]
+pub struct FolderSuggestionsResponse {
+    pub suggestions: Vec<FolderSuggestionView>,
+}
+
+/// The note a Move to folder suggestion is for, as `getNoteById` reads it.
+pub struct NoteToMove<'a> {
+    /// Vault-relative path of the note's file.
+    pub path: &'a str,
+    pub title: &'a str,
+    pub content: &'a str,
+    pub tags: &'a [String],
 }
 
 /// `inbox:track-suggestion`'s input, the renderer's object the preload spreads into Electron's
@@ -191,6 +216,38 @@ impl InboxItems {
             suggestions: or_empty("the ranking", answer)
                 .into_iter()
                 .map(FilingSuggestionView::from)
+                .collect(),
+        }
+    }
+
+    /// `getNoteFolderSuggestions` with local AI on: the folders to move `note` to, ranked by the
+    /// core over the same index signals as a capture's, its own folder left out.
+    pub fn note_folder_suggestions(
+        &self,
+        notes: &NoteFiles,
+        note: NoteToMove<'_>,
+        embed: impl FnOnce(&str) -> Option<Vec<f32>>,
+    ) -> FolderSuggestionsResponse {
+        let index = self.index_for(notes, note.title, Some(note.content), note.tags, embed);
+        let signals = NoteFolderSignals {
+            path: note.path.to_owned(),
+            content: build_embedding_input(
+                Some(note.title),
+                Some(note.content),
+                EmbeddingTask::Similarity,
+            ),
+            tags: note.tags.to_vec(),
+            index: index.into(),
+        };
+        let ranked = self.inbox.note_folder_suggestions(signals);
+        FolderSuggestionsResponse {
+            suggestions: or_empty("the folder ranking", ranked)
+                .into_iter()
+                .map(|s| FolderSuggestionView {
+                    path: s.path,
+                    confidence: s.confidence,
+                    reason: s.reason,
+                })
                 .collect(),
         }
     }

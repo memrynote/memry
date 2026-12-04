@@ -6,6 +6,9 @@
 //! **The stored payload is the template** (§13.2 rule 4), so [`get`] reads `sync_items` and not
 //! the `templates` projection: a field the projection does not keep still reaches the editor.
 //!
+//! **A name is 1 to [`NAME_MAX_UNITS`] UTF-16 units** on every local write ([`check_name`]),
+//! as Electron's `TemplateCreateSchema` and `TemplateUpdateSchema` (`z.string().min(1).max(200)`).
+//!
 //! **A name is unique on local writes only.** [`create`] and a rename through [`update`] refuse
 //! a name whose [`name_key`] (NFC, whitespace collapsed, case folded) a built-in or another
 //! listed template has ([`TemplateWriteError::NameTaken`]), as Electron's `assertNameFree`.
@@ -31,6 +34,9 @@ use super::template_admin::{self, BUILT_INS, BuiltIn, TemplateEdit, is_built_in}
 #[cfg(feature = "markdown")]
 use super::template_legacy;
 use super::templates::{self, ITEM_TYPE, NewTemplate};
+
+/// `TemplateCreateSchema.name.max(200)`, counted in UTF-16 units as zod counts it.
+pub const NAME_MAX_UNITS: usize = 200;
 
 /// One whole template (`Template` of `templates-api.ts`).
 #[derive(Debug, Clone, PartialEq)]
@@ -149,6 +155,19 @@ fn refuse_taken(
     Ok(())
 }
 
+/// `z.string().min(1).max(200)` on the name as given: a local create, rename or duplicate
+/// refuses any other. A numbered copy is checked before its number is added, as Electron's
+/// duplicate is (`availableTemplateName` runs after the IPC schema).
+pub fn check_name(name: &str) -> Result<(), StorageError> {
+    let units = name.encode_utf16().count();
+    if units == 0 || units > NAME_MAX_UNITS {
+        return Err(StorageError::Invalid {
+            what: format!("a template name is 1 to {NAME_MAX_UNITS} characters"),
+        });
+    }
+    Ok(())
+}
+
 /// `name` trimmed when no template has its name key, else the first free of `name 2`,
 /// `name 3`, ... (`uniqueTemplateName`).
 pub fn free_name(conn: &Connection, name: &str) -> Result<String, StorageError> {
@@ -178,8 +197,51 @@ fn require_custom(conn: &Connection, id: &str) -> Result<Template, StorageError>
     get(conn, id)?.ok_or_else(|| not_found(id))
 }
 
-/// Creates a template from `fields`; returns its id. A name another template has is refused.
+/// Creates a template from `fields`; returns its id. A name [`check_name`] refuses, or one
+/// another template has, is refused.
 pub fn create(
+    conn: &Connection,
+    fields: &TemplateFields,
+    device_id: &str,
+    now_ms: i64,
+) -> Result<String, TemplateWriteError> {
+    check_name(&fields.name)?;
+    insert(conn, fields, device_id, now_ms)
+}
+
+/// [`create`] under [`free_name`] of `fields.name`, which [`check_name`] checks before the
+/// number is added.
+pub fn create_numbered(
+    conn: &Connection,
+    fields: &TemplateFields,
+    device_id: &str,
+    now_ms: i64,
+) -> Result<String, TemplateWriteError> {
+    check_name(&fields.name)?;
+    let numbered = TemplateFields {
+        name: free_name(conn, &fields.name)?,
+        ..fields.clone()
+    };
+    insert(conn, &numbered, device_id, now_ms)
+}
+
+/// Copies the template `id` (a built-in included) under [`free_name`] of `name`, which
+/// [`check_name`] checks before the number is added (`duplicateTemplate`). Returns the new id.
+/// Not found when [`get`] has no `id`: a deleted, corrupt or unknown one.
+pub fn duplicate(
+    conn: &Connection,
+    id: &str,
+    name: &str,
+    device_id: &str,
+    now_ms: i64,
+) -> Result<String, StorageError> {
+    check_name(name)?;
+    get(conn, id)?.ok_or_else(|| not_found(id))?;
+    let name = free_name(conn, name)?;
+    template_admin::duplicate(conn, id, &name, device_id, now_ms)
+}
+
+fn insert(
     conn: &Connection,
     fields: &TemplateFields,
     device_id: &str,
@@ -222,10 +284,11 @@ pub fn update(
     now_ms: i64,
 ) -> Result<(), TemplateWriteError> {
     let current = require_custom(conn, id)?;
-    if let Some(name) = &edit.name
-        && name_key(name) != name_key(&current.name)
-    {
-        refuse_taken(conn, name, Some(id))?;
+    if let Some(name) = &edit.name {
+        check_name(name)?;
+        if name_key(name) != name_key(&current.name) {
+            refuse_taken(conn, name, Some(id))?;
+        }
     }
     Ok(template_admin::update(conn, id, edit, device_id, now_ms)?)
 }
@@ -299,19 +362,20 @@ impl TemplateStore {
             .call_blocking(|conn| Ok(create(conn, fields, &self.device_id, now_ms)))?
     }
 
-    /// [`create`] under [`free_name`] of `fields.name`, in one write.
+    /// [`create_numbered`], in one write.
     pub fn create_numbered(
         &self,
         fields: &TemplateFields,
         now_ms: i64,
     ) -> Result<String, TemplateWriteError> {
-        self.db.call_blocking(|conn| {
-            let numbered = TemplateFields {
-                name: free_name(conn, &fields.name)?,
-                ..fields.clone()
-            };
-            Ok(create(conn, &numbered, &self.device_id, now_ms))
-        })?
+        self.db
+            .call_blocking(|conn| Ok(create_numbered(conn, fields, &self.device_id, now_ms)))?
+    }
+
+    /// [`duplicate`], in one write.
+    pub fn duplicate(&self, id: &str, name: &str, now_ms: i64) -> Result<String, StorageError> {
+        self.db
+            .call_blocking(|conn| duplicate(conn, id, name, &self.device_id, now_ms))
     }
 
     pub fn update(

@@ -47,8 +47,8 @@ Best when you want privacy, no metering, and don't mind running an extra backgro
 
 ### Notes
 
-- Keys are stored locally in the vault's settings database, which is not encrypted. The desktop
-  app built on Tauri keeps them in your operating system's keychain on this device instead.
+- Keys are stored in your operating system's keychain on this device, never in the vault's files
+  or its settings database. See [Where Keys Live](#where-keys-live).
 - Keys are never sent to the memrynote sync server.
 - Each AI call hits OpenAI directly from your device.
 
@@ -98,15 +98,11 @@ Connect any service that speaks the OpenAI chat completions API, such as OpenRou
 - The model must support tool calling and JSON schema output. The inline menu edits through tool calls, and writing tools ask for structured answers. On OpenRouter, check the model's supported parameters for `tools` and `structured_outputs`.
 - Errors name the endpoint's host, for example "Your openrouter.ai API key was rejected".
 - Same key-storage and privacy properties as OpenAI. Requests go from your device to the endpoint you entered.
-- **Test Connection** starts the local bridge but does not call the endpoint. A wrong key shows up on the first AI request.
+- **Test Connection** asks the endpoint for its model list (`<Base URL>/models`) with your key, so a wrong URL or key fails the test. An endpoint that does not serve `/models` fails the test even when its chat requests work.
 
 ## Test Connection
 
-The button verifies:
-
-- The base URL is reachable
-- The API key authenticates (for OpenAI / Anthropic / Google Gemini)
-- The selected model exists and is accessible
+The button asks the provider for its model list (`<Base URL>/models`), sending your API key when the provider takes one. The test passes when the list comes back. It does not check the selected model: a model name the provider does not serve fails on the first AI request.
 
 A status indicator (green / yellow / red) shows the most recent test result.
 
@@ -114,16 +110,16 @@ A status indicator (green / yellow / red) shows the most recent test result.
 
 You can change provider at any time. Memory of past prompts is local — switching doesn't carry conversation state.
 
-memrynote keeps one local inline-AI bridge running for the active provider settings. Re-opening the editor or another window reuses that bridge when settings are unchanged; changing provider, model, base URL, or API key restarts it with the new configuration. Open notes pick up the change, including turning inline AI on, without restarting the app.
+memrynote runs no background AI server. Each inline AI request goes from the editor to the app's native process, which reads the current settings, adds your key, and sends the request to the provider. A change to provider, model, base URL, or API key applies to the next request. Open notes pick up the change, including turning inline AI on, without restarting the app.
 
 ## Where Keys Live
 
-API keys are stored in your operating system's keychain (Keychain on macOS, Credential Manager on Windows, Secret Service on Linux), one entry per vault. They:
+API keys are stored in your operating system's keychain (Keychain on macOS, Credential Manager on Windows, Secret Service on Linux), one entry per vault and provider. A custom endpoint's key belongs to its base URL. They:
 
 - Never appear in the vault's files, its settings database, or sync items
 - Are read only by the app's native process, which adds them to requests to the provider; the window that shows the settings sees a masked value
 
-After you move from an older version of memrynote, enter your API key again: the key the older version saved does not carry over. If the keychain is locked, the AI settings still open and save, and Ollama keeps working; saving a new key and testing a cloud provider wait until you unlock it.
+Your API key carries over from the Electron version of memrynote, which saved it in the vault's settings database. The first launch after the update moves those settings, and the first time the app reads them it moves the key into the keychain for the provider they select. The Electron version used one key for every provider, so after the move, switching to another provider asks for that provider's key. If Ollama was selected, the key belongs to no provider: enter it again after you choose a cloud provider. If the keychain is locked, the AI settings still open and save, and Ollama keeps working; saving a new key and testing a cloud provider wait until you unlock it.
 
 Rotating a key in the provider's dashboard requires updating it here too.
 
