@@ -48,32 +48,17 @@ const KNOWN_UNPORTED: Record<string, Record<string, string>> = {
     'window.api.onMainInvoke': 'lane MCP-RB',
     'window.api.respondToMainInvoke': 'lane MCP-RB'
   },
-  'components/settings/calendar-default-target-row.tsx': {
-    'calendarService.listProviderCalendars': '#6270',
-    'calendarService.setDefaultProviderCalendar': '#6270'
-  },
-  'components/settings/calendar-provider-sections.tsx': {
-    'calendarService.listProviders': '#6270'
-  },
-  'components/settings/generic-calendar-provider-panel.tsx': {
-    'calendarService.getProviderStatus': '#6270'
-  },
   'components/settings/ics-calendar-subscriptions.tsx': {
     'calendarService.updateIcsCalendar': 'lane calendar forwarder leftovers'
   },
   'components/settings/macos-calendar-provider-panel.tsx': {
     'calendarService.openOsCalendarSettings': 'lane calendar forwarder leftovers'
   },
-  'hooks/use-writable-calendars.ts': {
-    'window.api.calendar.listProviders': '#6270',
-    'window.api.calendar.listProviderCalendars': '#6270'
-  },
   'pages/settings/agent-providers-section.tsx': {
     'window.api.agent.getBackendStatuses': 'lane AGENT-CHAT-CMDS',
     'window.api.agent.clearMemory': 'no PR (#3545)'
   },
   'services/calendar-service.ts': {
-    'calendarService.getProviderStatus': '#6270',
     'calendarService.listGoogleCalendars': 'lane calendar forwarder leftovers',
     'calendarService.setDefaultGoogleCalendar': 'lane calendar forwarder leftovers'
   }
@@ -312,7 +297,7 @@ describe('ported surface without the not-ported shim', () => {
 
   it('finds the window.api reads and the forwarder calls', () => {
     expect(reads.filter((read) => read.read.startsWith('window.api')).length).toBeGreaterThan(50)
-    expect(forwarders).toBeGreaterThanOrEqual(4)
+    expect(forwarders).toBeGreaterThanOrEqual(3)
   })
 
   it('serves every read with no shim, or KNOWN_UNPORTED lists it', () => {
