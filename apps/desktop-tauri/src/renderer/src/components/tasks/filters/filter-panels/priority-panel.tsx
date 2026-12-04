@@ -21,7 +21,7 @@ const BackButton = ({ onClick }: { onClick: () => void }): React.JSX.Element => 
       aria-label={t('button.back')}
       className="shrink-0 p-0.5 -ms-0.5 text-text-tertiary"
     >
-      <ChevronLeft size={12} />
+      <ChevronLeft size={12} className="rtl:rotate-180" />
     </button>
   )
 }
