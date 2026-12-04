@@ -658,7 +658,16 @@ export const TreeNodeTrigger = ({
       const visibleNodes = getVisibleNodes()
       const currentIndex = visibleNodes.indexOf(nodeId)
 
-      switch (e.key) {
+      // Nesting mirrors in RTL, so the step-in and step-out arrows do too.
+      const rtl = getComputedStyle(e.currentTarget).direction === 'rtl'
+      const key =
+        rtl && e.key === 'ArrowLeft'
+          ? 'ArrowRight'
+          : rtl && e.key === 'ArrowRight'
+            ? 'ArrowLeft'
+            : e.key
+
+      switch (key) {
         case 'ArrowDown': {
           e.preventDefault()
           const nextIndex = currentIndex + 1

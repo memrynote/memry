@@ -67,4 +67,12 @@ pub struct PullReport {
     /// cover an id here, and ids of a non-envelope answer count in
     /// `dropped_pages` instead. The feed pull never sets it.
     pub uncovered: usize,
+    /// Ids a pull by id asked for that the answer listed in `blobMissing`
+    /// (§5.12.4): the server holds a live row whose payload is lost, which is
+    /// never a delete. `uncovered` still counts them.
+    pub blob_missing: usize,
+    /// Ids a pull by id asked for that no decoded item covers and a purged
+    /// tombstone entry names (§5.12.3): the server deleted the item and shed
+    /// its tombstone. Only [`super::PullLoop::fetch_ids`] sets it.
+    pub marked: usize,
 }

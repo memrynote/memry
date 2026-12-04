@@ -1134,7 +1134,9 @@
     },
     "toast": {
       "createFailed": "無法建立範本",
-      "saveFailed": "無法儲存範本"
+      "saveFailed": "無法儲存範本",
+      "duplicateFailed": "無法複製範本",
+      "deleteFailed": "無法刪除範本"
     }
   },
   "reminders": {
@@ -1225,7 +1227,8 @@
       "cancel": "取消",
       "namePlaceholder": "days_until_due",
       "expressionPlaceholder": "dateDiff(due_date, today(), \"days\")",
-      "usingNoteTitle": "使用筆記：「{title}」"
+      "usingNoteTitle": "使用筆記：「{title}」",
+      "functionHelp": "公式函數"
     },
     "componentsFolderViewGroupBySelector": {
       "clearGrouping": "取消分組",

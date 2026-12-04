@@ -58,9 +58,13 @@
 //! its file alone. A crash after the keychain delete leaves the marker: the next read reports the
 //! key missing instead of minting one.
 //!
-//! **Public half.** Every read that serves the key also leaves its public half in
-//! `<profile>/device-id.pub` ([`super::device_public`]), for the command line, which never reads
-//! the keychain; a delete removes it first.
+//! **Public half.** Every read that serves the key, and every `set` or adopt that writes one,
+//! leaves its public half in `<profile>/device-id.pub` ([`super::device_public`]), for the command
+//! line, which never reads the keychain; a delete removes it first. All of these hold the work
+//! lock, so a delete is never followed by a late write of the key it removed, and a new key
+//! replaces the file before the next read. A cached read publishes only when the lock is free and
+//! the cache still holds its key: it never waits, and the holder of the lock writes or removes the
+//! file itself (or, for [`DeviceIdentityStore::adoptable`], the next read does).
 //!
 //! The first read of a launch waits for the keychain (at most its 5 s deadline, then `Locked`),
 //! and that read happens before the first paint (`startup_state` reads the general settings).
@@ -69,7 +73,7 @@ use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, TryLockError};
 
 use memry_core::api::errors::SecureStoreError;
 use memry_core::seams::secure_store::{SecureStore, SecureStoreKey};
@@ -350,21 +354,44 @@ impl DeviceIdentityStore {
         lock(&self.cache).clone()
     }
 
-    /// The key a read serves: the cache, else the keychain or the file.
+    /// The key a read serves: the cache, else the keychain or the file. Its public half is left
+    /// in `device-id.pub` (module doc, **Public half**).
     fn serve(&self) -> Result<Option<Key>, SecureStoreError> {
         if let Some(known) = self.cached() {
+            self.republish(&known);
             return Ok(Some(known));
         }
         let _work = lock(&self.work);
         if let Some(known) = self.cached() {
+            self.leave_public(&known);
             return Ok(Some(known));
         }
-        Ok(self.read()?.map(|(key, in_keychain)| {
-            if in_keychain {
-                self.remember(Some(key.clone()));
-            }
-            key
-        }))
+        let Some((key, in_keychain)) = self.read()? else {
+            return Ok(None);
+        };
+        if in_keychain {
+            self.remember(Some(key.clone()));
+        }
+        self.leave_public(&key);
+        Ok(Some(key))
+    }
+
+    /// Under the work lock only, so no delete runs between the caller's key and the write.
+    fn leave_public(&self, key: &Key) {
+        publish(&self.dir, key, &self.public_warned);
+    }
+
+    /// A cached read's publish: skipped while the work lock is held, and when a `set` or delete
+    /// replaced the cache since `key` was read.
+    fn republish(&self, key: &Key) {
+        let _work = match self.work.try_lock() {
+            Ok(guard) => guard,
+            Err(TryLockError::Poisoned(poisoned)) => poisoned.into_inner(),
+            Err(TryLockError::WouldBlock) => return,
+        };
+        if self.cached().as_ref() == Some(key) {
+            self.leave_public(key);
+        }
     }
 
     fn remember(&self, key: Option<Key>) {
@@ -408,6 +435,7 @@ impl DeviceIdentityStore {
         let _work = lock(&self.work);
         if self.adoption(&key)? == Adoption::AlreadyHeld {
             self.settle(&key);
+            self.leave_public(&key);
             self.remember(Some(key));
             return Ok(Adoption::AlreadyHeld);
         }
@@ -421,6 +449,7 @@ impl DeviceIdentityStore {
             }
         }
         self.mark()?;
+        self.leave_public(&key);
         self.remember(Some(key));
         Ok(Adoption::Adopted)
     }
@@ -431,11 +460,7 @@ impl SecureStore for DeviceIdentityStore {
         if key != DSK {
             return self.keyring.get(key);
         }
-        let served = self.serve()?;
-        if let Some(key) = &served {
-            publish(&self.dir, key, &self.public_warned);
-        }
-        Ok(served.map(|key| key.to_vec()))
+        Ok(self.serve()?.map(|key| key.to_vec()))
     }
 
     fn set(&self, key: SecureStoreKey, value: Vec<u8>) -> Result<(), SecureStoreError> {
@@ -449,6 +474,7 @@ impl SecureStore for DeviceIdentityStore {
                 if let Err(error) = self.mark() {
                     tracing::warn!(scope = "DeviceIdentity", "{error}");
                 }
+                self.leave_public(&value);
                 self.remember(Some(value));
                 Ok(())
             }
@@ -466,7 +492,9 @@ impl SecureStore for DeviceIdentityStore {
                         "the device key could not be written: {}",
                         error.source
                     ))
-                })
+                })?;
+                self.leave_public(&value);
+                Ok(())
             }
             Err(error) => Err(error),
         }

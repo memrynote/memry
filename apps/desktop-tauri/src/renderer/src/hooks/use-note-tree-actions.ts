@@ -1083,7 +1083,11 @@ export function useNoteTreeActions(deps: NoteTreeActionsDeps) {
       if (!paths) return false
 
       try {
-        await notesService.reorder(parentPath, paths)
+        const reordered = await notesService.reorder(parentPath, paths)
+        if (!reordered.success) {
+          toast.error(reordered.error ?? getI18n().getFixedT(null, 'errors')('note.reorderFailed'))
+          return false
+        }
         const result = await notesService.getAllPositions()
         if (result.success) {
           deps.setNotePositions(result.positions)

@@ -92,7 +92,14 @@
     },
     "groups": {
       "vaultRoot": "جذر الخزنة",
-      "noNote": "بلا ملاحظة"
+      "noNote": "بلا ملاحظة",
+      "thisWeek": "هذا الأسبوع",
+      "later": "لاحقًا",
+      "noDueDate": "بلا تاريخ استحقاق",
+      "noProject": "بلا مشروع",
+      "yesterday": "أمس",
+      "earlier": "أقدم",
+      "uncategorized": "غير مصنفة"
     },
     "dueDate": {
       "any": "أي تاريخ استحقاق",
@@ -291,7 +298,8 @@
         "title": "لا شيء مجدول",
         "subtitle": "اسحب المهام إلى هنا لإعادة جدولتها"
       }
-    }
+    },
+    "columnRegion": "عمود {title}، {count, plural, zero {لا توجد مهام} one {مهمة واحدة} two {مهمتان} few {# مهام} many {# مهمة} other {# مهمة}}"
   },
   "toasts": {
     "projectUpdated": "تم تحديث المشروع",
@@ -452,7 +460,10 @@
       "removeDate": "إزالة التاريخ",
       "clearTime": "مسح الوقت",
       "addTime": "إضافة وقت",
-      "time": "الوقت"
+      "time": "الوقت",
+      "today": "اليوم",
+      "tomorrow": "غدًا",
+      "nextWeek": "الأسبوع القادم"
     },
     "componentsTasksDeleteProjectDialog": {
       "delete": "حذف \"",
