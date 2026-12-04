@@ -2,7 +2,8 @@ name: Paths changed
 description: >-
   Say whether a pull request or merge group changes a file the calling workflow protects. This
   replaces a workflow-level `paths` / `paths-ignore` filter on `pull_request` and filters
-  `merge_group` runs by their commit range (`merge_group.base_sha..merge_group.head_sha`): a
+  `merge_group` runs by the group's whole diff, from the merge base of `merge_group.head_sha` with
+  the base branch tip to the head (group-base.sh), never the event's `base_sha`: a
   filtered workflow never runs, so a required gate job never reports. Detected in a job, the
   workflow always runs and the gate always reports. Every other event (push, dispatch, schedule)
   outputs true (pushes keep their own filters). A rename counts both its paths. If the file list
@@ -31,7 +32,7 @@ runs:
         EVENT: ${{ github.event_name }}
         REPO: ${{ github.repository }}
         PR_NUMBER: ${{ github.event.pull_request.number }}
-        MQ_BASE_SHA: ${{ github.event.merge_group.base_sha }}
+        MQ_BASE_REF: ${{ github.event.merge_group.base_ref }}
         MQ_HEAD_SHA: ${{ github.event.merge_group.head_sha }}
         INCLUDE: ${{ inputs.include }}
         EXCLUDE: ${{ inputs.exclude }}
