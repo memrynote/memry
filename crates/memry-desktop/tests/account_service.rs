@@ -351,6 +351,30 @@ async fn a_known_device_signs_back_in_without_the_phrase_and_records_its_server_
 }
 
 #[tokio::test]
+async fn the_readwise_claim_names_this_device_by_the_name_it_registered_with() {
+    let f = fixture(Keychain::holding_keys(Some(MASTER)));
+    assert_eq!(
+        f.service.device_name(),
+        None,
+        "no registered device, no name"
+    );
+    f.answer_recovery_info(MASTER);
+    f.answer_registration("server-device-1");
+
+    f.verify(known()).await.unwrap();
+
+    let registered = f
+        .script
+        .requests()
+        .into_iter()
+        .find(|(method, path, _)| method == "POST" && path.ends_with("/auth/devices"))
+        .map(|(_, _, body)| body["name"].as_str().unwrap().to_owned())
+        .expect("the registration request");
+    assert!(!registered.is_empty());
+    assert_eq!(f.service.device_name(), Some(registered));
+}
+
+#[tokio::test]
 async fn a_device_without_its_master_key_is_asked_for_the_phrase() {
     let f = fixture(Keychain::holding_keys(None));
     let verified = f.verify(known()).await.unwrap();

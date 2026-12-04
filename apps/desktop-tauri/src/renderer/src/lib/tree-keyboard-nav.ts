@@ -46,12 +46,23 @@ function findParentIndex(rows: TreeNavRow[], index: number): number {
  * reachable from an empty selection. Returns null when the key does nothing —
  * Right on a note, Left at the root — and the caller should leave the event
  * alone so the surrounding scroll container keeps its default behaviour.
+ *
+ * In RTL the chevrons and the nesting run leftward, so Left opens and Right
+ * closes: the horizontal arrows swap before they resolve.
  */
 export function resolveTreeNavIntent(
   rows: TreeNavRow[],
   currentId: string | null,
-  key: string
+  physicalKey: string,
+  dir: 'ltr' | 'rtl' = 'ltr'
 ): TreeNavIntent | null {
+  const key =
+    dir === 'rtl' && physicalKey === 'ArrowLeft'
+      ? 'ArrowRight'
+      : dir === 'rtl' && physicalKey === 'ArrowRight'
+        ? 'ArrowLeft'
+        : physicalKey
+
   if (rows.length === 0) return null
 
   const currentIndex = currentId ? rows.findIndex((row) => row.id === currentId) : -1

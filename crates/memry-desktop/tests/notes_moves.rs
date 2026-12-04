@@ -22,6 +22,8 @@ use memry_desktop::notes::moves::MoveTo;
 use memry_desktop::notes::service::NotesService;
 use memry_desktop::vault::activity::ActivityFilter;
 use memry_desktop::vault::consumer::{Applied, ChangeSource, MoveKind};
+use memry_desktop::vault::hash::content_hash;
+use memry_desktop::vault::watch::echo::Sighting;
 use vault_env::{Env, QUIET, env, indexed};
 
 /// An open vault with its first walk done, the notes service over its tier, and its store.
@@ -644,4 +646,35 @@ fn a_moved_note_s_refs_the_document_did_not_take_are_written_for_the_watcher() {
         matches!(fact, Applied::Changed { note_id, source: ChangeSource::Watcher, .. }
             if *note_id == made.id)
     });
+}
+
+/// What the watcher makes of bytes from outside read at `rel` now: [`Sighting::AfterOwn`] once
+/// the app's write there landed, which `watch/present.rs` reports even when the bytes are what
+/// it last saw there, so a revert to them is not taken for no change.
+fn outside_after_app_write(e: &Env, rel: &str) -> Sighting {
+    let echo = e.tier.echo();
+    echo.sighting(rel, &content_hash("put back from outside"), echo.reading())
+}
+
+/// The create's own write lands: a revert from outside after it is reported (#5707).
+#[test]
+fn a_created_note_file_is_a_landed_app_write() {
+    let (e, notes, _) = opened();
+    let open = e.session.current().unwrap();
+    let made = notes.create(&open, note("Plan", "work")).unwrap();
+    assert_eq!(outside_after_app_write(&e, &made.path), Sighting::AfterOwn);
+}
+
+/// The move's write of the new name lands: a revert from outside after it is reported (#5707).
+#[test]
+fn a_moved_note_file_is_a_landed_app_write() {
+    let (e, notes, _) = opened();
+    let open = e.session.current().unwrap();
+    let made = notes.create(&open, note("Plan", "work")).unwrap();
+    let renamed = notes.rename(&open, &made.id, "Roadmap").unwrap();
+    assert_eq!(renamed.path, "work/Roadmap.md");
+    assert_eq!(
+        outside_after_app_write(&e, &renamed.path),
+        Sighting::AfterOwn
+    );
 }

@@ -428,6 +428,78 @@ fn attachment_paths_outside_the_vault_are_dropped() {
     );
 }
 
+/// The binary rows old Windows builds made of pasted attachments (#5607), under the root
+/// `attachments` folder with either separator and one retyped to markdown (#5412), keep their
+/// record but get no `note_files` row, so they are never listed and deleting one never unlinks
+/// the host note's embed. A nested `attachments` folder and a look-alike folder are the user's
+/// (#3161) and keep theirs.
+#[test]
+fn attachment_store_rows_import_with_no_file_row() {
+    let vault = Vault::new();
+    let conn = vault.data_conn();
+    let notes = [
+        (NOTE, "Host.md", "markdown"),
+        (
+            "stray-png001",
+            "attachments/-0QKFMSbJ-18/1a2b-pasted.png",
+            "image",
+        ),
+        (
+            "stray-pdf001",
+            r"attachments\-0QKFMSbJ-18\3c4d-scan.pdf",
+            "pdf",
+        ),
+        (
+            "stray-retype",
+            "attachments/-0QKFMSbJ-18/5e6f-old.png",
+            "markdown",
+        ),
+        ("nested-png01", "Projects/attachments/diagram.png", "image"),
+        ("lookalike-01", "attachments-old/photo.jpg", "image"),
+    ];
+    for (id, path, file_type) in notes {
+        electron_db::seed(
+            &conn,
+            "note_metadata",
+            &[
+                ("id", text(id)),
+                ("path", text(path)),
+                ("title", text(id)),
+                ("file_type", text(file_type)),
+                ("local_only", Value::Integer(0)),
+                ("clock", text(r#"{"dev-A":1}"#)),
+                ("synced_at", text("2026-01-04T00:00:00.000Z")),
+                ("created_at", text("2026-01-02T03:04:05.000Z")),
+                ("modified_at", text("2026-01-03T03:04:05.000Z")),
+            ],
+        );
+    }
+    drop(conn);
+    std::fs::write(vault.root.join("Host.md"), "![](attachments/x.png)\n").unwrap();
+
+    let report = import(&vault);
+
+    let core = installed(&vault);
+    let filed = rows(&core, "SELECT note_id, path FROM note_files ORDER BY path");
+    assert_eq!(
+        filed,
+        [
+            [NOTE, "Host.md"],
+            ["nested-png01", "Projects/attachments/diagram.png"],
+            ["lookalike-01", "attachments-old/photo.jpg"],
+        ]
+        .map(|row| row.map(text).to_vec())
+    );
+    let records = rows(
+        &core,
+        "SELECT item_id FROM sync_items WHERE item_type = 'note' ORDER BY item_id",
+    );
+    let mut ids = notes.map(|(id, _, _)| id);
+    ids.sort_unstable();
+    assert_eq!(records, ids.map(|id| vec![text(id)]));
+    assert_eq!(report.notices.get("attachmentStoreRows"), Some(&3));
+}
+
 /// A count that is no integer is no row Electron wrote: the run stops before anything installs.
 #[test]
 fn an_attachment_row_of_the_wrong_type_fails_the_import() {

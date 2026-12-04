@@ -92,7 +92,14 @@
     },
     "groups": {
       "vaultRoot": "Raíz de la bóveda",
-      "noNote": "Sin nota"
+      "noNote": "Sin nota",
+      "thisWeek": "Esta semana",
+      "later": "Más tarde",
+      "noDueDate": "Sin fecha de vencimiento",
+      "noProject": "Sin proyecto",
+      "yesterday": "Ayer",
+      "earlier": "Anteriores",
+      "uncategorized": "Sin categoría"
     },
     "dueDate": {
       "any": "Cualquier fecha de vencimiento",
@@ -291,7 +298,8 @@
         "title": "Nada programado",
         "subtitle": "Arrastra tareas aquí para reprogramarlas"
       }
-    }
+    },
+    "columnRegion": "Columna {title}, {count, plural, one {# tarea} other {# tareas}}"
   },
   "toasts": {
     "projectUpdated": "Proyecto actualizado",
@@ -452,7 +460,10 @@
       "removeDate": "Quitar fecha",
       "clearTime": "Quitar hora",
       "addTime": "Añadir hora",
-      "time": "Hora"
+      "time": "Hora",
+      "today": "Hoy",
+      "tomorrow": "Mañana",
+      "nextWeek": "La próxima semana"
     },
     "componentsTasksDeleteProjectDialog": {
       "delete": "¿Eliminar \"",

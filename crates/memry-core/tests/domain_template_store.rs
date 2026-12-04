@@ -12,6 +12,7 @@
 //! | a local create or rename refuses a name another template has | unique names, built-ins included      |
 //! | a duplicate name already stored stays and stays editable     | only a real rename is checked         |
 //! | a numbered create takes the next free name                   | preset templates                      |
+//! | a duplicate of a deleted or unknown id is not found          | `NOT_FOUND` in `duplicateTemplate`    |
 
 use memry_core::api::errors::StorageError;
 use memry_core::domain::reads;
@@ -413,4 +414,70 @@ fn a_numbered_create_takes_the_next_free_name() {
         ])
     });
     assert_eq!(names, ["Person 3", "Company", "blank note 2"]);
+}
+
+#[test]
+fn a_duplicate_checks_the_name_then_takes_the_next_free_one() {
+    let db = open("duplicate");
+    let (copy, built_in_copy) = run(&db, |conn| {
+        let person = template_store::create(conn, &fields("Person"), DEVICE, NOW)?;
+        let copy = template_store::duplicate(conn, &person, " person ", DEVICE, NOW + 1)?;
+        let built_in_copy =
+            template_store::duplicate(conn, "blank", "Blank Note", DEVICE, NOW + 2)?;
+        Ok((payload(conn, &copy), payload(conn, &built_in_copy)))
+    });
+    assert_eq!(copy["name"], "person 2");
+    assert_eq!(
+        copy["properties"],
+        json!([stage()]),
+        "the copy keeps the source's fields"
+    );
+    assert_eq!(
+        built_in_copy["name"], "Blank Note 2",
+        "a built-in's name counts"
+    );
+    for name in [String::new(), "x".repeat(201)] {
+        let refused = db
+            .call_blocking(move |conn| template_store::duplicate(conn, "blank", &name, DEVICE, NOW))
+            .expect_err("a name outside 1 to 200 units");
+        assert!(
+            matches!(refused, StorageError::Invalid { .. }),
+            "{refused:?}"
+        );
+    }
+}
+
+#[test]
+fn a_duplicate_of_a_deleted_or_unknown_template_is_not_found_and_writes_nothing() {
+    let db = open("duplicate-gone");
+    let gone = run(&db, |conn| {
+        let id = template_store::create(conn, &fields("Gone"), DEVICE, NOW)?;
+        template_store::delete(conn, &id, DEVICE, NOW + 1)?;
+        Ok(id)
+    });
+    let before = run(&db, |conn| Ok(reads::templates(conn)?.len()));
+    for id in [gone, "never-was".to_owned()] {
+        let refused = db
+            .call_blocking(move |conn| {
+                template_store::duplicate(conn, &id, "Copy", DEVICE, NOW + 2)
+            })
+            .expect_err("no live source");
+        assert!(
+            matches!(refused, StorageError::NotFound { .. }),
+            "{refused:?}"
+        );
+    }
+    let stored: i64 = db
+        .call_blocking(|conn| {
+            Ok(conn
+                .query_row(
+                    "SELECT count(*) FROM sync_items WHERE item_type = 'template'",
+                    [],
+                    |row| row.get(0),
+                )
+                .expect("count"))
+        })
+        .expect("a database call");
+    assert_eq!(stored, 1, "only the deleted source is stored");
+    assert_eq!(run(&db, |conn| Ok(reads::templates(conn)?.len())), before);
 }

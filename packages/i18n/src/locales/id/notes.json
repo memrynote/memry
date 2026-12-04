@@ -912,6 +912,8 @@
     "namePlaceholder": "Nama properti",
     "nameAria": "Nama properti",
     "typeSection": "Jenis",
+    "existingSection": "Properti yang ada",
+    "existingUsage": "{type} · di {count, plural, other {# catatan}}",
     "empty": "Kosong",
     "dragAria": "Seret untuk menyusun ulang properti",
     "editName": "Edit nama properti",
@@ -1132,7 +1134,9 @@
     },
     "toast": {
       "createFailed": "Gagal membuat templat",
-      "saveFailed": "Gagal menyimpan templat"
+      "saveFailed": "Gagal menyimpan templat",
+      "duplicateFailed": "Gagal menduplikasi templat",
+      "deleteFailed": "Gagal menghapus templat"
     }
   },
   "reminders": {
@@ -1223,7 +1227,8 @@
       "cancel": "Batal",
       "namePlaceholder": "hari_menuju_tenggat",
       "expressionPlaceholder": "dateDiff(due_date, today(), \"days\")",
-      "usingNoteTitle": "Menggunakan catatan: “{title}”"
+      "usingNoteTitle": "Menggunakan catatan: “{title}”",
+      "functionHelp": "Fungsi rumus"
     },
     "componentsFolderViewGroupBySelector": {
       "clearGrouping": "Hapus pengelompokan",

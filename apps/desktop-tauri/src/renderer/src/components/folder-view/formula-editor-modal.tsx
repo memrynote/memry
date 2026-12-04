@@ -404,7 +404,14 @@ export function FormulaEditorModal({
               <TooltipProvider>
                 <Tooltip>
                   <TooltipTrigger asChild>
-                    <Button variant="ghost" size="icon" className="h-6 w-6">
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-6 w-6"
+                      aria-label={tPhaseF(
+                        'phaseF.componentsFolderViewFormulaEditorModal.functionHelp'
+                      )}
+                    >
                       <HelpCircle className="h-4 w-4" />
                     </Button>
                   </TooltipTrigger>
