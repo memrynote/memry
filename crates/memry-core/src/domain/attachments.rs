@@ -372,7 +372,8 @@ pub(crate) fn url_file_name(url: &str) -> Option<String> {
 /// device resolves still names it (`in_use`). Two on either side is `Ambiguous`, anything else
 /// `Unknown`. An unnamed row of this note, or a body this device lacks, keeps
 /// the block `Unknown`: either could hide the real file, and a wrong binding
-/// persists and lets a block removal detach a sibling's bytes.
+/// persists and lets a block removal detach a sibling's bytes. The body is
+/// read once per note between writes, however many urls ask (#6703).
 pub fn resolve_for_block(
     conn: &Connection,
     note_id: &str,
@@ -401,7 +402,8 @@ pub fn resolve_for_block(
     if matches.is_empty()
         && let Some(prefix) = stored_prefix(&wanted)
         && rows.iter().all(|row| row.filename.is_some())
-        && let Some(next) = crate::domain::notes::read_body_attachment_names(conn, note_id)?
+        && let Some(next) =
+            crate::domain::attachment_body_names::body_attachment_names(conn, note_id)?
         && next.in_folder.contains(&wanted)
     {
         let previous: HashSet<String> = rows
