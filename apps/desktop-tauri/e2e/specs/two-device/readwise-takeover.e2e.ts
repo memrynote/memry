@@ -79,10 +79,17 @@ function library(extra = false): StubBook[] {
 /** Each device's Readwise, by the token it sends. */
 const accounts = new Map<string, { books: StubBook[]; requests: string[] }>()
 
+/**
+ * Every request, known token or not, as Electron's stub logged every readwise.io request in its
+ * process. A device that dropped its token sends none, so a tokenless request shows up only here.
+ */
+const allRequests: { token: string | undefined; path: string }[] = []
+
 /** Electron's stub as a server: `/api/v2/auth/` answers 204, every other path the export. */
 const server = http.createServer((request, response) => {
   const url = new URL(request.url ?? '/', 'http://readwise.invalid')
   const token = /^Token (.+)$/.exec(request.headers.authorization ?? '')?.[1]
+  allRequests.push({ token, path: url.pathname + url.search })
   const account = token === undefined ? undefined : accounts.get(token)
   if (!account) {
     response.writeHead(401).end()
@@ -251,7 +258,8 @@ test.describe('Readwise: one pulling device (#1417)', () => {
         { timeout: SYNC_TIMEOUT, intervals: [1_000, 3_000] }
       )
       .toEqual({ connected: false, syncsOn: true })
-    const fromA = readwiseRequests(TOKEN_A)
+    // From here on only B, with its own token, may reach Readwise.
+    const claimMoved = allRequests.length
 
     // A new highlight in Readwise is written by B, and reaches A through memry sync, once.
     installReadwiseStub(TOKEN_B, library(true))
@@ -283,6 +291,6 @@ test.describe('Readwise: one pulling device (#1417)', () => {
     expect(noteFiles(vaultPathB)).toHaveLength(3)
     expect(withHighlight(vaultPathB)[0].match(/Highlight 13/g)).toHaveLength(1)
     expect(withHighlight(vaultPathA)[0].match(/Highlight 13/g)).toHaveLength(1)
-    expect(readwiseRequests(TOKEN_A)).toEqual(fromA)
+    expect(allRequests.slice(claimMoved).filter((request) => request.token !== TOKEN_B)).toEqual([])
   })
 })

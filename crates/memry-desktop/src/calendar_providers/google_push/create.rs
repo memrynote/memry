@@ -10,6 +10,7 @@ use crate::calendar_providers::google::client::GoogleCalendarClient;
 use crate::calendar_providers::google_accounts::{GoogleAccountError, blocking};
 use crate::calendar_providers::google_sync::GoogleSync;
 use crate::session::OpenVault;
+use crate::settings::read_local;
 
 impl GoogleSync {
     pub(super) async fn create(
@@ -138,7 +139,7 @@ impl GoogleSync {
     ) -> Result<Map<String, Value>, GoogleAccountError> {
         let settings = open.vault.app_settings(self.accounts().store())?;
         Ok(
-            match blocking(move || settings.get_local(PENDING_CREATES_KEY)).await?? {
+            match blocking(move || read_local(&settings, PENDING_CREATES_KEY)).await?? {
                 Some(Value::Object(map)) => map,
                 _ => Map::new(),
             },

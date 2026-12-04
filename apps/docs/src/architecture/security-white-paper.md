@@ -68,19 +68,20 @@ attachments, canvases, settings that sync, and the names and icons of synced vau
 
 ## Cryptographic primitives
 
-Desktop uses libsodium (`libsodium-wrappers-sumo`). The Rust core in `crates/memry-core`, which the
-iPhone app runs, implements the same formats and checks itself against the shared vectors in
-`packages/contracts/test-vectors/`.
+Desktop and the iPhone app run the same Rust core, `crates/memry-core`, which calls libsodium
+through `libsodium-sys-stable` (`crates/memry-core/src/crypto/sodium.rs`). The core checks itself
+against the shared vectors in `packages/contracts/test-vectors/`, which the TypeScript code in
+`packages/contracts` generates and checks too.
 
-| Purpose                             | Primitive                                                    | Source                                                                            |
-| ----------------------------------- | ------------------------------------------------------------ | --------------------------------------------------------------------------------- |
-| Recovery phrase to seed             | BIP39, PBKDF2-HMAC-SHA512, 2048 iterations                   | [01 §1.1][p01], `mnemonicToSeed` in `apps/desktop/src/main/crypto/recovery.ts:15` |
-| Seed to master key                  | Argon2id (`crypto_pwhash`), opslimit 3, memlimit 64 MiB      | [01 §1.1][p01], `ARGON2_PARAMS` in `packages/contracts/src/crypto.ts:28`          |
-| Master key to subkeys               | BLAKE2b KDF (`crypto_kdf_derive_from_key`)                   | [01 §1.2][p01], `apps/desktop/src/main/crypto/keys.ts:43`                         |
-| Content encryption and key wrapping | XChaCha20-Poly1305 (IETF), 24-byte random nonce, 16-byte tag | [04 §4.3][p04], `apps/desktop/src/main/crypto/encryption.ts:36`                   |
-| Signatures                          | Ed25519, detached, over canonical CBOR                       | [04 §4.7, §4.8][p04]                                                              |
-| Device linking key agreement        | X25519 (`crypto_scalarmult`)                                 | [03 §3.5][p03], `apps/desktop/src/main/crypto/keys.ts:165`                        |
-| Device linking confirmation         | HMAC-SHA512-256 (`crypto_auth`) and a 6-digit code           | [03 §3.6, §3.7][p03]                                                              |
+| Purpose                             | Primitive                                                    | Source                                                                             |
+| ----------------------------------- | ------------------------------------------------------------ | ---------------------------------------------------------------------------------- |
+| Recovery phrase to seed             | BIP39, PBKDF2-HMAC-SHA512, 2048 iterations                   | [01 §1.1][p01], `phrase_to_seed` in `crates/memry-core/src/crypto/recovery.rs:100` |
+| Seed to master key                  | Argon2id (`crypto_pwhash`), opslimit 3, memlimit 64 MiB      | [01 §1.1][p01], `ARGON2_PARAMS` in `packages/contracts/src/crypto.ts:28`           |
+| Master key to subkeys               | BLAKE2b KDF (`crypto_kdf_derive_from_key`)                   | [01 §1.2][p01], `derive_subkey` in `crates/memry-core/src/crypto/keys.rs:123`      |
+| Content encryption and key wrapping | XChaCha20-Poly1305 (IETF), 24-byte random nonce, 16-byte tag | [04 §4.3][p04], `aead_encrypt` in `crates/memry-core/src/crypto/sodium.rs:216`     |
+| Signatures                          | Ed25519, detached, over canonical CBOR                       | [04 §4.7, §4.8][p04]                                                               |
+| Device linking key agreement        | X25519 (`crypto_scalarmult`)                                 | [03 §3.5][p03], `shared_secret` in `crates/memry-core/src/protocol/linking.rs:238` |
+| Device linking confirmation         | HMAC-SHA512-256 (`crypto_auth`) and a 6-digit code           | [03 §3.6, §3.7][p03]                                                               |
 
 Nonces are random for every operation and never a counter ([04 §4.3][p04]).
 
@@ -89,14 +90,16 @@ Nonces are random for every operation and never a counter ([04 §4.3][p04]).
 ### From recovery phrase to master key
 
 1. When a user creates a sync account, the device generates a 24-word BIP39 English phrase from
-   256 random bits (`generateMnemonic(256)`, `apps/desktop/src/main/crypto/recovery.ts:14`). It
+   256 random bits (`generate_phrase` in `crates/memry-core/src/crypto/recovery.rs:53`). It
    shows the phrase once, holds it in memory until the user confirms it, and never stores or sends
-   it (`apps/desktop/src/main/ipc/auth-device-handlers.ts:143`).
+   it (`setup_new_account` and `confirm_recovery_phrase` in
+   `crates/memry-desktop/src/account/recovery.rs:20`, `:120`).
 2. The phrase becomes a 64-byte seed through BIP39's PBKDF2-HMAC-SHA512 with 2048 iterations and
    no BIP39 passphrase ([01 §1.1, §1.3][p01]).
 3. The seed becomes the 32-byte master key through Argon2id with opslimit 3, memlimit 64 MiB and a
-   random 16-byte salt, `kdfSalt` ([01 §1.1][p01], `crypto_pwhash` in
-   `apps/desktop/src/main/crypto/keys.ts:52`). The server stores the salt.
+   random 16-byte salt, `kdfSalt` ([01 §1.1][p01], `derive_master_key` in
+   `crates/memry-core/src/crypto/keys.rs:105`; the iPhone app reaches it through
+   `crates/memry-core/src/api/crypto.rs:61`). The server stores the salt.
 
 The phrase carries 256 bits of entropy, so Argon2id does not stand in for a weak password here.
 memrynote has no account password.
@@ -104,8 +107,8 @@ memrynote has no account password.
 ### Subkeys
 
 The master key is the root of every other key derived from the phrase. Subkeys come from
-libsodium's BLAKE2b KDF with a fixed context per purpose ([01 §1.2][p01], `KDF_CONTEXT_MAP` in
-`apps/desktop/src/main/crypto/keys.ts:22`):
+libsodium's BLAKE2b KDF with a fixed context per purpose ([01 §1.2][p01], `KDF_CONTEXTS` in
+`crates/memry-core/src/crypto/keys.rs:55`):
 
 | Subkey                 | Purpose                                                                             |
 | ---------------------- | ----------------------------------------------------------------------------------- |
@@ -123,24 +126,27 @@ from it would mean reversing the KDF, or guessing a 256-bit seed.
 
 ### Device keys
 
-Each device creates a random Ed25519 key pair when it registers (`crypto_sign_keypair`,
-`apps/desktop/src/main/crypto/keys.ts:83`). The pair is not derived from the master key, so a
-device that loses it registers again ([01 §1.5][p01]). The server keeps every device's public key,
+Each device creates a random Ed25519 key pair the first time it needs one (`crypto_sign_keypair`,
+`signing_secret_key_in` in `crates/memry-core/src/api/auth/identity.rs:78`). The pair is not
+derived from the master key, so a device that loses it registers again ([01 §1.5][p01]). The server keeps every device's public key,
 including revoked ones, so that older signatures still verify (`listDeviceSigningKeys` in
 `apps/sync-server/src/services/device.ts:63`).
 
 ### Where keys live on a device
 
-Desktop stores the master key, the device signing key and the session tokens as Electron
-`safeStorage` ciphertext in the app's user-data directory. `safeStorage` encrypts with a key that
-the operating system holds (the macOS Keychain, Windows DPAPI, the Linux Secret Service). On Linux,
-desktop refuses to move secrets into `safeStorage` when its only backend is plain text
-([Cryptography](/architecture/cryptography#secret-storage)). The iPhone app keeps its keys in the
-iOS Keychain as `AfterFirstUnlockThisDeviceOnly` items ([02 §2.14][p02]).
+Desktop stores the master key and the session tokens in the operating system's keychain: the macOS
+Keychain, the Windows Credential Manager or the Linux Secret Service (`KeyringStore` in
+`crates/memry-desktop/src/seams/secure_store/mod.rs:90`). They have no file fallback, so on Linux
+without a Secret Service desktop cannot sign in. The device signing key lives in the same keychain
+(`DeviceIdentityStore` in `crates/memry-desktop/src/seams/secure_store/device_identity.rs`). On
+Linux without a Secret Service, desktop keeps that key in a `device-key` file in its profile
+directory until a keychain appears, so the app can still write locally. A key in that file is
+never registered with the server ([Cryptography](/architecture/cryptography#secret-storage)). The
+iPhone app keeps its keys in the iOS Keychain as `AfterFirstUnlockThisDeviceOnly` items ([02 §2.14][p02]).
 
 The vault key is never stored. A device derives it from the master key when it needs it and holds
-it in memory only ([01 §1.6][p01], `getOrDeriveVaultKey` in
-`apps/desktop/src/main/crypto/keys.ts:126`).
+it in memory only ([01 §1.6][p01], `derive_vault_key` in
+`crates/memry-core/src/crypto/keys.rs:137`).
 
 ## Accounts and sign-in
 
@@ -162,7 +168,8 @@ setup, and has no route that changes them ([02 §2.8][p02]).
 ## Encrypting a record
 
 Tasks, projects, note and journal metadata, tags, folders, settings and the other structured items
-sync as records ([05][p05], [13][p13]). For each upload the device:
+sync as records ([05][p05], [13][p13]). For each upload the device
+(`encrypt` in `crates/memry-core/src/protocol/envelope.rs:244`):
 
 1. Serializes and compresses the record ([04 §4.1, §4.2][p04]).
 2. Encrypts it with XChaCha20-Poly1305 under a fresh random 32-byte item key and a random nonce
@@ -171,7 +178,7 @@ sync as records ([05][p05], [13][p13]). For each upload the device:
    ([04 §4.4][p04]).
 4. Signs a canonical CBOR map of the record's id, type, operation, crypto version, wrapped key,
    both nonces, ciphertext, deletion time and vector clock with the device's Ed25519 key
-   ([04 §4.8][p04], `signaturePayload` in `apps/desktop/src/main/sync/encrypt.ts:61`).
+   ([04 §4.8][p04], `signature_payload` in `crates/memry-core/src/protocol/envelope.rs:366`).
 
 Record content has no associated data. The signature is what binds a ciphertext to its id, type
 and clock ([04 §4.3, §4.8][p04]).

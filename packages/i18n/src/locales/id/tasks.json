@@ -92,7 +92,14 @@
     },
     "groups": {
       "vaultRoot": "Akar brankas",
-      "noNote": "Tanpa catatan"
+      "noNote": "Tanpa catatan",
+      "thisWeek": "Minggu ini",
+      "later": "Nanti",
+      "noDueDate": "Tanpa tenggat",
+      "noProject": "Tanpa proyek",
+      "yesterday": "Kemarin",
+      "earlier": "Sebelumnya",
+      "uncategorized": "Tanpa kategori"
     },
     "dueDate": {
       "any": "Semua tenggat",
@@ -291,7 +298,8 @@
         "title": "Tidak ada yang dijadwalkan",
         "subtitle": "Seret tugas ke sini untuk menjadwalkan ulang"
       }
-    }
+    },
+    "columnRegion": "Kolom {title}, {count, plural, other {# tugas}}"
   },
   "toasts": {
     "projectUpdated": "Proyek diperbarui",
@@ -452,7 +460,10 @@
       "removeDate": "Hapus tanggal",
       "clearTime": "Hapus waktu",
       "addTime": "Tambahkan waktu",
-      "time": "Waktu"
+      "time": "Waktu",
+      "today": "Hari ini",
+      "tomorrow": "Besok",
+      "nextWeek": "Minggu depan"
     },
     "componentsTasksDeleteProjectDialog": {
       "delete": "Hapus \"",

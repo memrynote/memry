@@ -16,6 +16,7 @@ interface LinkedItemProps {
 }
 
 const LinkedItem = ({ note, onRemove }: LinkedItemProps): React.JSX.Element => {
+  const { t } = useT('inbox')
   const handleRemove = (): void => {
     onRemove(note.id)
   }
@@ -30,8 +31,8 @@ const LinkedItem = ({ note, onRemove }: LinkedItemProps): React.JSX.Element => {
       <button
         type="button"
         onClick={handleRemove}
-        className="opacity-0 group-hover:opacity-100 p-0.5 hover:bg-[var(--muted)] rounded transition-opacity"
-        aria-label={`Remove link to ${note.title}`}
+        className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring p-0.5 hover:bg-[var(--muted)] rounded transition-opacity"
+        aria-label={t('detail.removeLinkTo', { title: note.title })}
       >
         <X className="size-3.5 text-[var(--muted-foreground)]" aria-hidden="true" />
       </button>

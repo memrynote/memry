@@ -16,12 +16,17 @@ const mocks = vi.hoisted(() => ({
     settingsSetVoiceTranscriptionOpenaiKey: vi.fn(),
     logWrite: vi.fn()
   },
-  listeners: new Map<string, Array<(event: { payload: unknown }) => void>>()
+  listeners: new Map<string, Array<(event: { payload: unknown }) => void>>(),
+  warn: vi.fn()
 }))
 const SETTINGS_PAGE = {
   operation: 'pull',
   items: [{ itemId: 'synced_settings', type: 'settings', itemOperation: 'update' }]
 }
+
+vi.mock('../lib/logger', () => ({
+  createLogger: () => ({ debug: vi.fn(), info: vi.fn(), warn: mocks.warn, error: vi.fn() })
+}))
 
 vi.mock('../../../generated/bindings', () => {
   const event = (name: string) => ({
@@ -40,7 +45,15 @@ vi.mock('../../../generated/bindings', () => {
   }
 })
 
+import { MAX_SAVED_TAG_SEARCHES, type TagSearch } from '@memry/contracts/tag-searches-api'
 import { onSettingsChanged, settingsService } from './settings-service'
+
+const SEARCH: TagSearch = {
+  id: 's',
+  name: 'Work',
+  tags: ['work', 'urgent'],
+  createdAt: '2026-01-01'
+}
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0))
 
@@ -332,11 +345,37 @@ describe('settingsService', () => {
     expect(heard).toContainEqual({ key: 'general', value: { theme: 'dark' } })
   })
 
-  it('reads tag searches from the flat device-local key', async () => {
-    mocks.commands.settingsGetLocal.mockResolvedValue({ searches: [{ id: 'a' }] })
-    await expect(settingsService.getTagSearches()).resolves.toEqual([{ id: 'a' }])
+  it('reads tag searches from the flat device-local key, dropping malformed entries', async () => {
+    mocks.commands.settingsGetLocal.mockResolvedValue({ searches: [{ id: 'a' }, SEARCH] })
+    await expect(settingsService.getTagSearches()).resolves.toEqual([SEARCH])
     mocks.commands.settingsGetLocal.mockResolvedValue(null)
     await expect(settingsService.getTagSearches()).resolves.toEqual([])
+    expect(mocks.commands.settingsSetLocal).not.toHaveBeenCalled()
+  })
+
+  it('resets a corrupt tag searches blob to an empty list and warns', async () => {
+    for (const stored of ['x', [SEARCH], { searches: 5 }]) {
+      vi.clearAllMocks()
+      mocks.commands.settingsGetLocal.mockResolvedValue(stored)
+      await expect(settingsService.getTagSearches()).resolves.toEqual([])
+      expect(mocks.commands.settingsSetLocal).toHaveBeenCalledWith('tagSearches', { searches: [] })
+      expect(mocks.warn).toHaveBeenCalled()
+    }
+    mocks.commands.settingsSetLocal.mockRejectedValueOnce(new Error('no vault'))
+    await expect(settingsService.getTagSearches()).resolves.toEqual([])
+  })
+
+  it('re-validates tag searches before writing and caps the list', async () => {
+    const many = Array.from({ length: MAX_SAVED_TAG_SEARCHES + 5 }, (_, i) => ({
+      ...SEARCH,
+      id: `s${i}`
+    }))
+    const saved = await settingsService.setTagSearches([{ id: 'bad' }, ...many] as TagSearch[])
+    const expected = many.slice(0, MAX_SAVED_TAG_SEARCHES)
+    expect(saved).toEqual(expected)
+    expect(mocks.commands.settingsSetLocal).toHaveBeenCalledWith('tagSearches', {
+      searches: expected
+    })
   })
 
   it('reads graph views as Electron does: none stored, or a malformed blob, is no views', async () => {

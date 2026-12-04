@@ -58,8 +58,12 @@ export const ProjectTabBar = ({
 
   // Roving focus: arrow keys move between tabs, which is what `tablist` promises.
   const handleKeyDown = useCallback(
-    (event: React.KeyboardEvent) => {
-      const delta = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0
+    (event: React.KeyboardEvent<HTMLDivElement>) => {
+      // Arrows follow the screen: in RTL the next tab sits to the left.
+      const forward =
+        getComputedStyle(event.currentTarget).direction === 'rtl' ? 'ArrowLeft' : 'ArrowRight'
+      const backward = forward === 'ArrowLeft' ? 'ArrowRight' : 'ArrowLeft'
+      const delta = event.key === forward ? 1 : event.key === backward ? -1 : 0
       if (delta === 0) return
       event.preventDefault()
       const index = visibleKeys.indexOf(active)

@@ -7,12 +7,16 @@ import { getI18n } from 'react-i18next'
 export interface UseInboxKeyboardOptions {
   enabled: boolean
   isDetailPanelOpen: boolean
-  isBulkFilePanelOpen: boolean
+  /** A bulk file panel, tag popover, snooze menu or archive confirmation is open. */
+  isBulkOverlayOpen: boolean
   isInBulkMode: boolean
   focusedItemId: string | null
   items: InboxItemListItem[]
   onRefresh: () => void
   onArchiveFocusedItem: (itemId: string, nextItemId: string | null) => void
+  onOpenBulkFile: () => void
+  onOpenBulkTag: () => void
+  onOpenBulkSnooze: () => void
   onOpenBulkArchiveDialog: () => void
   onOpenSourceUrl: (url: string) => void
 }
@@ -21,20 +25,38 @@ export function useInboxKeyboard(options: UseInboxKeyboardOptions): void {
   const {
     enabled,
     isDetailPanelOpen,
-    isBulkFilePanelOpen,
+    isBulkOverlayOpen,
     isInBulkMode,
     focusedItemId,
     items,
     onRefresh,
     onArchiveFocusedItem,
+    onOpenBulkFile,
+    onOpenBulkTag,
+    onOpenBulkSnooze,
     onOpenBulkArchiveDialog,
     onOpenSourceUrl
   } = options
 
+  // The bulk action bar's F/T/S/E hints.
+  const bulkActions: Record<string, () => void> = {
+    f: onOpenBulkFile,
+    t: onOpenBulkTag,
+    s: onOpenBulkSnooze,
+    e: onOpenBulkArchiveDialog
+  }
+
   const handleGlobalKeyDown = (e: KeyboardEvent): void => {
-    if (isDetailPanelOpen || isBulkFilePanelOpen) return
+    if (isDetailPanelOpen || isBulkOverlayOpen) return
 
     if (isInputFocused()) return
+
+    const bulkAction = isInBulkMode ? bulkActions[e.key.toLowerCase()] : undefined
+    if (bulkAction && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      e.preventDefault()
+      bulkAction()
+      return
+    }
 
     if (e.key.toLowerCase() === 'r' && !e.metaKey && !e.ctrlKey && !e.altKey) {
       e.preventDefault()

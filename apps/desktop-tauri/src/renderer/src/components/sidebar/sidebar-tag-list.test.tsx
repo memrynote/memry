@@ -352,6 +352,31 @@ describe('SidebarTagList', () => {
     }
   })
 
+  // jsdom applies no Tailwind, so the mirror is asserted as the class the
+  // `rtl:` variant keys on; the live `ar` screenshot pass checks the look.
+  it('mirrors the closed disclosure chevrons in RTL and keeps the open ones pointing down', async () => {
+    mocks.query.tags = [
+      { tag: 'work', count: 5, color: 'blue', categoryId: null },
+      { tag: 'work/project', count: 3, color: 'green', categoryId: null }
+    ]
+    render(
+      <div dir="rtl">
+        <SidebarTagList />
+      </div>
+    )
+    const heading = screen.getByText('Uncategorized').closest('button')!
+    const tagToggle = screen.getByRole('button', { name: 'expand' })
+
+    expect(tagToggle.querySelector('svg')).toHaveClass('rtl:rotate-180')
+    expect(heading.querySelector('svg')).not.toHaveClass('rtl:rotate-180')
+
+    await userEvent.click(tagToggle)
+    expect(tagToggle.querySelector('svg')).not.toHaveClass('rtl:rotate-180')
+
+    await userEvent.click(heading)
+    expect(heading.querySelector('svg')).toHaveClass('rtl:rotate-180')
+  })
+
   it('groups tags under their category heading', () => {
     renderSidebarTagList()
     expect(screen.getByText('Work')).toBeInTheDocument()
