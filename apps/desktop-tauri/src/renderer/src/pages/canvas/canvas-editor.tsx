@@ -126,8 +126,8 @@ interface CanvasEditorProps {
   /** Serialized scene as stored (serializeAsJSON output), '' when never drawn on. */
   initialScene: string
   /**
-   * The sha256 of the document bytes `initialScene` was read from (`null`: none). Every save
-   * sends the bytes it drew over, so a change made since by anyone else is kept as a copy.
+   * The sha256 of the document scene `initialScene` was read from (`null`: none). Every save
+   * sends the scene it drew over, so a change made since by anyone else is kept as a copy.
    */
   initialSha256: string | null
   /**

@@ -1,7 +1,9 @@
 // Saved filter events reach the renderer, ported from Electron's `saved-filters-events.e2e.ts`
 // (Step 21, #3538). CRUD itself is covered by `tasks-kanban.e2e.ts`; this covers the event
-// fan-out (`saved-filter-created-event`, `-updated-event`, `-deleted-event`) the renderer's
-// `onSavedFilterCreated/Updated/Deleted` subscribe to.
+// fan-out to the renderer's `onSavedFilterCreated/Updated/Deleted`, which subscribe through the
+// generated `events.savedFilter*Event` bindings. The e2e build exposes them as
+// `window.__memryE2eSavedFilterEvents` (renderer `main.tsx`), where Electron's spec used
+// `window.api.onSavedFilter*`.
 import type { Page } from '../../harness/pw-compat/page'
 import { expect } from '../../harness/test'
 import { invoke } from '../../harness/vault-commands'
@@ -18,33 +20,37 @@ interface Seen {
   deleted: Array<{ id: string }>
 }
 
+type Subscribe<T> = (callback: (event: T) => void, onListening: () => void) => () => void
+
 interface EventWindow {
   __savedFilterEvents?: Seen
   __savedFilterUnlisten?: Array<() => void>
-  __TAURI__: {
-    event: {
-      listen(name: string, cb: (event: { payload: unknown }) => void): Promise<() => void>
-    }
+  __memryE2eSavedFilterEvents: {
+    onSavedFilterCreated: Subscribe<Seen['created'][number]>
+    onSavedFilterUpdated: Subscribe<Seen['updated'][number]>
+    onSavedFilterDeleted: Subscribe<Seen['deleted'][number]>
   }
 }
 
-/** Subscribes the page to the three events, as a renderer subscriber does. */
+/**
+ * Subscribes the page through the renderer's own subscription helpers and resolves once all three
+ * listeners are live: a Tauri listener misses events sent before main answers its `listen` call,
+ * where Electron's `ipcRenderer.on` was live at once.
+ */
 async function subscribe(page: Page): Promise<void> {
   await page.evaluate(async () => {
     const target = window as unknown as EventWindow
     const seen: Seen = { created: [], updated: [], deleted: [] }
     target.__savedFilterEvents = seen
-    const { listen } = target.__TAURI__.event
+    const api = target.__memryE2eSavedFilterEvents
+    const live = (on: (onListening: () => void) => () => void): Promise<() => void> =>
+      new Promise((resolve) => {
+        const off = on(() => resolve(off))
+      })
     target.__savedFilterUnlisten = await Promise.all([
-      listen('saved-filter-created-event', (event) =>
-        seen.created.push(event.payload as Seen['created'][number])
-      ),
-      listen('saved-filter-updated-event', (event) =>
-        seen.updated.push(event.payload as Seen['updated'][number])
-      ),
-      listen('saved-filter-deleted-event', (event) =>
-        seen.deleted.push(event.payload as Seen['deleted'][number])
-      )
+      live((onLive) => api.onSavedFilterCreated((event) => seen.created.push(event), onLive)),
+      live((onLive) => api.onSavedFilterUpdated((event) => seen.updated.push(event), onLive)),
+      live((onLive) => api.onSavedFilterDeleted((event) => seen.deleted.push(event), onLive))
     ])
   })
 }

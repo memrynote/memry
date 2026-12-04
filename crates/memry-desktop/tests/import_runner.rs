@@ -9,10 +9,11 @@ use std::time::Duration;
 use memry_desktop::import::messages::ImportText;
 use memry_desktop::import::runner::{Clock, ImportRunner, RunRequest, RunTarget};
 use memry_desktop::import::{
-    ImportContext, ImportError, ImportInput, ImportPhase, ImportProgress, ImportSink,
-    ImportSummary, Importer, ImporterMeta, Registry,
+    ImportContext, ImportError, ImportInput, ImportPhase, ImportPreview, ImportProgress,
+    ImportSink, ImportSummary, Importer, ImporterMeta, Registry,
 };
 use memry_desktop::vault::activity::{ActivityEntry, ActivityFilter, ActivityKind, ActivityLog};
+use tokio_util::sync::CancellationToken;
 
 use crate::import_support::{RecordingSink, Timeline};
 
@@ -173,12 +174,100 @@ async fn cancel_stops_the_run_and_logs_it_canceled() {
     runner.cancel("cancel");
     let summary = run.await.unwrap().unwrap();
     assert_eq!(summary.imported, 1);
+    assert!(
+        runner.take_cancelled("cancel"),
+        "the run's telemetry reads canceled"
+    );
 
     log.flush().unwrap();
     let entries = logged(dir.path());
     assert_eq!(entries.len(), 1, "{entries:?}");
     assert_eq!(entries[0].kind, ActivityKind::Import);
     assert_eq!(entries[0].reason.as_deref(), Some("import-canceled"));
+}
+
+/// An importer whose preview says it started, then waits for its cancel.
+struct PreviewImporter(Mutex<mpsc::Sender<()>>);
+
+impl Importer for PreviewImporter {
+    fn meta(&self) -> ImporterMeta {
+        serde_json::from_value(serde_json::json!({
+            "id": "preview",
+            "name": "Preview",
+            "descriptionKey": "import.sources.preview",
+            "fileSpec": { "label": "", "extensions": [], "allowMultiple": false },
+            "supportsPreview": true,
+            "accountBased": false,
+        }))
+        .unwrap()
+    }
+
+    fn run(
+        &self,
+        _input: &ImportInput,
+        _ctx: &mut ImportContext,
+        _sink: &dyn ImportSink,
+    ) -> Result<(), ImportError> {
+        Ok(())
+    }
+
+    fn preview(
+        &self,
+        _input: &ImportInput,
+        cancel: &CancellationToken,
+    ) -> Result<ImportPreview, ImportError> {
+        self.0.lock().unwrap().send(()).unwrap();
+        while !cancel.is_cancelled() {
+            std::thread::yield_now();
+        }
+        Ok(ImportPreview { groups: Vec::new() })
+    }
+}
+
+/// A cancel that reaches a preview, the registry's or Readwise's (`register`), stops only that
+/// preview: a later run of the same `importId` that nobody cancels does not report canceled.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_cancelled_preview_leaves_no_cancel_for_a_later_run_of_its_id() {
+    let (started_tx, started_rx) = mpsc::channel();
+    let mut registry = Registry::new();
+    registry
+        .register(Arc::new(ScriptImporter(Box::new(|_, _| Ok(())))))
+        .unwrap();
+    registry
+        .register(Arc::new(PreviewImporter(Mutex::new(started_tx))))
+        .unwrap();
+    let runner = Arc::new(ImportRunner::with_clock(Arc::new(registry), fixed_clock()));
+    let dir = tempfile::tempdir().unwrap();
+
+    let preview = tokio::spawn({
+        let runner = Arc::clone(&runner);
+        let input = ImportInput {
+            source_paths: Vec::new(),
+            options: None,
+        };
+        async move { runner.preview("previewed", "preview", input).await }
+    });
+    tokio::task::spawn_blocking(move || started_rx.recv().unwrap())
+        .await
+        .unwrap();
+    runner.cancel("previewed");
+    preview.await.unwrap().unwrap();
+
+    let (registered, token) = runner.register("readwise").unwrap();
+    runner.cancel("readwise");
+    assert!(token.is_cancelled());
+    drop(registered);
+
+    for id in ["previewed", "readwise"] {
+        runner
+            .run(request(id), target(dir.path(), None), |_| {})
+            .await
+            .unwrap();
+        assert!(
+            !runner.take_cancelled(id),
+            "the run of {id} was not canceled"
+        );
+    }
 }
 
 /// Sets its flag when dropped, an assert's unwind included: a script spinning on the flag ends,

@@ -3,6 +3,7 @@ import { FOLD_MIN_WORDS, type FoldLayers, type FoldLevel } from '@memry/contract
 import { useTabCommands } from '@/commands'
 import type { FoldLevelControlProps } from './fold-level-control'
 import { createLogger } from '@/lib/logger'
+import { prefersReducedMotion } from '@/lib/scroll-behavior'
 import { commands, events } from '../../../../../generated/bindings'
 import {
   buildFoldedView,
@@ -12,7 +13,6 @@ import {
   type FoldedView
 } from './fold-display'
 import { foldReducer, INITIAL_FOLD_STATE, type FoldAction, type FoldState } from './fold-state'
-import { prefersReducedMotion } from './fold-morph'
 import { FOLD_CROSSFADE_MS, surfacesFor, type FoldSurfaces } from './fold-surfaces'
 
 const log = createLogger('NoteFold')

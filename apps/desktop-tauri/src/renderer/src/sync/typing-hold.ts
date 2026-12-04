@@ -1,4 +1,7 @@
 import type * as Y from 'yjs'
+import { createLogger } from '@/lib/logger'
+
+const log = createLogger('TypingHold')
 
 /**
  * ProseMirror commits a composition's last text up to 20 ms after `compositionend`
@@ -91,7 +94,8 @@ export class TypingHold {
 
   /**
    * Applies an outside edit's frame: the hold ends, `apply` runs as the edit's feed, and then the
-   * editors replay their refused typing over the edit.
+   * editors replay their refused typing over the edit. A throwing `apply` still releases: the
+   * hold already ended, and the editors' replays and every `settled()` wait on the release.
    */
   feed(apply: () => void): void {
     this.end()
@@ -100,12 +104,22 @@ export class TypingHold {
       apply()
     } finally {
       this.feeding = false
+      this.released()
     }
-    this.released()
   }
 
+  /** One throwing listener does not keep the release from the others. */
   private released(): void {
-    for (const listener of this.releases) listener()
+    for (const listener of this.releases) {
+      try {
+        listener()
+      } catch (error) {
+        log.error('A typing hold release listener threw; the other listeners still run', {
+          listeners: this.releases.size,
+          error
+        })
+      }
+    }
   }
 
   /**

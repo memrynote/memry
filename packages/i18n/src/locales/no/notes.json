@@ -1134,7 +1134,9 @@
     },
     "toast": {
       "createFailed": "Kunne ikke opprette mal",
-      "saveFailed": "Kunne ikke lagre malen"
+      "saveFailed": "Kunne ikke lagre malen",
+      "duplicateFailed": "Kunne ikke duplisere malen",
+      "deleteFailed": "Kunne ikke slette malen"
     }
   },
   "reminders": {
@@ -1225,7 +1227,8 @@
       "cancel": "Avbryt",
       "namePlaceholder": "dager_til_forfall",
       "expressionPlaceholder": "dateDiff(due_date, today(), \"days\")",
-      "usingNoteTitle": "Bruker notat: «{title}»"
+      "usingNoteTitle": "Bruker notat: «{title}»",
+      "functionHelp": "Formelfunksjoner"
     },
     "componentsFolderViewGroupBySelector": {
       "clearGrouping": "Fjern gruppering",

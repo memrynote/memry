@@ -53,7 +53,7 @@ describe('page commands', () => {
   })
 
   it.each([
-    ['create.task', 'tasks', { activeInternalTab: 'all', focusQuickAddAt: expect.any(Number) }],
+    ['create.task', 'tasks', { focusQuickAddAt: expect.any(Number) }],
     ['create.inboxItem', 'inbox', { focusCaptureAt: expect.any(Number) }],
     ['create.calendarEvent', 'calendar', { createEventAt: expect.any(Number) }]
   ] as const)('%s opens %s with the New menu create intent', async (command, page, viewState) => {

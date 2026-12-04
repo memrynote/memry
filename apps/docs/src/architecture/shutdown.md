@@ -4,7 +4,7 @@ How MemryNote ends a session without losing an edit, and what it leaves behind w
 
 ## The problem
 
-You type in a note and press Cmd+Q a moment later. The text sits in the editor, then in the main process's CRDT document, and only after a short delay in the Markdown file. Quitting at once must still push it through all three. A quit also has to end: if one step hangs, the app cannot stay open forever.
+You type in a note and press Cmd+Q a moment later. The text sits in the editor, then in the open vault's CRDT document (served by `memry_desktop::editor` for the vault `memry_desktop::session` holds), and only after a short delay in the Markdown file. Quitting at once must still push it through all three. A quit also has to end: if one step hangs, the app cannot stay open forever.
 
 ## One sequence, one budget
 
@@ -55,7 +55,7 @@ Closing the main window does not destroy it at once. The app asks the page to fl
 These run from the first moment of the launch and leave evidence for the next one.
 
 - **Minidumps.** The app starts a copy of itself with `--crash-monitor`. If the app crashes natively, that second process writes a minidump to `crash-dumps/` in the app data folder. The crashed process cannot be trusted to write its own memory. A dump is raw process memory, so it never uploads: only the diagnostic bundle you choose to send reads it. Startup keeps the newest 20 dumps and deletes those older than 30 days.
-- **GPU fallback.** On Windows and Linux, a GPU process that crashed, ended unexpectedly or failed to start (or a window that never painted within 10 seconds) writes `gpu-crash-guard.json` with the app version. The next launch of the same version renders in software: `--disable-gpu` on Windows, and `WEBKIT_DISABLE_COMPOSITING_MODE` and `WEBKIT_DISABLE_DMABUF_RENDERER` on Linux. An update retries hardware rendering. macOS has no such switch.
+- **GPU fallback.** On Windows and Linux, a GPU process that crashed, ended unexpectedly or failed to start (or a window that still had not painted 30 seconds after launch) writes `gpu-crash-guard.json` with the app version. The next launch of the same version renders in software: `--disable-gpu` on Windows, and `WEBKIT_DISABLE_COMPOSITING_MODE` and `WEBKIT_DISABLE_DMABUF_RENDERER` on Linux. An update retries hardware rendering. macOS has no such switch.
 - **Stall monitor.** A watchdog thread asks the main thread to answer every second. If it has not answered for 3 seconds, the log gets one `main thread stalled` line with the launch phase it interrupted. At most 20 lines are written, and none while the system sleeps.
 - **Webview process failures.** A webview process that ends is reported as a telemetry log event with the reason, never the page. If it was the process behind the page, waits for that window's flush end at once (see [Sign-out, restart and power off](#sign-out-restart-and-power-off)).
 
@@ -81,5 +81,5 @@ The Tauri shell (`apps/desktop-tauri/src-tauri/src/`) owns these OS hooks; the p
 - **Single instance (`instance.rs`).** The plugin is registered first. A second launch forwards its arguments to the deep-link plugin and shows the window. The e2e gate turns it off.
 - **Deep links (`deep_link/`).** `memry://` is parsed by `shell::deep_link`. A link that arrives before the first paint is queued and delivered after it. The telemetry event carries a coarse target, never the URL.
 - **Notifications (`notifications/`).** One path. The click handler is registered at boot; each shown notification has an id that maps to a route. The page may request only `Focus` or a registered handler.
-- **Badge (`badge.rs`).** Dock and launcher count; Windows has none, as in Electron.
+- **Badge (`badge.rs`).** Dock and launcher count; Windows has no badge.
 - **AppUserModelID.** A non-Velopack Windows layout sets `com.memrynote.memry` at process start.

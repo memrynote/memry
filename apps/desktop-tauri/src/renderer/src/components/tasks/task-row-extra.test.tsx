@@ -19,21 +19,10 @@ vi.mock('@/hooks/use-general-settings', () => ({
 }))
 
 vi.mock('@/components/tasks/inline-status-popover', () => ({
-  InlineStatusPopover: ({
-    onStatusChange,
-    onToggleComplete
-  }: {
-    onStatusChange: (statusId: string) => void
-    onToggleComplete: () => void
-  }) => (
-    <span>
-      <button type="button" onClick={onToggleComplete}>
-        status toggle
-      </button>
-      <button type="button" onClick={() => onStatusChange('done')}>
-        status done
-      </button>
-    </span>
+  InlineStatusPopover: ({ onStatusChange }: { onStatusChange: (statusId: string) => void }) => (
+    <button type="button" onClick={() => onStatusChange('done')}>
+      status done
+    </button>
   )
 }))
 
@@ -136,7 +125,6 @@ describe('task row and badge major states', () => {
 
   it('handles row click, keyboard, selection modifiers, and inline edits', () => {
     const onClick = vi.fn()
-    const onToggleComplete = vi.fn()
     const onUpdateTask = vi.fn()
     const onToggleSelect = vi.fn()
     const onShiftSelect = vi.fn()
@@ -150,7 +138,6 @@ describe('task row and badge major states', () => {
         isCompleted={false}
         showProjectBadge
         onClick={onClick}
-        onToggleComplete={onToggleComplete}
         onUpdateTask={onUpdateTask}
         onToggleSelect={onToggleSelect}
         onShiftSelect={onShiftSelect}
@@ -166,12 +153,10 @@ describe('task row and badge major states', () => {
     fireEvent.click(row, { metaKey: true })
     expect(onToggleSelect).toHaveBeenCalledWith('task-a')
 
-    fireEvent.click(screen.getByText('status toggle'))
     fireEvent.click(screen.getByText('status done'))
     fireEvent.click(screen.getByText('priority urgent'))
     fireEvent.click(screen.getByText('project change'))
 
-    expect(onToggleComplete).toHaveBeenCalledWith('task-a')
     expect(onUpdateTask).toHaveBeenCalledWith('task-a', { statusId: 'done' })
     expect(onUpdateTask).toHaveBeenCalledWith('task-a', { priority: 'urgent' })
     expect(onProjectChange).toHaveBeenCalledWith('project-b')
@@ -187,7 +172,6 @@ describe('task row and badge major states', () => {
         isSelected
         showProjectBadge
         onClick={onClick}
-        onToggleComplete={onToggleComplete}
         onToggleSelect={onToggleSelect}
         renderTitle={() => <strong>Custom title</strong>}
       />
@@ -205,7 +189,6 @@ describe('task row and badge major states', () => {
         isSelectionMode
         isCheckedForSelection
         onClick={onClick}
-        onToggleComplete={onToggleComplete}
         onToggleSelect={onToggleSelect}
         onShiftSelect={onShiftSelect}
       />
