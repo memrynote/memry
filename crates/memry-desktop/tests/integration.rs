@@ -243,6 +243,8 @@ mod fold_untrusted;
 mod folder_file;
 #[path = "folder_prune.rs"]
 mod folder_prune;
+#[path = "folder_record_backfill.rs"]
+mod folder_record_backfill;
 #[path = "folder_view.rs"]
 mod folder_view;
 #[path = "fs_atomic.rs"]

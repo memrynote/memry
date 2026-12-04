@@ -15,6 +15,7 @@ use super::rows::{RowOwner, RowSession, tries};
 use super::{AfterWalk, Applied, Consumer, QUEUE_CAPACITY, inbox};
 use crate::editor::EditorHost;
 use crate::journal::folder_follow::follow_after_batch;
+use crate::notes::folders::record_found_folders_at_open;
 use crate::session::{OpenStage, OpenVault, Session};
 use crate::vault::activity::ActivityLog;
 use crate::vault::app_edit::OwnFiles;
@@ -550,9 +551,9 @@ impl VaultTier {
             .map(|i| holds.remove(i).1)
     }
 
-    /// Registers the open and close hooks. A watcher that cannot start fails its hook, which
-    /// the session reports and survives: the vault opens without file watching, with its
-    /// activity log open.
+    /// Registers the open and close hooks, and the folder records' backfill. A watcher that
+    /// cannot start fails its hook, which the session reports and survives: the vault opens
+    /// without file watching, with its activity log open.
     pub fn register(self: &Arc<Self>, session: &Session) {
         let tier = self.clone();
         session.on_open(
@@ -577,6 +578,7 @@ impl VaultTier {
                 tier.activity.close(&view.path);
             }),
         );
+        record_found_folders_at_open(session, self.device.clone());
     }
 }
 

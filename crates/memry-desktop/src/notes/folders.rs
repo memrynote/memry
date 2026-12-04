@@ -14,27 +14,32 @@
 //! alone all take it from there, so the renderer's `{ ...existing, template }` cannot send a
 //! stale file icon back over the record's.
 //!
-//! Not here yet: the record backfill of folders made before
-//! records existed and of folders made in a file manager (`backfillFolderConfigs`,
-//! `syncFolderConfigDiscovered`, Step 17, #3534), and a remote record's icon written into the
-//! folder's file (`writeMergedFolderConfig`, #3906).
+//! A folder the tree lists with no record gets one at each open ([`record_found_folders`]):
+//! one made before records existed, in a file manager while the app was closed, or copied in
+//! with the vault (`backfillFolderConfigs`, `syncFolderConfigDiscovered`).
+//!
+//! Not here yet: a folder made or removed outside the app while the vault is open
+//! (`handleDirAdd`, `handleDirUnlink`), which needs folder events from the watcher.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::{self, ErrorKind};
 use std::path::Path;
+use std::sync::Arc;
 
 use unicode_normalization::UnicodeNormalization;
 
+use memry_core::api::notes_write::NotesWriter;
 use memry_core::domain::folders::valid_path;
 
 use super::error::{NotesError, SCOPE};
 use super::moves::{disk_spelling, plain_folder, plain_folders};
 use super::service::NotesService;
 use crate::locks::Locks;
-use crate::session::OpenVault;
+use crate::session::{OpenVault, Session};
 use crate::shell::file_open::Resolution;
 use crate::vault::config::read_vault_config;
+use crate::vault::device::Device;
 use crate::vault::folder_file::{self, FolderConfigView, FolderFileError};
 use crate::vault::layout::{ATTACHMENTS_DIR, CANVAS_DIR};
 use crate::vault::path_key::folded_key;
@@ -86,6 +91,96 @@ pub fn list(open: &OpenVault) -> Result<Vec<FolderView>, NotesError> {
             FolderView { path, icon }
         })
         .collect())
+}
+
+/// The folders of `listed` that no path of `recorded` names, each with its file's icon. A record
+/// names a folder in any case or Unicode form: a second record spelled as the disk has it would
+/// put the folder twice on the other devices.
+fn missing_folder_records(listed: Vec<FolderView>, recorded: &[String]) -> Vec<FolderView> {
+    let recorded: HashSet<String> = recorded.iter().map(|path| folded_key(path)).collect();
+    listed
+        .into_iter()
+        .filter(|folder| !recorded.contains(&folded_key(&folder.path)))
+        .collect()
+}
+
+/// `backfillFolderConfigs`: a record, with its file's icon, for each folder the tree lists that
+/// has none, so an empty folder reaches the other devices; a second run writes nothing.
+/// Returns how many it wrote. Left alone, each logged: a folder whose record is a tombstone (a
+/// delete, here or pulled, whose folder stays: Electron kept no tombstone and wrote it again),
+/// a name no record can hold, and every folder while an app folder move is unfinished, whose
+/// records name the old path while the disk has the new one (the move's record write would
+/// then find its target taken). `cancel` stops it between folders.
+pub fn record_found_folders(
+    open: &OpenVault,
+    writer: &NotesWriter,
+    cancel: &dyn Fn() -> bool,
+) -> Result<usize, NotesError> {
+    let listed = list(open)?;
+    let recorded: Vec<String> = open
+        .vault
+        .notes()
+        .folders()?
+        .into_iter()
+        .map(|folder| folder.path)
+        .collect();
+    let missing = missing_folder_records(listed, &recorded);
+    if missing.is_empty() {
+        return Ok(0);
+    }
+    if !writer.pending_folder_moves()?.is_empty() {
+        tracing::info!(
+            scope = SCOPE,
+            "folder records wait for an unfinished folder move"
+        );
+        return Ok(0);
+    }
+    let mut written = 0;
+    for FolderView { path, icon } in missing {
+        if cancel() {
+            break;
+        }
+        if valid_path(&path).is_err() {
+            tracing::warn!(
+                scope = SCOPE,
+                "a folder name no record can hold stays on this device"
+            );
+        } else if writer.folder_deleted(&path)? {
+            tracing::info!(
+                scope = SCOPE,
+                "a deleted folder still on disk gets no record"
+            );
+        } else {
+            writer.create_folder(path, icon)?;
+            written += 1;
+        }
+    }
+    Ok(written)
+}
+
+/// Runs [`record_found_folders`] in the background of every open, as `device` writes.
+pub(crate) fn record_found_folders_at_open(session: &Session, device: Device) {
+    session.on_background(
+        "folder-record-backfill",
+        Arc::new(move |open, cancel| {
+            if cancel.is_cancelled() {
+                return Ok(());
+            }
+            let writer = device
+                .notes_writer(&open.vault)
+                .map_err(|error| format!("folder records were not backfilled: {error}"))?;
+            let written = record_found_folders(open, &writer, &|| cancel.is_cancelled())
+                .map_err(|error| format!("folder record backfill failed: {error}"))?;
+            if written > 0 {
+                tracing::info!(
+                    scope = SCOPE,
+                    written,
+                    "recorded folders that had no record"
+                );
+            }
+            Ok(())
+        }),
+    );
 }
 
 /// The icon a folder shows: `recorded` (its record's, `None` without a record) when it has a
