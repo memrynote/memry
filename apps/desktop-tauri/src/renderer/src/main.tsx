@@ -55,13 +55,21 @@ if (import.meta.env.VITE_MEMRY_E2E === '1') {
   await import('@wdio/tauri-plugin')
   // An edit only the page holds, for the session-end specs: registered like a note page's unsaved
   // markdown, and written by `e2e_save_held_edit` only when the save registry is flushed.
-  const [{ registerPendingSave }, { invoke }] = await Promise.all([
+  const [{ registerPendingSave }, { invoke }, savedFilters] = await Promise.all([
     import('./lib/save-registry'),
-    import('@tauri-apps/api/core')
+    import('@tauri-apps/api/core'),
+    import('./services/saved-filters-service')
   ])
   Object.assign(window, {
     __memryE2eHoldEdit: (text: string) =>
-      registerPendingSave('e2e-held-edit', () => invoke<void>('e2e_save_held_edit', { text }))
+      registerPendingSave('e2e-held-edit', () => invoke<void>('e2e_save_held_edit', { text })),
+    // The renderer's saved-filter subscriptions, which Electron's spec reached as
+    // `window.api.onSavedFilter*`.
+    __memryE2eSavedFilterEvents: {
+      onSavedFilterCreated: savedFilters.onSavedFilterCreated,
+      onSavedFilterUpdated: savedFilters.onSavedFilterUpdated,
+      onSavedFilterDeleted: savedFilters.onSavedFilterDeleted
+    }
   })
 }
 

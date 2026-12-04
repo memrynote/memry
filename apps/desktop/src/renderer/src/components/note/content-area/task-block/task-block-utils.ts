@@ -4,6 +4,7 @@ import type {
   RepeatConfig as DisplayRepeatConfig
 } from '@/data/task-model'
 import type { Task as ServiceTask } from '@/services/tasks-service'
+import { parseRepeatEndDate } from '@memry/domain-tasks/parsing'
 import { parseDueDate } from '@/lib/task-utils'
 
 // Pure task-block markdown helpers live in @memry/shared so the main-process
@@ -40,7 +41,7 @@ export function serviceTaskToDisplayTask(task: ServiceTask, fallbackStatusId: st
     const rc = task.repeatConfig
     repeatConfig = {
       ...rc,
-      endDate: rc.endDate ? new Date(rc.endDate) : null,
+      endDate: parseRepeatEndDate(rc.endDate),
       createdAt: new Date(rc.createdAt)
     }
   }

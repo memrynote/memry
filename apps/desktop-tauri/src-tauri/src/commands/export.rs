@@ -7,7 +7,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use memry_desktop::export::sanitize_filename;
+use memry_desktop::export::export_file_name;
 use memry_desktop::i18n::{self, Args};
 use memry_desktop::locale::LocaleService;
 use memry_desktop::notes::export::HtmlExport;
@@ -115,7 +115,7 @@ pub async fn notes_export_html<R: Runtime>(
             dialogs::save_file(
                 &app,
                 &text(&app, "system:dialog.exportHtml.title"),
-                &format!("{}.html", sanitize_filename(title)),
+                &export_file_name(title, "html"),
                 (
                     &text(&app, "system:dialog.exportHtml.filterName"),
                     &["html", "htm"],
@@ -207,7 +207,7 @@ pub async fn notes_export_pdf(
         dialogs::save_file(
             &dialog,
             &text(&dialog, "system:dialog.exportPdf.title"),
-            &format!("{}.pdf", sanitize_filename(title)),
+            &export_file_name(title, "pdf"),
             (
                 &text(&dialog, "system:dialog.exportPdf.filterName"),
                 &["pdf"],

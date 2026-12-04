@@ -3,14 +3,22 @@
 //! webview refuses (`mind-map-export.ts`). The raw body is the PNG and nothing else: no path, no
 //! URL, so the command reads no file. `memry_desktop::shell::clipboard_image` checks the header
 //! before anything is decoded.
+//!
+//! `clipboard_write_sensitive` and `clipboard_clear_sensitive`: the recovery phrase's copy, cleared 30 s
+//! later or when the phrase screen closes, only while the clipboard still holds it
+//! (`memry_desktop::shell::secret_clipboard`).
 
 use memry_desktop::shell::clipboard_image::{self, ImageRefusal};
 use tauri::ipc::Request;
-use tauri::{AppHandle, Runtime};
+use tauri::{AppHandle, Runtime, Wry};
 
 use super::blocking;
 use super::error::{CommandError, ErrorKind, log_failure};
 use crate::binary;
+
+fn clipboard_failed(message: String) -> CommandError {
+    CommandError::new(ErrorKind::Internal, "clipboard_write", message)
+}
 
 fn refused(refusal: ImageRefusal) -> CommandError {
     let message = match refusal {
@@ -37,6 +45,35 @@ pub async fn clipboard_write_image<R: Runtime>(
     let body = body.to_vec();
     blocking("clipboard_write_image", move || {
         crate::shell::clipboard::write_png(&app, &body)
+    })
+    .await
+}
+
+/// Puts `text` (the recovery phrase) on the clipboard and clears it 30 s later unless the user
+/// copied something else.
+#[tauri::command]
+#[specta::specta]
+pub async fn clipboard_write_sensitive(
+    app: AppHandle<Wry>,
+    text: String,
+) -> Result<(), CommandError> {
+    blocking("clipboard_write_sensitive", move || {
+        crate::shell::clipboard::secret(&app)
+            .write(&text)
+            .map_err(clipboard_failed)
+    })
+    .await
+}
+
+/// Clears the recovery phrase now if the clipboard still holds it.
+#[tauri::command]
+#[specta::specta]
+pub async fn clipboard_clear_sensitive(app: AppHandle<Wry>) -> Result<(), CommandError> {
+    blocking("clipboard_clear_sensitive", move || {
+        crate::shell::clipboard::secret(&app)
+            .clear()
+            .map(|_| ())
+            .map_err(clipboard_failed)
     })
     .await
 }
