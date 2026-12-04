@@ -159,11 +159,16 @@ struct NoteCoverBand: View {
             case (.image, .image(let image)):
                 NoteCoverImage(image: image, focus: focus ?? cover.focus)
             case (.image, .remote(let url)):
-                AsyncImage(url: url) { phase in
-                    if let image = phase.image {
-                        image.resizable().scaledToFill()
-                    } else {
-                        seedWash
+                // The fill image proposes its own fill width, which `.clipped()`
+                // crops but does not unwiden: it lives in an overlay of a
+                // clear rectangle, which takes the band's frame (#6758).
+                Color.clear.overlay {
+                    AsyncImage(url: url) { phase in
+                        if let image = phase.image {
+                            image.resizable().scaledToFill()
+                        } else {
+                            seedWash
+                        }
                     }
                 }
             case (.wash(let wash), _):
