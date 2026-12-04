@@ -5,7 +5,13 @@ import { parseRepeatEndDate } from '@memry/domain-tasks/parsing'
 import { formatDateKey, parseDueDate } from '@/lib/task-utils'
 import type { Task as UiTask, RepeatConfig as UiRepeatConfig } from '@/data/task-model'
 import type { Project as UiProject, Status as UiStatus, StatusType } from '@/data/tasks-data'
-import { tasksService, onTaskChange, onProjectChange } from '@/services/tasks-service'
+import {
+  deleteTaskKeepingSubtasks,
+  onProjectChange,
+  onTaskChange,
+  tasksService,
+  type TaskSubtasks
+} from '@/services/tasks-service'
 import { createLogger } from '@/lib/logger'
 import { onSyncedRecords } from '@/services/sync-service'
 import { applyTaskUpdate } from '@/contexts/tasks/apply-task-update'
@@ -33,6 +39,37 @@ function reportEnvelopeFailure(
   log.error(`Mutation failed: ${action}`, error)
   trackRendererError(action, error)
   return false
+}
+
+/** The keep-subtasks deletes in flight, by task id, across every surface. */
+const promotingDeletes = new Map<string, Promise<boolean>>()
+
+/** The cache without `taskId`; with `promote`, its direct subtasks moved up into its place. */
+function withoutTask(tasks: UiTask[], taskId: string, promote: boolean): UiTask[] {
+  const task = tasks.find((candidate) => candidate.id === taskId)
+  const rest = tasks.filter((candidate) => candidate.id !== taskId)
+  if (!promote || !task) return rest
+  return rest.map((candidate) => {
+    if (candidate.parentId === taskId) return { ...candidate, parentId: task.parentId }
+    if (candidate.id !== task.parentId) return candidate
+    const kept = candidate.subtaskIds.filter((id) => id !== taskId)
+    return { ...candidate, subtaskIds: [...kept, ...task.subtaskIds] }
+  })
+}
+
+/** `tasks_delete`; false when it was refused or failed, each logged. */
+async function sendDelete(taskId: string, subtasks: TaskSubtasks): Promise<boolean> {
+  try {
+    const result =
+      subtasks === 'promote'
+        ? await deleteTaskKeepingSubtasks(taskId)
+        : await tasksService.delete(taskId)
+    return reportEnvelopeFailure('task_delete', result)
+  } catch (error) {
+    log.error('Failed to delete task:', { taskId, subtasks, error })
+    trackRendererError('task_delete', error)
+    return false
+  }
 }
 
 const EMPTY_TASKS: UiTask[] = []
@@ -364,9 +401,8 @@ export function useTaskWorkspaceMutations() {
     [invalidateWorkspace, setTasks]
   )
 
-  /** Resolves false when the write failed; it never rejects. */
   const updateTask = useCallback(
-    async (taskId: string, updates: Partial<UiTask>): Promise<boolean> => {
+    async (taskId: string, updates: Partial<UiTask>) => {
       // A parent change also moves the id between the parents' `subtaskIds`, so
       // the tree redraws before the refetch lands.
       setTasks((prev) => {
@@ -379,9 +415,8 @@ export function useTaskWorkspaceMutations() {
 
       try {
         if ('completedAt' in updates) {
-          let ok: boolean
           if (updates.completedAt) {
-            ok = reportEnvelopeFailure(
+            reportEnvelopeFailure(
               'task_update',
               await tasksService.complete({
                 id: taskId,
@@ -389,7 +424,7 @@ export function useTaskWorkspaceMutations() {
               })
             )
           } else {
-            ok = reportEnvelopeFailure('task_update', await tasksService.uncomplete(taskId))
+            reportEnvelopeFailure('task_update', await tasksService.uncomplete(taskId))
           }
 
           const { completedAt: _completedAt, ...otherUpdates } = updates
@@ -397,55 +432,65 @@ export function useTaskWorkspaceMutations() {
 
           if (Object.keys(otherUpdates).length > 0) {
             const result = await tasksService.update(toTaskUpdateInput(taskId, otherUpdates))
-            ok = reportEnvelopeFailure('task_update', result) && ok
+            reportEnvelopeFailure('task_update', result)
           }
 
           invalidateWorkspace()
-          return ok
+          return
         }
 
         if ('archivedAt' in updates) {
-          let ok = updates.archivedAt
-            ? reportEnvelopeFailure('task_update', await tasksService.archive(taskId))
-            : reportEnvelopeFailure('task_update', await tasksService.unarchive(taskId))
+          if (updates.archivedAt) {
+            reportEnvelopeFailure('task_update', await tasksService.archive(taskId))
+          } else {
+            reportEnvelopeFailure('task_update', await tasksService.unarchive(taskId))
+          }
 
           const { archivedAt: _archivedAt, ...otherUpdates } = updates
           void _archivedAt
 
           if (Object.keys(otherUpdates).length > 0) {
             const result = await tasksService.update(toTaskUpdateInput(taskId, otherUpdates))
-            ok = reportEnvelopeFailure('task_update', result) && ok
+            reportEnvelopeFailure('task_update', result)
           }
 
           invalidateWorkspace()
-          return ok
+          return
         }
 
         const result = await tasksService.update(toTaskUpdateInput(taskId, updates))
-        const ok = reportEnvelopeFailure('task_update', result)
+        reportEnvelopeFailure('task_update', result)
 
         invalidateWorkspace()
-        return ok
       } catch (error) {
         log.error('Failed to update task:', error)
         trackRendererError('task_update', error)
-        return false
       }
     },
     [invalidateWorkspace, setTasks]
   )
 
+  /**
+   * Deletes a task, its subtasks with it or, with `'promote'`, its direct subtasks moved up into
+   * its place ("Keep subtasks") in the same write. Resolves false when the write failed; it
+   * never rejects. A delete of a task whose promote is still in flight joins it and sends
+   * nothing: the commands are not ordered, so a plain delete landing first would take the kept
+   * subtasks with it.
+   */
   const deleteTask = useCallback(
-    async (taskId: string) => {
-      setTasks((prev) => prev.filter((task) => task.id !== taskId))
+    async (taskId: string, subtasks: TaskSubtasks = 'delete'): Promise<boolean> => {
+      const promoting = promotingDeletes.get(taskId)
+      if (promoting) return promoting
 
-      try {
-        reportEnvelopeFailure('task_delete', await tasksService.delete(taskId))
-        invalidateWorkspace()
-      } catch (error) {
-        log.error('Failed to delete task:', error)
-        trackRendererError('task_delete', error)
+      setTasks((prev) => withoutTask(prev, taskId, subtasks === 'promote'))
+      const write = sendDelete(taskId, subtasks)
+      if (subtasks === 'promote') {
+        promotingDeletes.set(taskId, write)
+        void write.finally(() => promotingDeletes.delete(taskId))
       }
+      const ok = await write
+      invalidateWorkspace()
+      return ok
     },
     [invalidateWorkspace, setTasks]
   )

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Task } from '@/data/task-model'
 import { createDefaultTask } from '@/data/task-model'
@@ -91,16 +91,14 @@ describe('HostedTaskDetailDrawer delete (#2854)', () => {
     expect(onClose).toHaveBeenCalled()
   })
 
-  it('moves direct subtasks up and deletes only the parent when "Keep subtasks" is chosen', async () => {
-    // The parent's delete waits for every reparent to be applied (#6763).
-    mocks.updateTask.mockResolvedValue(true)
+  it('moves direct subtasks up and deletes only the parent when "Keep subtasks" is chosen', () => {
     render(<HostedTaskDetailDrawer taskId="root" onClose={vi.fn()} />)
 
     fireEvent.click(screen.getByText('drawer-delete'))
     fireEvent.click(screen.getByText('subtaskTree.deleteParent.keepSubtasks'))
 
-    expect(mocks.updateTask).toHaveBeenCalledWith('child', { parentId: null })
-    await waitFor(() => expect(mocks.deleteTask).toHaveBeenCalled())
-    expect(mocks.deleteTask.mock.calls.map(([id]) => id)).toEqual(['root'])
+    // One write: the core promotes the subtasks in the delete's transaction (#6763).
+    expect(mocks.deleteTask.mock.calls).toEqual([['root', 'promote']])
+    expect(mocks.updateTask).not.toHaveBeenCalled()
   })
 })

@@ -181,7 +181,7 @@ describe('useUndoableTaskActions', () => {
       expect(deps.deleteTask).toHaveBeenCalledWith('task-1')
     })
 
-    it('should register undo that re-creates the task', () => {
+    it('should register undo that re-creates the task', async () => {
       const { result, deps } = setup([{ id: 'task-1', title: 'Delete me' }])
 
       act(() => {
@@ -197,8 +197,11 @@ describe('useUndoableTaskActions', () => {
       const undoFn = deps.registerUndo.mock.calls[0][1]
       undoFn()
 
-      expect(deps.addTask).toHaveBeenCalledWith(
-        expect.objectContaining({ id: 'task-1', title: 'Delete me' })
+      // Once the delete it undoes is answered.
+      await vi.waitFor(() =>
+        expect(deps.addTask).toHaveBeenCalledWith(
+          expect.objectContaining({ id: 'task-1', title: 'Delete me' })
+        )
       )
     })
 
@@ -248,14 +251,6 @@ describe('useUndoableTaskActions', () => {
   // ---------- completeTask ----------
 
   describe('deleteTask - keep subtasks', () => {
-    // Resolves as the context's `updateTask` / `deleteTask` do once the write is answered.
-    const deferred = () => {
-      let resolve: () => void = () => {}
-      const promise = new Promise<boolean>((done) => {
-        resolve = () => done(true)
-      })
-      return { promise, resolve }
-    }
     const settle = () => new Promise((done) => setTimeout(done, 0))
     const setupBranch = () =>
       setup([
@@ -264,77 +259,67 @@ describe('useUndoableTaskActions', () => {
         { id: 'child-b', title: 'B', parentId: 'parent' }
       ])
 
-    // `tasks_delete` removes the whole subtree, so a delete that overtakes a reparent deletes
-    // the subtask the user kept (#6763).
-    it('sends the parent delete only after every subtask reparent is answered', async () => {
+    // `tasks_delete` with `promote` moves the subtasks up in the delete's own transaction, so
+    // no separate reparent can be overtaken by the delete (#6763).
+    it('sends one promote delete of the parent and no reparent', () => {
       const { result, deps } = setupBranch()
-      const reparents = [deferred(), deferred()]
-      deps.updateTask.mockImplementation(
-        () => reparents[deps.updateTask.mock.calls.length - 1]?.promise
-      )
 
       act(() => {
         result.current.deleteTask('parent', 'keep')
       })
-      expect(deps.updateTask).toHaveBeenCalledWith('child-a', { parentId: null })
-      expect(deps.updateTask).toHaveBeenCalledWith('child-b', { parentId: null })
-      await settle()
-      expect(deps.deleteTask).not.toHaveBeenCalled()
 
-      reparents[0]?.resolve()
-      await settle()
-      expect(deps.deleteTask).not.toHaveBeenCalled()
-
-      reparents[1]?.resolve()
-      await vi.waitFor(() => expect(deps.deleteTask).toHaveBeenCalledWith('parent'))
-      expect(deps.deleteTask).toHaveBeenCalledTimes(1)
+      expect(deps.deleteTask.mock.calls).toEqual([['parent', 'promote']])
+      expect(deps.updateTask).not.toHaveBeenCalled()
     })
 
-    it('undo recreates the parent only after the delete it undoes is answered', async () => {
+    it('undo recreates the parent once the delete is answered and re-points the subtasks', async () => {
       const { result, deps } = setupBranch()
-      const removal = deferred()
-      deps.updateTask.mockResolvedValue(true)
-      deps.deleteTask.mockImplementation(() => removal.promise)
+      let answer: (ok: boolean) => void = () => {}
+      deps.deleteTask.mockImplementation(() => new Promise<boolean>((done) => (answer = done)))
       deps.addTask.mockResolvedValue('parent-2')
 
       act(() => {
         result.current.deleteTask('parent', 'keep')
       })
-      const undoFn = deps.registerUndo.mock.calls[0][1]
-      undoFn()
+      deps.registerUndo.mock.calls[0][1]()
       await settle()
       expect(deps.addTask).not.toHaveBeenCalled()
 
-      removal.resolve()
+      answer(true)
       await vi.waitFor(() =>
         expect(deps.updateTask).toHaveBeenCalledWith('child-b', { parentId: 'parent-2' })
       )
       expect(deps.updateTask).toHaveBeenCalledWith('child-a', { parentId: 'parent-2' })
     })
-
-    // The context `updateTask` resolves false on a failed write instead of rejecting; a
-    // subtask still under the parent would be deleted with it.
-    it('deletes nothing and puts the subtasks back when a reparent fails', async () => {
-      const { result, deps } = setupBranch()
-      deps.updateTask.mockResolvedValueOnce(true).mockResolvedValueOnce(false)
-      deps.updateTask.mockResolvedValue(true)
-
-      act(() => {
-        result.current.deleteTask('parent', 'keep')
-      })
-      await vi.waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1))
-
-      expect(deps.deleteTask).not.toHaveBeenCalled()
-      expect(deps.updateTask).toHaveBeenCalledWith('child-a', { parentId: 'parent' })
-      expect(deps.updateTask).toHaveBeenCalledWith('child-b', { parentId: 'parent' })
-      expect(deps.removeUndoEntry).toHaveBeenCalledWith('undo-123')
-
-      // The parent was never deleted, so an undo has nothing to recreate.
-      deps.registerUndo.mock.calls[0][1]()
-      await settle()
-      expect(deps.addTask).not.toHaveBeenCalled()
-    })
   })
+
+  // The context `deleteTask` resolves false on a failed write; the task is still there, so
+  // the toast must not offer an Undo that would recreate a duplicate.
+  describe('deleteTask - failed delete', () => {
+    it.each(['keep', 'delete'] as const)(
+      'shows the error toast and withdraws the undo (%s)',
+      async (subtasks) => {
+        const { result, deps } = setup([
+          { id: 'parent', title: 'Parent', subtaskIds: ['child'] },
+          { id: 'child', title: 'Child', parentId: 'parent' }
+        ])
+        deps.deleteTask.mockResolvedValue(false)
+
+        act(() => {
+          result.current.deleteTask('parent', subtasks)
+        })
+        await vi.waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1))
+
+        expect(deps.removeUndoEntry).toHaveBeenCalledWith('undo-123')
+        expect(toast.dismiss).toHaveBeenCalled()
+        deps.registerUndo.mock.calls[0][1]()
+        await new Promise((done) => setTimeout(done, 0))
+        expect(deps.addTask).not.toHaveBeenCalled()
+      }
+    )
+  })
+
+  // ---------- completeTask ----------
 
   describe('completeTask', () => {
     it('should mark task as done with correct status', () => {

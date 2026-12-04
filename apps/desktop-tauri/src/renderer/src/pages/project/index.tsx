@@ -79,7 +79,7 @@ export const ProjectPage = ({ projectId, className }: ProjectPageProps): React.J
     tasks,
     projects,
     addTask: (...args) => void addTask(...args),
-    updateTask: (...args) => updateTask(...args),
+    updateTask: (...args) => void updateTask(...args),
     deleteTask: (...args) => deleteTask(...args),
     registerUndo,
     removeUndoEntry

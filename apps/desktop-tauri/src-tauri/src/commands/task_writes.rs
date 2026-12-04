@@ -8,7 +8,7 @@ use memry_desktop::tasks::contract::TaskMutation;
 use memry_desktop::tasks::write_contract::{
     BulkIdsInput, BulkMoveInput, BulkMutation, ConvertToSubtaskInput, TaskAck,
     TaskActivityListInput, TaskActivityPageView, TaskCompleteInput, TaskCompletion,
-    TaskCreateInput, TaskMoveInput, TaskReorderInput,
+    TaskCreateInput, TaskMoveInput, TaskReorderInput, TaskSubtasks,
 };
 use tauri::{AppHandle, Runtime};
 
@@ -29,8 +29,13 @@ pub async fn tasks_create<R: Runtime>(
 pub async fn tasks_delete<R: Runtime>(
     app: AppHandle<R>,
     id: String,
+    subtasks: Option<TaskSubtasks>,
 ) -> Result<TaskAck, CommandError> {
-    write(app, "tasks_delete", move |tasks| tasks.delete(&id)).await
+    let subtasks = subtasks.unwrap_or_default();
+    write(app, "tasks_delete", move |tasks| {
+        tasks.delete(&id, subtasks)
+    })
+    .await
 }
 
 #[tauri::command]

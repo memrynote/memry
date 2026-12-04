@@ -54,7 +54,7 @@ export function useProjectWidgetHandlers({
     tasks,
     projects,
     addTask: (...args) => void addTask(...args),
-    updateTask: (...args) => updateTask(...args),
+    updateTask: (...args) => void updateTask(...args),
     deleteTask: (...args) => deleteTask(...args),
     registerUndo,
     removeUndoEntry

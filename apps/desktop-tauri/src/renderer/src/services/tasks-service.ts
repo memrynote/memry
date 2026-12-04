@@ -41,6 +41,7 @@ import {
   type TaskAck,
   type TaskListItemView,
   type TaskMutation,
+  type TaskSubtasks,
   type TaskView
 } from '../../../generated/bindings'
 import { createWindowApiForwarder } from './window-api-forwarder'
@@ -157,7 +158,7 @@ const ported: TasksClientAPI = {
     return view ? toTask(view) : null
   },
   update: (input) => taskWrite(commands.tasksUpdate(input)),
-  delete: (id) => acknowledged(commands.tasksDelete(id)),
+  delete: (id) => acknowledged(commands.tasksDelete(id, null)),
   list: async (options) => {
     const page = await commands.tasksList(options ?? {})
     return { tasks: page.tasks.map(toTask), total: page.total, hasMore: page.hasMore }
@@ -235,6 +236,19 @@ export const tasksService: TasksClientAPI = createWindowApiForwarder<
   TasksClientAPI,
   keyof typeof ported
 >(() => window.api.tasks, ported)
+
+export type { TaskSubtasks }
+
+/**
+ * The delete dialog's "Keep subtasks" as one write: the direct subtasks move up into the task's
+ * place and only the task is deleted (#6763). Tauri-only: `tasksService.delete` is Electron's
+ * `tasks:delete`, which takes the whole subtree.
+ */
+export function deleteTaskKeepingSubtasks(
+  id: string
+): Promise<{ success: boolean; error?: string }> {
+  return acknowledged(commands.tasksDelete(id, 'promote'))
+}
 
 export function queueTaskReorder(ids: string[], positions: number[]): void {
   void tasksService.reorder(ids, positions).then(

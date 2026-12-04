@@ -177,7 +177,7 @@ export const TasksPage = ({
     tasks,
     projects,
     addTask: (...args) => contextAddTask(...args),
-    updateTask: (...args) => contextUpdateTask(...args),
+    updateTask: (...args) => void contextUpdateTask(...args),
     deleteTask: (...args) => contextDeleteTask(...args),
     registerUndo,
     removeUndoEntry
