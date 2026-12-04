@@ -161,7 +161,8 @@ async function manifestServer(
     fetchFn: async (input: string | URL | Request): Promise<Response> => {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
       const id = url.slice('http://sync.test/sync/attachments/'.length, -'/manifest'.length)
-      return Response.json(manifests.get(servedAs.get(id) ?? id))
+      const manifest = manifests.get(servedAs.get(id) ?? id)
+      return manifest ? Response.json(manifest) : new Response('not found', { status: 404 })
     }
   })
   return { service, servedAs }
@@ -230,6 +231,8 @@ describe('uploadedHere', () => {
   it("reads this device's uploads from the signer of the verified manifest (#6721)", async () => {
     expect(await (await manifestServer(['a-1'])).service.uploadedHere('a-1')).toBe(true)
     expect(await (await manifestServer(['a-1'], 'd2')).service.uploadedHere('a-1')).toBe(false)
+    // A manifest the server no longer has names no upload to free.
+    expect(await (await manifestServer([])).service.uploadedHere('a-gone')).toBe(false)
   })
 
   it("settles a peer's canvas delete whose other image a removed device signed, freeing only the own upload", async () => {
