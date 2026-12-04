@@ -912,6 +912,8 @@
     "namePlaceholder": "Naam van eigenschap",
     "nameAria": "Naam van eigenschap",
     "typeSection": "Type",
+    "existingSection": "Bestaande eigenschappen",
+    "existingUsage": "{type} · op {count, plural, one {# notitie} other {# notities}}",
     "empty": "Leeg",
     "dragAria": "Sleep om de eigenschap opnieuw te rangschikken",
     "editName": "Naam van eigenschap bewerken",
@@ -1132,7 +1134,9 @@
     },
     "toast": {
       "createFailed": "Kan sjabloon niet maken",
-      "saveFailed": "Kan sjabloon niet opslaan"
+      "saveFailed": "Kan sjabloon niet opslaan",
+      "duplicateFailed": "Kan sjabloon niet dupliceren",
+      "deleteFailed": "Kan sjabloon niet verwijderen"
     }
   },
   "reminders": {
@@ -1223,7 +1227,8 @@
       "cancel": "Annuleren",
       "namePlaceholder": "dagen_tot_vervaldatum",
       "expressionPlaceholder": "dateDiff(due_date, today(), \"days\")",
-      "usingNoteTitle": "Gebruikte notitie: “{title}”"
+      "usingNoteTitle": "Gebruikte notitie: “{title}”",
+      "functionHelp": "Formulefuncties"
     },
     "componentsFolderViewGroupBySelector": {
       "clearGrouping": "Groepering wissen",

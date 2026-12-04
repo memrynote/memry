@@ -14,7 +14,11 @@
 //!
 //! **A file is read from and written to exactly
 //! `attachments/inbox/<itemId>/<file>`.** The path arrives in a synced
-//! payload, so anything else is refused rather than followed.
+//! payload, so anything else is refused rather than followed. On iOS the path
+//! is under the vault directory, and an upload or a download also keeps the
+//! bytes at `images/<attachmentId>`. Desktop's captures live under its vault
+//! folder ([`VaultSync::with_vault_root`]), as Electron keeps them, and no
+//! copy stays under `images/`.
 
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, Mutex};
@@ -90,16 +94,7 @@ impl VaultSync {
         &self,
         reachable: Reachable,
     ) -> Result<InboxAttachmentSyncSummary, SyncError> {
-        let _pass = pass_gate(&self.vault_id).lock_owned().await;
-        let mut summary = InboxAttachmentSyncSummary::default();
-        if reachable != Reachable::Offline {
-            self.upload_pending(&mut summary).await?;
-        }
-        self.download_missing(reachable, &mut summary).await?;
-        if reachable != Reachable::Offline {
-            self.release_due(&mut summary).await?;
-        }
-        Ok(summary)
+        self.sync_inbox_attachments_while(reachable, &|| true).await
     }
 
     /// Attaches a capture's file to a note it is being filed into.
@@ -171,8 +166,49 @@ impl VaultSync {
 }
 
 impl VaultSync {
+    /// [`Self::sync_inbox_attachments`], asking `may_upload` right before each
+    /// upload starts: a shell whose sync paused while the pass waited or ran
+    /// starts no upload, and every capture not sent stays owed.
+    pub async fn sync_inbox_attachments_while(
+        &self,
+        reachable: Reachable,
+        may_upload: &(dyn Fn() -> bool + Send + Sync),
+    ) -> Result<InboxAttachmentSyncSummary, SyncError> {
+        let _pass = pass_gate(&self.vault_id).lock_owned().await;
+        let mut summary = InboxAttachmentSyncSummary::default();
+        if reachable != Reachable::Offline {
+            self.upload_pending(may_upload, &mut summary).await?;
+        }
+        self.download_missing(reachable, &mut summary).await?;
+        if reachable != Reachable::Offline {
+            self.release_due(&mut summary).await?;
+        }
+        Ok(summary)
+    }
+
+    /// This sync with its Inbox pass over desktop's vault folder `root`:
+    /// capture files are read from and landed under it, and none is copied
+    /// to `images/`. Not on the FFI surface: iOS keeps its files under the
+    /// vault directory.
+    pub fn with_vault_root(&self, root: std::path::PathBuf) -> Arc<Self> {
+        Arc::new(Self {
+            vault_root: Some(root),
+            ..Self::over(
+                self.vault_id.clone(),
+                self.db.clone(),
+                Arc::clone(&self.session),
+                self.directory.clone(),
+                self.declaration.clone(),
+                self.at_rest.clone(),
+            )
+        })
+    }
+
     fn vault_file(&self, relative: &str) -> std::path::PathBuf {
-        std::path::PathBuf::from(&self.directory).join(relative)
+        match &self.vault_root {
+            Some(root) => root.join(relative),
+            None => std::path::PathBuf::from(&self.directory).join(relative),
+        }
     }
 
     /// The bytes of a capture's file at its validated path, or `None` when the
@@ -195,11 +231,16 @@ impl VaultSync {
     /// upload the server refuses for good, is cleared without an id.
     async fn upload_pending(
         &self,
+        may_upload: &(dyn Fn() -> bool + Send + Sync),
         summary: &mut InboxAttachmentSyncSummary,
     ) -> Result<(), SyncError> {
         let device_id = self.session.device_id()?;
         let pending = self.db.call(|conn| inbox_files::pending_ids(conn)).await?;
         for item_id in pending {
+            // The rest stay owed: their marks are kept for the next pass.
+            if !may_upload() {
+                break;
+            }
             match self.upload_pending_one(&device_id, &item_id).await {
                 Ok(true) => summary.uploaded += 1,
                 Ok(false) => {}
@@ -249,7 +290,9 @@ impl VaultSync {
             }
             Err(error) => return Err(error),
         };
-        self.write_bytes(&uploaded.attachment_id, &bytes)?;
+        if self.vault_root.is_none() {
+            self.write_bytes(&uploaded.attachment_id, &bytes)?;
+        }
 
         let (id, device_id) = (item_id.to_owned(), device_id.to_owned());
         let recorded = self
@@ -344,12 +387,18 @@ impl VaultSync {
     }
 
     /// Copies via a sibling temp file, so a reader never sees half a file.
+    /// Desktop moves the file instead, keeping no copy under `images/`: the
+    /// vault folder holds the core directory, so the rename stays on one
+    /// volume.
     fn copy_into_vault(&self, from: &std::path::Path, to_relative: &str) -> Result<(), SyncError> {
         let to = self.vault_file(to_relative);
         let Some(directory) = to.parent() else {
             return Ok(());
         };
         std::fs::create_dir_all(directory).map_err(storage_error)?;
+        if self.vault_root.is_some() {
+            return std::fs::rename(from, &to).map_err(storage_error);
+        }
         let partial = to.with_file_name(format!(
             ".{}.part",
             to.file_name().and_then(|n| n.to_str()).unwrap_or("file")

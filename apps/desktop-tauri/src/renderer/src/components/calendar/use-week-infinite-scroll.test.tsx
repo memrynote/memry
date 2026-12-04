@@ -139,6 +139,49 @@ describe('useWeekInfiniteScroll', () => {
     expect(current?.dateForDayIndex(0)).toMatch(/^\d{4}-\d{2}-\d{2}$/)
   })
 
+  it("jumps instead of animating a near scroll under the app's Reduce motion setting", () => {
+    let current: UseWeekInfiniteScrollResult | null = null
+    const onVisibleDayStartChange = vi.fn()
+
+    function Harness(): React.JSX.Element {
+      // oxlint-disable-next-line react/globals -- test harness captures the hook result for assertions after render
+      current = useWeekInfiniteScroll({
+        initialDate: '2026-05-14',
+        totalDays: 90,
+        onVisibleDayStartChange
+      })
+      // oxlint-disable-next-line react/refs -- registry/ref is read lazily, not as render output
+      return <div data-testid="week-scroller" ref={current.scrollContainerRef} />
+    }
+
+    const { getByTestId } = render(<Harness />)
+    const scroller = getByTestId('week-scroller') as HTMLDivElement
+    defineReadonlyNumber(scroller, 'clientWidth', 700)
+    scroller.scrollTo = vi.fn(({ left }) => {
+      scroller.scrollLeft = Number(left)
+    })
+    act(() => {
+      ResizeObserverMock.instances[0].trigger()
+    })
+    act(() => {
+      scroller.scrollLeft = 0
+      scroller.dispatchEvent(new Event('scroll'))
+    })
+
+    document.documentElement.setAttribute('data-reduce-motion', 'on')
+    try {
+      act(() => {
+        current?.scrollToDay(4, { smooth: true })
+      })
+    } finally {
+      document.documentElement.removeAttribute('data-reduce-motion')
+    }
+
+    expect(scroller.scrollTo).toHaveBeenLastCalledWith({ left: 400, behavior: 'auto' })
+    expect(current?.visibleDayStart).toBe(4)
+    expect(onVisibleDayStartChange).toHaveBeenLastCalledWith(4)
+  })
+
   it('keeps the same day pinned when the container is resized', () => {
     let current: UseWeekInfiniteScrollResult | null = null
 

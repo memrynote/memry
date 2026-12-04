@@ -61,7 +61,7 @@ fn is_fresh_transient(err: &rusqlite::Error) -> bool {
         )
 }
 
-pub(crate) fn transient(what: &str, err: &rusqlite::Error) -> StorageError {
+pub(crate) fn transient(what: &str, err: &dyn std::fmt::Display) -> StorageError {
     StorageError::Failed {
         what: format!("recovery could not finish and will be retried: {what}: {err}"),
     }

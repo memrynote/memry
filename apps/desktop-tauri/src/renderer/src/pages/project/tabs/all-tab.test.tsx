@@ -14,14 +14,11 @@ vi.mock('@/contexts/tasks', () => ({
 // The hub's task row owns its own tests (rows.test.tsx); here it only has to
 // receive the right task, project and callbacks.
 vi.mock('../rows/task-row', () => ({
-  TaskRow: ({ task, project, onOpen, onToggleComplete, onStatusChange }: any) => (
+  TaskRow: ({ task, project, onOpen, onStatusChange }: any) => (
     // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- ARIA role kept to preserve existing layout and styling of the element
     <div role="listitem" data-testid={`task-row-${task.id}`} data-project={project.id}>
       <button type="button" onClick={() => onOpen(task.id)}>
         {task.title}
-      </button>
-      <button type="button" onClick={() => onToggleComplete(task.id)}>
-        toggle {task.title}
       </button>
       <button type="button" onClick={() => onStatusChange(task.id, 'done')}>
         status {task.title}
@@ -35,7 +32,6 @@ const handlers = (over: Partial<HubHandlers> = {}): HubHandlers => ({
   onGoToTab: noop,
   onOpenTask: noop,
   onStatusChange: noop,
-  onToggleComplete: noop,
   onPriorityChange: noop,
   onOpenNote: noop,
   onNoteIconChange: noop,
@@ -115,25 +111,22 @@ describe('AllTab', () => {
     expect(screen.getByTestId('task-row-Ship logos')).toBeInTheDocument()
   })
 
-  it('lets the user open, complete and change the status of a task from its row', async () => {
+  it('lets the user open a task and change its status from its row', async () => {
     const onOpenTask = vi.fn()
-    const onToggleComplete = vi.fn()
     const onStatusChange = vi.fn()
     const user = userEvent.setup()
     render(
       <AllTab
         source={source()}
         showDone={false}
-        handlers={handlers({ onOpenTask, onToggleComplete, onStatusChange })}
+        handlers={handlers({ onOpenTask, onStatusChange })}
       />
     )
 
     await user.click(screen.getByRole('button', { name: 'Write copy' }))
-    await user.click(screen.getByRole('button', { name: 'toggle Write copy' }))
     await user.click(screen.getByRole('button', { name: 'status Write copy' }))
 
     expect(onOpenTask).toHaveBeenCalledWith('Write copy')
-    expect(onToggleComplete).toHaveBeenCalledWith('Write copy')
     expect(onStatusChange).toHaveBeenCalledWith('Write copy', 'done')
   })
 

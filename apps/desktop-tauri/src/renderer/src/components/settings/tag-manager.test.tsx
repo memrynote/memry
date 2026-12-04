@@ -219,6 +219,15 @@ describe('TagManager', () => {
     )
   })
 
+  it('names the inline rename field for screen readers', () => {
+    render(<TagManager />)
+    fireEvent.click(screen.getAllByText('tags.actions.rename')[0])
+
+    expect(
+      screen.getByRole('textbox', { name: 'phaseF.componentsSidebarTagRenameDialog.renameTag' })
+    ).toHaveValue('work')
+  })
+
   it('renames tags, skips unchanged names, and reports rename failures', async () => {
     const { rerender } = render(<TagManager />)
 
@@ -431,7 +440,7 @@ describe('TagManager', () => {
       expect(window.api.tags.updateTagColor).toHaveBeenCalledWith({ tag: 'work', color: 'blue' })
     })
     expect(mocks.toastSuccess).toHaveBeenCalledWith('tags.toasts.colorUpdated:work')
-    ;(window.api.tags.updateTagColor as ReturnType<typeof vi.fn>).mockRejectedValueOnce(
+    ;(window.api.tags.updateTagColor as unknown as ReturnType<typeof vi.fn>).mockRejectedValueOnce(
       new Error('color failed')
     )
     fireEvent.click(screen.getAllByText('tags.actions.changeColor')[0])

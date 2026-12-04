@@ -199,4 +199,4 @@ The original files are left on disk. They're no longer read after the import, bu
 ## See Also
 
 - [Journal Templates & Settings](/user-guide/journal/templates-settings)
-- [Inbox](/user-guide/inbox/triage) — convert inbox items into notes using a template
+- [Processing the Inbox](/user-guide/inbox/triage) — file inbox items as notes (filing does not apply a template)

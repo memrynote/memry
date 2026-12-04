@@ -912,6 +912,8 @@
     "namePlaceholder": "Eigenschaftsname",
     "nameAria": "Eigenschaftsname",
     "typeSection": "Typ",
+    "existingSection": "Vorhandene Eigenschaften",
+    "existingUsage": "{type} · auf {count, plural, one {# Notiz} other {# Notizen}}",
     "empty": "Leer",
     "dragAria": "Ziehen, um die Eigenschaft neu anzuordnen",
     "editName": "Eigenschaftsnamen bearbeiten",
@@ -1132,7 +1134,9 @@
     },
     "toast": {
       "createFailed": "Vorlage konnte nicht erstellt werden",
-      "saveFailed": "Vorlage konnte nicht gespeichert werden"
+      "saveFailed": "Vorlage konnte nicht gespeichert werden",
+      "duplicateFailed": "Vorlage konnte nicht dupliziert werden",
+      "deleteFailed": "Vorlage konnte nicht gelöscht werden"
     }
   },
   "reminders": {
@@ -1223,7 +1227,8 @@
       "cancel": "Abbrechen",
       "namePlaceholder": "tage_bis_faellig",
       "expressionPlaceholder": "dateDiff(due_date, today(), \"days\")",
-      "usingNoteTitle": "Verwendete Notiz: „{title}“"
+      "usingNoteTitle": "Verwendete Notiz: „{title}“",
+      "functionHelp": "Formelfunktionen"
     },
     "componentsFolderViewGroupBySelector": {
       "clearGrouping": "Gruppierung entfernen",

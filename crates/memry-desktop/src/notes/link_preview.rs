@@ -1,13 +1,13 @@
 //! A wiki link's hover card (#3530 13i): `notes:preview-by-title` of desktop
 //! `ipc/notes-handlers.ts`, in its shape.
 //!
-//! The note is resolved as `resolveLinkTarget` resolves it (a whole title, alias or path, no
-//! heading split) and read through [`read::get`]. Differences, stated:
+//! The note or journal day is resolved as `resolveLinkTarget` resolves it (a whole title, alias
+//! or path, no heading split) and read through [`read::get_entry`], as Electron reads either
+//! from `note_cache`. Differences, stated:
 //! - `snippet` is measured from the file now (`measure`, as a note event's `changes` is), so it
 //!   needs none of `cleanCachedSnippet`'s repairs of snippets cached by older Electron builds.
 //! - `bodyText` is not computed here: the card's opening is `markdownPreviewText` of the body,
 //!   which the renderer runs on `body` (the same function Electron's main ran).
-//! - A journal day reads as no card until its reads are ported (13m): `read::get` lists notes.
 //! - A note past the large-file class (`content_omitted`) gets no `snippet` and no `cover`.
 //!   Electron's snippet for one comes from its large-file index head (`backfillLargeFile`), and
 //!   its cover is what was indexed while the file was small; that index is Step 14's (large
@@ -54,7 +54,8 @@ pub struct WikiLinkPreviewView {
     pub body: Option<String>,
 }
 
-/// The card for the note `title` names, `None` when it names none or not a markdown note.
+/// The card for the note or journal day `title` names, `None` when it names none or not a
+/// markdown note.
 pub fn preview_by_title(
     open: &OpenVault,
     title: &str,
@@ -70,7 +71,7 @@ pub fn preview_by_title(
     if target.file_type != "markdown" {
         return Ok(None);
     }
-    let Some(note) = read::get(open, &target.id, None)? else {
+    let Some(note) = read::get_entry(open, &target.id)? else {
         return Ok(None);
     };
     let colors = open.search.tag_colors(note.tags.clone())?;

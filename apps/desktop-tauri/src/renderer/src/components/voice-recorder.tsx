@@ -317,6 +317,7 @@ export const VoiceRecorder = forwardRef<VoiceRecorderHandle, VoiceRecorderProps>
             size="icon"
             onClick={handleCancel}
             className="h-7 w-7 text-muted-foreground hover:text-foreground"
+            aria-label={tPhaseF('phaseF.componentsVoiceRecorder.cancelRecording')}
           >
             <X className="size-4" />
           </Button>
