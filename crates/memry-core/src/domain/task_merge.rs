@@ -47,8 +47,8 @@ use rusqlite::{Connection, params};
 use serde_json::Value;
 
 use crate::api::errors::StorageError;
-use crate::domain::notes::failed;
-use crate::domain::tasks::Inbound;
+use crate::domain::notes::{self, failed};
+use crate::domain::tasks::{self, Inbound};
 use crate::storage::nested_tx;
 use crate::storage::repositories::schema::Object;
 use crate::storage::repositories::sync_items::InboundRecord;
@@ -59,6 +59,7 @@ use crate::sync::field_merge::{
     resolve_clock_conflict,
 };
 use crate::sync::hardening::requeue;
+use crate::sync::outbox;
 
 pub(crate) use carried::Carry;
 
@@ -168,6 +169,8 @@ pub(crate) fn with_clock(
 /// [`apply_remote`] for either field-merged type (§6.8): `fields` by §6.3,
 /// and `carried`, the keys outside the field list, by `carry` on both of
 /// §6.3.1's branches (a task's lists §6.7.1, a project's arrays §6.7.2).
+/// `clock_device` is this device's clock id, which [`keep_queued_delete`]
+/// ticks.
 pub(crate) fn apply_remote_merged(
     conn: &Connection,
     record: &InboundRecord,
@@ -175,7 +178,11 @@ pub(crate) fn apply_remote_merged(
     carried: &[&str],
     carry: Carry,
     now_ms: i64,
+    clock_device: Option<&str>,
 ) -> Result<Inbound, StorageError> {
+    if let Some(inbound) = keep_queued_delete(conn, record, clock_device, now_ms)? {
+        return Ok(inbound);
+    }
     let (local, remote, merged_clock) = match document_gate(conn, record)? {
         Gate::Wholesale => {
             let kept = carried::keep_local(conn, record, carried, carry)?;
@@ -275,6 +282,63 @@ pub(crate) fn write_merged_in(
         )
         .map_err(failed)?;
     requeue::requeue(transaction, &record.item_type, &record.item_id, now_ms)
+}
+
+/// A live remote of a row this device lost while its delete was still queued
+/// (VERIFY-6586.3), stored and deleted over in one transaction.
+///
+/// A repair of a damaged `data.db` keeps the outbox and can lose the
+/// `sync_items` row. With no local row, §6.3.1's first row applies the remote
+/// wholesale and the item the user deleted comes back. The queued delete is
+/// the one record of that intent left, so the remote is stored and then
+/// deleted as [`tasks::delete`] deletes, ticked for `clock_device`. The queued
+/// row then pushes a tombstone whose clock is `after` the server's (the push
+/// half is `sync/push/tombstone_intent.rs`). With no clock device there is no
+/// tick to win with, and the remote applies as before.
+///
+/// A row that is not tombstoned is the same case as no row: a local delete
+/// tombstones its row before it queues, so only an earlier pull over the lost
+/// row leaves one (a copy stored corrupt or metadata-only, or applied by a
+/// pull with no clock device).
+///
+/// Only a `task` is kept. A `project` delete kept this way would reach a
+/// server that still holds a task moved out of the project before the repair
+/// lost the move, and orphan repair (`hardening/orphans.rs` `CASCADED`) would
+/// then delete that task on every device (REVIEW-6655).
+fn keep_queued_delete(
+    conn: &Connection,
+    record: &InboundRecord,
+    clock_device: Option<&str>,
+    now_ms: i64,
+) -> Result<Option<Inbound>, StorageError> {
+    let Some(device) = clock_device else {
+        return Ok(None);
+    };
+    if record.item_type != tasks::ITEM_TYPE
+        || record.deleted_at.is_some()
+        || sync_items::load(conn, &record.item_type, &record.item_id)?
+            .is_some_and(|row| row.deleted_at.is_some())
+        || !delete_queued(conn, record)?
+    {
+        return Ok(None);
+    }
+    let transaction = nested_tx::begin(conn).map_err(failed)?;
+    let outcome = sync_items::apply_remote_in(&transaction, record, now_ms)?;
+    if outcome == sync_items::ApplyOutcome::Applied {
+        let (item_type, item_id) = (&record.item_type, &record.item_id);
+        notes::tombstone_local(&transaction, item_type, item_id, device, now_ms)?;
+    }
+    transaction.commit().map_err(failed)?;
+    Ok(Some(inbound(outcome)))
+}
+
+fn delete_queued(conn: &Connection, record: &InboundRecord) -> Result<bool, StorageError> {
+    conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM outbox WHERE item_type = ?1 AND item_id = ?2 AND op = ?3)",
+        params![record.item_type, record.item_id, outbox::OP_DELETE],
+        |row| row.get(0),
+    )
+    .map_err(failed)
 }
 
 /// The stored payload of a row that has one, or `None` when there is nothing

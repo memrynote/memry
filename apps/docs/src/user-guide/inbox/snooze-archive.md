@@ -26,15 +26,12 @@ pinned below them.
 
 ### Snoozed View
 
-A separate view tab lists currently snoozed items and reminder rows generated from fired note reminders. Snoozed rows show a wakes-in countdown. From a snoozed row you can:
+Snoozed items are not a separate view tab. In the **Inbox** view, the alarm-clock button in the header is a toggle: its tooltip reads **Show snoozed items**, and a badge counts the upcoming entries. Click it and the list is replaced by two sections:
 
-- **Wake now** — return to the inbox immediately
-- **Reschedule** — pick a different wake time
-- **Cancel snooze** — also returns to inbox
+- **Upcoming**: snoozed items and scheduled reminders, soonest first, each with its wake date and time.
+- **Past**: reminders that have already fired, newest first, each with how long ago it fired.
 
-Every countdown refreshes once a minute off a single shared tick, and again as
-soon as the app returns to the foreground, so a long snoozed list stays accurate
-without one timer per row.
+Click a snoozed item to open it in the detail panel. Click a reminder to open the note, journal day, or task it points to. Click the button again (**Hide snoozed items**) to return to the inbox list.
 
 ### When the Wake Fires
 

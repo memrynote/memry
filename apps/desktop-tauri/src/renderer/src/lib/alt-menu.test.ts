@@ -1,8 +1,18 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+
 import { renderHook } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { commands } from '../../../generated/bindings'
-import { useAltMenuToggle, watchAltMenu, type AltMenuHost } from './alt-menu'
+import { menuShortcutOf, useAltMenuToggle, watchAltMenu, type AltMenuHost } from './alt-menu'
+
+// The menu's Help > Documentation URL, which F1 on Windows must open too.
+const menuSpec = readFileSync(
+  join(process.cwd(), '../../crates/memry-desktop/src/shell/menu_spec.rs'),
+  'utf8'
+)
+const menuDocsUrl = /^pub const DOCS_URL: &str = "([^"]+)";$/m.exec(menuSpec)?.[1]
 
 function host() {
   const listeners = new Map<string, EventListener>()
@@ -87,6 +97,28 @@ describe('watchAltMenu', () => {
     expect(event.defaultPrevented).toBe(false)
   })
 
+  it('runs a window shortcut once the dispatch is over, unless the page took the key', async () => {
+    const { target, listeners } = host()
+    const run = vi.fn()
+    watchAltMenu(target, {
+      toggle: vi.fn(),
+      hide: vi.fn(),
+      shortcut: { of: (event) => menuShortcutOf(event, 'linux'), run }
+    })
+    const press = (init: KeyboardEventInit): KeyboardEvent => {
+      const event = new KeyboardEvent('keydown', { cancelable: true, ...init })
+      listeners.get('keydown')?.(event)
+      return event
+    }
+    // A handler later in the dispatch (the editor, a chord) takes Ctrl+M.
+    press({ code: 'KeyM', ctrlKey: true }).preventDefault()
+    press({ code: 'KeyQ', ctrlKey: true })
+    press({ code: 'KeyA', ctrlKey: true })
+    expect(run).not.toHaveBeenCalled()
+    await settle()
+    expect(run.mock.calls).toEqual([['quit']])
+  })
+
   it('removes its listeners', () => {
     const { target, listeners } = host()
     const stop = watchAltMenu(target, {
@@ -96,6 +128,28 @@ describe('watchAltMenu', () => {
     expect(listeners.size).toBe(4)
     stop()
     expect(listeners.size).toBe(0)
+  })
+})
+
+describe('menuShortcutOf', () => {
+  const of = (init: KeyboardEventInit, platform = 'linux') =>
+    menuShortcutOf(new KeyboardEvent('keydown', init), platform)
+
+  it("maps Electron's role accelerators on Windows and Linux", () => {
+    expect(of({ code: 'F11' })).toBe('toggleFullscreen')
+    expect(of({ code: 'F11' }, 'win32')).toBe('toggleFullscreen')
+    expect(of({ code: 'KeyM', key: 'm', ctrlKey: true })).toBe('minimize')
+    expect(of({ code: 'KeyM', ctrlKey: true }, 'win32')).toBe('minimize')
+    expect(of({ code: 'KeyQ', ctrlKey: true })).toBe('quit')
+  })
+
+  it('leaves Ctrl+Q to Windows, other modifiers and repeats alone', () => {
+    expect(of({ code: 'KeyQ', ctrlKey: true }, 'win32')).toBeNull()
+    expect(of({ code: 'KeyM' })).toBeNull()
+    expect(of({ code: 'KeyM', ctrlKey: true, shiftKey: true })).toBeNull()
+    expect(of({ code: 'KeyM', ctrlKey: true, altKey: true })).toBeNull()
+    expect(of({ code: 'F11', ctrlKey: true })).toBeNull()
+    expect(of({ code: 'F11', repeat: true })).toBeNull()
   })
 })
 
@@ -113,13 +167,32 @@ describe('useAltMenuToggle', () => {
     unmount()
   }
 
-  it('opens the docs in the browser on F1 on Windows', () => {
+  it('opens the menu_spec.rs DOCS_URL in the browser on F1 on Windows', () => {
+    expect(menuDocsUrl).toMatch(/^https:\/\//)
     pressF1('win32')
-    expect(commands.shellOpenLink).toHaveBeenCalledWith('https://docs.memrynote.com')
+    expect(commands.shellOpenLink).toHaveBeenCalledWith(menuDocsUrl)
   })
 
   it('does not take F1 on Linux, where the menu is attached to the window', () => {
     pressF1('linux')
     expect(commands.shellOpenLink).not.toHaveBeenCalled()
+  })
+
+  it('quits on Ctrl+Q on Linux and minimizes on Ctrl+M on Windows through the menu', async () => {
+    // The shared bindings mock (tests/setup-dom.ts) has no menuShortcut.
+    const shortcut = vi.fn((_shortcut: string) => Promise.resolve(null))
+    Object.assign(commands, { menuShortcut: shortcut })
+    for (const [platform, code] of [
+      ['linux', 'KeyQ'],
+      ['win32', 'KeyQ'],
+      ['win32', 'KeyM']
+    ]) {
+      document.documentElement.setAttribute('data-platform', platform)
+      const { unmount } = renderHook(() => useAltMenuToggle())
+      window.dispatchEvent(new KeyboardEvent('keydown', { code, ctrlKey: true, cancelable: true }))
+      await settle()
+      unmount()
+    }
+    expect(shortcut.mock.calls).toEqual([['quit'], ['minimize']])
   })
 })

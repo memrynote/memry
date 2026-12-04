@@ -14,6 +14,7 @@ import { CanvasRowNameInput, type CanvasRowEdit } from './canvas-row-name-input'
 
 function makeEdit(overrides: Partial<CanvasRowEdit> = {}): CanvasRowEdit {
   return {
+    session: 1,
     value: 'Alpha',
     busy: false,
     error: null,

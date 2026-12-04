@@ -47,7 +47,7 @@ Use the inbox search bar to filter the current view by free-text. Combines with 
 
 ## Stale Indicator
 
-Items older than the **Stale Inbox Days** setting show a stale chip. Stale doesn't change behavior — it's a visual reminder for periodic clean-ups. Configure the threshold in [Settings → Tasks](/user-guide/settings#tasks).
+Items older than the **Stale Inbox Threshold** setting show a stale chip. Stale doesn't change behavior — it's a visual reminder for periodic clean-ups. Configure the threshold in [Settings → Tasks](/user-guide/settings#tasks).
 
 ## Sorting
 

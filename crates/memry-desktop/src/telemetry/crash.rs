@@ -44,6 +44,7 @@ pub struct CrashMarker {
     app_version: String,
     started_at: String,
     installed: bool,
+    failure_logged: bool,
 }
 
 /// `^[a-z][a-z0-9-]{0,39}$`
@@ -79,6 +80,7 @@ impl CrashMarker {
             app_version: app_version.to_owned(),
             started_at: iso(now_ms()),
             installed: false,
+            failure_logged: false,
         }
     }
 
@@ -185,16 +187,32 @@ impl CrashMarker {
         }
     }
 
+    /// A write after install. Warns once per run of failures, so a marker that stops updating
+    /// (disk full, an antivirus lock) explains the stale uptime or step the next launch reports.
+    fn update(&mut self, marker: Map<String, Value>) {
+        match self.write(marker) {
+            Ok(()) => self.failure_logged = false,
+            Err(error) if !self.failure_logged => {
+                self.failure_logged = true;
+                tracing::warn!(
+                    scope = "CrashMarker",
+                    "failed to update crash marker; a crash report would carry stale uptime and step: {error}"
+                );
+            }
+            Err(_) => {}
+        }
+    }
+
     /// The alive tick. Keeps a shutdown stamp already on disk.
-    pub fn refresh(&self) {
+    pub fn refresh(&mut self) {
         if !self.installed {
             return;
         }
         let marker = self.read().unwrap_or_else(|| self.fresh());
-        let _ = self.write(marker);
+        self.update(marker);
     }
 
-    fn stamp(&self, update: impl FnOnce(&mut Map<String, Value>)) {
+    fn stamp(&mut self, update: impl FnOnce(&mut Map<String, Value>)) {
         if !self.installed {
             return;
         }
@@ -202,17 +220,17 @@ impl CrashMarker {
             return;
         };
         update(&mut marker);
-        let _ = self.write(marker);
+        self.update(marker);
     }
 
     /// Records the shutdown step that is starting, before it runs.
-    pub fn mark_shutdown_step(&self, step: &str) {
+    pub fn mark_shutdown_step(&mut self, step: &str) {
         self.stamp(|m| {
             m.insert("shutdownStep".into(), Value::String(step.to_owned()));
         });
     }
 
-    pub fn mark_shutdown_failure(&self, reason: ShutdownFailure, step: Option<&str>) {
+    pub fn mark_shutdown_failure(&mut self, reason: ShutdownFailure, step: Option<&str>) {
         self.stamp(|m| {
             m.insert(
                 "shutdownFailure".into(),
@@ -311,6 +329,74 @@ mod tests {
             .detect()
             .expect("still a crash");
         assert!(torn.message.contains("[marker=unreadable]"));
+    }
+
+    struct Capture(std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
+
+    impl std::io::Write for Capture {
+        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().expect("capture").extend_from_slice(buf);
+            Ok(buf.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    fn warnings(f: impl FnOnce()) -> usize {
+        let written = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let subscriber = tracing_subscriber::fmt()
+            .with_writer(std::sync::Mutex::new(Capture(written.clone())))
+            .with_ansi(false)
+            .finish();
+        tracing::subscriber::with_default(subscriber, f);
+        let log = String::from_utf8(written.lock().expect("capture").clone()).expect("utf8");
+        log.matches("failed to update crash marker").count()
+    }
+
+    #[test]
+    fn failed_tick_write_is_logged_once() {
+        let dir = tempfile::tempdir().expect("tmp");
+        let path = dir.path().join(FILE_NAME);
+        let mut marker = CrashMarker::new(dir.path(), "s1", "1");
+        marker.install();
+        fs::remove_file(&path).expect("rm");
+        fs::create_dir(&path).expect("block the marker path");
+        assert_eq!(
+            warnings(|| {
+                marker.refresh();
+                marker.refresh();
+            }),
+            1
+        );
+        fs::remove_dir(&path).expect("unblock");
+        assert_eq!(warnings(|| marker.refresh()), 0);
+        fs::remove_file(&path).expect("rm");
+        fs::create_dir(&path).expect("block again");
+        assert_eq!(
+            warnings(|| marker.refresh()),
+            1,
+            "a success resets the latch"
+        );
+    }
+
+    #[test]
+    fn failed_shutdown_stamp_write_is_logged() {
+        let dir = tempfile::tempdir().expect("tmp");
+        let path = dir.path().join(FILE_NAME);
+        let mut marker = CrashMarker::new(dir.path(), "s1", "1");
+        marker.install();
+        let mut perms = fs::metadata(&path).expect("meta").permissions();
+        perms.set_readonly(true);
+        fs::set_permissions(&path, perms.clone()).expect("read-only");
+        let logged = warnings(|| {
+            marker.mark_shutdown_step("flush-sync");
+            marker.mark_shutdown_failure(ShutdownFailure::Timeout, None);
+        });
+        #[allow(clippy::permissions_set_readonly_false)]
+        perms.set_readonly(false);
+        fs::set_permissions(&path, perms).expect("writable");
+        assert_eq!(logged, 1);
     }
 
     #[test]

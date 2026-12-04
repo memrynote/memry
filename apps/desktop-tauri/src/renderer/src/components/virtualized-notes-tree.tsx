@@ -1553,7 +1553,12 @@ export function VirtualizedNotesTree({
       const fromRow = target?.closest?.('[data-tree-node-id]')?.getAttribute('data-tree-node-id')
       const currentId = fromRow ?? selectedIds[selectedIds.length - 1] ?? null
 
-      const intent = resolveTreeNavIntent(navRows, currentId, e.key)
+      const intent = resolveTreeNavIntent(
+        navRows,
+        currentId,
+        e.key,
+        getComputedStyle(e.currentTarget).direction === 'rtl' ? 'rtl' : 'ltr'
+      )
       if (!intent) return
 
       e.preventDefault()

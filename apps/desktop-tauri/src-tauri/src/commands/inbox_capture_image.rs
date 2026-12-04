@@ -6,6 +6,7 @@
 use std::path::PathBuf;
 use std::sync::LazyLock;
 
+use memry_desktop::services::capture::ingest::check_attachment;
 use memry_desktop::services::image_processing::{ImageService, InboxImage};
 use memry_desktop::services::inbox_items::{self, CaptureImageMeta, CaptureResponse};
 use tauri::ipc::Request;
@@ -29,7 +30,9 @@ fn inspect(path: PathBuf) -> Option<InboxImage> {
 }
 
 /// `inbox:capture-image`: a schema refusal rejects; an empty, oversized or unwritable file
-/// answers `success: false` with Electron's text.
+/// answers `success: false` with Electron's text. The type and size are checked on the borrowed
+/// body, so an oversized paste is refused before it is copied (Electron checks after its IPC
+/// clone).
 #[tauri::command]
 pub async fn inbox_capture_image<R: Runtime>(
     app: AppHandle<R>,
@@ -41,7 +44,13 @@ pub async fn inbox_capture_image<R: Runtime>(
         log_failure("inbox_capture_image", &error);
         error
     })?;
-    let data = binary::raw_body(&request)?.to_vec();
+    let body = binary::raw_body(&request)?;
+    if let Err(error) = check_attachment(&meta.mime_type, body.len()) {
+        tracing::warn!(scope = "Inbox", mime = %meta.mime_type, bytes = body.len(), %error, "file capture refused");
+        track(&app, "image", false);
+        return Ok(CaptureResponse::refused(error));
+    }
+    let data = body.to_vec();
     blocking("inbox_capture_image", move || {
         let items = opened(&app)?;
         let response = items.capture_image(meta, &data, inspect);

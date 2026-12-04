@@ -305,7 +305,7 @@ fn tags_of(f: &Fixture, id: &str) -> Vec<String> {
 }
 
 #[test]
-fn bulk_tag_adds_each_tag_once_and_announces_every_id() {
+fn bulk_tag_adds_each_tag_once_and_announces_only_written_items() {
     let f = opened();
     let updated = listen(&f, InboxUpdatedEvent::NAME);
     let ids = captures(&f, 2);
@@ -330,10 +330,11 @@ fn bulk_tag_adds_each_tag_once_and_announces_every_id() {
     assert_eq!(tags_of(&f, &ids[1]), ["idea", "research"]);
     // Tags are device-local: nothing to push.
     assert_eq!(queued(&f, &ids[0]), 0);
+    // The refused id is not announced: Electron's `batch.ts` announces it with tags never written.
     let tags = json!(["research", " idea ", "  "]);
     assert_eq!(
         take(&updated),
-        [ids[0].as_str(), "missing", ids[1].as_str()]
+        [ids[0].as_str(), ids[1].as_str()]
             .map(|id| json!({ "id": id, "changes": { "tags": tags } }))
     );
 }

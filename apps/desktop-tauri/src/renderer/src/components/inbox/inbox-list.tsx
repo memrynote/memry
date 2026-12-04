@@ -47,6 +47,7 @@ import {
   type TimePeriod
 } from '@/lib/inbox-utils'
 import { cn } from '@/lib/utils'
+import { getActiveLocale } from '@/lib/active-locale'
 import { toWebviewUrl } from '@/lib/memry-file-url'
 import {
   type DisplayDensity,
@@ -626,7 +627,7 @@ export function InboxListItem({
             {item.snoozedUntil && (
               <Pill variant="filled" color="gray">
                 {t('list.snoozedUntilShort', {
-                  date: new Date(item.snoozedUntil).toLocaleDateString('en-US', {
+                  date: new Date(item.snoozedUntil).toLocaleDateString(getActiveLocale(), {
                     month: 'short',
                     day: 'numeric'
                   })

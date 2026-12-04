@@ -5,7 +5,18 @@
 use crate::api::errors::StorageError;
 use crate::api::tasks::Tasks;
 use crate::api::tasks_write::now_ms;
+use crate::domain::template_store::{self, TemplateFields, TemplateWriteError};
 use crate::domain::{property_admin, tag_admin, tag_rename, template_admin};
+
+/// A taken name crosses the FFI as `Invalid`, so the UniFFI error type stays as it is.
+fn refused(error: TemplateWriteError) -> StorageError {
+    match error {
+        TemplateWriteError::NameTaken { .. } => StorageError::Invalid {
+            what: error.to_string(),
+        },
+        TemplateWriteError::Storage(error) => error,
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct TagItem {
@@ -237,29 +248,11 @@ impl Tasks {
     pub fn create_template(&self, name: String) -> Result<String, StorageError> {
         let device = self.device_id.clone();
         self.db.call_blocking(move |c| {
-            let name = name.trim().to_owned();
-            if name.is_empty() {
-                return Err(StorageError::Invalid {
-                    what: "a template needs a name".into(),
-                });
-            }
-            let id = crate::domain::tasks::model::new_task_id();
-            crate::domain::templates::create(
-                c,
-                &crate::domain::templates::NewTemplate {
-                    id: &id,
-                    name: &name,
-                    description: None,
-                    icon: None,
-                    tags: &[],
-                    properties: &[],
-                    content: "",
-                },
-                &device,
-                now_ms(),
-            )?
-            .acknowledge();
-            Ok(id)
+            let fields = TemplateFields {
+                name,
+                ..TemplateFields::default()
+            };
+            template_store::create(c, &fields, &device, now_ms()).map_err(refused)
         })
     }
 
@@ -267,13 +260,13 @@ impl Tasks {
     pub fn duplicate_template(&self, id: String, name: String) -> Result<String, StorageError> {
         let device = self.device_id.clone();
         self.db
-            .call_blocking(move |c| template_admin::duplicate(c, &id, &name, &device, now_ms()))
+            .call_blocking(move |c| template_store::duplicate(c, &id, &name, &device, now_ms()))
     }
 
     pub fn update_template(&self, id: String, draft: TemplateDraft) -> Result<(), StorageError> {
         let device = self.device_id.clone();
         self.db.call_blocking(move |c| {
-            template_admin::update(
+            template_store::update(
                 c,
                 &id,
                 &template_admin::TemplateEdit {
@@ -287,6 +280,7 @@ impl Tasks {
                 &device,
                 now_ms(),
             )
+            .map_err(refused)
         })
     }
 
