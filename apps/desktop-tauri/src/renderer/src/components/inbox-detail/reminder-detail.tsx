@@ -19,6 +19,7 @@ import { metadataAs } from './item-metadata'
 import type { InboxItem, InboxItemListItem } from '@/types'
 import type { ReminderMetadata } from '@memry/contracts/inbox-api'
 import { isHour12 } from '@/lib/time-format'
+import { getActiveLocale } from '@/lib/active-locale'
 
 const log = createLogger('Component:ReminderDetail')
 
@@ -36,7 +37,7 @@ const SNOOZE_PRESETS = [
 
 function formatTriggerDate(isoString: string): string {
   const date = new Date(isoString)
-  return date.toLocaleDateString(undefined, {
+  return date.toLocaleDateString(getActiveLocale(), {
     month: 'short',
     day: 'numeric',
     hour: 'numeric',
@@ -195,7 +196,7 @@ export function ReminderDetail({ item }: ReminderDetailProps): React.JSX.Element
           <span className="min-w-0 flex-1 truncate text-text-primary">
             {metadata.targetType === 'journal'
               ? t('reminder.journalTitle', {
-                  date: new Date(metadata.targetId).toLocaleDateString(undefined, {
+                  date: new Date(metadata.targetId).toLocaleDateString(getActiveLocale(), {
                     month: 'short',
                     day: 'numeric',
                     year: 'numeric'
