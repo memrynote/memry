@@ -583,6 +583,193 @@ describe('useUndoableTaskActions', () => {
       deps.registerUndo.mock.calls[0][1]()
       await vi.waitFor(() => expect(occurrences.size).toBe(0))
     })
+
+    // A status menu hands its pick to `updateTaskWithUndo` and sends nothing
+    // else. Main closes the occurrence and rolls the series on a done status
+    // (update.rs, commands.ts updateTask), and a completion that lands after
+    // such a write finds nothing left to roll.
+    function coreSeries() {
+      const core = { closed: false, statusId: 'status-todo', occurrences: [] as string[] }
+      const close = (statusId: string) => {
+        core.closed = true
+        core.statusId = statusId
+        core.occurrences.push('core-next')
+      }
+      tasksServiceMocks.complete.mockImplementation(async () => {
+        if (core.closed) {
+          return { success: true, task: { statusId: core.statusId }, nextOccurrence: null }
+        }
+        close('status-done')
+        return {
+          success: true,
+          task: { statusId: core.statusId },
+          nextOccurrence: { id: 'core-next', dueDate: '2026-03-02' }
+        }
+      })
+      return { core, close }
+    }
+
+    function pickStatusInMenu(
+      result: ReturnType<typeof setup>['result'],
+      deps: ReturnType<typeof setup>['deps'],
+      core: ReturnType<typeof coreSeries>,
+      statusId: string
+    ) {
+      deps.updateTask.mockImplementation(async (_id: string, updates: Partial<Task>) => {
+        if (!updates.statusId) return
+        if (core.core.closed) core.core.statusId = updates.statusId
+        else core.close(updates.statusId)
+      })
+      deps.deleteTask.mockImplementation(async (id: string) => {
+        core.core.occurrences = core.core.occurrences.filter((o) => o !== id)
+      })
+      act(() => {
+        result.current.updateTaskWithUndo('repeat-1', { statusId })
+      })
+    }
+
+    it('picking Done in the status menu reports the next occurrence, not the end of the series', async () => {
+      const core = coreSeries()
+      const { result, deps } = setupRepeating()
+
+      pickStatusInMenu(result, deps, core, 'status-done')
+
+      await vi.waitFor(() => expect(toast.success).toHaveBeenCalled())
+      expect(toast.success).toHaveBeenCalledWith(
+        'Task completed!',
+        expect.objectContaining({ description: expect.stringContaining('Next occurrence') })
+      )
+      expect(toast.success).not.toHaveBeenCalledWith('Series complete!', expect.anything())
+      expect(core.core.occurrences).toEqual(['core-next'])
+
+      expect(deps.registerUndo).toHaveBeenCalledTimes(1)
+      deps.registerUndo.mock.calls[0][1]()
+      await vi.waitFor(() => expect(core.core.occurrences).toEqual([]))
+    })
+
+    it('keeps the done status picked in the menu when the project has several', async () => {
+      const core = coreSeries()
+      const { result, deps } = setupRepeating()
+      deps.projects[0].statuses.push({
+        id: 'status-shipped',
+        name: 'Shipped',
+        type: 'done' as const,
+        position: 3,
+        isDefault: false
+      })
+
+      pickStatusInMenu(result, deps, core, 'status-shipped')
+
+      await vi.waitFor(() => expect(core.core.statusId).toBe('status-shipped'))
+      expect(core.core.occurrences).toEqual(['core-next'])
+      expect(toast.success).toHaveBeenCalledWith(
+        'Task completed!',
+        expect.objectContaining({ description: expect.stringContaining('Next occurrence') })
+      )
+    })
+
+    it('completes again after a status-menu completion that main refused', async () => {
+      tasksServiceMocks.complete.mockResolvedValueOnce({ success: false, error: 'locked' })
+      const { result } = setupRepeating()
+
+      act(() => {
+        result.current.updateTaskWithUndo('repeat-1', { statusId: 'status-done' })
+      })
+      await vi.waitFor(() => expect(toast.error).toHaveBeenCalled())
+      expect(tasksServiceMocks.complete).toHaveBeenCalledTimes(1)
+
+      tasksServiceMocks.complete.mockResolvedValueOnce({
+        success: true,
+        task: {},
+        nextOccurrence: { id: 'next-1', dueDate: '2026-03-02' }
+      })
+      act(() => {
+        result.current.updateTaskWithUndo('repeat-1', { statusId: 'status-done' })
+      })
+      expect(tasksServiceMocks.complete).toHaveBeenCalledTimes(2)
+    })
+
+    it('writes a done status picked for a closed occurrence as a plain status change', () => {
+      const { result, deps } = setup([
+        {
+          id: 'repeat-1',
+          isRepeating: true,
+          dueDate: new Date('2026-03-01'),
+          repeatConfig,
+          statusId: 'status-done',
+          completedAt: new Date('2026-03-01')
+        }
+      ])
+      deps.projects[0].statuses.push({
+        id: 'status-shipped',
+        name: 'Shipped',
+        type: 'done' as const,
+        position: 3,
+        isDefault: false
+      })
+
+      act(() => {
+        result.current.updateTaskWithUndo('repeat-1', { statusId: 'status-shipped' })
+      })
+
+      expect(deps.updateTask).toHaveBeenCalledWith('repeat-1', { statusId: 'status-shipped' })
+      expect(tasksServiceMocks.complete).not.toHaveBeenCalled()
+    })
+  })
+
+  // ---------- status picks ----------
+
+  // Status menus and the drawer picker send one status-only update.
+  describe('updateTaskWithUndo - status picks', () => {
+    function withShipped(deps: ReturnType<typeof setup>['deps']) {
+      deps.projects[0].statuses.push({
+        id: 'status-shipped',
+        name: 'Shipped',
+        type: 'done' as const,
+        position: 3,
+        isDefault: false
+      })
+    }
+
+    it('completes an open task in the done status picked, not the default one', () => {
+      const { result, deps } = setup([{ id: 'task-1' }, { id: 'sub-1', parentId: 'task-1' }])
+      withShipped(deps)
+
+      act(() => {
+        result.current.updateTaskWithUndo('task-1', { statusId: 'status-shipped' })
+      })
+
+      const writes = deps.updateTask.mock.calls.filter(([id]) => id === 'task-1')
+      expect(writes).toEqual([
+        ['task-1', { statusId: 'status-shipped', completedAt: expect.any(Date) }]
+      ])
+      expect(deps.updateTask).toHaveBeenCalledWith(
+        'sub-1',
+        expect.objectContaining({ completedAt: expect.any(Date) })
+      )
+      expect(deps.registerUndo).toHaveBeenCalledWith('Complete "Test task"', expect.any(Function))
+    })
+
+    it('reopens a closed task in the open status picked, and its done ancestors', () => {
+      const closedAt = new Date('2026-03-01')
+      const { result, deps } = setup([
+        { id: 'parent-1', statusId: 'status-done', completedAt: closedAt },
+        { id: 'task-1', parentId: 'parent-1', statusId: 'status-done', completedAt: closedAt }
+      ])
+
+      act(() => {
+        result.current.updateTaskWithUndo('task-1', { statusId: 'status-progress' })
+      })
+
+      expect(deps.updateTask).toHaveBeenCalledWith('task-1', {
+        statusId: 'status-progress',
+        completedAt: null
+      })
+      expect(deps.updateTask).toHaveBeenCalledWith(
+        'parent-1',
+        expect.objectContaining({ completedAt: null })
+      )
+    })
   })
 
   // ---------- uncompleteTask ----------

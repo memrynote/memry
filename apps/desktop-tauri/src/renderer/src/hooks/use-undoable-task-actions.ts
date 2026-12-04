@@ -161,8 +161,9 @@ export const useUndoableTaskActions = ({
 
   // ========== COMPLETE ==========
 
-  const completeTaskWithUndo = useCallback(
-    (taskId: string): void => {
+  /** `pickedStatusId`: the done status the user chose, kept over the default. */
+  const closeTask = useCallback(
+    (taskId: string, pickedStatusId?: string): void => {
       const task = findTask(taskId)
       if (!task) return
 
@@ -200,6 +201,10 @@ export const useUndoableTaskActions = ({
           .complete({ id: taskId, completedAt: completedAt.toISOString() })
           .then((result) => {
             if (!result.success) throw new Error(result.error ?? 'complete failed')
+            // After the roll, so the status write cannot roll the series again.
+            if (pickedStatusId && result.task?.statusId !== pickedStatusId) {
+              updateTask(taskId, { statusId: pickedStatusId })
+            }
             const next = result.nextOccurrence ?? null
             if (next) {
               toast.success(t('toasts.completed'), {
@@ -243,7 +248,7 @@ export const useUndoableTaskActions = ({
         })
       } else {
         updateTask(taskId, {
-          statusId: doneStatus?.id || task.statusId,
+          statusId: pickedStatusId ?? (doneStatus?.id || task.statusId),
           completedAt
         })
 
@@ -295,10 +300,13 @@ export const useUndoableTaskActions = ({
     ]
   )
 
+  const completeTaskWithUndo = useCallback((taskId: string): void => closeTask(taskId), [closeTask])
+
   // ========== UNCOMPLETE ==========
 
-  const uncompleteTaskWithUndo = useCallback(
-    (taskId: string): void => {
+  /** `pickedStatusId`: the open status the user chose, kept over the default. */
+  const reopenTask = useCallback(
+    (taskId: string, pickedStatusId?: string): void => {
       const task = findTask(taskId)
       if (!task) return
 
@@ -310,7 +318,7 @@ export const useUndoableTaskActions = ({
 
       const todoStatus = getDefaultTodoStatus(project)
       updateTask(taskId, {
-        statusId: todoStatus?.id || task.statusId,
+        statusId: pickedStatusId ?? (todoStatus?.id || task.statusId),
         completedAt: null
       })
 
@@ -342,6 +350,11 @@ export const useUndoableTaskActions = ({
     [findTask, findProject, tasks, updateTask, registerUndo]
   )
 
+  const uncompleteTaskWithUndo = useCallback(
+    (taskId: string): void => reopenTask(taskId),
+    [reopenTask]
+  )
+
   // ========== ARCHIVE ==========
 
   const archiveTaskWithUndo = useCallback(
@@ -363,6 +376,25 @@ export const useUndoableTaskActions = ({
   const updateTaskWithUndo = useCallback(
     (taskId: string, updates: Partial<Task>): void => {
       const task = findTask(taskId)
+
+      // A status pick (status menus, drawer picker) that crosses done is one
+      // completion or one reopen, which keeps the picked status: a repeating
+      // occurrence reports its next one, subtasks and ancestors follow, and
+      // undo reverses all of it.
+      if (task && updates.statusId && Object.keys(updates).length === 1) {
+        const statuses = findProject(task.projectId)?.statuses ?? []
+        const pickedDone = statuses.find((s) => s.id === updates.statusId)?.type === 'done'
+        const closed =
+          !!task.completedAt || statuses.find((s) => s.id === task.statusId)?.type === 'done'
+        if (pickedDone && !closed) {
+          closeTask(taskId, updates.statusId)
+          return
+        }
+        if (!pickedDone && closed) {
+          reopenTask(taskId, updates.statusId)
+          return
+        }
+      }
 
       updateTask(taskId, updates)
 
@@ -393,7 +425,7 @@ export const useUndoableTaskActions = ({
         updateTask(taskId, previousValues)
       })
     },
-    [findTask, updateTask, registerUndo]
+    [findTask, findProject, closeTask, reopenTask, updateTask, registerUndo]
   )
 
   return {

@@ -222,3 +222,63 @@ fn no_suggestions_with_ai_off_an_unknown_capture_or_no_vault() {
         json!({ "success": true })
     );
 }
+
+fn folder_suggestions(f: &Fixture, note_id: &str) -> Value {
+    f.ok(
+        "folder_view_get_folder_suggestions",
+        json!({ "noteId": note_id }),
+    )
+}
+
+/// Electron's `getNoteFolderSuggestions` for the tomatoes note: its own `garden` (tag match 1.0)
+/// is never offered; `projects` from the lone roadmap hit, 0.7 after the lone-hit penalty. A note
+/// capture filed to `archive` is then a history pattern, with the note wording.
+#[test]
+fn folder_suggestions_rank_a_notes_neighbours_without_its_own_folder_then_history() {
+    let (f, _) = vault();
+    let tomatoes = note_id(&f, "basil");
+    let projects = json!({
+        "path": "projects",
+        "confidence": (0.7 * 0.6) / 0.6,
+        "reason": "Similar to \"roadmap\" in projects",
+    });
+
+    assert_eq!(
+        folder_suggestions(&f, &tomatoes),
+        json!({ "suggestions": [projects] })
+    );
+
+    let filed = capture_text(&f, json!({ "content": "Receipts from the hardware store" }));
+    let response = f.ok(
+        "inbox_file",
+        json!({ "input": {
+            "itemId": filed, "destination": { "type": "folder", "path": "archive" }, "tags": [],
+        } }),
+    );
+    assert_eq!(response["success"], true, "{response}");
+    assert_eq!(
+        folder_suggestions(&f, &tomatoes),
+        json!({ "suggestions": [
+            projects,
+            { "path": "archive", "confidence": 0.4, "reason": "You've moved 1 notes here before" },
+        ] })
+    );
+}
+
+#[test]
+fn no_folder_suggestions_with_ai_off_an_unknown_note_or_no_vault() {
+    let (f, roadmap) = vault();
+    let tomatoes = note_id(&f, "basil");
+    let empty = json!({ "suggestions": [] });
+
+    // The roadmap's only neighbour within reach is itself, in its own folder.
+    assert_eq!(folder_suggestions(&f, &roadmap), empty);
+    assert_eq!(folder_suggestions(&f, "missing"), empty);
+    set_ai(&f, false);
+    assert_eq!(folder_suggestions(&f, &tomatoes), empty);
+    set_ai(&f, true);
+    assert_ne!(folder_suggestions(&f, &tomatoes), empty);
+
+    f.mocked.session().close();
+    assert_eq!(folder_suggestions(&f, &tomatoes), empty);
+}
