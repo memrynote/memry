@@ -278,7 +278,7 @@ and one is mandatory for any third.** The reason is that the signing device is
 the only party that chooses either message: `challengeNonce` is minted locally
 (`crates/memry-core/src/api/auth.rs:272`) and the CBOR payload is
 assembled locally from the device's own item
-(`packages/sync-client/src/push/record-encrypt.ts:59-84`), so no remote party can
+(`crates/memry-core/src/protocol/envelope.rs:267-284`), so no remote party can
 steer this key into signing bytes it did not construct. Note that the nonce is
 **not** constrained to a UUID by the contract — `challengeNonce` is
 `z.string().min(1)` (`packages/contracts/src/auth-api.ts:39`) — so a conforming
