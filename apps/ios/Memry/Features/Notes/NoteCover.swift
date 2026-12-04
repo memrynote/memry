@@ -183,10 +183,11 @@ struct NoteCoverBand: View {
         .accessibilityElement()
         .accessibilityLabel(accessibilityLabel)
         .task(id: cover.ref) { await load() }
-        // Opened offline, a waiting cover downloads once a pass runs (#5644).
+        // Opened offline, a waiting cover downloads once a pass runs (#5644),
+        // and an unbound one binds once its attachment arrives (#6679).
         // `.pending` while it does, so the next pass does not ask twice.
         .onChange(of: syncPasses) {
-            guard picture == .waiting else { return }
+            guard picture == .waiting || picture == .unbound else { return }
             picture = .pending
             Task { await load() }
         }
@@ -200,7 +201,7 @@ struct NoteCoverBand: View {
         switch (cover.kind, picture) {
         case let (.wash(wash), _): "Cover, \(wash.name) wash"
         case (.image, .waiting): "Cover image, still downloading"
-        case (.image, .missing): "Cover image, not on this device"
+        case (.image, .missing), (.image, .unbound): "Cover image, not on this device"
         default: "Cover image"
         }
     }
@@ -219,7 +220,9 @@ struct NoteCoverBand: View {
         }
     }
 
-    private func resolve(owners: [String], url: String, fetching: Bool) async -> NoteCoverPicture {
+    private func resolve(
+        owners: [String], url: String, fetching: Bool, naming: Bool = true
+    ) async -> NoteCoverPicture {
         let binding: BlockAttachment
         do {
             binding = try await NoteCoverSource.binding(owners: owners, url: url, reader: reader)
@@ -227,7 +230,13 @@ struct NoteCoverBand: View {
             Log.storage.error("a cover could not be resolved", .code(ErrorMapping.userFacing(error).code))
             return .missing
         }
-        guard case let .bound(attachment) = binding else { return .missing }
+        guard case let .bound(attachment) = binding else {
+            guard case .unknown = binding else { return .missing }
+            // A peer's cover binds only once its manifest names it, as a
+            // block's does (#5675, #6679).
+            guard fetching, naming, let filler, await name(owners, with: filler) else { return .unbound }
+            return await resolve(owners: owners, url: url, fetching: true, naming: false)
+        }
         if let path = attachment.intactPath {
             let file = AttachmentPaths.url(for: path).path(percentEncoded: false)
             return UIImage(contentsOfFile: file).map(NoteCoverPicture.image) ?? .missing
@@ -252,6 +261,23 @@ struct NoteCoverBand: View {
         }
         return await resolve(owners: owners, url: url, fetching: false)
     }
+
+    /// Reads the owners' manifests, whatever the Download attachments
+    /// setting: the note is open. Whether any attachment was named.
+    private func name(_ owners: [String], with filler: any VaultFilling) async -> Bool {
+        let path = AttachmentDownload.openedPath(on: reachability?.current() ?? PathReachability.unknownPath)
+        guard path != .offline else { return false }
+        var named = false
+        for owner in owners {
+            do {
+                named = try await filler.fetchNoteManifests(noteId: owner) > 0 || named
+            } catch {
+                if Task.isCancelled { return false }
+                Log.sync.error("a cover could not be named", .code(ErrorMapping.userFacing(error).code))
+            }
+        }
+        return named
+    }
 }
 
 /// What the band has for an image cover.
@@ -263,6 +289,9 @@ enum NoteCoverPicture: Equatable {
     case waiting
     /// Nothing in the vault answers to the ref.
     case missing
+    /// Nothing answers to the ref yet: its attachment may still be on the
+    /// way, so a pass asks again.
+    case unbound
 }
 
 /// An image filling the band, cropped at a vertical focus the way CSS
