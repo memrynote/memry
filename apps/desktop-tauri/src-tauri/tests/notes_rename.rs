@@ -710,3 +710,61 @@ fn an_applied_template_answers_the_note_and_sends_an_external_notes_updated() {
     let error = tauri::async_runtime::block_on(call).unwrap_err();
     assert_eq!(error.code, "template_not_found");
 }
+
+/// `NoteCreateSchema` and `NoteRenameSchema` at the commands the renderer calls: a title of 201
+/// UTF-16 units is refused with `invalid_title` (shown as `errors:note.invalidTitle`), one of
+/// 200 is taken. The create's limit is the command's, not the create every importer calls
+/// (#6292).
+#[test]
+fn the_create_and_rename_commands_refuse_a_title_over_200_units() {
+    let f = opened();
+    let create = |title: &str| {
+        let input = NoteCreateInput {
+            title: title.into(),
+            ..NoteCreateInput::default()
+        };
+        tauri::async_runtime::block_on(notes_create(f.app.handle().clone(), input))
+            .map(|note| note.title)
+            .map_err(|error| error.code)
+    };
+    // `😀` is two UTF-16 units: 100 of them are the limit, one `x` more is past it.
+    let at = "😀".repeat(100);
+    let over = format!("{at}x");
+    assert_eq!(create(&over), Err("invalid_title".into()));
+    assert_eq!(create(""), Err("invalid_title".into()));
+    assert_eq!(create(&at), Ok(at.clone()));
+
+    let id = f.create("Short", "");
+    assert_eq!(f.rename(&id, &over), Err("invalid_title".into()));
+    let long = "y".repeat(200);
+    assert_eq!(f.rename(&id, &long), Ok((format!("{long}.md"), long)));
+}
+
+/// `NoteCreateSchema`'s `tags`: at most 50, each at most 50 UTF-16 units. Electron checks it at
+/// the `notes:create` handler alone, so the command refuses what an import keeps (#6294).
+#[test]
+fn the_create_command_refuses_more_than_50_tags_and_a_tag_past_50_units() {
+    let f = opened();
+    let create = |title: &str, tags: Vec<String>| {
+        let input = NoteCreateInput {
+            title: title.into(),
+            tags: Some(tags),
+            ..NoteCreateInput::default()
+        };
+        tauri::async_runtime::block_on(notes_create(f.app.handle().clone(), input))
+            .map(|note| note.tags.len())
+            .map_err(|error| error.code)
+    };
+    let fifty: Vec<String> = (0..50).map(|n| format!("t{n}")).collect();
+    let mut fifty_one = fifty.clone();
+    fifty_one.push("t50".into());
+    // `😀` is two UTF-16 units: 25 of them are the limit, one `x` more is past it.
+    let at = "😀".repeat(25);
+    assert_eq!(create("Many", fifty_one), Err("invalid_tags".into()));
+    assert_eq!(
+        create("Long", vec![format!("{at}x")]),
+        Err("invalid_tags".into())
+    );
+    assert_eq!(create("Fifty", fifty), Ok(50));
+    assert_eq!(create("At", vec![at]), Ok(1));
+}

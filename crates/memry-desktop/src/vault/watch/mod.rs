@@ -13,6 +13,8 @@
 //! - [`runtime`]: the `notify` watcher and the one thread that owns the reconciler.
 //! - `attachments`: files in a note's attachments folder, for the locks.
 //! - `canvas`: a canvas document removed outside the app, reported once its window is over.
+//! - [`folders`]: a path removed outside the app that may have been a folder, reported once it
+//!   stayed gone.
 //! - [`safety`]: the rescans that stand in for events the OS watcher lost without saying so.
 //!
 //! The watcher is inert for notes: it reads `note_files` and the files, changes neither, and
@@ -24,6 +26,7 @@ pub mod debounce;
 pub mod echo;
 pub mod event;
 pub mod filter;
+pub mod folders;
 pub mod gone;
 mod handle;
 mod home;
@@ -35,7 +38,7 @@ mod rescan;
 mod runtime;
 pub mod safety;
 
-pub use echo::EchoGuard;
+pub use echo::{EchoGuard, Sighting};
 pub use event::{EventSink, VaultEvent};
 pub use handle::{NewFiles, WatchHandle};
 pub use rescan::{MASS_REMOVAL_MIN_COUNT, MASS_REMOVAL_MIN_SHARE};

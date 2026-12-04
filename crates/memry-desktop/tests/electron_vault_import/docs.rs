@@ -476,9 +476,10 @@ fn an_in_flight_push_of_a_gone_note_is_skipped_and_counted() {
 }
 
 /// The file changed since Electron read it: the row names the file Electron read, stamped as
-/// holding the body, so the consumer feeds the edit; the body is a version first.
+/// holding the body, so the consumer feeds the edit. The import keeps no version: the feed keeps
+/// the body it replaces, once (`settle.rs` `has_version`).
 #[test]
-fn a_file_edited_since_electron_read_it_is_fed_with_the_body_kept() {
+fn a_file_edited_since_electron_read_it_is_fed() {
     let vault = Vault::new();
     seed_note(&vault, NOTE, PATH, None, false);
     cache(&vault, NOTE, PATH, "---\ntags: [a]\n---\n\nYesterday.\n");
@@ -492,20 +493,14 @@ fn a_file_edited_since_electron_read_it_is_fed_with_the_body_kept() {
             NOW_MS
         )
     );
-    let versions: Vec<(String, String)> = core
-        .prepare("SELECT content, reason FROM note_snapshots WHERE note_id = ?1")
-        .unwrap()
-        .query_map([NOTE], |row| Ok((row.get(0)?, row.get(1)?)))
-        .unwrap()
-        .collect::<Result<_, _>>()
+    let versions: i64 = core
+        .query_row(
+            "SELECT count(*) FROM note_snapshots WHERE note_id = ?1",
+            [NOTE],
+            |row| row.get(0),
+        )
         .unwrap();
-    assert_eq!(versions.len(), 1, "{versions:?}");
-    assert!(
-        versions[0].0.starts_with("---\ntags: daily\n---\n"),
-        "{versions:?}"
-    );
-    assert!(versions[0].0.contains("Yesterday."), "{versions:?}");
-    assert_eq!(versions[0].1, "significant");
+    assert_eq!(versions, 0);
     assert_eq!(
         memry_core::domain::note_files::behind_bodies(&core).unwrap(),
         Vec::<String>::new()

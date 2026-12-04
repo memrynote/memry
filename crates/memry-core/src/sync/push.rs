@@ -54,8 +54,10 @@ mod answer;
 mod crdt;
 mod delete_wins;
 mod gate;
+mod offline;
 mod pre_push_hook;
 mod settle;
+mod tombstone_intent;
 
 use super::outbox::{self, Batch, Collapsed, OutboxRow};
 use super::pull::PullLoop;
@@ -127,8 +129,8 @@ pub struct PushReport {
     pub rejected: usize,
     /// Rows that will never succeed and were acked locally (§A.2).
     pub retired: usize,
-    /// Sealed agent rows left queued because they could not be opened for
-    /// the wire: no at-rest key installed, or a value it does not open.
+    /// Rows left queued because they cannot be built yet: a sealed agent row
+    /// that does not open, or a delete whose row is gone and was not pulled.
     pub held: usize,
     pub crdt_updates: usize,
     /// The batch ceiling in force after the wave. Below
@@ -148,6 +150,9 @@ enum Built {
     Ready(Box<PendingRecord>),
     Retired(String),
     Held(String),
+    /// A kept delete whose row was not tombstoned pulled its id and is now:
+    /// the next iteration builds it ([`tombstone_intent`]).
+    Refetched,
 }
 
 /// The push half of a pass. One per vault.
@@ -330,6 +335,7 @@ impl PushCoordinator {
                 // large. Both are acked locally with a recorded reason,
                 // because a retry reproduces the same failure for ever.
                 Built::Retired(reason) => self.retire(&item, reason, report).await?,
+                Built::Refetched => {}
             }
         }
         let mut sealed: Vec<Json> = Vec::with_capacity(ready.len());
@@ -435,20 +441,17 @@ impl PushCoordinator {
     async fn build(&self, item: &Collapsed) -> Result<Built, PushError> {
         let item_type = item.row.item_type.clone();
         let item_id = item.row.item_id.clone();
+        let device = self.clock_device.clone();
         let loaded = self
             .db
             .call(move |conn| {
+                offline::rebind(conn, &item_type, &item_id, &device, now_ms())?;
                 let row = sync_items::load(conn, &item_type, &item_id)?;
                 Ok((row, is_sealed_pending(conn, &item_type, &item_id)?))
             })
             .await?;
         let (Some(row), sealed_pending) = loaded else {
-            // §6.5.2 P2 has no answer for a queued key whose row is gone:
-            // there is nothing live to rebuild from, and inventing a payload
-            // is the freeze the rule forbids.
-            return Ok(Built::Retired(
-                "no live sync_items row at send time".to_owned(),
-            ));
+            return self.without_row(&item.row).await;
         };
         if let Some(built) = self.gate(&item.row, &row).await? {
             return Ok(built);

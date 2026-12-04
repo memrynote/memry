@@ -7,7 +7,7 @@
 use std::cell::Cell;
 use std::thread;
 
-use memry_desktop::shell::external::is_allowed_external_url;
+use memry_desktop::shell::external::{external_url_to_open, is_allowed_external_url};
 use memry_desktop::shell::file_serve::{ServePlan, plan};
 use memry_desktop::shell::frame_nav::{Guard, Navigation, decide_main, frame_may_load};
 use memry_desktop::shell::local_scheme::{
@@ -16,6 +16,7 @@ use memry_desktop::shell::local_scheme::{
 };
 use memry_desktop::shell::loopback_route::{Route, encode_media_target, route};
 use proptest::prelude::*;
+use url::Url;
 
 fn guard(origins: &[String]) -> Guard<'_> {
     Guard {
@@ -297,6 +298,22 @@ proptest! {
             Navigation::OpenExternal => prop_assert!(is_allowed_external_url(&url)),
             Navigation::OpenFile => prop_assert!(url.to_ascii_lowercase().contains("memry-file")),
             Navigation::Allow | Navigation::Deny => {}
+        }
+    }
+
+    /// The string the OS opener receives holds no quote, space or control character, whatever
+    /// the parser decoded (a `%22` or fullwidth quote in the host), and the parser would not
+    /// change it again.
+    #[test]
+    fn an_external_url_reaches_the_opener_without_a_quote_space_or_control(
+        scheme in prop_oneof![Just("https://"), Just("http://"), Just("HTTPS://"), Just("mailto:")],
+        host in "([a-z0-9-]|%22|%20|\u{ff02}|\"| ){1,10}(\\.[a-z]{2,3})?",
+        rest in "(\\PC|%22|%20|\"| |\t|\n){0,30}",
+    ) {
+        let raw = format!("{scheme}{host}{rest}");
+        if let Some(out) = external_url_to_open(&raw) {
+            prop_assert!(!out.chars().any(|c| c.is_control() || c == ' ' || c == '"'), "{raw:?} -> {out:?}");
+            prop_assert_eq!(Url::parse(&out).ok().map(|url| url.as_str().to_owned()), Some(out));
         }
     }
 
