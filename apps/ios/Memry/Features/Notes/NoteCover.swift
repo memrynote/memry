@@ -53,7 +53,8 @@ struct NoteCoverSection: View {
     /// The band's tone and size, which the status bar over it follows (#6676).
     @State private var tone: NoteCoverToneSample?
     @State private var bandSize: CGSize = .zero
-    @State private var statusBarHeight: CGFloat = 0
+    /// `nil` until a window answers, which none may at cold launch or restore.
+    @State private var statusBarHeight: CGFloat?
     @State private var underStatusBar = true
     @State private var scrolled: CGFloat = 0
     @Environment(\.notesPaneCover) private var paneCover
@@ -77,9 +78,8 @@ struct NoteCoverSection: View {
             // The band's one geometry reader: everything that follows the
             // band reads its frame through `follow(_:)`.
             .onGeometryChange(for: NoteCoverBandFrame.self) { proxy in
-                NoteCoverBandFrame(
-                    frame: proxy.frame(in: .global), statusBarHeight: statusBarHeight, tracksBottom: paneCover != nil
-                )
+                NoteCoverBandFrame(frame: proxy.frame(in: .global), statusBarHeight: statusBarHeight ?? 0,
+                                   tracksBottom: paneCover != nil)
             } action: { follow($0) }
             .toolbarColorScheme(statusBarScheme, for: .navigationBar)
             .tracksPaneCover(noteId: noteId, owner: paneOwner)
@@ -120,11 +120,11 @@ struct NoteCoverSection: View {
     /// edge (#6682).
     private func follow(_ band: NoteCoverBandFrame) {
         if let bottom = band.bottom { paneCover?.place(bottom, header: header, for: noteId, owner: paneOwner) }
-        if band.size != bandSize {
+        if band.size != bandSize || statusBarHeight == nil {
             bandSize = band.size
-            // Read once per size, since a rotation is what moves the bar. The
-            // app has one scene (`UIApplicationSupportsMultipleScenes`).
-            statusBarHeight = PresentingWindow.resolve()?.safeAreaInsets.top ?? 0
+            // Read once per size, since a rotation is what moves the bar, and
+            // until a window answers. The app has one scene.
+            statusBarHeight = PresentingWindow.resolve()?.safeAreaInsets.top
         }
         if band.underStatusBar != underStatusBar { underStatusBar = band.underStatusBar }
         if band.scrolled != scrolled { scrolled = band.scrolled }
@@ -134,7 +134,7 @@ struct NoteCoverSection: View {
     private var statusBarScheme: ColorScheme? {
         guard bandSize != .zero else { return nil }
         let luminance = tone.map {
-            $0.tone.luminance(strip: statusBarHeight, scrolled: scrolled, band: bandSize, focus: $0.focus)
+            $0.tone.luminance(strip: statusBarHeight ?? 0, scrolled: scrolled, band: bandSize, focus: $0.focus)
         }
         return NoteCoverTone.statusBar(luminance: luminance, underStatusBar: underStatusBar, scheme: colorScheme)
     }
@@ -272,7 +272,9 @@ struct NoteCoverBand: View {
     private func sampleTone(size: CGSize?, of draw: () -> UIImage?) async {
         guard reportTone != nil, let image = draw() else { return }
         do {
-            pictureTone = try await NoteCoverTone.read(image, size: size)
+            let tone = try await NoteCoverTone.read(image, size: size)
+            // Checked again here, on the main actor after the hop back.
+            if !Task.isCancelled { pictureTone = tone }
         } catch {
             // Cancelled: the band shows another picture, whose tone stands.
         }
