@@ -18,5 +18,6 @@ export type {
   SelectionInfo,
   ReviewSelection,
   ReviewMarksDocWriter,
+  ReviewDocBinding,
   Block
 } from './types'

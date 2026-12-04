@@ -277,10 +277,11 @@ pub fn target_window(app: &AppHandle<Wry>) -> Option<tauri::WebviewWindow<Wry>> 
     visible.next().is_none().then_some(first)
 }
 
-/// The app-level `on_menu_event`: context menu choices, shell actions and bridge commands.
+/// The app-level `on_menu_event`: tray items, context menu choices, shell actions and bridge
+/// commands. It is the only menu listener, registered once on the builder.
 pub fn on_menu_event(app: &AppHandle<Wry>, event: MenuEvent) {
     let id = event.id().as_ref();
-    if popup::resolve(app, id) {
+    if crate::tray::on_menu_event(app, id) || popup::resolve(app, id) {
         return;
     }
     let Some(service) = app.try_state::<MenuService>() else {

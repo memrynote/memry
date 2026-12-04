@@ -83,7 +83,7 @@ test('a task is found by search and by the palette in the Tasks scope', async ({
   const tag = `e2esearch${suffix}`
   const noteTitle = `Search Note ${suffix}`
   const taskTitle = `Search Task ${suffix}`
-  await createNote(page, {
+  const note = await createNote(page, {
     title: noteTitle,
     content: 'Note body for search coverage.',
     tags: [tag]
@@ -109,6 +109,10 @@ test('a task is found by search and by the palette in the Tasks scope', async ({
       { timeout: 20_000 }
     )
     .toContain(taskTitle)
+  // The palette queries once per keystroke and does not query again when the index catches up,
+  // so the note is indexed before it opens. A task is indexed when it is written; a note waits for
+  // the vault's index task, which lags on a slow runner.
+  await expect.poll(() => foundNoteIds(page, noteTitle), { timeout: 20_000 }).toContain(note.id)
 
   await page.evaluate(() => {
     const active = document.activeElement

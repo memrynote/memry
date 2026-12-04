@@ -50,13 +50,13 @@ jobs:
           ref: ${{ inputs.ref || 'feat/tauri-v2' }}
 
       - name: Setup Rust
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
           toolchain: '1.98.1'
 
       # Restore only: the nightly must not evict the push-saved caches.
       - name: Cache cargo
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: crates
           key: ubuntu-22.04
@@ -108,7 +108,7 @@ jobs:
 
       - name: Setup Rust
         id: rust
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         timeout-minutes: 5
         continue-on-error: true
         with:
@@ -117,21 +117,21 @@ jobs:
       # One retry, as in Rust CI: run 47004313745 failed here on a rustup download error.
       - name: Setup Rust (retry)
         if: steps.rust.outcome == 'failure'
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         timeout-minutes: 5
         with:
           toolchain: '1.98.1'
 
       # Restore only, never saved: Rust CI saves no macOS entry (cache cap, see its Cache cargo step).
       - name: Cache cargo
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: crates
           key: macos-15-intel
           save-if: false
 
       - name: Install cargo-nextest
-        uses: taiki-e/install-action@v2
+        uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
         with:
           tool: nextest
 

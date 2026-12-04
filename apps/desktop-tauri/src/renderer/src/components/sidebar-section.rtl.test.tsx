@@ -31,6 +31,23 @@ beforeEach(() => {
   localStorage.clear()
 })
 
+// jsdom applies no Tailwind, so the mirror is asserted as the class the `rtl:`
+// variant keys on; the live `ar` screenshot pass checks the look.
+describe('sidebar section chevron', () => {
+  it('points toward the inline end when closed and down when open', async () => {
+    const user = userEvent.setup()
+    const header = renderSection('rtl')
+    const chevron = header.querySelector('svg')
+
+    expect(chevron).toHaveClass('rtl:rotate-180')
+    expect(chevron).not.toHaveClass('rotate-90')
+
+    await user.click(header)
+    expect(chevron).toHaveClass('rotate-90')
+    expect(chevron).not.toHaveClass('rtl:rotate-180')
+  })
+})
+
 describe('sidebar section arrow keys', () => {
   it('opens on ArrowLeft and closes on ArrowRight in RTL', async () => {
     const user = userEvent.setup()

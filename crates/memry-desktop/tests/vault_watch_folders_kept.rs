@@ -14,6 +14,7 @@ use crate::index_support;
 use crate::vault_env;
 
 use std::fs;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -41,10 +42,15 @@ use crate::vault_watch_folders::queued;
 /// answered `Ok`.
 type Answers = Arc<Mutex<Vec<(&'static str, String, bool)>>>;
 
-/// The app's identity, logging each `folder_found` and `folder_gone` answer.
+/// A file whose first adoption fails, so the consumer retries it.
+const RETRIED: &str = "retried.md";
+
+/// The app's identity, logging each `folder_found` and `folder_gone` answer. The first adoption
+/// of [`RETRIED`] fails.
 struct LogsFolders {
     inner: Arc<NotesIdentity>,
     answers: Answers,
+    retried: AtomicBool,
 }
 
 fn opened_logged() -> (Env, Arc<NotesService>, Arc<dyn SecureStore>, Answers) {
@@ -56,6 +62,7 @@ fn opened_logged() -> (Env, Arc<NotesService>, Arc<dyn SecureStore>, Answers) {
         Some(Arc::new(LogsFolders {
             inner: NotesIdentity::new(store),
             answers: logged,
+            retried: AtomicBool::new(false),
         }))
     });
     e.open();
@@ -110,6 +117,13 @@ fn a_folder_whose_note_the_removal_kept_keeps_its_records_without_a_retry() {
     let kept = answered(&answers, "gone", "Kept");
     assert_eq!(kept, [true], "answered, so not retried");
     assert_eq!(records(&e), ["Kept"]);
+
+    // Whether the walk is complete is worked out again only when a retried path is applied:
+    // a file that fails once, then a file after it, whose fact comes once that is done.
+    e.write(RETRIED, "r\n");
+    e.facts_until(|f| matches!(f, Applied::Added { path, .. } if path == RETRIED));
+    e.write("after.md", "a\n");
+    e.facts_until(|f| matches!(f, Applied::Added { path, .. } if path == "after.md"));
     assert!(
         e.tier.rows().walked(&e.core()),
         "the walk is still complete"
@@ -226,6 +240,9 @@ impl NoteIdentity for LogsFolders {
         ctx: &IdentityCtx<'_>,
         file: &Candidate<'_>,
     ) -> Result<Adoption, IdentityError> {
+        if file.path == RETRIED && !self.retried.swap(true, Ordering::SeqCst) {
+            return Err(IdentityError::Other("not yet".into()));
+        }
         self.inner.adopt_or_create(ctx, file)
     }
 
