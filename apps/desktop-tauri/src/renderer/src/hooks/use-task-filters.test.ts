@@ -1032,7 +1032,7 @@ describe('useSavedFilters', () => {
     })
 
     await act(async () => {
-      result.current.saveFilter('New Filter', defaultFilters)
+      await result.current.saveFilter('New Filter', defaultFilters)
     })
 
     expect(savedFiltersService.create).toHaveBeenCalledWith({
@@ -1054,7 +1054,7 @@ describe('useSavedFilters', () => {
     })
 
     await act(async () => {
-      result.current.deleteFilter('filter-1')
+      await result.current.deleteFilter('filter-1')
     })
 
     expect(savedFiltersService.delete).toHaveBeenCalledWith('filter-1')
@@ -1220,8 +1220,8 @@ describe('useSavedFilters', () => {
     })
 
     act(() => {
-      result.current.saveFilter('Bad Save', defaultFilters)
-      result.current.deleteFilter('filter-1')
+      void result.current.saveFilter('Bad Save', defaultFilters)
+      void result.current.deleteFilter('filter-1')
       result.current.updateFilter('filter-1', { name: 'Bad Update' })
     })
 

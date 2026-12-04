@@ -321,6 +321,35 @@ fn a_vault_image_is_read_from_its_notes_folder_under_the_cap() {
     );
 }
 
+/// A cloned or shared vault can carry a link named like an image: its target
+/// must not be copied into a board cover, which then syncs.
+#[cfg(unix)]
+#[test]
+fn a_vault_image_that_is_a_link_or_not_a_file_is_refused() {
+    let env = env();
+    let notes = env.vault.join("attachments").join("note-1");
+    fs::create_dir_all(&notes).unwrap();
+    let outside = tempfile::tempdir().unwrap();
+    let secret = outside.path().join("secret.png");
+    fs::write(&secret, b"secret").unwrap();
+    std::os::unix::fs::symlink(&secret, notes.join("sky.png")).unwrap();
+    assert_eq!(
+        env.boards.read_vault_image("note-1", "sky.png"),
+        Err(CoverFailure::Failed)
+    );
+    fs::write(notes.join("own.png"), b"own").unwrap();
+    fs::hard_link(notes.join("own.png"), notes.join("twin.png")).unwrap();
+    assert_eq!(
+        env.boards.read_vault_image("note-1", "twin.png"),
+        Err(CoverFailure::Failed)
+    );
+    fs::create_dir(notes.join("d.png")).unwrap();
+    assert_eq!(
+        env.boards.read_vault_image("note-1", "d.png"),
+        Err(CoverFailure::Failed)
+    );
+}
+
 #[test]
 fn removing_the_cover_or_the_board_removes_its_files() {
     let env = env();
