@@ -153,13 +153,13 @@
       "parity": "inv02#13",
       "ownerStep": 30,
       "ownerIssue": 3547,
-      "corpus": "bench vault of 5,000 notes (cargo xtask seed bench --count 5000)",
-      "harness": null,
-      "harnessGap": "no producer measures a folder view page yet (#3558 stage 41b)",
+      "corpus": "generated folder of 5,000 notes with properties, pages of 500 with four property columns (nav_perf)",
+      "harness": "cargo test -p memry-desktop --release --test editor_perf nav_perf -- --ignored --nocapture --test-threads=1",
+      "harnessGap": null,
       "budgets": [
         {
           "kind": "absolute",
-          "metric": "folder view page",
+          "metric": "folder view page, 5000 notes",
           "statistic": "p95",
           "limitMs": 60,
           "source": "#3547 Acceptance: folder view page for 5,000 notes at most 60 ms"
@@ -195,13 +195,13 @@
       "parity": "inv02#37",
       "ownerStep": 30,
       "ownerIssue": 3547,
-      "corpus": "bench vault (pnpm seed1k, 1,000 notes)",
-      "harness": null,
-      "harnessGap": "cargo test -p memry-core --release --lib domain::graph::bench -- --ignored --nocapture prints the fastest run on a generated vault, not a percentile on the bench vault (#3558 stage 41b)",
+      "corpus": "generated vault of 1,000 notes, two wiki links each (nav_perf)",
+      "harness": "cargo test -p memry-desktop --release --test editor_perf nav_perf -- --ignored --nocapture --test-threads=1",
+      "harnessGap": null,
       "budgets": [
         {
           "kind": "absolute",
-          "metric": "graph_data",
+          "metric": "graph data, 1000-note bench vault",
           "statistic": "p95",
           "limitMs": 150,
           "source": "#3547 Acceptance: graph data for the 1000-note bench vault at most 150 ms"
@@ -218,7 +218,7 @@
       "ownerIssue": 3538,
       "corpus": "5,000 tasks",
       "harness": null,
-      "harnessGap": "perf_tasks (#3538 Acceptance) is not on feat/tauri-v2",
+      "harnessGap": "task_store_scale counts SQLite steps of a 100-task page over 100 and 600 tasks, not wall time; no producer times a page of 1,000 over 5,000 tasks (#3558 stage 41b)",
       "budgets": [
         {
           "kind": "absolute",
@@ -226,6 +226,12 @@
           "statistic": "p95",
           "limitMs": 30,
           "source": "#3538 Acceptance: tasks_list page of 1000 over 5000 tasks p95 at most 30 ms"
+        },
+        {
+          "kind": "invariant",
+          "invariant": "a list page costs at most 20 SQLite steps per extra task in the vault (no per-row counts)",
+          "test": "crates/memry-core/tests/task_store_scale.rs::a_task_command_costs_what_it_touches_not_the_vault_size",
+          "source": "crates/memry-core/tests/task_store_scale.rs:1-8 (#3517 perf_tasks budgets): a list page's slope stays at one visit per matching task"
         }
       ],
       "electronBaseline": null,
@@ -431,13 +437,13 @@
       "parity": "inv08#7",
       "ownerStep": 32,
       "ownerIssue": 3549,
-      "corpus": "bench folder (pnpm seed1k, 1,000 notes)",
-      "harness": null,
-      "harnessGap": "no producer times the markdown importer yet (#3558 stage 41b)",
+      "corpus": "generated folder of 1,000 notes, each with frontmatter, two wiki links and one PNG (import_perf)",
+      "harness": "cargo test -p memry-desktop --release --test watch_perf import_md_perf_report -- --ignored --nocapture",
+      "harnessGap": "import_md_perf imports into the importer tests' recording sink, so the production sink's vault write is not in the number (#3558 stage 41b)",
       "budgets": [
         {
           "kind": "absolute",
-          "metric": "markdown import",
+          "metric": "import_md_perf",
           "statistic": "median",
           "limitMs": 20000,
           "source": "#3549 Acceptance: 1000-note Markdown import under 20 s"
@@ -515,13 +521,13 @@
       "parity": "inv09#23",
       "ownerStep": 31,
       "ownerIssue": 3548,
-      "corpus": "a 10 KB draft",
-      "harness": null,
-      "harnessGap": "Step 31 measures this row and this file records its results (#3558 Context, Kaan 18 Nov); no producer is on feat/tauri-v2",
+      "corpus": "a 10 KB draft, 200 saves (sticky_perf)",
+      "harness": "cargo test -p memry-desktop --release --test editor_perf sticky_save_p50_report -- --ignored --nocapture",
+      "harnessGap": null,
       "budgets": [
         {
           "kind": "absolute",
-          "metric": "sticky_save_draft",
+          "metric": "sticky_save_draft, 10 KB draft",
           "statistic": "p50",
           "limitMs": 5,
           "source": "#3548 Acceptance: sticky_save_draft p50 under 5 ms for a 10 KB draft"
