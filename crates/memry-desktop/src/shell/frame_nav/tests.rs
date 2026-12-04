@@ -65,6 +65,28 @@ fn loopback_targets_never_reach_the_os_browser() {
     }
 }
 
+/// Other spellings of a loopback host: a trailing-dot name and an IPv4 address inside IPv6.
+const LOOPBACK_SPELLINGS: [&str; 7] = [
+    "http://localhost./x",
+    "http://LOCALHOST.:8080/",
+    "https://a.localhost./",
+    "http://[::ffff:127.0.0.1]:9/",
+    "http://[::ffff:7f00:1]:41234/e/token/youtube/x",
+    "http://[::ffff:0.0.0.0]/",
+    "http://[::127.0.0.1]/",
+];
+
+#[test]
+fn every_spelling_of_a_loopback_host_is_refused() {
+    for url in LOOPBACK_SPELLINGS {
+        assert_eq!(main(url), Navigation::Deny, "{url}");
+        assert!(!frame(url), "{url}");
+    }
+    // A trailing-dot web name and a mapped public address are still web links.
+    assert_eq!(main("https://example.com./"), Navigation::OpenExternal);
+    assert_eq!(main("http://[::ffff:8.8.8.8]/"), Navigation::OpenExternal);
+}
+
 #[test]
 fn script_data_file_and_unknown_schemes_are_refused_in_the_main_frame() {
     for url in [

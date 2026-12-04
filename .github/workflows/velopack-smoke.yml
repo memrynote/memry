@@ -54,6 +54,23 @@ permissions:
   contents: read
 
 jobs:
+  # A dispatch with from_version == to_version would let every update leg pass without
+  # applying an update. It fails here, before the Windows and macOS runners start.
+  versions:
+    name: Versions differ
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    env:
+      FROM_VERSION: ${{ inputs.from_version }}
+      TO_VERSION: ${{ inputs.to_version }}
+    steps:
+      - name: from_version and to_version differ
+        run: |
+          if [ "$FROM_VERSION" = "$TO_VERSION" ]; then
+            echo "::error::from_version and to_version are both $TO_VERSION; the smoke would apply no update"
+            exit 1
+          fi
+
   handoff-scenarios:
     name: Hand-off script scenarios (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
@@ -78,6 +95,7 @@ jobs:
         run: node --test apps/desktop/scripts/installer-handoff-windows.test.mjs
 
   smoke-windows:
+    needs: versions
     name: Install, verify, update (${{ matrix.target }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
@@ -246,6 +264,7 @@ jobs:
           if-no-files-found: ignore
 
   smoke-macos:
+    needs: versions
     name: Install, verify, update (${{ matrix.channel }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
@@ -350,6 +369,7 @@ jobs:
           if-no-files-found: ignore
 
   smoke-linux:
+    needs: versions
     name: AppImage runs, update (linux-x64)
     runs-on: ubuntu-22.04
     timeout-minutes: 20

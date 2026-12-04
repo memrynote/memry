@@ -29,6 +29,16 @@ Press `Cmd`/`Ctrl` + `Enter` (or **Send**) to send. A confirmation shows what wa
 
 If a send fails (for example a locked note folder), the sticky says why and keeps your text.
 
+### When a send is refused
+
+Some sends are refused before anything is written. The sticky shows the reason, keeps the draft and its text, and you can send again once the cause is gone:
+
+| Sending as | Refused when                                                                                                       | What to do                                                                                                                                                                                   |
+| ---------- | ------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Note       | The `Sticky` folder is in the vault's exclude list, so a note there would be hidden from the app.                  | Take `Sticky` out of the exclude list. The app has no setting for the list; change it with [`memrynote vault update-config`](/user-guide/cli#vault) (`vault config` shows the current list). |
+| Task       | The task would go to the Inbox project, and the vault has none (another device or a newer app version removed it). | Choose a **Default Project** under [Settings → Tasks](/user-guide/settings#tasks), name a project in the text with `+project`, or send it as a note.                                         |
+| Journal    | Typing in an open editor is still being saved to its file.                                                         | Wait a moment and send again. The sticky first waits up to two seconds for pending saves, so its paragraph never lands over typing that today's file does not hold yet.                      |
+
 ### Links, files and voice memos
 
 The sticky is for text: a link you write on it is sent as text, like the rest. To save a link with its preview, an image, a PDF or a voice memo to the [Inbox](/user-guide/inbox/capturing), use quick capture instead.

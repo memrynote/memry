@@ -1684,13 +1684,21 @@ jobs:
           echo "Simulator: $udid"
           echo "SIM_UDID=$udid" >> "$GITHUB_ENV"
 
+      # The time allowances stop a hung XCTest. Swift Testing tests (most of the plan) take none of
+      # them, and the hang in #3967 stalls the whole test process, so the watchdog ends a run that
+      # prints nothing for 7 minutes (simulator boot is the longest quiet stretch, about 3) and names
+      # the tests that started and never finished.
       - name: iOS unit tests
         run: |
-          xcodebuild test \
+          .github/scripts/xcodebuild-stall-watchdog.sh 420 "$RUNNER_TEMP/unit.xcresult" "$RUNNER_TEMP/ios-unit-hang" -- \
+            xcodebuild test \
             -project apps/ios/Memry.xcodeproj \
             -scheme Memry \
             -testPlan Unit \
             -destination "platform=iOS Simulator,id=$SIM_UDID" \
+            -test-timeouts-enabled YES \
+            -default-test-execution-time-allowance 120 \
+            -maximum-test-execution-time-allowance 300 \
             -resultBundlePath "$RUNNER_TEMP/unit.xcresult"
 
       - name: Upload iOS unit test results
@@ -1698,7 +1706,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: ios-unit-xcresult
-          path: ${{ runner.temp }}/unit.xcresult
+          path: |
+            ${{ runner.temp }}/unit.xcresult
+            ${{ runner.temp }}/ios-unit-hang
           retention-days: 7
 
   # Posts the tests that passed only on retry in a merge-queue run to #3967, once per run. Its own job,

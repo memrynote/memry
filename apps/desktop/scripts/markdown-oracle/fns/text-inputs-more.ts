@@ -203,7 +203,10 @@ export const COMMENTS: string[] = [
   '| [[a]] <!-- c | d --> e |',
   '| [[a|b]] <!-- c | d --> e |',
   '| a | <!-- c',
-  '| a | <!-- c -->\n| d | <!-- e'
+  '| a | <!-- c -->\n| d | <!-- e',
+  '<!-- align:center -*->\n<!-- link-card:{"preview":true} -->\n[[Dune]]',
+  '<!-- a -->\n<!-- link-card:{"preview":true} -->\n[[Dune]]',
+  '<!-- MEMRYLINKCARD typed -->\n<!-- link-card:{"preview":true} -->\n[[Dune]]\nMEMRYLINKCARD typed'
 ]
 
 /** Table and serializer-output cases for `normalizeSerializedMarkdown`. */

@@ -6,7 +6,7 @@ import { isReservedFieldName, type FieldType } from '@memry/contracts/tag-schema
 import { notesService } from '@/services/notes-service'
 import { createLogger } from '@/lib/logger'
 
-const log = createLogger('TagSettings:VaultProperties')
+const log = createLogger('Hook:VaultProperties')
 
 export interface VaultProperty {
   name: string
@@ -17,9 +17,8 @@ export interface VaultProperty {
 
 export function useVaultProperties(enabled: boolean): VaultProperty[] {
   const query = useQuery({
-    queryKey: ['tags', 'settings', 'vault-properties'],
+    queryKey: ['vault-properties'],
     enabled,
-    staleTime: 30_000,
     queryFn: async (): Promise<VaultProperty[]> => {
       const [definitions, available] = await Promise.all([
         notesService.getPropertyDefinitions(),

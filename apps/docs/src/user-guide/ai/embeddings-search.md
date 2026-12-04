@@ -110,14 +110,18 @@ Vectors stay in the local index database and are rebuilt from your vault; none o
 
 ## Model Management
 
-The status line shows:
+The Embedding Model row in [Settings → AI](/user-guide/settings#ai) shows one of these statuses:
 
-- **Loaded** — ready
-- **Loading** — initialization in progress
-- **Not downloaded** — needs download
-- **Error** — see logs; usually disk space, a hash mismatch, or a failed download
+- **Loaded**: the model is in memory and ready. The row offers **Rebuild Index**.
+- **Loading**: the model is downloading or starting.
+- **Downloaded**: the files are on disk but the model is not in memory. The row offers **Load Model**.
+- **Not downloaded**: the files are not on disk yet. The row offers **Download & Load Model**.
 
-You can **Unload** the model from settings to free memory; reload as needed.
+There is no error status. A failed download or load shows an error message, and the row returns to
+its previous status with its button, so you can try again.
+
+There is no unload button. The model unloads itself about 30 seconds after the last embedding, and
+the status returns to **Downloaded**.
 
 ### When the Download Fails
 
@@ -132,7 +136,7 @@ from you. To retry immediately instead of waiting out the backoff, do any of the
 the wait:
 
 - Toggle **Enable** off and on in [Settings → AI](/user-guide/settings#ai)
-- Click **Download** / **Load model**
+- Click **Download & Load Model** or **Load Model**
 - Click **Rebuild Index**
 
 Restarting memrynote also clears it.
@@ -146,9 +150,9 @@ progress may finish before the pass stops. Unfinished notes remain queued for a 
 note-text rebuild from a closed vault cannot write vectors into the next vault's index.
 
 Beyond that, the model is loaded lazily: semantic surfaces such as search, inbox linked-note
-suggestions, related notes, and reindexing start the local model on first use. The model runs in a
-separate utility process and shuts down after an idle period, so regular note reading does not keep the
-embedding runtime resident forever. That process runs at low OS priority and gives each model
+suggestions, related notes, and reindexing start the local model on first use. The model runs in
+`memry-ml-worker`, a separate helper process that the app starts. The helper exits 30 seconds after
+its last request, so regular note reading does not keep the embedding runtime resident forever. It runs at low OS priority and gives each model
 session at most two inference threads. Large imports can take longer to index, but no longer assign
 half the machine's cores to inference. Other app work can still use CPU.
 
@@ -242,7 +246,7 @@ to reopen the vault for semantic search to see them.
 
 ## Privacy
 
-Embeddings are computed **on-device**. The vectors are stored in the local index database (`<vault>/index.db`). They are **never sent** to a server.
+Embeddings are computed **on-device**. The vectors are stored in `sqlite-vec` tables of the local index database (`<vault>/.memry/core/index.db`). They are **never sent** to a server.
 
 Even if you sync across devices, embeddings are recomputed locally — the embedding payload itself is not part of the sync stream.
 

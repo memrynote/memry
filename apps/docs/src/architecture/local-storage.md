@@ -90,7 +90,7 @@ Secrets never go into a database or a file. `memry_desktop::seams::secure_store`
 | Windows | Credential Manager                        |
 | Linux   | Secret Service, for example gnome-keyring |
 
-The sync keys and tokens (`master-key`, `access-token`, `refresh-token`, `setup-token`) and the `device-signing-key` use the service `com.memrynote.memry`. Other secrets, such as AI provider keys and OAuth tokens, use a service `com.memrynote.memry.<feature>`. A locked or missing keychain is an error, never "no key". There is no file fallback. On Linux without a Secret Service the app writes no secret to disk. [Desktop app (Tauri)](/contribute/desktop-tauri#keychain-seam) lists the rules and the tests.
+The sync keys and tokens (`master-key`, `access-token`, `refresh-token`, `setup-token`) and the `device-signing-key` use the service `com.memrynote.memry`. Other secrets, such as AI provider keys and OAuth tokens, use a service `com.memrynote.memry.<feature>`. A locked or missing keychain is an error, never "no key". There is no file fallback. On Linux without a Secret Service the app writes no secret to disk. [Desktop app](/contribute/desktop-tauri#keychain-seam) lists the rules and the tests.
 
 ## Vault Markdown Files
 
@@ -110,8 +110,8 @@ no user keys has no YAML block at all.
 - **The Tauri app** keeps the same file format with other tables. A note's path, size and
   hash live in `note_files` in `<vault>/.memry/core/data.db`, and its id, title and folder in
   the core record, never in `note_metadata`. Its watcher is `crates/memry-desktop/src/vault/watch/`,
-  described in [Vault Files (Tauri)](/architecture/vault-files), and its note, folder and journal
-  operations are in [Notes and Folders (Tauri)](/architecture/notes-and-folders). The bullets
+  described in [Vault Files](/architecture/vault-files), and its note, folder and journal
+  operations are in [Notes and Folders](/architecture/notes-and-folders). The bullets
   below describe the Electron watcher.
 - **External renames match by content hash.** The file watcher pairs a delete with a following add
   inside a short window using the cached content hash (identical-content collisions match FIFO),

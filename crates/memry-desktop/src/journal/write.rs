@@ -212,9 +212,7 @@ impl NotesService {
             return Err(error.into());
         }
         let echo = self.tier.echo();
-        echo.will_write(&rel, &hash);
-        if let Err(error) = write_new_text(root, &rel, &output) {
-            echo.cancel_write(&rel);
+        if let Err(error) = echo.writing(&rel, &hash, || write_new_text(root, &rel, &output)) {
             take_back_record();
             remove_row(&mut lane, &opened.id);
             self.tier.look_again(session, &rel);

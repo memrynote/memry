@@ -7,11 +7,12 @@ use memry_desktop::sync::events::{
 use memry_desktop::tasks::service::{TaskEvent, TaskWritten};
 use memry_tauri::commands::tasks::announce;
 use memry_tauri::events::{
-    InboxArchivedEvent, InboxCapturedEvent, InboxUpdatedEvent, NoteLinksChangedEvent,
-    NoteTagsChangedEvent, PortalsUsageChangedEvent, ProjectCreatedEvent, ProjectDeletedEvent,
-    ProjectUpdatedEvent, SyncDownloadProgressEvent, SyncItemSyncedEvent, SyncUploadProgressEvent,
-    TaskActivityCreatedEvent, TaskCompletedEvent, TaskCreatedEvent, TaskDeletedEvent,
-    TaskMovedEvent, TaskUpdatedEvent, announce_links, broadcast, broadcast_sync_event, send_to,
+    CalendarChangedEvent, InboxArchivedEvent, InboxCapturedEvent, InboxUpdatedEvent,
+    NoteLinksChangedEvent, NoteTagsChangedEvent, PortalsUsageChangedEvent, ProjectCreatedEvent,
+    ProjectDeletedEvent, ProjectUpdatedEvent, SyncDownloadProgressEvent, SyncItemSyncedEvent,
+    SyncUploadProgressEvent, TaskActivityCreatedEvent, TaskCompletedEvent, TaskCreatedEvent,
+    TaskDeletedEvent, TaskMovedEvent, TaskUpdatedEvent, announce_links, broadcast,
+    broadcast_sync_event, send_to,
 };
 use serde::{Deserialize, Serialize};
 use tauri::test::{MockRuntime, mock_app};
@@ -304,6 +305,40 @@ fn a_pulled_page_tells_the_renderer_each_capture_it_created_updated_or_deleted()
     assert_eq!(
         heard[2].1,
         serde_json::json!({ "id": "edited", "changes": {} })
+    );
+}
+
+/// Electron's upload tells `syncInboxUpdate`'s calendar projection change and then
+/// `inbox:updated` (`inbox/attachment-sync.ts:153-154`); a landed file tells `inbox:updated` (:215).
+#[test]
+fn an_inbox_pass_tells_the_calendar_of_each_upload_and_the_inbox_of_every_file() {
+    let app = mock_app();
+    let heard = hear(&app, &[CalendarChangedEvent::NAME, InboxUpdatedEvent::NAME]);
+
+    broadcast_sync_event(
+        app.handle(),
+        &SyncEvent::InboxAttachments {
+            uploaded: vec!["up".into()],
+            downloaded: vec!["down".into()],
+        },
+    );
+
+    assert_eq!(
+        *heard.lock().expect("lock"),
+        [
+            (
+                CalendarChangedEvent::NAME,
+                serde_json::json!({ "entityType": "projection", "id": "inbox:up" })
+            ),
+            (
+                InboxUpdatedEvent::NAME,
+                serde_json::json!({ "id": "up", "changes": {} })
+            ),
+            (
+                InboxUpdatedEvent::NAME,
+                serde_json::json!({ "id": "down", "changes": {} })
+            ),
+        ]
     );
 }
 
