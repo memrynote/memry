@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { CalendarItemChip } from './calendar-item-chip'
@@ -7,7 +7,9 @@ import type { CalendarProjectionItem } from '@/services/calendar-service'
 const mocks = vi.hoisted(() => ({
   complete: vi.fn(),
   uncomplete: vi.fn(),
-  toast: Object.assign(vi.fn(), { error: vi.fn() })
+  toast: Object.assign(vi.fn(), { error: vi.fn() }),
+  showContextMenu: vi.fn(),
+  logError: vi.fn()
 }))
 
 vi.mock('@memry/i18n/renderer', () => ({
@@ -22,6 +24,14 @@ vi.mock('@/services/tasks-service', () => ({
 }))
 
 vi.mock('sonner', () => ({ toast: mocks.toast }))
+
+vi.mock('@/services/window-service', () => ({
+  windowApi: { showContextMenu: mocks.showContextMenu }
+}))
+
+vi.mock('@/lib/logger', () => ({
+  createLogger: () => ({ error: mocks.logError, warn: vi.fn(), info: vi.fn(), debug: vi.fn() })
+}))
 
 const NOW = new Date('2026-05-14T08:00:00')
 
@@ -213,6 +223,44 @@ describe('CalendarItemChip', () => {
 
     expect(screen.getByText('Planning')).toBeInTheDocument()
     expect(container.firstElementChild).toHaveClass('opacity-60')
+  })
+
+  it('deletes the event when Delete is picked from its context menu', async () => {
+    mocks.showContextMenu.mockResolvedValue('delete')
+    const onDeleteItem = vi.fn()
+    render(<CalendarItemChip item={eventItem()} now={NOW} onDeleteItem={onDeleteItem} />)
+
+    fireEvent.contextMenu(chipOf())
+
+    await waitFor(() =>
+      expect(onDeleteItem).toHaveBeenCalledWith(expect.objectContaining({ sourceId: 'event-1' }))
+    )
+    expect(mocks.logError).not.toHaveBeenCalled()
+  })
+
+  // A rejection left unhandled fails the vitest run on its own, so this test
+  // also proves the chip settles the failed menu promise.
+  it('logs a failed context menu with the item id and runs no action', async () => {
+    const failure = new Error('window closing')
+    mocks.showContextMenu.mockRejectedValue(failure)
+    const onDeleteItem = vi.fn()
+    const onAddToProject = vi.fn()
+    render(
+      <CalendarItemChip
+        item={eventItem()}
+        now={NOW}
+        onDeleteItem={onDeleteItem}
+        onAddToProject={onAddToProject}
+      />
+    )
+
+    fireEvent.contextMenu(chipOf())
+
+    await waitFor(() =>
+      expect(mocks.logError).toHaveBeenCalledWith(expect.stringContaining('event-1'), failure)
+    )
+    expect(onDeleteItem).not.toHaveBeenCalled()
+    expect(onAddToProject).not.toHaveBeenCalled()
   })
 
   it('does not offer a checkbox for events', () => {
