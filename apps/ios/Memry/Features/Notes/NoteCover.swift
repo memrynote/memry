@@ -41,6 +41,9 @@ struct NoteCoverSection: View {
     /// How far the band reaches above its slot: the host's top padding plus
     /// the navigation bar, so the cover runs under the back and menu buttons.
     var topBleed: CGFloat = 0
+    /// The pane header's height over the page: its safe-area top, which a
+    /// split pane's focus accent stays below (#6682).
+    var header: CGFloat = 0
     /// The picker, raised from the page menu's "Change cover".
     @Binding var picking: Bool
     /// The reposition sheet, raised from the page menu.
@@ -52,6 +55,9 @@ struct NoteCoverSection: View {
     @State private var bandSize: CGSize = .zero
     @State private var statusBarHeight: CGFloat = 0
     @State private var underStatusBar = true
+    @Environment(\.notesPaneCover) private var paneCover
+    /// This page's claim on its edge in the pane (#6682).
+    @State private var paneOwner = NotesPaneCover.Owner()
 
     private var cover: NoteCoverValue? { NoteCoverValue.of(coverJson) }
 
@@ -76,6 +82,7 @@ struct NoteCoverSection: View {
                 ))
             }
             .toolbarColorScheme(statusBarScheme, for: .navigationBar)
+            .tracksPaneCover(noteId: noteId, owner: paneOwner)
             .overlay(alignment: .bottomLeading) { credit(for: cover) }
             .padding(.horizontal, -bleed)
             .padding(.top, -topBleed)
@@ -108,8 +115,10 @@ struct NoteCoverSection: View {
     }
 
     /// Takes the band's measured frame. State changes only when the band
-    /// resizes or crosses the bar, not on every scrolled point.
+    /// resizes or crosses the bar, not on every scrolled point; the split
+    /// pane's focus accent rides every point of the bottom edge (#6682).
     private func follow(_ band: NoteCoverBandFrame) {
+        paneCover?.place(band.maxY, header: header, for: noteId, owner: paneOwner)
         if band.statusBarHeight != statusBarHeight { statusBarHeight = band.statusBarHeight }
         if band.size != bandSize { bandSize = band.size }
         if band.underStatusBar != underStatusBar { underStatusBar = band.underStatusBar }
@@ -353,20 +362,6 @@ struct NoteCoverBand: View {
         }
         return named
     }
-}
-
-/// What the band has for an image cover.
-enum NoteCoverPicture: Equatable {
-    case pending
-    case image(UIImage)
-    case remote(URL)
-    /// Bound, but the bytes are not on this device yet.
-    case waiting
-    /// Nothing in the vault answers to the ref.
-    case missing
-    /// Nothing answers to the ref yet: its attachment may still be on the
-    /// way, so a pass asks again.
-    case unbound
 }
 
 /// An image filling the band, cropped at a vertical focus the way CSS
