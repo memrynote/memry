@@ -208,17 +208,22 @@ struct NoteCoverBand: View {
                 NoteCoverImage(image: image, focus: focus ?? cover.focus)
                     .task(id: image) { await sampleTone(size: image.size) { image } }
             case (.image, .remote(let url)):
-                AsyncImage(url: url) { phase in
-                    if let image = phase.image {
-                        image.resizable().scaledToFill()
-                            // Drawn at the tone's own 8×32, never full size.
-                            .task(id: url) {
-                                await sampleTone(size: nil) {
-                                    ImageRenderer(content: image.resizable().frame(width: 8, height: 32)).uiImage
+                // The fill image proposes its own fill width, which `.clipped()`
+                // crops but does not unwiden: it lives in an overlay of a
+                // clear rectangle, which takes the band's frame (#6758).
+                Color.clear.overlay {
+                    AsyncImage(url: url) { phase in
+                        if let image = phase.image {
+                            image.resizable().scaledToFill()
+                                // Drawn at the tone's own 8×32, never full size.
+                                .task(id: url) {
+                                    await sampleTone(size: nil) {
+                                        ImageRenderer(content: image.resizable().frame(width: 8, height: 32)).uiImage
+                                    }
                                 }
-                            }
-                    } else {
-                        seedWash
+                        } else {
+                            seedWash
+                        }
                     }
                 }
             case (.wash(let wash), _):

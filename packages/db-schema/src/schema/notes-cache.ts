@@ -23,6 +23,11 @@ export const noteCache = sqliteTable(
     emoji: text('emoji'), // T003: Emoji icon for visual identification (markdown only)
     // Raw frontmatter `cover` value when it parses as a cover (markdown only)
     cover: text('cover'),
+    // Hash of the parsed frontmatter the row was built from (markdown only). Null
+    // until the frontmatter has been read. The watcher compares an outside edit
+    // against it to tell a header change, which the note record carries to
+    // peers, from a body-only edit, which the CRDT carries (#6675).
+    frontmatterHash: text('frontmatter_hash'),
     // Ids of the `{task:<id>}` lines in the body, in document order (markdown
     // only). Null until the body has been read.
     taskIds: text('task_ids', { mode: 'json' }).$type<string[]>(),

@@ -29,6 +29,7 @@ import {
 import { publishProjectionEvent } from '../projections'
 import { saveCanonicalNote } from '@memry/domain-notes'
 import type { NoteFrontmatter } from './frontmatter'
+import { parseNote } from './frontmatter'
 
 const FIXED_ISO = '2026-01-15T12:00:00.000Z'
 
@@ -148,6 +149,19 @@ describe('extractNoteMetadata', () => {
       // Frontmatter spelling wins over inline
       expect(extractNoteMetadata(input).tags).toEqual(['React'])
     })
+  })
+
+  it('hashes the frontmatter the file parses to, not the caller object (#6675)', () => {
+    // #given a file whose unquoted date parses to a Date, and a writer that
+    // hands over the same key as a string
+    const fileContent = '---\ndate: 2026-05-11\n---\n\nBody\n'
+    const fromFile = buildInput({ fileContent, frontmatter: parseNote(fileContent).frontmatter })
+    const fromCaller = buildInput({ fileContent, frontmatter: { date: '2026-05-11' } })
+
+    // #then both hash what the file holds, so a body-only edit later matches
+    expect(extractNoteMetadata(fromCaller).frontmatterHash).toBe(
+      extractNoteMetadata(fromFile).frontmatterHash
+    )
   })
 })
 
