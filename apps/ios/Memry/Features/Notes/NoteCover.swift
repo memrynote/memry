@@ -362,20 +362,6 @@ struct NoteCoverBand: View {
     }
 }
 
-/// What the band has for an image cover.
-enum NoteCoverPicture: Equatable {
-    case pending
-    case image(UIImage)
-    case remote(URL)
-    /// Bound, but the bytes are not on this device yet.
-    case waiting
-    /// Nothing in the vault answers to the ref.
-    case missing
-    /// Nothing answers to the ref yet: its attachment may still be on the
-    /// way, so a pass asks again.
-    case unbound
-}
-
 /// An image filling the band, cropped at a vertical focus the way CSS
 /// `object-position: 50% <focus>%` crops it.
 private struct NoteCoverImage: View {
