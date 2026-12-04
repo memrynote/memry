@@ -1233,7 +1233,7 @@ describe('paths-changed', () => {
     assert.equal(pathsChanged(largeDiff('apps/docs/x.md'), '^crates/'), 'false')
   })
 
-  it('diffs a merge_group range against origin, counts renames and fails open on errors', () => {
+  it('diffs a merge group from its merge base with the base branch, counts renames and fails open on errors', () => {
     const bare = join(scratch, 'mq-origin.git')
     const work = join(scratch, 'mq-work')
     const clone = join(scratch, 'mq-clone')
@@ -1242,6 +1242,13 @@ describe('paths-changed', () => {
       assert.equal(r.status, 0, `git ${args.join(' ')}: ${r.stderr}`)
       return r.stdout.trim()
     }
+    const commit = (tree, message) => {
+      writeTree(work, tree)
+      git(work, ['add', '.'])
+      git(work, ['commit', '-m', message])
+      return git(work, ['rev-parse', 'HEAD'])
+    }
+    const feat = 'refs/heads/feat/tauri-v2'
     git(scratch, ['init', '--bare', bare])
     git(bare, ['config', 'uploadpack.allowFilter', 'true'])
     git(bare, ['config', 'uploadpack.allowAnySHA1InWant', 'true'])
@@ -1249,25 +1256,26 @@ describe('paths-changed', () => {
     git(work, ['config', 'user.email', 'ci@example.com'])
     git(work, ['config', 'user.name', 'CI'])
 
-    writeTree(work, {
-      'apps/docs/readme.md': 'v1\n',
-      'crates/memry-core/src/lib.rs': 'pub fn a() {}\n'
-    })
-    git(work, ['add', '.'])
-    git(work, ['commit', '-m', 'base'])
-    const baseSha = git(work, ['rev-parse', 'HEAD'])
-
-    // Docs-only commit
-    writeTree(work, { 'apps/docs/readme.md': 'v2\n' })
-    git(work, ['add', '.'])
-    git(work, ['commit', '-m', 'docs'])
-    const docsSha = git(work, ['rev-parse', 'HEAD'])
-
-    // Rename out of crates/ into apps/docs/
+    commit(
+      { 'apps/docs/readme.md': 'v1\n', 'crates/memry-core/src/lib.rs': 'pub fn a() {}\n' },
+      'base'
+    )
+    git(work, ['push', 'origin', `HEAD:${feat}`])
+    // The queue: group 1 merges a crates PR; group 2 stacks a docs-only PR on it, so its
+    // merge_group.base_sha is group 1's head and base_sha..head_sha is docs only.
+    const crates = commit({ 'crates/memry-core/src/lib.rs': 'pub fn b() {}\n' }, 'crates PR')
+    const stacked = commit({ 'apps/docs/readme.md': 'v2\n' }, 'docs PR')
+    // A group 60 commits deep, past group-base.sh's first 50-commit fetch.
+    for (let i = 0; i < 60; i++) git(work, ['commit', '--allow-empty', '-m', `queued ${i}`])
+    const deep = git(work, ['rev-parse', 'HEAD'])
+    git(work, ['push', 'origin', 'HEAD:refs/heads/gh-readonly-queue/feat/tauri-v2/pr-2'])
+    // A docs-only group first in the queue, and one that renames a file out of crates/.
+    git(work, ['checkout', '-q', '-b', 'alone', `origin/feat/tauri-v2`])
+    const docsAlone = commit({ 'apps/docs/readme.md': 'v3\n' }, 'docs PR alone')
     git(work, ['mv', 'crates/memry-core/src/lib.rs', 'apps/docs/old-lib.rs'])
     git(work, ['commit', '-m', 'rename out of crates'])
-    const renameSha = git(work, ['rev-parse', 'HEAD'])
-    git(work, ['push', 'origin', 'HEAD:refs/heads/feat/tauri-v2'])
+    const rename = git(work, ['rev-parse', 'HEAD'])
+    git(work, ['push', 'origin', 'HEAD:refs/heads/gh-readonly-queue/feat/tauri-v2/pr-3'])
 
     // Shallow sparse clone, mirroring actions/checkout@v6 sparse-checkout: .github
     git(scratch, ['clone', '--depth=1', '--filter=blob:none', `file://${bare}`, clone])
@@ -1282,25 +1290,52 @@ describe('paths-changed', () => {
       return r.stdout.trim()
     }
 
-    assert.equal(runRange({ MQ_BASE_SHA: baseSha, MQ_HEAD_SHA: docsSha }), 'false')
+    assert.equal(runRange({ MQ_BASE_REF: feat, MQ_HEAD_SHA: docsAlone }), 'false')
     assert.equal(
-      runRange({
-        MQ_BASE_SHA: baseSha,
-        MQ_HEAD_SHA: docsSha,
-        INCLUDE: '.',
-        EXCLUDE: '^apps/docs/'
-      }),
+      runRange({ MQ_BASE_REF: feat, MQ_HEAD_SHA: docsAlone, INCLUDE: '.', EXCLUDE: '^apps/docs/' }),
       'false'
     )
-    assert.equal(runRange({ MQ_BASE_SHA: docsSha, MQ_HEAD_SHA: renameSha }), 'true')
-    assert.equal(runRange({ MQ_BASE_SHA: '', MQ_HEAD_SHA: docsSha }), 'true')
+    assert.equal(runRange({ MQ_BASE_REF: feat, MQ_HEAD_SHA: rename }), 'true')
+    // The stacked docs-only group runs the crates jobs: it merges the crates PR too.
+    assert.equal(runRange({ MQ_BASE_REF: feat, MQ_HEAD_SHA: stacked }), 'true')
+    assert.equal(runRange({ MQ_BASE_REF: feat, MQ_HEAD_SHA: deep }), 'true')
+    // Once group 1 has merged, group 2's diff is its own docs commit.
+    git(work, ['push', 'origin', `${crates}:${feat}`])
+    assert.equal(runRange({ MQ_BASE_REF: feat, MQ_HEAD_SHA: stacked }), 'false')
+    // Missing or unknown values fail open.
+    assert.equal(runRange({ MQ_BASE_REF: '', MQ_HEAD_SHA: stacked }), 'true')
+    assert.equal(runRange({ MQ_BASE_REF: feat, MQ_HEAD_SHA: '' }), 'true')
     assert.equal(
-      runRange({ MQ_BASE_SHA: '0000000000000000000000000000000000000000', MQ_HEAD_SHA: docsSha }),
+      runRange({ MQ_BASE_REF: feat, MQ_HEAD_SHA: '0000000000000000000000000000000000000000' }),
       'true'
     )
+    assert.equal(runRange({ MQ_BASE_REF: 'refs/heads/gone', MQ_HEAD_SHA: stacked }), 'true')
     assert.equal(
-      runRange({ MQ_BASE_SHA: baseSha, MQ_HEAD_SHA: 'deadbeefdeadbeefdeadbeefdeadbeefdeadbeef' }),
+      runRange({ MQ_BASE_REF: feat, MQ_HEAD_SHA: 'deadbeefdeadbeefdeadbeefdeadbeefdeadbeef' }),
       'true'
+    )
+  })
+
+  // merge_group.base_sha is the previous group's head for every group behind the first (#3517).
+  it('never diffs a merge group from merge_group.base_sha', () => {
+    const files = spawnSync('git', ['ls-files', '.github'], { cwd: repo, encoding: 'utf8' })
+      .stdout.split('\n')
+      .filter(Boolean)
+    for (const file of files) {
+      assert.ok(!readFileSync(join(repo, file), 'utf8').includes('merge_group.base_sha'), file)
+    }
+    for (const file of [
+      '.github/actions/ci-tier/action.yml',
+      '.github/actions/paths-changed/action.yml',
+      '.github/workflows/security-ci.yml'
+    ]) {
+      const text = readFileSync(join(repo, file), 'utf8')
+      assert.ok(text.includes('MQ_BASE_REF: ${{ github.event.merge_group.base_ref }}'), file)
+    }
+    assert.ok(
+      readFileSync(join(repo, '.github/actions/ci-tier/action.yml'), 'utf8').includes(
+        'paths-changed/group-base.sh'
+      )
     )
   })
 })
