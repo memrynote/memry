@@ -365,6 +365,8 @@ mod large_file_index;
 mod large_file_search;
 #[path = "large_file_sessions.rs"]
 mod large_file_sessions;
+#[path = "link_preview_day.rs"]
+mod link_preview_day;
 #[path = "local_agent_server.rs"]
 mod local_agent_server;
 #[path = "lock_attachment_watch.rs"]
