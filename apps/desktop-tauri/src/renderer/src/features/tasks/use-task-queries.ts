@@ -41,9 +41,6 @@ function reportEnvelopeFailure(
   return false
 }
 
-/** The keep-subtasks deletes in flight, by task id, across every surface. */
-const promotingDeletes = new Map<string, Promise<boolean>>()
-
 /** The cache without `taskId`; with `promote`, its direct subtasks moved up into its place. */
 function withoutTask(tasks: UiTask[], taskId: string, promote: boolean): UiTask[] {
   const task = tasks.find((candidate) => candidate.id === taskId)
@@ -473,22 +470,12 @@ export function useTaskWorkspaceMutations() {
   /**
    * Deletes a task, its subtasks with it or, with `'promote'`, its direct subtasks moved up into
    * its place ("Keep subtasks") in the same write. Resolves false when the write failed; it
-   * never rejects. A delete of a task whose promote is still in flight joins it and sends
-   * nothing: the commands are not ordered, so a plain delete landing first would take the kept
-   * subtasks with it.
+   * never rejects. A delete of a task whose promote is in flight waits for it in the service.
    */
   const deleteTask = useCallback(
     async (taskId: string, subtasks: TaskSubtasks = 'delete'): Promise<boolean> => {
-      const promoting = promotingDeletes.get(taskId)
-      if (promoting) return promoting
-
       setTasks((prev) => withoutTask(prev, taskId, subtasks === 'promote'))
-      const write = sendDelete(taskId, subtasks)
-      if (subtasks === 'promote') {
-        promotingDeletes.set(taskId, write)
-        void write.finally(() => promotingDeletes.delete(taskId))
-      }
-      const ok = await write
+      const ok = await sendDelete(taskId, subtasks)
       invalidateWorkspace()
       return ok
     },

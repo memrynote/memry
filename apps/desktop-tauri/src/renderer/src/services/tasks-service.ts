@@ -146,6 +146,25 @@ function envelope(views: TaskListItemView[]): TaskListResponse {
 }
 
 /**
+ * The keep-subtasks deletes in flight, by task id. Commands are not ordered, so a subtree delete
+ * naming the task could commit first and take the kept subtasks with it (#6763); every subtree
+ * delete here waits for them. Once a promote commits the task is a tombstone, and the subtree
+ * delete skips it.
+ */
+const pendingPromotes = new Map<string, Promise<{ success: boolean; error?: string }>>()
+
+/** Settles once no promote of any of `ids` is in flight, whatever its outcome. */
+async function afterPromotes(ids: readonly string[]): Promise<void> {
+  for (;;) {
+    const pending = ids
+      .map((id) => pendingPromotes.get(id))
+      .filter((promote) => promote !== undefined)
+    if (pending.length === 0) return
+    await Promise.allSettled(pending)
+  }
+}
+
+/**
  * The task commands of Step 21e (`commands/tasks.rs`, `task_writes`, `task_projects`) in the
  * shapes of Electron's `tasks:*` channels. A refusal answers in the `{ success, error }` envelope;
  * a failed bound or storage failure rejects, as each command does.
@@ -157,7 +176,10 @@ export const tasksService: TasksClientAPI = {
     return view ? toTask(view) : null
   },
   update: (input) => taskWrite(commands.tasksUpdate(input)),
-  delete: (id) => acknowledged(commands.tasksDelete(id, null)),
+  delete: async (id) => {
+    await afterPromotes([id])
+    return acknowledged(commands.tasksDelete(id, null))
+  },
   list: async (options) => {
     const page = await commands.tasksList(options ?? {})
     return { tasks: page.tasks.map(toTask), total: page.total, hasMore: page.hasMore }
@@ -220,7 +242,10 @@ export const tasksService: TasksClientAPI = {
   listStatuses: (projectId) => commands.tasksStatusList(projectId),
   getTags: () => commands.tasksGetTags(),
   bulkComplete: (ids) => bulk(commands.tasksBulkComplete({ ids })),
-  bulkDelete: (ids) => bulk(commands.tasksBulkDelete({ ids })),
+  bulkDelete: async (ids) => {
+    await afterPromotes(ids)
+    return bulk(commands.tasksBulkDelete({ ids }))
+  },
   bulkMove: (ids, projectId) => bulk(commands.tasksBulkMove({ ids, projectId })),
   bulkArchive: (ids) => bulk(commands.tasksBulkArchive({ ids })),
   getStats: () => commands.tasksGetStats(),
@@ -236,12 +261,20 @@ export type { TaskSubtasks }
 /**
  * The delete dialog's "Keep subtasks" as one write: the direct subtasks move up into the task's
  * place and only the task is deleted (#6763). Tauri-only: `tasksService.delete` is Electron's
- * `tasks:delete`, which takes the whole subtree.
+ * `tasks:delete`, which takes the whole subtree. A second call while one is in flight joins it.
  */
 export function deleteTaskKeepingSubtasks(
   id: string
 ): Promise<{ success: boolean; error?: string }> {
-  return acknowledged(commands.tasksDelete(id, 'promote'))
+  const pending = pendingPromotes.get(id)
+  if (pending) return pending
+  const promote = acknowledged(commands.tasksDelete(id, 'promote'))
+  pendingPromotes.set(id, promote)
+  const forget = (): void => {
+    if (pendingPromotes.get(id) === promote) pendingPromotes.delete(id)
+  }
+  void promote.then(forget, forget)
+  return promote
 }
 
 export function queueTaskReorder(ids: string[], positions: number[]): void {

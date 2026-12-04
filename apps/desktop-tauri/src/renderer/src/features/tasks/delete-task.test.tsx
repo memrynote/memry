@@ -4,15 +4,12 @@ import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createDefaultTask, type Task } from '@/data/task-model'
 import { useUndoableTaskActions } from '@/hooks/use-undoable-task-actions'
-import { deleteTaskKeepingSubtasks, tasksService } from '@/services/tasks-service'
 import { taskKeys, useTaskWorkspaceMutations } from './use-task-queries'
 
-// The IPC boundary: `tasksService.delete` is `tasks_delete` without `subtasks` (the whole
-// subtree), `deleteTaskKeepingSubtasks` is `tasks_delete` with `promote`.
-vi.mock('@/services/tasks-service', () => ({
-  tasksService: { delete: vi.fn(), update: vi.fn(), create: vi.fn() },
-  deleteTaskKeepingSubtasks: vi.fn()
-}))
+// The IPC boundary: `tasks_delete` with `subtasks: null` takes the whole subtree, with
+// `'promote'` it keeps the direct subtasks.
+const commands = vi.hoisted(() => ({ tasksDelete: vi.fn(), tasksUpdate: vi.fn() }))
+vi.mock('../../../../generated/bindings', () => ({ commands, events: {} }))
 vi.mock('@/services/sync-service', () => ({ onSyncedRecords: vi.fn() }))
 vi.mock('@/lib/logger', () => ({
   createLogger: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() })
@@ -68,16 +65,14 @@ function renderWorkspace(tasks: Task[]) {
 describe('keep-subtasks delete', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    vi.mocked(tasksService.delete).mockResolvedValue({ success: true })
+    commands.tasksDelete.mockResolvedValue({ success: true })
   })
 
   // REVIEW-6748: a second delete of the parent while "Keep subtasks" is in flight sent a plain
   // `tasks_delete`, which takes the whole subtree, and could land first.
-  it('sends no subtree delete of the parent while its keep-subtasks delete is in flight', async () => {
-    let answer: (result: { success: boolean }) => void = () => {}
-    vi.mocked(deleteTaskKeepingSubtasks).mockImplementation(
-      () => new Promise((done) => (answer = done))
-    )
+  it('sends a later delete of the parent only after its keep-subtasks delete is answered', async () => {
+    let answer: (ack: { success: boolean }) => void = () => {}
+    commands.tasksDelete.mockImplementationOnce(() => new Promise((done) => (answer = done)))
     const { result, cached } = renderWorkspace(branch())
 
     act(() => result.current.undoable.deleteTask('parent', 'keep'))
@@ -87,31 +82,35 @@ describe('keep-subtasks delete', () => {
       ['child-b', null]
     ])
 
-    // Again from the list (the parent is gone from it) and from a surface that deletes by id.
-    act(() => result.current.undoable.deleteTask('parent'))
-    let second: Promise<boolean> = Promise.resolve(false)
+    // From a surface that deletes by id, and a second "Keep subtasks".
+    let again: Promise<boolean> = Promise.resolve(false)
     act(() => {
-      second = result.current.mutations.deleteTask('parent')
+      again = result.current.mutations.deleteTask('parent')
+      void result.current.mutations.deleteTask('parent', 'promote')
     })
+    await new Promise((done) => setTimeout(done, 0))
+    expect(commands.tasksDelete.mock.calls).toEqual([['parent', 'promote']])
 
     await act(async () => {
       answer({ success: true })
-      expect(await second).toBe(true)
+      expect(await again).toBe(true)
     })
-    expect(deleteTaskKeepingSubtasks).toHaveBeenCalledTimes(1)
-    expect(deleteTaskKeepingSubtasks).toHaveBeenCalledWith('parent')
-    expect(tasksService.delete).not.toHaveBeenCalled()
+    expect(commands.tasksDelete.mock.calls).toEqual([
+      ['parent', 'promote'],
+      ['parent', null]
+    ])
     expect(cached().map(({ id }) => id)).toEqual(['child-a', 'child-b'])
   })
 
   it('reports a failed delete, refused or thrown, as false', async () => {
     const { result } = renderWorkspace(branch())
-    vi.mocked(tasksService.delete).mockResolvedValueOnce({ success: false, error: 'locked' })
-    vi.mocked(deleteTaskKeepingSubtasks).mockRejectedValueOnce(new Error('ipc down'))
+    commands.tasksDelete
+      .mockResolvedValueOnce({ success: false, error: 'locked' })
+      .mockRejectedValueOnce(new Error('ipc down'))
 
     await act(async () => {
       expect(await result.current.mutations.deleteTask('child-a')).toBe(false)
-      expect(await result.current.mutations.deleteTask('parent', 'promote')).toBe(false)
+      expect(await result.current.mutations.deleteTask('child-b', 'promote')).toBe(false)
     })
   })
 })
