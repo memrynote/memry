@@ -3,15 +3,19 @@
 //
 // No arguments: every tracked file of apps/desktop with no file at the same relative path under
 // apps/desktop-tauri, as a Markdown table grouped by top-level folder. Each row has one fate:
-// `moved` when a file with the same stem exists under apps/desktop-tauri or crates/ (stems compare
-// lowercased with `-` read as `_`, so vault-watcher.ts finds vault_watcher.rs), `deleted-by-design`
-// when DELETED_BY_DESIGN names it, else `missing`. Exits 1 on a `missing` row.
+// `moved` when exactly one file under apps/desktop-tauri or crates/ has the same stem in a folder
+// of the same name (names compare lowercased with `-` read as `_`, so vault/vault-watcher.ts finds
+// vault/vault_watcher.rs, and database/client.ts does not find google/client.rs),
+// `deleted-by-design` when DELETED_BY_DESIGN names it, else `missing`. A `missing` row lists the
+// same-stem files elsewhere as candidates for a hand check. Exits 1 on a `missing` row.
 //
-// --readers: every path under apps/desktop that the rest of the repo names (the section 2
-// `git grep`), one row per hit with its fate: `same path in apps/desktop-tauri` when that file
-// exists, else the first READER_FATES rule that matches. Exits 1 on a row without a fate.
+// --readers: the readers outside the app (#3560 section 2). One row per hit of the section 2
+// `git grep` for apps/desktop/<path>, of apps/desktop named alone (`working-directory:
+// apps/desktop`), and of `--filter @memry/desktop <script>` in package.json and .github/. Fate:
+// `same path in apps/desktop-tauri` when that file exists, else the first READER_FATES rule that
+// matches. Exits 1 on a row without a fate.
 import { execFileSync } from 'node:child_process'
-import { basename, extname } from 'node:path'
+import { basename, dirname, extname } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const REPO = fileURLToPath(new URL('../..', import.meta.url))
@@ -36,12 +40,8 @@ const DELETED_BY_DESIGN = [
   { path: /^build\//, reason: 'electron-builder build resources' }
 ]
 
-// Stems that name a role, not a module (index.ts, types.ts): a file with one of them counts as
-// moved only through the same relative path, since some file in the Tauri tree always shares it.
-const GENERIC_STEMS = new Set(['index', 'types', 'utils', 'constants', 'helpers'])
-
 // Fates of readers outside the app, first match wins: `reader` matches the reading file, `path`
-// the apps/desktop path it names. The generators are the ones #3560 Design section 6 deletes.
+// the apps/desktop path or `--filter @memry/desktop` command it names. The generators are the ones #3560 Design section 6 deletes.
 // Section 6's history citations need each line read (a Rust test can also read apps/desktop at
 // run time), so they get no rule here; Step 43 adds the rules it decides.
 const READER_FATES = [
@@ -67,7 +67,14 @@ function git(root, args) {
 
 const tracked = (root, dir) => git(root, ['ls-files', '-z', '--', dir]).split('\0').filter(Boolean)
 
-const stemOf = (path) => basename(path, extname(path)).toLowerCase().replaceAll('-', '_')
+const norm = (name) => name.toLowerCase().replaceAll('-', '_')
+const stemOf = (path) => norm(basename(path, extname(path)))
+// The name of the folder holding `path`; '' for a file at the top of apps/desktop.
+const parentOf = (path) => (path.includes('/') ? norm(basename(dirname(path))) : '')
+const list = (paths) => {
+  const more = paths.length - MAX_COUNTERPARTS
+  return paths.slice(0, MAX_COUNTERPARTS).join(', ') + (more > 0 ? ` (+${more} more)` : '')
+}
 
 // The top-level folder of a path under apps/desktop; src/ splits into src/main, src/renderer, ...
 function folderOf(path) {
@@ -100,52 +107,59 @@ function leftovers(root, log) {
       same++
       continue
     }
-    const stem = stemOf(path)
-    const found = GENERIC_STEMS.has(stem) ? [] : (byStem.get(stem) ?? [])
+    const candidates = byStem.get(stemOf(path)) ?? []
+    const mapped = candidates.filter((other) => parentOf(other) === parentOf(path))
     const design = DELETED_BY_DESIGN.find((rule) => rule.path.test(path))
-    let fate
-    let detail
-    if (found.length > 0) {
-      fate = 'moved'
-      const more = found.length - MAX_COUNTERPARTS
-      detail = found.slice(0, MAX_COUNTERPARTS).join(', ') + (more > 0 ? ` (+${more} more)` : '')
+    if (mapped.length === 1) {
+      rows.push([folderOf(path), path, 'moved', mapped[0], ''])
     } else if (design) {
-      fate = 'deleted-by-design'
-      detail = design.reason
+      rows.push([folderOf(path), path, 'deleted-by-design', design.reason, ''])
     } else {
-      fate = 'missing'
-      detail = ''
+      rows.push([folderOf(path), path, 'missing', '', list(candidates)])
       missing++
     }
-    rows.push([folderOf(path), path, fate, detail])
   }
   rows.sort((a, b) => (a[0] === b[0] ? 0 : a[0] < b[0] ? -1 : 1))
 
-  log.log(table(['Folder', 'File', 'Fate', 'Counterpart or reason'], rows).join('\n'))
+  const head = ['Folder', 'File', 'Fate', 'Counterpart or reason', 'Stem candidates']
+  log.log(table(head, rows).join('\n'))
   log.log(`\n${same} of ${electron.length} files have a file at the same path under ${TAURI}.`)
   if (missing > 0)
     log.error(`leftovers: ${missing} missing files; copy them or add a DELETED_BY_DESIGN reason`)
   return missing > 0 ? 1 : 0
 }
 
+// The lines of tracked files matching `pattern`, as [file, line number, text] triples.
+function grep(root, pattern, pathspecs) {
+  // --text: a binary file (a generated Swift binding is one) prints its lines, not "Binary file
+  // ... matches"; -z: NUL after the file name and the line number.
+  const out = git(root, ['grep', '--text', '-z', '-n', '-E', '-e', pattern, '--', ...pathspecs])
+  return out
+    .split('\n')
+    .filter(Boolean)
+    .map((hit) => {
+      const [file, line, ...text] = hit.split('\0')
+      return [file, line, text.join('\0')]
+    })
+}
+
+// apps/desktop alone or followed by a path; the path class is the one of the section 2 grep
+// (`apps/desktop/[A-Za-z0-9_./@-]+`). apps/desktop-tauri does not match.
+const DESKTOP_PATH = /apps\/desktop(?![-\w])(\/[\w./@-]*)?/g
+// The command a `--filter @memry/desktop` runs, up to the end of its shell command or string.
+const DESKTOP_FILTER = /--filter[= ]@memry\/desktop(?![-\w])[^"'&;|]*/g
+
 function readers(root, log) {
-  const hits = git(root, [
-    'grep',
-    // --text: a binary file (a generated Swift binding is one) prints its hits, not "Binary
-    // file ... matches"; -z: NUL after the file name and the line number.
-    '--text',
-    '-z',
-    '-n',
-    '-o',
-    '-E',
-    'apps/desktop/[A-Za-z0-9_./@-]+',
-    '--',
-    '.',
-    ':!apps/desktop',
-    ':!apps/cli',
-    ':!release-notes',
-    ':!pnpm-lock.yaml'
-  ])
+  const hits = []
+  const outside = ['.', ':!apps/desktop', ':!apps/cli', ':!release-notes', ':!pnpm-lock.yaml']
+  for (const [reader, line, text] of grep(root, 'apps/desktop', outside))
+    for (const [match] of text.matchAll(DESKTOP_PATH))
+      // Prose ends a path with a period or a slash; neither is part of the file name.
+      hits.push([reader, line, match.replace(/[./]+$/, '')])
+  const filter = '--filter[= ]@memry/desktop([^-A-Za-z0-9_]|$)'
+  for (const [reader, line, text] of grep(root, filter, ['package.json', '.github']))
+    for (const [match] of text.matchAll(DESKTOP_FILTER)) hits.push([reader, line, match.trim()])
+
   // Every tracked file and folder under apps/desktop-tauri, relative to it.
   const tauri = new Set()
   for (const file of tracked(root, TAURI)) {
@@ -154,13 +168,10 @@ function readers(root, log) {
   }
   const rows = []
   let blank = 0
-  for (const hit of hits.split('\n').filter(Boolean)) {
-    const [reader, line, match] = hit.split('\0')
-    // Prose ends a path with a period or a slash; neither is part of the file name.
-    const path = match.replace(/[./]+$/, '')
-    const relative = path.slice(ELECTRON.length)
+  for (const [reader, line, path] of hits) {
     let fate = ''
-    if (tauri.has(relative)) fate = `same path in ${TAURI}`
+    if (path.startsWith(ELECTRON) && tauri.has(path.slice(ELECTRON.length)))
+      fate = `same path in ${TAURI}`
     else
       fate =
         READER_FATES.find((rule) => rule.reader.test(reader) && rule.path.test(path))?.fate ?? ''

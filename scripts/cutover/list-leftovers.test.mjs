@@ -6,6 +6,10 @@ import { dirname, join } from 'node:path'
 import { afterEach, test } from 'node:test'
 import { run } from './list-leftovers.mjs'
 
+// A git hook exports GIT_DIR and GIT_INDEX_FILE, which would point the fixture's git (and the
+// script's) at the outer repo.
+for (const name of Object.keys(process.env)) if (name.startsWith('GIT_')) delete process.env[name]
+
 const roots = []
 afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true })
@@ -59,7 +63,8 @@ test('a file at the same path is not listed; a same-stem file elsewhere is moved
     Folder: 'src/main',
     File: 'src/main/vault/vault-watcher.ts',
     Fate: 'moved',
-    'Counterpart or reason': 'crates/memry-desktop/src/vault/vault_watcher.rs'
+    'Counterpart or reason': 'crates/memry-desktop/src/vault/vault_watcher.rs',
+    'Stem candidates': ''
   })
   assert.equal(
     row(rows, 'scripts/gen-icons.mjs')['Counterpart or reason'],
@@ -90,17 +95,51 @@ test('a counterpart counts only when tracked', () => {
   assert.equal(row(rows, 'src/main/sync/outbox.ts').Fate, 'missing')
 })
 
-test('a generic stem moves only through the same path', () => {
+// The wrong matches REVIEW-6782 found on the repo: a shared stem in an unrelated folder.
+test('a same-stem file in another folder is a candidate, not a move', () => {
   const root = repo({
+    'apps/desktop/README.md': '',
+    'crates/memry-desktop/assets/fonts/noto-color-emoji/README.md': '',
+    'apps/desktop/src/main/stickies/text.ts': '',
+    'crates/memry-core/src/crdt/body_edit/text.rs': '',
+    'apps/desktop/src/main/database/client.ts': '',
+    'crates/memry-desktop/src/calendar_providers/google/client.rs': '',
+    'crates/memry-desktop/src/readwise/client.rs': '',
     'apps/desktop/src/main/calendar/index.ts': '',
-    'apps/desktop/src/main/calendar/types.ts': '',
-    'apps/desktop-tauri/src/renderer/src/index.ts': '',
-    'crates/memry-core/src/types.rs': ''
+    'apps/desktop-tauri/src/renderer/src/index.ts': ''
+  })
+  const { code, rows, errors } = list(root)
+  assert.equal(code, 1)
+  assert.match(errors, /4 missing files/)
+  const hint = (file) => [row(rows, file).Fate, row(rows, file)['Stem candidates']]
+  assert.deepEqual(hint('README.md'), [
+    'missing',
+    'crates/memry-desktop/assets/fonts/noto-color-emoji/README.md'
+  ])
+  assert.deepEqual(hint('src/main/stickies/text.ts'), [
+    'missing',
+    'crates/memry-core/src/crdt/body_edit/text.rs'
+  ])
+  assert.deepEqual(hint('src/main/database/client.ts'), [
+    'missing',
+    'crates/memry-desktop/src/calendar_providers/google/client.rs, crates/memry-desktop/src/readwise/client.rs'
+  ])
+  assert.deepEqual(hint('src/main/calendar/index.ts'), [
+    'missing',
+    'apps/desktop-tauri/src/renderer/src/index.ts'
+  ])
+})
+
+test('two same-stem files in a folder of the same name are candidates, not a move', () => {
+  const root = repo({
+    'apps/desktop/src/main/sync/queue.ts': '',
+    'crates/memry-core/src/sync/queue.rs': '',
+    'crates/memry-desktop/src/sync/queue.rs': ''
   })
   const { code, rows } = list(root)
   assert.equal(code, 1)
-  assert.equal(row(rows, 'src/main/calendar/index.ts').Fate, 'missing')
-  assert.equal(row(rows, 'src/main/calendar/types.ts').Fate, 'missing')
+  assert.equal(row(rows, 'src/main/sync/queue.ts').Fate, 'missing')
+  assert.match(row(rows, 'src/main/sync/queue.ts')['Stem candidates'], /memry-core.*memry-desktop/)
 })
 
 test('electron-builder configs, playwright config, native/ and build/ are deleted by design', () => {
@@ -162,7 +201,14 @@ test('--readers lists each reader with a fate and fails on a blank one', () => {
     'docs/a:b.md': 'apps/desktop/scripts/i18n/check.mjs\n',
     'apps/desktop/package.json': '"apps/desktop/build/icon.ico"\n',
     'apps/cli/src/a.ts': '// apps/desktop/src/main/a.ts\n',
-    'release-notes/v1.md': 'apps/desktop/src/main/a.ts\n'
+    'release-notes/v1.md': 'apps/desktop/src/main/a.ts\n',
+    'package.json':
+      '"dev:desktop": "pnpm --filter @memry/desktop dev",\n' +
+      '"typecheck": "pnpm --filter=@memry/desktop typecheck && pnpm --filter @memry/desktop-tauri x"\n',
+    '.github/workflows/ci.yml':
+      'run: pnpm --filter @memry/desktop ipc:check\nworking-directory: apps/desktop\n',
+    'scripts/check.js': "const app = path.resolve(repoRoot, 'apps/desktop')\n",
+    'docs/dev.md': 'pnpm --filter @memry/desktop dev\n'
   })
   const { code, rows, errors } = list(root, '--readers')
   assert.equal(code, 1)
@@ -191,7 +237,20 @@ test('--readers lists each reader with a fate and fails on a blank one', () => {
     rows.map((r) => r.Reader).filter((r) => /^(apps\/desktop|apps\/cli|release-notes)\//.test(r)),
     []
   )
-  assert.match(errors, /3 readers without a fate/)
+  // The folder named alone, and each --filter @memry/desktop command of package.json and .github.
+  assert.deepEqual(
+    rows
+      .filter((r) => /^(package\.json|\.github\/workflows\/ci|scripts|docs\/dev)/.test(r.Reader))
+      .map((r) => [r.Reader, r.Line, r.Path, r.Fate]),
+    [
+      ['.github/workflows/ci.yml', '2', 'apps/desktop', ''],
+      ['scripts/check.js', '1', 'apps/desktop', ''],
+      ['.github/workflows/ci.yml', '1', '--filter @memry/desktop ipc:check', ''],
+      ['package.json', '1', '--filter @memry/desktop dev', ''],
+      ['package.json', '2', '--filter=@memry/desktop typecheck', '']
+    ]
+  )
+  assert.match(errors, /8 readers without a fate/)
 })
 
 test('--readers passes when every reader has a fate, and with no readers', () => {
