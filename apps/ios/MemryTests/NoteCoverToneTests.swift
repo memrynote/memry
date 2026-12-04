@@ -52,7 +52,8 @@ struct NoteCoverToneTests {
     }
 
     @Test func thePictureIsReadTopFirst() throws {
-        let tone = try #require(NoteCoverTone(image: twoTone()))
+        let image = twoTone()
+        let tone = try #require(NoteCoverTone(image: image, size: image.size))
         #expect(tone.rows.first ?? 1 < 0.05)
         #expect(tone.rows.last ?? 0 > 0.95)
     }
@@ -61,11 +62,41 @@ struct NoteCoverToneTests {
     /// dark top, at focus 100 its white bottom.
     @Test func theStripFollowsTheFocus() throws {
         let image = twoTone(size: CGSize(width: 400, height: 1200))
-        let tone = try #require(NoteCoverTone(image: image))
+        let tone = try #require(NoteCoverTone(image: image, size: image.size))
         let band = CGSize(width: 400, height: 200)
         let top = tone.luminance(strip: 62, band: band, focus: 0)
         let bottom = tone.luminance(strip: 62, band: band, focus: 100)
         #expect(NoteCoverTone.statusBar(luminance: top, underStatusBar: true, scheme: .light) == .dark)
         #expect(NoteCoverTone.statusBar(luminance: bottom, underStatusBar: true, scheme: .dark) == .light)
+    }
+
+    /// A remote cover still downloading, or failed, shows the seed wash, so
+    /// the bar reads that wash, not nothing and not the last cover's picture.
+    @Test func aRemoteCoverWithoutItsRowsReadsAsTheSeedWash() throws {
+        let seed = NoteCoverToneSample(tone: NoteCoverTone(wash: .forSeed("note-1")), focus: 0)
+        let remote = NoteCoverPicture.remote(try #require(URL(string: "https://example.com/a.jpg")))
+        let sample = NoteCoverToneSample.of(
+            kind: .image("https://example.com/a.jpg"), picture: remote, pictureTone: nil, focus: 50, noteId: "note-1"
+        )
+        #expect(sample == seed)
+
+        let image = twoTone()
+        let read = try #require(NoteCoverTone(image: image, size: nil))
+        let loaded = NoteCoverToneSample.of(
+            kind: .image("https://example.com/a.jpg"), picture: remote, pictureTone: read, focus: 50, noteId: "note-1"
+        )
+        #expect(loaded?.tone == read)
+    }
+
+    @Test func aLocalPictureReadsAtItsFocusOnceRead() throws {
+        let image = twoTone()
+        let read = try #require(NoteCoverTone(image: image, size: image.size))
+        let kind = NoteCoverValue.Kind.image("attachments/note-1/a.jpg")
+        #expect(NoteCoverToneSample.of(
+            kind: kind, picture: .image(image), pictureTone: nil, focus: 30, noteId: "note-1"
+        ) == nil)
+        #expect(NoteCoverToneSample.of(
+            kind: kind, picture: .image(image), pictureTone: read, focus: 30, noteId: "note-1"
+        ) == NoteCoverToneSample(tone: read, focus: 30))
     }
 }

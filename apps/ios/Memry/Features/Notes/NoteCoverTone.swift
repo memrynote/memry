@@ -35,8 +35,10 @@ struct NoteCoverTone: Equatable, Sendable {
     }
 
     /// Shrinks the picture to a few pixels, upright, and averages each row.
-    /// `nil` when the picture cannot be drawn.
-    init?(image: UIImage) {
+    /// `size` is the picture's own size, which decides its crop; `nil` reads
+    /// the rows as spanning the band, for a remote picture whose size
+    /// AsyncImage keeps to itself. `nil` when the picture cannot be drawn.
+    init?(image: UIImage, size imageSize: CGSize?) {
         let size = CGSize(width: Self.columnCount, height: Self.rowCount)
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
@@ -65,7 +67,7 @@ struct NoteCoverTone: Equatable, Sendable {
             return true
         }
         guard drawn else { return nil }
-        imageSize = image.size
+        self.imageSize = imageSize
         // A bitmap context's memory starts at the picture's top row.
         rows = (0 ..< height).map { row in
             let sum = (0 ..< width).reduce(0.0) { total, column in
@@ -110,5 +112,30 @@ struct NoteCoverTone: Equatable, Sendable {
         let darkText = (luminance + 0.05) / 0.05
         let wanted: ColorScheme = lightText > darkText ? .dark : .light
         return wanted == scheme ? nil : wanted
+    }
+}
+
+/// The tone of what a band shows, with the focus its crop sits at.
+struct NoteCoverToneSample: Equatable, Sendable {
+    let tone: NoteCoverTone
+    let focus: Int
+
+    /// A wash reads as its gradient and a local picture as its rows once read.
+    /// A remote picture reads as the seed wash until its rows are read, since
+    /// the band shows that wash while it downloads or after it fails.
+    static func of(
+        kind: NoteCoverValue.Kind,
+        picture: NoteCoverPicture,
+        pictureTone: NoteCoverTone?,
+        focus: Int,
+        noteId: String
+    ) -> NoteCoverToneSample? {
+        let seed = NoteCoverToneSample(tone: NoteCoverTone(wash: .forSeed(noteId)), focus: 0)
+        return switch (kind, picture) {
+        case (.wash(let wash), _): NoteCoverToneSample(tone: NoteCoverTone(wash: wash), focus: 0)
+        case (.image, .image): pictureTone.map { NoteCoverToneSample(tone: $0, focus: focus) }
+        case (.image, .remote): pictureTone.map { NoteCoverToneSample(tone: $0, focus: 0) } ?? seed
+        default: seed
+        }
     }
 }
