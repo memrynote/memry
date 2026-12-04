@@ -15,7 +15,7 @@ use tauri::{
 
 use super::reveal::{self, StartupMode};
 use super::scripts::{self, ShellGlobals};
-use super::{MAIN_LABEL, bounds_store, chrome, nav_input, zoom};
+use super::{MAIN_LABEL, bounds_store, chrome, load_failure, nav_input, zoom};
 use crate::shell::services::mark_phase;
 use crate::shell::{navigation_guard, permissions};
 use crate::startup::{self, StartupState};
@@ -82,6 +82,7 @@ pub fn create_main(
     };
     let window = webview_profile(builder, app).build()?;
     navigation_guard::install(app, &window);
+    load_failure::install(app, &window);
     zoom::apply_to(&window, state.zoom);
     permissions::install(&window, permissions::dev_origin(app));
     crate::shell::drop_stage::watch_os_drags(&window);
@@ -201,6 +202,7 @@ pub fn on_vault_status(app: &AppHandle<Wry>, is_open: bool) {
         state.maximized,
         (state.bounds.width, state.bounds.height),
         saved.as_ref(),
+        &work_areas(app),
     );
     let (size, maximize) = match transition {
         PickerTransition::None => return,

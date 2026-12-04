@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 use super::map::{CalendarFile, classify_calendar_stem};
 use crate::import::ImportContext;
 use crate::import::messages::ImportText;
-use crate::vault::paths::is_reserved_windows_name;
+use crate::shell::file_open::is_reserved_device_name;
 
 /// Folders NotePlan owns that hold nothing importable.
 const IGNORED_DIRS: [&str; 5] = ["Filters", "@Trash", "Plugins", "Caches", ".git"];
@@ -81,8 +81,7 @@ fn is_note_file(name: &str) -> bool {
 /// A folder name the vault cannot carry to every platform: a Windows device name, or a `\`
 /// that Windows reads as a separator.
 fn is_reserved_folder(name: &str) -> bool {
-    let base = &name[..name.find('.').unwrap_or(name.len())];
-    name.contains('\\') || is_reserved_windows_name(base.trim_end_matches(' '))
+    name.contains('\\') || is_reserved_device_name(name)
 }
 
 /// `scanSource`: the areas of one picked folder, or the whole folder as notes when it has none.

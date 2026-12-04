@@ -8,6 +8,7 @@ use super::identity::{
     Removed, live_place, mints_beside_electron, owe_in, settle_place, unfiled_notes,
 };
 use super::journal_day::{DayEntry, day_entry};
+use super::leave_projects::leave_projects;
 use super::{ITEM_TYPE, failed, tombstone_local};
 use super::{large_file, place_held};
 use crate::api::errors::StorageError;
@@ -139,6 +140,8 @@ fn put_off(
 
 /// The live note or day deleted when the removal may delete it, with its delete queued.
 /// With `bare_goes`, so does a large file's note with no text anywhere ([`bare_large`]).
+/// A deleted note leaves every project first, as a delete in the app does
+/// ([`leave_projects`]); Electron's watcher skips it (`vault/watcher.ts:1667-1674`).
 fn delete_in(
     tx: &Connection,
     note_id: &str,
@@ -154,6 +157,9 @@ fn delete_in(
     };
     if !removal_deletes(tx, note_id)? && !(bare_goes && bare_large(tx, note_id)?) {
         return Ok(Removed::Undecided);
+    }
+    if live == ITEM_TYPE {
+        leave_projects(tx, note_id, device_id, now_ms)?;
     }
     // A removed note's attachments go to the deleted-asset release (`syncNoteDelete`). A day
     // records nothing, and neither does a crossing note, whose body becomes a day that may

@@ -314,12 +314,13 @@ fn an_import_never_writes_over_a_note_of_the_same_name() {
 #[test]
 fn a_refused_note_takes_back_its_tasks_and_the_others_keep_theirs() {
     let f = opened(&[]);
-    let tags: Vec<String> = (0..51).map(|n| format!("  - t{n}")).collect();
+    // `b.md`'s note lands at an excluded path, so its write is refused after its task exists.
+    f.open()
+        .vault
+        .excluded()
+        .set(|path| path == "Markdown/b.md");
     f.source_file("a.md", "- [ ] first\n");
-    f.source_file(
-        "b.md",
-        &format!("---\ntags:\n{}\n---\n- [ ] refused\n", tags.join("\n")),
-    );
+    f.source_file("b.md", "- [ ] refused\n");
     f.source_file("c.md", "- [ ] third\n");
 
     let summary = f.start().expect("the run");
@@ -624,16 +625,10 @@ fn a_notion_export_imports_its_pages_in_folders_with_their_attachments() {
     )
     .expect("the run");
 
-    // The long title (`stripTo200` keeps whole words, so 203 UTF-16 units) is refused by the
-    // notes service, whose 200-unit limit Electron's `createNote` did not apply to an import.
-    assert_eq!(summary["imported"], 10, "{summary}");
-    assert_eq!(
-        summary["failed"],
-        json!([{
-            "item": "Longwordnumber01 1234abcd1234abcd1234abcd1234abcd.html",
-            "error": "the title is empty or longer than 200 characters",
-        }])
-    );
+    // The long title (`stripTo200` keeps whole words, so 203 UTF-16 units) imports, as Electron's
+    // `createNote` applies no 200-unit limit to an import (#6294).
+    assert_eq!(summary["imported"], 11, "{summary}");
+    assert_eq!(summary["failed"], json!([]), "{summary}");
     assert_eq!(summary["attachments"], 6, "{summary}");
     let projects = f.vault_text("Notion/Projects.md").expect("the parent page");
     assert!(

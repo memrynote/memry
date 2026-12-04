@@ -8,6 +8,7 @@
 use crate::support;
 
 use memry_core::sync::clock::{VectorClock, increment, recreate_base};
+use memry_core::sync::hardening::purged::RECREATABLE_AFTER_PURGE_ITEM_TYPES;
 use serde_json::Value as Json;
 use support::vector_file;
 
@@ -48,4 +49,21 @@ fn recreate_clock_cases_match_the_committed_vectors() {
             "{name}: next"
         );
     }
+}
+
+/// The core's re-creatable types are the contract's, by name and in order: the TypeScript test
+/// checks the count only, so a renamed or swapped type would pass it. Electron and the sync
+/// server read `RECREATABLE_AFTER_PURGE_ITEM_TYPES` from the contract itself.
+#[test]
+fn recreatable_types_are_the_contracts_by_name() {
+    const CONTRACT: &str = include_str!("../../../packages/contracts/src/sync-api.ts");
+    let start = "export const RECREATABLE_AFTER_PURGE_ITEM_TYPES = [";
+    let list = &CONTRACT[CONTRACT.find(start).expect("the contract's list") + start.len()..];
+    let list = &list[..list.find(']').expect("the list ends")];
+    let names: Vec<&str> = list
+        .split(',')
+        .map(|name| name.trim().trim_matches('\''))
+        .filter(|name| !name.is_empty())
+        .collect();
+    assert_eq!(names, RECREATABLE_AFTER_PURGE_ITEM_TYPES);
 }

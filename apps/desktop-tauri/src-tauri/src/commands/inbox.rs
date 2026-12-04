@@ -1,7 +1,8 @@
 //! The inbox commands of `ipc/inbox-handlers.ts` and `ipc/inbox-query-handlers.ts` (Step 27,
 //! #3544): `inbox:captureText`, `inbox:list` and `inbox:get`, each one call of
 //! `memry_desktop::services::inbox_items` over the open vault's `Inbox`. A new capture sends
-//! [`InboxCapturedEvent`] after it committed, as `emitCapturedAndSync` does.
+//! [`InboxCapturedEvent`] after it committed; a text, link or image capture then sends
+//! `syncInboxCreate`'s calendar effects, as `emitCapturedAndSync` does.
 
 use std::sync::Arc;
 
@@ -51,15 +52,16 @@ pub async fn inbox_capture_text<R: Runtime>(
         let response = items.capture_text(input);
         track(&app, "text", response.success);
         if let Some(item) = &response.item {
-            announce(&app, &items, &item.id);
+            announce_and_sync(&app, &items, &item.id);
         }
         Ok(response)
     })
     .await
 }
 
-/// `emitCapturedAndSync`: the outbox row goes out now, not at the next 60 s tick, and the
-/// capture is announced as the inbox list shows it.
+/// The outbox row goes out now, not at the next 60 s tick, and the capture is announced as the
+/// inbox list shows it. A voice memo stops here (`capture.ts:314-319`): its calendar effects wait
+/// for its attachment upload (`attachment-sync.ts:153`).
 pub(super) fn announce<R: Runtime>(app: &AppHandle<R>, items: &InboxItems, id: &str) {
     if let Some(supervisor) = app.state::<Session>().sync_supervisor() {
         supervisor.request_push();
@@ -73,6 +75,13 @@ pub(super) fn announce<R: Runtime>(app: &AppHandle<R>, items: &InboxItems, id: &
             "a capture landed but its event was not sent"
         ),
     }
+}
+
+/// `emitCapturedAndSync`: [`announce`], then `syncInboxCreate`'s `calendar:changed` and Google
+/// push request (`inbox/domain.ts:222-224`, `runtime-effects.ts:14-15`).
+pub(super) fn announce_and_sync<R: Runtime>(app: &AppHandle<R>, items: &InboxItems, id: &str) {
+    announce(app, items, id);
+    super::inbox_crud::calendar_effects(app, &[id.to_owned()]);
 }
 
 /// `inbox:list`.

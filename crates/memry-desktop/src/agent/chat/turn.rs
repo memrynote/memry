@@ -11,6 +11,7 @@ use futures_util::StreamExt as _;
 use serde_json::{Map, Value, json};
 use tokio_util::sync::CancellationToken;
 
+use super::prompt::{AssembleInput, PromptContext, assemble};
 use super::{
     AgentBackendOptions, AgentTurnPermissions, BackendEvent, BackendRun, ChatBackends, ChatNotice,
     ChatSink, StreamEvent, TurnOutcome,
@@ -74,6 +75,10 @@ async fn drive(
         let message = format!("Unknown agent backend: {}", input.options.backend.as_str());
         return Ok((TurnOutcome::Error, Some(message)));
     };
+    // Listed before this turn's own message. Tool rows are for the transcript only: a backend
+    // carries its own tool context inside a turn, so replaying them would feed them twice.
+    let mut history = store.records().messages(conversation_id)?;
+    history.retain(|message| message.role != "tool_call");
     let user = store.records().append_message(&NewMessage {
         id: None,
         conversation_id,
@@ -89,13 +94,30 @@ async fn drive(
     let kill = cancel.clone();
     // Tracked before the run starts: a stop pressed while it starts cancels it at once.
     let _tracked = agent.track_backend(conversation_id, Arc::new(move || kill.cancel()));
+    // A backend's tool probe that hangs still yields to stop, close and quit.
+    let tools_available = tokio::select! {
+        biased;
+        () = cancel.cancelled() => return Ok((TurnOutcome::Cancelled, None)),
+        has = backend.turn_has_tools(&input.options) => has,
+    };
+    let permissions = input.permissions.effective(input.options.backend);
+    let prompt = assemble(&AssembleInput {
+        history: &history,
+        user_message: &input.text,
+        attachments: &[],
+        permissions,
+        backend: input.options.backend,
+        context: &PromptContext::now(),
+        tools_available,
+    });
+    drop(history);
     let run = BackendRun {
-        prompt: input.text.clone(),
+        prompt,
         vault_id: agent.vault_id().to_owned(),
         conversation_id: input.conversation_id.clone(),
         window_id: input.window_id.clone(),
         write_grant: turn.grant().to_owned(),
-        permissions: input.permissions.effective(input.options.backend),
+        permissions,
         options: input.options,
         cancel: cancel.clone(),
     };

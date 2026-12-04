@@ -229,6 +229,7 @@ export function TagManager() {
                       ref={editInputRef}
                       // oxlint-disable-next-line jsx-a11y/no-autofocus -- deliberate: focus moves here when this field/dialog appears (keyboard users land on the primary input)
                       autoFocus
+                      aria-label={tNotes('phaseF.componentsSidebarTagRenameDialog.renameTag')}
                       value={editValue}
                       onChange={(e) => setEditValue(e.target.value)}
                       onFocus={(e) => e.currentTarget.select()}

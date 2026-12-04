@@ -4,13 +4,20 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { describe, it } from 'node:test'
 
-import { checkPayload, MANIFEST, manifestDrift } from './assert-payload.mjs'
+import { checkPayload, MANIFEST, manifestDrift, readPlist } from './assert-payload.mjs'
 import { mergePatch, PLATFORMS, readReleaseConfig } from './tauri-config.mjs'
 
 const LINKS = {
   windows: 'kernel32.dll\nntdll.dll',
   macos: '/usr/lib/libSystem.B.dylib (compatibility version 1.0.0)',
   linux: 'libc.so.6 => /lib/x86_64-linux-gnu/libc.so.6 (0x0000)'
+}
+
+const INFO_PLIST = {
+  NSCalendarsFullAccessUsageDescription: 'MemryNote shows the events from your calendars.',
+  NSCalendarsUsageDescription: 'MemryNote shows the events from your calendars.',
+  NSMicrophoneUsageDescription: 'Application requests access to the microphone.',
+  CFBundleURLTypes: [{ CFBundleURLName: 'com.memry.app', CFBundleURLSchemes: ['memry'] }]
 }
 
 /** A payload dir holding every file the manifest lists for `platform`, plus `extra`. */
@@ -38,6 +45,7 @@ const check = (platform, root, overrides = {}) =>
     root,
     config: readReleaseConfig(platform),
     links: () => LINKS[platform],
+    plist: () => INFO_PLIST,
     ...overrides
   }).errors
 
@@ -138,6 +146,50 @@ describe('checkPayload', () => {
     })
     assert.match(errors.join('\n'), /Memrynote\.exe needs the VC\+\+ redistributable/)
   })
+
+  it('fails a macOS Info.plist without a usage string, with an empty one, or with a nested one', () => {
+    const plist = {
+      CFBundleURLTypes: INFO_PLIST.CFBundleURLTypes,
+      NSMicrophoneUsageDescription: '  ',
+      // Electron shipped this shape once: `mac.extendInfo` written as a YAML list nests the keys.
+      0: { NSCalendarsFullAccessUsageDescription: 'x', NSCalendarsUsageDescription: 'x' }
+    }
+    assert.deepEqual(check('macos', payload('macos'), { plist: () => plist }), [
+      'Contents/Info.plist has no top-level NSCalendarsFullAccessUsageDescription',
+      'Contents/Info.plist has no top-level NSCalendarsUsageDescription',
+      'Contents/Info.plist has no top-level NSMicrophoneUsageDescription'
+    ])
+  })
+
+  it('fails a macOS Info.plist that does not register the memry URL scheme', () => {
+    const missing = 'Contents/Info.plist registers no CFBundleURLTypes scheme memry'
+    for (const CFBundleURLTypes of [undefined, [], [{ CFBundleURLSchemes: ['other'] }], [{}]]) {
+      const plist = { ...INFO_PLIST, CFBundleURLTypes }
+      assert.deepEqual(check('macos', payload('macos'), { plist: () => plist }), [missing])
+    }
+  })
+
+  it('fails a macOS payload whose Info.plist cannot be read', () => {
+    const plist = () => {
+      throw new Error('no such file')
+    }
+    assert.deepEqual(check('macos', payload('macos'), { plist }), [
+      'Contents/Info.plist is unreadable: no such file'
+    ])
+  })
+
+  it(
+    'reads the usage strings of the source Info.plist through plutil',
+    { skip: process.platform !== 'darwin' && 'plutil runs on macOS only' },
+    () => {
+      const plist = readPlist(
+        path.resolve(import.meta.dirname, '../../apps/desktop-tauri/src-tauri/Info.plist')
+      )
+      assert.match(plist.NSCalendarsFullAccessUsageDescription, /calendars/)
+      assert.match(plist.NSCalendarsUsageDescription, /calendars/)
+      assert.match(plist.NSMicrophoneUsageDescription, /microphone/)
+    }
+  )
 
   it('fails an empty link listing', () => {
     const errors = check('windows', payload('windows'), { links: () => '' })
