@@ -1134,7 +1134,9 @@
     },
     "toast": {
       "createFailed": "Stvaranje predloška nije uspjelo",
-      "saveFailed": "Spremanje predloška nije uspjelo"
+      "saveFailed": "Spremanje predloška nije uspjelo",
+      "duplicateFailed": "Dupliciranje predloška nije uspjelo",
+      "deleteFailed": "Brisanje predloška nije uspjelo"
     }
   },
   "reminders": {
@@ -1225,7 +1227,8 @@
       "cancel": "Odustani",
       "namePlaceholder": "dana_do_roka",
       "expressionPlaceholder": "dateDiff(due_date, today(), \"days\")",
-      "usingNoteTitle": "Koristi se bilješka: „{title}”"
+      "usingNoteTitle": "Koristi se bilješka: „{title}”",
+      "functionHelp": "Funkcije formula"
     },
     "componentsFolderViewGroupBySelector": {
       "clearGrouping": "Očisti grupiranje",

@@ -4,7 +4,10 @@
 //! [`refresh`]: the notes holding the changed task get the status their tasks
 //! imply. A user's own pick is an ordinary property edit and stays until the
 //! next task change writes over it, last writer wins, so every reader (a
-//! folder view, a filter, the CLI, sync) just reads the stored value.
+//! folder view, a filter, the CLI, sync) just reads the stored value. A status
+//! property the user adds empty to a note holding tasks takes the status they
+//! imply ([`implied`] with `only_if_empty`, which the desktop app writes into the
+//! note's file).
 //!
 //! The rule is the TypeScript `packages/shared/src/note-status.ts`: all to-do
 //! is to-do, all done is done, anything else is in progress. It is a product
@@ -96,12 +99,9 @@ fn stock_value(category: StatusType) -> &'static str {
     }
 }
 
-/// Writes the status the tasks in `note_id` imply into its status property.
-///
-/// Nothing is written when the note has no such property, the property is not
-/// declared as a status, no task of the note has a row, or the stored value is
-/// already the derived one. `also_task` counts a task the body has not caught up
-/// with yet.
+/// Writes the status the tasks in `note_id` imply into its status property
+/// ([`implied`], any value it holds). `also_task` counts a task the body has not
+/// caught up with yet.
 pub fn sync_note(
     conn: &Connection,
     note_id: &str,
@@ -109,48 +109,9 @@ pub fn sync_note(
     device_id: &str,
     now_ms: i64,
 ) -> Result<(), StorageError> {
-    let values = properties::values(conn, notes::ITEM_TYPE, note_id)?;
-    let Some(name) = values
-        .keys()
-        .find(|name| is_header_status_property(name))
-        .cloned()
-    else {
+    let Some((name, value)) = implied(conn, note_id, Some(also_task), false)? else {
         return Ok(());
     };
-    let definitions = properties::definitions(conn)?;
-    let Some(definition) = definitions.iter().find(|it| it.name == name) else {
-        return Ok(());
-    };
-    if definition.type_name != STATUS_TYPE_NAME {
-        return Ok(());
-    }
-
-    let lines = note_tasks::read_task_lines(conn, note_id)
-        .map_err(|error| StorageError::Failed {
-            what: format!("note {note_id} body will not read: {error}"),
-        })?
-        .unwrap_or_default();
-    let mut seen = HashSet::new();
-    let mut categories = Vec::new();
-    let ids = lines
-        .iter()
-        .map(|line| line.task_id.as_str())
-        .chain(std::iter::once(also_task));
-    for task_id in ids {
-        if !seen.insert(task_id.to_owned()) {
-            continue;
-        }
-        if let Some(task) = task_records::get(conn, task_id)? {
-            categories.push(task_category(task.completed_at.is_some(), task.status_type));
-        }
-    }
-
-    let Some(value) = header_value(&categories, definition.options.as_deref()) else {
-        return Ok(());
-    };
-    if values.get(&name) == Some(&Value::String(value.clone())) {
-        return Ok(());
-    }
     properties::set(
         conn,
         notes::ITEM_TYPE,
@@ -166,6 +127,67 @@ pub fn sync_note(
     Ok(())
 }
 
+/// The note's status property and the value the tasks in its body imply, when a
+/// write is due.
+///
+/// `None` when the note has no such property, the property is not declared as a
+/// status, no task of the note has a row, or the stored value is already the
+/// derived one. With `only_if_empty`, also when the property holds a value: a
+/// property the user just added (`null` or `""`) is filled, a value the user
+/// picked stays (desktop `fillHeaderStatus`).
+pub fn implied(
+    conn: &Connection,
+    note_id: &str,
+    also_task: Option<&str>,
+    only_if_empty: bool,
+) -> Result<Option<(String, String)>, StorageError> {
+    let values = properties::values(conn, notes::ITEM_TYPE, note_id)?;
+    let Some((name, stored)) = values
+        .iter()
+        .find(|(name, _)| is_header_status_property(name))
+    else {
+        return Ok(None);
+    };
+    if only_if_empty && !stored.is_null() && stored.as_str() != Some("") {
+        return Ok(None);
+    }
+    let definitions = properties::definitions(conn)?;
+    let Some(definition) = definitions.iter().find(|it| &it.name == name) else {
+        return Ok(None);
+    };
+    if definition.type_name != STATUS_TYPE_NAME {
+        return Ok(None);
+    }
+
+    let lines = note_tasks::read_task_lines(conn, note_id)
+        .map_err(|error| StorageError::Failed {
+            what: format!("note {note_id} body will not read: {error}"),
+        })?
+        .unwrap_or_default();
+    let mut seen = HashSet::new();
+    let mut categories = Vec::new();
+    let ids = lines
+        .iter()
+        .map(|line| line.task_id.as_str())
+        .chain(also_task);
+    for task_id in ids {
+        if !seen.insert(task_id.to_owned()) {
+            continue;
+        }
+        if let Some(task) = task_records::get(conn, task_id)? {
+            categories.push(task_category(task.completed_at.is_some(), task.status_type));
+        }
+    }
+
+    let Some(value) = header_value(&categories, definition.options.as_deref()) else {
+        return Ok(None);
+    };
+    if stored.as_str() == Some(value.as_str()) {
+        return Ok(None);
+    }
+    Ok(Some((name.clone(), value)))
+}
+
 /// After a task write has committed: the notes holding a task it created,
 /// deleted or moved to another status refresh their header status.
 ///
@@ -173,6 +195,9 @@ pub fn sync_note(
 /// the only place a deleted task's note is still named. Best effort, like the
 /// activity rows beside it: a task write that landed is not reported as failed
 /// because a status property did not follow.
+///
+/// Answers the notes it reached, each once: on desktop a note's file owns its
+/// property values, so the app carries the status into each one's file.
 pub fn refresh(
     conn: &Connection,
     write: &TaskWrite,
@@ -180,7 +205,7 @@ pub fn refresh(
     before: &HashMap<String, (String, String)>,
     device_id: &str,
     now_ms: i64,
-) {
+) -> Vec<String> {
     let mut reached: Vec<(String, String)> = Vec::new();
     let mut reach = |task_id: &str, note_id: &str| {
         let pair = (note_id.to_owned(), task_id.to_owned());
@@ -217,9 +242,14 @@ pub fn refresh(
             reach(id, note);
         }
     }
+    let mut notes: Vec<String> = Vec::new();
     for (note, task) in reached {
         let _ = sync_note(conn, &note, &task, device_id, now_ms);
+        if !notes.contains(&note) {
+            notes.push(note);
+        }
     }
+    notes
 }
 
 #[cfg(test)]

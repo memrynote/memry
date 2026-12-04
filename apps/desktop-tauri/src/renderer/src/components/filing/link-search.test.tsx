@@ -6,7 +6,8 @@ import type { LinkedNote } from '@/types'
 
 vi.mock('@memry/i18n/renderer', () => ({
   useT: () => ({
-    t: (key: string) => key.split('.').at(-1) ?? key
+    t: (key: string, params?: { title?: string }) =>
+      params?.title === undefined ? (key.split('.').at(-1) ?? key) : `${key}:${params.title}`
   })
 }))
 
@@ -40,7 +41,7 @@ describe('LinkSearch', () => {
     render(<LinkSearch linkedNotes={linkedNotes} onLinkedNotesChange={onLinkedNotesChange} />)
 
     expect(screen.getByText('Projects')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Remove link to Projects' }))
+    fireEvent.click(screen.getByRole('button', { name: 'detail.removeLinkTo:Projects' }))
     expect(onLinkedNotesChange).toHaveBeenCalledWith([])
 
     const input = screen.getByLabelText('searchNotesToLink2')

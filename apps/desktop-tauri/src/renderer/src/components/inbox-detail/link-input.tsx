@@ -15,7 +15,7 @@ import { DRAWER_ROW } from '@/components/tasks/drawer-section'
 import type { LinkedNote } from '@/types'
 
 import { useDebouncedValue } from '@/hooks/use-task-filters'
-import { notesService } from '@/services/notes-service'
+import { searchService } from '@/services/search-service'
 
 // =============================================================================
 // LinkedNoteRow Component
@@ -128,26 +128,22 @@ export const LinkInput = ({
   // Debounced search query
   const debouncedQuery = useDebouncedValue(searchQuery, 200)
 
-  // Fetch notes for search (by title only)
+  // Searches the whole vault's index. Electron listed the 50 most recently
+  // modified notes and filtered titles here, so an older note was never found
+  // and the create row offered a duplicate of it.
   const { data: searchResults = [], isLoading: isSearching } = useQuery({
-    queryKey: ['notes', 'search', 'title', debouncedQuery],
+    queryKey: ['notes', 'search', 'quick', debouncedQuery],
     queryFn: async () => {
-      if (!debouncedQuery || debouncedQuery.length < 2) return []
-      const response = await notesService.list({
-        limit: 50,
-        sortBy: 'modified',
-        sortOrder: 'desc'
-      })
-      const query = debouncedQuery.trim().toLowerCase()
-      return response.notes
-        .filter((n) => n.title.toLowerCase().includes(query))
+      const query = debouncedQuery.trim()
+      if (query.length < 2) return []
+      const response = await searchService.quick(query)
+      return response.results
+        .flatMap((r) =>
+          r.metadata.type === 'note'
+            ? [{ id: r.id, title: r.title, type: 'note' as const, emoji: r.metadata.emoji }]
+            : []
+        )
         .slice(0, 10)
-        .map((note) => ({
-          id: note.id,
-          title: note.title,
-          type: 'note' as const,
-          emoji: note.emoji
-        }))
     },
     enabled: debouncedQuery.length >= 2
   })
