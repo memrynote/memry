@@ -122,6 +122,13 @@ export const CanvasUpdateSchema = z.object({
   expectedUpdatedAt: z.number().int().optional()
 })
 
+export const CanvasRestoreDeletedSchema = z.object({
+  /** The deleted canvas a whiteboard block still points at. */
+  canvasId: z.string().min(1),
+  /** The live note the block is in; it owns the restored canvas. */
+  noteId: z.string().min(1)
+})
+
 /** Why an update did not apply. */
 export type CanvasUpdateFailure = 'not-found' | 'conflict'
 

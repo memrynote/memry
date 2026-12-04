@@ -86,6 +86,44 @@ extension KeyWindowSuites {
             #expect(block.width == text.width)
         }
 
+        /// #6674: a note's body is a lazy stack, which can lay out taller
+        /// than it measured while its rows are built and grow. The column
+        /// keeps its first row, the title under a cover, at its top instead
+        /// of centring the difference above it.
+        ///
+        /// This host has not reproduced the mismatch, so the test passes on
+        /// the old centred frames too. It records every offset the title
+        /// takes, with the real lazy stack restored mid-page, and fails if
+        /// SwiftUI ever lets it move.
+        @Test func a_column_whose_content_changes_height_keeps_its_top() async throws {
+            let offsets = OffsetLog()
+            let scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+            let window = UIWindow(windowScene: scene)
+            window.frame = CGRect(x: 0, y: 0, width: 402, height: 874)
+            let page = ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    Color.clear.frame(height: 40)
+                        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named("column")).minY } action: {
+                            offsets.values.append($0)
+                        }
+                    LazyVStack(alignment: .leading, spacing: 12) {
+                        ForEach(0 ..< 80, id: \.self) { GrowingRow(row: $0) }
+                    }
+                }
+                .readingColumn()
+                .coordinateSpace(.named("column"))
+            }
+            .defaultScrollAnchor(.center)
+            let host = UIHostingController(rootView: page.ignoresSafeArea())
+            host.safeAreaRegions = []
+            window.rootViewController = host
+            window.makeKeyAndVisible()
+            defer { window.isHidden = true }
+            try await Task.sleep(for: .milliseconds(1_500))
+            #expect(!offsets.values.isEmpty)
+            #expect(offsets.values.allSatisfy { $0 == 0 }, "the title moved: \(offsets.values)")
+        }
+
         /// #6664: beside the note list, a wide block stays inside the note's
         /// column instead of running under the list and off the screen.
         @Test(arguments: [NavigationSplitViewVisibility.all, .detailOnly])
@@ -213,4 +251,25 @@ extension KeyWindowSuites {
 @MainActor
 private final class FrameBox {
     var frame: CGRect?
+}
+
+@MainActor
+private final class OffsetLog {
+    var values: [CGFloat] = []
+}
+
+/// A row as a note's image or PDF card is: short until it loads, then
+/// taller, at different times down the page.
+private struct GrowingRow: View {
+    let row: Int
+    @State private var loaded = false
+
+    var body: some View {
+        Color.clear
+            .frame(height: loaded ? CGFloat(200 + row % 7 * 90) : CGFloat(16 + row % 3 * 8))
+            .task {
+                try? await Task.sleep(for: .milliseconds(50 + row % 5 * 40))
+                loaded = row.isMultiple(of: 2)
+            }
+    }
 }

@@ -141,6 +141,7 @@ import { convergeTagIdentity } from '../tags/converge-identity'
 import { resumeFieldRename } from '../tags/schema/field-rename'
 import { resumeTagRename } from '../tags/rename-tag'
 import { reconcileCanvasFiles } from '../canvas/reconcile'
+import { pruneNoteCanvasStash } from '../canvas/note-owned'
 import { configureLazyAgentServices } from '../agent/lazy-services'
 import { registerLazyAgentHandlers, unregisterLazyAgentHandlers } from '../ipc/agent-lazy-handlers'
 import type { AgentHandle } from '../agent/bootstrap'
@@ -748,6 +749,9 @@ async function openVault(vaultPath: string): Promise<void> {
   void reconcileCanvasFiles(dataDb, vaultPath).catch((error: unknown) => {
     logger.error('Canvas file reconcile failed:', error)
   })
+  // A whiteboard deleted with its note comes back only within the grace period
+  // its images are kept for (#6668).
+  pruneNoteCanvasStash(vaultPath)
 
   // Snapshot pre-frontmatter project links BEFORE the projection runtime can
   // reconcile any of them away. Only data.db is needed to read them; the write

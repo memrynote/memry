@@ -16,9 +16,9 @@ import {
   CanvasGetAssetSchema,
   CanvasListAssetsSchema,
   CanvasLibrarySaveSchema,
+  CanvasRestoreDeletedSchema,
   type CanvasLibraryListResponse,
   type CanvasLibrarySaveResponse,
-  type CanvasCreatedEvent,
   type CanvasUpdatedEvent,
   type CanvasTooLargeEvent,
   type CanvasUploadAssetResponse,
@@ -40,8 +40,10 @@ import {
 } from '../canvas/store'
 import { resolveCanvasFile } from '../canvas/scene-file'
 import { removeCanvas } from '../canvas/delete'
+import { restoreNoteCanvas } from '../canvas/note-owned'
 import { readCanvasLibrary, writeCanvasLibrary } from '../canvas/library-file'
-import { syncCanvasCreate, syncCanvasUpdate } from '../canvas/sync-bridge'
+import { syncCanvasUpdate } from '../canvas/sync-bridge'
+import { announceCanvasCreated } from '../canvas/created'
 import {
   getCanvasAssetRef,
   injectSceneAssetSidecar,
@@ -58,10 +60,7 @@ import { createLogger } from '../lib/logger'
 
 const log = createLogger('CanvasIPC')
 
-function emitCanvasEvent(
-  channel: string,
-  data: CanvasCreatedEvent | CanvasUpdatedEvent | CanvasTooLargeEvent
-): void {
+function emitCanvasEvent(channel: string, data: CanvasUpdatedEvent | CanvasTooLargeEvent): void {
   broadcastToAllWindows(channel, data)
 }
 
@@ -90,13 +89,7 @@ export function registerCanvasHandlers(): void {
         objectType: 'canvas',
         result: 'success'
       })
-      const { scene, ...summary } = canvas
-      const synced = syncCanvasCreate(canvas.id, scene)
-      emitCanvasEvent(CanvasChannels.events.CREATED, { canvas: summary })
-      if (!synced) {
-        // Created locally but too large to sync (§5.6) — surface, never silent.
-        emitCanvasEvent(CanvasChannels.events.TOO_LARGE, { id: canvas.id })
-      }
+      announceCanvasCreated(canvas)
       return canvas
     })
   )
@@ -206,18 +199,19 @@ export function registerCanvasHandlers(): void {
       // Null means the original is gone or its document could not be read. The
       // store already logged why; there is nothing to announce.
       if (!copy) return null
-      const { scene, ...summary } = copy
-      const synced = syncCanvasCreate(copy.id, scene)
-      emitCanvasEvent(CanvasChannels.events.CREATED, { canvas: summary })
-      if (!synced) {
-        // Copied locally but too large to sync (§5.6) — surface, never silent.
-        // Only the event, no `tooLarge` on the response: this mirrors
-        // canvas:create, the handler duplicate is shaped like. The response
-        // mirror exists on canvas:update for callers with no subscription
-        // (agent MCP writes), and the agent surface has no canvas duplicate.
-        emitCanvasEvent(CanvasChannels.events.TOO_LARGE, { id: copy.id })
-      }
-      return summary
+      // Too large to sync is only the event, no `tooLarge` on the response: this
+      // mirrors canvas:create, the handler duplicate is shaped like. The response
+      // mirror exists on canvas:update for callers with no subscription (agent
+      // MCP writes), and the agent surface has no canvas duplicate.
+      return announceCanvasCreated(copy)
+    })
+  )
+
+  // canvas:restore-deleted - A board deleted with its note, back for the restored note
+  ipcMain.handle(
+    CanvasChannels.invoke.RESTORE_DELETED,
+    createValidatedHandler(CanvasRestoreDeletedSchema, async ({ canvasId, noteId }) => {
+      return restoreNoteCanvas(canvasId, noteId)
     })
   )
 
@@ -361,6 +355,7 @@ export function unregisterCanvasHandlers(): void {
   ipcMain.removeHandler(CanvasChannels.invoke.DELETE)
   ipcMain.removeHandler(CanvasChannels.invoke.LIST)
   ipcMain.removeHandler(CanvasChannels.invoke.DUPLICATE)
+  ipcMain.removeHandler(CanvasChannels.invoke.RESTORE_DELETED)
   ipcMain.removeHandler(CanvasChannels.invoke.REVEAL_IN_FINDER)
   ipcMain.removeHandler(CanvasChannels.invoke.OPEN_EXTERNAL)
   ipcMain.removeHandler(CanvasChannels.invoke.UPLOAD_ASSET)

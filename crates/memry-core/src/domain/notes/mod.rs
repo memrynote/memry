@@ -177,7 +177,7 @@ pub fn move_to_folder(
     Ok(durable)
 }
 
-/// Tombstones a note.
+/// Tombstones a note and the canvases it owns (#6668).
 pub fn delete(
     conn: &Connection,
     note_id: &str,
@@ -191,6 +191,7 @@ pub fn delete(
         |tx| {
             // A deleted note wants none of its pictures (#5675).
             crate::domain::attachment_refs::merge_note_references(tx, note_id, Some(&[]))?;
+            crate::domain::canvas::delete_owned_in(tx, note_id, device_id, now_ms)?;
             tombstone_local(tx, ITEM_TYPE, note_id, device_id, now_ms)
         },
     )
