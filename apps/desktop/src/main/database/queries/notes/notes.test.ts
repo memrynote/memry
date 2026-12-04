@@ -59,6 +59,17 @@ import {
 
 const BASE_TIME = new Date('2026-01-15T00:00:00.000Z')
 
+function withTimeZone<T>(timeZone: string, run: () => T): T {
+  const previous = process.env.TZ
+  process.env.TZ = timeZone
+  try {
+    return run()
+  } finally {
+    if (previous === undefined) delete process.env.TZ
+    else process.env.TZ = previous
+  }
+}
+
 describe('notes cache queries', () => {
   let dbResult: TestDatabaseResult
   let db: TestDb
@@ -165,7 +176,8 @@ describe('notes cache queries', () => {
     // untouched, including column order, for every existing caller.
     expect(JSON.stringify(listNotesFromCache(db))).toBe(
       '[{"id":"proj-1","path":"notes/proj-1.md","title":"Projection proj-1","fileType":"markdown",' +
-        '"mimeType":"text/markdown","fileSize":4096,"attachmentId":null,"emoji":"📝","cover":null,"taskIds":null,' +
+        '"mimeType":"text/markdown","fileSize":4096,"attachmentId":null,"emoji":"📝","cover":null,' +
+        '"frontmatterHash":null,"taskIds":null,' +
         '"taskChecks":null,"localOnly":false,' +
         '"contentHash":"hash-proj-1","pendingWriteHash":null,"wordCount":320,"characterCount":1800,"snippet":"' +
         'x'.repeat(200) +
@@ -549,10 +561,33 @@ describe('notes cache queries', () => {
     const yearStats = getJournalYearStats(db, 2026)
     expect(yearStats[0].entryCount).toBe(3)
 
-    const streak = getJournalStreak(db)
+    const streak = withTimeZone('UTC', () => getJournalStreak(db))
     expect(streak.currentStreak).toBe(3)
     expect(streak.longestStreak).toBe(3)
     expect(streak.lastEntryDate).toBe('2026-01-15')
+  })
+
+  it('counts the streak from the local date east of UTC before UTC midnight', () => {
+    for (let day = 20; day <= 30; day++) createNote(`n${day}`, { date: `2026-11-${day}` })
+    for (const day of ['01', '02', '03']) createNote(`d${day}`, { date: `2026-12-${day}` })
+    // 2026-12-03 01:00 in UTC+3 is still 2026-12-02 in UTC.
+    vi.setSystemTime(new Date('2026-12-02T22:00:00.000Z'))
+
+    const streak = withTimeZone('Etc/GMT-3', () => getJournalStreak(db))
+
+    expect(streak.currentStreak).toBe(14)
+    expect(streak.longestStreak).toBe(14)
+  })
+
+  it("keeps yesterday's streak west of UTC after UTC midnight", () => {
+    for (let day = 20; day <= 30; day++) createNote(`n${day}`, { date: `2026-11-${day}` })
+    createNote('d01', { date: '2026-12-01' })
+    // 2026-12-02 20:00 in UTC-5 is already 2026-12-03 in UTC.
+    vi.setSystemTime(new Date('2026-12-03T01:00:00.000Z'))
+
+    const streak = withTimeZone('Etc/GMT+5', () => getJournalStreak(db))
+
+    expect(streak.currentStreak).toBe(12)
   })
 
   it('finds the same day in other years, newest first, with leap days on Feb 28', () => {

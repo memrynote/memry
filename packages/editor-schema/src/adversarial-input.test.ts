@@ -10,6 +10,7 @@ import { maskEmptyLinks } from './inline/empty-links'
 import { maskLinkDestinations } from './inline/link-destinations'
 import { escapeMarkdownText } from './inline/markdown-escapes'
 import { escapeUnwritableLinks } from './inline/unwritable-links'
+import { splitTextWithWikiLinks } from './inline/wiki-link-normalize'
 import { liftImagesOutOfTextBlocks } from './lift-images'
 import { widenTables } from './table-width'
 
@@ -268,6 +269,26 @@ const scaling: Array<[string, (size: number) => () => unknown, number, number]> 
     },
     6250,
     100_000
+  ],
+  // Main promotes wiki links on every seed and external edit, so one vault
+  // file of `[[` that never close must not stall it.
+  [
+    'a line of wiki links that never close',
+    (size) => {
+      const text = '[[a'.repeat(size)
+      return () => splitTextWithWikiLinks(text)
+    },
+    1250,
+    20_000
+  ],
+  [
+    'a line of aliased wiki links that never close',
+    (size) => {
+      const text = '[[a|b'.repeat(size)
+      return () => splitTextWithWikiLinks(text)
+    },
+    1250,
+    20_000
   ]
 ]
 

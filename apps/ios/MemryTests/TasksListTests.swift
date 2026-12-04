@@ -323,4 +323,29 @@ struct TasksListTests {
         #expect(store.listPath(try #require(store.items[leaf])) == ["Launch", "…", "[agent] deep"])
         #expect(store.listPath(try #require(store.items[top])) == nil)
     }
+
+    /// #6665. With no page filter, the subtitle says the number the selected
+    /// view's badge says: on All every open task with its subtasks, done ones
+    /// included (desktop's `getTaskTabCounts`), on a date view its rows.
+    @Test func the_subtitle_counts_what_the_views_badge_counts() async throws {
+        let vault = try TasksTestVault()
+        let project = try vault.project("Counts")
+        let parent = try vault.task("[agent] parent", project: project)
+        _ = try vault.task("[agent] open one", project: project, parent: parent)
+        _ = try vault.task("[agent] open two", project: project, parent: parent)
+        let done = try vault.task("[agent] done", project: project, parent: parent)
+        _ = try vault.task("[agent] sub tomorrow", project: project, due: "2026-01-15", parent: parent)
+        _ = try vault.task("[agent] top tomorrow", project: project, due: "2026-01-15")
+        _ = try vault.tasks.complete(id: done, localNow: "2026-01-14T09:00:00")
+        await vault.store.load()
+
+        let store = vault.store
+        #expect(store.tabCount(.all) == 6)
+        #expect(store.listSubtitle == TasksCopy.subtitleTasks(6))
+        await store.selectTab(.tomorrow)
+        #expect(store.tabCount(.tomorrow) == 2)
+        #expect(store.listSubtitle.hasSuffix(TasksCopy.subtitleTasks(2)))
+        await store.selectTab(.next7)
+        #expect(store.listSubtitle == TasksCopy.subtitleTasks(store.tabCount(.next7)))
+    }
 }

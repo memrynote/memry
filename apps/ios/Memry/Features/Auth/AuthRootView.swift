@@ -35,6 +35,11 @@ struct AuthRootView: View {
     @AppStorage("localVault.id") private var localVaultId: String?
     /// The user asked to sign in from a screen that has something behind it.
     @State private var wantsSignIn = false
+    /// This install has been signed in. Signed out again with no local vault,
+    /// it opens on sign-in, not on the choice that starts a local vault: a
+    /// returning user who took that choice ended up with a vault their plan
+    /// could not sync beside the account's own.
+    @AppStorage("account.everSignedIn") private var everSignedIn = false
     /// The local vault's browse model, held so a re-render does not reopen it.
     @State private var localVaults: VaultSelectionViewModel?
 
@@ -180,7 +185,7 @@ struct AuthRootView: View {
             // "Sign in again" on an expired session signs out first. The
             // sign-in form is what the user asked for, not the welcome pages
             // or a local vault.
-            if state == .sessionExpired { wantsSignIn = true }
+            if state == .sessionExpired || (everSignedIn && localVaultId == nil) { wantsSignIn = true }
             unlock = nil
             link = nil
             vaults = nil
@@ -210,6 +215,7 @@ struct AuthRootView: View {
             link = startup.linkModel(for: state)
         }
         // Signed in: the local vault now lives in the account's list.
+        everSignedIn = true
         wantsSignIn = false
         localVaults = nil
         if setup == nil, unlock == nil, vaults == nil {

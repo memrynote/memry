@@ -983,6 +983,7 @@
     "zoomOut": "הקטנה",
     "resize": "גרירה לשינוי גודל העטיפה",
     "credit": "צילום מאת {name} ב-Unsplash",
+    "creditOtherSource": "צילום מאת {name}",
     "focusFailed": "לא ניתן היה לשמור את מיקום תמונת השער",
     "picker": {
       "title": "תמונת השער של הפתק",

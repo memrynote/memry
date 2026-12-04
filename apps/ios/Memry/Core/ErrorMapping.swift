@@ -134,6 +134,7 @@ enum ErrorMapping {
         if let error = error as? SemanticError { return userFacing(error) }
         if let error = error as? PropertyWriteError { return userFacing(error) }
         if let error = error as? VaultPlanFull { return userFacing(error) }
+        if let error = error as? LocalVaultMergeBlocked { return userFacing(error) }
         return nil
     }
 
@@ -164,7 +165,7 @@ enum ErrorMapping {
         cancelled.code, "transport.cancelled", "capture.cancelled",
         "recovery.unknownWord", "recovery.badChecksum", "recovery.wrongWordCount", "recovery.nonAscii",
         "recovery.verifierMismatch",
-        "api.vaultLimitReached"
+        "api.vaultLimitReached", "vault.mergeBlocked"
     ]
 
     static let unrecognised = copy(

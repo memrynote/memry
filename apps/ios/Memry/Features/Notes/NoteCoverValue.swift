@@ -80,6 +80,14 @@ struct NoteCoverValue: Equatable, Sendable {
     let credit: String?
     let creditUrl: URL?
 
+    /// The credit as the band shows it: Unsplash is named only when the link
+    /// is on unsplash.com or a subdomain, desktop's `isUnsplashCreditUrl`.
+    var creditLine: String? {
+        guard let credit, let host = creditUrl?.host(percentEncoded: false)?.lowercased() else { return nil }
+        let unsplash = host == "unsplash.com" || host.hasSuffix(".unsplash.com")
+        return unsplash ? "Photo by \(credit) on Unsplash" : "Photo by \(credit)"
+    }
+
     /// The centre, desktop's `DEFAULT_COVER_FOCUS`.
     static let defaultFocus = 50
 
@@ -147,16 +155,18 @@ struct NoteCoverValue: Equatable, Sendable {
 enum NoteCoverSource: Equatable, Sendable {
     /// A link, drawn straight from the web as desktop draws it.
     case remote(URL)
-    /// A note attachment: the note whose references hold it, and the url the
-    /// core's block resolver binds by basename.
-    case attachment(ownerNoteId: String, url: String)
+    /// A note attachment: the notes whose references may hold it, tried in
+    /// order, and the url the core's block resolver binds by basename.
+    case attachment(owners: [String], url: String)
 
     /// Resolves an image ref against the note that carries it.
     ///
     /// `attachments/<owner>/<file>`, alone or behind `../` segments, names the
     /// owning note: a cover desktop picked from another note's images lives in
-    /// that note's references. Any other relative path binds against this
-    /// note, as a block's url does.
+    /// that note's references. The segment can also be a shared folder, such
+    /// as `attachments/images/` in an imported vault, whose file desktop
+    /// uploads as this note's attachment (#6677), so this note is tried next.
+    /// Any other relative path binds against this note, as a block's url does.
     static func of(_ ref: String, noteId: String) -> NoteCoverSource? {
         let lowered = ref.lowercased()
         if lowered.hasPrefix("http://") || lowered.hasPrefix("https://") {
@@ -169,9 +179,30 @@ enum NoteCoverSource: Equatable, Sendable {
            segments.count - index >= 3,
            let file = segments.last
         {
-            return .attachment(ownerNoteId: segments[index + 1], url: file)
+            let owner = segments[index + 1]
+            return .attachment(owners: owner == noteId ? [noteId] : [owner, noteId], url: file)
         }
-        return .attachment(ownerNoteId: noteId, url: ref)
+        return .attachment(owners: [noteId], url: ref)
+    }
+
+    /// What `url` binds to among `owners`, tried in order.
+    ///
+    /// The next owner is tried only when this one is not a live note: a
+    /// shared folder such as `attachments/images/`. A real owner's answer
+    /// stands, even `.ambiguous` or `.unknown` while its refs sync, so a
+    /// same-named file in a later owner is never drawn in its place.
+    static func binding(
+        owners: [String],
+        url: String,
+        reader: any NotesReading
+    ) async throws -> BlockAttachment {
+        for owner in owners {
+            let binding = try await reader.attachmentForBlock(id: owner, url: url)
+            guard case .unknown = binding, owner != owners.last,
+                  try await reader.read(id: owner) == nil
+            else { return binding }
+        }
+        return .unknown
     }
 }
 

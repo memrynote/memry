@@ -91,7 +91,9 @@ note changes.
 
 A cover syncs with the note. Setting, reframing or removing it on one device changes it on the
 others, and a picture you uploaded travels as one of the note's attachments, so it arrives the same
-way an image in the note's body does. Until it has, the band shows the note's wash.
+way an image in the note's body does. A cover in a shared folder of the vault, such as
+`cover: attachments/images/harbour.jpg` in an imported vault, syncs the same way and shows on iPhone.
+Until it has, the band shows the note's wash.
 
 A device running an older version of memrynote leaves the cover alone: it neither shows it nor
 removes it. A version that predates zoom and height shows a framed photo centred, unzoomed and at the
@@ -136,6 +138,11 @@ name such as `wash:sage`. `coverFocus` is the vertical framing, from 0 for the t
 These three are left out while they hold their defaults (centred, 1 and 200), so a cover you never
 framed stays exactly as it was written. The two credit keys are written only for a photo that came from Unsplash. Every
 key is optional and each one is written only when it has something to say.
+
+You can also write the two credit keys by hand, for a photo from another source. The credit shows only
+when both keys are set. It reads "Photo by Ana Ferreira on Unsplash" only when `coverCreditUrl` is on
+`unsplash.com`. For any other link, such as a Wikimedia Commons page, it reads "Photo by" and the name,
+with no source, and still links to `coverCreditUrl`.
 
 A cover path is never absolute, like `/Users/you/vault/attachments/...`, and that is deliberate. An
 absolute path describes one machine's filesystem. The moment the note reaches a second device through

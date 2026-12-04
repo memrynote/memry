@@ -16,8 +16,11 @@
 /* oxlint-disable typescript/no-explicit-any */
 
 import type { Block } from '@blocknote/core'
-import { normalizeWikiLinks } from './wiki-link-utils'
-import { normalizeDateMentions, normalizeLinkMentions } from '@memry/editor-schema/inline'
+import {
+  normalizeDateMentions,
+  normalizeLinkMentions,
+  normalizeWikiLinks
+} from '@memry/editor-schema/inline'
 import { normalizeInlineCheckboxes } from './inline-checkbox-utils'
 import { normalizeTaskBlocks } from './task-block/task-block-utils'
 import { normalizePlainCheckboxes } from '@memry/shared/plain-checkbox'

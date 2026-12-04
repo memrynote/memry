@@ -19,7 +19,7 @@ struct JournalDayPage: View {
     let open: (NoteRoute) -> Void
     @Binding var titleCollapsed: Bool
     /// The shown page's fog, which the day screen continues under the toolbar.
-    @Binding var fog: JournalFogPlacement?
+    let fog: JournalFog.Shown
 
     @Environment(TasksRouter.self) private var tasksRouter: TasksRouter?
     @Environment(\.requestVaultSync) private var requestVaultSync
@@ -73,7 +73,7 @@ struct JournalDayPage: View {
             scrollY = offset
         }
         .onChange(of: isShown ? fogPlacement : nil, initial: true) { _, placement in
-            if let placement { fog = placement }
+            if let placement { fog.placement = placement }
         }
         .modifier(NoteFindScroll(
             target: .journalDay(date),

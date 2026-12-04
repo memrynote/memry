@@ -983,6 +983,7 @@
     "zoomOut": "Отдалить",
     "resize": "Перетащите, чтобы изменить размер обложки",
     "credit": "Фото: {name}, Unsplash",
+    "creditOtherSource": "Фото: {name}",
     "focusFailed": "Не удалось сохранить положение обложки",
     "picker": {
       "title": "Обложка заметки",

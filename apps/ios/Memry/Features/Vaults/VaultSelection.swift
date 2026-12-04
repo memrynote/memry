@@ -137,6 +137,13 @@ final class VaultSelectionViewModel {
     /// A vault's folder on this device, for exporting a removed one.
     private let removedVaultSource: @Sendable (String) throws -> URL
 
+    /// The free path's vault, and the merge that folds it into the account's
+    /// (`LocalVaultDecision.swift`). `nil` merge: no prompt can merge.
+    let local: LocalVaultStore
+    let localMerge: LocalVaultMerge?
+    /// The question about the local vault, while the account's vault is open.
+    var localPrompt: LocalVaultPrompt?
+
     init(
         registry: any VaultRegistry,
         opener: SharedVaultOpener,
@@ -147,8 +154,12 @@ final class VaultSelectionViewModel {
         syncable: @escaping @Sendable (String) -> Bool = { _ in true },
         removedVaultSource: @escaping @Sendable (String) throws -> URL = {
             try VaultFiles(emitter: CoreEventEmitter { _ in }).vaultDirectory($0)
-        }
+        },
+        local: LocalVaultStore = LocalVaultStore(),
+        localMerge: LocalVaultMerge? = nil
     ) {
+        self.local = local
+        self.localMerge = localMerge
         self.snapshot = snapshot
         self.removedVaultSource = removedVaultSource
         self.syncable = syncable
@@ -207,23 +218,18 @@ final class VaultSelectionViewModel {
 
         isSwitchable = summaries.count > 1
         Log.sync.info("read the vault registry", .count(summaries.count))
-        guard let first = summaries.first else {
+        guard !summaries.isEmpty else {
             phase = .empty
             return
         }
         snapshot.prune(keeping: Set(summaries.map(\.id)))
-        guard summaries.count > 1 else {
-            await open(first, source: "auto")
-            return
-        }
         // The vault open when the app was last used opens again without
         // asking. "Switch vault" clears it, so the list still shows then.
-        if let last = snapshot.lastVault,
-           let summary = summaries.first(where: { $0.id == last }) {
-            await open(summary, source: "auto")
+        guard let pick = VaultAutoOpen.pick(summaries, last: snapshot.lastVault, local: local) else {
+            phase = .choosing(summaries)
             return
         }
-        phase = .choosing(summaries)
+        await open(pick, source: "auto")
     }
 
     private static let offlineCode: ErrorCode = "transport.offline"
@@ -337,6 +343,7 @@ final class VaultSelectionViewModel {
             // at the vault it opens; the shell's vault is the one shown.
             if let images = opener.imagesDirectory(summary.id) { AttachmentPaths.imagesDirectory = images }
             phase = .opened(summary)
+            localPrompt = LocalVaultPrompt.of(opened: summary, local: local)
             Log.storage.notice("a vault was opened")
             Telemetry.shared.track(.vaultOpened, surface: .vault, action: "opened", source: source, result: .success)
             SyncTelemetry.vaultOpened(syncs: filler != nil)
@@ -382,7 +389,8 @@ final class VaultSelectionViewModel {
 
     /// Drops the handle and the shell's lease; the database closes once
     /// nothing else holds it. Widgets stop showing the vault.
-    private func dropVault() {
+    func dropVault() {
+        localPrompt = nil
         if vault != nil { WidgetSnapshots.clear(widgetSnapshots) }
         if let lease { opener.release(lease) }
         lease = nil

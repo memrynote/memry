@@ -983,6 +983,7 @@
     "zoomOut": "Uzaklaştır",
     "resize": "Kapağı yeniden boyutlandırmak için sürükleyin",
     "credit": "Fotoğraf: {name}, Unsplash",
+    "creditOtherSource": "Fotoğraf: {name}",
     "focusFailed": "Kapak konumu kaydedilemedi",
     "picker": {
       "title": "Not kapağı",

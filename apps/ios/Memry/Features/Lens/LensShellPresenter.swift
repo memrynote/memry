@@ -8,15 +8,16 @@ import SwiftUI
 // **Quick Capture hand-off.** The shell closes Quick Capture first and asks
 // only once it is gone (`VaultTabsView`). Its draft lives on the vault's
 // `QuickCapture`, so closing loses nothing; a scan that saves nothing
-// reopens Quick Capture once this sheet is gone.
+// reopens Quick Capture once this sheet is gone. A save's toast waits for
+// this sheet to go too (`CaptureToastState`, #6667).
 
 extension View {
     func lensPresenter(
         _ request: Binding<LensEntry?>,
-        receipt: Binding<CaptureReceipt?>,
+        toast: CaptureToastState<CaptureReceipt>,
         openCapture: @escaping () -> Void
     ) -> some View {
-        modifier(LensShellPresenter(request: request, receipt: receipt, openCapture: openCapture))
+        modifier(LensShellPresenter(request: request, toast: toast, openCapture: openCapture))
     }
 }
 
@@ -36,7 +37,7 @@ final class LensScanSession: Identifiable {
 
 private struct LensShellPresenter: ViewModifier {
     @Binding var request: LensEntry?
-    @Binding var receipt: CaptureReceipt?
+    let toast: CaptureToastState<CaptureReceipt>
     let openCapture: () -> Void
 
     @Environment(\.vaultBrowse) private var browse
@@ -59,8 +60,9 @@ private struct LensShellPresenter: ViewModifier {
             .sheet(item: $scan, onDismiss: finishScan) { session in
                 LensShellFlow(session: session, browse: browse) { saved in
                     session.saved = true
-                    receipt = saved.captureReceipt
+                    toast.hold(saved.captureReceipt)
                 }
+                .onAppear(perform: toast.sheetOpened)
             }
     }
 
@@ -109,6 +111,7 @@ private struct LensShellPresenter: ViewModifier {
                 surface: session.entry.surface
             ))
         }
+        toast.sheetGone()
         if !session.saved, session.entry.returnsToCapture { openCapture() }
     }
 }
