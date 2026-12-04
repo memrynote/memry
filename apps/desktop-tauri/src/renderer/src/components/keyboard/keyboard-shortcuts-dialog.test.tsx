@@ -104,6 +104,24 @@ describe('KeyboardShortcutsDialog', () => {
     expect(within(zoomRow).queryByText('+')).toBeNull()
   })
 
+  it('lists the pane chords as the dispatcher runs them: a held modifier on both keys', () => {
+    render(<KeyboardShortcutsDialog isOpen onClose={vi.fn()} />)
+
+    for (const [label, second] of [
+      ['shortcuts.items.tabs.maximizePane', 'M'],
+      ['shortcuts.items.tabs.resetPaneSizes', '=']
+    ]) {
+      const row = screen.getByText(label).closest('div')!.parentElement!
+      const keys = within(row)
+        .getAllByText(/.+/, { selector: 'kbd' })
+        .map((kbd) => kbd.textContent)
+      expect(keys).toHaveLength(4)
+      expect(keys[1]).toBe('K')
+      expect(keys[3]).toBe(second)
+      expect(keys[2]).toBe(keys[0])
+    }
+  })
+
   it('does not advertise shortcuts nothing handles', () => {
     render(<KeyboardShortcutsDialog isOpen onClose={vi.fn()} />)
 

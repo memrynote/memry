@@ -135,3 +135,8 @@ export function resolveFolderChord(
   }
   return null
 }
+
+/** ⌘K, the first key of every pane chord (`hooks/pane-chord.ts`). */
+export function isPaneChordPrefix(e: KeyboardEvent, isMac: boolean): boolean {
+  return matchesShortcut(e, 'k', { meta: true }, isMac)
+}

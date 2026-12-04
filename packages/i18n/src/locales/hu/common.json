@@ -1179,7 +1179,8 @@
       "tabs": {
         "focusPane": "Másik ablaktábla fókuszálása",
         "moveTabToPane": "Lap áthelyezése másik ablaktáblába",
-        "maximizePane": "Az aktuális ablaktábla teljes méretre nagyítása"
+        "maximizePane": "Az aktuális ablaktábla teljes méretre nagyítása",
+        "resetPaneSizes": "Panelméretek visszaállítása"
       },
       "inbox": {
         "nextItem": "Következő elem",
