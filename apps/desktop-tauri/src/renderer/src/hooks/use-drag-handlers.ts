@@ -66,6 +66,7 @@ interface UseDragHandlersReturn {
 const buildReorderedTaskIds = (
   sectionTaskIds: string[] | undefined,
   activeIds: string[],
+  grabbedId: string,
   overId: string,
   overTaskEdge: DragState['overTaskEdge'] = null
 ): string[] => {
@@ -84,10 +85,10 @@ const buildReorderedTaskIds = (
     ...currentOrder.filter((id) => draggedIds.includes(id)),
     ...draggedIds.filter((id) => !currentOrder.includes(id))
   ]
-  const firstBlockIndex = currentOrder.findIndex((id) => draggedIds.includes(id))
-  // Without an 'after' edge a downward move lands after the over task, as dnd-kit's arrayMove does.
-  const placeAfter =
-    overTaskEdge === 'after' || (firstBlockIndex !== -1 && firstBlockIndex < overIndex)
+  // Without an 'after' edge, moving the grabbed task down lands after the over task,
+  // as dnd-kit's arrayMove does.
+  const grabbedIndex = currentOrder.indexOf(grabbedId)
+  const placeAfter = overTaskEdge === 'after' || (grabbedIndex !== -1 && grabbedIndex < overIndex)
   const nextOrder = currentOrder.filter((id) => !draggedIds.includes(id))
   nextOrder.splice(nextOrder.indexOf(overId) + (placeAfter ? 1 : 0), 0, ...block)
   return nextOrder
@@ -855,6 +856,7 @@ export const useDragHandlers = ({
               [overSectionId]: buildReorderedTaskIds(
                 overSectionTaskIds,
                 taskIds,
+                dragState.activeId ?? taskIds[0],
                 overId,
                 dropTaskEdge
               )
@@ -864,6 +866,7 @@ export const useDragHandlers = ({
               [overColumnId]: buildReorderedTaskIds(
                 overSectionTaskIds,
                 taskIds,
+                dragState.activeId ?? taskIds[0],
                 overId,
                 dropTaskEdge
               )

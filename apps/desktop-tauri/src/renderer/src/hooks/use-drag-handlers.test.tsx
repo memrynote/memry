@@ -402,19 +402,20 @@ describe('useDragHandlers', () => {
       activeIds: string[],
       overId: string,
       container: { sectionId?: string; columnId?: string },
-      overTaskEdge: DragState['overTaskEdge']
+      overTaskEdge: DragState['overTaskEdge'],
+      grabbedId = activeIds[0]
     ): void => {
       act(() => {
         result.current.handleDragEnd(
           createDragEvent({
-            active: { id: activeIds[0], data: { current: { sectionTaskIds: order } } },
+            active: { id: grabbedId, data: { current: { sectionTaskIds: order } } },
             over: {
               id: overId,
               data: { current: { type: 'task', ...container, sectionTaskIds: order } }
             }
           }),
           createDragState({
-            activeId: activeIds[0],
+            activeId: grabbedId,
             activeIds,
             sourceContainerId: container.sectionId ?? container.columnId ?? null,
             overSectionId: container.sectionId ?? null,
@@ -432,6 +433,9 @@ describe('useDragHandlers', () => {
     expect(onReorder).toHaveBeenLastCalledWith({
       'p1-todo': ['task-2', 'task-4', 'task-1', 'task-3']
     })
+
+    dropSelection(['task-1', 'task-4'], 'task-2', { sectionId: 'todo' }, 'before', 'task-4')
+    expect(onReorder).toHaveBeenLastCalledWith({ todo: ['task-1', 'task-4', 'task-2', 'task-3'] })
 
     onReorder.mockClear()
     dropSelection(['task-1', 'task-3'], 'task-3', { sectionId: 'todo' }, 'after')
