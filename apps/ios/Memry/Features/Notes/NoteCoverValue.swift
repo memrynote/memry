@@ -43,7 +43,7 @@ enum NoteCoverWash: String, CaseIterable, Identifiable, Sendable {
         LinearGradient(
             colors: [
                 Color(uiColor: AdaptiveColor.RGB(hex: stops.from).uiColor),
-                Color(uiColor: AdaptiveColor.RGB(hex: stops.to).uiColor),
+                Color(uiColor: AdaptiveColor.RGB(hex: stops.to).uiColor)
             ],
             // 135deg: top-leading to bottom-trailing.
             startPoint: .topLeading,
@@ -177,8 +177,7 @@ enum NoteCoverSource: Equatable, Sendable {
             .split(separator: "/").map(String.init)
         if let index = segments.lastIndex(of: "attachments"),
            segments.count - index >= 3,
-           let file = segments.last
-        {
+           let file = segments.last {
             let owner = segments[index + 1]
             return .attachment(owners: owner == noteId ? [noteId] : [owner, noteId], url: file)
         }
