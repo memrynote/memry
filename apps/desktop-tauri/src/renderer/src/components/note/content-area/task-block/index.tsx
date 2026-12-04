@@ -46,8 +46,9 @@ function TaskExternalHTML({ block }: { block: TaskBlock }): React.JSX.Element {
 }
 
 export function getTaskSlashMenuItem(editor: unknown, noteId?: string) {
+  const t = getI18n().getFixedT(null, 'notes')
   return {
-    title: 'Task',
+    title: t('editor.blockMenu.turnIntoTypes.task'),
     onItemClick: async () => {
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- BlockNote's slash-menu callback hands over an editor typed against its own schema; tests pass hand-built editors
       const taskEditor = editor as TaskBlockEditor & {
@@ -124,16 +125,13 @@ export function getTaskSlashMenuItem(editor: unknown, noteId?: string) {
       } catch (err) {
         // Without this the rejection was unhandled and the block sat there
         // looking like a real task with no row behind it.
-        toast.error(
-          extractErrorMessage(
-            err,
-            getI18n().getFixedT(null, 'notes')('phaseI.errors.failedToCreateTask')
-          )
-        )
+        toast.error(extractErrorMessage(err, t('phaseI.errors.failedToCreateTask')))
       }
     },
     aliases: ['task', 'todo', 'action'],
-    group: 'Basic blocks',
+    // Same group key as the callout item, so under any locale `/task` sits in
+    // the translated basic-blocks group instead of its own English one.
+    group: t('editor.callout.group'),
     subtext: 'Create a linked task'
   }
 }
