@@ -186,6 +186,15 @@ describe('VaultSwitcher delete from account', () => {
     expect(deleteFromAccount).not.toHaveBeenCalled()
   })
 
+  it('shows an inactive vault row actions while one of them has keyboard focus', async () => {
+    render(<VaultSwitcher />)
+    const actions = (await screen.findByLabelText('Remove Old from list')).parentElement
+
+    expect(actions).toContainElement(screen.getByLabelText('Delete Old from account'))
+    expect(actions).toHaveClass('opacity-0', 'group-hover/vault:opacity-100')
+    expect(actions).toHaveClass('focus-within:opacity-100')
+  })
+
   it('does not delete when the confirm is cancelled', async () => {
     render(<VaultSwitcher />)
     fireEvent.click(await screen.findByLabelText('Delete Old from account'))
