@@ -2625,7 +2625,8 @@
         "group": "Uprawnienia",
         "hint": "Dotyczy każdego czatu z agentem",
         "access": "Dostęp",
-        "changes": "Zmiany"
+        "changes": "Zmiany",
+        "saveFailed": "Zmiana nie została zapisana. Wyświetlane ustawienie jest tym, które obowiązuje."
       },
       "runtimes": {
         "group": "Środowiska agentów",

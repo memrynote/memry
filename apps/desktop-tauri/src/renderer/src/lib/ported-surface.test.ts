@@ -26,7 +26,6 @@ const modules = import.meta.glob<Record<string, unknown>>([
  */
 const KNOWN_UNPORTED: Record<string, Record<string, string>> = {
   'agent-chat/composer.tsx': {
-    'window.api.agent.getPreferences': '#6269',
     'window.api.agent.listBackendModels': 'no PR (#3545)'
   },
   'agent-chat/ref-picker.tsx': { 'window.api.calendar.listEvents': '#6307' },
@@ -71,8 +70,6 @@ const KNOWN_UNPORTED: Record<string, Record<string, string>> = {
   },
   'lib/shortcut-bindings.ts': { 'window.api.onVaultStatusChanged': 'no PR (#6399)' },
   'pages/settings/agent-providers-section.tsx': {
-    'window.api.agent.getPreferences': '#6269',
-    'window.api.agent.setPreferences': '#6269',
     'window.api.agent.getBackendStatuses': 'lane AGENT-CHAT-CMDS',
     'window.api.agent.clearMemory': 'no PR (#3545)'
   },

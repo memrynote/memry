@@ -47,6 +47,8 @@ export const commands = {
 	agentEditVaultTrustList: (edit: AgentVaultTrustEdit) => __TAURI_INVOKE<AgentToolGrants>("agent_edit_vault_trust_list", { edit }),
 	/**  `agent:getLocalProviderSettings`. A locked keychain still opens the screen. */
 	agentGetLocalProviderSettings: () => __TAURI_INVOKE<AgentLocalProviderSettings>("agent_get_local_provider_settings"),
+	/**  `agent:getPreferences`. Needs no open vault: the preferences are app-wide, as in Electron. */
+	agentGetPreferences: () => __TAURI_INVOKE<AgentPreferences>("agent_get_preferences"),
 	/**
 	 *  `agent_get_tool_call`: the name and arguments of a card on screen, which the all-window
 	 *  `tool_call_pending_approval` event leaves out. A card that settled or belongs to another
@@ -70,6 +72,8 @@ export const commands = {
 	 *  the keychain before the config is written.
 	 */
 	agentSetLocalProviderSettings: (input: AgentLocalProviderSettingsUpdate) => __TAURI_INVOKE<AgentLocalProviderSettings>("agent_set_local_provider_settings", { input }),
+	/**  `agent:setPreferences`: writes the keys `input` names and returns the preferences as stored. */
+	agentSetPreferences: (input: AgentPreferencesUpdate) => __TAURI_INVOKE<AgentPreferences>("agent_set_preferences", { input }),
 	/**  `agent:testLocalProvider`: the server answers `GET /models` and lists the model. */
 	agentTestLocalProvider: () => __TAURI_INVOKE<AgentLocalProviderProbeResult>("agent_test_local_provider"),
 	/**
@@ -1836,6 +1840,18 @@ export type AgentMessageUpsertedEvent = {
 
 export type AgentOk = {
 	ok: boolean,
+};
+
+/**  `AgentPreferencesSchema`. */
+export type AgentPreferences = {
+	accessMode: AgentAccessMode,
+	toolApprovalMode: ToolApprovalMode,
+};
+
+/**  `AgentPreferencesUpdateSchema`: strict, so an unknown key is refused as Electron's parse does. */
+export type AgentPreferencesUpdate = {
+	accessMode?: AgentAccessMode | null,
+	toolApprovalMode?: ToolApprovalMode | null,
 };
 
 /**  The open vault's standing tool approvals (`AgentToolGrantsSchema`), for the Settings list. */
@@ -7703,6 +7719,9 @@ export type TitleMatchView = {
 	id: string,
 	path: string,
 };
+
+/**  `AgentToolApprovalModeSchema` (`ipc-agent.ts:201`). */
+export type ToolApprovalMode = "always_accept" | "ask";
 
 /**
  *  What `agent_get_tool_call` serves for a card on screen: the arguments the all-window event

@@ -11,6 +11,7 @@ import { initReactI18next } from 'react-i18next'
 import { IcuFormatter } from '@memry/i18n/shared'
 import { RESOURCES } from '@memry/i18n/locales'
 import { resetVaultStatusCache } from '@/lib/vault-status-cache'
+import type { AgentPreferencesUpdate } from '../src/generated/bindings'
 
 // ============================================================================
 // i18n singleton: initialize English so components using useT without an
@@ -156,6 +157,11 @@ vi.mock('../src/generated/bindings', () => {
   return {
     commands: {
       appInfo: () => Promise.resolve({}),
+      // The agent preferences the composer reads when it mounts.
+      agentGetPreferences: () =>
+        Promise.resolve({ accessMode: 'vault_only', toolApprovalMode: 'always_accept' }),
+      agentSetPreferences: (input: AgentPreferencesUpdate) =>
+        Promise.resolve({ accessMode: 'vault_only', toolApprovalMode: 'always_accept', ...input }),
       clipboardWriteSensitive: () => Promise.resolve(null),
       clipboardClearSensitive: () => Promise.resolve(null),
       inboxBulkFile: (input: unknown) => inbox().bulkFile(input),
@@ -1159,14 +1165,6 @@ const createMockApi = () => ({
       apiKeyConfigured: false,
       allowNonLoopback: false
     }),
-    getPreferences: vi.fn().mockResolvedValue({
-      accessMode: 'vault_only',
-      toolApprovalMode: 'always_accept'
-    }),
-    setPreferences: vi.fn().mockImplementation(async (input) => ({
-      accessMode: input?.accessMode ?? 'vault_only',
-      toolApprovalMode: input?.toolApprovalMode ?? 'always_accept'
-    })),
     listLocalModels: vi.fn().mockResolvedValue({ models: [] }),
     testLocalProvider: vi.fn().mockResolvedValue({
       connected: false,

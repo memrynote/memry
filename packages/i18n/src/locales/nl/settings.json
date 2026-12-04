@@ -2625,7 +2625,8 @@
         "group": "Machtigingen",
         "hint": "Geldt voor elke agentchat",
         "access": "Toegang",
-        "changes": "Wijzigingen"
+        "changes": "Wijzigingen",
+        "saveFailed": "De wijziging is niet opgeslagen. De getoonde instelling is de instelling die geldt."
       },
       "runtimes": {
         "group": "Agentruntimes",
