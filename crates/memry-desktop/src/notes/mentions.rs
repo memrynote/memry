@@ -2,14 +2,12 @@
 //! `ipc/notes-handlers.ts`, the port of `getUnlinkedMentions` (`vault/unlinked-mentions.ts`).
 //!
 //! The core names the candidates (`link_reads::mention_sources`: the notes whose indexed text
-//! holds every word of one of the target's names, less the target and its backlinks) and owns
-//! the exact match (`mention_mask`). This reads each candidate's file the way Electron does, the
-//! body after the frontmatter block, and keeps the sources that spell a name unlinked.
-//!
-//! Not here yet, stated: Electron also leaves out notes that reference the target from a
-//! property or embed it as a portal (`getIncomingReferences`); those indexes are not ported, so
-//! such a note still lists its plain mentions. A source with no file row (a journal day with no
-//! file yet) has no text to read and is left out.
+//! holds every word of one of the target's names, less the target and every note that already
+//! references it by a link, a relation property or a portal, as `getIncomingReferences` names
+//! them) and owns the exact match (`mention_mask`). This reads each candidate's file the way
+//! Electron does, the body after the frontmatter block, and keeps the sources that spell a name
+//! unlinked. A source with no file row (a journal day with no file yet) has no text to read and
+//! is left out.
 
 use memry_core::api::errors::StorageError;
 use memry_core::api::search::Search;

@@ -91,9 +91,50 @@ fn the_index_loaded_from_the_table_knows_rows_written_by_an_earlier_session() {
 }
 
 #[test]
-fn the_key_is_nfc_then_lowercase() {
+fn the_key_is_nfc_then_case_folded() {
     assert_eq!(folded_key("Cafe\u{301}"), "caf\u{e9}");
     assert_eq!(folded_key("A/B"), "a/b");
+}
+
+/// Names NTFS or APFS fold to one file that lowercasing alone keeps apart.
+const FOLD_PAIRS: [(&str, &str); 5] = [
+    ("Işık.md", "ışık.md"),
+    ("ılık.md", "ILIK.md"),
+    ("Straße.md", "STRASSE.md"),
+    ("\u{fb01}le.md", "file.md"),
+    ("λόγος.md", "λόγοσ.md"),
+];
+
+#[test]
+fn a_spelling_the_disk_folds_to_another_notes_path_is_refused() {
+    let (_dir, files) = vault();
+    let mut index = PathIndex::load(&files).unwrap();
+    for (n, (held, wanted)) in FOLD_PAIRS.into_iter().enumerate() {
+        upsert(&files, &mut index, &format!("a{n}"), held).unwrap();
+        let err = upsert(&files, &mut index, &format!("b{n}"), wanted).expect_err(wanted);
+        assert!(err.contains(held), "{err}");
+    }
+    assert_eq!(files.list_paths().unwrap().len(), FOLD_PAIRS.len());
+}
+
+#[test]
+fn rows_an_earlier_build_wrote_for_one_folded_file_load_as_known_collisions() {
+    let (_dir, files) = vault();
+    // Both rows got past the older lowercase-only key.
+    for (n, (first, second)) in FOLD_PAIRS.into_iter().enumerate() {
+        files.upsert_stat(stat(&format!("a{n}"), first)).unwrap();
+        files.upsert_stat(stat(&format!("b{n}"), second)).unwrap();
+    }
+    let index = PathIndex::load(&files).unwrap();
+    assert_eq!(index.len(), 2 * FOLD_PAIRS.len(), "both rows stay");
+    let mut found: Vec<_> = index.collisions().into_iter().map(|c| c.note_ids).collect();
+    found.iter_mut().for_each(|ids| ids.sort());
+    found.sort();
+    let expected: Vec<_> = (0..FOLD_PAIRS.len())
+        .map(|n| vec![format!("a{n}"), format!("b{n}")])
+        .collect();
+    assert_eq!(found, expected);
+    assert_eq!(files.list_paths().unwrap().len(), 2 * FOLD_PAIRS.len());
 }
 
 #[test]

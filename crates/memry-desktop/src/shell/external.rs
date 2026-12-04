@@ -13,8 +13,25 @@ use super::file_open::{Resolution, resolve_real_under_root};
 const MAX_URL_LEN: usize = 16 * 1024;
 
 pub fn is_allowed_external_url(raw: &str) -> bool {
-    raw.len() <= MAX_URL_LEN
-        && Url::parse(raw).is_ok_and(|url| matches!(url.scheme(), "https" | "http" | "mailto"))
+    external_url_to_open(raw).is_some()
+}
+
+/// The string to hand the OS opener for `raw`: the parsed URL's serialization, never `raw`. On
+/// Windows that string lands in the browser's command line (`firefox.exe -osint -url "%1"`), so
+/// the check runs on it: no quote, space or control character, whatever the parser decoded (a
+/// `%22` or fullwidth quote in the host). A space or quote in a path or query comes out
+/// percent-encoded, as Chromium serializes it. A control character or surrounding space in `raw`
+/// is refused, since the parser would silently strip it.
+pub fn external_url_to_open(raw: &str) -> Option<String> {
+    if raw.len() > MAX_URL_LEN || raw.chars().any(char::is_control) || raw.trim_matches(' ') != raw
+    {
+        return None;
+    }
+    let url = Url::parse(raw).ok()?;
+    let out = url.as_str();
+    let opens = matches!(url.scheme(), "https" | "http" | "mailto")
+        && !out.chars().any(|c| c.is_control() || c == ' ' || c == '"');
+    opens.then(|| out.to_owned())
 }
 
 /// File types the OS runs, installs or mounts when it "opens" them. A note's link or
@@ -239,6 +256,58 @@ mod tests {
             "//example.com",
         ] {
             assert!(!is_allowed_external_url(url), "{url}");
+        }
+    }
+
+    #[test]
+    fn opens_the_normalized_url_and_refuses_what_the_parser_would_repair() {
+        for url in [
+            "https://e.com/x?y=1#z",
+            "mailto:a@b.c?subject=hi%20there",
+            "https://example.com/",
+        ] {
+            assert_eq!(external_url_to_open(url).as_deref(), Some(url), "{url}");
+        }
+        assert_eq!(
+            external_url_to_open("HTTPS://EXAMPLE.COM/a?b=c#d").as_deref(),
+            Some("https://example.com/a?b=c#d")
+        );
+        assert_eq!(
+            external_url_to_open("https://e.com/caf\u{e9}\u{a0}").as_deref(),
+            Some("https://e.com/caf%C3%A9%C2%A0")
+        );
+        for (url, out) in [
+            ("https://e.com/a\" --x b", "https://e.com/a%22%20--x%20b"),
+            (
+                "https://e.com/a\"--new-window",
+                "https://e.com/a%22--new-window",
+            ),
+            (
+                "https://e.com/a b?c d#e f",
+                "https://e.com/a%20b?c%20d#e%20f",
+            ),
+            (
+                "mailto:a@b.c?subject=x\" y",
+                "mailto:a@b.c?subject=x%22%20y",
+            ),
+        ] {
+            assert_eq!(external_url_to_open(url).as_deref(), Some(out), "{url:?}");
+        }
+        for url in [
+            // A mail address keeps its space and quote, which the opener must not get.
+            "mailto:a b\"c@d.e",
+            "  https://e.com/ ",
+            "https://e.c\tom/",
+            "https://e.com/\n",
+            "https://e.com/\u{0}",
+            // The parser decodes the host and maps it through IDNA, so a quote appears after it.
+            "https://a%22b.com/",
+            "https://a%22--new-window.com/",
+            "https://a\u{ff02}b.com/p?q#f",
+            "http://x\u{ff02}-osint.com/",
+        ] {
+            assert_eq!(external_url_to_open(url), None, "{url:?}");
+            assert!(!is_allowed_external_url(url), "{url:?}");
         }
     }
 
