@@ -52,6 +52,7 @@ impl Drop for Shared {
     fn drop(&mut self) {
         let conn = self.conn.get_mut().unwrap_or_else(PoisonError::into_inner);
         crate::crdt::resident::release_connection(conn);
+        crate::domain::attachment_body_names::release_connection(conn);
     }
 }
 

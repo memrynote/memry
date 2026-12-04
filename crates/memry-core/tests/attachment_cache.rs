@@ -12,6 +12,7 @@
 //! | eviction clears paths, keeps rows, spares pins        | data-model §A.4             |
 //! | the budget is measured in ciphertext bytes            | §14.8                       |
 //! | a manifest re-fetch keeps the user's settings         | a pin is the user's         |
+//! | renamed blocks of one note read its body once         | #6703                       |
 
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -23,6 +24,7 @@ use memry_core::domain::notes::{self, NewNote};
 use memry_core::seams::reachability::Reachable;
 use memry_core::storage::{Db, open_data};
 use rusqlite::Connection;
+use rusqlite::trace::{TraceEvent, TraceEventCodes};
 
 const DEVICE: &str = "device-a";
 const NOW: i64 = 1_760_000_000_000;
@@ -431,11 +433,90 @@ fn note_with_body(
     Ok(())
 }
 
+/// A write that changes nothing the resolver reads. It moves the connection's
+/// change count, so the next resolve reads the body afresh (#6703).
+fn unrelated_write(conn: &Connection) {
+    conn.execute_batch(
+        "CREATE TEMP TABLE IF NOT EXISTS unrelated(x); INSERT INTO unrelated VALUES (1);",
+    )
+    .expect("the unrelated write");
+}
+
+/// Resolves `url` twice: once with the body names whatever earlier url of the
+/// test left read, once with a fresh read. The two must agree, so every
+/// fallback case below also proves that reading the body once per note gives
+/// what reading it per url gives (#6703).
 fn resolves_to(
     conn: &Connection,
     url: &str,
 ) -> Result<attachments::BlockAttachment, memry_core::api::errors::StorageError> {
-    attachments::resolve_for_block(conn, "note-1", url)
+    let shared = attachments::resolve_for_block(conn, "note-1", url)?;
+    unrelated_write(conn);
+    let fresh = attachments::resolve_for_block(conn, "note-1", url)?;
+    assert_eq!(
+        shared, fresh,
+        "{url}: the shared body read must match a fresh one"
+    );
+    Ok(fresh)
+}
+
+static LOG_READS: AtomicU64 = AtomicU64::new(0);
+
+fn count_log_reads(event: TraceEvent<'_>) {
+    if let TraceEvent::Stmt(_, sql) = event
+        && sql.contains("FROM yjs_snapshots")
+    {
+        LOG_READS.fetch_add(1, Ordering::SeqCst);
+    }
+}
+
+/// #6703: iOS resolves one url per call, and each prefix fallback read the
+/// body by replaying the note's log. N renamed blocks of one note now replay
+/// it as often as one does, until a write, which reads it again.
+#[test]
+fn renamed_blocks_of_one_note_read_its_body_once() {
+    let db = vault("renamed-one-read");
+    db.call_blocking(|conn: &mut Connection| {
+        note_with_body(
+            conn,
+            "note-1",
+            "![](attachments/note-1/abc123-new.pdf)\n\n\
+             ![](attachments/note-1/zzz999-renamed.png)\n\n\
+             ![](attachments/note-1/qqq111-moved.png)\n",
+        )?;
+        attachments::put_manifest(conn, "att-1", "{}", 10, "abc123-old.pdf", "application/pdf")?;
+        attachments::put_manifest(conn, "att-2", "{}", 10, "zzz999-photo.png", "image/png")?;
+        attachments::put_manifest(conn, "att-3", "{}", 10, "qqq111-first.png", "image/png")?;
+        attachment_refs::merge_note_references(
+            conn,
+            "note-1",
+            Some(&["att-1".to_owned(), "att-2".to_owned(), "att-3".to_owned()]),
+        )?;
+        let urls = [
+            ("attachments/note-1/abc123-new.pdf", "att-1"),
+            ("attachments/note-1/zzz999-renamed.png", "att-2"),
+            ("attachments/note-1/qqq111-moved.png", "att-3"),
+        ];
+        let reads_for = |conn: &Connection, urls: &[(&str, &str)]| {
+            unrelated_write(conn);
+            let before = LOG_READS.load(Ordering::SeqCst);
+            for (url, expected) in urls {
+                let resolved =
+                    attachments::resolve_for_block(conn, "note-1", url).expect("the resolve");
+                assert_eq!(bound_id(resolved).as_deref(), Some(*expected), "{url}");
+            }
+            LOG_READS.load(Ordering::SeqCst) - before
+        };
+
+        conn.trace_v2(TraceEventCodes::SQLITE_TRACE_STMT, Some(count_log_reads));
+        let one = reads_for(conn, &urls[..1]);
+        let all = reads_for(conn, &urls);
+        conn.trace_v2(TraceEventCodes::empty(), None);
+        assert!(one > 0, "the first resolve reads the body");
+        assert_eq!(all, one, "three urls of one note read its body once");
+        Ok(())
+    })
+    .expect("one body read");
 }
 
 /// #6671: desktop's rename keeps the `{6-char nanoid}-` prefix, changes the
@@ -681,6 +762,138 @@ fn two_renames_with_different_prefixes_both_bind() {
         Ok(())
     })
     .expect("both renames bind");
+}
+
+/// #6703: the body read is shared only until the database changes. Another
+/// connection's commit, a sync pull or another process, counts as a change:
+/// here it puts the old name back in the body, so the renamed block stops
+/// binding the row whose file the body still names.
+#[test]
+fn another_connections_body_edit_is_seen_by_the_next_resolve() {
+    let dir = std::env::temp_dir().join(format!(
+        "memry-attachments-other-writer-{}-{}",
+        std::process::id(),
+        SCRATCH.fetch_add(1, Ordering::Relaxed)
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("the scratch directory");
+    Vault::open("vault-1".to_string(), dir.display().to_string()).expect("open");
+    let reader = open_data(&dir.join("data.db")).expect("the reader");
+    let writer = open_data(&dir.join("data.db")).expect("the writer");
+    let url = "attachments/note-1/abc123-new.pdf";
+    reader
+        .call_blocking(|conn: &mut Connection| {
+            note_with_body(conn, "note-1", &format!("![]({url})\n"))?;
+            attachments::put_manifest(
+                conn,
+                "att-1",
+                "{}",
+                10,
+                "abc123-old.pdf",
+                "application/pdf",
+            )?;
+            attachment_refs::merge_note_references(conn, "note-1", Some(&["att-1".to_owned()]))?;
+            let resolved = attachments::resolve_for_block(conn, "note-1", url)?;
+            assert_eq!(bound_id(resolved).as_deref(), Some("att-1"));
+            Ok(())
+        })
+        .expect("the first binding");
+    writer
+        .call_blocking(|conn: &mut Connection| {
+            body_write::append_markdown(
+                conn,
+                "note-1",
+                "![](attachments/note-1/abc123-old.pdf)\n",
+                DEVICE,
+                NOW,
+            )
+            .map_err(|error| memry_core::api::errors::StorageError::Failed {
+                what: error.to_string(),
+            })
+        })
+        .expect("the other connection's edit");
+    reader
+        .call_blocking(|conn: &mut Connection| {
+            let resolved = attachments::resolve_for_block(conn, "note-1", url)?;
+            assert!(
+                matches!(resolved, attachments::BlockAttachment::Unknown),
+                "the old name is back in the body, got {resolved:?}"
+            );
+            Ok(())
+        })
+        .expect("the binding after the edit");
+}
+
+/// One renamed block bound through the prefix, its body read kept.
+fn renamed_and_bound(conn: &Connection) -> Result<(), memry_core::api::errors::StorageError> {
+    note_with_body(conn, "note-1", "![](attachments/note-1/abc123-new.pdf)\n")?;
+    attachments::put_manifest(conn, "att-1", "{}", 10, "abc123-old.pdf", "application/pdf")?;
+    attachment_refs::merge_note_references(conn, "note-1", Some(&["att-1".to_owned()]))?;
+    let resolved = attachments::resolve_for_block(conn, "note-1", RENAMED_URL)?;
+    assert_eq!(bound_id(resolved).as_deref(), Some("att-1"));
+    Ok(())
+}
+
+const RENAMED_URL: &str = "attachments/note-1/abc123-new.pdf";
+
+/// Puts the old name back in the body, so the renamed block no longer binds.
+fn old_name_back(conn: &Connection) -> Result<(), memry_core::api::errors::StorageError> {
+    body_write::append_markdown(
+        conn,
+        "note-1",
+        "![](attachments/note-1/abc123-old.pdf)\n",
+        DEVICE,
+        NOW,
+    )
+    .map(drop)
+    .map_err(|error| memry_core::api::errors::StorageError::Failed {
+        what: error.to_string(),
+    })
+}
+
+/// #6703: this connection's own body edit is a change too, though it moves no
+/// `data_version`.
+#[test]
+fn this_connections_body_edit_is_seen_by_the_next_resolve() {
+    let db = vault("renamed-own-writer");
+    db.call_blocking(|conn: &mut Connection| {
+        renamed_and_bound(conn)?;
+        old_name_back(conn)?;
+        let resolved = attachments::resolve_for_block(conn, "note-1", RENAMED_URL)?;
+        assert!(
+            matches!(resolved, attachments::BlockAttachment::Unknown),
+            "the old name is back in the body, got {resolved:?}"
+        );
+        Ok(())
+    })
+    .expect("the binding after the edit");
+}
+
+/// #6703: a read inside a transaction is not kept. A rollback undoes the edit
+/// it saw without moving the change count back, so a kept read would outlive
+/// the body it was read from.
+#[test]
+fn a_read_inside_a_rolled_back_transaction_is_not_kept() {
+    let db = vault("renamed-rollback");
+    db.call_blocking(|conn: &mut Connection| {
+        renamed_and_bound(conn)?;
+        conn.execute_batch("BEGIN").expect("begin");
+        old_name_back(conn)?;
+        let inside = attachments::resolve_for_block(conn, "note-1", RENAMED_URL)?;
+        assert!(
+            matches!(inside, attachments::BlockAttachment::Unknown),
+            "inside the transaction the old name is back, got {inside:?}"
+        );
+        conn.execute_batch("ROLLBACK").expect("rollback");
+        let after = attachments::resolve_for_block(conn, "note-1", RENAMED_URL)?;
+        assert_eq!(
+            bound_id(after).as_deref(),
+            Some("att-1"),
+            "the rollback restored the body the binding came from"
+        );
+        Ok(())
+    })
+    .expect("the binding after the rollback");
 }
 
 /// A caption names no file the resolver binds, so a caption spelling one
