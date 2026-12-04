@@ -46,7 +46,6 @@ export function createTestQueryClient(): QueryClient {
 export interface MockAPIConfig {
   notes?: Partial<MockNotesAPI>
   tasks?: Partial<MockTasksAPI>
-  search?: Partial<MockSearchAPI>
   settings?: Partial<MockSettingsAPI>
   templates?: Partial<MockTemplatesAPI>
   journal?: Partial<MockJournalAPI>
@@ -110,17 +109,6 @@ interface MockTasksAPI {
   listProjects: Mock
   getStats: Mock
   getLinkedTasks: Mock
-}
-
-interface MockSearchAPI {
-  query: Mock
-  quick: Mock
-  suggestions: Mock
-  getReasons: Mock
-  addReason: Mock
-  clearReasons: Mock
-  getStats: Mock
-  rebuildIndex: Mock
 }
 
 interface MockSettingsAPI {
@@ -276,19 +264,6 @@ export function createMockAPI(config?: MockAPIConfig): Record<string, unknown> {
       getStats: vi.fn().mockResolvedValue({}),
       getLinkedTasks: vi.fn().mockResolvedValue([]),
       ...config?.tasks
-    },
-
-    // Search API
-    search: {
-      query: vi.fn().mockResolvedValue({ results: [], total: 0, hasMore: false, queryTime: 0 }),
-      quick: vi.fn().mockResolvedValue({ notes: [] }),
-      suggestions: vi.fn().mockResolvedValue([]),
-      getReasons: vi.fn().mockResolvedValue([]),
-      addReason: vi.fn().mockResolvedValue({ success: true }),
-      clearReasons: vi.fn().mockResolvedValue({ success: true }),
-      getStats: vi.fn().mockResolvedValue({ indexed: 0, pending: 0 }),
-      rebuildIndex: vi.fn().mockResolvedValue({ success: true }),
-      ...config?.search
     },
 
     // Settings API

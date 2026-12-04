@@ -6,7 +6,8 @@ import type { LinkedNote } from '@/types'
 
 vi.mock('@memry/i18n/renderer', () => ({
   useT: () => ({
-    t: (key: string) => key.split('.').at(-1) ?? key
+    t: (key: string, params?: { title?: string }) =>
+      params?.title === undefined ? (key.split('.').at(-1) ?? key) : `${key}:${params.title}`
   })
 }))
 
@@ -40,7 +41,7 @@ describe('LinkSearch', () => {
     render(<LinkSearch linkedNotes={linkedNotes} onLinkedNotesChange={onLinkedNotesChange} />)
 
     expect(screen.getByText('Projects')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Remove link to Projects' }))
+    fireEvent.click(screen.getByRole('button', { name: 'detail.removeLinkTo:Projects' }))
     expect(onLinkedNotesChange).toHaveBeenCalledWith([])
 
     const input = screen.getByLabelText('searchNotesToLink2')
@@ -55,6 +56,16 @@ describe('LinkSearch', () => {
       { id: 'note-2', title: 'Roadmap appendix', type: 'note' }
     ])
     expect(input).toHaveValue('')
+  })
+
+  it('reveals the remove-link button when it takes keyboard focus', () => {
+    render(<LinkSearch linkedNotes={linkedNotes} onLinkedNotesChange={vi.fn()} />)
+
+    const remove = screen.getByRole('button', { name: 'detail.removeLinkTo:Projects' })
+    remove.focus()
+
+    expect(remove).toHaveFocus()
+    expect(remove).toHaveClass('opacity-0', 'focus-visible:opacity-100', 'focus-visible:ring-2')
   })
 
   it('shows loading, empty, error, click-select, and outside-close states', async () => {

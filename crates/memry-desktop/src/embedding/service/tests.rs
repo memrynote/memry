@@ -12,6 +12,7 @@ use crate::session::OpenSource;
 use crate::shell::shutdown::{Deadline, ShutdownContext, ShutdownReason};
 
 mod audio;
+mod background;
 mod image;
 
 /// A hang guard, never a bound on how fast the code is.
@@ -73,6 +74,9 @@ struct Script {
     load_calls: AtomicUsize,
     dropped: AtomicUsize,
     cancelled: AtomicUsize,
+    /// The process the model runs in, and each `foreground` call.
+    worker: Mutex<Option<u32>>,
+    lifts: Mutex<Vec<bool>>,
 }
 
 impl Script {
@@ -175,6 +179,14 @@ impl ModelLoader for FakeLoader {
 
     fn prepare_vision(&self, abort: &Abort) -> Result<(), String> {
         self.0.play(&self.0.downloads, Some(abort))
+    }
+
+    fn worker_pid(&self) -> Option<u32> {
+        *lock(&self.0.worker)
+    }
+
+    fn foreground(&self, on: bool) {
+        lock(&self.0.lifts).push(on);
     }
 }
 

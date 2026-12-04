@@ -127,12 +127,12 @@ NOT block the first sync on one.
 
 **Normative — it is an optimisation and is never required.**
 
-Desktop opens one only on a fresh device and swallows every failure
-(`apps/desktop/src/main/sync/engine/full-sync-runner.ts:389-417`). The Rust
-core opens one for every first sync and stays silent on any failure
-(`crates/memry-core/src/api/sync/mod.rs:456-463`,
-`crates/memry-core/src/sync/first_sync.rs:333-338`). The platform-free engine
-never calls it.
+The Rust core, which the Tauri desktop runs, opens one for every first sync
+and stays silent on any failure (`crates/memry-core/src/sync/driver/mod.rs:301`,
+`:438`; `crates/memry-core/src/api/sync/mod.rs:463-470`;
+`crates/memry-core/src/sync/first_sync.rs:332-339`). The Electron desktop
+(frozen) opens one only on a fresh device and swallows every failure. The
+platform-free engine never calls it.
 
 **The only consequence of never calling it is unelevated pull ceilings** (§10.7).
 
@@ -140,10 +140,11 @@ never calls it.
 
 A 10 000-item vault, steady state:
 
-- the refs pass runs `GET /sync/changes`. At the platform-free engine's
-  `PULL_PAGE_LIMIT = 100` (`packages/sync-client/src/pull/engine.ts:60`) that is
+- the refs pass runs `GET /sync/changes`. At 100 items a page that is
   100 calls at 60/min ≈ **1.7 minutes for refs alone**. At the server's permitted
-  `limit ≤ 500` (chapter 05 §5.10) it is **20 calls**, well under a minute.
+  `limit ≤ 500` (chapter 05 §5.10), which the Rust core requests
+  (`PULL_PAGE_LIMIT = 500`, `crates/memry-core/src/sync/pull.rs:73`), it is
+  **20 calls**, well under a minute.
 - metadata pull is 100 ids per call at 120/min, under a minute.
 - a full body sweep of 10 000 notes is roughly **17 minutes unelevated** against
   **3.3 minutes elevated**.
@@ -159,7 +160,7 @@ drains the rest in the foreground, at most `DRAIN_ROUND_DOCUMENTS = 400` owed
 documents a round, until none is owed
 (`crates/memry-core/src/sync/body_drain.rs:1-34`). `/sync/changes` runs at
 `limit=500`. The session is never required: a client SHOULD still open one, as
-desktop does, because it is one cheap call with a silent fallback, and the drain
+the Rust core does, because it is one cheap call with a silent fallback, and the drain
 opens one per round. A `501` on a staging deployment means "no bootstrap
 configured", not a client bug.
 
@@ -167,28 +168,29 @@ configured", not a client bug.
 
 ## 10.7 Elevation multipliers
 
-**Normative** (`apps/sync-server/src/services/bootstrap-session.ts:242-249`).
+**Normative** (`apps/sync-server/src/services/bootstrap-session.ts:248-256`; `crdt_manifest` `:255`).
 **A bucket not in this map is never elevated**, and the limiter clamps with
 `Math.max(multiplier, 1)` and treats a non-finite value as no elevation, so
-**elevation can only ever widen** (`apps/sync-server/src/middleware/rate-limit.ts:88-91`).
+**elevation can only ever widen** (`apps/sync-server/src/middleware/rate-limit.ts:91-92`).
 
 | Bucket            | Steady state                                            | Elevated      | Key    |
 | ----------------- | ------------------------------------------------------- | ------------- | ------ |
-| `sync_changes`    | 60/min (`apps/sync-server/src/routes/sync.ts:220-221`)  | ×3 = 180/min  | user   |
-| `sync_pull`       | 120/min (`apps/sync-server/src/routes/sync.ts:227-228`) | ×3 = 360/min  | user   |
-| `sync_manifest`   | 30/min (`apps/sync-server/src/routes/sync.ts:240-241`)  | ×3 = 90/min   | user   |
-| `crdt_pull`       | 600/min (`apps/sync-server/src/routes/sync.ts:615-616`) | ×5 = 3000/min | device |
-| `crdt_batch_pull` | 30/min (`apps/sync-server/src/routes/sync.ts:626-627`)  | ×5 = 150/min  | device |
-| `blob_download`   | 600/min (`apps/sync-server/src/routes/blob.ts:94-95`)   | ×5 = 3000/min | device |
+| `sync_changes`    | 60/min (`apps/sync-server/src/routes/sync.ts:331-332`)  | ×3 = 180/min  | user   |
+| `sync_pull`       | 120/min (`apps/sync-server/src/routes/sync.ts:338-339`) | ×3 = 360/min  | user   |
+| `sync_manifest`   | 30/min (`apps/sync-server/src/routes/sync.ts:351-352`)  | ×3 = 90/min   | user   |
+| `crdt_pull`       | 600/min (`apps/sync-server/src/routes/sync.ts:784-785`) | ×5 = 3000/min | device |
+| `crdt_batch_pull` | 30/min (`apps/sync-server/src/routes/sync.ts:795-796`)  | ×5 = 150/min  | device |
+| `crdt_manifest`   | 30/min (`apps/sync-server/src/routes/sync.ts:805-808`)  | ×3 = 90/min   | device |
+| `blob_download`   | 600/min (`apps/sync-server/src/routes/blob.ts:98-99`)   | ×5 = 3000/min | device |
 
-**`sync_push` is not elevated** (`apps/sync-server/src/routes/sync.ts:224-229`,
+**`sync_push` is not elevated** (`apps/sync-server/src/routes/sync.ts:320-328`,
 300/min per device): every elevated bucket is pull-only
-(`apps/sync-server/src/services/bootstrap-session.ts:274`).
+(`apps/sync-server/src/services/bootstrap-session.ts:281`).
 
 Overrun is `429 RATE_LIMITED` with a `Retry-After` header
-(`apps/sync-server/src/middleware/rate-limit.ts:104-112`), which a conforming
+(`apps/sync-server/src/middleware/rate-limit.ts:108-116`), which a conforming
 client retries (chapter 00 §0.6). The limiter also echoes `X-RateLimit-Limit`
-(`apps/sync-server/src/middleware/rate-limit.ts:115`).
+(`apps/sync-server/src/middleware/rate-limit.ts:119`).
 
 ## 10.8 The token is stateless
 
@@ -200,7 +202,7 @@ base64url(JSON payload) "." base64url(HMAC-SHA256(secret, encodedPayload))
 ```
 
 where base64url means standard base64 with `+`→`-`, `/`→`_`, and padding
-stripped (`apps/sync-server/src/services/bootstrap-session.ts:94`).
+stripped (`apps/sync-server/src/services/bootstrap-session.ts:91`).
 
 Claims (`apps/sync-server/src/services/bootstrap-session.ts:129-137`):
 `{ v: 1, userId, deviceId, vaultId, jti, iat, exp }`. The payload is built
@@ -213,30 +215,30 @@ and **returns null on any failure rather than throwing**
 (`apps/sync-server/src/services/bootstrap-session.ts:160-205`). Identity is
 re-bound to the **current request's** authenticated context, so a token replayed
 from another device or vault elevates nothing
-(`apps/sync-server/src/services/bootstrap-session.ts:251-260`, `:267-268`).
+(`apps/sync-server/src/services/bootstrap-session.ts:258-267`, `:274-275`, `:294`).
 
 Renewal reuses the same `jti` and only extends `expires_at`
-(`apps/sync-server/src/services/bootstrap-session.ts:491-494`).
+(`apps/sync-server/src/services/bootstrap-session.ts:493-497`).
 
 **Accepted residual, on record**: because elevation is stateless — it reads only
 the signature and `exp`, never the ledger — **a token whose session was
 explicitly closed keeps elevating from its own device until its `exp`, at most 60
-minutes** (`apps/sync-server/src/services/bootstrap-session.ts:270-276`). It is
+minutes** (`apps/sync-server/src/services/bootstrap-session.ts:277-283`). It is
 hard-bounded by the TTL, cannot be extended or moved, and every elevated bucket
 is pull-only.
 
 ## 10.9 Eligibility and the concurrency cap
 
 **Normative.** Eligibility is "**this device is still in its first sync of this
-vault**" (`apps/sync-server/src/services/bootstrap-session.ts:308-335`), which
+vault**" (`apps/sync-server/src/services/bootstrap-session.ts:314-341`), which
 the server reads from two facts it owns:
 
 1. **never pulled**: no `device_sync_state` row, or a NULL or zero
-   `last_cursor_seen` (`:328`). `updateDeviceCursor` only writes when a changes
+   `last_cursor_seen` (`:334`). `updateDeviceCursor` only writes when a changes
    page actually delivered items, so an absent row is a genuinely never-pulled
-   device (`:325-327`);
+   device (`:331-333`);
 2. **or resuming**: the device row was registered less than
-   `BOOTSTRAP_RESUME_WINDOW_SECONDS` ago (`:306`, `:329-334`).
+   `BOOTSTRAP_RESUME_WINDOW_SECONDS` ago (`:312`, `:335-340`).
 
 The second clause exists because the first refs page moves `last_cursor_seen`
 off zero. A first sync the OS suspends or kills (iOS reruns it on every
@@ -244,19 +246,19 @@ relaunch) used to be refused with `409` on every resume and finished at
 steady-state pacing, about a fifth of the elevated speed. The bound is the
 server's own `devices.created_at`, not a client claim: a re-registration
 already earns a new device row, so the window grants no elevation a new
-sign-in would not (`:297-305`). The protocol gains no field, so every client
+sign-in would not (`:303-311`). The protocol gains no field, so every client
 build that opens a session on a resumed run is elevated without an update.
 
 The concurrency cap, `MAX_CONCURRENT_BOOTSTRAP_SESSIONS = 2`
 (`apps/sync-server/src/services/bootstrap-session.ts:39`), applies to a
 resuming device exactly as to a fresh one, and is enforced
 **atomically inside a single INSERT with a COUNT subquery**
-(`:396-415`): `changes === 0` means the WHERE refused and the user is at cap
-(`:416-417`). There is no check-then-take interleaving point.
+(`:398-417`): `changes === 0` means the WHERE refused and the user is at cap
+(`:418`). There is no check-then-take interleaving point.
 
 **Normative. An open supersedes the same device's earlier sessions for the
 vault.** The same D1 batch first deletes every ledger row of that user, device
-and vault, then runs the capped INSERT (`:386-395`). A process killed during its
+and vault, then runs the capped INSERT (`:388-397`). A process killed during its
 first sync never sends `/close`, so before this its relaunch held a second slot
 until the dead session's TTL, up to 60 minutes, and two such relaunches put the
 user at cap. A device holds at most one slot per vault. A superseded token still
@@ -275,7 +277,7 @@ anything new.
 | `MAX_CONCURRENT_BOOTSTRAP_SESSIONS`      | 2                         | `:39`                                                   |
 | `BOOTSTRAP_RENEW_LEAD_SECONDS`           | 300                       | `:41`                                                   |
 | `MAX_BOOTSTRAP_SESSION_LIFETIME_SECONDS` | 21600 (6 hours)           | `:53`                                                   |
-| `BOOTSTRAP_RESUME_WINDOW_SECONDS`        | 86400 (24 hours)          | `:306`                                                  |
+| `BOOTSTRAP_RESUME_WINDOW_SECONDS`        | 86400 (24 hours)          | `:312`                                                  |
 | `CHUNK_HASH_PAGE_LIMIT`                  | 512                       | `apps/sync-server/src/routes/bootstrap.ts:54`           |
 | session endpoint rate limit              | 30 per 60 s, device-keyed | `apps/sync-server/src/routes/bootstrap.ts:48-49`        |
 
@@ -299,19 +301,34 @@ as an error.** Concretely:
    the app relaunches MAY open a new one, and the server grants it while the
    device is inside the resume window (§10.9). The interrupted run lasts until
    every body is current, not until the record pull reaches the head of the
-   feed: desktop keeps `bootstrapPending` until then
-   (`apps/desktop/src/main/sync/engine/full-sync-runner.ts:37-48`), so a kill
-   while pack-seeded docs settle or bodies drain also resumes elevated.
+   feed. The Rust core records a first sync complete only after its body pack
+   and bodies passes (`crates/memry-core/src/sync/first_sync.rs:410-431`), and
+   until then the desktop driver runs the first sync again on every pass
+   (`crates/memry-core/src/sync/driver/mod.rs:407-414`,
+   `crates/memry-desktop/src/sync/run_loop_pass.rs:118-122`), which opens a
+   session (`crates/memry-core/src/sync/first_sync.rs:332-339`). A kill while
+   pack-seeded docs settle therefore resumes elevated. The core's foreground
+   drain of the bodies a first sync left owed opens a session for every round
+   (`crates/memry-core/src/api/sync/drain.rs:49-51`, `:75-81`). The desktop
+   driver settles those bodies with each pass's body step instead, after the
+   first sync has closed its session, so it opens none for them
+   (`crates/memry-core/src/sync/first_sync.rs:342-347`,
+   `crates/memry-core/src/sync/driver/bodies.rs:30-37`). The Electron desktop
+   (frozen) keeps its first sync pending until every body is current.
 
 **FR-028's progress reporting MUST survive the transition.** Progress counts the
 items each pass has handled, never a cursor: the record cursor is a per-user
 sequence over every vault and every edit
 (`apps/sync-server/migrations/0001_baseline.sql:189-192`), and `tailCursor`
-(§10.4) is one too. The refs pass reports the refs and tombstones it has listed,
+(§10.4) is one too. The Rust core counts live notes and journals in its own
+tables: the records it holds in full, against no total while the refs pass
+still reads pages with `hasMore` true, and against the records it has listed
+once the feed is read to its end
+(`crates/memry-core/src/sync/first_sync/progress.rs:18-29`, `:61-76`;
+`crates/memry-core/src/sync/first_sync.rs:166-180`, `:388-389`, `:538-541`).
+The Electron desktop (frozen) reports the refs and tombstones it has listed,
 against that count plus one page (`limit`) while `hasMore` is true and against
-the count alone once it is false (`crates/memry-core/src/sync/first_sync.rs:420-433`,
-as Electron's `apps/desktop/src/main/sync/engine/initial-sync-progress.ts:13`).
-The session changes no count, so the only observable change is that the
+the count alone once it is false. The session changes no count, so the only observable change is that the
 remaining work takes longer. A client MUST NOT reset, restart, or report failure
 at this point.
 

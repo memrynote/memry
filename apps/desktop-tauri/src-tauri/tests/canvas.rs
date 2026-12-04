@@ -17,8 +17,9 @@ use memry_desktop::registry::{AppConfig, VaultRegistry};
 use memry_desktop::seams::secure_store::{DeviceIdentityStore, KeyringStore, Store, StoreFactory};
 use memry_desktop::session::{OpenSource, Session};
 use memry_tauri::commands::canvas::{
-    canvas_can_upload_asset, canvas_create, canvas_get, canvas_get_asset, canvas_list_assets,
-    canvas_live_closed, canvas_live_opened, canvas_update, canvas_upload_asset,
+    canvas_can_upload_asset, canvas_create, canvas_duplicate, canvas_get, canvas_get_asset,
+    canvas_list, canvas_list_assets, canvas_live_closed, canvas_live_opened, canvas_update,
+    canvas_upload_asset,
 };
 use memry_tauri::commands::canvas_folders::{canvas_folder_create, canvas_folder_rename};
 use memry_tauri::events::{CanvasCreatedEvent, CanvasFolderUpdatedEvent, CanvasUpdatedEvent};
@@ -142,6 +143,71 @@ fn a_canvas_written_through_its_commands_is_announced_with_electrons_payloads() 
     let heard = f.heard();
     assert_eq!(heard[0].0, CanvasUpdatedEvent::NAME);
     assert_eq!(heard[0].1["canvas"]["id"], json!(id));
+}
+
+fn scene(label: &str) -> String {
+    format!(
+        r#"{{"type":"excalidraw","version":2,"source":"memry","elements":[{{"id":"{label}","type":"rectangle"}}],"appState":{{}},"files":{{}}}}"#
+    )
+}
+
+/// `canvas-management.e2e.ts:92-131` as the renderer issues it: the open editor keeps the token
+/// of its one read (`canvas-editor.tsx:516-518`) while the tree renames the canvas and its folder.
+#[test]
+fn a_rename_or_folder_rename_beside_an_open_editor_makes_no_conflict_copy() {
+    use tauri::async_runtime::block_on as block;
+    let f = opened();
+    let app = || f.app.handle().clone();
+    let count = || block(canvas_list(app())).unwrap().canvases.len();
+    let save = |id: &str, label: &str, over: Option<String>| {
+        let input: CanvasUpdateInput = serde_json::from_value(json!({
+            "id": id, "scene": scene(label), "expectedSha256": over,
+        }))
+        .unwrap();
+        block(canvas_update(app(), input)).unwrap().sha256
+    };
+    block(canvas_folder_create(app(), None, "Work".into())).unwrap();
+    let input = CanvasCreateInput {
+        title: Some("Plan".into()),
+        folder: Some("Work".into()),
+        scene: Some(scene("a")),
+        ..CanvasCreateInput::default()
+    };
+    let id = block(canvas_create(app(), input)).unwrap().summary.id;
+    let editor = block(canvas_get(app(), id.clone())).unwrap().unwrap();
+
+    let rename: CanvasUpdateInput =
+        serde_json::from_value(json!({ "id": id, "title": "Roadmap" })).unwrap();
+    block(canvas_update(app(), rename)).unwrap();
+    let drawn = save(&id, "b", editor.sha256);
+    assert_eq!(
+        count(),
+        1,
+        "a rename under the editor is not an edit on disk"
+    );
+
+    block(canvas_folder_rename(app(), "Work".into(), "Studio".into())).unwrap();
+    let drawn = save(&id, "c", drawn);
+    assert!(
+        block(canvas_duplicate(app(), id.clone()))
+            .unwrap()
+            .is_some()
+    );
+    assert_eq!(count(), 2, "the canvas and its duplicate, no conflict copy");
+    let file = f
+        .dir
+        .path()
+        .join("vault/canvases/Studio/Roadmap.excalidraw");
+    let text = fs::read_to_string(&file).unwrap();
+    assert!(
+        text.contains(r#""c""#),
+        "the editor's last save is in the moved document"
+    );
+
+    // A real edit on disk since the editor's last save is still kept as a copy.
+    fs::write(&file, text.replace(r#""c""#, r#""disk""#)).unwrap();
+    save(&id, "d", drawn);
+    assert_eq!(count(), 3, "the disk edit is kept as a conflict copy");
 }
 
 #[test]

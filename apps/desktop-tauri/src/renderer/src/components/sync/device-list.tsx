@@ -247,7 +247,7 @@ export function DeviceList({ onLinkDevice }: DeviceListProps): React.JSX.Element
                         <Button
                           variant="ghost"
                           size="icon"
-                          className="h-7 w-7 opacity-0 group-hover:opacity-100 transition-opacity"
+                          className="h-7 w-7 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100 transition-opacity"
                           aria-label={t('devices.renameAria', { name: device.name })}
                         >
                           <MoreHorizontal className="w-3.5 h-3.5" />

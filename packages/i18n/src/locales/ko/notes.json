@@ -1134,7 +1134,9 @@
     },
     "toast": {
       "createFailed": "템플릿을 만들지 못했습니다",
-      "saveFailed": "템플릿을 저장하지 못했습니다"
+      "saveFailed": "템플릿을 저장하지 못했습니다",
+      "duplicateFailed": "템플릿을 복제하지 못했습니다",
+      "deleteFailed": "템플릿을 삭제하지 못했습니다"
     }
   },
   "reminders": {
@@ -1225,7 +1227,8 @@
       "cancel": "취소",
       "namePlaceholder": "days_until_due",
       "expressionPlaceholder": "dateDiff(due_date, today(), \"days\")",
-      "usingNoteTitle": "사용 중인 노트: “{title}”"
+      "usingNoteTitle": "사용 중인 노트: “{title}”",
+      "functionHelp": "수식 함수"
     },
     "componentsFolderViewGroupBySelector": {
       "clearGrouping": "그룹화 해제",

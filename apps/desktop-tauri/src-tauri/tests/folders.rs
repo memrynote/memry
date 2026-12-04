@@ -14,6 +14,7 @@ use memry_core::api::errors::SecureStoreError;
 use memry_core::crypto::sodium;
 use memry_core::domain::folders;
 use memry_core::seams::secure_store::{SecureStore, SecureStoreKey};
+use memry_core::sync::store::mark_deleted;
 use memry_desktop::locale::LocaleService;
 use memry_desktop::notes::identity::NotesIdentity;
 use memry_desktop::notes::service::NotesService;
@@ -298,6 +299,15 @@ fn a_pulled_folder_reaches_the_vault_and_the_renderer_hears_of_it() {
         });
     let heard = || std::mem::take(&mut *heard.lock().unwrap());
 
+    // As the pull leaves it: the record committed before the folder is mirrored
+    // (`folder_sync`), so the watcher finds the folder recorded and writes no record of its own.
+    let vault = f.app.state::<Session>().current().unwrap().vault;
+    vault
+        .db_handle()
+        .call_blocking(|conn| {
+            folders::create(conn, "Remote/Plans", Some("lucide:book"), "other-device", 1).map(drop)
+        })
+        .unwrap();
     tauri::async_runtime::block_on(folder_sync::remote_folder_applied(
         f.app.clone(),
         "Remote/Plans".to_owned(),
@@ -309,12 +319,10 @@ fn a_pulled_folder_reaches_the_vault_and_the_renderer_hears_of_it() {
         "---\nicon: 'lucide:book'\n---\n\n"
     );
 
-    // As the pull leaves it: the record applied, then its delete.
-    let vault = f.app.state::<Session>().current().unwrap().vault;
+    // Then its delete.
     vault
         .db_handle()
         .call_blocking(|conn| {
-            folders::create(conn, "Remote/Plans", Some("lucide:book"), "other-device", 1)?;
             folders::delete_tree(conn, "Remote/Plans", "other-device", 2).map(drop)
         })
         .unwrap();
@@ -329,7 +337,12 @@ fn a_pulled_folder_reaches_the_vault_and_the_renderer_hears_of_it() {
         "a folder with no tombstone stays"
     );
 
-    // As a pull leaves a delete of a folder this device has no record of: no record, no clock.
+    // As a pull leaves a delete of a folder this device has no record of: no record, no clock,
+    // only the deleted row `apply_tombstone` marks before the applied feed reaches the prune.
+    vault
+        .db_handle()
+        .call_blocking(|conn| mark_deleted(conn, "folder_config", "Remote/Unknown", 3, None, 3))
+        .unwrap();
     fs::create_dir(f.vault.join("Remote/Unknown")).unwrap();
     tauri::async_runtime::block_on(folder_sync::remote_folder_deleted(
         f.app.clone(),

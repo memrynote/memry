@@ -92,7 +92,14 @@
     },
     "groups": {
       "vaultRoot": "ระดับบนสุดของคลังข้อมูล",
-      "noNote": "ไม่มีโน้ต"
+      "noNote": "ไม่มีโน้ต",
+      "thisWeek": "สัปดาห์นี้",
+      "later": "ภายหลัง",
+      "noDueDate": "ไม่มีวันครบกำหนด",
+      "noProject": "ไม่มีโปรเจกต์",
+      "yesterday": "เมื่อวาน",
+      "earlier": "ก่อนหน้านี้",
+      "uncategorized": "ไม่มีหมวดหมู่"
     },
     "dueDate": {
       "any": "วันครบกำหนดใดก็ได้",
@@ -291,7 +298,8 @@
         "title": "ยังไม่มีสิ่งที่จัดตารางไว้",
         "subtitle": "ลากงานมาที่นี่เพื่อจัดตารางใหม่"
       }
-    }
+    },
+    "columnRegion": "คอลัมน์ {title}, {count, plural, other {# งาน}}"
   },
   "toasts": {
     "projectUpdated": "อัปเดตโปรเจกต์แล้ว",
@@ -452,7 +460,10 @@
       "removeDate": "ลบวันที่",
       "clearTime": "ล้างเวลา",
       "addTime": "เพิ่มเวลา",
-      "time": "เวลา"
+      "time": "เวลา",
+      "today": "วันนี้",
+      "tomorrow": "พรุ่งนี้",
+      "nextWeek": "สัปดาห์หน้า"
     },
     "componentsTasksDeleteProjectDialog": {
       "delete": "ลบ \"",

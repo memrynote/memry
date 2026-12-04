@@ -369,7 +369,7 @@ struct TransportSocketTests {
     /// error put every network blip into telemetry as a failure.
     @Test("a socket dropped under an open connection is reported to the core but is not an error")
     func droppedSocketIsNotAnError() async throws {
-        let server = try LoopbackSocketServer()
+        let server = try await LoopbackSocketServer()
         let listener = RecordingListener()
         let lines = Lines()
         let subject = transport(log: lines.log)

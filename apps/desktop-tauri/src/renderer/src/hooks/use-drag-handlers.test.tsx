@@ -385,6 +385,67 @@ describe('useDragHandlers', () => {
     expect(onReorder).toHaveBeenLastCalledWith({ todo: ['task-1', 'task-2', 'task-3'] })
   })
 
+  it('moves several selected tasks of one section or kanban column as a block', () => {
+    const order = ['task-1', 'task-2', 'task-3', 'task-4']
+    const tasks = order.map((id) => createTask({ id }))
+    const onReorder = vi.fn()
+    const { result } = renderHook(() =>
+      useDragHandlers({
+        tasks,
+        projects: [createProject()],
+        onUpdateTask: vi.fn(),
+        onDeleteTask: vi.fn(),
+        onReorder
+      })
+    )
+    const dropSelection = (
+      activeIds: string[],
+      overId: string,
+      container: { sectionId?: string; columnId?: string },
+      overTaskEdge: DragState['overTaskEdge'],
+      grabbedId = activeIds[0]
+    ): void => {
+      act(() => {
+        result.current.handleDragEnd(
+          createDragEvent({
+            active: { id: grabbedId, data: { current: { sectionTaskIds: order } } },
+            over: {
+              id: overId,
+              data: { current: { type: 'task', ...container, sectionTaskIds: order } }
+            }
+          }),
+          createDragState({
+            activeId: grabbedId,
+            activeIds,
+            sourceContainerId: container.sectionId ?? container.columnId ?? null,
+            overSectionId: container.sectionId ?? null,
+            overColumnId: container.columnId ?? null,
+            overTaskEdge
+          })
+        )
+      })
+    }
+
+    dropSelection(['task-1', 'task-3'], 'task-4', { sectionId: 'todo' }, 'after')
+    expect(onReorder).toHaveBeenLastCalledWith({ todo: ['task-2', 'task-4', 'task-1', 'task-3'] })
+
+    dropSelection(['task-4', 'task-2'], 'task-1', { columnId: 'p1-todo' }, 'before')
+    expect(onReorder).toHaveBeenLastCalledWith({
+      'p1-todo': ['task-2', 'task-4', 'task-1', 'task-3']
+    })
+
+    dropSelection(['task-1', 'task-4'], 'task-2', { sectionId: 'todo' }, 'before', 'task-4')
+    expect(onReorder).toHaveBeenLastCalledWith({ todo: ['task-1', 'task-4', 'task-2', 'task-3'] })
+
+    onReorder.mockClear()
+    dropSelection(['task-1', 'task-3'], 'task-3', { sectionId: 'todo' }, 'after')
+    expect(onReorder).toHaveBeenCalledWith({ todo: order })
+
+    onReorder.mockClear()
+    dropSelection(['task-1', 'task-9'], 'task-4', { sectionId: 'todo' }, 'after')
+    expect(onReorder).not.toHaveBeenCalled()
+  })
+
   it('handles task-over-task priority drops by the explicit list column id', () => {
     const project = createProject()
     const tasks = [

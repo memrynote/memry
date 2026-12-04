@@ -63,6 +63,11 @@ describe('SavedFiltersSection', () => {
       expect(input.value).toBe('')
     })
 
+    it('caps the name at the 100 characters core accepts', () => {
+      render(<SavedFiltersSection {...defaultProps} />)
+      expect(screen.getByLabelText('Filter name')).toHaveAttribute('maxLength', '100')
+    })
+
     it('does not save empty name', () => {
       const onSave = vi.fn()
       render(<SavedFiltersSection {...defaultProps} onSave={onSave} />)

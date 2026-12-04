@@ -31,8 +31,13 @@ use crate::domain::task_records::{self, TaskRecord};
 
 /// The live task rows: a projection row whose stored payload is not a
 /// tombstone. Every query here filters this set.
+///
+/// `CROSS JOIN` keeps `tasks` the outer loop, so the filters and the order run
+/// on its narrow rows and indexes and only the matching rows probe their wide
+/// `sync_items` row by key. With a plain `JOIN` SQLite starts from every
+/// `sync_items` row of type `task`, payloads included, then sorts.
 pub(super) const LIVE: &str = "FROM tasks t
-       JOIN sync_items s ON s.item_type = 'task' AND s.item_id = t.id
+       CROSS JOIN sync_items s ON s.item_type = 'task' AND s.item_id = t.id
       WHERE t.deleted_at IS NULL
         AND s.deleted_at IS NULL
         AND s.payload IS NOT NULL";

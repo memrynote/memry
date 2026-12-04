@@ -3,6 +3,8 @@
 import { execFileSync } from 'node:child_process'
 import { lstatSync, readFileSync } from 'node:fs'
 
+import { isMain } from './release/is-main.mjs'
+
 const ignoredPathPatterns = [
   /^node_modules\//,
   /\/node_modules\//,
@@ -519,6 +521,6 @@ function runCli() {
   process.exit(1)
 }
 
-if (process.argv[1]?.endsWith('/check-staged-secrets.mjs')) {
+if (isMain(import.meta)) {
   runCli()
 }

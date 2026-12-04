@@ -10,11 +10,11 @@ system, what a device's identity is, and what a conforming client stores.
 
 **Normative.** Three steps, in order. Nothing else derives a master key.
 
-| Step                | Input                          | Function                                                                 | Parameters                                                                                                 | Output   |
-| ------------------- | ------------------------------ | ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------- | -------- |
-| phrase → seed       | 24-word BIP39 English mnemonic | `bip39.mnemonicToSeed` (`apps/desktop/src/main/crypto/recovery.ts:23`)   | PBKDF2-HMAC-SHA512, **2048** iterations, salt the literal ASCII string `mnemonic`, **no** BIP39 passphrase | 64 bytes |
-| seed → master key   | the 64-byte seed               | `crypto_pwhash` (`apps/desktop/src/main/crypto/keys.ts:49-56`)           | `crypto_pwhash_ALG_ARGON2ID13`, opslimit **3**, memlimit **67108864**, 16-byte salt                        | 32 bytes |
-| master key → subkey | the 32-byte master key         | `crypto_kdf_derive_from_key` (`apps/desktop/src/main/crypto/keys.ts:40`) | see §1.2                                                                                                   | 32 bytes |
+| Step                | Input                          | Function                                                                        | Parameters                                                                                                 | Output   |
+| ------------------- | ------------------------------ | ------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- | -------- |
+| phrase → seed       | 24-word BIP39 English mnemonic | `Mnemonic::to_seed_normalized` (`crates/memry-core/src/crypto/recovery.rs:107`) | PBKDF2-HMAC-SHA512, **2048** iterations, salt the literal ASCII string `mnemonic`, **no** BIP39 passphrase | 64 bytes |
+| seed → master key   | the 64-byte seed               | `crypto_pwhash` (`crates/memry-core/src/crypto/keys.rs:113-119`)                | `crypto_pwhash_ALG_ARGON2ID13`, opslimit **3**, memlimit **67108864**, 16-byte salt                        | 32 bytes |
+| master key → subkey | the 32-byte master key         | `crypto_kdf_derive_from_key` (`crates/memry-core/src/crypto/keys.rs:128`)       | see §1.2                                                                                                   | 32 bytes |
 
 Parameter constants: `ARGON2_PARAMS.OPS_LIMIT = 3`,
 `ARGON2_PARAMS.MEMORY_LIMIT = 67108864`, `ARGON2_PARAMS.SALT_LENGTH = 16`
@@ -25,13 +25,13 @@ parallelism 1 internally and that is the canonical value for this protocol
 (`packages/contracts/src/crypto.ts:25-27`). A Rust implementation MUST use
 parallelism 1, not the 4 some prose elsewhere mentions.
 
-`kdfSalt` is 16 random bytes (`apps/desktop/src/main/crypto/keys.ts:119-121`)
+`kdfSalt` is 16 random bytes (`crates/memry-core/src/crypto/keys.rs:29-31`)
 transported as base64 with the **standard** alphabet and padding
-(`sodium.base64_variants.ORIGINAL`, `apps/desktop/src/main/crypto/keys.ts:65`).
+(`general_purpose::STANDARD`, `crates/memry-desktop/src/account/recovery.rs:69`).
 
 ## 1.2 The KDF context table
 
-**Normative**, verbatim from `apps/desktop/src/main/crypto/keys.ts:19-27`. The
+**Normative**, verbatim from `crates/memry-core/src/crypto/keys.rs:55-91`. The
 logical context string is a lookup key; the eight-byte value handed to libsodium
 is the `ctx` column. All seven subkeys are 32 bytes.
 
@@ -49,9 +49,9 @@ Three of the logical names are also declared in contracts:
 `KEY_DERIVATION_CONTEXTS.VAULT_KEY` and `.KEY_VERIFIER`
 (`packages/contracts/src/crypto.ts:20-23`), and the three
 `LINKING_HKDF_CONTEXTS` (`packages/contracts/src/crypto.ts:55-59`). The mapping
-from logical name to `ctx` and id exists only in the two implementation copies,
-`apps/desktop/src/main/crypto/keys.ts:19-27` and
-`crates/memry-core/src/crypto/keys.rs:55-91`, and in the vector fixture table
+from logical name to `ctx` and id exists only in the implementation,
+`crates/memry-core/src/crypto/keys.rs:55-91` (the three linking rows again at
+`crates/memry-core/src/protocol/linking.rs:52-63`), and in the vector fixture table
 (`packages/contracts/scripts/vector-fixtures.ts:18-19`). A conforming client
 MUST reproduce all seven rows exactly; they are pinned as vectors under
 `kdfDeriveFromKey` in `packages/contracts/test-vectors/crypto-vectors.json`.
@@ -96,21 +96,18 @@ on a phrase that failed validation.
 The BIP39 library layer supplies only step 1 — `bip39@3.1.0`'s
 `normalize(str) = str.normalize('NFKD')`, matched by `@scure/bip39@2.3.0`.
 Memry's application layer supplies the other four:
-`apps/desktop/src/renderer/src/components/sync/recovery-phrase-input.tsx:59`
-(`phrase.trim().toLowerCase().replace(/\s+/g, ' ')`) and
 `crates/memry-core/src/crypto/recovery.rs:34-42`. Validation gates derivation on both:
-desktop `apps/desktop/src/main/ipc/auth-device-handlers.ts:428` precedes `:452`, and the
+desktop `crates/memry-desktop/src/account/recovery.rs:138` precedes `:155`, and the
 core's `phrase_to_seed` validates first (`crates/memry-core/src/crypto/recovery.rs:100-104`).
 
 **Mandating this changes no existing phrase.** Every master key in existence was
 derived from a canonical phrase: at creation the seed comes straight from
-`generateMnemonic(256)` output
-(`apps/desktop/src/main/crypto/recovery.ts:11-12`), canonical by construction; at
+the generator's 24-word output
+(`crates/memry-core/src/crypto/recovery.rs:53-60`), canonical by construction; at
 recovery both shipped clients canonicalise first. The English wordlist is
 lowercase ASCII, so steps 2 to 4 are the identity on a canonical phrase. A
-non-canonical phrase is rejected by the case-sensitive, single-space
-`validateMnemonic` before any seed exists
-(`apps/desktop/src/main/crypto/recovery.ts:18-20`).
+non-canonical phrase is rejected by Electron's case-sensitive, single-space
+`validateMnemonic` before any seed exists.
 
 **Two implementation traps a second implementation MUST handle.**
 
@@ -124,7 +121,7 @@ non-canonical phrase is rejected by the case-sensitive, single-space
 **Wrong word order needs no special handling.** The BIP39 checksum catches a
 reordering with probability 255/256, and the residual 1/256 reaches Argon2id and
 fails the account key verifier
-(`apps/desktop/src/main/ipc/auth-device-handlers.ts:450`). Nothing is persisted
+(`crates/memry-desktop/src/account/recovery.rs:157-158`). Nothing is persisted
 before the verifier passes.
 
 **Disposition of Q01.2: answered** (this section).
@@ -163,12 +160,13 @@ would tell a user their data is corrupt when it is merely new.
 base64_standard( crypto_kdf_derive_from_key(32, 4, "memrykve", masterKey) )
 ```
 
-with **no hash wrapper** (`apps/desktop/src/main/crypto/keys.ts:110-117`). It is
+with **no hash wrapper** (`crates/memry-core/src/crypto/keys.rs:144-147`). It is
 served by `GET /auth/recovery-info` and `GET /auth/key-verifier` (chapter 02).
 
 **Comparison is over the base64 _strings_ re-encoded as UTF-8, not over the
-decoded bytes** (`apps/desktop/src/main/crypto/recovery.ts:48-55`): both sides
-are `TextEncoder().encode(...)`d, lengths compared first, then `sodium.memcmp`.
+decoded bytes** (`crates/memry-core/src/crypto/keys.rs:156-158`): both sides
+are taken as their UTF-8 bytes, lengths compared first, then `sodium_memcmp`
+(`crates/memry-core/src/crypto/sodium.rs:52-62`).
 A Rust implementation that compares decoded bytes accepts every correct input and
 fails to reject some incorrect ones, because two distinct base64 spellings can
 decode to the same bytes. Reproduce the string comparison.
@@ -183,41 +181,72 @@ base64_standard( crypto_generichash(32, utf8("memry/vault-key-verifier/v1/" + va
 
 — a keyed BLAKE2b-256 whose **key** is the vault key and whose **message** is the
 context string with the vault id appended
-(`apps/desktop/src/main/crypto/vault-key-state.ts:16-20`). Stored in the local
-settings table under `vault.crypto.verifier.v1`
-(`apps/desktop/src/main/crypto/vault-key-state.ts:14`). It MUST NOT be sent to
+(`crates/memry-core/src/crypto/keys.rs:165-169`). Stored in the local
+`meta` table under `vault.crypto.verifier.v1`
+(`crates/memry-core/src/domain/agent_records.rs:146`). It MUST NOT be sent to
 the server.
 
-A change in this value means the vault key changed; desktop then purges
-key-scoped sync state so a stale cursor cannot skip items
-(`apps/desktop/src/main/crypto/vault-key-state.ts:44-55`).
+A change in this value means the vault key changed. The Electron desktop then
+purges key-scoped sync state so a stale cursor cannot skip items. **The core
+currently refuses without purging**: the first key installed binds the
+verifier, and a vault key whose verifier differs from the stored one is
+refused (`crates/memry-core/src/domain/agent_records.rs:143-165`, called only
+when a key is installed, `crates/memry-core/src/api/vault.rs:174`). Nothing in
+the core deletes or rebinds the stored verifier, so a stale verifier (one an
+Electron import carried over, for example) keeps sync refused on every open.
+This is a known defect, not a rule a client follows; the rebind is #6523.
 
 ## 1.5 Device identity
 
-**Normative.** There are two device identity values and only one goes on the
-wire.
+**Normative.** There are two device identity values, and each has its own job
+on the wire: the server-assigned id signs, and the locally derived id keys the
+core's field clocks.
 
 - **Locally derived device id**:
   `hex(crypto_generichash(16, ed25519PublicKey, key = null))`, 32 lowercase hex
-  characters (`apps/desktop/src/main/crypto/keys.ts:81`, recomputed from a stored
-  secret key at `:103`). Pinned as `ed25519.deviceIdHex` in
+  characters (`crates/memry-core/src/crypto/keys.rs:176-179`, recomputed from a
+  stored secret key at `crates/memry-core/src/api/auth.rs:252-256`). Pinned as `ed25519.deviceIdHex` in
   `packages/contracts/test-vectors/crypto-vectors.json`.
 - **Server-assigned device id**: the `deviceId` returned by
-  `POST /auth/devices` (`apps/desktop/src/main/sync/device-registration.ts:84`),
-  stored at `:201` and used as the device's identity thereafter (`:189`, `:235`).
+  `POST /auth/devices` (`crates/memry-core/src/protocol/auth.rs:154`), stored at
+  `crates/memry-desktop/src/account/recovery.rs:270` and used as the device's
+  identity thereafter (`crates/memry-core/src/api/auth.rs:230-243`,
+  `crates/memry-core/src/api/sync/pass.rs:203-206`).
 
-**A conforming client stores and sends the server-assigned id.** It is what
-travels as `signerDeviceId` on a record envelope (chapter 04) and as the clock
-key in a vector clock (chapter 06). The locally derived id is computed at
-registration time and is not the wire identity.
+**A conforming client stores and sends the server-assigned id as its signer.**
+It is what travels as `signerDeviceId` on a record envelope (chapter 04); the
+server looks a signer up among the account's registered devices, so a record
+signed with the locally derived id is refused
+(`crates/memry-core/src/api/auth.rs:222-244`, `registered_device_id`).
+
+**Field clocks are keyed by the locally derived id.** The core stamps every
+local write's clock tick (chapter 06) with the locally derived id, never with
+the server-assigned one: every local writer takes a `LocalDevice`, whose id is
+`local_device_id_hex` of the signing public key
+(`crates/memry-core/src/api/auth/identity.rs:99-119`;
+`crates/memry-core/src/api/notes_write.rs:10-15`), and passes it to the tick
+(`crates/memry-core/src/domain/notes/mod.rs:485-491`,
+`crates/memry-core/src/domain/task_merge.rs:414-419`). The Electron desktop keys
+its ticks by the server-assigned id. The two ids never collide: one is a UUID,
+the other 32 hex characters, and both are fixed by the same signing key, so they
+change together. A clock therefore MAY carry both forms, and a reader MUST NOT
+assume a clock key names a registered device. The purged-tombstone guard
+(chapter 05 §5.12.3) does assume it today: it refuses a marker whose clock
+carries a key that is neither in the local row's clock nor a known signer
+(`crates/memry-core/src/sync/hardening/purged.rs:343-350`), and the known
+signers are server-assigned ids
+(`crates/memry-core/src/sync/driver/cipher.rs:196-199`), so a delete made on a
+core device can be refused on a device that never saw that device edit the
+item. That is a known defect; the reader fix is #6546. The Electron desktop's
+guard refuses the same way; #6546 fixes the core's reader only.
 
 **The device signing key is random, not derived.** `crypto_sign_keypair()`
-(`apps/desktop/src/main/crypto/keys.ts:80`) — it comes from neither the master
+(`crates/memry-core/src/api/auth/identity.rs:82`) — it comes from neither the master
 key nor the seed, so a device that loses its keychain cannot recreate it and
 MUST register anew. Lengths (`packages/contracts/src/crypto.ts:40-45`): seed 32,
 public key 32, secret key 64, signature 64. The public key travels as standard
 base64 in `authPublicKey`
-(`apps/desktop/src/main/sync/device-registration.ts:75`).
+(`crates/memry-core/src/api/auth.rs:274`).
 
 ## 1.6 What a client stores — Q01.3
 
@@ -227,14 +256,14 @@ vault key is derived on demand and held in memory only.
 
 Desktop does exactly this: `KEYCHAIN_ENTRIES.MASTER_KEY`
 (`packages/contracts/src/crypto.ts:71`) is written at
-`apps/desktop/src/main/sync/device-registration.ts:146`, and the vault key is
+`crates/memry-desktop/src/account/recovery.rs:267`, and the vault key is
 derived per use and zeroed
-(`apps/desktop/src/main/crypto/keys.ts:123-137`).
+(`crates/memry-core/src/api/sync/pass.rs:201-202`).
 
 The master key, not the vault key, is what a second device needs: approving
 another device's link (chapter 03), recomputing the account key verifier to
 detect a mismatch (§1.4.1), and binding the local vault key verifier
-(`apps/desktop/src/main/crypto/vault-key-state.ts:32-40`). A vault-key-only
+(`crates/memry-desktop/src/session/at_rest_key.rs:164-177`). A vault-key-only
 client can do none of these and cannot re-derive anything if a new subkey id is
 ever introduced (§1.2.1). Deriving the vault key costs one BLAKE2b KDF call, not
 an Argon2id pass, so there is no performance argument for caching it.
@@ -254,10 +283,10 @@ client **MUST NOT** mix `vaultId` into the vault key. `vaultId` MAY be mixed int
 a **local** verifier only (§1.4.2). Separation between vaults is server routing
 plus item ids, nothing else.
 
-Every derivation site passes the same fixed context:
-`apps/desktop/src/main/crypto/keys.ts:130`,
-`apps/desktop/src/main/crypto/vault-key-state.ts:39`, and the core's
-`crates/memry-core/src/crypto/keys.rs:138`. Exactly one `MASTER_KEY` keychain entry
+Every derivation site passes the same fixed context through the core's
+`derive_vault_key` (`crates/memry-core/src/crypto/keys.rs:138`), as in
+`crates/memry-core/src/api/sync/pass.rs:202` and
+`crates/memry-desktop/src/session/at_rest_key.rs:169`. Exactly one `MASTER_KEY` keychain entry
 exists per account (`packages/contracts/src/crypto.ts:71`).
 
 **Security-critical consequence.** Because all vaults on an account share one
@@ -265,7 +294,8 @@ key, **a ciphertext from vault A decrypts cleanly under vault B**. A conforming
 client **MUST NOT rely on decryption failure to detect a mis-routed record**.
 Vault association is a routing fact carried outside the ciphertext — the
 `X-Memry-Vault-Id` header and the route parameter
-(`apps/sync-server/src/routes/sync.ts:80`) — and MUST be checked explicitly.
+(`apps/sync-server/src/middleware/paid-sync.ts:74`,
+`apps/sync-server/src/routes/sync.ts:144`) — and MUST be checked explicitly.
 
 FR-021 therefore holds with no extra key exchange: a client holding the master
 key can open every vault on the account, and choosing one is
@@ -287,54 +317,61 @@ key can open every vault on the account, and choosing one is
 | `SETUP_TOKEN`        | `setup-token`        | the token, UTF-8 encoded       |
 
 Tokens are UTF-8 encoded on the way in and decoded on the way out
-(`apps/desktop/src/main/sync/token-manager.ts:49-63`).
+(`crates/memry-core/src/protocol/auth.rs:355-369`).
 
 The service is local to a device and never on the wire. iOS keeps the entries
 in its keychain under service `com.memry.sync`
 (`apps/ios/Memry/Seams/Keychain.swift:36`). The Electron desktop app names them
 with service `com.memry.sync` (`packages/contracts/src/crypto.ts:70-76`) in its
 encrypted file `secure-secrets.json`
-(`apps/desktop/src/main/secrets/secret-storage.ts:11`, `:353`); it moves each
-keychain item into that file and deletes the keychain copy (`:436`,
-`:518-521`), so only items left by older versions stay in its keychain. The
+(`crates/memry-desktop/src/electron_import/profile.rs:27`); it moves each
+keychain item into that file and deletes the keychain copy, so only items left
+by older versions stay in its keychain
+(`crates/memry-desktop/src/electron_import/secrets/merge.rs:192-199`). The
 Tauri desktop app keeps the entries in the keychain under its own service
 `com.memrynote.memry`
 (`crates/memry-desktop/src/seams/secure_store/account.rs:12`) and never writes
 `com.memry.sync`.
 
 Desktop appends a `-<device>` suffix to the account name in development
-(`apps/desktop/src/main/crypto/keychain-account.ts:26-32`). **That suffix is a
+(`crates/memry-desktop/src/seams/secure_store/account.rs:51-63`). **That suffix is a
 development affordance and is not part of the protocol**; a conforming client
 MUST NOT reproduce it.
 
 ## 1.9 Identifier formats
 
-**Normative** (`apps/desktop/src/main/lib/id.ts:13-49`):
+**Normative**:
 
-| Kind                            | Format                       | Validator                        |
-| ------------------------------- | ---------------------------- | -------------------------------- |
-| note id                         | 12 characters from `0-9a-z`  | `/^[0-9a-z]{12}$/` (`:33`)       |
-| journal id                      | `j` followed by `YYYY-MM-DD` | `/^j\d{4}-\d{2}-\d{2}$/` (`:49`) |
-| general id (tasks, projects, …) | 21-character nanoid          | `/^[A-Za-z0-9_-]{21}$/` (`:41`)  |
+| Kind                            | Format                       | Validator                                                                          |
+| ------------------------------- | ---------------------------- | ---------------------------------------------------------------------------------- |
+| note id                         | any `NoteIdSchema` id        | `/^[a-zA-Z0-9_-]+$/`, at most 128 (`apps/sync-server/src/routes/sync.ts:750-753`)  |
+| journal id                      | `j` followed by `YYYY-MM-DD` | `/^j\d{4}-\d{2}-\d{2}$/` (`crates/memry-core/src/domain/related_items.rs:221-229`) |
+| general id (tasks, projects, …) | 21-character nanoid          | `/^[A-Za-z0-9_-]{21}$/` (`crates/memry-core/src/domain/tasks/model.rs:23-44`)      |
 
-The server is looser: `NoteIdSchema` is `/^[a-zA-Z0-9_-]+$/` capped at 128
-characters (`apps/sync-server/src/routes/sync.ts:572-575`), which both a note id
-and a journal id satisfy.
+Two note id forms exist in shipped vaults. The Electron desktop mints 12
+characters from `0-9a-z`. The core mints 32 lowercase hex characters, 16 random
+bytes (`crates/memry-core/src/api/notes_write.rs:86-91`). No reader enforces
+either form, and a reader MUST accept both (chapter 07 §7.1.0). The server's
+`NoteIdSchema` is the only constraint on the wire, and both a note id and a
+journal id satisfy it.
 
 **Journal ids are the only deterministically generated ids in the product**
-(`apps/desktop/src/main/lib/id.ts:20`). That is why a legacy CRDT store can hold
-one journal document per day merged across vaults
-(`apps/desktop/src/main/sync/crdt-legacy-partition.ts:19-32`), and it is why
+(`crates/memry-core/src/domain/journal_rules/day_identity.rs:19-21`). That is why
+a legacy CRDT store can hold one journal document per day merged across vaults
+(`crates/memry-desktop/src/electron_import/ystore_import.rs:83-86`, `:425-432`),
+and it is why
 chapter 07 forbids deriving a journal's document id from its date when a record
 carries one.
 
 ### 1.9.1 One journal item per day (#2939)
 
+In this section "desktop" is the Electron desktop app; the Tauri desktop app
+runs the core.
+
 **Normative.** A day `D` has exactly one journal item, `j<D>`. Any other
 journal id whose payload carries date `D` is **foreign**. A client MUST NOT
 project an inbound foreign record as a row
-(`packages/domain-notes/src/journal/day-identity.ts:30`,
-`crates/memry-core/src/domain/journal_rules/day_identity.rs:24`). It merges the
+(`crates/memry-core/src/domain/journal_rules/day_identity.rs:24`). It merges the
 foreign item's body into `j<D>`, pushes `j<D>`, and tombstones the foreign id
 once its body is merged, by the drain below. A foreign id the drain did not
 merge stays live.
@@ -349,13 +386,11 @@ keep minting foreign ids until they update.
 
 **Minting.** A markdown file new to the vault whose path is a journal day gets
 `j<D>`, never a note id
-(`apps/desktop/src/main/database/queries/notes/journal-queries.ts:71`, used
-by the watcher and the indexer).
+(`crates/memry-core/src/domain/notes/journal_day.rs:100`).
 
 **Apply.** The decision is a pure function of the incoming id, its date, and
 the id of the local row holding that day, if any
-(`packages/domain-notes/src/journal/day-identity.ts:30`, ported as
-`crates/memry-core/src/domain/journal_rules/day_identity.rs:24`). The
+(`crates/memry-core/src/domain/journal_rules/day_identity.rs:24`). The
 `dayIdentity` section of the `journal` vector class pins it.
 
 | Incoming    | Local holder   | Action                                                                           |
@@ -377,32 +412,27 @@ replaced by each later sighting of the holder's stored record (`record_tags`, `h
 `:361`), with the holder tags the deleting device may never have seen
 (`unpushed_holder_tags`, `:212`). Desktop keeps the same lists (`recordTags`,
 `tags`, `unpushedTags`) and the clock of the holder row its tags were read
-from, merged across sightings (`holderClock`;
-`apps/desktop/src/main/sync/journal-day-merge.ts:89`, `:95`). A holder row
+from, merged across sightings (`holderClock`). A holder row
 edited since its sync, with `modifiedAt` past `syncedAt` or no `syncedAt`,
-gives no clock (`:256`). An owed merge
+gives no clock. An owed merge
 an older build recorded has no tag lists and adds no tags, or has holder tags
 and no unpushed list, and then counts every holder tag as unpushed. A desktop
 one with holder tags and no `holderClock` counts every holder tag as unpushed
 at every weighing. Desktop also
 keeps the day file's text when `j<D>` writes over a foreign holder's file. A foreign record
 whose id this device already tombstoned at or after the incoming clock owes
-nothing again (`apps/desktop/src/main/sync/item-handlers/journal-handler.ts:97`,
-`apps/desktop/src/main/sync/journal-day-merge.ts:293`; core:
-`crates/memry-core/src/sync/journal_day_merge/owed.rs:98`). Desktop keeps
-owed merges in `sync_state` and declines the ref so the manifest check does not
-count the unprojected id as server-only
-(`apps/desktop/src/main/sync/journal-day-merge.ts:161`). The core keeps them in
+nothing again (`crates/memry-core/src/sync/journal_day_merge/owed.rs:98`).
+Desktop keeps owed merges in `sync_state` and declines the ref so the manifest
+check does not count the unprojected id as server-only. The core keeps them in
 `meta` under `journal.day_merge:<id>`
 (`crates/memry-core/src/sync/journal_day_merge/mod.rs:51`).
 
 **Tombstones.** A tombstone for an owed `F` means another device merged it: the
-merge is marked deleted (`apps/desktop/src/main/sync/item-handlers/journal-handler.ts:257`;
-core: `crates/memry-core/src/sync/journal_day_merge/owed.rs:481`). A tombstone
+merge is marked deleted
+(`crates/memry-core/src/sync/journal_day_merge/owed.rs:481`). A tombstone
 for a foreign id that is a live local row keeps that row, its body and its file
 for the drain instead of purging them, and owes a deleted merge, so edits this
 device never pushed reach `j<D>` (#2984;
-`apps/desktop/src/main/sync/item-handlers/journal-handler.ts:269-281`; core:
 `crates/memry-core/src/sync/journal_day_merge/owed.rs:442`, called from
 `crates/memry-core/src/sync/apply/tombstone.rs:100-102`). A foreign holder that `j<D>`
 already displaced is held the same way. That is the order of the deleting
@@ -419,22 +449,18 @@ merge is forgotten with its body, body debt and queued edits, and `F`'s
 delete is queued. The drain never builds `j<D>` from `F`, so no device gets
 the deleted day back (core: `crates/memry-core/src/domain/journal.rs:370`,
 `crates/memry-core/src/sync/journal_day_merge/mod.rs:376`). Desktop forgets
-the owed merge just before it queues the delete
-(`apps/desktop/src/main/journal/runtime-effects.ts:29`). A drain that was
+the owed merge just before it queues the delete. A drain that was
 already running reads the owed merge again before it opens `j<D>` and stops
-when the merge is gone (`apps/desktop/src/main/sync/journal-day-merge.ts:551`;
-core: `crates/memry-core/src/sync/journal_day_merge/owed.rs:395`,
+when the merge is gone (core:
+`crates/memry-core/src/sync/journal_day_merge/owed.rs:395`,
 `crates/memry-core/src/sync/journal_day_merge/mod.rs:245`).
 
 **Drain.** After a pull run's body pass, each owed merge `F -> D` runs
-(`apps/desktop/src/main/sync/engine/crdt-sync-coordinator.ts:459`,
-`apps/desktop/src/main/sync/journal-day-merge.ts:472`; core:
-`crates/memry-core/src/api/sync/pass.rs:140`,
+(core: `crates/memry-core/src/api/sync/pass.rs:193`,
 `crates/memry-core/src/sync/journal_day_merge/mod.rs:128`). The core drains
 only in its steady-state pass; a first sync records owed merges and the next
 pass settles them. The decision is a pure function of five facts
-(`packages/domain-notes/src/journal/day-identity.ts:90`,
-`crates/memry-core/src/domain/journal_rules/day_identity.rs:86`), pinned by the
+(`crates/memry-core/src/domain/journal_rules/day_identity.rs:86`), pinned by the
 `dayMerge` section of the `journal` vector class:
 
 1. If `F` is not deleted, pull its server body. Not fully merged: `F` stays
@@ -443,8 +469,7 @@ pass settles them. The decision is a pure function of five facts
 2. If `F` has no body here (no Yjs state, and no non-blank text to build one
    from, see below), `F` is forgotten without creating `j<D>`: its local
    projection and doc go, and it is not tombstoned
-   (`apps/desktop/src/main/sync/journal-day-merge.ts:573`; core:
-   `crates/memry-core/src/sync/journal_day_merge/mod.rs:177`, `:362`). A local
+   (`crates/memry-core/src/sync/journal_day_merge/mod.rs:177`, `:362`). A local
    row left holding the day would take the user's typing into a dead id. A
    device that holds `F`'s text may never have pushed it, as when an old
    build's update record carries `content: null`; a tombstone would make that
@@ -453,14 +478,12 @@ pass settles them. The decision is a pure function of five facts
    body. `j<D>` lacks every tag when it holds no row here yet. The tag may
    exist nowhere else, as one added offline to a blank holder, so it merges
    into `j<D>` with nothing to fold instead of being forgotten (#5659,
-   #5699; `apps/desktop/src/main/sync/journal-day-merge.ts:485`; core:
-   `crates/memry-core/src/sync/journal_day_merge/mod.rs:412`). A live `F`
+   #5699; `crates/memry-core/src/sync/journal_day_merge/mod.rs:412`). A live `F`
    merged this way is tombstoned in step 7, as any merged `F` is.
    Desktop checks `F` again just before removing its row, with no await in
    between: if an editor window has `F` open, or the day file `F` holds or
    `F`'s open doc gained text since the decision, `F` stays owed and the next
-   drain merges it (#3008, #3019;
-   `apps/desktop/src/main/sync/journal-day-merge.ts:574`). An open editor
+   drain merges it (#3008, #3019). An open editor
    counts because main may not have applied the edits it sent yet. The core
    has no open editor: it reads `F` again in the transaction that forgets it,
    and `F` stays owed when it gained text or a tag the day lacks
@@ -468,34 +491,27 @@ pass settles them. The decision is a pure function of five facts
 3. If `j<D>` has no live row and a recorded tombstone here, the day is not
    re-created (#2986). `F` is dropped: only the owed merge goes. `F` is not
    tombstoned, and its row and local doc stay
-   (`apps/desktop/src/main/sync/journal-day-merge.ts:603`; core:
-   `crates/memry-core/src/sync/journal_day_merge/mod.rs:197`).
+   (`crates/memry-core/src/sync/journal_day_merge/mod.rs:197`).
 4. Otherwise make `j<D>` hold the day. A foreign local row gives the day up
    (desktop keeps its file text first), and `j<D>` is created empty through
    the normal create path. Desktop removes a row from the index database
    before the data database, so a kill in between leaves the data row, which
    the next drain removes again. An index row with no data row, left by an
-   older build, still counts as the holder, so a restart converges
-   (`apps/desktop/src/main/sync/journal-day-merge.ts:650`). Desktop never
-   writes over a day file no row holds
-   (`apps/desktop/src/main/sync/journal-day-merge.ts:675`; core:
+   older build, still counts as the holder, so a restart converges. Desktop
+   never writes over a day file no row holds (core:
    `crates/memry-core/src/sync/journal_day_merge/mod.rs:236`).
 5. Point task links at `F` to `j<D>`
-   (`apps/desktop/src/main/notes/runtime-effects.ts:125`; core:
-   `crates/memry-core/src/sync/journal_day_merge/mod.rs:294`).
+   (`crates/memry-core/src/sync/journal_day_merge/mod.rs:294`).
 6. If `F`'s doc holds no Yjs state, build it from text first (below). Apply
    `F`'s whole Yjs state to `j<D>`'s doc as a local edit, so it is
    stored, written back and pushed as a CRDT update for `j<D>`. `j<D>` is
-   opened unseeded (`apps/desktop/src/main/sync/crdt-provider.ts:2057`; core:
-   `crates/memry-core/src/sync/journal_day_merge/mod.rs:314`).
+   opened unseeded (`crates/memry-core/src/sync/journal_day_merge/mod.rs:314`).
    Then add `F`'s tags to `j<D>`'s tags as a set union, keeping the tags
    `j<D>` has and their order, and push the change when the union adds a
    tag. Tags compare by the tag fold (chapter 13 §13.7.7), which keeps
    whitespace, so a tag `j<D>` holds in another case adds nothing and the
    first spelling stays, while `"Work"` and `" Work "` are two tags
-   (`apps/desktop/src/main/vault/frontmatter.ts:330`,
-   `apps/desktop/src/main/journal/update-entry.ts:82-91`; core:
-   `crates/memry-core/src/domain/tags.rs:96`). `j<D>`'s own tags (desktop:
+   (`crates/memry-core/src/domain/tags.rs:102`). `j<D>`'s own tags (desktop:
    the day file's) are authoritative for the day, so `F`'s doc `tags` array,
    which the fold brings along, never reaches them (#5476, #5483). The tags
    added are the holder tags and the record tags. When `F` is deleted, the
@@ -505,14 +521,12 @@ pass settles them. The decision is a pure function of five facts
    the holder's tags against the tombstone's clock, because an acked push
    is not proof that the deleting device saw it: a tombstone clocked before
    the push replaces it on the server
-   (`apps/desktop/src/main/sync/journal-day-merge.ts:213`; core:
-   `crates/memry-core/src/sync/journal_day_merge/owed.rs:212`). Both count
+   (`crates/memry-core/src/sync/journal_day_merge/owed.rs:212`). Both count
    none when no upsert of `F` is queued and the tombstone's clock covers
    `F`'s row clock. Desktop also needs the row unedited since its sync, its
    `syncedAt`, which a pull stamps and an acked push stamps with the
    `modifiedAt` its payload was read at, so an edit made between the read
-   and the ack still reads as edited
-   (`apps/desktop/src/main/sync/item-handlers/journal-handler.ts:391`): an
+   and the ack still reads as edited: an
    edit made outside the app is neither ticked nor queued until the next
    start's dirty sweep queues it. The sweep pushes it under a fresh clock
    when the row's `syncedAt` is older than its `modifiedAt` and that
@@ -520,24 +534,21 @@ pass settles them. The decision is a pure function of five facts
    rule (`journalClockEra` in `sync_state`). Every other dirty journal it
    replays at its stored clock: a build before this rule stamped pulls and
    never acks, so its `syncedAt` cannot tell an edit the server lacks from
-   one it holds
-   (`apps/desktop/src/main/sync/journal-day-merge.ts:256`,
-   `apps/desktop/src/main/sync/dirty-recovery.ts:343`). Otherwise
+   one it holds. Otherwise
    desktop counts every holder tag, its day file's: it keeps no snapshot of
    the tags last synced. The core counts the tags absent from the snapshot
    of `F`'s row taken before its first unpushed edit, kept in `meta` under
    `journal.synced_tags:<id>` as `{tags, clock}`
    (`crates/memry-core/src/sync/journal_day_merge/owed.rs:275`, called from
-   `crates/memry-core/src/storage/repositories/sync_items.rs:273`), when
+   `crates/memry-core/src/storage/repositories/sync_items.rs:281`), when
    the tombstone's clock covers the snapshot's clock and no tick the row
    took after it. In every other case, a tombstone with no clock included,
    both count every holder tag. An ack of `F`'s upsert drops the core's
    snapshot (`crates/memry-core/src/sync/journal_day_merge/owed.rs:335`,
-   called from `crates/memry-core/src/sync/outbox.rs:466`),
+   called from `crates/memry-core/src/sync/outbox.rs:483`),
    and the clock check rules out a snapshot that an older build pushed past.
    A pulled tombstone reads the tags before it drops `F`'s queued upsert
-   (`apps/desktop/src/main/sync/item-handlers/journal-handler.ts:279`; core:
-   `crates/memry-core/src/sync/apply.rs:301`). Before any tombstone, every
+   (core: `crates/memry-core/src/sync/apply/tombstone.rs:99-106`). Before any tombstone, every
    holder tag counts (`crates/memry-core/src/sync/journal_day_merge/owed.rs:361`).
    A held `F` stays editable until `j<D>` removes it, so the drain reads `F`'s
    tags when it runs, never as the merge was owed (#5694). The core owes a
@@ -546,13 +557,13 @@ pass settles them. The decision is a pure function of five facts
    `F`. No local edit changes whether a day is shown (#5763): in the core,
    an edit of a journal row that is not its delete or its re-create projects
    its entry's current `deleted_at`, never its stored row's
-   (`crates/memry-core/src/storage/repositories/sync_items.rs:335`). A held
+   (`crates/memry-core/src/storage/repositories/sync_items.rs:348`). A held
    `F`'s row carries the tombstone while its entry stays live, so through
    every edit `F` keeps the day, its unpushed body and its row's tombstone, and
    no edit reopens the day through a revive, which would purge that body and
    queue an upsert over the tombstone. This holds after step 3 drops `F`'s
    owed merge as well. A push retires a queued upsert of a deleted row
-   (`crates/memry-core/src/sync/push/settle.rs:19`), and the merge drops
+   (`crates/memry-core/src/sync/push/settle.rs:20`), and the merge drops
    `F`'s queued upserts with its row
    (`crates/memry-core/src/sync/journal_day_merge/mod.rs:364`). The drain still
    treats a soft-deleted `F` entry, which an older build may have left, as the
@@ -563,18 +574,15 @@ pass settles them. The decision is a pure function of five facts
    not none. On desktop a tombstone whose holder has no readable day file
    weighs no tags either: the merge keeps the tags an earlier sighting read,
    and with no earlier weighing every one of them counts as unpushed, as in
-   an older build's merge
-   (`apps/desktop/src/main/sync/item-handlers/journal-handler.ts:279`). Desktop reads the owed merge back after `ensureDay` owes the
-   holder again from its day file
-   (`apps/desktop/src/main/sync/journal-day-merge.ts:144`, `:258`, `:562`).
+   an older build's merge. Desktop reads the owed merge back after
+   `ensureDay` owes the holder again from its day file.
    In the core, a weighing replaces the unpushed list an earlier sighting
    kept, so that list never keeps a tag from before the weighing
    (`crates/memry-core/src/sync/journal_day_merge/owed.rs:171`).
    When `j<D>` displaces the holder ahead of the tombstone, every tag counts
    until the tombstone arrives. A union would then keep a tag the deleting
    device saw and removed since, and bring it back (#5659). Desktop keeps no
-   list before the first weighing and adds each later weighing to it
-   (`apps/desktop/src/main/sync/journal-day-merge.ts:198`). What a weighing
+   list before the first weighing and adds each later weighing to it. What a weighing
    reads is gone after the first, because the tombstone drops `F`'s queued
    edit and `j<D>` removes its row, so a later weighing would count none of
    a tag only this device holds. A holder that
@@ -582,9 +590,7 @@ pass settles them. The decision is a pure function of five facts
    again, and so is a displaced holder at every later delivery of the
    tombstone. A later record replaces the
    record tags kept, for the same reason
-   (`apps/desktop/src/main/sync/journal-day-merge.ts:134`,
-   `apps/desktop/src/main/sync/item-handlers/journal-handler.ts:104`;
-   core: `crates/memry-core/src/sync/journal_day_merge/owed.rs:162`). `j<D>`'s
+   (`crates/memry-core/src/sync/journal_day_merge/owed.rs:162`). `j<D>`'s
    current tags are read at the moment they are written, in the same
    transaction or write-back turn, never earlier. Desktop owed merges written
    before the record tags were kept apart hold one list, which is added as
@@ -600,7 +606,6 @@ pass settles them. The decision is a pure function of five facts
    attachment by its own id (chapter 14 §14.7), so a device that never held
    `F` fetches the bytes `F` uploaded once `j<D>` names them, and nothing is
    uploaded again (#5746, #5777;
-   `apps/desktop/src/main/sync/journal-day-merge.ts:370`; core:
    `crates/memry-core/src/sync/journal_day_merge/pictures.rs:41`, called from
    `crates/memry-core/src/sync/journal_day_merge/mod.rs:334`). The core
    writes the union in the transaction that tombstones `F`, so a crash
@@ -608,10 +613,10 @@ pass settles them. The decision is a pure function of five facts
    transaction the core moves every upload still queued under `F` to `j<D>`
    (#5510). An upload references whichever note owns its queue row when it
    lands, read in the transaction that writes the reference
-   (`crates/memry-core/src/api/sync/note_uploads.rs:377`), so an attach made
+   (`crates/memry-core/src/api/sync/note_uploads.rs:378`), so an attach made
    offline, or one whose bytes are going up while the merge settles, names
    `j<D>`: the pass uploads after the merge
-   (`crates/memry-core/src/api/sync/pass.rs:151`, `:157`). When `j<D>` has
+   (`crates/memry-core/src/api/sync/pass.rs:193`, `:199`). When `j<D>` has
    no `note` record, or a deleted one, the union creates it through the one
    owner that creates a day's record, as a day's first picture does (chapter
    14 §14.7.4): over the tombstone, one tick past every delete clock it knows
@@ -631,8 +636,8 @@ pass settles them. The decision is a pure function of five facts
    `increment(F.clock, self)` and payload `{"clock": ...}`, and record that
    clock. An empty clock means the server never saw `F`, so no tombstone is
    owed. The tombstone and dropping the owed merge commit together, then
-   `F`'s local doc is purged (`apps/desktop/src/main/sync/journal-day-merge.ts:589`;
-   core: `crates/memry-core/src/sync/journal_day_merge/mod.rs:338`, `:345`).
+   `F`'s local doc is purged
+   (`crates/memry-core/src/sync/journal_day_merge/mod.rs:338`, `:345`).
    The plan owes a tombstone for the merge action only, so steps 2 and 3
    never delete `F` on any device.
 
@@ -646,14 +651,11 @@ field merge converges.
 **History from text.** An `F` with no Yjs state has its body built from
 text: on desktop the day file's body when `F` was the local holder, else the
 record's `content`
-(`apps/desktop/src/main/sync/journal-day-merge.ts:521`; core:
-`crates/memry-core/src/sync/journal_day_merge/mod.rs:428`). The text is
+(`crates/memry-core/src/sync/journal_day_merge/mod.rs:428`). The text is
 parsed into a fresh doc under a client id fixed per foreign id and device
-(`apps/desktop/src/main/sync/journal-day-merge.ts:618`; core:
-`crates/memry-core/src/sync/journal_day_merge/mod.rs:439`), so a rebuild after
+(`crates/memry-core/src/sync/journal_day_merge/mod.rs:439`), so a rebuild after
 a crash on the same device mints the same Yjs items and folds nothing twice.
-Desktop stores the built doc before folding it
-(`apps/desktop/src/main/sync/crdt-provider.ts:2049`), so a retry reuses those
+Desktop stores the built doc before folding it, so a retry reuses those
 items even if the text changed in between; the core builds and folds in one
 transaction.
 
@@ -702,7 +704,7 @@ there lives only in its Yjs state
   would replace references it cannot see. `F`'s references stay on `F`'s
   `note` record, unnamed under `j<D>`, and the uploads moved to `j<D>` wait
   until the record's payload is readable here
-  (`crates/memry-core/src/sync/journal_day_merge/pictures.rs:65`).
+  (`crates/memry-core/src/sync/journal_day_merge/pictures.rs:56-64`).
 - A task that links `F` and reaches this device after the merge settled keeps
   the dead link.
 - Desktop keeps no snapshot of a holder's last synced tags. When its holder
