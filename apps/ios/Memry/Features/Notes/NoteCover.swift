@@ -46,6 +46,13 @@ struct NoteCoverSection: View {
     /// The reposition sheet, raised from the page menu.
     @Binding var repositioning: Bool
 
+    @Environment(\.colorScheme) private var colorScheme
+    /// The band's tone and size, which the status bar over it follows (#6676).
+    @State private var tone: NoteCoverToneSample?
+    @State private var bandSize: CGSize = .zero
+    @State private var statusBarHeight: CGFloat = 0
+    @State private var underStatusBar = true
+
     private var cover: NoteCoverValue? { NoteCoverValue.of(coverJson) }
 
     var body: some View {
@@ -56,8 +63,19 @@ struct NoteCoverSection: View {
                 reader: reader,
                 filler: filler,
                 reachability: reachability,
-                topBleed: topBleed
+                topBleed: topBleed,
+                reportTone: { tone = $0 }
             )
+            // The band's one geometry reader: everything that follows the
+            // band reads its frame through `follow(_:)`.
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
+                follow(NoteCoverBandFrame(
+                    size: frame.size,
+                    maxY: frame.maxY,
+                    statusBarHeight: PresentingWindow.resolve()?.safeAreaInsets.top ?? 0
+                ))
+            }
+            .toolbarColorScheme(statusBarScheme, for: .navigationBar)
             .overlay(alignment: .bottomLeading) { credit(for: cover) }
             .padding(.horizontal, -bleed)
             .padding(.top, -topBleed)
@@ -87,6 +105,21 @@ struct NoteCoverSection: View {
                 .frame(height: 0)
                 .sheet(isPresented: $picking) { picker(current: nil) }
         }
+    }
+
+    /// Takes the band's measured frame. State changes only when the band
+    /// resizes or crosses the bar, not on every scrolled point.
+    private func follow(_ band: NoteCoverBandFrame) {
+        if band.statusBarHeight != statusBarHeight { statusBarHeight = band.statusBarHeight }
+        if band.size != bandSize { bandSize = band.size }
+        if band.underStatusBar != underStatusBar { underStatusBar = band.underStatusBar }
+    }
+
+    /// The status bar that reads over the strip of the band under it.
+    private var statusBarScheme: ColorScheme? {
+        guard bandSize != .zero else { return nil }
+        let luminance = tone.map { $0.tone.luminance(strip: statusBarHeight, band: bandSize, focus: $0.focus) }
+        return NoteCoverTone.statusBar(luminance: luminance, underStatusBar: underStatusBar, scheme: colorScheme)
     }
 
     @ViewBuilder
@@ -130,6 +163,16 @@ struct NoteCoverSection: View {
     }
 }
 
+/// The page's cover band as NoteCoverSection measures it, in global points.
+struct NoteCoverBandFrame: Equatable {
+    let size: CGSize
+    let maxY: CGFloat
+    /// The top safe-area inset of the band's window.
+    let statusBarHeight: CGFloat
+
+    var underStatusBar: Bool { maxY > statusBarHeight }
+}
+
 /// The band itself: a fixed-height strip, full width.
 struct NoteCoverBand: View {
     let cover: NoteCoverValue
@@ -143,9 +186,14 @@ struct NoteCoverBand: View {
     var topBleed: CGFloat = 0
     /// Replaces the band's height: a link card's thumbnail.
     var height: CGFloat?
+    /// Receives the tone under the band's top. Only the page passes it, so
+    /// link cards and the reposition sheet never read their pictures (#6676).
+    var reportTone: ((NoteCoverToneSample?) -> Void)?
 
     @State private var picture: NoteCoverPicture = .pending
     @Environment(\.vaultSyncPasses) private var syncPasses
+    /// The shown picture's tone, read once per picture.
+    @State private var pictureTone: NoteCoverTone?
 
     /// On the page the band already reaches under the navigation bar, so its
     /// own slot is half the token; the reposition sheet keeps the full band.
@@ -158,12 +206,24 @@ struct NoteCoverBand: View {
             switch (cover.kind, picture) {
             case (.image, .image(let image)):
                 NoteCoverImage(image: image, focus: focus ?? cover.focus)
+                    .task(id: image) { await sampleTone(size: image.size) { image } }
             case (.image, .remote(let url)):
-                AsyncImage(url: url) { phase in
-                    if let image = phase.image {
-                        image.resizable().scaledToFill()
-                    } else {
-                        seedWash
+                // The fill image proposes its own fill width, which `.clipped()`
+                // crops but does not unwiden: it lives in an overlay of a
+                // clear rectangle, which takes the band's frame (#6758).
+                Color.clear.overlay {
+                    AsyncImage(url: url) { phase in
+                        if let image = phase.image {
+                            image.resizable().scaledToFill()
+                                // Drawn at the tone's own 8×32, never full size.
+                                .task(id: url) {
+                                    await sampleTone(size: nil) {
+                                        ImageRenderer(content: image.resizable().frame(width: 8, height: 32)).uiImage
+                                    }
+                                }
+                        } else {
+                            seedWash
+                        }
                     }
                 }
             case (.wash(let wash), _):
@@ -177,7 +237,12 @@ struct NoteCoverBand: View {
         .clipped()
         .accessibilityElement()
         .accessibilityLabel(accessibilityLabel)
-        .task(id: cover.ref) { await load() }
+        .task(id: cover.ref) {
+            // The last picture's tone does not outlive its ref.
+            pictureTone = nil
+            await load()
+        }
+        .onChange(of: toneSample, initial: true) { _, sample in reportTone?(sample) }
         // Opened offline, a waiting cover downloads once a pass runs (#5644),
         // and an unbound one binds once its attachment arrives (#6679).
         // `.pending` while it does, so the next pass does not ask twice.
@@ -186,6 +251,21 @@ struct NoteCoverBand: View {
             picture = .pending
             Task { await load() }
         }
+    }
+
+    private var toneSample: NoteCoverToneSample? {
+        guard reportTone != nil else { return nil }
+        return NoteCoverToneSample.of(
+            kind: cover.kind, picture: picture, pictureTone: pictureTone, focus: focus ?? cover.focus, noteId: noteId
+        )
+    }
+
+    /// Off the main thread: drawing a full photo down takes a moment. Nothing
+    /// is drawn for a band that reports no tone.
+    private func sampleTone(size: CGSize?, of draw: () -> UIImage?) async {
+        guard reportTone != nil, let image = draw() else { return }
+        let tone = await Task.detached(priority: .utility) { NoteCoverTone(image: image, size: size) }.value
+        pictureTone = tone
     }
 
     private var seedWash: some View {
