@@ -112,8 +112,9 @@ fi
 
 # E2E-only change: every changed file lives under apps/desktop-tauri/e2e/ (specs, harness, config)
 # or apps/desktop/tests/e2e/ (the Electron specs the parity ledger reads). Neither Rust nor renderer
-# code changed, so Desktop Tauri CI skips the debug and renderer jobs. A fast-tier PR runs its e2e
-# legs only for such a diff (tauri-builds.jq), so a new spec runs on its PR before the merge queue.
+# code changed, so Desktop Tauri CI skips the debug and renderer jobs. A fast-tier PR runs its Linux
+# and Windows e2e legs only for such a diff (tauri-builds.jq), so a new spec runs on its PR before the
+# merge queue; a spec mixed with app code needs `full-ci` for that.
 # Off on pushes, schedules, dispatch, main PRs, `full-ci` and unreadable file lists.
 e2e_only=false
 if [ "$LISTED" = true ] && { [ "$EVENT" = "merge_group" ] || { [ "$tiered" = true ] && [[ ",$LABELS," != *",full-ci,"* ]]; }; }; then
@@ -124,8 +125,9 @@ if [ "$LISTED" = true ] && { [ "$EVENT" = "merge_group" ] || { [ "$tiered" = tru
   fi
 fi
 
-# A fast-tier PR runs no e2e leg unless its diff is e2e-only: the merge queue runs the e2e matrix on
-# every group, and the PR run repeated it while runners queued for hours (#3517, Kaan 4 Dec).
+# A fast-tier PR runs no Linux e2e leg (the model leg included) unless its diff is e2e-only: the
+# merge queue runs it on every group, and the PR run repeated it while runners queued for hours
+# (#3517, Kaan 4 Dec).
 if [ "$tiered" = true ] && [ "$LISTED" = true ] && [[ ",$LABELS," != *",full-ci,"* ]] && [ "$e2e_only" != true ]; then
   e2e_models=false
 fi

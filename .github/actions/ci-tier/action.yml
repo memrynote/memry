@@ -5,8 +5,10 @@ description: >-
   a PR into main) gets every output true and every OS leg, so those runs behave as they did before
   tiering.
 
-  A tiered PR runs the fast tier unless it carries the `full-ci` label. The fast tier runs no Desktop
-  Tauri e2e leg unless the diff is e2e-only (`e2e_only`): the merge queue runs them. The path outputs say
+  A tiered PR runs the fast tier unless it carries the `full-ci` label. The fast tier runs no Linux
+  or Windows Desktop Tauri e2e leg unless the diff is e2e-only (`e2e_only`): the merge queue runs
+  them. Apple Silicon e2e still runs when `tauri_macos` is `tests`, since the queue runs no macOS
+  job. The path outputs say
   whether the diff can change what a gate protects, and the `rust_*` and `tauri_*` outputs add the
   Windows and Apple Silicon legs the diff can break (see tier.sh). If the file list cannot be read
   the run is full (so is a list of 3000 files, where the API stops); if the patches or the Rust
@@ -65,7 +67,7 @@ outputs:
     description: Windows x64 Tauri build legs a fast-tier PR adds (none, checks = debug, tests = debug, and e2e for an e2e-only diff)
     value: ${{ steps.tier.outputs.tauri_windows }}
   tauri_macos:
-    description: Apple Silicon Tauri build legs a fast-tier PR adds (none, checks = debug, tests = debug, and e2e for an e2e-only diff)
+    description: Apple Silicon Tauri build legs a fast-tier PR adds (none, checks = debug, tests = debug and e2e)
     value: ${{ steps.tier.outputs.tauri_macos }}
   rust_linux_arm64:
     description: The Linux arm64 memry-ml-worker leg runs (full tier, the merge queue included, or a fast-tier PR that touches the worker, its native inputs, the vectors and tessdata its tests read, or their CI)

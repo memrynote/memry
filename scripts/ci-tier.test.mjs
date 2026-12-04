@@ -1044,23 +1044,37 @@ describe('ci matrices', () => {
     assert.deepEqual(rustLegs(out), [...linuxRust, ...windowsRust, ...macRust])
     assert.deepEqual(tauriBuilds(out), [
       'macos-arm64 debug',
+      ...macE2e,
       'windows-x64 debug',
       'linux-x64 debug'
     ])
   })
 
-  // The merge queue runs the e2e matrix on every group, so a fast-tier PR repeated it while runners
-  // queued (#3517). A PR that changes only e2e files still runs them: its new spec must not reach the
-  // queue untried.
-  it('runs no e2e leg on a fast-tier PR unless its diff is e2e-only', () => {
+  // The merge queue runs the Linux and Windows e2e matrix on every group, so a fast-tier PR repeated
+  // it while runners queued (#3517). It runs no macOS job, so a PR whose diff can break macOS keeps
+  // its macOS e2e (#7001). A PR that changes only e2e files still runs them: its new spec must not
+  // reach the queue untried.
+  it('runs no Linux or Windows e2e leg on a fast-tier PR unless its diff is e2e-only', () => {
     const e2eLegs = (out, queue = false) => {
       const split = tauriSplit(tauriMatrix(out, queue))
       return [split.e2e_linux_any, split.e2e_windows_any, split.e2e_macos_any]
     }
-    for (const out of [pr('+    let b = 2;'), pr('+#[cfg(windows)]', '+#[test]')]) {
+    // No macOS trigger (plain code, or an OS cfg without tests): no e2e at all.
+    for (const out of [pr('+    let b = 2;'), pr('+#[cfg(windows)]')]) {
       assert.deepEqual(e2eLegs(out), [false, false, false])
       assert.ok(tauriBuilds(out).every((b) => b.endsWith(' debug')))
+      assert.equal(out.e2e_models, false)
     }
+    // A macOS-triggering diff (tauri_macos=tests): macOS e2e only, no Linux or Windows e2e.
+    const macTrigger = pr('+#[cfg(windows)]', '+#[test]')
+    assert.equal(macTrigger.tauri_macos, 'tests')
+    assert.equal(macTrigger.tauri_windows, 'tests')
+    assert.deepEqual(e2eLegs(macTrigger), [false, false, true])
+    assert.deepEqual(
+      tauriBuilds(macTrigger).filter((b) => !b.endsWith(' debug')),
+      macE2e
+    )
+    assert.equal(macTrigger.e2e_models, false)
     for (const files of [
       ['apps/desktop-tauri/e2e/specs/tasks/tasks.e2e.ts'],
       ['apps/desktop-tauri/e2e/harness/app-helpers.ts', 'apps/desktop/tests/e2e/tasks.e2e.ts']
@@ -1078,12 +1092,13 @@ describe('ci matrices', () => {
       ...e2eShards('windows-x64'),
       ...linuxTauri
     ])
-    // Mixed with app code, a spec waits for the queue; `full-ci` and the queue run every e2e leg.
-    const mixed = tier({
-      files: ['apps/desktop-tauri/e2e/specs/tasks/tasks.e2e.ts', shell],
-      patches: {}
-    })
+    // Mixed with app code, a spec waits for the queue (macOS e2e only when the code triggers macOS);
+    // `full-ci` and the queue run every e2e leg.
+    const spec = 'apps/desktop-tauri/e2e/specs/tasks/tasks.e2e.ts'
+    const mixed = tier({ files: [spec, shell], patches: { [shell]: hunk('+    let b = 2;') } })
     assert.deepEqual(e2eLegs(mixed), [false, false, false])
+    const mixedMac = tier({ files: [spec, shell], patches: {} })
+    assert.deepEqual(e2eLegs(mixedMac), [false, false, true])
     assert.deepEqual(e2eLegs(tier({ labels: 'full-ci', files: [shell], patches: {} })), [
       true,
       true,

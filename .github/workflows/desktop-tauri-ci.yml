@@ -76,8 +76,9 @@ env:
 
 jobs:
   # Tiering: a PR whose base is not main (feat/tauri-v2 or a stacked PR's branch) runs the fast
-  # tier, plus the Windows and Apple Silicon legs its diff can break, and no e2e leg unless its diff
-  # is e2e-only (the merge queue runs them); `full-ci`, the merge queue, a push to feat/tauri-v2 and
+  # tier, plus the Windows and Apple Silicon legs its diff can break, and no Linux or Windows e2e leg
+  # unless its diff is e2e-only (the merge queue runs them; Apple Silicon e2e stays, as the queue runs
+  # no macOS job); `full-ci`, the merge queue, a push to feat/tauri-v2 and
   # workflow_dispatch run everything. Every other trigger gets full =
   # tauri = swift = true.
   plan:
