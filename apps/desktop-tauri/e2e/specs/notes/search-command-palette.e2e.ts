@@ -1,7 +1,9 @@
 // Search and the command palette (Electron `tests/e2e/search-command-palette.e2e.ts`, #3540): a
 // note is found by the `search_*` commands and the palette, a result opened from search lists in
 // the recents, the palette's ⌘3 Tasks scope hides the note and finds a task, and an inbox capture
-// is found by search. The attachment-text cases are new in
+// is found by search. The palette's "#" tag picker narrows a query to the picked tag, and Backspace
+// on an empty query drops the tag (Electron `tests/e2e/notes.e2e.ts:386` asserted nothing). The
+// attachment-text cases are new in
 // Tauri (#3542 lane I): a note is found by the words of a PDF or an image attached to it, which the
 // `memry-ml-worker` sidecar reads (pdfium for the text layer, Tesseract for the picture).
 import { readFileSync } from 'node:fs'
@@ -123,6 +125,51 @@ test('a task is found by search and by the palette in the Tasks scope', async ({
   await expect(dialog.getByText(noteTitle, { exact: true })).toHaveCount(0)
   await input.fill(taskTitle)
   await expect(dialog.getByText(taskTitle, { exact: true }).first()).toBeVisible()
+  await page.keyboard.press('Escape')
+})
+
+test('the palette tag picker narrows the query to the picked tag until Backspace drops it', async ({
+  page
+}) => {
+  await appReady(page)
+  await vaultOpen(page)
+  const suffix = Math.random().toString(36).slice(2, 8)
+  const tag = `e2epicker${suffix}`
+  const word = `lantern${suffix}`
+  const taggedTitle = `Picker ${word} tagged`
+  const plainTitle = `Picker ${word} plain`
+  const tagged = await createNote(page, { title: taggedTitle, content: 'Tagged.', tags: [tag] })
+  const plain = await createNote(page, { title: plainTitle, content: 'Plain.' })
+  await expect
+    .poll(async () => (await foundNoteIds(page, word)).toSorted(), { timeout: 20_000 })
+    .toEqual([tagged.id, plain.id].toSorted())
+
+  await page.evaluate(() => {
+    const active = document.activeElement
+    if (active instanceof HTMLElement) active.blur()
+  })
+  await page.keyboard.press(`${MOD}+k`)
+  const input = page.locator('[cmdk-input]')
+  await expect(input).toBeVisible()
+  const dialog = page.locator('[cmdk-root]')
+  // A "#" typed on an empty query opens the picker; the rest filters it.
+  await input.type(`#${tag.slice(0, -2)}`)
+  const tagRow = dialog.locator(`[cmdk-item][data-value="tag:${tag}"]`)
+  await expect(tagRow).toHaveAttribute('data-selected', 'true')
+  await page.keyboard.press('Enter')
+  const chip = dialog.getByRole('button', { name: `Remove ${tag}` })
+  await expect(chip).toBeVisible()
+
+  await input.type(word)
+  await expect(dialog.getByText(taggedTitle, { exact: true }).first()).toBeVisible()
+  await expect(dialog.getByText(plainTitle, { exact: true })).toHaveCount(0)
+
+  await input.fill('')
+  await input.press('Backspace')
+  await expect(chip).toHaveCount(0)
+  await input.type(word)
+  await expect(dialog.getByText(taggedTitle, { exact: true }).first()).toBeVisible()
+  await expect(dialog.getByText(plainTitle, { exact: true }).first()).toBeVisible()
   await page.keyboard.press('Escape')
 })
 
