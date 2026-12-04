@@ -8,6 +8,7 @@
 import { expect } from './pw-compat/expect'
 import type { Page } from './pw-compat/page'
 import { type TauriApp, appInfo } from './tauri-lifecycle'
+import { invoke } from './vault-commands'
 
 /**
  * Selectors for common UI elements
@@ -643,7 +644,12 @@ export async function openSettingsView(
   section: string,
   timeout?: number
 ): Promise<void> {
-  await page.evaluate((requested) => window.api.quickCapture.openSettings(requested), section)
+  // Electron's `quickCapture.openSettings` had main send `settings:openSection`; the Tauri app
+  // sends that request as `settings-open-section-event`.
+  await invoke(page, 'e2e_emit', {
+    event: 'settings-open-section-event',
+    payload: { section }
+  })
   await expect(page.getByTestId('settings-view')).toBeVisible({ timeout })
 }
 
