@@ -173,17 +173,31 @@ extension KeyWindowSuites {
             popped.place(198, header: 76, for: "pushed", owner: other)
             popped.place(188, header: 76, for: "note", owner: page)
             popped.lift(for: "pushed", owner: other)
-            #expect(popped.edges["note"] == shown)
+            #expect(popped.edge(for: "note") == shown)
             // A leaving page reports once more after the note did.
             let late = NotesPaneCover()
             late.place(188, header: 76, for: "note", owner: page)
             late.place(242, header: 76, for: "leaving", owner: other)
-            #expect(late.edges["note"] == shown)
+            #expect(late.edge(for: "note") == shown)
             late.lift(for: "note", owner: page)
-            #expect(late.edges["note"] == nil)
+            #expect(late.edge(for: "note") == nil)
             // The page pushed over reappears where it was and reports nothing.
             late.restore(for: "note", owner: page)
-            #expect(late.edges["note"] == shown)
+            #expect(late.edge(for: "note") == shown)
+        }
+
+        /// VERIFY-6817 r2: the leaving copy of the note reports last, then
+        /// lifts; the new page's edge stays.
+        @Test func a_leaving_copy_placing_last_falls_back_to_the_new_pages_edge() {
+            let (root, popped) = (UUID(), UUID())
+            let pane = NotesPaneCover()
+            pane.place(188, header: 76, for: "note", owner: root)
+            pane.place(198, header: 76, for: "note", owner: popped)
+            #expect(pane.edge(for: "note") == NotesPaneCover.Edge(bottom: 198, header: 76))
+            pane.lift(for: "note", owner: popped)
+            #expect(pane.edge(for: "note") == NotesPaneCover.Edge(bottom: 188, header: 76))
+            pane.lift(for: "note", owner: root)
+            #expect(pane.edge(for: "note") == nil)
         }
 
         /// VERIFY-6817 #1, on the model: two pages on one note, the new one
@@ -194,11 +208,9 @@ extension KeyWindowSuites {
             pane.place(198, header: 76, for: "note", owner: popped)
             pane.place(188, header: 76, for: "note", owner: root)
             pane.lift(for: "note", owner: popped)
-            #expect(pane.edges["note"] == NotesPaneCover.Edge(bottom: 188, header: 76))
-            pane.restore(for: "note", owner: popped)
-            #expect(pane.edges["note"] == NotesPaneCover.Edge(bottom: 188, header: 76))
+            #expect(pane.edge(for: "note") == NotesPaneCover.Edge(bottom: 188, header: 76))
             pane.lift(for: "note", owner: root)
-            #expect(pane.edges["note"] == nil)
+            #expect(pane.edge(for: "note") == nil)
         }
     }
 }

@@ -20,10 +20,11 @@ import SwiftUI
 // was and reports nothing new, so the pane keeps a lifted edge and places it
 // again as the page reappears.
 //
-// **One owner per edge.** Two pages can show the same note: opening the split
+// **One entry per page.** Two pages can show the same note: opening the split
 // over a followed note draws a new root page for it while the popped page for
-// it is still leaving. Each page places under its own `owner` token and lifts
-// only an edge it still owns, so the leaving copy never lifts the new one's.
+// it is still leaving, and either may report last. Each page places under its
+// own `owner` token; the note's edge is the newest entry of a page still on
+// screen, so a leaving copy lifting its own entry falls back to the other's.
 
 /// What a pane's note page tells the pane about its cover.
 @MainActor
@@ -36,30 +37,39 @@ final class NotesPaneCover {
         let header: CGFloat
     }
 
-    /// Each note page's band on screen, by note id; none for a note without
-    /// a cover.
-    private(set) var edges: [String: Edge] = [:]
-    /// The page that placed each edge.
-    @ObservationIgnored private var owners: [String: UUID] = [:]
-    /// The edges of pages off screen, with their owner, placed again when
-    /// that page reappears.
-    @ObservationIgnored private var lifted: [String: (edge: Edge, owner: UUID)] = [:]
+    /// Each note's pages on screen with a band, oldest placement first. A
+    /// note leaves the map with its last page.
+    private var pages: [String: [(owner: UUID, edge: Edge)]] = [:]
+    /// The last page of each note to go off screen, placed again when that
+    /// page reappears. One per note, so it stays as small as the pane's notes.
+    @ObservationIgnored private var lifted: [String: (owner: UUID, edge: Edge)] = [:]
+
+    /// The note's edge: its most recently placed page's.
+    func edge(for note: String) -> Edge? { pages[note]?.last?.edge }
 
     func place(_ bottom: CGFloat, header: CGFloat, for note: String, owner: UUID) {
-        lifted[note] = nil
-        owners[note] = owner
-        edges[note] = Edge(bottom: bottom, header: header)
+        if lifted[note]?.owner == owner { lifted[note] = nil }
+        let edge = Edge(bottom: bottom, header: header)
+        var list = pages[note] ?? []
+        // A scrolled point from the newest page keeps its place without a copy.
+        if list.last?.owner == owner {
+            guard list[list.count - 1].edge != edge else { return }
+            list[list.count - 1].edge = edge
+        } else {
+            list.removeAll { $0.owner == owner }
+            list.append((owner, edge))
+        }
+        pages[note] = list
     }
 
     func lift(for note: String, owner: UUID) {
-        guard owners[note] == owner, let edge = edges.removeValue(forKey: note) else { return }
-        owners[note] = nil
-        lifted[note] = (edge, owner)
+        guard var list = pages[note], let index = list.firstIndex(where: { $0.owner == owner }) else { return }
+        lifted[note] = list.remove(at: index)
+        pages[note] = list.isEmpty ? nil : list
     }
 
     func restore(for note: String, owner: UUID) {
         guard let parked = lifted[note], parked.owner == owner else { return }
-        lifted[note] = nil
         place(parked.edge.bottom, header: parked.edge.header, for: note, owner: owner)
     }
 }
@@ -90,7 +100,7 @@ private struct NotesPaneFocusAccentLine: View {
                 .fill(Tokens.Tint.base.color)
                 .frame(height: NotesPaneFocusAccent.thickness)
                 .offset(y: NotesPaneFocusAccent.offset(
-                    edge: note.flatMap { cover.edges[$0] }, paneTop: pane.frame(in: .global).minY
+                    edge: note.flatMap { cover.edge(for: $0) }, paneTop: pane.frame(in: .global).minY
                 ))
         }
         .accessibilityHidden(true)
