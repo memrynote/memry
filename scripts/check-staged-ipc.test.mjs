@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { delimiter, dirname, join } from 'node:path'
 import { describe, it } from 'node:test'
+import { fileURLToPath } from 'node:url'
 
 import { plannedIpcChecks } from './check-staged-ipc.mjs'
 
@@ -28,8 +29,8 @@ const committed = {
   [CONTRACT]: "export const COMMANDS = ['tags']\n"
 }
 
-// A repository holding `committed`, with `stage` run on it; answers the planned commands.
-function plan(stage) {
+// A repository holding `committed`, with `stage` run on it, handed to `inspect` and then removed.
+function withRepo(stage, inspect) {
   const root = mkdtempSync(join(tmpdir(), 'staged-ipc-'))
   const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' })
   const write = (path, text) => {
@@ -52,10 +53,17 @@ function plan(stage) {
       'base'
     )
     stage({ git, write })
-    return plannedIpcChecks(root).map(({ args }) => `pnpm ${args.join(' ')}`)
+    return inspect(root)
   } finally {
     rmSync(root, { recursive: true, force: true })
   }
+}
+
+// The planned commands for `committed` with `stage` run on it.
+function plan(stage) {
+  return withRepo(stage, (root) =>
+    plannedIpcChecks(root).map(({ args }) => `pnpm ${args.join(' ')}`)
+  )
 }
 
 function edit(path, text) {
@@ -105,5 +113,41 @@ describe('pre-commit IPC check selection', () => {
       ELECTRON,
       TAURI_TABLES
     ])
+  })
+
+  // The hook ran only when `process.argv[1]` ended in `/check-staged-ipc.mjs`, so node started
+  // through a symlink (or with Windows backslashes) exited 0 and checked nothing.
+  it('runs the planned check when started through a symlink with another name', (t) => {
+    const changed = committed[COMMAND].replace('name: String', 'name: u32')
+    withRepo(edit(COMMAND, changed), (root) => {
+      const bin = join(root, '.bin')
+      mkdirSync(bin)
+      const link = join(bin, 'pre-commit-ipc.mjs')
+      try {
+        symlinkSync(fileURLToPath(new URL('./check-staged-ipc.mjs', import.meta.url)), link)
+      } catch (error) {
+        if (process.platform === 'win32' && error.code === 'EPERM') {
+          t.skip('Windows refuses this user symlinks')
+          return
+        }
+        throw error
+      }
+      // A stand-in pnpm on PATH that echoes its arguments instead of building the bindings.
+      writeFileSync(join(bin, 'pnpm'), '#!/bin/sh\necho "fake-pnpm $*"\n')
+      chmodSync(join(bin, 'pnpm'), 0o755)
+      writeFileSync(join(bin, 'pnpm.cmd'), '@echo fake-pnpm %*\r\n')
+      const result = spawnSync(process.execPath, [link], {
+        cwd: root,
+        encoding: 'utf8',
+        // A kill for a hung child, not a performance bound.
+        timeout: 60_000,
+        env: { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}` }
+      })
+      assert.equal(result.status, 0, result.stderr)
+      assert.equal(
+        result.stdout,
+        `pre-commit: ${TAURI} (staged ${COMMAND})\nfake-pnpm --filter @memry/desktop-tauri ipc:check\n`
+      )
+    })
   })
 })

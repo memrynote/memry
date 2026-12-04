@@ -100,6 +100,8 @@ mod tags;
 
 use file::created_ms;
 pub(super) use file::{electron_db_beside, is_large_file, place};
+pub use folder_records::record_unrecorded_folders;
+pub(crate) use folder_records::record_unrecorded_folders_at_open;
 use notices::Notice;
 
 use super::owed_moves::{self, held, keeps_kind};

@@ -133,7 +133,13 @@ pub fn menu_hide_alt(app: AppHandle<Wry>) -> Result<(), CommandError> {
 
 /// A window key the Windows and Linux menus show but hold no accelerator for (Electron's role
 /// accelerators: Ctrl+Q quits on Linux, F11 toggles full screen, Ctrl+M minimizes). The page
-/// reports it when nothing on the page took the key (`alt-menu.ts`).
+/// reports one on Windows and Linux only (`alt-menu.ts`): a keydown of that physical key with
+/// exactly that modifier (bare F11, Ctrl+M, Ctrl+Q on Linux), not an auto-repeat, that no handler
+/// default-prevented by the end of its dispatch. A key the page used without `preventDefault`,
+/// such as Ctrl+M typed in a text field, is still reported. Electron ran these from the menu
+/// accelerator after the page too, for a key the renderer returned unhandled
+/// (`NativeWindowViews::HandleKeyboardEvent`), so `preventDefault` stopped them there as well.
+/// The difference: Electron's accelerator ran again on each auto-repeat.
 #[derive(Debug, Clone, Copy, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub enum MenuShortcut {

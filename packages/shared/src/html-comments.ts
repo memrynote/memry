@@ -181,10 +181,14 @@ export function maskHtmlComments(
       ? line.replace('<!--', LINK_CARD_KEEP)
       : line
   )
+  // A comment left open above a kept link-card line runs through it, so the
+  // keep word goes back to `<!--` before the hex hides it from the last replace.
   return replaceMarkdownComments(
     kept,
     (source, wholeLine) =>
-      isMemryMarker(source, wholeLine) ? source : encodeHtmlCommentToken(source),
+      isMemryMarker(source, wholeLine)
+        ? source
+        : encodeHtmlCommentToken(source.replaceAll(LINK_CARD_KEEP, '<!--')),
     '<!--',
     encodeHtmlCommentToken('<!--'),
     legacy

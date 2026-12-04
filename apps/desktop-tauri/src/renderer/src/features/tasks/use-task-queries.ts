@@ -5,7 +5,13 @@ import { parseRepeatEndDate } from '@memry/domain-tasks/parsing'
 import { formatDateKey, parseDueDate } from '@/lib/task-utils'
 import type { Task as UiTask, RepeatConfig as UiRepeatConfig } from '@/data/task-model'
 import type { Project as UiProject, Status as UiStatus, StatusType } from '@/data/tasks-data'
-import { tasksService, onTaskChange, onProjectChange } from '@/services/tasks-service'
+import {
+  deleteTaskKeepingSubtasks,
+  onProjectChange,
+  onTaskChange,
+  tasksService,
+  type TaskSubtasks
+} from '@/services/tasks-service'
 import { createLogger } from '@/lib/logger'
 import { onSyncedRecords } from '@/services/sync-service'
 import { applyTaskUpdate } from '@/contexts/tasks/apply-task-update'
@@ -23,11 +29,44 @@ const log = createLogger('Tasks:Queries')
 // envelope, so `await tasksService.x(...)` alone never rejects on them — the
 // failure would vanish untracked while invalidateWorkspace() silently reverts
 // the optimistic edit.
-function reportEnvelopeFailure(action: string, result: { success: boolean; error?: string }): void {
-  if (result.success) return
+/** Logs a failed envelope; returns whether the write succeeded. */
+function reportEnvelopeFailure(
+  action: string,
+  result: { success: boolean; error?: string }
+): boolean {
+  if (result.success) return true
   const error = new Error(result.error ?? `${action} failed`)
   log.error(`Mutation failed: ${action}`, error)
   trackRendererError(action, error)
+  return false
+}
+
+/** The cache without `taskId`; with `promote`, its direct subtasks moved up into its place. */
+function withoutTask(tasks: UiTask[], taskId: string, promote: boolean): UiTask[] {
+  const task = tasks.find((candidate) => candidate.id === taskId)
+  const rest = tasks.filter((candidate) => candidate.id !== taskId)
+  if (!promote || !task) return rest
+  return rest.map((candidate) => {
+    if (candidate.parentId === taskId) return { ...candidate, parentId: task.parentId }
+    if (candidate.id !== task.parentId) return candidate
+    const kept = candidate.subtaskIds.filter((id) => id !== taskId)
+    return { ...candidate, subtaskIds: [...kept, ...task.subtaskIds] }
+  })
+}
+
+/** `tasks_delete`; false when it was refused or failed, each logged. */
+async function sendDelete(taskId: string, subtasks: TaskSubtasks): Promise<boolean> {
+  try {
+    const result =
+      subtasks === 'promote'
+        ? await deleteTaskKeepingSubtasks(taskId)
+        : await tasksService.delete(taskId)
+    return reportEnvelopeFailure('task_delete', result)
+  } catch (error) {
+    log.error('Failed to delete task:', { taskId, subtasks, error })
+    trackRendererError('task_delete', error)
+    return false
+  }
 }
 
 const EMPTY_TASKS: UiTask[] = []
@@ -428,17 +467,17 @@ export function useTaskWorkspaceMutations() {
     [invalidateWorkspace, setTasks]
   )
 
+  /**
+   * Deletes a task, its subtasks with it or, with `'promote'`, its direct subtasks moved up into
+   * its place ("Keep subtasks") in the same write. Resolves false when the write failed; it
+   * never rejects. A delete of a task whose promote is in flight waits for it in the service.
+   */
   const deleteTask = useCallback(
-    async (taskId: string) => {
-      setTasks((prev) => prev.filter((task) => task.id !== taskId))
-
-      try {
-        reportEnvelopeFailure('task_delete', await tasksService.delete(taskId))
-        invalidateWorkspace()
-      } catch (error) {
-        log.error('Failed to delete task:', error)
-        trackRendererError('task_delete', error)
-      }
+    async (taskId: string, subtasks: TaskSubtasks = 'delete'): Promise<boolean> => {
+      setTasks((prev) => withoutTask(prev, taskId, subtasks === 'promote'))
+      const ok = await sendDelete(taskId, subtasks)
+      invalidateWorkspace()
+      return ok
     },
     [invalidateWorkspace, setTasks]
   )

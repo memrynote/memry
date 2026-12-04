@@ -58,6 +58,16 @@ describe('LinkSearch', () => {
     expect(input).toHaveValue('')
   })
 
+  it('reveals the remove-link button when it takes keyboard focus', () => {
+    render(<LinkSearch linkedNotes={linkedNotes} onLinkedNotesChange={vi.fn()} />)
+
+    const remove = screen.getByRole('button', { name: 'detail.removeLinkTo:Projects' })
+    remove.focus()
+
+    expect(remove).toHaveFocus()
+    expect(remove).toHaveClass('opacity-0', 'focus-visible:opacity-100', 'focus-visible:ring-2')
+  })
+
   it('shows loading, empty, error, click-select, and outside-close states', async () => {
     const onLinkedNotesChange = vi.fn()
     let resolveSearch: (value: unknown) => void = () => {}

@@ -26,7 +26,6 @@ interface TaskRowProps {
   isCompleted: boolean
   isSelected?: boolean
   showProjectBadge?: boolean
-  onToggleComplete: (taskId: string) => void
   onUpdateTask?: (taskId: string, updates: Partial<Task>) => void
   onClick?: (taskId: string) => void
   className?: string
@@ -103,7 +102,6 @@ export const TaskRow = ({
   isCompleted,
   isSelected = false,
   showProjectBadge = false,
-  onToggleComplete,
   onUpdateTask,
   onClick,
   className,
@@ -203,7 +201,6 @@ export const TaskRow = ({
         statuses={project.statuses}
         isCompleted={isCompleted}
         onStatusChange={(statusId) => onUpdateTask?.(task.id, { statusId })}
-        onToggleComplete={() => onToggleComplete(task.id)}
         disabled={!interactive}
         {...pickerProps(pickerControl, 'status')}
       />

@@ -314,6 +314,8 @@ export const commands = {
 	 *  own name).
 	 */
 	folderViewSetView: (scope: ViewScope, view: { [key in string]: Value }, previousName: string | null) => __TAURI_INVOKE<null>("folder_view_set_view", { scope, view, previousName }),
+	/**  `folder-view:get-folder-suggestions`: up to three folders to move the note to, never its own. */
+	folderViewGetFolderSuggestions: (noteId: string) => __TAURI_INVOKE<FolderSuggestionsResponse>("folder_view_get_folder_suggestions", { noteId }),
 	homePagesCreate: (input: HomePageCreateInput) => __TAURI_INVOKE<HomePageView>("home_pages_create", { input }),
 	/**  `false` when there was no such board. */
 	homePagesDelete: (id: string) => __TAURI_INVOKE<boolean>("home_pages_delete", { id }),
@@ -597,6 +599,12 @@ export const commands = {
 	/**  `notes:get-all-positions`: every hand-ordered item's slot, by path. */
 	notesGetAllPositions: () => __TAURI_INVOKE<{ [key in string]: number }>("notes_get_all_positions"),
 	notesGetByPath: (path: string) => __TAURI_INVOKE<NoteView | null>("notes_get_by_path", { path }),
+	/**
+	 *  `notes:get-carried-tasks`: the tasks a delete of these notes and folders would leave behind
+	 *  (`memry_desktop::tasks::note_carried`). Read-only: the renderer deletes them itself once the
+	 *  notes are gone. With no vault open the answer is none, as Electron's with no database.
+	 */
+	notesGetCarriedTasks: (input: CarriedTasksInput) => __TAURI_INVOKE<CarriedTasksResponse>("notes_get_carried_tasks", { input }),
 	notesGetFile: (id: string) => __TAURI_INVOKE<FileView | null>("notes_get_file", { id }),
 	/**
 	 *  The note as the list shows it, `None` once it is gone: a read of its row that opens nothing,
@@ -1359,7 +1367,7 @@ export const commands = {
 	tasksConvertToSubtask: (input: ConvertToSubtaskInput) => __TAURI_INVOKE<TaskMutation>("tasks_convert_to_subtask", { input }),
 	tasksConvertToTask: (id: string) => __TAURI_INVOKE<TaskMutation>("tasks_convert_to_task", { id }),
 	tasksCreate: (input: TaskCreateInput) => __TAURI_INVOKE<TaskMutation>("tasks_create", { input }),
-	tasksDelete: (id: string) => __TAURI_INVOKE<TaskAck>("tasks_delete", { id }),
+	tasksDelete: (id: string, subtasks: TaskSubtasks | null) => __TAURI_INVOKE<TaskAck>("tasks_delete", { id, subtasks }),
 	tasksDuplicate: (id: string) => __TAURI_INVOKE<TaskMutation>("tasks_duplicate", { id }),
 	tasksGet: (id: string) => __TAURI_INVOKE<TaskListItemView | null>("tasks_get", { id }),
 	tasksGetActivity: (input: TaskActivityListInput) => __TAURI_INVOKE<TaskActivityPageView>("tasks_get_activity", { input }),
@@ -2844,7 +2852,7 @@ export type CanvasUpdateInput = {
 	expectedUpdatedAt?: number | null,
 	/**
 	 *  The `sha256` of the [`CanvasView`] the scene was drawn over; absent or `null` when the
-	 *  reader got no document. A scene saved over other bytes first keeps them as a copy.
+	 *  reader got no document. A scene saved over another one first keeps it as a copy.
 	 */
 	expectedSha256?: string | null,
 };
@@ -2852,7 +2860,7 @@ export type CanvasUpdateInput = {
 /**  `CanvasUpdateResponse`. */
 export type CanvasUpdateResponse = {
 	tooLarge: boolean,
-	/**  The document's sha256 after the save: the saver's next `expectedSha256`. */
+	/**  The sha256 of the document's scene after the save: the saver's next `expectedSha256`. */
 	sha256: string | null,
 } & CanvasSummaryView;
 
@@ -2876,8 +2884,9 @@ export type CanvasUploadAssetInput = {
 export type CanvasView = {
 	scene: string,
 	/**
-	 *  The sha256 of the document bytes this reader got, `null` when it got none. The reader
-	 *  sends it back as `expectedSha256`, so its save never replaces bytes it did not see.
+	 *  The sha256 of the document's scene this reader got ([`files::read_token`]), `null` when it got
+	 *  none. The reader sends it back as `expectedSha256`, so its save never replaces a scene it
+	 *  did not see.
 	 */
 	sha256: string | null,
 	unreadable?: boolean | null,
@@ -2930,6 +2939,20 @@ export type CaptureUrlResult = {
 	success: boolean,
 	noteId?: string | null,
 	error?: string | null,
+};
+
+/**
+ *  `CarriedTasksInput`: the notes a delete is about to remove, by id, and folders by path
+ *  (every note under them).
+ */
+export type CarriedTasksInput = {
+	noteIds?: string[] | null,
+	folderPaths?: string[] | null,
+};
+
+/**  `CarriedTasksResponse`. */
+export type CarriedTasksResponse = {
+	taskIds: string[],
 };
 
 /**  A category's slot after a drag. */
@@ -3735,6 +3758,19 @@ export type FolderConfigView = {
 	formulas?: Value | null,
 	properties?: Value | null,
 	summaries?: Value | null,
+};
+
+/**  `FolderSuggestion` of `folder-view:get-folder-suggestions`. */
+export type FolderSuggestionView = {
+	/**  Folder path, `""` for the vault root. */
+	path: string,
+	confidence: number | null,
+	reason: string,
+};
+
+/**  `GetFolderSuggestionsResponse`. */
+export type FolderSuggestionsResponse = {
+	suggestions: FolderSuggestionView[],
 };
 
 /**  A folder of the tree (`FolderInfo` of `@memry/rpc/notes`). */
@@ -4825,7 +4861,13 @@ export type MenuCommandInvokedEvent = {
 /**
  *  A window key the Windows and Linux menus show but hold no accelerator for (Electron's role
  *  accelerators: Ctrl+Q quits on Linux, F11 toggles full screen, Ctrl+M minimizes). The page
- *  reports it when nothing on the page took the key (`alt-menu.ts`).
+ *  reports one on Windows and Linux only (`alt-menu.ts`): a keydown of that physical key with
+ *  exactly that modifier (bare F11, Ctrl+M, Ctrl+Q on Linux), not an auto-repeat, that no handler
+ *  default-prevented by the end of its dispatch. A key the page used without `preventDefault`,
+ *  such as Ctrl+M typed in a text field, is still reported. Electron ran these from the menu
+ *  accelerator after the page too, for a key the renderer returned unhandled
+ *  (`NativeWindowViews::HandleKeyboardEvent`), so `preventDefault` stopped them there as well.
+ *  The difference: Electron's accelerator ran again on each auto-repeat.
  */
 export type MenuShortcut = "quit" | "toggleFullscreen" | "minimize";
 
@@ -7434,6 +7476,13 @@ export type TaskStatsView = {
 	dueToday: number,
 	dueThisWeek: number,
 };
+
+/**
+ *  What `tasks:delete` does with the task's subtasks. `Delete` (also when absent, as Electron's
+ *  `deleteTask`) deletes every subtask with it; `Promote`, the delete dialog's "Keep subtasks"
+ *  as one write, moves the direct subtasks into the task's place: its parent, or top level.
+ */
+export type TaskSubtasks = "delete" | "promote";
 
 /**  One entry of `tasks:get-tags`. */
 export type TaskTagCount = {

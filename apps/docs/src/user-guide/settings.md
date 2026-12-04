@@ -98,8 +98,8 @@ A list of devices that have been linked to your account. Rename or revoke from t
 
 - **Sign Out** — clears the session (with a confirmation dialog)
 
-No setting shows your recovery phrase again. memrynote shows it once, during setup, so save it
-then.
+No setting shows your recovery phrase again. memrynote shows it only during setup, until you
+confirm you saved it, so save it then.
 
 The Account page footer links to the memrynote GitHub repository and issue tracker for starring the
 project or sending product feedback.

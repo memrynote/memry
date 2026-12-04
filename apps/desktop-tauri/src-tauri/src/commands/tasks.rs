@@ -21,11 +21,14 @@ use memry_desktop::tasks::contract::{
     TaskListInput, TaskListItemView, TaskMutation, TaskPageView, TaskStatsView, TaskTagCount,
     TaskUpdateInput, TaskView,
 };
+use memry_desktop::tasks::note_carried::{
+    CarriedTasksInput, CarriedTasksResponse, carried_task_ids,
+};
 use memry_desktop::tasks::service::{TaskEvent, TaskWritten, TasksService};
 use tauri::{AppHandle, Manager, Runtime};
 
 use super::blocking;
-use super::error::CommandError;
+use super::error::{CommandError, ErrorKind};
 use super::notes::open_vault;
 use crate::events::{
     NoteTagsChangedEvent, ProjectCreatedEvent, ProjectDeletedEvent, ProjectUpdatedEvent,
@@ -286,6 +289,34 @@ pub async fn tasks_status_reorder<R: Runtime>(
 ) -> Result<StatusMutation, CommandError> {
     status_write(app, "tasks_status_reorder", move |tasks| {
         tasks.reorder_statuses(input)
+    })
+    .await
+}
+
+/// `notes:get-carried-tasks`: the tasks a delete of these notes and folders would leave behind
+/// (`memry_desktop::tasks::note_carried`). Read-only: the renderer deletes them itself once the
+/// notes are gone. With no vault open the answer is none, as Electron's with no database.
+#[tauri::command]
+#[specta::specta]
+pub async fn notes_get_carried_tasks<R: Runtime>(
+    app: AppHandle<R>,
+    input: CarriedTasksInput,
+) -> Result<CarriedTasksResponse, CommandError> {
+    if input.out_of_bounds() {
+        return Err(CommandError::new(
+            ErrorKind::Invalid,
+            "invalid_input",
+            "too many notes or folders",
+        ));
+    }
+    blocking("notes_get_carried_tasks", move || {
+        let Some(open) = app.state::<Session>().current() else {
+            return Ok(CarriedTasksResponse {
+                task_ids: Vec::new(),
+            });
+        };
+        let tasks = tasks_service(&app)?;
+        carried_task_ids(&open, &tasks, input).map_err(|error| CommandError::from_core(&error))
     })
     .await
 }
