@@ -43,7 +43,7 @@ enum NoteCoverWash: String, CaseIterable, Identifiable, Sendable {
         LinearGradient(
             colors: [
                 Color(uiColor: AdaptiveColor.RGB(hex: stops.from).uiColor),
-                Color(uiColor: AdaptiveColor.RGB(hex: stops.to).uiColor),
+                Color(uiColor: AdaptiveColor.RGB(hex: stops.to).uiColor)
             ],
             // 135deg: top-leading to bottom-trailing.
             startPoint: .topLeading,
@@ -177,8 +177,7 @@ enum NoteCoverSource: Equatable, Sendable {
             .split(separator: "/").map(String.init)
         if let index = segments.lastIndex(of: "attachments"),
            segments.count - index >= 3,
-           let file = segments.last
-        {
+           let file = segments.last {
             let owner = segments[index + 1]
             return .attachment(owners: owner == noteId ? [noteId] : [owner, noteId], url: file)
         }
@@ -261,4 +260,18 @@ extension NoteReadViewModel {
         guard case .ready = phase else { return false }
         return NoteCoverValue.of(metadata?.coverJson) != nil
     }
+}
+
+/// What the band has for an image cover.
+enum NoteCoverPicture: Equatable {
+    case pending
+    case image(UIImage)
+    case remote(URL)
+    /// Bound, but the bytes are not on this device yet.
+    case waiting
+    /// Nothing in the vault answers to the ref.
+    case missing
+    /// Nothing answers to the ref yet: its attachment may still be on the
+    /// way, so a pass asks again.
+    case unbound
 }
