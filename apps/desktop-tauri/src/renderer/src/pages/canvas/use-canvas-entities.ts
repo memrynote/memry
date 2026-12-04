@@ -20,11 +20,10 @@ import {
 } from '@/services/notes-service'
 import {
   tasksService,
-  onTaskCreated,
+  onTaskChange,
   onTaskUpdated,
   onTaskDeleted,
   onTaskCompleted,
-  onTaskMoved,
   onProjectUpdated,
   onProjectDeleted
 } from '@/services/tasks-service'
@@ -320,7 +319,7 @@ export function useCanvasEntities(visibleRefs: readonly CanvasCardRef[]): Entity
         ],
         () => setListening(true)
       ),
-      onTaskCreated(refreshProjects),
+      onTaskChange(['created', 'moved'], refreshProjects),
       onTaskUpdated((event) => {
         refresh('task', event.id)
         refreshProjects()
@@ -329,7 +328,6 @@ export function useCanvasEntities(visibleRefs: readonly CanvasCardRef[]): Entity
         refresh('task', event.id)
         refreshProjects()
       }),
-      onTaskMoved(refreshProjects),
       onTaskDeleted((event) => {
         markDangling('task', event.id)
         refreshProjects()

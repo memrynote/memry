@@ -132,6 +132,17 @@ test('implicit roles and accessible names', () => {
   assert.equal(pw.nameOf(get('lb')), 'Named by')
 })
 
+test('a name from content sets off a child that is not inline, as Playwright does', () => {
+  // A flex item is blockified, so the project hub's tab reads "All 3" in Playwright, not "All3".
+  const { dom, pw } = page(`
+    <button id="tab" role="tab"><span style="display:block">All</span><span style="display:block">3</span></button>
+    <button id="inline"><span>Save</span><span>d</span></button>`)
+  const get = (id) => dom.window.document.getElementById(id)
+
+  assert.equal(pw.nameOf(get('tab')), 'All 3')
+  assert.equal(pw.nameOf(get('inline')), 'Saved')
+})
+
 test('getByRole filters by name: substring ignores case, exact does not', () => {
   const { q } = page('<button>Save note</button><button>Save</button><button>Cancel</button>')
   assert.equal(q([{ kind: 'role', role: 'button', name: 'save' }]).length, 2)

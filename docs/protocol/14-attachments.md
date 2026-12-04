@@ -31,16 +31,19 @@ travels as a record is the **note's** reference list (§14.7).
 **Normative.**
 
 - Plaintext is split into fixed **8 MiB** chunks, with the final chunk short
-  (`CHUNK_SIZE = 8 * 1024 * 1024`,
-  `apps/desktop/src/main/sync/attachments.ts:48`, applied at `:241`, `:246-248`).
+  (`DEFAULT_CHUNK_SIZE = 8 * 1024 * 1024`,
+  `crates/memry-core/src/protocol/attachment_upload.rs:44`, applied at
+  `crates/memry-core/src/protocol/attachment_stream.rs:230-242`).
 - **At most 128 chunks per upload session**
   (`packages/contracts/src/blob-api.ts:17`, `:32`), so the effective per-file
   ceiling is **1 GiB** before plan limits.
 - **Each chunk on the wire is `nonce(24) ‖ ciphertext`**, built explicitly
-  (`apps/desktop/src/main/sync/attachments.ts:534-537`) and unpacked the same way
-  on read (`:888-889`). The AEAD is chapter 04 §4.3.
-- **All chunks share one file key** (`apps/desktop/src/main/sync/attachments.ts:534`
-  encrypts every chunk under the same `fileKey`), wrapped under the vault key
+  (`crates/memry-core/src/protocol/attachment_stream.rs:34-37`) and unpacked the
+  same way on read (`crates/memry-core/src/protocol/attachments.rs:381`). The
+  AEAD is chapter 04 §4.3.
+- **All chunks share one file key**
+  (`crates/memry-core/src/protocol/attachment_stream.rs:34` encrypts every chunk
+  under the same `file_key`), wrapped under the vault key
   once, in the manifest (§14.4).
 
 ## 14.3 Addressing
@@ -49,7 +52,7 @@ travels as a record is the **note's** reference list (§14.7).
 ciphertext bytes** — that is, of `nonce ‖ ciphertext`, not of the plaintext —
 matched by `/^[a-f0-9]{64}$/`
 (`packages/contracts/src/blob-api.ts:10`, computed at
-`apps/desktop/src/main/sync/attachments.ts:539`).
+`crates/memry-core/src/protocol/attachment_stream.rs:46`).
 
 **The object key is derived server-side from the caller's user and vault scope,
 so a client never submits key material** (`packages/contracts/src/blob-api.ts:5-8`).
@@ -66,8 +69,8 @@ readers on the selected vault never find (#2634). A presigned R2 URL is not a
 §14.5 route and carries no vault header.
 
 **The plaintext chunk hash is a separate value** used for the integrity check
-after decrypt (`apps/desktop/src/main/sync/attachments.ts:532`, checked at
-`:893`; declared at
+after decrypt (`crates/memry-core/src/protocol/attachment_stream.rs:43`, checked
+at `crates/memry-core/src/protocol/attachments.rs:385`; declared at
 `packages/sync-client/src/push/attachment-manifest.ts:19-22`). **A reader MUST
 verify it**: the ciphertext hash proves the server returned the bytes it was
 asked for, and only the plaintext hash proves they decrypt to the right content.
@@ -111,7 +114,7 @@ redirecting a note's picture at somebody else's bytes.
 `:111-120`). A conforming reader MUST keep that order.
 
 An unresolvable signer device is a hard failure, not a fallback
-(`apps/desktop/src/main/sync/attachments.ts:782`).
+(`crates/memry-core/src/protocol/attachments.rs:207-211`).
 
 ## 14.5 Routes
 
@@ -170,29 +173,26 @@ with no stored manifest is absent. The client gate treats it as a read
 The route is optional for a client and additive for the server. A conforming
 reader verifies a batched manifest's signature exactly as a single one (§14.4.1).
 On an older server the route answers 404; the reader then fetches each manifest
-with the single GET. Desktop remembers that answer for 10 minutes
-(`apps/desktop/src/main/sync/attachment-download-prefetch.ts:9`). An id missing
+with the single GET. The Electron desktop remembers that answer for 10 minutes.
+An id missing
 from the answer is fetched with the single GET, which reports its 404.
 
-**Informative.** Desktop batches the manifests of the downloads in flight and
-queued behind the one that starts, leaving out ids whose manifest a download
-already took (`apps/desktop/src/main/sync/download-queue.ts:356`,
-`apps/desktop/src/main/sync/attachment-download-prefetch.ts:56`). Presigned chunk
+**Informative.** The Electron desktop batches the manifests of the downloads in
+flight and queued behind the one that starts, leaving out ids whose manifest a
+download already took. Presigned chunk
 URLs live in one cache keyed by chunk hash. A chunk with no live URL arms a
 presign call over its transfer's uncovered chunks first, then over the chunks of
-batched downloads that have no URL yet, up to 1024; every call adds to the cache
-(`apps/desktop/src/main/sync/attachment-download-prefetch.ts:77`). Measured
-through the real queue and service against a fake server with presigning on,
-1,064 single-chunk attachments cost 11 manifest calls, no single manifest GET,
-and 11 presign calls, with no chunk proxied
-(`apps/desktop/src/main/sync/attachment-download-batching.test.ts`). With 80 ms
+batched downloads that have no URL yet, up to 1024; every call adds to the cache.
+Measured through the Electron desktop's real queue and service against a fake
+server with presigning on, 1,064 single-chunk attachments cost 11 manifest
+calls, no single manifest GET, and 11 presign calls, with no chunk proxied. With 80 ms
 presign and 150 ms manifest latency, the queue made 13 presign calls whether a
 chunk took 30 ms or 250 ms; with every 20th attachment at 300 chunks, it made 23.
 
 The Rust core batches the manifests of one re-drive call's downloads, leaving
 out ids the metered policy defers, and fetches alone when fewer than two would
 download. It remembers a 404 for 10 minutes per vault
-(`crates/memry-core/src/api/sync/attachment_fetch.rs:33`, `:581`,
+(`crates/memry-core/src/api/sync/attachment_fetch.rs:35`, `:581`,
 `crates/memry-core/src/protocol/attachments.rs:165`).
 
 **A reader MUST NOT ask again for a failed download on every re-drive.** A
@@ -233,8 +233,8 @@ presign route on a timer.
 
 **A failed presign or direct GET falls back to the proxied path** for that
 chunk and the rest of the file. Desktop refreshes a rejected URL once, then
-proxies (`apps/desktop/src/main/sync/attachments.ts:1501-1538`). The Rust core
-proxies at once
+proxies (`crates/memry-core/src/sync/attachments/download.rs:292-313`). The iOS
+path proxies at once
 (`crates/memry-core/src/api/sync/attachments_io.rs:350-390`). Without the
 fallback a device that cannot reach R2 fails every download.
 
@@ -254,7 +254,7 @@ caller's vault is absent from `urls`, and the client fetches that chunk through
 the proxied GET, which reports its 404
 (`apps/sync-server/src/routes/blob.ts:812-830`). The route never answers 404 for
 a missing hash, because desktop reads a 404 here as "presign unavailable"
-(`apps/desktop/src/main/sync/attachment-presign.ts:83`). `dereference` is rate limited to 20
+(`crates/memry-core/src/sync/attachments/presign.rs:61-65`). `dereference` is rate limited to 20
 requests per 60 s (`apps/sync-server/src/routes/blob.ts:140-144`).
 
 ## 14.7 What connects a note to a manifest — Q14.2
@@ -281,38 +281,38 @@ concatenate in index order, verify manifest.checksum
 ```
 
 Desktop matches a downloaded attachment back to its notes on the same field
-(`apps/desktop/src/main/sync/attachment-download-redriver.ts:85`), and
+(`crates/memry-desktop/src/sync/attachments/runners.rs:284-287`), and
 `attachmentReferences` is maintained on the note's metadata rather than derived
-from the body (`apps/desktop/src/main/sync/note-attachment-metadata.ts:14-23`).
+from the body (`crates/memry-core/src/domain/notes/attachments.rs:38-55`).
 
 **A reader MUST refuse a manifest whose `id` is not the attachment id it asked
 for**, whether the manifest came from the single GET or under that id's key in
 a batch answer (§14.5.2). It refuses after the signature check and decrypt and
-before it requests a chunk or writes a byte
-(`crates/memry-core/src/api/sync/attachment_fetch.rs:476`;
-`apps/desktop/src/main/sync/attachments.ts:409`, called at `:828`). The
+before it requests a chunk or writes a byte: the core's one manifest opener,
+`open_manifest`, refuses it for the single GET and the batch alike
+(`crates/memry-core/src/protocol/attachments.rs:204-235`, the id check
+`:229-234`). The
 signature does not catch this: a server that answers with another attachment's
 manifest sends one that some vault device validly signed, and a reader that
 took it would land that file's bytes under this id (#5652). A reader that reads
-chunk hashes from a manifest for any other purpose MUST refuse it the same way
-(`apps/desktop/src/main/sync/attachments.ts:1357`). Desktop reads them to free
-a deleted note's chunks, which would free the other attachment's, and to check
-a revived note (§14.8.2), which would take the other attachment's live chunks
-for this one's (#5664).
+chunk hashes from a manifest for any other purpose MUST refuse it the same way.
+The core reads them through the same opener
+(`crates/memry-core/src/sync/attachments/server.rs:33-50`) to free a deleted
+note's chunks, which would free the other attachment's, and to check a revived
+note (§14.8.2), which would take the other attachment's live chunks for this
+one's (#5664).
 
 **The refusal is not the server saying the attachment is gone.** A reader MUST
 NOT count it toward abandoning the download or pruning the reference, as it
 counts a 404, and MUST keep the work for a later pass. The core raises it as
-`SyncError::AttachmentCorrupt` (`crates/memry-core/src/api/errors.rs:402`), and
+`SyncError::AttachmentCorrupt` (`crates/memry-core/src/api/errors.rs:436`), and
 its re-drive counts the row failed and schedules it as a transient failure,
 never given up on
 (`crates/memry-core/src/api/sync/attachment_fetch.rs:242-257`,
-`crates/memry-core/src/api/sync/attachment_failure.rs:66`, `:80`). Desktop
-throws a plain `Error`, which `markDownloadFailed` classifies as transient
-(`packages/sync-client/src/attachment-download-state.ts:117-127`). The
-deleted-asset release keeps its record
-(`apps/desktop/src/main/sync/deleted-asset-release.ts:315-320`), and a revived
-note stays pending (`apps/desktop/src/main/sync/note-attachment-revival.ts:59-63`).
+`crates/memry-core/src/api/sync/attachment_failure.rs:66`, `:80`). The Electron
+desktop throws a plain `Error`, which `markDownloadFailed` classifies as transient
+(`packages/sync-client/src/attachment-download-state.ts:117-127`). Its
+deleted-asset release keeps its record, and a revived note stays pending.
 
 **`attachmentReferences` is `.nullable().optional()`, so absent means "this
 sender does not know"** (chapter 13 §13.4). A client MUST NOT infer "this note
@@ -323,18 +323,17 @@ seeing one.
 (#5675). Applying a note records each id in its `attachmentReferences` as a
 wanted attachment, before any manifest is read, and stops wanting an id the
 note no longer lists or a note that was deleted. The receiver downloads the
-wanted ones under its metered policy (§14.6). Desktop requests each reference
-as it applies the note
-(`apps/desktop/src/main/sync/item-handlers/note-handler.ts:176`). The Rust
+wanted ones under its metered policy (§14.6). The Electron desktop requests
+each reference as it applies the note. The Rust
 core merges the lists of a pulled page's notes into its attachment cache once,
 in the page's transaction after its last record
-(`crates/memry-core/src/sync/apply.rs:221`,
+(`crates/memry-core/src/sync/apply.rs:305`,
 `crates/memry-core/src/domain/attachment_refs.rs:93`). A pulled delete, a
 local delete and a local list edit merge in their own transaction
-(`crates/memry-core/src/storage/repositories/projectors/mod.rs:206`,
-`crates/memry-core/src/domain/notes/mod.rs:193`,
-`crates/memry-core/src/domain/notes/attachments.rs:72`). The re-drive walks
-those rows (`crates/memry-core/src/domain/attachments.rs:480`). A body block
+(`crates/memry-core/src/storage/repositories/projectors/mod.rs:228`,
+`crates/memry-core/src/domain/notes/mod.rs:231`,
+`crates/memry-core/src/domain/notes/attachments.rs:153`). The re-drive walks
+those rows (`crates/memry-core/src/domain/attachments.rs:481`). A body block
 names its file by the manifest's filename, and a recorded id has none until its
 manifest is read, so the block cannot bind before then
 (`crates/memry-core/src/domain/attachments.rs:339`). Opening the note reads
@@ -354,14 +353,13 @@ attachment, resolved by the same chain as a note's
 path `.memry/home-covers/<boardId>/<file>`, and a client MUST write the
 downloaded bytes to exactly that path. A client MUST refuse a `ref` outside
 the board's own folder rather than write there
-(`apps/desktop/src/main/home/cover-service.ts:97`).
+(`crates/memry-desktop/src/vault/covers.rs:79-82`).
 
 `attachmentId` is absent until the first upload completes, so a receiver that
 has the `ref` but no file and no id shows the cover's fallback until a later
-push carries the id. Desktop uploads and downloads cover bytes through the
-shared attachment queues (`apps/desktop/src/main/home/cover-service.ts:291`,
-`:311`) and settles both directions in one idempotent pass
-(`apps/desktop/src/main/home/cover-service.ts:324`).
+push carries the id. The Electron desktop uploads and downloads cover bytes
+through the shared attachment queues and settles both directions in one
+idempotent pass.
 
 The iOS declaration (`Declaration::subscribed`) omits `home_page`
 (`crates/memry-core/src/protocol/types.rs:77`), so an iOS client never meets a
@@ -383,9 +381,8 @@ and the manifest's `filename` is that path's last segment
   never uploads. The capturing device uploads the file through §14.2 to §14.5,
   then writes `attachmentId` into the capture by an ordinary local edit, which
   ticks the clock and pushes the payload
-  (`crates/memry-core/src/api/sync/inbox_attachments.rs:212-267`,
-  `crates/memry-core/src/domain/inbox/attachments.rs:165-181`;
-  `apps/desktop/src/main/inbox/attachment-sync.ts:107`, `:123`). A thumbnail is not
+  (`crates/memry-core/src/api/sync/inbox_attachments.rs:259-293`,
+  `crates/memry-core/src/domain/inbox/attachments.rs:165-181`). A thumbnail is not
   uploaded.
 - **Receiver path rule.** A receiver MUST write a downloaded file only to
   `attachments/inbox/<itemId>/<file>`, where `<itemId>` is the capture's own id
@@ -394,23 +391,21 @@ and the manifest's `filename` is that path's last segment
   as §14.7.1 does for a cover `ref`
   (`crates/memry-core/src/domain/inbox/attachments.rs:41-44`). The sender reads
   its own file under the same rule
-  (`crates/memry-core/src/api/sync/inbox_attachments.rs:179-191`). The core
+  (`crates/memry-core/src/api/sync/inbox_attachments.rs:205-213`). The core
   writes the file at the payload's `attachmentPath`
-  (`crates/memry-core/src/api/sync/inbox_attachments.rs:335-350`), desktop under
-  the manifest `filename` in the same folder
-  (`apps/desktop/src/main/inbox/attachment-sync.ts:87`, `:173`). A receiver downloads only
+  (`crates/memry-core/src/api/sync/inbox_attachments.rs:363`), the Electron
+  desktop under the manifest `filename` in the same folder. A receiver downloads only
   a capture that is not filed and whose file is absent
   (`crates/memry-core/src/domain/inbox/attachments.rs:108-113`,
-  `crates/memry-core/src/api/sync/inbox_attachments.rs:271-295`). A filed
+  `crates/memry-core/src/api/sync/inbox_attachments.rs:314-324`). A filed
   capture's bytes belong to its note.
 - **Filing reuses the upload.** Filing a capture that has an `attachmentId`
   into a note adds that id to the note's `attachmentReferences` (§14.7) and does
   not upload a second copy. A note body that embeds the file MUST name it by the
   manifest `filename`, because a peer places a note's download by that name. A
   writer that cannot use that name uploads the file afresh
-  (`crates/memry-core/src/api/sync/inbox_attachments.rs:112-169`;
-  `apps/desktop/src/main/inbox/filing.ts:304`, `:1234`, `:1264`;
-  `apps/desktop/src/main/inbox/attachment-sync.ts:273`).
+  (`crates/memry-core/src/api/sync/inbox_attachments.rs:137-143`, `:63-65`,
+  `:162-164`).
 - **Quota and lifetime.** The file counts against plan storage like any
   attachment (§14.8) and the 50 MB capture cap applies
   (`crates/memry-core/src/domain/inbox/write.rs:34`). An upload the server
@@ -419,14 +414,13 @@ and the manifest's `filename` is that path's last segment
   `apps/sync-server/src/routes/blob.ts:288`, `:291`,
   `apps/sync-server/src/services/quota.ts:12`), is permanent. The capture gets
   no `attachmentId`, the device does not retry, and peers show the capture
-  without its file (`crates/memry-core/src/api/sync/inbox_attachments.rs:67-78`).
+  without its file (`crates/memry-core/src/api/sync/inbox_attachments.rs:68-71`, `:271-274`).
   Archiving a capture keeps its bytes. A permanent delete raised on a device
   records a release, and 30 days later that device dereferences the file's
   chunks (§14.8), unless a live note references the id, in which case filing
   made the note its owner and the record is dropped
   (`crates/memry-core/src/domain/inbox/attachments.rs:29-31`, `:185-200`,
-  `crates/memry-core/src/api/sync/inbox_attachments.rs:370-416`;
-  `apps/desktop/src/main/sync/deleted-asset-release.ts:71`). A delete pulled from
+  `crates/memry-core/src/api/sync/inbox_attachments.rs:415-434`). A delete pulled from
   a peer records nothing, so the device that raised it releases.
 - **Older builds.** A build without this section keeps `attachmentId` as an
   unmodelled key (chapter 13 §13.2 rule 3) and keeps a capture's file on the
@@ -440,34 +434,35 @@ and the manifest's `filename` is that path's last segment
 is the note's content (`packages/contracts/src/sync-payloads.ts:352-354`;
 chapter 13 §13.7.1). It is resolved and verified by the chain of §14.7, chunk
 hashes and `manifest.checksum` included
-(`crates/memry-core/src/protocol/attachments.rs:421`). Desktop pushes the id
-with the file fields (`apps/desktop/src/main/sync/note-sync.ts:73-83`) and, on
-pull, downloads it over the note's vault file
-(`apps/desktop/src/main/sync/item-handlers/note-handler.ts:750-757`).
+(`crates/memry-core/src/protocol/attachments.rs:424`). Desktop pushes the id
+with the file fields
+(`crates/memry-core/src/storage/repositories/projectors/notes.rs:42-44`,
+`crates/memry-core/src/domain/notes/attachments.rs:64`) and, on pull,
+downloads it over the note's vault file
+(`crates/memry-desktop/src/sync/attachments/runners.rs:288-294`).
 
 - **A receiver downloads every live note's `attachmentId`**, under the same
   metered policy as a referenced attachment. It does not gate on the stored
-  `fileType`, which desktop's restore does not trust either
-  (`apps/desktop/src/main/sync/binary-note-restore.ts:143-151`). The core
+  `fileType`, which the Electron desktop's restore does not trust either. The core
   queues it with the referenced ones
-  (`crates/memry-core/src/domain/attachments.rs:480-499`) and writes the bytes
+  (`crates/memry-core/src/domain/attachments.rs:481-500`) and writes the bytes
   to `images/<attachmentId>`
-  (`crates/memry-core/src/api/sync/attachments_io.rs:421-440`).
+  (`crates/memry-core/src/api/sync/attachments_io.rs:424-442`).
 - **A replacement is a new id.** A peer that replaces the file uploads it
   afresh, and attachment ids are random per upload
-  (`apps/desktop/src/main/sync/item-handlers/peer-binary-replace.ts:20-23`). A
-  receiver keeps the old bytes until the new ones land. Desktop holds the
-  note's file and keeps a change that is on no server as a conflict copy
-  (`apps/desktop/src/main/sync/item-handlers/peer-binary-replace.ts:33-57`).
+  (`crates/memry-core/src/sync/attachments/upload.rs:163`). A
+  receiver keeps the old bytes until the new ones land. The Electron desktop
+  holds the note's file and keeps a change that is on no server as a conflict
+  copy.
+  The Tauri desktop keeps such a change by not downloading over it
+  (`crates/memry-desktop/src/sync/attachments/own_file.rs:73-79`).
   The core keys bytes by id, so the old file stays beside the new one.
-- **A record that names no file keeps the note's file.** Shipped desktops
-  pushed a markdown record with no `attachmentId` for a binary note whose row
-  their write-back had retyped
-  (`apps/desktop/src/main/sync/item-handlers/binary-note-record.ts:22-29`). A
+- **A record that names no file keeps the note's file.** Shipped Electron
+  desktops pushed a markdown record with no `attachmentId` for a binary note
+  whose row their write-back had retyped. A
   receiver that holds the note as a file keeps its `attachmentId`, `fileType`
   and `mimeType` over such a record
-  (`apps/desktop/src/main/sync/item-handlers/note-handler.ts:288`, `:387`;
-  `crates/memry-core/src/domain/note_file.rs:80-111`).
+  (`crates/memry-core/src/domain/note_file.rs:80-111`).
 
 ### 14.7.4 A journal day's pictures (#5800)
 
@@ -479,11 +474,9 @@ picture to one day at once therefore leave the server with one list, and a
 device that bootstraps later never fetches the other picture.
 
 No clock can say which list saw which picture. Electron desktop pushes the
-record under the journal row's clock and never adopts the record's own
-(`apps/desktop/src/main/sync/item-handlers/note-handler-sync-helpers.ts:85`),
+record under the journal row's clock and never adopts the record's own,
 so its clock can dominate a list it never saw. It unions an inbound list into
-its own (`apps/desktop/src/main/sync/item-handlers/note-handler.ts:268`), so
-its list keeps an id a core device removed. Core devices that adopted such a
+its own, so its list keeps an id a core device removed. Core devices that adopted such a
 record carry its clock too.
 
 **Normative for the Rust core.** One owner creates a day's `note` record, for
@@ -491,17 +484,17 @@ the day's first picture and for a journal day merge's carry (chapter 01 §1.9.1
 step 6): when the day has no record or a deleted one, it writes desktop's shape
 (title the date, `fileType` `markdown`, `folderPath` `journal`, no `content`)
 over the tombstone, one tick past every delete clock it knows (chapter 05 §5.8)
-(`crates/memry-core/src/domain/notes/attachments.rs:98`,
+(`crates/memry-core/src/domain/notes/attachments.rs:143-144`,
 `crates/memry-core/src/sync/day_picture_refs.rs:78`). An upload to a day is
 owed while the day's journal entry is live, so it lands before the record
 exists (`crates/memry-core/src/domain/attachment_uploads.rs:121`). The record
 carries `removedAttachmentReferences`, the ids a core device removed from the
 day (`crates/memry-core/src/sync/day_picture_refs.rs:56`, chapter 13
 §13.7.1). A local removal adds the id to it, and a local add takes the id out
-(`crates/memry-core/src/sync/day_picture_refs.rs:119`). An inbound
+(`crates/memry-core/src/sync/day_picture_refs.rs:138`). An inbound
 `note j<date>` record joins the stored one
-(`crates/memry-core/src/sync/apply.rs:478`,
-`crates/memry-core/src/sync/day_picture_refs.rs:298`):
+(`crates/memry-core/src/sync/apply/record.rs:156-157`,
+`crates/memry-core/src/sync/day_picture_refs.rs:158`, `:235`):
 
 - The live list is the union of both lists, minus every id in either
   record's removals. The removals are the union of both. An absent list reads
@@ -513,10 +506,10 @@ day (`crates/memry-core/src/sync/day_picture_refs.rs:56`, chapter 13
   when the local clock dominates, the inbound one otherwise, under both clocks
   merged. A dominating local record whose join changes nothing is a skip,
   unless the inbound record lacks one of the join's removals
-  (`crates/memry-core/src/sync/day_picture_refs.rs:233`).
+  (`crates/memry-core/src/sync/day_picture_refs.rs:253`).
 - When the inbound record lacks a live id or a removal of the join, the core
   ticks its own entry and queues the record
-  (`crates/memry-core/src/sync/day_picture_refs.rs:228`, `:272`). The server's
+  (`crates/memry-core/src/sync/day_picture_refs.rs:262`, `:291`). The server's
   copy may be the sender's alone, and a device that pulls only that copy would
   never learn the id or the removal. Two core devices converge after one
   exchange, because the join of two equal states is that state.
@@ -524,7 +517,8 @@ day (`crates/memry-core/src/sync/day_picture_refs.rs:56`, chapter 13
   the held and the sent removals, a live record over this device's tombstone
   joins against the tombstone's removals, and a record created over a
   tombstone keeps them, minus the ids it names
-  (`crates/memry-core/src/sync/day_picture_refs.rs:166`, `:188`). A corrupt
+  (`crates/memry-core/src/sync/day_picture_refs.rs:207-209`, `:185-189`,
+  `:96-100`). A corrupt
   row, or one whose payload does not parse, has no removals this device can
   read: a removal held only there is lost, and a peer's list can bring that
   picture back. That costs a download, not the body.
@@ -533,10 +527,9 @@ What a mixed vault keeps:
 
 - **A picture is never lost.** An id leaves a day only through a removal a
   core device made on purpose.
-- **A core removal stands.** Desktop never sends `removedAttachmentReferences`
-  (`buildNotePushPayload` names its keys,
-  `apps/desktop/src/main/sync/item-handlers/note-handler-sync-helpers.ts:64-87`),
-  and an older core build keeps the field from the record it adopted. A picture
+- **A core removal stands.** The Electron desktop never sends
+  `removedAttachmentReferences` (its note push payload names its keys), and an
+  older core build keeps the field from the record it adopted. A picture
   an iOS device removed comes back on that device only if desktop puts it in
   the day's body again, as content.
 - **A desktop removal does not reach core devices.** Desktop sends no
@@ -572,8 +565,10 @@ A dereference lowers `blob_chunks.ref_count` by one and never below zero, so
 a replayed request lowers nothing twice. The decrement that takes a chunk to
 zero refunds its `size_bytes` to `users.storage_used`, because the upload
 charged it and the sweep below refunds nothing (#3015). The desktop frees a
-deleted note's or canvas's chunks this way 30 days after the delete
-(`apps/desktop/src/main/sync/deleted-asset-release.ts`).
+deleted note's chunks this way 30 days after the delete
+(`crates/memry-core/src/sync/attachments/release.rs:96`,
+`crates/memry-core/src/sync/attachments/plan.rs:24`), and the Electron desktop
+a deleted canvas's too.
 
 A dereference only lowers `blob_chunks.ref_count`; the scheduled
 `cleanupOrphanedBlobChunks` sweep reaps rows at `ref_count <= 0` that no hold
@@ -625,13 +620,13 @@ live while `ref_count > 0` or a hold names it.
   (`apps/sync-server/src/services/cleanup.ts:387,402`).
 - A server that predates holds answers 404. A client treats that as "no holds":
   it pushes as before and has nothing to release
-  (`apps/desktop/src/main/canvas/assets/chunk-holds.ts:107,143`).
+  (`crates/memry-core/src/sync/attachments/holds.rs:210-211`, `:98`).
 
 **Holder ids are opaque to the server.** `holderId` is 64 lowercase hex
 characters (`packages/contracts/src/blob-api.ts:57-59`). Desktop derives one per
 (canvas, image) as BLAKE2b-256 keyed by the vault key over
 `"memry/canvas-asset-hold/v1" \0 canvasId \0 contentHash`
-(`apps/desktop/src/main/canvas/assets/chunk-holds.ts:19,49-56`), so every device
+(`crates/memry-core/src/sync/attachments/holds.rs:19`, `:55-62`), so every device
 names the same holder and holding or releasing from any of them is idempotent.
 The derivation and the hold and release requests are pinned by
 `packages/contracts/test-vectors/chunk-holds.json:11` (holder ids) and `:93`
@@ -639,31 +634,24 @@ The derivation and the hold and release requests are pinned by
 The server learns how many holders a chunk has, as `ref_count` already shows,
 and nothing about which canvas or image they are.
 
-**Desktop canvas lifecycle.** Before a canvas create or update is encrypted, the
-push coordinator holds every image its scene sidecar names
-(`apps/desktop/src/main/sync/engine/push-coordinator.ts:749`,
-`apps/desktop/src/main/canvas/assets/asset-service.ts:411`). For a `missing`
-image it uploads its local copy, holds the new chunks, drops the new upload's
-own reference so the hold owns them, and points the row at the new attachment
-(`apps/desktop/src/main/canvas/assets/asset-service.ts:454`). The pushed sidecar
-then names the row's attachment (`apps/desktop/src/main/canvas/assets/memry-assets.ts:97`),
-and a receiver adopts it (`apps/desktop/src/main/sync/item-handlers/canvas-handler.ts`,
-`recordSceneAssets`). A canvas whose hold or re-upload cannot finish stays queued
+**Electron desktop canvas lifecycle.** The Tauri desktop's canvas assets make
+no server call yet, so it holds and releases nothing
+(`crates/memry-desktop/src/canvas/assets.rs:6-11`). In the Electron desktop,
+before a canvas create or update is encrypted, the push coordinator holds every
+image its scene sidecar names. For a `missing` image it uploads its local copy,
+holds the new chunks, drops the new upload's own reference so the hold owns
+them, and points the row at the new attachment. The pushed sidecar then names
+the row's attachment, and a receiver adopts it
+(`crates/memry-core/src/domain/canvas/scene_assets.rs:37`). A canvas whose hold or re-upload cannot finish stays queued
 for the next cycle, at most `MAX_CANVAS_HOLD_DEFERRALS` (5) cycles in a row;
 then it pushes without the hold, as before holds existed. A hold the server
-refuses with a 4xx other than 404, 408 or 429 pushes the canvas at once
-(`apps/desktop/src/main/canvas/assets/asset-service.ts:424-441`,
-`apps/desktop/src/main/sync/engine/push-coordinator.ts:46`). Removing an image
-from a canvas releases that pair first
-(`apps/desktop/src/main/canvas/assets/asset-service.ts:293`). A device that
+refuses with a 4xx other than 404, 408 or 429 pushes the canvas at once.
+Removing an image from a canvas releases that pair first. A device that
 applies a synced scene releases the canvas's holds on images its rows name but
 the scene no longer shows, after a 10-second debounce that lets the rest of a
-pull land, and keeps the rows for its next save's dereference (#3035,
-`apps/desktop/src/main/sync/item-handlers/canvas-handler.ts`,
-`releaseHoldsNotInScene` in `apps/desktop/src/main/canvas/assets/asset-service.ts`).
+pull land, and keeps the rows for its next save's dereference (#3035).
 A peer that shows the image again holds it before its push. The 30-day
-release of a deleted canvas releases all of its pairs
-(`apps/desktop/src/main/sync/deleted-asset-release.ts:203`). Note attachments and
+release of a deleted canvas releases all of its pairs. Note attachments and
 the iOS core hold nothing past the probe of §14.8.2.
 
 ### 14.8.2 Revived notes re-upload freed attachments (#3054)
@@ -671,71 +659,75 @@ the iOS core hold nothing past the probe of §14.8.2.
 **Client behaviour; no wire, D1 or format change.** On desktop, a note's
 attachments are freed by dereference 30 days after the delete, unless the note
 is live again on the deleting device by then
-(`apps/desktop/src/main/sync/deleted-asset-release.ts:276`). A device whose
+(`crates/memry-core/src/sync/attachments/release.rs:191`,
+`crates/memry-core/src/sync/attachments/plan.rs:303-304`). A device whose
 local clock happens after a pulled note tombstone skips it, and its push revives
-the note (`apps/desktop/src/main/sync/item-handlers/note-handler.ts:731-735`).
+the note (`crates/memry-core/src/sync/apply/tombstone.rs:75-78`).
 If that happens after the release, the note names chunks that are gone. The
 reviving device still has the files, so it checks each attachment the note
 references, in the next upload re-drive
-(`apps/desktop/src/main/sync/attachment-upload-redriver.ts:55`,
-`apps/desktop/src/main/sync/note-attachment-revival.ts:57-60`):
+(`crates/memry-desktop/src/sync/attachments/runners.rs:95`,
+`crates/memry-core/src/sync/attachments/revival.rs:79`):
 
-- An attachment whose manifest the server does not have is gone (`:81`).
-- Otherwise its chunks are probed with `POST /sync/attachments/holds` (`:84`),
+- An attachment whose manifest the server does not have is gone (`:128-130`).
+- Otherwise its chunks are probed with `POST /sync/attachments/holds` (`:139`),
   which refuses a dead chunk because it requires `ref_count > 0` or another
   hold (`apps/sync-server/src/services/chunk-holds.ts:54`).
   `HEAD /attachments/chunks/:chunk_hash` and `presign-batch` answer from the
   `blob_chunks` row alone (`apps/sync-server/src/routes/blob.ts:848`, `:816`),
   and a dereferenced chunk keeps that row until the sweep, so neither can tell
   a freed chunk from a live one. The probe releases its holds at once
-  (`apps/desktop/src/main/canvas/assets/chunk-holds.ts:215`). Its holder id is
+  (`crates/memry-core/src/sync/attachments/holds.rs:134`). Its holder id is
   BLAKE2b-256 keyed by the vault key over
   `"memry/note-attachment-probe/v1" \0 noteId \0 attachmentId`
-  (`apps/desktop/src/main/canvas/assets/chunk-holds.ts:190`), so a probe whose
+  (`crates/memry-core/src/sync/attachments/holds.rs:21`, `:120`), so a probe whose
   release was lost is released by the next probe of the same pair. No other
   device derives it, so it is not a cross-implementation contract. A server
   that predates holds (404) skips the probe.
 - For each attachment that is gone, the device drops the id from the note's
   `attachmentReferences`, so the upload's dedup cannot reuse its still-present
   manifest, and queues its local file in the upload outbox
-  (`apps/desktop/src/main/sync/note-attachment-revival.ts:91-100`). The upload
+  (`crates/memry-core/src/sync/attachments/revival.rs:194-204`). The upload
   adds the new id and pushes the note, as any upload does
-  (`apps/desktop/src/main/sync/note-attachment-metadata.ts:10`). An empty
+  (`crates/memry-core/src/sync/attachments/records.rs:125`). An empty
   file, or one the uploader refused and nobody has written since, is not
   queued, because it would be refused again
-  (`apps/desktop/src/main/sync/attachment-outbox.ts:136-150`).
+  (`crates/memry-core/src/sync/attachments/store/upload_queue.rs:200-204`,
+  `:88`).
 
 Chunk holds are not used for this: a hold ends with the grace period, so a
 peer offline for longer than that would still revive a note whose chunks are
-gone. Pending checks live in memory, so a restart before a check settles loses
-it.
+gone. In the Electron desktop pending checks live in memory, so a restart
+before a check settles loses it. The core keeps them in
+`attachment_revived_notes` until they settle
+(`crates/memry-core/src/sync/attachments/revival.rs:36-42`).
 
 **Core: an owed upload outlives the purge.** In the core, a pulled delete that
 purges a note's body keeps the note's owed uploads, each with its row and its
 local bytes, and logs how many it kept
-(`crates/memry-core/src/sync/apply.rs:322-330`). A sync pass uploads nothing
-for a note that is not live (`crates/memry-core/src/api/sync/note_uploads.rs:336-345`).
-Desktop's outbox does not wait for a revive: it skips a local-only note's rows
-and a stray's, never a deleted note's
-(`apps/desktop/src/main/sync/attachment-outbox.ts:265-270`), and uploads a
-queued file while it exists (`:300`).
+(`crates/memry-core/src/sync/apply/tombstone.rs:122-129`). A sync pass uploads nothing
+for a note that is not live (`crates/memry-core/src/api/sync/note_uploads.rs:334-335`).
+The Electron desktop's outbox does not wait for a revive: it skips a local-only
+note's rows and a stray's, never a deleted note's, and uploads a queued file
+while it exists.
 No age ends the wait, because the server accepts a create over the note's
 marker at any age (§5.12.3) and those bytes are the only copy
 (`crates/memry-core/src/api/sync/note_uploads.rs:25-33`). After a same-id
 revive, the next pass uploads the kept bytes once under the attachment's own
 id, and the transaction that adds the note's reference ends the debt
-(`crates/memry-core/src/api/sync/note_uploads.rs:380-387`). A detach ends it
-too, and nothing uploads (`crates/memry-core/src/api/sync/attachments_io.rs:82-83`).
+(`crates/memry-core/src/api/sync/note_uploads.rs:383-394`). A detach ends it
+too, and nothing uploads (`crates/memry-core/src/api/sync/attachments_io.rs:85-86`).
 
 **Disposition of Q14.3: answered (safe; quota is consumed by uploads only).**
 
 ## 14.9 `CHUNK_SIZE` is not a contract constant — Q14.4
 
-**Normative.** `CHUNK_SIZE = 8 MiB` is a **desktop constant**
-(`apps/desktop/src/main/sync/attachments.ts:48`) and does not appear in
-`packages/contracts`. The manifest carries **`chunkSize` per file**
+**Normative.** `CHUNK_SIZE = 8 MiB` (the core's `DEFAULT_CHUNK_SIZE`) is a
+**writer constant**
+(`crates/memry-core/src/protocol/attachment_upload.rs:44`) and does not appear
+in `packages/contracts`. The manifest carries **`chunkSize` per file**
 (`packages/sync-client/src/push/attachment-manifest.ts:34`, written at
-`apps/desktop/src/main/sync/attachments.ts:570`).
+`crates/memry-core/src/protocol/attachment_stream.rs:261`).
 
 **A reader therefore does not need it and MUST NOT assume it**: it MUST size
 every chunk from `manifest.chunks[j].size` and treat `manifest.chunkSize` as

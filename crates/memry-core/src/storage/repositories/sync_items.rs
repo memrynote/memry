@@ -40,7 +40,9 @@ use super::projectors::{self, ItemContext, failed};
 use super::schema::{Object, ProjectionError};
 
 mod projections;
+mod restore;
 pub use projections::{heal_projections, rebuild_projections};
+pub(crate) use restore::restore_projections;
 
 /// Metadata arrived, the body has not. The windowed first sync fills these in
 /// newest first.

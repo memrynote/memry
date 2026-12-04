@@ -164,6 +164,7 @@ fn the_first_run_after_a_takeover_adopts_every_note_and_adds_the_new_book() {
     runs.sync_now().expect("dev-a's import");
     assert_eq!(r.files(), 2);
     let paths = [1, 2].map(|id| r.v.link(id).unwrap().0);
+    let note = r.v.note(1);
     r.sync
         .set_env(|env| env.device_id = Some("dev-b".to_owned()));
     assert!(
@@ -173,6 +174,8 @@ fn the_first_run_after_a_takeover_adopts_every_note_and_adds_the_new_book() {
             .unwrap()
     );
     assert!(!r.has_token() && r.v.state().cursor().unwrap().is_none());
+    // The user edits an adopted note before the takeover's first run.
+    r.v.edit(&note, format!("{}\nUser edit\n", note.content));
     r.v.with_book(1, |book| {
         book["highlights"].as_array_mut().unwrap().push(highlight(
             12,
@@ -193,6 +196,10 @@ fn the_first_run_after_a_takeover_adopts_every_note_and_adds_the_new_book() {
     assert_eq!([1, 2].map(|id| r.v.link(id).unwrap().0), paths, "adopted");
     let first = String::from_utf8(r.v.file(&r.v.note(1))).unwrap();
     assert!(first.contains("First idea") && first.contains("A later idea"));
+    assert!(
+        first.contains("User edit"),
+        "the adoption wrote over the edit: {first}"
+    );
     assert_eq!(first.matches("First idea").count(), 1, "{first}");
     let third = String::from_utf8(r.v.file(&r.v.note(3))).unwrap();
     assert!(third.contains("Third idea"));
