@@ -365,9 +365,11 @@ pub(crate) fn url_file_name(url: &str) -> Option<String> {
 /// re-uploads nothing, so the manifest keeps the upload name. When no row
 /// matches the basename, the fallback is desktop's `planAttachmentRenames`
 /// (apps/desktop/src/main/vault/attachment-rename-reconcile.ts:77) with
-/// previous = this note's row names and next = the body's names: the url's
-/// name must be the one arrived name of its prefix, and that prefix must have
-/// exactly one gone row. Two on either side is `Ambiguous`, anything else
+/// previous = this note's row names; a row is gone when no url this device
+/// resolves names it (`in_use`), and a name arrives only from desktop's scan
+/// of this note's folder (`in_folder`). The url's name must be the one
+/// arrived name of its prefix, and that prefix must have exactly one gone
+/// row. Two on either side is `Ambiguous`, anything else
 /// `Unknown`. An unnamed row of this note, or a body this device lacks, keeps
 /// the block `Unknown`: either could hide the real file, and a wrong binding
 /// persists and lets a block removal detach a sibling's bytes.
@@ -400,17 +402,18 @@ pub fn resolve_for_block(
         && let Some(prefix) = stored_prefix(&wanted)
         && rows.iter().all(|row| row.filename.is_some())
         && let Some(next) = crate::domain::notes::read_body_attachment_names(conn, note_id)?
-        && next.contains(&wanted)
+        && next.in_folder.contains(&wanted)
     {
         let previous: HashSet<String> = rows
             .iter()
             .filter_map(|row| row.filename.as_deref().map(basename))
             .collect();
         let arrived = next
+            .in_folder
             .iter()
             .filter(|name| name.starts_with(prefix) && !previous.contains(*name))
             .count();
-        let gone = named(&|name| name.starts_with(prefix) && !next.contains(name));
+        let gone = named(&|name| name.starts_with(prefix) && !next.in_use.contains(name));
         if arrived > 1 && !gone.is_empty() {
             return Ok(BlockAttachment::Ambiguous { basename: wanted });
         }

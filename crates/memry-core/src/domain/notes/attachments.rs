@@ -153,24 +153,32 @@ pub fn read_attachment_references(
         .unwrap_or_default())
 }
 
-/// Every file name this device resolves for this note, percent-decoded, or
-/// `None` when this device holds no body for it.
-///
-/// The `next` set of the rename binding (#6671), and its rule: next = every
-/// url this device resolves for the note. `attachments::url_file_name` of
-/// each one, plus desktop's `extractAttachmentFilenames` scan of the same
-/// values (the tail after `attachments/<noteId>/`), so the shapes the
-/// resolver calls remote (file marker, legacy absolute) count too. The urls
-/// iOS hands `attachmentForBlock`: a block's `url` prop
-/// (`NoteReadViewModel.attachmentUrls`), a table cell's `inlineImage` src
-/// (same), and a cover ref bound against this note (`NoteCoverSource`), this
-/// note's own or another note's naming `attachments/<noteId>/`. Link targets
-/// count as desktop's scan reads them. Captions, names and alt text name
-/// nothing either reader binds, so they are not read.
+/// The two name sets desktop's `reconcileRenamedAttachments` keeps apart, for
+/// the rename binding (#6671). Both hold percent-decoded file names.
+#[derive(Debug, Default)]
+pub struct BodyAttachmentNames {
+    /// in_use = every url this device resolves for the note, by
+    /// `attachments::url_file_name`. It decides which rows are gone. The urls
+    /// iOS hands `attachmentForBlock`: a block's `url` prop
+    /// (`NoteReadViewModel.attachmentUrls`), a table cell's `inlineImage` src
+    /// (same), and a cover ref bound against this note (`NoteCoverSource`),
+    /// this note's own or another note's naming `attachments/<noteId>/`; plus
+    /// link targets and every `in_folder` name, which desktop's scan reads.
+    pub in_use: HashSet<String>,
+    /// in_folder = desktop's `extractAttachmentFilenames` only: the tail after
+    /// `attachments/<noteId>/` (this note) in the body's values and in this
+    /// note's own cover ref. Only these can arrive: a url into another
+    /// folder, or another note's cover, names no file of this note's folder.
+    pub in_folder: HashSet<String>,
+}
+
+/// This note's [`BodyAttachmentNames`], or `None` when this device holds no
+/// body for it. Captions, names and alt text name nothing either reader
+/// binds, so they are not read.
 pub fn read_body_attachment_names(
     conn: &Connection,
     note_id: &str,
-) -> Result<Option<HashSet<String>>, StorageError> {
+) -> Result<Option<BodyAttachmentNames>, StorageError> {
     let Some(blocks) = reads::note_blocks(conn, note_id).map_err(|error| StorageError::Failed {
         what: error.to_string(),
     })?
@@ -202,12 +210,9 @@ pub fn read_body_attachment_names(
             }
         }
     }
-    values.extend(cover_urls(conn, note_id)?);
-    let mut names = HashSet::new();
-    for value in &values {
-        if let Some(name) = attachments::url_file_name(value).filter(|name| !name.is_empty()) {
-            names.insert(name);
-        }
+    let (cover_urls, own_cover) = cover_urls(conn, note_id)?;
+    let mut names = BodyAttachmentNames::default();
+    for value in values.iter().chain(&own_cover) {
         for marker in &markers {
             for (start, _) in value.match_indices(marker.as_str()) {
                 let tail = &value[start + marker.len()..];
@@ -215,18 +220,31 @@ pub fn read_body_attachment_names(
                     .find(|c: char| c.is_whitespace() || ")\"'<>\\".contains(c))
                     .unwrap_or(tail.len());
                 if end > 0 {
-                    names.insert(attachments::percent_decode(&tail[..end]));
+                    names
+                        .in_folder
+                        .insert(attachments::percent_decode(&tail[..end]));
                 }
             }
         }
     }
+    names.in_use = values
+        .iter()
+        .chain(&cover_urls)
+        .filter_map(|value| attachments::url_file_name(value))
+        .filter(|name| !name.is_empty())
+        .chain(names.in_folder.iter().cloned())
+        .collect();
     Ok(Some(names))
 }
 
 /// Every cover ref this device binds against `note_id`, with the url iOS's
 /// `NoteCoverSource.of` hands `attachmentForBlock` for it: this note's own
-/// cover, and any note's cover naming `attachments/<note_id>/`.
-fn cover_urls(conn: &Connection, note_id: &str) -> Result<Vec<String>, StorageError> {
+/// cover, and any note's cover naming `attachments/<note_id>/`. Also this
+/// note's own raw ref, which desktop's frontmatter scan reads.
+fn cover_urls(
+    conn: &Connection,
+    note_id: &str,
+) -> Result<(Vec<String>, Option<String>), StorageError> {
     let pattern = format!(
         "%{}%",
         note_id
@@ -253,6 +271,7 @@ fn cover_urls(conn: &Connection, note_id: &str) -> Result<Vec<String>, StorageEr
         payloads.push((note_id.to_owned(), Value::Object(own).to_string()));
     }
     let mut urls = Vec::new();
+    let mut own_ref = None;
     for (owner_note, payload) in payloads {
         let Ok(Value::Object(payload)) = serde_json::from_str::<Value>(&payload) else {
             continue;
@@ -282,8 +301,9 @@ fn cover_urls(conn: &Connection, note_id: &str) -> Result<Vec<String>, StorageEr
             urls.push(segments[segments.len() - 1].to_owned());
         }
         if own {
-            urls.push(reference);
+            urls.push(reference.clone());
+            own_ref = Some(reference);
         }
     }
-    Ok(urls)
+    Ok((urls, own_ref))
 }

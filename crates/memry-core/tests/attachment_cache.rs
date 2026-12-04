@@ -468,18 +468,19 @@ fn a_block_renamed_on_desktop_binds_by_its_stored_prefix() {
         }
         // Two names arrived for `abc123-`: desktop's `planAttachmentRenames`
         // leaves that prefix alone, and so does the binding.
-        for url in [
-            "attachments/note-1/abc123-new.pdf",
-            "../attachments/note-1/abc123-Grandma's%20cookbook.pdf",
-        ] {
-            assert!(
-                matches!(
-                    resolves_to(conn, url)?,
-                    attachments::BlockAttachment::Ambiguous { .. }
-                ),
-                "{url} must be ambiguous"
-            );
-        }
+        assert!(matches!(
+            resolves_to(conn, "attachments/note-1/abc123-new.pdf")?,
+            attachments::BlockAttachment::Ambiguous { .. }
+        ));
+        // Desktop's `extractAttachmentFilenames` stops a name at `'`, so this
+        // file never arrives under its full name, on desktop or here.
+        assert!(matches!(
+            resolves_to(
+                conn,
+                "../attachments/note-1/abc123-Grandma's%20cookbook.pdf"
+            )?,
+            attachments::BlockAttachment::Unknown
+        ));
         Ok(())
     })
     .expect("the renamed bindings");
@@ -902,6 +903,61 @@ fn another_notes_cover_naming_the_old_file_keeps_a_block_from_binding() {
         assert!(
             matches!(new, attachments::BlockAttachment::Unknown),
             "the block must not bind the foreign cover's row too, got {new:?}"
+        );
+        Ok(())
+    })
+    .expect("the refusal");
+}
+
+/// Desktop's scan reads only `attachments/<thisNote>/`, so a url into
+/// another note's folder names no file of this note's folder and cannot
+/// arrive here, however its prefix matches a gone row.
+#[test]
+fn a_block_naming_another_notes_folder_does_not_bind_by_prefix() {
+    let db = vault("renamed-other-folder");
+    db.call_blocking(|conn: &mut Connection| {
+        note_with_body(
+            conn,
+            "note-1",
+            "![](../attachments/note-2/abc123-new.png)\n",
+        )?;
+        attachments::put_manifest(conn, "att-1", "{}", 10, "abc123-old.png", "image/png")?;
+        attachment_refs::merge_note_references(conn, "note-1", Some(&["att-1".to_owned()]))?;
+
+        let resolved = resolves_to(conn, "../attachments/note-2/abc123-new.png")?;
+        assert!(
+            matches!(resolved, attachments::BlockAttachment::Unknown),
+            "another folder's file must not bind this note's row, got {resolved:?}"
+        );
+        Ok(())
+    })
+    .expect("the refusal");
+}
+
+/// Another note's cover naming this note's folder keeps a name in use here
+/// but is not this note's body: it cannot arrive, so it binds only exactly.
+#[test]
+fn another_notes_cover_alone_does_not_bind_by_prefix() {
+    let db = vault("renamed-foreign-cover-alone");
+    db.call_blocking(|conn: &mut Connection| {
+        note_with_body(conn, "note-1", "text\n")?;
+        note_with_body(conn, "note-2", "text\n")?;
+        notes::set_cover(
+            conn,
+            "note-2",
+            Some("../attachments/note-1/abc123-new.png"),
+            0.5,
+            DEVICE,
+            NOW,
+        )?;
+        attachments::put_manifest(conn, "att-1", "{}", 10, "abc123-old.png", "image/png")?;
+        attachment_refs::merge_note_references(conn, "note-1", Some(&["att-1".to_owned()]))?;
+
+        // The url `NoteCoverSource.of` hands the resolver for that cover.
+        let resolved = resolves_to(conn, "abc123-new.png")?;
+        assert!(
+            matches!(resolved, attachments::BlockAttachment::Unknown),
+            "another note's cover must not bind by prefix, got {resolved:?}"
         );
         Ok(())
     })
