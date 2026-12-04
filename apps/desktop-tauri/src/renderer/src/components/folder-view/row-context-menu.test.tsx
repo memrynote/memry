@@ -4,8 +4,15 @@ import { describe, expect, it, vi } from 'vitest'
 import { RowContextMenu } from './row-context-menu'
 import type { NoteWithProperties } from '@memry/contracts/folder-view-api'
 
+// The stub returns the key's last segment, with interpolated values appended,
+// so a label built from one key renders as exactly one token.
 vi.mock('@memry/i18n/renderer', () => ({
-  useT: () => ({ t: (key: string) => key.split('.').at(-1) ?? key })
+  useT: () => ({
+    t: (key: string, values?: Record<string, unknown>) => {
+      const name = key.split('.').at(-1) ?? key
+      return values ? `${name}(${JSON.stringify(values)})` : name
+    }
+  })
 }))
 
 // Radix's ContextMenu never opens in jsdom (no real pointer/portal support),
@@ -72,18 +79,13 @@ const makeNote = (overrides: Partial<NoteWithProperties> = {}): NoteWithProperti
     ...overrides
   }) as NoteWithProperties
 
-const findButtonWithText = (text: string): HTMLElement => {
-  const button = screen.getAllByRole('button').find((el) => el.textContent?.includes(text))
-  if (!button) throw new Error(`no button found containing text: ${text}`)
-  return button
-}
-
 const menuTexts = (): string[] => screen.getAllByRole('button').map((el) => el.textContent ?? '')
 
 describe('RowContextMenu', () => {
   it('offers Delete and Move for a folder-scope row (kind absent) and they work', () => {
     const onDelete = vi.fn()
     const onMoveToFolder = vi.fn()
+    const onOpenInNewTab = vi.fn()
 
     render(
       <RowContextMenu
@@ -93,15 +95,19 @@ describe('RowContextMenu', () => {
         selectedNoteIds={['note-1']}
         onDelete={onDelete}
         onMoveToFolder={onMoveToFolder}
+        onOpenInNewTab={onOpenInNewTab}
       >
         <div>row</div>
       </RowContextMenu>
     )
 
+    fireEvent.click(screen.getByText('openInNewTab'))
+    expect(onOpenInNewTab).toHaveBeenCalledWith('note-1')
+
     fireEvent.click(screen.getByText('delete2'))
     expect(onDelete).toHaveBeenCalledWith(['note-1'])
 
-    fireEvent.click(screen.getByText('Move to Folder...'))
+    fireEvent.click(screen.getByText('moveToFolder'))
     expect(onMoveToFolder).toHaveBeenCalledWith(['note-1'])
   })
 
@@ -125,7 +131,7 @@ describe('RowContextMenu', () => {
     fireEvent.click(screen.getByText('delete2'))
     expect(onDelete).toHaveBeenCalledWith(['note-2'])
 
-    fireEvent.click(screen.getByText('Move to Folder...'))
+    fireEvent.click(screen.getByText('moveToFolder'))
     expect(onMoveToFolder).toHaveBeenCalledWith(['note-2'])
   })
 
@@ -147,7 +153,7 @@ describe('RowContextMenu', () => {
     )
 
     expect(screen.queryByText('delete2')).not.toBeInTheDocument()
-    expect(screen.queryByText('Move to Folder...')).not.toBeInTheDocument()
+    expect(screen.queryByText('moveToFolder')).not.toBeInTheDocument()
     expect(onDelete).not.toHaveBeenCalled()
     expect(onMoveToFolder).not.toHaveBeenCalled()
   })
@@ -170,7 +176,7 @@ describe('RowContextMenu', () => {
     )
 
     expect(screen.queryByText('delete2')).not.toBeInTheDocument()
-    expect(screen.queryByText('Move to Folder...')).not.toBeInTheDocument()
+    expect(screen.queryByText('moveToFolder')).not.toBeInTheDocument()
     expect(onDelete).not.toHaveBeenCalled()
     expect(onMoveToFolder).not.toHaveBeenCalled()
   })
@@ -192,13 +198,10 @@ describe('RowContextMenu', () => {
       </RowContextMenu>
     )
 
-    const deleteButton = findButtonWithText('delete')
-    expect(deleteButton.textContent).toContain('1')
-    expect(deleteButton.textContent).not.toContain('3')
-    fireEvent.click(deleteButton)
+    fireEvent.click(screen.getByText('deleteSelectedItems({"count":1})'))
     expect(onDelete).toHaveBeenCalledWith(['note-1'])
 
-    fireEvent.click(findButtonWithText('Move 1 Notes to Folder'))
+    fireEvent.click(screen.getByText('moveSelectedItems({"count":1})'))
     expect(onMoveToFolder).toHaveBeenCalledWith(['note-1'])
   })
 
@@ -219,13 +222,13 @@ describe('RowContextMenu', () => {
       </RowContextMenu>
     )
 
-    const deleteButton = findButtonWithText('delete')
-    expect(deleteButton.textContent).toContain('2')
-    expect(deleteButton.textContent).not.toContain('3')
-    fireEvent.click(deleteButton)
+    // One interpolated string, so translators control where the count goes.
+    const deleteButton = screen.getByText('deleteSelectedItems({"count":2})').closest('button')
+    expect(deleteButton?.textContent).toBe('deleteSelectedItems({"count":2})')
+    fireEvent.click(deleteButton!)
     expect(onDelete).toHaveBeenCalledWith(['note-1', 'note-2'])
 
-    fireEvent.click(findButtonWithText('Move 2 Notes to Folder'))
+    fireEvent.click(screen.getByText('moveSelectedItems({"count":2})'))
     expect(onMoveToFolder).toHaveBeenCalledWith(['note-1', 'note-2'])
   })
 
@@ -356,8 +359,8 @@ describe('RowContextMenu', () => {
       </RowContextMenu>
     )
 
-    expect(menuTexts().some((text) => text.includes('Notes to Folder'))).toBe(false)
-    expect(menuTexts().some((text) => text.includes('delete'))).toBe(false)
+    expect(menuTexts().some((text) => text.includes('moveSelectedItems'))).toBe(false)
+    expect(menuTexts().some((text) => text.includes('deleteSelectedItems'))).toBe(false)
     expect(onDelete).not.toHaveBeenCalled()
     expect(onMoveToFolder).not.toHaveBeenCalled()
   })

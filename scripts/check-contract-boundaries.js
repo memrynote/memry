@@ -75,10 +75,13 @@ async function main() {
 
   for (const filePath of files) {
     const source = await fs.readFile(filePath, 'utf8')
-    const matches = source.matchAll(/\b(?:import|export)\b[\s\S]*?\bfrom\s+['"]([^'"]+)['"]/g)
+    const specifiers = [
+      ...source.matchAll(/\b(?:import|export)\b[\s\S]*?\bfrom\s+['"]([^'"]+)['"]/g),
+      // Side-effect `import 'x'`, dynamic `import('x')` and `require('x')` have no `from`.
+      ...source.matchAll(/\b(?:import\s*\(\s*|require\s*\(\s*|import\s+)['"]([^'"]+)['"]/g)
+    ].map((match) => match[1])
 
-    for (const match of matches) {
-      const specifier = match[1]
+    for (const specifier of specifiers) {
       const blockedPackageReason = getBlockedPackageReason(specifier)
 
       if (blockedPackageReason) {

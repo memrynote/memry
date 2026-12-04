@@ -1134,7 +1134,9 @@
     },
     "toast": {
       "createFailed": "No se pudo crear la plantilla",
-      "saveFailed": "No se pudo guardar la plantilla"
+      "saveFailed": "No se pudo guardar la plantilla",
+      "duplicateFailed": "No se pudo duplicar la plantilla",
+      "deleteFailed": "No se pudo eliminar la plantilla"
     }
   },
   "reminders": {
@@ -1225,7 +1227,8 @@
       "cancel": "Cancelar",
       "namePlaceholder": "dias_hasta_vencimiento",
       "expressionPlaceholder": "dateDiff(due_date, today(), \"days\")",
-      "usingNoteTitle": "Usando la nota: «{title}»"
+      "usingNoteTitle": "Usando la nota: «{title}»",
+      "functionHelp": "Funciones de fórmula"
     },
     "componentsFolderViewGroupBySelector": {
       "clearGrouping": "Quitar agrupación",

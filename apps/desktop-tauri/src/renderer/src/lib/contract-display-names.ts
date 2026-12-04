@@ -26,10 +26,16 @@ function translate(key: string, fallback: string): string {
 // Built-in folder-view columns
 // ============================================================================
 
-/** Capitalize first letter and add spaces before capitals (for camelCase). */
+/**
+ * Capitalize first letter and split camelCase words, keeping acronyms whole:
+ * `dueDate` → "Due Date", `myURL` → "My URL", `URLField` → "URL Field".
+ */
 export function formatColumnId(str: string): string {
   if (!str) return str
-  const spaced = str.replace(/([A-Z])/g, ' $1').trim()
+  const spaced = str
+    .replace(/([\p{Ll}\p{Nd}])(\p{Lu})/gu, '$1 $2')
+    .replace(/(\p{Lu})(\p{Lu}\p{Ll})/gu, '$1 $2')
+    .trim()
   return spaced.charAt(0).toUpperCase() + spaced.slice(1)
 }
 

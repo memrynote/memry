@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState, type CSSProperties } from 'react'
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 import { useDraggable } from '@dnd-kit/core'
 import { useT } from '@memry/i18n/renderer'
 import { cn } from '@/lib/utils'
@@ -51,7 +51,10 @@ export function TimelineEventBlock({
 
 /**
  * A bottom-edge resize on a pointer drag. Commits the stepped duration on
- * release; the block draws the pending end until the refetch lands.
+ * release; the block draws the pending end until the refetch lands. A
+ * cancelled pointer or an unmount mid-drag drops the resize: Electron's copy
+ * left its window listeners attached, so a later unrelated pointerup committed
+ * a stray length.
  */
 function useBlockResize(
   placed: PlacedTimelineItem,
@@ -64,6 +67,8 @@ function useBlockResize(
 } {
   const [pending, setPending] = useState<{ baseEndMin: number; endMin: number } | null>(null)
   const origin = useRef<{ y: number; minutes: number } | null>(null)
+  const detach = useRef<(() => void) | null>(null)
+  useEffect(() => () => detach.current?.(), [])
   // The release of a resize also lands as a click on the block, which would open the task.
   const resized = useRef(false)
   const consumeResizeClick = useCallback(() => {
@@ -83,6 +88,7 @@ function useBlockResize(
       if (event.button !== 0) return
       event.stopPropagation()
       event.preventDefault()
+      detach.current?.()
       const current = placed.endMin - placed.startMin
       const max = 1440 - placed.startMin
       origin.current = { y: event.clientY, minutes: current }
@@ -97,9 +103,20 @@ function useBlockResize(
         )
         setPendingEndMin(placed.startMin + minutes)
       }
-      const up = (e: PointerEvent): void => {
+      const stop = (): void => {
         window.removeEventListener('pointermove', move)
         window.removeEventListener('pointerup', up)
+        window.removeEventListener('pointercancel', cancel)
+        detach.current = null
+      }
+      const cancel = (): void => {
+        stop()
+        origin.current = null
+        resized.current = false
+        setPendingEndMin(null)
+      }
+      const up = (e: PointerEvent): void => {
+        stop()
         window.setTimeout(() => {
           resized.current = false
         })
@@ -120,6 +137,8 @@ function useBlockResize(
       }
       window.addEventListener('pointermove', move)
       window.addEventListener('pointerup', up)
+      window.addEventListener('pointercancel', cancel)
+      detach.current = cancel
     },
     [hourHeight, onResize, placed.endMin, placed.startMin, setPendingEndMin]
   )

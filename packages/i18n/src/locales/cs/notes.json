@@ -1134,7 +1134,9 @@
     },
     "toast": {
       "createFailed": "Šablonu se nepodařilo vytvořit",
-      "saveFailed": "Šablonu se nepodařilo uložit"
+      "saveFailed": "Šablonu se nepodařilo uložit",
+      "duplicateFailed": "Šablonu se nepodařilo duplikovat",
+      "deleteFailed": "Šablonu se nepodařilo smazat"
     }
   },
   "reminders": {
@@ -1225,7 +1227,8 @@
       "cancel": "Zrušit",
       "namePlaceholder": "dny_do_terminu",
       "expressionPlaceholder": "dateDiff(due_date, today(), \"days\")",
-      "usingNoteTitle": "Použitá poznámka: „{title}“"
+      "usingNoteTitle": "Použitá poznámka: „{title}“",
+      "functionHelp": "Funkce vzorců"
     },
     "componentsFolderViewGroupBySelector": {
       "clearGrouping": "Zrušit seskupení",
