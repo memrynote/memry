@@ -156,7 +156,7 @@ export interface MainIpcInvokeHandlers {
   "canvas:can-upload-asset": (...args: []) => Awaited<Promise<CanvasCanUploadAssetResponse>>
   "canvas:create": (...args: [{ title?: string | null | undefined; scene?: string | undefined; folder?: string | null | undefined; icon?: string | null | undefined; ownerNoteId?: string | null | undefined; }]) => Awaited<Promise<Canvas>>
   "canvas:delete": (...args: [string]) => Awaited<Promise<{ success: boolean; }>>
-  "canvas:duplicate": (...args: [string]) => Awaited<Promise<{ id: string; title: string | null; folder: string | null; icon: string | null; unreadable?: boolean | undefined; ownerNoteId: string | null; createdAt: number; updatedAt: number; } | null>>
+  "canvas:duplicate": (...args: [string]) => Awaited<Promise<CanvasSummary | null>>
   "canvas:get": (...args: [string]) => Awaited<Promise<Canvas | null>>
   "canvas:get-asset": (...args: [{ canvasId: string; fileId: string; }]) => Awaited<Promise<CanvasGetAssetResponse>>
   "canvas:library-list": (...args: []) => Awaited<Promise<CanvasLibraryListResponse>>
@@ -166,6 +166,7 @@ export interface MainIpcInvokeHandlers {
   "canvas:live-closed": (...args: [string]) => Awaited<{ ok: boolean; }>
   "canvas:live-opened": (...args: [string]) => Awaited<{ ok: boolean; }>
   "canvas:open-external": (...args: [string]) => Awaited<Promise<void>>
+  "canvas:restore-deleted": (...args: [{ canvasId: string; noteId: string; }]) => Awaited<Promise<CanvasSummary | null>>
   "canvas:reveal-in-finder": (...args: [string]) => Awaited<Promise<void>>
   "canvas:update": (...args: [{ id: string; title?: string | null | undefined; scene?: string | undefined; folder?: string | null | undefined; icon?: string | null | undefined; entityRefs?: { entityType: "file" | "note" | "task" | "project" | "calendar_event"; entityId: string; }[] | undefined; expectedUpdatedAt?: number | undefined; }]) => Awaited<Promise<{ tooLarge: boolean; id: string; title: string | null; folder: string | null; icon: string | null; unreadable?: boolean | undefined; ownerNoteId: string | null; createdAt: number; updatedAt: number; }>>
   "canvas:upload-asset": (...args: [{ canvasId: string; fileId: string; mimeType: string; data: ArrayBuffer | number[]; }]) => Awaited<Promise<CanvasUploadAssetResponse>>

@@ -160,6 +160,16 @@ impl Canvases {
         })
     }
 
+    /// Deletes a canvas: a tombstone that syncs to every device. Fails with
+    /// `NotFound` for a canvas that is already deleted.
+    pub fn delete(&self, id: String) -> Result<(), StorageError> {
+        let device_id = self.device_id.clone();
+        self.db.call_blocking(move |conn| {
+            canvas::delete(conn, &id, &device_id, now_ms())?.acknowledge();
+            Ok(())
+        })
+    }
+
     /// One live canvas, or `nil` when it is deleted or has not synced yet.
     pub fn canvas(&self, id: String) -> Result<Option<CanvasRecord>, StorageError> {
         self.db

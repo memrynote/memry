@@ -2088,6 +2088,12 @@ public protocol CanvasesProtocol: AnyObject, Sendable {
     func create(title: String?, ownerNoteId: String?, scene: String?) throws  -> CanvasRecord
     
     /**
+     * Deletes a canvas: a tombstone that syncs to every device. Fails with
+     * `NotFound` for a canvas that is already deleted.
+     */
+    func delete(id: String) throws 
+    
+    /**
      * Every live canvas owned by the note `owner_note_id`, ordered by id: its
      * whiteboard and any "(conflict copy)" a pull made of it, which keeps the
      * owner. Empty when the note owns none.
@@ -2192,6 +2198,19 @@ open func create(title: String?, ownerNoteId: String?, scene: String?)throws  ->
         FfiConverterOptionString.lower(scene),uniffiCallStatus
     )
 })
+}
+    
+    /**
+     * Deletes a canvas: a tombstone that syncs to every device. Fails with
+     * `NotFound` for a canvas that is already deleted.
+     */
+open func delete(id: String)throws   {try rustCallWithError(FfiConverterTypeStorageError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_canvases_delete(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),uniffiCallStatus
+    )
+}
 }
     
     /**
@@ -40033,6 +40052,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_method_canvases_create() != 12599) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_canvases_delete() != 45276) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_method_canvases_list() != 54789) {

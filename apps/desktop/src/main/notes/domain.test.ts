@@ -41,6 +41,7 @@ vi.mock('./runtime-effects', () => ({
   queueEmbeddedVaultFiles: vi.fn()
 }))
 
+vi.mock('../canvas/note-owned', () => ({ removeNoteCanvases: vi.fn() }))
 vi.mock('../sync/crdt-feed', () => ({ replaceNoteTagsInCrdt: vi.fn() }))
 vi.mock('../sync/note-sync-state', () => ({ recordNoteCreatedHere: vi.fn() }))
 
@@ -63,6 +64,7 @@ import { isAppFolderChange } from '../vault/app-folder-changes'
 import * as noteVault from '../vault/notes'
 import * as runtimeEffects from './runtime-effects'
 import * as noteSyncState from '../sync/note-sync-state'
+import { removeNoteCanvases } from '../canvas/note-owned'
 
 /** What `updateNote` resolves to for a write that left the header list as it was. */
 function outcome(note: Record<string, unknown>): Awaited<ReturnType<typeof noteVault.updateNote>> {
@@ -214,10 +216,19 @@ describe('notes domain adapter', () => {
     expect(runtimeEffects.unlinkTasksFromDeletedNote).toHaveBeenCalledWith('note-1')
   })
 
+  it("deletes the note's whiteboards with it (#6668)", async () => {
+    vi.mocked(noteVault.deleteNote).mockResolvedValue(undefined)
+
+    await deleteNoteCommand('note-1')
+
+    expect(removeNoteCanvases).toHaveBeenCalledWith('note-1')
+  })
+
   it('does not clean up project links when the note delete fails', async () => {
     vi.mocked(noteVault.deleteNote).mockRejectedValue(new Error('locked'))
 
     await expect(deleteNoteCommand('note-1')).rejects.toThrow('locked')
+    expect(removeNoteCanvases).not.toHaveBeenCalled()
     expect(runtimeEffects.cleanupProjectLinksForDeletedNote).not.toHaveBeenCalled()
     expect(runtimeEffects.unlinkTasksFromDeletedNote).not.toHaveBeenCalled()
   })

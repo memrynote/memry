@@ -35,6 +35,7 @@ import { withAppFolderChange } from '../vault/app-folder-changes'
 import { followFolderRenameInShortcuts } from '../ipc/settings-handlers'
 import { followFolderRenameInReadwise } from '../readwise/settings'
 import { recordNoteCreatedHere } from '../sync/note-sync-state'
+import { removeNoteCanvases } from '../canvas/note-owned'
 
 export async function createNoteCommand(input: NoteCreateInput): Promise<Note> {
   const note = await createNote(input)
@@ -164,6 +165,8 @@ export async function deleteNoteCommand(id: string): Promise<void> {
   // only once the note is actually gone (spec §4 "Cleanup rules").
   await cleanupProjectLinksForDeletedNote(id)
   await unlinkTasksFromDeletedNote(id)
+  // Its whiteboards go with it, kept for a put-back from the Trash (#6668).
+  await removeNoteCanvases(id)
 }
 
 export async function setNoteLocalOnlyCommand(input: {
