@@ -45,7 +45,7 @@ struct NoteCoverToneTests {
     @Test func washesMatchLightModeExceptSlate() {
         let band = CGSize(width: 402, height: 200)
         for wash in NoteCoverWash.allCases {
-            let luminance = NoteCoverTone(wash: wash).luminance(strip: 62, band: band, imageSize: nil, focus: 0)
+            let luminance = NoteCoverTone(wash: wash).luminance(strip: 62, band: band, focus: 0)
             let bar = NoteCoverTone.statusBar(luminance: luminance, underStatusBar: true, scheme: .light)
             #expect(bar == (wash == .slate ? .dark : nil), "\(wash)")
         }
@@ -63,8 +63,8 @@ struct NoteCoverToneTests {
         let image = twoTone(size: CGSize(width: 400, height: 1200))
         let tone = try #require(NoteCoverTone(image: image))
         let band = CGSize(width: 400, height: 200)
-        let top = tone.luminance(strip: 62, band: band, imageSize: image.size, focus: 0)
-        let bottom = tone.luminance(strip: 62, band: band, imageSize: image.size, focus: 100)
+        let top = tone.luminance(strip: 62, band: band, focus: 0)
+        let bottom = tone.luminance(strip: 62, band: band, focus: 100)
         #expect(NoteCoverTone.statusBar(luminance: top, underStatusBar: true, scheme: .light) == .dark)
         #expect(NoteCoverTone.statusBar(luminance: bottom, underStatusBar: true, scheme: .dark) == .light)
     }

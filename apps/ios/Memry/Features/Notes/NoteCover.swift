@@ -148,7 +148,7 @@ struct NoteCoverBand: View {
     @Environment(\.vaultSyncPasses) private var syncPasses
     @Environment(\.colorScheme) private var colorScheme
     /// The shown picture's tone and size, read once per picture (#6676).
-    @State private var pictureTone: (tone: NoteCoverTone, size: CGSize)?
+    @State private var pictureTone: NoteCoverTone?
     @State private var bandSize: CGSize = .zero
     @State private var statusBarHeight: CGFloat = 0
     @State private var underStatusBar = true
@@ -168,7 +168,7 @@ struct NoteCoverBand: View {
             case (.image, .remote(let url)):
                 AsyncImage(url: url) { phase in
                     if let image = phase.image {
-                        image.resizable().aspectRatio(contentMode: .fill)
+                        image.resizable().scaledToFill()
                             .task { await sampleTone(of: ImageRenderer(content: image).uiImage) }
                     } else {
                         seedWash
@@ -205,17 +205,15 @@ struct NoteCoverBand: View {
 
     /// On the page only: the status bar that reads over the strip under it.
     private var statusBarScheme: ColorScheme? {
-        guard topBleed > 0 else { return nil }
-        let sample: (tone: NoteCoverTone, size: CGSize?, focus: Int)? = switch (cover.kind, picture) {
-        case (.wash(let wash), _): (NoteCoverTone(wash: wash), nil, 0)
-        case (.image, .image): pictureTone.map { ($0.tone, $0.size, focus ?? cover.focus) }
+        guard topBleed > 0, bandSize != .zero else { return nil }
+        let sample: (tone: NoteCoverTone, focus: Int)? = switch (cover.kind, picture) {
+        case (.wash(let wash), _): (NoteCoverTone(wash: wash), 0)
+        case (.image, .image): pictureTone.map { ($0, focus ?? cover.focus) }
         // AsyncImage fills the band centred.
-        case (.image, .remote): pictureTone.map { ($0.tone, $0.size, 50) }
-        default: (NoteCoverTone(wash: NoteCoverWash.forSeed(noteId)), nil, 0)
+        case (.image, .remote): pictureTone.map { ($0, 50) }
+        default: (NoteCoverTone(wash: NoteCoverWash.forSeed(noteId)), 0)
         }
-        let luminance = sample.map {
-            $0.tone.luminance(strip: statusBarHeight, band: bandSize, imageSize: $0.size, focus: $0.focus)
-        }
+        let luminance = sample.map { $0.tone.luminance(strip: statusBarHeight, band: bandSize, focus: $0.focus) }
         return NoteCoverTone.statusBar(luminance: luminance, underStatusBar: underStatusBar, scheme: colorScheme)
     }
 
@@ -223,7 +221,7 @@ struct NoteCoverBand: View {
     private func sampleTone(of image: UIImage?) async {
         guard topBleed > 0, let image else { return }
         let tone = await Task.detached(priority: .utility) { NoteCoverTone(image: image) }.value
-        pictureTone = tone.map { ($0, image.size) }
+        pictureTone = tone
     }
 
     private var seedWash: some View {

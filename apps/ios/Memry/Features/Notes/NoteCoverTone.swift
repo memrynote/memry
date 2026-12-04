@@ -11,17 +11,17 @@ import UIKit
 /// luminance of each horizontal slice of the picture.
 struct NoteCoverTone: Equatable, Sendable {
     let rows: [Double]
+    /// The picture's size, which decides its crop; `nil` for a wash, which
+    /// paints the band edge to edge.
+    let imageSize: CGSize?
 
     private static let rowCount = 32
     private static let columnCount = 8
 
-    init(rows: [Double]) {
-        self.rows = rows
-    }
-
     /// A wash's 135° gradient: across a row at height `y` the gradient's
     /// position averages `(0.5 + y) / 2`.
     init(wash: NoteCoverWash) {
+        imageSize = nil
         let from = AdaptiveColor.RGB(hex: wash.stops.from)
         let to = AdaptiveColor.RGB(hex: wash.stops.to)
         rows = (0 ..< Self.rowCount).map { row in
@@ -65,6 +65,7 @@ struct NoteCoverTone: Equatable, Sendable {
             return true
         }
         guard drawn else { return nil }
+        imageSize = image.size
         // A bitmap context's memory starts at the picture's top row.
         rows = (0 ..< height).map { row in
             let sum = (0 ..< width).reduce(0.0) { total, column in
@@ -79,10 +80,9 @@ struct NoteCoverTone: Equatable, Sendable {
         }
     }
 
-    /// The mean luminance of the band's top `strip` points, with a picture of
-    /// `imageSize` filling `band` and cropped at `focus` as `NoteCoverImage`
-    /// crops it. `imageSize` `nil` paints the band edge to edge, as a wash does.
-    func luminance(strip: CGFloat, band: CGSize, imageSize: CGSize?, focus: Int) -> Double {
+    /// The mean luminance of the band's top `strip` points, with the picture
+    /// filling `band` and cropped at `focus` as `NoteCoverImage` crops it.
+    func luminance(strip: CGFloat, band: CGSize, focus: Int) -> Double {
         guard !rows.isEmpty, band.width > 0, band.height > 0 else { return 0 }
         var drawnHeight = band.height
         if let imageSize, imageSize.width > 0, imageSize.height > 0 {
