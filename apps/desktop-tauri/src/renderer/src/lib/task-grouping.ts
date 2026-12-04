@@ -30,29 +30,34 @@ export interface TaskGroup {
   variant?: 'overdue' | 'default'
 }
 
+const translated =
+  (key: string, english: string): (() => string) =>
+  () =>
+    tasksT()?.(key) ?? english
+
 const FIXED_LABELS: Record<string, () => string> = {
-  'dueDate.overdue': () => 'Overdue',
-  'dueDate.today': () => 'Today',
-  'dueDate.tomorrow': () => 'Tomorrow',
-  'dueDate.upcoming': () => 'This Week',
-  'dueDate.later': () => 'Later',
-  'dueDate.noDueDate': () => 'No Due Date',
-  'priority.urgent': () => 'Urgent',
-  'priority.high': () => 'High',
-  'priority.medium': () => 'Medium',
-  'priority.low': () => 'Low',
-  'priority.none': () => 'No Priority',
-  'project.none': () => 'No Project',
-  'createdAt.today': () => 'Today',
-  'createdAt.yesterday': () => 'Yesterday',
-  'createdAt.thisWeek': () => 'This Week',
-  'createdAt.earlier': () => 'Earlier',
-  'status.todo': () => 'To Do',
-  'status.in_progress': () => 'In Progress',
-  'status.done': () => 'Done',
-  'status.uncategorized': () => 'Uncategorized',
-  'folder.vaultRoot': () => tasksT()?.('filters.groups.vaultRoot') ?? 'Vault root',
-  'note.none': () => tasksT()?.('filters.groups.noNote') ?? 'No note'
+  'dueDate.overdue': translated('filters.dueDate.overdue', 'Overdue'),
+  'dueDate.today': translated('filters.dueDate.today', 'Today'),
+  'dueDate.tomorrow': translated('filters.dueDate.tomorrow', 'Tomorrow'),
+  'dueDate.upcoming': translated('filters.groups.thisWeek', 'This Week'),
+  'dueDate.later': translated('filters.groups.later', 'Later'),
+  'dueDate.noDueDate': translated('filters.groups.noDueDate', 'No Due Date'),
+  'priority.urgent': translated('task.priorityLabels.urgent', 'Urgent'),
+  'priority.high': translated('task.priorityLabels.high', 'High'),
+  'priority.medium': translated('task.priorityLabels.medium', 'Medium'),
+  'priority.low': translated('task.priorityLabels.low', 'Low'),
+  'priority.none': translated('task.priorityLabels.none', 'No Priority'),
+  'project.none': translated('filters.groups.noProject', 'No Project'),
+  'createdAt.today': translated('filters.dueDate.today', 'Today'),
+  'createdAt.yesterday': translated('filters.groups.yesterday', 'Yesterday'),
+  'createdAt.thisWeek': translated('filters.groups.thisWeek', 'This Week'),
+  'createdAt.earlier': translated('filters.groups.earlier', 'Earlier'),
+  'status.todo': translated('statusLabels.todo', 'To Do'),
+  'status.in_progress': translated('statusLabels.inProgress', 'In Progress'),
+  'status.done': translated('statusLabels.done', 'Done'),
+  'status.uncategorized': translated('filters.groups.uncategorized', 'Uncategorized'),
+  'folder.vaultRoot': translated('filters.groups.vaultRoot', 'Vault root'),
+  'note.none': translated('filters.groups.noNote', 'No note')
 }
 
 const toGroup = (group: CoreTaskGroup<Task>): TaskGroup => {

@@ -84,7 +84,10 @@ fn another_spelling_of_a_folder_renames_it_with_its_notes() {
     );
     assert_eq!(
         live_folder_records(&e),
-        [("Projects".to_owned(), Some("lucide:book".to_owned()))]
+        [
+            ("Projects".to_owned(), Some("lucide:book".to_owned())),
+            ("Projects/Sub".to_owned(), None)
+        ]
     );
     assert_eq!(
         slots(&e),

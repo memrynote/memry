@@ -107,7 +107,18 @@ In Notion, open the workspace or page you want to move, choose **Export**, and p
 - **Include content:** Everything
 - **Include subpages:** On
 
-Notion produces a `.zip` (large exports are split into nested `Export-….zip → …-Part-N.zip` archives — memrynote reads these automatically).
+Notion produces a `.zip`. A large export comes as one outer `Export-….zip` that holds several `…-Part-N.zip` archives. memrynote opens the Part zips inside the outer zip, within the size limits below.
+
+### Size limits
+
+memrynote holds the Part zips it finds inside a picked zip in memory, so it limits their size:
+
+- Each Part zip inside a picked zip can be up to 100 MB. A larger one stops the import with "File is larger than 100 MB".
+- All the Part zips inside the zips you pick for one import can add up to 256 MB. Past that, the import stops with "Zip holds more than 256 MB of nested zips".
+
+For example, an `Export-….zip` that holds four Part zips of 90 MB each stops at the third part. To import it, extract the outer `Export-….zip` first (double-click it in Finder or Explorer), then in step 3 pick all the `…-Part-N.zip` files themselves. A Part zip you pick directly has no size limit of its own.
+
+Inside any zip, a page larger than 100 MB is skipped, and so is an image or file attachment larger than 100 MB. The import summary lists each skipped item.
 
 ### 2. Run the import
 
@@ -132,6 +143,7 @@ Notion produces a `.zip` (large exports are split into nested `Export-….zip �
 
 - Use the **HTML** export. If you select a Markdown export, the importer stops and asks you to re-export as HTML.
 - Notion database `.csv` files and the export's `index.html` summary are skipped.
+- Size limits apply to Part zips inside a picked zip, to pages and to attachments. See [Size limits](#size-limits).
 
 ## Importing from Markdown
 
@@ -211,7 +223,7 @@ Import one or more `.html` / `.htm` files. This path also powers the Apple Journ
 | Data-URI images              | Kept inline (not downloaded)          |
 | Links between selected files | `[[Wiki Links]]` to the linked page   |
 
-**Limitations:** there is no minimum image-dimension filter (a 10 MiB per-asset size cap applies); assets referenced with `../` outside the file's own folder are rejected as unsafe; pages behind auth/CORS fail and are skipped.
+**Limitations:** there is no minimum image-dimension filter (a 10 MiB per-asset size cap applies); a page file larger than 100 MB fails; assets referenced with `../` outside the file's own folder are rejected as unsafe; pages behind auth/CORS fail and are skipped; a remote image download gives up when the server sends nothing for 30 seconds or the download takes longer than 2 minutes; the page imports without that image, and the summary lists it.
 
 ## Importing from Evernote
 
@@ -228,7 +240,7 @@ Import one or more Evernote `.enex` exports (in Evernote: **File → Export Note
 | `<tag>`                 | Note tags                                     |
 | Created / updated       | Preserved on the note                         |
 
-**Limitations:** table-of-contents notes import as plain text; ink/handwriting resources are saved but not rendered; internal `evernote:///` links are not resolved; encrypted sections are skipped.
+**Limitations:** table-of-contents notes import as plain text; ink/handwriting resources are saved but not rendered; internal `evernote:///` links are not resolved; encrypted sections are skipped; an `.enex` file larger than 512 MB fails (export a large notebook as several smaller `.enex` files).
 
 ## Importing from Bear
 
@@ -245,7 +257,7 @@ Import a Bear `.bear2bk` archive (in Bear: **File → Export Notes → Bear Note
 | `assets/` files           | Saved as attachments (deduplicated)                                         |
 | Created / modified        | Preserved on the note                                                       |
 
-**Limitations:** only `.bear2bk` exports are supported; `bear://` links to notes not in the export are left as raw URLs.
+**Limitations:** only `.bear2bk` exports are supported; `bear://` links to notes not in the export are left as raw URLs; a note larger than 100 MB fails, and an attachment larger than 100 MB is skipped.
 
 ## Importing from Apple Notes
 
@@ -296,7 +308,7 @@ Import a [Google Takeout](https://takeout.google.com/) Keep export — individua
 
 Metadata is surfaced as tags: `Keep/Label/<name>`, `Keep/Color/<color>` (omitted for the default), `Keep/Pinned`, `Keep/Archived`, `Keep/Deleted`, `Keep/Attachment`.
 
-**Limitations:** `.html` / `.txt` duplicates in the Takeout bundle are skipped; collaborator info and reminder dates (absent from Takeout) are not imported.
+**Limitations:** `.html` / `.txt` duplicates in the Takeout bundle are skipped; collaborator info and reminder dates (absent from Takeout) are not imported; a note `.json` file larger than 100 MB is skipped (a picked one fails); the note `.json` files inside the zips you pick for one import can add up to 512 MB, and past that the import stops with "Export holds more than 512 MB of notes" (import the Takeout zips in smaller batches).
 
 ## Importing from Roam Research
 
@@ -317,7 +329,7 @@ Every page becomes a note under `Roam/`; the page outline becomes a nested bulle
 
 **Block references:** memrynote markdown has no Roam-style `[[page#^uid]]` block anchors, so block references degrade to a wikilink to the page that contains the block plus the referenced text in quotes. References to unknown blocks fall back to plain text.
 
-**Limitations:** Firebase-hosted attachments are left as inline links rather than downloaded.
+**Limitations:** Firebase-hosted attachments are left as inline links rather than downloaded; a `.json` file larger than 100 MB fails; the files you pick for one import can add up to 128 MB, and past that the import stops with "The picked Roam files hold more than 128 MB" (import fewer files at a time).
 
 ## Importing from Apple Journal
 

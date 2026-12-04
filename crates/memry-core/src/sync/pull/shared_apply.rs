@@ -2,6 +2,8 @@
 //! the decode and apply of [`PullLoop::fetch_ids`], so neither drifts from
 //! the other.
 
+use std::collections::BTreeSet;
+
 use serde_json::{Value as Json, json};
 
 use super::{MAX_PULL_IDS, PullError, PullLoop, PullReport, typed_covers};
@@ -77,6 +79,7 @@ impl PullLoop {
                 continue;
             };
             answered.extend_from_slice(chunk);
+            report.blob_missing += lost_blobs(&body, chunk);
             if with_markers && let Some(Json::Array(marked)) = body.get_mut("purgedTombstones") {
                 entries.append(marked);
             }
@@ -217,4 +220,33 @@ impl PullLoop {
         report.purged_documents.extend(outcomes.purged_documents);
         Ok((report, failed))
     }
+}
+
+/// Counts the `answered` ids no item in `pending` covers into `report`: as
+/// `marked` when a purged tombstone entry `named` them, else as `uncovered`.
+pub(super) fn tally_unserved(
+    report: &mut PullReport,
+    answered: &[String],
+    pending: &[Pending],
+    named: &BTreeSet<String>,
+) {
+    for id in answered.iter().filter(|id| !typed_covers(pending, id)) {
+        if named.contains(id) {
+            report.marked += 1;
+        } else {
+            report.uncovered += 1;
+        }
+    }
+}
+
+/// How many ids of `chunk` the answer lists in `blobMissing` (§5.12.4).
+fn lost_blobs(body: &Json, chunk: &[String]) -> usize {
+    let Some(lost) = body.get("blobMissing").and_then(Json::as_array) else {
+        return 0;
+    };
+    let lost: BTreeSet<&str> = lost
+        .iter()
+        .filter_map(|entry| entry.get("id").and_then(Json::as_str))
+        .collect();
+    chunk.iter().filter(|id| lost.contains(id.as_str())).count()
 }

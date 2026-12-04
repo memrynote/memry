@@ -6,7 +6,9 @@
 # which is enough to replay it locally with the same PROPTEST_RNG_SEED.
 #
 # Schedules fire only from the default branch, so the jobs check out feat/tauri-v2 explicitly.
-# The Intel Mac leg lives here too: Rust CI runs it on push, never on a PR or in the merge queue.
+# The Intel Mac leg lives here too: on feat/tauri-v2 Rust CI never runs it (tier.sh turns `intel` off
+# for a push, a schedule, the merge queue and a tiered PR), so this is its only run. A failure or a
+# timeout of that leg opens (or comments on) an issue of its own.
 name: Nightly proptest
 
 on:
@@ -48,13 +50,13 @@ jobs:
           ref: ${{ inputs.ref || 'feat/tauri-v2' }}
 
       - name: Setup Rust
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
           toolchain: '1.98.1'
 
       # Restore only: the nightly must not evict the push-saved caches.
       - name: Cache cargo
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: crates
           key: ubuntu-22.04
@@ -88,7 +90,10 @@ jobs:
   intel:
     name: Tests (macos-15-intel)
     runs-on: macos-15-intel
-    timeout-minutes: 60
+    # Same limit as a macOS `all` leg of Rust CI. The cache below is restore-only, so every night is a
+    # cold build: run 46725800572 compiled for 39 minutes and was cancelled at the old 60-minute limit
+    # with 8082 of 10099 tests passed.
+    timeout-minutes: 120
     defaults:
       run:
         shell: bash
@@ -102,24 +107,37 @@ jobs:
           ref: ${{ inputs.ref || 'feat/tauri-v2' }}
 
       - name: Setup Rust
-        uses: dtolnay/rust-toolchain@stable
+        id: rust
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        timeout-minutes: 5
+        continue-on-error: true
         with:
           toolchain: '1.98.1'
 
+      # One retry, as in Rust CI: run 47004313745 failed here on a rustup download error.
+      - name: Setup Rust (retry)
+        if: steps.rust.outcome == 'failure'
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        timeout-minutes: 5
+        with:
+          toolchain: '1.98.1'
+
+      # Restore only, never saved: Rust CI saves no macOS entry (cache cap, see its Cache cargo step).
       - name: Cache cargo
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: crates
           key: macos-15-intel
           save-if: false
 
       - name: Install cargo-nextest
-        uses: taiki-e/install-action@v2
+        uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
         with:
           tool: nextest
 
+      # The package set of Rust CI's Test step; memrynote-cli ships in the macOS x64 bundle.
       - name: Test
-        run: cargo nextest run -p memry-core -p memry-desktop -p memry-tauri -p memry-test-kit --no-fail-fast --features memry-core/markdown
+        run: cargo nextest run -p memry-core -p memry-desktop -p memry-media -p memry-tauri -p memry-test-kit -p xtask -p memrynote-cli --no-fail-fast --features memry-core/markdown
 
   report:
     name: Report failure
@@ -173,4 +191,51 @@ jobs:
             gh issue comment "$existing" --body-file body.md
           else
             gh issue create --label proptest-nightly --title "Nightly proptest failure" --body-file body.md
+          fi
+
+  report-intel:
+    name: Report Intel failure
+    needs: intel
+    # A job that hits timeout-minutes ends `cancelled`, and its run ends `cancelled` too (run
+    # 46725800572), so always(): a run cancelled by hand also reports.
+    if: ${{ always() && (needs.intel.result == 'failure' || needs.intel.result == 'cancelled') }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    # Write access to issues only; no checkout, so nothing from the repo runs with it.
+    permissions:
+      issues: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN_ID: ${{ github.run_id }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      RESULT: ${{ needs.intel.result }}
+      TESTED_REF: ${{ inputs.ref || 'feat/tauri-v2' }}
+    steps:
+      - name: Open or update the issue
+        run: |
+          set -euo pipefail
+          steps=$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID/jobs" \
+            --jq '.jobs[] | select(.name == "Tests (macos-15-intel)") | .steps[] | select(.conclusion == "failure" or .conclusion == "cancelled") | "\(.name): \(.conclusion)"' || true)
+          {
+            echo "The nightly Intel Mac test leg (macos-15-intel) ended \`$RESULT\`."
+            if [ "$RESULT" = cancelled ]; then
+              echo "A cancelled leg hit its timeout-minutes."
+            fi
+            echo
+            echo "- Run: $RUN_URL"
+            echo "- Ref: \`$TESTED_REF\`"
+            echo
+            echo "Steps that did not pass:"
+            echo '```'
+            echo "${steps:-none found; see the run log}"
+            echo '```'
+          } > body.md
+          gh label create intel-nightly --description "Nightly Intel Mac test leg failure" --color D93F0B 2>/dev/null || true
+          existing=$(gh issue list --label intel-nightly --state open --json number --jq '.[0].number // empty')
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body-file body.md
+          else
+            gh issue create --label intel-nightly --title "Nightly Intel Mac tests failed" --body-file body.md
           fi

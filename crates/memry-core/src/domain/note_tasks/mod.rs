@@ -30,9 +30,13 @@ use crate::crdt::errors::CrdtError;
 use crate::domain::reads;
 
 mod project;
+mod reconcile;
 mod write;
 
 pub use project::{NoteTaskProjectInput, note_project_ids, resolve_note_task_project};
+pub use reconcile::{
+    EditedCheckbox, checkbox_states, edited_checkboxes, follows, read_checkbox_states,
+};
 pub use write::{
     TaskLineRemoval, convert_checklist_to_task, remove_task_lines, rewire_task_parents,
     set_task_checked,

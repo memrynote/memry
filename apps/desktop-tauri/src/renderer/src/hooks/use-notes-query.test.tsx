@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { toast } from 'sonner'
 import { APP_QUERY_DEFAULT_OPTIONS } from '@/lib/query-client-options'
 import {
   notesKeys,
@@ -91,6 +92,12 @@ vi.mock('@/services/notes-service', () => ({
 
 vi.mock('@/services/tags-service', () => ({
   tagsService: mocks.tagsService
+}))
+
+vi.mock('sonner', () => ({ toast: { error: vi.fn() } }))
+
+vi.mock('react-i18next', () => ({
+  getI18n: () => ({ getFixedT: () => (key: string) => key })
 }))
 
 vi.mock('@/services/canvas-service', () => {
@@ -653,6 +660,29 @@ describe('use-notes-query', () => {
       mocks.handlers.updated.find(Boolean)?.({ id: 'other', changes: { content: 'changed' } })
     })
     await waitFor(() => expect(linksHook.result.current.incoming[0]?.title).toBe('Third'))
+  })
+
+  it('tells the user when a folder icon write is refused or throws', async () => {
+    const { result } = renderHook(() => useNoteFoldersQuery(), { wrapper })
+    await waitFor(() => expect(result.current.folders[0]?.name).toBe('Work'))
+
+    mocks.notesService.setFolderConfig.mockResolvedValueOnce({ success: false, error: 'denied' })
+    await act(async () => {
+      expect(await result.current.setFolderIcon('Work', 'icon:folder')).toBe(false)
+    })
+    expect(toast.error).toHaveBeenCalledTimes(1)
+    expect(toast.error).toHaveBeenCalledWith('phaseI.toasts.failedToUpdateIcon')
+
+    mocks.notesService.getFolderConfig.mockRejectedValueOnce(new Error('ipc down'))
+    await act(async () => {
+      expect(await result.current.setFolderIcon('Work', null)).toBe(false)
+    })
+    expect(toast.error).toHaveBeenCalledTimes(2)
+
+    await act(async () => {
+      expect(await result.current.setFolderIcon('Work', 'icon:folder')).toBe(true)
+    })
+    expect(toast.error).toHaveBeenCalledTimes(2)
   })
 
   it('refetches links when a note is created, so an unresolved outgoing link resolves', async () => {

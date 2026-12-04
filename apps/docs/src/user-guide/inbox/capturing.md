@@ -209,12 +209,10 @@ Captured items default to **pending**. They stay in the active inbox list until 
 
 ## Capture from Inside memrynote
 
-You can also create inbox items from elsewhere in the app:
+Inside the app, inbox items come from two places:
 
-- Right-click a wiki link → "Add to inbox" (defers reading)
-- Right-click a calendar event → "Add to inbox" (defers follow-up)
-
-These are convenience actions for when you want to defer something without leaving the current context.
+- The [capture input](#capture-input) at the top of the inbox view.
+- The **Capture to Inbox** command. Run it from the [command palette](/user-guide/command-palette) (<kbd>⌘</kbd>+<kbd>P</kbd>, or <kbd>Ctrl</kbd>+<kbd>P</kbd> on Windows and Linux) from anywhere in the app. It opens the inbox and puts the cursor in the capture input.
 
 ## What Capture Doesn't Do
 

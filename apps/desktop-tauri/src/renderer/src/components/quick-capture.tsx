@@ -1,4 +1,5 @@
 import { useState, useCallback, useRef, useEffect, useMemo } from 'react'
+import { format } from 'date-fns'
 import { flushSync } from 'react-dom'
 import { Image, Loader2 } from '@/lib/icons'
 import { cn } from '@/lib/utils'
@@ -32,6 +33,11 @@ type DetectedType = 'note' | 'link' | 'image' | 'voice' | 'pdf' | 'social'
 
 const URL_REGEX =
   /^(https?:\/\/|www\.)[^\s]+$|^[^\s]+\.(com|org|net|io|co|dev|app|me|info|biz|edu|gov)[^\s]*$/i
+
+// The user's local date, so an image pasted after local midnight is not named for the UTC day.
+function clipboardImageName(): string {
+  return `clipboard-${format(new Date(), 'yyyy-MM-dd')}.png`
+}
 
 function isLikelyUrl(text: string): boolean {
   const trimmed = text.trim()
@@ -96,10 +102,7 @@ export function QuickCapture(): React.JSX.Element {
   const isCapturing = captureState === 'capturing'
   const hasAttachment = !!clipboardImage || !!droppedFile
 
-  const attachmentFilename =
-    droppedFile?.name ??
-    // oxlint-disable-next-line react/purity -- display-only default filename for a pasted image; recomputed per render intentionally
-    (clipboardImage ? `clipboard-${new Date().toISOString().slice(0, 10)}.png` : '')
+  const attachmentFilename = droppedFile?.name ?? (clipboardImage ? clipboardImageName() : '')
   const attachmentSize = droppedFile?.size ?? clipboardImage?.size ?? 0
   const attachmentExtension = droppedFile
     ? (droppedFile.name.split('.').pop() ?? droppedFile.type.split('/')[1] ?? 'unknown')
@@ -164,7 +167,7 @@ export function QuickCapture(): React.JSX.Element {
             const imageUrl = URL.createObjectURL(blob)
             setClipboardImage(blob)
             setClipboardImageUrl(imageUrl)
-            setValue(`clipboard-${new Date().toISOString().slice(0, 10)}.png`)
+            setValue(clipboardImageName())
             return
           }
         }
@@ -391,7 +394,7 @@ export function QuickCapture(): React.JSX.Element {
           setClipboardImage(blob)
           setClipboardImageUrl(imageUrl)
           setDroppedFile(null)
-          setValue(`clipboard-${new Date().toISOString().slice(0, 10)}.png`)
+          setValue(clipboardImageName())
         }
         return
       }

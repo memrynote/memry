@@ -29,6 +29,11 @@ import { isDescendantOrSelf } from '@/components/notes-tree-utils'
 import { notesService } from '@/services/notes-service'
 import { useAISettingsContext } from '@/contexts/ai-settings-context'
 import { useT } from '@memry/i18n/renderer'
+import { createLogger } from '@/lib/logger'
+import { extractErrorMessage } from '@/lib/ipc-error'
+import { toast } from 'sonner'
+
+const log = createLogger('Component:MoveToFolderDialog')
 
 // ============================================================================
 // Types
@@ -284,19 +289,27 @@ function MoveToFolderDialogSession({
   const handleCreateAndMove = useCallback(async (): Promise<void> => {
     if (!canCreateFolder) return
 
+    const path = searchQuery.trim()
     setIsMoving(true)
     try {
       // Create the folder first
-      const result = await notesService.createFolder(searchQuery.trim())
-      if (result.success) {
-        onMove(searchQuery.trim())
-        onOpenChange(false)
+      const result = await notesService.createFolder(path)
+      if (!result.success) {
+        const error = 'error' in result ? result.error : undefined
+        log.error('Failed to create folder for move', { path, error })
+        toast.error(extractErrorMessage(error, tPhaseF('phaseI.errors.failedToCreateFolder')))
+        return
       }
+      onMove(path)
+      onOpenChange(false)
+    } catch (error) {
+      log.error('Failed to create folder for move', { path, error })
+      toast.error(extractErrorMessage(error, tPhaseF('phaseI.errors.failedToCreateFolder')))
     } finally {
       setIsMoving(false)
     }
     // oxlint-disable-next-line react/memo-dependencies -- false positive: onMove/onOpenChange/searchQuery are read inside the callback
-  }, [canCreateFolder, searchQuery, onMove, onOpenChange])
+  }, [canCreateFolder, searchQuery, onMove, onOpenChange, tPhaseF])
 
   // Handle keyboard navigation
   const handleKeyDown = useCallback(

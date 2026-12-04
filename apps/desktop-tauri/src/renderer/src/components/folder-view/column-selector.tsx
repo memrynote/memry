@@ -38,6 +38,9 @@ import {
 } from '@/components/ui/select'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
+import { createLogger } from '@/lib/logger'
+import { extractErrorMessage } from '@/lib/ipc-error'
+import { toast } from 'sonner'
 import { getColumnIcon } from './column-icons'
 import { FormulaEditorModal } from './formula-editor-modal'
 import { getSummaryTypesForColumn, getSummaryTypeLabel } from '@/lib/summary-evaluator'
@@ -123,6 +126,8 @@ const DEFAULT_WIDTHS: Record<string, number> = {
 const DEFAULT_PROPERTY_WIDTH = 120
 const DEFAULT_FORMULA_WIDTH = 120
 
+const log = createLogger('Component:ColumnSelector')
+
 const EMPTY_FORMULAS: FormulaInfo[] = []
 const EMPTY_SUMMARIES: Record<string, SummaryConfig> = {}
 
@@ -154,6 +159,7 @@ export function ColumnSelector({
 }: ColumnSelectorProps): React.JSX.Element {
   const { t: tPhaseF } = useT('notes')
   const { t } = useT('common')
+  const { t: tErrors } = useT('errors')
   const [isOpen, setIsOpen] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
 
@@ -305,17 +311,22 @@ export function ColumnSelector({
 
   // Handle formula delete confirmation
   const handleConfirmDelete = useCallback(async () => {
-    if (formulaToDelete) {
-      // Remove from columns if visible
-      const formulaColumnId = `formula.${formulaToDelete}`
-      if (isColumnVisible(formulaColumnId)) {
-        onColumnsChange(columns.filter((col) => col.id !== formulaColumnId))
-      }
-      // Delete the formula
+    if (!formulaToDelete) return
+    // Delete first: hiding the column before a failed delete would drop a column whose
+    // formula is still in .folder.md.
+    try {
       await onFormulaDelete?.(formulaToDelete)
-      setFormulaToDelete(null)
+    } catch (err) {
+      log.error('Failed to delete formula', { name: formulaToDelete, err })
+      toast.error(extractErrorMessage(err, tErrors('generic.operationFailed')))
+      return
     }
-  }, [formulaToDelete, isColumnVisible, columns, onColumnsChange, onFormulaDelete])
+    const formulaColumnId = `formula.${formulaToDelete}`
+    if (isColumnVisible(formulaColumnId)) {
+      onColumnsChange(columns.filter((col) => col.id !== formulaColumnId))
+    }
+    setFormulaToDelete(null)
+  }, [formulaToDelete, isColumnVisible, columns, onColumnsChange, onFormulaDelete, tErrors])
 
   // Existing formula names for validation
   const existingFormulaNames = useMemo(() => formulas.map((f) => f.id), [formulas])
@@ -504,7 +515,11 @@ export function ColumnSelector({
               {tPhaseF('phaseF.componentsFolderViewColumnSelector.cancel')}
             </AlertDialogCancel>
             <AlertDialogAction
-              onClick={() => void handleConfirmDelete()}
+              onClick={(event) => {
+                // The dialog closes once the delete went through; a failed delete keeps it open.
+                event.preventDefault()
+                void handleConfirmDelete()
+              }}
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
             >
               {tPhaseF('phaseF.componentsFolderViewColumnSelector.delete')}
