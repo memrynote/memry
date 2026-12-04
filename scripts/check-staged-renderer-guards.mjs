@@ -3,6 +3,8 @@
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 
+import { isMain } from './release/is-main.mjs'
+
 const rendererSourcePattern = /^apps\/desktop(?:-tauri)?\/src\/renderer\/src\/.*\.[cm]?[jt]sx?$/
 // Step 09 (#3526) owns forwarding renderer logs to Rust; until then the logger wraps console.
 const ignoredPathPattern = /^apps\/desktop-tauri\/src\/renderer\/src\/lib\/logger\.ts$/
@@ -316,6 +318,6 @@ function runCli() {
   process.exit(1)
 }
 
-if (process.argv[1]?.endsWith('/check-staged-renderer-guards.mjs')) {
+if (isMain(import.meta)) {
   runCli()
 }
