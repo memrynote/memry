@@ -6,6 +6,7 @@
 //! | ------------------------------------------------------- | -------------------------------------- |
 //! | each live source once, never the target                 | one card per source, no self link      |
 //! | a deleted source with stale index rows reaches no reader | the index may lag, the answer may not |
+//! | a relation or a portal is a reference, not a mention    | `getIncomingReferences` excludes them  |
 //! | titles, aliases, paths and days resolve with their rows  | `resolveLinkTargets`                  |
 //! | a target's heading and block reference                  | `resolveWikiTarget`                    |
 //! | the Search surface reads the same                       | the API wrappers                       |
@@ -200,6 +201,63 @@ fn a_deleted_source_with_stale_index_rows_reaches_no_reader() {
     assert_eq!(incoming_ids(&data, &index, "n1"), ["n2"]);
     assert_eq!(backlinks(&data), ["n2"]);
     assert_eq!(mentions(&data), ["n4"]);
+}
+
+fn relation(index: &Connection, source: &str, kind: &str, target: &str) {
+    index
+        .execute(
+            "INSERT INTO property_refs (source_id, name, target_type, target_id) \
+             VALUES (?1, 'related', ?2, ?3)",
+            params![source, kind, target],
+        )
+        .expect("property ref");
+}
+
+fn portal(index: &Connection, host: &str, source: &str) {
+    index
+        .execute(
+            "INSERT INTO portal_refs (host_note_id, ordinal, source_note_id, kind) \
+             VALUES (?1, 0, ?2, 'note')",
+            params![host, source],
+        )
+        .expect("portal ref");
+}
+
+fn mention_ids(data: &Connection, index: &Connection, target: &str) -> Vec<String> {
+    link_reads::mention_sources(data, index, target)
+        .expect("mention sources")
+        .expect("a live target")
+        .sources
+        .into_iter()
+        .map(|source| source.source_id)
+        .collect()
+}
+
+#[test]
+fn a_note_relating_to_or_embedding_the_target_is_no_mention_source() {
+    let (data, index) = dbs();
+    note(&data, "n1", "Plan", None, "markdown");
+    day(&data, "2026-01-02", None);
+    for (id, title) in [
+        ("n2", "Related"),
+        ("n3", "Host"),
+        ("n4", "Plain"),
+        ("n5", "Daily"),
+    ] {
+        note(&data, id, title, None, "markdown");
+        text(&index, id, "the plan for 2026-01-02");
+    }
+    relation(&index, "n2", "note", "n1");
+    portal(&index, "n3", "n1");
+    relation(&index, "n5", "journal", "2026-01-02");
+
+    // Electron's `getIncomingReferences` names n2 (property) and n3 (portal) for the note,
+    // and n5 (property naming the date) for the day.
+    assert_eq!(mention_ids(&data, &index, "n1"), ["n5", "n4"]);
+    assert_eq!(
+        mention_ids(&data, &index, "j2026-01-02"),
+        ["n3", "n4", "n2"]
+    );
 }
 
 /// A vault with each kind of name: a markdown note in a folder with a file row, a note with

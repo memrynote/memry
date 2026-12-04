@@ -135,10 +135,11 @@ A collapsible section under the title for **structured** metadata. Properties ar
 | ------------ | ----------------------------------------------------------- | ----------------------------- |
 | Text         | Free-form short strings                                     | "Author"                      |
 | Number       | Numeric values                                              | "Pages"                       |
-| Date         | Dates and date ranges                                       | "Started", "Due"              |
+| Date         | A single date                                               | "Started", "Due"              |
 | Select       | One value from a defined set                                | "Status: Draft / Live"        |
 | Multi-select | Many values from a defined set                              | "Topics: Coding, Health"      |
 | Checkbox     | Boolean                                                     | "Archived"                    |
+| URL          | Web addresses, opened as links                              | "Website"                     |
 | Status       | Workflow stage with color                                   | "Todo / In progress / Done"   |
 | Relation     | Links to notes, tasks, events, canvases, or journal entries | "Related to: Project Kickoff" |
 | Project      | Link to one or more projects                                | "Project: Website Redesign"   |

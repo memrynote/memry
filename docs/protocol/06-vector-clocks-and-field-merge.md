@@ -90,7 +90,7 @@ order is irrelevant to the sum.
 8. `merged[f] = winner` **even when the winner is `undefined`**; the caller's
    spread then leaves that column untouched
    (`crates/memry-core/src/sync/field_merge.rs:168-171`,
-   `crates/memry-core/src/domain/task_merge.rs:200-211`).
+   `crates/memry-core/src/domain/task_merge.rs:207-218`).
 
 Three things a second implementation must get exactly right:
 
@@ -119,8 +119,28 @@ Three things a second implementation must get exactly right:
 
 **Remote wins on `equal` here too.** On the apply path the remote's field clocks
 are stored verbatim
-(`crates/memry-core/src/domain/task_merge.rs:302-308`,
+(`crates/memry-core/src/domain/task_merge.rs:366-372`,
 `crates/memry-core/src/storage/repositories/sync_items.rs:491`, `:508`).
+
+**Exception (Rust core): a `task` whose delete is still queued and whose row
+is absent or not tombstoned.** A repair of a damaged `data.db` salvages the
+outbox and can lose the `sync_items` row, which leaves a queued `delete` with
+no local clock. The first row would then apply the server's live copy and bring
+back the task the user deleted. Instead, when the inbound `task` record is
+live, no tombstoned local row exists, and a `delete` for the item is queued,
+the core stores the remote and tombstones it in one transaction, ticked for
+this device's clock id, as a local delete tombstones a row
+(`crates/memry-core/src/domain/task_merge.rs:308-333`, called at `:183`). A
+local row that is not tombstoned counts as absent: a local delete tombstones
+its row before it queues, so only an earlier pull over the lost row leaves one
+(a copy stored corrupt or metadata-only, or applied by a pull with no clock
+device). The queued delete then pushes a tombstone whose clock is `after` the
+server's, so §6.5.2 P1 accepts it. A pull with no clock device takes the first
+row. A `project` takes the first row too (`:317`, and no clock device is passed at
+`crates/memry-core/src/domain/projects/mod.rs:359-361`): its delete would reach
+a server that still holds a task moved out of the project before the repair
+lost the move, and orphan repair cascades a project's tombstone to its tasks
+(`crates/memry-core/src/sync/hardening/orphans.rs:63`).
 
 ### 6.3.2 Worked examples
 
@@ -206,7 +226,7 @@ order and number formatting.
 | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | winner rules 1 and 2 (`:129-132`) | do not read `differ`; unaffected                                                                                                                                                                                                            |
 | winner rule 3 (`:136`)            | for an order-only difference both sides hold the same value, so only the stored serialisation changes: remote's key order persists instead of local's. **No semantic change.**                                                              |
-| the conflict flag (`:141`)        | stops firing for such pairs, so there are fewer `'conflict'` returns (`crates/memry-core/src/domain/task_merge.rs:227-230`) and fewer `superseded` activity rows. **This is the only user-visible effect, and it removes false positives.** |
+| the conflict flag (`:141`)        | stops firing for such pairs, so there are fewer `'conflict'` returns (`crates/memry-core/src/domain/task_merge.rs:234-237`) and fewer `superseded` activity rows. **This is the only user-visible effect, and it removes false positives.** |
 | the wire                          | nothing changes; the clock union is untouched                                                                                                                                                                                               |
 
 **Disposition of Q06.3: answered and implemented (canonical comparison, #2185).**
@@ -249,6 +269,30 @@ and a client that breaks any of them reintroduces divergence.**
   (`crates/memry-core/src/storage/repositories/sync_items.rs:368-383`).
   Electron does the same through `resolvePushPayload` → `buildPushPayload`,
   which spreads the current task or project row.
+  **Exception (Rust core): a queued `task` delete whose row is absent or not
+  tombstoned at send time** (the repair of §6.3.1's exception). There is no
+  tombstone to build the delete from, and a delete sealed from a live row is
+  refused by the sealer or acked by the server as a replay, which drops it. So
+  the wave pulls the id through `POST /sync/pull`
+  (`crates/memry-core/src/sync/push/tombstone_intent.rs:52-86`, from
+  `crates/memry-core/src/sync/push.rs:451` for an absent row and
+  `crates/memry-core/src/sync/push/gate.rs:33-35` for one that is not
+  tombstoned, after the unknown-signer hold). When the apply leaves a
+  tombstone, the next iteration builds the delete from it
+  (`tombstone_intent.rs:73`). The hold lasts across waves until then: each
+  wave pulls the id again. The delete retires only when no row is left and the
+  server proved it holds no copy (`:74`, `:94-104`): its pull envelope names
+  nothing for the id, or names it only in a purged tombstone marker, the
+  server's word that it deleted the item (chapter 05 §5.12.3), and refuses no
+  item as corrupt or quarantined. Every other outcome holds it in the outbox
+  under the retry backoff and logs the hold (`:60-62`, `:66`, `:77-84`,
+  `:108-120`; backoff `crates/memry-core/src/sync/push/answer.rs:53-56`): no
+  by-id pull wired, a failed pull, an answer that is not a pull envelope, a
+  corrupt or quarantined item, an id listed in `blobMissing` (a live row whose
+  payload the server lost, never a delete, chapter 05 §5.12.4; counted at
+  `crates/memry-core/src/sync/pull/shared_apply.rs:82`, `:243-252`), or a
+  pulled copy that is not deleted. A queued key of any other type or op whose
+  row is absent retires (`tombstone_intent.rs:57-58`).
 - **P3 — a merge apply re-queues the merged row, and the union clock makes that
   push dominate the server's row.** Electron's task handler itself stores the
   union clock and enqueues nothing (union from
@@ -346,7 +390,7 @@ valsDiffer` test at `:114` nested under the `else` of `:102`/`:104`).
 **A concurrent pair with unequal totals is resolved by the larger total and is
 not a conflict: an edit is lost with nothing surfaced to the user.**
 `hadConflicts` stays false, the handler returns `'applied'` rather than
-`'conflict'` (`crates/memry-core/src/domain/task_merge.rs:227-230`),
+`'conflict'` (`crates/memry-core/src/domain/task_merge.rs:234-237`),
 and no `superseded` activity row is written
 (`crates/memry-core/src/domain/task_activity/superseded.rs:170` iterates
 the conflict set). Pinned by
@@ -620,7 +664,7 @@ payload carries with the union of the local list and the remote list
    the local list and push the shorter list with its next edit. The core copies
    the local value into the remote payload before it stores the row
    (`crates/memry-core/src/domain/task_merge/carried.rs:244-296`, called at
-   `crates/memry-core/src/domain/task_merge.rs:181`).
+   `crates/memry-core/src/domain/task_merge.rs:188`).
    A tombstone, a remote that will not parse, and a deleted or corrupt local
    row keep nothing.
 
@@ -645,7 +689,7 @@ remote payload carries with the remote's array, and MUST keep each array that
 the remote omits at its local value. Electron runs `if (data.statuses)` and
 `if (data.links)` after the field merge of the concurrent branch and after the
 apply branch alike, and the core passes the two arrays to both of its branches
-(`crates/memry-core/src/domain/task_merge.rs:180-183`, `:212-219`):
+(`crates/memry-core/src/domain/task_merge.rs:187-190`, `:219-226`):
 
 1. **Concurrent branch.** The remote's array wins whole. The arrays are not
    unioned and not merged entry by entry: `reconcileStatuses` deletes every
@@ -988,8 +1032,10 @@ keeps the local value on an absent winner, the tick does not yet carry the
 removal to a peer; it is still required, so the clearing device's clock is
 ahead when removal ships.
 
-**A write MUST tick the writing device's registered id, never a shared
-constant** (`packages/sync-client/src/settings-sync.ts:76`, `:87`). Desktop
+**A write MUST tick the writing device's own id (chapter 01 §1.5), never a
+shared constant.** The core ticks the locally derived id
+(`crates/memry-core/src/domain/app_settings/mod.rs:136-140`, `:223`, `:232`);
+the Electron desktop ticks its server-assigned id. Desktop
 builds before #2287 ticked the literal key `local` on every device, so two
 concurrent edits compared `equal` and the pull took the remote with no merge.
 Stored `local` components stay where they are and are never rebound the way

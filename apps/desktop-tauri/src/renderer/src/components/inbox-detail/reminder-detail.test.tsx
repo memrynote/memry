@@ -1,9 +1,12 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { FALLBACK_LOCALE } from '@memry/i18n/shared'
 
 import { ReminderDetail } from './reminder-detail'
+import { setActiveLocale } from '@/lib/active-locale'
 
 const mocks = vi.hoisted(() => ({
+  t: vi.fn((key: string) => key),
   openTab: vi.fn(),
   markViewed: vi.fn(() => Promise.resolve()),
   archive: vi.fn(() => Promise.resolve({ success: true })),
@@ -16,7 +19,7 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock('@memry/i18n/renderer', () => ({
-  useT: () => ({ t: (key: string) => key })
+  useT: () => ({ t: mocks.t })
 }))
 
 vi.mock('sonner', () => ({
@@ -213,5 +216,39 @@ describe('ReminderDetail snooze', () => {
 
     await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith('ipc down'))
     expect(mocks.invalidateQueries).not.toHaveBeenCalled()
+  })
+})
+
+describe('ReminderDetail dates', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  afterEach(() => {
+    setActiveLocale(FALLBACK_LOCALE)
+  })
+
+  it('formats the trigger time in the app language, not the OS locale', () => {
+    setActiveLocale('tr')
+    const decemberItem = {
+      ...taskItem,
+      metadata: { ...taskItem.metadata, remindAt: '2026-12-10T09:00:00.000Z' }
+    }
+    const { container } = render(<ReminderDetail item={decemberItem as never} />)
+
+    expect(container.textContent).toContain('Ara')
+    expect(container.textContent).not.toContain('Dec')
+  })
+
+  it('formats the journal source date in the app language, not the OS locale', () => {
+    setActiveLocale('tr')
+    render(<ReminderDetail item={journalItem('2026-12-10') as never} />)
+
+    expect(mocks.t).toHaveBeenCalledWith('reminder.journalTitle', {
+      date: expect.stringContaining('Ara')
+    })
+    expect(mocks.t).not.toHaveBeenCalledWith('reminder.journalTitle', {
+      date: expect.stringContaining('Dec')
+    })
   })
 })

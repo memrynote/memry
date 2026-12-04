@@ -48,6 +48,9 @@ export interface SnoozePickerProps {
   variant?: 'default' | 'secondary' | 'ghost' | 'outline'
   /** Additional class names for the trigger */
   className?: string
+  /** Open state, for a caller that opens the menu without the trigger (a shortcut) */
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
 }
 
 // ============================================================================
@@ -80,25 +83,38 @@ export function SnoozePicker({
   disabled = false,
   size = 'icon',
   variant = 'ghost',
-  className
+  className,
+  open,
+  onOpenChange
 }: SnoozePickerProps) {
   const { t: tPhaseF } = useT('inbox')
   const {
     settings: { clockFormat }
   } = useGeneralSettings()
-  const [isOpen, setIsOpen] = React.useState(false)
+  const [uncontrolledOpen, setUncontrolledOpen] = React.useState(false)
   const [showCustomDialog, setShowCustomDialog] = React.useState(false)
+  // The picker stays open, as reported through onOpenChange, until the custom
+  // dialog closes: the inbox's bulk keys check it to stay off behind the dialog.
+  const isOpen = (open ?? uncontrolledOpen) && !showCustomDialog
+  const setIsOpen = (next: boolean): void => {
+    setUncontrolledOpen(next)
+    onOpenChange?.(next)
+  }
+  const openCustomDialog = (): void => {
+    setUncontrolledOpen(false)
+    setShowCustomDialog(true)
+    onOpenChange?.(true)
+  }
+  const closeCustomDialog = (): void => {
+    setShowCustomDialog(false)
+    onOpenChange?.(false)
+  }
 
   // Handle preset selection
   const handlePresetSelect = (preset: (typeof snoozePresets)[0]) => {
     const snoozeTime = preset.getTime()
     onSnooze(snoozeTime.toISOString())
     setIsOpen(false)
-  }
-
-  // Reset dropdown state when closing
-  const handleOpenChange = (open: boolean) => {
-    setIsOpen(open)
   }
 
   // Default trigger
@@ -119,7 +135,7 @@ export function SnoozePicker({
 
   return (
     <>
-      <DropdownMenu open={isOpen} onOpenChange={handleOpenChange}>
+      <DropdownMenu open={isOpen} onOpenChange={setIsOpen}>
         <DropdownMenuTrigger asChild>{trigger || defaultTrigger}</DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-56" onClick={(e) => e.stopPropagation()}>
           {/* Preset Options */}
@@ -146,9 +162,11 @@ export function SnoozePicker({
 
           {/* Custom Date/Time Option - Opens Dialog */}
           <DropdownMenuItem
-            onClick={() => {
-              setIsOpen(false)
-              setShowCustomDialog(true)
+            onSelect={(event) => {
+              // Radix closes the menu after a select and reports onOpenChange(false);
+              // the dialog takes over as the open overlay instead.
+              event.preventDefault()
+              openCustomDialog()
             }}
             className="flex items-center gap-2"
           >
@@ -164,7 +182,7 @@ export function SnoozePicker({
         <div
           className="fixed inset-0 z-[9999] bg-black/50 pointer-events-auto"
           aria-hidden="true"
-          onClick={() => setShowCustomDialog(false)}
+          onClick={closeCustomDialog}
           onPointerDown={(e) => e.stopPropagation()}
           onMouseDown={(e) => e.stopPropagation()}
         />
@@ -174,7 +192,7 @@ export function SnoozePicker({
       {showCustomDialog ? (
         <SnoozeCustomDialog
           key="custom-snooze-dialog"
-          onClose={() => setShowCustomDialog(false)}
+          onClose={closeCustomDialog}
           onSnooze={onSnooze}
           clockFormat={clockFormat}
         />

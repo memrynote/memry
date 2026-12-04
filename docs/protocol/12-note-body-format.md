@@ -126,7 +126,7 @@ BlockNote trims it, so ` `  ` x `is the language `` ``` x ``, with or without a 
 code-span mask leaves such a line alone,`packages/editor-schema/src/inline/cell-code-spans.ts:50`, `:188`). No backtick fence can
 hold a language with a backtick, so write-back spells such a block with a tilde fence, longer than any
 run of tildes in the code, and a space before a language that opens with a tilde
-(`packages/shared/src/code-fence-language.ts:24`, `:46`, called from `apps/desktop/src/main/sync/blocknote-converter.ts`and`apps/desktop/src/renderer/src/components/note/content-area/markdown-utils.ts` `serializeBlocks`;
+(`packages/shared/src/code-fence-language.ts:24`, `:46`, called from the Electron desktop's converters;
 the Rust converter's `crates/memry-core/src/markdown/shared/code_fence_language.rs:25`, `:54`, called from
 `crates/memry-core/src/markdown/convert/serialize.rs:35`, `:43`); a reader
 takes the tilde fence as it takes any other.
@@ -231,7 +231,7 @@ takes the tilde fence as it takes any other.
   (`crates/memry-core/src/crdt/markdown_seed/links.rs:34`,
   `crates/memry-core/src/crdt/markdown_seed/inline.rs:188`, `:285`). Seed, write, seed builds the
   document the first seed built, and the second write the bytes of the first
-  (`apps/desktop/src/main/sync/writeback-fixed-point.test.ts`).
+  (`crates/memry-core/tests/markdown_proptest.rs:188`).
 - **A `<!--` comment is not built.** It keeps the block-level fallback above, and a `<!--`
   comment that spans lines sends every line to it, because desktop reads the lines around it
   as one word (`crates/memry-core/src/crdt/markdown_seed/comments.rs:310`).
@@ -268,7 +268,7 @@ takes the tilde fence as it takes any other.
   (`packages/shared/src/stale-mask-tokens.ts:106`,
   `crates/memry-core/src/markdown/shared/stale_mask_tokens.rs:117`,
   `crates/memry-core/src/markdown/convert/canonical.rs:151`,
-  `apps/desktop/src/main/sync/stale-mask-tokens.test.ts`,
+  `crates/memry-core/tests/markdown_stale_mask_tokens.rs`,
   `packages/editor-schema/src/stale-mask-tokens.test.ts`).
 - **A `((date:…))` or `((mention:…))` token is its node, as desktop's seed makes it (§12.1.1.1,
   §12.1.1.2).** Desktop hides each token outside a fence behind a placeholder before the parse,
@@ -458,7 +458,7 @@ takes the tilde fence as it takes any other.
   `packages/editor-schema/src/inline/html-nesting.ts:229`;
   `crates/memry-core/src/crdt/markdown_seed/raw_html.rs:124`, `:219`;
   `crates/memry-core/src/crdt/markdown_seed/html_nesting.rs:228`;
-  `apps/desktop/src/main/sync/blocknote-converter.old-run-bytes.test.ts`). A tag whose characters a mark boundary cuts
+  `crates/memry-core/tests/markdown_seed_vectors.rs:262-270`). A tag whose characters a mark boundary cuts
   through (`<kq a="` in plain text, `*` in bold, `">` in plain text) is written whole, with no
   mark on the characters inside it, since the reader keeps what is in a tag as text and the
   delimiters would become characters of the tag; the marks outside it stay. The core builds no
@@ -502,8 +502,7 @@ takes the tilde fence as it takes any other.
   `packages/editor-schema/src/parse-markdown.ts:416`;
   `crates/memry-core/src/crdt/markdown_seed/toggles.rs:250`,
   `crates/memry-core/tests/markdown_seed_vectors.rs:55-67`,
-  `crates/memry-core/tests/markdown_seed_details_lines.rs`,
-  `apps/desktop/src/main/sync/details-line-roundtrip.test.ts`).
+  `crates/memry-core/tests/markdown_seed_details_lines.rs`).
 - **A block nesting marker, or a run indented under a list item, keeps the whole source
   literal.** A `<!-- memry:block-nesting-level=N -->` line sets the nesting level of the text
   after it, and keeps that level for the text before the next marker, and a lossless parse reads
@@ -600,9 +599,14 @@ markdown parse and export.
   (`crates/memry-core/src/markdown/convert/note_body.rs:136`). Before it does, it carries each
   `criticMarkupMarks` element through the edits made since the file was written: it diffs the
   file's text against the doc's and maps the mark's offsets through the diff
-  (`crates/memry-core/src/markdown/convert/note_body.rs:196-205`). The device whose edit the pass
-  wrote puts the moved offsets back into the doc once the file holds them
-  (`apps/desktop/src/main/sync/crdt-writeback.ts:790`, `:847`).
+  (`crates/memry-core/src/markdown/convert/note_body.rs:196-205`). **Writing the moved offsets
+  back into the doc is optional, and the core does not**: its writer never writes a change of
+  offsets alone (`crates/memry-core/src/markdown/convert/roots.rs:327-340`). Doc offsets are a
+  hint. A reader re-places each mark by the file diff, then by the doc's range, then by a text
+  match of its words (`crates/memry-core/src/markdown/convert/note_body.rs:150-168`). For the
+  text match the core takes the first free copy of the words (`:279`), a known defect; the
+  Electron desktop takes the copy nearest the stored offset, and writes moved offsets back after
+  a local edit.
 
 The renderer and main build their block and inline specs from one factory (§12.1), so the block
 grammar of §12.6 and §12.7 is the same in both. **The out-of-band layer of §12.8 runs only on
@@ -911,13 +915,13 @@ and no build ever read back is not a loss: `RETIRED_MARK_ATTRS`
 declared these through `@tiptap/extension-link` 3.19. Every link those releases wrote carries
 `target` and `rel`, and no file ever held them, because the release turned a link mark into
 `{ type: "link", href, content }` before it wrote markdown. The list is derived from each release's
-real `pmSchema`, which `apps/desktop/scripts/markdown-oracle/blocknote-history.mts` dumps when it
+real `pmSchema`, which the Electron desktop's markdown oracle (`blocknote-history.mts`) dumps when it
 runs in a worktree at the release tag, and is checked against it in both directions
 (`crates/memry-core/tests/markdown_yxml_vectors.rs:198`). A mark that this schema does not have at
 all, such as the 0.47.1 AI suggestion marks, is content and stays lost.
 
 The proof is the `markdown-convert` class in `packages/contracts/test-vectors/markdown-convert/`,
-generated by running the TypeScript in place (`apps/desktop/scripts/markdown-oracle/`) and
+generated by running the TypeScript in place (the Electron desktop's markdown oracle) and
 reproduced by `crates/memry-core/tests/markdown_*_vectors.rs`:
 
 | File                                                                              | Pins                                                                                                                                                                                                                   | Owner section         |
@@ -970,18 +974,23 @@ verbatim when unedited (`crates/memry-core/src/markdown/frontmatter/note.rs:285-
 
 **Three carve-outs a client MUST know:**
 
-- **Carve-out A — a non-desktop client's markdown does reach disk on create.** A note record
-  push carries `content` only on `create`
-  (`apps/desktop/src/main/sync/note-file-fields.ts:38`). The core puts
-  the caller's `content` into the create payload unchanged
-  (`crates/memry-core/src/domain/notes/mod.rs:264`), and a note made from a template carries the
-  template's `content` the same way, after `{{title}}` substitution
-  (`crates/memry-core/src/domain/templates.rs:145`).
-  Desktop writes a new remote note's file as `serializeNote(frontmatter, data.content)`
-  (`apps/desktop/src/main/sync/item-handlers/note-handler.ts:800-815`). **So "a client that
-  cannot serialise markdown cannot write a vault file" is false as stated: the invariant is
-  scoped to _existing_ notes, and the create-time `content` path is the exception.** A duplicate
-  is not part of it. The core sends `content: ''` and copies the document
+- **Carve-out A — a non-desktop client's markdown does reach disk on create.** The Electron
+  desktop pushes `content` only on `create`. The core puts the caller's `content` into the
+  create payload unchanged (`crates/memry-core/src/domain/notes/mod.rs:265-268`), and a note
+  made from a template carries the template's `content` the same way, after `{{title}}`
+  substitution (`crates/memry-core/src/domain/templates.rs:145`). Later edits merge into the
+  stored payload (`crates/memry-core/src/storage/repositories/sync_items.rs:290-291`), and a push
+  sends the stored payload (`:370-385`), so the core re-sends the create-time `content` on
+  updates. **A sender MAY re-send create-time `content` on updates. A receiver MUST ignore
+  `content` for a note it already holds, and MAY use it as a best-effort initial body for a note
+  it does not hold. The CRDT doc is authoritative.** The Electron desktop writes a new remote
+  note's file from `content`. **The core never writes a file from `content`**: it builds a new
+  file from the record's frontmatter (`crates/memry-desktop/src/vault/writeback/unfiled.rs:172-185`)
+  and the document's body, and writes nothing until the body is pulled
+  (`crates/memry-desktop/src/vault/writeback/pass.rs:472-505`). **So "a client that cannot serialise markdown cannot write a vault file" is
+  false as stated for the Electron desktop: the invariant is scoped to _existing_ notes, and the
+  create-time `content` path is the exception.** A duplicate is not part of it. The core sends
+  `content: ''` and copies the document
   (`crates/memry-core/src/domain/notes/duplicate.rs:59-61`, `:66`).
 - **Carve-out B — a tag or property edit regenerates frontmatter**
   (`crates/memry-desktop/src/vault/writeback/place.rs:332-335`,
@@ -991,7 +1000,7 @@ verbatim when unedited (`crates/memry-core/src/markdown/frontmatter/note.rs:285-
   suggestions is **never** byte-identical after any write-back, on any client.
 
 **Core obligation.** The `content` a client puts in a create record becomes vault bytes
-verbatim on desktop. Prefer sending `content: ''` on create unless seeding from a template, and
+verbatim on the Electron desktop. Prefer sending `content: ''` on create unless seeding from a template, and
 prefer copying the document on duplicate, as the core does
 (`crates/memry-core/src/domain/notes/duplicate.rs:59-61`).
 
@@ -1088,12 +1097,18 @@ defaults are `sortKeys: false`, `lineWidth: 80`, `noCompatMode: false`.
 
 Per path:
 
-| Path              | Behaviour                                                                                                                                                                                                                                                                                                                                                                                                  |
-| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| CRDT write-back   | `{ ...existing }`, and `merged.tags = yjsTags` only when there is no file yet (`crates/memry-desktop/src/vault/writeback/pass.rs:550-563`, `crates/memry-desktop/src/vault/writeback/unfiled.rs:172`) — existing keys hold position and an existing file keeps its own `tags:`. Journal `{ ...existing, date }` (`crates/memry-desktop/src/vault/writeback/pass.rs:552-559`) still takes a non-empty array |
-| remote tags       | assignment or `delete` in place (`crates/memry-desktop/src/vault/writeback/place.rs:332-335`, `:378-385`)                                                                                                                                                                                                                                                                                                  |
-| remote properties | `replacePropertiesOnRoot` normalises, deletes every property key, then re-adds them in the **record's** order (`apps/desktop/src/main/vault/frontmatter.ts:446-466`, `:470-481`, `:503-512`). **Editing one property moves every property to the end of the block.**                                                                                                                                       |
-| new file          | `serializeNote` → `normalizePropertiesToRoot` → `writeMarkdownNote` (`crates/memry-desktop/src/notes/frontmatter.rs:71-83`, `crates/memry-core/src/markdown/frontmatter/note.rs:355-370`); a remote create builds `{tags?, aliases?, properties?}` in that literal order (`apps/desktop/src/main/sync/item-handlers/note-handler.ts:805-811`)                                                              |
+| Path              | Behaviour                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| CRDT write-back   | `{ ...existing }`, and `merged.tags = yjsTags` only when there is no file yet (`crates/memry-desktop/src/vault/writeback/pass.rs:550-563`, `crates/memry-desktop/src/vault/writeback/unfiled.rs:172`) — existing keys hold position and an existing file keeps its own `tags:`. Journal `{ ...existing, date }` (`crates/memry-desktop/src/vault/writeback/pass.rs:552-559`) still takes a non-empty array                     |
+| remote tags       | assignment or `delete` in place (`crates/memry-desktop/src/vault/writeback/place.rs:332-335`, `:378-385`)                                                                                                                                                                                                                                                                                                                      |
+| remote properties | the core patches the block in place: a changed or new property is set, so an existing key keeps its position and a new one is appended, and a property the record no longer has is removed (`crates/memry-desktop/src/vault/writeback/place.rs:325`, `:353-374`). The Electron desktop deletes every property key and re-adds them in the record's order, so editing one property moves every property to the end of its block |
+| new file          | `tags`, then the properties in the record's order, then `aliases` (`crates/memry-desktop/src/notes/frontmatter.rs:68-83`, `crates/memry-desktop/src/vault/writeback/unfiled.rs:172-176`, `:195-200`), written by `writeMarkdownNote` (`crates/memry-core/src/markdown/frontmatter/note.rs:355-370`). The Electron desktop's remote create writes tags, aliases, properties                                                     |
+
+**Key order is a property of the local file only.** It is in no synced payload
+and no hash: a note record carries `tags`, `properties` and `aliases` as values
+(`packages/contracts/src/sync-payloads.ts:344-351`), never file bytes. So the
+two desktops may order the same keys differently, and no client depends on key
+order, or writes or pushes because of it.
 
 **Value re-spelling is part of the same loss.** `parseNote` uses js-yaml
 `safeLoad`, so `date: 2026-07-05` becomes a `Date`
@@ -1104,8 +1119,9 @@ Comments, quoting style and blank lines survive only on the verbatim path
 (`crates/memry-core/src/markdown/frontmatter/note.rs:321-323`).
 
 **The Rust core reproduces this path for desktop.** With the cargo feature
-`markdown`, `memry-core` emits and reads frontmatter byte for byte as the
-TypeScript above does (`crates/memry-core/src/markdown/frontmatter/`: the split,
+`markdown`, `memry-core` emits and reads frontmatter as the TypeScript above
+does, byte for byte for the split and serialize cases the vectors pin, but not
+in key order (above) (`crates/memry-core/src/markdown/frontmatter/`: the split,
 `parse_markdown_note`, `serialize_parsed_markdown_note`, and a js-yaml 3.15.1
 loader and dumper). The proof is `packages/contracts/test-vectors/markdown-convert/frontmatter.json`,
 generated by running the cited code in place, which the Rust tests reproduce for
@@ -1278,7 +1294,7 @@ and cleared.
 | `markdownSource`           | Map (`record: {source, htmlComments?, losslessBlocks?, literalHtml?}`) | `packages/shared/src/markdown-source.ts:194-210` via `crates/memry-core/src/markdown/convert/api.rs:116`, `crates/memry-core/src/markdown/convert/apply.rs:226`; the core: `crates/memry-core/src/markdown/convert/roots.rs:93` via `crates/memry-core/src/markdown/convert/apply.rs:93`               | `crates/memry-core/src/markdown/convert/restore.rs:143`, `:167`; the core: `crates/memry-core/src/markdown/convert/roots.rs:87` via `crates/memry-core/src/markdown/convert/restore.rs:143` | foreign-vault bytes are re-spelled to house style on the next write-back: a `git diff` across the user's file, violating FR-041's "change only the edited region" |
 | `linkReferenceDefinitions` | Array                                                                  | `packages/shared/src/link-references.ts:220` via `crates/memry-core/src/markdown/convert/apply.rs:69`                                                                                                                                                                                                  | `packages/shared/src/link-references.ts:229`, `crates/memry-core/src/markdown/convert/canonical.rs:162-163`                                                                                 | reference-link definitions are deleted and `[docs][d]` is inlined                                                                                                 |
 | `linkReferenceUsages`      | Array                                                                  | same (`packages/shared/src/link-references.ts:221`)                                                                                                                                                                                                                                                    | same (`:233`)                                                                                                                                                                               | same                                                                                                                                                              |
-| `criticMarkupMarks`        | Array                                                                  | `packages/shared/src/critic-markup/yjs.ts:80` via `crates/memry-core/src/markdown/convert/apply.rs:67`; renderer comment actions `apps/desktop-tauri/src/renderer/src/components/note/content-area/ContentArea.tsx:871-880`; write-back `apps/desktop/src/main/sync/critic-mark-anchors.ts:96`         | `crates/memry-core/src/markdown/convert/note_body.rs:104`; carve-out C (§12.2)                                                                                                              | **every suggestion and comment is deleted from the file on the next write-back, and source restoration flips back on, so the body is additionally re-spelled**    |
+| `criticMarkupMarks`        | Array                                                                  | `packages/shared/src/critic-markup/yjs.ts:80` via `crates/memry-core/src/markdown/convert/apply.rs:67`; renderer comment actions `apps/desktop-tauri/src/renderer/src/components/note/content-area/ContentArea.tsx:871-880`; write-back `crates/memry-core/src/markdown/convert/note_body.rs:104-136`  | `crates/memry-core/src/markdown/convert/note_body.rs:104`; carve-out C (§12.2)                                                                                                              | **every suggestion and comment is deleted from the file on the next write-back, and source restoration flips back on, so the body is additionally re-spelled**    |
 
 Root name constants:
 `CRITIC_MARKUP_MARKS_ARRAY = 'criticMarkupMarks'`
@@ -1315,8 +1331,9 @@ expected to be lost. **Recorded here so a port does not discover it by losing a
 user's paragraph.**
 
 Observed on desktop: an out-of-app edit to a vault markdown file is fed through
-`feedExternalEditToCrdt` → `replaceNoteBodyInCrdt`, which performs exactly this
-replace (`apps/desktop/src/main/sync/crdt-feed.ts`). Its comment calls the
+`feed_external_edit`, which performs exactly this replace
+(`crates/memry-core/src/domain/external_feed.rs:21-23`, `:191-210`). The
+Electron desktop's `replaceNoteBodyInCrdt` does the same, and its comment calls the
 operation "lossy re Yjs history", which is true and understates it: the loss is
 of concurrent _content_, not only of history. An edit typed into the editor
 takes the incremental path and is not affected.
@@ -1339,10 +1356,9 @@ The core and desktop already do this
 and **MUST NOT delete or normalise other roots as a side effect**. It **MUST NOT** write
 `criticMarkupMarks`, `linkReference*` or `markdownSource` — byte-offset marks and
 source records are desktop-derived and a client that touches them corrupts them.
-It **MAY** write `meta` and `tags` with
-`apps/desktop/src/main/sync/crdt-provider.ts:2650-2660` semantics: set-if-absent
-on create, whole-array replace on a tag edit
-(`apps/desktop/src/main/sync/crdt-feed.ts:132-139`).
+It **MAY** write `meta` and `tags` with the Electron desktop's semantics:
+set-if-absent on create, whole-array replace on a tag edit. The Rust core names
+both roots (`crates/memry-core/src/crdt/registry.rs:52-53`) and writes neither.
 
 The critic-markup reader **drops any element failing shape validation** — `id`,
 `kind`, `visibleText`, finite `start <= end`
@@ -1378,12 +1394,13 @@ two elements with one id, which Yjs orders the same on every replica.
   `crates/memry-core/src/markdown/convert/roots.rs:175-188`, `:343-356`).
   Two devices that change different marks therefore merge without duplicates,
   and a later write deletes the duplicates of an earlier concurrent edit.
-- **Desktop's update path re-places marks.** After an edit outside the app,
-  desktop's write-back moves each mark to where its text now stands and writes
-  only the marks it moved, and the renderer's comment actions write only the
-  marks they change (`apps/desktop/src/main/sync/critic-mark-anchors.ts:103`,
-  `apps/desktop/src/renderer/src/components/note/content-area/ContentArea.tsx:829`).
-  Both call `updateCriticMarkupMarksInYDoc`
+- **Writing moved offsets is optional, and offsets are a hint.** A reader
+  re-places each mark by the file diff, then by the doc's range, then by a text
+  match (§12.1.1), so a doc offset that a write-back did not move does no harm.
+  The core never writes moved offsets back into the doc
+  (`crates/memry-core/src/markdown/convert/roots.rs:327-340`). The Electron
+  desktop does, after a local edit: its write-back and its comment actions
+  call `updateCriticMarkupMarksInYDoc`
   (`packages/shared/src/critic-markup/yjs.ts:139-193`), which replaces a mark
   whose offsets alone changed, in place and keeping the keys it does not know,
   deletes later copies of an id, appends new ids, and leaves elements it cannot
@@ -1404,8 +1421,8 @@ two elements with one id, which Yjs orders the same on every replica.
   worst case, and the marks come from the user's own devices. Data safety takes
   priority over this cost.
 - **A new comment field is also written into `metadata`.** Electron builds
-  rewrite the whole array and write only the keys they know, so any other
-  top-level key is lost after they write. Every shipped build copies `metadata`
+  before `v2026-11-26` rewrite the whole array and write only the keys they
+  know, so any other top-level key is lost after they write. Every shipped build copies `metadata`
   unchanged, and the CriticMarkup serializer keeps a `metadata` part it does not
   know (`packages/shared/src/critic-markup/parser.ts:474-491`). A comment field
   added after `formatRanges` MUST therefore also be written as a `key=value` part
@@ -1418,9 +1435,9 @@ two elements with one id, which Yjs orders the same on every replica.
   (`packages/shared/src/critic-markup/parser.ts:409-419`), so a new field on
   those kinds is lost on an Electron write and on a reseed from the file.
 - **No new `kind` yet.** Every reader drops an element whose `kind` it does
-  not know. Writers that follow §12.5.1 keep that element, but shipped Electron
-  builds rewrite the whole array and delete it, so a new `kind` waits until
-  the client version floor (chapter 11) excludes those builds.
+  not know. Writers that follow §12.5.1 keep that element, but Electron builds
+  before `v2026-11-26` rewrite the whole array and delete it, so a new `kind`
+  waits until the client version floor (chapter 11) excludes those builds.
 
 The `critic.yjsWrite` cases of
 `packages/contracts/test-vectors/markdown-convert/layer-critic.json` pin this
@@ -1431,26 +1448,31 @@ merge concurrently, including a large write concurrent with another device's
 edit, large write or delete. `crates/memry-core/tests/markdown_layer_critic_vectors.rs`
 reproduces them.
 
-Shipped Electron builds do not follow these write rules. It still rewrites the
-whole array, which drops the elements and top-level keys it does not know
-and duplicates
-marks that are edited concurrently. Readers that follow §12.5.1 show one copy of
-each id, and the next write by a build that follows §12.5.1 deletes the
-duplicates.
+Electron builds before `v2026-11-26` do not follow these write rules. They
+rewrite the whole array, which drops the elements and top-level keys they do
+not know and duplicates marks that are edited concurrently. From `v2026-11-26`
+the Electron desktop writes through the per-id writer above
+(`packages/shared/src/critic-markup/yjs.ts:80-131`), as the Tauri desktop
+does. Readers that follow §12.5.1 show one copy of each id, and the next write
+by a build that follows §12.5.1 deletes the duplicates.
 
 **Offsets.** `start` and `end` index the body's text as `parseCriticMarkup` returns
 it (`packages/shared/src/critic-markup/parser.ts:163`), and `visibleText` is that
 text's `[start, end)`. A comment made across formatting holds its markers
-(`start **bold`) (`apps/desktop/src/renderer/src/components/note/review/use-critic-markup-review.ts:331-334`).
-A comment made by an older desktop build can hold the words the editor showed
-instead (`start bold`), which the file cannot place; desktop still draws it
+(`start **bold`): the desktop maps the editor selection to its source range
+and stores that slice of the text
+(`apps/desktop-tauri/src/renderer/src/components/note/review/use-critic-markup-review.ts:290-293`,
+`:307`, `selectedSourceRange` `:525`). A comment made by an older build (the
+Electron desktop before `v2026-11-26`, the Tauri desktop before #6587) can hold
+the words the editor showed instead (`start bold`), which the file cannot
+place; desktop still draws it
 (`apps/desktop-tauri/src/renderer/src/components/note/content-area/critic-markup-decorations.ts:28-36`).
 
 ### 12.5.2 The `meta` key set
 
-**Normative: two keys are defined, `title` and `date`
-(`apps/desktop/src/main/sync/crdt-provider.ts:2652-2653`, `:2673-2674`). Every
-other key is reserved and MUST be preserved.** Nothing forbids one, and §12.5's
+**Normative: two keys are defined, `title` and `date`, which the Electron
+desktop's seed and title edits write. Every other key is reserved and MUST be
+preserved.** Nothing forbids one, and §12.5's
 rule applies to map keys as it does to roots.
 
 **Undefined, do not rely on this: the two-writer case where a document's `tags`
@@ -2127,7 +2149,7 @@ in-fragment, not a root.
 
 ### 12.8.1 Rule index of the conformance corpus
 
-**Normative.** Every rule of §12.6 to §12.8 that a converter must reproduce has one row below: an identifier, the section that owns it, a note that carries the construct (positive) and a near miss that must stay the author's markdown (negative). The notes are `packages/contracts/test-vectors/markdown-convert/corpus/<id>.pos.md` and `<id>.neg.md`, and `grammar-corpus.json` holds the oracle's answer for each. A rule added to §12.6 to §12.8 gets a row here, and the verifier (`packages/contracts/src/__tests__/markdown-convert.test.ts`) fails when a row has no positive or no negative note, or a note has no row. The table is the source of the identifiers; `apps/desktop/scripts/markdown-oracle/grammar-rules.ts` writes the notes and refuses to run when its identifiers differ from these.
+**Normative.** Every rule of §12.6 to §12.8 that a converter must reproduce has one row below: an identifier, the section that owns it, a note that carries the construct (positive) and a near miss that must stay the author's markdown (negative). The notes are `packages/contracts/test-vectors/markdown-convert/corpus/<id>.pos.md` and `<id>.neg.md`, and `grammar-corpus.json` holds the oracle's answer for each. A rule added to §12.6 to §12.8 gets a row here, and the verifier (`packages/contracts/src/__tests__/markdown-convert.test.ts`) fails when a row has no positive or no negative note, or a note has no row. The table is the source of the identifiers; the Electron desktop's markdown oracle (`grammar-rules.ts`) writes the notes and refuses to run when its identifiers differ from these.
 
 | Rule                                | Section | Positive note (first 70 bytes)                                           | Negative note (first 70 bytes)                                           |
 | ----------------------------------- | ------- | ------------------------------------------------------------------------ | ------------------------------------------------------------------------ |
@@ -2396,7 +2418,7 @@ from a third-party package (`@blocknote/diagram-block`) rather than from
 `packages/editor-schema/src/blocks/configs.ts` for the main process, which
 cannot carry the package's React and ~3 MB of mermaid; the two are held equal
 by the renderer↔main parity gate
-(`apps/desktop/src/renderer/src/components/note/content-area/editor-schema.test.ts`),
+(`apps/desktop-tauri/src/renderer/src/components/note/content-area/editor-schema.test.ts`),
 which compares every block's config field by field.
 
 **On disk a diagram is a ` ```mermaid ` fence and nothing else** — no marker, no
