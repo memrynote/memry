@@ -41,7 +41,10 @@ vi.mock('./runtime-effects', () => ({
   queueEmbeddedVaultFiles: vi.fn()
 }))
 
-vi.mock('../canvas/note-owned', () => ({ removeNoteCanvases: vi.fn() }))
+vi.mock('../canvas/note-owned', () => ({
+  markNoteCanvasesForRemoval: vi.fn(),
+  removeNoteCanvases: vi.fn()
+}))
 vi.mock('../sync/crdt-feed', () => ({ replaceNoteTagsInCrdt: vi.fn() }))
 vi.mock('../sync/note-sync-state', () => ({ recordNoteCreatedHere: vi.fn() }))
 
@@ -64,7 +67,7 @@ import { isAppFolderChange } from '../vault/app-folder-changes'
 import * as noteVault from '../vault/notes'
 import * as runtimeEffects from './runtime-effects'
 import * as noteSyncState from '../sync/note-sync-state'
-import { removeNoteCanvases } from '../canvas/note-owned'
+import { markNoteCanvasesForRemoval, removeNoteCanvases } from '../canvas/note-owned'
 
 /** What `updateNote` resolves to for a write that left the header list as it was. */
 function outcome(note: Record<string, unknown>): Awaited<ReturnType<typeof noteVault.updateNote>> {
@@ -222,6 +225,10 @@ describe('notes domain adapter', () => {
     await deleteNoteCommand('note-1')
 
     expect(removeNoteCanvases).toHaveBeenCalledWith('note-1')
+    // Recorded before the note goes, so vault open resumes a cascade a crash cut short (#6703).
+    expect(vi.mocked(markNoteCanvasesForRemoval).mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(noteVault.deleteNote).mock.invocationCallOrder[0]
+    )
   })
 
   it('does not clean up project links when the note delete fails', async () => {
