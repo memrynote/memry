@@ -136,6 +136,7 @@ pub(super) async fn start(device: &Device, sync: &AttachmentSync) {
         device.transfer().await,
         &device.clock_id,
         Arc::clone(&device.session),
+        None,
     );
 }
 
@@ -545,7 +546,7 @@ async fn offline_upload_rounds_count_nothing_and_the_reconnect_uploads() {
     let sync = sync_on(&a, &on(), &network);
     let transfer = a.transfer().await;
     a.wire.clear();
-    sync.start(transfer, &a.clock_id, Arc::clone(&a.session));
+    sync.start(transfer, &a.clock_id, Arc::clone(&a.session), None);
     // Time for the start round, which runs the upload re-drive first.
     tokio::time::sleep(Duration::from_millis(500)).await;
     let rows =
@@ -689,7 +690,7 @@ async fn a_revoked_device_redrives_no_upload_and_counts_no_attempt() {
     assert!(a.session.valid_access_token().await.unwrap().is_some());
     a.wire.clear();
 
-    sync.start(transfer, &a.clock_id, Arc::clone(&a.session));
+    sync.start(transfer, &a.clock_id, Arc::clone(&a.session), None);
 
     assert_upload_round_skipped(&a).await;
 }
@@ -705,7 +706,7 @@ async fn a_device_with_no_token_redrives_no_upload_and_counts_no_attempt() {
     assert_eq!(a.session.valid_access_token().await.unwrap(), None);
     a.wire.clear();
 
-    sync.start(transfer, &a.clock_id, Arc::clone(&a.session));
+    sync.start(transfer, &a.clock_id, Arc::clone(&a.session), None);
 
     assert_upload_round_skipped(&a).await;
 }

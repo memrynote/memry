@@ -2,6 +2,8 @@
 //! live-app screenshots, chosen by `MEMRY_E2E_MIGRATION` in an e2e build with an open gate:
 //!
 //! - `done`: every phase over two vaults, then success.
+//! - `kept`: as `done`, and the report it writes keeps the second vault (`VaultStatus::Kept`),
+//!   so the completion message names it.
 //! - `fail:<check>`: fails with `<check>` after the app state and writes a report; Try again
 //!   then succeeds.
 //! - `hold:<phase>:<current>:<total>`: stops in that phase until the app quits.
@@ -16,7 +18,9 @@ use std::time::Duration;
 
 use memry_desktop::e2e::E2eGate;
 use memry_desktop::electron_import::progress::{Phase, ProgressSink, ProgressUpdate};
-use memry_desktop::electron_import::report::REPORT_FILE;
+use memry_desktop::electron_import::report::{
+    REPORT_FILE, VaultSection, VaultStatus, VerificationReport,
+};
 use memry_desktop::launch_env::LaunchEnv;
 use memry_desktop::paths::AppPaths;
 use memry_desktop::telemetry::service::Service;
@@ -29,6 +33,7 @@ const STEP: Duration = Duration::from_millis(400);
 
 enum Script {
     Done,
+    Kept,
     Fail(String),
     Hold(ProgressUpdate),
     Notice,
@@ -65,6 +70,7 @@ fn parse(value: &str) -> Option<Script> {
     let mut parts = value.split(':');
     match parts.next()? {
         "done" => Some(Script::Done),
+        "kept" => Some(Script::Kept),
         "notice" => Some(Script::Notice),
         // The whole rest: a check such as `secrets:unreadable` holds a colon.
         "fail" => Some(Script::Fail(value.split_once(':')?.1.to_owned())),
@@ -97,6 +103,28 @@ fn walk(progress: &dyn ProgressSink, steps: &[ProgressUpdate]) {
     for step in steps {
         progress.update(step.clone());
         std::thread::sleep(STEP);
+    }
+}
+
+impl Scripted {
+    fn write_kept_report(&self) {
+        let vault = |name: &str, status| {
+            VaultSection::new(&self.data_dir.join(name).to_string_lossy(), status)
+        };
+        let report = VerificationReport {
+            vaults: vec![
+                vault("Home", VaultStatus::Imported),
+                vault("Work", VaultStatus::Kept),
+            ],
+            ..VerificationReport::default()
+        };
+        let file = self.data_dir.join(REPORT_FILE);
+        let written = serde_json::to_vec(&report)
+            .map_err(std::io::Error::other)
+            .and_then(|bytes| std::fs::write(&file, bytes));
+        if let Err(error) = written {
+            tracing::warn!(scope = "Migration", "scripted report not written: {error}");
+        }
     }
 }
 
@@ -133,7 +161,7 @@ impl Backend for Scripted {
                     std::thread::park();
                 }
             }
-            Script::Done | Script::Fail(_) | Script::Notice => {
+            Script::Done | Script::Kept | Script::Fail(_) | Script::Notice => {
                 walk(
                     progress,
                     &[
@@ -143,6 +171,9 @@ impl Backend for Scripted {
                         update(Phase::Finish, 0, 0),
                     ],
                 );
+                if matches!(self.script, Script::Kept) {
+                    self.write_kept_report();
+                }
                 telemetry.record(Service::event("migration_completed", "app", "completed"));
                 Ok(())
             }

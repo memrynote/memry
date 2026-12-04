@@ -184,6 +184,7 @@ impl Env {
             version: "1.2.3".to_owned(),
             hero: None,
             filer,
+            announce: None,
             telemetry: None,
         }
     }

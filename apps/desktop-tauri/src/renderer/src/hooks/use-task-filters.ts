@@ -16,6 +16,7 @@ import {
   type SavedFilterConfig,
   type SavedFilterUpdateInput
 } from '@/services/saved-filters-service'
+import { onSyncedRecords } from '@/services/sync-service'
 
 const log = createLogger('Hook:TaskFilters')
 
@@ -425,52 +426,72 @@ export function frontendToDbConfig(
 export const useSavedFilters = (): UseSavedFiltersReturn => {
   const [savedFilters, setSavedFilters] = useState<SavedFilter[] | undefined>(undefined)
 
-  // Load saved filters from database on mount
+  // Local commands send the saved-filter events; a filter another device created, edited or
+  // deleted arrives only as a synced `filter` page, which names ids, so the list is read again.
   useEffect(() => {
     let isCancelled = false
+    let latestRead = 0
+    let readsInFlight = 0
 
     const loadFilters = async (): Promise<void> => {
+      const read = ++latestRead
+      readsInFlight += 1
       try {
         const response = await savedFiltersService.list()
-        if (!isCancelled) {
+        if (!isCancelled && read === latestRead) {
           setSavedFilters(response.savedFilters.map(dbToFrontendFilter))
         }
       } catch (error) {
         log.error('Failed to load saved filters from DB:', error)
-        // Fallback to localStorage for backwards compatibility
-        if (!isCancelled) {
-          setSavedFilters(loadSavedFilters())
+        // Fallback to localStorage for backwards compatibility, only before the first list.
+        if (!isCancelled && read === latestRead) {
+          setSavedFilters((prev) => prev ?? loadSavedFilters())
         }
+      } finally {
+        readsInFlight -= 1
       }
+    }
+
+    // A read started before a local change may miss it and would then drop it from the list.
+    const rereadIfStale = (): void => {
+      if (readsInFlight > 0) void loadFilters()
     }
 
     void loadFilters()
 
-    return () => {
-      isCancelled = true
-    }
-  }, [])
-
-  // Subscribe to saved filter events
-  useEffect(() => {
     const unsubCreated = onSavedFilterCreated((event) => {
       const frontendFilter = dbToFrontendFilter(event.savedFilter)
-      setSavedFilters((prev) => (prev ? [...prev, frontendFilter] : [frontendFilter]))
+      setSavedFilters((prev) => [
+        ...(prev ?? []).filter((f) => f.id !== frontendFilter.id),
+        frontendFilter
+      ])
+      rereadIfStale()
     })
 
     const unsubUpdated = onSavedFilterUpdated((event) => {
       const frontendFilter = dbToFrontendFilter(event.savedFilter)
       setSavedFilters((prev) => (prev ?? []).map((f) => (f.id === event.id ? frontendFilter : f)))
+      rereadIfStale()
     })
 
     const unsubDeleted = onSavedFilterDeleted((event) => {
       setSavedFilters((prev) => (prev ?? []).filter((f) => f.id !== event.id))
+      rereadIfStale()
     })
 
+    // A page sync sent before this listener went live names nobody, so it reads again then.
+    const unsubSynced = onSyncedRecords(
+      ['filter'],
+      () => void loadFilters(),
+      () => void loadFilters()
+    )
+
     return () => {
+      isCancelled = true
       unsubCreated()
       unsubUpdated()
       unsubDeleted()
+      unsubSynced()
     }
   }, [])
 

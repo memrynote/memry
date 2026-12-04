@@ -118,9 +118,12 @@
       "sourceChanged": "Poprzednia aplikacja MemryNote zmieniła swoje dane w trakcie przenoszenia. Zamknij ją, a potem spróbuj ponownie.",
       "coreFileExists": "Sejf zawiera już dane z tej wersji MemryNote, więc nie został zastąpiony. Używaj dalej poprzedniej aplikacji i wyślij do pomocy technicznej raport z „Pokaż szczegóły”.",
       "malformedRow": "Część danych poprzedniej aplikacji ma postać, której nie da się przenieść. Używaj dalej poprzedniej aplikacji i wyślij do pomocy technicznej raport z „Pokaż szczegóły”.",
-      "deleteWithoutDevice": "Usunięcie w jednym z sejfów nie zostało jeszcze zsynchronizowane. Otwórz poprzednią aplikację MemryNote, pozwól jej dokończyć synchronizację, zamknij ją, a potem spróbuj ponownie.",
+      "deleteWithoutDevice": "Usunięcie w jednym z sejfów nie zostało jeszcze zsynchronizowane. Otwórz poprzednią aplikację MemryNote, zaloguj się, otwórz sejf, w którym nastąpiło usunięcie, pozwól jej dokończyć synchronizację, zamknij ją, a potem spróbuj ponownie.",
       "unreadableJournalDay": "Nie można odczytać pliku dnia dziennika, więc jego tekst nie został jeszcze zsynchronizowany: {file}. Popraw lub usuń blok właściwości między wierszami --- na początku tego pliku. Jeśli to link do pliku poza sejfem albo plik jest zbyt duży, aby go otworzyć, zastąp go zwykłym plikiem w sejfie. Następnie otwórz poprzednią aplikację MemryNote, mając połączenie z internetem, pozwól jej dokończyć synchronizację, zamknij ją, a potem spróbuj ponownie.",
+      "unreadableJournalDayAny": "Nie można odczytać pliku dnia dziennika, więc jego tekst nie został jeszcze zsynchronizowany. Popraw lub usuń blok właściwości między wierszami --- na początku tego pliku. Jeśli to link do pliku poza sejfem albo plik jest zbyt duży, aby go otworzyć, zastąp go zwykłym plikiem w sejfie. Następnie otwórz poprzednią aplikację MemryNote, mając połączenie z internetem, pozwól jej dokończyć synchronizację, zamknij ją, a potem spróbuj ponownie.",
       "undrainedJournalDay": "Dzień dziennika ma zmiany, które nie zostały jeszcze zsynchronizowane: {file}. Otwórz poprzednią aplikację MemryNote, mając połączenie z internetem, pozwól jej dokończyć synchronizację, zamknij ją, a potem spróbuj ponownie.",
+      "undrainedJournalDayAny": "Dzień dziennika ma zmiany, które nie zostały jeszcze zsynchronizowane. Otwórz poprzednią aplikację MemryNote, mając połączenie z internetem, pozwól jej dokończyć synchronizację, zamknij ją, a potem spróbuj ponownie.",
+      "andMore": "{files} {count, plural, one {i # inny} few {i # inne} many {i # innych} other {i # innych}}",
       "deviceKeyMismatch": "Klucz urządzenia poprzedniej aplikacji nie pasuje do rejestracji synchronizacji tego urządzenia, więc Twoje logowanie nie zostało przeniesione. Używaj dalej poprzedniej aplikacji i wyślij do pomocy technicznej raport z „Pokaż szczegóły”.",
       "keyVerifierMismatch": "Klucz szyfrowania poprzedniej aplikacji nie pasuje do Twojego konta, więc Twoje logowanie nie zostało przeniesione. Używaj dalej poprzedniej aplikacji i wyślij do pomocy technicznej raport z „Pokaż szczegóły”.",
       "targetOccupied": "Ta wersja MemryNote jest już zalogowana, więc logowanie poprzedniej aplikacji nie zostało przeniesione na nią. Używaj dalej poprzedniej aplikacji i wyślij do pomocy technicznej raport z „Pokaż szczegóły”."
@@ -135,6 +138,9 @@
     "completed": {
       "title": "Dane są już w tej wersji",
       "body": "Twoje notatki, ustawienia i logowanie są teraz w tej wersji MemryNote. Dane poprzedniej aplikacji pozostają nietknięte w {path}."
+    },
+    "completedKept": {
+      "body": "Twoje notatki, ustawienia i logowanie są teraz w tej wersji MemryNote. Dane poprzedniej aplikacji pozostają nietknięte w {path}.\n\n{count, plural, one {Ten sejf zachowuje kopię przeniesioną wcześniej, bo MemryNote już go otworzył:} few {Te sejfy zachowują kopię przeniesioną wcześniej, bo MemryNote już je otworzył:} many {Te sejfy zachowują kopię przeniesioną wcześniej, bo MemryNote już je otworzył:} other {Te sejfy zachowują kopię przeniesioną wcześniej, bo MemryNote już je otworzył:}}\n{vaults}\n\nZmiany wprowadzone potem w poprzedniej aplikacji MemryNote nie zostały przeniesione. Nadal tam są: wprowadź je ponownie w MemryNote."
     },
     "notice": {
       "title": "Zmiany w poprzedniej aplikacji",

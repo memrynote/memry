@@ -496,6 +496,8 @@ mod tests {
             // Set only by a pull by id (`fetch_ids`), which this command
             // never runs.
             uncovered: 0,
+            blob_missing: 0,
+            marked: 0,
             cursor: Some("42".to_string()),
             has_more: true,
             refused: true,
