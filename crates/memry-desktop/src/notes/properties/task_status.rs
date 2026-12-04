@@ -21,8 +21,9 @@
 //! document only, so each note is scheduled for the write-back first, which brings its file up
 //! to the document. Until it has, the seam keeps the file
 //! ([`crate::vault::app_edit::Kept::BodyAhead`]). A file the seam keeps for now is tried again
-//! after the write-back's [`DEBOUNCE`], [`TRIES`] tries in all. A note whose file still does not
-//! take it is logged; the task write stands, as Electron's does.
+//! after the write-back's [`DEBOUNCE`], [`TRIES`] tries in all: enough to outlast a big note's
+//! pass, which the write-back holds up to [`MAX_COOLDOWN`] after its last one, then debounces.
+//! A note whose file still does not take it is logged; the task write stands, as Electron's does.
 
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex, PoisonError, Weak};
@@ -36,14 +37,16 @@ use super::edit::PropertyEdit;
 use crate::notes::error::{NotesError, SCOPE, kept_is_retryable};
 use crate::notes::service::NotesService;
 use crate::session::{OpenStage, OpenVault, Session};
-use crate::vault::writeback::DEBOUNCE;
+use crate::vault::writeback::{DEBOUNCE, MAX_COOLDOWN};
 
 /// The type a header status property declares (`note_status`'s rule).
 const STATUS_TYPE: &str = "status";
 
-/// The tries a note's file gets, the first included: the write-back's pass for the checkbox line
-/// runs within two of them, with room for a slow pass under load.
-const TRIES: u32 = 10;
+/// The tries a note's file gets, the first included, one [`DEBOUNCE`] apart: they span the
+/// longest wait for the write-back's pass of the checkbox line, a note held for [`MAX_COOLDOWN`]
+/// after its last pass and then debounced, with two tries to spare for a slow pass under load.
+const TRIES: u32 =
+    ((MAX_COOLDOWN.as_millis() + DEBOUNCE.as_millis()) / DEBOUNCE.as_millis()) as u32 + 2;
 
 /// The notes task writes reached that no thread has taken yet, and the open vault's view their
 /// files are written under.
@@ -230,4 +233,14 @@ impl NotesService {
 
 fn lock<T>(slot: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     slot.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tries_outlast_the_longest_write_back_wait() {
+        assert!(DEBOUNCE * (TRIES - 1) > MAX_COOLDOWN + DEBOUNCE);
+    }
 }
