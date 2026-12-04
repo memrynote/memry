@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type React from 'react'
+import { Children, isValidElement } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 
 import type { RepeatConfig } from '@/data/task-model'
@@ -73,15 +74,23 @@ vi.mock('@/components/ui/select', () => ({
     onValueChange: (value: string) => void
     disabled?: boolean
     children: React.ReactNode
-  }) => (
-    <select
-      value={value}
-      disabled={disabled}
-      onChange={(event) => onValueChange(event.target.value)}
-    >
-      {children}
-    </select>
-  ),
+  }) => {
+    // The trigger carries the accessible name; the native stand-in takes it over.
+    const [trigger] = Children.toArray(children)
+    const label = isValidElement<{ 'aria-label'?: string }>(trigger)
+      ? trigger.props['aria-label']
+      : undefined
+    return (
+      <select
+        aria-label={label}
+        value={value}
+        disabled={disabled}
+        onChange={(event) => onValueChange(event.target.value)}
+      >
+        {children}
+      </select>
+    )
+  },
   SelectTrigger: () => null,
   SelectValue: () => null,
   SelectContent: ({ children }: { children: React.ReactNode }) => <>{children}</>,
@@ -119,16 +128,17 @@ describe('CustomRepeatDialog', () => {
       />
     )
 
-    await user.click(screen.getByRole('button', { name: /Tuesday, selected/ }))
-    await user.click(screen.getByRole('button', { name: /^Sunday/ }))
+    await user.click(screen.getByRole('button', { name: 'Tuesday', pressed: true }))
+    await user.click(screen.getByRole('button', { name: 'Sunday', pressed: false }))
+    expect(screen.getByRole('button', { name: 'Sunday', pressed: true })).toBeInTheDocument()
 
-    const intervalInput = screen.getByDisplayValue('1')
-    fireEvent.change(intervalInput, { target: { value: '2' } })
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'repeatEvery' }), {
+      target: { value: '2' }
+    })
 
     const afterRadio = screen.getByText('after').closest('label')?.querySelector('input')
     fireEvent.click(afterRadio as HTMLInputElement)
-    const countInput = screen.getByDisplayValue('10')
-    fireEvent.change(countInput, { target: { value: '3' } })
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'after' }), { target: { value: '3' } })
 
     await user.click(screen.getByRole('button', { name: 'save' }))
 
@@ -189,6 +199,33 @@ describe('CustomRepeatDialog', () => {
         completedCount: 2
       })
     )
+  })
+
+  it('names each repeat control from the visible text beside it', () => {
+    render(
+      <CustomRepeatDialog
+        isOpen
+        dueDate={new Date('2026-05-12T00:00:00Z')}
+        initialConfig={{
+          frequency: 'monthly',
+          interval: 1,
+          monthlyType: 'dayOfMonth',
+          dayOfMonth: 12,
+          endType: 'count',
+          endCount: 4,
+          completedCount: 0,
+          createdAt: new Date('2026-05-01T00:00:00Z')
+        }}
+        onClose={vi.fn()}
+        onSave={vi.fn()}
+      />
+    )
+
+    expect(screen.getByRole('spinbutton', { name: 'repeatEvery' })).toHaveValue(1)
+    expect(screen.getByRole('combobox', { name: 'frequency' })).toHaveValue('monthly')
+    expect(screen.getByRole('combobox', { name: 'day' })).toHaveValue('12')
+    expect(screen.getAllByRole('combobox', { name: 'repeatOn' })).toHaveLength(2)
+    expect(screen.getByRole('spinbutton', { name: 'after' })).toHaveValue(4)
   })
 
   it('does not mount the form body while closed', () => {
