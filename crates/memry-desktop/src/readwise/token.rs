@@ -16,6 +16,7 @@ use zeroize::Zeroizing;
 
 use super::client::{ReadwiseClient, ReadwiseError};
 use crate::seams::secure_store::GenericSecrets;
+use crate::web::extract::utils::js::trim as js_trim;
 
 pub const TOKEN_SERVICE: &str = "com.memrynote.memry.readwise";
 
@@ -104,7 +105,7 @@ impl ReadwiseToken {
         pasted: &str,
         cancel: &CancellationToken,
     ) -> Result<Zeroizing<String>, ConnectError> {
-        let token = pasted.trim();
+        let token = js_trim(pasted);
         if token.is_empty() {
             return Err(ConnectError::Empty);
         }
