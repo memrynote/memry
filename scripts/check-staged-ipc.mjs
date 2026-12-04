@@ -6,6 +6,8 @@
 
 import { execFileSync, spawnSync } from 'node:child_process'
 
+import { isMain } from './release/is-main.mjs'
+
 // Inputs of Electron's RPC bindings and invoke map (`@memry/desktop ipc:check`).
 const ELECTRON_INPUT =
   /^(packages\/(contracts|rpc)\/|apps\/desktop\/src\/preload\/|apps\/desktop\/src\/main\/ipc\/|apps\/desktop\/src\/main\/.+-handlers\.ts$|apps\/desktop\/scripts\/generate-(rpc-bindings|ipc-invoke-map)\.(ts|js)$)/
@@ -89,6 +91,6 @@ function runCli() {
   }
 }
 
-if (process.argv[1]?.endsWith('/check-staged-ipc.mjs')) {
+if (isMain(import.meta)) {
   runCli()
 }

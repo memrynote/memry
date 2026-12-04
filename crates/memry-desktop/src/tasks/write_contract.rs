@@ -2,7 +2,7 @@
 //! `createTasksCommands` results (envelopes), camelCase.
 
 use memry_core::domain::task_activity::{ActivityEntry, ActivityPage};
-use memry_core::domain::tasks::{Patch, TaskPatch};
+use memry_core::domain::tasks::{Patch, SubtaskDisposal, TaskPatch};
 use memry_core::storage::repositories::instants;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -136,6 +136,26 @@ pub struct TaskReorderInput {
 pub struct ConvertToSubtaskInput {
     pub task_id: String,
     pub parent_id: String,
+}
+
+/// What `tasks:delete` does with the task's subtasks. `Delete` (also when absent, as Electron's
+/// `deleteTask`) deletes every subtask with it; `Promote`, the delete dialog's "Keep subtasks"
+/// as one write, moves the direct subtasks into the task's place: its parent, or top level.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum TaskSubtasks {
+    #[default]
+    Delete,
+    Promote,
+}
+
+impl From<TaskSubtasks> for SubtaskDisposal {
+    fn from(subtasks: TaskSubtasks) -> Self {
+        match subtasks {
+            TaskSubtasks::Delete => Self::Delete,
+            TaskSubtasks::Promote => Self::Promote,
+        }
+    }
 }
 
 /// `BulkIdsSchema`.

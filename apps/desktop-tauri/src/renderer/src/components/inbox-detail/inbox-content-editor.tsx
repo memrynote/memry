@@ -66,6 +66,7 @@ export const InboxContentEditor = memo(function InboxContentEditor({
   className
 }: InboxContentEditorProps) {
   const { t: tPhaseF } = useT('inbox')
+  const { t: tNotes } = useT('notes')
   // Get current theme for dark mode support
   const { resolvedTheme } = useTheme()
   const editorTheme = resolvedTheme === 'dark' ? 'dark' : 'light'
@@ -84,10 +85,10 @@ export const InboxContentEditor = memo(function InboxContentEditor({
     links: EDITOR_LINKS,
     placeholders: {
       default: placeholder,
-      heading: 'Heading',
-      bulletListItem: 'List item',
-      numberedListItem: 'List item',
-      checkListItem: 'To-do item'
+      heading: tNotes('editor.content.headingPlaceholder'),
+      bulletListItem: tNotes('editor.content.listPlaceholder'),
+      numberedListItem: tNotes('editor.content.listPlaceholder'),
+      checkListItem: tNotes('editor.content.todoPlaceholder')
     },
     dictionary: withShortcutLabels(coreEn)
   })
