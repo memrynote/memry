@@ -285,6 +285,15 @@ jobs:
       - name: Format
         run: pnpm format:check
 
+      # The i18n check scans the Tauri renderer and shell, crates/memry-desktop and the shared packages
+      # besides the Electron app (DEFAULT_SCAN_PATHS in apps/desktop/scripts/i18n/scan-source.mjs).
+      # Desktop CI runs it only for an Electron diff (tier `electron`), so a Tauri-only diff that
+      # dropped a key's last caller merged and left feat/tauri-v2 red (#6707).
+      - name: Check desktop i18n
+        run: |
+          node apps/desktop/scripts/i18n/check.mjs --max-todo 0
+          node --test apps/desktop/scripts/i18n/check.test.mjs
+
       # The certificate pins live in the Rust transport; a webview request to a memry host skips them.
       - name: Renderer makes no memry-host request
         run: |
