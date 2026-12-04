@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import { X, Check } from '@/lib/icons'
 import { cn } from '@/lib/utils'
 import { NoteIconDisplay } from '@/lib/render-note-icon'
@@ -34,12 +33,11 @@ export function TagChip({
   size = 'md'
 }: TagChipProps) {
   const { t } = useT('notes')
-  const [isHovered, setIsHovered] = useState(false)
   const colors = getTagColors(tag.color, tag.name)
   const isClickable = !!onClick && !isSelected
 
   const pillClasses = cn(
-    '[font-synthesis:none] relative inline-flex items-center gap-1',
+    'group/tag-chip [font-synthesis:none] relative inline-flex items-center gap-1',
     'rounded-full',
     // text-xs (0.75rem) instead of fixed 12px so chips scale with Appearance → Font Size (S/M/L)
     size === 'sm' ? 'px-1.5 py-0.5 text-[11px]' : 'px-2.5 py-1 text-xs',
@@ -78,7 +76,7 @@ export function TagChip({
       )}
       <span>{tag.name}</span>
       {isSelected && <Check className="h-3 w-3" />}
-      {onRemove && !disabled && isHovered && (
+      {onRemove && !disabled && (
         <span
           // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- ARIA widget pattern; native tag would change styling or behavior
           role="button"
@@ -97,6 +95,7 @@ export function TagChip({
             'rounded-full bg-stone-500 text-white',
             'shadow-sm',
             'transition-all duration-100',
+            'opacity-0 group-hover/tag-chip:opacity-100 focus-visible:opacity-100',
             'hover:bg-stone-600 hover:scale-110'
           )}
         >
@@ -114,8 +113,6 @@ export function TagChip({
         role="option"
         aria-selected={isSelected}
         onClick={onClick}
-        onMouseEnter={() => setIsHovered(true)}
-        onMouseLeave={() => setIsHovered(false)}
         disabled={isSelected || disabled}
         className={pillClasses}
         style={pillStyle}
@@ -126,13 +123,7 @@ export function TagChip({
   }
 
   return (
-    // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- handler only stops propagation or handles pointer for an enclosing widget; keyboard path is on the child control
-    <li
-      onMouseEnter={() => setIsHovered(true)}
-      onMouseLeave={() => setIsHovered(false)}
-      className={pillClasses}
-      style={pillStyle}
-    >
+    <li className={pillClasses} style={pillStyle}>
       {content}
     </li>
   )

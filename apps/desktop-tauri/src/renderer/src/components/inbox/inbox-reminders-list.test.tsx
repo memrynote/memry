@@ -1,9 +1,11 @@
 import { render, screen, fireEvent } from '@testing-library/react'
-import { describe, it, expect, vi } from 'vitest'
+import { afterEach, describe, it, expect, vi } from 'vitest'
 import type { InboxItemListItem } from '@memry/contracts/inbox-api'
+import { FALLBACK_LOCALE } from '@memry/i18n/shared'
 
 import { InboxRemindersList } from './inbox-reminders-list'
 import type { ReminderPanelEntry } from '@/lib/reminder-panel'
+import { setActiveLocale } from '@/lib/active-locale'
 
 vi.mock('@memry/i18n/renderer', () => ({
   useT: () => ({ t: (key: string) => key })
@@ -51,6 +53,10 @@ const pastNote: ReminderPanelEntry = {
 }
 
 describe('InboxRemindersList', () => {
+  afterEach(() => {
+    setActiveLocale(FALLBACK_LOCALE)
+  })
+
   it('renders upcoming entries with their titles', () => {
     render(
       <InboxRemindersList
@@ -81,5 +87,13 @@ describe('InboxRemindersList', () => {
     render(<InboxRemindersList panel={{ upcoming: [], past: [] }} onOpen={vi.fn()} />)
     expect(screen.getByText('reminder.panelEmpty')).toBeInTheDocument()
     expect(screen.queryByText('reminder.panelPast')).not.toBeInTheDocument()
+  })
+
+  it('formats upcoming times in the app language, not the OS locale', () => {
+    setActiveLocale('tr')
+    render(<InboxRemindersList panel={{ upcoming: [upcomingTask], past: [] }} onOpen={vi.fn()} />)
+    const row = screen.getByText('Ship release notes').closest('button') as HTMLButtonElement
+    expect(row.textContent).toContain('Haz')
+    expect(row.textContent).not.toContain('Jun')
   })
 })

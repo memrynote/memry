@@ -13,8 +13,10 @@ git clone https://github.com/memrynote/memry.git
 cd memry
 nvm use
 pnpm install
-pnpm dev
+pnpm dev:tauri
 ```
+
+`pnpm dev:tauri` starts the desktop app. It needs the Rust toolchain and the platform libraries listed in [Desktop app prerequisites](/contribute/desktop-tauri#prerequisites).
 
 ## Pick Work
 
@@ -37,9 +39,9 @@ Commit with Conventional Commits (`feat:`, `fix:`, `refactor:`, `docs:`, `chore:
 - TypeScript strict mode
 - Small, direct changes
 - Tests for new behavior and regressions
-- Renderer ↔ main goes through `packages/contracts`
+- Renderer ↔ Rust goes through the generated `commands.*` functions in `apps/desktop-tauri/src/generated/bindings.ts`. Regenerate the file with `pnpm ipc:generate`; never edit it by hand ([Add a command](/contribute/desktop-tauri#add-a-command))
 - User-facing renderer errors via `extractErrorMessage(err, fallback)` from `@/lib/ipc-error`
-- Logging via `createLogger('Scope')` from electron-log — never `console.*`
+- Logging via `createLogger('Scope')` from `@/lib/logger`, which also forwards each record to the Rust `log_write` command and so to `main.log` — never `console.*`
 
 ## Pre-PR Checks
 
@@ -47,7 +49,15 @@ Commit with Conventional Commits (`feat:`, `fix:`, `refactor:`, `docs:`, `chore:
 pnpm lint
 pnpm typecheck
 pnpm test
-pnpm ipc:check     # if you touched the renderer/main boundary
+pnpm --filter @memry/desktop-tauri test
+pnpm ipc:check     # if you touched a command or the IPC bindings
+```
+
+If you touched Rust, also run from `crates/`:
+
+```bash
+cargo fmt --all --check
+cargo clippy --workspace --all-targets -- -D warnings
 ```
 
 ## Deeper Reading

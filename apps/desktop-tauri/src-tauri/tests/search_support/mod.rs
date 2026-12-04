@@ -1,7 +1,7 @@
 //! The vault, text model and helpers `search.rs` and `search_model.rs` share: a mock app over two
 //! notes with the search and model commands, and a fake text model.
 
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicIsize, AtomicUsize, Ordering};
 use std::sync::mpsc::Receiver;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -113,7 +113,9 @@ pub fn unit() -> Vec<f32> {
 }
 
 /// A text model that embeds every text to [`unit`], or fails each embed with `broken`. Its load
-/// fails with `refuse`, and waits for `hold` when one is set.
+/// fails with `refuse`, and waits for `hold` when one is set; its first embed waits for `stall`
+/// (at most [`WAIT`]) when one is set. `lifted` counts the callers lifting its process out of
+/// background QoS.
 #[derive(Default)]
 pub struct Model {
     pub loads: AtomicUsize,
@@ -121,15 +123,21 @@ pub struct Model {
     pub broken: bool,
     pub refuse: Option<&'static str>,
     pub hold: Mutex<Option<Receiver<()>>>,
+    pub stall: Arc<Mutex<Option<Receiver<()>>>>,
+    pub lifted: AtomicIsize,
 }
 
 struct Loaded {
     embeds: Arc<AtomicUsize>,
     broken: bool,
+    stall: Arc<Mutex<Option<Receiver<()>>>>,
 }
 
 impl Engine for Loaded {
     fn embed_text(&mut self, _: &str) -> Result<Vec<f32>, EmbedError> {
+        if let Some(stall) = self.stall.lock().unwrap().take() {
+            let _ = stall.recv_timeout(WAIT);
+        }
         self.embeds.fetch_add(1, Ordering::SeqCst);
         if self.broken {
             Err(EmbedError::Failed("inference failed".to_owned()))
@@ -155,13 +163,32 @@ impl ModelLoader for Model {
         Ok(Box::new(Loaded {
             embeds: self.embeds.clone(),
             broken: self.broken,
+            stall: self.stall.clone(),
         }))
+    }
+
+    fn foreground(&self, on: bool) {
+        self.lifted
+            .fetch_add(if on { 1 } else { -1 }, Ordering::SeqCst);
     }
 }
 
+/// A query vector waits up to [`WAIT`], so a busy host never makes a search answer late.
 pub fn with_model(f: &Fixture, model: Arc<Model>) -> Arc<EmbeddingService> {
+    with_query_budget(f, model, WAIT)
+}
+
+pub fn with_query_budget(
+    f: &Fixture,
+    model: Arc<Model>,
+    query_budget: Duration,
+) -> Arc<EmbeddingService> {
     let app = f.mocked.webview.app_handle();
-    let service = EmbeddingService::new(model, model_progress(app), Timing::default());
+    let timing = Timing {
+        query_budget,
+        ..Timing::default()
+    };
+    let service = EmbeddingService::new(model, model_progress(app), timing);
     f.mocked.webview.app_handle().manage(service.clone());
     service
 }

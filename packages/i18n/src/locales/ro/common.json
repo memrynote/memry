@@ -209,7 +209,11 @@
     "daysOverdue": "{count, plural, one {# zi de întârziere} few {# zile de întârziere} other {# de zile de întârziere}}",
     "daysLate": "{count, plural, one {# z întârziere} few {# z întârziere} other {# z întârziere}}",
     "inDays": "{count, plural, one {peste # zi} few {peste # zile} other {peste # de zile}}",
-    "inWeeks": "{count, plural, one {peste # săptămână} few {peste # săptămâni} other {peste # de săptămâni}}"
+    "inWeeks": "{count, plural, one {peste # săptămână} few {peste # săptămâni} other {peste # de săptămâni}}",
+    "now": "acum",
+    "minutesShort": "{count} min",
+    "hoursShort": "{count} h",
+    "daysShort": "{count} z"
   },
   "recurrence": {
     "everyNDays": "{count, plural, one {În fiecare zi} few {La fiecare # zile} other {La fiecare # de zile}}",

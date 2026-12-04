@@ -44,13 +44,14 @@ Journal pages follow the global **Width** setting in [Settings → Editor](/user
 
 ## Stats Footer
 
-If enabled, the editor footer shows:
+If enabled, a footer at the bottom of the entry shows:
 
 - Word count
 - Character count
-- Entries this week / month
+- Reading time, such as "3 min read"
+- The date the entry was last modified
 
-Toggle from [Settings → Journal](/user-guide/settings#journal).
+The footer is off by default. Turn on **Show Stats Footer** in [Settings → Journal](/user-guide/settings#journal).
 
 ## Navigating Days
 

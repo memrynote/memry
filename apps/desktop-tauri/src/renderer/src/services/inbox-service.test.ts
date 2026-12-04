@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest'
+import { inboxRpc } from '@memry/rpc/inbox'
 import { createMockApi } from '@tests/setup-dom'
 
 const commands = vi.hoisted(() => ({
@@ -193,8 +194,16 @@ describe('inbox-service', () => {
     expect(api.inbox.retryTranscription).not.toHaveBeenCalled()
   })
 
-  it('exposes the names with no Rust command directly from window.api.inbox', () => {
-    expect(inboxService.linkToNote).toBe(api.inbox.linkToNote)
+  it('serves every inbox client name but linkToNote without reading window.api.inbox', () => {
+    Object.defineProperty(api, 'inbox', {
+      get: () => {
+        throw new Error('window.api.inbox was read')
+      }
+    })
+    const expected = Object.keys(inboxRpc.methods).filter((name) => name !== 'linkToNote')
+
+    expect('linkToNote' in inboxService).toBe(false)
+    expect(Object.keys(inboxService).toSorted()).toEqual(expected.toSorted())
   })
 
   it('sends a pasted image as the raw body of inbox_capture_image', async () => {

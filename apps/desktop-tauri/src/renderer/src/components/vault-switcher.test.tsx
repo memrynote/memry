@@ -186,6 +186,15 @@ describe('VaultSwitcher delete from account', () => {
     expect(deleteFromAccount).not.toHaveBeenCalled()
   })
 
+  it('shows an inactive vault row actions while one of them has keyboard focus', async () => {
+    render(<VaultSwitcher />)
+    const actions = (await screen.findByLabelText('Remove Old from list')).parentElement
+
+    expect(actions).toContainElement(screen.getByLabelText('Delete Old from account'))
+    expect(actions).toHaveClass('opacity-0', 'group-hover/vault:opacity-100')
+    expect(actions).toHaveClass('focus-within:opacity-100')
+  })
+
   it('does not delete when the confirm is cancelled', async () => {
     render(<VaultSwitcher />)
     fireEvent.click(await screen.findByLabelText('Delete Old from account'))
@@ -380,5 +389,18 @@ describe('VaultSwitcher sandbox vault', () => {
     expect(
       screen.queryByLabelText('phaseF.componentsVaultSwitcher.resetSandbox')
     ).not.toBeInTheDocument()
+  })
+})
+
+describe('VaultSwitcher current vault label', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    serveVaults([ACTIVE])
+  })
+
+  it('shows the folder name of a Windows vault path', () => {
+    mocks.status = { path: 'C:\\Users\\a\\Vault' }
+    render(<VaultSwitcher renderTrigger={({ name }) => <span data-testid="name">{name}</span>} />)
+    expect(screen.getByTestId('name')).toHaveTextContent(/^Vault$/)
   })
 })
