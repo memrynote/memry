@@ -393,6 +393,62 @@ fn a_peer_pending_copy_after_a_fired_snooze_never_refires_the_first_instant() {
     .expect("snooze then peer copy");
 }
 
+/// A firing whose inbox item or outbox row cannot be written records no fire
+/// and queues no push: the reminder stays due, and the next tick files it
+/// (VERIFY-5144E 8). A trigger refuses the write, as a full disk would.
+#[test]
+fn a_failed_inbox_or_outbox_write_records_no_fire() {
+    for (label, table) in [("inbox", "sync_items"), ("outbox", "outbox")] {
+        let db = open_at(&scratch(&format!("failed-{label}")));
+        db.call_blocking(move |conn| {
+            seed(conn, "rem_f", "2026-03-20T09:00:00.000Z", json!({}));
+            let at = ms("2026-03-20T09:00:00Z");
+            let pushes = "SELECT count(*) FROM calendar_push_queue";
+            let queued_before = count(conn, pushes);
+            conn.execute_batch(&format!(
+                "CREATE TRIGGER refuse_inbox BEFORE INSERT ON {table}
+                 WHEN NEW.item_type = 'inbox'
+                 BEGIN SELECT RAISE(ABORT, 'the {label} write fails'); END;"
+            ))
+            .expect("the probe trigger");
+
+            let due = fire::due(conn, at)?;
+            assert_eq!(due.len(), 1, "{label}");
+            assert!(fire::fire(conn, &due[0], at).is_err(), "{label}");
+            assert_eq!(
+                count(conn, "SELECT count(*) FROM reminder_fires"),
+                0,
+                "{label}"
+            );
+            assert_eq!(
+                count(
+                    conn,
+                    "SELECT count(*) FROM sync_items WHERE item_type = 'inbox'"
+                ),
+                0,
+                "{label}"
+            );
+            assert_eq!(count(conn, pushes), queued_before, "{label}");
+            assert_eq!(fire::pending_count(conn)?, 1, "{label}");
+            assert_eq!(due_ids(conn, at), ["rem_f"], "{label}");
+
+            conn.execute_batch("DROP TRIGGER refuse_inbox")
+                .expect("drop the probe");
+            assert_eq!(tick(conn, at).len(), 1, "{label}: the next tick fires it");
+            assert_eq!(
+                count(
+                    conn,
+                    "SELECT count(*) FROM outbox WHERE item_type = 'inbox'"
+                ),
+                1,
+                "{label}"
+            );
+            Ok(())
+        })
+        .expect("failed write");
+    }
+}
+
 static TARGET_LOOKUPS: AtomicUsize = AtomicUsize::new(0);
 
 fn count_target_lookups(event: TraceEvent<'_>) {
