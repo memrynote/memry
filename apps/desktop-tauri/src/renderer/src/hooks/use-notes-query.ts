@@ -6,6 +6,8 @@
  */
 
 import { useEffect, useCallback, useMemo, useRef } from 'react'
+import { getI18n } from 'react-i18next'
+import { toast } from 'sonner'
 import {
   useQuery,
   useMutation,
@@ -653,14 +655,18 @@ export function useNoteFoldersQuery(options: { enabled?: boolean } = {}) {
     }
   })
 
+  // Every caller fires and forgets, so the owner tells the user when the icon did not change.
   const setFolderIcon = useCallback(
     async (folderPath: string, icon: string | null): Promise<boolean> => {
       try {
         const result = await setFolderIconMutation.mutateAsync({ folderPath, icon })
-        return result.success
-      } catch {
-        return false
+        if (result.success) return true
+        log.warn('Folder icon write refused', { folderPath, error: result.error })
+      } catch (err) {
+        log.error('Folder icon write failed', { folderPath, err })
       }
+      toast.error(getI18n().getFixedT(null, 'notes')('phaseI.toasts.failedToUpdateIcon'))
+      return false
     },
     [setFolderIconMutation]
   )

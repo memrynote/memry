@@ -1227,7 +1227,8 @@
       "cancel": "Peruuta",
       "namePlaceholder": "days_until_due",
       "expressionPlaceholder": "dateDiff(due_date, today(), \"days\")",
-      "usingNoteTitle": "Käytetään muistiinpanoa: ”{title}”"
+      "usingNoteTitle": "Käytetään muistiinpanoa: ”{title}”",
+      "functionHelp": "Kaavafunktiot"
     },
     "componentsFolderViewGroupBySelector": {
       "clearGrouping": "Poista ryhmittely",

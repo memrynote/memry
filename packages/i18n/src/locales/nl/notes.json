@@ -1227,7 +1227,8 @@
       "cancel": "Annuleren",
       "namePlaceholder": "dagen_tot_vervaldatum",
       "expressionPlaceholder": "dateDiff(due_date, today(), \"days\")",
-      "usingNoteTitle": "Gebruikte notitie: “{title}”"
+      "usingNoteTitle": "Gebruikte notitie: “{title}”",
+      "functionHelp": "Formulefuncties"
     },
     "componentsFolderViewGroupBySelector": {
       "clearGrouping": "Groepering wissen",

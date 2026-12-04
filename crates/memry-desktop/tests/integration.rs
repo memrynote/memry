@@ -271,6 +271,8 @@ mod import_imported_note;
 mod import_runner;
 #[path = "import_task_writes.rs"]
 mod import_task_writes;
+#[path = "import_ticktick_reminder.rs"]
+mod import_ticktick_reminder;
 #[path = "importer_bear.rs"]
 mod importer_bear;
 #[path = "importer_google_keep.rs"]
@@ -501,6 +503,8 @@ mod paths;
 mod portals;
 #[path = "project_note_files.rs"]
 mod project_note_files;
+#[path = "project_note_retry.rs"]
+mod project_note_retry;
 #[path = "project_writes.rs"]
 mod project_writes;
 #[path = "properties_file.rs"]
@@ -569,6 +573,8 @@ mod task_writes;
 mod tasks_service;
 #[path = "telemetry_flush.rs"]
 mod telemetry_flush;
+#[path = "telemetry_queue_evict.rs"]
+mod telemetry_queue_evict;
 #[path = "telemetry_report_posts.rs"]
 mod telemetry_report_posts;
 #[path = "templates.rs"]

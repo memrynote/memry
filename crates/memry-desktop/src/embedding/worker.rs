@@ -50,6 +50,7 @@ use super::download::{Abort, ModelSource, PinnedFile};
 use super::service::{AudioOpened, EmbedError, Engine, ImageInput, ModelLoader, ModelProgress};
 use crate::services::file_text::WorkerPaths;
 use crate::session::Session;
+use crate::shell::file_open::is_reserved_device_name;
 use crate::telemetry::events::Metrics;
 use crate::telemetry::main_warning::Level;
 use crate::telemetry::service::Service;
@@ -354,24 +355,11 @@ fn plain_path(path: &str) -> bool {
         && path.split('/').all(|part| {
             !part.is_empty()
                 && !part.ends_with('.')
-                && !windows_device(part)
+                && !is_reserved_device_name(part)
                 && part
                     .bytes()
                     .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
         })
-}
-
-/// `CON`, `aux.json`, `com1.txt`, `LPT0`: Windows opens the device whatever the extension or case.
-fn windows_device(part: &str) -> bool {
-    let stem = part
-        .split('.')
-        .next()
-        .unwrap_or_default()
-        .to_ascii_uppercase();
-    matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
-        || ((stem.starts_with("COM") || stem.starts_with("LPT"))
-            && stem.len() == 4
-            && stem.as_bytes()[3].is_ascii_digit())
 }
 
 fn is_lower_hex(text: &str) -> bool {
@@ -465,6 +453,9 @@ mod tests {
             Box::new(|m| m.files[0].path = "lpt9.bin".into()),
             Box::new(|m| m.files[0].path = "COM0".into()),
             Box::new(|m| m.files[0].path = "onnx/lpt0.json".into()),
+            Box::new(|m| m.files[0].path = "CONIN$".into()),
+            Box::new(|m| m.files[0].path = "COM\u{b9}.bin".into()),
+            Box::new(|m| m.files[0].path = "onnx/con .json".into()),
             Box::new(|m| m.files[0].path = "onnx/model.".into()),
         ];
         for (index, case) in cases.iter().enumerate() {

@@ -118,9 +118,12 @@
       "sourceChanged": "The previous MemryNote app changed its data during the move. Quit it, then try again.",
       "coreFileExists": "A vault already has data from this version of MemryNote, so it wasn't replaced. Keep using the previous app, and send the report under Show details to support.",
       "malformedRow": "Some of the previous app's data is in a form that can't be moved. Keep using the previous app, and send the report under Show details to support.",
-      "deleteWithoutDevice": "A deletion in a vault hasn't synced yet. Open the previous MemryNote app, sign in, let it finish syncing, quit it, then try again.",
+      "deleteWithoutDevice": "A deletion in a vault hasn't synced yet. Open the previous MemryNote app, sign in, open the vault that had the deletion, let it finish syncing, quit it, then try again.",
       "unreadableJournalDay": "A journal day file can't be read, so its text hasn't synced yet: {file}. Fix or remove the properties block between the --- lines at the top of that file. If it links to a file outside the vault or is too large to open, replace it with a plain file in the vault. Then open the previous MemryNote app while online, let it finish syncing, quit it, then try again.",
+      "unreadableJournalDayAny": "A journal day file can't be read, so its text hasn't synced yet. Fix or remove the properties block between the --- lines at the top of that file. If it links to a file outside the vault or is too large to open, replace it with a plain file in the vault. Then open the previous MemryNote app while online, let it finish syncing, quit it, then try again.",
       "undrainedJournalDay": "A journal day has changes that haven't synced yet: {file}. Open the previous MemryNote app while online, let it finish syncing, quit it, then try again.",
+      "undrainedJournalDayAny": "A journal day has changes that haven't synced yet. Open the previous MemryNote app while online, let it finish syncing, quit it, then try again.",
+      "andMore": "{files}, and {count, plural, one {# more} other {# more}}",
       "deviceKeyMismatch": "The previous app's device key doesn't match this device's sync registration, so your sign-in wasn't moved. Keep using the previous app, and send the report under Show details to support.",
       "keyVerifierMismatch": "The previous app's encryption key doesn't match your account, so your sign-in wasn't moved. Keep using the previous app, and send the report under Show details to support.",
       "targetOccupied": "This version of MemryNote is already signed in, so the previous app's sign-in wasn't moved over it. Keep using the previous app, and send the report under Show details to support."

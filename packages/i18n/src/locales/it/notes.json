@@ -1227,7 +1227,8 @@
       "cancel": "Annulla",
       "namePlaceholder": "giorni_fino_alla_scadenza",
       "expressionPlaceholder": "dateDiff(due_date, today(), \"days\")",
-      "usingNoteTitle": "Nota utilizzata: “{title}”"
+      "usingNoteTitle": "Nota utilizzata: “{title}”",
+      "functionHelp": "Funzioni delle formule"
     },
     "componentsFolderViewGroupBySelector": {
       "clearGrouping": "Rimuovi raggruppamento",
