@@ -15,7 +15,8 @@ struct NoteCoverBandTests {
 
     @Test func readsDesktopsCoverShape() {
         let cover = NoteCoverValue.of(
-            #"{"ref":"../attachments/n1/harbour.jpg","focus":42,"credit":"Ana","creditUrl":"https://unsplash.com/photos/x"}"#
+            #"{"ref":"../attachments/n1/harbour.jpg","focus":42,"credit":"Ana","#
+                + #""creditUrl":"https://unsplash.com/photos/x"}"#
         )
         #expect(cover?.kind == .image("../attachments/n1/harbour.jpg"))
         #expect(cover?.focus == 42)
@@ -67,7 +68,7 @@ struct NoteCoverBandTests {
     /// host or a subdomain, matched on the parsed host.
     @Test func theCreditNamesUnsplashOnlyForAnUnsplashLink() {
         func line(_ url: String) -> String? {
-            NoteCoverValue.of(#"{"ref":"wash:sage","credit":"Ana","creditUrl":"\#(url)"}"#)?.creditLine
+            NoteCoverValue.of(#"{"ref":"wash:sage","credit":"Ana","creditUrl":"\#(url)"}"#)?.creditLine()
         }
         #expect(line("https://unsplash.com/@ana") == "Photo by Ana on Unsplash")
         #expect(line("https://images.UNSPLASH.com/photo-1") == "Photo by Ana on Unsplash")
@@ -76,7 +77,20 @@ struct NoteCoverBandTests {
         #expect(line("https://unsplash.com.example.org/@ana") == "Photo by Ana")
         #expect(line("https://unsplash.com@example.org/@ana") == "Photo by Ana")
         #expect(line("https://example.org/?ref=unsplash.com") == "Photo by Ana")
-        #expect(NoteCoverValue.of(#"{"ref":"wash:sage","credit":"Ana"}"#)?.creditLine == nil)
+        // A link with no host still credits its author, as desktop does.
+        #expect(line("https:///photo-1") == "Photo by Ana")
+        #expect(NoteCoverValue.of(#"{"ref":"wash:sage","credit":"Ana"}"#)?.creditLine() == nil)
+    }
+
+    /// The credit reads desktop's `cover.credit` and `cover.creditOtherSource`
+    /// keys; the test bundle's table stands in for a translation.
+    @Test func theCreditIsLocalizedUnderDesktopsKeys() {
+        let table = Bundle(for: ScriptedAttachments.self)
+        func line(_ url: String) -> String? {
+            NoteCoverValue.of(#"{"ref":"wash:sage","credit":"Ana","creditUrl":"\#(url)"}"#)?.creditLine(bundle: table)
+        }
+        #expect(line("https://unsplash.com/@ana") == "Credit Ana (Unsplash)")
+        #expect(line("https://example.org/owl") == "Credit Ana")
     }
 
     @Test func focusClampsAndRoundsLikeDesktop() {
@@ -93,7 +107,7 @@ struct NoteCoverBandTests {
     @Test func washesMatchDesktopsTable() {
         #expect(NoteCoverWash.allCases.map(\.rawValue) == [
             "sage", "sand", "lilac", "clay", "ash", "fog",
-            "wheat", "moss", "slate", "bark", "mist", "plum",
+            "wheat", "moss", "slate", "bark", "mist", "plum"
         ])
         #expect(NoteCoverWash.sage.stops.from == 0xDF_E7_E3)
         #expect(NoteCoverWash.plum.stops.to == 0x84_76_9A)
@@ -155,7 +169,7 @@ struct NoteCoverBandTests {
         let binding = try await NoteCoverSource.binding(
             owners: ["other", "n1"], url: "cover.jpg", reader: reader
         )
-        #expect(binding == .ambiguous(basename: "cover.jpg"))
+        #expect(binding == NoteCoverBinding(attachment: .ambiguous(basename: "cover.jpg"), provisional: false))
     }
 
     /// A live owner note whose refs have not synced yet keeps the cover
@@ -171,7 +185,7 @@ struct NoteCoverBandTests {
         let binding = try await NoteCoverSource.binding(
             owners: ["other", "n1"], url: "cover.jpg", reader: reader
         )
-        #expect(binding == .unknown)
+        #expect(binding == NoteCoverBinding(attachment: .unknown, provisional: false))
     }
 
     /// A shared folder names no note, so this note's upload of its file binds.
@@ -186,7 +200,73 @@ struct NoteCoverBandTests {
         let binding = try await NoteCoverSource.binding(
             owners: ["images", "n1"], url: "cover.jpg", reader: reader
         )
-        #expect(binding == mine)
+        #expect(binding == NoteCoverBinding(attachment: mine, provisional: true))
+    }
+
+    /// An owner note no pass has pulled reads like a folder, so this note's
+    /// same-named file answers for now; once a pass pulls the owner, the
+    /// cover re-binds to it (#6703).
+    @Test func aPassThatPullsTheOwnerNoteRebindsTheCover() async throws {
+        let mine = BlockAttachment.bound(attachment: cached(id: "mine", localPath: "a/cover.jpg"))
+        let theirs = BlockAttachment.bound(attachment: cached(id: "theirs", localPath: "b/cover.jpg"))
+        let before = ScriptedAttachments(
+            blocks: [], bindings: [:], noteBindings: ["n1": ["cover.jpg": mine]], liveNotes: ["n1"]
+        )
+        let after = ScriptedAttachments(
+            blocks: [],
+            bindings: [:],
+            noteBindings: ["other": ["cover.jpg": theirs], "n1": ["cover.jpg": mine]],
+            liveNotes: ["other", "n1"]
+        )
+        let shown = try await NoteCoverSource.binding(owners: ["other", "n1"], url: "cover.jpg", reader: before)
+        #expect(shown.provisional)
+        #expect(await Self.reloads(.image(Self.pixel), shown, reader: before) == false)
+        #expect(await Self.reloads(.image(Self.pixel), shown, reader: after))
+        let rebound = try await NoteCoverSource.binding(owners: ["other", "n1"], url: "cover.jpg", reader: after)
+        #expect(rebound == NoteCoverBinding(attachment: theirs, provisional: false))
+    }
+
+    /// A pass reloads a picture still waiting, never one bound for good, and
+    /// a read that fails keeps the shown picture instead of "missing".
+    @Test func aPassReloadsOnlyWhatItCanChange() async throws {
+        let mine = BlockAttachment.bound(attachment: cached(id: "mine", localPath: "a/cover.jpg"))
+        let reader = ScriptedAttachments(
+            blocks: [], bindings: [:], noteBindings: ["n1": ["cover.jpg": mine]], liveNotes: ["n1"]
+        )
+        let shown = try await NoteCoverSource.binding(owners: ["other", "n1"], url: "cover.jpg", reader: reader)
+        #expect(await Self.reloads(.waiting, nil, reader: reader))
+        #expect(await Self.reloads(.unbound, nil, reader: reader))
+        #expect(await Self.reloads(.image(Self.pixel), nil, reader: reader) == false)
+        #expect(await Self.reloads(.missing, nil, reader: reader) == false)
+        // The owner note arrived, so a read would re-bind; a failed one keeps the picture.
+        let arrived = ScriptedAttachments(
+            blocks: [], bindings: [:], noteBindings: ["n1": ["cover.jpg": mine]], liveNotes: ["other", "n1"]
+        )
+        #expect(await Self.reloads(.image(Self.pixel), shown, reader: arrived))
+        let failed = await Task {
+            // Cancelled, the reader's first read throws as the core's does.
+            withUnsafeCurrentTask { $0?.cancel() }
+            return await Self.reloads(.image(Self.pixel), shown, reader: arrived)
+        }.value
+        #expect(failed == false)
+    }
+
+    private static func reloads(
+        _ picture: NoteCoverPicture, _ provisional: NoteCoverBinding?, reader: ScriptedAttachments
+    ) async -> Bool {
+        await NoteCoverSource.reloadsAfterPass(
+            picture, provisional: provisional, ref: "attachments/other/cover.jpg", noteId: "n1", reader: reader
+        )
+    }
+
+    /// The cover's own note answers first, so nothing is provisional.
+    @Test func anOwnNoteBindingIsNotProvisional() async throws {
+        let mine = BlockAttachment.bound(attachment: cached(id: "mine", localPath: "a/cover.jpg"))
+        let reader = ScriptedAttachments(
+            blocks: [], bindings: [:], noteBindings: ["n1": ["cover.jpg": mine]], liveNotes: ["n1"]
+        )
+        let binding = try await NoteCoverSource.binding(owners: ["n1"], url: "cover.jpg", reader: reader)
+        #expect(binding == NoteCoverBinding(attachment: mine, provisional: false))
     }
 
     @Test func anyOtherPathBindsAgainstThisNote() {

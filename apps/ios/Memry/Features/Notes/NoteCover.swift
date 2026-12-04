@@ -141,7 +141,7 @@ struct NoteCoverSection: View {
 
     @ViewBuilder
     private func credit(for cover: NoteCoverValue) -> some View {
-        if let line = cover.creditLine, let url = cover.creditUrl {
+        if let line = cover.creditLine(), let url = cover.creditUrl {
             Link(destination: url) {
                 Text(line)
                     .font(Tokens.Typography.caption.font)
@@ -201,6 +201,10 @@ struct NoteCoverBand: View {
     var reportTone: ((NoteCoverToneSample?) -> Void)?
 
     @State private var picture: NoteCoverPicture = .pending
+    /// The picture's binding while a pass may change it (#6703).
+    @State private var provisional: NoteCoverBinding?
+    /// Bumped per ref, so a read for an older ref never writes (#6703).
+    @State private var generation = 0
     @Environment(\.vaultSyncPasses) private var syncPasses
     /// The shown picture's tone, read once per picture.
     @State private var pictureTone: NoteCoverTone?
@@ -248,16 +252,24 @@ struct NoteCoverBand: View {
         .task(id: cover.ref) {
             // The last picture's tone does not outlive its ref.
             pictureTone = nil
+            provisional = nil
+            generation += 1
             await load()
         }
         .onChange(of: toneSample, initial: true) { _, sample in reportTone?(sample) }
         // Opened offline, a waiting cover downloads once a pass runs (#5644),
         // and an unbound one binds once its attachment arrives (#6679).
-        // `.pending` while it does, so the next pass does not ask twice.
+        // `.pending` while it does, so the next pass does not ask twice. A
+        // provisional one re-binds once its owner note arrives (#6703).
         .onChange(of: syncPasses) {
-            guard picture == .waiting || picture == .unbound else { return }
-            picture = .pending
-            Task { await load() }
+            let shown = picture, held = provisional, mine = generation
+            if shown == .waiting || shown == .unbound { picture = .pending }
+            Task {
+                guard await NoteCoverSource.reloadsAfterPass(
+                    shown, provisional: held, ref: cover.ref, noteId: noteId, reader: reader
+                ), mine == generation else { return }
+                await load()
+            }
         }
     }
 
@@ -308,7 +320,8 @@ struct NoteCoverBand: View {
         case let .remote(url):
             picture = .remote(url)
         case let .attachment(owners, url):
-            picture = await resolve(owners: owners, url: url, fetching: true)
+            let mine = generation, next = await resolve(owners: owners, url: url, fetching: true)
+            if mine == generation { picture = next }
         }
     }
 
@@ -317,7 +330,9 @@ struct NoteCoverBand: View {
     ) async -> NoteCoverPicture {
         let binding: BlockAttachment
         do {
-            binding = try await NoteCoverSource.binding(owners: owners, url: url, reader: reader)
+            let bound = try await NoteCoverSource.binding(owners: owners, url: url, reader: reader)
+            binding = bound.attachment
+            provisional = bound.provisional ? bound : nil
         } catch {
             Log.storage.error("a cover could not be resolved", .code(ErrorMapping.userFacing(error).code))
             return .missing
@@ -369,31 +384,5 @@ struct NoteCoverBand: View {
             }
         }
         return named
-    }
-}
-
-/// An image filling the band, cropped at a vertical focus the way CSS
-/// `object-position: 50% <focus>%` crops it.
-private struct NoteCoverImage: View {
-    let image: UIImage
-    let focus: Int
-
-    var body: some View {
-        GeometryReader { frame in
-            let size = image.size
-            let scale = max(
-                frame.size.width / max(size.width, 1),
-                frame.size.height / max(size.height, 1)
-            )
-            let width = size.width * scale
-            let height = size.height * scale
-            Image(uiImage: image)
-                .resizable()
-                .frame(width: width, height: height)
-                .offset(
-                    x: (frame.size.width - width) / 2,
-                    y: (frame.size.height - height) * CGFloat(focus) / 100
-                )
-        }
     }
 }
