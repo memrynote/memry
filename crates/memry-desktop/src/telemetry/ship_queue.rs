@@ -1,7 +1,9 @@
 //! A bounded queue with a crash-durable mirror and one sender, the shape both the event queue
 //! and the log queue take (`ship-queue.ts`): at most 500 items, a flush ships the oldest 50, a
 //! 4xx other than 429 drops the batch (a permanently rejected head would wedge the queue), and
-//! anything else keeps it. Turning it off empties it and removes the mirror.
+//! anything else keeps it. Turning it off empties it and removes the mirror. A flush removes only
+//! the items it sent: a push at the cap while the request is in flight evicts the head, so the
+//! batch's front is counted against what already left (`ship-queue.ts` drops the next window).
 
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -19,6 +21,9 @@ struct Inner<T> {
     items: Vec<T>,
     journal: Journal,
     enabled: bool,
+    /// Items ever removed from the front (cap eviction, a flush, turning off). The difference
+    /// across a request is how much of its batch is already gone.
+    removed: u64,
 }
 
 pub struct ShipQueue<T> {
@@ -45,6 +50,7 @@ impl<T: Serialize + DeserializeOwned + Clone> ShipQueue<T> {
                 items,
                 journal,
                 enabled,
+                removed: 0,
             }),
             sender,
         }
@@ -70,6 +76,7 @@ impl<T: Serialize + DeserializeOwned + Clone> ShipQueue<T> {
         let mut inner = self.lock();
         inner.enabled = enabled;
         if !enabled {
+            inner.removed += inner.items.len() as u64;
             inner.items.clear();
             inner.journal.clear();
         }
@@ -84,6 +91,7 @@ impl<T: Serialize + DeserializeOwned + Clone> ShipQueue<T> {
         let over = inner.items.len().saturating_sub(QUEUE_LIMIT);
         if over > 0 {
             inner.items.drain(..over);
+            inner.removed += over as u64;
         }
         let Inner { journal, items, .. } = &mut *inner;
         journal.append(&item, items);
@@ -96,20 +104,20 @@ impl<T: Serialize + DeserializeOwned + Clone> ShipQueue<T> {
         reason: FlushReason,
         body: impl FnOnce(&[T], usize) -> Result<String, serde_json::Error>,
     ) -> FlushResult {
-        let (text, size) = {
+        let (text, size, start) = {
             let inner = self.lock();
             if !inner.enabled || inner.items.is_empty() {
                 return FlushResult::idle();
             }
             let size = inner.items.len().min(BATCH_LIMIT);
             match body(&inner.items[..size], inner.items.len()) {
-                Ok(text) => (text, size),
+                Ok(text) => (text, size, inner.removed),
                 Err(error) => return FlushResult::failed(size, error.to_string()),
             }
         };
         match self.sender.post(text).await {
             Ok(status) if (200..300).contains(&status) => {
-                self.drop_front(size);
+                self.drop_sent(size, start);
                 tracing::info!(
                     scope = "Telemetry",
                     "batch accepted: {size} items (HTTP {status})"
@@ -124,7 +132,7 @@ impl<T: Serialize + DeserializeOwned + Clone> ShipQueue<T> {
             Ok(status) => {
                 let permanent = (400..500).contains(&status) && status != 429;
                 if permanent {
-                    self.drop_front(size);
+                    self.drop_sent(size, start);
                 }
                 tracing::warn!(
                     scope = "Telemetry",
@@ -142,10 +150,16 @@ impl<T: Serialize + DeserializeOwned + Clone> ShipQueue<T> {
         }
     }
 
-    fn drop_front(&self, count: usize) {
+    /// Drops what is left of a batch of `size` taken when `removed` was `start`.
+    fn drop_sent(&self, size: usize, start: u64) {
         let mut inner = self.lock();
-        let count = count.min(inner.items.len());
+        let gone = usize::try_from(inner.removed - start).unwrap_or(usize::MAX);
+        let count = size.saturating_sub(gone).min(inner.items.len());
+        if count == 0 {
+            return;
+        }
         inner.items.drain(..count);
+        inner.removed += count as u64;
         let Inner { journal, items, .. } = &mut *inner;
         journal.save(items);
     }

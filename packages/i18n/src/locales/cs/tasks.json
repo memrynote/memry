@@ -92,7 +92,14 @@
     },
     "groups": {
       "vaultRoot": "Kořen trezoru",
-      "noNote": "Bez poznámky"
+      "noNote": "Bez poznámky",
+      "thisWeek": "Tento týden",
+      "later": "Později",
+      "noDueDate": "Bez termínu",
+      "noProject": "Žádný projekt",
+      "yesterday": "Včera",
+      "earlier": "Dříve",
+      "uncategorized": "Nezařazené"
     },
     "dueDate": {
       "any": "Libovolný termín",
@@ -291,7 +298,8 @@
         "title": "Nic naplánovaného",
         "subtitle": "Přetažením sem úkoly přeplánujete"
       }
-    }
+    },
+    "columnRegion": "Sloupec {title}, {count, plural, one {# úkol} few {# úkoly} many {# úkolu} other {# úkolů}}"
   },
   "toasts": {
     "projectUpdated": "Projekt aktualizován",
@@ -452,7 +460,10 @@
       "removeDate": "Odebrat datum",
       "clearTime": "Vymazat čas",
       "addTime": "Přidat čas",
-      "time": "Čas"
+      "time": "Čas",
+      "today": "Dnes",
+      "tomorrow": "Zítra",
+      "nextWeek": "Příští týden"
     },
     "componentsTasksDeleteProjectDialog": {
       "delete": "Smazat projekt \"",

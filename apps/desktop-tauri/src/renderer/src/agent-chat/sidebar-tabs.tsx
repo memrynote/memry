@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { History } from 'lucide-react'
 import { useT } from '@memry/i18n/renderer'
 import type { Conversation } from '@memry/contracts/ipc-agent'
@@ -70,6 +70,35 @@ export function SidebarTabs({
   const resolvedActive = aiEnabled ? active : active === 'agent' ? 'day' : active
   const activeLabel =
     resolvedActive === 'day' ? (dayLabel ?? dayTabLabel) : (agentLabel ?? agentTabLabel)
+  const visibleTabs: RightSidebarTab[] = aiEnabled ? ['day', 'agent'] : ['day']
+
+  const selectTab = (tab: RightSidebarTab): void => {
+    if (tab === 'agent') window.dispatchEvent(new Event('memry:agent-surface-opened'))
+    setActive(tab)
+  }
+
+  // ARIA tabs: arrows move focus and selection (mirrored right-to-left), Home/End go to the ends.
+  const onTablistKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
+    const rtl = getComputedStyle(event.currentTarget).direction === 'rtl'
+    const [prev, next] = rtl ? ['ArrowRight', 'ArrowLeft'] : ['ArrowLeft', 'ArrowRight']
+    const count = visibleTabs.length
+    const current = visibleTabs.indexOf(resolvedActive)
+    const index =
+      event.key === next
+        ? (current + 1) % count
+        : event.key === prev
+          ? (current - 1 + count) % count
+          : event.key === 'Home'
+            ? 0
+            : event.key === 'End'
+              ? count - 1
+              : -1
+    const target = visibleTabs[index]
+    if (!target) return
+    event.preventDefault()
+    selectTab(target)
+    event.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]')[index]?.focus()
+  }
 
   useEffect(() => {
     try {
@@ -101,16 +130,18 @@ export function SidebarTabs({
             : 'calc(0.75rem + var(--caption-reserve-end))'
         }}
       >
+        {/* oxlint-disable-next-line jsx-a11y/interactive-supports-focus -- tablist container is not focusable by design; roving tabindex lives on the tabs */}
         <div
           role="tablist"
           aria-label={t('agentChat.sidebar.label')}
+          onKeyDown={onTablistKeyDown}
           className="no-drag inline-flex h-7 shrink-0 items-center gap-0.5 rounded-md border border-transparent bg-sidebar-surface p-0.5 hover:border-sidebar-border focus-within:border-sidebar-border"
         >
           <SidebarTabButton
             active={resolvedActive === 'day'}
             dataTour="rsb-day"
             label={dayTabLabel}
-            onClick={() => setActive('day')}
+            onClick={() => selectTab('day')}
           >
             <CalendarDays className="size-4" aria-hidden="true" />
           </SidebarTabButton>
@@ -119,10 +150,7 @@ export function SidebarTabs({
               active={resolvedActive === 'agent'}
               dataTour="rsb-agent"
               label={agentTabLabel}
-              onClick={() => {
-                window.dispatchEvent(new Event('memry:agent-surface-opened'))
-                setActive('agent')
-              }}
+              onClick={() => selectTab('agent')}
             >
               <Bot className="size-4" aria-hidden="true" />
               {hasBackgroundActivity && (
@@ -402,6 +430,7 @@ function SidebarTabButton({
       data-tour={dataTour}
       aria-label={label}
       aria-selected={active}
+      tabIndex={active ? 0 : -1}
       title={label}
       onClick={onClick}
       className={cn(

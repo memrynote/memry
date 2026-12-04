@@ -25,8 +25,10 @@ impl OtpClipboardWatch {
         read: impl Fn() -> Option<String> + Send + Sync + 'static,
         emit: impl Fn(String) + Send + Sync + 'static,
     ) {
-        // What the clipboard held before the request is not a code the user just copied.
-        let before = read().unwrap_or_default();
+        // What the clipboard held before the request is not a code the user just copied. Trimmed
+        // like each poll, so a code copied with a trailing newline before the request is not
+        // reported as new on the first poll (Electron seeds it untrimmed).
+        let before = read().unwrap_or_default().trim().to_owned();
         let task = tokio::spawn(watch(before, Arc::new(read), Arc::new(emit)));
         if let Some(previous) = self.lock().replace(task) {
             previous.abort();
@@ -78,4 +80,27 @@ async fn watch(
 /// `OTP_PATTERN`, `/^\d{6}$/`.
 fn is_code(text: &str) -> bool {
     text.len() == 6 && text.bytes().all(|b| b.is_ascii_digit())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use super::*;
+
+    #[tokio::test(start_paused = true)]
+    async fn pre_existing_code_with_trailing_newline_is_not_reported() {
+        let emitted = Arc::new(AtomicUsize::new(0));
+        let watch = OtpClipboardWatch::default();
+        let sink = emitted.clone();
+        watch.start(
+            || Some("123456\n".to_owned()),
+            move |_| {
+                sink.fetch_add(1, Ordering::SeqCst);
+            },
+        );
+
+        tokio::time::sleep(POLL * 3 + Duration::from_millis(10)).await;
+        assert_eq!(emitted.load(Ordering::SeqCst), 0);
+    }
 }

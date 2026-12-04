@@ -27,13 +27,16 @@ pnpm dev
 
 Memry is a pnpm monorepo:
 
-| Package              | Description                    |
-| -------------------- | ------------------------------ |
-| `apps/desktop`       | Electron + React desktop app   |
-| `apps/sync-server`   | Cloudflare Workers sync server |
-| `packages/contracts` | Shared TypeScript contracts    |
-| `packages/db-schema` | Drizzle ORM schema definitions |
-| `packages/shared`    | Shared utilities               |
+| Package                | Description                                  |
+| ---------------------- | -------------------------------------------- |
+| `apps/desktop`         | Electron + React desktop app                 |
+| `apps/desktop-tauri`   | Tauri v2 + React desktop app                 |
+| `apps/sync-server`     | Cloudflare Workers sync server               |
+| `crates/memry-desktop` | Desktop services of the Tauri app            |
+| `crates/memrynote-cli` | `memrynote` CLI on the Rust desktop services |
+| `packages/contracts`   | Shared TypeScript contracts                  |
+| `packages/db-schema`   | Drizzle ORM schema definitions               |
+| `packages/shared`      | Shared utilities                             |
 
 ## Development Workflow
 
@@ -120,7 +123,7 @@ Open a [GitHub issue](https://github.com/memrynote/memry/issues/new) with:
 
 - Steps to reproduce
 - Expected vs actual behavior
-- OS, Electron version, app version
+- OS, app version, and whether it is the Electron or the Tauri app
 - Screenshots or logs if applicable
 
 ## Security Issues

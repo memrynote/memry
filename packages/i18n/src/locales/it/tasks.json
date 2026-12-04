@@ -92,7 +92,14 @@
     },
     "groups": {
       "vaultRoot": "Radice del vault",
-      "noNote": "Nessuna nota"
+      "noNote": "Nessuna nota",
+      "thisWeek": "Questa settimana",
+      "later": "Più tardi",
+      "noDueDate": "Senza data di scadenza",
+      "noProject": "Nessun progetto",
+      "yesterday": "Ieri",
+      "earlier": "Prima",
+      "uncategorized": "Senza categoria"
     },
     "dueDate": {
       "any": "Qualsiasi data di scadenza",
@@ -291,7 +298,8 @@
         "title": "Niente in programma",
         "subtitle": "Trascina qui le attività per riprogrammarle"
       }
-    }
+    },
+    "columnRegion": "Colonna {title}, {count, plural, one {# attività} other {# attività}}"
   },
   "toasts": {
     "projectUpdated": "Progetto aggiornato",
@@ -452,7 +460,10 @@
       "removeDate": "Rimuovi la data",
       "clearTime": "Rimuovi l'ora",
       "addTime": "Aggiungi ora",
-      "time": "Ora"
+      "time": "Ora",
+      "today": "Oggi",
+      "tomorrow": "Domani",
+      "nextWeek": "Settimana prossima"
     },
     "componentsTasksDeleteProjectDialog": {
       "delete": "Eliminare \"",

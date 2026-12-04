@@ -23,12 +23,12 @@ use crate::note_identity_support;
 use std::collections::HashMap;
 
 use memry_core::domain::external_feed::{self, FeedInput, FeedOutcome};
-use memry_core::domain::journal;
 use memry_core::domain::notes::identity::{
     self, Adopted, Deferral, ELECTRON_IMPORT_META_KEY, Removed,
 };
 use memry_core::domain::notes::journal_day::{self, FileDay};
 use memry_core::domain::write_back::{self, BodyRead};
+use memry_core::domain::{journal, journal_ops};
 use memry_core::markdown::convert::api::Converter;
 use memry_core::markdown::schema::callout_types::CalloutTypes;
 use memry_core::storage::Db;
@@ -330,6 +330,43 @@ fn a_found_days_names_and_values_go_in_with_its_dates_in_one_write() {
         day_payload(&db, DAY)["properties"],
         json!({ "mood": "calm" })
     );
+}
+
+/// A deleted day that comes back through its file takes that file's aliases, none when the file
+/// lists only the day's own date or has no `aliases` key, as Electron's `syncNoteToCache` writes
+/// the file's list every time (`vault/note-sync.ts:416-463`, `extractAliases`). The cleared list
+/// goes out in the revive's one queued upsert.
+#[test]
+fn a_revived_day_takes_the_aliases_of_the_file_it_comes_by() {
+    let db = open("day-revive-aliases");
+    let trip = ["Trip".to_owned()];
+    let own_date = ["2025-01-14".to_owned()];
+    let with_trip = FileDay {
+        aliases: Some(&trip),
+        ..day_file("A day.\n")
+    };
+    let with_own_date = FileDay {
+        aliases: Some(&own_date),
+        ..day_file("A day.\n")
+    };
+    assert_eq!(adopt(&db, with_trip), created(DAY));
+    for (at, file, case) in [
+        (NOW + 1, with_own_date, "a file naming only its date"),
+        (NOW + 3, day_file("A day.\n"), "a file with no aliases key"),
+    ] {
+        give_body(&db, DAY, PATH, "A day.\n");
+        assert_eq!(day_payload(&db, DAY)["aliases"], json!(["Trip"]), "{case}");
+        run(&db, |conn| {
+            journal::delete_day(conn, "2025-01-14", DEVICE, at)
+        });
+        clear_outbox(&db);
+        assert_eq!(adopt(&db, file), created(DAY), "{case}");
+        assert_eq!(day_payload(&db, DAY)["aliases"], json!([]), "{case}");
+        assert_eq!(outbox(&db), vec![("upsert".to_owned(), DAY.to_owned())]);
+        run(&db, |conn| {
+            journal_ops::metadata::set_aliases(conn, "2025-01-14", &trip, DEVICE, at + 1)
+        });
+    }
 }
 
 /// The file's tags fill a record that has none, and never replace or clear the ones it holds

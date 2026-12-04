@@ -82,7 +82,13 @@ refunds, chargebacks, or manual help.
 
 ### Storage
 
-A breakdown of vault size by category — notes, attachments, CRDT data, and other. The refresh button recomputes totals on demand. Visible only when signed in.
+The **Storage** figure at the top of the Account page shows how much synced storage your account
+uses, as used of your plan's limit (for example `1.2 GB of 10 GB used`), above a thin bar split into
+notes, attachments, CRDT data, and other. Hover a segment to see its category and size. The totals
+come from the sync server and cover the encrypted data of every synced vault in your account, not
+the size of the vault folder on this device. On the free plan the figure shows a dash. **Refresh
+status** under Billing reloads it. [Vault → Storage Usage](#storage-usage) shows the same totals
+with a legend and a refresh button.
 
 ### Devices
 
@@ -92,8 +98,8 @@ A list of devices that have been linked to your account. Rename or revoke from t
 
 - **Sign Out** — clears the session (with a confirmation dialog)
 
-No setting shows your recovery phrase again. memrynote shows it once, during setup, so save it
-then.
+No setting shows your recovery phrase again. memrynote shows it only during setup, until you
+confirm you saved it, so save it then.
 
 The Account page footer links to the memrynote GitHub repository and issue tracker for starring the
 project or sending product feedback.
@@ -382,7 +388,7 @@ Show or hide journal sidebar panes:
 
 **Stale Inbox Days** — number of days a task can sit in the inbox before being flagged stale (1–90).
 
-**Images** — how an image lands in a note you file it to. _Embed in the note_ keeps it inside the note and out of the sidebar; _File in the sidebar_ moves the file into the folder you pick and links to it. **Ask every time** turns the prompt in the filing panel back on after you have answered it once. See [Triage](/user-guide/inbox/triage#filing-an-image-into-a-note).
+**Images** — how an image lands in a note you file it to. _Embed in the note_ keeps it inside the note and out of the sidebar; _File in the sidebar_ moves the file into the folder you pick and links to it. **Ask every time** turns the prompt in the filing panel back on after you have answered it once. See [Processing the Inbox](/user-guide/inbox/triage#filing-an-image-into-a-note).
 
 ---
 

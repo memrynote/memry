@@ -209,7 +209,8 @@ claims, all enforced (`apps/sync-server/src/lib/jwt-verify.ts:5-7`, `:30-45`):
 
 Any other algorithm, issuer, audience or `type` is rejected. Setup tokens
 additionally carry `jti`, which the client reads back out of its own token
-(`apps/desktop/src/main/sync/token-manager.ts:66-69`).
+(`crates/memry-core/src/protocol/auth.rs:200-227`, read at
+`crates/memry-core/src/api/auth.rs:363-364`).
 
 **JWT clock tolerance is zero** on every normal path: `jwtVerify` is called with
 no `clockTolerance` and `jose` defaults to 0
@@ -248,8 +249,9 @@ rejects an empty result with `400 VALIDATION_ERROR`
 
 ### 2.3.1 The challenge
 
-**Normative.** The nonce is **client-generated**, not server-issued:
-`crypto.randomUUID()` (`apps/desktop/src/main/sync/device-registration.ts:70`).
+**Normative.** The nonce is **client-generated**, not server-issued: a v4 UUID
+from the CSPRNG (`random_nonce`, `crates/memry-core/src/protocol/auth.rs:305-315`),
+minted per challenge (`crates/memry-core/src/api/auth.rs:269-275`).
 The signed bytes are the UTF-8 encoding of
 
 ```
@@ -257,7 +259,8 @@ The signed bytes are the UTF-8 encoding of
 ```
 
 where `jti` is the **setup token's** `jti` claim
-(`apps/desktop/src/main/sync/device-registration.ts:71-72`; recomputed
+(`crates/memry-core/src/protocol/auth.rs:290-291`, signed by
+`sign_device_challenge` at `:295-303`; recomputed
 server-side at `apps/sync-server/src/routes/auth.ts:603`). There is **no domain
 separation prefix and no CBOR**. The signature is Ed25519 detached, standard
 base64. A failed verification is `401 AUTH_INVALID_TOKEN`
@@ -273,7 +276,7 @@ separation prefix on either.
 **Disposition of Q02.2: answered — no prefix is mandated for these two contexts,
 and one is mandatory for any third.** The reason is that the signing device is
 the only party that chooses either message: `challengeNonce` is minted locally
-(`apps/desktop/src/main/sync/device-registration.ts:70`) and the CBOR payload is
+(`crates/memry-core/src/api/auth.rs:272`) and the CBOR payload is
 assembled locally from the device's own item
 (`packages/sync-client/src/push/record-encrypt.ts:59-84`), so no remote party can
 steer this key into signing bytes it did not construct. Note that the nonce is
@@ -357,7 +360,8 @@ non-renewable five-minute token
 
 A client whose user has to find a 24-word recovery phrase SHOULD commit the key:
 finding the phrase routinely outlasts five minutes
-(`apps/desktop/src/main/ipc/auth-device-handlers.ts:432-435`).
+(`crates/memry-core/src/api/auth/otp.rs:53-56`; renewed in place before the
+phrase is checked, `crates/memry-desktop/src/account/recovery.rs:146-150`).
 
 **The device key may predate the account.** A client that lets a vault be used
 before sign-in mints the signing key on the first local write, because every
@@ -388,7 +392,8 @@ request shape alone:
 
 1. **The renewed token carries a new `jti`.** A client that cached the old
    `jti` to sign its later `POST /auth/devices` challenge will fail that call.
-   Re-read `jti` from the renewed token every time.
+   Re-read `jti` from the renewed token every time
+   (`crates/memry-core/src/api/auth.rs:415-417`, `:363-364`).
 2. **Presenting a grant retires it.** The old token goes into the same
    single-use ledger §2.3.3 describes, so renewal is a replacement, not an
    extension, and the old token is dead the moment the new one is issued.
@@ -460,8 +465,10 @@ second call is `409 VALIDATION_ERROR`
 
 A device that joined by linking MUST NOT call it: it already received the
 account's key material over the linking channel and re-posting would either fail
-with 409 or, worse, overwrite nothing while looking successful. Desktop skips it
-on that path (`apps/desktop/src/main/sync/linking-service.ts:493-521`).
+with 409 or, worse, overwrite nothing while looking successful. The linking path
+skips it: it stores the received master key and then registers the device
+(`crates/memry-core/src/api/linking.rs:23-31`, `:376-403`;
+`crates/memry-desktop/src/account/linking.rs:461-485`).
 
 ## 2.9 Refresh tokens rotate, and reuse is a security event
 
@@ -501,18 +508,18 @@ once on the server's verdict on the token (§2.10).
 
 ## 2.10 Client-side token lifecycle
 
-**Normative** (`apps/desktop/src/main/sync/token-manager.ts`):
+**Normative** (`crates/memry-core/src/protocol/auth.rs`):
 
-| Constant                           | Value                                     | Meaning                                         | Line  |
-| ---------------------------------- | ----------------------------------------- | ----------------------------------------------- | ----- |
-| `ACCESS_TOKEN_EXPIRY_SECONDS`      | 900                                       | assumed lifetime when the server does not say   | `:14` |
-| `EXPIRY_SAFETY_MARGIN_SECONDS`     | 60                                        | a token within 60 s of `exp` counts as expired  | `:18` |
-| refresh schedule                   | `floor(expiresIn * (0.5 + rand * 0.2))` s | proactive refresh at 50 % to 70 % of life       | `:92` |
-| `REFRESH_MAX_RETRIES`              | 3                                         | non-401 failures                                | `:15` |
-| `REFRESH_BACKOFF_BASE_MS`          | 1000                                      | `base * 2^attempt`                              | `:16` |
-| `FALLBACK_RETRY_THRESHOLD_S`       | 60                                        | one late retry if this much life remains        | `:17` |
-| `REFRESH_REJECT_TERMINAL_ATTEMPTS` | 3                                         | after three 401s refresh is permanently blocked | `:34` |
-| `REFRESH_REJECT_BACKOFF_MS`        | `[60_000, 300_000]`                       | backoff after the first and second 401          | `:35` |
+| Constant                           | Value                                     | Meaning                                         | Line       |
+| ---------------------------------- | ----------------------------------------- | ----------------------------------------------- | ---------- |
+| `ACCESS_TOKEN_EXPIRY_SECONDS`      | 900                                       | assumed lifetime when the server does not say   | `:39`      |
+| `EXPIRY_SAFETY_MARGIN_SECONDS`     | 60                                        | a token within 60 s of `exp` counts as expired  | `:40`      |
+| refresh schedule                   | `floor(expiresIn * (0.5 + rand * 0.2))` s | proactive refresh at 50 % to 70 % of life       | `:257-264` |
+| `REFRESH_MAX_RETRIES`              | 3                                         | non-401 failures                                | `:41`      |
+| `REFRESH_BACKOFF_BASE_MS`          | 1000                                      | `base * 2^attempt`                              | `:42`      |
+| `FALLBACK_RETRY_THRESHOLD_S`       | 60                                        | one late retry if this much life remains        | `:43`      |
+| `REFRESH_REJECT_TERMINAL_ATTEMPTS` | 3                                         | after three 401s refresh is permanently blocked | `:44`      |
+| `REFRESH_REJECT_BACKOFF_MS`        | `[60_000, 300_000]`                       | backoff after the first and second 401          | `:45`      |
 
 **Only a 401 on refresh can end the session.** A refresh that fails for any
 other reason (no network, DNS still down after a wake, a timeout, a 5xx) after
@@ -523,7 +530,7 @@ failure forces a new sign-in that the session never needed.
 **A 401 on refresh is never retried inline** and the rejection latches: the
 window blocks all refresh traffic without touching the network, and after three
 rejections the latch is permanent and the user must sign in again
-(`apps/desktop/src/main/sync/token-manager.ts:20-35`, `:135-173`). The reason is
+(`crates/memry-core/src/protocol/auth.rs:410-442`, the rationale at `:7-13`). The reason is
 on record: roughly fifteen demand-driven callers each re-entered the refresh
 path once the access token was permanently expired, producing 58 server requests
 in 47 minutes from one install.
@@ -540,17 +547,15 @@ lost is answered `200` inside the grace window, not `401`. The backoff windows
 exist to give a 401 that carries neither code room to clear, and on a phone they
 restart with every launch, so spending them on a verdict kept the user on
 "slow down" and never asked for a sign-in
-(`apps/desktop/src/main/sync/token-manager.ts:142-148`,
-`crates/memry-core/src/protocol/auth.rs:417-427`).
+(`crates/memry-core/src/protocol/auth.rs:422-432`).
 
 **A permanent latch ends the session the user sees.** Most refreshes run inside
 an ordinary request (§2.10.1), so the latch, not the call that tripped it, is
 what the session state reads: once it is permanent the client reports the
-session expired and asks for a sign-in (`crates/memry-core/src/api/auth.rs:120-127`,
-`apps/desktop/src/main/sync/token-manager.ts:151-159`).
+session expired and asks for a sign-in (`crates/memry-core/src/api/auth.rs:160-175`).
 
 **Refresh MUST be single-flighted across concurrent callers**
-(`apps/desktop/src/main/sync/token-manager.ts:241-257`). A conforming client that
+(`crates/memry-core/src/protocol/auth.rs:339-341`, `:444-457`). A conforming client that
 does not single-flight reproduces the storm above.
 
 ### 2.10.1 What an ordinary authenticated request does on a 401
