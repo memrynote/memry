@@ -156,17 +156,12 @@ pub fn read_attachment_references(
 /// Every file name this note's body names, percent-decoded, or `None` when
 /// this device holds no body for it.
 ///
-/// Invariant: a name counts as referenced by the body exactly when
-/// `resolve_for_block` would match a block url to it: same
-/// `basename(percent_decode(url))` rule, one function
-/// (`attachments::url_file_name`), applied to every non-remote block
-/// attribute and inline value. On top of that, desktop's
-/// `extractAttachmentFilenames`: the tail after `attachments/<noteId>/`, cut
-/// at the same delimiters, so the shapes the resolver calls remote (file
-/// marker, legacy absolute) count as well. Both only add names, so the scan
-/// never misses one the resolver binds. Read by the rename binding (#6671),
-/// which must know whether a file name is still in use before it calls it
-/// renamed away.
+/// The `next` set of the rename binding (#6671): `attachments::url_file_name`
+/// of each block's `url` prop and each link target, the names the resolver
+/// binds, plus desktop's `extractAttachmentFilenames` scan of the same values
+/// (the tail after `attachments/<noteId>/`), so the shapes the resolver calls
+/// remote (file marker, legacy absolute) count too. Captions, names and alt
+/// text name nothing the resolver binds, so they are not read.
 pub fn read_body_attachment_names(
     conn: &Connection,
     note_id: &str,
@@ -186,13 +181,15 @@ pub fn read_body_attachment_names(
         block
             .props
             .iter()
+            .filter(|prop| prop.name == "url")
             .map(|prop| prop.value.as_str())
-            .chain(block.inline.iter().flat_map(|run| {
-                run.target
-                    .as_deref()
-                    .into_iter()
-                    .chain(run.mark_attrs.values().map(String::as_str))
-            }))
+            .chain(
+                block
+                    .inline
+                    .iter()
+                    .filter(|run| run.marks.iter().any(|m| m == "link" || m == "href"))
+                    .filter_map(|run| run.target.as_deref()),
+            )
     });
     for value in values {
         if let Some(name) = attachments::url_file_name(value).filter(|name| !name.is_empty()) {

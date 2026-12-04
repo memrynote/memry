@@ -460,20 +460,25 @@ fn a_block_renamed_on_desktop_binds_by_its_stored_prefix() {
             Some(&["att-1".to_owned(), "att-2".to_owned()]),
         )?;
 
-        for (url, expected) in [
-            ("attachments/note-1/abc123-new.pdf", "att-1"),
-            (
-                "../attachments/note-1/abc123-Grandma's%20cookbook.pdf",
-                "att-1",
-            ),
-            ("attachments/note-1/zzz999-renamed.png", "att-2"),
-        ] {
-            match resolves_to(conn, url)? {
-                attachments::BlockAttachment::Bound { attachment } => {
-                    assert_eq!(attachment.attachment_id, expected, "{url}");
-                }
-                other => panic!("{url}: expected a binding, got {other:?}"),
+        match resolves_to(conn, "attachments/note-1/zzz999-renamed.png")? {
+            attachments::BlockAttachment::Bound { attachment } => {
+                assert_eq!(attachment.attachment_id, "att-2");
             }
+            other => panic!("expected a binding, got {other:?}"),
+        }
+        // Two names arrived for `abc123-`: desktop's `planAttachmentRenames`
+        // leaves that prefix alone, and so does the binding.
+        for url in [
+            "attachments/note-1/abc123-new.pdf",
+            "../attachments/note-1/abc123-Grandma's%20cookbook.pdf",
+        ] {
+            assert!(
+                matches!(
+                    resolves_to(conn, url)?,
+                    attachments::BlockAttachment::Ambiguous { .. }
+                ),
+                "{url} must be ambiguous"
+            );
         }
         Ok(())
     })
@@ -639,6 +644,144 @@ fn a_name_the_body_uses_in_any_url_shape_is_not_renamed_away() {
         bound.is_empty(),
         "a name still in the body must not bind a second block: {bound:?}"
     );
+}
+
+/// Desktop's `planAttachmentRenames` pairs renames per prefix, so two files
+/// renamed in one body with different prefixes both bind.
+#[test]
+fn two_renames_with_different_prefixes_both_bind() {
+    let db = vault("renamed-two-prefixes");
+    db.call_blocking(|conn: &mut Connection| {
+        note_with_body(
+            conn,
+            "note-1",
+            "![](attachments/note-1/abc123-new.pdf)\n\n\
+             ![](attachments/note-1/zzz999-renamed.png)\n",
+        )?;
+        attachments::put_manifest(conn, "att-1", "{}", 10, "abc123-old.pdf", "application/pdf")?;
+        attachments::put_manifest(conn, "att-2", "{}", 10, "zzz999-photo.png", "image/png")?;
+        attachment_refs::merge_note_references(
+            conn,
+            "note-1",
+            Some(&["att-1".to_owned(), "att-2".to_owned()]),
+        )?;
+
+        for (url, expected) in [
+            ("attachments/note-1/abc123-new.pdf", "att-1"),
+            ("attachments/note-1/zzz999-renamed.png", "att-2"),
+        ] {
+            match resolves_to(conn, url)? {
+                attachments::BlockAttachment::Bound { attachment } => {
+                    assert_eq!(attachment.attachment_id, expected, "{url}");
+                }
+                other => panic!("{url}: expected a binding, got {other:?}"),
+            }
+        }
+        Ok(())
+    })
+    .expect("both renames bind");
+}
+
+/// A caption names no file the resolver binds, so a caption spelling one
+/// row's name must not take that row out of the gone side and turn two
+/// candidates into one.
+#[test]
+fn a_caption_naming_a_sibling_does_not_narrow_the_candidates() {
+    let db = vault("renamed-caption");
+    db.call_blocking(|conn: &mut Connection| {
+        note_with_body(
+            conn,
+            "note-1",
+            "![abc123-a.pdf](attachments/note-1/abc123-c.pdf)\n",
+        )?;
+        attachments::put_manifest(conn, "att-a", "{}", 10, "abc123-a.pdf", "application/pdf")?;
+        attachments::put_manifest(conn, "att-b", "{}", 10, "abc123-b.pdf", "application/pdf")?;
+        attachment_refs::merge_note_references(
+            conn,
+            "note-1",
+            Some(&["att-a".to_owned(), "att-b".to_owned()]),
+        )?;
+
+        let resolved = resolves_to(conn, "attachments/note-1/abc123-c.pdf")?;
+        assert!(
+            matches!(resolved, attachments::BlockAttachment::Ambiguous { .. }),
+            "two gone rows must stay ambiguous, got {resolved:?}"
+        );
+        Ok(())
+    })
+    .expect("the refusal");
+}
+
+/// The old name still in the body as a variant (a fragment, a query, other
+/// case) is a second arrived name for the prefix, so neither block binds the
+/// row: two blocks bound to one row would let removing either detach it.
+#[test]
+fn an_old_name_kept_as_a_variant_keeps_the_new_name_from_binding() {
+    for (index, variant) in [
+        "abc123-old.pdf#page=2",
+        "abc123-old.pdf?v=1",
+        "abc123-OLD.pdf",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let db = vault(&format!("renamed-variant-{index}"));
+        db.call_blocking(|conn: &mut Connection| {
+            note_with_body(
+                conn,
+                "note-1",
+                &format!(
+                    "![](attachments/note-1/{variant})\n\n![](attachments/note-1/abc123-new.pdf)\n"
+                ),
+            )?;
+            attachments::put_manifest(
+                conn,
+                "att-1",
+                "{}",
+                10,
+                "abc123-old.pdf",
+                "application/pdf",
+            )?;
+            attachment_refs::merge_note_references(conn, "note-1", Some(&["att-1".to_owned()]))?;
+
+            let resolved = resolves_to(conn, "attachments/note-1/abc123-new.pdf")?;
+            assert!(
+                !matches!(resolved, attachments::BlockAttachment::Bound { .. }),
+                "{variant}: the new name must not bind, got {resolved:?}"
+            );
+            Ok(())
+        })
+        .expect("the refusal");
+    }
+}
+
+/// Desktop needs exactly one arrived name per prefix. Two new names sharing
+/// the prefix of one gone row are both refused rather than both bound.
+#[test]
+fn two_arrived_names_sharing_a_prefix_are_ambiguous() {
+    let db = vault("renamed-two-arrived");
+    db.call_blocking(|conn: &mut Connection| {
+        note_with_body(
+            conn,
+            "note-1",
+            "![](attachments/note-1/abc123-a.pdf)\n\n![](attachments/note-1/abc123-b.pdf)\n",
+        )?;
+        attachments::put_manifest(conn, "att-1", "{}", 10, "abc123-old.pdf", "application/pdf")?;
+        attachment_refs::merge_note_references(conn, "note-1", Some(&["att-1".to_owned()]))?;
+
+        for url in [
+            "attachments/note-1/abc123-a.pdf",
+            "attachments/note-1/abc123-b.pdf",
+        ] {
+            let resolved = resolves_to(conn, url)?;
+            assert!(
+                matches!(resolved, attachments::BlockAttachment::Ambiguous { .. }),
+                "{url}: expected ambiguous, got {resolved:?}"
+            );
+        }
+        Ok(())
+    })
+    .expect("the refusal");
 }
 
 /// A remote image is ordinary content, not a failed download. Desktop refuses

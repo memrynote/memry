@@ -39,6 +39,8 @@
 //! clearing second would invert that into a row pointing at a file that is
 //! gone, which every reader would meet as a corrupt cache.
 
+use std::collections::HashSet;
+
 use rusqlite::{Connection, OptionalExtension as _};
 
 use crate::api::errors::StorageError;
@@ -338,11 +340,9 @@ fn is_remote(url: &str) -> bool {
 
 /// The file name a vault url names, or `None` when the url is remote.
 ///
-/// Invariant: a name counts as referenced by the body exactly when
-/// `resolve_for_block` would match a block url to it: same
-/// `basename(percent_decode(url))` rule, one function. The resolver and the
-/// body scan (`notes::read_body_attachment_names`) both call this, so a url
-/// shape the resolver binds can never count as gone from the body (#6671).
+/// The resolver and the body scan (`notes::read_body_attachment_names`) both
+/// call this, so a url shape the resolver binds names the same file in both
+/// (#6671).
 pub(crate) fn url_file_name(url: &str) -> Option<String> {
     (!is_remote(url)).then(|| basename(&percent_decode(url)))
 }
@@ -361,13 +361,14 @@ pub(crate) fn url_file_name(url: &str) -> Option<String> {
 /// `screenshot.png` never collide: each has its own directory.
 ///
 /// **A file renamed on desktop binds by its stored prefix (#6671).** Desktop's
-/// rename keeps the `{6-char nanoid}-` prefix every stored file carries,
-/// rewrites the block url, and re-uploads nothing, so the manifest keeps the
-/// upload name. When no row matches the basename, the block binds to the one
-/// row of this note whose manifest basename shares that prefix and that the
-/// body no longer names, the "gone" and "exactly one" rules of desktop's
-/// `planAttachmentRenames`. Two such rows are `Ambiguous`, none is `Unknown`.
-/// A row of this note without a manifest, or a body this device lacks, keeps
+/// rename keeps the `{6-char nanoid}-` prefix, rewrites the block url, and
+/// re-uploads nothing, so the manifest keeps the upload name. When no row
+/// matches the basename, the fallback is desktop's `planAttachmentRenames`
+/// (apps/desktop/src/main/vault/attachment-rename-reconcile.ts:77) with
+/// previous = this note's row names and next = the body's names: the url's
+/// name must be the one arrived name of its prefix, and that prefix must have
+/// exactly one gone row. Two on either side is `Ambiguous`, anything else
+/// `Unknown`. An unnamed row of this note, or a body this device lacks, keeps
 /// the block `Unknown`: either could hide the real file, and a wrong binding
 /// persists and lets a block removal detach a sibling's bytes.
 pub fn resolve_for_block(
@@ -398,9 +399,22 @@ pub fn resolve_for_block(
     if matches.is_empty()
         && let Some(prefix) = stored_prefix(&wanted)
         && rows.iter().all(|row| row.filename.is_some())
-        && let Some(in_body) = crate::domain::notes::read_body_attachment_names(conn, note_id)?
+        && let Some(next) = crate::domain::notes::read_body_attachment_names(conn, note_id)?
+        && next.contains(&wanted)
     {
-        matches = named(&|name| name.starts_with(prefix) && !in_body.contains(name));
+        let previous: HashSet<String> = rows
+            .iter()
+            .filter_map(|row| row.filename.as_deref().map(basename))
+            .collect();
+        let arrived = next
+            .iter()
+            .filter(|name| name.starts_with(prefix) && !previous.contains(*name))
+            .count();
+        let gone = named(&|name| name.starts_with(prefix) && !next.contains(name));
+        if arrived > 1 && !gone.is_empty() {
+            return Ok(BlockAttachment::Ambiguous { basename: wanted });
+        }
+        matches = gone;
     }
 
     Ok(match matches.len() {
