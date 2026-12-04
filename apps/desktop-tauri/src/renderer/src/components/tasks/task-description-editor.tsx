@@ -27,6 +27,7 @@ import {
   withShortcutLabels
 } from '@/components/note/content-area/editor-shortcut-labels'
 import { en as coreEn } from '@blocknote/core/locales'
+import { useT } from '@memry/i18n/renderer'
 import { useTheme } from 'next-themes'
 
 import '@blocknote/shadcn/style.css'
@@ -73,6 +74,7 @@ export const TaskDescriptionEditor = memo(function TaskDescriptionEditor({
   className,
   ariaLabel
 }: TaskDescriptionEditorProps) {
+  const { t } = useT('notes')
   const { resolvedTheme } = useTheme()
   const editorTheme = resolvedTheme === 'dark' ? 'dark' : 'light'
 
@@ -86,10 +88,10 @@ export const TaskDescriptionEditor = memo(function TaskDescriptionEditor({
     links: EDITOR_LINKS,
     placeholders: {
       default: placeholder,
-      heading: 'Heading',
-      bulletListItem: 'List item',
-      numberedListItem: 'List item',
-      checkListItem: 'To-do item'
+      heading: t('editor.content.headingPlaceholder'),
+      bulletListItem: t('editor.content.listPlaceholder'),
+      numberedListItem: t('editor.content.listPlaceholder'),
+      checkListItem: t('editor.content.todoPlaceholder')
     },
     dictionary: withShortcutLabels(coreEn)
   })

@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { getI18n } from 'react-i18next'
 
 const mocks = vi.hoisted(() => ({
   listProjects: vi.fn(),
@@ -59,6 +60,29 @@ beforeEach(() => {
 })
 
 describe('getTaskSlashMenuItem', () => {
+  it('takes its title and group from the notes namespace, so it joins the translated basic-blocks group', () => {
+    // #given a non-English translator for the notes namespace
+    const i18n = getI18n()
+    const realGetFixedT = i18n.getFixedT.bind(i18n)
+    const stub = (key: string): string => `notes:${key}@tr`
+    const spy = vi
+      .spyOn(i18n, 'getFixedT')
+      .mockImplementation(((lng: string | null, ns: string) =>
+        ns === 'notes' ? stub : realGetFixedT(lng, ns)) as typeof i18n.getFixedT)
+
+    try {
+      // #when the slash menu builds the Task item
+      const item = getTaskSlashMenuItem(makeEditor({ id: 'b1' }).editor)
+
+      // #then it sits in the same group as the callout item (ContentArea's `t('editor.callout.group')`)
+      expect(item.group).toBe(stub('editor.callout.group'))
+      // #and its title is the translated Task block name
+      expect(item.title).toBe(stub('editor.blockMenu.turnIntoTypes.task'))
+    } finally {
+      spy.mockRestore()
+    }
+  })
+
   it('converts the current block to a taskBlock immediately, even when no project exists', async () => {
     // #given there is no default/inbox project (task creation cannot proceed)
     mocks.listProjects.mockResolvedValue({ projects: [] })
