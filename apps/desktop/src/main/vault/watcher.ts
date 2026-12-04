@@ -82,6 +82,7 @@ import { protectLockedFile } from '../vault-locks/files'
 import { writingFrontmatterOf } from '@memry/shared/writing-tools/markdown'
 import { reconcileTaskCheckboxesFromMarkdown } from '../tasks/reconcile-markdown-tasks'
 import { enqueueJournalDelete, enqueueJournalUpdate } from '../journal/runtime-effects'
+import { pushOutsideHeaderEdit } from './outside-header-push'
 import { recordTick, wasTicked } from './missed-journal-ticks'
 import { externalJournalEntry } from '../journal/external-entry'
 import {
@@ -657,11 +658,12 @@ export class VaultWatcher {
       const raw = await readVaultFile(vaultPath, cached.path)
       if (raw === null || !isOutsideEdit(db, cached.id, cached, raw)) continue
       if (isNoteLocked(cached.id, cached.path)) continue
-      if (!(await this.handleMarkdownFileChange(cached.path, cached, db))) continue
+      const ingest = await this.handleMarkdownFileChange(cached.path, cached, db)
+      if (!ingest) continue
       if (wasTicked(getDatabase(), cached.id, cached, raw)) continue
       // Invariant: an edit this device did not see happen still counts as this
-      // device's edit once found.
-      enqueueJournalUpdate(cached.id, cached.date)
+      // device's edit once found. A header edit the ingest pushed has ticked.
+      if (!ingest.headerPushed) enqueueJournalUpdate(cached.id, cached.date)
       recordTick(getDatabase(), cached.id, cached, raw)
     }
   }
@@ -1385,7 +1387,7 @@ export class VaultWatcher {
     relativePath: string,
     cached: NonNullable<ReturnType<typeof getNoteCacheByPath>>,
     db: ReturnType<typeof getIndexDatabase>
-  ): Promise<boolean> {
+  ): Promise<false | { headerPushed: boolean }> {
     if (!this.vaultPath) return false
     // A twin that leaves between the read and the check below leaves the file
     // unshared, holding bytes that may not be this note's (#5624).
@@ -1413,7 +1415,8 @@ export class VaultWatcher {
 
     // `cached` was read before the file. A write-back that recorded its bytes
     // since, or is recording them, wrote no edit to feed back (#5605).
-    if (!isOutsideEdit(db, cached.id, getNoteCacheById(db, cached.id) ?? cached, content)) {
+    const indexed = getNoteCacheById(db, cached.id) ?? cached
+    if (!isOutsideEdit(db, cached.id, indexed, content)) {
       return false
     }
 
@@ -1455,6 +1458,13 @@ export class VaultWatcher {
     )
     void flushProjectionEvents()
     queueEmbeddedVaultFiles(cached.id, parsed.content)
+    // The header (cover, tags, aliases, properties) reaches peers only in the
+    // note or journal record; the feed below carries the body alone (#6675).
+    const headerPushed = pushOutsideHeaderEdit(
+      { id: cached.id, date: syncResult.date },
+      syncResult.frontmatterHash,
+      indexed.frontmatterHash
+    )
 
     const tags = syncResult.tags
     const properties = extractProperties(parsed.frontmatter)
@@ -1517,7 +1527,7 @@ export class VaultWatcher {
         source: 'external'
       })
     }
-    return true
+    return { headerPushed }
   }
 
   /**

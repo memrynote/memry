@@ -19,6 +19,8 @@ export interface MarkdownNoteProjection {
    * the frontmatter was not read (tier 0, large-file tier): the indexed cover stays.
    */
   cover?: string | null
+  /** Hash of the parsed frontmatter. Undefined when it was not read: the indexed hash stays. */
+  frontmatterHash?: string
   createdAt: string
   modifiedAt: string
   /**

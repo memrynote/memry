@@ -15,7 +15,8 @@ import {
   extractProperties,
   calculateWordCount,
   generateContentHash,
-  createSnippet
+  createSnippet,
+  parseNote
 } from './frontmatter'
 import { inferPropertyType, resolvePropertyType } from './property-type'
 import { extractWikiLinks } from '@memry/shared/wiki-target'
@@ -324,6 +325,8 @@ export interface NoteMetadata {
   emoji: string | null
   /** Raw `cover` frontmatter value when it is a cover, else null */
   cover: string | null
+  /** Hash of the parsed frontmatter, `note_cache.frontmatter_hash` */
+  frontmatterHash: string
 }
 
 /**
@@ -369,6 +372,12 @@ export function extractNoteMetadata(input: NoteSyncInput): NoteMetadata {
   const emoji = input.emoji ?? null
   const rawCover = frontmatter[COVER_FRONTMATTER_KEY]
   const cover = isCoverValue(rawCover) ? rawCover : null
+  // What the file parses to, not the caller's object: a writer can hand over a
+  // key the file parses differently (a string date read back as a Date), and the
+  // watcher compares this hash with the file's on an outside edit (#6675).
+  const frontmatterHash = generateContentHash(
+    JSON.stringify(parseNote(fileContent, path).frontmatter)
+  )
 
   return {
     id,
@@ -383,7 +392,8 @@ export function extractNoteMetadata(input: NoteSyncInput): NoteMetadata {
     contentHash,
     date,
     emoji,
-    cover
+    cover,
+    frontmatterHash
   }
 }
 
@@ -427,7 +437,8 @@ export function persistNoteToCache(
     contentHash,
     date,
     emoji,
-    cover
+    cover,
+    frontmatterHash
   } = metadata
 
   syncCanonicalMetadata(
@@ -459,6 +470,7 @@ export function persistNoteToCache(
     date,
     emoji,
     cover,
+    frontmatterHash,
     createdAt,
     modifiedAt,
     parsedContent,
