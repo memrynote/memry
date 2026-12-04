@@ -46,6 +46,8 @@ mod ledger_ends;
 mod notes;
 #[path = "electron_vault_import/owed_work.rs"]
 mod owed_work;
+#[path = "electron_vault_import/perf.rs"]
+mod perf;
 #[path = "electron_vault_import/queue.rs"]
 mod queue;
 #[path = "electron_vault_import/queue_deletes.rs"]
@@ -66,6 +68,8 @@ mod settle;
 mod sync_state;
 #[path = "electron_vault_import/tag_template_records.rs"]
 mod tag_template_records;
+#[path = "electron_vault_import/tasks.rs"]
+mod tasks;
 #[path = "vault_env/mod.rs"]
 mod vault_env;
 

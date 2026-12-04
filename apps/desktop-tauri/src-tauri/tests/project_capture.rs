@@ -9,6 +9,7 @@ use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpListener};
 use std::path::Path;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::support::Mocked;
 use memry_core::crypto::sodium;
@@ -169,6 +170,42 @@ fn a_link_whose_page_cannot_be_read_is_titled_by_its_address() {
     assert_eq!(title, format!("gone.test:{}/a/b", addr.port()));
     assert_eq!(content.trim_end(), format!("[{url}]({url})"));
     assert_eq!(fixture.links().len(), 1);
+}
+
+/// Electron's `withDb` (`ipc/validate.ts:223-233`) refuses before `fetchUrlMetadata` runs:
+/// with no vault open, the page is never requested.
+#[test]
+fn a_capture_with_no_vault_open_refuses_before_reading_the_page() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    let requested = Arc::new(AtomicBool::new(false));
+    let seen = requested.clone();
+    std::thread::spawn(move || {
+        let Ok((mut stream, _)) = listener.accept() else {
+            return;
+        };
+        seen.store(true, Ordering::SeqCst);
+        let mut request = [0u8; 4096];
+        let _ = stream.read(&mut request);
+        let html = "<html><head><title>Read</title></head></html>";
+        let response = format!(
+            "HTTP/1.1 200 OK\r\ncontent-type: text/html\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{html}",
+            html.len()
+        );
+        let _ = stream.write_all(response.as_bytes());
+    });
+    let fixture = opened(&[("closed.test", addr)]);
+    fixture.mocked.session().close();
+
+    let refused = fixture
+        .capture(&format!("http://closed.test:{}/page", addr.port()))
+        .expect_err("no vault is open");
+
+    assert_eq!(refused["code"], "no_vault_open", "{refused}");
+    assert!(
+        !requested.load(Ordering::SeqCst),
+        "the page was requested with no vault open"
+    );
 }
 
 #[test]

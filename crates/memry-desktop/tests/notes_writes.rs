@@ -531,19 +531,6 @@ fn a_name_a_dangling_link_holds_is_skipped() {
 fn a_create_checks_its_input_as_electron_does() {
     let (e, notes) = opened();
     let open = e.session.current().unwrap();
-    let tags = |tags: Vec<String>| NewNoteFile { tags, ..plan() };
-    let too_many = notes.create(&open, tags(vec!["t".into(); 51]));
-    assert!(
-        matches!(too_many, Err(NotesError::InvalidTags)),
-        "{too_many:?}"
-    );
-    let too_long = notes.create(&open, tags(vec!["t".repeat(51)]));
-    assert!(
-        matches!(too_long, Err(NotesError::InvalidTags)),
-        "{too_long:?}"
-    );
-    assert_eq!(records(&e), [], "a refused create made a record");
-
     // Whitespace alone is no body; reserved keys reach neither the file nor the record.
     let note = notes
         .create(

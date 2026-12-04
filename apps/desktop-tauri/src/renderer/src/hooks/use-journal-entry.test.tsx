@@ -157,6 +157,135 @@ describe('useJournalEntry dedicated hook', () => {
     expect(result.current.saveError).toBeNull()
   })
 
+  describe('a template seed whose day changes before the create replies (#6756)', () => {
+    const deferred = <T,>() => {
+      let resolve: (value: T) => void = () => {}
+      const promise = new Promise<T>((done) => {
+        resolve = done
+      })
+      return { promise, resolve }
+    }
+
+    beforeEach(() => {
+      ;(window.api.journal.getEntry as ReturnType<typeof vi.fn>).mockResolvedValue(null)
+      ;(window.api.settings.getJournalSettings as ReturnType<typeof vi.fn>).mockResolvedValue({
+        defaultTemplate: 'daily'
+      })
+      templates.get.mockResolvedValue({
+        id: 'daily',
+        name: 'Daily',
+        isBuiltIn: false,
+        tags: [],
+        properties: [],
+        content: '# {{title}}',
+        createdAt: '2026-05-01T00:00:00.000Z',
+        modifiedAt: '2026-05-01T00:00:00.000Z'
+      })
+    })
+
+    it('shows the day once created when its created event lands before the create reply', async () => {
+      let created: ((event: { date: string; entry: JournalEntry }) => void) | null = null
+      ;(window.api.onJournalEntryCreated as ReturnType<typeof vi.fn>).mockImplementation((cb) => {
+        created = cb
+        return vi.fn()
+      })
+      const reply = deferred<JournalEntry>()
+      ;(window.api.journal.createEntry as ReturnType<typeof vi.fn>).mockReturnValue(reply.promise)
+
+      const { result } = renderHook(() => useJournalEntry('2026-05-10'), { wrapper })
+      await waitFor(() => expect(window.api.journal.createEntry).toHaveBeenCalled())
+      expect(result.current.isLoading).toBe(true)
+
+      const day = createMockJournalEntry({ date: '2026-05-10', content: '# 2026-05-10' })
+      ;(window.api.journal.getEntry as ReturnType<typeof vi.fn>).mockResolvedValue(day)
+      act(() => {
+        created?.({ date: '2026-05-10', entry: day })
+      })
+      await act(async () => {
+        reply.resolve(day)
+        await reply.promise
+      })
+
+      await waitFor(() => expect(result.current.loadedForDate).toBe('2026-05-10'))
+      expect(result.current.isLoading).toBe(false)
+      expect(result.current.entry).toEqual(day)
+    })
+
+    it("keeps the open day's seed spinner until its own create replies, not another day's", async () => {
+      const replies = new Map([
+        ['2026-05-10', deferred<JournalEntry>()],
+        ['2026-05-11', deferred<JournalEntry>()]
+      ])
+      const stored = new Map<string, JournalEntry>()
+      vi.mocked(window.api.journal.getEntry).mockImplementation((date) =>
+        Promise.resolve(stored.get(date) ?? null)
+      )
+      vi.mocked(window.api.journal.createEntry).mockImplementation(
+        (input) => replies.get(input.date)?.promise ?? Promise.reject(new Error(input.date))
+      )
+
+      const { result, rerender } = renderHook(({ date }) => useJournalEntry(date), {
+        wrapper,
+        initialProps: { date: '2026-05-10' }
+      })
+      await waitFor(() =>
+        expect(window.api.journal.createEntry).toHaveBeenCalledWith(
+          expect.objectContaining({ date: '2026-05-10' })
+        )
+      )
+
+      rerender({ date: '2026-05-11' })
+      await waitFor(() =>
+        expect(window.api.journal.createEntry).toHaveBeenCalledWith(
+          expect.objectContaining({ date: '2026-05-11' })
+        )
+      )
+
+      const first = createMockJournalEntry({ date: '2026-05-10', content: 'first' })
+      stored.set('2026-05-10', first)
+      await act(async () => {
+        replies.get('2026-05-10')?.resolve(first)
+        await replies.get('2026-05-10')?.promise
+      })
+      expect(result.current.isLoading).toBe(true)
+      expect(result.current.loadedForDate).toBeNull()
+
+      const second = createMockJournalEntry({ date: '2026-05-11', content: 'second' })
+      stored.set('2026-05-11', second)
+      await act(async () => {
+        replies.get('2026-05-11')?.resolve(second)
+        await replies.get('2026-05-11')?.promise
+      })
+      await waitFor(() => expect(result.current.loadedForDate).toBe('2026-05-11'))
+      expect(result.current.entry).toEqual(second)
+    })
+
+    it('shows a day that has an entry while a seed of the day left is still in flight', async () => {
+      vi.mocked(window.api.journal.getEntry).mockImplementation((date) =>
+        Promise.resolve(
+          date === '2026-05-11' ? createMockJournalEntry({ date, content: 'kept' }) : null
+        )
+      )
+      const reply = deferred<JournalEntry>()
+      ;(window.api.journal.createEntry as ReturnType<typeof vi.fn>).mockReturnValue(reply.promise)
+
+      const { result, rerender } = renderHook(({ date }) => useJournalEntry(date), {
+        wrapper,
+        initialProps: { date: '2026-05-10' }
+      })
+      await waitFor(() => expect(window.api.journal.createEntry).toHaveBeenCalled())
+
+      rerender({ date: '2026-05-11' })
+      await waitFor(() => expect(result.current.loadedForDate).toBe('2026-05-11'))
+
+      await act(async () => {
+        reply.resolve(createMockJournalEntry({ date: '2026-05-10', content: 'seeded' }))
+        await reply.promise
+      })
+      expect(result.current.loadedForDate).toBe('2026-05-11')
+    })
+  })
+
   it('seeds {{random-line:Title}} with a line from the named note', async () => {
     ;(window.api.journal.getEntry as ReturnType<typeof vi.fn>).mockResolvedValue(null)
     ;(window.api.settings.getJournalSettings as ReturnType<typeof vi.fn>).mockResolvedValue({

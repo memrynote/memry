@@ -18,9 +18,7 @@ vi.mock('@/services/notes-service', () => ({
   }
 }))
 vi.mock('@/services/tasks-service', () => ({
-  onTaskCreated: none,
-  onTaskUpdated: none,
-  onTaskDeleted: none
+  onTaskChange: none
 }))
 vi.mock('@/services/canvas-service', () => ({
   onCanvasCreated: none,

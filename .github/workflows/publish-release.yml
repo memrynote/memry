@@ -385,8 +385,10 @@ jobs:
           ditto -x -k out/MemryNote-${{ matrix.target }}-Portable.zip inspect
           app=inspect/MemryNote.app
           codesign -d --entitlements - "$app"
-          worker_entitlements="$(codesign -d --entitlements - --xml "$app/Contents/MacOS/memry-ml-worker")"
-          if [[ "$worker_entitlements" == *'<key>'* ]]; then echo "::error::the packed worker has entitlements"; exit 1; fi
+          for sidecar in memry-ml-worker memrynote-cli; do
+            entitlements="$(codesign -d --entitlements - --xml "$app/Contents/MacOS/$sidecar")"
+            if [[ "$entitlements" == *'<key>'* ]]; then echo "::error::the packed $sidecar has entitlements"; exit 1; fi
+          done
           node scripts/release/assert-eventkit-signature.mjs "$app"
           plutil -p "$app/Contents/Info.plist"
           [ "$(lipo -archs "$app/Contents/MacOS/MemryNote")" = "${{ matrix.lipo }}" ] || { echo "::error::the main binary is not ${{ matrix.lipo }}"; exit 1; }

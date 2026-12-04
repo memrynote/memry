@@ -5,6 +5,7 @@
 //! through a [`ChatNotice`] that carries ids only; nothing here logs a message, a tool argument
 //! or a tool result.
 
+mod prompt;
 mod stream;
 mod turn;
 mod views;
@@ -139,6 +140,12 @@ pub struct BackendRun {
 /// shows; a failure while running is a [`BackendEvent::Error`].
 #[async_trait::async_trait]
 pub trait ChatBackend: Send + Sync {
+    /// `turnHasTools`: false when the backend sends no tool schemas on a turn with `options`,
+    /// so the prompt drops its tool sections. A CLI always sends them.
+    async fn turn_has_tools(&self, _options: &AgentBackendOptions) -> bool {
+        true
+    }
+
     async fn run_turn(&self, run: BackendRun) -> Result<BackendEvents, String>;
 }
 

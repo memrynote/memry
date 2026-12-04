@@ -678,12 +678,21 @@ on the current note instead, so it stays put while you move through linked notes
 tab; the panel then names the note it is pinned to. Click the pin again to follow the open
 note.
 
-Memry turns on Chromium's software WebGL renderer, so a device without GPU acceleration — a
-remote desktop session, a virtual machine, a blocklisted graphics driver, or a launch where Memry
-disabled hardware acceleration after a GPU crash — still draws the graph, only more slowly.
+The graph draws with WebGL, which the system webview provides, usually on the graphics card.
+When the graphics process crashes, or the window never paints, Memry records it, and the next
+launch of the same version renders without hardware acceleration:
 
-If even the software renderer cannot start, Memry shows a safe fallback instead of opening the
-graph. Your notes remain available, and **Close** removes the graph tab so it will not be
+- **Windows**: the WebView2 webview starts with `--disable-gpu`.
+- **Linux**: WebKitGTK starts with compositing and its DMA-BUF renderer turned off.
+- **macOS**: nothing changes. The system webview has no such switch, so Memry never turns off
+  acceleration there.
+
+An update tries hardware acceleration again. Memry does not turn on a separate software WebGL
+renderer, so on a device without GPU WebGL (a remote desktop session, a virtual machine, a
+blocklisted graphics driver, or a launch without hardware acceleration) the graph may not be
+available.
+
+If the webview has no WebGL, Memry shows a safe fallback instead of opening the graph. Your notes remain available, and **Close** removes the graph tab so it will not be
 restored on the next launch.
 
 ## Renaming a Linked Note

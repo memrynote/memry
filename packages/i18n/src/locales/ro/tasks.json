@@ -92,7 +92,14 @@
     },
     "groups": {
       "vaultRoot": "Rădăcina seifului",
-      "noNote": "Fără notiță"
+      "noNote": "Fără notiță",
+      "thisWeek": "Săptămâna aceasta",
+      "later": "Mai târziu",
+      "noDueDate": "Fără termen",
+      "noProject": "Fără proiect",
+      "yesterday": "Ieri",
+      "earlier": "Mai devreme",
+      "uncategorized": "Fără categorie"
     },
     "dueDate": {
       "any": "Orice termen",
@@ -291,7 +298,8 @@
         "title": "Nimic programat",
         "subtitle": "Trageți sarcini aici pentru a le reprograma"
       }
-    }
+    },
+    "columnRegion": "Coloana {title}, {count, plural, one {# sarcină} few {# sarcini} other {# de sarcini}}"
   },
   "toasts": {
     "projectUpdated": "Proiect actualizat",
@@ -452,7 +460,10 @@
       "removeDate": "Elimină data",
       "clearTime": "Șterge ora",
       "addTime": "Adaugă ora",
-      "time": "Ora"
+      "time": "Ora",
+      "today": "Astăzi",
+      "tomorrow": "Mâine",
+      "nextWeek": "Săptămâna viitoare"
     },
     "componentsTasksDeleteProjectDialog": {
       "delete": "Ștergeți \"",

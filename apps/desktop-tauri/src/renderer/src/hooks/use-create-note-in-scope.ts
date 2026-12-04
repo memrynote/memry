@@ -2,10 +2,8 @@ import { useCallback } from 'react'
 import type { ViewScope } from '@memry/contracts/folder-view-api'
 import { useNoteMutations } from '@/hooks/use-notes-query'
 import { useOpenPage } from '@/hooks/use-open-target'
-import { createLogger } from '@/lib/logger'
 import { NEW_NOTE_TITLE, markNewNoteTitlePending } from '@/lib/new-note-title'
-
-const log = createLogger('CreateNoteInScope')
+import { reportCreateFailure } from '@/lib/report-create-failure'
 
 /**
  * Creates a note where a folder or tag view will list it, then opens it. The
@@ -13,7 +11,8 @@ const log = createLogger('CreateNoteInScope')
  *
  * Folder scope: creates it in the folder (template auto-applied from
  * .folder.md if one exists). Tag scope: creates it in the default folder with
- * the scoped tag already applied, so the new row appears in the view.
+ * the scoped tag already applied, so the new row appears in the view. A failure
+ * is logged and shown as a toast.
  */
 export function useCreateNoteInScope(scope: ViewScope): () => Promise<void> {
   // Creates through the mutation so a folder's template is applied.
@@ -43,9 +42,11 @@ export function useCreateNoteInScope(scope: ViewScope): () => Promise<void> {
           isPreview: false,
           isDeleted: false
         })
+      } else {
+        reportCreateFailure(result.error)
       }
     } catch (err) {
-      log.error('Failed to create note:', err)
+      reportCreateFailure(err)
     }
   }, [createNoteMutation, scope, openPage])
 }

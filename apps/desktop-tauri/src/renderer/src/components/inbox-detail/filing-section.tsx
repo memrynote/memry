@@ -7,6 +7,7 @@ import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { Folder, Sparkles, Loader2, Check, Search, Plus, Image as ImageIcon } from '@/lib/icons'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useT } from '@memry/i18n/renderer'
+import { toast } from 'sonner'
 
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Input } from '@/components/ui/input'
@@ -21,6 +22,7 @@ import { inboxService } from '@/services/inbox-service'
 import type { InboxItem, InboxItemListItem, Folder as FolderType, LinkedNote } from '@/types'
 import type { ImageFilingMode } from '@memry/domain-inbox'
 import { createLogger } from '@/lib/logger'
+import { extractErrorMessage } from '@/lib/ipc-error'
 import { notesService } from '@/services/notes-service'
 
 const log = createLogger('Component:FilingSection')
@@ -79,6 +81,7 @@ export const FilingSection = ({
   className
 }: FilingSectionProps): React.JSX.Element => {
   const { t } = useT('inbox')
+  const { t: tNotes } = useT('notes')
   const { enabled: aiEnabled } = useAISettingsContext()
   const queryClient = useQueryClient()
   const [showAllFolders, setShowAllFolders] = useState(false)
@@ -232,7 +235,9 @@ export const FilingSection = ({
     try {
       const result = await notesService.createFolder(trimmedSearch)
       if (!result.success) {
-        log.error('Failed to create folder', { path: trimmedSearch })
+        const error = 'error' in result ? result.error : undefined
+        log.error('Failed to create folder', { path: trimmedSearch, error })
+        toast.error(extractErrorMessage(error, tNotes('phaseI.errors.failedToCreateFolder')))
         return
       }
 
@@ -265,11 +270,12 @@ export const FilingSection = ({
       setShowAllFolders(false)
       setFolderSearch('')
     } catch (error) {
-      log.error('Failed to create folder', error)
+      log.error('Failed to create folder', { path: trimmedSearch, error })
+      toast.error(extractErrorMessage(error, tNotes('phaseI.errors.failedToCreateFolder')))
     } finally {
       setIsCreatingFolder(false)
     }
-  }, [trimmedSearch, isCreatingFolder, queryClient, onFolderSelect, t])
+  }, [trimmedSearch, isCreatingFolder, queryClient, onFolderSelect, t, tNotes])
 
   // Embedding stores the image under the owning note's attachments, so there is
   // no folder for the user to choose — showing "File to" there would promise a

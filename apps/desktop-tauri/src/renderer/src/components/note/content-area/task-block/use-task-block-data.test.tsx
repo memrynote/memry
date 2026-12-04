@@ -20,7 +20,7 @@ vi.mock('@/services/tasks-service', () => ({
   onTaskDeleted: mocks.onTaskDeleted,
   // The prefetch provider re-reads the note's project links on a project
   // change, so it subscribes here.
-  onProjectUpdated: () => vi.fn()
+  onProjectChange: () => vi.fn()
 }))
 
 // The provider reads the note's pending task reminders through TanStack

@@ -5,9 +5,13 @@
 //! Every write runs on the vault's writer in one transaction with its outbox
 //! rows, then the same after-commit bookkeeping as [`super::tasks::Tasks`]:
 //! activity rows, the source note's task line and header status
-//! ([`super::tasks_write::after`]).
+//! ([`super::tasks_write::after`]). The notes whose header status a write refreshed go to the
+//! shell's follower ([`StatusFollow`]).
 
-use std::sync::Arc;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, PoisonError};
+
+use rusqlite::Connection;
 
 use crate::api::errors::{AuthError, StorageError};
 use crate::api::tasks::Tasks;
@@ -33,16 +37,74 @@ pub use project_writes::{NoteNames, ProjectRefusal, StoredProject};
 pub use saved_filters::SavedFilterEdit;
 pub use writes::NewDesktopTask;
 
+/// What the shell does with the notes a landed task write refreshed the header status of
+/// ([`crate::domain::note_status::refresh`]): on desktop a note's file owns its property values,
+/// so the shell carries the status, and the checkbox flips core wrote into the note's document,
+/// into each one's file.
+pub type StatusFollower = Arc<dyn Fn(Vec<String>) + Send + Sync>;
+
+/// The vault's [`StatusFollower`], shared by every [`TaskStore`] and
+/// [`crate::api::external_feed::ExternalFeed`] it builds, so every task write that reaches
+/// `note_status::refresh` hands its notes over, whoever made it. None is installed on iOS, whose
+/// notes have no files.
+#[derive(Clone, Default)]
+pub(crate) struct StatusFollow(Arc<Mutex<Option<StatusFollower>>>);
+
+impl StatusFollow {
+    pub(crate) fn set(&self, follower: StatusFollower) {
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(follower);
+    }
+
+    /// Runs on the vault's writer, after the write committed, so the follower must not wait
+    /// for the writer.
+    pub(crate) fn reached(&self, notes: Vec<String>) {
+        if notes.is_empty() {
+            return;
+        }
+        let follower = self
+            .0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
+        if let Some(follower) = follower {
+            follower(notes);
+        }
+    }
+}
+
 /// Built by [`crate::api::vault::Vault::task_store`].
 pub struct TaskStore {
     db: Db,
     device_id: String,
+    follow: StatusFollow,
 }
 
 impl TaskStore {
-    pub(crate) fn over(db: Db, store: &Arc<dyn SecureStore>) -> Result<Self, AuthError> {
+    pub(crate) fn over(
+        db: Db,
+        store: &Arc<dyn SecureStore>,
+        follow: StatusFollow,
+    ) -> Result<Self, AuthError> {
         let Tasks { db, device_id } = Tasks::over(db, store)?;
-        Ok(Self { db, device_id })
+        Ok(Self {
+            db,
+            device_id,
+            follow,
+        })
+    }
+
+    /// [`after`]'s bookkeeping for a write that committed. The notes whose header status it
+    /// refreshed in their records go to the vault's follower.
+    fn bookkeep(
+        &self,
+        conn: &Connection,
+        write: &tasks::TaskWrite,
+        before: &HashMap<String, (String, String)>,
+        device_id: &str,
+        now: i64,
+    ) {
+        let (_, notes) = after(conn, write, before, device_id, now);
+        self.follow.reached(notes);
     }
 
     /// Desktop's `updateTask`: every field of `patch` in one transaction
@@ -63,7 +125,7 @@ impl TaskStore {
             let update =
                 tasks::update::apply(conn, &id, &patch, local_now, allow_nested, &device_id, now)?;
             if let Ok(update) = &update {
-                after(conn, &update.write, &before, &device_id, now);
+                self.bookkeep(conn, &update.write, &before, &device_id, now);
             }
             Ok(update)
         })
