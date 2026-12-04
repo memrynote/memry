@@ -5,7 +5,7 @@
  */
 
 import { useRef, useState, useLayoutEffect, useCallback } from 'react'
-import { AnimatePresence, LazyMotion, domAnimation, m, useReducedMotion } from 'motion/react'
+import { AnimatePresence, LazyMotion, domAnimation, m, useReducedMotionConfig } from 'motion/react'
 import { useDndContext } from '@dnd-kit/core'
 import { SortableContext, horizontalListSortingStrategy } from '@dnd-kit/sortable'
 import { ChevronLeft, ChevronRight, LayoutAlignRightIcon } from '@/lib/icons'
@@ -85,8 +85,9 @@ export const TabBarWithDrag = ({
 
   // Tab enter/exit animation (#1368 deleted the never-wired variants; this is
   // the wired version). Kept fast so the strip never feels laggy, and skipped
-  // entirely under prefers-reduced-motion.
-  const prefersReducedMotion = useReducedMotion()
+  // entirely under reduced motion: the OS query or the app's Reduce motion
+  // setting, which app-managers.tsx passes to <MotionConfig reducedMotion>.
+  const prefersReducedMotion = useReducedMotionConfig()
   const tabEnterTransition = prefersReducedMotion
     ? { duration: 0 }
     : { duration: 0.16, ease: 'easeOut' as const }
