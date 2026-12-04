@@ -20,6 +20,8 @@
 //! | a revived note queues only its file that was not refused     | `reuploadFreedAttachments` (#5606)   |
 //! | a sign-out keeps refusals, so the file is not offered again  | `device-local-state.ts:63` (#5756)   |
 //! | a file written before its refusal lands is offered again     | REVIEW-5908 refuse race              |
+//! | a media file holding text is refused before any request      | `TextInMediaFileError` (#5415)       |
+//! | a media file holding text is offered again only after a write | `refuseUpload` (#5415)              |
 
 #[allow(unused_imports)]
 use crate::http_fakes;
@@ -49,7 +51,9 @@ use memry_core::seams::transport::{
 use memry_core::storage::Db;
 use memry_core::sync::attachments::download::DownloadTarget;
 use memry_core::sync::attachments::holds::{NOTE_PROBE_DOMAIN, canvas_asset_holder_id, holder_id};
-use memry_core::sync::attachments::outbox::{MAX_CONCURRENT_UPLOADS, UploadDrain, drain_uploads};
+use memry_core::sync::attachments::outbox::{
+    MAX_CONCURRENT_UPLOADS, Refusal, UploadDrain, drain_uploads,
+};
 use memry_core::sync::attachments::plan::RELEASE_GRACE_MS;
 use memry_core::sync::attachments::queue::{
     DownloadFn, DownloadQueue, DownloadRequest, DownloadSource, QueueCleared, VaultFiles,
@@ -72,6 +76,10 @@ const NOW: i64 = 1_800_000_000_000;
 const VAULT: &str = "default";
 /// The attachment of the committed manifest vector.
 const STORED: &str = "att-single";
+/// A file the uploader takes as a picture: it starts with the PNG signature.
+const PNG: &[u8] = b"\x89PNG\r\n\x1a\npicture";
+/// A note body the write-back once serialized over a binary note's file (#5415).
+const TEXT_IN_PNG: &[u8] = b"![Sunset](attachments/sunset.png)\n";
 
 struct TempVault(tempfile::TempDir);
 
@@ -401,7 +409,7 @@ async fn poll_once<F: std::future::Future + Unpin>(future: &mut F) {
 /// A revived note whose stored attachment is recorded at `rel`.
 fn revived_note(db: &Db, vault: &TempVault, rel: &'static str, id: &'static str) {
     note(db, "n1", "n1.md", &[id]);
-    vault.write(rel, b"picture");
+    vault.write(rel, PNG);
     with(db, move |conn| {
         files::record(conn, "n1", rel, id, None, NOW)?;
         mark_revived(conn, "n1", NOW)
@@ -739,7 +747,7 @@ mod backfill {
         }
         assert!(queued(&db).is_empty());
 
-        vault.write("attachments/n1/a.png", b"picture");
+        vault.write("attachments/n1/a.png", PNG);
         vault.write("scan.pdf", b"%PDF-1.7");
         assert_eq!(backfill(&db, vault.clone()).await.unwrap().queued, 2);
         for _ in 0..2 {
@@ -800,7 +808,7 @@ mod backfill {
         let vault = Arc::new(TempVault::new());
         note(&db, "n1", "n1.md", &[]);
         vault.write("n1.md", b"text");
-        vault.write("attachments/n1/a.png", b"picture");
+        vault.write("attachments/n1/a.png", PNG);
         let path = vault.abs("attachments/n1/a.png");
         let files = vault.clone();
         with(&db, move |conn| {
@@ -812,6 +820,34 @@ mod backfill {
             1,
             "a file the uploader would take is never held back"
         );
+    }
+
+    /// Electron's `offers a media file holding text once, and again only after a write`
+    /// (`attachment-backfill.test.ts:574`).
+    #[tokio::test]
+    async fn a_media_file_holding_text_is_offered_again_only_after_a_write() {
+        let db = scratch_data_db("backfill-text-in-media");
+        let vault = Arc::new(TempVault::new());
+        note(&db, "n1", "n1.md", &[]);
+        vault.write("n1.md", b"text");
+        vault.write("attachments/n1/photo.png", TEXT_IN_PNG);
+        let server = Server::new();
+
+        assert_eq!(backfill(&db, vault.clone()).await.unwrap().queued, 1);
+        let drained = drain_once(&db, &server, &vault).await;
+        assert_eq!(drained.dropped.len(), 1, "{drained:?}");
+        for _ in 0..2 {
+            assert_eq!(backfill(&db, vault.clone()).await.unwrap().queued, 0);
+        }
+        assert!(server.paths().is_empty(), "{:?}", server.paths());
+
+        vault.write("attachments/n1/photo.png", PNG);
+        assert_eq!(backfill(&db, vault.clone()).await.unwrap().queued, 1);
+        server
+            .transport
+            .push(error_response(400, "BAD_REQUEST", "refused"));
+        let drained = drain_once(&db, &server, &vault).await;
+        assert_eq!(drained.failed, 1, "the picture went to the uploader");
     }
 
     #[tokio::test]
@@ -915,7 +951,7 @@ async fn a_revived_note_queues_only_its_file_that_was_not_refused() {
     let db = scratch_data_db("revival-refused");
     let vault = Arc::new(TempVault::new());
     note(&db, "n1", "n1.md", &["att-a", "att-big"]);
-    vault.write("attachments/n1/abc123-a.png", b"picture");
+    vault.write("attachments/n1/abc123-a.png", PNG);
     vault.write_oversized("attachments/n1/abc123-big.mov", 1);
     // An earlier build's absolute row: its refusal still holds the relative re-offer.
     let big = vault.abs("attachments/n1/abc123-big.mov");
@@ -973,7 +1009,7 @@ async fn a_vault_that_is_away_keeps_every_queued_upload() {
     note(&db, "n1", "notes/n1.md", &[]);
     vault.write("notes/n1.md", b"");
     for rel in ["attachments/n1/a.png", "attachments/n1/b.png"] {
-        vault.write(rel, b"picture");
+        vault.write(rel, PNG);
         let path = rel.to_owned();
         with(&db, move |conn| {
             upload_queue::enqueue(conn, "n1", &path, NOW)
@@ -1105,7 +1141,7 @@ async fn a_revoked_device_stops_the_drain_and_counts_no_attempt() {
     let mut rows = Vec::new();
     for index in 0..5 {
         let rel = format!("attachments/n1/{index}.png");
-        vault.write(&rel, b"picture");
+        vault.write(&rel, PNG);
         let path = rel.clone();
         rows.push((path.clone(), 0));
         with(&db, move |conn| {
@@ -1141,6 +1177,50 @@ async fn a_revoked_device_stops_the_drain_and_counts_no_attempt() {
     assert_eq!(report.failed, 0, "{report:?}");
     assert_eq!(attempts(&db), rows, "every row as it was");
     assert_eq!(server.paths().len(), 3, "no row starts after the refusal");
+}
+
+/// A media file that holds text (`attachments.ts:521-522`, #5415) is refused before any
+/// request: uploading it would replace the note's blob with markdown on every device. Its row
+/// is dropped with the reason the user is told, and the same name holding a picture uploads.
+#[tokio::test]
+async fn a_media_file_holding_text_is_refused_before_any_request() {
+    let db = scratch_data_db("drain-text-in-media");
+    let vault = Arc::new(TempVault::new());
+    note(&db, "n1", "n1.md", &[]);
+    let enqueue = |db: &Db| {
+        with(db, |conn| {
+            upload_queue::enqueue(conn, "n1", "attachments/n1/Photo.PNG", NOW)
+        })
+    };
+    vault.write("attachments/n1/Photo.PNG", TEXT_IN_PNG);
+    enqueue(&db);
+    let server = Server::new();
+
+    let drained = drain_once(&db, &server, &vault).await;
+    let [dropped] = drained.dropped.as_slice() else {
+        panic!("one refused row: {drained:?}");
+    };
+    assert_eq!(dropped.refusal, Some(Refusal::TextInMediaFile));
+    assert_eq!(dropped.reason, "errors:attachment.textInMediaFile");
+    assert!(server.paths().is_empty(), "{:?}", server.paths());
+    assert!(queued(&db).is_empty(), "the row is dropped, not retried");
+
+    vault.write("attachments/n1/Photo.PNG", PNG);
+    enqueue(&db);
+    server
+        .transport
+        .push(error_response(400, "BAD_REQUEST", "refused"));
+    let drained = drain_once(&db, &server, &vault).await;
+    assert_eq!(
+        (drained.failed, drained.dropped.len()),
+        (1, 0),
+        "{drained:?}"
+    );
+    assert!(
+        server.paths()[0].ends_with("/sync/attachments/upload/initiate"),
+        "{:?}",
+        server.paths()
+    );
 }
 
 /// Rows queued under the vault-relative path and under the absolute one (an
