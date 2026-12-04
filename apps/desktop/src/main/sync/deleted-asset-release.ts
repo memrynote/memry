@@ -401,11 +401,14 @@ export async function releaseExpiredDeletedAssets(deps: AssetReleaseDeps): Promi
         })
         continue
       }
+      // Only the record this pass settled: a revive and a re-delete applied
+      // during the awaits above record a fresh delete, still in its grace period.
       db.delete(deletedAssetReleases)
         .where(
           and(
             eq(deletedAssetReleases.itemType, release.itemType),
-            eq(deletedAssetReleases.itemId, release.itemId)
+            eq(deletedAssetReleases.itemId, release.itemId),
+            eq(deletedAssetReleases.deletedAt, release.deletedAt)
           )
         )
         .run()

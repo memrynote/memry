@@ -135,9 +135,10 @@ enum AttachmentFilename {
         let baseName = hasExtension ? name.substring(to: dot.location) : original
         // Spaces and parens break markdown image links, and braces would end
         // a `<!-- file:{...} -->` marker early; desktop keeps them out.
-        var sanitized = sanitize(baseName)
+        let dashed = sanitize(baseName)
             .replacingOccurrences(of: "[\\s(){}]+", with: "-", options: .regularExpression)
             .replacingOccurrences(of: "-{2,}", with: "-", options: .regularExpression)
+        var sanitized = capped(dashed)
             .replacingOccurrences(of: "^-|-$", with: "", options: .regularExpression)
         if sanitized.isEmpty { sanitized = "file" }
         return "\(prefix)-\(sanitized)\(ext)"
@@ -155,6 +156,19 @@ enum AttachmentFilename {
             .trimmingCharacters(in: .whitespaces)
         if !shown.isEmpty, !shown.hasPrefix(".") { return shown }
         return stored.replacingOccurrences(of: "^[0-9a-z]{6}-", with: "", options: .regularExpression)
+    }
+
+    /// File systems cap a name at 255 bytes, and `sanitize`'s 200 characters
+    /// of CJK or emoji run to 600 and more. Whole characters only, so a
+    /// multi-byte one is never split.
+    static let baseNameBytes = 150
+
+    private static func capped(_ name: String) -> String {
+        var bytes = 0
+        return String(name.prefix { character in
+            bytes += character.utf8.count
+            return bytes <= baseNameBytes
+        })
     }
 
     /// Desktop's `customAlphabet('0-9a-z', 6)`.

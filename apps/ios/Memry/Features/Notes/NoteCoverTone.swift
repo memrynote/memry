@@ -15,7 +15,7 @@ struct NoteCoverTone: Equatable, Sendable {
     /// paints the band edge to edge.
     let imageSize: CGSize?
 
-    private static let rowCount = 32
+    static let rowCount = 32
     private static let columnCount = 8
 
     /// A wash's 135° gradient: across a row at height `y` the gradient's
@@ -82,9 +82,11 @@ struct NoteCoverTone: Equatable, Sendable {
         }
     }
 
-    /// The mean luminance of the band's top `strip` points, with the picture
-    /// filling `band` and cropped at `focus` as `NoteCoverImage` crops it.
-    func luminance(strip: CGFloat, band: CGSize, focus: Int) -> Double {
+    /// The mean luminance of the `strip` points of the band that start
+    /// `scrolled` points below its top, where the status bar sits once the
+    /// band has scrolled up under it, with the picture filling `band` and
+    /// cropped at `focus` as `NoteCoverImage` crops it.
+    func luminance(strip: CGFloat, scrolled: CGFloat, band: CGSize, focus: Int) -> Double {
         guard !rows.isEmpty, band.width > 0, band.height > 0 else { return 0 }
         var drawnHeight = band.height
         if let imageSize, imageSize.width > 0, imageSize.height > 0 {
@@ -92,13 +94,36 @@ struct NoteCoverTone: Equatable, Sendable {
             drawnHeight = imageSize.height * scale
         }
         let above = (drawnHeight - band.height) * CGFloat(focus) / 100
-        let top = Double(above / drawnHeight)
-        let bottom = Double(min(above + strip, above + band.height) / drawnHeight)
+        let start = above + min(max(scrolled, 0), band.height)
+        let top = Double(start / drawnHeight)
+        let bottom = Double(min(start + strip, above + band.height) / drawnHeight)
         let count = Double(rows.count)
         let first = min(Int(top * count), rows.count - 1)
         let last = max(first, min(Int((bottom * count).rounded(.up)), rows.count) - 1)
         let slice = rows[first ... last]
         return slice.reduce(0, +) / Double(slice.count)
+    }
+
+    /// Reads `image` off the main thread: drawing a full photo down takes a
+    /// moment. Throws `CancellationError` when the caller was cancelled while
+    /// it read, since by then the band shows another picture.
+    static func read(_ image: UIImage, size: CGSize?) async throws -> NoteCoverTone? {
+        let tone = await Task.detached(priority: .utility) { NoteCoverTone(image: image, size: size) }.value
+        try Task.checkCancellation()
+        return tone
+    }
+
+    /// A remote picture as the band shows it: filled and centred, drawn
+    /// `rowCount` points tall at the band's aspect. AsyncImage keeps the
+    /// picture's size to itself, so the crop is drawn rather than computed,
+    /// and its rows span the band.
+    @MainActor
+    static func visibleCrop(of image: Image, band: CGSize) -> UIImage? {
+        guard band.width > 0, band.height > 0 else { return nil }
+        let height = CGFloat(rowCount)
+        let width = max(1, (height * band.width / band.height).rounded())
+        let crop = image.resizable().scaledToFill().frame(width: width, height: height).clipped()
+        return ImageRenderer(content: crop).uiImage
     }
 
     /// The status bar's scheme over the cover, or `nil` for the scheme's own:
@@ -112,6 +137,31 @@ struct NoteCoverTone: Equatable, Sendable {
         let darkText = (luminance + 0.05) / 0.05
         let wanted: ColorScheme = lightText > darkText ? .dark : .light
         return wanted == scheme ? nil : wanted
+    }
+}
+
+/// The page's cover band as NoteCoverSection measures it: only what the
+/// status bar and a split pane's accent follow, so a scrolled point that
+/// changes none of it changes nothing.
+struct NoteCoverBandFrame: Equatable {
+    let size: CGSize
+    /// Whether any of the band is still under the status bar.
+    let underStatusBar: Bool
+    /// How far the band has scrolled up past the window's top, in whole
+    /// rows of the tone: the strip under the status bar starts there.
+    let scrolled: CGFloat
+    /// The band's bottom edge, which a split pane's accent rides point by
+    /// point (#6682); `nil` outside a pane.
+    let bottom: CGFloat?
+
+    /// `frame` in global points; `statusBarHeight` is the top safe-area inset
+    /// of the band's window.
+    init(frame: CGRect, statusBarHeight: CGFloat, tracksBottom: Bool) {
+        size = frame.size
+        underStatusBar = frame.maxY > statusBarHeight
+        let row = frame.height / CGFloat(NoteCoverTone.rowCount)
+        scrolled = row > 0 ? (max(0, -frame.minY) / row).rounded(.down) * row : 0
+        bottom = tracksBottom ? frame.maxY : nil
     }
 }
 

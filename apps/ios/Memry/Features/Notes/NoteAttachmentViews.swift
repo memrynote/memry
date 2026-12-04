@@ -111,7 +111,7 @@ struct NoteAttachmentView: View {
     var body: some View {
         let binding = NoteAttachmentBinding.of(url, resolve)
         VStack(alignment: .leading, spacing: Tokens.Space.small) {
-            content
+            content(binding)
             if let caption, !caption.isEmpty {
                 Text(caption)
                     .font(Tokens.Typography.caption.font)
@@ -122,8 +122,7 @@ struct NoteAttachmentView: View {
     }
 
     @ViewBuilder
-    private var content: some View {
-        let binding = NoteAttachmentBinding.of(url, resolve)
+    private func content(_ binding: NoteAttachmentBinding) -> some View {
         switch binding {
         case let .file(path, filename, _):
             if let media {

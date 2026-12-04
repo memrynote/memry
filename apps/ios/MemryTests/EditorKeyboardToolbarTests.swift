@@ -222,6 +222,17 @@ struct AttachmentBlockTests {
         #expect(first != second, "two uploads of one name do not collide")
     }
 
+    /// #6703: 200 characters of CJK or emoji pass 255 bytes, the file name limit.
+    @Test func aLongNonLatinNameFitsTheFileSystem() {
+        let cjk = AttachmentFilename.unique(String(repeating: "領", count: 100) + ".png", prefix: "abc123")
+        #expect(cjk == "abc123-" + String(repeating: "領", count: 50) + ".png")
+        // A family is one character of 25 bytes: six fit whole, none is split.
+        let family = "👨‍👩‍👧‍👦"
+        let emoji = AttachmentFilename.unique(String(repeating: family, count: 10) + ".jpg", prefix: "abc123")
+        #expect(emoji == "abc123-" + String(repeating: family, count: 6) + ".jpg")
+        #expect(cjk.utf8.count <= 255 && emoji.utf8.count <= 255)
+    }
+
     @MainActor
     @Test func removingAMarkIsUndoable() async {
         let editor = ScriptedToolbarEditor()
