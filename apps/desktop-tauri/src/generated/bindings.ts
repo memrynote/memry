@@ -314,6 +314,8 @@ export const commands = {
 	 *  own name).
 	 */
 	folderViewSetView: (scope: ViewScope, view: { [key in string]: Value }, previousName: string | null) => __TAURI_INVOKE<null>("folder_view_set_view", { scope, view, previousName }),
+	/**  `folder-view:get-folder-suggestions`: up to three folders to move the note to, never its own. */
+	folderViewGetFolderSuggestions: (noteId: string) => __TAURI_INVOKE<FolderSuggestionsResponse>("folder_view_get_folder_suggestions", { noteId }),
 	homePagesCreate: (input: HomePageCreateInput) => __TAURI_INVOKE<HomePageView>("home_pages_create", { input }),
 	/**  `false` when there was no such board. */
 	homePagesDelete: (id: string) => __TAURI_INVOKE<boolean>("home_pages_delete", { id }),
@@ -597,6 +599,12 @@ export const commands = {
 	/**  `notes:get-all-positions`: every hand-ordered item's slot, by path. */
 	notesGetAllPositions: () => __TAURI_INVOKE<{ [key in string]: number }>("notes_get_all_positions"),
 	notesGetByPath: (path: string) => __TAURI_INVOKE<NoteView | null>("notes_get_by_path", { path }),
+	/**
+	 *  `notes:get-carried-tasks`: the tasks a delete of these notes and folders would leave behind
+	 *  (`memry_desktop::tasks::note_carried`). Read-only: the renderer deletes them itself once the
+	 *  notes are gone. With no vault open the answer is none, as Electron's with no database.
+	 */
+	notesGetCarriedTasks: (input: CarriedTasksInput) => __TAURI_INVOKE<CarriedTasksResponse>("notes_get_carried_tasks", { input }),
 	notesGetFile: (id: string) => __TAURI_INVOKE<FileView | null>("notes_get_file", { id }),
 	/**
 	 *  The note as the list shows it, `None` once it is gone: a read of its row that opens nothing,
@@ -2933,6 +2941,20 @@ export type CaptureUrlResult = {
 	error?: string | null,
 };
 
+/**
+ *  `CarriedTasksInput`: the notes a delete is about to remove, by id, and folders by path
+ *  (every note under them).
+ */
+export type CarriedTasksInput = {
+	noteIds?: string[] | null,
+	folderPaths?: string[] | null,
+};
+
+/**  `CarriedTasksResponse`. */
+export type CarriedTasksResponse = {
+	taskIds: string[],
+};
+
 /**  A category's slot after a drag. */
 export type CategoryOrderInput = {
 	id: string,
@@ -3736,6 +3758,19 @@ export type FolderConfigView = {
 	formulas?: Value | null,
 	properties?: Value | null,
 	summaries?: Value | null,
+};
+
+/**  `FolderSuggestion` of `folder-view:get-folder-suggestions`. */
+export type FolderSuggestionView = {
+	/**  Folder path, `""` for the vault root. */
+	path: string,
+	confidence: number | null,
+	reason: string,
+};
+
+/**  `GetFolderSuggestionsResponse`. */
+export type FolderSuggestionsResponse = {
+	suggestions: FolderSuggestionView[],
 };
 
 /**  A folder of the tree (`FolderInfo` of `@memry/rpc/notes`). */
