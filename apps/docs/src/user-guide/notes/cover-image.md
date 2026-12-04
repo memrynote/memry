@@ -139,6 +139,11 @@ These three are left out while they hold their defaults (centred, 1 and 200), so
 framed stays exactly as it was written. The two credit keys are written only for a photo that came from Unsplash. Every
 key is optional and each one is written only when it has something to say.
 
+You can also write the two credit keys by hand, for a photo from another source. The credit shows only
+when both keys are set. It reads "Photo by Ana Ferreira on Unsplash" only when `coverCreditUrl` is on
+`unsplash.com`. For any other link, such as a Wikimedia Commons page, it reads "Photo by" and the name,
+with no source, and still links to `coverCreditUrl`.
+
 A cover path is never absolute, like `/Users/you/vault/attachments/...`, and that is deliberate. An
 absolute path describes one machine's filesystem. The moment the note reaches a second device through
 sync, that path points at nothing: a different home directory, a different vault location, sometimes

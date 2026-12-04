@@ -983,6 +983,7 @@
     "zoomOut": "Zoom ud",
     "resize": "Træk for at ændre omslagets størrelse",
     "credit": "Foto af {name} på Unsplash",
+    "creditOtherSource": "Foto af {name}",
     "focusFailed": "Kunne ikke gemme coverets placering",
     "picker": {
       "title": "Notens cover",

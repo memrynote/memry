@@ -983,6 +983,7 @@
     "zoomOut": "Riduci zoom",
     "resize": "Trascina per ridimensionare la copertina",
     "credit": "Foto di {name} su Unsplash",
+    "creditOtherSource": "Foto di {name}",
     "focusFailed": "Impossibile salvare la posizione della copertina",
     "picker": {
       "title": "Copertina della nota",

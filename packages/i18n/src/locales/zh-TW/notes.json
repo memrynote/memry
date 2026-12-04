@@ -983,6 +983,7 @@
     "zoomOut": "縮小",
     "resize": "拖曳以調整封面大小",
     "credit": "照片由 {name} 拍攝，來自 Unsplash",
+    "creditOtherSource": "照片由 {name} 拍攝",
     "focusFailed": "無法儲存封面位置",
     "picker": {
       "title": "筆記封面",
