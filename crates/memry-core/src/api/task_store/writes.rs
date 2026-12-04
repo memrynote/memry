@@ -136,11 +136,11 @@ impl TaskStore {
         })
     }
 
-    /// Desktop's `deleteTask`: the task and every subtask under it, deepest first. A task no
-    /// vault holds deletes nothing and succeeds, as desktop's does.
-    pub fn delete(&self, id: String) -> Result<TaskWrite, StorageError> {
+    /// Desktop's `deleteTask`: the task and, per `disposal`, every subtask under it deleted
+    /// deepest first or its direct subtasks promoted, in one transaction. A task no vault holds
+    /// deletes nothing and succeeds, as desktop's does.
+    pub fn delete(&self, id: String, disposal: SubtaskDisposal) -> Result<TaskWrite, StorageError> {
         self.write_all(move |conn, device, now| {
-            let disposal = SubtaskDisposal::Delete;
             Ok(found(tasks::delete_with_subtasks(
                 conn, &id, disposal, device, now,
             ))?
