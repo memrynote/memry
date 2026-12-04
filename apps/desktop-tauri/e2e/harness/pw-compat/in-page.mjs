@@ -113,6 +113,22 @@ export function memryPwInstall(win) {
     return texts
   }
 
+  /**
+   * The text of a name from content as Playwright computes it: a child element that is not
+   * `display: inline` (a block, or a flex item, which the layout blockifies) is set off by spaces.
+   */
+  function contentText(el) {
+    let text = ''
+    for (const child of el.childNodes) {
+      if (child.nodeType === 3) text += child.nodeValue
+      if (child.nodeType !== 1) continue
+      const inner = contentText(child)
+      const display = win.getComputedStyle(child).display || 'inline'
+      text += display !== 'inline' || child.tagName === 'BR' ? ` ${inner} ` : inner
+    }
+    return text
+  }
+
   function nameOf(el) {
     const labelledBy = el.getAttribute('aria-labelledby')
     if (labelledBy) {
@@ -140,7 +156,8 @@ export function memryPwInstall(win) {
     }
     const alt = el.getAttribute('alt')
     if (norm(alt) && (tag === 'img' || tag === 'area' || tag === 'input')) return norm(alt)
-    if (NAME_FROM_CONTENT.has(roleOf(el) || '') && norm(textOf(el))) return norm(textOf(el))
+    if (NAME_FROM_CONTENT.has(roleOf(el) || '') && norm(contentText(el)))
+      return norm(contentText(el))
     const title = el.getAttribute('title')
     if (norm(title)) return norm(title)
     const placeholder = el.getAttribute('placeholder')

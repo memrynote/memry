@@ -75,6 +75,19 @@ export interface ReviewSelection {
   to?: number
 }
 
+/** Writes one review action's marks into the bound Y.Doc, at once: these ids only. */
+export type ReviewMarksDocWriter = (change: {
+  upsert: CriticMarkupMark[]
+  remove: string[]
+}) => void
+
+/** The live Y.Doc the editor is bound to: the review reads its body and writes its marks. */
+export interface ReviewDocBinding {
+  writeMarks: ReviewMarksDocWriter
+  /** The editor's body as markdown now, ahead of the debounced `onLivePlainMarkdownChange`. */
+  readBody: () => Promise<string>
+}
+
 // =============================================================================
 // CONTENT AREA PROPS
 // =============================================================================
@@ -218,8 +231,11 @@ export interface ContentAreaProps {
     onHoveredMarkChange?: (id: string | null) => void
     onMarkPositionsChange?: (positions: Record<string, number>) => void
     onReplaceMarksFromYjs?: (marks: CriticMarkupMark[]) => void
-    /** A live Y.Doc's marks are bound (`true`) or let go: while bound, they come from the doc. */
-    onMarksDocBound?: (bound: boolean) => void
+    /**
+     * A live Y.Doc is bound (its binding) or let go (`null`): while bound, the marks come
+     * from the doc, and each review action writes its change through the binding.
+     */
+    onMarksDocBound?: (binding: ReviewDocBinding | null) => void
   }
   /**
    * The note page's writing tools (alternatives, ghosts, overflow). When

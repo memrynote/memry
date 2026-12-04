@@ -39,12 +39,12 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 use crate::api::errors::StorageError;
 use crate::storage::nested_tx;
 
+pub mod attachment_store;
 mod behind;
 mod large;
 mod marks;
 mod text_files;
 mod unfiled;
-
 use behind::body_moved_after_stamp;
 
 pub use behind::{behind_bodies, behind_body};

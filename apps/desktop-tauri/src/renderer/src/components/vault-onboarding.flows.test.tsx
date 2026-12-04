@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   moveVault: vi.fn(),
   error: null as string | null,
   status: null as { notMoved?: string } | null,
+  vaults: [] as { name: string; path: string }[],
   auth: {
     status: 'unauthenticated',
     email: 'kaan@example.com'
@@ -31,7 +32,7 @@ vi.mock('@/hooks/use-vault', () => ({
     error: mocks.error,
     status: mocks.status
   }),
-  useVaultList: () => ({ vaults: [], currentVault: null })
+  useVaultList: () => ({ vaults: mocks.vaults, currentVault: null })
 }))
 
 vi.mock('@/components/traffic-lights', () => ({
@@ -62,6 +63,7 @@ describe('VaultOnboarding flows', () => {
     mocks.auth.status = 'unauthenticated'
     mocks.error = null
     mocks.status = null
+    mocks.vaults = []
     mocks.moveVault.mockResolvedValue({ success: true, vault: { path: '/v/Stray' } })
     mocks.selectVault.mockResolvedValue({ success: true, vault: { path: '/x' } })
     vaultApi.getDefaultParent = vi.fn().mockResolvedValue('/Users/k/Documents/Memry')
@@ -93,6 +95,14 @@ describe('VaultOnboarding flows', () => {
       expect(screen.getByRole('alert')).toHaveTextContent('the previous app is running')
       expect(screen.queryByRole('button', { name: /flow\.moveVaultNow/ })).toBeNull()
     })
+  })
+
+  // In Arabic the path's leading "/" is a neutral character and would move to the far end.
+  it('lays out a recent vault path left to right whatever the UI direction', () => {
+    mocks.vaults = [{ name: 'Personal', path: '/Users/k/Personal' }]
+    render(<VaultOnboarding />)
+
+    expect(screen.getByText('/Users/k/Personal')).toHaveAttribute('dir', 'ltr')
   })
 
   describe('create new vault', () => {

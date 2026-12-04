@@ -307,6 +307,26 @@ describe('TreeProvider and tree primitives', () => {
     fireEvent.dragEnd(root)
   })
 
+  it('mirrors the expand and parent arrows in RTL, where nesting runs leftward', () => {
+    renderTree()
+    const childA = screen.getByText('Child A').closest('[data-tree-node-id]') as HTMLElement
+    // jsdom does not inherit `direction` from an ancestor's `dir`, so set it on the row.
+    childA.style.direction = 'rtl'
+    childA.focus()
+
+    fireEvent.keyDown(childA, { key: 'ArrowLeft' })
+    expect(screen.getByText('Grandchild')).toBeInTheDocument()
+
+    fireEvent.keyDown(childA, { key: 'ArrowLeft' })
+    expect(screen.getByTestId('selected')).toHaveTextContent('grandchild')
+
+    fireEvent.keyDown(childA, { key: 'ArrowRight' })
+    expect(screen.queryByText('Grandchild')).not.toBeInTheDocument()
+
+    fireEvent.keyDown(childA, { key: 'ArrowRight' })
+    expect(screen.getByTestId('selected')).toHaveTextContent('root')
+  })
+
   it('drops a node inside an empty folder row', () => {
     // #given — a folder with nothing in it yet. The virtualized copy of this
     // tree used to infer "takes children" from "has children" and refused the

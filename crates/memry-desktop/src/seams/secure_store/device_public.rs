@@ -1,5 +1,5 @@
 //! `<profile>/device-id.pub`: the public half of this device's signing key, left by
-//! [`super::DeviceIdentityStore`] each time it serves the key, so a process that cannot read the
+//! [`super::DeviceIdentityStore`] each time it serves, sets or adopts the key, so a process that cannot read the
 //! keychain (the command line, #3552) writes local changes under this device: it builds the
 //! core's `LocalDevice` from this file.
 //!
@@ -8,12 +8,14 @@
 //! `device-key`: `atomic_write` creates its temp file 0600, and a replaced file keeps its mode. A
 //! new file in the profile: builds that do not know it ignore it.
 //!
-//! **When.** Every time the key is served, from the cache too. The file is read first and written
-//! only when it is missing or holds another key, through `atomic_write`. A failed write is logged
-//! once per run and never fails the read: the app's own writes need the key, not the file.
+//! **When.** Every time the key is served (from the cache too), set or adopted, under the store's
+//! work lock, which a delete holds while it removes the file: a removed file is never written back
+//! for the deleted key. The file is read first and written only when it is missing or holds
+//! another key, through `atomic_write`. A failed write is logged once per run and never fails the
+//! read or the write of the key: the app's own writes need the key, not the file.
 //!
 //! **Read** ([`read`]) by the command line, which never mints a key. The file is a hint, not
-//! proof that the key still exists: a sign-out can race a cached serve and leave it behind.
+//! proof that the key still exists: a key deleted outside this app leaves it behind.
 
 use std::fs;
 use std::io::{ErrorKind, Read};
