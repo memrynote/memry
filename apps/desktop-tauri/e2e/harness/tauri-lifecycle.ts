@@ -299,9 +299,13 @@ export async function gracefulClose(app: { executor: Executor; pid: number }): P
   }
 }
 
-/** Closes the app and starts it again against the same control file, so dirs and device stay. */
-export async function restart(app: TauriApp): Promise<void> {
+/**
+ * Closes the app and starts it again against the same control file, so dirs and device stay.
+ * `whileClosed` runs in between, for what a spec changes while the app is not running.
+ */
+export async function restart(app: TauriApp, whileClosed?: () => Promise<void>): Promise<void> {
   await gracefulClose(app)
+  await whileClosed?.()
   writeControl(app.port, app.control)
   const next = await start(app.executor, app)
   app.pid = next.pid

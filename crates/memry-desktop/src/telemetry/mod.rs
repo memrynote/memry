@@ -16,6 +16,7 @@ pub mod report;
 pub mod service;
 pub mod ship_queue;
 pub mod sink;
+pub mod task_events;
 pub mod time;
 
 pub use config::TelemetryConfig;

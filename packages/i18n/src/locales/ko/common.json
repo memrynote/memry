@@ -209,7 +209,11 @@
     "daysOverdue": "{count, plural, other {기한 #일 지남}}",
     "daysLate": "{count, plural, other {#일 지연}}",
     "inDays": "{count, plural, other {#일 후}}",
-    "inWeeks": "{count, plural, other {#주 후}}"
+    "inWeeks": "{count, plural, other {#주 후}}",
+    "now": "지금",
+    "minutesShort": "{count}분",
+    "hoursShort": "{count}시간",
+    "daysShort": "{count}일"
   },
   "recurrence": {
     "everyNDays": "{count, plural, =1 {매일} other {#일마다}}",

@@ -48,6 +48,7 @@ pub async fn locale_set(app: AppHandle<Wry>, locale: String) -> Result<(), Comma
         return Ok(());
     }
     crate::menu::apply(&app, true);
+    crate::tray::relabel(&app);
     let config: Arc<AppConfig> = app.state::<Arc<AppConfig>>().inner().clone();
     let settings = app.state::<SettingsService>().inner().clone();
     let vault = app.state::<Session>().current();

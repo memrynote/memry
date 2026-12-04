@@ -27,6 +27,20 @@ use super::local_scheme::{
 /// The most an embedded HTML file may weigh. Larger is refused rather than read into memory.
 const MAX_HTML_BYTES: u64 = 32 * 1024 * 1024;
 
+/// Appended to an embedded HTML document: a click on a link to another site opens it in a new
+/// window, which the shell's `on_new_window` hands to the OS browser (Electron #1872,
+/// `frame-navigation.ts`). Followed in place, the frame would load the page, which the app's CSP
+/// `frame-src` refuses (a blank embed), and WebView2 reports no subframe navigation the shell
+/// could send out instead. The embed CSP allows it: `allow-popups` and inline scripts. A link that
+/// names its own window, or one on the embed's own host, is left alone.
+const EMBED_LINK_SCRIPT: &str = "<script>addEventListener(\"click\",function(e){\
+var a=e.target instanceof Element&&e.target.closest(\"a[href],area[href]\");if(!a)return;\
+var u;try{u=new URL(a.href)}catch(_){return}\
+var t=(a.getAttribute(\"target\")||\"\").toLowerCase();\
+if((u.protocol==\"http:\"||u.protocol==\"https:\")&&u.host!=location.host\
+&&(t==\"\"||t==\"_self\"||t==\"_top\"||t==\"_parent\")){a.target=\"_blank\";a.rel=\"noopener\"}\
+},true)</script>";
+
 /// What a URL may name and who may read the answer: the open vault and the app data directory, and
 /// the origins of the app's own pages (`tauri://localhost`, `https://tauri.localhost`, the dev
 /// server). Only a page on one of those origins may read an answer.
@@ -479,20 +493,28 @@ fn read_html(file: File) -> Served {
     let mut bytes = Vec::new();
     match file.take(MAX_HTML_BYTES + 1).read_to_end(&mut bytes) {
         Ok(_) if bytes.len() as u64 > MAX_HTML_BYTES => Served::status(404),
-        Ok(_) => Served {
-            status: 200,
-            headers: vec![
-                ("Content-Type", html_content_type(&bytes).to_owned()),
-                ("Content-Security-Policy", HTML_EMBED_CSP.to_owned()),
-                // The URL carries this machine's absolute vault path (and username).
-                ("Permissions-Policy", FRAME_PERMISSIONS_POLICY.to_owned()),
-                ("Referrer-Policy", "no-referrer".to_owned()),
-                ("X-Content-Type-Options", "nosniff".to_owned()),
-                ("Cache-Control", "no-store".to_owned()),
-            ],
-            body: Body::Bytes(bytes),
-            failure: None,
-        },
+        Ok(_) => {
+            let content_type = html_content_type(&bytes);
+            // Only where the appended bytes are sure to read as the script: in a UTF-16 document,
+            // or after a cut multi-byte sequence of a legacy encoding, they would be noise.
+            if std::str::from_utf8(&bytes).is_ok() {
+                bytes.extend_from_slice(EMBED_LINK_SCRIPT.as_bytes());
+            }
+            Served {
+                status: 200,
+                headers: vec![
+                    ("Content-Type", content_type.to_owned()),
+                    ("Content-Security-Policy", HTML_EMBED_CSP.to_owned()),
+                    // The URL carries this machine's absolute vault path (and username).
+                    ("Permissions-Policy", FRAME_PERMISSIONS_POLICY.to_owned()),
+                    ("Referrer-Policy", "no-referrer".to_owned()),
+                    ("X-Content-Type-Options", "nosniff".to_owned()),
+                    ("Cache-Control", "no-store".to_owned()),
+                ],
+                body: Body::Bytes(bytes),
+                failure: None,
+            }
+        }
         Err(error) => Served::failed(&error),
     }
 }

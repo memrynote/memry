@@ -12,6 +12,7 @@ use memry_desktop::account::vault_sync::{OpenVaultBinding, SyncWiring};
 use memry_desktop::canvas::mirror::CanvasSynced;
 use memry_desktop::seams::reachability::DesktopReachability;
 use memry_desktop::seams::secure_store::{DeviceIdentityStore, KeyringStore};
+use memry_desktop::services::file_text::service::FileText;
 use memry_desktop::session::Session;
 use memry_desktop::shell::power::PowerEvent;
 use memry_desktop::sync::signals::SessionEndReason;
@@ -115,7 +116,13 @@ fn start(app: &AppHandle<Wry>) -> Result<(), CommandError> {
             }
             broadcast(&status_app, SyncStatusChangedEvent(status.clone()));
         }),
-        on_event: Arc::new(move |event| broadcast_sync_event(&event_app, event)),
+        on_event: Arc::new(move |event| {
+            // Read at each event: `ml_worker::register` manages it only when the PDF worker exists.
+            if let Some(file_text) = event_app.try_state::<Arc<FileText>>() {
+                file_text.sync_event(event);
+            }
+            broadcast_sync_event(&event_app, event);
+        }),
         bindings: bindings.clone(),
         on_binding: Arc::new(move |state: &BindingState| {
             broadcast(&binding_app, SyncVaultBindingChangedEvent(state.into()));

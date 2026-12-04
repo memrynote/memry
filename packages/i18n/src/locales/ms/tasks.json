@@ -92,7 +92,14 @@
     },
     "groups": {
       "vaultRoot": "Akar bilik kebal",
-      "noNote": "Tiada nota"
+      "noNote": "Tiada nota",
+      "thisWeek": "Minggu ini",
+      "later": "Kemudian",
+      "noDueDate": "Tiada tarikh akhir",
+      "noProject": "Tiada projek",
+      "yesterday": "Semalam",
+      "earlier": "Lebih awal",
+      "uncategorized": "Tanpa kategori"
     },
     "dueDate": {
       "any": "Sebarang tarikh akhir",
@@ -291,7 +298,8 @@
         "title": "Tiada apa-apa dijadualkan",
         "subtitle": "Seret tugas ke sini untuk menjadualkan semula"
       }
-    }
+    },
+    "columnRegion": "Lajur {title}, {count, plural, other {# tugasan}}"
   },
   "toasts": {
     "projectUpdated": "Projek dikemas kini",
@@ -452,7 +460,10 @@
       "removeDate": "Alih keluar tarikh",
       "clearTime": "Kosongkan masa",
       "addTime": "Tambah masa",
-      "time": "Masa"
+      "time": "Masa",
+      "today": "Hari ini",
+      "tomorrow": "Esok",
+      "nextWeek": "Minggu depan"
     },
     "componentsTasksDeleteProjectDialog": {
       "delete": "Padam \"",
