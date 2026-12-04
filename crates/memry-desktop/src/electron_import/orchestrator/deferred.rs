@@ -46,7 +46,7 @@ impl DeferredImports {
             telemetry: &*self.telemetry,
             crash_after: self.crash_after.clone(),
             now_ms: wall_clock_ms,
-            free_space: preflight::free_space,
+            volume_of: preflight::volume_of,
         })
     }
 
@@ -320,7 +320,7 @@ fn deferred_import(
                 config.as_ref(),
                 &[planned],
                 &ctx.tauri_data_dir,
-                ctx.free_space,
+                ctx.volume_of,
             )?;
             let (id, kept) = kept_import_id(marker, run, path, id);
             // Recorded before the fold reads it, by vault uuid as Electron records its claim: a

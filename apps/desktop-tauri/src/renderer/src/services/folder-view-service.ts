@@ -5,6 +5,7 @@ import {
   type GetViewsResponse,
   type ListWithPropertiesResponse,
   type GetAvailablePropertiesResponse,
+  type GetFolderSuggestionsResponse,
   type ViewConfig,
   type ViewScope
 } from '@memry/contracts/folder-view-api'
@@ -61,7 +62,8 @@ function defaultView(fieldColumns: string[] | null): ViewConfig {
 /**
  * The folder view commands of Step 30b (`commands/folder_view.rs`), in Electron's response
  * shapes: reads and `setConfig` reject on failure; a view write answers `{ success: false, error }`.
- * `getFolderSuggestions` (the inbox's AI filing) still forwards to `window.api.folderView`.
+ * `getFolderSuggestions` (the Move to folder dialog's and the inbox filing's) never rejects for a
+ * read that failed: Rust answers no suggestions, as Electron does.
  */
 const ported = {
   getConfig: async (folderPath: string) => {
@@ -108,7 +110,13 @@ const ported = {
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the property types are `PropertyType` names
     (await commands.folderViewAvailableProperties(scope)) as GetAvailablePropertiesResponse,
 
-  folderExists: (folderPath: string) => commands.folderViewFolderExists(folderPath)
+  folderExists: (folderPath: string) => commands.folderViewFolderExists(folderPath),
+
+  getFolderSuggestions: async (noteId: string): Promise<GetFolderSuggestionsResponse> => {
+    const { suggestions } = await commands.folderViewGetFolderSuggestions(noteId)
+    // `confidence` is `null` only for a non-finite number, which the ranking never makes.
+    return { suggestions: suggestions.map((s) => ({ ...s, confidence: s.confidence ?? 0 })) }
+  }
 }
 
 export const folderViewService: FolderViewService = createWindowApiForwarder<

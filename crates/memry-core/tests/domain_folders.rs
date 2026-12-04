@@ -548,6 +548,34 @@ fn a_found_folder_a_clockless_pulled_delete_names_gets_no_record() {
     .unwrap();
 }
 
+/// A batch answers each folder as one call would, a folder created earlier in it counting as
+/// live: `Work` deleted, then `work` and `WORK` found together on a case-sensitive disk, gives
+/// none a record, while `New` and `new` both get one. A path no record can hold writes nothing.
+#[test]
+fn a_batch_of_found_folders_is_answered_as_one_call_per_folder() {
+    let db = open("folders-found-batch");
+    db.call_blocking(|conn| {
+        folders::create(conn, "Work", None, DEVICE, NOW)?.acknowledge();
+        folders::delete_tree(conn, "Work", DEVICE, NOW + 1)?;
+        let found = |paths: &[&str]| {
+            let found: Vec<(String, Option<String>)> = paths
+                .iter()
+                .map(|path| ((*path).to_owned(), None))
+                .collect();
+            folders::create_all_unless_deleted(conn, &found, DEVICE, NOW + 2)
+        };
+        assert_eq!(
+            found(&["work", "New", "new", "WORK", "New"])?,
+            [false, true, true, false, false]
+        );
+        assert_eq!(live_folders(conn), ["New", "new"]);
+        assert!(found(&["Other", " bad"]).is_err());
+        assert_eq!(live_folders(conn), ["New", "new"]);
+        Ok(())
+    })
+    .unwrap();
+}
+
 /// A folder removed from disk keeps its records while a live note is in it, without an error,
 /// and loses them, its subtree's included, once none is.
 #[test]

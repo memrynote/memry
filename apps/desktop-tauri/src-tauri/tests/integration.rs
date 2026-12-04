@@ -109,6 +109,8 @@ mod ml_embedding_lane;
 mod nav_input;
 #[path = "note_frontmatter.rs"]
 mod note_frontmatter;
+#[path = "notes_carried_tasks.rs"]
+mod notes_carried_tasks;
 #[path = "notes_excluded.rs"]
 mod notes_excluded;
 #[path = "notes_export.rs"]
@@ -163,6 +165,8 @@ mod tags;
 mod tags_pin;
 #[path = "tags_rename.rs"]
 mod tags_rename;
+#[path = "task_delete.rs"]
+mod task_delete;
 #[path = "task_header_status.rs"]
 mod task_header_status;
 #[path = "task_push.rs"]

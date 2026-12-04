@@ -5,7 +5,7 @@
 use memry_desktop::tasks::service::TaskEvent;
 use memry_desktop::tasks::write_contract::{
     BulkIdsInput, BulkMoveInput, ConvertToSubtaskInput, TaskActivityListInput, TaskCompleteInput,
-    TaskCompletion, TaskCreateInput, TaskMoveInput, TaskReorderInput,
+    TaskCompletion, TaskCreateInput, TaskMoveInput, TaskReorderInput, TaskSubtasks,
 };
 use memry_desktop::tasks::{MOVE_MANY_FAILED, REORDER_FAILED, TASK_NOT_FOUND};
 use serde_json::json;
@@ -335,7 +335,7 @@ fn tasks_delete_takes_the_subtasks_and_announces_each_deepest_first() {
     let child = f.subtask(&parent);
     f.pushed();
 
-    let written = f.service.delete(&parent).unwrap();
+    let written = f.service.delete(&parent, TaskSubtasks::Delete).unwrap();
 
     assert!(written.mutation.success);
     assert_eq!(
@@ -351,12 +351,80 @@ fn tasks_delete_takes_the_subtasks_and_announces_each_deepest_first() {
         (1, 1),
         "a tombstone each"
     );
-    let gone = f.service.delete("missing").unwrap();
+    let gone = f.service.delete("missing", TaskSubtasks::Delete).unwrap();
     assert!(
         gone.mutation.success,
         "Electron's deleteTask succeeds on a missing id"
     );
     assert_eq!(gone.events, [TaskEvent::Deleted("missing".to_owned())]);
+}
+
+/// "Keep subtasks" as one write (#6763): the direct subtasks take the deleted task's place, as
+/// Electron's keep path re-points them at `task.parentId` before deleting the parent
+/// (`apps/desktop/src/renderer/src/hooks/use-undoable-task-actions.ts:100-106`). A grandchild
+/// stays under its parent, which moved up with it. One transaction: no moment where the parent
+/// is gone with a subtask still under it, or a delete of the parent can take the kept subtasks.
+#[test]
+fn tasks_delete_promote_moves_every_direct_subtask_up_and_deletes_only_the_task() {
+    let f = Fixture::new();
+    f.nested_subtasks(true);
+    let top = f.task("Top", None, &[]);
+    let parent = f.subtask(&top);
+    let first = f.subtask(&parent);
+    let second = f.subtask(&parent);
+    let grandchild = f.subtask(&first);
+    let positions = [&first, &second].map(|id| f.view(id).position);
+    f.pushed();
+
+    let written = f.service.delete(&parent, TaskSubtasks::Promote).unwrap();
+
+    assert!(written.mutation.success);
+    assert_eq!(
+        written.events,
+        [
+            TaskEvent::Updated(first.clone()),
+            TaskEvent::Updated(second.clone()),
+            TaskEvent::Deleted(parent.clone())
+        ]
+    );
+    assert!(f.service.get(&parent).unwrap().is_none());
+    for (id, position) in [&first, &second].into_iter().zip(positions) {
+        let kept = f.view(id);
+        assert_eq!(
+            kept.parent_id.as_deref(),
+            Some(top.as_str()),
+            "{id} moved up"
+        );
+        assert_eq!(kept.position, position, "{id} keeps its position");
+    }
+    assert_eq!(
+        f.view(&grandchild).parent_id.as_deref(),
+        Some(first.as_str())
+    );
+    assert_eq!(
+        [&parent, &first, &second, &grandchild].map(|id| f.outbox(id)),
+        [1, 1, 1, 0],
+        "a tombstone for the task, an update each for the promoted subtasks"
+    );
+
+    // A second delete of the task, the default disposal, finds nothing to take.
+    let again = f.service.delete(&parent, TaskSubtasks::Delete).unwrap();
+    assert!(again.mutation.success);
+    assert!(f.service.get(&first).unwrap().is_some());
+    assert!(f.service.get(&grandchild).unwrap().is_some());
+}
+
+/// A top-level task's subtasks become top-level tasks.
+#[test]
+fn tasks_delete_promote_makes_a_top_level_tasks_subtasks_top_level() {
+    let f = Fixture::new();
+    let parent = f.task("Parent", None, &[]);
+    let child = f.subtask(&parent);
+
+    f.service.delete(&parent, TaskSubtasks::Promote).unwrap();
+
+    assert!(f.service.get(&parent).unwrap().is_none());
+    assert_eq!(f.view(&child).parent_id, None);
 }
 
 #[test]
