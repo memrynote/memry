@@ -112,7 +112,7 @@ pub fn parse(raw: &str) -> Option<DeepLink> {
     let path = url.path();
     Some(match host {
         "open" => DeepLink::Open {
-            item_id: query(&url, "item"),
+            item_id: query(&url, "item").filter(|id| !id.is_empty()),
         },
         "billing" => match path {
             "/start" => DeepLink::BillingStart,
@@ -225,6 +225,22 @@ mod tests {
             parse("memry://open?other=1"),
             Some(DeepLink::Open { item_id: None })
         );
+    }
+
+    /// `deeplink-utils.test.ts` plus the empty `item`: `index.ts:1257` sends OPEN_ITEM only for a
+    /// non-empty id.
+    #[test]
+    fn open_reports_an_item_id_only_when_it_is_present_and_non_empty() {
+        let open = |id: Option<&str>| {
+            Some(DeepLink::Open {
+                item_id: id.map(str::to_owned),
+            })
+        };
+        assert_eq!(parse("memry://open?item=abc-123"), open(Some("abc-123")));
+        assert_eq!(parse("memry://pair?item=abc-123"), Some(DeepLink::Pair));
+        assert_eq!(parse("memry://open"), open(None));
+        assert_eq!(parse("https://open?item=abc-123"), None);
+        assert_eq!(parse("memry://open?item="), open(None));
     }
 
     #[test]

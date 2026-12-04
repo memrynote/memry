@@ -107,7 +107,7 @@ pub struct ImportContext<'a> {
     /// [`CRASH_AFTER_VAR`]; see [`ImportContext::crash_after_from`].
     pub crash_after: Option<String>,
     pub now_ms: fn() -> i64,
-    pub free_space: preflight::FreeSpace,
+    pub volume_of: preflight::VolumeOf,
 }
 
 impl ImportContext<'_> {
@@ -310,7 +310,7 @@ fn phases(
         config.as_ref(),
         &all,
         &ctx.tauri_data_dir,
-        ctx.free_space,
+        ctx.volume_of,
     )?;
 
     // The sync entries the failed run copied go; one this app wrote since stays.
