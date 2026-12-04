@@ -258,8 +258,16 @@ export async function getCrdtDocBodyByTitle(
 
 /** The open document as markdown, null when no window has the note open. */
 export async function getCrdtDocBodyById(app: TauriApp, noteId: string): Promise<string | null> {
-  const body = await invokeTest<string | null>(app, 'e2e_get_crdt_doc_body', { noteId })
+  const body = await getRawCrdtDocBodyById(app, noteId)
   return body === null ? null : normalizeBodyText(body)
+}
+
+/**
+ * The open document as markdown, exactly as serialized: no line-ending normalization, so a probe
+ * for `\r` can see one.
+ */
+export async function getRawCrdtDocBodyById(app: TauriApp, noteId: string): Promise<string | null> {
+  return invokeTest<string | null>(app, 'e2e_get_crdt_doc_body', { noteId })
 }
 
 /**
