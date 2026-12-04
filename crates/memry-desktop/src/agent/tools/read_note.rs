@@ -22,9 +22,7 @@ const TEXT_BEARING: [&str; 2] = ["pdf", "image"];
 /// The note, or `NOT_FOUND`; a filed file without extracted text is refused (#919).
 pub fn call(args: &Value, open: &OpenVault) -> Result<Value, ToolError> {
     let id = arg(args, "id").unwrap_or_default();
-    let from_page = args
-        .get("from_page")
-        .and_then(Value::as_u64)
+    let from_page = page_arg(args, "from_page")
         .and_then(|page| u32::try_from(page).ok())
         .unwrap_or(1);
     let Some(note) = read_note(open, id, from_page)? else {
@@ -50,6 +48,18 @@ pub fn call(args: &Value, open: &OpenVault) -> Result<Value, ToolError> {
         .with_details(details));
     }
     Ok(note)
+}
+
+/// A page number: zod's `.int()` takes a whole number sent as a float, `2.0` as 2
+/// (schemas.ts:119,141), which `as_u64` alone drops.
+pub(super) fn page_arg(args: &Value, key: &str) -> Option<u64> {
+    let number = args.get(key)?.as_number()?;
+    number.as_u64().or_else(|| {
+        number
+            .as_f64()
+            .filter(|page| page.fract() == 0.0 && *page >= 0.0)
+            .map(|page| page as u64)
+    })
 }
 
 fn read_note(open: &OpenVault, id: &str, from_page: u32) -> Result<Option<Value>, ToolError> {
