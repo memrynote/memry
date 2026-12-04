@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use memry_desktop::shell::menu_spec::{Action, MenuNode};
+use memry_desktop::shell::menu_spec::{Action, EditCommand, MenuNode};
 use tauri::{AppHandle, Manager, WebviewWindow, Wry};
 use tauri_plugin_opener::OpenerExt;
 
@@ -54,8 +54,62 @@ pub fn run(app: &AppHandle<Wry>, action: &Action) {
                 tracing::warn!(scope = "Menu", "the link did not open: {error}");
             }
         }
+        // `exit` asks the event loop to exit, which runs the quit sequence (`shutdown`), as the
+        // tray's Quit does.
+        Action::Quit => app.exit(0),
+        Action::ToggleFullscreen => toggle_fullscreen(app),
+        Action::Minimize => {
+            if let Some(window) = window(app)
+                && let Err(error) = window.minimize()
+            {
+                tracing::warn!(scope = "Menu", "minimize failed: {error}");
+            }
+        }
+        // A close request: the main window flushes its edits before it goes (`windows::close`).
+        Action::CloseWindow => {
+            if let Some(window) = window(app)
+                && let Err(error) = window.close()
+            {
+                tracing::warn!(scope = "Menu", "close failed: {error}");
+            }
+        }
+        Action::Edit(command) => edit(app, *command),
     }
 }
+
+fn toggle_fullscreen(app: &AppHandle<Wry>) {
+    let Some(window) = window(app) else { return };
+    let result = window
+        .is_fullscreen()
+        .and_then(|fullscreen| window.set_fullscreen(!fullscreen));
+    if let Err(error) = result {
+        tracing::warn!(scope = "Menu", "full screen was not toggled: {error}");
+    }
+}
+
+/// Runs the command in the webview as its own key binding would, so the page gets the same
+/// clipboard events and the paste reads the system clipboard.
+#[cfg(target_os = "linux")]
+fn edit(app: &AppHandle<Wry>, command: EditCommand) {
+    use webkit2gtk::WebViewExt;
+
+    let Some(window) = window(app) else { return };
+    // WebKitGTK's `WEBKIT_EDITING_COMMAND_*` names.
+    let name = match command {
+        EditCommand::Cut => "Cut",
+        EditCommand::Copy => "Copy",
+        EditCommand::Paste => "Paste",
+        EditCommand::SelectAll => "SelectAll",
+    };
+    let result = window.with_webview(move |webview| webview.inner().execute_editing_command(name));
+    if let Err(error) = result {
+        tracing::warn!(scope = "Menu", "the editing command failed: {error}");
+    }
+}
+
+/// muda runs the edit roles on macOS and Windows, so the spec lists these actions on Linux only.
+#[cfg(not(target_os = "linux"))]
+fn edit(_app: &AppHandle<Wry>, _command: EditCommand) {}
 
 #[cfg(debug_assertions)]
 fn toggle_devtools(app: &AppHandle<Wry>) {

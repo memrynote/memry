@@ -162,6 +162,8 @@ vi.mock('../src/generated/bindings', () => {
         Promise.resolve({ accessMode: 'vault_only', toolApprovalMode: 'always_accept' }),
       agentSetPreferences: (input: AgentPreferencesUpdate) =>
         Promise.resolve({ accessMode: 'vault_only', toolApprovalMode: 'always_accept', ...input }),
+      clipboardWriteSensitive: () => Promise.resolve(null),
+      clipboardClearSensitive: () => Promise.resolve(null),
       inboxBulkFile: (input: unknown) => inbox().bulkFile(input),
       inboxBulkArchive: (input: unknown) => inbox().bulkArchive(input),
       inboxBulkTag: (input: unknown) => inbox().bulkTag(input),
@@ -888,6 +890,10 @@ const createMockApi = () => ({
   properties: {
     get: vi.fn().mockResolvedValue([]),
     set: vi.fn().mockResolvedValue({ success: true })
+  },
+
+  folderView: {
+    getAvailableProperties: vi.fn().mockResolvedValue({ builtIn: [], properties: [] })
   },
 
   // Tasks API

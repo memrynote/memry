@@ -375,6 +375,7 @@ pub fn apply_remote(
         &UNCLOCKED_LISTS,
         task_merge::Carry::Union,
         now_ms,
+        clock_device,
     )?;
     TASK_FIELDS.join_after_apply(conn, record, local, &inbound, clock_device, now_ms)?;
     Ok(inbound)
