@@ -1,8 +1,11 @@
+import { pathToFileURL } from 'node:url'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ResolvedRelationRef } from '@memry/contracts/properties-api'
 import { FALLBACK_LOCALE } from '@memry/i18n/shared'
 import { setActiveLocale } from '@/lib/active-locale'
+import type * as FilterDateCompare from '@/lib/filter-date-compare'
+import { runInTz } from '@/lib/test-support/run-in-tz'
 import {
   EditablePropertyCell,
   FolderCell,
@@ -26,6 +29,31 @@ const mocks = vi.hoisted(() => ({
     isArchived: boolean
   }>
 }))
+
+// The renderer cannot move its own clock (see run-in-tz.ts). A test sets a bare day's reading in
+// another zone, computed by the real parser in a child `node`; every other value reads for real.
+const dayReader = vi.hoisted(() => ({ zoneReading: new Map<string, string>() }))
+
+vi.mock('@/lib/filter-date-compare', async (importOriginal) => {
+  const actual = await importOriginal<typeof FilterDateCompare>()
+  return {
+    ...actual,
+    parseFilterDay: (value: unknown) => {
+      const reading = typeof value === 'string' ? dayReader.zoneReading.get(value) : undefined
+      return reading ? new Date(reading) : actual.parseFilterDay(value)
+    }
+  }
+})
+
+/** The instant the real day parser reads a bare `day` as in America/Los_Angeles. */
+function losAngelesReading(day: string, parserPath: string): string {
+  const url = new URL(parserPath, pathToFileURL(expect.getState().testPath!)).href
+  return runInTz<string>(
+    'America/Los_Angeles',
+    `const { parseFilterDay } = await import(${JSON.stringify(url)})
+     process.stdout.write(JSON.stringify(parseFilterDay(${JSON.stringify(day)}).toISOString()))`
+  )
+}
 
 vi.mock('@/hooks/use-property-options', () => ({
   usePropertyOptions: mocks.propertyOptions
@@ -80,10 +108,12 @@ vi.mock('@/components/note/info-section/editors', () => ({
       checkbox-editor
     </button>
   ),
-  DateEditor: ({ onChange, onBlur }: any) => (
+  // A picked day reaches onChange as local midnight, as DatePickerCalendar hands it over.
+  DateEditor: ({ value, onChange, onBlur }: any) => (
     <button
       type="button"
-      onClick={() => onChange(new Date('2026-01-02T00:00:00.000Z'))}
+      data-instant={value?.toISOString() ?? 'none'}
+      onClick={() => onChange(new Date(2026, 9, 13))}
       onBlur={onBlur}
     >
       date-editor
@@ -190,6 +220,23 @@ describe('folder-view property cells', () => {
     expect(screen.getByRole('link', { name: /not a url/ })).toHaveAttribute('href', 'not a url')
     expect(screen.getByTitle('5/5')).toHaveTextContent('★★★★★')
     expect(screen.getByText('1,200')).toBeInTheDocument()
+  })
+
+  // The table cell and the note Info section edit the same property, so both read a bare day as
+  // the local day and store the picked day as `YYYY-MM-DD`.
+  it('opens a date-only value on its local day and stores the picked day as YYYY-MM-DD', () => {
+    const reading = losAngelesReading('2026-10-12', '../../lib/filter-date-compare.ts')
+    expect(reading).toBe('2026-10-12T07:00:00.000Z')
+    dayReader.zoneReading.set('2026-10-12', reading)
+    const onSave = vi.fn()
+    render(<EditablePropertyCell value="2026-10-12" type="date" onSave={onSave} />)
+
+    fireEvent.click(screen.getByRole('button', { name: /12\.10\.2026/ }))
+    const editor = screen.getByRole('button', { name: 'date-editor' })
+    expect(editor).toHaveAttribute('data-instant', reading)
+    fireEvent.click(editor)
+    expect(onSave).toHaveBeenCalledWith('2026-10-13')
+    dayReader.zoneReading.clear()
   })
 
   it('edits values only when the committed value changes', () => {
