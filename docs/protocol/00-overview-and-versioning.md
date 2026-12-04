@@ -6,8 +6,7 @@ chapter and a contract disagree, this chapter is wrong until amended.
 
 This is chapter 00 of the Memry sync protocol specification. The specification
 exists so that a second implementation — the Rust core this feature builds — can
-be written without reading `apps/desktop`, `apps/sync-server` or
-`packages/sync-client`.
+be written without reading the Electron desktop's code or `apps/sync-server`.
 
 ## 0.1 How to read this specification
 
@@ -70,10 +69,14 @@ the tree.
 **Normative.** A conforming reader MUST reject `cryptoVersion !== 1` at parse
 time, with two distinguishable failures:
 
-- `cryptoVersion < 1` is invalid input
-  (`packages/sync-client/src/pull/record-decrypt.ts:50-52`);
-- any other value is "not supported, update the app"
-  (`packages/sync-client/src/pull/record-decrypt.ts:53-55`).
+- `cryptoVersion < 1` is invalid input;
+- any other value is "not supported, update the app".
+
+The Electron desktop rejects both this way. The Rust core does not: it ignores
+a read `cryptoVersion` (`crates/memry-core/src/protocol/envelope.rs:500-503`)
+and verifies every signature over the literal `1`
+(`crates/memry-core/src/protocol/envelope.rs:374-377`). Neither failure above
+has a Rust owner yet.
 
 Both are hard errors. Neither is a skip: an item that fails here MUST NOT be
 treated as applied and MUST NOT advance a cursor past itself.
@@ -128,9 +131,9 @@ directly on `/sync` (`apps/sync-server/src/routes/sync.ts:739-744`).
 
 **Normative.** The **unprefixed** form is canonical for a new client:
 `GET /sync/status`, `GET /sync/manifest`, `GET /sync/changes`, `POST /sync/push`,
-`POST /sync/pull`, `GET /sync/items/:id`, `GET /sync/packs`. The shipped
-platform-free client uses the unprefixed form
-(`packages/sync-client/src/pull/engine.ts:158`, `:191`). `/sync/records/*` is
+`POST /sync/pull`, `GET /sync/items/:id`, `GET /sync/packs`. The Rust core
+uses the unprefixed form
+(`crates/memry-core/src/sync/pull.rs:521`, `:542`). `/sync/records/*` is
 **legacy**: it MUST continue to be served, and a new client MUST NOT use it.
 
 **Disposition of Q00.2: answered** (this section).
@@ -150,12 +153,10 @@ Some fields ride **inside** the `error` object rather than beside it; the
 **A client MUST also tolerate a bare-string form**, `{ "error": "some message" }`.
 Several routes emit it directly — for example
 `apps/sync-server/src/routes/sync.ts:115` and `:120` — and the reference client
-handles both shapes (`crates/memry-core/src/protocol/http/error_body.rs:17-51`;
-`packages/sync-client/src/pull/http.ts:108-114`): a string
+handles both shapes (`crates/memry-core/src/protocol/http/error_body.rs:17-51`): a string
 `error` becomes the message with no code, an object `error` yields `code` and
 `message`. A non-JSON body degrades to `HTTP <status>` as the message
-(`crates/memry-core/src/protocol/http/error_body.rs:18-25`;
-`packages/sync-client/src/pull/http.ts:106`, `:115-117`).
+(`crates/memry-core/src/protocol/http/error_body.rs:18-25`).
 
 ## 0.5 The error code table
 
@@ -252,15 +253,12 @@ unrecognised code as "an error with this HTTP status", never as a parse failure.
 
 - speaks JSON over HTTPS and sends `Content-Type: application/json` and
   `Accept: application/json` on every request
-  (`crates/memry-core/src/protocol/http.rs:348-350`;
-  `packages/sync-client/src/pull/http.ts:70-72`);
+  (`crates/memry-core/src/protocol/http.rs:348-350`);
 - applies a per-request ceiling of **60 seconds**
   (`DEFAULT_REQUEST_TIMEOUT_MS = 60_000`,
-  `crates/memry-core/src/protocol/http.rs:44-46`;
-  `packages/sync-client/src/pull/http.ts:39`) and MUST have one, because a socket
-  frozen by an OS backgrounding the app otherwise never resolves and latches the
-  engine's in-flight guard permanently
-  (`packages/sync-client/src/pull/http.ts:32-38`);
+  `crates/memry-core/src/protocol/http.rs:44-46`) and MUST have one, because a
+  socket frozen by an OS backgrounding the app otherwise never resolves
+  (`crates/memry-core/src/protocol/http.rs:44-45`);
 - in the Rust core and its shells, also applies an **idle timeout of 60
   seconds** to every request: a request that receives no bytes for that long
   fails as a timeout, whatever its ceiling
@@ -297,9 +295,10 @@ unrecognised code as "an error with this HTTP status", never as a parse failure.
   with `Range`;
 - reads `retry-after` from a `429` response **in lowercase**
   (`RETRY_AFTER_HEADER`, `crates/memry-core/src/protocol/http.rs:57`, read at
-  `:465`; `packages/sync-client/src/pull/http.ts:98-100`);
-- treats a timeout as a transient transport failure and an outer-caller abort as
-  an abort (`packages/sync-client/src/pull/http.ts:89-93`).
+  `:465`);
+- treats a timeout as a transient transport failure and retries it, and treats
+  a cancel as the caller's decision and never retries it
+  (`crates/memry-core/src/protocol/http.rs:513-525`).
 
 The full per-request header set, including `X-Memry-Sync-Types`,
 `x-memry-client` and `X-Memry-Vault-Id`, is chapter 05 §5.2.
