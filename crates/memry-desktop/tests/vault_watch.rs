@@ -825,6 +825,41 @@ fn an_outside_edit_back_to_an_earlier_reported_state_is_not_hidden_by_an_own_wri
     );
 }
 
+/// A save put back from outside right after the next save landed, before the watcher read that
+/// one (#5707: a `git checkout`, an editor saving the buffer it loaded): absorbed as the app's
+/// echo, the document would keep the later text and every pass would keep the file.
+#[test]
+fn a_save_put_back_after_the_next_save_landed_is_reported() {
+    let e = env_unwatched();
+    e.write("a.md", "base");
+    e.index("n1", "a.md", "base");
+    let echo = Arc::new(EchoGuard::default());
+    let log = Log::default();
+    let mut r = Reconciler::new(e.root.clone(), vec![], e.files(), echo.clone(), sink(&log));
+    let save = |text: &str| {
+        let path = e.root.join("a.md");
+        (echo.writing("a.md", &content_hash(text), || fs::write(path, text))).unwrap();
+    };
+    let t0 = Instant::now();
+    save("save A");
+    r.batch(vec!["a.md".into()], t0);
+    save("save B");
+    e.write("a.md", "save A");
+    r.batch(vec!["a.md".into()], t0);
+    let changed: Vec<_> = log
+        .lock()
+        .unwrap()
+        .iter()
+        .filter_map(|ev| match ev {
+            VaultEvent::Changed {
+                content_hash: hash, ..
+            } => hash.clone(),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(changed, [content_hash("save A")]);
+}
+
 /// A folder the app removed and that came back while the OS lost its events (an overflow, a
 /// full queue, a Windows burst) is the user's again once the rescan standing in for those
 /// events has run: moved later, it is a rename of the note it holds, not a delete of that note
@@ -890,5 +925,8 @@ fn files_in_a_folder_that_appeared_are_reported_from_the_walk_unsupported_ones_t
             .iter()
             .any(|ev| matches!(ev, VaultEvent::Unsupported { path } if path == "fresh/readme.xyz"))
     );
-    assert_eq!(events.len(), 2, "{events:?}");
+    assert!(events.contains(&VaultEvent::FolderFound {
+        path: "fresh".into()
+    }));
+    assert_eq!(events.len(), 3, "{events:?}");
 }

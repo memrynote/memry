@@ -282,14 +282,17 @@ pub(super) fn next_position(
     project_id: &str,
     parent_id: Option<&str>,
 ) -> Result<i64, StorageError> {
+    // `parent_id IS ?2` matches a NULL parent when `?2` is NULL, and lets the
+    // `tasks_project_parent` index answer from its last entry.
     let largest: Option<i64> = conn
         .query_row(
-            "SELECT max(position) FROM tasks
-              WHERE project_id = ?1 AND deleted_at IS NULL
-                AND ((?2 IS NULL AND parent_id IS NULL) OR parent_id = ?2)",
+            "SELECT position FROM tasks
+              WHERE project_id = ?1 AND parent_id IS ?2 AND deleted_at IS NULL
+              ORDER BY position DESC LIMIT 1",
             params![project_id, parent_id],
             |row| row.get(0),
         )
+        .optional()
         .map_err(failed)?;
     Ok(largest.map_or(0, |position| position + 1))
 }

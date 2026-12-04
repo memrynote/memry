@@ -1,6 +1,6 @@
 # Bookmarks & Reminders
 
-Mark notes you want quick access to, and schedule reminders that fire as in-app toasts.
+Mark notes you want quick access to, and schedule reminders that fire as a system notification and an in-app toast.
 
 <!-- screenshot: reminder picker open over a note -->
 
@@ -52,21 +52,23 @@ tasks and inbox items.
 
 Selecting text in the editor does not open a separate reminder action; reminders are set at the note level.
 
-When the reminder fires, memrynote shows an in-app toast with:
+When the reminder fires, memrynote posts a system notification and shows an in-app toast. Both show:
 
-- The note title
-- A snippet of context
-- Action buttons
+- The reminder's title, or the title of the note it is set on
+- The reminder's note, a quote of the highlighted text, or the kind of reminder
+
+Clicking the system notification brings memrynote to the front and opens what the reminder is set
+on. When more than five reminders come due at once, five toasts show and one more toast counts the
+rest.
 
 ### Toast Actions
 
-| Action        | What it does                     |
-| ------------- | -------------------------------- |
-| Snooze 5 min  | Reminder reappears in 5 minutes  |
-| Snooze 10 min | Reminder reappears in 10 minutes |
-| Custom snooze | Pick a new time                  |
-| Open          | Open the note in a tab           |
-| Dismiss       | Mark as handled; don't reappear  |
+The toast stays on screen for 10 seconds and has two buttons:
+
+| Action  | What it does                                              |
+| ------- | --------------------------------------------------------- |
+| View    | Open the note, journal day or task the reminder is set on |
+| Dismiss | Mark the reminder as handled, so it doesn't fire again    |
 
 ## Inline Date Pills
 
@@ -97,9 +99,10 @@ Notes with upcoming reminders show a small bell badge in the sidebar and tab bar
 
 ## Where Reminders Live
 
-- The note carries the reminder
-- The reminder list view (Settings or sidebar) shows all upcoming
-- Snoozed reminders show a wakes-in countdown
+- The note carries the reminder, and its reminder picker lists the reminders set on it
+- In the Inbox, the alarm-clock button counts upcoming reminders and snoozed items. Press it to list
+  the snoozed items and the reminders that already fired
+- A snoozed item shows the date it comes back, such as `snoozed til Dec 4`
 
 ## Persistence
 

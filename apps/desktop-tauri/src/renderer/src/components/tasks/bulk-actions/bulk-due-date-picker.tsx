@@ -103,6 +103,7 @@ export const BulkDueDatePicker = ({
             {includeTime && (
               <Input
                 type="time"
+                aria-label={tPhaseF('phaseF.componentsTasksDatePickerContent.time')}
                 value={selectedTime}
                 onChange={(e) => setSelectedTime(e.target.value)}
                 className="w-32"

@@ -485,6 +485,14 @@ impl AccountService {
         self.sync_fields().1
     }
 
+    /// This device's name for the Readwise claim (`readCurrentDeviceName`, `readwise/claim.ts:62`):
+    /// Electron's current `sync_devices` row, written at registration with `os.hostname()`
+    /// (`sync/device-registration.ts:217-228`, and `ensureDeviceRowForVault` at :360), the name
+    /// this install registered with. `None` before it registers, as Electron has no row then.
+    pub fn device_name(&self) -> Option<String> {
+        self.device_id().map(|_| self.device.name.clone())
+    }
+
     /// What the sync gate reads at each start attempt: signed in, and `sync.recoveryPhraseConfirmed`
     /// is not `false`. The master key is the backend's own read.
     pub fn sync_facts(&self) -> (bool, bool) {

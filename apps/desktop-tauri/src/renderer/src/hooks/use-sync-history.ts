@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
 import { useSync } from '@/contexts/sync-context'
+import { createLogger } from '@/lib/logger'
 import type { SyncHistoryEntry } from '@memry/contracts/ipc-sync-ops'
 
 export type HistoryTypeFilter = 'all' | 'push' | 'pull' | 'error'
@@ -12,6 +13,8 @@ export interface SyncHistoryFilter {
 
 const PAGE_SIZE = 20
 const FETCH_SIZE = 100
+
+const log = createLogger('Hook:SyncHistory')
 
 function getPeriodCutoff(period: HistoryPeriodFilter): number {
   if (period === 'all') return 0
@@ -57,11 +60,25 @@ export function useSyncHistory(): UseSyncHistoryReturn {
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE)
   const fetchedOffset = useRef(0)
   const lastSyncAtRef = useRef(state.lastSyncAt)
+  // Every request takes the next token. A list fetch (offset 0) lands only if no newer list
+  // fetch started, and its token becomes the shown list's generation. A page carries the shown
+  // generation and lands only if that list is still the newest, so a slower older fetch never
+  // overwrites a newer list and a page never lands on a list that replaced the one it extends.
+  const latestRequest = useRef(0)
+  const latestList = useRef(0)
+  const shownList = useRef(0)
+  const inFlight = useRef(0)
 
   const fetchEntries = useCallback(async (offset: number, append: boolean) => {
+    const token = ++latestRequest.current
+    const generation = append ? shownList.current : token
+    if (!append) latestList.current = token
+    inFlight.current += 1
     setIsLoading(true)
     try {
       const result = await window.api.syncOps.getHistory({ limit: FETCH_SIZE, offset })
+      if (generation !== latestList.current) return
+      shownList.current = generation
       // oxlint-disable-next-line anti-slop/no-chained-type-assertions, typescript/no-unsafe-type-assertion -- IPC getHistory entries are typed loosely at the contract; shape is SyncHistoryEntry
       const entries = result.entries as unknown as SyncHistoryEntry[]
       if (append) {
@@ -71,10 +88,12 @@ export function useSyncHistory(): UseSyncHistoryReturn {
       }
       setTotal(result.total)
       fetchedOffset.current = offset + entries.length
-    } catch {
-      // IPC failure — keep existing data
+    } catch (error) {
+      // The shown list stays; the next sync or refresh fetches again.
+      log.warn('sync history fetch failed', { offset, append }, error)
     } finally {
-      setIsLoading(false)
+      inFlight.current -= 1
+      if (inFlight.current === 0) setIsLoading(false)
     }
   }, [])
 

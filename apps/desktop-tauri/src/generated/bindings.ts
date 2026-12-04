@@ -828,6 +828,8 @@ export const commands = {
 	logWrite: (level: LogLevel, scope: string, message: string, fields: Value | null) => __TAURI_INVOKE<null>("log_write", { level, scope, message, fields }),
 	/**  Escape pressed while the Linux menu bar shows. */
 	menuHideAlt: () => __TAURI_INVOKE<null>("menu_hide_alt"),
+	/**  Runs the menu item of a key the page reported, as a click on it would. */
+	menuShortcut: (shortcut: MenuShortcut) => __TAURI_INVOKE<null>("menu_shortcut", { shortcut }),
 	/**
 	 *  Alt pressed and released alone (the renderer tells a bare Alt from an Alt chord). Linux
 	 *  shows or hides the menu bar, Windows pops the menu up. Returns whether a menu bar shows.
@@ -892,6 +894,13 @@ export const commands = {
 	 */
 	settingsSetGroup: (group: string, patch: Value) => __TAURI_INVOKE<null>("settings_set_group", { group, patch }),
 	settingsSetLocal: (key: string, value: Value) => __TAURI_INVOKE<null>("settings_set_local", { key, value }),
+	/**  Clears the recovery phrase now if the clipboard still holds it. */
+	clipboardClearSensitive: () => __TAURI_INVOKE<null>("clipboard_clear_sensitive"),
+	/**
+	 *  Puts `text` (the recovery phrase) on the clipboard and clears it 30 s later unless the user
+	 *  copied something else.
+	 */
+	clipboardWriteSensitive: (text: string) => __TAURI_INVOKE<null>("clipboard_write_sensitive", { text }),
 	/**  The clipboard text, `""` when it holds none. Quick capture (Step 27) prefills from it. */
 	shellClipboardReadText: () => __TAURI_INVOKE<string>("shell_clipboard_read_text"),
 	/**  The renderer painted its first frame: reveals the main window once. */
@@ -1231,11 +1240,20 @@ export const commands = {
 	 *  `success: false`; a duplicate of a live capture answers it unless `force`.
 	 */
 	inboxCaptureText: (input: CaptureTextInput) => __TAURI_INVOKE<CaptureResponse>("inbox_capture_text", { input }),
-	/**  `inbox:bulkArchive`: a schema refusal rejects. */
+	/**
+	 *  `inbox:bulkArchive`: a schema refusal rejects; with no vault open each item answers
+	 *  `success: false`.
+	 */
 	inboxBulkArchive: (input: BulkArchiveInput) => __TAURI_INVOKE<BulkResponse>("inbox_bulk_archive", { input }),
-	/**  `inbox:bulkSnooze`: a missing field answers `success: false`, as desktop's checks do. */
+	/**
+	 *  `inbox:bulkSnooze`: a missing field answers `success: false`, as desktop's checks do, and so
+	 *  does each item with no vault open.
+	 */
 	inboxBulkSnooze: (input: BulkSnoozeInput | null) => __TAURI_INVOKE<BulkResponse>("inbox_bulk_snooze", { input }),
-	/**  `inbox:bulkTag`: a schema refusal rejects; device-local, so no push. */
+	/**
+	 *  `inbox:bulkTag`: a schema refusal rejects, and so does a closed vault (desktop calls
+	 *  `requireDatabase` outside its catch); device-local, so no push.
+	 */
 	inboxBulkTag: (input: BulkTagInput) => __TAURI_INVOKE<BulkResponse>("inbox_bulk_tag", { input }),
 	/**  `inbox:capture-clip`: Electron's stub; nothing is written. */
 	inboxCaptureClip: (input: Value) => __TAURI_INVOKE<CaptureResponse>("inbox_capture_clip", { input }),
@@ -1388,7 +1406,10 @@ export const commands = {
 	savedFiltersUpdate: (input: SavedFilterUpdateInput) => __TAURI_INVOKE<SavedFilterMutation>("saved_filters_update", { input }),
 	/**  Bookmarks each item not bookmarked yet and answers how many it made. */
 	bookmarksBulkCreate: (items: BookmarkItemInput[]) => __TAURI_INVOKE<number>("bookmarks_bulk_create", { items }),
-	/**  Removes each bookmark of `bookmark_ids` and answers how many it removed. */
+	/**
+	 *  Removes each bookmark of `bookmark_ids` and answers how many it removed; an empty list is
+	 *  refused, as Electron's `.min(1)` does.
+	 */
 	bookmarksBulkDelete: (bookmarkIds: string[]) => __TAURI_INVOKE<number>("bookmarks_bulk_delete", { bookmarkIds }),
 	/**
 	 *  Bookmarks the item at the end of the list; an item bookmarked already is refused with
@@ -4800,6 +4821,13 @@ export type MemryAssetDescriptor = {
 export type MenuCommandInvokedEvent = {
 	command: string,
 };
+
+/**
+ *  A window key the Windows and Linux menus show but hold no accelerator for (Electron's role
+ *  accelerators: Ctrl+Q quits on Linux, F11 toggles full screen, Ctrl+M minimizes). The page
+ *  reports it when nothing on the page took the key (`alt-menu.ts`).
+ */
+export type MenuShortcut = "quit" | "toggleFullscreen" | "minimize";
 
 /**  `MergeTagSchema`. */
 export type MergeTagInput = {
