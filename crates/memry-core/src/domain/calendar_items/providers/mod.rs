@@ -28,7 +28,7 @@ use std::collections::HashMap;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::{Value, json};
 
-use super::zone::{LocalZone, local_date, local_to_utc};
+use super::zone::{LocalZone, local_to_utc};
 use crate::api::calendar_records::CalendarZone;
 use crate::api::errors::StorageError;
 use crate::domain::calendar::CivilDate;
@@ -378,11 +378,6 @@ pub fn upsert_input(
         _ => None,
     };
     Ok(found)
-}
-
-/// The local day key an instant falls on (all-day pushes send days).
-pub fn local_day(zone: &dyn LocalZone, iso_text: &str) -> Option<String> {
-    instants::to_epoch_ms(iso_text).map(|ms| local_date(zone, ms).key())
 }
 
 /// One queued push.

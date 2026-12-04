@@ -20,7 +20,7 @@ use super::locale_compare;
 use super::projection_sources::{
     external_events, inbox_snoozes, note_date_reminders, note_items, reminders,
 };
-use super::zone::{LocalZone, local_date, local_to_utc};
+use super::zone::{LocalZone, all_day_date, local_date, local_to_utc};
 
 pub use super::projection_sources::provider_supports_write;
 
@@ -175,6 +175,35 @@ pub(crate) fn local_all_day_end(zone: &dyn LocalZone, date: CivilDate) -> String
     iso(local_to_utc(zone, date.add_days(1), 0, 0))
 }
 
+/// `toLocalAllDaySpan`: an all-day event's days as local midnights, since the
+/// calendar reads every instant in local time and a UTC-midnight date would
+/// land a day early west of UTC. A value with no readable day stays as stored.
+pub(crate) fn local_all_day_span(
+    zone: &dyn LocalZone,
+    start: String,
+    end: Option<String>,
+) -> (String, Option<String>) {
+    let midnight = |value: String| match all_day_date(zone, &value) {
+        Some(date) => local_instant(zone, date, None),
+        None => value,
+    };
+    (midnight(start), end.map(midnight))
+}
+
+/// `overlapsRange`: the SQL filter compares stored instants, so it can admit
+/// an all-day event from the neighbouring day; drop it once the span is local.
+pub(crate) fn overlaps_range(item: &ProjectionItem, input: &RangeInput) -> bool {
+    if !item.is_all_day {
+        return true;
+    }
+    let starts_in_range = item.start_at >= input.start_at;
+    let ends_in_range = item
+        .end_at
+        .as_ref()
+        .is_some_and(|end| *end > input.start_at);
+    item.start_at < input.end_at && (starts_in_range || ends_in_range)
+}
+
 /// `getLocalDueDateRange`: `None` for an empty or inverted range.
 fn local_due_range(zone: &dyn LocalZone, input: &RangeInput) -> Option<(String, String)> {
     let start = instants::to_epoch_ms(&input.start_at)?;
@@ -283,6 +312,7 @@ pub(crate) fn event_colors(
 
 fn memry_events(
     conn: &Connection,
+    zone: &dyn LocalZone,
     input: &RangeInput,
 ) -> Result<Vec<ProjectionItem>, StorageError> {
     let mut stmt = conn
@@ -342,6 +372,11 @@ fn memry_events(
                     .unwrap_or_default();
                 let (color, display_color) =
                     event_colors(color_id.as_deref(), colors.get(&calendar_key));
+                let (start, end) = if all_day {
+                    local_all_day_span(zone, start, end)
+                } else {
+                    (start, end)
+                };
                 ProjectionItem {
                     projection_id: format!("event:{id}"),
                     source_type: "event".to_owned(),
@@ -366,6 +401,7 @@ fn memry_events(
                 }
             },
         )
+        .filter(|item| overlaps_range(item, input))
         .collect())
 }
 
@@ -491,14 +527,14 @@ pub fn range(
     zone: &dyn LocalZone,
     input: &RangeInput,
 ) -> Result<Vec<ProjectionItem>, StorageError> {
-    let mut items = memry_events(conn, input)?;
+    let mut items = memry_events(conn, zone, input)?;
     items.extend(tasks(conn, zone, input)?);
     items.extend(reminders(conn, input)?);
     items.extend(note_date_reminders(conn, input)?);
     items.extend(inbox_snoozes(conn, input)?);
     let providers_empty = input.external_providers.as_ref().is_some_and(Vec::is_empty);
     if input.include_external && !providers_empty {
-        items.extend(external_events(conn, input)?);
+        items.extend(external_events(conn, zone, input)?);
     }
     items.extend(note_items(conn, zone, input)?);
     items.sort_by(|a, b| {

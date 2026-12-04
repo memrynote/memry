@@ -135,6 +135,8 @@ mod body_edit_split;
 mod body_tags_reindex;
 #[path = "body_write_handles.rs"]
 mod body_write_handles;
+#[path = "calendar_all_day_zone.rs"]
+mod calendar_all_day_zone;
 #[path = "calendar_caldav_merge_export.rs"]
 mod calendar_caldav_merge_export;
 #[path = "calendar_cursor_device_local.rs"]

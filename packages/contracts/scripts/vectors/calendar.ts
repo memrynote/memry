@@ -395,6 +395,33 @@ function dayOf(value: string): string | null {
   return Number.isNaN(parsed.getTime()) ? null : localDate(parsed)
 }
 
+// `allDayDate` (`apps/desktop/src/main/calendar/all-day-date.ts`): a
+// UTC-midnight all-day value keeps its date, any other reads its local date.
+function allDayDate(value: string): string {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value
+  return /T00:00:00(\.0+)?Z$/.test(value) ? value.slice(0, 10) : localDate(new Date(value))
+}
+
+// `toLocalAllDaySpan` then `overlapsRange` (`projection.ts`): an all-day
+// event's span in local midnights, or null when that span misses the range.
+function eventSpan(
+  e: Row,
+  q: (typeof PROJECTION_QUERIES)[number]
+): { startAt: string; endAt: string | null } | null {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- vector generator over untyped fixture rows; the fixture literals fix the shape and vectors:check pins the output
+  const startAt = e.startAt as string
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- vector generator over untyped fixture rows; the fixture literals fix the shape and vectors:check pins the output
+  const endAt = (e.endAt as string | null | undefined) ?? null
+  if (e.isAllDay !== true) return { startAt, endAt }
+  const span = {
+    startAt: localInstant(allDayDate(startAt), null),
+    endAt: endAt ? localInstant(allDayDate(endAt), null) : null
+  }
+  const startsInRange = span.startAt >= q.startAt
+  const endsInRange = span.endAt !== null && span.endAt > q.startAt
+  return span.startAt < q.endAt && (startsInRange || endsInRange) ? span : null
+}
+
 const native = (title: string): Row => ({
   provider: null,
   calendarSourceId: null,
@@ -529,15 +556,15 @@ function project(db: Db, q: (typeof PROJECTION_QUERIES)[number]): Item[] {
   for (const e of events) {
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- vector generator over untyped fixture rows; the fixture literals fix the shape and vectors:check pins the output
     const b = eventBindings.get(e.id as string) ?? null
+    const span = eventSpan(e, q)
+    if (!span) continue
     items.push({
       projectionId: `event:${e.id}`,
       sourceType: 'event',
       sourceId: e.id,
       title: e.title,
       descriptionPreview: preview(e.description),
-      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- vector generator over untyped fixture rows; the fixture literals fix the shape and vectors:check pins the output
-      startAt: e.startAt as string,
-      endAt: e.endAt ?? null,
+      ...span,
       isAllDay: e.isAllDay ?? false,
       timezone: e.timezone ?? 'UTC',
       visualType: 'event',
@@ -720,15 +747,15 @@ function project(db: Db, q: (typeof PROJECTION_QUERIES)[number]): Item[] {
     const writable = provider === 'google' || provider === 'caldav'
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- vector generator over untyped fixture rows; the fixture literals fix the shape and vectors:check pins the output
     const sourceHex = calendarDisplayHex(s.color as string | null)
+    const span = eventSpan(e, q)
+    if (!span) continue
     items.push({
       projectionId: `external_event:${e.id}`,
       sourceType: 'external_event',
       sourceId: e.id,
       title: e.title,
       descriptionPreview: preview(e.description),
-      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- vector generator over untyped fixture rows; the fixture literals fix the shape and vectors:check pins the output
-      startAt: e.startAt as string,
-      endAt: e.endAt ?? null,
+      ...span,
       isAllDay: e.isAllDay ?? false,
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- vector generator over untyped fixture rows; the fixture literals fix the shape and vectors:check pins the output
       timezone: e.timezone ?? s.timezone ?? tz,
