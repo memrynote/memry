@@ -29,7 +29,11 @@ import { signPayload } from '../crypto/signatures'
 import { recordAttachmentFile } from './attachment-files'
 import { listPendingUploads } from './attachment-outbox'
 import { AttachmentSyncService, type EncryptedAttachmentManifest } from './attachments'
-import { recordDeletedItemAssets, releaseExpiredDeletedAssets } from './deleted-asset-release'
+import {
+  cancelDeletedCanvasRelease,
+  recordDeletedItemAssets,
+  releaseExpiredDeletedAssets
+} from './deleted-asset-release'
 import { noteRevived, settleRevivedNotes } from './note-attachment-revival'
 
 const warn = vi.hoisted(() => vi.fn())
@@ -376,6 +380,33 @@ describe('deleted canvas assets', () => {
     await release()
     expect(dereferenced).toEqual([['chunk-1']])
     expect(fs.existsSync(second.file)).toBe(false)
+  })
+
+  it('keeps the fresh record of a canvas revived and deleted again while its old one is freed (#6703)', async () => {
+    const canvas = await canvasWithImage('Board', 'only-here')
+    await deleteCanvasHere(canvas.id)
+    advance(31)
+    const redeletedAt = now + 1
+
+    const settled = await releaseExpiredDeletedAssets({
+      db,
+      vaultPath,
+      now: () => now,
+      chunkHashesOf: async () => [],
+      dereference,
+      // A peer's revive, then a delete here, apply during the release's await.
+      releaseHolds: async () => {
+        cancelDeletedCanvasRelease(db, canvas.id)
+        recordDeletedItemAssets(db, 'canvas', canvas.id, redeletedAt)
+        return { ok: true }
+      },
+      uploadedHere: async () => false
+    })
+
+    expect(settled).toBe(1)
+    expect(releaseRows()).toEqual([
+      expect.objectContaining({ itemType: 'canvas', itemId: canvas.id, deletedAt: redeletedAt })
+    ])
   })
 
   it('retries on a later pass when the server cannot be reached', async () => {

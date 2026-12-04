@@ -52,6 +52,8 @@ import {
   CANVAS_FILE_EXT,
   deleteCanvasFileSync,
   folderOfCanvasPath,
+  listCanvasFiles,
+  readCanvasMeta,
   readCanvasVaultFileSync,
   renameCanvasFile,
   resolveCanvasFile,
@@ -141,13 +143,41 @@ export function readCanvasScene(vaultPath: string, relativePath: string | null):
   return stripCanvasMeta(content)
 }
 
+/**
+ * The document of canvas `id`, read by its sidecar. A create writes the
+ * document before the row, so a crash or a failed insert in between leaves one
+ * behind for the next create with the same id.
+ */
+function findCanvasFileById(vaultPath: string, id: string): string | null {
+  for (const filePath of listCanvasFiles(vaultPath)) {
+    let content: string | null
+    try {
+      content = readCanvasVaultFileSync(vaultPath, filePath)
+    } catch (err) {
+      log.warn('Could not read a canvas document while looking for a create cut short', {
+        code: errnoCode(err)
+      })
+      continue
+    }
+    if (content !== null && readCanvasMeta(content)?.id === id) return filePath
+  }
+  return null
+}
+
+/**
+ * Creates a canvas, with a fresh id unless `id` is given. A create with a given
+ * id (a board restored with its note) reuses the document an earlier create of
+ * that id left without a row, so a retry never mints a second document that
+ * reconcile would adopt as a second canvas.
+ */
 export function createCanvas(
   db: DataDb,
   vaultPath: string,
   vaultId: string,
   input: CanvasCreateInput,
-  id: string = generateId()
+  givenId?: string
 ): Canvas {
+  const id = givenId ?? generateId()
   const now = Date.now()
   const scene = input.scene ?? ''
   // Resolved through the folder index, not taken as typed: a caller asking for
@@ -158,13 +188,9 @@ export function createCanvas(
   // separate ensure would only leave an empty directory behind when the write
   // fails, which the next reconcile would adopt as a folder nobody made.
   const requestedFolder = storedFolderPath(db, input.folder ?? null)
-  const filePath = allocateCanvasPath(
-    vaultPath,
-    input.title ?? null,
-    new Set(),
-    null,
-    requestedFolder
-  )
+  const filePath =
+    (givenId !== undefined ? findCanvasFileById(vaultPath, givenId) : null) ??
+    allocateCanvasPath(vaultPath, input.title ?? null, new Set(), null, requestedFolder)
   // The folder we STORE is read back out of the allocated path, never echoed
   // from the input: `allocateCanvasPath` sanitizes each segment, so a folder
   // asked for as `CON` lives on disk as `CON canvas`. A row holding `CON` would

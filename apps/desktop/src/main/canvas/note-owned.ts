@@ -28,14 +28,15 @@ import {
   utimesSync
 } from 'fs'
 import path from 'path'
-import { and, eq, isNull } from 'drizzle-orm'
+import { and, eq, isNull, like } from 'drizzle-orm'
 import { shell } from 'electron'
 import type { Canvas, CanvasSummary } from '@memry/contracts/canvas-api'
-import { canvasAssets, canvases } from '@memry/db-schema/data-schema'
+import { canvasAssets, canvases, noteMetadata, settings } from '@memry/db-schema/data-schema'
 import { parseWhiteboardLine } from '@memry/editor-schema/block-markdown'
 import { maskMarkdownCode } from '@memry/shared/markdown-code'
 import { getNoteCacheById } from '@main/database/queries/notes'
-import { getIndexDatabase } from '../database'
+import { deleteSetting, setSetting } from '@main/database/queries/settings'
+import { getIndexDatabase, type DataDb } from '../database'
 import { createLogger } from '../lib/logger'
 import { trackMainError } from '../telemetry/diagnostics'
 import { ASSET_RELEASE_GRACE_MS } from './assets/asset-store'
@@ -56,18 +57,67 @@ function stashPath(vaultPath: string, canvasId: string): string {
 }
 
 /**
+ * A local settings row (never synced) per note whose removal has started and
+ * whose canvases have not all followed it yet. The note goes first and its
+ * canvases after, in separate steps, so a crash in between would otherwise
+ * leave boards owned by a note that is gone.
+ */
+const PENDING_REMOVAL_PREFIX = 'canvas.noteRemovalPending:'
+
+/**
+ * Records that `noteId` is being removed, before its removal starts. A failed
+ * record is logged: it costs only the resume after a crash.
+ */
+export function markNoteCanvasesForRemoval(noteId: string): void {
+  try {
+    setSetting(getCanvasContext().db, PENDING_REMOVAL_PREFIX + noteId, String(Date.now()))
+  } catch (error) {
+    log.warn('Could not record a note removal for its canvases', { noteId, error })
+  }
+}
+
+/**
+ * Finishes at vault open the canvas removals a crash or a failure cut short.
+ * Only notes this device started removing are considered, and a note that is
+ * still live (its removal was refused or never ran) keeps its canvases: a note
+ * absent here for any other reason, such as one a sync has not delivered yet,
+ * is never treated as deleted. A removed note's boards are stashed as on
+ * any delete, so a put-back from the Trash still brings them back.
+ */
+export async function resumeNoteCanvasRemovals(db: DataDb): Promise<void> {
+  const pending = db
+    .select({ key: settings.key })
+    .from(settings)
+    .where(like(settings.key, `${PENDING_REMOVAL_PREFIX}%`))
+    .all()
+  for (const { key } of pending) {
+    const noteId = key.slice(PENDING_REMOVAL_PREFIX.length)
+    const live = db
+      .select({ id: noteMetadata.id })
+      .from(noteMetadata)
+      .where(eq(noteMetadata.id, noteId))
+      .get()
+    if (live) deleteSetting(db, key)
+    else await removeNoteCanvases(noteId)
+  }
+}
+
+/**
  * Tombstones the canvases `noteId` owns and stashes their documents. Never
  * throws: a canvas that fails is logged and left live, since the note is
- * already gone and a kept board is better than a lost one.
+ * already gone and a kept board is better than a lost one. The pending record
+ * goes only once every board followed, so the next vault open retries the rest.
  */
 export async function removeNoteCanvases(noteId: string, now = Date.now()): Promise<void> {
   let owned: { id: string }[]
   let vaultPath: string
+  let db: DataDb
   try {
     const context = getCanvasContext()
+    db = context.db
     vaultPath = context.vaultPath
     pruneNoteCanvasStash(vaultPath, now)
-    owned = context.db
+    owned = db
       .select({ id: canvases.id })
       .from(canvases)
       .where(and(eq(canvases.ownerNoteId, noteId), isNull(canvases.deletedAt)))
@@ -77,13 +127,21 @@ export async function removeNoteCanvases(noteId: string, now = Date.now()): Prom
     trackMainError('canvas', 'note_delete', error)
     return
   }
+  let failed = false
   for (const { id } of owned) {
     try {
       await removeCanvas(id, async (absolutePath) => stashDocument(absolutePath, vaultPath, id))
     } catch (error) {
+      failed = true
       log.error('Could not delete a canvas with its note; keeping it', { id, error })
       trackMainError('canvas', 'note_delete', error)
     }
+  }
+  if (failed) return
+  try {
+    deleteSetting(db, PENDING_REMOVAL_PREFIX + noteId)
+  } catch (error) {
+    log.warn('Could not clear a finished note removal', { noteId, error })
   }
 }
 
@@ -139,6 +197,9 @@ function restoredCanvasId(canvasId: string, noteId: string): string {
     .digest('base64url')
     .slice(0, 21)
 }
+
+/** Restored canvases this process announced; ids are unique per (stash, note). */
+const announcedRestores = new Set<string>()
 
 /** A board brought back for a note, and whether it still needs announcing. */
 interface Restore {
@@ -242,8 +303,8 @@ function beginNoteCanvasRestore(canvasId: string, noteId: string, now: number): 
  * the canvas is live, and its clock is still null. The announcing create
  * stamps the clock, so a second restore of the pair that finished meanwhile
  * does not announce again, and a create after the user's delete never
- * outranks it. Whether the stash is still there says nothing about this pair:
- * another note's restore of the same stash, or the prune, may have dropped it.
+ * outranks it. A gone stash alone says nothing about this pair: another
+ * note's restore of the same stash, or the prune, may have dropped it.
  */
 function finishRestore(oldId: string, restore: Restore): CanvasSummary {
   const { db, vaultPath } = getCanvasContext()
@@ -254,9 +315,21 @@ function finishRestore(oldId: string, restore: Restore): CanvasSummary {
     .from(canvases)
     .where(eq(canvases.id, restore.canvas.id))
     .get()
-  if (row?.deletedAt === null && row.clock === null) announceCanvasCreated(restore.canvas)
+  // A board over the sync size cap never gets a clock, so two restores of the
+  // pair that both began before either finished would both see it unannounced.
+  // A stash still there means no restore of it finished; a gone one, that this
+  // pair's did (announced here) or another note's or the prune dropped it.
+  const stashed = stashPath(vaultPath, oldId)
+  if (
+    row?.deletedAt === null &&
+    row.clock === null &&
+    (existsSync(stashed) || !announcedRestores.has(summary.id))
+  ) {
+    announcedRestores.add(summary.id)
+    announceCanvasCreated(restore.canvas)
+  }
   try {
-    rmSync(stashPath(vaultPath, oldId), { force: true })
+    rmSync(stashed, { force: true })
   } catch (error) {
     // The canvas is live and reused by the next restore; the stash only lingers
     // until the grace period prunes it.
