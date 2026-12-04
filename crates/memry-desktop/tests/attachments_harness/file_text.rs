@@ -101,6 +101,7 @@ async fn a_downloaded_pdfs_text_is_read_and_found_under_its_note() {
         account.transfer().await,
         &account.clock_id,
         Arc::clone(&account.session),
+        None,
     );
     sync.observer()
         .attachment_download_needed(&wanted(&note, &id));

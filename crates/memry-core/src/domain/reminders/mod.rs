@@ -18,19 +18,23 @@
 //! that closed the set would refuse a value desktop writes. The constants
 //! below are the four values desktop's `ReminderStatusSchema` names.
 
-use rusqlite::Connection;
+use rusqlite::{Connection, OptionalExtension};
 use serde_json::{Value, json};
 
 use crate::api::errors::StorageError;
 use crate::crypto::sodium::random_bytes;
 use crate::domain::journal::valid_date;
+use crate::storage::repositories::projectors::failed;
+use crate::storage::repositories::projectors::reminders::local_fire_time;
 use crate::storage::repositories::{Change, instants, sync_items};
 use crate::sync::outbox::{self, Durable};
 
 use super::notes::{insert_local, iso, next_clock, object, stamp, tombstone_local};
+use super::recreate::write_over_tombstone;
 
 pub mod fire;
 pub mod journal;
+pub mod note_dates;
 mod queries;
 
 pub use queries::*;
@@ -164,10 +168,28 @@ pub struct NewReminder<'a> {
 /// The payload is the whole row desktop pushes (`toOutboundReminderPayload`):
 /// every nullable column present, the ones the target does not use as explicit
 /// `null`. `remindAt` is rewritten in `toISOString` form so that text order
-/// is instant order, which desktop's `ORDER BY remind_at` relies on.
+/// is instant order, which desktop's `ORDER BY remind_at` relies on. A note
+/// date pill's reminder keeps it on the device and pushes none
+/// ([`local_fire_time`]).
 pub fn create_reminder(
     conn: &Connection,
     reminder: &NewReminder<'_>,
+    device_id: &str,
+    now_ms: i64,
+) -> Result<Durable<String>, StorageError> {
+    let remind_at = future_instant(reminder.remind_at, now_ms)?;
+    insert(conn, reminder, remind_at, false, device_id, now_ms)
+}
+
+/// [`create_reminder`] at `remind_at`, an instant in `toISOString` form that
+/// may be past. `over_tombstone` writes the id over its own tombstone
+/// ([`write_over_tombstone`]); otherwise a row of the id, deleted or not,
+/// refuses the create.
+fn insert(
+    conn: &Connection,
+    reminder: &NewReminder<'_>,
+    remind_at: String,
+    over_tombstone: bool,
     device_id: &str,
     now_ms: i64,
 ) -> Result<Durable<String>, StorageError> {
@@ -204,7 +226,6 @@ pub fn create_reminder(
         NewTarget::NoteDate { anchor_id: id, .. } => anchor_id = json!(id),
         NewTarget::Note(_) | NewTarget::Journal(_) | NewTarget::Task(_) => {}
     }
-    let remind_at = future_instant(reminder.remind_at, now_ms)?;
     let title = non_empty(reminder.title, "title", MAX_TITLE_LEN)?;
     let note = non_empty(reminder.note, "note", MAX_NOTE_LEN)?;
     let id = match reminder.id {
@@ -219,7 +240,15 @@ pub fn create_reminder(
         now_ms,
         |tx| {
             let at = iso(now_ms)?;
-            let payload = object(json!({
+            // Over a tombstone the clock is `write_over_tombstone`'s, ticked
+            // past the delete's; a `null` one reads as no lineage yet.
+            let clock = if over_tombstone {
+                Value::Null
+            } else {
+                next_clock(&Default::default(), device_id)?
+            };
+            let local = local_fire_time(target_type, anchor_id.as_str());
+            let mut payload = object(json!({
                 "targetType": target_type,
                 "targetId": target_id,
                 "remindAt": remind_at,
@@ -232,11 +261,21 @@ pub fn create_reminder(
                 "status": STATUS_PENDING,
                 "dismissedAt": null,
                 "snoozedUntil": null,
-                "clock": next_clock(&Default::default(), device_id)?,
+                "clock": clock,
                 "createdAt": at,
                 "modifiedAt": at,
             }));
-            insert_local(tx, ITEM_TYPE, &id, payload, now_ms)?;
+            if local {
+                payload.shift_remove("remindAt");
+            }
+            if over_tombstone {
+                write_over_tombstone(tx, ITEM_TYPE, &id, payload, device_id, now_ms)?;
+            } else {
+                insert_local(tx, ITEM_TYPE, &id, payload, now_ms)?;
+            }
+            if local {
+                set_local_fire_time(tx, &id, &remind_at)?;
+            }
             Ok(id.clone())
         },
     )
@@ -264,12 +303,10 @@ pub fn update(
     device_id: &str,
     now_ms: i64,
 ) -> Result<Durable<String>, StorageError> {
-    let mut changes = Vec::new();
-    if let Some(remind_at) = update.remind_at {
-        changes.push(("remindAt", Change::set(future_instant(remind_at, now_ms)?)));
-        changes.push(("status", Change::set(STATUS_PENDING)));
-        changes.push(("snoozedUntil", Change::Set(Value::Null)));
-    }
+    let mut changes = match update.remind_at {
+        Some(remind_at) => rescheduled(future_instant(remind_at, now_ms)?),
+        None => Vec::new(),
+    };
     if let Some(title) = update.title {
         changes.push(("title", Change::Set(capped(title, "title", MAX_TITLE_LEN)?)));
     }
@@ -277,6 +314,17 @@ pub fn update(
         changes.push(("note", Change::Set(capped(note, "note", MAX_NOTE_LEN)?)));
     }
     edit(conn, id, changes, device_id, now_ms)
+}
+
+/// The changes that move a reminder to `remind_at`, an ISO instant: `pending`
+/// again with no snooze, as desktop's `updateReminder`
+/// (`packages/app-core/src/reminders.ts:174-186`).
+fn rescheduled(remind_at: String) -> Vec<(&'static str, Change)> {
+    vec![
+        ("remindAt", Change::set(remind_at)),
+        ("status", Change::set(STATUS_PENDING)),
+        ("snoozedUntil", Change::Set(Value::Null)),
+    ]
 }
 
 /// Deletes a reminder: a tombstone with its `delete` outbox row, which is
@@ -342,19 +390,64 @@ pub fn snooze(
 
 /// Stamp, merge and queue one edit. A tombstoned reminder is refused: an edit
 /// would resurrect nothing and push an upsert for a row every peer deleted.
+///
+/// A row whose fire time is local ([`local_fire_time`]) keeps a new
+/// `remindAt` on the device, and its payload drops the key, which also clears
+/// one an older build stored, so the push carries none.
 pub(crate) fn edit(
     conn: &Connection,
     id: &str,
-    changes: Vec<(&'static str, Change)>,
+    mut changes: Vec<(&'static str, Change)>,
     device_id: &str,
     now_ms: i64,
 ) -> Result<Durable<String>, StorageError> {
     outbox::commit(conn, &outbox::Change::upsert(ITEM_TYPE, id), now_ms, |tx| {
         require_live(tx, id)?;
+        let mut local_at = None;
+        if has_local_fire_time(tx, id)? {
+            changes.retain(|(key, change)| {
+                if let ("remindAt", Change::Set(Value::String(at))) = (*key, change) {
+                    local_at = Some(at.clone());
+                }
+                *key != "remindAt"
+            });
+            changes.push(("remindAt", Change::Remove));
+        }
         let mut merged = stamp(tx, ITEM_TYPE, id, device_id, now_ms)?;
         merged.extend(changes);
-        sync_items::apply_local_edit_in(tx, ITEM_TYPE, id, &merged, now_ms)
+        let payload = sync_items::apply_local_edit_in(tx, ITEM_TYPE, id, &merged, now_ms)?;
+        if let Some(at) = local_at {
+            set_local_fire_time(tx, id, &at)?;
+        }
+        Ok(payload)
     })
+}
+
+/// Whether reminder `id`'s fire time is this device's own ([`local_fire_time`]).
+fn has_local_fire_time(tx: &Connection, id: &str) -> Result<bool, StorageError> {
+    tx.query_row(
+        "SELECT target_type, anchor_id FROM reminders WHERE id = ?1",
+        [id],
+        |row| Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?)),
+    )
+    .optional()
+    .map(|row| row.is_some_and(|(target, anchor)| local_fire_time(&target, anchor.as_deref())))
+    .map_err(failed)
+}
+
+/// Writes a local fire time, an instant in `toISOString` form, to the
+/// reminder's row. Never queued: no other device reads it.
+pub(crate) fn set_local_fire_time(
+    tx: &Connection,
+    id: &str,
+    remind_at: &str,
+) -> Result<(), StorageError> {
+    tx.execute(
+        "UPDATE reminders SET remind_at = ?2 WHERE id = ?1",
+        [id, remind_at],
+    )
+    .map(|_| ())
+    .map_err(failed)
 }
 
 /// A write names a reminder that is gone: deleted here or on a peer, or never

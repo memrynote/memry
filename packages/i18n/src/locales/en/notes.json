@@ -1134,7 +1134,9 @@
     },
     "toast": {
       "createFailed": "Failed to create template",
-      "saveFailed": "Failed to save template"
+      "saveFailed": "Failed to save template",
+      "duplicateFailed": "Failed to duplicate template",
+      "deleteFailed": "Failed to delete template"
     }
   },
   "reminders": {
@@ -1225,7 +1227,8 @@
       "cancel": "Cancel",
       "namePlaceholder": "days_until_due",
       "expressionPlaceholder": "dateDiff(due_date, today(), \"days\")",
-      "usingNoteTitle": "Using note: \"{title}\""
+      "usingNoteTitle": "Using note: \"{title}\"",
+      "functionHelp": "Formula functions"
     },
     "componentsFolderViewGroupBySelector": {
       "clearGrouping": "Clear grouping",

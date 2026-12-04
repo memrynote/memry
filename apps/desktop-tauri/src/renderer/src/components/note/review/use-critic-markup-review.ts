@@ -13,7 +13,8 @@ import {
   type CriticMarkupKind,
   type CriticMarkupMark
 } from '@memry/shared'
-import type { ReviewSelection } from '../content-area'
+import { createLogger } from '@/lib/logger'
+import type { ReviewDocBinding, ReviewSelection } from '../content-area'
 import {
   editorOffsetToMarkdownSourceOffset,
   editorOffsetToProseMirrorDocPos,
@@ -22,6 +23,8 @@ import {
   proseMirrorVisibleText
 } from '../content-area/critic-markup-offset-map'
 import { rebaseMarks } from './rebase-marks'
+
+const log = createLogger('Hook:CriticMarkupReview')
 
 interface UseCriticMarkupReviewParams {
   markdown: string
@@ -91,8 +94,12 @@ export interface CriticMarkupReviewController {
   setHoveredMarkId: (id: string | null) => void
   setMarkPositions: (positions: Record<string, number>) => void
   replaceMarksFromYjs: (marks: CriticMarkupMark[]) => void
-  /** A live Y.Doc's marks are bound (`true`) or let go. While bound, the marks come from it. */
-  setMarksDocBound: (bound: boolean) => void
+  /**
+   * A live Y.Doc is bound (its binding) or let go (`null`). While bound, the marks come from
+   * it, each review action writes its change through the binding at once, and a new comment
+   * is placed on the body the binding reads.
+   */
+  setMarksDocBound: (binding: ReviewDocBinding | null) => void
 }
 
 export function useCriticMarkupReview({
@@ -118,7 +125,7 @@ export function useCriticMarkupReview({
   // note content during note.tsx's save debounce window (issue #797).
   const pendingMarkIdsRef = useRef<Set<string>>(new Set())
   // A live Y.Doc's marks are bound: the doc observer is their one source (#4425).
-  const marksDocBoundRef = useRef(false)
+  const docBindingRef = useRef<ReviewDocBinding | null>(null)
 
   useEffect(() => {
     const currentSerialized = serializeCriticMarkup(plainMarkdownRef.current, marksRef.current)
@@ -136,7 +143,7 @@ export function useCriticMarkupReview({
     // The note's text as another editor saved it (a canvas card, a project overview: no review,
     // so no marks), or a file older than the doc's marks. With the doc's marks bound, it brings
     // the text only: taking its marks wiped or revived the doc's on the next write (#4425).
-    if (marksDocBoundRef.current) {
+    if (docBindingRef.current) {
       undoStackRef.current = []
       plainMarkdownRef.current = parsed.plainText
       /* oxlint-disable-next-line react-you-might-not-need-an-effect/no-pass-data-to-parent, react-you-might-not-need-an-effect/no-derived-state, react-you-might-not-need-an-effect/no-adjust-state-on-prop-change -- same external sync as below, text only */
@@ -169,6 +176,7 @@ export function useCriticMarkupReview({
 
   const persist = useCallback(
     (nextPlainMarkdown: string, nextMarks: CriticMarkupMark[]) => {
+      const previousMarks = marksRef.current
       const serialized = serializeCriticMarkup(nextPlainMarkdown, nextMarks)
       plainMarkdownRef.current = nextPlainMarkdown
       marksRef.current = nextMarks
@@ -182,6 +190,16 @@ export function useCriticMarkupReview({
         for (const id of pendingMarkIdsRef.current) {
           if (!nextIds.has(id)) pendingMarkIdsRef.current.delete(id)
         }
+      }
+      // Written now, not at the next render: a remote change of the doc's marks
+      // before it replaced these with the doc's, which lacked this change. Only
+      // this change: the doc's other marks may have moved since this state read them.
+      // The doc owns the body, so a save of this copy would land after the doc's
+      // write-back and erase what was typed since (#6858, Electron #5568).
+      const binding = docBindingRef.current
+      if (binding) {
+        binding.writeMarks(markChanges(previousMarks, nextMarks))
+        return
       }
       onMarkdownChange(serialized)
     },
@@ -273,26 +291,13 @@ export function useCriticMarkupReview({
     setActiveDraft(null)
   }, [])
 
-  const submitComment = useCallback(
-    (input: SubmitCommentInput) => {
-      const draft = activeDraftRef.current
-      const trimmedBody = input.body.trim()
-      if (!draft || !trimmedBody) return
-
-      let start: number
-      const doc = editorRef.current?._tiptapEditor?.state?.doc
-      if (draft.from !== undefined && doc) {
-        const editorOffset = proseMirrorDocPosToEditorOffset(doc, draft.from)
-        const sourceOffset =
-          editorOffset !== null
-            ? editorOffsetToMarkdownSourceOffset(plainMarkdownRef.current, editorOffset)
-            : null
-        start =
-          sourceOffset ?? findTextStart(plainMarkdownRef.current, draft.text, marksRef.current)
-      } else {
-        start = findTextStart(plainMarkdownRef.current, draft.text, marksRef.current)
-      }
-      if (start === -1) return
+  const addComment = useCallback(
+    (draft: CommentDraft, input: SubmitCommentInput, trimmedBody: string) => {
+      const plain = plainMarkdownRef.current
+      const range =
+        selectedSourceRange(plain, draft, editorRef.current?._tiptapEditor?.state?.doc) ??
+        textRange(plain, draft.text, marksRef.current)
+      if (!range) return
 
       const id = createCriticMarkId('comment')
       const createdAt = Date.now()
@@ -303,15 +308,17 @@ export function useCriticMarkupReview({
         {
           id,
           kind: 'comment' as const,
-          visibleText: draft.text,
+          // The markdown the selection covers, `**` and all: the text the
+          // file holds, so the write-back finds it where the offsets say.
+          visibleText: plain.slice(range.start, range.end),
           body: trimmedBody,
           metadata: `id=${id};type=comment;createdAt=${createdAt}`,
           createdAt,
           ...(input.mentions.length > 0 ? { mentions: input.mentions } : {}),
           ...(input.attachments.length > 0 ? { attachments: input.attachments } : {}),
           ...(formatRanges.length > 0 ? { formatRanges } : {}),
-          start,
-          end: start + draft.text.length
+          start: range.start,
+          end: range.end
         }
       ]
       pushReviewUndoEntry(
@@ -326,6 +333,44 @@ export function useCriticMarkupReview({
       persist(plainMarkdownRef.current, nextMarks)
     },
     [persist]
+  )
+
+  const submitComment = useCallback(
+    (input: SubmitCommentInput) => {
+      const draft = activeDraftRef.current
+      const trimmedBody = input.body.trim()
+      if (!draft || !trimmedBody) return
+
+      const binding = docBindingRef.current
+      if (!binding) {
+        addComment(draft, input, trimmedBody)
+        return
+      }
+      // The text here trails the editor by the live debounce, so words typed just before
+      // would be missing: the comment then lands on the wrong words or is dropped. It goes
+      // on the editor's body now, with the marks moved onto it as the debounce would.
+      const stillOpen = (): boolean => {
+        if (activeDraftRef.current !== draft) return false
+        if (docBindingRef.current === binding) return true
+        log.warn('The note was let go while its text was read; the comment stays a draft')
+        return false
+      }
+      void binding.readBody().then(
+        (body) => {
+          if (!stillOpen()) return
+          handlePlainMarkdownChange(body)
+          addComment(draft, input, trimmedBody)
+        },
+        (error: unknown) => {
+          log.error(
+            'Could not read the note text; placing the comment in the last known text',
+            error
+          )
+          if (stillOpen()) addComment(draft, input, trimmedBody)
+        }
+      )
+    },
+    [addComment, handlePlainMarkdownChange]
   )
 
   const updateComment = useCallback(
@@ -446,8 +491,8 @@ export function useCriticMarkupReview({
     })
   }, [])
 
-  const setMarksDocBound = useCallback((bound: boolean) => {
-    marksDocBoundRef.current = bound
+  const setMarksDocBound = useCallback((binding: ReviewDocBinding | null) => {
+    docBindingRef.current = binding
   }, [])
 
   // The doc's offsets are not the window's: the window moves its marks with its own typing and
@@ -498,6 +543,57 @@ export function useCriticMarkupReview({
     replaceMarksFromYjs,
     setMarksDocBound
   }
+}
+
+/** What turns `before` into `after`, by mark id. */
+function markChanges(
+  before: CriticMarkupMark[],
+  after: CriticMarkupMark[]
+): { upsert: CriticMarkupMark[]; remove: string[] } {
+  const beforeById = new Map(before.map((mark) => [mark.id, mark]))
+  const afterIds = new Set(after.map((mark) => mark.id))
+  return {
+    upsert: after.filter(
+      (mark) => JSON.stringify(mark) !== JSON.stringify(beforeById.get(mark.id))
+    ),
+    remove: before.filter((mark) => !afterIds.has(mark.id)).map((mark) => mark.id)
+  }
+}
+
+/**
+ * The markdown the editor selection covers, as offsets into `plain`: from the
+ * first selected character to just after the last, so markers the selection
+ * ends beside stay out (`**bold**` selected as `bold` is `bold`). Null when the
+ * selection does not map.
+ */
+function selectedSourceRange(
+  plain: string,
+  draft: CommentDraft,
+  doc: EditorState['doc'] | undefined
+): { start: number; end: number } | null {
+  if (draft.from === undefined || draft.to === undefined || !doc) return null
+  const from = proseMirrorDocPosToEditorOffset(doc, draft.from)
+  const to = proseMirrorDocPosToEditorOffset(doc, draft.to)
+  if (from === null || to === null || to <= from) return null
+  const first = editorOffsetToMarkdownSourceOffset(plain, from)
+  const last = editorOffsetToMarkdownSourceOffset(plain, to - 1)
+  if (first === null || last === null) return null
+  // The draft's text is the selection trimmed, and so is the range.
+  let start = first
+  let end = last + 1
+  while (start < end && /\s/.test(plain[start])) start++
+  while (end > start && /\s/.test(plain[end - 1])) end--
+  return end > start ? { start, end } : null
+}
+
+/** `text` where it first stands in `plain` and no mark already covers it exactly. */
+function textRange(
+  plain: string,
+  text: string,
+  existingMarks: CriticMarkupMark[]
+): { start: number; end: number } | null {
+  const start = findTextStart(plain, text, existingMarks)
+  return start === -1 ? null : { start, end: start + text.length }
 }
 
 function snapshotReviewState(plainMarkdown: string, marks: CriticMarkupMark[]): ReviewUndoSnapshot {

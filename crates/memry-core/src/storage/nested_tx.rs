@@ -187,7 +187,7 @@ mod tests {
             "fn a_reader_that_left_a_transaction_open_is_rolled_back_on_return(",
         ),
         (
-            "storage/recovery.rs",
+            "storage/recovery_tests.rs",
             "fn a_locked_database_is_an_error_not_a_pending_recovery(",
         ),
         (

@@ -29,9 +29,11 @@ custom statuses.
 
 ## Inbox
 
-A capture surface for links, files, voice, video, PDFs, clips, and social posts — with a focused triage flow, snooze, and a health view.
+A capture surface for links, files, voice, video, PDFs, clips, and social posts. Process items from
+the list and the detail panel beside it: file them into folders, convert them to tasks, events, or
+reminders, snooze, or archive. An Insights view shows how you capture and file.
 
-→ [Inbox](/user-guide/inbox/capturing)
+→ [Inbox](/user-guide/inbox/capturing) · [Processing the Inbox](/user-guide/inbox/triage)
 
 ## Calendar
 
@@ -72,6 +74,26 @@ agent providers, on-device embedding model for semantic search, voice transcript
 server for vault tools, and pluggable inline providers (Ollama / OpenAI / Anthropic).
 
 → [AI Features](/user-guide/ai/inline-menu) · [Agent Chat & MCP Server](/user-guide/ai/agent-mcp)
+
+## iPhone and iPad
+
+A native app that opens the same vault as the desktop app, with Home, Notes, Inbox, Tasks, Journal,
+and Calendar pages. Share links, photos, and files to it from other apps, and scan paper into
+searchable PDFs with Lens. It works on one phone without an account; sign in to sync it with your
+computer. The app is in beta on TestFlight.
+
+→ [iPhone Plans](/user-guide/sync/iphone-plans) · [Inbox on iPhone](/user-guide/inbox/on-iphone) ·
+[Tasks on iPhone](/user-guide/tasks/on-iphone) · [Journal on iPhone](/user-guide/journal/on-iphone)
+· [Lens](/user-guide/lens) · [Join the beta](/user-guide/settings#join-the-iphone-beta)
+
+## Browser Extension
+
+A web clipper for Chrome, Edge, and Firefox that saves the page you are reading to the inbox, as
+the article text, your selection, a full-page screenshot, or the PDF itself. It sends clips only to
+the desktop app on your computer, over a local connection you approve once, and it queues clips
+while the app is closed.
+
+→ [Web Clips and Browser Extension](/user-guide/inbox/capturing#web-clips-and-browser-extension)
 
 ## Sync & Devices
 
