@@ -37,6 +37,7 @@ use crate::attachments::{self, AttachmentError, MAX_FILE_SIZE, extension, relati
 use crate::import::assets::encode_attachment_url;
 use crate::notes::service::NotesService;
 use crate::session::OpenVault;
+use crate::shell::file_open::is_reserved_device_name;
 
 /// An embed filing's saved image and the line its targets take.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -202,13 +203,36 @@ pub(super) fn stem(name: &str) -> &str {
     }
 }
 
+/// Bytes a filed name may take with its extension, before the ` (N)` a clash adds: APFS and
+/// ext4 hold 255 UTF-8 bytes in one name, and 200 UTF-16 units of CJK text are 600 (as
+/// `vault::paths::sanitize_new_filename` cuts a new note's name).
+const MAX_FILED_NAME_BYTES: usize = 240;
+
 /// `getFiledBinaryFilename`: the capture's note title, sanitized, with its file's extension;
-/// its stored name when nothing of the title is left.
+/// its stored name when nothing of the title is left. Unlike Electron (`filing.ts:400`), a
+/// device name (`CON`, `nul`, `COM1` ... [`is_reserved_device_name`]) gets a `_` after its base,
+/// because `CON.pdf` opens the device on Windows, and the name is cut between characters to
+/// [`MAX_FILED_NAME_BYTES`] with its extension kept.
 pub(super) fn filed_binary_filename(item: &InboxItemRecord, now: &DateTime<Local>) -> String {
     let path = item.attachment_path.as_deref().unwrap_or_default();
     let stored = path.rsplit('/').next().unwrap_or_default();
-    let base = sanitize_base(&filed_note::title(item, now));
-    match (base.is_empty(), extension(stored)) {
+    let ext = extension(stored);
+    let budget = match ext {
+        "" => MAX_FILED_NAME_BYTES,
+        ext => MAX_FILED_NAME_BYTES.saturating_sub(ext.len() + 1),
+    };
+    let cut = |base: &str, max: usize| {
+        base[..base.floor_char_boundary(max)]
+            .trim_end_matches(|c: char| c == '.' || is_js_whitespace(c))
+            .to_owned()
+    };
+    let mut base = cut(&sanitize_base(&filed_note::title(item, now)), budget);
+    if is_reserved_device_name(&base) {
+        base = cut(&base, budget.saturating_sub(1));
+        let stem_end = base.find('.').unwrap_or(base.len());
+        base.insert(stem_end, '_');
+    }
+    match (base.is_empty(), ext) {
         (true, _) => stored.to_owned(),
         (false, "") => base,
         (false, ext) => format!("{base}.{ext}"),
@@ -216,11 +240,14 @@ pub(super) fn filed_binary_filename(item: &InboxItemRecord, now: &DateTime<Local
 }
 
 /// `sanitizeFiledBinaryFilenameBase`: no `<>:"/\|?*`, one space for each run of whitespace, no
-/// leading dots, no trailing dots or spaces, at most 200 UTF-16 units.
+/// leading dots, no trailing dots or spaces, at most 200 UTF-16 units. Unlike Electron, no
+/// control characters either: Windows refuses them in a name.
 fn sanitize_base(title: &str) -> String {
     let mut spaced = String::new();
     for c in title.chars() {
-        if matches!(c, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*') {
+        if matches!(c, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*')
+            || (c.is_control() && !is_js_whitespace(c))
+        {
             continue;
         }
         if !is_js_whitespace(c) {
@@ -251,6 +278,56 @@ mod tests {
         assert_eq!(sanitize_base(&"é".repeat(300)).chars().count(), 200);
         assert_eq!(stem("photo.png"), "photo");
         assert_eq!(stem(".png"), ".png");
+
+        let now = Local::now();
+        let filed = |title: &str, path: &str| {
+            let mut item = capture(title);
+            item.attachment_path = Some(path.to_owned());
+            filed_binary_filename(&item, &now)
+        };
+        let pdf = "attachments/inbox/a1/doc.pdf";
+        assert_eq!(filed("CON", pdf), "CON_.pdf");
+        assert_eq!(filed("nul", "attachments/inbox/a1/x.png"), "nul_.png");
+        assert_eq!(filed("COM1.v2", pdf), "COM1_.v2.pdf");
+        assert_eq!(filed("CONSOLE", pdf), "CONSOLE.pdf");
+        let long = filed(&"あ".repeat(300), pdf);
+        assert!(long.len() <= MAX_FILED_NAME_BYTES, "{} bytes", long.len());
+        assert_eq!(long, format!("{}.pdf", "あ".repeat(78)));
+        assert_eq!(filed("a\u{1}b", pdf), "ab.pdf");
+        assert_eq!(filed("a\tb", pdf), "a b.pdf");
+        assert_eq!(filed("...", pdf), "doc.pdf");
+    }
+
+    fn capture(title: &str) -> InboxItemRecord {
+        InboxItemRecord {
+            id: "a1".to_owned(),
+            item_type: "pdf".to_owned(),
+            title: title.to_owned(),
+            content: None,
+            metadata_json: None,
+            filed_at_ms: None,
+            filed_to: None,
+            filed_action: None,
+            snoozed_until_ms: None,
+            snooze_reason: None,
+            archived_at_ms: None,
+            viewed_at_ms: None,
+            source_url: None,
+            source_title: None,
+            capture_source: None,
+            processing_status: None,
+            transcription: None,
+            transcription_status: None,
+            processing_error: None,
+            attachment_path: None,
+            thumbnail_path: None,
+            attachment_id: None,
+            created_at_ms: 0,
+            modified_at_ms: None,
+            tags: Vec::new(),
+            is_note_only: false,
+            is_binary: true,
+        }
     }
 
     #[test]
