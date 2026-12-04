@@ -41,9 +41,8 @@ function commentRightAfterTyping(
 ) {
   const tiptap = editorShowing(live)
   const writeMarks = vi.fn<ReviewDocBinding['writeMarks']>()
-  const { result } = renderHook(() =>
-    useCriticMarkupReview({ markdown: saved, onMarkdownChange: vi.fn() })
-  )
+  const onMarkdownChange = vi.fn<(markdown: string) => void>()
+  const { result } = renderHook(() => useCriticMarkupReview({ markdown: saved, onMarkdownChange }))
   act(() => {
     result.current.handleEditorReady({ _tiptapEditor: tiptap })
     result.current.setMarksDocBound({ writeMarks, readBody })
@@ -57,7 +56,7 @@ function commentRightAfterTyping(
       formatRanges: []
     })
   )
-  return { result, writeMarks }
+  return { result, writeMarks, onMarkdownChange }
 }
 
 const older: CriticMarkupMark = {
@@ -108,5 +107,51 @@ describe('a comment made right after typing', () => {
     await waitFor(() => expect(result.current.marks).toHaveLength(1))
     const [mark] = result.current.marks
     expect('Draft line.'.slice(mark.start, mark.end)).toBe('Draft line')
+  })
+})
+
+const edit = { body: 'Edited.', mentions: [], attachments: [], formatRanges: [] }
+
+// The doc owns a bound note's body: the window's save of its copy (1 s debounce) would land
+// after the doc's write-back and replace the file with the text from before (#6858).
+describe('review actions on a note bound to its doc', () => {
+  it('never save the body; each change goes to the doc only', async () => {
+    const live = 'Draft line. Fresh words here.'
+    const { result, writeMarks, onMarkdownChange } = commentRightAfterTyping(
+      'Draft line.',
+      live,
+      'Fresh words'
+    )
+    await waitFor(() => expect(result.current.marks).toHaveLength(1))
+    const [mark] = result.current.marks
+    // Typing after the submit reaches the doc; the window only follows it.
+    act(() => result.current.followLivePlainMarkdown(`${live} Typed after.`, true))
+
+    act(() => result.current.updateComment(mark.id, edit))
+    act(() => result.current.deleteMark(mark.id))
+    act(() => {
+      expect(result.current.undoLastReviewAction()).toBe(true)
+    })
+    act(() => result.current.resolveMark(mark.id))
+
+    expect(onMarkdownChange).not.toHaveBeenCalled()
+    expect(writeMarks).toHaveBeenCalledTimes(5)
+    expect(writeMarks).toHaveBeenLastCalledWith({ upsert: [], remove: [mark.id] })
+  })
+
+  it('save the body of a note with no doc, as before', () => {
+    const tiptap = editorShowing('Draft line.')
+    const onMarkdownChange = vi.fn<(markdown: string) => void>()
+    const { result } = renderHook(() =>
+      useCriticMarkupReview({ markdown: 'Draft line.', onMarkdownChange })
+    )
+    act(() => result.current.handleEditorReady({ _tiptapEditor: tiptap }))
+    act(() => result.current.openCommentComposer(selectionOf(tiptap, 'Draft line')))
+    act(() => result.current.submitComment({ ...edit, body: 'Check this.' }))
+
+    const [mark] = result.current.marks
+    expect(onMarkdownChange).toHaveBeenLastCalledWith(serializeCriticMarkup('Draft line.', [mark]))
+    act(() => result.current.resolveMark(mark.id))
+    expect(onMarkdownChange).toHaveBeenLastCalledWith('Draft line.')
   })
 })
