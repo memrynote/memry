@@ -46,6 +46,8 @@ mod ledger_ends;
 mod notes;
 #[path = "electron_vault_import/owed_work.rs"]
 mod owed_work;
+#[path = "electron_vault_import/perf.rs"]
+mod perf;
 #[path = "electron_vault_import/queue.rs"]
 mod queue;
 #[path = "electron_vault_import/queue_deletes.rs"]
