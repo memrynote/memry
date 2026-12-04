@@ -207,8 +207,8 @@ final class LensUITests: XCTestCase {
         XCTAssertTrue(waitUntil(30) { !progress.exists }, "Vision did not finish")
     }
 
-    /// Taps Save. The shell's toast lives four seconds from the save, so a
-    /// flow that opens it does not wait for the sheet to go first.
+    /// Taps Save. The shell's toast shows once the sheet is gone and lives
+    /// four seconds from then (#6667).
     private func save() {
         let button = element("lens.review.save")
         XCTAssertTrue(waitUntil { button.isEnabled }, "Save stayed disabled")
