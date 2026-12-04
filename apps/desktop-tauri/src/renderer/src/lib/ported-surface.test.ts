@@ -74,7 +74,6 @@ const KNOWN_UNPORTED: Record<string, Record<string, string>> = {
     'window.api.calendar.listProviders': '#6270',
     'window.api.calendar.listProviderCalendars': '#6270'
   },
-  'lib/shortcut-bindings.ts': { 'window.api.onVaultStatusChanged': 'no PR (#6399)' },
   'pages/settings/agent-providers-section.tsx': {
     'window.api.agent.getPreferences': '#6269',
     'window.api.agent.setPreferences': '#6269',
