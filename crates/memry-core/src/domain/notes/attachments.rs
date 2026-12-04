@@ -165,16 +165,16 @@ pub struct BodyAttachmentNames {
     /// this note's own or another note's naming `attachments/<noteId>/`; plus
     /// link targets and every `in_folder` name, which desktop's scan reads.
     pub in_use: HashSet<String>,
-    /// in_folder = desktop's `extractAttachmentFilenames` only: the tail after
-    /// `attachments/<noteId>/` (this note) in the body's values and in this
-    /// note's own cover ref. Only these can arrive: a url into another
-    /// folder, or another note's cover, names no file of this note's folder.
+    /// in_folder = desktop's `extractAttachmentFilenames` only
+    /// ([`extract_attachment_filenames`]) over every string the body holds
+    /// and this note's own cover ref. Only these can arrive: a url into
+    /// another folder, or another note's cover, names no file of this
+    /// note's folder.
     pub in_folder: HashSet<String>,
 }
 
 /// This note's [`BodyAttachmentNames`], or `None` when this device holds no
-/// body for it. Captions, names and alt text name nothing either reader
-/// binds, so they are not read.
+/// body for it.
 pub fn read_body_attachment_names(
     conn: &Connection,
     note_id: &str,
@@ -185,10 +185,6 @@ pub fn read_body_attachment_names(
     else {
         return Ok(None);
     };
-    let markers = [
-        format!("attachments/{note_id}/"),
-        format!("attachments\\{note_id}\\"),
-    ];
     let mut values: Vec<String> = Vec::new();
     for block in &blocks {
         values.extend(
@@ -211,21 +207,24 @@ pub fn read_body_attachment_names(
         }
     }
     let (cover_urls, own_cover) = cover_urls(conn, note_id)?;
+    // The core has no body-to-markdown serializer, so every string the body
+    // holds stands in for desktop's whole-markdown scan.
     let mut names = BodyAttachmentNames::default();
-    for value in values.iter().chain(&own_cover) {
-        for marker in &markers {
-            for (start, _) in value.match_indices(marker.as_str()) {
-                let tail = &value[start + marker.len()..];
-                let end = tail
-                    .find(|c: char| c.is_whitespace() || ")\"'<>\\".contains(c))
-                    .unwrap_or(tail.len());
-                if end > 0 {
-                    names
-                        .in_folder
-                        .insert(attachments::percent_decode(&tail[..end]));
-                }
+    for block in &blocks {
+        for prop in &block.props {
+            extract_attachment_filenames(note_id, &prop.value, &mut names.in_folder);
+        }
+        for run in &block.inline {
+            let strings = std::iter::once(&run.text)
+                .chain(run.mark_attrs.values())
+                .chain(&run.target);
+            for text in strings {
+                extract_attachment_filenames(note_id, text, &mut names.in_folder);
             }
         }
+    }
+    if let Some(cover) = &own_cover {
+        extract_attachment_filenames(note_id, cover, &mut names.in_folder);
     }
     names.in_use = values
         .iter()
@@ -235,6 +234,74 @@ pub fn read_body_attachment_names(
         .chain(names.in_folder.iter().cloned())
         .collect();
     Ok(Some(names))
+}
+
+/// Desktop's `extractAttachmentFilenames`, verbatim in behaviour.
+///
+/// Spec: apps/desktop/src/main/vault/attachment-rename-reconcile.ts:48. The
+/// regex `attachments[/\\]<id>[/\\]([^)\s"'<>\\]+)` with `matchAll`: each
+/// match is consumed whole and the search resumes after it, and each capture
+/// is decoded once by `decodeURIComponent`, keeping the literal when that
+/// throws. Hand-written rather than a regex because memry-core does not
+/// depend on the `regex` crate, and one fixed pattern does not justify adding
+/// it.
+fn extract_attachment_filenames(note_id: &str, text: &str, out: &mut HashSet<String>) {
+    const MARKER: &str = "attachments";
+    let separator = |c: Option<char>| matches!(c, Some('/' | '\\'));
+    let mut from = 0;
+    while let Some(found) = text[from..].find(MARKER) {
+        let start = from + found;
+        // `attachments` is ASCII, so the byte after its first one is a char
+        // boundary: a failed match retries one position on, as a regex does.
+        from = start + 1;
+        let rest = &text[start + MARKER.len()..];
+        if !separator(rest.chars().next()) {
+            continue;
+        }
+        let Some(rest) = rest[1..].strip_prefix(note_id) else {
+            continue;
+        };
+        if !separator(rest.chars().next()) {
+            continue;
+        }
+        let capture = &rest[1..];
+        let end = capture
+            .find(|c: char| matches!(c, ')' | '"' | '\'' | '<' | '>' | '\\') || js_whitespace(c))
+            .unwrap_or(capture.len());
+        if end == 0 {
+            continue;
+        }
+        let raw = &capture[..end];
+        out.insert(decode_uri_component(raw).unwrap_or_else(|| raw.to_owned()));
+        from = text.len() - capture.len() + end;
+    }
+}
+
+/// JavaScript's `\s`: Unicode `White_Space` without U+0085, plus U+FEFF.
+fn js_whitespace(c: char) -> bool {
+    (c.is_whitespace() && c != '\u{85}') || c == '\u{feff}'
+}
+
+/// `decodeURIComponent`: every `%XX` decoded, or `None` (its `URIError`)
+/// when an escape is malformed or the bytes are not UTF-8.
+fn decode_uri_component(raw: &str) -> Option<String> {
+    let bytes = raw.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        if bytes[index] == b'%' {
+            let hex = bytes.get(index + 1..index + 3)?;
+            if !hex.iter().all(u8::is_ascii_hexdigit) {
+                return None;
+            }
+            out.push(u8::from_str_radix(std::str::from_utf8(hex).ok()?, 16).ok()?);
+            index += 3;
+        } else {
+            out.push(bytes[index]);
+            index += 1;
+        }
+    }
+    String::from_utf8(out).ok()
 }
 
 /// Every cover ref this device binds against `note_id`, with the url iOS's

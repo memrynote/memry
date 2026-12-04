@@ -964,6 +964,81 @@ fn another_notes_cover_alone_does_not_bind_by_prefix() {
     .expect("the refusal");
 }
 
+/// Desktop's `matchAll` consumes a whole match, so a folder nested in this
+/// note's folder arrives as its full tail, never as the inner basename.
+#[test]
+fn a_nested_folder_path_does_not_arrive_by_its_basename() {
+    let db = vault("renamed-nested");
+    db.call_blocking(|conn: &mut Connection| {
+        note_with_body(
+            conn,
+            "note-1",
+            "![](../attachments/note-1/attachments/note-1/abc123-new.png)\n",
+        )?;
+        attachments::put_manifest(conn, "att-1", "{}", 10, "abc123-old.png", "image/png")?;
+        attachment_refs::merge_note_references(conn, "note-1", Some(&["att-1".to_owned()]))?;
+
+        let resolved = resolves_to(
+            conn,
+            "../attachments/note-1/attachments/note-1/abc123-new.png",
+        )?;
+        assert!(
+            matches!(resolved, attachments::BlockAttachment::Unknown),
+            "desktop pairs nothing here, got {resolved:?}"
+        );
+        Ok(())
+    })
+    .expect("the refusal");
+}
+
+/// Desktop's regex takes `/` or `\\` on either side of the note id, so a
+/// mixed-separator sibling is a second arrived name for the prefix.
+#[test]
+fn a_backslash_separated_sibling_counts_as_arrived() {
+    let db = vault("renamed-backslash");
+    db.call_blocking(|conn: &mut Connection| {
+        note_with_body(
+            conn,
+            "note-1",
+            "![](attachments/note-1/abc123-a.png)\n\n![](attachments/note-1\\abc123-b.png)\n",
+        )?;
+        attachments::put_manifest(conn, "att-1", "{}", 10, "abc123-old.png", "image/png")?;
+        attachment_refs::merge_note_references(conn, "note-1", Some(&["att-1".to_owned()]))?;
+
+        let resolved = resolves_to(conn, "attachments/note-1/abc123-a.png")?;
+        assert!(
+            matches!(resolved, attachments::BlockAttachment::Ambiguous { .. }),
+            "two arrived names must be ambiguous, got {resolved:?}"
+        );
+        Ok(())
+    })
+    .expect("the refusal");
+}
+
+/// Desktop scans the whole markdown, prose included, so a folder path typed
+/// in a paragraph is a second arrived name for the prefix.
+#[test]
+fn a_folder_path_in_prose_counts_as_arrived() {
+    let db = vault("renamed-prose");
+    db.call_blocking(|conn: &mut Connection| {
+        note_with_body(
+            conn,
+            "note-1",
+            "![](attachments/note-1/abc123-a.png)\n\nsee attachments/note-1/abc123-b.png here\n",
+        )?;
+        attachments::put_manifest(conn, "att-1", "{}", 10, "abc123-old.png", "image/png")?;
+        attachment_refs::merge_note_references(conn, "note-1", Some(&["att-1".to_owned()]))?;
+
+        let resolved = resolves_to(conn, "attachments/note-1/abc123-a.png")?;
+        assert!(
+            matches!(resolved, attachments::BlockAttachment::Ambiguous { .. }),
+            "two arrived names must be ambiguous, got {resolved:?}"
+        );
+        Ok(())
+    })
+    .expect("the refusal");
+}
+
 /// A remote image is ordinary content, not a failed download. Desktop refuses
 /// to resolve these against the vault for the same reason.
 #[test]
