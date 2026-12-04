@@ -562,11 +562,11 @@ fn valid_json_that_is_not_an_object_is_kept_and_read_as_defaults() {
 #[test]
 fn a_flat_local_key_round_trips_and_a_group_name_is_refused() {
     let (app, _dir) = open("flat-local");
-    assert_eq!(app.get_local("tagSearches").expect("read"), None);
+    assert_eq!(app.get_local("tagSearches").expect("read").value, None);
     app.set_local("tagSearches", &json!([{"id": "a"}]))
         .expect("write");
     assert_eq!(
-        app.get_local("tagSearches").expect("read"),
+        app.get_local("tagSearches").expect("read").value,
         Some(json!([{"id": "a"}]))
     );
     assert!(app.set_local("general", &json!({})).is_err());
@@ -582,7 +582,7 @@ fn a_flat_local_key_round_trips_and_a_group_name_is_refused() {
 #[test]
 fn electrons_ai_enabled_text_reads_as_a_boolean() {
     let (app, _dir) = open("ai-enabled");
-    assert_eq!(app.get_local("ai.enabled").expect("read"), None);
+    assert_eq!(app.get_local("ai.enabled").expect("read").value, None);
     app.db
         .call_blocking(|conn| {
             conn.execute(
@@ -593,7 +593,7 @@ fn electrons_ai_enabled_text_reads_as_a_boolean() {
         })
         .expect("seed");
     assert_eq!(
-        app.get_local("ai.enabled").expect("read"),
+        app.get_local("ai.enabled").expect("read").value,
         Some(json!(false))
     );
 }

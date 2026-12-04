@@ -7,6 +7,7 @@
 //! | a chunked upload lands whole, only after its last part            | the move after the last part   |
 //! | a file over the cap is refused before anything is written         | 100 MiB at `begin`             |
 //! | a part out of order, past the size or too big ends the upload     | offset, size and part checks   |
+//! | a part is checked on its length alone, before it is copied        | `check_chunk`                  |
 //! | a cancel, a closed page and a closed vault leave nothing          | `abort`, `release_owner`, close |
 //! | uploads in flight are capped                                       | `MAX_UPLOADS`                  |
 //! | what a crash left is deleted at the next open                     | the open sweep                 |
@@ -158,6 +159,57 @@ fn a_part_out_of_order_past_the_size_or_too_big_ends_the_upload_with_nothing() {
         ));
     }
     assert_eq!(names(&attachments_of(&e, &note)), Vec::<String>::new());
+}
+
+/// The shell checks a part on its length before it copies the request body: the same refusals
+/// as the write, which end the upload, and a part that fits passes and writes nothing.
+#[test]
+fn a_part_is_checked_on_its_length_alone_before_it_is_copied() {
+    let (e, uploads, note) = open_vault();
+    let open = e.session.current().unwrap();
+    assert!(matches!(
+        uploads.check_chunk("no-such-upload", 0, 1),
+        Err(AttachmentError::UploadGone)
+    ));
+    let refusals: [(u64, u64, usize); 3] = [
+        // A part that skips bytes.
+        (10, 1, 4),
+        // A part that runs past the declared size.
+        (10, 0, 11),
+        // A part over the part size, in order and within the file.
+        (2 * CHUNK_BYTES as u64, 0, CHUNK_BYTES + 1),
+    ];
+    for (size, offset, len) in refusals {
+        let id = uploads.begin(&open, "main", &note, "a.pdf", size).unwrap();
+        let refused = uploads.check_chunk(&id, offset, len);
+        assert!(
+            matches!(refused, Err(AttachmentError::BadChunk)),
+            "{offset}+{len}: {refused:?}"
+        );
+        assert_eq!(parts(&e), Vec::<String>::new(), "{offset}+{len}");
+        assert!(matches!(
+            uploads.check_chunk(&id, 0, 1),
+            Err(AttachmentError::UploadGone)
+        ));
+    }
+
+    let bytes = pattern(CHUNK_BYTES + 3);
+    let id = uploads
+        .begin(&open, "main", &note, "a.pdf", bytes.len() as u64)
+        .unwrap();
+    uploads.check_chunk(&id, 0, CHUNK_BYTES).unwrap();
+    let first = uploads.write_chunk(&open, &id, 0, &bytes[..CHUNK_BYTES]);
+    assert!(first.unwrap().is_none());
+    // The exact remainder passes, and the check alone neither writes nor ends the upload.
+    uploads.check_chunk(&id, CHUNK_BYTES as u64, 3).unwrap();
+    assert_eq!(parts(&e), vec![format!("{id}.part")]);
+    assert_eq!(names(&attachments_of(&e, &note)), Vec::<String>::new());
+    let saved = uploads
+        .write_chunk(&open, &id, CHUNK_BYTES as u64, &bytes[CHUNK_BYTES..])
+        .unwrap()
+        .expect("the last part saves the file");
+    assert!(fs::read(&saved.disk_path).unwrap() == bytes);
+    assert_eq!(parts(&e), Vec::<String>::new());
 }
 
 #[test]

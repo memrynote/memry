@@ -2,9 +2,16 @@
 //! clock. Electron is the reference: `ipc/reminder-handlers.ts` over `lib/reminders.ts`. The
 //! inputs are built from JSON, as the renderer sends them.
 
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+
 use memry_core::api::errors::{AuthError, SecureStoreError};
+use memry_core::seams::secure_store::{SecureStore, SecureStoreKey};
 use memry_core::storage::repositories::instants;
 use memry_core::storage::{Db, open_data};
+use memry_desktop::registry::{AppConfig, VaultRegistry};
+use memry_desktop::session::{OpenSource, Session};
 use memry_desktop::tasks::reminder_contract::{
     ReminderCreateInput, ReminderListInput, ReminderSnoozeInput, ReminderTargetInput,
     ReminderUpdateInput, ReminderView,
@@ -375,5 +382,74 @@ fn reads_answer_while_the_device_identity_is_locked_and_writes_say_why_they_cann
         matches!(dismissed, Err(ReminderError::Identity(_))),
         "{dismissed:?}"
     );
+    let bulk = locked.bulk_dismiss(std::slice::from_ref(&created.id), ms(NOW));
+    assert!(
+        matches!(bulk.failure, Some(ReminderError::Identity(_))),
+        "{:?}",
+        bulk.failure
+    );
+    assert!(bulk.dismissed.is_empty());
+    assert_eq!(bulk.pending, 1);
     assert_eq!(locked.count_pending().expect("count"), 1, "nothing written");
+}
+
+/// A keychain that counts its reads, as the macOS keychain may prompt on each one.
+#[derive(Default)]
+struct CountingStore {
+    entries: Mutex<HashMap<SecureStoreKey, Vec<u8>>>,
+    reads: AtomicUsize,
+}
+
+impl SecureStore for CountingStore {
+    fn get(&self, key: SecureStoreKey) -> Result<Option<Vec<u8>>, SecureStoreError> {
+        self.reads.fetch_add(1, Ordering::SeqCst);
+        Ok(self.entries.lock().unwrap().get(&key).cloned())
+    }
+    fn set(&self, key: SecureStoreKey, value: Vec<u8>) -> Result<(), SecureStoreError> {
+        self.entries.lock().unwrap().insert(key, value);
+        Ok(())
+    }
+    fn delete(&self, key: SecureStoreKey) -> Result<(), SecureStoreError> {
+        self.entries.lock().unwrap().remove(&key);
+        Ok(())
+    }
+    fn clear(&self) -> Result<(), SecureStoreError> {
+        self.entries.lock().unwrap().clear();
+        Ok(())
+    }
+}
+
+#[test]
+fn bulk_dismiss_reads_the_keychain_once_per_call_not_once_per_id() {
+    let dir = tempfile::tempdir().expect("tmp");
+    let config = Arc::new(AppConfig::load(dir.path().join("memry-config.json")));
+    let session = Session::new(VaultRegistry::new(config));
+    let vault = dir.path().join("vault");
+    std::fs::create_dir_all(&vault).expect("vault dir");
+    let open = session
+        .open(&vault, OpenSource::Select)
+        .expect("open")
+        .vault;
+    let store = Arc::new(CountingStore::default());
+    let service = ReminderService::open(&open, store.clone());
+    let ids: Vec<String> = (9..13)
+        .map(|hour| journal_at(&service, &format!("2026-03-20T{hour}:00:00.000Z")).id)
+        .collect();
+    let reads = || store.reads.load(Ordering::SeqCst);
+
+    let before = reads();
+    service.dismiss(&ids[0], ms(NOW)).expect("dismiss");
+    let per_write = reads() - before;
+    assert!(per_write > 0, "a write reads the device identity");
+
+    let before = reads();
+    let done = service.bulk_dismiss(&ids[1..], ms(NOW));
+    assert!(done.failure.is_none(), "{:?}", done.failure);
+    assert_eq!(done.dismissed.len(), 3);
+    assert_eq!(done.pending, 0);
+    assert_eq!(
+        reads() - before,
+        per_write,
+        "one identity read for three ids"
+    );
 }

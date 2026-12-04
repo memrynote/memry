@@ -1,5 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { FALLBACK_LOCALE } from '@memry/i18n/shared'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { setActiveLocale } from '@/lib/active-locale'
 import { VaultPickerStep } from './vault-picker-step'
 
 const linking = vi.hoisted(() => ({}) as Record<string, ReturnType<typeof vi.fn>>)
@@ -7,7 +9,8 @@ vi.mock('@/services/linking-service', () => ({ linkingService: linking }))
 
 vi.mock('@memry/i18n/renderer', () => ({
   useT: () => ({
-    t: (key: string) => key
+    t: (key: string, opts?: { date?: string }) =>
+      key === 'setup.linking.vaultRow' ? `${key} ${opts?.date}` : key
   })
 }))
 
@@ -23,6 +26,21 @@ describe('VaultPickerStep', () => {
       pickVaultFolder: vi.fn().mockResolvedValue({ path: '/tmp/parent' }),
       finalizeVaultChoice: vi.fn().mockResolvedValue({ success: true })
     })
+  })
+
+  afterEach(() => setActiveLocale(FALLBACK_LOCALE))
+
+  it('formats the vault created-at date in the app language, not the OS locale', () => {
+    setActiveLocale('tr')
+    const createdAt = Date.UTC(2025, 5, 15, 12) / 1000
+    render(
+      <VaultPickerStep
+        sessionId="sess-1"
+        vaults={[{ vaultUuid: 'v-a', itemCount: 3, createdAt }]}
+        onError={vi.fn()}
+      />
+    )
+    expect(screen.getByText('setup.linking.vaultRow 15.06.2025')).toBeInTheDocument()
   })
 
   it('tells rows that carry only an id apart by their short id', () => {

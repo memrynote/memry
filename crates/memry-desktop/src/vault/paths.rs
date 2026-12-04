@@ -140,8 +140,9 @@ const MAX_NEW_NAME_BYTES: usize = 240;
 /// vectors) plus what Windows needs of a name that did not exist before:
 /// - control characters are dropped (the rule already turns white space into spaces);
 /// - dots and spaces at the end go, because Windows strips them and two names become one;
-/// - a reserved device name (`CON`, `NUL`, `COM1` ... with or without an extension) gets a
-///   `_` after its base, because `nul.md` opens the device on Windows;
+/// - a reserved device name ([`file_open::is_reserved_device_name`]: `CON`, `COM0`, `CONIN$`
+///   ... with or without an extension) gets a `_` after its base, because `nul.md` opens the
+///   device on Windows;
 /// - at most [`MAX_NEW_NAME_BYTES`], cut between characters, so `<name> 9999.md` fits the
 ///   255-byte names of APFS, ext4, btrfs and XFS and the 255 UTF-16 units of NTFS, and a cut
 ///   that leaves a dot or a space at the end drops it. Not every volume: HFS+ counts UTF-16
@@ -161,7 +162,7 @@ pub fn sanitize_new_filename(title: &str) -> String {
     }
     let base_end = name.find('.').unwrap_or(name.len());
     let (base, rest) = name.split_at(base_end);
-    let hardened = if is_reserved_windows_name(base.trim_end_matches(' ')) {
+    let hardened = if file_open::is_reserved_device_name(name) {
         format!("{base}_{rest}")
     } else {
         name.to_owned()
@@ -170,30 +171,6 @@ pub fn sanitize_new_filename(title: &str) -> String {
     let cut = &cut[..cut.floor_char_boundary(MAX_NEW_NAME_BYTES)];
     // Never empty: the name starts with neither (`sanitize_filename` strips both there).
     cut.trim_end_matches(['.', ' ']).to_owned()
-}
-
-/// A Windows device name (`CON`, `COM1`, any case), which no file or folder there can bear.
-pub(crate) fn is_reserved_windows_name(base: &str) -> bool {
-    let upper = base.to_uppercase();
-    matches!(upper.as_str(), "CON" | "PRN" | "AUX" | "NUL")
-        || ["COM", "LPT"].iter().any(|device| {
-            upper.strip_prefix(device).is_some_and(|digit| {
-                matches!(
-                    digit,
-                    "1" | "2"
-                        | "3"
-                        | "4"
-                        | "5"
-                        | "6"
-                        | "7"
-                        | "8"
-                        | "9"
-                        | "\u{b9}"
-                        | "\u{b2}"
-                        | "\u{b3}"
-                )
-            })
-        })
 }
 
 /// `generateNotePath`, for a new note (see [`sanitize_new_filename`]). The folder is joined as given (`..` collapses): the caller checks

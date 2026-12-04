@@ -377,7 +377,18 @@ async fn view_pdf_page(
     })
 }
 
-/// Opens the PDF, renders `page` at the view edge and closes it, whatever happened.
+/// Holds the PDF reader out of background QoS until dropped ([`PdfReader::foreground`]).
+struct Lifted<'a>(&'a dyn PdfReader);
+
+impl Drop for Lifted<'_> {
+    fn drop(&mut self) {
+        self.0.foreground(false);
+    }
+}
+
+/// Opens the PDF, renders `page` at the view edge and closes it, whatever happened. The worker's
+/// child runs in background QoS for the file text runner, and the agent waits on this view, so
+/// the child is lifted until the document is closed.
 fn render(
     pdf: Option<&dyn PdfReader>,
     vault: &std::path::Path,
@@ -388,6 +399,8 @@ fn render(
     let Some(pdf) = pdf else {
         return Err(target.unreadable("PDF reading is not available in this build"));
     };
+    pdf.foreground(true);
+    let _lifted = Lifted(pdf);
     let document = pdf.open(&path).map_err(|error| target.unreadable(error))?;
     let page_count = document.page_count();
     let rendered = if page > page_count {
