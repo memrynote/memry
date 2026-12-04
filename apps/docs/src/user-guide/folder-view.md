@@ -57,7 +57,9 @@ exactly, capitals included, and only a Markdown note qualifies. A PDF named
 
 ## Sorting
 
-Click any header to sort. Click again to reverse direction. <kbd>⇧</kbd>+click for **secondary sort** (sort by A then B).
+Click a header to sort by that column. Click it again to reverse the direction, and a third time to stop sorting by it.
+
+Clicking another header adds it to the sort instead of replacing it, so you can sort by A, then B. The first column you clicked decides the order, and the next one breaks ties. While more than one column sorts, each sorted header shows a small number with its place in that order.
 
 The sort belongs to the view, so the **List** and **Gallery** layouts show notes in the same order as the table.
 
@@ -119,18 +121,6 @@ The chart is kept by the tab, not saved into the folder's views, so older
 versions of memrynote on your other devices keep reading the folder's views as
 before. Switch back with any other layout button.
 
-## Density
-
-A density toggle in the toolbar:
-
-| Density  | Row height      |
-| -------- | --------------- |
-| Compact  | minimal padding |
-| Normal   | comfortable     |
-| Spacious | extra room      |
-
-Persisted per device.
-
 ## Inline Editing
 
 Click any editable cell to update a property in place. Supported types:
@@ -183,7 +173,7 @@ With a canvas open in the other half of a split view, drag a row onto it to plac
 
 ## Saved Views
 
-Save the current columns, sort, group, and filters as a named view with **Add view** in the toolbar. Switch between saved views from the same dropdown, duplicate one as a starting point, set one as the default, or delete it. Saved views persist across restarts and sync to your other devices.
+The view dropdown in the toolbar shows the name of the view you are on. Open it to switch to another saved view. **New view** at the bottom of the dropdown saves the current columns, sort, group, and filters as a new view named "New view" and opens it for editing, where you can type a name. The arrow next to any view opens the same editor, with **Duplicate**, **Set as Default** and **Delete**. The default view has no **Set as Default**, and a folder's only view has no **Delete**. Saved views persist across restarts and sync to your other devices.
 
 Opening a tag (see [Properties & Tags](/user-guide/notes/properties-tags)) shows this same folder view, scoped to that tag, with its own set of saved views — a "By status" view saved on tag `work` doesn't show up on tag `personal`. Renaming a saved view isn't available for tags yet; rename, duplicate, default, and delete all work normally.
 

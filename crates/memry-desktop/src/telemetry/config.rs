@@ -3,7 +3,9 @@
 //! keys this build does not know survive every write.
 
 use std::fs;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde_json::{Map, Value};
 
@@ -37,9 +39,51 @@ impl TelemetryConfig {
         }
     }
 
+    /// The base a write merges over. A missing file is empty. A file that cannot be read is
+    /// `None`, so the write is skipped and the opt-out, install id and salt survive. A file that
+    /// is not a JSON object is moved aside to `telemetry.json.bad-<ms>` first, so its bytes survive.
+    fn read_for_write(&self) -> Option<Map<String, Value>> {
+        let raw = match fs::read(&self.path) {
+            Ok(raw) => raw,
+            Err(error) if error.kind() == ErrorKind::NotFound => return Some(Map::new()),
+            Err(error) => {
+                tracing::error!(
+                    scope = "TelemetryConfig",
+                    path = %self.path.display(),
+                    "telemetry config unreadable; not writing: {error}"
+                );
+                return None;
+            }
+        };
+        if let Ok(Value::Object(map)) = serde_json::from_slice::<Value>(&raw) {
+            return Some(map);
+        }
+        let millis = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |elapsed| elapsed.as_millis());
+        let bad = PathBuf::from(format!("{}.bad-{millis}", self.path.display()));
+        if let Err(error) = fs::rename(&self.path, &bad) {
+            tracing::error!(
+                scope = "TelemetryConfig",
+                path = %self.path.display(),
+                "telemetry config is damaged and could not be moved aside; not writing: {error}"
+            );
+            return None;
+        }
+        tracing::warn!(
+            scope = "TelemetryConfig",
+            from = %self.path.display(),
+            to = %bad.display(),
+            "telemetry config is damaged; moved aside and starting empty"
+        );
+        Some(Map::new())
+    }
+
     /// Merges `updates` over what is on disk (read, merge, write to a sibling, rename).
     pub fn merge(&self, updates: Map<String, Value>) {
-        let mut next = self.read();
+        let Some(mut next) = self.read_for_write() else {
+            return;
+        };
         next.extend(updates);
         let write = || -> std::io::Result<()> {
             if let Some(parent) = self.path.parent() {
@@ -169,5 +213,45 @@ mod tests {
         let dir = tempfile::tempdir().expect("tmp");
         fs::write(dir.path().join(FILE_NAME), "{oops").expect("bad");
         assert!(TelemetryConfig::new(dir.path()).read().is_empty());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_write_over_an_unreadable_file_leaves_its_bytes_untouched() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().expect("tmp");
+        let path = dir.path().join(FILE_NAME);
+        let original = r#"{"enabled":false,"installId":"x"}"#;
+        fs::write(&path, original).expect("seed");
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o000)).expect("chmod");
+        TelemetryConfig::new(dir.path()).set_auto_send_diagnostics(false);
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).expect("chmod back");
+        assert_eq!(fs::read_to_string(&path).expect("read"), original);
+    }
+
+    #[test]
+    fn a_write_over_torn_json_keeps_the_original_bytes_aside() {
+        let dir = tempfile::tempdir().expect("tmp");
+        let torn = r#"{"enabled":false,"installId":"x""#;
+        fs::write(dir.path().join(FILE_NAME), torn).expect("seed");
+        let config = TelemetryConfig::new(dir.path());
+        config.set_auto_send_diagnostics(false);
+        assert!(!config.auto_send_diagnostics());
+        let aside: Vec<String> = fs::read_dir(dir.path())
+            .expect("list")
+            .map(|entry| {
+                entry
+                    .expect("entry")
+                    .file_name()
+                    .into_string()
+                    .expect("utf8")
+            })
+            .filter(|name| name.starts_with("telemetry.json.bad-"))
+            .collect();
+        assert_eq!(aside.len(), 1, "{aside:?}");
+        assert_eq!(
+            fs::read_to_string(dir.path().join(&aside[0])).expect("read aside"),
+            torn
+        );
     }
 }
