@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { QrCode, KeyRound, AlertTriangle, Lock } from '@/lib/icons'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
+import { createLogger } from '@/lib/logger'
 import { extractErrorMessage } from '@/lib/ipc-error'
 import { memrynoteUrl } from '@/lib/memrynote-url'
 import { trackRendererError } from '@/lib/telemetry-diagnostics'
@@ -19,6 +20,9 @@ import { StartFreshPanel, StartFreshTrigger } from '@/components/sync/start-fres
 import { LinkingCodeEntry } from '@/components/sync/linking-code-entry'
 import { LinkingPending } from '@/components/sync/linking-pending'
 import { VaultPickerStep } from '@/components/sync/vault-picker-step'
+import { commands } from '../../../../generated/bindings'
+
+const log = createLogger('SetupWizard')
 
 const MEMRY_ICON_SRC = new URL('../../../../../src-tauri/icons/icon.png', import.meta.url).href
 const MEMRY_PRICING_URL = memrynoteUrl('/pricing', 'setup_wizard')
@@ -213,7 +217,9 @@ export function SetupWizard({
     confirmRecoveryPhrase()
       .then(() => {
         setIsLoading(false)
-        void navigator.clipboard.writeText('')
+        commands
+          .clipboardClearSensitive()
+          .catch((error: unknown) => log.warn('the recovery phrase was not cleared', error))
       })
       .catch((err: unknown) => {
         setIsLoading(false)

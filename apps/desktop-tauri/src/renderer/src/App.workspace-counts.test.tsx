@@ -214,7 +214,7 @@ vi.mock('@/features/tasks/use-task-ui-store', () => ({
 }))
 
 vi.mock('@/contexts/tabs', () => ({
-  TabProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+  SavedSettingsTabProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
   useTabs: () => ({ openTab }),
   useTabActions: () => tabActions,
   useActiveTab: () => ({ type: 'inbox' })

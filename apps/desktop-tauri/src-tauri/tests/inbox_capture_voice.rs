@@ -19,10 +19,10 @@ use tauri::webview::InvokeRequest;
 use crate::inbox::{Fixture, opened};
 use crate::support::LOCAL_ORIGIN;
 
-const WAV: &[u8] = b"RIFF\x24\0\0\0WAVEfmt ";
+pub(crate) const WAV: &[u8] = b"RIFF\x24\0\0\0WAVEfmt ";
 
 /// The fixture with the job queue's entry point and no runner, so a queued job stays queued.
-fn with_jobs() -> Fixture {
+pub(crate) fn with_jobs() -> Fixture {
     let f = opened();
     let app = f.mocked.webview.app_handle().clone();
     let store = app.state::<Arc<DeviceIdentityStore>>().inner().clone();
@@ -33,7 +33,7 @@ fn with_jobs() -> Fixture {
 }
 
 /// `inboxService.captureVoice`: the recording as the raw body, the rest as the metadata header.
-fn capture(f: &Fixture, audio: &[u8], meta: Value) -> Result<Value, Value> {
+pub(crate) fn capture(f: &Fixture, audio: &[u8], meta: Value) -> Result<Value, Value> {
     let mut headers = tauri::http::HeaderMap::new();
     headers.insert(binary::META_HEADER, meta.to_string().parse().unwrap());
     get_ipc_response(
@@ -139,4 +139,26 @@ fn a_refused_voice_capture_writes_nothing() {
     );
     assert!(!f.mocked.vault.join("attachments/inbox").exists());
     assert!(f.heard().is_empty());
+}
+
+/// `storeInboxAttachment`'s size limit, checked on the borrowed body before it is copied, so it
+/// answers before the vault is even asked for: with no vault open the refusal is the same.
+#[test]
+fn an_oversized_recording_is_refused_and_writes_nothing() {
+    let f = with_jobs();
+    let oversize = vec![0u8; 51 * 1024 * 1024];
+    let too_large = json!({
+        "success": false,
+        "item": null,
+        "error": "File too large: 51MB exceeds limit of 50MB"
+    });
+    let meta = json!({ "duration": 1, "format": "wav" });
+    assert_eq!(capture(&f, &oversize, meta.clone()).unwrap(), too_large);
+    assert!(!f.mocked.vault.join("attachments/inbox").exists());
+    assert!(f.heard().is_empty());
+    assert_eq!(f.list(json!({}))["total"], 0);
+
+    f.mocked.session().close();
+    assert_eq!(capture(&f, &oversize, meta).unwrap(), too_large);
+    assert!(!f.mocked.vault.join("attachments/inbox").exists());
 }

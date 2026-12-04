@@ -203,7 +203,7 @@ Use the source workflow if you are contributing or testing local changes.
 ### Prerequisites
 
 - Node.js 24.x, using the version pinned by `.nvmrc`
-- pnpm 10.30+
+- pnpm 11.5.2, the version `packageManager` pins in the root `package.json`
 - Git
 - The Rust toolchain and the platform libraries listed in
   [Desktop app prerequisites](/contribute/desktop-tauri#prerequisites)

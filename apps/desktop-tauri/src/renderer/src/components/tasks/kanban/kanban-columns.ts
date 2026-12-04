@@ -1,5 +1,7 @@
+import { getI18n } from 'react-i18next'
+
 import { priorityConfig, type Task, type Priority } from '@/data/task-model'
-import type { Project, SortField, StatusType } from '@/data/tasks-data'
+import { tasksT, type Project, type SortField, type StatusType } from '@/data/tasks-data'
 import { groupByPriority, groupByDueDate } from '@/lib/task-grouping'
 
 export interface KanbanColumnDef {
@@ -18,28 +20,59 @@ export interface ColumnConfig {
   tasksByColumn: Map<string, Task[]>
 }
 
+// Titles are getters so they follow the active locale at read time, as in
+// data/tasks-data.ts; the English fallbacks cover reads before i18n boots.
 const CANONICAL_COLUMNS: KanbanColumnDef[] = [
-  { id: 'todo', title: 'To Do', statusType: 'todo' },
-  { id: 'in_progress', title: 'In Progress', statusType: 'in_progress' },
-  { id: 'done', title: 'Done', statusType: 'done' }
+  {
+    id: 'todo',
+    statusType: 'todo',
+    get title() {
+      return tasksT()?.('statusLabels.todo') ?? 'To Do'
+    }
+  },
+  {
+    id: 'in_progress',
+    statusType: 'in_progress',
+    get title() {
+      return tasksT()?.('statusLabels.inProgress') ?? 'In Progress'
+    }
+  },
+  {
+    id: 'done',
+    statusType: 'done',
+    get title() {
+      return tasksT()?.('statusLabels.done') ?? 'Done'
+    }
+  }
 ]
 
 const PRIORITY_COLUMN_ORDER: Priority[] = ['urgent', 'high', 'medium', 'low', 'none']
-const PRIORITY_COLUMN_LABELS: Record<Priority, string> = {
-  urgent: 'Urgent',
-  high: 'High',
-  medium: 'Medium',
-  low: 'Low',
-  none: 'No Priority'
-}
 
-const DUE_DATE_COLUMNS: { key: string; title: string; color?: string }[] = [
-  { key: 'overdue', title: 'Overdue', color: '#ef4444' },
-  { key: 'today', title: 'Today', color: '#E5993E' },
-  { key: 'tomorrow', title: 'Tomorrow', color: '#3B82F6' },
-  { key: 'upcoming', title: 'This Week', color: '#50505A' },
-  { key: 'later', title: 'Later' },
-  { key: 'noDueDate', title: 'No Due Date', color: '#50505A' }
+const calendarT = () => getI18n()?.getFixedT(null, 'calendar') ?? null
+
+const DUE_DATE_COLUMNS: { key: string; title: () => string; color?: string }[] = [
+  {
+    key: 'overdue',
+    title: () => tasksT()?.('filters.dueDate.overdue') ?? 'Overdue',
+    color: '#ef4444'
+  },
+  { key: 'today', title: () => tasksT()?.('filters.dueDate.today') ?? 'Today', color: '#E5993E' },
+  {
+    key: 'tomorrow',
+    title: () => tasksT()?.('filters.dueDate.tomorrow') ?? 'Tomorrow',
+    color: '#3B82F6'
+  },
+  {
+    key: 'upcoming',
+    title: () => tasksT()?.('filters.dueDate.thisWeek') ?? 'This week',
+    color: '#50505A'
+  },
+  { key: 'later', title: () => calendarT()?.('task-popover.later') ?? 'Later' },
+  {
+    key: 'noDueDate',
+    title: () => tasksT()?.('filters.dueDate.none') ?? 'No due date',
+    color: '#50505A'
+  }
 ]
 
 const getStatusTypeForTask = (task: Task, projects: Project[]): StatusType => {
@@ -111,7 +144,9 @@ export const buildColumnConfig = (
     const groups = groupByPriority(tasks)
     const allColumns: KanbanColumnDef[] = PRIORITY_COLUMN_ORDER.map((p) => ({
       id: `priority-${p}`,
-      title: PRIORITY_COLUMN_LABELS[p],
+      get title() {
+        return priorityConfig[p].label ?? p
+      },
       statusType: 'custom' as const,
       color: priorityConfig[p].color ?? undefined
     }))
@@ -147,7 +182,9 @@ export const buildColumnConfig = (
     const groupMap = new Map(groups.map((g) => [g.key, g.tasks]))
     const columns: KanbanColumnDef[] = DUE_DATE_COLUMNS.map((c) => ({
       id: `due-${c.key}`,
-      title: c.title,
+      get title() {
+        return c.title()
+      },
       statusType: 'custom' as const,
       color: c.color
     }))
