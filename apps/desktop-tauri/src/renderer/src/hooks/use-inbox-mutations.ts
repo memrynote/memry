@@ -291,8 +291,16 @@ export function useBulkArchiveInboxItems(): UseMutationResult<
   const queryClient = useQueryClient()
 
   return useMutation({
-    mutationFn: (input: BulkArchiveInput) => inboxService.bulkArchive(input),
-    onSuccess: (_, { itemIds }) => {
+    mutationFn: async (input: BulkArchiveInput) => {
+      const result = await inboxService.bulkArchive(input)
+      // inbox_bulk_archive resolves a partial failure instead of rejecting; reject so the
+      // caller restores the rows, and the archived ones leave on the refetch below.
+      if (!result.success) {
+        throw new Error(result.errors[0]?.error ?? 'Bulk archive failed')
+      }
+      return result
+    },
+    onSettled: (_data, _error, { itemIds }) => {
       itemIds.forEach((id) => {
         queryClient.removeQueries({ queryKey: inboxKeys.item(id) })
       })

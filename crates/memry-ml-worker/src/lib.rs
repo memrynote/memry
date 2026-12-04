@@ -29,6 +29,7 @@ pub use op::{
     ModelGroup, OpError, Request, Response,
 };
 pub use pdf_client::{PdfDocument, RenderedPage};
+pub use priority::BackgroundDeadline;
 pub use supervisor::{
     Clock, ExitObserver, ExitPhase, Lease, Limits, Supervisor, SystemClock, WorkerError,
 };

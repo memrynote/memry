@@ -33,6 +33,7 @@ import {
   type CalendarSourceRecord,
   type IcsCalendarMutationResponse
 } from '@/services/calendar-service'
+import { onSyncedRecords } from '@/services/sync-service'
 import { isHour12 } from '@/lib/time-format'
 
 /** The file extension, shown as-is in every language. */
@@ -84,15 +85,26 @@ export function IcsCalendarSubscriptions(): React.JSX.Element {
     queryFn: () => calendarService.listSources({ provider: ICS_CALENDAR_PROVIDER })
   })
 
-  // Background refreshes rewrite each row's status; keep the list current.
-  useEffect(
-    () =>
-      onCalendarChanged((event) => {
-        if (event.entityType !== 'calendar_source') return
-        void queryClient.invalidateQueries({ queryKey: ICS_SOURCES_QUERY_KEY })
-      }),
-    [queryClient]
-  )
+  // Background refreshes rewrite each row's status, and another device can add, rename or
+  // remove a subscription; keep the list current. Main sends a pulled source only in the
+  // synced page, never as `calendar:changed`, so that page is heard too.
+  useEffect(() => {
+    const invalidateSources = (): void => {
+      void queryClient.invalidateQueries({ queryKey: ICS_SOURCES_QUERY_KEY })
+    }
+    const unsubscribeCalendar = onCalendarChanged((event) => {
+      if (event.entityType === 'calendar_source') invalidateSources()
+    })
+    const unsubscribeSynced = onSyncedRecords(
+      ['calendar_source'],
+      invalidateSources,
+      invalidateSources
+    )
+    return () => {
+      unsubscribeCalendar()
+      unsubscribeSynced()
+    }
+  }, [queryClient])
 
   const invalidate = async (): Promise<void> => {
     await Promise.all([

@@ -1,5 +1,5 @@
 //! The rows the graph reads, each a single statement over the owner's table: `notes`,
-//! `journal_entries`, `note_tags`, `tasks` and `projects` in data.db, `note_stats`,
+//! `journal_entries`, `note_tags`, `tasks`, `task_links` and `projects` in data.db, `note_stats`,
 //! `note_links`, `property_refs` and `portal_refs` in index.db. A read takes [`Among::All`]
 //! for the whole-vault graph or a JSON id list for the local traversal, which `json_each`
 //! expands, so a frontier of any size is one statement and no bound-parameter ceiling applies.
@@ -168,19 +168,18 @@ pub(super) fn projects(
     })
 }
 
-/// `(task id, note id)` for each note a live task links (`tasks.linked_note_ids`, Electron's
-/// `task_notes`), once per pair, for the tasks among the ids. A list that is not a JSON array
-/// links nothing.
+/// `(task id, note id)` for each note a live task links (Electron's `task_notes`), once per
+/// pair, whose `column` (`task_id` or `target_id`) is among the ids. Reads `task_links`, which
+/// the triggers on `tasks` keep to the live tasks' `linked_note_ids`, so a ring seeks by task
+/// or by note instead of parsing every task's list.
 pub(super) fn task_notes(
     data: &Connection,
+    column: &str,
     among: Among<'_>,
 ) -> Result<Vec<(String, String)>, StorageError> {
     let sql = format!(
-        "SELECT DISTINCT t.id, j.value FROM tasks t, json_each(\
-           CASE WHEN json_valid(t.linked_note_ids) AND json_type(t.linked_note_ids) = 'array' \
-           THEN t.linked_note_ids ELSE '[]' END) j \
-         WHERE t.deleted_at IS NULL AND j.type = 'text'{}",
-        filter("t.id", among)
+        "SELECT task_id, target_id FROM task_links WHERE target_type = 'note'{}",
+        filter(column, among)
     );
     collect(data, &sql, among, |row| Ok((row.get(0)?, row.get(1)?)))
 }

@@ -24,7 +24,7 @@ native-transport = []
 e2e = []
 # The markdown converter (`src/markdown`), the Rust port of the Electron one.
 # Desktop turns it on; the iOS build keeps it off and links none of it.
-markdown = ["dep:html5ever", "dep:markup5ever", "dep:regex", "dep:url", "dep:uuid"]
+markdown = ["dep:html5ever", "dep:markup5ever", "dep:regex", "dep:uuid"]
 # Vector tables in index.db (`src/storage/vec.rs`), Electron's `sqlite-vec`. Desktop
 # turns it on; the iOS build keeps it off and has no vector search. Note vectors embed the
 # text read out of files (`domain::file_text`), which is desktop's, so it needs `markdown`.
@@ -81,13 +81,15 @@ markup5ever = { version = "0.40", optional = true }
 # ASCII classes (`(?-u:\\w)`) where the JS pattern is ASCII, and spell JS `\\s`
 # out.
 regex = { version = "1.13", optional = true }
-# WHATWG URL parsing for `shared::youtube` (JS `new URL`): hostnames go through IDNA
-# and percent-decoding there, which a hand-written parser would only approximate.
+# WHATWG URL parsing for `shared::youtube` and subscribed-calendar links
+# (`domain::calendar_items::ics_url`, desktop's `normalizeIcsUrl`), both JS `new URL`:
+# hostnames go through IDNA and percent-decoding there, which a hand-written parser
+# would only approximate. Not optional: the iOS build subscribes to calendar links too.
 # Pinned exactly: `bn/dom_parser/rules/url.rs` reproduces whatwg-url 15.1 (jsdom 27.4) on top
 # of this crate, and a new release can move a byte of the serialisation. A bump
 # needs `markdown_bn_parse_vectors` (the `url-reflect/*` cases) and the nightly
 # differential rerun first.
-url = { version = "=2.5.8", optional = true }
+url = "=2.5.8"
 # Pinned with `=`: the 2.0 release candidates change API between candidates.
 # No `download-binaries`, which would fetch a different ONNX Runtime from
 # pyke's CDN; the archive pinned in onnxruntime.lock is linked instead.
