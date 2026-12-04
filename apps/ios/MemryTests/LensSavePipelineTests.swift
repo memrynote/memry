@@ -278,7 +278,9 @@ struct LensSavePipelineTests {
         #expect(filler.uploads.withLock { $0 }.map(\.noteId) == [dayId])
         let blocks = try #require(try vault.vault.notes().blocks(id: dayId))
         #expect(blocks.map(\.kind) == ["file", "paragraph", "paragraph"])
-        #expect(blocks[0].props.first { $0.name == "url" }?.value.hasPrefix("attachments/\(dayId)/") == true)
+        let url = try #require(blocks[0].props.first { $0.name == "url" }?.value)
+        #expect(url.wholeMatch(of: /attachments\/[^\/]+\/[0-9a-z]{6}-scan\.pdf/) != nil && url.contains(dayId))
+        #expect(blocks[0].props.first { $0.name == "name" }?.value == "scan.pdf")
         #expect(vault.store.cachedDay("2099-06-18")?.id == dayId)
         #expect(receipt.targetId == "2099-06-18" && syncs == 1 && reindexes == 1)
     }

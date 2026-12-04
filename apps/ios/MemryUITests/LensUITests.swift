@@ -57,8 +57,8 @@ final class LensUITests: XCTestCase {
 
         openFromToast()
         XCTAssertTrue(notePage(title).waitForExistence(timeout: 15), "View did not open the new note")
-        let pdf = scanPDF
-        XCTAssertTrue(pdf.waitForExistence(timeout: 15), "the note shows no PDF")
+        let pdf = scanPDF(named: "\(run) lens pdf.pdf")
+        XCTAssertTrue(pdf.waitForExistence(timeout: 15), "the note shows no PDF named for its title")
         app.buttons["BackButton"].firstMatch.tap()
 
         tap("search.open")
@@ -125,8 +125,8 @@ final class LensUITests: XCTestCase {
         tap("lens.mode.documentAndText")
         save()
 
-        let pdf = scanPDF
-        XCTAssertTrue(pdf.waitForExistence(timeout: 15), "the note shows no PDF")
+        let pdf = scanPDF(named: "Scan ")
+        XCTAssertTrue(pdf.waitForExistence(timeout: 15), "the note shows no PDF named Scan <date>")
         let text = app.textViews.matching(NSPredicate(
             format: "identifier BEGINSWITH 'note.block.' AND value CONTAINS %@", token
         )).firstMatch
@@ -271,9 +271,13 @@ final class LensUITests: XCTestCase {
         XCTAssertTrue(block.waitForExistence(timeout: 10))
     }
 
-    /// A saved scan's "Open <prefix>-scan-<time>.pdf" button under its preview.
-    private var scanPDF: XCUIElement {
-        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Open ' AND label CONTAINS '-scan-'")).firstMatch
+    /// A saved scan's "Open <name>" button under its preview: the new note's
+    /// title or `Scan <date> at <time>.pdf`, never the stored `<prefix>-` name.
+    private func scanPDF(named name: String) -> XCUIElement {
+        app.buttons.matching(NSPredicate(
+            format: "label BEGINSWITH 'Open ' AND label CONTAINS %@ AND NOT (label MATCHES %@)",
+            name, "Open [0-9a-z]{6}-.*"
+        )).firstMatch
     }
 
     private func notePage(_ title: String) -> XCUIElement {
