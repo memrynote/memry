@@ -55,6 +55,49 @@ describe('DownloadVaultDialog', () => {
     expect(await screen.findByText('/picked/parent/beta')).toBeInTheDocument()
   })
 
+  it('joins the folder name of a Windows suggested path to the picked parent', async () => {
+    render(
+      <DownloadVaultDialog
+        vault={{ ...vault, suggestedPath: 'C:\\Users\\a\\Vault' }}
+        onClose={vi.fn()}
+      />
+    )
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'phaseF.componentsVaultSwitcher.changeLocation' })
+    )
+
+    expect(await screen.findByText('/picked/parent/Vault')).toBeInTheDocument()
+  })
+
+  it('joins a Windows picked parent and the folder name with a backslash', async () => {
+    linking.pickVaultFolder = vi.fn().mockResolvedValue({ path: 'D:\\Picked' })
+    render(
+      <DownloadVaultDialog
+        vault={{ ...vault, suggestedPath: 'C:\\Users\\a\\Vault' }}
+        onClose={vi.fn()}
+      />
+    )
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'phaseF.componentsVaultSwitcher.changeLocation' })
+    )
+
+    expect(await screen.findByText('D:\\Picked\\Vault')).toBeInTheDocument()
+  })
+
+  it('falls back to the vault id when the suggested path ends in a separator', async () => {
+    render(
+      <DownloadVaultDialog vault={{ ...vault, suggestedPath: '/home/user/' }} onClose={vi.fn()} />
+    )
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'phaseF.componentsVaultSwitcher.changeLocation' })
+    )
+
+    expect(await screen.findByText('/picked/parent/uuid-b')).toBeInTheDocument()
+  })
+
   it('downloads with the default location and closes on success', async () => {
     const onClose = vi.fn()
     render(<DownloadVaultDialog vault={vault} onClose={onClose} />)

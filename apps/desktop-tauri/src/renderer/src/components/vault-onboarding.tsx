@@ -215,7 +215,10 @@ function RecentVaultSidebar({
                 <span className="font-heading font-medium text-foreground text-[13px] leading-4 truncate">
                   {vault.name}
                 </span>
-                <span className="text-text-tertiary text-[11px] leading-[14px] truncate">
+                <span
+                  dir="ltr"
+                  className="text-text-tertiary text-[11px] leading-[14px] truncate rtl:text-end"
+                >
                   {vault.path}
                 </span>
               </span>

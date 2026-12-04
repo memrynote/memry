@@ -4,13 +4,15 @@
  * Tests for InboxList components with card display for all item types.
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { InboxListSection, InboxListItem, ItemThumbnail, TypeIcon } from './inbox-list'
 import { getInboxItemPreview } from './inbox-list-utils'
 import type { InboxItemListItem, InboxItemType } from '@/types'
+import { FALLBACK_LOCALE } from '@memry/i18n/shared'
+import { setActiveLocale } from '@/lib/active-locale'
 
 vi.mock('@/components/ui/tooltip', () => ({
   Tooltip: ({ children }: { children: ReactNode }) => <>{children}</>,
@@ -614,6 +616,22 @@ describe('InboxListItem - rename', () => {
     renderWithContext(createInboxItem('image', { title: 'Whiteboard' }))
 
     expect(screen.queryByRole('button', { name: 'Rename' })).not.toBeInTheDocument()
+  })
+})
+
+describe('InboxListItem - snooze pill', () => {
+  afterEach(() => {
+    setActiveLocale(FALLBACK_LOCALE)
+  })
+
+  it('formats the snoozed-until date in the active locale', () => {
+    setActiveLocale('tr')
+    const snoozedUntil = new Date(2030, 9, 5, 9, 0)
+    renderWithContext(createInboxItem('link', { snoozedUntil }))
+
+    const trDate = snoozedUntil.toLocaleDateString('tr', { month: 'short', day: 'numeric' })
+    expect(trDate).not.toContain('Oct')
+    expect(screen.getByText(new RegExp(trDate))).toBeInTheDocument()
   })
 })
 

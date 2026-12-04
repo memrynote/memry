@@ -88,10 +88,16 @@ export const SortableSubtaskRow = ({
       return
     }
     if (hasChildren && onToggleExpand) {
-      if (e.key === 'ArrowRight' && !isExpanded) {
+      // The arrows are spatial: nesting indents toward the inline end, so the
+      // key toward the inline end expands. In RTL that is ArrowLeft.
+      const rtl = getComputedStyle(e.currentTarget).direction === 'rtl'
+      const [expandKey, collapseKey] = rtl
+        ? ['ArrowLeft', 'ArrowRight']
+        : ['ArrowRight', 'ArrowLeft']
+      if (e.key === expandKey && !isExpanded) {
         e.preventDefault()
         onToggleExpand(subtask.id)
-      } else if (e.key === 'ArrowLeft' && isExpanded) {
+      } else if (e.key === collapseKey && isExpanded) {
         e.preventDefault()
         onToggleExpand(subtask.id)
       }

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { scrollBehavior } from './scroll-behavior'
+import { prefersReducedMotion, scrollBehavior } from './scroll-behavior'
 
 let osReducedMotion = false
 
@@ -29,5 +29,21 @@ describe('scrollBehavior', () => {
   it("jumps under the app's Reduce motion setting with the OS preference off", () => {
     document.documentElement.setAttribute('data-reduce-motion', 'on')
     expect(scrollBehavior()).toBe('auto')
+  })
+})
+
+describe('prefersReducedMotion', () => {
+  it('is off when neither the OS nor the app reduces motion', () => {
+    expect(prefersReducedMotion()).toBe(false)
+  })
+
+  it('follows the OS reduced-motion preference', () => {
+    osReducedMotion = true
+    expect(prefersReducedMotion()).toBe(true)
+  })
+
+  it("follows the app's Reduce motion setting with the OS preference off", () => {
+    document.documentElement.setAttribute('data-reduce-motion', 'on')
+    expect(prefersReducedMotion()).toBe(true)
   })
 })

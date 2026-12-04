@@ -13940,6 +13940,13 @@ public protocol VaultCalendarProtocol: AnyObject, Sendable {
     func updateEvent(id: String, changes: CalendarEventChanges) throws  -> CalendarEventRecord
     
     /**
+     * Merges `object`, the server's copy of the item's bound object, into the item
+     * ([`caldav_bound::merge_remote`]). Answers the item's queue stamp afterwards: the retry's
+     * `push_done` takes it, since the merge itself queued the item again.
+     */
+    func caldavMergeConflict(sourceType: String, sourceId: String, object: CalendarCaldavObject, zones: CalendarFeedZones) throws  -> Int64?
+    
+    /**
      * A CalDAV pull applied: changed objects, removed hrefs, whether the
      * listing was the whole window, the next cursor (`sync-token:…` /
      * `ctag:…`).
@@ -14288,6 +14295,24 @@ open func updateEvent(id: String, changes: CalendarEventChanges)throws  -> Calen
             self.uniffiCloneHandle(),
         FfiConverterString.lower(id),
         FfiConverterTypeCalendarEventChanges_lower(changes),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Merges `object`, the server's copy of the item's bound object, into the item
+     * ([`caldav_bound::merge_remote`]). Answers the item's queue stamp afterwards: the retry's
+     * `push_done` takes it, since the merge itself queued the item again.
+     */
+open func caldavMergeConflict(sourceType: String, sourceId: String, object: CalendarCaldavObject, zones: CalendarFeedZones)throws  -> Int64?  {
+    return try  FfiConverterOptionInt64.lift(try rustCallWithError(FfiConverterTypeStorageError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_vaultcalendar_caldav_merge_conflict(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(sourceType),
+        FfiConverterString.lower(sourceId),
+        FfiConverterTypeCalendarCaldavObject_lower(object),
+        FfiConverterTypeCalendarFeedZones_lower(zones),uniffiCallStatus
     )
 })
 }
@@ -41675,6 +41700,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_method_vaultcalendar_update_event() != 54205) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_vaultcalendar_caldav_merge_conflict() != 52530) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_method_vaultcalendar_caldav_apply_pull() != 4511) {

@@ -179,12 +179,10 @@ extension CalendarStore {
                 case "none":
                     try await CoreExecutor.shared.run { try core.pushSkip(sourceType: item.sourceType, sourceId: item.sourceId) }
                 case "upsert":
-                    let written = try await upsert(plan)
-                    try await CoreExecutor.shared.run {
-                        try core.pushDone(
-                            sourceType: item.sourceType, sourceId: item.sourceId, queuedAt: item.queuedAt, provider: plan.provider,
-                            calendarId: plan.calendarId, remoteEventId: written.id, etag: written.etag, body: plan.body, zones: zones
-                        )
+                    do {
+                        try await pushUpsert(item, plan, zones: zones)
+                    } catch CalDAVError.code("conflict") where plan.provider == "caldav" && plan.ifMatch != nil {
+                        try await mergeAndRetry(item, plan, held: held, zones: zones)
                     }
                 case "delete", "exclude":
                     if plan.action == "exclude" { _ = try await upsert(plan) } else { try await delete(plan) }
@@ -207,6 +205,38 @@ extension CalendarStore {
         return try await CoreExecutor.shared.run {
             try core.pushPlan(sourceType: item.sourceType, sourceId: item.sourceId, held: held, zones: zones, base: base)
         }
+    }
+
+    private func pushUpsert(_ item: CalendarPushItem, _ plan: CalendarPushPlan, zones: CalendarFeedZones) async throws {
+        let core = core
+        let written = try await upsert(plan)
+        try await CoreExecutor.shared.run {
+            try core.pushDone(
+                sourceType: item.sourceType, sourceId: item.sourceId, queuedAt: item.queuedAt, provider: plan.provider,
+                calendarId: plan.calendarId, remoteEventId: written.id, etag: written.etag, body: plan.body, zones: zones
+            )
+        }
+    }
+
+    /// A CalDAV update the server refused with 412: what it holds now merges
+    /// into the item and the update goes once more with the fresh ETag, as
+    /// desktop's drain does (`caldav_conflict.rs`). The merge queues the item
+    /// again, so `pushDone` takes the stamp it answers. A second 412 throws
+    /// and the item stays queued for the next drain.
+    private func mergeAndRetry(_ item: CalendarPushItem, _ plan: CalendarPushPlan, held: [String], zones: CalendarFeedZones) async throws {
+        let core = core
+        guard let fresh = try await fetchObject(plan) else { return }
+        let objectZones = CalendarFeedFetcher.zones(for: fresh.data, now: clock())
+        let stamp = try await CoreExecutor.shared.run {
+            try core.caldavMergeConflict(sourceType: item.sourceType, sourceId: item.sourceId, object: fresh, zones: objectZones)
+        }
+        let merged = CalendarPushItem(sourceType: item.sourceType, sourceId: item.sourceId, attempts: item.attempts, queuedAt: stamp ?? item.queuedAt)
+        guard let retry = try await self.plan(for: merged, held: held, zones: zones, base: fresh),
+              retry.action == "upsert", retry.ifMatch != nil else {
+            try await CoreExecutor.shared.run { try core.pushSkip(sourceType: item.sourceType, sourceId: item.sourceId) }
+            return
+        }
+        try await pushUpsert(merged, retry, zones: zones)
     }
 
     private func fetchObject(_ plan: CalendarPushPlan) async throws -> CalendarCaldavObject? {
