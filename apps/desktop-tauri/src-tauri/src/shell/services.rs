@@ -28,7 +28,7 @@ use memry_desktop::registry::AppConfig;
 use memry_desktop::seams::secure_store::{DeviceIdentityStore, KeyringStore};
 use memry_desktop::seams::tls::{PinFailure, PinFailureReason, PinFailureSink};
 use memry_desktop::seams::transport::{NoRedirectTransport, SyncTransport, app_transports};
-use memry_desktop::session::Session;
+use memry_desktop::session::{OpenVault, Session};
 use memry_desktop::settings::SettingsService;
 use memry_desktop::startup_values;
 use memry_desktop::telemetry::crash::{ALIVE_INTERVAL_MS, CrashMarker};
@@ -430,9 +430,9 @@ pub fn set_vault_root(app: &AppHandle<Wry>, root: Option<String>) {
 /// config cache when none is open) and the live locale.
 pub fn startup_state(app: &AppHandle<Wry>) -> StartupState {
     let config = app.state::<Arc<AppConfig>>().inner().clone();
+    let vault = app.state::<Session>().current();
     let general = app.try_state::<SettingsService>().and_then(|settings| {
-        let vault = app.state::<Session>().current()?;
-        match settings.read_group(Some(&vault), "general") {
+        match settings.read_group(Some(vault.as_ref()?), "general") {
             Ok(read) => Some(read.value),
             // The first paint uses the cached startup values; the error reaches the renderer on
             // its own settings read, with its code (`device_identity_missing` and the others).
@@ -458,7 +458,7 @@ pub fn startup_state(app: &AppHandle<Wry>) -> StartupState {
             .and_then(Value::as_str)
             .map(str::to_owned),
         direction: locale::direction(locale).to_owned(),
-        startup_vault: app.state::<crate::shell::vault_boot::StartupVault>().get(),
+        startup_vault: launch_vault(vault.as_ref()),
         suppress_onboarding: cfg!(feature = "e2e")
             && app
                 .state::<LaunchEnv>()
@@ -466,6 +466,13 @@ pub fn startup_state(app: &AppHandle<Wry>) -> StartupState {
                 .is_some_and(|v| !v.is_empty()),
         ..StartupState::default()
     }
+}
+
+/// The vault a main window built now shows: the open one, so a macOS Dock reopen after the user
+/// left the launch picker for a vault gets the app window, not the picker
+/// (`apps/desktop/src/main/vault/index.ts:1430-1435`, `index.ts:777`). `None` builds the picker.
+pub fn launch_vault(open: Option<&OpenVault>) -> Option<String> {
+    open.map(|vault| vault.path.to_string_lossy().into_owned())
 }
 
 /// Tracks focus for the heartbeat and reports `app_backgrounded` when focus leaves. Called by
