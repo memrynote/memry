@@ -53,8 +53,10 @@ struct NoteCoverSection: View {
     /// The band's tone and size, which the status bar over it follows (#6676).
     @State private var tone: NoteCoverToneSample?
     @State private var bandSize: CGSize = .zero
-    @State private var statusBarHeight: CGFloat = 0
+    /// `nil` until a window answers, which none may at cold launch or restore.
+    @State private var statusBarHeight: CGFloat?
     @State private var underStatusBar = true
+    @State private var scrolled: CGFloat = 0
     @Environment(\.notesPaneCover) private var paneCover
     /// This page's claim on its edge in the pane (#6682).
     @State private var paneOwner = NotesPaneCover.Owner()
@@ -70,17 +72,15 @@ struct NoteCoverSection: View {
                 filler: filler,
                 reachability: reachability,
                 topBleed: topBleed,
+                toneBand: bandSize,
                 reportTone: { tone = $0 }
             )
             // The band's one geometry reader: everything that follows the
             // band reads its frame through `follow(_:)`.
-            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
-                follow(NoteCoverBandFrame(
-                    size: frame.size,
-                    maxY: frame.maxY,
-                    statusBarHeight: PresentingWindow.resolve()?.safeAreaInsets.top ?? 0
-                ))
-            }
+            .onGeometryChange(for: NoteCoverBandFrame.self) { proxy in
+                NoteCoverBandFrame(frame: proxy.frame(in: .global), statusBarHeight: statusBarHeight ?? 0,
+                                   tracksBottom: paneCover != nil)
+            } action: { follow($0) }
             .toolbarColorScheme(statusBarScheme, for: .navigationBar)
             .tracksPaneCover(noteId: noteId, owner: paneOwner)
             .overlay(alignment: .bottomLeading) { credit(for: cover) }
@@ -115,19 +115,27 @@ struct NoteCoverSection: View {
     }
 
     /// Takes the band's measured frame. State changes only when the band
-    /// resizes or crosses the bar, not on every scrolled point; the split
-    /// pane's focus accent rides every point of the bottom edge (#6682).
+    /// resizes, crosses the bar or scrolls a row, not on every scrolled
+    /// point; the split pane's focus accent rides every point of the bottom
+    /// edge (#6682).
     private func follow(_ band: NoteCoverBandFrame) {
-        paneCover?.place(band.maxY, header: header, for: noteId, owner: paneOwner)
-        if band.statusBarHeight != statusBarHeight { statusBarHeight = band.statusBarHeight }
-        if band.size != bandSize { bandSize = band.size }
+        if let bottom = band.bottom { paneCover?.place(bottom, header: header, for: noteId, owner: paneOwner) }
+        if band.size != bandSize || statusBarHeight == nil {
+            bandSize = band.size
+            // Read once per size, since a rotation is what moves the bar, and
+            // until a window answers. The app has one scene.
+            statusBarHeight = PresentingWindow.resolve()?.safeAreaInsets.top
+        }
         if band.underStatusBar != underStatusBar { underStatusBar = band.underStatusBar }
+        if band.scrolled != scrolled { scrolled = band.scrolled }
     }
 
     /// The status bar that reads over the strip of the band under it.
     private var statusBarScheme: ColorScheme? {
         guard bandSize != .zero else { return nil }
-        let luminance = tone.map { $0.tone.luminance(strip: statusBarHeight, band: bandSize, focus: $0.focus) }
+        let luminance = tone.map {
+            $0.tone.luminance(strip: statusBarHeight ?? 0, scrolled: scrolled, band: bandSize, focus: $0.focus)
+        }
         return NoteCoverTone.statusBar(luminance: luminance, underStatusBar: underStatusBar, scheme: colorScheme)
     }
 
@@ -172,16 +180,6 @@ struct NoteCoverSection: View {
     }
 }
 
-/// The page's cover band as NoteCoverSection measures it, in global points.
-struct NoteCoverBandFrame: Equatable {
-    let size: CGSize
-    let maxY: CGFloat
-    /// The top safe-area inset of the band's window.
-    let statusBarHeight: CGFloat
-
-    var underStatusBar: Bool { maxY > statusBarHeight }
-}
-
 /// The band itself: a fixed-height strip, full width.
 struct NoteCoverBand: View {
     let cover: NoteCoverValue
@@ -195,6 +193,9 @@ struct NoteCoverBand: View {
     var topBleed: CGFloat = 0
     /// Replaces the band's height: a link card's thumbnail.
     var height: CGFloat?
+    /// The band's size as the page measures it, which crops a remote
+    /// picture's tone; `.zero` until measured.
+    var toneBand: CGSize = .zero
     /// Receives the tone under the band's top. Only the page passes it, so
     /// link cards and the reposition sheet never read their pictures (#6676).
     var reportTone: ((NoteCoverToneSample?) -> Void)?
@@ -224,11 +225,9 @@ struct NoteCoverBand: View {
                     AsyncImage(url: url) { phase in
                         if let image = phase.image {
                             image.resizable().scaledToFill()
-                                // Drawn at the tone's own 8×32, never full size.
-                                .task(id: url) {
-                                    await sampleTone(size: nil) {
-                                        ImageRenderer(content: image.resizable().frame(width: 8, height: 32)).uiImage
-                                    }
+                                // Only the crop the band shows, drawn small.
+                                .task(id: RemoteCrop(url: url, band: toneBand)) {
+                                    await sampleTone(size: nil) { NoteCoverTone.visibleCrop(of: image, band: toneBand) }
                                 }
                         } else {
                             seedWash
@@ -269,12 +268,21 @@ struct NoteCoverBand: View {
         )
     }
 
-    /// Off the main thread: drawing a full photo down takes a moment. Nothing
-    /// is drawn for a band that reports no tone.
+    /// Nothing is drawn for a band that reports no tone.
     private func sampleTone(size: CGSize?, of draw: () -> UIImage?) async {
         guard reportTone != nil, let image = draw() else { return }
-        let tone = await Task.detached(priority: .utility) { NoteCoverTone(image: image, size: size) }.value
-        pictureTone = tone
+        do {
+            let tone = try await NoteCoverTone.read(image, size: size)
+            // Checked again here, on the main actor after the hop back.
+            if !Task.isCancelled { pictureTone = tone }
+        } catch {
+            // Cancelled: the band shows another picture, whose tone stands.
+        }
+    }
+
+    private struct RemoteCrop: Equatable {
+        let url: URL
+        let band: CGSize
     }
 
     private var seedWash: some View {
