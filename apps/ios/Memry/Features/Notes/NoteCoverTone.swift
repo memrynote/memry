@@ -113,15 +113,23 @@ struct NoteCoverTone: Equatable, Sendable {
         return tone
     }
 
-    /// A remote picture as the band shows it: filled and centred, drawn
-    /// `rowCount` points tall at the band's aspect. AsyncImage keeps the
-    /// picture's size to itself, so the crop is drawn rather than computed,
-    /// and its rows span the band.
-    @MainActor
-    static func visibleCrop(of image: Image, band: CGSize) -> UIImage? {
+    /// The band's width over its height to a tenth, which keys a remote
+    /// picture's crop: a column resize redraws it once per tenth, not once
+    /// per point (#6703). `nil` until the band is measured.
+    static func cropAspect(of band: CGSize) -> CGFloat? {
         guard band.width > 0, band.height > 0 else { return nil }
+        return (band.width / band.height * 10).rounded() / 10
+    }
+
+    /// A remote picture as the band shows it: filled and centred, drawn
+    /// `rowCount` points tall at `aspect`, the band's `cropAspect`.
+    /// AsyncImage keeps the picture's size to itself, so the crop is drawn
+    /// rather than computed, and its rows span the band.
+    @MainActor
+    static func visibleCrop(of image: Image, aspect: CGFloat) -> UIImage? {
+        guard aspect > 0 else { return nil }
         let height = CGFloat(rowCount)
-        let width = max(1, (height * band.width / band.height).rounded())
+        let width = max(1, (height * aspect).rounded())
         let crop = image.resizable().scaledToFill().frame(width: width, height: height).clipped()
         return ImageRenderer(content: crop).uiImage
     }

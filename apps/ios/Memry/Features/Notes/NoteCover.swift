@@ -230,8 +230,11 @@ struct NoteCoverBand: View {
                         if let image = phase.image {
                             image.resizable().scaledToFill()
                                 // Only the crop the band shows, drawn small.
-                                .task(id: RemoteCrop(url: url, band: toneBand)) {
-                                    await sampleTone(size: nil) { NoteCoverTone.visibleCrop(of: image, band: toneBand) }
+                                .task(id: RemoteCrop(url: url, aspect: NoteCoverTone.cropAspect(of: toneBand))) {
+                                    await sampleTone(size: nil) {
+                                        NoteCoverTone.cropAspect(of: toneBand)
+                                            .flatMap { NoteCoverTone.visibleCrop(of: image, aspect: $0) }
+                                    }
                                 }
                         } else {
                             seedWash
@@ -268,7 +271,7 @@ struct NoteCoverBand: View {
                 guard await NoteCoverSource.reloadsAfterPass(
                     shown, provisional: held, ref: cover.ref, noteId: noteId, reader: reader
                 ), mine == generation else { return }
-                await load()
+                await load(keeping: shown)
             }
         }
     }
@@ -294,7 +297,7 @@ struct NoteCoverBand: View {
 
     private struct RemoteCrop: Equatable {
         let url: URL
-        let band: CGSize
+        let aspect: CGFloat?
     }
 
     private var seedWash: some View {
@@ -311,8 +314,9 @@ struct NoteCoverBand: View {
     }
 
     /// Resolves the picture, fetching its bytes once when they have not
-    /// arrived, then re-resolving so it appears in place (FR-045).
-    private func load() async {
+    /// arrived, then re-resolving so it appears in place (FR-045). A pass's
+    /// reload passes the picture it found as `shown`.
+    private func load(keeping shown: NoteCoverPicture? = nil) async {
         guard case let .image(ref) = cover.kind,
               let source = NoteCoverSource.of(ref, noteId: noteId)
         else { return }
@@ -320,35 +324,37 @@ struct NoteCoverBand: View {
         case let .remote(url):
             picture = .remote(url)
         case let .attachment(owners, url):
-            let mine = generation, next = await resolve(owners: owners, url: url, fetching: true)
-            if mine == generation { picture = next }
+            let mine = generation, read = await resolve(owners: owners, url: url, fetching: true)
+            guard mine == generation else { return }
+            (picture, provisional) = NoteCoverRead.settle(read, shown: shown, held: provisional)
         }
     }
 
+    /// `nil` when the binding could not be read.
     private func resolve(
         owners: [String], url: String, fetching: Bool, naming: Bool = true
-    ) async -> NoteCoverPicture {
-        let binding: BlockAttachment
+    ) async -> NoteCoverRead? {
+        let bound: NoteCoverBinding
         do {
-            let bound = try await NoteCoverSource.binding(owners: owners, url: url, reader: reader)
-            binding = bound.attachment
-            provisional = bound.provisional ? bound : nil
+            bound = try await NoteCoverSource.binding(owners: owners, url: url, reader: reader)
         } catch {
             Log.storage.error("a cover could not be resolved", .code(ErrorMapping.userFacing(error).code))
-            return .missing
+            return nil
         }
-        guard case let .bound(attachment) = binding else {
-            guard case .unknown = binding else { return .missing }
+        guard case let .bound(attachment) = bound.attachment else {
+            guard case .unknown = bound.attachment else { return NoteCoverRead(picture: .missing, binding: bound) }
             // A peer's cover binds only once its manifest names it, as a
             // block's does (#5675, #6679).
-            guard fetching, naming, let filler, await name(owners, with: filler) else { return .unbound }
+            guard fetching, naming, let filler, await name(owners, with: filler)
+            else { return NoteCoverRead(picture: .unbound, binding: bound) }
             return await resolve(owners: owners, url: url, fetching: true, naming: false)
         }
         if let path = attachment.intactPath {
             let file = AttachmentPaths.url(for: path).path(percentEncoded: false)
-            return UIImage(contentsOfFile: file).map(NoteCoverPicture.image) ?? .missing
+            let image = UIImage(contentsOfFile: file).map(NoteCoverPicture.image)
+            return NoteCoverRead(picture: image ?? .missing, binding: bound)
         }
-        guard fetching, let filler else { return .waiting }
+        guard fetching, let filler else { return NoteCoverRead(picture: .waiting, binding: bound) }
         do {
             let summary = try await filler.fetchAttachment(
                 attachmentId: attachment.attachmentId,
@@ -358,13 +364,14 @@ struct NoteCoverBand: View {
                 )
             )
             // Deferred offline: the wash stays.
-            guard summary.downloaded else { return .waiting }
+            guard summary.downloaded else { return NoteCoverRead(picture: .waiting, binding: bound) }
         } catch {
             let mapped = ErrorMapping.userFacing(error)
             Log.sync.error("a cover could not be fetched", .code(mapped.code))
             // A pass asks again only when waiting can fix it; opening the
             // note again asks for the rest.
-            return AttachmentFetchState.failed(mapped).asksOnSync ? .waiting : .missing
+            let asks = AttachmentFetchState.failed(mapped).asksOnSync
+            return NoteCoverRead(picture: asks ? .waiting : .missing, binding: bound)
         }
         return await resolve(owners: owners, url: url, fetching: false)
     }

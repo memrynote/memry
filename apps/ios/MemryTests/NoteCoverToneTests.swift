@@ -156,8 +156,18 @@ struct NoteCoverToneTests {
             context.fill(CGRect(x: 0, y: 400, width: 400, height: 400))
         }
         let band = CGSize(width: 400, height: 200)
-        let crop = try #require(NoteCoverTone.visibleCrop(of: Image(uiImage: tall), band: band))
+        let aspect = try #require(NoteCoverTone.cropAspect(of: band))
+        let crop = try #require(NoteCoverTone.visibleCrop(of: Image(uiImage: tall), aspect: aspect))
         let tone = try #require(NoteCoverTone(image: crop, size: nil))
         #expect(tone.luminance(strip: 62, scrolled: 0, band: band, focus: 0) > 0.9)
+    }
+
+    /// A column resize redraws the remote crop once per tenth of aspect, not
+    /// per point, and the settled band's tenth keys the last draw.
+    @Test func theRemoteCropIsKeyedOnTheBandsAspectToATenth() {
+        #expect(NoteCoverTone.cropAspect(of: CGSize(width: 700, height: 150)) == 4.7)
+        #expect(NoteCoverTone.cropAspect(of: CGSize(width: 703, height: 150)) == 4.7)
+        #expect(NoteCoverTone.cropAspect(of: CGSize(width: 720, height: 150)) == 4.8)
+        #expect(NoteCoverTone.cropAspect(of: .zero) == nil)
     }
 }
