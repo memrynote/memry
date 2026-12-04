@@ -35,6 +35,11 @@ use crate::vault::paths::{is_js_space, open_vault_file, safe_join, sanitize_file
 /// Excalidraw's own library format, so the file opens in excalidraw.com too.
 pub const CANVAS_LIBRARY_FILE: &str = "library.excalidrawlib";
 
+/// The largest canvas document read: V8's string length limit (`0x1fffffe8`), past which
+/// Electron's `readFileSync(path, 'utf8')` throws too. A larger file under `canvases/` is
+/// refused as unreadable, not read whole into memory at vault open.
+pub const MAX_CANVAS_FILE_BYTES: u64 = 536_870_888;
+
 /// A stored path names a place outside the vault.
 #[derive(Debug, thiserror::Error)]
 #[error("a canvas path leaves the vault")]
@@ -223,7 +228,7 @@ pub fn read_canvas_file(vault: &Path, relative: &str) -> Result<Option<CanvasDoc
     let opened = fs_atomic::with_transient_retry(&delays, || {
         bytes.clear();
         match open_vault_file(vault, relative) {
-            Ok(Some(mut file)) => file.read_to_end(&mut bytes).map(|_| Ok(true)),
+            Ok(Some(file)) => read_capped(file, &mut bytes).map(|()| Ok(true)),
             Ok(None) => Ok(Ok(false)),
             Err(OpenError::Io(error)) => Err(error),
             Err(other) => Ok(Err(other)),
@@ -237,6 +242,27 @@ pub fn read_canvas_file(vault: &Path, relative: &str) -> Result<Option<CanvasDoc
         Err(error) if is_absent(&error) => Ok(None),
         Err(error) => Err(ReadError::Unreadable(OpenError::Io(error))),
     }
+}
+
+/// Reads `file` whole, refusing it with [`io::ErrorKind::FileTooLarge`] past
+/// [`MAX_CANVAS_FILE_BYTES`]: by its length first, then by the bytes read, so a file that grew
+/// since is refused too.
+fn read_capped(file: fs::File, bytes: &mut Vec<u8>) -> io::Result<()> {
+    let too_large = || {
+        io::Error::new(
+            io::ErrorKind::FileTooLarge,
+            format!("canvas document is larger than {MAX_CANVAS_FILE_BYTES} bytes"),
+        )
+    };
+    if file.metadata()?.len() > MAX_CANVAS_FILE_BYTES {
+        return Err(too_large());
+    }
+    file.take(MAX_CANVAS_FILE_BYTES + 1).read_to_end(bytes)?;
+    if bytes.len() as u64 > MAX_CANVAS_FILE_BYTES {
+        bytes.clear();
+        return Err(too_large());
+    }
+    Ok(())
 }
 
 /// ENOENT, ENOTDIR and EISDIR: the path names no document now.
@@ -416,4 +442,34 @@ fn holds_exact_name(path: &Path) -> bool {
     fs::read_dir(parent)
         .map(|entries| entries.flatten().any(|entry| entry.file_name() == name))
         .unwrap_or(false)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_document_past_the_cap_is_unreadable_and_left_on_disk() {
+        let vault = tempfile::tempdir().unwrap();
+        let relative = "canvases/Big.excalidraw";
+        let absolute = vault.path().join(CANVAS_DIR).join("Big.excalidraw");
+        fs::create_dir_all(absolute.parent().unwrap()).unwrap();
+        // Sparse: no disk space or memory for the cap's worth of bytes.
+        fs::File::create(&absolute)
+            .unwrap()
+            .set_len(MAX_CANVAS_FILE_BYTES + 1)
+            .unwrap();
+
+        let read = read_canvas_file(vault.path(), relative);
+
+        assert!(
+            matches!(&read, Err(ReadError::Unreadable(OpenError::Io(error))) if error.kind() == io::ErrorKind::FileTooLarge),
+            "{read:?}"
+        );
+        assert_eq!(
+            fs::metadata(&absolute).unwrap().len(),
+            MAX_CANVAS_FILE_BYTES + 1
+        );
+        assert_eq!(list_canvas_files(vault.path()), [relative]);
+    }
 }

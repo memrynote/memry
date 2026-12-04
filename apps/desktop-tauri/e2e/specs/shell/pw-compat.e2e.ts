@@ -139,9 +139,9 @@ test('goto resolves in the new document, ready for the next call', async ({ page
   await page.evaluate(() => {
     ;(window as Window & { __memryOldDocument?: boolean }).__memryOldDocument = true
   })
-  // `record.html` is a second page of the e2e build. A script that assigns `location` returns as
-  // soon as the navigation started, so a call made then lands in the old document or, sent while
-  // it unloads, gets no answer until the script timeout.
+  // `record.html` is a second page of the e2e build. The driver's navigate returns as soon as the
+  // navigation started, so a call made then lands in the old document or, sent while it unloads,
+  // gets no answer until the script timeout.
   await page.goto('record.html')
   expect(
     await page.evaluate(() => ({
