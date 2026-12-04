@@ -10,7 +10,8 @@ use super::socket::KEEPALIVE_FRAME;
 
 /// One advisory wake-up, §9.5.
 ///
-/// Every variant means "run the ordinary pull", except the two linking frames,
+/// Every variant means "run the ordinary pull" (a `changes_available` may also carry socket
+/// items, §9.13), except the two linking frames,
 /// which are how a device learns a linking session moved on (chapter 03), and
 /// the two housekeeping ones.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -22,6 +23,9 @@ pub enum Hint {
         /// already applied, and never stored: §9.11 forbids using it as the
         /// device cursor.
         cursor: Option<i64>,
+        /// The committed rows of a socket that opted in (§9.13), exactly as `POST /sync/pull`
+        /// returns them. Advisory: empty when absent or malformed, which never demotes the wake.
+        items: Vec<Json>,
     },
     /// Run a body pull for this document (chapter 07).
     CrdtUpdated {
@@ -79,6 +83,11 @@ pub fn parse_frame(payload: &[u8]) -> Option<Hint> {
         "changes_available" => Hint::ChangesAvailable {
             vault_id: text("vaultId"),
             cursor: payload.and_then(|p| p.get("cursor")).and_then(Json::as_i64),
+            items: payload
+                .and_then(|p| p.get("items"))
+                .and_then(Json::as_array)
+                .cloned()
+                .unwrap_or_default(),
         },
         "crdt_updated" => match text("noteId") {
             Some(note_id) => Hint::CrdtUpdated {
@@ -158,7 +167,8 @@ mod tests {
             hint,
             Some(Hint::ChangesAvailable {
                 vault_id: None,
-                cursor: Some(99)
+                cursor: Some(99),
+                items: Vec::new(),
             })
         );
         // §9.11: a broadcast without a cursor is still a wake.
@@ -166,7 +176,33 @@ mod tests {
             parse_frame(br#"{"type":"changes_available","payload":{"vaultId":"v"}}"#),
             Some(Hint::ChangesAvailable {
                 vault_id: Some("v".into()),
-                cursor: None
+                cursor: None,
+                items: Vec::new(),
+            })
+        );
+    }
+
+    #[test]
+    fn socket_items_ride_the_wake_and_a_malformed_list_never_demotes_it() {
+        // §9.13: the items of an opted-in socket, in the order the server sent them.
+        let hint = parse_frame(
+            br#"{"type":"changes_available","payload":{"cursor":5,"committedAtMs":1,"items":[{"id":"a"},{"id":"b"}]}}"#,
+        );
+        assert_eq!(
+            hint,
+            Some(Hint::ChangesAvailable {
+                vault_id: None,
+                cursor: Some(5),
+                items: vec![serde_json::json!({"id":"a"}), serde_json::json!({"id":"b"})],
+            })
+        );
+        // A malformed `items` is no items; the frame is still a wake.
+        assert_eq!(
+            parse_frame(br#"{"type":"changes_available","payload":{"cursor":5,"items":"x"}}"#),
+            Some(Hint::ChangesAvailable {
+                vault_id: None,
+                cursor: Some(5),
+                items: Vec::new(),
             })
         );
     }

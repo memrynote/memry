@@ -9,8 +9,8 @@ use memry_desktop::e2e::E2eGate;
 use memry_desktop::electron_import::ProfileEnv;
 use memry_desktop::electron_import::orchestrator::marker::Marker;
 use memry_desktop::electron_import::orchestrator::{
-    FirstLaunch, FirstLaunchInput, ImportContext, MigrationEvent, MigrationEventName,
-    MigrationTelemetry, preflight, run_first_launch, vault_migrator, wall_clock_ms,
+    DeferredImports, FirstLaunch, FirstLaunchInput, ImportContext, MigrationEvent,
+    MigrationEventName, MigrationTelemetry, preflight, run_first_launch, wall_clock_ms,
 };
 use memry_desktop::electron_import::profile::{LEGACY_APP_NAME, PROFILE_DIR_VAR, locate_profile};
 use memry_desktop::electron_import::progress::ProgressSink;
@@ -62,7 +62,7 @@ impl ElectronBackend {
     }
 }
 
-fn launch_profile(launch: &LaunchEnv) -> Option<ProfileEnv> {
+pub(crate) fn launch_profile(launch: &LaunchEnv) -> Option<ProfileEnv> {
     // Electron's unpackaged `app.getAppPath()`, the `apps/desktop` beside this app.
     let electron_app_dir = Path::new(env!("MEMRY_CHECKOUT_DIR")).with_file_name("desktop");
     profile_env(
@@ -139,7 +139,7 @@ impl Backend for ElectronBackend {
             telemetry: &events,
             crash_after: self.crash_after.clone(),
             now_ms: wall_clock_ms,
-            free_space: preflight::free_space,
+            volume_of: preflight::volume_of,
         };
         let input = FirstLaunchInput {
             app_config: &self.config,
@@ -159,10 +159,7 @@ impl Backend for ElectronBackend {
                 tracing::info!(scope = "Migration", outcome, "first-launch run finished");
                 Ok(())
             }
-            Err(error) => Err(MigrationFailure {
-                check: error.check(),
-                details: error.to_string(),
-            }),
+            Err(error) => Err(MigrationFailure::from(&error)),
         }
     }
 
@@ -183,7 +180,8 @@ impl Backend for ElectronBackend {
 
 /// Installs `migrate_vault` as the session's open hook, so every open imports a vault the
 /// first-launch run deferred before `.memry/core` exists, and refuses one whose data has not
-/// moved. Nothing is installed when this launch reads no Electron profile, or when an e2e build
+/// moved, and manages the same [`DeferredImports`] for "Move this vault now". Nothing is
+/// installed when this launch reads no Electron profile, or when an e2e build
 /// scripts the migration.
 pub fn install_vault_migrator(app: &AppHandle<Wry>, session: &Session) {
     #[cfg(feature = "e2e")]
@@ -200,12 +198,15 @@ pub fn install_vault_migrator(app: &AppHandle<Wry>, session: &Session) {
         Box::new(move || crate::shell::services::telemetry_started(&started)),
         Box::new(move || crate::shell::services::telemetry_enabled(&enabled)),
     ));
-    session.set_vault_migrator(vault_migrator(
+    let imports = DeferredImports {
         env,
-        app.state::<AppPaths>().data_dir.clone(),
-        Arc::new(Owned(telemetry)),
-        ImportContext::crash_after_from(&launch),
-    ));
+        tauri_data_dir: app.state::<AppPaths>().data_dir.clone(),
+        telemetry: Arc::new(Owned(telemetry)),
+        crash_after: ImportContext::crash_after_from(&launch),
+    };
+    session.set_vault_migrator(imports.migrator());
+    // "Move this vault now" runs the same import (`vault_move_electron`).
+    app.manage(imports);
 }
 
 /// A run's event as the app's telemetry sends it: counts, a duration and a check, never a path.

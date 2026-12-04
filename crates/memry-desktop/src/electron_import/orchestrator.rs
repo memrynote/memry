@@ -2,7 +2,7 @@
 //! preflight, `app-state`, `secrets`, `vault`, `finish`, and [`migrate_vault`] imports a vault the
 //! run deferred when the session first opens it. The Tauri shell runs the first in its
 //! `Migration` startup stage and installs the second as the session's open hook
-//! ([`vault_migrator`]).
+//! ([`DeferredImports::migrator`]).
 //!
 //! **Resuming.** Every phase is a pure function of the untouched Electron data, and the report
 //! (`electron-import-report.json`) is saved after each one: a rerun after a crash skips the
@@ -26,10 +26,11 @@ mod deferred;
 mod error;
 pub mod marker;
 pub mod preflight;
+pub mod reimport;
 mod secrets;
 mod vault;
 
-pub use self::deferred::{migrate_vault, move_vault, vault_migrator, wall_clock_ms};
+pub use self::deferred::{DeferredImports, migrate_vault, move_vault, wall_clock_ms};
 pub use self::error::RunError;
 
 use std::path::{Path, PathBuf};
@@ -106,7 +107,7 @@ pub struct ImportContext<'a> {
     /// [`CRASH_AFTER_VAR`]; see [`ImportContext::crash_after_from`].
     pub crash_after: Option<String>,
     pub now_ms: fn() -> i64,
-    pub free_space: preflight::FreeSpace,
+    pub volume_of: preflight::VolumeOf,
 }
 
 impl ImportContext<'_> {
@@ -309,7 +310,7 @@ fn phases(
         config.as_ref(),
         &all,
         &ctx.tauri_data_dir,
-        ctx.free_space,
+        ctx.volume_of,
     )?;
 
     // The sync entries the failed run copied go; one this app wrote since stays.

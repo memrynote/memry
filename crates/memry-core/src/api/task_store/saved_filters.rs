@@ -58,11 +58,13 @@ impl TaskStore {
     ) -> Result<Option<SavedFilter>, StorageError> {
         let device_id = self.device_id.clone();
         self.db.call_blocking(move |conn| {
-            if saved_filters::get(conn, id)?.is_none() {
+            // The check runs under the write lock, so a delete that lands first (a sync apply)
+            // answers `None` here rather than failing the edit.
+            let tx = nested_tx::begin(conn).map_err(failed)?;
+            if saved_filters::get(&tx, id)?.is_none() {
                 return Ok(None);
             }
             let now = now_ms();
-            let tx = nested_tx::begin(conn).map_err(failed)?;
             if let Some(config) = config_edit(edit) {
                 saved_filters::update(
                     &tx,
@@ -91,10 +93,14 @@ impl TaskStore {
     pub fn delete_saved_filter(&self, id: &str) -> Result<bool, StorageError> {
         let device_id = self.device_id.clone();
         self.db.call_blocking(move |conn| {
-            if saved_filters::get(conn, id)?.is_none() {
+            // Checked under the write lock, as in `update_saved_filter`.
+            let tx = nested_tx::begin(conn).map_err(failed)?;
+            if saved_filters::get(&tx, id)?.is_none() {
                 return Ok(false);
             }
-            saved_filters::delete(conn, id, &device_id, now_ms())?.acknowledge();
+            let deleted = saved_filters::delete(&tx, id, &device_id, now_ms())?;
+            tx.commit().map_err(failed)?;
+            deleted.acknowledge();
             Ok(true)
         })
     }

@@ -10,7 +10,7 @@
  */
 import { readdir, readFile } from 'node:fs/promises'
 import { dirname, join, relative, resolve, sep } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
 // Anchored to this file, never to the caller's cwd. `scripts/` sits at the
 // repo root, so this resolves the same from anywhere. With `process.cwd()`,
@@ -21,15 +21,21 @@ import { fileURLToPath } from 'node:url'
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 
 /** Each rule: files directly matching `dir` + `extension`, capped at `max`. */
-const RULES = [
+export const RULES = [
   { dir: 'crates/memry-core/src', extension: '.rs', max: 600, recursive: true },
   { dir: 'crates/memry-cli/src', extension: '.rs', max: 600, recursive: true },
   { dir: 'apps/desktop-tauri/src-tauri/src', extension: '.rs', max: 600, recursive: true },
   { dir: 'crates/memry-desktop/src', extension: '.rs', max: 600, recursive: true },
+  { dir: 'crates/memry-media/src', extension: '.rs', max: 600, recursive: true },
   { dir: 'crates/memry-ml/src', extension: '.rs', max: 600, recursive: true },
+  { dir: 'crates/memry-ml-worker/src', extension: '.rs', max: 600, recursive: true },
+  { dir: 'crates/memry-test-kit/src', extension: '.rs', max: 600, recursive: true },
   { dir: 'crates/memrynote-cli/src', extension: '.rs', max: 600, recursive: true },
+  { dir: 'crates/uniffi-bindgen-swift/src', extension: '.rs', max: 600, recursive: true },
   { dir: 'crates/xtask/src', extension: '.rs', max: 600, recursive: true },
   { dir: 'apps/ios/Memry/Features', extension: '.swift', max: 400, recursive: true },
+  { dir: 'apps/ios/MemryWidgets', extension: '.swift', max: 400, recursive: true },
+  { dir: 'apps/ios/MemryWidgetsShared', extension: '.swift', max: 400, recursive: true },
   { dir: 'packages/contracts/scripts', extension: '.ts', max: 300, recursive: false }
 ]
 
@@ -64,38 +70,42 @@ function lineCount(source) {
   return source.endsWith('\n') ? source.split('\n').length - 1 : source.split('\n').length
 }
 
-const violations = []
-let checked = 0
+async function main() {
+  const violations = []
+  let checked = 0
 
-for (const rule of RULES) {
-  for (const file of await filesUnder(join(repoRoot, rule.dir), rule.extension, rule.recursive)) {
-    checked += 1
-    const lines = lineCount(await readFile(file, 'utf8'))
-    if (lines > rule.max) {
-      violations.push(
-        `${relative(repoRoot, file).split(sep).join('/')}: ${lines} lines (ceiling ${rule.max})`
-      )
+  for (const rule of RULES) {
+    for (const file of await filesUnder(join(repoRoot, rule.dir), rule.extension, rule.recursive)) {
+      checked += 1
+      const lines = lineCount(await readFile(file, 'utf8'))
+      if (lines > rule.max) {
+        violations.push(
+          `${relative(repoRoot, file).split(sep).join('/')}: ${lines} lines (ceiling ${rule.max})`
+        )
+      }
     }
   }
-}
 
-// The second half of the same lesson: an individual rule may legitimately
-// match nothing, but every rule matching nothing means the roots are wrong.
-if (checked === 0) {
-  console.error('line ceiling check found no files at all — the rule roots are wrong.')
-  console.error(`Resolved repo root: ${repoRoot}`)
+  // The second half of the same lesson: an individual rule may legitimately
+  // match nothing, but every rule matching nothing means the roots are wrong.
+  if (checked === 0) {
+    console.error('line ceiling check found no files at all — the rule roots are wrong.')
+    console.error(`Resolved repo root: ${repoRoot}`)
+    process.exit(1)
+  }
+
+  if (violations.length === 0) {
+    console.log(`line ceiling check passed (${checked} files)`)
+    process.exit(0)
+  }
+
+  console.error('line ceiling check failed:')
+  for (const violation of violations.toSorted((a, b) => (a < b ? -1 : a > b ? 1 : 0)))
+    console.error(`- ${violation}`)
+  console.error(
+    '\nSplit the file along an existing seam, or move the rule in scripts/check-line-ceilings.mjs.'
+  )
   process.exit(1)
 }
 
-if (violations.length === 0) {
-  console.log(`line ceiling check passed (${checked} files)`)
-  process.exit(0)
-}
-
-console.error('line ceiling check failed:')
-for (const violation of violations.toSorted((a, b) => (a < b ? -1 : a > b ? 1 : 0)))
-  console.error(`- ${violation}`)
-console.error(
-  '\nSplit the file along an existing seam, or move the rule in scripts/check-line-ceilings.mjs.'
-)
-process.exit(1)
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main()

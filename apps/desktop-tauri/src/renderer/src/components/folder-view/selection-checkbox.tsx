@@ -9,7 +9,7 @@
  *
  * Uses theme tokens (var(--tint)) instead of hard-coded hex so it stays correct
  * across light/dark themes. The unchecked box fades in on row hover (relies on a
- * `group/row` ancestor) unless `alwaysVisible` is set — the header select-all and
+ * `group/row` ancestor) or keyboard focus unless `alwaysVisible` is set — the header select-all and
  * rows in an active selection keep their box visible.
  */
 
@@ -54,7 +54,7 @@ export function SelectionCheckbox({
         filled
           ? 'bg-[var(--tint)] text-[var(--tint-foreground)]'
           : 'border-[1.5px] border-muted-foreground/40 hover:border-muted-foreground/70',
-        !visible && 'opacity-0 group-hover/row:opacity-100'
+        !visible && 'opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100'
       )}
     >
       {state === 'checked' && <Check className="size-2.5" strokeWidth={3.5} />}

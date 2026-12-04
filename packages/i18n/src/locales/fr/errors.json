@@ -26,7 +26,11 @@
     "journalChangeUnrecorded": "La modification du journal n'a pas pu être préparée : aucun jour n'a été déplacé et votre réglage enregistré est conservé. Réessayez.",
     "settingsUnreadable": "Impossible de déplacer des dossiers tant que le fichier de réglages du coffre (.memry/config.json) est illisible. Corrigez ce fichier, puis réessayez.",
     "settingsUnreadableDelete": "Impossible de supprimer des dossiers tant que le fichier de réglages du coffre (.memry/config.json) est illisible. Corrigez ce fichier, puis réessayez.",
-    "settingsUnreadableJournalDay": "Impossible de créer des jours du journal tant que le fichier de réglages du coffre (.memry/config.json) est illisible. Corrigez ce fichier, puis réessayez."
+    "settingsUnreadableJournalDay": "Impossible de créer des jours du journal tant que le fichier de réglages du coffre (.memry/config.json) est illisible. Corrigez ce fichier, puis réessayez.",
+    "electronNotImported": "Ce coffre contient des données de l'ancienne app MemryNote qui n'ont pas encore été transférées : il ne peut donc pas s'ouvrir ici. Lancez MemryNote sur l'ordinateur où vous utilisiez l'ancienne app pour qu'il transfère le coffre, puis copiez ou synchronisez ce dossier ici et rouvrez-le. Si ce coffre est synchronisé avec votre compte, vous pouvez plutôt choisir Ouvrir depuis Memrynote Sync.",
+    "electronNotMoved": "Ce coffre contient des données de l'ancienne app MemryNote qui n'ont pas encore été transférées : il ne peut donc pas s'ouvrir ici. Transférez-le maintenant pour l'ouvrir dans cette app.",
+    "electronReimportUnavailable": "Ce coffre ne peut pas être réimporté : il contient déjà des notes, ou son dossier ne contient plus de données de l'ancienne app MemryNote. Rien n'a été modifié.",
+    "electronReimportHeld": "Ce coffre contient déjà des données dans cette app, il ne peut donc pas être réimporté depuis ce dossier : la réimportation les masquerait. Vos fichiers et données restent tels quels."
   },
   "note": {
     "notFound": "Cette note est introuvable. Elle a peut-être été supprimée.",
@@ -46,6 +50,8 @@
     "appendBlocksFailed": "Impossible de déplacer le bloc vers cette note",
     "appendIntoCaseTwin": "Cette note partage son fichier avec une note dont le nom ne diffère que par la casse. Renommez l’une des deux, puis déplacez à nouveau le bloc.",
     "appendIntoBinary": "Un bloc ne peut être déplacé que vers une note, pas vers une image, un PDF ou un fichier audio ou vidéo.",
+    "appendToJournalFailed": "Impossible de déplacer le bloc vers ce jour du journal",
+    "appendToSameJournalDay": "Le bloc est déjà sur ce jour.",
     "caseTwinMoveRefused": "Cette note partage son fichier avec une note dont le nom ne diffère que par la casse : elle ne peut donc pas être déplacée ainsi. Renommez ou déplacez l’autre note, ou supprimez la copie dont vous n’avez pas besoin.",
     "exportPdfFailed": "Impossible d'exporter en PDF",
     "exportHtmlFailed": "Impossible d'exporter en HTML",
@@ -392,7 +398,8 @@
     "createFailed": "Impossible de créer le modèle",
     "updateFailed": "Impossible de mettre à jour le modèle",
     "deleteFailed": "Impossible de supprimer le modèle",
-    "duplicateFailed": "Impossible de dupliquer le modèle"
+    "duplicateFailed": "Impossible de dupliquer le modèle",
+    "nameTaken": "Un modèle nommé « {name} » existe déjà. Choisissez un autre nom."
   },
   "customIcon": {
     "unreadableImage": "Impossible de lire cette image. Essayez un fichier PNG, JPG, GIF, WEBP ou SVG.",

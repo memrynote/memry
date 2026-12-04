@@ -607,6 +607,11 @@
       "duplicate": "Duplikovať",
       "insertTemplate": "Vložiť šablónu…",
       "moveTo": "Presunúť do…",
+      "moveToJournalDay": "Presunúť do dňa denníka…",
+      "cancelItem": "Zrušiť položku",
+      "restoreItem": "Obnoviť položku",
+      "canceledItem": "Zrušené",
+      "movedAsCopy": "Blok sa počas presunu zmenil, takže je teraz na oboch miestach.",
       "delete": "Odstrániť",
       "comment": "Komentovať",
       "moveDialog": {
@@ -615,6 +620,17 @@
         "noResults": "Žiadne zodpovedajúce poznámky",
         "failed": "Blok sa nepodarilo presunúť",
         "targetNotTaken": "Táto poznámka je príliš veľká alebo obsahuje text, ktorý aplikácia nedokáže prijať, preto bloky zostali tam, kde boli."
+      },
+      "moveToJournal": {
+        "title": "Presunúť do dňa denníka",
+        "today": "Dnes",
+        "tomorrow": "Zajtra",
+        "nextWeek": "Budúci týždeň",
+        "calendarLabel": "Vyberte deň",
+        "confirm": "Presunúť",
+        "alreadyHere": "Blok už je v tomto dni.",
+        "moved": "Presunuté do {day}",
+        "failed": "Blok sa nepodarilo presunúť"
       }
     },
     "attachmentPicker": {
@@ -896,6 +912,8 @@
     "namePlaceholder": "Názov vlastnosti",
     "nameAria": "Názov vlastnosti",
     "typeSection": "Typ",
+    "existingSection": "Existujúce vlastnosti",
+    "existingUsage": "{type} · v {count, plural, one {# poznámke} few {# poznámkach} other {# poznámkach}}",
     "empty": "Prázdne",
     "dragAria": "Presunutím zmeníte poradie vlastnosti",
     "editName": "Upraviť názov vlastnosti",
@@ -1116,7 +1134,9 @@
     },
     "toast": {
       "createFailed": "Nepodarilo sa vytvoriť šablónu",
-      "saveFailed": "Nepodarilo sa uložiť šablónu"
+      "saveFailed": "Nepodarilo sa uložiť šablónu",
+      "duplicateFailed": "Nepodarilo sa duplikovať šablónu",
+      "deleteFailed": "Nepodarilo sa odstrániť šablónu"
     }
   },
   "reminders": {
@@ -1207,7 +1227,8 @@
       "cancel": "Zrušiť",
       "namePlaceholder": "days_until_due",
       "expressionPlaceholder": "dateDiff(due_date, today(), \"days\")",
-      "usingNoteTitle": "Použitá poznámka: „{title}“"
+      "usingNoteTitle": "Použitá poznámka: „{title}“",
+      "functionHelp": "Funkcie vzorcov"
     },
     "componentsFolderViewGroupBySelector": {
       "clearGrouping": "Zrušiť zoskupenie",
@@ -1519,6 +1540,15 @@
     "categoryNamePlaceholder": "Názov kategórie",
     "tagNamePlaceholder": "Názov značky",
     "uncategorized": "Nezaradené",
+    "view": {
+      "label": "Zobrazenie značiek",
+      "categories": "Kategórie",
+      "az": "A–Z"
+    },
+    "azList": {
+      "heading": "Všetky značky",
+      "empty": "Zatiaľ žiadne značky"
+    },
     "search": {
       "placeholder": "Hľadať kategórie a značky",
       "empty": "Hľadaniu nezodpovedajú žiadne kategórie ani značky"

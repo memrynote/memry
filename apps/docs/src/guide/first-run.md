@@ -10,6 +10,14 @@ The whole flow takes about two minutes. If you turn on sync, the most important 
 
 <!-- screenshot: first-run welcome screen -->
 
+## After an update from the previous app
+
+If this computer ran the previous MemryNote desktop app, the first launch after the update moves
+its data before anything else opens. A window titled "Moving your data" shows the progress, and
+the app opens your vaults as they were, with no setup. [Updating from the previous
+version](/guide/install#updating-from-the-previous-version) describes each screen, what to do
+when the move stops, and where the previous app's data stays.
+
 ## Setup on a New Install
 
 When memrynote knows no vaults on this computer, it opens the setup. Every screen works from the keyboard: <kbd>↑</kbd> and <kbd>↓</kbd> move between options, <kbd>↵</kbd> continues and <kbd>Esc</kbd> goes back a step. The dots at the top show how many steps are left. The language picker on the welcome screen switches the whole setup at once.
@@ -35,7 +43,9 @@ The setup replaces the sidebar tour, so the tour does not run afterwards.
 
 With **Sync across my devices**, setup asks for your email and a six-digit code, then shows a new account's 24-word recovery phrase and asks for three of its words back (see [Recovery Phrase](#recovery-phrase)). If the email already has an account, setup switches to unlocking that account on this computer instead.
 
-Next comes the plan: Plus, Pro or Believer, monthly or yearly. **Continue to checkout** opens the payment page in your browser with that plan already chosen. Setup waits for the payment and moves on by itself once it goes through. **Not now** continues without a plan: everything stays on this computer, and the Ready screen offers **Choose a plan** to go back. Plans and prices are on [memrynote.com/pricing](https://memrynote.com/pricing?utm_source=docs&utm_medium=referral&utm_campaign=first_run).
+A new account's email also joins the memrynote mailing list for product updates and beta news. Every one of those emails has an unsubscribe link. See the [privacy policy](https://memrynote.com/privacy).
+
+Next comes the plan: Plus, Pro or Believer, monthly or yearly. **Continue to checkout** opens the payment page in your browser with that plan already chosen. Setup waits for the payment and moves on by itself once it goes through, and **Continue without sync for now** on that waiting screen leaves it. **Not now, keep notes on this Mac** (**Not now, keep notes on this computer** on Windows and Linux), below the plans, continues without a plan: everything stays on this computer, and the Ready screen offers **Choose a plan** to go back. Plans and prices are on [memrynote.com/pricing](https://memrynote.com/pricing?utm_source=docs&utm_medium=referral&utm_campaign=first_run).
 
 ## Signing In on Another Computer
 
@@ -45,7 +55,7 @@ A vault you download brings its own synced settings, so it opens the way it look
 
 With **Continue with Google**, MemryNote keeps the sign-in session open while you use your browser. If the browser does not open, choose **Copy sign-in link** and paste the link into a browser on the same computer. **Try opening browser again** retries the same session. **Use another sign-in method** returns to email sign-in. An expired session needs a new sign-in.
 
-The default download location uses your system's Documents folder, which can differ from `~/Documents` on Linux. When a vault is already open, new vaults default to its parent folder. Check the destination shown before downloading. If a download fails, the setup shows the reported cause. Native database loading failures do not create a new vault folder. Empty directories from a failed creation attempt are removed, but partial databases and other files are kept.
+The default download location uses your system's Documents folder, which can differ from `~/Documents` on Linux. When a vault is already open, new vaults default to its parent folder. Check the destination shown before downloading. If a download fails, the setup shows the reported cause. Empty directories from a failed creation attempt are removed, but partial databases and other files are kept.
 
 ## Computers That Already Have Vaults
 
@@ -96,30 +106,13 @@ To leave, press the back arrow in the sidebar header, which returns to the vault
 
 Changes you make in the sandbox are yours to keep until memrynote updates. Each new app version rebuilds the sandbox, so edits are lost then. To start over earlier, leave the sandbox, open the switcher, and use the reset button that appears when you hover the sandbox row.
 
-## Setting a Passphrase
-
-Your passphrase encrypts the vault's wrapping key locally and is required at every sign-in.
-
-Pick something:
-
-- Long (passphrases > passwords; consider four random words)
-- Memorable to you
-- Not used anywhere else
-
-memrynote hashes the passphrase with **Argon2id** + a per-vault salt to derive the wrapping key. The passphrase itself never leaves your device.
-
-You'll be asked to confirm by re-entering it.
-
 ## Recovery Phrase
 
 This is the most important step.
 
 <!-- screenshot: recovery phrase confirmation step -->
 
-memrynote generates a list of words derived from the same vault entropy. The phrase is the **only way** to decrypt your data if you:
-
-- Forget your passphrase
-- Lose every device that has the vault key sealed for it
+A new account gets a recovery phrase of 24 words. Your encryption key derives from the phrase alone. There is no password. You sign in with an email code, and each device holds its own copy of the key. The screen is titled "Save your recovery phrase" and says: "This is the only way to recover your encrypted data if you lose access to all your devices."
 
 Save it somewhere durable:
 
@@ -129,9 +122,9 @@ Save it somewhere durable:
 
 **Do not** screenshot it on a synced phone, email it, or paste it in a notes app.
 
-The phrase screen shows the 24 words in numbered columns, with **Copy** and **Download** buttons. **Download** saves `memrynote-recovery-phrase.txt`, one numbered word per line; move it somewhere offline and delete the copy in Downloads. The copied phrase is cleared from the clipboard after 30 seconds.
+The phrase is shown once, during setup, and cannot be shown again later. The phrase screen shows the 24 words in numbered columns, with **Copy** and **Download** buttons. **Download** saves `memrynote-recovery-phrase.txt`, one numbered word per line; move it somewhere offline and delete the copy in Downloads. The copied phrase is cleared from the clipboard after 30 seconds.
 
-After showing the phrase, memrynote asks you to **re-enter** three specific words to confirm you've saved it. <kbd>↵</kbd> verifies and <kbd>Esc</kbd> goes back to the phrase. This step exists to prevent accidental loss. Setup and Settings → Account show the same two screens.
+After **I've saved my recovery phrase**, the screen "Confirm your recovery phrase" asks for three specific words. <kbd>↵</kbd> runs **Verify** and <kbd>Esc</kbd> goes back to the phrase. This step exists to prevent accidental loss. Setup and Settings → Account show the same two screens.
 
 If you close Settings during this confirmation step, signup stays incomplete. Reopen [Settings → Account](/user-guide/settings#account) to resume recovery confirmation before sync starts.
 
@@ -141,24 +134,24 @@ If you want sync, memrynote asks for an email and verifies it with a six-digit o
 
 The code arrives from **MemryNote** (`noreply@memrynote.com`) with the subject "Your MemryNote verification code". If it doesn't show up within a minute or two, check your spam folder.
 
-You can skip sync entirely — choose **Continue without sync** to stay fully local. You can enable sync later from [Settings → Account](/user-guide/settings#account).
+You can skip sync entirely. Choose **Only on this Mac** ("this computer" on Windows and Linux) on the Storage step to stay fully local. You can enable sync later from [Settings → Account](/user-guide/settings#account).
 
 ## What Gets Created
 
-After setup completes, your vault directory looks like this:
+After setup completes, a new vault folder looks like this:
 
 ```
-<vault>/
-├─ data.db              # primary SQLite database
-├─ data.db-wal
-├─ index.db             # search / graph / embedding index
-├─ index.db-wal
-├─ attachments/         # file payloads
-├─ leveldb/             # y-leveldb store for Yjs CRDT state
-└─ vault.json           # public metadata (version, salt — not the key)
+<vault>/journal/                  # journal entries
+<vault>/attachments/images/
+<vault>/attachments/files/
+<vault>/.memry/config.json        # vault settings
+<vault>/.memry/core/data.db       # the vault's database
+<vault>/.memry/core/index.db      # search index
 ```
 
-Your notes and journals are plain Markdown files, and the local databases are not encrypted. Anyone who can read your disk can read them. Agent chat is the one exception: it is encrypted with the vault key before it is written to `data.db`. What sync uploads is encrypted end to end, so the sync server stores only ciphertext. To protect the files on this computer, turn on full-disk encryption: FileVault on macOS, BitLocker on Windows, or LUKS on Linux. The salt and version metadata in `vault.json` are not sensitive.
+Notes you create are Markdown files in the vault folder. More files appear in `.memry/` as you use the vault, such as `properties.md`, `icons/` and `activity.jsonl`. While the app runs, SQLite keeps `-wal` and `-shm` files next to each database. The app's own settings and sign-in keys are not in the vault. They live in the app data folder that [Install](/guide/install#where-the-app-keeps-its-files) lists.
+
+Your notes and journals are plain Markdown files, and the local databases are not encrypted. Anyone who can read your disk can read them. Agent chat is the one exception: it is encrypted with the vault key before it is written to `.memry/core/data.db`. What sync uploads is encrypted end to end, so the sync server stores only ciphertext. To protect the files on this computer, turn on full-disk encryption: FileVault on macOS, BitLocker on Windows, or LUKS on Linux.
 
 ## Onboarding Tour
 

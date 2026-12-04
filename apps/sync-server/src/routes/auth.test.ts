@@ -4,29 +4,39 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 const realCrypto = crypto
 
 import { AppError, ErrorCodes, errorHandler } from '../lib/errors'
+import type * as OtpService from '../services/otp'
+import type * as UserService from '../services/user'
 import type { AppContext } from '../types'
 
 // ============================================================================
 // Module mocks (must be before imports that use them)
 // ============================================================================
 
-vi.mock('../services/otp', () => ({
-  generateOtp: vi.fn().mockReturnValue('123456'),
-  storeOtp: vi.fn().mockResolvedValue(undefined),
-  verifyOtp: vi.fn().mockResolvedValue(undefined),
-  checkEmailRateLimit: vi.fn().mockResolvedValue(undefined)
-}))
+vi.mock('../services/otp', async (importOriginal) => {
+  const actual = await importOriginal<typeof OtpService>()
+  return {
+    ...actual,
+    generateOtp: vi.fn().mockReturnValue('123456'),
+    storeOtp: vi.fn().mockResolvedValue(undefined),
+    verifyOtp: vi.fn().mockResolvedValue(undefined),
+    checkEmailRateLimit: vi.fn().mockResolvedValue(undefined)
+  }
+})
 
-vi.mock('../services/user', () => ({
-  getOrCreateUserByEmail: vi.fn().mockResolvedValue({
-    user: { id: 'user-1', kdf_salt: null },
-    isNewUser: true
-  }),
-  getUserByEmail: vi.fn().mockResolvedValue(null),
-  getUserById: vi.fn().mockResolvedValue({ id: 'user-1', kdf_salt: null }),
-  updateUser: vi.fn().mockResolvedValue(undefined),
-  updateUserEmail: vi.fn().mockResolvedValue(undefined)
-}))
+vi.mock('../services/user', async (importOriginal) => {
+  const actual = await importOriginal<typeof UserService>()
+  return {
+    ...actual,
+    getOrCreateUserByEmail: vi.fn().mockResolvedValue({
+      user: { id: 'user-1', kdf_salt: null },
+      isNewUser: true
+    }),
+    getUserByEmail: vi.fn().mockResolvedValue(null),
+    getUserById: vi.fn().mockResolvedValue({ id: 'user-1', kdf_salt: null }),
+    updateUser: vi.fn().mockResolvedValue(undefined),
+    updateUserEmail: vi.fn().mockResolvedValue(undefined)
+  }
+})
 
 vi.mock('../services/auth', () => ({
   issueTokens: vi.fn().mockResolvedValue({
@@ -146,8 +156,9 @@ vi.mock('jose', () => ({
 }))
 
 import { auth } from './auth'
-import { captureServerError } from '../services/analytics'
-import { checkEmailRateLimit, storeOtp } from '../services/otp'
+import { captureServerError, safeWaitUntil } from '../services/analytics'
+import { IOS_BETA_SEGMENT_ID } from '../services/ios-beta'
+import { checkEmailRateLimit, storeOtp, verifyOtp } from '../services/otp'
 import { sendEmail } from '../services/email'
 import { getUserByEmail, getUserById, updateUserEmail } from '../services/user'
 import { revokeDeviceTokens } from '../services/auth'
@@ -184,6 +195,8 @@ const createEnv = (options?: {
   paddleApiKey?: string
   environment?: string
   localAdminSyncEmails?: string
+  stagingTestOtpEmail?: string
+  stagingTestOtpCode?: string
 }) => {
   const firstRows = [...(options?.firstRows ?? [])]
   return {
@@ -200,6 +213,8 @@ const createEnv = (options?: {
     LINKING_SESSION: {} as DurableObjectNamespace,
     ENVIRONMENT: options?.environment ?? 'development',
     LOCAL_ADMIN_SYNC_EMAILS: options?.localAdminSyncEmails ?? 'kaan@memrynote.com',
+    STAGING_TEST_OTP_EMAIL: options?.stagingTestOtpEmail,
+    STAGING_TEST_OTP_CODE: options?.stagingTestOtpCode,
     JWT_PUBLIC_KEY: 'mock-public-key',
     JWT_PRIVATE_KEY: 'mock-private-key',
     RESEND_API_KEY: 'mock-resend-key',
@@ -292,6 +307,43 @@ describe('auth routes', () => {
       expect(res.status).toBe(429)
       const json = (await res.json()) as { error: { code: string } }
       expect(json.error.code).toBe(ErrorCodes.AUTH_RATE_LIMITED)
+    })
+
+    it('skips rate limit, storage, and email delivery for the staging test OTP account in staging', async () => {
+      env = createEnv({
+        environment: 'staging',
+        stagingTestOtpEmail: 'kaan@memrynote.com',
+        stagingTestOtpCode: '482910'
+      })
+
+      for (const path of ['/auth/otp/request', '/auth/otp/resend']) {
+        const res = await app.request(path, jsonPost(path, { email: 'Kaan@memrynote.com' }), env)
+        expect(res.status).toBe(200)
+        expect(await res.json()).toEqual({ success: true, expiresIn: 600 })
+      }
+
+      expect(checkEmailRateLimit).not.toHaveBeenCalled()
+      expect(storeOtp).not.toHaveBeenCalled()
+      expect(sendEmail).not.toHaveBeenCalled()
+    })
+
+    it('never skips OTP delivery in production even when staging test OTP secrets are set', async () => {
+      env = createEnv({
+        environment: 'production',
+        stagingTestOtpEmail: 'kaan@memrynote.com',
+        stagingTestOtpCode: '482910'
+      })
+
+      const res = await app.request(
+        '/auth/otp/request',
+        jsonPost('/auth/otp/request', { email: 'kaan@memrynote.com' }),
+        env
+      )
+
+      expect(res.status).toBe(200)
+      expect(checkEmailRateLimit).toHaveBeenCalledWith(env.DB, 'kaan@memrynote.com')
+      expect(storeOtp).toHaveBeenCalledTimes(1)
+      expect(sendEmail).toHaveBeenCalledTimes(1)
     })
   })
 
@@ -809,7 +861,6 @@ describe('auth routes', () => {
 
     it('should return error when OTP verification fails', async () => {
       // #given
-      const { verifyOtp } = await import('../services/otp')
       vi.mocked(verifyOtp).mockRejectedValueOnce(
         new AppError(ErrorCodes.AUTH_INVALID_OTP, 'Invalid OTP', 401)
       )
@@ -825,6 +876,74 @@ describe('auth routes', () => {
       expect(res.status).toBe(401)
       const json = (await res.json()) as { error: { code: string } }
       expect(json.error.code).toBe(ErrorCodes.AUTH_INVALID_OTP)
+    })
+
+    it('accepts the staging test OTP secret in staging without hitting D1 verifyOtp', async () => {
+      env = createEnv({
+        environment: 'staging',
+        stagingTestOtpEmail: 'kaan@memrynote.com',
+        stagingTestOtpCode: '482910'
+      })
+
+      const res = await app.request(
+        '/auth/otp/verify',
+        jsonPost('/auth/otp/verify', { email: 'kaan@memrynote.com', code: '482910' }),
+        env
+      )
+
+      expect(res.status).toBe(200)
+      expect(await res.json()).toMatchObject({ success: true, setupToken: 'mock-setup-token' })
+      expect(verifyOtp).not.toHaveBeenCalled()
+    })
+
+    it('falls through to verifyOtp in staging when the submitted code does not match the secret', async () => {
+      env = createEnv({
+        environment: 'staging',
+        stagingTestOtpEmail: 'kaan@memrynote.com',
+        stagingTestOtpCode: '482910'
+      })
+      vi.mocked(verifyOtp).mockRejectedValueOnce(
+        new AppError(ErrorCodes.AUTH_OTP_EXPIRED, 'OTP expired or not found', 401)
+      )
+
+      const res = await app.request(
+        '/auth/otp/verify',
+        jsonPost('/auth/otp/verify', { email: 'kaan@memrynote.com', code: '000000' }),
+        env
+      )
+
+      expect(res.status).toBe(401)
+      expect(verifyOtp).toHaveBeenCalledWith(
+        env.DB,
+        'kaan@memrynote.com',
+        '000000',
+        env.OTP_HMAC_KEY
+      )
+    })
+
+    it('never bypasses verifyOtp in production even when staging test OTP secrets match', async () => {
+      env = createEnv({
+        environment: 'production',
+        stagingTestOtpEmail: 'kaan@memrynote.com',
+        stagingTestOtpCode: '482910'
+      })
+      vi.mocked(verifyOtp).mockRejectedValueOnce(
+        new AppError(ErrorCodes.AUTH_INVALID_OTP, 'Invalid OTP', 401)
+      )
+
+      const res = await app.request(
+        '/auth/otp/verify',
+        jsonPost('/auth/otp/verify', { email: 'kaan@memrynote.com', code: '482910' }),
+        env
+      )
+
+      expect(res.status).toBe(401)
+      expect(verifyOtp).toHaveBeenCalledWith(
+        env.DB,
+        'kaan@memrynote.com',
+        '482910',
+        env.OTP_HMAC_KEY
+      )
     })
   })
 
@@ -1219,6 +1338,86 @@ describe('auth routes', () => {
       expect(res.status).toBe(401)
       const json = (await res.json()) as { error: { code: string } }
       expect(json.error.code).toBe(ErrorCodes.AUTH_INVALID_TOKEN)
+    })
+  })
+
+  // ==========================================================================
+  // Signup -> Resend iOS beta segment
+  // ==========================================================================
+
+  describe('new signups join the iOS beta segment', () => {
+    const SIGNUP_ROUTES = [
+      ['/auth/otp/verify', { email: 'new@example.com', code: '123456' }],
+      ['/auth/oauth/google/callback', { code: 'auth-code', state: 'valid-state' }],
+      ['/auth/oauth/google/native', { idToken: 'mock-id-token' }]
+    ] as const
+
+    let fetchedUrls: string[]
+
+    beforeEach(() => {
+      fetchedUrls = []
+      vi.stubGlobal('fetch', async (url: string) => {
+        fetchedUrls.push(url)
+        return Response.json({ id_token: 'mock-id-token', id: 'contact-1' })
+      })
+    })
+
+    const signUp = async (
+      path: string,
+      body: Record<string, unknown>,
+      options: { environment: string; isNewUser: boolean }
+    ): Promise<string[]> => {
+      const { getOrCreateUserByEmail } = await import('../services/user')
+      vi.mocked(getOrCreateUserByEmail).mockResolvedValueOnce({
+        user: { id: 'user-1', email: 'new@example.com', kdf_salt: null },
+        isNewUser: options.isNewUser
+      } as never)
+      const res = await app.request(path, jsonPost(path, body), {
+        ...createEnv({ environment: options.environment }),
+        GOOGLE_IOS_CLIENT_ID: 'mock-ios-client-id'
+      })
+      expect(res.status).toBe(200)
+      await Promise.all(vi.mocked(safeWaitUntil).mock.calls.map(([, task]) => task))
+      return fetchedUrls.filter((url) => url.startsWith('https://api.resend.com'))
+    }
+
+    it.each(SIGNUP_ROUTES)(
+      '%s files a new production account into the segment',
+      async (path, body) => {
+        const resendUrls = await signUp(path, body, { environment: 'production', isNewUser: true })
+
+        expect(resendUrls).toEqual([
+          'https://api.resend.com/contacts',
+          `https://api.resend.com/contacts/new%40example.com/segments/${IOS_BETA_SEGMENT_ID}`
+        ])
+      }
+    )
+
+    it.each(SIGNUP_ROUTES)('%s leaves an existing account alone', async (path, body) => {
+      const resendUrls = await signUp(path, body, { environment: 'production', isNewUser: false })
+
+      expect(resendUrls).toEqual([])
+    })
+
+    it.each(SIGNUP_ROUTES)('%s keeps staging signups off the segment', async (path, body) => {
+      const resendUrls = await signUp(path, body, { environment: 'staging', isNewUser: true })
+
+      expect(resendUrls).toEqual([])
+    })
+
+    it('signs the user in and settles the background task when Resend fails', async () => {
+      vi.stubGlobal('fetch', async (url: string) => {
+        fetchedUrls.push(url)
+        throw new Error('network down')
+      })
+
+      // signUp asserts the 200 and awaits the scheduled task, which must not reject.
+      const resendUrls = await signUp('/auth/otp/verify', SIGNUP_ROUTES[0][1], {
+        environment: 'production',
+        isNewUser: true
+      })
+
+      expect(resendUrls).toEqual(['https://api.resend.com/contacts'])
     })
   })
 
@@ -1860,6 +2059,32 @@ describe('auth routes', () => {
       expect(await res.json()).toEqual({ success: true })
       expect(updateUserEmail).toHaveBeenCalledWith(env.DB, 'user-1', 'new@example.com')
     })
+
+    it('does not accept the staging test OTP secret for email change verification', async () => {
+      env = createEnv({
+        environment: 'staging',
+        stagingTestOtpEmail: 'kaan@memrynote.com',
+        stagingTestOtpCode: '482910'
+      })
+      vi.mocked(getUserByEmail).mockResolvedValueOnce(null)
+      vi.mocked(verifyOtp).mockRejectedValueOnce(
+        new AppError(ErrorCodes.AUTH_INVALID_OTP, 'Invalid OTP', 401)
+      )
+
+      const res = await app.request(
+        '/auth/email/change/verify',
+        jsonPost('/auth/email/change/verify', { newEmail: 'kaan@memrynote.com', code: '482910' }),
+        env
+      )
+
+      expect(res.status).toBe(401)
+      expect(verifyOtp).toHaveBeenCalledWith(
+        env.DB,
+        'kaan@memrynote.com',
+        '482910',
+        env.OTP_HMAC_KEY
+      )
+    })
   })
 
   // ==========================================================================
@@ -1940,7 +2165,6 @@ describe('auth routes', () => {
         id: 'user-1',
         email: 'test@example.com'
       } as never)
-      const { verifyOtp } = await import('../services/otp')
       vi.mocked(verifyOtp).mockRejectedValueOnce(
         new AppError(ErrorCodes.AUTH_INVALID_OTP, 'Invalid OTP', 401)
       )
@@ -1951,6 +2175,33 @@ describe('auth routes', () => {
       expect(res.status).toBe(401)
       const json = (await res.json()) as { error: { code: string } }
       expect(json.error.code).toBe(ErrorCodes.AUTH_INVALID_OTP)
+    })
+
+    it('does not accept the staging test OTP secret for account deletion', async () => {
+      env = createEnv({
+        environment: 'staging',
+        stagingTestOtpEmail: 'kaan@memrynote.com',
+        stagingTestOtpCode: '482910'
+      })
+      vi.mocked(getUserById).mockResolvedValueOnce({
+        id: 'user-1',
+        email: 'kaan@memrynote.com'
+      } as never)
+      vi.mocked(verifyOtp).mockRejectedValueOnce(
+        new AppError(ErrorCodes.AUTH_INVALID_OTP, 'Invalid OTP', 401)
+      )
+
+      const envWithStorage = makeEnvWithStorage()
+      const res = await app.request(makeDeleteAuthed({ code: '482910' }), undefined, envWithStorage)
+
+      expect(res.status).toBe(401)
+      expect(verifyOtp).toHaveBeenCalledWith(
+        envWithStorage.DB,
+        'kaan@memrynote.com',
+        '482910',
+        envWithStorage.OTP_HMAC_KEY
+      )
+      expect(deleteUserData).not.toHaveBeenCalled()
     })
   })
 })

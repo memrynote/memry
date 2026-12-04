@@ -195,6 +195,11 @@ fn convert_to_event_carries_the_capture_and_files_it_to_the_event() {
     let filed = listen(&f, InboxFiledEvent::NAME);
     let changed = listen(&f, CalendarChangedEvent::NAME);
     let id = capture(&f, "Dentist\nbring the card", "Dentist");
+    // The capture's own (`syncInboxCreate`, runtime-effects.ts:14).
+    assert_eq!(
+        take(&changed),
+        [json!({ "entityType": "projection", "id": format!("inbox:{id}") })]
+    );
 
     let response = f.ok(
         "inbox_convert_to_event",
@@ -235,9 +240,14 @@ fn convert_to_event_carries_the_capture_and_files_it_to_the_event() {
     assert_eq!(item["filedAction"], "event", "{item}");
     assert_eq!(item["filedTo"], event_id.as_str());
     assert!(queued(&f, &event_id) >= 1, "the event's create row");
+    // The event's own, then the filed capture's projection (`markItemAsFiled` ->
+    // `syncInboxUpdate`, filing.ts:1048, runtime-effects.ts:22).
     assert_eq!(
         take(&changed),
-        vec![json!({ "entityType": "calendar_event", "id": event_id })]
+        vec![
+            json!({ "entityType": "calendar_event", "id": event_id }),
+            json!({ "entityType": "projection", "id": format!("inbox:{id}") }),
+        ]
     );
     assert_eq!(
         take(&filed),

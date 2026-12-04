@@ -92,8 +92,8 @@ export function AgentStep({ state, dispatch }: StepProps): React.JSX.Element {
 
   useEffect(() => {
     let cancelled = false
-    window.api.onboarding
-      .detectAgents()
+    commands
+      .onboardingDetectAgents()
       .then((found) => {
         if (cancelled) return
         setStatuses(found)

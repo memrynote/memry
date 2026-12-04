@@ -3,7 +3,8 @@
 //! made by the production sink (`memry_desktop::import::core_sink::CoreSink`). Progress goes to
 //! every window as `ImportProgressEvent` (`import:progress`), the last one `done` with the
 //! summary, which is also the answer. A cancel stops the importer between items; what it wrote
-//! stays, and the answer is the summary so far.
+//! stays, and the answer is the summary so far. A run that wrote a task or project row then
+//! asks sync for one push.
 //!
 //! `import:pick-files` returns what the user picked and grants it (`memry_desktop::import::source_paths::ImportGrants`, the owner
 //! `notes_import` and `onboarding` share, which also grants the Obsidian vaults detection found);
@@ -13,11 +14,14 @@
 
 use std::path::Path;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use memry_desktop::import::core_sink::CoreSink;
 use memry_desktop::import::runner::{ImportRunner, RunRequest, RunTarget};
 use memry_desktop::import::task_writes::{ImportTaskWrites, ImportWriteEvent};
-use memry_desktop::import::{ImportError, ImportInput, ImportProgress, ImportSummary, Registry};
+use memry_desktop::import::{
+    ImportError, ImportInput, ImportProgress, ImportSummary, ImporterMeta, Registry,
+};
 use memry_desktop::seams::secure_store::DeviceIdentityStore;
 use memry_desktop::tasks::reminder_service::ReminderService;
 use memry_desktop::tasks::service::TasksService;
@@ -32,7 +36,7 @@ use super::blocking;
 use super::error::{CommandError, ErrorKind};
 use super::notes::{open_vault, service};
 use super::notes_import::grants;
-use super::tasks::announce_event;
+use super::tasks::{announce_event, request_push};
 use crate::events::{ImportProgressEvent, ReminderCreatedEvent, ReminderHint, broadcast};
 use crate::shell::{dialogs, services};
 use crate::startup::{self, Stage};
@@ -96,6 +100,14 @@ fn runner<R: Runtime>(app: &AppHandle<R>) -> Result<Arc<ImportRunner>, CommandEr
         .ok_or_else(|| CommandError::new(ErrorKind::Internal, "import_runner_missing", "no runner"))
 }
 
+/// `import:list`: the importers of this build, sorted by name (`listImporterMeta`). It needs no
+/// open vault: the first-run wizard lists them before it creates one.
+#[tauri::command]
+#[specta::specta]
+pub async fn import_list<R: Runtime>(app: AppHandle<R>) -> Result<Vec<ImporterMeta>, CommandError> {
+    Ok(runner(&app)?.registry().list_meta())
+}
+
 fn invalid(field: &str) -> CommandError {
     CommandError::new(
         ErrorKind::Invalid,
@@ -104,9 +116,31 @@ fn invalid(field: &str) -> CommandError {
     )
 }
 
+/// A task write or reminder a note's checklist lines became, announced as the `tasks:*` and
+/// `reminder:*` commands announce theirs.
+pub(crate) fn announce_import_write<R: Runtime>(app: &AppHandle<R>, event: ImportWriteEvent) {
+    match event {
+        ImportWriteEvent::Task(event) => announce_event(app, &event),
+        ImportWriteEvent::ReminderCreated { reminder, .. } => broadcast(
+            app,
+            ReminderCreatedEvent {
+                reminder: ReminderHint::new(
+                    &reminder.id,
+                    &reminder.target_type,
+                    &reminder.target_id,
+                ),
+            },
+        ),
+    }
+}
+
 /// The open vault's sink and activity log. Every task write and reminder is announced as the
-/// `tasks:*` and `reminder:*` commands announce theirs.
-fn target<R: Runtime>(app: &AppHandle<R>) -> Result<RunTarget, CommandError> {
+/// `tasks:*` and `reminder:*` commands announce theirs ([`announce_import_write`]); a task or
+/// project write also sets `wrote_tasks`.
+fn target<R: Runtime>(
+    app: &AppHandle<R>,
+    wrote_tasks: Arc<AtomicBool>,
+) -> Result<RunTarget, CommandError> {
     let open = open_vault(app)?;
     let notes = service(app)?;
     let store = app
@@ -124,18 +158,11 @@ fn target<R: Runtime>(app: &AppHandle<R>) -> Result<RunTarget, CommandError> {
         .map_err(|error| CommandError::from_core(&error))?;
     let reminders = ReminderService::open(&open, store);
     let announcer = app.clone();
-    let writes = ImportTaskWrites::new(tasks, reminders, move |event| match event {
-        ImportWriteEvent::Task(event) => announce_event(&announcer, &event),
-        ImportWriteEvent::ReminderCreated { reminder, .. } => broadcast(
-            &announcer,
-            ReminderCreatedEvent {
-                reminder: ReminderHint::new(
-                    &reminder.id,
-                    &reminder.target_type,
-                    &reminder.target_id,
-                ),
-            },
-        ),
+    let writes = ImportTaskWrites::new(tasks, reminders, move |event| {
+        if matches!(event, ImportWriteEvent::Task(_)) {
+            wrote_tasks.store(true, Ordering::Relaxed);
+        }
+        announce_import_write(&announcer, event);
     });
     Ok(RunTarget {
         vault_root: open.path.clone(),
@@ -250,9 +277,11 @@ pub async fn import_start<R: Runtime>(
         return Err(invalid("sourcePaths"));
     }
     let runner = runner(&app)?;
+    let wrote_tasks = Arc::new(AtomicBool::new(false));
     let target = blocking("import_start", {
         let app = app.clone();
-        move || target(&app)
+        let wrote_tasks = Arc::clone(&wrote_tasks);
+        move || target(&app, wrote_tasks)
     })
     .await?;
     // A call the runner would refuse before reading takes no pick: no open vault (above), an
@@ -290,6 +319,11 @@ pub async fn import_start<R: Runtime>(
         broadcast(&emitter, ImportProgressEvent(snapshot));
     };
     let outcome = runner.run(request, target, progress).await;
+    // One push for the run's task rows, a cancelled or failed run's included, as Electron's queue
+    // asks on each row it enqueues (`runtime.ts:899`).
+    if wrote_tasks.load(Ordering::Relaxed) {
+        request_push(&app);
+    }
     // A run refused before it registered owns no cancel: the flag is another run's of this id.
     let cancelled = !matches!(
         outcome,
@@ -313,4 +347,47 @@ pub async fn import_cancel<R: Runtime>(
     }
     runner(&app)?.cancel(&input.import_id);
     Ok(())
+}
+
+/// `import:preview`: what a run of the picked paths would import, nothing written, with no
+/// vault needed (`previewImport`; `ImportPreviewSchema` is `ImportStartSchema`). It reads only what `import_start` may read, and leaves the
+/// picks for that run (`ImportGrants::admits_preview`); any other path refuses the call with
+/// `import_path_refused`. An unknown importer, or one without a preview, rejects with
+/// Electron's message. `import_cancel` with the same `importId` stops it.
+#[tauri::command]
+#[specta::specta]
+pub async fn import_preview<R: Runtime>(
+    app: AppHandle<R>,
+    input: ImportStartInput,
+) -> Result<memry_desktop::import::ImportPreview, CommandError> {
+    if input.import_id.is_empty() {
+        return Err(invalid("importId"));
+    }
+    if input.importer_id.is_empty() {
+        return Err(invalid("importerId"));
+    }
+    if input.source_paths.iter().any(String::is_empty) {
+        return Err(invalid("sourcePaths"));
+    }
+    let runner = runner(&app)?;
+    let grants = grants(&app)?;
+    let paths = input.source_paths.clone();
+    blocking("import_preview", move || {
+        grants.admits_preview(&paths).map_err(|refused| {
+            CommandError::new(
+                ErrorKind::Invalid,
+                "import_path_refused",
+                refused.to_string(),
+            )
+        })
+    })
+    .await?;
+    let source = ImportInput {
+        source_paths: input.source_paths,
+        options: input.options,
+    };
+    runner
+        .preview(&input.import_id, &input.importer_id, source)
+        .await
+        .map_err(|error| failed(&error))
 }

@@ -12,19 +12,51 @@
 //! | a file changed between the passes never leaves the device     | `upload::reframe`                      |
 //! | a tampered partial never replaces the good file               | the whole-file checksum before rename  |
 //! | two downloads to one destination land it once                 | `DownloadQueue.keyOf`                  |
+//!
+//! A peer's replacement of a file note's bytes: `attachments_harness/replace.rs`. A file note
+//! pulled on a fresh desktop vault: `attachments_harness/fresh.rs`. The progress a transfer tells
+//! the renderer: `attachments_harness/progress.rs`. A landed download's text: [`file_text`].
+//! [`landing`] holds a file note's download on [`Wire::hold`] while a pull replaces the file;
+//! [`upload_record`] holds its upload there while the file changes or a pull replaces it.
+//! [`own_upload`]: a file note names its own upload, and an edit of a pulled one reaches the other
+//! device.
+//! [`echo`]: the pull of a device's own push, and a fresh device's first sync, download no file
+//! the device holds.
 
 #![cfg(feature = "harness")]
 
 #[path = "device_key/mod.rs"]
 mod device_key;
+#[path = "attachments_harness/echo.rs"]
+mod echo;
 #[path = "attachments_harness/events.rs"]
 mod events;
+#[path = "attachments_harness/file_text.rs"]
+mod file_text;
+#[path = "file_text_env.rs"]
+mod file_text_env;
+#[path = "attachments_harness/fresh.rs"]
+mod fresh;
 #[path = "harness_server/mod.rs"]
 mod harness_server;
+#[path = "attachments_harness/inbox.rs"]
+mod inbox;
+#[path = "attachments_harness/landing.rs"]
+mod landing;
+#[path = "attachments_harness/own_upload.rs"]
+mod own_upload;
 #[path = "attachments_harness/placement.rs"]
 mod placement;
+#[path = "attachments_harness/progress.rs"]
+mod progress;
+#[path = "attachments_harness/replace.rs"]
+mod replace;
 #[path = "attachments_harness/service.rs"]
 mod service;
+#[path = "attachments_harness/upload_record.rs"]
+mod upload_record;
+#[path = "vault_env/mod.rs"]
+mod vault_env;
 
 use std::collections::BTreeSet;
 use std::io::{Seek, SeekFrom, Write};
@@ -49,12 +81,13 @@ use memry_core::seams::transport::{
 };
 use memry_core::storage::Db;
 use memry_core::sync::attachments::download::DownloadTarget;
-use memry_core::sync::attachments::records::record_uploaded;
+use memry_core::sync::attachments::records::{Recorded, record_uploaded};
 use memry_core::sync::attachments::store::upload_queue;
 use memry_core::sync::attachments::transfer::{AttachmentTransfer, TransferError};
 use memry_desktop::seams::transport::app_transport;
 use memry_desktop::vault::paths::{open_vault_file, sanitize_filename};
 use serde_json::Value;
+use tokio::sync::Semaphore;
 use zeroize::Zeroizing;
 
 const MASTER_KEY: [u8; 32] = [9u8; 32];
@@ -73,11 +106,30 @@ struct Sent {
 
 type Cut = Box<dyn Fn(&HttpRequest) -> bool + Send + Sync>;
 
-/// The desktop transport, recording every request and cutting off the ones `cut` names.
+/// Where a request [`Wire::hold`] named waits: it is counted on arrival, then goes on when
+/// released.
+struct Gate {
+    arrived: Semaphore,
+    released: Semaphore,
+}
+
+impl Gate {
+    async fn reached(&self) {
+        self.arrived.acquire().await.unwrap().forget();
+    }
+
+    fn release(&self) {
+        self.released.add_permits(1);
+    }
+}
+
+/// The desktop transport, recording every request, holding the first one `hold` names and
+/// cutting off the ones `cut` names.
 struct Wire {
     inner: Arc<dyn Transport>,
     sent: Mutex<Vec<Sent>>,
     cut: Mutex<Option<Cut>>,
+    held: Mutex<Option<(Cut, Arc<Gate>)>>,
 }
 
 impl Wire {
@@ -86,7 +138,18 @@ impl Wire {
             inner: app_transport(&["127.0.0.1".to_owned()], Arc::new(NoPins)),
             sent: Mutex::new(Vec::new()),
             cut: Mutex::new(None),
+            held: Mutex::new(None),
         })
+    }
+
+    /// Holds the next request `rule` names, in flight, until the gate is released.
+    fn hold(&self, rule: impl Fn(&HttpRequest) -> bool + Send + Sync + 'static) -> Arc<Gate> {
+        let gate = Arc::new(Gate {
+            arrived: Semaphore::new(0),
+            released: Semaphore::new(0),
+        });
+        *self.held.lock().unwrap() = Some((Box::new(rule), Arc::clone(&gate)));
+        gate
     }
 
     fn cut(&self, rule: impl Fn(&HttpRequest) -> bool + Send + Sync + 'static) {
@@ -115,6 +178,17 @@ impl Transport for Wire {
             path,
             body: request.body.clone().unwrap_or_default(),
         });
+        let gate = {
+            let mut held = self.held.lock().unwrap();
+            match held.as_ref() {
+                Some((rule, _)) if rule(&request) => held.take().map(|(_, gate)| gate),
+                _ => None,
+            }
+        };
+        if let Some(gate) = gate {
+            gate.arrived.add_permits(1);
+            gate.released.acquire().await.unwrap().forget();
+        }
         if self
             .cut
             .lock()
@@ -240,7 +314,7 @@ impl Device {
         let uploaded = self
             .transfer()
             .await
-            .upload_file(file, name, reusable)
+            .upload_file(file, name, reusable, None)
             .await?;
         Ok(uploaded.attachment_id)
     }
@@ -569,10 +643,12 @@ async fn a_crash_mid_upload_restarts_cleanly_and_the_merge_keeps_every_id() {
     let clock = a.clock_id.clone();
     let recorded = id.clone();
     let referenced =
-        a.db.call(move |conn| record_uploaded(conn, "note-1", REL, REL, &recorded, &clock, 4))
-            .await
-            .unwrap();
-    assert!(referenced);
+        a.db.call(move |conn| {
+            record_uploaded(conn, "note-1", REL, REL, &recorded, None, None, &clock, 4)
+        })
+        .await
+        .unwrap();
+    assert_eq!(referenced, Recorded::Referenced);
     assert_eq!(references(&a).await, ["from-a-peer".to_owned(), id.clone()]);
     // A record row supersedes the note's older one (`outbox::insert`): one row,
     // newer than the create, carries the new reference to every other device.
@@ -583,9 +659,11 @@ async fn a_crash_mid_upload_restarts_cleanly_and_the_merge_keeps_every_id() {
 
     let clock = a.clock_id.clone();
     let recorded = id.clone();
-    a.db.call(move |conn| record_uploaded(conn, "note-1", REL, REL, &recorded, &clock, 5))
-        .await
-        .unwrap();
+    a.db.call(move |conn| {
+        record_uploaded(conn, "note-1", REL, REL, &recorded, None, None, &clock, 5)
+    })
+    .await
+    .unwrap();
     assert_eq!(references(&a).await, ["from-a-peer".to_owned(), id.clone()]);
     assert_eq!(
         note_record_row(&a).await,

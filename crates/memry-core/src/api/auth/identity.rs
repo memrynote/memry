@@ -11,7 +11,7 @@ use zeroize::Zeroizing;
 
 use super::AuthSession;
 use crate::api::errors::AuthError;
-use crate::crypto::sodium;
+use crate::crypto::{keys, sodium};
 use crate::protocol::account;
 use crate::seams::secure_store::{SecureStore, SecureStoreKey};
 
@@ -94,4 +94,47 @@ pub(crate) fn signing_secret_key_in(store: &dyn SecureStore) -> Result<Vec<u8>, 
 #[uniffi::export]
 pub fn ensure_device_identity(store: std::sync::Arc<dyn SecureStore>) -> Result<(), AuthError> {
     signing_secret_key_in(store.as_ref()).map(|_| ())
+}
+
+/// The device a local write is authored by: the id derived from the public half of the signing
+/// key (chapter 01 §1.5). Every local writer takes one, so a process that holds only the public
+/// half (desktop's command line reads it from the app's `device-id.pub`) ticks the same clock
+/// entry as the app. Rust-only.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LocalDevice {
+    device_id: String,
+}
+
+impl LocalDevice {
+    /// From the 32-byte Ed25519 public key.
+    pub fn from_public_key(public: &[u8]) -> Result<Self, AuthError> {
+        if public.len() != 32 {
+            return Err(AuthError::MalformedToken {
+                what: "device public key is not 32 bytes".to_string(),
+            });
+        }
+        Ok(Self {
+            device_id: keys::local_device_id_hex(public)?,
+        })
+    }
+
+    /// From the store's signing key. Never mints: a device with no key has no identity to write
+    /// under, and a locked store stays `Locked`.
+    pub fn from_store(store: &dyn SecureStore) -> Result<Self, AuthError> {
+        let secret = Zeroizing::new(
+            store
+                .get(SecureStoreKey::DeviceSigningKey)?
+                .ok_or(AuthError::MalformedToken {
+                    // Not a write failure and not an empty vault: this device has never
+                    // registered, and registering is what mints the key.
+                    what: "this device has no signing key, so it has no identity to write under"
+                        .to_string(),
+                })?,
+        );
+        Self::from_public_key(&AuthSession::signing_public_key(&secret)?)
+    }
+
+    pub fn device_id(&self) -> &str {
+        &self.device_id
+    }
 }

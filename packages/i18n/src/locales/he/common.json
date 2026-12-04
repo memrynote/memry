@@ -209,7 +209,11 @@
     "daysOverdue": "{count, plural, one {יום אחד באיחור} two {יומיים באיחור} other {# ימים באיחור}}",
     "daysLate": "{count, plural, one {יום באיחור} two {יומיים באיחור} other {# ימים באיחור}}",
     "inDays": "{count, plural, one {בעוד יום} two {בעוד יומיים} other {בעוד # ימים}}",
-    "inWeeks": "{count, plural, one {בעוד שבוע} two {בעוד שבועיים} other {בעוד # שבועות}}"
+    "inWeeks": "{count, plural, one {בעוד שבוע} two {בעוד שבועיים} other {בעוד # שבועות}}",
+    "now": "עכשיו",
+    "minutesShort": "{count} דק׳",
+    "hoursShort": "{count} שע׳",
+    "daysShort": "{count} ימ׳"
   },
   "recurrence": {
     "everyNDays": "{count, plural, one {כל יום} two {כל יומיים} other {כל # ימים}}",
@@ -923,6 +927,7 @@
         "openFolderDesc": "שימוש בתיקייה של קובצי Markdown שכבר יש לך.",
         "openFromSync": "פתיחה מ-Memrynote Sync",
         "openFromSyncDesc": "התחברות והורדה של כספת מהחשבון שלך.",
+        "moveVaultNow": "העברת הכספת הזו עכשיו",
         "back": "חזרה",
         "createTitle": "יצירת כספת חדשה",
         "createSubtitle": "כספת היא תיקייה של קובצי Markdown. אפשר להעביר אותה מאוחר יותר.",
@@ -1698,7 +1703,11 @@
     "movesWaitHint": "Memry נסגר בזמן שהעביר או שינה את שמם של הפתקים האלה, ולא הצליח לסיים. אי אפשר להעביר אותם או לשנות את שמם עד שיסיים. Memry ינסה שוב בפעם הבאה שיפתח את הכספת הזו.",
     "journalDaysRenamed": "לחלק מרשומות היומן כבר אין תאריך כשם",
     "journalDaysRenamedHint": "שמות רשומות היומן האלה שונו מחוץ ל-Memry בזמן שהתיקייה שלהן המתינה להגדרת תיקיית היומן, ולכן השמות שלהן כבר אינם תאריכים. הן יישארו רשומות יומן עד שתחזיר להן את השם. המרת רשומה לפתק מסירה את רשומת היומן שלה מכל המכשירים שלך ושומרת את הטקסט שלה כפתק. התגיות שלה אינן נשמרות.",
-    "turnIntoNotes": "המרה לפתקים"
+    "turnIntoNotes": "המרה לפתקים",
+    "electronNotImported": "הפתקים שלך מאפליקציית MemryNote הקודמת עדיין לא כאן",
+    "electronNotImportedHint": "התיקייה הזו מכילה נתונים מאפליקציית MemryNote הקודמת ש-Memry לא העבירה, ולכן הקבצים שבה עדיין לא פתקים. ייבאו אותה מחדש כדי להחזיר את הפתקים שלך. הקבצים שלך נשארים כמו שהם.",
+    "electronReimport": "ייבוא מחדש מהתיקייה הזו",
+    "electronReimported": "הפתקים יובאו מחדש מהתיקייה הזו"
   },
   "iosBeta": {
     "badge": "חדש · TestFlight",

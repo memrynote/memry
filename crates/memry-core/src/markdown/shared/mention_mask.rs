@@ -17,7 +17,9 @@ use std::cell::Cell;
 use crate::domain::unlinked_mentions::{PlainMention, find_plain_mentions};
 use crate::markdown::frontmatter::js::is_js_whitespace;
 use crate::markdown::shared::link_contexts::{LinkContext, LinkContexts};
-use crate::markdown::shared::markdown_code::{mask_markdown_code, replace_markdown_comments};
+use crate::markdown::shared::markdown_code::{
+    LegacyReading, mask_markdown_code, replace_markdown_comments,
+};
 
 /// UTF-16 units of text kept on each side of a mention (`SNIPPET_RADIUS`).
 pub const MENTION_RADIUS: usize = 60;
@@ -157,11 +159,11 @@ fn mask(markdown: &str) -> String {
             .collect()
     };
     let masked = replace_markdown_comments(
-        &mask_markdown_code(markdown),
+        &mask_markdown_code(markdown, LegacyReading::default()),
         &mut |source, _, _| blank(source),
         "<!--",
         "<!--",
-        false,
+        LegacyReading::default(),
     );
     let mut out = String::with_capacity(masked.len());
     let mut at = 0;

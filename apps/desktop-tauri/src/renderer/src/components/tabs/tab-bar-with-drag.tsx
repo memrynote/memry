@@ -5,7 +5,7 @@
  */
 
 import { useRef, useState, useLayoutEffect, useCallback } from 'react'
-import { AnimatePresence, LazyMotion, domAnimation, m, useReducedMotion } from 'motion/react'
+import { AnimatePresence, LazyMotion, domAnimation, m, useReducedMotionConfig } from 'motion/react'
 import { useDndContext } from '@dnd-kit/core'
 import { SortableContext, horizontalListSortingStrategy } from '@dnd-kit/sortable'
 import { ChevronLeft, ChevronRight, LayoutAlignRightIcon } from '@/lib/icons'
@@ -18,6 +18,7 @@ import { NewTabMenu } from './new-tab-menu'
 import { TabBarContextMenu } from './tab-bar-context-menu'
 import { TabContextMenu } from './tab-context-menu'
 import { cn } from '@/lib/utils'
+import { scrollBehavior } from '@/lib/scroll-behavior'
 import { useT } from '@memry/i18n/renderer'
 
 interface TabBarWithDragProps {
@@ -40,19 +41,6 @@ const handleWheel = (e: React.WheelEvent<HTMLDivElement>): void => {
   if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return
   e.currentTarget.scrollLeft += e.deltaY
 }
-
-/**
- * Motion preference for the strip's own programmatic scrolls.
- *
- * A `behavior` passed in the scroll options overrides the CSS `scroll-behavior`
- * property, so the `@media (prefers-reduced-motion: reduce)` blocks in
- * `assets/base.css` cannot suppress these calls — the preference has to be read
- * in JS (same read as `components/onboarding/use-first-run-tour.ts`). Read at
- * call time rather than through a subscription: nothing renders from it, and a
- * mid-session change to the OS setting is picked up by the next scroll.
- */
-const scrollBehavior = (): ScrollBehavior =>
-  window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
 
 /**
  * Is the tab already fully inside the strip's visible area?
@@ -97,8 +85,9 @@ export const TabBarWithDrag = ({
 
   // Tab enter/exit animation (#1368 deleted the never-wired variants; this is
   // the wired version). Kept fast so the strip never feels laggy, and skipped
-  // entirely under prefers-reduced-motion.
-  const prefersReducedMotion = useReducedMotion()
+  // entirely under reduced motion: the OS query or the app's Reduce motion
+  // setting, which app-managers.tsx passes to <MotionConfig reducedMotion>.
+  const prefersReducedMotion = useReducedMotionConfig()
   const tabEnterTransition = prefersReducedMotion
     ? { duration: 0 }
     : { duration: 0.16, ease: 'easeOut' as const }
@@ -308,7 +297,12 @@ export const TabBarWithDrag = ({
                     // maxWidth but not minWidth, so a bare 52 is written unitless,
                     // rejected by CSS, and the tab is left with min-width 0 — it then
                     // compresses forever instead of stopping at icon-only and scrolling.
-                    initial={{ maxWidth: 0, minWidth: '0px', opacity: 0 }}
+                    // Under reduced motion the tab mounts at full size: motion finishes a
+                    // 0s animation without tracking it, so onAnimationComplete fires before
+                    // the tab grows and the reveal below never sees it clipped.
+                    initial={
+                      prefersReducedMotion ? false : { maxWidth: 0, minWidth: '0px', opacity: 0 }
+                    }
                     animate={{
                       maxWidth: 240,
                       minWidth: '52px',

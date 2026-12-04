@@ -16,6 +16,12 @@ mod agent_backends;
 mod agent_chat;
 #[path = "agent_local_provider.rs"]
 mod agent_local_provider;
+#[path = "agent_mcp.rs"]
+mod agent_mcp;
+#[path = "agent_preview.rs"]
+mod agent_preview;
+#[path = "agent_tools.rs"]
+mod agent_tools;
 #[path = "ai_inline.rs"]
 mod ai_inline;
 #[path = "ai_structured.rs"]
@@ -36,6 +42,8 @@ mod build_env;
 mod calendar_google_events;
 #[path = "canvas.rs"]
 mod canvas;
+#[path = "capture_events.rs"]
+mod capture_events;
 #[path = "crash_monitor.rs"]
 mod crash_monitor;
 #[cfg(feature = "e2e")]
@@ -53,20 +61,32 @@ mod event_loop_runner;
 mod events;
 #[path = "folders.rs"]
 mod folders;
+#[path = "import_catalog.rs"]
+mod import_catalog;
+#[path = "import_sources.rs"]
+mod import_sources;
 #[path = "import_start.rs"]
 mod import_start;
 #[path = "inbox.rs"]
 mod inbox;
 #[path = "inbox_batch.rs"]
 mod inbox_batch;
+#[path = "inbox_calendar.rs"]
+mod inbox_calendar;
 #[path = "inbox_capture.rs"]
 mod inbox_capture;
+#[path = "inbox_capture_image.rs"]
+mod inbox_capture_image;
+#[path = "inbox_capture_voice.rs"]
+mod inbox_capture_voice;
 #[path = "inbox_convert.rs"]
 mod inbox_convert;
 #[path = "inbox_crud.rs"]
 mod inbox_crud;
 #[path = "inbox_file.rs"]
 mod inbox_file;
+#[path = "inbox_file_binary.rs"]
+mod inbox_file_binary;
 #[path = "inbox_link.rs"]
 mod inbox_link;
 #[path = "inbox_query.rs"]
@@ -85,8 +105,12 @@ mod journal_calendar;
 mod migration;
 #[path = "ml_embedding_lane.rs"]
 mod ml_embedding_lane;
+#[path = "nav_input.rs"]
+mod nav_input;
 #[path = "note_frontmatter.rs"]
 mod note_frontmatter;
+#[path = "notes_carried_tasks.rs"]
+mod notes_carried_tasks;
 #[path = "notes_excluded.rs"]
 mod notes_excluded;
 #[path = "notes_export.rs"]
@@ -109,6 +133,8 @@ mod post_reveal;
 mod project_capture;
 #[path = "properties.rs"]
 mod properties;
+#[path = "quick_capture.rs"]
+mod quick_capture;
 #[path = "readwise.rs"]
 mod readwise;
 #[path = "readwise_books.rs"]
@@ -139,6 +165,14 @@ mod tags;
 mod tags_pin;
 #[path = "tags_rename.rs"]
 mod tags_rename;
+#[path = "task_delete.rs"]
+mod task_delete;
+#[path = "task_header_status.rs"]
+mod task_header_status;
+#[path = "task_push.rs"]
+mod task_push;
+#[path = "task_search.rs"]
+mod task_search;
 #[path = "terminal_shim.rs"]
 mod terminal_shim;
 #[path = "vault_config.rs"]

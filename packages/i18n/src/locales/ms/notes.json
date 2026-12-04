@@ -607,6 +607,11 @@
       "duplicate": "Pendua",
       "insertTemplate": "Sisipkan templat…",
       "moveTo": "Alihkan ke…",
+      "moveToJournalDay": "Alih ke hari jurnal…",
+      "cancelItem": "Batalkan item",
+      "restoreItem": "Pulihkan item",
+      "canceledItem": "Dibatalkan",
+      "movedAsCopy": "Blok berubah semasa dialihkan, jadi kini ia berada di kedua-dua tempat.",
       "delete": "Padam",
       "comment": "Komen",
       "moveDialog": {
@@ -615,6 +620,17 @@
         "noResults": "Tiada nota yang sepadan",
         "failed": "Tidak dapat mengalihkan blok",
         "targetNotTaken": "Nota ini terlalu besar atau mengandungi teks yang tidak dapat diterima oleh aplikasi, jadi blok kekal di tempat asalnya."
+      },
+      "moveToJournal": {
+        "title": "Alih ke hari jurnal",
+        "today": "Hari ini",
+        "tomorrow": "Esok",
+        "nextWeek": "Minggu depan",
+        "calendarLabel": "Pilih hari",
+        "confirm": "Alihkan",
+        "alreadyHere": "Blok sudah berada pada hari ini.",
+        "moved": "Dialihkan ke {day}",
+        "failed": "Tidak dapat mengalihkan blok"
       }
     },
     "attachmentPicker": {
@@ -896,6 +912,8 @@
     "namePlaceholder": "Nama sifat",
     "nameAria": "Nama sifat",
     "typeSection": "Jenis",
+    "existingSection": "Sifat sedia ada",
+    "existingUsage": "{type} · pada {count, plural, other {# nota}}",
     "empty": "Kosong",
     "dragAria": "Seret untuk menyusun semula sifat",
     "editName": "Edit nama sifat",
@@ -1116,7 +1134,9 @@
     },
     "toast": {
       "createFailed": "Gagal membuat templat",
-      "saveFailed": "Gagal menyimpan templat"
+      "saveFailed": "Gagal menyimpan templat",
+      "duplicateFailed": "Gagal menduplikasi templat",
+      "deleteFailed": "Gagal memadam templat"
     }
   },
   "reminders": {
@@ -1207,7 +1227,8 @@
       "cancel": "Batal",
       "namePlaceholder": "hari_hingga_tarikh_akhir",
       "expressionPlaceholder": "dateDiff(due_date, today(), \"days\")",
-      "usingNoteTitle": "Menggunakan nota: “{title}”"
+      "usingNoteTitle": "Menggunakan nota: “{title}”",
+      "functionHelp": "Fungsi formula"
     },
     "componentsFolderViewGroupBySelector": {
       "clearGrouping": "Kosongkan pengumpulan",
@@ -1519,6 +1540,15 @@
     "categoryNamePlaceholder": "Nama kategori",
     "tagNamePlaceholder": "Nama teg",
     "uncategorized": "Tidak dikategorikan",
+    "view": {
+      "label": "Paparan teg",
+      "categories": "Kategori",
+      "az": "A–Z"
+    },
+    "azList": {
+      "heading": "Semua teg",
+      "empty": "Belum ada teg"
+    },
     "search": {
       "placeholder": "Cari kategori dan teg",
       "empty": "Tiada kategori atau teg yang sepadan dengan carian anda"

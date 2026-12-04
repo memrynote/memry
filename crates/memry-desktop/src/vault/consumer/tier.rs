@@ -11,16 +11,18 @@ use tokio::sync::broadcast;
 
 use super::apply::Applier;
 use super::identity::{DeferIdentity, IdentityCtx, NoteIdentity};
-use super::rows::{Lane, RowOwner, RowSession, Settle, tries};
+use super::rows::{RowOwner, RowSession, tries};
 use super::{AfterWalk, Applied, Consumer, QUEUE_CAPACITY, inbox};
 use crate::editor::EditorHost;
 use crate::journal::folder_follow::follow_after_batch;
+use crate::notes::identity::record_unrecorded_folders_at_open;
 use crate::session::{OpenStage, OpenVault, Session};
 use crate::vault::activity::ActivityLog;
 use crate::vault::app_edit::OwnFiles;
 use crate::vault::app_move::{finish_interrupted, follow_interrupted};
 use crate::vault::config::applied_exclude_patterns;
 use crate::vault::config::settings::JournalFollow;
+use crate::vault::device::Device;
 use crate::vault::journal_rename::{JournalVault, finish_journal_change};
 #[cfg(test)]
 use crate::vault::watch::HoldFn;
@@ -28,8 +30,12 @@ use crate::vault::watch::filter::WatchFilter;
 use crate::vault::watch::{EchoGuard, NewFiles, VaultWatcher, WatchHandle};
 use crate::vault::writeback::{Pass, WriteBack, WriteBackFailed};
 
+mod headless;
 mod owed;
 mod writeback;
+
+pub(crate) use headless::BodySink;
+use headless::foreign_settle;
 
 use owed::OwedFiles;
 pub use owed::Taken;
@@ -45,8 +51,11 @@ pub type CanvasGone = Arc<dyn Fn(&OpenVault, &str) + Send + Sync>;
 pub(super) type OpenCanvasGone = Arc<dyn Fn(&str) + Send + Sync>;
 
 pub struct VaultTier {
-    /// Holds the device key the feed writes under.
+    /// Holds the device key, for the app's paths; a headless tier's holds none.
     store: Arc<dyn SecureStore>,
+    /// The device the tier's writes tick clocks under ([`Device`]).
+    device: Device,
+    sink: BodySink,
     rows: Arc<RowOwner>,
     /// Open with the vault, whether or not its watcher starts; the consumer records what the
     /// watcher reports into it.
@@ -136,8 +145,14 @@ impl VaultTier {
     }
 
     pub fn new(store: Arc<dyn SecureStore>) -> Arc<Self> {
+        Self::built(store.clone(), Device::Store(store), BodySink::App)
+    }
+
+    fn built(store: Arc<dyn SecureStore>, device: Device, sink: BodySink) -> Arc<Self> {
         Arc::new(Self {
             store,
+            device,
+            sink,
             rows: RowOwner::new(),
             activity: ActivityLog::new(),
             identity: Mutex::new(Arc::new(DeferIdentity)),
@@ -361,24 +376,8 @@ impl VaultTier {
                 finish_journal_change(at, &JournalFollow::hold());
                 follow_interrupted(&vault.path, &writer);
                 follow_after_batch(&vault.path, &writer, identity.notices().as_deref());
-                // The same finish when another process (`memrynote-cli`) wrote the rows while
-                // this one is open: a move it left cut short is settled by the next lane here.
                 // Set before the open's lane, so no lane of this open goes without it.
-                let (root, view, search) = (
-                    vault.path.clone(),
-                    vault.vault.clone(),
-                    vault.search.clone(),
-                );
-                let (writer, held) = (Arc::new(writer), identity.clone());
-                let settled = writer.clone();
-                let settle: Settle = Arc::new(move |lane: &mut Lane<'_>| {
-                    let ctx = IdentityCtx {
-                        root: &root,
-                        vault: &view,
-                        search: &search,
-                    };
-                    finish_interrupted(&ctx, &settled, lane, &*held);
-                });
+                let settle = foreign_settle(vault, writer.clone(), identity.clone());
                 self.rows.on_foreign_write(session, settle);
                 // A step of another process holds the lock for one operation: the open waits
                 // out a few, so the walk never meets a move it left cut short.
@@ -552,9 +551,9 @@ impl VaultTier {
             .map(|i| holds.remove(i).1)
     }
 
-    /// Registers the open and close hooks. A watcher that cannot start fails its hook, which
-    /// the session reports and survives: the vault opens without file watching, with its
-    /// activity log open.
+    /// Registers the open and close hooks, and the folder records' backfill of each open. A
+    /// watcher that cannot start fails its hook, which the session reports and survives: the
+    /// vault opens without file watching, with its activity log open.
     pub fn register(self: &Arc<Self>, session: &Session) {
         let tier = self.clone();
         session.on_open(
@@ -579,6 +578,7 @@ impl VaultTier {
                 tier.activity.close(&view.path);
             }),
         );
+        record_unrecorded_folders_at_open(session, self.device.clone(), self.rows.clone());
     }
 }
 

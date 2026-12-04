@@ -26,7 +26,11 @@
     "journalChangeUnrecorded": "Zmenu denníka sa nepodarilo pripraviť, takže sa žiadny deň denníka nepresunul a uložené nastavenie zostáva. Skúste to znova.",
     "settingsUnreadable": "Priečinky nemožno presúvať, kým sa nedá prečítať súbor nastavení trezoru (.memry/config.json). Opravte tento súbor a skúste to znova.",
     "settingsUnreadableDelete": "Priečinky nemožno odstraňovať, kým sa nedá prečítať súbor nastavení trezoru (.memry/config.json). Opravte tento súbor a skúste to znova.",
-    "settingsUnreadableJournalDay": "Dni denníka nemožno vytvárať, kým sa nedá prečítať súbor nastavení trezoru (.memry/config.json). Opravte tento súbor a skúste to znova."
+    "settingsUnreadableJournalDay": "Dni denníka nemožno vytvárať, kým sa nedá prečítať súbor nastavení trezoru (.memry/config.json). Opravte tento súbor a skúste to znova.",
+    "electronNotImported": "Tento trezor obsahuje údaje z predchádzajúcej aplikácie MemryNote, ktoré ešte neboli presunuté, preto ho tu nemožno otvoriť. Spustite MemryNote na počítači, kde ste používali predchádzajúcu aplikáciu, aby trezor presunula, potom tento priečinok skopírujte alebo synchronizujte sem a otvorte ho znova. Ak sa tento trezor synchronizuje s vaším účtom, môžete namiesto toho zvoliť Otvoriť zo služby Memrynote Sync.",
+    "electronNotMoved": "Tento trezor obsahuje údaje z predchádzajúcej aplikácie MemryNote, ktoré ešte neboli presunuté, preto ho tu nemožno otvoriť. Presuňte ho teraz a otvorte ho v tejto aplikácii.",
+    "electronReimportUnavailable": "Tento trezor nemožno znova importovať: už obsahuje poznámky alebo jeho priečinok už neobsahuje údaje z predchádzajúcej aplikácie MemryNote. Nič sa nezmenilo.",
+    "electronReimportHeld": "Tento trezor už má údaje v tejto aplikácii, preto ho nemožno znova importovať z tohto priečinka: opätovný import by ich skryl. Vaše súbory a údaje zostanú bez zmeny."
   },
   "note": {
     "notFound": "Táto poznámka sa nenašla. Možno bola odstránená.",
@@ -46,6 +50,8 @@
     "appendBlocksFailed": "Nepodarilo sa presunúť blok do cieľovej poznámky",
     "appendIntoCaseTwin": "Táto poznámka zdieľa súbor s poznámkou, ktorej názov sa líši len veľkosťou písmen. Jednu z nich premenujte a potom blok presuňte znova.",
     "appendIntoBinary": "Blok možno presunúť len do poznámky, nie do obrázka, PDF, zvukového ani video súboru.",
+    "appendToJournalFailed": "Blok sa nepodarilo presunúť do tohto dňa denníka",
+    "appendToSameJournalDay": "Blok už je v tomto dni.",
     "caseTwinMoveRefused": "Táto poznámka zdieľa súbor s poznámkou, ktorej názov sa líši len veľkosťou písmen, takže ju týmto spôsobom nemožno presunúť. Premenujte alebo presuňte druhú poznámku, alebo odstráňte kópiu, ktorú nepotrebujete.",
     "exportPdfFailed": "Nepodarilo sa exportovať PDF",
     "exportHtmlFailed": "Nepodarilo sa exportovať HTML",
@@ -392,7 +398,8 @@
     "createFailed": "Nepodarilo sa vytvoriť šablónu",
     "updateFailed": "Nepodarilo sa aktualizovať šablónu",
     "deleteFailed": "Nepodarilo sa odstrániť šablónu",
-    "duplicateFailed": "Nepodarilo sa duplikovať šablónu"
+    "duplicateFailed": "Nepodarilo sa duplikovať šablónu",
+    "nameTaken": "Šablóna s názvom „{name}“ už existuje. Zvoľte iný názov."
   },
   "customIcon": {
     "unreadableImage": "Obrázok sa nepodarilo prečítať. Skúste súbor PNG, JPG, GIF, WEBP alebo SVG.",

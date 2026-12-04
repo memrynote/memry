@@ -209,7 +209,11 @@
     "daysOverdue": "{count, plural, one {Lampas nang # araw} other {Lampas nang # araw}}",
     "daysLate": "{count, plural, one {Huli nang # araw} other {Huli nang # araw}}",
     "inDays": "{count, plural, one {sa loob ng # araw} other {sa loob ng # araw}}",
-    "inWeeks": "{count, plural, one {sa loob ng # linggo} other {sa loob ng # linggo}}"
+    "inWeeks": "{count, plural, one {sa loob ng # linggo} other {sa loob ng # linggo}}",
+    "now": "ngayon",
+    "minutesShort": "{count}m",
+    "hoursShort": "{count}h",
+    "daysShort": "{count}d"
   },
   "recurrence": {
     "everyNDays": "{count, plural, one {Araw-araw} other {Tuwing # araw}}",
@@ -923,6 +927,7 @@
         "openFolderDesc": "Gumamit ng folder ng mga Markdown file na mayroon ka na.",
         "openFromSync": "Buksan mula sa Memrynote Sync",
         "openFromSyncDesc": "Mag-sign in at mag-download ng vault mula sa account mo.",
+        "moveVaultNow": "Ilipat ang vault na ito ngayon",
         "back": "Bumalik",
         "createTitle": "Gumawa ng bagong vault",
         "createSubtitle": "Folder ng mga Markdown file ang vault. Puwede mo itong ilipat mamaya.",
@@ -1698,7 +1703,11 @@
     "movesWaitHint": "Nagsara ang Memry habang inililipat o pinapalitan ang pangalan ng mga note na ito, at hindi ito natapos. Hindi maililipat o mapapalitan ang pangalan ng mga ito hangga't hindi ito natatapos. Susubukan ulit ng Memry sa susunod na pagbukas sa vault na ito.",
     "journalDaysRenamed": "Hindi na petsa ang pangalan ng ilang journal entry",
     "journalDaysRenamedHint": "Pinalitan ang pangalan ng mga journal entry na ito sa labas ng Memry habang naghihintay ang folder nila sa setting ng journal folder, kaya hindi na petsa ang mga pangalan nila. Mananatili silang journal entry hanggang ibalik mo ang pangalan nila. Kapag ginawang note ang isa, mabubura ang journal entry nito sa lahat ng device mo at mananatili ang teksto nito bilang note. Hindi pinananatili ang mga tag nito.",
-    "turnIntoNotes": "Gawing mga note"
+    "turnIntoNotes": "Gawing mga note",
+    "electronNotImported": "Wala pa rito ang mga tala mo mula sa naunang MemryNote app",
+    "electronNotImportedHint": "May data ang folder na ito mula sa naunang MemryNote app na hindi inilipat ng Memry, kaya hindi pa tala ang mga file nito. I-import itong muli para maibalik ang mga tala mo. Hindi mababago ang mga file mo.",
+    "electronReimport": "I-import muli mula sa folder na ito",
+    "electronReimported": "Na-import muli ang mga tala mula sa folder na ito"
   },
   "iosBeta": {
     "badge": "Bago · TestFlight",

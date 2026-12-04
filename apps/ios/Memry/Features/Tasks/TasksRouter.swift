@@ -62,9 +62,15 @@ enum VaultTab: String, Hashable, Sendable {
 @Observable
 final class TasksRouter {
     var selectedTab: VaultTab = .notes {
-        // A ⌥⌘N the list never took (its store still loading) is dropped,
-        // so it does not open the composer on a later visit.
-        didSet { if selectedTab != .tasks { composerRequested = false } }
+        // An untaken composer, tab or filter request (store still loading) is
+        // dropped when the user leaves Tasks, so a later visit does not fire it.
+        didSet {
+            if selectedTab != .tasks {
+                composerRequested = false
+                requestedTab = nil
+                requestedSavedFilterId = nil
+            }
+        }
     }
     var path: [TasksRoute] = []
     /// Settings' stack (spec 006 ST20): Settings routes, and the notes a
@@ -80,6 +86,10 @@ final class TasksRouter {
     var calendarPath = NavigationPath()
     /// ⌥⌘N asked for the task list's composer (`newTask`).
     private(set) var composerRequested = false
+    /// A `memry://tasks?tab=` link asked for this tab (`openTab`).
+    private(set) var requestedTab: TasksTab?
+    /// A `memry://tasks?filter=` link asked for this saved filter (`openSavedFilter`).
+    private(set) var requestedSavedFilterId: String?
 
     /// The router for the vault ``LaunchSnapshot`` has open: the tab and the
     /// Tasks stack the user left.
@@ -141,8 +151,52 @@ final class TasksRouter {
     /// the request when it shows (`takeComposerRequest`).
     func newTask() {
         selectedTab = .tasks
-        if tasksSplit { listPath = [] } else { path = [] }
+        listStack = []
         composerRequested = true
+    }
+
+    /// Selects the Tasks tab and pops back to the task list, keeping the
+    /// current tab and filters.
+    func openTasks() {
+        selectedTab = .tasks
+        listStack = []
+    }
+
+    /// Selects the Tasks tab and opens this project hub at the root of the
+    /// list stack (clearing stale routes so repeated links do not pile up).
+    func openProject(_ id: String) {
+        selectedTab = .tasks
+        listStack = [.project(id)]
+    }
+
+    /// Selects the Tasks tab and asks the list to switch to `tab`, clearing
+    /// any active project scope or saved filter.
+    func openTab(_ tab: TasksTab) {
+        selectedTab = .tasks
+        listStack = []
+        requestedSavedFilterId = nil
+        requestedTab = tab
+    }
+
+    /// Selects the Tasks tab and asks the list to apply the saved filter `id`,
+    /// clearing any active project scope.
+    func openSavedFilter(_ id: String) {
+        selectedTab = .tasks
+        listStack = []
+        requestedTab = nil
+        requestedSavedFilterId = id
+    }
+
+    /// Takes a pending `memry://tasks?tab=` request, once.
+    func takeTabRequest() -> TasksTab? {
+        defer { requestedTab = nil }
+        return requestedTab
+    }
+
+    /// Takes a pending `memry://tasks?filter=` request, once.
+    func takeSavedFilterRequest() -> String? {
+        defer { requestedSavedFilterId = nil }
+        return requestedSavedFilterId
     }
 
     /// Whether the list should open its composer, once.
@@ -159,6 +213,22 @@ final class TasksRouter {
     func setTasksSplit(_ split: Bool) {
         guard split != tasksSplit else { return }
         tasksSplit = split
+    }
+
+    /// The split view shows the Kanban board, whose one stack is the whole
+    /// `path`: a card's task pushes over the board (`TasksSplitView`).
+    private(set) var tasksBoard = false
+
+    func setTasksBoard(_ board: Bool) {
+        guard board != tasksBoard else { return }
+        tasksBoard = board
+    }
+
+    /// The stack the task list sits at the root of: the list column's in the
+    /// split list, the whole `path` on the phone and under the board.
+    private var listStack: [TasksRoute] {
+        get { tasksSplit && !tasksBoard ? listPath : path }
+        set { if tasksSplit && !tasksBoard { listPath = newValue } else { path = newValue } }
     }
 
     /// The list column's stack: the routes before the first task. A task

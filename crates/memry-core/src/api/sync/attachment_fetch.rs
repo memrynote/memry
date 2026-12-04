@@ -16,8 +16,10 @@ use tokio::time::Instant;
 
 use crate::api::errors::ApiError;
 use crate::protocol::attachment_manifest::{AttachmentManifest, EncryptedAttachmentManifest};
+use crate::sync::attachments::store::download_failures;
 
 #[allow(unused_imports)]
+use super::attachment_failure::{self, AttachmentFailureReason};
 use super::*;
 
 /// Desktop's `MAX_CONCURRENT_DOWNLOADS`.
@@ -133,10 +135,37 @@ pub struct AttachmentRedriveSummary {
     pub downloaded: u32,
     /// Held back by the metered policy (FR-045). Not a failure.
     pub deferred: u32,
-    /// Failed this time; still missing, so the next re-drive asks again.
+    /// Failed this time; still missing, and asked for again when its next
+    /// attempt is due.
     pub failed: u32,
     /// Missing attachments past this call's batch, left for the next one.
     pub remaining: u32,
+    /// Why the `failed` ones failed, one entry per reason.
+    #[uniffi(default = [])]
+    pub failures: Vec<AttachmentRedriveFailure>,
+}
+
+/// How many of one re-drive's downloads failed for one reason.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct AttachmentRedriveFailure {
+    pub reason: AttachmentFailureReason,
+    pub count: u32,
+}
+
+impl AttachmentRedriveSummary {
+    fn count_failure(&mut self, reason: AttachmentFailureReason) {
+        self.failed += 1;
+        match self
+            .failures
+            .iter_mut()
+            .find(|failure| failure.reason == reason)
+        {
+            Some(failure) => failure.count += 1,
+            None => self
+                .failures
+                .push(AttachmentRedriveFailure { reason, count: 1 }),
+        }
+    }
 }
 
 #[uniffi::export(async_runtime = "tokio")]
@@ -174,21 +203,23 @@ impl VaultSync {
     /// metered policy and the bounded queue apply unchanged and large
     /// prefetch on cellular stays opt-in per item.
     ///
-    /// One failure never stops the walk: it is counted and the row stays
-    /// missing for the next call.
+    /// One failure never stops the walk: it is counted by reason, and the
+    /// attachment is asked for again when its next attempt is due, a day after
+    /// a 404 and minutes after a blip (`attachment_download_failures`).
     pub async fn redrive_attachments(
         &self,
         reachable: Reachable,
     ) -> Result<AttachmentRedriveSummary, SyncError> {
         let missing = self
             .db
-            .call(|conn| Ok(attachments::missing_downloads(conn)))
+            .call(|conn| Ok(attachments::missing_downloads(conn, now_ms())))
             .await??;
         let mut summary = AttachmentRedriveSummary {
             downloaded: 0,
             deferred: 0,
             failed: 0,
             remaining: count(missing.len().saturating_sub(REDRIVE_BATCH_LIMIT)),
+            failures: Vec::new(),
         };
         // The manifests of this call's downloads are read in one batch first
         // (§14.5.2). The doc comments above feed the UniFFI checksums.
@@ -200,14 +231,30 @@ impl VaultSync {
         for attachment_id in window {
             let manifest = prefetched.remove(&attachment_id);
             match self
-                .fetch_with_manifest(attachment_id, reachable, manifest, &directory)
+                .fetch_with_manifest(attachment_id.clone(), reachable, manifest, &directory)
                 .await
             {
                 Ok(fetch) if fetch.downloaded => summary.downloaded += 1,
                 Ok(_) => summary.deferred += 1,
                 // A locked device fails every row the same way; say so once.
                 Err(SyncError::Locked) => return Err(SyncError::Locked),
-                Err(_) => summary.failed += 1,
+                Err(error) => {
+                    let reason = AttachmentFailureReason::of(&error);
+                    summary.count_failure(reason);
+                    let text = error.to_string();
+                    let recorded = self
+                        .db
+                        .call(move |conn| {
+                            let now = now_ms();
+                            attachment_failure::record(conn, &attachment_id, reason, &text, now)
+                        })
+                        .await;
+                    if let Err(record) = recorded {
+                        eprintln!(
+                            "memry-core: attachment re-drive: recording {reason:?}: {record}"
+                        );
+                    }
+                }
             }
         }
         Ok(summary)
@@ -251,9 +298,12 @@ impl VaultSync {
         let mut named = 0;
         for attachment_id in unnamed {
             let opened = match batch.remove(&attachment_id) {
-                Some(envelope) => {
-                    protocol_attachments::open_manifest(&envelope, &vault_key, &signers)
-                }
+                Some(envelope) => protocol_attachments::open_manifest(
+                    &envelope,
+                    &attachment_id,
+                    &vault_key,
+                    &signers,
+                ),
                 None => {
                     protocol_attachments::fetch_manifest(
                         &self.session.http(),
@@ -266,14 +316,7 @@ impl VaultSync {
                 }
             };
             let manifest = match opened {
-                Ok((manifest, _)) if manifest.id == attachment_id => manifest,
-                Ok((manifest, _)) => {
-                    eprintln!(
-                        "memry-core: naming attachment {attachment_id}: the manifest names {}",
-                        manifest.id
-                    );
-                    continue;
-                }
+                Ok((manifest, _)) => manifest,
                 Err(error) => {
                     if let protocol_attachments::AttachmentError::Api(ApiError::Status {
                         status: 404,
@@ -410,7 +453,9 @@ impl VaultSync {
 
         let signers = DirectorySigners(directory.clone());
         let (manifest, file_key) = match prefetched {
-            Some(envelope) => protocol_attachments::open_manifest(&envelope, &vault_key, &signers),
+            Some(envelope) => {
+                protocol_attachments::open_manifest(&envelope, &attachment_id, &vault_key, &signers)
+            }
             None => {
                 protocol_attachments::fetch_manifest(
                     &self.session.http(),
@@ -423,17 +468,6 @@ impl VaultSync {
             }
         }
         .map_err(attachment_error)?;
-        // §14.7: the attachment id is the manifest's own `id`. A manifest that
-        // names another attachment, by a single GET or under a batch key,
-        // would land that file under this id.
-        if manifest.id != attachment_id {
-            return Err(SyncError::AttachmentCorrupt {
-                what: format!(
-                    "manifest names attachment {}, not {attachment_id}",
-                    manifest.id
-                ),
-            });
-        }
 
         let bytes = self
             .download_chunks(&attachment_id, &manifest, &file_key)
@@ -448,7 +482,7 @@ impl VaultSync {
             .call(move |conn| {
                 row.put(conn, &id)?;
                 attachments::record_download(conn, &id, &stored, now)?;
-                Ok(())
+                download_failures::clear_attachment(conn, &id)
             })
             .await?;
         // Only after the row records the file: a crash before this line keeps

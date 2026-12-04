@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   vaultNoticesList: vi.fn(),
   shellRevealPath: vi.fn(),
   journalCrossIntoNotes: vi.fn(),
+  vaultReimportElectron: vi.fn(),
   flushAllPendingSaves: vi.fn(),
   listener: null as null | ((event: { payload: null }) => void),
   toast: Object.assign(vi.fn(), {
@@ -30,7 +31,8 @@ vi.mock('../../../generated/bindings', () => ({
   commands: {
     vaultNoticesList: mocks.vaultNoticesList,
     shellRevealPath: mocks.shellRevealPath,
-    journalCrossIntoNotes: mocks.journalCrossIntoNotes
+    journalCrossIntoNotes: mocks.journalCrossIntoNotes,
+    vaultReimportElectron: mocks.vaultReimportElectron
   },
   events: {
     vaultNoticesChangedEvent: {
@@ -42,6 +44,7 @@ vi.mock('../../../generated/bindings', () => ({
   }
 }))
 
+import { enErrors } from '@memry/i18n/locales/en-errors'
 import { isReviewOpen, setReviewOpen } from '@/lib/kept-removals-review'
 import { useVaultNotices, WATCH_LIMIT_COMMAND } from './use-vault-notices'
 
@@ -341,6 +344,65 @@ describe('useVaultNotices (#3531 14l)', () => {
     await waitFor(() => expect(mocks.toast.error).toHaveBeenCalledWith('Action failed'))
     expect(mocks.journalCrossIntoNotes).not.toHaveBeenCalled()
     await changeTo([])
+  })
+
+  it('re-imports a vault whose notes the previous app still holds, once per click', async () => {
+    mocks.vaultNoticesList.mockResolvedValue(
+      listOf([{ kind: 'electronNotImported', createdHere: false }])
+    )
+    renderHook(() => useVaultNotices())
+    await waitFor(() => expect(mocks.toast.warning).toHaveBeenCalledTimes(1))
+    expect(mocks.toast.warning.mock.lastCall?.[0]).toBe(
+      "Your notes from the previous MemryNote app aren't here yet"
+    )
+    expect(lastOptions()).toMatchObject({ id: 'vault-notice-electronNotImported' })
+    expect(lastOptions().description).toContain('Re-import it to bring your notes back.')
+    expect(lastOptions().action?.label).toBe('Re-import from this folder')
+
+    let imported = (): void => undefined
+    mocks.vaultReimportElectron.mockReturnValueOnce(
+      new Promise<null>((resolve) => {
+        imported = () => resolve(null)
+      })
+    )
+    expect(click(lastOptions().action).defaultPrevented).toBe(true)
+    // A second click while the first is answered asks nothing more.
+    click(lastOptions().action)
+    expect(mocks.vaultReimportElectron).toHaveBeenCalledTimes(1)
+    imported()
+    await waitFor(() =>
+      expect(mocks.toast.success).toHaveBeenCalledWith('Notes re-imported from this folder')
+    )
+    expect(mocks.toast.error).not.toHaveBeenCalled()
+
+    // Refused: the user reads why, and the next click asks again.
+    mocks.vaultReimportElectron.mockRejectedValueOnce({
+      kind: 'invalid',
+      code: 'vault_not_migrated',
+      message: 'errors:vault.electronReimportHeld'
+    })
+    click(lastOptions().action)
+    await waitFor(() =>
+      expect(mocks.toast.error).toHaveBeenCalledWith(enErrors.vault.electronReimportHeld)
+    )
+    expect(mocks.vaultReimportElectron).toHaveBeenCalledTimes(2)
+    await changeTo([])
+    expect(mocks.toast.dismiss).toHaveBeenCalledWith('vault-notice-electronNotImported')
+  })
+
+  it('offers no re-import of a vault whose empty core holds what the user made in this app', async () => {
+    mocks.vaultNoticesList.mockResolvedValue(
+      listOf([{ kind: 'electronNotImported', createdHere: true }])
+    )
+    renderHook(() => useVaultNotices())
+    await waitFor(() => expect(mocks.toast.warning).toHaveBeenCalledTimes(1))
+    expect(mocks.toast.warning.mock.lastCall?.[0]).toBe(
+      "Your notes from the previous MemryNote app aren't here yet"
+    )
+    expect(lastOptions()).toMatchObject({ id: 'vault-notice-electronNotImported' })
+    expect(lastOptions().description).toBe(enErrors.vault.electronReimportHeld)
+    expect(lastOptions().action).toBeUndefined()
+    expect(mocks.vaultReimportElectron).not.toHaveBeenCalled()
   })
 
   it('offers no turning into notes while a journal settings change waits', async () => {

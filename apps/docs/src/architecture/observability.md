@@ -5,179 +5,182 @@ launch diagnostics, and sanitized errors.
 
 ## Logging
 
-Use `createLogger(scope)` from electron-log everywhere in the desktop app:
+The desktop app has one log file, `main.log`, and both halves of the app write to it.
 
-```ts
-import { createLogger } from '@/lib/logger'
-const log = createLogger('Sync')
-log.info('pull complete', { count, durationMs })
-log.error('pull failed', err)
-```
+- **Rust code** logs with the `tracing` macros and names its area in a `scope` field:
+  `tracing::warn!(scope = "Sync", "pull failed: {error}")`. `memry_desktop::logging::init`
+  (`crates/memry-desktop/src/logging/mod.rs`) installs the one subscriber at startup, from
+  `init_logging` in `apps/desktop-tauri/src-tauri/src/lib.rs`.
+- **Renderer code** uses `createLogger(scope)` from `apps/desktop-tauri/src/renderer/src/lib/logger.ts`.
+  Each record prints to the webview console and is also sent to the `log_write` command
+  (`apps/desktop-tauri/src-tauri/src/commands/logging.rs`), which writes it into `main.log` as a
+  `tracing` event with the same scope. The command caps the scope at 64 characters and the text
+  at 4,000, and maps `verbose` to `debug`. From there a renderer record takes the same path as a
+  Rust one, including [log shipping](#error-diagnostic-logs-in-posthog).
 
-- **Never** use `console.*`. A pre-commit hook flags it.
-- Logs land in the OS-standard log directory. A file rotates at 5 MB into `main.1.log` (newest)
-  through `main.4.log`, so five files are kept. If the rename fails, for example on a locked
-  Windows file, electron-log's own fallback (`main.old.log`, or a crop) runs instead. A
-  `main.old.log` from an older build stays where it is.
-- A line identical to the one before it (same level, scope and data) is not written again. When a
+How the file behaves:
+
+- Every line reads `YYYY-MM-DD HH:MM:SS.mmm [level] [scope] text` in local time
+  (`crates/memry-desktop/src/logging/format.rs`).
+- The file rotates at 5 MiB into `main.1.log` (newest) through `main.4.log`, so five files are
+  kept (`crates/memry-desktop/src/logging/rotate.rs`). The live file is closed before the
+  rename, because Windows cannot rename an open file. If the rename still fails, the app keeps
+  appending to the live file rather than dropping lines, and prints the error to stderr.
+- A line identical to the one before it (same level, scope and text) is not written again. When a
   different line arrives, one `Previous line repeated N more times, the last at this time` line is
-  written first, stamped with the last repeat's time. One fault cannot fill the file and push the
-  days before it out of the archives.
-- Renderer and main process logs are separate files.
-- Dev runs write `debug` to the file and print `info` and up to the terminal. Packaged installs
-  are lowered to `info` (file) / `warn` (console) at startup based on `app.isPackaged`, since
-  `NODE_ENV` is undefined at runtime in packaged builds.
-- Important launch, renderer, and main-process errors are mirrored as telemetry events when
-  product telemetry is enabled.
+  written first, stamped with the last repeat's time (`crates/memry-desktop/src/logging/dedupe.rs`).
+  One fault cannot fill the file and push the days before it out of the archives.
+- Lines go through a background writer thread. The writer's guard is dropped at exit
+  (`shutdown::flush_log`), so the lines still queued reach the disk.
+- A panic is logged at `error` under the `Panic` scope with its backtrace, then the default panic
+  hook runs.
+- If `main.log` cannot be opened, logging goes to stderr and the first line says why.
+- Debug builds write `debug` and up to the file and print `info` and up to stderr. Release builds
+  write `info` (file) and print `warn` (stderr). `RUST_LOG` replaces the file level. The `rmcp`
+  crate is always held at `info`, because its debug lines carry each Agent MCP call's tool
+  arguments, which hold vault content.
+- `MemryNote <version> starting (packaged)` (or `(dev)`) is the first line of each run. The launch
+  bench scripts and the `vm-repro` skill find runs by it.
+- Important launch, renderer and Rust errors are also sent as telemetry events when product
+  telemetry is enabled.
 
 ### Choosing a Level
 
-The redacted diagnostic log stream is floored at `warn` (see
-[Error Logs in Grafana (Loki)](#error-logs-in-grafana-loki)), so `warn` and `error` are the levels
-an operator actually triages. Reserve them for conditions someone can act on, and log expected
-steady states at `debug`:
+The redacted diagnostic log stream ships only `warn` and `error` (see
+[Error & Diagnostic Logs in PostHog](#error-diagnostic-logs-in-posthog)), so those are the levels
+an operator triages. Reserve them for conditions someone can act on, and log expected steady
+states at `debug` or `info`.
 
-- Certificate pinning falling back to standard TLS when no pins are configured
-  (`main/sync/certificate-pinning.ts`) — a deliberate fallback, not a failure.
-- `sodium_mlock` / `sodium_munlock` being absent in the WASM libsodium build
-  (`main/crypto/memory-lock.ts`) — the expected state in Electron. An mlock/munlock call that
-  is present but _fails_ still logs at `warn`.
-- Progress notes the embedding worker writes to stderr, such as transformers.js reporting an
-  unknown content-length during a model download (`main/lib/embeddings.ts`). A stderr chunk is
-  only downgraded when every line in it matches a known-benign pattern, so a real failure
-  interleaved with progress output still reaches `error`.
-- Vector-clock bumps the `increment*ClockOffline` helpers make while the sync runtime is down
-  (`packages/sync-client/src/offline-clock.ts`) — the normal offline-edit path, one call per edited
-  row (per changed field for tasks and projects).
-- An index rebuild triggered by a **missing** index DB (`emitIndexRecovered` in
-  `main/vault/index.ts`) — `checkIndexHealth` reports `missing` when `index.db` is not on disk,
-  which is the expected first open of a vault: fresh install, newly linked device, or a deleted
-  file. The index is a derived cache, so rebuilding it costs nothing but time. It is emitted at
-  `info`, with the same `index_recovered` action and `errorCode` as before. `corrupt` and
-  `migration_failed` stay at `warn` — those are genuine data-corruption recovery.
-
-A log payload is built before the transport decides whether to keep it, so a hot path pays for
-its arguments at every level. Keep these lines to identifiers: log the row id and the changed
-field names, not the resulting clock or field-clock objects.
+A `tracing` event's arguments are formatted only when a layer keeps the record, but the log ship
+layer keeps every `warn` and `error`. Keep those lines to identifiers: log the row id and the
+changed field names, not whole records.
 
 ### Log Locations
 
-| Platform | Path                                            |
-| -------- | ----------------------------------------------- |
-| macOS    | `~/Library/Logs/memrynote/`                     |
-| Windows  | `%USERPROFILE%/AppData/Roaming/memrynote/logs/` |
-| Linux    | `~/.config/memrynote/logs/`                     |
+The app has one identity, the bundle identifier `com.memrynote.memry`
+(`apps/desktop-tauri/src-tauri/tauri.conf.json`). Tauri derives both directories from it, and
+`resolve_paths` in `apps/desktop-tauri/src-tauri/src/lib.rs` reads them with `app_log_dir()` and
+`app_data_dir()`:
 
-Older installs logged into an `@memry/desktop` directory (the raw package name). On startup the
-main process moves those files into the directories above (a name collision gains a `legacy-`
-prefix), then removes the emptied legacy directory. Dev profiles (`MEMRY_DEVICE`) log into a
-per-device `memrynote-<device>` directory instead.
+| Platform | Log file                                           |
+| -------- | -------------------------------------------------- |
+| macOS    | `~/Library/Logs/com.memrynote.memry/main.log`      |
+| Windows  | `%LOCALAPPDATA%\com.memrynote.memry\logs\main.log` |
+| Linux    | `$XDG_DATA_HOME/com.memrynote.memry/logs/main.log` |
 
-The same applies to the app identity as a whole: production launches adopt the `memrynote`
-runtime app name and move userData (`Application Support/@memry/desktop` → `…/memrynote`,
-leaving a compatibility symlink for downgraded binaries and stored absolute paths). The macOS
-Safe Storage keychain item is copied to the new name so existing encrypted secrets keep
-decrypting; on Linux a populated safeStorage store keeps the install on the legacy identity
-(the keyring item cannot be carried over). See `src/main/app-identity.ts`.
+On Linux, `$XDG_DATA_HOME` defaults to `~/.local/share`.
+
+| Platform | App data directory                                  |
+| -------- | --------------------------------------------------- |
+| macOS    | `~/Library/Application Support/com.memrynote.memry` |
+| Windows  | `%APPDATA%\com.memrynote.memry`                     |
+| Linux    | `~/.local/share/com.memrynote.memry`                |
+
+The app data directory holds the telemetry files named on this page (`telemetry.json`,
+`session-marker.json`, the queue mirrors and `crash-dumps/`). Vault data stays in the vault:
+`<vault>/.memry/core/data.db` and `<vault>/.memry/core/index.db`, both in WAL mode.
+
+Two environment variables replace the defaults (`crates/memry-desktop/src/paths.rs`):
+`MEMRY_APP_DATA_DIR` replaces the data directory and `MEMRY_TEST_LOG_DIR` replaces the log
+directory. A dev profile (`MEMRY_DEVICE`) changes the identifier itself to
+`com.memrynote.memry.<device>`, so its data and logs sit in their own directories.
+
+<!-- legacy:start -->
+
+Where installs of the earlier desktop app kept their logs and app identity, for reading older bug reports.
+
+That app logged to `~/Library/Logs/memrynote/` on macOS,
+`%USERPROFILE%/AppData/Roaming/memrynote/logs/` on Windows and `~/.config/memrynote/logs/` on
+Linux, under the runtime app name `memrynote`. Its own older builds used the raw package name
+`@memry/desktop` for those directories and for the profile
+(`Application Support/@memry/desktop`), and moved them to `memrynote` on startup. A dev profile
+(`MEMRY_DEVICE`) logged into a per-device `memrynote-<device>` directory. The current app does
+not write to any of these paths.
+<!-- legacy:end -->
 
 ### Launch Phase Timeline
 
-`src/main/launch-timeline.ts` stamps each startup milestone's offset (ms) from process start and
-emits them as **one** structured line, `launch timeline`, when the main window is revealed. Phases
-are recorded with `recordLaunchPhase(phase)`, which also forwards each one as the per-phase
-`app_launch_phase_completed` telemetry event.
+`crates/memry-desktop/src/launch_timeline.rs` stamps each startup milestone's offset (ms) from
+process start. When the main window is revealed, it logs them as **one** block, `launch timeline {`,
+which `scripts/launch-bench.mjs` parses. Each phase is also sent as an
+`app_launch_phase_completed` telemetry event. A phase stamped before the telemetry service starts
+is sent as soon as it does (`apps/desktop-tauri/src-tauri/src/shell/services.rs`).
 
-| Field                                   | Meaning                                                    |
-| --------------------------------------- | ---------------------------------------------------------- |
-| `appReadyMs`                            | Electron `app.whenReady()` startup work finished           |
-| `windowCreatedMs`                       | main `BrowserWindow` constructed                           |
-| `vaultOpenStartMs` / `vaultOpenReadyMs` | vault restore started / reached `isOpen`                   |
-| `rendererLoadedMs`                      | renderer `did-finish-load`                                 |
-| `readyToShowMs`                         | first `ready-to-show` (absent when it never fired)         |
-| `shownMs`                               | window actually revealed                                   |
-| `reason`                                | `ready-to-show`, `fallback-timeout`, or `did-fail-load`    |
-| `fallback`                              | `true` when the 10s reveal fallback fired                  |
-| `vaultOpenPending`                      | vault open was still running at reveal — the prime suspect |
+| Field                                   | Meaning                                                                     |
+| --------------------------------------- | --------------------------------------------------------------------------- |
+| `appReadyMs`                            | the `Guards` startup stage reached `app_ready`                              |
+| `windowCreatedMs`                       | main window constructed                                                     |
+| `vaultOpenStartMs` / `vaultOpenReadyMs` | vault restore started / finished (`shell/vault_boot.rs`)                    |
+| `rendererLoadedMs`                      | the page finished loading                                                   |
+| `readyToShowMs`                         | the renderer reported its first painted frame                               |
+| `shownMs`                               | window actually revealed                                                    |
+| `reason`                                | `shown` (first paint) or `fallback` (the 10 s timer)                        |
+| `fallback`                              | `true` only for the reason `fallback-timeout`, which the reveal never sends |
+| `vaultOpenPending`                      | vault open was still running at reveal, the prime suspect                   |
 
-Vault-open timing stops at `isOpen`, not at the `autoOpenLastVault()` promise, which also waits on
-the first full sync. A launch onto the vault picker records no vault phase at all.
+Tauri has no `ready-to-show` event. The renderer calls `shell_first_paint` from the first
+animation frame after React mounted, and a 10 s timer reveals the window anyway so a page that
+never paints cannot leave it invisible (`apps/desktop-tauri/src-tauri/src/windows/reveal.rs`).
+A phase can repeat, for example when a macOS dock reopen re-creates the window; the first mark
+wins.
 
-The line is logged at `warn` when the reveal came from the fallback or took ≥5s — only `warn`/
-`error` records reach the diagnostic log sink — and at `info` otherwise, so healthy launches stay
-local instead of flooding the sink.
+**Known limitation:** the reveal passes `fallback` as its reason, while the timeline sets
+`fallback: true` only for `fallback-timeout`. A fallback reveal therefore reads `fallback: false`.
+Read `reason` instead. A fallback reveal still logs at `warn`, because it happens 10 s in.
+
+The block is logged at `warn` when `shownMs` is 5 s or more (`SLOW_LAUNCH_MS`), because only
+`warn` and `error` records reach the diagnostic log stream, and at `info` otherwise, so healthy
+launches stay local.
 
 ### Main-Thread Stalls and Renderer Hangs
 
-The timeline only reports at reveal, so a launch that blocks the main process never writes it.
-`src/main/main-thread-stall.ts` starts at the top of `app.whenReady()`, before any synchronous
-startup work, and ticks every second. A tick that fires 2s or more late means the event loop was
-blocked for that long; the monitor logs `main thread stalled` at `warn` under the
-`MainThreadStall` scope once the loop resumes, with `durationMs`, `phase` (the latest launch phase
-reached, or `startup` before the first one) and `count`. At most 20 stalls are reported per run.
-Ticks between `powerMonitor` `suspend` and `resume` never report, so system sleep is not a stall.
+The timeline only reports at reveal, so a launch that blocks the main thread never writes it.
+`apps/desktop-tauri/src-tauri/src/guards/stall.rs` asks the main thread to acknowledge a tick
+every second. A separate watchdog thread, which a blocked main thread cannot stop, checks how old
+the last acknowledgement is (`crates/memry-desktop/src/shell/stall.rs`). An acknowledgement 3 s
+old or more means the main thread has been blocked about two seconds past its tick. The watchdog
+then logs `main thread stalled durationMs=<n> phase=<phase> count=<n>` at `warn` under the
+`MainThreadStall` scope. `phase` is the latest launch phase reached, or `startup` before the
+first one. At most 20 stalls are reported per run. Ticks between a system suspend and resume
+never report, so sleep is not a stall.
 
 `phase` stays on the last launch phase for the rest of the run, so it cannot tell a stall during
-editing from one at launch. Each line also carries `suspects`: the last three units of work the
-main process started (`src/main/main-activity.ts`), each with its start relative to the last
-on-time tick, for example `projection:search:note.upserted@-120ms`. The loop is single-threaded, so
-the unit that blocked it is almost always the last one started; one with a large negative offset
-only ran alongside. Units are marked at four boundaries: every `ipcMain.handle` invocation
-(`ipc:<channel>`), each projector event (`projection:<projector>:<event type>`), each reconcile
-pass (`reconcile:<projector>`), and each post-reveal startup task (`startup:<name>`). Work that
-starts outside them, such as a timer, leaves the stall attributed to an earlier unit, which the
-offset gives away. Names are code-defined labels, never user data.
+editing from one at launch.
 
-The main window logs `main window renderer unresponsive` when Electron emits `unresponsive`, and
-`main window renderer responsive again` with `durationMs` when it recovers. Together the two say
-whether a frozen window was the main process or the renderer.
+Tauri has no `unresponsive` event for a webview. The main window's page invokes a heartbeat every
+2 s, and the shell counts misses (`crates/memry-desktop/src/shell/heartbeat.rs`). After three
+missed beats it logs `main window renderer unresponsive` at `warn`, and when beats resume it logs
+`main window renderer responsive again`. Together with the stall line, the two say whether a
+frozen window was the main thread or the renderer.
 
 ### Post-Reveal Startup Queue
 
-`src/main/post-reveal.ts` holds startup work the first frame does not depend on, so it cannot sit
-between window creation and the reveal and inflate `shownMs`. Register with
-`onceWindowShown(name, task)`; the reveal calls `schedulePostRevealTasks()`, which drains the queue
-one second later. The delay is deliberate: `ready-to-show` means the renderer can paint, not that it
-has finished booting, and draining on the next tick would move main-thread contention rather than
-remove it.
+`apps/desktop-tauri/src-tauri/src/post_reveal.rs` holds startup work the first frame does not
+depend on, so it cannot sit between window creation and the reveal and inflate `shownMs`. Register
+with `once_window_shown(name, task)`. The reveal arms the drain, which runs one second later
+(`POST_REVEAL_DELAY_MS`). The delay is deliberate: the first paint means the page can draw, not
+that it has finished booting, and its own command round trips keep the app busy for a few hundred
+milliseconds more.
 
-`name` is the at-most-once key. A macOS dock reopen re-creates and re-reveals the main window, so a
-caller on that path registering again must not start a second copy. Work registered after the drain
-runs immediately. A task that throws or rejects is logged under the `Startup` scope and never stops
-the others. If the app begins quitting inside the delay the queue is left undrained, so a deferred
-task cannot re-arm a service the shutdown sequence has already torn down.
+`name` is the at-most-once key: a name that started never runs again, and registering a queued
+name again replaces its task. Work registered after the drain runs at once. A task that panics is
+logged under the `Startup` scope and never stops the others. If the app begins quitting inside the
+delay, the queue is left undrained for good, so a deferred task cannot restart a service the
+shutdown sequence has already stopped.
 
-The updater is the first tenant: `initializeUpdater()` reconciles install health, reads its prefs,
-selects its backend and fires the `startup-check` update check, none of which is on the way to
-the first frame.
-
-### Login-Shell PATH Gate
-
-A packaged app launched from Finder or the Dock inherits only the minimal system PATH, so
-`which claude` and `which codex` fail and Agent Chat greys out providers the user has installed.
-`src/main/agent/cli/login-shell-path.ts` recovers the real PATH by running the login shell, which
-sources the user's whole rc chain and costs anywhere from 180 ms to over a second.
-
-That probe is not on the boot path. `startLoginShellPathAugmentation()` fires it at module scope
-and returns immediately; `whenLoginShellPathApplied()` settles once `process.env.PATH` has been
-merged. Anything that resolves an executable by name must await that gate rather than read PATH and
-hope. `runBinaryCommand()` in `src/main/agent/cli/binary-detection.ts` is where the agent CLIs do
-it, which covers `which`, the `--version` reads and, transitively, the per-turn spawns that run
-after detection. Headless `--cli` awaits it too, because it shells out before any window exists.
-
-The probe still logs `Augmented PATH from login shell for packaged launch` when it changed PATH, and
-still reports `login_shell_path_probe_failed` with a failure class per breakage: `status_<n>` for a
-shell that exited non-zero, `spawn_error` for one that never started, `marker_missing` for output
-the parser could not read. A silent failure here is indistinguishable from an uninstalled CLI, so
-the breadcrumb is the only way to tell the two apart from a user's logs.
+The updater does not use the queue. The reveal starts it directly (`crate::updater::on_window_shown`
+in `windows/reveal.rs`).
 
 ## Telemetry
 
 Telemetry is enabled by default in production builds and off by default in development builds.
 Users can turn it off via [Settings → General → Privacy](/user-guide/settings#general).
 
-The build channel comes from `MEMRY_ENV` when set (dev/staging profiles) and otherwise from
-`app.isPackaged`, so packaged installs report `production`. A telemetry choice the user has
-already saved always wins over the channel default.
+The build channel is the environment the build was compiled for (`development`, `staging` or
+`production`, `crates/memry-desktop/src/config.rs`). A non-production build can be switched with
+`MEMRY_ENV` at launch; a production build ignores it. A telemetry choice the user has already
+saved always wins over the channel default (`RuntimeConfig::telemetry_enabled`), and
+`MEMRY_TELEMETRY_ENABLED=false` turns telemetry off for a run.
 
 The iOS app reports through the same `/telemetry/batch` endpoint with `platform: 'ios'`. The
 sync-server labels those events `$lib = memry-ios` (desktop is `memry-desktop`), so PostHog can
@@ -189,9 +192,22 @@ On iOS (`apps/ios/Memry/Core/Telemetry/`), the shell builds and queues the batch
 Rust core sends it (`AuthSession.sendTelemetry`), so the access token never leaves the core. Only
 Release builds report by default; a Debug build opts in with the `--telemetry` launch argument,
 and the unit-test host never reports. The user's switch is Settings → General → Share Anonymous
-Usage Metrics. Error- and fault-level `Log` lines become `app_error_seen`, and MetricKit's crash
-diagnostics become `app_crashed` on the next launch, coded by Mach exception and signal
-(`EXC_BAD_ACCESS:SIGSEGV`). Symbolicated stacks stay in TestFlight and Xcode Organizer.
+Usage Metrics. The batch's `appVersion` is the marketing version plus the build number
+(`0.1.0+1017`), since every TestFlight build shares one marketing version, so a new build emits
+`app_update_installed` with the previous value as `from_version`. Error- and fault-level `Log`
+lines become `app_error_seen`, and MetricKit's crash
+diagnostics become `app_crashed` on the next launch, coded by Mach exception and signal, then
+the termination namespace and code when MetricKit gives one
+(`EXC_CRASH:SIGKILL:FRONTBOARD:0x8badf00d`). A hang becomes `app_error_seen` with the code
+`APP_HANG`. Both carry up to 24 frames of the crashed or hung thread as `binary+offset` in
+`error.stack`, with no binary UUID, because the server's redaction replaces any UUID.
+
+The same diagnostic also goes to the on-device diagnostic log, which in-app feedback attaches
+when the user opts in: one `metrickit` summary line, then up to 64 `metrickit frame` lines of
+binary name, binary UUID and offset (`apps/ios/Memry/Core/DiagnosticLog.swift`). Neither copy
+holds MetricKit's own text, such as the termination reason or an exception message. Each
+TestFlight run keeps the build's dSYMs as a workflow artifact, and `atos` turns a frame into a
+symbol; `apps/ios/AGENTS.md` has the command.
 
 ### What Ships
 
@@ -236,12 +252,15 @@ The shape check alone is not enough, which is why the allowlist exists: a scrape
 as `Divorce settlement calculator` passes every one of those rules. Only an enumerable key
 namespace can tell a bounded enum from arbitrary user or page content.
 
-Enforcement sits in `createTelemetryClient`'s `track()`
-(`apps/desktop/src/main/telemetry/client.ts`) — the single chokepoint every event crosses before
-the durable queue and the network, whether it came from `trackMainEvent`, the renderer's IPC
-handler, or a direct `runtime.track` call. A new call site cannot opt out by skipping a helper.
-The renderer wrapper (`src/renderer/src/lib/telemetry.ts`) applies the same shared function so the
-UI drops rejected dimensions before the IPC hop.
+Enforcement sits in `admit`, called by `Service::track`
+(`crates/memry-desktop/src/telemetry/service.rs`), the single chokepoint every event crosses before
+the durable queue and the network, whether it came from Rust code (`track_main_event`) or from the
+renderer through the `telemetry_track` command. `admit` drops an event whose name is not in the
+contract and runs `sanitize_dimensions` and `sanitize_failure`
+(`crates/memry-desktop/src/telemetry/events.rs`, a port of the contract's sanitizers). A new call
+site cannot opt out by skipping a helper. The renderer wrapper
+(`apps/desktop-tauri/src/renderer/src/lib/telemetry.ts`) applies the contract's
+`sanitizeTelemetryDimensions` too, so the UI drops rejected dimensions before the command call.
 
 **Adding a key is the review gate.** If the value cannot be enumerated ahead of time, it does not
 belong in a dimension — send a metric instead (a count, a duration, or a bucket label such as
@@ -285,14 +304,15 @@ and a sync-server on older contracts strips the unknown key rather than rejectin
 neither deploy order can 400 events from an already-shipped build.
 
 On the desktop the fields are assembled in one place —
-`apps/desktop/src/main/sync/sync-error-telemetry.ts` — from what `classifyError` already computed,
-so a new `sync_error` call site cannot forward the category and forget the rest.
+`sync_error_event` in `crates/memry-desktop/src/sync/telemetry.rs`, from the sync error's category,
+response status and server code, so a new `sync_error` call site cannot forward the category and
+forget the rest.
 
 Because `warn`/`error` log records ship too (Path A, see [What Ships](#what-ships) and
 [Error & Diagnostic Logs in PostHog](#error-diagnostic-logs-in-posthog)), the same rule applies to
-log lines and thrown error messages in content-handling code: the inbox scraper
-(`apps/desktop/src/main/inbox/metadata.ts`) logs the clipped URL and scraped title at `debug`
-— below the ship floor — and keeps a content-free `warn` so the event stays countable.
+log lines and error messages in content-handling code. For example, the web metadata extractor
+(`crates/memry-desktop/src/web/extract/metadata/mod.rs`) logs a URL it cannot parse at `debug`,
+below the ship floor.
 
 ## Tracking Pattern
 
@@ -311,131 +331,152 @@ The `void` makes the call non-blocking and unfailable from the UI's point of vie
 ### WebGL Availability
 
 Every Sigma graph surface (`graph-page`, `graph-canvas`, `local-graph-panel`) probes
-`hasWebGLSupport()` (`apps/desktop/src/renderer/src/lib/webgl-support.ts`) before mounting.
-Chromium no longer falls back to SwiftShader for WebGL on its own, so `main/index.ts` appends
-`--enable-unsafe-swiftshader` before `ready` (`enableSoftwareWebglFallback()` in
-`gpu-crash-guard.ts`): a launch without GPU WebGL — hardware acceleration disabled by the crash
-guard, a blocklisted driver, Remote Desktop, a VM — renders the graph in software instead of
-showing the "Graph isn't available on this device" fallback. When even that fails, the probe
-records one `app_log_recorded` `warn` per session (`source: WebGLSupport`,
-`log_action: webgl_unavailable`) so affected installs can be counted in PostHog. The fallback is an
-expected device condition, never an `app_error_seen` exception.
+`hasWebGLSupport()` (`apps/desktop-tauri/src/renderer/src/lib/webgl-support.ts`) before mounting.
+When the webview has no WebGL, the graph shows the "Graph isn't available on this device"
+fallback, and the probe records one `app_log_recorded` `warn` per session
+(`source: WebGLSupport`, `log_action: webgl_unavailable`) so affected installs can be counted in
+PostHog. The fallback is an expected device condition, never an `app_error_seen` exception.
+
+The GPU crash guard can cause this. After a launch saw the GPU process die, the next launch of the
+same version renders in software (`crates/memry-desktop/src/shell/gpu_guard.rs`, marker
+`gpu-crash-guard.json`). `apps/desktop-tauri/src-tauri/src/guards/gpu.rs` applies it before any
+webview exists: WebView2 browser arguments on Windows, the WebKitGTK compositing and DMA-BUF
+switches on Linux. macOS has no switch, so the guard never disables acceleration there. There is
+no software WebGL fallback.
 
 Graph renderers set Sigma's `allowInvalidContainer`, so a render Sigma schedules itself into a
 detached 0px container during teardown does not throw `Sigma: Container has no width`;
 `useRepaintSigmaWhenContainerRegainsWidth` repaints once when the container gets its width back.
-The renderer also ignores Chromium's benign `ResizeObserver loop completed with undelivered
-notifications` window error (exact message only).
+The renderer also ignores the benign `ResizeObserver loop completed with undelivered
+notifications` window error (exact message only,
+`apps/desktop-tauri/src/renderer/src/lib/telemetry-diagnostics.ts`).
 
 ### Events Before the Runtime Exists
 
-`trackMainEvent` used to no-op while `getTelemetryRuntime()` was still `null`, so anything that
-failed during early startup — the app-identity migration, the Safe Storage keychain carry-over,
-the GPU crash guard disabling hardware acceleration — was never reported. Early events are now
-buffered in memory (`apps/desktop/src/main/telemetry/track.ts`, capped at 100 events) and
-forwarded by `drainEarlyMainEvents()`, called from `main/index.ts` immediately after
-`initializeTelemetryRuntime`. Each event keeps its original `occurredAt`. The buffer is set to
-`null` once drained, so a runtime disposed during shutdown cannot quietly re-accumulate events
-nobody will ever flush.
+The telemetry service starts in the `Telemetry` startup stage (`start_telemetry` in
+`apps/desktop-tauri/src-tauri/src/shell/services.rs`), after the `Logging`, `Guards`, `Migration`
+and `Menu` stages (`apps/desktop-tauri/src-tauri/src/startup.rs`). Two kinds of early facts still reach it:
 
-`registerMainDiagnostics()` is registered before any other startup work for the same reason — the
-later call in the ready handler is an idempotent no-op — so a failure in the identity carry-over /
-pending-install window still produces a report.
+- Launch phases stamped before the service existed are kept by the process-wide timeline and sent
+  as `app_launch_phase_completed` once the service starts.
+- The Windows WebView2 runtime check runs in `main`, before the Tauri runtime and logging exist
+  (`apps/desktop-tauri/src-tauri/src/updater/webview2.rs`). A launch that ends there, with no
+  runtime and no window, cannot start the service. `Service::queue_for_next_launch`
+  (`crates/memry-desktop/src/telemetry/service.rs`) appends its event to the queue mirror, and the
+  next launch restores and sends it.
+
+A `warn` or `error` line logged before the service starts is written to `main.log` but not shipped:
+the log ship layer is installed with logging and keeps nothing until `logship::install` gives it a
+destination (`crates/memry-desktop/src/telemetry/logship.rs`).
 
 ### Shutdown Drain
 
-One flush sends at most `TELEMETRY_BATCH_LIMIT` events while a session can queue up to
-`TELEMETRY_QUEUE_LIMIT`, so the previous single `flush('shutdown')` silently dropped everything
-past the first batch. Shutdown now drains in bounded rounds
-(`ceil(TELEMETRY_QUEUE_LIMIT / TELEMETRY_BATCH_LIMIT)`), stopping at the first failed round so an
-offline quit never stalls the exit.
+`flush-telemetry` is the last step of the quit sequence
+(`apps/desktop-tauri/src-tauri/src/shutdown/steps.rs`). It sends one event batch (at most 50
+events) and then one log batch, all under `TELEMETRY_FLUSH` (1 s, clamped to what is left of the
+shared budget). If the cap expires, it logs `telemetry flush cut short; queued events ship next
+launch`. Both queues persist to disk, so events past the first batch, or cut off by the cap, ship
+on the next launch.
 
-In the quit sequence `flush-telemetry` runs last and is capped at `SHUTDOWN_TELEMETRY_FLUSH_MS`
-(1s, clamped to the remaining budget); the log-ship and telemetry flushes run concurrently. Both
-queues persist to disk, so events cut off here ship on the next launch. Durable steps come first:
-`flush-activity-log` runs right after `flush-writebacks`, and `stop-sync-runtime` bounds its final
-snapshot push so `close-vault` always keeps at least 2s of the shared budget.
+Durable steps come first: `flush-activity-log` runs right after `flush-writebacks`, and
+`stop-sync-runtime` bounds its final snapshot push (`FINAL_SNAPSHOT_PUSH`, 2 s) so `close-vault`
+always keeps at least 2 s of the shared budget (`CLOSE_VAULT_RESERVE`). See
+[Shutdown Budget](#shutdown-budget).
 
 ## Event Categories
 
-| Category        | Events                                                                                                                                                                                                                           |
-| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Surface views   | `page_viewed` — one per active-tab change; carries the tab type as `objectType`                                                                                                                                                  |
-| App lifecycle   | `app_started`, `app_backgrounded`, `app_active_heartbeat`, `app_update_installed`, `deep_link_opened` (coarse target only — `open`, `billing_start`, `billing_complete`, `billing`, `oauth`, `pair`, `unknown`; never the URL)   |
-| Onboarding      | `onboarding_started`, `onboarding_completed`                                                                                                                                                                                     |
-| Vault           | `vault_created`, `vault_opened`                                                                                                                                                                                                  |
-| Notes           | `note_created`, `note_opened`, `note_updated` (throttled 1/doc/5 min), `note_deleted`, `note_imported`, `note_exported`                                                                                                          |
-| Journal         | `journal_opened`, `journal_updated` (throttled 1/doc/5 min)                                                                                                                                                                      |
-| Tasks           | `task_created`, `task_completed`, `task_reopened`, `task_updated`, `task_deleted`                                                                                                                                                |
-| Projects        | `project_created`, `project_opened`, `project_updated`, `project_archived`, `project_deleted`, `project_item_linked`                                                                                                             |
-| Tags            | `tag_created`, `tag_renamed`, `tag_deleted`, `tag_merged`, `tag_category_created`                                                                                                                                                |
-| Canvas          | `canvas_created`, `canvas_opened`, `canvas_deleted`, `canvas_card_added`, plus the rollout counters `canvas_sync_conflict_copy`, `canvas_too_large`, `canvas_asset_uploaded`, `canvas_asset_dedup_hit`, `canvas_asset_gc_reaped` |
-| Inbox           | `inbox_captured`, `inbox_filed`, `inbox_archived`, `inbox_snoozed`                                                                                                                                                               |
-| Calendar        | `calendar_event_created`, `calendar_event_updated`, `calendar_event_deleted`, `calendar_google_connected`, `calendar_google_disconnected`, `calendar_google_sync_completed`                                                      |
-| Reminders       | `reminder_created` (`source` = `preset` or `custom`; preset id in the `value` dimension), `reminder_deleted` — emitted by the reminder picker, so `surface` is the page it was opened from                                       |
-| Import          | `import_completed`; Readwise sends `readwise_connected`, `readwise_sync_completed`, `readwise_disconnected` (counts, durations, error codes; never a title, highlight, URL, or token)                                            |
-| Home            | `home_board_customized`                                                                                                                                                                                                          |
-| Search          | `search_performed`, `search_result_opened`; the Cmd+K palette also emits `command_palette_opened` with `surface` = `search` (`search_opened` is defined but unused — it would duplicate it)                                      |
-| Command palette | `command_palette_opened` with `surface` = `app` and `objectType` = `commands` when Cmd+P opens the commands palette; no event for which command ran                                                                              |
-| Graph           | `graph_opened` — on graph page mount                                                                                                                                                                                             |
-| Voice           | `voice_recording_completed` (duration + bytes), `transcription_completed` (success/failure + processing duration)                                                                                                                |
-| Settings        | `setting_changed` — surface only, never the value, except sync pause and resume (see [Sync runs](#sync-runs))                                                                                                                    |
-| Agent chat      | `agent_chat_started`, `agent_chat_message_sent`, `ai_action_completed` (turn result + duration)                                                                                                                                  |
-| Sync health     | `sync_enabled`, `sync_run_completed`, `sync_error` (counts/status only, plus the [failure detail](#failure-detail-on-a-failed-request)); see [Sync runs](#sync-runs)                                                             |
-| Auth            | `signin_started`, `signin_succeeded`                                                                                                                                                                                             |
-| Migration       | `migration_started`, `migration_completed`, `migration_failed` — the Tauri build's first launch over an Electron install: duration, vault and deferred counts, the failing check as `errorCode`; never a path                    |
-| Diagnostics     | `app_log_recorded`, `app_error_seen`, `app_launch_phase_completed`, `app_crashed` (see [Crash & Unclean-Shutdown Detection](#crash-unclean-shutdown-detection))                                                                  |
+| Category        | Events                                                                                                                                                                                                                                    |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Surface views   | `page_viewed` — one per active-tab change; carries the tab type as `objectType`                                                                                                                                                           |
+| App lifecycle   | `app_started`, `app_backgrounded`, `app_active_heartbeat`, `app_update_installed`, `deep_link_opened` (coarse target only — `open`, `billing_start`, `billing_complete`, `billing`, `oauth`, `pair`, `unknown`; never the URL)            |
+| Onboarding      | `onboarding_started`, `onboarding_completed`                                                                                                                                                                                              |
+| Vault           | `vault_created`, `vault_opened`                                                                                                                                                                                                           |
+| Notes           | `note_created`, `note_opened`, `note_updated` (template applied, blocks appended, version restored), `note_deleted`, `note_imported`, `note_exported`                                                                                     |
+| Journal         | `journal_opened`, `journal_updated` (in the contract; the desktop does not send it)                                                                                                                                                       |
+| Tasks           | `task_created`, `task_completed`, `task_reopened`, `task_updated`, `task_deleted`                                                                                                                                                         |
+| Projects        | `project_created`, `project_opened`, `project_updated`, `project_archived`, `project_deleted`, `project_item_linked`                                                                                                                      |
+| Tags            | `tag_created`, `tag_renamed`, `tag_deleted`, `tag_merged`, `tag_category_created`                                                                                                                                                         |
+| Canvas          | `canvas_created`, `canvas_opened`, `canvas_deleted`, `canvas_card_added`, plus the rollout counters `canvas_sync_conflict_copy`, `canvas_too_large`, `canvas_asset_uploaded`, `canvas_asset_dedup_hit`, `canvas_asset_gc_reaped`          |
+| Inbox           | `inbox_captured`, `inbox_filed`, `inbox_archived`, `inbox_snoozed`                                                                                                                                                                        |
+| Calendar        | `calendar_event_created`, `calendar_event_updated`, `calendar_event_deleted`, `calendar_google_connected`, `calendar_google_disconnected`, `calendar_google_sync_completed`                                                               |
+| Reminders       | `reminder_created` (`source` = `preset` or `custom`; preset id in the `value` dimension), `reminder_deleted` — emitted by the reminder picker, so `surface` is the page it was opened from                                                |
+| Import          | `import_completed`; Readwise sends `readwise_connected`, `readwise_sync_completed`, `readwise_disconnected` (counts, durations, error codes; never a title, highlight, URL, or token)                                                     |
+| Home            | `home_board_customized`                                                                                                                                                                                                                   |
+| Search          | `search_performed`, `search_result_opened`; the Cmd+K palette also emits `command_palette_opened` with `surface` = `search` (`search_opened` is defined but unused — it would duplicate it)                                               |
+| Command palette | `command_palette_opened` with `surface` = `app` and `objectType` = `commands` when Cmd+P opens the commands palette; no event for which command ran                                                                                       |
+| Graph           | `graph_opened` — on graph page mount                                                                                                                                                                                                      |
+| Voice           | `voice_recording_completed` (duration + bytes), `transcription_completed` (success/failure + processing duration)                                                                                                                         |
+| Lens (iOS)      | `lens_scan_completed` (`source` = capture source, `objectType` = destination kind, `format` dimension = output mode, page count + duration metrics), `lens_ocr_completed` (`source` = `lens_pages`, page-count bucket in `result_bucket`) |
+| Settings        | `setting_changed` — surface only, never the value, except sync pause and resume (see [Sync runs](#sync-runs))                                                                                                                             |
+| Agent chat      | `agent_chat_started`, `agent_chat_message_sent`, `ai_action_completed` (turn result + duration)                                                                                                                                           |
+| Sync health     | `sync_enabled`, `sync_run_completed`, `sync_error` (counts/status only, plus the [failure detail](#failure-detail-on-a-failed-request)); see [Sync runs](#sync-runs)                                                                      |
+| Auth            | `signin_started`, `signin_succeeded`                                                                                                                                                                                                      |
+| Migration       | `migration_started`, `migration_completed`, `migration_failed` — the first launch that imports an install of the earlier desktop app: duration, vault and deferred counts, the failing check as `errorCode`; never a path                 |
+| Diagnostics     | `app_log_recorded`, `app_error_seen`, `app_launch_phase_completed`, `app_crashed` (see [Crash & Unclean-Shutdown Detection](#crash-unclean-shutdown-detection))                                                                           |
 
-### Onboarding on Tauri
+### Onboarding
 
-The Tauri first-run wizard sends `onboarding_started` (`action` = `wizard`) only when a new user
-finishes it with usage metrics on: once, after the metrics choice is stored and the vault opens,
-right before `onboarding_completed`. Electron sends it when the wizard mounts. The wire format is
-the same, but on Tauri the event counts new users who finished with metrics on, not wizard
-starts, and a returning user who signs in sends no `onboarding_started`.
+Two screens send `onboarding_started`, with different meanings:
+
+- The first-run wizard (`components/onboarding-wizard/apply-onboarding.ts`) sends it with
+  `action` = `wizard` only when a new user finishes with usage metrics on: once, after the metrics
+  choice is stored, right before `onboarding_completed`. It counts new users who finished with
+  metrics on, not wizard starts. A returning user who signs in sends no `onboarding_started` from
+  the wizard.
+- The vault picker (`components/vault-onboarding.tsx`) sends it with `action` = `started` when it
+  mounts.
+
+Filter on `action` to keep the two apart.
 
 ### Sync runs
 
-`sync_run_completed` carries more than finished runs: `push_lag` and `e2e_latency` are latency
-samples (see [Sync Protocol](/architecture/sync-protocol#end-to-end-latency-trace)), so a chart that
-counts runs filters on `action`. A push, pull or full sync that returns sends `action`
-`push_completed`, `pull_completed` or `full_completed`, `source` set to the kind, and a `result`
-that says what the run did (#3382):
+The desktop sync loop reports failures, not runs. `sync_run_completed` is in the event contract,
+but the desktop does not send it, so a desktop chart of finished runs or of latency samples has
+no data.
 
-| `result`  | The run                                                  | Dimension                                                        |
-| --------- | -------------------------------------------------------- | ---------------------------------------------------------------- |
-| `success` | Delivered: it ran to the end                             | `transport: record`                                              |
-| `failed`  | Started and stopped early, on a refused page or an error | `transport: record`                                              |
-| `skipped` | Never started                                            | `skip_reason`: `paused`, `busy`, `cancelled` or `no_credentials` |
+A sync pass that fails sends `sync_error` (`sync_error_event` in
+`crates/memry-desktop/src/sync/telemetry.rs`, called from
+`crates/memry-desktop/src/sync/run_loop_pass.rs`):
 
-A run that throws sends `sync_error` with `push_failed`, `pull_failed` or `full_failed` instead.
-Before #3382 every run that returned reported `success`, so a paused device logged hundreds of
-successful runs a day while it sent nothing. Read `success` from older builds as "returned", not
-"delivered".
+| Field       | Value                                                                        |
+| ----------- | ---------------------------------------------------------------------------- |
+| `action`    | `full_failed`                                                                |
+| `source`    | `full`                                                                       |
+| `result`    | `failed`                                                                     |
+| `errorCode` | the error category                                                           |
+| dimension   | `transport: record`                                                          |
+| `failure`   | HTTP status, server code and retryable verdict, when a response carried them |
+| `error`     | the message after the service's salted redaction, cut to 512 characters      |
+
+A failure only the WebSocket saw sends `sync_error` with `source` = `ws` and the failure as both
+`action` and `errorCode`: `device_revoked`, `certificate_pin_failed` or `ws_version_rejected`
+(`ws_error_event`).
 
 Pausing and resuming sync reuse `setting_changed`, because a new event name would fail the whole
-batch on an older server. The event carries `action` `paused` or `resumed`, `dimensions.setting`
-`sync_paused`, and a `source` naming what asked: `popover`, `settings`, `command_palette`,
-`sync_now` (Sync Now ended a pause) or `clock_skew`. It fires only when the flag changes.
+batch on an older server. The event carries `action` `paused` or `resumed`,
+`dimensions.setting` `sync_paused`, and a `source` naming what asked: `popover`, `settings` or
+`command_palette` (`SyncControlSurface` in `crates/memry-desktop/src/sync/ops.rs`). It fires only
+when the flag changes.
 
 ## Crash & Unclean-Shutdown Detection
 
-A hard crash — main-process abort, OOM kill, force quit — used to discard the in-memory telemetry
-queue, so the crash itself never shipped: the classic "it crashed and there are no logs" report.
-Two mechanisms fix that: a marker file that notices the crash, and a durable queue that keeps the
+A hard crash (a Rust abort, an OOM kill, a force quit) ends the process before any handler runs,
+so the crash itself would never ship: the classic "it crashed and there are no logs" report. Two
+mechanisms fix that: a marker file that notices the crash, and a durable queue that keeps the
 resulting event alive long enough to send.
 
-A marker file (`apps/desktop/src/main/telemetry/crash-marker.ts`):
+The marker (`crates/memry-desktop/src/telemetry/crash.rs`, wired in
+`apps/desktop-tauri/src-tauri/src/shell/services.rs`):
 
-- `session-marker.json` is written into `userData` at startup with the session id, `startedAt`,
-  `lastAliveAt`, and app version, then refreshed every 60s while the app is alive.
-- `clearCrashMarker()` removes it once the shutdown cleanup chain completes.
+- `session-marker.json` is written into the app data directory at startup with `sessionId`,
+  `startedAt`, `lastAliveAt` and `appVersion`, then refreshed every 60 s while the app is alive.
+- A clean quit removes it once the shutdown sequence completes.
 - A marker still present at the **next** launch means the previous session died uncleanly, and
-  that launch emits `app_crashed` on its behalf. Detection runs before the new session writes its
+  that launch sends `app_crashed` on its behalf. Detection runs before the new session writes its
   own marker.
-- Each shutdown step is stamped into the marker as it starts (`markShutdownStep`), and the first
-  stamp stops the alive tick so it cannot rewrite the marker without the step. A process killed
-  mid-shutdown therefore reports `UNCLEAN_SHUTDOWN` with the step it died in instead of
+- Each shutdown step is stamped into the marker as `shutdownStep` before it runs
+  (`mark_shutdown_step`). The alive tick rereads the marker and keeps that stamp when it rewrites
+  `lastAliveAt`. A process killed mid-shutdown therefore reports the step it died in instead of
   `step=unknown`.
 
 The marker's _presence_ is the signal; its contents only enrich the event. An unparseable marker
@@ -450,96 +491,101 @@ dimension.
 | `UNCLEAN_SHUTDOWN`        | no shutdown was attempted — hard crash, OOM kill, force quit         |
 | `SHUTDOWN_TIMEOUT_<STEP>` | shutdown ran but its budget expired while `<STEP>` was still running |
 | `SHUTDOWN_TIMEOUT`        | same, but the marker carries no step (written by an older build)     |
-| `SHUTDOWN_CLEANUP_FAILED` | the cleanup chain rejected                                           |
+| `SHUTDOWN_CLEANUP_FAILED` | the cleanup chain failed                                             |
 
-The last three are stamped by `markShutdownFailure()` immediately before the forced exit: the log
-line for that failure never flushes, but the marker survives to the next launch. Only the process
-that wrote a marker may remove one — a second instance that loses the single-instance lock shares
-`userData` and must not erase the primary's marker on its way out. Marker write failures are
-logged and swallowed; a read-only disk must never break startup.
+The last three are stamped by `mark_shutdown_failure` immediately before the forced exit: the log
+line for that failure may never reach the disk, but the marker survives to the next launch. Only
+the process that wrote a marker removes it. A marker write failure is logged at `warn` and never
+fails the launch; a read-only disk only loses detection.
 
 The overrunning step rides in the `errorCode` rather than in a dimension, because an event ships
-at most one dimension and that slot already carries `prior_app_version`. The `SHUTDOWN_TIMEOUT`
-prefix is preserved so a query written against the old code still matches. Only a bounded
-kebab-case token is accepted from the marker; anything else degrades to the plain code.
+at most one dimension and that slot already carries `prior_app_version`. The step name is
+upper-cased with `-` turned into `_` (`close-vault` becomes `SHUTDOWN_TIMEOUT_CLOSE_VAULT`). The
+`SHUTDOWN_TIMEOUT` prefix is kept so a query written against the old code still matches.
 
-`app_crashed` also carries an assembled **message** naming the shutdown failure, the overrunning
-step, the prior version, the observed uptime and whether the marker parsed — without it the Error
-Tracking issue was titled `UNCLEAN_SHUTDOWN` and held nothing else. The marker is a file on disk, so
-every string field is **rejected outright** unless it matches an enum-ish token (a
-character-substituted path still leaks its structure), and the assembled message is capped at 512
-characters. That cap is not cosmetic: an over-length message fails `TelemetryErrorDetailSchema` at
-the sync-server, which rejects the **whole batch** with a 400, and the desktop client treats a 4xx
-as permanent — one corrupt marker field would otherwise discard up to 100 unrelated events on every
-launch until the marker cleared.
+`app_crashed` also carries an assembled **message**:
+`Unclean shutdown [failure=…] [step=…] [prior_version=…] [uptime_ms=…] [marker=parsed|unreadable]`.
+Without it the Error Tracking issue was titled `UNCLEAN_SHUTDOWN` and held nothing else. The
+marker is a file on disk, so a string field is used only when it is a token of 1 to 40 letters,
+digits, `.`, `_` or `-` that starts with a letter or digit; anything else becomes `unknown` or
+`none`, because a character-substituted path still leaks its structure. The message is capped at
+512 characters. That cap is not cosmetic: an over-length message fails
+`TelemetryErrorDetailSchema` at the sync-server, which rejects the **whole batch** with a 400, and
+the desktop client treats a 4xx as permanent, so one corrupt marker field would discard a whole
+batch of unrelated events.
 
 ### Shutdown Budget
 
-`before-quit` runs its cleanup as an ordered list of named steps under **one shared deadline**
-(`apps/desktop/src/main/shutdown-sequence.ts`):
+A quit runs as an ordered list of named steps under **one shared deadline**
+(`crates/memry-desktop/src/shell/shutdown/mod.rs`). `RunEvent::ExitRequested`, Cmd+Q and the other
+macOS quit paths (`apps/desktop-tauri/src-tauri/src/shutdown/mac_quit.rs`), and SIGINT/SIGTERM
+(`shutdown/signals.rs`) all start the same sequence (`apps/desktop-tauri/src-tauri/src/shutdown/mod.rs`).
 
-| Constant                    | Value     | Role                                                         |
-| --------------------------- | --------- | ------------------------------------------------------------ |
-| `SHUTDOWN_BUDGET_MS`        | 8,000 ms  | the whole graceful chain                                     |
-| `SHUTDOWN_LAST_CHANCE_MS`   | 1,500 ms  | durability flush granted after the budget is gone            |
-| `SHUTDOWN_HARD_BACKSTOP_MS` | 10,000 ms | timer outside the sequence; the process always exits by then |
+| Constant             | Value     | Role                                                         |
+| -------------------- | --------- | ------------------------------------------------------------ |
+| `BUDGET`             | 8,000 ms  | the whole graceful chain                                     |
+| `SESSION_END_BUDGET` | 4,000 ms  | the chain during a Windows session end (log out, shut down)  |
+| `LAST_CHANCE`        | 1,500 ms  | durability work granted after the budget is gone             |
+| `HARD_BACKSTOP`      | 10,000 ms | timer outside the sequence; the process always exits by then |
 
-The budget is derived from the bounded waits the chain contains, not guessed: 2,000 ms for the
-renderer flush handshake (windows in parallel) plus 3,000 ms for the voice, image-processing and
-embeddings utility stops — which run **concurrently**, so 3,000 ms together rather than 9,000 ms
-in a row — leaves 3,000 ms of headroom for the unbounded steps. Every step is also handed a
-`cap()` that clamps its own bounded wait to what is left of the shared deadline, so no set of
-waits can collectively overrun it.
+The steps run in this order (`STEP_ORDER`): `flush-windows`, `flush-writebacks`,
+`flush-activity-log`, `close-snapshots`, `stop-schedulers`, `stop-capture-server`,
+`stop-chat-server`, `stop-utility-processes`, `stop-sync-runtime`, `close-vault`,
+`flush-telemetry`. The names are a contract: each becomes the crash-marker token and the
+`SHUTDOWN_TIMEOUT_<STEP>` code. Each owner registers its own step; a step gets a deadline whose
+`cap()` clamps its own wait to what is left of the shared budget, so no set of waits can
+collectively overrun it. Several steps have their own ceiling inside that: the write-back flush
+takes at most half of what is left (2 s at most), the final snapshot push at most 2 s while leaving
+2 s for `close-vault`, and `close-vault` keeps 1 s for the database close behind its projection
+drain.
 
 Two rules keep a slow quit from becoming a lossy one:
 
-- **Order by durability.** The window flush and `flushPendingWritebacks()` run first, so a wedged
-  teardown step behind them degrades a quit to slow rather than to lost edits.
+- **Order by durability.** The window flush and the write-back flush run first, so a wedged
+  teardown step behind them makes a quit slow rather than losing edits.
 - **Never force-exit with pending writes.** When the budget expires, the step that overran is
-  stamped into the marker, then `flushPendingWritebacks()` and `closeAllDatabases()` run inside
-  the last-chance window before `app.exit(1)`. `closeAllDatabases()` matters because both SQLite
-  files run `synchronous = NORMAL`, which defers durability to the checkpoint that `close()`
-  performs. The cleanup-error path does the same.
+  stamped into the marker, then `flush-activity-log`, `flush-writebacks` and, when the sequence
+  had not reached it yet, `close-vault` run inside the last-chance window before the forced exit
+  (`LAST_CHANCE_STEPS`). `close-vault` matters because the vault databases
+  (`<vault>/.memry/core/data.db` and `<vault>/.memry/core/index.db`) run `synchronous = NORMAL` in WAL mode
+  (`crates/memry-core/src/storage/pragmas.rs`), which defers durability to the checkpoint that a
+  close performs.
 
 A quit where nothing is wedged still completes in milliseconds; these ceilings are only reached
 when a teardown step is genuinely stuck.
 
 ### Durable Queues
 
-The marker only detects the crash — `app_crashed` still has to survive long enough to be sent, and
-both telemetry queues flush on a 30s interval. A second hard crash inside that window would
-otherwise take the crash report with it, which is why both queues mirror to `userData`
-(`telemetry/queue-store.ts`):
+The marker only detects the crash: `app_crashed` still has to survive long enough to be sent, and
+both telemetry queues flush every 30 s. A second hard crash inside that window would otherwise
+take the crash report with it, so both queues mirror to the app data directory
+(`crates/memry-desktop/src/telemetry/journal.rs`, `ship_queue.rs`):
 
-| Queue                                      | Mirror                       | Carries                                     |
-| ------------------------------------------ | ---------------------------- | ------------------------------------------- |
-| Event queue (`telemetry/client.ts`)        | `telemetry-event-queue.json` | `app_crashed`, `app_error_seen`, all events |
-| Log-ship queue (`telemetry/ship-queue.ts`) | `telemetry-log-queue.json`   | Path A redacted `warn`/`error` log lines    |
+| Queue                                   | Mirror                       | Carries                                     |
+| --------------------------------------- | ---------------------------- | ------------------------------------------- |
+| Event queue (`telemetry/service.rs`)    | `telemetry-event-queue.json` | `app_crashed`, `app_error_seen`, all events |
+| Log-ship queue (`telemetry/logship.rs`) | `telemetry-log-queue.json`   | Path A redacted `warn`/`error` log lines    |
 
-Every enqueue reaches disk before it returns, and the mirror is rewritten after every flush, so what
-is on disk is what has not yet been accepted by the server. The next launch restores it and drains
+Every enqueue reaches the mirror before it returns, and the mirror is rewritten after a flush, so
+what is on disk is what the server has not yet accepted. The next launch restores it and drains
 it; a drained batch is removed from the mirror, so nothing is sent twice.
 
 Rules the mirror follows:
 
 - **Format** is a journal: a `{"version":2}` header line followed by one JSON item per line. An
-  enqueue appends its own line rather than re-serialising the queue, which otherwise made each
-  event cost a full rewrite of up to 500 objects — worst exactly during the error bursts and
-  offline sessions that keep the queue pegged at its limit. The file is rewritten (compacted) on
-  drains, on trims, and once the journal outgrows its bound, so it stays bounded.
-- **Format changes cannot wedge startup.** The previous `{"version":1,"items":[…]}` format is still
-  read, so an upgrading install keeps whatever its last session queued. A file whose version this
-  build does not recognise is discarded rather than parsed, builds that predate the mirror never
-  read it at all, and a build that predates the journal sees it as unparseable and discards it —
-  so a downgrade costs one session's queue, never the launch.
+  enqueue appends its own line rather than re-serialising the queue. The file is rewritten
+  (compacted) on drains and once the journal passes 1,000 lines, so it stays bounded.
+- **Format changes cannot wedge startup.** The older `{"version":1,"items":[…]}` format is still
+  read. A file whose version this build does not recognise is discarded rather than parsed.
 - **Corruption is expected.** The mirror is most likely to be truncated by exactly the crash it was
-  written to survive, so an unparseable file is logged, deleted, and treated as empty.
+  written to survive, so an unreadable file is logged under `TelemetryQueueStore`, deleted, and
+  treated as empty.
 - **Write failures are non-fatal.** A read-only or full disk costs durability, never logging or
-  shutdown; the failure is logged once per streak rather than once per line.
-- **The limit applies to the restored set too** (`TELEMETRY_QUEUE_LIMIT` / `SHIP_QUEUE_LIMIT`), so a
-  mirror written by a build with a larger limit cannot resurrect an unbounded queue.
+  shutdown; the failure is logged.
+- **The limit applies to the restored set too** (`QUEUE_LIMIT`, 500 items), so a mirror written by
+  a build with a larger limit cannot resurrect an unbounded queue.
 - **Opting out deletes the mirror.** Turning telemetry off clears the file, not just the in-memory
-  queue, and a launch that starts with telemetry disabled discards the mirror instead of restoring
+  queue, and a launch that starts with telemetry disabled deletes the mirror instead of restoring
   it.
 
 Restored events keep their own `occurredAt`; the batch envelope is stamped with the session that
@@ -547,12 +593,19 @@ ships them, so an event resurrected from a dead session is attributed to the lau
 
 ### Native Crash Dumps
 
-`crashReporter.start({ uploadToServer: false })` runs before `app.ready`, so main, renderer, and
-utility processes all write minidumps for native crashes that no JS handler ever observes. The
-dumps stay in `app.getPath('crashDumps')` for the Path B diagnostic bundle the user submits
-deliberately. **`uploadToServer` must stay `false`**: a minidump is raw process memory — PostHog
-does not ingest minidumps, and there is no way to redact one, so uploading would breach the
-redaction model every other telemetry path is built around.
+A native crash, such as a segfault in a native library, kills the process before Rust can log it.
+`apps/desktop-tauri/src-tauri/src/guards/crash_dump.rs` attaches an in-process crash handler at
+boot. The handler asks an out-of-process monitor, the same binary started with `--crash-monitor`,
+to write the minidump, because the crashed process cannot be trusted to write its own memory to
+disk. Dumps go to `crash-dumps/` in the app data directory
+(`crates/memry-desktop/src/shell/crash_dumps.rs`). A dump is written as `<uuid>.dmp.part` and
+renamed to `.dmp` once complete. Startup keeps the newest 20 dumps, deletes dumps older than 30
+days, and deletes partial dumps older than an hour.
+
+**Dumps never upload on their own.** A minidump is raw process memory: PostHog does not ingest
+minidumps, and there is no way to redact one, so uploading would break the redaction model every
+other telemetry path is built around. Only a diagnostic bundle the user submits on purpose reads
+them.
 
 ## PostHog Event Capture
 
@@ -583,6 +636,14 @@ Store Connect (the TestFlight invite) and to the Resend iOS beta segment, where 
 person through Resend, never the other way. Landing `/ios-beta` signups carry neither property, so
 `signup_source` separates desktop signups from web ones.
 
+Every new account joins the same segment. When `getOrCreateUserByEmail` reports `isNewUser` on any
+of the three sign-in routes (`/auth/otp/verify`, `/auth/oauth/google/callback`,
+`/auth/oauth/google/native`), `routes/auth.ts` schedules `addSignupToIosBetaSegment`
+(`services/ios-beta.ts`) with `waitUntil`. It runs only when `ENVIRONMENT` is `production`, so staging
+and local accounts stay off the list, and a Resend failure is logged without failing the sign-in.
+These contacts carry no properties. Existing accounts signing in again are not added, and deleting
+an account does not remove its contact.
+
 Errors additionally become `$exception` events for PostHog Error Tracking (`exceptionEvent` in
 `services/posthog-transform.ts`), fingerprinted on our own `errorCode` when one is present so
 grouping follows the app's own error taxonomy rather than PostHog's pattern-hash default. They
@@ -592,7 +653,7 @@ reachable through the `library` filter.
 **Generic constructor names do not group.** `toErrorCode` falls back to the error's constructor
 name, so every bare `new Error('...')` reports `errorCode: 'Error'`. Pinning the fingerprint to
 that merged roughly thirty unrelated production failures — offline network errors, a Squirrel
-read-only-volume update failure, `data.db failed PRAGMA quick_check`, missing agent API keys —
+read-only-volume update failure, a database `PRAGMA quick_check` failure, missing agent API keys —
 into one issue titled after whichever stack the first sample happened to carry (#2134). The
 transform therefore omits `$exception_fingerprint` for the built-in constructor names plus the
 `UnknownError` / `StringError` fallbacks (`NON_DISCRIMINATING_ERROR_CODES`), handing those back to
@@ -641,7 +702,7 @@ Four rules that are load-bearing:
 - **`platform: 'custom'`.** Claiming `web:javascript` enters PostHog's symbolification path, which
   needs uploaded source maps and a per-frame chunk id. We ship neither, so it would resolve to
   nothing; `custom` frames render verbatim.
-- **`in_app: false`** for `node:*`, `internal/*`, `node_modules` and `electron/js2c` frames. The
+- **`in_app: false`** for `node:*`, `internal/*`, `node_modules` and built-in runtime (`js2c`) frames. The
   UI hides non-in-app frames by default, falling back to showing all of them when an exception has
   none — so a fully-vendor stack is never blank.
 - **Omitted, not empty.** An exception with no parsable frame carries no `stacktrace` key at all.
@@ -678,8 +739,12 @@ No raw identifiers are stored: the install ID is HMAC-hashed server-side (`TELEM
 
 ### Account identity
 
-The desktop attaches its access token to `/telemetry/batch` and `/diagnostics/report` as an
-**optional** bearer. Neither route runs the auth middleware: `resolveTelemetryAccountHash`
+A client may attach its access token to `/telemetry/batch` and `/diagnostics/report` as an
+**optional** bearer. The iOS core attaches it to its batches (`crates/memry-core/src/api/telemetry.rs`).
+The desktop app sends both without one (`Sender::post` in
+`crates/memry-desktop/src/telemetry/service.rs`, `send_incident_report` in `report.rs`), so desktop
+telemetry and reports stay anonymous against the install hash. Neither route runs the auth
+middleware: `resolveTelemetryAccountHash`
 verifies the JWT if one is present and returns `undefined` for a missing, malformed or expired
 token, so telemetry is never rejected for auth reasons — that batch simply reports anonymously
 against its install hash.
@@ -694,7 +759,7 @@ account id that reached a person profile could not be removed afterwards.
 When a batch resolves to an account, a `$identify` event aliases the anonymous install person onto
 the account person. It fires **once per app session**, guarded by the `telemetry_identify_sessions`
 D1 table (`claimIdentifySession`, migration `0003`, swept by the cron cleanup after 24h). Without
-the guard, the desktop's ~30s flush cadence would emit one identified event per batch. The guard
+the guard, a client's ~30s flush cadence would emit one identified event per batch. The guard
 fails open: a D1 error emits `$identify` anyway (idempotent in PostHog) rather than leaving the
 install unlinked.
 
@@ -739,7 +804,7 @@ Additional events in the same pipeline:
 
 | Event                             | Source                                                       |
 | --------------------------------- | ------------------------------------------------------------ |
-| `app_launch_phase_completed`      | Electron main/renderer startup milestones                    |
+| `app_launch_phase_completed`      | Desktop startup milestones                                   |
 | `app_log_recorded`                | Sanitized desktop diagnostic breadcrumbs                     |
 | `app_error_seen`                  | Renderer, React boundary, and main errors                    |
 | `server_error_seen`               | Sync-server request/background failures                      |
@@ -779,52 +844,17 @@ that batch, so one malformed event cannot wedge the queue head and replay the sa
 on every flush. Transient failures — `5xx`, `429`, and network errors — leave the batch queued for
 a later retry.
 
-### Token Lookup & Request Deadlines
+### Request Deadlines
 
-The batch client asks the token manager for an access token only when the install is
-`signed_in`; an `anonymous` or `signed_out` install ships every batch without touching the secret
-store. Looking the token up regardless cost an OS keychain round-trip per flush, and on a machine
-whose keychain hangs (see [Cryptography](./cryptography.md)) that round-trip wedged the whole
-pipeline: events stopped while the log shipper — which never asks for a token — kept going. That
-"logs but no events" split is the diagnostic signature; the diagnostic report upload
-(`sendIncidentReport`) sat behind the same lookup and showed as `Sending…` forever.
+Every telemetry request (event batches, log batches, incident reports) goes through the app's
+pinned transport (`seams::transport`) with a 10 s request timeout (`REQUEST_TIMEOUT` in
+`crates/memry-desktop/src/telemetry/service.rs` and `report.rs`). A request that never answers
+fails after 10 s, and its batch stays queued for the next flush, so one wedged request cannot stall
+the flush loop for the rest of the run.
 
-Every `net.fetch` on the telemetry path — event batches, log shipping, incident reports — goes
-through `boundedNetFetch` (`telemetry/bounded-net-fetch.ts`) with a 30 s abort deadline. A request
-still in flight when Chromium's network service dies never settles on its own, and a flush loop
-awaiting it would otherwise stall for the rest of the run with every later batch queued behind it.
-
-The keychain side of that hang is bounded twice over: OS keychain calls are serialized through one
-process-wide single-flight queue with a run-wide unavailability latch, so a wedged Secret Service
-can burn at most one libuv threadpool thread instead of all four, and the main process raises
-`UV_THREADPOOL_SIZE` to 16 before anything can use the pool. See
-[Cryptography](./cryptography.md).
-
-### Autosave Event Throttling
-
-`note_updated` and `journal_updated` events fired by the autosave path are throttled to at most
-one emission per document per 5-minute window (in-memory, resets on restart). This prevents
-high-frequency editor flushes from inflating event counts.
-
-Body edits reach the note through the CRDT provider rather than the notes UPDATE IPC, so typing
-never registered as usage at all. `trackNoteBodyEditThrottled` (`telemetry/diagnostics.ts`, called
-from `ipc/crdt-handlers.ts`) now emits `note_updated` with `source: 'editor_body'` on the **same**
-`note_updated:<noteId>` throttle key the UPDATE handler uses, so metadata saves and body edits
-share one 5-minute window per note. Only the throttle key ever sees the note id; the event itself
-carries no identifier.
-
-The shared throttle map (`telemetry/throttle.ts`) is bounded to 1000 keys. Because the keys are
-per-document (`note_updated:<noteId>`, `journal_updated:<date>`, and the CRDT writeback keys),
-exceeding that inside one window is ordinary operation — a vault import or a writeback pass over a
-large vault does it — so the cap is enforced rather than advisory: keys whose window has elapsed
-are swept first, and if nothing has expired the oldest-inserted keys are dropped anyway. Dropping a
-key only forfeits its throttle, never an event.
-
-Each entry records the window it was written under, and the sweep judges expiry per entry rather
-than by the window of whichever call happened to cross the cap. Callers do not share one window —
-the Google Calendar sync runner throttles on 60 seconds while the autosave keys use the 5-minute
-default — so a short-window caller must not be able to expire a still-live 5-minute entry and make
-`note_updated` re-emit early.
+The desktop sends event batches, log batches and incident reports without an access token, so it
+never reads the OS keychain to send telemetry. See [Account identity](#account-identity) for what
+that means for attribution.
 
 ## Release Download Counts
 
@@ -880,14 +910,14 @@ so — as everywhere else — an insight that does not filter `environment` blen
 site never links to them (`apps/landing/api/download.ts`), so every count on one is an installed
 app updating itself, and counting it as a download swamps the number that matters:
 
-| `asset_kind`      | Assets                                                                                                                                 |
-| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `update_metadata` | Polled on every update check: electron-builder `latest*.yml` and `.blockmap`, Velopack `releases.<channel>.json` and legacy `RELEASES` |
-| `update_package`  | Downloaded when an update applies: Velopack `.nupkg`, and the macOS `.zip` Squirrel.Mac installs from                                  |
-| `installer`       | Everything else: `.dmg`, `-setup.exe`, the Velopack `Setup.exe`, `.AppImage`, `.deb`, the portable `-win.zip`                          |
+| `asset_kind`      | Assets                                                                                                                                      |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `update_metadata` | Polled on every update check: the earlier updater's `latest*.yml` and `.blockmap`, Velopack `releases.<channel>.json` and legacy `RELEASES` |
+| `update_package`  | Downloaded when an update applies: Velopack `.nupkg`, and the macOS `.zip` Squirrel.Mac installs from                                       |
+| `installer`       | Everything else: `.dmg`, `-setup.exe`, the Velopack `Setup.exe`, `.AppImage`, `.deb`, the portable `-win.zip`                               |
 
 Filter to `asset_kind = 'installer'` for real downloads. Two caveats remain. `-setup.exe` and
-`.AppImage` are also fetched by electron-updater on NSIS and AppImage installs, and the filename
+`.AppImage` are also fetched by the earlier updater on NSIS and AppImage installs, and the filename
 cannot tell the two apart, so `installer` still carries some update traffic. And until 2026-09-28
 the Velopack feed, `.nupkg`, and the macOS `.zip` were all labelled `installer` (Velopack assets
 also `platform: unknown` for `RELEASES` and `.nupkg`). `releases.win.json` alone put ~7,000
@@ -967,127 +997,114 @@ Do not read replay as evidence about immediate bounces.
 ## Error Reporting
 
 Desktop error reporting follows the same product telemetry setting. Each captured error ships
-stable metadata — process area, component/source, action, phase, and the error's code
-(`errorCode`, a typed code where one exists — see [Vault File Errors](#vault-file-errors)) — plus
-a **redacted stack trace** and, for React boundaries, the component stack.
+stable metadata (process area, component/source, action, phase, and the error's code, `errorCode`)
+plus a **redacted stack trace** where one exists and, for React boundaries, the component stack.
+Errors come from two places.
 
-`errorCode` prefers a **typed code the error carries** over its class name: a richer
-`telemetryCode` (`NoteError`'s note error code plus the originating errno, see
-[Vault File Errors](#vault-file-errors)), then a plain `.code` (better-sqlite3's `error.code`, a
-Node system code), walking the `cause`/`AggregateError.errors` chain to a bounded depth so a
-`fetch failed` `TypeError` still surfaces the underlying `ECONNREFUSED`. A note write failure
-therefore reports `NOTE_WRITE_FAILED:EBUSY` rather than collapsing every note fault to `NoteError`,
-and a locked database reports `SQLITE_BUSY` rather than an un-triageable `SqliteError`. A code is
-only trusted when it looks like an enum token (`^[A-Za-z][A-Za-z0-9_.:-]{0,63}$`); anything else — a
-path, an email, a URL, free-form prose — is **rejected outright** and the class name is used
-instead, because a character-substituted path (`_Users_kaan_secret.md`) still leaks its structure.
-The class name itself still passes through the safe-token rules (no `@`, `://`, `/`, `\`, ≤64 chars).
+**Renderer errors** are built in the webview by `buildErrorDetail`, `normalizeRejectionReason`
+and `normalizeWindowError` from `@memry/contracts/telemetry-api`, wired in
+`apps/desktop-tauri/src/renderer/src/lib/telemetry-diagnostics.ts`, and sent as `app_error_seen`.
+
+`errorCode` prefers a **typed code the error carries** over its class name: a `telemetryCode`,
+then a plain `.code`, walking the `cause`/`AggregateError.errors` chain to a bounded depth so a
+`fetch failed` `TypeError` still surfaces the underlying code. A code is only trusted when it looks
+like an enum token (`^[A-Za-z][A-Za-z0-9_.:-]{0,63}$`); anything else (a path, an email, a URL,
+free-form prose) is **rejected outright** and the class name is used instead, because a
+character-substituted path (`_Users_kaan_secret.md`) still leaks its structure. The class name
+itself still passes through the safe-token rules (no `@`, `://`, `/`, `\`, ≤64 chars).
 
 A `ZodError` reports `ZodError:<first issue code>:<path>[:<call site>]`, for example
 `ZodError:too_big:title:tasks:create`, so Error Tracking splits contract failures by field and by
-IPC channel instead of merging them under one `ZodError` issue. Array indices in the path become
+call site instead of merging them under one `ZodError` issue. Array indices in the path become
 `N`, and a path key ships only when it is an identifier-shaped field name (anything else, such as a
 `z.record` key that may be user content, becomes `K`). Issue messages never ship.
 
-An **unhandled rejection** can carry any value as its reason — a string, a plain object, or a
-cross-realm `Error` that fails `instanceof Error` — and those carry no stack, which previously
-landed in Loki as an unactionable bare `Error` with an empty stack. Reasons are normalized before
-reporting: a real `Error` passes through, a cross-realm error's own frames are adopted, and
+An **unhandled rejection** can carry any value as its reason: a string, a plain object, or a
+cross-realm `Error` that fails `instanceof Error`. Those carry no stack. Reasons are normalized
+before reporting: a real `Error` passes through, a cross-realm error's own frames are adopted, and
 anything else gets a stack synthesized at the handler plus a code naming the reason's type
 (`Rejection_string`, `Rejection_Object`, `Rejection_undefined`). The reason's message rides along
 **redacted**, not dropped: it goes through the same `redactText` pass as any other error message
-before it leaves the device. Omitting it made every `Rejection_*` row in Error Tracking an issue
-titled after its own error code, with nothing inside to triage. A reason that crossed a
-structured-clone or IPC boundary keeps its
-`.name` but loses both its stack and its constructor; that name is preferred over the constructor
-name, so it reports `Rejection_TypeError` rather than collapsing to `Rejection_Error`. When the
-code is a `Rejection_*` name the stack is the handler's own frames, not the fault's — the code is
-the actionable part.
+before it leaves the device. A reason that crossed a structured-clone boundary keeps its `.name`
+but loses both its stack and its constructor; that name is preferred over the constructor name, so
+it reports `Rejection_TypeError` rather than `Rejection_Error`. When the code is a `Rejection_*`
+name the stack is the handler's own frames, not the fault's; the code is the actionable part.
 
-A **window error** does not always carry an `error` object: cross-origin scripts and some Chromium
-failure paths report only a message and a source location, which previously landed as `StringError`
-with an empty stack and nothing to triage. The error class is recovered from the message's leading
-token (`Uncaught TypeError: …` → `TypeError`, subject to the same enum-token rule) and the
-`filename`/`lineno`/`colno` are rebuilt into a stack frame, so the code location survives the same
-frame filter and redaction as a real stack. The message text ships too, redacted on the device by
-the same pass — without it a cross-origin failure was a `WindowError` issue titled `WindowError`.
+A **window error** does not always carry an `error` object: cross-origin scripts and some webview
+failure paths report only a message and a source location. The error class is recovered from the
+message's leading token (`Uncaught TypeError: …` → `TypeError`, subject to the same enum-token
+rule) and the `filename`/`lineno`/`colno` are rebuilt into a stack frame, so the code location
+survives the same frame filter and redaction as a real stack. The message text ships too,
+redacted on the device by the same pass.
 
-Because a rejection reason or `event.error` can be **any** value — including a `Proxy` whose traps
-throw or an object with throwing getters — every property read in this path (including `instanceof`,
-which can trap `getPrototypeOf`) is individually guarded. A hostile value can no longer throw out of
-the diagnostics handler and destroy the report being built.
+Because a rejection reason or `event.error` can be **any** value, including a `Proxy` whose traps
+throw or an object with throwing getters, every property read in this path (including
+`instanceof`, which can trap `getPrototypeOf`) is individually guarded. A hostile value cannot
+throw out of the diagnostics handler and destroy the report being built.
 
-The free-form exception message was historically never sent at all, since on the desktop it can
-embed a note title, filename, or content. `buildErrorDetail` now ships it
-(`TelemetryErrorDetailSchema.message`, optional, capped at 512) after running it through
-`redactText` (`packages/contracts/src/redact.ts`) — the server re-runs redaction in mask mode as
-a backstop. This is what makes an issue readable: without a message PostHog titles every issue
-with the bare error code, which is how a whole family of production issues came to read
-`StringError / StringError`. `redactText` strips known-sensitive shapes (secrets, tokens, emails, ids,
-home-directory paths, content-file basenames) rather than proving the remaining prose is
-note-free, so this is narrower than the earlier all-or-nothing "no message field" guarantee. The
-stack is separately reduced to code-location frames only — the leading `Name: message` header
-line is stripped — so a crash's location shows up as, for example, `TypeError` at
-`pushRecords (…/sync-engine.js:120)`. Frame file paths are app source/bundle locations (not user
-files); any home-directory prefix (`/Users/<name>`, `C:\Users\<name>`) is rewritten to `~`, and
-emails, UUIDs, JWTs, and bearer tokens are scrubbed from anything that ships.
+**Rust errors** go through `track_main_error` and `track_main_warning`
+(`crates/memry-desktop/src/telemetry/main_warning.rs`), with the classification in
+`crates/memry-desktop/src/telemetry/diagnostics.rs`. A `Failure` carries an optional typed code
+and a message. `errorCode` is the typed code when it passes the same enum-token rule, otherwise the
+literal `Error`. There is no cause-chain walk and no class name. A bare `Error` is left to
+PostHog's pattern hash (see [PostHog Event Capture](#posthog-event-capture)), so give a failure a
+typed code if you want it grouped as its own issue. Rust errors carry no stack, so a Rust `app_error_seen` usually has a message and no frames.
 
-### IPC Error Throttling
+The free-form exception message can embed a note title, filename or content, so it ships only
+after redaction. Both sides cap it at 512 characters (`TelemetryErrorDetailSchema.message`) and
+run it through `redactText` (`packages/contracts/src/redact.ts` in the renderer,
+`crates/memry-desktop/src/redact/` in Rust); the server re-runs redaction in mask mode as a
+backstop. A Rust failure with no message ships
+`<errorCode> reported with no message at <site>` instead, so the issue title names where it came
+from. `redactText` strips known-sensitive shapes (secrets, tokens, emails, ids, home-directory
+paths, content-file basenames) rather than proving the remaining prose is note-free. A stack is
+reduced to `at <fn> (<file>:<line>:<col>)` frames; the leading `Name: message` header line is
+dropped. Any home-directory prefix (`/Users/<name>`, `C:\Users\<name>`) is rewritten to `~`, and
+emails, UUIDs, JWTs and bearer tokens are scrubbed from anything that ships.
 
-The `action` an IPC error reports is the **channel it was registered on** (`notes:create`), not the
-handler's function name. Handlers are registered as
-`ipcMain.handle(Channel, createValidatedHandler(Schema, async (input) => …))`, and an arrow passed
-straight in as an argument has an empty `name` — so every inline handler in the app used to collapse
-into one literal action, `validated_handler`, and a schema rejection could not be attributed to a
-channel from the wire data alone (the captured stack names only the bundled wrapper, and Zod strips
-its own frames). `installIpcChannelLabels` (`main/ipc/lib/ipc-channel-labels.ts`) records the pairing
-once at the `ipcMain.handle` boundary — the only place that knows both halves — and
-`registerAllHandlers` calls it before the first registration. A handler registered without it keeps
-the old generic label.
+A failure caused by the network environment (codes such as `ENOTFOUND`, `ECONNRESET` or
+`ERR_INTERNET_DISCONNECTED`, or a matching message such as `no such host is known`) is an
+expected warning: it ships as a warn-level `app_log_recorded` with its code, never as an
+`app_error_seen` exception. A failure the caller marks as an expected condition (a normal state
+of the world, such as a user cancel) is not reported at all.
 
-Every IPC envelope error becomes a telemetry event, so a handler stuck in a failure loop could
-flood the queue. `trackIpcError` (`main/ipc/validate.ts`) therefore emits at most one event per
-`action:errorCode` per 60-second window, in-memory and reset on restart. The key includes the
-action because keying on the error name alone let one handler's benign recurring `Error` mask a
-genuine `Error` from an unrelated handler for the whole window. An expected condition (Ollama not
-running, an abandoned OAuth flow) is skipped before the key is claimed, for the same reason —
-otherwise the suppressed error would keep refreshing a key it never reports on.
+### Command Error Throttling
 
-That key set is bounded to 1000 entries. Once past the cap, keys whose window has elapsed are
-swept; if a burst of previously unseen codes fills the map inside a single window with nothing to
-expire, the oldest-inserted keys are dropped instead. Dropping a key only forfeits its throttle —
-the next error for it is reported rather than lost.
+The renderer calls Rust through Tauri commands. A command that fails returns a `CommandError` with
+a fixed `kind` (`storage`, `crypto`, `auth`, `api`, `sync`, `crdt`, `recovery`, `propertyWrite`,
+`secureStore`, `transport`, `locked`, `notFound`, `invalid`, `internal`), a code, and a message
+(`apps/desktop-tauri/src-tauri/src/commands/error.rs`). The renderer branches on `kind`, never on
+the message text.
 
-A few boundaries degrade instead of throwing. `search:query` and `search:quick` answer a non-string
-`text` with their empty result and a warning (`search:query:invalid_text`, received type only, never
-the value). `agent:sendTurn` validates with `safeParse` and returns its `{ ok: false }` envelope,
-reporting the ZodError under its channel. Renderer calls that can land before the lazy agent
-runtime is up go through `invokeWhenAgentReady`, which retries `errors:agent.runtimeStarting`
-instead of surfacing an unhandled rejection.
+A command adapter reports its failure with `log_failure(command, &error)` in its `map_err`. The
+report goes through `FailureReporter` (`crates/memry-desktop/src/command_failure.rs`), which
+forwards at most one failure per `<command>:<code>` key per 60 s window, in memory and reset on
+restart. The key includes the command so a recurring failure in one command cannot mask a
+different failure in another. The key set is bounded to 1,000 entries: past the cap, keys whose
+window has elapsed are swept, and if nothing has expired the oldest-inserted keys are dropped.
+Dropping a key only forfeits its throttle; the next failure for it is reported rather than lost.
 
-Agent tool failures report once: `ai_action_completed` carries no `errorCode`, and the code rides a
-warn-level `tool_call_failed_<tool>` log.
+The telemetry sink (`crates/memry-desktop/src/telemetry/sink.rs`) logs the failure at `warn` with
+its command, kind, code and message (the log pipeline redacts the message before it ships), and
+sends a warn-level `app_log_recorded` event with `source: ipc`, the command name as the log
+action, and the code as `errorCode`. The message never goes into the event, because it can carry
+note-derived text. A command failure is therefore never an `app_error_seen` exception.
 
-Expected states still worth counting (a sync-server 429 `RateLimitError`, a Google account with no
-refresh token, a folder rename whose source is already gone) are marked with `markExpectedWarning`
-and reported by `trackMainError` as warn-level `app_log_recorded` lines instead of
-`app_error_seen` exceptions. On the MCP server, `INTERNAL` failures ship a redacted
-message and stack; `NOT_FOUND` and `VALIDATION` are warnings the model recovers from.
+One code has a side effect: a `recovery` failure with the code `storage_corrupt` (SQLite reported
+corruption with the vault open) offers the user the database repair, once.
 
 ### Vault File Errors
 
-A class name alone is often too coarse to act on: every failed note save reported `NoteError`,
-which cannot tell an antivirus or cloud-sync file lock apart from a full disk. `NoteError`
-therefore carries the originating fs error as its `cause`, and reports a composite `errorCode` of
-its note error code plus the errno — for example `NOTE_WRITE_FAILED:EBUSY` (locked) versus
-`NOTE_WRITE_FAILED:ENOSPC` (out of space). The errno is admitted by a strict allowlist
-(`/^E[A-Z0-9]+$/`), so **the vault file path is never part of the code** — paths are user data and
-stay out of telemetry, as above.
+A file write in the vault can fail for a moment when another program holds the file, such as an
+antivirus scanner or a cloud-sync client. The vault's file operations retry such a transient
+failure up to three times, after 50, 150 and 450 ms (`with_transient_retry` and `RETRY_DELAYS_MS`
+in `crates/memry-desktop/src/vault/fs_atomic.rs`). Each retry is logged at `warn` under the
+`fs_atomic` scope with the I/O error kind and the attempt number, never the path, so a slow or
+failed save is explainable from a user's log file even when telemetry is off.
 
-Writes to a locked file are retried a bounded number of times before failing (see
-`withTransientFsRetry` in `main/vault/file-ops.ts`). Each retry is written to the local log with
-its errno and attempt number — again never the path — so a slow or failed save is explainable from
-a user's log file even when telemetry is switched off.
+A save that still fails returns a `CommandError` to the renderer and is reported as described in
+[Command Error Throttling](#command-error-throttling). Its error code, not the vault file path,
+identifies it: paths are user data and stay out of telemetry.
 
 Sync-server error reporting is server-side. Because the sync server is end-to-end-blind (it only
 ever holds ciphertext), its own error strings are operational: the redacted message and stack ship
@@ -1145,45 +1162,41 @@ detail (stacks, operational messages) that a PostHog _event_ deliberately omits.
   `http_status`, `server_code` and `retryable` (see
   [Failure detail on a failed request](#failure-detail-on-a-failed-request)) — also empty string
   when absent, because `retryable: false` is a real answer and must not read as "not reported".
-- **Redacted diagnostic logs (`kind=log`, Path A, always-on)**: a main-process electron-log
-  transport (`apps/desktop/src/main/telemetry/log-ship.ts`, installed once from `main/index.ts` —
-  never from `logger.ts`, which must stay electron-free for worker bundling) intercepts every
-  `warn`/`error` record and redacts it via `redactLogLine` (`packages/contracts/src/redact.ts`)
-  before anything leaves the device, using a per-install salt (`diagnosticsSalt`, persisted in
-  `telemetry.json`) and the active vault root. Redacted lines batch (queue 500 / batch 50 / flush
-  30s, drop-4xx-except-429) to `POST /telemetry/logs`, gated on the telemetry toggle
-  (`getTelemetryRuntime().getSettings().enabled`) and disabled outright in dev builds. Repeated
-  identical `level|scope|message` lines within a 3s window are throttled into one line with a
-  `repeatCount` field. The Path B ring those lines also feed is a fixed-capacity circular buffer
-  (200 slots, 5-minute window) that stores each line's epoch ms at push time and evicts oldest-first
-  through a head index, so one `warn`/`error` costs O(1) instead of re-parsing every retained
-  timestamp — the error path has to stay cheap when something is looping. A record's arguments are flattened by `parseRecord`: the first string wins
-  the `message` slot, plain objects merge into the fields, and an `Error` contributes `errorName`
-  plus `errorMessage`. That last part matters — `logger.error('updater error', err)` used to ship
-  `{"errorName":"Error"}` and nothing else, because the label had already claimed the message slot
-  and the Error's own message was dropped. Worker processes (embeddings, image processing, voice transcription)
-  forward their own `warn`/`error` records to main over `process.parentPort`
-  (`apps/desktop/src/main/lib/log-forward.ts`, electron-free) for the same redaction + ship pass,
-  tagged `origin: 'worker'` and `workerName`. The server re-runs `redactLogLine` in mask mode (no
-  salt) as defense-in-depth before writing to PostHog Logs (`desktopLogRecord` in
-  `services/posthog-logs.ts`) — the client-side redaction is primary; the server pass is a second
-  net, not the source of truth.
+- **Redacted diagnostic logs (`kind=log`, Path A, always-on)**: a `tracing` layer, `ShipLayer`
+  (`crates/memry-desktop/src/telemetry/logship.rs`), is installed with logging and takes every
+  `warn`/`error` record, from Rust code and from renderer records forwarded through `log_write`.
+  It redacts each one with `redact_log_line` (`crates/memry-desktop/src/redact/`) before anything
+  leaves the device, using a per-install salt (`diagnosticsSalt`, persisted in `telemetry.json`)
+  and the active vault root. Records from the pipeline's own scopes (`LogShip`, `Telemetry`,
+  `TelemetryQueueStore`) are skipped, so a shipping failure cannot loop. Redacted lines batch
+  (queue 500 / batch 50 / flush 30 s, drop-4xx-except-429) to `POST /telemetry/logs`, gated on the
+  telemetry toggle and disabled outright in development builds, which still fill the ring.
+  `MEMRY_DIAG_LOG_LEVEL=error` limits shipping to `error` records. Repeated identical
+  `level|scope|message` lines within a 3 s window collapse into one line with a `repeatCount`
+  field. The same lines feed the Path B ring, which keeps the last 200 lines or 5 minutes,
+  whichever is less. The server re-runs `redactLogLine` in mask mode (no salt) as
+  defense-in-depth before writing to PostHog Logs (`desktopLogRecord` in
+  `services/posthog-logs.ts`); the client-side redaction is primary and the server pass is a
+  second net, not the source of truth.
 - **Incident reports (`kind=report`, Path B)**: on a real error, the app offers a one-time
-  "Send diagnostic report" action (the tab error boundary, IPC-error toasts, and a Settings
-  entry — available independent of the telemetry toggle). The tab error boundary sends the report
+  "Send diagnostic report" action (the tab error boundary and a Settings
+  entry, available independent of the telemetry toggle). The tab error boundary sends the report
   automatically, with no dialog and no button, when Settings > General > Privacy > "Automatically
   Send Error Reports" is on. That flag is `autoSendDiagnostics` in `telemetry.json`
-  (`telemetry:setAutoSendDiagnostics`); a missing key means on, so fresh installs and upgrades
+  (`telemetry_set_auto_send_diagnostics`); a missing key means on, so fresh installs and upgrades
   default to on and only an explicit `false` opts out. When it is off, or the automatic send fails,
   the boundary shows the Send button and the consent dialog instead. The
-  `diagnostics:previewReport` / `diagnostics:sendReport` IPC calls build a `DiagnosticReport` via
-  the same pure `buildIncidentReport` function: a generated `incidentId` (`MEMRY-XXXXXXXX`, random
-  base32), the last ≤200 redacted lines from the Path A ring buffer (≤5 min), a redacted
-  device/sync snapshot (app version, platform, locale, uptime, sync/auth state, queue depth — no
-  content), and the triggering error's redacted stack (header line dropped, frames only). Preview
-  and send call the same builder with the same `incidentId`, so the consent dialog's preview is
-  byte-identical to what ships. `sendReport` posts to `POST /diagnostics/report`; the server writes
-  one summary line plus one line per log entry, all tagged `incident_id`, under `kind=report`.
+  `diagnostics_preview_report` and `diagnostics_send_report` commands
+  (`apps/desktop-tauri/src-tauri/src/commands/diagnostics.rs`) build a `DiagnosticReport` with the
+  same `build_incident_report` function (`crates/memry-desktop/src/telemetry/report.rs`): a
+  generated `incidentId` (`MEMRY-XXXXXXXX`, random base32), the last ≤200 redacted lines from the
+  Path A ring (≤5 min), a redacted device/sync snapshot (app version, platform, locale, uptime,
+  sync/auth state, queue depth, no content), and the triggering error's redacted stack (header line
+  dropped, frames only). The report is built once, previewed, and the same value is sent, so the
+  consent dialog's preview is what ships. The send posts to `POST /diagnostics/report`; the server
+  writes one summary line plus one line per log entry, all tagged `incident_id`, under
+  `kind=report`.
+
 - **Redaction guarantees**: same non-negotiables as [What Never Ships](#what-never-ships) — no note
   content, titles, attachment filenames, absolute home/vault paths, emails, JWTs/tokens, vault/device
   keys, or IPs. `kind=log`/`kind=report` message text runs through the same `redactText` as the
@@ -1197,249 +1210,68 @@ detail (stacks, operational messages) that a PostHog _event_ deliberately omits.
   reason, phase, mode, status, kind, result`, plus numeric metric keys like
   `durationMs`/`itemCount`) ships verbatim; most other field values run through the same redaction as
   the message.
-- **Updater backends**: `initializeUpdater()` picks one backend at init and keeps it for the
-  session. Velopack when `process.platform === 'win32'`, the app is packaged, and
-  `new UpdateManager('https://github.com/memrynote/memry')` constructs; electron-updater in every
-  other case, which covers macOS, Linux, and Windows installs made by the older NSIS installer,
-  where Velopack's constructor throws `This application is not properly installed`. Velopack reads
-  the GitHub releases feed itself (`releases.win.json` plus the `.nupkg` assets) and has no
-  `app-update.yml`. Both backends drive the same state machine in
-  `apps/desktop/src/main/updater.ts`, so the `phase` values, the severity classification, the
-  install marker and the install-health streak below are backend-neutral. What differs is the
-  library's own log lines, which carry scope `ElectronUpdater` on one path and scope `Velopack` on
-  the other.
-- **Updater failures**: every failure in `apps/desktop/src/main/updater.ts` logs a
-  `describeUpdaterError()` field bag alongside the raw error, so a silent auto-update failure is
-  diagnosable from Loki alone: `phase` (`startup-check`, `scheduled-check`, `auto-check-enable`,
-  `auto-download-enable`, or — for electron-updater's own `error` event, which carries no phase —
-  one of `check` / `download` / `downloaded` / `install` inferred from the status at the time),
-  plus `errorName`, `errorMessage`, `errorCode`, `httpStatus`, `url`, `errorCause` and the top
-  stack frames as `errorStack`. The field names are chosen against the redaction allowlist above:
-  `phase` and `errorCode` ship verbatim, `url` is path-redacted (query string stripped), the rest
-  are text-redacted and capped.
-- **Updater severity classification**: the local `main.log` line and the user-facing error state are
-  unchanged — every updater failure is still logged at `error` and still flips the UI to the error
-  state. What is classified is the **telemetry** severity
-  (`apps/desktop/src/main/updater-error-severity.ts`). A failure during a _check_
-  (`check` / `startup-check` / `scheduled-check` / `auto-check-enable`) whose message **or cause
-  chain** carries only allowlisted Chromium transport codes — `net::ERR_NAME_NOT_RESOLVED`,
-  `ERR_INTERNET_DISCONNECTED`, `ERR_NETWORK_CHANGED`, `ERR_TIMED_OUT`, `ERR_CONNECTION_TIMED_OUT`,
-  `ERR_CONNECTION_RESET`, `ERR_CONNECTION_CLOSED`, `ERR_CONNECTION_REFUSED`,
-  `ERR_CONNECTION_ABORTED`, `ERR_ADDRESS_UNREACHABLE`, `ERR_ADDRESS_INVALID`,
-  `ERR_NETWORK_ACCESS_DENIED`, `ERR_NETWORK_IO_SUSPENDED`, `ERR_HTTP2_PROTOCOL_ERROR`,
-  `ERR_HTTP2_SERVER_REFUSED_STREAM` — ships
-  as an `app_log_recorded` `warn` instead of an `app_error_seen` exception. Being offline is a
-  normal state for an offline-first app, and those events were 33.2 % of every exception in the
-  product. The cause chain matters because electron-updater's `GitHubProvider` wraps a transport
-  failure in a parse-shaped `ERR_UPDATER_INVALID_RELEASE_FEED`; a feed that is genuinely malformed
-  has no network cause and stays an exception. The set is an **allowlist, never a `net::ERR_`
-  prefix test**: `net::ERR_CERT_*` / `net::ERR_SSL_*` are security signals, and anything
-  unrecognised fails closed to `error`. `ERR_CONNECTION_ABORTED`, `ERR_ADDRESS_UNREACHABLE`,
-  `ERR_ADDRESS_INVALID` and `ERR_NETWORK_ACCESS_DENIED` were added by #1994, measured on the only
-  population that can evidence a gap in this set — builds already carrying this classification
-  (`2026.822.1` and newer), since an older build reported every code as an error regardless. An
-  upstream **5xx stays an exception** deliberately: a 504 on the releases feed is GitHub failing for
-  everyone at once, the one check-phase shape meaning the whole fleet has stopped receiving updates,
-  unlike the per-device transport codes above that scale with the number of flaky networks. Everything else is untouched — HTTP 4xx/5xx (including the
-  `HTTP_ERROR_618` `jwt:expired` on GitHub's pre-signed asset URLs), signature failures,
-  install-phase errnos, `ENOENT … app-update.yml`, and **any** failure in the `download` /
-  `downloaded` / `install` phases, where a network drop can leave a half-applied update.
-  Reclassified events are never dropped: same error code, same redacted message and stack, and each
-  one carries `retryCount` — the consecutive-failed-check streak — so a cross-install signal can
-  separate one laptop on a train from many installs failing in a row. An install that has not
-  completed a single check in 24 hours _and_ has failed at least 6 checks in that time raises one
-  exception (latched until the next successful check), so a genuinely stuck updater is still loud.
-- **Post-exit teardown aborts**: a `child-process-gone` report for a worker the owning module
-  released as `graceful_stop` is demoted to `warn`. That release is only ever recorded on an
-  observed `code === 0`, so the pairing is proof the worker already exited cleanly and the report is
-  the native runtime aborting while unwinding afterwards — not a failure the user felt. This was 70%
-  of macOS installs (#1990): the embeddings worker handled its shutdown message with a bare
-  `process.exit(0)`, which skips JS cleanup and runs onnxruntime's static destructors with sessions
-  still live, aborting with SIGABRT. Node reported 0 and Electron reported 6 for the same process,
-  which is why both codes appear. The worker now disposes the pipeline and drops its last `message`
-  listener — Electron's `ParentPort` pauses itself on `removeListener`, releasing the handle that
-  holds the loop open, and there is no `close()` to call — with an unref'd fallback that must stay
-  below `SHUTDOWN_TIMEOUT_MS` in `embeddings.ts` so a wedged disposal is never force-killed into the
-  very teardown death this removes. The demotion keys on the recorded release **alone**, never the
-  phase: `idle_shutdown` is also reachable from a force-kill, where no exit code was ever observed.
-  Demoted reports keep their error code, message, stderr tail and metrics and stay queryable as
-  `app_log_recorded`; they only leave Error Tracking.
-- **Repeated install failures**: a failed _check_ is loud in telemetry, but a failed _install_ was
-  silent to the user. On macOS, Squirrel.Mac stages a downloaded update into its own ShipIt copy,
-  and when that copy fails (`ditto: Could not lstat …`, `No space left on device`) the error lands
-  in a session that then quits normally. Nothing survived the quit, so the next launch re-served the
-  same cached zip and failed the same way — two production installs sat on `2026.817.1` through four
-  releases with no signal of any kind (#1999). `apps/desktop/src/main/updater-install-health.ts`
-  persists the streak in `update-install-health.json` under `userData`, keyed on the pair
-  (running version, target version), and after three consecutive failed attempts sets
-  `installFailed` so the existing manual-download dialog appears. It counts _attempts_, not
-  launches: electron-updater re-serves an already-validated cached zip on every auto-check, so a
-  genuinely stuck install surfaces within ~30 minutes. The streak clears the moment the app boots as
-  a different build, which is the only honest evidence an install applied — display versions cannot
-  be ordered, so "newer than the failing one" is not a test that can be written. Every field is
-  re-validated on read and a corrupt file degrades to "no streak"; an install that has never failed
-  has no file and behaves exactly as before.
-  Both backends share this streak and the pending-install marker (`update-install-attempt.json`,
-  reported as `UPDATE_INSTALL_DID_NOT_APPLY`). On Velopack the marker is written before the hand-off
-  to `Update.exe` and read on the next launch, and an `install`-phase failure advances the streak
-  exactly as above. Velopack does no download-time staging, so it never produces the
-  `downloaded`-phase attempts Squirrel.Mac does.
-  The marker also records which installer was handed off to (`installer`:
-  `electron-updater`, `velopack`, or `velopack-handoff`), and the silent install-on-quit path
-  writes it too, so a Windows update that applies on a normal quit and never comes back is no longer
-  invisible.
-- **NSIS to Velopack hand-off**: a Windows install made by the older NSIS installer keeps
-  electron-updater for checking and downloading. Once the NSIS `setup.exe` is on disk,
-  `apps/desktop/src/main/installer-handoff.ts` looks for `MemryNote-Setup-win-x64.exe` on the same
-  release tag (`HEAD`, then a streamed download into `userData/installer-handoff/`, folded into the
-  `downloading` state) and verifies it with `Get-AuthenticodeSignature`: status `Valid` and a signer
-  subject containing `CN=Open Source Developer Kaan Karaca`, or the file is deleted and never run.
-  The install step then spawns a detached batch script (rendered by
-  `installer-handoff-script.ts`: static ASCII text, so no user name, code page or `)` in a path can
-  reach `cmd.exe`; the paths travel in the script's environment and the install directory is refused when
-  it holds `& | < > ^ "`) that waits for the
-  app's PID to exit (a `powershell.exe` process wait that fails closed, with `PSModulePath` cleared: the
-  script runs in a console-less `cmd.exe`, where `tasklist | find` hangs), runs a copy of `Uninstall MemryNote.exe /S _?=INSTALLDIR` (no `--updated`,
-  so the tolerant removal path runs, and the copy blocks until the old install, its shortcuts and
-  its uninstall key are gone), runs `MemryNote-Setup-win-x64.exe --silent --verbose --log userData/logs/velopack-setup.log`,
-  starts the new app itself (`--silent` stops Setup from starting it, and it does not set
-  `VELOPACK_FIRSTRUN`), and falls back to the already-downloaded NSIS installer if Setup exited non-zero
-  or no Velopack `Memrynote.exe` exists afterwards (with no NSIS installer left, it starts the old
-  Electron app again when its exe and `resources\app.asar` are still there), so the user is never left without a running app. Each step is logged to
-  `userData/logs/installer-handoff.log`; `installer-handoff-windows.test.mjs` runs the script on
-  hostile paths in the `handoff-scenarios` job of the smoke workflow. Every
-  refusal falls back to the plain NSIS install: a release without the Velopack asset (info log
-  only), a download failure (`INSTALLER_HANDOFF_DOWNLOAD_FAILED` through the updater error path) and
-  a signature failure (`INSTALLER_HANDOFF_UNVERIFIED`) and an install directory the script cannot pass
-  (`INSTALLER_HANDOFF_UNSUPPORTED_INSTALL_DIR`). The next launch reads the marker: still the
-  same version is the usual `UPDATE_INSTALL_DID_NOT_APPLY` with `source: velopack-handoff`, and the
-  version is recorded in `userData/installer-handoff-failed-version` so the next session's update of
-  that version skips the hand-off (no repeat 450 MB download) and installs through NSIS; a new
-  version running from the Velopack layout (`..\Update.exe` next to the app) is
-  `app_update_installed` with `action: migrated` and `source: velopack-handoff`; a new version
-  still running from an NSIS layout is `INSTALLER_HANDOFF_DID_NOT_APPLY`, meaning the update
-  arrived but the migration did not. Builds v2026-09-12 to v2026-10-25 look for
-  `MemryNote-win-Setup.exe` and run a script whose `tasklist | find` wait hangs, so no release
-  after v2026-10-25 carries that name: those builds get a `404`, decline, and update through NSIS
-  to a build with the fixed script. `Memrynote.exe --cli migrate-installer path\to\MemryNote-Setup-win-x64.exe`
-  drives the same verify-then-hand-off path against a local file (exit 0 when scheduled, 1
-  otherwise, Windows only), which is what the `migrate` job in
-  `.github/workflows/velopack-smoke.yml` runs on a real NSIS install.
-- **Expired GitHub signed asset URLs**: GitHub serves a release asset by redirecting to a
-  short-lived signed `release-assets.githubusercontent.com` URL. When the follow-up GET lands after
-  that token expires, GitHub answers with the non-standard status **618 `jwt:expired`**, and
-  electron-updater has no retry on that path — `builder-util-runtime`'s `retryOnServerError` is
-  never called there, and its `isServerError()` covers `500-599`, so it would not match a 618
-  anyway. One expired token therefore lost the whole update check (36 production exceptions across
-  four releases, all in the `check` phase). The token is minted fresh on each redirect, so
-  `checkForUpdates()` now retries twice, two seconds apart, on a 618 — or a 403 whose URL is the
-  signed-asset host, host-gated so an unrelated 403 is never retried into a loop
-  (`isExpiredSignedAssetError` in `apps/desktop/src/main/updater-error-severity.ts`). Only the
-  attempt that still fails reaches the `error` handler: a recovered check does not flip the update
-  surface to an error, does not advance the stuck-updater streak, and ships one
-  `app_log_recorded` `warn` (`update check hit an expired release-asset url, retrying`) instead of
-  an exception. A 618 that survives every retry is reported exactly as before — the severity
-  classification above is unchanged.
-- **Process lifecycle**: the main process reports a `child-process-gone` fault with a composite
-  `type:reason:name` error code (e.g. `Utility:crashed:Embeddings`). The worker label comes from
-  Electron's `details.name`, **not** `details.serviceName`: Electron routes a fork's `serviceName`
-  _option_ to `details.name`, while `details.serviceName` holds the Mojo interface name — a
-  constant (`node.mojom.NodeService`) that is identical for every utility fork and so cannot tell
-  our workers apart. A fork that passes no `serviceName` option reports the default
-  `Node Utility Process`. The exit status rides along in the line's `exit_code` field rather than
-  inside the error code, so crashes still group by worker in PostHog Logs while the POSIX signal
-  (11 SIGSEGV, 6 SIGABRT) stays visible. A utility worker's clean idle-shutdown (embeddings,
-  image-processing, voice-model each exit after ~30s idle) is a lifecycle event, not a fault, so a
-  `clean-exit` reason is skipped entirely — only a real fault produces an error event, mirroring
-  the GPU crash guard. Note that `child_process_gone` is **not** throttled: the crash cadence is
-  itself a diagnostic signal. When the owning module can resolve a lifecycle phase for the dead
-  worker, the breadcrumb becomes `child_process_gone_<phase>` and the phase joins the exit status
-  in the message (`Embeddings utility process crashed (exit 6, idle_shutdown)`). The **error code
-  stays phase-free**: it is the Error Tracking fingerprint, so splitting it per phase would orphan
-  the existing issue's history.
-- **Embedding worker**: phase is `starting`, `in_flight`, `idle_shutdown`, or `idle`. This is what
-  separates a harmless teardown crash (`idle_shutdown` — the embedding was already delivered) from
-  real user impact (`in_flight` — the user silently lost semantic-search indexing for that note).
+- **Updater backend**: Velopack is the only update source
+  (`apps/desktop-tauri/src-tauri/src/updater/velopack_backend.rs`). It reads the GitHub releases
+  feed itself (`releases.<channel>.json` plus the `.nupkg` assets) and hands a downloaded release
+  to Velopack's updater, which waits for the app to exit. An install that is not a Velopack
+  install, or a `MEMRY_DEVICE` dev profile, runs with updates off and logs why at `info`
+  (`choose` in `apps/desktop-tauri/src-tauri/src/updater.rs`). The state machine, the severity
+  classification, the install marker and the install-health streak live in
+  `crates/memry-desktop/src/updater/`, with no Tauri or Velopack dependency. Updater lines use the
+  scopes `Updater`, `UpdaterGuard`, `UpdateInstallMarker` and `NsisLeftover`.
+- **Updater failures**: every failure logs a `describe_error` field bag
+  (`crates/memry-desktop/src/updater/severity.rs`), so a silent auto-update failure is
+  diagnosable from PostHog Logs alone: `phase` (`startup-check`, `scheduled-check`,
+  `auto-check-enable`, `auto-download-enable`, `check`, `download`, `downloaded`, `install`, or
+  `idle`), `errorName` (`NetworkError`, `HttpError`, `ReadOnlyVolumeError`, …), `errorCode`,
+  `httpStatus`, `errorMessage`, and `errorCause` (the error's cause chain). Rust errors carry no stack, so there is no
+  `errorStack`. The field names are chosen against the redaction allowlist above: `phase` and
+  `errorCode` ship verbatim, the rest are text-redacted and capped.
+- **Updater severity classification**: every updater failure is still logged locally and still
+  flips the update UI to its error state. What is classified is the **telemetry** severity
+  (`classify` in `severity.rs`). The Velopack client reports typed errors, which the app maps
+  into `UpdateErrorKind`: a network failure (`HOST_NOT_FOUND`, `CONNECTION_FAILED`, `TIMEOUT`,
+  `CONNECTION_RESET`, `UNREACHABLE`, or `NETWORK_OTHER`), an HTTP status (`HTTP_ERROR_<status>`),
+  a read-only volume, or anything else. A network failure during a _check_ phase ships as an
+  `app_log_recorded` `warn` instead of an `app_error_seen` exception, because being offline is a
+  normal state for an offline-first app. `NETWORK_OTHER`, a transport failure nobody has reasoned
+  about such as TLS, stays an error: it is a security signal, not a connectivity drop. An app
+  running from a read-only volume (the mounted disk image, a translocated copy) is a warning in
+  any phase, since nothing in the app can repair it. Everything else fails closed to `error`: any
+  HTTP status, and **any** failure in the `download`, `downloaded` or `install` phases, where a
+  network drop can leave a half-applied update. Demoted events are never dropped: same error
+  code, same redacted message, and each one carries `retryCount`, the consecutive-failed-check
+  streak. An install that has not completed a single check in 24 hours _and_ has failed at least 6
+  checks in that time raises one exception, latched until the next successful check
+  (`crates/memry-desktop/src/updater/check_health.rs`), so a stuck updater is still loud.
+- **Repeated install failures**: a failed _install_ lands after the app has quit, so nothing in
+  that session can report it. `crates/memry-desktop/src/updater/health.rs` persists the streak in
+  `update-install-health.json` in the app data directory, and after three consecutive failed
+  attempts (`STUCK_INSTALL_FAILURES`) the update UI offers the manual download. Every field is
+  re-validated on read and a missing or corrupt file means no streak. The quit path also writes
+  the pending-install marker `update-install-attempt.json` before the hand-off, recording which
+  installer ran (`velopack`). The next launch reads it
+  (`crates/memry-desktop/src/updater/service/outcome.rs`): still the same version reports
+  `UPDATE_INSTALL_DID_NOT_APPLY`.
+- **Leftover NSIS install on Windows**: some older Windows installs updated into this app by
+  running Velopack's Setup, which installs beside the old NSIS install and leaves its directory,
+  its two registry keys and its Settings > Apps entry behind. The app removes the directory and the
+  keys itself and never runs the NSIS uninstaller (`crates/memry-desktop/src/updater/nsis_leftover.rs`),
+  logging each step under the `NsisLeftover` scope.
+- **Webview process death**: when a window's web content process dies, the app logs
+  `webview process gone: <reason>` at `error` under the `Shell` scope and sends an error-level
+  `app_log_recorded` with `log_action: render_process_gone` and the reason as `errorCode`, never
+  anything about the page (`apps/desktop-tauri/src-tauri/src/guards/process_gone.rs`). A dead page
+  is frozen (WebKit) or blank (WebView2), so the app reloads it. After three reloads within a
+  minute it gives up and shows the startup-error window instead
+  (`crates/memry-desktop/src/shell/web_crash.rs`). No reload happens while the app is quitting.
+- **ML worker**: PDF text extraction and the embedding model run in the `memry-ml-worker`
+  sidecar, out of process (`apps/desktop-tauri/src-tauri/src/ml_worker.rs`). Its failures are
+  logged under the `MlWorker` and `Embeddings` scopes.
+- **Command failures**: every failed Tauri command that its adapter reports becomes a warn-level
+  `app_log_recorded`, throttled to one per command and code per minute; see
+  [Command Error Throttling](#command-error-throttling).
 
-  The phase is resolved by `getEmbeddingWorkerCrashContext(details.name, details.reason)` at the
-  `child-process-gone` call site, **not** inside the worker's own `exit` handler. Electron's
-  `UtilityProcess` `exit` event does not fire for a native crash — a SIGABRT out of the model
-  runtime is neither a graceful exit nor the V8 `FatalError` the instance `error` event covers — so
-  the bridge never learns its worker died. Production proved it: across 107 consecutive
-  `Utility:crashed:Embeddings` events the bridge's own `worker_exit_<phase>` breadcrumb emitted
-  **zero**, and so did `embed_failed`, while `child-process-gone` fired for all 107. Resolving the
-  phase at the report that does arrive is what makes those events answerable. The
-  `worker_exit_<phase>` breadcrumb is kept for the paths where `exit` does fire (a non-crash
-  abnormal exit, a force-kill), and carries a different error code (`EmbeddingWorkerExit`) so the
-  two are never confused.
-
-  **The report never arrives while the bridge still owns the worker.** Resolving the phase from the
-  live handle alone therefore answered `null` in 100% of production crashes (issue #1582): 76 events
-  on `2026.817.1`, none of them phase-suffixed. Every path that nulls the process handle either
-  latches a teardown phase (`stop()` / `reset()`) or runs inside an `exit` handler that emits
-  `EmbeddingWorkerExit` — and production has neither on that release. What remains is
-  `failProcess()`, which forgets a worker that is **still running** (10s start timeout, fatal
-  error). So the bridge keeps a **last-worker record** — pid, phase, how it was released, fork
-  timestamp, model-cache state, stderr tail — bounded by a 60s TTL so an unrelated later crash
-  cannot inherit it. `failProcess()` now also kills the worker it gives up on: the orphan was
-  unreachable (every request goes through the process handle) yet kept a whole onnxruntime alive to
-  abort later.
-
-  Anything reading the phase from outside the exit handler must also survive the force-kill race:
-  `reset()` latches `idle_shutdown` before killing, then nulls the process handle, so both the latch
-  and the last-worker record are cleared when there is no process to kill — the latch now outlives
-  the exit handler that used to clear it, and a stale one would make the next worker's crash read as
-  a teardown it never had.
-
-  The crash report also carries what the main process knew about that worker. Telemetry events
-  accept **at most one dimension** (`TelemetryDimensionsSchema`) and `log_action` holds the phase,
-  so the rest ships inside fields that already exist — no new event name, no new dimension key, no
-  contract change, and therefore no sync-server deploy:
-
-  | Fact                                                    | Where it ships          | Query it as                  |
-  | ------------------------------------------------------- | ----------------------- | ---------------------------- |
-  | lifecycle phase                                         | `dimensions.log_action` | `log_action` (logs + events) |
-  | platform exit status                                    | `metrics.value`         | `exit_code` (logs) / `value` |
-  | worker uptime at death                                  | `metrics.durationMs`    | `duration_ms` (events)       |
-  | crashes this session                                    | `metrics.retryCount`    | `retry_count` (events)       |
-  | cached model size                                       | `metrics.byteCount`     | `byte_count` (events)        |
-  | pid, reason, release, cache state, first-load vs reload | `error.message` suffix  | `message` (logs)             |
-  | worker stderr tail                                      | `error.stack`           | `stack` (logs)               |
-
-  The message suffix is a bounded `[reason=… pid=… uptime=…ms release=… cache=… cache_bytes=…
-  load=… crashes=…]` block appended only when a context was resolved, so every other
-  `child-process-gone` family's message is byte-identical to before. The stderr tail is the closest
-  thing to a stack trace this family can produce — the process that died is not the one reporting,
-  so `stack` is otherwise always empty. It is captured into a bounded per-worker ring buffer,
-  redacted on the device with the same salted `redactText` setup as Path A log shipping, capped at
-  2000 bytes, and every line is prefixed so it can never be mis-parsed back into a fabricated
-  PostHog Error Tracking frame.
-
-  Embedding generation failures emit `embed_failed`, throttled to one event per 5-minute window
-  because a broken worker would otherwise fail once per note edit.
-
-- **Desktop IPC envelopes**: every `{ success: false }` error envelope produced by the IPC layer
-  (`withErrorHandler` / `withDb`) also emits an `app_error_seen` event, throttled in-memory to one
-  event per **action + error code** per minute so an error loop can't flood the telemetry queue.
-  The key must discriminate: keyed by error name alone and shared across all handlers, one benign
-  recurring `Error` masked a genuine different `Error` from another handler for the whole window.
-  The expected `noVaultOpen` envelope is not tracked, and the envelope's user-facing `error`
-  string (which may contain note-derived text) never leaves the process — only the error code and
-  redacted stack frames ship. Handlers that **throw** instead of returning an envelope report the
-  same way: `createHandler` and `createValidatedHandler` (`main/ipc/validate.ts`) wrap the call,
-  so canvas and calendar reads — which never pass through `withDb` / `withErrorHandler` and whose
-  rethrow used to be their only trace — are now countable. A Zod validation failure is reported
-  too (renderer↔main contract drift, not user error); only the `ZodError` name and stack ship,
-  never the issue messages, which can echo input values. An
-  [expected condition](#error-reporting) is skipped **before** the throttle map, so a suppressed
-  error can't claim the key and mask a real failure from the same handler.
-  This throttle is **main-side only**: `trackRendererError` sends one `app_error_seen` per call,
-  so a renderer loop calling one failing handler produces many renderer-sourced events against at
-  most one main-sourced event per minute. Renderer and main counts for the same underlying failure
-  are therefore not comparable — a large gap is the throttle, not a dropped main-side event.
-- **Vault watcher**: chokidar `onError` can burst per file (a permission-denied subtree), so
-  watcher faults are sampled to one `app_error_seen` per minute (`main/vault/watcher.ts`). Every
-  error still reaches the local log.
 - **Unclaimed persistence tokens**: a `((mention:…))` / `((date:…))` token the note-open
   normalize chain left as literal text, or a callout marker orphaned of its `> ` prefix, is a
   block that will render broken with no error anywhere — the failure mode behind the #1843
@@ -1451,20 +1283,18 @@ detail (stacks, operational messages) that a PostHog _event_ deliberately omits.
   emits immediately; after that, counts aggregate into at most one event per kind per minute,
   since the chain re-runs on every note open and remote update. Metric only — the user sees no
   toast or dialog, and no token content ever ships.
-- **User-visible failures that previously left no trail**: a renderer `did-fail-load` (the user is
-  staring at a blank window) reports as `DidFailLoad:<chromiumErrorCode>` — the URL never leaves
-  the process; a `memry-file:` protocol serve failure (a silently broken image/PDF/video embed)
-  logs a `MemryFile` / `serve_failed` breadcrumb with the coded errno before answering 404; a
-  window-close flush rejection (window refuses to close, edits possibly unsaved) reports as
-  `window_close_flush_failed`; and quick capture reports
-  `QuickCapture` / `global_shortcut_register_failed` when both the configured and the fallback
-  global shortcut fail to register.
-- **Expected conditions**: some failures are normal states, not faults. They still surface to the
-  UI as an error envelope, but the throw site marks them and error telemetry skips them, so they
-  cannot drown real signal. Currently marked: an Ollama model-list fetch that is **refused**
-  (`ECONNREFUSED` = Ollama is not running), and a **calendar OAuth timeout** (the user opened the
-  consent screen and walked away). The suppression is deliberately narrow — a real Ollama
-  misconfiguration (DNS failure, connection reset, or a bad HTTP status) is still reported.
+- **User-visible failures that would otherwise leave no trail**: a `memry-file:` serve failure (a
+  broken image, PDF or video embed) logs `serve failed` at `warn` under the `MemryFile` scope and a
+  `serve_failed` breadcrumb with the error code
+  (`apps/desktop-tauri/src-tauri/src/protocols/mod.rs`); a window-close flush failure (the window
+  refuses to close, edits possibly unsaved) reports through `track_main_error` as
+  `window_close_flush_failed` (`apps/desktop-tauri/src-tauri/src/windows/close.rs`); and quick
+  capture sends a `QuickCapture` / `global_shortcut_register_failed` warning when it is left with
+  no global shortcut at all (`apps/desktop-tauri/src-tauri/src/shortcuts/mod.rs`).
+- **Expected conditions**: some failures are normal states, not faults. A Rust failure the caller
+  marks as an expected condition is not reported, and a network-environment failure is demoted to
+  a warning; see [Error Reporting](#error-reporting).
+
 - **Server errors**: `captureServerError` pushes its redacted detail (operational message, stack,
   normalized path, error/status codes) as `app="server"` lines — level `error` for 5xx/unhandled,
   `warn` for handled 4xx.
@@ -1568,27 +1398,30 @@ logged, never values, same convention as `/telemetry/batch`). A valid payload al
 including when `POSTHOG_KEY` is unset — the push inside `pushPostHogLogs` is a silent no-op in
 that case, so a dev build never error-spams.
 
-`/diagnostics/report` attributes to an account when the desktop attaches a bearer (see
-[Account identity](#account-identity)); `/telemetry/logs` is still anonymous because the log
-shipper does not attach one yet. `DiagnosticReportSchema.accountId` is accepted for backward
+`/diagnostics/report` attributes to an account when the client attaches a bearer (see
+[Account identity](#account-identity)); the desktop app does not, so its reports are anonymous.
+`/telemetry/logs` is anonymous because the log shipper does not attach one. `DiagnosticReportSchema.accountId` is accepted for backward
 compatibility with older desktop builds but is **deliberately ignored** — a body field is
 client-asserted, and it would feed a `distinct_id` whose `$identify` merge is permanent, so
 identity comes only from the verified bearer. `/telemetry/batch` is unchanged by either endpoint.
 
 ## Performance
 
-`trackTelemetry` is debounced and batched. Calls during the first second of startup are deferred
-until after the vault is open so they never delay first paint. On the sync server, PostHog event
+Tracking an event never blocks the caller. `Service::track` validates the event and appends it to
+the in-memory queue and its journal; a timer flushes the queue every 30 s
+(`FLUSH_INTERVAL`, `apps/desktop-tauri/src-tauri/src/shell/services.rs`). The renderer's
+`trackTelemetry` is fire-and-forget and catches every error. On the sync server, PostHog event
 capture and PostHog Logs pushes both run in `waitUntil` so neither can block the
 `/telemetry/batch` response.
 
 ## Launch: note-readable mark
 
-`renderer/src/lib/launch-restore.ts` stamps a `performance.mark('memry:note-readable')`
+`apps/desktop-tauri/src/renderer/src/lib/launch-restore.ts` stamps a `performance.mark('memry:note-readable')`
 when the note a launch restored has actually rendered its block tree, hooked to
 BlockNote's `onEditorReady` rather than to component mount, because mount only proves the
-CRDT binding started. In the Tauri app, `renderer/src/lib/launch-marks.ts` sends it with the
-paint and navigation timings to `launch_report_renderer_marks`, which logs one
+CRDT binding started. `apps/desktop-tauri/src/renderer/src/lib/launch-marks.ts` sends it with the paint and
+navigation timings to the `launch_report_renderer_marks` command
+(`apps/desktop-tauri/src-tauri/src/commands/launch.rs`), which logs one
 `renderer launch marks {json}` line to `main.log`. `scripts/launch-bench.mjs` reads that line
 and reports the mark as `renderer_note_readable_ms`.
 
@@ -1597,34 +1430,14 @@ once, and never for a note opened later in the session, so the metric cannot be 
 by ordinary navigation.
 
 The restored tab is read from `localStorage` before React renders, from the tab-state key
-of the vault the window was created for. Main computes that vault with
-`getLaunchVaultPath()` (`main/vault/index.ts`), which makes the same choice
-`autoOpenLastVault` makes. It passes the path on the window's command line
-(`webPreferences.additionalArguments`, see `@memry/contracts/startup-vault`), and the
-preload exposes it as `window.api.vault.getStartupPath()`. Reading the path costs no IPC
-round trip, so it never waits behind main's synchronous vault open. With several vaults,
-another vault's newer tab state cannot be picked by mistake.
+of the vault the window was created for. Rust records that vault when it creates the main
+window (`StartupVault` in `apps/desktop-tauri/src-tauri/src/shell/vault_boot.rs`) and puts it
+into the startup state the window receives before any page script runs, as
+`window.__MEMRY_STARTUP__.startupVault` (`apps/desktop-tauri/src-tauri/src/startup.rs`).
+`vaultService.getStartupPath()` reads it there. Reading the path costs no command round trip, so
+it never waits behind the vault open. With several vaults, another vault's newer tab state cannot
+be picked by mistake.
 
 The mark is absent, rather than zero, whenever the launch restored something that is not a
 note, or when the window opened on the vault picker. A median over launches must still
 state how many runs carried the mark.
-
-## Login-shell PATH probe: failure classes
-
-The probe runs `$SHELL -ilc` once per packaged launch to recover the user's real PATH, and
-reports one of four outcomes through `login_shell_path_probe_failed`:
-
-- `marker_missing` — the shell ran and exited cleanly but printed no marker, usually an rc
-  chain that writes to stdout.
-- `status_<n>` — the shell ran and exited non-zero.
-- `status_none` — the probe hit its 3 s deadline and was killed.
-- `spawn_error` — the shell never started.
-
-Two details are load-bearing and easy to undo by accident. The child's **stdin is closed,
-not piped**: an rc chain that reads stdin blocks forever on an open pipe, and every
-consumer awaiting `whenLoginShellPathApplied()` blocks with it. The deadline kills with
-**SIGKILL**, because an interactive shell ignores SIGTERM, so the polite signal would leave
-the promise pending for the whole session.
-
-The unit suite injects a fake probe and therefore cannot catch either regression. A change
-to how the child process is spawned needs a real shell to verify.

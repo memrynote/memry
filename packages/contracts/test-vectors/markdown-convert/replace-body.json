@@ -24,7 +24,8 @@
             "markdownSource": {
               "source": "new body\n",
               "htmlComments": true,
-              "losslessBlocks": true
+              "losslessBlocks": true,
+              "literalHtml": true
             },
             "criticMarkupMarks": [],
             "linkReferenceDefinitions": [],
@@ -53,7 +54,8 @@
             "markdownSource": {
               "source": "* x\n* y\n\n_em_ text\n",
               "htmlComments": true,
-              "losslessBlocks": true
+              "losslessBlocks": true,
+              "literalHtml": true
             },
             "criticMarkupMarks": [],
             "linkReferenceDefinitions": [],
@@ -82,7 +84,8 @@
             "markdownSource": {
               "source": "",
               "htmlComments": true,
-              "losslessBlocks": true
+              "losslessBlocks": true,
+              "literalHtml": true
             },
             "criticMarkupMarks": [],
             "linkReferenceDefinitions": [],
@@ -136,7 +139,8 @@
             "markdownSource": {
               "source": "a added b gone c\n",
               "htmlComments": true,
-              "losslessBlocks": true
+              "losslessBlocks": true,
+              "literalHtml": true
             },
             "criticMarkupMarks": [
               {
@@ -181,7 +185,8 @@
             "markdownSource": {
               "source": "see [docs][d]\n\n[d]: https://example.com/docs\n",
               "htmlComments": true,
-              "losslessBlocks": true
+              "losslessBlocks": true,
+              "literalHtml": true
             },
             "criticMarkupMarks": [],
             "linkReferenceDefinitions": [
@@ -243,7 +248,8 @@
             "markdownSource": {
               "source": "one two three\n",
               "htmlComments": true,
-              "losslessBlocks": true
+              "losslessBlocks": true,
+              "literalHtml": true
             },
             "criticMarkupMarks": [],
             "linkReferenceDefinitions": [],
@@ -308,7 +314,8 @@
             "markdownSource": {
               "source": "old body\n",
               "htmlComments": true,
-              "losslessBlocks": true
+              "losslessBlocks": true,
+              "literalHtml": true
             },
             "criticMarkupMarks": [],
             "linkReferenceDefinitions": [],
@@ -337,7 +344,8 @@
             "markdownSource": {
               "source": "<details>\n<summary>T</summary>\n\nbody\n\n</details>\n\n--- start-multi-column: x\n\nL\n\n--- end-column ---\n\nR\n\n--- end-multi-column\n",
               "htmlComments": true,
-              "losslessBlocks": true
+              "losslessBlocks": true,
+              "literalHtml": true
             },
             "criticMarkupMarks": [],
             "linkReferenceDefinitions": [],
@@ -367,7 +375,8 @@
             "markdownSource": {
               "source": "guarded body\n",
               "htmlComments": true,
-              "losslessBlocks": true
+              "losslessBlocks": true,
+              "literalHtml": true
             },
             "criticMarkupMarks": [],
             "linkReferenceDefinitions": [],
@@ -397,7 +406,8 @@
             "markdownSource": {
               "source": "old body\n",
               "htmlComments": true,
-              "losslessBlocks": true
+              "losslessBlocks": true,
+              "literalHtml": true
             },
             "criticMarkupMarks": [],
             "linkReferenceDefinitions": [],
@@ -426,7 +436,8 @@
             "markdownSource": {
               "source": "new body\n",
               "htmlComments": true,
-              "losslessBlocks": true
+              "losslessBlocks": true,
+              "literalHtml": true
             },
             "criticMarkupMarks": [],
             "linkReferenceDefinitions": [],
@@ -455,7 +466,8 @@
             "markdownSource": {
               "source": "* x\n* y\n\n_em_ text\n",
               "htmlComments": true,
-              "losslessBlocks": true
+              "losslessBlocks": true,
+              "literalHtml": true
             },
             "criticMarkupMarks": [],
             "linkReferenceDefinitions": [],
@@ -484,7 +496,8 @@
             "markdownSource": {
               "source": "",
               "htmlComments": true,
-              "losslessBlocks": true
+              "losslessBlocks": true,
+              "literalHtml": true
             },
             "criticMarkupMarks": [],
             "linkReferenceDefinitions": [],
@@ -538,7 +551,8 @@
             "markdownSource": {
               "source": "a added b gone c\n",
               "htmlComments": true,
-              "losslessBlocks": true
+              "losslessBlocks": true,
+              "literalHtml": true
             },
             "criticMarkupMarks": [
               {
@@ -583,7 +597,8 @@
             "markdownSource": {
               "source": "see [docs][d]\n\n[d]: https://example.com/docs\n",
               "htmlComments": true,
-              "losslessBlocks": true
+              "losslessBlocks": true,
+              "literalHtml": true
             },
             "criticMarkupMarks": [],
             "linkReferenceDefinitions": [
@@ -645,7 +660,8 @@
             "markdownSource": {
               "source": "one two three\n",
               "htmlComments": true,
-              "losslessBlocks": true
+              "losslessBlocks": true,
+              "literalHtml": true
             },
             "criticMarkupMarks": [],
             "linkReferenceDefinitions": [],
@@ -710,7 +726,8 @@
             "markdownSource": {
               "source": "* a\n* b\n",
               "htmlComments": true,
-              "losslessBlocks": true
+              "losslessBlocks": true,
+              "literalHtml": true
             },
             "criticMarkupMarks": [],
             "linkReferenceDefinitions": [],
@@ -739,7 +756,8 @@
             "markdownSource": {
               "source": "<details>\n<summary>T</summary>\n\nbody\n\n</details>\n\n--- start-multi-column: x\n\nL\n\n--- end-column ---\n\nR\n\n--- end-multi-column\n",
               "htmlComments": true,
-              "losslessBlocks": true
+              "losslessBlocks": true,
+              "literalHtml": true
             },
             "criticMarkupMarks": [],
             "linkReferenceDefinitions": [],
@@ -769,7 +787,8 @@
             "markdownSource": {
               "source": "guarded body\n",
               "htmlComments": true,
-              "losslessBlocks": true
+              "losslessBlocks": true,
+              "literalHtml": true
             },
             "criticMarkupMarks": [],
             "linkReferenceDefinitions": [],
@@ -799,7 +818,8 @@
             "markdownSource": {
               "source": "* a\n* b\n",
               "htmlComments": true,
-              "losslessBlocks": true
+              "losslessBlocks": true,
+              "literalHtml": true
             },
             "criticMarkupMarks": [],
             "linkReferenceDefinitions": [],
@@ -828,7 +848,8 @@
             "markdownSource": {
               "source": "new body\n",
               "htmlComments": true,
-              "losslessBlocks": true
+              "losslessBlocks": true,
+              "literalHtml": true
             },
             "criticMarkupMarks": [],
             "linkReferenceDefinitions": [],
@@ -857,7 +878,8 @@
             "markdownSource": {
               "source": "* x\n* y\n\n_em_ text\n",
               "htmlComments": true,
-              "losslessBlocks": true
+              "losslessBlocks": true,
+              "literalHtml": true
             },
             "criticMarkupMarks": [],
             "linkReferenceDefinitions": [],
@@ -886,7 +908,8 @@
             "markdownSource": {
               "source": "",
               "htmlComments": true,
-              "losslessBlocks": true
+              "losslessBlocks": true,
+              "literalHtml": true
             },
             "criticMarkupMarks": [],
             "linkReferenceDefinitions": [],
@@ -940,7 +963,8 @@
             "markdownSource": {
               "source": "a added b gone c\n",
               "htmlComments": true,
-              "losslessBlocks": true
+              "losslessBlocks": true,
+              "literalHtml": true
             },
             "criticMarkupMarks": [
               {
@@ -985,7 +1009,8 @@
             "markdownSource": {
               "source": "see [docs][d]\n\n[d]: https://example.com/docs\n",
               "htmlComments": true,
-              "losslessBlocks": true
+              "losslessBlocks": true,
+              "literalHtml": true
             },
             "criticMarkupMarks": [],
             "linkReferenceDefinitions": [
@@ -1047,7 +1072,8 @@
             "markdownSource": {
               "source": "one two three\n",
               "htmlComments": true,
-              "losslessBlocks": true
+              "losslessBlocks": true,
+              "literalHtml": true
             },
             "criticMarkupMarks": [],
             "linkReferenceDefinitions": [],
@@ -1112,7 +1138,8 @@
             "markdownSource": {
               "source": "text shown end\n",
               "htmlComments": true,
-              "losslessBlocks": true
+              "losslessBlocks": true,
+              "literalHtml": true
             },
             "criticMarkupMarks": [],
             "linkReferenceDefinitions": [],
@@ -1141,7 +1168,8 @@
             "markdownSource": {
               "source": "<details>\n<summary>T</summary>\n\nbody\n\n</details>\n\n--- start-multi-column: x\n\nL\n\n--- end-column ---\n\nR\n\n--- end-multi-column\n",
               "htmlComments": true,
-              "losslessBlocks": true
+              "losslessBlocks": true,
+              "literalHtml": true
             },
             "criticMarkupMarks": [],
             "linkReferenceDefinitions": [],
@@ -1171,7 +1199,8 @@
             "markdownSource": {
               "source": "guarded body\n",
               "htmlComments": true,
-              "losslessBlocks": true
+              "losslessBlocks": true,
+              "literalHtml": true
             },
             "criticMarkupMarks": [],
             "linkReferenceDefinitions": [],
@@ -1201,7 +1230,8 @@
             "markdownSource": {
               "source": "text shown end\n",
               "htmlComments": true,
-              "losslessBlocks": true
+              "losslessBlocks": true,
+              "literalHtml": true
             },
             "criticMarkupMarks": [],
             "linkReferenceDefinitions": [],
@@ -1230,7 +1260,8 @@
             "markdownSource": {
               "source": "new body\n",
               "htmlComments": true,
-              "losslessBlocks": true
+              "losslessBlocks": true,
+              "literalHtml": true
             },
             "criticMarkupMarks": [],
             "linkReferenceDefinitions": [],
@@ -1259,7 +1290,8 @@
             "markdownSource": {
               "source": "* x\n* y\n\n_em_ text\n",
               "htmlComments": true,
-              "losslessBlocks": true
+              "losslessBlocks": true,
+              "literalHtml": true
             },
             "criticMarkupMarks": [],
             "linkReferenceDefinitions": [],
@@ -1288,7 +1320,8 @@
             "markdownSource": {
               "source": "",
               "htmlComments": true,
-              "losslessBlocks": true
+              "losslessBlocks": true,
+              "literalHtml": true
             },
             "criticMarkupMarks": [],
             "linkReferenceDefinitions": [],
@@ -1342,7 +1375,8 @@
             "markdownSource": {
               "source": "a added b gone c\n",
               "htmlComments": true,
-              "losslessBlocks": true
+              "losslessBlocks": true,
+              "literalHtml": true
             },
             "criticMarkupMarks": [
               {
@@ -1387,7 +1421,8 @@
             "markdownSource": {
               "source": "see [docs][d]\n\n[d]: https://example.com/docs\n",
               "htmlComments": true,
-              "losslessBlocks": true
+              "losslessBlocks": true,
+              "literalHtml": true
             },
             "criticMarkupMarks": [],
             "linkReferenceDefinitions": [
@@ -1449,7 +1484,8 @@
             "markdownSource": {
               "source": "one two three\n",
               "htmlComments": true,
-              "losslessBlocks": true
+              "losslessBlocks": true,
+              "literalHtml": true
             },
             "criticMarkupMarks": [],
             "linkReferenceDefinitions": [],
@@ -1539,7 +1575,8 @@
             "markdownSource": {
               "source": "<details>\n<summary>T</summary>\n\nbody\n\n</details>\n\n--- start-multi-column: x\n\nL\n\n--- end-column ---\n\nR\n\n--- end-multi-column\n",
               "htmlComments": true,
-              "losslessBlocks": true
+              "losslessBlocks": true,
+              "literalHtml": true
             },
             "criticMarkupMarks": [],
             "linkReferenceDefinitions": [],
@@ -1569,7 +1606,8 @@
             "markdownSource": {
               "source": "guarded body\n",
               "htmlComments": true,
-              "losslessBlocks": true
+              "losslessBlocks": true,
+              "literalHtml": true
             },
             "criticMarkupMarks": [],
             "linkReferenceDefinitions": [],

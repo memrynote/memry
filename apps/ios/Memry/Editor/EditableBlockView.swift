@@ -111,9 +111,10 @@ struct EditableBlockView: UIViewRepresentable {
         return BlockField(block: block, session: session, style: style, alignment: alignment)
     }
 
-    /// A ticked checklist item, drawn struck through.
+    /// A ticked or canceled checklist item, drawn struck through.
     private var struck: Bool {
-        block.kind == "checkListItem" && block.props.contains { $0.name == "checked" && $0.value == "true" }
+        block.kind == "checkListItem"
+            && block.props.contains { ($0.name == "checked" || $0.name == "canceled") && $0.value == "true" }
     }
 
     /// The text view with its first baseline where its first line's is,
@@ -157,6 +158,8 @@ final class BlockTextView: UITextView {
     var backspaceAtStart: (() -> Void)?
     /// The view moved into a window, or out of one (#4457).
     var movedToWindow: ((UIWindow?) -> Void)?
+    /// The view was laid out again, as when the page beside a list changes width.
+    var laidOut: (() -> Void)?
     /// The editor's hardware keys (#4354): which apply now, and the handler.
     var editorKeys: (() -> [EditorKeyCommand])?
     var editorKeyPressed: ((EditorKeyCommand) -> Void)?
@@ -181,6 +184,7 @@ final class BlockTextView: UITextView {
     required init?(coder: NSCoder) { nil }
 
     override func deleteBackward() {
+        if cameraScanning { return }
         guard selectedRange == NSRange(location: 0, length: 0), markedTextRange == nil,
               let backspaceAtStart
         else { return super.deleteBackward() }
@@ -188,6 +192,7 @@ final class BlockTextView: UITextView {
     }
 
     override func paste(_ sender: Any?) {
+        if cameraScanning { return }
         let pasteboard = UIPasteboard.general
         if !pasteboard.hasImages, let text = pasteboard.string, pastesText?(text) == true { return }
         super.paste(sender)
@@ -196,6 +201,11 @@ final class BlockTextView: UITextView {
     override func didMoveToWindow() {
         super.didMoveToWindow()
         movedToWindow?(window)
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        laidOut?()
     }
 
     /// Ahead of the text view's own, so Tab nests instead of typing a tab
@@ -234,6 +244,149 @@ final class BlockTextView: UITextView {
     /// newer typing (#4644). UIKit registers typing against the storage.
     func forgetTyping() {
         typingUndo?.removeAllActions(withTarget: textStorage)
+    }
+
+    // MARK: Scan Text (#6120)
+
+    /// The system's Scan Text runs here (`captureTextFromCamera`). UIKit
+    /// shows what the camera reads as marked text (`setMarkedText`) and ends
+    /// with `unmarkText`: Insert leaves the preview in place, Cancel empties
+    /// it first. Focus moving, the app leaving and the keyboard hiding are a
+    /// Cancel (`UIKeyboardCameraSession`, iOS 27.2). From the camera's first
+    /// preview to that end the camera holds the block: the field does not
+    /// take the preview as typing, a key or an edit from anywhere else is
+    /// dropped, and the end puts the text back as it was before handing on
+    /// what Insert kept.
+    private(set) var cameraScanning = false
+    /// Scan Text was asked for and the camera has shown nothing yet. The
+    /// block edits as usual until the first preview starts the scan. The
+    /// caret leaving, the keys coming back or marked text without camera
+    /// access drop the request (`dropCameraRequest`): an input method's
+    /// composition after it is typing, never a preview (VERIFY-6134).
+    private var cameraAsked = false
+    /// Camera access is granted. No preview can come without it.
+    var cameraAuthorized: () -> Bool = { SystemCaptureAuthorization().status() == .authorized }
+    /// The request ended with no preview.
+    var cameraRequestDropped: (() -> Void)?
+    /// The keyboard observers of a pending request, and whether the keys hid
+    /// since it was made.
+    private var keysWatch: [NSObjectProtocol] = []
+    private var keysHid = false
+    /// Before the scan: the typing it commits goes as its own undo step.
+    var cameraScanStarts: (() -> Void)?
+    /// The scan ended, its preview gone: the text Insert kept, empty for none.
+    var cameraScanEnded: ((String) -> Void)?
+    /// The text and selection as the scan started, after its commit.
+    private var beforeScan: (text: NSAttributedString, selection: NSRange)?
+    /// Inside `endCameraScan`, whose own `unmarkText` ends no scan.
+    private var droppingPreview = false
+
+    override func captureTextFromCamera(_ sender: Any?) {
+        guard canPerformAction(#selector(captureTextFromCamera(_:)), withSender: sender) else { return }
+        beginCameraScan()
+        super.captureTextFromCamera(sender)
+    }
+
+    /// The scan asked for without the camera, which the Simulator has none of.
+    func beginCameraScan() {
+        guard !cameraScanning, !cameraAsked else { return }
+        cameraAsked = true
+        // UIKit's camera ends as the keys hide (`_keyboardAboutToHide:`), so
+        // keys showing again after that end a request it never answered.
+        keysWatch = [UIResponder.keyboardWillHideNotification, UIResponder.keyboardWillShowNotification].map { name in
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
+                let showing = note.name == UIResponder.keyboardWillShowNotification
+                MainActor.assumeIsolated { self?.keysMoved(showing: showing) }
+            }
+        }
+    }
+
+    private func keysMoved(showing: Bool) {
+        if !showing {
+            keysHid = true
+        } else if keysHid {
+            dropCameraRequest()
+        }
+    }
+
+    /// The request is over: the camera's first preview came, or none will.
+    private func endCameraRequest() {
+        cameraAsked = false
+        keysHid = false
+        keysWatch.forEach(NotificationCenter.default.removeObserver)
+        keysWatch = []
+    }
+
+    private func dropCameraRequest() {
+        guard cameraAsked else { return }
+        endCameraRequest()
+        cameraRequestDropped?()
+    }
+
+    override func setMarkedText(_ markedText: String?, selectedRange: NSRange) {
+        cameraPreviewArrives()
+        super.setMarkedText(markedText, selectedRange: selectedRange)
+    }
+
+    override func setAttributedMarkedText(_ markedText: NSAttributedString?, selectedRange: NSRange) {
+        cameraPreviewArrives()
+        super.setAttributedMarkedText(markedText, selectedRange: selectedRange)
+    }
+
+    /// The camera's first preview starts the scan, with the text as it is
+    /// before the preview changes it.
+    private func cameraPreviewArrives() {
+        guard cameraAsked else { return }
+        guard cameraAuthorized() else { return dropCameraRequest() }
+        endCameraRequest()
+        cameraScanStarts?()
+        beforeScan = (NSAttributedString(attributedString: attributedText ?? NSAttributedString()), selectedRange)
+        cameraScanning = true
+    }
+
+    override func unmarkText() {
+        if cameraAsked { endCameraRequest() }
+        guard cameraScanning, !droppingPreview else { return super.unmarkText() }
+        endCameraScan(keeping: markedTextRange.flatMap { text(in: $0) } ?? "")
+    }
+
+    /// A key typed while the camera holds the block is dropped: the camera
+    /// stays up, so its next preview must not land on that key's text.
+    override func insertText(_ text: String) {
+        if cameraScanning { return }
+        super.insertText(text)
+    }
+
+    /// Ahead of UIKit's own resign, which keeps marked text as typed.
+    override func resignFirstResponder() -> Bool {
+        dropCameraRequest()
+        if cameraScanning { endCameraScan(keeping: "") }
+        return super.resignFirstResponder()
+    }
+
+    private func endCameraScan(keeping kept: String) {
+        if markedTextRange != nil {
+            droppingPreview = true
+            setMarkedText("", selectedRange: NSRange())
+            unmarkText()
+            droppingPreview = false
+        }
+        cameraScanning = false
+        // A preview over a selection took the selected text with it.
+        if let before = beforeScan, textStorage.string != before.text.string {
+            inputDelegate?.selectionWillChange(self)
+            inputDelegate?.textWillChange(self)
+            attributedText = before.text
+            let length = textStorage.length
+            let location = min(before.selection.location, length)
+            selectedRange = NSRange(location: location, length: min(before.selection.length, length - location))
+            inputDelegate?.textDidChange(self)
+            inputDelegate?.selectionDidChange(self)
+        }
+        beforeScan = nil
+        forgetTyping()
+        invalidateIntrinsicContentSize()
+        cameraScanEnded?(kept)
     }
 }
 
@@ -361,6 +514,10 @@ final class BlockField: NSObject, UITextViewDelegate, UIGestureRecognizerDelegat
             guard let self else { return }
             self.session?.field(self, movedInto: window)
         }
+        textView.laidOut = { [weak self] in
+            guard let self, self.session?.field === self else { return }
+            self.session?.placeToolbar()
+        }
         textView.editorKeys = { [weak self] in
             EditorKeyCommand.active(menuOpen: self?.session?.menuOpen ?? false)
         }
@@ -375,6 +532,17 @@ final class BlockField: NSObject, UITextViewDelegate, UIGestureRecognizerDelegat
             guard let self else { return false }
             return self.session?.pasteMarkdown(text, in: self) ?? false
         }
+        textView.cameraScanStarts = { [weak self] in
+            guard let self else { return }
+            self.cameraScan = self.session?.scanTarget(committing: self)
+        }
+        textView.cameraScanEnded = { [weak self] kept in
+            self?.cameraScanEnded(keeping: kept)
+        }
+        textView.cameraRequestDropped = { [weak self] in
+            guard let self else { return }
+            self.session?.cameraRequestDropped(in: self)
+        }
         let undo = textView.editorUndo
         undo.typing = { [weak textView] in textView?.typingUndo }
         undo.sessionUndo = { [weak self] in self?.session?.undo() }
@@ -385,6 +553,22 @@ final class BlockField: NSObject, UITextViewDelegate, UIGestureRecognizerDelegat
     }
 
     var blockId: String { block.id ?? "" }
+
+    /// Where a running Scan Text's text goes: the caret and the text as the
+    /// scan started (`BlockTextView.cameraScanning`).
+    private var cameraScan: ScanTextTarget?
+
+    /// A Scan Text ended with the text as before it: a peer's edit that waited
+    /// on the preview is drawn, and Insert's text goes in as one undo step,
+    /// a paragraph per line, literal (`EditorSession.insertScannedText`).
+    private func cameraScanEnded(keeping kept: String) {
+        let target = cameraScan
+        cameraScan = nil
+        textView.typingAttributes = BlockText.baseAttributes(style)
+        if stale { render() }
+        guard let target else { return }
+        session?.insertScannedText(kept.components(separatedBy: .newlines), at: target)
+    }
 
     // MARK: Tapping a tag, a date or a wiki link
 
@@ -503,10 +687,11 @@ final class BlockField: NSObject, UITextViewDelegate, UIGestureRecognizerDelegat
     /// in the focused block), the keyboard is told the text changed, so it
     /// drops the context it holds: with that context stale, its next keys
     /// replaced the wrong range and deleted bytes (VERIFY-4700). The caret
-    /// moves with the text around it. An IME composition is never drawn
-    /// over: the render waits for the next update (`stale`).
+    /// moves with the text around it. An IME composition or a camera scan is
+    /// never drawn over: the render waits for the next update (`stale`),
+    /// or for the scan's end, which puts back the text it started on.
     func render() {
-        guard textView.markedTextRange == nil else {
+        guard textView.markedTextRange == nil, !textView.cameraScanning else {
             stale = true
             return
         }
@@ -728,7 +913,8 @@ final class BlockField: NSObject, UITextViewDelegate, UIGestureRecognizerDelegat
     func commitTyping() {
         let blockId = blockId
         var then: (@MainActor () async -> Void)?
-        if typed, block.kind == "checkListItem", let convert = session?.convertTypedChecklist {
+        let isCanceled = block.props.contains { $0.name == "canceled" && $0.value == "true" }
+        if typed, block.kind == "checkListItem", !isCanceled, let convert = session?.convertTypedChecklist {
             then = { await convert(blockId) }
         }
         // A row a shortcut is redrawing hands `typed` on (`takeOver`).
@@ -737,6 +923,8 @@ final class BlockField: NSObject, UITextViewDelegate, UIGestureRecognizerDelegat
     }
 
     func textViewDidChange(_ textView: UITextView) {
+        // The camera's preview is not typing, so no commit can write it.
+        if self.textView.cameraScanning { return textView.invalidateIntrinsicContentSize() }
         dirty = true
         // Typing moved the caret on from any selection a render would put back.
         pendingSelection = nil
@@ -760,6 +948,8 @@ final class BlockField: NSObject, UITextViewDelegate, UIGestureRecognizerDelegat
     }
 
     func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
+        // The camera's preview opens no menu and runs no shortcut.
+        if self.textView.cameraScanning { return true }
         if let session, session.dropsLateKeys(text, in: self) { return false }
         // Held for the block a Return is making, as typed (#4692).
         if let session, session.holdsKeys(self), let holds = session.holdsEdit(range, text, in: self) { return holds }
@@ -798,11 +988,17 @@ final class BlockField: NSObject, UITextViewDelegate, UIGestureRecognizerDelegat
     }
 
     /// The edit menu over a selection gains a Format submenu: the same marks
-    /// the keyboard toolbar's `Aa` panel writes.
+    /// the keyboard toolbar's `Aa` panel writes. At a caret it offers Scan
+    /// Text, as Apple Notes does, when the camera allows it.
     func textView(
         _ textView: UITextView, editMenuForTextIn range: NSRange, suggestedActions: [UIMenuElement]
     ) -> UIMenu? {
-        guard range.length > 0, let session else { return nil }
+        guard let session else { return nil }
+        guard range.length > 0 else {
+            return FormatEditMenu.caretMenu(
+                suggested: suggestedActions, scanText: CameraTextCapture.editMenuAction(for: textView)
+            )
+        }
         return UIMenu(children: [FormatEditMenu.menu(session: session, field: self)] + suggestedActions)
     }
 }

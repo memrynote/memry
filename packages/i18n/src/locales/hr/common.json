@@ -209,7 +209,11 @@
     "daysOverdue": "{count, plural, one {kasni # dan} few {kasni # dana} other {kasni # dana}}",
     "daysLate": "{count, plural, one {kasni #d} few {kasni #d} other {kasni #d}}",
     "inDays": "{count, plural, one {za # dan} few {za # dana} other {za # dana}}",
-    "inWeeks": "{count, plural, one {za # tjedan} few {za # tjedna} other {za # tjedana}}"
+    "inWeeks": "{count, plural, one {za # tjedan} few {za # tjedna} other {za # tjedana}}",
+    "now": "sada",
+    "minutesShort": "{count} min",
+    "hoursShort": "{count} h",
+    "daysShort": "{count} d"
   },
   "recurrence": {
     "everyNDays": "{count, plural, =1 {Svaki dan} one {Svaki # dan} few {Svaka # dana} other {Svakih # dana}}",
@@ -923,6 +927,7 @@
         "openFolderDesc": "Koristite mapu s Markdown datotekama koje već imate.",
         "openFromSync": "Otvori iz usluge Memrynote Sync",
         "openFromSyncDesc": "Prijavite se i preuzmite trezor sa svojeg računa.",
+        "moveVaultNow": "Premjesti ovaj trezor sada",
         "back": "Natrag",
         "createTitle": "Stvorite novi trezor",
         "createSubtitle": "Trezor je mapa s Markdown datotekama. Kasnije ga možete premjestiti.",
@@ -1698,7 +1703,11 @@
     "movesWaitHint": "Memry se zatvorio dok je premještao ili preimenovao ove bilješke i nije uspio završiti. Dok to ne učini, ne mogu se premjestiti ni preimenovati. Memry će pokušati ponovno sljedeći put kad otvori ovaj trezor.",
     "journalDaysRenamed": "Neki unosi dnevnika više nemaju datum kao naziv",
     "journalDaysRenamedHint": "Ovi unosi dnevnika preimenovani su izvan Memryja dok je njihova mapa čekala postavku mape dnevnika, pa im nazivi više nisu datumi. Ostaju unosi dnevnika dok im ne vratite nazive. Pretvaranjem unosa u bilješku njegov se unos dnevnika uklanja sa svih vaših uređaja, a tekst ostaje kao bilješka. Njegove se oznake ne zadržavaju.",
-    "turnIntoNotes": "Pretvori u bilješke"
+    "turnIntoNotes": "Pretvori u bilješke",
+    "electronNotImported": "Vaše bilješke iz prethodne aplikacije MemryNote još nisu ovdje",
+    "electronNotImportedHint": "Ova mapa sadrži podatke iz prethodne aplikacije MemryNote koje Memry nije premjestio pa njezine datoteke još nisu bilješke. Ponovno je uvezite da biste vratili svoje bilješke. Vaše datoteke ostaju nepromijenjene.",
+    "electronReimport": "Ponovno uvezi iz ove mape",
+    "electronReimported": "Bilješke su ponovno uvezene iz ove mape"
   },
   "iosBeta": {
     "badge": "Novo · TestFlight",

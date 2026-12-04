@@ -607,6 +607,11 @@
       "duplicate": "Duplicera",
       "insertTemplate": "Infoga mall…",
       "moveTo": "Flytta till…",
+      "moveToJournalDay": "Flytta till journaldag…",
+      "cancelItem": "Avbryt punkt",
+      "restoreItem": "Återställ punkt",
+      "canceledItem": "Avbruten",
+      "movedAsCopy": "Blocket ändrades under flytten, så det finns nu på båda ställena.",
       "delete": "Radera",
       "comment": "Kommentera",
       "moveDialog": {
@@ -615,6 +620,17 @@
         "noResults": "Inga matchande anteckningar",
         "failed": "Det gick inte att flytta blocket",
         "targetNotTaken": "Den här anteckningen är för stor eller innehåller text som appen inte kan ta emot, så blocken blev kvar där de var."
+      },
+      "moveToJournal": {
+        "title": "Flytta till journaldag",
+        "today": "Idag",
+        "tomorrow": "Imorgon",
+        "nextWeek": "Nästa vecka",
+        "calendarLabel": "Välj en dag",
+        "confirm": "Flytta",
+        "alreadyHere": "Blocket finns redan på den här dagen.",
+        "moved": "Flyttat till {day}",
+        "failed": "Det gick inte att flytta blocket"
       }
     },
     "attachmentPicker": {
@@ -896,6 +912,8 @@
     "namePlaceholder": "Egenskapsnamn",
     "nameAria": "Egenskapsnamn",
     "typeSection": "Typ",
+    "existingSection": "Befintliga egenskaper",
+    "existingUsage": "{type} · på {count, plural, one {# anteckning} other {# anteckningar}}",
     "empty": "Tom",
     "dragAria": "Dra för att ordna om egenskap",
     "editName": "Redigera egenskapsnamn",
@@ -1116,7 +1134,9 @@
     },
     "toast": {
       "createFailed": "Det gick inte att skapa mallen",
-      "saveFailed": "Det gick inte att spara mallen"
+      "saveFailed": "Det gick inte att spara mallen",
+      "duplicateFailed": "Det gick inte att duplicera mallen",
+      "deleteFailed": "Det gick inte att ta bort mallen"
     }
   },
   "reminders": {
@@ -1207,7 +1227,8 @@
       "cancel": "Avbryt",
       "namePlaceholder": "days_until_due",
       "expressionPlaceholder": "dateDiff(due_date, today(), \"days\")",
-      "usingNoteTitle": "Använder anteckning: ”{title}”"
+      "usingNoteTitle": "Använder anteckning: ”{title}”",
+      "functionHelp": "Formelfunktioner"
     },
     "componentsFolderViewGroupBySelector": {
       "clearGrouping": "Rensa gruppering",
@@ -1519,6 +1540,15 @@
     "categoryNamePlaceholder": "Kategorinamn",
     "tagNamePlaceholder": "Taggnamn",
     "uncategorized": "Okategoriserade",
+    "view": {
+      "label": "Taggvy",
+      "categories": "Kategorier",
+      "az": "A–Ö"
+    },
+    "azList": {
+      "heading": "Alla taggar",
+      "empty": "Inga taggar ännu"
+    },
     "search": {
       "placeholder": "Sök kategorier och taggar",
       "empty": "Inga kategorier eller taggar matchar din sökning"

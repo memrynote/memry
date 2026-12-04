@@ -4,208 +4,12 @@
 
 use serde_json::{Map, Value as Json, json};
 
-use super::{
-    CLOSE_TOKEN, OPEN_PREFIX, cell_inline_content, is_safe_color_value, is_table_content,
-    open_token, with_cell_content,
-};
-use crate::markdown::frontmatter::js::js_trim;
-use crate::markdown::shared::block_colors::js_value::{
-    js_trim_start, order_keys, prop, spread_all,
-};
+use super::mask::{MaskedColorSpan, span_open_matches};
+use super::{CLOSE_TOKEN, OPEN_PREFIX, cell_inline_content, is_table_content, with_cell_content};
+use crate::markdown::shared::block_colors::js_value::{order_keys, prop, spread_all};
+use crate::markdown::shared::markdown_code::LegacyReading;
 
-const SPAN_OPEN_PREFIX: &str = "<span style=\"";
 const SPAN_CLOSE: &str = "</span>";
-
-/// `MaskedColorSpan`: the styles a masked open tag carries and its source text.
-/// `styles` keeps the key order the declarations were read in.
-#[derive(Debug, Clone, PartialEq)]
-pub struct MaskedColorSpan {
-    pub styles: Map<String, Json>,
-    pub source: String,
-}
-
-impl MaskedColorSpan {
-    pub fn to_json(&self) -> Json {
-        json!({"styles": self.styles, "source": self.source})
-    }
-
-    /// Reads `{styles, source}`; `None` for any other shape.
-    pub fn from_json(value: &Json) -> Option<Self> {
-        Some(Self {
-            styles: prop(value, "styles")?.as_object()?.clone(),
-            source: prop(value, "source")?.as_str()?.to_owned(),
-        })
-    }
-}
-
-/// The result of [`mask_inline_color_spans`].
-#[derive(Debug, Clone, PartialEq)]
-pub struct MaskedColorText {
-    pub text: String,
-    pub spans: Vec<MaskedColorSpan>,
-}
-
-/// The span tags `/<span style="([^"]*)">/g` finds: `(start, end, style)`.
-fn span_open_matches(text: &str) -> Vec<(usize, usize, &str)> {
-    let mut found = Vec::new();
-    let mut from = 0;
-    while let Some(at) = text[from..].find(SPAN_OPEN_PREFIX) {
-        let start = from + at;
-        let style_start = start + SPAN_OPEN_PREFIX.len();
-        let closing = text[style_start..].find('"').map(|q| style_start + q);
-        match closing {
-            Some(quote) if text[quote + 1..].starts_with('>') => {
-                found.push((start, quote + 2, &text[style_start..quote]));
-                from = quote + 2;
-            }
-            _ => from = start + 1,
-        }
-    }
-    found
-}
-
-/// `parseColorDecls`: the styles of a `style` attribute made only of the
-/// declarations Memry writes, or `None`.
-fn parse_color_decls(style: &str) -> Option<Map<String, Json>> {
-    let mut colors = Map::new();
-    for decl in style.split(';') {
-        if js_trim(decl).is_empty() {
-            continue;
-        }
-        let colon = decl.find(':')?;
-        let property = js_trim(&decl[..colon]);
-        let value = js_trim(&decl[colon + 1..]);
-        if !is_safe_color_value(value) {
-            return None;
-        }
-        match property {
-            "color" => colors.insert("textColor".to_owned(), json!(value)),
-            "background-color" => colors.insert("backgroundColor".to_owned(), json!(value)),
-            "text-decoration" if value.to_lowercase() == "underline" => {
-                colors.insert("underline".to_owned(), Json::Bool(true))
-            }
-            _ => return None,
-        };
-    }
-    (!colors.is_empty()).then_some(colors)
-}
-
-fn mask_segment(segment: &str, spans: &mut Vec<MaskedColorSpan>) -> String {
-    let mut masked = String::with_capacity(segment.len());
-    let mut last = 0;
-    for (start, end, style) in span_open_matches(segment) {
-        masked.push_str(&segment[last..start]);
-        let source = &segment[start..end];
-        match parse_color_decls(style) {
-            Some(styles) => {
-                spans.push(MaskedColorSpan {
-                    styles,
-                    source: source.to_owned(),
-                });
-                masked.push_str(&open_token(spans.len() - 1));
-            }
-            None => masked.push_str(source),
-        }
-        last = end;
-    }
-    masked.push_str(&segment[last..]);
-    masked.replace(SPAN_CLOSE, &CLOSE_TOKEN)
-}
-
-/// The inline code spans `` /(`+)[^`]*?\1/g `` finds, as byte ranges. A run of
-/// `k` backticks matches the next run of at least `k`; when there is none, the
-/// regex backtracks to `floor(k / 2)` backticks closed by the rest of the run.
-fn inline_code_matches(line: &str) -> Vec<(usize, usize)> {
-    let bytes = line.as_bytes();
-    let run_at = |from: usize| bytes[from..].iter().take_while(|b| **b == b'`').count();
-    let mut found = Vec::new();
-    let mut at = 0;
-    while at < bytes.len() {
-        if bytes[at] != b'`' {
-            at += 1;
-            continue;
-        }
-        let run = run_at(at);
-        let body_start = at + run;
-        let closing = bytes[body_start..]
-            .iter()
-            .position(|b| *b == b'`')
-            .map(|offset| body_start + offset)
-            .filter(|close| run_at(*close) >= run);
-        if let Some(close) = closing {
-            found.push((at, close + run));
-            at = close + run;
-        } else if run >= 2 {
-            let half = run / 2;
-            found.push((at, at + 2 * half));
-            at += 2 * half;
-        } else {
-            at += 1;
-        }
-    }
-    found
-}
-
-fn mask_line(line: &str, spans: &mut Vec<MaskedColorSpan>) -> String {
-    let mut out = String::with_capacity(line.len());
-    let mut last = 0;
-    for (start, end) in inline_code_matches(line) {
-        out.push_str(&mask_segment(&line[last..start], spans));
-        out.push_str(&line[start..end]);
-        last = end;
-    }
-    out.push_str(&mask_segment(&line[last..], spans));
-    out
-}
-
-/// The fence character of a line that opens or closes one: 3+ of `` ` `` or `~`
-/// after leading whitespace.
-fn fence_char(line: &str) -> Option<char> {
-    let trimmed = js_trim_start(line);
-    let ch = trimmed.chars().next().filter(|c| matches!(c, '`' | '~'))?;
-    (trimmed.chars().take_while(|c| *c == ch).count() >= 3).then_some(ch)
-}
-
-/// Masks color and underline span tags into tokens, skipping fenced code and
-/// inline code. A document with no color-span opens keeps its original text.
-pub fn mask_inline_color_spans(markdown: &str) -> MaskedColorText {
-    if !markdown.contains(SPAN_CLOSE) {
-        return MaskedColorText {
-            text: markdown.to_owned(),
-            spans: Vec::new(),
-        };
-    }
-    let mut spans = Vec::new();
-    let mut fence: Option<char> = None;
-    let lines: Vec<String> = markdown
-        .split('\n')
-        .map(|line| {
-            if let Some(ch) = fence_char(line) {
-                match fence {
-                    None => fence = Some(ch),
-                    Some(open) if open == ch => fence = None,
-                    Some(_) => {}
-                }
-                return line.to_owned();
-            }
-            if fence.is_some() {
-                line.to_owned()
-            } else {
-                mask_line(line, &mut spans)
-            }
-        })
-        .collect();
-    if spans.is_empty() {
-        return MaskedColorText {
-            text: markdown.to_owned(),
-            spans,
-        };
-    }
-    MaskedColorText {
-        text: lines.join("\n"),
-        spans,
-    }
-}
 
 /// Drops `<span style="…">` and `</span>` tags and keeps the text inside them
 /// (plain-text previews read the vault markdown directly).
@@ -232,13 +36,13 @@ pub fn strip_inline_style_span_tags(markdown: &str) -> String {
 }
 
 #[derive(Debug)]
-enum Token<'t> {
+pub(super) enum Token<'t> {
     Open(&'t str),
     Close,
 }
 
 /// The `/MEMRYICO<word>(\d+):|:MEMRYICC<word>;/g` matches: `(start, end, token)`.
-fn token_matches(text: &str) -> Vec<(usize, usize, Token<'_>)> {
+pub(super) fn token_matches(text: &str) -> Vec<(usize, usize, Token<'_>)> {
     let mut found = Vec::new();
     let mut at = 0;
     while at < text.len() {
@@ -320,45 +124,86 @@ fn restore_tokens_in_text(text: &str, spans: &[MaskedColorSpan]) -> String {
     out
 }
 
+/// `withTokensInPropsRestored`: `node` with its string props spelled as the
+/// tags their tokens stand for. A token can land in a code block's language or
+/// a comment's source, where no colour applies: the tags are the author's bytes.
+fn with_tokens_in_props_restored(node: &Json, spans: &[MaskedColorSpan]) -> Json {
+    let mut next = node.clone();
+    if let Some(Json::Object(props)) = next.get_mut("props") {
+        for value in props.values_mut() {
+            if let Json::String(text) = value {
+                *text = restore_tokens_in_text(text, spans);
+            }
+        }
+    }
+    next
+}
+
 fn apply_inline(
     items: &[Json],
     spans: &[MaskedColorSpan],
     active: &mut Vec<Map<String, Json>>,
+    legacy: LegacyReading,
 ) -> Vec<Json> {
     let mut out = Vec::new();
     for item in items {
         if let Some(nested) = prop(item, "content").and_then(Json::as_array) {
-            let content = apply_inline(nested, spans, active);
+            let content = apply_inline(nested, spans, active, legacy);
             let mut next = item.clone();
             if let Some(map) = next.as_object_mut() {
+                // A link's address holds no run either.
+                if let Some(Json::String(href)) = map.get("href") {
+                    let href = restore_tokens_in_text(href, spans);
+                    map.insert("href".to_owned(), json!(href));
+                }
                 map.insert("content".to_owned(), Json::Array(content));
             }
             out.push(next);
             continue;
         }
         let Some(text) = prop(item, "text").and_then(Json::as_str) else {
-            out.push(item.clone());
+            out.push(with_tokens_in_props_restored(item, spans));
             continue;
         };
         let styles = prop(item, "styles");
         let mut last = 0;
         for (start, end, token) in token_matches(text) {
-            let plain = &text[last..start];
+            let mut plain = &text[last..start];
+            let span = match token {
+                Token::Open(digits) => span_at(spans, digits),
+                Token::Close => None,
+            };
+            let closes = span.is_some_and(|span| span.closes);
+            // A `\</span>` that closes no run open in this block is the tag as
+            // text, and its backslash the escape; where one is open, the
+            // backslash is the run's own.
+            if closes && active.is_empty() && plain.ends_with('\\') {
+                plain = &plain[..plain.len() - 1];
+            }
             if !plain.is_empty() {
                 out.push(run_with(item, plain, merge_active(styles, active)));
             }
             last = end;
-            match token {
-                Token::Open(digits) => match span_at(spans, digits) {
-                    Some(span) => active.push(span.styles.clone()),
-                    None => out.push(run_with(
-                        item,
-                        &text[start..end],
-                        merge_active(styles, active),
-                    )),
-                },
-                Token::Close => {
-                    active.pop();
+            match (token, span) {
+                (Token::Open(_), Some(span)) if span.closes => {
+                    if active.is_empty() {
+                        out.push(run_with(item, &span.source, merge_active(styles, active)));
+                    } else {
+                        active.pop();
+                    }
+                }
+                (Token::Open(_), Some(span)) => active.push(span.styles.clone()),
+                (Token::Open(_), None) => out.push(run_with(
+                    item,
+                    &text[start..end],
+                    merge_active(styles, active),
+                )),
+                (Token::Close, _) => {
+                    if active.pop().is_none() && !legacy.html {
+                        // Its open is in an earlier block, where the colour
+                        // ended with the block: the tag is text.
+                        out.push(run_with(item, SPAN_CLOSE, merge_active(styles, active)));
+                    }
                 }
             }
         }
@@ -370,7 +215,7 @@ fn apply_inline(
     out
 }
 
-fn apply_table(content: &Json, spans: &[MaskedColorSpan]) -> Json {
+fn apply_table(content: &Json, spans: &[MaskedColorSpan], legacy: LegacyReading) -> Json {
     let Some(rows) = prop(content, "rows").and_then(Json::as_array) else {
         return content.clone();
     };
@@ -384,7 +229,8 @@ fn apply_table(content: &Json, spans: &[MaskedColorSpan]) -> Json {
                 .iter()
                 .map(|cell| match cell_inline_content(cell) {
                     Some(inline) => {
-                        with_cell_content(cell, apply_inline(inline, spans, &mut Vec::new()))
+                        let applied = apply_inline(inline, spans, &mut Vec::new(), legacy);
+                        with_cell_content(cell, applied)
                     }
                     None => cell.clone(),
                 })
@@ -403,11 +249,11 @@ fn apply_table(content: &Json, spans: &[MaskedColorSpan]) -> Json {
     next
 }
 
-fn apply_blocks(input: &[Json], spans: &[MaskedColorSpan]) -> Vec<Json> {
+fn apply_blocks(input: &[Json], spans: &[MaskedColorSpan], legacy: LegacyReading) -> Vec<Json> {
     input
         .iter()
         .map(|block| {
-            let mut next = block.clone();
+            let mut next = with_tokens_in_props_restored(block, spans);
             let content = prop(block, "content");
             let applied = if prop(block, "type").and_then(Json::as_str) == Some("codeBlock") {
                 // Tokens that slipped into code (indented code the fence scan
@@ -434,10 +280,15 @@ fn apply_blocks(input: &[Json], spans: &[MaskedColorSpan]) -> Vec<Json> {
                 })
             } else {
                 match content {
-                    Some(Json::Array(items)) => {
-                        Some(Json::Array(apply_inline(items, spans, &mut Vec::new())))
+                    Some(Json::Array(items)) => Some(Json::Array(apply_inline(
+                        items,
+                        spans,
+                        &mut Vec::new(),
+                        legacy,
+                    ))),
+                    Some(table) if is_table_content(table) => {
+                        Some(apply_table(table, spans, legacy))
                     }
-                    Some(table) if is_table_content(table) => Some(apply_table(table, spans)),
                     _ => None,
                 }
             };
@@ -450,7 +301,7 @@ fn apply_blocks(input: &[Json], spans: &[MaskedColorSpan]) -> Vec<Json> {
             {
                 map.insert(
                     "children".to_owned(),
-                    Json::Array(apply_blocks(children, spans)),
+                    Json::Array(apply_blocks(children, spans, legacy)),
                 );
             }
             next
@@ -460,20 +311,28 @@ fn apply_blocks(input: &[Json], spans: &[MaskedColorSpan]) -> Vec<Json> {
 
 /// Turns the tokens [`mask_inline_color_spans`] left in parsed blocks back into
 /// styles on the runs between them.
-pub fn apply_inline_color_tokens(blocks: &[Json], spans: &[MaskedColorSpan]) -> Vec<Json> {
+pub fn apply_inline_color_tokens(
+    blocks: &[Json],
+    spans: &[MaskedColorSpan],
+    legacy: LegacyReading,
+) -> Vec<Json> {
     if spans.is_empty() {
         return blocks.to_vec();
     }
-    apply_blocks(blocks, spans)
+    apply_blocks(blocks, spans, legacy)
 }
 
 #[cfg(test)]
 mod tests {
+    use super::super::mask::mask_inline_color_spans;
     use super::*;
 
     #[test]
     fn a_span_masks_and_unmasks() {
-        let masked = mask_inline_color_spans(r#"a <span style="color:red">b</span> c"#);
+        let masked = mask_inline_color_spans(
+            r#"a <span style="color:red">b</span> c"#,
+            LegacyReading::default(),
+        );
         assert_eq!(
             masked.text,
             format!("a {}0:b{} c", *OPEN_PREFIX, *CLOSE_TOKEN)
@@ -481,7 +340,7 @@ mod tests {
         let blocks = vec![json!({"type": "paragraph", "content": [
             {"type": "text", "text": masked.text, "styles": {}}
         ]})];
-        let applied = apply_inline_color_tokens(&blocks, &masked.spans);
+        let applied = apply_inline_color_tokens(&blocks, &masked.spans, LegacyReading::default());
         assert_eq!(
             applied[0]["content"][1],
             json!({"type": "text", "text": "b", "styles": {"textColor": "red"}})
@@ -490,7 +349,10 @@ mod tests {
 
     #[test]
     fn inline_code_keeps_its_spans() {
-        let masked = mask_inline_color_spans("`<span style=\"color:red\">` x</span>");
+        let masked = mask_inline_color_spans(
+            "`<span style=\"color:red\">` x</span>",
+            LegacyReading::default(),
+        );
         assert!(masked.spans.is_empty());
     }
 }

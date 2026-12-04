@@ -118,7 +118,12 @@
       "sourceChanged": "Binago ng dating MemryNote app ang data nito habang naglilipat. Isara ito, pagkatapos ay subukang muli.",
       "coreFileExists": "May data na mula sa bersyong ito ng MemryNote ang isang vault, kaya hindi ito pinalitan. Patuloy na gamitin ang dating app, at ipadala sa support ang report sa Ipakita ang mga detalye.",
       "malformedRow": "May bahagi ng data ng dating app na nasa anyong hindi mailipat. Patuloy na gamitin ang dating app, at ipadala sa support ang report sa Ipakita ang mga detalye.",
-      "deleteWithoutDevice": "Hindi pa naka-sync ang isang pagbura sa isang vault. Buksan ang dating MemryNote app, hayaang matapos ang pag-sync, isara ito, pagkatapos ay subukang muli.",
+      "deleteWithoutDevice": "Hindi pa naka-sync ang isang pagbura sa isang vault. Buksan ang dating MemryNote app, mag-sign in, buksan ang vault kung saan ginawa ang pagbura, hayaang matapos ang pag-sync, isara ito, pagkatapos ay subukang muli.",
+      "unreadableJournalDay": "Hindi mabasa ang isang file ng araw sa journal, kaya hindi pa naka-sync ang teksto nito: {file}. Ayusin o alisin ang properties block sa pagitan ng mga linyang --- sa itaas ng file na iyon. Kung link ito sa isang file sa labas ng vault o masyadong malaki para buksan, palitan ito ng karaniwang file sa loob ng vault. Pagkatapos, buksan ang dating MemryNote app habang online, hayaang matapos ang pag-sync, isara ito, pagkatapos ay subukang muli.",
+      "unreadableJournalDayAny": "Hindi mabasa ang isang file ng araw sa journal, kaya hindi pa naka-sync ang teksto nito. Ayusin o alisin ang properties block sa pagitan ng mga linyang --- sa itaas ng file na iyon. Kung link ito sa isang file sa labas ng vault o masyadong malaki para buksan, palitan ito ng karaniwang file sa loob ng vault. Pagkatapos, buksan ang dating MemryNote app habang online, hayaang matapos ang pag-sync, isara ito, pagkatapos ay subukang muli.",
+      "undrainedJournalDay": "May mga pagbabago ang isang araw sa journal na hindi pa naka-sync: {file}. Buksan ang dating MemryNote app habang online, hayaang matapos ang pag-sync, isara ito, pagkatapos ay subukang muli.",
+      "undrainedJournalDayAny": "May mga pagbabago ang isang araw sa journal na hindi pa naka-sync. Buksan ang dating MemryNote app habang online, hayaang matapos ang pag-sync, isara ito, pagkatapos ay subukang muli.",
+      "andMore": "{files}, {count, plural, one {at # pa} other {at # pa}}",
       "deviceKeyMismatch": "Hindi tugma ang device key ng dating app sa sync registration ng device na ito, kaya hindi nailipat ang iyong sign-in. Patuloy na gamitin ang dating app, at ipadala sa support ang report sa Ipakita ang mga detalye.",
       "keyVerifierMismatch": "Hindi tugma ang encryption key ng dating app sa iyong account, kaya hindi nailipat ang iyong sign-in. Patuloy na gamitin ang dating app, at ipadala sa support ang report sa Ipakita ang mga detalye.",
       "targetOccupied": "Naka-sign in na ang bersyong ito ng MemryNote, kaya hindi inilipat sa ibabaw nito ang sign-in ng dating app. Patuloy na gamitin ang dating app, at ipadala sa support ang report sa Ipakita ang mga detalye."
@@ -133,6 +138,9 @@
     "completed": {
       "title": "Nasa bersyong ito na ang iyong data",
       "body": "Nasa bersyong ito ng MemryNote na ang iyong mga tala, setting at pag-sign in. Nananatiling buo ang data ng dating app sa {path}."
+    },
+    "completedKept": {
+      "body": "Nasa bersyong ito ng MemryNote na ang iyong mga tala, setting at pag-sign in. Nananatiling buo ang data ng dating app sa {path}.\n\n{count, plural, one {Pinapanatili ng vault na ito ang kopyang nailipat dati, dahil nabuksan na ito ng MemryNote:} other {Pinapanatili ng mga vault na ito ang kopyang nailipat dati, dahil nabuksan na ang mga ito ng MemryNote:}}\n{vaults}\n\nHindi nailipat ang mga pagbabagong ginawa pagkatapos noon sa dating MemryNote app. Nandoon pa rin ang mga ito: gawin ulit ang mga ito sa MemryNote."
     },
     "notice": {
       "title": "Mga pagbabago sa dating app",

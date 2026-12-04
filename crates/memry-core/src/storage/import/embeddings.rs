@@ -1,6 +1,6 @@
 //! Stage 36e: the derived rows of an Electron `index.db` the core keeps as they are, the text
 //! read out of files and the vectors with their state rows. Same names, columns and meaning as
-//! Electron's (index migrations 0008 and 0010, `storage/vec.rs`): one model (EmbeddingGemma 2,
+//! Electron's (index migrations 0009 and 0004, `storage/vec.rs`): one model (EmbeddingGemma 2,
 //! 256 wide), one input builder (`domain/embedding_input.rs`, pinned by
 //! `packages/contracts/test-vectors/embedding-input.json`), one extractor signature. Each owner
 //! re-checks its rows at run time (input version, file signature, OCR languages, gone notes) as
@@ -12,7 +12,7 @@ use rusqlite::{OptionalExtension, params, params_from_iter};
 use super::{ImportWriter, failed};
 use crate::api::errors::StorageError;
 use crate::domain::embedding_input::UNCAPPED_EMBEDDING_INPUT_VERSION;
-use crate::domain::file_text::extracted_text_for_note;
+use crate::domain::file_text::{FileTextOwner, extracted_text_for};
 use crate::domain::note_embeddings::embedded_hash;
 use crate::storage::nested_tx;
 use crate::storage::vec::VecTable;
@@ -149,7 +149,7 @@ impl ImportWriter {
                 (true, Some(hash)) => Some(hash),
                 (true, None) => continue,
             };
-            let extracted = extracted_text_for_note(&tx, &note.note_id)?;
+            let extracted = extracted_text_for(&tx, &FileTextOwner::note(&note.note_id))?;
             let hash = embedded_hash(file_hash, &extracted);
             tx.execute(
                 "INSERT INTO note_embedding_hashes (note_id, content_hash, title) VALUES (?1, ?2, ?3)",

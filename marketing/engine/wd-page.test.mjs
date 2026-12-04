@@ -128,6 +128,37 @@ test('keyboard.type in a focused contenteditable inserts each character, Enter f
   ])
 })
 
+test('Enter on a focused button clicks it in the page; elsewhere it stays a key action', async () => {
+  const browser = fakeBrowser()
+  // The page answers that the focus is a button.
+  browser.executeAsync = async (script, ...args) => {
+    browser.sent.scripts.push({ script, args })
+    return { ok: true, undef: false, value: script.includes('HTMLButtonElement') }
+  }
+  const page = wrapPage(browser)
+  await page.keyboard.press('Enter')
+  assert.deepEqual(browser.sent.actions, [])
+  assert.equal(
+    evaluated(browser).some(({ script }) => script.includes('.click()')),
+    true
+  )
+
+  const elsewhere = fakeBrowser()
+  await wrapPage(elsewhere).keyboard.press('Enter')
+  assert.deepEqual(elsewhere.sent.actions, [
+    [
+      {
+        type: 'key',
+        id: 'keyboard',
+        actions: [
+          { type: 'keyDown', value: '\uE007' },
+          { type: 'keyUp', value: '\uE007' }
+        ]
+      }
+    ]
+  ])
+})
+
 test('keyboard.type outside a contenteditable stays key actions', async () => {
   const browser = fakeBrowser()
   const page = wrapPage(browser)

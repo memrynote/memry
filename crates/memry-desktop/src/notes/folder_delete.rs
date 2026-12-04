@@ -45,8 +45,11 @@
 //! folder move refuses it, `vault::journal_rename`): its days would go as days, or wait to go
 //! back to a folder that is gone. A folder that is locked, sits in a locked folder or holds a lock
 //! is refused (`folder_locked`, `assertFolderTreeWritable`), and so is a folder holding a note
-//! under an exclude pattern (`note_excluded`), which is read-only. Not here yet: the confirmed
-//! permanent delete 13f offers a note the trash refuses (#3813).
+//! under an exclude pattern (`note_excluded`), which is read-only. A folder that is one folder on
+//! disk with another spelling the rows file notes under is refused too (`folder_case_twins`,
+//! Electron's `assertFolderDeleteKeepsCaseTwins`, #5642): the sidebar draws a folder for each
+//! spelling, and a case- or normalization-blind disk would trash those notes' files with it. Not
+//! here yet: the confirmed permanent delete 13f offers a note the trash refuses (#3813).
 
 use std::fs;
 use std::io::ErrorKind;
@@ -58,7 +61,7 @@ use super::error::{NotesError, SCOPE};
 use super::folder_move::within;
 use super::folders::{tree_filter, vault_folder};
 use super::kept::KeptCopy;
-use super::moves::{disk_spelling, plain_folders};
+use super::moves::{OnDisk, disk_spelling, folder_on_disk, plain_folders};
 use super::service::NotesService;
 use crate::journal::folder_follow::follow_moved_journal;
 use crate::locks::{Locks, Refused};
@@ -69,11 +72,25 @@ use crate::vault::config::settings::JournalFollow;
 use crate::vault::consumer::{Applied, ChangeSource};
 use crate::vault::journal_format::normalize_journal_folder;
 use crate::vault::journal_rename::{JournalVault, finish_journal_change};
+use crate::vault::path_key::folded_key;
 use crate::vault::watch::EchoGuard;
 
 impl NotesService {
     pub fn delete_folder(&self, open: &OpenVault, path: &str) -> Result<(), NotesError> {
         self.delete_folder_checked(open, path, &mut || Ok(()))
+    }
+
+    /// The refusal a delete of `path` would meet from its place, its locks and its spelling,
+    /// with nothing changed (Electron's `checkFolderDelete`): the sidebar asks before it deletes
+    /// the notes that go with the folder, so a refusal leaves them.
+    pub fn check_folder_delete(&self, open: &OpenVault, path: &str) -> Result<(), NotesError> {
+        let root = open.path.as_path();
+        let folder = vault_folder(root, path)?;
+        Locks::of(open).refuse_folder_tree(&disk_spelling(root, &folder))?;
+        let exact = check(root, &folder)?;
+        let rows = self.tier.rows();
+        let lane = rows.lane_of(rows.session_for(&open.vault)?)?;
+        keeps_case_twins(root, &folder, exact, &lane.files().list_paths()?)
     }
 
     /// [`Self::delete_folder`] with a hook once the folder left the disk, before its notes
@@ -90,7 +107,7 @@ impl NotesService {
         // A journal folder moved outside the app has its setting follow first, so the folder
         // that holds the days is refused as the journal's (`journal::folder_follow`).
         let notices = self.tier.identity().notices();
-        let writer = open.vault.notes_writer(self.store.clone())?;
+        let writer = self.tier.device().notes_writer(&open.vault)?;
         let held = follow_moved_journal(root, &writer, notices.as_deref());
         if held.holds(&folder) {
             return Err(NotesError::JournalFolderHeld);
@@ -108,14 +125,14 @@ impl NotesService {
         if finish_journal_change(at, &settings).is_some_and(|waits| waits.holds(&folder)) {
             return Err(NotesError::JournalChangeWaits);
         }
-        check(root, &folder)?;
+        let exact = check(root, &folder)?;
         let rows = self.tier.rows();
         let session = rows.session_for(&open.vault)?;
-        let writer = open.vault.notes_writer(self.store.clone())?;
+        let writer = self.tier.device().notes_writer(&open.vault)?;
         let mut lane = rows.lane_of(session)?;
-        let gone: Vec<(String, String)> = lane
-            .files()
-            .list_paths()?
+        let all = lane.files().list_paths()?;
+        keeps_case_twins(root, &folder, exact, &all)?;
+        let gone: Vec<(String, String)> = all
             .into_iter()
             .filter(|(_, at)| within(at, &folder))
             .collect();
@@ -209,8 +226,9 @@ fn take_back(echo: &EchoGuard, root: &Path, copies: &[(Row, KeptCopy)]) {
     }
 }
 
-/// The checks before anything goes (module doc).
-fn check(root: &Path, folder: &str) -> Result<(), NotesError> {
+/// The checks before anything goes (module doc). Answers whether the disk spells the folder as
+/// asked; another spelling the disk resolves to it is judged by [`keeps_case_twins`].
+fn check(root: &Path, folder: &str) -> Result<bool, NotesError> {
     if folder.is_empty() {
         return Err(NotesError::InvalidFolder);
     }
@@ -241,10 +259,54 @@ fn check(root: &Path, folder: &str) -> Result<(), NotesError> {
         }
         Err(error) => return Err(error.into()),
     }
-    if !spelled_on_disk(root, folder)? {
-        return Err(NotesError::FolderNotFound);
+    spelled_on_disk(root, folder).map_err(NotesError::from)
+}
+
+/// Refuses a delete that would take a note filed under another spelling of `folder`
+/// (`folder_case_twins`, Electron's `assertFolderDeleteKeepsCaseTwins`, #5642): `folder` not
+/// spelled as the disk does (`exact` false) while a row is filed under it, or a row filed under
+/// another case or Unicode form of it whose file the disk keeps in `folder`. Another spelling no
+/// row names is a stale sidebar (`folder_not_found`); a row whose file is elsewhere, as in a
+/// folder of its own spelling on a case-sensitive volume, does not go with it.
+fn keeps_case_twins(
+    root: &Path,
+    folder: &str,
+    exact: bool,
+    rows: &[(String, String)],
+) -> Result<(), NotesError> {
+    if !exact {
+        return Err(if rows.iter().any(|(_, at)| within(at, folder)) {
+            NotesError::FolderCaseTwins
+        } else {
+            NotesError::FolderNotFound
+        });
+    }
+    let key = folded_key(folder);
+    for (_, at) in rows {
+        if !within(at, folder) && within(&folded_key(at), &key) && kept_in(root, at, folder)? {
+            return Err(NotesError::FolderCaseTwins);
+        }
     }
     Ok(())
+}
+
+/// Whether the file of the row at `at` is on disk inside `folder`, as the disk spells its
+/// folders.
+fn kept_in(root: &Path, at: &str, folder: &str) -> std::io::Result<bool> {
+    let Some((parent, _)) = at.rsplit_once('/') else {
+        return Ok(false);
+    };
+    let OnDisk::Spelled(spelled) = folder_on_disk(root, parent)? else {
+        return Ok(false);
+    };
+    if !within(&spelled, folder) {
+        return Ok(false);
+    }
+    match fs::symlink_metadata(on_disk(root, at)) {
+        Ok(_) => Ok(true),
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(error),
+    }
 }
 
 /// Whether every segment of `folder` is an entry of its parent under exactly that name. The

@@ -226,6 +226,11 @@ fn replayed_rows_hold_together(vault: &Path, template: &Template, counts: &SeedC
         assert!(vault.join(path).is_file(), "{path} is missing");
     }
     assert_eq!(
+        count("SELECT count(*) FROM meta WHERE key = 'electron_import.v1'"),
+        0,
+        "a replayed sandbox is not an Electron import"
+    );
+    assert_eq!(
         count("SELECT count(*) FROM tasks WHERE completed_at IS NOT NULL"),
         data["tasks"]
             .iter()
@@ -384,10 +389,14 @@ fn a_rebased_replay_writes_the_generators_paths_for_that_day() {
 fn a_rerun_after_a_crash_converges_on_one_vault() {
     let dir = tempfile::tempdir().unwrap();
     let target = dir.path().join("Sandbox");
-    // What a replay killed mid-build, and one killed after its two renames, leave behind.
+    // What a replay killed mid-build, and one killed after its two renames (the previous
+    // sandbox), leave behind.
     let leave = |left: &str| {
         fs::create_dir_all(dir.path().join(left).join(".memry")).unwrap();
         fs::write(dir.path().join(left).join("half.md"), "half\n").unwrap();
+        if left.contains(".replaced-") {
+            vault_icon::adopt(&dir.path().join(left), Some(SANDBOX_VAULT_ICON), 0).unwrap();
+        }
     };
     leave(".Sandbox.sandbox-dead");
     let store = device_key::with_device_key();
@@ -455,18 +464,94 @@ fn replace_never_replaces_a_folder_that_is_not_a_sandbox() {
     assert_eq!(siblings(dir.path()), ["MyVault"]);
 }
 
-/// A store that writes a file into the target the first time the build reads it, as a user
-/// saving into the folder while the replay runs.
+/// A folder a failed put-back left aside that is not a sandbox (someone's folder) outlives the
+/// next replay's sweep with every file.
+#[test]
+fn a_folder_left_aside_that_is_not_a_sandbox_is_never_swept() {
+    let dir = tempfile::tempdir().unwrap();
+    let target = dir.path().join("Sandbox");
+    let store = device_key::with_device_key();
+    replay(&template(), &target, &options(false), store.clone()).unwrap();
+    let aside = dir.path().join(".Sandbox.replaced-left");
+    fs::create_dir(&aside).unwrap();
+    fs::write(aside.join("Mine.md"), "my note\n").unwrap();
+    let empty = dir.path().join(".Sandbox.replaced-empty");
+    fs::create_dir(&empty).unwrap();
+
+    replay(&template(), &target, &options(true), store).unwrap();
+    assert_eq!(files(&aside), BTreeSet::from(["Mine.md".to_owned()]));
+    assert_eq!(siblings(dir.path()), [".Sandbox.replaced-left", "Sandbox"]);
+}
+
+/// With the target missing, a kept folder left aside stays aside: the replay makes a new
+/// sandbox, and a previous sandbox beside it is the one renamed back.
+#[test]
+fn a_folder_left_aside_that_is_not_a_sandbox_is_never_renamed_into_the_target() {
+    let dir = tempfile::tempdir().unwrap();
+    let target = dir.path().join("Sandbox");
+    let store = device_key::with_device_key();
+    let aside = dir.path().join(".Sandbox.replaced-left");
+    fs::create_dir(&aside).unwrap();
+    fs::write(aside.join("Mine.md"), "my note\n").unwrap();
+
+    let counts = replay(&template(), &target, &options(true), store.clone()).unwrap();
+    assert_eq!(core_notes(&target).len(), counts.notes);
+    assert_eq!(files(&aside), BTreeSet::from(["Mine.md".to_owned()]));
+    assert_eq!(siblings(dir.path()), [".Sandbox.replaced-left", "Sandbox"]);
+
+    let before = core_notes(&target);
+    fs::rename(&target, dir.path().join(".Sandbox.replaced-dead")).unwrap();
+    let mut broken = template();
+    broken.assets = dir.path().join("no-assets");
+    let failed = replay(&broken, &target, &options(true), store);
+    assert!(matches!(failed, Err(SandboxError::Io { .. })), "{failed:?}");
+    assert_eq!(core_notes(&target), before);
+    assert_eq!(files(&aside), BTreeSet::from(["Mine.md".to_owned()]));
+    assert_eq!(siblings(dir.path()), [".Sandbox.replaced-left", "Sandbox"]);
+}
+
+/// A folder renamed into the target while the build runs is not the sandbox the check saw: it
+/// is put back with every file and the replay stops.
+#[test]
+fn a_folder_renamed_into_the_target_during_the_build_is_kept() {
+    let dir = tempfile::tempdir().unwrap();
+    let target = dir.path().join("Sandbox");
+    let store = device_key::with_device_key();
+    replay(&template(), &target, &options(false), store.clone()).unwrap();
+    let mine = dir.path().join("Mine");
+    fs::create_dir(&mine).unwrap();
+    fs::write(mine.join("Mine.md"), "my note\n").unwrap();
+    let (old, swapped) = (dir.path().join("Old"), target.clone());
+    let store = Arc::new(LateWrite {
+        store,
+        act: Box::new(move || {
+            fs::rename(&swapped, &old).unwrap();
+            fs::rename(&mine, &swapped).unwrap();
+        }),
+        written: AtomicBool::new(false),
+    });
+    let refused = replay(&template(), &target, &options(true), store.clone());
+    assert!(store.written.load(Ordering::SeqCst));
+    assert!(
+        matches!(refused, Err(SandboxError::TargetNotEmpty(_))),
+        "{refused:?}"
+    );
+    assert_eq!(files(&target), BTreeSet::from(["Mine.md".to_owned()]));
+    assert_eq!(siblings(dir.path()), ["Old", "Sandbox"]);
+}
+
+/// A store that acts on the target the first time the build reads it, as a user saving into
+/// the folder, or moving folders, while the replay runs.
 struct LateWrite {
     store: Arc<dyn SecureStore>,
-    file: PathBuf,
+    act: Box<dyn Fn() + Send + Sync>,
     written: AtomicBool,
 }
 
 impl SecureStore for LateWrite {
     fn get(&self, key: SecureStoreKey) -> Result<Option<Vec<u8>>, SecureStoreError> {
         if !self.written.swap(true, Ordering::SeqCst) {
-            fs::write(&self.file, "written during the build\n").unwrap();
+            (self.act)();
         }
         self.store.get(key)
     }
@@ -487,9 +572,10 @@ fn a_file_added_to_an_empty_target_during_the_build_stops_the_replay() {
     let target = dir.path().join("Notes");
     fs::create_dir(&target).unwrap();
     let late = target.join("Late.md");
+    let file = late.clone();
     let store = Arc::new(LateWrite {
         store: device_key::with_device_key(),
-        file: late.clone(),
+        act: Box::new(move || fs::write(&file, "written during the build\n").unwrap()),
         written: AtomicBool::new(false),
     });
     let refused = replay(&template(), &target, &options(false), store.clone());
@@ -737,6 +823,27 @@ fn a_non_yaml_fence_is_kept_as_body_text() {
         );
         assert_eq!(core_notes(&mini.target()).len(), 1);
     }
+}
+
+/// A byte-order mark a note without frontmatter starts with stays in its file, as Electron keeps
+/// it in the note's content, also when the replay rewrites a table its minted id widened.
+#[test]
+fn a_byte_order_mark_stays_in_the_file() {
+    for text in ["\u{feff}", "\u{feff}\n", "\u{feff}body\n"] {
+        let mini = Mini::new("Bom.md", text);
+        assert_eq!(mini.replay().unwrap().notes, 1);
+        assert_eq!(
+            fs::read_to_string(mini.target().join("Bom.md")).unwrap(),
+            text
+        );
+    }
+
+    let table = "\u{feff}| a |\n| - |\n| attachments/note_AAAAAAAAAAAA/x.png |\n";
+    let mini = Mini::new("Table.md", table);
+    assert_eq!(mini.replay().unwrap().notes, 1);
+    let written = fs::read_to_string(mini.target().join("Table.md")).unwrap();
+    assert!(written.starts_with('\u{feff}'), "{written:?}");
+    assert!(!written.contains("note_AAAAAAAAAAAA"), "{written:?}");
 }
 
 /// Electron keeps a note's attachments in `attachments/<note id>/` (#3557 40f): the demo

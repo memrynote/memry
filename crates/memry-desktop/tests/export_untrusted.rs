@@ -95,6 +95,18 @@ fn a_footnote_line_of_whitespace_is_blank() {
     }
 }
 
+/// A definition that holds a reference loses, as in Electron, its source
+/// length from the text the superscript left (#6204). A cut that ends inside a
+/// surrogate pair leaves Electron a lone surrogate, which the written file
+/// holds as U+FFFD.
+#[test]
+fn a_footnote_cut_through_an_emoji_leaves_a_replacement_character() {
+    let superscript = "<sup class=\"footnote-ref\"><a href=\"#fn-1\" id=\"fnref-1\">1</a></sup>";
+    let tail = "b".repeat(superscript.len() - 5);
+    let html = render(&format!("[^1]: [^1]\u{1F600}{tail}"));
+    assert!(html.contains(&format!("<p>\u{FFFD}{tail}</p>")), "{html}");
+}
+
 fn inline_in(vault: &Path, src: &str) -> String {
     inline_export_images(
         &format!("<img src=\"{src}\">"),
@@ -375,16 +387,109 @@ fn an_empty_vault_path_is_no_vault() {
 }
 
 #[test]
-fn script_in_a_note_is_held_by_the_documents_policy() {
+fn script_in_a_note_is_exported_as_text_under_the_documents_policy() {
     let html = render(
-        "<script>alert(1)</script>\n\n[x](javascript:alert(2)) <img src=\"x\" onerror=\"alert(3)\">",
+        "<script>alert(1)</script>\n\n[x](javascript:alert(2)) <img src=\"x\" onerror=\"alert(3)\"> <iframe srcdoc=\"y\"></iframe>",
     );
     let (head, body) = html.split_at(html.find("</head>").expect("head"));
     assert!(head.contains(
         r#"<meta http-equiv="Content-Security-Policy" content="script-src 'none'; object-src 'none'">"#
     ));
-    assert!(body.contains("<script>alert(1)</script>"));
-    assert!(body.contains("href=\"javascript:alert(2)\""));
+    assert!(
+        body.contains(
+            "<p>&lt;script&gt;alert(1)&lt;/script&gt;</p>\n<p><a>x</a> <img src=\"x\"> &lt;iframe srcdoc=&quot;y&quot;&gt;&lt;/iframe&gt;</p>"
+        ),
+        "{body}"
+    );
+}
+
+/// Hostile autolinks (#6181), each with the body Electron's `markdownToHtml`
+/// writes for it: a script address is an `<a>` with no href, and a tag beside
+/// or inside an autolink stays text or loses its handler.
+#[test]
+fn an_autolink_links_its_own_address_and_a_hostile_one_stays_inert() {
+    let cases = [
+        (
+            "See <https://auto.example.com> now",
+            r#"<p>See <a href="https://auto.example.com">https://auto.example.com</a> now</p>"#,
+        ),
+        (
+            "<http://a.b/c?d=1&e=2> <me@x.y> <mailto:me@x.y>",
+            r#"<p><a href="http://a.b/c?d=1&e=2">http://a.b/c?d=1&amp;e=2</a> <a href="mailto:me@x.y">me@x.y</a> <a href="mailto:me@x.y">mailto:me@x.y</a></p>"#,
+        ),
+        (
+            "é😀 <https://e.com>",
+            r#"<p>é😀 <a href="https://e.com">https://e.com</a></p>"#,
+        ),
+        (
+            "<javascript:alert(1)> <kbd>k</kbd>",
+            "<p><a>javascript:alert(1)</a> &lt;kbd&gt;k&lt;/kbd&gt;</p>",
+        ),
+        ("<JaVaScRiPt:alert(1)>", "<p><a>JaVaScRiPt:alert(1)</a></p>"),
+        (
+            "<data:text/html;base64,PHNjcmlwdD4=>",
+            "<p><a>data:text/html;base64,PHNjcmlwdD4=</a></p>",
+        ),
+        ("<vbscript:x>", "<p><a>vbscript:x</a></p>"),
+        ("<blob:x>", "<p><a>blob:x</a></p>"),
+        (
+            "<data:text/html,<script>alert(1)</script>>",
+            "<p>&lt;data:text/html,&lt;script&gt;alert(1)&lt;/script&gt;&gt;</p>",
+        ),
+        ("<a:b onerror=x>", "<p>&lt;a:b onerror=x&gt;</p>"),
+        (
+            "<x:y><img src=x onerror=alert(1)>",
+            r#"<p>&lt;x:y&gt;<img src="x"></p>"#,
+        ),
+        (
+            "<x:y><script>alert(1)</script>",
+            "<p>&lt;x:y&gt;&lt;script&gt;alert(1)&lt;/script&gt;</p>",
+        ),
+        ("<<x:y>>", "<p>&lt;&lt;x:y&gt;&gt;</p>"),
+        ("<x:<y:z>>", "<p>&lt;x:&lt;y:z&gt;&gt;</p>"),
+        (
+            "<a:b\"onmouseover=alert(1)>",
+            "<p>&lt;a:b&quot;onmouseover=alert(1)&gt;</p>",
+        ),
+        (
+            "<https://e.com>\"><img onerror=alert(1)>",
+            r#"<p><a href="https://e.com">https://e.com</a>&quot;&gt;<img></p>"#,
+        ),
+        (
+            "\\\\<https://e.com>",
+            r#"<p>\<a href="https://e.com">https://e.com</a></p>"#,
+        ),
+        (
+            "<a'onx=1@b.c>",
+            r#"<p><a href="mailto:a'onx=1@b.c">a&#39;onx=1@b.c</a></p>"#,
+        ),
+        ("<x:y\u{a0}z>", "<p>&lt;x:y\u{a0}z&gt;</p>"),
+        ("<x:y\u{7f}z>", "<p>&lt;x:y\u{7f}z&gt;</p>"),
+        (
+            "`<x:y>` <x:y>",
+            "<p><code>&lt;x:y&gt;</code> &lt;x:y&gt;</p>",
+        ),
+        (
+            "> <x:y><svg onload=alert(1)>",
+            "<blockquote>\n<p>&lt;x:y&gt;&lt;svg onload=alert(1)&gt;</p>\n</blockquote>",
+        ),
+        (
+            "- <x:y><iframe src=x>",
+            "<ul>\n<li>&lt;x:y&gt;&lt;iframe src=x&gt;</li>\n</ul>",
+        ),
+    ];
+    let failures: Vec<String> = cases
+        .iter()
+        .filter_map(|(content, body)| {
+            let html = render(content);
+            let at = html
+                .find(r#"<main class="note-content">"#)
+                .expect("content");
+            let got: String = html[at..].chars().take(300).collect();
+            (!got.contains(body)).then(|| format!("{content:?}\n  want {body:?}\n  got  {got:?}"))
+        })
+        .collect();
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
 #[test]

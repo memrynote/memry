@@ -3,7 +3,6 @@ import {
   useCallback,
   useContext,
   useEffect,
-  useLayoutEffect,
   useMemo,
   useReducer,
   useRef
@@ -17,17 +16,15 @@ import type {
   AgentTurnPermissions,
   ApproveToolRequest,
   AttachmentInput,
-  BackendStatusesResponse,
   Conversation,
-  Message,
-  SendTurnResponse,
-  SendTurnRequest
+  SendTurnResponse
 } from '@memry/contracts/ipc-agent'
 import { useT } from '@memry/i18n/renderer'
 
 import { extractErrorMessage } from '@/lib/ipc-error'
 import { trackRendererError } from '@/lib/telemetry-diagnostics'
 import { registerVaultLeaveFlush } from '@/lib/vault-workspace-lifecycle'
+import { agentService } from '@/services/agent-service'
 
 import { invokeWhenAgentReady } from './agent-runtime-ready'
 import {
@@ -37,50 +34,6 @@ import {
   type AgentState,
   type QueuedTurn
 } from './agent-context.reducer'
-
-interface DisclosureState {
-  accepted: boolean
-}
-
-interface AgentClientApi {
-  listConversations: (input?: { vaultId?: string }) => Promise<Conversation[]>
-  createConversation: (input?: {
-    vaultId?: string
-    backend?: AgentBackendId
-    backendModel?: string | null
-  }) => Promise<Conversation>
-  loadConversation: (input: { id: string }) => Promise<{
-    conversation: Conversation | null
-    messages: Message[]
-  }>
-  sendTurn: (input: SendTurnRequest) => Promise<SendTurnResponse>
-  cancelTurn: (input: { conversationId: string }) => Promise<{ ok: boolean }>
-  approveTool: (input: ApproveToolRequest) => Promise<{ ok: boolean }>
-  editTrustList: (input: {
-    conversationId: string
-    add?: string[]
-    remove?: string[]
-  }) => Promise<Conversation | null>
-  getBackendStatuses: () => Promise<BackendStatusesResponse>
-  getDisclosureState: () => Promise<DisclosureState>
-  acceptDisclosure: () => Promise<DisclosureState>
-  getWindowId: () => Promise<{ windowId: string | null }>
-  /**
-   * Reports which conversation this window shows so main can stream deltas only
-   * here. Optional for the same reason as the sync listeners below: older
-   * preload bundles and the test stubs written against them do not expose it.
-   */
-  setStreamTarget?: (input: { conversationId: string | null }) => Promise<{ ok: boolean }>
-  onEvent: (callback: (event: AgentEvent) => void) => () => void
-  /**
-   * Fired when a sync pull rewrites a conversation row. Optional because older
-   * preload bundles (and the test stubs written against them) do not expose it.
-   */
-  onConversationsChanged?: (callback: (payload: { conversationId: string }) => void) => () => void
-  onMessagesChanged?: (
-    callback: (payload: { conversationId: string; messageId: string }) => void
-  ) => () => void
-}
 
 interface AgentContextValue {
   state: AgentState
@@ -149,10 +102,6 @@ function bufferAssistantDelta(pending: AssistantStreamDelta[], event: AssistantS
   pending.push(event)
 }
 
-function getAgentApi(): AgentClientApi {
-  return (window.api as typeof window.api & { agent: AgentClientApi }).agent
-}
-
 /**
  * `active` gates the bootstrap and the exposed context without changing the
  * tree shape. Callers keep this component mounted at all times and flip the
@@ -169,14 +118,6 @@ export function AgentProvider({
 }): React.JSX.Element {
   const { t } = useT('common')
   const [state, dispatch] = useReducer(agentReducer, initialAgentState)
-
-  // Read by the sync-event subscription below without making it a dependency:
-  // resubscribing on every conversation switch would tear down and rebuild the
-  // IPC listener for no gain.
-  const activeConversationIdRef = useRef(state.activeConversationId)
-  useLayoutEffect(() => {
-    activeConversationIdRef.current = state.activeConversationId
-  }, [state.activeConversationId])
 
   // Streamed text is buffered here and committed once per animation frame. A
   // hidden window gets no frames, so a background window stops re-rendering
@@ -195,9 +136,30 @@ export function AgentProvider({
     for (const event of pending) dispatch({ type: 'event', event })
   }, [])
 
+  // Reached by the broadcast events and by this window's stream channel alike.
+  const applyAgentEvent = useCallback(
+    (event: AgentEvent) => {
+      if (event.kind === 'assistant_text_delta' || event.kind === 'assistant_reasoning_delta') {
+        bufferAssistantDelta(pendingDeltasRef.current, event)
+        if (deltaFrameRef.current === null) {
+          deltaFrameRef.current = requestAnimationFrame(() => {
+            deltaFrameRef.current = null
+            flushAssistantDeltas()
+          })
+        }
+        return
+      }
+      // Every other event has to observe the text that arrived before it, so
+      // drain the buffer first and keep the transcript in exact arrival order.
+      flushAssistantDeltas()
+      dispatch({ type: 'event', event })
+    },
+    [flushAssistantDeltas]
+  )
+
   const refreshConversations = useCallback(async () => {
     try {
-      const conversations = await getAgentApi().listConversations()
+      const conversations = await agentService.listConversations()
       dispatch({ type: 'set_conversations', conversations })
     } catch (error) {
       trackRendererError('agent_list_conversations', error)
@@ -211,7 +173,7 @@ export function AgentProvider({
   const loadConversation = useCallback(
     async (id: string, options?: { activate?: boolean }) => {
       try {
-        const { conversation, messages } = await getAgentApi().loadConversation({ id })
+        const { conversation, messages } = await agentService.loadConversation({ id })
         dispatch({
           type:
             options?.activate === false ? 'set_conversation_messages' : 'set_active_conversation',
@@ -236,7 +198,7 @@ export function AgentProvider({
   const createConversation = useCallback(
     async (input?: { backend?: AgentBackendId; backendModel?: string | null }) => {
       try {
-        const conversation = await getAgentApi().createConversation(input)
+        const conversation = await agentService.createConversation(input)
         dispatch({ type: 'set_active_conversation', conversation, messages: [] })
         return conversation
       } catch (error) {
@@ -262,7 +224,7 @@ export function AgentProvider({
       dispatch({ type: 'set_error', error: null })
 
       try {
-        const result = await getAgentApi().sendTurn({
+        const result = await agentService.sendTurn({
           conversationId: input.conversationId,
           sourceWindowId: input.sourceWindowId,
           text: input.text,
@@ -288,7 +250,7 @@ export function AgentProvider({
   const requestCancel = useCallback(
     async (conversationId: string): Promise<boolean> => {
       try {
-        await getAgentApi().cancelTurn({ conversationId })
+        await agentService.cancelTurn({ conversationId })
         return true
       } catch (error) {
         trackRendererError('agent_cancel_turn', error)
@@ -325,7 +287,7 @@ export function AgentProvider({
       for (let tries = 1; ; tries += 1) {
         let result: SendTurnResponse
         try {
-          result = await getAgentApi().sendTurn({
+          result = await agentService.sendTurn({
             conversationId: turn.conversationId,
             sourceWindowId: turn.sourceWindowId,
             text: turn.text,
@@ -412,7 +374,7 @@ export function AgentProvider({
   const approveTool = useCallback(
     async (input: ApproveToolRequest) => {
       try {
-        await getAgentApi().approveTool(input)
+        await agentService.approveTool(input)
         dispatch({
           type: 'clear_pending',
           conversationId: input.conversationId,
@@ -433,7 +395,7 @@ export function AgentProvider({
   const editTrustList = useCallback(
     async (input: { conversationId: string; add?: string[]; remove?: string[] }) => {
       try {
-        const conversation = await getAgentApi().editTrustList(input)
+        const conversation = await agentService.editTrustList(input)
         if (conversation) {
           dispatch({
             type: 'set_active_conversation',
@@ -454,7 +416,7 @@ export function AgentProvider({
 
   const acceptDisclosure = useCallback(async () => {
     try {
-      const result = await getAgentApi().acceptDisclosure()
+      const result = await agentService.acceptDisclosure()
       dispatch({ type: 'set_disclosure', accepted: result.accepted })
     } catch (error) {
       trackRendererError('agent_accept_disclosure', error)
@@ -468,10 +430,9 @@ export function AgentProvider({
   useEffect(() => {
     if (!active) return undefined
 
-    const api = getAgentApi()
     let cancelled = false
 
-    void invokeWhenAgentReady(() => api.getWindowId())
+    void invokeWhenAgentReady(() => agentService.getWindowId())
       .then((result) => {
         if (!cancelled) {
           dispatch({ type: 'set_source_window_id', sourceWindowId: result.windowId })
@@ -486,7 +447,7 @@ export function AgentProvider({
         })
       })
 
-    void invokeWhenAgentReady(() => api.getBackendStatuses())
+    void invokeWhenAgentReady(() => agentService.getBackendStatuses())
       .then((statuses) => {
         if (!cancelled) dispatch({ type: 'set_backend_statuses', statuses })
       })
@@ -499,7 +460,7 @@ export function AgentProvider({
         })
       })
 
-    void invokeWhenAgentReady(() => api.getDisclosureState())
+    void invokeWhenAgentReady(() => agentService.getDisclosureState())
       .then((result) => {
         if (!cancelled) dispatch({ type: 'set_disclosure', accepted: result.accepted })
       })
@@ -512,7 +473,7 @@ export function AgentProvider({
         })
       })
 
-    void invokeWhenAgentReady(() => api.listConversations())
+    void invokeWhenAgentReady(() => agentService.listConversations())
       .then((conversations) => {
         if (!cancelled) dispatch({ type: 'set_conversations', conversations })
       })
@@ -525,32 +486,12 @@ export function AgentProvider({
         })
       })
 
-    const unsubscribe = api.onEvent((event) => {
-      if (event.kind === 'assistant_text_delta' || event.kind === 'assistant_reasoning_delta') {
-        bufferAssistantDelta(pendingDeltasRef.current, event)
-        if (deltaFrameRef.current === null) {
-          deltaFrameRef.current = requestAnimationFrame(() => {
-            deltaFrameRef.current = null
-            flushAssistantDeltas()
-          })
-        }
-        return
-      }
-      // Every other event has to observe the text that arrived before it, so
-      // drain the buffer first and keep the transcript in exact arrival order.
-      flushAssistantDeltas()
-      dispatch({ type: 'event', event })
-    })
+    const unsubscribe = agentService.onEvent(applyAgentEvent)
 
-    // `agent:event` only carries this window's own turn lifecycle. A
-    // conversation or message pulled from another device lands straight in the
-    // local DB, so without these the list stays stale until the app restarts.
-    const unsubscribeConversations = api.onConversationsChanged?.(() => {
+    // A conversation created in another window, or a trust list rewritten,
+    // changes the list without touching this window's turns.
+    const unsubscribeConversations = agentService.onConversationsChanged(() => {
       void refreshConversations()
-    })
-    const unsubscribeMessages = api.onMessagesChanged?.(({ conversationId }) => {
-      if (conversationId !== activeConversationIdRef.current) return
-      void loadConversation(conversationId, { activate: false })
     })
 
     return () => {
@@ -559,28 +500,25 @@ export function AgentProvider({
       // rather than dropping it.
       flushAssistantDeltas()
       unsubscribe()
-      unsubscribeConversations?.()
-      unsubscribeMessages?.()
+      unsubscribeConversations()
     }
-  }, [t, active, refreshConversations, loadConversation, flushAssistantDeltas])
+  }, [t, active, refreshConversations, applyAgentEvent, flushAssistantDeltas])
 
-  // Main emits one `assistant_text_delta` per token, and a window that does not
-  // show the conversation runs the whole reducer for text it never renders.
-  // Telling main what this window shows lets it address those deltas; a window
-  // that never gets here stays unknown to main and keeps receiving all of them,
-  // so a failure degrades to the old fan-out rather than to a stalled
-  // transcript.
+  // Main streams one `assistant_text_delta` per token, and only to the windows
+  // that report the conversation they show, over the channel this report
+  // carries. A window whose report fails gets no deltas and sees each message
+  // once it is written, so a failure degrades to a transcript that updates per
+  // message rather than per token.
   useEffect(() => {
-    const setStreamTarget = getAgentApi().setStreamTarget
-    if (!setStreamTarget) return undefined
-
     const conversationId = active ? state.activeConversationId : null
     let cancelled = false
 
     void invokeWhenAgentReady(() =>
       // A retry that outlives its effect must not overwrite a newer target: the
       // bootstrap loop retries for seconds, and conversation switches are fast.
-      cancelled ? Promise.resolve({ ok: false }) : setStreamTarget({ conversationId })
+      cancelled
+        ? Promise.resolve({ ok: false })
+        : agentService.setStreamTarget({ conversationId }, applyAgentEvent)
     ).catch((error: unknown) => {
       if (cancelled) return
       trackRendererError('agent_set_stream_target', error)
@@ -589,7 +527,7 @@ export function AgentProvider({
     return () => {
       cancelled = true
     }
-  }, [active, state.activeConversationId])
+  }, [active, state.activeConversationId, applyAgentEvent])
 
   const value = useMemo<AgentContextValue>(
     () => ({

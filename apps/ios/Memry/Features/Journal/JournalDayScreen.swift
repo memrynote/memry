@@ -135,7 +135,9 @@ struct JournalDayScreen: View {
                 exportText: pages.model(for: date)?.read.exportText ?? "",
                 find: { pages.model(for: date)?.finding = true },
                 backlinks: pages.model(for: date)?.backlinks,
-                open: open
+                open: open,
+                scanText: CameraTextCapture.isAvailable && pages.model(for: date)?.scansText == true
+                    ? { Task { await pages.model(for: date)?.scanText() } } : nil
             )
         }
         DayPanelToolbarItem()

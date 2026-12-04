@@ -6,14 +6,16 @@
 //! window's stream channel goes with its page.
 
 use std::collections::VecDeque;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use async_trait::async_trait;
 use futures_util::StreamExt as _;
+use memry_core::seams::secure_store::SecureStore;
 use memry_desktop::agent::chat::{
-    AgentBackendId, BackendEvent, BackendEvents, BackendRun, ChatBackend, ChatBackends,
-    StreamTargets,
+    AgentBackendId, AgentBackendOptions, BackendEvent, BackendEvents, BackendRun, ChatBackend,
+    ChatBackends, StreamTargets,
 };
 use memry_desktop::agent::mcp::{CallContext, ToolError, ToolRegistry, ToolReply, VaultToolHost};
 use memry_desktop::agent::runtime::{
@@ -22,8 +24,10 @@ use memry_desktop::agent::runtime::{
 use memry_desktop::agent::store::gate::EntitlementGate;
 use memry_desktop::agent::store::{AgentStore, StoreParts};
 use memry_desktop::session::at_rest_key::AtRestKeys;
-use memry_desktop::session::{OpenSource, Session};
+use memry_desktop::session::{OpenSource, OpenVault, Session};
 use memry_tauri::commands::agent_chat::*;
+use memry_tauri::commands::agent_mcp::*;
+use memry_tauri::commands::agent_preview::*;
 use memry_tauri::events::{
     AgentConversationUpdatedEvent, AgentConversationsChangedEvent, AgentMessageUpsertedEvent,
     AgentTurnEndedEvent,
@@ -33,7 +37,7 @@ use serde_json::{Value, json};
 use tauri::ipc::{CallbackFn, InvokeBody, InvokeResponseBody};
 use tauri::test::{INVOKE_KEY, MockRuntime, get_ipc_response};
 use tauri::webview::InvokeRequest;
-use tauri::{Listener, Manager};
+use tauri::{AppHandle, Listener, Manager};
 use tauri_specta::{ErrorHandlingMode, Event, collect_commands};
 use tokio::sync::{broadcast, watch};
 
@@ -67,10 +71,18 @@ struct Fake {
     runs: Mutex<Vec<BackendRun>>,
     /// The open vault's tool registry.
     registry: Mutex<Option<Arc<ToolRegistry>>>,
+    /// What each [`Script::Write`] call answered.
+    results: Arc<Mutex<Vec<Value>>>,
+    /// The model takes no tools this turn, as a local model that failed its probe.
+    tools_off: AtomicBool,
 }
 
 #[async_trait]
 impl ChatBackend for Fake {
+    async fn turn_has_tools(&self, _: &AgentBackendOptions) -> bool {
+        !self.tools_off.load(Ordering::SeqCst)
+    }
+
     async fn run_turn(&self, run: BackendRun) -> Result<BackendEvents, String> {
         let script = self.scripts.lock().unwrap().pop_front().expect("a script");
         let ctx = CallContext {
@@ -86,8 +98,11 @@ impl ChatBackend for Fake {
                     .unwrap()
                     .clone()
                     .expect("an open vault");
+                let results = Arc::clone(&self.results);
                 Box::pin(futures_util::stream::once(async move {
                     let result = registry.call(tool, args.as_object().cloned(), &ctx).await;
+                    let answer = serde_json::to_value(&result).unwrap();
+                    results.lock().unwrap().push(answer);
                     delta(if result.is_error == Some(true) {
                         "refused"
                     } else {
@@ -124,7 +139,7 @@ pub(crate) struct Chat {
     fake: Arc<Fake>,
     notices: Log,
     streams: Log,
-    cards: Arc<Mutex<Vec<AgentEvent>>>,
+    pub(crate) cards: Arc<Mutex<Vec<AgentEvent>>>,
     writes: Arc<Writes>,
 }
 
@@ -135,6 +150,22 @@ fn chat() -> Chat {
 /// [`chat`] whose turns run on the backends `backends` builds, when it builds them, instead of
 /// the fake model.
 pub(crate) fn chat_with(
+    backends: impl FnOnce(&Arc<AgentService>, &Session) -> Option<Arc<dyn ChatBackends>>,
+) -> Chat {
+    chat_on(None, backends)
+}
+
+/// The tools of the open vault's agent, built from the app, the vault and the device store.
+pub(crate) type Tools = Box<
+    dyn Fn(&AppHandle<MockRuntime>, &OpenVault, Arc<dyn SecureStore>) -> Arc<dyn VaultToolHost>
+        + Send
+        + Sync,
+>;
+
+/// [`chat_with`] whose agent calls the tools `tools` builds, when given, instead of recording
+/// each write in [`Writes`].
+pub(crate) fn chat_on(
+    tools: Option<Tools>,
     backends: impl FnOnce(&Arc<AgentService>, &Session) -> Option<Arc<dyn ChatBackends>>,
 ) -> Chat {
     let commands = tauri_specta::Builder::<MockRuntime>::new()
@@ -149,6 +180,9 @@ pub(crate) fn chat_with(
             agent_load_conversation::<MockRuntime>,
             agent_send_turn::<MockRuntime>,
             agent_set_stream_target::<MockRuntime>,
+            agent_mcp_get_status::<MockRuntime>,
+            agent_mcp_rotate_token::<MockRuntime>,
+            agent_preview_diff::<MockRuntime>,
         ]);
     let mocked = Mocked::open(&[], commands);
     let app = mocked.webview.app_handle().clone();
@@ -160,6 +194,7 @@ pub(crate) fn chat_with(
     let writes = Arc::new(Writes::default());
     let (agent_fake, agent_cards, agent_writes) =
         (Arc::clone(&fake), Arc::clone(&cards), Arc::clone(&writes));
+    let (tools_app, tools_store) = (app.clone(), mocked.store.clone());
     let service = AgentService::new(Arc::new(move |open| {
         let store = AgentStore::open(
             StoreParts {
@@ -181,7 +216,11 @@ pub(crate) fn chat_with(
             },
             track: Arc::new(|_| {}),
         });
-        let registry = Arc::new(ToolRegistry::new(agent_writes.clone()));
+        let tool_host: Arc<dyn VaultToolHost> = match &tools {
+            Some(tools) => tools(&tools_app, open, tools_store.clone()),
+            None => agent_writes.clone(),
+        };
+        let registry = Arc::new(ToolRegistry::new(tool_host));
         *agent_fake.registry.lock().unwrap() = Some(Arc::clone(&registry));
         Some(VaultAgent::new(open.vault_id.clone(), registry, Arc::new(host)).with_store(store))
     }));
@@ -293,7 +332,7 @@ impl Chat {
     }
 
     /// The id of the first approval card raised.
-    fn card(&self) -> String {
+    pub(crate) fn card(&self) -> String {
         let card = |chat: &Self| {
             chat.cards
                 .lock()
@@ -316,7 +355,7 @@ impl Chat {
         agent.gate().pending_approval(card).is_some()
     }
 
-    fn approve(&self, conversation: &str, card: &str) {
+    pub(crate) fn approve(&self, conversation: &str, card: &str) {
         let answer = self.invoke(
             "agent_approve_tool",
             json!({
@@ -346,6 +385,11 @@ impl Chat {
             InvokeResponseBody::Json(json) => serde_json::from_str(&json).unwrap(),
             InvokeResponseBody::Raw(_) => panic!("channel data came as raw bytes"),
         })
+    }
+
+    /// What each [`Script::Write`] call answered, oldest first.
+    pub(crate) fn results(&self) -> Vec<Value> {
+        self.fake.results.lock().unwrap().clone()
     }
 
     pub(crate) fn messages(&self, conversation: &str) -> Vec<Value> {
@@ -462,7 +506,59 @@ fn a_turn_streams_in_electrons_order_and_keeps_its_reply() {
     // The backend ran under the turn's grant, which no longer exists.
     let runs = chat.fake.runs.lock().unwrap();
     assert_eq!(runs[0].write_grant.len(), 64);
-    assert_eq!(runs[0].prompt, "plan my week");
+    assert!(runs[0].prompt.starts_with("# Identity\n"));
+    assert!(runs[0].prompt.ends_with("\n\nUser: plan my week"));
+}
+
+/// `assemblePrompt` in `runTurn`: the backend gets the whole conversation under Electron's
+/// header, the turn's own message last, and never the turn's grant or a tool row.
+#[test]
+fn each_turn_sends_the_backend_the_assembled_prompt_with_the_turns_before_it() {
+    let chat = chat();
+    let conversation = chat.create();
+    let first = Script::Events(vec![
+        delta("Hel"),
+        BackendEvent::ToolUse {
+            tool_use_id: "t1".into(),
+            name: "vault_search_notes".into(),
+            args: json!({ "query": "week" }),
+        },
+        BackendEvent::ToolResult {
+            tool_use_id: "t1".into(),
+            ok: true,
+            data: Some(json!({ "items": [] })),
+            error: None,
+        },
+        delta("lo"),
+    ]);
+    let sent = chat.send(&conversation, "claude_cli", Some(first));
+    chat.ended(sent["turnId"].as_str().unwrap());
+    chat.fake.tools_off.store(true, Ordering::SeqCst);
+    let sent = chat.send(&conversation, "claude_cli", Some(Script::Events(vec![])));
+    chat.ended(sent["turnId"].as_str().unwrap());
+
+    let runs = chat.fake.runs.lock().unwrap();
+    let (first, second) = (&runs[0].prompt, &runs[1].prompt);
+    assert!(first.starts_with(
+        "# Identity\nYou are the memrynote agent. You help the user understand and act"
+    ));
+    assert!(first.contains("\n\n# Context\nDate: "));
+    assert!(!first.contains("--- Prior turns ---"));
+    assert!(first.ends_with(
+        "# Active Permissions\nVault-only access for this turn.\nWeb search is off for this turn.\n\
+         Use only tools exposed by this runtime. If a requested capability is not available, say \
+         so instead of pretending it ran.\n\nUser: plan my week"
+    ));
+    // The tool row stays in the transcript but out of the prompt.
+    assert!(second.contains(
+        "\n--- Prior turns ---\nUser: plan my week\nAssistant: Hello\n\n# Active Permissions\n"
+    ));
+    assert!(!second.contains("vault_search_notes\nArgs"));
+    assert!(second.contains("Tools are off for this turn."));
+    assert!(second.ends_with("Web search is off for this turn.\n\nUser: plan my week"));
+    for run in runs.iter() {
+        assert!(!run.prompt.contains(&run.write_grant));
+    }
 }
 
 #[test]

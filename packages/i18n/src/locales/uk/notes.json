@@ -607,6 +607,11 @@
       "duplicate": "Дублювати",
       "insertTemplate": "Вставити шаблон…",
       "moveTo": "Перемістити до…",
+      "moveToJournalDay": "Перемістити в день журналу…",
+      "cancelItem": "Скасувати пункт",
+      "restoreItem": "Відновити пункт",
+      "canceledItem": "Скасовано",
+      "movedAsCopy": "Блок змінився під час переміщення, тож тепер він в обох місцях.",
       "delete": "Видалити",
       "comment": "Додати коментар",
       "moveDialog": {
@@ -615,6 +620,17 @@
         "noResults": "Немає відповідних нотаток",
         "failed": "Не вдалося перемістити блок",
         "targetNotTaken": "Ця нотатка завелика або містить текст, який застосунок не може прийняти, тому блоки залишилися на місці."
+      },
+      "moveToJournal": {
+        "title": "Перемістити в день журналу",
+        "today": "Сьогодні",
+        "tomorrow": "Завтра",
+        "nextWeek": "Наступного тижня",
+        "calendarLabel": "Виберіть день",
+        "confirm": "Перемістити",
+        "alreadyHere": "Блок уже в цьому дні.",
+        "moved": "Переміщено в {day}",
+        "failed": "Не вдалося перемістити блок"
       }
     },
     "attachmentPicker": {
@@ -896,6 +912,8 @@
     "namePlaceholder": "Назва властивості",
     "nameAria": "Назва властивості",
     "typeSection": "Тип",
+    "existingSection": "Наявні властивості",
+    "existingUsage": "{type} · у {count, plural, one {# нотатці} few {# нотатках} many {# нотатках} other {# нотатках}}",
     "empty": "Порожньо",
     "dragAria": "Перетягніть, щоб перемістити властивість",
     "editName": "Редагувати назву властивості",
@@ -1116,7 +1134,9 @@
     },
     "toast": {
       "createFailed": "Не вдалося створити шаблон",
-      "saveFailed": "Не вдалося зберегти шаблон"
+      "saveFailed": "Не вдалося зберегти шаблон",
+      "duplicateFailed": "Не вдалося дублювати шаблон",
+      "deleteFailed": "Не вдалося видалити шаблон"
     }
   },
   "reminders": {
@@ -1207,7 +1227,8 @@
       "cancel": "Скасувати",
       "namePlaceholder": "days_until_due",
       "expressionPlaceholder": "dateDiff(due_date, today(), \"days\")",
-      "usingNoteTitle": "Використовується нотатка: «{title}»"
+      "usingNoteTitle": "Використовується нотатка: «{title}»",
+      "functionHelp": "Функції формул"
     },
     "componentsFolderViewGroupBySelector": {
       "clearGrouping": "Скасувати групування",
@@ -1519,6 +1540,15 @@
     "categoryNamePlaceholder": "Назва категорії",
     "tagNamePlaceholder": "Назва тегу",
     "uncategorized": "Без категорії",
+    "view": {
+      "label": "Вигляд тегів",
+      "categories": "Категорії",
+      "az": "А–Я"
+    },
+    "azList": {
+      "heading": "Усі теги",
+      "empty": "Тегів поки немає"
+    },
     "search": {
       "placeholder": "Шукати категорії й теги",
       "empty": "Жодна категорія чи тег не відповідає вашому запиту"

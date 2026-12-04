@@ -10,6 +10,7 @@
 //! | a deleted day comes back with its file only on evidence  | a revive shows its body     |
 //! | a found day takes the tags its file declares             | `declaredTags`              |
 //! | a found day keeps the tags its record holds              | `initForNote`               |
+//! | a found day's names and values go in with its dates      | `syncNoteToCache`, #3547    |
 //! | an Electron vault the core did not import creates no day | days come from Step 36      |
 //! | a removed day file deletes its day once, on evidence     | `enqueueJournalDelete`      |
 //! | a day's file is fed and read back as a note's            | one body feed, ch. 07 §7.1  |
@@ -22,12 +23,12 @@ use crate::note_identity_support;
 use std::collections::HashMap;
 
 use memry_core::domain::external_feed::{self, FeedInput, FeedOutcome};
-use memry_core::domain::journal;
 use memry_core::domain::notes::identity::{
     self, Adopted, Deferral, ELECTRON_IMPORT_META_KEY, Removed,
 };
 use memry_core::domain::notes::journal_day::{self, FileDay};
 use memry_core::domain::write_back::{self, BodyRead};
+use memry_core::domain::{journal, journal_ops};
 use memry_core::markdown::convert::api::Converter;
 use memry_core::markdown::schema::callout_types::CalloutTypes;
 use memry_core::storage::Db;
@@ -54,6 +55,8 @@ fn day_file(body: &'static str) -> FileDay<'static> {
         tags: &[],
         created_ms: BORN,
         modified_ms: TOUCHED,
+        properties: None,
+        aliases: None,
         electron_db_beside: false,
     }
 }
@@ -285,6 +288,85 @@ fn a_found_day_takes_the_tags_its_file_declares() {
     assert_eq!(adopt(&db, file), Adopted::Created(DAY.to_owned()));
     assert_eq!(day_payload(&db, DAY)["tags"], json!(["walk", "Rain"]));
     assert_eq!(outbox(&db).len(), 1);
+}
+
+/// A new day takes its file's aliases and property values in the one write that carries the
+/// file's dates, so its `modifiedAt` is the file's and a push sends no open-time stamp (#3547):
+/// one clock tick, one queued upsert. Aliases are stored without the day's date, values without
+/// the keys a day's file reserves, and the values become the baseline a later outside edit is
+/// measured against: a key the file drops leaves the record.
+#[test]
+fn a_found_days_names_and_values_go_in_with_its_dates_in_one_write() {
+    let db = open("day-found-names-values");
+    let names = ["Trip".to_owned(), "2025-01-14".to_owned()];
+    let values = json!({ "mood": "calm", "energy": 3, "created": "2020-01-01" });
+    let values = values.as_object().unwrap();
+    let file = FileDay {
+        properties: Some(values),
+        aliases: Some(&names),
+        ..day_file("A day.\n")
+    };
+    assert_eq!(adopt(&db, file), created(DAY));
+    let stored = day_payload(&db, DAY);
+    assert_eq!(
+        stored["modifiedAt"],
+        json!("2023-11-14T22:21:40.000Z"),
+        "{stored}"
+    );
+    assert_eq!(stored["clock"], json!({ "device-a": 1 }), "{stored}");
+    assert_eq!(stored["aliases"], json!(["Trip"]), "{stored}");
+    assert_eq!(
+        stored["properties"],
+        json!({ "mood": "calm", "energy": 3 }),
+        "{stored}"
+    );
+    assert_eq!(outbox(&db), vec![("upsert".to_owned(), DAY.to_owned())]);
+
+    let dropped = json!({ "mood": "calm" }).as_object().unwrap().clone();
+    run(&db, |conn| {
+        memry_core::domain::properties::taken(conn, DAY, None, dropped, DEVICE, NOW + 1)
+    });
+    assert_eq!(
+        day_payload(&db, DAY)["properties"],
+        json!({ "mood": "calm" })
+    );
+}
+
+/// A deleted day that comes back through its file takes that file's aliases, none when the file
+/// lists only the day's own date or has no `aliases` key, as Electron's `syncNoteToCache` writes
+/// the file's list every time (`vault/note-sync.ts:416-463`, `extractAliases`). The cleared list
+/// goes out in the revive's one queued upsert.
+#[test]
+fn a_revived_day_takes_the_aliases_of_the_file_it_comes_by() {
+    let db = open("day-revive-aliases");
+    let trip = ["Trip".to_owned()];
+    let own_date = ["2025-01-14".to_owned()];
+    let with_trip = FileDay {
+        aliases: Some(&trip),
+        ..day_file("A day.\n")
+    };
+    let with_own_date = FileDay {
+        aliases: Some(&own_date),
+        ..day_file("A day.\n")
+    };
+    assert_eq!(adopt(&db, with_trip), created(DAY));
+    for (at, file, case) in [
+        (NOW + 1, with_own_date, "a file naming only its date"),
+        (NOW + 3, day_file("A day.\n"), "a file with no aliases key"),
+    ] {
+        give_body(&db, DAY, PATH, "A day.\n");
+        assert_eq!(day_payload(&db, DAY)["aliases"], json!(["Trip"]), "{case}");
+        run(&db, |conn| {
+            journal::delete_day(conn, "2025-01-14", DEVICE, at)
+        });
+        clear_outbox(&db);
+        assert_eq!(adopt(&db, file), created(DAY), "{case}");
+        assert_eq!(day_payload(&db, DAY)["aliases"], json!([]), "{case}");
+        assert_eq!(outbox(&db), vec![("upsert".to_owned(), DAY.to_owned())]);
+        run(&db, |conn| {
+            journal_ops::metadata::set_aliases(conn, "2025-01-14", &trip, DEVICE, at + 1)
+        });
+    }
 }
 
 /// The file's tags fill a record that has none, and never replace or clear the ones it holds

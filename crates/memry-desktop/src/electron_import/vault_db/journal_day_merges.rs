@@ -105,9 +105,10 @@ pub(super) fn journal_day_merge(plan: &mut SyncStatePlan, value: &str) -> Carrie
 /// even when another device deleted the id (`absorbBody`, `journal-day-merge.ts:554`), or the
 /// day file's text while the foreign id still holds the day, which the drain folds when the
 /// owed row keeps none (`localHolderText`, `journal-day-merge.ts:519-524,687-688`).
-/// [`ImportError::UnreadableJournalDay`] first when that day file reads but its frontmatter does
-/// not parse: Electron keeps such a merge owed until the file parses (`holdsTextNow`,
-/// `journal-day-merge.ts:704-705`), so syncing alone does not drain it.
+/// [`ImportError::UnreadableJournalDay`] first when that day file exists but does not read or its
+/// frontmatter does not parse: `readDay` gives null for both (`journal-day-merge.ts:634-641`),
+/// so Electron keeps such a merge owed until the file reads (`holdsTextNow`, `:704-705`), and
+/// syncing alone does not drain it. A missing day file holds no text.
 /// An owed merge that needs none of them is carried as the core's. Runs before any write.
 pub(super) fn refuse_local_folds(
     source: &Connection,
@@ -122,19 +123,25 @@ pub(super) fn refuse_local_folds(
         .map(|doc| doc.doc_id.as_str())
         .collect();
     let mut foreign_ids = Vec::new();
+    let mut undrained_days = Vec::new();
     let mut day_files = Vec::new();
     for merge in &plan.state.journal_merges {
         let id = merge.foreign_id.as_str();
         let holder_text = match live_holder_day(source, vault_dir, merge)? {
-            Some((rel, Err(DayUnread::Unparsed))) => {
+            Some((rel, Err(DayUnread::Unparsed | DayUnread::Unreadable))) => {
                 day_files.push(rel);
                 continue;
             }
             Some((_, Ok(fields))) => fields.content.is_some_and(|text| !text.is_empty()),
-            Some((_, Err(DayUnread::Unread))) | None => false,
+            Some((_, Err(DayUnread::Missing))) | None => false,
         };
         if local.contains(id) || with_state.contains(id) || holder_text {
             foreign_ids.push(merge.foreign_id.clone());
+            if let Ok(rel) = crate::journal::day_path(vault_dir, &merge.date)
+                && !undrained_days.contains(&rel)
+            {
+                undrained_days.push(rel);
+            }
         }
     }
     if !day_files.is_empty() {
@@ -143,7 +150,10 @@ pub(super) fn refuse_local_folds(
     if foreign_ids.is_empty() {
         return Ok(());
     }
-    Err(ImportError::UndrainedJournalDay { foreign_ids })
+    Err(ImportError::UndrainedJournalDay {
+        foreign_ids,
+        day_files: undrained_days,
+    })
 }
 
 /// The live holder's day path and the read of its file.

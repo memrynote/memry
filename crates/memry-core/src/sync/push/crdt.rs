@@ -18,6 +18,7 @@ use base64::engine::general_purpose::STANDARD as BASE64;
 use serde_json::{Value as Json, json};
 
 use crate::api::errors::ApiError;
+use crate::crdt::Refusal;
 use crate::crdt::snapshot_cadence::SnapshotRequests;
 use crate::protocol::crdt_envelope::MAX_UPDATE_PAYLOAD_CHARS;
 use crate::protocol::envelope::EnvelopeError;
@@ -25,6 +26,7 @@ use crate::protocol::http::RetryPolicy;
 use crate::storage::nested_tx;
 use crate::sync::admission::CrdtAdmission;
 use crate::sync::crypto_batch::off_runtime;
+use crate::sync::driver::{Observers, TooLargeToPush};
 use crate::sync::hardening::body_state::{self, PushEvent};
 use crate::sync::outbox::{self, OutboxRow};
 
@@ -102,6 +104,24 @@ impl PushCoordinator {
         self
     }
 
+    /// Tells `observers` each item the wave parks or retires as too large to
+    /// sync ([`TooLargeToPush`]). Without them no one is told; the push is the
+    /// same either way.
+    pub fn with_observers(mut self, observers: Arc<Observers>) -> Self {
+        self.observers = Some(observers);
+        self
+    }
+
+    pub(super) async fn tell_too_large(&self, item_type: &str, item_id: &str) {
+        if let Some(observers) = &self.observers {
+            let item = TooLargeToPush {
+                item_type: item_type.to_owned(),
+                item_id: item_id.to_owned(),
+            };
+            observers.too_large(item).await;
+        }
+    }
+
     /// The documents the wave's next batch skips: those it already deferred,
     /// and every queued one while a `429` cooldown holds CRDT pushes, so the
     /// record rows behind them still go (`crdt-push-admission.ts`).
@@ -131,6 +151,7 @@ impl PushCoordinator {
             return Ok(BatchEnd::Deferred);
         }
         let attempts = rows.iter().map(|row| row.attempt_count).max().unwrap_or(0);
+        let item_type = rows.first().map(|row| row.item_type.clone());
         let mut updates: Vec<String> = Vec::with_capacity(rows.len());
         let mut sent: Vec<i64> = Vec::with_capacity(rows.len());
         let mut oversized = false;
@@ -169,7 +190,10 @@ impl PushCoordinator {
             return Ok(BatchEnd::Done);
         }
         if oversized {
-            return self.push_as_snapshot(doc_id, sent, attempts, report).await;
+            let item_type = item_type.unwrap_or_default();
+            return self
+                .push_as_snapshot(doc_id, &item_type, sent, attempts, report)
+                .await;
         }
 
         let request = self
@@ -255,6 +279,7 @@ impl PushCoordinator {
     async fn push_as_snapshot(
         &self,
         doc_id: &str,
+        item_type: &str,
         ids: Vec<i64>,
         attempts: i64,
         report: &mut PushReport,
@@ -288,6 +313,8 @@ impl PushCoordinator {
             SnapshotFallbackOutcome::Parked(reason) => (reason, outbox::PARKED_UNTIL_EDIT),
         };
         report.rejected += ids.len();
+        // `classify` parks `Refusal::TooLarge` under the refusal's own reason.
+        let too_large = reason == Refusal::TooLarge.reason();
         self.db
             .call(move |conn| {
                 let tx = nested_tx::begin(conn).map_err(storage_failed)?;
@@ -296,6 +323,9 @@ impl PushCoordinator {
                 tx.commit().map_err(storage_failed)
             })
             .await?;
+        if too_large {
+            self.tell_too_large(item_type, doc_id).await;
+        }
         Ok(BatchEnd::Deferred)
     }
 

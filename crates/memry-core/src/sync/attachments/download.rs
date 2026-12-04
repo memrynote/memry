@@ -2,12 +2,14 @@
 //! Electron's `downloadAttachment` (`apps/desktop/src/main/sync/attachments.ts:740-960`).
 //!
 //! The manifest's signature is checked before its key is unwrapped
-//! (`fetch_manifest`, §14.4.1). Each chunk is decrypted, checked against its
-//! plaintext hash, appended to the partial file and fsynced before the
-//! sidecar counts it ([`super::resume`]), so the file is never held in memory
-//! and an interrupted download resumes at its first missing chunk, across a
-//! restart. The destination appears only by renaming a partial whose whole-file
-//! checksum matched: a partial download never replaces a good local file.
+//! (`fetch_manifest`, §14.4.1), and a manifest naming another attachment is
+//! refused there before any chunk is requested (§14.7). Each chunk is
+//! decrypted, checked against its plaintext hash, appended to the partial file
+//! and fsynced before the sidecar counts it ([`super::resume`]), so the file
+//! is never held in memory and an interrupted download resumes at its first
+//! missing chunk, across a restart. The destination appears only by renaming a
+//! partial whose whole-file checksum matched: a partial download never
+//! replaces a good local file.
 //!
 //! A transport failure, a 429, a 5xx or a full disk keeps the partial; any
 //! other failure (a bad chunk, a 4xx) discards it so the next try starts clean.
@@ -20,6 +22,7 @@
 //! (a `Dir` target) or lands it again (a `Path` target).
 
 use std::fs::{self, File};
+use std::future::Future;
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::pin::pin;
@@ -30,7 +33,8 @@ use zeroize::Zeroizing;
 use super::presign::UrlWindow;
 use super::resume::{self, ResumePoint, ResumeState};
 use super::transfer::{AttachmentTransfer, TransferError, is_disk_full, now_ms};
-use crate::api::errors::ApiError;
+use super::upload::{OnProgress, Progress, TransferPhase, TransferProgress};
+use crate::api::errors::{ApiError, StorageError};
 use crate::protocol::attachment_manifest::{AttachmentChunkRef, AttachmentManifest};
 use crate::protocol::attachments::{
     AttachmentError, decode_chunk, fetch_chunk_presigned, fetch_chunk_proxied, fetch_manifest,
@@ -44,6 +48,18 @@ pub enum DownloadTarget {
     /// This directory, under the manifest's file name made safe
     /// (`attachments/<ownerId>/` for an inline image).
     Dir(PathBuf),
+}
+
+/// What a download's landing hook decided right before its bytes appear.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LandingDecision {
+    /// The bytes land.
+    Land,
+    /// The owner names another attachment now (`SupersededDownloadError`).
+    Superseded,
+    /// The destination holds a change made since the download was decided,
+    /// or one waiting to upload: it stays.
+    KeepLocal,
 }
 
 /// A download that landed.
@@ -80,6 +96,52 @@ impl AttachmentTransfer {
         attachment_id: &str,
         target: DownloadTarget,
     ) -> Result<Downloaded, TransferError> {
+        self.download_landing(
+            attachment_id,
+            target,
+            || async { Ok(LandingDecision::Land) },
+            None,
+        )
+        .await
+    }
+
+    /// [`Self::download_to_file`], asking `lands` once the bytes are verified
+    /// and right before they appear at the destination (Electron's
+    /// `beforeFileLands`, `attachments.ts:1020-1031`). Anything but
+    /// [`LandingDecision::Land`] discards them and fails [`TransferError::Superseded`]
+    /// or [`TransferError::LocalChangeKept`]; an error keeps the verified
+    /// partial, as a failed rename does.
+    ///
+    /// `on_progress` hears each chunk written, then the end (`downloadAttachment`'s
+    /// `emit`); a file already in place tells nothing.
+    pub async fn download_landing<F, Fut>(
+        &self,
+        attachment_id: &str,
+        target: DownloadTarget,
+        lands: F,
+        on_progress: Option<OnProgress>,
+    ) -> Result<Downloaded, TransferError>
+    where
+        F: FnOnce() -> Fut,
+        Fut: Future<Output = Result<LandingDecision, StorageError>>,
+    {
+        let progress = Progress::new(on_progress);
+        let downloaded = self.download(attachment_id, target, lands, &progress).await;
+        progress.end(&downloaded);
+        downloaded
+    }
+
+    async fn download<F, Fut>(
+        &self,
+        attachment_id: &str,
+        target: DownloadTarget,
+        lands: F,
+        progress: &Progress,
+    ) -> Result<Downloaded, TransferError>
+    where
+        F: FnOnce() -> Fut,
+        Fut: Future<Output = Result<LandingDecision, StorageError>>,
+    {
         let (manifest, file_key) = fetch_manifest(
             &self.http,
             &self.vault_id,
@@ -108,7 +170,7 @@ impl AttachmentTransfer {
 
         let (partial, state_path) = resume::partial_paths(&dest, attachment_id, self.sanitize);
         let landed = self
-            .land(&manifest, &file_key, &dest, &partial, &state_path)
+            .land(&manifest, &file_key, &dest, &partial, &state_path, progress)
             .await;
         let landing = match landed {
             Ok(landing) => landing,
@@ -123,6 +185,15 @@ impl AttachmentTransfer {
         if hex::encode(landing.whole.finalize()) != manifest.checksum {
             resume::discard(&partial, &state_path);
             return Err(AttachmentError::ChecksumMismatch.into());
+        }
+        let kept = match lands().await? {
+            LandingDecision::Land => None,
+            LandingDecision::Superseded => Some(TransferError::Superseded),
+            LandingDecision::KeepLocal => Some(TransferError::LocalChangeKept),
+        };
+        if let Some(kept) = kept {
+            resume::discard(&partial, &state_path);
+            return Err(kept);
         }
         fs::rename(&partial, &dest).map_err(io_error)?;
         let _ = fs::remove_file(&state_path);
@@ -166,6 +237,7 @@ impl AttachmentTransfer {
         dest: &Path,
         partial: &Path,
         state_path: &Path,
+        progress: &Progress,
     ) -> Result<Landing, TransferError> {
         let mut landing = blocking({
             let (dir, partial, state_path, manifest) = (
@@ -194,7 +266,16 @@ impl AttachmentTransfer {
             };
             let key = Zeroizing::new(file_key.to_vec());
             let chunk = chunk.clone();
+            let (chunks_completed, bytes_transferred) = (state.chunks_done, state.bytes_written);
             landing = blocking(move || append(landing, &framed, &key, &chunk, &state)).await?;
+            progress.tell(TransferProgress {
+                attachment_id: manifest.id.clone(),
+                phase: TransferPhase::Decrypting,
+                chunks_completed: u32::try_from(chunks_completed).unwrap_or(u32::MAX),
+                total_chunks: u32::try_from(chunks.len()).unwrap_or(u32::MAX),
+                bytes_transferred,
+                total_bytes: manifest.size,
+            });
         }
         Ok(landing)
     }

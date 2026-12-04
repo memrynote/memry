@@ -170,7 +170,7 @@ impl VoiceService {
             Ok((audio, ext)) => self.transcribe(&settings, audio, &ext, progress).await,
             Err(error) => Err(error),
         };
-        match outcome {
+        let error = match outcome {
             Ok(text) => {
                 tracing::info!(
                     scope = "Voice",
@@ -186,28 +186,39 @@ impl VoiceService {
                 {
                     Ok(()) => {
                         (self.notify)(&item_id);
-                        TranscriptionResult {
+                        return TranscriptionResult {
                             success: true,
                             transcription: Some(text),
                             error: None,
-                        }
+                        };
                     }
-                    Err(error) => TranscriptionResult::failed(error),
+                    // `transcribeAudio`'s catch (transcription.ts:368-372): a memo whose transcript
+                    // was not stored is marked failed, never left `processing`.
+                    Err(error) => {
+                        tracing::error!(
+                            scope = "Voice",
+                            item_id = %item_id,
+                            "the transcript of a voice memo was not stored: {error}"
+                        );
+                        error
+                    }
                 }
             }
             Err(error) => {
                 tracing::warn!(scope = "Voice", "a voice memo was not transcribed: {error}");
-                let (id, reason) = (item_id.clone(), error.clone());
-                match write(&inbox, move |inbox| inbox.fail_transcription(id, reason)).await {
-                    Ok(()) => (self.notify)(&item_id),
-                    Err(write_error) => tracing::error!(
-                        scope = "Voice",
-                        "the transcription failure was not stored: {write_error}"
-                    ),
-                }
-                TranscriptionResult::failed(error)
+                error
             }
+        };
+        let (id, reason) = (item_id.clone(), error.clone());
+        match write(&inbox, move |inbox| inbox.fail_transcription(id, reason)).await {
+            Ok(()) => (self.notify)(&item_id),
+            Err(write_error) => tracing::error!(
+                scope = "Voice",
+                item_id = %item_id,
+                "the transcription failure was not stored: {write_error}"
+            ),
         }
+        TranscriptionResult::failed(error)
     }
 
     /// `retryTranscription`: resets a voice memo to `pending` and transcribes it again.

@@ -348,7 +348,7 @@ fn scan_and_counts_skip_another_vector_key() {
 }
 
 #[test]
-fn a_vault_with_vectors_keeps_index_db_at_its_latest_version() {
+fn a_vault_with_vectors_keeps_index_db_at_its_schema_version() {
     let scratch = Scratch::new("vault");
     let data = open_data(&scratch.0.join("data.db")).expect("data.db");
     let index = open_index(&scratch.0.join("index.db")).expect("index.db");

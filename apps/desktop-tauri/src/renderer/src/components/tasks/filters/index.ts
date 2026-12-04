@@ -1,7 +1,6 @@
 export { FilterBar } from './filter-bar'
 export { FilterDropdown } from './filter-dropdown'
 export { SearchInput } from './search-input'
-export { PriorityFilter } from './priority-filter'
 export { GroupByDropdown } from './group-by-dropdown'
 export { FilterChip } from './filter-chip'
 export { ActiveFiltersBar } from './active-filters-bar'

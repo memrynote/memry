@@ -27,6 +27,7 @@ import {
   setupHookTestEnvironment,
   cleanupHookTestEnvironment
 } from '@tests/utils/hook-test-wrapper'
+import { commands, type InboxStatsView } from '../../../generated/bindings'
 
 // ============================================================================
 // Test Setup
@@ -187,9 +188,39 @@ describe('useInboxItem', () => {
   )
 
   it('should load a single inbox item', async () => {
-    const mockItem = createMockInboxItem({ id: 'item-1', title: 'Test Item' })
+    // `inbox_get` answers the command's view (ISO dates); the hook gets Electron's `InboxItem`.
+    const view = {
+      id: 'item-1',
+      type: 'note',
+      title: 'Test Item',
+      content: 'Test content',
+      createdAt: '2026-05-12T12:00:00.000Z',
+      modifiedAt: '2026-05-12T13:00:00.000Z',
+      filedAt: null,
+      filedTo: null,
+      filedAction: null,
+      snoozedUntil: null,
+      snoozeReason: null,
+      viewedAt: null,
+      archivedAt: null,
+      processingStatus: 'complete',
+      processingError: null,
+      metadata: null,
+      attachmentPath: null,
+      attachmentUrl: null,
+      thumbnailPath: null,
+      thumbnailUrl: null,
+      transcription: null,
+      transcriptionStatus: null,
+      sourceUrl: null,
+      sourceTitle: null,
+      captureSource: 'quick-capture',
+      tags: [],
+      isStale: false
+    }
+    const { archivedAt: _archivedAt, ...fields } = view
 
-    ;(window.api.inbox.get as ReturnType<typeof vi.fn>).mockResolvedValue(mockItem)
+    ;(window.api.inbox.get as ReturnType<typeof vi.fn>).mockResolvedValue(view)
 
     const { result } = renderHook(() => useInboxItem('item-1'), { wrapper })
 
@@ -197,7 +228,11 @@ describe('useInboxItem', () => {
       expect(result.current.isLoading).toBe(false)
     })
 
-    expect(result.current.item).toEqual(mockItem)
+    expect(result.current.item).toEqual({
+      ...fields,
+      createdAt: new Date('2026-05-12T12:00:00.000Z'),
+      modifiedAt: new Date('2026-05-12T13:00:00.000Z')
+    })
     expect(window.api.inbox.get).toHaveBeenCalledWith('item-1')
   })
 
@@ -228,6 +263,7 @@ describe('useInboxStats', () => {
     queryClient.clear()
     cleanupHookTestEnvironment()
     vi.clearAllMocks()
+    vi.restoreAllMocks()
   })
 
   const wrapper = ({ children }: { children: React.ReactNode }) => (
@@ -235,9 +271,23 @@ describe('useInboxStats', () => {
   )
 
   it('should load inbox stats', async () => {
-    const mockStats = { total: 10, unread: 5, stale: 2 }
+    const mockStats: InboxStatsView = {
+      totalItems: 10,
+      itemsByType: { link: 6, note: 4 },
+      staleCount: 2,
+      snoozedCount: 1,
+      processedToday: 3,
+      capturedToday: 4,
+      avgTimeToProcess: 15,
+      capturedThisWeek: 8,
+      processedThisWeek: 5,
+      captureProcessRatio: 1.6,
+      ageDistribution: { fresh: 5, aging: 3, stale: 2 },
+      oldestItemDays: 12,
+      currentStreak: 2
+    }
 
-    ;(window.api.inbox.getStats as ReturnType<typeof vi.fn>).mockResolvedValue(mockStats)
+    vi.spyOn(commands, 'inboxGetStats').mockResolvedValue(mockStats)
 
     const { result } = renderHook(() => useInboxStats(), { wrapper })
 

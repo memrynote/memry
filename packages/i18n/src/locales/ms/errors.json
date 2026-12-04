@@ -26,7 +26,11 @@
     "journalChangeUnrecorded": "Perubahan jurnal tidak dapat disediakan, jadi tiada hari jurnal dialihkan dan tetapan tersimpan anda dikekalkan. Cuba lagi.",
     "settingsUnreadable": "Folder tidak boleh dialihkan selagi fail tetapan bilik kebal (.memry/config.json) tidak boleh dibaca. Betulkan fail itu, kemudian cuba lagi.",
     "settingsUnreadableDelete": "Folder tidak boleh dipadamkan selagi fail tetapan bilik kebal (.memry/config.json) tidak boleh dibaca. Betulkan fail itu, kemudian cuba lagi.",
-    "settingsUnreadableJournalDay": "Hari jurnal tidak boleh dicipta selagi fail tetapan bilik kebal (.memry/config.json) tidak boleh dibaca. Betulkan fail itu, kemudian cuba lagi."
+    "settingsUnreadableJournalDay": "Hari jurnal tidak boleh dicipta selagi fail tetapan bilik kebal (.memry/config.json) tidak boleh dibaca. Betulkan fail itu, kemudian cuba lagi.",
+    "electronNotImported": "Peti besi ini mengandungi data daripada apl MemryNote sebelumnya yang belum dialihkan, jadi ia tidak boleh dibuka di sini. Mulakan MemryNote pada komputer tempat anda menggunakan apl sebelumnya supaya ia mengalihkan peti besi, kemudian salin atau segerakkan folder itu ke sini dan buka semula. Jika peti besi ini disegerakkan dengan akaun anda, anda boleh memilih Buka daripada Memrynote Sync.",
+    "electronNotMoved": "Peti besi ini mengandungi data daripada apl MemryNote sebelumnya yang belum dialihkan, jadi ia tidak boleh dibuka di sini. Alihkannya sekarang untuk membukanya dalam apl ini.",
+    "electronReimportUnavailable": "Peti besi ini tidak boleh diimport semula: ia sudah mempunyai nota, atau foldernya tidak lagi mengandungi data daripada apl MemryNote sebelumnya. Tiada apa-apa yang diubah.",
+    "electronReimportHeld": "Peti besi ini sudah mempunyai data dalam apl ini, jadi ia tidak boleh diimport semula dari folder ini: mengimport semula akan menyembunyikan data itu. Fail dan data anda kekal seperti sedia ada."
   },
   "note": {
     "notFound": "Nota ini tidak ditemui. Ia mungkin telah dipadamkan.",
@@ -46,6 +50,8 @@
     "appendBlocksFailed": "Gagal mengalihkan blok ke nota itu",
     "appendIntoCaseTwin": "Nota itu berkongsi failnya dengan nota yang namanya hanya berbeza pada huruf besar dan kecil. Namakan semula salah satu daripadanya, kemudian alihkan blok sekali lagi.",
     "appendIntoBinary": "Blok hanya boleh dialihkan ke nota, bukan ke fail imej, PDF, audio atau video.",
+    "appendToJournalFailed": "Gagal mengalihkan blok ke hari jurnal itu",
+    "appendToSameJournalDay": "Blok sudah berada pada hari ini.",
     "caseTwinMoveRefused": "Nota ini berkongsi failnya dengan nota yang namanya hanya berbeza dari segi huruf besar dan kecil, jadi nota ini tidak boleh dipindahkan dengan cara ini. Namakan semula atau pindahkan nota yang satu lagi, atau padamkan salinan yang anda tidak perlukan.",
     "exportPdfFailed": "Gagal mengeksport PDF",
     "exportHtmlFailed": "Gagal mengeksport HTML",
@@ -392,7 +398,8 @@
     "createFailed": "Gagal membuat templat",
     "updateFailed": "Gagal mengemas kini templat",
     "deleteFailed": "Gagal memadamkan templat",
-    "duplicateFailed": "Gagal membuat pendua templat"
+    "duplicateFailed": "Gagal membuat pendua templat",
+    "nameTaken": "Templat bernama “{name}” sudah wujud. Pilih nama lain."
   },
   "customIcon": {
     "unreadableImage": "Imej itu tidak dapat dibaca. Cuba fail PNG, JPG, GIF, WEBP atau SVG.",

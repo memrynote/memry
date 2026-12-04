@@ -209,7 +209,11 @@
     "daysOverdue": "{count, plural, one {# napja lejárt} other {# napja lejárt}}",
     "daysLate": "{count, plural, one {# napos késés} other {# napos késés}}",
     "inDays": "{count, plural, one {# nap múlva} other {# nap múlva}}",
-    "inWeeks": "{count, plural, one {# hét múlva} other {# hét múlva}}"
+    "inWeeks": "{count, plural, one {# hét múlva} other {# hét múlva}}",
+    "now": "most",
+    "minutesShort": "{count} p",
+    "hoursShort": "{count} ó",
+    "daysShort": "{count} n"
   },
   "recurrence": {
     "everyNDays": "{count, plural, one {Minden nap} other {# naponta}}",
@@ -923,6 +927,7 @@
         "openFolderDesc": "Használjon egy mappát, amelyben már Markdown-fájlokat tárol.",
         "openFromSync": "Megnyitás innen: Memrynote Sync",
         "openFromSyncDesc": "Jelentkezzen be, és töltsön le egy széfet a fiókjából.",
+        "moveVaultNow": "Széf áthelyezése most",
         "back": "Vissza",
         "createTitle": "Új széf létrehozása",
         "createSubtitle": "A széf egy Markdown-fájlokat tartalmazó mappa. Később áthelyezheti.",
@@ -1698,7 +1703,11 @@
     "movesWaitHint": "A Memry bezárult, miközben ezeket a jegyzeteket áthelyezte vagy átnevezte, és nem tudta befejezni. Addig nem lehet őket áthelyezni vagy átnevezni. A Memry a tároló következő megnyitásakor újra megpróbálja.",
     "journalDaysRenamed": "Néhány naplóbejegyzés neve már nem dátum",
     "journalDaysRenamedHint": "Ezeket a naplóbejegyzéseket a Memryn kívül nevezték át, miközben a mappájuk a naplómappa beállítására várt, így a nevük már nem dátum. Naplóbejegyzések maradnak, amíg vissza nem nevezed őket. Ha jegyzetté alakítasz egyet, a naplóbejegyzése minden eszközödről törlődik, a szövege pedig jegyzetként megmarad. A címkéi nem maradnak meg.",
-    "turnIntoNotes": "Átalakítás jegyzetekké"
+    "turnIntoNotes": "Átalakítás jegyzetekké",
+    "electronNotImported": "Az előző MemryNote-alkalmazásból származó jegyzeteid még nincsenek itt",
+    "electronNotImportedHint": "Ez a mappa az előző MemryNote-alkalmazás olyan adatait tartalmazza, amelyeket a Memry nem helyezett át, ezért a fájljai még nem jegyzetek. Importáld újra, hogy visszakapd a jegyzeteidet. A fájljaid változatlanok maradnak.",
+    "electronReimport": "Újraimportálás ebből a mappából",
+    "electronReimported": "A jegyzetek újraimportálva ebből a mappából"
   },
   "iosBeta": {
     "badge": "Új · TestFlight",

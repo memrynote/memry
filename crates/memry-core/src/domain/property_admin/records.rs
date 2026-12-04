@@ -13,6 +13,7 @@ use serde_json::{Value, json};
 use super::learned;
 use super::mirror::{self, Edit, Snapshot, Written};
 use super::{DEFINITION_TYPES, ITEM_TYPE, refuse};
+use crate::api::auth::LocalDevice;
 use crate::api::errors::{AuthError, StorageError};
 use crate::api::tasks::Tasks;
 use crate::domain::notes::{edit, failed, iso, object, require_payload, tombstone_local};
@@ -203,6 +204,14 @@ impl DefinitionRecords {
             db: tasks.db,
             device_id: tasks.device_id,
         })
+    }
+
+    /// [`Self::over`] under `device`, the public half of a device key (#3552).
+    pub(crate) fn for_device(db: Db, device: &LocalDevice) -> Self {
+        Self {
+            db,
+            device_id: device.device_id().to_owned(),
+        }
     }
 
     pub fn list(&self) -> Result<Vec<StoredDefinition>, StorageError> {

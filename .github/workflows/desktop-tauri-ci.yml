@@ -13,6 +13,8 @@ on:
       - feat/tauri-v2
     paths:
       - 'apps/desktop-tauri/**'
+      # The e2e parity ledger (Static checks) reads the Electron specs.
+      - 'apps/desktop/tests/e2e/**'
       - 'crates/**'
       - 'packages/**'
       - 'pnpm-lock.yaml'
@@ -31,6 +33,10 @@ on:
       - 'scripts/check-renderer-no-sync-host*.mjs'
       - 'scripts/release/**'
       - 'scripts/rehearsal/**'
+      - 'scripts/perf/**'
+      - 'scripts/cutover/**'
+      - 'scripts/launch-bench.mjs'
+      - 'perf/**'
   # The merge queue (feat/tauri-v2) runs the full matrix on the merge-group commit; `paths` do not apply.
   merge_group:
   workflow_dispatch:
@@ -99,6 +105,9 @@ jobs:
       e2e_build_windows: ${{ steps.matrix.outputs.e2e_build_windows }}
       e2e_windows: ${{ steps.matrix.outputs.e2e_windows }}
       e2e_windows_any: ${{ steps.matrix.outputs.e2e_windows_any }}
+      e2e_build_macos: ${{ steps.matrix.outputs.e2e_build_macos }}
+      e2e_macos: ${{ steps.matrix.outputs.e2e_macos }}
+      e2e_macos_any: ${{ steps.matrix.outputs.e2e_macos_any }}
       paths: ${{ steps.paths.outputs.changed }}
     steps:
       # The CI definitions and the Rust sources, whose `#[cfg(<os>)] mod` declarations tell the tier
@@ -148,6 +157,9 @@ jobs:
             echo "e2e_build_windows=$(jq -c .e2e_build_windows <<<"$split")"
             echo "e2e_windows=$(jq -c .e2e_windows <<<"$split")"
             echo "e2e_windows_any=$(jq -c .e2e_windows_any <<<"$split")"
+            echo "e2e_build_macos=$(jq -c .e2e_build_macos <<<"$split")"
+            echo "e2e_macos=$(jq -c .e2e_macos <<<"$split")"
+            echo "e2e_macos_any=$(jq -c .e2e_macos_any <<<"$split")"
           } >> "$GITHUB_OUTPUT"
           echo "Build matrix: $matrix"
 
@@ -158,7 +170,7 @@ jobs:
         uses: ./.github/actions/paths-changed
         with:
           token: ${{ github.token }}
-          include: '^(apps/desktop-tauri/|crates/|packages/|pnpm-lock\.yaml$|oxlint\.config\.mts$|turbo\.json$|\.github/workflows/desktop-tauri-ci\.yml$|\.github/actions/(apt-install|ci-tier|free-disk|libsodium-dist|ort-static|paths-changed|sccache|setup-pnpm|tesseract-sources)/|scripts/check-renderer-no-sync-host(\.test)?\.mjs$|scripts/(release|rehearsal)/)'
+          include: '^(apps/desktop-tauri/|apps/desktop/tests/e2e/|crates/|packages/|pnpm-lock\.yaml$|oxlint\.config\.mts$|turbo\.json$|\.github/workflows/desktop-tauri-ci\.yml$|\.github/actions/(apt-install|ci-tier|free-disk|libsodium-dist|ort-static|paths-changed|sccache|setup-pnpm|tesseract-sources)/|scripts/check-renderer-no-sync-host(\.test)?\.mjs$|scripts/(release|rehearsal|perf|cutover)/|scripts/launch-bench\.mjs$|perf/)'
 
   static:
     name: Static checks
@@ -273,6 +285,15 @@ jobs:
       - name: Format
         run: pnpm format:check
 
+      # The i18n check scans the Tauri renderer and shell, crates/memry-desktop and the shared packages
+      # besides the Electron app (DEFAULT_SCAN_PATHS in apps/desktop/scripts/i18n/scan-source.mjs).
+      # Desktop CI runs it only for an Electron diff (tier `electron`), so a Tauri-only diff that
+      # dropped a key's last caller merged and left feat/tauri-v2 red (#6707).
+      - name: Check desktop i18n
+        run: |
+          node apps/desktop/scripts/i18n/check.mjs --max-todo 0
+          node --test apps/desktop/scripts/i18n/check.test.mjs
+
       # The certificate pins live in the Rust transport; a webview request to a memry host skips them.
       - name: Renderer makes no memry-host request
         run: |
@@ -281,9 +302,16 @@ jobs:
 
       # The Tauri pack and rehearsal scripts (vpk-args, pe-imports, the WebView2 pin, the bridge
       # feeds) have no other CI run: desktop-ci's "Test repo scripts" globs only scripts/*.test.mjs,
-      # so a pack check could lose its test unnoticed.
-      - name: Release and rehearsal script tests
-        run: node --test scripts/release/*.test.mjs scripts/rehearsal/*.test.mjs
+      # so a pack check could lose its test unnoticed. The perf budget gate (#3558) reads the
+      # launch-bench report, so its tests run here too.
+      - name: Release, rehearsal, perf and cutover script tests
+        run: node --test scripts/release/*.test.mjs scripts/rehearsal/*.test.mjs scripts/perf/*.test.mjs scripts/cutover/*.test.mjs
+
+      # apps/desktop-tauri/e2e/PARITY.md maps every Electron e2e spec to its Tauri port, `pending` or
+      # `dropped` (Step 43, #3560). A new or removed Electron spec fails here until `--write` updates
+      # the file; a port of a `pending` row is reported and passes, so port PRs need not edit it.
+      - name: E2E parity ledger matches both suites
+        run: node scripts/cutover/check-e2e-parity.mjs
 
   # The 1069 jsdom test files took 17 minutes in one vitest run on a 4-vCPU runner, the longest job
   # of the fast tier once Rust CI went Linux-only. Three shards keep each under the Linux e2e build.
@@ -312,9 +340,10 @@ jobs:
 
       # Only the Tauri app and the workspace packages it depends on: this job never runs the
       # Electron app, the extension or the sites, and their dependencies were a quarter of the
-      # install (Windows ARM spent 6.5 minutes installing).
+      # install (Windows ARM spent 6.5 minutes installing). `@memry/article-extract` is outside the
+      # app's closure; its tests run in the `shared` Vitest project and import its dependencies.
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile --ignore-scripts --filter "@memry/desktop-tauri..."
+        run: pnpm install --frozen-lockfile --ignore-scripts --filter "@memry/desktop-tauri..." --filter "@memry/article-extract"
 
       - name: Test (shard ${{ matrix.shard }}/3)
         run: pnpm --filter @memry/desktop-tauri test --shard=${{ matrix.shard }}/3
@@ -333,18 +362,19 @@ jobs:
   # break them), and only when the diff can change app behavior. Full: every leg the plan job lists
   # (no Apple Silicon in the merge queue, no Intel except on main and dispatch).
   # Entries that name an existing `platform` add their keys to that platform's legs. Each leg
-  # builds and then tests on its own runner, so a platform waits only for itself and a macOS
-  # platform takes one runner slot per variant: `Build debug` also runs the launch smoke and the
-  # no-driver smoke, `Build e2e` also runs the E2E specs. linux-arm64 builds the artifacts the
-  # arm64 Ubuntu VM runs (tart; the vm-repro skill downloads its e2e one); it has no smoke or
-  # specs. macos-x64 has no e2e leg: nothing downloads it. The sharded e2e platforms (linux-x64,
-  # windows-x64) build in e2e-build instead, with these steps, and run their specs in the e2e job.
+  # builds and then tests on its own runner, so a platform waits only for itself: `Build debug`
+  # also runs the launch smoke and the no-driver smoke, `Build e2e` (windows-arm64) also runs the
+  # E2E specs. linux-arm64 builds the artifacts the arm64 Ubuntu VM runs (tart; the vm-repro skill
+  # downloads its e2e one); it has no smoke or specs. macos-x64 has no e2e leg: nothing downloads
+  # it. The sharded e2e platforms (linux-x64, windows-x64, macos-arm64) build in e2e-build-<os>
+  # instead, with these steps, and run their specs in the e2e-<os> job.
   build:
     name: Build ${{ matrix.variant }} (${{ matrix.platform }})
     needs: plan
     if: ${{ !cancelled() && needs.plan.outputs.post_merge != 'covered' && needs.plan.outputs.e2e_only != 'true' && (needs.plan.outputs.paths == 'true' || needs.plan.result == 'failure') && (needs.plan.result == 'failure' || needs.plan.outputs.full == 'true' || needs.plan.outputs.tauri == 'true') }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 90
+    # windows-arm64 e2e builds and runs every spec serially; run 47232880456 attempt 1 hit 90 after all specs passed. Sharding it is the real fix.
+    timeout-minutes: ${{ (matrix.platform == 'windows-arm64' && matrix.variant == 'e2e') && 110 || 90 }}
     permissions:
       contents: read
       actions: read
@@ -533,7 +563,7 @@ jobs:
           path: ${{ steps.stage.outputs.dir || steps.binary.outputs.path }}
           retention-days: 14
 
-      # The spec steps below run in a build leg without `shards` (macos-arm64, windows-arm64) and in
+      # The spec steps below run in a build leg without `shards` (windows-arm64) and in
       # each e2e leg; e2e-build-* (these steps with `shards` and no `shard`/`multi`) only builds and uploads.
       - &harness-tests
         name: Harness unit tests
@@ -714,6 +744,40 @@ jobs:
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.e2e_windows) }}
+    defaults:
+      run:
+        shell: bash
+    steps: *e2e-steps
+
+  # macOS shards since its 171 specs took 75-77 min in one job with 2 apps on the 3-vCPU runner and
+  # ran past the 90-min limit with the ~11-min build (run 46405473795).
+  e2e-build-macos:
+    name: Build e2e (${{ matrix.platform }})
+    needs: plan
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.post_merge != 'covered' && needs.plan.outputs.paths == 'true' && (needs.plan.outputs.full == 'true' || needs.plan.outputs.tauri == 'true') && needs.plan.outputs.e2e_macos_any == 'true' }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.e2e_build_macos) }}
+    env: *build-env
+    defaults:
+      run:
+        shell: bash
+    steps: *build-steps
+
+  e2e-macos:
+    name: E2E ${{ matrix.multi && 'multi' || format('specs {0}/{1}', matrix.shard, matrix.shards) }} (${{ matrix.platform }})
+    needs: [plan, e2e-build-macos]
+    if: ${{ !cancelled() && needs.e2e-build-macos.result == 'success' }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.e2e_macos) }}
     defaults:
       run:
         shell: bash
@@ -901,6 +965,7 @@ jobs:
           e2e/specs/notes/semantic-search.e2e.ts|the similar notes list shows a note on the same topic
           e2e/specs/notes/semantic-search.e2e.ts|a failed model download backs off before the next load
           e2e/specs/voice-capture.e2e.ts|the local model transcribes the recording
+          e2e/specs/voice-capture.e2e.ts|a voice memo lands in the inbox and is transcribed
           EOF
           exit "$failed"
 
@@ -933,6 +998,8 @@ jobs:
         e2e-linux,
         e2e-build-windows,
         e2e-windows,
+        e2e-build-macos,
+        e2e-macos,
         e2e-models
       ]
     # Skipped (not red) in noop runs: the merge queue is the authoritative gate.
@@ -956,6 +1023,8 @@ jobs:
           E2E_LINUX_RESULT: ${{ needs.e2e-linux.result }}
           E2E_BUILD_WINDOWS_RESULT: ${{ needs.e2e-build-windows.result }}
           E2E_WINDOWS_RESULT: ${{ needs.e2e-windows.result }}
+          E2E_BUILD_MACOS_RESULT: ${{ needs.e2e-build-macos.result }}
+          E2E_MACOS_RESULT: ${{ needs.e2e-macos.result }}
         run: |
           echo "needed job results: $RESULTS"
           # A skipped detection job (a noop `labeled` or `opened` run) must not read as a pass.
@@ -963,6 +1032,7 @@ jobs:
           case " $RESULTS " in *" failure "*|*" cancelled "*) exit 1 ;; esac
           bash .github/actions/ci-tier/e2e-gate.sh "$E2E_BUILD_LINUX_RESULT" "$E2E_LINUX_RESULT"
           bash .github/actions/ci-tier/e2e-gate.sh "$E2E_BUILD_WINDOWS_RESULT" "$E2E_WINDOWS_RESULT"
+          bash .github/actions/ci-tier/e2e-gate.sh "$E2E_BUILD_MACOS_RESULT" "$E2E_MACOS_RESULT"
 
   # A failed scheduled run opens (or comments on) one issue: nothing else reads its result. Write access
   # to issues only, and no checkout, so nothing from the repo runs with it.

@@ -182,6 +182,8 @@ impl NoteIdentity for Recorder {
                     body: new.candidate.file.expect("read").split().body,
                     created_ms: new.candidate.modified_ms,
                     modified_ms: new.candidate.modified_ms,
+                    properties: None,
+                    aliases: None,
                     electron_db_beside: false,
                 },
                 id: new.id,
@@ -548,6 +550,7 @@ mod embeds;
 mod emptied;
 mod facts;
 mod flood;
+mod folder_facts;
 mod hash_rule;
 mod lane;
 mod large_class;

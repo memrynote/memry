@@ -1,8 +1,8 @@
 //! The notes a pull changed whose file has not taken the pull yet (table `note_pulled_marks`,
 //! migration 46): the desktop write-back's pulled place and frontmatter (#5309) survive a quit
 //! between the pull and the note's pass. The sync observer records a mark ([`mark_pulled`]);
-//! the pass reads it ([`pulled_mark`]), and deletes it once done ([`settle_pulled`]) unless a
-//! pull came in meanwhile. A failed move counts ([`fail_pulled`]); the write-back's limit of
+//! the pass reads it ([`pulled_mark`]), and deletes it once done, or once it finds no file to
+//! place ([`settle_pulled`]), unless a pull came in meanwhile. A failed move counts ([`fail_pulled`]); the write-back's limit of
 //! tries parks the mark, which the next pull resets.
 
 use rusqlite::{Connection, OptionalExtension, params};
@@ -13,6 +13,14 @@ fn failed(error: rusqlite::Error) -> StorageError {
     StorageError::Failed {
         what: error.to_string(),
     }
+}
+
+/// The live note or journal day `id` (a parameter or a column).
+fn live(id: &str) -> String {
+    format!(
+        "SELECT 1 FROM notes WHERE id = {id} AND deleted_at IS NULL
+         UNION ALL SELECT 1 FROM journal_entries WHERE id = {id} AND deleted_at IS NULL"
+    )
 }
 
 /// A pulled change the note's file has not taken.
@@ -28,15 +36,28 @@ pub struct PulledMark {
 }
 
 /// Marks `note_id` pulled. A later pull keeps the first one's title (the file still carries
-/// it) and resets the failed tries: the new pull is tried afresh.
+/// it) and resets the failed tries: the new pull is tried afresh. A note the pull left deleted
+/// has no file to place: its mark goes, so a note that never had a row here leaves none behind.
 pub fn mark_pulled(
     conn: &Connection,
     note_id: &str,
     title_before: Option<&str>,
 ) -> Result<(), StorageError> {
     conn.execute(
-        "INSERT INTO note_pulled_marks (note_id, title_before) VALUES (?1, ?2)
-         ON CONFLICT(note_id) DO UPDATE SET pulls = pulls + 1, failed = 0",
+        &format!(
+            "DELETE FROM note_pulled_marks WHERE note_id = ?1 AND NOT EXISTS ({})",
+            live("?1")
+        ),
+        params![note_id],
+    )
+    .map_err(failed)?;
+    conn.execute(
+        &format!(
+            "INSERT INTO note_pulled_marks (note_id, title_before) SELECT ?1, ?2
+              WHERE EXISTS ({})
+             ON CONFLICT(note_id) DO UPDATE SET pulls = pulls + 1, failed = 0",
+            live("?1")
+        ),
         params![note_id, title_before],
     )
     .map(|_| ())
@@ -85,8 +106,7 @@ pub fn fail_pulled(
     .map_err(failed)
 }
 
-/// Drops the mark whatever it holds: the note has no file to place, or its first file took the
-/// record's place.
+/// Drops the mark whatever it holds: the note's row went, and its file state with it.
 pub fn forget_pulled(conn: &Connection, note_id: &str) -> Result<(), StorageError> {
     conn.execute(
         "DELETE FROM note_pulled_marks WHERE note_id = ?1",
@@ -96,16 +116,16 @@ pub fn forget_pulled(conn: &Connection, note_id: &str) -> Result<(), StorageErro
     .map_err(failed)
 }
 
-/// Every live note with a mark that failed fewer than `tries` passes, in id order: the open
-/// reconcile schedules their passes.
+/// Every live note or journal day with a mark that failed fewer than `tries` passes, in id
+/// order: the open reconcile schedules their passes.
 pub fn pulled_notes(conn: &Connection, tries: u32) -> Result<Vec<String>, StorageError> {
     let mut statement = conn
-        .prepare(
+        .prepare(&format!(
             "SELECT m.note_id FROM note_pulled_marks m
-               JOIN notes ON notes.id = m.note_id AND notes.deleted_at IS NULL
-              WHERE m.failed < ?1
+              WHERE m.failed < ?1 AND EXISTS ({})
               ORDER BY m.note_id",
-        )
+            live("m.note_id")
+        ))
         .map_err(failed)?;
     statement
         .query_map(params![tries], |row| row.get(0))

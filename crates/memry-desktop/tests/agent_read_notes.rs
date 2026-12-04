@@ -5,7 +5,7 @@
 use std::sync::Arc;
 
 use memry_core::crdt::body_edit::BlockEdit;
-use memry_core::domain::file_text::{ExtractedTextMethod, OWN_FILE, TextSource};
+use memry_core::domain::file_text::{ExtractedTextMethod, FileTextOwner, OWN_FILE, TextSource};
 use memry_core::domain::journal_ops::reads::DayHeld;
 use memry_core::domain::note_files::NoteFileStat;
 use memry_core::domain::search::LinkChanges;
@@ -55,13 +55,18 @@ pub(crate) fn app() -> App {
 
 impl App {
     pub(crate) async fn reply(&self, tool: &str, args: Value) -> (bool, Value) {
+        let (refused, text) = self.reply_text(tool, args).await;
+        (refused, serde_json::from_str(&text).unwrap())
+    }
+
+    /// The reply's JSON text part as the agent reads it.
+    pub(crate) async fn reply_text(&self, tool: &str, args: Value) -> (bool, String) {
         let result = self
             .registry
             .call(tool, args.as_object().cloned(), &CallContext::default())
             .await;
         let value = serde_json::to_value(&result).unwrap();
-        let text: Value =
-            serde_json::from_str(value["content"][0]["text"].as_str().unwrap()).unwrap();
+        let text = value["content"][0]["text"].as_str().unwrap().to_owned();
         (result.is_error == Some(true), text)
     }
 
@@ -297,12 +302,15 @@ impl App {
 
     fn save_text(&self, note_id: &str, source: &str, part: u32, text: &str) {
         let open = self.e.session.current().unwrap();
-        let of = TextSource {
-            note_id: note_id.to_owned(),
-            source: source.to_owned(),
-        };
+        let of = TextSource::new(FileTextOwner::note(note_id), source);
         open.search
-            .save_extracted_part(of, part, ExtractedTextMethod::PdfText, text.to_owned())
+            .save_extracted_text_part(
+                of.owner.clone(),
+                of.source.clone(),
+                part,
+                ExtractedTextMethod::PdfText,
+                text.to_owned(),
+            )
             .unwrap();
     }
 }

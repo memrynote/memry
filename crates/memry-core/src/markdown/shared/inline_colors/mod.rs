@@ -9,6 +9,7 @@
 //! ([`mask_inline_color_spans`]), then the tokens are found in the parsed
 //! inline runs and replaced by styles ([`apply_inline_color_tokens`]).
 
+mod mask;
 mod parse;
 mod serialize;
 
@@ -16,10 +17,8 @@ use std::sync::LazyLock;
 
 use serde_json::{Map, Value as Json};
 
-pub use parse::{
-    MaskedColorSpan, MaskedColorText, apply_inline_color_tokens, mask_inline_color_spans,
-    strip_inline_style_span_tags,
-};
+pub use mask::{MaskedColorSpan, MaskedColorText, mask_inline_color_spans};
+pub use parse::{apply_inline_color_tokens, strip_inline_style_span_tags};
 pub use serialize::{extract_inline_color_runs, restore_inline_color_tokens};
 
 use super::block_colors::js_value::{is_object, prop};

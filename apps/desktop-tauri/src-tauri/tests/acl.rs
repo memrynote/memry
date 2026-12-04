@@ -1,7 +1,7 @@
 //! The app-command ACL: the permissions in `permissions/` name exactly the registered commands,
 //! and Tauri's own IPC check, on the ACL that `tauri-build` resolves from this crate's
-//! capabilities, lets the main window call every command, the sticky and edge tab windows exactly
-//! their own commands, and refuses every other window.
+//! capabilities, lets the main window call every command, the sticky, edge tab and quick capture
+//! windows exactly their own commands, and refuses every other window.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -147,10 +147,13 @@ fn every_permission_names_a_registered_command() {
 }
 
 #[test]
-fn only_main_sticky_and_e2e_builds_get_capabilities_with_app_commands() {
+fn only_main_sticky_quick_capture_and_e2e_builds_get_capabilities_with_app_commands() {
     let set = |names: &[&str]| names.iter().map(|name| (*name).to_owned()).collect();
     let enabled = strings(&read_json("tauri.conf.json")["app"]["security"]["capabilities"]);
-    assert_eq!(enabled, set(&["main", "sticky", "sticky-tab"]));
+    assert_eq!(
+        enabled,
+        set(&["main", "sticky", "sticky-tab", "quick-capture"])
+    );
     let main = read_json("capabilities/main.json");
     assert_eq!(strings(&main["windows"]), set(&["main"]));
     assert!(strings(&main["permissions"]).contains("app-all"));
@@ -174,6 +177,18 @@ fn only_main_sticky_and_e2e_builds_get_capabilities_with_app_commands() {
         set(&["core:default", "boot", "sticky-tab"])
     );
     assert_eq!(permissions()["sticky-tab"], set(&STICKY_TAB));
+    let quick = read_json("capabilities/quick-capture.json");
+    assert_eq!(strings(&quick["windows"]), set(&["quick-capture"]));
+    assert_eq!(
+        strings(&quick["permissions"]),
+        set(&[
+            "core:default",
+            "core:window:allow-start-dragging",
+            "boot",
+            "quick-capture"
+        ])
+    );
+    assert_eq!(permissions()["quick-capture"], set(&QUICK_CAPTURE));
 
     let e2e = read_json("tauri.e2e.conf.json");
     let granted: BTreeSet<String> = e2e["app"]["security"]["capabilities"]
@@ -261,8 +276,25 @@ const STICKY_TAB: [&str; 5] = [
     "sticky_unfold",
 ];
 
+/// The `quick-capture` permission: what the quick capture renderer calls besides `boot`.
+const QUICK_CAPTURE: [&str; 13] = [
+    "inbox_capture_image",
+    "inbox_capture_link",
+    "inbox_capture_text",
+    "inbox_capture_voice",
+    "inbox_preview_link",
+    "quick_capture_open_settings",
+    "quick_capture_resize",
+    "settings_get_ai",
+    "settings_get_path",
+    "settings_get_voice_recording_readiness",
+    "settings_open_os_microphone_settings",
+    "shell_clipboard_read_text",
+    "window_close",
+];
+
 /// Labels no capability names in either config.
-const NO_CAPABILITY: [&str; 4] = ["preboot", "pdf-print-1", "quick-capture", "unknown"];
+const NO_CAPABILITY: [&str; 3] = ["preboot", "pdf-print-1", "unknown"];
 
 /// Each window label with the commands it must reach and the commands it must be refused.
 fn table(e2e: bool) -> Vec<(&'static str, Vec<String>, Vec<String>)> {
@@ -292,6 +324,17 @@ fn table(e2e: bool) -> Vec<(&'static str, Vec<String>, Vec<String>)> {
         .filter(|command| !tab.contains(*command))
         .cloned()
         .collect();
+    // The quick capture window reaches exactly `boot` + `quick-capture`.
+    let quick: BTreeSet<String> = names(&BOOT)
+        .into_iter()
+        .chain(names(&QUICK_CAPTURE))
+        .collect();
+    let quick_reaches: Vec<String> = quick.iter().cloned().collect();
+    let quick_refused: Vec<String> = app_all
+        .iter()
+        .filter(|command| !quick.contains(*command))
+        .cloned()
+        .collect();
     let mut rows = if e2e {
         let everything = [app_all, e2e_all.clone()].concat();
         vec![
@@ -306,7 +349,17 @@ fn table(e2e: bool) -> Vec<(&'static str, Vec<String>, Vec<String>)> {
                 sticky_refused,
             ),
             // `tauri.e2e.conf.json` gives the tab window the e2e capability, as it does the sticky.
-            ("sticky-tab", [tab_reaches, e2e_all].concat(), tab_refused),
+            (
+                "sticky-tab",
+                [tab_reaches, e2e_all.clone()].concat(),
+                tab_refused,
+            ),
+            // The e2e capability names the quick capture window too, so a spec can drive it.
+            (
+                "quick-capture",
+                [quick_reaches, e2e_all].concat(),
+                quick_refused,
+            ),
         ]
     } else {
         vec![
@@ -326,6 +379,11 @@ fn table(e2e: bool) -> Vec<(&'static str, Vec<String>, Vec<String>)> {
                 "sticky-tab",
                 tab_reaches,
                 [tab_refused, names(&["e2e_app_info"])].concat(),
+            ),
+            (
+                "quick-capture",
+                quick_reaches,
+                [quick_refused, names(&["e2e_app_info"])].concat(),
             ),
         ]
     };

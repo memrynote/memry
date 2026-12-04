@@ -351,6 +351,30 @@ async fn a_known_device_signs_back_in_without_the_phrase_and_records_its_server_
 }
 
 #[tokio::test]
+async fn the_readwise_claim_names_this_device_by_the_name_it_registered_with() {
+    let f = fixture(Keychain::holding_keys(Some(MASTER)));
+    assert_eq!(
+        f.service.device_name(),
+        None,
+        "no registered device, no name"
+    );
+    f.answer_recovery_info(MASTER);
+    f.answer_registration("server-device-1");
+
+    f.verify(known()).await.unwrap();
+
+    let registered = f
+        .script
+        .requests()
+        .into_iter()
+        .find(|(method, path, _)| method == "POST" && path.ends_with("/auth/devices"))
+        .map(|(_, _, body)| body["name"].as_str().unwrap().to_owned())
+        .expect("the registration request");
+    assert!(!registered.is_empty());
+    assert_eq!(f.service.device_name(), Some(registered));
+}
+
+#[tokio::test]
 async fn a_device_without_its_master_key_is_asked_for_the_phrase() {
     let f = fixture(Keychain::holding_keys(None));
     let verified = f.verify(known()).await.unwrap();
@@ -807,4 +831,80 @@ async fn a_copied_code_is_reported_once_per_new_value_until_ten_minutes_pass() {
         3,
         "the watch stops at ten minutes"
     );
+}
+
+/// Signed in on a known device, with `sync.entitlement` cached as `is_paid` when given.
+async fn signed_in(entitlement: Option<bool>) -> Fixture {
+    let f = fixture(Keychain::holding_keys(Some(MASTER)));
+    f.answer_recovery_info(MASTER);
+    f.answer_registration("server-device-1");
+    f.verify(known()).await.unwrap();
+    if let Some(is_paid) = entitlement {
+        f.config
+            .update(|config| {
+                let sync = config
+                    .get_mut("sync")
+                    .and_then(Value::as_object_mut)
+                    .unwrap();
+                sync.insert(
+                    "entitlement".into(),
+                    json!({ "isPaid": is_paid, "plan": "pro", "status": "active" }),
+                );
+                Ok::<_, ConfigError>(())
+            })
+            .unwrap();
+    }
+    f
+}
+
+fn storage_answer() -> Value {
+    json!({
+        "used": 1536, "limit": 4096,
+        "breakdown": { "notes": 1024, "attachments": 256, "crdt": 128, "other": 128 },
+    })
+}
+
+/// `sync:get-storage-breakdown` (`ipc/sync-core-handlers.ts:318-328`): the server's
+/// `GET /sync/storage` under the account's bearer, in Electron's `StorageBreakdownResult` shape.
+#[tokio::test]
+async fn the_storage_breakdown_is_the_servers_answer_in_electrons_shape() {
+    for entitlement in [None, Some(true)] {
+        let f = signed_in(entitlement).await;
+        f.script.answer(200, storage_answer());
+        let breakdown = f.service.storage_breakdown().await.unwrap();
+        assert_eq!(serde_json::to_value(breakdown).unwrap(), storage_answer());
+        let bearers = f.script.bearers.lock().unwrap();
+        let last = bearers.last().unwrap();
+        assert_eq!(last.0, "/sync/storage");
+        assert_eq!(
+            last.1,
+            Some(format!("Bearer {}", access_token("server-device-1")))
+        );
+    }
+}
+
+/// A known-unpaid cached plan and a signed-out install answer `null` without asking the server,
+/// as Electron does (the server would answer 402 for a free plan).
+#[tokio::test]
+async fn an_unpaid_or_signed_out_install_has_no_storage_breakdown_and_asks_nothing() {
+    let unpaid = signed_in(Some(false)).await;
+    assert_eq!(unpaid.service.storage_breakdown().await.unwrap(), None);
+    assert!(!unpaid.script.called("/sync/storage"));
+
+    let signed_out = fixture(Keychain::default());
+    assert_eq!(signed_out.service.storage_breakdown().await.unwrap(), None);
+    assert!(!signed_out.script.called("/sync/storage"));
+}
+
+/// A refusal rejects, as Electron's `getFromServer` throws: the storage bar shows its error. Here
+/// a free plan the install has not cached yet gets the server's 402.
+#[tokio::test]
+async fn a_refused_storage_request_is_an_error() {
+    let f = signed_in(None).await;
+    f.script.answer(
+        402,
+        json!({ "code": "SYNC_PAYMENT_REQUIRED", "message": "Sync needs a paid plan" }),
+    );
+    assert!(f.service.storage_breakdown().await.is_err());
+    assert!(f.script.called("/sync/storage"));
 }

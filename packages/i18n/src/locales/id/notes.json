@@ -607,6 +607,11 @@
       "duplicate": "Duplikat",
       "insertTemplate": "Sisipkan templat…",
       "moveTo": "Pindahkan ke…",
+      "moveToJournalDay": "Pindahkan ke hari jurnal…",
+      "cancelItem": "Batalkan item",
+      "restoreItem": "Pulihkan item",
+      "canceledItem": "Dibatalkan",
+      "movedAsCopy": "Blok berubah saat dipindahkan, jadi kini ada di kedua tempat.",
       "delete": "Hapus",
       "comment": "Komentari",
       "moveDialog": {
@@ -615,6 +620,17 @@
         "noResults": "Tidak ada catatan yang cocok",
         "failed": "Tidak dapat memindahkan blok",
         "targetNotTaken": "Catatan ini terlalu besar atau berisi teks yang tidak dapat diterima aplikasi, jadi blok tetap berada di tempat semula."
+      },
+      "moveToJournal": {
+        "title": "Pindahkan ke hari jurnal",
+        "today": "Hari ini",
+        "tomorrow": "Besok",
+        "nextWeek": "Minggu depan",
+        "calendarLabel": "Pilih hari",
+        "confirm": "Pindahkan",
+        "alreadyHere": "Blok sudah ada di hari ini.",
+        "moved": "Dipindahkan ke {day}",
+        "failed": "Tidak dapat memindahkan blok"
       }
     },
     "attachmentPicker": {
@@ -896,6 +912,8 @@
     "namePlaceholder": "Nama properti",
     "nameAria": "Nama properti",
     "typeSection": "Jenis",
+    "existingSection": "Properti yang ada",
+    "existingUsage": "{type} · di {count, plural, other {# catatan}}",
     "empty": "Kosong",
     "dragAria": "Seret untuk menyusun ulang properti",
     "editName": "Edit nama properti",
@@ -1116,7 +1134,9 @@
     },
     "toast": {
       "createFailed": "Gagal membuat templat",
-      "saveFailed": "Gagal menyimpan templat"
+      "saveFailed": "Gagal menyimpan templat",
+      "duplicateFailed": "Gagal menduplikasi templat",
+      "deleteFailed": "Gagal menghapus templat"
     }
   },
   "reminders": {
@@ -1207,7 +1227,8 @@
       "cancel": "Batal",
       "namePlaceholder": "hari_menuju_tenggat",
       "expressionPlaceholder": "dateDiff(due_date, today(), \"days\")",
-      "usingNoteTitle": "Menggunakan catatan: “{title}”"
+      "usingNoteTitle": "Menggunakan catatan: “{title}”",
+      "functionHelp": "Fungsi rumus"
     },
     "componentsFolderViewGroupBySelector": {
       "clearGrouping": "Hapus pengelompokan",
@@ -1519,6 +1540,15 @@
     "categoryNamePlaceholder": "Nama kategori",
     "tagNamePlaceholder": "Nama tag",
     "uncategorized": "Tanpa kategori",
+    "view": {
+      "label": "Tampilan tag",
+      "categories": "Kategori",
+      "az": "A–Z"
+    },
+    "azList": {
+      "heading": "Semua tag",
+      "empty": "Belum ada tag"
+    },
     "search": {
       "placeholder": "Cari kategori dan tag",
       "empty": "Tidak ada kategori atau tag yang cocok dengan pencarian Anda"

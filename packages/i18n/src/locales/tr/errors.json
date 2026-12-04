@@ -26,7 +26,11 @@
     "journalChangeUnrecorded": "Günlük değişikliği hazırlanamadı; bu yüzden hiçbir günlük günü taşınmadı ve kayıtlı ayarın korunuyor. Tekrar dene.",
     "settingsUnreadable": "Kasa ayarları dosyası (.memry/config.json) okunamadığı sürece klasörler taşınamaz. Dosyayı düzeltip yeniden deneyin.",
     "settingsUnreadableDelete": "Kasa ayarları dosyası (.memry/config.json) okunamadığı sürece klasörler silinemez. Dosyayı düzeltip yeniden deneyin.",
-    "settingsUnreadableJournalDay": "Kasa ayarları dosyası (.memry/config.json) okunamadığı sürece günlük günleri oluşturulamaz. Dosyayı düzeltip yeniden deneyin."
+    "settingsUnreadableJournalDay": "Kasa ayarları dosyası (.memry/config.json) okunamadığı sürece günlük günleri oluşturulamaz. Dosyayı düzeltip yeniden deneyin.",
+    "electronNotImported": "Bu kasa, önceki MemryNote uygulamasından henüz taşınmamış veriler içeriyor, bu yüzden burada açılamıyor. Kasayı taşıması için önceki uygulamayı kullandığın bilgisayarda MemryNote'u başlat, sonra o klasörü buraya kopyala veya eşitle ve yeniden aç. Bu kasa hesabınla eşitleniyorsa bunun yerine Memrynote Sync'ten aç seçeneğini kullanabilirsin.",
+    "electronNotMoved": "Bu kasa, önceki MemryNote uygulamasından henüz taşınmamış veriler içeriyor, bu yüzden burada açılamıyor. Bu uygulamada açmak için şimdi taşı.",
+    "electronReimportUnavailable": "Bu kasa yeniden içe aktarılamıyor: zaten notları var ya da klasörü artık önceki MemryNote uygulamasından veri içermiyor. Hiçbir şey değiştirilmedi.",
+    "electronReimportHeld": "Bu kasanın bu uygulamada zaten verileri var, bu yüzden bu klasörden yeniden içe aktarılamaz: yeniden içe aktarmak o verileri gizler. Dosyaların ve verilerin olduğu gibi kalır."
   },
   "note": {
     "notFound": "Bu not bulunamadı. Silinmiş olabilir.",
@@ -46,6 +50,8 @@
     "appendBlocksFailed": "Blok bu nota taşınamadı",
     "appendIntoCaseTwin": "Bu not, adı yalnızca büyük/küçük harf bakımından farklı olan bir notla aynı dosyayı paylaşıyor. Birini yeniden adlandırın, ardından bloğu tekrar taşıyın.",
     "appendIntoBinary": "Bir blok yalnızca bir nota taşınabilir; görsel, PDF, ses veya video dosyasına taşınamaz.",
+    "appendToJournalFailed": "Blok o günlük gününe taşınamadı",
+    "appendToSameJournalDay": "Blok zaten bu günde.",
     "caseTwinMoveRefused": "Bu not, adı yalnızca büyük/küçük harf farkıyla ayrılan bir notla aynı dosyayı paylaşıyor, bu yüzden bu şekilde taşınamaz. Diğer notu yeniden adlandırın ya da taşıyın veya ihtiyacınız olmayan kopyayı silin.",
     "exportPdfFailed": "PDF olarak dışa aktarılamadı",
     "exportHtmlFailed": "HTML olarak dışa aktarılamadı",
@@ -392,7 +398,8 @@
     "createFailed": "Şablon oluşturulamadı",
     "updateFailed": "Şablon güncellenemedi",
     "deleteFailed": "Şablon silinemedi",
-    "duplicateFailed": "Şablon çoğaltılamadı"
+    "duplicateFailed": "Şablon çoğaltılamadı",
+    "nameTaken": "“{name}” adında bir şablon zaten var. Farklı bir ad seçin."
   },
   "customIcon": {
     "unreadableImage": "Bu görsel okunamadı. PNG, JPG, GIF, WEBP veya SVG dosyası deneyin.",

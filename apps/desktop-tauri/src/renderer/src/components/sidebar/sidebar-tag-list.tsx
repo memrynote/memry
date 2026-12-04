@@ -6,7 +6,7 @@ import { useNoteTagsQuery } from '@/hooks/use-notes-query'
 import { useSidebarNavigation } from '@/hooks/use-sidebar-navigation'
 import { useToggleTagOnActiveTagTab } from '@/hooks/use-tag-and-tags'
 import { useTagCategories, type HubTag } from '@/hooks/use-tag-categories'
-import { getTagColors } from '@/components/note/tags-row/tag-colors'
+import { getTagColors, tagLabelColor } from '@/components/note/tags-row/tag-colors'
 import { buildTagTree, type TagTreeNode } from '@/lib/tag-tree'
 import { NoteIconDisplay } from '@/lib/render-note-icon'
 import { Button } from '@/components/ui/button'
@@ -241,7 +241,7 @@ function TagTreeItem({
             {isExpanded ? (
               <ChevronDown className="size-2.5 text-muted-foreground" />
             ) : (
-              <ChevronRight className="size-2.5 text-muted-foreground" />
+              <ChevronRight className="size-2.5 text-muted-foreground rtl:rotate-180" />
             )}
           </button>
         ) : (
@@ -261,7 +261,7 @@ function TagTreeItem({
               )}
               style={
                 colors
-                  ? { backgroundColor: `${colors.text}1A`, color: colors.text }
+                  ? { backgroundColor: `${colors.text}1A`, color: tagLabelColor(colors.text) }
                   : { backgroundColor: 'var(--muted)', color: 'var(--muted-foreground)' }
               }
             >
@@ -601,7 +601,7 @@ export function SidebarTagList({
                   {isGroupExpanded ? (
                     <ChevronDown className="size-2.5 shrink-0" />
                   ) : (
-                    <ChevronRight className="size-2.5 shrink-0" />
+                    <ChevronRight className="size-2.5 shrink-0 rtl:rotate-180" />
                   )}
                   <span className="truncate">{group.name}</span>
                 </button>

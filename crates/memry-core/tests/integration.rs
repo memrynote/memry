@@ -26,6 +26,10 @@ mod agent_envelope_vectors;
 mod agent_records_sync;
 #[path = "api_attachment_fetch.rs"]
 mod api_attachment_fetch;
+#[path = "api_content_admin_templates.rs"]
+mod api_content_admin_templates;
+#[path = "api_file_text_search.rs"]
+mod api_file_text_search;
 #[path = "api_inbox.rs"]
 mod api_inbox;
 #[path = "api_inbox_attachments.rs"]
@@ -34,6 +38,8 @@ mod api_inbox_attachments;
 mod api_inbox_suggest;
 #[path = "api_journal.rs"]
 mod api_journal;
+#[path = "api_mention_tokens.rs"]
+mod api_mention_tokens;
 #[path = "api_note_attachment_queue.rs"]
 mod api_note_attachment_queue;
 #[path = "api_note_full_width.rs"]
@@ -83,6 +89,8 @@ mod attachment_delete_records;
 mod attachment_download;
 #[path = "attachment_holds.rs"]
 mod attachment_holds;
+#[path = "attachment_manifest_id.rs"]
+mod attachment_manifest_id;
 #[path = "attachment_manifest_vectors.rs"]
 mod attachment_manifest_vectors;
 #[path = "attachment_plan.rs"]
@@ -127,6 +135,8 @@ mod body_edit_split;
 mod body_tags_reindex;
 #[path = "body_write_handles.rs"]
 mod body_write_handles;
+#[path = "calendar_caldav_merge_export.rs"]
+mod calendar_caldav_merge_export;
 #[path = "calendar_cursor_device_local.rs"]
 mod calendar_cursor_device_local;
 #[path = "calendar_desktop_reads.rs"]
@@ -255,6 +265,10 @@ mod domain_note_positions;
 mod domain_note_tasks;
 #[path = "domain_notes.rs"]
 mod domain_notes;
+#[path = "domain_notes_delete_project_links.rs"]
+mod domain_notes_delete_project_links;
+#[path = "domain_notes_removal_project_links.rs"]
+mod domain_notes_removal_project_links;
 #[path = "domain_project_note_property.rs"]
 mod domain_project_note_property;
 #[path = "domain_projects.rs"]
@@ -273,6 +287,8 @@ mod domain_reminders_fire;
 mod domain_reminders_fire_sync;
 #[path = "domain_reminders_list.rs"]
 mod domain_reminders_list;
+#[path = "domain_reminders_note_dates.rs"]
+mod domain_reminders_note_dates;
 #[path = "domain_reminders_readers.rs"]
 mod domain_reminders_readers;
 #[path = "domain_reminders_task.rs"]
@@ -435,8 +451,12 @@ mod link_reads_load;
 mod link_rewrite_file;
 #[path = "link_rewrite_text.rs"]
 mod link_rewrite_text;
+#[path = "linking_approver.rs"]
+mod linking_approver;
 #[path = "linking_vectors.rs"]
 mod linking_vectors;
+#[path = "local_device_writers.rs"]
+mod local_device_writers;
 #[path = "local_first_account.rs"]
 mod local_first_account;
 #[path = "markdown_atomic.rs"]
@@ -455,6 +475,8 @@ mod markdown_depth_untrusted;
 mod markdown_doc_edit_vectors;
 #[path = "markdown_doc_vectors.rs"]
 mod markdown_doc_vectors;
+#[path = "markdown_escaped_tags.rs"]
+mod markdown_escaped_tags;
 #[path = "markdown_fail_closed.rs"]
 mod markdown_fail_closed;
 #[path = "markdown_frontmatter_edit.rs"]
@@ -479,12 +501,30 @@ mod markdown_memry_parse_vectors;
 mod markdown_pm_vectors;
 #[path = "markdown_seed_corpus_vectors.rs"]
 mod markdown_seed_corpus_vectors;
+#[path = "markdown_seed_desktop_shapes.rs"]
+mod markdown_seed_desktop_shapes;
+#[path = "markdown_seed_details_lines.rs"]
+mod markdown_seed_details_lines;
+#[path = "markdown_seed_escaped_tags.rs"]
+mod markdown_seed_escaped_tags;
 #[path = "markdown_seed_limits.rs"]
 mod markdown_seed_limits;
+#[path = "markdown_seed_mask_leaks.rs"]
+mod markdown_seed_mask_leaks;
+#[path = "markdown_seed_nesting.rs"]
+mod markdown_seed_nesting;
+#[path = "markdown_seed_open_tags.rs"]
+mod markdown_seed_open_tags;
+#[path = "markdown_seed_raw_html.rs"]
+mod markdown_seed_raw_html;
+#[path = "markdown_seed_tag_comments.rs"]
+mod markdown_seed_tag_comments;
 #[path = "markdown_seed_vectors.rs"]
 mod markdown_seed_vectors;
 #[path = "markdown_serialize_vectors.rs"]
 mod markdown_serialize_vectors;
+#[path = "markdown_stale_mask_tokens.rs"]
+mod markdown_stale_mask_tokens;
 #[path = "markdown_yxml_vectors.rs"]
 mod markdown_yxml_vectors;
 #[path = "mention_mask_untrusted.rs"]
@@ -543,6 +583,8 @@ mod push_crdt_update_cap;
 mod push_delete_wins;
 #[path = "push_seal.rs"]
 mod push_seal;
+#[path = "push_too_large_hook.rs"]
+mod push_too_large_hook;
 #[path = "read_your_writes.rs"]
 mod read_your_writes;
 #[path = "recreate_clock_vectors.rs"]
@@ -555,6 +597,8 @@ mod roundtrip_acceptance;
 mod scratch_dirs;
 #[path = "search_body_cache.rs"]
 mod search_body_cache;
+#[path = "search_task_writes.rs"]
+mod search_task_writes;
 #[path = "session_refresh_errors.rs"]
 mod session_refresh_errors;
 #[path = "snapshot_embeds.rs"]
@@ -637,6 +681,9 @@ mod sync_record_packs;
 #[path = "sync_refused_items.rs"]
 mod sync_refused_items;
 #[cfg(feature = "markdown")]
+#[path = "sync_repair_queued_delete.rs"]
+mod sync_repair_queued_delete;
+#[cfg(feature = "markdown")]
 #[path = "sync_requeue_convergence.rs"]
 mod sync_requeue_convergence;
 #[cfg(feature = "markdown")]
@@ -671,6 +718,8 @@ mod task_field_values;
 mod task_filter_vectors;
 #[path = "task_parse_vectors.rs"]
 mod task_parse_vectors;
+#[path = "task_store_scale.rs"]
+mod task_store_scale;
 #[path = "task_views_vectors.rs"]
 mod task_views_vectors;
 #[path = "telemetry_send.rs"]

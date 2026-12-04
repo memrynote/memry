@@ -3,7 +3,7 @@
 
 use memry_desktop::sync::error_category::SyncErrorCategory;
 use memry_desktop::sync::events::{
-    InitialSyncPhase as Phase, ItemOperation, PulledItem, SyncEvent,
+    InitialSyncPhase as Phase, ItemOperation, PulledItem, SyncEvent, TransferPhase, TransferStep,
 };
 use memry_desktop::sync::status::SyncStatus;
 use serde::{Deserialize, Serialize};
@@ -14,6 +14,8 @@ use super::{
     TaskActivityCreatedEvent, broadcast,
 };
 use crate::commands::inbox::opened;
+use crate::commands::inbox_crud::calendar_effects;
+use crate::commands::tasks::request_push;
 
 /// Sends the typed event of one supervisor event.
 pub fn broadcast_sync_event<R: Runtime>(app: &AppHandle<R>, event: &SyncEvent) {
@@ -135,6 +137,54 @@ pub fn broadcast_sync_event<R: Runtime>(app: &AppHandle<R>, event: &SyncEvent) {
                 error_category: *category,
             },
         ),
+        SyncEvent::UploadProgress(step) => broadcast(
+            app,
+            SyncUploadProgressEvent {
+                attachment_id: step.attachment_id.clone(),
+                session_id: String::new(),
+                progress: step.progress.into(),
+                status: transfer_status(step),
+            },
+        ),
+        SyncEvent::DownloadProgress(step) => broadcast(
+            app,
+            SyncDownloadProgressEvent {
+                attachment_id: step.attachment_id.clone(),
+                progress: step.progress.into(),
+                status: transfer_status(step),
+            },
+        ),
+        SyncEvent::InboxAttachments {
+            uploaded,
+            downloaded,
+        } => {
+            // Each upload is a local edit naming it: `syncInboxUpdate` pushes it and tells the
+            // calendar, then `inbox:updated` (`inbox/attachment-sync.ts:153-154`).
+            if !uploaded.is_empty() {
+                request_push(app);
+                calendar_effects(app, uploaded);
+            }
+            for id in uploaded.iter().chain(downloaded) {
+                broadcast(
+                    app,
+                    InboxUpdatedEvent {
+                        id: id.clone(),
+                        changes: InboxItemChanges::default(),
+                    },
+                );
+            }
+        }
+    }
+}
+
+fn transfer_status(step: &TransferStep) -> AttachmentTransferStatus {
+    match step.status {
+        TransferPhase::Hashing => AttachmentTransferStatus::Hashing,
+        TransferPhase::Encrypting => AttachmentTransferStatus::Encrypting,
+        TransferPhase::Uploading => AttachmentTransferStatus::Uploading,
+        TransferPhase::Decrypting => AttachmentTransferStatus::Decrypting,
+        TransferPhase::Completed => AttachmentTransferStatus::Completed,
+        TransferPhase::Failed => AttachmentTransferStatus::Failed,
     }
 }
 
@@ -233,6 +283,39 @@ pub struct SyncAttachmentUploadFailedEvent {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional, type = SyncErrorCategory)]
     pub error_category: Option<SyncErrorCategory>,
+}
+
+/// `TransferProgress.phase`, the `status` of the two progress events. The core's retries tell no
+/// `waiting_network`.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "snake_case")]
+pub enum AttachmentTransferStatus {
+    Hashing,
+    Encrypting,
+    Uploading,
+    Decrypting,
+    Completed,
+    Failed,
+}
+
+/// `sync:upload-progress`: an attachment upload moved on, once per phase and whole percent of
+/// its chunks. `sessionId` is empty, as Electron's broadcaster sends it.
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type, tauri_specta::Event)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncUploadProgressEvent {
+    pub attachment_id: String,
+    pub session_id: String,
+    pub progress: u32,
+    pub status: AttachmentTransferStatus,
+}
+
+/// `sync:download-progress`: a download a user waits on moved on, as [`SyncUploadProgressEvent`].
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type, tauri_specta::Event)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncDownloadProgressEvent {
+    pub attachment_id: String,
+    pub progress: u32,
+    pub status: AttachmentTransferStatus,
 }
 
 /// `sync:queue-cleared`: a push emptied the queue.

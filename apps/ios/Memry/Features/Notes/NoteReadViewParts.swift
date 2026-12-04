@@ -164,6 +164,7 @@ struct NoteMissingNotice: View {
             Text("It may have been deleted, or this device has no record of it.")
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityIdentifier("note.missing")
     }
 }
 
@@ -229,7 +230,11 @@ struct NotePageLoad: ViewModifier {
     let model: NoteReadViewModel
     /// This page's own writes, which it has drawn already.
     let source: UUID
+    /// An editable page's editor, which promotes the body's text mention
+    /// tokens after each pull of the body.
+    var editor: NoteEditorViewModel?
     @State private var reportedOpen = false
+    @Environment(\.requestVaultSync) private var requestVaultSync
     @Environment(\.vaultSyncPasses) private var vaultSyncPasses
     @Environment(\.firstSyncLanded) private var firstSyncLanded
 
@@ -239,7 +244,16 @@ struct NotePageLoad: ViewModifier {
             // waiting pictures, with no network round trip before them. A sync
             // pass joins the read instead of restarting it (#5247).
             .task {
+                if let editor {
+                    model.promoteMentionTokens = { [requestVaultSync] in
+                        guard await editor.promoteMentionTokens() else { return false }
+                        requestVaultSync?()
+                        return true
+                    }
+                }
                 await model.open()
+                // Opened to scan text into (#6120): the camera opens at the body's end.
+                await editor?.scanIfOpenedToScan(in: model.blocks) { await model.reload() }
                 reportOpen()
                 // After the body and its bindings are on screen, not before: the
                 // placeholders are what FR-045 asks to be visible first, and a

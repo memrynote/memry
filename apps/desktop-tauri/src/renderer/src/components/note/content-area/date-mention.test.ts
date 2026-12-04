@@ -1,6 +1,7 @@
 import { describe, it, expect, afterEach, vi } from 'vitest'
+import { FALLBACK_LOCALE } from '@memry/i18n/shared'
+import { setActiveLocale } from '@/lib/active-locale'
 import {
-  createDateMentionContent,
   createDateMentionPillDom,
   formatDateMentionLabel,
   setDateMentionPrefs
@@ -10,23 +11,6 @@ import { buildNowMentionValue } from './date-suggestions'
 // Wednesday. Local-time ISO (no trailing Z) keeps the calendar-day math
 // stable regardless of the machine's timezone.
 const now = new Date('2026-06-17T12:00:00')
-
-describe('date-mention content', () => {
-  it('builds inline content from token data', () => {
-    const c = createDateMentionContent({
-      anchorId: 'dm_1',
-      dateISO: '2026-06-20T09:00:00.000Z',
-      hasTime: true,
-      dateFormat: 'relative',
-      remind: '1h',
-      timeFormat: '24h'
-    })
-    expect(c.type).toBe('dateMention')
-    expect(c.props.anchorId).toBe('dm_1')
-    expect(c.props.remind).toBe('1h')
-    expect(c.props.timeFormat).toBe('24h')
-  })
-})
 
 describe('formatDateMentionLabel', () => {
   it('uses Today / Tomorrow / Yesterday', () => {
@@ -132,7 +116,7 @@ describe('formatDateMentionLabel', () => {
     ).toBe('24 Jun, 2026 13:30')
   })
 
-  it('falls back to OS-locale time when no clock format is given', () => {
+  it('falls back to app-locale time when no clock format is given', () => {
     const label = formatDateMentionLabel('2026-06-18T09:30:00', true, { now })
     expect(label).toMatch(/^Tomorrow /)
     expect(label).toMatch(/:/)
@@ -142,6 +126,24 @@ describe('formatDateMentionLabel', () => {
     // 2026-06-18 is "Tomorrow" relatively, but "full" forces the absolute date
     expect(formatDateMentionLabel('2026-06-18T15:00:00', false, { now, dateFormat: 'full' })).toBe(
       '18 Jun, 2026'
+    )
+  })
+})
+
+// The test runner's OS locale is en-US; the app language must win over it.
+describe('formatDateMentionLabel under a non-OS app language', () => {
+  afterEach(() => {
+    setActiveLocale(FALLBACK_LOCALE)
+  })
+
+  it('formats weekday, month and fallback time in the active app locale', () => {
+    setActiveLocale('tr')
+    expect(formatDateMentionLabel('2026-06-19T15:00:00', false, { now, weekStartsOn: 1 })).toBe(
+      'This Cuma'
+    )
+    const far = new Date('2026-01-01T12:00:00')
+    expect(formatDateMentionLabel('2026-06-24T09:30:00', true, { now: far })).toBe(
+      '24 Haz, 2026 9:30'
     )
   })
 })

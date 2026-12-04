@@ -209,7 +209,11 @@
     "daysOverdue": "{count, plural, one {# Tag überfällig} other {# Tage überfällig}}",
     "daysLate": "{count, plural, one {# Tag überfällig} other {# Tage überfällig}}",
     "inDays": "{count, plural, one {in # Tag} other {in # Tagen}}",
-    "inWeeks": "{count, plural, one {in # Woche} other {in # Wochen}}"
+    "inWeeks": "{count, plural, one {in # Woche} other {in # Wochen}}",
+    "now": "jetzt",
+    "minutesShort": "{count} Min.",
+    "hoursShort": "{count} Std.",
+    "daysShort": "{count} T."
   },
   "recurrence": {
     "everyNDays": "{count, plural, one {Jeden Tag} other {Alle # Tage}}",
@@ -923,6 +927,7 @@
         "openFolderDesc": "Verwende einen Ordner mit Markdown-Dateien, die du bereits hast.",
         "openFromSync": "Aus Memrynote Sync öffnen",
         "openFromSyncDesc": "Melde dich an und lade einen Tresor aus deinem Konto herunter.",
+        "moveVaultNow": "Diesen Tresor jetzt übernehmen",
         "back": "Zurück",
         "createTitle": "Neuen Tresor erstellen",
         "createSubtitle": "Ein Tresor ist ein Ordner mit Markdown-Dateien. Du kannst ihn später verschieben.",
@@ -1698,7 +1703,11 @@
     "movesWaitHint": "Memry wurde beendet, während es diese Notizen verschob oder umbenannte, und konnte das nicht abschließen. Bis dahin können sie nicht verschoben oder umbenannt werden. Memry versucht es erneut, wenn dieser Tresor das nächste Mal geöffnet wird.",
     "journalDaysRenamed": "Einige Journaleinträge haben kein Datum mehr als Namen",
     "journalDaysRenamedHint": "Diese Journaleinträge wurden außerhalb von Memry umbenannt, während ihr Ordner auf die Einstellung des Journalordners wartete, daher sind ihre Namen keine Daten mehr. Sie bleiben Journaleinträge, bis du sie zurückbenennst. Wird einer in eine Notiz umgewandelt, wird sein Journaleintrag auf allen deinen Geräten entfernt und sein Text als Notiz behalten. Seine Tags bleiben nicht erhalten.",
-    "turnIntoNotes": "In Notizen umwandeln"
+    "turnIntoNotes": "In Notizen umwandeln",
+    "electronNotImported": "Deine Notizen aus der vorherigen MemryNote-App sind noch nicht hier",
+    "electronNotImportedHint": "Dieser Ordner enthält Daten aus der vorherigen MemryNote-App, die Memry nicht übernommen hat, daher sind seine Dateien noch keine Notizen. Importiere ihn erneut, um deine Notizen zurückzuholen. Deine Dateien bleiben unverändert.",
+    "electronReimport": "Aus diesem Ordner erneut importieren",
+    "electronReimported": "Notizen aus diesem Ordner erneut importiert"
   },
   "iosBeta": {
     "badge": "Neu · TestFlight",

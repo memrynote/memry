@@ -209,7 +209,11 @@
     "daysOverdue": "{count, plural, other {terlambat # hari}}",
     "daysLate": "{count, plural, other {terlambat #h}}",
     "inDays": "{count, plural, other {dalam # hari}}",
-    "inWeeks": "{count, plural, other {dalam # minggu}}"
+    "inWeeks": "{count, plural, other {dalam # minggu}}",
+    "now": "sekarang",
+    "minutesShort": "{count}m",
+    "hoursShort": "{count}j",
+    "daysShort": "{count}h"
   },
   "recurrence": {
     "everyNDays": "{count, plural, =1 {Setiap hari} other {Setiap # hari}}",
@@ -923,6 +927,7 @@
         "openFolderDesc": "Gunakan folder berisi file Markdown yang sudah Anda miliki.",
         "openFromSync": "Buka dari Memrynote Sync",
         "openFromSyncDesc": "Masuk dan unduh brankas dari akun Anda.",
+        "moveVaultNow": "Pindahkan brankas ini sekarang",
         "back": "Kembali",
         "createTitle": "Buat brankas baru",
         "createSubtitle": "Brankas adalah folder berisi file Markdown. Anda dapat memindahkannya nanti.",
@@ -1698,7 +1703,11 @@
     "movesWaitHint": "Memry tertutup saat memindahkan atau mengganti nama catatan-catatan ini, dan tidak bisa menyelesaikannya. Catatan ini tidak bisa dipindahkan atau diganti namanya sampai selesai. Memry akan mencoba lagi saat brankas ini dibuka berikutnya.",
     "journalDaysRenamed": "Beberapa entri jurnal tidak lagi bernama tanggal",
     "journalDaysRenamedHint": "Entri jurnal ini diganti namanya di luar Memry saat foldernya menunggu pengaturan folder jurnal, sehingga namanya bukan tanggal lagi. Entri ini tetap menjadi entri jurnal sampai Anda mengembalikan namanya. Mengubah satu entri menjadi catatan akan menghapus entri jurnalnya di semua perangkat Anda dan menyimpan teksnya sebagai catatan. Tag-nya tidak dipertahankan.",
-    "turnIntoNotes": "Ubah menjadi catatan"
+    "turnIntoNotes": "Ubah menjadi catatan",
+    "electronNotImported": "Catatan Anda dari aplikasi MemryNote sebelumnya belum ada di sini",
+    "electronNotImportedHint": "Folder ini berisi data dari aplikasi MemryNote sebelumnya yang tidak dipindahkan Memry, jadi file-filenya belum menjadi catatan. Impor ulang untuk mengembalikan catatan Anda. File Anda tetap seperti semula.",
+    "electronReimport": "Impor ulang dari folder ini",
+    "electronReimported": "Catatan diimpor ulang dari folder ini"
   },
   "iosBeta": {
     "badge": "Baru · TestFlight",

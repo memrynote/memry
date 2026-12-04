@@ -22,6 +22,20 @@ pub enum RunError {
          move. Keep using the previous MemryNote app for it."
     )]
     NotMoved { vault: String },
+    /// A folder holding Electron's `data.db` and no core, on a machine with no Electron profile
+    /// and no first-launch run (#6138): a copied or file-synced vault. Nothing here can import it,
+    /// and the CLI refuses the same folder (`HeadlessOpen::NotMigrated`). The text is the key
+    /// of the message the renderer shows (`extractErrorMessage` translates `errors:` keys).
+    #[error("errors:vault.electronNotImported")]
+    ElectronNotImported,
+    /// "Re-import from this folder" on a vault whose core is not the empty Electron one any
+    /// more (`reimport::offers_reimport`): nothing was changed.
+    #[error("errors:vault.electronReimportUnavailable")]
+    ReimportUnavailable,
+    /// The empty core to replace holds `rows` the user made or queued there (a task, an inbox
+    /// item, an outbox row): moving it aside would hide them, so nothing was changed (#6138).
+    #[error("errors:vault.electronReimportHeld")]
+    CoreHoldsData { rows: u64 },
     #[error(
         "There is not enough free space on {}: moving your data needs {needed} bytes and \
          {available} are free. Free some space and try again.",
@@ -72,6 +86,9 @@ impl RunError {
             Self::ElectronRunning => "electron-running".into(),
             Self::NotMigrated => "not-migrated".into(),
             Self::NotMoved { .. } => "not-moved".into(),
+            Self::ElectronNotImported => "electron-not-imported".into(),
+            Self::ReimportUnavailable => "reimport-unavailable".into(),
+            Self::CoreHoldsData { .. } => "reimport-core-holds-data".into(),
             Self::DiskSpace { .. } => "disk-space".into(),
             Self::ElectronSchema { .. } => "electron-schema".into(),
             Self::SharedStore { .. } => "shared-store".into(),
@@ -89,6 +106,33 @@ impl RunError {
             | Self::Vault { vault, .. } => Some(vault.clone()),
             _ => None,
         }
+    }
+
+    /// The journal day files a journal day refusal names, each joined to its vault when the
+    /// refusal names one: what the migration page's advice for that check points the user to.
+    /// Empty for every other error.
+    pub fn day_files(&self) -> Vec<String> {
+        let (vault, source) = match self {
+            Self::Vault { vault, source } => (Some(vault.as_str()), source),
+            Self::Import(source) => (None, source),
+            _ => return Vec::new(),
+        };
+        let (ImportError::UnreadableJournalDay { day_files }
+        | ImportError::UndrainedJournalDay { day_files, .. }) = source
+        else {
+            return Vec::new();
+        };
+        day_files
+            .iter()
+            .map(|rel| match vault {
+                Some(vault) => rel
+                    .split('/')
+                    .fold(PathBuf::from(vault), |path, part| path.join(part))
+                    .display()
+                    .to_string(),
+                None => rel.clone(),
+            })
+            .collect()
     }
 }
 
@@ -118,6 +162,50 @@ fn import_code(error: &ImportError) -> String {
         ImportError::CoreFileExists(_) => "core-file-exists".into(),
         ImportError::SourceChanged(_) => "source-changed".into(),
         ImportError::Io { .. } => "io".into(),
+        ImportError::UnreadableJournalDay { .. } => "unreadable-journal-day".into(),
+        ImportError::UndrainedJournalDay { .. } => "undrained-journal-day".into(),
         _ => "import".into(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use super::*;
+
+    fn in_vault(source: ImportError) -> RunError {
+        RunError::Vault {
+            vault: "/vaults/Home".to_owned(),
+            source,
+        }
+    }
+
+    /// The migration page gives each journal day refusal its own advice, keyed by its check.
+    #[test]
+    fn a_journal_day_refusal_has_its_own_check() {
+        let unreadable = in_vault(ImportError::UnreadableJournalDay {
+            day_files: vec!["journal/2026-02-01.md".to_owned()],
+        });
+        let undrained = in_vault(ImportError::UndrainedJournalDay {
+            foreign_ids: vec!["f".to_owned()],
+            day_files: vec!["journal/2026-02-02.md".to_owned()],
+        });
+        assert_eq!(unreadable.check(), "unreadable-journal-day");
+        assert_eq!(undrained.check(), "undrained-journal-day");
+        let in_home = |rel: &str| {
+            Path::new("/vaults/Home")
+                .join("journal")
+                .join(rel)
+                .display()
+                .to_string()
+        };
+        assert_eq!(unreadable.day_files(), [in_home("2026-02-01.md")]);
+        assert_eq!(undrained.day_files(), [in_home("2026-02-02.md")]);
+        assert!(
+            in_vault(ImportError::DeleteWithoutDevice)
+                .day_files()
+                .is_empty()
+        );
     }
 }

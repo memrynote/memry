@@ -193,19 +193,34 @@ enum BlockCatalog {
             aliases: ["file", "upload", "embed", "media", "url", "attachment"],
             section: .media, action: .attach(.files)
         ),
+        // Mobile's own rows (Lens, #5979): desktop has no camera to scan with.
+        Row(
+            id: "scan_document", title: "Scan document", symbol: "doc.viewfinder",
+            aliases: ["scan", "document", "pdf", "camera", "lens", "ocr"],
+            section: .media, action: .attach(.scan)
+        ),
+        Row(
+            id: "scan_text", title: "Scan text", symbol: "text.viewfinder",
+            aliases: ["scan", "text", "ocr", "camera", "live text", "lens"],
+            section: .media, action: .attach(.scanText)
+        )
     ]
 
     /// The rows a surface offers. `attach` is false where no picker is
     /// wired, which hides the media rows rather than offering an upload that
-    /// cannot happen.
-    static func rows(attach: Bool) -> [Row] {
-        attach ? rows : rows.filter { if case .attach = $0.action { false } else { true } }
+    /// cannot happen. `scanText` is false where the system's Scan Text cannot
+    /// start (`EditorSession.scansText`), which needs no picker.
+    static func rows(attach: Bool, scanText: Bool) -> [Row] {
+        rows.filter { row in
+            guard case let .attach(source) = row.action else { return true }
+            return source == .scanText ? scanText : attach
+        }
     }
 
-    /// `rows(attach:)` under their section titles, empty sections left out:
-    /// the `+` grid. `inline` false drops the inline rows.
-    static func sections(attach: Bool, inline: Bool) -> [(section: Section, rows: [Row])] {
-        let rows = rows(attach: attach).filter { inline || !$0.isInline }
+    /// `rows(attach:scanText:)` under their section titles, empty sections
+    /// left out: the `+` grid. `inline` false drops the inline rows.
+    static func sections(attach: Bool, scanText: Bool, inline: Bool) -> [(section: Section, rows: [Row])] {
+        let rows = rows(attach: attach, scanText: scanText).filter { inline || !$0.isInline }
         return Section.allCases.compactMap { section in
             let inSection = rows.filter { $0.section == section }
             return inSection.isEmpty ? nil : (section, inSection)
@@ -250,8 +265,8 @@ enum BlockCatalog {
 
 @MainActor
 enum SlashMenu {
-    static func suggestions(query: String, attach: Bool, now: Date = .now) -> [EditorSuggestion] {
-        BlockCatalog.filter(BlockCatalog.rows(attach: attach), query: query).map { row in
+    static func suggestions(query: String, attach: Bool, scanText: Bool, now: Date = .now) -> [EditorSuggestion] {
+        BlockCatalog.filter(BlockCatalog.rows(attach: attach, scanText: scanText), query: query).map { row in
             let subtitle: String? = switch row.action {
             case .linkToNote: "[["
             case .date(remind: true): BlockCatalog.mention(remind: true, now: now)?.subtitle
@@ -267,13 +282,13 @@ extension EditorSession {
     /// desktop opens no menu, and on a layout row, which has no text.
     func slashSuggestions(query: String) -> [EditorSuggestion] {
         guard let kind = field?.block.kind, kind != "codeBlock", !NoteColumns.isStructural(kind) else { return [] }
-        return SlashMenu.suggestions(query: query, attach: attach != nil)
+        return SlashMenu.suggestions(query: query, attach: attach != nil, scanText: scansText)
     }
 
     /// The `+` grid's rows. A code block holds plain text on desktop, so
     /// there the grid offers blocks only, no inline node and no `[[`.
     var gridSections: [(section: BlockCatalog.Section, rows: [BlockCatalog.Row])] {
-        BlockCatalog.sections(attach: attach != nil, inline: focusedKind != "codeBlock")
+        BlockCatalog.sections(attach: attach != nil, scanText: scansText, inline: focusedKind != "codeBlock")
     }
 
     /// Hands the caret to the first block of the column list just inserted,

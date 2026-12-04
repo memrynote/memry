@@ -26,6 +26,29 @@ vi.mock('@/services/import-service', () => ({
   onImportProgress: () => () => {}
 }))
 
+/** The Apple Notes and OneNote panels' commands; each describe sets the ones its dialog calls. */
+type Call = (...args: unknown[]) => Promise<unknown>
+const sources = vi.hoisted(() => {
+  const notSet: Call = () => Promise.reject(new Error('not set by this test'))
+  return {
+    appleNotes: { folders: notSet, checkUnlock: notSet },
+    onenote: { status: notSet, connect: notSet, disconnect: notSet, notebooks: notSet }
+  }
+})
+
+vi.mock('@/services/import-sources-service', () => ({
+  appleNotesService: {
+    folders: (input: unknown) => sources.appleNotes.folders(input),
+    checkUnlock: (input: unknown) => sources.appleNotes.checkUnlock(input)
+  },
+  onenoteService: {
+    status: () => sources.onenote.status(),
+    connect: () => sources.onenote.connect(),
+    disconnect: () => sources.onenote.disconnect(),
+    notebooks: () => sources.onenote.notebooks()
+  }
+}))
+
 const notionItem: ImporterItem = {
   id: 'notion',
   name: 'Notion',
@@ -99,7 +122,6 @@ describe('ImportDialog i18n', () => {
     ;(window as unknown as { api: unknown }).api = {
       import: {
         pickFiles,
-        preview: () => {},
         list: () => {}
       }
     }
@@ -248,11 +270,10 @@ describe('ImportDialog folder picker (Apple Notes)', () => {
         pickFiles: vi.fn(() =>
           Promise.resolve({ canceled: false, filePaths: ['/Users/k/group.com.apple.notes'] })
         ),
-        preview: () => {},
-        list: () => {},
-        appleNotes: { folders }
+        list: () => {}
       }
     }
+    sources.appleNotes.folders = folders
   })
 
   it('picks folders after the source folder and starts with the selection', async () => {
@@ -303,15 +324,12 @@ describe('ImportDialog summary — skipped reasons', () => {
         pickFiles: vi.fn(() =>
           Promise.resolve({ canceled: false, filePaths: ['/export/Notes.sqlite'] })
         ),
-        preview: () => {},
-        list: () => {},
-        // The Apple Notes folder panel scans the picked source; an empty tree
-        // keeps these summary cases on the import-everything path.
-        appleNotes: {
-          folders: vi.fn(() => Promise.resolve({ accounts: [], unfiledNoteCount: 0 }))
-        }
+        list: () => {}
       }
     }
+    // The Apple Notes folder panel scans the picked source; an empty tree
+    // keeps these summary cases on the import-everything path.
+    sources.appleNotes.folders = vi.fn(() => Promise.resolve({ accounts: [], unfiledNoteCount: 0 }))
     render(
       <QueryClientProvider client={new QueryClient()}>
         <I18nextProvider i18n={i18n}>
@@ -415,32 +433,31 @@ describe('ImportDialog account-based importer (OneNote)', () => {
     ;(window as unknown as { api: unknown }).api = {
       import: {
         pickFiles: vi.fn(),
-        preview: () => {},
-        list: () => {},
-        onenote: {
-          status: vi.fn(() =>
-            Promise.resolve({
-              configured: true,
-              connected: true,
-              account: { name: 'Kaan', email: 'kaan@example.com' }
-            })
-          ),
-          connect: vi.fn(),
-          disconnect: vi.fn(),
-          notebooks: vi.fn(() =>
-            Promise.resolve({
-              notebooks: [
-                {
-                  id: 'nb1',
-                  displayName: 'Work',
-                  sections: [{ id: 's1', displayName: 'Ideas' }],
-                  sectionGroups: []
-                }
-              ]
-            })
-          )
-        }
+        list: () => {}
       }
+    }
+    sources.onenote = {
+      status: vi.fn(() =>
+        Promise.resolve({
+          configured: true,
+          connected: true,
+          account: { name: 'Kaan', email: 'kaan@example.com' }
+        })
+      ),
+      connect: vi.fn(),
+      disconnect: vi.fn(),
+      notebooks: vi.fn(() =>
+        Promise.resolve({
+          notebooks: [
+            {
+              id: 'nb1',
+              displayName: 'Work',
+              sections: [{ id: 's1', displayName: 'Ideas' }],
+              sectionGroups: []
+            }
+          ]
+        })
+      )
     }
   })
 

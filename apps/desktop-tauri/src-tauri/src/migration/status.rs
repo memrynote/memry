@@ -110,7 +110,7 @@ pub fn failed(locale: &str, failure: &MigrationFailure) -> MigrationStatus {
         MigrationState::Failed,
         0,
         text(locale, "system:migration.failed.title"),
-        text(locale, failure_body(&failure.check)),
+        advice(locale, failure),
     );
     status.note = Some(text(locale, "system:migration.failed.note"));
     status.check_line = Some(i18n::t(
@@ -121,6 +121,53 @@ pub fn failed(locale: &str, failure: &MigrationFailure) -> MigrationStatus {
     status.check = Some(failure.check.clone());
     status.details = Some(failure.details.clone());
     status
+}
+
+/// How many journal day files the advice names before it counts the rest.
+const LISTED_DAY_FILES: usize = 5;
+
+/// The advice for `failure`. The journal day advice names the day files in `{file}`, or has
+/// a variant without it when the refusal carries none.
+fn advice(locale: &str, failure: &MigrationFailure) -> String {
+    let key = failure_body(&failure.check);
+    let without_files = match key {
+        "system:migration.failed.unreadableJournalDay" => {
+            "system:migration.failed.unreadableJournalDayAny"
+        }
+        "system:migration.failed.undrainedJournalDay" => {
+            "system:migration.failed.undrainedJournalDayAny"
+        }
+        _ => return text(locale, key),
+    };
+    if failure.day_files.is_empty() {
+        return text(locale, without_files);
+    }
+    let files = day_file_list(locale, &failure.day_files);
+    i18n::t(
+        locale,
+        key,
+        &Args::from([("file".to_owned(), Arg::from(files.as_str()))]),
+    )
+}
+
+/// The first [`LISTED_DAY_FILES`] names, then "and N more" for the rest.
+fn day_file_list(locale: &str, files: &[String]) -> String {
+    let listed = files[..files.len().min(LISTED_DAY_FILES)].join(", ");
+    let rest = files.len().saturating_sub(LISTED_DAY_FILES);
+    if rest == 0 {
+        return listed;
+    }
+    i18n::t(
+        locale,
+        "system:migration.failed.andMore",
+        &Args::from([
+            ("files".to_owned(), Arg::from(listed.as_str())),
+            (
+                "count".to_owned(),
+                Arg::from(i64::try_from(rest).unwrap_or(i64::MAX)),
+            ),
+        ]),
+    )
 }
 
 /// The advice for a failing check. The names are `RunError::check` of Step 37e2; a check of
@@ -139,6 +186,8 @@ fn failure_body(check: &str) -> &'static str {
         "core-file-exists" => "system:migration.failed.coreFileExists",
         "malformed-row" => "system:migration.failed.malformedRow",
         "delete-without-device" => "system:migration.failed.deleteWithoutDevice",
+        "unreadable-journal-day" => "system:migration.failed.unreadableJournalDay",
+        "undrained-journal-day" => "system:migration.failed.undrainedJournalDay",
         "secrets:device_key_mismatch" => "system:migration.failed.deviceKeyMismatch",
         "secrets:KeyVerifierMismatch" => "system:migration.failed.keyVerifierMismatch",
         // A sign-in this app made before the import (the boot pause blocks one during it).
@@ -171,6 +220,11 @@ pub fn page_slots(locale: &str) -> Vec<(&'static str, String)> {
 
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
+
+    use memry_desktop::electron_import::ImportError;
+    use memry_desktop::electron_import::orchestrator::RunError;
+
     use super::*;
 
     fn update(phase: Phase, current: u32, total: u32) -> ProgressUpdate {
@@ -211,6 +265,7 @@ mod tests {
         let failure = MigrationFailure {
             check: "secrets:unreadable".to_owned(),
             details: "the safe storage key is missing".to_owned(),
+            day_files: Vec::new(),
         };
         let status = failed("en", &failure);
         assert_eq!(status.check.as_deref(), Some("secrets:unreadable"));
@@ -244,6 +299,8 @@ mod tests {
             "core-file-exists",
             "malformed-row",
             "delete-without-device",
+            "unreadable-journal-day",
+            "undrained-journal-day",
             "secrets:device_key_mismatch",
             "secrets:KeyVerifierMismatch",
             "secrets:target-occupied",
@@ -255,6 +312,77 @@ mod tests {
                 assert_ne!(i18n::t(locale, key, &Args::new()), key, "{locale} {check}");
             }
         }
+    }
+
+    /// Sign-out clears the previous app's sync device and only the open vault's queue, so a
+    /// clockless delete in another vault syncs only after the user signs in again and opens
+    /// that vault: the previous app syncs only the open vault (#6285).
+    #[test]
+    fn a_delete_without_a_device_tells_the_user_to_sign_in_and_open_its_vault() {
+        let advice = text("en", failure_body("delete-without-device"));
+        assert!(
+            advice.contains("sign in, open the vault that had the deletion, let it finish syncing"),
+            "{advice}"
+        );
+    }
+
+    fn journal_refusal(check: &str, day_files: Vec<String>) -> MigrationFailure {
+        MigrationFailure {
+            check: check.to_owned(),
+            details: "journal day".to_owned(),
+            day_files,
+        }
+    }
+
+    /// #6224: a vault with many refused days names five of them and counts the rest.
+    #[test]
+    fn a_journal_day_refusal_names_five_files_and_counts_the_rest() {
+        let files: Vec<String> = (1..=12)
+            .map(|day| format!("/vaults/Home/journal/2026-02-{day:02}.md"))
+            .collect();
+        for check in ["unreadable-journal-day", "undrained-journal-day"] {
+            let status = failed("en", &journal_refusal(check, files.clone()));
+            let listed = files[..5].join(", ");
+            assert!(
+                status.body.contains(&format!("{listed}, and 7 more")),
+                "{check}: {}",
+                status.body
+            );
+            assert!(!status.body.contains(&files[5]), "{check}: {}", status.body);
+        }
+        let five = failed(
+            "en",
+            &journal_refusal("undrained-journal-day", files[..5].to_vec()),
+        );
+        assert!(five.body.contains(&files[..5].join(", ")), "{}", five.body);
+        assert!(!five.body.contains("more"), "{}", five.body);
+    }
+
+    /// #6224: a journal day refusal without day files reads as a sentence, not "yet: .".
+    #[test]
+    fn a_journal_day_refusal_without_files_has_no_empty_list() {
+        for check in ["unreadable-journal-day", "undrained-journal-day"] {
+            for locale in memry_desktop::locale::SUPPORTED {
+                let status = failed(locale, &journal_refusal(check, Vec::new()));
+                assert!(!status.body.contains("{file}"), "{locale} {check}");
+                assert!(
+                    !status.body.contains(": ."),
+                    "{locale} {check}: {}",
+                    status.body
+                );
+                assert!(
+                    !status.body.contains("：。"),
+                    "{locale} {check}: {}",
+                    status.body
+                );
+            }
+        }
+        let undrained = failed("en", &journal_refusal("undrained-journal-day", Vec::new()));
+        assert_eq!(
+            undrained.body,
+            "A journal day has changes that haven't synced yet. Open the previous MemryNote \
+             app while online, let it finish syncing, quit it, then try again."
+        );
     }
 
     /// Each check 37e2 names gets its own advice, not the general one.
@@ -270,6 +398,8 @@ mod tests {
             "core-file-exists",
             "malformed-row",
             "delete-without-device",
+            "unreadable-journal-day",
+            "undrained-journal-day",
             "secrets:device_key_mismatch",
             "secrets:KeyVerifierMismatch",
             "secrets:target-occupied",
@@ -287,6 +417,7 @@ mod tests {
         let failure = MigrationFailure {
             check: "not-ready".to_owned(),
             details: "cannot move this vault's tasks yet".to_owned(),
+            day_files: Vec::new(),
         };
         let status = failed("en", &failure);
         assert_eq!(
@@ -296,6 +427,44 @@ mod tests {
         );
         assert_eq!(status.state, MigrationState::Failed);
         assert_eq!(page_slots("en")[0], ("retry", "Try again".to_owned()));
+    }
+
+    /// A journal day refusal gets its own check and advice that names the day file in its
+    /// vault, so the user knows which file to fix or which day to let sync.
+    #[test]
+    fn a_journal_day_refusal_names_its_day_file() {
+        let vault = |source| RunError::Vault {
+            vault: "/vaults/Home".to_owned(),
+            source,
+        };
+        let file = Path::new("/vaults/Home")
+            .join("journal")
+            .join("2026-02-01.md")
+            .display()
+            .to_string();
+        let cases = [
+            (
+                ImportError::UnreadableJournalDay {
+                    day_files: vec!["journal/2026-02-01.md".to_owned()],
+                },
+                "unreadable-journal-day",
+                "system:migration.failed.unreadableJournalDay",
+            ),
+            (
+                ImportError::UndrainedJournalDay {
+                    foreign_ids: vec!["f".to_owned()],
+                    day_files: vec!["journal/2026-02-01.md".to_owned()],
+                },
+                "undrained-journal-day",
+                "system:migration.failed.undrainedJournalDay",
+            ),
+        ];
+        for (source, check, key) in cases {
+            let status = failed("en", &MigrationFailure::from(&vault(source)));
+            assert_eq!(status.check.as_deref(), Some(check));
+            assert!(status.body.contains(&file), "{check}: {}", status.body);
+            assert_eq!(failure_body(check), key);
+        }
     }
 
     #[test]

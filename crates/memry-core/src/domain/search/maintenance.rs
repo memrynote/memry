@@ -25,7 +25,7 @@
 //! the rows of anything else are dropped ([`super::reindex_pass`]). `fts_inbox` is [`super::inbox`]'s, called
 //! from here with its own watermark.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 
 use rusqlite::{Connection, OptionalExtension as _, params};
 
@@ -33,9 +33,9 @@ use crate::api::errors::StorageError;
 use crate::crdt::blocks::extract_blocks;
 use crate::crdt::update_log::LOCAL_NAMESPACE_PREFIX;
 use crate::domain::body_tags;
-#[cfg(feature = "markdown")]
-use crate::domain::file_text;
+use crate::domain::file_text::{self, FileTextOwner};
 use crate::domain::wiki_target::WikiNames;
+use crate::storage::nested_tx;
 use crate::storage::repositories::projectors::{strings, text};
 
 use super::body_cache::{body_document, body_text, crdt_failed};
@@ -215,6 +215,15 @@ fn index_note_rows(
     Ok(())
 }
 
+/// Joins an item's own body text with any extracted attachment text.
+pub(super) fn join_content(body: String, extracted: String) -> String {
+    match (body.is_empty(), extracted.is_empty()) {
+        (_, true) => body,
+        (true, false) => extracted,
+        (false, false) => format!("{body}\n\n{extracted}"),
+    }
+}
+
 /// A note's searchable `content`: its body, then the text read out of its files
 /// (`extracted_text`). A filed PDF or image has no body, so its content is the
 /// text alone, as Electron's `withAttachmentText` and `syncExtractedTextEntry`
@@ -226,18 +235,13 @@ fn note_content(
     now_ms: i64,
 ) -> Result<String, StorageError> {
     let body = body_text(data, id, now_ms)?;
-    // iOS reads no file text, so its index holds none.
-    #[cfg(not(feature = "markdown"))]
-    let _ = index;
-    #[cfg(not(feature = "markdown"))]
-    let extracted = String::new();
-    #[cfg(feature = "markdown")]
-    let extracted = file_text::extracted_text_for_note(index, id)?;
-    Ok(match (body.is_empty(), extracted.is_empty()) {
-        (_, true) => body,
-        (true, false) => extracted,
-        (false, false) => format!("{body}\n\n{extracted}"),
-    })
+    let owner = FileTextOwner::note(id);
+    let extracted = if file_text::validate_owner(&owner).is_ok() {
+        file_text::extracted_text_for(index, &owner)?
+    } else {
+        String::new()
+    };
+    Ok(join_content(body, extracted))
 }
 
 /// Rewrites the `content` of one note's `fts_notes` row after the text read out
@@ -304,6 +308,30 @@ pub fn refresh_note_text(
     Ok(true)
 }
 
+/// Refreshes one note or journal day's `fts_notes` row in place without
+/// moving `index_meta` watermarks, so newly extracted attachment text becomes
+/// searchable immediately without waiting for a full vault reindex.
+pub fn refresh_note_fts(
+    data: &Connection,
+    index: &Connection,
+    id: &str,
+    now_ms: i64,
+) -> Result<(), StorageError> {
+    file_text::validate_owner(&FileTextOwner::note(id))?;
+    let tx = nested_tx::begin(index).map_err(failed)?;
+    tx.execute("DELETE FROM fts_notes WHERE id = ?1", params![id])
+        .map_err(failed)?;
+    if let NoteRow::Live { title, tags } = note_row(data, id)? {
+        let content = note_content(data, &tx, id, now_ms)?;
+        tx.execute(
+            "INSERT INTO fts_notes (id, title, content, tags) VALUES (?1, ?2, ?3, ?4)",
+            params![id, title, content, tags.join(" ")],
+        )
+        .map_err(failed)?;
+    }
+    tx.commit().map_err(failed)
+}
+
 /// Projects one note's outgoing wiki links into `note_links` (N800).
 ///
 /// **The table existed and nothing wrote a row into it**, which is why
@@ -328,8 +356,12 @@ fn index_links(
     body_tags::write(data, id, &body_tags::extract(&blocks))?;
     #[cfg(feature = "markdown")]
     super::block_refs::write(index, id, &blocks)?;
+    #[cfg(feature = "markdown")]
+    let embeds = super::embed_links::targets(data, id, &blocks)?;
+    #[cfg(not(feature = "markdown"))]
+    let embeds = Vec::new();
 
-    super::links::write(names, index, id, &blocks)
+    super::links::write(names, index, id, &blocks, embeds)
 }
 
 /// Re-indexes one task; the caller deleted its old rows. A task has no body
@@ -340,6 +372,33 @@ pub(super) fn index_task(
     id: &str,
     done: &mut Reindexed,
 ) -> Result<(), StorageError> {
+    let Some(row) = task_row(data, id, done)? else {
+        return Ok(());
+    };
+    index
+        .execute(
+            "INSERT INTO fts_tasks (id, title, description, tags) VALUES (?1, ?2, ?3, ?4)",
+            params![id, row.title, row.description, row.tags],
+        )
+        .map_err(failed)?;
+    done.tasks_indexed += 1;
+    Ok(())
+}
+
+/// The `fts_tasks` columns of one task.
+struct TaskRow {
+    title: String,
+    description: String,
+    tags: String,
+}
+
+/// The row a live task indexes as; `None` for a task that is gone, deleted,
+/// corrupt or has no payload, each counted in `done`.
+fn task_row(
+    data: &Connection,
+    id: &str,
+    done: &mut Reindexed,
+) -> Result<Option<TaskRow>, StorageError> {
     let row = data
         .query_row(
             "SELECT payload, deleted_at, corrupt_reason FROM sync_items
@@ -358,34 +417,87 @@ pub(super) fn index_task(
 
     let Some((payload, deleted_at, corrupt)) = row else {
         done.tasks_removed += 1;
-        return Ok(());
+        return Ok(None);
     };
     if deleted_at.is_some() {
         done.tasks_removed += 1;
-        return Ok(());
+        return Ok(None);
     }
     if corrupt.is_some() {
         done.corrupt_skipped += 1;
-        return Ok(());
+        return Ok(None);
     }
     let Some(payload) = payload else {
-        return Ok(());
+        return Ok(None);
     };
 
     let view = read_payload("task", id, &payload)?;
-    index
-        .execute(
-            "INSERT INTO fts_tasks (id, title, description, tags) VALUES (?1, ?2, ?3, ?4)",
-            params![
-                id,
-                text(&view, "title").unwrap_or_default(),
-                text(&view, "description").unwrap_or_default(),
-                strings(&view, "tags").join(" "),
-            ],
-        )
+    Ok(Some(TaskRow {
+        title: text(&view, "title").unwrap_or_default(),
+        description: text(&view, "description").unwrap_or_default(),
+        tags: strings(&view, "tags").join(" "),
+    }))
+}
+
+/// Re-indexes `ids` after a write, as Electron's search projector does on
+/// `task.upserted` and `task.deleted` (`search-projector.ts:104-118,587-591`):
+/// a live task's row is written, any other task's rows dropped, in one
+/// transaction. Leaves the watermark alone, so the next reindex reads them
+/// again and writes the same bytes.
+///
+/// `fts_tasks.id` is unindexed, so one scan finds the rows of every id. A row
+/// is rewritten in place, keeping its rowid: a reindex pass planned before this
+/// write replaces that rowid, where a delete and insert would leave it a second
+/// row beside the one it writes.
+pub fn refresh_tasks(
+    data: &Connection,
+    index: &Connection,
+    ids: &[String],
+) -> Result<(), StorageError> {
+    let wanted: BTreeSet<&str> = ids.iter().map(String::as_str).collect();
+    let tx = nested_tx::begin(index).map_err(failed)?;
+    let mut rows: HashMap<String, Vec<i64>> = HashMap::new();
+    {
+        let mut statement = tx
+            .prepare("SELECT id, c0 FROM fts_tasks_content")
+            .map_err(failed)?;
+        let found = statement
+            .query_map([], |row| {
+                Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?))
+            })
+            .map_err(failed)?;
+        for row in found {
+            let (rowid, id) = row.map_err(failed)?;
+            if wanted.contains(id.as_str()) {
+                rows.entry(id).or_default().push(rowid);
+            }
+        }
+    }
+    let mut done = Reindexed::default();
+    for id in wanted {
+        let mut rowids = rows.remove(id).unwrap_or_default().into_iter();
+        let kept = rowids.next();
+        for rowid in rowids {
+            tx.execute("DELETE FROM fts_tasks WHERE rowid = ?1", params![rowid])
+                .map_err(failed)?;
+        }
+        match (task_row(data, id, &mut done)?, kept) {
+            (Some(row), Some(rowid)) => tx.execute(
+                "UPDATE fts_tasks SET title = ?2, description = ?3, tags = ?4 WHERE rowid = ?1",
+                params![rowid, row.title, row.description, row.tags],
+            ),
+            (Some(row), None) => tx.execute(
+                "INSERT INTO fts_tasks (id, title, description, tags) VALUES (?1, ?2, ?3, ?4)",
+                params![id, row.title, row.description, row.tags],
+            ),
+            (None, Some(rowid)) => {
+                tx.execute("DELETE FROM fts_tasks WHERE rowid = ?1", params![rowid])
+            }
+            (None, None) => Ok(0),
+        }
         .map_err(failed)?;
-    done.tasks_indexed += 1;
-    Ok(())
+    }
+    tx.commit().map_err(failed)
 }
 
 /// The title `fts_notes` holds for a note or journal day. A journal's title is

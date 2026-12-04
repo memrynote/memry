@@ -105,8 +105,7 @@ pub struct InboxItemView {
     pub viewed_at: Option<String>,
     pub archived_at: Option<String>,
     pub processing_status: String,
-    /// The core keeps no processing error on the row; a job's error reaches the renderer as
-    /// `InboxProcessingErrorEvent`.
+    /// Why the last metadata or transcription job failed.
     pub processing_error: Option<String>,
     pub metadata: Option<Value>,
     pub attachment_path: Option<String>,
@@ -260,7 +259,6 @@ impl ItemShape<'_> {
             viewed_at: record.viewed_at_ms.map(iso),
             archived_at: record.archived_at_ms.map(iso),
             processing_status: status(record.processing_status),
-            processing_error: None,
             id: record.id,
             item_type: record.item_type,
             title: record.title,
@@ -272,6 +270,7 @@ impl ItemShape<'_> {
             thumbnail_path: record.thumbnail_path,
             transcription: record.transcription,
             transcription_status: record.transcription_status,
+            processing_error: record.processing_error,
             source_url: record.source_url,
             source_title: record.source_title,
             capture_source: record.capture_source,
@@ -532,18 +531,23 @@ mod batch;
 mod capture;
 mod convert;
 mod crud;
+mod embed;
 mod filed_note;
 mod filing;
+mod image;
+mod journal;
 mod link;
-mod queries;
+mod link_file;
+pub(crate) mod queries;
 mod snooze;
 mod suggest;
 #[cfg(test)]
 mod tests;
+mod voice;
 
 pub use batch::{
     BulkArchiveInput, BulkItemError, BulkResponse, BulkSnoozeInput, BulkTagInput, BulkWritten,
-    check_bulk_archive, check_bulk_tag,
+    bulk_archive_without_vault, bulk_snooze_without_vault, check_bulk_archive, check_bulk_tag,
 };
 pub use capture::{CaptureLinkInput, LinkPreviewView, check_capture_link, link_preview};
 pub use convert::{
@@ -553,9 +557,10 @@ pub use convert::{
 pub use crud::{InboxActionResponse, InboxUpdateInput, Written, Wrote};
 pub use filing::{
     BulkFileDestination, BulkFileInput, DestinationKind, FileResponse, FileTarget, STALE_FOLDER,
-    check_bulk_file, check_tags,
+    check_bulk_file, check_tags, register_filing_recovery,
 };
-pub use link::FilingTarget;
+pub use image::{CaptureImageMeta, check_capture_image};
+pub use link::{FilingTarget, ImageMode};
 pub use queries::{
     CapturePatternView, FilingHistoryEntryView, FilingHistoryInput, FilingHistoryResponse,
     InboxAgeDistribution, InboxDomainCount, InboxJobListInput, InboxJobView, InboxJobsResponse,
@@ -563,6 +568,8 @@ pub use queries::{
 };
 pub use snooze::{SnoozeInput, SnoozedItemView};
 pub use suggest::{
-    FilingSuggestionView, InboxSuggestionsResponse, SuggestedNoteView, SuggestionDestination,
+    FilingSuggestionView, FolderSuggestionView, FolderSuggestionsResponse,
+    InboxSuggestionsResponse, NoteToMove, SuggestedNoteView, SuggestionDestination,
     TrackSuggestionInput,
 };
+pub use voice::{CaptureVoiceMeta, check_capture_voice, check_voice_audio};

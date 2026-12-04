@@ -1,4 +1,4 @@
-//! Data migration 0027, `note_large_files`: kept apart from `tests.rs` for its line ceiling.
+//! Data migration 0028, `note_large_files`: kept apart from `tests.rs` for its line ceiling.
 
 use super::*;
 use crate::domain::note_files;
@@ -16,7 +16,7 @@ fn failed(err: rusqlite::Error) -> StorageError {
 fn the_large_files_migration_keeps_rows_reruns_and_leaves_the_file_readable_to_older_builds() {
     let db = Db::open_in_memory().expect("open");
     // Migration 27: the builds before it ran the first 26.
-    let before = 26;
+    let before = 27;
     db.call_blocking(|conn| run(conn, &DATA_MIGRATIONS[..before]))
         .expect("a database as the last build left it");
     db.call_blocking(|conn| {

@@ -96,7 +96,7 @@ impl Cli {
 }
 
 /// `GET /healthz` with the bearer: the status code, `None` once the port refuses or drops it.
-fn health(endpoint: &McpEndpoint) -> Option<u16> {
+pub(crate) fn health(endpoint: &McpEndpoint) -> Option<u16> {
     let address = endpoint.url.strip_prefix("http://").unwrap();
     let mut stream = TcpStream::connect(address).ok()?;
     stream
@@ -242,7 +242,11 @@ echo '{"type":"result","result":"Hello"}'"#,
             .all(|arg| !arg.contains(&endpoint.token) && !arg.contains(grant)),
         "secrets stay off the command line"
     );
-    assert_eq!(cli.read("stdin"), "plan my week");
+    // The assembled prompt: Electron's header first, the user's message last, no secret.
+    let stdin = cli.read("stdin");
+    assert!(stdin.starts_with("# Identity\n"));
+    assert!(stdin.ends_with("\n\nUser: plan my week"));
+    assert!(!stdin.contains(&endpoint.token) && !stdin.contains(grant));
     // The config folder goes with the CLI.
     assert!(!Path::new(&config_path).parent().unwrap().exists());
     let workdir = agent_workdir(&cli.dir.path().join("agent-workdirs"), &cli.vault_id());

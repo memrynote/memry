@@ -9,37 +9,47 @@
 //! Every runner settles its rows in the database before it moves on, so a stop or a crash
 //! anywhere converges on the next start.
 
+mod inbox;
+mod own_file;
 mod placement;
+mod progress;
 mod runners;
 pub mod vault_files;
 
 pub(crate) use placement::place_after_write;
 #[cfg(test)]
 pub(crate) use placement::place_linked_downloads;
+pub use progress::progress_events;
 
 use std::collections::HashSet;
 use std::fmt::Display;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, PoisonError, Weak};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
 
 use memry_core::api::auth::AuthSession;
+use memry_core::api::sync::VaultSync;
 use memry_core::seams::reachability::{Reachability, ReachabilityObserver, Reachable};
 use memry_core::storage::Db;
-use memry_core::sync::attachments::queue::{DownloadFn, DownloadQueue, VaultFiles};
+use memry_core::sync::attachments::queue::{DownloadFn, DownloadQueue, DownloadSource, VaultFiles};
 use memry_core::sync::attachments::revival;
 use memry_core::sync::attachments::store::download_failures;
 use memry_core::sync::attachments::transfer::AttachmentTransfer;
-use memry_core::sync::driver::{ApplyObserver, AttachmentDownload};
+use memry_core::sync::attachments::upload::OnProgress;
+use memry_core::sync::driver::{AppliedRecord, ApplyObserver, AttachmentDownload};
 use memry_core::sync::engine::PassReport;
 use memry_core::sync::state::SyncState;
 use tokio::sync::Notify;
 use tokio::task::JoinHandle;
 
-use crate::sync::events::OnSyncEvent;
+use crate::sync::events::{OnSyncEvent, SyncEvent};
 
 /// Whether background downloads run (`sync.attachmentAutoDownload`); on-demand downloads always
 /// do.
 pub type AutoDownload = Arc<dyn Fn() -> bool + Send + Sync>;
+
+/// Records the row of a pulled file note that has none (the vault tier's
+/// `place_file_note`), on a blocking thread; called with the note's id.
+pub type FileNoteRows = Arc<dyn Fn(&str) + Send + Sync>;
 
 /// The open vault's attachment drivers and pull observer.
 #[derive(Clone)]
@@ -59,7 +69,12 @@ struct Inner {
     caught_up: AtomicBool,
     paused: AtomicBool,
     online: AtomicBool,
+    /// What the network is now, for the Inbox pass's download policy.
+    reachable: Mutex<Reachable>,
     running: Mutex<Option<Running>>,
+    /// Asked before a file note's own file is downloaded: a note pulled on a fresh device has
+    /// no row naming its file, and the download needs one to land on (#6139).
+    file_note_rows: OnceLock<FileNoteRows>,
 }
 
 /// What the drivers of one open driver share.
@@ -69,6 +84,8 @@ struct Live {
     device_id: Arc<str>,
     /// Gates the upload re-drive on a token and a device that is not revoked.
     session: Arc<AuthSession>,
+    /// Tells the renderer each upload's steps.
+    upload_progress: OnProgress,
     queue: Arc<DownloadQueue>,
     /// Wakes an upload re-drive (a revived note).
     uploads: Arc<Notify>,
@@ -78,6 +95,10 @@ struct Live {
     release: Arc<Notify>,
     /// `owner::attachment` landed this session (`markDownloadSucceeded`'s session set).
     landed: Arc<Mutex<HashSet<String>>>,
+    /// The Inbox pass over the vault folder; `None` for a backend without one.
+    inbox: Option<Arc<VaultSync>>,
+    /// Wakes the Inbox pass (a pass that pushed, a pulled capture).
+    inbox_due: Arc<Notify>,
 }
 
 struct Running {
@@ -95,6 +116,7 @@ impl AttachmentSync {
         reachability: &dyn Reachability,
         runtime: tokio::runtime::Handle,
     ) -> Self {
+        let reachable = reachability.current();
         let inner = Arc::new(Inner {
             db,
             vault,
@@ -103,12 +125,22 @@ impl AttachmentSync {
             runtime,
             caught_up: AtomicBool::new(false),
             paused: AtomicBool::new(false),
-            online: AtomicBool::new(reachability.current() != Reachable::Offline),
+            online: AtomicBool::new(reachable != Reachable::Offline),
+            reachable: Mutex::new(reachable),
             running: Mutex::new(None),
+            file_note_rows: OnceLock::new(),
         });
         // Weak: the reachability source keeps its observers for good.
         reachability.observe(Arc::new(Network(Arc::downgrade(&inner))));
         Self { inner }
+    }
+
+    /// Names the file of a pulled file note before its own file is downloaded (#6139).
+    pub fn with_file_note_rows(self, rows: FileNoteRows) -> Self {
+        if self.inner.file_note_rows.set(rows).is_err() {
+            tracing::warn!("attachment sync: the file note rows were set twice; the first stays");
+        }
+        self
     }
 
     /// The pull observer, registered with the driver from its open on.
@@ -118,19 +150,31 @@ impl AttachmentSync {
 
     /// Starts the drivers over `transfer`; `device_id` stamps the reference writes, and `session`
     /// gates the uploads. The first
-    /// round runs at once: the upload re-drive, then the download re-drive, then the release
-    /// (`runtime.ts:892-921`).
-    pub fn start(&self, transfer: AttachmentTransfer, device_id: &str, session: Arc<AuthSession>) {
+    /// round runs at once: the upload re-drive, then the Inbox pass over `inbox`
+    /// (`runtime.ts:999`), then the download re-drive, then the release (`runtime.ts:892-921`).
+    pub fn start(
+        &self,
+        transfer: AttachmentTransfer,
+        device_id: &str,
+        session: Arc<AuthSession>,
+        inbox: Option<Arc<VaultSync>>,
+    ) {
         self.stop();
         let transfer = Arc::new(transfer);
+        let on_event = &self.inner.on_event;
+        // Only a download a user waits on is told, as Electron's on-demand command alone passes
+        // its broadcaster (`sync-attachment-handlers.ts:527`).
+        let download_progress = progress_events(Arc::clone(on_event), SyncEvent::DownloadProgress);
         let download: DownloadFn = {
-            let transfer = Arc::clone(&transfer);
+            let (transfer, inner) = (Arc::clone(&transfer), Arc::downgrade(&self.inner));
             Arc::new(move |request| {
-                let transfer = Arc::clone(&transfer);
+                let (transfer, inner) = (Arc::clone(&transfer), inner.clone());
+                let told = (request.source == DownloadSource::Interactive)
+                    .then(|| Arc::clone(&download_progress));
                 Box::pin(async move {
-                    transfer
-                        .download_to_file(&request.attachment_id, request.target)
-                        .await
+                    let (id, target) = (request.attachment_id.clone(), request.target.clone());
+                    let lands = || own_file::landing(inner, request);
+                    transfer.download_landing(&id, target, lands, told).await
                 })
             })
         };
@@ -138,12 +182,16 @@ impl AttachmentSync {
             transfer,
             device_id: device_id.into(),
             session,
+            upload_progress: progress_events(Arc::clone(on_event), SyncEvent::UploadProgress),
             queue: Arc::new(DownloadQueue::new(download)),
             uploads: Arc::default(),
             reconnect: Arc::default(),
             release: Arc::default(),
             landed: Arc::default(),
+            inbox,
+            inbox_due: Arc::default(),
         };
+        live.inbox_due.notify_one();
         let task = self
             .inner
             .runtime
@@ -195,6 +243,13 @@ impl AttachmentSync {
                 && !pass.pull.has_more
                 && !pass.pull.refused
         });
+        // A capture requests a push: the pass that pushed it runs the Inbox pass, as Electron
+        // reconciles after a capture (`inbox/capture.ts:320`).
+        if pass.is_some_and(|pass| pass.pushed_items > 0)
+            && let Some(live) = self.inner.live()
+        {
+            live.inbox_due.notify_one();
+        }
         if !self.inner.caught_up.swap(caught_up, Ordering::SeqCst)
             && caught_up
             && let Some(live) = self.inner.live()
@@ -232,6 +287,15 @@ struct Observer(Weak<Inner>);
 impl ApplyObserver for Observer {
     fn name(&self) -> &str {
         "attachments"
+    }
+
+    /// A pulled capture may name a file this device lacks (`inbox-handler.ts:24`).
+    fn records_applied(&self, batch: &[AppliedRecord]) {
+        if batch.iter().any(|record| record.item_type == "inbox")
+            && let Some(live) = self.0.upgrade().and_then(|inner| inner.live())
+        {
+            live.inbox_due.notify_one();
+        }
     }
 
     /// Durable before anything else (`revival::mark_revived`); the next upload re-drive checks
@@ -278,6 +342,7 @@ impl ReachabilityObserver for Network {
         };
         let online = reachable != Reachable::Offline;
         let was = inner.online.swap(online, Ordering::SeqCst);
+        *lock(&inner.reachable) = reachable;
         if !online {
             inner.caught_up.store(false, Ordering::SeqCst);
         }

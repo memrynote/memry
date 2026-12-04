@@ -7,6 +7,7 @@ import type React from 'react'
 import { toast } from 'sonner'
 import type * as ReactQueryModule from '@tanstack/react-query'
 import type * as UseDisplayDensityModule from '@/hooks/use-display-density'
+import type * as InboxServiceModule from '@/services/inbox-service'
 
 const mocks = vi.hoisted(() => ({
   inboxState: {
@@ -29,15 +30,19 @@ const mocks = vi.hoisted(() => ({
   bulkFile: vi.fn(),
   bulkTag: vi.fn(),
   bulkSnooze: vi.fn(),
-  captureImage: vi.fn(),
+  invokeBinary: vi.fn(),
   openTab: vi.fn(),
   invalidateQueries: vi.fn(),
   detectClusters: vi.fn(),
   getClusterKey: vi.fn(),
   isInputFocused: vi.fn(),
   keyboardOptions: null as {
+    isBulkOverlayOpen: boolean
     onRefresh: () => void
     onArchiveFocusedItem: (itemId: string, nextItemId: string | null) => void
+    onOpenBulkFile: () => void
+    onOpenBulkTag: () => void
+    onOpenBulkSnooze: () => void
     onOpenBulkArchiveDialog: () => void
     onOpenSourceUrl: (url: string) => void
   } | null
@@ -50,7 +55,8 @@ vi.mock('@memry/i18n/renderer', () => ({
 vi.mock('sonner', () => ({
   toast: {
     success: vi.fn(),
-    error: vi.fn()
+    error: vi.fn(),
+    warning: vi.fn()
   }
 }))
 
@@ -114,16 +120,21 @@ vi.mock('@/hooks/use-inbox', () => ({
   })
 }))
 
-vi.mock('@/services/inbox-service', () => ({
-  inboxService: {
-    markViewed: vi.fn(),
-    snooze: mocks.snooze,
-    bulkFile: mocks.bulkFile,
-    bulkTag: mocks.bulkTag,
-    bulkSnooze: mocks.bulkSnooze,
-    captureImage: mocks.captureImage
+// A pasted or dropped image goes through the real service to the binary command (#6143).
+vi.mock('@/lib/ipc-binary', () => ({ invokeBinary: mocks.invokeBinary }))
+vi.mock('@/services/inbox-service', async (importOriginal) => {
+  const actual = await importOriginal<typeof InboxServiceModule>()
+  return {
+    inboxService: {
+      markViewed: vi.fn(),
+      snooze: mocks.snooze,
+      bulkFile: mocks.bulkFile,
+      bulkTag: mocks.bulkTag,
+      bulkSnooze: mocks.bulkSnooze,
+      captureImage: actual.inboxService.captureImage
+    }
   }
-}))
+})
 
 vi.mock('@/hooks/use-inbox-reminders-panel', () => ({
   useInboxRemindersPanel: () => mocks.remindersPanel
@@ -249,6 +260,7 @@ vi.mock('@/components/bulk/bulk-action-bar', () => ({
     onTagAll,
     onArchiveAll,
     onSnoozeAll,
+    isSnoozeOpen,
     aiSuggestion,
     onAddSuggestionToSelection,
     onDismissSuggestion
@@ -258,6 +270,7 @@ vi.mock('@/components/bulk/bulk-action-bar', () => ({
     onTagAll: () => void
     onArchiveAll: () => void
     onSnoozeAll: (until: string) => void
+    isSnoozeOpen?: boolean
     aiSuggestion: unknown
     onAddSuggestionToSelection: () => void
     onDismissSuggestion: () => void
@@ -277,6 +290,7 @@ vi.mock('@/components/bulk/bulk-action-bar', () => ({
         <button type="button" onClick={() => onSnoozeAll('2026-05-12T12:00:00.000Z')}>
           Bulk snooze all
         </button>
+        {isSnoozeOpen ? <span>Bulk snooze menu open</span> : null}
         {aiSuggestion ? (
           <>
             <button type="button" onClick={onAddSuggestionToSelection}>
@@ -407,7 +421,7 @@ describe('InboxListView', () => {
     mocks.bulkArchive.mockResolvedValue({ success: true })
     mocks.archiveWithUndo.mockResolvedValue(undefined)
     mocks.snooze.mockResolvedValue({ success: true })
-    mocks.captureImage.mockResolvedValue({ success: true })
+    mocks.invokeBinary.mockResolvedValue({ success: true, item: null })
     mocks.detectClusters.mockReturnValue({ items: [item], reason: 'same tag' })
     mocks.getClusterKey.mockReturnValue('cluster-1')
     mocks.isInputFocused.mockReturnValue(false)
@@ -509,6 +523,28 @@ describe('InboxListView', () => {
       itemId: 'item-1',
       snoozeUntil: '2026-05-11T10:00:00.000Z'
     })
+  })
+
+  it('warns after the success toast when an embedded image was filed as a link', async () => {
+    vi.useFakeTimers()
+    mocks.fileItem.mockResolvedValueOnce({
+      success: true,
+      filedTo: 'note-1',
+      noteId: 'note-1',
+      fellBackToLink: true
+    })
+    renderWithProviders(<InboxListView selectedTypes={new Set()} showSnoozedItems={false} />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Preview item' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Detail file' }))
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(200)
+    })
+
+    expect(mocks.fileItem).toHaveBeenCalledWith(expect.objectContaining({ imageMode: 'embed' }))
+    expect(toast.success).toHaveBeenCalledWith('toast.linkedToNote')
+    expect(toast.warning).toHaveBeenCalledWith('toast.embedFellBackToLink')
+    expect(toast.error).not.toHaveBeenCalled()
   })
 
   it('executes bulk file, tag, archive, snooze, and suggestion flows', async () => {
@@ -616,6 +652,42 @@ describe('InboxListView', () => {
     expect(mocks.archiveWithUndo).toHaveBeenCalledWith('item-1', 'Saved Link')
 
     openSpy.mockRestore()
+  })
+
+  it('opens the bulk file, tag, snooze and archive surfaces from the bulk keys', () => {
+    renderWithProviders(<InboxListView selectedTypes={new Set()} showSnoozedItems={false} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Select item' }))
+
+    act(() => mocks.keyboardOptions?.onOpenBulkFile())
+    expect(screen.getByRole('button', { name: 'Confirm bulk file' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Close bulk file' }))
+
+    act(() => mocks.keyboardOptions?.onOpenBulkTag())
+    expect(screen.getByRole('button', { name: 'Confirm bulk tag' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Close bulk tag' }))
+
+    act(() => mocks.keyboardOptions?.onOpenBulkSnooze())
+    expect(screen.getByText('Bulk snooze menu open')).toBeInTheDocument()
+
+    act(() => mocks.keyboardOptions?.onOpenBulkArchiveDialog())
+    expect(screen.getByRole('button', { name: 'Confirm bulk archive' })).toBeInTheDocument()
+  })
+
+  it('stops counting the bulk snooze menu as open once the selection empties', async () => {
+    vi.useFakeTimers()
+    renderWithProviders(<InboxListView selectedTypes={new Set()} showSnoozedItems={false} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Select item' }))
+
+    act(() => mocks.keyboardOptions?.onOpenBulkSnooze())
+    expect(mocks.keyboardOptions?.isBulkOverlayOpen).toBe(true)
+
+    // The bar unmounts with the selection; its menu never reports a close.
+    fireEvent.click(screen.getByRole('button', { name: 'Bulk snooze all' }))
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(200)
+    })
+    expect(screen.queryByText('Selected 1')).not.toBeInTheDocument()
+    expect(mocks.keyboardOptions?.isBulkOverlayOpen).toBe(false)
   })
 
   it('falls back to list data when detail data is not loaded', () => {
@@ -756,14 +828,13 @@ describe('InboxListView', () => {
         }
       })
     })
-    expect(mocks.captureImage).toHaveBeenCalledWith({
-      data: expect.any(ArrayBuffer),
+    expect(mocks.invokeBinary).toHaveBeenCalledWith('inbox_capture_image', expect.any(Uint8Array), {
       filename: 'capture.png',
       mimeType: 'image/png'
     })
     expect(toast.error).toHaveBeenCalledWith('loading.unsupportedImageType')
 
-    mocks.captureImage.mockClear()
+    mocks.invokeBinary.mockClear()
     const pasteEvent = new Event('paste') as ClipboardEvent
     Object.defineProperty(pasteEvent, 'clipboardData', {
       value: {
@@ -781,7 +852,8 @@ describe('InboxListView', () => {
       window.dispatchEvent(pasteEvent)
     })
     expect(pasteEvent.preventDefault).toHaveBeenCalled()
-    expect(mocks.captureImage).toHaveBeenCalledTimes(1)
+    expect(mocks.invokeBinary).toHaveBeenCalledTimes(1)
+    expect(mocks.invokeBinary.mock.calls[0]?.[0]).toBe('inbox_capture_image')
 
     view.unmount()
   })
@@ -800,7 +872,11 @@ describe('InboxListView', () => {
     })
     expect(toast.error).toHaveBeenCalledWith('loading.imageTooLarge')
 
-    mocks.captureImage.mockResolvedValueOnce({ success: false, error: 'capture failed' })
+    mocks.invokeBinary.mockResolvedValueOnce({
+      success: false,
+      item: null,
+      error: 'File too large: 51MB exceeds limit of 50MB'
+    })
     const pngFile = new File(['png-data'], 'capture.png', { type: 'image/png' })
     Object.defineProperty(pngFile, 'arrayBuffer', {
       value: vi.fn(async () => new ArrayBuffer(8))
@@ -812,6 +888,6 @@ describe('InboxListView', () => {
         }
       })
     })
-    expect(toast.error).toHaveBeenCalledWith('capture failed')
+    expect(toast.error).toHaveBeenCalledWith('File too large: 51MB exceeds limit of 50MB')
   })
 })

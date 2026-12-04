@@ -91,7 +91,9 @@ export const TelemetryEventNameSchema = z.enum([
   // First launch of the Tauri build over an Electron install (Step 37, #3554).
   'migration_started',
   'migration_completed',
-  'migration_failed'
+  'migration_failed',
+  'lens_scan_completed',
+  'lens_ocr_completed'
 ])
 
 export const TelemetrySurfaceSchema = z.enum([

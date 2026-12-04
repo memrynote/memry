@@ -2,16 +2,15 @@
 //! [`NotesIdentity`]'s `adopt_or_create` would make a new note of without comparing a body go
 //! to the core together, with the bodies the consumer authored for them, in one transaction
 //! (`memry_core::domain::notes::new_files`). Every other file is answered `false` and asked
-//! about alone.
+//! about alone. Each record is made with its file's dates, property values and aliases in that
+//! one write (#3547).
 
 use memry_core::domain::notes::identity::FileNote;
 use memry_core::domain::notes::new_files::NewFileNote;
 use memry_core::markdown::frontmatter::split_frontmatter_block;
 
-use super::{
-    NotesIdentity, SCOPE, aliases, created_ms, electron_db_beside, is_large_file, moving, place,
-    properties,
-};
+use super::{NotesIdentity, aliases, created_ms, electron_db_beside, is_large_file, moving, place};
+use crate::notes::properties::{definition_types, file_values};
 use crate::vault::consumer::identity::{Candidate, IdentityCtx, IdentityError, NewFile};
 use crate::vault::file_types::FileType;
 use crate::vault::journal_format::JournalDays;
@@ -58,15 +57,25 @@ pub(super) fn adopt(
     // Asked about alone, where it waits (`moving`).
     let moving_to = moving::moving_to(&writer)?;
     let electron_db_beside = electron_db_beside(ctx.root);
-    let mut asked = Vec::new();
-    let mut texts = Vec::new();
-    let mut notes = Vec::new();
-    for (at, new) in files.iter().enumerate() {
+    let asked: Vec<(usize, &NoteFile)> = files
+        .iter()
+        .enumerate()
+        .filter_map(|(at, new)| {
+            let file = &new.candidate;
+            let asks =
+                may_be_a_new_note(&journal, file) && !moving_to.contains(&folded_key(file.path));
+            Some((at, file.file.filter(|_| asks)?))
+        })
+        .collect();
+    let types = definition_types(ctx.root, ctx.vault, &identity.device);
+    let read: Vec<_> = asked
+        .iter()
+        .map(|(_, text)| (file_values(text, &types), aliases::of_new_file(text)))
+        .collect();
+    let mut notes = Vec::with_capacity(asked.len());
+    for ((at, text), (values, names)) in asked.iter().zip(&read) {
+        let new = &files[*at];
         let file = &new.candidate;
-        let asks = may_be_a_new_note(&journal, file) && !moving_to.contains(&folded_key(file.path));
-        let Some(text) = file.file.filter(|_| asks) else {
-            continue;
-        };
         let (folder_path, title) = place(file.path);
         notes.push(NewFileNote {
             file: FileNote {
@@ -76,40 +85,22 @@ pub(super) fn adopt(
                 body: split_frontmatter_block(&text.raw).body,
                 created_ms: created_ms(&ctx.root.join(file.path)).unwrap_or(file.modified_ms),
                 modified_ms: file.modified_ms,
+                properties: values.as_ref(),
+                aliases: names.as_deref(),
                 electron_db_beside,
             },
             id: new.id,
             body: new.body,
         });
-        asked.push(at);
-        texts.push(text);
     }
     let answers = writer
         .adopt_new_files(&notes)
         .map_err(|error| IdentityError::Other(error.to_string()))?;
-    let made: Vec<(usize, &str, &NoteFile)> = asked
-        .into_iter()
-        .zip(texts)
-        .zip(answers)
-        .filter(|(_, answer)| *answer)
-        .map(|((at, text), _)| (at, files[at].id, text))
-        .collect();
-    let found: Vec<(&str, &NoteFile)> = made.iter().map(|(_, id, text)| (*id, *text)).collect();
-    for (id, text) in &found {
-        aliases::found(&writer, id, text, None);
-    }
-    // A record whose properties did not go in is asked about alone, which adopts it and
-    // fills them again.
-    if let Err(error) = properties::found_all(&writer, ctx, identity.store.clone(), &found) {
-        tracing::warn!(
-            scope = SCOPE,
-            "new notes' properties wait for their files alone: {error}"
-        );
-        return Ok(created);
-    }
-    for (at, _, _) in made {
-        identity.named(ctx.root, files[at].candidate.path);
-        created[at] = true;
+    for ((at, _), answer) in asked.into_iter().zip(answers) {
+        if answer {
+            identity.named(ctx.root, files[at].candidate.path);
+            created[at] = true;
+        }
     }
     Ok(created)
 }

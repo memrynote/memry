@@ -30,8 +30,12 @@ final class NoteEditorViewModel {
     /// Names this page's writes in `bodyChanged`, so it skips its own.
     let source: UUID
     private let editor: (any BlockEditing)?
-    /// Creates the note a `[[` menu's Create row names. `nil` creates none.
-    private let notes: (any NotesWriting)?
+    /// Creates the note a `[[` menu's Create row names, and Lens's new
+    /// note. `nil` creates none.
+    let notes: (any NotesWriting)?
+    /// Edits any note by id, for a Lens save to another note. Not `editor`,
+    /// which a journal day binds to its own date. `nil` leaves no such save.
+    let vaultEditor: (any BlockEditing)?
 
     private(set) var status: Status = .idle
     /// Set while `redo` runs a step's edits: one that lands keeps the
@@ -55,7 +59,7 @@ final class NoteEditorViewModel {
 
     init(
         noteId: String, editor: (any BlockEditing)?, notes: (any NotesWriting)? = nil,
-        notifications: NotificationCenter = .default
+        vaultEditor: (any BlockEditing)? = nil, notifications: NotificationCenter = .default
     ) {
         self.noteId = noteId
         self.notifications = notifications
@@ -64,6 +68,7 @@ final class NoteEditorViewModel {
         self.source = source
         self.editor = editor.map { AnnouncedEdits(editor: $0, source: source) }
         self.notes = notes
+        self.vaultEditor = vaultEditor
     }
 
     /// Whether this note can be edited at all.
@@ -264,6 +269,22 @@ final class NoteEditorViewModel {
         }
     }
 
+    /// Promotes the body's text date and link mention tokens before a walk
+    /// (`BlockEditing.promoteMentionTokens`). A failure leaves the text and is
+    /// logged: the walk still shows the body.
+    ///
+    /// - Returns: whether the body changed.
+    func promoteMentionTokens() async -> Bool {
+        guard let editor else { return false }
+        do {
+            return try await editor.promoteMentionTokens(noteId: noteId)
+        } catch {
+            let mapped = ErrorMapping.userFacing(error)
+            Log.storage.error("a body's mention tokens could not be promoted", .code(mapped.code))
+            return false
+        }
+    }
+
     /// Whether a block can be moved to another note from here.
     var canMoveBlocks: Bool { editor?.movesBlocksBetweenNotes ?? false }
 
@@ -294,6 +315,34 @@ final class NoteEditorViewModel {
             let mapped = ErrorMapping.userFacing(error)
             status = .failed(mapped)
             return mapped
+        }
+    }
+
+    /// Moves a block (with its props and nested children) from this note or
+    /// journal day to the end of `targetDate`'s journal entry. The append
+    /// lands first so a failed write never drops the source block.
+    func moveBlock(
+        _ blockId: String,
+        toJournalDay targetDate: String,
+        append: @MainActor (String, String) async throws -> String
+    ) async -> (targetId: String?, failure: UserFacingError?) {
+        guard let editor else { return (nil, ErrorMapping.unknownNote) }
+        status = .saving
+        do {
+            guard let snapshot = try await editor.snapshot(noteId: noteId, blockId: blockId) else {
+                status = .failed(ErrorMapping.unknownNote)
+                return (nil, ErrorMapping.unknownNote)
+            }
+            let targetId = try await append(snapshot, targetDate)
+            _ = try await editor.edit(noteId: noteId, .delete(blockId: blockId))
+            drafts[blockId] = nil
+            status = .idle
+            return (targetId, nil)
+        } catch {
+            Log.storage.error("a block did not move to another journal day")
+            let mapped = ErrorMapping.userFacing(error)
+            status = .failed(mapped)
+            return (nil, mapped)
         }
     }
 

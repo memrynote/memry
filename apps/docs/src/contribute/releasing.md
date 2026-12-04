@@ -183,15 +183,15 @@ gh workflow run velopack-smoke.yml \
   -f update_tag=<new tag>
 ```
 
-The workflow runs five jobs. In `smoke-windows`, `smoke-macos` and `smoke-linux`, every launch of the app sets `MEMRY_TEST_LOG_DIR`, and the job fails unless the log holds `MemryNote <version> starting (packaged)`.
+The workflow runs six jobs. `versions` fails the run when `from_version` equals `to_version`, since the update legs would then pass without applying an update; `smoke-windows`, `smoke-macos` and `smoke-linux` wait for it. In `smoke-windows`, `smoke-macos` and `smoke-linux`, every launch of the app sets `MEMRY_TEST_LOG_DIR`, and the job fails unless the log holds `MemryNote <version> starting (packaged)`.
 
 - `smoke-windows` on `windows-2022` (x64) and `windows-11-arm` (arm64) installs the previous release's signed Setup, checks the install layout, the Authenticode status and the PE machine field (`0x8664` or `0xAA64`), applies the new release's package with `Update.exe`, and launches the app before and after.
-- `smoke-macos` on `macos-15` installs the previous release's arm64 dmg into `/Applications`, checks `codesign`, `spctl` (`Notarized Developer ID`), `stapler` and `sq.version`, applies the new release's `osx-arm64` package with `UpdateMac apply`, and launches the app before and after.
-- `smoke-linux` on `ubuntu-22.04` checks the `sq.version` inside the new release's AppImage and runs it under `xvfb-run`.
+- `smoke-macos` on `macos-15` (arm64) and `macos-15-intel` (x64) installs the previous release's dmg of that arch into `/Applications`, checks `codesign`, `spctl` (`Notarized Developer ID`), `stapler`, `sq.version` and the `lipo -archs` of the main binary, applies the new release's `osx-arm64` or `osx-x64` package with `UpdateMac apply`, and launches the app before and after.
+- `smoke-linux` on `ubuntu-22.04` checks the `sq.version` inside the new release's AppImage. It runs the previous release's AppImage under `xvfb-run`, replaces it with the new release's `linux` package through the AppImage's own `UpdateNix apply`, checks the new `sq.version`, and runs the updated AppImage.
 - `handoff-scenarios` runs the hand-off script against hostile paths on Windows x64 and arm64.
 - `migrate` proves the NSIS to Velopack hand-off on Windows x64.
 
-A Windows or macOS job updates only when `release_tag` carries the Velopack feed of its channel (`releases.win.json`, `releases.win-arm64.json`, `releases.osx-arm64.json`). When `release_tag` is an Electron release, which has no `releases.osx-arm64.json`, the job installs the new release directly, applies nothing, and annotates the run with a warning. The first Tauri release hits that case on Windows arm64 and macOS, because Electron shipped a Velopack feed only for Windows x64. A Tauri `release_tag` without the job's feed fails the job.
+A smoke job updates only when `release_tag` carries the Velopack feed of its channel (`releases.win.json`, `releases.win-arm64.json`, `releases.osx-arm64.json`, `releases.osx-x64.json`, `releases.linux.json`). When `release_tag` is an Electron release, which has no `releases.osx-arm64.json`, the job installs the new release directly, applies nothing, and annotates the run with a warning. The first Tauri release hits that case on Windows arm64, macOS and Linux, because Electron shipped a Velopack feed only for Windows x64. A Tauri `release_tag` without the job's feed fails the job.
 
 `update_tag` defaults to `release_tag`, so a single tag holding both an installer and a newer package also works. `pnpm release --smoke` skips the dispatch when the previous release carries no Velopack x64 Setup.
 

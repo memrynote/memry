@@ -54,7 +54,8 @@ impl Pass {
         }
         let unfiled = match self.vault.note_files().unfiled(note_id) {
             Ok(Some(unfiled)) => unfiled,
-            Ok(None) => return Outcome::Kept(Keep::NoRow),
+            // A file note's file is the attachment download's to write; its row is named here.
+            Ok(None) => return self.file_note_row(lane, note_id),
             Err(error) => return Outcome::Failed(format!("the unfiled record: {error}")),
         };
         let (rel, skeleton) = match self.first_file(lane, &unfiled) {
@@ -80,11 +81,12 @@ impl Pass {
         if let Err(error) = lane.put(note_id, &rel, unseeded) {
             return Outcome::Failed(format!("the new file's row: {error}"));
         }
-        self.echo.will_write(&rel, &hash);
-        between();
-        if let Err(error) = write_new_text(&self.root, &rel, &output) {
-            // Not this pass's file: what stands there now is someone else's.
-            self.echo.cancel_write(&rel);
+        let written = self.echo.writing(&rel, &hash, || {
+            between();
+            write_new_text(&self.root, &rel, &output)
+        });
+        // Not this pass's file: what stands there now is someone else's.
+        if let Err(error) = written {
             remove_row(lane, note_id);
             return match error {
                 NoteFileError::AlreadyExists => Outcome::Kept(Keep::PathTaken),
@@ -160,13 +162,14 @@ impl Pass {
                     .as_deref()
                     .filter(|folder| !folder.is_empty());
                 // A read error may pass (a folder's permissions, a busy disk): tried again.
-                let rel = free_path(lane, root, root, &unfiled.title, folder).map_err(|error| {
-                    let reason = format!("no path for the note: {error}");
-                    match error {
-                        NotesError::Io(_) => Outcome::Failed(reason),
-                        _ => Outcome::Broken(reason),
-                    }
-                })?;
+                let rel =
+                    free_path(lane, root, root, &unfiled.title, "md", folder).map_err(|error| {
+                        let reason = format!("no path for the note: {error}");
+                        match error {
+                            NotesError::Io(_) => Outcome::Failed(reason),
+                            _ => Outcome::Broken(reason),
+                        }
+                    })?;
                 let mut frontmatter = new_file_frontmatter(&unfiled.tags, &unfiled.properties);
                 with_aliases(
                     &mut frontmatter,

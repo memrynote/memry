@@ -8,7 +8,7 @@ read by another must be byte-identical where this chapter says it is.
 
 ## 12.1 Who converts markdown — Q12.2
 
-> **Ownership change.** From the Tauri desktop build, the core owns markdown conversion in both directions, in `crates/memry-core/src/markdown/`, per `docs/adr/0001-desktop-on-tauri-v2.md`. The converter is a Rust port of the TypeScript one, behind the cargo feature `markdown` (§12.1.4). The TypeScript converter named in the rules below is frozen until the cutover step, and it stays the oracle that generates the `markdown-convert` vectors. The citations below name the TypeScript the vectors were generated from; §12.1.4 names the Rust that reproduces them.
+> **Ownership change.** From the Tauri desktop build, the core owns markdown conversion in both directions, in `crates/memry-core/src/markdown/`, per `docs/adr/0001-desktop-on-tauri-v2.md`. The converter is a Rust port of the TypeScript one, behind the cargo feature `markdown` (§12.1.4). The TypeScript converter named in the rules below is frozen until the cutover step, and it stays the oracle that generates the `markdown-convert` vectors. The citations below name the Rust that implements each rule, and the TypeScript only where no Rust owns the rule; §12.1.4 names the tests that hold the Rust to the vectors.
 
 **Normative. A build of the core with the cargo feature `markdown` converts markdown in both
 directions, through `Converter` (`crates/memry-core/src/markdown/convert/api.rs:41`), and the
@@ -18,32 +18,32 @@ it parses markdown in one module, `markdown_seed`, for the four writes of §12.1
 path carries markdown verbatim.**
 
 The TypeScript converter is a headless BlockNote editor in the Electron main process
-(`apps/desktop/src/main/sync/blocknote-converter.ts:2` (`ServerBlockNoteEditor`), `:107-116`),
+(`ServerBlockNoteEditor`),
 built from the schema factory the renderer uses (`createMemrySchema`,
 `packages/editor-schema/src/schema.ts:180`;
-`apps/desktop/src/renderer/src/components/note/content-area/editor-schema.ts:35`). The iOS app
+`apps/desktop-tauri/src/renderer/src/components/note/content-area/editor-schema.ts:35`). The iOS app
 converts no markdown. It changes a body through the core's block operations (`BlockEdit`,
 `crates/memry-core/src/crdt/body_edit/mod.rs:57`), which write the Y.Doc directly.
 
 The directions:
 
-| Direction              | Mechanism                                                                                                                                                                                                                                                                             |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| markdown to document   | `Converter::seed_body` (`crates/memry-core/src/markdown/convert/api.rs:115`), the port of `markdownToYFragment` (`apps/desktop/src/main/sync/blocknote-converter.ts:518`) with the repairs of §12.1.1; in the iOS build, `markdown_seed` for the four writes of §12.1.0 and no others |
-| document to markdown   | `Converter::serialize_note_body` (`crates/memry-core/src/markdown/convert/api.rs:185`), the port of the vault write-back's `serializeNoteBody` (`apps/desktop/src/main/sync/crdt-writeback.ts:598`)                                                                                   |
-| document to plain text | `extract_text`, a plain-text walk of the `prosemirror` fragment that keeps headings and list markers, drops everything else, and claims no markdown fidelity (§12.1.3)                                                                                                                |
+| Direction              | Mechanism                                                                                                                                                                                                                   |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| markdown to document   | `Converter::seed_body` (`crates/memry-core/src/markdown/convert/api.rs:116`), the port of `markdownToYFragment` with the repairs of §12.1.1; in the iOS build, `markdown_seed` for the four writes of §12.1.0 and no others |
+| document to markdown   | `Converter::serialize_note_body` (`crates/memry-core/src/markdown/convert/api.rs:186`), the port of the vault write-back's `serializeNoteBody`                                                                              |
+| document to plain text | `extract_text`, a plain-text walk of the `prosemirror` fragment that keeps headings and list markers, drops everything else, and claims no markdown fidelity (§12.1.3)                                                      |
 
 ### 12.1.0 The core's markdown seed
 
 `markdown_seed` (`crates/memry-core/src/crdt/markdown_seed/mod.rs`) builds blocks from markdown
 for four writes and no others:
 
-| Write                                | Entry point                                                                                                                                                                                                                                          | Rule                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| a journal day opened from a template | `seed_document` (`crates/memry-core/src/crdt/markdown_seed/mod.rs:423`), called through `seed_empty_body_in` (`crates/memry-core/src/domain/body_write.rs:213`) by `open_day_from_template` (`crates/memry-core/src/domain/journal_ops/seed.rs:112`) | seeds an **empty** body only. A body that holds anything is refused, because a second tree beside the first is the whole-fragment replace §12.5.0.1 forbids (`:372-377`)                                                                                                                                                                                                                                                                                                                                                                                                                |
-| a note created from a template       | `seed_document`, through `seed_empty_body_in` (`crates/memry-core/src/domain/body_write.rs:213`), called by `create_note` in the note's create transaction (`crates/memry-core/src/domain/templates.rs:155`)                                         | seeds the new, empty body with the `{{title}}`-substituted content, the same bytes as the payload `content` and `seed_markdown`. The same empty-body rule as the journal row                                                                                                                                                                                                                                                                                                                                                                                                            |
-| a filed inbox article                | `append_markdown_in` (`crates/memry-core/src/crdt/markdown_seed/mod.rs:443`), through `append_markdown` (`crates/memry-core/src/domain/body_write.rs:116`)                                                                                           | appends after whatever the body holds, under the article's link mention, as desktop's `generateNoteContent` does (`apps/desktop/src/main/inbox/filing.ts:427-431`)                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| text pasted into a block on iOS      | `plan` (`crates/memry-core/src/crdt/markdown_seed/mod.rs:286`), through `BlockEdit::PasteMarkdown` (`crates/memry-core/src/crdt/body_edit/paste.rs:25`)                                                                                              | reads the text as desktop's converter reads a vault file, not as BlockNote's own paste of `text/plain` (`apps/desktop/src/renderer/src/components/note/content-area/table-cell-paste.ts:69-88`), which builds no callout, math block, toggle or embed (`crates/memry-core/src/crdt/markdown_seed/mod.rs:18-22`); each `\r\n` and `\r` reads as `\n` (`:287-288`). The blocks go in at the caret: below the text before it, above the text after it, which moves to a block of the target's type, and in place of an empty block (`crates/memry-core/src/crdt/body_edit/paste.rs:50-60`) |
+| Write                                | Entry point                                                                                                                                                                                                                                          | Rule                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| a journal day opened from a template | `seed_document` (`crates/memry-core/src/crdt/markdown_seed/mod.rs:416`), called through `seed_empty_body_in` (`crates/memry-core/src/domain/body_write.rs:348`) by `open_day_from_template` (`crates/memry-core/src/domain/journal_ops/seed.rs:112`) | seeds an **empty** body only. A body that holds anything is refused, because a second tree beside the first is the whole-fragment replace §12.5.0.1 forbids (`crates/memry-core/src/crdt/markdown_seed/mod.rs:413-415`, `:422-424`)                                                                                                                                                                                                                                                                                                                                                           |
+| a note created from a template       | `seed_document`, through `seed_empty_body_in` (`crates/memry-core/src/domain/body_write.rs:348`), called by `create_note` in the note's create transaction (`crates/memry-core/src/domain/templates.rs:162`)                                         | seeds the new, empty body with the `{{title}}`-substituted content, the same bytes as the payload `content` and `seed_markdown`. The same empty-body rule as the journal row                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| a filed inbox article                | `append_markdown_in` (`crates/memry-core/src/crdt/markdown_seed/mod.rs:436`), through `append_markdown` (`crates/memry-core/src/domain/body_write.rs:139`)                                                                                           | appends after whatever the body holds, under the article's link mention, as desktop's `generateNoteContent` does (`crates/memry-desktop/src/services/inbox_items/filed_note.rs:120-123`)                                                                                                                                                                                                                                                                                                                                                                                                      |
+| text pasted into a block on iOS      | `plan` (`crates/memry-core/src/crdt/markdown_seed/mod.rs:302`), through `BlockEdit::PasteMarkdown` (`crates/memry-core/src/crdt/body_edit/paste.rs:25`)                                                                                              | reads the text as desktop's converter reads a vault file, not as BlockNote's own paste of `text/plain` (`apps/desktop-tauri/src/renderer/src/components/note/content-area/table-cell-paste.ts:69-88`), which builds no callout, math block, toggle or embed (`crates/memry-core/src/crdt/markdown_seed/mod.rs:18-22`); each `\r\n` and `\r` reads as `\n` (`:302-303`). The blocks go in at the caret: below the text before it, above the text after it, which moves to a block of the target's type, and in place of an empty block (`crates/memry-core/src/crdt/body_edit/paste.rs:50-60`) |
 
 **The seeded document MUST be the one desktop builds from the same bytes.** Each stage of
 desktop's conversion is ported with its quirks, and
@@ -53,20 +53,22 @@ is paragraphs, headings, bullet, numbered and check lists, quotes, code blocks, 
 dividers, pipe tables, images and videos (a line of their own, lifted out of a paragraph or a
 heading, or inline in a table cell), the YouTube, bookmark, whiteboard and file marker lines,
 callouts, `$$` math blocks, quotes of more than one paragraph or heading, Memry's
-`<details data-memry-toggle>` toggles, and inline bold, italic, strike, code and links
-(`:24-36`). A construct outside it keeps its source lines as literal text, one paragraph per
+`<details data-memry-toggle>` toggles, inline bold, italic, strike, code and links, the
+`((date:…))` and `((mention:…))` tokens of an unstyled run as their nodes (§12.1.1.1,
+§12.1.1.2), and raw HTML the editor has no node for, as text (`:24-40`). A construct outside it
+keeps its source lines as literal text, one paragraph per
 non-blank line. A construct that changes how desktop reads the whole text, such as CriticMarkup,
 a link reference definition or a column region, sends every line there. A fallback drops no
-text (`:37-47`). A built table keeps every cell, as desktop's converter does: a `|` inside a code
+text (`:42-52`). A built table keeps every cell, as desktop's converter does: a `|` inside a code
 span splits no cell, and a body row wider than the header row widens the table, the header and the
 shorter rows padded with empty cells. A header row spelled like a delimiter row (`| --- |`) widens
-like any other (`:46-51`, `crates/memry-core/src/crdt/markdown_seed/table.rs:22-38`;
-`packages/editor-schema/src/inline/cell-code-spans.ts:150-169`,
+like any other (`:54-59`, `crates/memry-core/src/crdt/markdown_seed/table.rs:22-38`;
+`packages/editor-schema/src/inline/cell-code-spans.ts:178-197`,
 `packages/editor-schema/src/table-width.ts:82-91`, `:119-142`). A callout or a structured quote is
 claimed as desktop claims it: when serializing its parsed body gives back its bytes, or when
 the canonical form it would write instead settles, and a quote that parses to one paragraph
 stays a flat quote
-(`packages/editor-schema/src/blocks/markdown.ts:253-273`, `:297-308`,
+(`packages/editor-schema/src/blocks/markdown.ts:254-274`, `:298-309`,
 `packages/editor-schema/src/blocks/quote.ts:183-204`, `:262-296`;
 `crates/memry-core/src/crdt/markdown_seed/claims.rs:158-185`, `:257-270`, `:305-329`). A
 quote's last paragraph takes the lines after the run that open no block (not blank, a list item,
@@ -78,8 +80,8 @@ opens a block or holds a fence takes none, and a callout's body ends at its last
 paragraph where the parser ends one after it, which includes a line a setext underline sits under
 (`$$\ny\n$$\nH\n---` is math and a heading)
 (`packages/editor-schema/src/blocks/block-starts.ts:71-83`,
-`packages/editor-schema/src/blocks/markdown.ts:564-590`,
-`crates/memry-core/src/crdt/markdown_seed/block_starts.rs:85-106`,
+`packages/editor-schema/src/blocks/markdown.ts:565-591`,
+`crates/memry-core/src/crdt/markdown_seed/block_starts.rs:159-180`,
 `crates/memry-core/src/crdt/markdown_seed/claims.rs:267-289`). The core
 serializes a body of paragraphs and headings exactly and keeps a run holding any other block (a
 table, a code block, an image), a list, a nested quote or a comment as literal text
@@ -94,10 +96,10 @@ closing delimiters and a link's `](address)` before the break do not hide. Text 
 keeps its bytes, a break in a heading is `<br>`, a link whose
 text is its address keeps its brackets (`[a](a)`), a code span with a space at both ends gains
 one at each end, and an empty heading is written `#`
-(`packages/editor-schema/src/inline/markdown-escapes.ts:39`, `:135-148`, `:150-168`, `:170-198`,
-`:240-250`, `:280-308`, called from `packages/editor-schema/src/inline/html-comment.ts:198`;
-`packages/editor-schema/src/inline/markdown-escapes.ts:170`, `:204`, `:280`;
-`crates/memry-core/src/crdt/markdown_seed/escapes.rs:44`, `:233`, `:257`). A mark's delimiters
+(`packages/editor-schema/src/inline/markdown-escapes.ts:45`, `:155-168`, `:170-188`, `:190-223`,
+`:254-264`, `:295-325`, called from `packages/editor-schema/src/inline/html-comment.ts:198`;
+`packages/editor-schema/src/inline/markdown-escapes.ts:190`, `:229`, `:382`;
+`crates/memry-core/src/crdt/markdown_seed/escapes.rs:50`, `:266`, `:294`). A mark's delimiters
 stay outside its run's edge whitespace and breaks, a break belongs to the run it was split from,
 and a run the parser would misread with stars is spelled with underscores: an italic run whose
 content starts with a star or ends in a bare one, a bold run whose content ends in a bare one (a
@@ -106,73 +108,220 @@ whose stars would touch the stars of the run closed right before it (`*a*__b__`,
 The underscores stay only where the parser reads them: not between two word characters, not
 beside another underscore, and not after a bare `_` earlier in the paragraph that could open a
 run, and a block whose escaped runs are spelled with underscores escapes every `_` in its text
-(`packages/editor-schema/src/inline/emphasis-runs.ts:317`, `:342`, `:362`, `:394`, `:410`;
+(`packages/editor-schema/src/inline/emphasis-runs.ts:318`, `:343`, `:363`, `:395`, `:411`;
 `crates/memry-core/src/crdt/markdown_seed/run_writer.rs:37`, `:88`, `:109`, `:163`, `:237`,
-`crates/memry-core/src/crdt/markdown_seed/escapes.rs:71-83`). A code span is fenced with the
+`crates/memry-core/src/crdt/markdown_seed/escapes.rs:77-89`). A code span is fenced with the
 fewest backticks no backtick run inside it has, with a space each side when it starts or ends in
 a backtick (`c``c` stays `` `c``c` ``)
-(`packages/editor-schema/src/inline/emphasis-runs.ts:253`,
+(`packages/editor-schema/src/inline/emphasis-runs.ts:254`,
 `crates/memry-core/src/crdt/markdown_seed/roundtrip.rs:155`). A block holding a mark beside another, link text with a backtick, a link address with a
 backslash, angle bracket, whitespace or unbalanced parenthesis, a break in a code run, or a break
 at a paragraph's start or end or in a run of three or more, is not decided and stays literal
-(`packages/editor-schema/src/inline/emphasis-runs.ts:66`, `:142`, `:224`;
+(`packages/editor-schema/src/inline/emphasis-runs.ts:67`, `:143`, `:225`;
 `crates/memry-core/src/crdt/markdown_seed/items.rs:31`,
 `crates/memry-core/src/crdt/markdown_seed/roundtrip.rs:23`, `:36`, `:44`, `:136-147`). A code block's `language`is its
 fence's info string,`""`for an untagged fence or an indented run, never BlockNote's`javascript` default (`packages/editor-schema/src/schema.ts:80-89`,
-`crates/memry-core/src/crdt/markdown_seed/blocks.rs:266-291`).
+`crates/memry-core/src/crdt/markdown_seed/blocks.rs:290-316`).
+BlockNote trims it, so ` `  ` x `is the language `` ``` x ``, with or without a backtick in it (desktop's
+code-span mask leaves such a line alone,`packages/editor-schema/src/inline/cell-code-spans.ts:50`, `:188`). No backtick fence can
+hold a language with a backtick, so write-back spells such a block with a tilde fence, longer than any
+run of tildes in the code, and a space before a language that opens with a tilde
+(`packages/shared/src/code-fence-language.ts:24`, `:46`, called from the Electron desktop's converters;
+the Rust converter's `crates/memry-core/src/markdown/shared/code_fence_language.rs:25`, `:54`, called from
+`crates/memry-core/src/markdown/convert/serialize.rs:35`, `:43`); a reader
+takes the tilde fence as it takes any other.
 
 **Comments, and what the core follows from the parse rather than from the markdown.**
 
 - **`%% … %%` comments are `htmlComment` nodes (§12.7).** Desktop masks every comment outside
-  code before any line is split (`apps/desktop/src/main/sync/blocknote-converter.ts:472-473`,
-  `packages/shared/src/html-comments.ts:131`, boundaries from `walkMarkdown`,
-  `packages/shared/src/markdown-code.ts:150`, including a comment that crosses a table cell end
-  as text and a code span's pipe as part of the cell, `:320`), and again on each chunk it parses.
+  code before any line is split (`crates/memry-core/src/markdown/convert/body.rs:207-214`,
+  `packages/shared/src/html-comments.ts:173`, boundaries from `walkMarkdown`,
+  `packages/shared/src/markdown-code.ts:281`, including a comment that crosses a table cell end
+  as text and a code span's pipe as part of the cell, `:473`), and again on each chunk it parses.
   The core walks the text the same way and masks each `%%` comment to one word, then turns the
   word into a node once the blocks exist, in the block's marks, and back into its bytes inside a
-  code span, a link label and a code block
-  (`crates/memry-core/src/crdt/markdown_seed/comments.rs:101`, `:275`;
-  `crates/memry-core/src/crdt/markdown_seed/comment_nodes.rs:84`;
-  `packages/editor-schema/src/parse-markdown.ts:209`, `:278`, `:288`). A `%%` that never closes,
-  or sits in code, is text. Desktop serializes a comment back as its source, so it decides
-  a callout or a quote whose body holds one by a proof the core does not run: a body of
-  one paragraph stays a flat quote, any other keeps its lines as literal text
+  code span, a link label and a code block, and in a prop
+  (`crates/memry-core/src/crdt/markdown_seed/comments.rs:106`, `:333`;
+  `crates/memry-core/src/crdt/markdown_seed/comment_nodes.rs:88`;
+  `packages/editor-schema/src/parse-markdown.ts:241`, `:313`, `:323`). A `%%` that never closes,
+  or sits in code, is text. The scan reads a code span within one line and BlockNote pairs the
+  backticks across the paragraph, so a comment that crosses lines inside a span is masked before
+  the span is read and comes back as the span's bytes. Its `\n` becomes a hard break between two
+  runs that keep the span's or the label's marks, as `inlineContentToNodes` makes of any `\n` in a
+  run, and a code block keeps the `\n` in its text
+  (`crates/memry-core/src/crdt/markdown_seed/runs.rs:361`). Desktop serializes a comment back as
+  its source, so it decides a callout or a quote whose body holds one by a proof the core does not
+  run: a body of one paragraph stays a flat quote, any other keeps its lines as literal text
   (`crates/memry-core/src/crdt/markdown_seed/claims.rs:213-219`).
+- **A backtick is read as the parser reads it, so a comment between two is a node or code the
+  same way on both sides.** A backslash makes the backtick after it text. A run of backticks
+  closes on the next run of exactly its length; with none, the parser retries from each later
+  backtick of the run against the shorter run left, longest first, so ` a`x b`c `` is `a`, the
+  span `x b`, then `c`. A run of three or more that opens a line is a fence's and pairs only
+  with a run of its own length. A fence opens on any such line, a backtick in its info string
+  included (`` ```a`b ``), and what is inside it is code to its closer, where CommonMark would
+  read the line as text and the closer as an opener. The comment scan opens such a fence where the
+  parser does, flush left or up to three spaces in at a block start, so its info string ends with
+  its line: a comment opened there that does not close on it is text, and a comment in the lines
+  after it is code. A block starts on the first line and after a blank line, a heading (`#` alone
+  included), a fence's closing line or a thematic break, a list item's first line, a bare item
+  marker on the first line or under a blank line or an item, a quote line whose content is a
+  heading, a thematic break or a list item, a setext `=` underline under a line that is no
+  heading, rule or fence line, and a table's delimiter or body row when the fence line holds no
+  pipe. The line above is read as the parser reads it: as written, or, when it closes a comment
+  that crossed lines, as the text before the comment on its opening line, one word, and the text
+  after its close, so `# h %% a\nb %%` ends a block and `%% a\n# b %%` does not. A list item's
+  later lines are left out: whether a fence under one leaves the item depends on the item's
+  content indent. The comment walk and the search for a comment's close share that test
+  (`packages/shared/src/markdown-code.ts:149`, `:176`, `:324`, `:508`;
+  `crates/memry-core/src/crdt/markdown_seed/comments.rs:152`, `:368`, `:375`;
+  `crates/memry-core/src/crdt/markdown_seed/block_starts.rs:93`;
+  `crates/memry-core/src/crdt/markdown_seed/comment_closes.rs:42`, `:89`). A span crosses lines within its paragraph or its
+  quote, and stops at a heading, a list item's first line, a table row and any line that starts
+  a block. The parser reads that text from left to right, and a strike, a bold or an italic run or
+  a link takes its text to its closer before a later token is read, so a backtick inside one that
+  opened before it is that text and opens no span, and a link's address is read as written: an
+  empty-label link after such a backtick is a node whatever backtick follows it
+  (`packages/editor-schema/src/inline/code-spans.ts:218`;
+  `crates/memry-core/src/crdt/markdown_seed/inline.rs:119`, `:155`). A fence indented one to three
+  spaces ends the paragraph above it when the next line underlines it, and opens a block there; the
+  equals signs under a line are that line's heading, and start no paragraph, so a fence indented
+  after them opens a block too
+  (`packages/editor-schema/src/inline/code-mask.ts:60`, `:109`, `:134`;
+  `crates/memry-core/src/crdt/markdown_seed/block_starts.rs:159`). In a list item the fence is read
+  past the item's content indent. Anywhere else a fence line is a line of the paragraph or quote it
+  sits in, indented by a tab or four spaces, or under a list marker whose blanks are a hard break,
+  and a link on it is read as on any line of that text. A quote line after a quote's lazy lines
+  opens another quote, and a rule ends the lazy lines
+  (`packages/editor-schema/src/inline/code-mask.ts:89`, `:100`, `:119`;
+  `crates/memry-core/src/crdt/markdown_seed/tokens.rs:63`). Every scan that has to agree with
+  the parser follows the same
+  rule: the comment walk and a cell's pipe, the cell's blanks, and the empty-label link scan
+  (`packages/shared/src/markdown-code.ts:542`, `:625`;
+  `packages/editor-schema/src/inline/cell-code-spans.ts:152`;
+  `packages/editor-schema/src/inline/code-mask.ts:38`, `packages/editor-schema/src/inline/code-spans.ts:247`;
+  `crates/memry-core/src/crdt/markdown_seed/backtick_runs.rs:68`, `:90`, `:112`). So
+  `` \`%%x%%\` `is a backtick, a comment node and a backtick, and` a``%%x%%b`c `` holds the
+  comment in its span as the bytes `%%x%%b`. A row's blanks in a code span are kept unless the
+  row holds a bracket or a tag, and an empty-label link outside code is no bracket, because it
+  is a token by then (`crates/memry-core/src/crdt/markdown_seed/table.rs:99`, `:122`).
 - **A link with no label is an `htmlComment` node (§12.7).** Desktop masks `[](u)`, a blank label
   and a title included, to a comment's token after the pipe escape, outside code, an image and an
   escape, and only when the whole link is on one line
-  (`packages/editor-schema/src/inline/empty-links.ts:42`,
-  `packages/editor-schema/src/parse-markdown.ts:368`). The core reads the link where its parse
-  finds it and writes the same node; one whose address crosses a line keeps its lines as literal
-  text (`crates/memry-core/src/crdt/markdown_seed/inline.rs:197`, `:199`).
+  (`packages/editor-schema/src/inline/empty-links.ts:90`,
+  `packages/editor-schema/src/parse-markdown.ts:412`). The core reads the link where its parse
+  finds it and writes the same node. One whose address crosses a line is no node: it stays the
+  text it was, a soft break in it included, in every block that holds text. Desktop escapes the
+  `[` and `]` of such a link so the parse reads no link there, and leaves it alone inside a
+  link's address or an image, where the parse reads the text as written, and on a fence's info
+  line (`packages/editor-schema/src/inline/empty-links.ts:141`); the core builds the same text
+  where its inline parse finds the link (`crates/memry-core/src/crdt/markdown_seed/inline.rs:202-206`).
+- **A link or an image whose address no markdown writes back as itself is text.** The parse ends an
+  address at its first blank, so `[b](x(y\nz) w)` is a link to `x(y`, `![i](x(y z) w)` an image of
+  it, and `[b]([](u\nv))` a link to `[](u`. Written, `x(y` gains a backslash the parser keeps, so each
+  save changed the address, and an image's address went out bare and was read as no image. An
+  address that leaves a parenthesis open, or holds a line break (`[b](<x\ny>)`), stays the text it was
+  with its `[` and `]` escaped, the link inside it too; a hard break is no line break there. A blank in an
+  address with its parentheses closed is still the link, whole (BBF-109). Desktop escapes the
+  brackets before it masks the empty-label links, reading a code span as BlockNote does, across a
+  line (`packages/editor-schema/src/inline/unwritable-links.ts:45`,
+  `packages/editor-schema/src/inline/code-mask.ts:38`,
+  `packages/editor-schema/src/parse-markdown.ts:412`; the Rust converter's
+  `crates/memry-core/src/markdown/schema/unwritable_links.rs:55`, `crates/memry-core/src/markdown/schema/parse_markdown.rs:86`); the core's seed reads the same text
+  (`crates/memry-core/src/crdt/markdown_seed/links.rs:34`,
+  `crates/memry-core/src/crdt/markdown_seed/inline.rs:188`, `:285`). Seed, write, seed builds the
+  document the first seed built, and the second write the bytes of the first
+  (`crates/memry-core/tests/markdown_proptest.rs:188`).
 - **A `<!--` comment is not built.** It keeps the block-level fallback above, and a `<!--`
   comment that spans lines sends every line to it, because desktop reads the lines around it
-  as one word (`crates/memry-core/src/crdt/markdown_seed/comments.rs:252`).
-- **Desktop leaves its masked word in a few props, so those fall back.** A comment inside a
-  `$$` math block, an image's alt or address, a link's address or a marker line reaches the
-  document as a word drawn once per process (`MEMRYCMT…X`, §12.7), which no seed can
-  reproduce; the core keeps those lines as literal text
-  (`crates/memry-core/src/crdt/markdown_seed/markers.rs:150`, `:160`;
-  `crates/memry-core/src/crdt/markdown_seed/inline.rs:203`, `:272`).
+  as one word (`crates/memry-core/src/crdt/markdown_seed/comments.rs:310`).
+  The one place a `<!--` comment is built is the `<summary>` line of a `<details>` block that is no
+  toggle: desktop has masked it to a word by then, so it is a node among the line's text, and the
+  core turns each closed one outside a code span into the same token before it hides the line's `<`
+  (`crates/memry-core/src/crdt/markdown_seed/comments.rs:281`,
+  `crates/memry-core/src/crdt/markdown_seed/toggles.rs:235`).
+- **A mask's word never reaches a document.** The read path hides a construct behind a word drawn
+  once per process (`MEMRYCMT…X`, `MEMRYHBK…;`, a code span's blanks, a `<details>` tag, a spaced
+  address, a raw-HTML tag, a `((mention:…))` token) and swaps it back in every string a block carries: a run's
+  text, a link's address, and every prop, a code fence's language, an image's alt and address, a
+  `$$` block's formula and a marker line's address among them. A comment there is its bytes. A
+  hard break is no part of an address, so `[a](u  \nv)` is the address `u`, the one the parser
+  reads with no mask. The core restores the same strings in one pass over the plan
+  (`crates/memry-core/src/crdt/markdown_seed/props.rs:25`, `:37`;
+  `crates/memry-core/src/crdt/markdown_seed/runs.rs:201`), as desktop does
+  (`packages/editor-schema/src/parse-markdown.ts:133`, `:177`, `:308`;
+  `packages/editor-schema/src/note-markdown.ts:104`; `packages/shared/src/hard-breaks.ts:420`).
+  A word left in a document would be written into the vault as text no other process can decode.
+- **A token an older build left in a document never reaches the file.** A build that missed one
+  of those strings stored its placeholder in the document, and the word went with the process
+  that drew it, so no later process can put it back. Write-back drops every placeholder of the
+  shapes a build made, from every string a block holds: `MEMRY`, a kind (`HBK`, `DLT`, `CSP`,
+  `TKN`, `ICO`, `ICC`, `EMO`, `EMC`, `EMK`, `EMU`, `LNK`, `CMT`, `EMB`), a word of twelve
+  capitals, the payload that kind has (digits, hex, one `S` or `T`, or none) and its end mark
+  (`;`, `X` or `:`, and `:MEMRYICC<word>;` takes its colon). A hidden `<details>` tag comes back
+  as the `<` it stood for and every other token is dropped, so `[a](uMEMRYHBK<word>0;)` is written
+  `[a](u)`. Text that spells a kind with no word is the author's and stays, as `MEMRYHBK0;` does
+  (the rule below), and the table probe's and the link card's markers never leave the call that
+  made them. Only the writer drops tokens: a seed reads none back out of text. The Rust
+  converter drops them on the same write. The scan tries each `MEMRY`
+  once, with no backtracking
+  (`packages/shared/src/stale-mask-tokens.ts:106`,
+  `crates/memry-core/src/markdown/shared/stale_mask_tokens.rs:117`,
+  `crates/memry-core/src/markdown/convert/canonical.rs:151`,
+  `crates/memry-core/tests/markdown_stale_mask_tokens.rs`,
+  `packages/editor-schema/src/stale-mask-tokens.test.ts`).
+- **A `((date:…))` or `((mention:…))` token is its node, as desktop's seed makes it (§12.1.1.1,
+  §12.1.1.2).** Desktop hides each token outside a fence behind a placeholder before the parse,
+  so no `_` or `*` in a payload reads as emphasis, and puts it back in every run
+  (`packages/editor-schema/src/inline/token-masking.ts:64`, `:90`, called from
+  `packages/editor-schema/src/parse-markdown.ts:424`, `:140`). The raw-HTML scan that follows reads a token as that
+  numbered placeholder, so a `<` in a payload opens no tag. The core does the same, then writes each
+  placeholder as a word that carries the token's bytes in hex (`MEMRYTKN<word><hex>X`), which needs
+  no table to put back
+  (`crates/memry-core/src/crdt/markdown_seed/mentions.rs:81`, `:111`, `:142`, called from
+  `crates/memry-core/src/crdt/markdown_seed/blocks.rs:52` and
+  `crates/memry-core/src/crdt/markdown_seed/runs.rs:355`). Once the blocks exist, each token in
+  a run with no mark, of any block but a code block or a diagram, table cells and children
+  included, becomes the node `inline_tokens` decides
+  (`crates/memry-core/src/crdt/markdown_seed/mod.rs:337`,
+  `crates/memry-core/src/crdt/markdown_seed/mentions.rs:185-198`,
+  `crates/memry-core/src/crdt/inline_tokens/mod.rs:161`). That includes the literal paragraphs
+  a block's fallback keeps. A fallback of the whole text returns before the promotion, so its
+  tokens stay text (`crates/memry-core/src/crdt/markdown_seed/mod.rs:325-335`). A token the core
+  cannot decide keeps its block's lines as literal text, reported as "mention or date token this
+  port cannot decide" (`crates/memry-core/src/crdt/markdown_seed/prepare.rs:181-182`,
+  `crates/memry-core/src/crdt/markdown_seed/mentions.rs:177`): a link whose host the core's URL
+  port does not normalize, which is an IPv4 shorthand, a punycode or non-ASCII host, or any
+  `file` URL (`crates/memry-core/src/crdt/markdown_seed/web_url.rs:128`,
+  `crates/memry-core/src/crdt/inline_tokens/link.rs:35`, `:44`); a date that only salvage
+  accepts and whose `dateISO` is not in the ECMAScript date-time format
+  (`crates/memry-core/src/crdt/inline_tokens/date.rs:117`, `:136`); and a date payload whose
+  JSON holds a `\u` escape serde refuses (`:66`). A token in a link's address, an image or any other prop is put back as it is in a run,
+  after the raw-HTML tag that held it, as desktop's `restoreMasks` does
+  (`packages/editor-schema/src/parse-markdown.ts:133`;
+  `crates/memry-core/src/crdt/markdown_seed/props.rs:25`,
+  `crates/memry-core/src/crdt/markdown_seed/raw_html.rs:399`). The `date mention:`
+  and `link mention:` cases of the `markdown-seed` vectors pin the document
+  (`packages/contracts/scripts/vectors/markdown-seed-cases-mentions.ts:40-121`).
 - **An image's `url` is the DOM's `img.src`.** An absolute address is written in the WHATWG
   serialization (`http://e.com` is `http://e.com/`, the scheme and host lowercased, a default
   port dropped, dot segments resolved, `é` and `{` as `%XX`); a relative one stays as written;
   a `<video>` and an `inlineImage` keep the attribute as written. An address the core does not
   serialize (an IPv4 or punycode host, `file:`, a backslash, a special scheme without `//`) keeps
   its line as literal text
-  (`crates/memry-core/src/crdt/markdown_seed/web_url.rs:125`,
+  (`crates/memry-core/src/crdt/markdown_seed/web_url.rs:203`,
   `crates/memry-core/src/crdt/markdown_seed/media.rs:284`).
 - **A code span keeps its blanks on any line with a pipe.** `maskCellCodeSpans` hides each space
   and tab of a code span on every line that holds a `|` and no `[`, `]` or tag, not only a table
   row, so `` ` |`é `` keeps its leading space and `` ` a`b `` does not
-  (`packages/editor-schema/src/inline/cell-code-spans.ts:150-169`,
+  (`packages/editor-schema/src/inline/cell-code-spans.ts:178-197`,
   `crates/memry-core/src/crdt/markdown_seed/code_spans.rs:37`). A code span at the start of a
   block keeps its leading space too: `` ` *a` b `` is the code ` *a`
-  (`packages/editor-schema/src/parse-markdown.ts:163`,
-  `crates/memry-core/src/crdt/markdown_seed/runs.rs:293`). A code span of nothing but spaces and
+  (`packages/editor-schema/src/parse-markdown.ts:189`,
+  `crates/memry-core/src/crdt/markdown_seed/runs.rs:296`). A code span of nothing but spaces and
   tabs is hidden the same way on any line, a pipe or not, so a block that holds only such a span
   (`` ` ` ``, `` - `  ` ``) keeps it: read back as plain blanks, the block was empty and went
-  with it (`packages/editor-schema/src/inline/cell-code-spans.ts:162`,
+  with it (`packages/editor-schema/src/inline/cell-code-spans.ts:190`,
   `crates/memry-core/src/crdt/markdown_seed/code_spans.rs:44`).
 - **A marker alone on its line is an empty block.** A flush-left heading line of `#` to
   `######` with nothing after it is an empty heading (an indented one gets no placeholder and
@@ -183,11 +332,11 @@ fence's info string,`""`for an untagged fence or an indented run, never BlockNot
   stays text, and never inside a fence; an empty to-do has no box to be a setext underline, so it
   counts after any line (`# H\n- [ ]`, `one\n- [x]`). Desktop gives each such line a placeholder word for the
   parser and takes it back out (`packages/editor-schema/src/empty-blocks.ts:24-30`, `:37-53`,
-  `:63-78`, `:29`, `:37`, called from `packages/editor-schema/src/parse-markdown.ts:387`, `:407`), and strips
+  `:63-78`, `:29`, `:37`, called from `packages/editor-schema/src/parse-markdown.ts:440`, `:460`), and strips
   any it left inside text, so the last
   line of `1. \n2. ` is an empty numbered item, not a paragraph; the core does the same
   (`crates/memry-core/src/crdt/markdown_seed/empty_blocks.rs:28`, `:140`, `:54`,
-  `crates/memry-core/src/crdt/markdown_seed/blocks.rs:49`, `:76`). A placeholder the parser
+  `crates/memry-core/src/crdt/markdown_seed/blocks.rs:63`, `:94`). A placeholder the parser
   does leave in text keeps its chunk literal (`crates/memry-core/src/crdt/markdown_seed/empty_blocks.rs:70`).
 - **Whitespace at a mark's edge is outside the mark.** After a block is parsed, each maximal
   run of items holding bold, italic or strike (a link counts when all its text does) loses its
@@ -197,10 +346,10 @@ fence's info string,`""`for an untagged fence or an indented run, never BlockNot
   space, bold `x`, a space, code `c`, and `**see ![x](u)** now` is bold `see`, then `  now`. A
   code span and a link are not trimmed, a space beside a comment stays, and a code block's
   text is left alone
-  (`packages/editor-schema/src/inline/emphasis-runs.ts:462`,
-  `packages/editor-schema/src/parse-markdown.ts:303`, `:409`;
+  (`packages/editor-schema/src/inline/emphasis-runs.ts:463`,
+  `packages/editor-schema/src/parse-markdown.ts:338`, `:462`;
   `crates/memry-core/src/crdt/markdown_seed/emphasis_edges.rs:51`, `:82`, `:144`, `:154`, called from
-  `crates/memry-core/src/crdt/markdown_seed/blocks.rs:88`).
+  `crates/memry-core/src/crdt/markdown_seed/blocks.rs:108`).
 - **A quoted callout, a quote and a `$$` math block are claimed where the parser opens a
   block, not only after a blank line.** A `>` line opens one unless the line above is a `>`
   line; any other line opens one after a blank line, a heading, a fence, a thematic break, a
@@ -211,9 +360,9 @@ fence's info string,`""`for an untagged fence or an indented run, never BlockNot
   ends (a heading, fence, quote, rule other than dashes, list item, table row or `<!--`), not
   only at a blank line, and the space after a `>` is optional: `>more` is a quote line
   (`packages/editor-schema/src/blocks/block-starts.ts:46`, `:71`,
-  `packages/editor-schema/src/note-markdown.ts:292`, `packages/editor-schema/src/blocks/markdown.ts:579`,
+  `packages/editor-schema/src/note-markdown.ts:302`, `packages/editor-schema/src/blocks/markdown.ts:580`,
   `packages/editor-schema/src/blocks/quote.ts:105`;
-  `crates/memry-core/src/crdt/markdown_seed/block_starts.rs:66`, `:85`,
+  `crates/memry-core/src/crdt/markdown_seed/block_starts.rs:66`, `:159`,
   `crates/memry-core/src/crdt/markdown_seed/markers.rs:54`,
   `crates/memry-core/src/crdt/markdown_seed/claims.rs:272`, `:383`).
 - **An image that would be a marker line is that block, and an unreadable file marker is a
@@ -224,25 +373,136 @@ fence's info string,`""`for an untagged fence or an indented run, never BlockNot
   holding the line's bytes. The core decides a JSON text only where `JSON.parse` surely fails
   too (not with a `\u` escape, a `[` or a digit), and keeps the line literal otherwise; an
   address it cannot judge keeps the run literal
-  (`packages/editor-schema/src/note-markdown.ts:265`, `:379`, `:484`;
+  (`packages/editor-schema/src/note-markdown.ts:275`, `:389`, `:494`;
   `crates/memry-core/src/crdt/markdown_seed/media.rs:145`, `:157`,
   `crates/memry-core/src/crdt/markdown_seed/markers.rs:42`, `:98`).
+- **Raw HTML the editor has no node for is text.** A lossless parse hides each such tag from
+  the markdown parser, which would drop it or split its paragraph, and writes it back as the
+  characters it was written with. Hidden are `<kbd>`, `<sup>`, `<mark>`, `<div>`, `<p>`,
+  `<summary>`, a `<details>` without `data-memry-toggle`, any name with a hyphen, a `<span>`
+  without `style`, `<script>` and `<style>` with their bodies, `<!x>`, `<?x?>`, `<![CDATA[x]]>`.
+  Handled, and read as before, are `b strong i em u s del strike code a
+  img br` (any case, open, close or self-closing), the tags the parser turns into a node
+  (`figure figcaption video audio source h1` to `h6`, `hr blockquote pre ul ol li`, and a table
+  with `thead tbody tfoot tr td th caption colgroup col`, each family whole, because a table
+  with its cells hidden reads as empty), a `<span>` with `style` and the `</span>`
+  that closes it, `<details data-memry-toggle>` and `<input type=checkbox>`. A captioned image is written
+  `<figure><img><figcaption>`, so `figure` and `figcaption` are handled for that reason.
+  A `<!-- c -->` comment on one line inside a hidden tag (`<kq a="<!-- c -->">`) is part of the
+  tag's characters, not a comment node; a comment over more than one line, or a `%%` comment,
+  stays a node. A `</span>` closes the innermost `<span>` open in the text: it ends a colour or
+  underline span when that is one, and is the text `</span>` when it closes a plain `<span>` or
+  none, so neither is lost for a coloured span elsewhere in the note. The writer spells the text
+  `<span>` or `</span>` as `\<span>` and `\</span>`, inside a coloured or underlined run too, so
+  the next read keeps it as text: a `</span>` typed in a run does not end its colour, and a
+  `<span>` left open does not take the run's closing tag, which a note saved twice used to gain
+  once more each time. A backslash run before a tag the writer adds is the author's text, so the
+  writer doubles its last backslash when the run is odd: `C:\` in a coloured run is written
+  `C:\\</span>`, where `C:\</span>` would read as an escaped, textual tag, and the same holds
+  before the `<span …>` that opens a run after plain text ending in a backslash, and for an
+  underlined run (`packages/shared/src/inline-colors.ts:302-312`; the reader that takes an odd run as
+  an escape is `:394`). The core writes no colour or underline span.
+  Which handled tags count against the nesting cap is what the HTML parse that reads them holds
+  open, not how many the text spells, because that parse recurses once per open element (4000
+  unclosed `<b>` took 5 s there, 4000 `<ul><li>` 50 s, and 8000 overflowed the stack). A tag
+  opened while 100 are held open is text, and so is the closing tag of that one, 100 being the
+  core's `MAX_NESTING`, so no input reaches the parse deeper than that. The count follows the
+  parse: an `<li>`, `<td>`, `<th>`, `<tr>`, `<caption>`, a heading or a table section closes the
+  one of its kind that is open; a blank line, or the end of a paragraph, heading, list item or table
+  cell, ends the marks (`b i u s a code` and their kin) opened in it, but the parse keeps them in
+  its list of active formatting elements and opens them again in the next paragraph, three of any
+  identical ones at most (a list item is a line that opens a bullet, or a number that may interrupt
+  a paragraph, behind quote markers and up to three spaces; a table cell is each cell of a row of a
+  table whose header row is followed by its delimiter row, so 105 items `- <i>itemN` or 105 rows
+  `| <b>cN |` leave none of those marks past the cap); a tag that closes the paragraph it is in
+  (`<ul>`, `<table>`, `<pre>`, `<blockquote>`, a heading) and a tag in an HTML block (a line
+  starting with a block tag, up to the next blank line) stay open past a blank line; a second `<a>`
+  closes the first. A closing tag pairs with the innermost open tag of its name that its scope can
+  see, and one that closes
+  nothing is read as it was. `br img hr source col input` hold nothing, a self-closing `<b/>`
+  counts as the parse opens it, and so does a handled tag that closes on a later line, which hides
+  only its `<` past the cap. Desktop and the core count it the same way.
+  A tag that closes on its own line within 1024 UTF-16 units is one piece, so the characters
+  in it pair with no mark outside it and `<x a="*">` gains no backslash on a round trip; every
+  other `<` that opens a candidate, a tag that closes on a later line, one with no `>`, one
+  past the bound and one with a `|` in it (a table row splits at the pipe first), hides only its
+  `<` and leaves the rest to the markdown rules. Code spans, fences and the `<` that opens a link
+  address (after `](`) hold no tag, and a `<!--` comment keeps its own machinery above.
+  A backslash before a `<` that opens a hidden tag hides nothing, so `\<kq>` keeps its
+  backslash and its tag as text. A backslash before the `<` of a whole handled tag
+  (`b strong i em u s del strike code a img br`, the tags the parser turns into a node and
+  `<input type=checkbox>` and a `<span>`, with a `style` or without, but not a
+  `<details data-memry-toggle>`, which pairs with its closing tag across lines and is written as
+  it is, so a typed one with text after it on its line loses the tag when read back) is the escaped
+  `<`: the tag is text and the backslash is not, and `\\<b>` is a backslash and a tag. The writer
+  spells the text `<b>` as `\<b>` and the text `</b>` as `\</b>`, so a note that says `<b>` in
+  words stays one. Before this rule the text was written bare and the next read took it for a
+  mark, and a note that held `\<b>x</b>` read as a backslash and a bold `x`. Such a note now reads
+  as the text `<b>x` (the `</b>` after it closes nothing, and the HTML parse drops it as it drops
+  any stray closing tag, where `\</b>` is kept) and writes `\<b>x`, which reads back as the same
+  text. A note that holds a bare `<b>` is read as a mark, as before. An escaped
+  tag counts for nothing against the nesting cap. A backslash before a closing tag that closes an
+  open run is the run's own, not an escape: a build before this rule wrote a coloured or
+  underlined run that ends in a backslash with it before the closing tag
+  (`<span style="color:red">C:\</span> tail`), and read the tag as the close, so a read of those
+  bytes with no record of the note (a new device, a re-index) closes the run and keeps the
+  backslash as text. For a `</span>` the reader tells the two spellings of the same bytes by the
+  paragraph: this build closes every run it writes with a tag no backslash escapes, so a
+  `\</span>` closes the run it follows only when the paragraph has no other close for it, and a
+  `\</span>` that closes a `\<span>` the text opened, or follows no run, is text. The tag is a
+  close where a run is open in the block, and the tag's text where none is. Any other handled
+  closing tag (`</u>`, `</b>`, `</a>`) that closes a tag the note holds open is read the same way;
+  the core's scan leaves it unhidden, and a block holding the run falls back to desktop as it did
+  (`packages/shared/src/inline-colors.ts:403`, `:565`;
+  `packages/editor-schema/src/inline/raw-html.ts:420`, `:503`;
+  `packages/editor-schema/src/inline/html-nesting.ts:229`;
+  `crates/memry-core/src/crdt/markdown_seed/raw_html.rs:124`, `:219`;
+  `crates/memry-core/src/crdt/markdown_seed/html_nesting.rs:228`;
+  `crates/memry-core/tests/markdown_seed_vectors.rs:262-270`). A tag whose characters a mark boundary cuts
+  through (`<kq a="` in plain text, `*` in bold, `">` in plain text) is written whole, with no
+  mark on the characters inside it, since the reader keeps what is in a tag as text and the
+  delimiters would become characters of the tag; the marks outside it stay. The core builds no
+  mark inside a tag, so it needs no such rule. The scan is one pass over the text, with no pattern
+  that backtracks. The core builds a line holding a handled tag as literal text, as before, and a
+  line with a `<` it cannot place (a `<` before a letter, `/`, `!` or `?` outside code that the
+  scan does not cover), or a hidden tag that holds a `<!--`, the same way
+  (`packages/editor-schema/src/inline/raw-html.ts:88`, `:333`, `:365`, `:403`, `:446`, `:651`,
+  `:659`,
+  `packages/editor-schema/src/inline/html-nesting.ts:133`, `:187`, `:235`,
+  `packages/editor-schema/src/parse-markdown.ts:430`, `:212`,
+  `packages/editor-schema/src/inline/markdown-escapes.ts:123`, `:297`, `:322`, `:362`,
+  `packages/shared/src/inline-colors.ts:331`;
+  `crates/memry-core/src/crdt/markdown_seed/handled.rs:14`, `:265`, `:280`, `:305`,
+  `crates/memry-core/src/crdt/markdown_seed/html_nesting.rs:113`, `:167`, `:234`,
+  `crates/memry-core/src/crdt/markdown_seed/nesting.rs:9`,
+  `crates/memry-core/src/crdt/markdown_seed/raw_html.rs:24`, `:131`, `:295`, `:329`,
+  `crates/memry-core/src/crdt/markdown_seed/blocks.rs:53`, `:191`,
+  `crates/memry-core/src/crdt/markdown_seed/escapes.rs:111`, `:174`).
 - **`<details>` markup behind quote markers or a heading's `#`s is text.** A lossless parse hides
   the `<` of a `<details>`, `<summary>…</summary>` or `</details>` line that follows any
   `>` markers or `#` to `######` and a space (fenced lines excepted), so `> <details>` seeds a
   quote whose text is `<details>` and `## </details>` a heading `</details>`, where the parser
   used to drop the tag as HTML. The line may end in the breaks the writer puts after the
   markup, two spaces or `<br>` and the rest of the paragraph, so `> <details>  \n> b` and
-  `<details><br><br><br>b` keep the tag. Such a line is text, so a quote's paragraph runs on
-  past it: `> <details>\nsee ![x](u)` is a quote holding the image, where the flat quote
-  dropped it. The core builds no HTML as text, so each such line, and a quote
-  or callout run holding one, stays literal (the existing "HTML" fallback). A callout marker
+  `<details><br><br><br>b` keep the tag. A tag the editor handles inside the markup is text as
+  well, bare or behind the backslash the writer spells it with: `<summary>\<b>x\</b></summary>`
+  and `<summary><b>x</b></summary>` both seed the text `<summary><b>x</b></summary>`. The
+  backslash before the `<` of a handled tag is its escape on such a line as it is in a paragraph
+  (the escaped-tag rule above) and goes with it, so a line the writer re-spells settles after one
+  save; read as text, it gained three backslashes on each. A backslash before any other tag stays
+  text, and the core hides the line's `<` the same way. Such a line is text, so a quote's
+  paragraph runs on past it: `> <details>\nsee ![x](u)` is a quote holding the image, where the flat quote
+  dropped it. The core builds the quote, callout or heading with the markup as its text, as it
+  builds any raw HTML the editor does not handle (the next bullet); a run it cannot claim as
+  desktop does, such as a nested quote, keeps its lines literal. A callout marker
   with an escaped bracket (`> \[!info]`) is a quote of that text, which the core builds
   (`packages/editor-schema/src/blocks/block-starts.ts:31-33`,
-  `packages/editor-schema/src/blocks/markdown.ts:706`, `:752`,
+  `packages/editor-schema/src/blocks/markdown.ts:707`, `:764`, `:778`,
   `packages/editor-schema/src/blocks/quote.ts:126`,
-  `packages/editor-schema/src/parse-markdown.ts:371`;
-  `crates/memry-core/tests/markdown_seed_vectors.rs:55-71`).
+  `packages/editor-schema/src/parse-markdown.ts:416`;
+  `crates/memry-core/src/crdt/markdown_seed/toggles.rs:250`,
+  `crates/memry-core/tests/markdown_seed_vectors.rs:55-67`,
+  `crates/memry-core/tests/markdown_seed_details_lines.rs`).
 - **A block nesting marker, or a run indented under a list item, keeps the whole source
   literal.** A `<!-- memry:block-nesting-level=N -->` line sets the nesting level of the text
   after it, and keeps that level for the text before the next marker, and a lossless parse reads
@@ -252,7 +512,7 @@ fence's info string,`""`for an untagged fence or an indented run, never BlockNot
   not under a deeper item, and only after a blank line), sends every line to the fallback
   (`packages/shared/src/block-nesting.ts:10`,
   `packages/editor-schema/src/blocks/item-children.ts:27`,
-  `packages/editor-schema/src/note-markdown.ts:274`;
+  `packages/editor-schema/src/note-markdown.ts:284`;
   `crates/memry-core/src/crdt/markdown_seed/prepare.rs:43`, `:55`, `:71`, `:101`).
 - **The writer spells an emphasis run that would meet three stars with underscores.** An
   italic run whose content starts or ends with `*`, or a bold run whose content ends with one,
@@ -262,15 +522,25 @@ fence's info string,`""`for an untagged fence or an indented run, never BlockNot
   delimiters do not count in deciding whether a break is at a paragraph's start or end. A
   quote body that no longer settles under these spellings is not claimed, so desktop reads it
   as a flat quote, which the core keeps as literal text
-  (`packages/editor-schema/src/inline/emphasis-runs.ts:66`, `:317`, `:327`, `:362`,
-  `packages/editor-schema/src/inline/markdown-escapes.ts:240`;
-  `crates/memry-core/src/crdt/markdown_seed/run_writer.rs:37`, `:163`, `:176`, `:237`, `:274`,
-  `crates/memry-core/src/crdt/markdown_seed/escapes.rs:345`).
+  (`packages/editor-schema/src/inline/emphasis-runs.ts:67`, `:318`, `:328`, `:363`,
+  `packages/editor-schema/src/inline/markdown-escapes.ts:265`;
+  `crates/memry-core/src/crdt/markdown_seed/run_writer.rs:37`, `:163`, `:176`, `:237`, `:280`,
+  `crates/memry-core/src/crdt/markdown_seed/escapes.rs:382`).
 - **A table row is never read as a hard break.** A line holding a `|` with a delimiter row
   below it opens a table, which runs until a line without a pipe, and a `\` ending
   one of its rows is the last cell's text, never a break token: `| a \` seeds the header cell `a \`
-  (`packages/shared/src/hard-breaks.ts:83`, `:139-141`, `:184`;
-  `crates/memry-core/src/crdt/markdown_seed/hard_breaks.rs:76`, `:119`).
+  (`packages/shared/src/hard-breaks.ts:91`, `:171-173`, `:241`;
+  `crates/memry-core/src/crdt/markdown_seed/hard_breaks.rs:77`, `:129`).
+- **A line end inside a code span is never read as a hard break.** A code span reads a line end
+  as a space, so the `\` or the blanks before it are the span's text: `` `a\ ``, a newline and
+  `` b` `` seed the code `a\ b`. A list item's line is joined to the lazy line after it only when
+  no line kept above it in the paragraph holds a backtick, so no join lands in a span a line
+  above opened, and the core writes a join that reaches a span as the `<br>` desktop reads there
+  (`packages/shared/src/hard-breaks.ts:161`, `:190`, `:209`, `:255`, `:284`,
+  `packages/editor-schema/src/parse-markdown.ts:205`;
+  `crates/memry-core/src/crdt/markdown_seed/hard_breaks.rs:81`, `:106`, `:114`, `:144`, `:156`,
+  `crates/memry-core/src/crdt/markdown_seed/runs.rs:350`,
+  `crates/memry-core/src/crdt/markdown_seed/inline.rs:321`).
 - **Text that spells a placeholder stays text.** The read path hides hard breaks, code span
   whitespace, table probes, `<details>` markup, colour spans, inline tokens, link cards, empty
   blocks and comments behind placeholders, and each carries a word drawn once per process
@@ -287,7 +557,7 @@ fence's info string,`""`for an untagged fence or an indented run, never BlockNot
   core does not decide: it keeps the line as literal text. A code span of spaces is not such a
   paragraph, since its blanks are hidden from the parse (above)
   (`crates/memry-core/src/crdt/markdown_seed/collapse.rs:31`, `:47`,
-  `crates/memry-core/src/crdt/markdown_seed/blocks.rs:115`).
+  `crates/memry-core/src/crdt/markdown_seed/blocks.rs:135`).
 
 **Why the core parses here at all.** A day seeded from a template on the phone would otherwise
 hold only `seed_markdown` until desktop built its document, and the first keystroke on the phone
@@ -297,14 +567,14 @@ would write blocks into an empty body that desktop's next write-back puts over t
 
 A note created from a template is seeded for the same reason. The core replaces every
 `{{title}}` in the template's `content` with the note's title, as desktop's `applyTemplate` does
-(`apps/desktop/src/main/vault/templates.ts:350`, `packages/shared/src/template-placeholders.ts:1-3`),
+(`crates/memry-desktop/src/templates/mod.rs:130-131`, `packages/shared/src/template-placeholders.ts:1-3`),
 copies the result into the payload and into `note_bodies.seed_markdown`, and seeds the document
 from the same bytes in the same transaction
 (`crates/memry-core/src/domain/templates.rs:4-19`, `crates/memry-core/src/domain/templates.rs:138-162`).
 Desktop writes that `content` as the new note's file (§12.2 carve-out A).
 
 **The race is the journal row's.** Desktop builds a document from the file only when the note's
-fragment is empty (`apps/desktop/src/main/sync/crdt-provider.ts:2212-2213`). If desktop opens the
+fragment is empty (`crates/memry-core/src/domain/external_feed.rs:343-344`, `:383-385`). If desktop opens the
 note after the record arrives and before the seeded updates do, both devices have seeded a tree,
 and the merge holds the body twice. The window and the outcome are the same as for a journal day
 opened from a template on the phone, and neither write closes it.
@@ -314,25 +584,29 @@ opened from a template on the phone, and neither write closes it.
 **Normative, and a client MUST NOT assume otherwise.** Desktop does more than BlockNote's
 markdown parse and export.
 
-- **Inbound**, `markdownToYFragment` (`apps/desktop/src/main/sync/blocknote-converter.ts:518`)
-  runs `prepareFragmentSeed` (`:556`), which takes writing tools markers, CriticMarkup and link
-  reference definitions out of the text before the parse, then `applyFragmentSeed` (`:614`),
-  which writes the blocks and those side channels, then `recordMarkdownSourceInYDoc` (`:675`).
-  The seed promotes link mention tokens as §12.1.1.1 says. The core's `markdown_seed` keeps a
-  line holding a token as literal text (§12.1.0).
+- **Inbound**, `markdownToYFragment` (`crates/memry-core/src/markdown/convert/apply.rs:115-123`)
+  runs `prepareFragmentSeed` (`crates/memry-core/src/markdown/convert/seed.rs:65-71`), which takes writing tools markers, CriticMarkup and link
+  reference definitions out of the text before the parse, then `applyFragmentSeed` (`crates/memry-core/src/markdown/convert/apply.rs:63-75`),
+  which writes the blocks and those side channels, then `recordMarkdownSourceInYDoc` (`:82`).
+  The core's seed promotes the same tokens, except those §12.1.0 keeps as literal text.
 - **Outbound**, the vault write-back calls `serializeNoteBody`
-  (`apps/desktop/src/main/sync/crdt-writeback.ts:684`,
-  `apps/desktop/src/main/sync/writeback-conversion.ts:36`,
-  `apps/desktop/src/main/sync/writing-markdown.ts:441`). It runs `yDocToMarkdown`
-  (`apps/desktop/src/main/sync/blocknote-converter.ts:179`), which serialises with
-  `blocksToMarkdownPreserving` and `restoreLinkReferences` (`:378-380`) and then runs
-  `restoreMarkdownSource` (`:209`), and it applies `serializeCriticMarkup` last
-  (`apps/desktop/src/main/sync/writing-markdown.ts:474`). Before it does, it carries each
+  (`crates/memry-core/src/domain/write_back.rs:112`,
+  `crates/memry-core/src/markdown/convert/api.rs:186`,
+  `crates/memry-core/src/markdown/convert/note_body.rs:98`). It runs `yDocToMarkdown`
+  (`crates/memry-core/src/markdown/convert/restore.rs:136`), which serialises with
+  `blocksToMarkdownPreserving` and `restoreLinkReferences` (`crates/memry-core/src/markdown/convert/canonical.rs:161-163`) and then runs
+  `restoreMarkdownSource` (`crates/memry-core/src/markdown/convert/restore.rs:167`), and it applies `serializeCriticMarkup` last
+  (`crates/memry-core/src/markdown/convert/note_body.rs:136`). Before it does, it carries each
   `criticMarkupMarks` element through the edits made since the file was written: it diffs the
   file's text against the doc's and maps the mark's offsets through the diff
-  (`apps/desktop/src/main/sync/critic-mark-anchors.ts:58`). The device whose edit the pass
-  wrote puts the moved offsets back into the doc once the file holds them
-  (`apps/desktop/src/main/sync/crdt-writeback.ts:821`, `:854-878`).
+  (`crates/memry-core/src/markdown/convert/note_body.rs:196-205`). **Writing the moved offsets
+  back into the doc is optional, and the core does not**: its writer never writes a change of
+  offsets alone (`crates/memry-core/src/markdown/convert/roots.rs:327-340`). Doc offsets are a
+  hint. A reader re-places each mark by the file diff, then by the doc's range, then by a text
+  match of its words (`crates/memry-core/src/markdown/convert/note_body.rs:150-168`). For the
+  text match the core takes the first free copy of the words (`:279`), a known defect; the
+  Electron desktop takes the copy nearest the stored offset, and writes moved offsets back after
+  a local edit.
 
 The renderer and main build their block and inline specs from one factory (§12.1), so the block
 grammar of §12.6 and §12.7 is the same in both. **The out-of-band layer of §12.8 runs only on
@@ -342,28 +616,28 @@ the whole text to literal paragraphs (§12.1.0).
 #### 12.1.1.1 Link mentions are promoted at seed
 
 **Normative.** `prepareFragmentSeed` promotes every `((mention:…))` token
-(`apps/desktop/src/main/sync/blocknote-converter.ts:595`,
-`packages/editor-schema/src/inline/link-mention-normalize.ts:18-77`), and so does the Rust
-converter's `prepare_fragment_seed` (`crates/memry-core/src/markdown/convert/seed.rs:76`,
-`crates/memry-core/src/markdown/schema/link_mention_normalize.rs:193`):
+(`packages/editor-schema/src/inline/link-mention-normalize.ts:20-31`, `:40-42`, through
+`packages/editor-schema/src/inline/inline-token-promote.ts:177-223`), and so does the Rust
+converter's `prepare_fragment_seed` (`crates/memry-core/src/markdown/convert/seed.rs:56`,
+`crates/memry-core/src/markdown/schema/link_mention_normalize.rs:108`):
 
 - A token is a match of `MENTION_TOKEN_REGEX`
   (`packages/editor-schema/src/inline/link-mention.ts:28`) in a text run of any block except a
   `codeBlock`, table cells and nested blocks included, whose payload `parseLinkMentionToken`
-  (`:131`, ported as `crates/memry-core/src/markdown/schema/link_mention_normalize.rs:73`)
+  (`:131`, ported as `crates/memry-core/src/markdown/schema/link_mention_normalize.rs:76`)
   accepts. A payload with no whitespace and no backslash is accepted when it percent-decodes to
   a non-empty string. The legacy ones are accepted too: `_ * ! ~ '` raw, as builds before #1844
   wrote them, and a stray whitespace or remark backslash, which the parse strips. A repaired
   payload must then be in the union alphabet and decode to a URL that the host rule below gives
   a host. A token inside a link label stays text.
 - A token in a text run with any active style stays text
-  (`packages/editor-schema/src/inline/link-mention-normalize.ts:30-39`, ported as
-  `crates/memry-core/src/markdown/schema/link_mention_normalize.rs:94-105`): code, bold, italic,
+  (`packages/editor-schema/src/inline/inline-token-promote.ts:36-49`, ported as
+  `crates/memry-core/src/markdown/schema/inline_token_promote.rs:28-37`): code, bold, italic,
   strikethrough, underline, or a text or background colour other than `default`. A
   `linkMention` node carries no styles, so promoting such a token would drop the backticks or
   delimiters around it on the next write-back (#4652). An unstyled token in the same paragraph
   is still promoted. The editor's open-time promotion
-  (`apps/desktop/src/renderer/src/components/note/content-area/hooks/use-editor-sync.ts:232`)
+  (`apps/desktop-tauri/src/renderer/src/components/note/content-area/hooks/use-editor-sync.ts:235`)
   runs the same function, so no replica turns a styled token into a node.
   A build before #4652 that opens a doc this build seeded still promotes a styled token, and
   two such builds that open it before they sync each add a chip and duplicate the text after
@@ -374,13 +648,13 @@ converter's `prepare_fragment_seed` (`crates/memry-core/src/markdown/convert/see
   the host the host rule gives, with its first `www.` removed wherever it sits, or to the URL
   itself when the rule gives no host
   (`packages/editor-schema/src/inline/link-mention-normalize.ts:18-21`,
-  `crates/memry-core/src/markdown/schema/link_mention_normalize.rs:63-67`).
+  `crates/memry-core/src/markdown/schema/link_mention_normalize.rs:68-70`).
   `title`, `favicon` and `siteName` stay empty; the editor fills them in on open.
 - Text before and after the token stays in the run, with the run's styles.
 
 **Host rule.** One rule, with no IDNA, decides both the URL check of a repaired payload and the
 `domain` (`packages/editor-schema/src/inline/link-mention.ts:71-97`, ported as
-`crates/memry-core/src/markdown/schema/link_mention_normalize.rs:25-61`). Each step works on code
+`crates/memry-core/src/markdown/schema/link_mention_normalize.rs:25-66`). Each step works on code
 points:
 
 1. The URL starts with a scheme, `[A-Za-z][A-Za-z0-9+.-]*`, then `://`. The authority is what
@@ -437,13 +711,89 @@ cases pin that a styled token round-trips as text. The `mention-underline-colour
 A build before #4478 re-encodes a legacy token once, on its next write-back of a doc this build
 seeded; the URL does not change.
 
-Desktop's seed MUST promote exactly these tokens. A token a seed leaves as text is promoted by
-each device's editor on open (`apps/desktop/src/renderer/src/components/note/content-area/hooks/use-editor-sync.ts:230`),
-and two devices doing that before they sync merge two chips per mention (#3871, #4478). The
-core's `markdown_seed` keeps every token as text (§12.1.0,
-`crates/memry-core/src/crdt/markdown_seed/prepare.rs:187`), so a body it seeds reaches desktop
-with its tokens unpromoted, desktop's editor promotes them on open, and the #3871 race remains
-for those bodies.
+Desktop's seed MUST promote exactly these tokens, and the core's seed promotes them too, except
+the ones §12.1.0 keeps as text. A token a seed leaves as text is promoted on open, by desktop's
+editor (`apps/desktop-tauri/src/renderer/src/components/note/content-area/hooks/use-editor-sync.ts:233`)
+or by the core on iOS (§12.1.1.3), and two devices doing that before they sync merge two chips
+per mention (#3871, #4478). The race remains for a body an older build seeded, on desktop or in
+the core, and for the tokens the core's seed keeps as text. It runs between any two devices that
+open such a body before they sync, desktop or iOS.
+
+#### 12.1.1.2 Date mentions are promoted at seed
+
+**Normative.** `prepareFragmentSeed` promotes every `((date:…))` token, after the link mentions
+of §12.1.1.1 (`crates/memry-core/src/markdown/convert/seed.rs:84`,
+`packages/editor-schema/src/inline/date-mention-normalize.ts:17-28`), through the same traversal
+(`packages/editor-schema/src/inline/inline-token-promote.ts:177-223`):
+
+- A token is a match of `DATE_MENTION_TOKEN_REGEX` (`packages/shared/src/date-mention.ts:44`) in
+  a text run of any block except a `codeBlock`, table cells and nested blocks included, whose
+  payload `parseDateMentionToken` (`:123`) accepts, or failing that `salvageDateMentionToken`
+  (`:168`). Both read either payload alphabet, `,` and `;` or base64url's `-` and `_`, and drop a
+  stray `\`. Salvage accepts a JSON object with a non-empty string `anchorId` and a `dateISO`
+  that `Date.parse` reads, such as a token from before the `remind` enum; it sets `remind` to
+  `none` and `hasTime` to whether the payload's was `true`. A payload neither accepts stays
+  text.
+- A token in a text run with any active style stays text, by the rule and for the reason of
+  §12.1.1.1 (`packages/editor-schema/src/inline/inline-token-promote.ts:36-49`). The editor's
+  open-time promotion
+  (`apps/desktop-tauri/src/renderer/src/components/note/content-area/hooks/use-editor-sync.ts:208`)
+  runs the same function. A build before this rule promotes a styled token when it opens a doc
+  this build seeded, and two such builds that open it before they sync each add a pill (#3871).
+- The token becomes a `dateMention` node whose `anchorId`, `dateISO`, `hasTime`, `dateFormat`,
+  `remind` and `timeFormat` are the parsed or salvaged payload's
+  (`packages/editor-schema/src/inline/date-mention.ts:36-48`).
+- Text before and after the token stays in the run, with the run's styles.
+
+The node serializes in the closed alphabet (`packages/shared/src/date-mention.ts:119`), so a
+token a current build wrote comes back byte-identical, and a base64url, escaped or salvaged token
+cannot come back from the node alone. The source record (§12.10) keeps the file's bytes while the
+paragraph holding the token is unedited; when that paragraph is edited, or the doc has no record,
+the token is written in the closed alphabet. The `date token in bold` and
+`date token in inline code` cases of the `markdown-roundtrip` vectors pin that a styled token
+round-trips as text, and the `date mention:` cases of the `markdown-seed` vectors pin the
+document the seed builds.
+
+Desktop's seed MUST promote exactly these tokens, and the core's seed promotes them too, except
+the ones §12.1.0 keeps as text. A token a seed leaves as text is promoted on open, by desktop's
+editor (`apps/desktop-tauri/src/renderer/src/components/note/content-area/hooks/use-editor-sync.ts:206`)
+or by the core on iOS (§12.1.1.3), and two devices doing that before they sync merge two pills
+per date (#3871). The race remains for the bodies §12.1.1.1 names.
+
+#### 12.1.1.3 Tokens a body already holds as text
+
+**Normative.** A body seeded before §12.1.1.1 and §12.1.1.2, by desktop or by the core, holds
+its tokens as text. The core promotes them with `promote_in`
+(`crates/memry-core/src/crdt/inline_tokens/promote.rs:41`), by the rule its seed follows: each
+token in a text run with no attribute but a `default` text or background colour, of any block but
+a `codeBlock` or a `diagram`, table cells included, becomes its node, and a token the core cannot
+decide stays text (`:25-37`, `:60-71`, `:191`; `crates/memry-core/src/crdt/inline_tokens/mod.rs:161`).
+Only the run holding a token changes: its text from the first token on is cut, and the nodes and
+the text between them follow it as siblings, each piece of text with the attributes it had
+(`crates/memry-core/src/crdt/inline_tokens/promote.rs:139`, `:163`).
+`promote_mention_tokens` writes the promotion as one local update, stored and queued in one
+transaction, and a body with nothing to promote authors no update and writes nothing
+(`crates/memry-core/src/domain/body_write.rs:146-159`, `:194-201`). `NotesWriter::promote_mention_tokens`
+calls it for a live note, and `Journal::promote_day_mention_tokens` for a day's live entry,
+which it never creates or revives (`crates/memry-core/src/api/notes_write.rs:292`,
+`crates/memry-core/src/api/journal.rs:208`).
+
+The iOS note page and journal day page promote after each pull of the body that completes,
+never on the walk that opens the page: each sets the read model's `promoteMentionTokens` to
+its editor's and requests a sync when the body changed
+(`apps/ios/Memry/Features/Notes/NoteReadViewParts.swift:246-252`,
+`apps/ios/Memry/Features/Journal/JournalDayPageModel.swift:63-67`), and calls it once the pull
+returns with `stopped` false (`apps/ios/Memry/Features/Notes/NoteRead.swift:168`, `:221`;
+`apps/ios/Memry/Features/Journal/JournalDayPageModel.swift:132`). A failed or partial pull, as
+offline, promotes nothing. The order matters: a copy promoted before the pull that brings a
+peer's promotion of the same text merges into two nodes, and the text after the first token
+twice. The call goes through `BlockEditing.promoteMentionTokens`
+(`apps/ios/Memry/Editor/BlockEditing.swift:59`, `:134-136`); a journal day's bridge answers it
+with `promoteDayMentionTokens` (`apps/ios/Memry/Features/Journal/JournalNoteBridge.swift:172-175`).
+
+This is desktop's open-time promotion (§12.1.1.1), with its race: two devices that promote the
+same text before they sync each add a node (#3871). A body today's seeds build leaves neither
+promoter anything to change, except the tokens the core's seed keeps as text (§12.1.0).
 
 ### 12.1.2 What this means for a non-desktop client
 
@@ -565,13 +915,13 @@ and no build ever read back is not a loss: `RETIRED_MARK_ATTRS`
 declared these through `@tiptap/extension-link` 3.19. Every link those releases wrote carries
 `target` and `rel`, and no file ever held them, because the release turned a link mark into
 `{ type: "link", href, content }` before it wrote markdown. The list is derived from each release's
-real `pmSchema`, which `apps/desktop/scripts/markdown-oracle/blocknote-history.mts` dumps when it
+real `pmSchema`, which the Electron desktop's markdown oracle (`blocknote-history.mts`) dumps when it
 runs in a worktree at the release tag, and is checked against it in both directions
 (`crates/memry-core/tests/markdown_yxml_vectors.rs:198`). A mark that this schema does not have at
 all, such as the 0.47.1 AI suggestion marks, is content and stays lost.
 
 The proof is the `markdown-convert` class in `packages/contracts/test-vectors/markdown-convert/`,
-generated by running the TypeScript in place (`apps/desktop/scripts/markdown-oracle/`) and
+generated by running the TypeScript in place (the Electron desktop's markdown oracle) and
 reproduced by `crates/memry-core/tests/markdown_*_vectors.rs`:
 
 | File                                                                              | Pins                                                                                                                                                                                                                   | Owner section         |
@@ -614,40 +964,45 @@ The classes are `block-style-color-*` (`block-style-color-every-name` pins all t
 
 **The structural argument.** A non-desktop client never writes a vault file;
 desktop is the only writer; and desktop writes from the Y.Doc
-(`apps/desktop/src/main/sync/crdt-writeback.ts:459-466`, `:914-923`).
+(`crates/memry-core/src/domain/write_back.rs:97-112`, `crates/memry-desktop/src/vault/writeback/pass.rs:582-583`).
 `restoreMarkdownSource` returns the source untouched when `ours === base`
 (`packages/shared/src/markdown-source.ts:75`),
 `serializeParsedMarkdownNote` re-emits the raw frontmatter block and the body
-verbatim when unedited (`packages/app-core/src/markdown.ts:65-71`), and
+verbatim when unedited (`crates/memry-core/src/markdown/frontmatter/note.rs:285-292`), and
 `writebackExisting` skips the write entirely when the bytes match
-(`apps/desktop/src/main/sync/crdt-writeback.ts:926-930`).
+(`crates/memry-desktop/src/vault/writeback/pass.rs:302-326`).
 
 **Three carve-outs a client MUST know:**
 
-- **Carve-out A — a non-desktop client's markdown does reach disk on create.** A note record
-  push carries `content` only on `create`
-  (`apps/desktop/src/main/sync/item-handlers/note-handler-sync-helpers.ts:63`). The core puts
-  the caller's `content` into the create payload unchanged
-  (`crates/memry-core/src/domain/notes/mod.rs:210`), and a note made from a template carries the
-  template's `content` the same way, after `{{title}}` substitution
-  (`crates/memry-core/src/domain/templates.rs:138`).
-  Desktop writes a new remote note's file as `serializeNote(frontmatter, data.content)`
-  (`apps/desktop/src/main/sync/item-handlers/note-handler.ts:800-815`). **So "a client that
-  cannot serialise markdown cannot write a vault file" is false as stated: the invariant is
-  scoped to _existing_ notes, and the create-time `content` path is the exception.** A duplicate
-  is not part of it. The core sends `content: ''` and copies the document
-  (`crates/memry-core/src/domain/notes/duplicate.rs:58-59`, `:66`).
+- **Carve-out A — a non-desktop client's markdown does reach disk on create.** The Electron
+  desktop pushes `content` only on `create`. The core puts the caller's `content` into the
+  create payload unchanged (`crates/memry-core/src/domain/notes/mod.rs:265-268`), and a note
+  made from a template carries the template's `content` the same way, after `{{title}}`
+  substitution (`crates/memry-core/src/domain/templates.rs:145`). Later edits merge into the
+  stored payload (`crates/memry-core/src/storage/repositories/sync_items.rs:290-291`), and a push
+  sends the stored payload (`:370-385`), so the core re-sends the create-time `content` on
+  updates. **A sender MAY re-send create-time `content` on updates. A receiver MUST ignore
+  `content` for a note it already holds, and MAY use it as a best-effort initial body for a note
+  it does not hold. The CRDT doc is authoritative.** The Electron desktop writes a new remote
+  note's file from `content`. **The core never writes a file from `content`**: it builds a new
+  file from the record's frontmatter (`crates/memry-desktop/src/vault/writeback/unfiled.rs:172-185`)
+  and the document's body, and writes nothing until the body is pulled
+  (`crates/memry-desktop/src/vault/writeback/pass.rs:472-505`). **So "a client that cannot serialise markdown cannot write a vault file" is
+  false as stated for the Electron desktop: the invariant is scoped to _existing_ notes, and the
+  create-time `content` path is the exception.** A duplicate is not part of it. The core sends
+  `content: ''` and copies the document
+  (`crates/memry-core/src/domain/notes/duplicate.rs:59-61`, `:66`).
 - **Carve-out B — a tag or property edit regenerates frontmatter**
-  (`apps/desktop/src/main/sync/item-handlers/note-handler.ts:353-371`,
-  `:577-603`). See §12.4.
+  (`crates/memry-desktop/src/vault/writeback/place.rs:332-335`,
+  `:353-374`). See §12.4.
 - **Carve-out C — a non-empty `criticMarkupMarks` disables source restoration**
-  (`apps/desktop/src/main/sync/blocknote-converter.ts:194`), so a note carrying
+  (`crates/memry-core/src/markdown/convert/restore.rs:146-147`), so a note carrying
   suggestions is **never** byte-identical after any write-back, on any client.
 
 **Core obligation.** The `content` a client puts in a create record becomes vault bytes
-verbatim on desktop. Prefer sending `content: ''` on create unless seeding from a template, and
+verbatim on the Electron desktop. Prefer sending `content: ''` on create unless seeding from a template, and
 prefer copying the document on duplicate, as the core does
-(`crates/memry-core/src/domain/notes/duplicate.rs:58-59`).
+(`crates/memry-core/src/domain/notes/duplicate.rs:59-61`).
 
 **Create-time `content` is not canonical.** When a client pushes a Y.Doc alongside the create,
 the Y.Doc is authoritative. Do not rely on create-time `content` matching it.
@@ -661,11 +1016,11 @@ TypeScript as `CRDT_FRAGMENT_NAME` (`packages/contracts/src/ipc-crdt.ts:85`, pin
 BlockNote document.
 
 **Document ids are bare.** Desktop keys every Y.Doc by the bare note id, with no
-namespace prefix (`apps/desktop/src/main/sync/crdt-provider.ts:1181`).
+namespace prefix (`crates/memry-core/src/domain/reads.rs:591-593`).
 Journal documents are keyed by the journal record's id (chapter 07 §7.1).
 
 **The two-namespace local update log**, `<docId>` for server sequence numbers and
-`local.<docId>` for local ones (`crates/memry-core/src/crdt/update_log.rs:1-14`, `:39`), **is
+`local.<docId>` for local ones (`crates/memry-core/src/crdt/update_log.rs:1-14`, `:41`), **is
 the core's storage convention, not a protocol fact.** A conforming client MAY choose any local
 storage layout.
 
@@ -673,44 +1028,44 @@ storage layout.
 
 ### 12.4.1 The split is byte-exact by construction
 
-**Normative** (`packages/shared/src/frontmatter-split.ts:17-60`, re-exported by `packages/app-core/src/markdown.ts:15-16`):
+**Normative** (`packages/shared/src/frontmatter-split.ts:27-51`, ported in `crates/memry-core/src/markdown/frontmatter/split.rs:20-54`):
 
 - `splitFrontmatterBlock` slices the block by hand using the same `---`
   delimiters gray-matter uses, so that **`block + body === raw` holds byte-exact**
-  (`:10-13`).
-- **A BOM is included in the block** (`:22-23`, `:34`).
-- Delimiters are compared after stripping a trailing `\r` (`:26`, `:32`), so CRLF
+  (`:41-46`).
+- **A BOM is included in the block** (`:25-29`, `:44`).
+- Delimiters are compared after stripping a trailing `\r` (`:34`, `:41`), so CRLF
   files parse.
-- **An unclosed block is not frontmatter** and the whole file is body (`:25`,
-  `:39`).
+- **An unclosed block is not frontmatter** and the whole file is body (`:21-24`,
+  `:53`).
 
 `parseMarkdownNote` records `eol` — `\r\n` if the file contains one anywhere,
 else `\n` — and `hadTrailingNewline`, and **never trims the body**
-(`packages/app-core/src/markdown.ts:27-39`).
+(`crates/memry-core/src/markdown/frontmatter/note.rs:191-208`).
 
 ### 12.4.2 The preservation rule
 
-**Normative** (`packages/app-core/src/markdown.ts:46-90`):
+**Normative** (`crates/memry-core/src/markdown/frontmatter/note.rs:277-319`):
 
 - unless the frontmatter was edited, **the original raw block is re-emitted
-  verbatim** (`:65-67`), which is what preserves comments, key order, quoting, CR
+  verbatim** (`:285-289`), which is what preserves comments, key order, quoting, CR
   bytes and the BOM;
-- if the body is unchanged **it too is emitted verbatim** (`:69-71`);
+- if the body is unchanged **it too is emitted verbatim** (`:290-292`);
 - an edited body has its EOLs converted to the file's dominant EOL and the file's
-  final-newline presence re-applied (`:73-74`). **Per-line EOL preservation is
-  out of scope by design** (`:50-52`);
+  final-newline presence re-applied (`:293-296`). **Per-line EOL preservation is
+  out of scope by design** (`:238-250`);
 - when the written file has a frontmatter block, **the blank lines the file had
   between the block and the body are kept byte for byte**, and the edited body's
-  own leading blank lines are dropped (`:75-77`). A file with none gets none, so
+  own leading blank lines are dropped (`:297-302`). A file with none gets none, so
   the separator never changes on a save;
 - **a block that ends the file, with no line end after its closing fence, gets
-  the file's line end before a body that is not empty** (`:80-90`): `---\nmood:
+  the file's line end before a body that is not empty** (`:305-319`): `---\nmood:
   ok\n---` with the body `added` is written `---\nmood: ok\n---\nadded`. A fence
   line that ends in a lone `\r` gets only the `\n`. An empty body adds nothing,
   so such a file with no body stays as it is. The `block-at-eof-*` serialize
   cases of `markdown-convert/frontmatter.json` pin it. A writer that edits a
   block in place joins it to the body through the same function, as a journal
-  save does (`apps/desktop/src/main/vault/journal.ts:450-453`).
+  save does (`crates/memry-desktop/src/vault/writeback/pass.rs:572-583`).
 
 Builds before this rule wrote the body against the fence (`---\nmood: ok\n---added`,
 #3800). Such a file has no closing fence, so by §12.4.1 it is all body and its
@@ -720,7 +1075,7 @@ Electron), and a CLI note update keeps none.
 
 New files are written **LF only with a single trailing newline**, and user
 content never flows through `matter.stringify`
-(`packages/app-core/src/markdown.ts:130-143`).
+(`crates/memry-core/src/markdown/frontmatter/note.rs:354-370`).
 
 ### 12.4.3 The decision: the only guarantee is the verbatim path
 
@@ -728,7 +1083,7 @@ content never flows through `matter.stringify`
 
 **A frontmatter block that the CRDT tag array, remote tags and remote properties
 all left alone is re-emitted byte for byte
-(`packages/app-core/src/markdown.ts:65-67`). When any of those alters it, the
+(`crates/memry-core/src/markdown/frontmatter/note.rs:285-289`). When any of those alters it, the
 block is regenerated and clients MUST NOT depend on key order, quoting style,
 comment survival, or scalar spelling. A non-desktop client MUST NOT emit YAML at
 all.**
@@ -736,30 +1091,37 @@ all.**
 The regenerated order is a composition of JavaScript semantics and js-yaml
 defaults, **not a policy**: `stringifyFrontmatterBlock` drops `undefined`, emits
 `''` for zero keys, and hands the object to `matter.stringify`
-(`packages/app-core/src/markdown.ts:116-128`); gray-matter 4.0.3 does
+(`crates/memry-core/src/markdown/frontmatter/note.rs:324-352`); gray-matter 4.0.3 does
 `Object.assign({}, file.data, data)` and calls `yaml.safeDump`; js-yaml 3.15.1
 defaults are `sortKeys: false`, `lineWidth: 80`, `noCompatMode: false`.
 
 Per path:
 
-| Path              | Behaviour                                                                                                                                                                                                                                                                                                                   |
-| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| CRDT write-back   | `{ ...existing }`, and `merged.tags = yjsTags` only when there is no file yet (`apps/desktop/src/main/sync/crdt-writeback.ts:1052-1063`) — existing keys hold position and an existing file keeps its own `tags:`. Journal `{ ...existing, date }` (`:966`) still takes a non-empty array                                   |
-| remote tags       | assignment or `delete` in place (`apps/desktop/src/main/sync/item-handlers/note-handler.ts:357-361`, `:404-408`)                                                                                                                                                                                                            |
-| remote properties | `replacePropertiesOnRoot` normalises, deletes every property key, then re-adds them in the **record's** order (`apps/desktop/src/main/vault/frontmatter.ts:446-466`, `:470-481`, `:503-512`). **Editing one property moves every property to the end of the block.**                                                        |
-| new file          | `serializeNote` → `normalizePropertiesToRoot` → `writeMarkdownNote` (`apps/desktop/src/main/vault/frontmatter.ts:188-190`, `packages/app-core/src/markdown.ts:121-130`); a remote create builds `{tags?, aliases?, properties?}` in that literal order (`apps/desktop/src/main/sync/item-handlers/note-handler.ts:752-758`) |
+| Path              | Behaviour                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| CRDT write-back   | `{ ...existing }`, and `merged.tags = yjsTags` only when there is no file yet (`crates/memry-desktop/src/vault/writeback/pass.rs:550-563`, `crates/memry-desktop/src/vault/writeback/unfiled.rs:172`) — existing keys hold position and an existing file keeps its own `tags:`. Journal `{ ...existing, date }` (`crates/memry-desktop/src/vault/writeback/pass.rs:552-559`) still takes a non-empty array                     |
+| remote tags       | assignment or `delete` in place (`crates/memry-desktop/src/vault/writeback/place.rs:332-335`, `:378-385`)                                                                                                                                                                                                                                                                                                                      |
+| remote properties | the core patches the block in place: a changed or new property is set, so an existing key keeps its position and a new one is appended, and a property the record no longer has is removed (`crates/memry-desktop/src/vault/writeback/place.rs:325`, `:353-374`). The Electron desktop deletes every property key and re-adds them in the record's order, so editing one property moves every property to the end of its block |
+| new file          | `tags`, then the properties in the record's order, then `aliases` (`crates/memry-desktop/src/notes/frontmatter.rs:68-83`, `crates/memry-desktop/src/vault/writeback/unfiled.rs:172-176`, `:195-200`), written by `writeMarkdownNote` (`crates/memry-core/src/markdown/frontmatter/note.rs:355-370`). The Electron desktop's remote create writes tags, aliases, properties                                                     |
+
+**Key order is a property of the local file only.** It is in no synced payload
+and no hash: a note record carries `tags`, `properties` and `aliases` as values
+(`packages/contracts/src/sync-payloads.ts:344-351`), never file bytes. So the
+two desktops may order the same keys differently, and no client depends on key
+order, or writes or pushes because of it.
 
 **Value re-spelling is part of the same loss.** `parseNote` uses js-yaml
 `safeLoad`, so `date: 2026-07-05` becomes a `Date`
-(acknowledged at `apps/desktop/src/main/sync/crdt-writeback.ts:983`) and the
+(acknowledged at `crates/memry-core/src/markdown/frontmatter/value.rs:29-30`) and the
 dumper re-emits it as `toISOString()`, i.e.
 `2026-07-05T00:00:00.000Z`. **Any frontmatter edit rewrites every bare date.**
 Comments, quoting style and blank lines survive only on the verbatim path
-(`packages/app-core/src/markdown.ts:5-13`).
+(`crates/memry-core/src/markdown/frontmatter/note.rs:321-323`).
 
 **The Rust core reproduces this path for desktop.** With the cargo feature
-`markdown`, `memry-core` emits and reads frontmatter byte for byte as the
-TypeScript above does (`crates/memry-core/src/markdown/frontmatter/`: the split,
+`markdown`, `memry-core` emits and reads frontmatter as the TypeScript above
+does, byte for byte for the split and serialize cases the vectors pin, but not
+in key order (above) (`crates/memry-core/src/markdown/frontmatter/`: the split,
 `parse_markdown_note`, `serialize_parsed_markdown_note`, and a js-yaml 3.15.1
 loader and dumper). The proof is `packages/contracts/test-vectors/markdown-convert/frontmatter.json`,
 generated by running the cited code in place, which the Rust tests reproduce for
@@ -846,7 +1208,7 @@ a block holding one cannot be snapshotted, so neither `restoreBlock` nor an
 append to another note ever receives it
 (`crates/memry-core/src/crdt/body_edit/snapshot.rs:375`).
 A `turnInto` to a type that holds plain text drops embeds along with marks
-(`crates/memry-core/src/crdt/body_edit/text.rs:429`, `:458`).
+(`crates/memry-core/src/crdt/body_edit/text.rs:391`, `:420`).
 
 **Two writer defects that class found on its first run, recorded so they are
 not rediscovered as surprises.** The reference core's append path put a
@@ -922,18 +1284,17 @@ never stripped; a Y.Doc root is such a field.
 
 **A note document has seven roots, not eight.** `probe` is **not** one: it is set
 on a throwaway `Y.Doc` under `PERSISTENCE_PROBE_KEY`
-(`apps/desktop/src/main/sync/crdt-persistence.ts:455-457`) and cleared
-(`:482-485`).
+and cleared.
 
-| Root                       | Type                                                     | Writer                                                                                                                                                                                                                                                                                             | Reader                                                                                                                                                                                      | Consequence of dropping it                                                                                                                                        |
-| -------------------------- | -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `prosemirror`              | XmlFragment                                              | desktop's editors via y-prosemirror; desktop's seed (`apps/desktop/src/main/sync/crdt-provider.ts:1893-1899`) and external-edit replace (`apps/desktop/src/main/sync/crdt-feed.ts:51`); the core's block operations (`crates/memry-core/src/crdt/body_edit/mod.rs:50`) and markdown seed (§12.1.0) | everything                                                                                                                                                                                  | **the body is lost**                                                                                                                                              |
-| `meta`                     | Map (`title`, `date`)                                    | `apps/desktop/src/main/sync/crdt-provider.ts:1956-1958`, `:1977-1979`                                                                                                                                                                                                                              | `apps/desktop/src/main/sync/crdt-writeback.ts:684-685`, `:706`                                                                                                                              | a remotely created note materialises as `Untitled` with the wrong `createdAt`                                                                                     |
-| `tags`                     | Array\<string\>                                          | `apps/desktop/src/main/sync/crdt-provider.ts:1960-1964`, `apps/desktop/src/main/sync/crdt-feed.ts:127-133`                                                                                                                                                                                         | `apps/desktop/src/main/sync/crdt-writeback.ts:1059` (a note file the write-back creates)                                                                                                    | a new file has no `tags:` until the record push brings them; an existing file's `tags:` is owned by the file and the note record, never by this array             |
-| `markdownSource`           | Map (`record: {source, htmlComments?, losslessBlocks?}`) | `packages/shared/src/markdown-source.ts:188-197` via `apps/desktop/src/main/sync/blocknote-converter.ts:518-525`, `apps/desktop/src/main/sync/crdt-feed.ts:80`; the core: `crates/memry-core/src/markdown/convert/roots.rs:88` via `crates/memry-core/src/markdown/convert/apply.rs:93`            | `apps/desktop/src/main/sync/blocknote-converter.ts:156`, `:161`; the core: `crates/memry-core/src/markdown/convert/roots.rs:82` via `crates/memry-core/src/markdown/convert/restore.rs:143` | foreign-vault bytes are re-spelled to house style on the next write-back: a `git diff` across the user's file, violating FR-041's "change only the edited region" |
-| `linkReferenceDefinitions` | Array                                                    | `packages/shared/src/link-references.ts:178` via `apps/desktop/src/main/sync/blocknote-converter.ts:630`                                                                                                                                                                                           | `packages/shared/src/link-references.ts:187`, `apps/desktop/src/main/sync/blocknote-converter.ts:379-380`                                                                                   | reference-link definitions are deleted and `[docs][d]` is inlined                                                                                                 |
-| `linkReferenceUsages`      | Array                                                    | same (`packages/shared/src/link-references.ts:179`)                                                                                                                                                                                                                                                | same (`:191`)                                                                                                                                                                               | same                                                                                                                                                              |
-| `criticMarkupMarks`        | Array                                                    | `packages/shared/src/critic-markup/yjs.ts:80-131` via `apps/desktop/src/main/sync/blocknote-converter.ts:625`; renderer comment actions `apps/desktop/src/renderer/src/components/note/content-area/ContentArea.tsx:830`; write-back `apps/desktop/src/main/sync/critic-mark-anchors.ts:103`       | `apps/desktop/src/main/sync/writing-markdown.ts:446`, `apps/desktop/src/main/sync/blocknote-converter.ts:192`; carve-out C (§12.2)                                                          | **every suggestion and comment is deleted from the file on the next write-back, and source restoration flips back on, so the body is additionally re-spelled**    |
+| Root                       | Type                                                                   | Writer                                                                                                                                                                                                                                                                                                 | Reader                                                                                                                                                                                      | Consequence of dropping it                                                                                                                                        |
+| -------------------------- | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `prosemirror`              | XmlFragment                                                            | desktop's editors via y-prosemirror; desktop's seed (`crates/memry-core/src/markdown/convert/api.rs:116`) and external-edit replace (`crates/memry-core/src/domain/external_feed.rs:392`); the core's block operations (`crates/memry-core/src/crdt/body_edit/mod.rs:356`) and markdown seed (§12.1.0) | everything                                                                                                                                                                                  | **the body is lost**                                                                                                                                              |
+| `meta`                     | Map (`title`, `date`)                                                  | Electron builds' seed and title edits                                                                                                                                                                                                                                                                  | Electron builds' write-back                                                                                                                                                                 | a remotely created note materialises as `Untitled` with the wrong `createdAt`                                                                                     |
+| `tags`                     | Array\<string\>                                                        | Electron builds' seed and tag edits                                                                                                                                                                                                                                                                    | Electron builds' write-back, for a note file it creates                                                                                                                                     | a new file has no `tags:` until the record push brings them; an existing file's `tags:` is owned by the file and the note record, never by this array             |
+| `markdownSource`           | Map (`record: {source, htmlComments?, losslessBlocks?, literalHtml?}`) | `packages/shared/src/markdown-source.ts:194-210` via `crates/memry-core/src/markdown/convert/api.rs:116`, `crates/memry-core/src/markdown/convert/apply.rs:226`; the core: `crates/memry-core/src/markdown/convert/roots.rs:93` via `crates/memry-core/src/markdown/convert/apply.rs:93`               | `crates/memry-core/src/markdown/convert/restore.rs:143`, `:167`; the core: `crates/memry-core/src/markdown/convert/roots.rs:87` via `crates/memry-core/src/markdown/convert/restore.rs:143` | foreign-vault bytes are re-spelled to house style on the next write-back: a `git diff` across the user's file, violating FR-041's "change only the edited region" |
+| `linkReferenceDefinitions` | Array                                                                  | `packages/shared/src/link-references.ts:220` via `crates/memry-core/src/markdown/convert/apply.rs:69`                                                                                                                                                                                                  | `packages/shared/src/link-references.ts:229`, `crates/memry-core/src/markdown/convert/canonical.rs:162-163`                                                                                 | reference-link definitions are deleted and `[docs][d]` is inlined                                                                                                 |
+| `linkReferenceUsages`      | Array                                                                  | same (`packages/shared/src/link-references.ts:221`)                                                                                                                                                                                                                                                    | same (`:233`)                                                                                                                                                                               | same                                                                                                                                                              |
+| `criticMarkupMarks`        | Array                                                                  | `packages/shared/src/critic-markup/yjs.ts:80` via `crates/memry-core/src/markdown/convert/apply.rs:67`; renderer comment actions `apps/desktop-tauri/src/renderer/src/components/note/content-area/ContentArea.tsx:871-880`; write-back `crates/memry-core/src/markdown/convert/note_body.rs:104-136`  | `crates/memry-core/src/markdown/convert/note_body.rs:104`; carve-out C (§12.2)                                                                                                              | **every suggestion and comment is deleted from the file on the next write-back, and source restoration flips back on, so the body is additionally re-spelled**    |
 
 Root name constants:
 `CRITIC_MARKUP_MARKS_ARRAY = 'criticMarkupMarks'`
@@ -970,8 +1331,9 @@ expected to be lost. **Recorded here so a port does not discover it by losing a
 user's paragraph.**
 
 Observed on desktop: an out-of-app edit to a vault markdown file is fed through
-`feedExternalEditToCrdt` → `replaceNoteBodyInCrdt`, which performs exactly this
-replace (`apps/desktop/src/main/sync/crdt-feed.ts`). Its comment calls the
+`feed_external_edit`, which performs exactly this replace
+(`crates/memry-core/src/domain/external_feed.rs:21-23`, `:191-210`). The
+Electron desktop's `replaceNoteBodyInCrdt` does the same, and its comment calls the
 operation "lossy re Yjs history", which is true and understates it: the loss is
 of concurrent _content_, not only of history. An edit typed into the editor
 takes the incremental path and is not affected.
@@ -986,18 +1348,17 @@ full-state encode (`Y.encodeStateAsUpdate`, or `encode_state_as_update_v1` in a
 Rust binding) and never assemble a document by copying named roots.**
 
 The core and desktop already do this
-(`crates/memry-core/src/crdt/registry.rs:200`, `crates/memry-core/src/crdt/snapshots.rs:10`;
-`apps/desktop/src/main/sync/crdt-provider.ts:2191-2208`, `:2347`, `:2352`,
-`:2368`).
+(`crates/memry-core/src/crdt/registry.rs:225-226`, `crates/memry-core/src/crdt/snapshots.rs:10`;
+`crates/memry-core/src/crdt/registry.rs:131-143`,
+`crates/memry-core/src/crdt/compact.rs:76`).
 
 **A non-desktop client** reads `prosemirror` for `extract_text` and its block operations,
 and **MUST NOT delete or normalise other roots as a side effect**. It **MUST NOT** write
 `criticMarkupMarks`, `linkReference*` or `markdownSource` — byte-offset marks and
 source records are desktop-derived and a client that touches them corrupts them.
-It **MAY** write `meta` and `tags` with
-`apps/desktop/src/main/sync/crdt-provider.ts:2346-2357` semantics: set-if-absent
-on create, whole-array replace on a tag edit
-(`apps/desktop/src/main/sync/crdt-feed.ts:96-99`).
+It **MAY** write `meta` and `tags` with the Electron desktop's semantics:
+set-if-absent on create, whole-array replace on a tag edit. The Rust core names
+both roots (`crates/memry-core/src/crdt/registry.rs:52-53`) and writes neither.
 
 The critic-markup reader **drops any element failing shape validation** — `id`,
 `kind`, `visibleText`, finite `start <= end`
@@ -1011,10 +1372,10 @@ two elements with one id, which Yjs orders the same on every replica.
 
 - **Read: one mark per id, the first valid element wins**
   (`packages/shared/src/critic-markup/yjs.ts:57-65`,
-  `crates/memry-core/src/markdown/convert/roots.rs:177-184`,
+  `crates/memry-core/src/markdown/convert/roots.rs:192-199`,
   `crates/memry-core/src/crdt/comments.rs:91-116`).
 - **Write: element by element** (`packages/shared/src/critic-markup/yjs.ts:80-131`,
-  `crates/memry-core/src/markdown/convert/roots.rs:217-295`). A writer deletes
+  `crates/memry-core/src/markdown/convert/roots.rs:232-310`). A writer deletes
   every element after the first valid one of an id, and the ids it no longer
   holds. It keeps, unchanged and in place, every element that fails
   validation: a newer build may have written it, as a new `kind` or a shape
@@ -1024,21 +1385,22 @@ two elements with one id, which Yjs orders the same on every replica.
 - **A writer replaces an element only for an edit.** It compares the stored
   mark, normalized as the reader normalizes it, with the mark it writes, without
   `start` and `end` (`packages/shared/src/critic-markup/yjs.ts:208-214`,
-  `crates/memry-core/src/markdown/convert/roots.rs:314-325`). Key order is not
+  `crates/memry-core/src/markdown/convert/roots.rs:329-340`). Key order is not
   a difference either. Offsets alone are never written: the window moves them
   with its typing (#4425), and a copy written only to move a mark would hide
   another device's edit of that mark under first-copy-wins. A replaced element
   keeps every top-level key the writer does not know
   (`packages/shared/src/critic-markup/yjs.ts:33-46`,
-  `crates/memry-core/src/markdown/convert/roots.rs:160-173`, `:328-341`).
+  `crates/memry-core/src/markdown/convert/roots.rs:175-188`, `:343-356`).
   Two devices that change different marks therefore merge without duplicates,
   and a later write deletes the duplicates of an earlier concurrent edit.
-- **Desktop's update path re-places marks.** After an edit outside the app,
-  desktop's write-back moves each mark to where its text now stands and writes
-  only the marks it moved, and the renderer's comment actions write only the
-  marks they change (`apps/desktop/src/main/sync/critic-mark-anchors.ts:103`,
-  `apps/desktop/src/renderer/src/components/note/content-area/ContentArea.tsx:830`).
-  Both call `updateCriticMarkupMarksInYDoc`
+- **Writing moved offsets is optional, and offsets are a hint.** A reader
+  re-places each mark by the file diff, then by the doc's range, then by a text
+  match (§12.1.1), so a doc offset that a write-back did not move does no harm.
+  The core never writes moved offsets back into the doc
+  (`crates/memry-core/src/markdown/convert/roots.rs:327-340`). The Electron
+  desktop does, after a local edit: its write-back and its comment actions
+  call `updateCriticMarkupMarksInYDoc`
   (`packages/shared/src/critic-markup/yjs.ts:139-193`), which replaces a mark
   whose offsets alone changed, in place and keeping the keys it does not know,
   deletes later copies of an id, appends new ids, and leaves elements it cannot
@@ -1059,8 +1421,8 @@ two elements with one id, which Yjs orders the same on every replica.
   worst case, and the marks come from the user's own devices. Data safety takes
   priority over this cost.
 - **A new comment field is also written into `metadata`.** Electron builds
-  rewrite the whole array and write only the keys they know, so any other
-  top-level key is lost after they write. Every shipped build copies `metadata`
+  before `v2026-11-26` rewrite the whole array and write only the keys they
+  know, so any other top-level key is lost after they write. Every shipped build copies `metadata`
   unchanged, and the CriticMarkup serializer keeps a `metadata` part it does not
   know (`packages/shared/src/critic-markup/parser.ts:474-491`). A comment field
   added after `formatRanges` MUST therefore also be written as a `key=value` part
@@ -1073,9 +1435,9 @@ two elements with one id, which Yjs orders the same on every replica.
   (`packages/shared/src/critic-markup/parser.ts:409-419`), so a new field on
   those kinds is lost on an Electron write and on a reseed from the file.
 - **No new `kind` yet.** Every reader drops an element whose `kind` it does
-  not know. Writers that follow §12.5.1 keep that element, but shipped Electron
-  builds rewrite the whole array and delete it, so a new `kind` waits until
-  the client version floor (chapter 11) excludes those builds.
+  not know. Writers that follow §12.5.1 keep that element, but Electron builds
+  before `v2026-11-26` rewrite the whole array and delete it, so a new `kind`
+  waits until the client version floor (chapter 11) excludes those builds.
 
 The `critic.yjsWrite` cases of
 `packages/contracts/test-vectors/markdown-convert/layer-critic.json` pin this
@@ -1086,50 +1448,51 @@ merge concurrently, including a large write concurrent with another device's
 edit, large write or delete. `crates/memry-core/tests/markdown_layer_critic_vectors.rs`
 reproduces them.
 
-Shipped Electron builds do not follow these write rules. It still rewrites the
-whole array, which drops the elements and top-level keys it does not know
-and duplicates
-marks that are edited concurrently. Readers that follow §12.5.1 show one copy of
-each id, and the next write by a build that follows §12.5.1 deletes the
-duplicates.
+Electron builds before `v2026-11-26` do not follow these write rules. They
+rewrite the whole array, which drops the elements and top-level keys they do
+not know and duplicates marks that are edited concurrently. From `v2026-11-26`
+the Electron desktop writes through the per-id writer above
+(`packages/shared/src/critic-markup/yjs.ts:80-131`), as the Tauri desktop
+does. Readers that follow §12.5.1 show one copy of each id, and the next write
+by a build that follows §12.5.1 deletes the duplicates.
 
 **Offsets.** `start` and `end` index the body's text as `parseCriticMarkup` returns
 it (`packages/shared/src/critic-markup/parser.ts:163`), and `visibleText` is that
 text's `[start, end)`. A comment made across formatting holds its markers
-(`start **bold`) (`apps/desktop/src/renderer/src/components/note/review/use-critic-markup-review.ts:301`).
-A comment made by an older desktop build can hold the words the editor showed
-instead (`start bold`), which the file cannot place; desktop still draws it
-(`apps/desktop/src/renderer/src/components/note/content-area/critic-markup-decorations.ts:84`).
+(`start **bold`): the desktop maps the editor selection to its source range
+and stores that slice of the text
+(`apps/desktop-tauri/src/renderer/src/components/note/review/use-critic-markup-review.ts:290-293`,
+`:307`, `selectedSourceRange` `:525`). A comment made by an older build (the
+Electron desktop before `v2026-11-26`, the Tauri desktop before #6587) can hold
+the words the editor showed instead (`start bold`), which the file cannot
+place; desktop still draws it
+(`apps/desktop-tauri/src/renderer/src/components/note/content-area/critic-markup-decorations.ts:28-36`).
 
 ### 12.5.2 The `meta` key set
 
-**Normative: two keys are defined, `title` and `date`
-(`apps/desktop/src/main/sync/crdt-provider.ts:2348-2349`, `:2369-2370`). Every
-other key is reserved and MUST be preserved.** Nothing forbids one, and §12.5's
+**Normative: two keys are defined, `title` and `date`, which the Electron
+desktop's seed and title edits write. Every other key is reserved and MUST be
+preserved.** Nothing forbids one, and §12.5's
 rule applies to map keys as it does to roots.
 
 **Undefined, do not rely on this: the two-writer case where a document's `tags`
 root and the note record payload's `tags` disagree.** Write-back trusts the
-document (`apps/desktop/src/main/sync/crdt-writeback.ts:952`) and the note
-handler trusts the record
-(`apps/desktop/src/main/sync/item-handlers/note-handler.ts:357-361`), with **no
+document and the note
+handler trusts the record, with **no
 tiebreak**. A client MUST NOT construct a case that depends on which wins.
 
 ### 12.5.3 Defect — `compactYDoc` drops unknown roots (#2181)
 
 `compactYDoc` iterates `doc.share` and copies only `Y.XmlFragment`, `Y.Map`,
-`Y.Array` and `Y.Text`; anything else is logged and **skipped**
-(`packages/sync-client/src/crdt-compact-utils.ts:21-38`). `initDocStructure`
-types only `prosemirror`, `meta`, `tags` and `criticMarkupMarks`
-(`apps/desktop/src/main/sync/crdt-provider.ts:2191-2195`), so `markdownSource`
+`Y.Array` and `Y.Text`; anything else is logged and **skipped**. `initDocStructure`
+types only `prosemirror`, `meta`, `tags` and `criticMarkupMarks`, so `markdownSource`
 and the two `linkReference*` roots are typed only once a seed or a
 `yDocToMarkdown` touches them.
 
 Compaction fires via `setImmediate` when the encoded document passes 1 MiB with
-no editor open (`apps/desktop/src/main/sync/crdt-provider.ts:2750-2773`,
-threshold at `:91`) and its output replaces both the pushed snapshot and local
-persistence (`:2314`, `:2905-2906`), while write-back is debounced 500 ms
-(`apps/desktop/src/main/sync/crdt-writeback.ts:67`).
+no editor open and its output replaces both the pushed snapshot and local
+persistence, while write-back is debounced 500 ms
+(`crates/memry-desktop/src/vault/writeback/schedule.rs:19`).
 
 **A document opened editor-less from persistence and compacted before its first
 write-back drops those three roots for every device, and any future root is
@@ -1137,11 +1500,10 @@ dropped unconditionally.** There is no test for `compactYDoc`. Tracked as
 **#2181**. **This chapter states the rule of §12.5; `compactYDoc` violates it.**
 
 Since #2181, `compactYDoc` refuses (answers null) when any root is not a typed
-`XmlFragment`, `Map`, `Array` or `Text`
-(`packages/sync-client/src/crdt-compact-utils.ts:18-43`), so it no longer drops
+`XmlFragment`, `Map`, `Array` or `Text`, so it no longer drops
 a root. It still copies: the output is new items under the fresh document's
 client id. Electron stores that output beside the updates it replaces and
-merges them (`apps/desktop/src/main/sync/crdt-provider.ts:2346-2347`, y-leveldb's
+merges them (y-leveldb's
 `flushDocument` merges every stored update), so the reloaded document holds every
 block twice (a body of 2 paragraphs reloads with 4), and a peer's edit made
 against the old items lands where nothing shows it (§12.5.0.1). **A port MUST
@@ -1185,7 +1547,7 @@ local, outside or app update since, never bytes merged from the server
 (`crates/memry-core/src/api/editor/compaction.rs`). An open window does not stop
 it. Electron's rule differs: 512 KiB of updates only triggers a size check, which
 compacts when the encoded document passes 1 MiB with no window open and otherwise
-flushes the store (`apps/desktop/src/main/sync/crdt-provider.ts:2229-2245`). The
+flushes the store. The
 `crdt-compact.json` vector class pins rules 1 and 3; its snapshots compare as
 the document they encode, because yjs and `yrs` write a delete set's clients in
 different orders.
@@ -1195,22 +1557,23 @@ different orders.
 **Normative** (`packages/editor-schema/src/blocks/markdown.ts`), the forms that
 are not plain CommonMark:
 
-| Block            | On-disk form                                                                                                                                                                                                                                                                                                           | Anchor                                  |
-| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------- |
-| callout          | `> [!<type>]` (optionally `-` closed or `+` open right after the `]`, the `fold` prop; no suffix is `none`) alone on its line, `<type>` one of `CALLOUT_TYPE_VALUES` or a user-defined type (§12.6.2) in lowercase, then the own line and child blocks, one `> ` per line and a bare `>` per blank line between blocks | `:42`, `:64`, `:84`                     |
-| structured quote | one `> ` per line, a bare `>` for each blank line between the quote's own blocks                                                                                                                                                                                                                                       | `:113-116`                              |
-| youtube embed    | `![alt](videoUrl)` with a YouTube URL; Memry writes alt `embed`, any other alt is kept                                                                                                                                                                                                                                 | `:341`, `:350`                          |
-| bookmark         | `![bookmark](url)`                                                                                                                                                                                                                                                                                                     | `:315`, `:357`                          |
-| whiteboard       | `![whiteboard](memry://canvas/<id>)`, the canvas by id; a block with no canvas writes no line                                                                                                                                                                                                                          | `:370`, `:372`, `:381`                  |
-| file             | `<!-- file:{…} -->`, an HTML comment with JSON props                                                                                                                                                                                                                                                                   | `:425`, `:434`, `:484`                  |
-| math             | `$$` alone on its line, the LaTeX source, then `$$`; the body's blank lines are dropped                                                                                                                                                                                                                                | `:512`, `:524`                          |
-| toggle           | `<details data-memry-toggle>` / `<summary>…</summary>` / blank / body / blank / `</details>`; the expanded variant adds ` open`                                                                                                                                                                                        | `:612`, `:619-620`, `:660`              |
-| plain checkbox   | `- [ ] text {check}`: a `checkListItem` whose `plain` prop is `true`; the marker ends the line, after one space                                                                                                                                                                                                        | `packages/shared/src/plain-checkbox.ts` |
+| Block             | On-disk form                                                                                                                                                                                                                                                                                                           | Anchor                                  |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------- |
+| callout           | `> [!<type>]` (optionally `-` closed or `+` open right after the `]`, the `fold` prop; no suffix is `none`) alone on its line, `<type>` one of `CALLOUT_TYPE_VALUES` or a user-defined type (§12.6.2) in lowercase, then the own line and child blocks, one `> ` per line and a bare `>` per blank line between blocks | `:42`, `:64`, `:84`                     |
+| structured quote  | one `> ` per line, a bare `>` for each blank line between the quote's own blocks                                                                                                                                                                                                                                       | `:113-116`                              |
+| youtube embed     | `![alt](videoUrl)` with a YouTube URL; Memry writes alt `embed`, any other alt is kept                                                                                                                                                                                                                                 | `:341`, `:350`                          |
+| bookmark          | `![bookmark](url)`                                                                                                                                                                                                                                                                                                     | `:315`, `:357`                          |
+| whiteboard        | `![whiteboard](memry://canvas/<id>)`, the canvas by id; a block with no canvas writes no line                                                                                                                                                                                                                          | `:370`, `:372`, `:381`                  |
+| file              | `<!-- file:{…} -->`, an HTML comment with JSON props                                                                                                                                                                                                                                                                   | `:425`, `:434`, `:484`                  |
+| math              | `$$` alone on its line, the LaTeX source, then `$$`; the body's blank lines are dropped                                                                                                                                                                                                                                | `:512`, `:524`                          |
+| toggle            | `<details data-memry-toggle>` / `<summary>…</summary>` / blank / body / blank / `</details>`; the expanded variant adds ` open`                                                                                                                                                                                        | `:612`, `:619-620`, `:660`              |
+| plain checkbox    | `- [ ] text {check}`: a `checkListItem` whose `plain` prop is `true`; the marker ends the line, after one space                                                                                                                                                                                                        | `packages/shared/src/plain-checkbox.ts` |
+| canceled checkbox | `- [ ] text {canceled}`: a `checkListItem` whose `canceled` prop is `true`; may combine with `{check}` in either order (`{check} {canceled}`) at the end of the line                                                                                                                                                   | `packages/shared/src/plain-checkbox.ts` |
 
 **Claiming rules matter as much as the forms:**
 
 - a youtube embed is claimed from any WHOLE line `![alt](url)` whose URL is a
-  YouTube video, except alt `bookmark` and `whiteboard` (`:311-318`). The alt
+  YouTube video, except alt `bookmark` and `whiteboard` (`packages/editor-schema/src/blocks/markdown.ts:322-325`, `:346`). The alt
   is kept in the block's `alt` prop (default `embed`) and written back
   unchanged, so another app's `![](url)` keeps its bytes. Builds before this
   rule claimed only alt `embed` and read any other alt as an `image`;
@@ -1219,7 +1582,7 @@ are not plain CommonMark:
 - the callout marker regex is strict — a type that is neither in
   `CALLOUT_TYPE_VALUES` nor defined by the user (`> [!danger]`), an uppercase
   marker (`> [!NOTE]`) and `> [!info] A title` are deliberately **not** claimed
-  (`packages/editor-schema/src/blocks/markdown.ts:42-49`, `callout-types.ts:65`). Older builds
+  (`packages/editor-schema/src/blocks/markdown.ts:43-50`, `callout-types.ts:65`). Older builds
   claimed only `info`, `warning`, `error` and `success`, and read the
   other nine types as quotes. The CRDT `type` prop is a free string, so those
   builds keep a newer type through sync and render it as `info`;
@@ -1230,7 +1593,7 @@ are not plain CommonMark:
   or its canonical form must settle (read back as the same whole run and
   serialise to itself again). Every non-bare callout body settles this way, and
   every quote run that parses to more than one paragraph or to a block other
-  than a paragraph (`packages/editor-schema/src/blocks/markdown.ts:155-173`,
+  than a paragraph (`packages/editor-schema/src/blocks/markdown.ts:156-174`,
   `:253-273`, `:297-308`; `packages/editor-schema/src/blocks/quote.ts:83-151`,
   `:183-204`, `:283-296`). A bare damaged marker settles nothing. A leading
   paragraph is the callout's own line and every later block its child; a quote
@@ -1250,12 +1613,12 @@ are not plain CommonMark:
   (`packages/editor-schema/src/blocks/quote.ts:83`, `:129`);
 - a math run is claimed only when it OWNS its paragraph at both ends and
   `serializeMathBlock` reproduces it byte for byte
-  (`packages/editor-schema/src/blocks/markdown.ts:553-574`), so a one-line
+  (`packages/editor-schema/src/blocks/markdown.ts:554-575`), so a one-line
   `$$x$$`, an indented fence outside a list item, a fence with trailing spaces
   and an unterminated one all stay the author's markdown. A lossless read ends
   the paragraph where BlockNote's parser does, before a line with a setext
   underline below it too, so `$$\ny\n$$\nH\n---` is a math block and the
-  heading `H` (`packages/editor-schema/src/blocks/markdown.ts:579`,
+  heading `H` (`packages/editor-schema/src/blocks/markdown.ts:580`,
   `packages/editor-schema/src/blocks/block-starts.ts:71`);
 - **a callout, quote or math run indented in a list item is that block under the
   item.** In a lossless read, a top-level item's run after a blank line, indented
@@ -1267,7 +1630,7 @@ are not plain CommonMark:
   holding a math block. A deeper item's run, a run with no blank line above and
   a line in a code fence stay as BlockNote reads them
   (`packages/editor-schema/src/blocks/item-children.ts:27`,
-  `packages/editor-schema/src/note-markdown.ts:274`);
+  `packages/editor-schema/src/note-markdown.ts:284`);
 - **a nesting marker's level holds until the next marker.** The text after a
   block claimed under `<!-- memry:block-nesting-level=1 -->` stays at that level,
   so an item holding a math block and then a paragraph reads back that way.
@@ -1276,14 +1639,14 @@ are not plain CommonMark:
 - **the file marker's JSON key order is fixed** as `url, name, size, mimeType`,
   then `width` and `height` only when greater than zero, `align` only when set
   and not `left`, and `display` only when it is `link`, so legacy markers stay
-  byte-identical (`packages/editor-schema/src/blocks/markdown.ts:459-479`). `display` (`embed` | `link`, default `embed`)
+  byte-identical (`packages/editor-schema/src/blocks/markdown.ts:460-480`). `display` (`embed` | `link`, default `embed`)
   chooses whether a PDF shows as the inline viewer or as its file name. A
   marker without it, or with any other value, is `embed`, and a build that
   predates the prop ignores it and shows the viewer;
 - the comment-terminator escape replaces only the `>` in `-->` and `--!>` with
-  `>`, so a filename containing `--` keeps its bytes (`packages/editor-schema/src/blocks/markdown.ts:449`);
+  `>`, so a filename containing `--` keeps its bytes (`packages/editor-schema/src/blocks/markdown.ts:450`);
 - a whiteboard is claimed only as a WHOLE, unindented line whose target is
-  `memry://canvas/` followed by an id in `[A-Za-z0-9_-]+` (`packages/editor-schema/src/blocks/markdown.ts:370`), and never
+  `memry://canvas/` followed by an id in `[A-Za-z0-9_-]+` (`packages/editor-schema/src/blocks/markdown.ts:371`), and never
   inside a code fence: `![whiteboard](https://…)` is somebody's image and stays
   an `image` block. The marker names the canvas by id, not title, so renaming a
   canvas rewrites no note. A whiteboard whose `canvasId` is empty is written as
@@ -1501,8 +1864,9 @@ chip-only and reaches disk through inline-colour span masking instead (§12.8).
 for byte. Since BBF-26 it also holds an Obsidian `%% … %%` comment, both `%%`
 included, and it holds a link with no label, `[](u)` or `[ ](u "t")`, as written: a link is a mark
 on text, and a document has no text to hold the address of one without a label
-(`packages/editor-schema/src/inline/empty-links.ts:42`); the boundaries of both forms come from `replaceMarkdownComments`
-(`packages/shared/src/markdown-code.ts`). A client built before BBF-26 reads a
+(`packages/editor-schema/src/inline/empty-links.ts:90`). A label-less link whose address
+crosses a line is not this node: it is text, as written. The boundaries of both forms come from
+`replaceMarkdownComments` (`packages/shared/src/markdown-code.ts`). A client built before BBF-26 reads a
 `%%` comment as paragraph text and still writes a node it receives back as its
 `source`. A comment on a line of its own is a paragraph holding only this node;
 one inside a line of text, or glued to the line above or below, is a node in
@@ -1527,8 +1891,8 @@ The core's markdown seed builds the `%%` form as a node, and keeps a `<!--` comm
 A `<!--` that opens an HTML block and never closes would hide the rest of the
 note, so it is a node whose `source` is `<!--` alone, and the text after it
 stays document content, written back as its own bytes (BBF-101,
-`packages/shared/src/html-comments.ts:127-142`,
-`packages/shared/src/markdown-code.ts:76-79`). Builds before BBF-101 parse such
+`packages/shared/src/html-comments.ts:168-186`,
+`packages/shared/src/markdown-code.ts:96-99`). Builds before BBF-101 parse such
 a note to an empty body and keep the file through the source record. A `<!--`
 that never closes inside a paragraph is text.
 
@@ -1541,7 +1905,7 @@ of its text does. Text runs inside a link that hold the same remaining marks
 are joined, so `**[a *b*](u) c**` stays one link (BBF-71). `code` holds no
 other mark, so ``**`a` x `c`**`` reads back as bold `x` only and is written
 `` `a` **x** `c` ``
-(`packages/editor-schema/src/inline/emphasis-runs.ts:122`, `:138`, `:270`).
+(`packages/editor-schema/src/inline/emphasis-runs.ts:123`, `:139`, `:271`).
 
 Three stars in a row read as bold italic in BlockNote's parser, so a run
 whose edge meets an inner run's stars came back as text holding stray stars.
@@ -1552,7 +1916,7 @@ run end to end stays `***x***`. A bold run that opens with an italic run stays
 `***x* y**`, which reads back as written. Stars are kept when the run holds a
 bare `_`, when the opener would sit between two word characters, or when an
 underscore stands next to it
-(`packages/editor-schema/src/inline/emphasis-runs.ts:317`, `:362`, `:385`).
+(`packages/editor-schema/src/inline/emphasis-runs.ts:318`, `:363`, `:386`).
 
 A break that closes a marked run at a paragraph's end is written `<br>` after
 the run's delimiters: `**a**<br>`. Inside the delimiters the writer trimmed it,
@@ -1561,8 +1925,8 @@ one break is `<br>` alone, which reads back as one break; a lone break opening a
 paragraph with more after it is still dropped, since `<br>` there reads back as
 two. A space before a break that ends a run is moved out of the run with the
 break at seed, as the writer moves it
-(`packages/editor-schema/src/inline/markdown-escapes.ts:240`,
-`packages/editor-schema/src/inline/emphasis-runs.ts:66`, `:484`).
+(`packages/editor-schema/src/inline/markdown-escapes.ts:265`,
+`packages/editor-schema/src/inline/emphasis-runs.ts:67`, `:485`).
 
 A quote whose first line spells a callout marker the reader would claim
 (`[!tip]`, `[!tip]-`), and a paragraph whose first line is the torn
@@ -1570,10 +1934,10 @@ A quote whose first line spells a callout marker the reader would claim
 are written with the bracket escaped, `\[!tip]`, so they read back as the
 quote and the paragraph. A type Memry does not have, such as `[!danger]`,
 keeps its bytes for Obsidian
-(`packages/editor-schema/src/inline/markdown-escapes.ts:294`,
-`packages/editor-schema/src/blocks/markdown.ts:103`). A quote that holds
+(`packages/editor-schema/src/inline/markdown-escapes.ts:396`,
+`packages/editor-schema/src/blocks/markdown.ts:104`). A quote that holds
 blocks writes its first block as a paragraph, so its first line gets the same
-escape there (`packages/editor-schema/src/blocks/markdown.ts:113`).
+escape there (`packages/editor-schema/src/blocks/markdown.ts:114`).
 
 The escapes look at the block as the writer spells it. A run's closing
 delimiters and a link's `](href)` move before the break that ends their run,
@@ -1581,16 +1945,16 @@ so the line after them starts with the text: `**b**\n\# x` and `[l](u)\n\- z`
 keep their escapes. A callout's own lines are lines too, so
 `> [!note]\n> a\n> \# x` keeps its `\#`. A `!` is escaped when the next character past any
 delimiters is `[`, since a run that continues into a link is written around it:
-`**c \![x](y)**` (`packages/editor-schema/src/inline/markdown-escapes.ts:48`,
-`:189`, `:204`).
+`**c \![x](y)**` (`packages/editor-schema/src/inline/markdown-escapes.ts:54`,
+`:203`, `:218`).
 
 An escaped star at a run's edge meets no delimiter, so `*a\**` keeps its stars.
 A run whose stars would touch the stars of the run just before it (`*a***b**`)
 is spelled with underscores too: `*a*__b__`, `**a**_b_`. In a block whose runs
 are spelled with underscores, every `_` of its text is escaped, and a bare `_`
 earlier in the paragraph, in a code span or an address, keeps the stars
-(`packages/editor-schema/src/inline/emphasis-runs.ts:317`, `:342`, `:394`,
-`:439`, `packages/editor-schema/src/inline/markdown-escapes.ts:303`).
+(`packages/editor-schema/src/inline/emphasis-runs.ts:318`, `:343`, `:395`,
+`:439`, `packages/editor-schema/src/inline/markdown-escapes.ts:405`).
 
 A code span is fenced with the fewest backticks that no run inside it
 matches. BlockNote's writer used one more than the longest run, and three at a
@@ -1601,8 +1965,8 @@ A code run's breaks are taken out of it before the block is escaped. The writer
 spells them outside the backticks, where they are breaks like any other: three
 after `` `a` `` used to be written as blank lines that split the paragraph, and
 now take `<br>`. A line of a split code run that has a space at both ends gets
-a second (`packages/editor-schema/src/inline/emphasis-runs.ts:253`, `:288`,
-`packages/editor-schema/src/inline/markdown-escapes.ts:282`, `:315`, `:325`).
+a second (`packages/editor-schema/src/inline/emphasis-runs.ts:254`, `:289`,
+`packages/editor-schema/src/inline/markdown-escapes.ts:384`, `:419`, `:429`).
 
 `code` holds no link either, so a code span inside link text is the link's own
 text, backticks included (BBF-105). ``[`a`](u)`` parses to link text
@@ -1612,11 +1976,11 @@ The parse rebuilds the span from its code: the shortest backtick fence no run
 in it matches, with one space on each side when the code opens or closes with
 a backtick or with a space on both ends
 (`packages/editor-schema/src/inline/link-code-spans.ts:16`, `:25`,
-`packages/editor-schema/src/parse-markdown.ts:401`;
-`crates/memry-core/src/crdt/markdown_seed/runs.rs:147`, `:174`). House style
+`packages/editor-schema/src/parse-markdown.ts:454`;
+`crates/memry-core/src/crdt/markdown_seed/runs.rs:148`, `:175`). House style
 writes each code-span-shaped run of link text without escapes, so
 ``[`a*b`](u)`` comes back as written
-(`packages/editor-schema/src/inline/emphasis-runs.ts:202`).
+(`packages/editor-schema/src/inline/emphasis-runs.ts:203`).
 
 A link destination whose bytes hold whitespace is the link's `href` as
 written, title and angle brackets included (BBF-109). `[a](u "t")` parses to
@@ -1624,13 +1988,13 @@ written, title and angle brackets included (BBF-109). `[a](u "t")` parses to
 field for a title. The destination counts only when it has no leading or
 trailing whitespace, no newline and no backtick, and the link mark accepts both
 it and its address half; anything else keeps BlockNote's address half
-(`packages/editor-schema/src/inline/link-destinations.ts:71`, `:112`,
-`packages/editor-schema/src/parse-markdown.ts:376`;
-`crates/memry-core/src/crdt/markdown_seed/links.rs:26`). House style writes an
+(`packages/editor-schema/src/inline/link-destinations.ts:86`, `:129`,
+`packages/editor-schema/src/parse-markdown.ts:421`;
+`crates/memry-core/src/crdt/markdown_seed/links.rs:61`). House style writes an
 `href` with whitespace back unescaped, so the bytes survive every save
-(`packages/editor-schema/src/inline/emphasis-runs.ts:224`). A reader that opens
+(`packages/editor-schema/src/inline/emphasis-runs.ts:225`). A reader that opens
 the link uses the address half (`linkDestination`,
-`packages/editor-schema/src/inline/link-destinations.ts:44`). Builds before
+`packages/editor-schema/src/inline/link-destinations.ts:59`). Builds before
 BBF-109 kept only the address half.
 
 ### 12.7.1 `inlineImage` and `inlineCheckbox` outside a table — Q12.6
@@ -1697,7 +2061,7 @@ aliases without linking to it. Both implementations match with one rule
 Desktop scans markdown, frontmatter split off, and first blanks code,
 comments, wiki links, markdown links and URLs to spaces of the same UTF-16
 length (`packages/shared/src/unlinked-mentions.ts:91`,
-`crates/memry-core/src/markdown/shared/mention_mask.rs:147`); offsets are
+`crates/memry-core/src/markdown/shared/mention_mask.rs:149`); offsets are
 UTF-16 units into that markdown. A linked run is a wiki link or embed
 (`!?[[…]]` holding no `[`, `]` or line break), a markdown link or image
 whose label holds none of those and whose target holds no parenthesis or white
@@ -1708,7 +2072,7 @@ to white space, `<`, `>` or a parenthesis (`packages/shared/src/unlinked-mention
 Linking the `ordinal`-th mention writes `[[Title]]` when it spells the title
 and `[[Title|text]]` otherwise, and links nothing when there is no such
 mention (`packages/shared/src/unlinked-mentions.ts:112`,
-`crates/memry-core/src/markdown/shared/mention_mask.rs:59`). The `markdown`
+`crates/memry-core/src/markdown/shared/mention_mask.rs:61`). The `markdown`
 cases of the vectors pin both. The core scans `extract_text` output on iOS.
 A source that already links to the note is a backlink and is not listed.
 Nothing is stored: the list is computed on read from the FTS index and the
@@ -1777,7 +2141,7 @@ duty beyond the fragment itself**:
 
 | Encoding       | Form                                                                                                                                                                | Anchor                                                                                                                   |
 | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| inline colours | `MEMRYICO<word><n>:` / `:MEMRYICC<word>;` tokens masking a `<span style=…>`                                                                                         | `packages/shared/src/inline-colors.ts:78-80`                                                                             |
+| inline colours | `MEMRYICO<word><n>:` / `:MEMRYICC<word>;` tokens masking a `<span style=…>`                                                                                         | `packages/shared/src/inline-colors.ts:80-82`                                                                             |
 | block markers  | `<!-- align:… -->`, `<!-- table-align:{…} -->`, `<!-- table-layout:{…} -->`, `<!-- colors:{…} -->`, `<!-- table-colors:{…} -->`, `<!-- link-card:{…} -->` (§12.7.4) | `packages/shared/src/block-markers.ts:30`, `:60`, `:142`; `packages/shared/src/block-colors.ts:13`, `:46`, `:81`, `:134` |
 
 Date mentions (`packages/shared/src/date-mention.ts:44`, `:119`) are likewise
@@ -1785,7 +2149,7 @@ in-fragment, not a root.
 
 ### 12.8.1 Rule index of the conformance corpus
 
-**Normative.** Every rule of §12.6 to §12.8 that a converter must reproduce has one row below: an identifier, the section that owns it, a note that carries the construct (positive) and a near miss that must stay the author's markdown (negative). The notes are `packages/contracts/test-vectors/markdown-convert/corpus/<id>.pos.md` and `<id>.neg.md`, and `grammar-corpus.json` holds the oracle's answer for each. A rule added to §12.6 to §12.8 gets a row here, and the verifier (`packages/contracts/src/__tests__/markdown-convert.test.ts`) fails when a row has no positive or no negative note, or a note has no row. The table is the source of the identifiers; `apps/desktop/scripts/markdown-oracle/grammar-rules.ts` writes the notes and refuses to run when its identifiers differ from these.
+**Normative.** Every rule of §12.6 to §12.8 that a converter must reproduce has one row below: an identifier, the section that owns it, a note that carries the construct (positive) and a near miss that must stay the author's markdown (negative). The notes are `packages/contracts/test-vectors/markdown-convert/corpus/<id>.pos.md` and `<id>.neg.md`, and `grammar-corpus.json` holds the oracle's answer for each. A rule added to §12.6 to §12.8 gets a row here, and the verifier (`packages/contracts/src/__tests__/markdown-convert.test.ts`) fails when a row has no positive or no negative note, or a note has no row. The table is the source of the identifiers; the Electron desktop's markdown oracle (`grammar-rules.ts`) writes the notes and refuses to run when its identifiers differ from these.
 
 | Rule                                | Section | Positive note (first 70 bytes)                                           | Negative note (first 70 bytes)                                           |
 | ----------------------------------- | ------- | ------------------------------------------------------------------------ | ------------------------------------------------------------------------ |
@@ -2035,16 +2399,18 @@ defaults of the same name
 (`packages/editor-schema/src/schema.ts:187-213`, where `impl.blocks` is spread over
 `defaultBlockSpecs`).
 
-`checkListItem` is BlockNote's own with one prop added, `plain` (boolean,
-default `false`, `packages/editor-schema/src/blocks/plain-checkbox.ts`). A plain
-checkbox is one the user keeps as a checkbox: a client that turns checkboxes
-into tasks MUST skip it (desktop `scan-task-intents.ts`, the core's
-`conversion_candidates`). A writer emits `plain=false` like every other
-declared default. A reader built before the prop existed ignores the attribute
-rather than deleting the node, so the only cost of an old client is that it
-converts the line into a task, as it did every checkbox. On disk the flag is the
-`{check}` marker (§12.6); a markdown seed that does not strip it MUST fall back
-for that line rather than keep the marker as text.
+`checkListItem` is BlockNote's own with two props added, `plain` and `canceled`
+(both boolean, default `false`, `packages/editor-schema/src/blocks/plain-checkbox.ts`).
+A plain checkbox is one the user keeps as a checkbox; a canceled checkbox is one
+the user canceled without deleting it. A client that turns checkboxes into tasks
+MUST skip both (desktop `scan-task-intents.ts`, the core's
+`conversion_candidates`). A writer emits `plain=false` and `canceled=false` like
+every other declared default. A reader built before either prop existed ignores
+the unknown attribute rather than deleting the node. On disk the flags are the
+`{check}` and `{canceled}` markers (§12.6), written at the end of the line (with
+`{check}` before `{canceled}` when both are set, and accepted in either order on
+read); a markdown seed that does not strip them MUST fall back for that line
+rather than keep either marker as text.
 
 `diagram` is a Mermaid diagram, and it is the one type whose renderer spec comes
 from a third-party package (`@blocknote/diagram-block`) rather than from
@@ -2052,7 +2418,7 @@ from a third-party package (`@blocknote/diagram-block`) rather than from
 `packages/editor-schema/src/blocks/configs.ts` for the main process, which
 cannot carry the package's React and ~3 MB of mermaid; the two are held equal
 by the renderer↔main parity gate
-(`apps/desktop/src/renderer/src/components/note/content-area/editor-schema.test.ts`),
+(`apps/desktop-tauri/src/renderer/src/components/note/content-area/editor-schema.test.ts`),
 which compares every block's config field by field.
 
 **On disk a diagram is a ` ```mermaid ` fence and nothing else** — no marker, no
@@ -2145,14 +2511,14 @@ only inside desktop main's `yDocToMarkdown`. The core never calls them.
   house style wins (`packages/shared/src/markdown-source.ts:77-87`).
 - The merge itself (`:102-151`): line diffs of the source and the canonical form
   against a common base, both computed with `markdownAlignmentKey`
-  (`:252-264`, which strips heading, bullet and quote markers, strips `_` and
+  (`:269-281`, which strips heading, bullet and quote markers, strips `_` and
   `*`, and collapses whitespace); hunks sorted by base position; adjacent hunks
   with no stable base line between them coalesced into one region; then per
   region: ours-only wins ours, theirs-only wins theirs, and **a genuine
   both-sides conflict resolves to _ours_, the house style** (`:141-146`).
 - The channel is the `markdownSource` Y.Map root, one key holding
-  `{source, htmlComments: true, losslessBlocks: true}`
-  (`packages/shared/src/markdown-source.ts:189-198`).
+  `{source, htmlComments: true, losslessBlocks: true, literalHtml: true}`
+  (`packages/shared/src/markdown-source.ts:194-210`).
   Builds before #2741 wrote `{source}` alone, and their parse dropped every HTML
   comment from the document, so desktop reads a record without `htmlComments`
   with comments dropped too. Builds before lossless blocks wrote no
@@ -2161,14 +2527,32 @@ only inside desktop main's `yDocToMarkdown`. The core never calls them.
   holding other blocks into text, dropped a list item's images, and read an
   empty list item or heading as text. It claimed a callout, quote or math block
   only after a blank line and never inside a list item. So desktop reads a record
-  without it the same way, and a cut row or a flat quote keeps the file's bytes
-  (`apps/desktop/src/main/sync/blocknote-converter.ts:200-206`,
-  `packages/editor-schema/src/parse-markdown.ts:341-344`, `:387`, `:407`,
-  `packages/editor-schema/src/note-markdown.ts:274`).
+  without it the same way, and a cut row or a flat quote keeps the file's bytes.
+  Builds before raw HTML stayed text wrote no `literalHtml`. Their document dropped `<kbd>`,
+  `<sup>` and every other tag the editor has no node for; they closed a code span only with a run
+  of its own length, let a backslash leave a backtick opening one, read `\<br>` as a break and
+  every `</span>` as the end of a coloured span, read a link or image whose address crosses a line
+  or leaves a parenthesis open as a link to the address cut at its first blank, and read an
+  empty-label link whose address crosses a line as nothing, and made a node of a comment that
+  crosses lines inside a code span, which ended the span. Desktop reads a record without it the
+  same way, so the file keeps the tags and links those documents never held
+  (`crates/memry-core/src/markdown/convert/restore.rs:157-165`,
+  `packages/editor-schema/src/parse-markdown.ts:376-383`, `:440`, `:460`,
+  `packages/editor-schema/src/note-markdown.ts:284`).
+  An older build reading a record a newer build wrote takes `source` and the flags it names and
+  ignores any other field, `literalHtml` among them
+  (`packages/shared/src/markdown-source.ts:220-229`; the comment on the record says it at
+  `:169-172`: "Older builds read only the fields they know"). It reads `source` its own way, so the
+  canonical form it makes of `source` differs from the one of the document the newer build
+  wrote, the merge of the two never proves, and the build writes the whole note in its own house
+  style (`packages/shared/src/markdown-source.ts:75-86`). What it loses is the file's own
+  spelling, and a tag's text with it: the document holds every tag and every link as text, and
+  house style writes the text `<b>x` or `</span>` bare, as that build always wrote it, so the
+  next read of the file takes it for a tag.
   The write is skipped when the value is already identical, so no spurious Y
-  update (`packages/shared/src/markdown-source.ts:196`). Recording is budgeted at
+  update (`packages/shared/src/markdown-source.ts:201-208`). Recording is budgeted at
   `MARKDOWN_SOURCE_SNAPSHOT_BUDGET_BYTES = floor(NOTE_SYNC_MAX_BYTES / 2)`
-  (`apps/desktop/src/main/sync/blocknote-converter.ts:663`).
+  (`crates/memry-core/src/markdown/convert/apply.rs:26`).
 
 **Q12.3 — the conflict rule.** A user's hand-written formatting loses to the
 house style. **This is correct and frozen as desktop behaviour. A second
@@ -2176,7 +2560,7 @@ implementation is NOT required to reproduce the diff or the alignment key**,
 because it never runs the merge.
 
 **Q12.4 — `MAX_EDIT_DISTANCE = 2000`** aborts the whole merge with `null`
-(`packages/shared/src/markdown-source.ts:237`, applied at `:112`, `:299`), which
+(`packages/shared/src/markdown-source.ts:254`, applied at `:112`, `:316`), which
 falls back to house style. **It is one writer's implementation budget, not a
 protocol constant.** A client MUST NOT model it, and desktop MAY change it
 without a protocol change.

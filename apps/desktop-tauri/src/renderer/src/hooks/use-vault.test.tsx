@@ -1,6 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { getMockApi } from '@tests/utils/render'
+import { enErrors } from '@memry/i18n/locales/en-errors'
 import { useVault, useVaultList } from './use-vault'
 import { tabStateStorageKey } from '@/contexts/tabs/persistence'
 import { VaultScopeProvider } from '@/contexts/vault-scope'
@@ -22,6 +23,7 @@ function vaultApi() {
       select: ReturnType<typeof vi.fn>
       close: ReturnType<typeof vi.fn>
       switch: ReturnType<typeof vi.fn>
+      moveElectron: ReturnType<typeof vi.fn>
       create: ReturnType<typeof vi.fn>
       updateConfig: ReturnType<typeof vi.fn>
       reindex: ReturnType<typeof vi.fn>
@@ -178,6 +180,60 @@ describe('useVault', () => {
       expect(response).toEqual({ success: false, vault: null, error: 'select exploded' })
     })
     expect(result.current.error).toBe('select exploded')
+  })
+
+  // #6138: the open refuses an Electron vault no import brought over with an `errors:` key.
+  it('shows a refused Electron vault open in the user language', async () => {
+    const api = vaultApi()
+    api.vault.select.mockResolvedValueOnce({
+      success: false,
+      vault: null,
+      error: 'errors:vault.electronNotImported'
+    })
+    const { result } = renderHook(() => useVault())
+    await waitFor(() => expect(result.current.isLoading).toBe(false))
+
+    await act(async () => {
+      await result.current.selectVault('/copied')
+    })
+
+    expect(result.current.error).toBe(enErrors.vault.electronNotImported)
+  })
+
+  // #5140: "Move this vault now" on the folder the open refused as not moved.
+  it('offers the move for the refused folder, shows a failed import, and opens a moved one', async () => {
+    const api = vaultApi()
+    api.vault.getStatus.mockResolvedValue({
+      isOpen: false,
+      path: null,
+      isIndexing: false,
+      indexProgress: 0,
+      error: 'errors:vault.electronNotMoved',
+      notMoved: '/v/Stray'
+    })
+    const { result } = renderHook(() => useVault())
+    await waitFor(() => expect(result.current.isLoading).toBe(false))
+    expect(result.current.status?.notMoved).toBe('/v/Stray')
+    expect(result.current.error).toBe(enErrors.vault.electronNotMoved)
+
+    api.vault.moveElectron.mockResolvedValueOnce({
+      success: false,
+      vault: null,
+      error: 'The vault at /v/Stray: not ready'
+    })
+    await act(async () => {
+      await result.current.moveVault('/v/Stray')
+    })
+    expect(api.vault.moveElectron).toHaveBeenCalledWith('/v/Stray')
+    expect(result.current.error).toBe('The vault at /v/Stray: not ready')
+
+    api.vault.moveElectron.mockResolvedValueOnce({ success: true, vault: { path: '/v/Stray' } })
+    let moved = false
+    await act(async () => {
+      moved = (await result.current.moveVault('/v/Stray')).success
+    })
+    expect(moved).toBe(true)
+    expect(result.current.error).toBeNull()
   })
 
   it('stores and clears index recovery info after the timeout', async () => {

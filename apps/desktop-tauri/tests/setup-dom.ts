@@ -148,13 +148,16 @@ vi.mock('../src/generated/bindings', () => {
     window.api.tasks as unknown as Record<string, (...args: unknown[]) => Promise<unknown>>
   const listedTasks = async (result: Promise<unknown>) =>
     ((await result) as { tasks?: unknown[] } | undefined)?.tasks ?? []
-  // `window.api.inbox` keeps the Electron names; component tests still set the bulk, snooze and
-  // filing-suggestion calls.
+  // `window.api.inbox` keeps the Electron names; component tests still set the bulk, snooze,
+  // filing-suggestion, query, capture and edit calls (the query calls answer in the command view
+  // shapes).
   const inbox = () =>
     window.api.inbox as unknown as Record<string, (...args: unknown[]) => Promise<unknown>>
   return {
     commands: {
       appInfo: () => Promise.resolve({}),
+      clipboardWriteSensitive: () => Promise.resolve(null),
+      clipboardClearSensitive: () => Promise.resolve(null),
       inboxBulkFile: (input: unknown) => inbox().bulkFile(input),
       inboxBulkArchive: (input: unknown) => inbox().bulkArchive(input),
       inboxBulkTag: (input: unknown) => inbox().bulkTag(input),
@@ -169,6 +172,28 @@ vi.mock('../src/generated/bindings', () => {
       inboxCaptureClip: (input: unknown) => inbox().captureClip(input),
       inboxGetSuggestions: (itemId: string) => inbox().getSuggestions(itemId),
       inboxTrackSuggestion: (input: unknown) => inbox().trackSuggestion(input),
+      inboxGetStats: () => inbox().getStats(),
+      inboxGetPatterns: () => inbox().getPatterns(),
+      inboxGetStaleThreshold: () => inbox().getStaleThreshold(),
+      inboxSetStaleThreshold: (days: number) => inbox().setStaleThreshold(days),
+      inboxListArchived: (input: unknown) => inbox().listArchived(input),
+      inboxGetFilingHistory: (input: unknown) => inbox().getFilingHistory(input),
+      inboxGetJobs: (input: unknown) => inbox().getJobs(input),
+      inboxCaptureText: (input: unknown) => inbox().captureText(input),
+      inboxGet: (id: string) => inbox().get(id),
+      inboxList: (input: unknown) => inbox().list(input),
+      inboxUpdate: (input: unknown) => inbox().update(input),
+      inboxArchive: (id: string) => inbox().archive(id),
+      inboxUnarchive: (id: string) => inbox().unarchive(id),
+      inboxDeletePermanent: (id: string) => inbox().deletePermanent(id),
+      inboxUndoFile: (id: string) => inbox().undoFile(id),
+      inboxUndoArchive: (id: string) => inbox().undoArchive(id),
+      inboxMarkViewed: (itemId: string) => inbox().markViewed(itemId),
+      inboxAddTag: (itemId: string, tag: string) => inbox().addTag(itemId, tag),
+      inboxRemoveTag: (itemId: string, tag: string) => inbox().removeTag(itemId, tag),
+      inboxGetTags: () => inbox().getTags(),
+      inboxFile: (input: unknown) => inbox().file(input),
+      inboxFileAllStale: () => inbox().fileAllStale(),
       tasksCreate: (input: unknown) => tasks().create(input),
       tasksGet: (id: string) => tasks().get(id),
       tasksUpdate: (input: unknown) => tasks().update(input),
@@ -249,8 +274,14 @@ vi.mock('../src/generated/bindings', () => {
       folderViewSetConfig: (folderPath: string, config: unknown) =>
         viewWrite(folderView().setConfig(folderPath, config)),
       folderViewFolderExists: (folderPath: string) => folderView().folderExists(folderPath),
+      folderViewGetFolderSuggestions: (noteId: string) => folderView().getFolderSuggestions(noteId),
       // `openLink` (lib/external-link-guard.ts); a test spies on it to see what was opened.
       shellOpenLink: (_url: string) => Promise.resolve(null),
+      // Quick capture's prefill and window calls (services/quick-capture-service.ts); its tests
+      // spy on them.
+      shellClipboardReadText: () => Promise.resolve(''),
+      quickCaptureResize: (_height: number | null) => Promise.resolve(null),
+      quickCaptureOpenSettings: (_section: string | null) => Promise.resolve(null),
       vaultSelect: (path: string | null) => vault().select(path ?? undefined),
       vaultCreate: (parent: string, name: string) => vault().create(parent, name),
       vaultGetDefaultParent: () => vault().getDefaultParent(),
@@ -260,6 +291,7 @@ vi.mock('../src/generated/bindings', () => {
       vaultNoticesList: () => Promise.resolve({ open: 0, notices: [] }),
       vaultClose: () => vault().close(),
       vaultSwitch: (path: string) => vault().switch(path),
+      vaultMoveElectron: (path: string) => vault().moveElectron(path),
       vaultRemove: (path: string) => vault().remove(path),
       vaultReveal: () => vault().reveal(),
       vaultSetIcon: (path: string, icon: string | null) => vault().setIcon(path, icon),
@@ -306,6 +338,7 @@ vi.mock('../src/generated/bindings', () => {
         if (!result?.success || !result.note) throw new Error(result?.error ?? '')
         return result.note
       },
+      notesGetCarriedTasks: (input: unknown) => notes().getCarriedTasks(input),
       notesDelete: async (id: string) => {
         const result = (await notes().delete(id)) as
           | { success?: boolean; error?: string }
@@ -439,6 +472,13 @@ vi.mock('../src/generated/bindings', () => {
         if (result?.success === false) throw new Error(result.error ?? '')
         return null
       },
+      notesCheckFolderDelete: async (path: string) => {
+        const result = (await notes().checkFolderDelete?.(path)) as
+          | { success?: boolean; error?: string }
+          | undefined
+        if (result?.success === false) throw new Error(result.error ?? '')
+        return null
+      },
       notesDeleteFolder: async (path: string) => {
         const result = (await notes().deleteFolder(path)) as
           | { success?: boolean; error?: string }
@@ -534,6 +574,7 @@ vi.mock('../src/generated/bindings', () => {
           name: 'EmbeddingGemma 2',
           dimension: 256,
           loaded: false,
+          downloaded: false,
           loading: false,
           error: null,
           embeddingCount: 0
@@ -545,6 +586,13 @@ vi.mock('../src/generated/bindings', () => {
         Promise.resolve({ obsidianVaults: [], installedApps: [] })
       ),
       onboardingIsMemryVault: vi.fn(() => Promise.resolve(false)),
+      onboardingDetectAgents: vi.fn(() => Promise.resolve([])),
+      // Settings > Import, vault activity and the wizard's Import step list the importers; the
+      // wizard starts the imports it was given. Their tests set what this build has.
+      importList: vi.fn(() => Promise.resolve([])),
+      importStart: vi.fn(() =>
+        Promise.resolve({ imported: 0, attachments: 0, skipped: 0, failed: [] })
+      ),
       aiReindexEmbeddings: vi.fn(() => Promise.resolve({ success: true, computed: 0, skipped: 0 })),
       // Settings > General reads it on mount; the row's own test mocks the bindings.
       ocrLanguagesGetState: () =>
@@ -581,7 +629,9 @@ vi.mock('../src/generated/bindings', () => {
           ((await recents()?.record?.(input)) as { recorded?: boolean } | undefined)?.recorded
         ),
       // HomeTabTitleSync is mounted app-wide; the home board tests mock the service.
-      homePagesList: () => Promise.resolve([])
+      homePagesList: () => Promise.resolve([]),
+      // An approval card's preview; the agent chat and body review tests answer it.
+      agentPreviewDiff: vi.fn(() => Promise.reject(new Error('No preview in this test')))
     },
     events: {
       vaultStatusChangedEvent: event(() => window.api.onVaultStatusChanged, revised),
@@ -606,6 +656,8 @@ vi.mock('../src/generated/bindings', () => {
       customIconsUpdatedEvent: { listen: async () => () => undefined },
       // Pulled pages (services/sync-service.ts); the domain services compose it with their events.
       syncItemSyncedEvent: { listen: async () => () => undefined },
+      syncUploadProgressEvent: event(() => api().onUploadProgress ?? (() => () => {})),
+      syncDownloadProgressEvent: event(() => api().onDownloadProgress ?? (() => () => {})),
       vaultNoticesChangedEvent: { listen: async () => () => undefined },
       ocrLanguagesChangedEvent: { listen: async () => () => undefined },
       aiEmbeddingProgressEvent: { listen: async () => () => undefined },
@@ -627,7 +679,14 @@ vi.mock('../src/generated/bindings', () => {
       inboxSnoozedEvent: event(() => api().onInboxSnoozed),
       inboxUpdatedEvent: event(() => api().onInboxUpdated),
       inboxCapturedEvent: event(() => api().onInboxCaptured),
+      inboxArchivedEvent: event(() => api().onInboxArchived),
+      inboxFiledEvent: event(() => api().onInboxFiled),
+      inboxOpenItemEvent: event(
+        () => api().onInboxOpenItem,
+        (itemId) => ({ itemId })
+      ),
       inboxMetadataCompleteEvent: event(() => api().onInboxMetadataComplete),
+      inboxTranscriptionCompleteEvent: event(() => api().onInboxTranscriptionComplete),
       inboxProcessingErrorEvent: event(() => api().onInboxProcessingError),
       journalEntryCreatedEvent: event(() => api().onJournalEntryCreated),
       journalEntryUpdatedEvent: event(() => api().onJournalEntryUpdated),
@@ -750,6 +809,7 @@ const createMockApi = () => ({
     updateConfig: vi.fn().mockResolvedValue({ success: true }),
     close: vi.fn().mockResolvedValue({ success: true }),
     switch: vi.fn().mockResolvedValue({ success: true }),
+    moveElectron: vi.fn().mockResolvedValue({ success: true }),
     remove: vi.fn().mockResolvedValue({ success: true }),
     reindex: vi.fn().mockResolvedValue({ success: true }),
     deleteFromAccount: vi.fn().mockResolvedValue(undefined),
@@ -826,6 +886,10 @@ const createMockApi = () => ({
   properties: {
     get: vi.fn().mockResolvedValue([]),
     set: vi.fn().mockResolvedValue({ success: true })
+  },
+
+  folderView: {
+    getAvailableProperties: vi.fn().mockResolvedValue({ builtIn: [], properties: [] })
   },
 
   // Tasks API
@@ -936,7 +1000,9 @@ const createMockApi = () => ({
     retryMetadata: vi.fn().mockResolvedValue({ success: true }),
     getStats: vi.fn().mockResolvedValue({ totalItems: 0 }),
     getJobs: vi.fn().mockResolvedValue({ jobs: [] }),
-    getPatterns: vi.fn().mockResolvedValue({}),
+    getPatterns: vi
+      .fn()
+      .mockResolvedValue({ timeHeatmap: [], typeDistribution: [], topDomains: [], topTags: [] }),
     getStaleThreshold: vi.fn().mockResolvedValue(7),
     setStaleThreshold: vi.fn().mockResolvedValue({ success: true }),
     listArchived: vi.fn().mockResolvedValue({ items: [], total: 0, hasMore: false }),
@@ -1031,7 +1097,6 @@ const createMockApi = () => ({
     cancelTurn: vi.fn().mockResolvedValue({ ok: true }),
     clearMemory: vi.fn().mockResolvedValue({ ok: true }),
     approveTool: vi.fn().mockResolvedValue({ ok: true }),
-    previewDiff: vi.fn().mockResolvedValue({ title: '', current: '', candidate: '' }),
     editTrustList: vi.fn().mockResolvedValue(null),
     getBackendStatuses: vi.fn().mockResolvedValue({
       claude_cli: {

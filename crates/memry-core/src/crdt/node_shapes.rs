@@ -115,6 +115,9 @@ pub fn defaults_for(kind: &str) -> Option<Vec<PropDefault>> {
         ],
         "checkListItem" => vec![
             text("backgroundColor", "default"),
+            // Memry's addition (`editor-schema/src/blocks/plain-checkbox.ts`):
+            // a checkbox canceled without deleting it from the checklist.
+            boolean("canceled", false),
             boolean("checked", false),
             // Memry's addition (`editor-schema/src/blocks/plain-checkbox.ts`):
             // a checkbox the user keeps as one, never converted to a task.

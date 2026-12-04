@@ -55,7 +55,7 @@ pub(crate) fn prepare_core_dir(
     }
     // The previous app's data moves in before anything creates a core over it (Step 37).
     if let Some(migrate) = migrate {
-        migrate(path).map_err(SessionError::NotMigrated)?;
+        migrate(path)?;
     }
     if !is_vault_initialized(path) {
         init_vault(path).map_err(|err| match err.kind() {
@@ -235,6 +235,7 @@ impl Session {
         {
             let mut state = lock(&self.inner.state);
             state.error = None;
+            state.not_moved = None;
             state.open = Some(Open {
                 view: view.clone(),
                 runtime: runtime.clone(),
@@ -246,6 +247,7 @@ impl Session {
             is_open: true,
             path: Some(path_text.clone()),
             error: None,
+            not_moved: None,
             moves_recovered,
         }));
         self.emit(SessionEvent::Opened {

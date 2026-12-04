@@ -118,7 +118,12 @@
       "sourceChanged": "La app anterior de MemryNote cambió sus datos durante el traslado. Ciérrala y vuelve a intentarlo.",
       "coreFileExists": "Una bóveda ya tiene datos de esta versión de MemryNote, así que no se reemplazó. Sigue usando la app anterior y envía a soporte el informe de Mostrar detalles.",
       "malformedRow": "Parte de los datos de la app anterior tiene un formato que no se puede mover. Sigue usando la app anterior y envía a soporte el informe de Mostrar detalles.",
-      "deleteWithoutDevice": "Una eliminación en una bóveda aún no se ha sincronizado. Abre la app anterior de MemryNote, deja que termine de sincronizar, ciérrala y vuelve a intentarlo.",
+      "deleteWithoutDevice": "Una eliminación en una bóveda aún no se ha sincronizado. Abre la app anterior de MemryNote, inicia sesión, abre la bóveda donde se hizo la eliminación, deja que termine de sincronizar, ciérrala y vuelve a intentarlo.",
+      "unreadableJournalDay": "No se puede leer un archivo de día del diario, así que su texto aún no se ha sincronizado: {file}. Corrige o elimina el bloque de propiedades entre las líneas --- al principio de ese archivo. Si es un enlace a un archivo fuera de la bóveda o es demasiado grande para abrirse, sustitúyelo por un archivo normal dentro de la bóveda. Después abre la app anterior de MemryNote con conexión a internet, deja que termine de sincronizar, ciérrala y vuelve a intentarlo.",
+      "unreadableJournalDayAny": "No se puede leer un archivo de día del diario, así que su texto aún no se ha sincronizado. Corrige o elimina el bloque de propiedades entre las líneas --- al principio de ese archivo. Si es un enlace a un archivo fuera de la bóveda o es demasiado grande para abrirse, sustitúyelo por un archivo normal dentro de la bóveda. Después abre la app anterior de MemryNote con conexión a internet, deja que termine de sincronizar, ciérrala y vuelve a intentarlo.",
+      "undrainedJournalDay": "Un día del diario tiene cambios que aún no se han sincronizado: {file}. Abre la app anterior de MemryNote con conexión a internet, deja que termine de sincronizar, ciérrala y vuelve a intentarlo.",
+      "undrainedJournalDayAny": "Un día del diario tiene cambios que aún no se han sincronizado. Abre la app anterior de MemryNote con conexión a internet, deja que termine de sincronizar, ciérrala y vuelve a intentarlo.",
+      "andMore": "{files} {count, plural, one {y # más} other {y # más}}",
       "deviceKeyMismatch": "La clave de dispositivo de la app anterior no coincide con el registro de sincronización de este dispositivo, así que tu inicio de sesión no se movió. Sigue usando la app anterior y envía a soporte el informe de Mostrar detalles.",
       "keyVerifierMismatch": "La clave de cifrado de la app anterior no coincide con tu cuenta, así que tu inicio de sesión no se movió. Sigue usando la app anterior y envía a soporte el informe de Mostrar detalles.",
       "targetOccupied": "Esta versión de MemryNote ya tiene una sesión iniciada, así que el inicio de sesión de la app anterior no se movió encima. Sigue usando la app anterior y envía a soporte el informe de Mostrar detalles."
@@ -133,6 +138,9 @@
     "completed": {
       "title": "Tus datos ya están en esta versión",
       "body": "Tus notas, ajustes e inicio de sesión ya están en esta versión de MemryNote. Los datos de la app anterior siguen intactos en {path}."
+    },
+    "completedKept": {
+      "body": "Tus notas, ajustes e inicio de sesión ya están en esta versión de MemryNote. Los datos de la app anterior siguen intactos en {path}.\n\n{count, plural, one {Esta bóveda conserva la copia que se movió antes, porque MemryNote ya la abrió:} many {Estas bóvedas conservan la copia que se movió antes, porque MemryNote ya las abrió:} other {Estas bóvedas conservan la copia que se movió antes, porque MemryNote ya las abrió:}}\n{vaults}\n\nLos cambios hechos después en la app anterior de MemryNote no se movieron. Siguen ahí: vuelve a hacerlos en MemryNote."
     },
     "notice": {
       "title": "Cambios hechos en la app anterior",

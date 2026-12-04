@@ -5,7 +5,7 @@ use std::collections::{BTreeSet, HashSet};
 use std::sync::atomic::Ordering;
 
 use memry_core::domain::file_text::{
-    ExtractedTextMethod, FileTextJob, FileTextJobStatus, OWN_FILE, TextSource,
+    ExtractedTextMethod, FileTextJob, FileTextJobStatus, FileTextOwner, OWN_FILE, TextSource,
 };
 
 use super::{
@@ -107,19 +107,18 @@ impl FileTextRunner {
             .attachment_text_jobs(ids.map(<[String]>::to_vec))
             .map_err(text)?
         {
-            if unread.contains(&job.note_id) || kept.contains(&job) {
+            if unread.contains(job.owner.id()) || kept.contains(&job) {
                 continue;
             }
-            let note_id = job.note_id.clone();
-            search.delete_text_source(job).map_err(text)?;
+            let note_id = job.owner.id().to_owned();
+            search
+                .delete_file_text_source(job.owner.clone(), job.source.clone())
+                .map_err(text)?;
             (self.deps.text_changed)(&note_id);
         }
 
         let filed = filed.into_iter().map(|file| TextFile {
-            of: TextSource {
-                note_id: file.note_id,
-                source: OWN_FILE.to_owned(),
-            },
+            of: TextSource::new(FileTextOwner::note(file.note_id), OWN_FILE),
             path: file.path,
             kind: if file.file_type == "image" {
                 TextKind::Image
@@ -135,7 +134,9 @@ impl FileTextRunner {
             let Some(current) = self.current_signature(&file)? else {
                 continue;
             };
-            let job = search.file_text_job(file.of.clone()).map_err(text)?;
+            let job = search
+                .file_text_job(file.of.owner.clone(), file.of.source.clone())
+                .map_err(text)?;
             if let Some(job) = job
                 .as_ref()
                 .filter(|job| job.signature == current.signature)
@@ -145,7 +146,11 @@ impl FileTextRunner {
                 }
                 if self.is_due_for_retry(job, &file)? {
                     search
-                        .retry_file_text(file.of.clone(), self.deps.app_version.clone())
+                        .retry_file_text(
+                            file.of.owner.clone(),
+                            file.of.source.clone(),
+                            self.deps.app_version.clone(),
+                        )
                         .map_err(text)?;
                 } else if self.is_missing_ocr_language(job, &file)? {
                     search.requeue_file_text(file.of.clone()).map_err(text)?;
@@ -154,13 +159,14 @@ impl FileTextRunner {
             }
             search
                 .reset_file_text(
-                    file.of.clone(),
+                    file.of.owner.clone(),
+                    file.of.source.clone(),
                     current.signature,
                     self.deps.app_version.clone(),
                 )
                 .map_err(text)?;
             if job.is_some() {
-                (self.deps.text_changed)(&file.of.note_id);
+                (self.deps.text_changed)(file.of.owner.id());
             }
         }
         Ok(())

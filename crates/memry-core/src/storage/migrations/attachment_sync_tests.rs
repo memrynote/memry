@@ -176,7 +176,7 @@ fn a_database_of_the_previous_build_upgrades_keeps_its_rows_and_reruns_cleanly()
         }
 
         upload_queue::enqueue(conn, "n1", "/v/a.png", 1)?;
-        files::record(conn, "n1", "attachments/n1/a.png", "att", 1)?;
+        files::record(conn, "n1", "attachments/n1/a.png", "att", None, 1)?;
         let migration = &DATA_MIGRATIONS[before];
         conn.execute_batch(migration.sql).map_err(failed)?;
         assert!(upload_queue::has_pending(conn, "n1", "/v/a.png")?);
@@ -292,4 +292,53 @@ fn rows_in_electrons_encoding_read_through_the_stores() {
         Ok(())
     })
     .expect("Electron rows");
+}
+
+/// An iOS `data.db` main took to its migration 19 holds `attachment_download_failures` keyed
+/// by `attachment_id` alone, with rows. This build opens it through the app's own path:
+/// `attachment_sync` rebuilds the table in Electron's shape with its index, drops the retry
+/// throttles, and the one store reads and writes it (#5917).
+#[test]
+fn an_ios_database_at_mains_19_trades_its_throttles_for_electrons_table() {
+    let dir = temp_dir("attachment-sync-ios-19");
+    let path = dir.path().join("data.db");
+    {
+        let db = Db::open(&path).expect("main's file");
+        db.call_blocking(|conn| {
+            assert_eq!(run(conn, &DATA_MIGRATIONS[..19])?, 19);
+            conn.execute_batch(
+                "INSERT INTO attachment_download_failures
+                   (attachment_id, reason, attempts, next_attempt_at, updated_at)
+                 VALUES ('a1', 'not_found', 3, NULL, 1), ('a2', 'server', 1, 60001, 1);",
+            )
+            .map_err(failed)
+        })
+        .expect("a database as main left it");
+    }
+
+    let db = open_data(&path).expect("this build opens it");
+    db.call_blocking(|conn| {
+        assert_eq!(user_version(conn)?, latest_version(DATA_MIGRATIONS));
+        assert_eq!(count(conn, "attachment_download_failures")?, 0);
+        let owner_column = columns(conn, "attachment_download_failures")?
+            .into_iter()
+            .any(|(name, ..)| name == "owner_id");
+        assert!(owner_column, "Electron's shape");
+        download_failures::record_failure(
+            conn,
+            download_failures::EVERY_OWNER,
+            "a1",
+            download_failures::FailureReason::Missing,
+            "404",
+            1,
+        )?;
+        assert!(!download_failures::may_attempt(
+            conn,
+            download_failures::EVERY_OWNER,
+            "a1",
+            2
+        )?);
+        Ok(())
+    })
+    .expect("rebuilt");
 }

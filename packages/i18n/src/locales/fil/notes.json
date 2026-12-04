@@ -607,6 +607,11 @@
       "duplicate": "I-duplicate",
       "insertTemplate": "Ipasok ang template…",
       "moveTo": "Ilipat sa…",
+      "moveToJournalDay": "Ilipat sa araw ng journal…",
+      "cancelItem": "Kanselahin ang item",
+      "restoreItem": "Ibalik ang item",
+      "canceledItem": "Kinansela",
+      "movedAsCopy": "Nagbago ang block habang inililipat, kaya nasa dalawang lugar na ito ngayon.",
       "delete": "Tanggalin",
       "comment": "Magkomento",
       "moveDialog": {
@@ -615,6 +620,17 @@
         "noResults": "Walang tumutugmang tala",
         "failed": "Hindi mailipat ang block",
         "targetNotTaken": "Masyadong malaki ang tala na ito o may teksto na hindi matanggap ng app, kaya nanatili ang mga block sa kinaroroonan nila."
+      },
+      "moveToJournal": {
+        "title": "Ilipat sa araw ng journal",
+        "today": "Ngayong araw",
+        "tomorrow": "Bukas",
+        "nextWeek": "Sa susunod na linggo",
+        "calendarLabel": "Pumili ng araw",
+        "confirm": "Ilipat",
+        "alreadyHere": "Nasa araw na ito na ang block.",
+        "moved": "Inilipat sa {day}",
+        "failed": "Hindi mailipat ang block"
       }
     },
     "attachmentPicker": {
@@ -896,6 +912,8 @@
     "namePlaceholder": "Pangalan ng property",
     "nameAria": "Pangalan ng property",
     "typeSection": "Uri",
+    "existingSection": "Mga kasalukuyang property",
+    "existingUsage": "{type} · sa {count, plural, one {# tala} other {# tala}}",
     "empty": "Walang laman",
     "dragAria": "I-drag para baguhin ang pagkakasunod ng property",
     "editName": "I-edit ang pangalan ng property",
@@ -1116,7 +1134,9 @@
     },
     "toast": {
       "createFailed": "Hindi magawa ang template",
-      "saveFailed": "Hindi ma-save ang template"
+      "saveFailed": "Hindi ma-save ang template",
+      "duplicateFailed": "Hindi ma-duplicate ang template",
+      "deleteFailed": "Hindi ma-delete ang template"
     }
   },
   "reminders": {
@@ -1207,7 +1227,8 @@
       "cancel": "Kanselahin",
       "namePlaceholder": "days_until_due",
       "expressionPlaceholder": "dateDiff(due_date, today(), \"days\")",
-      "usingNoteTitle": "Gamit ang tala: “{title}”"
+      "usingNoteTitle": "Gamit ang tala: “{title}”",
+      "functionHelp": "Mga function ng formula"
     },
     "componentsFolderViewGroupBySelector": {
       "clearGrouping": "I-clear ang pagpapangkat",
@@ -1519,6 +1540,15 @@
     "categoryNamePlaceholder": "Pangalan ng kategorya",
     "tagNamePlaceholder": "Pangalan ng tag",
     "uncategorized": "Walang kategorya",
+    "view": {
+      "label": "View ng tag",
+      "categories": "Mga kategorya",
+      "az": "A–Z"
+    },
+    "azList": {
+      "heading": "Lahat ng tag",
+      "empty": "Wala pang mga tag"
+    },
     "search": {
       "placeholder": "Maghanap ng mga kategorya at tag",
       "empty": "Walang kategorya o tag na tumutugma sa iyong paghahanap"

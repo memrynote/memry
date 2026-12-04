@@ -142,6 +142,7 @@ fn register_vault_watcher(app: &AppHandle<Wry>, session: &Session) {
     ));
     tier.register(session);
     notices.register(session);
+    memry_desktop::electron_import::orchestrator::reimport::register_notice(&notices, session);
     forward_notice_changes(app.clone(), notices.subscribe());
     app.manage(notices);
     let reporter = app.clone();
@@ -172,7 +173,7 @@ fn register_vault_watcher(app: &AppHandle<Wry>, session: &Session) {
     memry_desktop::templates::legacy::register(session, store.inner().clone(), tier.activity());
     app.manage(tier.activity());
     let notes = NotesService::new(tier.clone(), store.inner().clone());
-    notes.register_resume(session);
+    notes.register(session);
     register_fold(app, session, &notes, &tier);
     let schemas_changed = app.clone();
     memry_desktop::tags::schema::rename::register_resume(

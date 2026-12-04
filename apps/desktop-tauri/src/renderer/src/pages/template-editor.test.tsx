@@ -3,6 +3,9 @@ import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { toast } from 'sonner'
+
+import { IpcFailureError } from '@/lib/ipc-error'
 import { TemplateEditorPage } from './template-editor'
 
 const getTemplate = vi.fn()
@@ -27,7 +30,11 @@ const TRANSLATIONS: Record<string, string> = {
   'templateEditor.actions.create': 'Create Template',
   'templateEditor.actions.update': 'Update',
   'templateEditor.actions.duplicateAndEdit': 'Duplicate & Edit',
-  'templateEditor.title.new': 'New Template'
+  'templateEditor.title.new': 'New Template',
+  'templateEditor.actions.duplicate': 'Duplicate',
+  'templateEditor.actions.delete': 'Delete Template',
+  'templateEditor.toast.duplicateFailed': 'Failed to duplicate template',
+  'templateEditor.toast.deleteFailed': 'Failed to delete template'
 }
 
 vi.mock('@memry/i18n/renderer', () => ({
@@ -229,16 +236,44 @@ vi.mock('@/components/icon-picker-button', () => ({
   )
 }))
 
-// Radix-based Picker never opens in jsdom; the ⋯ menu is not under test here.
-vi.mock('@/components/ui/picker', () => ({
-  Picker: Object.assign(({ children }: { children: ReactNode }) => <>{children}</>, {
-    Trigger: ({ children }: { children: ReactNode }) => <>{children}</>,
-    Content: () => null,
-    List: () => null,
-    Item: () => null,
-    Separator: () => null
-  })
-}))
+// Radix-based Picker never opens in jsdom; the stand-in renders each item as a
+// role="option" button that reports its value, so the ⋯ menu actions can be driven.
+vi.mock('@/components/ui/picker', async () => {
+  const { createContext, useContext } = await import('react')
+  const PickerValue = createContext<(value: string) => void>(() => {})
+  const passThrough = ({ children }: { children?: ReactNode }) => <>{children}</>
+  return {
+    Picker: Object.assign(
+      ({
+        children,
+        onValueChange
+      }: {
+        children: ReactNode
+        onValueChange: (value: string) => void
+      }) => <PickerValue.Provider value={onValueChange}>{children}</PickerValue.Provider>,
+      {
+        Trigger: passThrough,
+        Content: passThrough,
+        List: passThrough,
+        Item: function Item({ value, label }: { value: string; label: string }) {
+          const onValueChange = useContext(PickerValue)
+          return (
+            <button
+              type="button"
+              // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- mirrors the real PickerItem
+              role="option"
+              aria-selected={false}
+              onClick={() => onValueChange(value)}
+            >
+              {label}
+            </button>
+          )
+        },
+        Separator: () => null
+      }
+    )
+  }
+})
 
 describe('TemplateEditorPage', () => {
   beforeEach(() => {
@@ -285,6 +320,27 @@ describe('TemplateEditorPage', () => {
 
     await user.click(screen.getByRole('button', { name: /create template/i }))
     await waitFor(() => expect(createTemplate).toHaveBeenCalledTimes(1))
+  })
+
+  it('shows a refused name under the title and lets the user fix it', async () => {
+    createTemplate.mockRejectedValueOnce(
+      new IpcFailureError(
+        'A template named “Meeting” already exists. Choose a different name.',
+        'template-name-taken'
+      )
+    )
+    const user = userEvent.setup()
+    render(<TemplateEditorPage />)
+
+    await user.type(screen.getByLabelText('template title'), 'Meeting')
+    await user.click(screen.getByRole('button', { name: /create template/i }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'A template named “Meeting” already exists. Choose a different name.'
+    )
+
+    await user.type(screen.getByLabelText('template title'), ' 2')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
   it('adopts the new id on the tab and flips the button to Update', async () => {
@@ -403,6 +459,86 @@ describe('TemplateEditorPage', () => {
     expect(updateTemplate.mock.calls.at(-1)?.[0].properties).toEqual([
       { name: 'Status', type: 'select', value: 'todo', options: ['todo', 'done'] }
     ])
+  })
+
+  describe('menu action failures', () => {
+    const savedTemplate = {
+      id: 'tpl-1',
+      name: 'Meeting',
+      isBuiltIn: false,
+      tags: [],
+      properties: [],
+      content: ''
+    }
+
+    it('toasts a refused delete and keeps the tab and the draft', async () => {
+      queryData = savedTemplate
+      deleteTemplate.mockResolvedValue(false)
+      const user = userEvent.setup()
+      render(<TemplateEditorPage templateId="tpl-1" />)
+
+      await user.type(screen.getByLabelText('template title'), ' Notes')
+      await user.click(screen.getByRole('option', { name: 'Delete Template' }))
+
+      await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Failed to delete template'))
+      expect(deleteTemplate).toHaveBeenCalledWith('tpl-1')
+      expect(closeTab).not.toHaveBeenCalled()
+      expect(screen.getByLabelText('template title')).toHaveValue('Meeting Notes')
+      const guard = registerCloseGuard.mock.calls.at(-1)?.[1] as unknown as {
+        isDirty: () => boolean
+      }
+      expect(guard.isDirty()).toBe(true)
+    })
+
+    it('toasts the reason a delete threw and keeps the tab', async () => {
+      queryData = savedTemplate
+      deleteTemplate.mockRejectedValue(new Error('Vault is busy'))
+      const user = userEvent.setup()
+      render(<TemplateEditorPage templateId="tpl-1" />)
+
+      await user.click(screen.getByRole('option', { name: 'Delete Template' }))
+
+      await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Vault is busy'))
+      expect(closeTab).not.toHaveBeenCalled()
+    })
+
+    it('toasts a refused duplicate and opens no tab', async () => {
+      queryData = savedTemplate
+      duplicateTemplate.mockResolvedValue(null)
+      const user = userEvent.setup()
+      render(<TemplateEditorPage templateId="tpl-1" />)
+
+      await user.click(screen.getByRole('option', { name: 'Duplicate' }))
+
+      await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Failed to duplicate template'))
+      expect(openTab).not.toHaveBeenCalled()
+    })
+
+    it('toasts the reason a duplicate threw and opens no tab', async () => {
+      queryData = savedTemplate
+      duplicateTemplate.mockRejectedValue(new Error('Vault is busy'))
+      const user = userEvent.setup()
+      render(<TemplateEditorPage templateId="tpl-1" />)
+
+      await user.click(screen.getByRole('option', { name: 'Duplicate' }))
+
+      await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Vault is busy'))
+      expect(openTab).not.toHaveBeenCalled()
+    })
+
+    it('opens the copy and closes nothing when both actions succeed', async () => {
+      queryData = savedTemplate
+      const user = userEvent.setup()
+      render(<TemplateEditorPage templateId="tpl-1" />)
+
+      await user.click(screen.getByRole('option', { name: 'Duplicate' }))
+      await waitFor(() =>
+        expect(openTab).toHaveBeenCalledWith(expect.objectContaining({ entityId: 'tpl-copy' }))
+      )
+      await user.click(screen.getByRole('option', { name: 'Delete Template' }))
+      await waitFor(() => expect(closeTab).toHaveBeenCalledWith('tab-1'))
+      expect(toast.error).not.toHaveBeenCalled()
+    })
   })
 
   describe('switching away', () => {

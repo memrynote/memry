@@ -159,6 +159,7 @@ function unifiedSidebar() {
               ]
             },
             { text: 'Search', link: '/user-guide/search' },
+            { text: 'Scanning on iPhone & iPad', link: '/user-guide/lens' },
             { text: 'Command Palette', link: '/user-guide/command-palette' },
             { text: 'Command Line', link: '/user-guide/cli' },
             { text: 'Templates', link: '/user-guide/templates' },
@@ -213,11 +214,12 @@ function unifiedSidebar() {
       items: [
         { text: 'Overview', link: '/architecture' },
         { text: 'Monorepo Layout', link: '/architecture/monorepo' },
+        { text: 'Desktop Runtime', link: '/architecture/desktop-runtime' },
         { text: 'Local Storage (Dual SQLite)', link: '/architecture/local-storage' },
         { text: 'IPC Boundary', link: '/architecture/ipc' },
         { text: 'CRDT & Notes Sync', link: '/architecture/crdt' },
-        { text: 'Vault Files (Tauri)', link: '/architecture/vault-files' },
-        { text: 'Notes and Folders (Tauri)', link: '/architecture/notes-and-folders' },
+        { text: 'Vault Files', link: '/architecture/vault-files' },
+        { text: 'Notes and Folders', link: '/architecture/notes-and-folders' },
         { text: 'Sync Protocol', link: '/architecture/sync-protocol' },
         { text: 'Vault Packs', link: '/architecture/vault-packs' },
         { text: 'Cryptography', link: '/architecture/cryptography' },
@@ -236,7 +238,7 @@ function unifiedSidebar() {
         { text: 'Setting Up', link: '/contributing' },
         { text: 'Repo Workflow', link: '/contribute/workflow' },
         { text: 'Testing', link: '/contribute/testing' },
-        { text: 'Desktop on Tauri', link: '/contribute/desktop-tauri' },
+        { text: 'Desktop App', link: '/contribute/desktop-tauri' },
         { text: 'Electron profile format', link: '/contribute/electron-profile-format' },
         { text: 'Releasing', link: '/contribute/releasing' },
         { text: 'Common Gotchas', link: '/contribute/gotchas' }

@@ -71,8 +71,12 @@ pub(super) enum Command {
     },
     /// A socket hint: the engine's wake past this cursor.
     Wake(Option<i64>),
+    /// A `changes_available` frame's items (chapter 09 §9.13): applied, then the frame's wake.
+    SocketItems(Option<i64>, Vec<serde_json::Value>),
     /// The socket said this device is revoked.
     Revoked,
+    /// A push gave up on a note as too large to sync: its title, when known.
+    NoteTooLarge(Option<String>),
     Stop(oneshot::Sender<()>),
     FinalSnapshots(tokio::time::Instant, oneshot::Sender<()>),
 }

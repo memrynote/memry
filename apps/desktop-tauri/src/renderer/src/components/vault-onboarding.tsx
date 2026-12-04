@@ -46,7 +46,7 @@ const handleHelp = (): void => {
 
 export function VaultOnboarding(): React.JSX.Element {
   const { t } = useT('common')
-  const { selectVault, switchVault, isLoading, error } = useVault()
+  const { selectVault, switchVault, moveVault, isLoading, error, status } = useVault()
   const { vaults, currentVault } = useVaultList()
   const [view, setView] = useState<OnboardingView>('home')
 
@@ -66,6 +66,12 @@ export function VaultOnboarding(): React.JSX.Element {
     },
     [selectVault]
   )
+
+  // "Move this vault now": the folder the open refused as not moved comes over and opens.
+  const handleMove = async (path: string): Promise<void> => {
+    const result = await moveVault(path)
+    if (result.success) trackCompleted()
+  }
 
   const handleOpenRecent = async (path: string): Promise<void> => {
     const result = await switchVault(path, { source: 'onboarding' })
@@ -129,6 +135,8 @@ export function VaultOnboarding(): React.JSX.Element {
             t={t}
             isLoading={isLoading}
             error={error}
+            notMoved={status?.notMoved ?? null}
+            onMove={(path) => void handleMove(path)}
             onCreate={() => setView('create')}
             onOpenFolder={() => void handleOpenFolder()}
             onOpenFromSync={() => setView('sync')}
@@ -207,7 +215,10 @@ function RecentVaultSidebar({
                 <span className="font-heading font-medium text-foreground text-[13px] leading-4 truncate">
                   {vault.name}
                 </span>
-                <span className="text-text-tertiary text-[11px] leading-[14px] truncate">
+                <span
+                  dir="ltr"
+                  className="text-text-tertiary text-[11px] leading-[14px] truncate rtl:text-end"
+                >
                   {vault.path}
                 </span>
               </span>
@@ -226,6 +237,9 @@ interface PickerPanelProps {
   t: Translate
   isLoading: boolean
   error: string | null
+  /** The folder the open refused as not moved, offered "Move this vault now". */
+  notMoved: string | null
+  onMove: (path: string) => void
   onCreate: () => void
   onOpenFolder: () => void
   onOpenFromSync: () => void
@@ -236,6 +250,8 @@ function PickerPanel({
   t,
   isLoading,
   error,
+  notMoved,
+  onMove,
   onCreate,
   onOpenFolder,
   onOpenFromSync,
@@ -276,6 +292,21 @@ function PickerPanel({
             <p role="alert" className="px-3 pt-3 text-xs leading-4 text-destructive">
               {error}
             </p>
+          )}
+          {notMoved && (
+            <div className="flex items-center gap-2 px-3 pt-2">
+              <bdi className="min-w-0 grow truncate text-start text-[11px] leading-[14px] text-text-tertiary">
+                {notMoved}
+              </bdi>
+              <button
+                type="button"
+                onClick={() => onMove(notMoved)}
+                disabled={isLoading}
+                className="shrink-0 rounded-md border border-border px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:bg-accent disabled:opacity-50"
+              >
+                {t('phaseF.componentsVaultOnboarding.flow.moveVaultNow')}
+              </button>
+            </div>
           )}
         </div>
       </div>

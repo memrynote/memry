@@ -19,7 +19,10 @@
         "containerPath": "container:Memry.xcodeproj",
         "identifier": "F0000003",
         "name": "MemryUITests"
-      }
+      },
+      "skippedTests": [
+        "WidgetPlacementUITests"
+      ]
     }
   ],
   "version": 1

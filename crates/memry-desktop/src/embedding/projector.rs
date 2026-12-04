@@ -38,6 +38,7 @@ use memry_core::api::errors::StorageError;
 use memry_core::domain::embedding_input::{
     EmbeddingTask, build_embedding_chunks, build_embedding_input,
 };
+use memry_core::domain::file_text::FileTextOwner;
 use memry_core::domain::note_embeddings::{
     EmbeddableNote, embedded_hash, file_text_opening, with_attachment_text,
 };
@@ -173,7 +174,7 @@ impl NoteEmbeddingProjector {
         let extracted = work
             .open
             .search
-            .extracted_text_for_note(&note.note_id)
+            .extracted_text_for(FileTextOwner::note(&note.note_id))
             .map_err(text)?;
         if !note.markdown {
             return Ok((

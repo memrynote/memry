@@ -1,5 +1,6 @@
 import BackgroundTasks
 import Foundation
+import MemryCore
 
 // Spec 007 CL075. Google and CalDAV are polled (desktop's CalDAV interval is
 // 15 minutes; Google's push relay reaches only devices with a realtime socket,
@@ -40,18 +41,73 @@ final class CalendarBackgroundRefresh {
         }
     }
 
-    private func run(_ task: BGAppRefreshTask) {
+    /// One pass over the open vault's calendar. With no vault open in this
+    /// launch (a cold background launch), the last vault opens headlessly
+    /// through the shell's own opener (#4934) and is let go when the pass
+    /// ends; with none to open, the task completes with no pass.
+    ///
+    /// - Parameter background: the headless open. Production passes the
+    ///   process root's; a test passes its own, because `BGTaskScheduler`
+    ///   is not available on the simulator.
+    @discardableResult
+    func run(
+        _ task: any BackgroundTaskRun,
+        background: @escaping @MainActor () async -> BackgroundVault? = {
+            await AppComposition.shared.startup.backgroundVault()
+        }
+    ) -> Task<Void, Never> {
         schedule()
-        guard let store else {
-            task.setTaskCompleted(success: true)
-            return
+        let shown = store
+        return Self.drive(task) {
+            if let shown { return await Self.pass(shown) }
+            guard let opened = await background() else { return }
+            defer { opened.end() }
+            // An expiry during the open already completed the task.
+            guard !Task.isCancelled, let store = Self.headless(opened) else { return }
+            await Self.pass(store)
         }
-        nonisolated(unsafe) let refresh = task
+    }
+
+    private static func pass(_ store: CalendarStore) async {
+        Log.sync.info("a background calendar refresh started")
+        await store.sync(forceProviders: false)
+        _ = await store.refreshFeeds()
+    }
+
+    /// The calendar `VaultCalendarScope` builds, over a vault opened with no
+    /// screen. No tasks store: a sync pass does not need one.
+    private static func headless(_ opened: BackgroundVault) -> CalendarStore? {
+        do {
+            let calendar = try opened.vault.calendar(store: opened.secureStore)
+            return CalendarStore(core: calendar, vaultId: opened.vault.id(), filler: opened.filler, tasks: nil)
+        } catch {
+            Log.core.error("the calendar could not be opened", .code(ErrorMapping.userFacing(error).code))
+            return nil
+        }
+    }
+
+    /// Runs `pass` for `task` and completes the task once: when the pass
+    /// ends, or at expiry, whichever comes first. A cancel does not stop the
+    /// pass's network round trips, and iOS may kill an app whose task is
+    /// still open when its time runs out (`BGTask.setTaskCompleted`).
+    @discardableResult
+    static func drive(_ task: BackgroundTaskRun, pass: @escaping @MainActor () async -> Void) -> Task<Void, Never> {
+        var completed = false
+        let complete = { (success: Bool) in
+            guard !completed else { return }
+            completed = true
+            task.setTaskCompleted(success: success)
+        }
         let work = Task { @MainActor in
-            await store.sync(forceProviders: false)
-            _ = await store.refreshFeeds()
-            refresh.setTaskCompleted(success: !Task.isCancelled)
+            await pass()
+            complete(!Task.isCancelled)
         }
-        task.expirationHandler = { work.cancel() }
+        task.expirationHandler = {
+            Task { @MainActor in
+                work.cancel()
+                complete(false)
+            }
+        }
+        return work
     }
 }

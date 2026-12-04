@@ -26,7 +26,11 @@
     "journalChangeUnrecorded": "Não foi possível preparar a alteração do diário, por isso nenhum dia foi movido e a definição guardada mantém-se. Tente novamente.",
     "settingsUnreadable": "Não é possível mover pastas enquanto o arquivo de configurações do cofre (.memry/config.json) não puder ser lido. Corrija esse arquivo e tente novamente.",
     "settingsUnreadableDelete": "Não é possível excluir pastas enquanto o arquivo de configurações do cofre (.memry/config.json) não puder ser lido. Corrija esse arquivo e tente novamente.",
-    "settingsUnreadableJournalDay": "Não é possível criar dias do diário enquanto o arquivo de configurações do cofre (.memry/config.json) não puder ser lido. Corrija esse arquivo e tente novamente."
+    "settingsUnreadableJournalDay": "Não é possível criar dias do diário enquanto o arquivo de configurações do cofre (.memry/config.json) não puder ser lido. Corrija esse arquivo e tente novamente.",
+    "electronNotImported": "Este cofre contém dados da app MemryNote anterior que ainda não foram transferidos, por isso não pode ser aberto aqui. Abra o MemryNote no computador onde usava a app anterior para que transfira o cofre; depois copie ou sincronize essa pasta para aqui e abra-a novamente. Se este cofre estiver sincronizado com a sua conta, pode escolher antes Abrir do Memrynote Sync.",
+    "electronNotMoved": "Este cofre contém dados da app MemryNote anterior que ainda não foram transferidos, por isso não pode ser aberto aqui. Transfira-o agora para o abrir nesta app.",
+    "electronReimportUnavailable": "Este cofre não pode ser importado novamente: ele já tem notas, ou a pasta dele não contém mais dados da app MemryNote anterior. Nada foi alterado.",
+    "electronReimportHeld": "Este cofre já tem dados nesta app, então não pode ser importado novamente desta pasta: importá-lo novamente os ocultaria. Seus arquivos e dados continuam como estão."
   },
   "note": {
     "notFound": "Esta nota não foi encontrada. Ela pode ter sido excluída.",
@@ -46,6 +50,8 @@
     "appendBlocksFailed": "Não foi possível mover o bloco para essa nota",
     "appendIntoCaseTwin": "Essa nota partilha o ficheiro com uma nota cujo nome difere apenas em maiúsculas e minúsculas. Mude o nome de uma delas e, em seguida, mova o bloco novamente.",
     "appendIntoBinary": "Só é possível mover um bloco para uma nota, não para uma imagem, um PDF ou um ficheiro de áudio ou vídeo.",
+    "appendToJournalFailed": "Não foi possível mover o bloco para esse dia do diário",
+    "appendToSameJournalDay": "O bloco já está neste dia.",
     "caseTwinMoveRefused": "Esta nota partilha o arquivo com uma nota cujo nome difere apenas em maiúsculas e minúsculas, por isso não pode ser movida desta forma. Renomeie ou mova a outra nota, ou exclua a cópia de que não precisa.",
     "exportPdfFailed": "Não foi possível exportar o PDF",
     "exportHtmlFailed": "Não foi possível exportar o HTML",
@@ -392,7 +398,8 @@
     "createFailed": "Não foi possível criar o modelo",
     "updateFailed": "Não foi possível atualizar o modelo",
     "deleteFailed": "Não foi possível excluir o modelo",
-    "duplicateFailed": "Não foi possível duplicar o modelo"
+    "duplicateFailed": "Não foi possível duplicar o modelo",
+    "nameTaken": "Já existe um modelo chamado “{name}”. Escolha outro nome."
   },
   "customIcon": {
     "unreadableImage": "Não foi possível ler essa imagem. Tente um arquivo PNG, JPG, GIF, WEBP ou SVG.",

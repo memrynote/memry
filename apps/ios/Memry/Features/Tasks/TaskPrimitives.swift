@@ -106,84 +106,6 @@ enum TaskPriorityBars {
     }
 }
 
-/// How a due date reads, and its urgency (`formatDueDate`).
-struct TaskDueLabel: Equatable {
-    enum Tone: Equatable { case overdue, today, tomorrow, upcoming, later, done }
-
-    /// The day and the time, e.g. "Tomorrow 10:00".
-    let text: String
-    let tone: Tone
-    /// The day alone ("Today", "Sep 20").
-    let day: String
-    /// The time alone, when the task has one.
-    let time: String?
-
-    /// - Parameters:
-    ///   - date: the stored `YYYY-MM-DD` (or timestamp) due date.
-    ///   - time: `HH:MM`, shown when present.
-    ///   - today: the user's `YYYY-MM-DD`.
-    static func make(date: String, time: String?, today: String, isDone: Bool) -> TaskDueLabel? {
-        guard let due = TaskDates.date(date), let now = TaskDates.date(today) else { return nil }
-        let calendar = Calendar(identifier: .gregorian)
-        let days = calendar.dateComponents([.day], from: now, to: due).day ?? 0
-        let day: String
-        let tone: Tone
-        switch days {
-        case ..<(-1):
-            day = due.formatted(.dateTime.month(.abbreviated).day())
-            tone = .overdue
-        case -1:
-            day = TasksCopy.dueYesterday
-            tone = .overdue
-        case 0:
-            day = TasksCopy.rowToday
-            tone = .today
-        case 1:
-            day = TasksCopy.rowTomorrow
-            tone = .tomorrow
-        case 2 ... 6:
-            day = due.formatted(.dateTime.weekday(.wide))
-            tone = .upcoming
-        default:
-            let sameYear = calendar.component(.year, from: due) == calendar.component(.year, from: now)
-            day = sameYear
-                ? due.formatted(.dateTime.month(.abbreviated).day())
-                : due.formatted(.dateTime.month(.abbreviated).day().year())
-            tone = .later
-        }
-        let pretty = time.flatMap(prettyTime)
-        let text = pretty.map { "\(day) \($0)" } ?? day
-        return TaskDueLabel(text: text, tone: isDone ? .done : tone, day: day, time: pretty)
-    }
-
-    /// What a row shows when the screen already names the day (a Today or
-    /// Tomorrow group, or the Today and Tomorrow views): the time, or nothing.
-    func text(omittingDay: Bool) -> String? {
-        omittingDay ? time : text
-    }
-
-    /// `14:30` as the user's clock shows it.
-    static func prettyTime(_ time: String) -> String? {
-        let parts = time.split(separator: ":").compactMap { Int($0) }
-        guard parts.count >= 2 else { return nil }
-        var components = DateComponents()
-        components.hour = parts[0]
-        components.minute = parts[1]
-        guard let date = Calendar(identifier: .gregorian).date(from: components) else { return nil }
-        return date.formatted(date: .omitted, time: .shortened)
-    }
-
-    var color: Color {
-        switch tone {
-        case .overdue: Tokens.Task.dueOverdue.color
-        case .today: Tokens.Task.dueToday.color
-        case .tomorrow: Tokens.Task.dueTomorrow.color
-        case .upcoming: Tokens.Task.dueUpcoming.color
-        case .later, .done: Tokens.Text.tertiary.color
-        }
-    }
-}
-
 /// The due badge: the relative day in its urgency colour (subtask rows).
 struct TaskDueBadge: View {
     let label: TaskDueLabel
@@ -323,7 +245,7 @@ extension TasksStore {
 
     /// The live subtasks of a task, in position order.
     func subtasks(of parentId: String) -> [TaskItem] {
-        ordered.filter { $0.parentId == parentId && $0.archivedAt == nil }
+        TaskListRules.subtasks(of: parentId, in: ordered)
     }
 
     /// The due label for a task, relative to today.

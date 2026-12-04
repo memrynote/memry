@@ -2,6 +2,14 @@
 
 Encrypted payloads move between devices through a Cloudflare Workers API backed by D1 and R2.
 
+The server behaviour and the wire format on this page hold for every client. Where a section names a
+client file or function, it is the Electron app's (`apps/desktop`) unless the section says
+otherwise. The Tauri app (`apps/desktop-tauri`) and the iPhone app run the client side in the Rust
+core (`crates/memry-core/src/sync/`), and `docs/protocol/` is the contract both clients follow.
+[Desktop Runtime (Tauri)](/architecture/desktop-runtime#where-sync-runs) names the Tauri app's sync
+owners, and [Sync Item Handlers](/architecture/sync-handlers#tauri-app) maps each apply rule to its
+Rust file.
+
 ## Storage Split
 
 | Storage | Holds                                                                                |
@@ -1252,7 +1260,8 @@ across devices:
   (`sync.attachmentAutoDownload === false`), the pull and the re-drive ask for
   no file, so opening a note or a file asks instead: the note, journal and file
   pages call `sync:download-note-files` with the note id
-  (`apps/desktop/src/main/ipc/sync-attachment-handlers.ts`). Main lists what
+  (`apps/desktop/src/main/ipc/sync-attachment-handlers.ts`; the Tauri app's attachment sync is
+  `crates/memry-desktop/src/sync/attachments/` over core's `crates/memry-core/src/sync/attachments/`). Main lists what
   this device lacks from local state only (`owed-note-downloads.ts`): a binary
   note's own file when it is not on disk, and each referenced attachment with
   no recorded file on disk. A note from before the attachment record (#2651)
@@ -1475,11 +1484,14 @@ Sign-out keeps every vault on disk. Before bindings, the next account to sign in
 synced those vaults into its own account, and sign-in with a non-empty vault open silently adopted
 the account's largest vault. Each vault now records the account it syncs with, and
 `startSyncRuntime` checks it before any sync service is built
-(`apps/desktop/src/main/sync/vault-account-binding.ts`).
+(`apps/desktop/src/main/sync/vault-account-binding.ts`). In the Tauri app the rule is `decide` in
+`crates/memry-desktop/src/account/binding.rs`, and the binding is stored by
+`crates/memry-core/src/sync/account_binding.rs`.
 
 The binding is a `settings` row in the vault's data DB, `sync.account-binding.v1` =
 `{ userId, mode: 'sync' | 'local' }`, so it travels with the folder. Older app versions ignore the
-key. The store's vault entry mirrors it as `accountBinding` for vaults that are not open.
+key. The Tauri app keeps the same JSON under the same name as a key of the core's `meta` table
+instead of a settings row. The store's vault entry mirrors it as `accountBinding` for vaults that are not open.
 
 The gate decides in this order, with `userId` taken from the session token's `sub`:
 
@@ -2537,10 +2549,17 @@ every part of the app asks for a valid access token on demand — sync passes, w
 CRDT pushes, attachment transfers, calendar sync, billing checks — an unlatched failure would let
 each of them re-enter the refresh path forever.
 
-A rejection therefore latches. The first two rejections open a backoff window (1 minute, then 5)
-during which no refresh request reaches the network at all; that spacing exists only so a transient
-server-side 401 can recover before the session is written off. The third rejection is terminal: the
-client stops refreshing for good and prompts the user to sign in again.
+A rejection therefore latches. When the server says why it refused the token, the first rejection is
+terminal: the client stops refreshing for good and prompts the user to sign in again.
+`AUTH_TOKEN_EXPIRED` means the refresh token is older than its 7 days. `AUTH_INVALID_TOKEN` means
+the server no longer holds it as live, and it has already revoked every token of the device, so no
+later attempt can work. A 401 that carries neither code opens a backoff window instead (1 minute,
+then 5) during which no refresh request reaches the network, and the third such rejection is
+terminal.
+
+The windows used to apply to every 401. On a phone the latch lives in memory, so each launch started
+it again at the first window. A device whose token the server had revoked showed "Memry is being
+asked to slow down" on every launch and never asked for a sign-in.
 
 A refresh whose answer never arrived is not a rejection. The server rotates the token before it
 answers, so the client retries with the token it still holds, and the server re-issues for it while

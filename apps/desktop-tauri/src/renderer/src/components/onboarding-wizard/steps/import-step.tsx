@@ -6,6 +6,7 @@ import { hasSourceLogo, ImportSourceIcon } from '@/components/import/import-sour
 import { ChevronRight, Lock, Plus } from '@/lib/icons'
 import { createLogger } from '@/lib/logger'
 import { cn } from '@/lib/utils'
+import { importService } from '@/services/import-service'
 import { activeImports, isImporterVisible, type ImportChoice } from '../wizard-model'
 import {
   CheckMark,
@@ -39,7 +40,7 @@ function useImportSources(): { importers: ImporterMeta[]; sources: OnboardingSou
   const [sources, setSources] = useState<OnboardingSources | null>(null)
   useEffect(() => {
     let cancelled = false
-    window.api.import
+    importService
       .list()
       .then((list) => !cancelled && setImporters(list.filter((meta) => !meta.accountBased)))
       .catch((error: unknown) => log.warn('Listing importers failed', error))

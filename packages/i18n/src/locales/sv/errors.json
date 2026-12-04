@@ -26,7 +26,11 @@
     "journalChangeUnrecorded": "Journaländringen kunde inte förberedas, så ingen journaldag flyttades och din sparade inställning behålls. Försök igen.",
     "settingsUnreadable": "Mappar kan inte flyttas medan valvets inställningsfil (.memry/config.json) inte kan läsas. Rätta filen och försök igen.",
     "settingsUnreadableDelete": "Mappar kan inte tas bort medan valvets inställningsfil (.memry/config.json) inte kan läsas. Rätta filen och försök igen.",
-    "settingsUnreadableJournalDay": "Journaldagar kan inte skapas medan valvets inställningsfil (.memry/config.json) inte kan läsas. Rätta filen och försök igen."
+    "settingsUnreadableJournalDay": "Journaldagar kan inte skapas medan valvets inställningsfil (.memry/config.json) inte kan läsas. Rätta filen och försök igen.",
+    "electronNotImported": "Det här valvet innehåller data från den tidigare MemryNote-appen som inte har flyttats ännu, så det kan inte öppnas här. Starta MemryNote på datorn där du använde den tidigare appen så att den flyttar valvet, och kopiera eller synkronisera sedan mappen hit och öppna den igen. Om valvet synkroniseras med ditt konto kan du i stället välja Öppna från Memrynote Sync.",
+    "electronNotMoved": "Det här valvet innehåller data från den tidigare MemryNote-appen som inte har flyttats ännu, så det kan inte öppnas här. Flytta det nu för att öppna det i den här appen.",
+    "electronReimportUnavailable": "Det här valvet kan inte importeras igen: det har redan anteckningar, eller så innehåller mappen inte längre data från den tidigare MemryNote-appen. Inget ändrades.",
+    "electronReimportHeld": "Det här valvet har redan data i den här appen, så det kan inte importeras på nytt från den här mappen: en ny import skulle dölja dem. Dina filer och data förblir som de är."
   },
   "note": {
     "notFound": "Det gick inte att hitta den här anteckningen. Den kan ha raderats.",
@@ -46,6 +50,8 @@
     "appendBlocksFailed": "Det gick inte att flytta blocket till den anteckningen",
     "appendIntoCaseTwin": "Den anteckningen delar fil med en anteckning vars namn bara skiljer sig i versaler och gemener. Byt namn på en av dem och flytta sedan blocket igen.",
     "appendIntoBinary": "Ett block kan bara flyttas till en anteckning, inte till en bild, en PDF eller en ljud- eller videofil.",
+    "appendToJournalFailed": "Det gick inte att flytta blocket till den journaldagen",
+    "appendToSameJournalDay": "Blocket finns redan på den här dagen.",
     "caseTwinMoveRefused": "Den här anteckningen delar fil med en anteckning vars namn bara skiljer sig i versaler och gemener, så den kan inte flyttas på det här sättet. Byt namn på eller flytta den andra anteckningen, eller ta bort kopian du inte behöver.",
     "exportPdfFailed": "Det gick inte att exportera till PDF",
     "exportHtmlFailed": "Det gick inte att exportera till HTML",
@@ -392,7 +398,8 @@
     "createFailed": "Det gick inte att skapa mallen",
     "updateFailed": "Det gick inte att uppdatera mallen",
     "deleteFailed": "Det gick inte att radera mallen",
-    "duplicateFailed": "Det gick inte att duplicera mallen"
+    "duplicateFailed": "Det gick inte att duplicera mallen",
+    "nameTaken": "En mall med namnet ”{name}” finns redan. Välj ett annat namn."
   },
   "customIcon": {
     "unreadableImage": "Bilden kunde inte läsas. Prova en PNG-, JPG-, GIF-, WEBP- eller SVG-fil.",

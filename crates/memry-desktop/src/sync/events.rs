@@ -3,6 +3,7 @@
 
 use std::sync::Arc;
 
+pub use memry_core::sync::attachments::upload::TransferPhase;
 use memry_core::sync::driver::progress::InitialSyncSink;
 pub use memry_core::sync::driver::progress::{InitialSyncPhase, InitialSyncProgress};
 use memry_core::sync::driver::{
@@ -59,6 +60,24 @@ pub enum SyncEvent {
     },
     /// The first sync of this vault on this device moved on (`full-sync-runner.ts:447,536`).
     InitialSyncProgress(InitialSyncProgress),
+    /// An attachment upload moved on (`sync-attachment-handlers.ts:242`).
+    UploadProgress(TransferStep),
+    /// An attachment download a user waits on moved on (`sync-attachment-handlers.ts:252`).
+    DownloadProgress(TransferStep),
+    /// The Inbox pass uploaded the files of these captures, each now naming its upload, and
+    /// landed the files of these pulled ones (`inbox/attachment-sync.ts:153-154,215`).
+    InboxAttachments {
+        uploaded: Vec<String>,
+        downloaded: Vec<String>,
+    },
+}
+
+/// One step of an attachment transfer: its phase and the whole percent of its chunks done.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TransferStep {
+    pub attachment_id: String,
+    pub progress: u8,
+    pub status: TransferPhase,
 }
 
 /// One record a page applied.

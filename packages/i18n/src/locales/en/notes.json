@@ -607,6 +607,11 @@
       "duplicate": "Duplicate",
       "insertTemplate": "Insert template…",
       "moveTo": "Move to…",
+      "moveToJournalDay": "Move to journal day…",
+      "cancelItem": "Cancel item",
+      "restoreItem": "Restore item",
+      "canceledItem": "Canceled",
+      "movedAsCopy": "The block changed while it moved, so it is in both places now.",
       "delete": "Delete",
       "comment": "Comment",
       "moveDialog": {
@@ -615,6 +620,17 @@
         "noResults": "No matching notes",
         "failed": "Could not move the block",
         "targetNotTaken": "This note is too large or has text the app can't take in, so the blocks stayed where they were."
+      },
+      "moveToJournal": {
+        "title": "Move to journal day",
+        "today": "Today",
+        "tomorrow": "Tomorrow",
+        "nextWeek": "Next week",
+        "calendarLabel": "Pick a day",
+        "confirm": "Move",
+        "alreadyHere": "The block is already on this day.",
+        "moved": "Moved to {day}",
+        "failed": "Could not move the block"
       }
     },
     "attachmentPicker": {
@@ -896,6 +912,8 @@
     "namePlaceholder": "Property name",
     "nameAria": "Property name",
     "typeSection": "Type",
+    "existingSection": "Existing properties",
+    "existingUsage": "{type} · on {count, plural, one {# note} other {# notes}}",
     "empty": "Empty",
     "dragAria": "Drag to reorder property",
     "editName": "Edit property name",
@@ -1116,7 +1134,9 @@
     },
     "toast": {
       "createFailed": "Failed to create template",
-      "saveFailed": "Failed to save template"
+      "saveFailed": "Failed to save template",
+      "duplicateFailed": "Failed to duplicate template",
+      "deleteFailed": "Failed to delete template"
     }
   },
   "reminders": {
@@ -1207,7 +1227,8 @@
       "cancel": "Cancel",
       "namePlaceholder": "days_until_due",
       "expressionPlaceholder": "dateDiff(due_date, today(), \"days\")",
-      "usingNoteTitle": "Using note: \"{title}\""
+      "usingNoteTitle": "Using note: \"{title}\"",
+      "functionHelp": "Formula functions"
     },
     "componentsFolderViewGroupBySelector": {
       "clearGrouping": "Clear grouping",
@@ -1519,6 +1540,15 @@
     "categoryNamePlaceholder": "Category name",
     "tagNamePlaceholder": "Tag name",
     "uncategorized": "Uncategorized",
+    "view": {
+      "label": "Tag view",
+      "categories": "Categories",
+      "az": "A–Z"
+    },
+    "azList": {
+      "heading": "All tags",
+      "empty": "No tags yet"
+    },
     "search": {
       "placeholder": "Search categories and tags",
       "empty": "No categories or tags match your search"

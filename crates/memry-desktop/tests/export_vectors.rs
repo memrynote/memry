@@ -141,10 +141,20 @@ fn canonical_html(html: &str) -> String {
 }
 
 /// Cases whose bytes differ from Electron's on purpose, with the reason.
-const DEPARTURES: &[(&str, &str)] = &[(
-    "entities",
-    "comrak decodes an entity reference to its character; marked writes it as spelled",
-)];
+const DEPARTURES: &[(&str, &str)] = &[
+    (
+        "entities",
+        "comrak decodes an entity reference to its character; marked writes it as spelled",
+    ),
+    (
+        "footnote definition references itself (#6204)",
+        "marked keeps the space a paragraph starts with, comrak trims it (#6206)",
+    ),
+    (
+        "footnote referenced and self-referencing (#6204)",
+        "marked keeps the space a paragraph starts with, comrak trims it (#6206)",
+    ),
+];
 
 const OPEN: &str = "<main class=\"note-content\">";
 const CLOSE: &str = "</main>";

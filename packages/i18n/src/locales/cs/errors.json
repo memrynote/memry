@@ -26,7 +26,11 @@
     "journalChangeUnrecorded": "Změnu deníku se nepodařilo připravit, takže se žádný den deníku nepřesunul a uložené nastavení zůstává. Zkuste to znovu.",
     "settingsUnreadable": "Složky nelze přesouvat, dokud nelze přečíst soubor nastavení trezoru (.memry/config.json). Opravte tento soubor a zkuste to znovu.",
     "settingsUnreadableDelete": "Složky nelze mazat, dokud nelze přečíst soubor nastavení trezoru (.memry/config.json). Opravte tento soubor a zkuste to znovu.",
-    "settingsUnreadableJournalDay": "Dny deníku nelze vytvářet, dokud nelze přečíst soubor nastavení trezoru (.memry/config.json). Opravte tento soubor a zkuste to znovu."
+    "settingsUnreadableJournalDay": "Dny deníku nelze vytvářet, dokud nelze přečíst soubor nastavení trezoru (.memry/config.json). Opravte tento soubor a zkuste to znovu.",
+    "electronNotImported": "Tento trezor obsahuje data z předchozí aplikace MemryNote, která ještě nebyla přesunuta, proto ho zde nelze otevřít. Spusťte MemryNote na počítači, kde jste používali předchozí aplikaci, aby trezor přesunula, pak tuto složku zkopírujte nebo synchronizujte sem a otevřete ji znovu. Pokud se tento trezor synchronizuje s vaším účtem, můžete místo toho zvolit Otevřít z Memrynote Sync.",
+    "electronNotMoved": "Tento trezor obsahuje data z předchozí aplikace MemryNote, která ještě nebyla přesunuta, proto ho zde nelze otevřít. Přesuňte ho nyní a otevřete ho v této aplikaci.",
+    "electronReimportUnavailable": "Tento trezor nelze znovu importovat: už obsahuje poznámky, nebo jeho složka už neobsahuje data z předchozí aplikace MemryNote. Nic se nezměnilo.",
+    "electronReimportHeld": "Tento trezor už má data v této aplikaci, proto ho nelze znovu importovat z této složky: opětovný import by je skryl. Vaše soubory a data zůstanou beze změny."
   },
   "note": {
     "notFound": "Tato poznámka nebyla nalezena. Možná byla smazána.",
@@ -46,6 +50,8 @@
     "appendBlocksFailed": "Blok se nepodařilo přesunout do této poznámky",
     "appendIntoCaseTwin": "Tato poznámka sdílí soubor s poznámkou, jejíž název se liší jen velikostí písmen. Jednu z nich přejmenujte a pak blok přesuňte znovu.",
     "appendIntoBinary": "Blok lze přesunout jen do poznámky, ne do obrázku, PDF, zvukového nebo video souboru.",
+    "appendToJournalFailed": "Blok se nepodařilo přesunout do tohoto dne deníku",
+    "appendToSameJournalDay": "Blok už v tomto dni je.",
     "caseTwinMoveRefused": "Tato poznámka sdílí soubor s poznámkou, jejíž název se liší jen velikostí písmen, takže ji tímto způsobem nelze přesunout. Přejmenujte nebo přesuňte druhou poznámku, nebo smažte kopii, kterou nepotřebujete.",
     "exportPdfFailed": "Nepodařilo se exportovat PDF",
     "exportHtmlFailed": "Nepodařilo se exportovat HTML",
@@ -392,7 +398,8 @@
     "createFailed": "Nepodařilo se vytvořit šablonu",
     "updateFailed": "Nepodařilo se aktualizovat šablonu",
     "deleteFailed": "Nepodařilo se smazat šablonu",
-    "duplicateFailed": "Nepodařilo se duplikovat šablonu"
+    "duplicateFailed": "Nepodařilo se duplikovat šablonu",
+    "nameTaken": "Šablona s názvem „{name}“ již existuje. Zvolte jiný název."
   },
   "customIcon": {
     "unreadableImage": "Tento obrázek se nepodařilo načíst. Zkuste soubor PNG, JPG, GIF, WEBP nebo SVG.",

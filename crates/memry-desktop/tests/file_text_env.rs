@@ -8,7 +8,9 @@ use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
 
-use memry_core::domain::file_text::{FileTextJob, FileTextJobStatus, OWN_FILE, TextSource};
+use memry_core::domain::file_text::{
+    FileTextJob, FileTextJobStatus, FileTextOwner, OWN_FILE, TextSource,
+};
 use memry_desktop::notes::index::NoteIndex;
 use memry_desktop::services::file_text::PdfReader;
 use memry_desktop::services::file_text::runner::Recognize;
@@ -131,10 +133,7 @@ impl<P: PdfReader + 'static> Ft<P> {
 }
 
 pub fn own(note_id: &str) -> TextSource {
-    TextSource {
-        note_id: note_id.to_owned(),
-        source: OWN_FILE.to_owned(),
-    }
+    TextSource::new(FileTextOwner::note(note_id), OWN_FILE)
 }
 
 impl<P> Ft<P> {
@@ -156,7 +155,9 @@ impl<P> Ft<P> {
 
     pub fn job(&self, of: &TextSource) -> Option<FileTextJob> {
         let open = self.e.session.current().expect("open");
-        open.search.file_text_job(of.clone()).unwrap()
+        open.search
+            .file_text_job(of.owner.clone(), of.source.clone())
+            .unwrap()
     }
 
     pub fn settled_job(&self, of: &TextSource) -> FileTextJob {
@@ -169,7 +170,9 @@ impl<P> Ft<P> {
 
     pub fn text(&self, note_id: &str) -> String {
         let open = self.e.session.current().expect("open");
-        open.search.extracted_text_for_note(note_id).unwrap()
+        open.search
+            .extracted_text_for(FileTextOwner::note(note_id))
+            .unwrap()
     }
 
     /// The notes whose search row matches `word`.

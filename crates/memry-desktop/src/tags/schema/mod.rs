@@ -21,15 +21,20 @@ pub mod view;
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
+#[cfg(feature = "test-hooks")]
+use std::sync::Mutex;
 
 use memry_core::api::errors::{AuthError, StorageError};
 use memry_core::api::tag_hub::TagHub;
 use memry_core::api::tag_schemas::TagSchemas;
 use memry_core::api::tasks::Tasks;
 use memry_core::domain::tag_schema::{self, PropertyInfo, ResolvedTag};
+use memry_core::domain::template_store::TemplateWriteError;
 
 use crate::error::{CoreError, FailureKind};
 use crate::i18n::{self, Args};
+#[cfg(feature = "test-hooks")]
+use crate::notes::error::NotesError;
 use crate::notes::property_definitions::{
     DefinitionType, DefinitionsError, PropertyDefinitionView, PropertyDefinitions,
 };
@@ -49,6 +54,8 @@ pub enum SchemaError {
     #[error(transparent)]
     Storage(#[from] StorageError),
     #[error(transparent)]
+    Template(#[from] TemplateWriteError),
+    #[error(transparent)]
     Auth(#[from] AuthError),
     /// A field rename ended between two notes, as a quit ends it; its job stays recorded.
     #[error("the field rename stopped; the next open finishes it")]
@@ -61,6 +68,7 @@ impl CoreError for SchemaError {
             Self::Refused { code, .. } => (FailureKind::Invalid, code),
             Self::Definitions(error) => error.kind_and_code(),
             Self::Storage(error) => error.kind_and_code(),
+            Self::Template(error) => error.kind_and_code(),
             Self::Auth(error) => error.kind_and_code(),
             Self::Stopped => (FailureKind::Invalid, "no_vault_open"),
         }
@@ -78,7 +86,14 @@ pub struct Schemas {
     /// The note writer a field rename goes through, which holds its lock.
     notes: Arc<NotesService>,
     locale: String,
+    /// The note a field rename run by these schemas fails on, on every try, and the failure.
+    #[cfg(feature = "test-hooks")]
+    field_rename_fails: Mutex<Option<FailingNote>>,
 }
+
+/// A note's id and the failure its writes answer.
+#[cfg(feature = "test-hooks")]
+type FailingNote = (String, fn() -> NotesError);
 
 impl Schemas {
     /// Written under the device identity `notes` holds.
@@ -97,6 +112,8 @@ impl Schemas {
             open: open.clone(),
             notes: notes.clone(),
             locale: locale.to_owned(),
+            #[cfg(feature = "test-hooks")]
+            field_rename_fails: Mutex::default(),
         })
     }
 

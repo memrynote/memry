@@ -26,7 +26,11 @@
     "journalChangeUnrecorded": "Promjenu dnevnika nije bilo moguće pripremiti, pa nijedan dan dnevnika nije premješten i spremljena postavka ostaje. Pokušajte ponovno.",
     "settingsUnreadable": "Mape se ne mogu premjestiti dok se datoteka postavki trezora (.memry/config.json) ne može pročitati. Popravite tu datoteku pa pokušajte ponovno.",
     "settingsUnreadableDelete": "Mape se ne mogu izbrisati dok se datoteka postavki trezora (.memry/config.json) ne može pročitati. Popravite tu datoteku pa pokušajte ponovno.",
-    "settingsUnreadableJournalDay": "Dani dnevnika ne mogu se stvoriti dok se datoteka postavki trezora (.memry/config.json) ne može pročitati. Popravite tu datoteku pa pokušajte ponovno."
+    "settingsUnreadableJournalDay": "Dani dnevnika ne mogu se stvoriti dok se datoteka postavki trezora (.memry/config.json) ne može pročitati. Popravite tu datoteku pa pokušajte ponovno.",
+    "electronNotImported": "Ovaj trezor sadrži podatke iz prethodne aplikacije MemryNote koji još nisu premješteni pa se ovdje ne može otvoriti. Pokrenite MemryNote na računalu na kojem ste koristili prethodnu aplikaciju kako bi premjestio trezor, a zatim kopirajte ili sinkronizirajte tu mapu ovamo i ponovno je otvorite. Ako se ovaj trezor sinkronizira s vašim računom, umjesto toga možete odabrati Otvori iz usluge Memrynote Sync.",
+    "electronNotMoved": "Ovaj trezor sadrži podatke iz prethodne aplikacije MemryNote koji još nisu premješteni pa se ovdje ne može otvoriti. Premjestite ga sada da biste ga otvorili u ovoj aplikaciji.",
+    "electronReimportUnavailable": "Ovaj trezor ne može se ponovno uvesti: već sadrži bilješke ili njegova mapa više ne sadrži podatke iz prethodne aplikacije MemryNote. Ništa nije promijenjeno.",
+    "electronReimportHeld": "Ovaj trezor već ima podatke u ovoj aplikaciji, pa ga nije moguće ponovno uvesti iz ove mape: ponovni uvoz bi ih sakrio. Vaše datoteke i podaci ostaju kakvi jesu."
   },
   "note": {
     "notFound": "Ova bilješka nije pronađena. Možda je izbrisana.",
@@ -46,6 +50,8 @@
     "appendBlocksFailed": "Premještanje bloka u tu bilješku nije uspjelo",
     "appendIntoCaseTwin": "Ta bilješka dijeli datoteku s bilješkom čiji se naziv razlikuje samo po velikim i malim slovima. Preimenuj jednu od njih, a zatim ponovno premjesti blok.",
     "appendIntoBinary": "Blok se može premjestiti samo u bilješku, a ne u sliku, PDF, audio ili video datoteku.",
+    "appendToJournalFailed": "Blok nije moguće premjestiti u taj dan dnevnika",
+    "appendToSameJournalDay": "Blok je već na ovom danu.",
     "caseTwinMoveRefused": "Ova bilješka dijeli datoteku s bilješkom čiji se naziv razlikuje samo po velikim i malim slovima, pa se ne može premjestiti na ovaj način. Preimenujte ili premjestite drugu bilješku ili izbrišite kopiju koja vam ne treba.",
     "exportPdfFailed": "Izvoz u PDF nije uspio",
     "exportHtmlFailed": "Izvoz u HTML nije uspio",
@@ -392,7 +398,8 @@
     "createFailed": "Stvaranje predloška nije uspjelo",
     "updateFailed": "Ažuriranje predloška nije uspjelo",
     "deleteFailed": "Brisanje predloška nije uspjelo",
-    "duplicateFailed": "Dupliciranje predloška nije uspjelo"
+    "duplicateFailed": "Dupliciranje predloška nije uspjelo",
+    "nameTaken": "Predložak naziva „{name}” već postoji. Odaberite drugi naziv."
   },
   "customIcon": {
     "unreadableImage": "Tu sliku nije moguće pročitati. Pokušajte s PNG, JPG, GIF, WEBP ili SVG datotekom.",

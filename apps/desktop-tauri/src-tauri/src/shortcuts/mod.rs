@@ -1,8 +1,7 @@
 //! System-wide shortcuts over `tauri-plugin-global-shortcut`. The rules (statuses, the fallback,
 //! register-first-save-second) are `memry_desktop::shell::shortcut`; this module is the keyboard
-//! adapter, the settings read and the exit release. Quick capture itself belongs to Step 27
-//! (#3544): it calls [`ShortcutService::set_open_handler`] with the window opener, and until then
-//! a press only logs.
+//! adapter, the settings read and the exit release. A press opens the quick capture window
+//! (`crate::windows::quick_capture`).
 
 use std::str::FromStr;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -24,14 +23,10 @@ use crate::commands::error::CommandError;
 use crate::shell::services::telemetry;
 use crate::startup::{self, Stage};
 
-/// Opens the quick capture window.
-pub type OpenHandler = Arc<dyn Fn(&AppHandle<Wry>) + Send + Sync>;
-
 pub mod sticky;
 
 pub struct ShortcutService {
     capture: Mutex<GlobalCapture>,
-    open: Mutex<Option<OpenHandler>>,
     presses: AtomicU64,
     /// The sticky's shortcut (`keyboard.stickyShortcut`), held only while a vault is open.
     sticky: Mutex<ConfiguredShortcut>,
@@ -41,7 +36,6 @@ impl Default for ShortcutService {
     fn default() -> Self {
         Self {
             capture: Mutex::default(),
-            open: Mutex::default(),
             presses: AtomicU64::default(),
             sticky: Mutex::new(ConfiguredShortcut::new(
                 "Sticky",
@@ -101,11 +95,6 @@ impl Keys for PluginKeys<'_> {
 }
 
 impl ShortcutService {
-    /// Step 27 (#3544) registers the quick capture opener here.
-    pub fn set_open_handler(&self, handler: OpenHandler) {
-        *self.open.lock().unwrap_or_else(PoisonError::into_inner) = Some(handler);
-    }
-
     /// How many times the shortcut fired since launch.
     pub fn presses(&self) -> u64 {
         self.presses.load(Ordering::SeqCst)
@@ -117,21 +106,10 @@ impl ShortcutService {
         (capture.configured.held.clone(), capture.fallback_held())
     }
 
-    /// What a press does. Runs on the main thread, so it only hands off.
+    /// What a press does: opens quick capture. Runs on the main thread, so it only hands off.
     pub fn press(&self, app: &AppHandle<Wry>) {
         self.presses.fetch_add(1, Ordering::SeqCst);
-        let handler = self
-            .open
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone();
-        match handler {
-            Some(handler) => handler(app),
-            None => tracing::info!(
-                scope = "QuickCapture",
-                "shortcut pressed; no opener registered"
-            ),
-        }
+        crate::windows::quick_capture::open(app);
     }
 
     fn on_fire(app: &AppHandle<Wry>) -> OnFire {

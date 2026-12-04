@@ -1956,6 +1956,7 @@
             "type": "checkListItem",
             "props": {
               "backgroundColor": "default",
+              "canceled": false,
               "checked": false,
               "plain": false,
               "textAlignment": "left",
@@ -1986,6 +1987,7 @@
             "type": "checkListItem",
             "props": {
               "backgroundColor": "default",
+              "canceled": false,
               "checked": true,
               "plain": false,
               "textAlignment": "left",

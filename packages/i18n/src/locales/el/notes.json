@@ -607,6 +607,11 @@
       "duplicate": "Δημιουργία αντιγράφου",
       "insertTemplate": "Εισαγωγή προτύπου…",
       "moveTo": "Μετακίνηση σε…",
+      "moveToJournalDay": "Μετακίνηση σε ημέρα ημερολογίου…",
+      "cancelItem": "Ακύρωση στοιχείου",
+      "restoreItem": "Επαναφορά στοιχείου",
+      "canceledItem": "Ακυρώθηκε",
+      "movedAsCopy": "Το μπλοκ άλλαξε κατά τη μετακίνηση, οπότε τώρα βρίσκεται και στα δύο σημεία.",
       "delete": "Διαγραφή",
       "comment": "Σχόλιο",
       "moveDialog": {
@@ -615,6 +620,17 @@
         "noResults": "Δεν υπάρχουν σημειώσεις που να ταιριάζουν",
         "failed": "Δεν ήταν δυνατή η μετακίνηση του μπλοκ",
         "targetNotTaken": "Αυτή η σημείωση είναι πολύ μεγάλη ή περιέχει κείμενο που η εφαρμογή δεν μπορεί να δεχτεί, γι' αυτό τα μπλοκ έμειναν εκεί που ήταν."
+      },
+      "moveToJournal": {
+        "title": "Μετακίνηση σε ημέρα ημερολογίου",
+        "today": "Σήμερα",
+        "tomorrow": "Αύριο",
+        "nextWeek": "Επόμενη εβδομάδα",
+        "calendarLabel": "Επιλέξτε ημέρα",
+        "confirm": "Μετακίνηση",
+        "alreadyHere": "Το μπλοκ βρίσκεται ήδη σε αυτή την ημέρα.",
+        "moved": "Μετακινήθηκε στις {day}",
+        "failed": "Δεν ήταν δυνατή η μετακίνηση του μπλοκ"
       }
     },
     "attachmentPicker": {
@@ -896,6 +912,8 @@
     "namePlaceholder": "Όνομα ιδιότητας",
     "nameAria": "Όνομα ιδιότητας",
     "typeSection": "Τύπος",
+    "existingSection": "Υπάρχουσες ιδιότητες",
+    "existingUsage": "{type} · σε {count, plural, one {# σημείωση} other {# σημειώσεις}}",
     "empty": "Άδειο",
     "dragAria": "Σύρετε για αναδιάταξη ιδιότητας",
     "editName": "Επεξεργασία ονόματος ιδιότητας",
@@ -1116,7 +1134,9 @@
     },
     "toast": {
       "createFailed": "Αποτυχία δημιουργίας προτύπου",
-      "saveFailed": "Αποτυχία αποθήκευσης προτύπου"
+      "saveFailed": "Αποτυχία αποθήκευσης προτύπου",
+      "duplicateFailed": "Αποτυχία αντιγραφής προτύπου",
+      "deleteFailed": "Αποτυχία διαγραφής προτύπου"
     }
   },
   "reminders": {
@@ -1207,7 +1227,8 @@
       "cancel": "Ακύρωση",
       "namePlaceholder": "days_until_due",
       "expressionPlaceholder": "dateDiff(due_date, today(), \"days\")",
-      "usingNoteTitle": "Χρήση σημείωσης: «{title}»"
+      "usingNoteTitle": "Χρήση σημείωσης: «{title}»",
+      "functionHelp": "Συναρτήσεις τύπων"
     },
     "componentsFolderViewGroupBySelector": {
       "clearGrouping": "Κατάργηση ομαδοποίησης",
@@ -1519,6 +1540,15 @@
     "categoryNamePlaceholder": "Όνομα κατηγορίας",
     "tagNamePlaceholder": "Όνομα ετικέτας",
     "uncategorized": "Χωρίς κατηγορία",
+    "view": {
+      "label": "Προβολή ετικετών",
+      "categories": "Κατηγορίες",
+      "az": "Α–Ω"
+    },
+    "azList": {
+      "heading": "Όλες οι ετικέτες",
+      "empty": "Δεν υπάρχουν ετικέτες ακόμη"
+    },
     "search": {
       "placeholder": "Αναζήτηση κατηγοριών και ετικετών",
       "empty": "Καμία κατηγορία ή ετικέτα δεν ταιριάζει με την αναζήτησή σας"

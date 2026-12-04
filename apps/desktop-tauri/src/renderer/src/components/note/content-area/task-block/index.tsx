@@ -9,6 +9,7 @@ import {
 import { toast } from 'sonner'
 import { getI18n } from 'react-i18next'
 import { tasksService } from '@/services/tasks-service'
+import { writeTaskTitle } from './task-block-writes'
 import { extractErrorMessage } from '@/lib/ipc-error'
 import { parseQuickAdd } from '@/lib/quick-add-parser'
 import { resolveProjectIdForNoteTask } from '@/lib/note-task-project'
@@ -45,8 +46,9 @@ function TaskExternalHTML({ block }: { block: TaskBlock }): React.JSX.Element {
 }
 
 export function getTaskSlashMenuItem(editor: unknown, noteId?: string) {
+  const t = getI18n().getFixedT(null, 'notes')
   return {
-    title: 'Task',
+    title: t('editor.blockMenu.turnIntoTypes.task'),
     onItemClick: async () => {
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- BlockNote's slash-menu callback hands over an editor typed against its own schema; tests pass hand-built editors
       const taskEditor = editor as TaskBlockEditor & {
@@ -83,7 +85,9 @@ export function getTaskSlashMenuItem(editor: unknown, noteId?: string) {
       // the IPC shape and the renderer view model spell identically; the rest
       // of the view model (statuses, counts) is never touched.
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion, anti-slop/no-chained-type-assertions -- IPC project rows are not the view model; the parser reads only id and name
-      const parsed = parseQuickAdd(text, projects as unknown as Project[])
+      const parsed = parseQuickAdd(text, projects as unknown as Project[], new Date(), {
+        keepNoteLinks: true
+      })
       // Quick-add lifts its own tokens off the line, so a line of nothing but
       // tokens ("#tag", "!!high") leaves no title behind. Same draft handoff as
       // the empty-line case above.
@@ -115,22 +119,19 @@ export function getTaskSlashMenuItem(editor: unknown, noteId?: string) {
             props: { taskId: result.task.id, title: currentTitle, checked: false }
           })
           if (currentTitle && currentTitle !== result.task.title) {
-            void tasksService.update({ id: result.task.id, title: currentTitle })
+            await writeTaskTitle(result.task.id, currentTitle)
           }
         }
       } catch (err) {
         // Without this the rejection was unhandled and the block sat there
         // looking like a real task with no row behind it.
-        toast.error(
-          extractErrorMessage(
-            err,
-            getI18n().getFixedT(null, 'notes')('phaseI.errors.failedToCreateTask')
-          )
-        )
+        toast.error(extractErrorMessage(err, t('phaseI.errors.failedToCreateTask')))
       }
     },
     aliases: ['task', 'todo', 'action'],
-    group: 'Basic blocks',
+    // Same group key as the callout item, so under any locale `/task` sits in
+    // the translated basic-blocks group instead of its own English one.
+    group: t('editor.callout.group'),
     subtext: 'Create a linked task'
   }
 }

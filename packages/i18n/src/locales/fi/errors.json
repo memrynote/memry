@@ -26,7 +26,11 @@
     "journalChangeUnrecorded": "Päiväkirjan muutosta ei voitu valmistella, joten yhtään päivää ei siirretty ja tallennettu asetus säilyy. Yritä uudelleen.",
     "settingsUnreadable": "Kansioita ei voi siirtää, kun holvin asetustiedostoa (.memry/config.json) ei voi lukea. Korjaa tiedosto ja yritä uudelleen.",
     "settingsUnreadableDelete": "Kansioita ei voi poistaa, kun holvin asetustiedostoa (.memry/config.json) ei voi lukea. Korjaa tiedosto ja yritä uudelleen.",
-    "settingsUnreadableJournalDay": "Päiväkirjan päiviä ei voi luoda, kun holvin asetustiedostoa (.memry/config.json) ei voi lukea. Korjaa tiedosto ja yritä uudelleen."
+    "settingsUnreadableJournalDay": "Päiväkirjan päiviä ei voi luoda, kun holvin asetustiedostoa (.memry/config.json) ei voi lukea. Korjaa tiedosto ja yritä uudelleen.",
+    "electronNotImported": "Tässä holvissa on edellisen MemryNote-sovelluksen tietoja, joita ei ole vielä siirretty, joten sitä ei voi avata täällä. Käynnistä MemryNote tietokoneella, jolla käytit edellistä sovellusta, jotta se siirtää holvin, ja kopioi tai synkronoi kansio sitten tänne ja avaa se uudelleen. Jos tämä holvi synkronoidaan tilisi kanssa, voit sen sijaan valita Avaa Memrynote Syncistä.",
+    "electronNotMoved": "Tässä holvissa on edellisen MemryNote-sovelluksen tietoja, joita ei ole vielä siirretty, joten sitä ei voi avata täällä. Siirrä se nyt, niin voit avata sen tässä sovelluksessa.",
+    "electronReimportUnavailable": "Tätä holvia ei voi tuoda uudelleen: siinä on jo muistiinpanoja, tai sen kansiossa ei ole enää edellisen MemryNote-sovelluksen tietoja. Mitään ei muutettu.",
+    "electronReimportHeld": "Tässä holvissa on jo tietoja tässä sovelluksessa, joten sitä ei voi tuoda uudelleen tästä kansiosta: uudelleentuonti piilottaisi ne. Tiedostosi ja tietosi pysyvät ennallaan."
   },
   "note": {
     "notFound": "Tätä muistiinpanoa ei löytynyt. Se on ehkä poistettu.",
@@ -46,6 +50,8 @@
     "appendBlocksFailed": "Lohkon siirtäminen kyseiseen muistiinpanoon epäonnistui",
     "appendIntoCaseTwin": "Muistiinpano jakaa tiedostonsa sellaisen muistiinpanon kanssa, jonka nimi eroaa vain kirjainkoon osalta. Nimeä toinen niistä uudelleen ja siirrä lohko sitten uudelleen.",
     "appendIntoBinary": "Lohkon voi siirtää vain muistiinpanoon, ei kuvaan, PDF-tiedostoon tai ääni- tai videotiedostoon.",
+    "appendToJournalFailed": "Lohkoa ei voitu siirtää tähän päiväkirjan päivään",
+    "appendToSameJournalDay": "Lohko on jo tässä päivässä.",
     "caseTwinMoveRefused": "Tämä muistiinpano jakaa tiedostonsa sellaisen muistiinpanon kanssa, jonka nimi eroaa vain kirjainkoon osalta, joten sitä ei voi siirtää näin. Nimeä toinen muistiinpano uudelleen tai siirrä se, tai poista kopio, jota et tarvitse.",
     "exportPdfFailed": "PDF-tiedoston vieminen epäonnistui",
     "exportHtmlFailed": "HTML-tiedoston vieminen epäonnistui",
@@ -392,7 +398,8 @@
     "createFailed": "Pohjan luominen epäonnistui",
     "updateFailed": "Pohjan päivittäminen epäonnistui",
     "deleteFailed": "Pohjan poistaminen epäonnistui",
-    "duplicateFailed": "Pohjan monistaminen epäonnistui"
+    "duplicateFailed": "Pohjan monistaminen epäonnistui",
+    "nameTaken": "Pohja nimeltä ”{name}” on jo olemassa. Valitse toinen nimi."
   },
   "customIcon": {
     "unreadableImage": "Kuvan lukeminen epäonnistui. Kokeile PNG-, JPG-, GIF-, WEBP- tai SVG-tiedostoa.",

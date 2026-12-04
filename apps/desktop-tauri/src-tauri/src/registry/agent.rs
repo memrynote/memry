@@ -21,6 +21,9 @@ macro_rules! agent {
             crate::commands::agent_chat::agent_load_conversation::<Wry>,
             crate::commands::agent_chat::agent_send_turn::<Wry>,
             crate::commands::agent_chat::agent_set_stream_target::<Wry>,
+            crate::commands::agent_mcp::agent_mcp_get_status::<Wry>,
+            crate::commands::agent_mcp::agent_mcp_rotate_token::<Wry>,
+            crate::commands::agent_preview::agent_preview_diff::<Wry>,
         ] $($chain)*)
     };
     (events $($chain:tt)*) => {

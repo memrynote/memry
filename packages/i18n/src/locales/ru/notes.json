@@ -607,6 +607,11 @@
       "duplicate": "Дублировать",
       "insertTemplate": "Вставить шаблон…",
       "moveTo": "Переместить в…",
+      "moveToJournalDay": "Переместить в день журнала…",
+      "cancelItem": "Отменить пункт",
+      "restoreItem": "Восстановить пункт",
+      "canceledItem": "Отменено",
+      "movedAsCopy": "Блок изменился во время перемещения, поэтому теперь он в обоих местах.",
       "delete": "Удалить",
       "comment": "Добавить комментарий",
       "moveDialog": {
@@ -615,6 +620,17 @@
         "noResults": "Нет подходящих заметок",
         "failed": "Не удалось переместить блок",
         "targetNotTaken": "Эта заметка слишком большая или содержит текст, который приложение не может принять, поэтому блоки остались на месте."
+      },
+      "moveToJournal": {
+        "title": "Переместить в день журнала",
+        "today": "Сегодня",
+        "tomorrow": "Завтра",
+        "nextWeek": "Следующая неделя",
+        "calendarLabel": "Выберите день",
+        "confirm": "Переместить",
+        "alreadyHere": "Блок уже находится в этом дне.",
+        "moved": "Перемещено в {day}",
+        "failed": "Не удалось переместить блок"
       }
     },
     "attachmentPicker": {
@@ -896,6 +912,8 @@
     "namePlaceholder": "Название свойства",
     "nameAria": "Название свойства",
     "typeSection": "Тип",
+    "existingSection": "Существующие свойства",
+    "existingUsage": "{type} · у {count, plural, one {# заметки} other {# заметок}}",
     "empty": "Пусто",
     "dragAria": "Перетащите, чтобы изменить порядок свойств",
     "editName": "Изменить название свойства",
@@ -1116,7 +1134,9 @@
     },
     "toast": {
       "createFailed": "Не удалось создать шаблон",
-      "saveFailed": "Не удалось сохранить шаблон"
+      "saveFailed": "Не удалось сохранить шаблон",
+      "duplicateFailed": "Не удалось дублировать шаблон",
+      "deleteFailed": "Не удалось удалить шаблон"
     }
   },
   "reminders": {
@@ -1207,7 +1227,8 @@
       "cancel": "Отмена",
       "namePlaceholder": "days_until_due",
       "expressionPlaceholder": "dateDiff(due_date, today(), \"days\")",
-      "usingNoteTitle": "Используется заметка: «{title}»"
+      "usingNoteTitle": "Используется заметка: «{title}»",
+      "functionHelp": "Функции формул"
     },
     "componentsFolderViewGroupBySelector": {
       "clearGrouping": "Очистить группировку",
@@ -1519,6 +1540,15 @@
     "categoryNamePlaceholder": "Название категории",
     "tagNamePlaceholder": "Название тега",
     "uncategorized": "Без категории",
+    "view": {
+      "label": "Вид тегов",
+      "categories": "Категории",
+      "az": "А–Я"
+    },
+    "azList": {
+      "heading": "Все теги",
+      "empty": "Тегов пока нет"
+    },
     "search": {
       "placeholder": "Поиск категорий и тегов",
       "empty": "Нет подходящих категорий и тегов"

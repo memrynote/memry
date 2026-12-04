@@ -209,7 +209,11 @@
     "daysOverdue": "{count, plural, one {# dzień po terminie} few {# dni po terminie} many {# dni po terminie} other {# dnia po terminie}}",
     "daysLate": "{count, plural, one {# dzień po terminie} few {# dni po terminie} many {# dni po terminie} other {# dnia po terminie}}",
     "inDays": "{count, plural, one {za # dzień} few {za # dni} many {za # dni} other {za # dnia}}",
-    "inWeeks": "{count, plural, one {za # tydzień} few {za # tygodnie} many {za # tygodni} other {za # tygodnia}}"
+    "inWeeks": "{count, plural, one {za # tydzień} few {za # tygodnie} many {za # tygodni} other {za # tygodnia}}",
+    "now": "teraz",
+    "minutesShort": "{count} min",
+    "hoursShort": "{count} godz.",
+    "daysShort": "{count} d."
   },
   "recurrence": {
     "everyNDays": "{count, plural, one {Codziennie} few {Co # dni} many {Co # dni} other {Co # dnia}}",
@@ -923,6 +927,7 @@
         "openFolderDesc": "Użyj folderu z plikami Markdown, które już masz.",
         "openFromSync": "Otwórz z Memrynote Sync",
         "openFromSyncDesc": "Zaloguj się i pobierz sejf ze swojego konta.",
+        "moveVaultNow": "Przenieś ten sejf teraz",
         "back": "Wstecz",
         "createTitle": "Utwórz nowy sejf",
         "createSubtitle": "Sejf to folder z plikami Markdown. Możesz go później przenieść.",
@@ -1698,7 +1703,11 @@
     "movesWaitHint": "Memry zamknął się podczas przenoszenia lub zmiany nazwy tych notatek i nie zdołał dokończyć. Do tego czasu nie można ich przenieść ani zmienić ich nazwy. Memry spróbuje ponownie przy następnym otwarciu tego sejfu.",
     "journalDaysRenamed": "Niektóre wpisy dziennika nie mają już daty jako nazwy",
     "journalDaysRenamedHint": "Nazwy tych wpisów dziennika zmieniono poza Memry, gdy ich folder czekał na ustawienie folderu dziennika, więc ich nazwy nie są już datami. Pozostaną wpisami dziennika, dopóki nie przywrócisz ich nazw. Zamiana wpisu na notatkę usuwa ten wpis dziennika na wszystkich Twoich urządzeniach, a jego tekst zachowuje jako notatkę. Jego tagi nie są zachowywane.",
-    "turnIntoNotes": "Zamień na notatki"
+    "turnIntoNotes": "Zamień na notatki",
+    "electronNotImported": "Twoich notatek z poprzedniej aplikacji MemryNote jeszcze tu nie ma",
+    "electronNotImportedHint": "Ten folder zawiera dane z poprzedniej aplikacji MemryNote, których Memry nie przeniósł, więc jego pliki nie są jeszcze notatkami. Zaimportuj go ponownie, aby odzyskać notatki. Twoje pliki pozostaną bez zmian.",
+    "electronReimport": "Zaimportuj ponownie z tego folderu",
+    "electronReimported": "Notatki zaimportowano ponownie z tego folderu"
   },
   "iosBeta": {
     "badge": "Nowość · TestFlight",

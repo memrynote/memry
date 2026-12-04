@@ -10,7 +10,7 @@ use std::sync::{Arc, Weak};
 use tokio::sync::broadcast;
 
 use super::{Inner, OpenStage, OpenVault, Session, lock};
-use crate::sync::signals::{AuthSignal, AuthSignals};
+use crate::sync::signals::{AuthSignal, AuthSignals, OnCalendarHint};
 use crate::sync::supervisor::SyncSupervisor;
 
 /// Builds the supervisor of a vault that just opened, or `None` when it cannot sync at all. The
@@ -42,6 +42,12 @@ impl Session {
     /// switch. Subscribe before [`Self::attach_sync`] to hear the first one.
     pub fn subscribe_auth_signals(&self) -> broadcast::Receiver<AuthSignal> {
         lock(&self.inner.sync).signals.subscribe()
+    }
+
+    /// Where every supervisor's `calendar_changes_available` frames go, now and after a vault
+    /// switch (`engine.ts:1122` `calendarSyncOneSource`). A second call replaces the hook.
+    pub fn on_calendar_hint(&self, hook: OnCalendarHint) {
+        lock(&self.inner.sync).signals.on_calendar_hint(hook);
     }
 
     /// Runs a supervisor for every vault opened from now on, and for the one open now. Queued
@@ -92,6 +98,18 @@ impl Session {
         lock(&self.inner.sync).running.clone()
     }
 
+    /// The open vault never syncs, a verdict rather than a supervisor still to come: Electron
+    /// marks the sandbox sync-ineligible (`markSyncIneligible`, `vault/index.ts:945`).
+    pub fn sync_ineligible(&self) -> bool {
+        self.current().is_some_and(|open| self.never_syncs(&open))
+    }
+
+    /// The sandbox is local-only: it holds generated demo content, and syncing it would put that
+    /// content into the user's account (`vault/index.ts:943`).
+    fn never_syncs(&self, open: &OpenVault) -> bool {
+        self.inner.registry.is_sandbox(&open.path)
+    }
+
     fn start_sync(&self, open: &OpenVault) {
         let (factory, signals) = {
             let slot = lock(&self.inner.sync);
@@ -101,9 +119,7 @@ impl Session {
             (factory, slot.signals.clone())
         };
         self.stop_sync();
-        // The sandbox is local-only: it holds generated demo content, and syncing it would put
-        // that content into the user's account (`vault/index.ts:943`).
-        if self.inner.registry.is_sandbox(&open.path) {
+        if self.never_syncs(open) {
             tracing::info!("the sandbox vault never syncs");
             return;
         }

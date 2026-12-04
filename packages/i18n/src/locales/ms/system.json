@@ -118,7 +118,12 @@
       "sourceChanged": "Apl MemryNote sebelumnya menukar datanya semasa pemindahan. Keluar daripadanya, kemudian cuba lagi.",
       "coreFileExists": "Sebuah vault sudah mempunyai data daripada versi MemryNote ini, jadi ia tidak diganti. Teruskan menggunakan apl sebelumnya, dan hantar laporan di Tunjukkan butiran kepada sokongan.",
       "malformedRow": "Sebahagian data apl sebelumnya berada dalam bentuk yang tidak dapat dipindahkan. Teruskan menggunakan apl sebelumnya, dan hantar laporan di Tunjukkan butiran kepada sokongan.",
-      "deleteWithoutDevice": "Pemadaman dalam sebuah vault belum disegerakkan. Buka apl MemryNote sebelumnya, biarkan ia selesai menyegerak, keluar daripadanya, kemudian cuba lagi.",
+      "deleteWithoutDevice": "Pemadaman dalam sebuah vault belum disegerakkan. Buka apl MemryNote sebelumnya, log masuk, buka vault tempat pemadaman itu dibuat, biarkan ia selesai menyegerak, keluar daripadanya, kemudian cuba lagi.",
+      "unreadableJournalDay": "Fail hari jurnal tidak dapat dibaca, jadi teksnya belum disegerakkan: {file}. Betulkan atau buang blok sifat di antara baris --- di bahagian atas fail itu. Jika ia pautan kepada fail di luar vault atau terlalu besar untuk dibuka, gantikannya dengan fail biasa di dalam vault. Kemudian buka apl MemryNote sebelumnya semasa dalam talian, biarkan ia selesai menyegerak, keluar daripadanya, kemudian cuba lagi.",
+      "unreadableJournalDayAny": "Fail hari jurnal tidak dapat dibaca, jadi teksnya belum disegerakkan. Betulkan atau buang blok sifat di antara baris --- di bahagian atas fail itu. Jika ia pautan kepada fail di luar vault atau terlalu besar untuk dibuka, gantikannya dengan fail biasa di dalam vault. Kemudian buka apl MemryNote sebelumnya semasa dalam talian, biarkan ia selesai menyegerak, keluar daripadanya, kemudian cuba lagi.",
+      "undrainedJournalDay": "Satu hari jurnal mempunyai perubahan yang belum disegerakkan: {file}. Buka apl MemryNote sebelumnya semasa dalam talian, biarkan ia selesai menyegerak, keluar daripadanya, kemudian cuba lagi.",
+      "undrainedJournalDayAny": "Satu hari jurnal mempunyai perubahan yang belum disegerakkan. Buka apl MemryNote sebelumnya semasa dalam talian, biarkan ia selesai menyegerak, keluar daripadanya, kemudian cuba lagi.",
+      "andMore": "{files}, {count, plural, other {dan # lagi}}",
       "deviceKeyMismatch": "Kunci peranti apl sebelumnya tidak sepadan dengan pendaftaran penyegerakan peranti ini, jadi log masuk anda tidak dipindahkan. Teruskan menggunakan apl sebelumnya, dan hantar laporan di Tunjukkan butiran kepada sokongan.",
       "keyVerifierMismatch": "Kunci penyulitan apl sebelumnya tidak sepadan dengan akaun anda, jadi log masuk anda tidak dipindahkan. Teruskan menggunakan apl sebelumnya, dan hantar laporan di Tunjukkan butiran kepada sokongan.",
       "targetOccupied": "Versi MemryNote ini sudah log masuk, jadi log masuk apl sebelumnya tidak dipindahkan menindihnya. Teruskan menggunakan apl sebelumnya, dan hantar laporan di Tunjukkan butiran kepada sokongan."
@@ -133,6 +138,9 @@
     "completed": {
       "title": "Data anda kini dalam versi ini",
       "body": "Nota, tetapan dan log masuk anda kini berada dalam versi MemryNote ini. Data apl sebelumnya kekal tidak disentuh di {path}."
+    },
+    "completedKept": {
+      "body": "Nota, tetapan dan log masuk anda kini berada dalam versi MemryNote ini. Data apl sebelumnya kekal tidak disentuh di {path}.\n\n{count, plural, other {Bilik kebal berikut menyimpan salinan yang dipindahkan sebelum ini, kerana MemryNote sudah membukanya:}}\n{vaults}\n\nPerubahan yang dibuat selepas itu dalam apl MemryNote sebelumnya tidak dipindahkan. Ia masih ada di sana: buat semula dalam MemryNote."
     },
     "notice": {
       "title": "Perubahan dalam apl sebelumnya",

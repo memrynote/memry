@@ -134,6 +134,7 @@ jobs:
         run: |
           node scripts/release/pe-imports.mjs pack/Memrynote.exe
           node scripts/release/pe-imports.mjs pack/memry-ml-worker.exe
+          node scripts/release/pe-imports.mjs pack/memrynote-cli.exe
       - name: Check the payload
         run: node scripts/release/assert-payload.mjs pack windows
       - name: The bundled worker opens a PDF with the bundled pdfium
@@ -248,18 +249,7 @@ jobs:
             if [[ "$entitlements" == *'<key>'* ]]; then echo "::error::$file has entitlements: $entitlements"; exit 1; fi
           done
       - name: The EventKit helper is signed with the hardened runtime, the app's Team ID and the calendars entitlement only
-        run: |
-          set -euo pipefail
-          contents=pack/MemryNote.app/Contents
-          helper="$contents/MacOS/memry-eventkit"
-          team="$(codesign -dv "$contents/MacOS/MemryNote" 2>&1 | sed -n 's/^TeamIdentifier=//p')"
-          [[ "$team" =~ ^[A-Z0-9]{10}$ ]] || { echo "::error::the main binary has no Team ID"; exit 1; }
-          codesign -dv --verbose=2 "$helper" 2>&1 | tee "$RUNNER_TEMP/codesign.txt"
-          grep -qxF "TeamIdentifier=$team" "$RUNNER_TEMP/codesign.txt" || { echo "::error::$helper is not signed by the app's team"; exit 1; }
-          grep -qE '^CodeDirectory .*flags=.*runtime' "$RUNNER_TEMP/codesign.txt" || { echo "::error::$helper lacks the hardened runtime"; exit 1; }
-          keys="$(codesign -d --entitlements - --xml "$helper" | grep -o '<key>[^<]*</key>')"
-          [ "$keys" = '<key>com.apple.security.personal-information.calendars</key>' ] || { echo "::error::$helper entitlements are not exactly the calendars grant: $keys"; exit 1; }
-          echo "memry-eventkit signed with calendars only"
+        run: node scripts/release/assert-eventkit-signature.mjs pack/MemryNote.app
       - name: The bundled worker opens a PDF with the bundled pdfium
         run: node scripts/release/smoke-worker.mjs pack/MemryNote.app macos crates/memry-ml-worker/tests/fixtures/two-pages.pdf
       - name: Fetch previous full packages
@@ -293,8 +283,11 @@ jobs:
         run: |
           unzip -q -o out/MemryNote-${{ matrix.target }}-Portable.zip -d inspect
           codesign -d --entitlements - inspect/MemryNote.app
-          worker_entitlements="$(codesign -d --entitlements - --xml inspect/MemryNote.app/Contents/MacOS/memry-ml-worker)"
-          if [[ "$worker_entitlements" == *'<key>'* ]]; then echo "::error::the packed worker has entitlements"; exit 1; fi
+          for sidecar in memry-ml-worker memrynote-cli; do
+            entitlements="$(codesign -d --entitlements - --xml "inspect/MemryNote.app/Contents/MacOS/$sidecar")"
+            if [[ "$entitlements" == *'<key>'* ]]; then echo "::error::the packed $sidecar has entitlements"; exit 1; fi
+          done
+          node scripts/release/assert-eventkit-signature.mjs inspect/MemryNote.app
           plutil -p inspect/MemryNote.app/Contents/Info.plist
           lipo -archs inspect/MemryNote.app/Contents/MacOS/MemryNote
           spctl -a -vv inspect/MemryNote.app

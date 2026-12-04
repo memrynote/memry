@@ -76,6 +76,12 @@ const syncBoundaryExemptIpcFiles = new Set([
   // runtime involvement beyond the shared HTTP client.
   'apps/desktop/src/main/ipc/feedback-handlers.ts'
 ])
+// Single imports allowed past the IPC sync rule, by `file -> specifier`. The
+// account vault directory handlers have lazy-loaded it since #510; the scanner
+// only saw dynamic imports from #3517 on, and Electron is frozen until cutover.
+const allowedIpcSyncImports = new Set([
+  'apps/desktop/src/main/ipc/vault-handlers.ts -> ../sync/vault-directory'
+])
 const dataOnlySchemaSpecifiers = new Map([
   ['@memry/db-schema/schema/tag-definitions', 'data-db schema import'],
   ['@memry/db-schema/schema/note-positions', 'data-db schema import']
@@ -151,13 +157,17 @@ function resolveImport(fromFile, specifier) {
   return null
 }
 
+// `from` clauses, then side-effect `import 'x'` and dynamic `import('x')`, then
+// `require('x')`. Only the `from` statement names symbols for the symbol rules.
+const importPatterns = [
+  /\b(?:import|export)\b[\s\S]*?\bfrom\s+['"]([^'"]+)['"]/g,
+  /\bimport\s*\(?\s*['"]([^'"]+)['"]/g,
+  /\brequire\s*\(\s*['"]([^'"]+)['"]/g
+]
+
 function scanImports(source) {
-  return Array.from(
-    source.matchAll(/\b(?:import|export)\b[\s\S]*?\bfrom\s+['"]([^'"]+)['"]/g),
-    (match) => ({
-      statement: match[0],
-      specifier: match[1]
-    })
+  return importPatterns.flatMap((pattern) =>
+    Array.from(source.matchAll(pattern), (match) => ({ statement: match[0], specifier: match[1] }))
   )
 }
 
@@ -519,6 +529,13 @@ async function checkNonNodeReachability(blockingViolations) {
 // second network path the core cannot see, cannot retry and cannot kill-switch.
 const iosAppRoot = path.resolve(repoRoot, 'apps/ios/Memry')
 const iosTransportSeamRoot = path.resolve(iosAppRoot, 'Seams')
+// The widget extension and the code it shares with the app (#4920) have no
+// network path at all: no folder there is a seam.
+const iosSwiftRoots = [
+  iosAppRoot,
+  path.resolve(repoRoot, 'apps/ios/MemryWidgets'),
+  path.resolve(repoRoot, 'apps/ios/MemryWidgetsShared')
+]
 // Matched as whole identifiers, longest first. A plain substring match is wrong
 // in one specific and recurring way: the ONE permitted implementation of the
 // Transport seam is a type whose own name begins with `URLSession`, so every
@@ -618,7 +635,8 @@ async function collectSwiftFiles(root, out = []) {
 async function findIosTransportViolations() {
   assertIosNetworkMatcher()
   const violations = []
-  for (const filePath of await collectSwiftFiles(iosAppRoot)) {
+  const files = (await Promise.all(iosSwiftRoots.map((root) => collectSwiftFiles(root)))).flat()
+  for (const filePath of files) {
     if (filePath.startsWith(`${iosTransportSeamRoot}${path.sep}`)) continue
 
     const lines = (await fs.readFile(filePath, 'utf8')).split('\n')
@@ -695,7 +713,12 @@ async function main() {
         continue
       }
 
-      if (!syncBoundaryExempt && resolvedPath && isInside(resolvedPath, mainSyncRoot)) {
+      if (
+        !syncBoundaryExempt &&
+        !allowedIpcSyncImports.has(`${relativeFilePath} -> ${specifier}`) &&
+        resolvedPath &&
+        isInside(resolvedPath, mainSyncRoot)
+      ) {
         blockingViolations.add(
           formatViolation(filePath, specifier, 'feature IPC import of sync module')
         )

@@ -770,6 +770,18 @@ export function useNoteTreeActions(deps: NoteTreeActionsDeps) {
 
       setIsDeleting(true)
       try {
+        // The core refuses some folder deletes (#5642). Ask first, so a refusal leaves the
+        // paired note and the rest of the selection in place.
+        for (const folderPath of foldersToDelete) {
+          const check = await notesService.checkFolderDelete(folderPath)
+          if (check.success) continue
+          toast.error(check.error)
+          setIsDeleteDialogOpen(false)
+          setNotesToDelete([])
+          setFoldersToDelete([])
+          return
+        }
+
         // The tasks go only if every note they came from did: a note that
         // survived its delete still shows them.
         let everyDeleteSucceeded = true
@@ -1071,7 +1083,11 @@ export function useNoteTreeActions(deps: NoteTreeActionsDeps) {
       if (!paths) return false
 
       try {
-        await notesService.reorder(parentPath, paths)
+        const reordered = await notesService.reorder(parentPath, paths)
+        if (!reordered.success) {
+          toast.error(reordered.error ?? getI18n().getFixedT(null, 'errors')('note.reorderFailed'))
+          return false
+        }
         const result = await notesService.getAllPositions()
         if (result.success) {
           deps.setNotePositions(result.positions)

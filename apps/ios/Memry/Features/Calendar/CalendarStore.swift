@@ -182,11 +182,17 @@ final class CalendarStore {
                 )
             }
             sources = loaded.0
-            weekStartsOn = loaded.1 == "\"sunday\"" ? 0 : 1
+            weekStartsOn = Self.weekStartsOn(setting: loaded.1)
             showNotesOnCalendar = loaded.2 == "true"
         } catch {
             report(error)
         }
+    }
+
+    /// `calendar.weekStartDay` as JSON text: 0 for Sunday, 1 (the default)
+    /// for anything else. The widget snapshot mirrors it.
+    nonisolated static func weekStartsOn(setting json: String?) -> Int {
+        json == "\"sunday\"" ? 0 : 1
     }
 
     func search(_ query: String) async -> [CalendarItem] {

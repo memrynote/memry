@@ -12,6 +12,7 @@ const commands = vi.hoisted(() => ({
   notesGet: vi.fn(),
   notesGetByPath: vi.fn(),
   notesGetFile: vi.fn(),
+  notesGetCarriedTasks: vi.fn(),
   notesList: vi.fn(),
   notesExists: vi.fn(),
   notesOpenExternal: vi.fn(),
@@ -42,6 +43,7 @@ const commands = vi.hoisted(() => ({
   notesGetFolders: vi.fn(),
   notesCreateFolder: vi.fn(),
   notesRenameFolder: vi.fn(),
+  notesCheckFolderDelete: vi.fn(),
   notesDeleteFolder: vi.fn(),
   notesGetFolderConfig: vi.fn(),
   notesSetFolderConfig: vi.fn(),
@@ -535,10 +537,28 @@ describe('notes-service', () => {
   })
 
   it('forwards the methods later steps port to window.api.notes', async () => {
-    api.notes.getCarriedTasks = vi.fn().mockResolvedValue({ taskIds: [] })
+    api.notes.getPositions = vi.fn().mockResolvedValue({ success: true, positions: {} })
 
-    await notesService.getCarriedTasks({ noteIds: ['n1'] })
-    expect(api.notes.getCarriedTasks).toHaveBeenCalledWith({ noteIds: ['n1'] })
+    await notesService.getPositions('Work')
+    expect(api.notes.getPositions).toHaveBeenCalledWith('Work')
+  })
+
+  it('asks the command which tasks a delete would leave behind, and rejects as it does', async () => {
+    api.notes.getCarriedTasks = vi.fn()
+    commands.notesGetCarriedTasks.mockResolvedValueOnce({ taskIds: ['t1'] })
+
+    await expect(
+      notesService.getCarriedTasks({ noteIds: ['n1'], folderPaths: ['Archive'] })
+    ).resolves.toEqual({ taskIds: ['t1'] })
+    expect(commands.notesGetCarriedTasks).toHaveBeenCalledWith({
+      noteIds: ['n1'],
+      folderPaths: ['Archive']
+    })
+
+    const unreadable = new Error('could not read the note')
+    commands.notesGetCarriedTasks.mockRejectedValueOnce(unreadable)
+    await expect(notesService.getCarriedTasks({ noteIds: ['n1'] })).rejects.toBe(unreadable)
+    expect(api.notes.getCarriedTasks).not.toHaveBeenCalled()
   })
 
   it("reads and writes folders through their commands, a failure in Electron's shape", async () => {
@@ -590,13 +610,27 @@ describe('notes-service', () => {
     for (const [code, key] of [
       ['folder_kept_not_pulled', 'errors:folder.keptNotPulled'],
       ['folder_kept_unwritable', 'errors:folder.keptUnwritable'],
-      ['note_trash_unavailable', 'errors:folder.trashUnavailable']
+      ['note_trash_unavailable', 'errors:folder.trashUnavailable'],
+      ['folder_case_twins', 'errors:folder.deleteCaseTwins']
     ]) {
       commands.notesDeleteFolder.mockRejectedValueOnce({ kind: 'invalid', code, message: 'no' })
       const refused = await notesService.deleteFolder('Work')
       expect(refused).toEqual({ success: false, error: getI18n().t(key) })
       expect(refused.error).not.toBe(key)
     }
+    // The check before the delete answers a refusal in the same words (#5642).
+    commands.notesCheckFolderDelete.mockResolvedValueOnce(null)
+    await expect(notesService.checkFolderDelete('Supernotes')).resolves.toEqual({ success: true })
+    expect(commands.notesCheckFolderDelete).toHaveBeenCalledWith('Supernotes')
+    commands.notesCheckFolderDelete.mockRejectedValueOnce({
+      kind: 'invalid',
+      code: 'folder_case_twins',
+      message: 'no'
+    })
+    await expect(notesService.checkFolderDelete('Supernotes')).resolves.toEqual({
+      success: false,
+      error: getI18n().t('errors:folder.deleteCaseTwins')
+    })
     // A refusal says why (#3530).
     commands.notesDeleteFolder.mockRejectedValueOnce({
       kind: 'locked',

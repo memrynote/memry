@@ -8,16 +8,19 @@ use std::sync::{Arc, Mutex};
 use memry_core::api::auth::AuthSession;
 use memry_core::api::errors::SyncError;
 use memry_core::api::vault::Vault;
+use memry_core::protocol::types::Declaration;
 use memry_core::seams::reachability::Reachability;
 use memry_core::seams::secure_store::{SecureStore, SecureStoreKey};
 use memry_core::sync::delete_keep::OwnWrites;
 use memry_core::sync::driver::progress::InitialSyncSink;
+use memry_core::sync::driver::socket_items::{SocketItemsOutcome, SocketSkip};
 use memry_core::sync::driver::{ApplyObserver, DriverConfig, SyncDriver};
 use memry_core::sync::engine::{PassReport, PassSeed};
 use memry_core::sync::policy::ServerClock;
 use memry_core::sync::socket::HintSink;
 use memry_core::sync::socket_run::TerminalLatch;
 use memry_core::sync::state::PassTrigger;
+use serde_json::Value as Json;
 use zeroize::Zeroizing;
 
 use crate::session::at_rest_key::{AtRestKeyGuard, AtRestKeys};
@@ -34,6 +37,14 @@ pub trait SyncPasses: Send + Sync {
     async fn run_pass(&self, trigger: PassTrigger) -> Option<PassReport>;
     /// A socket hint's pass; `None` while paused or when the hint was dropped.
     async fn wake(&self, cursor: Option<i64>) -> Option<PassReport>;
+    /// A `changes_available` frame's items (chapter 09 §9.13), applied before its wake.
+    async fn apply_socket_items(
+        &self,
+        _cursor: Option<i64>,
+        _items: Vec<Json>,
+    ) -> SocketItemsOutcome {
+        SocketItemsOutcome::Skipped(SocketSkip::Ineligible)
+    }
     /// Whether this vault has not finished a first sync on this device.
     async fn needs_first_sync(&self) -> Result<bool, SyncError>;
     /// The first sync, its progress told to `progress`, then passes to the feed head. Answers
@@ -72,6 +83,13 @@ impl SyncPasses for SyncDriver {
     async fn wake(&self, cursor: Option<i64>) -> Option<PassReport> {
         SyncDriver::wake(self, cursor).await
     }
+    async fn apply_socket_items(
+        &self,
+        cursor: Option<i64>,
+        items: Vec<Json>,
+    ) -> SocketItemsOutcome {
+        SyncDriver::apply_socket_items(self, cursor, items).await
+    }
     async fn needs_first_sync(&self) -> Result<bool, SyncError> {
         SyncDriver::needs_first_sync(self).await
     }
@@ -90,7 +108,10 @@ impl SyncPasses for SyncDriver {
         on_connected: Arc<dyn Fn() + Send + Sync>,
     ) -> Arc<dyn RealtimeSocket> {
         let watch = PinWatch::new(self.transport());
-        let client = self.realtime_client(Arc::clone(&watch) as _, sink);
+        // §9.13: this driver applies socket items, so its socket opts in to them.
+        let client = self
+            .realtime_client(Arc::clone(&watch) as _, sink)
+            .with_socket_items(self.socket_sync_types());
         Arc::new(CoreSocket::new(
             client,
             self.token_provider(),
@@ -359,7 +380,16 @@ impl SyncBackend for VaultSyncBackend {
         match driver.attachment_transfer(&self.session, sanitize_filename) {
             Ok(transfer) => match self.session.local_device_id() {
                 Ok(device_id) => {
-                    attachments.start(transfer, &device_id, Arc::clone(&self.session));
+                    // The Inbox pass reads and lands capture files under the vault folder (#4188).
+                    let inbox = self.vault_root.clone().map(|root| {
+                        self.vault
+                            .sync_with_declaration(
+                                Arc::clone(&self.session),
+                                Declaration::desktop(),
+                            )
+                            .with_vault_root(root)
+                    });
+                    attachments.start(transfer, &device_id, Arc::clone(&self.session), inbox);
                 }
                 Err(error) => attachments.not_started(&format!("no device id: {error}")),
             },
@@ -412,6 +442,13 @@ impl SyncPasses for Tracked {
     }
     async fn wake(&self, cursor: Option<i64>) -> Option<PassReport> {
         self.heard(SyncPasses::wake(&self.driver, cursor).await)
+    }
+    async fn apply_socket_items(
+        &self,
+        cursor: Option<i64>,
+        items: Vec<Json>,
+    ) -> SocketItemsOutcome {
+        SyncPasses::apply_socket_items(&self.driver, cursor, items).await
     }
     async fn needs_first_sync(&self) -> Result<bool, SyncError> {
         SyncPasses::needs_first_sync(&self.driver).await

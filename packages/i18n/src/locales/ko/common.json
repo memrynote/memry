@@ -209,7 +209,11 @@
     "daysOverdue": "{count, plural, other {기한 #일 지남}}",
     "daysLate": "{count, plural, other {#일 지연}}",
     "inDays": "{count, plural, other {#일 후}}",
-    "inWeeks": "{count, plural, other {#주 후}}"
+    "inWeeks": "{count, plural, other {#주 후}}",
+    "now": "지금",
+    "minutesShort": "{count}분",
+    "hoursShort": "{count}시간",
+    "daysShort": "{count}일"
   },
   "recurrence": {
     "everyNDays": "{count, plural, =1 {매일} other {#일마다}}",
@@ -923,6 +927,7 @@
         "openFolderDesc": "이미 가지고 있는 Markdown 파일 폴더를 사용합니다.",
         "openFromSync": "Memrynote Sync에서 열기",
         "openFromSyncDesc": "로그인하고 계정에서 볼트를 다운로드하세요.",
+        "moveVaultNow": "지금 이 보관함 옮기기",
         "back": "뒤로",
         "createTitle": "새 볼트 만들기",
         "createSubtitle": "볼트는 Markdown 파일이 담긴 폴더입니다. 나중에 옮길 수 있습니다.",
@@ -1698,7 +1703,11 @@
     "movesWaitHint": "Memry가 이 노트들을 이동하거나 이름을 바꾸던 중에 종료되어 마치지 못했습니다. 마칠 때까지 이 노트들은 이동하거나 이름을 바꿀 수 없습니다. 다음에 이 보관함을 열 때 다시 시도합니다.",
     "journalDaysRenamed": "일부 저널 항목의 이름이 더 이상 날짜가 아닙니다",
     "journalDaysRenamedHint": "이 저널 항목들은 폴더가 저널 폴더 설정을 기다리는 동안 Memry 밖에서 이름이 바뀌어, 이름이 더 이상 날짜가 아닙니다. 이름을 되돌릴 때까지 저널 항목으로 남습니다. 항목을 노트로 변환하면 모든 기기에서 해당 저널 항목이 삭제되고 본문은 노트로 남습니다. 태그는 유지되지 않습니다.",
-    "turnIntoNotes": "노트로 변환"
+    "turnIntoNotes": "노트로 변환",
+    "electronNotImported": "이전 MemryNote 앱의 노트가 아직 여기 없습니다",
+    "electronNotImportedHint": "이 폴더에는 Memry가 옮기지 않은 이전 MemryNote 앱의 데이터가 있어서 파일이 아직 노트가 아닙니다. 다시 가져오면 노트가 돌아옵니다. 파일은 그대로 유지됩니다.",
+    "electronReimport": "이 폴더에서 다시 가져오기",
+    "electronReimported": "이 폴더에서 노트를 다시 가져왔습니다"
   },
   "iosBeta": {
     "badge": "새 소식 · TestFlight",

@@ -1,5 +1,5 @@
-//! Data migration numbering (#4052, #4438, #5221): main shipped 13..18, while feat/tauri-v2 builds
-//! had used 13..22, then 15..24, then 17..28, then 18..38, for their own. Files written under any
+//! Data migration numbering (#4052, #4438, #5221, #5917): main shipped 13..19, while feat/tauri-v2
+//! builds had used 13..22, then 15..24, then 17..28, then 18..38, then 19..48, for their own. Files written under any
 //! numbering open through
 //! [`open_data`], the real entry point, and end with the schema of a fresh database, every row
 //! and the calendar cursors reset.
@@ -55,9 +55,9 @@ fn earlier_feat_list(first: u32) -> Vec<Migration> {
     shared(first as usize - 1).chain(own).collect()
 }
 
-/// The list main shipped: 1..18.
+/// The list main shipped: 1..19.
 fn main_list() -> Vec<Migration> {
-    shared(18).collect()
+    shared(19).collect()
 }
 
 fn has_table(conn: &Connection, name: &str) -> bool {
@@ -92,7 +92,7 @@ fn fresh_schema() -> Vec<(String, String, Option<String>)> {
 }
 
 /// The rows a user's file holds; a row goes only into a table the file has.
-const ROWS: [(&str, &str); 7] = [
+const ROWS: [(&str, &str); 8] = [
     (
         "meta",
         "INSERT INTO meta (key, value) VALUES ('device.id', 'dev-1')",
@@ -101,6 +101,12 @@ const ROWS: [(&str, &str); 7] = [
         "note_attachment_uploads",
         "INSERT INTO note_attachment_uploads (attachment_id, note_id, created_at)
          VALUES ('a1', 'n1', 1)",
+    ),
+    (
+        "attachment_download_failures",
+        "INSERT INTO attachment_download_failures
+           (id, owner_id, attachment_id, reason, attempts, updated_at)
+         VALUES ('n1::a2', 'n1', 'a2', 'missing', 1, 1)",
     ),
     (
         "note_snapshots",
@@ -125,6 +131,20 @@ const ROWS: [(&str, &str); 7] = [
         "INSERT INTO note_large_files (note_id) VALUES ('n1')",
     ),
 ];
+
+/// A row of main's `attachment_download_failures` (data 0019), keyed by `attachment_id` alone.
+const MAIN_DOWNLOAD_FAILURE: &str =
+    "INSERT INTO attachment_download_failures (attachment_id, reason, attempts, updated_at)
+     VALUES ('a2', 'not_found', 1, 1)";
+
+fn has_column(conn: &Connection, table: &str, column: &str) -> bool {
+    conn.query_row(
+        "SELECT EXISTS (SELECT 1 FROM pragma_table_info(?1) WHERE name = ?2)",
+        [table, column],
+        |row| row.get(0),
+    )
+    .expect("columns")
+}
 
 const CALENDAR: &str = "
     INSERT INTO sync_items (item_type, item_id, payload, payload_state, updated_at)
@@ -153,6 +173,13 @@ fn file_at(list: &[Migration], version: u32) -> (TempDir, PathBuf, Vec<&'static 
     conn.execute_batch(CALENDAR).expect("a calendar");
     let mut seeded = Vec::new();
     for (table, sql) in ROWS {
+        if table == "attachment_download_failures" && !has_column(&conn, table, "owner_id") {
+            // main's shape, which `attachment_sync` drops with its throttles (#5917).
+            if has_table(&conn, table) {
+                conn.execute_batch(MAIN_DOWNLOAD_FAILURE).expect(table);
+            }
+            continue;
+        }
         if has_table(&conn, table) {
             conn.execute_batch(sql).expect(table);
             seeded.push(table);
@@ -251,12 +278,12 @@ fn a_file_numbered_by_an_earlier_feat_build_is_renumbered_once_and_gets_mains_mi
 
 /// Before main's 17 `search_recents` was merged (#4438), feat/tauri-v2 numbered all its own
 /// migrations from 17: `note_snapshots` at 17 on to `agent_records` at 28. Such a file is two
-/// steps behind this numbering and never ran `search_recents` or `note_attachment_uploads`; it
-/// gains both and lands at 30.
+/// steps behind this numbering and never ran `search_recents`, `note_attachment_uploads` or
+/// `attachment_download_failures`; it gains all three and lands three up.
 #[test]
 fn a_file_numbered_from_17_gains_search_recents_and_lands_on_this_numbering() {
     let list: Vec<Migration> = shared(16)
-        .chain(DATA_MIGRATIONS[18..].iter().map(|m| copy(m, m.version - 2)))
+        .chain(DATA_MIGRATIONS[19..].iter().map(|m| copy(m, m.version - 3)))
         .collect();
     for version in 17..=28 {
         for crashed in [false, true] {
@@ -267,11 +294,12 @@ fn a_file_numbered_from_17_gains_search_recents_and_lands_on_this_numbering() {
 
 /// Before main's 18 `note_attachment_uploads` was merged (#5221), feat/tauri-v2 numbered its own
 /// migrations from 18: `note_snapshots` at 18 on to `readwise` at 38. Such a file is one step
-/// behind this numbering and never ran `note_attachment_uploads`; it gains it and lands at 39.
+/// behind this numbering and never ran `note_attachment_uploads` or
+/// `attachment_download_failures`; it gains both and lands two up.
 #[test]
 fn a_file_numbered_from_18_gains_note_attachment_uploads_and_lands_on_this_numbering() {
     let list: Vec<Migration> = shared(17)
-        .chain(DATA_MIGRATIONS[18..].iter().map(|m| copy(m, m.version - 1)))
+        .chain(DATA_MIGRATIONS[19..].iter().map(|m| copy(m, m.version - 2)))
         .collect();
     for version in 18..=38 {
         for crashed in [false, true] {
@@ -282,15 +310,49 @@ fn a_file_numbered_from_18_gains_note_attachment_uploads_and_lands_on_this_numbe
 
 /// A file main took to 18 that a pre-sync feat/tauri-v2 build (own migrations from 18) then
 /// opened: that build saw 18 as its own `note_snapshots`, skipped it, and ran `local_settings`
-/// at 19 on to `readwise` at 38. It gains `note_snapshots` and lands at 39 with every row.
+/// at 19 on to `readwise` at 38. It gains `attachment_download_failures` and `note_snapshots`
+/// and lands two up with every row.
 #[test]
 fn a_file_main_took_to_18_then_a_build_numbered_from_18_opened_gains_note_snapshots() {
     let list: Vec<Migration> = shared(18)
-        .chain(DATA_MIGRATIONS[19..].iter().map(|m| copy(m, m.version - 1)))
+        .chain(DATA_MIGRATIONS[20..].iter().map(|m| copy(m, m.version - 2)))
         .collect();
     for version in 19..=38 {
         for crashed in [false, true] {
             earlier_feat_file_opens(&list, 18, version, crashed);
+        }
+    }
+}
+
+/// Before main's 19 `attachment_download_failures` was merged (#5917), feat/tauri-v2 numbered
+/// its own migrations from 19: `note_snapshots` at 19 on to `calendar_device_calendars` at 48.
+/// Such a file is one step behind this numbering and never ran `attachment_download_failures`;
+/// it gains it and lands one up.
+#[test]
+fn a_file_numbered_from_19_gains_attachment_download_failures_and_lands_on_this_numbering() {
+    let list: Vec<Migration> = shared(18)
+        .chain(DATA_MIGRATIONS[19..].iter().map(|m| copy(m, m.version - 1)))
+        .collect();
+    for version in 19..=48 {
+        for crashed in [false, true] {
+            earlier_feat_file_opens(&list, 19, version, crashed);
+        }
+    }
+}
+
+/// A file main took to 19 that a build numbered from 19 then opened: that build saw 19 as its
+/// own `note_snapshots`, skipped it, and ran `local_settings` at 20 on to
+/// `calendar_device_calendars` at 48. It gains `note_snapshots` and lands one up with every row.
+/// That build never took such a file past 34: its `attachment_sync` at 35 met main's
+/// `attachment_download_failures`, kept it, and failed on the `owner_id` index.
+#[test]
+fn a_file_main_took_to_19_then_a_build_numbered_from_19_opened_gains_note_snapshots() {
+    let list: Vec<Migration> = shared(19)
+        .chain(DATA_MIGRATIONS[20..].iter().map(|m| copy(m, m.version - 1)))
+        .collect();
+    for version in 20..=34 {
+        for crashed in [false, true] {
+            earlier_feat_file_opens(&list, 19, version, crashed);
         }
     }
 }
@@ -366,24 +428,34 @@ fn refused_untouched(path: &Path, version: u32) {
     assert!(!has_table(&conn, "local_settings"), "no migration ran");
 }
 
-/// iOS and the CLI on main leave `data.db` at 13..18; a desktop build opening it adds the
+/// iOS and the CLI on main leave `data.db` at 13..19; a desktop build opening it adds the
 /// tables main does not have and keeps main's attachments waiting to upload. A file at 13 still
 /// owes 14's reset; a later file owes none, so the cursor its device pulled since stays.
 #[test]
-fn a_file_main_left_at_13_to_18_gains_the_desktop_tables() {
+fn a_file_main_left_at_13_to_19_gains_the_desktop_tables() {
     let list = main_list();
-    for version in 13..=18 {
+    for version in 13..=19 {
         let cursor = (version > 13).then(|| "tok-1".to_owned());
         let what = format!("main at {version}");
         let (_dir, path, seeded) = file_at(&list, version);
-        let mains: &[&str] = if version >= 18 {
-            &["meta", "note_attachment_uploads"]
-        } else {
-            &["meta"]
+        let mains: &[&str] = match version {
+            18.. => &["meta", "note_attachment_uploads"],
+            _ => &["meta"],
         };
         assert_eq!(seeded, mains, "main has none of the desktop tables");
 
         let conn = open_and_check(&path, &seeded, &what);
+        let throttles: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM attachment_download_failures",
+                [],
+                |row| row.get(0),
+            )
+            .expect("count");
+        assert_eq!(
+            throttles, 0,
+            "{what}: main's retry throttles go with its shape"
+        );
         assert_eq!(cursors(&conn), (cursor.clone(), cursor), "{what}");
         reopen_keeps_a_later_cursor(&path, conn, &what);
     }

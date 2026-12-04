@@ -29,6 +29,10 @@
 //! A locked note, or one in a locked folder, is refused before its file is touched
 //! (`assertNoteWritable`, [`Locks::refuse_note`]).
 //!
+//! A journal day's id goes through the day's own delete ([`NotesService::delete_day`]), as
+//! Electron's `journal:deleteEntry` takes a day (`ipc/journal-handlers.ts:139-168`): its record
+//! is a `journal` item, so a note tombstone names nothing to delete for it.
+//!
 //! Not here yet: the date reminders Electron clears (Step 21).
 
 use std::io::{self, ErrorKind};
@@ -56,6 +60,16 @@ impl NotesService {
         note_id: &str,
         permanent: bool,
     ) -> Result<(), NotesError> {
+        let writer = self.tier.device().notes_writer(&open.vault)?;
+        if let Some(date) = writer.journal_date(note_id)? {
+            // Only the live day of that id: a deleted one's date may hold another file.
+            let journal = self.tier.device().journal(&open.vault)?;
+            let live = journal.stamp(&date)?.is_some_and(|day| day.id == note_id);
+            return match live && self.delete_day(open, &date, permanent)? {
+                true => Ok(()),
+                false => Err(NotesError::NotFound(note_id.to_owned())),
+            };
+        }
         self.order
             .run(note_id, |_| self.delete_now(open, note_id, permanent))
     }
@@ -68,7 +82,7 @@ impl NotesService {
     ) -> Result<(), NotesError> {
         let rows = self.tier.rows();
         let session = rows.session_for(&open.vault)?;
-        let writer = open.vault.notes_writer(self.store.clone())?;
+        let writer = self.tier.device().notes_writer(&open.vault)?;
         let mut lane = rows.lane_of(session)?;
         let Some(row) = lane.files().by_id(note_id)? else {
             return Err(NotesError::NotFound(note_id.to_owned()));

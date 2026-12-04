@@ -607,6 +607,11 @@
       "duplicate": "שכפול",
       "insertTemplate": "הוספת תבנית…",
       "moveTo": "העברה אל…",
+      "moveToJournalDay": "העברה ליום ביומן…",
+      "cancelItem": "ביטול פריט",
+      "restoreItem": "שחזור פריט",
+      "canceledItem": "בוטל",
+      "movedAsCopy": "הבלוק השתנה בזמן ההעברה, ולכן הוא נמצא עכשיו בשני המקומות.",
       "delete": "מחיקה",
       "comment": "הוספת הערה",
       "moveDialog": {
@@ -615,6 +620,17 @@
         "noResults": "אין פתקים תואמים",
         "failed": "העברת הבלוק נכשלה",
         "targetNotTaken": "הפתק הזה גדול מדי או מכיל טקסט שהאפליקציה לא יכולה לקלוט, ולכן הבלוקים נשארו במקומם."
+      },
+      "moveToJournal": {
+        "title": "העברה ליום ביומן",
+        "today": "היום",
+        "tomorrow": "מחר",
+        "nextWeek": "בשבוע הבא",
+        "calendarLabel": "בחירת יום",
+        "confirm": "העברה",
+        "alreadyHere": "הבלוק כבר נמצא ביום הזה.",
+        "moved": "הועבר אל {day}",
+        "failed": "העברת הבלוק נכשלה"
       }
     },
     "attachmentPicker": {
@@ -896,6 +912,8 @@
     "namePlaceholder": "שם המאפיין",
     "nameAria": "שם המאפיין",
     "typeSection": "סוג",
+    "existingSection": "מאפיינים קיימים",
+    "existingUsage": "{type} · על {count, plural, one {פתק אחד} other {# פתקים}}",
     "empty": "ריק",
     "dragAria": "גרירה לשינוי מיקום המאפיין",
     "editName": "עריכת שם המאפיין",
@@ -1116,7 +1134,9 @@
     },
     "toast": {
       "createFailed": "יצירת התבנית נכשלה",
-      "saveFailed": "שמירת התבנית נכשלה"
+      "saveFailed": "שמירת התבנית נכשלה",
+      "duplicateFailed": "שכפול התבנית נכשל",
+      "deleteFailed": "מחיקת התבנית נכשלה"
     }
   },
   "reminders": {
@@ -1207,7 +1227,8 @@
       "cancel": "ביטול",
       "namePlaceholder": "days_until_due",
       "expressionPlaceholder": "dateDiff(due_date, today(), \"days\")",
-      "usingNoteTitle": "שימוש בפתק: \"{title}\""
+      "usingNoteTitle": "שימוש בפתק: \"{title}\"",
+      "functionHelp": "פונקציות נוסחה"
     },
     "componentsFolderViewGroupBySelector": {
       "clearGrouping": "ניקוי הקיבוץ",
@@ -1519,6 +1540,15 @@
     "categoryNamePlaceholder": "שם הקטגוריה",
     "tagNamePlaceholder": "שם התגית",
     "uncategorized": "ללא קטגוריה",
+    "view": {
+      "label": "תצוגת תגיות",
+      "categories": "קטגוריות",
+      "az": "א–ת"
+    },
+    "azList": {
+      "heading": "כל התגיות",
+      "empty": "עדיין אין תגיות"
+    },
     "search": {
       "placeholder": "חיפוש קטגוריות ותגיות",
       "empty": "לא נמצאו קטגוריות או תגיות שתואמות לחיפוש"

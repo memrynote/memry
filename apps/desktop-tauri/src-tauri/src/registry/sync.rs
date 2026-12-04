@@ -9,6 +9,7 @@ macro_rules! sync {
             crate::commands::sync::sync_get_quarantined_items::<Wry>,
             crate::commands::sync::sync_get_queue_size::<Wry>,
             crate::commands::sync::sync_get_status::<Wry>,
+            crate::commands::sync::sync_get_storage_breakdown::<Wry>,
             crate::commands::sync::sync_get_synced_settings::<Wry>,
             crate::commands::sync::sync_get_unsent_notes::<Wry>,
             crate::commands::sync::sync_pause::<Wry>,
@@ -23,6 +24,7 @@ macro_rules! sync {
             crate::events::SyncAttachmentUploadFailedEvent,
             crate::events::SyncCertificatePinFailedEvent,
             crate::events::SyncClockSkewWarningEvent,
+            crate::events::SyncDownloadProgressEvent,
             crate::events::SyncInitialSyncProgressEvent,
             crate::events::SyncItemCorruptEvent,
             crate::events::SyncItemRecoveredEvent,
@@ -30,6 +32,7 @@ macro_rules! sync {
             crate::events::SyncQueueClearedEvent,
             crate::events::SyncSecurityWarningEvent,
             crate::events::SyncStatusChangedEvent,
+            crate::events::SyncUploadProgressEvent,
         ] $($chain)*)
     };
 }

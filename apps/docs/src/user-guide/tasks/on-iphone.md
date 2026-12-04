@@ -83,7 +83,7 @@ iOS limits how many notifications an app may schedule, so the phone keeps the ne
 
 ## Tasks in notes
 
-A task line in a note has a working circle, and its title opens the task. Ticking it completes the task everywhere, and the line updates in every note that holds it. Touch and hold a checklist item to **Convert to task**; the task goes into the note's project, or your default project, or the Inbox. Indent a checklist item under a task line first to make it a subtask.
+A task line in a note has a working circle, and its title opens the task. Ticking it completes the task everywhere, and the line updates in every note that holds it. Touch and hold a checklist item (or open its block actions or keyboard toolbar `...` menu) to **Convert to task**, **Cancel item** without deleting it, or **Move to journal day…** using the calendar picker. A canceled item stays in the checklist with a crossed box and struck-through text, is skipped by task conversion, and can be restored by tapping its box or choosing **Restore item**. Task lines can also be moved to another day's journal from their context menu. Indent a checklist item under a task line first to make it a subtask.
 
 Notes list their linked tasks under **Linked Tasks**, and search shows matching tasks in their own section.
 

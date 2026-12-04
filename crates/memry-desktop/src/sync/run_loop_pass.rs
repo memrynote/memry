@@ -12,6 +12,7 @@ use memry_core::sync::state::SyncState;
 use tokio::sync::{oneshot, watch};
 use tokio::time::Instant;
 
+use super::too_large::TooLargeNotes;
 use super::{Loop, blocking, now_ms};
 use crate::sync::backend::{SyncBackend, SyncPasses};
 use crate::sync::error_category::SyncErrorCategory;
@@ -186,10 +187,16 @@ async fn follow_pause(driver: &dyn SyncPasses, mut pause: watch::Receiver<bool>)
 }
 
 impl Loop {
-    /// What a driver this loop opens hears: the shell's events and the conflict telemetry.
+    /// What a driver this loop opens hears: the shell's events, the notes too large to push and
+    /// the conflict telemetry.
     pub(super) fn observers(&self) -> Vec<Arc<dyn ApplyObserver>> {
-        let mut observers: Vec<Arc<dyn ApplyObserver>> =
-            vec![Arc::new(EventObserver(Arc::clone(&self.on_event)))];
+        let mut observers: Vec<Arc<dyn ApplyObserver>> = vec![
+            Arc::new(EventObserver(Arc::clone(&self.on_event))),
+            Arc::new(TooLargeNotes {
+                db: self.db.clone(),
+                commands: self.commands.clone(),
+            }),
+        ];
         if let Some(telemetry) = &self.telemetry {
             observers.push(Arc::new(ConflictTelemetry(Arc::clone(telemetry))));
         }

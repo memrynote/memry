@@ -30,7 +30,8 @@ pub fn local_now() -> LocalDateTime {
     LocalDateTime::from_ms(local.and_utc().timestamp_millis())
 }
 
-/// One renderer event of a committed task write, as `publisher.ts` sends it.
+/// One event of a committed task write, as the domain publishes it. The shell sends each one's
+/// renderer event as `publisher.ts` does, and a write with any event asks sync for a push.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TaskEvent {
     /// `tasks:created`.
@@ -51,6 +52,8 @@ pub enum TaskEvent {
     ProjectUpdated(String),
     /// `tasks:project-deleted`.
     ProjectDeleted(String),
+    /// `taskReordered`: no renderer event, but the reordered row is queued for sync.
+    Reordered(String),
 }
 
 /// A task command's answer and the events the shell sends for it, in Electron's order. A

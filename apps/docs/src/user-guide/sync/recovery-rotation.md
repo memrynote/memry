@@ -6,10 +6,7 @@ What the recovery phrase is for, where to find it, and what to do if it or a dev
 
 ## Recovery Phrase
 
-A list of words generated at vault creation. It's the **only way** to decrypt your data if you:
-
-- Forget your passphrase
-- Lose every device that has the vault key sealed for it
+A list of 24 words generated when you create your account. Your encryption key derives from the phrase alone. There is no password. You sign in with an email code, and each device holds its own copy of the key. The phrase is the **only way** to decrypt your data if you lose every device that holds the key.
 
 memrynote **never stores** the recovery phrase in the cloud. It exists only where you save it.
 
@@ -23,25 +20,21 @@ Pick at least one of:
 
 **Don't** screenshot it on a synced phone, email it to yourself, or paste it in a sticky note app — those defeat the purpose.
 
-## Re-Displaying the Recovery Phrase
+## The Phrase Is Shown Once
 
-You can re-show the recovery phrase from [Settings → Account → Security](/user-guide/settings#account):
+memrynote shows the phrase once, during account setup, on the screen "Save your recovery phrase". It cannot show the phrase again later. If the phrase cannot be loaded during setup, the screen "Couldn't load your recovery phrase" says: "Your recovery phrase is shown only once during setup and can't be retrieved later. Start over to generate a new one."
 
-1. Click **Recovery Key**
-2. Confirm your passphrase
-3. The phrase displays. You can copy it (briefly to clipboard) or write it down.
-
-The display screen has a 60-second auto-clear so you don't accidentally leave it visible.
+**Copy** puts the phrase on the clipboard and clears it after 30 seconds, or when you leave the phrase screen, unless you copied something else in the meantime. **Download** saves `memrynote-recovery-phrase.txt`.
 
 ## Restoring with Recovery
 
 If you lose every device:
 
-1. Install memrynote on a fresh device
-2. Choose **Restore from recovery phrase** during setup
-3. Enter the words in order
-4. Set a new passphrase (the recovery phrase + new passphrase regenerates the wrapping key)
-5. The device pulls and decrypts your vault
+1. Install memrynote on a fresh device.
+2. Choose **Sign in** and enter the code from your email.
+3. On **Link this device**, choose **Recovery phrase**.
+4. On **Enter your recovery phrase**, enter the 24 words in order, then choose **Restore access**.
+5. The device derives your key from the phrase, then pulls and decrypts your vault.
 
 The recovered device is treated as a new linked device.
 
@@ -105,17 +98,6 @@ re-encrypts your synced data under a new key. A leaked recovery phrase stays val
 account, and revoking a device or logging out everywhere does not change any key. Anyone who has
 the phrase and can sign in to your account can decrypt your synced data, so keep both the phrase
 and your email account secure.
-
-## Recovery Phrase vs Passphrase
-
-|                      | Recovery phrase             | Passphrase        |
-| -------------------- | --------------------------- | ----------------- |
-| What it does         | Re-derives the wrapping key | Daily sign-in     |
-| When you use it      | After losing access         | Every sign-in     |
-| How often it changes | Almost never                | Whenever you want |
-| Where it lives       | Off-device, manual          | In your head      |
-
-Changing your passphrase doesn't invalidate the recovery phrase or the vault key — it only re-encrypts the wrapping key against the new passphrase.
 
 ## See Also
 

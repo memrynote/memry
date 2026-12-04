@@ -10,9 +10,11 @@ import {
   useRef
 } from 'react'
 import { useToday } from '@/hooks/use-today'
-import { resolveProjectReorderTarget } from '@/components/sidebar/sidebar-drag-types'
+import {
+  commitProjectReorder,
+  resolveProjectReorderTarget
+} from '@/components/sidebar/sidebar-drag-types'
 import type { DragEndEvent } from '@dnd-kit/core'
-import { arrayMove } from '@dnd-kit/sortable'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { APP_QUERY_DEFAULT_OPTIONS } from '@/lib/query-client-options'
 import { VaultScopeProvider } from '@/contexts/vault-scope'
@@ -35,7 +37,7 @@ import { Toaster } from '@/components/ui/sonner'
 import { DragProvider, type DragState } from '@/contexts/drag-context'
 import { DroppedPriorityProvider } from '@/contexts/dropped-priority-context'
 import { AIInlineProvider } from '@/contexts/ai-inline-context'
-import { AISettingsProvider, useAISettingsContext } from '@/contexts/ai-settings-context'
+import { AISettingsProvider } from '@/contexts/ai-settings-context'
 import { DayPanelProvider } from '@/contexts/day-panel-context'
 import { CalendarViewProvider } from '@/contexts/calendar-view-context'
 import { SidebarDrillDownProvider } from '@/contexts/sidebar-drill-down'
@@ -47,9 +49,10 @@ import { ThemeProvider } from 'next-themes'
 import { useAltMenuToggle } from '@/lib/alt-menu'
 import { useNativeEditMenu } from '@/lib/native-edit-menu'
 import { useWindowChromeSync } from '@/lib/window-chrome'
+import { whenIdle } from '@/lib/idle-callback'
 
 // Tab System imports
-import { TabProvider, useActiveTab, useTabs, type TabType } from '@/contexts/tabs'
+import { SavedSettingsTabProvider, useActiveTab, useTabs, type TabType } from '@/contexts/tabs'
 import { TabsCommandBridge } from '@/contexts/tabs/tabs-command-bridge'
 import {
   AppCommandOwners,
@@ -94,6 +97,7 @@ import { useCloseTabsOnEntityDelete } from '@/hooks/use-close-tabs-on-entity-del
 import { useFlushOnQuit } from '@/hooks/use-flush-on-quit'
 import { useStickyOpenTarget } from '@/hooks/use-sticky-open-target'
 import { tasksService, queueTaskReorder } from '@/services/tasks-service'
+import { onInboxOpenItem } from '@/services/inbox-service'
 import { IncidentReportProvider } from '@/components/diagnostics/incident-report-provider'
 import { VaultSwitchingScreen } from '@/components/vault-switching-screen'
 import { useFirstRunWizardActive } from '@/components/onboarding-wizard/first-run-store'
@@ -118,10 +122,6 @@ import { getStartupTheme, THEME_STORAGE_KEY } from '@/lib/startup-theme'
 import { useTaskWorkspaceData, useTaskWorkspaceMutations } from '@/features/tasks/use-task-queries'
 import { useTaskUiStore } from '@/features/tasks/use-task-ui-store'
 import { getTaskWorkspaceCounts } from '@/lib/task-utils'
-import { useAgentMcpCurrentNoteResponder } from '@/agent-mcp/current-note-handler'
-import { useAgentMcpInsertAtCursorResponder } from '@/agent-mcp/insert-at-cursor-handler'
-import { useAgentMcpDesktopApiResponder } from '@/agent-mcp/desktop-api-handler'
-import { useAgentMcpCanvasWriteResponder } from '@/agent-mcp/canvas-write-handler'
 import { AgentFeatureProvider } from '@/agent-chat/agent-feature-provider'
 import { AgentTabTitleSync } from '@/agent-chat/agent-tab-title-sync'
 import { CanvasTabTitleSync } from '@/components/tabs/canvas-tab-title-sync'
@@ -245,25 +245,12 @@ const AppContent = (): React.JSX.Element => {
         (error: unknown) => log.warn('Commands palette preload failed', error)
       )
     }
-    // jsdom has no requestIdleCallback; Chromium always does.
-    if (typeof window.requestIdleCallback !== 'function') {
-      const timer = setTimeout(mountPalette, 0)
-      return () => clearTimeout(timer)
-    }
-    const handle = window.requestIdleCallback(mountPalette, {
-      timeout: COMMAND_PALETTE_IDLE_TIMEOUT_MS
-    })
-    return () => window.cancelIdleCallback(handle)
+    return whenIdle(mountPalette, { timeout: COMMAND_PALETTE_IDLE_TIMEOUT_MS })
   }, [])
 
   // Fire `page_viewed` whenever the active tab type changes. Only ever surface enums,
   // never tab titles, file paths, or note IDs.
   const activeTab = useActiveTab()
-  const { enabled: aiEnabled } = useAISettingsContext()
-  useAgentMcpCurrentNoteResponder({ enabled: aiEnabled })
-  useAgentMcpInsertAtCursorResponder({ enabled: aiEnabled })
-  useAgentMcpDesktopApiResponder({ enabled: aiEnabled })
-  useAgentMcpCanvasWriteResponder({ enabled: aiEnabled })
   useRecordRecentlyOpened()
   const lastTrackedTabTypeRef = useRef<TabType | null>(null)
   useEffect(() => {
@@ -385,7 +372,7 @@ const AppContent = (): React.JSX.Element => {
   useEffect(() => onOpenSettingsRequested(openSettings), [openSettings])
 
   useEffect(() => {
-    return window.api.onInboxOpenItem((itemId) => {
+    return onInboxOpenItem((itemId) => {
       if (isVaultSwitchPending()) return
       openTab({
         type: 'inbox',
@@ -551,13 +538,11 @@ function VaultWorkspace({ vaultPath }: { vaultPath: string }): React.JSX.Element
         projectIds: projects.map((p) => p.id)
       })
       if (projectReorder) {
-        setProjects((prev) => {
-          const reorderedProjects = arrayMove(prev, projectReorder.from, projectReorder.to)
-          void tasksService.reorderProjects(
-            reorderedProjects.map((project) => project.id),
-            reorderedProjects.map((_, index) => index)
-          )
-          return reorderedProjects
+        void commitProjectReorder({
+          projects,
+          target: projectReorder,
+          setProjects,
+          persist: tasksService.reorderProjects
         })
         return
       }
@@ -590,7 +575,7 @@ function VaultWorkspace({ vaultPath }: { vaultPath: string }): React.JSX.Element
               <AISettingsProvider>
                 <AIInlineProvider>
                   <HintModeProvider>
-                    <TabProvider>
+                    <SavedSettingsTabProvider>
                       <AgentFeatureProvider>
                         <TabPersistenceManager vaultPath={vaultPath}>
                           <SettingsModalProvider>
@@ -623,7 +608,7 @@ function VaultWorkspace({ vaultPath }: { vaultPath: string }): React.JSX.Element
                           </SettingsModalProvider>
                         </TabPersistenceManager>
                       </AgentFeatureProvider>
-                    </TabProvider>
+                    </SavedSettingsTabProvider>
                   </HintModeProvider>
                 </AIInlineProvider>
               </AISettingsProvider>

@@ -1,7 +1,8 @@
 // The record page of the e2e build (#3541): `useVoiceCapture` records, `prepareVoiceMemoAudio`
 // makes the WAV the app stores, and `inboxService.transcribeAudio` (`inbox_transcribe_audio`)
-// transcribes it, as the voice recorder and dictation do. The page shows the WAV's header and
-// the transcript. It records the microphone, or the fake one `__memryFakeMic` installs:
+// transcribes it, as the voice recorder and dictation do; `inboxService.captureVoice`
+// (`inbox_capture_voice`) stores it as an inbox voice memo, as the voice recorder does. The page
+// shows the WAV's header, the transcript and the captured item's id. It records the microphone, or the fake one `__memryFakeMic` installs:
 // voice-capture.e2e.ts plays a committed WAV through it, so a spec never opens a real microphone.
 import { useState } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -83,6 +84,7 @@ function RecordPage(): React.JSX.Element {
   const [memo, setMemo] = useState<PreparedVoiceMemo | null>(null)
   const [failure, setFailure] = useState<string | null>(null)
   const [transcript, setTranscript] = useState<string | null>(null)
+  const [itemId, setItemId] = useState<string | null>(null)
 
   const capture = useVoiceCapture({
     onComplete: (audio) => {
@@ -98,6 +100,15 @@ function RecordPage(): React.JSX.Element {
       .catch((cause: unknown) => ({ success: false, text: '', error: JSON.stringify(cause) }))
     if (result.success) setTranscript(result.text)
     else setFailure(`transcription: ${result.error ?? 'no reason'}`)
+  }
+
+  const captureToInbox = async (): Promise<void> => {
+    if (!memo) return
+    const result = await inboxService
+      .captureVoice({ data: memo.data, format: memo.format, duration: memo.duration })
+      .catch((cause: unknown) => ({ success: false, item: null, error: JSON.stringify(cause) }))
+    if (result.success && result.item) setItemId(result.item.id)
+    else setFailure(`capture: ${result.error ?? 'no reason'}`)
   }
 
   return (
@@ -117,8 +128,17 @@ function RecordPage(): React.JSX.Element {
       >
         Transcribe
       </button>
+      <button
+        type="button"
+        data-testid="record-capture"
+        disabled={!memo}
+        onClick={() => void captureToInbox()}
+      >
+        Capture
+      </button>
       {memo && <pre data-testid="record-wav">{JSON.stringify(summarize(memo))}</pre>}
       {transcript !== null && <p data-testid="record-transcript">{transcript}</p>}
+      {itemId !== null && <p data-testid="record-item">{itemId}</p>}
       {failure && <p data-testid="record-error">{failure}</p>}
     </main>
   )

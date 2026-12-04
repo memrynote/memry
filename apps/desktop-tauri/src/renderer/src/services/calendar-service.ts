@@ -14,9 +14,12 @@ import type {
   CalendarSourceListResponse,
   CalendarSourceMutationResponse,
   CalendarSourceRecord,
+  CheckProviderWriterCompatInput,
   CreateCalendarEventInput,
+  DiscoverProviderCalendarsInput,
   GetCalendarRangeInput,
   IcsCalendarMutationResponse,
+  IcsCalendarSourceRequest,
   ListCalendarEventsInput,
   ListCalendarSourcesInput,
   ListGoogleCalendarsInput,
@@ -27,20 +30,27 @@ import type {
   RetryCalendarSourceSyncResponse,
   SetDefaultGoogleCalendarInput,
   SetDefaultGoogleCalendarResponse,
+  SubscribeIcsCalendarInput,
   UpdateCalendarSourceSelectionInput,
   UpdateCalendarEventInput
 } from '@memry/rpc/calendar'
-import type {
-  CalendarLinkedNotesResponse,
-  GetExternalEventResponse,
-  CalendarEventSearchResponse,
-  GetExternalEventInput,
-  ListLinkedNotesInput
+import {
+  ICS_CALENDAR_PROVIDER,
+  type CalendarLinkedNotesResponse,
+  type CalendarWriterCompatResponse,
+  type DiscoverProviderCalendarsResponse,
+  type GetExternalEventResponse,
+  type CalendarEventSearchResponse,
+  type GetExternalEventInput,
+  type ListLinkedNotesInput
 } from '@memry/contracts/calendar-api'
-import { commands, events } from '../../../generated/bindings'
+import { commands, events, type IcsMutationView } from '../../../generated/bindings'
 import { extractErrorMessage } from '../lib/ipc-error'
+import { createLogger } from '../lib/logger'
 import { subscribeToEvent } from './tauri-event'
 import { createWindowApiForwarder } from './window-api-forwarder'
+
+const log = createLogger('CalendarService')
 
 export type {
   CalendarChangedEvent,
@@ -97,6 +107,33 @@ async function answered<T extends { success: boolean }>(
  */
 // oxlint-disable typescript/no-unsafe-type-assertion -- see above: the commands send the contract shapes
 
+/**
+ * The ICS commands answer the source's id; Electron's handlers sent the row, whose title the
+ * subscribe confirmation shows. The list holds no archived source, so an unsubscribe answers null.
+ */
+async function icsAnswer({
+  sourceId,
+  ...answer
+}: IcsMutationView): Promise<IcsCalendarMutationResponse> {
+  let source: CalendarSourceRecord | null = null
+  if (sourceId) {
+    try {
+      const { sources } = await commands.calendarListSources({ provider: ICS_CALENDAR_PROVIDER })
+      source = (sources.find((row) => row.id === sourceId) ?? null) as CalendarSourceRecord | null
+    } catch (error) {
+      // The feed action itself is done; only its echo of the row is missing.
+      log.warn('calendar feed source lookup failed', extractErrorMessage(error))
+    }
+  }
+  return { ...answer, source } as IcsCalendarMutationResponse
+}
+
+const icsRefused = (error: string): IcsCalendarMutationResponse => ({
+  success: false,
+  source: null,
+  error
+})
+
 /** The native calendar methods served from Rust commands (`commands/calendar.rs`, #3546 29b). */
 const ported = {
   getRange: async (input: GetCalendarRangeInput): Promise<CalendarRangeResponse> =>
@@ -151,6 +188,71 @@ const ported = {
       async () =>
         (await commands.calendarUpdateSourceSelection(input)) as CalendarSourceMutationResponse,
       (error) => ({ success: false, source: null, error })
+    ),
+
+  /*
+   * A provider command that throws rejects, and every caller shows the error (the forms through
+   * `extractErrorMessage`, the panels through the mutation's error). Electron's `withDb` answered
+   * `{ success: false, error }` with no `status`, which this contract's type cannot carry.
+   */
+  connectProvider: async (
+    input: CalendarProviderRequest
+  ): Promise<CalendarProviderMutationResponse> =>
+    (await commands.calendarConnectProvider(input)) as CalendarProviderMutationResponse,
+
+  disconnectProvider: async (
+    input: CalendarProviderRequest
+  ): Promise<CalendarProviderMutationResponse> =>
+    (await commands.calendarDisconnectProvider(input)) as CalendarProviderMutationResponse,
+
+  refreshProvider: async (
+    input: CalendarProviderRequest
+  ): Promise<CalendarProviderMutationResponse> =>
+    (await commands.calendarRefreshProvider(input)) as CalendarProviderMutationResponse,
+
+  discoverProviderCalendars: async (
+    input: DiscoverProviderCalendarsInput
+  ): Promise<DiscoverProviderCalendarsResponse> =>
+    (await commands.calendarDiscoverProviderCalendars(input)) as DiscoverProviderCalendarsResponse,
+
+  checkProviderWriterCompat: (
+    input: CheckProviderWriterCompatInput
+  ): Promise<CalendarWriterCompatResponse> => commands.calendarCheckProviderWriterCompat(input),
+
+  retrySourceSync: (
+    input: RetryCalendarSourceSyncInput
+  ): Promise<RetryCalendarSourceSyncResponse> =>
+    answered(
+      async () =>
+        (await commands.calendarRetrySourceSync({
+          sourceId: input.sourceId
+        })) as RetryCalendarSourceSyncResponse,
+      (error) => ({ success: false, source: null, error })
+    ),
+
+  /** Google's settings rows: a source of any other provider is refused, as its handler did. */
+  retryGoogleCalendarSourceSync: (
+    input: RetryCalendarSourceSyncInput
+  ): Promise<RetryCalendarSourceSyncResponse> =>
+    answered(
+      async () =>
+        (await commands.calendarRetrySourceSync({
+          sourceId: input.sourceId,
+          googleOnly: true
+        })) as RetryCalendarSourceSyncResponse,
+      (error) => ({ success: false, source: null, error })
+    ),
+
+  subscribeIcsCalendar: (input: SubscribeIcsCalendarInput): Promise<IcsCalendarMutationResponse> =>
+    answered(async () => icsAnswer(await commands.calendarSubscribeIcs(input)), icsRefused),
+
+  refreshIcsCalendar: (input: IcsCalendarSourceRequest): Promise<IcsCalendarMutationResponse> =>
+    answered(async () => icsAnswer(await commands.calendarRefreshIcs(input)), icsRefused),
+
+  unsubscribeIcsCalendar: (input: IcsCalendarSourceRequest): Promise<IcsCalendarMutationResponse> =>
+    answered(
+      async () => icsAnswer({ ...(await commands.calendarUnsubscribeIcs(input)), sourceId: null }),
+      icsRefused
     )
 } satisfies Partial<CalendarClientAPI>
 

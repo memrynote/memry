@@ -127,7 +127,7 @@ manifest's `snapshot.revision` (§8.4.3), before trusting the bytes** (`packages
 
 **Normative: a server from step 05 (#5228) on produces `crdt_update = 2`.**
 The writer packs the kinds `PACKED_KINDS` names
-(`apps/sync-server/src/services/pack-compaction.ts:100`): `crdt_snapshot`,
+(`apps/sync-server/src/services/pack-compaction.ts:105`): `crdt_snapshot`,
 `record` from step 04 (#5227, #5253) on, and `crdt_update` from step 05 on,
 whose entries follow §8.4.3
 (`apps/sync-server/src/services/pack-update-selection.ts`). An older server
@@ -144,7 +144,7 @@ as it would for a pack it could not verify (§8.0).
 ### 8.4.2 Record entries
 
 **Normative.** A record entry is one `POST /sync/pull` item, split three ways
-(`RecordPackEntryMetaSchema`, `packages/contracts/src/sync-api.ts:865-869`):
+(`RecordPackEntryMetaSchema`, `packages/contracts/src/sync-api.ts:868-872`):
 
 | Pull item field                                                                   | Where the entry carries it                  |
 | --------------------------------------------------------------------------------- | ------------------------------------------- |
@@ -155,27 +155,27 @@ as it would for a pack it could not verify (§8.0).
 | the row's `server_cursor`                                                         | `sortKey` (§8.4)                            |
 
 `RecordPackEntryMetaSchema` is `RecordPullItemResponseSchema` without `id`,
-`type` and `blob` (`packages/contracts/src/sync-api.ts:851-869`), so a field
+`type` and `blob` (`packages/contracts/src/sync-api.ts:854-872`), so a field
 added to the pull item reaches the entry with no second list to update. A writer
 fills the meta from the same columns `POST /sync/pull` answers from
-(`pullItemFromColumns`, `apps/sync-server/src/services/sync.ts:433-441`):
+(`pullItemFromColumns`, `apps/sync-server/src/services/sync.ts:443-451`):
 `deletedAt` and `clock` are present exactly when the pull item has them.
 
 - **Cursor.** The entry's `sortKey` is the row's `server_cursor`, the cursor
   the manifest reconcile compares (§8.10, **Closing checks**). It identifies
   one write: every accepted push reserves a fresh cursor in the batch that
-  commits the row (`apps/sync-server/src/services/sync.ts:881`), and the
+  commits the row (`apps/sync-server/src/services/sync.ts:891`), and the
   cursor is unique per user and only grows
   (`apps/sync-server/src/services/cursor.ts:1-13`). `sync_items.version` does
   not: a push reads the row, writes `version + 1`, and upserts with no
-  compare-and-swap (`apps/sync-server/src/services/sync.ts:748`, `:817`,
-  `:911`), so two concurrent pushes can commit the same version with different
+  compare-and-swap (`apps/sync-server/src/services/sync.ts:758`, `:827`,
+  `:921`), so two concurrent pushes can commit the same version with different
   content (`apps/sync-server/src/services/sync.test.ts:2711`). Meta carries no
   `version`.
 
 - **Payload.** The payload is the R2 object byte for byte: the four blob fields
   as sorted-key JSON (chapter 05 §5.9 A,
-  `apps/sync-server/src/services/sync.ts:354-361`). A reader parses it as JSON
+  `apps/sync-server/src/services/sync.ts:364-372`). A reader parses it as JSON
   and validates it with `EncryptedItemPayloadSchema`
   (`packages/contracts/src/sync-api.ts:389-394`) as the item's `blob`.
 - **Identity.** A reader splits `idBytes` at the **first** `:`. No record type
@@ -184,11 +184,11 @@ fills the meta from the same columns `POST /sync/pull` answers from
   `folder_config` id is a folder path (chapter 05 §5.12.1).
 - **Key.** `keyBytes` is the row's `sync_items.blob_key`, the key
   `POST /sync/pull` reads the payload from
-  (`apps/sync-server/src/services/sync.ts:490`). It is provenance; the
+  (`apps/sync-server/src/services/sync.ts:500`). It is provenance; the
   reader's fallback is `POST /sync/pull`, never a GET of that key.
 - **Rebuild and validate.** `{...meta, id, type, blob}` MUST validate as
   `RecordPullItemResponseSchema`
-  (`packages/contracts/src/sync-api.ts:851-856`). The reader then treats it as
+  (`packages/contracts/src/sync-api.ts:854-859`). The reader then treats it as
   a pull item in every respect: signature verification against the signer's
   key, `cryptoVersion` (chapter 00 §0.2.1), the delete-wins and clock rules of
   chapter 05 §5.8 and chapter 06. Coming from a pack gives an entry no
@@ -225,7 +225,7 @@ fills the meta from the same columns `POST /sync/pull` answers from
 - **No payload, no entry.** A purged tombstone (chapter 05 §5.12.3) and a row
   whose payload is lost (§5.12.4) have no payload bytes. A writer MUST NOT emit
   them as record entries; `POST /sync/pull` keeps them out of `items` for the
-  same reason (`packages/contracts/src/sync-api.ts:916-926`). The writer
+  same reason (`packages/contracts/src/sync-api.ts:952-961`). The writer
   omits them, and the record range still spans them: the cursor-exact
   reconcile delivers a live one (§8.10).
 - **Index entry size.** A writer MUST NOT emit an index entry larger than
@@ -242,7 +242,7 @@ reader (`packages/contracts/src/__tests__/pack-container.test.ts`).
 
 **Normative.** An update entry is one `crdt_updates` row, as
 `GET /sync/crdt/updates` returns it (chapter 07 §7.11), split the same way
-(`CrdtUpdatePackEntryMetaSchema`, `packages/contracts/src/sync-api.ts:876-880`):
+(`CrdtUpdatePackEntryMetaSchema`, `packages/contracts/src/sync-api.ts:879-883`):
 
 | Field                                        | Where the entry carries it                                                 |
 | -------------------------------------------- | -------------------------------------------------------------------------- |
@@ -276,7 +276,7 @@ reader (`packages/contracts/src/__tests__/pack-container.test.ts`).
   existing number or a lower one: without a claim the union's current maximum
   (`apps/sync-server/src/services/crdt-snapshot-write.ts:277-285`, `:389`), with
   a claim its covered watermark, the highest update the claim covers
-  (`:163-171`, `:352-357`, `:387-388`). A claimed watermark starts at the
+  (`:163-171`, `:355-358`, `:387-388`). A claimed watermark starts at the
   existing snapshot row or 0 and never reads the floor (`:329`, `:357`), so
   after a purge a claimed snapshot can number below the floor (#5248). So a
   document's updates above any baseline are numbered `baseline + 1`,
@@ -337,10 +337,10 @@ reader (`packages/contracts/src/__tests__/pack-container.test.ts`).
   reset, compaction never packs the other documents of a dropped pack again.
   Keying that drop on update rows alone is not enough: a snapshot that claims
   the packed updates prunes their rows (#2299), and the packs still hold them
-  (`apps/sync-server/src/services/document-body-purge.ts:100-104`). The purge
+  (`apps/sync-server/src/services/document-body-purge.ts:111-116`). The purge
   does this in the D1 batch that deletes the body rows, so the removal and the
   delete commit together
-  (`apps/sync-server/src/services/document-body-purge.ts:95-185`). A
+  (`apps/sync-server/src/services/document-body-purge.ts:102-212`). A
   compaction run that selected the rows before the purge fails its
   commit-time recheck (`updatesCurrent`,
   `apps/sync-server/src/services/pack-update-selection.ts`). The drop shipped
@@ -528,21 +528,21 @@ still spans it: a lost payload (`blob_missing_at` set, or a 404 when the
 writer reads it, chapter 05 §5.12.4), an index entry above
 `PACK_MAX_INDEX_ENTRY_BYTES` (§8.4.2), a corrupt clock, a missing signer, or
 any meta it cannot build. An omitted live row is in the manifest at its
-current `server_cursor` (`apps/sync-server/src/services/sync.ts:1230-1232`),
+current `server_cursor` (`apps/sync-server/src/services/sync.ts:1240-1242`),
 which no entry the reader holds carries, so the reconcile pulls it, and `POST /sync/pull` serves it or reports it in
 `blobMissing`. An omitted tombstone, and a purged-tombstone marker (chapter 05
 §5.12.3), is not needed: the manifest omits the item, so the reconcile drops
 any older packed live entry of it, and `POST /sync/pull` answers a tombstone
 whose payload is lost as a purged tombstone
-(`apps/sync-server/src/services/sync.ts:480-486`).
+(`apps/sync-server/src/services/sync.ts:506-512`).
 
 **A lost body row.** Only a `crdt_snapshot` row can lose its payload:
 `crdt_updates` keeps its bytes in D1 (`update_data`,
 `apps/sync-server/src/services/crdt.ts:143`). A writer counts a 404 on a
 snapshot object as lost only while the row still points at the key it read,
 re-reading the row as `markSyncItemBlobMissing`
-(`apps/sync-server/src/services/sync.ts:1590-1611`) and `getSnapshot`
-(`apps/sync-server/src/services/crdt.ts:478-490`) do. A row that moved or is
+(`apps/sync-server/src/services/sync.ts:1600-1620`) and `getSnapshot`
+(`apps/sync-server/src/services/crdt.ts:524-536`) do. A row that moved or is
 gone is not needed at that cursor; its replacement sits at a higher cursor. A
 lost body row is needed and cannot be packed, so it ends the range (below).
 The CRDT routes have no `blobMissing`. A reader meets the row in the feed as a
@@ -604,12 +604,13 @@ name the vault, leaves the listing byte for byte as before.
   `PACK_BACKFILL_QUEUE` producer bindings, in each `[env.*]` section of
   `wrangler.toml` (`apps/sync-server/wrangler.toml:124`, `:135`, `:184`,
   `:195`), and deploy, and the push nudge and the cron backfill enqueue
-  nothing (`apps/sync-server/src/services/pack-queue.ts:49`,
+  nothing (`apps/sync-server/src/services/pack-queue.ts:49`; the cron passes
+  `PACK_BACKFILL_QUEUE`, `apps/sync-server/src/index.ts:273`, and
   `apps/sync-server/src/services/pack-backfill.ts:219-221`). The consumers
   stay bound, so messages already queued still run. Removing `PACK_QUEUE`
   also drops the delayed purge retry of §8.13, which rides it
   (`apps/sync-server/src/routes/sync.ts:589`,
-  `apps/sync-server/src/services/cleanup.ts:371`): a purge that needs more
+  `apps/sync-server/src/services/cleanup.ts:405`, `:451`): a purge that needs more
   than four rewrites, or whose R2 delete fails, leaves its purged bodies in
   R2 until the deletion pass of the next 6-hourly backfill tick
   (`apps/sync-server/src/services/pack-backfill.ts:187`), not within the
@@ -789,7 +790,7 @@ it with checks the server answers:
      and that the device did not modify locally since, is pulled by id
      through `POST /sync/pull`, declaring `purged_tombstones` (chapter 05
      §5.12.3). The manifest lists every live row of the declared types
-     (`deleted_at IS NULL`, `apps/sync-server/src/services/sync.ts:1232`), so
+     (`deleted_at IS NULL`, `apps/sync-server/src/services/sync.ts:1242`), so
      absence suggests a delete, but the server is untrusted and absence is no
      evidence (chapter 05 §5.12.1). The row is removed only by what the pull
      returns: a delete that verifies under chapter 05 §5.14, or a marker that
@@ -810,10 +811,10 @@ it with checks the server answers:
      re-create pass delete-wins (chapter 05 §5.8).
 
   Every live record row is in the manifest at its current `server_cursor`
-  (`apps/sync-server/src/services/sync.ts:1230-1232`). Each accepted write
+  (`apps/sync-server/src/services/sync.ts:1240-1242`). Each accepted write
   gives the row a cursor no earlier write of that user had
   (`apps/sync-server/src/services/cursor.ts:1-13`, set at
-  `apps/sync-server/src/services/sync.ts:910`), so a held live row whose
+  `apps/sync-server/src/services/sync.ts:920`), so a held live row whose
   cursor equals the manifest's is the current write, byte for byte. One write
   per cursor holds for live rows only: the shed empties a tombstone in place
   at its cursor (chapter 05 §5.12.3), and the manifest omits tombstones. Any live row the
@@ -858,16 +859,20 @@ from the advertised range.**
 
 **Normative.** A server MAY list `record` and `crdt_update` packs to every
 client version. The readers that shipped before §8.4.2 and §8.4.3 ignore them,
-and a reader built to those sections reads packs from any older server. Readers
-cited: desktop at the last release tag `v2026-11-19` (`df8108df66`), and the
-Rust core at `be319a42f9` on `main`, which the iOS build ships
-(`crates/memry-core/src/sync/pack_bootstrap.rs`, last changed in `6b5d90b80e`).
+and a reader built to those sections reads packs from any older server. The
+released readers are the Electron desktop at the last release tag `v2026-11-19`
+(`df8108df66`), and the Rust core at `be319a42f9` on `main`, which the iOS build
+ships (`crates/memry-core/src/sync/pack_bootstrap.rs` at `be319a42f9`, last
+changed in `6b5d90b80e`). A citation "at `be319a42f9`" pins that released
+reader. The core's reader has since moved into
+`crates/memry-core/src/sync/pack_bootstrap/` and reads every kind (§8.4.2,
+§8.4.3); "now" names where each behaviour lives today.
 
-| Reader                    | Server lists a `record` or `crdt_update` pack                                                                                                                                                                                                                                                    | A `record` pack without meta                                  |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------- |
-| desktop `v2026-11-19`     | `PackListResponseSchema` accepts all three kinds (`packages/contracts/src/sync-api.ts:726` at the tag); the pack is dropped before download (`apps/desktop/src/main/sync/packs/pack-bootstrap.ts:189` at the tag), and a non-snapshot entry in any pack it opens is counted skipped (`:347-350`) | never downloaded                                              |
-| Rust core, iOS            | `usable_pack` returns `None` for any kind but `crdt_snapshot` (`crates/memry-core/src/sync/pack_bootstrap.rs:322-325`); `apply_pack` skips any other entry (`:238-243`)                                                                                                                          | never downloaded                                              |
-| a reader built to §8.4.2+ | reads it                                                                                                                                                                                                                                                                                         | each entry unusable, item stays on `POST /sync/pull` (§8.4.2) |
+| Reader                         | Server lists a `record` or `crdt_update` pack                                                                                                                                                                                                                                                                                                                                                  | A `record` pack without meta                                  |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| Electron desktop `v2026-11-19` | `PackListResponseSchema` accepts all three kinds (`packages/contracts/src/sync-api.ts:726` at the tag); the Electron desktop drops the pack before download, and counts a non-snapshot entry in any pack it opens as skipped                                                                                                                                                                   | never downloaded                                              |
+| Rust core at `be319a42f9`, iOS | `usable_pack` returns `None` for any kind but `crdt_snapshot` (`crates/memry-core/src/sync/pack_bootstrap.rs:334-337` at `be319a42f9`); `apply_pack` skips any other entry (`:238-243` at `be319a42f9`). Now `listed_pack` keeps all three kinds (`crates/memry-core/src/sync/pack_bootstrap/listing.rs:114-120`) and the record and body phases read them (`records.rs:116`, `bodies.rs:213`) | never downloaded                                              |
+| a reader built to §8.4.2+      | reads it                                                                                                                                                                                                                                                                                                                                                                                       | each entry unusable, item stays on `POST /sync/pull` (§8.4.2) |
 
 - **Body manifest.** `GET /sync/crdt/manifest` (chapter 07 §7.4.1) is a new
   route with a new schema, and no released reader calls it. A reader built to
@@ -882,35 +887,41 @@ Rust core at `be319a42f9` on `main`, which the iOS build ships
   from a server that built them before §8.4.2 carries no meta, and the row
   above applies.
 - **Listing order.** The listing sorts on `max_cursor` across kinds
-  (`apps/sync-server/src/services/pack-list.ts:79`, `:95`). Record and update
+  (`apps/sync-server/src/services/pack-list.ts:136`, `:153`). Record and update
   packs advertise `server_cursor` bounds, which sit far below the epoch-second
   bounds of snapshot packs for any vault whose cursor is under about 1.7 × 10⁹,
   so a shipped reader meets them only on the last pages, after every snapshot
-  pack. Both shipped readers stop after 20 pages
-  (`apps/desktop/src/main/sync/packs/pack-bootstrap.ts:54` at the tag,
-  `crates/memry-core/src/sync/pack_bootstrap.rs:51`) of 50 packs
-  (`PACK_LIST_PAGE_LIMIT`, `:51` at the tag, `:48`). When the extra packs push a
-  listing past 1,000 packs, the walk ends `truncated`: the snapshot packs it saw
-  still apply, and the applied-through watermark is not recorded
-  (`apps/desktop/src/main/sync/packs/pack-bootstrap.ts:310-314` at the tag,
-  `crates/memry-core/src/sync/pack_bootstrap.rs:183-187`), so the next run lists
-  again. That costs requests and loses nothing.
+  pack. Both shipped readers, the Electron desktop and the Rust core, stop
+  after 20 pages (`crates/memry-core/src/sync/pack_bootstrap.rs:52` at
+  `be319a42f9`, now `crates/memry-core/src/sync/pack_bootstrap/listing.rs:17`)
+  of 50 packs (`PACK_LIST_PAGE_LIMIT`, `pack_bootstrap.rs:49` at `be319a42f9`,
+  now `listing.rs:13`). When the extra packs push a listing past 1,000 packs,
+  the walk ends `truncated`: the snapshot packs it saw still apply, and the
+  applied-through watermark is not recorded
+  (`crates/memry-core/src/sync/pack_bootstrap.rs:184-188` at `be319a42f9`; the
+  Electron desktop does the same), so the next run lists again. That costs
+  requests and loses nothing. The core now marks the walk `truncated`
+  (`crates/memry-core/src/sync/pack_bootstrap/listing.rs:107`) and starts its
+  record tail from the coverage ranges it walked (`records.rs:166-170`, §8.10),
+  so a truncated walk lowers the start.
 - **Listing size.** Every run that ends `truncated` repeats the 20-page walk,
   so a vault whose listing passed 1,000 packs would cost a released reader 20
   listing requests on every bootstrap run. §8.14 keeps every vault below
   1,000 listed packs of all kinds, so the walk never truncates.
 - **Coverage fields.** `coverFrom`, `coverThrough` and `coverage` are
-  optional. Desktop `v2026-11-19` parses the listing with zod objects that
-  strip unknown keys (`packages/contracts/src/sync-api.ts:747`, `:766` at the
-  tag), and the Rust core reads only the keys it names
-  (`crates/memry-core/src/sync/pack_bootstrap.rs:326-330`), so both ignore
-  them.
+  optional. The Electron desktop at `v2026-11-19` parses the listing with zod
+  objects that strip unknown keys (`packages/contracts/src/sync-api.ts:747`,
+  `:766` at the tag), and the Rust core reads only the keys it names
+  (`crates/memry-core/src/sync/pack_bootstrap.rs:339-342` at `be319a42f9`), so
+  both ignore them. The core now reads `coverFrom`, `coverThrough` and
+  `coverage` (`crates/memry-core/src/sync/pack_bootstrap/listing.rs:121-122`,
+  `:138-166`).
 - **Replaced and purged packs.** A released reader whose download fails, on a
   404 or any other error, logs it and leaves those items to the item routes
-  (`apps/desktop/src/main/sync/packs/pack-bootstrap.ts:449-454` at the tag,
-  `crates/memry-core/src/sync/pack_bootstrap.rs:177-179`). Desktop re-lists
-  for an expired URL and finds no pack under a replaced id
-  (`apps/desktop/src/main/sync/packs/pack-bootstrap.ts:420-433` at the tag).
+  (the Electron desktop;
+  `crates/memry-core/src/sync/pack_bootstrap.rs:178-180` at `be319a42f9`, now
+  `crates/memry-core/src/sync/pack_bootstrap/download.rs:161`). The Electron
+  desktop re-lists for an expired URL and finds no pack under a replaced id.
   So §8.12 and §8.13 cost a released reader requests, never data.
 
 ## 8.12 Rollup
@@ -952,7 +963,7 @@ coverage ranges chain, and writes one pack that replaces them:
   commit-time recheck of chapter 07 §7.15 for every document it holds.
 - **Grace period.** An object whose row was removed is deleted no earlier than
   `PACK_REPLACED_GRACE_SECONDS` = 600 after the removal
-  (`packages/contracts/src/sync-api.ts:786-791`), twice the presigned URL
+  (`packages/contracts/src/sync-api.ts:799-804`), twice the presigned URL
   lifetime of 300 s (`apps/sync-server/src/services/r2-presign.ts:27`). A URL
   is signed only at listing time, from a listed row, so every URL that names
   the object expires before the object goes. A server MUST NOT raise the
@@ -974,7 +985,8 @@ coverage ranges chain, and writes one pack that replaces them:
   the purged body: in the batch that deletes the body rows it makes due at once
   every replaced object of each body kind the document has rows of, except an
   object waiting for its purge rewrite (§8.13), and deletes them before it
-  returns (`apps/sync-server/src/services/document-body-purge.ts:145-154`). A
+  returns (`apps/sync-server/src/services/document-body-purge.ts:157-166`,
+  `:227-228`). A
   reader that listed one of them meets a 404 (below). A failed delete stays
   due. A message whose last pass leaves objects due fails, so the queue
   redelivers it; builds it committed stay committed.
@@ -995,13 +1007,11 @@ coverage ranges chain, and writes one pack that replaces them:
   fourth pause is a gap
   (`crates/memry-core/src/sync/pack_bootstrap/download.rs:120-170`, `:172-279`,
   #5374). A pack the re-list no longer names stays a gap, and so does one whose
-  re-list fails any other way, such as a 401, 404 or 400. Desktop pauses the
-  same way: one phase-wide pause, a pack lost after the fourth a gap while the
-  rest of the queue still downloads, and only a curable re-list failure
-  keeping its pack lost; it reads a fresh access token for each re-list and
-  for the body manifest read after the pauses
-  (`apps/desktop/src/main/sync/packs/pack-downloads.ts:13`, `:27-35`,
-  `:68-120`; `pack-bootstrap.ts:176-184`, `:382-412`, `:474-479`, #5389).
+  re-list fails any other way, such as a 401, 404 or 400. The Electron desktop
+  pauses the same way: one phase-wide pause, a pack lost after the fourth a gap
+  while the rest of the queue still downloads, and only a curable re-list
+  failure keeping its pack lost; it reads a fresh access token for each
+  re-list and for the body manifest read after the pauses (#5389).
 
 ## 8.13 Scoped purge
 
@@ -1009,7 +1019,7 @@ coverage ranges chain, and writes one pack that replaces them:
 removes a document's body, it touches only the `crdt_snapshot` and
 `crdt_update` packs that hold the document, and the document's body
 ciphertext MUST leave every pack object within `PACK_PURGE_DEADLINE_SECONDS`
-= 900 of the purge's commit (`packages/contracts/src/sync-api.ts:793-794`).
+= 900 of the purge's commit (`packages/contracts/src/sync-api.ts:806-807`).
 **The 900 s bound** below states what holds the deadline and when it can
 fail. The purge also rewrites the `record` packs that hold older versions of
 the document's record, and the chapter 05 §5.12.3 shed rewrites the `record`
@@ -1035,7 +1045,7 @@ packs that hold a tombstone before it sheds it (**Record packs**, below, #5247).
   also deletes the listing row of each pack whose `documents` names the
   document. It records the pack's object in `pack_replaced_objects` as a
   pending rewrite: `replaced_by = 'rewrite'`, `removed_at` the purge time
-  (`apps/sync-server/src/services/document-body-purge.ts:159-174`). Other
+  (`apps/sync-server/src/services/document-body-purge.ts:171-186`). Other
   packs keep their rows and objects. Every statement rechecks that the
   document is dead, so a re-create that commits first keeps its packs.
 - **Rewrite.** Each pending object is rewritten as a rollup of one pack
@@ -1095,7 +1105,8 @@ packs that hold a tombstone before it sheds it (**Record packs**, below, #5247).
   (§8.10, **Unlisted objects**).
 - **When rewrites run.** After its batch commits, the purge runs up to
   `PURGE_REWRITES_PER_PASS` = 4 rewrites, oldest first, then the deletion pass
-  of §8.12 (`apps/sync-server/src/services/document-body-purge.ts:227-228`).
+  of §8.12 (`apps/sync-server/src/services/pack-purge-rewrite.ts:53`,
+  `apps/sync-server/src/services/document-body-purge.ts:227-228`).
   Every compaction message and every backfill message of the vault runs the
   same rewrite pass before its first deletion pass (`withReplacedObjectPasses`,
   `apps/sync-server/src/services/pack-message-passes.ts:50`, `:54`). When rewrites or
@@ -1103,7 +1114,7 @@ packs that hold a tombstone before it sheds it (**Record packs**, below, #5247).
   delayed by `PACK_PURGE_RETRY_DELAY_SECONDS` = 660, the grace plus a minute
   (`apps/sync-server/src/services/pack-replaced-objects.ts:18`; push:
   `apps/sync-server/src/routes/sync.ts:589`; cleanup:
-  `apps/sync-server/src/services/cleanup.ts:358,371`).
+  `apps/sync-server/src/services/cleanup.ts:451`).
 - **A rewrite still pending past its grace.** A deletion pass that finds a
   pending rewrite whose `removed_at` is at least `PACK_REPLACED_GRACE_SECONDS`
   old resets that kind of the vault (`packKindReset`) before it selects the
@@ -1136,8 +1147,8 @@ packs that hold a tombstone before it sheds it (**Record packs**, below, #5247).
   its response, and a failed enqueue is logged), or when all four deliveries
   fail (R2 or D1 down for that window). A purge that throws after its batch
   committed still enqueues the delayed message, on push
-  (`apps/sync-server/src/services/sync.ts:1029-1032`) and on cleanup
-  (`apps/sync-server/src/services/cleanup.ts:371`) alike. A message that still
+  (`apps/sync-server/src/services/sync.ts:1038-1042`) and on cleanup
+  (`apps/sync-server/src/services/cleanup.ts:445-451`) alike. A message that still
   leaves objects due logs `replaced pack objects still due after the
   compaction message; redelivered` (or `backfill message`) at error level with
   the vault (`apps/sync-server/src/services/pack-message-passes.ts:91`). The
@@ -1149,7 +1160,7 @@ packs that hold a tombstone before it sheds it (**Record packs**, below, #5247).
 - **Snapshot source objects.** The purge deletes the document's
   `crdt_snapshots` objects, which are not pack objects, best effort: a failed
   delete is logged and leaves unreachable objects
-  (`apps/sync-server/src/services/document-body-purge.ts:209-225`). The 900 s
+  (`apps/sync-server/src/services/document-body-purge.ts:222`, `:232-248`). The 900 s
   bound covers pack objects only.
 - **A purge that fails.** The purge runs after the push that deleted the
   document commits, and its failure never fails the push (chapter 07 §7.15).
@@ -1295,7 +1306,7 @@ the bound such a run exists, because if every adjacent pair passed a limit,
 covers the one boundary between cache-only and covered packs. The 28 MB vault
 of #5221 is bound at about 10 packs per kind. A compaction message rolls up
 again after a build that listed a pack, so it ends with that kind at or under
-the bound (`compactVault`, `apps/sync-server/src/services/pack-compaction.ts:575`).
+the bound (`compactVault`, `apps/sync-server/src/services/pack-compaction.ts:567`).
 A backfill message that spends its budget on its last build has none left to
 roll up, so a kind may list `bound + 1` until the chain's next message, the
 next tick or a compaction message rolls it up.

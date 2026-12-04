@@ -124,7 +124,8 @@ node scripts/check-test-timing.mjs
 
 ## Authority and safety
 
-- Ask before each of these, every time: deploys, releases, store submissions, sending email, pushing to `main`, resetting or deleting staging data, and deleting branches, worktrees, or data you did not create. An approval covers the action it named.
+- Ask before each of these, every time: deploys you start by hand, releases, store submissions, sending email, a direct push to `main`, resetting or deleting staging data, and deleting branches, worktrees, or data you did not create. An approval covers the action it named.
+- Merging a PR into `main` needs no approval when a review returned MERGE on its head and its required checks are green. The merge deploys (next item), so check the deploy runs it starts and stop merging into an area whose deploy fails.
 - A push to `main` deploys. Docs and landing go to Vercel production. Changes to the sync server or the packages it bundles deploy to staging, after their D1 migrations apply to the remote staging database. Production sync-server deploys run only by manual dispatch. The extension publishes from an `extension-v*` tag, and desktop releases run through `pnpm release`.
 - Production data is read-only for agents.
 - Keep secrets and user data out of commits, logs, transcripts, screenshots, and chat. Env files are gitignored and linked across worktrees by `pnpm env:link`. Read a value only when the task needs it, and never print it.
@@ -134,7 +135,7 @@ node scripts/check-test-timing.mjs
 
 Multiple agent sessions may work in this checkout at once, each changing different files. Git commands that touch files outside your change destroy their work.
 
-- Create every worktree under `.worktrees/` at the repo root (`git worktree add .worktrees/<branch-name> ...`), never beside the repo or under `.claude/`. Remove one with `git worktree remove`, not `rm -rf`.
+- Create every worktree with worktrunk from the main checkout, after `git fetch origin`: `wt switch --create <branch> --base origin/main --no-cd --yes`. It puts the worktree at `.worktrees/<branch>` (slashes become hyphens), and its blocking setup hook (`~/.config/worktrunk/`) drops `marketing/` (1.6 GB of media that no build reads) through a sparse checkout, links skills and env files, and runs `pnpm install`. A task that edits `marketing/` runs `git sparse-checkout disable` in its worktree. Remove one with `git worktree remove`, not `rm -rf`.
 - Commit only files you changed in this session. Stage explicit paths (`git add <path>...`), and check `git status` before committing.
 - Message format is `type(scope): message`. Types are `feat`, `fix`, `refactor`, `perf`, `test`, `docs`, `chore`, and `ci`. The scope names the app or area (`desktop`, `sync-server`, `ios`, `core`, `sync`, `cli`, `extension`, `landing`, `docs`, `emails`), comma-joined when a change spans several. Keep the message informative and concise, with no @mentions, `fixes #...` keywords, or `Co-authored-by:` trailers.
 - Never run `git reset --hard`, `git checkout .`, `git clean -fd`, `git stash`, `git add -A`, `git add .`, or `git commit --no-verify`.

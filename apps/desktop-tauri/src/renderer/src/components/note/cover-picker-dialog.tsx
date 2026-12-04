@@ -470,11 +470,13 @@ export function CoverPickerDialog({
 
   const handleKeyDown = useCallback(
     (event: KeyboardEvent<HTMLDivElement>) => {
+      // The grid flows from the inline start, so in RTL ArrowLeft moves forward.
+      const forward = getComputedStyle(event.currentTarget).direction === 'rtl' ? -1 : 1
       const step =
         event.key === 'ArrowRight'
-          ? 1
+          ? forward
           : event.key === 'ArrowLeft'
-            ? -1
+            ? -forward
             : event.key === 'ArrowDown'
               ? columns
               : event.key === 'ArrowUp'

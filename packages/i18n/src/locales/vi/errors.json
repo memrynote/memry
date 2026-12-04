@@ -26,7 +26,11 @@
     "journalChangeUnrecorded": "Không thể chuẩn bị thay đổi nhật ký nên không ngày nào được di chuyển và cài đặt đã lưu được giữ nguyên. Hãy thử lại.",
     "settingsUnreadable": "Không thể di chuyển thư mục khi chưa đọc được tệp cài đặt kho (.memry/config.json). Hãy sửa tệp đó rồi thử lại.",
     "settingsUnreadableDelete": "Không thể xóa thư mục khi chưa đọc được tệp cài đặt kho (.memry/config.json). Hãy sửa tệp đó rồi thử lại.",
-    "settingsUnreadableJournalDay": "Không thể tạo ngày nhật ký khi chưa đọc được tệp cài đặt kho (.memry/config.json). Hãy sửa tệp đó rồi thử lại."
+    "settingsUnreadableJournalDay": "Không thể tạo ngày nhật ký khi chưa đọc được tệp cài đặt kho (.memry/config.json). Hãy sửa tệp đó rồi thử lại.",
+    "electronNotImported": "Kho này chứa dữ liệu từ ứng dụng MemryNote trước đây chưa được chuyển, nên không thể mở ở đây. Hãy khởi động MemryNote trên máy tính bạn từng dùng ứng dụng trước để nó chuyển kho, rồi sao chép hoặc đồng bộ thư mục đó sang đây và mở lại. Nếu kho này đồng bộ với tài khoản của bạn, bạn có thể chọn Mở từ Memrynote Sync thay thế.",
+    "electronNotMoved": "Kho này chứa dữ liệu từ ứng dụng MemryNote trước đây chưa được chuyển, nên không thể mở ở đây. Hãy chuyển ngay để mở kho trong ứng dụng này.",
+    "electronReimportUnavailable": "Không thể nhập lại kho này: kho đã có ghi chú, hoặc thư mục của kho không còn dữ liệu từ ứng dụng MemryNote trước đây. Không có gì thay đổi.",
+    "electronReimportHeld": "Kho này đã có dữ liệu trong ứng dụng này, nên không thể nhập lại từ thư mục này: nhập lại sẽ ẩn dữ liệu đó. Tệp và dữ liệu của bạn vẫn giữ nguyên."
   },
   "note": {
     "notFound": "Không tìm thấy ghi chú này. Có thể nó đã bị xóa.",
@@ -46,6 +50,8 @@
     "appendBlocksFailed": "Không thể di chuyển khối sang ghi chú đó",
     "appendIntoCaseTwin": "Ghi chú đó dùng chung tệp với một ghi chú có tên chỉ khác nhau ở chữ hoa và chữ thường. Hãy đổi tên một trong hai ghi chú, rồi di chuyển lại khối.",
     "appendIntoBinary": "Chỉ có thể di chuyển khối sang ghi chú, không thể di chuyển sang tệp hình ảnh, PDF, âm thanh hoặc video.",
+    "appendToJournalFailed": "Không thể chuyển khối đến ngày nhật ký đó",
+    "appendToSameJournalDay": "Khối đã ở ngày này rồi.",
     "caseTwinMoveRefused": "Ghi chú này dùng chung tệp với một ghi chú có tên chỉ khác nhau về chữ hoa và chữ thường, nên không thể di chuyển theo cách này. Hãy đổi tên hoặc di chuyển ghi chú kia, hoặc xóa bản sao bạn không cần.",
     "exportPdfFailed": "Không thể xuất PDF",
     "exportHtmlFailed": "Không thể xuất HTML",
@@ -392,7 +398,8 @@
     "createFailed": "Không thể tạo mẫu",
     "updateFailed": "Không thể cập nhật mẫu",
     "deleteFailed": "Không thể xóa mẫu",
-    "duplicateFailed": "Không thể nhân bản mẫu"
+    "duplicateFailed": "Không thể nhân bản mẫu",
+    "nameTaken": "Đã có mẫu tên “{name}”. Hãy chọn tên khác."
   },
   "customIcon": {
     "unreadableImage": "Không thể đọc ảnh đó. Thử tệp PNG, JPG, GIF, WEBP hoặc SVG.",

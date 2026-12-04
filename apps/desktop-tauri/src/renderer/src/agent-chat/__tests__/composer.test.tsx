@@ -18,6 +18,7 @@ const localProvider = vi.hoisted(() => ({
   agentListLocalModels: vi.fn(),
   searchQuery: vi.fn()
 }))
+const mockConnectProvider = vi.hoisted(() => vi.fn())
 
 vi.mock('../agent-context', () => ({
   useAgentOptional: mockUseAgentOptional
@@ -32,7 +33,14 @@ vi.mock('@/contexts/tabs', () => ({
 
 vi.mock('../../../../generated/bindings', async (importOriginal) => {
   const actual = await importOriginal<typeof Bindings>()
-  return { ...actual, commands: { ...actual.commands, ...localProvider } }
+  return {
+    ...actual,
+    commands: {
+      ...actual.commands,
+      ...localProvider,
+      calendarConnectProvider: mockConnectProvider
+    }
+  }
 })
 
 vi.mock('sonner', () => ({
@@ -62,7 +70,6 @@ const mockCreateConversation = vi.fn()
 const mockSearchQuery = vi.fn()
 const mockCalendarListEvents = vi.fn()
 const mockGetProviderStatus = vi.fn()
-const mockConnectProvider = vi.fn()
 const mockGetUserMedia = vi.fn()
 const readyBackendStatuses = {
   claude_cli: { backend: 'claude_cli', available: true },
@@ -186,8 +193,7 @@ describe('Composer', () => {
       calendar: {
         ...(window.api as unknown as { calendar?: Record<string, unknown> }).calendar,
         listEvents: mockCalendarListEvents,
-        getProviderStatus: mockGetProviderStatus,
-        connectProvider: mockConnectProvider
+        getProviderStatus: mockGetProviderStatus
       }
     })
     vi.mocked(window.api.agent.listBackendModels).mockImplementation(async ({ backend }) => ({

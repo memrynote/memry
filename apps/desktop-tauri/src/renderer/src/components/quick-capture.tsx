@@ -1,4 +1,5 @@
 import { useState, useCallback, useRef, useEffect, useMemo } from 'react'
+import { format } from 'date-fns'
 import { flushSync } from 'react-dom'
 import { Image, Loader2 } from '@/lib/icons'
 import { cn } from '@/lib/utils'
@@ -14,6 +15,7 @@ import { detectPlatformFromUrl, extractHandleFromUrl } from './social-card-utils
 import { createLogger } from '@/lib/logger'
 import { useAISettingsContext } from '@/contexts/ai-settings-context'
 import { inboxService } from '@/services/inbox-service'
+import { quickCaptureService } from '@/services/quick-capture-service'
 import {
   ensureVoiceRecordingReady,
   getVoiceRecordingSettingsTarget
@@ -31,6 +33,11 @@ type DetectedType = 'note' | 'link' | 'image' | 'voice' | 'pdf' | 'social'
 
 const URL_REGEX =
   /^(https?:\/\/|www\.)[^\s]+$|^[^\s]+\.(com|org|net|io|co|dev|app|me|info|biz|edu|gov)[^\s]*$/i
+
+// The user's local date, so an image pasted after local midnight is not named for the UTC day.
+function clipboardImageName(): string {
+  return `clipboard-${format(new Date(), 'yyyy-MM-dd')}.png`
+}
 
 function isLikelyUrl(text: string): boolean {
   const trimmed = text.trim()
@@ -95,10 +102,7 @@ export function QuickCapture(): React.JSX.Element {
   const isCapturing = captureState === 'capturing'
   const hasAttachment = !!clipboardImage || !!droppedFile
 
-  const attachmentFilename =
-    droppedFile?.name ??
-    // oxlint-disable-next-line react/purity -- display-only default filename for a pasted image; recomputed per render intentionally
-    (clipboardImage ? `clipboard-${new Date().toISOString().slice(0, 10)}.png` : '')
+  const attachmentFilename = droppedFile?.name ?? (clipboardImage ? clipboardImageName() : '')
   const attachmentSize = droppedFile?.size ?? clipboardImage?.size ?? 0
   const attachmentExtension = droppedFile
     ? (droppedFile.name.split('.').pop() ?? droppedFile.type.split('/')[1] ?? 'unknown')
@@ -163,7 +167,7 @@ export function QuickCapture(): React.JSX.Element {
             const imageUrl = URL.createObjectURL(blob)
             setClipboardImage(blob)
             setClipboardImageUrl(imageUrl)
-            setValue(`clipboard-${new Date().toISOString().slice(0, 10)}.png`)
+            setValue(clipboardImageName())
             return
           }
         }
@@ -172,7 +176,7 @@ export function QuickCapture(): React.JSX.Element {
       }
 
       try {
-        const clipboardText = await window.api.quickCapture.getClipboard()
+        const clipboardText = await quickCaptureService.getClipboard()
         if (
           clipboardText?.trim() &&
           !clipboardText.includes('Error:') &&
@@ -251,7 +255,7 @@ export function QuickCapture(): React.JSX.Element {
               }
 
               const ready = await ensureVoiceRecordingReady((readiness) => {
-                window.api.quickCapture.openSettings(getVoiceRecordingSettingsTarget(readiness))
+                quickCaptureService.openSettings(getVoiceRecordingSettingsTarget(readiness))
               })
 
               if (!ready) {
@@ -390,7 +394,7 @@ export function QuickCapture(): React.JSX.Element {
           setClipboardImage(blob)
           setClipboardImageUrl(imageUrl)
           setDroppedFile(null)
-          setValue(`clipboard-${new Date().toISOString().slice(0, 10)}.png`)
+          setValue(clipboardImageName())
         }
         return
       }
@@ -522,7 +526,7 @@ export function QuickCapture(): React.JSX.Element {
 
   useEffect(() => {
     const handler = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') window.api.quickCapture.close()
+      if (e.key === 'Escape') quickCaptureService.close()
     }
     window.addEventListener('keydown', handler)
     window.addEventListener('quick-capture:file-selected', handleFileSelected)
@@ -540,7 +544,7 @@ export function QuickCapture(): React.JSX.Element {
     const observer = new ResizeObserver((entries) => {
       const height = entries[0]?.contentRect.height
       if (height && height > 0) {
-        window.api.quickCapture.resize(Math.ceil(height) + 2)
+        quickCaptureService.resize(Math.ceil(height) + 2)
       }
     })
     observer.observe(el)
@@ -583,7 +587,7 @@ export function QuickCapture(): React.JSX.Element {
       )}
 
       {captureState === 'success' ? (
-        <CaptureSuccess onAutoClose={() => window.api.quickCapture.close()} />
+        <CaptureSuccess onAutoClose={quickCaptureService.close} />
       ) : captureState === 'capturing' && !value.trim() && hasAttachment ? (
         <div className="flex items-center gap-2.5 px-4 py-3.5">
           <Loader2 className="size-4 animate-spin text-accent-orange" />
@@ -602,7 +606,7 @@ export function QuickCapture(): React.JSX.Element {
                 setDuplicateMatch(null)
                 handleSubmit(true)
               }}
-              onClose={() => window.api.quickCapture.close()}
+              onClose={quickCaptureService.close}
             />
           ) : (
             <div
@@ -621,9 +625,7 @@ export function QuickCapture(): React.JSX.Element {
                   onStartRecording={() => {
                     if (!aiEnabled) return
                     void ensureVoiceRecordingReady((readiness) => {
-                      window.api.quickCapture.openSettings(
-                        getVoiceRecordingSettingsTarget(readiness)
-                      )
+                      quickCaptureService.openSettings(getVoiceRecordingSettingsTarget(readiness))
                     }).then((ready) => {
                       if (ready) {
                         flushSync(() => {

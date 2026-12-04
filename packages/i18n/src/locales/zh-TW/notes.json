@@ -607,6 +607,11 @@
       "duplicate": "製作副本",
       "insertTemplate": "插入範本…",
       "moveTo": "移至…",
+      "moveToJournalDay": "移至日記的某一天…",
+      "cancelItem": "取消此項",
+      "restoreItem": "還原此項",
+      "canceledItem": "已取消",
+      "movedAsCopy": "移動過程中區塊有所變更，因此現在兩處都有。",
       "delete": "刪除",
       "comment": "留言",
       "moveDialog": {
@@ -615,6 +620,17 @@
         "noResults": "沒有符合的筆記",
         "failed": "無法移動區塊",
         "targetNotTaken": "這則筆記過大，或含有應用程式無法接收的文字，因此這些區塊仍留在原處。"
+      },
+      "moveToJournal": {
+        "title": "移至日記的某一天",
+        "today": "今天",
+        "tomorrow": "明天",
+        "nextWeek": "下週",
+        "calendarLabel": "選擇日期",
+        "confirm": "移動",
+        "alreadyHere": "此區塊已在這一天。",
+        "moved": "已移至 {day}",
+        "failed": "無法移動區塊"
       }
     },
     "attachmentPicker": {
@@ -896,6 +912,8 @@
     "namePlaceholder": "屬性名稱",
     "nameAria": "屬性名稱",
     "typeSection": "類型",
+    "existingSection": "現有屬性",
+    "existingUsage": "{type} · 用於 {count, plural, other {# 則筆記}}",
     "empty": "空白",
     "dragAria": "拖曳以重新排序屬性",
     "editName": "編輯屬性名稱",
@@ -1116,7 +1134,9 @@
     },
     "toast": {
       "createFailed": "無法建立範本",
-      "saveFailed": "無法儲存範本"
+      "saveFailed": "無法儲存範本",
+      "duplicateFailed": "無法複製範本",
+      "deleteFailed": "無法刪除範本"
     }
   },
   "reminders": {
@@ -1207,7 +1227,8 @@
       "cancel": "取消",
       "namePlaceholder": "days_until_due",
       "expressionPlaceholder": "dateDiff(due_date, today(), \"days\")",
-      "usingNoteTitle": "使用筆記：「{title}」"
+      "usingNoteTitle": "使用筆記：「{title}」",
+      "functionHelp": "公式函數"
     },
     "componentsFolderViewGroupBySelector": {
       "clearGrouping": "取消分組",
@@ -1519,6 +1540,15 @@
     "categoryNamePlaceholder": "分類名稱",
     "tagNamePlaceholder": "標籤名稱",
     "uncategorized": "未分類",
+    "view": {
+      "label": "標籤檢視",
+      "categories": "分類",
+      "az": "A–Z"
+    },
+    "azList": {
+      "heading": "所有標籤",
+      "empty": "尚無標籤"
+    },
     "search": {
       "placeholder": "搜尋分類與標籤",
       "empty": "沒有符合搜尋的分類或標籤"

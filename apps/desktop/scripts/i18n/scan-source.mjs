@@ -22,7 +22,10 @@ const DEFAULT_SCAN_PATHS = [
   'apps/desktop-tauri/src-tauri/src',
   // The Rust tag schemas' refusals, named the same way (the rest of the crate's literals include
   // test strings such as "settings:false").
-  'crates/memry-desktop/src/tags'
+  'crates/memry-desktop/src/tags',
+  // The Electron-import orchestrator's vault-open refusals and the session's, the same way.
+  'crates/memry-desktop/src/electron_import/orchestrator/error.rs',
+  'crates/memry-desktop/src/session/error.rs'
 ]
 const USER_FACING_ATTRIBUTES = new Set(['aria-label', 'title', 'placeholder', 'alt'])
 const USER_FACING_PROPS = new Set(['label', 'description', 'emptyText', 'tooltip', 'message'])

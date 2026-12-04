@@ -209,7 +209,11 @@
     "daysOverdue": "{count, plural, one {Forfalt for # dag siden} other {Forfalt for # dager siden}}",
     "daysLate": "{count, plural, one {#d forsinket} other {#d forsinket}}",
     "inDays": "{count, plural, one {om # dag} other {om # dager}}",
-    "inWeeks": "{count, plural, one {om # uke} other {om # uker}}"
+    "inWeeks": "{count, plural, one {om # uke} other {om # uker}}",
+    "now": "nå",
+    "minutesShort": "{count} min",
+    "hoursShort": "{count} t",
+    "daysShort": "{count} d"
   },
   "recurrence": {
     "everyNDays": "{count, plural, one {Hver dag} other {Hver #. dag}}",
@@ -923,6 +927,7 @@
         "openFolderDesc": "Bruk en mappe med Markdown-filer du allerede har.",
         "openFromSync": "Åpne fra Memrynote Sync",
         "openFromSyncDesc": "Logg på og last ned et hvelv fra kontoen din.",
+        "moveVaultNow": "Flytt dette hvelvet nå",
         "back": "Tilbake",
         "createTitle": "Opprett et nytt hvelv",
         "createSubtitle": "Et hvelv er en mappe med Markdown-filer. Du kan flytte det senere.",
@@ -1698,7 +1703,11 @@
     "movesWaitHint": "Memry ble lukket mens disse notatene ble flyttet eller gitt nytt navn, og kunne ikke fullføre. De kan ikke flyttes eller gis nytt navn før det er gjort. Memry prøver igjen neste gang dette hvelvet åpnes.",
     "journalDaysRenamed": "Noen dagbokoppføringer har ikke lenger en dato som navn",
     "journalDaysRenamedHint": "Disse dagbokoppføringene ble gitt nytt navn utenfor Memry mens mappen deres ventet på innstillingen for dagbokmappen, så navnene deres er ikke lenger datoer. De forblir dagbokoppføringer til du gir dem navnene tilbake. Gjør du en om til et notat, fjernes dagbokoppføringen på alle enhetene dine, og teksten beholdes som et notat. Taggene beholdes ikke.",
-    "turnIntoNotes": "Gjør om til notater"
+    "turnIntoNotes": "Gjør om til notater",
+    "electronNotImported": "Notatene dine fra den forrige MemryNote-appen er ikke her ennå",
+    "electronNotImportedHint": "Denne mappen inneholder data fra den forrige MemryNote-appen som Memry ikke har flyttet, så filene i den er ikke notater ennå. Importer den på nytt for å få tilbake notatene dine. Filene dine forblir uendret.",
+    "electronReimport": "Importer på nytt fra denne mappen",
+    "electronReimported": "Notatene er importert på nytt fra denne mappen"
   },
   "iosBeta": {
     "badge": "Nytt · TestFlight",

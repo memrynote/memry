@@ -148,6 +148,7 @@ mod day_place;
 #[cfg(feature = "e2e")]
 mod debug;
 mod deleted;
+mod file_note;
 pub(crate) mod journal;
 mod owed;
 mod pass;

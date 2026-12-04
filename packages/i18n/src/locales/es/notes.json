@@ -607,6 +607,11 @@
       "duplicate": "Duplicar",
       "insertTemplate": "Insertar plantilla…",
       "moveTo": "Mover a…",
+      "moveToJournalDay": "Mover a un día del diario…",
+      "cancelItem": "Cancelar elemento",
+      "restoreItem": "Restaurar elemento",
+      "canceledItem": "Cancelado",
+      "movedAsCopy": "El bloque cambió mientras se movía, así que ahora está en ambos sitios.",
       "delete": "Eliminar",
       "comment": "Comentar",
       "moveDialog": {
@@ -615,6 +620,17 @@
         "noResults": "No hay notas que coincidan",
         "failed": "No se pudo mover el bloque",
         "targetNotTaken": "Esta nota es demasiado grande o tiene texto que la app no puede admitir, así que los bloques se quedaron donde estaban."
+      },
+      "moveToJournal": {
+        "title": "Mover a un día del diario",
+        "today": "Hoy",
+        "tomorrow": "Mañana",
+        "nextWeek": "La próxima semana",
+        "calendarLabel": "Elige un día",
+        "confirm": "Mover",
+        "alreadyHere": "El bloque ya está en este día.",
+        "moved": "Movido a {day}",
+        "failed": "No se pudo mover el bloque"
       }
     },
     "attachmentPicker": {
@@ -896,6 +912,8 @@
     "namePlaceholder": "Nombre de la propiedad",
     "nameAria": "Nombre de la propiedad",
     "typeSection": "Tipo",
+    "existingSection": "Propiedades existentes",
+    "existingUsage": "{type} · en {count, plural, one {# nota} other {# notas}}",
     "empty": "Vacío",
     "dragAria": "Arrastrar para reordenar la propiedad",
     "editName": "Editar nombre de propiedad",
@@ -1116,7 +1134,9 @@
     },
     "toast": {
       "createFailed": "No se pudo crear la plantilla",
-      "saveFailed": "No se pudo guardar la plantilla"
+      "saveFailed": "No se pudo guardar la plantilla",
+      "duplicateFailed": "No se pudo duplicar la plantilla",
+      "deleteFailed": "No se pudo eliminar la plantilla"
     }
   },
   "reminders": {
@@ -1207,7 +1227,8 @@
       "cancel": "Cancelar",
       "namePlaceholder": "dias_hasta_vencimiento",
       "expressionPlaceholder": "dateDiff(due_date, today(), \"days\")",
-      "usingNoteTitle": "Usando la nota: «{title}»"
+      "usingNoteTitle": "Usando la nota: «{title}»",
+      "functionHelp": "Funciones de fórmula"
     },
     "componentsFolderViewGroupBySelector": {
       "clearGrouping": "Quitar agrupación",
@@ -1519,6 +1540,15 @@
     "categoryNamePlaceholder": "Nombre de la categoría",
     "tagNamePlaceholder": "Nombre de la etiqueta",
     "uncategorized": "Sin categoría",
+    "view": {
+      "label": "Vista de etiquetas",
+      "categories": "Categorías",
+      "az": "A–Z"
+    },
+    "azList": {
+      "heading": "Todas las etiquetas",
+      "empty": "Aún no hay etiquetas"
+    },
     "search": {
       "placeholder": "Buscar categorías y etiquetas",
       "empty": "Ninguna categoría ni etiqueta coincide con tu búsqueda"

@@ -13,7 +13,7 @@ use regex::Regex;
 use serde::{Deserialize, Serialize};
 
 use crate::markdown::shared::empty_lines::JS_WS;
-use crate::markdown::shared::markdown_code::replace_markdown_comments;
+use crate::markdown::shared::markdown_code::{LegacyReading, replace_markdown_comments};
 use crate::markdown::shared::mask_word::mask_word;
 
 static TOKEN_PREFIX: OnceLock<String> = OnceLock::new();
@@ -45,9 +45,13 @@ pub fn pin_process_word(word: &str) -> Result<(), String> {
     }
 }
 
+///
+/// A token carries the comment's bytes, never another token: a scan that runs
+/// twice can read a comment around one the first scan masked, and one decode
+/// would leave the inner token in the document.
 pub fn encode_html_comment_token(source: &str) -> String {
     let mut out = String::from(token_prefix());
-    for byte in source.as_bytes() {
+    for byte in decode_html_comment_tokens(source).as_bytes() {
         out.push_str(&format!("{byte:02x}"));
     }
     out.push('X');
@@ -292,9 +296,9 @@ fn is_valid_link_card_marker(line: &str) -> bool {
 }
 
 /// Every HTML and `%% … %%` comment outside code replaced by its token, except
-/// Memry's own markers and a valid `link-card` line (#2845). `lossless_tables:
-/// false` reads a table row the way builds before lossless tables did.
-pub fn mask_html_comments(markdown: &str, lossless_tables: bool) -> String {
+/// Memry's own markers and a valid `link-card` line (#2845). `legacy` reads the
+/// note as an earlier build did.
+pub fn mask_html_comments(markdown: &str, legacy: LegacyReading) -> String {
     let link_card_keep = format!("MEMRYLINKCARD{}", mask_word());
     let mut kept = String::with_capacity(markdown.len());
     let mut last = 0;
@@ -323,18 +327,20 @@ pub fn mask_html_comments(markdown: &str, lossless_tables: bool) -> String {
     kept.push_str(&markdown[last..]);
 
     let open_token = encode_html_comment_token("<!--");
+    // A comment left open above a kept link-card line runs through it, so the
+    // keep word goes back to `<!--` before the hex hides it from the last replace.
     replace_markdown_comments(
         &kept,
         &mut |source, whole_line, _| {
             if is_memry_marker(source, whole_line) {
                 source.to_owned()
             } else {
-                encode_html_comment_token(source)
+                encode_html_comment_token(&source.replace(&link_card_keep, "<!--"))
             }
         },
         "<!--",
         &open_token,
-        !lossless_tables,
+        legacy,
     )
     .replace(&link_card_keep, "<!--")
 }
@@ -354,5 +360,14 @@ mod tests {
     fn a_token_round_trips_through_its_hex() {
         let token = encode_html_comment_token("<!-- \u{65e5} -->");
         assert_eq!(decode_html_comment_tokens(&token), "<!-- \u{65e5} -->");
+    }
+
+    #[test]
+    fn a_link_card_line_swallowed_by_an_unclosed_comment_keeps_its_bytes() {
+        let markdown = "<!-- align:center -*->\n<!-- link-card:{\"preview\":true} -->\n[[Dune]]";
+        let unmasked =
+            decode_html_comment_tokens(&mask_html_comments(markdown, LegacyReading::default()));
+        assert!(!unmasked.contains("MEMRYLINKCARD"), "{unmasked}");
+        assert_eq!(unmasked, markdown);
     }
 }

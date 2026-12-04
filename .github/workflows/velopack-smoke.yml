@@ -3,9 +3,10 @@ name: Velopack smoke
 # Proves the release on real runners. On Windows x64 and arm64 the signed Setup
 # installs silently, the install layout is what the updater expects, and
 # Update.exe applies a newer package in place while Defender is running. On
-# macOS the notarized dmg installs and UpdateMac applies a newer package. On
-# Linux the AppImage runs. Every launch of the app must write its startup
-# marker line.
+# macOS arm64 and x64 the notarized dmg installs and UpdateMac applies a newer
+# package. On Linux the AppImage runs and UpdateNix replaces it with a newer
+# package's AppImage. Every launch of the app must write its startup marker
+# line.
 #
 # A job installs `release_tag` and updates it to `to_version` only when
 # `release_tag` carries a Velopack feed of the job's channel. When `release_tag`
@@ -53,6 +54,23 @@ permissions:
   contents: read
 
 jobs:
+  # A dispatch with from_version == to_version would let every update leg pass without
+  # applying an update. It fails here, before the Windows and macOS runners start.
+  versions:
+    name: Versions differ
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    env:
+      FROM_VERSION: ${{ inputs.from_version }}
+      TO_VERSION: ${{ inputs.to_version }}
+    steps:
+      - name: from_version and to_version differ
+        run: |
+          if [ "$FROM_VERSION" = "$TO_VERSION" ]; then
+            echo "::error::from_version and to_version are both $TO_VERSION; the smoke would apply no update"
+            exit 1
+          fi
+
   handoff-scenarios:
     name: Hand-off script scenarios (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
@@ -77,6 +95,7 @@ jobs:
         run: node --test apps/desktop/scripts/installer-handoff-windows.test.mjs
 
   smoke-windows:
+    needs: versions
     name: Install, verify, update (${{ matrix.target }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
@@ -245,15 +264,32 @@ jobs:
           if-no-files-found: ignore
 
   smoke-macos:
-    name: Install, verify, update (osx-arm64)
-    runs-on: macos-15
+    needs: versions
+    name: Install, verify, update (${{ matrix.channel }})
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The runners publish-release.yml builds each arch on; lipo is `lipo -archs` of the binary.
+          - os: macos-15
+            channel: osx-arm64
+            arch: arm64
+            lipo: arm64
+          - os: macos-15-intel
+            channel: osx-x64
+            arch: x64
+            lipo: x86_64
     env:
       RELEASE_TAG: ${{ inputs.release_tag }}
       FROM_VERSION: ${{ inputs.from_version }}
       TO_VERSION: ${{ inputs.to_version }}
       UPDATE_TAG: ${{ inputs.update_tag || inputs.release_tag }}
       APP: /Applications/MemryNote.app
+      CHANNEL: ${{ matrix.channel }}
+      ARCH: ${{ matrix.arch }}
+      LIPO: ${{ matrix.lipo }}
     steps:
       - name: Download the dmg and the update
         env:
@@ -261,24 +297,27 @@ jobs:
         run: |
           set -euo pipefail
           names=$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json assets -q '.assets[].name')
-          # The feed is also the Tauri marker (shouldPackDelta in scripts/release/vpk-args.mjs).
-          if grep -qxF releases.osx-arm64.json <<<"$names"; then
+          if grep -qxF "releases.$CHANNEL.json" <<<"$names"; then
             base_tag=$RELEASE_TAG base_version=$FROM_VERSION apply=true
+          elif grep -qxF releases.osx-arm64.json <<<"$names"; then
+            # Only Tauri releases carry it (shouldPackDelta in scripts/release/vpk-args.mjs).
+            echo "::error::$RELEASE_TAG is a Tauri release without releases.$CHANNEL.json"
+            exit 1
           else
-            echo "::warning::$RELEASE_TAG is an Electron release without releases.osx-arm64.json; installing $UPDATE_TAG ($TO_VERSION) without an update"
+            echo "::warning::$RELEASE_TAG is an Electron release without releases.$CHANNEL.json; installing $UPDATE_TAG ($TO_VERSION) without an update"
             base_tag=$UPDATE_TAG base_version=$TO_VERSION apply=false
           fi
           printf 'BASE_VERSION=%s\nAPPLY=%s\nMEMRY_TEST_LOG_DIR=%s\n' "$base_version" "$apply" "$RUNNER_TEMP/memry-logs" >> "$GITHUB_ENV"
-          gh release download "$base_tag" --repo "$GITHUB_REPOSITORY" -D assets -p "MemryNote-$base_version-arm64.dmg"
+          gh release download "$base_tag" --repo "$GITHUB_REPOSITORY" -D assets -p "MemryNote-$base_version-$ARCH.dmg"
           if [ "$apply" = true ]; then
-            gh release download "$UPDATE_TAG" --repo "$GITHUB_REPOSITORY" -D assets -p "MemryNote-$TO_VERSION-osx-arm64-full.nupkg"
+            gh release download "$UPDATE_TAG" --repo "$GITHUB_REPOSITORY" -D assets -p "MemryNote-$TO_VERSION-$CHANNEL-full.nupkg"
           fi
           ls -l assets
 
       - name: Install from the dmg, check signature, notarization and version
         run: |
           set -euo pipefail
-          hdiutil attach -nobrowse -readonly -mountpoint "$RUNNER_TEMP/dmg" "assets/MemryNote-$BASE_VERSION-arm64.dmg"
+          hdiutil attach -nobrowse -readonly -mountpoint "$RUNNER_TEMP/dmg" "assets/MemryNote-$BASE_VERSION-$ARCH.dmg"
           ditto "$RUNNER_TEMP/dmg/MemryNote.app" "$APP"
           hdiutil detach "$RUNNER_TEMP/dmg"
           codesign --verify --deep --strict "$APP"
@@ -287,6 +326,7 @@ jobs:
           xcrun stapler validate "$APP"
           grep -E '<version>|<channel>' "$APP/Contents/Resources/sq.version"
           grep -qF "<version>$BASE_VERSION</version>" "$APP/Contents/Resources/sq.version"
+          [ "$(lipo -archs "$APP/Contents/MacOS/MemryNote")" = "$LIPO" ] || { lipo -archs "$APP/Contents/MacOS/MemryNote"; echo "::error::expected $LIPO"; exit 1; }
 
       - name: App launches from the install
         run: |
@@ -303,9 +343,10 @@ jobs:
         if: env.APPLY == 'true'
         run: |
           set -euo pipefail
-          "$APP/Contents/MacOS/UpdateMac" apply --norestart --package "$PWD/assets/MemryNote-$TO_VERSION-osx-arm64-full.nupkg"
+          "$APP/Contents/MacOS/UpdateMac" apply --norestart --package "$PWD/assets/MemryNote-$TO_VERSION-$CHANNEL-full.nupkg"
           grep -E '<version>|<channel>' "$APP/Contents/Resources/sq.version"
           grep -qF "<version>$TO_VERSION</version>" "$APP/Contents/Resources/sq.version"
+          [ "$(lipo -archs "$APP/Contents/MacOS/MemryNote")" = "$LIPO" ] || { lipo -archs "$APP/Contents/MacOS/MemryNote"; echo "::error::expected $LIPO"; exit 1; }
           codesign --verify --deep --strict "$APP"
           spctl -a -t exec -vv "$APP" 2>&1 | grep -F 'Notarized Developer ID'
 
@@ -323,26 +364,52 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: velopack-smoke-logs-osx-arm64
+          name: velopack-smoke-logs-${{ matrix.channel }}
           path: ${{ env.MEMRY_TEST_LOG_DIR }}/*.log
           if-no-files-found: ignore
 
   smoke-linux:
-    name: AppImage runs (linux-x64)
+    needs: versions
+    name: AppImage runs, update (linux-x64)
     runs-on: ubuntu-22.04
     timeout-minutes: 20
     env:
+      RELEASE_TAG: ${{ inputs.release_tag }}
+      FROM_VERSION: ${{ inputs.from_version }}
       TO_VERSION: ${{ inputs.to_version }}
       UPDATE_TAG: ${{ inputs.update_tag || inputs.release_tag }}
+      # The installed AppImage. UpdateNix replaces this file in place, so its name carries no version.
+      APPIMAGE_PATH: ${{ github.workspace }}/install/MemryNote.AppImage
     steps:
-      - name: Download the AppImage
+      - name: Download the AppImages and the update
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          echo "MEMRY_TEST_LOG_DIR=$RUNNER_TEMP/memry-logs" >> "$GITHUB_ENV"
+          names=$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json assets -q '.assets[].name')
+          if grep -qxF releases.linux.json <<<"$names"; then
+            base_tag=$RELEASE_TAG base_version=$FROM_VERSION apply=true
+          elif grep -qxF releases.osx-arm64.json <<<"$names"; then
+            # Only Tauri releases carry it (shouldPackDelta in scripts/release/vpk-args.mjs).
+            echo "::error::$RELEASE_TAG is a Tauri release without releases.linux.json"
+            exit 1
+          else
+            echo "::warning::$RELEASE_TAG is an Electron release without releases.linux.json; running $UPDATE_TAG ($TO_VERSION) without an update"
+            base_tag=$UPDATE_TAG base_version=$TO_VERSION apply=false
+          fi
+          printf 'BASE_VERSION=%s\nAPPLY=%s\nMEMRY_TEST_LOG_DIR=%s\n' "$base_version" "$apply" "$RUNNER_TEMP/memry-logs" >> "$GITHUB_ENV"
           gh release download "$UPDATE_TAG" --repo "$GITHUB_REPOSITORY" -D assets -p "MemryNote-$TO_VERSION-x86_64.AppImage"
           chmod +x "assets/MemryNote-$TO_VERSION-x86_64.AppImage"
+          mkdir -p install
+          if [ "$apply" = true ]; then
+            gh release download "$base_tag" --repo "$GITHUB_REPOSITORY" -D base -p "MemryNote-$base_version-x86_64.AppImage"
+            gh release download "$UPDATE_TAG" --repo "$GITHUB_REPOSITORY" -D assets -p "MemryNote-$TO_VERSION-linux-full.nupkg"
+            mv "base/MemryNote-$base_version-x86_64.AppImage" "$APPIMAGE_PATH"
+          else
+            cp "assets/MemryNote-$TO_VERSION-x86_64.AppImage" "$APPIMAGE_PATH"
+          fi
+          chmod +x "$APPIMAGE_PATH"
+          ls -l assets install
           sudo apt-get update
           sudo apt-get install -y dbus libfuse2 xvfb libwebkit2gtk-4.1-0 libayatana-appindicator3-1
 
@@ -358,9 +425,38 @@ jobs:
         run: |
           set -euo pipefail
           # A desktop session has a session bus; the single-instance check talks D-Bus before setup.
-          dbus-run-session -- xvfb-run -a "assets/MemryNote-$TO_VERSION-x86_64.AppImage" > "$RUNNER_TEMP/app.out" 2>&1 &
+          dbus-run-session -- xvfb-run -a "$APPIMAGE_PATH" > "$RUNNER_TEMP/app.out" 2>&1 &
           sleep 25
           pgrep -x memrynote || { tail -40 "$RUNNER_TEMP/app.out"; echo '::error::memrynote exited within 25s of launch'; exit 1; }
+          grep -hF "MemryNote $BASE_VERSION starting (packaged)" "$MEMRY_TEST_LOG_DIR"/*.log
+          pkill -x memrynote
+          for _ in $(seq 1 30); do pgrep -x memrynote >/dev/null || break; sleep 1; done
+          pkill -9 -x memrynote || true
+
+      # UpdateNix runs from the installed AppImage, as the app's updater starts it, and $APPIMAGE
+      # names the file it replaces (velopack 1.2.161 locator.rs, apply_linux_impl.rs).
+      - name: UpdateNix applies the newer package in place
+        if: env.APPLY == 'true'
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          rm -rf squashfs-root
+          "$APPIMAGE_PATH" --appimage-extract usr/bin >/dev/null
+          grep -E '<version>|<channel>' squashfs-root/usr/bin/sq.version
+          APPIMAGE="$APPIMAGE_PATH" squashfs-root/usr/bin/UpdateNix apply --silent --norestart --package "$GITHUB_WORKSPACE/assets/MemryNote-$TO_VERSION-linux-full.nupkg"
+          rm -rf squashfs-root
+          "$APPIMAGE_PATH" --appimage-extract usr/bin/sq.version >/dev/null
+          grep -E '<version>|<channel>' squashfs-root/usr/bin/sq.version
+          grep -qF "<version>$TO_VERSION</version>" squashfs-root/usr/bin/sq.version
+          [ -x "$APPIMAGE_PATH" ]
+
+      - name: Updated app launches
+        if: env.APPLY == 'true'
+        run: |
+          set -euo pipefail
+          dbus-run-session -- xvfb-run -a "$APPIMAGE_PATH" > "$RUNNER_TEMP/app-updated.out" 2>&1 &
+          sleep 25
+          pgrep -x memrynote || { tail -40 "$RUNNER_TEMP/app-updated.out"; echo '::error::the updated memrynote exited within 25s of launch'; exit 1; }
           grep -hF "MemryNote $TO_VERSION starting (packaged)" "$MEMRY_TEST_LOG_DIR"/*.log
           pkill -x memrynote || true
 
@@ -370,7 +466,7 @@ jobs:
         with:
           name: velopack-smoke-logs-linux-x64
           path: |
-            ${{ runner.temp }}/app.out
+            ${{ runner.temp }}/app*.out
             ${{ env.MEMRY_TEST_LOG_DIR }}/*.log
           if-no-files-found: ignore
 

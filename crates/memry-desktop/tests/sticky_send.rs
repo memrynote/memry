@@ -5,7 +5,7 @@
 //! | Test                                                        | Rule (`stickies/send.ts`)           |
 //! | ----------------------------------------------------------- | ----------------------------------- |
 //! | a note send makes the Sticky folder and deletes the draft   | `sendToNote`, draft after the send  |
-//! | a first line too long for a title is kept whole in the body | REVIEW-5092 3                       |
+//! | a first line past 200 units is the whole title               | `sendToNote`, #6294                 |
 //! | a note send uses the folder as the disk spells it           | REVIEW-5092 5                       |
 //! | an excluded Sticky folder refuses and keeps the draft       | REVIEW-5092 5                       |
 //! | a kind turned off refuses and keeps the draft               | `assertKindEnabled`                 |
@@ -135,17 +135,22 @@ fn a_note_send_makes_the_sticky_folder_and_deletes_the_draft() {
 }
 
 #[test]
-fn a_first_line_too_long_for_a_title_is_kept_whole_in_the_body() {
+fn a_first_line_past_200_units_is_the_whole_title() {
     let w = world();
-    // 199 units, then an emoji of two: the title stops before it.
-    let line = format!("{}\u{1F600} and more", "a".repeat(199));
+    // 249 units, then an emoji of two: the title keeps all of it, the file name stops at 200.
+    let line = format!("{}\u{1F600}", "a".repeat(249));
+    assert_eq!(line.encode_utf16().count(), 251);
     let landed = w
         .send(&format!("{line}\nsecond"), StickyKind::Note)
         .1
         .unwrap();
-    assert_eq!(landed.sent.title, "a".repeat(199));
-    let file = w.file(&format!("Sticky/{}.md", "a".repeat(199)));
-    assert!(file.contains(&format!("{line}\nsecond")), "{file}");
+    assert_eq!(landed.sent.title, line);
+    let file = w.file(&format!("Sticky/{}.md", "a".repeat(200)));
+    assert!(file.contains("second"), "{file}");
+    assert!(
+        !file.contains("aaaa"),
+        "the first line is not repeated in the body: {file}"
+    );
 }
 
 #[test]
@@ -360,7 +365,7 @@ fn journal_sends_at_once_each_keep_their_paragraph() {
             scope.spawn(move || {
                 for round in 0..5 {
                     w.notes
-                        .append_to_day(&w.open, DAY, &format!("t{thread} r{round}"))
+                        .append_to_day(&w.open, DAY, &format!("t{thread} r{round}"), None)
                         .unwrap();
                 }
             });

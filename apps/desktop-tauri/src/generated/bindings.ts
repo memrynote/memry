@@ -107,6 +107,22 @@ export const commands = {
 	 *  none selected) and takes that conversation's deltas and tool calls over `channel`.
 	 */
 	agentSetStreamTarget: (conversationId: string | null, channel: Channel<StreamEvent>) => __TAURI_INVOKE<AgentOk>("agent_set_stream_target", { conversationId, channel }),
+	/**
+	 *  `agent_mcp:get_status`: the running server's URL, bearer and tool count, empty without a
+	 *  vault.
+	 */
+	agentMcpGetStatus: () => __TAURI_INVOKE<AgentMcpStatus>("agent_mcp_get_status"),
+	/**
+	 *  `agent_mcp:rotate_token`: mints a new bearer and returns the status with it. Fails as
+	 *  Electron's does without a vault (`No vault is open`) or without a running server.
+	 */
+	agentMcpRotateToken: () => __TAURI_INVOKE<AgentMcpStatus>("agent_mcp_rotate_token"),
+	/**
+	 *  The card `tool_call_id` of `conversation_id`, previewed over the open vault. A card that
+	 *  settled, belongs to another conversation or has no preview kind is refused with Electron's
+	 *  message.
+	 */
+	agentPreviewDiff: (conversationId: string, toolCallId: string) => __TAURI_INVOKE<PreviewDiffResponse>("agent_preview_diff", { conversationId, toolCallId }),
 	/**  `settings:getAIModelStatus`: the local text model's state and the open vault's note vectors. */
 	aiGetModelStatus: () => __TAURI_INVOKE<AiModelStatus>("ai_get_model_status"),
 	/**
@@ -191,6 +207,12 @@ export const commands = {
 	 *  answers `sync_failed`. The answer carries no `source` until the source view lands (#4894).
 	 */
 	calendarRefreshProvider: (input: ProviderRequestInput) => __TAURI_INVOKE<ProviderMutationView>("calendar_refresh_provider", { input }),
+	/**
+	 *  `calendar:retry-source-sync` and `calendar:retry-google-source-sync`
+	 *  (`calendar-handlers.ts:579-605,632-655`): Retry now on one calendar in error, its pull now
+	 *  (`retrySource`). The failure, if any, is on the answer and on the row it answers.
+	 */
+	calendarRetrySourceSync: (input: RetrySourceInput) => __TAURI_INVOKE<CalendarSourceMutationView>("calendar_retry_source_sync", { input }),
 	/**  `canvasFolder:create`: a directory and its record under `parent` (`null` the root). */
 	canvasFolderCreate: (parent: string | null, name: string) => __TAURI_INVOKE<CanvasFolderMutationResponse>("canvas_folder_create", { parent, name }),
 	/**  `canvasFolder:delete`: one [`CanvasDeletedEvent`] per canvas it took, then the folder's. */
@@ -292,6 +314,8 @@ export const commands = {
 	 *  own name).
 	 */
 	folderViewSetView: (scope: ViewScope, view: { [key in string]: Value }, previousName: string | null) => __TAURI_INVOKE<null>("folder_view_set_view", { scope, view, previousName }),
+	/**  `folder-view:get-folder-suggestions`: up to three folders to move the note to, never its own. */
+	folderViewGetFolderSuggestions: (noteId: string) => __TAURI_INVOKE<FolderSuggestionsResponse>("folder_view_get_folder_suggestions", { noteId }),
 	homePagesCreate: (input: HomePageCreateInput) => __TAURI_INVOKE<HomePageView>("home_pages_create", { input }),
 	/**  `false` when there was no such board. */
 	homePagesDelete: (id: string) => __TAURI_INVOKE<boolean>("home_pages_delete", { id }),
@@ -320,11 +344,24 @@ export const commands = {
 	 */
 	importCancel: (input: ImportCancelInput) => __TAURI_INVOKE<null>("import_cancel", { input }),
 	/**
+	 *  `import:list`: the importers of this build, sorted by name (`listImporterMeta`). It needs no
+	 *  open vault: the first-run wizard lists them before it creates one.
+	 */
+	importList: () => __TAURI_INVOKE<ImporterMeta[]>("import_list"),
+	/**
 	 *  `import:pick-files`: a folder, or files of the importer's type, which `import_start` may read
 	 *  next, with the picks before it not read yet. A cancel grants nothing. `message` is the
 	 *  panel's message on macOS and shown nowhere else, as Electron's `showOpenDialog` does.
 	 */
 	importPickFiles: (input: ImportPickFilesInput) => __TAURI_INVOKE<ImportPickFilesResult>("import_pick_files", { input }),
+	/**
+	 *  `import:preview`: what a run of the picked paths would import, nothing written, with no
+	 *  vault needed (`previewImport`; `ImportPreviewSchema` is `ImportStartSchema`). It reads only what `import_start` may read, and leaves the
+	 *  picks for that run (`ImportGrants::admits_preview`); any other path refuses the call with
+	 *  `import_path_refused`. An unknown importer, or one without a preview, rejects with
+	 *  Electron's message. `import_cancel` with the same `importId` stops it.
+	 */
+	importPreview: (input: ImportStartInput) => __TAURI_INVOKE<ImportPreview>("import_preview", { input }),
 	/**
 	 *  `import:start`: runs the import and answers its summary. A run that failed as a whole (an
 	 *  unknown importer, a folder that could not be listed) rejects with its message, as
@@ -332,6 +369,21 @@ export const commands = {
 	 *  `import_path_refused`, and nothing is read.
 	 */
 	importStart: (input: ImportStartInput) => __TAURI_INVOKE<ImportSummary>("import_start", { input }),
+	/**  `import:apple-notes:check-unlock`: refused as the folder scan is; the password is dropped. */
+	importAppleNotesCheckUnlock: (input: AppleNotesCheckUnlockInput) => __TAURI_INVOKE<Refused>("import_apple_notes_check_unlock", { input }),
+	/**  `import:apple-notes:folders`: refused, since this build cannot read an Apple Notes library. */
+	importAppleNotesFolders: (input: AppleNotesFoldersInput) => __TAURI_INVOKE<Refused>("import_apple_notes_folders", { input }),
+	/**  `import:onenote:connect`: `connectOneNote` without a client id refuses before any sign-in. */
+	importOnenoteConnect: () => __TAURI_INVOKE<Refused>("import_onenote_connect"),
+	/**
+	 *  `import:onenote:disconnect`: this build never signed in to Microsoft, so no token is held
+	 *  and nothing is left to forget.
+	 */
+	importOnenoteDisconnect: () => __TAURI_INVOKE<void>("import_onenote_disconnect"),
+	/**  `import:onenote:notebooks`: refused without a client id, before any request. */
+	importOnenoteNotebooks: () => __TAURI_INVOKE<Refused>("import_onenote_notebooks"),
+	/**  `import:onenote:status`: `getOneNoteAuthStatus` without a client id. */
+	importOnenoteStatus: () => __TAURI_INVOKE<OneNoteAuthStatus>("import_onenote_status"),
 	/**  `import:readwise:ack-error-toast`: `first` once per parked episode. */
 	importReadwiseAckErrorToast: () => __TAURI_INVOKE<boolean>("import_readwise_ack_error_toast"),
 	/**  `import:readwise:cancel`: stops the run in progress at its next book. */
@@ -370,6 +422,12 @@ export const commands = {
 	importReadwiseTakeOver: (token: string) => __TAURI_INVOKE<ReadwiseStatus>("import_readwise_take_over", { token }),
 	/**  With the account's token when signed in. */
 	iosBetaJoin: (input: IosBetaJoinInput) => __TAURI_INVOKE<IosBetaJoinResult>("ios_beta_join", { input }),
+	/**
+	 *  A block moved from the block side menu onto a journal day (`notes:append-blocks-to-journal`):
+	 *  appended to the day, which is made when it has no file, and told as an update is. The
+	 *  renderer removes the block from its source only once this answers.
+	 */
+	journalAppendBlocks: (input: AppendBlocksToDayInput) => __TAURI_INVOKE<JournalEntryView>("journal_append_blocks", { input }),
 	/**
 	 *  The day made on its first write; a day that has a file is answered as it is. A journal
 	 *  setting that followed its folder first (moved outside the app, or by a folder move a crash
@@ -487,6 +545,11 @@ export const commands = {
 	 *  where the save dialog says. Like the HTML export it takes no path from the webview.
 	 */
 	notesExportPdf: (input: ExportNoteInput) => __TAURI_INVOKE<ExportResult>("notes_export_pdf", { input }),
+	/**
+	 *  `notes:check-folder-delete`: the refusal a delete of the folder would meet, with nothing
+	 *  deleted (`NotesService::check_folder_delete`), asked before the notes that go with it.
+	 */
+	notesCheckFolderDelete: (path: string) => __TAURI_INVOKE<null>("notes_check_folder_delete", { path }),
 	/**  `notes:create-folder`: the folder (vault-relative, `/`-separated) and the parents it needs. */
 	notesCreateFolder: (path: string) => __TAURI_INVOKE<null>("notes_create_folder", { path }),
 	/**
@@ -536,6 +599,12 @@ export const commands = {
 	/**  `notes:get-all-positions`: every hand-ordered item's slot, by path. */
 	notesGetAllPositions: () => __TAURI_INVOKE<{ [key in string]: number }>("notes_get_all_positions"),
 	notesGetByPath: (path: string) => __TAURI_INVOKE<NoteView | null>("notes_get_by_path", { path }),
+	/**
+	 *  `notes:get-carried-tasks`: the tasks a delete of these notes and folders would leave behind
+	 *  (`memry_desktop::tasks::note_carried`). Read-only: the renderer deletes them itself once the
+	 *  notes are gone. With no vault open the answer is none, as Electron's with no database.
+	 */
+	notesGetCarriedTasks: (input: CarriedTasksInput) => __TAURI_INVOKE<CarriedTasksResponse>("notes_get_carried_tasks", { input }),
 	notesGetFile: (id: string) => __TAURI_INVOKE<FileView | null>("notes_get_file", { id }),
 	/**
 	 *  The note as the list shows it, `None` once it is gone: a read of its row that opens nothing,
@@ -703,6 +772,11 @@ export const commands = {
 	/**  Stores the chosen languages (English is always added) and starts converging on them. */
 	ocrLanguagesSet: (languages: OcrLanguage[]) => __TAURI_INVOKE<OcrLanguagesState>("ocr_languages_set", { languages }),
 	/**
+	 *  `onboarding:detect-agents`: which agent CLIs are on the PATH the agent backends spawn with,
+	 *  at what version, and whether Ollama or LM Studio answers.
+	 */
+	onboardingDetectAgents: () => __TAURI_INVOKE<OnboardingAgentStatus[]>("onboarding_detect_agents"),
+	/**
 	 *  `onboarding:detect-sources`: note apps installed on this computer, and Obsidian's vaults,
 	 *  which an import run may then read (`onboarding::detect_and_grant`).
 	 */
@@ -762,6 +836,8 @@ export const commands = {
 	logWrite: (level: LogLevel, scope: string, message: string, fields: Value | null) => __TAURI_INVOKE<null>("log_write", { level, scope, message, fields }),
 	/**  Escape pressed while the Linux menu bar shows. */
 	menuHideAlt: () => __TAURI_INVOKE<null>("menu_hide_alt"),
+	/**  Runs the menu item of a key the page reported, as a click on it would. */
+	menuShortcut: (shortcut: MenuShortcut) => __TAURI_INVOKE<null>("menu_shortcut", { shortcut }),
 	/**
 	 *  Alt pressed and released alone (the renderer tells a bare Alt from an Alt chord). Linux
 	 *  shows or hides the menu bar, Windows pops the menu up. Returns whether a menu bar shows.
@@ -826,6 +902,13 @@ export const commands = {
 	 */
 	settingsSetGroup: (group: string, patch: Value) => __TAURI_INVOKE<null>("settings_set_group", { group, patch }),
 	settingsSetLocal: (key: string, value: Value) => __TAURI_INVOKE<null>("settings_set_local", { key, value }),
+	/**  Clears the recovery phrase now if the clipboard still holds it. */
+	clipboardClearSensitive: () => __TAURI_INVOKE<null>("clipboard_clear_sensitive"),
+	/**
+	 *  Puts `text` (the recovery phrase) on the clipboard and clears it 30 s later unless the user
+	 *  copied something else.
+	 */
+	clipboardWriteSensitive: (text: string) => __TAURI_INVOKE<null>("clipboard_write_sensitive", { text }),
 	/**  The clipboard text, `""` when it holds none. Quick capture (Step 27) prefills from it. */
 	shellClipboardReadText: () => __TAURI_INVOKE<string>("shell_clipboard_read_text"),
 	/**  The renderer painted its first frame: reveals the main window once. */
@@ -865,6 +948,8 @@ export const commands = {
 	syncGetQueueSize: () => __TAURI_INVOKE<GetQueueSizeResult>("sync_get_queue_size"),
 	/**  `sync:get-status`. */
 	syncGetStatus: () => __TAURI_INVOKE<SyncStatus>("sync_get_status"),
+	/**  `sync:get-storage-breakdown`: `null` for a plan known to be unpaid or with no access token. */
+	syncGetStorageBreakdown: () => __TAURI_INVOKE<StorageBreakdown | null>("sync_get_storage_breakdown"),
 	/**  `sync:get-synced-settings`: `null` with no vault open. */
 	syncGetSyncedSettings: () => __TAURI_INVOKE<{ [key in string]: Value } | null>("sync_get_synced_settings"),
 	/**  `sync:get-unsent-notes`. */
@@ -1076,6 +1161,17 @@ export const commands = {
 	 */
 	vaultNoticesRestoreKept: (noteId: string) => __TAURI_INVOKE<null>("vault_notices_restore_kept", { noteId }),
 	/**
+	 *  Moves the folder at `path` from the previous app and opens it. Refused, with nothing run,
+	 *  unless the last open refused that folder as not moved and no vault is open; a failed move
+	 *  answers the import's error and leaves the folder closed.
+	 */
+	vaultMoveElectron: (path: string) => __TAURI_INVOKE<SelectVaultResponse>("vault_move_electron", { path }),
+	/**
+	 *  Re-imports the open vault from its folder and opens it again. Refused when no vault is open
+	 *  or its core is not the empty Electron one; a failed import leaves the vault as it was, open.
+	 */
+	vaultReimportElectron: () => __TAURI_INVOKE<null>("vault_reimport_electron"),
+	/**
 	 *  Generates the sandbox vault when it is missing, left over from another app version, or
 	 *  `reset`, and resolves to its path. Switching into it stays `vault_switch`.
 	 */
@@ -1097,6 +1193,16 @@ export const commands = {
 	settingsOpenOsMicrophoneSettings: () => __TAURI_INVOKE<OpenSettingsResult>("settings_open_os_microphone_settings"),
 	/**  `settings:setVoiceTranscriptionOpenAIKey`: a blank key deletes the stored one. */
 	settingsSetVoiceTranscriptionOpenaiKey: (apiKey: string) => __TAURI_INVOKE<null>("settings_set_voice_transcription_openai_key", { apiKey }),
+	/**
+	 *  Brings the main window forward on the settings `section` (`general` when none) and closes
+	 *  quick capture.
+	 */
+	quickCaptureOpenSettings: (section: string | null) => __TAURI_INVOKE<void>("quick_capture_open_settings", { section }),
+	/**
+	 *  The card's measured height in logical pixels; the shell clamps it to 120 to 400 and keeps the
+	 *  width. Does nothing while the window is closed.
+	 */
+	quickCaptureResize: (height: number | null) => __TAURI_INVOKE<null>("quick_capture_resize", { height }),
 	/**  Closes the calling window. The `CloseRequested` handlers (flush, tray) decide what follows. */
 	windowClose: () => __TAURI_INVOKE<null>("window_close"),
 	/**  Minimizes the calling window. */
@@ -1120,7 +1226,10 @@ export const commands = {
 	calendarGetRange: (input: CalendarRangeInput) => __TAURI_INVOKE<CalendarRangeView>("calendar_get_range", { input }),
 	/**  `calendar:list-linked-notes`. */
 	calendarListLinkedNotes: (input: CalendarLinkedNotesInput) => __TAURI_INVOKE<CalendarLinkedNotesView>("calendar_list_linked_notes", { input }),
-	/**  `calendar:list-sources`. */
+	/**
+	 *  `calendar:list-sources`. A selected Google calendar of an account with no token here reads
+	 *  as this device's pass left it in Electron ([`GoogleAccounts::flag_without_local_auth`]).
+	 */
 	calendarListSources: (input: CalendarListSourcesInput | null) => __TAURI_INVOKE<CalendarSourceListView>("calendar_list_sources", { input }),
 	/**
 	 *  `calendar:promote-external-event`. A gone, read-only or orphaned mirror answers
@@ -1139,11 +1248,20 @@ export const commands = {
 	 *  `success: false`; a duplicate of a live capture answers it unless `force`.
 	 */
 	inboxCaptureText: (input: CaptureTextInput) => __TAURI_INVOKE<CaptureResponse>("inbox_capture_text", { input }),
-	/**  `inbox:bulkArchive`: a schema refusal rejects. */
+	/**
+	 *  `inbox:bulkArchive`: a schema refusal rejects; with no vault open each item answers
+	 *  `success: false`.
+	 */
 	inboxBulkArchive: (input: BulkArchiveInput) => __TAURI_INVOKE<BulkResponse>("inbox_bulk_archive", { input }),
-	/**  `inbox:bulkSnooze`: a missing field answers `success: false`, as desktop's checks do. */
+	/**
+	 *  `inbox:bulkSnooze`: a missing field answers `success: false`, as desktop's checks do, and so
+	 *  does each item with no vault open.
+	 */
 	inboxBulkSnooze: (input: BulkSnoozeInput | null) => __TAURI_INVOKE<BulkResponse>("inbox_bulk_snooze", { input }),
-	/**  `inbox:bulkTag`: a schema refusal rejects; device-local, so no push. */
+	/**
+	 *  `inbox:bulkTag`: a schema refusal rejects, and so does a closed vault (desktop calls
+	 *  `requireDatabase` outside its catch); device-local, so no push.
+	 */
 	inboxBulkTag: (input: BulkTagInput) => __TAURI_INVOKE<BulkResponse>("inbox_bulk_tag", { input }),
 	/**  `inbox:capture-clip`: Electron's stub; nothing is written. */
 	inboxCaptureClip: (input: Value) => __TAURI_INVOKE<CaptureResponse>("inbox_capture_clip", { input }),
@@ -1249,7 +1367,7 @@ export const commands = {
 	tasksConvertToSubtask: (input: ConvertToSubtaskInput) => __TAURI_INVOKE<TaskMutation>("tasks_convert_to_subtask", { input }),
 	tasksConvertToTask: (id: string) => __TAURI_INVOKE<TaskMutation>("tasks_convert_to_task", { id }),
 	tasksCreate: (input: TaskCreateInput) => __TAURI_INVOKE<TaskMutation>("tasks_create", { input }),
-	tasksDelete: (id: string) => __TAURI_INVOKE<TaskAck>("tasks_delete", { id }),
+	tasksDelete: (id: string, subtasks: TaskSubtasks | null) => __TAURI_INVOKE<TaskAck>("tasks_delete", { id, subtasks }),
 	tasksDuplicate: (id: string) => __TAURI_INVOKE<TaskMutation>("tasks_duplicate", { id }),
 	tasksGet: (id: string) => __TAURI_INVOKE<TaskListItemView | null>("tasks_get", { id }),
 	tasksGetActivity: (input: TaskActivityListInput) => __TAURI_INVOKE<TaskActivityPageView>("tasks_get_activity", { input }),
@@ -1296,7 +1414,10 @@ export const commands = {
 	savedFiltersUpdate: (input: SavedFilterUpdateInput) => __TAURI_INVOKE<SavedFilterMutation>("saved_filters_update", { input }),
 	/**  Bookmarks each item not bookmarked yet and answers how many it made. */
 	bookmarksBulkCreate: (items: BookmarkItemInput[]) => __TAURI_INVOKE<number>("bookmarks_bulk_create", { items }),
-	/**  Removes each bookmark of `bookmark_ids` and answers how many it removed. */
+	/**
+	 *  Removes each bookmark of `bookmark_ids` and answers how many it removed; an empty list is
+	 *  refused, as Electron's `.min(1)` does.
+	 */
 	bookmarksBulkDelete: (bookmarkIds: string[]) => __TAURI_INVOKE<number>("bookmarks_bulk_delete", { bookmarkIds }),
 	/**
 	 *  Bookmarks the item at the end of the list; an item bookmarked already is refused with
@@ -1462,6 +1583,7 @@ export const events = {
 	inboxReviewOpenEvent: makeEvent<InboxReviewOpenEvent, InboxReviewOpenEvent>("inbox-review-open-event"),
 	inboxSnoozeDueEvent: makeEvent<InboxSnoozeDueEvent, InboxSnoozeDueEvent>("inbox-snooze-due-event"),
 	inboxSnoozedEvent: makeEvent<InboxSnoozedEvent, InboxSnoozedEvent>("inbox-snoozed-event"),
+	inboxTranscriptionCompleteEvent: makeEvent<InboxTranscriptionCompleteEvent, InboxTranscriptionCompleteEvent>("inbox-transcription-complete-event"),
 	inboxUpdatedEvent: makeEvent<InboxUpdatedEvent, InboxUpdatedEvent>("inbox-updated-event"),
 	journalEntryCreatedEvent: makeEvent<JournalEntryCreatedEvent, JournalEntryCreatedEvent>("journal-entry-created-event"),
 	journalEntryDeletedEvent: makeEvent<JournalEntryDeletedEvent, JournalEntryDeletedEvent>("journal-entry-deleted-event"),
@@ -1505,6 +1627,7 @@ export const events = {
 	syncCertificatePinFailedEvent: makeEvent<SyncCertificatePinFailedEvent, SyncCertificatePinFailedEvent>("sync-certificate-pin-failed-event"),
 	syncClockSkewWarningEvent: makeEvent<SyncClockSkewWarningEvent, SyncClockSkewWarningEvent>("sync-clock-skew-warning-event"),
 	syncDeviceRemovedEvent: makeEvent<SyncDeviceRemovedEvent, SyncDeviceRemovedEvent>("sync-device-removed-event"),
+	syncDownloadProgressEvent: makeEvent<SyncDownloadProgressEvent, SyncDownloadProgressEvent>("sync-download-progress-event"),
 	syncInitialSyncProgressEvent: makeEvent<SyncInitialSyncProgressEvent, SyncInitialSyncProgressEvent>("sync-initial-sync-progress-event"),
 	syncItemCorruptEvent: makeEvent<SyncItemCorruptEvent, SyncItemCorruptEvent>("sync-item-corrupt-event"),
 	syncItemRecoveredEvent: makeEvent<SyncItemRecoveredEvent, SyncItemRecoveredEvent>("sync-item-recovered-event"),
@@ -1515,6 +1638,7 @@ export const events = {
 	syncQueueClearedEvent: makeEvent<SyncQueueClearedEvent, SyncQueueClearedEvent>("sync-queue-cleared-event"),
 	syncSecurityWarningEvent: makeEvent<SyncSecurityWarningEvent, SyncSecurityWarningEvent>("sync-security-warning-event"),
 	syncStatusChangedEvent: makeEvent<SyncStatusChangedEvent, SyncStatusChangedEvent>("sync-status-changed-event"),
+	syncUploadProgressEvent: makeEvent<SyncUploadProgressEvent, SyncUploadProgressEvent>("sync-upload-progress-event"),
 	syncVaultBindingChangedEvent: makeEvent<SyncVaultBindingChangedEvent, SyncVaultBindingChangedEvent>("sync-vault-binding-changed-event"),
 	syncVaultRecoveryNeededEvent: makeEvent<SyncVaultRecoveryNeededEvent, SyncVaultRecoveryNeededEvent>("sync-vault-recovery-needed-event"),
 	tagCategoriesChangedEvent: makeEvent<TagCategoriesChangedEvent, TagCategoriesChangedEvent>("tag-categories-changed-event"),
@@ -1693,6 +1817,17 @@ export type AgentLocalProviderSettingsUpdate = {
 /**  `AgentLocalThinking`: `off` asks a thinking model to answer without thinking. */
 export type AgentLocalThinking = "default" | "off";
 
+/**
+ *  Electron's `AgentMcpStatus` (`@memry/contracts/agent-mcp-channels`): the base URL (clients
+ *  post to `<url>/mcp`), the bearer, and the number of tools the server lists. All empty while
+ *  no server runs.
+ */
+export type AgentMcpStatus = {
+	url: string | null,
+	token: string | null,
+	toolCount: number,
+};
+
 /**  `message_upserted`: the message was appended or rewritten. */
 export type AgentMessageUpsertedEvent = {
 	conversationId: string,
@@ -1759,7 +1894,10 @@ export type AiInlineSettingsChangedEvent = {
 export type AiModelStatus = {
 	name: string,
 	dimension: number,
+	/**  The model is in memory now. It goes false when the idle thread drops it. */
 	loaded: boolean,
+	/**  The weights are on disk, so a load is a cache read, not a download. */
+	downloaded: boolean,
 	loading: boolean,
 	error: string | null,
 	embeddingCount: number,
@@ -1850,10 +1988,34 @@ export type AppendBlocksInput = {
 	markdown: string,
 };
 
+/**  `AppendBlocksToJournalInput`. */
+export type AppendBlocksToDayInput = {
+	sourceNoteId: string,
+	/**  `YYYY-MM-DD` */
+	date: string,
+	markdown: string,
+	/**
+	 *  The day's template, resolved by the renderer: written above the block only when the day
+	 *  has no entry at the moment it appends.
+	 */
+	seed?: JournalDaySeed | null,
+};
+
 /**  What `notes:append-blocks` answers besides `success`. */
 export type AppendedBlocks = {
 	/**  The target's vault-relative path. */
 	targetPath: string,
+};
+
+/**  `AppleNotesCheckUnlockSchema`. The password is never stored or logged. */
+export type AppleNotesCheckUnlockInput = {
+	sourcePath: string,
+	password: string,
+};
+
+/**  `AppleNotesFoldersSchema`. */
+export type AppleNotesFoldersInput = {
+	sourcePath: string,
 };
 
 /**  `ApplyTemplateSchema`. */
@@ -1905,6 +2067,12 @@ export type AttachmentLocation = {
 	/**  False while the file is not on this device (not synced yet, or gone). */
 	exists: boolean,
 };
+
+/**
+ *  `TransferProgress.phase`, the `status` of the two progress events. The core's retries tell no
+ *  `waiting_network`.
+ */
+export type AttachmentTransferStatus = "hashing" | "encrypting" | "uploading" | "decrypting" | "completed" | "failed";
 
 export type AuthFirstDevice = {
 	needsRecoverySetup: boolean,
@@ -2684,7 +2852,7 @@ export type CanvasUpdateInput = {
 	expectedUpdatedAt?: number | null,
 	/**
 	 *  The `sha256` of the [`CanvasView`] the scene was drawn over; absent or `null` when the
-	 *  reader got no document. A scene saved over other bytes first keeps them as a copy.
+	 *  reader got no document. A scene saved over another one first keeps it as a copy.
 	 */
 	expectedSha256?: string | null,
 };
@@ -2692,7 +2860,7 @@ export type CanvasUpdateInput = {
 /**  `CanvasUpdateResponse`. */
 export type CanvasUpdateResponse = {
 	tooLarge: boolean,
-	/**  The document's sha256 after the save: the saver's next `expectedSha256`. */
+	/**  The sha256 of the document's scene after the save: the saver's next `expectedSha256`. */
 	sha256: string | null,
 } & CanvasSummaryView;
 
@@ -2716,8 +2884,9 @@ export type CanvasUploadAssetInput = {
 export type CanvasView = {
 	scene: string,
 	/**
-	 *  The sha256 of the document bytes this reader got, `null` when it got none. The reader
-	 *  sends it back as `expectedSha256`, so its save never replaces bytes it did not see.
+	 *  The sha256 of the document's scene this reader got ([`files::read_token`]), `null` when it got
+	 *  none. The reader sends it back as `expectedSha256`, so its save never replaces a scene it
+	 *  did not see.
 	 */
 	sha256: string | null,
 	unreadable?: boolean | null,
@@ -2772,6 +2941,20 @@ export type CaptureUrlResult = {
 	error?: string | null,
 };
 
+/**
+ *  `CarriedTasksInput`: the notes a delete is about to remove, by id, and folders by path
+ *  (every note under them).
+ */
+export type CarriedTasksInput = {
+	noteIds?: string[] | null,
+	folderPaths?: string[] | null,
+};
+
+/**  `CarriedTasksResponse`. */
+export type CarriedTasksResponse = {
+	taskIds: string[],
+};
+
 /**  A category's slot after a drag. */
 export type CategoryOrderInput = {
 	id: string,
@@ -2787,6 +2970,45 @@ export type CategoryOrderInput = {
  *  - `unknown`: anything else, logged.
  */
 export type ChangeHold = { kind: "settings"; path: string } | { kind: "taken"; path: string } | { kind: "refused" } | { kind: "unknown" };
+
+/**  `ChangePreviewSchema` (`ipc-agent.ts:660`). */
+export type ChangePreview = {
+	kind: PreviewKind,
+	item: ChangePreviewItem,
+	intent: ChangePreviewIntent,
+	fields: ChangePreviewField[],
+	body: ChangePreviewBody | null,
+	/**  What a delete takes with it, as already-humanized counts. */
+	loss: string[],
+	destructive: boolean,
+};
+
+export type ChangePreviewBody = {
+	current: string,
+	candidate: string,
+};
+
+/**  `ChangePreviewFieldSchema`: one metadata change, `None` for unset. */
+export type ChangePreviewField = {
+	key: string,
+	before: string | null,
+	after: string | null,
+};
+
+/**  `ChangePreviewIntentSchema` (`ipc-agent.ts:632`). */
+export type ChangePreviewIntent = "create" | "update" | "delete" | "move" | "reorder";
+
+export type ChangePreviewItem = {
+	type: ChangePreviewItemType,
+	/**  `None` for a create, which has no id until the write lands. */
+	id: string | null,
+	title: string,
+	/**  Where the item lives: folder path, project name, journal date. */
+	context: string | null,
+};
+
+/**  `ChangePreviewItemTypeSchema` (`ipc-agent.ts:620`). */
+export type ChangePreviewItemType = "note" | "folder" | "task" | "journal" | "inbox" | "project" | "status" | "canvas";
 
 export type CheckoutCadence = "monthly" | "annual" | "lifetime";
 
@@ -3296,12 +3518,26 @@ export type FileItemInput = {
 	plainChecklists?: boolean | null,
 };
 
-/**  `FileResponse`: `filedTo` is `null` on a refusal. */
+/**  `FileResponse`: `filedTo` is `null` on a refusal; `fellBackToLink` only `true` or absent. */
 export type FileResponse = {
 	success: boolean,
 	filedTo: string | null,
 	noteId?: string | null,
 	error?: string | null,
+	fellBackToLink?: boolean | null,
+};
+
+/**  `ImporterMeta.fileSpec`: what the picker offers. */
+export type FileSpec = {
+	label: string,
+	extensions: string[],
+	allowMultiple: boolean,
+	directory?: boolean | null,
+	allowDirectory?: boolean | null,
+	chooseLabelKey?: string | null,
+	folderHintKey?: string | null,
+	defaultPath?: string | null,
+	message?: string | null,
 };
 
 export type FileType = "markdown" | "pdf" | "image" | "audio" | "video";
@@ -3524,6 +3760,19 @@ export type FolderConfigView = {
 	summaries?: Value | null,
 };
 
+/**  `FolderSuggestion` of `folder-view:get-folder-suggestions`. */
+export type FolderSuggestionView = {
+	/**  Folder path, `""` for the vault root. */
+	path: string,
+	confidence: number | null,
+	reason: string,
+};
+
+/**  `GetFolderSuggestionsResponse`. */
+export type FolderSuggestionsResponse = {
+	suggestions: FolderSuggestionView[],
+};
+
 /**  A folder of the tree (`FolderInfo` of `@memry/rpc/notes`). */
 export type FolderView = {
 	path: string,
@@ -3706,7 +3955,10 @@ export type IcsSubscribeInput = {
 	title?: string | null,
 };
 
-/**  `imageMode`. */
+/**
+ *  `imageMode`: how a filing into notes takes an image capture. Electron's `undefined` is
+ *  `link`.
+ */
 export type ImageMode = "embed" | "link";
 
 /**  `ImpactQuery`. */
@@ -3845,6 +4097,16 @@ export type ImportedFileInfo = {
 	fileType: FileType,
 };
 
+/**  `ImporterMeta`: one row of the Settings import catalog. */
+export type ImporterMeta = {
+	id: string,
+	name: string,
+	descriptionKey: string,
+	fileSpec: FileSpec,
+	supportsPreview: boolean,
+	accountBased: boolean,
+};
+
 /**  `{ success, error? }`, the answer of every edit but `inbox:update`. */
 export type InboxActionResponse = {
 	success: boolean,
@@ -3900,6 +4162,9 @@ export type InboxItemChanges = {
 	filedAction?: string | null,
 	/**  The tags a bulk tag edit asked for, as sent. */
 	tags?: string[] | null,
+	/**  A voice memo's transcript and its status, as a transcription run wrote them. */
+	transcription?: string | null,
+	transcriptionStatus?: string | null,
 };
 
 /**  Desktop's `InboxItem`. Dates are ISO 8601 in UTC. */
@@ -3918,10 +4183,7 @@ export type InboxItemView = {
 	viewedAt: string | null,
 	archivedAt: string | null,
 	processingStatus: string,
-	/**
-	 *  The core keeps no processing error on the row; a job's error reaches the renderer as
-	 *  `InboxProcessingErrorEvent`.
-	 */
+	/**  Why the last metadata or transcription job failed. */
 	processingError: string | null,
 	metadata: Value | null,
 	attachmentPath: string | null,
@@ -4120,6 +4382,15 @@ export type InboxTagCount = {
 	count: number,
 };
 
+/**
+ *  `InboxTranscriptionCompleteEvent`: memo `id` was transcribed to `transcription`
+ *  (`inbox:transcription-complete`, `transcription.ts:362-365`).
+ */
+export type InboxTranscriptionCompleteEvent = {
+	id: string,
+	transcription: string,
+};
+
 /**  One `typeDistribution` entry; `trend` is always `stable`, as desktop answers. */
 export type InboxTypeShare = {
 	type: string,
@@ -4219,6 +4490,13 @@ export type JournalCreateInput = {
 export type JournalCrossOutput = {
 	/**  How many of the days asked about became notes. */
 	crossed: number,
+};
+
+/**  `JournalDaySeed` (`NoteAppendBlocksToJournalSchema.seed`). */
+export type JournalDaySeed = {
+	content: string,
+	tags?: string[] | null,
+	properties?: { [key in string]: Value } | null,
 };
 
 /**  `DeleteEntryOutputSchema`. */
@@ -4579,6 +4857,19 @@ export type MemryAssetDescriptor = {
 export type MenuCommandInvokedEvent = {
 	command: string,
 };
+
+/**
+ *  A window key the Windows and Linux menus show but hold no accelerator for (Electron's role
+ *  accelerators: Ctrl+Q quits on Linux, F11 toggles full screen, Ctrl+M minimizes). The page
+ *  reports one on Windows and Linux only (`alt-menu.ts`): a keydown of that physical key with
+ *  exactly that modifier (bare F11, Ctrl+M, Ctrl+Q on Linux), not an auto-repeat, that no handler
+ *  default-prevented by the end of its dispatch. A key the page used without `preventDefault`,
+ *  such as Ctrl+M typed in a text field, is still reported. Electron ran these from the menu
+ *  accelerator after the page too, for a key the renderer returned unhandled
+ *  (`NativeWindowViews::HandleKeyboardEvent`), so `preventDefault` stopped them there as well.
+ *  The difference: Electron's accelerator ran again on each auto-repeat.
+ */
+export type MenuShortcut = "quit" | "toggleFullscreen" | "minimize";
 
 /**  `MergeTagSchema`. */
 export type MergeTagInput = {
@@ -5096,6 +5387,16 @@ export type OcrLanguagesState = {
 	statuses: Partial<{ [key in OcrLanguage]: OcrLanguageStatus }>,
 };
 
+/**  `OnboardingAgentState`. */
+export type OnboardingAgentState = "found" | "outdated" | "missing" | "not_running";
+
+/**  `OnboardingAgentStatus`: one row of the wizard's Agent step. */
+export type OnboardingAgentStatus = {
+	backend: AgentBackendId,
+	state: OnboardingAgentState,
+	version: string | null,
+};
+
 /**  `OnboardingObsidianVault` (`packages/contracts/src/onboarding-api.ts`). */
 export type OnboardingObsidianVault = {
 	name: string,
@@ -5106,6 +5407,19 @@ export type OnboardingObsidianVault = {
 export type OnboardingSources = {
 	obsidianVaults: OnboardingObsidianVault[],
 	installedApps: string[],
+};
+
+/**  `OneNoteAccountInfo`. */
+export type OneNoteAccountInfo = {
+	name: string,
+	email: string,
+};
+
+/**  `OneNoteAuthStatusResult`: `account` is `null` when no account is signed in. */
+export type OneNoteAuthStatus = {
+	configured: boolean,
+	connected: boolean,
+	account: OneNoteAccountInfo | null,
 };
 
 export type OpenSettingsResult = {
@@ -5257,6 +5571,17 @@ export type PresetState = "add" | "add-fields" | "added";
 export type PreviewCount = {
 	labelKey: string,
 	value: number,
+};
+
+/**
+ *  `PreviewDiffResponseSchema` (`ipc-agent.ts:676`). `title`, `current` and `candidate` are the
+ *  legacy note-body triple, filled from `preview`.
+ */
+export type PreviewDiffResponse = {
+	title: string,
+	current: string,
+	candidate: string,
+	preview: ChangePreview,
 };
 
 /**  `ImportPreviewGroup`: what one file or project would import. */
@@ -5732,6 +6057,12 @@ export type RefreshBillingInput = {
  */
 export type RefsKept = "changing" | "unreadable";
 
+/**
+ *  What a command of an importer this build lacks answers besides its refusal: nothing, so the
+ *  binding's answer is `never`.
+ */
+export type Refused = never;
+
 /**  `reindexEmbeddings`'s answer. `error` is the lane's English reason, as Electron answers it. */
 export type ReindexResult = {
 	success: boolean,
@@ -6029,6 +6360,15 @@ export type ResolvedTemplateView = {
 export type ResumeSyncResult = {
 	success: boolean,
 	pendingCount: number,
+};
+
+/**
+ *  `RetryCalendarSourceSyncSchema`. `googleOnly` is Google's settings rows
+ *  (`calendar:retry-google-source-sync`), which retry a Google calendar and nothing else.
+ */
+export type RetrySourceInput = {
+	sourceId: string,
+	googleOnly?: boolean | null,
 };
 
 /**  `AgentReviewTargetSchema` (`ipc-agent.ts:694`): the page that reviews a body edit in place. */
@@ -6574,6 +6914,20 @@ export type StickyWindowSession = {
 	draftId: string | null,
 };
 
+/**  Electron's `StorageBreakdownResult` (`packages/contracts/src/ipc-sync-ops.ts`), in bytes. */
+export type StorageBreakdown = {
+	used: number,
+	limit: number,
+	breakdown: StorageCategories,
+};
+
+export type StorageCategories = {
+	notes: number,
+	attachments: number,
+	crdt: number,
+	other: number,
+};
+
 /**  `JournalStreak`, counted from this device's UTC date as Electron's `getJournalStreak`. */
 export type StreakView = {
 	currentStreak: number,
@@ -6652,6 +7006,13 @@ export type SyncDeviceRemovedEvent = {
 
 /**  `ItemSyncedEvent.operation`. */
 export type SyncDirection = "push" | "pull";
+
+/**  `sync:download-progress`: a download a user waits on moved on, as [`SyncUploadProgressEvent`]. */
+export type SyncDownloadProgressEvent = {
+	attachmentId: string,
+	progress: number,
+	status: AttachmentTransferStatus,
+};
 
 /**  `packages/contracts/src/ipc-sync-ops.ts` `SyncErrorCategory`, every member. */
 export type SyncErrorCategory = "network_offline" | "network_timeout" | "server_error" | "auth_expired" | "device_revoked" | "rate_limited" | "crypto_failure" | "version_incompatible" | "storage_quota_exceeded" | "file_too_large" | "note_too_large" | "sync_payment_required" | "sync_vault_limit_exceeded" | "certificate_pin_failed" | "device_key_mismatch" | "device_keys_missing" | "keychain_unavailable" | "unknown";
@@ -6759,6 +7120,8 @@ export type SyncStatus = {
 	error?: string | null,
 	errorCategory?: SyncErrorCategory | null,
 	offlineSince?: number | null,
+	/**  The title of the note a `note_too_large` status names. */
+	errorNoteTitle?: string | null,
 };
 
 /**
@@ -6769,6 +7132,17 @@ export type SyncStatusChangedEvent = SyncStatus;
 
 /**  `SyncStatusValue`. */
 export type SyncStatusValue = "idle" | "syncing" | "offline" | "error" | "local_only" | "paused";
+
+/**
+ *  `sync:upload-progress`: an attachment upload moved on, once per phase and whole percent of
+ *  its chunks. `sessionId` is empty, as Electron's broadcaster sends it.
+ */
+export type SyncUploadProgressEvent = {
+	attachmentId: string,
+	sessionId: string,
+	progress: number,
+	status: AttachmentTransferStatus,
+};
 
 /**  The open vault's binding changed (`sync:vault-binding-changed`). */
 export type SyncVaultBindingChangedEvent = VaultBindingState;
@@ -7099,6 +7473,13 @@ export type TaskStatsView = {
 	dueToday: number,
 	dueThisWeek: number,
 };
+
+/**
+ *  What `tasks:delete` does with the task's subtasks. `Delete` (also when absent, as Electron's
+ *  `deleteTask`) deletes every subtask with it; `Promote`, the delete dialog's "Keep subtasks"
+ *  as one write, moves the direct subtasks into the task's place: its parent, or top level.
+ */
+export type TaskSubtasks = "delete" | "promote";
 
 /**  One entry of `tasks:get-tags`. */
 export type TaskTagCount = {
@@ -7709,9 +8090,14 @@ export type VaultMergeTarget = {
  *    again. Electron would have crossed each into a note; here they stay days until the user
  *    renames them back or turns them into notes (`journal::cross`). `path` is the file's,
  *    absolute.
+ *  - `electronNotImported`: the vault's core is the empty one an earlier build created over
+ *    Electron's data on a machine with nothing to import it from (#6138), so no file is a note.
+ *    Its action re-imports the vault from its folder
+ *    (`electron_import::orchestrator::reimport`), unless `createdHere`: the core holds rows
+ *    the user made or queued there, which a re-import would hide, so it offers none.
  *  - `more` says a list notice had more items than [`LISTED`].
  */
-export type VaultNotice = { kind: "configUnreadable"; path: string } | { kind: "watchLimit" } | { kind: "undecidedFiles"; paths: string[]; more: boolean } | { kind: "keptRemovals"; notes: KeptRemoval[]; more: boolean } | { kind: "journalDaysHeld"; folders: string[] } | { kind: "journalChangeWaits"; from: string; to: string; holds: ChangeHold } | { kind: "movesWait"; notes: WaitingMove[]; more: boolean } | { kind: "journalDaysRenamed"; days: RenamedDay[]; more: boolean };
+export type VaultNotice = { kind: "configUnreadable"; path: string } | { kind: "watchLimit" } | { kind: "undecidedFiles"; paths: string[]; more: boolean } | { kind: "keptRemovals"; notes: KeptRemoval[]; more: boolean } | { kind: "journalDaysHeld"; folders: string[] } | { kind: "journalChangeWaits"; from: string; to: string; holds: ChangeHold } | { kind: "movesWait"; notes: WaitingMove[]; more: boolean } | { kind: "journalDaysRenamed"; days: RenamedDay[]; more: boolean } | { kind: "electronNotImported"; createdHere: boolean };
 
 /**  The open vault's notices, as a window reads them. */
 export type VaultNoticeList = {
@@ -7741,6 +8127,11 @@ export type VaultStatus = {
 	indexBuilt?: number | null,
 	indexTotal?: number | null,
 	error: string | null,
+	/**
+	 *  The folder the last open refused as holding the previous app's data that was never
+	 *  moved, for "Move this vault now" (`vault_move_electron`).
+	 */
+	notMoved?: string | null,
 	/**  What the open's sweep of interrupted folder moves did, while that vault is open. */
 	movesRecovered?: MovesRecovered | null,
 	/**

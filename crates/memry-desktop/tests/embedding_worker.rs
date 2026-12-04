@@ -4,24 +4,40 @@
 //! `failProcess` does with an embed in flight (`apps/desktop/src/main/lib/embeddings.ts:820-835`):
 //! the model is no longer loaded, and five in a row stop the model for the session (#3407). A
 //! recording whose worker dies under a window feeds only the audio encoder's breaker
-//! (`recordEncoderFailure('audio')`, embeddings.ts:830-832): text indexing goes on.
+//! (`recordEncoderFailure('audio')`, embeddings.ts:830-832): text indexing goes on. A model
+//! the idle thread dropped still reads as downloaded while its weights are on disk (#3437).
 
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use memry_desktop::ai;
 use memry_desktop::embedding::MAX_CONSECUTIVE_FAILURES;
 use memry_desktop::embedding::download::{Abort, HUB_HOST};
 use memry_desktop::embedding::service::{EmbeddingService, ModelLoader, Timing};
 use memry_desktop::embedding::worker::WorkerModel;
+use memry_desktop::registry::{AppConfig, VaultRegistry};
 use memry_desktop::services::file_text::WorkerPaths;
+use memry_desktop::session::Session;
 use memry_ml_worker::MODEL_REPO;
 use tokio_util::sync::CancellationToken;
+
+/// A hang guard, never a bound on how fast the code is.
+const HANG: Duration = Duration::from_secs(60);
 
 /// The service over the stub, its model cache holding the stub's one pinned file.
 fn stub_service(
     runtime: &tokio::runtime::Runtime,
     cache: &tempfile::TempDir,
+) -> (Arc<EmbeddingService>, Arc<WorkerModel>) {
+    stub_service_idling(runtime, cache, Timing::default().idle_unload)
+}
+
+/// [`stub_service`] whose thread drops the model `idle_unload` after its last request.
+fn stub_service_idling(
+    runtime: &tokio::runtime::Runtime,
+    cache: &tempfile::TempDir,
+    idle_unload: Duration,
 ) -> (Arc<EmbeddingService>, Arc<WorkerModel>) {
     // The shell installs this at boot (`install_crypto_provider`); `ModelSource` needs it.
     let _ = rustls::crypto::ring::default_provider().install_default();
@@ -47,6 +63,7 @@ fn stub_service(
         Arc::new(|_| {}),
         Timing {
             retry_base: Duration::ZERO,
+            idle_unload,
             ..Timing::default()
         },
     );
@@ -190,5 +207,44 @@ fn recordings_that_kill_the_worker_at_open_never_pause_it_for_text() {
         .embed("a note long enough to embed")
         .expect("text still embeds");
     assert_eq!(vector.len(), 256);
+    model.stop();
+}
+
+/// Electron's `getModelInfo` answers `downloaded: loaded || probeModelCache(..) === 'present'`
+/// (`apps/desktop/src/main/lib/embeddings.ts`, #3437): once the idle thread drops the model,
+/// `loaded` goes false, and `downloaded` stays true while the text weights are on disk.
+#[test]
+fn an_idle_dropped_model_reads_as_downloaded_while_its_weights_are_on_disk() {
+    let runtime = tokio::runtime::Runtime::new().expect("runtime");
+    let cache = tempfile::tempdir().expect("cache");
+    let (service, model) = stub_service_idling(&runtime, &cache, Duration::from_millis(50));
+    let config = AppConfig::load(cache.path().join("memry-config.json"));
+    let session = Session::new(VaultRegistry::new(Arc::new(config)));
+    let status = || ai::model::status(&session, Some(&service));
+    let mut weights = cache.path().to_path_buf();
+    weights.extend(MODEL_REPO.split('/'));
+    weights.extend(["onnx", "model_q4.onnx_data"]);
+
+    assert!(!status().downloaded, "no weights and no model");
+    assert!(service.embed("a note long enough to embed").is_some());
+    assert!(
+        status().loaded && status().downloaded,
+        "a loaded model is on disk"
+    );
+
+    std::fs::create_dir_all(weights.parent().expect("onnx dir")).expect("onnx dir");
+    std::fs::write(&weights, b"weights").expect("weights");
+    let start = Instant::now();
+    while service.status().loaded {
+        assert!(start.elapsed() < HANG, "the idle unload never happened");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let idle = status();
+    assert!(!idle.loaded);
+    assert!(idle.downloaded, "the weights are still on disk");
+
+    std::fs::remove_file(&weights).expect("weights removed");
+    assert!(!status().downloaded);
+    assert!(!ai::model::status(&session, None).downloaded);
     model.stop();
 }

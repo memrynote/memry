@@ -487,7 +487,11 @@ export class FileTextRunner {
       const stored = storedExtractedParts(db, file)
       let failuresInARow = 0
       for (let page = 1; page <= pdf.pageCount; page++) {
-        if (stored.has(page) && !readAgain.has(page)) continue
+        // A skipped stored page splits the run: only adjacent pages count in a row.
+        if (stored.has(page) && !readAgain.has(page)) {
+          failuresInARow = 0
+          continue
+        }
         if (this.stopped || (await this.rewrittenSince(file, signature, absolutePath))) return
         const result = await this.readTwice(
           () => this.readPdfPage(pdf, page),

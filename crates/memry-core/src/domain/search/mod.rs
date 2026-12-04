@@ -67,11 +67,15 @@ use std::collections::HashSet;
 use rusqlite::{Connection, OptionalExtension as _, ToSql, params};
 
 use crate::api::errors::StorageError;
+use crate::domain::file_text::FileTextOwner;
 
 #[cfg(feature = "markdown")]
 pub mod block_refs;
 mod body_cache;
+#[cfg(feature = "markdown")]
+mod embed_links;
 mod filter;
+pub(crate) mod fts_repair;
 mod fuzzy;
 pub mod grouped;
 pub mod inbox;
@@ -99,10 +103,26 @@ pub use inbox::{INBOX_RANK, INBOX_WATERMARK_KEY};
 pub use maintenance::refresh_note_text;
 pub use maintenance::{
     DATA_VERSION_KEY, NOTES_WATERMARK_KEY, Reindexed, STAMPS_KEY, TASKS_WATERMARK_KEY,
+    refresh_note_fts, refresh_tasks,
 };
 pub use reindex_pass::{
     BATCH_NOTES, BATCH_TIME, RESUME_KEY, ReindexPass, Step as ReindexStep, reindex, reindex_until,
 };
+
+/// Refreshes a single note/journal or inbox capture's FTS row without touching
+/// `index_meta` watermarks.
+pub fn refresh_owner_fts(
+    data: &Connection,
+    index: &Connection,
+    owner: &FileTextOwner,
+    now_ms: i64,
+) -> Result<(), StorageError> {
+    crate::domain::file_text::validate_owner(owner)?;
+    match owner {
+        FileTextOwner::Note { id } => refresh_note_fts(data, index, id, now_ms),
+        FileTextOwner::Inbox { id } => inbox::upsert(data, index, id),
+    }
+}
 pub use snippet::SnippetSegment;
 
 /// The `fts_notes` ranking expression. Part of the contract (§A.5).

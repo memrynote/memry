@@ -209,7 +209,11 @@
     "daysOverdue": "{count, plural, other {Quá hạn # ngày}}",
     "daysLate": "{count, plural, other {Trễ # ngày}}",
     "inDays": "{count, plural, other {# ngày nữa}}",
-    "inWeeks": "{count, plural, other {# tuần nữa}}"
+    "inWeeks": "{count, plural, other {# tuần nữa}}",
+    "now": "vừa xong",
+    "minutesShort": "{count} phút",
+    "hoursShort": "{count} giờ",
+    "daysShort": "{count} ngày"
   },
   "recurrence": {
     "everyNDays": "{count, plural, one {Mỗi ngày} other {Mỗi # ngày}}",
@@ -923,6 +927,7 @@
         "openFolderDesc": "Dùng một thư mục chứa các tệp Markdown bạn đã có.",
         "openFromSync": "Mở từ Memrynote Sync",
         "openFromSyncDesc": "Đăng nhập và tải xuống một kho từ tài khoản của bạn.",
+        "moveVaultNow": "Chuyển kho này ngay",
         "back": "Quay lại",
         "createTitle": "Tạo kho mới",
         "createSubtitle": "Kho là một thư mục chứa các tệp Markdown. Bạn có thể di chuyển kho sau.",
@@ -1698,7 +1703,11 @@
     "movesWaitHint": "Memry đã đóng khi đang di chuyển hoặc đổi tên các ghi chú này, và không thể hoàn tất. Cho đến khi xong, không thể di chuyển hoặc đổi tên chúng. Memry sẽ thử lại vào lần tới mở kho này.",
     "journalDaysRenamed": "Một số mục nhật ký không còn mang tên là ngày",
     "journalDaysRenamedHint": "Các mục nhật ký này đã được đổi tên bên ngoài Memry trong khi thư mục của chúng chờ cài đặt thư mục nhật ký, nên tên của chúng không còn là ngày. Chúng vẫn là mục nhật ký cho đến khi bạn đổi lại tên. Chuyển một mục thành ghi chú sẽ xóa mục nhật ký đó trên mọi thiết bị của bạn và giữ nội dung của nó dưới dạng ghi chú. Thẻ của mục đó không được giữ lại.",
-    "turnIntoNotes": "Chuyển thành ghi chú"
+    "turnIntoNotes": "Chuyển thành ghi chú",
+    "electronNotImported": "Ghi chú của bạn từ ứng dụng MemryNote trước đây chưa có ở đây",
+    "electronNotImportedHint": "Thư mục này chứa dữ liệu từ ứng dụng MemryNote trước đây mà Memry chưa chuyển, nên các tệp trong đó chưa là ghi chú. Hãy nhập lại để lấy lại ghi chú của bạn. Các tệp của bạn vẫn giữ nguyên.",
+    "electronReimport": "Nhập lại từ thư mục này",
+    "electronReimported": "Đã nhập lại ghi chú từ thư mục này"
   },
   "iosBeta": {
     "badge": "Mới · TestFlight",

@@ -6,17 +6,17 @@
     "class": "markdown-seed",
     "canonical": "packages/contracts/scripts/fragment-canonical.ts",
     "fragmentName": "prosemirror",
-    "authoredBy": "desktop's markdownToYFragment path: LF line endings, maskHtmlComments, parseNoteMarkdown (editor-schema note-markdown) with parseMarkdownToBlocksRepaired on desktop's server schema, blocksToYXmlFragment",
+    "authoredBy": "desktop's markdownToYFragment path: LF line endings, maskHtmlComments, parseNoteMarkdown (editor-schema note-markdown) with parseMarkdownToBlocksRepaired on desktop's server schema, normalizeLinkMentions then normalizeDateMentions, blocksToYXmlFragment",
     "provenAgainst": "apps/desktop/src/main/sync/markdown-seed-vectors.test.ts",
     "blockIds": "removed from every blockContainer line: BlockNote mints them at random",
-    "caseCount": 173
+    "caseCount": 238
   },
   "cases": [
     {
       "name": "journal: morning and gratitude",
       "pins": "an empty check item and two empty numbered items: a marker alone on its line is an empty item, after a blank line or another item",
       "markdown": "## Morning\n- [ ] \n\n## Gratitude\n1. \n2. \n",
-      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element heading backgroundColor=\"default\" isToggleable=false level=2 textAlignment=\"left\" textColor=\"default\"\n3 text \"Morning\"\n1 element blockContainer\n2 element checkListItem backgroundColor=\"default\" checked=false plain=false textAlignment=\"left\" textColor=\"default\"\n1 element blockContainer\n2 element heading backgroundColor=\"default\" isToggleable=false level=2 textAlignment=\"left\" textColor=\"default\"\n3 text \"Gratitude\"\n1 element blockContainer\n2 element numberedListItem backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n1 element blockContainer\n2 element numberedListItem backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\""
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element heading backgroundColor=\"default\" isToggleable=false level=2 textAlignment=\"left\" textColor=\"default\"\n3 text \"Morning\"\n1 element blockContainer\n2 element checkListItem backgroundColor=\"default\" canceled=false checked=false plain=false textAlignment=\"left\" textColor=\"default\"\n1 element blockContainer\n2 element heading backgroundColor=\"default\" isToggleable=false level=2 textAlignment=\"left\" textColor=\"default\"\n3 text \"Gratitude\"\n1 element blockContainer\n2 element numberedListItem backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n1 element blockContainer\n2 element numberedListItem backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\""
     },
     {
       "name": "journal: date heading after substitution",
@@ -28,7 +28,7 @@
       "name": "journal: evening review",
       "pins": "headings 2 and 3, checked and unchecked items, a trailing `- ` trimmed to a paragraph",
       "markdown": "## Evening\n- [ ] Stretch\n- [x] Read **one chapter**\n\n### What went well\n1. \n\n### Tomorrow\n- \n",
-      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element heading backgroundColor=\"default\" isToggleable=false level=2 textAlignment=\"left\" textColor=\"default\"\n3 text \"Evening\"\n1 element blockContainer\n2 element checkListItem backgroundColor=\"default\" checked=false plain=false textAlignment=\"left\" textColor=\"default\"\n3 text \"Stretch\"\n1 element blockContainer\n2 element checkListItem backgroundColor=\"default\" checked=true plain=false textAlignment=\"left\" textColor=\"default\"\n3 text \"Read \"\n3 text \"one chapter\" bold={}\n1 element blockContainer\n2 element heading backgroundColor=\"default\" isToggleable=false level=3 textAlignment=\"left\" textColor=\"default\"\n3 text \"What went well\"\n1 element blockContainer\n2 element numberedListItem backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n1 element blockContainer\n2 element heading backgroundColor=\"default\" isToggleable=false level=3 textAlignment=\"left\" textColor=\"default\"\n3 text \"Tomorrow\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"-\""
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element heading backgroundColor=\"default\" isToggleable=false level=2 textAlignment=\"left\" textColor=\"default\"\n3 text \"Evening\"\n1 element blockContainer\n2 element checkListItem backgroundColor=\"default\" canceled=false checked=false plain=false textAlignment=\"left\" textColor=\"default\"\n3 text \"Stretch\"\n1 element blockContainer\n2 element checkListItem backgroundColor=\"default\" canceled=false checked=true plain=false textAlignment=\"left\" textColor=\"default\"\n3 text \"Read \"\n3 text \"one chapter\" bold={}\n1 element blockContainer\n2 element heading backgroundColor=\"default\" isToggleable=false level=3 textAlignment=\"left\" textColor=\"default\"\n3 text \"What went well\"\n1 element blockContainer\n2 element numberedListItem backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n1 element blockContainer\n2 element heading backgroundColor=\"default\" isToggleable=false level=3 textAlignment=\"left\" textColor=\"default\"\n3 text \"Tomorrow\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"-\""
     },
     {
       "name": "journal: inline marks",
@@ -76,7 +76,7 @@
       "name": "journal: nested lists",
       "pins": "nesting by indentation, mixed list types under one item",
       "markdown": "- Work\n  - Ship JP022\n    - [ ] vectors\n- Home\n  1. Groceries\n  2. Laundry",
-      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element bulletListItem backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"Work\"\n2 element blockGroup\n3 element blockContainer\n4 element bulletListItem backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n5 text \"Ship JP022\"\n4 element blockGroup\n5 element blockContainer\n6 element checkListItem backgroundColor=\"default\" checked=false plain=false textAlignment=\"left\" textColor=\"default\"\n7 text \"vectors\"\n1 element blockContainer\n2 element bulletListItem backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"Home\"\n2 element blockGroup\n3 element blockContainer\n4 element numberedListItem backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n5 text \"Groceries\"\n3 element blockContainer\n4 element numberedListItem backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n5 text \"Laundry\""
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element bulletListItem backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"Work\"\n2 element blockGroup\n3 element blockContainer\n4 element bulletListItem backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n5 text \"Ship JP022\"\n4 element blockGroup\n5 element blockContainer\n6 element checkListItem backgroundColor=\"default\" canceled=false checked=false plain=false textAlignment=\"left\" textColor=\"default\"\n7 text \"vectors\"\n1 element blockContainer\n2 element bulletListItem backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"Home\"\n2 element blockGroup\n3 element blockContainer\n4 element numberedListItem backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n5 text \"Groceries\"\n3 element blockContainer\n4 element numberedListItem backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n5 text \"Laundry\""
     },
     {
       "name": "journal: ordered list start",
@@ -328,7 +328,13 @@
       "name": "hard break: a lazy line after a list item joins it",
       "pins": "a hard break in a list item keeps the lazy line after it in the item (BBF-99); a soft break does not",
       "markdown": "- a  \nb\n- [ ] c\\\nd\n\n1. e  \nf  \ng\n\n- h\ni  \nj",
-      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element bulletListItem backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"a\"\n3 element hardBreak\n3 element hardBreak\n3 text \"b\"\n1 element blockContainer\n2 element checkListItem backgroundColor=\"default\" checked=false plain=false textAlignment=\"left\" textColor=\"default\"\n3 text \"c\"\n3 element hardBreak\n3 element hardBreak\n3 text \"d\"\n1 element blockContainer\n2 element numberedListItem backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"e\"\n3 element hardBreak\n3 element hardBreak\n3 text \"f\"\n3 element hardBreak\n3 element hardBreak\n3 text \"g\"\n1 element blockContainer\n2 element bulletListItem backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"h\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"i\"\n3 element hardBreak\n3 element hardBreak\n3 text \"j\""
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element bulletListItem backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"a\"\n3 element hardBreak\n3 element hardBreak\n3 text \"b\"\n1 element blockContainer\n2 element checkListItem backgroundColor=\"default\" canceled=false checked=false plain=false textAlignment=\"left\" textColor=\"default\"\n3 text \"c\"\n3 element hardBreak\n3 element hardBreak\n3 text \"d\"\n1 element blockContainer\n2 element numberedListItem backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"e\"\n3 element hardBreak\n3 element hardBreak\n3 text \"f\"\n3 element hardBreak\n3 element hardBreak\n3 text \"g\"\n1 element blockContainer\n2 element bulletListItem backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"h\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"i\"\n3 element hardBreak\n3 element hardBreak\n3 text \"j\""
+    },
+    {
+      "name": "hard break: spelled inside a code span across lines",
+      "pins": "a code span reads a line end as a space and keeps the backslash or spaces before it as its text, so no hard break is read there, and no list item's lazy line is joined into a span a line above opened",
+      "markdown": "- a\nv ```a\nword\\\nc\n  ```\n\n`b  \nc` and `d\\\ne`\n\n- f\nx `g\nh  \ni\nj`",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element bulletListItem backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"a\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"v \"\n3 text \"a word\\\\ c \" code={}\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"b   c\" code={}\n3 text \" and \"\n3 text \"d\\\\ e\" code={}\n1 element blockContainer\n2 element bulletListItem backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"f\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"x \"\n3 text \"g h   i j\" code={}"
     },
     {
       "name": "hard break: a soft break inside list-item link text",
@@ -406,7 +412,7 @@
       "name": "comment: %% in list items, a heading and a link label",
       "pins": "a comment is a node in a list item and a heading, and the plain text of a link label",
       "markdown": "- item %% c %% tail\n- [ ] todo %% d %%\n\n## Title %% e %%\n\n[a %% b %% c](https://e.com) and `x`",
-      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element bulletListItem backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"item \"\n3 element htmlComment source=\"%% c %%\"\n3 text \" tail\"\n1 element blockContainer\n2 element checkListItem backgroundColor=\"default\" checked=false plain=false textAlignment=\"left\" textColor=\"default\"\n3 text \"todo \"\n3 element htmlComment source=\"%% d %%\"\n1 element blockContainer\n2 element heading backgroundColor=\"default\" isToggleable=false level=2 textAlignment=\"left\" textColor=\"default\"\n3 text \"Title \"\n3 element htmlComment source=\"%% e %%\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"a %% b %% c\" link={\"href\":\"https://e.com\"}\n3 text \" and \"\n3 text \"x\" code={}"
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element bulletListItem backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"item \"\n3 element htmlComment source=\"%% c %%\"\n3 text \" tail\"\n1 element blockContainer\n2 element checkListItem backgroundColor=\"default\" canceled=false checked=false plain=false textAlignment=\"left\" textColor=\"default\"\n3 text \"todo \"\n3 element htmlComment source=\"%% d %%\"\n1 element blockContainer\n2 element heading backgroundColor=\"default\" isToggleable=false level=2 textAlignment=\"left\" textColor=\"default\"\n3 text \"Title \"\n3 element htmlComment source=\"%% e %%\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"a %% b %% c\" link={\"href\":\"https://e.com\"}\n3 text \" and \"\n3 text \"x\" code={}"
     },
     {
       "name": "comment: %% in a table cell",
@@ -502,13 +508,13 @@
       "name": "empty blocks: headings and items with nothing on the line",
       "pins": "a heading or item line with no text is an empty block, an item only after a blank line or another item (after paragraph text `-` stays text), never inside a fence, and `#######` is text",
       "markdown": "#\n\n## \n\n-\n- \n*\n\n1.\n2. x\n3)\n\n- [x]\n\ntext\n-\n\n```\n-\n#\n```\n\n####### ",
-      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element heading backgroundColor=\"default\" isToggleable=false level=1 textAlignment=\"left\" textColor=\"default\"\n1 element blockContainer\n2 element heading backgroundColor=\"default\" isToggleable=false level=2 textAlignment=\"left\" textColor=\"default\"\n1 element blockContainer\n2 element bulletListItem backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n1 element blockContainer\n2 element bulletListItem backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n1 element blockContainer\n2 element bulletListItem backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n1 element blockContainer\n2 element numberedListItem backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n1 element blockContainer\n2 element numberedListItem backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"x\"\n1 element blockContainer\n2 element numberedListItem backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n1 element blockContainer\n2 element checkListItem backgroundColor=\"default\" checked=true plain=false textAlignment=\"left\" textColor=\"default\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"text\"\n3 element hardBreak\n3 text \"-\"\n1 element blockContainer\n2 element codeBlock language=\"\"\n3 text \"-\\n#\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"#######\""
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element heading backgroundColor=\"default\" isToggleable=false level=1 textAlignment=\"left\" textColor=\"default\"\n1 element blockContainer\n2 element heading backgroundColor=\"default\" isToggleable=false level=2 textAlignment=\"left\" textColor=\"default\"\n1 element blockContainer\n2 element bulletListItem backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n1 element blockContainer\n2 element bulletListItem backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n1 element blockContainer\n2 element bulletListItem backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n1 element blockContainer\n2 element numberedListItem backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n1 element blockContainer\n2 element numberedListItem backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"x\"\n1 element blockContainer\n2 element numberedListItem backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n1 element blockContainer\n2 element checkListItem backgroundColor=\"default\" canceled=false checked=true plain=false textAlignment=\"left\" textColor=\"default\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"text\"\n3 element hardBreak\n3 text \"-\"\n1 element blockContainer\n2 element codeBlock language=\"\"\n3 text \"-\\n#\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"#######\""
     },
     {
       "name": "empty blocks: a box after a number",
       "pins": "a box after a number is the item's text, not a to-do; after a bullet it is an empty to-do",
       "markdown": "1. [ ]\n\n- [ ]\n\n1. [ ] x",
-      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element numberedListItem backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"[ ]\"\n1 element blockContainer\n2 element checkListItem backgroundColor=\"default\" checked=false plain=false textAlignment=\"left\" textColor=\"default\"\n1 element blockContainer\n2 element checkListItem backgroundColor=\"default\" checked=false plain=false textAlignment=\"left\" textColor=\"default\"\n3 text \"x\""
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element numberedListItem backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"[ ]\"\n1 element blockContainer\n2 element checkListItem backgroundColor=\"default\" canceled=false checked=false plain=false textAlignment=\"left\" textColor=\"default\"\n1 element blockContainer\n2 element checkListItem backgroundColor=\"default\" canceled=false checked=false plain=false textAlignment=\"left\" textColor=\"default\"\n3 text \"x\""
     },
     {
       "name": "table: a header row ending in a backslash",
@@ -826,31 +832,31 @@
       "name": "empty to-do: under a heading",
       "pins": "an empty check item under a heading: a to-do has no text for a paragraph to hold, so it counts after any line",
       "markdown": "# H\n- [ ]",
-      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element heading backgroundColor=\"default\" isToggleable=false level=1 textAlignment=\"left\" textColor=\"default\"\n3 text \"H\"\n1 element blockContainer\n2 element checkListItem backgroundColor=\"default\" checked=false plain=false textAlignment=\"left\" textColor=\"default\""
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element heading backgroundColor=\"default\" isToggleable=false level=1 textAlignment=\"left\" textColor=\"default\"\n3 text \"H\"\n1 element blockContainer\n2 element checkListItem backgroundColor=\"default\" canceled=false checked=false plain=false textAlignment=\"left\" textColor=\"default\""
     },
     {
       "name": "empty to-do: under paragraph text",
       "pins": "a checked empty item after paragraph text, not a bullet of the text `[x]`",
       "markdown": "one\n- [x]",
-      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"one\"\n1 element blockContainer\n2 element checkListItem backgroundColor=\"default\" checked=true plain=false textAlignment=\"left\" textColor=\"default\""
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"one\"\n1 element blockContainer\n2 element checkListItem backgroundColor=\"default\" canceled=false checked=true plain=false textAlignment=\"left\" textColor=\"default\""
     },
     {
       "name": "empty to-do: under a quote line",
       "pins": "a quote line, then an empty check item",
       "markdown": "> q\n- [ ]",
-      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element quote backgroundColor=\"default\" textColor=\"default\"\n3 text \"q\"\n1 element blockContainer\n2 element checkListItem backgroundColor=\"default\" checked=false plain=false textAlignment=\"left\" textColor=\"default\""
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element quote backgroundColor=\"default\" textColor=\"default\"\n3 text \"q\"\n1 element blockContainer\n2 element checkListItem backgroundColor=\"default\" canceled=false checked=false plain=false textAlignment=\"left\" textColor=\"default\""
     },
     {
       "name": "empty to-do: under a table row",
       "pins": "a paragraph of the row text and an empty check item after it",
       "markdown": "| b |\n- [ ]",
-      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"| b |\"\n1 element blockContainer\n2 element checkListItem backgroundColor=\"default\" checked=false plain=false textAlignment=\"left\" textColor=\"default\""
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"| b |\"\n1 element blockContainer\n2 element checkListItem backgroundColor=\"default\" canceled=false checked=false plain=false textAlignment=\"left\" textColor=\"default\""
     },
     {
       "name": "empty to-do: other bullets and an upper-case box",
       "pins": "`*` with `[X]` and `+` with `[ ]`, each an empty check item after paragraph text, and trailing blanks ignored",
       "markdown": "one\n* [X] \ntwo\n+ [ ]",
-      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"one\"\n1 element blockContainer\n2 element checkListItem backgroundColor=\"default\" checked=true plain=false textAlignment=\"left\" textColor=\"default\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"two\"\n1 element blockContainer\n2 element checkListItem backgroundColor=\"default\" checked=false plain=false textAlignment=\"left\" textColor=\"default\""
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"one\"\n1 element blockContainer\n2 element checkListItem backgroundColor=\"default\" canceled=false checked=true plain=false textAlignment=\"left\" textColor=\"default\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"two\"\n1 element blockContainer\n2 element checkListItem backgroundColor=\"default\" canceled=false checked=false plain=false textAlignment=\"left\" textColor=\"default\""
     },
     {
       "name": "empty to-do: an empty bullet under text is still a setext underline",
@@ -1009,6 +1015,48 @@
       "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"[](u)\" code={}\n3 text \" [](v)\""
     },
     {
+      "name": "comment: %% crossing lines inside a code span",
+      "pins": "a comment that crosses lines inside a span is the span's own bytes as code, each newline a hard break between code runs, never a node that ends the span; a comment on a line of its own inside a span reads as the parser reads the span, its lines joined by a space",
+      "markdown": "Run `%% c\nd %%` now.\n\n`a %% b\nc %% d` tail\n\n`a\n%% c %%\nb`\n\n- `%% e\nf %%`\n\n**`%% g\nh %%`**",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"Run \"\n3 text \"%% c\" code={}\n3 element hardBreak\n3 text \"d %%\" code={}\n3 text \" now.\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"a %% b\" code={}\n3 element hardBreak\n3 text \"c %% d\" code={}\n3 text \" tail\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"a %% c %% b\" code={}\n1 element blockContainer\n2 element bulletListItem backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"%% e\" code={}\n3 element hardBreak\n3 text \"f %%\" code={}\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"%% g\" code={}\n3 element hardBreak\n3 text \"h %%\" code={}"
+    },
+    {
+      "name": "empty-label link across lines: in a line of text",
+      "pins": "one paragraph of text with a soft break, brackets and address as written: a link whose address crosses a line is no node",
+      "markdown": "a [](u\nv) b",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"a [](u\"\n3 element hardBreak\n3 text \"v) b\""
+    },
+    {
+      "name": "empty-label link across lines: alone, a blank label and a title",
+      "pins": "each paragraph keeps its source as text; the block is not dropped for holding only the link",
+      "markdown": "[](u\nv)\n\n[ ](u\nv \"t\")",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"[](u\"\n3 element hardBreak\n3 text \"v)\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"[ ](u\"\n3 element hardBreak\n3 text \"v \\\"t\\\")\""
+    },
+    {
+      "name": "empty-label link across lines: in a quote and a bullet item",
+      "pins": "the quote and the item keep the link as text",
+      "markdown": "> [](u\n> v)\n\n- [](u\nv)",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element quote backgroundColor=\"default\" textColor=\"default\"\n3 text \"[](u\"\n3 element hardBreak\n3 text \"v)\"\n1 element blockContainer\n2 element bulletListItem backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"[](u\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"v)\""
+    },
+    {
+      "name": "empty-label link across lines: inside link text",
+      "pins": "the brackets of the text stay neutral to the label they sit in: one link whose label is the text, brackets included",
+      "markdown": "[a [](u\nv) b](w)\n\n[[](u\nv)](w)",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"a [](u\" link={\"href\":\"w\"}\n3 element hardBreak\n3 text \"v) b\" link={\"href\":\"w\"}\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"[](u\" link={\"href\":\"w\"}\n3 element hardBreak\n3 text \"v)\" link={\"href\":\"w\"}"
+    },
+    {
+      "name": "empty-label link across lines: in an address and in a fence info string",
+      "pins": "a link whose address is cut at the line break with a parenthesis open in it stays text, and the link inside it with it; a fence info string holds no link",
+      "markdown": "[b]([](u\nv))\n\n- a\n    ```[](u\nv)\n    x\n    ```",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"[b]([](u\"\n3 element hardBreak\n3 text \"v))\"\n1 element blockContainer\n2 element bulletListItem backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"a\"\n2 element blockGroup\n3 element blockContainer\n4 element codeBlock language=\"[](u\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"v)\"\n3 element hardBreak\n3 text \"x\"\n3 element hardBreak\n3 text \"```\""
+    },
+    {
+      "name": "empty-label link across lines: then a link of one line",
+      "pins": "the second paragraph is still an htmlComment node: a link that stays text leaves the next one alone",
+      "markdown": "[](u\nv)\n\n[](w)",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"[](u\"\n3 element hardBreak\n3 text \"v)\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 element htmlComment source=\"[](w)\""
+    },
+    {
       "name": "placeholder text: table cell code spans",
       "pins": "a code span holding text that spells a cell code span placeholder keeps it, and the spans beside it keep their spaces and pipes",
       "markdown": "| `x|MEMRYCSP0X` | `MEMRYCSPSX MEMRYCSPTX` |\n| --- | --- |\n| `a b` | c |",
@@ -1049,6 +1097,348 @@
       "pins": "a details block no toggle claims is text whose `<` is hidden behind a placeholder, and text spelling that placeholder stays as written",
       "markdown": "<details>\n<summary>x</summary>\nMEMRYDLT;summary>\n</details>",
       "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"<details>\"\n3 element hardBreak\n3 text \"<summary>x</summary>\"\n3 element hardBreak\n3 text \"MEMRYDLT;summary>\"\n3 element hardBreak\n3 text \"</details>\""
+    },
+    {
+      "name": "date mention: in body text",
+      "pins": "a dateMention node between two text runs, every prop set from the token",
+      "markdown": "Due ((date:eyJhbmNob3JJZCI6ImRtX2ExIiwiZGF0ZUlTTyI6IjIwOTktMDYtMTVUMDk6MDA6MDAuMDAwWiIsImhhc1RpbWUiOnRydWUsImRhdGVGb3JtYXQiOiJyZWxhdGl2ZSIsInJlbWluZCI6Im5vbmUiLCJ0aW1lRm9ybWF0Ijoic3lzdGVtIn0)) today.",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"Due \"\n3 element dateMention anchorId=\"dm_a1\" dateFormat=\"relative\" dateISO=\"2099-06-15T09:00:00.000Z\" hasTime=true remind=\"none\" timeFormat=\"system\"\n3 text \" today.\""
+    },
+    {
+      "name": "date mention: two tokens in one line",
+      "pins": "two dateMention nodes in one paragraph, each with its own props",
+      "markdown": "((date:eyJhbmNob3JJZCI6ImRtX2ExIiwiZGF0ZUlTTyI6IjIwOTktMDYtMTVUMDk6MDA6MDAuMDAwWiIsImhhc1RpbWUiOnRydWUsImRhdGVGb3JtYXQiOiJyZWxhdGl2ZSIsInJlbWluZCI6Im5vbmUiLCJ0aW1lRm9ybWF0Ijoic3lzdGVtIn0)) and ((date:eyJhbmNob3JJZCI6ImRtX2IyIiwiZGF0ZUlTTyI6IjIwOTktMDYtMTVUMDk6MDA6MDAuMDAwWiIsImhhc1RpbWUiOmZhbHNlLCJkYXRlRm9ybWF0IjoicmVsYXRpdmUiLCJyZW1pbmQiOiJub25lIiwidGltZUZvcm1hdCI6InN5c3RlbSJ9))",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 element dateMention anchorId=\"dm_a1\" dateFormat=\"relative\" dateISO=\"2099-06-15T09:00:00.000Z\" hasTime=true remind=\"none\" timeFormat=\"system\"\n3 text \" and \"\n3 element dateMention anchorId=\"dm_b2\" dateFormat=\"relative\" dateISO=\"2099-06-15T09:00:00.000Z\" hasTime=false remind=\"none\" timeFormat=\"system\""
+    },
+    {
+      "name": "date mention: with a reminder",
+      "pins": "remind, dateFormat and timeFormat are carried from the token",
+      "markdown": "Call ((date:eyJhbmNob3JJZCI6ImRtX2ExIiwiZGF0ZUlTTyI6IjIwOTktMDYtMTVUMDk6MDA6MDAuMDAwWiIsImhhc1RpbWUiOmZhbHNlLCJkYXRlRm9ybWF0IjoiZnVsbCIsInJlbWluZCI6IjFkIiwidGltZUZvcm1hdCI6IjI0aCJ9))",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"Call \"\n3 element dateMention anchorId=\"dm_a1\" dateFormat=\"full\" dateISO=\"2099-06-15T09:00:00.000Z\" hasTime=false remind=\"1d\" timeFormat=\"24h\""
+    },
+    {
+      "name": "date mention: in bold stays text",
+      "pins": "a token in a styled run stays text in that run (#4652)",
+      "markdown": "A **((date:eyJhbmNob3JJZCI6ImRtX2ExIiwiZGF0ZUlTTyI6IjIwOTktMDYtMTVUMDk6MDA6MDAuMDAwWiIsImhhc1RpbWUiOnRydWUsImRhdGVGb3JtYXQiOiJyZWxhdGl2ZSIsInJlbWluZCI6Im5vbmUiLCJ0aW1lRm9ybWF0Ijoic3lzdGVtIn0))** b.",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"A \"\n3 text \"((date:eyJhbmNob3JJZCI6ImRtX2ExIiwiZGF0ZUlTTyI6IjIwOTktMDYtMTVUMDk6MDA6MDAuMDAwWiIsImhhc1RpbWUiOnRydWUsImRhdGVGb3JtYXQiOiJyZWxhdGl2ZSIsInJlbWluZCI6Im5vbmUiLCJ0aW1lRm9ybWF0Ijoic3lzdGVtIn0))\" bold={}\n3 text \" b.\""
+    },
+    {
+      "name": "date mention: in inline code stays text",
+      "pins": "a token in a code span stays code text",
+      "markdown": "A `((date:eyJhbmNob3JJZCI6ImRtX2ExIiwiZGF0ZUlTTyI6IjIwOTktMDYtMTVUMDk6MDA6MDAuMDAwWiIsImhhc1RpbWUiOnRydWUsImRhdGVGb3JtYXQiOiJyZWxhdGl2ZSIsInJlbWluZCI6Im5vbmUiLCJ0aW1lRm9ybWF0Ijoic3lzdGVtIn0))` b.",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"A \"\n3 text \"((date:eyJhbmNob3JJZCI6ImRtX2ExIiwiZGF0ZUlTTyI6IjIwOTktMDYtMTVUMDk6MDA6MDAuMDAwWiIsImhhc1RpbWUiOnRydWUsImRhdGVGb3JtYXQiOiJyZWxhdGl2ZSIsInJlbWluZCI6Im5vbmUiLCJ0aW1lRm9ybWF0Ijoic3lzdGVtIn0))\" code={}\n3 text \" b.\""
+    },
+    {
+      "name": "date mention: in a fenced code block stays text",
+      "pins": "a code block's text is literal",
+      "markdown": "```\n((date:eyJhbmNob3JJZCI6ImRtX2ExIiwiZGF0ZUlTTyI6IjIwOTktMDYtMTVUMDk6MDA6MDAuMDAwWiIsImhhc1RpbWUiOnRydWUsImRhdGVGb3JtYXQiOiJyZWxhdGl2ZSIsInJlbWluZCI6Im5vbmUiLCJ0aW1lRm9ybWF0Ijoic3lzdGVtIn0))\n```",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element codeBlock language=\"\"\n3 text \"((date:eyJhbmNob3JJZCI6ImRtX2ExIiwiZGF0ZUlTTyI6IjIwOTktMDYtMTVUMDk6MDA6MDAuMDAwWiIsImhhc1RpbWUiOnRydWUsImRhdGVGb3JtYXQiOiJyZWxhdGl2ZSIsInJlbWluZCI6Im5vbmUiLCJ0aW1lRm9ybWF0Ijoic3lzdGVtIn0))\""
+    },
+    {
+      "name": "date mention: in a table cell",
+      "pins": "a token in a table cell is promoted",
+      "markdown": "| a | b |\n| - | - |\n| ((date:eyJhbmNob3JJZCI6ImRtX2ExIiwiZGF0ZUlTTyI6IjIwOTktMDYtMTVUMDk6MDA6MDAuMDAwWiIsImhhc1RpbWUiOnRydWUsImRhdGVGb3JtYXQiOiJyZWxhdGl2ZSIsInJlbWluZCI6Im5vbmUiLCJ0aW1lRm9ybWF0Ijoic3lzdGVtIn0)) | x |",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element table textColor=\"default\"\n3 element tableRow\n4 element tableHeader backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"a\"\n4 element tableHeader backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"b\"\n3 element tableRow\n4 element tableCell backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 element dateMention anchorId=\"dm_a1\" dateFormat=\"relative\" dateISO=\"2099-06-15T09:00:00.000Z\" hasTime=true remind=\"none\" timeFormat=\"system\"\n4 element tableCell backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"x\""
+    },
+    {
+      "name": "date mention: in a list item",
+      "pins": "a token in a bullet item is promoted",
+      "markdown": "- call ((date:eyJhbmNob3JJZCI6ImRtX2ExIiwiZGF0ZUlTTyI6IjIwOTktMDYtMTVUMDk6MDA6MDAuMDAwWiIsImhhc1RpbWUiOnRydWUsImRhdGVGb3JtYXQiOiJyZWxhdGl2ZSIsInJlbWluZCI6Im5vbmUiLCJ0aW1lRm9ybWF0Ijoic3lzdGVtIn0))\n- other",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element bulletListItem backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"call \"\n3 element dateMention anchorId=\"dm_a1\" dateFormat=\"relative\" dateISO=\"2099-06-15T09:00:00.000Z\" hasTime=true remind=\"none\" timeFormat=\"system\"\n1 element blockContainer\n2 element bulletListItem backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"other\""
+    },
+    {
+      "name": "date mention: in a heading",
+      "pins": "a token in a heading is promoted",
+      "markdown": "## Plan ((date:eyJhbmNob3JJZCI6ImRtX2ExIiwiZGF0ZUlTTyI6IjIwOTktMDYtMTVUMDk6MDA6MDAuMDAwWiIsImhhc1RpbWUiOnRydWUsImRhdGVGb3JtYXQiOiJyZWxhdGl2ZSIsInJlbWluZCI6Im5vbmUiLCJ0aW1lRm9ybWF0Ijoic3lzdGVtIn0))",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element heading backgroundColor=\"default\" isToggleable=false level=2 textAlignment=\"left\" textColor=\"default\"\n3 text \"Plan \"\n3 element dateMention anchorId=\"dm_a1\" dateFormat=\"relative\" dateISO=\"2099-06-15T09:00:00.000Z\" hasTime=true remind=\"none\" timeFormat=\"system\""
+    },
+    {
+      "name": "date mention: a legacy token only salvage accepts",
+      "pins": "a token the strict parse refuses (boolean remind) is salvaged: hasTime false, remind none, dateFormat relative, timeFormat system",
+      "markdown": "Old ((date:eyJhbmNob3JJZCI6ImRtX29sZCIsImRhdGVJU08iOiIyMDk5LTA2LTE1IiwicmVtaW5kIjp0cnVlLCJsZWFkIjoxfQ)) end.",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"Old \"\n3 element dateMention anchorId=\"dm_old\" dateFormat=\"relative\" dateISO=\"2099-06-15\" hasTime=false remind=\"none\" timeFormat=\"system\"\n3 text \" end.\""
+    },
+    {
+      "name": "date mention: an unparseable token stays text",
+      "pins": "a payload that is not a JSON object, or not JSON, stays text",
+      "markdown": "Bad ((date:Im5vdCBhbiBvYmplY3Qi)) and ((date:bm90IGpzb24)) end.",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"Bad ((date:Im5vdCBhbiBvYmplY3Qi)) and ((date:bm90IGpzb24)) end.\""
+    },
+    {
+      "name": "link mention: in body text",
+      "pins": "a linkMention node: url from the token, domain its hostname, title, favicon and siteName empty",
+      "markdown": "See ((mention:https%3A%2F%2Fexample.com%2Fa%5Fb%3Fx%3D1)) here.",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"See \"\n3 element linkMention domain=\"example.com\" favicon=\"\" siteName=\"\" title=\"\" url=\"https://example.com/a_b?x=1\"\n3 text \" here.\""
+    },
+    {
+      "name": "link mention: www host",
+      "pins": "the domain drops the leading www.",
+      "markdown": "See ((mention:https%3A%2F%2Fwww.example.com%2Fpage)) here.",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"See \"\n3 element linkMention domain=\"example.com\" favicon=\"\" siteName=\"\" title=\"\" url=\"https://www.example.com/page\"\n3 text \" here.\""
+    },
+    {
+      "name": "link mention: in italics stays text",
+      "pins": "a token in a styled run stays text in that run (#4652)",
+      "markdown": "A *((mention:https%3A%2F%2Fexample.com%2Fa))* b.",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"A \"\n3 text \"((mention:https%3A%2F%2Fexample.com%2Fa))\" italic={}\n3 text \" b.\""
+    },
+    {
+      "name": "link mention: in a table cell",
+      "pins": "a token in a table cell is promoted",
+      "markdown": "| a | b |\n| - | - |\n| ((mention:https%3A%2F%2Fexample.com%2Fcell)) | x |",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element table textColor=\"default\"\n3 element tableRow\n4 element tableHeader backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"a\"\n4 element tableHeader backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"b\"\n3 element tableRow\n4 element tableCell backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 element linkMention domain=\"example.com\" favicon=\"\" siteName=\"\" title=\"\" url=\"https://example.com/cell\"\n4 element tableCell backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"x\""
+    },
+    {
+      "name": "link mention and date mention: in one paragraph",
+      "pins": "both kinds promote in one paragraph, in document order",
+      "markdown": "See ((mention:https%3A%2F%2Fexample.com%2Fa)) by ((date:eyJhbmNob3JJZCI6ImRtX2ExIiwiZGF0ZUlTTyI6IjIwOTktMDYtMTVUMDk6MDA6MDAuMDAwWiIsImhhc1RpbWUiOnRydWUsImRhdGVGb3JtYXQiOiJyZWxhdGl2ZSIsInJlbWluZCI6Im5vbmUiLCJ0aW1lRm9ybWF0Ijoic3lzdGVtIn0)) ok.",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"See \"\n3 element linkMention domain=\"example.com\" favicon=\"\" siteName=\"\" title=\"\" url=\"https://example.com/a\"\n3 text \" by \"\n3 element dateMention anchorId=\"dm_a1\" dateFormat=\"relative\" dateISO=\"2099-06-15T09:00:00.000Z\" hasTime=true remind=\"none\" timeFormat=\"system\"\n3 text \" ok.\""
+    },
+    {
+      "name": "raw html: tags the editor does not render stay text",
+      "pins": "each tag is the characters it was written with, in one paragraph with the words around it",
+      "markdown": "a <kbd>Ctrl</kbd>+<kbd>K</kbd> b <sup>2</sup> <mark>m</mark> <x-y> <kq/>",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"a <kbd>Ctrl</kbd>+<kbd>K</kbd> b <sup>2</sup> <mark>m</mark> <x-y> <kq/>\""
+    },
+    {
+      "name": "raw html: a block tag does not split its paragraph",
+      "pins": "a tag at a line start or in a line is text, so the four lines are one paragraph with soft breaks",
+      "markdown": "kq0 <div> kq1\nkq2 <p>kq3\n<article>\nkq4 <summary>s</summary>",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"kq0 <div> kq1\"\n3 element hardBreak\n3 text \"kq2 <p>kq3\"\n3 element hardBreak\n3 text \"<article>\"\n3 element hardBreak\n3 text \"kq4 <summary>s</summary>\""
+    },
+    {
+      "name": "raw html: a script and a style keep their bodies",
+      "pins": "the body of a script or a style is text between its two tags",
+      "markdown": "<script>kq9</script>\n\nkq0 <style>kq8</style> kq1",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"<script>kq9</script>\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"kq0 <style>kq8</style> kq1\""
+    },
+    {
+      "name": "raw html: a declaration, an instruction and a CDATA section",
+      "pins": "each construct is read whole and stays text",
+      "markdown": "a <!x> b <?x?> c <![CDATA[x]]> d",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"a <!x> b <?x?> c <![CDATA[x]]> d\""
+    },
+    {
+      "name": "raw html: a tag that is not complete hides only its angle bracket",
+      "pins": "an unfinished tag, a tag across two lines and an angle bracket that opens nothing are text, and the rest of the line is read as markdown",
+      "markdown": "a <div\n\nb <kq\nc> d\n\ne <?x f <![CDATA[x g\n\n<1> < kq> h<",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"a <div\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"b <kq\"\n3 element hardBreak\n3 text \"c> d\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"e <?x f <![CDATA[x g\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"<1> < kq> h<\""
+    },
+    {
+      "name": "raw html: the characters inside a tag are not markdown",
+      "pins": "no stars or underscores inside a tag pair with each other or with a mark outside it",
+      "markdown": "a <x a=\"*b*\"> c <x a=\"_\" b=\"_\"> d _e_ *f*",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"a <x a=\\\"*b*\\\"> c <x a=\\\"_\\\" b=\\\"_\\\"> d \"\n3 text \"e\" italic={}\n3 text \" \"\n3 text \"f\" italic={}"
+    },
+    {
+      "name": "raw html: emphasis beside and between tags",
+      "pins": "a mark next to or between tags is read as it was with the angle brackets there",
+      "markdown": "<kbd>_x_</kbd> a_<kbd> **b**<kbd>**c**</kbd> _<kbd>_",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"<kbd>\"\n3 text \"x\" italic={}\n3 text \"</kbd> a\"\n3 text \"<kbd> \" italic={}\n3 text \"b\" bold={} italic={}\n3 text \"<kbd>\" italic={}\n3 text \"c\" bold={} italic={}\n3 text \"</kbd> _<kbd>\" italic={}"
+    },
+    {
+      "name": "raw html: a tag with a pipe in it splits a table row",
+      "pins": "a row splits at a pipe before it reads a tag, so the tag with a pipe keeps only its angle bracket as text",
+      "markdown": "| a | b |\n| - | - |\n| <x a=\"|\"> c | <y> |",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element table textColor=\"default\"\n3 element tableRow\n4 element tableHeader backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"a\"\n4 element tableHeader backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"b\"\n4 element tableHeader backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n3 element tableRow\n4 element tableCell backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"<x a=\\\"\"\n4 element tableCell backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"\\\"> c\"\n4 element tableCell backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"<y>\""
+    },
+    {
+      "name": "raw html: in a quote, a list item, a heading and a table cell",
+      "pins": "a tag is text wherever the block holds inline content",
+      "markdown": "> kq0 <kbd>x</kbd> kq1\n\n- kq2 <kbd>y</kbd>\n- kq3 <div>\n\n# kq4 <kbd>z</kbd>\n\n| a <kbd>h</kbd> | b |\n| - | - |\n| c <kbd>c</kbd> | d |",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element quote backgroundColor=\"default\" textColor=\"default\"\n3 text \"kq0 <kbd>x</kbd> kq1\"\n1 element blockContainer\n2 element bulletListItem backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"kq2 <kbd>y</kbd>\"\n1 element blockContainer\n2 element bulletListItem backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"kq3 <div>\"\n1 element blockContainer\n2 element heading backgroundColor=\"default\" isToggleable=false level=1 textAlignment=\"left\" textColor=\"default\"\n3 text \"kq4 <kbd>z</kbd>\"\n1 element blockContainer\n2 element table textColor=\"default\"\n3 element tableRow\n4 element tableHeader backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"a <kbd>h</kbd>\"\n4 element tableHeader backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"b\"\n3 element tableRow\n4 element tableCell backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"c <kbd>c</kbd>\"\n4 element tableCell backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"d\""
+    },
+    {
+      "name": "raw html: in code, as written",
+      "pins": "a tag in a code span or a fence is the code, and the tag after the spans is text",
+      "markdown": "a `<kbd>` b `` <x a=\"*\"> `` c <kbd>\n\n```\n<div>\n<script>kq9</script>\n```",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"a \"\n3 text \"<kbd>\" code={}\n3 text \" b \"\n3 text \"<x a=\\\"*\\\">\" code={}\n3 text \" c <kbd>\"\n1 element blockContainer\n2 element codeBlock language=\"\"\n3 text \"<div>\\n<script>kq9</script>\""
+    },
+    {
+      "name": "raw html: in a link label, a link address and an image alt",
+      "pins": "a tag in a label, an address or an alt is text there",
+      "markdown": "[a <kbd>x</kbd>](https://e.com/<kq>) ![b <kbd>y</kbd>](https://e.com/i.png)",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"a <kbd>x</kbd>\" link={\"href\":\"https://e.com/<kq>\"}\n1 element blockContainer\n2 element image backgroundColor=\"default\" caption=\"\" name=\"b <kbd>y</kbd>\" showPreview=true textAlignment=\"left\" url=\"https://e.com/i.png\""
+    },
+    {
+      "name": "raw html: after a backslash",
+      "pins": "a backslash before a tag stays text beside it, and a pair of backslashes before one is a single backslash",
+      "markdown": "a \\<kq> b \\\\<kq> c",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"a \\\\<kq> b \\\\<kq> c\""
+    },
+    {
+      "name": "raw html: in a toggle summary and a callout",
+      "pins": "a summary, its body and a callout keep the tags as text",
+      "markdown": "<details data-memry-toggle>\n<summary>kq0 <kbd>x</kbd></summary>\n\nkq1 <div> kq2\n\n</details>\n\n> [!note]\n> kq3 <kbd>y</kbd>",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element toggleListItem backgroundColor=\"default\" open=false textAlignment=\"left\" textColor=\"default\"\n3 text \"kq0 <kbd>x</kbd>\"\n2 element blockGroup\n3 element blockContainer\n4 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n5 text \"kq1 <div> kq2\"\n1 element blockContainer\n2 element callout fold=\"none\" textAlignment=\"left\" textColor=\"default\" type=\"note\"\n3 text \"kq3 <kbd>y</kbd>\""
+    },
+    {
+      "name": "raw html: beside a hard break",
+      "pins": "a tag at the end of a line keeps the line break that follows it",
+      "markdown": "kq0 <kbd>x</kbd>  \nkq1 <kbd>y</kbd>\\\nkq2",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"kq0 <kbd>x</kbd>\"\n3 element hardBreak\n3 element hardBreak\n3 text \"kq1 <kbd>y</kbd>\"\n3 element hardBreak\n3 element hardBreak\n3 text \"kq2\""
+    },
+    {
+      "name": "raw html: a token beside a tag and a tag holding a token",
+      "pins": "a token is hidden before the tags are read, so the tag around it is text and a tag that holds one is text with the token put back and promoted after it",
+      "markdown": "<kbd>((mention:https%3A%2F%2Fexample.com%2Fa))</kbd> b <x t=\"((mention:https%3A%2F%2Fexample.com%2Fb))\"> c",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"<kbd>\"\n3 element linkMention domain=\"example.com\" favicon=\"\" siteName=\"\" title=\"\" url=\"https://example.com/a\"\n3 text \"</kbd> b <x t=\\\"\"\n3 element linkMention domain=\"example.com\" favicon=\"\" siteName=\"\" title=\"\" url=\"https://example.com/b\"\n3 text \"\\\"> c\""
+    },
+    {
+      "name": "raw html: an angle bracket inside a token",
+      "pins": "the angle bracket in a token payload opens no tag, and the tag after the token is text",
+      "markdown": "a ((mention:https%3A%2F%2Fexample.com%2F<kbd>x)) b <kbd>y</kbd>",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"a \"\n3 element linkMention domain=\"example.com\" favicon=\"\" siteName=\"\" title=\"\" url=\"https://example.com/<kbd>x\"\n3 text \" b <kbd>y</kbd>\""
+    },
+    {
+      "name": "raw html: a backslash before a tag the editor handles",
+      "pins": "the backslash escapes the angle bracket of a handled tag, so the tag is text and the backslash is gone; before a tag the editor does not handle it stays text, a pair is one backslash, and a third escapes the tag after them",
+      "markdown": "a \\<b>x\\</b> \\<a href=\"u\">y\\</a> \\<br> \\<ul>\\<li>z\\</li>\\</ul> \\<input type=checkbox> \\<kq> \\\\<kq> \\\\\\<i>",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"a <b>x</b> <a href=\\\"u\\\">y</a> <br> <ul><li>z</li></ul> <input type=checkbox> \\\\<kq> \\\\<kq> \\\\<i>\""
+    },
+    {
+      "name": "raw html: an escaped tag in a quote, a list item, a heading and a table cell",
+      "pins": "an escaped tag is text wherever the block holds inline content, inside a mark and a link label too",
+      "markdown": "> kq0 \\<b>x\\</b>\n\n- kq1 \\<i>y\\</i>\n\n# kq2 \\<u>z\\</u>\n\n| a | b |\n| - | - |\n| c \\<s>d\\</s> | e |\n\n**kq3 \\<b>f\\</b>** [g \\<i>h\\</i>](https://e.com)",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element quote backgroundColor=\"default\" textColor=\"default\"\n3 text \"kq0 <b>x</b>\"\n1 element blockContainer\n2 element bulletListItem backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"kq1 <i>y</i>\"\n1 element blockContainer\n2 element heading backgroundColor=\"default\" isToggleable=false level=1 textAlignment=\"left\" textColor=\"default\"\n3 text \"kq2 <u>z</u>\"\n1 element blockContainer\n2 element table textColor=\"default\"\n3 element tableRow\n4 element tableHeader backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"a\"\n4 element tableHeader backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"b\"\n3 element tableRow\n4 element tableCell backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"c <s>d</s>\"\n4 element tableCell backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"e\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"kq3 <b>f</b>\" bold={}\n3 text \" \"\n3 text \"g <i>h</i>\" link={\"href\":\"https://e.com\"}"
+    },
+    {
+      "name": "raw html: a backslash before a span",
+      "pins": "the backslash escapes the angle bracket of a span tag, coloured or plain, so the tag is text and the backslash is gone, and no span tag closes or ends a colour",
+      "markdown": "a \\<span style=\"color:red\">x\\</span> \\<span>y\\</span> \\<span class=\"k\">z\\</span> \\</span> b",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"a <span style=\\\"color:red\\\">x</span> <span>y</span> <span class=\\\"k\\\">z</span> </span> b\""
+    },
+    {
+      "name": "raw html: an escaped tag in a details line no toggle claimed",
+      "pins": "the backslash escapes the angle bracket of a handled tag on a details markup line too, so the line is the text it spells with the tag bare and the backslash is gone",
+      "markdown": "<details>\n<summary>kq0 \\<b>x\\</b> \\<i>y\\</i> z</summary>\nkq1\n</details>\n\n<summary>\\<a href=\"u\">w\\</a></summary>",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"<details>\"\n3 element hardBreak\n3 text \"<summary>kq0 <b>x</b> <i>y</i> z</summary>\"\n3 element hardBreak\n3 text \"kq1\"\n3 element hardBreak\n3 text \"</details>\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"<summary><a href=\\\"u\\\">w</a></summary>\""
+    },
+    {
+      "name": "raw html: escaped tags past the nesting cap",
+      "pins": "an escaped tag opens nothing and counts toward no cap, so a hundred and fifty of them are text",
+      "markdown": "\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>\\<b>x\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>\\</b>",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"<b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b>x</b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b>\""
+    },
+    {
+      "name": "mask in a prop: a comment in a fence info string",
+      "pins": "the language is the info string as written, comment included, in a fence at the top level and in one under a list item",
+      "markdown": "```%% c %%`\nx\n```\n\n- a\n    ```js %% c %%\n    x\n    ```",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element codeBlock language=\"%% c %%`\"\n3 text \"x\"\n1 element blockContainer\n2 element bulletListItem backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"a\"\n2 element blockGroup\n3 element blockContainer\n4 element codeBlock language=\"js %% c %%\"\n5 text \"  x\""
+    },
+    {
+      "name": "comment on the opening line of a fence whose info string holds a backtick",
+      "pins": "the parser opens the fence flush left or at a block start, and its info string ends with the line, so a comment opened there is text and the lines after it are code to the closer; a fence line that continues a paragraph is text, and a comment on it may cross lines",
+      "markdown": "```a`%% b\nc %%\nd\n```\n\n- i\n```a`%% e\nf %%\n```\n\npara\n ```a`%% g\nh %%",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element codeBlock language=\"a`%% b\"\n3 text \"c %%\\nd\"\n1 element blockContainer\n2 element bulletListItem backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"i\"\n1 element blockContainer\n2 element codeBlock language=\"a`%% e\"\n3 text \"f %%\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"para\"\n3 element hardBreak\n3 text \"``\"\n3 text \"a\" code={}\n3 element htmlComment source=\"%% g\\nh %%\""
+    },
+    {
+      "name": "comment on an indented fence whose info string holds a backtick, after a block that ends with its line",
+      "pins": "after a heading, a thematic break or a fence closing line the parser starts a block, so a fence indented up to three spaces opens there and a comment on its opening line is text; the search for a comment close stops at such a fence, so a comment before it that closes only inside it is text",
+      "markdown": "# h\n ```a`%% b\nc %%\nd\n```\n***\n  ```a`%% e\nf %%\n```\n%% g\n```\nx\n```\n ```b`%% h\ni\n```",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element heading backgroundColor=\"default\" isToggleable=false level=1 textAlignment=\"left\" textColor=\"default\"\n3 text \"h\"\n1 element blockContainer\n2 element codeBlock language=\"a`%% b\"\n3 text \"c %%\\nd\"\n1 element blockContainer\n2 element divider\n1 element blockContainer\n2 element codeBlock language=\"a`%% e\"\n3 text \"f %%\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"%% g\"\n1 element blockContainer\n2 element codeBlock language=\"\"\n3 text \"x\"\n1 element blockContainer\n2 element codeBlock language=\"b`%% h\"\n3 text \"i\""
+    },
+    {
+      "name": "comment on an indented fence whose info string holds a backtick, under a line the parser ends a block with",
+      "pins": "the parser starts a block under a setext = underline, a list item first line, an empty item and a table row, and reads a comment that crossed lines as one word on the line it opened on, so a fence indented up to three spaces opens under each and a comment on its opening line is text; under a line that closes a comment it opens only where that word ends no block",
+      "markdown": "a\n===\n ```x`%% b\nc %%\n```\n- i\n ```x`%% f\ng %%\n```\n\n-\n ```x`%% h\ni %%\n```\n| a | b |\n|---|---|\n| 1 | 2 |\n  ```x`%% j\nk %%\n```\n# h %% l\nm %%\n ```x`%% n\no %%\n```\n%% p\n# r %%\n ```x`%% s\nt %%",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element heading backgroundColor=\"default\" isToggleable=false level=1 textAlignment=\"left\" textColor=\"default\"\n3 text \"a\"\n1 element blockContainer\n2 element codeBlock language=\"x`%% b\"\n3 text \"c %%\"\n1 element blockContainer\n2 element bulletListItem backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"i\"\n1 element blockContainer\n2 element codeBlock language=\"x`%% f\"\n3 text \"g %%\"\n1 element blockContainer\n2 element bulletListItem backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n1 element blockContainer\n2 element codeBlock language=\"x`%% h\"\n3 text \"i %%\"\n1 element blockContainer\n2 element table textColor=\"default\"\n3 element tableRow\n4 element tableHeader backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"a\"\n4 element tableHeader backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"b\"\n3 element tableRow\n4 element tableCell backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"1\"\n4 element tableCell backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"2\"\n1 element blockContainer\n2 element codeBlock language=\"x`%% j\"\n3 text \"k %%\"\n1 element blockContainer\n2 element heading backgroundColor=\"default\" isToggleable=false level=1 textAlignment=\"left\" textColor=\"default\"\n3 text \"h \"\n3 element htmlComment source=\"%% l\\nm %%\"\n1 element blockContainer\n2 element codeBlock language=\"x`%% n\"\n3 text \"o %%\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 element htmlComment source=\"%% p\\n# r %%\"\n3 element hardBreak\n3 text \"``\"\n3 text \"x\" code={}\n3 element htmlComment source=\"%% s\\nt %%\""
+    },
+    {
+      "name": "comment on a tab-indented first line that opens a fence",
+      "pins": "the note is trimmed before the parse, so a first line indented by a tab opens the fence, and a comment on it ends with the line",
+      "markdown": "\t```a`%% b\nc %%\n```",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element codeBlock language=\"a`%% b\"\n3 text \"c %%\""
+    },
+    {
+      "name": "fence info string: a backtick in it, blanks around it",
+      "pins": "BlockNote trims the language of every fence it opens, and a backtick in the info string of a backtick fence is no reason to keep the blanks of a code span of blanks in it",
+      "markdown": "```  ``` x\na\n```\n\n``` ```  y\nb\n```\n\n```  `` z\nc\n```\n\n~~~  ``` w\nd\n~~~\n\n```  ```|\ne\n```\n\n- a\n\n    ```  ``` v\n    f\n    ```",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element codeBlock language=\"``` x\"\n3 text \"a\"\n1 element blockContainer\n2 element codeBlock language=\"```  y\"\n3 text \"b\"\n1 element blockContainer\n2 element codeBlock language=\"`` z\"\n3 text \"c\"\n1 element blockContainer\n2 element codeBlock language=\"``` w\"\n3 text \"d\"\n1 element blockContainer\n2 element codeBlock language=\"```|\"\n3 text \"e\"\n1 element blockContainer\n2 element bulletListItem backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"a\"\n2 element blockGroup\n3 element blockContainer\n4 element codeBlock language=\"``` v\"\n5 text \"  f\""
+    },
+    {
+      "name": "comment in a summary line that is no toggle",
+      "pins": "a <!-- comment in the summary line of a <details> block that is no toggle is a comment node among the text of the line, and its bytes in a code span or a link label",
+      "markdown": "<details>\n<summary><!-- c --></summary>\n\nx\n\n</details>\n\n<details>\n<summary>a <!-- c --> **b** `<!-- d -->` [e<!-- f -->](u)</summary>\n\ny\n\n</details>",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"<details>\"\n3 element hardBreak\n3 text \"<summary>\"\n3 element htmlComment source=\"<!-- c -->\"\n3 text \"</summary>\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"x\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"</details>\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"<details>\"\n3 element hardBreak\n3 text \"<summary>a \"\n3 element htmlComment source=\"<!-- c -->\"\n3 text \" \"\n3 text \"b\" bold={}\n3 text \" \"\n3 text \"<!-- d -->\" code={}\n3 text \" \"\n3 text \"e<!-- f -->\" link={\"href\":\"u\"}\n3 text \"</summary>\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"y\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"</details>\""
+    },
+    {
+      "name": "an address no markdown writes back as itself",
+      "pins": "a link or an image whose address the parse cuts at a blank with a parenthesis open in it, or holds a line break, stays the text it was; an address with a blank and balanced parentheses is the link",
+      "markdown": "[b]([](u\nv))\n\n![a]([](u\nv))\n\n[b](x(y\nz) w)\n\n![i](x(y z) w)\n\n[b](<1\ny>)\n\n[b](x(y z) w)\n\n`[b](x(y\nz) w)` and `a\n[](u)\nb`",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"[b]([](u\"\n3 element hardBreak\n3 text \"v))\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"![a]([](u\"\n3 element hardBreak\n3 text \"v))\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"[b](x(y\"\n3 element hardBreak\n3 text \"z) w)\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"![i](x(y z) w)\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"[b](<1\"\n3 element hardBreak\n3 text \"y>)\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"b\" link={\"href\":\"x(y z) w\"}\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"[b](x(y z) w)\" code={}\n3 text \" and \"\n3 text \"a [](u) b\" code={}"
+    },
+    {
+      "name": "mask in a prop: a comment in an address, an alt and a formula",
+      "pins": "the link address, the image name and the math source hold the comment as written",
+      "markdown": "[a](https://e.com/%% b %%)\n\n![a %% b %% c](https://e.com/i.png)\n\n$$\nx %% y %% z\n$$",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"a\" link={\"href\":\"https://e.com/%% b %%\"}\n1 element blockContainer\n2 element image backgroundColor=\"default\" caption=\"\" name=\"a %% b %% c\" showPreview=true textAlignment=\"left\" url=\"https://e.com/i.png\"\n1 element blockContainer\n2 element mathBlock latex=\"x %% y %% z\""
+    },
+    {
+      "name": "mask in a prop: a comment in a bookmark and a video address",
+      "pins": "a marker line holding a comment is the block its bytes make, the comment as written in its address",
+      "markdown": "![bookmark](https://e.com/a%% c %%b)\n\n![v](https://youtu.be/dQw4w9WgXcQ?t=%% c %%)",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element bookmark description=\"\" domain=\"e.com\" favicon=\"\" image=\"\" siteName=\"\" title=\"\" url=\"https://e.com/a%% c %%b\"\n1 element blockContainer\n2 element youtubeEmbed alt=\"v\" title=\"\" videoId=\"dQw4w9WgXcQ\" videoUrl=\"https://youtu.be/dQw4w9WgXcQ?t=%% c %%\""
+    },
+    {
+      "name": "mask in a prop: an address across a hard break",
+      "pins": "the address is what the parser reads up to its first whitespace: the hard break is no part of it",
+      "markdown": "[a](u  \nv)\n\n> [b](w\\\nx)",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"a\" link={\"href\":\"u\"}\n1 element blockContainer\n2 element quote backgroundColor=\"default\" textColor=\"default\"\n3 text \"b\" link={\"href\":\"w\"}"
+    },
+    {
+      "name": "mask in a prop: details markup in a formula and a spaced address in a summary",
+      "pins": "the formula holds the tag as written; the summary link keeps its spaced address whole, with no placeholder in it",
+      "markdown": "$$\n<details>\n$$\n\n<details>\n<summary>[a](<1 v>)</summary>\n\nx\n\n</details>",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element mathBlock latex=\"<details>\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"<details>\"\n3 element hardBreak\n3 text \"<summary>\"\n3 text \"a\" link={\"href\":\"<1 v>\"}\n3 text \"</summary>\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"x\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"</details>\""
+    },
+    {
+      "name": "mask in a prop: every details line spelling in a formula",
+      "pins": "a toggle open line, open or not, a summary line and a closing tag inside $$ are math source as written, at the start of the note and after a paragraph: the < the seed hides on a details line no toggle claimed comes back in the latex, never a placeholder",
+      "markdown": "$$\n<details data-memry-toggle>\n$$\n\na\n\n$$\n<details data-memry-toggle open>\n$$\n\n$$\n<summary>x</summary>\n$$\n\n$$\n</details>\n$$",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element mathBlock latex=\"<details data-memry-toggle>\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"a\"\n1 element blockContainer\n2 element mathBlock latex=\"<details data-memry-toggle open>\"\n1 element blockContainer\n2 element mathBlock latex=\"<summary>x</summary>\"\n1 element blockContainer\n2 element mathBlock latex=\"</details>\""
+    },
+    {
+      "name": "a fence whose info string holds a backtick, and a span across lines",
+      "pins": "BlockNote opens a backtick fence on a line whose info string holds a backtick, so a link inside it is code to the end of the fence, and the line after the closer reads as text again; a span with no closer of its length retries against the shorter run, across lines, and a heading line takes no span past itself",
+      "markdown": "```a`b\n[](u\nv)\n[x](y(z\nw) q)\n```\n[a](u)\n\n``[](u\nv) ```a`b\n\n# h `x\n\ny` [](u\nv)",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element codeBlock language=\"a`b\"\n3 text \"[](u\\nv)\\n[x](y(z\\nw) q)\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"a\" link={\"href\":\"u\"}\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"`\"\n3 text \"[](u v) ```a\" code={}\n3 text \"b\"\n1 element blockContainer\n2 element heading backgroundColor=\"default\" isToggleable=false level=1 textAlignment=\"left\" textColor=\"default\"\n3 text \"h `x\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"y` [](u\"\n3 element hardBreak\n3 text \"v)\""
+    },
+    {
+      "name": "a backtick inside a span that opened before it",
+      "pins": "the parser reads a paragraph from left to right, so a strike, a bold or italic run or a link that opens before a backtick takes its text first and the backtick opens no span: the empty-label link after it is a node and the link cut inside a parenthesis is the text it was, where a span paired with a later backtick would have hidden both",
+      "markdown": "~~a ` b [](u)~~ c ` d\n\n**a ` b [](u)** c ` d`\n\n*a ` b [](u)* c ` d\n\n[a ` b](u) [](u) c ` d\n\n_`_ [a](x(y\nz) w) `x`\n\n</details>~~~a`b\n [[w]][](u)- [ ] t## ((date:2024-01-01))~~- ```a`b\n  [[w]] ```",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"a ` b \" strike={}\n3 element htmlComment source=\"[](u)\"\n3 text \" c ` d\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"a ` b \" bold={}\n3 element htmlComment source=\"[](u)\"\n3 text \" c \"\n3 text \" d\" code={}\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"a ` b \" italic={}\n3 element htmlComment source=\"[](u)\"\n3 text \" c ` d\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"a ` b\" link={\"href\":\"u\"}\n3 text \" \"\n3 element htmlComment source=\"[](u)\"\n3 text \" c ` d\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"`\" italic={}\n3 text \" [a](x(y\"\n3 element hardBreak\n3 text \"z) w) \"\n3 text \"x\" code={}\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"</details>\"\n3 text \"~a`b\" strike={}\n3 element hardBreak\n3 text \"[[w]]\" strike={}\n3 element htmlComment source=\"[](u)\"\n3 text \"- [ ] t## ((date:2024-01-01))\" strike={}\n3 text \"- \"\n3 text \"a`b [[w]] \" code={}"
+    },
+    {
+      "name": "a fence an indented line opens after a paragraph a setext underline ends",
+      "pins": "a fence indented one to three spaces ends the paragraph above it when the next line underlines it, so the code block holds its lines as written and no bracket in it is escaped",
+      "markdown": "q\nv))===\n ```js\n===\n[](u\nv)~~~\n",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"q\"\n3 element hardBreak\n3 text \"v))===\"\n1 element blockContainer\n2 element codeBlock language=\"js\"\n3 text \"===\\n[](u\\nv)~~~\""
+    },
+    {
+      "name": "a fence an indented line opens under a setext heading",
+      "pins": "a line and the equals signs under it are one heading, so the fence indented one to three spaces after them opens a code block whose lines are kept as written, an unwritable link and an empty-label link included",
+      "markdown": "a\n===\n  ```js\n[b](x(y\nz) w)\n[](u\nv)\n```\nend\n\nb\nc\n===\n ```\n[](u\nv)",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element heading backgroundColor=\"default\" isToggleable=false level=1 textAlignment=\"left\" textColor=\"default\"\n3 text \"a\"\n1 element blockContainer\n2 element codeBlock language=\"js\"\n3 text \"[b](x(y\\nz) w)\\n[](u\\nv)\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"end\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"b\"\n1 element blockContainer\n2 element heading backgroundColor=\"default\" isToggleable=false level=1 textAlignment=\"left\" textColor=\"default\"\n3 text \"c\"\n1 element blockContainer\n2 element codeBlock language=\"\"\n3 text \"[](u\\nv)\""
+    },
+    {
+      "name": "a fence line indented into a paragraph",
+      "pins": "a fence line under a paragraph line, indented by any blanks or under a list marker a hard break ends, is a line of the paragraph: an unwritable link and an empty-label link on it stay text; a quote after a lazy line is a quote of its own",
+      "markdown": "1.  \n      ```[a](x(y\nz) w)\n\n)\n   ```][a](x(y\nz) w)\n\nx\n\t```[](u\nv)b\n\n> x ``` [](u\nv)\n> y ```",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"1.\"\n3 element hardBreak\n3 element hardBreak\n3 text \"```[a](x(y\"\n3 element hardBreak\n3 text \"z) w)\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \")\"\n3 element hardBreak\n3 text \"```][a](x(y\"\n3 element hardBreak\n3 text \"z) w)\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"x\"\n3 element hardBreak\n3 text \"```[](u\"\n3 element hardBreak\n3 text \"v)b\"\n1 element blockContainer\n2 element quote backgroundColor=\"default\" textColor=\"default\"\n3 text \"x ``` [](u\"\n3 element hardBreak\n3 text \"v)\"\n1 element blockContainer\n2 element quote backgroundColor=\"default\" textColor=\"default\"\n3 text \"y ```\""
+    },
+    {
+      "name": "comment between escaped backticks",
+      "pins": "a backslash makes a backtick text, so a comment between two of them is a comment node; after an escaped backslash the backtick opens a span and the comment is its bytes",
+      "markdown": "\\`%%x%%\\`\n\na \\`%%y%%\\` b\n\n\\\\`%%z%%`\n\n| a |\n|---|\n| \\`%%x%%\\` |\n\n<details>\n<summary>\\`<!-- c -->\\`</summary>\n\nx\n\n</details>",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"`\"\n3 element htmlComment source=\"%%x%%\"\n3 text \"`\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"a `\"\n3 element htmlComment source=\"%%y%%\"\n3 text \"` b\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"\\\\\"\n3 text \"%%z%%\" code={}\n1 element blockContainer\n2 element table textColor=\"default\"\n3 element tableRow\n4 element tableHeader backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"a\"\n3 element tableRow\n4 element tableCell backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"`\"\n6 element htmlComment source=\"%%x%%\"\n6 text \"`\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"<details>\"\n3 element hardBreak\n3 text \"<summary>`\"\n3 element htmlComment source=\"<!-- c -->\"\n3 text \"`</summary>\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"x\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"</details>\""
+    },
+    {
+      "name": "comment in a span a run of backticks retries into",
+      "pins": "a run of backticks with no closer of its length retries from each later backtick against the shorter run left, as the parser does, so a comment the span reaches is the span's own bytes; a run that opens a fence line pairs only with its own length; an empty-label link outside such a span is a node, and its brackets make no row unsafe for the span's blanks",
+      "markdown": "a``%%x%%b`c\n\na``%%x%%b`c`\n\n\\``%%x%%`\n\n| a |\n|---|\n| a``%%x%%b`c |\n| ``x ` |\n| ``x ` y |\n| ```x  y` |\n| [](u) `x  y` |\n| [](u)``` x  y` |\n| \\```[](u)\\`[](u)\\` |\n\n```%% a`\n`%%\nc\n```",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"a`\"\n3 text \"%%x%%b\" code={}\n3 text \"c\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"a`\"\n3 text \"%%x%%b\" code={}\n3 text \"c`\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"`\"\n3 text \"%%x%%\" code={}\n1 element blockContainer\n2 element table textColor=\"default\"\n3 element tableRow\n4 element tableHeader backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"a\"\n3 element tableRow\n4 element tableCell backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"a`\"\n6 text \"%%x%%b\" code={}\n6 text \"c\"\n3 element tableRow\n4 element tableCell backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"`\"\n6 text \"x \" code={}\n3 element tableRow\n4 element tableCell backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"`\"\n6 text \"x \" code={}\n6 text \" y\"\n3 element tableRow\n4 element tableCell backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"``\"\n6 text \"x  y\" code={}\n3 element tableRow\n4 element tableCell backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 element htmlComment source=\"[](u)\"\n6 text \" \"\n6 text \"x  y\" code={}\n3 element tableRow\n4 element tableCell backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 element htmlComment source=\"[](u)\"\n6 text \"``\"\n6 text \" x  y\" code={}\n3 element tableRow\n4 element tableCell backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"``\"\n6 text \"[](u)\\\\\" code={}\n6 element htmlComment source=\"[](u)\"\n6 text \"`\"\n1 element blockContainer\n2 element codeBlock language=\"%% a`\"\n3 text \"`%%\\nc\""
     }
   ]
 }

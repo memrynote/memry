@@ -26,7 +26,11 @@
     "journalChangeUnrecorded": "De journaalwijziging kon niet worden voorbereid, dus er is geen journaaldag verplaatst en je opgeslagen instelling blijft behouden. Probeer het opnieuw.",
     "settingsUnreadable": "Mappen kunnen niet worden verplaatst zolang het instellingenbestand van de kluis (.memry/config.json) niet leesbaar is. Herstel dat bestand en probeer het opnieuw.",
     "settingsUnreadableDelete": "Mappen kunnen niet worden verwijderd zolang het instellingenbestand van de kluis (.memry/config.json) niet leesbaar is. Herstel dat bestand en probeer het opnieuw.",
-    "settingsUnreadableJournalDay": "Dagboekdagen kunnen niet worden gemaakt zolang het instellingenbestand van de kluis (.memry/config.json) niet leesbaar is. Herstel dat bestand en probeer het opnieuw."
+    "settingsUnreadableJournalDay": "Dagboekdagen kunnen niet worden gemaakt zolang het instellingenbestand van de kluis (.memry/config.json) niet leesbaar is. Herstel dat bestand en probeer het opnieuw.",
+    "electronNotImported": "Deze kluis bevat gegevens uit de vorige MemryNote-app die nog niet zijn overgezet, dus hij kan hier niet worden geopend. Start MemryNote op de computer waarop je de vorige app gebruikte, zodat de kluis wordt overgezet. Kopieer of synchroniseer die map daarna hierheen en open hem opnieuw. Als deze kluis met je account wordt gesynchroniseerd, kun je in plaats daarvan Openen vanuit Memrynote Sync kiezen.",
+    "electronNotMoved": "Deze kluis bevat gegevens uit de vorige MemryNote-app die nog niet zijn overgezet, dus hij kan hier niet worden geopend. Zet hem nu over om hem in deze app te openen.",
+    "electronReimportUnavailable": "Deze kluis kan niet opnieuw worden geïmporteerd: hij heeft al notities, of de map bevat geen gegevens uit de vorige MemryNote-app meer. Er is niets gewijzigd.",
+    "electronReimportHeld": "Deze kluis heeft al gegevens in deze app, dus hij kan niet opnieuw uit deze map worden geïmporteerd: opnieuw importeren zou ze verbergen. Je bestanden en gegevens blijven zoals ze zijn."
   },
   "note": {
     "notFound": "Deze notitie kon niet worden gevonden. Mogelijk is deze verwijderd.",
@@ -46,6 +50,8 @@
     "appendBlocksFailed": "Kan het blok niet naar die notitie verplaatsen",
     "appendIntoCaseTwin": "Die notitie deelt haar bestand met een notitie waarvan de naam alleen in hoofdletters en kleine letters verschilt. Wijzig de naam van een van beide en verplaats het blok daarna opnieuw.",
     "appendIntoBinary": "Een blok kan alleen naar een notitie worden verplaatst, niet naar een afbeelding, PDF of audio- of videobestand.",
+    "appendToJournalFailed": "Kan het blok niet naar die journaaldag verplaatsen",
+    "appendToSameJournalDay": "Het blok staat al op deze dag.",
     "caseTwinMoveRefused": "Deze notitie deelt haar bestand met een notitie waarvan de naam alleen in hoofdletters en kleine letters verschilt, dus ze kan niet op deze manier worden verplaatst. Wijzig de naam van de andere notitie of verplaats die, of verwijder de kopie die je niet nodig hebt.",
     "exportPdfFailed": "Kan niet naar PDF exporteren",
     "exportHtmlFailed": "Kan niet naar HTML exporteren",
@@ -392,7 +398,8 @@
     "createFailed": "Kan het sjabloon niet maken",
     "updateFailed": "Kan het sjabloon niet bijwerken",
     "deleteFailed": "Kan het sjabloon niet verwijderen",
-    "duplicateFailed": "Kan het sjabloon niet dupliceren"
+    "duplicateFailed": "Kan het sjabloon niet dupliceren",
+    "nameTaken": "Er bestaat al een sjabloon met de naam “{name}”. Kies een andere naam."
   },
   "customIcon": {
     "unreadableImage": "Die afbeelding kan niet worden gelezen. Probeer een PNG-, JPG-, GIF-, WEBP- of SVG-bestand.",

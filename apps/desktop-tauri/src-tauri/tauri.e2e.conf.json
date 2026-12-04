@@ -7,9 +7,10 @@
         "main",
         "sticky",
         "sticky-tab",
+        "quick-capture",
         {
           "identifier": "e2e",
-          "windows": ["main", "e2e-*", "startup-error", "sticky", "sticky-tab"],
+          "windows": ["main", "e2e-*", "startup-error", "sticky", "sticky-tab", "quick-capture"],
           "permissions": ["wdio:default", "wdio-webdriver:default", "e2e-all"]
         },
         {

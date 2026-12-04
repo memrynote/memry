@@ -8,6 +8,9 @@
 //! Real `HttpClient`, SQLite and repositories; the transport and the record
 //! cipher are the only fakes. The hour of cooldown is played by backdating
 //! `sync_items.corrupt_at`.
+//!
+//! Socket items (chapter 09 §9.13) go through the same pull and keep none of
+//! these ledgers: a failing item is left to the pull, which has the page.
 
 #[allow(unused_imports)]
 use crate::http_fakes;
@@ -25,6 +28,7 @@ use memry_core::sync::driver::{
     AppliedRecord, ApplyObserver, CorruptItem, Observers, SecurityWarning,
 };
 use memry_core::sync::pull::{PullLoop, PullReport, RecordCipher};
+use memry_core::sync::store::{self, RECORD_CURSOR_SCOPE};
 use serde_json::{Value as Json, json};
 
 const TYPE: &str = "sticky_draft";
@@ -49,6 +53,8 @@ enum Opens {
     BadSignature,
     /// Every envelope is malformed: corrupt, but not a signature failure.
     Malformed,
+    /// Every envelope opens to JSON the type cannot read: refused over a live row.
+    WrongShape,
 }
 
 struct FakeCipher(Opens);
@@ -65,6 +71,7 @@ impl RecordCipher for FakeCipher {
             Opens::Malformed => Err(EnvelopeError::Malformed {
                 what: "a truncated blob".to_owned(),
             }),
+            Opens::WrongShape => Ok(json!([1]).to_string().into_bytes()),
         }
     }
 }
@@ -490,4 +497,73 @@ async fn a_bad_signature_on_a_refused_refetch_is_quarantined() {
     );
     assert_eq!(quarantine_rows(&db), vec![(id.to_owned(), 1)]);
     assert_eq!(warnings.attempts(), vec![(1, false)]);
+}
+
+/// A hardened pull that only applies socket items: its transport answers nothing.
+fn socket_pull(db: &Db, opens: Opens) -> PullLoop {
+    let http = HttpClient::new(
+        FakeTransport::new(Vec::new()),
+        "https://sync.example",
+        ClientIdentity::new("desktop", "1.0.0").expect("a valid identity"),
+    );
+    PullLoop::new(
+        Arc::new(http),
+        db.clone(),
+        Declaration::declare(&["note", TYPE]).expect("recognised"),
+        Arc::new(FakeCipher(opens)),
+    )
+    .with_hardening()
+}
+
+/// §9.13: a socket item whose signature fails, or that does not decode, records no failure
+/// state of any kind (no quarantine, no corrupt row); one that opens applies through the pull's
+/// apply and leaves the record cursor alone.
+#[tokio::test]
+async fn socket_items_apply_like_a_page_and_never_record_a_failure() {
+    let db = scratch_db();
+    for opens in [Opens::BadSignature, Opens::Malformed] {
+        let applied = socket_pull(&db, opens)
+            .apply_socket_items(vec![envelope("bad")])
+            .await
+            .expect("a failing item is not an error");
+        assert_eq!((applied.applied, applied.left_to_feed), (0, 1));
+    }
+    assert!(quarantine_rows(&db).is_empty(), "no quarantine");
+    let rows: i64 = db
+        .call_blocking(|conn| {
+            Ok(conn
+                .query_row("SELECT COUNT(*) FROM sync_items", [], |row| row.get(0))
+                .expect("count"))
+        })
+        .expect("read");
+    assert_eq!(rows, 0, "no corrupt or metadata-only row");
+
+    let applied = socket_pull(&db, Opens::Accepted)
+        .apply_socket_items(vec![envelope("good")])
+        .await
+        .expect("applies");
+    assert_eq!((applied.applied, applied.left_to_feed), (1, 0));
+    assert_eq!(content(&db, "good").as_deref(), Some("from the peer"));
+    let cursor = db
+        .call_blocking(|conn| store::read_cursor(conn, RECORD_CURSOR_SCOPE))
+        .expect("read");
+    assert_eq!(cursor, None, "§9.13: items never move the cursor");
+
+    // Refused over the live row: rolled back, left to the pull, and never ledgered.
+    let refused = socket_pull(&db, Opens::WrongShape)
+        .apply_socket_items(vec![envelope("good")])
+        .await
+        .expect("a refused item is not an error");
+    assert_eq!((refused.applied, refused.left_to_feed), (0, 1));
+    assert_eq!(content(&db, "good").as_deref(), Some("from the peer"));
+    let ledgered: i64 = db
+        .call_blocking(|conn| {
+            Ok(conn
+                .query_row("SELECT COUNT(*) FROM sync_refused_items", [], |row| {
+                    row.get(0)
+                })
+                .expect("count"))
+        })
+        .expect("read");
+    assert_eq!(ledgered, 0, "no refused entry");
 }

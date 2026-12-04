@@ -3,6 +3,7 @@
 macro_rules! journal {
     (commands $($chain:tt)*) => {
         chain!(commands [
+            crate::commands::journal::journal_append_blocks::<Wry>,
             crate::commands::journal::journal_create_entry::<Wry>,
             crate::commands::journal::journal_cross_into_notes::<Wry>,
             crate::commands::journal::journal_delete_entry::<Wry>,

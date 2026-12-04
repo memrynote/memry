@@ -33,7 +33,6 @@ extension TasksCopy {
     // MARK: Groups
 
     static let doneGroup = "Done"
-    static let overdueGroup = "Overdue"
 
     static func groupAccessibility(_ label: String, count: Int, collapsed: Bool) -> String {
         "\(label), \(count) \(count == 1 ? "task" : "tasks"), \(collapsed ? "collapsed" : "expanded")"
@@ -44,24 +43,15 @@ extension TasksCopy {
 
     // MARK: Today progress
 
-    static func todayProgress(done: Int, total: Int) -> String {
-        "\(done) of \(total) done today"
-    }
-
-    static let allCaughtUp = "All caught up for today"
     static let complete = "Complete"
 
     // MARK: Empty states (`phaseF.componentsTasks*EmptyState.*`)
 
-    static let allEmptyTitle = "No tasks yet"
     static let allEmptyDescription = "Create your first task to get started"
     static let addTaskButton = "Add Task"
-    static let todayEmptyTitle = "All caught up for today"
     static let todayEmptyDescription = "You have nothing scheduled. Enjoy the clarity."
     static let addTaskForToday = "Add task for today"
-    static let tomorrowEmptyTitle = "No tasks scheduled"
     static let addTaskForTomorrow = "Add task for tomorrow"
-    static let next7EmptyTitle = "No upcoming tasks"
     static let next7EmptyDescription =
         "Tasks due in the next 7 days will appear here. Plan your week by adding some tasks."
     static let addTaskShort = "Add task"

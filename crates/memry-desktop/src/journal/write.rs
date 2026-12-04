@@ -212,9 +212,7 @@ impl NotesService {
             return Err(error.into());
         }
         let echo = self.tier.echo();
-        echo.will_write(&rel, &hash);
-        if let Err(error) = write_new_text(root, &rel, &output) {
-            echo.cancel_write(&rel);
+        if let Err(error) = echo.writing(&rel, &hash, || write_new_text(root, &rel, &output)) {
             take_back_record();
             remove_row(&mut lane, &opened.id);
             self.tier.look_again(session, &rel);
@@ -264,7 +262,7 @@ impl NotesService {
             file_type: FileType::Markdown,
             size: output.len() as u64,
             content_hash: holds_text.then(|| hash.clone()),
-            file_hash: Some(hash.clone()),
+            file_hash: self.seeded_file_hash(&hash),
         };
         if let Err(error) = lane.put(&opened.id, &rel, stat) {
             return take_back(&mut lane, error.into());
@@ -333,7 +331,7 @@ impl NotesService {
     ) -> Result<bool, NotesError> {
         let rows = self.tier.rows();
         let session = rows.session_for(&open.vault)?;
-        let journal = open.vault.journal(self.store.clone())?;
+        let journal = self.tier.device().journal(&open.vault)?;
         let mut lane = rows.lane_of(session)?;
         let stamp = journal.stamp(date)?;
         let row = match &stamp {
@@ -389,7 +387,7 @@ impl NotesService {
         stamp: &DayStamp,
         rel: &str,
     ) -> Result<(), NotesError> {
-        let settings = open.vault.app_settings(self.store.clone()).ok();
+        let settings = self.tier.device().app_settings(&open.vault).ok();
         let embeds = Resolved::of_markdown(&open.path, &open.vault.note_files(), "", rel);
         let write_back = open.vault.write_back();
         let read = write_back.body(

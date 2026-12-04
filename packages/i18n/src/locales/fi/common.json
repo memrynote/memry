@@ -209,7 +209,11 @@
     "daysOverdue": "{count, plural, one {# päivä myöhässä} other {# päivää myöhässä}}",
     "daysLate": "{count, plural, one {# pv myöhässä} other {# pv myöhässä}}",
     "inDays": "{count, plural, one {# päivän päästä} other {# päivän päästä}}",
-    "inWeeks": "{count, plural, one {# viikon päästä} other {# viikon päästä}}"
+    "inWeeks": "{count, plural, one {# viikon päästä} other {# viikon päästä}}",
+    "now": "nyt",
+    "minutesShort": "{count} min",
+    "hoursShort": "{count} t",
+    "daysShort": "{count} pv"
   },
   "recurrence": {
     "everyNDays": "{count, plural, one {Joka päivä} other {Joka #. päivä}}",
@@ -923,6 +927,7 @@
         "openFolderDesc": "Käytä kansiota, jossa sinulla on jo Markdown-tiedostoja.",
         "openFromSync": "Avaa Memrynote Syncistä",
         "openFromSyncDesc": "Kirjaudu sisään ja lataa holvi tililtäsi.",
+        "moveVaultNow": "Siirrä tämä holvi nyt",
         "back": "Takaisin",
         "createTitle": "Luo uusi holvi",
         "createSubtitle": "Holvi on Markdown-tiedostoja sisältävä kansio. Voit siirtää sen myöhemmin.",
@@ -1698,7 +1703,11 @@
     "movesWaitHint": "Memry sulkeutui siirtäessään tai nimetessään uudelleen näitä muistiinpanoja, eikä saanut työtä valmiiksi. Niitä ei voi siirtää tai nimetä uudelleen ennen kuin se on valmis. Memry yrittää uudelleen, kun tämä holvi avataan seuraavan kerran.",
     "journalDaysRenamed": "Joidenkin päiväkirjamerkintöjen nimi ei ole enää päivämäärä",
     "journalDaysRenamedHint": "Nämä päiväkirjamerkinnät nimettiin uudelleen Memryn ulkopuolella, kun niiden kansio odotti päiväkirjakansion asetusta, joten niiden nimet eivät ole enää päivämääriä. Ne pysyvät päiväkirjamerkintöinä, kunnes palautat niiden nimet. Kun muutat merkinnän muistiinpanoksi, se poistuu päiväkirjasta kaikilla laitteillasi ja sen teksti säilyy muistiinpanona. Sen tunnisteita ei säilytetä.",
-    "turnIntoNotes": "Muuta muistiinpanoiksi"
+    "turnIntoNotes": "Muuta muistiinpanoiksi",
+    "electronNotImported": "Edellisen MemryNote-sovelluksen muistiinpanosi eivät ole vielä täällä",
+    "electronNotImportedHint": "Tässä kansiossa on edellisen MemryNote-sovelluksen tietoja, joita Memry ei siirtänyt, joten sen tiedostot eivät ole vielä muistiinpanoja. Tuo se uudelleen, niin saat muistiinpanosi takaisin. Tiedostosi pysyvät ennallaan.",
+    "electronReimport": "Tuo uudelleen tästä kansiosta",
+    "electronReimported": "Muistiinpanot tuotiin uudelleen tästä kansiosta"
   },
   "iosBeta": {
     "badge": "Uutta · TestFlight",

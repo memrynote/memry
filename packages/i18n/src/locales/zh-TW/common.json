@@ -209,7 +209,11 @@
     "daysOverdue": "{count, plural, other {已逾期 # 天}}",
     "daysLate": "{count, plural, other {逾期 # 天}}",
     "inDays": "{count, plural, other {# 天後}}",
-    "inWeeks": "{count, plural, other {# 週後}}"
+    "inWeeks": "{count, plural, other {# 週後}}",
+    "now": "剛剛",
+    "minutesShort": "{count} 分鐘",
+    "hoursShort": "{count} 小時",
+    "daysShort": "{count} 天"
   },
   "recurrence": {
     "everyNDays": "{count, plural, =1 {每天} other {每 # 天}}",
@@ -923,6 +927,7 @@
         "openFolderDesc": "使用你現有的 Markdown 檔案資料夾。",
         "openFromSync": "從 Memrynote Sync 開啟",
         "openFromSyncDesc": "登入並從你的帳號下載儲存庫。",
+        "moveVaultNow": "立即移轉此保險庫",
         "back": "返回",
         "createTitle": "建立新的儲存庫",
         "createSubtitle": "儲存庫是一個存放 Markdown 檔案的資料夾。之後仍可移動它。",
@@ -1698,7 +1703,11 @@
     "movesWaitHint": "Memry 在移動或重新命名這些筆記時關閉了，未能完成。完成之前，這些筆記無法移動或重新命名。下次開啟此保險庫時 Memry 會再試一次。",
     "journalDaysRenamed": "部分日記項目的名稱已不再是日期",
     "journalDaysRenamedHint": "這些日記項目在其資料夾等待日記資料夾設定時，在 Memry 之外被重新命名，因此名稱已不再是日期。在你改回名稱之前，它們仍是日記項目。將其轉換為筆記會在你的所有裝置上刪除該日記項目，並將其文字保留為筆記。其標籤不會保留。",
-    "turnIntoNotes": "轉換為筆記"
+    "turnIntoNotes": "轉換為筆記",
+    "electronNotImported": "你在舊版 MemryNote 應用程式中的筆記還不在這裡",
+    "electronNotImportedHint": "此資料夾包含 Memry 未移轉的舊版 MemryNote 應用程式資料，因此其中的檔案還不是筆記。重新匯入即可找回你的筆記。你的檔案保持不變。",
+    "electronReimport": "從此資料夾重新匯入",
+    "electronReimported": "已從此資料夾重新匯入筆記"
   },
   "iosBeta": {
     "badge": "新 · TestFlight",

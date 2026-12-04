@@ -607,6 +607,11 @@
       "duplicate": "Duplică",
       "insertTemplate": "Inserează un șablon…",
       "moveTo": "Mută în…",
+      "moveToJournalDay": "Mută într-o zi din jurnal…",
+      "cancelItem": "Anulează elementul",
+      "restoreItem": "Restabilește elementul",
+      "canceledItem": "Anulat",
+      "movedAsCopy": "Blocul s-a schimbat în timpul mutării, așa că acum se află în ambele locuri.",
       "delete": "Șterge",
       "comment": "Comentează",
       "moveDialog": {
@@ -615,6 +620,17 @@
         "noResults": "Nicio notiță potrivită",
         "failed": "Nu s-a putut muta blocul",
         "targetNotTaken": "Această notiță este prea mare sau conține text pe care aplicația nu îl poate prelua, așa că blocurile au rămas unde erau."
+      },
+      "moveToJournal": {
+        "title": "Mută într-o zi din jurnal",
+        "today": "Astăzi",
+        "tomorrow": "Mâine",
+        "nextWeek": "Săptămâna viitoare",
+        "calendarLabel": "Alege o zi",
+        "confirm": "Mută",
+        "alreadyHere": "Blocul este deja în această zi.",
+        "moved": "Mutat în {day}",
+        "failed": "Nu s-a putut muta blocul"
       }
     },
     "attachmentPicker": {
@@ -896,6 +912,8 @@
     "namePlaceholder": "Numele proprietății",
     "nameAria": "Numele proprietății",
     "typeSection": "Tip",
+    "existingSection": "Proprietăți existente",
+    "existingUsage": "{type} · pe {count, plural, one {# notiță} few {# notițe} other {# de notițe}}",
     "empty": "Gol",
     "dragAria": "Trageți pentru a reordona proprietatea",
     "editName": "Editează numele proprietății",
@@ -1116,7 +1134,9 @@
     },
     "toast": {
       "createFailed": "Nu s-a putut crea șablonul",
-      "saveFailed": "Nu s-a putut salva șablonul"
+      "saveFailed": "Nu s-a putut salva șablonul",
+      "duplicateFailed": "Nu s-a putut duplica șablonul",
+      "deleteFailed": "Nu s-a putut șterge șablonul"
     }
   },
   "reminders": {
@@ -1207,7 +1227,8 @@
       "cancel": "Anulează",
       "namePlaceholder": "days_until_due",
       "expressionPlaceholder": "dateDiff(due_date, today(), \"days\")",
-      "usingNoteTitle": "Se folosește notița: „{title}”"
+      "usingNoteTitle": "Se folosește notița: „{title}”",
+      "functionHelp": "Funcții pentru formule"
     },
     "componentsFolderViewGroupBySelector": {
       "clearGrouping": "Elimină gruparea",
@@ -1519,6 +1540,15 @@
     "categoryNamePlaceholder": "Numele categoriei",
     "tagNamePlaceholder": "Numele etichetei",
     "uncategorized": "Fără categorie",
+    "view": {
+      "label": "Vizualizare etichete",
+      "categories": "Categorii",
+      "az": "A–Z"
+    },
+    "azList": {
+      "heading": "Toate etichetele",
+      "empty": "Încă nu există etichete"
+    },
     "search": {
       "placeholder": "Caută categorii și etichete",
       "empty": "Nicio categorie și nicio etichetă nu corespund căutării"

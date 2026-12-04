@@ -209,7 +209,11 @@
     "daysOverdue": "{count, plural, one {forfalden for # dag siden} other {forfalden for # dage siden}}",
     "daysLate": "{count, plural, one {# d. over tid} other {# d. over tid}}",
     "inDays": "{count, plural, one {om # dag} other {om # dage}}",
-    "inWeeks": "{count, plural, one {om # uge} other {om # uger}}"
+    "inWeeks": "{count, plural, one {om # uge} other {om # uger}}",
+    "now": "nu",
+    "minutesShort": "{count} min.",
+    "hoursShort": "{count} t.",
+    "daysShort": "{count} d."
   },
   "recurrence": {
     "everyNDays": "{count, plural, one {Hver dag} other {Hver #. dag}}",
@@ -923,6 +927,7 @@
         "openFolderDesc": "Brug en mappe med Markdown-filer, du allerede har.",
         "openFromSync": "Åbn fra Memrynote Sync",
         "openFromSyncDesc": "Log ind, og hent en boks fra din konto.",
+        "moveVaultNow": "Flyt denne boks nu",
         "back": "Tilbage",
         "createTitle": "Opret en ny boks",
         "createSubtitle": "En boks er en mappe med Markdown-filer. Du kan flytte den senere.",
@@ -1698,7 +1703,11 @@
     "movesWaitHint": "Memry lukkede, mens disse noter blev flyttet eller omdøbt, og kunne ikke gøre det færdigt. De kan ikke flyttes eller omdøbes, før det er sket. Memry prøver igen, næste gang denne boks åbnes.",
     "journalDaysRenamed": "Nogle dagbogsindlæg har ikke længere en dato som navn",
     "journalDaysRenamedHint": "Disse dagbogsindlæg blev omdøbt uden for Memry, mens deres mappe ventede på indstillingen for dagbogsmappen, så deres navne er ikke længere datoer. De forbliver dagbogsindlæg, indtil du giver dem deres navne tilbage. Gøres et til en note, fjernes dets dagbogsindlæg på alle dine enheder, og teksten bevares som en note. Dets tags bevares ikke.",
-    "turnIntoNotes": "Gør til noter"
+    "turnIntoNotes": "Gør til noter",
+    "electronNotImported": "Dine noter fra den tidligere MemryNote-app er her ikke endnu",
+    "electronNotImportedHint": "Denne mappe indeholder data fra den tidligere MemryNote-app, som Memry ikke har flyttet, så dens filer er ikke noter endnu. Genimportér den for at få dine noter tilbage. Dine filer forbliver uændrede.",
+    "electronReimport": "Genimportér fra denne mappe",
+    "electronReimported": "Noterne er genimporteret fra denne mappe"
   },
   "iosBeta": {
     "badge": "Nyt · TestFlight",

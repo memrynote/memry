@@ -4,14 +4,21 @@ This directory owns the Tauri v2 desktop app (`@memry/desktop-tauri`), the app t
 
 ## Ownership
 
-- `src/renderer` is a copy of the Electron renderer. It reaches Rust through the generated `src/generated/bindings.ts` (`commands.*`) and the helpers in `src/renderer/src/lib/ipc-binary.ts`. Until a domain step ports a call, `window.api` is the not-ported shim (below).
+- `src/renderer` started as a copy of the Electron renderer and has diverged from it (see [Dual renderer rule](#dual-renderer-rule)). It reaches Rust through the generated `src/generated/bindings.ts` (`commands.*`) and the helpers in `src/renderer/src/lib/ipc-binary.ts`. Until a domain step ports a call, `window.api` is the not-ported shim (below).
 - `src-tauri` is the `memry-tauri` bin crate, the Tauri adapters only. A command parses its arguments, calls one service method and maps the error. Domain decisions live in `crates/memry-core` and `crates/memry-desktop`.
 - `crates/memry-desktop` owns launch environment (`LaunchEnv`), app paths, logging, the HTTP client and the command failure throttle. It never depends on `tauri`. `memry-desktop/src/seams/` holds the desktop implementations of the core seams: `secure_store`, `transport`, `tls` and `reachability`. The renderer never requests a memry host: sync, telemetry and feedback go through Tauri commands to the pinned transport, and `node scripts/check-renderer-no-sync-host.mjs` enforces it. The `FileProtection` seam stays unimplemented on desktop: the core has no consumer, and the session passes `<vault>/.memry/core/` to `Vault::open`. `LaunchEnv` is the only reader of the process environment for launch switches; nothing else calls `std::env::var` for one.
 - `src/preload/index.d.ts` is a type-only copy of the Electron preload declaration, so the copied renderer's relative type imports resolve. A domain step deletes the types it replaces, and the cutover step deletes the file.
 
 ## Dual renderer rule
 
-Until the cutover step deletes `apps/desktop`, a renderer change that fixes a critical bug lands in both `apps/desktop/src/renderer` and `apps/desktop-tauri/src/renderer` in the same PR, and the PR body names both paths. The Tauri copy differs from the Electron one only in `index.html`, `main.tsx`, `env.d.ts`, `lib/logger.ts`, `lib/startup-theme.ts`, `lib/startup-locale.ts`, `lib/ipc-error.ts`, `lib/ipc-binary.ts`, `lib/not-ported.ts`, `lib/launch-marks.ts`, `lib/startup/`, `services/vault-service.ts`, `hooks/use-account-vaults.ts`, `components/vault-switcher.tsx`, `pages/settings/vault-section.tsx` and `pages/settings/journal-section.tsx` (a refused journal folder change shows its message and puts the saved folder back, as the date format field does; Electron refuses no folder). The Tauri copy has no `pdf-host.html` and no `src/pdf-host/`: the `memry-ml-worker` sidecar reads PDFs instead (#3542). Voice capture records PCM through an AudioWorklet (`lib/pcm-capture*.ts`) instead of `MediaRecorder`, because the three webviews write different containers. So `hooks/use-voice-capture.ts`, `lib/voice-memo-audio.ts` and the recorder callers (`voice-recorder.tsx`, `capture-bar.tsx`, `capture-input.tsx`, `quick-capture.tsx`, `agent-chat/voice-dictation-button.tsx`) take an `AudioBuffer` (#3541). Check with `diff -r apps/desktop/src/renderer apps/desktop-tauri/src/renderer`.
+`src/renderer` started as a copy of `apps/desktop/src/renderer` and has diverged: it calls `commands.*` where Electron calls `window.api`, so nearly all of `services/` and many hooks, components and pages differ. Compare one file with `git diff --no-index apps/desktop/src/renderer/<path> apps/desktop-tauri/src/renderer/<path>`.
+
+- A renderer change for the desktop app (feature, port or fix) goes in `apps/desktop-tauri/src/renderer` only.
+- Electron's copy changes too only for a critical bug fix to the shipped Electron app, the one change the frozen app takes ([apps/desktop/AGENTS.md](../desktop/AGENTS.md)). Until the cutover step deletes `apps/desktop`, that fix lands in both renderers in the same PR, and the PR body names both paths.
+- Write each copy's fix against that copy's own code. A file copied across carries the other app's IPC calls.
+- Some Electron paths have no Tauri file to mirror. The `memry-ml-worker` sidecar reads PDFs, so the Tauri copy has no `pdf-host.html` or `src/pdf-host/` (#3542). Voice capture records PCM through an AudioWorklet (`lib/pcm-capture*.ts`) into an `AudioBuffer` instead of using `MediaRecorder`, because the three webviews write different containers (#3541).
+- A main -> feat/tauri-v2 sync PR carries the output of `node scripts/list-renderer-ports.mjs <sync merge sha | origin/feat/tauri-v2..HEAD>` in its body: each Electron renderer commit it brings, marked ported, missing or needs-review against the Tauri copy. Compare each needs-review row's files by hand and replace its status with ported, missing or n.a. (the change does not apply to the Tauri copy). Then link a port issue (lane) in the row of every user-visible commit that is missing.
+- No CI check compares the two trees; review holds the rule. `scripts/check-staged-renderer-guards.mjs` reads the Electron copy only to skip a Tauri file that is still byte-identical to it.
 
 ## Commands
 
@@ -62,7 +69,7 @@ Until the cutover step deletes `apps/desktop`, a renderer change that fixes a cr
 
 ## The not-ported shim
 
-`lib/not-ported.ts` makes `window.api` and `window.electron` proxies whose calls return a promise rejected with `NotPortedError("window.api.<path> is not ported")` (a synchronous throw blanked the window at boot). An `onXxx` leaf returns a no-op unsubscribe function. Every script that starts or builds the app sets `VITE_MEMRY_DEV_API_PROXY=1`; release builds do not. Step 43 (#3560) deletes the shim.
+`lib/not-ported.ts` makes `window.api` and `window.electron` proxies whose calls return a promise rejected with `NotPortedError("window.api.<path> is not ported")` (a synchronous throw blanked the window at boot). An `onXxx` leaf returns a no-op unsubscribe function. Every script that starts or builds the app sets `VITE_MEMRY_DEV_API_PROXY=1`, and that includes the release build: `tauri build` runs `tauri.conf.json`'s `beforeBuildCommand`, `pnpm build:renderer`, which sets the flag. To check a shim-free boot, build the renderer without the flag (`node --max-old-space-size=6144 node_modules/vite/bin/vite.js build`). Step 43 (#3560) deletes the shim.
 
 ## E2E
 

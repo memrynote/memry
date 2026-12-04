@@ -298,7 +298,8 @@ fn journal(f: &Fixture, id: &str) -> PathBuf {
 
 /// Electron's `convertToNote` has no file branch: an image, voice, pdf or video capture filed
 /// as a new note becomes a markdown note with its text, its thumbnail embedded and the filed
-/// footer. Filed into a folder it still refuses (the file move is the next stage).
+/// footer. Filed into a folder its file is copied there (`inbox_file_binary.rs`), and one whose
+/// file is missing refuses.
 #[test]
 fn a_file_capture_filed_as_a_new_note_becomes_a_markdown_note() {
     let f = opened();

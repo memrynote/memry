@@ -1,0 +1,198 @@
+//! Sync failures in the activity log (`sync/sync-activity.ts`). The status that names a note too
+//! large to sync raises a toast, gone in seconds; the log keeps it so the user sees afterwards
+//! which note did not sync. A note that keeps failing is recorded once per window, not once per
+//! push.
+
+use super::ActivityLog;
+use super::entry::{ActivityInput, ActivityKind, ActivitySource};
+use crate::sync::error_category::SyncErrorCategory;
+use crate::sync::status::SyncStatus;
+
+/// `SYNC_ACTIVITY_DEDUPE_MS`.
+pub const SYNC_ACTIVITY_DEDUPE_MS: i64 = 6 * 60 * 60 * 1000;
+
+impl ActivityLog {
+    /// `recordSyncStatusActivity`: a `note_too_large` status is one `failed` entry in the open
+    /// vault's log, its message the note's title when the status names one. Every other status
+    /// records nothing; `false` then, as for a repeat inside the window or no open vault.
+    pub fn record_sync_status(&self, status: &SyncStatus) -> bool {
+        if status.error_category != Some(SyncErrorCategory::NoteTooLarge) {
+            return false;
+        }
+        let title = status.error_note_title.as_deref().filter(|t| !t.is_empty());
+        let mut input = ActivityInput::new(ActivityKind::Failed, ActivitySource::Sync)
+            .reason("note-too-large")
+            .dedupe(
+                format!("note-too-large:{}", title.unwrap_or_default()),
+                SYNC_ACTIVITY_DEDUPE_MS,
+            );
+        if let Some(title) = title {
+            input = input.message(title);
+        }
+        // Electron records into whichever vault is open; the open vault's loop sends the status.
+        let mut state = self.shared.state();
+        let Some(root) = state.log.as_ref().map(|log| log.root.clone()) else {
+            return false;
+        };
+        self.record_in(&mut state, &root, input)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicI64, Ordering};
+
+    use super::*;
+    use crate::sync::status::{SyncStatusValue, note_too_large};
+    use crate::vault::activity::log_path;
+
+    const NOW: i64 = 1_760_000_000_000;
+
+    struct Fixture {
+        dir: tempfile::TempDir,
+        clock: Arc<AtomicI64>,
+        log: Arc<ActivityLog>,
+    }
+
+    impl Fixture {
+        fn new() -> Self {
+            let dir = tempfile::tempdir().unwrap();
+            std::fs::create_dir(dir.path().join(".memry")).unwrap();
+            let clock = Arc::new(AtomicI64::new(NOW));
+            let read = Arc::clone(&clock);
+            let log = ActivityLog::with_clock(move || read.load(Ordering::SeqCst));
+            log.open(dir.path());
+            Self { dir, clock, log }
+        }
+
+        /// The lines on disk, each with its `id` and `at`.
+        fn lines(&self) -> Vec<(String, String, String)> {
+            self.log.flush().unwrap();
+            let text = std::fs::read_to_string(log_path(self.dir.path())).unwrap_or_default();
+            text.lines()
+                .map(|line| {
+                    let value: serde_json::Value = serde_json::from_str(line).unwrap();
+                    let id = value["id"].as_str().unwrap().to_owned();
+                    let at = value["at"].as_str().unwrap().to_owned();
+                    (line.to_owned(), id, at)
+                })
+                .collect()
+        }
+    }
+
+    fn idle() -> SyncStatus {
+        SyncStatus {
+            status: SyncStatusValue::Idle,
+            last_sync_at: Some(NOW),
+            pending_count: 0,
+            error: None,
+            error_category: None,
+            offline_since: None,
+            error_note_title: None,
+            sync_eligible: true,
+        }
+    }
+
+    /// The status the loop sends for a note a push parked or retired as too large
+    /// (`run_loop_too_large.rs`): one entry with the bytes Electron's `recordActivity` writes.
+    #[test]
+    fn a_note_too_large_to_push_is_one_failed_sync_entry_named_by_its_title() {
+        let f = Fixture::new();
+        assert!(
+            f.log
+                .record_sync_status(&note_too_large(&idle(), Some("Server log dump".into())))
+        );
+
+        let lines = f.lines();
+        let [(line, id, at)] = lines.as_slice() else {
+            panic!("{lines:?}")
+        };
+        assert_eq!(at, "2025-10-09T08:53:20.000Z");
+        assert_eq!(
+            line,
+            &format!(
+                r#"{{"v":1,"id":"{id}","at":"{at}","kind":"failed","source":"sync","reason":"note-too-large","message":"Server log dump"}}"#
+            )
+        );
+    }
+
+    /// A journal, or a pass the server refused whole, names no note: the entry has no message.
+    #[test]
+    fn an_unnamed_note_too_large_is_an_entry_with_no_message() {
+        let f = Fixture::new();
+        assert!(f.log.record_sync_status(&note_too_large(&idle(), None)));
+        let mut pass = idle();
+        pass.status = SyncStatusValue::Error;
+        pass.error = Some("Payload too large".into());
+        pass.error_category = Some(SyncErrorCategory::NoteTooLarge);
+        assert!(
+            !f.log.record_sync_status(&pass),
+            "the same unnamed key, inside its window"
+        );
+
+        let lines = f.lines();
+        let [(line, id, at)] = lines.as_slice() else {
+            panic!("{lines:?}")
+        };
+        assert_eq!(
+            line,
+            &format!(
+                r#"{{"v":1,"id":"{id}","at":"{at}","kind":"failed","source":"sync","reason":"note-too-large"}}"#
+            )
+        );
+    }
+
+    /// A note that keeps failing each push is recorded once per six hours; another note is its
+    /// own entry.
+    #[test]
+    fn a_note_failing_every_push_is_recorded_once_per_window() {
+        let f = Fixture::new();
+        let dump = note_too_large(&idle(), Some("Server log dump".into()));
+        assert!(f.log.record_sync_status(&dump));
+        f.clock
+            .store(NOW + SYNC_ACTIVITY_DEDUPE_MS - 1, Ordering::SeqCst);
+        assert!(!f.log.record_sync_status(&dump));
+        assert!(
+            f.log
+                .record_sync_status(&note_too_large(&idle(), Some("Plan".into())))
+        );
+        f.clock
+            .store(NOW + SYNC_ACTIVITY_DEDUPE_MS, Ordering::SeqCst);
+        assert!(f.log.record_sync_status(&dump));
+
+        let messages: Vec<String> = f
+            .lines()
+            .iter()
+            .map(|(line, _, _)| {
+                let value: serde_json::Value = serde_json::from_str(line).unwrap();
+                value["message"].as_str().unwrap().to_owned()
+            })
+            .collect();
+        assert_eq!(messages, ["Server log dump", "Plan", "Server log dump"]);
+    }
+
+    /// A normal push's statuses, and every other failure, leave the log as it is.
+    #[test]
+    fn a_status_that_is_not_note_too_large_records_nothing() {
+        let f = Fixture::new();
+        let mut syncing = idle();
+        syncing.status = SyncStatusValue::Syncing;
+        syncing.pending_count = 3;
+        let mut failed = idle();
+        failed.status = SyncStatusValue::Error;
+        failed.error = Some("Storage quota exceeded".into());
+        failed.error_category = Some(SyncErrorCategory::StorageQuotaExceeded);
+        for status in [syncing, idle(), failed] {
+            assert!(!f.log.record_sync_status(&status), "{status:?}");
+        }
+        assert!(f.lines().is_empty());
+    }
+
+    /// No vault open: nothing is recorded.
+    #[test]
+    fn no_open_vault_records_nothing() {
+        let log = ActivityLog::with_clock(|| NOW);
+        assert!(!log.record_sync_status(&note_too_large(&idle(), Some("Plan".into()))));
+    }
+}

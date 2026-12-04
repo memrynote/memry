@@ -11,10 +11,11 @@ import {
   AlertDialogTitle
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent } from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { Switch } from '@/components/ui/switch'
 import { Check, ExternalLink, Lock, RefreshCw, Sparkles } from '@/lib/icons'
 import { cn } from '@/lib/utils'
+import { hasActivePaidSync } from '@/lib/paid-sync'
 import { toast } from 'sonner'
 import { extractErrorMessage } from '@/lib/ipc-error'
 import { useAuth } from '@/contexts/auth-context'
@@ -475,9 +476,13 @@ export function AccountSettings() {
   const initial = (email ?? 'U').charAt(0).toUpperCase()
   const isSyncActive = syncStatus.status !== 'paused'
   const isToggleDisabled = syncStatus.status === 'syncing' || syncStatus.status === 'offline'
-  // Free plan (or any unpaid account main gated into `local_only`): sync never
-  // connects, so the status row would sit on "Connecting..." forever.
-  const isSyncLocked = billing?.plan === 'free' || syncStatus.status === 'local_only'
+  // The plan decides, not the sync status: Tauri also reports `local_only` for a paid account
+  // whose open vault is local-only, undecided or foreign, and that account keeps the paid
+  // Sync group. Until billing loads, `local_only` decides, as in Electron.
+  const isSyncLocked = billing ? !hasActivePaidSync(billing) : syncStatus.status === 'local_only'
+  // An unknown plan (loading, offline) offers the QR, and the server answers 402 to an
+  // unpaid account.
+  const linkNeedsPlan = billing !== null && !hasActivePaidSync(billing)
   const storageCategoryLabels: Record<string, string> = {
     notes: t('account.storage.categories.notes'),
     attachments: t('account.storage.categories.attachments'),
@@ -777,7 +782,26 @@ export function AccountSettings() {
 
       <Dialog open={showLinkingQr} onOpenChange={setShowLinkingQr}>
         <DialogContent className="sm:max-w-[400px] rounded-xl">
-          <QrLinking onCancel={() => setShowLinkingQr(false)} />
+          {/* Without a plan nothing syncs, so a linked device would open an empty vault. */}
+          {linkNeedsPlan ? (
+            <div className="flex flex-col gap-1.5">
+              <DialogTitle className="font-heading text-xl font-semibold tracking-tight text-foreground">
+                {t('devices.linkNeedsPlan.title')}
+              </DialogTitle>
+              <DialogDescription className="text-sm text-muted-foreground">
+                {t('devices.linkNeedsPlan.description')}
+              </DialogDescription>
+              <SyncUpgradeCard
+                billingStatus={billing?.status}
+                isCheckoutStarting={isCheckoutStarting}
+                isBillingRefreshing={isBillingRefreshing}
+                onStartCheckout={() => void handleStartCheckout()}
+                onRefreshBilling={() => void handleRefreshBilling()}
+              />
+            </div>
+          ) : (
+            <QrLinking onCancel={() => setShowLinkingQr(false)} />
+          )}
         </DialogContent>
       </Dialog>
 

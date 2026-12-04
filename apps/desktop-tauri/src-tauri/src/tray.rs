@@ -18,7 +18,7 @@ use serde_json::Value;
 use tauri::image::Image;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, CloseRequestApi, Manager, Window, Wry};
+use tauri::{AppHandle, CloseRequestApi, Manager, Runtime, Window, Wry};
 
 use crate::commands::error::CommandError;
 use crate::startup::{self, Stage};
@@ -75,7 +75,7 @@ fn on_close_requested(window: &Window<Wry>, api: &CloseRequestApi) {
 
 /// Shows the main window the way the tray does: shown, restored, focused and back in the
 /// taskbar. Every "bring the app forward" path calls it.
-pub fn show_main_window(app: &AppHandle<Wry>) {
+pub fn show_main_window<R: Runtime>(app: &AppHandle<R>) {
     let Some(window) = WindowRegistry::main_window(app) else {
         return;
     };
@@ -156,35 +156,84 @@ pub fn destroy(app: &AppHandle<Wry>) {
     }
 }
 
-fn label(app: &AppHandle<Wry>, key: &str) -> String {
-    let locale = app.state::<Arc<LocaleService>>().get();
-    i18n::t(locale, key, &Args::new())
+/// Rebuilds the tray menu in the current language; does nothing while no tray is up. Runs on
+/// the main thread, as [`apply`] does, so it never races a create or a destroy.
+pub fn relabel(app: &AppHandle<Wry>) {
+    let handle = app.clone();
+    let run = app.run_on_main_thread(move || {
+        if !handle.state::<TrayService>().active.load(Ordering::SeqCst) {
+            return;
+        }
+        let Some(tray) = handle.tray_by_id(TRAY_ID) else {
+            return;
+        };
+        let set = build_menu(&handle)
+            .and_then(|menu| tray.set_menu(Some(menu)).map_err(|error| error.to_string()));
+        if let Err(error) = set {
+            tracing::warn!(scope = "Tray", "could not relabel the tray menu: {error}");
+        }
+    });
+    if let Err(error) = run {
+        tracing::warn!(scope = "Tray", "could not reach the main thread: {error}");
+    }
 }
 
-fn create(app: &AppHandle<Wry>) -> Result<(), String> {
-    let text = |error: tauri::Error| error.to_string();
-    let quit_key = if cfg!(windows) {
+/// What a tray menu item does.
+#[derive(Debug, PartialEq, Eq)]
+enum TrayItem {
+    Show,
+    Quit,
+}
+
+fn tray_item(id: &str) -> Option<TrayItem> {
+    match id {
+        SHOW_ID => Some(TrayItem::Show),
+        QUIT_ID => Some(TrayItem::Quit),
+        _ => None,
+    }
+}
+
+/// Runs a tray menu item and says whether `id` was one. The app-level menu handler
+/// (`menu::on_menu_event`) calls it. A handler on `TrayIconBuilder` would be pushed onto Tauri's
+/// app-global menu listener list at every [`create`] and never removed by [`destroy`], so each
+/// tray off/on toggle would add another and Show/Quit would run once per past create.
+pub fn on_menu_event(app: &AppHandle<Wry>, id: &str) -> bool {
+    match tray_item(id) {
+        Some(TrayItem::Show) => show_main_window(app),
+        Some(TrayItem::Quit) => app.exit(0),
+        None => return false,
+    }
+    true
+}
+
+/// The menu's label keys, Show then Quit. Windows says Exit (`apps/desktop/src/main/tray.ts:48`).
+fn menu_keys(windows: bool) -> [&'static str; 2] {
+    let quit = if windows {
         "menu:app.exit"
     } else {
         "menu:app.quit"
     };
-    let menu = Menu::with_items(
+    ["menu:tray.show", quit]
+}
+
+fn build_menu(app: &AppHandle<Wry>) -> Result<Menu<Wry>, String> {
+    let text = |error: tauri::Error| error.to_string();
+    let locale = app.state::<Arc<LocaleService>>().get();
+    let [show, quit] = menu_keys(cfg!(windows)).map(|key| i18n::t(locale, key, &Args::new()));
+    Menu::with_items(
         app,
         &[
-            &MenuItem::with_id(
-                app,
-                SHOW_ID,
-                label(app, "menu:tray.show"),
-                true,
-                None::<&str>,
-            )
-            .map_err(text)?,
+            &MenuItem::with_id(app, SHOW_ID, show, true, None::<&str>).map_err(text)?,
             &PredefinedMenuItem::separator(app).map_err(text)?,
-            &MenuItem::with_id(app, QUIT_ID, label(app, quit_key), true, None::<&str>)
-                .map_err(text)?,
+            &MenuItem::with_id(app, QUIT_ID, quit, true, None::<&str>).map_err(text)?,
         ],
     )
-    .map_err(text)?;
+    .map_err(text)
+}
+
+fn create(app: &AppHandle<Wry>) -> Result<(), String> {
+    let text = |error: tauri::Error| error.to_string();
+    let menu = build_menu(app)?;
     #[cfg(target_os = "macos")]
     let icon = Image::from_bytes(include_bytes!("../icons/tray-template.png"));
     #[cfg(not(target_os = "macos"))]
@@ -194,11 +243,6 @@ fn create(app: &AppHandle<Wry>) -> Result<(), String> {
         .menu(&menu)
         // A left click restores the window; the menu opens on the right click.
         .show_menu_on_left_click(false)
-        .on_menu_event(|app, event| match event.id().as_ref() {
-            SHOW_ID => show_main_window(app),
-            QUIT_ID => app.exit(0),
-            _ => {}
-        })
         .on_tray_icon_event(|tray, event| {
             if let TrayIconEvent::Click {
                 button: MouseButton::Left,
@@ -215,4 +259,48 @@ fn create(app: &AppHandle<Wry>) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     let builder = builder.icon_as_template(true);
     builder.build(app).map(|_| ()).map_err(text)
+}
+
+#[cfg(test)]
+mod tests {
+    use memry_desktop::i18n::{self, Args};
+
+    use super::{QUIT_ID, SHOW_ID, TrayItem, menu_keys, tray_item};
+
+    #[test]
+    fn the_tray_ids_route_to_show_and_quit_and_nothing_else_does() {
+        assert_eq!(tray_item(SHOW_ID), Some(TrayItem::Show));
+        assert_eq!(tray_item(QUIT_ID), Some(TrayItem::Quit));
+        assert_eq!(tray_item("file.new-note"), None);
+        assert_eq!(tray_item(""), None);
+    }
+
+    /// Tauri pushes a `TrayIconBuilder::on_menu_event` handler onto the app-global listener list
+    /// at every build and never removes it, so the tray registers no menu handler of its own:
+    /// the app-level handler routes its ids once (#4278 6532.1).
+    #[test]
+    fn creating_the_tray_registers_no_menu_listener() {
+        let source = include_str!("tray.rs");
+        let production = source
+            .split("#[cfg(test)]")
+            .next()
+            .expect("split yields a first part");
+        assert!(
+            !production.contains(".on_menu_event("),
+            "tray.rs registers a menu listener; route the tray ids through menu::on_menu_event"
+        );
+    }
+
+    #[test]
+    fn windows_says_exit_and_every_other_platform_says_quit() {
+        assert_eq!(menu_keys(true), ["menu:tray.show", "menu:app.exit"]);
+        assert_eq!(menu_keys(false), ["menu:tray.show", "menu:app.quit"]);
+    }
+
+    #[test]
+    fn the_menu_keys_translate_to_turkish() {
+        let labels = |windows| menu_keys(windows).map(|key| i18n::t("tr", key, &Args::new()));
+        assert_eq!(labels(true), ["MemryNote'u Göster", "Çıkış"]);
+        assert_eq!(labels(false), ["MemryNote'u Göster", "Çık"]);
+    }
 }

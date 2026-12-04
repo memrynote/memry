@@ -1,10 +1,15 @@
-//! Port of `export-utils.ts` `markdownToHtml`: comments left out, wiki links
-//! outside code as spans, footnotes as superscripts and a Notes list, then the
-//! markdown rendered with comrak set up as `marked` (`gfm: true`, `breaks: true`).
+//! Port of `export-utils.ts` `markdownToHtml`: comments left out, raw HTML the
+//! editor shows as text hidden, wiki links outside code as spans, footnotes as
+//! superscripts and a Notes list, then the markdown rendered with comrak set up
+//! as `marked` (`gfm: true`, `breaks: true`), every tag made inert and the
+//! hidden HTML put back as escaped text (`maskRawHtmlForExport`).
 
 use std::sync::LazyLock;
 
-use memry_core::markdown::shared::markdown_code::{mask_markdown_code, replace_markdown_comments};
+use memry_core::markdown::schema::html_export::mask_raw_html_for_export;
+use memry_core::markdown::shared::markdown_code::{
+    LegacyReading, mask_markdown_code, replace_markdown_comments,
+};
 use regex::Regex;
 
 use super::footnotes::scan_footnotes;
@@ -24,10 +29,11 @@ pub(super) fn markdown_to_html(markdown: &str) -> String {
         },
         "&lt;!--",
         "&lt;!--",
-        false,
+        LegacyReading::default(),
     );
-    let (body, notes) = render_footnotes(&replace_prose_wiki_links(&uncommented));
-    render_markdown(&body) + &notes
+    let mask = mask_raw_html_for_export(&uncommented);
+    let (body, notes) = render_footnotes(&replace_prose_wiki_links(&mask.markdown));
+    mask.finish(&(render_markdown(&body) + &notes))
 }
 
 /// `marked.parseInline`: the text as inline content, each line break a `<br>`.
@@ -36,8 +42,12 @@ pub(super) fn markdown_to_html(markdown: &str) -> String {
 /// so it is one here too, where `parseInline` keeps it as text. A line of
 /// spaces and tabs is blank to comrak, so it is blank here. Both depart from
 /// Electron's bytes: footnote text `one\r \rtwo` is `one\r \rtwo` there (the
-/// page shows "one two") and `one<br><br>two` here.
+/// page shows "one two") and `one<br><br>two` here. Empty text is empty, not
+/// one blank line.
 fn render_inline(text: &str) -> String {
+    if text.is_empty() {
+        return String::new();
+    }
     let text = text.replace('\r', "\n");
     let blank = |line: &&str| line.trim_matches([' ', '\t']).is_empty();
     let mut out = String::new();
@@ -100,7 +110,9 @@ fn render_inline_run(lines: &[&str]) -> String {
 /// it has bytes, so byte offsets match the source. The core's mask keeps
 /// UTF-16 lengths, as the TypeScript does.
 pub(super) fn byte_mask(markdown: &str) -> String {
-    let masked: Vec<u16> = mask_markdown_code(markdown).encode_utf16().collect();
+    let masked: Vec<u16> = mask_markdown_code(markdown, LegacyReading::default())
+        .encode_utf16()
+        .collect();
     let mut out = String::with_capacity(markdown.len());
     let mut at = 0;
     let mut units = [0u16; 2];
@@ -211,18 +223,7 @@ fn render_footnotes(markdown: &str) -> (String, String) {
         })
         .chain(definitions.iter().map(|d| (d.start, d.end, String::new())))
         .collect();
-    edits.sort_by_key(|edit| edit.0);
-
-    // One forward pass: an edit in place moves the rest of the note each time.
-    let mut body = String::with_capacity(markdown.len());
-    let mut copied = 0;
-    for (start, end, text) in edits {
-        body.push_str(&markdown[copied..start]);
-        body.push_str(&text);
-        count_steps(start - copied + text.len());
-        copied = end;
-    }
-    body.push_str(&markdown[copied..]);
+    let body = splice_from_the_end(markdown, &mut edits);
 
     let mut numbered: Vec<_> = definitions
         .iter()
@@ -247,4 +248,67 @@ fn render_footnotes(markdown: &str) -> (String, String) {
         )
     };
     (body, notes)
+}
+
+/// Applies `edits` as `renderFootnotes` does: from the last start to the first,
+/// each `body.slice(0, start) + text + body.slice(end)` over the body the later
+/// edits left. A reference inside a definition is replaced first, so the
+/// definition then cuts its original UTF-16 length out of the edited text, and
+/// the end of the superscript (or the text after it) stays in the body. A cut
+/// that ends inside a surrogate pair leaves Electron a lone surrogate, which
+/// any UTF-8 write turns into U+FFFD, so it is U+FFFD here.
+///
+/// Linear: the body after the current start is a stack of pieces, its first
+/// piece on top, and a cut pops whole pieces and trims at most one.
+fn splice_from_the_end(markdown: &str, edits: &mut [(usize, usize, String)]) -> String {
+    edits.sort_by_key(|edit| std::cmp::Reverse(edit.0));
+
+    let mut tail: Vec<&str> = Vec::new();
+    let mut at = markdown.len();
+    for (start, end, text) in edits.iter() {
+        let (start, end) = (*start, *end);
+        if end <= at {
+            tail.push(&markdown[end..at]);
+        } else {
+            // The cut runs past `markdown[start..at]` into the edited tail.
+            let mut cut = utf16_len(&markdown[at..end]);
+            while cut > 0
+                && let Some(piece) = tail.pop()
+            {
+                let mut chars = piece.chars();
+                let mut half_pair = None;
+                while cut > 0
+                    && let Some(c) = chars.next()
+                {
+                    if c.len_utf16() > cut {
+                        half_pair = Some("\u{FFFD}");
+                        cut = 0;
+                    } else {
+                        cut -= c.len_utf16();
+                    }
+                }
+                let rest = chars.as_str();
+                count_steps(piece.len() - rest.len());
+                if !rest.is_empty() {
+                    tail.push(rest);
+                }
+                tail.extend(half_pair);
+            }
+        }
+        tail.push(text);
+        at = start;
+    }
+
+    let mut body = String::with_capacity(markdown.len());
+    body.push_str(&markdown[..at]);
+    for piece in tail.iter().rev() {
+        body.push_str(piece);
+    }
+    count_steps(body.len());
+    body
+}
+
+fn utf16_len(text: &str) -> usize {
+    count_steps(text.len());
+    text.chars().map(char::len_utf16).sum()
 }

@@ -31,7 +31,7 @@ use crate::domain::content_hash::{ContentHasher, content_hash};
 use crate::domain::embedding_input::{
     MAX_EMBEDDABLE_CONTENT_LENGTH, UNCAPPED_EMBEDDING_INPUT_VERSION,
 };
-use crate::domain::file_text::extracted_text_for_note;
+use crate::domain::file_text::{FileTextOwner, extracted_text_for};
 use crate::storage::nested_tx;
 use crate::storage::vec::to_blob;
 
@@ -117,7 +117,7 @@ pub fn candidate(data: &Connection, note_id: &str) -> Result<Option<EmbeddableNo
 
 /// The hash a note's vectors record: `file_hash` (the bytes of a markdown note) alone when no
 /// text was read out of its files, else joined with the hash of that text as
-/// [`extracted_text_for_note`] gives it. A note with no extracted text keeps the hash it had
+/// [`extracted_text_for`] gives it. A note with no extracted text keeps the hash it had
 /// before file text was embedded, so an upgrade re-embeds only the notes that have some.
 pub fn embedded_hash(file_hash: Option<&str>, extracted: &str) -> Option<String> {
     joined_hash(
@@ -192,7 +192,7 @@ pub fn with_note_file_text(
     index: &Connection,
     note: EmbeddableNote,
 ) -> Result<Option<EmbeddableNote>, StorageError> {
-    let extracted = extracted_text_for_note(index, &note.note_id)?;
+    let extracted = extracted_text_for(index, &FileTextOwner::note(&note.note_id))?;
     let text_hash = (!extracted.is_empty()).then(|| content_hash(&extracted));
     Ok(finish(note, text_hash))
 }
@@ -203,7 +203,7 @@ thread_local! {
     pub(crate) static TEXT_ROWS_HASHED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
-/// `content_hash` of each note's [`extracted_text_for_note`], read in one pass, one row's
+/// `content_hash` of each note's [`extracted_text_for`], read in one pass, one row's
 /// text held at a time.
 fn extracted_hashes(index: &Connection) -> Result<HashMap<String, String>, StorageError> {
     let mut statement = index

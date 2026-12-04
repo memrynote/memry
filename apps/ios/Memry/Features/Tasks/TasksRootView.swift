@@ -14,6 +14,8 @@ struct TasksRootView: View {
     @Environment(TasksRouter.self) private var router
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
+    /// The first load and its own pass over a pending link are done.
+    @State private var loadedOnce = false
 
     private var width: LayoutWidth {
         LayoutWidth(horizontal: horizontalSizeClass, vertical: verticalSizeClass)
@@ -39,12 +41,38 @@ struct TasksRootView: View {
         .repeatPrompts(store: store)
         .task {
             await store.load()
-            await store.openOnDefaultView()
+            if router.requestedTab == nil, router.requestedSavedFilterId == nil {
+                await store.openOnDefaultView()
+            }
+            if store.result != nil { await applyPendingListRequest() }
+            loadedOnce = true
+        }
+        // A link that came while the first load had failed waits for a later
+        // refresh or sync to load the list.
+        .onChange(of: store.result != nil) { _, loaded in
+            guard loaded, loadedOnce else { return }
+            Task { await applyPendingListRequest() }
+        }
+        .onChange(of: router.requestedTab) {
+            guard store.result != nil else { return }
+            Task { await applyPendingListRequest() }
+        }
+        .onChange(of: router.requestedSavedFilterId) {
+            guard store.result != nil else { return }
+            Task { await applyPendingListRequest() }
         }
         // A task ticked in a note, or opened from search, changed the vault
         // while another tab showed: coming back re-reads it.
         .onChange(of: router.selectedTab) { _, tab in
             if tab == .tasks { Task { await store.refresh() } }
+        }
+    }
+
+    private func applyPendingListRequest() async {
+        if let tab = router.takeTabRequest() {
+            await store.openTabLink(tab)
+        } else if let filterId = router.takeSavedFilterRequest() {
+            await store.openSavedFilterLink(filterId)
         }
     }
 }
@@ -98,6 +126,7 @@ struct VaultTasksScope<Content: View>: View {
     @State private var store: TasksStore?
     @State private var failure: UserFacingError?
     @State private var searchIndex: VaultSearchIndex?
+    @State private var textIndexer: AttachmentOCRIndexer?
 
     var body: some View {
         content(store, failure)
@@ -106,6 +135,12 @@ struct VaultTasksScope<Content: View>: View {
             .environment(\.vaultSearchIndex, searchIndex)
             // A pass may have pulled records and bodies the index has not seen.
             .onChange(of: store?.syncPasses) { searchIndex?.schedule() }
+            // Attachments the reindex saw may hold unread text (#5980).
+            .onChange(of: searchIndex?.reindexed) { textIndexer?.schedule() }
+            .onReceive(Self.posts(AttachmentOCRIndexer.attachmentLanded)) { _ in textIndexer?.schedule() }
+            // A pass paused for heat resumes once the device cools.
+            .onReceive(Self.posts(ProcessInfo.thermalStateDidChangeNotification)) { _ in textIndexer?.schedule() }
+            .onDisappear { textIndexer?.cancel() }
             .environment(\.vaultProjects, store?.projects ?? [])
             .environment(\.whiteboards, secureStore.map { CoreWhiteboardBoards(vault: vault, store: $0, executor: .shared) })
             // Pull and push on every return to the foreground, whichever tab
@@ -115,6 +150,8 @@ struct VaultTasksScope<Content: View>: View {
             // the first sync ends.
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active, !firstSyncPending, let store { Task { await store.sync() } }
+                if phase == .active { textIndexer?.resume() }
+                if phase == .background { textIndexer?.suspend() }
             }
             .onChange(of: firstSyncPending) { _, pending in
                 if !pending, let store { Task { await store.sync() } }
@@ -146,6 +183,10 @@ struct VaultTasksScope<Content: View>: View {
             )) {
                 await holdRealtime()
             }
+    }
+
+    private static func posts(_ name: Notification.Name) -> some Publisher<Notification, Never> {
+        NotificationCenter.default.publisher(for: name).receive(on: DispatchQueue.main)
     }
 
     private struct RealtimeKey: Equatable {
@@ -191,10 +232,15 @@ struct VaultTasksScope<Content: View>: View {
         guard store?.vaultId != vault.id() else { return }
         store = nil
         failure = nil
+        textIndexer?.cancel()
         // A vault whose index will not open still browses; its screens then
         // have no search, as `VaultBrowseViewModel` does.
-        searchIndex = (try? CoreVaultSearch(vault: vault, executor: .shared)).map { VaultSearchIndex(search: $0) }
+        let search = try? CoreVaultSearch(vault: vault, executor: .shared)
+        let index = search.map { VaultSearchIndex(search: $0) }
+        searchIndex = index
+        textIndexer = search.map { AttachmentOCRIndexer(store: $0) { index?.attachmentTextLanded() } }
         searchIndex?.schedule()
+        if scenePhase == .background { textIndexer?.suspend() } else { textIndexer?.schedule() }
         guard let secureStore else {
             failure = ErrorMapping.userFacing(SyncError.Locked)
             return

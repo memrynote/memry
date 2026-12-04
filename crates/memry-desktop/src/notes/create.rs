@@ -70,21 +70,16 @@ use crate::shell::file_open::Resolution;
 use crate::templates::{TemplateView, Templates};
 use crate::vault::config::read_vault_config;
 use crate::vault::consumer::rows::{Lane, RowStat, now_ms};
-use crate::vault::consumer::{Applied, ChangeSource, converter_for};
+use crate::vault::consumer::{Applied, BodySink, ChangeSource, converter_for};
 use crate::vault::embeds::Resolved;
 use crate::vault::file_types::FileType;
 use crate::vault::hash::content_hash;
 use crate::vault::note_file::{NoteFileError, large_file_class, record_large_file, write_new_note};
-use crate::vault::paths::{generate_note_path, resolve_vault_file, unique_candidates};
+use crate::vault::paths::{generate_file_path, resolve_vault_file, unique_candidates};
 use crate::vault::watch::EchoGuard;
 
 /// Names tried before a create gives up: `<title>.md`, then `<title> 1.md` up to this.
 const MAX_CANDIDATES: usize = 10_000;
-/// `NoteCreateSchema`: `title` is 1 to 200 UTF-16 units.
-const MAX_TITLE_UNITS: usize = 200;
-/// `NoteCreateSchema`: at most 50 tags of at most 50 UTF-16 units each.
-const MAX_TAGS: usize = 50;
-const MAX_TAG_UNITS: usize = 50;
 
 /// What a create is asked to make.
 #[derive(Debug, Clone, Default)]
@@ -115,16 +110,12 @@ pub struct NewNoteFile {
 }
 
 impl NewNoteFile {
-    /// `NoteCreateSchema` and `createNote`'s reading of it: the title's and the tags' limits,
-    /// checked on what the caller gave, and a body of whitespace alone made empty.
+    /// `createNote`'s reading of its input: a title, and a body of whitespace alone made empty.
+    /// A title past 200 units and tags past 50 x 50 units are kept, as `createNote` keeps an
+    /// importer's; only `notes:create` refuses them (`NoteCreateInput::into_new_note`).
     fn checked(mut self) -> Result<Self, NotesError> {
-        let units = |text: &str| text.encode_utf16().count();
-        let title_units = units(&self.title);
-        if title_units == 0 || title_units > MAX_TITLE_UNITS {
+        if self.title.is_empty() {
             return Err(NotesError::InvalidTitle);
-        }
-        if self.tags.len() > MAX_TAGS || self.tags.iter().any(|tag| units(tag) > MAX_TAG_UNITS) {
-            return Err(NotesError::InvalidTags);
         }
         // `String.prototype.trim` also strips the byte order mark.
         if self
@@ -207,23 +198,25 @@ impl NotesService {
         after_file: &mut dyn FnMut() -> Result<(), NotesError>,
     ) -> Result<NoteView, NotesError> {
         let note = note.checked()?;
-        let templates =
-            Templates::new(open.path.clone(), open.vault.templates(self.store.clone())?);
+        let templates = Templates::new(
+            open.path.clone(),
+            self.tier.device().templates(&open.vault)?,
+        );
         let template =
             templates.for_new_note(note.template.as_deref(), &note.tags, note.folder.as_deref())?;
         let note = note.merged(template)?;
         let root = open.path.as_path();
         let rows = self.tier.rows();
         let session = rows.session_for(&open.vault)?;
-        let writer = open.vault.notes_writer(self.store.clone())?;
-        let feed = open.vault.external_feed(self.store.clone())?;
+        let writer = self.tier.device().notes_writer(&open.vault)?;
+        let feed = self.tier.device().external_feed(&open.vault)?;
         let mut lane = rows.lane_of(session)?;
         let folder = note.folder.as_deref().filter(|folder| !folder.is_empty());
         let notes_dir = match folder {
             Some(_) => root.to_path_buf(),
             None => root.join(read_vault_config(root).default_note_folder),
         };
-        let rel = free_path(&lane, root, &notes_dir, &note.title, folder)?;
+        let rel = free_path(&lane, root, &notes_dir, &note.title, "md", folder)?;
         let folder = rel.rsplit_once('/').map(|(folder, _)| folder);
         // The folder the file lands in, the default note folder too (`assertFolderWritable` and
         // Electron's file guard on the new path), as the disk spells it: `ARCHIVE` names a
@@ -266,10 +259,11 @@ impl NotesService {
         }
         before_file();
         let echo = self.tier.echo();
-        echo.will_write(&rel, &hash);
-        if let Err(error) = write_new_note(root, &rel, &frontmatter, &note.content) {
-            // Not this call's file: what stands there now is someone else's, its bytes too.
-            echo.cancel_write(&rel);
+        let written = echo.writing(&rel, &hash, || {
+            write_new_note(root, &rel, &frontmatter, &note.content)
+        });
+        // Not this call's file: what stands there now is someone else's, its bytes too.
+        if let Err(error) = written {
             undo_record(&writer, &id);
             remove_row(&mut lane, &id);
             self.tier.look_again(session, &rel);
@@ -302,7 +296,7 @@ impl NotesService {
             file_type: FileType::Markdown,
             size: output.len() as u64,
             content_hash: holds_text.then(|| hash.clone()),
-            file_hash: Some(hash.clone()),
+            file_hash: self.seeded_file_hash(&hash),
         };
         if let Err(error) = lane.put(&id, &rel, stat) {
             return take_back(&mut lane, error.into());
@@ -399,8 +393,8 @@ fn new_note_view(id: String, path: String, note: NewNoteFile, output: &str) -> N
     view
 }
 
-/// The first name for the note `title` in `folder` under `notes_dir` that no note holds and
-/// nothing stands at, vault-relative with `/`. The folder is resolved through links and must
+/// The first name for the note `title` with `extension` in `folder` under `notes_dir` that no
+/// note holds and nothing stands at, vault-relative with `/`. The folder is resolved through links and must
 /// stay inside the vault; at the name, any entry takes it: a file, a folder, a link, a
 /// dangling one included. A local create and a pulled note's first file both name it so.
 pub(crate) fn free_path(
@@ -408,9 +402,10 @@ pub(crate) fn free_path(
     root: &Path,
     notes_dir: &Path,
     title: &str,
+    extension: &str,
     folder: Option<&str>,
 ) -> Result<String, NotesError> {
-    let base = generate_note_path(notes_dir, title, folder);
+    let base = generate_file_path(notes_dir, title, extension, folder);
     let Some(base_rel) = vault_relative(root, &base) else {
         return Err(NotesError::Outside);
     };
@@ -502,6 +497,10 @@ impl Seed<'_> {
         service: &NotesService,
         step: impl FnOnce(&Converter, FeedInput<'_>) -> Result<FeedOutcome, CrdtError>,
     ) -> Result<bool, NotesError> {
+        // The command line's writer: the app's consumer, or the next open's walk, feeds the file.
+        if service.writes_files_only() {
+            return Ok(false);
+        }
         let split = split_frontmatter_block(self.raw);
         // Outside the feed's write: the lookup reads the database the feed holds.
         let embeds = Resolved::of_markdown(
@@ -510,7 +509,7 @@ impl Seed<'_> {
             split.body,
             self.rel,
         );
-        let settings = self.open.vault.app_settings(service.store.clone()).ok();
+        let settings = service.tier.device().app_settings(&self.open.vault).ok();
         let input = FeedInput {
             note_id: self.id,
             markdown: split.body,
@@ -530,6 +529,20 @@ impl Seed<'_> {
             );
         }
         Ok(matches!(outcome, FeedOutcome::Fed | FeedOutcome::Unchanged))
+    }
+}
+
+impl NotesService {
+    /// The command line's writer ([`BodySink::File`]): a note's text goes to its file alone.
+    pub(crate) fn writes_files_only(&self) -> bool {
+        self.tier.body_sink() == BodySink::File
+    }
+
+    /// The `file_hash` of the row of a file just written and seeded, `hash`. The command line's
+    /// writer records none: the running app's watcher takes a file whose row names its bytes
+    /// for one it saw already, and would never report it to its consumer.
+    pub(crate) fn seeded_file_hash(&self, hash: &str) -> Option<String> {
+        (!self.writes_files_only()).then(|| hash.to_owned())
     }
 }
 

@@ -7,9 +7,10 @@
 //! into one object would mean either a read surface that cannot be built
 //! without the keychain, or a write surface that invents a device id.
 //!
-//! **The device id is derived here, not passed in.** It is
-//! `local_device_id_hex(signing public key)` (chapter 01 §1.5), read through
-//! the shell's own secure store. A shell that computed it would be a second
+//! **The device id is derived in the core, not passed in.** It is
+//! `local_device_id_hex(signing public key)` (chapter 01 §1.5), derived by
+//! [`LocalDevice`] from the shell's own secure store, or from the public half a
+//! process without the key holds. A shell that computed the id would be a second
 //! place the derivation lives, and two places is how two devices end up sharing
 //! one clock entry.
 //!
@@ -27,12 +28,11 @@ use std::sync::Arc;
 
 mod bookmark_writes;
 
+use crate::api::auth::LocalDevice;
 use crate::api::errors::{AuthError, PropertyWriteError, StorageError};
-use crate::crdt::body_edit::{self, BlockEdit};
+use crate::crdt::body_edit::BlockEdit;
 use crate::crdt::errors::CrdtError;
-use crate::crdt::registry::UpdateSink;
-use crate::crdt::{DocumentRegistry, update_log};
-use crate::crypto::{keys, sodium};
+use crate::crypto::sodium;
 use crate::domain::body_write;
 use crate::domain::bookmarks;
 use crate::domain::calendar::LocalDateTime;
@@ -41,7 +41,7 @@ use crate::domain::notes::{self, NewNote};
 use crate::domain::properties;
 use crate::domain::tasks;
 use crate::domain::templates;
-use crate::seams::secure_store::{SecureStore, SecureStoreKey};
+use crate::seams::secure_store::SecureStore;
 use crate::storage::Db;
 use serde_json::Value;
 
@@ -63,25 +63,19 @@ impl NotesWriter {
     /// Built by [`crate::api::vault::Vault::notes_writer`], which is the only
     /// caller that has the database this writes to.
     pub(crate) fn over(db: Db, store: &Arc<dyn SecureStore>) -> Result<Self, AuthError> {
-        let secret =
-            store
-                .get(SecureStoreKey::DeviceSigningKey)?
-                .ok_or(AuthError::MalformedToken {
-                    // Not a write failure and not an empty vault: this device has
-                    // never registered, and registering is what mints the key.
-                    what: "this device has no signing key, so it has no identity to write under"
-                        .to_string(),
-                })?;
-        let public = secret
-            .get(32..64)
-            .ok_or(AuthError::MalformedToken {
-                what: "device signing key is not 64 bytes".to_string(),
-            })?
-            .to_vec();
-        Ok(Self {
+        Ok(Self::for_device(
             db,
-            device_id: keys::local_device_id_hex(&public)?,
-        })
+            &LocalDevice::from_store(store.as_ref())?,
+        ))
+    }
+
+    /// Built by [`crate::api::vault::Vault`]'s `_for` accessors, for a process that holds only
+    /// the public half of the device key.
+    pub(crate) fn for_device(db: Db, device: &LocalDevice) -> Self {
+        Self {
+            db,
+            device_id: device.device_id().to_owned(),
+        }
     }
 
     /// A new note id: 128 bits of libsodium randomness, hex.
@@ -245,15 +239,7 @@ impl NotesWriter {
                 if !crate::domain::reads::note_exists(conn, &note_id) {
                     return Ok(Ok(None));
                 }
-                let read = || -> Result<Option<String>, CrdtError> {
-                    let sink: UpdateSink = Arc::new(|_, _| {});
-                    let document = DocumentRegistry::new(&device_id, sink).get_or_open(&note_id)?;
-                    for blob in update_log::load_plan(conn, &note_id)?.blobs() {
-                        document.apply_durable_update(blob)?;
-                    }
-                    body_edit::snapshot_block(&document, &block_id).map(Some)
-                };
-                Ok(read())
+                Ok(body_write::snapshot_block(conn, &note_id, &block_id, &device_id).map(Some))
             })
             .map_err(CrdtError::from)?
     }
@@ -280,6 +266,32 @@ impl NotesWriter {
                     conn,
                     &note_id,
                     &snapshot,
+                    &device_id,
+                    now_ms(),
+                ))
+            })
+            .map_err(CrdtError::from)?
+    }
+
+    /// Makes the `((date:…))` and `((mention:…))` tokens the note's body holds
+    /// as text its date and link mention nodes, as desktop's editor does on
+    /// open (chapter 12 §12.1.1.1): a body an older desktop seeded keeps them
+    /// as text until something promotes them. Call it when the note opens.
+    ///
+    /// - Returns: whether the body changed. `false` when this vault holds no
+    ///   live note by that id, or when the body has no token to promote, which
+    ///   writes nothing.
+    pub fn promote_mention_tokens(&self, note_id: String) -> Result<bool, CrdtError> {
+        let device_id = self.device_id.clone();
+        self.db
+            .call_blocking(move |conn| {
+                if !crate::domain::reads::note_exists(conn, &note_id) {
+                    return Ok(Ok(false));
+                }
+                Ok(body_write::promote_mention_tokens(
+                    conn,
+                    notes::ITEM_TYPE,
+                    &note_id,
                     &device_id,
                     now_ms(),
                 ))

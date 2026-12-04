@@ -1,18 +1,22 @@
 //! The inbox read tools: `inbox.list` and `inbox.get` of Electron's `tools/inbox-handles.ts`,
 //! over the inbox the iOS app and the sync engine share.
+//!
+//! Both tools open the inbox (and `inbox.get` the settings) under the device signing key, so on
+//! a device with no key they answer `INTERNAL`; Electron's reads need no key. The journal reads
+//! share that precondition.
 
 use std::sync::Arc;
 
 use memry_core::api::inbox::Inbox;
 use memry_core::api::inbox_records::InboxItemRecord;
-use memry_core::domain::inbox::stats::DEFAULT_STALE_DAYS;
 use memry_core::seams::secure_store::SecureStore;
 use serde_json::{Map, Value, json};
 use url::Url;
 
 use super::{arg, internal};
 use crate::agent::mcp::ToolError;
-use crate::services::inbox_items::file_url;
+use crate::services::inbox_items::queries::stale_threshold;
+use crate::services::inbox_items::{DEFAULT_STALE_DAYS, file_url};
 use crate::session::OpenVault;
 use crate::telemetry::time::iso;
 
@@ -20,9 +24,6 @@ pub const TOOLS: [&str; 2] = ["vault_list_inbox_items", "vault_get_inbox_item"];
 
 /// The page Electron's agent lists: the newest 100 captures.
 const LIST_LIMIT: usize = 100;
-
-/// Electron's `STALE_THRESHOLD_KEY`.
-const STALE_THRESHOLD_KEY: &str = "inbox.staleThresholdDays";
 
 const DAY_MS: i64 = 86_400_000;
 
@@ -126,7 +127,18 @@ fn get(
     let Some(record) = inbox.get(id).map_err(internal)? else {
         return Ok(Value::Null);
     };
-    let stale_days = stale_threshold(open, identity);
+    // `readStaleThreshold` falls back to the default when the settings cannot be read.
+    let stale_days = match open.vault.app_settings(identity) {
+        Ok(settings) => stale_threshold(&settings),
+        Err(error) => {
+            tracing::warn!(
+                scope = "AgentInbox",
+                %error,
+                "settings unreadable: the default stale threshold holds"
+            );
+            DEFAULT_STALE_DAYS
+        }
+    };
     let date = |ms: Option<i64>| ms.map(|ms| iso(u64::try_from(ms).unwrap_or_default()));
     let url = |path: &Option<String>| path.as_deref().and_then(|path| file_url(&open.path, path));
     Ok(json!({
@@ -148,8 +160,7 @@ fn get(
             .as_deref()
             .filter(|status| !status.is_empty())
             .unwrap_or("complete"),
-        // Electron keeps a job's last error on the row; the shared inbox has no such column.
-        "processingError": Value::Null,
+        "processingError": record.processing_error,
         "metadata": metadata(&record),
         "attachmentPath": record.attachment_path,
         "attachmentUrl": url(&record.attachment_path),
@@ -163,55 +174,4 @@ fn get(
         "tags": record.tags,
         "isStale": now_ms - record.created_at_ms > stale_days * DAY_MS,
     }))
-}
-
-/// `readStaleThreshold`: the stored whole days when within 1..=365, else the default.
-fn stale_threshold(open: &OpenVault, identity: Arc<dyn SecureStore>) -> i64 {
-    let stored = open
-        .vault
-        .app_settings(identity)
-        .map_err(|error| error.to_string())
-        .and_then(|settings| {
-            settings
-                .get_local_text(STALE_THRESHOLD_KEY)
-                .map_err(|error| error.to_string())
-        })
-        .unwrap_or_else(|error| {
-            tracing::warn!(
-                scope = "AgentInbox",
-                "Could not read the stale threshold, using the default: {error}"
-            );
-            None
-        });
-    stored
-        .as_deref()
-        .and_then(leading_int)
-        .filter(|days| (1..=365).contains(days))
-        .unwrap_or(DEFAULT_STALE_DAYS)
-}
-
-/// `parseInt(text, 10)`: the leading integer after optional whitespace and sign.
-fn leading_int(text: &str) -> Option<i64> {
-    let text = text.trim_start();
-    let (sign, digits) = match text.strip_prefix('-') {
-        Some(rest) => (-1, rest),
-        None => (1, text.strip_prefix('+').unwrap_or(text)),
-    };
-    let end = digits
-        .find(|c: char| !c.is_ascii_digit())
-        .unwrap_or(digits.len());
-    digits[..end].parse::<i64>().ok().map(|value| sign * value)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::leading_int;
-
-    #[test]
-    fn stale_threshold_parses_like_parse_int() {
-        assert_eq!(leading_int("14"), Some(14));
-        assert_eq!(leading_int(" 30days"), Some(30));
-        assert_eq!(leading_int("-3"), Some(-3));
-        assert_eq!(leading_int("abc"), None);
-    }
 }

@@ -1,21 +1,24 @@
 ---
-description: How memrynote's Electron desktop app, Cloudflare Workers sync server, and shared packages fit together in the monorepo.
+description: How memrynote's desktop apps (Electron and Tauri), the Rust core, the Cloudflare Workers sync server, and the shared packages fit together in the monorepo.
 ---
 
 # Architecture
 
-memrynote is a pnpm + Turborepo monorepo with an Electron desktop app, a Cloudflare Workers sync server, and shared TypeScript packages.
+memrynote is a pnpm + Turborepo monorepo with a Cloudflare Workers sync server, shared TypeScript packages, and a Rust workspace in `crates/`. The repository holds two desktop apps. `apps/desktop` is the Electron app. `apps/desktop-tauri` is the Tauri v2 app, which runs the Rust core that the iPhone app also runs. [Desktop Runtime](/architecture/desktop-runtime) describes its processes, IPC, storage, and sync. Where the two apps differ, a section names the app it describes.
 
 ## Top-Level Map
 
-| Path                 | Purpose                                                   |
-| -------------------- | --------------------------------------------------------- |
-| `apps/desktop`       | Electron 43 + React 19 + Vite. Main / renderer / preload. |
-| `apps/sync-server`   | Cloudflare Workers + Hono. D1 + R2.                       |
-| `apps/docs`          | This documentation site (VitePress).                      |
-| `packages/contracts` | IPC and API contracts (Zod).                              |
-| `packages/db-schema` | Drizzle ORM schemas.                                      |
-| `packages/shared`    | Shared utilities.                                         |
+| Path                   | Purpose                                                   |
+| ---------------------- | --------------------------------------------------------- |
+| `apps/desktop`         | Electron 43 + React 19 + Vite. Main / renderer / preload. |
+| `apps/desktop-tauri`   | Tauri v2 shell (`src-tauri`) + React 19 renderer.         |
+| `crates/memry-core`    | Rust core: domain, storage, CRDT, crypto, sync.           |
+| `crates/memry-desktop` | Desktop services over the core. No Tauri dependency.      |
+| `apps/sync-server`     | Cloudflare Workers + Hono. D1 + R2.                       |
+| `apps/docs`            | This documentation site (VitePress).                      |
+| `packages/contracts`   | IPC and API contracts (Zod).                              |
+| `packages/db-schema`   | Drizzle ORM schemas.                                      |
+| `packages/shared`      | Shared utilities.                                         |
 
 ## Renderer Page Loading
 
@@ -33,7 +36,7 @@ siblings.
 
 ## Renderer Chunking
 
-The renderer build sets no `manualChunks`. The main process build sets one, and the two
+This section describes the Electron build (`electron.vite.config.ts`). The renderer build sets no `manualChunks`. The main process build sets one, and the two
 are not comparable. Main is CJS over a small fixed graph, where package-per-chunk stops
 rollup splitting a circular package across chunks that then load in the wrong order. The
 renderer is ESM over a large graph whose lazy boundaries rollup already derives from the
@@ -95,7 +98,7 @@ the single-file build, so dev resolves the file production already uses.
 
 ## Startup Bootstrap
 
-Theme, zoom factor and locale are resolved in the preload, before any renderer script
+This section describes the Electron app. Theme, zoom factor and locale are resolved in the preload, before any renderer script
 evaluates. Each reads a `localStorage` cache first and falls back to a synchronous IPC
 channel (`settings:getStartupThemeSync`, `locale:getStartupSync`) only when there is no
 usable cached value, which in practice means first run, first launch after an upgrade
@@ -120,7 +123,7 @@ The user's device is trusted. The server is not. Everything that leaves the devi
 
 ## Local Storage
 
-Two SQLite databases via better-sqlite3 + Drizzle:
+Two SQLite databases per vault. The Electron app opens `<vault>/.memry/data.db` and `index.db` with better-sqlite3 + Drizzle. The Tauri app opens the Rust core's `<vault>/.memry/core/data.db` and `index.db`:
 
 - **Data DB** — notes, journals, tasks, projects, inbox, templates, settings.
 - **Index DB** — full-text search, link graph, embedding vectors.
@@ -145,13 +148,13 @@ XChaCha20-Poly1305 + Ed25519 + Argon2id, all via libsodium. The encryption keys 
 
 ## IPC Boundary
 
-Shared Zod contracts in `packages/contracts`. Validated at typecheck time via `pnpm ipc:check`.
+Electron: shared Zod contracts in `packages/contracts`, validated at typecheck time via `pnpm ipc:check`. Tauri: Rust commands and events with TypeScript bindings that tauri-specta generates into `apps/desktop-tauri/src/generated/bindings.ts`, checked by the same `pnpm ipc:check`.
 
 → [IPC Boundary](/architecture/ipc)
 
 ## Observability
 
-Local logging via electron-log; switchable telemetry that ships only enums and surface names.
+Local logging via electron-log in the Electron app and `memry_desktop::logging` in the Tauri app; switchable telemetry that ships only enums and surface names.
 
 → [Observability & Telemetry](/architecture/observability)
 

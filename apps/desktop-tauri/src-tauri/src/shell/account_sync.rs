@@ -12,6 +12,7 @@ use memry_desktop::account::vault_sync::{OpenVaultBinding, SyncWiring};
 use memry_desktop::canvas::mirror::CanvasSynced;
 use memry_desktop::seams::reachability::DesktopReachability;
 use memry_desktop::seams::secure_store::{DeviceIdentityStore, KeyringStore};
+use memry_desktop::services::file_text::service::FileText;
 use memry_desktop::session::Session;
 use memry_desktop::shell::power::PowerEvent;
 use memry_desktop::sync::signals::SessionEndReason;
@@ -94,6 +95,11 @@ fn start(app: &AppHandle<Wry>) -> Result<(), CommandError> {
     let event_app = app.clone();
     let list_app = app.clone();
     let canvas_app = app.clone();
+    // Managed by the vault boot, a stage before this one.
+    let tier = app
+        .try_state::<Arc<VaultTier>>()
+        .map(|tier| tier.inner().clone());
+    let activity = tier.as_ref().map(|tier| tier.activity());
     let wiring = Arc::new(SyncWiring {
         runtime,
         account,
@@ -104,18 +110,25 @@ fn start(app: &AppHandle<Wry>) -> Result<(), CommandError> {
         keychain_recovered,
         telemetry: services::telemetry(app),
         on_status: Arc::new(move |status| {
+            // `runtime.ts:212`: the activity log keeps a note too large to sync.
+            if let Some(activity) = &activity {
+                activity.record_sync_status(status);
+            }
             broadcast(&status_app, SyncStatusChangedEvent(status.clone()));
         }),
-        on_event: Arc::new(move |event| broadcast_sync_event(&event_app, event)),
+        on_event: Arc::new(move |event| {
+            // Read at each event: `ml_worker::register` manages it only when the PDF worker exists.
+            if let Some(file_text) = event_app.try_state::<Arc<FileText>>() {
+                file_text.sync_event(event);
+            }
+            broadcast_sync_event(&event_app, event);
+        }),
         bindings: bindings.clone(),
         on_binding: Arc::new(move |state: &BindingState| {
             broadcast(&binding_app, SyncVaultBindingChangedEvent(state.into()));
         }),
         on_vault_list_changed: Arc::new(move || broadcast(&list_app, VaultListChangedEvent)),
-        // Managed by the vault boot, a stage before this one.
-        tier: app
-            .try_state::<Arc<VaultTier>>()
-            .map(|tier| tier.inner().clone()),
+        tier,
         on_canvas: Arc::new(move |synced| match synced {
             CanvasSynced::Created(canvas) => broadcast(&canvas_app, CanvasCreatedEvent { canvas }),
             CanvasSynced::Updated(canvas) => broadcast(&canvas_app, CanvasUpdatedEvent { canvas }),

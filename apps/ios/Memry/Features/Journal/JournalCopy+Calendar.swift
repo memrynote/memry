@@ -22,6 +22,25 @@ extension JournalCopy {
     static let goToDateCancel = "Cancel"
     static let goToDatePicker = "Date"
 
+    // MARK: Move to journal
+
+    static let moveToJournalTitle = "Move to journal"
+    static let moveToJournalConfirm = "Move to this date"
+    static let moveToJournalQuickPicks = "Quick picks"
+    static let moveToJournalNextWeek = "Next week"
+    static let moveToJournalAlreadyHere = "This item is already on this day."
+
+    static func movedToDay(_ date: String) -> String {
+        "Moved to \(shortDayLabel(date))"
+    }
+
+    static func shortDayLabel(_ date: String) -> String {
+        guard let parsed = JournalDates.date(date) else { return date }
+        let parts = JournalDates.calendar.dateComponents([.month, .day], from: parsed)
+        guard let month = parts.month, let day = parts.day else { return date }
+        return "\(monthShort(month)) \(day)"
+    }
+
     // MARK: Month (J05)
 
     /// "Thursday 24, entry, Slept well…" (JP057).

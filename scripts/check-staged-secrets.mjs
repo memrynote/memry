@@ -3,6 +3,8 @@
 import { execFileSync } from 'node:child_process'
 import { lstatSync, readFileSync } from 'node:fs'
 
+import { isMain } from './release/is-main.mjs'
+
 const ignoredPathPatterns = [
   /^node_modules\//,
   /\/node_modules\//,
@@ -167,7 +169,13 @@ function isRustDeclarationValue(filePath, value) {
     return false
   }
 
-  const normalized = normalizeValue(value)
+  // A lifetime (`token: &'a str`, `Cow<'a, str>`) is part of the type, not a quote. A value with
+  // another quote character, or ending in `'`, keeps its lifetimes, so a literal stays flagged.
+  const normalized = /["`]|'\s*[,;]?\s*$/.test(value)
+    ? normalizeValue(value)
+    : normalizeValue(value)
+        .replace(/&'[a-z_]\w*\s+/g, '&')
+        .replace(/<'[a-z_]\w*(?:\s*,\s*|(?=>))/g, '<')
 
   return (
     // A typed parameter or field: `password: &[u8]`, `key: Option<&[u8]>`,
@@ -513,6 +521,6 @@ function runCli() {
   process.exit(1)
 }
 
-if (process.argv[1]?.endsWith('/check-staged-secrets.mjs')) {
+if (isMain(import.meta)) {
   runCli()
 }

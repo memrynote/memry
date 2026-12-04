@@ -3,6 +3,8 @@ import { join } from 'node:path'
 import { runInThisContext } from 'node:vm'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { createRendererI18n } from '@memry/i18n/renderer'
+
 // `public/preboot.html`, `public/preboot.js` and the main window's localStorage import script
 // ship as they are, outside the bundle, so the tests load the files the app loads.
 const appRoot = join(import.meta.dirname, '../../../../..')
@@ -122,6 +124,28 @@ describe('migration view', () => {
     expect(slot('retry')).not.toBeDisabled()
     expect(document.activeElement).toBe(slot('retry'))
     expect(slot('details').getAttribute('dir')).toBe('ltr')
+  })
+
+  // `migration/status.rs` formats the advice of a journal day refusal from these keys.
+  it.each([
+    ['unreadable-journal-day', 'system:migration.failed.unreadableJournalDay'],
+    ['undrained-journal-day', 'system:migration.failed.undrainedJournalDay']
+  ])('shows the %s advice with the day file it names', async (check, key) => {
+    const i18n = await createRendererI18n({ locale: 'en' })
+    const file = '/vaults/Home/journal/2026-02-01.md'
+    loadPage('migration', vi.fn())
+    testWindow.memryMigration!.update(
+      status(1, {
+        ...FAILED,
+        check,
+        checkLine: `Failed check: ${check}`,
+        body: i18n.t(key, { file })
+      })
+    )
+
+    expect(slot('body').textContent).toContain(`: ${file}.`)
+    expect(slot('body').textContent).toContain('previous MemryNote app while online')
+    expect(slot('check-line').textContent).toBe(`Failed check: ${check}`)
   })
 
   it('Try again calls migration_retry and disables the actions until the run reports', async () => {

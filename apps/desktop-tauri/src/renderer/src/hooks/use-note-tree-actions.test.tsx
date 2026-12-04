@@ -83,6 +83,7 @@ vi.mock('@/services/notes-service', () => ({
     create: vi.fn(),
     getFolderTemplate: vi.fn(),
     renameFolder: vi.fn(),
+    checkFolderDelete: vi.fn(),
     deleteFolder: vi.fn(),
     getFolderConfig: vi.fn(),
     setFolderConfig: vi.fn(),
@@ -198,6 +199,7 @@ describe('useNoteTreeActions', () => {
       note: createNote('created', 'Other/New note.md')
     })
     vi.mocked(notesService.renameFolder).mockResolvedValue({ success: true })
+    vi.mocked(notesService.checkFolderDelete).mockResolvedValue({ success: true })
     vi.mocked(notesService.deleteFolder).mockResolvedValue({ success: true })
     vi.mocked(notesService.setFolderConfig).mockResolvedValue({ success: true })
     vi.mocked(notesService.reorder).mockResolvedValue({ success: true })
@@ -550,6 +552,27 @@ describe('useNoteTreeActions', () => {
     })
     expect(notesService.reorder).not.toHaveBeenCalled()
     expect(mutations.moveNote.mutateAsync).not.toHaveBeenCalled()
+  })
+
+  it('says so when the reorder write is refused, and keeps the old positions', async () => {
+    const { result, deps, mutations } = renderActions()
+    const drop = { draggedId: 'work-a', targetId: 'work-b', position: 'after' as const }
+
+    vi.mocked(notesService.reorder).mockResolvedValueOnce({ success: false, error: 'x' })
+    await act(async () => {
+      await result.current.handleMove(drop)
+    })
+    expect(toast.error).toHaveBeenCalledWith('x')
+    expect(notesService.getAllPositions).not.toHaveBeenCalled()
+    expect(deps.setNotePositions).not.toHaveBeenCalled()
+    expect(mutations.moveNote.mutateAsync).not.toHaveBeenCalled()
+
+    vi.mocked(notesService.reorder).mockResolvedValueOnce({ success: false })
+    await act(async () => {
+      await result.current.handleMove(drop)
+    })
+    expect(toast.error).toHaveBeenLastCalledWith('note.reorderFailed')
+    expect(toast.error).toHaveBeenCalledTimes(2)
   })
 
   it('says so when a dropped folder cannot be moved (#2206)', async () => {
@@ -1033,6 +1056,29 @@ describe('useNoteTreeActions', () => {
       })
       expect(mutations.deleteNote.mutateAsync).toHaveBeenCalledWith('page-a')
       expect(notesService.deleteFolder).toHaveBeenCalledWith('Work/Note A')
+    })
+
+    // A folder that is one folder on disk with a case twin's other spelling (#5642).
+    it('deletes nothing in the selection when its folder delete would be refused', async () => {
+      vi.mocked(notesService.checkFolderDelete).mockResolvedValue({
+        success: false,
+        error: 'This folder and a folder with the same name spelled differently'
+      })
+      const { result, mutations } = renderPaired({ selectedIds: ['work-a', 'folder-Work/Note A'] })
+
+      act(() => result.current.handleBulkDelete())
+      expect(result.current.notesToDelete).toEqual([workA, pageA])
+      await act(async () => {
+        await result.current.handleDeleteConfirm()
+      })
+
+      expect(notesService.checkFolderDelete).toHaveBeenCalledWith('Work/Note A')
+      expect(mutations.deleteNote.mutateAsync).not.toHaveBeenCalled()
+      expect(notesService.deleteFolder).not.toHaveBeenCalled()
+      expect(toast.error).toHaveBeenCalledWith(
+        'This folder and a folder with the same name spelled differently'
+      )
+      expect(result.current.isDeleteDialogOpen).toBe(false)
     })
   })
 })

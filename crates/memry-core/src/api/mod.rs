@@ -26,6 +26,7 @@ pub mod excluded_paths;
 #[cfg(feature = "markdown")]
 pub mod external_feed;
 pub mod feedback;
+pub mod file_text;
 pub mod home_pages;
 pub mod inbox;
 pub mod inbox_capture;

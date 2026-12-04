@@ -11,7 +11,8 @@ use memry_core::api::errors::StorageError;
 use memry_core::api::inbox_records::InboxItemRecord;
 use serde::{Deserialize, Serialize};
 
-use super::filing::{drop_journal, one_filing};
+use super::filing::one_filing;
+use super::journal::drop_journal;
 use super::{CaptureResponse, InboxItems, iso, units};
 use crate::services::inbox_jobs::ItemChanges;
 
@@ -65,11 +66,11 @@ pub enum Wrote {
     /// `inbox:archived`.
     Archived { id: String },
     /// A tombstone: a push and no event (`syncInboxDelete`).
-    Deleted,
+    Deleted { id: String },
     /// `inbox:snoozed` with the instant as the caller sent it.
     Snoozed { id: String, snooze_until: String },
     /// A cleared snooze: a push and no event, as `unsnoozeItem` sends none.
-    Unsnoozed,
+    Unsnoozed { id: String },
     /// `inbox:updated` with `changes: { tags }`: device-local, so no push.
     Tagged { id: String, tags: Vec<String> },
     /// `inbox:filed`: the capture is filed into a new note, whose `inbox` header tag also
@@ -82,9 +83,18 @@ pub enum Wrote {
 }
 
 impl Wrote {
-    /// Whether the write queued an outbox row the shell should push now.
-    pub fn syncs(&self) -> bool {
-        !matches!(self, Self::Tagged { .. })
+    /// The capture whose write queued an outbox row the shell should push now
+    /// (`syncInboxUpdate` / `syncInboxDelete`); `None` for a device-local write.
+    pub fn synced(&self) -> Option<&str> {
+        match self {
+            Self::Tagged { .. } => None,
+            Self::Updated { id, .. }
+            | Self::Archived { id }
+            | Self::Deleted { id }
+            | Self::Snoozed { id, .. }
+            | Self::Unsnoozed { id }
+            | Self::Filed { id, .. } => Some(id),
+        }
     }
 }
 
@@ -319,7 +329,7 @@ impl InboxItems {
                 drop_journal(&self.vault, &id);
                 Written {
                     response: InboxActionResponse::ok(),
-                    wrote: Some(Wrote::Deleted),
+                    wrote: Some(Wrote::Deleted { id }),
                 }
             }
             Err(error) => {
@@ -338,7 +348,7 @@ impl InboxItems {
 /// `mint_id`), which also covers a UUID. Desktop's `path.join` folds `foo/`, `foo/.` and, on
 /// Windows, `foo.` and `foo ` into `foo`, another capture's folder; such an id is skipped here
 /// and the row delete stands.
-fn remove_files(vault: &Path, id: &str) {
+pub(super) fn remove_files(vault: &Path, id: &str) {
     let inbox = vault.join("attachments").join("inbox");
     let dir = inbox.join(id);
     if !is_minted(id)
@@ -347,6 +357,7 @@ fn remove_files(vault: &Path, id: &str) {
     {
         tracing::warn!(
             scope = "Inbox",
+            item_id = ?id,
             "a deleted capture's id names no attachment folder"
         );
         return;
@@ -370,7 +381,78 @@ pub(super) fn is_minted(id: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::{Arc, Mutex};
+
     use super::*;
+    use crate::registry::{AppConfig, VaultRegistry};
+    use crate::services::inbox_items::CaptureTextInput;
+    use crate::session::{OpenSource, Session};
+    use crate::vault::consumer::tests::with_device_key;
+
+    struct Capture(Arc<Mutex<Vec<u8>>>);
+
+    impl std::io::Write for Capture {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().unwrap().extend_from_slice(bytes);
+            Ok(bytes.len())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    /// A peer's capture whose id names no attachment folder is deleted with its neighbour's
+    /// files kept, and the skipped folder delete is logged with the capture's id (VERIFY-6002).
+    #[test]
+    fn a_skipped_folder_delete_is_logged_with_the_capture_id() {
+        let dir = tempfile::tempdir().unwrap();
+        let vault = dir.path().join("vault");
+        std::fs::create_dir_all(dir.path().join("app")).unwrap();
+        std::fs::create_dir_all(vault.join("attachments/inbox/foo")).unwrap();
+        std::fs::write(vault.join("attachments/inbox/foo/x.png"), b"png").unwrap();
+        let config = AppConfig::load(dir.path().join("app/memry-config.json"));
+        let session = Session::new(VaultRegistry::new(Arc::new(config)));
+        let open = session.open(&vault, OpenSource::Select).unwrap().vault;
+        let items = InboxItems::open(&open, with_device_key()).unwrap();
+        let captured = items
+            .capture_text(CaptureTextInput {
+                content: "from a peer".to_owned(),
+                ..CaptureTextInput::default()
+            })
+            .item
+            .unwrap()
+            .id;
+        // A synced id is not checked when it arrives.
+        open.vault
+            .db_handle()
+            .call_blocking(move |conn| {
+                conn.execute_batch(&format!(
+                    "UPDATE inbox_items SET id = 'foo.' WHERE id = '{captured}';
+                     UPDATE sync_items SET item_id = 'foo.' WHERE item_id = '{captured}';"
+                ))
+                .unwrap();
+                Ok(())
+            })
+            .unwrap();
+
+        let written = Arc::new(Mutex::new(Vec::<u8>::new()));
+        let subscriber = tracing_subscriber::fmt()
+            .with_writer(Mutex::new(Capture(written.clone())))
+            .with_ansi(false)
+            .finish();
+        let deleted = tracing::subscriber::with_default(subscriber, || {
+            items.delete_permanent("foo.".to_owned())
+        });
+
+        assert_eq!(deleted.response, InboxActionResponse::ok());
+        assert!(items.get("foo.".to_owned()).unwrap().is_none());
+        assert!(vault.join("attachments/inbox/foo/x.png").exists());
+        let log = String::from_utf8(written.lock().unwrap().clone()).unwrap();
+        assert!(log.contains("names no attachment folder"), "{log}");
+        assert!(log.contains(r#"item_id="foo.""#), "{log}");
+        session.close();
+    }
 
     /// A synced id that `path.join` would fold onto capture `foo` leaves `foo`'s files alone.
     #[test]

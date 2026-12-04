@@ -84,6 +84,7 @@ use crate::sync::pack_bootstrap::PackBootstrap;
 use crate::sync::pull::PullLoop;
 use crate::sync::socket_run::TerminalLatch;
 
+mod attachment_failure;
 mod attachment_fetch;
 mod attachments_io;
 mod drain;
@@ -94,8 +95,9 @@ pub(crate) use pass::pass_gate;
 mod realtime;
 pub(crate) mod snapshot_fallback;
 
-pub use attachment_fetch::AttachmentRedriveSummary;
+pub use attachment_failure::AttachmentFailureReason;
 pub(crate) use attachment_fetch::NotFoundMemory;
+pub use attachment_fetch::{AttachmentRedriveFailure, AttachmentRedriveSummary};
 pub use drain::BodyDrainSummary;
 pub use inbox_attachments::{InboxAttachmentSyncSummary, InboxFileAttachment};
 pub use note_uploads::{AttachmentRefusal, QueuedAttachmentNews, QueuedUploadSummary};
@@ -334,6 +336,10 @@ pub struct VaultSync {
     /// a round or the first sync's bodies pass met, for the wait the server
     /// asked for (#5247).
     drain_resume_at: std::sync::Mutex<Option<tokio::time::Instant>>,
+    /// Desktop's vault folder, where the Inbox pass reads and lands capture
+    /// files; `None` on iOS, whose files live under `directory`
+    /// ([`Self::with_vault_root`]).
+    vault_root: Option<PathBuf>,
 }
 
 impl VaultSync {
@@ -354,6 +360,7 @@ impl VaultSync {
             declaration,
             at_rest,
             drain_resume_at: std::sync::Mutex::default(),
+            vault_root: None,
         }
     }
 

@@ -20,7 +20,7 @@ use crate::domain::notes::large_file;
 use crate::domain::notes::new_files::{self, NewFileNote};
 use crate::domain::notes::{self, NewNote};
 use crate::domain::properties;
-use crate::domain::{folders, journal};
+use crate::domain::{folders, journal, note_status};
 use crate::markdown::convert::EmbedResolver;
 use crate::markdown::convert::api::Converter;
 use crate::storage::repositories::schema::Object;
@@ -294,6 +294,40 @@ impl NotesWriter {
             .read_blocking(move |conn| folders::deleted(conn, path))
     }
 
+    /// Records a folder found on disk, unless a record or a delete names it
+    /// ([`folders::create_unless_deleted`]). `false` when nothing was written.
+    pub fn record_found_folder(
+        &self,
+        path: &str,
+        icon: Option<&str>,
+    ) -> Result<bool, StorageError> {
+        let device_id = self.device_id.clone();
+        self.db.call_blocking(move |conn| {
+            folders::create_unless_deleted(conn, path, icon, &device_id, now_ms())
+        })
+    }
+
+    /// [`Self::record_found_folder`] for each of `found`, as `(path, icon)`, in one transaction
+    /// ([`folders::create_all_unless_deleted`]): whether each was written, in order.
+    pub fn record_found_folders(
+        &self,
+        found: &[(String, Option<String>)],
+    ) -> Result<Vec<bool>, StorageError> {
+        let device_id = self.device_id.clone();
+        self.db.call_blocking(move |conn| {
+            folders::create_all_unless_deleted(conn, found, &device_id, now_ms())
+        })
+    }
+
+    /// Deletes the records of a folder removed from disk, unless a live note is still in it
+    /// ([`folders::delete_unless_held`]). `false` when kept.
+    pub fn drop_gone_folder(&self, path: &str) -> Result<bool, StorageError> {
+        let device_id = self.device_id.clone();
+        self.db.call_blocking(move |conn| {
+            Ok(folders::delete_unless_held(conn, path, &device_id, now_ms())?.is_some())
+        })
+    }
+
     /// Forgets the record of the folder's delete ([`folder_delete::abandon`]).
     pub fn abandon_folder_delete(&self, path: &str) -> Result<bool, StorageError> {
         self.db
@@ -413,6 +447,18 @@ impl NotesWriter {
         })
     }
 
+    /// The status a status property the user just added, still empty, takes from the tasks the
+    /// note holds (desktop `fillHeaderStatus`): its name and value, or `None` when it holds a
+    /// value or nothing is to be written ([`note_status::implied`]). The caller writes it into
+    /// the note's file, which the record then mirrors ([`Self::file_properties`]).
+    pub fn header_status_fill(
+        &self,
+        note_id: &str,
+    ) -> Result<Option<(String, String)>, StorageError> {
+        self.db
+            .call_blocking(move |conn| note_status::implied(conn, note_id, None, true))
+    }
+
     /// An edit outside the app, or a file the tier named, left the note's or journal day's
     /// file holding the property values `after`; `indexed` is the index's reading of the file
     /// it replaced. The record takes what the file changed since it last took it
@@ -427,14 +473,6 @@ impl NotesWriter {
         self.db.call_blocking(move |conn| {
             properties::taken(conn, id, indexed, after, &device_id, now_ms())
         })
-    }
-
-    /// The tier named the new files `(id, values)` together: each record takes the values
-    /// it lacks ([`properties::taken_all`]), in one transaction.
-    pub fn found_files_properties(&self, files: Vec<(String, Object)>) -> Result<(), StorageError> {
-        let device_id = self.device_id.clone();
-        self.db
-            .call_blocking(move |conn| properties::taken_all(conn, files, &device_id, now_ms()))
     }
 
     /// An in-app edit wrote these aliases into the note's or journal day's file: the record

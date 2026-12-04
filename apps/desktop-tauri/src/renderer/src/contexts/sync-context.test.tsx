@@ -102,6 +102,18 @@ vi.mock('@/services/attachment-events', () => ({
     return () => {
       attachmentUploadFailedListeners = attachmentUploadFailedListeners.filter((l) => l !== cb)
     }
+  },
+  onUploadProgress: (cb: EventCallback): (() => void) => {
+    uploadProgressListeners.push(cb)
+    return () => {
+      uploadProgressListeners = uploadProgressListeners.filter((l) => l !== cb)
+    }
+  },
+  onDownloadProgress: (cb: EventCallback): (() => void) => {
+    downloadProgressListeners.push(cb)
+    return () => {
+      downloadProgressListeners = downloadProgressListeners.filter((l) => l !== cb)
+    }
   }
 }))
 
@@ -196,18 +208,6 @@ beforeEach(async () => {
   } as never)
 
   const api = (window as unknown as { api: Record<string, unknown> }).api
-  api.onUploadProgress = vi.fn((cb: EventCallback) => {
-    uploadProgressListeners.push(cb)
-    return () => {
-      uploadProgressListeners = uploadProgressListeners.filter((l) => l !== cb)
-    }
-  })
-  api.onDownloadProgress = vi.fn((cb: EventCallback) => {
-    downloadProgressListeners.push(cb)
-    return () => {
-      downloadProgressListeners = downloadProgressListeners.filter((l) => l !== cb)
-    }
-  })
   api.onVaultStatusChanged = vi.fn((cb: EventCallback) => {
     vaultStatusListeners.push(cb)
     return () => {

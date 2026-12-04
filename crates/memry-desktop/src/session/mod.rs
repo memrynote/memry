@@ -18,12 +18,16 @@
 //! `spawn_blocking`.
 
 pub mod at_rest_key;
+mod error;
 mod headless;
+mod headless_writer;
 mod hooks;
+mod move_electron;
 mod open;
 pub mod projection;
 pub mod prompt;
 mod provision;
+mod reimport;
 mod repair;
 pub mod response;
 mod startup;
@@ -41,7 +45,13 @@ use memry_core::api::errors::StorageError;
 use memry_core::api::search::Search;
 use memry_core::api::vault::Vault;
 
+pub use error::SessionError;
+pub(crate) use headless::unimported_electron;
 pub use headless::{HeadlessOpen, open_headless};
+pub use headless_writer::{
+    HeadlessWriter, HeadlessWriterError, HeadlessWriterOpen, ROWS_WAIT, open_headless_writer,
+    open_headless_writer_with_trash,
+};
 pub use hooks::{BackgroundHook, CloseHook, OpenHook, OpenStage, VaultMigrator};
 use hooks::{Hooks, run_with_deadline};
 pub(crate) use open::prepare_core_dir;
@@ -51,67 +61,22 @@ use response::MovesRecovered;
 pub use startup::{FORCE_VAULT_PICKER_VAR, StartupVault, resolve_startup_vault};
 pub use sync::SupervisorFactory;
 
-use crate::error::{CoreError, FailureKind};
 use crate::registry::create::create_vault_folder;
 use crate::registry::vault_icon::{self, IconError};
-use crate::registry::{GetVaultsResponse, RegistryError, SandboxInfo, StoredVault, VaultRegistry};
+use crate::registry::{GetVaultsResponse, SandboxInfo, StoredVault, VaultRegistry};
 use crate::sync::first_sync_running::FirstSyncRunning;
 
 /// The Electron projection drain default, per hook.
 pub const HOOK_DEADLINE: Duration = Duration::from_secs(5);
-
-#[derive(Debug, thiserror::Error)]
-pub enum SessionError {
-    /// The folder cannot hold a vault: not a directory, or not writable.
-    #[error("{0}")]
-    Invalid(String),
-    /// `data.db` is damaged, or an earlier recovery never finished. Nothing was changed; the
-    /// shell asks the user and calls [`Session::repair`].
-    #[error("the vault database is damaged: {path}")]
-    Corrupt { path: String },
-    #[error(transparent)]
-    Storage(#[from] StorageError),
-    #[error(transparent)]
-    Registry(#[from] RegistryError),
-    #[error("A vault switch is already in progress")]
-    SwitchInProgress,
-    #[error("a vault is already open; close or switch it first")]
-    AlreadyOpen,
-    /// A thread of the previous session (a close hook past its deadline, a projection lane)
-    /// may still hold this vault's databases. Reopening or repairing it now would race it.
-    #[error("the vault at {0} is still held by a thread that did not stop; restart the app")]
-    Held(String),
-    /// The folder a new vault was to be made in exists already: it appeared after the caller
-    /// picked the name, so it is someone else's and stays untouched.
-    #[error("A folder already exists at {0}")]
-    FolderExists(String),
-    /// The [`VaultMigrator`] refused the folder: the previous app's data has not moved into it
-    /// yet. Never a verdict on the vault, so a startup open keeps it current and tries again.
-    #[error("{0}")]
-    NotMigrated(String),
-}
-
-impl CoreError for SessionError {
-    fn kind_and_code(&self) -> (FailureKind, &'static str) {
-        match self {
-            Self::Invalid(_) => (FailureKind::Invalid, "invalid_vault"),
-            Self::Corrupt { .. } => (FailureKind::Recovery, "storage_corrupt"),
-            Self::Storage(error) => error.kind_and_code(),
-            Self::Registry(_) => (FailureKind::Storage, "registry_failed"),
-            Self::SwitchInProgress => (FailureKind::Invalid, "switch_in_progress"),
-            Self::AlreadyOpen => (FailureKind::Invalid, "vault_already_open"),
-            Self::Held(_) => (FailureKind::Locked, "vault_held"),
-            Self::FolderExists(_) => (FailureKind::Invalid, "vault_folder_exists"),
-            Self::NotMigrated(_) => (FailureKind::Invalid, "vault_not_migrated"),
-        }
-    }
-}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SessionStatus {
     pub is_open: bool,
     pub path: Option<String>,
     pub error: Option<String>,
+    /// The folder the last open refused as [`SessionError::NotMoved`], while no other failure
+    /// or open came after it: "Move this vault now" ([`Session::move_electron`]) is offered for it.
+    pub not_moved: Option<String>,
     /// What the open's sweep of interrupted folder moves did, while that vault is open.
     pub moves_recovered: Option<MovesRecovered>,
 }
@@ -192,6 +157,7 @@ struct Open {
 struct State {
     open: Option<Open>,
     error: Option<String>,
+    not_moved: Option<String>,
 }
 
 impl State {
@@ -200,6 +166,7 @@ impl State {
             is_open: self.open.is_some(),
             path: (self.open.as_ref()).map(|o| o.view.path.to_string_lossy().into_owned()),
             error: self.error.clone(),
+            not_moved: self.not_moved.clone(),
             moves_recovered: self.open.as_ref().and_then(|o| o.moves_recovered.clone()),
         }
     }
@@ -496,6 +463,10 @@ impl Session {
             let status = {
                 let mut state = lock(&self.inner.state);
                 state.error = Some(error.to_string());
+                state.not_moved = match error {
+                    SessionError::NotMoved(path) => Some(path.clone()),
+                    _ => None,
+                };
                 state.status()
             };
             self.emit(SessionEvent::StatusChanged(status));
@@ -556,12 +527,17 @@ impl Session {
         );
         drop(open.view);
         drop(open.runtime);
-        lock(&self.inner.state).error = None;
+        {
+            let mut state = lock(&self.inner.state);
+            state.error = None;
+            state.not_moved = None;
+        }
         if emit_status {
             self.emit(SessionEvent::StatusChanged(SessionStatus {
                 is_open: false,
                 path: None,
                 error: None,
+                not_moved: None,
                 moves_recovered: None,
             }));
         }

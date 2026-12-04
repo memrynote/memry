@@ -118,7 +118,12 @@
       "sourceChanged": "Az előző MemryNote-alkalmazás az áthelyezés közben módosította az adatait. Lépj ki belőle, majd próbáld újra.",
       "coreFileExists": "Egy tárolóban már vannak adatok a MemryNote ezen verziójából, ezért nem lett felülírva. Használd tovább az előző alkalmazást, és küldd el a támogatásnak a Részletek megjelenítése alatti jelentést.",
       "malformedRow": "Az előző alkalmazás adatainak egy része olyan formában van, amely nem helyezhető át. Használd tovább az előző alkalmazást, és küldd el a támogatásnak a Részletek megjelenítése alatti jelentést.",
-      "deleteWithoutDevice": "Egy tárolóban egy törlés még nincs szinkronizálva. Nyisd meg az előző MemryNote-alkalmazást, várd meg, amíg befejezi a szinkronizálást, lépj ki belőle, majd próbáld újra.",
+      "deleteWithoutDevice": "Egy tárolóban egy törlés még nincs szinkronizálva. Nyisd meg az előző MemryNote-alkalmazást, jelentkezz be, nyisd meg azt a tárolót, amelyben a törlés történt, várd meg, amíg befejezi a szinkronizálást, lépj ki belőle, majd próbáld újra.",
+      "unreadableJournalDay": "Egy naplónap fájlja nem olvasható, ezért a szövege még nincs szinkronizálva: {file}. Javítsd ki vagy töröld a fájl elején a --- sorok közötti tulajdonságblokkot. Ha a fájl egy tárolón kívüli fájlra mutató hivatkozás, vagy túl nagy a megnyitáshoz, cseréld le egy egyszerű fájlra a tárolóban. Ezután nyisd meg az előző MemryNote-alkalmazást internetkapcsolattal, várd meg, amíg befejezi a szinkronizálást, lépj ki belőle, majd próbáld újra.",
+      "unreadableJournalDayAny": "Egy naplónap fájlja nem olvasható, ezért a szövege még nincs szinkronizálva. Javítsd ki vagy töröld a fájl elején a --- sorok közötti tulajdonságblokkot. Ha a fájl egy tárolón kívüli fájlra mutató hivatkozás, vagy túl nagy a megnyitáshoz, cseréld le egy egyszerű fájlra a tárolóban. Ezután nyisd meg az előző MemryNote-alkalmazást internetkapcsolattal, várd meg, amíg befejezi a szinkronizálást, lépj ki belőle, majd próbáld újra.",
+      "undrainedJournalDay": "Egy naplónapon olyan módosítások vannak, amelyek még nincsenek szinkronizálva: {file}. Nyisd meg az előző MemryNote-alkalmazást internetkapcsolattal, várd meg, amíg befejezi a szinkronizálást, lépj ki belőle, majd próbáld újra.",
+      "undrainedJournalDayAny": "Egy naplónapon olyan módosítások vannak, amelyek még nincsenek szinkronizálva. Nyisd meg az előző MemryNote-alkalmazást internetkapcsolattal, várd meg, amíg befejezi a szinkronizálást, lépj ki belőle, majd próbáld újra.",
+      "andMore": "{files} {count, plural, one {és még #} other {és még #}}",
       "deviceKeyMismatch": "Az előző alkalmazás eszközkulcsa nem egyezik ennek az eszköznek a szinkronizálási regisztrációjával, ezért a bejelentkezésed nem lett áthelyezve. Használd tovább az előző alkalmazást, és küldd el a támogatásnak a Részletek megjelenítése alatti jelentést.",
       "keyVerifierMismatch": "Az előző alkalmazás titkosítási kulcsa nem egyezik a fiókoddal, ezért a bejelentkezésed nem lett áthelyezve. Használd tovább az előző alkalmazást, és küldd el a támogatásnak a Részletek megjelenítése alatti jelentést.",
       "targetOccupied": "A MemryNote ezen verziója már be van jelentkezve, ezért az előző alkalmazás bejelentkezése nem lett ráhelyezve. Használd tovább az előző alkalmazást, és küldd el a támogatásnak a Részletek megjelenítése alatti jelentést."
@@ -133,6 +138,9 @@
     "completed": {
       "title": "Az adataid ebben a verzióban vannak",
       "body": "A jegyzeteid, beállításaid és a bejelentkezésed most a MemryNote ezen verziójában vannak. Az előző alkalmazás adatai érintetlenül maradnak itt: {path}."
+    },
+    "completedKept": {
+      "body": "A jegyzeteid, beállításaid és a bejelentkezésed most a MemryNote ezen verziójában vannak. Az előző alkalmazás adatai érintetlenül maradnak itt: {path}.\n\n{count, plural, one {Ez a széf megtartja a korábban áthelyezett másolatot, mert a MemryNote már megnyitotta:} other {Ezek a széfek megtartják a korábban áthelyezett másolatot, mert a MemryNote már megnyitotta őket:}}\n{vaults}\n\nAz előző MemryNote-alkalmazásban ezután végzett módosítások nem kerültek át. Még mindig ott vannak: végezd el őket újra a MemryNote-ban."
     },
     "notice": {
       "title": "Módosítások az előző alkalmazásban",

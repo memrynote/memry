@@ -72,4 +72,23 @@ extension NoteBlockView {
         default: .natural
         }
     }
+
+    /// `textColor` on the block itself. `nil` for `default`, for an absent
+    /// prop, and for a name this build does not know — all three mean "draw
+    /// it in the ordinary ink", and none of them mean "guess".
+    var blockInk: Color? {
+        value("textColor").flatMap { Tokens.Content.ink(named: $0) }?.color
+    }
+
+    var blockFill: Color? {
+        value("backgroundColor").flatMap { Tokens.Content.fill(named: $0) }?.color
+    }
+
+    /// A view block this build draws as rows. It stays out of the text editor
+    /// so its fence is never rewritten here; one it cannot answer is edited as
+    /// the code it shows.
+    var isAnsweredView: Bool {
+        block.kind == "codeBlock" && (value("language") == ViewBlockFence.language
+            && ViewBlockFence(text: plainText) != .code || value("language") == PortalFence.language)
+    }
 }

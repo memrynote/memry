@@ -249,6 +249,25 @@ fn a_reason_no_build_writes_restarts_the_count() {
     });
 }
 
+/// An owed download is due at once with no attempt spent, its first failure backs off one
+/// minute, and owing it again leaves a failure's window alone.
+#[test]
+fn an_owed_download_is_due_now_and_never_resets_a_failure() {
+    let (_dir, db) = vault();
+    with(&db, |conn| {
+        failures::owe(conn, "n1", "a1", 30)?;
+        assert!(failures::may_attempt(conn, "n1", "a1", 30)?);
+        let open = failures::list_redrivable(conn, 30, 10)?;
+        assert_eq!((open.len(), open[0].attempts), (1, 0));
+        let failure =
+            failures::record_failure(conn, "n1", "a1", FailureReason::Transient, "503", 30)?;
+        assert_eq!(failure.attempts, 1);
+        failures::owe(conn, "n1", "a1", 40)?;
+        assert!(!failures::may_attempt(conn, "n1", "a1", 40)?);
+        Ok(())
+    });
+}
+
 #[test]
 fn the_redrive_lists_open_windows_oldest_first() {
     let (_dir, db) = vault();
@@ -312,7 +331,7 @@ fn a_reference_is_gone_only_on_three_404s_and_no_pending_upload() {
 fn a_record_counts_known_files_without_overwriting_an_upload() {
     let (_dir, db) = vault();
     with(&db, |conn| {
-        files::record(conn, "n1", "attachments/n1/abc123-a.png", "att-a", 10)?;
+        files::record(conn, "n1", "attachments/n1/abc123-a.png", "att-a", None, 10)?;
         files::count_known(
             conn,
             "n1",
@@ -347,7 +366,7 @@ fn a_record_counts_known_files_without_overwriting_an_upload() {
         assert_eq!(owners, ["n1", "n2"]);
 
         // A later upload of a counted file names it.
-        files::record(conn, "n1", "sources/b.pdf", "att-b", 30)?;
+        files::record(conn, "n1", "sources/b.pdf", "att-b", None, 30)?;
         assert_eq!(
             files::path_of(conn, "n1", "att-b")?.as_deref(),
             Some("sources/b.pdf")
@@ -357,11 +376,72 @@ fn a_record_counts_known_files_without_overwriting_an_upload() {
     });
 }
 
+/// A record's stamp tells a file restored with an older modification time apart, and follows
+/// the record when its file is renamed.
+#[test]
+fn a_stamped_record_sees_a_restore_with_an_older_time_and_follows_a_rename() {
+    let (dir, db) = vault();
+    let file = dir.path().join("scan.pdf");
+    std::fs::write(&file, b"one").unwrap();
+    let stamp = files::stamp(&file.metadata().unwrap());
+    with(&db, |conn| {
+        files::record(conn, "n1", "a/scan.pdf", "att", stamp.as_deref(), i64::MAX)?;
+        files::move_record(conn, "n1", "a/scan.pdf", "b/scan.pdf", i64::MAX)?;
+        let holds = |conn: &Connection| {
+            files::holds_recorded(conn, "n1", "b/scan.pdf", Some(&file.metadata().unwrap()))
+        };
+        assert_eq!(holds(conn)?, Some(true), "the moved record holds its stamp");
+        assert_eq!(files::holds_recorded(conn, "n1", "a/scan.pdf", None)?, None);
+
+        std::fs::write(&file, b"two").unwrap();
+        File::options()
+            .write(true)
+            .open(&file)
+            .unwrap()
+            .set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(1))
+            .unwrap();
+        assert_eq!(
+            holds(conn)?,
+            Some(false),
+            "a restore of other bytes is a change"
+        );
+        Ok(())
+    });
+}
+
+/// A record with no stamp (Electron's, imported) reads as changed whatever the file's time, so
+/// its content is compared; a file dated before 1970 still gets a stamp, so its record settles.
+#[test]
+fn an_unstamped_record_reads_as_changed_and_a_file_before_1970_is_stamped() {
+    let (dir, db) = vault();
+    let file = dir.path().join("scan.pdf");
+    std::fs::write(&file, b"one").unwrap();
+    File::options()
+        .write(true)
+        .open(&file)
+        .unwrap()
+        .set_modified(std::time::UNIX_EPOCH - std::time::Duration::from_secs(1))
+        .unwrap();
+    let metadata = file.metadata().unwrap();
+    with(&db, |conn| {
+        files::record(conn, "n1", "scan.pdf", "att", None, i64::MAX)?;
+        let holds = files::holds_recorded(conn, "n1", "scan.pdf", Some(&metadata))?;
+        assert_eq!(holds, Some(false), "an unstamped record reads as changed");
+
+        let stamp = files::stamp(&metadata);
+        assert!(stamp.is_some(), "a file dated before 1970 has a stamp");
+        files::record(conn, "n1", "scan.pdf", "att", stamp.as_deref(), 0)?;
+        let holds = files::holds_recorded(conn, "n1", "scan.pdf", Some(&metadata))?;
+        assert_eq!(holds, Some(true));
+        Ok(())
+    });
+}
+
 #[test]
 fn a_moved_record_replaces_the_target_and_a_missing_source_drops_the_stale_target() {
     let (_dir, db) = vault();
     with(&db, |conn| {
-        files::record(conn, "n1", "attachments/n1/x.txt", "att-x", 10)?;
+        files::record(conn, "n1", "attachments/n1/x.txt", "att-x", None, 10)?;
         files::count_known(conn, "n1", &["sources/x.txt".to_owned()], 10)?;
         files::move_record(conn, "n1", "attachments/n1/x.txt", "sources/x.txt", 20)?;
         assert_eq!(

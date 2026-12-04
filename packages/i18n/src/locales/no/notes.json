@@ -607,6 +607,11 @@
       "duplicate": "Dupliser",
       "insertTemplate": "Sett inn mal …",
       "moveTo": "Flytt til …",
+      "moveToJournalDay": "Flytt til journaldag…",
+      "cancelItem": "Avbryt punkt",
+      "restoreItem": "Gjenopprett punkt",
+      "canceledItem": "Avbrutt",
+      "movedAsCopy": "Blokken endret seg under flyttingen, så den finnes nå begge steder.",
       "delete": "Slett",
       "comment": "Kommenter",
       "moveDialog": {
@@ -615,6 +620,17 @@
         "noResults": "Ingen samsvarende notater",
         "failed": "Kunne ikke flytte blokken",
         "targetNotTaken": "Dette notatet er for stort eller har tekst appen ikke kan ta imot, så blokkene ble værende der de var."
+      },
+      "moveToJournal": {
+        "title": "Flytt til journaldag",
+        "today": "I dag",
+        "tomorrow": "I morgen",
+        "nextWeek": "Neste uke",
+        "calendarLabel": "Velg en dag",
+        "confirm": "Flytt",
+        "alreadyHere": "Blokken er allerede på denne dagen.",
+        "moved": "Flyttet til {day}",
+        "failed": "Kunne ikke flytte blokken"
       }
     },
     "attachmentPicker": {
@@ -896,6 +912,8 @@
     "namePlaceholder": "Egenskapsnavn",
     "nameAria": "Egenskapsnavn",
     "typeSection": "Type",
+    "existingSection": "Eksisterende egenskaper",
+    "existingUsage": "{type} · på {count, plural, one {# notat} other {# notater}}",
     "empty": "Tom",
     "dragAria": "Dra for å omorganisere egenskapen",
     "editName": "Rediger egenskapsnavnet",
@@ -1116,7 +1134,9 @@
     },
     "toast": {
       "createFailed": "Kunne ikke opprette mal",
-      "saveFailed": "Kunne ikke lagre malen"
+      "saveFailed": "Kunne ikke lagre malen",
+      "duplicateFailed": "Kunne ikke duplisere malen",
+      "deleteFailed": "Kunne ikke slette malen"
     }
   },
   "reminders": {
@@ -1207,7 +1227,8 @@
       "cancel": "Avbryt",
       "namePlaceholder": "dager_til_forfall",
       "expressionPlaceholder": "dateDiff(due_date, today(), \"days\")",
-      "usingNoteTitle": "Bruker notat: «{title}»"
+      "usingNoteTitle": "Bruker notat: «{title}»",
+      "functionHelp": "Formelfunksjoner"
     },
     "componentsFolderViewGroupBySelector": {
       "clearGrouping": "Fjern gruppering",
@@ -1519,6 +1540,15 @@
     "categoryNamePlaceholder": "Kategorinavn",
     "tagNamePlaceholder": "Taggnavn",
     "uncategorized": "Uten kategori",
+    "view": {
+      "label": "Taggvisning",
+      "categories": "Kategorier",
+      "az": "A–Å"
+    },
+    "azList": {
+      "heading": "Alle tagger",
+      "empty": "Ingen tagger ennå"
+    },
     "search": {
       "placeholder": "Søk i kategorier og tagger",
       "empty": "Ingen kategorier eller tagger samsvarer med søket"

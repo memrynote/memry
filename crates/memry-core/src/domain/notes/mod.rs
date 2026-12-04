@@ -68,6 +68,7 @@ pub mod journal_change;
 pub mod journal_day;
 #[cfg(feature = "markdown")]
 pub mod large_file;
+mod leave_projects;
 pub mod link_rewrite;
 pub mod local_only;
 pub(crate) mod merge;
@@ -140,7 +141,7 @@ pub fn create_dated(
         conn,
         &outbox::Change::upsert(ITEM_TYPE, note.id),
         now_ms,
-        |tx| create_dated_in(tx, note, device_id, now_ms, dates),
+        |tx| create_dated_in(tx, note, &[], device_id, now_ms, dates),
     )
 }
 
@@ -216,6 +217,7 @@ pub fn move_to_folder(
 
 /// Tombstones a note, and records its attachments for the deleted-asset release
 /// ([`record_deleted_note`], before the row goes).
+/// The note leaves every project first (`leave_projects`).
 pub fn delete(
     conn: &Connection,
     note_id: &str,
@@ -229,6 +231,7 @@ pub fn delete(
         |tx| {
             // A deleted note wants none of its pictures (#5675).
             crate::domain::attachment_refs::merge_note_references(tx, note_id, Some(&[]))?;
+            leave_projects::leave_projects(tx, note_id, device_id, now_ms)?;
             record_deleted_note(tx, note_id, now_ms)?;
             tombstone_local(tx, ITEM_TYPE, note_id, device_id, now_ms)
         },
@@ -243,15 +246,17 @@ pub(crate) fn create_in(
     device_id: &str,
     now_ms: i64,
 ) -> Result<String, StorageError> {
-    create_dated_in(tx, note, device_id, now_ms, (now_ms, now_ms))
+    create_dated_in(tx, note, &[], device_id, now_ms, (now_ms, now_ms))
 }
 
-/// [`create_in`] with the note's `createdAt` and `modifiedAt` given: a note made
-/// for a file that was already there carries the file's dates, as Electron's
-/// indexer gives it.
+/// [`create_in`] with the note's `createdAt` and `modifiedAt` given, and its `aliases`
+/// (stored as [`names::normalize_aliases`] leaves them): a note made for a file that was
+/// already there carries the file's dates and names in its one write, as Electron's indexer
+/// gives them (`syncNoteToCache`).
 pub(crate) fn create_dated_in(
     tx: &Connection,
     note: &NewNote<'_>,
+    aliases: &[String],
     device_id: &str,
     now_ms: i64,
     (created_ms, modified_ms): (i64, i64),
@@ -268,6 +273,10 @@ pub(crate) fn create_dated_in(
     }));
     if !note.tags.is_empty() {
         payload.insert("tags".to_owned(), json!(note.tags));
+    }
+    let aliases = names::normalize_aliases(note.title, aliases);
+    if !aliases.is_empty() {
+        payload.insert("aliases".to_owned(), json!(aliases));
     }
     if let Some(properties) = note.properties.filter(|values| !values.is_empty()) {
         payload.insert("properties".to_owned(), Value::Object(properties.clone()));

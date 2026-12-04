@@ -26,7 +26,11 @@
     "journalChangeUnrecorded": "無法準備日記變更，因此沒有移動任何日記日期，已儲存的設定保持不變。請再試一次。",
     "settingsUnreadable": "無法讀取儲存庫設定檔（.memry/config.json）時，無法移動資料夾。請修正該檔案後再試一次。",
     "settingsUnreadableDelete": "無法讀取儲存庫設定檔（.memry/config.json）時，無法刪除資料夾。請修正該檔案後再試一次。",
-    "settingsUnreadableJournalDay": "無法讀取儲存庫設定檔（.memry/config.json）時，無法建立日記日期。請修正該檔案後再試一次。"
+    "settingsUnreadableJournalDay": "無法讀取儲存庫設定檔（.memry/config.json）時，無法建立日記日期。請修正該檔案後再試一次。",
+    "electronNotImported": "此保險庫包含尚未移轉的舊版 MemryNote 應用程式資料，因此無法在這裡開啟。請在你使用舊版應用程式的電腦上啟動 MemryNote 以移轉該保險庫，然後將該資料夾複製或同步到這裡並重新開啟。如果此保險庫已與你的帳號同步，也可以改為選擇「從 Memrynote Sync 開啟」。",
+    "electronNotMoved": "此保險庫包含尚未移轉的舊版 MemryNote 應用程式資料，因此無法在這裡開啟。立即移轉即可在此應用程式中開啟。",
+    "electronReimportUnavailable": "無法重新匯入此保險庫：它已有筆記，或其資料夾中已不再包含舊版 MemryNote 應用程式的資料。未做任何變更。",
+    "electronReimportHeld": "此保險庫在此應用程式中已有資料，因此無法從此資料夾重新匯入：重新匯入會隱藏這些資料。你的檔案和資料會維持原樣。"
   },
   "note": {
     "notFound": "找不到此筆記。它可能已被刪除。",
@@ -46,6 +50,8 @@
     "appendBlocksFailed": "無法將區塊移至該筆記",
     "appendIntoCaseTwin": "該筆記與另一則名稱僅大小寫不同的筆記共用同一個檔案。請重新命名其中一則，然後再次移動區塊。",
     "appendIntoBinary": "只能將區塊移至筆記，無法移至圖片、PDF、音訊或影片檔案。",
+    "appendToJournalFailed": "無法將區塊移至那一天的日記",
+    "appendToSameJournalDay": "此區塊已在這一天。",
     "caseTwinMoveRefused": "此筆記與另一則僅名稱大小寫不同的筆記共用一個檔案，因此無法以這種方式移動。請重新命名或移動另一則筆記，或刪除不需要的副本。",
     "exportPdfFailed": "無法匯出 PDF",
     "exportHtmlFailed": "無法匯出 HTML",
@@ -392,7 +398,8 @@
     "createFailed": "無法建立範本",
     "updateFailed": "無法更新範本",
     "deleteFailed": "無法刪除範本",
-    "duplicateFailed": "無法製作範本副本"
+    "duplicateFailed": "無法製作範本副本",
+    "nameTaken": "已有名為「{name}」的範本，請換一個名稱。"
   },
   "customIcon": {
     "unreadableImage": "無法讀取這張圖片。請改用 PNG、JPG、GIF、WEBP 或 SVG 檔案。",

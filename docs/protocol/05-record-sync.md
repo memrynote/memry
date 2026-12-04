@@ -1245,15 +1245,19 @@ it reads:
   (`manifest.rs:302`). The server is untrusted, and a recorded clock is signed
   into a re-created journal day
   (`crates/memry-core/src/domain/recreate.rs:37`). An unverified answer records
-  nothing, and the row is asked about again at the next check. A clock is
+  nothing, and the row is asked about again when the window comes round to it
+  (below). A clock is
   recorded for the id in the row's own spelling, for these three types only,
   never `folder_config`, whose recorded clock reads as a deleted folder
   (`manifest.rs:397-402`; `crates/memry-core/src/domain/folders.rs:223`).
 - A live row or a lost blob: no `create`.
 - Nothing named: `create` (`manifest.rs:379`), and a body snapshot of a note or
   journal (`crates/memry-core/src/sync/driver/repairs.rs:27`).
-- A failed request: nothing of these types is queued until the next check
-  (`manifest.rs:221`).
+- A failed request: nothing of these types is queued (`manifest.rs:238-242`).
+  The check has already moved its start past the rows it asked
+  (`manifest.rs:175-184`), so they are asked again when the window comes round
+  to them, within ceil(N / 1,000) checks (below; `manifest.rs:38-41`), not
+  necessarily at the next check.
 
 A row whose recorded delete clock its own clock does not follow is not asked
 about (`manifest.rs:415`, Electron's `isNoteKnownDeleted`). Each row is asked
@@ -1405,7 +1409,9 @@ a purged tombstone it re-uploads only `note`, `journal` and `bookmark`
 (`PROBED`, `manifest.rs:98`), and only after `POST /sync/pull` for the id names
 nothing: a tombstone or a marker queues nothing and records its clock when a
 device signed it, and a
-failed request queues none until the next check (§5.12.3, #4785). Electron
+failed request queues none, and its rows are asked again within ceil(N /
+`MAX_PROBED`) checks of N asked rows, not necessarily the next
+(`manifest.rs:38-41`, `:175-184`; §5.12.3, #4785). Electron
 re-uploads those types without asking and has the resurrection hole
 (`apps/desktop/src/main/sync/engine/pull-coordinator.ts:335`, `:821`,
 `apps/desktop/src/main/sync/manifest-check.ts:193-245`).
@@ -1425,7 +1431,7 @@ advance (`crates/memry-core/src/sync/hardening/manifest.rs:167-172`). The
 local-only direction needs every row, so data migration 0040's triggers delete
 the watermark whenever a row other than `task_activity` leaves the outbox or
 `sync_items`
-(`crates/memry-core/src/storage/migrations/data/0040_manifest_watermark.sql:14`, `:20`).
+(`crates/memry-core/src/storage/migrations/data/0041_manifest_watermark.sql:14`, `:20`).
 A check replaces the watermark with its own token first and writes the next one
 only after the rows it pulled committed and only while its token is still
 there, so a crash or a failed check leaves no watermark

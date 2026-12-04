@@ -91,6 +91,8 @@ pub const EVENT_NAMES: &[&str] = &[
     "migration_started",
     "migration_completed",
     "migration_failed",
+    "lens_scan_completed",
+    "lens_ocr_completed",
 ];
 
 pub const SURFACES: &[&str] = &[

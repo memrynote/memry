@@ -687,3 +687,270 @@ async fn a_pass_that_deletes_a_bound_event_reports_the_event() {
         ]
     );
 }
+
+/// A Memry event on the primary calendar, queued for its push.
+fn queued_event(open: &OpenVault) {
+    open.vault
+        .calendar(with_device_key())
+        .unwrap()
+        .create_event(CalendarEventDraft {
+            title: "Plan".into(),
+            description: None,
+            location: None,
+            start_at: "2026-01-05T06:00:00.000Z".into(),
+            end_at: Some("2026-01-05T06:30:00.000Z".into()),
+            timezone: "UTC".into(),
+            is_all_day: false,
+            target_calendar_id: Some(EMAIL.into()),
+            color: None,
+        })
+        .unwrap();
+}
+
+fn sent(rig: &Rig, method: &str) -> usize {
+    rig.fake
+        .seen(PRIMARY)
+        .iter()
+        .filter(|s| s.method == method)
+        .count()
+}
+
+fn listed_calendars(rig: &Rig) -> usize {
+    rig.fake.seen("/calendar/v3/users/me/calendarList").len()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_local_change_is_pushed_at_once_with_no_list_and_no_pull() {
+    let rig = Rig::new().await;
+    let open = rig.connected().await;
+    let runner = idle_runner(&rig, &open).await;
+    let (pulls, lists) = (sent(&rig, "GET"), listed_calendars(&rig));
+    queued_event(&open);
+
+    assert_eq!(runner.push_soon(), Triggered::Pass);
+    eventually(|| sent(&rig, "POST") == 1 && runner.is_idle()).await;
+    assert_eq!(sent(&rig, "GET"), pulls, "the push pulls nothing");
+    assert_eq!(listed_calendars(&rig), lists, "the push lists no calendar");
+    // No cooldown: the next local change is pushed at once too.
+    assert_eq!(runner.push_soon(), Triggered::Pass);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_local_change_during_a_pass_is_pushed_right_after_it() {
+    let rig = Rig::new().await;
+    let open = rig.connected().await;
+    let runner = idle_runner(&rig, &open).await;
+    let (arrived_tx, arrived) = mpsc::channel::<()>();
+    let (release, released) = mpsc::channel::<()>();
+    let (arrived_tx, released) = (Mutex::new(arrived_tx), Mutex::new(released));
+    rig.hook(move |path| {
+        if path == PRIMARY {
+            arrived_tx.lock().unwrap().send(()).unwrap();
+            released.lock().unwrap().recv().unwrap();
+        }
+    });
+    assert_eq!(
+        runner.trigger_at(Trigger::Resume, Instant::now()),
+        Triggered::Pass
+    );
+    tokio::task::spawn_blocking(move || arrived.recv().unwrap())
+        .await
+        .unwrap();
+
+    // The pass already drained its queue: this change is the push owed after it.
+    queued_event(&open);
+    assert_eq!(runner.push_soon(), Triggered::Busy);
+    assert_eq!(runner.push_soon(), Triggered::Busy);
+    *rig.hooks.lock().unwrap() = None;
+    release.send(()).unwrap();
+    eventually(|| sent(&rig, "POST") == 1 && runner.is_idle()).await;
+    assert_eq!(
+        sent(&rig, "GET"),
+        2,
+        "one push after the pass, no second pull"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn without_google_connected_here_a_local_change_schedules_nothing() {
+    let rig = Rig::new().await;
+    let open = rig.open("vault").await;
+    let runner = rig.runner(Duration::from_secs(3600));
+    runner.start(&open);
+    eventually(|| !runner.is_running()).await;
+    queued_event(&open);
+
+    assert_eq!(runner.push_soon(), Triggered::NotPolling);
+    assert!(rig.fake.harness.seen().is_empty(), "no request to Google");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn steady_local_changes_never_hold_back_the_periodic_pull() {
+    let rig = Rig::new().await;
+    let open = rig.connected().await;
+    // Scaled down: a write every 100 ms against a 400 ms tick, as inbox writes every minute
+    // against the 5 min `RUN_INTERVAL_MS`.
+    let runner = rig.runner(Duration::from_millis(400));
+    runner.register();
+    runner.start(&open);
+    eventually(|| rig.fake.seen(PRIMARY).len() == 1 && runner.is_idle()).await;
+
+    let mut pushes = 0;
+    while rig.fake.seen(PRIMARY).len() < 3 && pushes < 400 {
+        runner.push_soon();
+        pushes += 1;
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert!(
+        rig.fake.seen(PRIMARY).len() >= 3,
+        "{pushes} local changes held back every periodic pull"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_manual_pass_asked_during_a_push_runs_after_it() {
+    let rig = Rig::new().await;
+    let open = rig.connected().await;
+    let runner = idle_runner(&rig, &open).await;
+    let (pulls, lists) = (sent(&rig, "GET"), listed_calendars(&rig));
+    let (arrived_tx, arrived) = mpsc::channel::<()>();
+    let (release, released) = mpsc::channel::<()>();
+    let (arrived_tx, released) = (Mutex::new(arrived_tx), Mutex::new(released));
+    rig.hook(move |path| {
+        if path == PRIMARY {
+            arrived_tx.lock().unwrap().send(()).unwrap();
+            released.lock().unwrap().recv().unwrap();
+        }
+    });
+    queued_event(&open);
+    assert_eq!(runner.push_soon(), Triggered::Pass);
+    tokio::task::spawn_blocking(move || arrived.recv().unwrap())
+        .await
+        .unwrap();
+
+    // `refreshGoogle` calls the pass directly, as the Sync now button does.
+    let (sync, manual_open) = (rig.sync.clone(), open.clone());
+    let manual = tokio::spawn(async move { sync.sync_now(&manual_open).await });
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    *rig.hooks.lock().unwrap() = None;
+    release.send(()).unwrap();
+    manual.await.unwrap().unwrap();
+
+    assert_eq!(listed_calendars(&rig), lists + 1, "the manual pass listed");
+    assert_eq!(sent(&rig, "GET"), pulls + 1, "the manual pass pulled");
+}
+
+/// Retry now on a calendar in error (`retryGoogleSource`, `sync-service.ts`
+/// `syncGoogleCalendarSource`): that calendar's pull alone, with no calendar list and no other
+/// calendar, which clears its error and reports it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_retry_pulls_one_calendar_in_error_and_clears_it() {
+    let rig = Rig::new().await;
+    let open = rig.connected().await;
+    let mine = calendar_source(&open, "Mine");
+    let calendar = open.vault.calendar(with_device_key()).unwrap();
+    let (writer, id) = (calendar.clone(), mine.id.clone());
+    tokio::task::spawn_blocking(move || writer.provider_source_failed(id, "offline"))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(calendar_source(&open, "Mine").sync_status, "error");
+    let listed = rig.fake.seen("/calendar/v3/users/me/calendarList").len();
+    rig.quiet.store(true, Ordering::SeqCst);
+
+    rig.sync.retry_source(&open, &mine.id).await.unwrap();
+    let mine = calendar_source(&open, "Mine");
+    assert_eq!(mine.sync_status, "ok");
+    assert_eq!(mine.last_error, None);
+    assert_eq!(mine.sync_cursor.as_deref(), Some("sync-3"));
+    assert_eq!(rig.fake.seen(PRIMARY).len(), 1);
+    assert_eq!(
+        rig.fake.seen("/calendar/v3/users/me/calendarList").len(),
+        listed,
+        "a retry lists no calendars"
+    );
+    assert!(rig.fake.seen(WORK).is_empty());
+    assert_eq!(
+        *rig.changes.lock().unwrap(),
+        vec![CalendarChange::Source(mine.id.clone())],
+        "a retry reports the calendar even when its answer listed no events"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_failed_retry_marks_the_calendar_and_answers_the_failure() {
+    let rig = Rig::new().await;
+    let open = rig.connected().await;
+    let work = calendar_source(&open, "Work");
+
+    assert!(rig.sync.retry_source(&open, &work.id).await.is_err());
+    let work = calendar_source(&open, "Work");
+    assert_eq!(work.sync_status, "error");
+    assert!(work.last_error.is_some());
+    assert_eq!(rig.fake.seen(WORK).len(), 1);
+    assert!(rig.fake.seen(PRIMARY).is_empty());
+    assert_eq!(
+        *rig.changes.lock().unwrap(),
+        vec![CalendarChange::Source(work.id.clone())]
+    );
+}
+
+/// Retry now on a calendar turned off while in error (`syncGoogleCalendarSourceInner`, whose
+/// `rereadSyncableSource` drops only a calendar turned off during the pull): it is pulled, its
+/// error cleared and its events mirrored, while a pass still skips it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_retry_pulls_a_calendar_turned_off_in_error_and_clears_it() {
+    let rig = Rig::new().await;
+    let open = rig.connected().await;
+    let mine = calendar_source(&open, "Mine");
+    let calendar = open.vault.calendar(with_device_key()).unwrap();
+    let (writer, id) = (calendar.clone(), mine.id.clone());
+    tokio::task::spawn_blocking(move || {
+        writer.provider_source_failed(id.clone(), "offline")?;
+        writer.set_source_selected(id, false)
+    })
+    .await
+    .unwrap()
+    .unwrap();
+    let off = calendar_source(&open, "Mine");
+    assert_eq!(
+        (off.sync_status.as_str(), off.is_selected),
+        ("error", false)
+    );
+
+    rig.sync.retry_source(&open, &mine.id).await.unwrap();
+    let mine = calendar_source(&open, "Mine");
+    assert_eq!(mine.sync_status, "ok");
+    assert_eq!(mine.last_error, None);
+    assert_eq!(mine.sync_cursor.as_deref(), Some("sync-2"));
+    assert!(!mine.is_selected, "a retry leaves the calendar off");
+    assert!(mirrored(&open, &mine, "e1"));
+    assert_eq!(rig.fake.seen(PRIMARY).len(), 1);
+
+    rig.sync.sync_now(&open).await.unwrap();
+    assert_eq!(
+        rig.fake.seen(PRIMARY).len(),
+        1,
+        "a pass still skips a calendar turned off"
+    );
+}
+
+/// A calendar removed before the Retry reads it (`syncGoogleCalendarSourceInner` throws
+/// `Calendar source not found: <id>`): a failure, and nothing is asked of Google.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_retry_of_a_calendar_gone_answers_not_found() {
+    let rig = Rig::new().await;
+    let open = rig.connected().await;
+    let gone = "calendar_source:gone";
+
+    let error = rig.sync.retry_source(&open, gone).await.unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        format!("Calendar source not found: {gone}")
+    );
+    assert!(rig.fake.seen(PRIMARY).is_empty());
+    assert!(rig.changes.lock().unwrap().is_empty());
+}
+
+#[path = "calendar_google_sync/push_hint.rs"]
+mod push_hint;

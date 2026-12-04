@@ -18,7 +18,7 @@ use memry_core::markdown::shared::writing_tools::{WritingFrontmatter, merge_writ
 use memry_core::seams::secure_store::SecureStore;
 
 use super::journal::{Dated, dated_block, set_date};
-use super::place::{Found, Patch, header_tags_of, moves, owed_aliases, patch};
+use super::place::{Found, PARKED, Patch, header_tags_of, moves, owed_aliases, patch};
 use crate::attachments;
 use crate::locks::Locks;
 use crate::sync::attachments::place_after_write;
@@ -162,13 +162,19 @@ impl Pass {
             Ok(mark) => StampMark::At(mark),
             Err(error) => return Outcome::Failed(format!("the body's log mark: {error}")),
         };
+        // A pulled change: settled only once the file took it, so every stop before (and a quit)
+        // leaves the mark to the next pass; every drop is of this read, never of a later pull's.
+        let held = match self.held_mark(note_id) {
+            Ok(held) => held,
+            Err(why) => return Outcome::Failed(why),
+        };
         let row = match lane.files().by_id(note_id) {
             Ok(Some(row)) => row,
             Ok(None) => {
                 let outcome = self.file_unfiled(&mut lane, note_id, (read_at, read_mark), between);
                 // The first file takes the record's place and frontmatter.
                 if matches!(outcome, Outcome::Wrote { .. } | Outcome::Unchanged) {
-                    self.forget_pulled(note_id);
+                    self.forget_pulled(note_id, held.as_ref());
                 }
                 return outcome;
             }
@@ -178,7 +184,7 @@ impl Pass {
         // pulled one. A row not read yet keeps it, as a file changed since its hash does: the
         // pass after the read places the file.
         if row.file_type != FileType::Markdown.as_str() {
-            self.forget_pulled(note_id);
+            self.forget_pulled(note_id, held.as_ref());
             return Outcome::Kept(Keep::NotMarkdown);
         }
         // A large file owing its record's aliases gets its `aliases` key alone (`owed`).
@@ -194,7 +200,7 @@ impl Pass {
         let file = match read_note(&self.root, &row.path) {
             Ok(Some(file)) => file,
             Ok(None) => {
-                self.forget_pulled(note_id);
+                self.forget_pulled(note_id, held.as_ref());
                 return Outcome::Kept(Keep::NoFile);
             }
             Err(error) => return Outcome::Failed(format!("the file could not be read: {error}")),
@@ -204,19 +210,14 @@ impl Pass {
         }
         // A live day's file stands at its date's path (`day_place`, #5786).
         let day_place = self.place_day(&mut lane, &row);
-        // A pulled change: read here, and settled only once the file took it, so every stop
-        // before (and a quit) leaves the mark to the next pass.
-        let mark = match self.pulled_mark(note_id) {
-            Ok(mark) => mark,
-            Err(why) => return Outcome::Failed(why),
-        };
-        let pulled = match mark {
+        // A parked mark ([`PARKED`]) waits for the next pull.
+        let pulled = match held.clone().filter(|mark| mark.failed < PARKED) {
             None => None,
             Some(mark) => match self.vault.note_files().placed(note_id) {
                 Ok(Some(record)) => Some((mark, record)),
                 // No live record to place: a later local pass is never a pulled one.
                 Ok(None) => {
-                    self.forget_pulled(note_id);
+                    self.forget_pulled(note_id, Some(&mark));
                     None
                 }
                 Err(error) => return Outcome::Failed(format!("the pulled record: {error}")),
@@ -244,7 +245,7 @@ impl Pass {
             }
             // A deleted note's mark goes: one that comes back is pulled again.
             if outcome == Outcome::Kept(Keep::NoNote) {
-                self.forget_pulled(note_id);
+                self.forget_pulled(note_id, held.as_ref());
             } else if let Some(mark) = waiting.filter(|_| wrote && !move_again) {
                 self.settle_pulled(note_id, &mark);
             }
@@ -336,13 +337,14 @@ impl Pass {
                 );
             }
         };
-        self.echo.will_write(&path, &hash);
         // Until the pass ends: the row names the old bytes until it is stamped below.
         let _writing = self.own_files.writing(note_id, &hash);
         // A locked note's document takes only another device's edits (the core refuses local
         // ones), so its write-back goes through the lock, and its text becomes the baseline.
-        let written = Locks::new(&self.root, &self.vault).write_through(&path, &output, || {
-            write_note_over_checked(&self.root, &path, &output, &file.hash, between)
+        let written = self.echo.writing(&path, &hash, || {
+            Locks::new(&self.root, &self.vault).write_through(&path, &output, || {
+                write_note_over_checked(&self.root, &path, &output, &file.hash, between)
+            })
         });
         match written {
             // A writer of bytes the run did not write may still be writing the file replaced.

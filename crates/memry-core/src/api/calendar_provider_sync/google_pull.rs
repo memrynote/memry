@@ -36,7 +36,9 @@ impl VaultCalendar {
     }
 
     /// [`Self::google_pull`] for the desktop, which keeps the record of what the token has
-    /// proven: it follows how the calendar was listed.
+    /// proven: it follows how the calendar was listed. A calendar turned off during the pull takes
+    /// nothing, unless it was off before (`selected_before`), as on a Retry.
+    #[allow(clippy::too_many_arguments)]
     pub fn google_pull_listed(
         &self,
         source_id: String,
@@ -44,6 +46,7 @@ impl VaultCalendar {
         events_json: String,
         next_cursor: Option<String>,
         listing: Listing,
+        selected_before: bool,
         zones: CalendarFeedZones,
     ) -> Result<Pulled, StorageError> {
         self.pull(
@@ -51,7 +54,7 @@ impl VaultCalendar {
             calendar_id,
             events_json,
             next_cursor,
-            Some(listing),
+            Some((listing, selected_before)),
             zones,
         )
     }
@@ -63,7 +66,7 @@ impl VaultCalendar {
         calendar_id: String,
         events_json: String,
         next_cursor: Option<String>,
-        listing: Option<Listing>,
+        listing: Option<(Listing, bool)>,
         zones: CalendarFeedZones,
     ) -> Result<Pulled, StorageError> {
         let events: Vec<Value> =
@@ -77,7 +80,7 @@ impl VaultCalendar {
                 .iter()
                 .map(|z| (z.identifier.clone(), z.clone()))
                 .collect();
-            let Some(listing) = listing else {
+            let Some((listing, selected_before)) = listing else {
                 return google::apply_pull(
                     conn,
                     &source_id,
@@ -94,6 +97,7 @@ impl VaultCalendar {
             google_incremental::apply_listing(
                 conn,
                 &source_id,
+                selected_before,
                 &calendar_id,
                 &events,
                 next_cursor.as_deref(),
@@ -109,11 +113,15 @@ impl VaultCalendar {
 
     /// Google refused the source's sync token (`restartAfterRefusedCursor`): the token goes and
     /// the row reads `pending` until the full listing that follows. Whether incremental requests
-    /// are now suspended; `None` for a source disconnected or turned off meanwhile, which is not
-    /// listed again.
-    pub fn google_cursor_refused(&self, source_id: String) -> Result<Option<bool>, StorageError> {
+    /// are now suspended; `None` for a source disconnected, or turned off meanwhile when it was on
+    /// before (`selected_before`), which is not listed again.
+    pub fn google_cursor_refused(
+        &self,
+        source_id: String,
+        selected_before: bool,
+    ) -> Result<Option<bool>, StorageError> {
         self.write(move |conn, device, now| {
-            google_incremental::cursor_refused(conn, &source_id, device, now)
+            google_incremental::cursor_refused(conn, &source_id, selected_before, device, now)
         })
     }
 }

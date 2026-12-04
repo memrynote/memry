@@ -16,6 +16,7 @@ use regex::{Captures, Regex};
 use serde::Serialize;
 
 use crate::markdown::frontmatter::js::{is_js_whitespace, js_trim};
+use crate::markdown::shared::markdown_code::LegacyReading;
 use crate::markdown::shared::markdown_fences::FenceTracker;
 use crate::markdown::shared::mask_word::mask_word;
 
@@ -112,7 +113,20 @@ fn backtick_runs(line: &str) -> Vec<(usize, usize)> {
 /// backticks and closes on the first later run of exactly its length, which a
 /// lookup by length finds in log time, so a line of runs no run closes costs
 /// no scan per opener.
-fn mask_line(line: &str, chars: &mut Vec<String>, masked: MaskedChars) -> String {
+/// `TICKED_FENCE_OPENER` (`^ *`{3,}[^`\n]*``): a backtick fence opener whose
+/// info string holds a backtick. CommonMark opens no fence there, but
+/// BlockNote's block tokenizer reads it as one and trims its language, so
+/// masked blanks would stay in a language no markdown spells back.
+fn is_ticked_fence_opener(line: &str) -> bool {
+    let rest = line.trim_start_matches(' ');
+    let run = rest.bytes().take_while(|b| *b == b'`').count();
+    run >= 4 || (run == 3 && rest[run..].contains('`'))
+}
+
+/// `retries`: the parser retries from each later backtick of a run with no
+/// closer of its length against the shorter run left: ``` ``x ` ``` is a
+/// backtick and the span `` `x ` ``.
+fn mask_line(line: &str, chars: &mut Vec<String>, masked: MaskedChars, retries: bool) -> String {
     let bytes = line.as_bytes();
     let runs = backtick_runs(line);
     let mut by_length: HashMap<usize, Vec<usize>> = HashMap::new();
@@ -140,11 +154,17 @@ fn mask_line(line: &str, chars: &mut Vec<String>, masked: MaskedChars) -> String
             at += 1;
         }
         let run = runs[at].0 + runs[at].1 - i;
-        let closer = by_length.get(&run).and_then(|same| {
-            let next = same.partition_point(|&index| index <= at);
-            same.get(next).copied()
-        });
-        let Some(closer) = closer else {
+        let first_after = |width: usize| {
+            by_length.get(&width).and_then(|same| {
+                let next = same.partition_point(|&index| index <= at);
+                same.get(next).copied()
+            })
+        };
+        let shortest = if retries { 1 } else { run };
+        let found = (shortest..=run)
+            .rev()
+            .find_map(|width| first_after(width).map(|closer| (closer, width)));
+        let Some((closer, width)) = found else {
             out.push_str(&line[i..i + run]);
             i += run;
             continue;
@@ -152,14 +172,21 @@ fn mask_line(line: &str, chars: &mut Vec<String>, masked: MaskedChars) -> String
         let close = runs[closer].0;
         out.push_str(&line[i..i + run]);
         out.push_str(&mask_code_content(&line[i + run..close], chars, masked));
-        out.push_str(&line[close..close + run]);
-        i = close + run;
+        out.push_str(&line[close..close + width]);
+        i = close + width;
     }
     out
 }
 
 /// `maskCellCodeSpans`.
-pub fn mask_cell_code_spans(markdown: &str, pipes: bool) -> MaskedCellCodeSpans {
+/// `legacy.html` reads a span as builds before raw HTML stayed text did: no
+/// retry from a later backtick of a run, and a fence opener's line holds spans
+/// like any other.
+pub fn mask_cell_code_spans(
+    markdown: &str,
+    pipes: bool,
+    legacy: LegacyReading,
+) -> MaskedCellCodeSpans {
     let unchanged = || MaskedCellCodeSpans {
         markdown: markdown.to_owned(),
         chars: Vec::new(),
@@ -172,7 +199,7 @@ pub fn mask_cell_code_spans(markdown: &str, pipes: bool) -> MaskedCellCodeSpans 
     let masked: Vec<String> = markdown
         .split('\n')
         .map(|line| {
-            if fence.consume(line) {
+            if fence.consume(line) || (!legacy.html && is_ticked_fence_opener(line)) {
                 return line.to_owned();
             }
             if !line.contains('|') {
@@ -181,7 +208,7 @@ pub fn mask_cell_code_spans(markdown: &str, pipes: bool) -> MaskedCellCodeSpans 
                     pipes: false,
                     blank_only: true,
                 };
-                return mask_line(line, &mut chars, blank);
+                return mask_line(line, &mut chars, blank, !legacy.html);
             }
             let spaces = !is_unsafe_line(line);
             if spaces || pipes {
@@ -190,7 +217,7 @@ pub fn mask_cell_code_spans(markdown: &str, pipes: bool) -> MaskedCellCodeSpans 
                     pipes,
                     blank_only: false,
                 };
-                mask_line(line, &mut chars, masked)
+                mask_line(line, &mut chars, masked, !legacy.html)
             } else {
                 line.to_owned()
             }

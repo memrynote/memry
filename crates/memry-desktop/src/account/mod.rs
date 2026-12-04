@@ -20,6 +20,7 @@ pub mod otp_clipboard;
 mod recovery;
 mod repair;
 pub mod session_events;
+mod storage;
 pub mod sync_attach;
 mod teardown;
 pub mod vault_directory;
@@ -35,6 +36,7 @@ pub use linking::{LinkPoll, LinkScanned, LinkingQr, VaultChoice, dormant_vault_f
 pub use memry_core::protocol::auth::DeviceFormFactor;
 pub use oauth::{FirstDevice, OAUTH_ATTEMPT_TTL, OAuthEvent, OAuthStarted};
 pub use repair::KeyRepair;
+pub use storage::{StorageBreakdown, StorageCategories};
 pub use teardown::SignedOut;
 
 use std::sync::{Arc, Mutex};
@@ -481,6 +483,14 @@ impl AccountService {
     /// The registered sync device id (`getCurrentDeviceId`), from the config: no keychain read.
     pub fn device_id(&self) -> Option<String> {
         self.sync_fields().1
+    }
+
+    /// This device's name for the Readwise claim (`readCurrentDeviceName`, `readwise/claim.ts:62`):
+    /// Electron's current `sync_devices` row, written at registration with `os.hostname()`
+    /// (`sync/device-registration.ts:217-228`, and `ensureDeviceRowForVault` at :360), the name
+    /// this install registered with. `None` before it registers, as Electron has no row then.
+    pub fn device_name(&self) -> Option<String> {
+        self.device_id().map(|_| self.device.name.clone())
     }
 
     /// What the sync gate reads at each start attempt: signed in, and `sync.recoveryPhraseConfirmed`

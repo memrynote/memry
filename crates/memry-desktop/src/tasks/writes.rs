@@ -5,6 +5,7 @@
 
 use memry_core::api::errors::StorageError;
 use memry_core::api::task_store::NewDesktopTask;
+use memry_core::domain::calendar::LocalDateTime;
 use memry_core::domain::task_activity::ActivityQuery;
 use memry_core::domain::tasks::{Completing, Patch, TaskPatch, TaskUpdate, TaskWrite};
 use serde_json::Value;
@@ -13,7 +14,7 @@ use super::service::{TaskEvent, TaskWritten, TasksService, invalid, refused};
 use super::write_contract::{
     BulkIdsInput, BulkMoveInput, BulkMutation, ConvertToSubtaskInput, TaskAck,
     TaskActivityListInput, TaskActivityPageView, TaskCompleteInput, TaskCompletion,
-    TaskCreateInput, TaskMoveInput, TaskReorderInput,
+    TaskCreateInput, TaskMoveInput, TaskReorderInput, TaskSubtasks,
 };
 
 /// `Task not found`, the refusal of a write on a task no vault holds.
@@ -71,13 +72,24 @@ impl TasksService {
         })
     }
 
-    /// `tasks:delete`: the task and its subtasks, deepest first. A task no vault holds still
-    /// succeeds and is announced, as Electron's `deleteTask` does.
-    pub fn delete(&self, id: &str) -> Result<TaskWritten<TaskAck>, StorageError> {
-        let write = self.store.delete(id.to_owned())?;
+    /// `tasks:delete`: the task and its subtasks deleted deepest first, or its direct subtasks
+    /// promoted (`taskUpdated` each, before the delete's events), in one transaction. A task no
+    /// vault holds still succeeds and is announced, as Electron's `deleteTask` does.
+    pub fn delete(
+        &self,
+        id: &str,
+        subtasks: TaskSubtasks,
+    ) -> Result<TaskWritten<TaskAck>, StorageError> {
+        let write = self.store.delete(id.to_owned(), subtasks.into())?;
+        let mut events: Vec<TaskEvent> = write
+            .changed_ids()
+            .into_iter()
+            .map(TaskEvent::Updated)
+            .collect();
+        events.extend(deleted(&write, &[id.to_owned()]));
         Ok(TaskWritten {
             mutation: TaskAck::ok(),
-            events: deleted(&write, &[id.to_owned()]),
+            events,
         })
     }
 
@@ -92,31 +104,36 @@ impl TasksService {
         {
             return Err(invalid("completedAt must be an ISO datetime"));
         }
-        self.completing(input, false)
+        self.completing(input)
     }
 
     /// The domain's `completeTask` as Electron's importers call it: no `TaskCompleteSchema`
-    /// ISO check, so TickTick's `completedTime` lands as the export wrote it, and a task the
-    /// import filed in a done status is stamped too.
+    /// ISO check, so TickTick's `completedTime` lands as the export wrote it.
     pub fn complete_unchecked(
         &self,
         input: TaskCompleteInput,
     ) -> Result<TaskWritten<TaskCompletion>, StorageError> {
-        self.completing(input, true)
+        self.completing(input)
     }
 
+    /// `completeTask`: a task in a done status without a `completedAt` is stamped (and rolled),
+    /// and a series rolls from `completedAt` (`rollRepeatingSeries(.., completed.completedAt)`).
     fn completing(
         &self,
         input: TaskCompleteInput,
-        stamp_done: bool,
     ) -> Result<TaskWritten<TaskCompletion>, StorageError> {
+        let anchor = input
+            .completed_at
+            .as_deref()
+            .and_then(local_at)
+            .unwrap_or_else(self.now);
         let how = Completing {
             subtasks: false,
             roll: !input.record_only.unwrap_or(false),
             completed_at: input.completed_at,
-            stamp_done,
+            stamp_done: true,
         };
-        let Some(done) = self.store.complete(input.id.clone(), (self.now)(), how)? else {
+        let Some(done) = self.store.complete(input.id.clone(), anchor, how)? else {
             return Ok(TaskWritten::quiet(TaskCompletion {
                 success: false,
                 task: None,
@@ -191,14 +208,23 @@ impl TasksService {
         })
     }
 
-    /// `tasks:reorder`. Lists of different lengths write nothing and answer Electron's
-    /// fallback key. It sends no renderer event, as Electron's `taskReordered` sends none.
+    /// `tasks:reorder`: a `taskReordered` for each id, as `reorderTasks` publishes them. Lists
+    /// of different lengths write nothing and answer Electron's fallback key.
     pub fn reorder(&self, input: TaskReorderInput) -> Result<TaskWritten<TaskAck>, StorageError> {
         if input.task_ids.len() != input.positions.len() {
             return Ok(TaskWritten::quiet(TaskAck::refused(REORDER_FAILED)));
         }
+        let events = input
+            .task_ids
+            .iter()
+            .cloned()
+            .map(TaskEvent::Reordered)
+            .collect();
         self.store.reorder(input.task_ids, input.positions)?;
-        Ok(TaskWritten::quiet(TaskAck::ok()))
+        Ok(TaskWritten {
+            mutation: TaskAck::ok(),
+            events,
+        })
     }
 
     /// `tasks:duplicate`: "Copy of" the task, then a copy of each direct subtask under it.
@@ -407,6 +433,16 @@ pub(super) fn deleted(write: &TaskWrite, asked: &[String]) -> Vec<TaskEvent> {
         }
     }
     events
+}
+
+/// `new Date(instant)` on the device's clock: the local wall-clock time the instant was.
+fn local_at(instant: &str) -> Option<LocalDateTime> {
+    let at = chrono::DateTime::parse_from_rfc3339(instant)
+        .ok()?
+        .with_timezone(&chrono::Local);
+    Some(LocalDateTime::from_ms(
+        at.naive_local().and_utc().timestamp_millis(),
+    ))
 }
 
 /// `z.iso.datetime()`: an RFC 3339 instant in UTC (`Z`).

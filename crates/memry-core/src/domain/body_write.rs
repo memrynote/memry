@@ -27,7 +27,7 @@ use crate::api::errors::StorageError;
 use crate::crdt::body_edit::{self, BlockEdit};
 use crate::crdt::errors::CrdtError;
 use crate::crdt::registry::UpdateSink;
-use crate::crdt::{epoch, markdown_seed, resident, update_log};
+use crate::crdt::{epoch, inline_tokens, markdown_seed, resident, update_log};
 use crate::domain::notes::ITEM_TYPE;
 #[cfg(feature = "markdown")]
 use crate::domain::notes::journal_day::body_owner;
@@ -85,6 +85,22 @@ pub(crate) fn author(
     author_with(conn, doc_id, device_id, |document| {
         body_edit::apply(document, edit)
     })
+}
+
+/// Reads one block's subtree snapshot from `doc_id`'s durable log, authoring
+/// nothing. Liveness is the caller's to check.
+pub fn snapshot_block(
+    conn: &Connection,
+    doc_id: &str,
+    block_id: &str,
+    device_id: &str,
+) -> Result<String, CrdtError> {
+    let sink: UpdateSink = Arc::new(|_, _| {});
+    let document = crate::crdt::DocumentRegistry::new(device_id, sink).get_or_open(doc_id)?;
+    for blob in update_log::load_plan(conn, doc_id)?.blobs() {
+        document.apply_durable_update(blob)?;
+    }
+    body_edit::snapshot_block(&document, block_id)
 }
 
 /// Appends a block snapshot ([`body_edit::snapshot_block`]) to the end of a
@@ -188,6 +204,29 @@ pub fn stamp_anchor(
     }
     tx.commit().map_err(storage_failed)?;
     Ok(Some(outcome))
+}
+
+/// Makes the `((date:…))` and `((mention:…))` tokens `doc_id`'s body holds as
+/// text their nodes ([`inline_tokens::promote_in`]), as desktop's editor does
+/// when it opens a body an older build seeded, in one update stored and
+/// queued as `item_type`. Liveness is the caller's to check.
+///
+/// - Returns: whether anything changed. A body with no token to promote
+///   authors no update and stores nothing, so opening a note never rewrites
+///   it.
+pub fn promote_mention_tokens(
+    conn: &Connection,
+    item_type: &str,
+    doc_id: &str,
+    device_id: &str,
+    now_ms: i64,
+) -> Result<bool, CrdtError> {
+    let written = write_body(conn, item_type, doc_id, device_id, now_ms, |document| {
+        document.write(|txn| {
+            inline_tokens::promote_in(txn);
+        })
+    })?;
+    Ok(written.is_some())
 }
 
 /// Authors the update that appends `snapshots`, in order, to `doc_id`'s

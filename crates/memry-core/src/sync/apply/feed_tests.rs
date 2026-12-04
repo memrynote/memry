@@ -183,41 +183,45 @@ fn a_losing_note_tombstone_revives_the_note_and_an_identical_skip_asks_for_files
 }
 
 /// Electron's `note-handler.ts:637-644`: a created non-markdown note asks for
-/// its own file, once; an update of it does not.
+/// its own file. An update asks again, for the attachment it names now: a
+/// peer's replacement (`note-handler.ts:311,413-414`, #5592). Whether the file
+/// is already here is the runner's call.
 #[test]
-fn a_created_non_markdown_note_asks_for_its_own_file() {
+fn a_non_markdown_note_asks_for_its_own_file_on_create_and_update() {
     let dir = temp_dir("feed-own-file");
     let db = open_data(&dir.path().join("data.db")).expect("open data.db");
-    let pdf = |clock: Value| {
+    let pdf = |attachment_id: &str, clock: Value| {
         json!({
             "title": "Scan", "fileType": "pdf", "mimeType": "application/pdf",
-            "attachmentId": "att-own", "folderPath": "Notes",
+            "attachmentId": attachment_id, "folderPath": "Notes",
             "clock": clock, "createdAt": ISO, "modifiedAt": ISO,
         })
+    };
+    let own = |attachment_id: &str| AttachmentDownload {
+        owner_id: "note00000003".to_owned(),
+        attachment_id: attachment_id.to_owned(),
+        hint: "note".to_owned(),
+        own_file: true,
     };
     db.call_blocking(move |conn| {
         let created = page(
             conn,
-            vec![record("note", "note00000003", pdf(json!({"peer": 1})))],
+            vec![record(
+                "note",
+                "note00000003",
+                pdf("att-own", json!({"peer": 1})),
+            )],
         );
-        assert_eq!(
-            created.feed.downloads,
-            [AttachmentDownload {
-                owner_id: "note00000003".to_owned(),
-                attachment_id: "att-own".to_owned(),
-                hint: "note".to_owned(),
-                own_file: true,
-            }]
-        );
-        let updated = page(
+        assert_eq!(created.feed.downloads, [own("att-own")]);
+        let replaced = page(
             conn,
-            vec![record("note", "note00000003", pdf(json!({"peer": 2})))],
+            vec![record(
+                "note",
+                "note00000003",
+                pdf("att-new", json!({"peer": 2})),
+            )],
         );
-        assert!(
-            updated.feed.downloads.is_empty(),
-            "{:?}",
-            updated.feed.downloads
-        );
+        assert_eq!(replaced.feed.downloads, [own("att-new")]);
         Ok(())
     })
     .expect("the pages");

@@ -6,7 +6,9 @@ use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
-use memry_core::domain::file_text::{FileTextJobStatus, TextSource};
+use memry_core::domain::file_text::{
+    FileTextJobStatus, FileTextOwner, MAX_PART_TEXT_BYTES, TextSource,
+};
 use memry_desktop::services::file_text::{PdfPages, PdfReader};
 
 use crate::file_text_env::{Ft, ft_with, ft_without_ocr, own};
@@ -132,6 +134,40 @@ fn three_unreadable_pages_in_a_row_fail_the_job_and_stop_the_read() {
     assert_eq!(f.pdf.opens.load(Ordering::SeqCst), 4);
 }
 
+/// A page over the core's part limit used to fail `save_part` on every pass, so its job stayed
+/// pending and the jobs after it never ran (REVIEW-6192).
+#[test]
+fn a_page_over_the_part_limit_is_unreadable_and_the_next_job_still_runs() {
+    let f = ft(&[("big.pdf", b"%PDF big"), ("small.pdf", b"%PDF small")]);
+    let huge = "a".repeat(MAX_PART_TEXT_BYTES + 1);
+    let mut files = f.pdf.pages.lock().unwrap();
+    files.insert(
+        "big.pdf".into(),
+        pages(&[Ok(&huge), Ok("after the big page")]),
+    );
+    files.insert("small.pdf".into(), pages(&[Ok("Quittung klein")]));
+    drop(files);
+    f.scanned();
+    let (big, small) = (f.id_of("big.pdf"), f.id_of("small.pdf"));
+    assert_eq!(f.settled_job(&own(&small)).status, FileTextJobStatus::Done);
+    assert_eq!(f.found("Quittung"), [small]);
+    let job = f.settled_job(&own(&big));
+    assert_eq!(
+        (job.status, job.page_count),
+        (FileTextJobStatus::Done, Some(2))
+    );
+    assert_eq!(f.text(&big), "after the big page");
+    let big_reads = f
+        .pdf
+        .reads
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|(name, _)| name == "big.pdf")
+        .count();
+    assert_eq!(big_reads, 2);
+}
+
 #[test]
 fn an_image_without_ocr_fails_and_the_day_old_retry_reads_it_again() {
     let f = ft(&[("scan.png", b"png bytes")]);
@@ -139,7 +175,7 @@ fn an_image_without_ocr_fails_and_the_day_old_retry_reads_it_again() {
     let of = own(&f.id_of("scan.png"));
     let job = f.settled_job(&of);
     assert_eq!(job.status, FileTextJobStatus::Failed);
-    assert_eq!(f.text(&of.note_id), "");
+    assert_eq!(f.text(of.owner.id()), "");
 
     *f.ocr.lock().unwrap() = Some("Kassenbon  Total".into());
     f.scanned();
@@ -149,8 +185,8 @@ fn an_image_without_ocr_fails_and_the_day_old_retry_reads_it_again() {
     f.scanned();
     let job = f.settled_job(&of);
     assert_eq!(job.status, FileTextJobStatus::Done);
-    assert_eq!(f.text(&of.note_id), "Kassenbon Total");
-    assert_eq!(f.found("Kassenbon"), [of.note_id]);
+    assert_eq!(f.text(of.owner.id()), "Kassenbon Total");
+    assert_eq!(f.found("Kassenbon"), [of.owner.id().to_owned()]);
 }
 
 #[test]
@@ -165,7 +201,7 @@ fn a_language_change_reads_only_the_ocr_pages_again() {
     f.scanned();
     let of = own(&f.id_of("mixed.pdf"));
     assert_eq!(f.settled_job(&of).ocr_languages.as_deref(), Some("eng"));
-    assert_eq!(f.text(&of.note_id), "Layer text\n\nscanned one");
+    assert_eq!(f.text(of.owner.id()), "Layer text\n\nscanned one");
 
     *f.ocr.lock().unwrap() = Some("gescannt zwei".into());
     f.languages.lock().unwrap().push("deu".into());
@@ -175,7 +211,7 @@ fn a_language_change_reads_only_the_ocr_pages_again() {
         f.job(&of)
             .is_some_and(|job| job.ocr_languages.as_deref() == Some("eng+deu"))
     });
-    assert_eq!(f.text(&of.note_id), "Layer text\n\ngescannt zwei");
+    assert_eq!(f.text(of.owner.id()), "Layer text\n\ngescannt zwei");
     assert_eq!(*f.pdf.reads.lock().unwrap(), [("mixed.pdf".to_owned(), 2)]);
 }
 
@@ -185,11 +221,17 @@ fn a_job_whose_note_is_gone_is_dropped() {
     let open = f.e.session.current().unwrap();
     let ghost = own("ghost");
     open.search
-        .reset_file_text(ghost.clone(), "1:1".into(), "1.0.0".into())
+        .reset_file_text(
+            ghost.owner.clone(),
+            ghost.source.clone(),
+            "1:1".into(),
+            "1.0.0".into(),
+        )
         .unwrap();
     open.search
-        .save_extracted_part(
-            ghost.clone(),
+        .save_extracted_text_part(
+            ghost.owner.clone(),
+            ghost.source.clone(),
             1,
             memry_core::domain::file_text::ExtractedTextMethod::PdfText,
             "old".into(),
@@ -214,10 +256,7 @@ fn an_attachment_the_note_drops_leaves_search() {
     .unwrap();
     let link = format!("# Note\n\n![page](attachments/{id}/page.html)\n");
     f.write_note("n.md", &link);
-    let of = TextSource {
-        note_id: id.clone(),
-        source: "page.html".into(),
-    };
+    let of = TextSource::new(FileTextOwner::note(id.clone()), "page.html");
     assert_eq!(f.settled_job(&of).status, FileTextJobStatus::Done);
     f.until("the attachment text in search", |f| {
         f.found("Zebra") == [id.clone()]
@@ -244,10 +283,7 @@ fn html_over_the_cap_is_never_parsed_nor_retried() {
         "n.md",
         &format!("# Note\n\n![big](attachments/{id}/big.html)\n"),
     );
-    let of = TextSource {
-        note_id: id,
-        source: "big.html".into(),
-    };
+    let of = TextSource::new(FileTextOwner::note(id), "big.html");
     let job = f.settled_job(&of);
     assert_eq!(job.status, FileTextJobStatus::Failed);
     assert_eq!(
@@ -273,10 +309,7 @@ fn html_past_a_cap_is_parsed_once_and_its_job_keeps_the_reason() {
         "n.md",
         &format!("# Note\n\n![deep](attachments/{id}/deep.html)\n"),
     );
-    let job = f.settled_job(&TextSource {
-        note_id: id,
-        source: "deep.html".into(),
-    });
+    let job = f.settled_job(&TextSource::new(FileTextOwner::note(id), "deep.html"));
     assert_eq!(job.status, FileTextJobStatus::Failed);
     assert_eq!(
         job.error.as_deref(),
@@ -305,10 +338,7 @@ fn an_attachment_linked_outside_the_vault_fails_its_job() {
         "n.md",
         &format!("# Note\n\n![x](attachments/{id}/leak.pdf)\n"),
     );
-    let of = TextSource {
-        note_id: id.clone(),
-        source: "leak.pdf".into(),
-    };
+    let of = TextSource::new(FileTextOwner::note(id.clone()), "leak.pdf");
     let job = f.settled_job(&of);
     assert_eq!(job.status, FileTextJobStatus::Failed);
     assert_eq!(job.signature, "outside-vault");
@@ -377,7 +407,7 @@ fn blank_pages_without_ocr_do_not_stop_the_read() {
         (job.status, job.error.as_deref()),
         (FileTextJobStatus::Failed, Some("OCR unavailable"))
     );
-    assert_eq!(f.found("Zebra"), std::slice::from_ref(&of.note_id));
+    assert_eq!(f.found("Zebra"), [of.owner.id().to_owned()]);
     assert_eq!(f.pdf.renders.load(Ordering::SeqCst), 0, "nothing rendered");
     assert_eq!(f.pdf.opens.load(Ordering::SeqCst), 1);
 }
@@ -390,20 +420,29 @@ fn a_rescan_drops_the_finished_jobs_of_a_gone_note() {
     let open = f.e.session.current().unwrap();
     let ghost = own("ghost");
     open.search
-        .reset_file_text(ghost.clone(), "1:1".into(), "1.0.0".into())
+        .reset_file_text(
+            ghost.owner.clone(),
+            ghost.source.clone(),
+            "1:1".into(),
+            "1.0.0".into(),
+        )
         .unwrap();
     open.search
-        .save_extracted_part(
-            ghost.clone(),
+        .save_extracted_text_part(
+            ghost.owner.clone(),
+            ghost.source.clone(),
             1,
             memry_core::domain::file_text::ExtractedTextMethod::PdfText,
             "old".into(),
         )
         .unwrap();
     open.search
-        .finish_file_text(
-            ghost.clone(),
-            memry_core::domain::file_text::JobOutcome::Done,
+        .finish_file_text_job(
+            ghost.owner.clone(),
+            ghost.source.clone(),
+            memry_core::domain::file_text::FileTextJobStatus::Done,
+            None,
+            None,
             Some("eng".into()),
         )
         .unwrap();
@@ -423,7 +462,7 @@ fn an_image_without_ocr_is_not_read_and_fails_for_the_retry() {
         (job.status, job.error.as_deref(), job.page_count),
         (FileTextJobStatus::Failed, Some("OCR unavailable"), Some(1))
     );
-    assert_eq!(f.text(&of.note_id), "");
+    assert_eq!(f.text(of.owner.id()), "");
 }
 
 /// A stop that lands while a failed page's document is opened again: that open started a new

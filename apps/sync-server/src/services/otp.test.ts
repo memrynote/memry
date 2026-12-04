@@ -25,7 +25,10 @@ import {
   constantTimeCompare,
   storeOtp,
   verifyOtp,
-  checkEmailRateLimit
+  checkEmailRateLimit,
+  hasStagingTestOtp,
+  isStagingTestOtpEmail,
+  matchesStagingTestOtp
 } from './otp'
 
 const TEST_HMAC_KEY = 'test-hmac-secret-key'
@@ -546,5 +549,66 @@ describe('checkEmailRateLimit', () => {
 
     // #then
     expect(db.batch).toHaveBeenCalledWith([upsertStmt, selectStmt])
+  })
+})
+
+// ============================================================================
+// Tests: staging test OTP
+// ============================================================================
+
+describe('staging test OTP', () => {
+  const stagingEnv = {
+    ENVIRONMENT: 'staging',
+    STAGING_TEST_OTP_EMAIL: 'kaan@memrynote.com',
+    STAGING_TEST_OTP_CODE: '482910'
+  }
+
+  it('matches the configured email (case-insensitive) and 6-digit code in staging and development', async () => {
+    for (const envName of ['staging', 'development']) {
+      const env = { ...stagingEnv, ENVIRONMENT: envName }
+      expect(hasStagingTestOtp(env)).toBe(true)
+      expect(isStagingTestOtpEmail(env, '  Kaan@MemryNote.com ')).toBe(true)
+      await expect(matchesStagingTestOtp(env, 'KAAN@memrynote.com', '482910')).resolves.toBe(true)
+    }
+  })
+
+  it('never enables or matches in production even when both secrets are present', async () => {
+    const prodEnv = { ...stagingEnv, ENVIRONMENT: 'production' }
+
+    expect(hasStagingTestOtp(prodEnv)).toBe(false)
+    expect(isStagingTestOtpEmail(prodEnv, 'kaan@memrynote.com')).toBe(false)
+    await expect(matchesStagingTestOtp(prodEnv, 'kaan@memrynote.com', '482910')).resolves.toBe(
+      false
+    )
+  })
+
+  it('rejects wrong codes, other emails, and invalid or missing secrets', async () => {
+    await expect(matchesStagingTestOtp(stagingEnv, 'kaan@memrynote.com', '000000')).resolves.toBe(
+      false
+    )
+    await expect(matchesStagingTestOtp(stagingEnv, 'other@memrynote.com', '482910')).resolves.toBe(
+      false
+    )
+    expect(isStagingTestOtpEmail(stagingEnv, 'other@memrynote.com')).toBe(false)
+
+    for (const badEnv of [
+      { ENVIRONMENT: 'staging', STAGING_TEST_OTP_EMAIL: 'kaan@memrynote.com' },
+      { ENVIRONMENT: 'staging', STAGING_TEST_OTP_CODE: '482910' },
+      {
+        ENVIRONMENT: 'staging',
+        STAGING_TEST_OTP_EMAIL: 'kaan@memrynote.com',
+        STAGING_TEST_OTP_CODE: '12345'
+      },
+      {
+        ENVIRONMENT: 'staging',
+        STAGING_TEST_OTP_EMAIL: 'kaan@memrynote.com',
+        STAGING_TEST_OTP_CODE: 'abcdef'
+      }
+    ]) {
+      expect(hasStagingTestOtp(badEnv)).toBe(false)
+      await expect(matchesStagingTestOtp(badEnv, 'kaan@memrynote.com', '482910')).resolves.toBe(
+        false
+      )
+    }
   })
 })

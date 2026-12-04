@@ -53,7 +53,7 @@ use crate::api::search::{Search, SharedPass};
 use crate::api::search_recents::SearchRecents;
 use crate::api::semantic::SemanticSearch;
 use crate::api::sync::VaultSync;
-use crate::api::task_store::TaskStore;
+use crate::api::task_store::StatusFollow;
 use crate::api::tasks::Tasks;
 use crate::crypto::agent_envelope::AtRestKey;
 use crate::domain::agent_records;
@@ -85,6 +85,8 @@ pub struct Vault {
     excluded: crate::api::excluded_paths::ExcludedPaths,
     /// The vault key the agent stores seal under, once a shell installs it.
     at_rest_key: AtRestKey,
+    /// The shell's follower of the notes a task write reaches ([`Vault::follow_task_status`]).
+    task_status: StatusFollow,
 }
 
 // The desktop tag hub's accessors (Step 13j), kept apart for the line ceiling.
@@ -95,6 +97,10 @@ mod sync_driver;
 mod sticky;
 // The desktop's and the command line's `Search` opens, kept apart for the line ceiling.
 mod desktop_search;
+// The local writers under a `LocalDevice`, for the command line (#3552).
+mod local_device;
+// The desktop task store and the follower of the notes its writes reach (#6727).
+mod task_status;
 
 impl Vault {
     /// [`Vault::open`] with explicit [`OpenOptions`], for desktop. Not on the FFI surface.
@@ -117,13 +123,8 @@ impl Vault {
             #[cfg(feature = "markdown")]
             excluded: Default::default(),
             at_rest_key: AtRestKey::default(),
+            task_status: StatusFollow::default(),
         })
-    }
-
-    /// The desktop task surface ([`TaskStore`]). Not on the FFI
-    /// surface; needs the keychain as [`Vault::tasks`] does.
-    pub fn task_store(&self, store: &Arc<dyn SecureStore>) -> Result<TaskStore, AuthError> {
-        TaskStore::over(self.db.clone(), store)
     }
 
     /// [`Vault::sync`] under another declaration (chapter 13 §13.1): desktop
@@ -249,7 +250,11 @@ impl Vault {
         &self,
         store: Arc<dyn SecureStore>,
     ) -> Result<crate::api::external_feed::ExternalFeed, AuthError> {
-        crate::api::external_feed::ExternalFeed::over(self.db.clone(), &store)
+        crate::api::external_feed::ExternalFeed::over(
+            self.db.clone(),
+            &store,
+            self.task_status.clone(),
+        )
     }
 
     /// The documents editor windows type into (desktop Step 14): one host per open vault,
@@ -454,6 +459,7 @@ impl Vault {
             #[cfg(feature = "markdown")]
             excluded: Default::default(),
             at_rest_key: AtRestKey::default(),
+            task_status: StatusFollow::default(),
         })
     }
 

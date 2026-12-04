@@ -70,6 +70,7 @@ mod results;
 mod similarity;
 #[cfg(feature = "markdown")]
 mod tags;
+mod tasks;
 #[cfg(feature = "vec")]
 mod voice_embeddings;
 
@@ -118,12 +119,12 @@ pub enum BacklinkOrder {
 /// The search surface over one opened vault.
 #[derive(uniffi::Object)]
 pub struct Search {
-    data: Db,
-    index: Db,
+    pub(crate) data: Db,
+    pub(crate) index: Db,
     /// The vault's reindex pass, shared by its `Search`es: they step one pass
     /// and never run two at once (#5842).
     pass: SharedPass,
-    directory: PathBuf,
+    pub(crate) directory: PathBuf,
     /// `None` searches FTS alone.
     semantic: Option<Arc<SemanticSearch>>,
 }
@@ -575,7 +576,7 @@ fn summary(done: search::Reindexed) -> ReindexSummary {
 pub(crate) type SharedPass = Arc<Mutex<Option<search::ReindexPass>>>;
 
 /// Wall clock, in epoch milliseconds (data-model §A.6).
-fn now_ms() -> i64 {
+pub(crate) fn now_ms() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|elapsed| elapsed.as_millis() as i64)

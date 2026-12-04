@@ -25,6 +25,12 @@ pub enum NotesError {
     /// written.
     #[error("another program is writing this vault's notes; try again in a moment")]
     Busy,
+    /// The command line's lane could not lock the vault's rows (a volume without file locks):
+    /// nothing was written, since the app beside it could not see the write.
+    #[error(
+        "this vault is on a drive that cannot lock files, so its notes cannot be written here; edit this vault's notes in MemryNote"
+    )]
+    Unlockable,
     #[error("note not found: {0}")]
     NotFound(String),
     /// The note's file, or a folder on its path, resolves outside the vault.
@@ -73,6 +79,10 @@ pub enum NotesError {
     /// would lose part of it. Nothing was written.
     #[error("the day's text cannot be written to its file yet: {0}")]
     DayTextUnwritable(String),
+    /// An append to a day found an editor's typing still being written to the day's file
+    /// (`NotesService::append_to_day`). Nothing was written; a retry a moment later lands.
+    #[error("the day's typing is still being saved; try again in a moment")]
+    DayBusy,
     #[error(transparent)]
     Storage(#[from] StorageError),
     #[error(transparent)]
@@ -118,6 +128,11 @@ pub enum NotesError {
     /// manager moved it first (#2531).
     #[error("the folder is not there anymore")]
     FolderNotFound,
+    /// The folder to delete is one folder on disk with another spelling the rows file notes
+    /// under (a case twin's folder, Electron's `errors:folder.deleteCaseTwins`): deleting it
+    /// would delete those notes' files too.
+    #[error("the folder is one folder on disk with another spelling of its name")]
+    FolderCaseTwins,
     /// The journal folder is, or is inside, the folder to delete.
     #[error("the folder holds the journal folder")]
     FolderHoldsJournal,
@@ -211,6 +226,9 @@ fn kept_message(kept: &Kept) -> &'static str {
             "the note holds content its markdown file cannot, so the edit was not made"
         }
         Kept::NotMarkdown => "only a markdown note can be edited",
+        Kept::AppWriting => {
+            "MemryNote has not finished writing this note; open MemryNote, then run this command again"
+        }
         // Electron's `VAULT_LOCKED_NOTE_MESSAGE`, as `CrdtError::Locked` says it.
         Kept::Locked => Refused::Note.message(),
         Kept::Excluded => Refused::Excluded.message(),
@@ -225,6 +243,7 @@ impl From<RowError> for NotesError {
             RowError::Collision(_) => Self::NameConflict,
             RowError::Storage(error) => Self::Storage(error),
             RowError::Busy => Self::Busy,
+            RowError::Unlockable => Self::Unlockable,
         }
     }
 }
@@ -313,6 +332,7 @@ impl CoreError for NotesError {
         match self {
             Self::Closed => (FailureKind::Invalid, "no_vault_open"),
             Self::Busy => (FailureKind::Storage, "vault_busy"),
+            Self::Unlockable => (FailureKind::Storage, "vault_unlockable"),
             Self::NotFound(_) => (FailureKind::NotFound, "note_not_found"),
             Self::NameConflict | Self::File(NoteFileError::AlreadyExists) => {
                 (FailureKind::Invalid, "name_conflict")
@@ -334,6 +354,7 @@ impl CoreError for NotesError {
             Self::FolderKeptUnwritable(_) => (FailureKind::Invalid, "folder_kept_unwritable"),
             Self::TooLarge(_) => (FailureKind::Invalid, "journal_day_too_large"),
             Self::DayTextUnwritable(_) => (FailureKind::Invalid, "journal_day_unwritable"),
+            Self::DayBusy => (FailureKind::Storage, "journal_day_busy"),
             Self::Crdt(error) => error.kind_and_code(),
             Self::Auth(error) => error.kind_and_code(),
             Self::File(_) => (FailureKind::Storage, "note_file_failed"),
@@ -350,6 +371,7 @@ impl CoreError for NotesError {
                 (FailureKind::PropertyWrite, "note_edit_kept")
             }
             Self::EditKept(Kept::BodyNotPulled) => (FailureKind::Invalid, "note_body_not_pulled"),
+            Self::EditKept(Kept::AppWriting) => (FailureKind::Invalid, "note_needs_app"),
             Self::EditKept(Kept::Locked) | Self::Locked(Refused::Note) => {
                 (FailureKind::Locked, "note_locked")
             }
@@ -378,6 +400,7 @@ impl CoreError for NotesError {
             }
             Self::Storage(error) => error.kind_and_code(),
             Self::FolderNotFound => (FailureKind::NotFound, "folder_not_found"),
+            Self::FolderCaseTwins => (FailureKind::Invalid, "folder_case_twins"),
             Self::FolderHoldsJournal => (FailureKind::Invalid, "folder_holds_journal"),
             Self::SettingsUnreadable(_) => (FailureKind::Invalid, "vault_settings_unreadable"),
             Self::FolderInJournal => (FailureKind::Invalid, "folder_in_journal"),
@@ -440,6 +463,7 @@ mod tests {
             Kept::NotMarkdown,
             Kept::NoFile,
             Kept::NotRead,
+            Kept::AppWriting,
             Kept::FileChanged,
             Kept::FrontmatterUnreadable,
             Kept::FrontmatterBroken,

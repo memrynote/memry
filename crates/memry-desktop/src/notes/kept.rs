@@ -86,10 +86,8 @@ pub fn delete(
     note_id: &str,
     permanent: bool,
 ) -> Result<(), NotesError> {
+    // `NotesService::delete` takes a day's id to the day's delete.
     let deleted = match notes.recorded(open, note_id)? {
-        Some(Recorded {
-            date: Some(date), ..
-        }) => notes.delete_day(open, &date, permanent).map(drop),
         Some(_) => notes.delete(open, note_id, permanent),
         None => Err(NotesError::NotFound(note_id.to_owned())),
     };
@@ -178,9 +176,10 @@ impl NotesService {
         // The watcher skips this write's echo, so no read of it records the class.
         record_large_file(lane.files(), note_id, large_file_class(&output).is_some());
         // The tags the new file says: what an outside edit of it is read against (#3825).
-        let seen = open
-            .vault
-            .notes_writer(self.store.clone())
+        let seen = self
+            .tier
+            .device()
+            .notes_writer(&open.vault)
             .map_err(|error| error.to_string())
             .and_then(|writer| {
                 writer
@@ -291,12 +290,8 @@ impl NotesService {
         output: &str,
         between: &mut dyn FnMut(),
     ) -> Result<(), NotesError> {
-        let echo = self.tier.echo();
-        echo.will_write(at, &content_hash(output));
-        write_new_text_checked(root, at, output, between).map_err(|error| {
-            echo.cancel_write(at);
-            error.into()
-        })
+        let write = || write_new_text_checked(root, at, output, between);
+        (self.tier.echo().writing(at, &content_hash(output), write)).map_err(NotesError::from)
     }
 
     /// The file text of the kept note `row` from its document, and the tags it says.
@@ -305,7 +300,7 @@ impl NotesService {
         let recorded = self
             .recorded(open, note_id)?
             .ok_or_else(|| NotesError::NotFound(note_id.to_owned()))?;
-        let settings = open.vault.app_settings(self.store.clone()).ok();
+        let settings = self.tier.device().app_settings(&open.vault).ok();
         // No file is there, so no author's spelling is restored, no embed of it resolved and
         // no mark mapped against it, as a day's held body is written (`journal::write`).
         let embeds = Resolved::of_markdown(&open.path, &open.vault.note_files(), "", &row.path);
@@ -382,7 +377,7 @@ impl NotesService {
         else {
             return Ok(None);
         };
-        let journal = open.vault.journal(self.store.clone())?;
+        let journal = self.tier.device().journal(&open.vault)?;
         let Some(day) = journal
             .day(date.to_owned())?
             .filter(|day| day.id == note_id)

@@ -209,7 +209,11 @@
     "daysOverdue": "{count, plural, one {# giorno di ritardo} many {# giorni di ritardo} other {# giorni di ritardo}}",
     "daysLate": "{count, plural, one {#g di ritardo} many {#g di ritardo} other {#g di ritardo}}",
     "inDays": "{count, plural, one {tra # giorno} other {tra # giorni}}",
-    "inWeeks": "{count, plural, one {tra # settimana} other {tra # settimane}}"
+    "inWeeks": "{count, plural, one {tra # settimana} other {tra # settimane}}",
+    "now": "ora",
+    "minutesShort": "{count} min",
+    "hoursShort": "{count} h",
+    "daysShort": "{count} g"
   },
   "recurrence": {
     "everyNDays": "{count, plural, one {Ogni giorno} other {Ogni # giorni}}",
@@ -923,6 +927,7 @@
         "openFolderDesc": "Usa una cartella di file Markdown che hai già.",
         "openFromSync": "Apri da Memrynote Sync",
         "openFromSyncDesc": "Accedi e scarica un vault dal tuo account.",
+        "moveVaultNow": "Trasferisci ora questa cassaforte",
         "back": "Indietro",
         "createTitle": "Crea un nuovo vault",
         "createSubtitle": "Un vault è una cartella di file Markdown. Puoi spostarlo in seguito.",
@@ -1698,7 +1703,11 @@
     "movesWaitHint": "Memry si è chiuso mentre spostava o rinominava queste note, e non è riuscito a finire. Non possono essere spostate né rinominate finché non lo fa. Memry riproverà alla prossima apertura di questa cassaforte.",
     "journalDaysRenamed": "Alcune voci del diario non hanno più una data come nome",
     "journalDaysRenamedHint": "Queste voci del diario sono state rinominate fuori da Memry mentre la loro cartella attendeva l'impostazione della cartella del diario, quindi i loro nomi non sono più date. Restano voci del diario finché non ripristini i loro nomi. Convertirne una in nota elimina la sua voce del diario su tutti i tuoi dispositivi e ne conserva il testo come nota. I suoi tag non vengono conservati.",
-    "turnIntoNotes": "Converti in note"
+    "turnIntoNotes": "Converti in note",
+    "electronNotImported": "Le tue note della precedente app MemryNote non sono ancora qui",
+    "electronNotImportedHint": "Questa cartella contiene dati della precedente app MemryNote che Memry non ha trasferito, quindi i suoi file non sono ancora note. Reimportala per recuperare le tue note. I tuoi file restano invariati.",
+    "electronReimport": "Reimporta da questa cartella",
+    "electronReimported": "Note reimportate da questa cartella"
   },
   "iosBeta": {
     "badge": "Novità · TestFlight",

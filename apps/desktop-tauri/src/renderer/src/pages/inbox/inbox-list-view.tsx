@@ -44,6 +44,7 @@ import { useInboxKeyboard } from '@/hooks/use-inbox-keyboard'
 import type { FilingTarget, ImageFilingMode } from '@memry/domain-inbox'
 import { toast } from 'sonner'
 import { createLogger } from '@/lib/logger'
+import { isHour12 } from '@/lib/time-format'
 import { openLink } from '@/lib/external-link-guard'
 
 const log = createLogger('Page:InboxListView')
@@ -110,6 +111,7 @@ export function InboxListView({
   useTabScrollRestore({ getScrollElement, key: INBOX_SCROLL_KEYS.list })
   const [isBulkFilePanelOpen, setIsBulkFilePanelOpen] = useState(false)
   const [isBulkTagPopoverOpen, setIsBulkTagPopoverOpen] = useState(false)
+  const [isBulkSnoozeOpen, setIsBulkSnoozeOpen] = useState(false)
   const [isArchiveDialogOpen, setIsArchiveDialogOpen] = useState(false)
   const [focusedItemIdState, setFocusedItemIdState] = useState<string | null>(null)
   const emptyStateDelayRef = useRef<number | null>(null)
@@ -118,6 +120,9 @@ export function InboxListView({
 
   const isInBulkMode = selectedItemIds.size > 0
   const selectedCount = selectedItemIds.size
+  // The snooze menu lives in the bulk bar, which unmounts without reporting a
+  // close when the selection empties; a stale flag would block every inbox key.
+  if (!isInBulkMode && isBulkSnoozeOpen) setIsBulkSnoozeOpen(false)
 
   // Filtered items
   const items = useMemo(() => {
@@ -280,12 +285,16 @@ export function InboxListView({
   useInboxKeyboard({
     enabled: true,
     isDetailPanelOpen,
-    isBulkFilePanelOpen,
+    isBulkOverlayOpen:
+      isBulkFilePanelOpen || isBulkTagPopoverOpen || isBulkSnoozeOpen || isArchiveDialogOpen,
     isInBulkMode,
     focusedItemId,
     items,
     onRefresh: () => refetch(),
     onArchiveFocusedItem: (itemId, nextItemId) => void archiveWithAnimation(itemId, nextItemId),
+    onOpenBulkFile: () => setIsBulkFilePanelOpen(true),
+    onOpenBulkTag: () => setIsBulkTagPopoverOpen(true),
+    onOpenBulkSnooze: () => setIsBulkSnoozeOpen(true),
     onOpenBulkArchiveDialog: () => setIsArchiveDialogOpen(true),
     onOpenSourceUrl: (url) => openLink(url)
   })
@@ -544,7 +553,8 @@ export function InboxListView({
                 month: 'short',
                 day: 'numeric',
                 hour: 'numeric',
-                minute: '2-digit'
+                minute: '2-digit',
+                hour12: isHour12()
               })
               toast.success(t('toast.snoozedUntil', { time: timeString }))
             } else {
@@ -739,7 +749,8 @@ export function InboxListView({
                 month: 'short',
                 day: 'numeric',
                 hour: 'numeric',
-                minute: '2-digit'
+                minute: '2-digit',
+                hour12: isHour12()
               })
               toast.success(
                 t('toast.snoozedItemsUntil', { count: result.processedCount, time: timeString })
@@ -990,6 +1001,8 @@ export function InboxListView({
           onTagAll={() => setIsBulkTagPopoverOpen(true)}
           onArchiveAll={() => setIsArchiveDialogOpen(true)}
           onSnoozeAll={(...args) => void handleBulkSnoozeAll(...args)}
+          isSnoozeOpen={isBulkSnoozeOpen}
+          onSnoozeOpenChange={setIsBulkSnoozeOpen}
           aiSuggestion={aiSuggestion}
           onAddSuggestionToSelection={handleAddSuggestionToSelection}
           onDismissSuggestion={handleDismissSuggestion}

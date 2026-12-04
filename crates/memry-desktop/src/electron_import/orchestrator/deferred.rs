@@ -9,6 +9,7 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use memry_core::storage::import::{DATA_FILE, read_marker};
 
 use super::marker::{Marker, MarkerVault};
+use super::reimport;
 use super::vault::{self, VaultPhase, settled_section, store_name};
 use super::{
     IMPORT_LOCK, ImportContext, MigrationEventName, MigrationTelemetry, Run, RunError, SCRATCH_DIR,
@@ -23,30 +24,61 @@ use crate::electron_import::vault_prep::{
 };
 use crate::electron_import::ystore_import::takes_unclaimed_legacy;
 use crate::electron_import::{ElectronConfig, ImportError, Scratch};
-use crate::session::VaultMigrator;
+use crate::session::{SessionError, VaultMigrator, unimported_electron};
 
-/// The session's open hook as the shell installs it (`Session::set_vault_migrator`): every open
-/// runs [`migrate_vault`] on the folder before it creates `.memry/core`, and a refusal or a
-/// failed import stops the open with the run's message. The deferred import shows no progress:
-/// the open's own spinner covers it.
-pub fn vault_migrator(
-    env: ProfileEnv,
-    tauri_data_dir: PathBuf,
-    telemetry: Arc<dyn MigrationTelemetry>,
-    crash_after: Option<String>,
-) -> VaultMigrator {
-    Arc::new(move |path| {
-        let ctx = ImportContext {
-            env: env.clone(),
-            tauri_data_dir: tauri_data_dir.clone(),
+/// The deferred imports as the shell runs them, with no progress (the open's own spinner covers
+/// them): the session's open hook ([`DeferredImports::migrator`]) and "Move this vault now"
+/// ([`DeferredImports::move_vault`]).
+#[derive(Clone)]
+pub struct DeferredImports {
+    pub env: ProfileEnv,
+    pub tauri_data_dir: PathBuf,
+    pub telemetry: Arc<dyn MigrationTelemetry>,
+    pub crash_after: Option<String>,
+}
+
+impl DeferredImports {
+    fn run<T>(&self, import: impl FnOnce(&ImportContext<'_>) -> T) -> T {
+        import(&ImportContext {
+            env: self.env.clone(),
+            tauri_data_dir: self.tauri_data_dir.clone(),
             progress: &NoProgress,
-            telemetry: &*telemetry,
-            crash_after: crash_after.clone(),
+            telemetry: &*self.telemetry,
+            crash_after: self.crash_after.clone(),
             now_ms: wall_clock_ms,
-            free_space: preflight::free_space,
-        };
-        migrate_vault(&ctx, path).map_err(|error| error.to_string())
-    })
+            volume_of: preflight::volume_of,
+        })
+    }
+
+    /// The session's open hook (`Session::set_vault_migrator`): every open runs
+    /// [`migrate_vault`] on the folder before it creates `.memry/core`, and a refusal or a
+    /// failed import stops the open.
+    pub fn migrator(&self) -> VaultMigrator {
+        let imports = self.clone();
+        Arc::new(move |path| {
+            imports
+                .run(|ctx| migrate_vault(ctx, path))
+                .map_err(SessionError::from)
+        })
+    }
+
+    /// [`move_vault`] for `Session::move_electron`: the import's message when it fails.
+    pub fn move_vault(&self, vault: &Path) -> Result<(), String> {
+        self.run(|ctx| move_vault(ctx, vault))
+            .map_err(|error| error.to_string())
+    }
+}
+
+/// How the open hook refuses a folder: one the first-launch run never listed as
+/// [`SessionError::NotMoved`], which "Move this vault now" moves; anything else with the run's
+/// message.
+impl From<RunError> for SessionError {
+    fn from(error: RunError) -> Self {
+        match error {
+            RunError::NotMoved { vault } => Self::NotMoved(vault),
+            error => Self::NotMigrated(error.to_string()),
+        }
+    }
 }
 
 struct NoProgress;
@@ -64,10 +96,12 @@ pub fn wall_clock_ms() -> i64 {
 
 /// Imports a vault the first-launch run deferred, before the session opens it. Reads only the
 /// marker for a vault already settled, and `Ok` with nothing to do when there is no Electron
-/// profile. Refuses while the first-launch run has not finished (a vault opened now would get a
-/// native core over Electron's data, which then never moves), and refuses a folder holding
-/// Electron data that the marker does not list.
+/// profile, unless the folder holds Electron data with no core. Refuses while the first-launch
+/// run has not finished (a vault opened now would get a native core over Electron's data, which
+/// then never moves), and refuses a folder holding Electron data that the marker does not list.
 pub fn migrate_vault(ctx: &ImportContext<'_>, vault: &Path) -> Result<(), RunError> {
+    // A re-import the user started, which a crash cut off before its core was in place.
+    reimport::resume_interrupted(&ctx.env, vault, (ctx.now_ms)())?;
     if let Some(marker) = Marker::read(&ctx.tauri_data_dir)?
         && matches!(lookup(&marker, vault), Lookup::Settled)
     {
@@ -78,6 +112,9 @@ pub fn migrate_vault(ctx: &ImportContext<'_>, vault: &Path) -> Result<(), RunErr
     let Some(mut marker) = Marker::read(&ctx.tauri_data_dir)? else {
         return match electron_profile(&ctx.env)? {
             Some(_) => Err(RunError::NotMigrated),
+            // No profile and no run on this machine: nothing here can import the folder, and a
+            // core created over it would hide its notes for good (#6138).
+            None if unimported_electron(vault) => Err(RunError::ElectronNotImported),
             None => Ok(()),
         };
     };
@@ -283,7 +320,7 @@ fn deferred_import(
                 config.as_ref(),
                 &[planned],
                 &ctx.tauri_data_dir,
-                ctx.free_space,
+                ctx.volume_of,
             )?;
             let (id, kept) = kept_import_id(marker, run, path, id);
             // Recorded before the fold reads it, by vault uuid as Electron records its claim: a

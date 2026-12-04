@@ -209,7 +209,11 @@
     "daysOverdue": "{count, plural, one {# den po termínu} few {# dny po termínu} many {# dne po termínu} other {# dní po termínu}}",
     "daysLate": "{count, plural, one {# d po termínu} few {# d po termínu} many {# d po termínu} other {# d po termínu}}",
     "inDays": "{count, plural, one {Za # den} few {Za # dny} other {Za # dní}}",
-    "inWeeks": "{count, plural, one {Za # týden} few {Za # týdny} other {Za # týdnů}}"
+    "inWeeks": "{count, plural, one {Za # týden} few {Za # týdny} other {Za # týdnů}}",
+    "now": "teď",
+    "minutesShort": "{count} min",
+    "hoursShort": "{count} h",
+    "daysShort": "{count} d"
   },
   "recurrence": {
     "everyNDays": "{count, plural, one {Každý den} few {Každé # dny} other {Každých # dní}}",
@@ -923,6 +927,7 @@
         "openFolderDesc": "Použijte složku se soubory Markdown, které už máte.",
         "openFromSync": "Otevřít z Memrynote Sync",
         "openFromSyncDesc": "Přihlaste se a stáhněte trezor ze svého účtu.",
+        "moveVaultNow": "Přesunout tento trezor nyní",
         "back": "Zpět",
         "createTitle": "Vytvořit nový trezor",
         "createSubtitle": "Trezor je složka se soubory Markdown. Později ho můžete přesunout.",
@@ -1698,7 +1703,11 @@
     "movesWaitHint": "Memry se zavřelo během přesouvání nebo přejmenování těchto poznámek a nepodařilo se mu to dokončit. Dokud se to nestane, nelze je přesunout ani přejmenovat. Memry to zkusí znovu při příštím otevření tohoto trezoru.",
     "journalDaysRenamed": "Některé záznamy deníku už nemají jako název datum",
     "journalDaysRenamedHint": "Tyto záznamy deníku byly přejmenovány mimo Memry, zatímco jejich složka čekala na nastavení složky deníku, takže jejich názvy už nejsou data. Zůstanou záznamy deníku, dokud je nepřejmenujete zpět. Převedením na poznámku se jeho záznam deníku odstraní na všech vašich zařízeních a text zůstane jako poznámka. Jeho štítky se nezachovají.",
-    "turnIntoNotes": "Převést na poznámky"
+    "turnIntoNotes": "Převést na poznámky",
+    "electronNotImported": "Vaše poznámky z předchozí aplikace MemryNote tu zatím nejsou",
+    "electronNotImportedHint": "Tato složka obsahuje data z předchozí aplikace MemryNote, která Memry nepřesunul, takže její soubory zatím nejsou poznámkami. Importujte ji znovu a vaše poznámky se vrátí. Vaše soubory zůstanou beze změny.",
+    "electronReimport": "Znovu importovat z této složky",
+    "electronReimported": "Poznámky byly znovu importovány z této složky"
   },
   "iosBeta": {
     "badge": "Novinka · TestFlight",

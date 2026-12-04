@@ -26,6 +26,7 @@ struct InboxComposer: View {
     @State private var showsPhotos = false
     @State private var showsCamera = false
     @State private var showsFiles = false
+    @Environment(\.openLens) private var openLens
     @State private var recorder = InboxVoiceRecorder()
     @State private var sending = false
     @FocusState private var focused: Bool
@@ -120,6 +121,21 @@ struct InboxComposer: View {
                     Button(InboxCopy.takePhoto, systemImage: "camera") { showsCamera = true }
                 }
                 Button(InboxCopy.chooseFile, systemImage: "folder") { showsFiles = true }
+                if let openLens {
+                    Button(LensEntryCopy.scanDocument, systemImage: LensEntryCopy.scanDocumentSymbol) {
+                        openLens(.document(.inbox, from: .inbox))
+                    }
+                    .accessibilityIdentifier("inbox.composer.scanDocument")
+                }
+                // The system's camera input types into the field, unsent (#6120).
+                if CameraTextCapture.isAvailable {
+                    Button(LensEntryCopy.scanText, systemImage: LensEntryCopy.scanTextSymbol) {
+                        let wasFocused = focused
+                        focused = true
+                        Task { await CameraTextCapture.startInFirstResponder(wasFocused: wasFocused) }
+                    }
+                    .accessibilityIdentifier("inbox.composer.scanText")
+                }
             } label: {
                 circle("paperclip")
             }

@@ -13,7 +13,6 @@ import type {
   PortedJournalMethod
 } from '../renderer/src/services/journal-service'
 import type * as TasksRpc from '@memry/rpc/tasks'
-import type { AgentMcpStatus } from '@memry/contracts/agent-mcp-channels'
 import type {
   ImpactQuery,
   ImpactResult,
@@ -40,8 +39,6 @@ import type {
   AlwaysAllowScope,
   ApproveToolRequest,
   BackendStatusesResponse,
-  PreviewDiffRequest,
-  PreviewDiffResponse,
   SendTurnRequest,
   SendTurnResponse,
   Conversation,
@@ -435,6 +432,11 @@ export interface VaultStatus {
   error: string | null
   /** What the open's sweep of interrupted folder moves did, while that vault is open (#3754). */
   movesRecovered?: MovesRecovered
+  /**
+   * The folder the last open refused as holding the previous app's data that was never moved:
+   * "Move this vault now" (`moveElectron`) is offered for it (#5140).
+   */
+  notMoved?: string
 }
 
 export interface VaultConfig {
@@ -486,6 +488,8 @@ export interface VaultClientAPI {
   updateConfig(config: Partial<VaultConfig>): Promise<VaultConfig>
   close(): Promise<void>
   switch(vaultPath: string): Promise<SelectVaultResponse>
+  /** Moves the folder an open refused as not moved from the previous app, then opens it. */
+  moveElectron(vaultPath: string): Promise<SelectVaultResponse>
   remove(vaultPath: string): Promise<void>
   reindex(): Promise<void>
   reveal(): Promise<void>
@@ -921,17 +925,6 @@ export interface GraphClientAPI {
 }
 
 // Quick Capture types
-export interface QuickCaptureClientAPI {
-  /** Close the quick capture window */
-  close(): void
-  /** Get current clipboard text content */
-  getClipboard(): Promise<string>
-  /** Resize the quick capture window height */
-  resize(height: number): void
-  /** Open the main settings modal to a section */
-  openSettings(section?: string): void
-}
-
 // Settings types
 export interface JournalSettings {
   defaultTemplate: string | null
@@ -1364,11 +1357,6 @@ interface SyncAttachmentsClientAPI {
   }>
 }
 
-interface AgentMcpClientAPI {
-  getStatus: () => Promise<AgentMcpStatus>
-  rotateToken: () => Promise<AgentMcpStatus>
-}
-
 interface AgentClientAPI {
   listConversations: (input?: { vaultId?: string }) => Promise<Conversation[]>
   createConversation: (input?: {
@@ -1383,7 +1371,6 @@ interface AgentClientAPI {
   sendTurn: (input: SendTurnRequest) => Promise<SendTurnResponse>
   cancelTurn: (input: { conversationId: string }) => Promise<{ ok: boolean }>
   approveTool: (input: ApproveToolRequest) => Promise<{ ok: boolean }>
-  previewDiff: (input: PreviewDiffRequest) => Promise<PreviewDiffResponse>
   editTrustList: (input: {
     conversationId?: string
     add?: string[]
@@ -1477,7 +1464,6 @@ interface API
   }
   recents: RecentsClientAPI
   graph: GraphClientAPI
-  quickCapture: QuickCaptureClientAPI
   folderView: FolderViewClientAPI
   locale: LocaleApi
   syncAuth: SyncAuthClientAPI
@@ -1488,7 +1474,6 @@ interface API
   syncAttachments: SyncAttachmentsClientAPI
   sticky: StickyClientAPI
   onboarding: OnboardingClientAPI
-  agentMcp: AgentMcpClientAPI
   agent: AgentClientAPI
   import: {
     pickFiles: (

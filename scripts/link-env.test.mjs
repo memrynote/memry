@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
-import { mkdtempSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs'
+import { execFileSync, spawnSync } from 'node:child_process'
+import {
+  copyFileSync,
+  mkdtempSync,
+  mkdirSync,
+  readFileSync,
+  symlinkSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { describe, it } from 'node:test'
@@ -241,5 +248,42 @@ describe('planAction on a shared state directory', () => {
     mkdirSync(main)
     symlinkSync(main, dest, 'dir')
     assert.equal(planAction(dest, main, { mode: 'link', force: false }), 'current')
+  })
+})
+
+// `pnpm env:link`, `env:check` and the `prepare` hook start this file as a program. An entry
+// check built on `new URL(import.meta.url).pathname` sees `with%20space%20%C3%96` (and `/C:/` on
+// Windows), never matches `process.argv[1]`, and the script exits 0 having linked nothing.
+describe('the program in a checkout whose path holds a space and a non-ASCII letter', () => {
+  it('runs, reports the missing env file and links it', () => {
+    const root = path.join(tmp(), 'with space Ö')
+    const source = path.join(root, 'main')
+    const target = path.join(root, 'worktree')
+    mkdirSync(path.join(target, 'scripts/release'), { recursive: true })
+    mkdirSync(source, { recursive: true })
+    for (const rel of ['link-env.mjs', 'release/is-main.mjs']) {
+      copyFileSync(path.join(import.meta.dirname, rel), path.join(target, 'scripts', rel))
+    }
+    for (const repo of [source, target]) {
+      execFileSync('git', ['init', '-q'], { cwd: repo })
+      writeFileSync(path.join(repo, '.gitignore'), '.env\n')
+    }
+    writeFileSync(path.join(source, '.env'), 'A=1')
+
+    const env = { ...process.env, MEMRY_ENV_SOURCE: source }
+    const run = (...args) =>
+      spawnSync(process.execPath, [path.join(target, 'scripts/link-env.mjs'), ...args], {
+        cwd: target,
+        env,
+        encoding: 'utf8'
+      })
+
+    const check = run('--check')
+    assert.equal(check.status, 1, check.stderr)
+    assert.match(check.stdout, /link-env: missing \.env/)
+
+    const copy = run('--copy')
+    assert.equal(copy.status, 0, copy.stderr)
+    assert.equal(readFileSync(path.join(target, '.env'), 'utf8'), 'A=1')
   })
 })

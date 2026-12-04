@@ -69,18 +69,17 @@ use super::service::NotesService;
 use super::view::{MovedNoteView, NoteView};
 use crate::locks::Locks;
 use crate::session::OpenVault;
-use crate::shell::file_open::{Resolution, is_plain_relative};
+use crate::shell::file_open::{Resolution, is_plain_relative, is_reserved_device_name};
 use crate::vault::app_move::{NoteFileMove, on_disk};
 use crate::vault::config::read_vault_config;
 use crate::vault::consumer::identity::{IdentityCtx, IdentityError};
 use crate::vault::consumer::rows::Lane;
 use crate::vault::consumer::{Applied, MoveKind};
+use crate::vault::embeds::Relocated;
 use crate::vault::file_move::is_respelling;
 use crate::vault::file_types::FileType;
 use crate::vault::path_key::folded_key;
-use crate::vault::paths::{
-    is_reserved_windows_name, resolve_vault_file, sanitize_filename, sanitize_new_filename,
-};
+use crate::vault::paths::{resolve_vault_file, sanitize_filename, sanitize_new_filename};
 use crate::vault::watch::filter::WatchFilter;
 
 /// Names tried before a rename or move gives up: `<name>.md`, then `<name> 1.md` up to this.
@@ -150,7 +149,11 @@ impl NotesService {
             .run(note_id, |_| self.move_now(open, note_id, to, after_file))?;
         let refs_kept = followed.and_then(|(from, to)| {
             let kept = self.rewrite_own_refs(open, note_id, &from, &to);
-            self.rewrite_inbound(open, note_id, &from, &to);
+            let moved = Relocated {
+                from: &from.path,
+                to: &to.path,
+            };
+            self.rewrite_inbound(open, note_id, (&from, &to), moved);
             kept
         });
         let note = read::get(open, note_id, None)?
@@ -170,7 +173,7 @@ impl NotesService {
         let root = open.path.as_path();
         let rows = self.tier.rows();
         let session = rows.session_for(&open.vault)?;
-        let writer = open.vault.notes_writer(self.store.clone())?;
+        let writer = self.tier.device().notes_writer(&open.vault)?;
         let identity = self.tier.identity();
         let mut lane = rows.lane_of(session)?;
         let not_found = || NotesError::NotFound(note_id.to_owned());
@@ -316,10 +319,8 @@ pub(crate) fn plain_folder(folder: &str) -> Result<String, NotesError> {
         .collect();
     // Windows strips a trailing dot or space, so no folder there ends in one: `x.` would be
     // created as `x` while the record says `x.`. Nor is a device name (`con`, `nul.x`) one.
-    let windows_refuses = |segment: &str| {
-        let stem = segment.split('.').next().unwrap_or(segment);
-        segment.ends_with(['.', ' ']) || is_reserved_windows_name(stem.trim_end_matches(' '))
-    };
+    let windows_refuses =
+        |segment: &str| segment.ends_with(['.', ' ']) || is_reserved_device_name(segment);
     let one_name = |segment: &&str| {
         is_plain_relative(segment)
             && Path::new(segment).components().count() == 1

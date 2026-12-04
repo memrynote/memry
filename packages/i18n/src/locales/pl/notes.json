@@ -607,6 +607,11 @@
       "duplicate": "Duplikuj",
       "insertTemplate": "Wstaw szablon…",
       "moveTo": "Przenieś do…",
+      "moveToJournalDay": "Przenieś do dnia dziennika…",
+      "cancelItem": "Anuluj element",
+      "restoreItem": "Przywróć element",
+      "canceledItem": "Anulowano",
+      "movedAsCopy": "Blok zmienił się podczas przenoszenia, więc jest teraz w obu miejscach.",
       "delete": "Usuń",
       "comment": "Skomentuj",
       "moveDialog": {
@@ -615,6 +620,17 @@
         "noResults": "Brak pasujących notatek",
         "failed": "Nie udało się przenieść bloku",
         "targetNotTaken": "Ta notatka jest zbyt duża lub zawiera tekst, którego aplikacja nie może przyjąć, więc bloki zostały tam, gdzie były."
+      },
+      "moveToJournal": {
+        "title": "Przenieś do dnia dziennika",
+        "today": "Dzisiaj",
+        "tomorrow": "Jutro",
+        "nextWeek": "Następny tydzień",
+        "calendarLabel": "Wybierz dzień",
+        "confirm": "Przenieś",
+        "alreadyHere": "Blok jest już w tym dniu.",
+        "moved": "Przeniesiono do {day}",
+        "failed": "Nie udało się przenieść bloku"
       }
     },
     "attachmentPicker": {
@@ -896,6 +912,8 @@
     "namePlaceholder": "Nazwa właściwości",
     "nameAria": "Nazwa właściwości",
     "typeSection": "Typ",
+    "existingSection": "Istniejące właściwości",
+    "existingUsage": "{type} · w {count, plural, one {# notatce} few {# notatkach} many {# notatkach} other {# notatkach}}",
     "empty": "Puste",
     "dragAria": "Przeciągnij, aby zmienić kolejność właściwości",
     "editName": "Edytuj nazwę właściwości",
@@ -1116,7 +1134,9 @@
     },
     "toast": {
       "createFailed": "Nie udało się utworzyć szablonu",
-      "saveFailed": "Nie udało się zapisać szablonu"
+      "saveFailed": "Nie udało się zapisać szablonu",
+      "duplicateFailed": "Nie udało się zduplikować szablonu",
+      "deleteFailed": "Nie udało się usunąć szablonu"
     }
   },
   "reminders": {
@@ -1207,7 +1227,8 @@
       "cancel": "Anuluj",
       "namePlaceholder": "dni_do_terminu",
       "expressionPlaceholder": "dateDiff(due_date, today(), \"days\")",
-      "usingNoteTitle": "Na przykładzie notatki: „{title}”"
+      "usingNoteTitle": "Na przykładzie notatki: „{title}”",
+      "functionHelp": "Funkcje formuł"
     },
     "componentsFolderViewGroupBySelector": {
       "clearGrouping": "Wyczyść grupowanie",
@@ -1519,6 +1540,15 @@
     "categoryNamePlaceholder": "Nazwa kategorii",
     "tagNamePlaceholder": "Nazwa tagu",
     "uncategorized": "Bez kategorii",
+    "view": {
+      "label": "Widok tagów",
+      "categories": "Kategorie",
+      "az": "A–Z"
+    },
+    "azList": {
+      "heading": "Wszystkie tagi",
+      "empty": "Brak tagów"
+    },
     "search": {
       "placeholder": "Szukaj kategorii i tagów",
       "empty": "Żadna kategoria ani tag nie pasuje do wyszukiwania"

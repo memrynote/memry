@@ -166,6 +166,33 @@ pub fn record_failure(
     })
 }
 
+/// Records a download this device owes and has not tried yet, due at `now_ms` with no attempt
+/// counted, so the re-drive asks for it, after a restart too. A row already there keeps its
+/// retry state. A pulled file note whose row was named after its pull: the pull's own request
+/// found no file to land on (#6139).
+pub fn owe(
+    conn: &Connection,
+    owner_id: &str,
+    attachment_id: &str,
+    now_ms: i64,
+) -> Result<(), StorageError> {
+    conn.execute(
+        "INSERT INTO attachment_download_failures
+           (id, owner_id, attachment_id, reason, attempts, last_error, next_attempt_at, updated_at)
+         VALUES (?1, ?2, ?3, ?4, 0, NULL, ?5, ?5)
+         ON CONFLICT (id) DO NOTHING",
+        params![
+            key(owner_id, attachment_id),
+            owner_id,
+            attachment_id,
+            FailureReason::Transient.as_str(),
+            now_ms
+        ],
+    )
+    .map(|_| ())
+    .map_err(failed)
+}
+
 /// Forgets every failure of `attachment_id` for `owner_id`: the download
 /// succeeded (`markDownloadSucceeded`), or this device uploaded it
 /// (`clearAttachmentDownloadFailure`), which is the way back for a reference
@@ -243,4 +270,20 @@ pub fn proven_gone(
         .filter(|id| given_up.contains(*id))
         .cloned()
         .collect())
+}
+
+/// The owner the attachment-wide re-drive (`api::sync::attachment_failure`, iOS) records
+/// under: it asks for an attachment once, whatever references it, so the schedule is the
+/// attachment's. No note, canvas or home page has this id, so [`proven_gone`] never reads
+/// these rows.
+pub const EVERY_OWNER: &str = "*";
+
+/// Forgets every failure of `attachment_id`, under any owner: its bytes are on this device.
+pub fn clear_attachment(conn: &Connection, attachment_id: &str) -> Result<(), StorageError> {
+    conn.execute(
+        "DELETE FROM attachment_download_failures WHERE attachment_id = ?1",
+        params![attachment_id],
+    )
+    .map(|_| ())
+    .map_err(failed)
 }

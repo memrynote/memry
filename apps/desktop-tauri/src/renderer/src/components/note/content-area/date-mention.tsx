@@ -1,11 +1,11 @@
 import { createDateMentionSpec } from '@memry/editor-schema/inline'
 import { isSameWeek, addWeeks, subWeeks } from 'date-fns'
 import {
-  type DateMentionData,
   type DateMentionDateFormat,
   type DateMentionTimeFormat,
   type RemindOffset
 } from '@memry/shared/date-mention'
+import { getActiveLocale } from '@/lib/active-locale'
 import { formatTimeOfDay, type ClockFormat } from '@/lib/time-format'
 import { getWeekStartsOn } from '@/lib/week-start'
 
@@ -21,7 +21,7 @@ function startOfDay(d: Date): number {
 
 // Clock format is pushed in from React (useDateMentionPrefs) because the inline
 // content renders as raw DOM with no hook/settings access. clockFormat undefined
-// → OS-locale time (the fallback). Week start comes from the global cache
+// → app-locale time (the fallback). Week start comes from the global cache
 // (getWeekStartsOn): 0 = Sunday, 1 = Monday.
 let prefClockFormat: ClockFormat | undefined
 
@@ -30,11 +30,11 @@ export function setDateMentionPrefs(p: { clockFormat?: ClockFormat }): void {
 }
 
 function weekdayLong(d: Date): string {
-  return d.toLocaleDateString(undefined, { weekday: 'long' })
+  return d.toLocaleDateString(getActiveLocale(), { weekday: 'long' })
 }
 
 function absoluteDate(d: Date): string {
-  const month = d.toLocaleDateString(undefined, { month: 'short' })
+  const month = d.toLocaleDateString(getActiveLocale(), { month: 'short' })
   return `${d.getDate()} ${month}, ${d.getFullYear()}`
 }
 
@@ -64,7 +64,7 @@ export interface DateMentionLabelOptions {
 function formatTime(d: Date, clockFormat: ClockFormat | undefined): string {
   return clockFormat
     ? formatTimeOfDay(d, clockFormat)
-    : d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+    : d.toLocaleTimeString(getActiveLocale(), { hour: 'numeric', minute: '2-digit' })
 }
 
 export function formatDateMentionLabel(
@@ -133,20 +133,6 @@ export function createDateMentionPillDom(props: {
   }
 
   return dom
-}
-
-export function createDateMentionContent(data: DateMentionData) {
-  return {
-    type: 'dateMention' as const,
-    props: {
-      anchorId: data.anchorId,
-      dateISO: data.dateISO,
-      hasTime: data.hasTime,
-      dateFormat: data.dateFormat,
-      remind: data.remind,
-      timeFormat: data.timeFormat
-    }
-  }
 }
 
 // Presentation only — the pill formats against the user's week-start and clock

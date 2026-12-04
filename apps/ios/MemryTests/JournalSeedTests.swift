@@ -27,6 +27,12 @@ final class ScriptedSeedJournal: JournalProtocol, @unchecked Sendable {
         return try answer(date)
     }
 
+    func appendBlockSnapshot(date: String, snapshot: String) throws -> JournalEditResult {
+        try base.appendBlockSnapshot(date: date, snapshot: snapshot)
+    }
+    func blockSnapshot(date: String, blockId: String) throws -> String? {
+        try base.blockSnapshot(date: date, blockId: blockId)
+    }
     func clearProperty(date: String, name: String) throws { try base.clearProperty(date: date, name: name) }
     func day(date: String) throws -> JournalDayRecord? { try base.day(date: date) }
     func daysWithEntries(from: String, to: String) throws -> [String] { try base.daysWithEntries(from: from, to: to) }
@@ -36,6 +42,7 @@ final class ScriptedSeedJournal: JournalProtocol, @unchecked Sendable {
     func editDay(date: String, edit: BlockEdit) throws -> JournalEditResult { try base.editDay(date: date, edit: edit) }
     func entryId(date: String) throws -> String? { try base.entryId(date: date) }
     func heatmap(year: Int64) throws -> [JournalHeatmapEntry] { try base.heatmap(year: year) }
+    func promoteDayMentionTokens(date: String) throws -> Bool { try base.promoteDayMentionTokens(date: date) }
     func month(year: Int64, month: UInt32, today: String) throws -> JournalMonthRecord {
         try base.month(year: year, month: month, today: today)
     }

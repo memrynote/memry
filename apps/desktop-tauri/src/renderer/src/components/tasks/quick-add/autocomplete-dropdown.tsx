@@ -1,4 +1,5 @@
 import { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react'
+import { useT } from '@memry/i18n/renderer'
 import { Calendar, FileText, Flag, Folder } from '@/lib/icons'
 import { cn } from '@/lib/utils'
 
@@ -26,6 +27,8 @@ interface AutocompleteDropdownProps {
    */
   selectedIndex?: number
   className?: string
+  /** The listbox id, for an input's `aria-controls`. */
+  id?: string
 }
 
 // ============================================================================
@@ -34,23 +37,27 @@ interface AutocompleteDropdownProps {
 
 const AUTOCOMPLETE_HEADERS: Record<
   NonNullable<AutocompleteType>,
-  { icon: React.ReactNode; label: string }
+  { icon: React.ReactNode; labelKey: string }
 > = {
-  date: { icon: <Calendar className="size-3.5" />, label: 'Due Date' },
-  priority: { icon: <Flag className="size-3.5" />, label: 'Priority' },
-  project: { icon: <Folder className="size-3.5" />, label: 'Project' },
-  note: { icon: <FileText className="size-3.5" />, label: 'Link a note' }
+  date: { icon: <Calendar className="size-3.5" />, labelKey: 'task.dueDate' },
+  priority: { icon: <Flag className="size-3.5" />, labelKey: 'task.priority' },
+  project: { icon: <Folder className="size-3.5" />, labelKey: 'task.project' },
+  note: { icon: <FileText className="size-3.5" />, labelKey: 'quickAdd.presets.linkNote' }
 }
 
-const AutocompleteHeader = ({ type }: { type: AutocompleteType }): React.JSX.Element | null => {
+const AutocompleteHeader = ({
+  type,
+  label
+}: {
+  type: AutocompleteType
+  label: string
+}): React.JSX.Element | null => {
   if (!type) return null
-
-  const header = AUTOCOMPLETE_HEADERS[type]
 
   return (
     <div className="flex items-center py-2 px-3 gap-1.5 border-b border-border">
-      <span className="text-muted-foreground">{header.icon}</span>
-      <span className="text-[12px] text-foreground font-medium leading-4">{header.label}</span>
+      <span className="text-muted-foreground">{AUTOCOMPLETE_HEADERS[type].icon}</span>
+      <span className="text-[12px] text-foreground font-medium leading-4">{label}</span>
     </div>
   )
 }
@@ -113,8 +120,11 @@ export const AutocompleteDropdown = ({
   onSelect,
   onClose,
   selectedIndex: controlledIndex,
-  className
+  className,
+  id
 }: AutocompleteDropdownProps): React.JSX.Element | null => {
+  const { t } = useT('tasks')
+  const headerLabel = type ? t(AUTOCOMPLETE_HEADERS[type].labelKey) : ''
   const isControlled = controlledIndex !== undefined
   const [internalIndex, setInternalIndex] = useState(0)
   const selectedIndex = isControlled ? controlledIndex : internalIndex
@@ -190,10 +200,11 @@ export const AutocompleteDropdown = ({
       )}
       // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- semantic tag would change default styles/behavior; ARIA role kept to preserve visuals and semantics
       role="listbox"
-      aria-label={`${type} options`}
+      id={id}
+      aria-label={headerLabel || undefined}
     >
       {/* Header */}
-      <AutocompleteHeader type={type} />
+      <AutocompleteHeader type={type} label={headerLabel} />
 
       {/* Options */}
       <div ref={listRef} className="flex flex-col p-1 max-h-48 overflow-y-auto">

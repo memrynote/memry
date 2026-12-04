@@ -607,6 +607,11 @@
       "duplicate": "Duplica",
       "insertTemplate": "Inserisci modello…",
       "moveTo": "Sposta in…",
+      "moveToJournalDay": "Sposta in un giorno del diario…",
+      "cancelItem": "Annulla elemento",
+      "restoreItem": "Ripristina elemento",
+      "canceledItem": "Annullato",
+      "movedAsCopy": "Il blocco è cambiato durante lo spostamento, quindi ora si trova in entrambi i posti.",
       "delete": "Elimina",
       "comment": "Commenta",
       "moveDialog": {
@@ -615,6 +620,17 @@
         "noResults": "Nessuna nota corrispondente",
         "failed": "Impossibile spostare il blocco",
         "targetNotTaken": "Questa nota è troppo grande o contiene testo che l’app non riesce ad accettare, quindi i blocchi sono rimasti dove erano."
+      },
+      "moveToJournal": {
+        "title": "Sposta in un giorno del diario",
+        "today": "Oggi",
+        "tomorrow": "Domani",
+        "nextWeek": "Settimana prossima",
+        "calendarLabel": "Scegli un giorno",
+        "confirm": "Sposta",
+        "alreadyHere": "Il blocco è già in questo giorno.",
+        "moved": "Spostato a {day}",
+        "failed": "Impossibile spostare il blocco"
       }
     },
     "attachmentPicker": {
@@ -896,6 +912,8 @@
     "namePlaceholder": "Nome della proprietà",
     "nameAria": "Nome della proprietà",
     "typeSection": "Tipo",
+    "existingSection": "Proprietà esistenti",
+    "existingUsage": "{type} · su {count, plural, one {# nota} other {# note}}",
     "empty": "Vuoto",
     "dragAria": "Trascina per riordinare la proprietà",
     "editName": "Modifica il nome della proprietà",
@@ -1116,7 +1134,9 @@
     },
     "toast": {
       "createFailed": "Impossibile creare il modello",
-      "saveFailed": "Impossibile salvare il modello"
+      "saveFailed": "Impossibile salvare il modello",
+      "duplicateFailed": "Impossibile duplicare il modello",
+      "deleteFailed": "Impossibile eliminare il modello"
     }
   },
   "reminders": {
@@ -1207,7 +1227,8 @@
       "cancel": "Annulla",
       "namePlaceholder": "giorni_fino_alla_scadenza",
       "expressionPlaceholder": "dateDiff(due_date, today(), \"days\")",
-      "usingNoteTitle": "Nota utilizzata: “{title}”"
+      "usingNoteTitle": "Nota utilizzata: “{title}”",
+      "functionHelp": "Funzioni delle formule"
     },
     "componentsFolderViewGroupBySelector": {
       "clearGrouping": "Rimuovi raggruppamento",
@@ -1519,6 +1540,15 @@
     "categoryNamePlaceholder": "Nome della categoria",
     "tagNamePlaceholder": "Nome tag",
     "uncategorized": "Senza categoria",
+    "view": {
+      "label": "Vista dei tag",
+      "categories": "Categorie",
+      "az": "A–Z"
+    },
+    "azList": {
+      "heading": "Tutti i tag",
+      "empty": "Ancora nessun tag"
+    },
     "search": {
       "placeholder": "Cerca categorie e tag",
       "empty": "Nessuna categoria o tag corrisponde alla ricerca"

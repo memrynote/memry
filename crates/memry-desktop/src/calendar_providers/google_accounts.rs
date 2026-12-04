@@ -21,6 +21,7 @@ use super::google::client::{CalendarDescriptor, GoogleCalendarClient};
 use super::google::errors::GoogleError;
 use super::google::oauth::{GoogleOAuth, OpenBrowser};
 use super::provider_status::{self, ProviderStatus};
+use crate::calendar::views::CalendarSourceView;
 use crate::error::{CoreError, FailureKind};
 use crate::session::{OpenVault, Session};
 
@@ -40,6 +41,9 @@ pub enum GoogleAccountError {
     /// The vault the connect started on closed while the consent was open.
     #[error("the vault closed")]
     Closed,
+    /// A Retry on a calendar no longer here (`syncGoogleCalendarSourceInner`'s text).
+    #[error("Calendar source not found: {0}")]
+    SourceNotFound(String),
 }
 
 impl CoreError for GoogleAccountError {
@@ -50,6 +54,7 @@ impl CoreError for GoogleAccountError {
             Self::Auth(error) => error.kind_and_code(),
             Self::Task(_) => (FailureKind::Internal, "task_failed"),
             Self::Closed => (FailureKind::Invalid, "no_vault_open"),
+            Self::SourceNotFound(_) => (FailureKind::NotFound, "calendar_source_not_found"),
         }
     }
 }
@@ -238,6 +243,36 @@ impl GoogleAccounts {
         let calendar = self.calendar(open).await?;
         let sources = blocking(move || calendar.sources()).await??;
         Ok(local_auth(&self.auth, &sources).await)
+    }
+
+    /// The source listing as this device shows it: [`provider_status::flag_google_without_local_auth`].
+    /// Writes nothing, the keychain included: the account rows are read under the identity the
+    /// listing already has, never minted here. Electron's `listSources` never fails on Google, so
+    /// a failed read is logged and the listing stays unflagged.
+    pub async fn flag_without_local_auth(
+        &self,
+        open: &OpenVault,
+        sources: &mut [CalendarSourceView],
+    ) {
+        if !sources.iter().any(|s| s.provider == PROVIDER) {
+            return;
+        }
+        let (vault, store) = (open.vault.clone(), self.store.clone());
+        let rows = blocking(move || -> Result<_, GoogleAccountError> {
+            Ok(vault.calendar(store)?.sources()?)
+        })
+        .await
+        .and_then(|rows| rows);
+        match rows {
+            Ok(rows) => {
+                let local = local_auth(&self.auth, &rows).await;
+                provider_status::flag_google_without_local_auth(sources, &local);
+            }
+            Err(error) => tracing::warn!(
+                scope = SCOPE,
+                "could not read the Google accounts for the source listing; listed unflagged: {error}"
+            ),
+        }
     }
 
     /// Sign-out (`session-teardown.ts` logout): every live account of the vault is revoked and

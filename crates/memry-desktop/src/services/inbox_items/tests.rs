@@ -22,6 +22,7 @@ fn record(id: &str, item_type: &str, created_at_ms: i64) -> InboxItemRecord {
         processing_status: None,
         transcription: None,
         transcription_status: None,
+        processing_error: None,
         attachment_path: None,
         thumbnail_path: None,
         attachment_id: None,
@@ -165,4 +166,47 @@ fn the_capture_schema_refuses_what_zod_refuses() {
         source: Some("quick-capture".to_owned()),
         ..ok
     }));
+}
+
+/// A bulk tag announces only the captures it wrote: a refused id gets an error and no
+/// `inbox:updated`, so the renderer never shows tags that were not written.
+#[test]
+fn bulk_tag_announces_only_written_items() {
+    use crate::registry::{AppConfig, VaultRegistry};
+    use crate::session::{OpenSource, Session};
+    use crate::vault::consumer::tests::with_device_key;
+
+    let dir = tempfile::tempdir().unwrap();
+    let vault = dir.path().join("vault");
+    std::fs::create_dir_all(dir.path().join("app")).unwrap();
+    std::fs::create_dir_all(&vault).unwrap();
+    let config = AppConfig::load(dir.path().join("app/memry-config.json"));
+    let session = Session::new(VaultRegistry::new(Arc::new(config)));
+    let open = session.open(&vault, OpenSource::Select).unwrap().vault;
+    let items = InboxItems::open(&open, with_device_key()).unwrap();
+    let real = items
+        .capture_text(CaptureTextInput {
+            content: "real".to_owned(),
+            ..CaptureTextInput::default()
+        })
+        .item
+        .unwrap()
+        .id;
+    let tags = vec!["idea".to_owned()];
+
+    let written = items.bulk_tag(BulkTagInput {
+        item_ids: vec![real.clone(), "missing".to_owned()],
+        tags: tags.clone(),
+    });
+
+    assert_eq!(written.wrote, [Wrote::Tagged { id: real, tags }]);
+    assert_eq!(written.response.processed_count, 1);
+    assert_eq!(
+        written.response.errors,
+        [BulkItemError {
+            item_id: "missing".to_owned(),
+            error: "Item not found".to_owned(),
+        }]
+    );
+    session.close();
 }

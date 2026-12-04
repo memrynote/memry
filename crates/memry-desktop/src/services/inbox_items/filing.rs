@@ -22,48 +22,66 @@
 //! filing.
 //!
 //! A file capture (image, voice, pdf, video) becomes a note as a text one when it is filed as a
-//! new note (`convertToNote` has no file branch). Filed into a folder, desktop moves its file
-//! there, and that port is the next stage: it answers `success: false` and stays as it is.
+//! new note (`convertToNote` has no file branch). Filed into a folder, its file is moved there
+//! and no note is made ([`super::link_file`]); a filing a crash cut after the move is rolled
+//! forward at the next vault open ([`register_filing_recovery`]) and before any filing.
 
-use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use chrono::Local;
 use memry_core::api::inbox_records::InboxItemRecord;
 use memry_core::markdown::frontmatter::YamlMap;
+use memry_core::seams::secure_store::SecureStore;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use super::batch::{BulkWritten, each, refused};
-use super::crud::{Written, Wrote, is_minted, message};
+use super::crud::{Written, Wrote, message};
+use super::journal::{
+    Journaled, drop_journal, fresh_journal, journal_dir, read_journal, write_journal,
+};
 use super::{InboxItems, filed_note, units};
 use crate::notes::create::NewNoteFile;
 use crate::notes::error::NotesError;
 use crate::notes::folders::on_disk;
 use crate::notes::read;
 use crate::notes::service::NotesService;
-use crate::session::OpenVault;
-use crate::vault::fs_atomic::atomic_write;
+use crate::session::{OpenStage, OpenVault, Session};
 
 /// The folder `handleFileAllStale` files into.
 pub const STALE_FOLDER: &str = "Unsorted";
-/// Compat contract: `.memry/inbox-filing/<capture id>.json` is a vault file other builds meet.
-/// It holds `{"noteId", "folder", "tags"}`, and since the link filing `"capture"` and, for a
-/// link filing, `"entry"`, `"linked"` and later `"pending"` ([`Journaled`]); fields are only ever
-/// added. A reader tolerates unknown fields, a journal without `folder`, `tags` or `capture`
-/// matches no target, so a retry makes a fresh note, and a link journal without `pending` takes
-/// a target holding `entry` as linked. It is
-/// device-local: never synced or exported, and skipped by Electron's watcher and the Tauri vault
-/// walk, which leave dot folders alone. The filing that wrote it deletes it once the capture is
-/// marked filed; archiving or deleting the capture, or a filing that finds it filed, deletes a
-/// journal a crash left behind.
-const JOURNAL_DIR: [&str; 2] = [".memry", "inbox-filing"];
 const DAY_MS: i64 = 24 * 60 * 60 * 1000;
 
 /// One filing at a time: `inbox:file` and a bulk filing of the same capture would otherwise
 /// both find it unfiled and each make a note. Archiving and deleting a capture take it too, so
 /// neither lands between a filing's journal and its end.
 static FILING: Mutex<()> = Mutex::new(());
+
+/// Sweeps the filing journals at every vault open ([`InboxItems::sweep_journals`]), so a folder
+/// filing a crash cut after its move is filed to the moved file before anything meets the
+/// capture without its inbox file. It runs at [`OpenStage::LockGuard`]: before the watcher
+/// ([`OpenStage::Watcher`]), which would index the moved file, and before the inbox job runner
+/// ([`OpenStage::Defaults`]) and the sync start ([`OpenStage::SyncStart`], after the open), whose
+/// upload pass would drop the capture's upload mark. A failure is logged and never stops the
+/// open.
+pub fn register_filing_recovery(session: &Session, store: Arc<dyn SecureStore>) {
+    session.on_open(
+        "inbox-filing-recovery",
+        OpenStage::LockGuard,
+        Arc::new(move |open| {
+            match InboxItems::open(open, store.clone()) {
+                Ok(items) => {
+                    let _filing = one_filing();
+                    items.sweep_journals();
+                }
+                Err(error) => {
+                    tracing::warn!(scope = "Inbox", %error, "the filing journals are not swept at open");
+                }
+            }
+            Ok(())
+        }),
+    );
+}
 
 /// Holds [`FILING`] for one filing, archive or delete.
 pub(super) fn one_filing() -> std::sync::MutexGuard<'static, ()> {
@@ -72,7 +90,7 @@ pub(super) fn one_filing() -> std::sync::MutexGuard<'static, ()> {
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
-/// `FileResponse`: `filedTo` is `null` on a refusal.
+/// `FileResponse`: `filedTo` is `null` on a refusal; `fellBackToLink` only `true` or absent.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct FileResponse {
@@ -84,6 +102,9 @@ pub struct FileResponse {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional)]
     pub error: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub fell_back_to_link: Option<bool>,
 }
 
 impl FileResponse {
@@ -93,6 +114,7 @@ impl FileResponse {
             filed_to: None,
             note_id: None,
             error: Some(error.into()),
+            fell_back_to_link: None,
         }
     }
 }
@@ -165,73 +187,6 @@ pub fn check_bulk_file(input: &BulkFileInput) -> Result<(), String> {
     check_tags(input.tags.as_deref().unwrap_or_default())
 }
 
-/// `.memry/inbox-filing/<id>.json`, only through real folders inside the vault: a link there
-/// may lead out of it, which the vault config and activity refuse too. `Ok(None)` for an id
-/// outside the minted alphabet, or a missing folder when `create` is false.
-fn journal_path(vault: &Path, id: &str, create: bool) -> std::io::Result<Option<PathBuf>> {
-    if !is_minted(id) {
-        return Ok(None);
-    }
-    Ok(journal_dir(vault, create)?.map(|dir| dir.join(format!("{id}.json"))))
-}
-
-/// `.memry/inbox-filing`, as [`journal_path`] reaches it.
-fn journal_dir(vault: &Path, create: bool) -> std::io::Result<Option<PathBuf>> {
-    let mut dir = vault.to_path_buf();
-    for part in JOURNAL_DIR {
-        dir.push(part);
-        match std::fs::symlink_metadata(&dir) {
-            Ok(meta) if meta.is_dir() => {}
-            Ok(_) => {
-                return Err(std::io::Error::other(format!(
-                    "the vault's {part} is not a folder"
-                )));
-            }
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound && create => {
-                std::fs::create_dir(&dir)?;
-            }
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-            Err(error) => return Err(error),
-        }
-    }
-    Ok(Some(dir))
-}
-
-/// The note a filing made for a capture before it was marked filed, and the target it was for.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub(super) struct Journaled {
-    pub(super) note_id: String,
-    #[serde(default)]
-    folder: Option<String>,
-    #[serde(default)]
-    tags: Option<Vec<String>>,
-    /// The capture the note was made from ([`capture_print`]): a capture edited since makes a
-    /// fresh note.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    capture: Option<String>,
-    /// A link filing's line in each target note (`generateInboxCaptureEntry`), kept so a retry
-    /// adds the same line and finds it where it landed.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(super) entry: Option<String>,
-    /// The target notes that hold `entry`, in the order they took it.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub(super) linked: Vec<String>,
-    /// The last target an edit adding `entry` began on, with the copies of `entry` it held
-    /// then. Written with `entry` before the first edit and replaced before each next one.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(super) pending: Option<Pending>,
-}
-
-/// A target note a link filing's edit began on: a retry finds the line added only when the
-/// note holds more than `copies` copies of it, since an equal capture's line may be there.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub(super) struct Pending {
-    pub(super) note_id: String,
-    pub(super) copies: usize,
-}
-
 /// What a filed capture's note is made from, as a hash: its type, text, source, files,
 /// metadata and tags.
 fn capture_print(item: &InboxItemRecord) -> String {
@@ -247,62 +202,6 @@ fn capture_print(item: &InboxItemRecord) -> String {
         item.tags,
     ]);
     hex::encode(Sha256::digest(made_from.to_string().as_bytes()))
-}
-
-fn read_journal(vault: &Path, id: &str) -> Option<Journaled> {
-    let path = match journal_path(vault, id, false) {
-        Ok(path) => path?,
-        Err(error) => {
-            tracing::warn!(scope = "Inbox", %error, "a filing journal is unreachable");
-            return None;
-        }
-    };
-    let bytes = match std::fs::read(&path) {
-        Ok(bytes) => bytes,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return None,
-        Err(error) => {
-            tracing::warn!(scope = "Inbox", %error, "a filing journal is unreadable");
-            return None;
-        }
-    };
-    match serde_json::from_slice::<Journaled>(&bytes) {
-        Ok(journaled) => Some(journaled),
-        Err(error) => {
-            tracing::warn!(scope = "Inbox", %error, "a filing journal does not parse");
-            None
-        }
-    }
-}
-
-pub(super) fn write_journal(
-    vault: &Path,
-    id: &str,
-    journaled: &Journaled,
-) -> Result<(), NotesError> {
-    let Some(path) = journal_path(vault, id, true)? else {
-        return Ok(());
-    };
-    let bytes = serde_json::to_vec(journaled).map_err(std::io::Error::other)?;
-    atomic_write(&path, &bytes).map_err(|error| NotesError::Io(std::io::Error::other(error)))
-}
-
-/// Deletes the capture's journal, once it is filed, archived or deleted.
-pub(super) fn drop_journal(vault: &Path, id: &str) {
-    let path = match journal_path(vault, id, false) {
-        Ok(Some(path)) => path,
-        Ok(None) => return,
-        Err(error) => {
-            tracing::warn!(scope = "Inbox", %error, "a filing journal is unreachable");
-            return;
-        }
-    };
-    match std::fs::remove_file(path) {
-        Ok(()) => {}
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-        Err(error) => {
-            tracing::warn!(scope = "Inbox", %error, "a filed capture's journal stays on disk");
-        }
-    }
 }
 
 /// `[...new Set([...existing, ...tags, 'inbox'])]`.
@@ -400,9 +299,7 @@ impl InboxItems {
             folder: Some(folder.to_owned()),
             tags: Some(tags.to_vec()),
             capture: Some(capture_print(item)),
-            entry: None,
-            linked: Vec::new(),
-            pending: None,
+            ..fresh_journal(&self.vault, &item.id)
         };
         let created = notes.create_reserving(open, note, &mut |note_id| {
             note_id.clone_into(&mut journaled.note_id);
@@ -413,7 +310,8 @@ impl InboxItems {
     }
 
     /// The capture `id` as a filing takes it, under [`one_filing`]: live and not filed. A journal
-    /// a crash left after the filed mark goes, this capture's and any other's.
+    /// a crash left after the filed mark goes, this capture's and any other's, and a folder
+    /// filing a crash cut after its move is filed ([`Self::recover_filing`]).
     pub(super) fn unfiled(&self, id: &str) -> Result<InboxItemRecord, String> {
         self.sweep_journals();
         match self.inbox.get(id.to_owned()) {
@@ -429,7 +327,8 @@ impl InboxItems {
 
     /// Drops the journals whose capture is filed or gone: a crash between the filed mark and
     /// the journal's removal leaves one behind, which only its own capture's filing, archive or
-    /// delete would drop otherwise. A capture not filed keeps its journal.
+    /// delete would drop otherwise. A capture not filed keeps its journal, with its folder
+    /// filing recovered.
     fn sweep_journals(&self) {
         let entries = match journal_dir(&self.vault, false) {
             Ok(Some(dir)) => std::fs::read_dir(dir),
@@ -452,7 +351,7 @@ impl InboxItems {
                 continue;
             };
             match self.inbox.get(id.to_owned()) {
-                Ok(Some(item)) if item.filed_at_ms.is_none() => {}
+                Ok(Some(item)) if item.filed_at_ms.is_none() => self.recover_filing(&item),
                 Ok(_) => drop_journal(&self.vault, id),
                 Err(error) => {
                     tracing::warn!(scope = "Inbox", %error, "a filing journal's capture is unreadable");
@@ -479,8 +378,21 @@ impl InboxItems {
             Ok(item) => item,
             Err(error) => return refused(error),
         };
-        if item.is_binary && matches!(target, FileTarget::Folder { .. }) {
-            return refused("Filing a file capture is not available yet".to_owned());
+        if let (true, FileTarget::Folder { path, .. }) = (item.is_binary, &target) {
+            return match self.file_binary(notes, open, &item, path) {
+                Ok((filed_to, wrote)) => Written {
+                    // No `noteId`: no note is made.
+                    response: FileResponse {
+                        success: true,
+                        filed_to: Some(filed_to),
+                        note_id: None,
+                        error: None,
+                        fell_back_to_link: None,
+                    },
+                    wrote: Some(wrote),
+                },
+                Err(error) => refused(error),
+            };
         }
         let action = match target {
             FileTarget::Folder { .. } => "folder",
@@ -514,6 +426,7 @@ impl InboxItems {
                 filed_to: Some(path.clone()),
                 note_id: Some(note_id),
                 error: None,
+                fell_back_to_link: None,
             },
             wrote: Some(Wrote::Filed {
                 id,

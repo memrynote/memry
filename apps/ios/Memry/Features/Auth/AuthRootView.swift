@@ -7,7 +7,9 @@ import SwiftUI
 // file reached its 400-line ceiling.
 
 struct AuthRootView: View {
-    @State private var startup: AuthStartup
+    /// The process's one root (`AppComposition`), which a background entry
+    /// may have started before this view existed.
+    let startup: AuthStartup
     @State private var unlock: RecoveryPhraseViewModel?
     @State private var link: DeviceLinkingViewModel?
     @State private var vaults: VaultSelectionViewModel?
@@ -36,10 +38,6 @@ struct AuthRootView: View {
     /// The local vault's browse model, held so a re-render does not reopen it.
     @State private var localVaults: VaultSelectionViewModel?
 
-    init(emitter: CoreEventEmitter) {
-        _startup = State(initialValue: AuthStartup(emitter: emitter))
-    }
-
     var body: some View {
         Group {
             switch startup.phase {
@@ -55,7 +53,7 @@ struct AuthRootView: View {
                 // is on screen: the way out under everything, the revoked
                 // screen instead of everything.
                 AccountShell(state: model.state, account: startup.account) {
-                    if let vaults {
+                    if let vaults = Self.shownVaults(vaults, in: model.state) {
                         VaultListView(model: vaults)
                     } else if let setup {
                         AccountSetupView(
@@ -122,8 +120,13 @@ struct AuthRootView: View {
             WelcomeView(onFinish: { welcomeSeen = true }, onSignIn: {
                 welcomeSeen = true
                 wantsSignIn = true
-                Telemetry.shared.track(.onboardingCompleted, surface: .onboarding, action: "returning", result: .success)
+                Telemetry.shared.track(
+                    .onboardingCompleted, surface: .onboarding, action: "returning", result: .success
+                )
             })
+            #if DEBUG
+            .onAppear { WidgetFixture.chooseLocalVault() }
+            #endif
         case .choice:
             StartChoiceView(
                 onLocal: {
@@ -132,9 +135,14 @@ struct AuthRootView: View {
                 },
                 onSync: {
                     wantsSignIn = true
-                    Telemetry.shared.track(.onboardingCompleted, surface: .onboarding, action: "returning", result: .success)
+                    Telemetry.shared.track(
+                        .onboardingCompleted, surface: .onboarding, action: "returning", result: .success
+                    )
                 }
             )
+            #if DEBUG
+            .onAppear { WidgetFixture.chooseLocalVault() }
+            #endif
         case let .signIn(canGoBack):
             // Back only while signed out: there is nothing to return to when
             // a session expired into this screen.
@@ -149,6 +157,17 @@ struct AuthRootView: View {
         }
     }
 
+    /// The signed-in vault list, only while the session is registered.
+    ///
+    /// `route(for:)` drops `vaults` in an `onChange`, one render after a
+    /// sign-out publishes its state. In that render `AccountShell` swaps its
+    /// branch, which rebuilt the vault shell: every store reopened against the
+    /// keychain the sign-out had just emptied (`auth.malformedToken`) and the
+    /// account screen called the server with no session.
+    static func shownVaults(_ vaults: VaultSelectionViewModel?, in state: AuthState) -> VaultSelectionViewModel? {
+        state == .registered ? vaults : nil
+    }
+
     /// Which of the three screens this state means.
     ///
     /// Models are held rather than re-minted, because both of them own work in
@@ -158,6 +177,10 @@ struct AuthRootView: View {
     /// signed into — and an unlock completing.
     private func route(for state: AuthState) {
         guard state == .registered else {
+            // "Sign in again" on an expired session signs out first. The
+            // sign-in form is what the user asked for, not the welcome pages
+            // or a local vault.
+            if state == .sessionExpired { wantsSignIn = true }
             unlock = nil
             link = nil
             vaults = nil

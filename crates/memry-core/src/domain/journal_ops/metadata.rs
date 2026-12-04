@@ -354,27 +354,59 @@ where
     Ok((out, true))
 }
 
-/// The file's declared `tags` onto a day the caller's transaction just made or revived from a
-/// file it found (`declaredTags`, `vault/ingest-backfill.ts`), only when the record holds none:
-/// a revived day keeps the tags it was pulled or deleted with, as Electron's `initForNote`
-/// fills an empty tag list and never clears one. Desktop's only: the phone finds no files.
+/// A found file's frontmatter onto the day the caller's transaction just made or revived for
+/// it, in that day's one write, so a new day's `modifiedAt` stays its file's (#3547), as
+/// Electron's indexer writes a found day (`syncNoteToCache`, `vault/note-sync.ts:416-463`, from
+/// `vault/indexer.ts:340-372`). Desktop's only: the phone finds no files.
+///
+/// - Its declared `tags` (`declaredTags`, `vault/ingest-backfill.ts`), only when the record
+///   holds none: a revived day keeps the tags it was pulled or deleted with, as Electron's
+///   `initForNote` fills an empty tag list and never clears one.
+/// - Its `aliases`, stored as [`set_live_aliases`] stores them: a revived day's list is the
+///   file's, emptied when the file lists none but the day's date or has no `aliases` key, as
+///   Electron writes the file's list (`extractAliases`) every time.
+/// - Each property value the record lacks, none of the [`properties::RESERVED_DAY_KEYS`]; the
+///   file's values become the day's baseline (`properties::file_written`), which a later
+///   outside edit is measured against.
 #[cfg(feature = "markdown")]
-pub(crate) fn tag_found_day_in(
+pub(crate) fn found_day_in(
     tx: &Connection,
     opened: &journal::OpenedDay,
-    tags: &[String],
+    file: &crate::domain::notes::journal_day::FileDay<'_>,
     device_id: &str,
     now_ms: i64,
 ) -> Result<(), StorageError> {
     let stored = require_payload(tx, ITEM_TYPE, &opened.id)?;
-    if !tags::read_tags(stored.object(), "tags", ITEM_TYPE, &opened.id)?.is_empty() {
-        return Ok(());
+    let object = stored.object();
+    let mut changes = Vec::new();
+    if tags::read_tags(object, "tags", ITEM_TYPE, &opened.id)?.is_empty() {
+        changes.extend(tags::set_changes(object, ITEM_TYPE, &opened.date, file.tags)?.1);
     }
-    let (_, changes) = tags::set_changes(stored.object(), ITEM_TYPE, &opened.date, tags)?;
+    let names = names::normalize_aliases(&opened.date, file.aliases.unwrap_or_default());
+    let held: Option<Vec<String>> = object
+        .get("aliases")
+        .and_then(|value| serde_json::from_value(value.clone()).ok());
+    if held.as_ref() != Some(&names) && (held.is_some() || !names.is_empty()) {
+        let values = names.into_iter().map(Value::String).collect();
+        changes.push(("aliases", Change::Set(Value::Array(values))));
+    }
+    if let Some(values) = file.properties {
+        let current = properties::read_values(object, ITEM_TYPE, &opened.id)?;
+        let mut next = current.clone();
+        for (name, value) in values {
+            if !properties::RESERVED_DAY_KEYS.contains(&name.as_str()) {
+                next.entry(name.clone()).or_insert_with(|| value.clone());
+            }
+        }
+        if next.len() != current.len() {
+            changes.push(("properties", Change::Set(Value::Object(next))));
+        }
+        properties::file_written(tx, &opened.id, values.clone())?;
+    }
     if changes.is_empty() {
         return Ok(());
     }
-    edit_in(tx, opened, stored.object(), changes, device_id, now_ms)
+    edit_in(tx, opened, object, changes, device_id, now_ms)
 }
 
 /// `changes` written to the day `open_day_in` gave, and queued.

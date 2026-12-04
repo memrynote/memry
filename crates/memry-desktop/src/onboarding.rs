@@ -1,8 +1,10 @@
 //! First-run detection for the wizard (`apps/desktop/src/main/onboarding/detect.ts`): the note
-//! apps installed on this computer, Obsidian's known vaults, and whether a local model server
-//! answers. It runs before any vault is open, and it reads no vault content: only Obsidian's
-//! registry file, the existence of the paths it names, and app bundle names.
+//! apps installed on this computer, Obsidian's known vaults, the agent CLIs on PATH, and whether
+//! a local model server answers. It runs before any vault is open, and it reads no vault content:
+//! only Obsidian's registry file, the existence of the paths it names, app bundle names, and each
+//! agent CLI's `--version`.
 
+use std::ffi::OsStr;
 use std::fs::File;
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -11,6 +13,8 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::agent::backends::{self, AGY, BinaryStatus, CLAUDE, CODEX};
+use crate::agent::chat::AgentBackendId;
 use crate::ai::local_provider::AgentLocalProviderPreset;
 use crate::import::source_paths::ImportGrants;
 use crate::vault::layout::MEMRY_DIR;
@@ -201,15 +205,67 @@ pub async fn local_server_answers(base_url: &str) -> bool {
         .is_ok_and(|response| response.status().is_success())
 }
 
-/// The `local_openai_compatible` row of `detectAgents` (`detect.ts:38`): Ollama or LM Studio
-/// answers at its preset URL. Both are asked at once.
-pub async fn local_model_server_running() -> bool {
-    let (ollama, lm_studio) = futures_util::future::join(
-        local_server_answers(AgentLocalProviderPreset::Ollama.default_base_url()),
-        local_server_answers(AgentLocalProviderPreset::LmStudio.default_base_url()),
+/// `OnboardingAgentState`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "snake_case")]
+pub enum OnboardingAgentState {
+    Found,
+    Outdated,
+    Missing,
+    NotRunning,
+}
+
+/// `OnboardingAgentStatus`: one row of the wizard's Agent step.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+pub struct OnboardingAgentStatus {
+    pub backend: AgentBackendId,
+    pub state: OnboardingAgentState,
+    pub version: Option<String>,
+}
+
+/// The base URLs `detectAgents` asks for a local model server: Ollama's and LM Studio's presets.
+pub fn local_model_servers() -> [&'static str; 2] {
+    [
+        AgentLocalProviderPreset::Ollama.default_base_url(),
+        AgentLocalProviderPreset::LmStudio.default_base_url(),
+    ]
+}
+
+/// `detectAgents` (`detect.ts:38`): Claude Code, Codex and Antigravity found on `path_var` with
+/// their versions against Electron's floors, and whether any of `model_servers`
+/// ([`local_model_servers`] outside tests) answers. Every probe runs at once.
+pub async fn detect_agents(path_var: &OsStr, model_servers: &[&str]) -> Vec<OnboardingAgentStatus> {
+    let path_var = path_var.to_os_string();
+    let (claude, codex, agy, servers) = futures_util::future::join4(
+        backends::probe(CLAUDE, path_var.clone()),
+        backends::probe(CODEX, path_var.clone()),
+        backends::probe(AGY, path_var),
+        futures_util::future::join_all(model_servers.iter().map(|base| local_server_answers(base))),
     )
     .await;
-    ollama || lm_studio
+    let cli = |backend, status: BinaryStatus| OnboardingAgentStatus {
+        backend,
+        state: match (&status.path, status.meets_minimum) {
+            (None, _) => OnboardingAgentState::Missing,
+            (Some(_), true) => OnboardingAgentState::Found,
+            (Some(_), false) => OnboardingAgentState::Outdated,
+        },
+        version: status.version,
+    };
+    vec![
+        cli(AgentBackendId::ClaudeCli, claude),
+        cli(AgentBackendId::CodexCli, codex),
+        cli(AgentBackendId::AntigravityCli, agy),
+        OnboardingAgentStatus {
+            backend: AgentBackendId::LocalOpenaiCompatible,
+            state: if servers.contains(&true) {
+                OnboardingAgentState::Found
+            } else {
+                OnboardingAgentState::NotRunning
+            },
+            version: None,
+        },
+    ]
 }
 
 #[cfg(test)]

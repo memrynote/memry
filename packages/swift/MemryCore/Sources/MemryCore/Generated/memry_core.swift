@@ -4977,6 +4977,20 @@ public func FfiConverterTypeInbox_lower(_ value: Inbox) -> UInt64 {
 public protocol JournalProtocol: AnyObject, Sendable {
     
     /**
+     * Appends a block snapshot (from any note or journal day) to the end of
+     * `date`'s body, creating or reviving the day in the same transaction
+     * (D2, D5). The caller deletes the source block only after this succeeds.
+     */
+    func appendBlockSnapshot(date: String, snapshot: String) throws  -> JournalEditResult
+    
+    /**
+     * Reads one block's snapshot from a live journal day's body, for undo and
+     * for moving a block to another day or note. Never creates or revives the
+     * day (D2): returns `None` when `date` has no live entry.
+     */
+    func blockSnapshot(date: String, blockId: String) throws  -> String?
+    
+    /**
      * Clears one property, leaving the key present and `null` (§13.4).
      */
     func clearProperty(date: String, name: String) throws 
@@ -5025,6 +5039,17 @@ public protocol JournalProtocol: AnyObject, Sendable {
      * Every day of a month (1-12), newest first, flagged against `today`.
      */
     func month(year: Int64, month: UInt32, today: String) throws  -> JournalMonthRecord
+    
+    /**
+     * Makes the `((date:…))` and `((mention:…))` tokens the day's body holds
+     * as text its date and link mention nodes, as
+     * [`crate::api::notes_write::NotesWriter::promote_mention_tokens`] does
+     * for a note. Never creates or revives the day.
+     *
+     * - Returns: whether the body changed. `false` when the day has no live
+     * entry, or no token to promote, which writes nothing.
+     */
+    func promoteDayMentionTokens(date: String) throws  -> Bool
     
     /**
      * The day's reminders, every status, sorted by time.
@@ -5183,6 +5208,38 @@ open class Journal: JournalProtocol, @unchecked Sendable {
 
     
     /**
+     * Appends a block snapshot (from any note or journal day) to the end of
+     * `date`'s body, creating or reviving the day in the same transaction
+     * (D2, D5). The caller deletes the source block only after this succeeds.
+     */
+open func appendBlockSnapshot(date: String, snapshot: String)throws  -> JournalEditResult  {
+    return try  FfiConverterTypeJournalEditResult_lift(try rustCallWithError(FfiConverterTypeCrdtError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_journal_append_block_snapshot(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(date),
+        FfiConverterString.lower(snapshot),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Reads one block's snapshot from a live journal day's body, for undo and
+     * for moving a block to another day or note. Never creates or revives the
+     * day (D2): returns `None` when `date` has no live entry.
+     */
+open func blockSnapshot(date: String, blockId: String)throws  -> String?  {
+    return try  FfiConverterOptionString.lift(try rustCallWithError(FfiConverterTypeCrdtError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_journal_block_snapshot(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(date),
+        FfiConverterString.lower(blockId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * Clears one property, leaving the key present and `null` (§13.4).
      */
 open func clearProperty(date: String, name: String)throws   {try rustCallWithError(FfiConverterTypePropertyWriteError_lift) {
@@ -5310,6 +5367,25 @@ open func month(year: Int64, month: UInt32, today: String)throws  -> JournalMont
         FfiConverterInt64.lower(year),
         FfiConverterUInt32.lower(month),
         FfiConverterString.lower(today),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Makes the `((date:…))` and `((mention:…))` tokens the day's body holds
+     * as text its date and link mention nodes, as
+     * [`crate::api::notes_write::NotesWriter::promote_mention_tokens`] does
+     * for a note. Never creates or revives the day.
+     *
+     * - Returns: whether the body changed. `false` when the day has no live
+     * entry, or no token to promote, which writes nothing.
+     */
+open func promoteDayMentionTokens(date: String)throws  -> Bool  {
+    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeCrdtError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_journal_promote_day_mention_tokens(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(date),uniffiCallStatus
     )
 })
 }
@@ -6754,6 +6830,18 @@ public protocol NotesWriterProtocol: AnyObject, Sendable {
     func moveToFolder(id: String, folderPath: String?) throws 
     
     /**
+     * Makes the `((date:…))` and `((mention:…))` tokens the note's body holds
+     * as text its date and link mention nodes, as desktop's editor does on
+     * open (chapter 12 §12.1.1.1): a body an older desktop seeded keeps them
+     * as text until something promotes them. Call it when the note opens.
+     *
+     * - Returns: whether the body changed. `false` when this vault holds no
+     * live note by that id, or when the body has no token to promote, which
+     * writes nothing.
+     */
+    func promoteMentionTokens(noteId: String) throws  -> Bool
+    
+    /**
      * Retitles a note.
      *
      * The title is a field, so it merges per field: a rename here and an edit
@@ -7159,6 +7247,26 @@ open func moveToFolder(id: String, folderPath: String?)throws   {try rustCallWit
         FfiConverterOptionString.lower(folderPath),uniffiCallStatus
     )
 }
+}
+    
+    /**
+     * Makes the `((date:…))` and `((mention:…))` tokens the note's body holds
+     * as text its date and link mention nodes, as desktop's editor does on
+     * open (chapter 12 §12.1.1.1): a body an older desktop seeded keeps them
+     * as text until something promotes them. Call it when the note opens.
+     *
+     * - Returns: whether the body changed. `false` when this vault holds no
+     * live note by that id, or when the body has no token to promote, which
+     * writes nothing.
+     */
+open func promoteMentionTokens(noteId: String)throws  -> Bool  {
+    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeCrdtError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_noteswriter_promote_mention_tokens(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(noteId),uniffiCallStatus
+    )
+})
 }
     
     /**
@@ -8861,6 +8969,71 @@ public func FfiConverterTypeRuntimeHost_lower(_ value: RuntimeHost) -> UInt64 {
 public protocol SearchProtocol: AnyObject, Sendable {
     
     /**
+     * Removes all extracted parts and job state for `(owner, source)`.
+     */
+    func deleteFileTextSource(owner: FileTextOwner, source: String) throws 
+    
+    /**
+     * Returns all non-unreadable extracted text for `owner`, ordered by
+     * `(source, part)` and separated by `\n\n`.
+     */
+    func extractedTextFor(owner: FileTextOwner) throws  -> String
+    
+    /**
+     * Returns the extraction job state for `(owner, source)`, if any.
+     */
+    func fileTextJob(owner: FileTextOwner, source: String) throws  -> FileTextJobRecord?
+    
+    /**
+     * Marks an existing extraction job `Done` or `Failed`.
+     */
+    func finishFileTextJob(owner: FileTextOwner, source: String, status: FileTextJobStatus, pageCount: UInt32?, error: String?, ocrLanguages: String?) throws 
+    
+    /**
+     * Whether `(owner, source)` has any part read as `method`, such as a
+     * page that was `Unreadable`.
+     */
+    func hasFileTextPartsReadAs(owner: FileTextOwner, source: String, method: ExtractedTextMethod) throws  -> Bool
+    
+    /**
+     * Returns every locally-cached image or PDF attachment for live notes,
+     * journal days, and inbox items, and prunes orphaned `extracted_text` and
+     * `file_text_jobs` rows for deleted owners.
+     */
+    func listIndexableAttachments() throws  -> [IndexableAttachmentRecord]
+    
+    /**
+     * Refreshes just `owner`'s `fts_notes` or `fts_inbox` row so newly saved
+     * extracted text becomes searchable immediately without waiting for a
+     * full vault reindex.
+     */
+    func refreshOwnerFts(owner: FileTextOwner) throws 
+    
+    /**
+     * Clears stale parts for `(owner, source)` and queues a `pending` job for
+     * `signature`.
+     */
+    func resetFileText(owner: FileTextOwner, source: String, signature: String, appVersion: String) throws 
+    
+    /**
+     * Queues a failed job, or a done one with unreadable parts, again under
+     * the same signature: drops its unreadable parts and keeps the text it
+     * read, so the job resumes at the parts it has no row for.
+     */
+    func retryFileText(owner: FileTextOwner, source: String, appVersion: String) throws 
+    
+    /**
+     * Upserts normalized text for a 1-based page or image part.
+     */
+    func saveExtractedTextPart(owner: FileTextOwner, source: String, part: UInt32, method: ExtractedTextMethod, text: String) throws 
+    
+    /**
+     * Returns the 1-based part numbers already saved for `(owner, source)` so
+     * an interrupted job can resume without re-running completed pages.
+     */
+    func storedFileTextParts(owner: FileTextOwner, source: String) throws  -> [UInt32]
+    
+    /**
      * Every note linking to this one (N800).
      *
      * **Answerable only since the link projection landed.** `note_links`
@@ -8999,6 +9172,171 @@ open class Search: SearchProtocol, @unchecked Sendable {
 
     
 
+    
+    /**
+     * Removes all extracted parts and job state for `(owner, source)`.
+     */
+open func deleteFileTextSource(owner: FileTextOwner, source: String)throws   {try rustCallWithError(FfiConverterTypeStorageError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_search_delete_file_text_source(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeFileTextOwner_lower(owner),
+        FfiConverterString.lower(source),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Returns all non-unreadable extracted text for `owner`, ordered by
+     * `(source, part)` and separated by `\n\n`.
+     */
+open func extractedTextFor(owner: FileTextOwner)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeStorageError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_search_extracted_text_for(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeFileTextOwner_lower(owner),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Returns the extraction job state for `(owner, source)`, if any.
+     */
+open func fileTextJob(owner: FileTextOwner, source: String)throws  -> FileTextJobRecord?  {
+    return try  FfiConverterOptionTypeFileTextJobRecord.lift(try rustCallWithError(FfiConverterTypeStorageError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_search_file_text_job(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeFileTextOwner_lower(owner),
+        FfiConverterString.lower(source),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Marks an existing extraction job `Done` or `Failed`.
+     */
+open func finishFileTextJob(owner: FileTextOwner, source: String, status: FileTextJobStatus, pageCount: UInt32?, error: String?, ocrLanguages: String?)throws   {try rustCallWithError(FfiConverterTypeStorageError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_search_finish_file_text_job(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeFileTextOwner_lower(owner),
+        FfiConverterString.lower(source),
+        FfiConverterTypeFileTextJobStatus_lower(status),
+        FfiConverterOptionUInt32.lower(pageCount),
+        FfiConverterOptionString.lower(error),
+        FfiConverterOptionString.lower(ocrLanguages),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Whether `(owner, source)` has any part read as `method`, such as a
+     * page that was `Unreadable`.
+     */
+open func hasFileTextPartsReadAs(owner: FileTextOwner, source: String, method: ExtractedTextMethod)throws  -> Bool  {
+    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeStorageError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_search_has_file_text_parts_read_as(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeFileTextOwner_lower(owner),
+        FfiConverterString.lower(source),
+        FfiConverterTypeExtractedTextMethod_lower(method),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Returns every locally-cached image or PDF attachment for live notes,
+     * journal days, and inbox items, and prunes orphaned `extracted_text` and
+     * `file_text_jobs` rows for deleted owners.
+     */
+open func listIndexableAttachments()throws  -> [IndexableAttachmentRecord]  {
+    return try  FfiConverterSequenceTypeIndexableAttachmentRecord.lift(try rustCallWithError(FfiConverterTypeStorageError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_search_list_indexable_attachments(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Refreshes just `owner`'s `fts_notes` or `fts_inbox` row so newly saved
+     * extracted text becomes searchable immediately without waiting for a
+     * full vault reindex.
+     */
+open func refreshOwnerFts(owner: FileTextOwner)throws   {try rustCallWithError(FfiConverterTypeStorageError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_search_refresh_owner_fts(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeFileTextOwner_lower(owner),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Clears stale parts for `(owner, source)` and queues a `pending` job for
+     * `signature`.
+     */
+open func resetFileText(owner: FileTextOwner, source: String, signature: String, appVersion: String)throws   {try rustCallWithError(FfiConverterTypeStorageError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_search_reset_file_text(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeFileTextOwner_lower(owner),
+        FfiConverterString.lower(source),
+        FfiConverterString.lower(signature),
+        FfiConverterString.lower(appVersion),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Queues a failed job, or a done one with unreadable parts, again under
+     * the same signature: drops its unreadable parts and keeps the text it
+     * read, so the job resumes at the parts it has no row for.
+     */
+open func retryFileText(owner: FileTextOwner, source: String, appVersion: String)throws   {try rustCallWithError(FfiConverterTypeStorageError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_search_retry_file_text(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeFileTextOwner_lower(owner),
+        FfiConverterString.lower(source),
+        FfiConverterString.lower(appVersion),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Upserts normalized text for a 1-based page or image part.
+     */
+open func saveExtractedTextPart(owner: FileTextOwner, source: String, part: UInt32, method: ExtractedTextMethod, text: String)throws   {try rustCallWithError(FfiConverterTypeStorageError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_search_save_extracted_text_part(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeFileTextOwner_lower(owner),
+        FfiConverterString.lower(source),
+        FfiConverterUInt32.lower(part),
+        FfiConverterTypeExtractedTextMethod_lower(method),
+        FfiConverterString.lower(text),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Returns the 1-based part numbers already saved for `(owner, source)` so
+     * an interrupted job can resume without re-running completed pages.
+     */
+open func storedFileTextParts(owner: FileTextOwner, source: String)throws  -> [UInt32]  {
+    return try  FfiConverterSequenceUInt32.lift(try rustCallWithError(FfiConverterTypeStorageError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_search_stored_file_text_parts(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeFileTextOwner_lower(owner),
+        FfiConverterString.lower(source),uniffiCallStatus
+    )
+})
+}
     
     /**
      * Every note linking to this one (N800).
@@ -13602,6 +13940,13 @@ public protocol VaultCalendarProtocol: AnyObject, Sendable {
     func updateEvent(id: String, changes: CalendarEventChanges) throws  -> CalendarEventRecord
     
     /**
+     * Merges `object`, the server's copy of the item's bound object, into the item
+     * ([`caldav_bound::merge_remote`]). Answers the item's queue stamp afterwards: the retry's
+     * `push_done` takes it, since the merge itself queued the item again.
+     */
+    func caldavMergeConflict(sourceType: String, sourceId: String, object: CalendarCaldavObject, zones: CalendarFeedZones) throws  -> Int64?
+    
+    /**
      * A CalDAV pull applied: changed objects, removed hrefs, whether the
      * listing was the whole window, the next cursor (`sync-token:…` /
      * `ctag:…`).
@@ -13950,6 +14295,24 @@ open func updateEvent(id: String, changes: CalendarEventChanges)throws  -> Calen
             self.uniffiCloneHandle(),
         FfiConverterString.lower(id),
         FfiConverterTypeCalendarEventChanges_lower(changes),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Merges `object`, the server's copy of the item's bound object, into the item
+     * ([`caldav_bound::merge_remote`]). Answers the item's queue stamp afterwards: the retry's
+     * `push_done` takes it, since the merge itself queued the item again.
+     */
+open func caldavMergeConflict(sourceType: String, sourceId: String, object: CalendarCaldavObject, zones: CalendarFeedZones)throws  -> Int64?  {
+    return try  FfiConverterOptionInt64.lift(try rustCallWithError(FfiConverterTypeStorageError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_vaultcalendar_caldav_merge_conflict(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(sourceType),
+        FfiConverterString.lower(sourceId),
+        FfiConverterTypeCalendarCaldavObject_lower(object),
+        FfiConverterTypeCalendarFeedZones_lower(zones),uniffiCallStatus
     )
 })
 }
@@ -14632,8 +14995,9 @@ public protocol VaultSyncProtocol: AnyObject, Sendable {
      * metered policy and the bounded queue apply unchanged and large
      * prefetch on cellular stays opt-in per item.
      *
-     * One failure never stops the walk: it is counted and the row stays
-     * missing for the next call.
+     * One failure never stops the walk: it is counted by reason, and the
+     * attachment is asked for again when its next attempt is due, a day after
+     * a 404 and minutes after a blip (`attachment_download_failures`).
      */
     func redriveAttachments(reachable: Reachable) async throws  -> AttachmentRedriveSummary
     
@@ -14986,8 +15350,9 @@ open func fetchNoteManifests(noteId: String)async throws  -> UInt32  {
      * metered policy and the bounded queue apply unchanged and large
      * prefetch on cellular stays opt-in per item.
      *
-     * One failure never stops the walk: it is counted and the row stays
-     * missing for the next call.
+     * One failure never stops the walk: it is counted by reason, and the
+     * attachment is asked for again when its next attempt is due, a day after
+     * a 404 and minutes after a blip (`attachment_download_failures`).
      */
 open func redriveAttachments(reachable: Reachable)async throws  -> AttachmentRedriveSummary  {
     return
@@ -15767,6 +16132,63 @@ public func FfiConverterTypeAttachmentManifest_lower(_ value: AttachmentManifest
 
 
 /**
+ * How many of one re-drive's downloads failed for one reason.
+ */
+public struct AttachmentRedriveFailure: Equatable, Hashable {
+    public var reason: AttachmentFailureReason
+    public var count: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(reason: AttachmentFailureReason, count: UInt32) {
+        self.reason = reason
+        self.count = count
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension AttachmentRedriveFailure: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAttachmentRedriveFailure: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AttachmentRedriveFailure {
+        return
+            try AttachmentRedriveFailure(
+                reason: FfiConverterTypeAttachmentFailureReason.read(from: &buf), 
+                count: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: AttachmentRedriveFailure, into buf: inout [UInt8]) {
+        FfiConverterTypeAttachmentFailureReason.write(value.reason, into: &buf)
+        FfiConverterUInt32.write(value.count, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAttachmentRedriveFailure_lift(_ buf: RustBuffer) throws -> AttachmentRedriveFailure {
+    return try FfiConverterTypeAttachmentRedriveFailure.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAttachmentRedriveFailure_lower(_ value: AttachmentRedriveFailure) -> RustBuffer {
+    return FfiConverterTypeAttachmentRedriveFailure.lower(value)
+}
+
+
+/**
  * What one re-drive did.
  */
 public struct AttachmentRedriveSummary: Equatable, Hashable {
@@ -15776,13 +16198,18 @@ public struct AttachmentRedriveSummary: Equatable, Hashable {
      */
     public var deferred: UInt32
     /**
-     * Failed this time; still missing, so the next re-drive asks again.
+     * Failed this time; still missing, and asked for again when its next
+     * attempt is due.
      */
     public var failed: UInt32
     /**
      * Missing attachments past this call's batch, left for the next one.
      */
     public var remaining: UInt32
+    /**
+     * Why the `failed` ones failed, one entry per reason.
+     */
+    public var failures: [AttachmentRedriveFailure]
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -15791,15 +16218,20 @@ public struct AttachmentRedriveSummary: Equatable, Hashable {
          * Held back by the metered policy (FR-045). Not a failure.
          */deferred: UInt32, 
         /**
-         * Failed this time; still missing, so the next re-drive asks again.
+         * Failed this time; still missing, and asked for again when its next
+         * attempt is due.
          */failed: UInt32, 
         /**
          * Missing attachments past this call's batch, left for the next one.
-         */remaining: UInt32) {
+         */remaining: UInt32, 
+        /**
+         * Why the `failed` ones failed, one entry per reason.
+         */failures: [AttachmentRedriveFailure] = []) {
         self.downloaded = downloaded
         self.deferred = deferred
         self.failed = failed
         self.remaining = remaining
+        self.failures = failures
     }
 
     
@@ -15821,7 +16253,8 @@ public struct FfiConverterTypeAttachmentRedriveSummary: FfiConverterRustBuffer {
                 downloaded: FfiConverterUInt32.read(from: &buf), 
                 deferred: FfiConverterUInt32.read(from: &buf), 
                 failed: FfiConverterUInt32.read(from: &buf), 
-                remaining: FfiConverterUInt32.read(from: &buf)
+                remaining: FfiConverterUInt32.read(from: &buf), 
+                failures: FfiConverterSequenceTypeAttachmentRedriveFailure.read(from: &buf)
         )
     }
 
@@ -15830,6 +16263,7 @@ public struct FfiConverterTypeAttachmentRedriveSummary: FfiConverterRustBuffer {
         FfiConverterUInt32.write(value.deferred, into: &buf)
         FfiConverterUInt32.write(value.failed, into: &buf)
         FfiConverterUInt32.write(value.remaining, into: &buf)
+        FfiConverterSequenceTypeAttachmentRedriveFailure.write(value.failures, into: &buf)
     }
 }
 
@@ -19221,6 +19655,94 @@ public func FfiConverterTypeFieldValue_lower(_ value: FieldValue) -> RustBuffer 
 
 
 /**
+ * One `file_text_jobs` row. `signature` is the size and mtime of the bytes the parts came
+ * from; `app_version` the build that last worked on it; `ocr_languages` the Tesseract
+ * language string (`eng+deu`) its OCR parts were read with, `None` meaning English only.
+ * Swift reads it as `FileTextJobRecord`, the name main's bindings shipped with.
+ */
+public struct FileTextJobRecord: Equatable, Hashable {
+    public var owner: FileTextOwner
+    public var source: String
+    public var signature: String
+    public var status: FileTextJobStatus
+    public var pageCount: UInt32?
+    public var error: String?
+    public var appVersion: String
+    public var updatedAt: String
+    public var ocrLanguages: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(owner: FileTextOwner, source: String, signature: String, status: FileTextJobStatus, pageCount: UInt32?, error: String?, appVersion: String, updatedAt: String, ocrLanguages: String?) {
+        self.owner = owner
+        self.source = source
+        self.signature = signature
+        self.status = status
+        self.pageCount = pageCount
+        self.error = error
+        self.appVersion = appVersion
+        self.updatedAt = updatedAt
+        self.ocrLanguages = ocrLanguages
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension FileTextJobRecord: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFileTextJobRecord: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FileTextJobRecord {
+        return
+            try FileTextJobRecord(
+                owner: FfiConverterTypeFileTextOwner.read(from: &buf), 
+                source: FfiConverterString.read(from: &buf), 
+                signature: FfiConverterString.read(from: &buf), 
+                status: FfiConverterTypeFileTextJobStatus.read(from: &buf), 
+                pageCount: FfiConverterOptionUInt32.read(from: &buf), 
+                error: FfiConverterOptionString.read(from: &buf), 
+                appVersion: FfiConverterString.read(from: &buf), 
+                updatedAt: FfiConverterString.read(from: &buf), 
+                ocrLanguages: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FileTextJobRecord, into buf: inout [UInt8]) {
+        FfiConverterTypeFileTextOwner.write(value.owner, into: &buf)
+        FfiConverterString.write(value.source, into: &buf)
+        FfiConverterString.write(value.signature, into: &buf)
+        FfiConverterTypeFileTextJobStatus.write(value.status, into: &buf)
+        FfiConverterOptionUInt32.write(value.pageCount, into: &buf)
+        FfiConverterOptionString.write(value.error, into: &buf)
+        FfiConverterString.write(value.appVersion, into: &buf)
+        FfiConverterString.write(value.updatedAt, into: &buf)
+        FfiConverterOptionString.write(value.ocrLanguages, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFileTextJobRecord_lift(_ buf: RustBuffer) throws -> FileTextJobRecord {
+    return try FfiConverterTypeFileTextJobRecord.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFileTextJobRecord_lower(_ value: FileTextJobRecord) -> RustBuffer {
+    return FfiConverterTypeFileTextJobRecord.lower(value)
+}
+
+
+/**
  * What a first sync did.
  *
  * Counts are `u32` because `usize` has no FFI width. **`metadata_corrupt` is
@@ -20280,6 +20802,10 @@ public struct InboxItemRecord: Equatable, Hashable {
     public var transcription: String?
     public var transcriptionStatus: String?
     /**
+     * Why the last metadata or transcription job failed, as the job wrote it.
+     */
+    public var processingError: String?
+    /**
      * Vault-relative. The file is on the capturing device, and on another once
      * `attachment_id` names its upload and `sync_inbox_attachments` has
      * downloaded it.
@@ -20309,6 +20835,9 @@ public struct InboxItemRecord: Equatable, Hashable {
          * `link | note | image | voice | video | clip | pdf | social | reminder`,
          * or what a newer build wrote.
          */itemType: String, title: String, content: String?, metadataJson: String?, filedAtMs: Int64?, filedTo: String?, filedAction: String?, snoozedUntilMs: Int64?, snoozeReason: String?, archivedAtMs: Int64?, viewedAtMs: Int64?, sourceUrl: String?, sourceTitle: String?, captureSource: String?, processingStatus: String?, transcription: String?, transcriptionStatus: String?, 
+        /**
+         * Why the last metadata or transcription job failed, as the job wrote it.
+         */processingError: String?, 
         /**
          * Vault-relative. The file is on the capturing device, and on another once
          * `attachment_id` names its upload and `sync_inbox_attachments` has
@@ -20341,6 +20870,7 @@ public struct InboxItemRecord: Equatable, Hashable {
         self.processingStatus = processingStatus
         self.transcription = transcription
         self.transcriptionStatus = transcriptionStatus
+        self.processingError = processingError
         self.attachmentPath = attachmentPath
         self.thumbnailPath = thumbnailPath
         self.attachmentId = attachmentId
@@ -20385,6 +20915,7 @@ public struct FfiConverterTypeInboxItemRecord: FfiConverterRustBuffer {
                 processingStatus: FfiConverterOptionString.read(from: &buf), 
                 transcription: FfiConverterOptionString.read(from: &buf), 
                 transcriptionStatus: FfiConverterOptionString.read(from: &buf), 
+                processingError: FfiConverterOptionString.read(from: &buf), 
                 attachmentPath: FfiConverterOptionString.read(from: &buf), 
                 thumbnailPath: FfiConverterOptionString.read(from: &buf), 
                 attachmentId: FfiConverterOptionString.read(from: &buf), 
@@ -20415,6 +20946,7 @@ public struct FfiConverterTypeInboxItemRecord: FfiConverterRustBuffer {
         FfiConverterOptionString.write(value.processingStatus, into: &buf)
         FfiConverterOptionString.write(value.transcription, into: &buf)
         FfiConverterOptionString.write(value.transcriptionStatus, into: &buf)
+        FfiConverterOptionString.write(value.processingError, into: &buf)
         FfiConverterOptionString.write(value.attachmentPath, into: &buf)
         FfiConverterOptionString.write(value.thumbnailPath, into: &buf)
         FfiConverterOptionString.write(value.attachmentId, into: &buf)
@@ -20560,11 +21092,6 @@ public struct InboxJobsResumed: Equatable, Hashable {
      */
     public var requeued: UInt32
     /**
-     * Interrupted jobs already run past their attempts, now `failed`, so a
-     * job that takes the app down cannot loop forever.
-     */
-    public var exhausted: UInt32
-    /**
      * Jobs whose capture is deleted or gone, removed.
      */
     public var dropped: UInt32
@@ -20576,14 +21103,9 @@ public struct InboxJobsResumed: Equatable, Hashable {
          * `running` jobs a quit or crash interrupted, pending again.
          */requeued: UInt32, 
         /**
-         * Interrupted jobs already run past their attempts, now `failed`, so a
-         * job that takes the app down cannot loop forever.
-         */exhausted: UInt32, 
-        /**
          * Jobs whose capture is deleted or gone, removed.
          */dropped: UInt32) {
         self.requeued = requeued
-        self.exhausted = exhausted
         self.dropped = dropped
     }
 
@@ -20604,14 +21126,12 @@ public struct FfiConverterTypeInboxJobsResumed: FfiConverterRustBuffer {
         return
             try InboxJobsResumed(
                 requeued: FfiConverterUInt32.read(from: &buf), 
-                exhausted: FfiConverterUInt32.read(from: &buf), 
                 dropped: FfiConverterUInt32.read(from: &buf)
         )
     }
 
     public static func write(_ value: InboxJobsResumed, into buf: inout [UInt8]) {
         FfiConverterUInt32.write(value.requeued, into: &buf)
-        FfiConverterUInt32.write(value.exhausted, into: &buf)
         FfiConverterUInt32.write(value.dropped, into: &buf)
     }
 }
@@ -21648,6 +22168,88 @@ public func FfiConverterTypeInboxTypeShare_lift(_ buf: RustBuffer) throws -> Inb
 #endif
 public func FfiConverterTypeInboxTypeShare_lower(_ value: InboxTypeShare) -> RustBuffer {
     return FfiConverterTypeInboxTypeShare.lower(value)
+}
+
+
+/**
+ * One locally-cached image or PDF attachment eligible for on-device text
+ * extraction.
+ */
+public struct IndexableAttachmentRecord: Equatable, Hashable {
+    public var owner: FileTextOwner
+    public var source: String
+    /**
+     * Resolved absolute path on disk so shells can open the file directly
+     * regardless of whether it lives under `images/` or `attachments/inbox/`.
+     */
+    public var localPath: String
+    public var mimeType: String
+    public var sizeBytes: UInt64
+    public var modifiedMs: Int64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(owner: FileTextOwner, source: String, 
+        /**
+         * Resolved absolute path on disk so shells can open the file directly
+         * regardless of whether it lives under `images/` or `attachments/inbox/`.
+         */localPath: String, mimeType: String, sizeBytes: UInt64, modifiedMs: Int64) {
+        self.owner = owner
+        self.source = source
+        self.localPath = localPath
+        self.mimeType = mimeType
+        self.sizeBytes = sizeBytes
+        self.modifiedMs = modifiedMs
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension IndexableAttachmentRecord: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeIndexableAttachmentRecord: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> IndexableAttachmentRecord {
+        return
+            try IndexableAttachmentRecord(
+                owner: FfiConverterTypeFileTextOwner.read(from: &buf), 
+                source: FfiConverterString.read(from: &buf), 
+                localPath: FfiConverterString.read(from: &buf), 
+                mimeType: FfiConverterString.read(from: &buf), 
+                sizeBytes: FfiConverterUInt64.read(from: &buf), 
+                modifiedMs: FfiConverterInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: IndexableAttachmentRecord, into buf: inout [UInt8]) {
+        FfiConverterTypeFileTextOwner.write(value.owner, into: &buf)
+        FfiConverterString.write(value.source, into: &buf)
+        FfiConverterString.write(value.localPath, into: &buf)
+        FfiConverterString.write(value.mimeType, into: &buf)
+        FfiConverterUInt64.write(value.sizeBytes, into: &buf)
+        FfiConverterInt64.write(value.modifiedMs, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeIndexableAttachmentRecord_lift(_ buf: RustBuffer) throws -> IndexableAttachmentRecord {
+    return try FfiConverterTypeIndexableAttachmentRecord.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeIndexableAttachmentRecord_lower(_ value: IndexableAttachmentRecord) -> RustBuffer {
+    return FfiConverterTypeIndexableAttachmentRecord.lower(value)
 }
 
 
@@ -30007,6 +30609,158 @@ public func FfiConverterTypeApproverStatus_lower(_ value: ApproverStatus) -> Rus
 
 
 /**
+ * Why one download failed, as a stable code a shell can log.
+ */
+
+public enum AttachmentFailureReason: Equatable, Hashable {
+    
+    /**
+     * The server answered 404 or 410 for the manifest or a chunk.
+     */
+    case notFound
+    /**
+     * The manifest's signer could not be placed, or its signature failed.
+     */
+    case unverified
+    /**
+     * The manifest or the bytes did not open or did not match.
+     */
+    case corrupt
+    /**
+     * The server asked this device to slow down.
+     */
+    case rateLimited
+    /**
+     * A 5xx or a response that would not parse.
+     */
+    case server
+    /**
+     * Any other refusal: a 4xx, an expired session, a revoked device.
+     */
+    case refused
+    /**
+     * No connection: the request never got an answer.
+     */
+    case network
+    /**
+     * The secure store would not hand over the key.
+     */
+    case keyStore
+    /**
+     * The local database or disk failed.
+     */
+    case storage
+    case other
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension AttachmentFailureReason: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAttachmentFailureReason: FfiConverterRustBuffer {
+    typealias SwiftType = AttachmentFailureReason
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AttachmentFailureReason {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .notFound
+        
+        case 2: return .unverified
+        
+        case 3: return .corrupt
+        
+        case 4: return .rateLimited
+        
+        case 5: return .server
+        
+        case 6: return .refused
+        
+        case 7: return .network
+        
+        case 8: return .keyStore
+        
+        case 9: return .storage
+        
+        case 10: return .other
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: AttachmentFailureReason, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .notFound:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .unverified:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .corrupt:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .rateLimited:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .server:
+            writeInt(&buf, Int32(5))
+        
+        
+        case .refused:
+            writeInt(&buf, Int32(6))
+        
+        
+        case .network:
+            writeInt(&buf, Int32(7))
+        
+        
+        case .keyStore:
+            writeInt(&buf, Int32(8))
+        
+        
+        case .storage:
+            writeInt(&buf, Int32(9))
+        
+        
+        case .other:
+            writeInt(&buf, Int32(10))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAttachmentFailureReason_lift(_ buf: RustBuffer) throws -> AttachmentFailureReason {
+    return try FfiConverterTypeAttachmentFailureReason.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAttachmentFailureReason_lower(_ value: AttachmentFailureReason) -> RustBuffer {
+    return FfiConverterTypeAttachmentFailureReason.lower(value)
+}
+
+
+
+/**
  * Why the server refused an owed upload (#5532).
  */
 
@@ -33092,6 +33846,248 @@ public func FfiConverterTypeDownloadFailure_lift(_ buf: RustBuffer) throws -> Do
 #endif
 public func FfiConverterTypeDownloadFailure_lower(_ value: DownloadFailure) -> RustBuffer {
     return FfiConverterTypeDownloadFailure.lower(value)
+}
+
+
+
+/**
+ * How a part's text was read. `Unreadable` reserves the part's slot so a
+ * resumed job skips a page that already failed without indexing placeholder
+ * text.
+ */
+
+public enum ExtractedTextMethod: Equatable, Hashable {
+    
+    case pdfText
+    case ocr
+    case html
+    case unreadable
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension ExtractedTextMethod: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeExtractedTextMethod: FfiConverterRustBuffer {
+    typealias SwiftType = ExtractedTextMethod
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ExtractedTextMethod {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .pdfText
+        
+        case 2: return .ocr
+        
+        case 3: return .html
+        
+        case 4: return .unreadable
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: ExtractedTextMethod, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .pdfText:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .ocr:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .html:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .unreadable:
+            writeInt(&buf, Int32(4))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeExtractedTextMethod_lift(_ buf: RustBuffer) throws -> ExtractedTextMethod {
+    return try FfiConverterTypeExtractedTextMethod.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeExtractedTextMethod_lower(_ value: ExtractedTextMethod) -> RustBuffer {
+    return FfiConverterTypeExtractedTextMethod.lower(value)
+}
+
+
+
+/**
+ * Lifecycle state of a `file_text_jobs` row.
+ */
+
+public enum FileTextJobStatus: Equatable, Hashable {
+    
+    case pending
+    case done
+    case failed
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension FileTextJobStatus: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFileTextJobStatus: FfiConverterRustBuffer {
+    typealias SwiftType = FileTextJobStatus
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FileTextJobStatus {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .pending
+        
+        case 2: return .done
+        
+        case 3: return .failed
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: FileTextJobStatus, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .pending:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .done:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .failed:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFileTextJobStatus_lift(_ buf: RustBuffer) throws -> FileTextJobStatus {
+    return try FfiConverterTypeFileTextJobStatus.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFileTextJobStatus_lower(_ value: FileTextJobStatus) -> RustBuffer {
+    return FfiConverterTypeFileTextJobStatus.lower(value)
+}
+
+
+
+/**
+ * Which item owns an extracted text source.
+ */
+
+public enum FileTextOwner: Equatable, Hashable {
+    
+    /**
+     * A note or journal day, keyed by its record id (`<id>`).
+     */
+    case note(id: String
+    )
+    /**
+     * An inbox capture, namespaced as `inbox:<id>` in `index.db`.
+     */
+    case inbox(id: String
+    )
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension FileTextOwner: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFileTextOwner: FfiConverterRustBuffer {
+    typealias SwiftType = FileTextOwner
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FileTextOwner {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .note(id: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 2: return .inbox(id: try FfiConverterString.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: FileTextOwner, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case let .note(id):
+            writeInt(&buf, Int32(1))
+            FfiConverterString.write(id, into: &buf)
+            
+        
+        case let .inbox(id):
+            writeInt(&buf, Int32(2))
+            FfiConverterString.write(id, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFileTextOwner_lift(_ buf: RustBuffer) throws -> FileTextOwner {
+    return try FfiConverterTypeFileTextOwner.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFileTextOwner_lower(_ value: FileTextOwner) -> RustBuffer {
+    return FfiConverterTypeFileTextOwner.lower(value)
 }
 
 
@@ -36804,6 +37800,30 @@ fileprivate struct FfiConverterOptionTypeCanvasRecord: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeFileTextJobRecord: FfiConverterRustBuffer {
+    typealias SwiftType = FileTextJobRecord?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeFileTextJobRecord.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeFileTextJobRecord.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeInboxArticlePdf: FfiConverterRustBuffer {
     typealias SwiftType = InboxArticlePdf?
 
@@ -37428,6 +38448,31 @@ fileprivate struct FfiConverterOptionSequenceTypeStatusDraft: FfiConverterRustBu
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceUInt32: FfiConverterRustBuffer {
+    typealias SwiftType = [UInt32]
+
+    public static func write(_ value: [UInt32], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterUInt32.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [UInt32] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [UInt32]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterUInt32.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceInt64: FfiConverterRustBuffer {
     typealias SwiftType = [Int64]
 
@@ -37570,6 +38615,31 @@ fileprivate struct FfiConverterSequenceTypeAttachmentChunkRef: FfiConverterRustB
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeAttachmentChunkRef.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeAttachmentRedriveFailure: FfiConverterRustBuffer {
+    typealias SwiftType = [AttachmentRedriveFailure]
+
+    public static func write(_ value: [AttachmentRedriveFailure], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeAttachmentRedriveFailure.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [AttachmentRedriveFailure] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [AttachmentRedriveFailure]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeAttachmentRedriveFailure.read(from: &buf))
         }
         return seq
     }
@@ -38345,6 +39415,31 @@ fileprivate struct FfiConverterSequenceTypeInboxTypeShare: FfiConverterRustBuffe
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeInboxTypeShare.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeIndexableAttachmentRecord: FfiConverterRustBuffer {
+    typealias SwiftType = [IndexableAttachmentRecord]
+
+    public static func write(_ value: [IndexableAttachmentRecord], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeIndexableAttachmentRecord.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [IndexableAttachmentRecord] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [IndexableAttachmentRecord]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeIndexableAttachmentRecord.read(from: &buf))
         }
         return seq
     }
@@ -40505,43 +41600,43 @@ private let initializationResult: InitializationResult = {
     if (uniffi_memry_core_checksum_method_authsession_vaults() != 30010) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_memry_core_checksum_method_authsession_mark_revoked() != 32053) {
+    if (uniffi_memry_core_checksum_method_authsession_mark_revoked() != 28804) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_memry_core_checksum_method_authsession_refresh() != 15955) {
+    if (uniffi_memry_core_checksum_method_authsession_refresh() != 11026) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_memry_core_checksum_method_authsession_register_device() != 11111) {
+    if (uniffi_memry_core_checksum_method_authsession_register_device() != 12437) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_memry_core_checksum_method_authsession_renew_setup_token() != 52922) {
+    if (uniffi_memry_core_checksum_method_authsession_renew_setup_token() != 16027) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_memry_core_checksum_method_authsession_request_email_code() != 33229) {
+    if (uniffi_memry_core_checksum_method_authsession_request_email_code() != 10492) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_method_authsession_resend_email_code() != 10169) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_memry_core_checksum_method_authsession_sign_out() != 11383) {
+    if (uniffi_memry_core_checksum_method_authsession_sign_out() != 49629) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_memry_core_checksum_method_authsession_state() != 9316) {
+    if (uniffi_memry_core_checksum_method_authsession_state() != 29155) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_memry_core_checksum_method_authsession_verify_email_code() != 49057) {
+    if (uniffi_memry_core_checksum_method_authsession_verify_email_code() != 11338) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_memry_core_checksum_method_authsession_abandon_provider_sign_in() != 26731) {
+    if (uniffi_memry_core_checksum_method_authsession_abandon_provider_sign_in() != 6630) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_memry_core_checksum_method_authsession_begin_provider_sign_in() != 25627) {
+    if (uniffi_memry_core_checksum_method_authsession_begin_provider_sign_in() != 44730) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_method_authsession_complete_provider_sign_in() != 35896) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_memry_core_checksum_method_authsession_restore() != 16335) {
+    if (uniffi_memry_core_checksum_method_authsession_restore() != 7035) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_method_authsession_billing_portal_url() != 59389) {
@@ -40605,6 +41700,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_method_vaultcalendar_update_event() != 54205) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_vaultcalendar_caldav_merge_conflict() != 52530) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_method_vaultcalendar_caldav_apply_pull() != 4511) {
@@ -40868,6 +41966,12 @@ private let initializationResult: InitializationResult = {
     if (uniffi_memry_core_checksum_method_inbox_unsnooze() != 24252) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_memry_core_checksum_method_journal_append_block_snapshot() != 34617) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_journal_block_snapshot() != 35013) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_memry_core_checksum_method_journal_clear_property() != 32403) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -40896,6 +42000,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_method_journal_month() != 19432) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_journal_promote_day_mention_tokens() != 63771) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_method_journal_reminders() != 4961) {
@@ -41075,6 +42182,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_memry_core_checksum_method_noteswriter_move_to_folder() != 52953) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_memry_core_checksum_method_noteswriter_promote_mention_tokens() != 10486) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_memry_core_checksum_method_noteswriter_rename() != 25883) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -41142,6 +42252,39 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_method_runtimehost_resume_settled() != 37011) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_search_delete_file_text_source() != 1859) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_search_extracted_text_for() != 15372) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_search_file_text_job() != 31712) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_search_finish_file_text_job() != 42987) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_search_has_file_text_parts_read_as() != 32767) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_search_list_indexable_attachments() != 33065) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_search_refresh_owner_fts() != 17916) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_search_reset_file_text() != 16366) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_search_retry_file_text() != 10644) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_search_save_extracted_text_part() != 13527) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_search_stored_file_text_parts() != 14877) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_method_search_backlinks() != 60571) {
@@ -41252,7 +42395,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_memry_core_checksum_method_vaultsync_fetch_note_manifests() != 9013) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_memry_core_checksum_method_vaultsync_redrive_attachments() != 2191) {
+    if (uniffi_memry_core_checksum_method_vaultsync_redrive_attachments() != 31394) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_method_vaultsync_detach_attachment() != 19928) {

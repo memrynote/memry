@@ -607,6 +607,11 @@
       "duplicate": "복제",
       "insertTemplate": "템플릿 삽입…",
       "moveTo": "이동…",
+      "moveToJournalDay": "저널 날짜로 이동…",
+      "cancelItem": "항목 취소",
+      "restoreItem": "항목 복원",
+      "canceledItem": "취소됨",
+      "movedAsCopy": "이동하는 동안 블록이 바뀌어 이제 두 곳에 모두 있습니다.",
       "delete": "삭제",
       "comment": "댓글",
       "moveDialog": {
@@ -615,6 +620,17 @@
         "noResults": "일치하는 노트 없음",
         "failed": "블록을 이동하지 못했습니다",
         "targetNotTaken": "이 노트가 너무 크거나 앱이 받아들일 수 없는 텍스트가 있어서 블록은 원래 자리에 그대로 있습니다."
+      },
+      "moveToJournal": {
+        "title": "저널 날짜로 이동",
+        "today": "오늘",
+        "tomorrow": "내일",
+        "nextWeek": "다음 주",
+        "calendarLabel": "날짜 선택",
+        "confirm": "이동",
+        "alreadyHere": "블록이 이미 이 날짜에 있습니다.",
+        "moved": "{day}(으)로 이동함",
+        "failed": "블록을 이동하지 못했습니다"
       }
     },
     "attachmentPicker": {
@@ -896,6 +912,8 @@
     "namePlaceholder": "속성 이름",
     "nameAria": "속성 이름",
     "typeSection": "유형",
+    "existingSection": "기존 속성",
+    "existingUsage": "{type} · {count, plural, other {노트 #개}}에 있음",
     "empty": "비어 있음",
     "dragAria": "드래그하여 속성 재정렬",
     "editName": "속성 이름 수정",
@@ -1116,7 +1134,9 @@
     },
     "toast": {
       "createFailed": "템플릿을 만들지 못했습니다",
-      "saveFailed": "템플릿을 저장하지 못했습니다"
+      "saveFailed": "템플릿을 저장하지 못했습니다",
+      "duplicateFailed": "템플릿을 복제하지 못했습니다",
+      "deleteFailed": "템플릿을 삭제하지 못했습니다"
     }
   },
   "reminders": {
@@ -1207,7 +1227,8 @@
       "cancel": "취소",
       "namePlaceholder": "days_until_due",
       "expressionPlaceholder": "dateDiff(due_date, today(), \"days\")",
-      "usingNoteTitle": "사용 중인 노트: “{title}”"
+      "usingNoteTitle": "사용 중인 노트: “{title}”",
+      "functionHelp": "수식 함수"
     },
     "componentsFolderViewGroupBySelector": {
       "clearGrouping": "그룹화 해제",
@@ -1519,6 +1540,15 @@
     "categoryNamePlaceholder": "카테고리 이름",
     "tagNamePlaceholder": "태그 이름",
     "uncategorized": "미분류",
+    "view": {
+      "label": "태그 보기",
+      "categories": "카테고리",
+      "az": "가나다순"
+    },
+    "azList": {
+      "heading": "모든 태그",
+      "empty": "아직 태그가 없습니다"
+    },
     "search": {
       "placeholder": "카테고리와 태그 검색",
       "empty": "검색과 일치하는 카테고리나 태그가 없습니다"

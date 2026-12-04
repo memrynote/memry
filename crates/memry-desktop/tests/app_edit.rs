@@ -47,7 +47,7 @@ fn held_keeps_a_file_the_document_does_not_hold() {
     let (e, _, store) = opened(&[("Ideas.md", "See [[Plan]].\n")]);
     let open = e.session.current().unwrap();
     let ideas = id_at(&e, "Ideas.md");
-    let edit = AppEdit::new(&e.tier, &store, &open).unwrap();
+    let edit = AppEdit::new(&e.tier, &open).unwrap();
     let held = |text: &'static str| {
         run(
             &edit,
@@ -88,7 +88,7 @@ fn held_keeps_the_file_when_typing_lands_after_the_document_was_compared() {
     let (e, _, store) = opened(&[("Ideas.md", "See [[Plan]].\n")]);
     let open = e.session.current().unwrap();
     let ideas = id_at(&e, "Ideas.md");
-    let edit = AppEdit::new(&e.tier, &store, &open).unwrap();
+    let edit = AppEdit::new(&e.tier, &open).unwrap();
     let versions = e.versions(&ideas);
 
     let done = run(
@@ -135,7 +135,7 @@ fn held_keeps_a_file_whose_writing_data_the_document_is_ahead_of() {
     let feed = open.vault.external_feed(store.clone()).unwrap();
     assert_eq!(feed.feed(&converter, input).unwrap(), FeedOutcome::Fed);
 
-    let edit = AppEdit::new(&e.tier, &store, &open).unwrap();
+    let edit = AppEdit::new(&e.tier, &open).unwrap();
     let done = run(
         &edit,
         &id,
@@ -150,11 +150,11 @@ fn held_keeps_a_file_whose_writing_data_the_document_is_ahead_of() {
 #[test]
 fn held_edit_lands_in_the_document_the_file_and_the_row_with_one_byte_order_mark() {
     let file = format!("{BOM}---\nkeep: 'as is'\n---\nSee [[Plan]].\n");
-    let (mut e, _, store) = opened(&[("Ideas.md", &file)]);
+    let (mut e, _, _) = opened(&[("Ideas.md", &file)]);
     let open = e.session.current().unwrap();
     let ideas = id_at(&e, "Ideas.md");
     e.drain();
-    let edit = AppEdit::new(&e.tier, &store, &open).unwrap();
+    let edit = AppEdit::new(&e.tier, &open).unwrap();
     let done = run(
         &edit,
         &ideas,
@@ -212,10 +212,10 @@ fn held_edit_lands_in_the_document_the_file_and_the_row_with_one_byte_order_mark
 
 #[test]
 fn a_text_the_document_does_not_take_is_written_and_brought_in_by_the_watcher() {
-    let (e, _, store) = opened(&[("Big.md", "Small.\n")]);
+    let (e, _, _) = opened(&[("Big.md", "Small.\n")]);
     let open = e.session.current().unwrap();
     let id = id_at(&e, "Big.md");
-    let edit = AppEdit::new(&e.tier, &store, &open).unwrap();
+    let edit = AppEdit::new(&e.tier, &open).unwrap();
     // A run of 128 KB with no blank line is large-file class: no update carries it.
     let big = format!("{}\n", "a".repeat(130 * 1024));
     let done = run(
@@ -246,10 +246,10 @@ fn a_text_the_document_does_not_take_is_written_and_brought_in_by_the_watcher() 
 
 #[test]
 fn a_save_whose_feed_fails_is_written_and_brought_in_by_the_watcher() {
-    let (e, _, store) = opened(&[("Plan.md", "First text.\n")]);
+    let (e, _, _) = opened(&[("Plan.md", "First text.\n")]);
     let open = e.session.current().unwrap();
     let id = id_at(&e, "Plan.md");
-    let edit = AppEdit::new(&e.tier, &store, &open).unwrap();
+    let edit = AppEdit::new(&e.tier, &open).unwrap();
     edit.fail_next_feed();
     let own = OwnFiles::default();
     let saved = "Second text.\n";
@@ -299,7 +299,7 @@ fn a_save_whose_feed_fails_is_written_and_brought_in_by_the_watcher() {
 /// the later save's text.
 #[test]
 fn a_failed_feed_back_to_an_earlier_pending_save_is_brought_in_by_the_watcher() {
-    let (e, _, store) = opened(&[("Plan.md", "First text.\n")]);
+    let (e, _, _) = opened(&[("Plan.md", "First text.\n")]);
     let open = e.session.current().unwrap();
     let id = id_at(&e, "Plan.md");
     let first = "First text.\n";
@@ -313,7 +313,7 @@ fn a_failed_feed_back_to_an_earlier_pending_save_is_brought_in_by_the_watcher() 
     echo.will_write("Plan.md", &content_hash(first));
     echo.will_write("Plan.md", &content_hash(second));
 
-    let edit = AppEdit::new(&e.tier, &store, &open).unwrap();
+    let edit = AppEdit::new(&e.tier, &open).unwrap();
     edit.fail_next_feed();
     let own = OwnFiles::default();
     let done = run(
@@ -333,6 +333,29 @@ fn a_failed_feed_back_to_an_earlier_pending_save_is_brought_in_by_the_watcher() 
     });
 }
 
+/// #5707 for the app's edits: an edit put back from outside right after the next edit landed,
+/// before the watcher read that one (a `git checkout`, an editor saving the buffer it loaded), is
+/// reported, and the consumer feeds it. Recorded but never landed, the earlier edit's bytes
+/// stayed the app's and the document kept the later text.
+#[test]
+fn an_edit_put_back_after_the_next_edit_landed_is_brought_in_by_the_watcher() {
+    let (e, _, _) = opened(&[("Plan.md", "First text.\n")]);
+    let open = e.session.current().unwrap();
+    let id = id_at(&e, "Plan.md");
+    let edit = AppEdit::new(&e.tier, &open).unwrap();
+    let second = "Second text.\n";
+    for text in [second, "Third text.\n"] {
+        let done = run(&edit, &id, Precondition::Held, ChangeSource::App, |_| {
+            Some(text.to_owned())
+        });
+        assert!(matches!(done, Edited::Wrote { held: true, .. }), "{done:?}");
+    }
+    e.write("Plan.md", second);
+    until("the watcher fed the edit put back", || {
+        e.body(&id) == "Second text." && row_hash(&e, &id) == Some(content_hash(second))
+    });
+}
+
 /// The app's own write records its file's class (#3531 14c-2): the watcher skips the echo, so
 /// no read of it would. A save grown past the ceiling by its frontmatter alone opens read-only
 /// at once.
@@ -341,7 +364,7 @@ fn a_save_grown_past_the_ceiling_by_its_frontmatter_opens_read_only() {
     let (e, _, store) = opened(&[("Plan.md", "Small.\n")]);
     let open = e.session.current().unwrap();
     let id = id_at(&e, "Plan.md");
-    let edit = AppEdit::new(&e.tier, &store, &open).unwrap();
+    let edit = AppEdit::new(&e.tier, &open).unwrap();
     let own = OwnFiles::default();
     let big = format!("---\nnotes: {}\n---\nSmall.\n", "a".repeat(NOTE_MAX_BYTES));
 
@@ -375,7 +398,7 @@ fn a_save_that_shrinks_a_large_file_makes_it_a_note_across_a_reopen() {
     );
     until("the watcher measured it", || large(&e));
     let open = e.session.current().unwrap();
-    let edit = AppEdit::new(&e.tier, &store, &open).unwrap();
+    let edit = AppEdit::new(&e.tier, &open).unwrap();
     let own = OwnFiles::default();
 
     let done = run(

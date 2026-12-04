@@ -18,10 +18,11 @@
 use rusqlite::{Connection, OptionalExtension as _, params};
 
 use crate::api::errors::StorageError;
+use crate::domain::file_text::{self, FileTextOwner};
 use crate::storage::nested_tx;
 
 use super::failed;
-use super::maintenance::{Reindexed, candidates, meta_number, meta_set};
+use super::maintenance::{Reindexed, candidates, join_content, meta_number, meta_set};
 
 /// `index_meta` key: the `fts_inbox` watermark.
 pub const INBOX_WATERMARK_KEY: &str = "watermark.fts_inbox";
@@ -160,6 +161,13 @@ fn index_item(
     else {
         return Ok(());
     };
+    let owner = FileTextOwner::inbox(id);
+    let extracted = if file_text::validate_owner(&owner).is_ok() {
+        file_text::extracted_text_for(index, &owner)?
+    } else {
+        String::new()
+    };
+    let body = join_content(content.unwrap_or_default(), extracted);
     index
         .execute(
             "INSERT INTO fts_inbox (id, title, content, transcription, source_title)
@@ -167,7 +175,7 @@ fn index_item(
             params![
                 id,
                 title.unwrap_or_default(),
-                content.unwrap_or_default(),
+                body,
                 transcription.unwrap_or_default(),
                 source_title.unwrap_or_default(),
             ],

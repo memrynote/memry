@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
 import { useUndoableTaskActions, UNDOABLE_FIELDS } from './use-undoable-task-actions'
 import type { Task, Priority } from '@/data/task-model'
@@ -7,7 +7,8 @@ vi.mock('sonner', () => ({
   toast: {
     success: vi.fn(),
     error: vi.fn(),
-    info: vi.fn()
+    info: vi.fn(),
+    dismiss: vi.fn()
   }
 }))
 
@@ -19,6 +20,9 @@ vi.mock('@/lib/logger', () => ({
     debug: vi.fn()
   })
 }))
+
+const tasksServiceMocks = vi.hoisted(() => ({ complete: vi.fn() }))
+vi.mock('@/services/tasks-service', () => ({ tasksService: tasksServiceMocks }))
 
 import { toast } from 'sonner'
 
@@ -177,7 +181,7 @@ describe('useUndoableTaskActions', () => {
       expect(deps.deleteTask).toHaveBeenCalledWith('task-1')
     })
 
-    it('should register undo that re-creates the task', () => {
+    it('should register undo that re-creates the task', async () => {
       const { result, deps } = setup([{ id: 'task-1', title: 'Delete me' }])
 
       act(() => {
@@ -193,8 +197,11 @@ describe('useUndoableTaskActions', () => {
       const undoFn = deps.registerUndo.mock.calls[0][1]
       undoFn()
 
-      expect(deps.addTask).toHaveBeenCalledWith(
-        expect.objectContaining({ id: 'task-1', title: 'Delete me' })
+      // Once the delete it undoes is answered.
+      await vi.waitFor(() =>
+        expect(deps.addTask).toHaveBeenCalledWith(
+          expect.objectContaining({ id: 'task-1', title: 'Delete me' })
+        )
       )
     })
 
@@ -239,6 +246,77 @@ describe('useUndoableTaskActions', () => {
       expect(deps.deleteTask).not.toHaveBeenCalled()
       expect(deps.registerUndo).not.toHaveBeenCalled()
     })
+  })
+
+  // ---------- completeTask ----------
+
+  describe('deleteTask - keep subtasks', () => {
+    const settle = () => new Promise((done) => setTimeout(done, 0))
+    const setupBranch = () =>
+      setup([
+        { id: 'parent', title: 'Parent', subtaskIds: ['child-a', 'child-b'] },
+        { id: 'child-a', title: 'A', parentId: 'parent' },
+        { id: 'child-b', title: 'B', parentId: 'parent' }
+      ])
+
+    // `tasks_delete` with `promote` moves the subtasks up in the delete's own transaction, so
+    // no separate reparent can be overtaken by the delete (#6763).
+    it('sends one promote delete of the parent and no reparent', () => {
+      const { result, deps } = setupBranch()
+
+      act(() => {
+        result.current.deleteTask('parent', 'keep')
+      })
+
+      expect(deps.deleteTask.mock.calls).toEqual([['parent', 'promote']])
+      expect(deps.updateTask).not.toHaveBeenCalled()
+    })
+
+    it('undo recreates the parent once the delete is answered and re-points the subtasks', async () => {
+      const { result, deps } = setupBranch()
+      let answer: (ok: boolean) => void = () => {}
+      deps.deleteTask.mockImplementation(() => new Promise<boolean>((done) => (answer = done)))
+      deps.addTask.mockResolvedValue('parent-2')
+
+      act(() => {
+        result.current.deleteTask('parent', 'keep')
+      })
+      deps.registerUndo.mock.calls[0][1]()
+      await settle()
+      expect(deps.addTask).not.toHaveBeenCalled()
+
+      answer(true)
+      await vi.waitFor(() =>
+        expect(deps.updateTask).toHaveBeenCalledWith('child-b', { parentId: 'parent-2' })
+      )
+      expect(deps.updateTask).toHaveBeenCalledWith('child-a', { parentId: 'parent-2' })
+    })
+  })
+
+  // The context `deleteTask` resolves false on a failed write; the task is still there, so
+  // the toast must not offer an Undo that would recreate a duplicate.
+  describe('deleteTask - failed delete', () => {
+    it.each(['keep', 'delete'] as const)(
+      'shows the error toast and withdraws the undo (%s)',
+      async (subtasks) => {
+        const { result, deps } = setup([
+          { id: 'parent', title: 'Parent', subtaskIds: ['child'] },
+          { id: 'child', title: 'Child', parentId: 'parent' }
+        ])
+        deps.deleteTask.mockResolvedValue(false)
+
+        act(() => {
+          result.current.deleteTask('parent', subtasks)
+        })
+        await vi.waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1))
+
+        expect(deps.removeUndoEntry).toHaveBeenCalledWith('undo-123')
+        expect(toast.dismiss).toHaveBeenCalled()
+        deps.registerUndo.mock.calls[0][1]()
+        await new Promise((done) => setTimeout(done, 0))
+        expect(deps.addTask).not.toHaveBeenCalled()
+      }
+    )
   })
 
   // ---------- completeTask ----------
@@ -414,262 +492,283 @@ describe('useUndoableTaskActions', () => {
 
   // ---------- completeTask (repeating) ----------
 
+  // Main rolls the series (task-completion-domain.test.ts); the hook asks for
+  // the completion and keeps what undo needs.
   describe('completeTask - repeating', () => {
-    const makeRepeatingTask = (): Task =>
-      makeTask({
+    const repeatConfig = {
+      frequency: 'daily' as const,
+      interval: 1,
+      endType: 'never' as const,
+      completedCount: 0,
+      createdAt: new Date('2026-01-01')
+    }
+
+    function setupRepeating() {
+      return setup([
+        { id: 'repeat-1', isRepeating: true, dueDate: new Date('2026-03-01'), repeatConfig }
+      ])
+    }
+
+    it('completes through main and leaves the next occurrence to it', async () => {
+      tasksServiceMocks.complete.mockResolvedValue({
+        success: true,
+        task: {},
+        nextOccurrence: { id: 'next-1', dueDate: '2026-03-02' }
+      })
+      const { result, deps } = setupRepeating()
+
+      act(() => {
+        result.current.completeTask('repeat-1')
+      })
+
+      expect(tasksServiceMocks.complete).toHaveBeenCalledWith({
         id: 'repeat-1',
-        title: 'Recurring',
-        isRepeating: true,
-        dueDate: new Date('2026-03-01'),
-        repeatConfig: {
-          frequency: 'daily',
-          interval: 1,
-          endType: 'never',
-          completedCount: 0,
-          createdAt: new Date('2026-01-01')
-        }
+        completedAt: expect.any(String)
       })
+      expect(deps.addTask).not.toHaveBeenCalled()
+      await vi.waitFor(() => expect(toast.success).toHaveBeenCalled())
+    })
 
-    it('should mark original as done and non-repeating', () => {
-      const task = makeRepeatingTask()
-      const deps = {
-        tasks: [task],
-        addTask: vi.fn(),
-        updateTask: vi.fn(),
-        deleteTask: vi.fn(),
-        registerUndo: vi.fn().mockReturnValue('undo-r1'),
-        removeUndoEntry: vi.fn(),
-        projects: [
-          {
-            id: 'proj-1',
-            name: 'Project',
-            color: '#000',
-            isArchived: false,
-            statuses: [
-              {
-                id: 'status-todo',
-                name: 'To Do',
-                type: 'todo' as const,
-                position: 0,
-                isDefault: true
-              },
-              {
-                id: 'status-done',
-                name: 'Done',
-                type: 'done' as const,
-                position: 2,
-                isDefault: true
-              }
-            ]
-          }
-        ]
-      }
-
-      const { result } = renderHook(() => useUndoableTaskActions(deps))
+    it('undoes by restoring the series and deleting the occurrence main created', async () => {
+      tasksServiceMocks.complete.mockResolvedValue({
+        success: true,
+        task: {},
+        nextOccurrence: { id: 'next-1', dueDate: '2026-03-02' }
+      })
+      const { result, deps } = setupRepeating()
 
       act(() => {
         result.current.completeTask('repeat-1')
       })
+      deps.registerUndo.mock.calls[0][1]()
 
+      await vi.waitFor(() => expect(deps.deleteTask).toHaveBeenCalledWith('next-1'))
       expect(deps.updateTask).toHaveBeenCalledWith(
         'repeat-1',
-        expect.objectContaining({
+        expect.objectContaining({ completedAt: null, isRepeating: true, repeatConfig })
+      )
+    })
+
+    // The core rolls on every completion (`tasks_complete` without recordOnly),
+    // and the workspace's `updateTask` completes through it too, so a renderer
+    // roll on top of it leaves two open occurrences.
+    it('leaves one next occurrence, and none after undo', async () => {
+      const occurrences = new Set<string>()
+      tasksServiceMocks.complete.mockImplementation(async () => {
+        occurrences.add('core-next')
+        return {
+          success: true,
+          task: {},
+          nextOccurrence: { id: 'core-next', dueDate: '2026-03-02' }
+        }
+      })
+      const { result, deps } = setupRepeating()
+      deps.updateTask.mockImplementation(async (id: string, updates: Partial<Task>) => {
+        if (id === 'repeat-1' && updates.completedAt) await tasksServiceMocks.complete({ id })
+      })
+      deps.addTask.mockImplementation(async (task: Task) => {
+        occurrences.add(task.id)
+        return task.id
+      })
+      deps.deleteTask.mockImplementation(async (id: string) => {
+        occurrences.delete(id)
+      })
+
+      act(() => {
+        result.current.completeTask('repeat-1')
+      })
+      await vi.waitFor(() => expect(toast.success).toHaveBeenCalled())
+      expect([...occurrences]).toEqual(['core-next'])
+
+      deps.registerUndo.mock.calls[0][1]()
+      await vi.waitFor(() => expect(occurrences.size).toBe(0))
+    })
+
+    // A status menu hands its pick to `updateTaskWithUndo` and sends nothing
+    // else. Main closes the occurrence and rolls the series on a done status
+    // (update.rs, commands.ts updateTask), and a completion that lands after
+    // such a write finds nothing left to roll.
+    function coreSeries() {
+      const core = { closed: false, statusId: 'status-todo', occurrences: [] as string[] }
+      const close = (statusId: string) => {
+        core.closed = true
+        core.statusId = statusId
+        core.occurrences.push('core-next')
+      }
+      tasksServiceMocks.complete.mockImplementation(async () => {
+        if (core.closed) {
+          return { success: true, task: { statusId: core.statusId }, nextOccurrence: null }
+        }
+        close('status-done')
+        return {
+          success: true,
+          task: { statusId: core.statusId },
+          nextOccurrence: { id: 'core-next', dueDate: '2026-03-02' }
+        }
+      })
+      return { core, close }
+    }
+
+    function pickStatusInMenu(
+      result: ReturnType<typeof setup>['result'],
+      deps: ReturnType<typeof setup>['deps'],
+      core: ReturnType<typeof coreSeries>,
+      statusId: string
+    ) {
+      deps.updateTask.mockImplementation(async (_id: string, updates: Partial<Task>) => {
+        if (!updates.statusId) return
+        if (core.core.closed) core.core.statusId = updates.statusId
+        else core.close(updates.statusId)
+      })
+      deps.deleteTask.mockImplementation(async (id: string) => {
+        core.core.occurrences = core.core.occurrences.filter((o) => o !== id)
+      })
+      act(() => {
+        result.current.updateTaskWithUndo('repeat-1', { statusId })
+      })
+    }
+
+    it('picking Done in the status menu reports the next occurrence, not the end of the series', async () => {
+      const core = coreSeries()
+      const { result, deps } = setupRepeating()
+
+      pickStatusInMenu(result, deps, core, 'status-done')
+
+      await vi.waitFor(() => expect(toast.success).toHaveBeenCalled())
+      expect(toast.success).toHaveBeenCalledWith(
+        'Task completed!',
+        expect.objectContaining({ description: expect.stringContaining('Next occurrence') })
+      )
+      expect(toast.success).not.toHaveBeenCalledWith('Series complete!', expect.anything())
+      expect(core.core.occurrences).toEqual(['core-next'])
+
+      expect(deps.registerUndo).toHaveBeenCalledTimes(1)
+      deps.registerUndo.mock.calls[0][1]()
+      await vi.waitFor(() => expect(core.core.occurrences).toEqual([]))
+    })
+
+    it('keeps the done status picked in the menu when the project has several', async () => {
+      const core = coreSeries()
+      const { result, deps } = setupRepeating()
+      deps.projects[0].statuses.push({
+        id: 'status-shipped',
+        name: 'Shipped',
+        type: 'done' as const,
+        position: 3,
+        isDefault: false
+      })
+
+      pickStatusInMenu(result, deps, core, 'status-shipped')
+
+      await vi.waitFor(() => expect(core.core.statusId).toBe('status-shipped'))
+      expect(core.core.occurrences).toEqual(['core-next'])
+      expect(toast.success).toHaveBeenCalledWith(
+        'Task completed!',
+        expect.objectContaining({ description: expect.stringContaining('Next occurrence') })
+      )
+    })
+
+    it('completes again after a status-menu completion that main refused', async () => {
+      tasksServiceMocks.complete.mockResolvedValueOnce({ success: false, error: 'locked' })
+      const { result } = setupRepeating()
+
+      act(() => {
+        result.current.updateTaskWithUndo('repeat-1', { statusId: 'status-done' })
+      })
+      await vi.waitFor(() => expect(toast.error).toHaveBeenCalled())
+      expect(tasksServiceMocks.complete).toHaveBeenCalledTimes(1)
+
+      tasksServiceMocks.complete.mockResolvedValueOnce({
+        success: true,
+        task: {},
+        nextOccurrence: { id: 'next-1', dueDate: '2026-03-02' }
+      })
+      act(() => {
+        result.current.updateTaskWithUndo('repeat-1', { statusId: 'status-done' })
+      })
+      expect(tasksServiceMocks.complete).toHaveBeenCalledTimes(2)
+    })
+
+    it('writes a done status picked for a closed occurrence as a plain status change', () => {
+      const { result, deps } = setup([
+        {
+          id: 'repeat-1',
+          isRepeating: true,
+          dueDate: new Date('2026-03-01'),
+          repeatConfig,
           statusId: 'status-done',
-          isRepeating: false,
-          repeatConfig: null
-        })
-      )
-    })
-
-    it('should create next occurrence', () => {
-      const task = makeRepeatingTask()
-      const deps = {
-        tasks: [task],
-        addTask: vi.fn(),
-        updateTask: vi.fn(),
-        deleteTask: vi.fn(),
-        registerUndo: vi.fn().mockReturnValue('undo-r2'),
-        removeUndoEntry: vi.fn(),
-        projects: [
-          {
-            id: 'proj-1',
-            name: 'Project',
-            color: '#000',
-            isArchived: false,
-            statuses: [
-              {
-                id: 'status-todo',
-                name: 'To Do',
-                type: 'todo' as const,
-                position: 0,
-                isDefault: true
-              },
-              {
-                id: 'status-done',
-                name: 'Done',
-                type: 'done' as const,
-                position: 2,
-                isDefault: true
-              }
-            ]
-          }
-        ]
-      }
-
-      const { result } = renderHook(() => useUndoableTaskActions(deps))
-
-      act(() => {
-        result.current.completeTask('repeat-1')
-      })
-
-      expect(deps.addTask).toHaveBeenCalledWith(
-        expect.objectContaining({
-          isRepeating: true,
-          completedAt: null
-        })
-      )
-    })
-
-    // The anchor only shows itself when the task is completed off its due date,
-    // so these two run the same overdue task under both settings.
-    describe('repeat anchor', () => {
-      const setupOverdue = (repeatFrom: Task['repeatFrom']) => {
-        const deps = {
-          tasks: [makeTask({ ...makeRepeatingTask(), repeatFrom })],
-          addTask: vi.fn(),
-          updateTask: vi.fn(),
-          deleteTask: vi.fn(),
-          registerUndo: vi.fn().mockReturnValue('undo-anchor'),
-          removeUndoEntry: vi.fn(),
-          projects: [
-            {
-              id: 'proj-1',
-              name: 'Project',
-              color: '#000',
-              isArchived: false,
-              statuses: [
-                {
-                  id: 'status-todo',
-                  name: 'To Do',
-                  type: 'todo' as const,
-                  position: 0,
-                  isDefault: true
-                },
-                {
-                  id: 'status-done',
-                  name: 'Done',
-                  type: 'done' as const,
-                  position: 2,
-                  isDefault: true
-                }
-              ]
-            }
-          ]
+          completedAt: new Date('2026-03-01')
         }
-
-        const { result } = renderHook(() => useUndoableTaskActions(deps))
-        return { result, deps }
-      }
-
-      beforeEach(() => {
-        vi.useFakeTimers()
-        vi.setSystemTime(new Date(2026, 2, 5, 10, 0, 0))
+      ])
+      deps.projects[0].statuses.push({
+        id: 'status-shipped',
+        name: 'Shipped',
+        type: 'done' as const,
+        position: 3,
+        isDefault: false
       })
-
-      afterEach(() => {
-        vi.useRealTimers()
-      })
-
-      it('keeps the fixed cadence when the anchor is unset', () => {
-        const { result, deps } = setupOverdue(null)
-
-        act(() => {
-          result.current.completeTask('repeat-1')
-        })
-
-        expect(deps.addTask).toHaveBeenCalledWith(
-          expect.objectContaining({ dueDate: new Date(2026, 2, 2) })
-        )
-      })
-
-      it('restarts the interval on the completion date when asked to', () => {
-        const { result, deps } = setupOverdue('completion')
-
-        act(() => {
-          result.current.completeTask('repeat-1')
-        })
-
-        expect(deps.addTask).toHaveBeenCalledWith(
-          expect.objectContaining({
-            dueDate: new Date(2026, 2, 6),
-            repeatFrom: 'completion'
-          })
-        )
-      })
-    })
-
-    it('should undo by restoring original repeat config and deleting next occurrence', () => {
-      const task = makeRepeatingTask()
-      const deps = {
-        tasks: [task],
-        addTask: vi.fn(),
-        updateTask: vi.fn(),
-        deleteTask: vi.fn(),
-        registerUndo: vi.fn().mockReturnValue('undo-r3'),
-        removeUndoEntry: vi.fn(),
-        projects: [
-          {
-            id: 'proj-1',
-            name: 'Project',
-            color: '#000',
-            isArchived: false,
-            statuses: [
-              {
-                id: 'status-todo',
-                name: 'To Do',
-                type: 'todo' as const,
-                position: 0,
-                isDefault: true
-              },
-              {
-                id: 'status-done',
-                name: 'Done',
-                type: 'done' as const,
-                position: 2,
-                isDefault: true
-              }
-            ]
-          }
-        ]
-      }
-
-      const { result } = renderHook(() => useUndoableTaskActions(deps))
 
       act(() => {
-        result.current.completeTask('repeat-1')
+        result.current.updateTaskWithUndo('repeat-1', { statusId: 'status-shipped' })
       })
 
-      // Capture next occurrence ID
-      const nextTask = deps.addTask.mock.calls[0][0]
-      const nextId = nextTask.id
+      expect(deps.updateTask).toHaveBeenCalledWith('repeat-1', { statusId: 'status-shipped' })
+      expect(tasksServiceMocks.complete).not.toHaveBeenCalled()
+    })
+  })
 
-      // #when — undo
-      deps.updateTask.mockClear()
-      deps.deleteTask.mockClear()
-      const undoFn = deps.registerUndo.mock.calls[0][1]
-      undoFn()
+  // ---------- status picks ----------
 
-      // Original restored with repeat config
+  // Status menus and the drawer picker send one status-only update.
+  describe('updateTaskWithUndo - status picks', () => {
+    function withShipped(deps: ReturnType<typeof setup>['deps']) {
+      deps.projects[0].statuses.push({
+        id: 'status-shipped',
+        name: 'Shipped',
+        type: 'done' as const,
+        position: 3,
+        isDefault: false
+      })
+    }
+
+    it('completes an open task in the done status picked, not the default one', () => {
+      const { result, deps } = setup([{ id: 'task-1' }, { id: 'sub-1', parentId: 'task-1' }])
+      withShipped(deps)
+
+      act(() => {
+        result.current.updateTaskWithUndo('task-1', { statusId: 'status-shipped' })
+      })
+
+      const writes = deps.updateTask.mock.calls.filter(([id]) => id === 'task-1')
+      expect(writes).toEqual([
+        ['task-1', { statusId: 'status-shipped', completedAt: expect.any(Date) }]
+      ])
       expect(deps.updateTask).toHaveBeenCalledWith(
-        'repeat-1',
-        expect.objectContaining({
-          isRepeating: true,
-          repeatConfig: expect.objectContaining({ frequency: 'daily' })
-        })
+        'sub-1',
+        expect.objectContaining({ completedAt: expect.any(Date) })
       )
+      expect(deps.registerUndo).toHaveBeenCalledWith('Complete "Test task"', expect.any(Function))
+    })
 
-      // Next occurrence deleted
-      expect(deps.deleteTask).toHaveBeenCalledWith(nextId)
+    it('reopens a closed task in the open status picked, and its done ancestors', () => {
+      const closedAt = new Date('2026-03-01')
+      const { result, deps } = setup([
+        { id: 'parent-1', statusId: 'status-done', completedAt: closedAt },
+        { id: 'task-1', parentId: 'parent-1', statusId: 'status-done', completedAt: closedAt }
+      ])
+
+      act(() => {
+        result.current.updateTaskWithUndo('task-1', { statusId: 'status-progress' })
+      })
+
+      expect(deps.updateTask).toHaveBeenCalledWith('task-1', {
+        statusId: 'status-progress',
+        completedAt: null
+      })
+      expect(deps.updateTask).toHaveBeenCalledWith(
+        'parent-1',
+        expect.objectContaining({ completedAt: null })
+      )
     })
   })
 

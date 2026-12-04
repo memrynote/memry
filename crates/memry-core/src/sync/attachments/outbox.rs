@@ -5,18 +5,23 @@
 //! `attachment_upload_queue`. The queue rows are the only state an upload
 //! needs, so a drain cut off by a crash resumes from them.
 
-use std::io;
+use std::fs::File;
+use std::io::{self, Read};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use sha2::{Digest as _, Sha256};
 use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
 
+use super::download::blocking;
 use super::queue::{VaultFiles, relative};
-use super::records::record_uploaded;
+use super::records::{self, Recorded, record_uploaded};
 use super::revival::live_notes;
+use super::store::files;
 use super::store::upload_queue::{self, PendingUpload, STUCK_UPLOAD_ATTEMPTS};
 use super::transfer::{AttachmentTransfer, TransferError, now_ms};
+use super::upload::OnProgress;
 use crate::api::errors::{ApiError, StorageError};
 use crate::domain::notes::read_attachment_references;
 use crate::protocol::attachments::AttachmentError;
@@ -28,6 +33,8 @@ pub const MAX_CONCURRENT_UPLOADS: usize = 3;
 #[derive(Debug, Default)]
 pub struct UploadDrain {
     pub uploaded: usize,
+    /// Uploads kept off their file note, which a peer replaced meanwhile.
+    pub kept_off: usize,
     /// Rows kept for a later pass (network, disk, or any other failure).
     pub failed: usize,
     /// Rows that reached [`STUCK_UPLOAD_ATTEMPTS`] on this pass, except those [`Self::over_plan`]
@@ -57,6 +64,7 @@ pub struct DroppedUpload {
 
 enum Settled {
     Uploaded,
+    KeptOff,
     Unreachable,
     Revoked,
     Failed {
@@ -68,12 +76,14 @@ enum Settled {
 
 /// Uploads every due row once, three at a time (`drainAttachmentOutbox`).
 /// Each row is settled in the database before the next pass can see it, so a
-/// drain cut off anywhere converges on the next one.
+/// drain cut off anywhere converges on the next one. `on_progress` hears every
+/// upload's steps (`registerOutboxUploader`'s broadcaster).
 pub async fn drain_uploads(
     db: Db,
     transfer: Arc<AttachmentTransfer>,
     vault: Arc<dyn VaultFiles>,
     device_id: Arc<str>,
+    on_progress: Option<OnProgress>,
 ) -> Result<UploadDrain, StorageError> {
     let due = db
         .call(|conn| upload_queue::list_due(conn, now_ms()))
@@ -86,12 +96,13 @@ pub async fn drain_uploads(
     for row in due {
         let (db, transfer, vault) = (db.clone(), transfer.clone(), vault.clone());
         let (device_id, slots, revoked) = (device_id.clone(), slots.clone(), revoked.clone());
+        let on_progress = on_progress.clone();
         tasks.spawn(async move {
             let _slot = slots.acquire_owned().await;
             if revoked.load(Ordering::SeqCst) {
                 return Ok(Settled::Revoked);
             }
-            let settled = upload_row(&db, &transfer, &vault, &device_id, row).await;
+            let settled = upload_row(&db, &transfer, &vault, &device_id, row, on_progress).await;
             if matches!(settled, Ok(Settled::Revoked)) {
                 revoked.store(true, Ordering::SeqCst);
             }
@@ -105,6 +116,7 @@ pub async fn drain_uploads(
         })??;
         match settled {
             Settled::Uploaded => drained.uploaded += 1,
+            Settled::KeptOff => drained.kept_off += 1,
             Settled::Unreachable => drained.unreachable += 1,
             Settled::Revoked => drained.revoked = true,
             Settled::Failed { stuck, over_plan } => {
@@ -127,25 +139,58 @@ async fn upload_row(
     vault: &Arc<dyn VaultFiles>,
     device_id: &str,
     row: PendingUpload,
+    on_progress: Option<OnProgress>,
 ) -> Result<Settled, StorageError> {
     let Some(rel) = relative(vault.as_ref(), &row.disk_path) else {
         return drop_row(db, row, "the file is outside the vault".to_owned()).await;
     };
-    let owner = row.owner_id.clone();
-    let reusable = db
-        .call(move |conn| read_attachment_references(conn, &owner))
+    let (owner, path) = (row.owner_id.clone(), rel.clone());
+    let (reusable, own_file) = db
+        .call(move |conn| {
+            let mut reusable = read_attachment_references(conn, &owner)?;
+            let own_file = records::own_file(conn, &owner, &path)?;
+            // An own file's recorded attachment comes first: bytes equal to it
+            // reuse it, so `record_uploaded` sees them unchanged.
+            if own_file.is_some()
+                && let Some(recorded) = files::recorded_id(conn, &owner, &path)?
+            {
+                reusable.retain(|id| *id != recorded);
+                reusable.insert(0, recorded);
+            }
+            Ok((reusable, own_file))
+        })
         .await?;
     let name = rel.rsplit('/').next().unwrap_or(&rel).to_owned();
-    let mut result = upload_once(transfer, vault.as_ref(), &rel, &name, &reusable).await;
+    let own = own_file.is_some();
+    let on_progress = on_progress.as_ref();
+    let mut result = upload_once(
+        transfer,
+        vault.as_ref(),
+        &rel,
+        &name,
+        &reusable,
+        own,
+        on_progress,
+    )
+    .await;
     if matches!(result, Err(TransferError::FileChanged)) {
         // Nothing of the changed bytes left; the new bytes go up from the start.
-        result = upload_once(transfer, vault.as_ref(), &rel, &name, &reusable).await;
+        result = upload_once(
+            transfer,
+            vault.as_ref(),
+            &rel,
+            &name,
+            &reusable,
+            own,
+            on_progress,
+        )
+        .await;
     }
     match result {
-        Ok(attachment_id) => {
+        Ok((attachment_id, recorded_at, file_stamp)) => {
             let (owner, path, device) = (row.owner_id.clone(), rel.clone(), device_id.to_owned());
             let queued = row.disk_path.clone();
-            let referenced = db
+            let recorded = db
                 .call(move |conn| {
                     record_uploaded(
                         conn,
@@ -153,18 +198,31 @@ async fn upload_row(
                         &path,
                         &queued,
                         &attachment_id,
+                        own_file.as_ref(),
+                        file_stamp.as_deref(),
                         &device,
-                        now_ms(),
+                        recorded_at,
                     )
                 })
                 .await?;
-            if !referenced {
-                eprintln!(
-                    "memry-core: uploaded attachment of {} has no live note to reference it",
-                    row.owner_id
-                );
+            match recorded {
+                Recorded::Referenced => Ok(Settled::Uploaded),
+                Recorded::NoNote => {
+                    eprintln!(
+                        "memry-core: uploaded attachment of {} has no live note to reference it",
+                        row.owner_id
+                    );
+                    Ok(Settled::Uploaded)
+                }
+                Recorded::Unchanged => Ok(Settled::KeptOff),
+                Recorded::Replaced => {
+                    eprintln!(
+                        "memry-core: an upload of {}'s file is kept off the note a peer replaced meanwhile",
+                        row.owner_id
+                    );
+                    Ok(Settled::KeptOff)
+                }
             }
-            Ok(Settled::Uploaded)
         }
         Err(TransferError::Io(error)) if error.kind() == io::ErrorKind::NotFound => {
             if file_is_deleted(db, vault.as_ref(), &row.owner_id).await? {
@@ -232,10 +290,53 @@ async fn upload_once(
     rel: &str,
     name: &str,
     reusable: &[String],
-) -> Result<String, TransferError> {
+    own_file: bool,
+    on_progress: Option<&OnProgress>,
+) -> Result<(String, i64, Option<String>), TransferError> {
     let file = vault.open(rel)?;
-    let uploaded = transfer.upload_file(file, name, reusable).await?;
-    Ok(uploaded.attachment_id)
+    let uploaded = transfer
+        .upload_file(file, name, reusable, on_progress.cloned())
+        .await?;
+    // `fileHoldsUpload` (`note-attachment-metadata.ts:72-97`): a file note's
+    // file that no longer holds the uploaded bytes changed after they were
+    // read, and the change goes up in their place. A file gone since holds no
+    // other bytes. The record dates from this read (`record_uploaded`), and
+    // takes the file's stamp from before it, so a change during the read or
+    // after it differs from the record.
+    if own_file {
+        let read_at = now_ms();
+        let file = match vault.open(rel) {
+            Ok(file) => file,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                return Ok((uploaded.attachment_id, read_at, None));
+            }
+            Err(error) => return Err(error.into()),
+        };
+        let metadata = file.metadata()?;
+        let (modified, stamp) = (
+            files::modified_ms(metadata.modified().ok()),
+            files::stamp(&metadata),
+        );
+        if blocking(move || hex_sha256_of(file)).await? != uploaded.manifest.checksum {
+            return Err(TransferError::FileChanged);
+        }
+        return Ok((
+            uploaded.attachment_id,
+            modified.map_or(read_at, |at| at.max(read_at)),
+            stamp,
+        ));
+    }
+    Ok((uploaded.attachment_id, now_ms(), None))
+}
+
+fn hex_sha256_of(mut file: File) -> Result<String, TransferError> {
+    let (mut hasher, mut buffer) = (Sha256::new(), vec![0; 1 << 20]);
+    loop {
+        match file.read(&mut buffer)? {
+            0 => return Ok(hex::encode(hasher.finalize())),
+            read => hasher.update(&buffer[..read]),
+        }
+    }
 }
 
 /// The server's plan-limit refusal (`classifyError`'s `file_too_large`, `sync-errors.ts:176`).

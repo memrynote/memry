@@ -7,9 +7,10 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use memry_core::api::inbox::Inbox;
+use memry_core::api::errors::StorageError;
 use memry_core::crypto::sodium;
 use memry_core::domain::inbox::ingest::{InboxArticle, InboxArticleFiles, InboxArticlePdf};
+use memry_core::domain::inbox::write::check_file;
 use memry_core::seams::secure_store::SecureStore;
 
 use super::HeroDownload;
@@ -19,14 +20,31 @@ use crate::session::OpenVault;
 /// `CaptureSource` of an extension capture.
 pub const CAPTURE_SOURCE: &str = "browser-extension";
 
-/// Captures `capture` into the open vault's Inbox and returns the item id: an existing live
-/// capture of the same URL is enriched unless `force`, else a new one is created.
+/// What a capture did to the Inbox, which the shell announces as `ingestArticleCapture` does.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Ingested {
+    /// A new capture (`emitCapturedAndSync`, `ingest.ts:160`).
+    Created { id: String },
+    /// A live capture of the same URL took the article's body (`emitUpdated`, `ingest.ts:72`).
+    Enriched { id: String, content: String },
+}
+
+impl Ingested {
+    pub fn id(&self) -> &str {
+        match self {
+            Self::Created { id } | Self::Enriched { id, .. } => id,
+        }
+    }
+}
+
+/// Captures `capture` into the open vault's Inbox: an existing live capture of the same URL is
+/// enriched unless `force`, else a new one is created.
 pub async fn ingest(
     open: OpenVault,
     store: Arc<dyn SecureStore>,
     hero: Option<Arc<dyn HeroDownload>>,
     capture: ArticleCapture,
-) -> Result<String, String> {
+) -> Result<Ingested, String> {
     let (inbox, existing) = blocking({
         let open = open.clone();
         let url = capture.article.url.clone();
@@ -46,10 +64,11 @@ pub async fn ingest(
     let article = capture.article.clone();
     if let Some(id) = existing {
         let hero_path = download_hero(hero.as_deref(), &open, &id, &article).await;
+        let content = article.content_markdown.clone();
         return blocking(move || {
             inbox
                 .enrich_article(id.clone(), article, hero_path)
-                .map(|_| id)
+                .map(|_| Ingested::Enriched { id, content })
                 .map_err(|e| e.to_string())
         })
         .await;
@@ -58,8 +77,8 @@ pub async fn ingest(
     let id = inbox.new_id();
     let tags = capture.tags.clone();
     let mut files = blocking({
-        let (open, inbox, id) = (open.clone(), inbox.clone(), id.clone());
-        move || Ok(store_files(&open.path, &inbox, &id, &capture))
+        let (open, id) = (open.clone(), id.clone());
+        move || Ok(store_files(&open.path, &id, &capture))
     })
     .await?;
     if files.screenshot_path.is_none() {
@@ -68,7 +87,9 @@ pub async fn ingest(
     blocking(move || {
         inbox
             .capture_article(id, article, files, tags, CAPTURE_SOURCE.to_owned())
-            .map(|outcome| outcome.item.id)
+            .map(|outcome| Ingested::Created {
+                id: outcome.item.id,
+            })
             .map_err(|e| e.to_string())
     })
     .await
@@ -85,19 +106,14 @@ async fn blocking<T: Send + 'static>(
 /// The screenshot and the PDF of a new capture, each stored under its folder. A file that
 /// fails to decode or store is logged and left out, so the capture degrades (no screenshot
 /// body, a link instead of a pdf) rather than being lost (`ingest.ts:90-131`).
-fn store_files(
-    vault: &Path,
-    inbox: &Inbox,
-    id: &str,
-    capture: &ArticleCapture,
-) -> InboxArticleFiles {
+fn store_files(vault: &Path, id: &str, capture: &ArticleCapture) -> InboxArticleFiles {
     let mut files = InboxArticleFiles::default();
     if let Some((mime, bytes)) = capture
         .screenshot_data_url
         .as_deref()
         .and_then(parse_data_url)
     {
-        match store_attachment(vault, inbox, id, &bytes, "screenshot", &mime) {
+        match store_attachment(vault, id, &bytes, "screenshot", &mime) {
             Ok(path) => files.screenshot_path = Some(path),
             Err(error) => {
                 tracing::warn!(
@@ -112,7 +128,7 @@ fn store_files(
         match parse_data_url(data_url) {
             Some((mime, bytes)) if mime == "application/pdf" => {
                 let filename = capture.pdf_filename.as_deref().unwrap_or("document.pdf");
-                match store_attachment(vault, inbox, id, &bytes, filename, "application/pdf") {
+                match store_attachment(vault, id, &bytes, filename, "application/pdf") {
                     Ok(path) => {
                         files.pdf = Some(InboxArticlePdf {
                             path,
@@ -156,20 +172,29 @@ fn item_dir(vault: &Path, id: &str) -> PathBuf {
     vault.join("attachments").join("inbox").join(id)
 }
 
-/// `storeInboxAttachment`: the type and size checks of the inbox owner (`Inbox::check_file`),
-/// then `<6 random [0-9a-z]>-<sanitized name>.<ext of the MIME type>` in the item's folder.
+/// `storeInboxAttachment`'s type and size checks, the inbox owner's rules (`check_file`), on a
+/// length alone, so a shell refuses a body it has only borrowed before copying it. A refusal
+/// is Electron's text (`Unsupported file type: ...`, `File too large: ...`).
+pub fn check_attachment(mime: &str, len: usize) -> Result<(), String> {
+    check_file(mime, len as u64)
+        .map(drop)
+        .map_err(|error| match error {
+            StorageError::Invalid { what } => what,
+            other => other.to_string(),
+        })
+}
+
+/// `storeInboxAttachment`: [`check_attachment`], then
+/// `<6 random [0-9a-z]>-<sanitized name>.<ext of the MIME type>` in the item's folder.
 /// Returns the vault-relative path.
 pub fn store_attachment(
     vault: &Path,
-    inbox: &Inbox,
     id: &str,
     bytes: &[u8],
     filename: &str,
     mime: &str,
 ) -> Result<String, String> {
-    inbox
-        .check_file(mime.to_owned(), bytes.len() as u64)
-        .map_err(|e| e.to_string())?;
+    check_attachment(mime, bytes.len())?;
     let name = format!(
         "{}-{}.{}",
         prefix(),

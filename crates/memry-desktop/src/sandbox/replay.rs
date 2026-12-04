@@ -18,10 +18,13 @@
 //!    once the new one is in place; a failed rename puts it back. An empty folder moved aside is
 //!    removed only while still empty, so a file added during the build stops the replay.
 //!
-//! Only an earlier sandbox (one with [`SANDBOX_VAULT_ICON`]) is ever replaced. A crash leaves a
-//! `.<name>.sandbox-*` staging folder or a `.<name>.replaced-*` previous folder beside the
-//! target. Both are this module's: a previous folder whose target is missing is renamed back,
-//! then the next replay deletes the rest, so a rerun converges on one vault. The caller writes the marker ([`super::marker`]) after the replay,
+//! Only an earlier sandbox (one with [`SANDBOX_VAULT_ICON`]) is ever replaced: a folder renamed
+//! into the target during the build is put back. A crash leaves a `.<name>.sandbox-*` staging
+//! folder or a `.<name>.replaced-*` previous folder beside the target. Both are this module's:
+//! a previous sandbox whose target is missing is renamed back, then the next replay deletes the
+//! rest, so a rerun converges on one vault. A previous folder that is neither a sandbox nor
+//! empty is someone's folder a failed put-back left there: it is kept aside, never renamed
+//! back into the target. The caller writes the marker ([`super::marker`]) after the replay,
 //! and runs one replay of a target at a time, as `ensureSandboxVault` does
 //! (`apps/desktop/src/main/vault/sandbox.ts:62-69`): two would sweep each other's staging.
 
@@ -205,23 +208,25 @@ fn check_target(target: &Path, replace: bool) -> Result<Previous, SandboxError> 
         .map_err(|error| io_error(target, &error))?
         .next()
         .is_none();
-    let sandbox = || {
-        vault_icon::read(target)
-            .and_then(|icon| icon.value)
-            .as_deref()
-            == Some(SANDBOX_VAULT_ICON)
-    };
     if empty {
         Ok(Previous::Nothing)
-    } else if replace && sandbox() {
+    } else if replace && is_sandbox(target) {
         Ok(Previous::Sandbox)
     } else {
         Err(SandboxError::TargetNotEmpty(target.display().to_string()))
     }
 }
 
+fn is_sandbox(folder: &Path) -> bool {
+    vault_icon::read(folder)
+        .and_then(|icon| icon.value)
+        .as_deref()
+        == Some(SANDBOX_VAULT_ICON)
+}
+
 /// A replay killed between its two renames left the previous sandbox aside and no target:
-/// rename it back, so the sweep never deletes the only copy.
+/// rename it back, so the sweep never deletes the only copy. Only a sandbox is renamed back,
+/// as the sweep tells them apart: someone's folder left aside would block the target.
 fn restore_replaced(target: &Path, parent: &Path, name: &str) -> Result<(), SandboxError> {
     match fs::symlink_metadata(target) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => {}
@@ -237,6 +242,7 @@ fn restore_replaced(target: &Path, parent: &Path, name: &str) -> Result<(), Sand
             .file_name()
             .to_str()
             .is_some_and(|file_name| file_name.starts_with(&replaced))
+            && is_sandbox(&entry.path())
     });
     if let Some(entry) = found {
         tracing::warn!(
@@ -248,7 +254,8 @@ fn restore_replaced(target: &Path, parent: &Path, name: &str) -> Result<(), Sand
     Ok(())
 }
 
-/// Deletes what an interrupted replay of `name` left beside it.
+/// Deletes what an interrupted replay of `name` left beside it. A folder moved aside that is
+/// neither a sandbox nor empty is someone's folder a failed put-back left there: it is kept.
 fn sweep(parent: &Path, name: &str) {
     let Ok(entries) = fs::read_dir(parent) else {
         return;
@@ -260,12 +267,19 @@ fn sweep(parent: &Path, name: &str) {
         let Some(file_name) = file_name.to_str() else {
             continue;
         };
-        if file_name.starts_with(&staging) || file_name.starts_with(&replaced) {
+        let path = entry.path();
+        let aside = file_name.starts_with(&replaced);
+        if file_name.starts_with(&staging) || (aside && is_sandbox(&path)) {
             tracing::warn!(
                 folder = file_name,
                 "removing what an interrupted sandbox replay left"
             );
-            remove_ours(&entry.path());
+            remove_ours(&path);
+        } else if aside && fs::remove_dir(&path).is_err() {
+            tracing::error!(
+                folder = file_name,
+                "kept a folder a sandbox replay moved aside: it is not a sandbox"
+            );
         }
     }
 }
@@ -300,6 +314,11 @@ fn swap(
                 });
             }
             None
+        }
+        // A folder renamed into the target during the build is not the sandbox the check saw.
+        Some(aside) if !is_sandbox(&aside) => {
+            put_back(&aside, target);
+            return Err(SandboxError::TargetNotEmpty(target.display().to_string()));
         }
         aside => aside,
     };

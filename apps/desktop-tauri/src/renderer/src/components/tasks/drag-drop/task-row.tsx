@@ -1,6 +1,7 @@
 import { useRef, useEffect, useState, memo } from 'react'
 import { TaskRelationChip } from '@/features/tag-fields/tasks/TaskRelationChip'
 import { cn } from '@/lib/utils'
+import { scrollBehavior } from '@/lib/scroll-behavior'
 import { formatDueDate, formatDateShort, formatTime } from '@/lib/task-utils'
 import { useGeneralSettings } from '@/hooks/use-general-settings'
 import { PriorityBars } from '@/components/tasks/task-icons'
@@ -21,6 +22,8 @@ import { AddSubtaskButton } from '@/components/tasks/subtask-tree/add-subtask-bu
 import { TaskRowMenu } from '@/components/tasks/subtask-tree/task-row-menu'
 import { useSubtaskTree } from '@/components/tasks/subtask-tree/subtask-tree-context'
 import { TaskPathTitle, useTaskPath } from '@/components/tasks/date-view-context'
+import { TaskTitleText } from '@/components/tasks/task-title-text'
+import { replaceWikiLinks } from '@memry/shared/wiki-target'
 
 interface TaskRowProps {
   task: Task
@@ -30,7 +33,6 @@ interface TaskRowProps {
   isCompleted: boolean
   isSelected?: boolean
   showProjectBadge?: boolean
-  onToggleComplete: (taskId: string) => void
   onUpdateTask?: (taskId: string, updates: Partial<Task>) => void
   onNoteClick?: (noteId: string) => void
   onClick?: (taskId: string) => void
@@ -119,7 +121,6 @@ const TaskRowComponent = ({
   isCompleted,
   isSelected = false,
   showProjectBadge = false,
-  onToggleComplete,
   onUpdateTask,
   onNoteClick,
   onClick,
@@ -153,7 +154,7 @@ const TaskRowComponent = ({
 
   useEffect(() => {
     if (isSelected && rowRef.current) {
-      rowRef.current.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+      rowRef.current.scrollIntoView({ behavior: scrollBehavior(), block: 'nearest' })
     }
   }, [isSelected])
 
@@ -173,6 +174,8 @@ const TaskRowComponent = ({
   const formattedDate = formatDueDate(task.dueDate, task.dueTime)
   const isOverdue = formattedDate?.status === 'overdue' && !isCompleted
   const { type: statusType, color: statusColor } = resolveStatus(task, project.statuses)
+  // Screen readers read the title as shown: `[[Note|alias]]` as `alias`.
+  const titleLabel = replaceWikiLinks(task.title)
 
   const handleRowClick = (e: React.MouseEvent): void => {
     if (e.shiftKey && onShiftSelect) {
@@ -265,7 +268,7 @@ const TaskRowComponent = ({
         data-testid={dataTestId}
         aria-hidden={isOverlay ? true : undefined}
         aria-label={
-          isOverlay ? undefined : `Task: ${task.title}${isCompleted ? ', completed' : ''}`
+          isOverlay ? undefined : `Task: ${titleLabel}${isCompleted ? ', completed' : ''}`
         }
       >
         {!isOverlay && insertionIndicatorPosition && (
@@ -282,7 +285,7 @@ const TaskRowComponent = ({
               state={isCheckedForSelection ? 'checked' : 'unchecked'}
               onToggle={() => onToggleSelect?.(task.id)}
               alwaysVisible={isSelectionMode}
-              label={`Select ${task.title}`}
+              label={`Select ${titleLabel}`}
             />
           </div>
         )}
@@ -294,10 +297,15 @@ const TaskRowComponent = ({
             statusId={task.statusId}
             statuses={project.statuses}
             isCompleted={isCompleted}
-            onStatusChange={(statusId) => onUpdateTask?.(task.id, { statusId })}
-            onToggleComplete={() => {
+            onStatusChange={(statusId) => {
+              const pickedDone = project.statuses.find((s) => s.id === statusId)?.type === 'done'
+              if (pickedDone === isCompleted) {
+                onUpdateTask?.(task.id, { statusId })
+                return
+              }
+              // Crossing done completes or reopens the row, which leaves this list.
               setIsExiting(true)
-              setTimeout(() => onToggleComplete(task.id), EXIT_ANIMATION_DURATION)
+              setTimeout(() => onUpdateTask?.(task.id, { statusId }), EXIT_ANIMATION_DURATION)
             }}
             disabled={isDragging}
           />
@@ -326,7 +334,7 @@ const TaskRowComponent = ({
                   : 'text-foreground/90'
             )}
           >
-            {task.title}
+            <TaskTitleText title={task.title} />
           </span>
         </TaskPathTitle>
 

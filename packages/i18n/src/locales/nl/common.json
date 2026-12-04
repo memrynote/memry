@@ -209,7 +209,11 @@
     "daysOverdue": "{count, plural, one {# dag te laat} other {# dagen te laat}}",
     "daysLate": "{count, plural, one {#d te laat} other {#d te laat}}",
     "inDays": "{count, plural, one {over # dag} other {over # dagen}}",
-    "inWeeks": "{count, plural, one {over # week} other {over # weken}}"
+    "inWeeks": "{count, plural, one {over # week} other {over # weken}}",
+    "now": "nu",
+    "minutesShort": "{count} min",
+    "hoursShort": "{count} u",
+    "daysShort": "{count} d"
   },
   "recurrence": {
     "everyNDays": "{count, plural, one {Elke dag} other {Elke # dagen}}",
@@ -923,6 +927,7 @@
         "openFolderDesc": "Gebruik een map met Markdown-bestanden die je al hebt.",
         "openFromSync": "Openen vanuit Memrynote Sync",
         "openFromSyncDesc": "Log in en download een kluis uit je account.",
+        "moveVaultNow": "Deze kluis nu overzetten",
         "back": "Terug",
         "createTitle": "Nieuwe kluis maken",
         "createSubtitle": "Een kluis is een map met Markdown-bestanden. Je kunt die later verplaatsen.",
@@ -1698,7 +1703,11 @@
     "movesWaitHint": "Memry sloot af terwijl het deze notities verplaatste of hernoemde, en kon dat niet afronden. Tot dat gebeurt, kunnen ze niet worden verplaatst of hernoemd. Memry probeert het opnieuw wanneer deze kluis de volgende keer wordt geopend.",
     "journalDaysRenamed": "Sommige journaalitems hebben geen datum meer als naam",
     "journalDaysRenamedHint": "Deze journaalitems zijn buiten Memry hernoemd terwijl hun map wachtte op de instelling van de journaalmap, dus hun namen zijn geen datums meer. Ze blijven journaalitems tot je hun naam terugzet. Als je er een omzet in een notitie, verdwijnt het journaalitem op al je apparaten en blijft de tekst bewaard als notitie. De tags worden niet bewaard.",
-    "turnIntoNotes": "Omzetten in notities"
+    "turnIntoNotes": "Omzetten in notities",
+    "electronNotImported": "Je notities uit de vorige MemryNote-app zijn hier nog niet",
+    "electronNotImportedHint": "Deze map bevat gegevens uit de vorige MemryNote-app die Memry niet heeft overgezet, dus de bestanden erin zijn nog geen notities. Importeer de map opnieuw om je notities terug te halen. Je bestanden blijven zoals ze zijn.",
+    "electronReimport": "Opnieuw importeren uit deze map",
+    "electronReimported": "Notities opnieuw geïmporteerd uit deze map"
   },
   "iosBeta": {
     "badge": "Nieuw · TestFlight",

@@ -20,9 +20,9 @@ use memry_desktop::sync::events::{OnSyncEvent, SyncEvent};
 use super::service::{create_note, recorded, start, sync_told, until, wanted};
 use super::{Device, MIB, REL, Server, content};
 
-type Told = Arc<Mutex<Vec<SyncEvent>>>;
+pub(super) type Told = Arc<Mutex<Vec<SyncEvent>>>;
 
-fn listener() -> (Told, OnSyncEvent) {
+pub(super) fn listener() -> (Told, OnSyncEvent) {
     let told: Told = Arc::default();
     let sink = Arc::clone(&told);
     (
@@ -32,7 +32,7 @@ fn listener() -> (Told, OnSyncEvent) {
 }
 
 /// Waits until `told` holds an event `pick` takes.
-async fn heard<T>(told: &Told, pick: impl Fn(&SyncEvent) -> Option<T>) -> T {
+pub(super) async fn heard<T>(told: &Told, pick: impl Fn(&SyncEvent) -> Option<T>) -> T {
     for _ in 0..600 {
         if let Some(found) = told.lock().unwrap().iter().find_map(&pick) {
             return found;

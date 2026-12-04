@@ -93,7 +93,9 @@ pub(crate) fn commands() -> tauri_specta::Builder<MockRuntime> {
             memry_tauri::commands::inbox_snooze::inbox_unsnooze::<MockRuntime>,
             memry_tauri::commands::inbox_suggest::inbox_get_suggestions::<MockRuntime>,
             memry_tauri::commands::inbox_suggest::inbox_track_suggestion::<MockRuntime>,
+            memry_tauri::commands::inbox_suggest::folder_view_get_folder_suggestions::<MockRuntime>,
             memry_tauri::commands::search::search_query::<MockRuntime>,
+            memry_tauri::commands::tasks::notes_get_carried_tasks::<MockRuntime>,
         ])
 }
 
@@ -380,9 +382,14 @@ fn a_capture_requests_a_push() {
 
 /// A sync supervisor whose passes are counted, once its start pass ran and nothing else did.
 pub(crate) fn counted_sync(f: &Fixture) -> Arc<AtomicUsize> {
+    counted_passes(&f.mocked)
+}
+
+/// [`counted_sync`] over any mocked app.
+pub(crate) fn counted_passes(mocked: &Mocked) -> Arc<AtomicUsize> {
     let passes = Arc::new(AtomicUsize::new(0));
     let backend = Arc::new(CountedPasses(Arc::clone(&passes)));
-    let session = f.mocked.session().inner().clone();
+    let session = mocked.session().inner().clone();
     let runtime = tauri::async_runtime::handle().inner().clone();
     session.attach_sync(Arc::new(move |open: &OpenVault, signals: &AuthSignals| {
         let gate = Arc::new(SyncStartGate::default());

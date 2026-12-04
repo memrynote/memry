@@ -8,15 +8,17 @@ import UserNotifications
 struct MemryApp: App {
     @UIApplicationDelegateAdaptor(MemryAppDelegate.self) private var appDelegate
 
+    init() {
+        // A control's tap (#4937) runs its intent in this process after launch.
+        OpenQuickActionIntent.openURL = AppLinks.open
+    }
+
     var body: some Scene {
         WindowGroup {
             RootView()
-                // `memry://calendar?...` (spec 007 CL022). Held until the vault
-                // shell exists, which may be after sign-in or unlock.
-                .onOpenURL { url in
-                    DeepLinkTelemetry.opened(url)
-                    if let link = CalendarLink(url: url) { CalendarLinks.shared.request(link) }
-                }
+                // `memry://...` (#4919). Held until the vault shell exists,
+                // which may be after sign-in or unlock.
+                .onOpenURL { AppLinks.open($0) }
                 // Handoff from another device (#4381), held the same way.
                 .onContinueUserActivity(HandoffActivity.type) { HandoffLinks.shared.request($0) }
         }
@@ -39,6 +41,8 @@ final class MemryAppDelegate: NSObject, UIApplicationDelegate {
         CalendarBackgroundRefresh.register()
         SemanticBackgroundTask.register()
         TelemetryLaunch.start()
+        // No vault is open yet, signed in or out: a clear that failed runs again.
+        WidgetSnapshots.retryFailedClear()
         // One-time hints (the Notes "+" hold). A failure only means no tips.
         #if DEBUG
         // UI tests pass `-MEMRY_HIDE_TIPS YES`: a tip's popover takes the
@@ -68,7 +72,7 @@ final class MemryAppDelegate: NSObject, UIApplicationDelegate {
 /// `AuthStartup` an emitter, so no other call site *can* reach `consume()`.
 struct RootView: View {
     @Environment(\.scenePhase) private var scenePhase
-    @State private var shell = ShellState()
+    private let shell = AppComposition.shared.shell
     private let pathChanged = NotificationCenter.default
         .publisher(for: PathReachability.attachmentPathChanged)
         .receive(on: DispatchQueue.main)
@@ -76,13 +80,14 @@ struct RootView: View {
     var body: some View {
         // T147. The scaffold is gone, and so is the `--spike-s3` branch that
         // stood beside it: this is the first build in which the app actually
-        // reaches the core. `AuthRootView` owns the composition — the
+        // reaches the core. `AppComposition` owns the composition — the
         // executor, the real `Keychain` and the real `URLSessionTransport`
-        // behind one `AuthSession` — over the emitter handed down from here.
+        // behind one `AuthSession` — once per process (#4934), and
+        // `AuthRootView` reads it.
         //
         // The router that puts unlock, vaults and notes after sign-in is still
         // phase C1's.
-        AuthRootView(emitter: shell.emitter)
+        AuthRootView(startup: AppComposition.shared.startup)
             // Above the content rather than over it: a notice that covered the
             // unlock screen would hide the thing it is asking the user to
             // come back to.

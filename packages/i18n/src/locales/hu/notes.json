@@ -607,6 +607,11 @@
       "duplicate": "Megkettőzés",
       "insertTemplate": "Sablon beszúrása…",
       "moveTo": "Áthelyezés…",
+      "moveToJournalDay": "Áthelyezés naplónapra…",
+      "cancelItem": "Elem visszavonása",
+      "restoreItem": "Elem visszaállítása",
+      "canceledItem": "Visszavonva",
+      "movedAsCopy": "A blokk áthelyezés közben megváltozott, ezért most mindkét helyen megvan.",
       "delete": "Törlés",
       "comment": "Megjegyzés hozzáadása",
       "moveDialog": {
@@ -615,6 +620,17 @@
         "noResults": "Nincs egyező jegyzet",
         "failed": "Nem sikerült áthelyezni a blokkot",
         "targetNotTaken": "Ez a jegyzet túl nagy, vagy olyan szöveget tartalmaz, amelyet az alkalmazás nem tud fogadni, ezért a blokkok a helyükön maradtak."
+      },
+      "moveToJournal": {
+        "title": "Áthelyezés naplónapra",
+        "today": "Ma",
+        "tomorrow": "Holnap",
+        "nextWeek": "Jövő héten",
+        "calendarLabel": "Válassz napot",
+        "confirm": "Áthelyezés",
+        "alreadyHere": "A blokk már ezen a napon van.",
+        "moved": "Áthelyezve: {day}",
+        "failed": "Nem sikerült áthelyezni a blokkot"
       }
     },
     "attachmentPicker": {
@@ -896,6 +912,8 @@
     "namePlaceholder": "Tulajdonság neve",
     "nameAria": "Tulajdonság neve",
     "typeSection": "Típus",
+    "existingSection": "Meglévő tulajdonságok",
+    "existingUsage": "{type} · {count, plural, one {# jegyzeten} other {# jegyzeten}}",
     "empty": "Üres",
     "dragAria": "Tulajdonság átrendezése húzással",
     "editName": "Tulajdonság nevének szerkesztése",
@@ -1116,7 +1134,9 @@
     },
     "toast": {
       "createFailed": "Nem sikerült létrehozni a sablont",
-      "saveFailed": "Nem sikerült menteni a sablont"
+      "saveFailed": "Nem sikerült menteni a sablont",
+      "duplicateFailed": "Nem sikerült duplikálni a sablont",
+      "deleteFailed": "Nem sikerült törölni a sablont"
     }
   },
   "reminders": {
@@ -1207,7 +1227,8 @@
       "cancel": "Mégse",
       "namePlaceholder": "napok_hataridoig",
       "expressionPlaceholder": "dateDiff(due_date, today(), \"days\")",
-      "usingNoteTitle": "Használt jegyzet: „{title}”"
+      "usingNoteTitle": "Használt jegyzet: „{title}”",
+      "functionHelp": "Képletfüggvények"
     },
     "componentsFolderViewGroupBySelector": {
       "clearGrouping": "Csoportosítás megszüntetése",
@@ -1519,6 +1540,15 @@
     "categoryNamePlaceholder": "Kategória neve",
     "tagNamePlaceholder": "Címke neve",
     "uncategorized": "Besorolatlan",
+    "view": {
+      "label": "Címkenézet",
+      "categories": "Kategóriák",
+      "az": "A–Z"
+    },
+    "azList": {
+      "heading": "Összes címke",
+      "empty": "Még nincsenek címkék"
+    },
     "search": {
       "placeholder": "Kategóriák és címkék keresése",
       "empty": "Nincs a keresésnek megfelelő kategória vagy címke"

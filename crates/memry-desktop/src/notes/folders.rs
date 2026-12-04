@@ -14,10 +14,9 @@
 //! alone all take it from there, so the renderer's `{ ...existing, template }` cannot send a
 //! stale file icon back over the record's.
 //!
-//! Not here yet: the record backfill of folders made before
-//! records existed and of folders made in a file manager (`backfillFolderConfigs`,
-//! `syncFolderConfigDiscovered`, Step 17, #3534), and a remote record's icon written into the
-//! folder's file (`writeMergedFolderConfig`, #3906).
+//! A folder made outside the app gets its record from the note identity's folder records:
+//! when the watcher finds it, and at each open for one made while the app was closed
+//! (`backfillFolderConfigs`, `crate::notes::identity::record_unrecorded_folders`).
 
 use std::collections::HashMap;
 use std::fs;
@@ -143,7 +142,7 @@ pub(super) fn tree_filter(root: &Path) -> impl Fn(&str) -> bool {
 /// `listDirectories`: every folder under the vault, vault-relative with `/`, each before its
 /// subfolders and siblings by name. Dot folders and links are not entered; a folder that cannot
 /// be read or went meanwhile lists nothing, as does a name that is not UTF-8.
-fn directories(root: &Path) -> Result<Vec<String>, NotesError> {
+pub(super) fn directories(root: &Path) -> Result<Vec<String>, NotesError> {
     let mut found = Vec::new();
     let mut stack = vec![String::new()];
     while let Some(folder) = stack.pop() {
@@ -387,8 +386,9 @@ impl NotesService {
         }
         if recorded_icon(open, &folder)?.is_none() {
             let icon = file_icon(root, &folder);
-            open.vault
-                .notes_writer(self.store.clone())?
+            self.tier
+                .device()
+                .notes_writer(&open.vault)?
                 .create_folder(folder, icon)?;
         }
         Ok(())
@@ -421,8 +421,9 @@ impl NotesService {
         if folder.is_empty() || valid_path(&folder).is_err() {
             return Ok(());
         }
-        open.vault
-            .notes_writer(self.store.clone())?
+        self.tier
+            .device()
+            .notes_writer(&open.vault)?
             .set_folder_icon(folder, icon)?;
         Ok(())
     }

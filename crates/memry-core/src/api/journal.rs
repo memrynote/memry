@@ -13,8 +13,9 @@
 
 use std::sync::Arc;
 
-use serde_json::{Map, Value};
+use serde_json::Value;
 
+use crate::api::auth::LocalDevice;
 use crate::api::errors::{AuthError, PropertyWriteError, StorageError};
 use crate::api::journal_records::{
     JournalDayRecord, JournalEditResult, JournalHeatmapEntry, JournalMonthDayRecord,
@@ -23,17 +24,15 @@ use crate::api::journal_records::{
 };
 use crate::crdt::body_edit::BlockEdit;
 use crate::crdt::errors::CrdtError;
-use crate::crypto::keys;
 use crate::domain::calendar::LocalDateTime;
 use crate::domain::journal;
-use crate::domain::journal_ops::{body, day_values, metadata, reads, seed, settings};
+use crate::domain::journal_ops::{body, metadata, reads, seed, settings};
 use crate::domain::journal_rules::{self, JournalTemplateFormatted};
 use crate::domain::note_meta::{self, WikiTargetMatch};
 use crate::domain::note_tasks;
-use crate::domain::properties;
 use crate::domain::reminders::{self, ReminderUpdate};
 use crate::domain::tasks;
-use crate::seams::secure_store::{SecureStore, SecureStoreKey};
+use crate::seams::secure_store::SecureStore;
 use crate::storage::Db;
 
 pub use crate::domain::journal_ops::seed::SeedOutcome;
@@ -49,23 +48,19 @@ impl Journal {
     /// Built by [`crate::api::vault::Vault::journal`]. A write ticks this
     /// device's clock, so the identity is derived here, as `NotesWriter` does.
     pub(crate) fn over(db: Db, store: &Arc<dyn SecureStore>) -> Result<Self, AuthError> {
-        let secret =
-            store
-                .get(SecureStoreKey::DeviceSigningKey)?
-                .ok_or(AuthError::MalformedToken {
-                    what: "this device has no signing key, so it has no identity to write under"
-                        .to_string(),
-                })?;
-        let public = secret
-            .get(32..64)
-            .ok_or(AuthError::MalformedToken {
-                what: "device signing key is not 64 bytes".to_string(),
-            })?
-            .to_vec();
-        Ok(Self {
+        Ok(Self::for_device(
             db,
-            device_id: keys::local_device_id_hex(&public)?,
-        })
+            &LocalDevice::from_store(store.as_ref())?,
+        ))
+    }
+
+    /// Built by [`crate::api::vault::Vault`]'s `_for` accessors, for a process that holds only
+    /// the public half of the device key.
+    pub(crate) fn for_device(db: Db, device: &LocalDevice) -> Self {
+        Self {
+            db,
+            device_id: device.device_id().to_owned(),
+        }
     }
 }
 
@@ -195,6 +190,66 @@ impl Journal {
                     }
                 }
                 Ok(outcome.map(Into::into))
+            })
+            .map_err(CrdtError::from)?
+    }
+
+    /// Reads one block's snapshot from a live journal day's body, for undo and
+    /// for moving a block to another day or note. Never creates or revives the
+    /// day (D2): returns `None` when `date` has no live entry.
+    pub fn block_snapshot(
+        &self,
+        date: String,
+        block_id: String,
+    ) -> Result<Option<String>, CrdtError> {
+        let device_id = self.device_id.clone();
+        self.db
+            .call_blocking(move |conn| {
+                Ok(body::snapshot_day_block(conn, &date, &block_id, &device_id))
+            })
+            .map_err(CrdtError::from)?
+    }
+
+    /// Appends a block snapshot (from any note or journal day) to the end of
+    /// `date`'s body, creating or reviving the day in the same transaction
+    /// (D2, D5). The caller deletes the source block only after this succeeds.
+    pub fn append_block_snapshot(
+        &self,
+        date: String,
+        snapshot: String,
+    ) -> Result<JournalEditResult, CrdtError> {
+        let device_id = self.device_id.clone();
+        self.db
+            .call_blocking(move |conn| {
+                Ok(
+                    body::append_snapshot_to_day(conn, &date, &snapshot, &device_id, now_ms())
+                        .map(Into::into),
+                )
+            })
+            .map_err(CrdtError::from)?
+    }
+
+    /// Makes the `((date:…))` and `((mention:…))` tokens the day's body holds
+    /// as text its date and link mention nodes, as
+    /// [`crate::api::notes_write::NotesWriter::promote_mention_tokens`] does
+    /// for a note. Never creates or revives the day.
+    ///
+    /// - Returns: whether the body changed. `false` when the day has no live
+    ///   entry, or no token to promote, which writes nothing.
+    pub fn promote_day_mention_tokens(&self, date: String) -> Result<bool, CrdtError> {
+        let device_id = self.device_id.clone();
+        self.db
+            .call_blocking(move |conn| {
+                let Some(id) = journal::live_entry(conn, &date)? else {
+                    return Ok(Ok(false));
+                };
+                Ok(crate::domain::body_write::promote_mention_tokens(
+                    conn,
+                    journal::ITEM_TYPE,
+                    &id,
+                    &device_id,
+                    now_ms(),
+                ))
             })
             .map_err(CrdtError::from)?
     }
@@ -452,71 +507,8 @@ impl Journal {
     }
 }
 
-/// Desktop's journal service (Step 13m, #3530). Not exported: iOS writes no day files.
-#[doc(hidden)]
-impl Journal {
-    /// The live day's id, tags, instants and file path; `None` without a live day.
-    pub fn stamp(&self, date: &str) -> Result<Option<reads::DayStamp>, StorageError> {
-        let date = date.to_owned();
-        self.db.read_blocking(move |conn| reads::stamp(conn, &date))
-    }
-
-    /// The property values the day `id`'s record holds, a pulled one included before the day's
-    /// file has it (#5509); empty without a record.
-    pub fn day_properties(&self, id: &str) -> Result<Map<String, Value>, StorageError> {
-        let id = id.to_owned();
-        self.db
-            .read_blocking(move |conn| properties::values(conn, journal::ITEM_TYPE, &id))
-    }
-
-    /// [`reads::calendar_days`]: the live days in `from..=to`, oldest first.
-    pub fn calendar_days(
-        &self,
-        from: &str,
-        to: &str,
-    ) -> Result<Vec<reads::CalendarDay>, CrdtError> {
-        let (from, to) = (from.to_owned(), to.to_owned());
-        self.db
-            .read_blocking(move |conn| Ok(reads::calendar_days(conn, &from, &to)))
-            .map_err(CrdtError::from)?
-    }
-
-    /// [`reads::same_day_calendar_days`]: the live days of other years on `date`, newest first.
-    pub fn same_day_calendar_days(&self, date: &str) -> Result<Vec<reads::CalendarDay>, CrdtError> {
-        let date = date.to_owned();
-        self.db
-            .read_blocking(move |conn| Ok(reads::same_day_calendar_days(conn, &date)))
-            .map_err(CrdtError::from)?
-    }
-
-    /// [`day_values::day_values`]: every live day's property values, oldest first.
-    pub fn day_values(&self) -> Result<Vec<day_values::DayValues>, StorageError> {
-        self.db.read_blocking(day_values::day_values)
-    }
-
-    /// [`metadata::set_live_tags`]: the live day's tags replaced; no day is made or revived.
-    pub fn set_live_tags(&self, date: &str, tags: &[String]) -> Result<Vec<String>, StorageError> {
-        let (date, tags) = (date.to_owned(), tags.to_vec());
-        let device_id = self.device_id.clone();
-        self.db.call_blocking(move |conn| {
-            metadata::set_live_tags(conn, &date, &tags, &device_id, now_ms())
-        })
-    }
-
-    /// [`metadata::open_with`]: the day opened for its first write, with what it holds after.
-    pub fn open_with(
-        &self,
-        date: &str,
-        tags: &[String],
-        properties: &serde_json::Map<String, Value>,
-    ) -> Result<metadata::OpenedWith, StorageError> {
-        let (date, tags, properties) = (date.to_owned(), tags.to_vec(), properties.clone());
-        let device_id = self.device_id.clone();
-        self.db.call_blocking(move |conn| {
-            metadata::open_with(conn, &date, &tags, &properties, &device_id, now_ms())
-        })
-    }
-}
+#[path = "journal_desktop.rs"]
+mod desktop;
 
 /// The weekday of a calendar date, 0 = Sunday; `nil` for a date that does not
 /// parse. The shell uses it to label a day and to bind weekday templates.

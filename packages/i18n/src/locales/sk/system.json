@@ -118,7 +118,12 @@
       "sourceChanged": "Predchádzajúca aplikácia MemryNote počas presunu zmenila svoje údaje. Ukončite ju a skúste to znova.",
       "coreFileExists": "Trezor už obsahuje údaje z tejto verzie MemryNote, preto nebol nahradený. Ďalej používajte predchádzajúcu aplikáciu a pošlite podpore správu z „Zobraziť podrobnosti“.",
       "malformedRow": "Časť údajov predchádzajúcej aplikácie je v tvare, ktorý sa nedá presunúť. Ďalej používajte predchádzajúcu aplikáciu a pošlite podpore správu z „Zobraziť podrobnosti“.",
-      "deleteWithoutDevice": "Odstránenie v jednom trezore ešte nie je synchronizované. Otvorte predchádzajúcu aplikáciu MemryNote, nechajte ju dokončiť synchronizáciu, ukončite ju a skúste to znova.",
+      "deleteWithoutDevice": "Odstránenie v jednom trezore ešte nie je synchronizované. Otvorte predchádzajúcu aplikáciu MemryNote, prihláste sa, otvorte trezor, v ktorom došlo k odstráneniu, nechajte ju dokončiť synchronizáciu, ukončite ju a skúste to znova.",
+      "unreadableJournalDay": "Súbor dňa denníka sa nedá prečítať, takže jeho text ešte nie je synchronizovaný: {file}. Opravte alebo odstráňte blok vlastností medzi riadkami --- na začiatku tohto súboru. Ak ide o odkaz na súbor mimo trezoru alebo je súbor príliš veľký na otvorenie, nahraďte ho bežným súborom v trezore. Potom otvorte predchádzajúcu aplikáciu MemryNote, keď ste online, nechajte ju dokončiť synchronizáciu, ukončite ju a skúste to znova.",
+      "unreadableJournalDayAny": "Súbor dňa denníka sa nedá prečítať, takže jeho text ešte nie je synchronizovaný. Opravte alebo odstráňte blok vlastností medzi riadkami --- na začiatku tohto súboru. Ak ide o odkaz na súbor mimo trezoru alebo je súbor príliš veľký na otvorenie, nahraďte ho bežným súborom v trezore. Potom otvorte predchádzajúcu aplikáciu MemryNote, keď ste online, nechajte ju dokončiť synchronizáciu, ukončite ju a skúste to znova.",
+      "undrainedJournalDay": "Deň denníka má zmeny, ktoré ešte nie sú synchronizované: {file}. Otvorte predchádzajúcu aplikáciu MemryNote, keď ste online, nechajte ju dokončiť synchronizáciu, ukončite ju a skúste to znova.",
+      "undrainedJournalDayAny": "Deň denníka má zmeny, ktoré ešte nie sú synchronizované. Otvorte predchádzajúcu aplikáciu MemryNote, keď ste online, nechajte ju dokončiť synchronizáciu, ukončite ju a skúste to znova.",
+      "andMore": "{files} {count, plural, one {a # ďalší} few {a # ďalšie} many {a # ďalších} other {a # ďalších}}",
       "deviceKeyMismatch": "Kľúč zariadenia predchádzajúcej aplikácie nezodpovedá registrácii synchronizácie tohto zariadenia, preto prihlásenie nebolo presunuté. Ďalej používajte predchádzajúcu aplikáciu a pošlite podpore správu z „Zobraziť podrobnosti“.",
       "keyVerifierMismatch": "Šifrovací kľúč predchádzajúcej aplikácie nezodpovedá vášmu účtu, preto prihlásenie nebolo presunuté. Ďalej používajte predchádzajúcu aplikáciu a pošlite podpore správu z „Zobraziť podrobnosti“.",
       "targetOccupied": "Táto verzia MemryNote je už prihlásená, preto prihlásenie predchádzajúcej aplikácie nebolo presunuté cez ňu. Ďalej používajte predchádzajúcu aplikáciu a pošlite podpore správu z „Zobraziť podrobnosti“."
@@ -133,6 +138,9 @@
     "completed": {
       "title": "Vaše údaje sú v tejto verzii",
       "body": "Vaše poznámky, nastavenia a prihlásenie sú teraz v tejto verzii MemryNote. Údaje predchádzajúcej aplikácie zostávajú nedotknuté v {path}."
+    },
+    "completedKept": {
+      "body": "Vaše poznámky, nastavenia a prihlásenie sú teraz v tejto verzii MemryNote. Údaje predchádzajúcej aplikácie zostávajú nedotknuté v {path}.\n\n{count, plural, one {Tento trezor si ponecháva skôr presunutú kópiu, pretože ho MemryNote už otvoril:} few {Tieto trezory si ponechávajú skôr presunutú kópiu, pretože ich MemryNote už otvoril:} many {Tieto trezory si ponechávajú skôr presunutú kópiu, pretože ich MemryNote už otvoril:} other {Tieto trezory si ponechávajú skôr presunutú kópiu, pretože ich MemryNote už otvoril:}}\n{vaults}\n\nZmeny vykonané potom v predchádzajúcej aplikácii MemryNote sa nepresunuli. Stále sú tam: vykonajte ich znova v MemryNote."
     },
     "notice": {
       "title": "Zmeny v predchádzajúcej aplikácii",

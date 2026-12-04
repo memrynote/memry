@@ -209,7 +209,11 @@
     "daysOverdue": "{count, plural, other {# 日超過}}",
     "daysLate": "{count, plural, other {# 日遅れ}}",
     "inDays": "{count, plural, other {# 日後}}",
-    "inWeeks": "{count, plural, other {# 週間後}}"
+    "inWeeks": "{count, plural, other {# 週間後}}",
+    "now": "たった今",
+    "minutesShort": "{count}分",
+    "hoursShort": "{count}時間",
+    "daysShort": "{count}日"
   },
   "recurrence": {
     "everyNDays": "{count, plural, =1 {毎日} other {# 日ごと}}",
@@ -923,6 +927,7 @@
         "openFolderDesc": "すでにある Markdown ファイルのフォルダーを使用します。",
         "openFromSync": "Memrynote Sync から開く",
         "openFromSyncDesc": "サインインして、アカウントから保管庫をダウンロードします。",
+        "moveVaultNow": "この保管庫を今すぐ移行",
         "back": "戻る",
         "createTitle": "新しい保管庫を作成",
         "createSubtitle": "保管庫は Markdown ファイルが入ったフォルダーです。後から移動できます。",
@@ -1698,7 +1703,11 @@
     "movesWaitHint": "Memry はこれらのノートの移動または名前変更の途中で終了し、完了できませんでした。完了するまで、これらのノートは移動も名前変更もできません。次にこの保管庫を開いたときに再試行します。",
     "journalDaysRenamed": "一部のジャーナルの項目の名前が日付ではなくなりました",
     "journalDaysRenamedHint": "これらのジャーナルの項目は、フォルダがジャーナルフォルダの設定を待っている間に Memry の外で名前が変更されたため、名前が日付ではなくなりました。名前を元に戻すまで、ジャーナルの項目のままです。ノートに変換すると、そのジャーナルの項目はすべてのデバイスから削除され、本文はノートとして残ります。タグは保持されません。",
-    "turnIntoNotes": "ノートに変換"
+    "turnIntoNotes": "ノートに変換",
+    "electronNotImported": "以前の MemryNote アプリのノートがまだここにありません",
+    "electronNotImportedHint": "このフォルダには、Memry が移行していない以前の MemryNote アプリのデータが含まれているため、ファイルはまだノートになっていません。再インポートするとノートが戻ります。ファイルはそのまま残ります。",
+    "electronReimport": "このフォルダから再インポート",
+    "electronReimported": "このフォルダからノートを再インポートしました"
   },
   "iosBeta": {
     "badge": "新着 · TestFlight",

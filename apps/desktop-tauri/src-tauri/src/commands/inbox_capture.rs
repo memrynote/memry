@@ -20,7 +20,7 @@ use tauri::{AppHandle, Manager, Runtime};
 
 use super::blocking;
 use super::error::CommandError;
-use super::inbox::{announce, opened, track};
+use super::inbox::{announce_and_sync, opened, track};
 use super::notes::open_vault;
 use crate::events::{
     InboxItemChanges, InboxLinkPreview, InboxMetadataCompleteEvent, InboxUpdatedEvent, broadcast,
@@ -87,7 +87,7 @@ pub async fn inbox_capture_link<R: Runtime>(
         let response = items.capture_link(input);
         track(&app, "link", response.success);
         if let Some(item) = &response.item {
-            announce(&app, &items, &item.id);
+            announce_and_sync(&app, &items, &item.id);
             match item.item_type.as_str() {
                 "link" => queue_metadata(&app, &open, &item.id),
                 "social" => social_complete(&app, &items, &item.id),

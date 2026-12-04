@@ -22,6 +22,10 @@ pub struct VaultStatus {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub index_total: Option<u32>,
     pub error: Option<String>,
+    /// The folder the last open refused as holding the previous app's data that was never
+    /// moved, for "Move this vault now" (`vault_move_electron`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub not_moved: Option<String>,
     /// What the open's sweep of interrupted folder moves did, while that vault is open.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub moves_recovered: Option<MovesRecovered>,
@@ -96,6 +100,7 @@ impl From<SessionStatus> for VaultStatus {
             index_built: None,
             index_total: None,
             error: status.error,
+            not_moved: status.not_moved,
             moves_recovered: status.moves_recovered,
             revision: 0,
         }
@@ -248,6 +253,7 @@ mod tests {
             is_open,
             path: Some("/v".into()),
             error: None,
+            not_moved: None,
             moves_recovered: None,
         };
         let step = |built, total| Some(IndexProgress { built, total });

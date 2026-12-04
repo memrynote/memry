@@ -607,6 +607,11 @@
       "duplicate": "Nhân bản",
       "insertTemplate": "Chèn mẫu…",
       "moveTo": "Di chuyển đến…",
+      "moveToJournalDay": "Chuyển đến ngày nhật ký…",
+      "cancelItem": "Hủy mục",
+      "restoreItem": "Khôi phục mục",
+      "canceledItem": "Đã hủy",
+      "movedAsCopy": "Khối đã thay đổi trong lúc chuyển, nên giờ nó có ở cả hai nơi.",
       "delete": "Xóa",
       "comment": "Bình luận",
       "moveDialog": {
@@ -615,6 +620,17 @@
         "noResults": "Không có ghi chú phù hợp",
         "failed": "Không thể di chuyển khối",
         "targetNotTaken": "Ghi chú này quá lớn hoặc có văn bản mà ứng dụng không thể tiếp nhận, nên các khối vẫn ở nguyên chỗ cũ."
+      },
+      "moveToJournal": {
+        "title": "Chuyển đến ngày nhật ký",
+        "today": "Hôm nay",
+        "tomorrow": "Ngày mai",
+        "nextWeek": "Tuần tới",
+        "calendarLabel": "Chọn ngày",
+        "confirm": "Di chuyển",
+        "alreadyHere": "Khối đã ở ngày này rồi.",
+        "moved": "Đã chuyển đến {day}",
+        "failed": "Không thể di chuyển khối"
       }
     },
     "attachmentPicker": {
@@ -896,6 +912,8 @@
     "namePlaceholder": "Tên thuộc tính",
     "nameAria": "Tên thuộc tính",
     "typeSection": "Loại",
+    "existingSection": "Thuộc tính hiện có",
+    "existingUsage": "{type} · trên {count, plural, other {# ghi chú}}",
     "empty": "Trống",
     "dragAria": "Kéo để sắp xếp lại thuộc tính",
     "editName": "Chỉnh sửa tên thuộc tính",
@@ -1116,7 +1134,9 @@
     },
     "toast": {
       "createFailed": "Không thể tạo mẫu",
-      "saveFailed": "Không thể lưu mẫu"
+      "saveFailed": "Không thể lưu mẫu",
+      "duplicateFailed": "Không thể nhân bản mẫu",
+      "deleteFailed": "Không thể xóa mẫu"
     }
   },
   "reminders": {
@@ -1207,7 +1227,8 @@
       "cancel": "Hủy",
       "namePlaceholder": "so_ngay_den_han",
       "expressionPlaceholder": "dateDiff(due_date, today(), \"days\")",
-      "usingNoteTitle": "Đang dùng ghi chú: “{title}”"
+      "usingNoteTitle": "Đang dùng ghi chú: “{title}”",
+      "functionHelp": "Hàm công thức"
     },
     "componentsFolderViewGroupBySelector": {
       "clearGrouping": "Bỏ nhóm",
@@ -1519,6 +1540,15 @@
     "categoryNamePlaceholder": "Tên danh mục",
     "tagNamePlaceholder": "Tên thẻ",
     "uncategorized": "Chưa phân loại",
+    "view": {
+      "label": "Chế độ xem thẻ",
+      "categories": "Danh mục",
+      "az": "A–Z"
+    },
+    "azList": {
+      "heading": "Tất cả thẻ",
+      "empty": "Chưa có thẻ nào"
+    },
     "search": {
       "placeholder": "Tìm kiếm danh mục và thẻ",
       "empty": "Không có danh mục hoặc thẻ nào khớp với tìm kiếm"

@@ -10,7 +10,7 @@ const STRAY_UUID: &str = "4a5b6c7d-0000-4000-8000-0000000000cc";
 const WORK_UUID: &str = "4a5b6c7d-0000-4000-8000-000000000001";
 const AWAY_UUID: &str = "4a5b6c7d-0000-4000-8000-0000000000bb";
 
-struct Quiet;
+pub(super) struct Quiet;
 
 impl ProgressSink for Quiet {
     fn update(&self, _: ProgressUpdate) {}
@@ -22,7 +22,7 @@ impl MigrationTelemetry for Quiet {
 
 /// Work migrated at first launch, then `Stray`, a folder with Electron data that the config
 /// does not name, as a copied-in folder or a vault back at another path is.
-fn stray_world() -> World {
+pub(super) fn stray_world() -> World {
     let w = World::new(&[("Work", None)]);
     w.electron_vault("Work", Some(WORK_UUID));
     w.run().unwrap();
@@ -44,9 +44,14 @@ fn session(w: &World) -> Session {
             telemetry: &Quiet,
             crash_after: None,
             now_ms: || 1_800_000_000_000,
-            free_space: |_| Ok(u64::MAX),
+            volume_of: |_| {
+                Ok(preflight::Volume {
+                    id: None,
+                    available: u64::MAX,
+                })
+            },
         };
-        migrate_vault(&ctx, path).map_err(|e| e.to_string())
+        migrate_vault(&ctx, path).map_err(SessionError::from)
     }));
     session
 }
@@ -70,10 +75,10 @@ fn a_folder_the_run_did_not_list_is_refused_until_moved_and_then_opens() {
     let stray = PathBuf::from(w.vault("Stray"));
     let session = session(&w);
 
-    let Err(SessionError::NotMigrated(refused)) = session.open(&stray, OpenSource::Select) else {
+    let Err(SessionError::NotMoved(refused)) = session.open(&stray, OpenSource::Select) else {
         panic!("opened before the move");
     };
-    assert!(refused.contains("did not move"), "{refused}");
+    assert_eq!(refused, w.vault("Stray"));
     assert!(!w.core_data("Stray").exists());
 
     move_vault(&w.ctx(None), &stray).unwrap();

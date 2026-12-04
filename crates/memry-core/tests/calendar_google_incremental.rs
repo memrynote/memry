@@ -47,6 +47,7 @@ fn listed(db: &Db, listing: Listing, next: Option<&'static str>, at: i64) {
         google_incremental::apply_listing(
             conn,
             PRIMARY,
+            true,
             EMAIL,
             &events,
             next,
@@ -62,8 +63,10 @@ fn listed(db: &Db, listing: Listing, next: Option<&'static str>, at: i64) {
 }
 
 fn refused(db: &Db, at: i64) -> Option<bool> {
-    db.call_blocking(move |conn| google_incremental::cursor_refused(conn, PRIMARY, "phone", at))
-        .expect("refused")
+    db.call_blocking(move |conn| {
+        google_incremental::cursor_refused(conn, PRIMARY, true, "phone", at)
+    })
+    .expect("refused")
 }
 
 /// The row's cursor, status and record (`metadata`), as the next pass reads them.
@@ -148,4 +151,44 @@ fn a_refusal_on_a_calendar_turned_off_meanwhile_writes_nothing() {
 
     assert_eq!(refused(&db, NOW + 20), None);
     assert_eq!(row(&db), before);
+}
+
+/// `rereadSyncableSource` drops a pull only for a calendar turned off during it: one that was
+/// already off (a Retry on it) lands, which clears its error.
+#[test]
+fn a_listing_of_a_calendar_already_off_lands_and_one_turned_off_meanwhile_does_not() {
+    let db = connected();
+    db.call_blocking(|conn| set_source_selection(conn, PRIMARY, false, "phone", NOW + 5))
+        .expect("selection")
+        .expect("a calendar");
+    let before = row(&db);
+    listed(&db, Listing::Full, Some("t1"), NOW + 10);
+    assert_eq!(row(&db), before, "on before the pull, off now: dropped");
+
+    db.call_blocking(move |conn| {
+        google_incremental::apply_listing(
+            conn,
+            PRIMARY,
+            false,
+            EMAIL,
+            &[],
+            Some("t2"),
+            Listing::Full,
+            &FixedZone(0),
+            "UTC",
+            &HashMap::new(),
+            "phone",
+            NOW + 20,
+        )
+    })
+    .expect("listing");
+    assert_eq!(
+        row(&db),
+        (
+            Some("t2".into()),
+            "ok".into(),
+            json!({"cursorUnproven": true})
+        ),
+        "off before the pull: it lands"
+    );
 }

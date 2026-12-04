@@ -607,6 +607,11 @@
       "duplicate": "Dupliciraj",
       "insertTemplate": "Umetni predložak…",
       "moveTo": "Premjesti u…",
+      "moveToJournalDay": "Premjesti u dan dnevnika…",
+      "cancelItem": "Otkaži stavku",
+      "restoreItem": "Vrati stavku",
+      "canceledItem": "Otkazano",
+      "movedAsCopy": "Blok se promijenio tijekom premještanja pa je sada na oba mjesta.",
       "delete": "Izbriši",
       "comment": "Komentiraj",
       "moveDialog": {
@@ -615,6 +620,17 @@
         "noResults": "Nema odgovarajućih bilješki",
         "failed": "Nije moguće premjestiti blok",
         "targetNotTaken": "Ova bilješka je prevelika ili sadrži tekst koji aplikacija ne može preuzeti, pa su blokovi ostali tamo gdje su bili."
+      },
+      "moveToJournal": {
+        "title": "Premjesti u dan dnevnika",
+        "today": "Danas",
+        "tomorrow": "Sutra",
+        "nextWeek": "Sljedeći tjedan",
+        "calendarLabel": "Odaberite dan",
+        "confirm": "Premjesti",
+        "alreadyHere": "Blok je već na ovom danu.",
+        "moved": "Premješteno na {day}",
+        "failed": "Nije moguće premjestiti blok"
       }
     },
     "attachmentPicker": {
@@ -896,6 +912,8 @@
     "namePlaceholder": "Naziv svojstva",
     "nameAria": "Naziv svojstva",
     "typeSection": "Vrsta",
+    "existingSection": "Postojeća svojstva",
+    "existingUsage": "{type} · na {count, plural, one {# bilješci} few {# bilješke} other {# bilješki}}",
     "empty": "Prazno",
     "dragAria": "Povucite za promjenu redoslijeda svojstva",
     "editName": "Uredi naziv svojstva",
@@ -1116,7 +1134,9 @@
     },
     "toast": {
       "createFailed": "Stvaranje predloška nije uspjelo",
-      "saveFailed": "Spremanje predloška nije uspjelo"
+      "saveFailed": "Spremanje predloška nije uspjelo",
+      "duplicateFailed": "Dupliciranje predloška nije uspjelo",
+      "deleteFailed": "Brisanje predloška nije uspjelo"
     }
   },
   "reminders": {
@@ -1207,7 +1227,8 @@
       "cancel": "Odustani",
       "namePlaceholder": "dana_do_roka",
       "expressionPlaceholder": "dateDiff(due_date, today(), \"days\")",
-      "usingNoteTitle": "Koristi se bilješka: „{title}”"
+      "usingNoteTitle": "Koristi se bilješka: „{title}”",
+      "functionHelp": "Funkcije formula"
     },
     "componentsFolderViewGroupBySelector": {
       "clearGrouping": "Očisti grupiranje",
@@ -1519,6 +1540,15 @@
     "categoryNamePlaceholder": "Naziv kategorije",
     "tagNamePlaceholder": "Naziv oznake",
     "uncategorized": "Nekategorizirano",
+    "view": {
+      "label": "Prikaz oznaka",
+      "categories": "Kategorije",
+      "az": "A–Ž"
+    },
+    "azList": {
+      "heading": "Sve oznake",
+      "empty": "Još nema oznaka"
+    },
     "search": {
       "placeholder": "Pretraži kategorije i oznake",
       "empty": "Nijedna kategorija ni oznaka ne odgovara pretraživanju"

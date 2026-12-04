@@ -18,6 +18,7 @@ use memry_core::domain::inbox::jobs::{InboxJobStatus, InboxJobType};
 use memry_core::seams::secure_store::{SecureStore, SecureStoreKey};
 use memry_core::storage::repositories::sync_items;
 use memry_desktop::registry::{AppConfig, VaultRegistry};
+use memry_desktop::services::inbox_items::{InboxItemView, InboxItems};
 use memry_desktop::services::inbox_jobs::{
     InboxJobNotice, InboxJobs, ItemChanges, PARSE_DEADLINE, PARSE_TIMED_OUT,
 };
@@ -181,6 +182,15 @@ impl Drop for World {
 }
 
 impl World {
+    /// The vault's close: its runner stops, as at a quit.
+    pub(crate) fn close(&self) {
+        self.session.close();
+    }
+
+    pub(crate) fn vault_dir(&self) -> &std::path::Path {
+        &self.vault_dir
+    }
+
     pub(crate) fn open(&self) -> OpenVault {
         self.session
             .open(&self.vault_dir, OpenSource::Select)
@@ -211,6 +221,15 @@ impl World {
             .expect("get")
             .expect("item")
     }
+}
+
+/// The capture as `inbox:get` answers it to the renderer.
+pub(crate) fn view(open: &OpenVault, id: &str) -> InboxItemView {
+    InboxItems::open(open, with_device_key())
+        .expect("items")
+        .get(id.to_owned())
+        .expect("get")
+        .expect("item")
 }
 
 pub(crate) fn metadata(item: &InboxItemRecord) -> Value {
@@ -268,15 +287,24 @@ fn a_links_preview_and_article_land_on_the_capture_and_in_the_outbox() {
                 thumbnail_path: Some(thumbnail.clone()),
                 ..ItemChanges::default()
             },
+            calendar: true,
         }
     );
     assert!(matches!(
         w.next(),
         InboxJobNotice::MetadataComplete { title: Some(ref t), .. } if t == "Linear Method"
     ));
-    let InboxJobNotice::Updated { changes, .. } = w.next() else {
+    // `ingest.ts:72`: the article's enrichment emits `inbox:updated` only, no `syncInboxUpdate`.
+    let InboxJobNotice::Updated {
+        changes, calendar, ..
+    } = w.next()
+    else {
         panic!("the article's update");
     };
+    assert!(
+        !calendar,
+        "the article's enrichment has no calendar effects"
+    );
     assert!(
         changes
             .content
@@ -330,10 +358,18 @@ fn a_failing_page_is_retried_then_marks_the_link_failed() {
     w.jobs
         .enqueue(&open, &id, InboxJobType::MetadataScrape)
         .expect("enqueue");
-    let InboxJobNotice::Updated { changes, .. } = w.next() else {
+    // The retried attempt sends nothing; the last one is `syncInboxUpdate` (`jobs.ts:309`).
+    let InboxJobNotice::Updated {
+        changes, calendar, ..
+    } = w.next()
+    else {
         panic!("the failure's update");
     };
     assert_eq!(changes.processing_status.as_deref(), Some("failed"));
+    assert!(
+        calendar,
+        "the last failure has syncInboxUpdate's calendar effects"
+    );
     assert_eq!(
         w.next(),
         InboxJobNotice::ProcessingError {
@@ -422,8 +458,8 @@ fn a_capture_whose_id_is_not_plain_gets_no_hero() {
     assert!(!w.vault_dir.join("attachments/escape").exists());
 }
 
-/// Transcription is `VoiceService`'s, so a memo Electron queued waits for it: the runner neither
-/// claims nor fails its job. The link queued after it proves the runner went past it.
+/// With no transcriber set (no voice service this launch), a memo's job waits for a launch that
+/// has one: the runner neither claims nor fails it. The link queued after it proves the runner went past it.
 #[test]
 fn the_runner_leaves_transcription_jobs_pending() {
     let w = world();

@@ -57,6 +57,7 @@
 
 mod contents;
 mod delete;
+mod inbox_seed;
 mod links;
 mod note_property;
 mod propagate;
@@ -79,6 +80,7 @@ pub use contents::{
     LinkedEvent, LinkedFile, LinkedNote, ProjectContents, ProjectRef, contents, projects_for_item,
 };
 pub use delete::{TaskDisposition, delete, delete_leaving_notes};
+pub use inbox_seed::inbox_is_seed;
 pub use links::{
     LinkItemType, PROJECT_PROPERTY_KEY, ProjectLink, link, links, set_link_pinned, unlink,
 };
@@ -354,6 +356,9 @@ pub fn apply_remote(
         &NESTED_ARRAYS,
         task_merge::Carry::Remote,
         now_ms,
+        // No clock device: a project's queued delete is not kept over a lost
+        // row (`task_merge::keep_queued_delete`).
+        None,
     )
 }
 

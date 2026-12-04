@@ -6,8 +6,6 @@
 //! The command adapter that tells the windows is `commands/sticky_send.rs` of
 //! `apps/desktop-tauri`.
 
-use std::time::Duration;
-
 use memry_core::api::errors::{AuthError, StorageError};
 use memry_core::domain::calendar::LocalDateTime;
 use memry_core::domain::task_parse::quick_add::QuickAddProject;
@@ -15,7 +13,7 @@ use serde_json::{Map, Value, json};
 
 use super::drafts::{StickyDraft, StickyKind, StickyStore};
 use super::task_input::{TaskContext, task_input};
-use super::text::{cut_utf16, split};
+use super::text::split;
 pub use super::undo::{Undo, UndoLedger};
 use crate::journal::update::DayUpdated;
 use crate::notes::create::NewNoteFile;
@@ -32,10 +30,6 @@ pub const STICKY_FOLDER: &str = "Sticky";
 
 /// `StickySendSchema`'s `content.max()`, in UTF-16 units.
 const CONTENT_LIMIT: usize = 100_000;
-/// A note title's limit (`NoteCreateSchema`), in UTF-16 units.
-const NOTE_TITLE_LIMIT: usize = 200;
-/// How long a journal send waits for an open editor's typing to reach the day's file.
-const SETTLE: Duration = Duration::from_secs(2);
 
 /// Why a send or an undo did not happen. Every variant but [`SendError::Notes`] is a refusal the
 /// user reads (the renderer translates its [`SendError::code`]); nothing was written.
@@ -271,22 +265,16 @@ impl StickySend<'_> {
             .ok()
     }
 
-    /// `sendToNote`: titled by the first line, in [`STICKY_FOLDER`]. A first line longer than a
-    /// title may be is cut for the title and kept whole at the top of the body.
+    /// `sendToNote`: titled by the whole first line, in [`STICKY_FOLDER`], the rest the body.
+    /// `createNote` takes any title length; its file name is cut to 200 units.
     fn note(&self, content: &str) -> Result<Sent, SendError> {
         let folder = self.sticky_folder()?;
         let (first_line, rest) = split(content);
-        let title = cut_utf16(first_line, NOTE_TITLE_LIMIT);
-        let body = match (title.len() == first_line.len(), rest.is_empty()) {
-            (true, _) => rest.to_owned(),
-            (false, true) => first_line.to_owned(),
-            (false, false) => format!("{first_line}\n{rest}"),
-        };
         let note = self.notes.create(
             self.open,
             NewNoteFile {
-                title: title.to_owned(),
-                content: body,
+                title: first_line.to_owned(),
+                content: rest.to_owned(),
                 folder: Some(folder),
                 ..Default::default()
             },
@@ -359,17 +347,17 @@ impl StickySend<'_> {
         Ok(Sent { target_id, title })
     }
 
-    /// `sendToJournal`: a paragraph after today's text. The write-back of an open editor's
-    /// typing runs first (`writebackNow`); one that does not finish refuses the send, so the
-    /// append never goes over typing its file does not hold yet. As in Electron, whose
-    /// `writebackNow` writes only the doc main holds, typing the editor has not sent yet is not
-    /// covered.
+    /// `sendToJournal`: a paragraph after today's text. The append runs the write-back of an
+    /// open editor's typing first (`writebackNow`); one that does not finish refuses the send
+    /// ([`SendError::JournalBusy`]), so the append never goes over typing its file does not hold
+    /// yet. As in Electron, whose `writebackNow` writes only the doc main holds, typing the
+    /// editor has not sent yet is not covered.
     fn journal(&self, content: &str, now: LocalDateTime) -> Result<(Sent, DayUpdated), SendError> {
-        if !self.notes.tier.flush(SETTLE) {
-            return Err(SendError::JournalBusy);
-        }
         let today = now.date().key();
-        let day = self.notes.append_to_day(self.open, &today, content)?;
+        let day = match self.notes.append_to_day(self.open, &today, content, None) {
+            Err(NotesError::DayBusy) => return Err(SendError::JournalBusy),
+            day => day?,
+        };
         Ok((
             Sent {
                 target_id: today.clone(),
