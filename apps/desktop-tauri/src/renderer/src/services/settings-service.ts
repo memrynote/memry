@@ -28,6 +28,11 @@ import {
 } from '@memry/contracts/graph-api'
 import type { CalloutTypeDefinition } from '@memry/editor-schema/callout-types'
 import {
+  MAX_SAVED_TAG_SEARCHES,
+  parseTagSearches,
+  type TagSearch
+} from '@memry/contracts/tag-searches-api'
+import {
   commands,
   events,
   type Value,
@@ -293,16 +298,26 @@ export const settingsService = {
   getCalloutTypes: readCalloutTypeList,
   setCalloutTypes: writeCalloutTypeList,
 
-  getTagSearches: async (): Promise<unknown[]> => {
-    const stored = asShape<{ searches?: unknown[] } | null>(
-      await commands.settingsGetLocal('tagSearches')
-    )
-    return stored?.searches ?? []
+  // Electron's `GET_TAG_SEARCHES` and `SET_TAG_SEARCHES` (`settings-handlers.ts:1185-1211`): no
+  // key is no searches, a malformed entry is dropped, and a write is re-validated and capped.
+  getTagSearches: async (): Promise<TagSearch[]> => {
+    const stored = await commands.settingsGetLocal('tagSearches')
+    if (stored === null) return []
+    const isBlob =
+      typeof stored === 'object' && !Array.isArray(stored) && Array.isArray(stored.searches)
+    if (isBlob) return parseTagSearches(stored)
+    log.warn('Corrupted settings for "tagSearches", resetting to defaults')
+    try {
+      await commands.settingsSetLocal('tagSearches', { searches: [] })
+    } catch (error) {
+      log.warn('reset of "tagSearches" failed', error)
+    }
+    return []
   },
-  setTagSearches: async (searches: unknown[]): Promise<unknown[]> => {
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the searches are JSON built by the tag search UI
-    await commands.settingsSetLocal('tagSearches', { searches } as Value)
-    return searches
+  setTagSearches: async (searches: TagSearch[]): Promise<TagSearch[]> => {
+    const next = parseTagSearches({ searches }).slice(0, MAX_SAVED_TAG_SEARCHES)
+    await commands.settingsSetLocal('tagSearches', { searches: next })
+    return next
   },
   // Electron's `readGraphViews` and `SET_GRAPH_VIEWS`: a vault with no saved views reads as
   // none, and the merged blob is parsed before it is written.

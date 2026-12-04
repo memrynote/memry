@@ -178,7 +178,7 @@ export const TasksPage = ({
     projects,
     addTask: (...args) => contextAddTask(...args),
     updateTask: (...args) => void contextUpdateTask(...args),
-    deleteTask: (...args) => void contextDeleteTask(...args),
+    deleteTask: (...args) => contextDeleteTask(...args),
     registerUndo,
     removeUndoEntry
   })
@@ -568,9 +568,16 @@ export const TasksPage = ({
     onReorderTasks: (taskIds, positions) => {
       void (async () => {
         try {
-          await tasksService.reorder(taskIds, positions)
+          const result = await tasksService.reorder(taskIds, positions)
+          if (!result.success) {
+            log.error('Subtask reorder refused:', result.error)
+            toast.error(
+              extractErrorMessage(result.error, t('phaseI.errors.failedToReorderSubtasks'))
+            )
+          }
         } catch (error) {
           log.error('Failed to reorder subtasks:', error)
+          toast.error(extractErrorMessage(error, t('phaseI.errors.failedToReorderSubtasks')))
         }
       })()
     }

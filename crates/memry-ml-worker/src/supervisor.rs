@@ -1,7 +1,8 @@
 //! The app's side of the worker: one child process, started on the first call and stopped after
 //! [`Limits::idle_exit`] of quiet. A call that outlives its timeout kills the child, and the next
-//! call starts a new one. A child that exits on its own [`Limits::crash_limit`] times in a row
-//! pauses the worker for [`Limits::crash_cooldown`]. Ports `apps/desktop/src/main/file-text/
+//! call starts a new one; a background worker's timeouts read the child's state first
+//! ([`Supervisor::in_background`]). A child that exits on its own [`Limits::crash_limit`] times in
+//! a row pauses the worker for [`Limits::crash_cooldown`]. Ports `apps/desktop/src/main/file-text/
 //! ocr-engine.ts:23-167` and the call timeout of `pdf-host.ts:23-24,109-136`.
 //!
 //! One op runs at a time: the child answers in order, so a call sent behind another would wait in
@@ -15,6 +16,7 @@
 //! ready. A child's stdin lock is taken with no other lock but the turn held: the timeout kill,
 //! [`Supervisor::stop`] and the idle exit must still get the state lock to end a blocked write.
 
+mod background;
 mod child;
 
 use std::collections::HashMap;
@@ -26,7 +28,8 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use self::child::{forward_stderr, read_replies, watch_idle};
+use self::background::wait;
+use self::child::{forward_stderr, read_replies, report_exit, watch_idle};
 use crate::frame::{FrameError, write_frame};
 use crate::op::{Request, Response};
 use crate::serve::READY_ID;
@@ -150,6 +153,8 @@ struct Shared {
     limits: Limits,
     clock: Arc<dyn Clock>,
     exits: Option<ExitObserver>,
+    /// [`Supervisor::in_background`].
+    background: bool,
     /// Held by the one call in progress (module doc).
     turn: Mutex<()>,
     state: Mutex<State>,
@@ -162,6 +167,8 @@ struct State {
     next_id: u32,
     crashes: u32,
     paused_until: Option<Instant>,
+    /// Callers waiting with the child lifted out of background QoS ([`Supervisor::foreground`]).
+    lifted: usize,
 }
 
 struct Running {
@@ -210,6 +217,7 @@ impl Supervisor {
                 limits,
                 clock,
                 exits: None,
+                background: false,
                 turn: Mutex::new(()),
                 state: Mutex::new(State::default()),
             }),
@@ -257,7 +265,7 @@ impl Supervisor {
         if pinned.is_none() {
             start_if_needed(shared)?;
         }
-        let (reply, id, generation, stdin, pending, lease) = {
+        let (reply, id, generation, pid, stdin, pending, lease) = {
             let mut state = lock(&shared.state);
             let now = shared.clock.now();
             let generation = match pinned {
@@ -294,6 +302,7 @@ impl Supervisor {
                 rx,
                 id,
                 running.generation,
+                running.child.id(),
                 stdin,
                 running.pending.clone(),
                 lease,
@@ -330,7 +339,7 @@ impl Supervisor {
             }
             return Err(error);
         }
-        let outcome = match reply.recv_timeout(shared.limits.timeout_of(request)) {
+        let outcome = match wait(shared, &reply, shared.limits.timeout_of(request), pid) {
             Ok(reply) => reply,
             Err(RecvTimeoutError::Timeout) => {
                 let error = WorkerError::Timeout { op: request.name() };
@@ -386,7 +395,7 @@ impl Drop for Supervisor {
 /// that hangs past [`Limits::start_timeout`] counts too, where Electron counts only the exit. One
 /// [`Supervisor::stop`] ends meanwhile does not.
 fn start_if_needed(shared: &Arc<Shared>) -> Result<(), WorkerError> {
-    let (generation, ready) = {
+    let (generation, pid, ready) = {
         let mut state = lock(&shared.state);
         if let Some(until) = state.paused_until {
             if shared.clock.now() < until {
@@ -399,7 +408,7 @@ fn start_if_needed(shared: &Arc<Shared>) -> Result<(), WorkerError> {
         }
         spawn(shared, &mut state)?
     };
-    let failure = match ready.recv_timeout(shared.limits.start_timeout) {
+    let failure = match wait(shared, &ready, shared.limits.start_timeout, pid) {
         Ok(Ok(Response::Ready)) => None,
         Ok(Ok(other)) => Some(WorkerError::Protocol(format!(
             "expected Ready, got {}",
@@ -451,7 +460,7 @@ fn start_if_needed(shared: &Arc<Shared>) -> Result<(), WorkerError> {
 fn spawn(
     shared: &Arc<Shared>,
     state: &mut State,
-) -> Result<(u64, mpsc::Receiver<Reply>), WorkerError> {
+) -> Result<(u64, u32, mpsc::Receiver<Reply>), WorkerError> {
     let mut command = Command::new(&shared.program);
     command
         .args(&shared.args)
@@ -486,7 +495,7 @@ fn spawn(
             "could not tie the worker to the app's lifetime: {error}"
         );
     }
-    if let Err(error) = priority::lower(&child) {
+    if let Err(error) = priority::lower(&child, shared.background && state.lifted == 0) {
         tracing::debug!(
             scope = "MlWorker",
             "could not lower the worker's priority: {error}"
@@ -511,6 +520,7 @@ fn spawn(
         .spawn(move || forward_stderr(stderr))
         .map_err(|error| WorkerError::Start(error.to_string()))?;
 
+    let pid = child.id();
     state.running = Some(Running {
         child,
         stdin: Arc::new(Mutex::new(stdin)),
@@ -519,7 +529,7 @@ fn spawn(
         last_used: shared.clock.now(),
         leases: 0,
     });
-    Ok((generation, ready_rx))
+    Ok((generation, pid, ready_rx))
 }
 
 /// Kills the running child when it is `generation` (any child for `None`) and fails its calls.
@@ -568,26 +578,6 @@ fn fail_all(pending: &Pending, error: &WorkerError) {
 fn reap(mut child: Child) -> Option<ExitStatus> {
     let _ = child.kill();
     child.wait().ok()
-}
-
-fn report_exit(shared: &Shared, phase: ExitPhase, status: Option<ExitStatus>) {
-    let Some(observer) = &shared.exits else {
-        return;
-    };
-    let code = status.and_then(|status| {
-        #[cfg(unix)]
-        {
-            use std::os::unix::process::ExitStatusExt;
-            status
-                .code()
-                .or_else(|| status.signal().map(|signal| -signal))
-        }
-        #[cfg(not(unix))]
-        {
-            status.code()
-        }
-    });
-    observer(phase, code);
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
