@@ -199,7 +199,11 @@ async function renderNoteForExport(
       findLibraryIcon: (name) => libraryIcons?.[name]
     }
   )
-  return inlineExportImages(html, { notePath: note.path, vaultPath: getVaultStatus().path })
+  return inlineExportImages(html, {
+    noteId: note.id,
+    notePath: note.path,
+    vaultPath: getVaultStatus().path
+  })
 }
 
 /**

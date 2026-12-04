@@ -5,7 +5,7 @@ import { lookup as mimeLookup } from 'mime-types'
 import { toErrorCode } from '@memry/contracts/telemetry-api'
 import { trackMainLog } from '../telemetry/diagnostics'
 import { healAttachmentPath } from '../vault/attachment-heal'
-import { resolveVaultRefUrl } from '../vault/attachment-ref'
+import { cachedNotePath, type NotePathOf, resolveVaultRefUrl } from '../vault/attachment-ref'
 import { isHtmlEmbedPath } from '../vault/html-embed-protocol'
 import { remapCrossDeviceAttachmentPath } from './attachment-path-remap'
 import { OutsideVaultError } from './errors'
@@ -39,7 +39,8 @@ function openUnderRoot(filePath: string, roots: string[]): Promise<FileHandle | 
 export async function serveMemryFile(
   request: Request,
   userDataPath: string,
-  rawVaultPaths: ReadonlyArray<string | null | undefined>
+  rawVaultPaths: ReadonlyArray<string | null | undefined>,
+  notePathOf: NotePathOf = cachedNotePath
 ): Promise<Response> {
   let filePath = resolveMemryFilePath(request.url)
   if (filePath === null) return new Response(null, { status: 404, statusText: 'Not Found' })
@@ -50,7 +51,8 @@ export async function serveMemryFile(
     resolveVaultRefUrl(
       request.url,
       filePath,
-      vaultPaths.map((dir) => path.resolve(dir))
+      vaultPaths.map((dir) => path.resolve(dir)),
+      notePathOf
     ) ?? filePath
 
   if (!isPathInsideDirs(filePath, roots)) {

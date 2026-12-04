@@ -12,14 +12,20 @@ const resolvedPath = (...args: Parameters<typeof resolveNoteRelativeUrl>): strin
 
 describe('resolveNoteRelativeUrl', () => {
   // Main serves the file `resolveVaultRef` names from these (#6703).
-  it('carries the note path, the raw ref and the note id to main', () => {
+  // The note path and title never leave in the URL; main looks the path up by id.
+  it('carries only the note id and the raw ref to main', () => {
     const url = new URL(resolveNoteRelativeUrl('attachments/images/my%20a.png', NOTE, VAULT, 'n1'))
 
     expect(Object.fromEntries(url.searchParams)).toEqual({
-      note: NOTE,
-      ref: 'attachments/images/my%20a.png',
-      id: 'n1'
+      id: 'n1',
+      ref: 'attachments/images/my%20a.png'
     })
+  })
+
+  it('adds no query without a note id', () => {
+    expect(resolveNoteRelativeUrl('a.png', NOTE, VAULT)).toBe(
+      'memry-file://local/Users/me/vault/People%20(1)/a.png'
+    )
   })
 
   it('resolves a sibling-folder ref against the note directory', () => {

@@ -135,10 +135,11 @@ describe('memry-file:// (#3112)', () => {
     const NOTE = 'Projects/Deep/Nested.md'
     const REF = 'attachments/images/photo.png'
 
-    const rendered = async (): Promise<string> => {
-      const url = resolveNoteRelativeUrl(REF, NOTE, vault, 'nested')
-      return text(await serveMemryFile(new Request(url), userData, [vault]))
-    }
+    const notePathOf = (id: string): string | undefined => (id === 'nested' ? NOTE : undefined)
+    const serve = async (url: string): Promise<string> =>
+      text(await serveMemryFile(new Request(url), userData, [vault], notePathOf))
+    const rendered = (): Promise<string> =>
+      serve(resolveNoteRelativeUrl(REF, NOTE, vault, 'nested'))
     const uploaded = (): string[] => referencedVaultFiles(`![p](${REF})`, vault, NOTE, 'nested')
 
     it('renders and uploads the root file when nothing is beside the note', async () => {
@@ -155,6 +156,20 @@ describe('memry-file:// (#3112)', () => {
       expect(await rendered()).toBe('beside bytes')
       expect(uploaded()).toEqual([beside])
     })
+
+    // The note path comes from the index by id, never from the URL: an id no
+    // note has, a path posing as one included, serves the URL's own path.
+    it.each(['ghost', '../../outside/Nested.md'])(
+      'serves the url path for the unknown id %s',
+      async (id) => {
+        write(REF, 'root bytes')
+        write(`Projects/Deep/${REF}`, 'beside bytes')
+        const besidePath = toMemryFileUrl(path.join(vault, `Projects/Deep/${REF}`))
+        const query = new URLSearchParams({ id, ref: '../../../../outside/private.pdf' })
+
+        expect(await serve(`${besidePath}?${query}`)).toBe('beside bytes')
+      }
+    )
   })
 
   it.skipIf(isWindows)('refuses a vault file linked outside the vault', async () => {

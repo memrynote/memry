@@ -25,7 +25,7 @@ import { OutsideVaultError } from '../lib/errors'
 import { createLogger } from '../lib/logger'
 import { openVaultFile } from '../lib/paths'
 import { healAttachmentPath } from './attachment-heal'
-import { resolveVaultRefUrl } from './attachment-ref'
+import { cachedNotePath, type NotePathOf, resolveVaultRefUrl } from './attachment-ref'
 
 const log = createLogger('HtmlEmbed')
 
@@ -69,7 +69,8 @@ export function isHtmlEmbedPath(filePath: string): boolean {
 export function resolveHtmlEmbedFile(
   rawUrl: string,
   vaultPaths: ReadonlyArray<string | null | undefined>,
-  platform: NodeJS.Platform = process.platform
+  platform: NodeJS.Platform = process.platform,
+  notePathOf: NotePathOf = cachedNotePath
 ): string | null {
   const requested = resolveLocalSchemePath(rawUrl, 'memry-html:', platform)
   if (!requested || !isHtmlEmbedPath(requested)) return null
@@ -79,7 +80,7 @@ export function resolveHtmlEmbedFile(
     .map((vault) => path.resolve(vault))
   const attachmentRoots = vaults.map((vault) => path.join(vault, 'attachments'))
 
-  let filePath = resolveVaultRefUrl(rawUrl, requested, vaults) ?? requested
+  let filePath = resolveVaultRefUrl(rawUrl, requested, vaults, notePathOf, platform) ?? requested
   if (!isPathInsideDirs(filePath, attachmentRoots, platform)) {
     const remapped = remapCrossDeviceAttachmentPath(filePath, vaults)
     if (!remapped) return null
