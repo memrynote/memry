@@ -1,14 +1,14 @@
 //! The task writes of desktop's `tasks:*` handlers on [`TaskStore`]. Each runs on the vault's
-//! writer in one transaction with its outbox rows, then [`after`]'s bookkeeping: activity rows,
-//! the source note's task line and header status. A write on a task no vault holds answers
-//! `None` where desktop answers `Task not found`.
+//! writer in one transaction with its outbox rows, then [`TaskStore::bookkeep`]'s bookkeeping:
+//! activity rows, the source note's task line and header status. A write on a task no vault
+//! holds answers `None` where desktop answers `Task not found`.
 
 use rusqlite::Connection;
 use serde_json::{Map, Value, json};
 
 use super::TaskStore;
 use crate::api::errors::StorageError;
-use crate::api::tasks_write::{after, now_iso, now_ms, source_notes};
+use crate::api::tasks_write::{now_iso, now_ms, source_notes};
 use crate::domain::calendar::LocalDateTime;
 use crate::domain::task_activity::{self, ActivityPage, ActivityQuery};
 use crate::domain::task_records;
@@ -60,7 +60,7 @@ impl TaskStore {
             let before = source_notes(conn)?;
             let (answer, write) = work(conn, &device_id, now)?;
             if let Some(write) = &write {
-                after(conn, write, &before, &device_id, now);
+                self.bookkeep(conn, write, &before, &device_id, now);
             }
             Ok(answer)
         })

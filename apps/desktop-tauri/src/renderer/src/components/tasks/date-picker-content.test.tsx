@@ -1,5 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
+import { getI18n } from 'react-i18next'
+import { FALLBACK_LOCALE } from '@memry/i18n/shared'
+import { setActiveLocale } from '@/lib/active-locale'
 
 import { DatePickerContent } from './date-picker-content'
 
@@ -39,9 +42,11 @@ describe('DatePickerContent', () => {
     vi.setSystemTime(fixedNow)
   })
 
-  afterEach(() => {
+  afterEach(async () => {
     vi.useRealTimers()
     globalThis.Date = realDate
+    setActiveLocale(FALLBACK_LOCALE)
+    await getI18n().changeLanguage(FALLBACK_LOCALE)
   })
 
   describe('presets', () => {
@@ -53,6 +58,22 @@ describe('DatePickerContent', () => {
       expect(screen.getByText('Mar 16')).toBeInTheDocument()
       expect(screen.getByText('Mar 17')).toBeInTheDocument()
       expect(screen.getByText('Mar 23')).toBeInTheDocument()
+    })
+
+    it('formats the preset dates in the chosen language', () => {
+      setActiveLocale('tr')
+      renderPicker()
+      expect(screen.getByText('16 Mar')).toBeInTheDocument()
+      expect(screen.getByText('17 Mar')).toBeInTheDocument()
+      expect(screen.getByText('23 Mar')).toBeInTheDocument()
+    })
+
+    it('names the presets in the chosen language', async () => {
+      await getI18n().changeLanguage('tr')
+      renderPicker()
+      expect(screen.getByText('Bugün')).toBeInTheDocument()
+      expect(screen.getByText('Yarın')).toBeInTheDocument()
+      expect(screen.getByText('Gelecek hafta')).toBeInTheDocument()
     })
 
     it('calls onSelect with today date when Today is clicked', () => {

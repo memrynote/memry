@@ -6,8 +6,10 @@
 //! After a landed write [`announce`] sends the events the service lists, in `publisher.ts`'s
 //! order. The status commands send nothing, as Electron's publisher sends nothing for them. Every
 //! landed write, a status one included, asks sync for one push, as Electron's queue does for each
-//! row it enqueues (`runtime.ts:899`). The other task writes live in `task_writes`, the project
-//! commands in `task_projects`.
+//! row it enqueues (`runtime.ts:899`). The notes whose header status a write moved take it into
+//! their files through the vault's task store, whoever wrote
+//! (`memry_desktop::notes::service::NotesService::register_task_status`). The other task writes
+//! live in `task_writes`, the project commands in `task_projects`.
 
 use std::sync::Arc;
 
