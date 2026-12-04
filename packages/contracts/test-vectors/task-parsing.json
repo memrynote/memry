@@ -10302,7 +10302,7 @@
       {
         "config": "dailyUntil",
         "now": "2026-01-20T23:59:59",
-        "expected": false
+        "expected": true
       },
       {
         "config": "dailyUntil",

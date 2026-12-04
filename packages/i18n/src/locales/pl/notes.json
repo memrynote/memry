@@ -1134,7 +1134,9 @@
     },
     "toast": {
       "createFailed": "Nie udało się utworzyć szablonu",
-      "saveFailed": "Nie udało się zapisać szablonu"
+      "saveFailed": "Nie udało się zapisać szablonu",
+      "duplicateFailed": "Nie udało się zduplikować szablonu",
+      "deleteFailed": "Nie udało się usunąć szablonu"
     }
   },
   "reminders": {
@@ -1225,7 +1227,8 @@
       "cancel": "Anuluj",
       "namePlaceholder": "dni_do_terminu",
       "expressionPlaceholder": "dateDiff(due_date, today(), \"days\")",
-      "usingNoteTitle": "Na przykładzie notatki: „{title}”"
+      "usingNoteTitle": "Na przykładzie notatki: „{title}”",
+      "functionHelp": "Funkcje formuł"
     },
     "componentsFolderViewGroupBySelector": {
       "clearGrouping": "Wyczyść grupowanie",

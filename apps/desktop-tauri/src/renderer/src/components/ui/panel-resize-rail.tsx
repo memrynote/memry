@@ -17,7 +17,8 @@ const VIEWPORT_FRACTION = 0.4
 
 /**
  * Drag rail for a panel docked to the trailing edge. The handle sits on the
- * panel's START (left) edge, so dragging it widens the panel. Double-click resets.
+ * panel's START edge (left in LTR, right in RTL), so dragging it toward the
+ * page widens the panel. Double-click resets.
  */
 export function PanelResizeRail({
   width,
@@ -42,8 +43,10 @@ export function PanelResizeRail({
       const onMouseMove = (moveEvent: MouseEvent): void => {
         const delta = moveEvent.clientX - startXRef.current
         const maxWidth = Math.min(maxPx, window.innerWidth * VIEWPORT_FRACTION)
-        // Handle is on the START (left) edge: drag left (negative delta) = wider.
-        const newWidth = Math.min(maxWidth, Math.max(minPx, startWidthRef.current - delta))
+        // `start-0` resolves against the document's dir, so the drag sign reads it too:
+        // LTR drag left (negative delta) = wider, RTL drag right = wider.
+        const sign = document.documentElement.dir === 'rtl' ? -1 : 1
+        const newWidth = Math.min(maxWidth, Math.max(minPx, startWidthRef.current - sign * delta))
         setWidth(newWidth)
       }
 
@@ -75,7 +78,7 @@ export function PanelResizeRail({
       onMouseDown={handleMouseDown}
       onDoubleClick={handleDoubleClick}
       title={title}
-      className="absolute inset-y-0 start-0 z-20 w-4 -translate-x-1/2 cursor-col-resize after:absolute after:inset-y-0 after:start-1/2 after:w-[2px] hover:after:bg-sidebar-border"
+      className="absolute inset-y-0 start-0 z-20 w-4 -translate-x-1/2 rtl:translate-x-1/2 cursor-col-resize after:absolute after:inset-y-0 after:start-1/2 after:w-[2px] hover:after:bg-sidebar-border"
     />
   )
 }

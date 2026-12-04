@@ -1134,7 +1134,9 @@
     },
     "toast": {
       "createFailed": "Nepodarilo sa vytvoriť šablónu",
-      "saveFailed": "Nepodarilo sa uložiť šablónu"
+      "saveFailed": "Nepodarilo sa uložiť šablónu",
+      "duplicateFailed": "Nepodarilo sa duplikovať šablónu",
+      "deleteFailed": "Nepodarilo sa odstrániť šablónu"
     }
   },
   "reminders": {
@@ -1225,7 +1227,8 @@
       "cancel": "Zrušiť",
       "namePlaceholder": "days_until_due",
       "expressionPlaceholder": "dateDiff(due_date, today(), \"days\")",
-      "usingNoteTitle": "Použitá poznámka: „{title}“"
+      "usingNoteTitle": "Použitá poznámka: „{title}“",
+      "functionHelp": "Funkcie vzorcov"
     },
     "componentsFolderViewGroupBySelector": {
       "clearGrouping": "Zrušiť zoskupenie",

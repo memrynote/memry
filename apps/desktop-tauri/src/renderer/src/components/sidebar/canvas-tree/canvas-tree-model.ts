@@ -438,28 +438,43 @@ export function collectFolderPaths(
   return out
 }
 
+/** A folder row that moved from one path to another: renamed, or moved to another parent. */
+export interface FolderPathChange {
+  from: string
+  to: string
+}
+
 /**
- * Expansion keys after a folder moved from `from` to `to`.
+ * Expansion keys after the folders in `changes` moved, all at once.
  *
  * Expansion is keyed by folder PATH, so a rename or a move silently orphans the
  * stored key and the folder the user was working in collapses under them — and
  * stays collapsed across restarts, because the orphan is what got persisted.
  * Descendants are re-keyed too: renaming `Work` has to carry `Work/Q3` along.
+ *
+ * Each key is mapped once, by the deepest `from` it sits under, against the keys
+ * as they were before any change. Applied one change at a time, a chain (`Notes`
+ * to `Notes 2024`, then `Inbox` to `Notes`) or a swap would re-key a folder twice
+ * and expand the wrong one.
  */
 export function rewriteExpandedFolderPaths(
   expanded: ReadonlySet<string>,
-  from: string,
-  to: string
+  changes: readonly FolderPathChange[]
 ): Set<string> {
-  const fromSegments = folderSegments(from)
-  const toSegments = folderSegments(to)
   const next = new Set<string>()
   for (const path of expanded) {
-    if (fromSegments.length === 0 || !isDescendantFolder(path, from)) {
+    let match: { from: string[]; to: string[] } | null = null
+    for (const { from, to } of changes) {
+      const fromSegments = folderSegments(from)
+      if (fromSegments.length === 0 || !isDescendantFolder(path, from)) continue
+      if (match && match.from.length >= fromSegments.length) continue
+      match = { from: fromSegments, to: folderSegments(to) }
+    }
+    if (!match) {
       next.add(path)
       continue
     }
-    const rewritten = [...toSegments, ...folderSegments(path).slice(fromSegments.length)].join('/')
+    const rewritten = [...match.to, ...folderSegments(path).slice(match.from.length)].join('/')
     if (rewritten) next.add(rewritten)
   }
   return next
