@@ -4,6 +4,7 @@ macro_rules! menu {
     (commands $($chain:tt)*) => {
         chain!(commands [
             crate::commands::shell::menu_hide_alt,
+            crate::commands::shell::menu_shortcut,
             crate::commands::shell::menu_toggle_alt,
         ] $($chain)*)
     };

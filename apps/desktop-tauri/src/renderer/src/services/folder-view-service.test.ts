@@ -7,7 +7,8 @@ const commands = vi.hoisted(() => ({
   folderViewSetConfig: vi.fn(),
   folderViewGetViews: vi.fn(),
   folderViewSetView: vi.fn(),
-  folderViewDeleteView: vi.fn()
+  folderViewDeleteView: vi.fn(),
+  folderViewGetFolderSuggestions: vi.fn()
 }))
 
 vi.mock('../../../generated/bindings', () => ({ commands }))
@@ -116,5 +117,20 @@ describe('folderViewService writes', () => {
   it('rejects a config write that fails, so the folder view surfaces it', async () => {
     commands.folderViewSetConfig.mockRejectedValueOnce(new Error('disk full'))
     await expect(folderViewService.setConfig('A', { formulas: {} })).rejects.toThrow('disk full')
+  })
+})
+
+describe('folderViewService.getFolderSuggestions', () => {
+  it("answers the command's ranked folders in Electron's shape", async () => {
+    const suggestions = [
+      { path: 'projects', confidence: 0.7, reason: 'Similar to "roadmap" in projects' },
+      { path: '', confidence: 0.3, reason: 'Recently used (2 items)' }
+    ]
+    commands.folderViewGetFolderSuggestions.mockResolvedValueOnce({ suggestions })
+
+    await expect(folderViewService.getFolderSuggestions('note-1')).resolves.toEqual({
+      suggestions
+    })
+    expect(commands.folderViewGetFolderSuggestions).toHaveBeenCalledWith('note-1')
   })
 })

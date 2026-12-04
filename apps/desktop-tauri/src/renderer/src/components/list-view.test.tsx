@@ -6,6 +6,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { commands } from '../../../generated/bindings'
 
 import { ListView } from './list-view'
+import { useInboxKeyboard } from '@/hooks/use-inbox-keyboard'
+import { openLink } from '@/lib/external-link-guard'
 import type { InboxItemListItem, InboxItemType } from '@/types'
 
 const mocks = vi.hoisted(() => ({
@@ -204,9 +206,6 @@ describe('ListView', () => {
       new Set(['item-1', 'item-2', 'item-3'])
     )
 
-    await user.keyboard('{ArrowUp}o')
-    expect(commands.shellOpenLink).toHaveBeenCalledWith('https://example.com/story')
-
     await user.click(screen.getByRole('button', { name: 'retry item-2' }))
     expect(mocks.retryTranscription).toHaveBeenCalledWith('item-2')
   })
@@ -252,9 +251,6 @@ describe('ListView', () => {
     await user.keyboard('{Escape}')
     expect(props.onSelectionChange).toHaveBeenLastCalledWith(new Set())
 
-    await user.keyboard('{Delete}')
-    expect(props.onArchive).toHaveBeenLastCalledWith('item-1')
-
     await user.keyboard('{End}')
     expect(props.onFocusedItemChange).toHaveBeenLastCalledWith('item-3')
 
@@ -299,5 +295,80 @@ describe('ListView', () => {
     await user.keyboard('f')
     fireEvent.mouseDown(document.body)
     expect(screen.queryByText('quick file item-1')).not.toBeInTheDocument()
+  })
+})
+
+// The inbox page mounts ListView and useInboxKeyboard together, both on the
+// focused item; each key must reach exactly one of them.
+describe('ListView with the inbox page keyboard hook', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mocks.inputFocused = false
+    window.api.notes.getFolders.mockResolvedValue([])
+    vi.spyOn(commands, 'shellOpenLink').mockReset().mockResolvedValue(null)
+  })
+
+  const renderInboxPage = (selectedItemIds: Set<string>) => {
+    const items = [
+      createItem('item-1', 'link', 'First link'),
+      createItem('item-2', 'voice', 'Voice note')
+    ]
+    const page = {
+      onArchiveFocusedItem: vi.fn(),
+      onOpenBulkArchiveDialog: vi.fn()
+    }
+    const PageKeyboard = (): null => {
+      useInboxKeyboard({
+        enabled: true,
+        isDetailPanelOpen: false,
+        isBulkOverlayOpen: false,
+        isInBulkMode: selectedItemIds.size > 0,
+        focusedItemId: 'item-1',
+        items,
+        onRefresh: vi.fn(),
+        onArchiveFocusedItem: page.onArchiveFocusedItem,
+        onOpenBulkFile: vi.fn(),
+        onOpenBulkTag: vi.fn(),
+        onOpenBulkSnooze: vi.fn(),
+        onOpenBulkArchiveDialog: page.onOpenBulkArchiveDialog,
+        onOpenSourceUrl: (url: string) => openLink(url)
+      })
+      return null
+    }
+    render(<PageKeyboard />)
+    const list = renderListView({ items, selectedItemIds, focusedItemId: 'item-1' })
+    return { ...page, onArchive: list.onArchive }
+  }
+
+  it('opens a focused link row once on O', async () => {
+    const user = userEvent.setup()
+    renderInboxPage(new Set())
+
+    await user.keyboard('o')
+
+    expect(commands.shellOpenLink).toHaveBeenCalledTimes(1)
+    expect(commands.shellOpenLink).toHaveBeenCalledWith('https://example.com/story')
+  })
+
+  it('archives the focused item once on Delete and moves focus to the next item', async () => {
+    const user = userEvent.setup()
+    const page = renderInboxPage(new Set())
+
+    await user.keyboard('{Delete}')
+
+    expect(page.onArchive).not.toHaveBeenCalled()
+    expect(page.onArchiveFocusedItem).toHaveBeenCalledTimes(1)
+    expect(page.onArchiveFocusedItem).toHaveBeenCalledWith('item-1', 'item-2')
+  })
+
+  it('asks to archive the selection on Delete in bulk mode and leaves the focused item alone', async () => {
+    const user = userEvent.setup()
+    const page = renderInboxPage(new Set(['item-2']))
+
+    await user.keyboard('{Delete}')
+
+    expect(page.onOpenBulkArchiveDialog).toHaveBeenCalledTimes(1)
+    expect(page.onArchive).not.toHaveBeenCalled()
+    expect(page.onArchiveFocusedItem).not.toHaveBeenCalled()
   })
 })

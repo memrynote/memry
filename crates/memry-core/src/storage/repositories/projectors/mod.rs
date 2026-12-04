@@ -149,7 +149,10 @@ pub fn project(
         "tag_category" => taxonomy::project_tag_category(conn, item, view),
         "property_definition" => taxonomy::project_property_definition(conn, item, view),
         "template" => templates::project_template(conn, item, view),
-        "task" => tasks::project_task(conn, item, view),
+        "task" => {
+            crate::storage::task_writes::noted(item.item_id);
+            tasks::project_task(conn, item, view)
+        }
         "project" => projects::project_project(conn, item, view),
         "task_activity" => tasks::project_task_activity(conn, item, view),
         "reminder" => reminders::project_reminder(conn, item, view),
@@ -216,6 +219,9 @@ pub fn delete(
             ),
         }
         .map_err(failed)?;
+    }
+    if item_type == "task" {
+        crate::storage::task_writes::noted(item_id);
     }
     if item_type == "note" {
         // A deleted note wants none of its pictures (#5675).

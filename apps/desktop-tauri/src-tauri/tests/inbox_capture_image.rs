@@ -183,3 +183,27 @@ fn a_refused_image_capture_writes_nothing_and_answers_electrons_text() {
     assert!(f.heard().is_empty());
     assert_eq!(f.list(json!({}))["total"], 0);
 }
+
+/// The type and size are checked on the borrowed body before it is copied, so an oversized
+/// paste is refused before the vault is even asked for.
+#[test]
+fn with_no_vault_an_oversized_file_is_refused_with_the_size_text() {
+    let f = opened();
+    f.mocked.session().close();
+    let oversize = vec![0u8; 51 * 1024 * 1024];
+    let too_large = capture(
+        &f,
+        &oversize,
+        json!({ "filename": "big.png", "mimeType": "image/png" }),
+    )
+    .unwrap();
+    assert_eq!(
+        too_large,
+        json!({
+            "success": false,
+            "item": null,
+            "error": "File too large: 51MB exceeds limit of 50MB"
+        })
+    );
+    assert!(!f.mocked.vault.join("attachments/inbox").exists());
+}

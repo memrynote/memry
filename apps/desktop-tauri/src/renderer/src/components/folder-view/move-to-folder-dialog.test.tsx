@@ -1,7 +1,9 @@
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderWithProviders, getMockApi } from '@tests/utils/render'
+import { installPortedApi, type PortedApiHost } from '@/lib/ported-api'
+import { commands } from '../../../../generated/bindings'
 
 import { AISettingsProvider } from '@/contexts/ai-settings-context'
 import { MoveToFolderDialog } from './move-to-folder-dialog'
@@ -93,6 +95,43 @@ describe('MoveToFolderDialog', () => {
 
     expect(onMove).toHaveBeenCalledWith('Projects/memrynote')
     expect(onOpenChange).toHaveBeenCalledWith(false)
+  })
+
+  describe('without the not-ported shim', () => {
+    const host = window as unknown as PortedApiHost
+    let shimmed: unknown
+
+    beforeEach(() => {
+      shimmed = host.api
+      const bare: PortedApiHost = {}
+      installPortedApi(bare)
+      host.api = bare.api
+    })
+
+    afterEach(() => {
+      host.api = shimmed
+      vi.restoreAllMocks()
+    })
+
+    it('shows the folders folder_view_get_folder_suggestions ranks', async () => {
+      const suggest = vi.spyOn(commands, 'folderViewGetFolderSuggestions').mockResolvedValue({
+        suggestions: [{ path: 'Archive', confidence: 0.92, reason: 'Similar to "Plan" in Archive' }]
+      })
+
+      renderWithProviders(
+        <MoveToFolderDialog
+          open
+          onOpenChange={vi.fn()}
+          noteIds={['note-1']}
+          currentFolder="Writing"
+          noteTitle="Launch plan"
+          onMove={vi.fn()}
+        />
+      )
+
+      expect(await screen.findByText('bestMatch')).toBeInTheDocument()
+      expect(suggest).toHaveBeenCalledWith('note-1')
+    })
   })
 
   it('does not request or render AI folder suggestions when AI is disabled', async () => {

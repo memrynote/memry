@@ -1,5 +1,6 @@
 //! A CalDAV update that met a 412 (`push-conflict-retry.ts`): the shell fetched what the server
-//! holds now, and the core merges it into the item before the shell's one retry.
+//! holds now, and the core merges it into the item before the shell's one retry. Exported for the
+//! iOS drain (`CalendarStore+Providers.swift`), which retries the same way.
 
 use crate::api::calendar::VaultCalendar;
 use crate::api::calendar_provider_sync::CalendarCaldavObject;
@@ -9,6 +10,7 @@ use crate::domain::calendar_items::ical::IcalZones;
 use crate::domain::calendar_items::ics;
 use crate::domain::calendar_items::providers::{Target, caldav, caldav_bound};
 
+#[uniffi::export]
 impl VaultCalendar {
     /// Merges `object`, the server's copy of the item's bound object, into the item
     /// ([`caldav_bound::merge_remote`]). Answers the item's queue stamp afterwards: the retry's

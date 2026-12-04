@@ -260,7 +260,11 @@ export function CanvasFolderRow({
               an <input> nested in a <button> is invalid, and the button would
               swallow the clicks that place the caret. */}
           {edit ? (
-            <CanvasRowNameInput edit={edit} ariaLabel={t('canvas.folderNameLabel')} />
+            <CanvasRowNameInput
+              key={edit.session}
+              edit={edit}
+              ariaLabel={t('canvas.folderNameLabel')}
+            />
           ) : (
             <SidebarMenuButton className="flex-1" aria-expanded={isExpanded}>
               <span className="sidebar-label-fade flex-1 text-[13px] font-medium text-sidebar-text-folder">

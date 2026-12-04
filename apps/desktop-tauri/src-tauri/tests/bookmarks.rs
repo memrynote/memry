@@ -301,6 +301,54 @@ fn the_list_resolves_each_item_pages_and_follows_a_reorder() {
     assert_eq!(f.ok("bookmarks_list", json!({ "input": {} }))["total"], 2);
 }
 
+/// Electron's zod schemas refuse an empty bookmark id, an empty bulk delete and an empty item id
+/// (`bookmarks-api.ts:95-98,119-130`) before any write or event.
+#[test]
+fn an_empty_id_or_an_empty_bulk_delete_is_refused_with_nothing_written() {
+    let f = opened();
+    let items = json!({ "items": [
+        { "itemType": "note", "itemId": f.plan },
+        { "itemType": "tag", "itemId": "work" },
+    ] });
+    assert_eq!(f.ok("bookmarks_bulk_create", items), 2);
+    f.heard();
+    let order = || -> Vec<Value> {
+        f.ok("bookmarks_list", json!({ "input": {} }))["bookmarks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|row| row["id"].clone())
+            .collect()
+    };
+    let before = order();
+    assert_eq!(before.len(), 2);
+
+    let refusals = [
+        (
+            "bookmarks_reorder",
+            json!({ "bookmarkIds": [before[1], before[0], ""] }),
+        ),
+        ("bookmarks_bulk_delete", json!({ "bookmarkIds": [] })),
+        (
+            "bookmarks_bulk_delete",
+            json!({ "bookmarkIds": [before[0], ""] }),
+        ),
+        (
+            "bookmarks_bulk_create",
+            json!({ "items": [
+                { "itemType": "note", "itemId": f.ideas },
+                { "itemType": "note", "itemId": "" },
+            ] }),
+        ),
+    ];
+    for (cmd, args) in refusals {
+        let refused = f.invoke(cmd, args.clone()).unwrap_err();
+        assert_eq!(refused["kind"], "invalid", "{cmd} {args}");
+        assert!(f.heard().is_empty(), "{cmd} {args} sends nothing");
+        assert_eq!(order(), before, "{cmd} {args} writes nothing");
+    }
+}
+
 #[test]
 fn the_trail_lists_opened_notes_newest_first_and_refuses_a_bad_input() {
     let f = opened();

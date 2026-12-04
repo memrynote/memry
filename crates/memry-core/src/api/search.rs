@@ -70,6 +70,7 @@ mod results;
 mod similarity;
 #[cfg(feature = "markdown")]
 mod tags;
+mod tasks;
 #[cfg(feature = "vec")]
 mod voice_embeddings;
 

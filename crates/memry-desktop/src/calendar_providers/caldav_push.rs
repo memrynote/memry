@@ -35,6 +35,7 @@ use super::caldav_sync::{CaldavSync, SyncError, blocking, live, now_ms};
 use super::caldav_transport::Transport;
 use super::zones::named_zones;
 use crate::session::OpenVault;
+use crate::settings::read_local;
 
 const SCOPE: &str = "calendar_caldav_push";
 /// The creates whose `PUT` may have landed without being recorded, by `<type>:<id>`.
@@ -542,7 +543,7 @@ impl CaldavSync {
     async fn pending(&self, open: &OpenVault) -> Result<Map<String, Value>, SyncError> {
         let settings = open.vault.app_settings(self.store.clone())?;
         Ok(
-            match blocking(move || settings.get_local(PENDING_CREATES_KEY)).await?? {
+            match blocking(move || read_local(&settings, PENDING_CREATES_KEY)).await?? {
                 Some(Value::Object(map)) => map,
                 _ => Map::new(),
             },
