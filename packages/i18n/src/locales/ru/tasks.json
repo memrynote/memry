@@ -92,7 +92,14 @@
     },
     "groups": {
       "vaultRoot": "Корень хранилища",
-      "noNote": "Без заметки"
+      "noNote": "Без заметки",
+      "thisWeek": "Эта неделя",
+      "later": "Позже",
+      "noDueDate": "Без срока",
+      "noProject": "Без проекта",
+      "yesterday": "Вчера",
+      "earlier": "Ранее",
+      "uncategorized": "Без категории"
     },
     "dueDate": {
       "any": "Любой срок",
@@ -291,7 +298,8 @@
         "title": "Ничего не запланировано",
         "subtitle": "Перетащите сюда задачи, чтобы перенести срок"
       }
-    }
+    },
+    "columnRegion": "Столбец {title}, {count, plural, one {# задача} few {# задачи} many {# задач} other {# задачи}}"
   },
   "toasts": {
     "projectUpdated": "Проект обновлён",

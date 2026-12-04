@@ -92,7 +92,14 @@
     },
     "groups": {
       "vaultRoot": "Raiz do cofre",
-      "noNote": "Sem nota"
+      "noNote": "Sem nota",
+      "thisWeek": "Esta semana",
+      "later": "Mais tarde",
+      "noDueDate": "Sem prazo",
+      "noProject": "Nenhum projeto",
+      "yesterday": "Ontem",
+      "earlier": "Anteriores",
+      "uncategorized": "Sem categoria"
     },
     "dueDate": {
       "any": "Qualquer prazo",
@@ -291,7 +298,8 @@
         "title": "Nada agendado",
         "subtitle": "Arraste tarefas para cá para reagendá-las"
       }
-    }
+    },
+    "columnRegion": "Coluna {title}, {count, plural, one {# tarefa} other {# tarefas}}"
   },
   "toasts": {
     "projectUpdated": "Projeto atualizado",
