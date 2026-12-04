@@ -32,7 +32,7 @@
 
 pub mod edit;
 pub mod resolve_refs;
-mod task_status;
+pub(crate) mod task_status;
 pub mod usage;
 
 use std::cell::RefCell;
