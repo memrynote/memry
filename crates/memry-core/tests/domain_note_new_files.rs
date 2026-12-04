@@ -12,6 +12,7 @@ use memry_core::crdt::update_log::LOCAL_NAMESPACE_PREFIX;
 use memry_core::domain::external_feed::{self, FeedInput, FeedOutcome, FirstBody};
 use memry_core::domain::notes::identity::{self, Adopted, FileNote};
 use memry_core::domain::notes::new_files::{NewFileNote, adopt_new};
+use memry_core::domain::projects::{self, NewProject};
 use memry_core::domain::properties;
 use memry_core::markdown::convert::api::Converter;
 use memry_core::markdown::frontmatter::parse_markdown_note;
@@ -411,4 +412,130 @@ fn a_new_files_properties_and_aliases_go_in_with_its_dates_in_one_write() {
         assert_eq!(payload(db, "n1")["properties"], json!({ "owner": "Kaan" }));
     }
     assert_eq!(payload(&together, "n2").get("aliases"), None);
+}
+
+/// Makes the project `Work` (id `p-work`) and forgets the row its create queued, so the
+/// outbox holds only what the files' notes queue.
+fn work_project(db: &Db) {
+    let project = NewProject {
+        id: Some("p-work"),
+        name: "Work",
+        description: None,
+        color: None,
+        icon: None,
+        statuses: None,
+    };
+    run(db, |conn| {
+        projects::create(conn, &project, DEVICE, NOW).map(drop)
+    });
+    clear_outbox(db);
+}
+
+/// `(item type, item id)` of each of `Work`'s links.
+fn work_links(db: &Db) -> Vec<(String, String)> {
+    let links = run(db, |conn| projects::links(conn, "p-work"));
+    links
+        .into_iter()
+        .map(|link| (link.item_type, link.item_id))
+        .collect()
+}
+
+fn note_link(id: &str) -> (String, String) {
+    ("note".to_owned(), id.to_owned())
+}
+
+fn upsert(id: &str) -> (String, String) {
+    ("upsert".to_owned(), id.to_owned())
+}
+
+/// A found file's `project` property makes its note a member of the project in the note's one
+/// write, as desktop derives membership from the file (`note-sync.ts` `syncCanonicalMetadata`).
+#[test]
+fn a_new_files_project_property_links_its_note_to_the_project() {
+    let db = note_identity_support::open("project-link");
+    work_project(&db);
+    let values = json!({ "project": "Work" }).as_object().cloned().unwrap();
+    let plan = FileNote {
+        properties: Some(&values),
+        ..file("Plan.md", PLAN)
+    };
+    assert_eq!(
+        note_identity_support::adopt(&db, plan, "n1"),
+        Adopted::Created("n1".to_owned())
+    );
+    assert_eq!(work_links(&db), [note_link("n1")]);
+    let queued = outbox(&db);
+    assert_eq!(
+        queued.iter().filter(|row| row.1 == "n1").count(),
+        1,
+        "{queued:?}"
+    );
+    assert!(queued.contains(&upsert("p-work")), "{queued:?}");
+    assert_eq!(
+        payload(&db, "n1")["properties"],
+        json!({ "project": "Work" })
+    );
+}
+
+#[test]
+fn a_project_name_no_project_has_links_nothing_and_still_creates_the_note() {
+    let db = note_identity_support::open("project-none");
+    work_project(&db);
+    let values = json!({ "project": "Nowhere" })
+        .as_object()
+        .cloned()
+        .unwrap();
+    let plan = FileNote {
+        properties: Some(&values),
+        ..file("Plan.md", PLAN)
+    };
+    assert_eq!(
+        note_identity_support::adopt(&db, plan, "n1"),
+        Adopted::Created("n1".to_owned())
+    );
+    assert!(work_links(&db).is_empty());
+    assert_eq!(outbox(&db), [upsert("n1")]);
+}
+
+#[test]
+fn a_batch_of_new_files_links_each_note_to_its_project() {
+    let db = note_identity_support::open("project-batch");
+    work_project(&db);
+    let values = json!({ "project": ["Work"] }).as_object().cloned().unwrap();
+    let (plan, log) = (
+        FileNote {
+            properties: Some(&values),
+            ..file("Plan.md", PLAN)
+        },
+        FileNote {
+            properties: Some(&values),
+            ..file("Log.md", LOG)
+        },
+    );
+    let bodies = [body("n1", &plan, DEVICE), body("n2", &log, DEVICE)];
+    let files = [
+        NewFileNote {
+            file: plan,
+            id: "n1",
+            body: &bodies[0],
+        },
+        NewFileNote {
+            file: log,
+            id: "n2",
+            body: &bodies[1],
+        },
+    ];
+    assert_eq!(adopt_together(&db, &files), [true, true]);
+    let mut links = work_links(&db);
+    links.sort();
+    assert_eq!(links, [note_link("n1"), note_link("n2")]);
+    // Each note also queues its body's `crdt-update`; the record and the project go up once.
+    let queued = outbox(&db);
+    for id in ["n1", "n2", "p-work"] {
+        assert_eq!(
+            queued.iter().filter(|row| **row == upsert(id)).count(),
+            1,
+            "{id}: {queued:?}"
+        );
+    }
 }
