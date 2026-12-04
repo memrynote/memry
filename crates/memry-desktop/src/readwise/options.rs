@@ -16,6 +16,8 @@ pub struct ReadwiseOptions {
     /// Only the switches the user set; the planner fills in the defaults.
     pub categories: CategorySwitches,
     pub reader_documents: bool,
+    /// `readerFullText`: a new Reader note gets the article below its section.
+    pub reader_full_text: bool,
     pub journal_highlights: bool,
 }
 
@@ -48,6 +50,7 @@ impl ReadwiseOptions {
                 supplementals: category("supplementals"),
             },
             reader_documents: flag("readerDocuments"),
+            reader_full_text: flag("readerFullText"),
             journal_highlights: flag("journalHighlights"),
         }
     }
