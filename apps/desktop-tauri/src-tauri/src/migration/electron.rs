@@ -145,7 +145,7 @@ impl Backend for ElectronBackend {
             telemetry: &events,
             crash_after: self.crash_after.clone(),
             now_ms: wall_clock_ms,
-            free_space: preflight::free_space,
+            volume_of: preflight::volume_of,
         };
         let input = FirstLaunchInput {
             app_config: &self.config,

@@ -1,6 +1,7 @@
 //! A folder view's and a tag table's rows, columns and saved views (`folder-view:*` of
 //! `ipc/folder-view-handlers.ts`), each one call of `memry_desktop::folder_view`.
-//! `folder-view:get-folder-suggestions` is the inbox's AI filing and is not ported here.
+//! `folder-view:get-folder-suggestions` ranks with the inbox's filing suggestions
+//! (`commands::inbox_suggest`).
 
 use std::sync::Arc;
 

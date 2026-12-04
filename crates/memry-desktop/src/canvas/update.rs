@@ -10,7 +10,7 @@ use memry_core::domain::canvas::{
 use rusqlite::Connection;
 
 use super::assets;
-use super::files::{self, FileRow};
+use super::files::{self, FileRow, read_token};
 use super::scene_file::{
     CanvasDocument, Expect, ReadError, allocate_canvas_path, folder_of_canvas_path,
     rename_canvas_file, write_canvas_file,
@@ -23,9 +23,10 @@ use super::settle::Settled;
 
 impl CanvasService {
     /// `updateCanvas`: the title, placement, icon and scene. A title or folder change moves the
-    /// document and the title follows a renumbered file name. A scene saved over bytes other than
-    /// the ones its reader got (`expected_sha256`) first keeps them: a drawing as a conflict-copy
-    /// canvas, anything else as a file beside it, so the save then writes a new document.
+    /// document and the title follows a renumbered file name. A scene saved over a document whose
+    /// scene is not the one its reader got (`expected_sha256`, a [`read_token`]) first keeps it: a
+    /// drawing as a conflict-copy canvas, anything else as a file beside it, so the save then
+    /// writes a new document. A move rewrites only the file meta, which the token leaves out.
     pub fn update(&self, input: &CanvasUpdateInput, now_ms: i64) -> Result<Update, CanvasError> {
         let scene = input.scene.as_deref().map(canonical_scene).transpose()?;
         let id = input.id.as_str();
@@ -67,7 +68,7 @@ impl CanvasService {
             // `None` once the document at the path was set aside: the save writes a new one.
             let mut expected = found.as_ref().map(|(_, document)| document.sha256.clone());
             if let (Some(_), Some((path, document))) = (&scene, &found)
-                && (stale || input.expected_sha256.as_deref() != Some(document.sha256.as_str()))
+                && (stale || input.expected_sha256 != Some(read_token(&document.text)))
             {
                 match canonical_scene(&strip_file_meta(&document.text)) {
                     // The save writes the scene the document holds (only its sidecars moved on:
@@ -119,15 +120,18 @@ impl CanvasService {
                 file = Some((path, document));
             }
 
-            // The document now on disk (the saver's next `expected_sha256`), and the agreement
-            // point to record, if this save moved it.
+            // The token of the document now on disk (the saver's next `expected_sha256`), and
+            // the agreement point to record, if this save moved it.
             let agreed = files::get(conn, id)?;
-            let (sha256, stamp) = match (&scene, file) {
+            let (token, stamp) = match (&scene, file) {
                 (Some(scene), Some((path, _))) => {
                     let text = with_file_meta(scene, &meta(id, canvas.created_at, now_ms));
                     let expect = expected.as_deref().map_or(Expect::New, Expect::Unchanged);
                     let sha256 = write_canvas_file(&self.vault, &path, &text, expect)?;
-                    (Some(sha256.clone()), Some(FileRow::unmarked(path, sha256)))
+                    (
+                        Some(read_token(&text)),
+                        Some(FileRow::unmarked(path, sha256)),
+                    )
                 }
                 (Some(scene), None) => {
                     let path = allocate_canvas_path(
@@ -140,7 +144,10 @@ impl CanvasService {
                     folder = folder_of_canvas_path(&path);
                     let text = with_file_meta(scene, &meta(id, canvas.created_at, now_ms));
                     let sha256 = write_canvas_file(&self.vault, &path, &text, Expect::New)?;
-                    (Some(sha256.clone()), Some(FileRow::unmarked(path, sha256)))
+                    (
+                        Some(read_token(&text)),
+                        Some(FileRow::unmarked(path, sha256)),
+                    )
                 }
                 (None, Some((path, document))) if moved => {
                     // Refresh the moved document's sidecar, unless its text is not a drawing
@@ -160,14 +167,15 @@ impl CanvasService {
                     let row = agreed.map(|agreed| FileRow {
                         path,
                         sha256: match agreed.sha256 == document.sha256 {
-                            true => sha256.clone(),
+                            true => sha256,
                             false => agreed.sha256,
                         },
                         record_sha256: agreed.record_sha256,
                     });
-                    (Some(sha256), row)
+                    // The meta refresh leaves the scene, so the token is the moved document's.
+                    (Some(read_token(&document.text)), row)
                 }
-                (None, Some((_, document))) => (Some(document.sha256), None),
+                (None, Some((_, document))) => (Some(read_token(&document.text)), None),
                 (None, None) => (None, None),
             };
 
@@ -192,7 +200,7 @@ impl CanvasService {
             }
             let outcome = Update::Saved {
                 too_large: saved.sync != SyncHold::Queued,
-                sha256,
+                sha256: token,
                 summary: summary(saved.canvas),
                 conflict_copy,
             };
