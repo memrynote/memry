@@ -77,6 +77,23 @@ extension KeyWindowSuites {
             #expect(block.width == text.width)
         }
 
+        /// #6674: a note's body is a lazy stack, which measures shorter than
+        /// it lays out while its rows are built. The column keeps its first
+        /// row, the title under a cover, at its top instead of centring the
+        /// difference above it.
+        @Test func a_column_whose_content_changes_height_keeps_its_top() async throws {
+            let frame = try await layout(width: 402) { title in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 0) {
+                        title
+                        BuildingRows { EmptyView() }
+                    }
+                    .readingColumn()
+                }
+            }
+            #expect(frame.minY == 0, "the title moved to \(frame.minY)")
+        }
+
         /// Hosts a note-like page, a text row and a breakout block in a reading
         /// column inside the screen gutter, and returns where both landed.
         private func page(width: CGFloat, breakout: Bool = true) async throws -> (CGRect, CGRect, CGRect) {
@@ -97,7 +114,6 @@ extension KeyWindowSuites {
                         }
                         .paneBreakout()
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
                     .readingColumn()
                     .padding(.horizontal, Tokens.Space.screenInline)
                 }
@@ -137,4 +153,15 @@ extension KeyWindowSuites {
 @MainActor
 private final class FrameBox {
     var frame: CGRect?
+}
+
+/// Stands in for a lazy stack whose rows are still being built: it measures
+/// shorter than it lays out, as the body's `LazyVStack` did on the page
+/// (1,749 points measured, 1,963 placed, for one note).
+private struct BuildingRows: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        CGSize(width: proposal.width ?? 0, height: proposal.height == nil ? 1_700 : 2_000)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {}
 }

@@ -88,8 +88,12 @@ extension View {
     ///
     /// Apply it to the content inside the screen's inline padding, so the
     /// measure is the text's width and the padding stays the gutter.
+    ///
+    /// Top-aligned: a lazy stack inside (a note's body) can be taller once
+    /// placed than it measured, and a centred frame would push the column's
+    /// top up by half the difference, over the cover (#6674).
     func measuredColumn(_ measure: CGFloat) -> some View {
-        frame(maxWidth: measure).frame(maxWidth: .infinity)
+        frame(maxWidth: measure, alignment: .top).frame(maxWidth: .infinity, alignment: .top)
     }
 
     /// `measuredColumn` for a `List` or `Form`, which scrolls and paints its
