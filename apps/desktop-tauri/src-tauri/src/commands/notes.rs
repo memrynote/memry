@@ -25,7 +25,6 @@ use memry_desktop::locale::LocaleService;
 use memry_desktop::notes::aliases::{NoteAliasEditInput, NoteAliasesView};
 use memry_desktop::notes::append_blocks::{AppendBlocksInput, AppendedBlocks};
 use memry_desktop::notes::apply_template::ApplyTemplateInput;
-use memry_desktop::notes::create::NewNoteFile;
 use memry_desktop::notes::error::NotesError;
 use memry_desktop::notes::link_preview::{self, WikiLinkPreviewView};
 use memry_desktop::notes::links::{
@@ -94,18 +93,7 @@ pub async fn notes_create<R: Runtime>(
 ) -> Result<NoteView, CommandError> {
     blocking("notes_create", move || {
         let open = open_vault(&app)?;
-        let note = NewNoteFile {
-            id: None,
-            title: input.title,
-            content: input.content.unwrap_or_default(),
-            folder: input.folder,
-            tags: input.tags.unwrap_or_default(),
-            properties: input.properties.unwrap_or_default(),
-            emoji: input.emoji,
-            template: input.template,
-            plain_checklists: input.plain_checklists.unwrap_or(false),
-            ..NewNoteFile::default()
-        };
+        let note = input.into_new_note().map_err(|error| failed(&error))?;
         let created = service(&app)?
             .create(&open, note)
             .map_err(|error| failed(&error))?;

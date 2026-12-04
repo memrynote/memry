@@ -1134,7 +1134,9 @@
     },
     "toast": {
       "createFailed": "Nem sikerült létrehozni a sablont",
-      "saveFailed": "Nem sikerült menteni a sablont"
+      "saveFailed": "Nem sikerült menteni a sablont",
+      "duplicateFailed": "Nem sikerült duplikálni a sablont",
+      "deleteFailed": "Nem sikerült törölni a sablont"
     }
   },
   "reminders": {
@@ -1225,7 +1227,8 @@
       "cancel": "Mégse",
       "namePlaceholder": "napok_hataridoig",
       "expressionPlaceholder": "dateDiff(due_date, today(), \"days\")",
-      "usingNoteTitle": "Használt jegyzet: „{title}”"
+      "usingNoteTitle": "Használt jegyzet: „{title}”",
+      "functionHelp": "Képletfüggvények"
     },
     "componentsFolderViewGroupBySelector": {
       "clearGrouping": "Csoportosítás megszüntetése",

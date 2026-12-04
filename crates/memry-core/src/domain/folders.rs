@@ -43,6 +43,9 @@ use super::notes::{self, failed, iso, object, stamp, tombstone_local};
 use super::recreate::write_over_tombstone;
 use serde_json::json;
 
+mod outside;
+pub use outside::{create_unless_deleted, delete_unless_held};
+
 /// The `(type, _)` half of every key this module writes.
 pub const ITEM_TYPE: &str = "folder_config";
 

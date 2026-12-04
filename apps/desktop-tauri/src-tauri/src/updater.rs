@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use memry_desktop::electron_import::profile::{ProfileEnv, locate_profile};
+use memry_desktop::electron_import::profile::locate_profile;
 use memry_desktop::launch_env::LaunchEnv;
 use memry_desktop::locale::LocaleService;
 use memry_desktop::paths::{AppPaths, DEVICE_VAR};
@@ -18,6 +18,7 @@ use tauri::{AppHandle, Manager, Wry};
 
 use crate::commands::error::CommandError;
 use crate::events::{UpdaterStateChangedEvent, broadcast};
+use crate::migration::electron::launch_profile;
 use crate::shell::services::telemetry;
 use crate::shutdown::ShutdownService;
 use crate::startup::{self, Stage};
@@ -183,9 +184,11 @@ struct InitPlan {
 }
 
 /// The profile the last Electron build used, which holds the marker it wrote before it handed
-/// over to this app.
+/// over to this app. Electron wrote it to its own userData
+/// (`apps/desktop/src/main/telemetry/update-install-marker.ts:52`), so this is the profile the
+/// import reads, with the same device scoping and e2e gate.
 fn electron_profile(env: &LaunchEnv) -> Option<PathBuf> {
-    match locate_profile(&ProfileEnv::from_host(env)?) {
+    match locate_profile(&launch_profile(env)?) {
         Ok(profile) => profile.map(|profile| profile.dir),
         Err(error) => {
             tracing::warn!(
@@ -278,7 +281,12 @@ impl UpdateApplyHook for Hook {
 
 #[cfg(test)]
 mod tests {
-    use super::{Chosen, DEVICE_VAR, INIT_DELAY, InitPlan, LaunchEnv, choose};
+    use std::fs;
+
+    use memry_desktop::e2e::E2E_VAR;
+    use memry_desktop::electron_import::profile::PROFILE_DIR_VAR;
+
+    use super::{Chosen, DEVICE_VAR, INIT_DELAY, InitPlan, LaunchEnv, choose, electron_profile};
 
     fn launch(device: Option<&str>) -> LaunchEnv {
         let mut env = LaunchEnv::default();
@@ -316,6 +324,54 @@ mod tests {
             );
             assert!(!chosen.plan.electron_profile, "{device}");
         }
+    }
+
+    /// An installed test build (`MEMRY_E2E=1`) never reads or consumes the host user's install
+    /// marker: it reads only the profile `MEMRY_ELECTRON_PROFILE_DIR` names.
+    #[test]
+    fn an_e2e_launch_reads_only_the_profile_dir_it_names() {
+        let home = tempfile::tempdir().unwrap();
+        let launch = |vars: &[(&str, &str)]| {
+            let mut env = LaunchEnv::default();
+            env.set("HOME", &home.path().to_string_lossy());
+            env.set("APPDATA", &home.path().join("AppData").to_string_lossy());
+            let config = home.path().join(".config");
+            env.set("XDG_CONFIG_HOME", &config.to_string_lossy());
+            for (key, value) in vars {
+                env.set(key, value);
+            }
+            env
+        };
+        let write_profile = |dir: &std::path::Path| {
+            fs::create_dir_all(dir).unwrap();
+            fs::write(dir.join("memry-config.json"), "{}").unwrap();
+        };
+        let production = [
+            "Library/Application Support/memrynote",
+            "AppData/memrynote",
+            ".config/memrynote",
+        ];
+        for dir in production {
+            write_profile(&home.path().join(dir));
+        }
+        // The fixture is the profile a default launch finds.
+        let found = electron_profile(&launch(&[])).unwrap();
+        assert!(found.ends_with("memrynote"), "{found:?}");
+
+        for vars in [
+            vec![(E2E_VAR, "1")],
+            vec![(E2E_VAR, "1"), (PROFILE_DIR_VAR, "")],
+        ] {
+            assert_eq!(electron_profile(&launch(&vars)), None, "{vars:?}");
+        }
+        let chosen = home.path().join("chosen");
+        write_profile(&chosen);
+        let chosen_var = chosen.to_string_lossy();
+        let found = electron_profile(&launch(&[(E2E_VAR, "1"), (PROFILE_DIR_VAR, &chosen_var)]));
+        assert_eq!(
+            found.map(|dir| fs::canonicalize(dir).unwrap()),
+            Some(fs::canonicalize(&chosen).unwrap())
+        );
     }
 
     #[test]

@@ -116,6 +116,30 @@ async fn canvas_reads_answer_electrons_shapes() {
     );
 }
 
+/// The agent reads each coordinate as Electron's `JSON.stringify` prints it.
+#[tokio::test(flavor = "multi_thread")]
+async fn element_numbers_read_as_json_stringify_prints_them() {
+    let app = app();
+    let id = app.canvas(
+        "Far",
+        None,
+        json!([{ "id": "e", "type": "ellipse", "x": 1e-6, "y": 1.5e21,
+            "width": 1_152_921_504_606_846_976.0_f64, "height": 1e20 }]),
+    );
+    let (refused, text) = app
+        .reply_text("vault_read_canvas_elements", json!({ "id": id }))
+        .await;
+    assert!(!refused, "{text}");
+    for field in [
+        r#""x":0.000001"#,
+        r#""y":1.5e+21"#,
+        r#""width":1152921504606847000"#,
+        r#""height":100000000000000000000"#,
+    ] {
+        assert!(text.contains(field), "{field} not in {text}");
+    }
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn an_id_wins_over_a_title_and_a_qualified_path_over_a_bare_title() {
     let app = app();

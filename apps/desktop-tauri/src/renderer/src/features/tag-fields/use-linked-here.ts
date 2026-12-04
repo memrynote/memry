@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type { LinkedHereGroup } from '@memry/contracts/tag-objects-api'
 import { tagsService } from '@/services/tags-service'
 import { onNoteLinksChanged, onNoteUpdated, onTagsChanged } from '@/services/notes-service'
-import { onTaskUpdated } from '@/services/tasks-service'
+import { onTaskChange } from '@/services/tasks-service'
 import { subscribeToEvents } from '@/services/tauri-event'
 import { rereadQueries } from '@/hooks/use-notes-query'
 
@@ -46,7 +46,7 @@ export function useLinkedHere(
         ],
         invalidate
       ),
-      onTaskUpdated(invalidate)
+      onTaskChange(['updated'], invalidate)
     ]
     return () => {
       if (timer) clearTimeout(timer)

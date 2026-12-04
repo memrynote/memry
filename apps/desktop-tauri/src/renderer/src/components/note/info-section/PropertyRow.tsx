@@ -33,6 +33,7 @@ import {
 } from './editors'
 import { usePropertyDefinitions } from '@/hooks/use-property-definitions'
 import { stringifyUnknown } from '@/lib/stringify-unknown'
+import { parseFilterDay, toPlainDay } from '@/lib/filter-date-compare'
 import {
   parseStatusCategories,
   type SelectOption,
@@ -318,15 +319,16 @@ function PropertyValueRenderer({
   }
 
   if (property.type === 'date') {
-    // An unparseable stored value yields an Invalid Date (still truthy); pass null
-    // so the editor and calendar never receive one and read it as empty.
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- date properties persist an ISO string, a timestamp or a Date in the untyped value slot; all feed new Date()
-    const rawDate = property.value ? new Date(property.value as string | number | Date) : null
+    // The stored shape is a `YYYY-MM-DD` calendar day, read as that local day (as
+    // formatDateValue and the calendar projection read it). Instants older builds
+    // wrote stay readable. An unparseable value yields an Invalid Date (still
+    // truthy); pass null so the editor and calendar read it as empty.
+    const rawDate = property.value ? parseFilterDay(property.value) : undefined
     const dateValue = rawDate && isValid(rawDate) ? rawDate : null
     return (
       <DateEditor
         value={dateValue}
-        onChange={(date) => onValueChange(date?.toISOString() ?? null)}
+        onChange={(date) => onValueChange(date ? toPlainDay(date) : null)}
         defaultOpen={autoOpen}
       />
     )
