@@ -106,4 +106,31 @@ struct AttachmentNameTests {
         #expect(lens.block.props.first { $0.name == "name" }?.value == scan.name)
         #expect(scan.name.hasPrefix("Scan "))
     }
+
+    /// The Inbox titles a captured file from its name, and the journal day's
+    /// block shows it: both get `Scan <date>`, never `scan-<stamp>`.
+    @MainActor
+    @Test func aScanToTheInboxOrTheJournalIsNamedScanAndItsTime() async throws {
+        let shown = /Scan \d{4}-\d{2}-\d{2} at \d{2}\.\d{2}\.\d{2}\.pdf/
+        let date = Date(timeIntervalSince1970: 0)
+        let inbox = FakeInboxCapturer()
+        let journal = FakeJournalWriter()
+        let pipeline = LensSavePipeline(
+            notes: FakeNoteWriter(), journal: journal, inbox: inbox, sync: {}, reindex: {}
+        )
+        for destination in [LensDestination.inbox, .journal(date: "2099-06-18")] {
+            _ = try await pipeline.save(LensPreparedPayload(
+                mode: .searchablePDF, attachments: [destination.scanPayload(Data([1]), at: date)],
+                paragraphs: [], suggestedTitle: ""
+            ), to: destination).get()
+        }
+        let captured = try #require(inbox.files.first?.filename)
+        #expect(captured.wholeMatch(of: shown) != nil)
+        let name = journal.state.withLock { $0.edits }.lazy.compactMap { _, edit -> String? in
+            if case let .setProp(_, prop, value) = edit, prop == "name" { return value }
+            return nil
+        }.first
+        #expect(try #require(name).wholeMatch(of: shown) != nil)
+        #expect(journal.state.withLock { $0.uploads }.first?.filename.contains("-scan-") == true)
+    }
 }

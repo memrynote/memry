@@ -309,7 +309,7 @@ private extension LensSavePipeline {
         var capturedIds: [String] = []
         for item in payload.attachments {
             let result = await inbox.captureFile(
-                data: item.bytes, filename: item.filename, mimeType: item.mimeType, source: source
+                data: item.bytes, filename: item.name, mimeType: item.mimeType, source: source
             )
             switch result {
             case let .success(itemId): capturedIds.append(itemId)
