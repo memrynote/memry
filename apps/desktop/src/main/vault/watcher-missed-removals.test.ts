@@ -16,7 +16,12 @@ import { noteCache } from '@memry/db-schema/schema/notes-cache'
 import { noteMetadata } from '@memry/db-schema/schema/note-metadata'
 import { canvasAssets, canvases } from '@memry/db-schema/data-schema'
 import { createTestVault } from '@tests/utils/test-vault'
-import { createTestDataDb, createTestIndexDb, type TestDatabaseResult } from '@tests/utils/test-db'
+import {
+  asClientDb,
+  createTestDataDb,
+  createTestIndexDb,
+  type TestDatabaseResult
+} from '@tests/utils/test-db'
 import { insertNoteCache } from '@main/database/queries/notes'
 import type * as FileOps from './file-ops'
 
@@ -49,10 +54,22 @@ vi.mock('../notes/runtime-effects', () => ({
   unlinkTasksFromDeletedNote: vi.fn(),
   queueEmbeddedVaultFiles: vi.fn()
 }))
-vi.mock('../canvas/sync-bridge', () => ({
-  syncCanvasDelete: vi.fn(),
-  syncCanvasCreate: vi.fn(() => true)
-}))
+vi.mock('../canvas/sync-bridge', async () => {
+  const { canvases: table } = await import('@memry/db-schema/data-schema')
+  const { eq: same } = await import('drizzle-orm')
+  return {
+    syncCanvasDelete: vi.fn(),
+    // Stamps the clock, as the real enqueue's `applyLocalChange` does.
+    syncCanvasCreate: vi.fn((id: string) => {
+      asClientDb(mocks.canvasContext!.db as never)
+        .update(table)
+        .set({ clock: { 'device-a': 1 } })
+        .where(same(table.id, id))
+        .run()
+      return true
+    })
+  }
+})
 vi.mock('./file-ops', async (importOriginal) => {
   const actual = await importOriginal<typeof FileOps>()
   return {

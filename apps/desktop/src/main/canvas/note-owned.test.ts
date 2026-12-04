@@ -29,11 +29,23 @@ vi.mock('../database', () => ({
 vi.mock('@main/database/queries/notes', () => ({
   getNoteCacheById: (_db: unknown, id: string) => (ctx.liveNotes.has(id) ? { id } : undefined)
 }))
-vi.mock('./sync-bridge', () => ({
-  syncCanvasDelete: vi.fn(),
-  syncCanvasCreate: vi.fn(() => true),
-  syncCanvasUpdate: vi.fn(() => true)
-}))
+vi.mock('./sync-bridge', async () => {
+  const { canvases: table } = await import('@memry/db-schema/data-schema')
+  const { eq: same } = await import('drizzle-orm')
+  return {
+    syncCanvasDelete: vi.fn(),
+    // Stamps the clock, as the real enqueue's `applyLocalChange` does.
+    syncCanvasCreate: vi.fn((id: string) => {
+      asClientDb(ctx.db as never)
+        .update(table)
+        .set({ clock: { 'device-a': 1 } })
+        .where(same(table.id, id))
+        .run()
+      return true
+    }),
+    syncCanvasUpdate: vi.fn(() => true)
+  }
+})
 vi.mock('../lib/window-broadcast', () => ({ broadcastToAllWindows: vi.fn() }))
 vi.mock('../telemetry/diagnostics', () => ({ trackMainError: vi.fn(), trackMainLog: vi.fn() }))
 vi.mock('../sync/local-mutations', () => ({ enqueueLocalSyncUpdate: vi.fn() }))
@@ -243,6 +255,48 @@ describe('note-owned canvases', () => {
     restoreNoteCanvas(own.id, 'note-restored')
     expect(syncCanvasUpdate).toHaveBeenCalledWith(first.id)
     expect(liveOwnedBy('note-restored')).toHaveLength(1)
+  })
+
+  it("announces the put-back's board when another note restores the same stash during the write", async () => {
+    const own = board('Plan whiteboard', 'note-1')
+    await removeNoteCanvases('note-1')
+    ctx.liveNotes.add('note-other')
+
+    await restoreNoteCanvasesInBody(
+      'note-restored',
+      `![whiteboard](memry://canvas/${own.id})`,
+      async () => {
+        restoreNoteCanvas(own.id, 'note-other')
+      }
+    )
+
+    const mine = liveOwnedBy('note-restored')
+    const theirs = liveOwnedBy('note-other')
+    expect(mine).toHaveLength(1)
+    expect(theirs).toHaveLength(1)
+    expect(
+      vi
+        .mocked(syncCanvasCreate)
+        .mock.calls.map(([id]) => id)
+        .toSorted()
+    ).toEqual([mine[0].id, theirs[0].id].toSorted())
+  })
+
+  it('announces the put-back board when the prune drops its stash during the write', async () => {
+    const own = board('Plan whiteboard', 'note-1')
+    await removeNoteCanvases('note-1')
+
+    await restoreNoteCanvasesInBody(
+      'note-restored',
+      `![whiteboard](memry://canvas/${own.id})`,
+      async () => {
+        pruneNoteCanvasStash(ctx.vaultPath, Date.now() + ASSET_RELEASE_GRACE_MS + 60_000)
+      }
+    )
+
+    const mine = liveOwnedBy('note-restored')
+    expect(mine).toHaveLength(1)
+    expect(vi.mocked(syncCanvasCreate).mock.calls.map(([id]) => id)).toEqual([mine[0].id])
   })
 
   it('keeps the board live, never a local-only tombstone, when the write fails after a sync clocked it', async () => {

@@ -170,7 +170,7 @@ function beginNoteCanvasRestore(canvasId: string, noteId: string, now: number): 
   const stashed = stashPath(vaultPath, canvasId)
   const unfinished = existsSync(stashed)
   const prior = db
-    .select({ deletedAt: canvases.deletedAt })
+    .select({ deletedAt: canvases.deletedAt, clock: canvases.clock })
     .from(canvases)
     .where(eq(canvases.id, id))
     .get()
@@ -188,7 +188,9 @@ function beginNoteCanvasRestore(canvasId: string, noteId: string, now: number): 
         .where(eq(canvases.id, id))
         .run()
       canvas = { ...canvas, ownerNoteId: noteId }
-      if (!unfinished) syncCanvasUpdate(id)
+      // Already announced: the owner goes out as an update. Otherwise the
+      // create that announces it carries the owner.
+      if (prior.clock !== null) syncCanvasUpdate(id)
     }
   } else {
     let content: string
@@ -236,23 +238,25 @@ function beginNoteCanvasRestore(canvasId: string, noteId: string, now: number): 
 
 /**
  * Announces the restored canvas, then drops the stash: the restore is final.
- * Only the run that still finds the stash announces. Another restore of the
- * pair that finished meanwhile has announced it already, and a second create
- * would outrank a delete the user made since.
+ * The decision is per (stash, note): a run announces when it found the stash,
+ * the canvas is live, and its clock is still null. The announcing create
+ * stamps the clock, so a second restore of the pair that finished meanwhile
+ * does not announce again, and a create after the user's delete never
+ * outranks it. Whether the stash is still there says nothing about this pair:
+ * another note's restore of the same stash, or the prune, may have dropped it.
  */
 function finishRestore(oldId: string, restore: Restore): CanvasSummary {
   const { db, vaultPath } = getCanvasContext()
   const { scene: _scene, ...summary } = restore.canvas
-  const stashed = stashPath(vaultPath, oldId)
-  if (!existsSync(stashed)) return summary
-  const live = db
-    .select({ id: canvases.id })
+  if (!restore.unfinished) return summary
+  const row = db
+    .select({ deletedAt: canvases.deletedAt, clock: canvases.clock })
     .from(canvases)
-    .where(and(eq(canvases.id, restore.canvas.id), isNull(canvases.deletedAt)))
+    .where(eq(canvases.id, restore.canvas.id))
     .get()
-  if (live) announceCanvasCreated(restore.canvas)
+  if (row?.deletedAt === null && row.clock === null) announceCanvasCreated(restore.canvas)
   try {
-    rmSync(stashed, { force: true })
+    rmSync(stashPath(vaultPath, oldId), { force: true })
   } catch (error) {
     // The canvas is live and reused by the next restore; the stash only lingers
     // until the grace period prunes it.
