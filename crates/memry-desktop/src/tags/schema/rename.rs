@@ -21,8 +21,9 @@
 //! or whose write fails for now ([`passing`]: another program holds the vault's rows, the
 //! database fails), is tried once more after the write-back ran; one still kept or failing is
 //! answered in `kept` and holds the job for the next open. Electron logs such a note and clears
-//! the job anyway (`field-rename.ts:126,173`), which leaves the field split across the vault. A locked note is left as it is and counted in `skipped_locked`,
-//! and it holds the job too, until an unlock ([`crate::locks`]) or the next open resumes it.
+//! the job anyway (`field-rename.ts:126,173`), which leaves the field split across the vault. A
+//! locked note is left as it is and counted in `skipped_locked`, and it holds the job too, until
+//! an unlock ([`crate::locks`]) or the next open resumes it.
 //! Step 5 finds its notes in the note index, so the open's resume waits for the open's index
 //! build ([`NoteIndex::wait_built`]): a note the index has not read yet is not found, so it
 //! neither takes the rename nor holds the job.
@@ -35,6 +36,7 @@ use std::sync::{Arc, Mutex, MutexGuard, TryLockError};
 use std::time::{Duration, Instant};
 
 use memry_core::api::errors::StorageError;
+use memry_core::crdt::errors::CrdtError;
 pub use memry_core::domain::tag_schema::rename::FieldRenameJob;
 use memry_core::domain::tag_schema::rename::RecordedRename;
 use memry_core::domain::tasks::FieldRenamed;
@@ -239,8 +241,10 @@ impl Schemas {
             tick(progress);
         }
         if !again.is_empty() {
-            // One more try is safe: a refused edit wrote nothing, and a note a failed one wrote
-            // reads as renamed. The flush writes a document that is ahead of its file out first.
+            // One more try is safe: a refused edit wrote nothing. A failed one may have written
+            // the file but not the record's property row (`mirror_properties`); the retry reads
+            // the file as renamed, so that row stays on `from`. The flush writes a document that
+            // is ahead of its file out first.
             stopped()?;
             self.notes.tier.flush(SETTLE);
         }
@@ -310,7 +314,9 @@ impl Schemas {
         match written {
             Ok(done) => Ok(InNote::Done(done)),
             Err(NotesError::EditKept(kept)) if kept_is_retryable(&kept) => Ok(InNote::Again),
-            Err(NotesError::EditKept(Kept::Locked)) => Ok(InNote::Locked),
+            Err(
+                NotesError::EditKept(Kept::Locked) | NotesError::Crdt(CrdtError::Locked { .. }),
+            ) => Ok(InNote::Locked),
             Err(NotesError::Closed) => Err(SchemaError::Stopped),
             Err(error) if passing(&error) => {
                 tracing::warn!(
@@ -333,16 +339,27 @@ impl Schemas {
 }
 
 /// A note write a later try can pass: another program holding the vault's rows, a day being
-/// saved, a vault on a drive that does not lock files yet, the database or the note's document
-/// failing for now. Nothing else is: a broken frontmatter or a gone file stays as it is.
+/// saved, a vault on a drive that does not lock files yet, a note's document in another
+/// transaction, or the database failing for now ([`storage_passing`]). Nothing else is: a broken
+/// frontmatter, a gone file, a refused write or undecodable bytes fail the same way every time,
+/// and holding the job for them would refuse every other field rename for good.
 fn passing(error: &NotesError) -> bool {
+    match error {
+        NotesError::Busy | NotesError::DayBusy | NotesError::Unlockable => true,
+        NotesError::Crdt(CrdtError::DocumentBusy { .. }) => true,
+        NotesError::Storage(error) | NotesError::Crdt(CrdtError::Storage { source: error }) => {
+            storage_passing(error)
+        }
+        _ => false,
+    }
+}
+
+/// A database failure a later try can pass: closed for now, out of space, or `Failed`, which is
+/// what SQLite's busy, locked and I/O errors become.
+fn storage_passing(error: &StorageError) -> bool {
     matches!(
         error,
-        NotesError::Busy
-            | NotesError::DayBusy
-            | NotesError::Unlockable
-            | NotesError::Storage(_)
-            | NotesError::Crdt(_)
+        StorageError::Failed { .. } | StorageError::NotOpen | StorageError::OutOfSpace { .. }
     )
 }
 

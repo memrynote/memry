@@ -13,8 +13,10 @@ use std::sync::{Arc, Mutex, mpsc};
 
 use crate::index_support::until;
 use crate::notes_tag_rename::{clear_outbox, path_of, upserts};
+use memry_core::api::errors::StorageError;
 use memry_core::api::projects::ProjectDraft;
 use memry_core::api::tasks_write::NewTaskInput;
+use memry_core::crdt::errors::CrdtError;
 use memry_core::seams::secure_store::SecureStore;
 use memry_core::sync::versioned;
 use memry_desktop::locks::{self, TargetKind};
@@ -597,25 +599,75 @@ fn a_note_another_program_holds_keeps_the_job_until_the_rename_runs_again() {
     assert!(!vault.job());
 }
 
-/// A note whose frontmatter does not read is left as it is, logged, and does not hold the job:
-/// no later try can write it.
+/// A note whose write fails the same way on every try (its frontmatter does not read, the write
+/// is refused, its document's bytes do not decode) is left as it is, logged, and does not hold
+/// the job: holding it would refuse every other field rename for good.
 #[test]
-fn a_note_whose_frontmatter_does_not_read_is_left_and_the_job_clears() {
+fn a_note_that_fails_the_same_way_every_time_is_left_and_the_job_clears() {
+    let permanent: [fn() -> NotesError; 4] = [
+        || NotesError::FrontmatterUnreadable,
+        || {
+            NotesError::Storage(StorageError::Invalid {
+                what: "refused".to_owned(),
+            })
+        },
+        || {
+            NotesError::Crdt(CrdtError::Undecodable {
+                doc_id: "d".to_owned(),
+                what: "bytes".to_owned(),
+            })
+        },
+        || {
+            NotesError::Crdt(CrdtError::Storage {
+                source: StorageError::Corrupt {
+                    path: "data.db".to_owned(),
+                },
+            })
+        },
+    ];
+    for failure in permanent {
+        let vault = opened(&[("Ahmet.md", AHMET), ("Elif.md", ELIF)]);
+        let elif = vault.id("Elif.md");
+        let schemas = vault.schemas();
+        schemas.fail_in_field_rename(&elif, failure);
+
+        let renamed = schemas
+            .rename_field_until(job("Phone", "Mobile"), &mut |_, _, _| {}, &|| false)
+            .unwrap();
+        let what = failure().to_string();
+        assert_eq!(
+            (renamed.notes, renamed.kept, renamed.skipped_locked),
+            (1, 0, 0),
+            "{what}"
+        );
+        assert!(vault.e.read("Ahmet.md").contains("Mobile: '111'"), "{what}");
+        assert_eq!(vault.e.read("Elif.md"), ELIF, "{what}");
+        assert!(!vault.job(), "{what}");
+    }
+}
+
+/// A note whose document refuses the write because the note is locked is counted as locked and
+/// holds the job for its unlock, as a note the seam finds locked.
+#[test]
+fn a_note_whose_document_is_locked_holds_the_job_as_a_locked_note() {
     let vault = opened(&[("Ahmet.md", AHMET), ("Elif.md", ELIF)]);
     let elif = vault.id("Elif.md");
     let schemas = vault.schemas();
-    schemas.fail_in_field_rename(&elif, || NotesError::FrontmatterUnreadable);
+    schemas.fail_in_field_rename(&elif, || {
+        NotesError::Crdt(CrdtError::Locked {
+            note_id: "n".to_owned(),
+        })
+    });
 
     let renamed = schemas
         .rename_field_until(job("Phone", "Mobile"), &mut |_, _, _| {}, &|| false)
         .unwrap();
     assert_eq!(
         (renamed.notes, renamed.kept, renamed.skipped_locked),
-        (1, 0, 0)
+        (1, 0, 1)
     );
-    assert!(vault.e.read("Ahmet.md").contains("Mobile: '111'"));
     assert_eq!(vault.e.read("Elif.md"), ELIF);
-    assert!(!vault.job());
+    assert!(vault.job());
 }
 
 #[test]
