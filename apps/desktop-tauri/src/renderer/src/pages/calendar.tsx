@@ -631,14 +631,18 @@ export function CalendarPage({ className: _className }: CalendarPageProps): Reac
 
   async function runPromote(
     target: { item: CalendarProjectionItem; anchorRect: AnchorRect },
-    options: { dontAskAgain: boolean }
+    options: { dontAskAgain: boolean; fromDialog: boolean }
   ): Promise<void> {
+    const fallback = getI18n().getFixedT(
+      null,
+      'calendar'
+    )('phaseI.errors.couldNotEditThisEventTryAgain')
     setIsPromoting(true)
     setPromoteError(null)
     try {
       const result = await promoteExternalCalendarEvent({ externalEventId: target.item.sourceId })
       if (!result.success || !result.eventId) {
-        throw new Error(result.error ?? 'Could not edit this event.')
+        throw new Error(result.error ?? fallback)
       }
       if (options.dontAskAgain) {
         await window.api.settings.setCalendarGoogleSettings({ promoteConfirmDismissed: true })
@@ -647,12 +651,11 @@ export function CalendarPage({ className: _className }: CalendarPageProps): Reac
       await openEditPopoverAfterPromote(result.eventId, target.item, target.anchorRect)
       setPendingPromote(null)
     } catch (err) {
-      setPromoteError(
-        extractErrorMessage(
-          err,
-          getI18n().getFixedT(null, 'calendar')('phaseI.errors.couldNotEditThisEventTryAgain')
-        )
-      )
+      log.error('Failed to promote external calendar event', err)
+      const message = extractErrorMessage(err, fallback)
+      // "Don't ask again" skips the dialog, so its inline error would render nowhere.
+      if (options.fromDialog) setPromoteError(message)
+      else toast.error(message)
     } finally {
       setIsPromoting(false)
     }
@@ -739,7 +742,7 @@ export function CalendarPage({ className: _className }: CalendarPageProps): Reac
     const agentAccessOff =
       (await agentReadConsent(item.source.provider, settings.agentReadEventsConsent)) !== true
     if (settings.promoteConfirmDismissed && !agentAccessOff) {
-      await runPromote({ item, anchorRect: rect }, { dontAskAgain: false })
+      await runPromote({ item, anchorRect: rect }, { dontAskAgain: false, fromDialog: false })
       return
     }
 
@@ -1104,7 +1107,7 @@ export function CalendarPage({ className: _className }: CalendarPageProps): Reac
         }}
         onConfirm={(dontAskAgain) => {
           if (!pendingPromote) return
-          void runPromote(pendingPromote, { dontAskAgain })
+          void runPromote(pendingPromote, { dontAskAgain, fromDialog: true })
         }}
       />
       <CalendarShell
