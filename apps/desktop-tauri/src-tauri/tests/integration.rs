@@ -42,6 +42,8 @@ mod bookmarks;
 mod build_env;
 #[path = "calendar_google_events.rs"]
 mod calendar_google_events;
+#[path = "calendar_provider_lists.rs"]
+mod calendar_provider_lists;
 #[path = "canvas.rs"]
 mod canvas;
 #[path = "capture_events.rs"]
