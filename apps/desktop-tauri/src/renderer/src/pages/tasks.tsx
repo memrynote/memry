@@ -1155,22 +1155,26 @@ export const TasksPage = ({
 
   const handleSaveFilter = useCallback(
     (name: string, filterState: TaskFilters, sortState?: TaskSort): void => {
-      saveFilter(name, filterState, sortState)
-      toast.success(t('toasts.filterSaved'), {
-        description: `"${name}" has been saved to your filters.`
-      })
+      void (async () => {
+        if (!(await saveFilter(name, filterState, sortState))) return
+        toast.success(t('toasts.filterSaved'), {
+          description: `"${name}" has been saved to your filters.`
+        })
+      })()
     },
     [saveFilter, t]
   )
 
   const handleDeleteSavedFilter = useCallback(
     (filterId: string): void => {
-      deleteSavedFilter(filterId)
-      if (activeSavedFilterId === filterId) {
-        setActiveSavedFilterId(null)
-        clearFilters()
-      }
-      toast.success(t('toasts.filterDeleted'))
+      void (async () => {
+        if (!(await deleteSavedFilter(filterId))) return
+        if (activeSavedFilterId === filterId) {
+          setActiveSavedFilterId(null)
+          clearFilters()
+        }
+        toast.success(t('toasts.filterDeleted'))
+      })()
     },
     [deleteSavedFilter, activeSavedFilterId, clearFilters, setActiveSavedFilterId, t]
   )
