@@ -68,15 +68,10 @@ vi.mock('@/hooks/use-general-settings', () => ({
 }))
 
 vi.mock('@/components/tasks/inline-status-popover', () => ({
-  InlineStatusPopover: ({ onToggleComplete, onStatusChange }: any) => (
-    <div>
-      <button type="button" onClick={onToggleComplete}>
-        toggle status
-      </button>
-      <button type="button" onClick={() => onStatusChange('done')}>
-        set done
-      </button>
-    </div>
+  InlineStatusPopover: ({ onStatusChange }: any) => (
+    <button type="button" onClick={() => onStatusChange('done')}>
+      set done
+    </button>
   )
 }))
 
@@ -196,11 +191,9 @@ describe('JournalDayPanel extra coverage', () => {
     fireEvent.mouseEnter(screen.getByText('Planning').closest('div')!)
     expect(onHoverColor).toHaveBeenCalled()
 
-    fireEvent.click(screen.getAllByRole('button', { name: 'toggle status' })[0])
-    expect(mocks.complete).toHaveBeenCalledWith({ id: 'task-1' })
-
     fireEvent.click(screen.getAllByRole('button', { name: 'set done' })[0])
     expect(mocks.update).toHaveBeenCalledWith({ id: 'task-1', statusId: 'done' })
+    expect(mocks.complete).not.toHaveBeenCalled()
 
     fireEvent.click(screen.getAllByRole('button', { name: 'set urgent' })[0])
     expect(mocks.update).toHaveBeenCalledWith({ id: 'task-1', priority: 4 })

@@ -12,7 +12,6 @@ const handlers: HubHandlers = {
   onGoToTab: noop,
   onOpenTask: noop,
   onStatusChange: noop,
-  onToggleComplete: noop,
   onPriorityChange: noop,
   onOpenNote: noop,
   onNoteIconChange: noop,

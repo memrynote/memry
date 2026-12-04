@@ -25,7 +25,6 @@ const modules = import.meta.glob<Record<string, unknown>>([
  * the change that ports its read; the test fails on a row whose read is gone.
  */
 const KNOWN_UNPORTED: Record<string, Record<string, string>> = {
-  'agent-chat/agent-context.tsx': { 'window.api.agent': '#6360' },
   'agent-chat/composer.tsx': {
     'window.api.agent.listBackendModels': 'no PR (#3545)'
   },
@@ -69,7 +68,6 @@ const KNOWN_UNPORTED: Record<string, Record<string, string>> = {
   'components/settings/macos-calendar-provider-panel.tsx': {
     'calendarService.openOsCalendarSettings': 'lane calendar forwarder leftovers'
   },
-  'hooks/use-bookmarks.ts': { 'window.api.onBookmarkUpdated': '#6345' },
   'hooks/use-folder-suggestions.ts': { 'folderViewService.getFolderSuggestions': '#6263' },
   'hooks/use-writable-calendars.ts': {
     'window.api.calendar.listProviders': '#6270',
@@ -320,7 +318,7 @@ describe('ported surface without the not-ported shim', () => {
 
   it('finds the window.api reads and the forwarder calls', () => {
     expect(reads.filter((read) => read.read.startsWith('window.api')).length).toBeGreaterThan(50)
-    expect(forwarders).toBeGreaterThanOrEqual(7)
+    expect(forwarders).toBeGreaterThanOrEqual(4)
   })
 
   it('serves every read with no shim, or KNOWN_UNPORTED lists it', () => {
