@@ -1,28 +1,26 @@
 //! A folder on disk with no `folder_config` record gets one at vault open, after
-//! `backfillFolderConfigs` and `syncFolderConfigDiscovered` (`notes/folder-config-effects.ts`), so
-//! an empty folder reaches the other devices. On a real vault under the running tier.
+//! `backfillFolderConfigs` (`notes/folder-config-effects.ts:146-168`), so an empty folder made
+//! while the app was closed reaches the other devices. On a real vault under the running tier;
+//! the open's background backfill writes in the tree's order, so a test waits for the last
+//! folder it lists.
 //!
-//! | Test                                                      | Rule                                        |
-//! | --------------------------------------------------------- | ------------------------------------------- |
-//! | an open records and queues the folders that have none     | `backfillFolderConfigs`, the file's icon    |
-//! | a second open writes nothing but the folder made between  | idempotent: a recorded folder keeps its clock |
-//! | a deleted folder still on disk is not recorded again      | departure: Electron kept no tombstone       |
-//! | a record in another case or Unicode form names the folder | departure: Electron compared exact paths    |
-//! | an unfinished folder move holds the backfill              | the move's target record stays free         |
-
-#[allow(unused_imports)]
-use crate::device_key;
-#[allow(unused_imports)]
-use crate::vault_env;
+//! | Test                                                        | Rule                                         |
+//! | ----------------------------------------------------------- | -------------------------------------------- |
+//! | an open records and queues the folders that have none       | `backfillFolderConfigs`, the file's icon     |
+//! | a second open writes nothing but the folder made between   | idempotent: a recorded folder keeps its clock |
+//! | a deleted folder still on disk is not recorded again        | departure: Electron kept no tombstone        |
+//! | a folder deleted in another case is not recorded again      | the core's folded tombstone lookup           |
+//! | a record in another case or form names a folder it resolves | the found-folder rule of the watcher         |
+//! | an unfinished folder move holds the backfill                | the move's target record stays free          |
 
 use std::fs;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use memry_core::seams::secure_store::SecureStore;
-use memry_desktop::notes::folders::record_found_folders;
-use memry_desktop::notes::identity::NotesIdentity;
-use vault_env::{Env, env, indexed};
+use memry_desktop::notes::identity::{NotesIdentity, record_unrecorded_folders};
+
+use crate::vault_env::{Env, env, indexed};
 
 /// A timeout guard for the background hook, not a timing claim.
 const WAIT: Duration = Duration::from_secs(60);
@@ -39,6 +37,17 @@ fn opened() -> (Env, Arc<dyn SecureStore>) {
     (e, kept.expect("the store"))
 }
 
+/// Closes the vault, makes `made` while no watcher runs, and opens it again.
+fn reopened(mut e: Env, made: &[&str]) -> Env {
+    e.close();
+    for folder in made {
+        fs::create_dir_all(e.vault.join(folder)).unwrap();
+    }
+    let mut e = e.restart(|store| Some(NotesIdentity::new(store)));
+    e.open();
+    e
+}
+
 /// `Empty/Nested` holds nothing; `Empty` has a settings file with an icon; `attachments` and
 /// `.hidden` are folders the tree hides.
 fn seed(e: &Env) {
@@ -52,8 +61,11 @@ fn seed(e: &Env) {
     fs::create_dir_all(e.vault.join(".hidden")).unwrap();
 }
 
-/// Every live record as `(path, icon, clock, modified_at)`.
-fn records(e: &Env) -> Vec<(String, Option<String>, Option<String>, Option<i64>)> {
+/// A live record as `(path, icon, clock, modified_at)`.
+type Record = (String, Option<String>, Option<String>, Option<i64>);
+
+/// Every live record.
+fn records(e: &Env) -> Vec<Record> {
     e.core()
         .db_handle()
         .call_blocking(|conn| {
@@ -105,7 +117,9 @@ fn until_recorded(e: &Env, path: &str) {
 }
 
 fn names(list: &[&str]) -> Vec<String> {
-    list.iter().map(|s| (*s).to_owned()).collect()
+    let mut names: Vec<String> = list.iter().map(|s| (*s).to_owned()).collect();
+    names.sort();
+    names
 }
 
 #[test]
@@ -125,9 +139,7 @@ fn a_second_open_writes_nothing_but_the_folder_made_between() {
     let (e, _) = opened();
     until_recorded(&e, "Empty/Nested");
     let (before, queued_before) = (records(&e), queued(&e));
-    fs::create_dir_all(e.vault.join("Later")).unwrap();
-    let mut e = e.restart(|store| Some(NotesIdentity::new(store)));
-    e.open();
+    let e = reopened(e, &["Later"]);
     until_recorded(&e, "Later");
     let after = records(&e);
     assert_eq!(
@@ -140,6 +152,8 @@ fn a_second_open_writes_nothing_but_the_folder_made_between() {
     assert_eq!(later.len(), 1, "{later:?}");
 }
 
+/// Accepted by Kaan on 3 Dec: an empty folder at a path whose delete this device holds gets no
+/// record, so the delete is not undone and pushed back.
 #[test]
 fn a_deleted_folder_still_on_disk_is_not_recorded_again() {
     let (e, store) = opened();
@@ -147,31 +161,51 @@ fn a_deleted_folder_still_on_disk_is_not_recorded_again() {
     let writer = e.core().notes_writer(store).unwrap();
     writer.delete_folder("Empty/Nested".to_owned()).unwrap();
     assert!(e.vault.join("Empty/Nested").is_dir());
-    fs::create_dir_all(e.vault.join("Later")).unwrap();
-    let mut e = e.restart(|store| Some(NotesIdentity::new(store)));
-    e.open();
+    let e = reopened(e, &["Later"]);
     until_recorded(&e, "Later");
     assert_eq!(paths(&e), names(&["Empty", "Later"]));
 }
 
+/// `Work` was deleted (here, or pulled); the disk holds `work`. The delete names the folder in
+/// any case, as the watcher's found-folder check holds it.
 #[test]
-fn a_record_in_another_case_or_unicode_form_names_the_folder() {
+fn a_folder_deleted_in_another_case_is_not_recorded_again() {
+    let (e, store) = opened();
+    until_recorded(&e, "Empty/Nested");
+    let writer = e.core().notes_writer(store).unwrap();
+    writer.create_folder("Work".to_owned(), None).unwrap();
+    writer.delete_folder("Work".to_owned()).unwrap();
+    let e = reopened(e, &["work", "zz"]);
+    until_recorded(&e, "zz");
+    assert_eq!(paths(&e), names(&["Empty", "Empty/Nested", "zz"]));
+}
+
+/// Records `work` and `Café` (NFC); the disk holds `Work` and `Café` (NFD). A volume that folds
+/// names holds one folder for each, which its record names; a volume that does not holds two,
+/// and the folder on disk gets its own record.
+#[test]
+fn a_record_in_another_case_or_form_names_a_folder_it_resolves() {
     let (e, store) = opened();
     until_recorded(&e, "Empty/Nested");
     let writer = e.core().notes_writer(store).unwrap();
     writer.create_folder("work".to_owned(), None).unwrap();
     writer.create_folder("Caf\u{e9}".to_owned(), None).unwrap();
-    fs::create_dir_all(e.vault.join("Work")).unwrap();
-    fs::create_dir_all(e.vault.join("Cafe\u{301}")).unwrap();
-    fs::create_dir_all(e.vault.join("Later")).unwrap();
-    let mut e = e.restart(|store| Some(NotesIdentity::new(store)));
-    e.open();
-    until_recorded(&e, "Later");
-    let mut found = paths(&e);
-    found.sort();
-    let mut expected = names(&["Caf\u{e9}", "Empty", "Empty/Nested", "Later", "work"]);
-    expected.sort();
-    assert_eq!(found, expected);
+    let e = reopened(e, &["Work", "Cafe\u{301}", "zz"]);
+    let folds_case = e.vault.join("work").is_dir();
+    let folds_form = e.vault.join("Caf\u{e9}").is_dir();
+    until_recorded(&e, "zz");
+    let mut expected = vec!["Caf\u{e9}", "Empty", "Empty/Nested", "work", "zz"];
+    if !folds_case {
+        expected.push("Work");
+    }
+    if !folds_form {
+        expected.push("Cafe\u{301}");
+    }
+    assert_eq!(
+        paths(&e),
+        names(&expected),
+        "folds case: {folds_case}, folds form: {folds_form}"
+    );
 }
 
 #[test]
@@ -182,6 +216,7 @@ fn an_unfinished_folder_move_holds_the_backfill() {
     writer.begin_folder_move("Empty", "Moved", &[]).unwrap();
     fs::create_dir_all(e.vault.join("Moved")).unwrap();
     let open = e.session.current().unwrap();
-    assert_eq!(record_found_folders(&open, &writer, &|| false).unwrap(), 0);
+    let written = record_unrecorded_folders(&open, &e.tier.rows(), &writer, &|| false).unwrap();
+    assert_eq!(written, 0);
     assert_eq!(paths(&e), names(&["Empty", "Empty/Nested"]));
 }

@@ -1,6 +1,9 @@
 //! The records of folders made or removed outside the app while the vault is open
 //! (`handleDirAdd`, `handleDirUnlink` of `vault/watcher.ts:958-1008`; `syncFolderConfigDiscovered`
-//! and `syncFolderConfigDelete` of `notes/folder-config-effects.ts:38-43,125-138`). Sync ships
+//! and `syncFolderConfigDelete` of `notes/folder-config-effects.ts:38-43,125-138`), and of the
+//! folders each open finds with none ([`record_unrecorded_folders`], `backfillFolderConfigs`
+//! of `folder-config-effects.ts:146-168`): made in a file manager while the app was closed,
+//! copied in with the vault, or made by a build before records existed. Sync ships
 //! rows, not directories: without a record an empty folder made in a file manager reaches no
 //! other device, and a record left behind by a folder removed there makes the folder again on
 //! every device that applies it (#2850).
@@ -25,13 +28,21 @@
 use std::collections::HashMap;
 use std::fs;
 use std::path::Path;
+use std::sync::Arc;
 
+use memry_core::api::errors::StorageError;
+use memry_core::api::notes_write::NotesWriter;
+use memry_core::api::vault::Vault;
 use memry_core::domain::folders::valid_path;
 
 use super::{NotesIdentity, SCOPE};
-use crate::notes::folders::tree_filter;
+use crate::notes::error::NotesError;
+use crate::notes::folders::{directories, tree_filter};
+use crate::session::{OpenVault, Session};
 use crate::vault::app_move::on_disk;
 use crate::vault::consumer::identity::{IdentityCtx, IdentityError};
+use crate::vault::consumer::rows::RowOwner;
+use crate::vault::device::Device;
 use crate::vault::folder_file;
 use crate::vault::path_key::folded_key;
 use crate::vault::watch::gone::is_gone_from_disk;
@@ -53,7 +64,7 @@ impl NotesIdentity {
         if !listed(&shown, path) {
             return Ok(());
         }
-        let recorded = Recorded::read(ctx)?;
+        let recorded = Recorded::read(ctx.root, ctx.vault)?;
         if recorded.names(path) {
             return Ok(());
         }
@@ -151,6 +162,105 @@ impl NotesIdentity {
     }
 }
 
+/// `backfillFolderConfigs`: each folder the tree lists that no record names gets one, with the
+/// icon of its `.folder.md`, by the found-folder rules above: a folder deleted in any form, here
+/// or pulled, gets none (Electron kept no tombstone and wrote it again), nor does a name no record
+/// can hold, nor any folder while an app folder move is unfinished. The disk is listed first; the
+/// records are read again and written under the rows' lane, where an app folder move or delete is
+/// over or not begun, so a folder it took away meanwhile gets no record. A second run writes
+/// nothing. Returns how many it wrote; `stopped` ends it between folders.
+pub fn record_unrecorded_folders(
+    open: &OpenVault,
+    rows: &RowOwner,
+    writer: &NotesWriter,
+    stopped: &dyn Fn() -> bool,
+) -> Result<usize, NotesError> {
+    let root = open.path.as_path();
+    let shown = tree_filter(root);
+    let folders: Vec<String> = (directories(root)?.into_iter())
+        .filter(|folder| listed(&shown, folder))
+        .collect();
+    let recorded = Recorded::read(root, &open.vault)?;
+    if folders.iter().all(|folder| recorded.names(folder)) {
+        return Ok(0);
+    }
+    let session = rows.session_for(&open.vault)?;
+    let _lane = rows.lane_owed(session, "the folder records' backfill", stopped)?;
+    if !writer.pending_folder_moves()?.is_empty() {
+        tracing::info!(
+            scope = SCOPE,
+            "the folder records' backfill waits for an unfinished folder move"
+        );
+        return Ok(0);
+    }
+    let recorded = Recorded::read(root, &open.vault)?;
+    let mut written = 0;
+    for folder in folders {
+        if stopped() {
+            break;
+        }
+        let on_disk = fs::symlink_metadata(on_disk(root, &folder)).is_ok_and(|meta| meta.is_dir());
+        if recorded.names(&folder) || !on_disk {
+            continue;
+        }
+        if valid_path(&folder).is_err() {
+            tracing::warn!(
+                scope = SCOPE,
+                "a folder name no record can hold stays on this device"
+            );
+            continue;
+        }
+        let icon = file_icon(root, &folder);
+        // One folder the core refuses leaves the others their records; the next open tries it
+        // again.
+        match writer.record_found_folder(&folder, icon.as_deref()) {
+            Ok(true) => written += 1,
+            Ok(false) => tracing::info!(
+                scope = SCOPE,
+                "a folder on disk whose record was deleted gets no record"
+            ),
+            Err(error) => tracing::warn!(
+                scope = SCOPE,
+                "a folder on disk got no record, tried again at the next open: {error}"
+            ),
+        }
+    }
+    Ok(written)
+}
+
+/// Runs [`record_unrecorded_folders`] in the background of every open, as `device` writes. A
+/// close meanwhile leaves the rest to the next open.
+pub(crate) fn record_unrecorded_folders_at_open(
+    session: &Session,
+    device: Device,
+    rows: Arc<RowOwner>,
+) {
+    session.on_background(
+        "folder-record-backfill",
+        Arc::new(move |open, cancel| {
+            let stopped = || cancel.is_cancelled();
+            if stopped() {
+                return Ok(());
+            }
+            let writer = (device.notes_writer(&open.vault))
+                .map_err(|error| format!("the folder records' backfill has no writer: {error}"))?;
+            match record_unrecorded_folders(open, &rows, &writer, &stopped) {
+                Ok(0) | Err(NotesError::Closed) => Ok(()),
+                Err(_) if stopped() => Ok(()),
+                Ok(written) => {
+                    tracing::info!(
+                        scope = SCOPE,
+                        written,
+                        "recorded folders that had no record"
+                    );
+                    Ok(())
+                }
+                Err(error) => Err(format!("the folder records' backfill failed: {error}")),
+            }
+        }),
+    );
+}
+
 /// The live folder records by folded key.
 struct Recorded<'a> {
     root: &'a Path,
@@ -158,18 +268,15 @@ struct Recorded<'a> {
 }
 
 impl<'a> Recorded<'a> {
-    fn read(ctx: &IdentityCtx<'a>) -> Result<Self, IdentityError> {
+    fn read(root: &'a Path, vault: &Vault) -> Result<Self, StorageError> {
         let mut by_key: HashMap<String, Vec<String>> = HashMap::new();
-        for folder in ctx.vault.notes().folders()? {
+        for folder in vault.notes().folders()? {
             by_key
                 .entry(folded_key(&folder.path))
                 .or_default()
                 .push(folder.path);
         }
-        Ok(Self {
-            root: ctx.root,
-            by_key,
-        })
+        Ok(Self { root, by_key })
     }
 
     /// Whether a record names `folder`: one at its path, or one in another form whose spelling
