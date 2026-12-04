@@ -169,8 +169,8 @@ impl EchoGuard {
 
     /// The app writes bytes hashed `hash` to `path` with `write`: recorded before it as
     /// [`Self::will_write`] does; landed once it succeeded, which supersedes the writes
-    /// recorded at `path` before it; cancelled when it failed and wrote nothing
-    /// ([`Self::cancel_write`]). The lock is not held across `write`.
+    /// recorded at `path` before it; ended when it failed and wrote nothing, leaving a write
+    /// another writer recorded at `path` meanwhile. The lock is not held across `write`.
     pub fn writing<T, E>(
         &self,
         path: &str,
@@ -181,9 +181,24 @@ impl EchoGuard {
         let written = write();
         match &written {
             Ok(_) => self.landed(path, hash),
-            Err(_) => self.cancel_write(path),
+            Err(_) => self.failed(path, hash),
         }
         written
+    }
+
+    /// The write of `hash` at `path` told by [`Self::writing`] did not happen: its record
+    /// goes, by hash, since the back record may be another writer's told during it.
+    fn failed(&self, path: &str, hash: &str) {
+        let mut state = self.lock();
+        let Some(Expected::Writes(writes)) = state.by_path.get_mut(path) else {
+            return;
+        };
+        if let Some(at) = (writes.iter()).rposition(|w| w.hash == hash && w.landed.is_none()) {
+            writes.remove(at);
+        }
+        if writes.is_empty() {
+            state.forget(path);
+        }
     }
 
     /// The write of `hash` at `path` is in the file. A record the watcher ended meanwhile comes
