@@ -123,11 +123,16 @@ impl Default for ReadwiseClient {
 impl ReadwiseClient {
     /// readwise.io over the shared HTTP client.
     pub fn new() -> Self {
-        let origin = Url::parse(READWISE_ORIGIN).expect("READWISE_ORIGIN is a URL");
+        Self::at_origin(Url::parse(READWISE_ORIGIN).expect("READWISE_ORIGIN is a URL"))
+    }
+
+    /// Another origin over the shared HTTP client: the e2e fake server of
+    /// `MEMRY_TEST_READWISE_ORIGIN`, which only an e2e build reads.
+    pub fn at_origin(origin: Url) -> Self {
         Self::with_origin(http::client(), origin)
     }
 
-    /// Another origin: the e2e fake server and the tests. The token goes only to `origin`.
+    /// Another origin and HTTP client: the tests. The token goes only to `origin`.
     pub fn with_origin(http: reqwest::Client, origin: Url) -> Self {
         Self {
             http,

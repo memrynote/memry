@@ -115,21 +115,113 @@ fn preferences_and_quit_live_in_the_app_menu_on_macos_and_in_file_elsewhere() {
     };
     assert!(find(file, "nav.settings").is_none());
 
-    for (platform, quit) in [(Platform::Windows, "Exit"), (Platform::Linux, "Quit")] {
+    // Electron's quit role holds Ctrl+Q on Linux only.
+    for (platform, quit) in [
+        (Platform::Windows, "Exit"),
+        (Platform::Linux, "Quit\tCtrl+Q"),
+    ] {
         let menu = build(platform, &none);
         let MenuNode::Submenu { items: file, .. } = &menu[0] else {
             panic!()
         };
         assert!(find(file, "nav.settings").is_some());
         let last = file.last().unwrap();
+        assert_eq!(last, find(file, "app.quit").unwrap());
         assert!(matches!(
             last,
-            MenuNode::Predefined {
-                role: Role::Quit,
+            MenuNode::Action {
+                action: Action::Quit,
                 ..
             }
         ));
         assert_eq!(label(last), quit);
+    }
+}
+
+fn roles(nodes: &[MenuNode]) -> BTreeSet<String> {
+    let mut found = BTreeSet::new();
+    for node in nodes {
+        match node {
+            MenuNode::Predefined { role, .. } => {
+                found.insert(format!("{role:?}"));
+            }
+            MenuNode::Submenu { items, .. } => found.extend(roles(items)),
+            _ => {}
+        }
+    }
+    found
+}
+
+#[test]
+fn the_shell_runs_the_roles_muda_cannot_run_on_each_os() {
+    let none = BTreeMap::new();
+    let set = |names: &[&str]| -> BTreeSet<String> {
+        names.iter().map(|name| (*name).to_owned()).collect()
+    };
+    assert_eq!(
+        roles(&build(Platform::Mac, &none)),
+        set(&[
+            "About",
+            "BringAllToFront",
+            "Copy",
+            "Cut",
+            "Fullscreen",
+            "Hide",
+            "HideOthers",
+            "Minimize",
+            "Paste",
+            "Quit",
+            "SelectAll",
+            "Services",
+            "ShowAll",
+        ])
+    );
+    // Windows: muda's Quit posts WM_QUIT (no quit sequence) and its Fullscreen does nothing.
+    assert_eq!(
+        roles(&build(Platform::Windows, &none)),
+        set(&[
+            "CloseWindow",
+            "Copy",
+            "Cut",
+            "Minimize",
+            "Paste",
+            "SelectAll"
+        ])
+    );
+    // GTK: muda runs About only (its edit roles need libxdo).
+    assert_eq!(roles(&build(Platform::Linux, &none)), set(&["About"]));
+
+    let windows = build(Platform::Windows, &none);
+    let linux = build(Platform::Linux, &none);
+    for menu in [&windows, &linux] {
+        assert!(matches!(
+            find(menu, "view.toggleFullscreen"),
+            Some(MenuNode::Action { action: Action::ToggleFullscreen, label, .. })
+                if label == "Toggle Full Screen\tF11"
+        ));
+    }
+    for (id, action, shown) in [
+        ("window.minimize", Action::Minimize, "Minimize\tCtrl+M"),
+        ("window.close", Action::CloseWindow, "Close"),
+        ("edit.cut", Action::Edit(EditCommand::Cut), "Cut\tCtrl+X"),
+        ("edit.copy", Action::Edit(EditCommand::Copy), "Copy\tCtrl+C"),
+        (
+            "edit.paste",
+            Action::Edit(EditCommand::Paste),
+            "Paste\tCtrl+V",
+        ),
+        (
+            "edit.selectAll",
+            Action::Edit(EditCommand::SelectAll),
+            "Select All\tCtrl+A",
+        ),
+    ] {
+        let node = find(&linux, id).unwrap_or_else(|| panic!("{id}"));
+        assert!(
+            matches!(node, MenuNode::Action { action: a, accelerator: None, .. } if *a == action),
+            "{id}"
+        );
+        assert_eq!(label(node), shown, "{id}");
     }
 }
 

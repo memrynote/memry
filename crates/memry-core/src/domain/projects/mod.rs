@@ -356,6 +356,9 @@ pub fn apply_remote(
         &NESTED_ARRAYS,
         task_merge::Carry::Remote,
         now_ms,
+        // No clock device: a project's queued delete is not kept over a lost
+        // row (`task_merge::keep_queued_delete`).
+        None,
     )
 }
 

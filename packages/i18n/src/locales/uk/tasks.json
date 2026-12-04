@@ -92,7 +92,14 @@
     },
     "groups": {
       "vaultRoot": "Корінь сховища",
-      "noNote": "Без нотатки"
+      "noNote": "Без нотатки",
+      "thisWeek": "Цього тижня",
+      "later": "Пізніше",
+      "noDueDate": "Без терміну",
+      "noProject": "Без проєкту",
+      "yesterday": "Учора",
+      "earlier": "Раніше",
+      "uncategorized": "Без категорії"
     },
     "dueDate": {
       "any": "Будь-який термін",
@@ -291,7 +298,8 @@
         "title": "Нічого не заплановано",
         "subtitle": "Перетягніть завдання сюди, щоб перепланувати"
       }
-    }
+    },
+    "columnRegion": "Стовпець {title}, {count, plural, one {# завдання} few {# завдання} many {# завдань} other {# завдання}}"
   },
   "toasts": {
     "projectUpdated": "Проєкт оновлено",
@@ -452,7 +460,10 @@
       "removeDate": "Прибрати дату",
       "clearTime": "Очистити час",
       "addTime": "Додати час",
-      "time": "Час"
+      "time": "Час",
+      "today": "Сьогодні",
+      "tomorrow": "Завтра",
+      "nextWeek": "Наступного тижня"
     },
     "componentsTasksDeleteProjectDialog": {
       "delete": "Видалити \"",

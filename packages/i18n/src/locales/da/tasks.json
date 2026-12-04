@@ -92,7 +92,14 @@
     },
     "groups": {
       "vaultRoot": "Boksens rodmappe",
-      "noNote": "Ingen note"
+      "noNote": "Ingen note",
+      "thisWeek": "Denne uge",
+      "later": "Senere",
+      "noDueDate": "Ingen forfaldsdato",
+      "noProject": "Intet projekt",
+      "yesterday": "I går",
+      "earlier": "Tidligere",
+      "uncategorized": "Ukategoriseret"
     },
     "dueDate": {
       "any": "Enhver forfaldsdato",
@@ -291,7 +298,8 @@
         "title": "Intet planlagt",
         "subtitle": "Træk opgaver hertil for at omplanlægge dem"
       }
-    }
+    },
+    "columnRegion": "Kolonnen {title}, {count, plural, one {# opgave} other {# opgaver}}"
   },
   "toasts": {
     "projectUpdated": "Projekt opdateret",
@@ -452,7 +460,10 @@
       "removeDate": "Fjern dato",
       "clearTime": "Ryd klokkeslæt",
       "addTime": "Tilføj klokkeslæt",
-      "time": "Klokkeslæt"
+      "time": "Klokkeslæt",
+      "today": "I dag",
+      "tomorrow": "I morgen",
+      "nextWeek": "Næste uge"
     },
     "componentsTasksDeleteProjectDialog": {
       "delete": "Vil du slette \"",

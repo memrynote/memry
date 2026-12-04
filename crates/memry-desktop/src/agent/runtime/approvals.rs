@@ -3,6 +3,8 @@
 //! by tool call id; the single exit is [`Approvals::settle`], which drops the entry and resolves.
 
 use std::collections::HashMap;
+use std::collections::hash_map;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard};
 use std::time::Duration;
 
@@ -78,6 +80,8 @@ pub(super) enum Outcome {
 }
 
 struct Entry {
+    /// Which wait owns the entry: a waiter removes only its own, never a later wait on its id.
+    ticket: u64,
     approval: PendingApproval,
     settle: oneshot::Sender<Outcome>,
 }
@@ -85,6 +89,7 @@ struct Entry {
 #[derive(Default)]
 pub(super) struct Approvals {
     pending: Mutex<HashMap<String, Entry>>,
+    next_ticket: AtomicU64,
 }
 
 impl Approvals {
@@ -94,28 +99,49 @@ impl Approvals {
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
+    /// Removes the entry of `id` only while the wait holding `ticket` owns it.
+    fn take_own(&self, id: &str, ticket: u64) -> Option<Entry> {
+        let mut pending = self.pending();
+        if pending.get(id)?.ticket != ticket {
+            return None;
+        }
+        pending.remove(id)
+    }
+
     /// Shows `approval` and waits for its outcome. A request dropped while waiting (its HTTP
-    /// call ended, the server stopped) takes its entry and its card with it.
+    /// call ended, the server stopped) takes its entry and its card with it. A second wait on an
+    /// id that is still waiting is denied and leaves the first wait and its card alone.
     pub(super) async fn wait(&self, approval: PendingApproval, host: &dyn GateHost) -> Outcome {
         let id = approval.tool_call_id.clone();
+        let ticket = self.next_ticket.fetch_add(1, Ordering::Relaxed);
         let (settle, mut outcome) = oneshot::channel();
-        self.pending().insert(
-            id.clone(),
-            Entry {
-                approval: approval.clone(),
-                settle,
-            },
-        );
+        match self.pending().entry(id.clone()) {
+            hash_map::Entry::Occupied(_) => {
+                tracing::warn!(
+                    scope = "AgentRuntime",
+                    "approval {id} is already waiting; the duplicate request is denied"
+                );
+                return Outcome::Decided(ApproveToolDecision::Deny);
+            }
+            hash_map::Entry::Vacant(slot) => {
+                slot.insert(Entry {
+                    ticket,
+                    approval: approval.clone(),
+                    settle,
+                });
+            }
+        }
         let _abandoned = Abandoned {
             approvals: self,
             id: &id,
+            ticket,
             host,
         };
         host.approval_requested(&approval);
         if let Ok(settled) = tokio::time::timeout(APPROVAL_TIMEOUT, &mut outcome).await {
             return settled.unwrap_or(Outcome::Decided(ApproveToolDecision::Deny));
         }
-        let expired = self.pending().remove(&id);
+        let expired = self.take_own(&id, ticket);
         match expired {
             Some(entry) => {
                 tracing::warn!(
@@ -171,12 +197,13 @@ impl Approvals {
 struct Abandoned<'a> {
     approvals: &'a Approvals,
     id: &'a str,
+    ticket: u64,
     host: &'a dyn GateHost,
 }
 
 impl Drop for Abandoned<'_> {
     fn drop(&mut self) {
-        let entry = self.approvals.pending().remove(self.id);
+        let entry = self.approvals.take_own(self.id, self.ticket);
         if let Some(entry) = entry {
             self.host.approval_failed(
                 &entry.approval,
@@ -185,5 +212,105 @@ impl Drop for Abandoned<'_> {
             );
             self.host.approval_decided(ApprovalLabel::Abandoned);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::pin::pin;
+
+    use futures_util::FutureExt;
+
+    use super::super::gate::ToolApprovalMode;
+    use super::*;
+
+    #[derive(Default)]
+    struct Host {
+        requested: Mutex<Vec<String>>,
+        failed: Mutex<Vec<(String, String)>>,
+    }
+
+    impl GateHost for Host {
+        fn conversation_trust_list(&self, _: &str) -> Option<Vec<String>> {
+            Some(Vec::new())
+        }
+        fn add_to_trust_list(&self, _: &str, _: &str) -> Result<(), String> {
+            Ok(())
+        }
+        fn vault_trust_list(&self) -> Vec<String> {
+            Vec::new()
+        }
+        fn grant_vault_tool(&self, _: &str) -> Result<(), String> {
+            Ok(())
+        }
+        fn approval_mode(&self) -> ToolApprovalMode {
+            ToolApprovalMode::Ask
+        }
+        fn approval_requested(&self, approval: &PendingApproval) {
+            self.requested
+                .lock()
+                .unwrap()
+                .push(approval.tool_call_id.clone());
+        }
+        fn approval_failed(&self, approval: &PendingApproval, code: &str, _: &str) {
+            self.failed
+                .lock()
+                .unwrap()
+                .push((approval.tool_call_id.clone(), code.to_owned()));
+        }
+        fn approval_decided(&self, _: ApprovalLabel) {}
+    }
+
+    fn approval(tool_call_id: &str) -> PendingApproval {
+        PendingApproval {
+            conversation_id: "conversation".to_owned(),
+            tool_call_id: tool_call_id.to_owned(),
+            name: "vault_write_note".to_owned(),
+            args: Value::Null,
+            requires_diff: false,
+            preview_kind: PreviewKind::Fields,
+            review_target: None,
+        }
+    }
+
+    const ALLOW: Outcome = Outcome::Decided(ApproveToolDecision::Allow);
+
+    #[tokio::test]
+    async fn a_second_wait_on_a_live_id_does_not_clear_the_first() {
+        let approvals = Approvals::default();
+        let host = Host::default();
+        let mut first = pin!(approvals.wait(approval("call"), &host));
+        assert_eq!(first.as_mut().now_or_never(), None);
+
+        let second = approvals.wait(approval("call"), &host).now_or_never();
+
+        assert_eq!(
+            second,
+            Some(Outcome::Decided(ApproveToolDecision::Deny)),
+            "the duplicate is refused at once"
+        );
+        assert_eq!(*host.requested.lock().unwrap(), ["call"]);
+        assert!(host.failed.lock().unwrap().is_empty(), "no card cleared");
+        assert_eq!(approvals.settle("call", ALLOW), Some(approval("call")));
+        assert_eq!(first.await, ALLOW, "the first wait gets the user's answer");
+        assert!(host.failed.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_settled_wait_leaves_a_new_wait_on_its_id_alone() {
+        let approvals = Approvals::default();
+        let host = Host::default();
+        let mut first = pin!(approvals.wait(approval("call"), &host));
+        assert_eq!(first.as_mut().now_or_never(), None);
+        approvals.settle("call", ALLOW);
+        let mut second = pin!(approvals.wait(approval("call"), &host));
+        assert_eq!(second.as_mut().now_or_never(), None);
+
+        assert_eq!(first.await, ALLOW);
+
+        assert_eq!(approvals.get("call"), Some(approval("call")));
+        assert!(host.failed.lock().unwrap().is_empty(), "no card cleared");
+        approvals.settle("call", ALLOW);
+        assert_eq!(second.await, ALLOW);
     }
 }

@@ -6,7 +6,7 @@ import { useNoteFoldersQuery, useNoteTagsQuery } from './use-notes-query'
 import { useNoteMetadataEvents } from './use-note-metadata-events'
 
 const mocks = vi.hoisted(() => ({
-  handlers: {} as Record<string, Array<() => void>>,
+  handlers: {} as Record<string, Array<(event?: { source: string }) => void>>,
   getAllWithCounts: vi.fn(),
   getFolders: vi.fn(),
   listCategories: vi.fn()
@@ -17,7 +17,7 @@ const mocks = vi.hoisted(() => ({
  * is after the first read of a list the page opened with (a read in flight absorbs an invalidation).
  */
 function subscription(name: string) {
-  return (callback: () => void, onListening?: () => void) => {
+  return (callback: (event?: { source: string }) => void, onListening?: () => void) => {
     ;(mocks.handlers[name] ??= []).push(callback)
     setTimeout(() => onListening?.(), 5)
     return vi.fn()
@@ -137,5 +137,51 @@ describe('useNoteMetadataEvents', () => {
     await act(async () => answerFirst(['stale']))
 
     await waitFor(() => expect(result.current.folders).toEqual(['fresh']))
+  })
+
+  it('a first-sync stream of created notes reads the folders by cost, not once per note', async () => {
+    vi.useFakeTimers()
+    try {
+      // notes_get_folders walks every vault directory, so it costs like a list call.
+      const FOLDERS_MS = 400
+      let latest = 'Work'
+      mocks.getFolders.mockImplementation(() => {
+        const name = latest
+        return new Promise((resolve) => setTimeout(() => resolve([{ path: name }]), FOLDERS_MS))
+      })
+      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+      const wrapper = ({ children }: { children: ReactNode }): React.JSX.Element => (
+        <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+      )
+      const folders = renderHook(() => useNoteFoldersQuery(), { wrapper })
+      renderHook(() => useNoteMetadataEvents(), { wrapper })
+      await vi.advanceTimersByTimeAsync(5_000)
+      const initialCalls = mocks.getFolders.mock.calls.length
+
+      const CREATES = 1000
+      const GAP_MS = 25
+      for (let i = 0; i < CREATES; i++) {
+        latest = `Folder ${i}`
+        for (const handler of mocks.handlers.created) handler({ source: 'sync' })
+        await vi.advanceTimersByTimeAsync(GAP_MS)
+      }
+      await vi.advanceTimersByTimeAsync(60_000)
+
+      const rest = Math.min(2500, FOLDERS_MS * 10)
+      const maxRounds = Math.ceil((CREATES * GAP_MS) / (FOLDERS_MS + rest)) + 2
+      expect(mocks.getFolders.mock.calls.length - initialCalls).toBeLessThanOrEqual(maxRounds)
+      expect(folders.result.current.folders[0]).toEqual({ path: `Folder ${CREATES - 1}` })
+
+      // A folder the user configures shows at once.
+      const before = mocks.getFolders.mock.calls.length
+      latest = 'Configured'
+      for (const handler of mocks.handlers.folderConfig) handler()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(mocks.getFolders).toHaveBeenCalledTimes(before + 1)
+      await vi.advanceTimersByTimeAsync(FOLDERS_MS + 10)
+      expect(folders.result.current.folders[0]).toEqual({ path: 'Configured' })
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

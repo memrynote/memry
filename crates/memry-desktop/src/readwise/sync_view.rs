@@ -4,8 +4,9 @@
 //!
 //! No supervisor running reads by the account. Signed out is Electron's sign-out verdict
 //! (`markSyncIneligible`, `session-teardown.ts:59`): decided, this install does not sync, and
-//! Readwise pulls with no claim. Signed in, the supervisor is not attached yet: no verdict, so
-//! a run waits.
+//! Readwise pulls with no claim. The open sandbox never gets one: Electron marks it
+//! sync-ineligible (`vault/index.ts:945`), the same verdict. Otherwise, signed in, the supervisor
+//! is not attached yet: no verdict, so a run waits.
 
 use std::sync::Arc;
 
@@ -61,7 +62,7 @@ impl SyncView for SessionSyncView {
     fn env(&self) -> PullEnv {
         let Some(sync) = self.supervisor() else {
             return PullEnv {
-                decided: !(self.signed_in)(),
+                decided: !(self.signed_in)() || self.session.sync_ineligible(),
                 device_id: (self.device_id)(),
                 ..PullEnv::default()
             };

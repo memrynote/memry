@@ -92,7 +92,14 @@
     },
     "groups": {
       "vaultRoot": "保管庫のルート",
-      "noNote": "ノートなし"
+      "noNote": "ノートなし",
+      "thisWeek": "今週",
+      "later": "後で",
+      "noDueDate": "期限なし",
+      "noProject": "プロジェクトなし",
+      "yesterday": "昨日",
+      "earlier": "それ以前",
+      "uncategorized": "未分類"
     },
     "dueDate": {
       "any": "すべての期限",
@@ -291,7 +298,8 @@
         "title": "日付が設定されたタスクはありません",
         "subtitle": "タスクをここにドラッグすると日程を変更できます"
       }
-    }
+    },
+    "columnRegion": "{title} 列、{count, plural, other {# 件のタスク}}"
   },
   "toasts": {
     "projectUpdated": "プロジェクトを更新しました",
@@ -452,7 +460,10 @@
       "removeDate": "日付を削除",
       "clearTime": "時刻をクリア",
       "addTime": "時刻を追加",
-      "time": "時刻"
+      "time": "時刻",
+      "today": "今日",
+      "tomorrow": "明日",
+      "nextWeek": "来週"
     },
     "componentsTasksDeleteProjectDialog": {
       "delete": "削除 \"",

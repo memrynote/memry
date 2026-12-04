@@ -10,6 +10,7 @@
 import { useState } from 'react'
 import { describe, it, expect, vi, beforeAll } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import userEvent from '@testing-library/user-event'
 import { I18nextProvider } from 'react-i18next'
 import type { i18n as I18nInstance } from 'i18next'
@@ -25,7 +26,11 @@ beforeAll(async () => {
 })
 
 const renderWithI18n = (ui: React.ReactElement) =>
-  render(<I18nextProvider i18n={i18nEn}>{ui}</I18nextProvider>)
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <I18nextProvider i18n={i18nEn}>{ui}</I18nextProvider>
+    </QueryClientProvider>
+  )
 
 const defaultProps = {
   availableTags: [],
@@ -55,9 +60,11 @@ describe('GhostAffordanceRow - details menu', () => {
     await user.keyboard('{Escape}')
 
     rerender(
-      <I18nextProvider i18n={i18nEn}>
-        <GhostAffordanceRow {...defaultProps} hideAddTag />
-      </I18nextProvider>
+      <QueryClientProvider client={new QueryClient()}>
+        <I18nextProvider i18n={i18nEn}>
+          <GhostAffordanceRow {...defaultProps} hideAddTag />
+        </I18nextProvider>
+      </QueryClientProvider>
     )
     await openMenu(user)
     expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([

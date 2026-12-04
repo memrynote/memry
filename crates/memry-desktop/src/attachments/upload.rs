@@ -148,6 +148,19 @@ impl Uploads {
         Ok(id)
     }
 
+    /// Refuses a part of `len` bytes at `offset` that [`Self::write_chunk`] would refuse on its id,
+    /// offset or size, and ends the upload as that write would. A shell calls it on a body it has
+    /// only borrowed, so a refused part is never copied. The write checks again.
+    pub fn check_chunk(&self, id: &str, offset: u64, len: usize) -> Result<(), AttachmentError> {
+        let upload = self.find(id)?;
+        let upload = lock(&upload);
+        let checked = chunk_end(&upload, offset, len).map(drop);
+        if checked.is_err() {
+            self.end_with_nothing(id, upload);
+        }
+        checked
+    }
+
     /// Appends `bytes` at `offset`, which must be the count received so far. The part that
     /// completes the file moves it into the note's attachments folder and returns it. Any
     /// failure ends the upload with nothing.
@@ -185,21 +198,30 @@ impl Uploads {
         bytes: &[u8],
         before_recheck: &mut dyn FnMut(&Path),
     ) -> Result<Option<SavedAttachment>, AttachmentError> {
-        let upload = lock(&self.open)
-            .get(id)
-            .map(|entry| Arc::clone(&entry.upload))
-            .ok_or(AttachmentError::UploadGone)?;
+        let upload = self.find(id)?;
         let mut upload = lock(&upload);
         let outcome = match append(&mut upload, offset, bytes) {
             Ok(true) => commit(&mut upload, open, before_recheck).map(Some),
             other => other.map(|_| None),
         };
         if !matches!(outcome, Ok(None)) {
-            upload.discard();
-            drop(upload);
-            lock(&self.open).remove(id);
+            self.end_with_nothing(id, upload);
         }
         outcome
+    }
+
+    fn find(&self, id: &str) -> Result<Arc<Mutex<Upload>>, AttachmentError> {
+        lock(&self.open)
+            .get(id)
+            .map(|entry| Arc::clone(&entry.upload))
+            .ok_or(AttachmentError::UploadGone)
+    }
+
+    /// Deletes the part file of upload `id`, if it is still there, and drops the upload.
+    fn end_with_nothing(&self, id: &str, mut upload: MutexGuard<'_, Upload>) {
+        upload.discard();
+        drop(upload);
+        lock(&self.open).remove(id);
     }
 
     /// Cancels an upload. An id that is not in flight has ended already.
@@ -244,13 +266,21 @@ fn end(entry: Option<Entry>) {
     }
 }
 
+/// The count received after a part of `len` bytes at `offset`, or why the part is refused.
+fn chunk_end(upload: &Upload, offset: u64, len: usize) -> Result<u64, AttachmentError> {
+    if upload.file.is_none() {
+        return Err(AttachmentError::UploadGone);
+    }
+    offset
+        .checked_add(len as u64)
+        .filter(|end| offset == upload.written && len <= CHUNK_BYTES && *end <= upload.size)
+        .ok_or(AttachmentError::BadChunk)
+}
+
 /// Whether the upload is complete after `bytes` at `offset`.
 fn append(upload: &mut Upload, offset: u64, bytes: &[u8]) -> Result<bool, AttachmentError> {
+    let end = chunk_end(upload, offset, bytes.len())?;
     let file = upload.file.as_mut().ok_or(AttachmentError::UploadGone)?;
-    let end = offset
-        .checked_add(bytes.len() as u64)
-        .filter(|end| offset == upload.written && bytes.len() <= CHUNK_BYTES && *end <= upload.size)
-        .ok_or(AttachmentError::BadChunk)?;
     file.write_all(bytes)?;
     upload.written = end;
     Ok(end == upload.size)

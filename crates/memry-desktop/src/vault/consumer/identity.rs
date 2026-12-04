@@ -294,6 +294,23 @@ pub trait NoteIdentity: Send + Sync {
     ) -> Result<bool, IdentityError> {
         Ok(false)
     }
+
+    /// The watcher saw the folder at `path` ([`crate::vault::watch::VaultEvent::FolderFound`]):
+    /// it and the folders below it get a record when they have none (`handleDirAdd`). Called
+    /// with the rows' lane held, so an app move or delete of the folder is over or not begun.
+    /// An `Err` retries the fact, so an implementation is idempotent.
+    fn folder_found(&self, _ctx: &IdentityCtx<'_>, _path: &str) -> Result<(), IdentityError> {
+        Ok(())
+    }
+
+    /// The path `path`, no note's file, stayed gone
+    /// ([`crate::vault::watch::VaultEvent::FolderGone`]): the folder records at it and below it
+    /// are deleted, if it was a folder (`handleDirUnlink`). Called with the rows' lane held, after
+    /// the removals of the notes it held. An `Err` retries the fact, so an implementation is
+    /// idempotent.
+    fn folder_gone(&self, _ctx: &IdentityCtx<'_>, _path: &str) -> Result<(), IdentityError> {
+        Ok(())
+    }
 }
 
 /// The identity of a tier nothing set one on ([`super::VaultTier::set_identity`]): adopts
