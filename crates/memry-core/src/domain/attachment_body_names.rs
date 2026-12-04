@@ -74,7 +74,7 @@ pub(crate) fn body_attachment_names(
         }
     }
     let names = read_body_attachment_names(conn, note_id)?.map(Arc::new);
-    if conn.is_autocommit() && mark(conn)? == before {
+    if conn.is_autocommit() {
         let mut kept = KEPT.lock().unwrap_or_else(PoisonError::into_inner);
         kept.retain(|kept| kept.connection != connection);
         kept.push(Kept {

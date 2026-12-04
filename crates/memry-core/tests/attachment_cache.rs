@@ -824,6 +824,78 @@ fn another_connections_body_edit_is_seen_by_the_next_resolve() {
         .expect("the binding after the edit");
 }
 
+/// One renamed block bound through the prefix, its body read kept.
+fn renamed_and_bound(conn: &Connection) -> Result<(), memry_core::api::errors::StorageError> {
+    note_with_body(conn, "note-1", "![](attachments/note-1/abc123-new.pdf)\n")?;
+    attachments::put_manifest(conn, "att-1", "{}", 10, "abc123-old.pdf", "application/pdf")?;
+    attachment_refs::merge_note_references(conn, "note-1", Some(&["att-1".to_owned()]))?;
+    let resolved = attachments::resolve_for_block(conn, "note-1", RENAMED_URL)?;
+    assert_eq!(bound_id(resolved).as_deref(), Some("att-1"));
+    Ok(())
+}
+
+const RENAMED_URL: &str = "attachments/note-1/abc123-new.pdf";
+
+/// Puts the old name back in the body, so the renamed block no longer binds.
+fn old_name_back(conn: &Connection) -> Result<(), memry_core::api::errors::StorageError> {
+    body_write::append_markdown(
+        conn,
+        "note-1",
+        "![](attachments/note-1/abc123-old.pdf)\n",
+        DEVICE,
+        NOW,
+    )
+    .map(drop)
+    .map_err(|error| memry_core::api::errors::StorageError::Failed {
+        what: error.to_string(),
+    })
+}
+
+/// #6703: this connection's own body edit is a change too, though it moves no
+/// `data_version`.
+#[test]
+fn this_connections_body_edit_is_seen_by_the_next_resolve() {
+    let db = vault("renamed-own-writer");
+    db.call_blocking(|conn: &mut Connection| {
+        renamed_and_bound(conn)?;
+        old_name_back(conn)?;
+        let resolved = attachments::resolve_for_block(conn, "note-1", RENAMED_URL)?;
+        assert!(
+            matches!(resolved, attachments::BlockAttachment::Unknown),
+            "the old name is back in the body, got {resolved:?}"
+        );
+        Ok(())
+    })
+    .expect("the binding after the edit");
+}
+
+/// #6703: a read inside a transaction is not kept. A rollback undoes the edit
+/// it saw without moving the change count back, so a kept read would outlive
+/// the body it was read from.
+#[test]
+fn a_read_inside_a_rolled_back_transaction_is_not_kept() {
+    let db = vault("renamed-rollback");
+    db.call_blocking(|conn: &mut Connection| {
+        renamed_and_bound(conn)?;
+        conn.execute_batch("BEGIN").expect("begin");
+        old_name_back(conn)?;
+        let inside = attachments::resolve_for_block(conn, "note-1", RENAMED_URL)?;
+        assert!(
+            matches!(inside, attachments::BlockAttachment::Unknown),
+            "inside the transaction the old name is back, got {inside:?}"
+        );
+        conn.execute_batch("ROLLBACK").expect("rollback");
+        let after = attachments::resolve_for_block(conn, "note-1", RENAMED_URL)?;
+        assert_eq!(
+            bound_id(after).as_deref(),
+            Some("att-1"),
+            "the rollback restored the body the binding came from"
+        );
+        Ok(())
+    })
+    .expect("the binding after the rollback");
+}
+
 /// A caption names no file the resolver binds, so a caption spelling one
 /// row's name must not take that row out of the gone side and turn two
 /// candidates into one.
