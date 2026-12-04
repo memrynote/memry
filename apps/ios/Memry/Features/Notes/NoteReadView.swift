@@ -327,7 +327,7 @@ struct NoteReadView: View {
             .padding(.horizontal, Tokens.Space.screenInline)
             .padding(.vertical, Tokens.Space.screenBlock)
         }
-        .restoresScroll(scrollKey)
+        .restoresScroll(scrollKey, ready: model.phase != .loading, skip: model.route.heading != nil)
         .accessibilityIdentifier("note.read")
         .modifier(NotePageDrop(session: editorModel.session))
         .modifier(NoteHeadingScroll(heading: model.route.heading, blocks: model.blocks, jump: $outlineJump))
