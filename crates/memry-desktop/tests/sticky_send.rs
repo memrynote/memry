@@ -11,6 +11,7 @@
 //! | a kind turned off refuses and keeps the draft               | `assertKindEnabled`                 |
 //! | a task send lands in the inbox and remembers the kind       | `sendToTask`, `rememberStickyKind`  |
 //! | a task send with no inbox project is refused                | `PROJECT_MISSING_ERROR`             |
+//! | a task send keeps a body longer than `tasks:create` takes    | `sendToTask` calls `createTask`     |
 //! | an undo restores the draft and deletes the task             | `undoStickySend`                    |
 //! | an undo whose note is gone keeps no restored draft          | REVIEW-5092 7                       |
 //! | an undo whose draft cannot be saved keeps the note and token | Low n11.1, n11.2                    |
@@ -251,6 +252,21 @@ fn a_task_send_with_no_inbox_project_is_refused() {
     assert!(w.has_draft(&draft));
     let tasks = w.open.vault.tasks(w.store.clone()).unwrap();
     assert!(tasks.all().unwrap().is_empty());
+}
+
+#[test]
+fn a_task_send_keeps_a_body_longer_than_tasks_create_takes() {
+    let w = world();
+    let tasks = w.open.vault.tasks(w.store.clone()).unwrap();
+    tasks.ensure_inbox().unwrap();
+    // `TaskCreateSchema` caps a description at 10000 units; the sticky send has no such cap.
+    let body = "d".repeat(10_001);
+    let landed = w
+        .send(&format!("Milk\n{body}"), StickyKind::Task)
+        .1
+        .unwrap();
+    let task = tasks.get(landed.sent.target_id).unwrap().unwrap();
+    assert_eq!(task.description, Some(body));
 }
 
 #[test]
