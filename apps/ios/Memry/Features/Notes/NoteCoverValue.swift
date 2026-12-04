@@ -209,16 +209,26 @@ enum NoteCoverSource: Equatable, Sendable {
         return NoteCoverBinding(attachment: .unknown, provisional: false)
     }
 
-    /// Whether a pass changed what a provisional binding answers: the owner
-    /// note it skipped has arrived (#6703). A shared folder's stays put.
-    /// A failed read re-binds, so the band's load logs it.
-    static func rebinds(
-        _ was: NoteCoverBinding,
-        owners: [String],
-        url: String,
+    /// Whether a sync pass reloads the band's picture: one still waiting on
+    /// its bytes (#5644) or its attachment (#6679), or a provisional binding
+    /// whose answer the pass changed, because the owner note it skipped has
+    /// arrived (#6703). A shared folder's stays put. A failed read keeps the
+    /// shown picture and logs.
+    static func reloadsAfterPass(
+        _ shown: NoteCoverPicture,
+        provisional: NoteCoverBinding?,
+        ref: String,
+        noteId: String,
         reader: any NotesReading
     ) async -> Bool {
-        await (try? binding(owners: owners, url: url, reader: reader)) != was
+        if shown == .waiting || shown == .unbound { return true }
+        guard let provisional, case let .attachment(owners, url) = of(ref, noteId: noteId) else { return false }
+        do {
+            return try await binding(owners: owners, url: url, reader: reader) != provisional
+        } catch {
+            Log.storage.error("a cover could not be re-bound", .code(ErrorMapping.userFacing(error).code))
+            return false
+        }
     }
 }
 

@@ -192,6 +192,8 @@ struct NoteCoverBand: View {
     @State private var picture: NoteCoverPicture = .pending
     /// The picture's binding while a pass may change it (#6703).
     @State private var provisional: NoteCoverBinding?
+    /// Bumped per ref, so a read for an older ref never writes (#6703).
+    @State private var generation = 0
     @Environment(\.vaultSyncPasses) private var syncPasses
     /// The shown picture's tone, read once per picture.
     @State private var pictureTone: NoteCoverTone?
@@ -242,6 +244,7 @@ struct NoteCoverBand: View {
             // The last picture's tone does not outlive its ref.
             pictureTone = nil
             provisional = nil
+            generation += 1
             await load()
         }
         .onChange(of: toneSample, initial: true) { _, sample in reportTone?(sample) }
@@ -250,11 +253,13 @@ struct NoteCoverBand: View {
         // `.pending` while it does, so the next pass does not ask twice. A
         // provisional one re-binds once its owner note arrives (#6703).
         .onChange(of: syncPasses) {
-            if picture == .waiting || picture == .unbound {
-                picture = .pending
-                Task { await load() }
-            } else if let provisional {
-                Task { await rebind(from: provisional) }
+            let shown = picture, held = provisional, mine = generation
+            if shown == .waiting || shown == .unbound { picture = .pending }
+            Task {
+                guard await NoteCoverSource.reloadsAfterPass(
+                    shown, provisional: held, ref: cover.ref, noteId: noteId, reader: reader
+                ), mine == generation else { return }
+                await load()
             }
         }
     }
@@ -297,18 +302,9 @@ struct NoteCoverBand: View {
         case let .remote(url):
             picture = .remote(url)
         case let .attachment(owners, url):
-            picture = await resolve(owners: owners, url: url, fetching: true)
+            let mine = generation, next = await resolve(owners: owners, url: url, fetching: true)
+            if mine == generation { picture = next }
         }
-    }
-
-    /// Loads again when a pass changed a provisional binding, keeping the
-    /// shown picture until the new one resolves.
-    private func rebind(from was: NoteCoverBinding) async {
-        guard case let .image(ref) = cover.kind,
-              case let .attachment(owners, url) = NoteCoverSource.of(ref, noteId: noteId),
-              await NoteCoverSource.rebinds(was, owners: owners, url: url, reader: reader)
-        else { return }
-        await load()
     }
 
     private func resolve(
@@ -370,31 +366,5 @@ struct NoteCoverBand: View {
             }
         }
         return named
-    }
-}
-
-/// An image filling the band, cropped at a vertical focus the way CSS
-/// `object-position: 50% <focus>%` crops it.
-private struct NoteCoverImage: View {
-    let image: UIImage
-    let focus: Int
-
-    var body: some View {
-        GeometryReader { frame in
-            let size = image.size
-            let scale = max(
-                frame.size.width / max(size.width, 1),
-                frame.size.height / max(size.height, 1)
-            )
-            let width = size.width * scale
-            let height = size.height * scale
-            Image(uiImage: image)
-                .resizable()
-                .frame(width: width, height: height)
-                .offset(
-                    x: (frame.size.width - width) / 2,
-                    y: (frame.size.height - height) * CGFloat(focus) / 100
-                )
-        }
     }
 }

@@ -220,11 +220,43 @@ struct NoteCoverBandTests {
         )
         let shown = try await NoteCoverSource.binding(owners: ["other", "n1"], url: "cover.jpg", reader: before)
         #expect(shown.provisional)
-        let owners = ["other", "n1"]
-        #expect(await NoteCoverSource.rebinds(shown, owners: owners, url: "cover.jpg", reader: before) == false)
-        #expect(await NoteCoverSource.rebinds(shown, owners: owners, url: "cover.jpg", reader: after))
+        #expect(await Self.reloads(.image(Self.pixel), shown, reader: before) == false)
+        #expect(await Self.reloads(.image(Self.pixel), shown, reader: after))
         let rebound = try await NoteCoverSource.binding(owners: ["other", "n1"], url: "cover.jpg", reader: after)
         #expect(rebound == NoteCoverBinding(attachment: theirs, provisional: false))
+    }
+
+    /// A pass reloads a picture still waiting, never one bound for good, and
+    /// a read that fails keeps the shown picture instead of "missing".
+    @Test func aPassReloadsOnlyWhatItCanChange() async throws {
+        let mine = BlockAttachment.bound(attachment: cached(id: "mine", localPath: "a/cover.jpg"))
+        let reader = ScriptedAttachments(
+            blocks: [], bindings: [:], noteBindings: ["n1": ["cover.jpg": mine]], liveNotes: ["n1"]
+        )
+        let shown = try await NoteCoverSource.binding(owners: ["other", "n1"], url: "cover.jpg", reader: reader)
+        #expect(await Self.reloads(.waiting, nil, reader: reader))
+        #expect(await Self.reloads(.unbound, nil, reader: reader))
+        #expect(await Self.reloads(.image(Self.pixel), nil, reader: reader) == false)
+        #expect(await Self.reloads(.missing, nil, reader: reader) == false)
+        // The owner note arrived, so a read would re-bind; a failed one keeps the picture.
+        let arrived = ScriptedAttachments(
+            blocks: [], bindings: [:], noteBindings: ["n1": ["cover.jpg": mine]], liveNotes: ["other", "n1"]
+        )
+        #expect(await Self.reloads(.image(Self.pixel), shown, reader: arrived))
+        let failed = await Task {
+            // Cancelled, the reader's first read throws as the core's does.
+            withUnsafeCurrentTask { $0?.cancel() }
+            return await Self.reloads(.image(Self.pixel), shown, reader: arrived)
+        }.value
+        #expect(failed == false)
+    }
+
+    private static func reloads(
+        _ picture: NoteCoverPicture, _ provisional: NoteCoverBinding?, reader: ScriptedAttachments
+    ) async -> Bool {
+        await NoteCoverSource.reloadsAfterPass(
+            picture, provisional: provisional, ref: "attachments/other/cover.jpg", noteId: "n1", reader: reader
+        )
     }
 
     /// The cover's own note answers first, so nothing is provisional.
