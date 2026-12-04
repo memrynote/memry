@@ -501,6 +501,8 @@ mod paths;
 mod portals;
 #[path = "project_note_files.rs"]
 mod project_note_files;
+#[path = "project_note_retry.rs"]
+mod project_note_retry;
 #[path = "project_writes.rs"]
 mod project_writes;
 #[path = "properties_file.rs"]
