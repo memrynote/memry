@@ -10,6 +10,7 @@
 import type { NoteWithProperties, SummaryConfig } from '@memry/contracts/folder-view-api'
 import { evaluateFormula } from './expression-evaluator'
 import { createLogger } from '@/lib/logger'
+import { getActiveLocale } from './active-locale'
 
 const log = createLogger('Evaluator:Summary')
 
@@ -397,19 +398,19 @@ export function formatSummaryValue(result: SummaryResult, config: SummaryConfig)
   if (typeof result === 'number') {
     // Format based on summary type
     if (type === 'count' || type === 'countUnique') {
-      return result.toLocaleString()
+      return result.toLocaleString(getActiveLocale())
     }
 
     if (type === 'average') {
       // Show 1-2 decimal places for averages
-      return result.toLocaleString(undefined, {
+      return result.toLocaleString(getActiveLocale(), {
         minimumFractionDigits: 0,
         maximumFractionDigits: 2
       })
     }
 
     // Sum, min, max - format with locale
-    return result.toLocaleString(undefined, {
+    return result.toLocaleString(getActiveLocale(), {
       minimumFractionDigits: 0,
       maximumFractionDigits: 2
     })
@@ -434,11 +435,15 @@ function formatDate(date: Date): string {
 
   // Within this year, show "Dec 25"
   if (date.getFullYear() === now.getFullYear()) {
-    return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+    return date.toLocaleDateString(getActiveLocale(), { month: 'short', day: 'numeric' })
   }
 
   // Different year, show "Dec 25, 2024"
-  return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
+  return date.toLocaleDateString(getActiveLocale(), {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric'
+  })
 }
 
 // ============================================================================
