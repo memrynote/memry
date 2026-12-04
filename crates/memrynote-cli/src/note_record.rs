@@ -2,7 +2,8 @@
 //! over the vault's row and the note's file, with `wordCount` and `snippet` of
 //! `packages/app-core/src/markdown.ts:145-176`.
 
-use std::path::Path;
+use std::io::ErrorKind;
+use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
 use memry_core::domain::note_list::ListedNote;
@@ -11,6 +12,8 @@ use memry_core::markdown::frontmatter::{
     parse_markdown_note,
 };
 use memry_desktop::notes::frontmatter::{to_json, user_properties};
+use memry_desktop::shell::file_open::OpenError;
+use memry_desktop::vault::note_file::{NoteFileError, read_note_lossy};
 use regex::Regex;
 use serde_json::{Map, Value, json};
 
@@ -20,9 +23,7 @@ use crate::folders::node_error;
 /// `readNote`: the body after the frontmatter, the `tags` list of the frontmatter, its user
 /// properties, the row's dates as ISO text, and the body's word count and snippet.
 pub fn record(root: &Path, row: &ListedNote) -> Result<Value, CliError> {
-    let file = root.join(row.path.split('/').collect::<std::path::PathBuf>());
-    let bytes = std::fs::read(&file).map_err(|error| node_error(&error, "open", &file))?;
-    let raw = String::from_utf8_lossy(&bytes);
+    let raw = read_raw(root, &row.path)?;
     let parsed = parse_markdown_note(&raw).map_err(|error| CliError(error.to_string()))?;
     let frontmatter = match &parsed.frontmatter {
         YamlValue::Map(map) => (**map).clone(),
@@ -49,6 +50,21 @@ pub fn record(root: &Path, row: &ListedNote) -> Result<Value, CliError> {
         "wordCount": word_count(&content),
         "snippet": snippet(&content),
     }))
+}
+
+/// The text of the note file at `rel`, read as the app reads one ([`read_note_lossy`]): inside the
+/// vault only, each invalid UTF-8 sequence one U+FFFD as Node decodes it, and a file over
+/// `MAX_NOTE_BYTES` refused before it is read. A missing file keeps Node's `ENOENT` message.
+pub fn read_raw(root: &Path, rel: &str) -> Result<String, CliError> {
+    let file = root.join(rel.split('/').collect::<PathBuf>());
+    match read_note_lossy(root, rel) {
+        Ok(Some(note)) => Ok(note.raw),
+        Ok(None) => Err(node_error(&ErrorKind::NotFound.into(), "open", &file)),
+        Err(NoteFileError::Io(error) | NoteFileError::Open(OpenError::Io(error))) => {
+            Err(node_error(&error, "open", &file))
+        }
+        Err(error) => Err(CliError(format!("{error}, open '{}'", file.display()))),
+    }
 }
 
 /// `tagsFromFrontmatter`: a `tags` list only, each `String(tag).trim()`, empty ones and
