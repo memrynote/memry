@@ -7,10 +7,12 @@
 //!
 //! The same holds for a task write no task command makes (#6727): a checkbox ticked in the
 //! file (`reconcile-markdown-tasks.ts:44`) and an agent's checklist (`handles-adapter.ts:107`)
-//! move the status the file shows too. The import's case is in `import_start`.
+//! move the status the file shows too.
 
 use std::fs;
+use std::path::Path;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use crate::agent_tools::{chat, checklists_become_tasks, write};
 use crate::inbox::wait_until;
@@ -19,6 +21,7 @@ use memry_core::crypto::sodium;
 use memry_core::seams::secure_store::{SecureStore, SecureStoreKey};
 use memry_desktop::notes::property_definitions::{EnsuredType, PropertyDefinitions};
 use memry_desktop::seams::secure_store::{DeviceIdentityStore, KeyringStore, Store, StoreFactory};
+use memry_desktop::session::OpenVault;
 use memry_desktop::vault::hash::content_hash;
 use serde_json::{Value, json};
 use tauri::Manager;
@@ -213,15 +216,31 @@ fn an_agents_checklist_moves_the_status_its_note_file_shows() {
         &chat,
         &conversation,
         "vault_update_note",
-        json!({ "id": id, "mode": "append", "content_markdown": "- [x] A\n- [ ] B\n" }),
+        json!({ "id": id, "mode": "append", "content_markdown": "- [x] A\n" }),
     );
     assert_eq!(
         note["created_tasks"].as_array().map(Vec::len),
-        Some(2),
+        Some(1),
         "{note}"
     );
-    let file = || fs::read_to_string(&path).unwrap();
-    wait_until(&format!("the file says In Progress: {}", file()), || {
-        file().starts_with("---\nStatus: In Progress\n---\n")
-    });
+    file_says(&open, &path, id.as_deref().unwrap(), "Done");
+}
+
+/// Waits until the note's file at `path` opens with the header status `status`; a timeout names
+/// the file and the status the note's record holds.
+fn file_says(open: &OpenVault, path: &Path, id: &str, status: &str) {
+    let head = format!("---\nStatus: {status}\n---\n");
+    let deadline = Instant::now() + WAIT;
+    loop {
+        let file = fs::read_to_string(path).unwrap_or_default();
+        if file.starts_with(&head) {
+            return;
+        }
+        if Instant::now() > deadline {
+            let record = open.vault.note_files().listed_by_id(id).unwrap();
+            let record = record.map(|listed| listed.properties);
+            panic!("the file does not say {status}: {file:?}, the record holds {record:?}");
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
 }

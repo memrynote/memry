@@ -60,6 +60,13 @@ struct Queued {
 }
 
 impl NotesService {
+    /// Every open and close hook the service owns: the tag rename's resume and the task status
+    /// follower.
+    pub fn register(self: &Arc<Self>, session: &Session) {
+        self.register_resume(session);
+        self.register_task_status(session);
+    }
+
     /// On every open, before its watcher's walk, the vault's task writes start handing this
     /// service the notes whose header status they refreshed; a close lets go of its view. The
     /// follower holds the vault and the service weakly, so it keeps neither alive.
