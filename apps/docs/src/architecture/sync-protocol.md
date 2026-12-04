@@ -1351,7 +1351,12 @@ are gone, desktop uploads its local copy again, holds the new chunks, and the
 push carries the new attachment. A canvas whose holds keep failing waits at
 most five push cycles, or none when the server rejects the request outright,
 then pushes without them as before. Removing an image from a canvas, and the
-30-day release of a deleted canvas, release that canvas's holds. A device that
+30-day release of a deleted canvas, release that canvas's holds. A canvas
+delete a desktop applies from a peer, which may be iOS and frees nothing, gets
+its own 30-day release from the apply (#6721): it releases the canvas's holds
+and dereferences only the attachments whose signed manifest names this device
+as signer, so each upload is dereferenced by its uploader. A peer's edit that
+revives the canvas cancels it. A device that
 applies a synced scene also releases that canvas's holds on images its rows name
 but the scene no longer shows, about ten seconds later so a pull's newer
 versions land first (#3035). Without this, an image removed on a device that

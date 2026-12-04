@@ -34,6 +34,7 @@ import {
   releaseUnshownCanvasHolds
 } from '../../canvas/assets/asset-service-context'
 import { getCanvasSyncService } from '@memry/sync-client/canvas-sync'
+import { cancelDeletedCanvasRelease, recordDeletedItemAssets } from '../deleted-asset-release'
 import { trackMainEvent } from '../../telemetry/track'
 import { trackMainLog } from '../../telemetry/diagnostics'
 import { BaseItemHandler } from '@memry/sync-client/item-handlers/base-handler'
@@ -326,6 +327,9 @@ export class CanvasHandler extends BaseItemHandler<CanvasSyncPayload> {
         .where(eq(canvases.id, itemId))
         .run()
 
+      // A peer revived it: its pending release would free what it shows.
+      if (existing.deletedAt !== null) cancelDeletedCanvasRelease(tx, itemId)
+
       // D4: rebuild advisory refs from the incoming scene.
       tx.delete(canvasEntityRefs).where(eq(canvasEntityRefs.canvasId, itemId)).run()
       writeRefs(tx, itemId, scene)
@@ -384,13 +388,16 @@ export class CanvasHandler extends BaseItemHandler<CanvasSyncPayload> {
       // soft delete).
       tx.delete(canvasEntityRefs).where(eq(canvasEntityRefs.canvasId, itemId)).run()
       clearCanvasEdges(tx, itemId)
+      // The deleter may be iOS, which frees nothing (#6721): this device frees
+      // the holds and its own uploads after the grace period.
+      recordDeletedItemAssets(tx, 'peer-canvas', itemId, now)
       ctx.emit(CanvasChannels.events.DELETED, { id: itemId })
       return 'applied'
     })
 
-    // The assets are kept, as a note delete keeps its attachments: the deleting
-    // device can restore the canvas, and peers must still download its images
-    // then (#3002).
+    // The assets are kept for the grace period, as a note delete keeps its
+    // attachments: the deleting device can restore the canvas, and peers must
+    // still download its images then (#3002).
     if (result === 'applied') {
       // Remove the document too: a tombstoned canvas must not keep haunting the
       // user's folder. Outside the tx — an fs failure must never roll back (and
