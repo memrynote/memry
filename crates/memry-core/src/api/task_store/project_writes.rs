@@ -10,13 +10,14 @@ use rusqlite::{Connection, params};
 
 use super::TaskStore;
 use crate::api::errors::StorageError;
-use crate::api::tasks_write::{after, now_ms, source_notes};
-use crate::domain::notes::failed;
+use crate::api::tasks_write::{now_ms, source_notes};
+use crate::domain::notes::{self, failed};
 use crate::domain::projects::{
     self, LinkItemType, NameEdit, NewProject, Project, ProjectContents, ProjectEdit, ProjectLink,
     ProjectRef, ProjectSummary, ProjectsByName, Status, TaskDisposition,
 };
 use crate::domain::tasks::{self, Removed, TaskWrite};
+use crate::storage::nested_tx;
 use crate::storage::repositories::{StoredPayload, instants, sync_items};
 use crate::sync::outbox::Durable;
 
@@ -161,8 +162,8 @@ impl TaskStore {
     /// `tasks:project-delete` (`deleteProject`): every live task of the project is deleted
     /// (parents first), then the project is tombstoned and its name leaves each linked markdown
     /// note ([`NoteNames`]). Answers the task deletions with their last payloads, after
-    /// [`after`]'s bookkeeping. A project no vault holds deletes nothing and still succeeds, as
-    /// desktop's does.
+    /// [`TaskStore::bookkeep`]'s bookkeeping. A project no vault holds deletes nothing and still
+    /// succeeds, as desktop's does.
     pub fn delete_project(&self, id: &str) -> Answer<(TaskWrite, Option<NoteNames>)> {
         self.project_write(move |conn, device, now| {
             let Some(targets) = projects::targets(conn, id)? else {
@@ -182,7 +183,7 @@ impl TaskStore {
                     write.removed.push(task);
                 }
             }
-            after(conn, &write, &before, device, now);
+            self.bookkeep(conn, &write, &before, device, now);
             let notes = NoteNames {
                 note_ids: targets.note_ids,
                 edit: NameEdit::Remove(targets.name),
@@ -215,7 +216,8 @@ impl TaskStore {
 
     /// `tasks:project-link-item` (`linkProjectItem`): a markdown note is answered as the
     /// [`NoteNames`] its `project` property takes (its file is its membership, and its links
-    /// follow the property), anything else is linked through `links` alone.
+    /// follow the property), unless the property already names the project
+    /// ([`names_or_links`]); anything else is linked through `links` alone.
     pub fn link_project_item(
         &self,
         id: &str,
@@ -224,7 +226,7 @@ impl TaskStore {
     ) -> Answer<Option<NoteNames>> {
         self.live_write(id, move |conn, device, now| {
             if let Some(notes) = markdown_names(conn, id, item_type, item_id, NameEdit::Add)? {
-                return Ok(Ok(Some(notes)));
+                return names_or_links(conn, notes, device, now);
             }
             projects::link(conn, id, item_type, item_id, device, now)?.map(|w| w.acknowledge());
             Ok(Ok(None))
@@ -241,7 +243,7 @@ impl TaskStore {
     ) -> Answer<Option<NoteNames>> {
         self.live_write(id, move |conn, device, now| {
             if let Some(notes) = markdown_names(conn, id, item_type, item_id, NameEdit::Remove)? {
-                return Ok(Ok(Some(notes)));
+                return names_or_links(conn, notes, device, now);
             }
             projects::unlink(conn, id, item_type, item_id, device, now)?.map(|w| w.acknowledge());
             Ok(Ok(None))
@@ -366,6 +368,54 @@ fn markdown_names(
         note_ids: vec![item_id.to_owned()],
         edit: edit(project.name),
     }))
+}
+
+/// A markdown note's [`NoteNames`], or `None` when its stored `project` names already read as
+/// the edit leaves them (#6866). Desktop's file writer writes nothing for such an edit, so
+/// nothing would bring the projects' `links` in line with the names: a note whose file names a
+/// project created or synced after it never joined its hub, and a stale entry for a note whose
+/// file no longer names the project never left. Here the links follow the names, through
+/// [`projects::sync_links_from_property`] with its outbox rows, in one transaction. A note
+/// whose stored names cannot be read keeps the file path.
+fn names_or_links(
+    conn: &Connection,
+    notes: NoteNames,
+    device_id: &str,
+    now_ms: i64,
+) -> Answer<Option<NoteNames>> {
+    let [note_id] = notes.note_ids.as_slice() else {
+        return Ok(Ok(Some(notes)));
+    };
+    let Some(names) = stored_project_names(conn, note_id)? else {
+        return Ok(Ok(Some(notes)));
+    };
+    if notes.edit.apply(names.clone()) != names {
+        return Ok(Ok(Some(notes)));
+    }
+    let tx = nested_tx::begin(conn).map_err(failed)?;
+    projects::sync_links_from_property(&tx, note_id, &names, device_id, now_ms)?;
+    tx.commit().map_err(failed)?;
+    Ok(Ok(None))
+}
+
+/// The `project` names of a note's stored payload, the values its property writer last wrote
+/// from the file; `None` when there is no payload or it will not parse.
+fn stored_project_names(
+    conn: &Connection,
+    note_id: &str,
+) -> Result<Option<Vec<String>>, StorageError> {
+    let Some(raw) = sync_items::load(conn, notes::ITEM_TYPE, note_id)?.and_then(|row| row.payload)
+    else {
+        return Ok(None);
+    };
+    let Ok(payload) = StoredPayload::parse(&raw) else {
+        return Ok(None);
+    };
+    let property = payload
+        .object()
+        .get("properties")
+        .and_then(|properties| properties.get(projects::PROJECT_PROPERTY_KEY));
+    Ok(Some(projects::project_names(property)))
 }
 
 fn with_statuses(

@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderHook } from '@testing-library/react'
+import type { ReactNode } from 'react'
+import type * as ReactQuery from '@tanstack/react-query'
 
 const reactQuery = vi.hoisted(() => ({
+  real: false,
   queryClient: {
     invalidateQueries: vi.fn(),
     removeQueries: vi.fn()
@@ -9,6 +12,7 @@ const reactQuery = vi.hoisted(() => ({
   mutationConfigs: [] as Array<{
     mutationFn: (input: never) => unknown
     onSuccess?: (data: unknown, variables: never) => void
+    onSettled?: (data: unknown, error: unknown, variables: never) => void
   }>
 }))
 
@@ -35,21 +39,28 @@ const inboxService = vi.hoisted(() => ({
   retryMetadata: vi.fn()
 }))
 
-vi.mock('@tanstack/react-query', () => ({
-  useQueryClient: () => reactQuery.queryClient,
-  useMutation: (config: (typeof reactQuery.mutationConfigs)[number]) => {
-    reactQuery.mutationConfigs.push(config)
-    return {
-      mutate: vi.fn((variables) => config.onSuccess?.({}, variables)),
-      isPending: false
+vi.mock('@tanstack/react-query', async (importOriginal) => {
+  const actual = await importOriginal<typeof ReactQuery>()
+  return {
+    ...actual,
+    useQueryClient: () => (reactQuery.real ? actual.useQueryClient() : reactQuery.queryClient),
+    useMutation: (options: ReactQuery.UseMutationOptions<unknown, Error, unknown>) => {
+      if (reactQuery.real) return actual.useMutation(options)
+      const config = options as unknown as (typeof reactQuery.mutationConfigs)[number]
+      reactQuery.mutationConfigs.push(config)
+      return {
+        mutate: vi.fn((variables: never) => config.onSuccess?.({}, variables)),
+        isPending: false
+      }
     }
   }
-}))
+})
 
 vi.mock('@/services/inbox-service', () => ({
   inboxService
 }))
 
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import {
   useAddInboxTag,
   useArchiveInboxItem,
@@ -76,6 +87,7 @@ import {
 describe('use-inbox-mutations', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    reactQuery.real = false
     reactQuery.mutationConfigs.length = 0
   })
 
@@ -164,7 +176,7 @@ describe('use-inbox-mutations', () => {
     expect(inboxService.convertToTask).toHaveBeenCalledWith('task-item', undefined)
   })
 
-  it('handles tag, snooze, bulk, and retry invalidations', () => {
+  it('handles tag, snooze, bulk, and retry invalidations', async () => {
     renderHook(() => useAddInboxTag())
     latestMutation().mutationFn({ itemId: 'item-1', tag: 'later' } as never)
     latestMutation().onSuccess?.({}, { itemId: 'item-1', tag: 'later' } as never)
@@ -188,9 +200,10 @@ describe('use-inbox-mutations', () => {
     latestMutation().onSuccess?.({}, 'item-3' as never)
     expect(inboxService.unsnooze).toHaveBeenCalledWith('item-3')
 
+    inboxService.bulkArchive.mockResolvedValue({ success: true, processedCount: 2, errors: [] })
     renderHook(() => useBulkArchiveInboxItems())
-    latestMutation().mutationFn({ itemIds: ['a', 'b'] } as never)
-    latestMutation().onSuccess?.({}, { itemIds: ['a', 'b'] } as never)
+    await latestMutation().mutationFn({ itemIds: ['a', 'b'] } as never)
+    latestMutation().onSettled?.({}, null, { itemIds: ['a', 'b'] } as never)
     expect(inboxService.bulkArchive).toHaveBeenCalledWith({ itemIds: ['a', 'b'] })
     expect(reactQuery.queryClient.removeQueries).toHaveBeenCalledWith({
       queryKey: ['inbox', 'items', 'a']
@@ -215,5 +228,26 @@ describe('use-inbox-mutations', () => {
     latestMutation().mutationFn('link-1' as never)
     latestMutation().onSuccess?.({}, 'link-1' as never)
     expect(inboxService.retryMetadata).toHaveBeenCalledWith('link-1')
+  })
+
+  it('rejects a partial bulk archive and still refreshes the inbox list', async () => {
+    reactQuery.real = true
+    inboxService.bulkArchive.mockResolvedValue({
+      success: false,
+      processedCount: 1,
+      errors: [{ itemId: 'missing', error: 'Item not found' }]
+    })
+    const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } })
+    const invalidate = vi.spyOn(client, 'invalidateQueries')
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    )
+    const { result } = renderHook(() => useBulkArchiveInboxItems(), { wrapper })
+
+    await expect(result.current.mutateAsync({ itemIds: ['a', 'missing'] })).rejects.toThrow(
+      'Item not found'
+    )
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['inbox', 'list'] })
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['inbox', 'stats'] })
   })
 })

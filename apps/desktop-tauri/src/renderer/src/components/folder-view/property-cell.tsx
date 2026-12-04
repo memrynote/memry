@@ -14,6 +14,8 @@
 import { foldTag } from '@memry/shared/tag-fold'
 import { memo, useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo } from 'react'
 import { formatDateValue } from '@/lib/format-date'
+import { parseFilterDay, toPlainDay } from '@/lib/filter-date-compare'
+import { getActiveLocale } from '@/lib/active-locale'
 import { useDateFormat } from '@/hooks/use-date-format'
 import {
   Check,
@@ -451,10 +453,11 @@ export const EditablePropertyCell = memo(function EditablePropertyCell({
             const parsed = parseFloat(stringifyUnknown(value))
             return Number.isFinite(parsed) ? parsed : null
           })()
+    // A bare `YYYY-MM-DD` is the local day; older builds' instants stay readable.
     const dateValue = (() => {
       if (!value) return null
-      const parsed = new Date(stringifyUnknown(value))
-      return isNaN(parsed.getTime()) ? null : parsed
+      const parsed = parseFilterDay(stringifyUnknown(value))
+      return parsed && !isNaN(parsed.getTime()) ? parsed : null
     })()
 
     return (
@@ -482,7 +485,7 @@ export const EditablePropertyCell = memo(function EditablePropertyCell({
               return (
                 <DateEditor
                   value={dateValue}
-                  onChange={(date) => handleCommit(date?.toISOString() ?? null)}
+                  onChange={(date) => handleCommit(date ? toPlainDay(date) : null)}
                   onBlur={handleStopEditing}
                 />
               )
@@ -556,7 +559,7 @@ export const NumberCell = memo(function NumberCell({
   className?: string
 }): React.JSX.Element {
   const num = typeof value === 'number' ? value : parseFloat(String(value))
-  const formatted = isNaN(num) ? String(value) : num.toLocaleString()
+  const formatted = isNaN(num) ? String(value) : num.toLocaleString(getActiveLocale())
 
   return <span className={cn('tabular-nums', className)}>{formatted}</span>
 })
@@ -1275,7 +1278,7 @@ export const WordCountCell = memo(function WordCountCell({
 }): React.JSX.Element {
   return (
     <span className={cn('tabular-nums text-muted-foreground text-sm', className)}>
-      {value.toLocaleString()}
+      {value.toLocaleString(getActiveLocale())}
     </span>
   )
 })

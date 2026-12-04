@@ -146,9 +146,9 @@ progress may finish before the pass stops. Unfinished notes remain queued for a 
 note-text rebuild from a closed vault cannot write vectors into the next vault's index.
 
 Beyond that, the model is loaded lazily: semantic surfaces such as search, inbox linked-note
-suggestions, related notes, and reindexing start the local model on first use. The model runs in a
-separate utility process and shuts down after an idle period, so regular note reading does not keep the
-embedding runtime resident forever. That process runs at low OS priority and gives each model
+suggestions, related notes, and reindexing start the local model on first use. The model runs in
+`memry-ml-worker`, a separate helper process that the app starts. The helper exits 30 seconds after
+its last request, so regular note reading does not keep the embedding runtime resident forever. It runs at low OS priority and gives each model
 session at most two inference threads. Large imports can take longer to index, but no longer assign
 half the machine's cores to inference. Other app work can still use CPU.
 
@@ -242,7 +242,7 @@ to reopen the vault for semantic search to see them.
 
 ## Privacy
 
-Embeddings are computed **on-device**. The vectors are stored in the local index database (`<vault>/index.db`). They are **never sent** to a server.
+Embeddings are computed **on-device**. The vectors are stored in `sqlite-vec` tables of the local index database (`<vault>/.memry/core/index.db`). They are **never sent** to a server.
 
 Even if you sync across devices, embeddings are recomputed locally — the embedding payload itself is not part of the sync stream.
 

@@ -92,6 +92,7 @@ export function StatusEditor({
                       onRemoveOption ? (
                         <button
                           type="button"
+                          aria-label={tCommon('button.delete')}
                           onClick={(e) => {
                             e.stopPropagation()
                             if (value === opt.value) onChange(null)

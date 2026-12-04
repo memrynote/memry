@@ -4,9 +4,14 @@
 //! Application Support/<bundle>/vault/<vaultId>/
 //!   data.db        # source of record plus typed projections
 //!   index.db       # rebuildable search and link index
-//!   vectors.db     # semantic-search cache, only while the device opts in
+//!   vectors.db     # iOS only: semantic-search cache, while the device opts in
 //!   images/        # downloaded inline image bytes
 //! ```
+//!
+//! Desktop keeps `data.db` and `index.db` in the vault's `.memry/core/` and has
+//! no `vectors.db`: its embeddings live in `index.db`'s sqlite-vec tables
+//! (`vec.rs`, created when [`index_db`] opens), as Electron's do. Only the iOS
+//! semantic search opens `vectors.db` ([`vector_db`]).
 //!
 //! The split is not tidiness. `index.db` is deletable: a full-text rebuild is a
 //! large write that must never contend with, or risk, the outbox, which is the
@@ -31,6 +36,7 @@ pub mod pragmas;
 pub(crate) mod quarantine;
 pub mod recovery;
 pub mod recovery_prune;
+mod recovery_sync;
 pub mod repositories;
 mod salvage;
 pub mod task_writes;

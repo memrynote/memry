@@ -4,7 +4,7 @@
 
 use std::io::Cursor;
 use std::path::Path;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -38,18 +38,34 @@ fn png(width: u32, height: u32) -> Vec<u8> {
 }
 
 /// Opens the real PDF by the path the tool resolved and renders each page as a PNG at the edge
-/// it was asked for. Counts opens and closes.
+/// it was asked for. Counts opens and closes, and records each `foreground` call and whether the
+/// reader was lifted at each open and render.
 #[derive(Default)]
 struct PageRenderer {
     opened: Mutex<Vec<Vec<u8>>>,
     closes: AtomicUsize,
     renders: Mutex<Vec<(u32, u32)>>,
+    lifts: Mutex<Vec<bool>>,
+    lifted_at: Mutex<Vec<(&'static str, bool)>>,
+    fail_open: AtomicBool,
+}
+
+impl PageRenderer {
+    fn note_lifted(&self, step: &'static str) {
+        let lifts = self.lifts.lock().unwrap();
+        let held = lifts.iter().filter(|on| **on).count() > lifts.iter().filter(|on| !**on).count();
+        self.lifted_at.lock().unwrap().push((step, held));
+    }
 }
 
 struct Doc<'a>(&'a PageRenderer);
 
 impl PdfReader for PageRenderer {
     fn open(&self, path: &Path) -> Result<Box<dyn PdfPages + '_>, String> {
+        self.note_lifted("open");
+        if self.fail_open.load(Ordering::SeqCst) {
+            return Err("the worker failed".to_owned());
+        }
         self.opened
             .lock()
             .unwrap()
@@ -58,6 +74,10 @@ impl PdfReader for PageRenderer {
     }
 
     fn release(&self) {}
+
+    fn foreground(&self, on: bool) {
+        self.lifts.lock().unwrap().push(on);
+    }
 }
 
 impl PdfPages for Doc<'_> {
@@ -70,6 +90,7 @@ impl PdfPages for Doc<'_> {
     }
 
     fn render_page(&self, page: u32, max_edge: u32) -> Result<Vec<u8>, String> {
+        self.0.note_lifted("render");
         self.0.renders.lock().unwrap().push((page, max_edge));
         Ok(png(max_edge * 612 / 792, max_edge))
     }
@@ -256,6 +277,29 @@ async fn a_pdf_page_is_rendered_at_the_long_edge_and_the_file_closed() {
         })
     );
     assert_eq!(app.pdf.closes.load(Ordering::SeqCst), 3);
+}
+
+/// The worker's child runs in background QoS for the file text runner. The agent waits on a view,
+/// so the view lifts the child while the open and the render wait, and lets go after, also when
+/// the open fails (`Supervisor::foreground`).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_pdf_view_lifts_the_worker_while_it_waits() {
+    let app = app();
+    let id = app.id("Docs/report.pdf");
+    app.ok(json!({ "id": id, "page": 2 })).await;
+    assert_eq!(
+        app.pdf.lifted_at.lock().unwrap().clone(),
+        [("open", true), ("render", true)]
+    );
+    assert_eq!(app.pdf.lifts.lock().unwrap().clone(), [true, false]);
+
+    app.pdf.fail_open.store(true, Ordering::SeqCst);
+    app.refused(json!({ "id": id })).await;
+    assert_eq!(app.pdf.lifted_at.lock().unwrap().len(), 3);
+    assert_eq!(
+        app.pdf.lifts.lock().unwrap().clone(),
+        [true, false, true, false]
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]

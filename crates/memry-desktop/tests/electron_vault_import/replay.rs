@@ -319,10 +319,16 @@ fn a_pending_snapshot_delete_without_an_electron_device_is_refused() {
 #[test]
 fn a_pending_delete_of_a_later_stage_type_is_not_ready() {
     let vault = Vault::new();
-    pending(&vault.data_conn(), "task", "t-1", r#"{"id":"t-1"}"#, 300);
+    pending(
+        &vault.data_conn(),
+        "reminder",
+        "r-1",
+        r#"{"id":"r-1"}"#,
+        300,
+    );
     assert_refused(&vault, |e| {
-        matches!(e, ImportError::NotReady { area: "tasks or projects", detail }
-            if detail.contains("sync_pending_deletes task"))
+        matches!(e, ImportError::NotReady { area: "reminders, saved filters or unsent task changes", detail }
+            if detail.contains("sync_pending_deletes reminder"))
     });
 
     let vault = Vault::new();

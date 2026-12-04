@@ -125,6 +125,27 @@ impl Fixture {
         self.tasks.project_links(project).unwrap().len()
     }
 
+    /// Takes every queued outbox row, as a push would, and answers them as
+    /// `(item_type, item_id, op)`.
+    fn drain_outbox(&self) -> Vec<(String, String, String)> {
+        self.open
+            .vault
+            .db_handle()
+            .call_blocking(|conn| {
+                let mut statement = conn
+                    .prepare("SELECT item_type, item_id, op FROM outbox ORDER BY rowid")
+                    .unwrap();
+                let rows: Vec<(String, String, String)> = statement
+                    .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
+                    .unwrap()
+                    .map(Result::unwrap)
+                    .collect();
+                conn.execute("DELETE FROM outbox", []).unwrap();
+                Ok(rows)
+            })
+            .unwrap()
+    }
+
     fn record_names(&self) -> Option<Value> {
         let files = self.e.core().note_files();
         let listed = files.listed_by_id(&self.id).unwrap().unwrap();
@@ -184,6 +205,49 @@ fn a_link_and_an_unlink_reach_the_file_and_a_later_panel_edit_keeps_the_link() {
 }
 
 #[test]
+fn a_link_of_a_note_whose_file_already_names_the_project_links_it() {
+    // The project is created after the note names it, and creating one links no note (#6866).
+    let rel = "Plan.md";
+    let text = "---\nstage: Draft\nproject:\n  - Garden\n---\n# Plan\n";
+    let f = opened(rel, text);
+    let garden = f.project("Garden");
+    assert_eq!(f.links(&garden), 0);
+    f.drain_outbox();
+
+    let (linked, events) = f.link(&garden);
+    assert!(linked.success, "{linked:?}");
+    assert_eq!(events, [TaskEvent::ProjectUpdated(garden.clone())]);
+    assert_eq!(f.links(&garden), 1, "the hub shows the note");
+    assert_eq!(
+        f.drain_outbox(),
+        [("project".into(), garden.clone(), "upsert".into())],
+        "the link reaches other devices"
+    );
+    assert_eq!(f.e.read(rel), text, "the file already says it");
+}
+
+#[test]
+fn an_unlink_of_a_note_whose_file_no_longer_names_the_project_drops_the_link() {
+    // A hub import may hold a markdown note as `file`; its file never names the project.
+    let f = opened("Plan.md", PLAN);
+    let garden = f.project("Garden");
+    let file = input(json!({ "projectId": garden, "itemType": "file", "itemId": f.id }));
+    f.finish(f.tasks.link_project_item(file).unwrap());
+    assert_eq!(f.links(&garden), 1);
+    f.drain_outbox();
+
+    let unlink = input(json!({ "projectId": garden, "itemType": "note", "itemId": f.id }));
+    let (unlinked, _) = f.finish(f.tasks.unlink_project_item(unlink).unwrap());
+    assert!(unlinked.success, "{unlinked:?}");
+    assert_eq!(f.links(&garden), 0, "the stale entry leaves the hub");
+    assert_eq!(
+        f.drain_outbox(),
+        [("project".into(), garden.clone(), "upsert".into())]
+    );
+    assert_eq!(f.e.read("Plan.md"), PLAN);
+}
+
+#[test]
 fn a_rename_reaches_the_file_and_a_later_panel_edit_keeps_the_link() {
     let f = opened("Plan.md", PLAN);
     let garden = f.project("Garden");
@@ -232,24 +296,283 @@ fn a_delete_takes_the_name_out_of_the_file() {
     assert_eq!(f.links(&again), 0);
 }
 
-/// A rename whose note file cannot be written: the project write and its events stand, the
-/// note keeps its file and record together, and the failure is logged after the retries.
+/// A folder its notes cannot be written in, until [`Locked::open`] or the drop.
+#[cfg(unix)]
+struct Locked(std::path::PathBuf);
+
+#[cfg(unix)]
+impl Locked {
+    fn new(folder: std::path::PathBuf) -> Self {
+        Self::set(&folder, 0o555);
+        Self(folder)
+    }
+
+    fn open(folder: &std::path::Path) {
+        Self::set(folder, 0o755);
+    }
+
+    fn set(folder: &std::path::Path, mode: u32) {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(folder, std::fs::Permissions::from_mode(mode)).unwrap();
+    }
+}
+
+#[cfg(unix)]
+impl Drop for Locked {
+    fn drop(&mut self) {
+        Self::open(&self.0);
+    }
+}
+
+/// One event of `project_notes`: the thread it was logged on, its level, its message up to the
+/// error, and its `tries` and `failed` fields.
+#[cfg(unix)]
+#[derive(Debug, Default)]
+struct Logged {
+    thread: Option<std::thread::ThreadId>,
+    thread_name: Option<String>,
+    level: Option<tracing::Level>,
+    message: String,
+    tries: Option<u64>,
+    failed: Option<u64>,
+}
+
+/// A test's action, run once on the first warning `when` picks.
+#[cfg(unix)]
+type Act = (fn(&Logged) -> bool, Box<dyn FnOnce() + Send>);
+
+/// What `project_notes` logged under the subscriber of [`Captured::run`], on every thread that
+/// subscriber reaches; the action runs on the thread of the warning it waits for.
+#[cfg(unix)]
+#[derive(Clone, Default)]
+struct Captured {
+    lines: Arc<std::sync::Mutex<Vec<Logged>>>,
+    act: Arc<std::sync::Mutex<Option<Act>>>,
+}
+
+#[cfg(unix)]
+impl Captured {
+    fn at_first_warning(self, act: impl FnOnce() + Send + 'static) -> Self {
+        *self.act.lock().unwrap() = Some((|_| true, Box::new(act)));
+        self
+    }
+
+    fn at_first_retry_warning(self, act: impl FnOnce() + Send + 'static) -> Self {
+        use memry_desktop::tasks::project_notes::RETRY_THREAD;
+        let when = |line: &Logged| line.thread_name.as_deref() == Some(RETRY_THREAD);
+        *self.act.lock().unwrap() = Some((when, Box::new(act)));
+        self
+    }
+
+    fn run<T>(&self, body: impl FnOnce() -> T) -> T {
+        use tracing_subscriber::layer::SubscriberExt;
+        let subscriber = tracing_subscriber::registry().with(self.clone());
+        tracing::subscriber::with_default(subscriber, body)
+    }
+
+    fn lines(&self) -> std::sync::MutexGuard<'_, Vec<Logged>> {
+        self.lines.lock().unwrap()
+    }
+}
+
+#[cfg(unix)]
+impl<S: tracing::Subscriber> tracing_subscriber::Layer<S> for Captured {
+    fn on_event(&self, event: &tracing::Event<'_>, _: tracing_subscriber::layer::Context<'_, S>) {
+        let meta = event.metadata();
+        if meta.target() != "memry_desktop::tasks::project_notes" {
+            return;
+        }
+        let thread = std::thread::current();
+        let mut logged = Logged {
+            thread: Some(thread.id()),
+            thread_name: thread.name().map(str::to_owned),
+            level: Some(*meta.level()),
+            ..Logged::default()
+        };
+        event.record(&mut logged);
+        let act = match *meta.level() == tracing::Level::WARN {
+            true => {
+                let mut act = self.act.lock().unwrap();
+                act.take_if(|(when, _)| when(&logged))
+            }
+            false => None,
+        };
+        self.lines.lock().unwrap().push(logged);
+        if let Some((_, act)) = act {
+            act();
+        }
+    }
+}
+
+#[cfg(unix)]
+impl tracing::field::Visit for Logged {
+    fn record_u64(&mut self, field: &tracing::field::Field, value: u64) {
+        match field.name() {
+            "tries" => self.tries = Some(value),
+            "failed" => self.failed = Some(value),
+            _ => {}
+        }
+    }
+
+    fn record_debug(&mut self, field: &tracing::field::Field, value: &dyn std::fmt::Debug) {
+        if field.name() == "message" {
+            let message = format!("{value:?}");
+            self.message = message.split(':').next().unwrap().to_owned();
+        }
+    }
+}
+
+/// A rename whose note file will not write answers after the note's first try. The note gets
+/// its second and third tries on the retry thread, each after the write-back's debounce, and
+/// that thread logs `propagate_failed` once the third try is refused (#5348.1, #5348.2;
+/// Electron logs `propagate_failed` and answers, `project-name-propagation.ts:86`).
 #[cfg(unix)]
 #[test]
-fn a_rename_whose_note_file_will_not_write_still_lands() {
-    use std::os::unix::fs::PermissionsExt;
+fn a_rename_answers_after_the_first_try_and_logs_propagate_failed_after_the_third() {
+    use memry_desktop::tasks::project_notes::RETRY_THREAD;
+
+    let rel = "Locked/Plan.md";
+    let f = opened(rel, PLAN);
+    let garden = f.project("Garden");
+    assert!(f.link(&garden).0.success);
+    let _locked = Locked::new(f.open.path.join("Locked"));
+
+    let captured = Captured::default();
+    let rename = input(json!({ "id": garden, "name": "Orchard" }));
+    let (renamed, events) = captured.run(|| f.finish(f.tasks.update_project(rename).unwrap()));
+    assert!(renamed.success, "{renamed:?}");
+    assert_eq!(events, [TaskEvent::ProjectUpdated(garden.clone())]);
+
+    until("propagate_failed", || {
+        captured
+            .lines()
+            .iter()
+            .any(|line| line.message == "propagate_failed")
+    });
+    let lines = captured.lines();
+    let command = std::thread::current().id();
+    let seen: Vec<_> = lines
+        .iter()
+        .map(|line| {
+            let on = match (line.thread == Some(command), line.thread_name.as_deref()) {
+                (true, _) => "command",
+                (false, Some(RETRY_THREAD)) => "retry",
+                (false, _) => "other",
+            };
+            (
+                on,
+                line.level,
+                line.message.as_str(),
+                line.tries,
+                line.failed,
+            )
+        })
+        .collect();
+    let (warn, error) = (Some(tracing::Level::WARN), Some(tracing::Level::ERROR));
+    let wait = "a note's project names wait for another try";
+    let last = "a project write did not reach the note's file";
+    assert_eq!(
+        seen,
+        [
+            ("command", warn, wait, Some(1), None),
+            ("retry", warn, wait, Some(2), None),
+            ("retry", error, last, Some(3), None),
+            ("retry", error, "propagate_failed", None, Some(1)),
+        ],
+        "{lines:?}"
+    );
+    assert!(f.e.read(rel).contains("Garden"), "no try wrote the file");
+}
+
+/// A note file that takes a later try gets the rename's names, with no `propagate_failed`.
+#[cfg(unix)]
+#[test]
+fn a_note_file_that_takes_a_later_try_gets_the_renamed_names() {
+    let rel = "Locked/Plan.md";
+    let f = opened(rel, PLAN);
+    let garden = f.project("Garden");
+    assert!(f.link(&garden).0.success);
+    let folder = f.open.path.join("Locked");
+    let _locked = Locked::new(folder.clone());
+
+    // The folder opens on the first try's warning, before any later try.
+    let captured = Captured::default().at_first_warning(move || Locked::open(&folder));
+    let rename = input(json!({ "id": garden, "name": "Orchard" }));
+    let (renamed, _) = captured.run(|| f.finish(f.tasks.update_project(rename).unwrap()));
+    assert!(renamed.success, "{renamed:?}");
+
+    until("a later try wrote the note", || {
+        f.record_names() == Some(json!(["Orchard"]))
+    });
+    let text = f.e.read(rel);
+    assert!(
+        text.contains("Orchard") && !text.contains("Garden"),
+        "{text}"
+    );
+    let lines = captured.lines();
+    assert_eq!(lines.len(), 1, "one warning, no failure: {lines:?}");
+    assert_eq!(lines[0].level, Some(tracing::Level::WARN), "{lines:?}");
+}
+
+/// A second rename while the first one's later try waits: the note's file goes from the first
+/// name to the last, never through the middle one, whose write would unlink the note (#6618).
+/// The retry thread is held at its first warning until the second rename answered and the
+/// folder opened.
+#[cfg(unix)]
+#[test]
+fn a_rename_while_an_earlier_rename_waits_for_its_retry_keeps_the_note_linked() {
+    use std::sync::mpsc::channel;
 
     let rel = "Locked/Plan.md";
     let f = opened(rel, PLAN);
     let garden = f.project("Garden");
     assert!(f.link(&garden).0.success);
     let folder = f.open.path.join("Locked");
-    let set_mode = |mode| std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(mode));
-    set_mode(0o555).unwrap();
+    let locked = Locked::new(folder.clone());
+
+    let (parked, at_retry) = channel();
+    let (go, release) = channel::<()>();
+    let captured = Captured::default().at_first_retry_warning(move || {
+        parked.send(()).unwrap();
+        release.recv().unwrap();
+    });
+    let rename = |name: &str| {
+        let rename = input(json!({ "id": garden, "name": name }));
+        let (renamed, _) = captured.run(|| f.finish(f.tasks.update_project(rename).unwrap()));
+        assert!(renamed.success, "{renamed:?}");
+    };
+    rename("Orchard");
+    at_retry.recv().unwrap();
+    rename("Grove");
+    drop(locked);
+    go.send(()).unwrap();
+
+    until("a later try wrote the note", || {
+        f.record_names() != Some(json!(["Garden"]))
+    });
+    let text = f.e.read(rel);
+    assert!(
+        text.contains("Grove") && !text.contains("Orchard") && !text.contains("Garden"),
+        "{text}"
+    );
+    assert_eq!(f.record_names(), Some(json!(["Grove"])));
+    assert_eq!(f.links(&garden), 1, "the note keeps its project");
+}
+
+/// A rename whose note file cannot be written: the project write and its events stand, the
+/// note keeps its file and record together, and the failure is logged after the retries.
+#[cfg(unix)]
+#[test]
+fn a_rename_whose_note_file_will_not_write_still_lands() {
+    let rel = "Locked/Plan.md";
+    let f = opened(rel, PLAN);
+    let garden = f.project("Garden");
+    assert!(f.link(&garden).0.success);
+    // Locked until the end: the later tries run beside the asserts.
+    let _locked = Locked::new(f.open.path.join("Locked"));
 
     let rename = input(json!({ "id": garden, "name": "Orchard" }));
     let (renamed, events) = f.finish(f.tasks.update_project(rename).unwrap());
-    set_mode(0o755).unwrap();
 
     assert!(renamed.success, "{renamed:?}");
     assert_eq!(renamed.project.unwrap().project.name, "Orchard");

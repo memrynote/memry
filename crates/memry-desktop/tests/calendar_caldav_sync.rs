@@ -936,6 +936,7 @@ fn pending_creates(open: &OpenVault) -> serde_json::Value {
         .unwrap()
         .get_local(PENDING_CREATES_KEY)
         .unwrap()
+        .value
         .unwrap_or(serde_json::Value::Null)
 }
 

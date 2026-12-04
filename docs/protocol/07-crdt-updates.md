@@ -17,9 +17,8 @@ are unchanged either way.
 as a note**. **Its document id is the journal record's `id`.**
 
 Desktop mints that id as `j<YYYY-MM-DD>` when it creates a day
-(`apps/desktop/src/main/lib/id.ts:20`), but an existing canonical row's id wins
-(`apps/desktop/src/main/journal/create-entry.ts:49-65`:
-`canonical?.id ?? cached?.id ?? generateJournalId(date)`).
+(`crates/memry-core/src/domain/journal.rs:62-63`), but an existing canonical row's id wins
+(`open_day_dated_in`, `:134`, `:153`).
 
 **A client MUST use the id carried by the `journal` record and MUST NOT derive
 the document id from the date when a record exists.**
@@ -31,12 +30,12 @@ satisfies, and every CRDT route treats `note_id` as an opaque string.
 
 Supporting evidence: journals are `note_metadata` rows on the note clock path
 (`packages/sync-client/src/offline-clock.ts:325-328`); the Y.Doc opens under that
-id (`apps/desktop/src/main/journal/runtime-effects.ts:34-44`); pull routes both
+id (`crates/memry-core/src/domain/journal_ops/body.rs:57-61`); pull routes both
 `note` and `journal` records into the CRDT body feed
-(`packages/sync-client/src/pull/engine.ts:305`); `journalHandler` defers
-concurrent body merges to the CRDT
-(`apps/desktop/src/main/sync/item-handlers/journal-handler.ts:150-151`) and purges
-the Y.Doc on a remote delete (`:238-245`).
+(`packages/sync-client/src/pull/engine.ts:305`); the Electron desktop's journal
+handler defers concurrent body merges to the CRDT; and a remote delete purges
+the document of either type (`crates/memry-core/src/sync/apply/tombstone.rs:50`,
+`:121`).
 
 ### 7.1.0 Minting a note id
 
@@ -44,19 +43,22 @@ the Y.Doc on a remote delete (`:238-245`).
 a **note** id is minted, so a port had to invent a scheme and two ports would
 have invented different ones.
 
-Desktop mints a note id as **12 characters drawn from `0123456789` plus `a-z`**,
-lowercase only, via `nanoid`'s `customAlphabet`
-(`apps/desktop/src/main/lib/id.ts:13-14`). The observed ids on a real account —
-`dzxnhc9p3gk3` — are exactly that. Tasks and projects use a different generator:
-plain 21-character URL-safe `nanoid` (`:7`).
+The Electron desktop mints a note id as 12 characters drawn from `0123456789`
+plus `a-z`, lowercase only (`dzxnhc9p3gk3`). The core mints **32 lowercase hex
+characters**, 16 random bytes
+(`crates/memry-core/src/api/notes_write.rs:86-91`), and iOS builds already
+write these ids into real vaults, so both forms exist in shipped vaults.
 
 **Normative, and narrower than it looks.** A note id MUST satisfy
-`NoteIdSchema`, `/^[a-zA-Z0-9_-]+$/` capped at 128 characters; that is the only
-constraint the wire enforces, and a client MUST accept any id meeting it. The
-12-character lowercase form is what desktop **writes**, and a client that mints
-its own note ids SHOULD match it so the two are indistinguishable in a vault —
-but a client MUST NOT reject an id that does not, because journal ids
-(`j2026-08-13`) do not, and neither would an id from any future shell.
+`NoteIdSchema`, `/^[a-zA-Z0-9_-]+$/` capped at 128 characters
+(`apps/sync-server/src/routes/sync.ts:750-753`); that is the only constraint
+the wire enforces, and a client MUST accept any id meeting it. A client mints
+any id that satisfies the grammar and is not shaped like a journal id, `j`
+followed by `YYYY-MM-DD` (`crates/memry-core/src/domain/related_items.rs:220-229`).
+A hex id cannot start with `j`, so a core id is never read as a journal id. A
+client MUST NOT reject an id of another form, because journal ids
+(`j2026-08-13`) differ from both forms, and so would an id from any future
+shell.
 
 **A core that is handed an id MUST validate it against the grammar rather than
 mint a replacement.** Replacing a caller's id is how the same note becomes two.
@@ -254,7 +256,7 @@ therefore stop a request when the base64 of its updates would pass **6,000,000
 characters**, and the rest of the queue rides the next request: desktop in
 `MAX_CRDT_REQUEST_PAYLOAD_CHARS` (`packages/sync-client/src/crdt-payload.ts:16`),
 the Rust core in `MAX_REQUEST_PAYLOAD_CHARS` (`crates/memry-core/src/protocol/crdt_envelope.rs:75`)
-applied by the claim in `next_batch` (`crates/memry-core/src/sync/outbox.rs:475-512`).
+applied by the claim in `next_batch` (`crates/memry-core/src/sync/outbox.rs:421`, `:437-455`).
 The Rust cost of an update is an upper bound taken without compressing (the frame
 is never longer than the stored form, chapter 04 §4.1), so a batch is never
 over-full. The first update of a batch always rides.
@@ -292,11 +294,10 @@ fails at it on every pass.
 
 **The update is not dropped and not retried: the document goes as a snapshot.**
 The edit is already in the local document, so the client pushes the whole
-document through the snapshot route (§7.2) instead (desktop:
-`apps/desktop/src/main/sync/runtime.ts:626-646`). The §7.13.2 gate applies in
+document through the snapshot route (§7.2) instead (`crates/memry-core/src/sync/push/crdt.rs:174`, `:192-196`). The §7.13.2 gate applies in
 full, because a snapshot prunes the server's log (§7.7). The Rust core sends every
 queued update of that batch with the snapshot and acks them together once the
-server stored it (`crates/memry-core/src/sync/push/crdt.rs:151`).
+server stored it (`crates/memry-core/src/sync/push/crdt.rs:279`, `:294-300`).
 
 **When the snapshot does not go, every update of the batch is deferred and none is
 retired.** Each way a snapshot push can end is in exactly one class, and the class
@@ -312,9 +313,8 @@ decides how long the batch waits
 
 A parked batch does no work on later passes. Each edit of its document queues a row
 that releases it, and costs one replay and encode of the document (and the 5 MiB
-check) to find it still parked, with no upload. The cap is desktop's note-body backoff ceiling
-(`apps/desktop/src/main/sync/note-body-outbox.ts:31`;
-`DEFERRED_BACKOFF_MAX_MS`, `crates/memry-core/src/sync/push/crdt.rs:62`). The
+check) to find it still parked, with no upload. The cap is the note-body backoff ceiling, the Electron desktop's as well
+(`DEFERRED_BACKOFF_MAX_MS`, `crates/memry-core/src/sync/push/crdt.rs:71`). The
 5 MiB check runs on the sealed bytes before any request, so a note that large costs
 no upload on any retry. The upload itself is one attempt with no retries inside the
 HTTP client, because the batch's own ladder is the retry and a full upload is not
@@ -477,7 +477,7 @@ below keeps that blob from being replaced by one that does not hold them.
    below `C`, and stop at the first that does not. The new watermark is
    `max(W, last sequence taken)`.
 5. **The prune is in the same D1 batch as the upsert** and runs only when the
-   upsert applied (`COVERED_PRUNE_SCOPE_SQL`, `:142`, conditioned on the row now
+   upsert applied (`COVERED_PRUNE_SCOPE_SQL`, `:177`, conditioned on the row now
    carrying this push's revision): rows at or below that watermark with
    `server_cursor IS NOT NULL AND server_cursor <= C`. Nothing else.
 6. **A refused write** (0 changes) is answered `409 CRDT_SNAPSHOT_NOT_COVERED`
@@ -513,36 +513,36 @@ Cost: a note whose pre-`0011` rows sit above its pinned watermark keeps them.
 
 **Clients.**
 
-- **Desktop** claims `C = LAST_CURSOR` only when all of: the legacy body sweep
+- **The Electron desktop** claims `C = LAST_CURSOR` only when all of: the legacy body sweep
   is `done` (§7.17.5), the cursor is above 0, the note holds no tracked
   unmerged state (a `crdt_updated` wake whose cursor `LAST_CURSOR` has not
   reached counts), the debt tables are usable, the feed never dropped a body of
   the id as rowless (a `crdt_body_withheld` row), and no refusal of this note is outstanding
-  (`SyncEngine.snapshotCoverage`, `apps/desktop/src/main/sync/engine.ts:511`).
+  (`SyncEngine.snapshotCoverage`).
   The legacy sweep is the only writer of `done`, so it stays (#2421): a new
   device, a device whose run from cursor 0 or rollback deleted the key, and a
   device after a CRDT store epoch reset claim again only once it has run.
-  - `encodeForPush` (`apps/desktop/src/main/sync/crdt-provider.ts:454`) is the
+  - `encodeForPush` is the
     only way to produce push bytes: it reads the base revision first (the
-    persisted snapshot watermark, `readPushBase`, `:442`), then the claim and
+    persisted snapshot watermark, `readPushBase`), then the claim and
     the encode in one synchronous step, because a feed page can land bodies and
     move `LAST_CURSOR` during any await. A reader that throws claims nothing.
   - The provider withholds the claim when the doc cannot vouch for itself
-    (`canVouchFor`, `:295`): the store is in-memory, its epoch reconcile threw
+    (`canVouchFor`): the store is in-memory, its epoch reconcile threw
     this session, or the note's doc was created or seeded this session without
     persisted state (a new note or journal, a markdown seed, a failed store
     read) or the feed dropped the id as rowless, until a whole-body pull of the
-    note merges (`recordWholeBodyMerged`, `:300`). The push is then the plain
+    note merges (`recordWholeBodyMerged`). The push is then the plain
     unclaimed one.
   - A flagged note (at the encode or at send time) claims nothing and takes the
     non-pruning route of §7.13.2.
-  - A refusal (`recordSnapshotRefusal`, `engine.ts:536`) owes the note a pull
+  - A refusal (`recordSnapshotRefusal`) owes the note a pull
     and keeps it on `/sync/crdt/updates` until `LAST_CURSOR` reaches the
     refusal's `blockingCursor`, or the held snapshot revision moved off the one
     the refused push carried (a pull merged a newer snapshot, so the
     compare-and-swap passes), or, for a refused unclaimed push, until the note
     can claim at all. The refusal is never met again on the spot.
-  - A note leaving local-only is owed a pull (`oweCrdtPull`, `:545`): the feed
+  - A note leaving local-only is owed a pull (`oweCrdtPull`): the feed
     skipped its bodies without flagging it. At runtime start every syncing
     note with a queued full-state row is flagged, without a second pull: its
     own full-state flush merges the server state first and clears the flag,
@@ -552,12 +552,12 @@ Cost: a note whose pre-`0011` rows sit above its pinned watermark keeps them.
     start. The refusal and local-only owes are durable debts (§7.17.5).
   - A body the feed merges while the doc is compacting is only buffered, so it
     is reported not landed and the note is owed its whole body
-    (`mergeRemoteUpdate`, `crdt-provider.ts:1297-1300`); a compaction that drops a
+    (`mergeRemoteUpdate`); a compaction that drops a
     non-empty buffer (its push threw, or no live doc is left) owes the note too,
     as a durable `compaction` debt.
   - The data DB and the CRDT store share one random epoch id
     (`crdtStoreEpoch` in `sync_state`, and a meta key in the store), compared
-    for equality at open (`apps/desktop/src/main/sync/crdt-store-epoch.ts`). A
+    for equality at open. A
     mismatch (a fresh or quarantined store, either side restored or copied
     apart from the other) deletes `noteBodyLegacySweep` and
     `crdtBodyDebtMirrorAt`, raises `crdtUnmergedDebt` in the same data-DB
@@ -737,11 +737,10 @@ unless every page is read (chapter 08 §8.4.3), and no poll comes back for it
   stops short once it has run 300 s, so a server that rate-limits every page
   costs one deadline, not a window per page
   (`crates/memry-core/src/sync/body_pull/manifest.rs:26`, `:41`).
-- **Desktop.** No retry count. Each wait is the larger of 1 s and the
+- **The Electron desktop.** No retry count. Each wait is the larger of 1 s and the
   `retry-after`, read as seconds or as an HTTP date, and the read stops when
-  a wait would end more than 60 s after the page's first `429`
-  (`apps/desktop/src/main/sync/packs/body-manifest.ts:9`, `:52-58`,
-  `packages/sync-client/src/http-errors.ts:55-65`).
+  a wait would end more than 60 s after the page's first `429`; its
+  `retry-after` reader is `packages/sync-client/src/http-errors.ts:55-65`.
 
 **CRDT rate limits are per device, not per account**, because body sync is
 device-local work (`apps/sync-server/src/routes/sync.ts:761-811`):
@@ -771,29 +770,26 @@ payload, which for updates would keep only the last unflushed one. The record
 push (chapter 05) never dequeues these rows
 (`packages/sync-client/src/queue.ts:51`).
 
-**Flush.** Per document, the outbox reads its rows in enqueue order, packs them
+**Flush.** Per document, the Electron desktop's outbox reads its rows in enqueue order, packs them
 into `Y.mergeUpdates` runs of at most 256 KiB, sends up to 512 KiB per flush to
 `POST /sync/crdt/updates`, and deletes exactly the rows it sent once the push
-succeeds (`apps/desktop/src/main/sync/note-body-outbox.ts:24-26`, `:189`,
-`:206`, `:262`). Rows enqueued
+succeeds. Rows enqueued
 while a push is in flight stay queued. A push that succeeds but whose ack is
 lost to a crash is sent again; applying an update twice is a Yjs no-op.
 
 **Pacing.** A document's first update after a quiet second flushes at once;
-later ones wait for one trailing flush per second
-(`apps/desktop/src/main/sync/note-body-outbox.ts:19`, `:152`). A 429 holds
+later ones wait for one trailing flush per second. A 429 holds
 **every** document until `Retry-After`, because `crdt_push` is one per-device
-bucket (§7.10; `note-body-outbox.ts:235`). A 401 or a storage-quota 413 pauses
+bucket (§7.10). A 401 or a storage-quota 413 pauses
 the outbox until a token refresh or reconnect resumes it; any other 4xx drops
 the rows it sent.
 
 **Full-state rows.** A `note_body` row with an empty payload owes the
 document's whole state: edits made while no sync runtime ran (signed out,
 unpaid), a note leaving local-only, and ids imported once from the pre-#2298
-`crdt-pending-notes.json` (`note-body-outbox.ts:295`). The client merges the
+`crdt-pending-notes.json`. The client merges the
 server's state for that document first, then pushes `Y.encodeStateAsUpdate(doc)`
-as an update, one document at a time (`note-body-outbox.ts:76`;
-`apps/desktop/src/main/sync/runtime.ts:972-980`); a merge that does not
+as an update, one document at a time; a merge that does not
 complete keeps the row. State too large for the incremental route goes to the
 snapshot endpoint under the §7.13.2 gate.
 
@@ -826,9 +822,9 @@ snapshot endpoint under the §7.13.2 gate.
 that exist).
 
 **Snapshots use the identical packed envelope as updates. There is no separate
-snapshot envelope** (`apps/desktop/src/main/sync/crdt-snapshot-push.ts:90` packs
-`Y.encodeStateAsUpdate(doc)` through the same
-`apps/desktop/src/main/sync/crdt-encrypt.ts` path).
+snapshot envelope** (`crates/memry-core/src/crdt/snapshots.rs:167` packs
+`Document::encode_state` through the same
+`crates/memry-core/src/protocol/account/seal.rs:304-313` path).
 
 ### 7.11.1 `snapshotMeta.signerDeviceId` — Q07.6
 
@@ -891,33 +887,57 @@ form for a document **only when all of**:
    bounds the prune by what the claim covers, but the condition stands: a
    server that predates the field ignores it;
 2. the document is neither local-only
-   (`apps/desktop/src/main/sync/crdt-provider.ts:1044`, `:1537-1540`) nor purged
-   (`:1198`);
+   (`crates/memry-core/src/crdt/snapshots.rs:350`, `:356-358`) nor purged
+   (`:153-155`, `:360-362`);
 3. the encoded state is non-empty
-   (`apps/desktop/src/main/sync/crdt-provider.ts:1553-1556`).
+   (`crates/memry-core/src/crdt/snapshots.rs:162-164`).
 
-**Otherwise the client MUST NOT use the snapshot endpoint.** It MAY push the same
-full state to `POST /sync/crdt/updates`, which prunes nothing
-(`apps/desktop/src/main/sync/crdt-snapshot-push.ts:91`). The payload either way is
-`Y.encodeStateAsUpdate(doc)` in the packed envelope
-(`apps/desktop/src/main/sync/crdt-snapshot-push.ts:90`).
+**Otherwise the client MUST NOT use the snapshot endpoint.** The payload is the
+full state in the packed envelope (`crates/memry-core/src/crdt/snapshots.rs:10`,
+`:72`).
+
+The Electron desktop then pushes the same full state to
+`POST /sync/crdt/updates`, which prunes nothing. **That fallback is
+Electron-only, and the core needs none.** The core pushes every local update
+as its own outbox row through `/sync/crdt/updates`, whatever the document's
+body debt: the update push checks only the `429` cooldown
+(`crates/memry-core/src/sync/push/crdt.rs:143-152`), and rows are never
+coalesced (`crates/memry-core/src/sync/outbox.rs:381-384`). A refused snapshot
+therefore carries no data. A transient refusal (a debt, a purge since load, a
+5xx, the network) asks again, and any other refusal waits for the document's
+next stored update
+(`crates/memry-core/src/api/sync/snapshot_fallback.rs:155-192`,
+`crates/memry-core/src/sync/driver/snapshots.rs:136-162`). The one exception
+is an update too large for the updates route, which travels only as a snapshot
+(`crates/memry-core/src/sync/push/crdt.rs:174`, `:180`, `:192-196`); its batch
+waits, in order, until the debt clears (§7.4.2).
 
 The gate is pinned by
 `apps/sync-server/src/__tests__/crdt-snapshot-batch.test.ts:188` and
-`apps/sync-server/src/__tests__/crdt-snapshot-endpoint-seam.test.ts:594-703`.
+`crates/memry-core/tests/crdt_snapshots.rs:304`, `:400`.
 
 ### 7.13.3 The cadence — SHOULD
 
-Desktop's de facto policy, which a conforming client SHOULD follow so a heavily
-edited document's log does not grow unboundedly:
+The policy a conforming client SHOULD follow so a heavily edited document's log
+does not grow unboundedly. The close and local-compaction triggers are
+Electron-only; the Tauri desktop snapshots on the post-batch debounce and
+flushes every pending request at shutdown, and iOS snapshots only an oversized
+update (below). None of this is a correctness rule (§7.13.1):
 
-| Trigger                         | Rule                                                               | Source                                                                                                                                                                                                |
-| ------------------------------- | ------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| after its own incremental batch | 30 s quiet, 120 s cap from the first request                       | `packages/sync-client/src/crdt-snapshot-scheduler.ts:9` (`SNAPSHOT_QUIET_MS = 30_000`), `:16` (`SNAPSHOT_MAX_WAIT_MS = 120_000`), `:51`; requested at `apps/desktop/src/main/sync/runtime.ts:590-593` |
-| document close                  | when `pendingSnapshotBytes > 0` and the document is not local-only | `apps/desktop/src/main/sync/crdt-provider.ts:1044-1060`; debt is bytes of non-network-origin updates, `:2046-2049`                                                                                    |
-| shutdown                        | `pushAllSnapshots` for documents holding debt                      | `apps/desktop/src/main/sync/crdt-provider.ts:1476`                                                                                                                                                    |
-| local compaction                | encoded size over 1 MiB, no editor open, 60 s check interval       | `apps/desktop/src/main/sync/crdt-provider.ts:81`, `:2196-2219`                                                                                                                                        |
-| oversized incremental           | the snapshot is the compaction point                               | `apps/desktop/src/main/sync/runtime.ts:567-588`                                                                                                                                                       |
+| Trigger                         | Rule                                                                            | Source                                                                                                                                                                                                  |
+| ------------------------------- | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| after its own incremental batch | 30 s quiet, 120 s cap from the first request                                    | `packages/sync-client/src/crdt-snapshot-scheduler.ts:9` (`SNAPSHOT_QUIET_MS = 30_000`), `:16` (`SNAPSHOT_MAX_WAIT_MS = 120_000`), `:51`; requested at `crates/memry-core/src/sync/push/crdt.rs:253-255` |
+| document close                  | Electron only: when the document holds unsent local bytes and is not local-only | background; the core has no close trigger                                                                                                                                                               |
+| shutdown                        | every pending snapshot request, due or not, until the deadline                  | `crates/memry-core/src/sync/driver/snapshots.rs:56-59`, `crates/memry-desktop/src/sync/backend.rs:144-145`                                                                                              |
+| local compaction                | Electron only: encoded size over 1 MiB, no editor open, 60 s check              | background; the core's compaction pushes nothing (below)                                                                                                                                                |
+| oversized incremental           | the snapshot is the compaction point                                            | `crates/memry-core/src/sync/push/crdt.rs:192-196`, `:279`                                                                                                                                               |
+
+On iOS the pass builds its push coordinator with the oversized-update fallback
+and without the post-batch pacing
+(`crates/memry-core/src/api/sync/pass.rs:235-245`), so it pushes a snapshot
+only for an oversized update, and a document edited only on iOS grows on the
+server until another device snapshots it. Nothing is lost: cold opens read the
+update log (§7.13.1).
 
 The Rust core's local compaction (chapter 12 §12.5.4) is not a snapshot push:
 it folds only this device's local namespace and calls no endpoint
@@ -1049,8 +1069,7 @@ body generation (#5361). A refusal would also fail shipped clients (#5379):
 the core aborts the whole push wave on any error from this route and keeps the
 rows (`crates/memry-core/src/sync/push.rs:180`, `:328`), so the reviving
 device's outbox would stall on the update every pass and never reach the
-record that makes the id live; desktop drops the refused rows
-(`apps/desktop/src/main/sync/note-body-outbox.ts:314-350`). The client-side
+record that makes the id live; the Electron desktop drops the refused rows. The client-side
 drop above narrows the case the fence would have covered. It leaves open
 updates queued by builds shipped before it, an edit typed after the tombstone
 into an editor still open on the document, and the unfenced server route until
@@ -1088,8 +1107,8 @@ older tombstone waits for the cleanup.
 Consequences a conforming client MUST implement:
 
 - On applying a tombstone for a document, **delete the local Y.Doc and the local
-  update log**, as desktop does
-  (`apps/desktop/src/main/sync/item-handlers/journal-handler.ts:298-302`).
+  update log**, in the tombstone's transaction
+  (`crates/memry-core/src/sync/apply/tombstone.rs:121`).
 - **Do not pull bodies for a tombstoned id.** The server will still answer with
   the surviving log, and re-applying it would resurrect body state for a document
   the record feed says is deleted.
@@ -1130,12 +1149,11 @@ Consequences a conforming client MUST implement:
   pushes only when that body is pending and its own full state completes it
   (`crates/memry-core/src/sync/revive_heal.rs:65`, `:100`, `:187`). The pass
   runs the heal after the body step and before the push
-  (`crates/memry-core/src/api/sync/pass.rs:150`). Desktop, whose builds
+  (`crates/memry-core/src/api/sync/pass.rs:150`). The Electron desktop, whose builds
   before #5358 kept the deleted doc the same way, judges the same candidates
   (it keeps no epoch, so a day revived since then is read once and found
-  healthy) and queues a full-state row on its note-body outbox
-  (`apps/desktop/src/main/sync/revive-heal.ts:55`, `:121`), every ten minutes
-  once a full sync has delivered (`apps/desktop/src/main/sync/runtime.ts:923`).
+  healthy) and queues a full-state row on its note-body outbox, every ten
+  minutes once a full sync has delivered.
   Each verdict is kept per document, so a document is read and pushed at most
   once.
 
@@ -1161,8 +1179,8 @@ update authored on the purged body and pushed after the delete lands on the
 server's dead document, and a later revive of the id pulls it back. The core
 deletes the document's `crdt-update` outbox rows in the tombstone's
 transaction, after the delete-keep copy has read the queue
-(`crates/memry-core/src/sync/apply.rs:318`); desktop drops them in the
-purge (`apps/desktop/src/main/sync/crdt-provider.ts:1448`, `:2395`). A delete
+(`crates/memry-core/src/sync/apply/tombstone.rs:120`); the Electron desktop drops
+them in the purge. A delete
 the clock rule skips, and a journal day held for the day merge, keep their
 queued updates with their body.
 
@@ -1222,9 +1240,9 @@ old items under that client id, takes the new ones for them, and drops them
 silently. The core keeps a per-document epoch that each purge bumps
 (`crates/memry-core/src/crdt/epoch.rs`, table `yjs_doc_epochs`). At epoch 0 it
 writes under the derived id above; at epoch n > 0 it writes under the first 53
-bits of the SHA-256 of `<device id>\0epoch<n>`. Desktop draws a random client
-id for every `Y.Doc` it opens (`new Y.Doc({ guid })`,
-`apps/desktop/src/main/sync/crdt-provider.ts`), so it never reuses one. Peers
+bits of the SHA-256 of `<device id>\0epoch<n>`. The Electron desktop draws a
+random client id for every `Y.Doc` it opens (`new Y.Doc({ guid })`), so it never
+reuses one. Peers
 need not agree on the derivation; only uniqueness per document crosses the
 wire.
 
@@ -1264,12 +1282,13 @@ and no push response carries the cursor.
 A client that declared `note_body` (chapter 05 §5.3) gets `noteBodies` on every
 `GET /sync/changes` page, with the entry shape of chapter 05 §5.11.1. The body
 rows come from one statement over both tables
-(`apps/sync-server/src/services/crdt.ts:867`) read in the same D1 batch as the
+(`noteBodyFeedSource`, `apps/sync-server/src/services/crdt.ts:606-621`, a
+`UNION ALL` at `:615-619`) read in the same D1 batch as the
 record rows, so a page is one consistent snapshot.
 
 - **An update entry carries `data` when the update is at most
   `NOTE_BODY_INLINE_MAX_BYTES` (4 KiB) stored bytes**
-  (`apps/sync-server/src/services/crdt.ts:817`). A larger one is a ref without
+  (`apps/sync-server/src/services/crdt.ts:555`, `:613`). A larger one is a ref without
   `data`: fetch it with
   `GET /sync/crdt/updates?note_id=<noteId>&since=<sequenceNum - 1>&limit=1` and
   check `sequenceNum`. An empty or different answer means the update was pruned;
@@ -1311,7 +1330,8 @@ snapshot contains the updates it prunes (§7.6).
 
 - `GET /sync/crdt/snapshot/:noteId` reads the D1 row and then the R2 blob, which
   is overwritten in place, so it can pair an older `revision` with newer bytes
-  (`apps/sync-server/src/services/crdt.ts:773-808`). The feed converges it: the
+  (`getSnapshot`, `apps/sync-server/src/services/crdt.ts:496-546`: row `:508-519`,
+  blob `:523`). The feed converges it: the
   write that replaced the blob re-cursored the row, so the client sees a snapshot
   entry again and re-fetches.
 - **Rolling the Worker back past this change is unsafe once a client depends on
@@ -1437,10 +1457,52 @@ names the documents whose log grew.
 
 ### 7.17.5 Desktop applies bodies from the feed (#2297)
 
+This section describes the Electron desktop. The Tauri desktop runs the Rust
+core's feed (§7.17.4,
+`crates/memry-core/src/sync/note_body_feed.rs`), which differs from it in six
+ways. None of them loses a body: every difference leaves the document owed a
+per-note pull, and that pull settles it.
+
+- **One transaction.** The core stores the bodies, records the debts and
+  writes the record cursor in one transaction
+  (`crates/memry-core/src/sync/note_body_feed.rs:350-359`, `land_and_advance`).
+  Electron lands bodies after the record commit and before the cursor write.
+- **Serial fetch with no GET budget.** The core fetches the page's refs one at
+  a time, with no 16-GET cap per page
+  (`crates/memry-core/src/sync/note_body_feed.rs:110-170`).
+- **Retries, and a page stop only on `429`.** Each ref GET takes the polled
+  retry ladder (`crates/memry-core/src/sync/note_body_feed.rs:207`, `:236-237`):
+  up to 3 retries from a 2 s base on a 5xx or a transport failure
+  (`crates/memry-core/src/protocol/http/retry.rs:4`, `:13`, `:57-62`). Only a
+  `429` stops the page's further requests; any other failure owes that entry's
+  document and the page goes on
+  (`crates/memry-core/src/sync/note_body_feed.rs:172-185`). Electron makes one
+  attempt and stops the page at the first transport failure. On an outage the
+  core can therefore spend minutes on one page, with the pass held. This is a
+  known defect, not a rule a client follows; #6547 changes it to one attempt
+  and a page stop on any transport failure or 5xx.
+- **No vault-key guard.** A body that fails to open (a wrong key fails the
+  AEAD or the signature) yields nothing, and its document is owed
+  (`crates/memry-core/src/sync/note_body_feed.rs:266-293`). The cursor may pass
+  it without loss, because the per-note pull runs from the document's own
+  `crdt:<docId>` cursor.
+- **Debts are `meta` rows.** A debt is `sync.body_owed:<docId>`, not a
+  `crdt_body_debts` row (`crates/memry-core/src/sync/body_debt.rs:65`); the
+  legacy value `'1'` parses as no failures
+  (`crates/memry-core/src/sync/body_debt.rs:74-80`). The Electron import turns
+  each `crdt_body_debts` and `crdt_body_withheld` row into a debt
+  (`crates/memry-desktop/src/electron_import/vault_db/docs.rs:229-248`).
+- **No `pending` legacy-sweep state.** The first page that serves
+  `noteBodies` owes every held document and records `done` in the same
+  transaction (`crates/memry-core/src/sync/note_body_feed.rs:424-428`); the
+  debts carry the progress. The Electron import skips `noteBodyLegacySweep`
+  (`crates/memry-desktop/src/electron_import/vault_db/sync_state.rs:139-142`).
+
+The rest of this section describes the Electron desktop.
+
 **Declaration.** Desktop declares `note_body` only on the `GET /sync/changes`
 of a pull run that starts past cursor 0
-(`apps/desktop/src/main/sync/engine/pull-coordinator.ts:396`,
-`apps/desktop/src/main/sync/http-client.ts:27`; chapter 05 §5.3). A run from
+(chapter 05 §5.3). A run from
 cursor 0, which is a bootstrap or any reset of the cursor to 0, keeps the
 500-row record pages. Every note and journal record it applies pulls its whole
 body (the CRDT batch after each slice), and the legacy sweep below covers the
@@ -1451,23 +1513,23 @@ legacy-sweep key and discards a queued sweep, because the run moves
 cursor (§7.7.1) must wait for a new sweep (#2299).
 
 Per page of a declaring run
-(`apps/desktop/src/main/sync/engine/note-body-feed.ts`, class `NoteBodyFeed`):
+(class `NoteBodyFeed`):
 
-- **Which entries are read** (`:120`). An entry is used only for a note or
+- **Which entries are read**. An entry is used only for a note or
   journal that has a row here, is not local-only, and whose record is not on
   this page.
   - A note whose record is on the page gets its whole body from that record.
   - An id with no row gets nothing (see below).
   - Of several snapshot entries of one note, only the newest (highest `cursor`)
-    is kept (`:138`). Every snapshot GET returns the note's current snapshot,
+    is kept. Every snapshot GET returns the note's current snapshot,
     and the newest entry's `revision` is the one compared with the watermark.
-- **Fetched and verified before the page transaction** (`:104`). Each entry is
+- **Fetched and verified before the page transaction**. Each entry is
   validated with `NoteBodyChangeSchema` on its own, and inline `data` is used
   as is.
   - Ref updates and snapshots are fetched through §7.2: one attempt each, at
-    most four at a time (`:27`), and the pull's abort signal cancels the
+    most four at a time, and the pull's abort signal cancels the
     request in flight. A 401 is retried once with a refreshed session.
-  - A page issues at most 16 of these GETs (`:34`), so it spends at most 16 of
+  - A page issues at most 16 of these GETs, so it spends at most 16 of
     the `crdt_pull` budget it shares with the record pages' CRDT batch. Entries
     past that are owed; the paced drain that pays owed pulls charges its own
     GETs. Every pull outside a full sync (a wake, a reconnect, the 60 s tick)
@@ -1477,8 +1539,8 @@ Per page of a declaring run
     pull re-queued after a failure that counted nothing (a rate limit, an
     abort) is flushed by a 60 s floor timer if nothing else does first.
   - The signer key is resolved, the payload decrypted (on the crypto worker
-    when it runs), and the plaintext decoded once with `Y.decodeUpdate`
-    (`:405`). All of this happens before any slice transaction opens, because
+    when it runs), and the plaintext decoded once with `Y.decodeUpdate`.
+    All of this happens before any slice transaction opens, because
     the apply loop inside it stays synchronous.
 - **Every failure is per entry; none fails the page.** Each entry ends in one
   of four outcomes:
@@ -1496,7 +1558,7 @@ Per page of a declaring run
     - an entry past the page's GET budget;
     - every entry from the first transport failure on: a `429`, a network
       failure or timeout, a 5xx, or a 401 after the refresh. The first one
-      stops the page's GETs (`:353`), and that entry and every entry not yet
+      stops the page's GETs, and that entry and every entry not yet
       fetched are owed. A rate limit or an outage says nothing about the entry.
   - **Skipped:** a snapshot whose `revision` equals the persisted watermark's.
   - **Dropped:** every entry that is not read (above).
@@ -1508,27 +1570,25 @@ Per page of a declaring run
   NULL when an entry's cursor could not be read (see "Durable body debts").
 
 - **The vault-key guard.** If every body on the page fails to decrypt, the same
-  account-key check the record path uses runs (`:425`). On `mismatch` or
+  account-key check the record path uses runs. On `mismatch` or
   `transition` the page stops before any slice, the cursor holds, and nothing
-  is ledgered (`pull-coordinator.ts:426`).
+  is ledgered.
 - **Landed after the commit, before the cursor.** After the page commits and
-  its note files land, the bodies land in the CRDT store (`:191`;
-  `pull-coordinator.ts:1007`). Landing is post-commit work (chapter 05 §5.11),
-  so `LAST_CURSOR` is written only after it (`pull-coordinator.ts:975`).
+  its note files land, the bodies land in the CRDT store. Landing is post-commit work
+  (chapter 05 §5.11), so `LAST_CURSOR` is written only after it.
   - Nothing about the bodies is written to disk before the landing. A crash
     before it re-pulls the page, and re-applying a Yjs update is a no-op.
   - A document whose landing rejects is refused as above, before the cursor
     write, and owed from the note's lowest page cursor (`land_failed`).
   - An abort (a vault close or switch) stops the landing and refuses nothing.
     The cursor holds, so the page is pulled again.
-- **How a body lands** (`apps/desktop/src/main/sync/note-body-apply.ts:45`).
+- **How a body lands**.
   Only a note or journal with a row here, whose doc already holds persisted
   state, takes a body.
   - It is opened without a markdown seed and merged live, so an open editor
     and the markdown write-back see it.
   - An update that changed the doc is also stored explicitly. The landing
-    awaits that write and rejects if it fails
-    (`apps/desktop/src/main/sync/crdt-provider.ts:1311`). An update that
+    awaits that write and rejects if it fails. An update that
     changed nothing, such as this device's own echo, is not stored again.
 
   Nothing else is ever stored. Bytes the store holds but no live doc merged
@@ -1546,7 +1606,7 @@ Per page of a declaring run
   - **A body the doc cannot integrate (pending structs):** the note is owed a
     whole-body pull (`missing_base`, NULL cursor).
   - **No store at all (in-memory mode):** nothing is fetched, and every entry
-    that is read is owed to the CRDT pull (`note-body-feed.ts:155`).
+    that is read is owed to the CRDT pull.
 
 - **Every path that applies a note or journal record pulls its whole body**,
   with one exception below. That is how a dropped body arrives. The paths are:
@@ -1600,7 +1660,7 @@ Per page of a declaring run
 
 - **No id without a row is ever owed or pulled.** Two places keep this:
   - `NoteBodyFeed` ledgers and owes only a note that still has a row when the
-    debt is recorded (`note-body-feed.ts:262`).
+    debt is recorded.
   - A queued pull, from the pending pulls or the paced sweep, drops an id with
     no row before it opens a doc, and clears its flag and its debt
     (`CrdtSyncCoordinator.pullCrdtForNotes`). A note deleted after it was owed
@@ -1610,11 +1670,9 @@ Per page of a declaring run
 
 - **Healing a refused body.** At pull start, after the pending sync intents
   drain (chapter 05, #2301), the ledger retry merges the note's whole body
-  through §7.2, at most 10 notes per pull
-  (`apps/desktop/src/main/sync/engine/item-recovery.ts:193`). A failed heal
+  through §7.2, at most 10 notes per pull. A failed heal
   waits out the cooldown again.
-  - An id with no row, or a local-only note, is resolved without a pull
-    (`note-body-feed.ts:242`).
+  - An id with no row, or a local-only note, is resolved without a pull.
   - A heal that still left an update unverified keeps the entry.
   - A `note_body:<id>` entry is its own ledger entry (kind `envelope`), apart
     from the note record's own `blob_missing` or `pending_intent` entry.
@@ -1622,15 +1680,13 @@ Per page of a declaring run
       body never hides the note record.
     - The `pending_intent` re-fetch never asks `/sync/pull` for a body.
     - The entry heals by itself and asks nothing of the user, so it is not
-      listed as a quarantined item
-      (`apps/desktop/src/main/sync/engine/schema-invalid-ledger.ts:104`).
+      listed as a quarantined item.
 - **Snapshot revisions.** The note's watermark records:
   - the revision of a snapshot merged into a doc. One that was dropped or only
     owed is not recorded, since the CRDT pull would then skip the baseline the
     note is owed;
-  - the revision the server returns for a snapshot this device pushed
-    (`crdt-provider.ts:1325-1332`; `apps/desktop/src/main/sync/crdt-snapshot-push.ts:110`,
-    `apps/desktop/src/main/sync/crdt-snapshot-batch.ts:162`). This device's own
+  - the revision the server returns for a snapshot this device pushed.
+    This device's own
     snapshot then comes back through the feed as a skipped entry, not a
     download.
 - **Journals.** A journal body is the same CRDT document under the journal
@@ -1665,16 +1721,15 @@ Per page of a declaring run
   rollback page and store epoch reset needs it again before the device may
   claim.
   - The first page that carries a `noteBodies` array sets the sync-state key
-    `noteBodyLegacySweep` to `pending` (`note-body-feed.ts:274`).
+    `noteBodyLegacySweep` to `pending`.
   - A full sync whose pull delivered (ran to `hasMore: false` without a refused
-    page) then forces the vault-wide sweep
-    (`apps/desktop/src/main/sync/engine/full-sync-runner.ts:548-556`).
+    page) then forces the vault-wide sweep.
   - Only that sweep's drain, with nothing owed back, records `done`, and only
-    if the key still reads `pending` (`full-sync-runner.ts:354`). An
+    if the key still reads `pending`. An
     interrupted or partly failed sweep stays `pending`.
   - A page without `noteBodies` while the key is set means the server stopped
     serving bodies (§7.17.3). The page deletes the key and discards the sweep
-    this engine queued (`full-sync-runner.ts:364-366`), so that drain records
+    this engine queued, so that drain records
     nothing. The next negotiated page forces a new sweep.
   - A device that was offline for the whole of a server rollback never sees a
     page without `noteBodies`. It cannot tell that the rollback wrote rows with
@@ -1695,8 +1750,7 @@ Per page of a declaring run
 
 A note or journal has a row in the data-DB table `crdt_body_debts` (migration
 `0060`) if and only if this device knows the server holds body state for it
-that its doc has not merged
-(`apps/desktop/src/main/sync/engine/crdt-body-debts.ts`).
+that its doc has not merged.
 
 - **Shape.** `note_id` (the CRDT doc id), `reason` (the first cause; logs and
   tests only), `lowest_cursor` (NULL: the whole body is owed), `generation`,

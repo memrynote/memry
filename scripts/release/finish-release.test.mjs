@@ -754,6 +754,26 @@ describe('draft upload and publish', () => {
       )
     }))
 
+  it('publishes a canary as a prerelease that does not become latest', () =>
+    withDir((dir) => {
+      const assets = finishedRelease(dir)
+      const release = draftRelease()
+      const gh = fakeGh([release])
+      uploadVerifiedAssets({ assetDir: assets, gh, ...target })
+
+      publishVerifiedRelease({ assetDir: assets, canary: true, gh, metadata, repo: 'o/r' })
+
+      assert.deepEqual(
+        {
+          draft: release.draft,
+          make_latest: release.make_latest,
+          prerelease: release.prerelease,
+          tag_name: release.tag_name
+        },
+        { draft: false, make_latest: 'false', prerelease: true, tag_name: 'v2026-11-20' }
+      )
+    }))
+
   it('uploads to the release of the recorded id, whatever tag it holds now', () =>
     withDir((dir) => {
       const assets = finishedRelease(dir)
