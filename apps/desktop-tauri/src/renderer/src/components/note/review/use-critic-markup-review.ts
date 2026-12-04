@@ -194,7 +194,13 @@ export function useCriticMarkupReview({
       // Written now, not at the next render: a remote change of the doc's marks
       // before it replaced these with the doc's, which lacked this change. Only
       // this change: the doc's other marks may have moved since this state read them.
-      docBindingRef.current?.writeMarks(markChanges(previousMarks, nextMarks))
+      // The doc owns the body, so a save of this copy would land after the doc's
+      // write-back and erase what was typed since (#6858, Electron #5568).
+      const binding = docBindingRef.current
+      if (binding) {
+        binding.writeMarks(markChanges(previousMarks, nextMarks))
+        return
+      }
       onMarkdownChange(serialized)
     },
     [onMarkdownChange]
