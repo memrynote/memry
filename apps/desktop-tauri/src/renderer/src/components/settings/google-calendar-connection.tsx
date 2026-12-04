@@ -24,6 +24,9 @@ import {
 import { GoogleCalendarOnboardingDialog } from '@/components/calendar/google-calendar-onboarding-dialog'
 import { googleCalendarsQueryKey } from '@/hooks/use-google-calendars'
 import { useT } from '@memry/i18n/renderer'
+import { createLogger } from '@/lib/logger'
+
+const log = createLogger('GoogleCalendarConnection')
 
 const GOOGLE_STATUS_QUERY_KEY = ['calendar', 'google', 'status'] as const
 const GOOGLE_SOURCES_QUERY_KEY = ['calendar', 'google', 'sources'] as const
@@ -184,13 +187,20 @@ export function GoogleCalendarConnection(): React.JSX.Element {
     if (!statusData?.connected) return undefined
     if (onboardingPromptShownRef.current) return undefined
     let cancelled = false
-    void window.api.settings.getCalendarGoogleSettings().then((settings) => {
-      if (cancelled) return
-      if (!settings.onboardingCompleted) {
-        onboardingPromptShownRef.current = true
-        setShowOnboarding(true)
-      }
-    })
+    void window.api.settings
+      .getCalendarGoogleSettings()
+      .then((settings) => {
+        if (cancelled) return
+        if (!settings.onboardingCompleted) {
+          onboardingPromptShownRef.current = true
+          setShowOnboarding(true)
+        }
+      })
+      .catch((error: unknown) => {
+        // Unknown onboarding state: keep the dialog closed. The ref stays unset, so a
+        // later reconnect (connected false -> true) or remount asks again.
+        log.error('Failed to read Google Calendar settings for the onboarding prompt', error)
+      })
     return () => {
       cancelled = true
     }
