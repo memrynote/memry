@@ -35,6 +35,9 @@ impl Retries {
             due: None,
             folder,
         });
+        // The latest fact says what the path is now: a file where a folder was owes the walk
+        // its row, and a folder where a file was owes none.
+        retry.folder = folder;
         retry.attempts += 1;
         if retry.attempts > MAX_RETRIES {
             if retry.attempts == MAX_RETRIES + 1 {
@@ -149,5 +152,18 @@ mod tests {
         assert!(retries.owes_no_file());
         retries.schedule("a.md".into(), t0);
         assert!(!retries.owes_no_file());
+    }
+
+    /// A path's latest failed fact says what it is now: a file failing where a folder failed
+    /// before owes the walk its row, and a folder failing where a file failed owes none.
+    #[test]
+    fn a_path_owes_the_walk_a_file_as_its_latest_failed_fact_says() {
+        let t0 = Instant::now();
+        let mut retries = Retries::default();
+        retries.schedule_folder("Work".into(), t0);
+        retries.schedule("Work".into(), t0);
+        assert!(!retries.owes_no_file(), "a file failed at Work last");
+        retries.schedule_folder("Work".into(), t0);
+        assert!(retries.owes_no_file(), "a folder failed at Work last");
     }
 }
