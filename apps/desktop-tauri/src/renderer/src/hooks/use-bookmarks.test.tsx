@@ -31,6 +31,13 @@ const service = vi.hoisted(() => ({
 
 vi.mock('@/services/bookmarks-service', () => service)
 
+const sync = vi.hoisted(() => ({
+  onSyncedRecords:
+    vi.fn<(types: readonly string[] | 'all', callback: (items: unknown[]) => void) => () => void>()
+}))
+
+vi.mock('@/services/sync-service', () => sync)
+
 /** Fresh mocks per test, with an empty list and an unbookmarked item. */
 function resetService(): void {
   for (const fn of Object.values(service.bookmarksService)) fn.mockReset()
@@ -44,6 +51,8 @@ function resetService(): void {
     subscribe.mockReset()
     subscribe.mockReturnValue(() => {})
   }
+  sync.onSyncedRecords.mockReset()
+  sync.onSyncedRecords.mockReturnValue(() => {})
 }
 
 // ============================================================================
@@ -431,15 +440,15 @@ describe('useBookmarks', () => {
   })
 
   // ==========================================================================
-  // Sync-emitted events
+  // Synced records
   //
-  // `bookmarks:updated` has a single producer: the sync handler, when an
-  // inbound merge changed an existing row's position (a reorder on another
-  // device). Without a consumer the sidebar keeps the pre-sync order.
+  // A bookmark created, reordered or deleted on another device reaches this
+  // device as a pulled `bookmark` record. Without a refresh the sidebar keeps
+  // the pre-sync list.
   // ==========================================================================
 
-  describe('sync-emitted events', () => {
-    it('should refresh the list on a bookmarks:updated event', async () => {
+  describe('synced records', () => {
+    it('refreshes the list when sync pulls a bookmark record', async () => {
       ;(service.bookmarksService.list as ReturnType<typeof vi.fn>).mockResolvedValue({
         bookmarks: [createMockBookmark({ id: 'bm-1' })],
         total: 1,
@@ -453,11 +462,11 @@ describe('useBookmarks', () => {
       })
       expect(service.bookmarksService.list).toHaveBeenCalledTimes(1)
 
-      const calls = (window.api.onBookmarkUpdated as ReturnType<typeof vi.fn>).mock.calls
-      const emitUpdated = calls[calls.length - 1][0] as (event: { id: string }) => void
+      const [types, emitSynced] = sync.onSyncedRecords.mock.calls.at(-1) ?? []
+      expect(types).toEqual(['bookmark'])
 
       await act(async () => {
-        emitUpdated({ id: 'bm-1' })
+        emitSynced?.([{ itemId: 'bm-1', type: 'bookmark', itemOperation: 'delete' }])
       })
 
       await waitFor(() => {

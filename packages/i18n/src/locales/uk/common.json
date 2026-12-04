@@ -209,7 +209,11 @@
     "daysOverdue": "{count, plural, one {прострочено на # день} few {прострочено на # дні} many {прострочено на # днів} other {прострочено на # дня}}",
     "daysLate": "{count, plural, one {прострочено #д} few {прострочено #д} many {прострочено #д} other {прострочено #д}}",
     "inDays": "{count, plural, one {через # день} few {через # дні} many {через # днів} other {через # дня}}",
-    "inWeeks": "{count, plural, one {через # тиждень} few {через # тижні} many {через # тижнів} other {через # тижня}}"
+    "inWeeks": "{count, plural, one {через # тиждень} few {через # тижні} many {через # тижнів} other {через # тижня}}",
+    "now": "зараз",
+    "minutesShort": "{count} хв",
+    "hoursShort": "{count} год",
+    "daysShort": "{count} д"
   },
   "recurrence": {
     "everyNDays": "{count, plural, =1 {Щодня} one {Кожен # день} few {Кожні # дні} many {Кожні # днів} other {Кожні # дня}}",

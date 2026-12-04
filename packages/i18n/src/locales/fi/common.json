@@ -209,7 +209,11 @@
     "daysOverdue": "{count, plural, one {# päivä myöhässä} other {# päivää myöhässä}}",
     "daysLate": "{count, plural, one {# pv myöhässä} other {# pv myöhässä}}",
     "inDays": "{count, plural, one {# päivän päästä} other {# päivän päästä}}",
-    "inWeeks": "{count, plural, one {# viikon päästä} other {# viikon päästä}}"
+    "inWeeks": "{count, plural, one {# viikon päästä} other {# viikon päästä}}",
+    "now": "nyt",
+    "minutesShort": "{count} min",
+    "hoursShort": "{count} t",
+    "daysShort": "{count} pv"
   },
   "recurrence": {
     "everyNDays": "{count, plural, one {Joka päivä} other {Joka #. päivä}}",

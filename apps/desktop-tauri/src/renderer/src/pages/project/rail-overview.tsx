@@ -60,6 +60,9 @@ export const RailOverview = ({
       const picked = notes[notes.length - 1]
       if (!picked) return
       setIsPicking(false)
+      // Once the link lands the note belongs to the project, so the hub refreshes
+      // even when the pin then fails.
+      let linkedNote = false
       try {
         const linked = await tasksService.linkProjectItem({
           projectId,
@@ -67,6 +70,7 @@ export const RailOverview = ({
           itemId: picked.id
         })
         if (!linked.success) throw new Error(linked.error)
+        linkedNote = true
 
         const pinned = await tasksService.setProjectLinkPinned({
           projectId,
@@ -74,12 +78,16 @@ export const RailOverview = ({
           pinned: true
         })
         if (!pinned.success) throw new Error(pinned.error)
-
-        onChanged()
       } catch (error) {
-        log.error('Failed to pin note', extractErrorMessage(error))
+        log.error('Failed to pin note', {
+          projectId,
+          noteId: picked.id,
+          linked: linkedNote,
+          error: extractErrorMessage(error)
+        })
         toast.error(extractErrorMessage(error, t('projectHub.rail.pinError')))
       }
+      if (linkedNote) onChanged()
     },
     [projectId, onChanged, t]
   )

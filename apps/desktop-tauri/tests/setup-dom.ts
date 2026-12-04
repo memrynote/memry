@@ -156,6 +156,8 @@ vi.mock('../src/generated/bindings', () => {
   return {
     commands: {
       appInfo: () => Promise.resolve({}),
+      clipboardWriteSensitive: () => Promise.resolve(null),
+      clipboardClearSensitive: () => Promise.resolve(null),
       inboxBulkFile: (input: unknown) => inbox().bulkFile(input),
       inboxBulkArchive: (input: unknown) => inbox().bulkArchive(input),
       inboxBulkTag: (input: unknown) => inbox().bulkTag(input),

@@ -209,7 +209,11 @@
     "daysOverdue": "{count, plural, other {已逾期 # 天}}",
     "daysLate": "{count, plural, other {逾期 # 天}}",
     "inDays": "{count, plural, other {# 天後}}",
-    "inWeeks": "{count, plural, other {# 週後}}"
+    "inWeeks": "{count, plural, other {# 週後}}",
+    "now": "剛剛",
+    "minutesShort": "{count} 分鐘",
+    "hoursShort": "{count} 小時",
+    "daysShort": "{count} 天"
   },
   "recurrence": {
     "everyNDays": "{count, plural, =1 {每天} other {每 # 天}}",

@@ -12,7 +12,7 @@ use tauri::State;
 use tauri::ipc::Request;
 
 use super::blocking;
-use super::error::{CommandError, ErrorKind};
+use super::error::{CommandError, ErrorKind, log_failure};
 use crate::binary;
 use crate::shell::drop_stage::stage_error;
 
@@ -108,14 +108,21 @@ struct ChunkMeta {
 }
 
 /// One chunk of a staged copy: the raw request body, with `{ id, offset }` in the metadata
-/// header (`invokeBinary`). Listed in `binary::COMMANDS`; not a specta command.
+/// header (`invokeBinary`). Listed in `binary::COMMANDS`; not a specta command. The id, offset
+/// and length are checked on the borrowed body, so a chunk the staging would refuse is never
+/// copied.
 #[tauri::command]
 pub async fn drop_stage_chunk(
     staging: Staging<'_>,
     request: Request<'_>,
 ) -> Result<(), CommandError> {
     let meta: ChunkMeta = binary::meta(&request)?;
-    let body = binary::raw_body(&request)?.to_vec();
+    let body = binary::raw_body(&request)?;
+    staging
+        .check_chunk(&meta.id, meta.offset, body.len() as u64)
+        .map_err(stage_error)
+        .inspect_err(|error| log_failure("drop_stage_chunk", error))?;
+    let body = body.to_vec();
     let staging = Arc::clone(&staging);
     blocking("drop_stage_chunk", move || {
         staging

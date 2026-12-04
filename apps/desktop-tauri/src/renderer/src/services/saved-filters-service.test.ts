@@ -159,4 +159,14 @@ describe('saved-filters-service', () => {
     expect(updated).toHaveBeenCalledWith({ id: 'f1', savedFilter: filter })
     expect(deleted).toHaveBeenCalledWith({ id: 'f1' })
   })
+
+  it('reports each saved filter subscription once its listener is live', async () => {
+    const live = vi.fn()
+    onSavedFilterCreated(vi.fn(), () => live('created'))
+    onSavedFilterUpdated(vi.fn(), () => live('updated'))
+    onSavedFilterDeleted(vi.fn(), () => live('deleted'))
+
+    await vi.waitFor(() => expect(live).toHaveBeenCalledTimes(3))
+    for (const name of ['created', 'updated', 'deleted']) expect(live).toHaveBeenCalledWith(name)
+  })
 })

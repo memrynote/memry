@@ -209,7 +209,11 @@
     "daysOverdue": "{count, plural, one {יום אחד באיחור} two {יומיים באיחור} other {# ימים באיחור}}",
     "daysLate": "{count, plural, one {יום באיחור} two {יומיים באיחור} other {# ימים באיחור}}",
     "inDays": "{count, plural, one {בעוד יום} two {בעוד יומיים} other {בעוד # ימים}}",
-    "inWeeks": "{count, plural, one {בעוד שבוע} two {בעוד שבועיים} other {בעוד # שבועות}}"
+    "inWeeks": "{count, plural, one {בעוד שבוע} two {בעוד שבועיים} other {בעוד # שבועות}}",
+    "now": "עכשיו",
+    "minutesShort": "{count} דק׳",
+    "hoursShort": "{count} שע׳",
+    "daysShort": "{count} ימ׳"
   },
   "recurrence": {
     "everyNDays": "{count, plural, one {כל יום} two {כל יומיים} other {כל # ימים}}",

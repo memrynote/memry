@@ -209,7 +209,11 @@
     "daysOverdue": "{count, plural, other {เลยกำหนด # วัน}}",
     "daysLate": "{count, plural, other {สาย # วัน}}",
     "inDays": "{count, plural, other {อีก # วัน}}",
-    "inWeeks": "{count, plural, other {อีก # สัปดาห์}}"
+    "inWeeks": "{count, plural, other {อีก # สัปดาห์}}",
+    "now": "เมื่อสักครู่",
+    "minutesShort": "{count} น.",
+    "hoursShort": "{count} ชม.",
+    "daysShort": "{count} ว."
   },
   "recurrence": {
     "everyNDays": "{count, plural, =1 {ทุกวัน} other {ทุก # วัน}}",

@@ -15,8 +15,11 @@ const mocks = vi.hoisted(() => ({
   update: vi.fn(),
   complete: vi.fn(),
   uncomplete: vi.fn(),
-  deleteTask: vi.fn()
+  deleteTask: vi.fn(),
+  toastError: vi.fn()
 }))
+
+vi.mock('sonner', () => ({ toast: { error: mocks.toastError } }))
 
 vi.mock('@memry/i18n/renderer', () => ({
   useT: () => ({ t: (key: string) => key })
@@ -235,7 +238,7 @@ describe('TaskBlockRenderer', () => {
     rerender(<TaskBlockRenderer block={block} editor={editor} />)
 
     expect(screen.getByText('Removed task')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button'))
+    fireEvent.click(screen.getByRole('button', { name: 'button.remove' }))
     expect(editor.removeBlocks).toHaveBeenCalledWith([block])
   })
 
@@ -519,6 +522,52 @@ describe('TaskBlockRenderer', () => {
     expect(editor.removeBlocks).toHaveBeenCalledWith([block])
     expect(editor.setTextCursorPosition).toHaveBeenCalledWith('paragraph-1', 'end')
     expect(editor.focus).toHaveBeenCalled()
+  })
+
+  it('tells the user when the title save on Enter is refused', async () => {
+    mocks.update.mockResolvedValue({ success: false, error: 'refused' })
+    const editor = makeEditor()
+    render(<TaskBlockRenderer block={makeBlock()} editor={editor} />)
+
+    fireEvent.click(screen.getByText('Loaded task'))
+    const titleInput = screen.getByDisplayValue('Draft task')
+    fireEvent.change(titleInput, { target: { value: 'Renamed task' } })
+    fireEvent.keyDown(titleInput, { key: 'Enter' })
+    await act(async () => Promise.resolve())
+
+    expect(mocks.update).toHaveBeenCalledWith({ id: 'task-1', title: 'Renamed task' })
+    expect(mocks.toastError).toHaveBeenCalledWith('Failed to update task')
+  })
+
+  it('tells the user when the title save on Enter fails outright', async () => {
+    mocks.update.mockRejectedValue(new Error('storage failure'))
+    render(<TaskBlockRenderer block={makeBlock()} editor={makeEditor()} />)
+
+    fireEvent.click(screen.getByText('Loaded task'))
+    const titleInput = screen.getByDisplayValue('Draft task')
+    fireEvent.change(titleInput, { target: { value: 'Renamed task' } })
+    fireEvent.keyDown(titleInput, { key: 'Enter' })
+    await act(async () => Promise.resolve())
+
+    expect(mocks.toastError).toHaveBeenCalledWith('Failed to update task')
+  })
+
+  it('tells the user when deleting an emptied task block is refused', async () => {
+    mocks.deleteTask.mockResolvedValue({ success: false, error: 'refused' })
+    const paragraph = { id: 'paragraph-1', type: 'paragraph', props: {}, children: [] } as any
+    const block = makeBlock({ title: '' })
+    const editor = makeEditor([paragraph, block])
+    mocks.taskState.task = null
+
+    const { rerender } = render(
+      <TaskBlockRenderer block={makeBlock({ taskId: '', title: '' })} editor={editor} />
+    )
+    rerender(<TaskBlockRenderer block={block} editor={editor} />)
+    fireEvent.keyDown(screen.getByDisplayValue(''), { key: 'Enter' })
+    await act(async () => Promise.resolve())
+
+    expect(mocks.deleteTask).toHaveBeenCalledWith('task-1')
+    expect(mocks.toastError).toHaveBeenCalledWith('Failed to delete task')
   })
 
   // #2271 — the block is a `taskBlock` from the moment the checkbox is

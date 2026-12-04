@@ -209,7 +209,11 @@
     "daysOverdue": "{count, plural, one {# dzień po terminie} few {# dni po terminie} many {# dni po terminie} other {# dnia po terminie}}",
     "daysLate": "{count, plural, one {# dzień po terminie} few {# dni po terminie} many {# dni po terminie} other {# dnia po terminie}}",
     "inDays": "{count, plural, one {za # dzień} few {za # dni} many {za # dni} other {za # dnia}}",
-    "inWeeks": "{count, plural, one {za # tydzień} few {za # tygodnie} many {za # tygodni} other {za # tygodnia}}"
+    "inWeeks": "{count, plural, one {za # tydzień} few {za # tygodnie} many {za # tygodni} other {za # tygodnia}}",
+    "now": "teraz",
+    "minutesShort": "{count} min",
+    "hoursShort": "{count} godz.",
+    "daysShort": "{count} d."
   },
   "recurrence": {
     "everyNDays": "{count, plural, one {Codziennie} few {Co # dni} many {Co # dni} other {Co # dnia}}",

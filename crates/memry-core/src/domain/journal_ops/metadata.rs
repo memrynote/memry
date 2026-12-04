@@ -362,7 +362,9 @@ where
 /// - Its declared `tags` (`declaredTags`, `vault/ingest-backfill.ts`), only when the record
 ///   holds none: a revived day keeps the tags it was pulled or deleted with, as Electron's
 ///   `initForNote` fills an empty tag list and never clears one.
-/// - Its `aliases`, when it lists any, stored as [`set_live_aliases`] stores them.
+/// - Its `aliases`, stored as [`set_live_aliases`] stores them: a revived day's list is the
+///   file's, emptied when the file lists none but the day's date or has no `aliases` key, as
+///   Electron writes the file's list (`extractAliases`) every time.
 /// - Each property value the record lacks, none of the [`properties::RESERVED_DAY_KEYS`]; the
 ///   file's values become the day's baseline (`properties::file_written`), which a later
 ///   outside edit is measured against.
@@ -384,7 +386,7 @@ pub(crate) fn found_day_in(
     let held: Option<Vec<String>> = object
         .get("aliases")
         .and_then(|value| serde_json::from_value(value.clone()).ok());
-    if !names.is_empty() && held.as_ref() != Some(&names) {
+    if held.as_ref() != Some(&names) && (held.is_some() || !names.is_empty()) {
         let values = names.into_iter().map(Value::String).collect();
         changes.push(("aliases", Change::Set(Value::Array(values))));
     }
