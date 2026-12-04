@@ -12,6 +12,7 @@ use crate::session::projection::{
     CancelToken, NoteProjectionRecord, ProjectionEvent, Projector, Rebuilt, feed,
 };
 use crate::session::{OpenStage, OpenVault, Session};
+use crate::sync::events::SyncEvent;
 
 /// The lane's name.
 pub const NAME: &str = "file-text";
@@ -69,6 +70,15 @@ impl FileText {
     pub fn note_changed(&self, note_id: &str) {
         if let Some(runner) = self.runner() {
             runner.note_changed(note_id);
+        }
+    }
+
+    /// `fileTextNoteChanged` once an attachment download lands (`sync-attachment-handlers.ts:944-946`):
+    /// the note was indexed before its file existed, and its text is read only once the file
+    /// is on disk.
+    pub fn sync_event(&self, event: &SyncEvent) {
+        if let SyncEvent::AttachmentMaterialized { note_id } = event {
+            self.note_changed(note_id);
         }
     }
 

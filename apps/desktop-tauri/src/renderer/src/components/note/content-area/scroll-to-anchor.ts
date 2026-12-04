@@ -1,3 +1,4 @@
+import { scrollBehavior } from '@/lib/scroll-behavior'
 /**
  * Scroll an inline date pill (`<span data-date-mention data-anchor-id="...">`)
  * into view by its stable anchor id. Used when opening a fired `note_date`
@@ -10,6 +11,6 @@
 export function scrollToAnchor(container: HTMLElement, anchorId: string): boolean {
   const el = container.querySelector(`[data-anchor-id="${CSS.escape(anchorId)}"]`)
   if (!el) return false
-  el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  el.scrollIntoView({ behavior: scrollBehavior(), block: 'center' })
   return true
 }

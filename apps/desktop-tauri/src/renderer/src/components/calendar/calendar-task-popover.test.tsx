@@ -77,9 +77,9 @@ vi.mock('sonner', () => ({ toast: toastMock }))
 
 import { CalendarTaskPopover } from './calendar-task-popover'
 
-const completeMock = vi.fn().mockResolvedValue({ id: 't1' })
-const uncompleteMock = vi.fn().mockResolvedValue({ id: 't1' })
-const updateMock = vi.fn().mockResolvedValue({ id: 't1' })
+const completeMock = vi.fn().mockResolvedValue({ success: true, task: null })
+const uncompleteMock = vi.fn().mockResolvedValue({ success: true, task: null })
+const updateMock = vi.fn().mockResolvedValue({ success: true, task: null })
 const noteGetMock = vi.fn().mockResolvedValue(null)
 
 const baseAnchor = { x: 100, y: 100, width: 80, height: 22 }
@@ -129,11 +129,12 @@ describe('CalendarTaskPopover', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Status: To Do. Click to change.' }))
     await userEvent.click(await screen.findByText('Done'))
 
-    await waitFor(() => expect(completeMock).toHaveBeenCalledWith({ id: 't1' }))
+    await waitFor(() => expect(toastMock).toHaveBeenCalled())
+    expect(updateMock).toHaveBeenCalledTimes(1)
     expect(updateMock).toHaveBeenCalledWith(
       expect.objectContaining({ id: 't1', statusId: 'p-done' })
     )
-    await waitFor(() => expect(toastMock).toHaveBeenCalled())
+    expect(completeMock).not.toHaveBeenCalled()
     const [, options] = toastMock.mock.calls.at(-1) as [string, { action: { onClick: () => void } }]
     options.action.onClick()
     expect(uncompleteMock).toHaveBeenCalledWith('t1')

@@ -374,6 +374,54 @@ describe('QuickCapture', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
+  // Local 00:30 is the previous UTC day east of UTC; local 23:30 is the next UTC day west of
+  // it. The renderer project cannot move TZ in-process (see run-in-tz.ts), so both edges run
+  // and whichever one crosses the UTC date in the host zone catches a UTC-dated name.
+  it.each([
+    ['00:30', 0, 30],
+    ['23:30', 23, 30]
+  ])('names a pasted image with the local date at local %s', (_label, hour, minute) => {
+    vi.setSystemTime(new Date(2026, 5, 15, hour, minute))
+    render(<QuickCapture />)
+    const image = new File(['image'], 'shot.png', { type: 'image/png' })
+
+    fireEvent.paste(screen.getByLabelText('quick input'), {
+      clipboardData: {
+        items: [{ type: 'image/png', getAsFile: () => image }]
+      }
+    })
+
+    expect(screen.getByLabelText('quick input')).toHaveValue('clipboard-2026-06-15.png')
+
+    // With the text cleared, the card falls back to the attachment's default name.
+    fireEvent.change(screen.getByLabelText('quick input'), { target: { value: '' } })
+    expect(screen.getByTestId('file-image')).toHaveTextContent('clipboard-2026-06-15.png')
+  })
+
+  it.each([
+    ['00:30', 0, 30],
+    ['23:30', 23, 30]
+  ])(
+    'names a clipboard image loaded on mount with the local date at local %s',
+    async (_label, hour, minute) => {
+      vi.setSystemTime(new Date(2026, 5, 15, hour, minute))
+      ;(navigator.clipboard.read as ReturnType<typeof vi.fn>).mockResolvedValue([
+        {
+          types: ['image/png'],
+          getType: vi.fn().mockResolvedValue(new Blob(['clipboard'], { type: 'image/png' }))
+        }
+      ])
+
+      render(<QuickCapture />)
+      await act(async () => {
+        vi.runOnlyPendingTimers()
+        await Promise.resolve()
+      })
+
+      expect(screen.getByLabelText('quick input')).toHaveValue('clipboard-2026-06-15.png')
+    }
+  )
+
   it('loads clipboard images on mount, clears attachments, and reports image capture failures', async () => {
     const clipboardBlob = Object.assign(new Blob(['clipboard'], { type: 'image/png' }), {
       arrayBuffer: vi.fn().mockResolvedValue(new ArrayBuffer(6))

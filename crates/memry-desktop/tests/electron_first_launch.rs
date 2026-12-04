@@ -14,6 +14,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use memry_desktop::electron_import::orchestrator::marker::Marker;
+use memry_desktop::electron_import::orchestrator::preflight::Volume;
 use memry_desktop::electron_import::orchestrator::{
     FirstLaunch, FirstLaunchInput, ImportContext, MigrationEvent, MigrationTelemetry, RunError,
     run_first_launch,
@@ -153,7 +154,12 @@ impl Launch {
             telemetry: &self.telemetry,
             crash_after: crash_after.map(str::to_owned),
             now_ms: || 1_800_000_000_000,
-            free_space: |_| Ok(u64::MAX),
+            volume_of: |_| {
+                Ok(Volume {
+                    id: None,
+                    available: u64::MAX,
+                })
+            },
         }
     }
 
@@ -245,22 +251,23 @@ fn the_fixture_profile_migrates_with_every_check_green() {
     );
 }
 
-/// The captured vault has a sync cursor and task, inbox and settings rows, which Step 36
-/// refuses until its 36b/c2/c3/d1/d2 stages: the whole run stops there (Kaan, #3554 Q3), after
-/// the replay and fold were reported, and no vault opens.
+/// The captured vault holds an Inbox capture edited since its last push, which Step 36 refuses
+/// (`UnsyncedChanges`: the import cannot replay Electron's Inbox sweep): the whole run stops
+/// there (Kaan, #3554 Q3), after the replay and fold were reported, and no vault opens.
 #[test]
-fn the_captured_vault_stops_the_run_at_not_ready() {
+fn the_captured_vault_stops_the_run_at_its_unsynced_inbox_capture() {
     let launch = Launch::new();
     let before = launch.fixture.snapshot();
 
     let error = launch.run().unwrap_err();
 
-    assert_eq!(error.check(), "not-ready", "{error}");
+    assert_eq!(error.check(), "import", "{error}");
+    assert!(error.to_string().contains("have not synced yet"), "{error}");
     assert!(Marker::read(&launch.data()).unwrap().is_none());
     assert!(!launch.core_data().exists());
     let report =
         VerificationReport::parse(&fs::read(launch.data().join(REPORT_FILE)).unwrap()).unwrap();
-    assert_eq!(report.failure.unwrap().check, "not-ready");
+    assert_eq!(report.failure.unwrap().check, "import");
     assert_eq!(report.vaults[0].status, VaultStatus::Prepared);
     assert_eq!(launch.fixture.snapshot(), before, "Electron data untouched");
 }

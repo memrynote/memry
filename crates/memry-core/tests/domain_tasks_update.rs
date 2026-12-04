@@ -462,6 +462,30 @@ fn domain_tasks_update_refusals_write_nothing() {
             refused("gone", TaskPatch::default()),
             UpdateRefusal::NotFound
         );
+        // `updateTask` checks the project and the parent before the task (`commands.ts:305-347`).
+        let gone = |project: Option<&str>, parent: Patch<String>| {
+            refused(
+                "gone",
+                TaskPatch {
+                    project_id: project.map(str::to_owned),
+                    parent_id: parent,
+                    ..TaskPatch::default()
+                },
+            )
+        };
+        assert_eq!(
+            gone(Some("nope"), Patch::Keep),
+            UpdateRefusal::ProjectMissing
+        );
+        assert_eq!(
+            gone(Some("pa"), Patch::Set("t2".into())),
+            UpdateRefusal::InvalidParent
+        );
+        assert_eq!(
+            gone(None, Patch::Set("t2".into())),
+            UpdateRefusal::NotFound,
+            "no project to check the parent in"
+        );
 
         assert_eq!(payload_of(conn, "t1"), before);
         assert!(outbox_rows(conn).is_empty());

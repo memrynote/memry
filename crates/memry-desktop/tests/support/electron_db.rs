@@ -119,6 +119,67 @@ pub fn create_pair(memry_dir: &Path) -> ElectronPair {
     pair
 }
 
+/// A vault of `notes` synced markdown notes for the import perf report (#3553): [`create_pair`]
+/// in `memry_dir`, each note a file under `notes/` of the vault holding `memry_dir`, its
+/// `note_metadata` row in data.db and its `note_cache` row in index.db, whose `content_hash` is
+/// the file's, as Electron leaves a note it last read.
+pub fn create_scaled_pair(memry_dir: &Path, notes: usize) -> ElectronPair {
+    let pair = create_pair(memry_dir);
+    let notes_dir = memry_dir.parent().unwrap().join("notes");
+    std::fs::create_dir_all(&notes_dir).unwrap();
+    let data = Connection::open(&pair.data).unwrap();
+    let index = Connection::open(&pair.index).unwrap();
+    data.execute_batch("BEGIN").unwrap();
+    index.execute_batch("BEGIN").unwrap();
+    for n in 0..notes {
+        let id = format!("scale{n:07}");
+        let title = format!("Note {n}");
+        let path = format!("notes/{title}.md");
+        let body = format!(
+            "---\ntags: [scale, batch{}]\n---\n# {title}\n\n{}",
+            n % 100,
+            "A paragraph of scale note text with a [[Note 0]] link. ".repeat(16)
+        );
+        std::fs::write(notes_dir.join(format!("{title}.md")), &body).unwrap();
+        let text = |v: &str| Value::Text(v.to_owned());
+        let created = "2026-01-02T03:04:05.000Z";
+        let modified = "2026-01-03T03:04:05.000Z";
+        seed(
+            &data,
+            "note_metadata",
+            &[
+                ("id", text(&id)),
+                ("path", text(&path)),
+                ("title", text(&title)),
+                ("file_type", text("markdown")),
+                ("local_only", Value::Integer(0)),
+                ("clock", text(r#"{"dev-A":1}"#)),
+                ("synced_at", text("2026-01-04T00:00:00.000Z")),
+                ("created_at", text(created)),
+                ("modified_at", text(modified)),
+            ],
+        );
+        seed(
+            &index,
+            "note_cache",
+            &[
+                ("id", text(&id)),
+                ("path", text(&path)),
+                ("title", text(&title)),
+                (
+                    "content_hash",
+                    text(&memry_core::domain::content_hash::content_hash(&body)),
+                ),
+                ("created_at", text(created)),
+                ("modified_at", text(modified)),
+            ],
+        );
+    }
+    data.execute_batch("COMMIT").unwrap();
+    index.execute_batch("COMMIT").unwrap();
+    pair
+}
+
 /// A writer that keeps its WAL: autocheckpoint off and the connection held open, as a running
 /// or crashed Electron leaves `data.db-wal` and `-shm` beside the file.
 pub fn open_without_checkpoints(path: &Path) -> Connection {

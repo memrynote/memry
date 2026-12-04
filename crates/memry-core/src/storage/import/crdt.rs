@@ -12,7 +12,6 @@ use crate::api::errors::StorageError;
 use crate::crdt::errors::CrdtError;
 use crate::crdt::{DocumentRegistry, canonical_fragment, update_log};
 use crate::domain::note_files::{self, NoteFileStat, StampMark};
-use crate::domain::note_snapshots::{self, Reason, Version};
 use crate::domain::owed_file_body;
 use crate::storage::nested_tx;
 use crate::sync::store::RECORD_CURSOR_SCOPE;
@@ -28,17 +27,6 @@ pub struct ImportDocument {
     /// own body text (`sync::delete_keep`), and [`note_files::behind_bodies`] compares it with
     /// the row's stamp.
     pub created_at: i64,
-}
-
-/// A body kept as a version before the file's outside edit replaces it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ImportBodyVersion {
-    pub note_id: String,
-    /// The whole file the version restores to.
-    pub content: String,
-    /// The body within `content`.
-    pub body: String,
-    pub title: String,
 }
 
 /// One body update Electron still owes the server.
@@ -192,27 +180,6 @@ impl ImportWriter {
                 ],
             )
             .map_err(failed)?;
-        }
-        tx.commit().map_err(failed)
-    }
-
-    /// Keeps each body as a version ([`note_snapshots::keep`], an outside write's reason), at
-    /// `now_ms`.
-    pub fn put_body_versions(
-        &mut self,
-        versions: &[ImportBodyVersion],
-        now_ms: i64,
-    ) -> Result<(), StorageError> {
-        let tx = nested_tx::begin(&self.data).map_err(failed)?;
-        for version in versions {
-            let version = Version {
-                note_id: &version.note_id,
-                content: &version.content,
-                body: &version.body,
-                title: &version.title,
-                reason: Reason::OutsideWrite,
-            };
-            note_snapshots::keep(&tx, version, now_ms)?;
         }
         tx.commit().map_err(failed)
     }

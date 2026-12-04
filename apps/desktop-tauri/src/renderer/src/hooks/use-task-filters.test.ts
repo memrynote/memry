@@ -81,6 +81,22 @@ vi.mock('@/services/saved-filters-service', () => ({
   })
 }))
 
+const syncedRecords = vi.hoisted(() => ({
+  subscriptions: [] as Array<{
+    types: readonly string[] | 'all'
+    callback: (items: Array<{ type: string; itemId: string }>) => void
+    onListening?: () => void
+  }>,
+  unsubscribe: vi.fn()
+}))
+
+vi.mock('@/services/sync-service', () => ({
+  onSyncedRecords: vi.fn((types, callback, onListening) => {
+    syncedRecords.subscriptions.push({ types, callback, onListening })
+    return syncedRecords.unsubscribe
+  })
+}))
+
 // Mock applyFiltersAndSortWithContext
 vi.mock('@/lib/task-utils', () => ({
   applyFiltersAndSortWithContext: vi.fn((tasks: Task[]) => ({ tasks, contextIds: new Set() })),
@@ -819,6 +835,138 @@ describe('useSavedFilters', () => {
     savedFilterEvents.created.length = 0
     savedFilterEvents.updated.length = 0
     savedFilterEvents.deleted.length = 0
+    syncedRecords.subscriptions.length = 0
+  })
+
+  const listPage = (filters: ReturnType<typeof createDbSavedFilter>[]) => ({
+    savedFilters: filters,
+    total: filters.length,
+    hasMore: false
+  })
+
+  const deferred = <T>() => {
+    let resolve!: (value: T) => void
+    const promise = new Promise<T>((done) => {
+      resolve = done
+    })
+    return { promise, resolve }
+  }
+
+  it('re-reads the list when sync pulls a saved filter from another device', async () => {
+    const { savedFiltersService } = await import('@/services/saved-filters-service')
+    vi.mocked(savedFiltersService.list).mockResolvedValue(
+      listPage([createDbSavedFilter({ id: 'local', name: 'Local' })])
+    )
+    const { result } = renderHook(() => useSavedFilters())
+    await waitFor(() => expect(result.current.savedFilters.map((f) => f.id)).toEqual(['local']))
+
+    const subscription = syncedRecords.subscriptions.find(
+      (s) => s.types !== 'all' && s.types.includes('filter')
+    )
+    expect(subscription).toBeDefined()
+    const callsBefore = vi.mocked(savedFiltersService.list).mock.calls.length
+    vi.mocked(savedFiltersService.list).mockResolvedValue(
+      listPage([createDbSavedFilter({ id: 'remote', name: 'Remote' })])
+    )
+
+    act(() => {
+      subscription?.callback([{ type: 'filter', itemId: 'remote' }])
+    })
+
+    await waitFor(() => expect(result.current.savedFilters.map((f) => f.id)).toEqual(['remote']))
+    expect(vi.mocked(savedFiltersService.list).mock.calls.length).toBe(callsBefore + 1)
+  })
+
+  it('re-reads the list once the synced-records listener goes live', async () => {
+    const { savedFiltersService } = await import('@/services/saved-filters-service')
+    vi.mocked(savedFiltersService.list).mockResolvedValue(listPage([]))
+    const { result } = renderHook(() => useSavedFilters())
+    await waitFor(() => expect(result.current.isLoading).toBe(false))
+
+    vi.mocked(savedFiltersService.list).mockResolvedValue(
+      listPage([createDbSavedFilter({ id: 'pulled-before-listen' })])
+    )
+    act(() => {
+      syncedRecords.subscriptions[0]?.onListening?.()
+    })
+
+    await waitFor(() =>
+      expect(result.current.savedFilters.map((f) => f.id)).toEqual(['pulled-before-listen'])
+    )
+  })
+
+  it('keeps the newest read when an older list read resolves last', async () => {
+    const { savedFiltersService } = await import('@/services/saved-filters-service')
+    vi.mocked(savedFiltersService.list).mockResolvedValue(listPage([]))
+    const { result } = renderHook(() => useSavedFilters())
+    await waitFor(() => expect(result.current.isLoading).toBe(false))
+
+    const older = deferred<ReturnType<typeof listPage>>()
+    const newer = deferred<ReturnType<typeof listPage>>()
+    vi.mocked(savedFiltersService.list)
+      .mockReturnValueOnce(older.promise)
+      .mockReturnValueOnce(newer.promise)
+    const { callback } = syncedRecords.subscriptions[0]
+    act(() => callback([{ type: 'filter', itemId: 'a' }]))
+    act(() => callback([{ type: 'filter', itemId: 'b' }]))
+
+    await act(async () => newer.resolve(listPage([createDbSavedFilter({ id: 'newer' })])))
+    await act(async () => older.resolve(listPage([createDbSavedFilter({ id: 'older' })])))
+
+    expect(result.current.savedFilters.map((f) => f.id)).toEqual(['newer'])
+  })
+
+  it('keeps a locally created filter that a list read started before it misses', async () => {
+    const { savedFiltersService } = await import('@/services/saved-filters-service')
+    vi.mocked(savedFiltersService.list).mockResolvedValue(listPage([]))
+    const { result } = renderHook(() => useSavedFilters())
+    await waitFor(() => expect(result.current.isLoading).toBe(false))
+
+    const stale = deferred<ReturnType<typeof listPage>>()
+    vi.mocked(savedFiltersService.list)
+      .mockReturnValueOnce(stale.promise)
+      .mockResolvedValue(listPage([createDbSavedFilter({ id: 'created' })]))
+    act(() => syncedRecords.subscriptions[0].callback([{ type: 'filter', itemId: 'x' }]))
+    act(() => {
+      savedFilterEvents.created[0]({ savedFilter: createDbSavedFilter({ id: 'created' }) })
+    })
+    await act(async () => stale.resolve(listPage([])))
+
+    await waitFor(() => expect(result.current.savedFilters.map((f) => f.id)).toEqual(['created']))
+  })
+
+  it('lists a created filter once when a re-read already holds it', async () => {
+    const { savedFiltersService } = await import('@/services/saved-filters-service')
+    vi.mocked(savedFiltersService.list).mockResolvedValue(
+      listPage([createDbSavedFilter({ id: 'created' })])
+    )
+    const { result } = renderHook(() => useSavedFilters())
+    await waitFor(() => expect(result.current.savedFilters.map((f) => f.id)).toEqual(['created']))
+
+    act(() => {
+      savedFilterEvents.created[0]({ savedFilter: createDbSavedFilter({ id: 'created' }) })
+    })
+
+    expect(result.current.savedFilters.map((f) => f.id)).toEqual(['created'])
+  })
+
+  it('keeps the current list when a re-read fails', async () => {
+    const { savedFiltersService } = await import('@/services/saved-filters-service')
+    vi.mocked(savedFiltersService.list).mockResolvedValue(
+      listPage([createDbSavedFilter({ id: 'kept' })])
+    )
+    const { result } = renderHook(() => useSavedFilters())
+    await waitFor(() => expect(result.current.savedFilters.map((f) => f.id)).toEqual(['kept']))
+
+    vi.mocked(savedFiltersService.list).mockRejectedValueOnce(new Error('offline'))
+    await act(async () => {
+      syncedRecords.subscriptions[0].callback([{ type: 'filter', itemId: 'kept' }])
+    })
+
+    await waitFor(() =>
+      expect(vi.mocked(savedFiltersService.list).mock.calls.length).toBeGreaterThan(1)
+    )
+    expect(result.current.savedFilters.map((f) => f.id)).toEqual(['kept'])
   })
 
   it('should load saved filters on mount', async () => {
@@ -884,7 +1032,7 @@ describe('useSavedFilters', () => {
     })
 
     await act(async () => {
-      result.current.saveFilter('New Filter', defaultFilters)
+      await result.current.saveFilter('New Filter', defaultFilters)
     })
 
     expect(savedFiltersService.create).toHaveBeenCalledWith({
@@ -906,7 +1054,7 @@ describe('useSavedFilters', () => {
     })
 
     await act(async () => {
-      result.current.deleteFilter('filter-1')
+      await result.current.deleteFilter('filter-1')
     })
 
     expect(savedFiltersService.delete).toHaveBeenCalledWith('filter-1')
@@ -996,6 +1144,7 @@ describe('useSavedFilters', () => {
     expect(savedFilterEvents.unsubCreated).toHaveBeenCalled()
     expect(savedFilterEvents.unsubUpdated).toHaveBeenCalled()
     expect(savedFilterEvents.unsubDeleted).toHaveBeenCalled()
+    expect(syncedRecords.unsubscribe).toHaveBeenCalled()
   })
 
   it('updates saved-filter configs and persists starred toggles', async () => {
@@ -1071,8 +1220,8 @@ describe('useSavedFilters', () => {
     })
 
     act(() => {
-      result.current.saveFilter('Bad Save', defaultFilters)
-      result.current.deleteFilter('filter-1')
+      void result.current.saveFilter('Bad Save', defaultFilters)
+      void result.current.deleteFilter('filter-1')
       result.current.updateFilter('filter-1', { name: 'Bad Update' })
     })
 

@@ -554,6 +554,27 @@ describe('useNoteTreeActions', () => {
     expect(mutations.moveNote.mutateAsync).not.toHaveBeenCalled()
   })
 
+  it('says so when the reorder write is refused, and keeps the old positions', async () => {
+    const { result, deps, mutations } = renderActions()
+    const drop = { draggedId: 'work-a', targetId: 'work-b', position: 'after' as const }
+
+    vi.mocked(notesService.reorder).mockResolvedValueOnce({ success: false, error: 'x' })
+    await act(async () => {
+      await result.current.handleMove(drop)
+    })
+    expect(toast.error).toHaveBeenCalledWith('x')
+    expect(notesService.getAllPositions).not.toHaveBeenCalled()
+    expect(deps.setNotePositions).not.toHaveBeenCalled()
+    expect(mutations.moveNote.mutateAsync).not.toHaveBeenCalled()
+
+    vi.mocked(notesService.reorder).mockResolvedValueOnce({ success: false })
+    await act(async () => {
+      await result.current.handleMove(drop)
+    })
+    expect(toast.error).toHaveBeenLastCalledWith('note.reorderFailed')
+    expect(toast.error).toHaveBeenCalledTimes(2)
+  })
+
   it('says so when a dropped folder cannot be moved (#2206)', async () => {
     // A refusal answers in Electron's shape, `{ success: false, error }`.
     vi.mocked(notesService.renameFolder).mockResolvedValueOnce({

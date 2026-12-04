@@ -136,22 +136,47 @@ pub(super) fn each(
     BulkWritten { response, wrote }
 }
 
+/// `handleBulkSnooze`'s checks of its input, before any item is read: the ids and the instant.
+fn snooze_request(
+    input: Option<BulkSnoozeInput>,
+) -> Result<(Vec<String>, String, Option<String>), BulkWritten> {
+    let Some(input) = input else {
+        return Err(refused("Invalid input"));
+    };
+    let ids = match input.item_ids {
+        Some(ids) if !ids.is_empty() => ids,
+        _ => return Err(refused("itemIds array is required")),
+    };
+    match input.snooze_until {
+        Some(until) if !until.is_empty() => Ok((ids, until, input.reason)),
+        _ => Err(refused("snoozeUntil is required")),
+    }
+}
+
+/// `handleBulkSnooze` with no vault open: past the input checks, desktop's `snoozeItem` catches
+/// `requireDatabase`'s throw, so each id is refused with `no_vault`.
+pub fn bulk_snooze_without_vault(input: Option<BulkSnoozeInput>, no_vault: &str) -> BulkWritten {
+    match snooze_request(input) {
+        Ok((ids, _, _)) => each(ids, |_| Err(no_vault.to_owned())),
+        Err(refused) => refused,
+    }
+}
+
+/// `handleBulkArchive` with no vault open, after [`check_bulk_archive`]: desktop's
+/// `handleArchive` catches `requireDatabase`'s throw, so each id is refused with `no_vault`.
+pub fn bulk_archive_without_vault(input: BulkArchiveInput, no_vault: &str) -> BulkWritten {
+    each(input.item_ids, |_| Err(no_vault.to_owned()))
+}
+
 impl InboxItems {
     /// `handleBulkSnooze` / `bulkSnoozeItems`.
     pub fn bulk_snooze(&self, input: Option<BulkSnoozeInput>) -> BulkWritten {
-        let Some(input) = input else {
-            return refused("Invalid input");
-        };
-        let ids = match input.item_ids {
-            Some(ids) if !ids.is_empty() => ids,
-            _ => return refused("itemIds array is required"),
-        };
-        let until = match input.snooze_until {
-            Some(until) if !until.is_empty() => until,
-            _ => return refused("snoozeUntil is required"),
+        let (ids, until, reason) = match snooze_request(input) {
+            Ok(request) => request,
+            Err(refused) => return refused,
         };
         each(ids, |id| {
-            let written = self.snooze(id, &until, input.reason.clone());
+            let written = self.snooze(id, &until, reason.clone());
             match written.response.error {
                 None => Ok(written.wrote),
                 Some(error) => Err(error),
@@ -171,11 +196,12 @@ impl InboxItems {
     }
 
     /// `handleBulkTag` after [`check_bulk_tag`]: device-local tags, trimmed, a blank one
-    /// skipped and one already on the capture (in any case) kept once. Desktop announces
-    /// `inbox:updated` with the requested tags for every id, refused ones too.
+    /// skipped and one already on the capture (in any case) kept once. Only a written capture
+    /// is announced with `inbox:updated`; desktop also announces refused ids, showing tags that
+    /// were never written (`batch.ts` `handleBulkTag`).
     pub fn bulk_tag(&self, input: BulkTagInput) -> BulkWritten {
         let BulkTagInput { item_ids, tags } = input;
-        let mut written = each(item_ids.clone(), |id| {
+        each(item_ids, |id| {
             match self.inbox.get(id.clone()) {
                 Ok(Some(_)) => {}
                 Ok(None) => return Err("Item not found".to_owned()),
@@ -186,15 +212,10 @@ impl InboxItems {
                     .add_tag(id.clone(), tag.clone())
                     .map_err(|error| message(&error))?;
             }
-            Ok(None)
-        });
-        written.wrote = item_ids
-            .into_iter()
-            .map(|id| Wrote::Tagged {
+            Ok(Some(Wrote::Tagged {
                 id,
                 tags: tags.clone(),
-            })
-            .collect();
-        written
+            }))
+        })
     }
 }

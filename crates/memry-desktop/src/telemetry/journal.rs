@@ -11,6 +11,7 @@ use serde::de::DeserializeOwned;
 use serde_json::Value;
 
 const COMPACT_AFTER_LINES: usize = 1000;
+const PERSIST_FAILED: &str = "failed to persist telemetry queue; a crash would lose it";
 
 pub struct Journal {
     path: PathBuf,
@@ -29,13 +30,10 @@ impl Journal {
         }
     }
 
-    fn on_failure(&mut self, error: &std::io::Error) {
+    fn on_failure(&mut self, what: &str, error: &std::io::Error) {
         if !self.failure_logged {
             self.failure_logged = true;
-            tracing::warn!(
-                scope = "TelemetryQueueStore",
-                "failed to persist telemetry queue; a crash would lose it: {error}"
-            );
+            tracing::warn!(scope = "TelemetryQueueStore", "{what}: {error}");
         }
     }
 
@@ -77,7 +75,7 @@ impl Journal {
                 self.lines += 1;
                 self.failure_logged = false;
             }
-            Err(error) => self.on_failure(&error),
+            Err(error) => self.on_failure(PERSIST_FAILED, &error),
         }
     }
 
@@ -101,14 +99,21 @@ impl Journal {
                 self.lines = items.len();
                 self.failure_logged = false;
             }
-            Err(error) => self.on_failure(&error),
+            Err(error) => self.on_failure(PERSIST_FAILED, &error),
         }
     }
 
     pub fn clear(&mut self) {
         self.started = false;
         self.lines = 0;
-        let _ = fs::remove_file(&self.path);
+        if let Err(error) = fs::remove_file(&self.path)
+            && error.kind() != std::io::ErrorKind::NotFound
+        {
+            self.on_failure(
+                "failed to remove telemetry queue mirror; its queued events stay on disk",
+                &error,
+            );
+        }
     }
 }
 
@@ -185,5 +190,20 @@ mod tests {
         assert_eq!(journal.load::<i32>().len(), 1005);
         journal.clear();
         assert!(journal.load::<i32>().is_empty());
+    }
+
+    #[test]
+    fn a_failed_removal_is_logged_and_a_missing_file_is_not() {
+        let dir = tempfile::tempdir().expect("tmp");
+        let mut journal = journal(&dir);
+        journal.clear();
+        assert!(!journal.failure_logged, "a missing mirror is not a failure");
+
+        // A non-empty directory at the mirror path makes remove_file fail on every OS.
+        let path = dir.path().join("queue.json");
+        fs::create_dir(&path).expect("dir");
+        fs::write(path.join("held"), "x").expect("child");
+        journal.clear();
+        assert!(journal.failure_logged, "a failed removal is reported");
     }
 }

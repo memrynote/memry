@@ -912,6 +912,8 @@
     "namePlaceholder": "Pangalan ng property",
     "nameAria": "Pangalan ng property",
     "typeSection": "Uri",
+    "existingSection": "Mga kasalukuyang property",
+    "existingUsage": "{type} · sa {count, plural, one {# tala} other {# tala}}",
     "empty": "Walang laman",
     "dragAria": "I-drag para baguhin ang pagkakasunod ng property",
     "editName": "I-edit ang pangalan ng property",
@@ -1132,7 +1134,9 @@
     },
     "toast": {
       "createFailed": "Hindi magawa ang template",
-      "saveFailed": "Hindi ma-save ang template"
+      "saveFailed": "Hindi ma-save ang template",
+      "duplicateFailed": "Hindi ma-duplicate ang template",
+      "deleteFailed": "Hindi ma-delete ang template"
     }
   },
   "reminders": {
@@ -1223,7 +1227,8 @@
       "cancel": "Kanselahin",
       "namePlaceholder": "days_until_due",
       "expressionPlaceholder": "dateDiff(due_date, today(), \"days\")",
-      "usingNoteTitle": "Gamit ang tala: “{title}”"
+      "usingNoteTitle": "Gamit ang tala: “{title}”",
+      "functionHelp": "Mga function ng formula"
     },
     "componentsFolderViewGroupBySelector": {
       "clearGrouping": "I-clear ang pagpapangkat",

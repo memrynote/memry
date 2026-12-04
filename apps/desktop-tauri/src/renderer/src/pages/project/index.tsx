@@ -80,7 +80,7 @@ export const ProjectPage = ({ projectId, className }: ProjectPageProps): React.J
     projects,
     addTask: (...args) => void addTask(...args),
     updateTask: (...args) => void updateTask(...args),
-    deleteTask: (...args) => void deleteTask(...args),
+    deleteTask: (...args) => deleteTask(...args),
     registerUndo,
     removeUndoEntry
   })
@@ -297,8 +297,7 @@ export const ProjectPage = ({ projectId, className }: ProjectPageProps): React.J
     () => ({
       onGoToTab: goToTab,
       onOpenTask: handleOpenTask,
-      onStatusChange: (taskId, statusId) => void updateTask(taskId, { statusId }),
-      onToggleComplete: handleToggleComplete,
+      onStatusChange: (taskId, statusId) => undoable.updateTaskWithUndo(taskId, { statusId }),
       onPriorityChange: (taskId, priority) => void updateTask(taskId, { priority }),
       onOpenNote: handleOpenNote,
       onNoteIconChange: handleNoteIconChange,
@@ -315,7 +314,7 @@ export const ProjectPage = ({ projectId, className }: ProjectPageProps): React.J
       goToTab,
       updateTask,
       handleOpenTask,
-      handleToggleComplete,
+      undoable,
       handleOpenNote,
       handleNoteIconChange,
       handleOpenEvent,
@@ -414,7 +413,7 @@ export const ProjectPage = ({ projectId, className }: ProjectPageProps): React.J
               // overview's rows instead of running edge to edge.
               contentClassName="px-4 pb-6"
               onToggleComplete={handleToggleComplete}
-              onUpdateTask={(taskId, updates) => void updateTask(taskId, updates)}
+              onUpdateTask={undoable.updateTaskWithUndo}
               onQuickAdd={handleQuickAdd}
               onTaskClick={handleOpenTask}
               onNoteClick={handleOpenNote}
@@ -453,9 +452,12 @@ export const ProjectPage = ({ projectId, className }: ProjectPageProps): React.J
         isOpen={isEditing}
         onClose={() => setIsEditing(false)}
         onSave={(updated: Project) => {
-          // updateProject rejects on failure (already logged + tracked there);
-          // this surface has no failure toast, so just avoid an unhandled rejection.
-          updateProject(updated.id, updated).catch(() => {})
+          // updateProject rejects on failure (already logged + tracked there).
+          // The modal has closed, so the toast is the only sign the edit was lost.
+          updateProject(updated.id, updated).catch(() => {
+            toast.error(t('toasts.projectSaveError'))
+            hub.refresh()
+          })
           setIsEditing(false)
         }}
         project={project}

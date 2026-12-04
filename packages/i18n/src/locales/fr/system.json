@@ -118,9 +118,12 @@
       "sourceChanged": "L'ancienne app MemryNote a modifié ses données pendant le transfert. Quittez-la, puis réessayez.",
       "coreFileExists": "Un coffre contient déjà des données de cette version de MemryNote, il n'a donc pas été remplacé. Continuez à utiliser l'ancienne app et envoyez au support le rapport accessible via Afficher les détails.",
       "malformedRow": "Une partie des données de l'ancienne app a une forme qui ne peut pas être transférée. Continuez à utiliser l'ancienne app et envoyez au support le rapport accessible via Afficher les détails.",
-      "deleteWithoutDevice": "Une suppression dans un coffre n'est pas encore synchronisée. Ouvrez l'ancienne app MemryNote, laissez-la terminer la synchronisation, quittez-la, puis réessayez.",
+      "deleteWithoutDevice": "Une suppression dans un coffre n'est pas encore synchronisée. Ouvrez l'ancienne app MemryNote, connectez-vous, ouvrez le coffre où a eu lieu la suppression, laissez-la terminer la synchronisation, quittez-la, puis réessayez.",
       "unreadableJournalDay": "Un fichier de jour du journal est illisible, donc son texte n'est pas encore synchronisé : {file}. Corrigez ou supprimez le bloc de propriétés entre les lignes --- en haut de ce fichier. S'il s'agit d'un lien vers un fichier hors du coffre ou s'il est trop volumineux pour être ouvert, remplacez-le par un fichier ordinaire dans le coffre. Ouvrez ensuite l'ancienne app MemryNote en étant connecté à internet, laissez-la terminer la synchronisation, quittez-la, puis réessayez.",
+      "unreadableJournalDayAny": "Un fichier de jour du journal est illisible, donc son texte n'est pas encore synchronisé. Corrigez ou supprimez le bloc de propriétés entre les lignes --- en haut de ce fichier. S'il s'agit d'un lien vers un fichier hors du coffre ou s'il est trop volumineux pour être ouvert, remplacez-le par un fichier ordinaire dans le coffre. Ouvrez ensuite l'ancienne app MemryNote en étant connecté à internet, laissez-la terminer la synchronisation, quittez-la, puis réessayez.",
       "undrainedJournalDay": "Un jour du journal contient des modifications pas encore synchronisées : {file}. Ouvrez l'ancienne app MemryNote en étant connecté à internet, laissez-la terminer la synchronisation, quittez-la, puis réessayez.",
+      "undrainedJournalDayAny": "Un jour du journal contient des modifications pas encore synchronisées. Ouvrez l'ancienne app MemryNote en étant connecté à internet, laissez-la terminer la synchronisation, quittez-la, puis réessayez.",
+      "andMore": "{files} {count, plural, one {et # autre} other {et # autres}}",
       "deviceKeyMismatch": "La clé d'appareil de l'ancienne app ne correspond pas à l'enregistrement de synchronisation de cet appareil, votre connexion n'a donc pas été transférée. Continuez à utiliser l'ancienne app et envoyez au support le rapport accessible via Afficher les détails.",
       "keyVerifierMismatch": "La clé de chiffrement de l'ancienne app ne correspond pas à votre compte, votre connexion n'a donc pas été transférée. Continuez à utiliser l'ancienne app et envoyez au support le rapport accessible via Afficher les détails.",
       "targetOccupied": "Cette version de MemryNote est déjà connectée, la connexion de l'ancienne app n'a donc pas été transférée par-dessus. Continuez à utiliser l'ancienne app et envoyez au support le rapport accessible via Afficher les détails."
@@ -135,6 +138,9 @@
     "completed": {
       "title": "Vos données sont dans cette version",
       "body": "Vos notes, réglages et connexion se trouvent maintenant dans cette version de MemryNote. Les données de l'ancienne app restent intactes dans {path}."
+    },
+    "completedKept": {
+      "body": "Vos notes, réglages et connexion se trouvent maintenant dans cette version de MemryNote. Les données de l'ancienne app restent intactes dans {path}.\n\n{count, plural, one {Ce coffre garde la copie transférée plus tôt, car MemryNote l'a déjà ouvert :} many {Ces coffres gardent la copie transférée plus tôt, car MemryNote les a déjà ouverts :} other {Ces coffres gardent la copie transférée plus tôt, car MemryNote les a déjà ouverts :}}\n{vaults}\n\nLes modifications faites ensuite dans l'ancienne app MemryNote n'ont pas été transférées. Elles y sont toujours : refaites-les dans MemryNote."
     },
     "notice": {
       "title": "Modifications faites dans l'ancienne app",

@@ -25,7 +25,7 @@
 //! the rows of anything else are dropped ([`super::reindex_pass`]). `fts_inbox` is [`super::inbox`]'s, called
 //! from here with its own watermark.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 
 use rusqlite::{Connection, OptionalExtension as _, params};
 
@@ -372,6 +372,33 @@ pub(super) fn index_task(
     id: &str,
     done: &mut Reindexed,
 ) -> Result<(), StorageError> {
+    let Some(row) = task_row(data, id, done)? else {
+        return Ok(());
+    };
+    index
+        .execute(
+            "INSERT INTO fts_tasks (id, title, description, tags) VALUES (?1, ?2, ?3, ?4)",
+            params![id, row.title, row.description, row.tags],
+        )
+        .map_err(failed)?;
+    done.tasks_indexed += 1;
+    Ok(())
+}
+
+/// The `fts_tasks` columns of one task.
+struct TaskRow {
+    title: String,
+    description: String,
+    tags: String,
+}
+
+/// The row a live task indexes as; `None` for a task that is gone, deleted,
+/// corrupt or has no payload, each counted in `done`.
+fn task_row(
+    data: &Connection,
+    id: &str,
+    done: &mut Reindexed,
+) -> Result<Option<TaskRow>, StorageError> {
     let row = data
         .query_row(
             "SELECT payload, deleted_at, corrupt_reason FROM sync_items
@@ -390,34 +417,87 @@ pub(super) fn index_task(
 
     let Some((payload, deleted_at, corrupt)) = row else {
         done.tasks_removed += 1;
-        return Ok(());
+        return Ok(None);
     };
     if deleted_at.is_some() {
         done.tasks_removed += 1;
-        return Ok(());
+        return Ok(None);
     }
     if corrupt.is_some() {
         done.corrupt_skipped += 1;
-        return Ok(());
+        return Ok(None);
     }
     let Some(payload) = payload else {
-        return Ok(());
+        return Ok(None);
     };
 
     let view = read_payload("task", id, &payload)?;
-    index
-        .execute(
-            "INSERT INTO fts_tasks (id, title, description, tags) VALUES (?1, ?2, ?3, ?4)",
-            params![
-                id,
-                text(&view, "title").unwrap_or_default(),
-                text(&view, "description").unwrap_or_default(),
-                strings(&view, "tags").join(" "),
-            ],
-        )
+    Ok(Some(TaskRow {
+        title: text(&view, "title").unwrap_or_default(),
+        description: text(&view, "description").unwrap_or_default(),
+        tags: strings(&view, "tags").join(" "),
+    }))
+}
+
+/// Re-indexes `ids` after a write, as Electron's search projector does on
+/// `task.upserted` and `task.deleted` (`search-projector.ts:104-118,587-591`):
+/// a live task's row is written, any other task's rows dropped, in one
+/// transaction. Leaves the watermark alone, so the next reindex reads them
+/// again and writes the same bytes.
+///
+/// `fts_tasks.id` is unindexed, so one scan finds the rows of every id. A row
+/// is rewritten in place, keeping its rowid: a reindex pass planned before this
+/// write replaces that rowid, where a delete and insert would leave it a second
+/// row beside the one it writes.
+pub fn refresh_tasks(
+    data: &Connection,
+    index: &Connection,
+    ids: &[String],
+) -> Result<(), StorageError> {
+    let wanted: BTreeSet<&str> = ids.iter().map(String::as_str).collect();
+    let tx = nested_tx::begin(index).map_err(failed)?;
+    let mut rows: HashMap<String, Vec<i64>> = HashMap::new();
+    {
+        let mut statement = tx
+            .prepare("SELECT id, c0 FROM fts_tasks_content")
+            .map_err(failed)?;
+        let found = statement
+            .query_map([], |row| {
+                Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?))
+            })
+            .map_err(failed)?;
+        for row in found {
+            let (rowid, id) = row.map_err(failed)?;
+            if wanted.contains(id.as_str()) {
+                rows.entry(id).or_default().push(rowid);
+            }
+        }
+    }
+    let mut done = Reindexed::default();
+    for id in wanted {
+        let mut rowids = rows.remove(id).unwrap_or_default().into_iter();
+        let kept = rowids.next();
+        for rowid in rowids {
+            tx.execute("DELETE FROM fts_tasks WHERE rowid = ?1", params![rowid])
+                .map_err(failed)?;
+        }
+        match (task_row(data, id, &mut done)?, kept) {
+            (Some(row), Some(rowid)) => tx.execute(
+                "UPDATE fts_tasks SET title = ?2, description = ?3, tags = ?4 WHERE rowid = ?1",
+                params![rowid, row.title, row.description, row.tags],
+            ),
+            (Some(row), None) => tx.execute(
+                "INSERT INTO fts_tasks (id, title, description, tags) VALUES (?1, ?2, ?3, ?4)",
+                params![id, row.title, row.description, row.tags],
+            ),
+            (None, Some(rowid)) => {
+                tx.execute("DELETE FROM fts_tasks WHERE rowid = ?1", params![rowid])
+            }
+            (None, None) => Ok(0),
+        }
         .map_err(failed)?;
-    done.tasks_indexed += 1;
-    Ok(())
+    }
+    tx.commit().map_err(failed)
 }
 
 /// The title `fts_notes` holds for a note or journal day. A journal's title is
