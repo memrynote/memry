@@ -105,7 +105,11 @@ const release = () =>
  * `chunk-of-<id>`. `servedAs` maps a requested id to the attachment whose
  * manifest the server answers with instead.
  */
-async function manifestServer(ids: string[], ownDeviceId = 'd1') {
+async function manifestServer(
+  ids: string[],
+  ownDeviceId = 'd1',
+  signers: Record<string, string> = {}
+) {
   // oxlint-disable-next-line import/no-named-as-default-member -- libsodium is a CJS default-export object and sibling crypto tests mock it as default-only
   await sodium.ready
   // oxlint-disable-next-line import/no-named-as-default-member -- libsodium is a CJS default-export object and sibling crypto tests mock it as default-only
@@ -135,7 +139,11 @@ async function manifestServer(ids: string[], ownDeviceId = 'd1') {
       keyNonce: toB64(key.nonce)
     }
     const signature = signPayload(signed, CBOR_FIELD_ORDER.ATTACHMENT_MANIFEST, signer.privateKey)
-    manifests.set(id, { ...signed, manifestSignature: toB64(signature), signerDeviceId: 'd1' })
+    manifests.set(id, {
+      ...signed,
+      manifestSignature: toB64(signature),
+      signerDeviceId: signers[id] ?? 'd1'
+    })
   }
   const servedAs = new Map<string, string>()
   const service = new AttachmentSyncService({
@@ -146,7 +154,8 @@ async function manifestServer(ids: string[], ownDeviceId = 'd1') {
       publicKey: signer.publicKey,
       deviceId: ownDeviceId
     }),
-    getDevicePublicKey: async () => signer.publicKey,
+    // Only d1 is a known device; any other signer was removed.
+    getDevicePublicKey: async (deviceId) => (deviceId === 'd1' ? signer.publicKey : null),
     getSyncServerUrl: () => 'http://sync.test',
     getVaultPath: () => vaultPath,
     fetchFn: async (input: string | URL | Request): Promise<Response> => {
@@ -221,6 +230,40 @@ describe('uploadedHere', () => {
   it("reads this device's uploads from the signer of the verified manifest (#6721)", async () => {
     expect(await (await manifestServer(['a-1'])).service.uploadedHere('a-1')).toBe(true)
     expect(await (await manifestServer(['a-1'], 'd2')).service.uploadedHere('a-1')).toBe(false)
+  })
+
+  it("settles a peer's canvas delete whose other image a removed device signed, freeing only the own upload", async () => {
+    const canvas = createCanvas(db, vaultPath, VAULT_ID, { title: 'Board' })
+    for (const [fileId, bytes] of [
+      ['file-1', 'mine'],
+      ['file-2', 'removed-laptop']
+    ]) {
+      await uploadCanvasAsset(
+        assetCtx(),
+        canvas.id,
+        fileId,
+        'image/png',
+        new TextEncoder().encode(bytes)
+      )
+    }
+    const server = await manifestServer(['att-1', 'att-2'], 'd1', { 'att-2': 'gone' })
+    expect(await deleteCanvas(db, vaultPath, canvas.id, async () => {})).toBe(true)
+    recordDeletedItemAssets(db, 'peer-canvas', canvas.id, now)
+    advance(31)
+
+    const settled = await releaseExpiredDeletedAssets({
+      db,
+      vaultPath,
+      now: () => now,
+      chunkHashesOf: async () => [],
+      dereference,
+      releaseHolds: async () => ({ ok: true }),
+      uploadedHere: (id) => server.service.uploadedHere(id)
+    })
+
+    expect(settled).toBe(1)
+    expect(dereferenced).toEqual([['chunk-1']])
+    expect(releaseRows()).toEqual([])
   })
 })
 

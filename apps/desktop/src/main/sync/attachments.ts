@@ -1381,9 +1381,9 @@ export class AttachmentSyncService {
   }
 
   /**
-   * Whether this device uploaded the attachment: the signer of its verified
-   * manifest is this device (#6721). False when the server has no manifest for
-   * the id. Any other failure throws.
+   * Whether this device uploaded the attachment: its manifest names this device
+   * as signer and verifies (#6721). False when the server has no manifest for
+   * the id or another device signed it. Any other failure throws.
    */
   async uploadedHere(attachmentId: string): Promise<boolean> {
     const [token, vaultKey, signingKeys] = await this.requireAuth()
@@ -1394,8 +1394,11 @@ export class AttachmentSyncService {
       if (err instanceof SyncServerError && err.statusCode === 404) return false
       throw err
     }
+    // Another signer, a removed device included, is never this device: its key
+    // may be gone, so verifying first would fail the release forever.
+    if (encrypted.signerDeviceId !== signingKeys.deviceId) return false
     await this.verifiedManifest(attachmentId, encrypted, vaultKey)
-    return encrypted.signerDeviceId === signingKeys.deviceId
+    return true
   }
 
   /**

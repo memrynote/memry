@@ -569,11 +569,23 @@ a replayed request lowers nothing twice. The decrement that takes a chunk to
 zero refunds its `size_bytes` to `users.storage_used`, because the upload
 charged it and the sweep below refunds nothing (#3015). The desktop frees a
 deleted note's or canvas's chunks this way 30 days after the delete
-(`apps/desktop/src/main/sync/deleted-asset-release.ts`). A canvas delete it
-applies from a peer, which may be iOS and free nothing, it frees 30 days after
-the apply: it releases the canvas's holds and dereferences only the attachments
-whose manifest names it as signer (#6721), so each upload is dereferenced by
-its uploader. A canvas a peer revives in that time keeps its chunks.
+(`apps/desktop/src/main/sync/deleted-asset-release.ts`).
+
+**Informative (desktop behaviour, not a requirement).** The deleting device may
+be iOS, which frees nothing. So when desktop applies a canvas delete from a peer,
+it records its own release (`apps/desktop/src/main/sync/item-handlers/canvas-handler.ts:393`).
+Thirty days after the apply, it releases the canvas's holds and dereferences
+only the attachments whose manifest names this desktop as signer
+(`apps/desktop/src/main/sync/deleted-asset-release.ts:239`, `:315`;
+`apps/desktop/src/main/sync/attachments.ts:1388`), so each upload is
+dereferenced by its uploader (#6721). A peer's edit that revives the canvas
+cancels the release when it applies
+(`apps/desktop/src/main/sync/item-handlers/canvas-handler.ts:331`), and a release
+that finds the canvas live again dereferences nothing
+(`apps/desktop/src/main/sync/deleted-asset-release.ts:261`). A revive that has
+not reached this desktop yet can still lose the holds released here; the
+reviving device's next push holds the images again or uploads them again
+(§14.8.1).
 
 A dereference only lowers `blob_chunks.ref_count`; the scheduled
 `cleanupOrphanedBlobChunks` sweep reaps rows at `ref_count <= 0` that no hold

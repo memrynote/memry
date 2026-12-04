@@ -23,11 +23,18 @@ vi.mock('../../canvas/assets/asset-service-context', () => ({
   releaseUnshownCanvasHolds: vi.fn()
 }))
 const vaultDir = vi.hoisted(() => ({ current: '' }))
+// `recordLocalItemDelete` writes through the app's database handle.
+const appDb = vi.hoisted(() => ({ current: null as unknown }))
+vi.mock('../../database', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  getDatabase: () => appDb.current
+}))
 vi.mock('../../canvas/vault-path', () => ({ getCanvasVaultPath: () => vaultDir.current }))
 
 import { createCanvas, deleteCanvas, updateCanvas } from '../../canvas/store'
 import { uploadCanvasAsset, type AssetServiceContext } from '../../canvas/assets/asset-service'
-import { recordDeletedItemAssets, releaseExpiredDeletedAssets } from '../deleted-asset-release'
+import { recordLocalItemDelete, releaseExpiredDeletedAssets } from '../deleted-asset-release'
+import { writeMemryAssets } from '../../canvas/assets/memry-assets'
 import { canvasHandler } from './canvas-handler'
 
 const DAY = 24 * 60 * 60 * 1000
@@ -41,6 +48,7 @@ let uploadedHereIds: Set<string>
 let ownershipDown: boolean
 let dereferenced: string[][]
 let released: { canvasId: string; contentHashes: string[] }[]
+let onRelease: () => void
 
 function assetCtx(): AssetServiceContext {
   return {
@@ -75,6 +83,7 @@ const release = () =>
     },
     releaseHolds: async (canvasId, contentHashes) => {
       released.push({ canvasId, contentHashes })
+      onRelease()
       return { ok: true }
     },
     uploadedHere: async (attachmentId) => {
@@ -96,7 +105,7 @@ async function canvasWithImage(bytes: string, uploadedHere: boolean) {
   if (uploadedHere) uploadedHereIds.add(descriptor.attachmentId)
   const scene = JSON.stringify({ type: 'excalidraw', files: { 'file-1': { dataURL: ref } } })
   expect(updateCanvas(db, vaultDir.current, canvas.id, { scene }).ok).toBe(true)
-  return { id: canvas.id, scene, contentHash: descriptor.contentHash }
+  return { id: canvas.id, scene, descriptor, contentHash: descriptor.contentHash }
 }
 
 const releaseRows = () => db.select().from(deletedAssetReleases).all()
@@ -120,6 +129,8 @@ beforeEach(() => {
   ownershipDown = false
   dereferenced = []
   released = []
+  onRelease = () => {}
+  appDb.current = db
 })
 
 afterEach(() => {
@@ -191,7 +202,7 @@ describe('a canvas delete applied from a peer', () => {
     advance(10)
     // Deleted here this time: its 30 days start now.
     expect(await deleteCanvas(db, vaultDir.current, canvas.id, async () => {})).toBe(true)
-    recordDeletedItemAssets(db, 'canvas', canvas.id, now)
+    recordLocalItemDelete('canvas', canvas.id)
 
     advance(11)
     expect(await release()).toBe(0)
@@ -205,24 +216,46 @@ describe('a canvas delete applied from a peer', () => {
     canvasHandler.applyDelete(ctx, canvas.id, { ios: 1 })
     advance(5)
 
-    // A Trash put-back (#6718) brings the board back as a new canvas with the
-    // deleted one's scene and image rows.
-    const restored = createCanvas(db, vaultDir.current, VAULT_ID, {
-      title: 'Board',
-      scene: canvas.scene
-    })
-    for (const row of assetRows(canvas.id)) {
-      db.insert(canvasAssets)
-        .values({ ...row, canvasId: restored.id })
-        .run()
-    }
+    // A Trash put-back (#6718) on another desktop brings the board back under
+    // a new id; its create carries the scene and the image sidecar.
+    const restoredId = 'restored-board'
+    const restore = canvasHandler.applyUpsert(
+      ctx,
+      restoredId,
+      {
+        id: restoredId,
+        vaultId: VAULT_ID,
+        scene: writeMemryAssets(canvas.scene, [canvas.descriptor])
+      },
+      { mac: 1 }
+    )
+    expect(restore).toBe('applied')
 
     advance(26)
     expect(await release()).toBe(1)
     // The old id holds nothing any more; the restored canvas holds under its own.
     expect(released).toEqual([{ canvasId: canvas.id, contentHashes: [canvas.contentHash] }])
     expect(dereferenced).toEqual([])
-    expect(assetRows(restored.id)).toHaveLength(1)
+    expect(assetRows(restoredId)).toHaveLength(1)
+  })
+
+  it('dereferences nothing when a peer revives the canvas during the release', async () => {
+    const canvas = await canvasWithImage('revived-mid-release', true)
+    canvasHandler.applyDelete(ctx, canvas.id, { ios: 1 })
+    advance(31)
+    onRelease = () => {
+      canvasHandler.applyUpsert(
+        ctx,
+        canvas.id,
+        { id: canvas.id, vaultId: VAULT_ID, scene: canvas.scene },
+        { ios: 1, mac: 1 }
+      )
+    }
+
+    expect(await release()).toBe(1)
+    expect(dereferenced).toEqual([])
+    expect(assetRows(canvas.id)).toHaveLength(1)
+    expect(releaseRows()).toEqual([])
   })
 
   it('records nothing for a canvas without images', () => {

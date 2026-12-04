@@ -222,6 +222,15 @@ function stillReferenced(db: DataDb, vaultPath: string, graceStart: number): Ref
   return { contentHashes, attachmentIds, liveSceneOwner }
 }
 
+function isLive(db: DataDb, canvasId: string): boolean {
+  const canvas = db
+    .select({ deletedAt: canvases.deletedAt })
+    .from(canvases)
+    .where(eq(canvases.id, canvasId))
+    .get()
+  return canvas?.deletedAt === null
+}
+
 /**
  * Free one canvas's assets. A delete applied from a peer (`raisedHere` false)
  * dereferences only the attachments this device uploaded. Returns false when
@@ -234,14 +243,9 @@ async function releaseCanvas(
   raisedHere: boolean
 ): Promise<boolean> {
   const { db } = deps
-  const canvas = db
-    .select({ deletedAt: canvases.deletedAt })
-    .from(canvases)
-    .where(eq(canvases.id, canvasId))
-    .get()
   // A concurrent edit on a peer revived it (delete loses to edit): it is live
   // again and keeps its assets.
-  if (canvas?.deletedAt === null) return true
+  if (isLive(db, canvasId)) return true
 
   const rows = db.select().from(canvasAssets).where(eq(canvasAssets.canvasId, canvasId)).all()
   // The deleted canvas holds none of its images any more (#3022), kept or not:
@@ -252,6 +256,9 @@ async function releaseCanvas(
     (row) => !kept.contentHashes.has(row.contentHash) && !kept.attachmentIds.has(row.attachmentId)
   )
   const owed = raisedHere ? freed : await uploadedHere(deps, freed)
+  // The awaits above leave room for a peer's revive to apply; a live canvas
+  // keeps its chunks. Its holds come back with the reviver's next push.
+  if (isLive(db, canvasId)) return true
   const chunkHashes = owed.flatMap((row) => row.chunkHashes)
   if (chunkHashes.length > 0 && !(await deps.dereference(chunkHashes)).ok) return false
 
