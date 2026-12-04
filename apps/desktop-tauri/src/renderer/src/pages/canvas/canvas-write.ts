@@ -147,7 +147,7 @@ export async function writeCanvas<M extends CanvasMutation>(
       // Never trust the caller's view of what is on the canvas.
       entityRefs: extractEntityRefs(mutation.elements),
       expectedUpdatedAt: stored.updatedAt,
-      // The document bytes of that same read: anything written over them since is kept.
+      // The document scene of that same read: anything written over it since is kept.
       expectedSha256: stored.sha256
     })
     updatedAt = result.updatedAt
