@@ -149,12 +149,17 @@ vi.mock('./editors', async (importOriginal) => {
       onChange: (date: Date | null) => void
       onBlur: () => void
     }) => (
+      // A picked day reaches onChange as local midnight, as DatePickerCalendar hands it over.
       <button
         type="button"
-        onClick={() => onChange(new Date('2026-05-10T00:00:00Z'))}
+        data-instant={value?.toISOString() ?? 'none'}
+        onClick={() => onChange(new Date(2026, 9, 13))}
         onBlur={onBlur}
       >
-        date:{value?.toISOString() ?? 'none'}
+        date:
+        {value
+          ? `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, '0')}-${String(value.getDate()).padStart(2, '0')}`
+          : 'none'}
       </button>
     ),
     UrlEditor: ({
@@ -359,7 +364,7 @@ describe('PropertyRow', () => {
       />
     )
     fireEvent.click(screen.getByText(/date:/))
-    expect(onValueChange).toHaveBeenCalledWith('2026-05-10T00:00:00.000Z')
+    expect(onValueChange).toHaveBeenCalledWith('2026-10-13')
 
     rerender(
       <PropertyRow
@@ -371,6 +376,35 @@ describe('PropertyRow', () => {
       />
     )
     expect(screen.getByText('Title')).not.toHaveAttribute('role')
+  })
+
+  // A bare `YYYY-MM-DD` names a calendar day. Read as `new Date('2026-10-13')` it is UTC
+  // midnight, the 12th west of UTC; written as toISOString it becomes a zone-bound instant.
+  // Run with TZ=America/Los_Angeles to see the read half fail on the old code.
+  it('shows a date-only value as its local day and stores the picked day as YYYY-MM-DD', () => {
+    const onValueChange = vi.fn()
+    render(
+      <PropertyRow
+        property={property({ type: 'date', value: '2026-10-13' })}
+        onValueChange={onValueChange}
+      />
+    )
+
+    const trigger = screen.getByText(/date:/)
+    expect(trigger).toHaveTextContent('date:2026-10-13')
+    fireEvent.click(trigger)
+    expect(onValueChange).toHaveBeenCalledWith('2026-10-13')
+  })
+
+  it('still reads a value an older build stored as an instant', () => {
+    render(
+      <PropertyRow
+        property={property({ type: 'date', value: '2026-10-12T21:00:00.000Z' })}
+        onValueChange={vi.fn()}
+      />
+    )
+
+    expect(screen.getByText(/date:/)).toHaveAttribute('data-instant', '2026-10-12T21:00:00.000Z')
   })
 
   it('keeps long unbroken values inside the row (#3044)', () => {
