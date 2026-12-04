@@ -18,6 +18,7 @@ use memry_core::api::tasks_write::NewTaskInput;
 use memry_core::seams::secure_store::SecureStore;
 use memry_core::sync::versioned;
 use memry_desktop::locks::{self, TargetKind};
+use memry_desktop::notes::error::NotesError;
 use memry_desktop::notes::identity::NotesIdentity;
 use memry_desktop::notes::index::NoteIndex;
 use memry_desktop::notes::local_only;
@@ -568,6 +569,52 @@ fn a_note_still_kept_holds_the_job_until_the_rename_runs_again() {
     let resumed = vault.schemas().resume_field_rename(&|| false).unwrap();
     assert_eq!(resumed.map(|r| (r.notes, r.kept)), Some((1, 0)));
     assert_eq!(keys(&vault, "Elif.md"), ["tags", "Email", "Mobile"]);
+    assert!(!vault.job());
+}
+
+/// A note another program (`memrynote-cli`) holds the rows of past the wait, on both tries, is
+/// answered in `kept` and holds the job; Electron logged it and dropped the job, leaving the
+/// field split (`field-rename.ts:126,173`). The next run, with schemas that do not fail it,
+/// renames it and clears the job.
+#[test]
+fn a_note_another_program_holds_keeps_the_job_until_the_rename_runs_again() {
+    let vault = opened(&[("Ahmet.md", AHMET), ("Elif.md", ELIF)]);
+    let elif = vault.id("Elif.md");
+    let schemas = vault.schemas();
+    schemas.fail_in_field_rename(&elif, || NotesError::Busy);
+
+    let renamed = schemas
+        .rename_field_until(job("Phone", "Mobile"), &mut |_, _, _| {}, &|| false)
+        .unwrap();
+    assert_eq!((renamed.notes, renamed.kept), (1, 1));
+    assert!(vault.e.read("Ahmet.md").contains("Mobile: '111'"));
+    assert_eq!(vault.e.read("Elif.md"), ELIF);
+    assert!(vault.job());
+
+    let resumed = vault.schemas().resume_field_rename(&|| false).unwrap();
+    assert_eq!(resumed.map(|r| (r.notes, r.kept)), Some((1, 0)));
+    assert_eq!(keys(&vault, "Elif.md"), ["tags", "Email", "Mobile"]);
+    assert!(!vault.job());
+}
+
+/// A note whose frontmatter does not read is left as it is, logged, and does not hold the job:
+/// no later try can write it.
+#[test]
+fn a_note_whose_frontmatter_does_not_read_is_left_and_the_job_clears() {
+    let vault = opened(&[("Ahmet.md", AHMET), ("Elif.md", ELIF)]);
+    let elif = vault.id("Elif.md");
+    let schemas = vault.schemas();
+    schemas.fail_in_field_rename(&elif, || NotesError::FrontmatterUnreadable);
+
+    let renamed = schemas
+        .rename_field_until(job("Phone", "Mobile"), &mut |_, _, _| {}, &|| false)
+        .unwrap();
+    assert_eq!(
+        (renamed.notes, renamed.kept, renamed.skipped_locked),
+        (1, 0, 0)
+    );
+    assert!(vault.e.read("Ahmet.md").contains("Mobile: '111'"));
+    assert_eq!(vault.e.read("Elif.md"), ELIF);
     assert!(!vault.job());
 }
 
