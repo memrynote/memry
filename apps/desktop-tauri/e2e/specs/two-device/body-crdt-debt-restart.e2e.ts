@@ -131,13 +131,24 @@ test.describe('Body CRDT durable debts (#2297)', () => {
       (await debts(appB)).find((row) => row.noteId === note.id)
     expect(await debtRow()).toMatchObject({ noteId: note.id })
     expect(await debts(appB)).toHaveLength(1)
-    // The next rate-limited batch keeps the row and counts no failure: a 429 is not evidence.
-    await syncAndWait(pageB, TIMEOUT)
+    // A later rate-limited batch retries the row and counts no failure: a 429 is not evidence.
+    // B owes only this note, so new fault hits are its retries (Electron polled for a new debt
+    // generation, `body-crdt-debt-restart.e2e.ts:149-158`).
+    const retriesBefore = syncProxy.faultHits()
+    await expect
+      .poll(
+        async () => {
+          await syncAndWait(pageB, TIMEOUT)
+          return syncProxy.faultHits()
+        },
+        { timeout: TIMEOUT, intervals: [2_000, 5_000] }
+      )
+      .toBeGreaterThan(retriesBefore)
     expect(await debtRow()).toMatchObject({ noteId: note.id, failures: 0 })
-    expect(syncProxy.faultHits()).toBeGreaterThan(0)
 
     // The restart drops everything in memory. The pulls are still refused, so only the durable
-    // row can still name the note.
+    // row can still name the note: the restarted runtime must retry it from that row.
+    const restartBefore = syncProxy.faultHits()
     await invokeTest(appB, 'e2e_restart_sync_runtime')
     await expect
       .poll(
@@ -152,6 +163,15 @@ test.describe('Body CRDT durable debts (#2297)', () => {
         { timeout: TIMEOUT }
       )
       .toBe(true)
+    await expect
+      .poll(
+        async () => {
+          await syncAndWait(pageB, TIMEOUT)
+          return syncProxy.faultHits()
+        },
+        { timeout: TIMEOUT, intervals: [2_000, 5_000] }
+      )
+      .toBeGreaterThan(restartBefore)
     expect(await debtRow()).toMatchObject({ noteId: note.id, failures: 0 })
     expect(await getNoteFileBodyById(pageB, note.id)).toBe(normalizeBodyText(initialBody))
 
