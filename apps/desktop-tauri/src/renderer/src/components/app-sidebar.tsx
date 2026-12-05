@@ -124,6 +124,7 @@ function AppSidebarInner({ currentPage: _currentPage, viewCounts, ...props }: Ap
   const sortLabels = useSidebarSortLabels()
   const treeViewOptions = useSidebarTreeViewOptions()
   const { t: tNotes } = useT('notes')
+  const { t: tMenu } = useT('menu')
   const [tagsActions, setTagsActions] = useState<React.ReactNode>(null)
   const notesActionsRef = useRef<NotesTreeActions | null>(null)
   const [foldersExpanded, setFoldersExpanded] = useState(false)
@@ -469,7 +470,11 @@ function AppSidebarInner({ currentPage: _currentPage, viewCounts, ...props }: Ap
             />
             <SidebarSectionAction
               icon={foldersExpanded ? ChevronsDown : ChevronsUp}
-              label={foldersExpanded ? 'Collapse all folders' : 'Expand all folders'}
+              label={
+                foldersExpanded
+                  ? tMenu('commands.collapseFolders')
+                  : tMenu('commands.expandFolders')
+              }
               onClick={() => {
                 if (foldersExpanded) {
                   notesActionsRef.current?.collapseAll()

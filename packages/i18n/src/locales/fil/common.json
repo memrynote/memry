@@ -784,7 +784,8 @@
       "searchIcons": "Maghanap ng mga icon…",
       "all": "Lahat",
       "clearIcon": "I-clear ang icon",
-      "noIconsFoundFor": "Walang nakitang icon para sa \""
+      "noIconsFoundFor": "Walang nakitang icon para sa \"",
+      "selectNamedIcon": "Piliin ang icon na {icon}"
     },
     "componentsKeyboardShortcutsModal": {
       "keyboardShortcuts": "Mga keyboard shortcut",
@@ -835,7 +836,8 @@
       "unknownTabType": "Hindi kilalang uri ng tab: "
     },
     "componentsTabsAccessibleTab": {
-      "unsavedChanges": "hindi na-save na mga pagbabago"
+      "unsavedChanges": "hindi na-save na mga pagbabago",
+      "closeTab": "Isara ang tab na {title}"
     },
     "componentsTabsNewTabMenu": {
       "newTab": "Bagong tab",

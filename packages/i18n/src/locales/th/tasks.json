@@ -740,11 +740,18 @@
       "exampleBuyMilkTomorrowHighPersonal": "ตัวอย่าง: “ซื้อนม !tomorrow !!high #personal”"
     },
     "componentsTasksQuickAddQuickOptionsBar": {
-      "quickOptions": "ตัวเลือกด่วน:"
+      "quickOptions": "ตัวเลือกด่วน:",
+      "insertOption": "แทรก {option}: {description}",
+      "dueToday": "ครบกำหนดวันนี้",
+      "dueTomorrow": "ครบกำหนดพรุ่งนี้",
+      "highPriority": "ความสำคัญสูง",
+      "lowPriority": "ความสำคัญต่ำ",
+      "setProject": "ตั้งค่าโปรเจกต์"
     },
     "componentsTasksRepeatIndicator": {
       "of": "จาก ",
-      "completed": "เสร็จแล้ว"
+      "completed": "เสร็จแล้ว",
+      "ariaLabel": "ทำซ้ำ: {rule}"
     },
     "componentsTasksRepeatPicker": {
       "selectRepeatFrequency": "เลือกความถี่การทำซ้ำ",
@@ -835,6 +842,14 @@
       "noUpcomingTasks": "ไม่มีงานที่กำลังจะถึง",
       "tasksDueInTheNext7DaysWillAppearHerePlanYourWeekByAdding": "งานที่ครบกำหนดใน 7 วันข้างหน้าจะแสดงที่นี่ วางแผนสัปดาห์ด้วยการเพิ่มงาน",
       "addTask2": "เพิ่มงาน"
+    },
+    "componentsTasksTaskRow": {
+      "ariaLabel": "งาน: {title}",
+      "ariaLabelCompleted": "งาน: {title}, เสร็จแล้ว",
+      "selectTask": "เลือก {title}"
+    },
+    "componentsTasksSectionDivider": {
+      "addTaskTo": "เพิ่มงานไปยัง {section}"
     }
   },
   "phaseI": {

@@ -297,7 +297,13 @@ const ProjectModalDialog = ({
       <Dialog open={isOpen} onOpenChange={(open) => !open && handleClose()}>
         <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>{isEditMode ? 'Edit Project' : 'Create Project'}</DialogTitle>
+            <DialogTitle>
+              {tPhaseF(
+                isEditMode
+                  ? 'phaseF.componentsTasksProjectsProjectSelector.editProject'
+                  : 'phaseF.componentsTasksProjectsProjectSelector.createProject'
+              )}
+            </DialogTitle>
             <DialogDescription className="sr-only">
               {isEditMode
                 ? 'Edit the project name, icon, color, and workflow statuses.'

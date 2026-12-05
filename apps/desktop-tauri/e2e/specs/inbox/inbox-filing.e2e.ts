@@ -16,6 +16,7 @@ import { join } from 'node:path'
 import { navigateTo } from '../../harness/app-helpers'
 import { appReady } from '../../harness/app-ready'
 import { PNG_BYTES } from '../../harness/attachments'
+import { INBOX_PANEL as PANEL, openInboxItem } from '../../harness/inbox'
 import { createNote, listedNotes } from '../../harness/notes'
 import type { Page } from '../../harness/pw-compat/page'
 import { test, expect } from '../../harness/test'
@@ -43,8 +44,6 @@ interface FilingHistoryEntry {
   filedTo: string
   filedAction: string
 }
-
-const PANEL = '[data-testid="inbox-detail-panel"][data-state="open"]'
 
 const getItem = (page: Page, id: string) => invoke<InboxItem | null>(page, 'inbox_get', { id })
 
@@ -79,23 +78,10 @@ async function captureImage(page: Page, filename: string): Promise<InboxItem> {
   return captured(response)
 }
 
-/**
- * Opens the inbox and the detail panel of capture `id`, and waits for the panel's slide-in to end.
- * The spring (`inbox-detail-panel.tsx`) moves the panel in on animation frames, and motion writes
- * `transform: none` only once it rests at x = 0. The click's stability check counts a 50 ms timeout
- * as a frame, so on a runner that starves the frames it clicks a point the panel then slides away
- * from (Windows: the first click inside the panel missed).
- */
+/** Opens the inbox and the detail panel of capture `id`, at rest. */
 async function openItem(page: Page, id: string): Promise<void> {
   await navigateTo(page, 'inbox')
-  const row = page.locator(`[data-item-id="${id}"]`)
-  await row.click({ timeout: 15_000 })
-  await expect(page.locator(PANEL)).toBeVisible()
-  await expect
-    .poll(() =>
-      page.locator(PANEL).evaluate((panel: HTMLElement) => getComputedStyle(panel).transform)
-    )
-    .toBe('none')
+  await openInboxItem(page, id)
 }
 
 /** The panel's "File to" row. */

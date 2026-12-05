@@ -1389,12 +1389,6 @@ interface AgentClientAPI {
   ) => () => void
 }
 
-interface MainInvokePayload {
-  requestId: string
-  channel: string
-  payload?: unknown
-}
-
 // Full API interface
 /**
  * A note method `notesService` serves from a Rust command. Through `window.api.notes` it would
@@ -1569,8 +1563,6 @@ interface API
   onImportProgress: (callback: (event: ImportProgressEvent) => void) => () => void
   onReadwiseStatusChanged: (callback: () => void) => () => void
   onLocaleChanged: (callback: (locale: Locale) => void) => () => void
-  onMainInvoke: (callback: (payload: MainInvokePayload) => void | Promise<void>) => () => void
-  respondToMainInvoke: (requestId: string, response: unknown) => void
 }
 
 interface ElectronShim {

@@ -1,6 +1,7 @@
 import { Plus } from '@/lib/icons'
 
 import { cn } from '@/lib/utils'
+import { useT } from '@memry/i18n/renderer'
 
 type SectionDividerVariant = 'overdue' | 'default'
 
@@ -34,6 +35,7 @@ export const SectionDivider = ({
   actions,
   onAddTask
 }: SectionDividerProps): React.JSX.Element => {
+  const { t: tPhaseF } = useT('tasks')
   const styles = DIVIDER_STYLES[variant]
 
   return (
@@ -61,7 +63,7 @@ export const SectionDivider = ({
             'opacity-0 group-hover/section:opacity-100 transition-all cursor-pointer',
             'focus-visible:opacity-100 focus-visible:outline-none'
           )}
-          title={`Add task to ${label}`}
+          title={tPhaseF('phaseF.componentsTasksSectionDivider.addTaskTo', { section: label })}
         >
           <Plus className="size-3.5" strokeWidth={2} />
         </button>

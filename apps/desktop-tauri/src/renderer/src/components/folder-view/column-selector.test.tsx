@@ -240,6 +240,36 @@ describe('ColumnSelector', () => {
     expect(container).toHaveTextContent('formulas')
   })
 
+  // The row actions are hidden until hover, so keyboard focus must reveal them too.
+  it('reveals formula row actions when keyboard focus lands on them', () => {
+    render(
+      <ColumnSelector
+        columns={[{ id: 'title', width: 250 }]}
+        builtInColumns={builtInColumns}
+        availableProperties={availableProperties}
+        formulas={[{ id: 'Score', expression: 'priority * 2' }]}
+        onColumnsChange={vi.fn()}
+        onFormulaAdd={vi.fn().mockResolvedValue(undefined)}
+        onFormulaEdit={vi.fn().mockResolvedValue(undefined)}
+        onFormulaDelete={vi.fn().mockResolvedValue(undefined)}
+      />
+    )
+
+    const formulaRow = screen.getByText('Score').closest('div')!
+    const edit = within(formulaRow).getByRole('button', { name: 'edit' })
+    edit.focus()
+    expect(edit).toHaveFocus()
+
+    const del = within(formulaRow).getByRole('button', { name: 'delete2' })
+    let actions = edit.parentElement!
+    while (!actions.contains(del)) actions = actions.parentElement!
+    expect(actions).toHaveClass(
+      'opacity-0',
+      'group-hover:opacity-100',
+      'group-focus-within:opacity-100'
+    )
+  })
+
   // A failed delete leaves the formula in .folder.md, so its column stays and the user is told.
   it('keeps the formula column and shows an error when the delete fails', async () => {
     const onColumnsChange = vi.fn()

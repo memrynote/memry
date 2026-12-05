@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { I18nextProvider } from 'react-i18next'
 import type { i18n as I18nInstance } from 'i18next'
 import { createRendererI18n } from '@memry/i18n/renderer'
@@ -93,5 +93,29 @@ describe('GraphViewsMenu', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Delete view Home' }))
     expect(handlers.onDelete).toHaveBeenCalledWith(home)
     expect(handlers.onApply).toHaveBeenCalledTimes(1)
+  })
+
+  it.each(['Delete', 'Backspace'])('deletes the focused saved view with %s', async (key) => {
+    const work = view('v1', 'Work')
+    const home = view('v2', 'Home')
+    const handlers = renderMenu({ views: [work, home] })
+
+    openMenu()
+    const menu = screen.getByRole('menu')
+    fireEvent.keyDown(menu, { key: 'ArrowDown' })
+    const first = screen.getByRole('menuitem', { name: /Work/ })
+    expect(first).toHaveFocus()
+    fireEvent.keyDown(first, { key: 'ArrowDown' })
+    const item = screen.getByRole('menuitem', { name: /Home/ })
+    await waitFor(() => expect(item).toHaveFocus())
+    expect(item).toHaveAttribute('aria-keyshortcuts', 'Delete Backspace')
+    expect(item).toHaveAccessibleDescription('Delete view Home')
+
+    fireEvent.keyDown(item, { key })
+
+    expect(handlers.onDelete).toHaveBeenCalledWith(home)
+    expect(handlers.onDelete).toHaveBeenCalledTimes(1)
+    expect(handlers.onApply).not.toHaveBeenCalled()
+    expect(screen.getByRole('menu')).toBeInTheDocument()
   })
 })

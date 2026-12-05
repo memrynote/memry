@@ -23,6 +23,7 @@ const localProvider = vi.hoisted(() => ({
 const mockConnectProvider = vi.hoisted(() => vi.fn())
 const mockCalendarListEvents = vi.hoisted(() => vi.fn())
 const mockGetProviderStatus = vi.hoisted(() => vi.fn())
+const mockGetVoiceRecordingReadiness = vi.hoisted(() => vi.fn())
 
 vi.mock('../agent-context', () => ({
   useAgentOptional: mockUseAgentOptional
@@ -44,7 +45,8 @@ vi.mock('../../../../generated/bindings', async (importOriginal) => {
       ...localProvider,
       calendarConnectProvider: mockConnectProvider,
       calendarListEvents: mockCalendarListEvents,
-      calendarGetProviderStatus: mockGetProviderStatus
+      calendarGetProviderStatus: mockGetProviderStatus,
+      settingsGetVoiceRecordingReadiness: mockGetVoiceRecordingReadiness
     }
   }
 })
@@ -160,7 +162,7 @@ describe('Composer', () => {
       format: 'wav',
       waveform: []
     })
-    vi.mocked(window.api.settings.getVoiceRecordingReadiness).mockResolvedValue({
+    mockGetVoiceRecordingReadiness.mockResolvedValue({
       ready: true,
       provider: 'local'
     })

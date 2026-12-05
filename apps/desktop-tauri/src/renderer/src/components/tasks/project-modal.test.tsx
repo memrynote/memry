@@ -205,7 +205,7 @@ describe('ProjectModal', () => {
 
     // Flush the lazy-loaded icon picker's Suspense boundary before sync assertions.
     await screen.findByRole('button', { name: 'pick Star' })
-    expect(screen.getByText('Edit Project')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'editProject' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'deleteProject' }))
     // The footer button only opens the confirm step; the second one commits.
     fireEvent.click(screen.getAllByRole('button', { name: 'deleteProject' })[1])

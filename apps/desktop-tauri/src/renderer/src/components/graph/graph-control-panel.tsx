@@ -1,4 +1,5 @@
 import { type Dispatch, useId, useRef, useEffect, useState } from 'react'
+import { flushSync } from 'react-dom'
 import {
   Search,
   X,
@@ -117,12 +118,14 @@ export function GraphControlPanel({
   const [isOpen, setIsOpen] = useState(false)
   const [confirmRelayout, setConfirmRelayout] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
+  const drawerId = useId()
 
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent): void {
       if ((e.metaKey || e.ctrlKey) && e.key === 'f') {
         e.preventDefault()
-        setIsOpen(true)
+        // The closed drawer is inert; commit the open state so the input can take focus.
+        flushSync(() => setIsOpen(true))
         inputRef.current?.focus()
       }
       if (e.key === 'Escape' && filterState.searchQuery) {
@@ -140,6 +143,8 @@ export function GraphControlPanel({
       <button
         type="button"
         onClick={() => setIsOpen((v) => !v)}
+        aria-expanded={isOpen}
+        aria-controls={drawerId}
         className="absolute end-3 top-3 z-50 flex size-8 items-center justify-center rounded-md border border-border bg-popover/95 backdrop-blur-sm shadow-card transition-colors hover:bg-accent"
         title={isOpen ? t('control.hide-settings') : t('control.show-settings')}
       >
@@ -150,6 +155,8 @@ export function GraphControlPanel({
 
       {/* Sliding drawer */}
       <div
+        id={drawerId}
+        inert={!isOpen}
         className={`absolute end-0 top-0 z-40 w-[260px] max-h-full border-s border-border bg-popover/95 backdrop-blur-sm rounded-es-lg overflow-y-auto transition-transform duration-250 ease-out ${isOpen ? 'translate-x-0' : 'ltr:translate-x-full rtl:-translate-x-full'}`}
       >
         <div className="p-3 space-y-0.5">

@@ -220,6 +220,27 @@ const ported = {
       (error) => ({ success: false, error })
     ),
 
+  /** Google's onboarding and event-form list (`listProviderCalendars` with Google), likewise rejecting. */
+  listGoogleCalendars: async (): Promise<ListGoogleCalendarsResponse> => {
+    const { calendars, primary, currentDefaultId } = await commands.calendarListProviderCalendars({
+      provider: 'google'
+    })
+    return { calendars, primary, currentDefaultId }
+  },
+
+  setDefaultGoogleCalendar: (
+    input: SetDefaultGoogleCalendarInput
+  ): Promise<SetDefaultGoogleCalendarResponse> =>
+    answered(
+      async () =>
+        (await commands.calendarSetDefaultProviderCalendar({
+          provider: 'google',
+          calendarId: input.calendarId,
+          markOnboardingComplete: input.markOnboardingComplete
+        })) as SetDefaultGoogleCalendarResponse,
+      (error) => ({ success: false, error })
+    ),
+
   /*
    * A provider command that throws rejects, and every caller shows the error (the forms through
    * `extractErrorMessage`, the panels through the mutation's error). Electron's `withDb` answered

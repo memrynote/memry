@@ -53,7 +53,7 @@ describe('useWeekInfiniteScroll', () => {
   })
 
   it('measures columns, tracks visible days, translates shift-wheel, and scrolls programmatically', () => {
-    let current: UseWeekInfiniteScrollResult | null = null
+    let current = null as UseWeekInfiniteScrollResult | null
     const onVisibleDayStartChange = vi.fn()
 
     function Harness(): React.JSX.Element {
@@ -140,7 +140,7 @@ describe('useWeekInfiniteScroll', () => {
   })
 
   it("jumps instead of animating a near scroll under the app's Reduce motion setting", () => {
-    let current: UseWeekInfiniteScrollResult | null = null
+    let current = null as UseWeekInfiniteScrollResult | null
     const onVisibleDayStartChange = vi.fn()
 
     function Harness(): React.JSX.Element {
@@ -183,7 +183,7 @@ describe('useWeekInfiniteScroll', () => {
   })
 
   it('keeps the same day pinned when the container is resized', () => {
-    let current: UseWeekInfiniteScrollResult | null = null
+    let current = null as UseWeekInfiniteScrollResult | null
 
     function Harness(): React.JSX.Element {
       // oxlint-disable-next-line react/globals -- test harness captures the hook result for assertions after render
@@ -220,7 +220,7 @@ describe('useWeekInfiniteScroll', () => {
   })
 
   it('reports the scrolled-to day when the browser truncates a fractional scrollLeft', () => {
-    let current: UseWeekInfiniteScrollResult | null = null
+    let current = null as UseWeekInfiniteScrollResult | null
 
     function Harness(): React.JSX.Element {
       // oxlint-disable-next-line react/globals -- test harness captures the hook result for assertions after render
@@ -249,7 +249,7 @@ describe('useWeekInfiniteScroll', () => {
   })
 
   it('fits exactly seven columns in the scroll container, leaving no partial eighth day', () => {
-    let current: UseWeekInfiniteScrollResult | null = null
+    let current = null as UseWeekInfiniteScrollResult | null
 
     function Harness(): React.JSX.Element {
       // oxlint-disable-next-line react/globals -- test harness captures the hook result for assertions after render

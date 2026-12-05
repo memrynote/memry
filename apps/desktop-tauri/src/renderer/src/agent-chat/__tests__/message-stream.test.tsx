@@ -73,7 +73,7 @@ describe('MessageStream', () => {
     mockGetNote.mockResolvedValue(null)
     // No `window.api.agent`: the approval cards preview over the Tauri command alone.
     Reflect.deleteProperty(window.api, 'agent')
-    window.api.notes = {
+    ;(window.api as unknown as { notes: unknown }).notes = {
       get: mockGetNote
     }
   })
@@ -298,7 +298,8 @@ describe('MessageStream', () => {
                 kind: 'note',
                 refId: 'note-1',
                 label: 'Planning note',
-                snapshot: { mode: 'reference_only', refId: 'note-1' }
+                snapshotAt: 1_700_000_000_000,
+                snapshot: { mode: 'reference_only', id: 'note-1' }
               }
             ]
           })

@@ -21,6 +21,7 @@
 //! [`note_written`]: a note write uploads the files its body embeds at once.
 //! [`own_upload`]: a file note names its own upload, and an edit of a pulled one reaches the other
 //! device.
+//! [`on_demand`]: with auto-download off, opening a note downloads its files.
 //! [`echo`]: the pull of a device's own push, and a fresh device's first sync, download no file
 //! the device holds.
 
@@ -46,6 +47,8 @@ mod inbox;
 mod landing;
 #[path = "attachments_harness/note_written.rs"]
 mod note_written;
+#[path = "attachments_harness/on_demand.rs"]
+mod on_demand;
 #[path = "attachments_harness/own_upload.rs"]
 mod own_upload;
 #[path = "attachments_harness/placement.rs"]

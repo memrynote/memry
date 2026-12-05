@@ -162,6 +162,7 @@ import { useEditorSettings, EDITOR_NORMAL_CONTENT_WIDTH } from '@/hooks/use-edit
 import { extractErrorMessage } from '@/lib/ipc-error'
 import { useHasOwnNoteLock } from '@/lib/vault-locks-store'
 import { LockedNoteNotice } from '@/components/note/locked-note-notice'
+import { NoteFilesDownloadNotice } from '@/components/note/note-files-download-notice'
 import type { DocReadOnly } from '@/sync/yjs-ipc-provider'
 import { createLogger } from '@/lib/logger'
 import { markLaunchNoteReadable } from '@/lib/launch-restore'
@@ -1879,6 +1880,7 @@ export function NotePage({ noteId }: NotePageProps) {
           data-marquee-ignore
         >
           {(isLocked || docReadOnly === 'locked') && <LockedNoteNotice excluded={isExcluded} />}
+          <NoteFilesDownloadNotice key={note.id} noteId={note.id} />
           <NoteTitle
             disabled={fieldsReadOnly}
             noteId={note.id}

@@ -9,12 +9,11 @@ follows finds those notes already seeded and issues zero `GET /sync/crdt/snapsho
 them.
 
 Packs are written by the sync server (`apps/sync-server/src/services/pack-compaction.ts`) and read
-by two clients: the Electron app (`apps/desktop/src/main/sync/packs/`) and the Rust core
-(`crates/memry-core/src/sync/pack_bootstrap/`), which the Tauri app and the iPhone app run. The
-layout the server and the Electron app share lives in `packages/contracts/src/pack-format.ts` — the
-only package both halves depend on, since the architecture check forbids the desktop app importing
-from `apps/sync-server`. The Rust reader follows the same layout as specified in
-`docs/protocol/08-pack-container.md`.
+by the Rust core (`crates/memry-core/src/sync/pack_bootstrap/`), which the Tauri app and the iPhone
+app run. The server writes the layout in `packages/contracts/src/pack-format.ts`. The Rust reader
+parses it in `crates/memry-core/src/protocol/pack.rs`, as `docs/protocol/08-pack-container.md`
+specifies, and `packages/contracts/test-vectors/pack-container.json` pins both sides to the same
+bytes.
 
 ## Packs Are a Derived Cache
 
@@ -399,21 +398,18 @@ unusable on its own and the item stays on `POST /sync/pull`. Released desktop an
 builds. A client advances a document's update cursor across packed updates only while their
 sequence numbers are consecutive, and pulls the rest from the server at the first gap.
 
-**Desktop body reader (#5390).** Desktop downloads every `crdt_snapshot` and `crdt_update` pack,
-then reads the body manifest (`GET /sync/crdt/manifest`, every page, after the pack bytes), then
-opens each document once and applies its packed snapshot and its packed updates in one pass
-(`packs/body-plan.ts`, `packs/pack-body-applier.ts`). A snapshot applies only when its revision is
-the manifest's. Updates apply from the snapshot's sequence, or from the document's own watermark
-under the same revision, each one above the manifest `floor` and exactly the cursor plus one; two
-entries for one sequence with different digests disable that document's packed updates. An update
-verifies against its `signerDeviceId` key only. The walk stops at the first gap, a failed read or
-a failed verify, and no watermark is written while the doc holds structs whose dependencies it
-never received, so the item routes fill the rest. When a server before #5232 answers the first
-manifest page 404, desktop applies packed snapshots under the old rule and no packed update. A read
-that stops short on a server with the route applies no packed body at all (§8.11). A snapshot pack
-counts as applied for the resume watermark only once every usable document it holds has run.
-Record packs apply through the pull before the first cursor: see
-[Record packs and the first cursor](#record-packs-and-the-first-cursor).
+**Body reader.** The Rust reader holds every `crdt_snapshot` and `crdt_update` pack, then reads the
+body checks, then applies only what they confirm (`pack_bootstrap/bodies.rs`,
+`pack_bootstrap/body_plan.rs`). A snapshot applies only when its `sequenceNum` and `revision` are
+the server's. Updates apply only when the server has no snapshot or this device holds the
+server's revision, each one above the `floor` and exactly the cursor plus one. Two entries for one
+sequence number with different digests disable that document's packed updates, and an answer with
+no `floor` disables them too. An update verifies against its `signerDeviceId` key only. The walk
+stops at the first gap or failed verify, and the item routes fill the rest. When the server answers
+the body manifest 404, or the read stops short, the checks come from the batch route instead; an
+old batch answer without `snapshotMeta` confirms no packed body. See
+[Body packs](#body-packs). Record packs apply through the pull before the first cursor: see
+[Record packs](#record-packs).
 
 ## Coverage Semantics a Client Must Respect
 
@@ -502,280 +498,191 @@ waits for that work: it takes whatever is not covered item by item.
 
 ## Client Bootstrap Flow
 
-This section traces the Electron client (`apps/desktop/src/main/sync/packs/`). The Rust core's
-reader, `PackBootstrap` in `crates/memry-core/src/sync/pack_bootstrap.rs`, lists packs with the same
-limits (`pack_bootstrap/listing.rs`: 50 per page, at most 20 pages, a URL that expires within
-30 seconds is skipped), applies record entries through the same apply as `POST /sync/pull`
-(`pack_bootstrap/records.rs`), and applies a body entry only as far as a body check read after the
-pack confirms it (`pack_bootstrap/bodies.rs`). Every pack failure there falls back to the
-item-granular pull; only a local storage failure fails the first sync.
+This section traces the Rust reader, `PackBootstrap` (`crates/memry-core/src/sync/pack_bootstrap.rs`).
+The first sync (`crates/memry-core/src/sync/first_sync.rs`) runs it in two phases. Record packs run
+first, so the note list fills before any body. Body packs run after the record manifest reconcile,
+so a document whose record is a tombstone or absent takes no packed body. Every pack failure falls
+back to the item-granular passes. Only a local storage failure fails the first sync.
 
-The pack path runs on a **fresh device only** — the engine's `LAST_CURSOR` state key is absent —
-after the bootstrap session opens and before the item-granular pull. It is awaited rather than
-fired off, because it writes into the same Y.Docs and the same databases the pull is about to
-touch.
+A first sync runs these passes in order, inside the bootstrap session it opens:
 
-1. **Discover.** Walk `GET /sync/packs` newest-first at `PACK_LIST_PAGE_LIMIT` = 50 per page, for
-   at most `MAX_PACK_LIST_PAGES` = 20 pages. Keep only packs that carry a `url`, carry an
-   `expiresAt`, and whose expiry is more than `PRESIGN_EXPIRY_SAFETY_SECONDS` = 30 seconds away.
-   Snapshot packs at or below a previous run's `PACKS_APPLIED_THROUGH_CURSOR` are dropped before
-   anything transfers. Record packs are kept only while `LAST_CURSOR` is absent
-   (`packs/pack-bootstrap.ts:340`): a device with a cursor already holds every record below it.
-   The first page's `record` coverage statement is kept for the record plan.
-2. **Transfer.** Up to `MAX_PARALLEL_PACK_DOWNLOADS` = 3 packs concurrently, newest cursor range
-   first, paced through the same `DownloadPacer` the attachment queue uses at
-   `PACK_DOWNLOAD_MAX_REQUESTS_PER_MINUTE` = 60. Elevation **multiplies** that ceiling —
-   `effectiveMaxRequests` is `Math.max(1, Math.floor(maxRequests * multiplier))` — so a bootstrap
-   run paces at 60 × 5 = 300 requests/minute and a run with no session paces at 60. The factor is
-   read exactly once, when the pacer is constructed, and the pacer deliberately does not subscribe
-   to `onBootstrapElevationChange`: a session that ends mid-run only ever narrows the factor back
-   toward the base, and pack transfers are one large object each rather than thousands of small
-   ones, so the ceiling is a runaway-resume guard rather than the shaping force.
-   The pacer governs the pack transfers themselves, which are presigned GETs straight to R2 and
-   therefore hit no Worker bucket at all. The `GET /sync/packs` listing that precedes them is not
-   paced and spends the ordinary `sync_packs` bucket, which a bootstrap session does not elevate.
-   Each pack streams to a temp file in the run's own directory, `userData/sync-packs/run-<uuid>`,
-   so a second run on the same vault never writes or deletes the first run's file. A partial file
-   is resumed with `Range: bytes=<have>-` rather than restarted, and a server that ignores the
-   Range and answers 200 restarts cleanly. Body chunks go straight to the file handle — a pack is
-   never materialised as one buffer.
-3. **Read.** `openPackFile` opens the temp file and hands it to `openPack`, which reads the footer
-   tail, then the header, bounds-checks `indexOffset` and `entryCount`, caps and decodes the index
-   block, bounds-checks every entry against the payload region, and finally verifies the
-   whole-payload sha256 by streaming the region in `PACK_READ_CHUNK_BYTES` = 256 KB chunks. A
-   structurally bad pack is therefore rejected after it has been read, not before it is opened —
-   what the streaming reader guarantees is that nothing proportional to the file is ever held in
-   memory, not that a bad file is diagnosed without touching it. The file stays open for the entry
-   reads that follow. At most `MAX_OPEN_PACK_FILES` = 16 pack files are open at once across every
-   opened pack, and past that the least recently read idle one closes and opens again on its next
-   read. A fresh device holds every pack until the body manifest is read, and one fd per pack ran
-   past macOS's 256-fd soft limit. Opening the file again for every entry cost an open, stat and
-   close per document.
-4. **Apply.** For each `crdt_snapshot` entry with a well-formed `{sequenceNum, revision}` meta: ask
-   the local snapshot watermark whether these bytes are still worth applying, read that entry's
-   slice, verify it against the index's per-entry digest, decrypt, verify the Ed25519 signature,
-   and seed the Y.Doc — with `skipSeed`, so the doc is not first seeded from local markdown, which
-   would give it a client id and a history the packed baseline never saw. On success the note's
-   snapshot watermark is recorded, which is what makes the CRDT sweep skip its baseline GET. The
-   decrypt and signature checks run on the sync crypto worker, one batch per document (the
-   snapshot under the device key that verified the last one, then every update under its named
-   signer's key), and on the main thread only when the worker is not running or rejects. With no
-   previous signer to try, the snapshot is opened first in a batch of its own, so a snapshot that
-   verifies under no key costs no update reads or decrypts. Each entry is read into a buffer of its
-   own size: a post to the worker clones a view's whole buffer, and a small read from Node's shared
-   Buffer pool would send the 8 KiB pool with every update. Each refused entry gets a debug line
-   with its note id, and at the end of the run each pack with refused entries gets one info line,
-   `Packed bodies refused`, with the pack id and the count per reason: `unregistered_signer`,
-   `bad_signature`, `decrypt_failed`, `no_result`, `unreadable` (the per-entry digest or the read
-   failed) or `no_key_verified` (a snapshot no registered key verifies).
-5. **Commit.** Every `PACK_APPLY_PAGE_ENTRIES` = 100 applied entries, and at the end of each pack,
-   the page transaction commits with the pack watermark written **inside** it.
-6. **Settle after a delivered pull.** A packed body lands before any record does, and packs are
-   immutable, so a pack can hold the body of a note deleted after it was built. The write-back an
-   apply arms therefore writes nothing: it never creates a note for a doc with no row. Once a pull
-   reports it delivered, each packed doc whose id now has a note or journal row is written to that
-   note's file (`CrdtProvider.materialize`), and each one whose id has no row is purged, watermark
-   included. Without the first half a live note would keep the body its record carried, because
-   the record's CRDT walk finds the watermark current and merges nothing. Without the second, a
-   deleted note's doc would outlive it. A binary note has no body (#5607, see
-   [CRDT](/architecture/crdt)): the apply opens no doc for a note this device holds as binary,
-   and the settle purges the doc of a note whose record made it binary, as it purges one with no
-   row.
+1. **Record packs** (`first_sync/record_packs.rs`), only while the device holds no record cursor.
+2. **Refs**: `GET /sync/changes` from the cursor the record packs left.
+3. **Reconcile** (`first_sync/reconcile.rs`), only when record packs were used.
+4. **Metadata**: the rows the refs pass recorded.
+5. **Body packs** (`first_sync/body_pass.rs`).
+6. **Bodies**: the owed documents in the recent window. The shell drains the rest afterwards
+   (`crates/memry-core/src/sync/body_drain.rs`).
 
-   The settle is durable. Before an apply records its watermark, it writes a
-   `packSeeded:<noteId>` row to `sync_state` (and `packSeedSettlePending` once per run), and the
-   settle removes a row only after its doc is settled. A run killed after pack apply, or mid-settle,
-   is finished by the next full sync whose pull delivers, on the same device. Sign-out keeps these
-   rows along with the per-vault CRDT store they describe, so a sign-out during the first sync is
-   finished after the next sign-in. The settle does nothing while the CRDT store is not open (the
-   provider runs in memory), stops at the next doc once the run is aborted, and keeps a row whose
-   whole-body debt could not be persisted. Up to `PACK_SEED_SETTLE_CONCURRENCY` = 8 docs settle at
-   once (`engine/full-sync-runner.ts:52`); each clears only its own row. A pull that does not
-   deliver settles nothing, so no packed doc is purged before its record could land. A doc that
-   comes back empty is never written over the record's file; its watermark is dropped instead, so
-   the record's walk fetches the whole body.
+Each pack phase records its outcome in a `meta` key when it ends, `first_sync.record_packs` and
+`first_sync.body_packs`, so a resumed first sync never runs a finished phase again.
+
+### Listing
+
+Each phase walks `GET /sync/packs` newest first (`pack_bootstrap/listing.rs`), at
+`PACK_LIST_PAGE_LIMIT` = 50 per page and for at most `MAX_PACK_LIST_PAGES` = 20 pages. It keeps a
+pack only when the pack has a known `itemKind`, an `id`, a `maxCursor`, a `url` and an `expiresAt`,
+and the expiry is more than `PRESIGN_EXPIRY_SAFETY_SECONDS` = 30 seconds away. It keeps the first
+page's `coverage` statement, entry by entry. A walk that reaches the page cap with a `nextCursor`
+still pending is marked truncated. A non-2xx answer (an old server's 404, a 501, a 5xx) or a body
+with no `packs` array means no pack is used in that phase.
+
+### Downloads
+
+Both phases download through `Downloads` (`pack_bootstrap/download.rs`), `RECORD_DOWNLOAD_WIDTH` = 3
+packs at a time, in listing order. A pack GET goes to the presigned URL with no session auth, and
+the whole body is held in memory. A pack holds at most 24 MiB of payload, so three packs bound the
+memory.
+
+A pack GET gets its own deadline, `pack_deadline_ms`, because the ordinary 60-second ceiling
+(`DEFAULT_REQUEST_TIMEOUT_MS`) includes the response body and fails an 8 MiB pack on any line
+slower than about 1.1 Mbit/s. The deadline is 60 seconds plus the listed `byteSize` at a third of
+`MIN_BYTES_PER_SECOND` = 31,250 bytes/second (0.25 Mbit/s shared by three packs). It is capped at
+`PACK_DEADLINE_CAP_MS` = 3,300,000 ms, which is also the deadline when the listing has no
+`byteSize`. The idle timeout still ends a transfer that stalls. `RetryPolicy::pack` does not retry
+a GET whose deadline ran out, so a slow transfer is never restarted from byte 0.
+
+A network drop pauses the whole phase (protocol 08 §8.12). A pack is lost to the network when its
+GET fails offline, on a dropped connection, on a timeout short of its deadline, on a 500, 502, 503
+or 504, on a 429, or on a 403 for a URL that expired meanwhile. No new GET starts, the running ones
+finish, and the phase waits `PACK_RETRY_FIRST_PAUSE_MS` = 30 seconds, doubling for each later
+pause, for at most `PACK_RETRY_PAUSES` = 4 pauses (30, 60, 120 and 240 seconds). A 429's
+`Retry-After` lengthens a pause up to 240 seconds. After the pause every lost pack downloads again.
+A URL that expires before its GET starts is re-signed from one re-list per pause. A pack that the
+re-list does not return, because a rollup replaced it, is skipped. Any other failure skips the
+pack: a 404, a 401, a spent deadline, or a loss after the fourth pause. URL expiry is judged on the phase's own
+clock, the caller's start time plus the monotonic time since, or the wall clock when that is
+later. The wall clock covers an Apple device that slept with the phase running.
+
+### Record packs
+
+The record phase runs once, on a device that holds no record cursor (`record_packs_pass`,
+`first_sync/record_packs.rs`; `run_records`, `pack_bootstrap/records.rs`). The packs a killed run
+finished are listed in the `meta` key `pack_bootstrap.record_packs_done`, with each pack's cover
+range, and are not downloaded again.
+
+1. **Parse.** `parse_pack` (`crates/memry-core/src/protocol/pack.rs`) checks the length, header
+   and footer magic and version, and the entry-count ceiling first, then hashes the payload and
+   every entry. A pack that fails is skipped, and its range becomes a gap.
+2. **Rebuild.** Each `record` entry becomes the `POST /sync/pull` item it was cut from:
+   `{...meta, id, type, blob}`, with its `sortKey` as `serverCursor`. An entry whose type the pull
+   does not declare is skipped.
+3. **Apply.** The items go through the pull's own decode and apply (`PullLoop::apply_pack_items`),
+   so signature, `cryptoVersion`, delete-wins and clocks decide exactly as for a pulled item. Each
+   transaction applies at most `RECORD_CHUNK_ENTRIES` = 250 entries or `RECORD_CHUNK_BYTES` =
+   4 MiB of payload. The row keeps the entry's cursor, which the reconcile compares.
+4. **Bound.** An unusable entry (no meta, a bad `type:id`, a payload that is not a JSON object, or
+   an item the apply refused) lowers `pack_bootstrap.record_unusable_below` to its `sortKey - 1`.
+   After each pack, the done list and that bound are written.
+
+When every pack is done, `tail_start` (`pack_bootstrap/listing.rs`) walks the done packs' cover
+ranges from 0 in ascending order. When the walk reaches the coverage statement's `packedThrough`,
+the tail start rises to `coveredThrough`. A gap stops the walk below it, and no coverage statement
+gives 0. The unusable bound lowers the result. The record cursor moves to the tail start in the
+transaction that writes `first_sync.record_packs`. A run killed before that transaction repeats the
+phase without downloading a finished pack again. A run killed after it reads the feed from the
+tail start.
+
+**Reconcile.** A pack is a cache: it can miss rows, hold an old write of a row, or hold a row
+deleted since. When any record pack is held, one unpaged `GET /sync/manifest`, read after the feed,
+decides every item (`first_sync/reconcile.rs`, protocol 08 §8.10, Closing checks):
+
+1. A listed item is held only when the device holds it live at exactly the manifest's
+   `serverCursor`. Anything else is pulled by id. An item with no `serverCursor` matches nothing,
+   so it is pulled too.
+2. A live row taken from a pack that the manifest does not list may have been deleted on the
+   server. It is pulled by id with `purged_tombstones` declared. A tombstone the server still holds
+   arrives signed with its clock. A shed one arrives as a marker, which deletes the row only when
+   it names a row asked about, its cursor is past the row's, and its attestation verifies. A row
+   the server answers with nothing is kept and logged, because an omission is no evidence of a
+   delete. A row this device changed is kept.
+3. Packed tombstones already applied as pulled ones would.
+
+While a reconcile is still due, the refs pass leaves the feed's `deleted` ids to it.
+
+### Body packs
+
+The body phase runs once, after the reconcile and the metadata pass (`body_packs_pass`,
+`first_sync/body_pass.rs`; `run_bodies`, `pack_bootstrap/bodies.rs`). Before it fetches anything,
+it reads each document's body epoch, so a body that a delete or a revive purges later takes nothing
+the packs hold (#5356).
+
+1. **Hold.** The phase keeps the `crdt_snapshot` and `crdt_update` packs of the listing and
+   downloads each one not already held. `parse_pack` verifies it, and it is written to the spill
+   directory, `pack-spill` beside the vault's `data.db` (`crates/memry-core/src/api/sync/mod.rs`,
+   `crates/memry-core/src/api/vault/sync_driver.rs`), as `<sha256 of the pack id>.mpak`. The pack
+   id is server input and never a path. The file is written as `.part` and renamed, so a file
+   under the final name is always a whole pack, and a resumed run reads it instead of downloading
+   it again. Only a compact index stays in memory: document, sequence number, revision or signer,
+   offset, length and digest (`pack_bootstrap/spill.rs`). A spill directory that cannot be created,
+   or a pack that cannot be written, uses no body pack.
+2. **Check.** After every pack is held: one body manifest read (`GET /sync/crdt/manifest`), or the
+   batch route when the server answers 404 or the read stops short.
+3. **Snapshots.** A packed snapshot applies only when its `sequenceNum` and `revision` are the
+   checked ones. Payloads are read off the spill a chunk at a time and checked against their index
+   digest. `BodyPull::seed_pack_chunk` (`crates/memry-core/src/sync/body_pull/pack_seed.rs`) then
+   makes one freshness read per chunk (a cursor at or past the `sequenceNum`, or the same
+   revision, is stale), verifies on the blocking pool, and stores every verified baseline with its
+   `crdt:<docId>` cursor and revision in one transaction. A seeded document then looks exactly like
+   one whose snapshot GET already ran. A document whose record is a tombstone or absent takes
+   nothing, checked again in each store transaction.
+4. **Updates.** Per document, `plan_packed_updates` picks the updates to apply (see
+   [Entry meta per kind](#entry-meta-per-kind)). `BodyPull::seed_pack_updates` verifies each one
+   against its `signerDeviceId` and stores each document's consecutive run with its cursor. A run
+   stops at the first update that does not open, or whose payload no longer matches its digest.
+5. **Settle.** `settle_pack_bodies` (`crates/memry-core/src/sync/first_sync_store.rs`) runs in one
+   transaction with `first_sync.body_packs` = `1`. With a body manifest, a live note or journal
+   document at the manifest's `maxSequenceNum`, with the server's snapshot held, is settled. Every
+   other live document is owed a route pull, including one the manifest does not list. The batch
+   fallback answers no head, so it proves no document current and every document is owed. The
+   phase tells its observers, including the desktop write-back, of the settled documents only
+   after this transaction commits.
+
+Snapshot and update applies are cut at `BODY_CHUNK_ENTRIES` = 250 entries or `BODY_CHUNK_BYTES` =
+4 MiB of payload, whichever comes first. A first sync resumed after the settle re-ran the refs
+pass, which may have moved past body writes made since, so every held document is owed again and
+the bodies pass checks the window (#5344).
+
+The spill is removed whenever the phase ends without an error, including when it used no pack. A
+SQLite failure keeps it: the first sync is retried with the phase marker unset and downloads no held pack again.
+When a run was killed after the marker was written, the next first sync run removes the spill
+(`remove_spill`).
 
 ### Signer identity
 
 The index block carries a snapshot's freshness token but not its signer device id — that column
-never made it into the format. A packed blob is therefore verified against every signing key the
-account has registered, and the first key whose signature verifies is the signer.
+never made it into the format. A packed snapshot is therefore opened against every signing key the
+account has registered (`open_all`, `body_pull/pack_seed.rs`), and the first key that verifies is
+the signer.
 
 This is not weaker than the item path. There the server names the signer and the client verifies
 that one claim; both paths prove exactly "signed by a key this account registered", and forging
-either still requires a device secret key the server never sees. A blob that verifies under no
-known key is refused, and that note falls back to `GET /sync/crdt/snapshot/:noteId`, which does
-carry the signer id and can refresh the device-key cache.
-
-One consequence is easy to miss: on a fresh install `sync_devices` holds only this device's own
-row, and peer rows arrive through the item-granular CRDT pull that runs _after_ the pack path.
-Every packed snapshot was signed by some other device, so the applier refreshes the device-key
-cache lazily — once per bootstrap, and only once an entry is actually up for apply, so a vault with
-no usable packs pays nothing.
-
-The key that verified the previous snapshot is tried first (`packs/pack-body-applier.ts:244-245`).
-An account keeps a key for every device it ever linked, and most snapshots come from the few
-devices that compacted last. Trying every key per snapshot cost 126 s of a 270 s pack phase on
-17k notes. The order does not change which key verifies. On the worker and on the main thread
-the walk stops at the first key that verifies; a key that refuses never stops it.
-
-### `PACKS_APPLIED_THROUGH_CURSOR`
-
-The watermark is the **highest pack cursor covered by an unbroken run of fully-applied packs,
-counting from the oldest pack upward**. Not the highest completed pack.
-
-Transfers run newest-first so recent notes appear first, which means the completed set is normally
-a _suffix_. A watermark recording the highest completed pack would claim coverage over ranges that
-were never applied. Advancing only across an unbroken prefix keeps the claim true, at the cost of
-re-opening at most one interrupted pack on resume — which is cheap and idempotent, because every
-note that already landed fails its freshness gate and is skipped.
-
-Ties advance as a group. Two packs can share a `maxCursor`, and the resume filter is
-`maxCursor > watermark`, so recording a value another uncompleted pack also carries would exclude
-that pack from this run and from every run after it, permanently. A tie group advances the
-watermark only when every pack in it completed.
-
-The watermark is persisted inside the page transaction that commits the entries it covers, never
-after it: an interrupted bootstrap must never find a committed page whose watermark did not commit
-with it, nor the reverse. If the pack listing was **truncated** — the 20-page walk ended with a
-cursor still pending, so packs older than everything listed exist and were never seen — no
-watermark is recorded at all, because "contiguous from the oldest pack in hand" is not contiguous
-from the bottom. The packs still apply; the next run re-lists from the top.
-
-A missing row reads as 0, which is what every install written before this key existed has.
-
-### `LAST_CURSOR` is never written by the pack path
-
-Nothing in the pack bootstrap touches the item-granular sync cursor. The bootstrap only hands the
-pull a record plan, and the pull sets the cursor after it applied that plan (next section). With
-no plan, the pull behaves byte-for-byte as it does on a deployment where packs do not exist,
-whether the pack path seeded 5,000 notes or returned immediately. The pack watermark gates pack
-work and nothing else.
-
-### Record packs and the first cursor
-
-Without record packs, a fresh device pulls every record from cursor 0, page by page. Record packs
-let it apply most records from a few downloads and start the feed near its head. A pack is a
-cache, though: it can miss rows, hold an old write of a row, or hold a row deleted since. So the
-records are reconciled against `GET /sync/manifest` and applied through the pull's own decrypt,
-signature and clock path, never by the pack bootstrap (protocol 08 §8.10, Closing checks).
-
-**Plan** (`packs/record-packs.ts:185-228`). After the pack bytes are on disk, the bootstrap:
-
-1. Computes how far the held record packs reach: the unbroken run of ranged packs from cursor 0,
-   raised to `coveredThrough` when the run reaches `packedThrough` (`recordCoverageEnd`, line 57).
-   With no reach, record packs are unused.
-2. Reads the record manifest to its last page (`readManifestPages`, `manifest-check.ts:106`). A
-   failed or short read cannot tell a deleted record from an unread one, so record packs are
-   unused and the pull runs from 0.
-3. Rebuilds every record entry as a pull item. An unreadable entry lowers the tail start to
-   `sortKey - 1`, so the feed serves it.
-4. Reconciles, using only the newest packed entry per item (`reconcileRecords`, line 135). A live
-   entry applies only at the manifest's `serverCursor`. A live entry the manifest omits is not
-   applied. A tombstone applies unless the manifest lists the item again. Every manifest item not
-   held at its cursor, or listed with no cursor, is pulled by id, unless its cursor is above the
-   tail start, where the feed serves it.
-
-**Apply** (`engine/packed-record-apply.ts:157-241`). The pull applies the plan in slices of 100
-through its page path, pulls the by-id list, and only then writes `LAST_CURSOR` = tail start (line
-234). The order is the data-loss line: a cursor written before the by-id pull, then a crash, would
-skip those items for good, because the feed never answers below its cursor. Until the cursor is
-written, a crash redoes the whole phase, and rows that already landed come back with an equal clock
-and skip. An entry that did not apply, or a by-id item that did not land, lowers the tail start
-below its cursor. A slice that stops on a key problem refuses the run.
-
-**Rule 2: rows the manifest later drops.** Example: run 1 applies `task:a` from a pack and is
-killed before the cursor. `task:a` is deleted on another device, and its tombstone is shed to a
-purged-tombstone marker. Run 2 starts from cursor 0, and a pull from 0 skips markers (#2302), so
-`task:a` would stay live here forever. To catch this, before the first slice the pull writes every
-live row it applies or pulls by id, with the cursor of the write it holds, to `sync_state` key
-`recordPacksApplied` (`RECORD_PACKS_APPLIED`, line 185). While that key exists, every pull runs
-rule 2 before any feed page (`pullRecords`, line 113), even a run with no pack plan:
-
-- A recorded row the manifest does not list, whose local row exists and was not modified on this
-  device, is pulled by id with `purged_tombstones` declared (`pullsUnlistedRow`,
-  `engine/pack-row-modified.ts:33`). A queued write, this device's id in the row's clock, or no
-  clock keeps the row out of the pull.
-- Only the answer removes the row: a delete that verifies, or a marker whose delete attestation
-  verifies and whose cursor is past the held cursor (`markerNotPastHeld`,
-  `engine/packed-record-apply.ts:90`). A marker at or
-  below the held cursor says nothing about that write.
-- An unanswered request (failed HTTP, unreadable response, cooldown) is not silence. The by-id
-  pull runs with `requireAnswers`, lifts the refetch cooldown for those refs, and returns false
-  (`engine/item-recovery.ts:203-240`). The run is refused, `recordPacksApplied` stays, and the next
-  pull asks again.
-- A row the server answered with nothing that removes it stays live and is added to the durable
-  set `recordPacksUnresolved` (`RECORD_PACKS_UNRESOLVED`, `engine/pack-unresolved.ts`).
-
-The pull deletes `recordPacksApplied` only after rule 2 ran and `LAST_CURSOR` is past 0
-(`engine/packed-record-apply.ts:136`). From there the feed serves every later marker.
-
-**Unresolved rows and the manifest check.** The manifest check re-uploads a local row the server
-manifest omits. For an unresolved row that would be wrong: its absence suggests a delete this
-device could not verify, and the server accepts a create over a marker for a recreatable type, so
-the delete would be reversed on every device. The check skips an unresolved row unless this device
-edited it (`editedHere`, `engine/pack-row-modified.ts:59`; `manifest-check.ts:190-206`). An edit
-here makes it this device's own write, which must not be lost. A key leaves the set once the
-server lists the row again or this device no longer holds it (`manifest-check.ts:289-293`).
-
-**Bodies.** A note whose packed body already reached the body manifest's head (last sequence and
-snapshot revision) is marked settled (`isSettled`, `packs/pack-bootstrap.ts:730`), and the pull
-skips its body pull while it applies the record packs.
-
-### Local apply cost
-
-The pack phase moves the network cost of a first sync into local writes. On a 17k-note vault
-these parts dominated, and each now has a bound:
-
-- **Search index.** `fts_notes` declares `id` `UNINDEXED`, so `DELETE FROM fts_notes WHERE id = ?`
-  scanned every row, and indexing a fresh vault note by note was quadratic: 177 s for 17k notes.
-  `createFtsTable` adds `fts_notes_content_id` on the fts5 shadow table's `c0` (the `id` column),
-  and deletes and lookups go through it (`database/fts.ts:39-43`): 15 s. fts5 writes the shadow
-  table for every writer, older builds included, so the index cannot go stale.
-- **Signer order.** The last verifying key is tried first (see [Signer identity](#signer-identity)).
-- **Settle.** Eight pack-seeded docs settle at once instead of one. One at a time, the main
-  process sat idle on store, converter and file awaits for most of a 408 s settle.
-- **Folder list.** The renderer used to re-walk every vault directory once per note the bootstrap
-  created. The folder query now shares one coalesced refresher per query client, like the note
-  lists (`renderer/src/hooks/use-notes-query.ts:94-238`): sync events fold into one refetch after
-  a rest; a move, rename or folder-config change refetches without the long rest.
+either still requires a device secret key the server never sees. A snapshot that verifies under no
+known key is refused, and that document keeps `GET /sync/crdt/snapshot/:noteId`, which does carry
+the signer id. A packed update names its signer in its meta and verifies against that key only.
 
 ### Failure modes
 
-Every one of these ends the pack path quietly, leaves the cursor untouched, surfaces nothing to the
-user, and falls back to the item-granular bootstrap. A bad pack is never fatal.
+Every one of these leaves the affected items to the item-granular passes and surfaces nothing to
+the user. A bad pack is never fatal.
 
-| Failure                                                                  | Scope      | Result                                                             |
-| ------------------------------------------------------------------------ | ---------- | ------------------------------------------------------------------ |
-| `GET /sync/packs` 404 (old server)                                       | Whole run  | Empty listing → item-granular                                      |
-| Any non-2xx: 501, 429, 5xx, offline                                      | Whole run  | Empty listing → item-granular                                      |
-| Response fails `PackListResponseSchema`                                  | Whole run  | Empty listing → item-granular                                      |
-| Zero packs, or none above the watermark                                  | Whole run  | Returns immediately, `usedPacks: false`                            |
-| No access token, or temp dir cannot be created                           | Whole run  | Returns immediately                                                |
-| No CRDT store (in-memory provider)                                       | Whole run  | Returns — bodies rebuild from vault markdown instead               |
-| Pack has no `url` (deployment cannot presign)                            | That pack  | Filtered out at listing time                                       |
-| `url` expired and re-listing could not re-sign                           | That pack  | Skipped                                                            |
-| Transfer lost to the network (offline, 5xx, 429, 403 on an expired URL)  | Phase      | Pause 30/60/120/240 s, then downloaded again; a gap after the last |
-| Transfer fails any other way (404, 403 on a live URL), or aborts         | That pack  | Skipped; temp file discarded                                       |
-| Bad footer magic, wrong version, truncated file, payload digest mismatch | That pack  | `openPack` throws; discarded, every item in it stays item-granular |
-| Entry is not `crdt_snapshot`                                             | That entry | Counted as skipped                                                 |
-| Entry meta missing or malformed `{sequenceNum, revision}`                | That entry | Freshness unprovable → item GET                                    |
-| Local watermark already at or beyond the entry                           | That entry | Counted as skipped — packed bytes are stale                        |
-| Per-entry checksum mismatch                                              | That entry | Counted as failed → item GET                                       |
-| Decrypt failure, or no registered key verifies                           | That entry | Counted as failed → item GET                                       |
-
-Temp files never survive a run that ends: success, failure and abort all remove the run's
-directory. A crash leaves it behind. Once the next pack phase has created its own directory, it
-moves the dead directory's file for each pack it downloads into it. The download resumes that file
-with a Range (a finished file gets a 416 and no bytes), and the payload digest checks it again.
-The phase then removes the dead directories and the flat `<packId>.pack` files that builds before
-run directories wrote. A phase with no pack to download removes them all. A run still going in the
-same process keeps its directory.
-
-A network drop pauses the whole pack phase (`pack-downloads.ts`, protocol 08 §8.12): no new pack GET
-starts, the running ones finish, and after the pause every lost or unstarted pack downloads again,
-with a fresh re-list for URLs that expired meanwhile. One pause for the phase, not a ladder per pack,
-so a 30-45 s drop costs one pause instead of every queued pack.
+| Failure                                                                         | Scope      | Result                                                             |
+| ------------------------------------------------------------------------------- | ---------- | ------------------------------------------------------------------ |
+| `GET /sync/packs` 404 (old server), any other non-2xx, or no `packs` array      | Phase      | No pack used                                                       |
+| No pack of the phase's kinds                                                    | Phase      | No pack used                                                       |
+| Pack has no `url`, an unknown `itemKind`, or a URL within 30 s of expiry        | That pack  | Filtered out at listing time                                       |
+| URL expired and the re-list could not re-sign it                                | That pack  | Skipped                                                            |
+| Transfer lost to the network (offline, idle timeout, 5xx, 429, expired-URL 403) | Phase      | Pause 30/60/120/240 s, then downloaded again; a gap after the last |
+| Transfer fails any other way (404, 401, spent deadline)                         | That pack  | Skipped                                                            |
+| `parse_pack` rejects the bytes (magic, version, truncation, digest)             | That pack  | Skipped; a record pack's range is a gap                            |
+| Record entry unusable, or refused by the apply                                  | That entry | The tail starts at or below its `sortKey - 1`; the feed serves it  |
+| Spill directory cannot be created, or a pack cannot be written                  | Body phase | No body pack used                                                  |
+| Body entry meta missing or malformed                                            | That entry | Counted unusable; item routes                                      |
+| Packed snapshot is not the checked sequence number and revision                 | That entry | Counted unconfirmed; item routes                                   |
+| Spilled payload no longer matches its digest                                    | That entry | Snapshot unconfirmed; a document's update run stops there          |
+| No registered key verifies a snapshot, or an update does not open               | That entry | Item routes                                                        |
+| Body manifest 404 or a short read                                               | Body phase | Batch route checks; every document owed                            |
+| SQLite failure                                                                  | First sync | Fails; the retry downloads no finished pack again                  |
 
 ## Presigned URLs Are Credentials
 

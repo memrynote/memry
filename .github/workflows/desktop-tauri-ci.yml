@@ -322,6 +322,13 @@ jobs:
       - name: E2E parity ledger matches both suites
         run: node scripts/cutover/check-e2e-parity.mjs
 
+      # The e2e jobs run these beside the specs; a run with no linux-x64 e2e leg (a tiered PR without
+      # `full-ci` whose diff is not e2e-only) runs them here. They need no app build.
+      - name: Harness unit tests
+        if: needs.plan.outputs.e2e_linux_any != 'true'
+        timeout-minutes: 5
+        run: pnpm --filter @memry/desktop-tauri test:e2e:harness
+
   # The 1069 jsdom test files took 17 minutes in one vitest run on a 4-vCPU runner, the longest job
   # of the fast tier once Rust CI went Linux-only. Three shards keep each under the Linux e2e build.
   renderer-tests:

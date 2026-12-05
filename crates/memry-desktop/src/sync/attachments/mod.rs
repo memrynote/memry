@@ -8,14 +8,19 @@
 //! transfer and starts the drivers, [`AttachmentSync::stop`] ends them when the driver closes.
 //! Every runner settles its rows in the database before it moves on, so a stop or a crash
 //! anywhere converges on the next start.
+//!
+//! An opened note's files download on demand, ahead of the background downloads
+//! ([`download_note_files`], `ipc/sync-attachment-handlers.ts:566-591`).
 
 mod inbox;
+mod note_files;
 mod own_file;
 mod placement;
 mod progress;
 mod runners;
 pub mod vault_files;
 
+pub use note_files::{DownloadNoteFilesResult, NoteFilesRetry, download_note_files};
 pub(crate) use placement::place_after_write;
 #[cfg(test)]
 pub(crate) use placement::place_linked_downloads;
@@ -23,6 +28,7 @@ pub use progress::progress_events;
 
 use std::collections::HashSet;
 use std::fmt::Display;
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
 
@@ -53,6 +59,9 @@ pub type AutoDownload = Arc<dyn Fn() -> bool + Send + Sync>;
 /// Records the row of a pulled file note that has none (the vault tier's
 /// `place_file_note`), on a blocking thread; called with the note's id.
 pub type FileNoteRows = Arc<dyn Fn(&str) + Send + Sync>;
+
+/// Every attachment sync built and still alive, newest last ([`AttachmentSync::of_vault`]).
+static BUILT: Mutex<Vec<Weak<Inner>>> = Mutex::new(Vec::new());
 
 /// The open vault's attachment drivers and pull observer.
 #[derive(Clone)]
@@ -100,6 +109,8 @@ struct Live {
     release: Arc<Notify>,
     /// `owner::attachment` landed this session (`markDownloadSucceeded`'s session set).
     landed: Arc<Mutex<HashSet<String>>>,
+    /// `owner::attachment` an opened note is downloading (`claimRequestedDownload`'s claims).
+    requested: Arc<Mutex<HashSet<String>>>,
     /// The Inbox pass over the vault folder; `None` for a backend without one.
     inbox: Option<Arc<VaultSync>>,
     /// Wakes the Inbox pass (a pass that pushed, a pulled capture).
@@ -138,7 +149,22 @@ impl AttachmentSync {
         });
         // Weak: the reachability source keeps its observers for good.
         reachability.observe(Arc::new(Network(Arc::downgrade(&inner))));
+        let mut built = lock(&BUILT);
+        built.retain(|built| built.strong_count() > 0);
+        built.push(Arc::downgrade(&inner));
         Self { inner }
+    }
+
+    /// The attachment sync of the vault at `root`, the latest built: the sync wiring builds one
+    /// per open inside the vault's sync backend, and a command asking for a note's files holds no
+    /// handle to it. `None` when none was built (signed out, a local-only vault).
+    pub fn of_vault(root: &Path) -> Option<Self> {
+        lock(&BUILT)
+            .iter()
+            .rev()
+            .filter_map(Weak::upgrade)
+            .find(|inner| inner.vault.root() == root)
+            .map(|inner| Self { inner })
     }
 
     /// Names the file of a pulled file note before its own file is downloaded (#6139).
@@ -232,6 +258,7 @@ impl AttachmentSync {
             reconnect: Arc::default(),
             release: Arc::default(),
             landed: Arc::default(),
+            requested: Arc::default(),
             inbox,
             inbox_due: Arc::default(),
         };

@@ -21,6 +21,10 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock('@/services/sync-service', () => ({
+  onSyncStatusChanged: vi.fn((callback) => {
+    mocks.syncStatusListener = callback as (event: { status: string }) => void
+    return mocks.unsubscribe
+  }),
   onSyncedRecords: vi.fn((types, callback, onListening) => {
     mocks.synced = { types, callback, onListening }
     return mocks.unsubscribe
@@ -102,10 +106,6 @@ describe('useTaskWorkspaceData', () => {
     mocks.listeners = {}
     mocks.syncStatusListener = null
     focusManager.setFocused(undefined)
-    window.api.onSyncStatusChanged = vi.fn((callback) => {
-      mocks.syncStatusListener = callback as (event: { status: string }) => void
-      return mocks.unsubscribe
-    }) as typeof window.api.onSyncStatusChanged
     mocks.synced = null
     vi.mocked(tasksService.listProjects).mockResolvedValue({
       projects: [
