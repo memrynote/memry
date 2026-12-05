@@ -784,7 +784,8 @@
       "searchIcons": "搜索图标…",
       "all": "全部",
       "clearIcon": "清除图标",
-      "noIconsFoundFor": "未找到匹配的图标：\""
+      "noIconsFoundFor": "未找到匹配的图标：\"",
+      "selectNamedIcon": "选择图标 {icon}"
     },
     "componentsKeyboardShortcutsModal": {
       "keyboardShortcuts": "键盘快捷键",
@@ -835,7 +836,8 @@
       "unknownTabType": "未知的标签页类型："
     },
     "componentsTabsAccessibleTab": {
-      "unsavedChanges": "未保存的更改"
+      "unsavedChanges": "未保存的更改",
+      "closeTab": "关闭标签页 {title}"
     },
     "componentsTabsNewTabMenu": {
       "newTab": "新建标签页",

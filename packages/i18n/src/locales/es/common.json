@@ -784,7 +784,8 @@
       "searchIcons": "Buscar iconos…",
       "all": "Todos",
       "clearIcon": "Quitar icono",
-      "noIconsFoundFor": "No se encontraron iconos para \""
+      "noIconsFoundFor": "No se encontraron iconos para \"",
+      "selectNamedIcon": "Seleccionar icono {icon}"
     },
     "componentsKeyboardShortcutsModal": {
       "keyboardShortcuts": "Atajos de teclado",
@@ -835,7 +836,8 @@
       "unknownTabType": "Tipo de pestaña desconocido: "
     },
     "componentsTabsAccessibleTab": {
-      "unsavedChanges": "cambios no guardados"
+      "unsavedChanges": "cambios no guardados",
+      "closeTab": "Cerrar pestaña {title}"
     },
     "componentsTabsNewTabMenu": {
       "newTab": "Nueva pestaña",

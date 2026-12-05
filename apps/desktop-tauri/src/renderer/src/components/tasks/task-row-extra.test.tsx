@@ -145,7 +145,7 @@ describe('task row and badge major states', () => {
       />
     )
 
-    const row = screen.getByRole('button', { name: /task: write launch plan/i })
+    const row = screen.getByRole('button', { name: 'phaseF.componentsTasksTaskRow.ariaLabel' })
     fireEvent.click(row)
     fireEvent.keyDown(row, { key: 'Enter' })
     expect(onClick).toHaveBeenCalledTimes(2)
@@ -193,11 +193,16 @@ describe('task row and badge major states', () => {
         onShiftSelect={onShiftSelect}
       />
     )
-    fireEvent.click(screen.getByRole('button', { name: /task: write launch plan/i }), {
-      shiftKey: true
-    })
+    fireEvent.click(
+      screen.getByRole('button', { name: 'phaseF.componentsTasksTaskRow.ariaLabel' }),
+      {
+        shiftKey: true
+      }
+    )
     expect(onShiftSelect).toHaveBeenCalledWith('task-a')
-    fireEvent.click(screen.getByRole('button', { name: /select write launch plan/i }))
+    fireEvent.click(
+      screen.getByRole('button', { name: 'phaseF.componentsTasksTaskRow.selectTask' })
+    )
     expect(onToggleSelect).toHaveBeenCalledWith('task-a')
   })
 

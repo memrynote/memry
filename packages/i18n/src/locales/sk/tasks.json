@@ -740,11 +740,18 @@
       "exampleBuyMilkTomorrowHighPersonal": "Príklad: „Kúpiť mlieko !tomorrow !!high #osobné“"
     },
     "componentsTasksQuickAddQuickOptionsBar": {
-      "quickOptions": "Rýchle možnosti:"
+      "quickOptions": "Rýchle možnosti:",
+      "insertOption": "Vložiť {option}: {description}",
+      "dueToday": "Termín dnes",
+      "dueTomorrow": "Termín zajtra",
+      "highPriority": "Vysoká priorita",
+      "lowPriority": "Nízka priorita",
+      "setProject": "Nastaviť projekt"
     },
     "componentsTasksRepeatIndicator": {
       "of": "z ",
-      "completed": "dokončených"
+      "completed": "dokončených",
+      "ariaLabel": "Opakujúca sa: {rule}"
     },
     "componentsTasksRepeatPicker": {
       "selectRepeatFrequency": "Vybrať frekvenciu opakovania",
@@ -835,6 +842,14 @@
       "noUpcomingTasks": "Žiadne nadchádzajúce úlohy",
       "tasksDueInTheNext7DaysWillAppearHerePlanYourWeekByAdding": "Úlohy s termínom v nasledujúcich 7 dňoch sa zobrazia tu. Naplánujte si týždeň pridaním niekoľkých úloh.",
       "addTask2": "Pridať úlohu"
+    },
+    "componentsTasksTaskRow": {
+      "ariaLabel": "Úloha: {title}",
+      "ariaLabelCompleted": "Úloha: {title}, dokončená",
+      "selectTask": "Vybrať {title}"
+    },
+    "componentsTasksSectionDivider": {
+      "addTaskTo": "Pridať úlohu do sekcie {section}"
     }
   },
   "phaseI": {

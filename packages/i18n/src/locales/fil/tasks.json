@@ -740,11 +740,18 @@
       "exampleBuyMilkTomorrowHighPersonal": "Halimbawa: “Bumili ng gatas !tomorrow !!high #personal”"
     },
     "componentsTasksQuickAddQuickOptionsBar": {
-      "quickOptions": "Mabilisang opsyon:"
+      "quickOptions": "Mabilisang opsyon:",
+      "insertOption": "Ipasok ang {option}: {description}",
+      "dueToday": "Takdang araw ngayon",
+      "dueTomorrow": "Takdang araw bukas",
+      "highPriority": "Mataas na priyoridad",
+      "lowPriority": "Mababang priyoridad",
+      "setProject": "Itakda ang proyekto"
     },
     "componentsTasksRepeatIndicator": {
       "of": "sa ",
-      "completed": "natapos"
+      "completed": "natapos",
+      "ariaLabel": "Umuulit: {rule}"
     },
     "componentsTasksRepeatPicker": {
       "selectRepeatFrequency": "Piliin ang dalas ng pag-ulit",
@@ -835,6 +842,14 @@
       "noUpcomingTasks": "Walang paparating na gawain",
       "tasksDueInTheNext7DaysWillAppearHerePlanYourWeekByAdding": "Lalabas dito ang mga gawaing may takda sa susunod na 7 araw. Planuhin ang linggo mo sa pagdagdag ng ilang gawain.",
       "addTask2": "Magdagdag ng gawain"
+    },
+    "componentsTasksTaskRow": {
+      "ariaLabel": "Gawain: {title}",
+      "ariaLabelCompleted": "Gawain: {title}, tapos na",
+      "selectTask": "Piliin ang {title}"
+    },
+    "componentsTasksSectionDivider": {
+      "addTaskTo": "Magdagdag ng gawain sa {section}"
     }
   },
   "phaseI": {
