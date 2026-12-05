@@ -258,8 +258,7 @@ pub(super) enum Target {
 
 /// Where a download of `owner_id` lands: its folder for a reference, its own file for a file
 /// note, `None` when the owner no longer names it or its own file may not be landed on
-/// ([`decide`]). A file note's own upload is also among its references (`recordOnNote`), and
-/// lands on its file as Electron's pull lands it (`note-handler.ts:734-777`), not in its folder.
+/// ([`decide`]). A file note's references land nowhere ([`references_take_folder`]).
 pub(super) fn target_of(
     conn: &Connection,
     root: &Path,
@@ -268,7 +267,7 @@ pub(super) fn target_of(
 ) -> Result<Option<Target>, StorageError> {
     let note = conn
         .query_row(
-            "SELECT n.attachment_id, f.path, n.file_type != 'markdown'
+            "SELECT n.attachment_id, f.path
              FROM notes n LEFT JOIN note_files f ON f.note_id = n.id
              WHERE n.id = ?1 AND n.deleted_at IS NULL",
             params![owner_id],
@@ -276,31 +275,54 @@ pub(super) fn target_of(
                 Ok((
                     row.get::<_, Option<String>>(0)?,
                     row.get::<_, Option<String>>(1)?,
-                    row.get::<_, Option<bool>>(2)?.unwrap_or(false),
                 ))
             },
         )
         .optional()
         .map_err(failed)?;
-    let Some((own, path, file_note)) = note else {
+    let Some((own, path)) = note else {
         return Ok(None);
     };
     let own = own.as_deref() == Some(attachment_id);
-    let references = notes::read_attachment_references(conn, owner_id)?;
-    Ok(
-        if !(own && file_note) && references.iter().any(|id| id == attachment_id) {
-            owner_dir(root, owner_id).map(Target::Dir)
-        } else if own {
-            let Some((rel, file)) = path.and_then(|rel| under(root, &rel).map(|file| (rel, file)))
-            else {
-                return Ok(None);
-            };
-            decide(conn, owner_id, attachment_id, &rel, &file)?
-                .map(|seen| Target::OwnFile { file, seen })
-        } else {
-            None
-        },
-    )
+    let reference = notes::read_attachment_references(conn, owner_id)?
+        .iter()
+        .any(|id| id == attachment_id)
+        && references_take_folder(conn, owner_id)?;
+    Ok(if reference {
+        owner_dir(root, owner_id).map(Target::Dir)
+    } else if own {
+        let Some((rel, file)) = path.and_then(|rel| under(root, &rel).map(|file| (rel, file)))
+        else {
+            return Ok(None);
+        };
+        decide(conn, owner_id, attachment_id, &rel, &file)?
+            .map(|seen| Target::OwnFile { file, seen })
+    } else {
+        None
+    })
+}
+
+/// Whether the attachments `owner_id` references download into its folder
+/// ([`owner_dir`]). A file note's do not: its own uploads are among its references
+/// (`record_own_file`), and its file is its only file. Electron's binary pull asks only for that
+/// file and never for a folder download (`note-handler.ts:309-425,734-797`), and
+/// `owedNoteDownloads` lists only it. The synced references stay as they are: older builds read
+/// them.
+pub(super) fn references_take_folder(
+    conn: &Connection,
+    owner_id: &str,
+) -> Result<bool, StorageError> {
+    let file_note = conn
+        .query_row(
+            "SELECT file_type != 'markdown' FROM notes WHERE id = ?1",
+            params![owner_id],
+            |row| row.get::<_, Option<bool>>(0),
+        )
+        .optional()
+        .map_err(failed)?
+        .flatten()
+        .unwrap_or(false);
+    Ok(!file_note)
 }
 
 /// The download of `target`. An own file's carries the bytes the decision saw ([`seen_bytes`]),
@@ -356,7 +378,8 @@ pub(super) async fn eager_download(inner: &Arc<Inner>, live: &Live, wanted: Atta
             // This device uploaded the file from where it lives: a download would duplicate it.
             let held =
                 files::path_of(conn, &owner, &id)?.is_some_and(|path| root.join(path).is_file());
-            Ok((!held)
+            let folder = !held && references_take_folder(conn, &owner)?;
+            Ok(folder
                 .then(|| owner_dir(&root, &owner))
                 .flatten()
                 .map(Target::Dir))
