@@ -1300,7 +1300,12 @@
       "resizeHtml": "HTML-beágyazás átméretezése",
       "alignLeft": "Balra igazítás",
       "alignCenter": "Középre igazítás",
-      "alignRight": "Jobbra igazítás"
+      "alignRight": "Jobbra igazítás",
+      "uploadProgress": "Feltöltés: {percent}%",
+      "downloadProgress": "Letöltés: {percent}%",
+      "uploadDone": "Feltöltve",
+      "downloadDone": "Letöltve",
+      "transferFailed": "Sikertelen"
     },
     "componentsNoteContentAreaTaskBlockTaskBlockRenderer": {
       "openInTaskPanel": "Megnyitás a feladatpanelen",

@@ -1300,7 +1300,12 @@
       "resizeHtml": "Ändra storlek på HTML-inbäddning",
       "alignLeft": "Vänsterjustera",
       "alignCenter": "Centrera",
-      "alignRight": "Högerjustera"
+      "alignRight": "Högerjustera",
+      "uploadProgress": "Laddar upp {percent} %",
+      "downloadProgress": "Laddar ner {percent} %",
+      "uploadDone": "Uppladdad",
+      "downloadDone": "Nedladdad",
+      "transferFailed": "Misslyckades"
     },
     "componentsNoteContentAreaTaskBlockTaskBlockRenderer": {
       "openInTaskPanel": "Öppna i uppgiftspanel",

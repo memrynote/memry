@@ -1300,7 +1300,12 @@
       "resizeHtml": "Đổi kích thước nội dung nhúng HTML",
       "alignLeft": "Căn trái",
       "alignCenter": "Căn giữa",
-      "alignRight": "Căn phải"
+      "alignRight": "Căn phải",
+      "uploadProgress": "Đang tải lên {percent}%",
+      "downloadProgress": "Đang tải xuống {percent}%",
+      "uploadDone": "Đã tải lên",
+      "downloadDone": "Đã tải xuống",
+      "transferFailed": "Thất bại"
     },
     "componentsNoteContentAreaTaskBlockTaskBlockRenderer": {
       "openInTaskPanel": "Mở trong bảng công việc",

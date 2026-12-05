@@ -1300,7 +1300,12 @@
       "resizeHtml": "Змінити розмір вбудованого HTML",
       "alignLeft": "Вирівняти ліворуч",
       "alignCenter": "Вирівняти по центру",
-      "alignRight": "Вирівняти праворуч"
+      "alignRight": "Вирівняти праворуч",
+      "uploadProgress": "Вивантаження {percent}%",
+      "downloadProgress": "Завантаження {percent}%",
+      "uploadDone": "Вивантажено",
+      "downloadDone": "Завантажено",
+      "transferFailed": "Помилка"
     },
     "componentsNoteContentAreaTaskBlockTaskBlockRenderer": {
       "openInTaskPanel": "Відкрити в панелі завдань",

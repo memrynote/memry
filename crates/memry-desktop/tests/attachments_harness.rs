@@ -9,7 +9,7 @@
 //! | an interrupted download resumes at chunk 2 after a restart    | `DownloadResumeState`, #1829           |
 //! | a partial Electron left resumes; a stale one starts over      | `loadResumableState`                   |
 //! | a crash mid-upload restarts cleanly; the merge keeps every id | `onSaved`, `recordUploadedAttachment`  |
-//! | a file changed between the passes never leaves the device     | `upload::reframe`                      |
+//! | a file changed between the passes never leaves the device     | `upload::FileChunks::frame`            |
 //! | a tampered partial never replaces the good file               | the whole-file checksum before rename  |
 //! | two downloads to one destination land it once                 | `DownloadQueue.keyOf`                  |
 //!

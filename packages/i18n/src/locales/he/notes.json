@@ -1300,7 +1300,12 @@
       "resizeHtml": "שינוי גודל ה-HTML המוטמע",
       "alignLeft": "יישור לשמאל",
       "alignCenter": "יישור למרכז",
-      "alignRight": "יישור לימין"
+      "alignRight": "יישור לימין",
+      "uploadProgress": "מעלה {percent}%",
+      "downloadProgress": "מוריד {percent}%",
+      "uploadDone": "הועלה",
+      "downloadDone": "הורד",
+      "transferFailed": "נכשל"
     },
     "componentsNoteContentAreaTaskBlockTaskBlockRenderer": {
       "openInTaskPanel": "פתיחה בחלונית המשימות",

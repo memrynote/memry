@@ -1300,7 +1300,12 @@
       "resizeHtml": "Größe der HTML-Einbettung ändern",
       "alignLeft": "Linksbündig ausrichten",
       "alignCenter": "Zentriert ausrichten",
-      "alignRight": "Rechtsbündig ausrichten"
+      "alignRight": "Rechtsbündig ausrichten",
+      "uploadProgress": "Wird hochgeladen: {percent} %",
+      "downloadProgress": "Wird heruntergeladen: {percent} %",
+      "uploadDone": "Hochgeladen",
+      "downloadDone": "Heruntergeladen",
+      "transferFailed": "Fehlgeschlagen"
     },
     "componentsNoteContentAreaTaskBlockTaskBlockRenderer": {
       "openInTaskPanel": "Im Aufgabenbereich öffnen",
