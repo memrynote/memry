@@ -20,10 +20,11 @@ use crate::telemetry::Service;
 
 /// `GET_STATUS` with no engine (`sync-core-handlers.ts:205-216`): idle. The keychain and plan
 /// cases Electron reads there are the supervisor's status once it runs.
-pub fn status(session: &Session) -> SyncStatus {
-    session
-        .sync_supervisor()
-        .map_or_else(super::status::idle, |supervisor| supervisor.status())
+pub async fn status(session: &Session) -> SyncStatus {
+    match session.sync_supervisor() {
+        Some(supervisor) => supervisor.status_now().await,
+        None => super::status::idle(),
+    }
 }
 
 /// `TRIGGER_SYNC`. Electron starts the runtime when none runs; here the account owns that

@@ -39,8 +39,8 @@ fn session<R: Runtime>(app: &AppHandle<R>) -> Session {
 /// `sync:get-status`.
 #[tauri::command]
 #[specta::specta]
-pub fn sync_get_status<R: Runtime>(app: AppHandle<R>) -> SyncStatus {
-    ops::status(&session(&app))
+pub async fn sync_get_status<R: Runtime>(app: AppHandle<R>) -> SyncStatus {
+    ops::status(&session(&app)).await
 }
 
 /// `sync:trigger-sync` (Sync Now).
