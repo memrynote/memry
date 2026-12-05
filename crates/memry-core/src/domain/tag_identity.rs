@@ -58,7 +58,8 @@ pub fn merge_duplicate_definitions(
     Ok(merged)
 }
 
-/// Fills the survivor from `losers` in their order and deletes them, in one transaction.
+/// Fills the survivor from `losers` in their order and deletes them, reading and writing in one
+/// transaction.
 fn merge_group(
     conn: &Connection,
     survivor: &str,
@@ -66,8 +67,9 @@ fn merge_group(
     device_id: &str,
     now_ms: i64,
 ) -> Result<(), StorageError> {
+    let tx = nested_tx::begin(conn).map_err(failed)?;
     let payload = |id: &str| -> Result<Value, StorageError> {
-        Ok(tag_admin::live_definition(conn, id)?.unwrap_or_default())
+        Ok(tag_admin::live_definition(&tx, id)?.unwrap_or_default())
     };
     let kept = payload(survivor)?;
     let mut fill: Vec<(&'static str, Change)> = Vec::new();
@@ -91,7 +93,6 @@ fn merge_group(
             fill.push(("colorAuthored", Change::Set(Value::Bool(true))));
         }
     }
-    let tx = nested_tx::begin(conn).map_err(failed)?;
     if !fill.is_empty() {
         edit_in(&tx, DEFINITION_TYPE, survivor, fill, device_id, now_ms)?;
         outbox::enqueue(
