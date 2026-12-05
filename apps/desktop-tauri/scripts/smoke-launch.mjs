@@ -13,7 +13,8 @@ import net from 'node:net'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { pathToFileURL } from 'node:url'
+
+import { isMain } from '../../../scripts/release/is-main.mjs'
 
 const STARTUP_MARKER = /MemryNote 0\.0\.0 starting \((?:dev|packaged)\)/
 const RENDERER_MARKER = 'renderer started'
@@ -195,4 +196,4 @@ async function main() {
   process.exit(1)
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) await main()
+if (isMain(import.meta)) await main()
