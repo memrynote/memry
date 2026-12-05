@@ -161,6 +161,8 @@ struct NotesListView: View {
                             BookmarkListView(browse: model)
                         }
                         .toolbar {
+                            SwitchVaultToolbarItem()
+                            QuickCaptureToolbarItem()
                             ToolbarItem(placement: .topBarTrailing) {
                                 // Its own view, and not inline: `body` must stay free
                                 // of every iterating container, because that is the

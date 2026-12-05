@@ -4,10 +4,12 @@ import SwiftUI
 
 // Which page of the vault shell gets a tab, and which sits behind Menu.
 //
-// **Compact width: five slots, three of them fixed.** iPhone shows five tabs
+// **Compact width: five slots, two of them fixed.** iPhone shows five tabs
 // before the system adds its own More, and a search tab counts as one of them.
-// Home and Notes are pinned first, Menu is pinned last, so two slots follow the
-// user's order and every other shown page goes behind Menu.
+// Notes is pinned first, Menu is pinned last, so three slots follow the user's
+// order and every other shown page goes behind Menu. Home is hidden for now
+// (`VaultTab.isShown`); showing it again means pinning it before Notes and
+// one ordered slot fewer.
 //
 // **Regular width: every page is a sidebar row** (`DESIGN.md` › Tablet, D1):
 // desktop's rail pages in the rail order, then Notes, then Settings last (the
@@ -33,8 +35,8 @@ struct VaultTabLayout: Equatable {
         size.width > size.height ? .sidebar : .automatic
     }
 
-    static let pinned: [VaultTab] = [.home, .notes]
-    static let orderedSlots = 2
+    static let pinned: [VaultTab] = [.notes]
+    static let orderedSlots = 3
     static let defaultOrder: [VaultTab] = [.tasks, .journal, .inbox, .calendar]
     /// Desktop's rail without Graph, which iOS does not have
     /// (`app-sidebar.tsx` `mainNav`).

@@ -45,7 +45,7 @@ Run the narrowest of the three plans that covers the change:
 
 The plans run on iPad as well: pass `name=iPad Air 13-inch (M4)` or `name=iPad mini (A17 Pro)` as the destination. On iPad the tab bar sits at the top and XCUITest finds no `tabBars` element, so a UI test finds a tab as `app.buttons["<title>"]`.
 
-The layout verification matrix comes from one script. It runs `TabletLayoutUITests`, which opens each main screen (Home, Notes, a note, Inbox, an Inbox item, Tasks, a task, the Journal day, Calendar, Settings) and attaches a screenshot in portrait and in landscape:
+The layout verification matrix comes from one script. It runs `TabletLayoutUITests`, which opens each main screen (Notes, a note, Inbox, an Inbox item, Tasks, a task, the Journal day, Calendar, Settings) and attaches a screenshot in portrait and in landscape:
 
 ```bash
 node apps/ios/scripts/screenshot-matrix.mjs                       # iPad Air 13-inch (M4), iPad mini (A17 Pro), iPhone 17

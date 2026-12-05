@@ -134,6 +134,7 @@ struct NotesSplitView: View {
         )
         .navigationTitle(VaultTab.notes.title)
         .toolbar {
+            QuickCaptureToolbarItem()
             ToolbarItem(placement: .topBarTrailing) { SortMenu(sort: $sort) }
         }
         .notesCreate(model, in: nil, place: "At the top of this vault.", open: open)

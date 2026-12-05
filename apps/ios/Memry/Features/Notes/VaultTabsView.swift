@@ -1,7 +1,7 @@
 import MemryCore
 import SwiftUI
 
-// The shell an opened vault lives in: Home, Notes, two pages in the user's
+// The shell an opened vault lives in: Notes, three pages in the user's
 // desktop rail order, and Menu for Settings and the pages that did not fit
 // (`VaultTabLayout`). A tab that is not built yet says so.
 //
@@ -40,9 +40,8 @@ import SwiftUI
 // into the wrong one.
 
 struct VaultTabsView<Notes: View, Tasks: View, Journal: View, More: View>: View {
-    /// Home's switch. `nil` when the account holds one vault and there is
-    /// nothing to switch to.
-    let switchVault: (() -> Void)?
+    /// The vault switch (Notes, sidebar header). `nil` with one vault.
+    let switchVault: (@MainActor @Sendable () -> Void)?
     /// The sidebar header's vault name and sync status (regular width).
     let vaultName: String
     let settings: SettingsContext?
@@ -215,6 +214,8 @@ struct VaultTabsView<Notes: View, Tasks: View, Journal: View, More: View>: View 
 
     private func routes(_ shell: some View) -> some View {
         shell.environment(\.openGlobalSearch, openSearch)
+        .environment(\.openQuickCapture, capture == nil ? nil : openCapture)
+        .environment(\.switchVault, switchVault)
         .environment(router)
         .environment(journalRouter)
         .environment(sideRails)

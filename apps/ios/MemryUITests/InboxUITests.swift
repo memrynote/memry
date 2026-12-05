@@ -65,13 +65,13 @@ final class InboxUITests: XCTestCase {
         deleteFromArchived(text)
     }
 
-    /// #4355: quick capture moved from Home to the shell, which owns the
-    /// receipt now. Home still shows it beside the "+" on iPhone.
-    func testACaptureFromHomeShowsItsReceipt() throws {
+    /// #4355: quick capture lives on the shell, which owns the receipt.
+    /// While Home is hidden, the Notes toolbar opens it.
+    func testACaptureFromNotesShowsItsReceipt() throws {
         try openVault()
-        let home = app.buttons["Home"].firstMatch
-        if home.exists { home.tap() }
-        tap("home.addButton")
+        let notes = app.buttons["Notes"].firstMatch
+        if notes.exists { notes.tap() }
+        tap("capture.open")
         let field = app.descendants(matching: .any)["capture.field"].firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 10), "the capture sheet did not open")
         let text = "[agent] \(run) receipt"
@@ -79,9 +79,9 @@ final class InboxUITests: XCTestCase {
         tap("capture.kind.inbox")
         tap("capture.send")
         let toast = app.descendants(matching: .any)["capture.toast"].firstMatch
-        XCTAssertTrue(toast.waitForExistence(timeout: 5), "Home showed no receipt for the capture")
+        XCTAssertTrue(toast.waitForExistence(timeout: 5), "Notes showed no receipt for the capture")
         let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-        shot.name = "home-receipt"
+        shot.name = "notes-receipt"
         shot.lifetime = .keepAlways
         add(shot)
 

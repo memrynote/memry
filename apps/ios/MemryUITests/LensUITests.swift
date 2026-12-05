@@ -151,10 +151,10 @@ final class LensUITests: XCTestCase {
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15)).tap()
         deleteNote(title)
 
-        let home = app.buttons["Home"].firstMatch
-        XCTAssertTrue(home.waitForExistence(timeout: 10))
-        home.tap()
-        tap("home.addButton")
+        let notes = app.buttons["Notes"].firstMatch
+        XCTAssertTrue(notes.waitForExistence(timeout: 10))
+        notes.tap()
+        tap("capture.open")
         XCTAssertTrue(element("capture.scan.document").waitForExistence(timeout: 10))
         XCTAssertFalse(element("capture.scan.text").exists, "Quick Capture offers Scan text without a camera")
         app.swipeDown(velocity: .fast)
@@ -165,10 +165,10 @@ final class LensUITests: XCTestCase {
     /// the scan goes without scrolling the row.
     func testQuickCaptureScanShowsItsInboxDestinationOnScreen() throws {
         try openNotes(fixture: fixture("QUICK CAPTURE"))
-        let home = app.buttons["Home"].firstMatch
-        XCTAssertTrue(home.waitForExistence(timeout: 10))
-        home.tap()
-        tap("home.addButton")
+        let notes = app.buttons["Notes"].firstMatch
+        XCTAssertTrue(notes.waitForExistence(timeout: 10))
+        notes.tap()
+        tap("capture.open")
         tap("capture.scan.document")
         capturePage()
         reveal(element("lens.destination.newNote"))
