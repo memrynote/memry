@@ -5,7 +5,10 @@ description: >-
   a PR into main) gets every output true and every OS leg, so those runs behave as they did before
   tiering.
 
-  A tiered PR runs the fast tier unless it carries the `full-ci` label. The path outputs say
+  A tiered PR runs the fast tier unless it carries the `full-ci` label. The fast tier runs no Linux
+  or Windows Desktop Tauri e2e leg unless the diff is e2e-only (`e2e_only`): the merge queue runs
+  them. Apple Silicon e2e still runs when `tauri_macos` is `tests`, since the queue runs no macOS
+  job. The path outputs say
   whether the diff can change what a gate protects, and the `rust_*` and `tauri_*` outputs add the
   Windows and Apple Silicon legs the diff can break (see tier.sh). If the file list cannot be read
   the run is full (so is a list of 3000 files, where the API stops); if the patches or the Rust
@@ -61,7 +64,7 @@ outputs:
     description: Apple Silicon Rust legs a fast-tier PR adds (none, checks, tests)
     value: ${{ steps.tier.outputs.rust_macos }}
   tauri_windows:
-    description: Windows x64 Tauri build legs a fast-tier PR adds (none, checks = debug, tests = debug and e2e)
+    description: Windows x64 Tauri build legs a fast-tier PR adds (none, checks = debug, tests = debug, and e2e for an e2e-only diff)
     value: ${{ steps.tier.outputs.tauri_windows }}
   tauri_macos:
     description: Apple Silicon Tauri build legs a fast-tier PR adds (none, checks = debug, tests = debug and e2e)
@@ -73,13 +76,16 @@ outputs:
     description: The memry-ml / memry-ml-worker model and smoke legs run on Linux and Windows (every full push/schedule/dispatch/full-ci, and a merge queue group that touches ML, the worker, media, native inputs, vectors, tessdata, Cargo or rust-ci)
     value: ${{ steps.tier.outputs.rust_models }}
   e2e_only:
-    description: True on a tiered PR (without full-ci) or merge_group when every changed file is under apps/desktop-tauri/e2e/ (skips the debug and renderer jobs)
+    description: >-
+      True on a tiered PR (without full-ci) or merge_group when every changed file is under
+      apps/desktop-tauri/e2e/ or apps/desktop/tests/e2e/ (skips the debug and renderer jobs). A
+      fast-tier PR runs its e2e legs only when it is true.
     value: ${{ steps.tier.outputs.e2e_only }}
   e2e_models:
     description: >-
-      The Desktop Tauri e2e model leg runs (the specs that need the embedding and Whisper models): on a
-      tiered PR and in the merge queue when the diff can change search, embeddings or voice, on the
-      scheduled post-merge run, and on every other full run
+      The Desktop Tauri e2e model leg runs (the specs that need the embedding and Whisper models): in
+      the merge queue when the diff can change search, embeddings or voice, on a fast-tier PR when
+      that diff is also e2e-only, on the scheduled post-merge run, and on every other full run
     value: ${{ steps.tier.outputs.e2e_models }}
   post_merge:
     description: >-

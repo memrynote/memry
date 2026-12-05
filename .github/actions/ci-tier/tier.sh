@@ -100,8 +100,9 @@ fi
 # memo capture and its inbox transcription job included), the
 # model specs and their harness (page.goto, the app launch and readiness helpers, the shared wdio
 # config, the record page and the Vite config that builds it), and the CI that builds the leg,
-# including every local action its job runs. Off on a fast-tier PR and in the merge queue for any other diff; the
-# 6-hourly schedule and every other full run keep it on.
+# including every local action its job runs. Off on a fast-tier PR and in the merge queue for any other diff, and
+# on a fast-tier PR whose diff is not e2e-only (below); the 6-hourly schedule and every other full run keep
+# it on.
 e2e_models_pattern='^(crates/(memry-ml-worker|memry-ml|memry-media)/|crates/memry-core/src/semantic|crates/memry-desktop/src/(embedding|search|services/(voice|inbox_jobs)/|services/inbox_items/voice\.rs$)|crates/(Cargo\.(toml|lock)|rust-toolchain\.toml)$|crates/\.cargo/|apps/desktop-tauri/src-tauri/src/(ml_worker\.rs|commands/(search|voice|voice/memo|inbox_capture_voice|notes_similarity)\.rs)$|apps/desktop-tauri/src/renderer/src/(components/(search|note/similar-notes)/|hooks/use-(voice-capture|note-similarity)\.ts$|services/similarity-service\.ts$)|apps/desktop-tauri/e2e/(models\.lock$|wdio\.shared\.ts$|specs/(notes/semantic-search|voice-capture)\.e2e\.ts$|harness/(embedding-model|pw-compat/page|app[^/]*)\.ts$|fixtures/record\.)|apps/desktop-tauri/vite\.config\.ts$|\.github/(actions/(apt-install|ci-tier|free-disk|libsodium-dist|ort-static|sccache|setup-pnpm)/|workflows/desktop-tauri-ci\.yml$))'
 e2e_models=true
 if { [ "$EVENT" = "merge_group" ] || [ "$tiered" = true ]; } && [ "$LISTED" = true ] && [[ ",$LABELS," != *",full-ci,"* ]]; then
@@ -111,16 +112,26 @@ if { [ "$EVENT" = "merge_group" ] || [ "$tiered" = true ]; } && [ "$LISTED" = tr
   fi
 fi
 
-# E2E-only change: every changed file lives under apps/desktop-tauri/e2e/ (specs, harness, config).
-# Neither Rust nor renderer code changed, so Desktop Tauri CI skips the debug and renderer jobs.
+# E2E-only change: every changed file lives under apps/desktop-tauri/e2e/ (specs, harness, config)
+# or apps/desktop/tests/e2e/ (the Electron specs the parity ledger reads). Neither Rust nor renderer
+# code changed, so Desktop Tauri CI skips the debug and renderer jobs. A fast-tier PR runs its Linux
+# and Windows e2e legs only for such a diff (tauri-builds.jq), so a new spec runs on its PR before the
+# merge queue; a spec mixed with app code needs `full-ci` for that.
 # Off on pushes, schedules, dispatch, main PRs, `full-ci` and unreadable file lists.
 e2e_only=false
 if [ "$LISTED" = true ] && { [ "$EVENT" = "merge_group" ] || { [ "$tiered" = true ] && [[ ",$LABELS," != *",full-ci,"* ]]; }; }; then
   non_empty=$(printf '%s\n' "$files" | grep -c . || true)
-  outside_e2e=$(printf '%s\n' "$files" | grep -E . | grep -Ev '^apps/desktop-tauri/e2e/' | grep -c . || true)
+  outside_e2e=$(printf '%s\n' "$files" | grep -E . | grep -Ev '^apps/(desktop-tauri/e2e|desktop/tests/e2e)/' | grep -c . || true)
   if [ "$non_empty" -gt 0 ] && [ "$outside_e2e" -eq 0 ]; then
     e2e_only=true
   fi
+fi
+
+# A fast-tier PR runs no Linux e2e leg (the model leg included) unless its diff is e2e-only: the
+# merge queue runs it on every group, and the PR run repeated it while runners queued for hours
+# (#3517, Kaan 4 Dec).
+if [ "$tiered" = true ] && [ "$LISTED" = true ] && [[ ",$LABELS," != *",full-ci,"* ]] && [ "$e2e_only" != true ]; then
+  e2e_models=false
 fi
 
 # Untiered runs, `full-ci` and an unreadable file list run every leg.

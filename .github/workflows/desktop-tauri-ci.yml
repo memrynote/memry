@@ -76,8 +76,10 @@ env:
 
 jobs:
   # Tiering: a PR whose base is not main (feat/tauri-v2 or a stacked PR's branch) runs the fast
-  # tier, plus the Windows and Apple Silicon legs its diff can break; `full-ci`, the merge queue, a
-  # push to feat/tauri-v2 and workflow_dispatch run everything. Every other trigger gets full =
+  # tier, plus the Windows and Apple Silicon legs its diff can break, and no Linux or Windows e2e leg
+  # unless its diff is e2e-only (the merge queue runs them; Apple Silicon e2e stays, as the queue runs
+  # no macOS job); `full-ci`, the merge queue, a push to feat/tauri-v2 and
+  # workflow_dispatch run everything. Every other trigger gets full =
   # tauri = swift = true.
   plan:
     name: CI tier
@@ -148,8 +150,9 @@ jobs:
           MACOS_LEGS: ${{ steps.tier.outputs.tauri_macos }}
           QUEUE: ${{ github.event_name == 'merge_group' }}
           POST_MERGE: ${{ steps.tier.outputs.post_merge }}
+          E2E_ONLY: ${{ steps.tier.outputs.e2e_only }}
         run: |
-          matrix=$(jq -cn --arg full "$FULL" --arg macos "$MACOS" --arg intel "$INTEL" --arg queue "$QUEUE" --arg post_merge "$POST_MERGE" --arg win "$WINDOWS_LEGS" --arg mac "$MACOS_LEGS" \
+          matrix=$(jq -cn --arg full "$FULL" --arg macos "$MACOS" --arg intel "$INTEL" --arg queue "$QUEUE" --arg post_merge "$POST_MERGE" --arg e2e_only "$E2E_ONLY" --arg win "$WINDOWS_LEGS" --arg mac "$MACOS_LEGS" \
             -f .github/actions/ci-tier/tauri-builds.jq)
           split=$(jq -c -f .github/actions/ci-tier/tauri-split.jq <<<"$matrix")
           {
