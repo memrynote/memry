@@ -85,6 +85,7 @@ interface AudioProgressProps {
  * resolution rather than stepping.
  */
 const AudioProgress = memo(function AudioProgress({ audioRef, duration }: AudioProgressProps) {
+  const { t: tInbox } = useT('inbox')
   const [currentTime, setCurrentTime] = useState(0)
 
   useEffect(() => {
@@ -117,6 +118,7 @@ const AudioProgress = memo(function AudioProgress({ audioRef, duration }: AudioP
         step={0.1}
         onValueChange={handleSeek}
         className="cursor-pointer"
+        aria-label={tInbox('content.seek')}
       />
       <div className="flex justify-between text-xs text-muted-foreground">
         <span>{formatTime(currentTime)}</span>
@@ -337,7 +339,13 @@ export function AudioPlayer({
 
             {/* Volume control */}
             <div className="flex items-center justify-center gap-3">
-              <Button variant="ghost" size="sm" onClick={toggleMute} className="h-8 w-8 p-0">
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={toggleMute}
+                className="h-8 w-8 p-0"
+                aria-label={isMuted ? tInbox('content.unmute') : tInbox('content.mute')}
+              >
                 <VolumeIcon className="h-4 w-4" />
               </Button>
               <Slider
@@ -346,6 +354,7 @@ export function AudioPlayer({
                 step={0.01}
                 onValueChange={handleVolumeChange}
                 className="w-24 cursor-pointer"
+                aria-label={tInbox('content.volume')}
               />
             </div>
           </div>
