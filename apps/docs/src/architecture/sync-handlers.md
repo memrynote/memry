@@ -1,667 +1,250 @@
 # Sync Item Handlers
 
-Per-type handlers encapsulate how each sync item is encoded, decoded, and merged into the local data DB.
+How a pulled sync item is merged into the local data DB, and which file owns each rule.
 
-The sections up to [Tauri app](#tauri-app) describe the Electron app (`apps/desktop`) and the
-shared `@memry/sync-client` package. The Tauri app (`apps/desktop-tauri`) and the iPhone app have no
-handler objects: they apply sync items in the Rust core, and [Tauri app](#tauri-app) names the files
-that own each rule there.
+This page describes the Rust core (`crates/memry-core`), which the Tauri app (`apps/desktop-tauri`)
+and the iPhone app both link. The core has no handler object per type. It makes one `match` on the
+item's type and keeps each rule in one file. The Electron app (`apps/desktop`) applies the same
+rules through its own TypeScript handlers. The two clients agree through `docs/protocol/` and the
+vectors in `packages/contracts/test-vectors/`, not by sharing code. Paths below are relative to
+`crates/memry-core/src/` unless they name another crate.
 
-## Pattern
+## Owners
 
-A registry maps each `type` to a handler implementing a shared interface:
+| Rule                                         | Owner                                                                                                   |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| Pick the merge for an item's type            | `apply_record` in `sync/apply/record.rs`, the one `match` on the type (chapter 06 §6.8)                 |
+| Apply one pulled page                        | `apply_page_into` in `sync/apply.rs`                                                                    |
+| Apply a pulled delete                        | `apply_tombstone` in `sync/apply/tombstone.rs`                                                          |
+| Vector-clock compare and merge               | `compare` and `merge` in `sync/clock.rs`                                                                |
+| Document-level gate (§6.3.1)                 | `document_gate` in `domain/task_merge.rs`                                                               |
+| Field-level merge (tasks, projects)          | `sync/field_merge.rs` and `domain/task_merge.rs`; versioned keys in `sync/versioned_apply.rs`           |
+| Settings (§6.9)                              | `sync/settings_merge.rs`                                                                                |
+| Journal tags and properties (§6.12)          | `sync/journal_merge.rs`; one journal item per day in `sync/journal_day_merge/`                          |
+| A concurrent merge re-queues its result      | `sync/hardening/requeue.rs`                                                                             |
+| Keys this build does not model survive       | `StoredPayload` in `storage/repositories/payload.rs` (chapter 13 §13.2)                                 |
+| Omitted key versus explicit `null`           | `merge.rs` of each overlay type: `domain/inbox/`, `domain/calendar_items/`, `domain/home_page/`         |
+| Push payload rebuilt from the live row       | `push_payload` in `storage/repositories/sync_items.rs` (§6.5.2 P2)                                      |
+| Row and push obligation in one transaction   | `enqueue` and `commit` in `sync/outbox.rs`                                                              |
+| Local-only notes never reach the server      | `enqueue` in `sync/outbox.rs`                                                                           |
+| Keep text a pulled delete never saw          | `sync/delete_keep.rs`                                                                                   |
+| Drop queued edits of a deleted item          | `drop_queued_edits` in `sync/apply/tombstone.rs`, through `sync/outbox.rs`                              |
+| Server answers `SYNC_DELETE_WINS`            | `sync/delete_wins.rs`                                                                                   |
+| A child whose parent is missing              | `sync/hardening/orphans.rs`                                                                             |
+| A record this build's schema refuses         | `sync/refused_items.rs`                                                                                 |
+| Vault files and renderer events after a page | `ApplyObserver` in `sync/driver/observer.rs`; observers listed in [After the commit](#after-the-commit) |
+| Platform seams (keychain, HTTP, network)     | traits in `seams/`, desktop implementations in `crates/memry-desktop/src/seams/`                        |
 
-```ts
-interface SyncItemHandler<T> {
-  encode(record: T): Uint8Array
-  decode(bytes: Uint8Array): T
-  applyUpsert(decoded: T, ctx: SyncContext): void
-  applyDelete(id: string, ctx: SyncContext): void
-}
+## Dispatch
 
-const handler = getHandler(item.type)
-handler.applyUpsert(decoded, ctx)
-```
+Chapter 06 §6.8 is a table over item types. `apply_page_into` hands every pulled record to
+`apply_record`, so the steady-state pull and the first sync's metadata pass both reach the same
+choice. A third inbound path gets it by construction.
 
-## Files
+- `task` and `project` run the document gate, then the per-field rule (§6.3).
+- `settings` runs dotted-path field clocks (§6.9).
+- `journal` runs the document rule for every key except `tags` and `properties` (§6.12).
+- `note` runs the document gate, then unions the note's attachment references (§6.8.1). A daily
+  note's pictures merge id by id (`sync/day_picture_refs.rs`).
+- `inbox`, the four calendar types, `canvas`, `vault_lock` (desktop builds only), `canvas_folder`,
+  `home_page`, `sticky_draft`, `agent_conversation` and `agent_message` each have a `merge.rs` under
+  `domain/<type>/` that follows the matching Electron handler rule for rule.
+- The tag schema runs the document gate, then §6.11's join of its versioned `schema` key.
+- Every other subscribed type runs the document gate alone (`apply_document`).
 
-Handlers are split across two trees while the `@memry/sync-client` extraction
-is in progress. Platform-free handlers — the ones that touch only the data DB
-through the driver-agnostic `DrizzleDb` — live in the shared package; handlers
-that still reach into desktop-only code (vault files, crypto, converters)
-remain in the desktop tree until their seams land:
+Two types are append-only. A `task_activity` id this device already holds live is skipped, and an
+`agent_message` is written once: an id this device holds keeps the local record.
 
-```
-packages/sync-client/src/item-handlers/   # platform-free (shared with mobile)
-├─ types.ts              # SyncItemHandler, ApplyContext, resolveClockConflict
-├─ base-handler.ts
-├─ bookmark-handler.ts
-├─ calendar-binding-handler.ts
-├─ calendar-external-event-handler.ts
-├─ calendar-source-handler.ts
-├─ filter-handler.ts
-├─ home-page-handler.ts
-├─ note-pin-helpers.ts
-├─ reminder-handler.ts
-├─ tag-category-handler.ts
-└─ task-activity-handler.ts
-
-apps/desktop/src/main/sync/item-handlers/ # desktop-bound (for now)
-├─ note-handler.ts
-├─ journal-handler.ts
-├─ task-handler.ts
-├─ project-handler.ts
-├─ inbox-handler.ts
-├─ template-handler.ts
-├─ custom-icon-handler.ts
-├─ agent-conversation-handler.ts
-├─ agent-message-handler.ts
-└─ index.ts              # registry: getHandler(type), getAllHandlers()
-```
-
-The registry stays in the desktop tree until every handler has moved. The
-platform-free record sync services (`bookmark-sync.ts`, `task-sync.ts`, …),
-the outbox `queue.ts` and the offline clock helpers moved with the handlers
-into `packages/sync-client/src/`.
-
-Desktop's implementations of the ten platform seams live under
-`apps/desktop/src/main/sync/adapters/` — the one place in the extraction
-surface where electron/node imports are sanctioned. `wiring.ts` holds the
-production factories, and the shared conformance suite
-(`@memry/sync-client/adapters/conformance`) runs against the real adapters
-under node in `adapters/conformance.test.ts`.
-
-## Why Strategy Pattern (Phase 3)
-
-Phase 3 replaced a switch-based `ItemApplier` with this registry. The reason: every sync type has subtly different conflict resolution and side effects (e.g. tasks need field-level merge; notes and journals need CRDT integration; inbox items have a triage state machine). Switch statements grew unwieldy.
+A merge that fails is never a skip. `apply_record` flags the row corrupt with the reason
+(`refuse`) and the page goes on (§13.2 rule 5), so one poisoned row cannot hold the cursor forever.
+If SQLite rolled back the whole page transaction (a full disk, an interrupt), the error propagates
+and the page applies again on the next pull. A record a type's schema refuses goes into the
+refused-items ledger, and a later core build re-fetches it by id.
 
 ## Conflict Resolution
 
-Every handler uses the shared `resolveClockConflict()` helper for vector-clock compare and merge.
+`document_gate` compares the two record clocks. A local clock that dominates skips the remote. A
+remote clock that dominates stores the remote. For a type with no field rule, concurrent clocks
+store the remote under `merge(local, remote)`, never the remote's own clock: dropping the local ticks would lower the
+clock total and hand the next concurrent peer the win (§6.10).
 
-For tasks, projects, and agent conversations, handlers additionally invoke `mergeFields()` from
-`field-merge.ts` to merge field-level vector clocks. See
+Every merge branch re-queues the merged row in the transaction that stores it
+(`sync/hardening/requeue.rs`, §6.5.2 P3). Example: task `t` is at `{a:1}`. Device A retitles it
+(`{a:2}`, pushed) and device B changes its due date (`{a:1,b:1}`, pushed). A pulls B's row and
+keeps both edits under `{a:2,b:1}`. Without the re-queue, A never pushes that union, and B keeps
+the old title until someone edits `t` again. The push rebuilds the payload from the live row, so
+the union clock goes out as stored and is not ticked again. Two devices that merged the same pair
+then settle instead of ping-ponging.
+
+Tasks and projects merge field by field over their declared fields (`domain/task_merge.rs`,
+`sync/field_merge.rs`). See
 [Sync Protocol](/architecture/sync-protocol#field-level-merge-tasks-projects).
 
-Settings run the same rule per dotted path: `mergeSettingsPayloads()` (`settings-merge.ts`) calls
-`mergeFields()` over the union of both payloads' clocked paths, so the higher tick sum wins and the
-remote wins a tie. A path whose winner has no value keeps the local value: an older build strips a
-setting it does not model but still echoes its clock, and removing on that echo would delete the
-setting everywhere. Before #2383 settings picked the larger single tick and kept local on a tie; a
-peer still on that rule converges through the re-queue a concurrent merge triggers. The shared
-`settings-merge.json` vectors run against both desktop and the Rust core, including the re-queue
-flag; since #2399 the Rust core also keeps the local value on an absent winner and re-queues after a
-concurrent merge. Since #5506 both also re-queue when a local path clock is ahead of the pulled
-one: a peer can push a payload it built before pulling this device's tick, and the server, with no
-record clock for settings, stores it whole. Without the re-queue the device that holds the newer
-value is the only one that ever has it. A merge where every local clock is equal or behind queues
-nothing, so pulling back your own push does not loop.
+Settings merge per dotted path (`sync/settings_merge.rs`): the higher tick sum wins and the remote
+wins a tie. A path whose winner has no value keeps the local value. An older build strips a setting
+it does not model but still echoes its clock, and removing on that echo would delete the setting
+everywhere. A path whose local clock is concurrent with or ahead of the remote's re-queues the
+merged payload in the same transaction (#2399, #5506). A peer can push a payload it built before
+pulling this device's tick, and the server, with no record clock for settings, stores it whole.
+Without the re-queue the device that holds the newer value is the only one that ever has it. A
+merge where every local clock is equal or behind queues nothing, so pulling back your own push does
+not loop. The shared `settings-merge.json` vectors run against both clients.
 
-Journals keep the document-level rule for every key but `tags` and `properties`, which merge per
-unit since #5508 (chapter 06 §6.12): `mergeJournalFields()` (`journal-merge.ts`) decides each
-`tags.<tagKey>` and `properties.<key>` unit by its claims, and a winner with no value removes the
-unit, so a removed tag stays removed. A unit's clock is the document clock its writer last wrote it
-at, and a side's unit clocks count only while `fieldClocksAt` equals its `clock`. An older build keeps
-the keys but ticks the clock past the stamp, so its payload is read whole at its clock. An untrusted
-side, local or remote, clocks no unit, and its clock is its floor on every unit. A floor beats only a
-claim it strictly dominates, so a concurrent write its writer never saw survives. A record's clock
-never becomes a unit clock: a day applied whole from an untrusted record is kept with no unit clocks
-and the record's clock as `fieldClocksFloor`, which covers every unit `fieldClocks` does not name.
-The next edit carries that floor, so a device that still holds a tag the older build removed drops
-it too (#5572). A merge keeps, per unit no stamped write won, the floor its value supersedes, and
-stores it in `fieldFloors` where it differs from the record floor, so the record floor never claims
-the losing side's copy. A merge that changed the remote's fields is stored at the union clock ticked
-for this device and re-queued (`'conflict'` on desktop); one that holds the remote's fields is stored
-at the union clock and not pushed. Desktop diffs the day file against the last synced fields it keeps
-in `sync_state` (`journal-fields.ts`); a day with no such base, last synced by an older build, is
-pushed whole without unit clocks until a pull writes the base. The Rust core restamps in
-`apply_local_edit_in`. The shared `journal-merge.json` and `journal-merge-sim.json` vectors run
-against both.
+Journals merge `tags` and `properties` per unit (`sync/journal_merge.rs`, chapter 06 §6.12). A unit
+is `tags.<tagKey>` or `properties.<key>`, decided by its claims, and a winner with no value removes
+the unit, so a removed tag stays removed. A unit's clock is the document clock its writer last
+wrote it at, and a side's unit clocks count only while `fieldClocksAt` equals its `clock`. An older
+build keeps the keys but ticks the clock past the stamp, so its payload is read whole at its clock.
+An untrusted side clocks no unit, and its clock is its floor on every unit. A floor beats only a
+claim it strictly dominates, so a concurrent write its writer never saw survives. A day applied
+whole from an untrusted record keeps no unit clocks and stores the record's clock as
+`fieldClocksFloor` (#5572). A merge that changed the remote's fields is stored at the union clock
+ticked for this device and re-queued. One that holds the remote's fields is stored at the union
+clock and not pushed. Local edits restamp the units in `apply_local_edit_in`
+(`storage/repositories/sync_items.rs`). The shared `journal-merge.json` and
+`journal-merge-sim.json` vectors run against both clients. One journal item exists per day:
+`journal_day_merge::plan_inbound` owes a merge for a foreign id instead of storing a second row
+(#2939).
 
-Agent message sync is append-only. If a message id already exists locally, the handler treats the
-remote item as idempotent instead of overwriting a terminal message.
+## Keys This Build Does Not Understand Survive the Round Trip
 
-## `buildPushPayload` is optional
+A newer client can write a field this build does not model, say `snoozedUntil` on an inbox item. If
+this build parsed the payload into its own type and pushed that type back, the next local edit
+would push a payload without `snoozedUntil`, and the server copy would lose the field for every
+device.
 
-`buildPushPayload` rebuilds the outgoing payload from local state at push time, so the newest local
-state goes out even when the queued row was frozen earlier. It is optional on the interface, and
-`BaseItemHandler` supplies no default. Every handler backed by a sync table implements it; `settings`
-does not, because settings live in `config.json` and the preferences cache rather than in a table
-there is anything to rebuild from.
+The core never rebuilds a payload from its model. `StoredPayload`
+(`storage/repositories/payload.rs`, chapter 13 §13.2) keeps the received string verbatim and hands
+projectors a parsed copy. On an unedited row the received bytes are what gets pushed. The one path
+that serializes is `StoredPayload::merge`: it parses a copy, merges the changed keys into it, and
+serializes that merged object with the unknown keys still in it. Keys nested inside a known object
+survive the same way, because the whole JSON object is the input. `serde_json` keeps key order, so
+the order of a note's `properties` does not reshuffle on other devices after an edit here.
 
-A type without it pushes the frozen queue payload verbatim, so queue bookkeeping alone has to be
-correct for it — see
-[Push acknowledgements and in-flight mutations](/architecture/sync-protocol#push-acknowledgements-and-in-flight-mutations).
-When adding a handler, implement it unless the type genuinely has no local row to read back.
-
-## Keys this build does not understand survive the round trip
-
-A handler schema is a plain `z.object`, so Zod strips every payload key it has no field for, and
-`buildPushPayload` rebuilds the payload from local columns. On their own those two facts delete a
-field written by a newer client: the newer app writes `snoozedUntil`, this build parses it away,
-projects what is left into columns, and the next local edit pushes a payload with no `snoozedUntil`
-in it. The server copy loses the field for every device.
-
-`apply-item.ts` therefore compares the raw parsed JSON against the schema result and stores whatever
-was stripped in `sync_unknown_fields`, keyed by `(type, item_id)`. `resolvePushPayload` merges that
-remainder back underneath the freshly built payload, so locally owned keys always win and only keys
-this build never mentions ride along. Nothing else reads the table — it never affects local
-behavior.
-
-A handler needs no code for this; it happens around every handler at the apply and push seams. When
-a later build learns a field for real, its schema keeps the key, the stripped remainder comes back
-empty, and the row clears itself.
-
-Keys stripped from inside a known object are kept too, e.g. a newer client's `cover.<field>` on a
-note. They are stored apart, in `nested_fields`, as key paths, because they merge differently: a
-nested key is put back only into a parent object the push payload still has, and only when that
-parent does not already state the key. A cover the user cleared (`null`) or a payload that omits
-the cover never comes back as a partial object. Arrays are not descended into; their elements have
-no stable identity to line a remainder up against.
-
-`id` and `syncedAt` are never kept. Many push payloads are row dumps that carry both, but `id` is
-the envelope id and `syncedAt` is device-local, so no schema models them. Keeping them wrote a row
-for nearly every applied item.
-
-## Canvas: the payload comes from a file
-
-`canvas-handler.ts` is the one handler whose content does not live in the data DB. A canvas scene
-is a `.excalidraw` file in the vault (see
-[Canvas Files](/architecture/local-storage#canvas-files)), so `buildPushPayload` reads the document
-off disk and `applyUpsert` writes it there — the row only carries `file_path`, title and clock. A
-row whose document is unreadable pushes nothing rather than an empty scene, and the conflict copy
-gets its own file next to the winner. None of this touches key material; transport encryption is
-unchanged.
-
-## Home boards: the widget layout is an opaque string
-
-`home-page-handler.ts` carries a board's widgets as an **opaque JSON string**, declared
-`widgets: z.string().optional()` in `HomePageSyncPayloadSchema` — the same call `canvas.scene` makes,
-and for a sharper reason. A typed `z.array(WidgetInstanceSchema)` would zod-strip widget keys written
-by a newer build and reject the legacy `{size:'S'|'M'|'L'}` blobs still on disk. A schema failure in
-`apply-item.ts` returns `'schema_invalid'`: the cursor still advances, and the item waits in the
-schema-invalid ledger until an app update re-fetches it (see Sync Protocol, "Per-item bookkeeping and
-retry semantics"). A board that every build refuses would still land on zero peers.
-
-Shape is therefore validated at the apply site: `applyUpsert` refuses a `widgets` value that is
-present but does not `JSON.parse` to an array, and returns `'skipped'` **before** touching the clock
-so a later readable version of the same board still wins. An _absent_ `widgets` key is the different
-case — the sender predates the field — and keeps the local value.
-
-Two more decisions worth carrying to the next handler like this:
-
-- **Ghost guard.** `pull-coordinator` enqueues `payload: '{}'` on conflict and every payload field is
-  optional, so `{}` parses. Without a `if (!data.name) return 'skipped'` guard that materialises a
-  permanent ghost row whose empty clock makes every later real version compare as stale. Copied from
-  `template-handler.ts`.
-- **Hard delete.** Record-sync tombstones live on the server item (`deleted_at`), never in a local
-  column. A soft-delete column would also break downgrade inertness: an older build has no
-  `deletedAt` in its model and would list tombstoned boards. `applyDelete` refuses a remote delete
-  only when the local clock happens strictly after the tombstone (see "Delete wins" below), so a
-  concurrent local edit does not keep the row alive.
-
-Board _selection_ is deliberately not synced: which board is open stays in
-`localStorage['memry-home-active-board']` on each device.
-
-## Delete Wins Over a Concurrent Write
-
-`applyDelete` skips a pulled tombstone **only** when the local clock happens strictly after it —
-`BaseItemHandler.resolveDeleteClock` (`packages/sync-client/src/item-handlers/base-handler.ts`). A
-local clock merely concurrent with the tombstone loses: the row is deleted and the local edit is
-dropped.
-
-The note and journal handlers first keep text the delete never saw (#3029). `keepUnseenText`
-(`apps/desktop/src/main/sync/keep-unseen-text.ts`) asks `keepsUnseenText`
-(`packages/sync-client/src/delete-keep.ts`) whether a local change still waits for the server, the
-local clock is concurrent with the tombstone, or the last confirmed body push landed no earlier than
-`deletedAt` minus 60 s. When one holds and the body is not blank, it inserts an inbox `note` capture
-with the body on the page db, queues its create, and the delete then runs as before. The Rust core
-mirrors the rule in `crates/memry-core/src/sync/delete_keep.rs`.
-
-When a pulled delete applies, `ItemApplier` (`apps/desktop/src/main/sync/apply-item.ts`) drops the
-item's queued non-delete rows in the same transaction (#5428). Pushed, such a row is the frozen
-pre-delete payload sent as an `update`; the server stores it over the tombstone, and for a type
-without a required clock or a tombstone stored without one nothing refuses it, so the item comes
-back on every device. A skipped delete (local clock after the tombstone) leaves the row queued, so a
-re-create is still sent. A delete skipped because the item has no local row drops the rows too: an
-older build applied that delete and kept the edit, which would push frozen. Settings are excluded:
-they live in `config.json`, so the handler cannot tell a missing row. When that delete is never
-re-delivered, the push retires the edit instead (`engine/push-undelete-guard.ts`): a non-delete row
-whose local row is missing, with a recorded tombstone clock, or a soft-deleted `tag_category` or
-`canvas` row, whose `clock` holds the applied delete's clock, is removed from the queue and logged
-unless the edit's clock happens after that delete. Core does the same in `push.rs` `build`. The Rust core does the same in `outbox::drop_upserts`. A pulled `settings`
-delete is skipped: no client issues one, and applying it would wipe every preference.
-
-That mirrors the server. `shouldRejectResurrection` (`apps/sync-server/src/services/sync.ts`) refuses
-any non-delete push against a tombstoned id unless the incoming clock happens strictly after the
-stored one, answering `SYNC_DELETE_WINS`; `push-coordinator` drains that rejection without retrying,
-because a retry is refused identically every time. The rule does not expire: past the
-version-history window the server keeps the tombstone row as a payload-less marker, and a purged
-tombstone whose delete attestation verifies reaches `applyDelete` with the same clock a signed one
-would carry. An unattested one never reaches a handler.
-
-Handlers used to keep the row on a concurrent clock, and the two rules together stranded exactly one
-device: the device that edited an item before it saw the delete had its push refused forever and its
-pull decline the tombstone, so it kept a ghost copy of an item deleted on every other device. A
-handler that adds its own delete guard has to use `resolveDeleteClock`, not a hand-rolled
-`resolveClock` comparison.
-
-## Notes and Journals Share One Table
-
-Notes and journals both live in `note_metadata`, keyed by id alone, while the server keeps one row
-per (type, id). A legacy-id journal tombstone and a live note with the same id therefore both come
-back on every pull. Before the guard, the journal tombstone purged the note's CRDT doc and dropped its
-row, and the note upsert then wrote a fresh `Untitled N.md`, orphaning the old file on every pull.
-`noteHandler` and `journalHandler` now check the row's type first (`journalDate` set means journal)
-through `belongsToOtherType` (`item-handlers/note-row-type.ts`). On a mismatch they return
-`'skipped'` with no purge and no file change, and log one warning per id and type.
-
-A remote note delete also removes the note's `note_date` reminders, directly and with no sync hooks.
-The device that deleted the note owns those tombstones, so the receiver enqueues nothing.
-
-A note upsert applied over an existing row keeps the later of the local and incoming `modifiedAt`,
-compared as instants, because a body edit moves `modifiedAt` without advancing the note's clock
-(#2616).
-
-## Atomicity
-
-All `applyUpsert` and `applyDelete` paths run inside `db.transaction()`:
-
-```ts
-ctx.db.transaction(() => {
-  // upsert into primary table
-  // update field_clocks
-  // refresh derived index rows
-})
-```
-
-A partial write is impossible — either every change in a handler invocation applies, or none.
-
-Atomicity stops at the data DB, though. Index rows are derived state, published as projection events
-and drained on their own lane, so a handler returns before the index reflects what it just applied.
-Anything asking "does this item exist here?" must therefore ask the data DB, or accept that a freshly
-applied item can look absent. The debounced CRDT write-back is the case that matters for notes: from
-the index alone, a note the handler had already applied looked new, so the write-back re-derived its
-title from the Yjs `meta` map — the placeholder a note is created with — and the canonical upsert
-overwrote the correct title and path. It now falls back to the canonical row before treating a note
-as new.
-
-The Yjs `meta` title is not a source of truth in the other direction either. It is set once at note
-creation and updated only while the note's doc is open in memory, so a note renamed from the sidebar
-never records the new title there. Read it only when nothing else knows the note.
-
-## Module-Level Handler State Is Per-Vault
-
-A handler that keeps module-level state — the note handler's guard against re-requesting the same
-embedded attachment download is the one that exists — must treat that state as belonging to the open
-vault. It is reset from `resetSyncServiceSingletons()`, which runs on sync-runtime stop and therefore
-on vault close, vault switch and sign-out, alongside the per-type service singletons. Session-scoped
-collections also need a ceiling: the attachment guard is FIFO-capped, because keys are never retired
-individually and re-requesting one is cheap (the downloader skips files already on disk).
-
-The same rule holds inside the engine. `CrdtSyncCoordinator` caches an applied-sequence cursor per
-note, which after a full sync means the entire vault; `engine.stop()` clears it. Dropping the cursors
-is safe because the next pass re-derives `since` from the server snapshot baseline and re-applying a
-CRDT update is a no-op.
-
-## Renderer Events From the Sync Path
-
-Handlers notify the renderer through `ctx.emit`, typed `(channel: string, data: unknown)`. That
-signature is deliberate — a handler emits on many channels — but it means the renderer-side payload
-contract is invisible to `tsc` here, and the write-back path in `crdt-writeback.ts` has the same
-hole.
-
-Subscribers do not defend themselves. `useNoteLinks` reads `changes.content` for every note that is
-not the open one, so a `notes:updated` emitted without `changes` threw once per note in a pull —
-inside the preload listener loop, where each callback is caught individually. Nothing crashed; the
-subscriber simply never saw the event, and link caches stopped refreshing after a pull.
-
-Emit through a typed helper rather than `ctx.emit` directly when a channel has a declared payload
-type. `note-events.ts` is the pattern:
-
-```ts
-export function emitNoteUpdated(
-  emit: (channel: string, data: unknown) => void,
-  event: NoteUpdatedEvent
-): void {
-  emit(NotesChannels.events.UPDATED, event)
-}
-```
-
-Two rules for the `changes` field itself:
-
-- **Only name fields the branch actually wrote.** The handler's markdown-update path rewrites
-  frontmatter, title and path but never the note body, so it must leave `content` out. Including it
-  would remount an open editor over text that did not change.
-- **`content` implies the body moved.** The CRDT write-back is the one emitter that sets it. Because
-  `scheduleWriteback` also fires for local typing — a 500ms debounce, ahead of the editor's 1000ms
-  save — the note page skips `source: 'sync'` entirely rather than remounting mid-keystroke over
-  bytes the IPC CRDT provider has already applied.
-
-The renderer normalizes a missing `changes` to `{}` in `onNoteUpdated`, so a newer renderer stays
-tolerant of an older main process. That is a compatibility floor, not a licence to omit the field.
-
-**Every applied write must emit.** A handler that mutates the data DB and returns `applied` without
-notifying the renderer leaves an open window showing stale data until the app restarts — the "my
-other device changed it but this one still shows the old version" report. `registry.test.ts` walks
-`SYNC_ITEM_TYPES`, applies a minimal payload through each registered handler, and fails any type that
-returns `applied` without calling `ctx.emit`. The agent conversation and message handlers were
-written without one and are the reason the test exists. Only `applied` obligates a broadcast: a
-`skipped` or `parse_error` changed nothing locally, so there is nothing to re-read.
-
-Two types are exempt from that probe and say so in the test. `settings` notifies by walking
-`BrowserWindow.getAllWindows()` itself rather than going through `ctx.emit`; `note` and `journal`
-write the index DB too, so they cannot run against a bare data-db handle and are covered by their own
-handler tests instead.
+The overlay merges keep the rule too: inbox and calendar records start from the local object and
+insert every remote key. A record outbox row carries no payload at all (§6.5.2 P2). The push reads
+the live `sync_items` row at send time through `push_payload`, so a queued row can never push a
+frozen, older payload.
 
 ## Nullable Fields: Omitted vs Explicit Null
 
-A nullable column has two distinct remote signals and `??` cannot tell them apart:
+A nullable field has two remote signals, and they mean different things:
 
-- **Key absent** — the sender predates the column. Keep the local value.
-- **Key present, value `null`** — an explicit clear. Apply it.
+- **Key absent.** The sender predates the field. Keep the local value.
+- **Key present, value `null`.** An explicit clear. Apply it.
 
-Collapsing them either way loses data. `data.x ?? null` lets an older peer wipe a column it has never
-heard of; `data.x ?? existing.x` strands a real clear forever. The inbox handler shipped the first
-form for ten columns, so a payload from a build predating any one of them silently nulled the local
-value — and an explicit clear is not hypothetical there: `unsnoozeItem`, unarchive and unfile all
-push `null` (`main/inbox/snooze.ts`, `main/inbox/crud.ts`). Reading those as "omitted" would leave an
-item snoozed on the other device forever.
+Collapsing them loses data either way. Reading absence as a clear lets an older peer wipe a field it
+has never heard of. Reading `null` as absence strands a real clear forever: unsnooze, unarchive and
+unfile all push `null`, and ignoring that would leave an item snoozed on the other device.
 
-The house pattern is a local `hasKey` helper over the raw payload:
+`domain/inbox/merge.rs` lays the remote over the local payload key by key: an omitted key keeps the
+local value and a `null` clears it. `title`, `type` and `attachmentId` are the exceptions
+(`NEVER_CLEARED`): a `null` keeps them, matching the Electron handler's reads, and a capture's upload
+never un-happens. With no local row, the remote applies as it arrived.
 
-```ts
-const hasKey = (k: string): boolean => Object.prototype.hasOwnProperty.call(data, k)
+`domain/calendar_items/merge.rs` follows the four Electron calendar handlers, which read most keys as
+`data.x ?? existing.x`. There a `null` keeps the local value, and only the external event's rich
+fields (`attendees`, `reminders`, `visibility`, `colorId`, `conferenceData`) and the event's routing
+keys are read by presence. `domain/home_page/merge.rs` keeps an absent `name`, `position` or
+`widgets`, skips a record that sends one of them as `null`, and clears `icon` or `cover` on `null`.
 
-tx.update(inboxItems).set({
-  snoozedUntil: hasKey('snoozedUntil') ? (data.snoozedUntil ?? null) : existing.snoozedUntil
-})
-```
+## Delete Wins Over a Concurrent Write
 
-`calendar-external-event-handler.ts`, `inbox-handler.ts` and `calendar-event-handler.ts` all use it.
-Because `buildPushPayload` serializes the whole row, a same-version peer always sends the key — so
-`hasKey` is false exactly when the sender is older, which is precisely when the local value must win.
+`apply_tombstone` (`sync/apply/tombstone.rs`, chapter 05 §5.8) records a clocked tombstone's clock
+for a later re-create of the id, then weighs it. Only a live local row whose clock happens strictly
+after the tombstone keeps the item. A local clock merely concurrent with the tombstone loses: the
+row is deleted and the local edit is dropped. A tombstone with no clock applies unconditionally. A
+pulled `settings` delete is skipped (#5433): no client issues one, and applying it would wipe every
+preference.
 
-Insert branches need the same audit for a different reason: they simply omitted six inbox columns, so
-an item archived on one device arrived un-archived on a device seeing it for the first time. If a
-column round-trips through `buildPushPayload`, it has to be written on **both** branches.
+The delete is one transaction: the record row, its projection, and for a note or journal the body
+log. A crash between them would leave a deleted note with a live body, which §7.15 forbids, so a
+failure rolls the delete back and the page applies again.
 
-## Local-Only Rows Must Not Be Tombstoned
+Before the row goes, `delete_keep::keep` saves text the delete never saw (#3029). The text of a note
+or journal day counts as unseen when a local change still waits in the outbox, the local clock is
+concurrent with the tombstone, this device's last own body update is no earlier than the delete
+minus 60 s, or the tombstone's body state vector does not cover an update in this device's log
+(#3037). A vault file that holds bytes the document never took keeps its text whatever those rules
+say (#5758, #5796). The text becomes a new inbox `note` capture, written inside the tombstone's
+transaction, so a delete that arrives again finds the row gone and keeps no second copy. The
+`delete-keep.json` vectors pin the rule against the Electron implementation.
 
-`shouldSkip` on `RecordSyncController` is the "this row never leaves my device" switch, and it has to
-hold on delete as well as on create/update. A tombstone carries no body, but the item's id and its
-deletion time still get encrypted, uploaded and fanned out to every other device in the vault.
+Then `drop_queued_edits` retires the item's queued non-delete rows (#5413, #5427). Pushed, such a row
+is an update the server stores over the tombstone, and the item comes back on every device. A
+re-create whose clock is after the delete returned earlier, so it stays queued. A document's queued
+body updates and its body debt go with the body log (#5379, #2297).
 
-`enqueueDelete` applies it (`packages/sync-core/src/record-sync.ts`), so a service that passes a
-`shouldSkip` gets the guard on every path without a second copy inside `buildDeletePayload`.
+The server applies the same rule from its side and answers a push against a tombstoned id with
+`SYNC_DELETE_WINS` unless the incoming clock happens strictly after the stored one.
+`sync/delete_wins.rs` owns the answer. The answer is a bare server string, so it deletes nothing by
+itself: the push wave pulls the id with its markers, and the row is deleted only on a signed
+tombstone, an attested marker, or an unattested marker this device remembered. Otherwise the row
+stays live and the edit is acknowledged. An unattested marker the reconcile kept a row against is
+applied as a delete before the push, because the server has no clock to refuse that edit with and
+would undo the delete on every device.
 
-The guard has one hard limit: it reads the row `load` returns, so it can only fire while that row
-still exists.
+## Local-Only Notes Must Not Reach the Server
 
-```ts
-const local = this.deps.load(itemId)
-if (local !== undefined && this.deps.shouldSkip?.(local)) return
-```
+A local-only note never leaves the device, and that holds for its deletes too. A tombstone carries
+no body, but the note's id and deletion time would still be encrypted, uploaded and fanned out to
+every device in the vault.
 
-When `load` returns `undefined` the row is already gone and its local-only-ness is unknowable, so the
-delete is let through deliberately. Refusing there would swallow legitimate tombstones for ordinary
-rows — data loss in the opposite direction, and the item would be stranded on every other device.
-
-That splits the record services in two by delete ordering:
-
-- **Enqueue, then delete** — notes and journals. `deleteNoteCommand` (`main/notes/domain.ts`)
-  enqueues first precisely so the clock is still readable, so `load` still sees the row and the
-  controller guard covers them. Flipping that order would kill the guard silently.
-- **Delete, then enqueue** — inbox. `handleDeletePermanent` (`main/inbox/crud.ts`) snapshots the row,
-  deletes it, and only then enqueues, so `load` returns `undefined` on that path every time. The
-  controller guard can never fire there, so `inbox-sync.ts` guards on the snapshot it is handed —
-  the last thing that still knows the flag.
-
-A service in the second shape has to carry its own guard. An unparseable snapshot falls through to
-the normal tombstone rather than dropping the delete, so payloads written by older builds keep
-working.
+`outbox::enqueue` (`sync/outbox.rs`) is the one place the rule lives. Every writer reaches the
+outbox through it, record rows (deletes included) and body updates alike, so a writer cannot forget
+the rule. It returns `None` for a local-only note's change and queues nothing. The note's own
+`sync_items` row is still written, so local state is complete and only the push is withheld. The
+flag lives in `domain/note_files.rs`. Clearing it queues the whole note.
 
 ## Missing Parents
 
-An FK-bound child whose parent has not arrived yet must throw `MissingSyncParentError` from inside
-the transaction, naming the parent type and id:
+Three record types name a parent: a task its project, an external calendar event its source, and
+an agent message its conversation. The core stores the child as it arrives, with no foreign key
+between record rows, so a child that lands before its parent applies normally and nothing loops.
 
-```ts
-if (!parent) throw new MissingSyncParentError('task', taskId, 'project', projectId)
-```
+`sync/hardening/orphans.rs` repairs what is left at the end of a pull run that reached the head of
+the feed and applied something:
 
-`pull-coordinator` routes only that typed error into `orphanedItems`, where `repairOrphans` re-fetches
-the parent by id and either replays the child or tombstones it. Let SQLite raise its anonymous
-`FOREIGN KEY constraint failed` instead and the coordinator logs "deferred retry failed — item
-skipped until next remote update" and drops the item. For an unchanged upstream record — a Google
-calendar event nobody has edited — there is no next remote update, so it never appears on that device
-at all while the UI keeps reporting the source as connected.
+- **A parent this device never held is fetched by id**, once per parent per pull loop. A parent the
+  server does not serve stays absent, and its children stay.
+- **A task or external event whose parent is a tombstone here is tombstoned**, and the delete is
+  pushed. The children are fetched again first, so a move a peer pushed with the parent's delete
+  lands before the check. A child with a local change queued is left to that change.
+- **A message of a deleted conversation is kept.** No conversation delete cascades to its messages.
 
-`sortByApplyOrder` ranks parents ahead of children, but only within a page, so cross-page ordering is
-unprotected and the guard is what makes it safe. `task-handler.ts`, `calendar-external-event-handler.ts`
-and `agent-message-handler.ts` implement it. Never substitute a placeholder id to get past the
-constraint: an invented `'unknown-source'` can only ever FK-fail, and it makes the failure
-unclassifiable as well as fatal.
+Only a tombstone counts as gone. A parent the server merely did not return keeps its children,
+because absence carries no clock (chapter 05 §5.12.3). On the push side, `sync/outbox/claim.rs`
+sends a parent's delete only while no row of the child type is queued, so a move in backoff is never
+overtaken by the delete it came with.
 
-The index DB enforces foreign keys too. The app never sets the pragma there, and better-sqlite3
-builds with `SQLITE_DEFAULT_FOREIGN_KEYS=1`. `note_tags` and `note_properties` reference
-`note_cache`. A note whose file is missing at its recorded path has a `note_metadata` row but no
-`note_cache` row, because the startup reconcile drops the index row of a missing file. A remote update
-to that note therefore writes no tag or property rows. The rest of the update (title, path, clock)
-applies, and the next index of the file rebuilds the index rows.
+## Row and Push Obligation in One Transaction
 
-## Adding a New Sync Type
+The outbox is the one table whose loss loses a user's work. `outbox::enqueue` refuses to run in
+autocommit mode, so an outbox row written outside its source row's transaction is a runtime error.
+`outbox::commit` opens the transaction, writes the source row, then the outbox row, and returns a
+`Durable` acknowledgement only after the commit. A crash therefore leaves either both rows or
+neither, and no sweep is needed to find clocked rows with no queue row.
 
-1. Define a Zod schema in `packages/contracts/<domain>-api.ts`.
-2. Add tables / columns in `packages/db-schema` and write a hand-written migration.
-3. Add the type to every list in `packages/contracts/src/sync-api.ts`: `SYNC_ITEM_TYPES`,
-   `RECORD_SYNC_ITEM_TYPES`, `RECORD_CLOCK_REQUIRED_ITEM_TYPES`, and `ENCRYPTABLE_ITEM_TYPES`. Never
-   add to `LEGACY_RECORD_SYNC_ITEM_TYPES` — it is frozen at the pre-negotiation client's vocabulary.
-4. Implement a handler (the pull side) in
-   `packages/sync-client/src/item-handlers/<domain>-handler.ts` when it only needs the data DB, or
-   `apps/desktop/src/main/sync/item-handlers/<domain>-handler.ts` when it still needs desktop-only
-   code.
-5. Register it in the desktop registry `index.ts`.
-6. Implement a push service (the local side) in `packages/sync-client/src/<domain>-sync.ts`
-   (platform-free is the default for record types), then register it in **both**
-   `local-mutations.ts` and the adapter registry in `runtime.ts`.
-7. Add a server-side validator in `apps/sync-server` if the new type has unusual constraints.
-8. Add tests under the handler file (every existing handler has one).
-9. Add a minimal payload for the type to `FIXTURE_OVERRIDES` in `item-handlers/registry.test.ts` if
-   `{}` does not parse against its schema, and seed any FK parent the fixture needs. The registry
-   test fails on an unregistered type and on an applied write that does not emit, so it is the one
-   place a half-wired type shows up as a failure rather than as silence.
-10. Give the type an entry in `DIRTY_RECOVERY` (`main/sync/dirty-recovery.ts`): a sweep, or an
-    exemption with a one-line reason. The table is keyed by `RecordSyncItemType`, so the build fails
-    until you do, and `dirty-recovery.test.ts` checks it against `RECORD_SYNC_ITEM_TYPES`.
+A record enqueue supersedes every earlier non-CRDT row for the same `(item_type, item_id)`, because
+the push rebuilds the whole item from the live row. A CRDT row never coalesces: the Yjs update bytes
+are the change, and the server acknowledges each one against the sequence it assigned.
+`apply_local_edit_in` (`storage/repositories/sync_items.rs`) refuses autocommit for the same reason.
 
-Steps 5 and 6 are three separate registrations and each fails silently on its own:
-`enqueueLocalSync*` typechecks and no-ops when no push service is registered, so the entity never
-leaves the device. Cover the seam with a test that runs a local mutation through to a peer's apply,
-not just per-side unit tests.
+## Atomicity
 
-### Initial seeding
+`apply_page_into` applies a page's items and the pull loop (`sync/pull.rs`) advances the one record
+cursor only after they are applied (§5.11). A delete runs in one transaction, and every merge branch
+writes its row and its re-queue together.
 
-Rows written without a vector clock — anything a seed script or an older build inserted — are picked
-up by each handler's `seedUnclocked`, driven by `runInitialSeed` on every full sync. That seed reads
-the **complete** handler registry (`getAllRemoteSyncAdapters()`), deliberately not the runtime
-adapter registry: every other consumer falls back with
-`adapters?.getRemote(type) ?? getRemoteSyncAdapter(type)`, but `getAllRemote()` has no fallback, so a
-type missing from the runtime list would silently never seed and strand its clock-less rows on that
-device forever.
+Atomicity stops at the data DB. Vault files, attachment downloads and renderer events follow the
+page after it commits.
 
-`agent_conversation` and `agent_message` are the intentional exception — their `seedUnclocked`
-returns `0` because agent data syncs through the entitlement-gated backfill in `main/agent/sync/`.
+## After the Commit
 
-The seed is a safety net, not a licence to write clock-less rows. A type in
-`RECORD_CLOCK_REQUIRED_ITEM_TYPES` is rejected by `RecordPushItemSchema` when its push item carries
-no clock, and `RecordPushRequestSchema` validates the whole `items` array — so **one** clock-less row
-fails the entire batch with a request-level `VALIDATION_ERROR`, not a per-item rejection. Every push
-then fails and nothing drains until the row is repaired. Any write path that inserts such a row and
-enqueues it must stamp `increment({}, deviceId)` itself; the Google Calendar import
-(`calendar/google/sync-service.ts`) does this for events it has never seen before, and
-`calendarExternalEventHandler.buildPushPayload` stamps and persists a first clock for rows already
-queued by older builds, so a stuck queue drains on the next push instead of waiting for the next full
-sync. Stamping without persisting is not enough: the next local edit would tick from `{}` to the same
-clock the server already acked, and the update would be dropped as a replay.
-
-A handler's `buildPushPayload` repair only reaches a create or update whose local row still exists.
-Three cases skip it and fall back to the **frozen** queue payload: a `delete`, a row the handler can
-no longer read, and a handler that throws. A frozen payload written by a build that predates the
-stamping rule carries no clock, and one such row fails every batch forever. So `PushCoordinator`
-makes a last-resort check on the way out: for a type in `RECORD_CLOCK_REQUIRED_ITEM_TYPES`, a payload
-that parses to an object with no `clock` object leaves with `{ [deviceId]: 1 }` stamped on it. A
-payload that already has a clock — handler-built or frozen — is untouched, and an unparseable payload
-is sent as-is. This stamp is **not** persisted, because the cases that reach it have no local row to
-persist to; it matches the `{ id, clock: increment({}, deviceId) }` fallback `buildDeletePayload`
-already uses. It is a queue-unblocking backstop, not a substitute for stamping at write time.
-
-### Sync intents: row and push obligation in one transaction
-
-Tasks and projects written through the tasks domain do not enqueue from the publisher. Each command
-runs its synchronous write phase inside a unit of work (`main/tasks/domain.ts`), which commits the
-rows and one `sync_intents` row per owed mutation in a single SQLite transaction
-(`commitLocalChange`, `main/sync/sync-intents.ts`). The event-to-intent mapping lives only in
-`main/tasks/sync-intents.ts`. Right after COMMIT, `drainSyncIntents` hands each intent to the ordinary
-local sync adapter (clock bump, `sync_queue` row, offline fallback) and deletes the intent in that same
-transaction. The publisher (IPC, activity log, projections, source-note edits) runs after both; a
-failing publisher call is logged and skipped, it neither drops the remaining events nor rejects the
-command, because the write has already committed.
-
-- A throw in the write phase rolls back the rows and the intents. A throw in the sync step never
-  undoes the edit: the intent stays pending (`attempts`, `last_error`) and later intents for the same
-  item wait behind it.
-- A delete's `sync_pending_deletes` tombstone is written in the write transaction, next to its intent,
-  so a failed sync step cannot roll back the guard that keeps a pull from re-creating the item.
-- A cascade commits its tombstones with the delete. `deleteProject` writes the project delete intent
-  and one task delete intent per cascaded task, each built from `getTask` so it carries the task's
-  real clock.
-- Pending intents are drained at runtime start (`recoverDirtyItems`, before its sweep) and at the start
-  of every pull. The dirty sweep skips every item that had an intent: a failed one still carries its
-  pre-edit clock, and a sweep push at that clock is refused by the server as a replay and stamped
-  synced.
-- A remote upsert for an item with a pending intent drains that item first (`ItemApplier`). If the
-  intent still cannot drain, the apply throws `PendingSyncIntentError`; the pull defers the item to its
-  end-of-run retry and then to the schema-invalid ledger as `pending_intent`. That entry is re-fetched
-  by id at every pull start, right after the intents drain, and merges field by field once the local
-  edit is clocked. It keeps the manifest from counting the item server-only and is not listed as
-  quarantined. The remote row never overwrites the un-clocked local edit.
-- A delete intent whose row exists locally again is stale (a downgrade round trip): it is dropped with
-  its tombstone and the row is kept.
-- Only the runtime-start replay spends an intent's attempt budget; pull-start, per-item and per-edit
-  drains retry without counting. Past five start-up attempts nothing is given up: the intent stays
-  pending, so it keeps deferring remote rows for its item and keeps the sweep off it, and each start
-  reports it as over cap. The retry always uses the intent's own fields, never an all-field bump.
-- An intent this build cannot read (unknown type or op, bad `args`) belongs to a newer build. It is
-  left pending and untouched so a re-upgrade replays it, and this build ignores it: it does not own,
-  guard or block the item. It is logged once per session.
-- A tag merge retag owes `['tags']` per task and a status change owes the project `['statuses']`, the
-  same field names `updateTask` and `updateProject` report.
-- `onItemEnqueued` (the push wake-up) is deferred one microtask and coalesced, so it fires after the
-  caller's outermost COMMIT.
-
-The task and project writers outside the tasks domain use the same path: inbox task conversion
-(`inbox/filing.ts`), the note-project-links projector and the tag merge retag
-(`commitTaskRetag`, `tags/runtime-effects.ts`). The activity log's `task_activity` rows and every other
-type still enqueue after their own commit.
-
-Project links derived while applying a synced note are the exception: `reconcileNoteLinks(..., 'remote')`
-writes the rows and normally commits no intent. The device that edited the note's frontmatter already
-pushed the project, and that payload is where iOS reads markdown-note membership. Re-pushing from every
-receiver only bumped the project clock on each device and could push a new row's `position: 0` and
-`pinned: 0` over a pin set elsewhere. When `projectHandler` inserts a project from sync,
-`linkNotesNamingProject` links the notes whose frontmatter already names it, so a note applied before
-its project does not wait for a re-pull.
-
-A derived link still pushes the project when the project's last synced `links` payload is known to
-lack that note. That happens when the note's writer could not resolve the project name (the project
-was created elsewhere while it was offline) or had no frontmatter projector. The projector keeps the
-note ids of the last payload this device applied or had acknowledged, per project, in memory. A
-project not synced since start-up counts as carrying the note, so nothing is pushed on a guess. Once a
-peer's push carries the note, receivers stop pushing.
-
-The tier-0 stat ingest (an external rename, a re-add) and the large-file tier never read frontmatter.
-They publish `note.upserted` with `properties: null`, and the links projector skips them, so those
-paths keep the note's link rows, their ids and their `pinned`/`position`.
-
-### Dirty recovery
-
-Outside the sync-intent path, a local edit writes the row, the clock and the outbox row in three
-transactions. A crash between the last two, or an `increment*ClockOffline` fallback while the
-runtime is down, leaves a clocked row with no queue row. `recoverDirtyItems` runs at every sync
-runtime start and re-enqueues those rows, driven by `DIRTY_RECOVERY`: one entry per record sync item
-type, either a sweep (select the rows with `syncedAt IS NULL` or a modification time past
-`syncedAt`, then hand each to the type's local sync service) or an exemption naming why the type has
-no usable dirty marker. Clock-less rows are left to `seedUnclocked`. A never-synced row goes out as
-a create; a modified one as a recovered update at its stored clock. Both rebind `_offline` ticks
-first through `recoverPendingChange`, so the placeholder device id never reaches the wire. A queued
-`_offline` create or update whose service queues nothing fresh at rebind (the row is gone or no
-longer syncs) is dropped and logged, so the queue drains; queued deletes are always rebound, never
-dropped. Only a `clock` or `fieldClocks` entry counts as `_offline`; a task activity row's
-`deviceId` field may read `_offline` and is pushed as is. Exempt types (settings, tag definitions
-and categories, folder configs, property definitions, the calendar types, canvases) are not on the
-sync-intent path yet and wait for its per-type rollout (#2301); agent chat has no local push path.
-
-Three `sync_run_completed` events carry the P4.2 gate signal, with numeric metrics only:
-
-- `action: 'sync_intents_replayed'`, from the runtime-start drain whenever it finds intents, and from a
-  pull-start drain only when one applied or was dropped as stale: `itemCount` attempted, `resultCount`
-  applied, `retryCount` failed and kept, `value` stale deletes dropped.
-- `action: 'sync_intents_over_cap'` (`result: 'failed'`), once per runtime start: `itemCount` intents
-  still failing after five start-up replays.
-- `action: 'dirty_recovery_residual'` per type, with `objectType` set to the sync type: `itemCount`
-  dirty rows that had neither a queue row nor a pending intent, `resultCount` rows re-enqueued.
-
-Offline edits count as residual too, so compare migrated types against the rest. The residual count
-only sees rows whose write moves the modification time; `task_tags` and `project_links` writes do not,
-which is why the three writers above now go through intents.
-
-Handlers that persist locally encrypted fields must receive the vault key from the sync engine during
-pull apply and push payload encoding. Agent conversation and message handlers use that key to decrypt
-their SQLite envelopes and re-encode sync payloads without exposing plaintext to the server.
-
-## Field-Level Merge Quick Reference
-
-For tasks and projects:
-
-```ts
-const result = mergeFields({
-  local: existing,
-  remote: incoming,
-  fields: TASK_SYNCABLE_FIELDS,
-  localFieldClocks: existing.fieldClocks,
-  remoteFieldClocks: incoming.fieldClocks
-})
-
-// result.merged: T
-// result.mergedFieldClocks: FieldClocks
-// result.hadConflicts: boolean
-// result.conflictedFields: string[]
-```
-
-When a record predates Phase 8 and lacks `fieldClocks`, `initAllFieldClocks(docClock, fields)` initializes them on first merge.
-
-## Tauri app
-
-The Tauri app links the Rust core (`crates/memry-core`), which the iPhone app also runs. Both apps
-follow the same item table, chapter 06 §6.8 of `docs/protocol/`, so a record merges the same way on
-every device. The core keeps each rule in one file instead of one handler per type:
-
-| Rule                                     | Electron owner                                 | Tauri owner                                                                                            |
-| ---------------------------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| Pick the merge for an item's type        | `getHandler(type)` in `item-handlers/index.ts` | `apply_inbound` in `crates/memry-core/src/sync/apply/record.rs`, the one `match` on the type           |
-| Apply one pulled page                    | `ItemApplier` (`apply-item.ts`)                | `apply_page_into` in `crates/memry-core/src/sync/apply.rs`; deletes in `apply/tombstone.rs`            |
-| Vector-clock compare and merge           | `resolveClockConflict()`                       | `compare` and `merge` in `crates/memry-core/src/sync/clock.rs`                                         |
-| Field-level merge (tasks, projects)      | `mergeFields()` in `field-merge.ts`            | `crates/memry-core/src/sync/field_merge.rs`; versioned keys in `versioned_apply.rs`                    |
-| Keep text a pulled delete never saw      | `keepUnseenText` (`keep-unseen-text.ts`)       | `crates/memry-core/src/sync/delete_keep.rs`                                                            |
-| Drop queued edits of a deleted item      | `ItemApplier` in the delete's transaction      | `outbox::drop_upserts` (`crates/memry-core/src/sync/outbox.rs`)                                        |
-| Server answers `SYNC_DELETE_WINS`        | `engine/push-coordinator.ts`                   | `crates/memry-core/src/sync/delete_wins.rs`                                                            |
-| Platform seams (keychain, HTTP, network) | `apps/desktop/src/main/sync/adapters/`         | traits in `crates/memry-core/src/seams/`, desktop implementations in `crates/memry-desktop/src/seams/` |
-
-An Electron handler writes vault files and sends renderer events from inside its apply. The core
-does neither. After a pulled page commits, it tells each `ApplyObserver`
-(`crates/memry-core/src/sync/driver/observer.rs`) what the page changed, off the async runtime, so a
-slow file write never holds the database writer. The Tauri app registers these observers:
+The core writes no vault file and sends no renderer event from inside an apply. After a pulled page
+commits, it tells each `ApplyObserver` (`sync/driver/observer.rs`) what the page changed. Observers
+run off the async runtime, so a slow file write never holds the database writer, and a panic in one
+observer call does not stop the others. The Tauri app registers these observers:
 
 - `crates/memry-desktop/src/sync/disk.rs` schedules the vault file write-back for each changed note
   or journal day, and reconciles locks.
@@ -672,3 +255,16 @@ slow file write never holds the database writer. The Tauri app registers these o
 
 [Desktop Runtime (Tauri)](/architecture/desktop-runtime#where-sync-runs) shows where sync runs in
 the Tauri app.
+
+## Adding a New Sync Type
+
+1. Specify the payload in chapter 13 of `docs/protocol/` and give the type a row in chapter 06 §6.8.
+2. Add the type to the lists in `packages/contracts/src/sync-api.ts` and to
+   `RECORD_SYNC_ITEM_TYPES` (and `SUBSCRIBED_ITEM_TYPES` when the core subscribes to it) in
+   `protocol/types.rs`.
+3. A type that runs the document gate alone needs no apply code. Any other rule gets a
+   `merge.rs` under `domain/<type>/` and an arm in `apply_record`.
+4. Add a projector under `storage/repositories/projectors/` when the app reads the type from a
+   table.
+5. Write local changes through `outbox::commit`, so the row and its push obligation commit
+   together.
