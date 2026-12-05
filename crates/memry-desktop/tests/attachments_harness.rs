@@ -9,7 +9,7 @@
 //! | an interrupted download resumes at chunk 2 after a restart    | `DownloadResumeState`, #1829           |
 //! | a partial Electron left resumes; a stale one starts over      | `loadResumableState`                   |
 //! | a crash mid-upload restarts cleanly; the merge keeps every id | `onSaved`, `recordUploadedAttachment`  |
-//! | a file changed between the passes never leaves the device     | `upload::reframe`                      |
+//! | a file changed between the passes never leaves the device     | `upload::FileChunks::frame`            |
 //! | a tampered partial never replaces the good file               | the whole-file checksum before rename  |
 //! | two downloads to one destination land it once                 | `DownloadQueue.keyOf`                  |
 //!
@@ -22,6 +22,7 @@
 //! [`own_upload`]: a file note names its own upload, and an edit of a pulled one reaches the other
 //! device.
 //! [`on_demand`]: with auto-download off, opening a note downloads its files.
+//! [`file_note_refs`]: a file note's own uploads, among its references, never land in its folder.
 //! [`echo`]: the pull of a device's own push, and a fresh device's first sync, download no file
 //! the device holds.
 
@@ -33,6 +34,8 @@ mod device_key;
 mod echo;
 #[path = "attachments_harness/events.rs"]
 mod events;
+#[path = "attachments_harness/file_note_refs.rs"]
+mod file_note_refs;
 #[path = "attachments_harness/file_text.rs"]
 mod file_text;
 #[path = "file_text_env.rs"]

@@ -1300,7 +1300,12 @@
       "resizeHtml": "Endre størrelse på HTML-innebygging",
       "alignLeft": "Venstrejuster",
       "alignCenter": "Midtstill",
-      "alignRight": "Høyrejuster"
+      "alignRight": "Høyrejuster",
+      "uploadProgress": "Laster opp {percent} %",
+      "downloadProgress": "Laster ned {percent} %",
+      "uploadDone": "Lastet opp",
+      "downloadDone": "Lastet ned",
+      "transferFailed": "Mislyktes"
     },
     "componentsNoteContentAreaTaskBlockTaskBlockRenderer": {
       "openInTaskPanel": "Åpne i oppgavepanelet",

@@ -1300,7 +1300,12 @@
       "resizeHtml": "Redimensionează conținutul HTML încorporat",
       "alignLeft": "Aliniază la stânga",
       "alignCenter": "Aliniază la centru",
-      "alignRight": "Aliniază la dreapta"
+      "alignRight": "Aliniază la dreapta",
+      "uploadProgress": "Se încarcă {percent}%",
+      "downloadProgress": "Se descarcă {percent}%",
+      "uploadDone": "Încărcat",
+      "downloadDone": "Descărcat",
+      "transferFailed": "Eșuat"
     },
     "componentsNoteContentAreaTaskBlockTaskBlockRenderer": {
       "openInTaskPanel": "Deschide în panoul sarcinii",

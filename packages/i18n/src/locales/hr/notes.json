@@ -1300,7 +1300,12 @@
       "resizeHtml": "Promijeni veličinu ugrađenog HTML-a",
       "alignLeft": "Poravnaj lijevo",
       "alignCenter": "Poravnaj po sredini",
-      "alignRight": "Poravnaj desno"
+      "alignRight": "Poravnaj desno",
+      "uploadProgress": "Prijenos {percent} %",
+      "downloadProgress": "Preuzimanje {percent} %",
+      "uploadDone": "Preneseno",
+      "downloadDone": "Preuzeto",
+      "transferFailed": "Neuspjelo"
     },
     "componentsNoteContentAreaTaskBlockTaskBlockRenderer": {
       "openInTaskPanel": "Otvori u panelu zadatka",
