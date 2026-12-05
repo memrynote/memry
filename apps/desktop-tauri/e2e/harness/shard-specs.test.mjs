@@ -1,11 +1,16 @@
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
-import { parseShardSpec, selectShardedSpecs } from './shard-specs.ts'
+import {
+  parseShardSpec,
+  selectShardedSpecs,
+  selectShardedTwoDeviceSpecs,
+  TWO_DEVICE_SECONDS
+} from './shard-specs.ts'
 
 test('parseShardSpec accepts valid shard/total and rejects malformed or out-of-range inputs', () => {
   assert.deepEqual(parseShardSpec('1/8'), { shard: 1, total: 8 })
@@ -69,4 +74,60 @@ test('selectShardedSpecs covers all real single-device specs across 8 shards wit
     }
   }
   assert.ok(seen.size >= 100, `expected >=100 specs, got ${seen.size}`)
+})
+
+test('selectShardedSpecs covers all real single-device specs across 3 shards (windows-arm64)', () => {
+  const specsRoot = fileURLToPath(new URL('../specs', import.meta.url))
+  const all = selectShardedSpecs(specsRoot, '1/1')
+  const shards = [1, 2, 3].map((i) => selectShardedSpecs(specsRoot, `${i}/3`))
+  for (const chunk of shards) assert.ok(chunk.length > 0)
+  assert.deepEqual(shards.flat().toSorted(), all.toSorted())
+  assert.equal(new Set(shards.flat()).size, all.length)
+})
+
+test('selectShardedTwoDeviceSpecs splits only two-device specs, weighted by recorded seconds', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'memry-shard-two-device-'))
+  try {
+    const write = (rel, count) => {
+      const full = join(dir, rel)
+      mkdirSync(dirname(full), { recursive: true })
+      writeFileSync(
+        full,
+        Array.from({ length: count }, (_, i) => `test('t${i}', () => {})`).join('\n')
+      )
+    }
+    // One test but 676 recorded seconds: outweighs both unrecorded files (6 and 5 tests at 30 s).
+    write('two-device/body-crdt-single-writer-edit.e2e.ts', 1)
+    write('two-device/new-a.e2e.ts', 6)
+    write('two-device/new-b.e2e.ts', 5)
+    write('shell/startup.e2e.ts', 9)
+
+    assert.deepEqual(selectShardedTwoDeviceSpecs(dir, '1/2'), [
+      './specs/two-device/body-crdt-single-writer-edit.e2e.ts'
+    ])
+    assert.deepEqual(selectShardedTwoDeviceSpecs(dir, '2/2'), [
+      './specs/two-device/new-a.e2e.ts',
+      './specs/two-device/new-b.e2e.ts'
+    ])
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('selectShardedTwoDeviceSpecs puts every real two-device spec in exactly one of 2 shards', () => {
+  const specsRoot = fileURLToPath(new URL('../specs', import.meta.url))
+  const all = selectShardedTwoDeviceSpecs(specsRoot, '1/1')
+  assert.ok(all.length >= 20, `expected >=20 two-device specs, got ${all.length}`)
+  assert.ok(all.every((spec) => spec.startsWith('./specs/two-device/')))
+  const shards = [1, 2].map((i) => selectShardedTwoDeviceSpecs(specsRoot, `${i}/2`))
+  for (const chunk of shards) assert.ok(chunk.length > 0)
+  assert.deepEqual(shards.flat().toSorted(), all.toSorted())
+  assert.equal(new Set(shards.flat()).size, all.length)
+})
+
+test('every TWO_DEVICE_SECONDS entry names an existing spec, so a rename re-records it', () => {
+  const specsRoot = fileURLToPath(new URL('../specs', import.meta.url))
+  for (const relPath of Object.keys(TWO_DEVICE_SECONDS)) {
+    assert.ok(existsSync(join(specsRoot, relPath.slice('./specs/'.length))), relPath)
+  }
 })

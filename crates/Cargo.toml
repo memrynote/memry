@@ -116,6 +116,22 @@ opt-level = 3
 [profile.dev.package.moxcms]
 opt-level = 3
 
+# The markdown converter's regexes: unoptimised, regex-automata's lazy DFA was almost all of the CPU
+# of markdown_depth::deep_spaced_quotes_and_lists_fail_closed, the slowest Rust test (187-339 s on
+# ubuntu-22.04; 167 s -> 56 s on an M-series Mac with these). Match results do not depend on the
+# optimisation level. memry-core stays unoptimised, so the depth tests still run its debug-build
+# frames on a 2 MiB stack.
+[profile.dev.package.regex]
+opt-level = 3
+[profile.dev.package.regex-automata]
+opt-level = 3
+[profile.dev.package.regex-syntax]
+opt-level = 3
+[profile.dev.package.aho-corasick]
+opt-level = 3
+[profile.dev.package.memchr]
+opt-level = 3
+
 # WebView2 runs every init script in every frame, so an HTML embed got Tauri's IPC globals on
 # Windows (#4150). This fork is wry 0.57.1 plus one commit that starts each main-frame-only script
 # with a check that stops it outside the main frame.
