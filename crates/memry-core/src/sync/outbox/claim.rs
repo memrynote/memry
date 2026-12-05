@@ -2,8 +2,27 @@
 
 use rusqlite::{Connection, params};
 
-use super::{OP_CRDT_UPDATE, OP_DELETE, OutboxRow, failed};
+use super::{MAX_CRDT_UPDATES_PER_BATCH, OP_CRDT_UPDATE, OP_DELETE, OutboxRow, failed};
 use crate::api::errors::StorageError;
+
+/// How many of one document's rows a CRDT batch claims. The default is one
+/// request's worth of unmerged rows; a merging flush claims more
+/// (`sync/push/flush.rs`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CrdtCaps {
+    pub rows: usize,
+    /// Raw update bytes per batch, always at least one row; `None` is no cap.
+    pub raw_bytes: Option<usize>,
+}
+
+impl Default for CrdtCaps {
+    fn default() -> Self {
+        Self {
+            rows: MAX_CRDT_UPDATES_PER_BATCH,
+            raw_bytes: None,
+        }
+    }
+}
 
 /// Reads the claimable rows in send order: **CRDT rows first, grouped by
 /// document, then record rows** (§A.2).
@@ -95,6 +114,24 @@ pub fn crdt_docs(conn: &Connection) -> Result<Vec<String>, StorageError> {
         .map_err(failed)?;
     let docs = statement
         .query_map([OP_CRDT_UPDATE], |row| row.get(0))
+        .map_err(failed)?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(failed)?;
+    Ok(docs)
+}
+
+/// Every document with a CRDT row queued and no delete row queued: those a
+/// flush may hold back without its delete overtaking its body (§A.2).
+pub fn crdt_docs_without_delete(conn: &Connection) -> Result<Vec<String>, StorageError> {
+    let mut statement = conn
+        .prepare(
+            "SELECT DISTINCT item_id FROM outbox body
+              WHERE op = ?1 AND NOT EXISTS (
+                    SELECT 1 FROM outbox gone WHERE gone.op = ?2 AND gone.item_id = body.item_id)",
+        )
+        .map_err(failed)?;
+    let docs = statement
+        .query_map(params![OP_CRDT_UPDATE, OP_DELETE], |row| row.get(0))
         .map_err(failed)?
         .collect::<Result<Vec<_>, _>>()
         .map_err(failed)?;

@@ -25,6 +25,7 @@ use super::backend::SyncBackend;
 use super::events::OnSyncEvent;
 use super::frames::FrameSink;
 use super::gate::{self, GateDecision, SyncStartGate};
+use super::note_body_flush::{Ask, NoteBodyFlush};
 use super::result::{SyncNowBlockedReason as Blocked, TriggerSyncResult};
 use super::run_loop::Loop;
 use super::signals::{AuthSignal, AuthSignals, Signals};
@@ -62,6 +63,8 @@ pub const STOP_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
 pub(super) enum Command {
     Trigger(Trigger),
     RequestPush,
+    /// A note body's flush came due ([`NoteBodyFlush`]): its rows alone, at once.
+    PushBodies,
     SyncNow(oneshot::Sender<TriggerSyncResult>),
     SetPaused(bool, oneshot::Sender<Result<bool, StorageError>>),
     Reachable(Reachable),
@@ -92,6 +95,8 @@ pub struct SyncSupervisor {
     bootstrap: Arc<BootstrapMetrics>,
     /// Fired before a stop waits: the socket and the pass end even while the loop is stuck.
     stopping: Arc<watch::Sender<bool>>,
+    /// When an edited note's body flushes ([`Self::with_body_flush`]).
+    body_flush: Option<Arc<NoteBodyFlush>>,
 }
 
 impl SyncSupervisor {
@@ -139,6 +144,32 @@ impl SyncSupervisor {
             db,
             bootstrap,
             stopping,
+            body_flush: None,
+        }
+    }
+
+    /// Paces each edited note's body flush through `flush`, which the vault's driver asks too
+    /// (`VaultSyncBackend::with_body_flush`): a flush is a body push with no pull, and one that
+    /// owes a snapshot is this supervisor's push request.
+    pub fn with_body_flush(mut self, flush: Arc<NoteBodyFlush>) -> Self {
+        let commands = self.commands.downgrade();
+        flush.bind(move |ask| {
+            if let Some(commands) = commands.upgrade() {
+                let _ = commands.send(match ask {
+                    Ask::Bodies => Command::PushBodies,
+                    Ask::Pass => Command::RequestPush,
+                });
+            }
+        });
+        self.body_flush = Some(flush);
+        self
+    }
+
+    /// A local edit queued `note_id`'s body: it flushes at once, or when its interval ends.
+    pub fn body_edited(&self, note_id: &str) {
+        match &self.body_flush {
+            Some(flush) => flush.edited(note_id),
+            None => self.request_push(),
         }
     }
 

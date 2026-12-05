@@ -304,6 +304,8 @@ impl Loop {
                     self.push_at = Some(window.map_or(now, |end| end.max(now)));
                 }
             }
+            // Electron's note-body flush posts at once, with no pull (`note-body-outbox.ts:255`).
+            Command::PushBodies => self.request(Trigger::BodyPush),
             Command::SyncNow(reply) => self.sync_now(reply).await,
             Command::SetPaused(paused, reply) => self.pause_command(paused, reply).await,
             Command::Reachable(reachable) => {
@@ -412,7 +414,7 @@ impl Loop {
         // backoff ends would otherwise run beside the end's own pass.
         let automatic = matches!(
             trigger,
-            Trigger::Push | Trigger::Tick | Trigger::Hint { .. }
+            Trigger::Push | Trigger::BodyPush | Trigger::Tick | Trigger::Hint { .. }
         );
         if automatic
             && self
