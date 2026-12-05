@@ -15,6 +15,7 @@ mod macos;
 #[cfg(target_os = "macos")]
 pub use macos::install;
 
+use memry_desktop::launch_timeline::RevealReason;
 use memry_desktop::shell::load_failure::LoadFailure;
 #[cfg(not(target_os = "macos"))]
 use tauri::WebviewWindow;
@@ -32,7 +33,7 @@ fn load_failed(app: &AppHandle<Wry>, failure: &LoadFailure) {
     if let Some(service) = telemetry(app) {
         service.track_main_error("main_window", "did_fail_load", &failure.telemetry());
     }
-    super::reveal::show(app, "did-fail-load");
+    super::reveal::show(app, RevealReason::DidFailLoad);
 }
 
 #[cfg(windows)]

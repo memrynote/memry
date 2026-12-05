@@ -66,6 +66,8 @@ pub enum RevealReason {
     ReadyToShow,
     /// The 10 s timer revealed a window that never painted.
     FallbackTimeout,
+    /// The page failed to load (Electron's `did-fail-load`, `apps/desktop/src/main/index.ts:951`).
+    DidFailLoad,
 }
 
 impl RevealReason {
@@ -73,6 +75,7 @@ impl RevealReason {
         match self {
             Self::ReadyToShow => "ready-to-show",
             Self::FallbackTimeout => "fallback-timeout",
+            Self::DidFailLoad => "did-fail-load",
         }
     }
 }
@@ -291,6 +294,16 @@ mod tests {
         assert!(report.slow);
         assert!(report.block.contains("  reason: 'fallback-timeout',\n"));
         assert!(report.block.contains("  fallback: true,\n"));
+    }
+
+    #[test]
+    fn a_failed_load_reveal_is_named_and_not_a_fallback() {
+        let timeline = timeline_at(0);
+        timeline.mark(LaunchPhase::WindowShown);
+        let report = timeline.render(RevealReason::DidFailLoad).expect("block");
+        assert!(!report.slow);
+        assert!(report.block.contains("  reason: 'did-fail-load',\n"));
+        assert!(report.block.contains("  fallback: false,\n"));
     }
 
     #[test]

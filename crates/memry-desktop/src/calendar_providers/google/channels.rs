@@ -32,6 +32,7 @@ use crate::calendar_providers::google_sync::GoogleSync;
 use crate::config::{MemryEnv, RuntimeConfig};
 use crate::launch_env::LaunchEnv;
 use crate::session::OpenVault;
+use crate::settings::read_local;
 
 /// `WEBHOOK_PATH`.
 pub const WEBHOOK_PATH: &str = "/webhooks/google-calendar";
@@ -449,7 +450,7 @@ async fn unsupported(
     accounts: &GoogleAccounts,
 ) -> Result<Vec<String>, GoogleAccountError> {
     let settings = open.vault.app_settings(accounts.store())?;
-    let value = blocking(move || settings.get_local(PUSH_UNSUPPORTED_KEY)).await??;
+    let value = blocking(move || read_local(&settings, PUSH_UNSUPPORTED_KEY)).await??;
     Ok(match value {
         Some(Value::Array(ids)) => ids
             .into_iter()

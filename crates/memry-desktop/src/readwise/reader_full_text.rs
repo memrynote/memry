@@ -189,7 +189,7 @@ fn images_in(doc: &Document, body: NodeId) -> Vec<(NodeId, Option<NodeId>)> {
 fn own_source(doc: &Document, img: NodeId, base: Option<&str>) -> Option<String> {
     let attr = |name: &str| doc.get_attribute(img, name).map(|v| v.into_owned());
     let mut own = std::iter::once(attr("src"))
-        .chain(LAZY_SRC_ATTRIBUTES.iter().map(|name| attr(*name)))
+        .chain(LAZY_SRC_ATTRIBUTES.iter().map(|name| attr(name)))
         .chain(std::iter::once_with(|| {
             let srcset = attr("srcset").or_else(|| attr("data-srcset"));
             largest_srcset_url(&srcset.unwrap_or_default())

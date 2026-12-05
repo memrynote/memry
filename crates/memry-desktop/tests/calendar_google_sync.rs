@@ -1063,7 +1063,7 @@ mod push_channels {
 
     fn unsupported(open: &OpenVault) -> Option<Value> {
         let settings = open.vault.app_settings(with_device_key()).unwrap();
-        settings.get_local(PUSH_UNSUPPORTED_KEY).unwrap()
+        settings.get_local(PUSH_UNSUPPORTED_KEY).unwrap().value
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
