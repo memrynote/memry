@@ -34,7 +34,8 @@ const reviewUiMocks = vi.hoisted(() => ({
   notesService: {
     uploadAttachment: vi.fn()
   },
-  searchQuery: vi.fn()
+  searchQuery: vi.fn(),
+  calendarListEvents: vi.fn()
 }))
 
 vi.mock('@/services/notes-service', () => ({
@@ -43,7 +44,14 @@ vi.mock('@/services/notes-service', () => ({
 
 vi.mock('../../../../../generated/bindings', async (importOriginal) => {
   const actual = await importOriginal<typeof Bindings>()
-  return { ...actual, commands: { ...actual.commands, searchQuery: reviewUiMocks.searchQuery } }
+  return {
+    ...actual,
+    commands: {
+      ...actual.commands,
+      searchQuery: reviewUiMocks.searchQuery,
+      calendarListEvents: reviewUiMocks.calendarListEvents
+    }
+  }
 })
 
 beforeEach(() => {
@@ -308,12 +316,7 @@ describe('review UI', () => {
       queryTimeMs: 0
     })
     reviewUiMocks.searchQuery.mockImplementation(searchQuery)
-    Object.assign(window.api, {
-      calendar: {
-        ...(window.api as unknown as { calendar?: Record<string, unknown> }).calendar,
-        listEvents: vi.fn().mockResolvedValue({ events: [] })
-      }
-    })
+    reviewUiMocks.calendarListEvents.mockResolvedValue({ events: [] })
 
     const review = createReview({ activeDraft: { text: 'draft target' } })
     render(<ReviewRail review={review} />)

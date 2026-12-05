@@ -2,10 +2,22 @@ import { renderHook, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { AgentMcpDesktopApiChannel } from '@memry/contracts/agent-mcp-channels'
 
+import type * as Bindings from '../../../generated/bindings'
+
 const mocks = vi.hoisted(() => ({
   logError: vi.fn(),
-  logWarn: vi.fn()
+  logWarn: vi.fn(),
+  calendarListEvents: vi.fn()
 }))
+
+// `calendar.listEvents` is served by its Rust command: a Tauri release build has no shim for it.
+vi.mock('../../../generated/bindings', async (importOriginal) => {
+  const actual = await importOriginal<typeof Bindings>()
+  return {
+    ...actual,
+    commands: { ...actual.commands, calendarListEvents: mocks.calendarListEvents }
+  }
+})
 
 vi.mock('@/lib/logger', () => ({
   createLogger: () => ({
@@ -25,7 +37,7 @@ describe('useAgentMcpDesktopApiResponder', () => {
   let templatesCreate: ReturnType<typeof vi.fn>
   let calendarGetProviderStatus: ReturnType<typeof vi.fn>
   let calendarGetRange: ReturnType<typeof vi.fn>
-  let calendarListEvents: ReturnType<typeof vi.fn>
+  const calendarListEvents = mocks.calendarListEvents
   let getCalendarGoogleSettings: ReturnType<typeof vi.fn>
   let getCalendarProviderSettings: ReturnType<typeof vi.fn>
   let calendarListProviders: ReturnType<typeof vi.fn>
@@ -42,7 +54,8 @@ describe('useAgentMcpDesktopApiResponder', () => {
     })
     calendarGetProviderStatus = vi.fn().mockResolvedValue({ connected: true })
     calendarGetRange = vi.fn().mockResolvedValue({ items: [] })
-    calendarListEvents = vi.fn().mockResolvedValue({ events: [] })
+    calendarListEvents.mockReset()
+    calendarListEvents.mockResolvedValue({ events: [] })
     // null = the user has not answered the agent-access prompt yet. Until they
     // grant it, Google-synced events stay out of every agent read.
     getCalendarGoogleSettings = vi.fn().mockResolvedValue({ agentReadEventsConsent: null })
@@ -75,7 +88,6 @@ describe('useAgentMcpDesktopApiResponder', () => {
       calendar: {
         getProviderStatus: calendarGetProviderStatus,
         getRange: calendarGetRange,
-        listEvents: calendarListEvents,
         listProviders: calendarListProviders
       },
       settings: {
@@ -301,6 +313,25 @@ describe('useAgentMcpDesktopApiResponder', () => {
     })
 
     expect(calendarListEvents).toHaveBeenCalledWith({})
+  })
+
+  it('answers calendar event lists from the command', async () => {
+    const events = [{ id: 'event-1', title: 'Standup', startAt: '2026-05-14T09:00:00.000Z' }]
+    calendarListEvents.mockResolvedValue({ events })
+    renderHook(() => useAgentMcpDesktopApiResponder())
+    await waitFor(() => expect(window.api.onMainInvoke).toHaveBeenCalled())
+
+    await onMainInvokeCallback?.({
+      requestId: 'request-calendar-list',
+      channel: AgentMcpDesktopApiChannel,
+      payload: { operation: 'calendar.listEvents', args: [] }
+    })
+
+    expect(calendarListEvents).toHaveBeenCalledWith({})
+    expect(respondToMainInvoke).toHaveBeenCalledWith('request-calendar-list', {
+      ok: true,
+      data: { events }
+    })
   })
 
   it('preserves calendar event list filters', async () => {

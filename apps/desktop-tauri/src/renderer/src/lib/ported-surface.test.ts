@@ -28,7 +28,6 @@ const KNOWN_UNPORTED: Record<string, Record<string, string>> = {
   'agent-chat/composer.tsx': {
     'window.api.agent.listBackendModels': 'no PR (#3545)'
   },
-  'agent-chat/ref-picker.tsx': { 'window.api.calendar.listEvents': '#6307' },
   'agent-mcp/canvas-write-handler.ts': {
     'window.api.onMainInvoke': 'lane MCP-RB',
     'window.api.respondToMainInvoke': 'lane MCP-RB'

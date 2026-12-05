@@ -1250,6 +1250,11 @@ export const commands = {
 	calendarGetExternalEvent: (input: CalendarExternalEventInput) => __TAURI_INVOKE<CalendarExternalEventDetailsView>("calendar_get_external_event", { input }),
 	/**  `calendar:get-range`. */
 	calendarGetRange: (input: CalendarRangeInput) => __TAURI_INVOKE<CalendarRangeView>("calendar_get_range", { input }),
+	/**
+	 *  `calendar:list-events`: every event as a full record, by start; archived ones only when
+	 *  asked.
+	 */
+	calendarListEvents: (input: CalendarListEventsInput | null) => __TAURI_INVOKE<CalendarEventListView>("calendar_list_events", { input }),
 	/**  `calendar:list-linked-notes`. */
 	calendarListLinkedNotes: (input: CalendarLinkedNotesInput) => __TAURI_INVOKE<CalendarLinkedNotesView>("calendar_list_linked_notes", { input }),
 	/**
@@ -2529,6 +2534,11 @@ export type CalendarEditabilityView = {
 /**  `CalendarEventColor` (`calendar-colors.ts` `CALENDAR_EVENT_COLORS`). */
 export type CalendarEventColor = "tomato" | "flamingo" | "tangerine" | "banana" | "sage" | "basil" | "peacock" | "blueberry" | "lavender" | "grape" | "graphite";
 
+/**  `CalendarEventListResponse`. */
+export type CalendarEventListView = {
+	events: CalendarEventView[],
+};
+
 /**  `CalendarEventMutationResponse`. */
 export type CalendarEventMutationView = {
 	success: boolean,
@@ -2555,8 +2565,9 @@ export type CalendarEventSearchView = {
 };
 
 /**
- *  `CalendarEventRecord`. The core keeps no recurrence exceptions, parent event, original
- *  start, archive or sync time on an event, so those are always `null`.
+ *  `CalendarEventRecord`. A single event's read carries no recurrence exceptions, parent event,
+ *  original start, archive or sync time, so those are `null`; the list fills them
+ *  ([`ListedEvent`]).
  */
 export type CalendarEventView = {
 	id: string,
@@ -2651,6 +2662,11 @@ export type CalendarLinkedNotesView = {
 
 /**  `ListLinkedNotesSchema.sourceType`. */
 export type CalendarLinkedSourceType = "event" | "external_event";
+
+/**  `ListCalendarEventsSchema`. */
+export type CalendarListEventsInput = {
+	includeArchived?: boolean | null,
+};
 
 /**  `ListCalendarSourcesSchema`. */
 export type CalendarListSourcesInput = {

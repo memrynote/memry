@@ -120,6 +120,12 @@ impl VaultCalendar {
         })
     }
 
+    /// `LIST_EVENTS`: every event by start, archived ones only when asked ([`reads::events`]).
+    pub fn events(&self, include_archived: bool) -> Result<Vec<reads::ListedEvent>, StorageError> {
+        self.db
+            .read_blocking(move |conn| reads::events(conn, include_archived))
+    }
+
     /// `readDefaultWriteTarget`: the provider and remote calendar tasks, reminders, snoozes and
     /// untargeted events go to ([`providers::default_target`]).
     pub fn default_target(&self) -> Result<Option<(String, String)>, StorageError> {

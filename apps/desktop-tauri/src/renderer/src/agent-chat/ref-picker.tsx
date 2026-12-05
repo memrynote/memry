@@ -9,6 +9,7 @@ import { useT } from '@memry/i18n/renderer'
 import { MentionIcon, type MentionAttachment, type MentionIconSpec } from './mention-icons'
 import { useDebouncedValue } from '@/hooks/use-task-filters'
 import { cn } from '@/lib/utils'
+import { calendarService } from '@/services/calendar-service'
 import { searchService } from '@/services/search-service'
 
 interface RefPickerProps {
@@ -107,7 +108,7 @@ async function loadSearchResults(text: string): Promise<RefPickerResult[]> {
 
 async function loadCalendarResults(text: string): Promise<RefPickerResult[]> {
   try {
-    const response = await window.api.calendar.listEvents({ includeArchived: false })
+    const response = await calendarService.listEvents({ includeArchived: false })
     return response.events
       .filter((event) => matchesCalendarEvent(event, text))
       .map((event) => ({

@@ -36,6 +36,7 @@ macro_rules! calendar {
             crate::commands::calendar::calendar_get_event::<Wry>,
             crate::commands::calendar::calendar_get_external_event::<Wry>,
             crate::commands::calendar::calendar_get_range::<Wry>,
+            crate::commands::calendar::calendar_list_events::<Wry>,
             crate::commands::calendar::calendar_list_linked_notes::<Wry>,
             crate::commands::calendar::calendar_list_sources::<Wry>,
             crate::commands::calendar::calendar_promote_external_event::<Wry>,
