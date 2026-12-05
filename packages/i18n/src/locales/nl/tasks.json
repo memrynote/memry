@@ -740,11 +740,18 @@
       "exampleBuyMilkTomorrowHighPersonal": "Voorbeeld: “Melk kopen !tomorrow !!high #personal”"
     },
     "componentsTasksQuickAddQuickOptionsBar": {
-      "quickOptions": "Snelle opties:"
+      "quickOptions": "Snelle opties:",
+      "insertOption": "{option} invoegen: {description}",
+      "dueToday": "Deadline vandaag",
+      "dueTomorrow": "Deadline morgen",
+      "highPriority": "Hoge prioriteit",
+      "lowPriority": "Lage prioriteit",
+      "setProject": "Project instellen"
     },
     "componentsTasksRepeatIndicator": {
       "of": "van ",
-      "completed": "voltooid"
+      "completed": "voltooid",
+      "ariaLabel": "Herhalend: {rule}"
     },
     "componentsTasksRepeatPicker": {
       "selectRepeatFrequency": "Herhaalfrequentie selecteren",
@@ -835,6 +842,14 @@
       "noUpcomingTasks": "Geen komende taken",
       "tasksDueInTheNext7DaysWillAppearHerePlanYourWeekByAdding": "Taken die in de komende 7 dagen vervallen, verschijnen hier. Plan je week door een paar taken toe te voegen.",
       "addTask2": "Taak toevoegen"
+    },
+    "componentsTasksTaskRow": {
+      "ariaLabel": "Taak: {title}",
+      "ariaLabelCompleted": "Taak: {title}, voltooid",
+      "selectTask": "{title} selecteren"
+    },
+    "componentsTasksSectionDivider": {
+      "addTaskTo": "Taak toevoegen aan {section}"
     }
   },
   "phaseI": {

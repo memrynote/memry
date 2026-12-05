@@ -859,6 +859,13 @@ jobs:
           path: ${{ steps.metadata.outputs.metadata_dir }}
           if-no-files-found: error
 
+      # Step 41 (#3558): macOS and Windows installers at most 100 MiB, Linux at most 150 MiB
+      # (Kaan, 5 Dec). After the uploads, so an oversized installer stays downloadable for
+      # inspection; the run still fails and `pnpm release` stops on it. The Windows Setups are
+      # packed on the Mac, so `pnpm release` checks the release set.
+      - name: Check installer sizes
+        run: node scripts/perf/check-installer-size.mjs "$RUNNER_TEMP/release-assets" --version "$APP_VERSION" --set ci
+
       - name: Report staged build
         env:
           DRAFT_TAG: ${{ needs.setup-release.outputs.draft_tag }}

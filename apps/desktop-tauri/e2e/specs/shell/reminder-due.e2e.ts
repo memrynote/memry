@@ -10,6 +10,7 @@
 // reminder detail; the reminder row stays fired. The spec reads the item back over `inbox_get`.
 import { navigateTo, waitForAppReady } from '../../harness/app-helpers'
 import { appReady } from '../../harness/app-ready'
+import { INBOX_PANEL, openInboxItem } from '../../harness/inbox'
 import { createNote } from '../../harness/notes'
 import type { Page } from '../../harness/pw-compat/page'
 import { restart } from '../../harness/tauri-lifecycle'
@@ -60,8 +61,7 @@ const row = (page: Page, itemId: string) =>
 const panelSection = (page: Page, name: 'Upcoming' | 'Past') =>
   page.locator('section').filter({ hasText: new RegExp(`^${name}`) })
 
-const openDetail = (page: Page) =>
-  page.locator('[data-testid="inbox-detail-panel"][data-state="open"]')
+const openDetail = (page: Page) => page.locator(INBOX_PANEL)
 
 async function showPanel(page: Page): Promise<void> {
   await page.locator('button[title^="Show snoozed items"]').click()
@@ -117,8 +117,7 @@ test.describe('a reminder that came due while the app was closed', () => {
     await hidePanel(page)
 
     // Snooze "1 hour" from the fired item's detail.
-    await row(page, snoozeItemId).click()
-    const snoozeDetail = openDetail(page)
+    const snoozeDetail = await openInboxItem(page, snoozeItemId)
     await expect(snoozeDetail).toContainText('Reminder triggered')
     const clickedAt = Date.now()
     await snoozeDetail.getByRole('button', { name: '1 hour', exact: true }).click()
@@ -139,8 +138,7 @@ test.describe('a reminder that came due while the app was closed', () => {
     await hidePanel(page)
 
     // Archive the second one from the detail's "Reminder triggered" line.
-    await row(page, archiveItemId).click()
-    const archiveDetail = openDetail(page)
+    const archiveDetail = await openInboxItem(page, archiveItemId)
     const triggeredLine = archiveDetail.locator('p').filter({ hasText: 'Reminder triggered' })
     await expect(triggeredLine).toBeVisible()
     await triggeredLine.getByRole('button', { name: 'Archive', exact: true }).click()

@@ -1,5 +1,5 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { screen, waitFor } from '@testing-library/react'
+import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { renderWithProviders } from '@tests/utils/render'
 import { I18nextProvider } from 'react-i18next'
 import type { i18n as I18nInstance } from 'i18next'
@@ -9,11 +9,32 @@ import { localDayRange } from '@/lib/local-day-range'
 import { JournalDayPanel } from './journal-day-panel'
 import type { CalendarProjectionItem } from '@/services/calendar-service'
 
-const { mockUseCalendarRange, mockListTasks, mockGetStats, mockOpenTab } = vi.hoisted(() => ({
+const {
+  mockUseCalendarRange,
+  mockListTasks,
+  mockGetStats,
+  mockOpenTab,
+  mockComplete,
+  mockUpdate,
+  mockToastError
+} = vi.hoisted(() => ({
   mockUseCalendarRange: vi.fn(),
   mockListTasks: vi.fn(),
   mockGetStats: vi.fn(),
-  mockOpenTab: vi.fn()
+  mockOpenTab: vi.fn(),
+  mockComplete: vi.fn(),
+  mockUpdate: vi.fn(),
+  mockToastError: vi.fn()
+}))
+
+vi.mock('sonner', () => ({ toast: { error: mockToastError } }))
+
+vi.mock('@/components/tasks/inline-status-popover', () => ({
+  InlineStatusPopover: ({ onStatusChange }: { onStatusChange: (statusId: string) => void }) => (
+    <button type="button" onClick={() => onStatusChange('done')}>
+      set done
+    </button>
+  )
 }))
 
 vi.mock('@/hooks/use-calendar-range', () => ({
@@ -23,7 +44,9 @@ vi.mock('@/hooks/use-calendar-range', () => ({
 vi.mock('@/services/tasks-service', () => ({
   tasksService: {
     list: mockListTasks,
-    getStats: mockGetStats
+    getStats: mockGetStats,
+    complete: mockComplete,
+    update: mockUpdate
   },
   onTaskChange: vi.fn(() => () => {})
 }))
@@ -119,6 +142,9 @@ describe('JournalDayPanel', () => {
     mockListTasks.mockReset()
     mockGetStats.mockReset()
     mockOpenTab.mockReset()
+    mockComplete.mockReset()
+    mockUpdate.mockReset()
+    mockToastError.mockReset()
 
     mockUseCalendarRange.mockReturnValue({
       data: { items: SAMPLE_ITEMS },
@@ -144,5 +170,56 @@ describe('JournalDayPanel', () => {
 
     expect(screen.getByText('Customer call')).toBeInTheDocument()
     expect(screen.getByText('Medication reminder')).toBeInTheDocument()
+  })
+
+  it('tells the user when completing a timeline task is refused', async () => {
+    const taskItem: CalendarProjectionItem = {
+      ...SAMPLE_ITEMS[0],
+      projectionId: 'task:task-1',
+      sourceType: 'task',
+      sourceId: 'task-1',
+      title: 'Ship tests',
+      visualType: 'task',
+      source: { ...SAMPLE_ITEMS[0].source, provider: null, isMemryManaged: true }
+    }
+    mockUseCalendarRange.mockReturnValue({
+      data: { items: [taskItem] },
+      items: [taskItem],
+      isLoading: false,
+      isFetching: false,
+      error: null
+    })
+    mockComplete.mockResolvedValue({ success: false, task: null, error: 'Task is locked' })
+
+    renderPanel(<JournalDayPanel date="2026-04-14" />)
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Complete Ship tests' }))
+
+    await waitFor(() => expect(mockToastError).toHaveBeenCalledWith('Task is locked'))
+    expect(mockComplete).toHaveBeenCalledWith({ id: 'task-1' })
+  })
+
+  it('tells the user when a task status change fails', async () => {
+    mockListTasks.mockResolvedValue({
+      tasks: [
+        {
+          id: 'task-1',
+          projectId: 'project-1',
+          statusId: 'todo',
+          priority: 0,
+          completedAt: null,
+          dueTime: null,
+          title: 'Unscheduled task',
+          subtaskCount: 0,
+          completedSubtaskCount: 0
+        }
+      ]
+    })
+    mockUpdate.mockRejectedValue(new Error())
+
+    renderPanel(<JournalDayPanel date="2026-04-14" />)
+    fireEvent.click(await screen.findByRole('button', { name: 'set done' }))
+
+    await waitFor(() => expect(mockToastError).toHaveBeenCalledWith('Failed to update task'))
+    expect(mockUpdate).toHaveBeenCalledWith({ id: 'task-1', statusId: 'done' })
   })
 })

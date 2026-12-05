@@ -10,6 +10,7 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { navigateTo } from '../../harness/app-helpers'
+import { openInboxItem } from '../../harness/inbox'
 import { createNote, getNoteByPath, listedNotes, vaultOpen } from '../../harness/notes'
 import type { Locator } from '../../harness/pw-compat/locator'
 import type { Page } from '../../harness/pw-compat/page'
@@ -57,8 +58,7 @@ const toast = (page: Page, text: string) =>
 
 /** Opens the capture's detail panel from its inbox row. */
 async function openCapture(page: Page, item: Capture): Promise<Locator> {
-  await row(page, item).click()
-  const panel = page.getByTestId('inbox-detail-panel')
+  const panel = await openInboxItem(page, item.id)
   await expect(panel.getByText('Link to note', { exact: true })).toBeVisible()
   return panel
 }

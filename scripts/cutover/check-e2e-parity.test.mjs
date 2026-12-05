@@ -1,5 +1,14 @@
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import {
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, test } from 'node:test'
@@ -216,4 +225,27 @@ test('a change to an Electron spec starts Desktop Tauri CI', () => {
   )
   assert.match('apps/desktop/tests/e2e/inbox.e2e.ts', new RegExp(ci.match(/include: '([^']+)'/)[1]))
   assert.ok(ci.includes("- 'apps/desktop/tests/e2e/**'"))
+})
+
+// The CI parity step and the Step 43 --strict run used to exit 0 without checking anything when
+// started through a symlinked checkout, because `process.argv[1]` was compared with the realpathed
+// module URL. A copy of the script checks the fixture it sits in, whose specs have no rows.
+test('fails a missing row when started through a symlinked path', () => {
+  const root = fixture()
+  const scripts = fileURLToPath(new URL('..', import.meta.url))
+  for (const path of ['cutover/check-e2e-parity.mjs', 'release/is-main.mjs']) {
+    mkdirSync(dirname(join(root, 'scripts', path)), { recursive: true })
+    copyFileSync(join(scripts, path), join(root, 'scripts', path))
+  }
+  const link = mkdtempSync(join(tmpdir(), 'e2e-parity-link-'))
+  roots.push(link)
+  symlinkSync(root, join(link, 'repo'), process.platform === 'win32' ? 'junction' : 'dir')
+
+  const child = spawnSync(
+    process.execPath,
+    [join(link, 'repo', 'scripts', 'cutover', 'check-e2e-parity.mjs')],
+    { encoding: 'utf8', timeout: 60_000 }
+  )
+  assert.equal(child.status, 1, child.stderr)
+  assert.match(child.stderr, /a: no row/)
 })

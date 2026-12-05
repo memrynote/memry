@@ -784,7 +784,8 @@
       "searchIcons": "Cari ikon…",
       "all": "Semua",
       "clearIcon": "Hapus ikon",
-      "noIconsFoundFor": "Tidak ada ikon yang ditemukan untuk \""
+      "noIconsFoundFor": "Tidak ada ikon yang ditemukan untuk \"",
+      "selectNamedIcon": "Pilih ikon {icon}"
     },
     "componentsKeyboardShortcutsModal": {
       "keyboardShortcuts": "Pintasan keyboard",
@@ -835,7 +836,8 @@
       "unknownTabType": "Jenis tab tidak dikenal: "
     },
     "componentsTabsAccessibleTab": {
-      "unsavedChanges": "perubahan yang belum disimpan"
+      "unsavedChanges": "perubahan yang belum disimpan",
+      "closeTab": "Tutup tab {title}"
     },
     "componentsTabsNewTabMenu": {
       "newTab": "Tab baru",

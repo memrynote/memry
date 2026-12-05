@@ -784,7 +784,8 @@
       "searchIcons": "Cerca icone…",
       "all": "Tutte",
       "clearIcon": "Rimuovi icona",
-      "noIconsFoundFor": "Nessuna icona trovata per \""
+      "noIconsFoundFor": "Nessuna icona trovata per \"",
+      "selectNamedIcon": "Seleziona l'icona {icon}"
     },
     "componentsKeyboardShortcutsModal": {
       "keyboardShortcuts": "Scorciatoie da tastiera",
@@ -835,7 +836,8 @@
       "unknownTabType": "Tipo di scheda sconosciuto: "
     },
     "componentsTabsAccessibleTab": {
-      "unsavedChanges": "modifiche non salvate"
+      "unsavedChanges": "modifiche non salvate",
+      "closeTab": "Chiudi la scheda {title}"
     },
     "componentsTabsNewTabMenu": {
       "newTab": "Nuova scheda",

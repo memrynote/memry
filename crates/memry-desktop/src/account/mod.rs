@@ -505,6 +505,12 @@ impl AccountService {
         (signed_in, confirmed != Some(false))
     }
 
+    /// This device was revoked and nobody signed out or in since (`Revoked`); sync status
+    /// answers `device_revoked` meanwhile.
+    pub fn revoked(&self) -> bool {
+        self.session.state() == AuthState::Revoked
+    }
+
     /// The access token when the user is signed in, for feedback and the beta invite; `None`
     /// signed out or when it cannot be read (`ipc/feedback-handlers.ts:23-27`).
     pub async fn access_token_if_signed_in(&self) -> Option<String> {

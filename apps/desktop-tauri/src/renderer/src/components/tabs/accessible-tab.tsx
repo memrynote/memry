@@ -136,7 +136,7 @@ export const AccessibleTab = ({
             e.stopPropagation()
             closeTab(tab.id, groupId)
           }}
-          aria-label={`Close ${tab.title} tab`}
+          aria-label={tPhaseF('phaseF.componentsTabsAccessibleTab.closeTab', { title: tab.title })}
           className={cn(
             'p-0.5 rounded opacity-0 group-hover:opacity-100',
             'hover:bg-border',

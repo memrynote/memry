@@ -259,6 +259,7 @@ export const TaskCheckbox = ({
   size = 'md',
   className
 }: TaskCheckboxProps): React.JSX.Element => {
+  const { t } = useT('calendar')
   const handleClick = (e: React.MouseEvent): void => {
     e.stopPropagation()
     if (!disabled) {
@@ -280,7 +281,7 @@ export const TaskCheckbox = ({
         disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer',
         className
       )}
-      aria-label={checked ? 'Mark as incomplete' : 'Mark as complete'}
+      aria-label={checked ? t('timeline.actions.uncomplete') : t('timeline.actions.complete')}
     >
       {checked ? (
         <div className="size-full rounded-full bg-[#7B9E87] flex items-center justify-center">

@@ -740,11 +740,18 @@
       "exampleBuyMilkTomorrowHighPersonal": "Example: \"Buy milk !tomorrow !!high #personal\""
     },
     "componentsTasksQuickAddQuickOptionsBar": {
-      "quickOptions": "Quick options:"
+      "quickOptions": "Quick options:",
+      "insertOption": "Insert {option}: {description}",
+      "dueToday": "Due today",
+      "dueTomorrow": "Due tomorrow",
+      "highPriority": "High priority",
+      "lowPriority": "Low priority",
+      "setProject": "Set project"
     },
     "componentsTasksRepeatIndicator": {
       "of": "of ",
-      "completed": "completed"
+      "completed": "completed",
+      "ariaLabel": "Repeating: {rule}"
     },
     "componentsTasksRepeatPicker": {
       "selectRepeatFrequency": "Select repeat frequency",
@@ -835,6 +842,14 @@
       "noUpcomingTasks": "No upcoming tasks",
       "tasksDueInTheNext7DaysWillAppearHerePlanYourWeekByAdding": "Tasks due in the next 7 days will appear here. Plan your week by adding some tasks.",
       "addTask2": "Add task"
+    },
+    "componentsTasksTaskRow": {
+      "ariaLabel": "Task: {title}",
+      "ariaLabelCompleted": "Task: {title}, completed",
+      "selectTask": "Select {title}"
+    },
+    "componentsTasksSectionDivider": {
+      "addTaskTo": "Add task to {section}"
     }
   },
   "phaseI": {

@@ -100,7 +100,7 @@ describe('TaskRow interactive', () => {
     const onClick = vi.fn()
     renderRow(false, onClick)
 
-    screen.getByRole('button', { name: /Task: Buy milk/ }).click()
+    screen.getByRole('button', { name: 'phaseF.componentsTasksTaskRow.ariaLabel' }).click()
 
     expect(onClick).not.toHaveBeenCalled()
   })
@@ -108,7 +108,7 @@ describe('TaskRow interactive', () => {
   it('marks a non-interactive row busy and keeps it out of the tab order', () => {
     renderRow(false)
 
-    const row = screen.getByRole('button', { name: /Task: Buy milk/ })
+    const row = screen.getByRole('button', { name: 'phaseF.componentsTasksTaskRow.ariaLabel' })
     expect(row.getAttribute('aria-busy')).toBe('true')
     expect(row.getAttribute('tabindex')).toBe('-1')
   })
@@ -120,7 +120,7 @@ describe('TaskRow interactive', () => {
     expect(screen.getByTestId('status-popover').getAttribute('data-disabled')).toBe('false')
     expect(screen.getByTestId('priority-popover').getAttribute('data-disabled')).toBe('false')
     expect(screen.getByTestId('interactive-project-badge')).toBeInTheDocument()
-    screen.getByRole('button', { name: /Task: Buy milk/ }).click()
+    screen.getByRole('button', { name: 'phaseF.componentsTasksTaskRow.ariaLabel' }).click()
     expect(onClick).toHaveBeenCalledWith('task-1')
   })
 })

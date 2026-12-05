@@ -740,11 +740,18 @@
       "exampleBuyMilkTomorrowHighPersonal": "Esimerkki: ”Osta maitoa !tomorrow !!high #personal”"
     },
     "componentsTasksQuickAddQuickOptionsBar": {
-      "quickOptions": "Pikavaihtoehdot:"
+      "quickOptions": "Pikavaihtoehdot:",
+      "insertOption": "Lisää {option}: {description}",
+      "dueToday": "Erääntyy tänään",
+      "dueTomorrow": "Erääntyy huomenna",
+      "highPriority": "Korkea prioriteetti",
+      "lowPriority": "Matala prioriteetti",
+      "setProject": "Aseta projekti"
     },
     "componentsTasksRepeatIndicator": {
       "of": "/ ",
-      "completed": "valmiina"
+      "completed": "valmiina",
+      "ariaLabel": "Toistuva: {rule}"
     },
     "componentsTasksRepeatPicker": {
       "selectRepeatFrequency": "Valitse toistotaajuus",
@@ -835,6 +842,14 @@
       "noUpcomingTasks": "Ei tulevia tehtäviä",
       "tasksDueInTheNext7DaysWillAppearHerePlanYourWeekByAdding": "Seuraavan 7 päivän aikana erääntyvät tehtävät näkyvät täällä. Suunnittele viikkosi lisäämällä tehtäviä.",
       "addTask2": "Lisää tehtävä"
+    },
+    "componentsTasksTaskRow": {
+      "ariaLabel": "Tehtävä: {title}",
+      "ariaLabelCompleted": "Tehtävä: {title}, valmis",
+      "selectTask": "Valitse {title}"
+    },
+    "componentsTasksSectionDivider": {
+      "addTaskTo": "Lisää tehtävä osioon {section}"
     }
   },
   "phaseI": {

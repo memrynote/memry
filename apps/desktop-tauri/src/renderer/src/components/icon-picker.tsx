@@ -617,7 +617,9 @@ export const IconPicker = ({
                       'bg-primary text-primary-foreground hover:bg-primary/90'
                   )}
                   title={iconName}
-                  aria-label={`Select ${iconName} icon`}
+                  aria-label={tPhaseF('phaseF.componentsIconPicker.selectNamedIcon', {
+                    icon: iconName
+                  })}
                 >
                   <IconComponent className="h-4 w-4" />
                 </button>

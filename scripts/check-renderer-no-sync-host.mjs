@@ -26,6 +26,8 @@ import { fileURLToPath } from 'node:url'
 // TypeScript 7 has no JS API; compiler-API code uses the `typescript-6` alias (AGENTS.md).
 import ts from 'typescript-6'
 
+import { isMain } from './release/is-main.mjs'
+
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const rendererRoot = join(repoRoot, 'apps/desktop-tauri/src/renderer/src')
 
@@ -183,6 +185,6 @@ async function main() {
   console.log(`Renderer sync-host check passed (${files.length} files)`)
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta)) {
   await main()
 }

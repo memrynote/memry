@@ -16,6 +16,8 @@ import { fileURLToPath } from 'node:url'
 import { OCR_LANGUAGE_DATA } from '@memry/contracts/ocr-language-data'
 import { BUNDLED_OCR_LANGUAGE, OCR_LANGUAGE_BY_LOCALE } from '@memry/contracts/ocr-languages-api'
 
+import { isMain } from '../../../scripts/release/is-main.mjs'
+
 const outputPath = resolve(
   dirname(fileURLToPath(import.meta.url)),
   '../../../crates/memry-desktop/src/services/ocr_languages/data.generated.rs'
@@ -93,7 +95,7 @@ ${pins.join('\n')}
 `
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta)) {
   const next = render()
   if (process.argv.includes('--check')) {
     let current = ''

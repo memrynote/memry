@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { extractErrorMessage } from '@/lib/ipc-error'
 import { mergeSettingsPatch } from '@/lib/settings-patch'
+import { onSettingsChanged, settingsService } from '@/services/settings-service'
 import type { TaskSettingsDTO } from '../../../preload/index.d'
 import { getI18n } from 'react-i18next'
 
@@ -28,7 +29,7 @@ export function useTaskPreferences(): UseTaskPreferencesReturn {
     let mounted = true
     const load = async (): Promise<void> => {
       try {
-        const result = await window.api.settings.getTaskSettings()
+        const result = await settingsService.getTaskSettings()
         if (mounted) setSettings(result)
       } catch (err) {
         if (mounted)
@@ -49,7 +50,7 @@ export function useTaskPreferences(): UseTaskPreferencesReturn {
   }, [])
 
   useEffect(() => {
-    const unsubscribe = window.api.onSettingsChanged((event) => {
+    const unsubscribe = onSettingsChanged((event) => {
       if (event.key === 'tasks') {
         // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- settings-changed IPC event value is untyped; mergeSettingsPatch accepts a partial patch
         setSettings((prev) => mergeSettingsPatch(prev, event.value as Partial<TaskSettingsDTO>))
@@ -61,7 +62,7 @@ export function useTaskPreferences(): UseTaskPreferencesReturn {
   const updateSettings = useCallback(
     async (updates: Partial<TaskSettingsDTO>): Promise<boolean> => {
       try {
-        const result = await window.api.settings.setTaskSettings(updates)
+        const result = await settingsService.setTaskSettings(updates)
         if (result.success) {
           setSettings((prev) => ({ ...prev, ...updates }))
           return true

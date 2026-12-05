@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { useT } from '@memry/i18n/renderer'
 import { extractErrorMessage } from '@/lib/ipc-error'
+import { syncService } from '@/services/sync-service'
 
 interface StorageBreakdownData {
   used: number
@@ -25,7 +26,7 @@ export function useStorageUsage() {
     setLoading(true)
     setFailure(null)
     try {
-      const result = await window.api.syncOps.getStorageBreakdown()
+      const result = await syncService.getStorageBreakdown()
       setData(result)
     } catch (err) {
       setFailure({ cause: err })
@@ -39,7 +40,7 @@ export function useStorageUsage() {
 
     const load = async () => {
       try {
-        const result = await window.api.syncOps.getStorageBreakdown()
+        const result = await syncService.getStorageBreakdown()
         if (!cancelled) setData(result)
       } catch (err) {
         if (!cancelled) setFailure({ cause: err })

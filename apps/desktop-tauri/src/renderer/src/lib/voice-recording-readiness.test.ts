@@ -1,23 +1,34 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { settingsService } from '@/services/settings-service'
 import {
   ensureVoiceRecordingReady,
   getVoiceRecordingSettingsTarget
 } from './voice-recording-readiness'
 
+vi.mock('@/services/settings-service', () => ({
+  settingsService: { getVoiceRecordingReadiness: vi.fn() }
+}))
+
+const realApi = window.api
+
 describe('ensureVoiceRecordingReady', () => {
+  // Readiness comes from the generated bindings through the settings service,
+  // never from the Electron preload bridge.
   beforeEach(() => {
-    const settingsMock = window.api.settings as Record<string, unknown>
-    settingsMock.getVoiceRecordingReadiness = vi.fn()
+    vi.mocked(settingsService.getVoiceRecordingReadiness).mockReset()
+    window.api = undefined as unknown as typeof window.api
+  })
+
+  afterEach(() => {
+    window.api = realApi
   })
 
   it('returns true when the selected provider is ready', async () => {
-    ;(window.api.settings.getVoiceRecordingReadiness as ReturnType<typeof vi.fn>).mockResolvedValue(
-      {
-        ready: true,
-        provider: 'local'
-      }
-    )
+    vi.mocked(settingsService.getVoiceRecordingReadiness).mockResolvedValue({
+      ready: true,
+      provider: 'local'
+    })
 
     const onBlocked = vi.fn()
     const ready = await ensureVoiceRecordingReady(onBlocked)
@@ -33,9 +44,7 @@ describe('ensureVoiceRecordingReady', () => {
       reason: 'missing-model',
       message: 'Download Whisper Small in Settings to record voice memos.'
     } as const
-    ;(window.api.settings.getVoiceRecordingReadiness as ReturnType<typeof vi.fn>).mockResolvedValue(
-      readiness
-    )
+    vi.mocked(settingsService.getVoiceRecordingReadiness).mockResolvedValue(readiness)
 
     const onBlocked = vi.fn()
     const ready = await ensureVoiceRecordingReady(onBlocked)

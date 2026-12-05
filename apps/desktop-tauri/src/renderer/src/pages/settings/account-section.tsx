@@ -26,6 +26,7 @@ import { QrLinking } from '@/components/sync/qr-linking'
 import { LinkingApprovalDialog } from '@/components/sync/linking-approval-dialog'
 import { DeviceList } from '@/components/sync/device-list'
 import { UnsentNotesList } from '@/components/settings/unsent-notes-list'
+import { syncService } from '@/services/sync-service'
 import type { StorageBreakdownResult } from '@memry/contracts/ipc-sync-ops'
 import {
   commands,
@@ -335,7 +336,7 @@ export function AccountSettings() {
   const loadStorage = useCallback(async () => {
     if (state.status !== 'authenticated') return
     try {
-      const result = await window.api.syncOps.getStorageBreakdown()
+      const result = await syncService.getStorageBreakdown()
       setStorage(result)
     } catch {
       /* storage is non-critical */

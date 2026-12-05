@@ -335,7 +335,7 @@ describe('more leaf renderer surfaces', () => {
     expect(onAddTask).toHaveBeenCalledTimes(3)
 
     render(<QuickOptionsBar onInsert={onInsert} />)
-    const today = screen.getByRole('button', { name: /!today/ })
+    const today = screen.getByText('!today', { selector: 'button' })
     fireEvent.click(today)
     fireEvent.keyDown(today, { key: 'Enter' })
     fireEvent.keyDown(today, { key: ' ' })
@@ -356,7 +356,7 @@ describe('more leaf renderer surfaces', () => {
         onRemove={onRemove}
       />
     )
-    fireEvent.click(screen.getByRole('button', { name: 'Remove Priority filter' }))
+    fireEvent.click(screen.getByRole('button', { name: 'removeFilter: Priority' }))
     expect(onRemove).toHaveBeenCalledTimes(1)
 
     mocks.activeFilters = false

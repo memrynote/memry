@@ -95,4 +95,13 @@ describe('CalendarTaskStatus', () => {
 
     await waitFor(() => expect(mocks.toast.error).toHaveBeenCalledWith('offline'))
   })
+
+  it('reports a refused change and does not claim the task completed', async () => {
+    mocks.update.mockResolvedValueOnce({ success: false, error: 'refused' })
+    renderStatus('todo', false)
+    await pick('To Do', 'Done')
+
+    await waitFor(() => expect(mocks.toast.error).toHaveBeenCalledWith('refused'))
+    expect(mocks.toast).not.toHaveBeenCalledWith('chip.task-completed', expect.anything())
+  })
 })

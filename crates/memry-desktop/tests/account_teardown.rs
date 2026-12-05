@@ -22,6 +22,7 @@ use memry_desktop::registry::VaultRegistry;
 use memry_desktop::registry::config::AppConfig;
 use memry_desktop::session::{OpenSource, OpenVault, Session};
 use memry_desktop::sync::signals::AuthSignal;
+use memry_desktop::sync::{ops, status};
 use memry_desktop::tasks::reminders;
 use serde_json::{Value, json};
 use tokio::sync::broadcast;
@@ -406,6 +407,29 @@ async fn revocation_keeps_every_secret_and_the_queue_and_counts_it() {
     }
     assert_eq!(count(&s.open, "outbox"), 2);
     assert!(s.session.sync_supervisor().is_none());
+}
+
+/// Revocation stops the supervisor, yet the status stays Electron's `error` / `device_revoked`
+/// with the queue counted until sign-out (`error-recovery-handler.ts:64-71`), never idle.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_revoked_device_reports_device_revoked_until_sign_out() {
+    let s = signed_in();
+    s.account
+        .on_auth_signal(&s.session, AuthSignal::DeviceRevoked)
+        .await;
+
+    assert!(s.session.sync_supervisor().is_none());
+    assert_eq!(
+        ops::status(&s.session, s.account.revoked()).await,
+        status::device_revoked(2)
+    );
+
+    s.script.answer(200, json!({}));
+    s.account.sign_out(&s.session).await.unwrap();
+    assert_eq!(
+        ops::status(&s.session, s.account.revoked()).await,
+        status::idle()
+    );
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
