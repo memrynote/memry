@@ -71,7 +71,7 @@ export const useHintActivation = (): void => {
         // ran the field's blur handler first, so a field where Escape reverts and blur commits
         // (inbox and canvas renames, the inbox title) saved the edit Escape was meant to drop.
         setTimeout(() => {
-          if (document.activeElement === focused) focused.blur()
+          if (focused && document.activeElement === focused) focused.blur()
         }, 0)
       }
     }
