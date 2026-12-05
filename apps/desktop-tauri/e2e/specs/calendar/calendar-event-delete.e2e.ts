@@ -43,8 +43,9 @@ function toIsoDay(date: Date): string {
   return `${year}-${month}-${day}`
 }
 
+/** The rail button: after a reload the restored Calendar tab is a second "Calendar" button. */
 async function openCalendar(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Calendar' }).click()
+  await page.getByTestId('rail-calendar').click()
   await expect(page.getByTestId('calendar-page')).toBeVisible()
 }
 
