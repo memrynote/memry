@@ -36,7 +36,7 @@ pub async fn send(
     let mut response = wire
         .send()
         .await
-        .map_err(|error| http_failure(&error, timeout_ms))?;
+        .map_err(|error| http_failure(error, timeout_ms))?;
     let status = response.status().as_u16();
     // Lowercase keys, as the seam requires. A header sent more than once keeps every value, joined
     // with ", " in the order received (RFC 9110 §5.3; the seam's map has one value per name).
@@ -67,7 +67,7 @@ pub async fn send(
     while let Some(chunk) = response
         .chunk()
         .await
-        .map_err(|error| http_failure(&error, timeout_ms))?
+        .map_err(|error| http_failure(error, timeout_ms))?
     {
         if body.len() + chunk.len() > MAX_RESPONSE_BYTES {
             return Err(too_large());

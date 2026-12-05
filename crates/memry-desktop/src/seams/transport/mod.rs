@@ -75,8 +75,9 @@ impl HostPolicy {
     }
 
     fn check_str(&self, url: &str) -> Result<(), TransportError> {
+        // The url stays out of the message: a presigned url's query is a credential.
         let parsed = Url::parse(url).map_err(|error| TransportError::Failed {
-            what: format!("unusable url `{url}`: {error}"),
+            what: format!("unusable url: {error}"),
         })?;
         self.check(&parsed)
     }
