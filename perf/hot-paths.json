@@ -328,8 +328,8 @@
       "ownerStep": 17,
       "ownerIssue": 3534,
       "corpus": "bench vault (pnpm seed1k, 1,000 notes) pushed to the tests/sync-harness worker",
-      "harness": null,
-      "harnessGap": "perf_sync (#3534 Acceptance) is not on feat/tauri-v2; the sync-pass specs are #3558 stage 41b",
+      "harness": "MEMRY_BENCH_VAULT=<pnpm seed1k vault> cargo test --release -p memry-desktop --test perf_sync -- --ignored --nocapture",
+      "harnessGap": "perf_sync prints the first sync of the bench vault; its Electron baseline on the same machine is not measured yet",
       "budgets": [
         {
           "kind": "ratio-to-electron",
