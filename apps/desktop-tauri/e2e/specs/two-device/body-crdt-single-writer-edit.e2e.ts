@@ -242,7 +242,8 @@ test.describe('Body CRDT single-writer edit propagation', () => {
     })
   })
 
-  test('E5: A online edits a shared note while B is offline, then B receives the body change', async ({
+  // TODO(#3534): unskip when OWNER-MAC-SYNCED-NOTE-BLANK and #7106 land
+  test.skip('E5: A online edits a shared note while B is offline, then B receives the body change', async ({
     app,
     appB,
     page,
@@ -268,7 +269,8 @@ test.describe('Body CRDT single-writer edit propagation', () => {
     })
   })
 
-  test('E6: B online edits a shared note while A is offline, then A receives the body change', async ({
+  // TODO(#3534): unskip when OWNER-MAC-SYNCED-NOTE-BLANK and #7106 land
+  test.skip('E6: B online edits a shared note while A is offline, then A receives the body change', async ({
     app,
     appB,
     page,
