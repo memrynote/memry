@@ -437,9 +437,11 @@ describe('AppSidebar', () => {
     fireEvent.click(screen.getByTitle('newNoteN'))
     expect(mocks.newNote).toHaveBeenCalledWith({ source: 'ui' })
 
-    fireEvent.click(screen.getByRole('button', { name: 'Expand all folders' }))
+    // The folders toggle is named by the View menu's commands.expandFolders /
+    // commands.collapseFolders keys, so its name and tooltip follow the locale.
+    fireEvent.click(screen.getByRole('button', { name: 'expandFolders' }))
     expect(mocks.notesTreeExpandAll).toHaveBeenCalled()
-    fireEvent.click(screen.getByRole('button', { name: 'Collapse all folders' }))
+    fireEvent.click(screen.getByRole('button', { name: 'collapseFolders' }))
     expect(mocks.notesTreeCollapseAll).toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: 'newNote' }))
     expect(mocks.notesTreeCreateNote).toHaveBeenCalled()

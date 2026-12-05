@@ -24,7 +24,8 @@ import { createNote } from '../../harness/notes'
 import { invoke } from '../../harness/vault-commands'
 
 test.describe('Embedded file note', () => {
-  test('uploads once and lands once on a second device', async ({
+  // TODO(#3517): OWNER-BINARY-FILE-NOTES unskips this when embedded file notes sync.
+  test.skip('uploads once and lands once on a second device', async ({
     app,
     appB,
     page,

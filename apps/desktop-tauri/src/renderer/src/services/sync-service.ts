@@ -67,7 +67,10 @@ export const syncService = {
 
   getUnsentNotes: () => commands.syncGetUnsentNotes(),
 
-  getStorageBreakdown: () => commands.syncGetStorageBreakdown()
+  getStorageBreakdown: () => commands.syncGetStorageBreakdown(),
+
+  /** `window.api.syncAttachments.downloadNoteFiles`: an opened note's files (#5616). */
+  downloadNoteFiles: (noteId: string) => commands.syncDownloadNoteFiles({ noteId })
 }
 
 /** `onListening` runs once the listener is live; a status sent before then reached nobody (#4270). */

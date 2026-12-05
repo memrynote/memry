@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -46,6 +47,30 @@ test('a seams artifact with one report per nextest step reports the flaky test o
       ]
     ]
   )
+})
+
+// rust-ci.yml and flake-alarm.yml start this file as a program. An entry check that compares
+// `process.argv[1]` with `import.meta.url` is false through a symlink, and the script then exits 0
+// having reported nothing. With no `gh` on PATH the post fails, which the program reports as a warning.
+test('the program started through a symlinked directory reports the flaky test', () => {
+  const root = mkdtempSync(join(tmpdir(), 'flaky-'))
+  const junit = join(root, 'junit', 'nextest-junit-ubuntu-22.04-1')
+  mkdirSync(junit, { recursive: true })
+  cpSync(fixture, join(junit, 'report.xml'))
+  const scripts = join(root, 'scripts')
+  symlinkSync(import.meta.dirname, scripts, 'dir')
+  const emptyBin = join(root, 'bin')
+  mkdirSync(emptyBin)
+
+  const run = spawnSync(
+    process.execPath,
+    [join(scripts, 'report-flaky-tests.mjs'), join(root, 'junit')],
+    { encoding: 'utf8', env: { PATH: emptyBin } }
+  )
+
+  assert.equal(run.status, 0, run.stderr)
+  assert.match(run.stdout, /memry-tauri::ml_embedding_lane a_vault_close_stops_the_model/)
+  assert.match(run.stdout, /::warning::Could not report flaky tests to #3967/)
 })
 
 test('a run with no retries has no flaky tests', () => {

@@ -3,6 +3,7 @@
 macro_rules! sync {
     (commands $($chain:tt)*) => {
         chain!(commands [
+            crate::commands::sync::sync_download_note_files::<Wry>,
             crate::commands::sync::sync_get_history::<Wry>,
             crate::commands::sync::sync_get_large_notes::<Wry>,
             crate::commands::sync::sync_get_note_sync_state::<Wry>,
