@@ -21,7 +21,7 @@ use crate::api::errors::StorageError;
 use crate::domain::notes::{self, edit_in, failed, iso, object, tombstone_local};
 use crate::domain::recreate::write_over_tombstone;
 use crate::domain::tag_retag::{delete_shared, merge_shared, merge_target, retagged_list};
-use crate::domain::{body_tags, tags, tasks};
+use crate::domain::{body_tags, tag_identity, tags, tasks};
 use crate::storage::nested_tx;
 use crate::storage::repositories::{Change, sync_items};
 use crate::sync::outbox;
@@ -80,18 +80,17 @@ pub struct Definition {
     /// Someone decided something about the tag (desktop's `isAuthored`): a colour picked, an
     /// icon, a category or a schema. A definition only minted on the way past is not.
     pub authored: bool,
-    schema_t: Option<f64>,
+    schema_rank: i64,
     created_at: Option<i64>,
 }
 
 /// Whether `a` survives `b` among definitions whose ids fold equal, as
-/// desktop's merge picks: higher schema `t`, then older `createdAt`, then the
-/// smaller id by UTF-16 code unit.
+/// desktop's merge picks: higher schema rank ([`tag_identity::schema_rank`]), then older
+/// `createdAt`, then the smaller id by UTF-16 code unit.
 pub(crate) fn survives(a: &Definition, b: &Definition) -> bool {
-    let t = |d: &Definition| d.schema_t.unwrap_or(f64::NEG_INFINITY);
     let created = |d: &Definition| d.created_at.unwrap_or(i64::MAX);
-    t(a).total_cmp(&t(b))
-        .reverse()
+    b.schema_rank
+        .cmp(&a.schema_rank)
         .then_with(|| created(a).cmp(&created(b)))
         .then_with(|| a.id.encode_utf16().cmp(b.id.encode_utf16()))
         .is_lt()
@@ -116,8 +115,8 @@ pub(crate) fn live_definitions(conn: &Connection) -> Result<Vec<Definition>, Sto
     let mut statement = conn
         .prepare(
             "SELECT d.name, d.color, d.icon, d.created_at,
-                    CASE WHEN json_type(s.payload, '$.schema.t') IN ('integer', 'real')
-                         THEN json_extract(s.payload, '$.schema.t') END,
+                    CASE WHEN json_type(s.payload, '$.schema') <> 'null'
+                         THEN s.payload -> '$.schema' END,
                     d.category_id, d.sort_order,
                     d.color_authored <> 0 OR d.icon IS NOT NULL OR d.category_id IS NOT NULL
                       OR COALESCE(json_type(s.payload, '$.schema'), 'null') <> 'null'
@@ -134,7 +133,7 @@ pub(crate) fn live_definitions(conn: &Connection) -> Result<Vec<Definition>, Sto
                 color: row.get(1)?,
                 icon: row.get(2)?,
                 created_at: row.get(3)?,
-                schema_t: row.get(4)?,
+                schema_rank: tag_identity::schema_rank(row.get(4)?),
                 category_id: row.get(5)?,
                 sort_order: row.get(6)?,
                 authored: row.get(7)?,

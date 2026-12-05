@@ -16,7 +16,7 @@ use crate::domain::tag_admin::{self, DEFINITION_TYPE, Definition};
 use crate::domain::tags;
 use crate::storage::nested_tx;
 use crate::storage::repositories::Change;
-use crate::sync::outbox;
+use crate::sync::{outbox, versioned};
 
 /// What [`merge_duplicate_definitions`] did: how many definitions it deleted, and each
 /// survivor whose group would not merge, with the reason, for the caller to log. A group that
@@ -112,12 +112,24 @@ fn merge_group(
     tx.commit().map_err(failed)
 }
 
-/// A colour someone picked. An absent flag is authored, as the projector reads it.
+/// A colour someone picked. An absent flag is not, as Electron's column reads it
+/// (`tag-definition-handler.ts:139`), so both clients fill the same colour.
 fn authored(definition: &Value) -> bool {
     definition
         .get("colorAuthored")
         .and_then(Value::as_bool)
-        .unwrap_or(true)
+        .unwrap_or(false)
+}
+
+/// The rank [`tag_admin::survives`] orders schemas by, as Electron's `schemaVersion`
+/// (`merge-definitions.ts:16-26`, §13.7.7.1): -1 with no schema, else its version, where a
+/// missing or invalid `t` reads as 0. `schema` is the payload's schema as JSON text, `None`
+/// when absent or `null`.
+pub(crate) fn schema_rank(schema: Option<String>) -> i64 {
+    schema.map_or(-1, |schema| {
+        let schema = serde_json::from_str(&schema).unwrap_or(Value::Null);
+        i64::try_from(versioned::version_of(&schema)).unwrap_or(i64::MAX)
+    })
 }
 
 #[cfg(test)]
