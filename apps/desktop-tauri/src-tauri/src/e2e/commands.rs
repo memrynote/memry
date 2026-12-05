@@ -68,6 +68,7 @@ e2e_commands! {
         e2e_bootstrap_sync_device,
         e2e_crdt_body_debts,
         e2e_crdt_pending_count,
+        e2e_pull_sync,
         e2e_restart_sync_runtime,
         e2e_set_gate_inputs,
         e2e_set_network_online,
