@@ -393,6 +393,46 @@ async fn a_bodyless_server_error_at_open_reads_as_electron() {
     );
 }
 
+/// Sync Now answers a failed pass with the status text, as Electron's `syncNowResult` passes
+/// `status.error` (`sync-run-outcome.ts:89`): `CODE: message` for an envelope
+/// (`http-client.ts:203`), `Server returned <status>` without one (`http-client.ts:185`).
+#[tokio::test(start_paused = true)]
+async fn sync_now_answers_a_failed_pass_with_electrons_text() {
+    let envelope = |status: u16, body: &[u8]| {
+        let body = parse_error_body(status, body);
+        SyncError::Api {
+            source: ApiError::Status {
+                status,
+                code: body.code,
+                message: body.message,
+            },
+        }
+    };
+    let cases = [
+        (
+            envelope(
+                500,
+                br#"{"error":{"code":"INTERNAL_ERROR","message":"boom"}}"#,
+            ),
+            "INTERNAL_ERROR: boom",
+        ),
+        (bodyless(502), "Server returned 502"),
+    ];
+    for (error, want) in cases {
+        let rig = Rig::new();
+        let supervisor = rig.start().await;
+        lock(&rig.backend.driver.errors).push(error);
+        let (result, ()) = tokio::join!(supervisor.sync_now(), settle());
+        assert_eq!(
+            result.reason,
+            Some(SyncNowBlockedReason::Failed),
+            "{result:?}"
+        );
+        assert_eq!(result.error.as_deref(), Some(want));
+        assert_eq!(supervisor.status().error.as_deref(), Some(want));
+    }
+}
+
 /// The last dropped handle ends the loop, though the reachability source keeps its observer.
 #[tokio::test(start_paused = true)]
 async fn dropping_every_handle_ends_the_loop() {
