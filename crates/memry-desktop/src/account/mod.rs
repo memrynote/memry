@@ -225,6 +225,9 @@ pub struct AccountService {
     downloads: Mutex<()>,
     /// Who hears that the user must recover the account's key (`sync:vault-recovery-needed`).
     recovery: keys::RecoveryListener,
+    /// The last restore probe could not read the keychain (Linux with no Secret Service, a
+    /// locked keyring): the session it may hold is unknown, not absent.
+    restore_unreadable: std::sync::atomic::AtomicBool,
 }
 
 /// The signed-in account's term on this install, ended by each sign-out (#4783). A write that
@@ -328,6 +331,7 @@ impl AccountService {
             epoch: AccountEpoch::default(),
             downloads: Mutex::new(()),
             recovery: keys::RecoveryListener::default(),
+            restore_unreadable: std::sync::atomic::AtomicBool::new(false),
         };
         service.restore();
         Ok(service)
@@ -360,14 +364,22 @@ impl AccountService {
         self.epoch.write_if(term, write)
     }
 
-    /// A launch probe; a locked keychain leaves the session signed out until the next probe.
+    /// A launch probe, run again by each [`Self::info`]: a keychain that cannot be read leaves the
+    /// session signed out until a probe reads it, and [`Self::info`] meanwhile reads a registered
+    /// device as signed in (#7112).
     fn restore(&self) {
-        if let Err(error) = self.session.restore() {
-            tracing::warn!(
-                scope = "Account",
-                "the session could not be restored: {error}"
-            );
-        }
+        let unreadable = match self.session.restore() {
+            Ok(_) => false,
+            Err(error) => {
+                tracing::warn!(
+                    scope = "Account",
+                    "the session could not be restored: {error}"
+                );
+                matches!(error, AuthError::SecureStore { .. })
+            }
+        };
+        self.restore_unreadable
+            .store(unreadable, std::sync::atomic::Ordering::Release);
         // A marker that cannot be read refuses the restore; one a sign-in could not remove
         // refuses the next launch's.
         if let Some(fault) = self.session.take_sign_out_marker_fault() {
@@ -465,14 +477,23 @@ impl AccountService {
 
     /// Signed in is a session **and** the account's master key: a device registered without one
     /// (a setup another device finished first) is still waiting for its phrase. A locked keychain
-    /// is not an absent key, so it stays signed in.
+    /// is not an absent key, so it stays signed in; nor is it an absent session: a registered
+    /// device (`sync.deviceId`, which every sign-out empties) whose restore could not read the
+    /// keychain stays signed in, and sync holds on the keychain until it answers (#7112).
     pub fn info(&self) -> AccountInfo {
         self.restore();
-        let signed_in = matches!(
-            self.session.state(),
-            AuthState::Registered | AuthState::Refreshing | AuthState::SessionExpired
-        ) && !matches!(self.store.get(SecureStoreKey::MasterKey), Ok(None));
         let (email, device_id, confirmed) = self.sync_fields();
+        let session = match self.session.state() {
+            AuthState::Registered | AuthState::Refreshing | AuthState::SessionExpired => true,
+            AuthState::SignedOut => {
+                device_id.is_some()
+                    && self
+                        .restore_unreadable
+                        .load(std::sync::atomic::Ordering::Acquire)
+            }
+            _ => false,
+        };
+        let signed_in = session && !matches!(self.store.get(SecureStoreKey::MasterKey), Ok(None));
         AccountInfo {
             signed_in,
             email,
