@@ -356,7 +356,7 @@ describe('more leaf renderer surfaces', () => {
         onRemove={onRemove}
       />
     )
-    fireEvent.click(screen.getByRole('button', { name: 'Remove Priority filter' }))
+    fireEvent.click(screen.getByRole('button', { name: 'removeFilter: Priority' }))
     expect(onRemove).toHaveBeenCalledTimes(1)
 
     mocks.activeFilters = false
