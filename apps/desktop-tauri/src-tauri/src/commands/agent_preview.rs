@@ -4,6 +4,7 @@
 
 use std::sync::Arc;
 
+use memry_desktop::agent::mcp::ToolErrorCode;
 use memry_desktop::agent::runtime::AgentService;
 use memry_desktop::agent::tools::preview::{PreviewDiffResponse, PreviewError, preview_diff};
 use tauri::{AppHandle, Manager, Runtime};
@@ -51,6 +52,14 @@ pub async fn agent_preview_diff<R: Runtime>(
                 ErrorKind::NotFound,
                 "agent_preview_note_not_found",
                 error.to_string(),
+            ),
+            PreviewError::Listing(refused) => CommandError::new(
+                match refused.code {
+                    ToolErrorCode::NotFound => ErrorKind::NotFound,
+                    _ => ErrorKind::Internal,
+                },
+                "agent_preview_folder_unlisted",
+                refused.message,
             ),
             PreviewError::NotPorted(_) => CommandError::new(
                 ErrorKind::Invalid,

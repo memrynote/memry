@@ -3,6 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
+use memry_desktop::agent::backends::login_shell;
 use memry_desktop::onboarding::{self, OnboardingAgentStatus, OnboardingSources};
 use tauri::{AppHandle, Manager, Wry};
 
@@ -15,7 +16,7 @@ use super::notes_import::grants;
 #[tauri::command]
 #[specta::specta]
 pub async fn onboarding_detect_agents() -> Result<Vec<OnboardingAgentStatus>, CommandError> {
-    let path = std::env::var_os("PATH").unwrap_or_default();
+    let path = login_shell::cli_path().await;
     Ok(onboarding::detect_agents(&path, &onboarding::local_model_servers()).await)
 }
 

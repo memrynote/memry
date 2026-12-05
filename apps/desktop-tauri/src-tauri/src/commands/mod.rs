@@ -17,6 +17,7 @@ pub mod calendar;
 pub mod calendar_eventkit;
 pub mod calendar_google;
 pub mod calendar_ics;
+pub mod calendar_provider_lists;
 pub mod calendar_providers;
 pub mod canvas;
 pub mod canvas_folders;

@@ -2625,7 +2625,8 @@
         "group": "Berechtigungen",
         "hint": "Gilt für jeden Agent-Chat",
         "access": "Zugriff",
-        "changes": "Änderungen"
+        "changes": "Änderungen",
+        "saveFailed": "Die Änderung wurde nicht gespeichert. Die angezeigte Einstellung ist die gültige."
       },
       "runtimes": {
         "group": "Agent-Laufzeiten",

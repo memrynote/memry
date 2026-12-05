@@ -324,7 +324,9 @@
     "definitionsFileUnreadable": "无法保存属性更改，因为无法读取 .memry/properties.md。请修复或移除该文件，然后重试。",
     "definitionsFileWriteFailed": "无法保存属性更改，因为无法写入 .memry/properties.md。",
     "noteChanged": "保存属性时此笔记已更改。请重试。",
-    "noteNotPulled": "此笔记的正文尚未完成同步，因此暂时无法更改其属性。"
+    "noteNotPulled": "此笔记的正文尚未完成同步，因此暂时无法更改其属性。",
+    "optionExists": "“{value}”已是此属性的选项。请换一个名称。",
+    "optionRenameUnfinished": "在 {property} 中将“{from}”重命名为“{to}”时，有 {count, plural, other {# 篇笔记}}未被更改。这些笔记仍为“{from}”，请手动设置。"
   },
   "reminder": {
     "notFound": "未找到提醒",

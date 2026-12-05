@@ -512,3 +512,40 @@ async fn a_download_that_cannot_take_its_name_leaves_no_part_file() {
     assert_eq!(ocr.state().statuses[&Deu], failed("saveFailed"));
     assert_eq!(names(&fx.data_dir()), ["deu.traineddata"]);
 }
+
+/// A FIFO under a pack's name (a swapped file in `ocr-languages/`) is not a pack: the pass checks
+/// what it is before it reads, downloads the pack over it, and never blocks on it.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_fifo_under_a_packs_name_is_downloaded_over_without_blocking_the_pass() {
+    use std::os::unix::ffi::OsStrExt;
+    use std::os::unix::fs::OpenOptionsExt;
+    let fx = Fixture::new().await;
+    std::fs::create_dir_all(fx.data_dir()).expect("dir");
+    let fifo = fx.data_dir().join("deu.traineddata");
+    let name = std::ffi::CString::new(fifo.as_os_str().as_bytes()).expect("path");
+    // SAFETY: a NUL-terminated path that lives across the call.
+    assert_eq!(unsafe { libc::mkfifo(name.as_ptr(), 0o600) }, 0, "mkfifo");
+    fx.config
+        .set_ocr_languages(&["eng".into(), "deu".into()])
+        .expect("config");
+    let ocr = fx.service();
+
+    // timing-bound: a pass that reads the FIFO blocks until a writer opens it, which is never.
+    if tokio::time::timeout(Duration::from_secs(5), ocr.sync())
+        .await
+        .is_err()
+    {
+        // Lets the blocked read return, so the failing test ends instead of hanging the runtime.
+        let _ = std::fs::OpenOptions::new()
+            .write(true)
+            .custom_flags(libc::O_NONBLOCK)
+            .open(&fifo);
+        panic!("the pass blocked on the FIFO");
+    }
+
+    assert_eq!(ocr.ready(), [Eng, Deu]);
+    assert_eq!(fx.fetched_langs(), ["/ocr/v1/deu.traineddata.gz"]);
+    assert!(std::fs::symlink_metadata(&fifo).expect("pack").is_file());
+    assert_eq!(std::fs::read(&fifo).expect("pack"), fx.deu);
+}

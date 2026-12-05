@@ -54,5 +54,12 @@
     "rust": "Exits 1 with `Refusing to <update|move|set-local-only> \"<id>\": it is a journal day, which the command line cannot change. Change it in MemryNote.` before anything is written. A title alone changes nothing, as in the TypeScript. `notes delete <day> --yes` deletes the day through the app's day delete (NotesService::delete_day: the body kept as a version, the file, the journal tombstone, the row).",
     "approval": "REVIEW-6265 Low 3: the app's journal writers (journal/update.rs) go through its editor save and the key store, which the headless writer never holds; the app's note writers read notes only. Fail closed until a headless day writer exists.",
     "test": "crates/memrynote-cli/tests/notes_write.rs a_journal_day_edit_is_refused_and_the_day_stays_as_it_was, deleting_a_journal_day_removes_its_file_record_and_row_together"
+  },
+  {
+    "case": "`tags rename|merge|delete|color|set-color|remove-from-note`, and the colours `tags list|notes` report",
+    "typescript": "Edited each note's frontmatter `tags` through its own notes.update and wrote the Electron tables tag_definitions, task_tags and inbox_item_tags directly (packages/app-core/src/tags.ts:186-333): a rename or merge changed the exact tag only, carried the source's definition colour to the target and rewrote a note's list keeping the last spelling; a note write defined no tag, so an uncoloured tag listed as #6b7280; an empty colour was written as given.",
+    "rust": "Runs the app's own tag operations on the headless writer (NotesService::rename_tag, merge_tag, delete_tag, remove_tag_from_note; tags::Hub::set_color): a rename also renames the tag's `/` children and the body `#tags`; a merge keeps the target's colour and the spelling a note already carries; a tag a note write brings gets the colour the app mints, under the tag's key; an empty colour exits 1 with the hub's refusal and defines nothing; a change that leaves notes whose files could not take it exits 1 naming them. `tags list` counts the tasks' and captures' tags from the core's live rows (domain::tasks::list::tag_counts, domain::inbox::all_tags).",
+    "approval": "Brief OWNER-Q4 (#3552): reuse the core owners without a second lookup path; Electron (the app) is product truth for what a tag change does to a vault, and the headless writer never writes the tables the app owns around its services.",
+    "test": "crates/memrynote-cli/tests/tags_write.rs tag_changes_run_the_apps_tag_operations_under_the_public_device, an_empty_colour_is_refused_and_nothing_is_defined"
   }
 ]

@@ -19,7 +19,15 @@ const service = vi.hoisted(() => ({
 vi.mock('@/services/home-pages-service', () => service)
 const api = service.homePagesService
 
+const logger = vi.hoisted(() => ({ error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn() }))
+vi.mock('@/lib/logger', () => ({ createLogger: () => logger }))
+
+const trackTelemetry = vi.hoisted(() => vi.fn().mockResolvedValue(undefined))
+vi.mock('@/lib/telemetry', () => ({ trackTelemetry }))
+
 const board = { id: 'b1', name: 'Work', position: 0, widgets: [] }
+
+type Hooks = ReturnType<typeof useHomeBoards>
 
 // Each remote-event subscription hands back its callback plus an unsubscribe spy.
 const subscription = () => {
@@ -42,6 +50,8 @@ let deleted: ReturnType<typeof subscription>
 
 beforeEach(() => {
   localStorage.clear()
+  logger.error.mockClear()
+  trackTelemetry.mockClear()
   created = subscription()
   updated = subscription()
   deleted = subscription()
@@ -128,6 +138,91 @@ describe('useHomeBoards', () => {
 
     expect(elsewhere.current.activeBoardId).toBe('b2')
     expect(elsewhere.current.activeBoard?.name).toBe('Work')
+  })
+
+  // Home fires every board write under `void`, so a rejection that escaped the
+  // hook was an unhandled rejection with no board id, and the widget the user
+  // just added vanished on the next refetch with nothing in the log.
+  describe('a failed write', () => {
+    const failure = new Error('db locked')
+
+    it.each([
+      ['widgets', (h: Hooks) => h.updateWidgets('b1', []), () => api.update],
+      ['rename', (h: Hooks) => h.renameBoard('b1', 'Planning'), () => api.update],
+      ['delete', (h: Hooks) => h.deleteBoard('b1'), () => api.delete]
+    ])('%s is logged with the board id and never rejects', async (action, run, target) => {
+      target().mockRejectedValue(failure)
+      const { result } = renderHook(() => useHomeBoards(), { wrapper })
+      await waitFor(() => expect(result.current.boards).toHaveLength(1))
+
+      await act(() => expect(run(result.current)).resolves.toBeUndefined())
+
+      expect(logger.error).toHaveBeenCalledWith(
+        'Home board write failed',
+        { action, boardId: 'b1' },
+        failure
+      )
+      expect(trackTelemetry).not.toHaveBeenCalled()
+    })
+
+    it('reorder is logged with the board ids and never rejects', async () => {
+      api.reorder.mockRejectedValue(failure)
+      const { result } = renderHook(() => useHomeBoards(), { wrapper })
+      await waitFor(() => expect(result.current.boards).toHaveLength(1))
+
+      await act(() => expect(result.current.reorderBoards(['b2', 'b1'])).resolves.toBeUndefined())
+
+      expect(logger.error).toHaveBeenCalledWith(
+        'Home board write failed',
+        { action: 'reorder', boardIds: ['b2', 'b1'] },
+        failure
+      )
+    })
+
+    it('create is logged and resolves null', async () => {
+      api.create.mockRejectedValue(failure)
+      const { result } = renderHook(() => useHomeBoards(), { wrapper })
+      await waitFor(() => expect(result.current.boards).toHaveLength(1))
+
+      await act(() => expect(result.current.createBoard('New')).resolves.toBeNull())
+
+      expect(logger.error).toHaveBeenCalledWith(
+        'Home board write failed',
+        { action: 'create' },
+        failure
+      )
+      expect(trackTelemetry).not.toHaveBeenCalled()
+    })
+
+    // The command answers false when the board is already gone; that is not a
+    // delete the user made, so it is logged and not counted in telemetry.
+    it('delete answered {success:false} is logged and not tracked', async () => {
+      api.delete.mockResolvedValue({ success: false })
+      const { result } = renderHook(() => useHomeBoards(), { wrapper })
+      await waitFor(() => expect(result.current.boards).toHaveLength(1))
+
+      await act(() => result.current.deleteBoard('b1'))
+
+      expect(logger.error).toHaveBeenCalledWith(
+        'Home board write failed',
+        { action: 'delete', boardId: 'b1' },
+        expect.any(Error)
+      )
+      expect(trackTelemetry).not.toHaveBeenCalled()
+    })
+
+    it('a successful delete is still tracked', async () => {
+      const { result } = renderHook(() => useHomeBoards(), { wrapper })
+      await waitFor(() => expect(result.current.boards).toHaveLength(1))
+
+      await act(() => result.current.deleteBoard('b1'))
+
+      expect(trackTelemetry).toHaveBeenCalledWith(
+        'home_board_customized',
+        expect.objectContaining({ action: 'delete' })
+      )
+      expect(logger.error).not.toHaveBeenCalled()
+    })
   })
 
   it('unsubscribes from all three events on unmount', async () => {

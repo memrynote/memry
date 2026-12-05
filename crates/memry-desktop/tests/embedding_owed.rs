@@ -192,6 +192,15 @@ fn a_refused_outside_edit_records_the_hash_of_the_bytes_it_embedded() {
                 .unwrap())
         })
         .unwrap();
+    // The vectors were built from the bytes before the outside edit, so the republish embeds
+    // again instead of keeping them as current.
+    let stale = id.clone();
+    l.query(move |conn| {
+        conn.execute(
+            "UPDATE note_embedding_hashes SET content_hash = 'before-edit' WHERE note_id = ?1",
+            [stale],
+        )
+    });
     let embeds = l.embeds();
     l.publish(&id);
     l.until("the lane embedded the published note", |l| {

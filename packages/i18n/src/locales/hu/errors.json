@@ -324,7 +324,9 @@
     "definitionsFileUnreadable": "A tulajdonságmódosítások nem menthetők, mert a .memry/properties.md nem olvasható. Javítsa vagy távolítsa el a fájlt, majd próbálja újra.",
     "definitionsFileWriteFailed": "A tulajdonságok módosításai nem menthetők, mert a .memry/properties.md fájl nem írható.",
     "noteChanged": "Ez a jegyzet megváltozott a tulajdonságai mentése közben. Próbáld újra.",
-    "noteNotPulled": "A jegyzet szövegének szinkronizálása még nem fejeződött be, ezért a tulajdonságai még nem módosíthatók."
+    "noteNotPulled": "A jegyzet szövegének szinkronizálása még nem fejeződött be, ezért a tulajdonságai még nem módosíthatók.",
+    "optionExists": "A(z) „{value}” már a tulajdonság egyik lehetősége. Válasszon másik nevet.",
+    "optionRenameUnfinished": "A(z) „{from}” átnevezése erre: „{to}” a(z) {property} tulajdonságban {count, plural, one {# jegyzetet} other {# jegyzetet}} nem módosított. Ezekben még mindig „{from}” szerepel: állítsa be őket kézzel."
   },
   "reminder": {
     "notFound": "Az emlékeztető nem található",

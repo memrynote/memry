@@ -71,6 +71,7 @@ impl Run<'_> {
             started,
             root: &options.root_folder,
             folder_layout: options.folder_layout,
+            full_text: options.reader_full_text,
             book_external_ids: &covered,
         };
         let observer = self.observer;

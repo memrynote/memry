@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createRef } from 'react'
-import { render } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { FindBar } from './find-bar'
 
 const BASE_CSS = join(dirname(fileURLToPath(import.meta.url)), '../../assets/base.css')
@@ -39,5 +39,26 @@ describe('FindBar', () => {
 
     expect(pinnedToolbarZIndex()).toBeGreaterThan(0)
     expect(findBarZ).toBeGreaterThan(pinnedToolbarZIndex())
+  })
+
+  it('names the close button so assistive tech can find it', () => {
+    const onClose = vi.fn()
+    render(
+      <FindBar
+        isOpen
+        query=""
+        matchCount={0}
+        currentIndex={0}
+        inputRef={createRef<HTMLInputElement>()}
+        onQueryChange={vi.fn()}
+        onNext={vi.fn()}
+        onPrev={vi.fn()}
+        onClose={onClose}
+      />
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+
+    expect(onClose).toHaveBeenCalledTimes(1)
   })
 })

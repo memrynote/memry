@@ -13,7 +13,8 @@ import { OneNoteImportPanel } from './onenote-import-panel'
 
 // The import dialog's Apple Notes and OneNote panels and its preview run on the generated
 // bindings alone: `window.api` holds only the ported domains, with no not-ported shim below
-// them, and each command answers as `commands/import_sources.rs` and `import_preview` do.
+// them, and each command answers as `commands/import_sources.rs` and `import_preview` do:
+// Apple Notes scans the picked library, OneNote reports itself not configured.
 const commands = vi.hoisted(() => ({
   importAppleNotesFolders: vi.fn(),
   importAppleNotesCheckUnlock: vi.fn(),
@@ -29,7 +30,9 @@ vi.mock('../../../../generated/bindings', async (importOriginal) => {
   return { ...actual, commands: { ...actual.commands, ...commands } }
 })
 
-const APPLE_NOTES_UNAVAILABLE = 'Apple Notes import is not available in this build.'
+const NOT_FOUND =
+  'Apple Notes database not found at /missing/NoteStore.sqlite. Open the Notes app once to ' +
+  'create it, or select the \u201cgroup.com.apple.notes\u201d folder.'
 const ONENOTE_NOT_CONFIGURED = 'OneNote import is not configured (missing ONENOTE_CLIENT_ID).'
 const SOURCE = '/Users/k/Library/Group Containers/group.com.apple.notes'
 
@@ -59,12 +62,34 @@ describe('import dialog panels without the not-ported shim', () => {
       refusal('onenote_not_configured', ONENOTE_NOT_CONFIGURED)
     )
     commands.importOnenoteDisconnect.mockResolvedValue(null)
-    commands.importAppleNotesFolders.mockRejectedValue(
-      refusal('apple_notes_unavailable', APPLE_NOTES_UNAVAILABLE)
-    )
-    commands.importAppleNotesCheckUnlock.mockRejectedValue(
-      refusal('apple_notes_unavailable', APPLE_NOTES_UNAVAILABLE)
-    )
+    commands.importAppleNotesFolders.mockResolvedValue({
+      accounts: [
+        {
+          id: 'ACCT-UUID',
+          name: 'iCloud',
+          folders: [
+            {
+              id: 'WORK-UUID',
+              title: 'Work',
+              noteCount: 4,
+              totalNoteCount: 5,
+              children: [
+                {
+                  id: 'CLIENTS-UUID',
+                  title: 'Clients',
+                  noteCount: 1,
+                  totalNoteCount: 1,
+                  children: []
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      unfiledNoteCount: 1,
+      lockedNoteCount: 2
+    })
+    commands.importAppleNotesCheckUnlock.mockResolvedValue({ unlocked: 1, total: 2 })
   })
 
   const inI18n = (node: React.ReactNode) =>
@@ -91,14 +116,24 @@ describe('import dialog panels without the not-ported shim', () => {
     await expect(onenoteService.disconnect()).resolves.toEqual({ success: true })
   })
 
-  it('Apple Notes shows that its import is not available instead of a tree', async () => {
+  it('Apple Notes shows the picked library’s folder tree', async () => {
     inI18n(<AppleNotesFolderPanel sourcePath={SOURCE} disabled={false} onStateChange={() => {}} />)
 
-    expect(await screen.findByText(APPLE_NOTES_UNAVAILABLE)).toBeInTheDocument()
+    expect(await screen.findByText('Work')).toBeInTheDocument()
+    expect(screen.getByText('Clients')).toBeInTheDocument()
     expect(commands.importAppleNotesFolders).toHaveBeenCalledWith({ sourcePath: SOURCE })
   })
 
-  it('the Notes password check shows the same refusal and unlocks nothing', async () => {
+  it('Apple Notes shows the scan’s sentence when the library cannot be read', async () => {
+    commands.importAppleNotesFolders.mockRejectedValue(
+      refusal('apple_notes_read_failed', NOT_FOUND)
+    )
+    inI18n(<AppleNotesFolderPanel sourcePath={SOURCE} disabled={false} onStateChange={() => {}} />)
+
+    expect(await screen.findByText(NOT_FOUND)).toBeInTheDocument()
+  })
+
+  it('the Notes password check reports how many locked notes it opens', async () => {
     const onPasswordChange = vi.fn()
     inI18n(
       <AppleNotesPasswordField
@@ -112,12 +147,12 @@ describe('import dialog panels without the not-ported shim', () => {
     fireEvent.change(screen.getByLabelText('Notes password'), { target: { value: 'hunter2' } })
     fireEvent.click(screen.getByRole('button', { name: 'Check' }))
 
-    expect(await screen.findByText(APPLE_NOTES_UNAVAILABLE)).toBeInTheDocument()
+    expect(await screen.findByText(/Unlocks 1 of 2 locked notes/)).toBeInTheDocument()
     expect(commands.importAppleNotesCheckUnlock).toHaveBeenCalledWith({
       sourcePath: SOURCE,
       password: 'hunter2'
     })
-    expect(onPasswordChange).not.toHaveBeenCalledWith('hunter2')
+    expect(onPasswordChange).toHaveBeenCalledWith('hunter2')
   })
 
   it('a preview runs over import_preview and shows its groups', async () => {

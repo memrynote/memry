@@ -307,6 +307,11 @@ pub trait ImportSink: Send + Sync {
         bytes: &[u8],
     ) -> Result<SavedAttachment, SinkError>;
 
+    /// Removes the attachments saved under `note_id` for a note that will not be written (an
+    /// Apple Notes note past its size cap), so no file stays that no note names. A failure is
+    /// logged: the note has already failed.
+    fn discard_attachments(&self, note_id: &str, saved: &[SavedAttachment]);
+
     /// `createImportedNote`: creates the note. `Err` fails that item; the import goes on.
     fn create_note(&self, note: ImportedNote) -> Result<(), SinkError>;
 

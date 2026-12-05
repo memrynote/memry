@@ -13,6 +13,7 @@
 //! | a corrupt row is counted, an unreadable one errs  | never a silent skip           |
 //! | a journal hit carries its date                    | §A.5                          |
 //! | tasks rank in their own corpus                    | §A.5                          |
+//! | a query past 500 units searches its first 500    | desktop's `truncateQuery`     |
 
 #[allow(unused_imports)]
 use crate::support;
@@ -555,4 +556,25 @@ fn tasks_rank_in_their_own_corpus() {
 
     // The note corpus is separate: a task never appears in a note search.
     assert_eq!(ids(&notes(&data, &index, "ferry")), vec!["n1"]);
+}
+
+/// Desktop's `truncateQuery` (`search.ts:554`): 300 `NOT`s build an expression
+/// deeper than FTS5 accepts, and a word past the cap does not narrow the index
+/// hits. The fuzzy title fallback reads the uncut text (`search.ts:605`), so
+/// `zebra` past the cap still narrows it: `lpha` alone would find `alpha` by
+/// title, `lpha` and `zebra` together find nothing.
+#[test]
+fn a_query_past_five_hundred_units_searches_its_first_five_hundred() {
+    let (data, index) = databases();
+    put(&data, "note", "n1", r#"{"title":"alpha"}"#, NOW);
+    reindex(&data, &index, NOW);
+
+    let nots = format!("alpha {}", "NOT beta ".repeat(300));
+    assert_eq!(ids(&notes(&data, &index, &nots)), ["n1"]);
+    let tail = format!("{}zebra", "alpha ".repeat(100));
+    assert_eq!(ids(&notes(&data, &index, &tail)), ["n1"]);
+    let fuzzy = format!("lpha{}zebra", " ".repeat(500));
+    assert!(notes(&data, &index, &fuzzy).is_empty());
+    let fuzzy = format!("lpha{}lph", " ".repeat(500));
+    assert_eq!(ids(&notes(&data, &index, &fuzzy)), ["n1"]);
 }

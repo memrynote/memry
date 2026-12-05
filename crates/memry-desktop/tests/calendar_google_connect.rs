@@ -15,6 +15,7 @@ use memry_desktop::calendar::views::{
 use memry_desktop::calendar_providers::google::errors::GoogleError;
 use memry_desktop::calendar_providers::google::oauth::OpenBrowser;
 use memry_desktop::calendar_providers::google_accounts::{GoogleAccountError, GoogleAccounts};
+use memry_desktop::calendar_providers::provider_calendars;
 use memry_desktop::calendar_providers::provider_status::AccountConnection;
 use memry_desktop::registry::{AppConfig, VaultRegistry};
 use memry_desktop::session::{OpenSource, OpenVault, Session};
@@ -147,6 +148,38 @@ async fn connect_writes_the_account_and_every_calendar_and_reads_connected() {
     assert_eq!(status.accounts[0].email, EMAIL);
     assert_eq!(status.accounts[0].status, AccountConnection::Connected);
     assert_eq!((status.calendars.total, status.calendars.selected), (2, 1));
+}
+
+/// `calendar:list-provider-calendars` for Google (`google-provider.ts:380-391`, `onboarding.ts`):
+/// nothing with no account, then the account's live list in Google's order, colours as
+/// `calendarDisplayHex` reads them, the primary, and the stored default.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_default_account_lists_its_calendars_live() {
+    let rig = Rig::new(Ok(two_calendars())).await;
+    let open = rig.open("vault").await;
+    assert_eq!(
+        rig.accounts.default_account_calendars(&open).await.unwrap(),
+        None
+    );
+    rig.connect(&open).await.unwrap();
+    let listed = rig.accounts.default_account_calendars(&open).await.unwrap();
+    let view = provider_calendars::google(
+        listed.unwrap(),
+        Some("work@group.calendar.google.com".into()),
+    );
+    let mine = json!({"id": EMAIL, "title": "Mine", "timezone": "Europe/Istanbul", "color": "#112233", "isPrimary": true});
+    assert_eq!(
+        serde_json::to_value(view).unwrap(),
+        json!({
+            "provider": "google",
+            "calendars": [
+                mine,
+                {"id": "work@group.calendar.google.com", "title": "Work", "timezone": null, "color": "#445566", "isPrimary": false},
+            ],
+            "primary": mine,
+            "currentDefaultId": "work@group.calendar.google.com",
+        })
+    );
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

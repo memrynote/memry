@@ -324,7 +324,9 @@
     "definitionsFileUnreadable": "Modificările proprietăților nu pot fi salvate deoarece .memry/properties.md nu poate fi citit. Repară sau elimină acel fișier, apoi încearcă din nou.",
     "definitionsFileWriteFailed": "Modificările proprietăților nu pot fi salvate deoarece .memry/properties.md nu poate fi scris.",
     "noteChanged": "Această notă s-a schimbat în timp ce i se salvau proprietățile. Încearcă din nou.",
-    "noteNotPulled": "Textul acestei note nu s-a sincronizat încă, așa că proprietățile ei nu pot fi schimbate deocamdată."
+    "noteNotPulled": "Textul acestei note nu s-a sincronizat încă, așa că proprietățile ei nu pot fi schimbate deocamdată.",
+    "optionExists": "„{value}” este deja o opțiune a acestei proprietăți. Alege alt nume.",
+    "optionRenameUnfinished": "Redenumirea „{from}” în „{to}” în {property} nu a modificat {count, plural, one {# notiță} few {# notițe} other {# de notițe}}. Ele conțin încă „{from}”: setează-le manual."
   },
   "reminder": {
     "notFound": "Mementoul nu a fost găsit",

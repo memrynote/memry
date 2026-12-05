@@ -16,6 +16,7 @@
 //! | a rebuild while indexing loads nothing, clears nothing | prune after the walk                     |
 //! | a reconcile drops the vectors of a note gone           | `reconcile`'s prune                      |
 //! | a reopen with unchanged files embeds nothing           | `reconcile` owes nothing                 |
+//! | a republished note with unchanged text embeds nothing  | `keepIfCurrent`                          |
 
 use std::fs;
 use std::sync::Arc;
@@ -23,7 +24,7 @@ use std::sync::atomic::Ordering;
 
 use memry_desktop::embedding::PROJECTORS;
 use memry_desktop::embedding::projector::drain_deferred;
-use memry_desktop::session::projection::{CancelToken, Projector, Rebuilt};
+use memry_desktop::session::projection::{CancelToken, ProjectionEvent, Projector, Rebuilt, feed};
 use memry_desktop::vault::consumer::Applied;
 
 use crate::embedding_lane::{ALPHA, BETA, GAMMA, lane};
@@ -309,4 +310,39 @@ fn a_reopen_with_unchanged_files_embeds_nothing() {
     for id in &ids {
         assert_eq!(l.state(id).map(|(v, _)| v), Some(6));
     }
+}
+
+#[test]
+fn a_republished_note_with_unchanged_text_runs_no_inference() {
+    let mut l = lane();
+    let id = l.write("a.md", ALPHA);
+    l.embedded(&id);
+    l.all_embedded();
+    let (embeds, state, head) = (l.embeds(), l.state(&id), l.head(&id));
+
+    l.publish(&id);
+    feed::publish(
+        &l.e.session,
+        ProjectionEvent::NoteTextExtracted {
+            note_id: id.clone(),
+        },
+    );
+    l.indexing.store(true, Ordering::SeqCst);
+    l.publish(&id);
+    l.indexing.store(false, Ordering::SeqCst);
+    l.reconcile();
+    // The lane runs its events in order: once the later note's vectors are stored, the
+    // republished note's events have run.
+    let marker = l.write("b.md", BETA);
+    l.embedded(&marker);
+    l.settled();
+
+    let after: Vec<String> = l.model.embedded.lock().unwrap()[embeds..].to_vec();
+    assert!(
+        after.iter().all(|text| !text.contains("Alpha")),
+        "the unchanged note was embedded again: {after:?}"
+    );
+    assert!(after.iter().any(|text| text.contains("Beta")), "{after:?}");
+    assert_eq!(l.state(&id), state);
+    assert_eq!(l.head(&id), head);
 }

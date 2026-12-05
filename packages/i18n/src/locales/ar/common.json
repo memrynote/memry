@@ -1179,7 +1179,8 @@
       "tabs": {
         "focusPane": "التركيز على جزء آخر",
         "moveTabToPane": "نقل علامة التبويب إلى جزء",
-        "maximizePane": "تكبير الجزء الحالي"
+        "maximizePane": "تكبير الجزء الحالي",
+        "resetPaneSizes": "إعادة تعيين أحجام الأجزاء"
       },
       "inbox": {
         "nextItem": "العنصر التالي",

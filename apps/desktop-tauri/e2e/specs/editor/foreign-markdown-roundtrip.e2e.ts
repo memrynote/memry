@@ -12,14 +12,20 @@
 // Electron needed a signed-in sync pair to put the save on the write-back path; the Tauri editor
 // always edits the app's document, so these specs need no sync. Each case reads the file, the
 // open document's markdown (`e2e_get_crdt_doc_body`) and the UI in one poll, so a failure names
-// the layer that gave way. `e2e_writeback_debug_state` reports `sourceRestore` as null because
-// the app keeps the author's spelling without a separate restore step, so the #1915 case asserts
-// the source record (`e2e_get_crdt_markdown_source`) and the file. "Closed" means the tab closed,
-// no window holds the document, and the app quit: the quit runs every scheduled pass, so a final
-// write-back cannot land after the read.
+// the layer that gave way. The #2615 case reads the document raw: Electron's probe read it
+// through `normalizeBodyText`, which turns `\r\n` into `\n`, so it could never see a `\r`.
+// `e2e_writeback_debug_state` reports `sourceRestore` as null because the app keeps the author's
+// spelling without a separate restore step, so the #1915 case asserts the source record
+// (`e2e_get_crdt_markdown_source`) and the file. "Closed" means the tab closed, no window holds
+// the document, and the app quit: the quit runs every scheduled pass, so a final write-back
+// cannot land after the read.
 import * as fs from 'node:fs'
 
-import { getCrdtDocBodyById, getCrdtMarkdownSourceById } from '../../harness/note-sync-helpers'
+import {
+  getCrdtDocBodyById,
+  getCrdtMarkdownSourceById,
+  getRawCrdtDocBodyById
+} from '../../harness/note-sync-helpers'
 import { NOTE_EDITOR, vaultOpen } from '../../harness/notes'
 import type { Page } from '../../harness/pw-compat/page'
 import {
@@ -428,7 +434,7 @@ test.describe('Foreign markdown round-trip', () => {
       .poll(
         async () => ({
           file: fs.readFileSync(note.absPath, 'utf8'),
-          docHasCarriageReturn: (await getCrdtDocBodyById(app, note.id))?.includes('\r') ?? null,
+          docHasCarriageReturn: (await getRawCrdtDocBodyById(app, note.id))?.includes('\r') ?? null,
           lastError: (await writebackDebug(app, note.id))?.lastError
         }),
         { timeout: 30_000 }

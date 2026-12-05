@@ -254,11 +254,10 @@ pub fn on_run_event(app: &AppHandle<Wry>, event: &RunEvent) {
             app.state::<ShutdownService>().core.apply_on_quit();
             flush_log(app);
         }
+        // Every Dock click brings the main window forward, also while a sticky or its edge tab is
+        // visible: a main window hidden in the tray or minimized is shown, a closed one rebuilt.
         #[cfg(target_os = "macos")]
-        RunEvent::Reopen {
-            has_visible_windows: false,
-            ..
-        } => crate::windows::main_window::reopen(app),
+        RunEvent::Reopen { .. } => crate::windows::main_window::reopen(app),
         _ => {}
     }
 }

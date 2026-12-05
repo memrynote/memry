@@ -53,7 +53,7 @@
       "baseline": 8.75,
       "factor": 1.25,
       "machine": "reference-mac",
-      "source": "Electron search p50, apps/docs/src/architecture/local-storage.md:676 (16 / 32 MiB row), times 1.25 (#3558 Design, CI)"
+      "source": "Electron search p50, apps/docs/src/architecture/local-storage.md:769 (16 / 32 MiB row), times 1.25 (#3558 Design, CI)"
     },
     {
       "id": "query-search-two-words",
@@ -63,7 +63,27 @@
       "baseline": 8.75,
       "factor": 1.25,
       "machine": "reference-mac",
-      "source": "Electron search p50, apps/docs/src/architecture/local-storage.md:676 (16 / 32 MiB row), times 1.25 (#3558 Design, CI)"
+      "source": "Electron search p50, apps/docs/src/architecture/local-storage.md:769 (16 / 32 MiB row), times 1.25 (#3558 Design, CI)"
+    },
+    {
+      "id": "query-tasks-list-100",
+      "producer": "vault_queries",
+      "metric": "tasks: list 100",
+      "unit": "ms",
+      "baseline": 0.74,
+      "factor": 1.25,
+      "machine": "reference-mac",
+      "source": "Electron listTasks({ limit: 100 }) p50 (apps/desktop/scripts/sqlite-memory-benchmark.ts:445), apps/docs/src/architecture/local-storage.md:769 (16 / 32 MiB row), times 1.25 (#3558 Design, CI)"
+    },
+    {
+      "id": "query-inbox-list-100",
+      "producer": "vault_queries",
+      "metric": "inbox: list 100",
+      "unit": "ms",
+      "baseline": 0.18,
+      "factor": 1.25,
+      "machine": "reference-mac",
+      "source": "Electron listInbox p50 (apps/desktop/scripts/sqlite-memory-benchmark.ts:446-453), apps/docs/src/architecture/local-storage.md:769 (16 / 32 MiB row), times 1.25 (#3558 Design, CI)"
     }
   ]
 }

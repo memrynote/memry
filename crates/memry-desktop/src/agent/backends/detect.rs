@@ -43,7 +43,7 @@ pub const CLAUDE: Cli = Cli {
     version_on_stderr: false,
 };
 
-/// `codex-binary.ts:5-7`. Only the first-run wizard looks for it until the Codex backend ports.
+/// `codex-binary.ts:5-7`.
 pub const CODEX: Cli = Cli {
     name: "codex",
     label: "Codex CLI",

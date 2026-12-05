@@ -2,6 +2,74 @@
 
 Issues you'll hit while working on memrynote, and the canonical fixes.
 
+The first five sections cover the Tauri app (`apps/desktop-tauri`) and its WebdriverIO end-to-end harness. [Testing](/contribute/testing) explains how to run that harness. Most of the other sections name paths in the Electron app (`apps/desktop`).
+
+## Tauri E2E on Linux: Xvfb, D-Bus and the WebKit Variables
+
+A Linux CI runner has no display, no session bus and no unlocked keyring. The Tauri app needs all three: GTK needs an X display, and the keychain goes through libsecret, which needs a Secret Service on a D-Bus session bus. CI runs the specs inside both (`desktop-tauri-ci.yml`, step `E2E specs (Linux)`):
+
+```bash
+dbus-run-session -- bash -c "
+  echo '' | gnome-keyring-daemon --unlock --components=secrets >/dev/null
+  xvfb-run -a -s '-screen 0 1920x1080x24 -noreset' pnpm --filter @memry/desktop-tauri test:e2e
+"
+```
+
+Each flag fixes a failure CI hit:
+
+- `-noreset`. By default Xvfb resets when its last client disconnects, and it closes every client still connecting. The harness kills its probe app in `onPrepare`, so the next app connected during the reset and exited 101 with `Failed to initialize gtk backend!` (#3947).
+- `-screen 0 1920x1080x24`. A window larger than the screen is maximized by the window manager, and a maximized window ignores `set_size`. The harness sizes every window to 1440x900, so the screen is larger. `e2e_set_window_rect` (`src-tauri/src/e2e/window.rs`) also restores the window before it resizes it.
+- `MEMRY_E2E_DISPLAY_PER_APP=1`. On a shared bare Xvfb no window has the X input focus, so `document.hasFocus()` is false. WebKitGTK then collapses a `contenteditable` selection 0.25 to 1.5 s after it is set, and editor specs fail at random. With the variable set, `harness/x-display.ts` gives each app its own Xvfb and a small X client that focuses each mapped window, as a window manager does (#3967). Focus is per X server, so two apps cannot share a display.
+
+You do not set `WEBKIT_DISABLE_DMABUF_RENDERER` or `WEBKIT_DISABLE_COMPOSITING_MODE` for e2e. CI and the Ubuntu VM run without them. The app sets both itself, before its first webview starts, on the launch after a GPU crash (`src-tauri/src/guards/gpu.rs`, see [Shutdown](/architecture/shutdown)). A spec that only passes with them set hides a rendering bug.
+
+## Tauri E2E on Windows and Linux: The Window Rect and the Real Pointer
+
+Specs drive input through WebDriver only, but the OS pointer is still on the screen. A real pointer that rests over the app window sends the page trusted mouse moves and `pointerover` events whenever content moves under it.
+
+Two CI failures came from this:
+
+- Xvfb starts the pointer at the screen centre. Over the Settings scroll area, the area sometimes scrolled itself up in 36 px steps right after a click target was scrolled into view, and the click landed on the row above (#3967).
+- The Windows runner's screen is 1024x768, smaller than the 1440x900 window the harness sets, and its pointer also starts at the centre. A table inserted above the pointer moved the editor's trailing block under it. That trusted `pointerover` landed about 80 ms after the spec's hover and hid the table's handles (`table-border-handles.e2e.ts`, #4285).
+
+`harness/park-pointer.ts` parks the pointer once per run. On Linux it moves to the screen's bottom-right pixel, which no window reaches. On Windows no pixel is clear of the window, so it moves to column 0: a window placed at 0,0 keeps an 8 px resize border at its left edge, and its page starts at screen x 8. On macOS it does nothing.
+
+When a spec measures a popover or menu, read the rect only after it settles: Radix places a popover a ResizeObserver tick after its content loads, so a single read can catch the first placement (`sidebar-icon-picker-viewport.e2e.ts` polls the rect, #4285).
+
+## Tauri E2E: WebDriver Keys and Enter on WebKit
+
+The WebDriver server inside the e2e build is `tauri-plugin-wdio-webdriver` 1.5.0. Its key actions differ from a real keyboard:
+
+| What the spec sends                      | What the page gets                                                | What to use instead                                                                                                 |
+| ---------------------------------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| Typed text in the editor                 | No text in a `contenteditable`                                    | `typeInEditor` (`harness/editor.ts`), which sends one `insertText` per character                                    |
+| `press('Shift+Tab')`, `Meta+Shift+Enter` | A bare Tab or Enter: held modifiers reach character keys only     | `pressWithModifiers` (`harness/marquee.ts`), which dispatches the keydown and keyup with the modifiers set          |
+| `Control+Tab` on macOS                   | Control as a separate key, and a Tab keydown with `ctrlKey` false | A key event dispatched in the page, as `tabs.e2e.ts` and `keyboard-shortcuts.e2e.ts` do                             |
+| Enter on a suggestion menu row           | A split paragraph when the menu is closing                        | `expectSuggestionMenuOpen(page, row)` first: it waits for `aria-expanded` and `aria-activedescendant` on the editor |
+
+The last row is not a driver bug. A closing BlockNote suggestion menu keeps rendering its last rows with no key handler attached, so a visible row does not prove that Enter runs it (#3967).
+
+WebKit also differs from Chromium for a real keyboard. The Enter that commits an IME composition arrives as a keydown with `keyCode` 229 and `isComposing` false. `ime-composition-guard.ts` stops a keydown when either is set, so a text field never submits a half-typed Korean or Japanese syllable (#5571, #5830). A guard that checks `isComposing` alone misses that Enter on macOS and Linux.
+
+## Tauri E2E: Synthesized Mouse Events Are Not Pointer Events
+
+The embedded drivers do not produce the events a real click does. On macOS the driver dispatches synthetic `mousedown`, `mouseup` and `click` only: no pointer events, no focus change, no `dblclick` and no `contextmenu`. A component that listens for `pointerdown` never sees the click, and a field never takes focus. WKWebView also sets no `:hover` for a WebDriver pointer, so a control that shows on hover stays transparent.
+
+`harness/pw-compat/in-page.mjs` adds what a real click does and the driver left out:
+
+- `fixup` sends `pointerdown` and `pointerup` when the driver sent none, moves focus on the press as a real `mousedown` does, and sends `dblclick` and `contextmenu`. It does nothing a driver already did.
+- `hold` re-sends each `pointerdown`, `pointerup`, `mousedown`, `mouseup` and `click` with the held modifiers. The plugin builds its synthetic mouse events without them, so a Cmd or Ctrl click read as a plain click.
+- `fixupHover` adds `pointerover` and `mouseover` to a pointer move. Only an over on the target counts as the driver's, because under Xvfb the parked X pointer gets trusted overs on whatever moves under it (#3967).
+
+The harness cannot add native input. Drag and drop and text selection by mouse need a driver with native input, and a WebDriver pointer drag does not start dnd-kit's `PointerSensor` in WKWebView (`folder-view.e2e.ts`). A control that shows on hover is clicked through its transparency (`openFolderView` in `harness/folder-view.ts`) or opened from the keyboard.
+
+## Tauri E2E: WebdriverIO Timeouts
+
+The harness keeps the Electron Playwright budgets (`harness/budgets.ts`): 180 s per test and 60 s per `expect` poll in CI, 60 s and 20 s locally. Two timeouts behave differently from Playwright:
+
+- **The WebDriver script timeout is 60 s, the length of a local test.** A script sent while the old document unloads gets no answer from WebKit until that timeout. A spec that called `location.assign` and then probed a locator failed 1 run in 20 this way (#6021). On WebView2 a script that starts a new-document navigation itself never answers. Use `page.goto` and `page.reload` (`harness/pw-compat/page.ts`): `goto` schedules the assignment with `setTimeout` and returns, and both probe the new document with 2 s scripts until it has loaded.
+- **A timed-out test keeps running.** Mocha starts the next test while the timed-out test's body still runs, and every test in a suite shares one Mocha context. `test.ts` checks the context's running test before it clears the current test, so the old body cannot turn the next test's `test.skip` into a no-op (#6021). A spec's own cleanup can still run after the next test started, so it must not touch state the next test owns.
+
 ## better-sqlite3 NODE_MODULE_VERSION Mismatch
 
 Symptom: `ERR_DLOPEN_FAILED`, `NODE_MODULE_VERSION X but expecting Y`.

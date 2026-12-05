@@ -8,6 +8,7 @@ use std::sync::LazyLock;
 use chrono::{DateTime, Local};
 use memry_core::api::inbox_records::InboxItemRecord;
 use memry_core::domain::inbox::urls;
+use memry_core::markdown::frontmatter::{is_js_whitespace, js_trim};
 use memry_core::markdown::shared::youtube::extract_youtube_video_id;
 use regex::{Captures, Regex};
 use serde_json::{Map, Value};
@@ -46,7 +47,7 @@ pub(super) fn properties(item: &InboxItemRecord) -> Map<String, Value> {
 
 /// `generateNoteTitle`: the capture's title, else a link's host, else the body's first line.
 pub(super) fn title(item: &InboxItemRecord, now: &DateTime<Local>) -> String {
-    let trimmed = item.title.trim();
+    let trimmed = js_trim(&item.title);
     let bare_link =
         item.item_type == "link" && item.source_url.as_deref() == Some(item.title.as_str());
     if !trimmed.is_empty() && !bare_link {
@@ -60,9 +61,12 @@ pub(super) fn title(item: &InboxItemRecord, now: &DateTime<Local>) -> String {
             .map_or_else(fallback, |host| format!("Link from {host}"));
     }
     if let Some(content) = &item.content {
-        let first = content.split('\n').next().unwrap_or_default().trim();
+        let first = js_trim(content.split('\n').next().unwrap_or_default());
         if !first.is_empty() && first.encode_utf16().count() <= 100 {
-            return first.trim_start_matches('#').trim_start().to_owned();
+            return first
+                .trim_start_matches('#')
+                .trim_start_matches(is_js_whitespace)
+                .to_owned();
         }
     }
     fallback()
@@ -180,5 +184,57 @@ pub(super) fn content(vault: &Path, item: &InboxItemRecord, now: &DateTime<Local
             content.push_str(&format!("\n\n---\n*Filed from Inbox on {filed}*"));
             content
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use chrono::TimeZone;
+
+    use super::*;
+
+    fn note(title: &str, content: &str) -> InboxItemRecord {
+        InboxItemRecord {
+            id: "a1".to_owned(),
+            item_type: "note".to_owned(),
+            title: title.to_owned(),
+            content: Some(content.to_owned()),
+            metadata_json: None,
+            filed_at_ms: None,
+            filed_to: None,
+            filed_action: None,
+            snoozed_until_ms: None,
+            snooze_reason: None,
+            archived_at_ms: None,
+            viewed_at_ms: None,
+            source_url: None,
+            source_title: None,
+            capture_source: None,
+            processing_status: None,
+            transcription: None,
+            transcription_status: None,
+            processing_error: None,
+            attachment_path: None,
+            thumbnail_path: None,
+            attachment_id: None,
+            created_at_ms: 0,
+            modified_at_ms: None,
+            tags: Vec::new(),
+            is_note_only: false,
+            is_binary: false,
+        }
+    }
+
+    #[test]
+    fn a_title_trims_the_way_javascript_trims() {
+        let now = Local.with_ymd_and_hms(2026, 5, 4, 9, 30, 0).unwrap();
+        let fallback = "Inbox Note - 2026-05-04 09:30";
+        assert_eq!(title(&note("\u{feff}", ""), &now), fallback);
+        assert_eq!(title(&note("\u{feff} Plan\u{feff}", ""), &now), "Plan");
+        assert_eq!(title(&note("", "\u{feff}# Heading"), &now), "Heading");
+        assert_eq!(title(&note("", "##\u{feff}Heading"), &now), "Heading");
+        assert_eq!(title(&note("", "\u{feff}\u{3000}"), &now), fallback);
+        let padded = format!("{}{}", "\u{feff}".repeat(10), "a".repeat(95));
+        assert_eq!(title(&note("", &padded), &now), "a".repeat(95));
     }
 }

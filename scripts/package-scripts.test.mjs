@@ -130,7 +130,7 @@ describe('IPC bindings check', () => {
     const tauriPackage = JSON.parse(
       readFileSync(new URL('../apps/desktop-tauri/package.json', import.meta.url), 'utf8')
     )
-    assert.equal(tauriPackage.scripts.pretypecheck, 'pnpm ipc:check')
+    assert.match(tauriPackage.scripts.pretypecheck, /&& pnpm ipc:check$/)
     assert.match(desktopPackage.scripts.pretypecheck, /&& pnpm ipc:check$/)
     for (const pkg of ['@memry/desktop', '@memry/desktop-tauri']) {
       assert.ok(rootPackage.scripts.typecheck.includes(`--filter=${pkg} `))

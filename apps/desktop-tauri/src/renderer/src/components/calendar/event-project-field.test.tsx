@@ -7,13 +7,19 @@ const {
   mockLinkProjectItem,
   mockUnlinkProjectItem,
   mockOnProjectChange,
-  mockToastError
+  mockToastError,
+  mockLogError
 } = vi.hoisted(() => ({
   mockListForItem: vi.fn(),
   mockLinkProjectItem: vi.fn(),
   mockUnlinkProjectItem: vi.fn(),
   mockOnProjectChange: vi.fn((_changes: string[], _callback: () => void) => () => {}),
-  mockToastError: vi.fn()
+  mockToastError: vi.fn(),
+  mockLogError: vi.fn()
+}))
+
+vi.mock('@/lib/logger', () => ({
+  createLogger: () => ({ error: mockLogError, warn: vi.fn(), info: vi.fn(), debug: vi.fn() })
 }))
 
 vi.mock('@/services/tasks-service', () => ({
@@ -88,6 +94,7 @@ const resetTaskMocks = (): void => {
   mockUnlinkProjectItem.mockReset()
   mockOnProjectChange.mockReset()
   mockToastError.mockReset()
+  mockLogError.mockReset()
   mockOnProjectChange.mockImplementation(() => () => {})
 }
 
@@ -405,6 +412,43 @@ describe('EventProjectField · edit mode', () => {
     await waitFor(() =>
       expect(screen.getByTestId('project-picker')).toHaveAttribute('data-value', 'p2')
     )
+  })
+
+  // A failed reload is not evidence the link is gone: wiping it would show a
+  // linked event as "No project" and invite a re-link over a link that exists.
+  it.each([
+    [
+      'resolves an error envelope',
+      () => mockListForItem.mockResolvedValueOnce({ success: false, error: 'db error' })
+    ],
+    ['rejects', () => mockListForItem.mockRejectedValueOnce(new Error('db error'))]
+  ])('keeps the loaded project and logs when a reload %s', async (_label, failReload) => {
+    mockListForItem.mockResolvedValueOnce([
+      { id: 'p1', name: 'Launch', color: '#ff0000', icon: null },
+      { id: 'p2', name: 'Finance', color: '#00ff00', icon: null }
+    ])
+    failReload()
+    let updateHandler: (() => void) | undefined
+    mockOnProjectChange.mockImplementation((_changes: string[], cb: () => void) => {
+      updateHandler = cb
+      return () => {}
+    })
+
+    render(<EventProjectField mode="edit" eventId="evt-1" value={null} onChange={vi.fn()} />)
+    await waitFor(() =>
+      expect(screen.getByTestId('project-picker')).toHaveAttribute('data-value', 'p1')
+    )
+
+    updateHandler?.()
+
+    await waitFor(() =>
+      expect(mockLogError).toHaveBeenCalledWith(
+        'Failed to load event projects',
+        expect.objectContaining({ eventId: 'evt-1', error: 'db error' })
+      )
+    )
+    expect(screen.getByTestId('project-picker')).toHaveAttribute('data-value', 'p1')
+    expect(screen.getByRole('button', { name: 'Remove from Finance' })).toBeInTheDocument()
   })
 
   it('renders extra links as removable chips beside the picker', async () => {

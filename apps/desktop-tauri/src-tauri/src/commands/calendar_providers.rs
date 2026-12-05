@@ -29,7 +29,7 @@ use memry_desktop::paths::DEVICE_VAR;
 use memry_desktop::seams::secure_store::{DeviceIdentityStore, KeyringStore};
 use memry_desktop::session::{OpenVault, Session};
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Manager, Wry};
+use tauri::{AppHandle, Manager, Runtime, Wry};
 
 use super::blocking;
 use super::calendar::CalendarSourceMutationView;
@@ -180,7 +180,9 @@ fn thrown(command: &str, error: &impl CoreError) -> CommandError {
 }
 
 /// The service, built on first use from the app's keychain and device identity.
-fn accounts(app: &AppHandle<Wry>) -> Result<Arc<CaldavAccounts>, CommandError> {
+pub(super) fn accounts<R: Runtime>(
+    app: &AppHandle<R>,
+) -> Result<Arc<CaldavAccounts>, CommandError> {
     if let Some(accounts) = app.try_state::<Arc<CaldavAccounts>>() {
         return Ok(accounts.inner().clone());
     }
@@ -231,7 +233,7 @@ fn connection(input: ProviderConnectionInput) -> Result<Connection, CaldavError>
 }
 
 /// The schema's checks of a provider request; the connection, when sent.
-fn request(
+pub(super) fn request(
     input: ProviderRequestInput,
 ) -> Result<(String, Option<String>, Option<Connection>), CaldavError> {
     non_empty("provider", &input.provider)?;

@@ -512,7 +512,8 @@ fn a_journal_change_that_waits_holds_its_folder_against_the_cli() {
     let deleted = w.notes.delete_folder(&w.open, "Box/Diary");
     let moved = w
         .notes
-        .rename_folder(&w.open, "Box/Diary", "Moved", |_| panic!("announced"));
+        .rename_folder(&w.open, "Box/Diary", "Moved", |_| panic!("announced"))
+        .map(|_| ());
 
     for refused in [deleted, moved] {
         assert!(
@@ -523,10 +524,11 @@ fn a_journal_change_that_waits_holds_its_folder_against_the_cli() {
     assert!(e.vault.join("Box/Diary/2025-01-02.md").is_file());
 }
 
-/// A tag rename takes the app's identity from its store, which the command line's writer holds
-/// no key in: it is refused before it writes, and told where it can be done.
+/// A tag rename from the command line (#3552 Q4) writes its tag hub's records under the device
+/// `device-id.pub` names, never the store the writer holds no key in: the file takes the new
+/// tag, the note's clock names only that device, and no document is fed or built.
 #[test]
-fn a_tag_rename_from_the_cli_is_refused_and_writes_nothing() {
+fn a_tag_rename_from_the_cli_runs_under_the_public_device_and_feeds_no_document() {
     let mut e = opened();
     let open = e.session.current().unwrap();
     let held = NewNoteFile {
@@ -537,7 +539,7 @@ fn a_tag_rename_from_the_cli_is_refused_and_writes_nothing() {
     let path = path_of(&e, &id);
     drop(open);
     e.close();
-    let before = e.read(&path);
+    let documents = document_rows(&e.vault);
     publish_device(&e.vault);
     let w = writer(&e.vault);
     let job = RenameJob {
@@ -546,11 +548,19 @@ fn a_tag_rename_from_the_cli_is_refused_and_writes_nothing() {
         run_id: "run".into(),
     };
 
-    let Err(error) = w.notes.rename_tag(&w.open, &job, &mut |_, _| {}) else {
-        panic!("the rename ran");
-    };
+    let renamed = w
+        .notes
+        .rename_tag(&w.open, &job, &mut |_, _| {})
+        .expect("the rename runs");
 
-    let told = error.to_string();
-    assert!(told.contains("do this from the MemryNote app"), "{told}");
-    assert_eq!(e.read(&path), before);
+    assert_eq!(renamed.written, vec![id.clone()]);
+    assert!(renamed.failed_note_ids.is_empty(), "{renamed:?}");
+    let text = e.read(&path);
+    assert!(text.contains("career") && !text.contains("job"), "{text}");
+    assert_eq!(
+        clock_devices(&e.vault, &[&id]),
+        BTreeSet::from([app_device().device_id().to_owned()])
+    );
+    assert_eq!(document_rows(&e.vault), documents, "no document update");
+    assert!(!w.open.vault.has_editor(), "no editor is built");
 }

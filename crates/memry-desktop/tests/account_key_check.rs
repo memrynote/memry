@@ -18,6 +18,7 @@ use memry_desktop::sync::status::SyncStatus;
 use serde_json::{Value, json};
 use tokio::sync::broadcast;
 use tokio::task::JoinHandle;
+use tracing::instrument::WithSubscriber as _;
 
 use crate::account_service::MASTER;
 use crate::account_teardown::{ALL, Signed, count, signed_in};
@@ -296,12 +297,16 @@ impl Attach {
         let gate = self.gate.clone();
         let session = s.session.clone();
         let attaches = self.attaches.clone();
-        tokio::spawn(async move {
-            gate.run(&session, trigger, move || {
-                attaches.fetch_add(1, Ordering::SeqCst);
-            })
-            .await;
-        })
+        // Under the caller's subscriber, so a test can read what the attach logged.
+        tokio::spawn(
+            async move {
+                gate.run(&session, trigger, move || {
+                    attaches.fetch_add(1, Ordering::SeqCst);
+                })
+                .await;
+            }
+            .with_current_subscriber(),
+        )
     }
 
     pub(crate) fn attaches(&self) -> usize {
