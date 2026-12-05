@@ -39,11 +39,14 @@ fn session<R: Runtime>(app: &AppHandle<R>) -> Session {
     app.state::<Session>().inner().clone()
 }
 
-/// `sync:get-status`.
+/// `sync:get-status`. A revoked device answers `device_revoked` until sign-out or a new sign-in.
 #[tauri::command]
 #[specta::specta]
-pub fn sync_get_status<R: Runtime>(app: AppHandle<R>) -> SyncStatus {
-    ops::status(&session(&app))
+pub async fn sync_get_status<R: Runtime>(app: AppHandle<R>) -> SyncStatus {
+    let revoked = app
+        .try_state::<Arc<AccountService>>()
+        .is_some_and(|account| account.revoked());
+    ops::status(&session(&app), revoked).await
 }
 
 /// `sync:trigger-sync` (Sync Now).

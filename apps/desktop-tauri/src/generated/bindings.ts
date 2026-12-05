@@ -979,7 +979,7 @@ export const commands = {
 	syncGetQuarantinedItems: () => __TAURI_INVOKE<QuarantinedItemInfo[]>("sync_get_quarantined_items"),
 	/**  `sync:get-queue-size`. */
 	syncGetQueueSize: () => __TAURI_INVOKE<GetQueueSizeResult>("sync_get_queue_size"),
-	/**  `sync:get-status`. */
+	/**  `sync:get-status`. A revoked device answers `device_revoked` until sign-out or a new sign-in. */
 	syncGetStatus: () => __TAURI_INVOKE<SyncStatus>("sync_get_status"),
 	/**  `sync:get-storage-breakdown`: `null` for a plan known to be unpaid or with no access token. */
 	syncGetStorageBreakdown: () => __TAURI_INVOKE<StorageBreakdown | null>("sync_get_storage_breakdown"),

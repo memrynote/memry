@@ -69,14 +69,14 @@ describe('useAgentMcpCanvasWriteResponder', () => {
     notesGet = vi.fn().mockResolvedValue({ id: 'n1', content: 'hello' })
     mocks.logError.mockReset()
     unregisterLiveCanvas('c1')
-    ;(window as Window & { api: unknown }).api = {
+    window.api = {
       onMainInvoke: vi.fn((callback: Invoke) => {
         onMainInvokeCallback = callback
         return vi.fn()
       }),
       respondToMainInvoke,
       notes: { get: notesGet }
-    }
+    } as unknown as typeof window.api
   })
 
   async function send(payload: unknown): Promise<unknown> {

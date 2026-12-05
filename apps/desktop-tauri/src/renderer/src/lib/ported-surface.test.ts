@@ -56,10 +56,6 @@ const KNOWN_UNPORTED: Record<string, Record<string, string>> = {
   'pages/settings/agent-providers-section.tsx': {
     'window.api.agent.getBackendStatuses': 'lane AGENT-CHAT-CMDS',
     'window.api.agent.clearMemory': 'no PR (#3545)'
-  },
-  'services/calendar-service.ts': {
-    'calendarService.listGoogleCalendars': 'lane calendar forwarder leftovers',
-    'calendarService.setDefaultGoogleCalendar': 'lane calendar forwarder leftovers'
   }
 }
 

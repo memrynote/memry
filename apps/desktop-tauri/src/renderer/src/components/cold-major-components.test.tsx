@@ -623,8 +623,10 @@ function task(overrides: Partial<Task> = {}): Task {
     dueTime: null,
     isRepeating: false,
     repeatConfig: null,
+    repeatFrom: null,
     linkedNoteIds: [],
     sourceNoteId: null,
+    tags: [],
     parentId: null,
     subtaskIds: [],
     createdAt: new Date('2026-05-01T00:00:00.000Z'),
@@ -909,7 +911,7 @@ describe('cold major renderer components', () => {
         task={parent}
         project={proj}
         subtasks={[child]}
-        progress={{ completed: 1, total: 1 }}
+        progress={{ completed: 1, total: 1, percentage: 100 }}
         isExpanded={false}
         isCompleted
         renderMode="overlay"
@@ -1073,7 +1075,17 @@ describe('cold major renderer components', () => {
         refreshFolders
       })
     )
-    act(() => failing.result.current.handleDeleteClick({ id: 'note-2', title: 'Bad' }))
+    act(() =>
+      failing.result.current.handleDeleteClick({
+        id: 'note-2',
+        title: 'Bad',
+        path: 'notes/note-2.md',
+        created: new Date('2026-05-01T00:00:00.000Z'),
+        modified: new Date('2026-05-01T00:00:00.000Z'),
+        tags: [],
+        wordCount: 0
+      })
+    )
     await act(async () => {
       await failing.result.current.handleDeleteConfirm()
     })

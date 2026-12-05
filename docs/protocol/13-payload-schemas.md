@@ -105,8 +105,7 @@ vault import carried from Electron's `pending_intent` kind, keyed
 `electron <version> pending_intent`
 (`crates/memry-desktop/src/electron_import/vault_db/sync_state.rs:440`), is
 refetched on every run with no cooldown, as Electron's `retryable` does
-(`apps/desktop/src/main/sync/engine/schema-invalid-ledger.ts:80-91`; core:
-`crates/memry-core/src/sync/refused_items.rs:117-118`); once this build
+(`crates/memry-core/src/sync/refused_items.rs:117-118`); once this build
 refuses it, it is recorded under the core build and the rule above holds. It
 reads only the requested pairs
 (`crates/memry-core/src/sync/pull/apply_step.rs:177-180`). A
@@ -136,27 +135,21 @@ row corrupt, as on any pull (`crates/memry-core/src/sync/apply/record.rs:248`).
 
 Desktop does not satisfy rules 1 to 4 literally — it still parses and projects —
 but it no longer loses unknown keys, which is what those rules exist to protect.
-`apply-item.ts` parses and then runs
-`handler.schema.parse(parsed)`
-(`apps/desktop/src/main/sync/apply-item.ts:93-95`); **every handler schema is a
-plain `z.object`** — there is no `passthrough`, `loose` or `catchall` anywhere in
-`packages/contracts/src/sync-payloads.ts` — and Zod strips unknown keys at every
-level. The parsed data is projected into columns
-(`apps/desktop/src/main/sync/item-handlers/task-handler.ts:272-288`) and pushed
-back by **re-serialising the projection row**
-(`apps/desktop/src/main/sync/item-handlers/task-handler.ts:373-378`); the
-verbatim string is kept nowhere.
+The Electron desktop parses and then runs `handler.schema.parse(parsed)`;
+**every handler schema is a plain `z.object`** — there is no `passthrough`,
+`loose` or `catchall` anywhere in `packages/contracts/src/sync-payloads.ts` —
+and Zod strips unknown keys at every level. The parsed data is projected into
+columns and pushed back by **re-serialising the projection row**; the verbatim
+string is kept nowhere.
 
-`task-handler.ts:278-284` documents exactly this loss for `linkedCanvasIds`, and
+The Electron task handler documents exactly this loss for `linkedCanvasIds`, and
 works around it with a presence guard.
 
 **Instead of the verbatim payload, desktop keeps the remainder.** On apply it
 diffs the raw parsed JSON against the schema result and stores every stripped
-top-level key verbatim in `sync_unknown_fields`
-(`apps/desktop/src/main/sync/unknown-fields.ts`); on push,
+top-level key verbatim in `sync_unknown_fields`; on push,
 `resolvePushPayload` merges that remainder back underneath the freshly built
-payload, locally built keys winning
-(`apps/desktop/src/main/sync/engine/push-coordinator.ts`). The observable
+payload, locally built keys winning. The observable
 round-trip guarantee of rules 1 to 4 holds: a field written by a newer client
 survives an older desktop's edit. Keys stripped from inside a known object are
 kept as key paths in `sync_unknown_fields.nested_fields` and merged back only
@@ -165,9 +158,8 @@ arrays**: an unknown key inside an array element is still stripped, where a
 verbatim implementation would keep it.
 
 Rule 5 is met by the schema-invalid ledger (#2285): an item whose payload fails
-`parse` returns `'schema_invalid'` from `apps/desktop/src/main/sync/apply-item.ts`
-and the pull records it for a retry
-(`apps/desktop/src/main/sync/engine/schema-invalid-ledger.ts`) instead of
+`parse` returns `'schema_invalid'` from the Electron desktop's apply step and
+the pull records it for a retry in its schema-invalid ledger instead of
 skipping past it.
 
 **#2183** is closed by #2265 (top-level keys), #2285 (rule 5) and the nested-key
@@ -233,10 +225,9 @@ plaintext in `data.db`. The exception is bounded:
   (`crates/memry-core/src/domain/agent_conversation/merge.rs:73-74`,
   `:137-164`). A push holds the row in the outbox with a backoff, never sends
   it sealed and never retires it, as it does with no key installed
-  (`crates/memry-core/src/sync/push.rs:312-324`, `:453-458`). Electron
-  likewise never reinterprets such a row: when the vault key changes it
-  deletes the agent rows (`apps/desktop/src/main/crypto/vault-key-state.ts:35-62`,
-  `:95-99`, `:150-162`).
+  (`crates/memry-core/src/sync/push.rs:312-324`, `:453-458`). The Electron
+  desktop likewise never reinterprets such a row: when the vault key changes
+  it deletes the agent rows.
 - **Push opens** the sealed keys of a record that is not pending before the
   record envelope is built, so the opened value equals the wire value and
   rules 3 and 4 hold for what leaves the device. A pending record is already
@@ -281,11 +272,9 @@ the pull ledgers it as above
 `crates/memry-core/src/domain/home_page/merge.rs:63-69`,
 `crates/memry-core/src/domain/agent_conversation/merge.rs:70-72`,
 `crates/memry-core/src/domain/agent_message/merge.rs:55-57`,
-`crates/memry-core/src/sync/apply.rs:246`). Electron records the same item in
-its schema-invalid ledger
-(`apps/desktop/src/main/sync/engine/pull-coordinator.ts:641`, `:659`), which
-fetches it again by id once another app version runs
-(`apps/desktop/src/main/sync/engine/schema-invalid-ledger.ts:41-46`). An
+`crates/memry-core/src/sync/apply.rs:246`). The Electron desktop records the
+same item in its schema-invalid ledger, which fetches it again by id once
+another app version runs. An
 `agent_message` id this device already holds is checked first and skips
 whatever the remote says (`crates/memry-core/src/domain/agent_message/merge.rs:49-53`),
 since a message is written once.
@@ -312,11 +301,11 @@ A client MUST NOT add a required field to an existing payload type.
 
 **Receiving handlers MUST gate on key presence, not on `?? existing`.** A `??`
 treats an absent key as a clear, which silently erases a field every time an
-older peer round-trips a row it could not model. Desktop's own junction-write
-guard exists for exactly this reason
-(`apps/desktop/src/main/sync/item-handlers/task-handler.ts:278-288`): an absent
-key preserves the local rows, and **an explicit empty array still clears**, which
-is how a real unlink travels.
+older peer round-trips a row it could not model. The Rust core's task-list
+carry exists for exactly this reason
+(`crates/memry-core/src/domain/task_merge/carried.rs:39-42`, `:53-58`): an
+absent key preserves the local list, and **an explicit empty array still
+clears**, which is how a real unlink travels.
 
 ## 13.5 `SyncTimestampSchema` — the cautionary fact
 
@@ -354,8 +343,10 @@ A conforming client MUST accept both shapes and MUST emit the string shape.
 
 **The sync bookkeeping key MUST therefore be `(type, id)` and never `id`
 alone.** An id-only key made a project and a tag both named `inbox` share one
-entry and corrupt each other's state
-(`apps/desktop/src/main/sync/engine/sync-context.ts:118-124`).
+entry and corrupt each other's state in the Electron desktop. The Rust core
+keys `sync_items` and `sync_refused_items` by `(item_type, item_id)`
+(`crates/memry-core/src/storage/migrations/data/0001_baseline.sql:41-54`,
+`crates/memry-core/src/storage/migrations/data/0032_sync_refused_items.sql:14-19`).
 
 ## 13.7 Per-type field lists
 
@@ -422,13 +413,13 @@ as a fallback when `cover` is absent and is never written.
 
 The note's other names, the frontmatter `aliases:` list, normalized as chapter
 12 §12.7.2 describes. A sender that read the note's file sends the list it
-read, `[]` when the note has none (`apps/desktop/src/main/sync/note-file-fields.ts:34`).
+read, `[]` when the note has none; the Rust core writes an emptied list as `[]`
+(`crates/memry-core/src/domain/notes/metadata.rs:240-248`).
 A sender that could not read the file omits the key. A receiver treats an
 array, `[]` included, as the list to hold, and treats absent or `null` as "the
 sender does not know" and keeps its own
-(`apps/desktop/src/main/sync/item-handlers/note-handler-frontmatter.ts:16`;
-the core's projector `crates/memry-core/src/storage/repositories/projectors/notes.rs:110`,
-journal `:188-194`).
+(`crates/memry-core/src/storage/repositories/projectors/notes.rs:109-112`,
+journal `:198-206`).
 
 Builds before this rule never sent `aliases` from desktop, so their pushes keep
 every peer's list. They also ignore a pulled list on update, until the user
@@ -490,9 +481,9 @@ the only object-valued field in any field-merged list (chapter 06 §6.4.1).
 a timed task in minutes. The write path keeps it a positive integer and only on
 a task with a `dueTime`, and clears it in the same write that clears `dueTime`
 (`packages/domain-tasks/src/commands.ts:612-614`); the wire reader stays loose
-like every other field here. Desktop writes the key on both apply paths
-(`apps/desktop/src/main/sync/item-handlers/task-handler.ts:299`, `:356`), so an
-absent key applies as `null`, as it does for every scalar task column.
+like every other field here. The Electron desktop (frozen) writes the key on
+both apply paths, so an absent key applies as `null`, as it does for every
+scalar task column.
 
 **Older builds.** No version byte moves for this field (chapter 06 §6.7).
 What an older build does with it depends on whether it keeps unknown keys:
@@ -577,11 +568,13 @@ optional record that reads a non-object as absent (`:33-37`). **Normative**:
 - A value that is not an object MUST read as absent rather than fail the item
   (`.catch(undefined)`, the `cover` precedent of §13.7.1.1), and an entry that is
   not an object is dropped, never stored (`packages/shared/src/versioned.ts:87-96`).
-- A sender that holds no map MUST omit the key. Desktop's NULL column is
-  omitted by its one row-to-payload step (`packages/sync-client/src/task-wire.ts:8-14`),
-  which builds the push rebuild, the seed and the sync service's payload
-  (`apps/desktop/src/main/sync/item-handlers/task-handler.ts:423`, `:446`,
-  `packages/sync-client/src/task-sync.ts:42`). `{}` is a valid empty map.
+- A sender that holds no map MUST omit the key. The Rust core leaves it out
+  of a new task that has none
+  (`crates/memry-core/src/domain/tasks/create.rs:107-112`). The Electron
+  desktop omits its NULL column in its one row-to-payload step
+  (`packages/sync-client/src/task-wire.ts:8-14`), which also builds the sync
+  service's payload (`packages/sync-client/src/task-sync.ts:46`). `{}` is a
+  valid empty map.
 
 ```json
 "fields": {
@@ -620,7 +613,8 @@ nested arrays with their own schemas: `statuses` (`StatusSyncSchema`,
 A task field value (§13.7.3.1) is logged as `field: "fields.<name>"`, one row
 per changed field, and a string value over 500 characters is logged like
 `description`: `oldValue` is `null` and `newValue` is `{"delta": n}`
-(`apps/desktop/src/main/tasks/activity-log.ts:206-228`).
+(`crates/memry-core/src/api/task_fields.rs:55`,
+`crates/memry-core/src/domain/task_activity/mod.rs:295-307`).
 
 ### 13.7.6 `template` — `packages/contracts/src/sync-payloads.ts:127-141`
 
@@ -659,14 +653,14 @@ neither list is a wire constraint on the other.
   colour**; only a sender that knows the field can say `false` (`:393-396`).
   A client that mints a definition on a palette colour MUST say `false`, or a
   peer holding the tag takes the palette's colour over the one its user picked
-  (`apps/desktop/src/main/database/queries/tag-definitions.ts:82`,
-  `crates/memry-core/src/domain/tag_admin.rs:442-447`).
+  (`crates/memry-core/src/domain/tag_admin.rs:471-476`,
+  `crates/memry-core/src/domain/tag_mint.rs:69-74`).
 - **`views`: `undefined` keeps the local value, `null` is an explicit clear**
-  (`:355-356`). **A sender that holds no views omits the key** (desktop: a NULL
-  column), and an explicit "no views" travels as `[]`
-  (`apps/desktop/src/main/sync/item-handlers/tag-definition-handler.ts:205`,
-  `apps/desktop/src/main/database/queries/tag-definitions.ts:229-234`); deleting
-  a tag's last view writes `[]` (`apps/desktop/src/main/ipc/folder-view-handlers.ts:296`).
+  (`:355-356`). **A sender that holds no views omits the key** (the core mints
+  a definition without one, `crates/memry-core/src/domain/tag_mint.rs:69-74`),
+  and an explicit "no views" travels as `[]`
+  (`crates/memry-core/src/domain/tag_admin.rs:577-587`); deleting a tag's last
+  view writes `[]` (`crates/memry-core/src/api/tag_hub.rs:78-82`).
   Desktop builds before this rule send `views: null` for a tag without saved
   views, which clears a peer's; the receive rule is unchanged.
 - **`schema`: absent keeps the local value, `null` carries no information, and
@@ -693,35 +687,32 @@ neither list is a wire constraint on the other.
   `packages/contracts/src/__tests__/tag-fold.test.ts` and
   `crates/memry-core/tests/tag_fold_vectors.rs`.
 - SQLite `COLLATE NOCASE` on the tag columns folds `A`-`Z` only, so a client
-  MUST NOT decide tag identity with it; both clients register a `tag_fold`
-  SQL function and compare through it
-  (`apps/desktop/src/main/database/sqlite-functions.ts:31-33`,
-  `apps/desktop/src/main/database/queries/tag-match.ts:13-41`,
-  `crates/memry-core/src/storage/pragmas.rs:147-152`).
+  MUST NOT decide tag identity with it; the Rust core registers a `tag_fold`
+  SQL function and compares through it
+  (`crates/memry-core/src/storage/pragmas.rs:147-152`,
+  `crates/memry-core/src/domain/reads.rs:230`).
 - A fold can change a name's length, so a client MUST NOT cut a carrier's
   spelling at the length of a folded name; a rename keeps a child's suffix by
   `/` segment (`packages/shared/src/tag-fold.ts:51-54`).
 - A definition's sync id stays the name its row was first stored under, which
   may keep the typed spelling (`Ünal`). A new definition is stored under the
-  trimmed spelling (`apps/desktop/src/main/database/queries/tag-definitions.ts:81-82`);
+  trimmed spelling (`crates/memry-core/src/domain/tag_admin.rs:66-69`);
   the core writes it over a deleted definition of the same tag when one exists,
   because its projection keys names without ASCII case: the projection's deleted
   row first, else a deleted `tag_definition` item, which is all a device holds
   of a peer's delete of a tag it never had live
-  (`crates/memry-core/src/domain/tag_admin.rs:163-186`,
-  `crates/memry-core/src/domain/tag_admin.rs:422-425`). A peer's delete of one
+  (`crates/memry-core/src/domain/tag_admin.rs:193-215`,
+  `crates/memry-core/src/domain/tag_admin.rs:452-455`). A peer's delete of one
   spelling's item marks the projection row of another spelling's live item
   deleted too; the core then edits that live item, which projects it live again
-  (`crates/memry-core/src/domain/tag_admin.rs:426-433`). Builds before this rule could hold two
-  live definitions that now fold equal. A client MUST read one of them, the
+  (`crates/memry-core/src/domain/tag_admin.rs:456-463`). Builds before this
+  rule could hold two live definitions that now fold equal. A client MUST read one of them, the
   survivor: the higher `schema.t` (none below 0), then the older `createdAt`,
   then the smaller id by UTF-16 code unit
-  (`apps/desktop/src/main/tags/converge-identity.ts:43-50`,
-  `crates/memry-core/src/domain/tag_admin.rs:82-128`). Desktop deletes the
-  others on vault open, after copying into the survivor any icon, category,
-  views or authored colour it lacks, and pushes the deletes
-  (`apps/desktop/src/main/tags/converge-identity.ts:53-64`,
-  `apps/desktop/src/main/vault/index.ts:606`). Every device picks the same
+  (`crates/memry-core/src/domain/tag_admin.rs:87-142`). The Electron desktop
+  (frozen) deletes the others on vault open, after copying into the survivor
+  any icon, category, views or authored colour it lacks, and pushes the
+  deletes. Every device picks the same
   survivor from the same rows, so devices converge on one id. An older build
   that still compares ASCII-only can mint a plain definition under its own
   spelling again; the next open merges it back, and since the survivor keeps
@@ -762,8 +753,8 @@ One versioned object holding the tag's fields, template, parent and preset
   depth, and the join stores the winning object as it arrived
   (`packages/shared/src/versioned.ts:102-112`), so a schema a newer build wrote is
   stored and pushed verbatim.
-- A sender that holds no schema MUST omit the key (desktop: a NULL column,
-  `apps/desktop/src/main/sync/item-handlers/tag-definition-handler.ts:206`).
+- A sender that holds no schema MUST omit the key (the core mints a definition
+  without one, `crates/memry-core/src/domain/tag_mint.rs:69-74`).
   Removing everything is a versioned empty value, never `null`.
 
 The Rust core projects it as `Field::opt_null("schema", Kind::Any)` with no
@@ -799,8 +790,7 @@ definition whose `schema` names `from`
 - A rename renames each `/` child of `from` too, so it applies the rule once
   per renamed tag: `from` to `to`, and each `from/rest` any item or
   definition holds to `to/rest`, children first
-  (`apps/desktop/src/main/tags/rename-tag.ts:33-63`, `:151`,
-  `crates/memry-core/src/domain/tag_rename.rs:26-56`, `:100`). A merge
+  (`crates/memry-core/src/domain/tag_rename.rs:155-186`, `:573-577`). A merge
   applies it to `from` alone.
 - The rule accepts `to = null` (the reference becomes `null`), but **a tag
   delete does not invoke it**: references to a deleted tag stay, and resolve
@@ -880,12 +870,14 @@ the id rather than a field. Nothing above stated what that does to the subtree,
 and FR-051 requires the resulting hierarchy to match desktop's, so it is written
 down here.
 
-On desktop a folder **is a directory on disk**. `renameFolder` is a single
-`fs.rename` of that directory (`apps/desktop/src/main/vault/notes-crud.ts:885`)
-and `deleteFolder` is `rm -rf`
-(`apps/desktop/src/main/vault/notes-crud.ts:900`). Everything inside therefore
-follows implicitly, because a note's `folderPath` is where its file sits rather
-than an independent field.
+On desktop a folder **is a directory on disk**. The Tauri desktop moves that
+directory whole on a rename
+(`crates/memry-desktop/src/notes/folder_move.rs:326-330`) and sends it to the
+trash on a delete, its notes with it
+(`crates/memry-desktop/src/notes/folder_delete.rs:170-174`, `:208`); the
+Electron desktop (frozen) used `fs.rename` and `rm -rf`. Everything inside
+therefore follows implicitly, because a note's `folderPath` is where its file
+sits rather than an independent field.
 
 A core with no filesystem has to reproduce that explicitly:
 
@@ -970,12 +962,10 @@ group, provider credentials and cursors.
 its own field clock (`features.journal`)
 (`packages/contracts/src/settings-sync.ts:169-184`;
 `packages/contracts/src/settings-schemas.ts:577-588`). Every key is optional, and
-the group accepts a key it does not name. Desktop pushes a flag only when the
-user sets it (`apps/desktop/src/main/ipc/settings-handlers.ts`, the
-`SET_FEATURES_SETTINGS` handler), and applies a merged group to its local
-`features` row without pushing it back
-(`apps/desktop/src/main/sync/item-handlers/settings-handler.ts`,
-`propagateMergedSettings`).
+the group accepts a key it does not name. The Rust core writes a flag only when
+the user sets it (`crates/memry-core/src/domain/app_settings/mod.rs:215-217`),
+and reads the group from the synced item rather than a local copy, so a merged
+group is never pushed back (`:151-170`).
 
 **The `readwise` group** (#1408 D8, D18) is the synced half of the Readwise
 import: `syncDeviceId` and `syncDeviceName` name the one desktop that pulls,
@@ -992,7 +982,7 @@ The token and the run state (cursor, retry list) are device-local and never here
 (`packages/contracts/src/settings-sync.ts:219-227`). **Only the pulling device
 writes them, and only when a run changed something or the error state changed:
 a run that changed nothing sends no field**
-(`apps/desktop/src/main/readwise/status-publish.ts:14-38`). A cleared error is an
+(`crates/memry-desktop/src/readwise/status_publish.rs:24-55`). A cleared error is an
 explicit `null`, never a removed key (§13.4). **Every other device treats the
 group as read-only.** The iOS app shows `syncDeviceName`, `rootFolder`,
 `status.lastChangeAt` and `status.error` and writes none of them (D13). It reads
@@ -1004,7 +994,7 @@ unknown `error` code as a generic "needs attention".
 field clocks it received, so the merge keeps the pulling device's values
 (§6.9.0, `packages/sync-client/src/settings-merge.ts:25-29`). A client that does
 not model `readwise` keeps it byte for byte through §13.2
-(`apps/desktop/src/main/sync/item-handlers/settings-handler.ts:158-166`).
+(`crates/memry-core/src/domain/settings.rs:9-21`).
 
 **Normative, compat (D7).** An older build whose schema lacks a key strips its
 value on parse but keeps its field clock, so it re-uploads the clock with no
@@ -1018,12 +1008,10 @@ values on parse and echoes the clocks it received, so the merge keeps the
 newer device's values (§6.9.0,
 `packages/sync-client/src/settings-merge.ts:25-29`). A device that has stored
 `features` flags locally seeds a flag that differs from its default only while
-no device has clocked that path and no value is present
-(`apps/desktop/src/main/settings/features-settings-sync.ts`,
-`seedFeaturesSyncedSettings`). A stored default records no decision, because the
-desktop write path stores the whole group
-(`apps/desktop/src/main/ipc/settings-handlers.ts`, `writeGroupSettings`), so it
-is never seeded and cannot overwrite another device's choice.
+no device has clocked that path and no value is present, as the Electron desktop
+(frozen) does. A stored default records no decision, because the Electron
+desktop's write path stores the whole group, so it is never seeded and cannot
+overwrite another device's choice.
 
 ### 13.7.14 `filter` — `packages/contracts/src/sync-payloads.ts:93-105`
 
@@ -1042,15 +1030,15 @@ Starring writes `config.starred` as a boolean, `false` included.
 **`expression`** holds a saved filter's advanced rules, ANDed with
 `config.filters`. It sits beside `config`, not inside it, because desktop builds
 before it rebuild `config` from the keys they model when they star a filter,
-while §13.2.1 carries an unknown top-level key through their push. Desktop
-stores it in `saved_filters.expression`
-(`apps/desktop/src/main/database/drizzle-data/0082_saved_filter_expression.sql`),
-which adopts a value a build without the column captured into
-`sync_unknown_fields`. On apply, an absent `expression` keeps the stored value
+while §13.2.1 carries an unknown top-level key through their push. The Rust
+core stores it in `saved_filter_expressions`
+(`crates/memry-core/src/storage/migrations/data/0015_saved_filter_expressions.sql:13-23`),
+whose backfill adopts the value from payloads an older build stored verbatim.
+On apply, an absent `expression` keeps the stored value
 (a writer that predates the key) and `null` clears it
-(`packages/sync-client/src/item-handlers/filter-handler.ts:45`). Desktop's IPC
-update merges `config` and `config.filters` key by key into the stored config
-and writes `starred` alone (`apps/desktop/src/main/ipc/saved-filters-handlers.ts:60-82`),
+(`packages/sync-client/src/item-handlers/filter-handler.ts:45`). The Rust
+core's update deep-merges an edit key by key into the stored config, starring
+included (`crates/memry-core/src/domain/saved_filters.rs:179-227`, `:336-351`),
 so this build keeps the keys a newer one wrote.
 
 The value is a group, `{ match, rules }`, where `match` is `all`, `any` or
@@ -1084,9 +1072,10 @@ this, task by task, with and without the note index.
 `title`, `content`, `type`, `metadata`, `filedAt`, `filedTo`, `filedAction`,
 `snoozedUntil`, `snoozeReason`, `archivedAt`, `sourceUrl`, `sourceTitle`,
 `captureSource`, `attachmentId`, `clock`, `createdAt`, `modifiedAt`. No
-`fieldClocks`: `inbox` takes the document-level resolver (§13.9). Desktop's
-push is its whole `inbox_items` row serialised
-(`apps/desktop/src/main/sync/item-handlers/inbox-handler.ts:161-169`), so its
+`fieldClocks`: `inbox` takes the document-level resolver (§13.9). The
+Electron desktop pushes its whole `inbox_items` row serialised, and the Rust
+core writes the same columns into a capture's payload
+(`crates/memry-core/src/domain/inbox/write.rs:168-194`), so a writer's
 local columns (`viewedAt`, `processingStatus`, `transcription`,
 `transcriptionStatus`, `attachmentPath`, `thumbnailPath`, `syncedAt`,
 `localOnly`) arrive as unmodelled keys and are preserved like any other.
@@ -1098,17 +1087,16 @@ until the capturing device has uploaded them
 unmodelled key. §14.7.2 owns what the id means and where a receiver writes the
 file.
 
-**Normative apply rule** (desktop's `applyUpsert`, `:32-137`): after the
-document gate, a remote payload is laid **key by key** over the local one. A
-key the remote omits keeps the local value; a key it sends as `null` clears it
-(unsnooze, unarchive and unfile push explicit `null`s); `title`, `type` and
+**Normative apply rule** (`crates/memry-core/src/domain/inbox/merge.rs:39-99`):
+after the document gate, a remote payload is laid **key by key** over the local
+one. A key the remote omits keeps the local value; a key it sends as `null`
+clears it (unsnooze, unarchive and unfile push explicit `null`s); `title`, `type` and
 `attachmentId` keep the local value on `null` too, so a remote never clears an
 `attachmentId`: an older sender omits the key or sends `null` without knowing
 it, and a capture's file never changes once uploaded
-(`crates/memry-core/src/domain/inbox/merge.rs:36`, `:85-87`; desktop's
-`apps/desktop/src/main/sync/item-handlers/inbox-handler.ts:65` reads it as
-`data.attachmentId ?? existing.attachmentId`). A string sets it, including over
-a different known id. `metadata` is `z.unknown()` and replaced whole.
+(`crates/memry-core/src/domain/inbox/merge.rs:36`, `:85-87`). A string sets
+it, including over a different known id. `metadata` is `z.unknown()` and
+replaced whole.
 
 **A fired reminder's item, as the core creates it.** The core files the item
 of a reminder firing under the id `inbox_rem_<reminderId>_<fireInstant>`, where
@@ -1155,7 +1143,7 @@ colour id `"1"`..`"11"`), `conferenceData`, `parentEventId`, `originalStartTime`
 `targetCalendarId`, `archivedAt`, `clock`, `fieldClocks`, `createdAt`,
 `modifiedAt`. **Field-level** over the fourteen
 `CALENDAR_EVENT_SYNCABLE_FIELDS` (`title` … `conferenceData`,
-`apps/desktop/src/main/calendar/field-merge-calendar.ts:4`); the routing and
+`crates/memry-core/src/domain/calendar_items/merge.rs:50-65`); the routing and
 recurrence-identity keys and `archivedAt` are not field-clocked.
 
 **Normative apply rule** (`calendar-event-handler.ts`): on `concurrent`, a field
@@ -1215,16 +1203,16 @@ bookmarks and does not write them.
 ### 13.7.21 `canvas` — `packages/contracts/src/sync-payloads.ts:187-207`
 
 `id`, `vaultId`, `title`, `scene`, `folder`, `icon`, `ownerNoteId`, `clock`,
-`deletedAt`, every one optional on the wire. Desktop's push states all nine,
-`ownerNoteId: null` included
-(`apps/desktop/src/main/sync/item-handlers/canvas-handler.ts:404-442`),
+`deletedAt`, every one optional on the wire. The Rust core's create states all
+nine, `ownerNoteId: null` included
+(`crates/memry-core/src/domain/canvas/store.rs:168-178`),
 and a client that writes a canvas MUST do the same: an absent key is read as
 "not stated" by every receiver. A Rust core's restamp adds `vaultRestamp`
 (rule 6), which desktop resolves without but pushes again (§13.2.1).
 
 `scene` is Excalidraw JSON **text**, and its form is normative because desktop
-compares scenes as text to decide a conflict. It is desktop's canonical form
-(`apps/desktop/src/main/canvas/scene-file.ts:167-201`): `type`,
+compares scenes as text to decide a conflict. It is the core's canonical form
+(`crates/memry-core/src/domain/canvas/mod.rs:108-137`): `type`,
 `version`, `source`, `elements`, `appState`, `files` first, in that order, each
 defaulted when missing or `null` (`"excalidraw"`, `2`, `"memry"`, `[]`, `{}`,
 `{}`); the file sidecar `memry` dropped; every other top-level key after them in
@@ -1262,11 +1250,9 @@ the local record stays as it is: a schema key of the wrong type (a numeric
 non-negative integer
 (`VectorClockSchema`, `packages/contracts/src/sync-api.ts:386`;
 `packages/contracts/src/sync-payloads.ts:187-207`,
-`crates/memry-core/src/domain/canvas/merge.rs:76-78`). Desktop refuses it as
-`schema_invalid` before the handler runs
-(`apps/desktop/src/main/sync/apply-item.ts:181-202`). Rust also refuses a
-tick not written as a JSON integer literal (`1.0`, `-0`, `1e0`); no
-conforming writer emits one
+`crates/memry-core/src/domain/canvas/merge.rs:83-85`). The Rust core refuses
+it before the apply rule runs, and also refuses a tick not written as a JSON
+integer literal (`1.0`, `-0`, `1e0`); no conforming writer emits one
 (`crates/memry-core/src/domain/desktop_records/mod.rs:118-119`). The refusal
 meets §13.2 rule 5: the pull records it in the refused-items ledger and
 refetches it once another core build runs (§13.2).
@@ -1327,11 +1313,12 @@ it out (§13.1), and `payload-schemas.json` lists it under
 record. Unlocking writes `locked: false` on the same record
 (`packages/contracts/src/sync-payloads.ts:455-458`). `targetKind` is a
 free-form string, so a kind a newer build adds still parses (`:460-462`).
-Desktop's push states up to six keys; `clock` is absent when the row has none
-(`apps/desktop/src/main/sync/item-handlers/vault-lock-handler.ts:127-134`).
-Its seed of a lock made before sync pushes the whole `vault_locks` row
-(`:143-157`), so `id` and `syncedAt` also arrive as unmodelled keys and are
-preserved (§13.2).
+The Electron desktop (frozen) pushes up to six keys, with `clock` absent when
+the row has none, and its seed of a lock made before sync pushes the whole
+`vault_locks` row, so `id` and `syncedAt` also arrive as unmodelled keys and
+are preserved (§13.2). A Rust core states all six keys
+(`crates/memry-core/src/domain/vault_locks/mod.rs:232-247`), its seed included
+(`:221-224`).
 
 **Normative**, the apply rule (`vault-lock-handler.ts:28-95`). It is the
 document-level resolver (§13.9) with four additions:
@@ -1342,11 +1329,9 @@ the local record stays as it is: a schema key of the wrong type
 a `clock` tick that is not a safe non-negative integer
 (`VectorClockSchema`, `packages/contracts/src/sync-api.ts:386`;
 `packages/contracts/src/sync-payloads.ts:477-484`,
-`crates/memry-core/src/domain/vault_locks/merge.rs:65-67`). Desktop refuses it
-as `schema_invalid` before the handler runs
-(`apps/desktop/src/main/sync/apply-item.ts:181-202`). Rust also refuses a
-tick not written as a JSON integer literal (`1.0`, `-0`, `1e0`); no
-conforming writer emits one
+`crates/memry-core/src/domain/vault_locks/merge.rs:65-67`). The Rust core
+refuses it before the apply rule runs, and also refuses a tick not written as
+a JSON integer literal (`1.0`, `-0`, `1e0`); no conforming writer emits one
 (`crates/memry-core/src/domain/desktop_records/mod.rs:118-119`). The refusal
 meets §13.2 rule 5: the pull records it in the refused-items ledger and
 refetches it once another core build runs (§13.2).
@@ -1392,11 +1377,11 @@ folder on every platform. The type is in `RECREATABLE_AFTER_PURGE_ITEM_TYPES`
 writes the same id, with a clock past the tombstone's
 (`crates/memry-core/src/domain/canvas_folder/mod.rs:106`).
 
-Desktop's push is built key by key and never carries `syncedAt`
-(`apps/desktop/src/main/sync/item-handlers/canvas-folder-handler.ts:23-32`):
-`icon` and `deletedAt` are stated as `null` when empty, and `clock` is absent
-when the row has none. `deletedAt` is epoch milliseconds. Desktop
-soft-deletes, so a deleted folder can arrive as a live record whose
+A client's push is built key by key and never carries `syncedAt`: `icon` and
+`deletedAt` are stated as `null` when empty
+(`crates/memry-core/src/domain/canvas_folder/mod.rs:170-184`). The Electron
+desktop (frozen) leaves `clock` out when the row has none. `deletedAt` is
+epoch milliseconds. Desktop soft-deletes, so a deleted folder can arrive as a live record whose
 `deletedAt` is a number; a reader treats it as deleted.
 
 **Normative**, the apply rule (`canvas-folder-handler.ts:53-133`). It is the
@@ -1406,9 +1391,9 @@ Before any of them, a live record that fails desktop's schema is refused and
 the local record stays as it is: a payload that is not a JSON object, a schema
 key of the wrong type, a `clock` tick that is not a safe non-negative integer
 (`packages/contracts/src/sync-api.ts:386`), or `null` in any schema key
-but `icon` and `deletedAt` (`packages/contracts/src/sync-payloads.ts:218-225`). Desktop refuses it
-as `parse_error` or `schema_invalid` before the handler reads the local row
-(`apps/desktop/src/main/sync/apply-item.ts:181-202`). Rust also refuses a
+but `icon` and `deletedAt` (`packages/contracts/src/sync-payloads.ts:218-225`). The
+Electron desktop (frozen) refuses it as `parse_error` or `schema_invalid` before
+its handler reads the local row. Rust also refuses a
 tick not written as a JSON integer literal (`1.0`, `-0`, `1e0`); no
 conforming writer emits one
 (`crates/memry-core/src/domain/desktop_records/mod.rs:118-119`). With no local row, a
@@ -1427,9 +1412,9 @@ either, and stays a skip.
    local path, an absent `icon` keeps the local icon and `null` clears it, and
    `vaultId` stays local, except that on a Rust core a remote stating the bound
    server vault id sets it, as §13.7.21 rule 4 says (#5669,
-   `crates/memry-core/src/domain/canvas_folder/merge.rs:68-79`). A `null` `path` fails the schema, so desktop refuses
-   the record (`apps/desktop/src/main/sync/apply-item.ts:192-202`) and the Rust
-   core refuses it too. `deletedAt` is the remote's: absent
+   `crates/memry-core/src/domain/canvas_folder/merge.rs:68-79`). A `null`
+   `path` fails the schema, so the Rust core refuses the record (`crates/memry-core/src/domain/desktop_records/mod.rs:143-145`).
+   `deletedAt` is the remote's: absent
    or `null` makes the folder live again (`canvas-folder-handler.ts:74-80`);
 4. Rust core only: a live record that passes the schema, over a remote
    restamp (§13.7.21 rule 6) whose base the live local folder is strictly
@@ -1472,9 +1457,9 @@ Before any of them, a live record that fails desktop's schema is refused and
 the local record stays as it is: a payload that is not a JSON object, a schema
 key of the wrong type, a `clock` tick that is not a safe non-negative integer
 (`packages/contracts/src/sync-api.ts:386`), or `null` in any schema key
-but `icon` and `cover` (`packages/contracts/src/sync-payloads.ts:330-342`). Desktop refuses it
-as `parse_error` or `schema_invalid` before the handler reads the local row
-(`apps/desktop/src/main/sync/apply-item.ts:181-202`). Rust also refuses a
+but `icon` and `cover` (`packages/contracts/src/sync-payloads.ts:330-342`). The
+Electron desktop (frozen) refuses it as `parse_error` or `schema_invalid` before
+its handler reads the local row. Rust also refuses a
 tick not written as a JSON integer literal (`1.0`, `-0`, `1e0`); no
 conforming writer emits one
 (`crates/memry-core/src/domain/desktop_records/mod.rs:118-119`). With no local row, a
@@ -1488,17 +1473,17 @@ either, and stays a skip.
 1. `widgets` that is present and is not text holding a JSON array is skipped
    **before the clock is compared**, so a later readable version of the board
    still wins (`:40-47`). A `widgets` that is not a string at all fails the
-   schema; desktop refuses it (`apps/desktop/src/main/sync/apply-item.ts:192-202`)
-   and the Rust core refuses it too, into the refused-items ledger (§13.2)
+   schema; the Rust core refuses it into the refused-items ledger (§13.2)
    (`crates/memry-core/src/domain/home_page/merge.rs:63-69`);
 2. a create (no live local record) without a non-empty `name` is skipped
    (`:83-90`);
 3. a concurrent clock is last-writer-wins: the remote applies under the merged
    clock (`:53-61`);
 4. over a local board, an absent `name`, `position` or `widgets` keeps the
-   local value, and a `null` one fails the schema, so desktop and the Rust core
-   refuse the record (`apply-item.ts:192-202`); an absent `icon` or `cover` keeps the local value and
-   `null` clears it; an unreadable `cover` is absent and keeps the local one;
+   local value, and a `null` one fails the schema, so the Rust core refuses the
+   record (`crates/memry-core/src/domain/desktop_records/mod.rs:143-145`); an
+   absent `icon` or `cover` keeps the local value and `null` clears it; an
+   unreadable `cover` is absent and keeps the local one;
    `createdAt` stays local; an absent `updatedAt` reads as the apply time
    (`home-page-handler.ts:63-75`).
 
@@ -1527,10 +1512,9 @@ only when its local clock is strictly after the tombstone's
 `content`, `kind`, `clock`, `createdAt`, `modifiedAt`, every one optional on the
 wire. `sticky_draft` is desktop only: the iOS declaration leaves it out
 (§13.1, §13.13), and `payload-schemas.json` lists it under
-`meta.desktopOnlyTypes`. Desktop pushes its whole `sticky_drafts` row
-(`apps/desktop/src/main/sync/item-handlers/sticky-draft-handler.ts:104-113`),
-so `id` and `syncedAt` also arrive as unmodelled keys and are preserved
-(§13.2). A client that writes a draft states the five schema keys
+`meta.desktopOnlyTypes`. The Electron desktop (frozen) pushes its whole
+`sticky_drafts` row, so `id` and `syncedAt` also arrive as unmodelled keys
+and are preserved (§13.2). A client that writes a draft states the five schema keys
 (`crates/memry-core/src/domain/sticky_draft/mod.rs:70-115`).
 
 **Normative**, the apply rule (`sticky-draft-handler.ts:23-78`). It is the
@@ -1540,9 +1524,9 @@ Before any of them, a live record that fails desktop's schema is refused and
 the local record stays as it is: a payload that is not a JSON object, a schema
 key of the wrong type, a `clock` tick that is not a safe non-negative integer
 (`packages/contracts/src/sync-api.ts:386`), or `null` in any schema key
-(`packages/contracts/src/sync-payloads.ts:494-500`). Desktop refuses it
-as `parse_error` or `schema_invalid` before the handler reads the local row
-(`apps/desktop/src/main/sync/apply-item.ts:181-202`). Rust also refuses a
+(`packages/contracts/src/sync-payloads.ts:494-500`). The Electron desktop
+(frozen) refuses it as `parse_error` or `schema_invalid` before its handler
+reads the local row. Rust also refuses a
 tick not written as a JSON integer literal (`1.0`, `-0`, `1e0`); no
 conforming writer emits one
 (`crates/memry-core/src/domain/desktop_records/mod.rs:118-119`). With no local row, a
@@ -1558,8 +1542,8 @@ either, and stays a skip.
 2. a concurrent clock is last-writer-wins: the remote applies under the merged
    clock (`:35-39`);
 3. over a local draft, an absent `content` or `kind` keeps the local value,
-   and a `null` one fails the schema, so desktop and the Rust core refuse the
-   record (`apps/desktop/src/main/sync/apply-item.ts:192-202`); `createdAt`
+   and a `null` one fails the schema, so the Rust core refuses the record
+   (`crates/memry-core/src/domain/desktop_records/mod.rs:143-145`); `createdAt`
    stays local, and an absent `modifiedAt` reads as the
    apply time (`sticky-draft-handler.ts:41-50`).
 
@@ -1583,7 +1567,7 @@ schema requires every key except `clock` and `deletedAt`.
 §4.17).
 
 **Normative**, the apply rule
-(`apps/desktop/src/main/sync/item-handlers/agent-conversation-handler.ts:86-187`).
+(`crates/memry-core/src/domain/agent_conversation/merge.rs:63-144`).
 It is the field-level merge (§13.9) over `title`, `backend`, `backendModel`,
 `trustList` and `pinned`
 (`crates/memry-core/src/domain/agent_conversation/mod.rs:38-40`):
@@ -1594,8 +1578,8 @@ It is the field-level merge (§13.9) over `title`, `backend`, `backendModel`,
    (`crates/memry-core/src/domain/agent_conversation/merge.rs:69-72`,
    `crates/memry-core/src/domain/agent_conversation/mod.rs:42-55`);
 2. no local record, or a remote clock that dominates the local one, stores the
-   remote as sent (`:113-133`, `:178-186`); a local clock that dominates skips
-   the remote (`:136-137`). Rust core only: over a stored conversation a
+   remote as sent (`:81-84`); a local clock that dominates skips the remote
+   (`:85`). Rust core only: over a stored conversation a
    dominating remote keeps the stored `vaultId` unless it states the bound
    server vault id, as rule 3 says, and queues nothing: the listing rule of
    §13.7.21 lists the conversation whatever id the server copy states, and an
@@ -1606,31 +1590,31 @@ It is the field-level merge (§13.9) over `title`, `backend`, `backendModel`,
    title opened, the payload it would push (`crates/memry-core/src/domain/agent_conversation/merge.rs:73-77`);
 3. concurrent clocks merge field by field under `fieldClocks` (chapter 06
    §6.3). A local record without `fieldClocks` seeds every field from its
-   document clock (`:140-142`). `updatedAt` is the later of the two, and
-   `deletedAt` is the remote's, else the local one (`:167-168`). `vaultId` is
+   document clock (`:95-101`). `updatedAt` is the later of the two, and
+   `deletedAt` is the remote's, else the local one (`:125-126`). `vaultId` is
    no merged field and keeps the local value; Rust core only: a remote that
    states the bound server vault id sets it, as §13.7.21 rule 4 says, so a
    peer that stored a conversation before its writer's restamp pushes the
    server id on, not the old local one (#5784,
    `crates/memry-core/src/domain/agent_conversation/merge.rs:131-133`);
-4. without a vault key Electron skips the record (`:92-101`), so the cursor
-   moves past it and that device never has it. The Rust core stores it pending
-   (§13.2.3) instead; on a concurrent merge a sealed local title that wins
+4. without a vault key the Electron desktop (frozen) skips the record, so the
+   cursor moves past it and that device never has it. The Rust core stores it
+   pending (§13.2.3) instead; on a concurrent merge a sealed local title that wins
    stays sealed, and a remote title that wins is stored pending. A local title
    that does not open under the installed key makes the remote corrupt
    (§13.2.3).
 
 The Rust core follows the same rule
-(`crates/memry-core/src/domain/agent_conversation/merge.rs:60-142`) with one
+(`crates/memry-core/src/domain/agent_conversation/merge.rs:63-144`) with one
 chosen difference: on a concurrent merge in which no field value changed,
-Electron writes nothing (`:171`) and keeps its old clock, while the Rust core
+Electron writes nothing and keeps its old clock, while the Rust core
 stores the merged clock, as it does for `task` and `project`
 (`crates/memry-core/src/domain/agent_conversation/merge.rs:125-138`). Nothing
 is pushed either way.
 
 A delete follows chapter 05 §5.8: the conversation survives a tombstone only
 when its local clock is strictly after the tombstone's
-(`crates/memry-core/src/sync/apply/tombstone.rs:175-193`).
+(`crates/memry-core/src/sync/apply/tombstone.rs:73-81`).
 
 ### 13.7.27 `agent_message` — `packages/contracts/src/sync-payloads.ts:713-724`
 
@@ -1644,33 +1628,32 @@ lists it under `meta.desktopOnlyTypes`. `content` and `attachments` are plain
 JSON on the wire and sealed at rest (§13.2.3, chapter 04 §4.17).
 
 **Normative**, the apply rule
-(`apps/desktop/src/main/sync/item-handlers/agent-message-handler.ts:132-185`).
+(`crates/memry-core/src/domain/agent_message/merge.rs:40-65`).
 A message is immutable (§13.9):
 
 1. a message is written once. An id the device already holds keeps the
-   local message whatever the remote says (`:179-183`), checked before
+   local message whatever the remote says (`:49-53`), checked before
    anything else in the Rust core, so a remote with a non-terminal status
    does not mark a held message corrupt: Electron reports an identical
    remote as skipped and logs a different one as a conflict, and the Rust
    core reports both as `Skipped`; a row that has metadata and no payload
    takes the remote
    (`crates/memry-core/src/domain/agent_message/merge.rs:49-53`). A new id
-   stores the remote as sent (`:58-64`);
+   stores the remote as sent (`:64`);
 2. a remote the schema refuses (a value of the wrong type, or `null` in a key
    the schema does not mark `.nullable()`) is refused, nothing is written,
    and the pull ledgers it (§13.2.3)
    (`crates/memry-core/src/domain/agent_message/merge.rs:54-57`,
    `crates/memry-core/src/domain/agent_message/mod.rs:41-53`);
 3. a `status` that is not terminal, absent included, refuses the record:
-   Electron returns `parse_error` (`:138`), and the Rust core records it
+   Electron returns `parse_error`, and the Rust core records it
    corrupt without storing its payload
    (`crates/memry-core/src/domain/agent_message/merge.rs:58-63`,
    `crates/memry-core/src/sync/apply/record.rs:193-210`). A writer sends only the
    terminal statuses
    (`crates/memry-core/src/domain/agent_message/mod.rs:38-39`, `:92`). A
    message still streaming is stored sealed on the writing device and never
-   queued (`apps/desktop/src/main/agent/storage/message-store.ts:198-237`,
-   `crates/memry-core/src/domain/agent_message/mod.rs:101-117`). It is
+   queued (`crates/memry-core/src/domain/agent_message/mod.rs:101-117`). It is
    queued when it turns terminal while the account is paid, or later by the
    backfill (`crates/memry-core/src/domain/agent_message/mod.rs:132-160`,
    `crates/memry-core/src/domain/agent_queue.rs:41-61`, `:138-178`). The
@@ -1679,20 +1662,18 @@ A message is immutable (§13.9):
    marker row counts as waiting (`crates/memry-core/src/domain/agent_queue.rs:38-39`,
    `:144-155`). Electron's entitlement gate and backfill have no production
    caller, so Electron queues no agent record and no live Electron build is
-   an oracle for when one is queued (#3545 D1, D2)
-   (`apps/desktop/src/main/agent/sync/entitlement-gate.ts:20-30`,
-   `apps/desktop/src/main/agent/sync/backfill.ts:20-58`);
-4. without a vault key Electron skips the record
-   (`apps/desktop/src/main/sync/item-handlers/agent-message-handler.ts:140-149`).
+   an oracle for when one is queued (#3545 D1, D2);
+4. without a vault key the Electron desktop (frozen) skips the record.
    The Rust core stores it pending (§13.2.3) instead;
 5. Electron defers a message whose conversation it does not hold to orphan
-   repair (`:108-121`, `:156`). The Rust core has no parent check: it stores
+   repair. The Rust core has no parent check: it stores
    the message, which a read of its conversation returns once the
    conversation arrives
    (`crates/memry-core/src/domain/agent_message/mod.rs:320-329`).
 
 A delete follows chapter 05 §5.8: the message survives a tombstone only when
-its local clock is strictly after the tombstone's (`:187-210`).
+its local clock is strictly after the tombstone's
+(`crates/memry-core/src/sync/apply/tombstone.rs:73-81`).
 
 ## 13.8 `attachment` is not a record type
 

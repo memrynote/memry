@@ -212,6 +212,12 @@ export function InboxPage({ className }: InboxPageProps): React.JSX.Element {
     return () => window.clearTimeout(timer)
   }, [focusCaptureSignal, setCurrentView])
 
+  const snoozedToggleLabel = showSnoozedItems
+    ? t('view.snoozed.hide')
+    : upcomingCount > 0
+      ? t('view.snoozed.showWithCount', { count: upcomingCount })
+      : t('view.snoozed.show')
+
   return (
     <>
       {/* overflow-x-clip keeps the off-screen detail drawer inside this pane */}
@@ -313,13 +319,9 @@ export function InboxPage({ className }: InboxPageProps): React.JSX.Element {
               <button
                 type="button"
                 onClick={() => setShowSnoozedItems(!showSnoozedItems)}
-                title={
-                  showSnoozedItems
-                    ? t('view.snoozed.hide')
-                    : upcomingCount > 0
-                      ? t('view.snoozed.showWithCount', { count: upcomingCount })
-                      : t('view.snoozed.show')
-                }
+                title={snoozedToggleLabel}
+                aria-label={snoozedToggleLabel}
+                aria-pressed={showSnoozedItems}
                 className={cn(
                   'flex items-center justify-center shrink-0 rounded-[5px] py-1 px-2 gap-1',
                   'transition-all duration-150 ease-out active:scale-95',
@@ -328,9 +330,10 @@ export function InboxPage({ className }: InboxPageProps): React.JSX.Element {
                     : 'text-muted-foreground hover:bg-surface-active/50'
                 )}
               >
-                <AlarmClock className="size-3.5" />
+                <AlarmClock className="size-3.5" aria-hidden="true" />
                 {upcomingCount > 0 && (
                   <span
+                    aria-hidden="true"
                     className={cn(
                       'flex items-center justify-center size-[14px] rounded-full text-[9px] font-bold',
                       showSnoozedItems

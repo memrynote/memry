@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { dirname, resolve } from 'node:path'
+import { mkdtempSync, rmSync, symlinkSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join, resolve } from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 
@@ -108,5 +110,24 @@ test('check-renderer-no-sync-host', async (t) => {
     const match = output.match(/passed \((\d+) files\)/)
     assert.ok(match, output)
     assert.ok(Number(match[1]) > 100, 'a pass over almost nothing is not a pass')
+  })
+
+  // The scan ran only when `process.argv[1]` equalled the module path, so node started through a
+  // symlink exited 0 with no output and checked nothing.
+  await t.test('scans the renderer when started through a symlink', (st) => {
+    const dir = mkdtempSync(join(tmpdir(), 'renderer-no-sync-host-'))
+    st.after(() => rmSync(dir, { recursive: true, force: true }))
+    const link = join(dir, 'check.mjs')
+    try {
+      symlinkSync(script, link)
+    } catch (error) {
+      if (process.platform === 'win32' && error.code === 'EPERM') {
+        st.skip('Windows refuses this user symlinks')
+        return
+      }
+      throw error
+    }
+    const output = execFileSync(process.execPath, [link], { encoding: 'utf8' })
+    assert.match(output, /Renderer sync-host check passed \(\d+ files\)/)
   })
 })

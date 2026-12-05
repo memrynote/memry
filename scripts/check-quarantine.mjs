@@ -8,7 +8,8 @@
 // --online (flake-alarm.yml's daily job): also fails on an expired entry and a closed issue (needs `gh`).
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
-import { pathToFileURL } from 'node:url'
+
+import { isMain } from './release/is-main.mjs'
 
 export const QUARANTINE = new URL('../crates/.config/quarantine.toml', import.meta.url)
 export const MAX_DAYS = 30
@@ -139,5 +140,4 @@ function main(args) {
   else console.log(`quarantine: ${entries.length} entries OK`)
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
-  main(process.argv.slice(2))
+if (isMain(import.meta)) main(process.argv.slice(2))

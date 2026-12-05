@@ -67,7 +67,7 @@ describe('useAgentMcpDesktopApiResponder', () => {
       agentReadEventsConsent: consentByProvider[provider] ?? null
     }))
     mocks.logError.mockReset()
-    ;(window as Window & { api: unknown }).api = {
+    window.api = {
       onMainInvoke: vi.fn(
         (
           callback: (payload: {
@@ -94,7 +94,7 @@ describe('useAgentMcpDesktopApiResponder', () => {
         getCalendarGoogleSettings,
         getCalendarProviderSettings
       }
-    }
+    } as unknown as typeof window.api
   })
 
   it('forwards allowlisted desktop read operations to window.api', async () => {
@@ -411,7 +411,7 @@ describe('useAgentMcpDesktopApiResponder', () => {
   })
 
   it('returns a desktop API error when an allowlisted operation is not callable', async () => {
-    ;(window.api.templates as Record<string, unknown>).list = []
+    ;(window.api as unknown as { templates: Record<string, unknown> }).templates.list = []
 
     renderHook(() => useAgentMcpDesktopApiResponder())
     await waitFor(() => expect(window.api.onMainInvoke).toHaveBeenCalled())

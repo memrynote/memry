@@ -62,3 +62,15 @@ describe('FolderGalleryView cover', () => {
     expect(screen.queryByTestId('gallery-card-cover-wash')).toBeNull()
   })
 })
+
+describe('FolderGalleryView untitled fallback', () => {
+  it('shows the translated untitled label for notes and tasks without a title', () => {
+    renderGallery([
+      { ...note('blank'), title: '' },
+      { ...note('todo'), title: '', kind: 'task' }
+    ])
+
+    expect(screen.getAllByText('editor.title.untitled')).toHaveLength(2)
+    expect(screen.queryByText('Untitled')).toBeNull()
+  })
+})

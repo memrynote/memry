@@ -47,7 +47,7 @@ interface VaultSettingsProps {
 export function VaultSettings({ focusTarget, focusRequestId }: VaultSettingsProps) {
   const { t } = useT('settings')
   const { t: tCommon } = useT('common')
-  const { data, loading, refresh } = useStorageUsage()
+  const { data, loading, error: storageError, refresh } = useStorageUsage()
   const { accountVaults, refresh: refreshAccountVaults } = useAccountVaults()
   const { switchVault } = useVault()
   const [vaultPath, setVaultPath] = useState<string | null>(null)
@@ -243,6 +243,10 @@ export function VaultSettings({ focusTarget, focusRequestId }: VaultSettingsProp
                   ))}
                 </div>
               </>
+            ) : storageError ? (
+              <p role="alert" className="text-xs/4 text-destructive">
+                {storageError}
+              </p>
             ) : (
               <p className="text-xs/4 text-muted-foreground">{t('vault.signInStorage')}</p>
             )}

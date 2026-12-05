@@ -960,23 +960,20 @@ export function CalendarPage({ className: _className }: CalendarPageProps): Reac
   const handleConfirmDelete = async () => {
     if (!pendingDelete) return
     const target = pendingDelete
+    const fallback = getI18n().getFixedT(null, 'calendar')('phaseI.errors.failedToDeleteEvent')
     try {
       const result = await deleteMutation.mutateAsync(target.sourceId)
       if (!result.success) {
-        throw new Error(result.error ?? 'Could not delete event.')
+        throw new Error(result.error ?? fallback)
       }
       if (popoverState?.eventId === target.sourceId) {
         setPopoverState(null)
       }
       setPendingDelete(null)
     } catch (err) {
-      log.error('Failed to delete calendar event', {
-        eventId: target.sourceId,
-        error: extractErrorMessage(
-          err,
-          getI18n().getFixedT(null, 'calendar')('phaseI.errors.failedToDeleteEvent')
-        )
-      })
+      const message = extractErrorMessage(err, fallback)
+      log.error('Failed to delete calendar event', { eventId: target.sourceId, error: message })
+      toast.error(message)
       setPendingDelete(null)
     }
   }

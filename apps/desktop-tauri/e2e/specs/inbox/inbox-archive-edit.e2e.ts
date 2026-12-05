@@ -11,6 +11,7 @@
 import { navigateTo } from '../../harness/app-helpers'
 import { appReady } from '../../harness/app-ready'
 import { typeInEditor } from '../../harness/editor'
+import { openInboxItem } from '../../harness/inbox'
 import { PNG_BYTES } from '../../harness/attachments'
 import type { Locator } from '../../harness/pw-compat/locator'
 import type { Page } from '../../harness/pw-compat/page'
@@ -245,9 +246,8 @@ test('the detail title field retitles an image item, across a restart', async ({
   const item = await captureImage(page, 'receipt-scan.png')
   await openInbox(page)
 
-  await row(page, item.id).click()
-  const title = page.locator(
-    'aside[aria-label="Item details"] input[placeholder="Name this item..."]'
+  const title = (await openInboxItem(page, item.id)).locator(
+    'input[placeholder="Name this item..."]'
   )
   await expect(title).toHaveValue('receipt-scan')
   await title.fill('Hardware store receipt')
@@ -275,9 +275,8 @@ test("a text capture's editor saves its content, and its first line becomes the 
   const item = await captureText(page, 'Platypus notes')
   await openInbox(page)
 
-  await row(page, item.id).click()
-  const editor = page.locator(
-    'aside[aria-label="Item details"] section[aria-label="Content editor"]'
+  const editor = (await openInboxItem(page, item.id)).locator(
+    'section[aria-label="Content editor"]'
   )
   await editor.getByText('Platypus notes').click()
   await caretAtEndOf(editor, 'Platypus notes')
