@@ -128,6 +128,34 @@ async fn allow_always_trusts_the_tool_at_its_scope_but_never_an_in_page_edit() {
     assert_eq!(refusal(&call.await.unwrap()), denied_with(DENIED));
 }
 
+/// Departure from Electron (#3551, Kaan 5 Dec): the gate never trusts an export, so allowing one
+/// "always" records nothing, and the next export shows its card again.
+#[tokio::test]
+async fn allow_always_on_an_export_records_nothing() {
+    for scope in [AlwaysAllowScope::Conversation, AlwaysAllowScope::Vault] {
+        let mut vault = vault();
+        let grant = vault.gate.mint_turn_write_grant("conversation-1");
+        let mut call = vault.spawn(DESKTOP_EXPORT, grant.secret());
+        let card = vault.card(&mut call).await;
+        assert_eq!(card.preview_kind, PreviewKind::Fields);
+        vault.gate.resolve_approval(
+            &card.tool_call_id,
+            ApproveToolDecision::AllowAlways { scope },
+        );
+        assert_eq!(refusal(&call.await.unwrap()), None);
+        assert!(vault.host.vault_trust_list().is_empty());
+        let conversation = vault.host.conversation_trust_list("conversation-1");
+        assert_eq!(conversation, Some(Vec::new()));
+
+        let mut call = vault.spawn(DESKTOP_EXPORT, grant.secret());
+        let card = vault.card(&mut call).await;
+        vault
+            .gate
+            .resolve_approval(&card.tool_call_id, ApproveToolDecision::Deny);
+        assert_eq!(refusal(&call.await.unwrap()), denied_with(DENIED));
+    }
+}
+
 /// Departure from Electron (#5143): "always allow" on `vault_desktop_write` trusts its
 /// non-destructive operations only; a delete through it shows a card at either scope.
 #[tokio::test]
