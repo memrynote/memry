@@ -889,7 +889,7 @@ failures, whichever comes first, and the queued edit then pushes
 - **Failure**: the server's own answer about the request: a record still
   unverifiable, or a 4xx other than 429 that carries the server's error code
   and that the client keeps as a plain status
-  (`crates/memry-core/src/protocol/http.rs:491-495`).
+  (`crates/memry-core/src/protocol/http.rs:493-497`).
 - **Never counts**: a transport failure, a 5xx, a 429, a 200 that is no pull
   envelope (a dropped page or a malformed body), or a 4xx with no error code.
   A captive portal or proxy answers in these shapes (a sign-in page, `{}`, a

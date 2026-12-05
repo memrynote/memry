@@ -164,6 +164,39 @@ async fn push_does_not_resend_a_splittable_batch_on_a_5xx() {
 }
 
 #[tokio::test]
+async fn a_gateway_timeout_or_cloudflare_origin_error_rides_the_ladder() {
+    // Chapter 00 §0.6.1: 504 and Cloudflare's 520-527 are transient, as in
+    // the Electron desktop's `retry.ts`. A one-item push is the case that
+    // ended its wave at once before.
+    for status in [504, 520, 521, 522, 523, 524, 525, 526, 527] {
+        let transport = FakeTransport::new(vec![response(status, ""), response(200, "{}")]);
+        let sleeper = RecordingSleeper::new();
+        let client = make_client(transport.clone(), sleeper.clone());
+
+        let request = ApiRequest::post("/sync/push").retry(RetryPolicy::push(false));
+        let answer = client.send(request).await.unwrap();
+
+        assert_eq!((status, answer.status), (status, 200));
+        assert_eq!(sleeper.slept(), vec![1_000], "status {status}");
+    }
+}
+
+#[tokio::test]
+async fn a_5xx_outside_the_transient_set_fails_at_once() {
+    for status in [501, 505, 511, 519, 528, 599] {
+        let transport = FakeTransport::new(vec![response(status, "")]);
+        let sleeper = RecordingSleeper::new();
+        let client = make_client(transport.clone(), sleeper.clone());
+
+        let error = client.send(ApiRequest::get("/sync/status")).await;
+
+        assert!(matches!(error, Err(ApiError::Status { status: s, .. }) if s == status));
+        assert_eq!(transport.call_count(), 1, "status {status}");
+        assert!(sleeper.slept().is_empty(), "status {status}");
+    }
+}
+
+#[tokio::test]
 async fn a_429_waits_for_the_lowercase_retry_after() {
     let transport = FakeTransport::new(vec![
         response_with_header(

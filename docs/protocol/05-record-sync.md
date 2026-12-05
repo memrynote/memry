@@ -271,11 +271,14 @@ vault sat at 2914 pending rows for five days.
 §0.6.1, `retryOn5xx: true`). A push sets `maxRetries: 5` and
 `baseDelayMs: 1000`, so the ladder waits 1, 2, 4, 8 and 16 s, about 31 s in
 all (`crates/memry-core/src/protocol/http/retry.rs:80-87`, the Electron
-desktop's `packages/sync-client/src/retry.ts:40-45`). It has no smaller shape, so halving cannot answer
-its 5xx, and a one-item request is not the oversized-batch case the rule above
-guards against; the 5xx is a transient server fault and the backoff ladder is
-the only move left. Before #2293 the run ended on it instead. A 5xx that
-outlasts the ladder ends the wave and leaves the ceiling where it was
+desktop's `packages/sync-client/src/retry.ts:40-45`). It has no smaller
+shape, so halving cannot answer its 5xx, and a one-item request is not the
+oversized-batch case the rule above guards against; the 5xx is a transient
+server fault and the backoff ladder is the only move left. Before #2293 the
+run ended on it instead. The ladder takes the statuses §0.6.1 retries, a
+`504` and Cloudflare's `520` to `527` included; a `501` is not retried and
+ends the wave at once. A 5xx that outlasts the ladder ends the wave and
+leaves the ceiling where it was
 (`crates/memry-core/src/sync/push.rs:366-377`).
 
 **The ceiling is not permanent.** After `PUSH_CEILING_RAISE_AFTER_CLEAN_PUSHES`

@@ -543,8 +543,8 @@ async fn re_pulls_without_an_answer_keep_the_record_waiting() {
         || response(200, "not json"),
         || {
             response(
-                504,
-                r#"{"error":{"code":"GATEWAY_TIMEOUT","message":"down"}}"#,
+                501,
+                r#"{"error":{"code":"NOT_IMPLEMENTED","message":"down"}}"#,
             )
         },
     ];
@@ -954,13 +954,14 @@ async fn settings_re_pulls_answered_without_items_keep_the_seeded_edit_held() {
 
 /// VERIFY-5447 r3 #4: a server error says nothing about the server copy, so
 /// it counts toward no bound. Passes up to [`MAX_FAILURES`] of it
-/// keep the one-key edit held (504 is not retried within a pass).
+/// keep the one-key edit held (a 501 is not retried within a pass,
+/// chapter 00 §0.6.1).
 #[tokio::test]
 async fn settings_re_pulls_failing_with_a_server_error_keep_the_seeded_edit_held() {
     held_passes("settings-refetch-5xx", 52, true, || {
         response(
-            504,
-            r#"{"error":{"code":"GATEWAY_TIMEOUT","message":"down"}}"#,
+            501,
+            r#"{"error":{"code":"NOT_IMPLEMENTED","message":"down"}}"#,
         )
     })
     .await;
