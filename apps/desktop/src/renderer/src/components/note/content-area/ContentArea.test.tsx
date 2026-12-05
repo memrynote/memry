@@ -148,7 +148,6 @@ vi.mock('@blocknote/react', () => ({
     contentAreaMocks.sideMenuControllers.push(props)
     return <div data-testid="side-menu-controller" />
   },
-  BlockColorsItem: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
   RemoveBlockItem: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
   SuggestionMenuController: (props: Record<string, unknown>) => {
     contentAreaMocks.suggestionControllers.push(props)

@@ -164,6 +164,41 @@ test.describe('Formatting toolbar block type select', () => {
       .toEqual(['heading', 'heading', 'table', 'paragraph'])
   })
 
+  test('Colors from the block menu colours every marquee-selected block', async ({ page }) => {
+    await createNoteWithBody(
+      page,
+      uniqueLabel('Colors marquee'),
+      'Alpha line\nBeta line\nGamma line\nLast line'
+    )
+    await expect.poll(() => blocks(page)).toHaveLength(4)
+
+    const zone = await page.locator('.marquee-zone').first().boundingBox()
+    const first = await page.locator('.bn-block[data-id]').nth(0).boundingBox()
+    const third = await page.locator('.bn-block[data-id]').nth(2).boundingBox()
+    if (!zone || !first || !third) throw new Error('no boxes')
+    await page.mouse.move(zone.x + 12, first.y + 2)
+    await page.mouse.down()
+    await page.mouse.move(first.x + first.width / 2, third.y + third.height / 2, { steps: 14 })
+    await page.mouse.up()
+    await expect.poll(() => page.locator('.marquee-block-highlight').count()).toBe(3)
+
+    await page.locator('.bn-block-content').nth(1).hover()
+    const handle = page.locator('[data-test="dragHandle"]').first()
+    await handle.waitFor({ state: 'visible', timeout: 5_000 })
+    await handle.click()
+    await page.getByRole('menuitem', { name: 'Colors' }).hover()
+    await page.locator('[data-test="text-color-blue"]').first().click()
+
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const editor = (window as unknown as { __memryActiveEditor?: any }).__memryActiveEditor
+          return (editor.document as any[]).slice(0, 4).map((block) => block.props.textColor)
+        })
+      )
+      .toEqual(['blue', 'blue', 'blue', 'default'])
+  })
+
   test('sticky toolbar retypes marquee-selected blocks, not the last line', async ({ page }) => {
     await page.evaluate(() => window.api.settings.setEditorSettings({ toolbarMode: 'sticky' }))
     try {
