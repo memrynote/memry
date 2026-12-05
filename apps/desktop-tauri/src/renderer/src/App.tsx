@@ -650,6 +650,9 @@ function VaultWorkspace({ vaultPath }: { vaultPath: string }): React.JSX.Element
  */
 const MAX_KEPT_VAULTS = 2
 
+/** E2E builds only: the reads the cache fence dropped, for the harness's note diagnostics. */
+const fenceResets: Record<string, unknown>[] = []
+
 /**
  * Main opens one vault at a time, but the renderer does not have to forget the
  * others. Each visited vault keeps its workspace mounted inside a hidden
@@ -713,9 +716,24 @@ function VaultStack({ activePath }: { activePath: string | null }): React.JSX.El
         }
         // A read that got through (nothing cached to keep, or it outran the
         // cancel): drop it rather than serve another vault's rows.
+        if (import.meta.env.VITE_MEMRY_E2E === '1') {
+          fenceResets.push({
+            key: JSON.stringify(query.queryKey),
+            path,
+            active: activePathRef.current,
+            switchTarget: switchTarget?.path ?? null,
+            at: Date.now()
+          })
+        }
         query.reset()
       })
       clientsRef.current.set(path, created)
+      if (import.meta.env.VITE_MEMRY_E2E === '1') {
+        Object.assign(window, {
+          __memryE2eVaultClients: clientsRef.current,
+          __memryE2eFenceResets: fenceResets
+        })
+      }
       client = created
     }
     return client
