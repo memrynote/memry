@@ -7,7 +7,7 @@ use crate::api::errors::ApiError;
 use crate::protocol::http::DEFAULT_BASE_DELAY_MS;
 
 /// §5.6: any 5xx on a batch that can still split halves it, as the Electron
-/// desktop does (`push-coordinator.ts:396`). The edge's answer to an
+/// desktop does (`push-coordinator.ts:399`). The edge's answer to an
 /// oversized push is not limited to §0.5's `INTERNAL_ERROR` statuses.
 pub(super) fn is_5xx(error: &ApiError) -> bool {
     matches!(error, ApiError::Status { status, .. } if *status >= 500)
