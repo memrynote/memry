@@ -292,12 +292,12 @@ fn a_later_open_that_finds_only_an_unsupported_file_records_its_skip_alone() {
     e.close();
 }
 
-/// A vault of this app whose every file waits (an image is no note) still has its problems
-/// told: the unsupported file, and the note that cannot be read.
+/// A vault of this app whose every file waits still has its problems told: the unsupported
+/// file, and the note that cannot be read. (An image is a file note, as in Electron, so it is
+/// not one of them.)
 #[test]
 fn a_vault_whose_files_all_wait_still_records_its_problems() {
     let mut e = env(|store| Some(NotesIdentity::new(store)));
-    e.write("photo.png", "not an image");
     e.write("tool.bin", "bytes");
     let _held = locked(&e, "locked.md");
     open_walked(&mut e);
