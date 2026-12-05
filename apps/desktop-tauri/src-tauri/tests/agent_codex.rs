@@ -185,9 +185,12 @@ fn a_codex_turn_streams_text_and_tool_calls_with_the_capability_only_in_its_env(
         "-c",
         "mcp_servers.memry.default_tools_approval_mode=\"approve\"",
         "--",
-        "plan my week",
     ];
-    assert_eq!(argv, expected);
+    let (prompt, options) = argv.split_last().unwrap();
+    assert_eq!(options, expected);
+    // The assembled prompt: Electron's header first, the user's message last.
+    assert!(prompt.starts_with("# Identity\n"));
+    assert!(prompt.ends_with("\n\nUser: plan my week"));
     let env = codex.read("env");
     let env: Vec<&str> = env.lines().collect();
     assert_eq!(env[0], endpoint.token);
@@ -217,19 +220,25 @@ fn the_prompt_goes_on_stdin_past_20000_utf16_units() {
         "0.130.0",
         r#"echo '{"type":"item.completed","item":{"type":"agent_message","text":"ok"}}'"#,
     );
-    // Two UTF-16 units each: the limit is counted in units, not characters or bytes.
-    let at_limit = "😀".repeat(ARGV_PROMPT_LIMIT / 2);
     let options = json!({ "reasoningEffort": "xhigh", "model": "gpt-5.5" });
+    // The CLI gets the assembled prompt, so the probe measures what wraps the user's text.
+    assert_eq!(codex.turn(options.clone(), "a")["outcome"], "completed");
+    let wrapper = codex.argv().last().unwrap().encode_utf16().count() - 1;
+    let room = ARGV_PROMPT_LIMIT - wrapper;
+    // Two UTF-16 units each: the limit is counted in units, not characters or bytes.
+    let at_limit = format!("{}{}", "😀".repeat(room / 2), "a".repeat(room % 2));
     assert_eq!(
         codex.turn(options.clone(), &at_limit)["outcome"],
         "completed"
     );
     let argv = codex.argv();
+    let prompt = argv.last().unwrap();
     // `assert!`, not `assert_eq!`: a failure prints no 40 KB prompt.
     assert!(
-        argv.last() == Some(&at_limit),
+        prompt.ends_with(&format!("\n\nUser: {at_limit}")),
         "the prompt is the last argument"
     );
+    assert_eq!(prompt.encode_utf16().count(), ARGV_PROMPT_LIMIT);
     assert!(argv.windows(2).any(|pair| pair == ["--model", "gpt-5.5"]));
     assert!(argv.contains(&"model_reasoning_effort=\"xhigh\"".to_owned()));
     assert_eq!(codex.read("stdin"), "");
@@ -242,7 +251,12 @@ fn the_prompt_goes_on_stdin_past_20000_utf16_units() {
         argv.iter().all(|arg| !arg.contains('😀')),
         "the prompt is off the command line"
     );
-    assert!(codex.read("stdin") == past_limit, "the prompt is on stdin");
+    let stdin = codex.read("stdin");
+    assert!(
+        stdin.ends_with(&format!("\n\nUser: {past_limit}")),
+        "the prompt is on stdin"
+    );
+    assert_eq!(stdin.encode_utf16().count(), ARGV_PROMPT_LIMIT + 1);
 }
 
 /// A prompt that reads as a flag (`- buy milk` is a markdown bullet), a subcommand or the stdin
@@ -262,7 +276,12 @@ echo '{"type":"item.completed","item":{"type":"agent_message","text":"ok"}}'"#,
     for prompt in ["- buy milk", "--version", "-c", "resume", "-"] {
         let end = codex.turn(json!({}), prompt);
         assert_eq!(end["outcome"], "completed", "{prompt}: {end}");
-        assert_eq!(codex.read("prompt"), prompt);
+        assert!(
+            codex
+                .read("prompt")
+                .ends_with(&format!("\n\nUser: {prompt}")),
+            "{prompt}"
+        );
     }
 }
 
@@ -360,5 +379,13 @@ fn a_cmd_shim_gets_the_prompt_on_stdin() {
     let argv = codex.read("argv");
     assert!(argv.trim_end().ends_with(" -"), "{argv}");
     assert!(!argv.contains("plan my week"), "{argv}");
-    assert_eq!(codex.read("stdin").trim_end(), "plan my week & echo pwned");
+    // `findstr` may end the lines it copies with CRLF.
+    let stdin = codex.read("stdin").replace("\r\n", "\n");
+    assert!(stdin.starts_with("# Identity"), "{stdin}");
+    assert!(
+        stdin
+            .trim_end()
+            .ends_with("\n\nUser: plan my week & echo pwned"),
+        "{stdin}"
+    );
 }
