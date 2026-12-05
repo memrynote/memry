@@ -88,7 +88,6 @@ impl NoteWriteEvents for Events {
     fn checklist_written(&self, _: ImportWriteEvent) {
         *self.checklist.lock().unwrap() += 1;
     }
-    fn rows_landed(&self) {}
     fn day_saved(&self, _: &OpenVault, _: &VaultConfig, _: bool, saved: &DayUpdated) {
         self.days.lock().unwrap().push(saved.entry.date.clone());
     }

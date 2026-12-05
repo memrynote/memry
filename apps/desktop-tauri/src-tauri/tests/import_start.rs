@@ -15,7 +15,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use crate::inbox::counted_passes;
 use crate::support::{Mocked, invoke_on};
-use crate::task_push::one_push;
+use crate::task_push::pushed;
 use memry_core::crypto::sodium;
 use memry_core::seams::secure_store::{SecureStore, SecureStoreKey};
 use memry_desktop::import::Registry;
@@ -567,10 +567,10 @@ fn a_refused_duplicate_run_leaves_the_first_runs_cancel_to_its_telemetry() {
 }
 
 /// Electron's queue asks for a push on every row an import enqueues (`runtime.ts:899`), at most
-/// one per 300 ms window (`push-coordinator.ts:610`); here the run asks once after its last
-/// write, so its tasks leave the device now instead of at the next 60 s tick (#6234).
+/// one per 300 ms window (`push-coordinator.ts:610`), so its tasks leave the device now instead
+/// of at the next 60 s tick (#6234, #7126).
 #[test]
-fn an_import_that_wrote_tasks_requests_one_push() {
+fn an_import_that_wrote_tasks_pushes() {
     let f = opened(&[]);
     f.source_file("a.md", "- [ ] one\n- [ ] two\n");
     f.source_file("b.md", "- [ ] three\n");
@@ -580,14 +580,14 @@ fn an_import_that_wrote_tasks_requests_one_push() {
 
     assert_eq!(summary["imported"], 2, "{summary}");
     assert_eq!(f.task_ids(false).len(), 3);
-    one_push(&passes, 1, "the import");
+    pushed(&passes, 1, "the import");
 }
 
-/// An import of notes alone asks for one push after the run: each note create queues an outbox
-/// row (`notes/create.rs`), which Electron's queue pushes (`notes/runtime-effects.ts:52`
-/// `enqueueLocalSyncCreate`, `runtime.ts:899`).
+/// An import of notes alone pushes: each note create queues an outbox row (`notes/create.rs`),
+/// which Electron's queue pushes (`notes/runtime-effects.ts:52` `enqueueLocalSyncCreate`,
+/// `runtime.ts:899`).
 #[test]
-fn an_import_of_notes_alone_requests_one_push() {
+fn an_import_of_notes_alone_pushes() {
     let f = opened(&[]);
     f.source_file("a.md", "Alpha\n");
     f.source_file("b.md", "Beta\n");
@@ -597,7 +597,7 @@ fn an_import_of_notes_alone_requests_one_push() {
 
     assert_eq!(summary["imported"], 2, "{summary}");
     assert!(f.task_ids(false).is_empty());
-    one_push(&passes, 1, "the import");
+    pushed(&passes, 1, "the import");
 }
 
 /// A Notion HTML export (`packages/contracts/test-vectors/importers/notion/input/Export.zip`:

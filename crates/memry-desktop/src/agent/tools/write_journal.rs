@@ -25,7 +25,7 @@ use sha2::{Digest, Sha256};
 use super::read_note::file_spelled;
 use super::write_notes::{
     NoteWrites, announce_followed, body_warnings, checklists_become_tasks, insert_created_tasks,
-    object, push_landed, refused, task_writes, with_warnings,
+    object, refused, task_writes, with_warnings,
 };
 use super::{arg, internal};
 use crate::agent::mcp::ToolError;
@@ -98,7 +98,6 @@ pub fn call(
             let content = Some(planned.markdown.clone());
             let saved = save(DayUpdate { content, ..update })
                 .inspect_err(|_| task_writes.delete_imported_tasks(&id, &created));
-            push_landed(writes, &task_writes);
             (saved, created, Some(planned.markdown))
         }
         Some(markdown) => {

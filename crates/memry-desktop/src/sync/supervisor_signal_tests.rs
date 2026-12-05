@@ -5,6 +5,7 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use memry_core::api::errors::{ApiError, SyncError, TransportError};
+use memry_core::sync::outbox::{self, Change};
 use memry_core::sync::socket::{Terminal, parse_frame};
 use memry_core::sync::state::PassTrigger;
 use tokio::sync::broadcast::error::TryRecvError;
@@ -327,6 +328,59 @@ async fn the_verdict_waits_for_the_vault_list_and_only_a_clean_pass_catches_up()
         "signed out is a verdict: this install does not sync"
     );
     assert!(!supervisor.status().sync_eligible);
+}
+
+fn queue_tasks(rig: &Rig, ids: std::ops::Range<usize>) {
+    rig.db
+        .call_blocking(move |conn| {
+            for id in ids {
+                outbox::commit(conn, &Change::upsert("task", &format!("t{id}")), 1, |_| {
+                    Ok(())
+                })?;
+            }
+            Ok(())
+        })
+        .unwrap();
+}
+
+/// #7126: a write that queued outbox rows asks for a push once it committed, as Electron's queue
+/// does on each enqueue (`runtime.ts:899`). A bulk write is one pass, a burst of writes rides the
+/// 300 ms window, and a write that queued nothing asks for none.
+#[tokio::test(start_paused = true)]
+async fn queued_writes_push_coalesced_and_a_write_that_queued_nothing_does_not() {
+    let rig = Rig::new();
+    let _supervisor = rig.start().await;
+    sleep(Duration::from_secs(1)).await;
+    let quiet = rig.passes();
+
+    rig.db
+        .call_blocking(|conn| {
+            conn.execute_batch("CREATE TEMP TABLE quiet (n); INSERT INTO quiet VALUES (1)")
+                .unwrap();
+            Ok(())
+        })
+        .unwrap();
+    settle().await;
+    assert_eq!(rig.passes(), quiet, "a write with no outbox row");
+
+    queue_tasks(&rig, 0..50);
+    settle().await;
+    assert_eq!(rig.passes(), quiet + 1, "fifty rows in one write");
+    assert_eq!(
+        lock(&rig.backend.driver.passes)[quiet],
+        PassTrigger::Explicit
+    );
+
+    sleep(Duration::from_secs(1)).await;
+    for id in 50..70 {
+        queue_tasks(&rig, id..id + 1);
+    }
+    sleep(Duration::from_secs(1)).await;
+    let burst = rig.passes() - quiet - 1;
+    assert!(
+        (1..=2).contains(&burst),
+        "twenty writes at once: {burst} passes"
+    );
 }
 
 /// FIX-5252: a pass that stops at `MAX_PAGES_PER_PASS` has not pulled everything, so it is not

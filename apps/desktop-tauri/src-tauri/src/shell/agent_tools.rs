@@ -16,7 +16,6 @@ use tauri::{AppHandle, Manager, Runtime};
 
 use crate::commands::import::announce_import_write;
 use crate::commands::journal::told;
-use crate::commands::tasks::request_push;
 use crate::events::{NoteTagsChangedEvent, VaultConfigChangedEvent, broadcast};
 
 /// `tools` as the open vault's agent gets them: `vault_view_file` over `viewer`, and the note
@@ -63,10 +62,6 @@ impl<R: Runtime> NoteWriteEvents for Announce<R> {
 
     fn checklist_written(&self, event: ImportWriteEvent) {
         announce_import_write(&self.0, event);
-    }
-
-    fn rows_landed(&self) {
-        request_push(&self.0);
     }
 
     fn day_saved(

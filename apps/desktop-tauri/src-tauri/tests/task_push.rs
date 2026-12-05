@@ -63,6 +63,19 @@ fn landed(mocked: &Mocked, cmd: &str, input: Value) -> Value {
     answer
 }
 
+/// The write before this call pushed without waiting for the 60 s tick. A write whose rows commit
+/// in several transactions (a note and its tasks, an import's files) asks after each, as
+/// Electron's queue asks on each row (#7126), and the run loop spaces those passes 300 ms apart
+/// (`a_push_goes_out_at_once_and_steady_writes_push_once_per_window`): how many passes carried
+/// it is not the write's to pin. Answers the passes once the window has long passed.
+pub(crate) fn pushed(passes: &AtomicUsize, before: usize, write: &str) -> usize {
+    wait_until(&format!("{write} requested no push"), || {
+        passes.load(Ordering::SeqCst) > before
+    });
+    std::thread::sleep(Duration::from_secs(1));
+    passes.load(Ordering::SeqCst)
+}
+
 /// The write before this call asked for exactly one push: one pass ran, and none followed it
 /// once the debounce window had long passed.
 pub(crate) fn one_push(passes: &AtomicUsize, before: usize, write: &str) {

@@ -222,9 +222,6 @@ impl InboxReview {
         if back.is_empty() {
             return 0;
         }
-        if let Some(supervisor) = self.session.sync_supervisor() {
-            supervisor.request_push();
-        }
         let count = back.len();
         let items = back
             .into_iter()
