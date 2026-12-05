@@ -2,7 +2,7 @@ import type React from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import { commands } from '../../../generated/bindings'
 
 import { ListView } from './list-view'
@@ -125,26 +125,23 @@ vi.mock('@/components/inbox', () => ({
   )
 }))
 
-const createItem = (id: string, type: InboxItemType, title: string): InboxItemListItem =>
-  ({
-    id,
-    type,
-    title,
-    rawContent: title,
-    content: title,
-    createdAt: new Date(),
-    status: 'pending',
-    viewedAt: undefined,
-    snoozedUntil: null,
-    archivedAt: null,
-    sourceUrl: type === 'link' ? 'https://example.com/story' : null,
-    metadata: null,
-    thumbnailUrl: null,
-    transcription: null,
-    transcriptionStatus: null,
-    duration: null,
-    attachments: []
-  }) as InboxItemListItem
+const createItem = (id: string, type: InboxItemType, title: string): InboxItemListItem => ({
+  id,
+  type,
+  title,
+  content: title,
+  createdAt: new Date(),
+  sourceUrl: type === 'link' ? 'https://example.com/story' : null,
+  thumbnailUrl: null,
+  tags: [],
+  isStale: false,
+  processingStatus: 'complete',
+  transcription: null,
+  transcriptionStatus: null
+})
+
+const notesApi = () =>
+  window.api.notes as unknown as { getFolders: Mock<() => Promise<Array<{ path: string }>>> }
 
 const renderListView = (overrides: Partial<React.ComponentProps<typeof ListView>> = {}) => {
   const queryClient = new QueryClient({
@@ -183,7 +180,7 @@ describe('ListView', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mocks.inputFocused = false
-    window.api.notes.getFolders.mockResolvedValue([{ path: 'Work' }, { path: 'Archive/Read' }])
+    notesApi().getFolders.mockResolvedValue([{ path: 'Work' }, { path: 'Archive/Read' }])
     vi.spyOn(commands, 'shellOpenLink').mockReset().mockResolvedValue(null)
   })
 
@@ -304,7 +301,7 @@ describe('ListView with the inbox page keyboard hook', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mocks.inputFocused = false
-    window.api.notes.getFolders.mockResolvedValue([])
+    notesApi().getFolders.mockResolvedValue([])
     vi.spyOn(commands, 'shellOpenLink').mockReset().mockResolvedValue(null)
   })
 

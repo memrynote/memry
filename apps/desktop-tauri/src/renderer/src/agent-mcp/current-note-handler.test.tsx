@@ -1,5 +1,5 @@
 import { renderHook, waitFor } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import type { Tab } from '@/contexts/tabs'
 
 const mocks = vi.hoisted(() => ({
@@ -22,7 +22,7 @@ describe('useAgentMcpCurrentNoteResponder', () => {
   let onMainInvokeCallback:
     | ((payload: { requestId: string; channel: string; payload?: unknown }) => void | Promise<void>)
     | undefined
-  let respondToMainInvoke: ReturnType<typeof vi.fn>
+  let respondToMainInvoke: Mock<(requestId: string, response: unknown) => void>
 
   beforeEach(() => {
     onMainInvokeCallback = undefined

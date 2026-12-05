@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react'
-import { useState } from 'react'
+import { forwardRef, useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { ColumnHeader } from './column-header'
@@ -142,9 +142,9 @@ describe('ColumnHeader components', () => {
     const header = createHeader({ columnId: 'status' })
     const onDisplayNameChange = vi.fn()
     const onWidthChange = vi.fn()
-    const Icon = ({ className }: { className?: string }) => (
+    const Icon = forwardRef<SVGSVGElement, { className?: string }>(({ className }, _ref) => (
       <span data-testid="column-icon" className={className} />
-    )
+    ))
     mocks.sortable.isOver = true
     mocks.sortable.isDragging = true
 
@@ -297,7 +297,11 @@ describe('ColumnHeader components', () => {
     })
 
     // The view config owns the display name, as `updateDisplayName` does in the app.
-    function ViewHeader({ onDisplayNameChange }: { onDisplayNameChange: typeof vi.fn }) {
+    function ViewHeader({
+      onDisplayNameChange
+    }: {
+      onDisplayNameChange: (columnId: string, name: string) => void
+    }) {
       const [displayName, setDisplayName] = useState('Status')
       return (
         <table>
