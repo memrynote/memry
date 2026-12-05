@@ -340,6 +340,25 @@ impl AttachmentTransfer {
             expected: summary.clone(),
             framing: Mutex::default(),
         });
+        // One thread frames every chunk of the pass. glibc gives each new
+        // thread its own malloc arena and keeps a freed chunk in the arena
+        // that made it, so frames spread over the blocking pool cache a chunk
+        // per thread on top of the four in flight (#3535). Dropping `ask`
+        // ends the thread.
+        let (ask, asked) = std::sync::mpsc::channel::<u32>();
+        let (give, mut framed) = tokio::sync::mpsc::channel(1);
+        tokio::task::spawn_blocking({
+            let chunks = Arc::clone(&chunks);
+            move || {
+                for index in asked {
+                    if give.blocking_send(chunks.frame(index)).is_err() {
+                        return;
+                    }
+                }
+            }
+        });
+        let framer_stopped =
+            || TransferError::Io(std::io::Error::other("the chunk framer stopped"));
         let mut puts = JoinSet::new();
         let mut direct = Vec::new();
         for reference in &summary.chunks {
@@ -347,11 +366,8 @@ impl AttachmentTransfer {
                 direct.extend(joined(puts.join_next().await)?.and_then(&mut put));
             }
             let index = reference.index;
-            let framed = blocking({
-                let chunks = Arc::clone(&chunks);
-                move || chunks.frame(index)
-            })
-            .await?;
+            ask.send(index).map_err(|_| framer_stopped())?;
+            let framed = framed.recv().await.ok_or_else(framer_stopped)??;
             if landed.contains(&index) {
                 continue;
             }

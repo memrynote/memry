@@ -13,8 +13,10 @@ use zeroize::Zeroizing;
 use super::super::download::blocking;
 use super::super::transfer::TransferError;
 use crate::api::errors::ApiError;
-use crate::protocol::attachment_stream::{FramerSummary, frame_one};
-use crate::protocol::attachment_upload::{ChunkBody, DEFAULT_CHUNK_SIZE, FramedChunk};
+use crate::protocol::attachment_stream::{FramerSummary, frame_in_place};
+use crate::protocol::attachment_upload::{
+    CHUNK_TAG_LEN, ChunkBody, DEFAULT_CHUNK_SIZE, FramedChunk,
+};
 use crate::protocol::http::RequestBody;
 
 /// The file and what the first pass learned of it.
@@ -44,12 +46,15 @@ impl FileChunks {
         reader.seek(SeekFrom::Start(
             u64::from(index) * DEFAULT_CHUNK_SIZE as u64,
         ))?;
-        let mut plaintext = Vec::with_capacity(wanted as usize);
-        reader.take(wanted).read_to_end(&mut plaintext)?;
-        if plaintext.len() as u64 != first.size {
+        // The chunk is read into its PUT body behind the nonce and encrypted
+        // there; the tag's room holds the last chunk's extra byte.
+        let mut framed = Vec::with_capacity(nonce.len() + first.size as usize + CHUNK_TAG_LEN);
+        framed.extend_from_slice(nonce);
+        reader.take(wanted).read_to_end(&mut framed)?;
+        if (framed.len() - nonce.len()) as u64 != first.size {
             return Err(TransferError::FileChanged);
         }
-        let chunk = frame_one(index, &plaintext, &self.file_key, nonce.clone())
+        let chunk = frame_in_place(index, framed, nonce.len(), &self.file_key)
             .map_err(TransferError::from)?;
         if chunk.reference.encrypted_hash != first.encrypted_hash {
             return Err(TransferError::FileChanged);
