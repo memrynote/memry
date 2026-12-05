@@ -230,7 +230,10 @@ async function fakeApp(root, onQuit = '') {
   const name = `mcr${process.pid}`
   const binary = path.join(root, name)
   symlinkSync(process.execPath, binary)
-  const program = `process.on('SIGTERM', () => { ${onQuit}; process.exit(0) })
+  // Node 24 names its main thread `MainThread`, which on Linux overwrites the process name pgrep
+  // matches; process.title sets it back there (PR_SET_NAME). macOS pgrep reads the symlink name.
+  const program = `process.title = ${JSON.stringify(name)}
+process.on('SIGTERM', () => { ${onQuit}; process.exit(0) })
 process.stdout.write('ready\\n')
 setInterval(() => {}, 1 << 30)`
   const child = spawn(binary, ['-e', program], { stdio: ['ignore', 'pipe', 'inherit'] })
