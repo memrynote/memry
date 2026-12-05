@@ -4,7 +4,7 @@
 //! | Test                                                         | Electron                          |
 //! | ------------------------------------------------------------ | --------------------------------- |
 //! | a written note's embedded file uploads without a re-drive     | `queueEmbeddedVaultFiles`, `notes/domain.ts:85` |
-//! | the open walk and a pulled change queue nothing               | `vault/watcher.ts:1454` only on a write |
+//! | the open walk and a write-back's place change queue nothing   | `vault/watcher.ts:1454` only on a write |
 
 use std::time::Duration;
 
@@ -47,14 +47,6 @@ fn changed(note_id: &str, source: ChangeSource) -> Applied {
     }
 }
 
-async fn queued(device: &Device) -> Vec<(String, String)> {
-    device
-        .db
-        .call(|conn| upload_queue::list_all(conn))
-        .await
-        .unwrap()
-}
-
 #[tokio::test(flavor = "multi_thread")]
 async fn a_written_note_uploads_its_embedded_file_without_a_redrive() {
     let server = Server::start();
@@ -86,26 +78,33 @@ async fn a_written_note_uploads_its_embedded_file_without_a_redrive() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn the_open_walk_and_a_pulled_change_queue_nothing() {
+async fn the_open_walk_and_a_writebacks_place_change_queue_nothing() {
     let server = Server::start();
     let a = Device::new(&server, 0);
     note_at(&a, NOTE, "note-1.md").await;
+    note_at(&a, "note-2", "note-2.md").await;
     let sync = sync_of(&a, &on());
     let (facts, heard) = broadcast::channel(16);
     sync.watch_notes(heard);
 
     a.write(EMBEDDED, b"a file placed beside the note");
     a.write("note-1.md", b"![shot](sources/shot.txt)");
+    a.write("sources/other.txt", b"a file placed beside the other note");
+    a.write("note-2.md", b"![other](sources/other.txt)");
     facts.send(changed(NOTE, ChangeSource::Walk)).unwrap();
     facts.send(changed(NOTE, ChangeSource::Sync)).unwrap();
-    tokio::time::sleep(Duration::from_millis(500)).await;
-    assert!(queued(&a).await.is_empty(), "{:?}", queued(&a).await);
-
-    facts.send(changed(NOTE, ChangeSource::Watcher)).unwrap();
+    // One task hears the facts in order: once the outside edit has queued, the two before it
+    // were handled.
+    facts
+        .send(changed("note-2", ChangeSource::Watcher))
+        .unwrap();
     let rows = until(&a, "an outside edit queues the file", |conn| {
         let rows = upload_queue::list_all(conn).unwrap();
         (!rows.is_empty()).then_some(rows)
     })
     .await;
-    assert_eq!(rows, vec![(NOTE.to_owned(), EMBEDDED.to_owned())]);
+    assert_eq!(
+        rows,
+        vec![("note-2".to_owned(), "sources/other.txt".to_owned())]
+    );
 }

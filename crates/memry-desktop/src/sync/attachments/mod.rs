@@ -179,9 +179,11 @@ impl AttachmentSync {
     /// Queues the files a note write embeds and wakes the upload re-drive, as Electron's note
     /// commands and watcher call `queueEmbeddedVaultFiles` on each write (`notes/domain.ts:46,85`,
     /// `vault/watcher.ts:1454`), so they upload with the write instead of at the next re-drive.
-    /// The open walk and a pulled change queue nothing here: the re-drive's backfill covers what
-    /// the walk found, and a peer's files are the peer's to upload. The rows wait while the
-    /// drivers are stopped.
+    /// The open walk and a write-back's `Sync` change queue nothing here: the re-drive's backfill
+    /// covers what the walk found. A pulled body the write-back publishes as `App`
+    /// (`writeback/pass.rs:300`, `writeback/unfiled.rs`) does queue, as it cannot be told from
+    /// an app write; the plan dedupes against the note's records and skips download partials.
+    /// The rows wait while the drivers are stopped.
     pub fn watch_notes(&self, mut facts: broadcast::Receiver<Applied>) {
         let inner = Arc::downgrade(&self.inner);
         let task = self.inner.runtime.spawn(async move {

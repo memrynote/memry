@@ -771,6 +771,24 @@ mod backfill {
     }
 
     #[tokio::test]
+    async fn a_note_write_leaves_a_download_partial_and_its_sidecar_alone() {
+        let db = scratch_data_db("note-write-partial");
+        let vault = Arc::new(TempVault::new());
+        note(&db, "n1", "n1.md", &[]);
+        vault.write("n1.md", b"body");
+        vault.write("attachments/n1/a.png", PNG);
+        vault.write("attachments/n1/.att.a.png.mrypart", b"half a picture");
+        vault.write("attachments/n1/.att.a.png.mrypart.json", b"{}");
+
+        assert_eq!(queue_note_files(&db, vault.clone(), "n1").await.unwrap(), 1);
+        assert_eq!(
+            queued(&db),
+            vec![("n1".to_owned(), "attachments/n1/a.png".to_owned())],
+            "a dotfile in the note's folder is an in-flight download, not an attachment"
+        );
+    }
+
+    #[tokio::test]
     async fn a_note_write_of_a_kept_local_or_gone_note_queues_nothing() {
         let db = scratch_data_db("note-write-held");
         let vault = Arc::new(TempVault::new());
