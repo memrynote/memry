@@ -49,7 +49,7 @@ A `dropped` row names one of these reasons first:
 | `calendar-comprehensive` | pending | needs e2e hook: e2e_seed_calendar_projection |
 | `calendar-google-two-way-sync` | pending | needs e2e hook: e2e_seed_google_calendar_tokens, e2e_connect_google_calendar, e2e_sync_google_calendar_source, e2e_list_calendar_external_events, e2e_create/delete_google_calendar_event |
 | `calendar-google-writeback` | pending | needs e2e hook: e2e_create_memry_event_for_writeback, e2e_push_memry_event_to_google, e2e_fetch_google_event |
-| `calendar-inbox-snooze-click` | pending | needs e2e hook: e2e_seed_calendar_projection |
+| `calendar-inbox-snooze-click` | `specs/calendar/calendar-inbox-snooze-click.e2e.ts` | |
 | `calendar-marquee` | `specs/calendar/calendar-marquee.e2e.ts` | |
 | `calendar-overlap` | pending | needs e2e hook: e2e_seed_calendar_projection |
 | `calendar-promote-external` | pending | needs e2e hook: e2e_seed_calendar_projection |
