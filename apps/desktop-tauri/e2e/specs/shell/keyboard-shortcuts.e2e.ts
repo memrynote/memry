@@ -12,6 +12,7 @@ import {
   waitForAppReady
 } from '../../harness/app-helpers'
 import { appReady } from '../../harness/app-ready'
+import { typeInEditor } from '../../harness/editor'
 import { invokeTest } from '../../harness/invoke-test'
 import { NOTE_EDITOR, NOTE_TITLE } from '../../harness/notes'
 import type { Page } from '../../harness/pw-compat/page'
@@ -61,6 +62,52 @@ function dispatcherTakes(page: Page, keys: KeyboardEventInit): Promise<boolean> 
     return event.defaultPrevented
   }, keys)
 }
+
+interface ChordModifiers {
+  ctrl?: boolean
+  shift?: boolean
+  alt?: boolean
+  meta?: boolean
+}
+
+/**
+ * A chord on a non-character key, as a synthetic keydown and keyup on the focused element.
+ * tauri-plugin-wdio-webdriver 1.5.0 sends held modifiers only with character keys
+ * (`harness/marquee.ts`), so `press('Control+Tab')` reaches the page as a bare Tab.
+ */
+function pressKeyChord(
+  page: Page,
+  key: 'Tab' | 'ArrowLeft' | 'ArrowRight',
+  modifiers: ChordModifiers
+): Promise<void> {
+  return page.evaluate(
+    ({ name, ctrl, shift, alt, meta }: { name: string } & Required<ChordModifiers>) => {
+      const init = {
+        key: name,
+        code: name,
+        ctrlKey: ctrl,
+        shiftKey: shift,
+        altKey: alt,
+        metaKey: meta,
+        bubbles: true,
+        cancelable: true
+      }
+      const target = document.activeElement ?? document.body
+      target.dispatchEvent(new KeyboardEvent('keydown', init))
+      target.dispatchEvent(new KeyboardEvent('keyup', init))
+    },
+    {
+      name: key,
+      ctrl: modifiers.ctrl === true,
+      shift: modifiers.shift === true,
+      alt: modifiers.alt === true,
+      meta: modifiers.meta === true
+    }
+  )
+}
+
+const prevTabChord = (page: Page) => pressKeyChord(page, 'Tab', { ctrl: true, shift: true })
+const nextTabChord = (page: Page) => pressKeyChord(page, 'Tab', { ctrl: true })
 
 /** Moves the focus off any field: app chords stand down while one has it. */
 async function blur(page: Page): Promise<void> {
@@ -339,9 +386,9 @@ test.describe('Keyboard shortcuts', () => {
     const last = await activeTabId(page)
 
     // Previous / next tab: Ctrl+⇧Tab, Ctrl+Tab
-    await page.keyboard.press('Control+Shift+Tab')
+    await prevTabChord(page)
     await expect.poll(() => activeTabId(page)).not.toBe(last)
-    await page.keyboard.press('Control+Tab')
+    await nextTabChord(page)
     await expect.poll(() => activeTabId(page)).toBe(last)
 
     // Back / forward through tab history: ⌘[ ⌘]
@@ -427,11 +474,11 @@ test.describe('Keyboard shortcuts', () => {
       // Previous / next tab: Ctrl+⇧Tab, Ctrl+Tab
       const current = await activeTabId(page)
       await focusField()
-      await page.keyboard.press('Control+Shift+Tab')
+      await prevTabChord(page)
       await expect.poll(() => activeTabId(page)).not.toBe(current)
       const previous = await activeTabId(page)
       await focusField()
-      await page.keyboard.press('Control+Tab')
+      await nextTabChord(page)
       await expect.poll(() => activeTabId(page)).toBe(current)
 
       // Back / forward, one step each: ⌘[ ⌘]
@@ -489,8 +536,22 @@ test.describe('Keyboard shortcuts', () => {
     await ready(page)
     await newNoteTab(page)
     await editor(page).click()
-    await page.keyboard.type('abc')
-    for (let i = 0; i < 3; i++) await page.keyboard.press('Shift+ArrowLeft')
+    // Key actions put no text into a contenteditable and drop Shift from an arrow key, so the
+    // text goes in through insertText and the selection is set on the DOM.
+    await typeInEditor(page, 'abc')
+    await editor(page).evaluate((root: Element) => {
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+      let node = walker.nextNode()
+      while (node && !(node.textContent ?? '').includes('abc')) node = walker.nextNode()
+      if (!node) throw new Error('typed text not in the editor')
+      const start = (node.textContent ?? '').indexOf('abc')
+      const range = document.createRange()
+      range.setStart(node, start)
+      range.setEnd(node, start + 3)
+      const selection = window.getSelection()
+      selection?.removeAllRanges()
+      selection?.addRange(range)
+    })
     // ProseMirror adopts the DOM selection on the next selectionchange; wait until its own
     // selection spans all three characters.
     await expect
@@ -624,15 +685,16 @@ test.describe('Keyboard shortcuts', () => {
     await page.keyboard.press(`${MOD}+Alt+w`)
     await expect(panes(page)).toHaveCount(1)
 
-    const adjacent = process.platform === 'darwin' ? 'Control+Meta' : 'Control+Alt'
+    const adjacent: ChordModifiers =
+      process.platform === 'darwin' ? { ctrl: true, meta: true } : { ctrl: true, alt: true }
     const before = (await vaultStatus(page)).path
-    await page.keyboard.press(`${adjacent}+ArrowLeft`)
+    await pressKeyChord(page, 'ArrowLeft', adjacent)
     await vaultSettled(page, (path) => path !== before)
-    await page.keyboard.press(`${adjacent}+ArrowRight`)
+    await pressKeyChord(page, 'ArrowRight', adjacent)
     await vaultSettled(page, (path) => path === before)
 
     // Back on the second vault, then page to the first: its rebind is live again.
-    await page.keyboard.press(`${adjacent}+ArrowLeft`)
+    await pressKeyChord(page, 'ArrowLeft', adjacent)
     await vaultSettled(page, (path) => path === firstPath)
     await page.keyboard.press(`${MOD}+Alt+KeyY`)
     await expect(panes(page)).toHaveCount(2)

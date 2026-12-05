@@ -40,11 +40,15 @@ async function pickTomorrow(page: Page): Promise<void> {
   await expect(picker).toHaveCount(0)
 }
 
-/** The inbox's alarm toggle keeps its state per tab, so a fresh inbox tab starts it closed. */
+/**
+ * The inbox's alarm toggle keeps its state per tab, so a fresh inbox tab starts it closed. The
+ * toggle is found by its title: once a reminder is pending, its count badge is the button's
+ * accessible name.
+ */
 async function openRemindersPanel(page: Page): Promise<void> {
   await navigateTo(page, 'inbox')
-  const show = page.getByRole('button', { name: /^Show snoozed items/ })
-  const hide = page.getByRole('button', { name: /^Hide snoozed items/ })
+  const show = page.locator('button[title^="Show snoozed items"]')
+  const hide = page.locator('button[title="Hide snoozed items"]')
   await expect
     .poll(async () => (await show.count()) + (await hide.count()), { timeout: 15_000 })
     .toBe(1)

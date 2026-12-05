@@ -3,6 +3,7 @@
 // template being written keeps its tab, its focus and its characters.
 import { appReady } from '../../harness/app-ready'
 import { SELECTORS } from '../../harness/app-helpers'
+import { typeInEditor } from '../../harness/editor'
 import { invokeTest } from '../../harness/invoke-test'
 import type { Page } from '../../harness/pw-compat/page'
 import { test, expect } from '../../harness/test'
@@ -60,7 +61,8 @@ test('a surfaced release does not steal focus from, or discard, a template being
   const editor = page.locator(SELECTORS.noteEditor).first()
   await editor.waitFor({ state: 'visible', timeout: 10_000 })
   await editor.click()
-  await page.keyboard.type('Wins and blockers')
+  // Key actions put no text into a contenteditable; the browser's insertText does.
+  await typeInEditor(page, 'Wins and blockers')
 
   const tabsBefore = await page.locator(SELECTORS.tab).count()
 
