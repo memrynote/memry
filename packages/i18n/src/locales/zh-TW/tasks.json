@@ -740,11 +740,18 @@
       "exampleBuyMilkTomorrowHighPersonal": "範例：「買牛奶 !tomorrow !!high #personal」"
     },
     "componentsTasksQuickAddQuickOptionsBar": {
-      "quickOptions": "快速選項："
+      "quickOptions": "快速選項：",
+      "insertOption": "插入 {option}：{description}",
+      "dueToday": "今天到期",
+      "dueTomorrow": "明天到期",
+      "highPriority": "高優先順序",
+      "lowPriority": "低優先順序",
+      "setProject": "設定專案"
     },
     "componentsTasksRepeatIndicator": {
       "of": "/ ",
-      "completed": "已完成"
+      "completed": "已完成",
+      "ariaLabel": "重複：{rule}"
     },
     "componentsTasksRepeatPicker": {
       "selectRepeatFrequency": "選擇重複頻率",
@@ -835,6 +842,14 @@
       "noUpcomingTasks": "沒有即將到來的任務",
       "tasksDueInTheNext7DaysWillAppearHerePlanYourWeekByAdding": "未來 7 天到期的任務會顯示在這裡。新增一些任務，規劃你的一週。",
       "addTask2": "新增任務"
+    },
+    "componentsTasksTaskRow": {
+      "ariaLabel": "任務：{title}",
+      "ariaLabelCompleted": "任務：{title}，已完成",
+      "selectTask": "選取 {title}"
+    },
+    "componentsTasksSectionDivider": {
+      "addTaskTo": "新增任務至 {section}"
     }
   },
   "phaseI": {

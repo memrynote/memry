@@ -563,3 +563,20 @@ fn only_the_pass_that_writes_an_app_edit_moves_the_note_s_time() {
     assert!(writeback.flush(WAIT));
     assert_eq!(fake.edited(), ["typed"]);
 }
+
+/// An edit whose pass kept the file for a row the open walk has not made, a day whose path waits
+/// or a body not pulled moves the note's time once the later pass writes it.
+#[test]
+fn an_edit_kept_for_its_row_is_stamped_by_the_pass_that_writes_it() {
+    for keep in [Keep::NoRow, Keep::DayWaits, Keep::BodyNotPulled] {
+        let fake = Fake::default();
+        fake.with(|s| s.outcomes = VecDeque::from([Outcome::Kept(keep.clone()), wrote()]));
+        let (writeback, _) = start(&fake);
+        writeback.schedule_edit("typed");
+        assert!(writeback.flush(WAIT));
+        assert!(fake.edited().is_empty(), "{keep:?}: {:?}", fake.edited());
+        writeback.schedule("typed");
+        assert!(writeback.flush(WAIT));
+        assert_eq!(fake.edited(), ["typed"], "{keep:?}");
+    }
+}

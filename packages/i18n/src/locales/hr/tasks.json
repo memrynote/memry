@@ -740,11 +740,18 @@
       "exampleBuyMilkTomorrowHighPersonal": "Primjer: „Kupi mlijeko !tomorrow !!high #osobno”"
     },
     "componentsTasksQuickAddQuickOptionsBar": {
-      "quickOptions": "Brze mogućnosti:"
+      "quickOptions": "Brze mogućnosti:",
+      "insertOption": "Umetni {option}: {description}",
+      "dueToday": "Rok danas",
+      "dueTomorrow": "Rok sutra",
+      "highPriority": "Visoki prioritet",
+      "lowPriority": "Niski prioritet",
+      "setProject": "Postavi projekt"
     },
     "componentsTasksRepeatIndicator": {
       "of": "od ",
-      "completed": "dovršeno"
+      "completed": "dovršeno",
+      "ariaLabel": "Ponavljajući: {rule}"
     },
     "componentsTasksRepeatPicker": {
       "selectRepeatFrequency": "Odaberite učestalost ponavljanja",
@@ -835,6 +842,14 @@
       "noUpcomingTasks": "Nema nadolazećih zadataka",
       "tasksDueInTheNext7DaysWillAppearHerePlanYourWeekByAdding": "Ovdje će se prikazati zadaci s rokom u sljedećih 7 dana. Planirajte tjedan dodavanjem zadataka.",
       "addTask2": "Dodaj zadatak"
+    },
+    "componentsTasksTaskRow": {
+      "ariaLabel": "Zadatak: {title}",
+      "ariaLabelCompleted": "Zadatak: {title}, dovršen",
+      "selectTask": "Odaberi {title}"
+    },
+    "componentsTasksSectionDivider": {
+      "addTaskTo": "Dodaj zadatak u odjeljak {section}"
     }
   },
   "phaseI": {

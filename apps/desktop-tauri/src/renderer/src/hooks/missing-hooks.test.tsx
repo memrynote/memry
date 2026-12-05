@@ -18,6 +18,7 @@ import { useInboxKeyboard } from './use-inbox-keyboard'
 import { useJournalSettings } from './use-journal-settings'
 import { useKeyboardSettings } from './use-keyboard-settings'
 import { useStorageUsage } from './use-storage-usage'
+import { syncService } from '@/services/sync-service'
 import { useUndoableAction } from './use-undoable-action'
 import { toast } from 'sonner'
 
@@ -231,11 +232,9 @@ beforeEach(() => {
   mocks.reminders.dismiss.mockResolvedValue({ success: true })
   mocks.reminders.snooze.mockResolvedValue({ success: true })
   const api = window.api as typeof window.api & {
-    syncOps?: { getStorageBreakdown?: ReturnType<typeof vi.fn> }
     settings: typeof window.api.settings & { resetKeyboardSettings?: ReturnType<typeof vi.fn> }
   }
-  api.syncOps = api.syncOps ?? {}
-  api.syncOps.getStorageBreakdown = vi.fn().mockResolvedValue({
+  vi.spyOn(syncService, 'getStorageBreakdown').mockResolvedValue({
     used: 512,
     limit: 1024,
     breakdown: { notes: 256, attachments: 128, crdt: 64, other: 64 }
@@ -510,17 +509,14 @@ describe('state and settings hooks', () => {
     await waitFor(() => expect(result.current.loading).toBe(false))
     expect(result.current.data?.used).toBe(512)
 
-    window.api.syncOps.getStorageBreakdown = vi
-      .fn()
-      .mockRejectedValueOnce(new Error('quota failed'))
+    vi.mocked(syncService.getStorageBreakdown).mockRejectedValueOnce(new Error('quota failed'))
     await act(async () => {
       await result.current.refresh()
     })
     expect(result.current.error).toBe('quota failed')
 
     // A Tauri command rejects with a `CommandError` object, not an `Error`.
-    window.api.syncOps.getStorageBreakdown = vi
-      .fn()
+    vi.mocked(syncService.getStorageBreakdown)
       .mockRejectedValueOnce({ kind: 'network', code: 'offline', message: 'server unreachable' })
       .mockRejectedValueOnce(undefined)
     await act(async () => {

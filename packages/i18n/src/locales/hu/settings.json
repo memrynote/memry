@@ -2442,7 +2442,8 @@
         "entitlement": "Az eszköz kulcsai helyreálltak, de a szinkronizáláshoz aktív Sync-csomag szükséges.",
         "unavailable": "Az eszköz kulcsai helyreálltak, de a szinkronizálás nem tudott elindulni. Újra próbálkozik; ha nem sikerül, indítsa újra a Memryt.",
         "unavailable-restart": "Az eszköz kulcsai helyreálltak, de a szinkronizálás nem tudott elindulni. Indítsa újra a Memryt; ha a szinkronizálás így sem indul el, jelentkezzen ki, majd újra be."
-      }
+      },
+      "statusLabel": "Szinkronizálás állapota: {status}"
     },
     "pagesSettingsAiInlineSection": {
       "httpLocalhost11434V1": "http://localhost:11434/v1"

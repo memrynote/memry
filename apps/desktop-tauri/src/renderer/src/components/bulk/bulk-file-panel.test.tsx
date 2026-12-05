@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { InboxItemListItem } from '@/types'
 import { BulkFilePanel } from './bulk-file-panel'
 
 vi.mock('@memry/i18n/renderer', () => ({
@@ -46,32 +47,35 @@ function wrapper() {
   }
 }
 
-const items = [
-  {
-    id: 'item-1',
-    title: 'First link',
-    type: 'link',
-    tags: ['shared', 'links']
-  },
-  {
-    id: 'item-2',
-    title: 'Voice note',
-    type: 'voice',
-    tags: ['shared']
-  },
-  {
-    id: 'item-3',
-    title: 'PDF capture',
-    type: 'pdf',
-    tags: ['shared', 'docs']
-  }
-] as const
+const listItem = (
+  id: string,
+  title: string,
+  type: InboxItemListItem['type'],
+  tags: string[]
+): InboxItemListItem => ({
+  id,
+  type,
+  title,
+  content: null,
+  createdAt: new Date('2026-01-01T00:00:00Z'),
+  thumbnailUrl: null,
+  sourceUrl: null,
+  tags,
+  isStale: false,
+  processingStatus: 'complete'
+})
+
+const items: InboxItemListItem[] = [
+  listItem('item-1', 'First link', 'link', ['shared', 'links']),
+  listItem('item-2', 'Voice note', 'voice', ['shared']),
+  listItem('item-3', 'PDF capture', 'pdf', ['shared', 'docs'])
+]
 
 describe('BulkFilePanel', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.useFakeTimers()
-    window.api.notes.getFolders = vi
+    ;(window.api.notes as unknown as { getFolders: unknown }).getFolders = vi
       .fn()
       .mockResolvedValue([
         { path: 'Projects' },

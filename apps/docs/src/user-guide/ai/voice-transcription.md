@@ -44,8 +44,15 @@ and SHA-256 checksum before it uses it. An interrupted download continues from w
 next time you click **Download**. A file that fails the check is deleted, and the next download
 starts over.
 
-If you used the Electron version of memrynote, download the model again. The Electron version used
-a different file format, so its download does not count.
+<!-- legacy:start -->
+
+This section is for readers who used the Electron version of memrynote, the desktop app released
+before this one.
+
+Download the model again. The Electron version used a different file format, so its download does
+not count.
+
+<!-- legacy:end -->
 
 Local Whisper does not run on Windows on ARM computers. Use the OpenAI backend there.
 

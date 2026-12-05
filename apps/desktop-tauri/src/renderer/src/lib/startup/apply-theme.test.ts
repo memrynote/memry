@@ -37,6 +37,8 @@ describe('resolveStartupTheme', () => {
       zoom: 1,
       platform: 'darwin',
       colorTheme: null,
+      accentColor: null,
+      direction: 'ltr',
       startupVault: null
     }
 

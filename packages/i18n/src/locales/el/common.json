@@ -784,7 +784,8 @@
       "searchIcons": "Αναζήτηση εικονιδίων…",
       "all": "Όλα",
       "clearIcon": "Αφαίρεση εικονιδίου",
-      "noIconsFoundFor": "Δεν βρέθηκαν εικονίδια για το \""
+      "noIconsFoundFor": "Δεν βρέθηκαν εικονίδια για το \"",
+      "selectNamedIcon": "Επιλογή εικονιδίου {icon}"
     },
     "componentsKeyboardShortcutsModal": {
       "keyboardShortcuts": "Συντομεύσεις πληκτρολογίου",
@@ -835,7 +836,8 @@
       "unknownTabType": "Άγνωστος τύπος καρτέλας: "
     },
     "componentsTabsAccessibleTab": {
-      "unsavedChanges": "μη αποθηκευμένες αλλαγές"
+      "unsavedChanges": "μη αποθηκευμένες αλλαγές",
+      "closeTab": "Κλείσιμο καρτέλας {title}"
     },
     "componentsTabsNewTabMenu": {
       "newTab": "Νέα καρτέλα",

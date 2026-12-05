@@ -740,11 +740,18 @@
       "exampleBuyMilkTomorrowHighPersonal": "예: “우유 사기 !tomorrow !!high #personal”"
     },
     "componentsTasksQuickAddQuickOptionsBar": {
-      "quickOptions": "빠른 옵션:"
+      "quickOptions": "빠른 옵션:",
+      "insertOption": "{option} 삽입: {description}",
+      "dueToday": "오늘 마감",
+      "dueTomorrow": "내일 마감",
+      "highPriority": "높은 우선순위",
+      "lowPriority": "낮은 우선순위",
+      "setProject": "프로젝트 설정"
     },
     "componentsTasksRepeatIndicator": {
       "of": "/ ",
-      "completed": "완료"
+      "completed": "완료",
+      "ariaLabel": "반복: {rule}"
     },
     "componentsTasksRepeatPicker": {
       "selectRepeatFrequency": "반복 빈도 선택",
@@ -835,6 +842,14 @@
       "noUpcomingTasks": "예정된 작업이 없습니다.",
       "tasksDueInTheNext7DaysWillAppearHerePlanYourWeekByAdding": "앞으로 7일 내에 마감되는 작업이 여기에 표시됩니다. 몇 가지 작업을 추가하여 한 주를 계획하세요.",
       "addTask2": "작업 추가"
+    },
+    "componentsTasksTaskRow": {
+      "ariaLabel": "작업: {title}",
+      "ariaLabelCompleted": "작업: {title}, 완료됨",
+      "selectTask": "{title} 선택"
+    },
+    "componentsTasksSectionDivider": {
+      "addTaskTo": "{section}에 작업 추가"
     }
   },
   "phaseI": {

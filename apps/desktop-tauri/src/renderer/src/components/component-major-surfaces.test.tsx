@@ -12,6 +12,7 @@ import {
   getPlatformName
 } from './social-card-utils'
 import { OutlineInfoPanel } from './shared/outline-info-panel'
+import type { InboxItemListItem } from '@/types'
 
 vi.mock('@memry/i18n/renderer', () => ({
   useT: () => ({
@@ -132,15 +133,22 @@ function withQueryClient(children: ReactNode) {
   return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
 }
 
-function makeItem(id: string, createdAt: string, overrides: Record<string, unknown> = {}) {
+function makeItem(
+  id: string,
+  createdAt: string,
+  overrides: Partial<InboxItemListItem> = {}
+): InboxItemListItem {
   return {
     id,
     type: 'link',
     title: `Item ${id}`,
     content: `Content ${id}`,
     sourceUrl: `https://example.com/${id}`,
-    processingStatus: 'completed',
-    createdAt,
+    thumbnailUrl: null,
+    tags: [],
+    isStale: false,
+    processingStatus: 'complete',
+    createdAt: new Date(createdAt),
     ...overrides
   }
 }
@@ -253,12 +261,13 @@ describe('social card surfaces', () => {
         processingStatus="completed"
         metadata={{
           platform: 'twitter',
+          postUrl: 'https://x.com/memry/status/1',
           authorName: 'memrynote Team',
           authorHandle: '@memry',
-          authorAvatar: null,
           postContent: 'Full post',
           timestamp: '2026-05-10T00:00:00.000Z',
-          mediaUrls: ['https://example.com/1.png', 'https://example.com/2.png']
+          mediaUrls: ['https://example.com/1.png', 'https://example.com/2.png'],
+          extractionStatus: 'full'
         }}
       />
     )
@@ -286,7 +295,7 @@ describe('social card surfaces', () => {
 describe('ListView', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    window.api.notes.getFolders = vi
+    ;(window.api.notes as { getFolders: unknown }).getFolders = vi
       .fn()
       .mockResolvedValue([{ path: 'Work' }, { path: 'Personal' }])
     vi.spyOn(commands, 'shellOpenLink').mockReset().mockResolvedValue(null)

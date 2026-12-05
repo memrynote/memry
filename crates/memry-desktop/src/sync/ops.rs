@@ -24,14 +24,14 @@ use crate::telemetry::Service;
 /// answers `error` / `device_revoked` with the queue counted (`error-recovery-handler.ts:64-71`).
 pub async fn status(session: &Session, revoked: bool) -> SyncStatus {
     if let Some(supervisor) = session.sync_supervisor() {
-        return supervisor.status();
+        return supervisor.status_now().await;
     }
     if !revoked {
         return super::status::idle();
     }
     let pending = match session.current() {
-        Some(open) => match open.vault.db_handle().read(outbox::depth).await {
-            Ok(depth) => u32::try_from(depth).unwrap_or(u32::MAX),
+        Some(open) => match super::status::pending_count(&open.vault.db_handle()).await {
+            Ok(pending) => pending,
             Err(error) => {
                 tracing::warn!(scope = "Sync", "revoked status: queue unreadable: {error}");
                 0

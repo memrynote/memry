@@ -28,25 +28,6 @@ const KNOWN_UNPORTED: Record<string, Record<string, string>> = {
   'agent-chat/composer.tsx': {
     'window.api.agent.listBackendModels': 'no PR (#3545)'
   },
-  'agent-mcp/canvas-write-handler.ts': {
-    'window.api.onMainInvoke': 'lane MCP-RB',
-    'window.api.respondToMainInvoke': 'lane MCP-RB'
-  },
-  'agent-mcp/current-note-handler.ts': {
-    'window.api.onMainInvoke': 'lane MCP-RB',
-    'window.api.respondToMainInvoke': 'lane MCP-RB'
-  },
-  'agent-mcp/desktop-api-handler.ts': {
-    // The agent's desktop-API tool resolves its operation names on `window.api` (#6307 ports one).
-    'window.api': 'no PR (#3545)',
-    'window.api.calendar.listProviders': 'no PR (#3545)',
-    'window.api.onMainInvoke': 'lane MCP-RB',
-    'window.api.respondToMainInvoke': 'lane MCP-RB'
-  },
-  'agent-mcp/insert-at-cursor-handler.ts': {
-    'window.api.onMainInvoke': 'lane MCP-RB',
-    'window.api.respondToMainInvoke': 'lane MCP-RB'
-  },
   'components/settings/ics-calendar-subscriptions.tsx': {
     'calendarService.updateIcsCalendar': 'lane calendar forwarder leftovers'
   },

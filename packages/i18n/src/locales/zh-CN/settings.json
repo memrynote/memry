@@ -2442,7 +2442,8 @@
         "entitlement": "此设备的密钥已恢复，但同步需要有效的同步方案。",
         "unavailable": "此设备的密钥已恢复，但同步无法启动。它会自动重试；如果没有，请重启 Memry。",
         "unavailable-restart": "此设备的密钥已恢复，但同步无法启动。请重启 Memry；如果同步仍未启动，请退出登录后重新登录。"
-      }
+      },
+      "statusLabel": "同步状态：{status}"
     },
     "pagesSettingsAiInlineSection": {
       "httpLocalhost11434V1": "http://localhost:11434/v1"
