@@ -17,10 +17,8 @@ const prePushPath = new URL('../.husky/pre-push', import.meta.url).pathname
 const prePush = readFileSync(prePushPath, 'utf8')
 const scriptsDir = new URL('.', import.meta.url).pathname
 
-// Fake pnpm: `docs:impact --base <sha>` passes only when <sha>...HEAD touches apps/docs.
+// Fake pnpm: the hook runs no pnpm script, so any call fails the push.
 const fakePnpm = `#!/bin/sh
-[ "$1" = "docs:impact" ] || exit 2
-git diff --name-only "$3"...HEAD | grep -q '^apps/docs/' && exit 0
 exit 1
 `
 
@@ -37,7 +35,7 @@ function makeFixture() {
   chmodSync(join(hooks, 'pre-push'), 0o755)
   const origin = join(root, 'origin.git')
   const git = (...args) => execFileSync('git', args, { cwd: repo, stdio: 'pipe' })
-  const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, MEMRY_DOCS_IMPACT_SKIP: '' }
+  const env = { ...process.env, PATH: `${bin}:${process.env.PATH}` }
   // Name the branch: CI runners default to master, which leaves clones of origin unborn.
   execFileSync('git', ['init', '-q', '--bare', '-b', 'main', origin])
   execFileSync('git', ['clone', '-q', join(root, 'origin.git'), repo], { stdio: 'pipe' })
@@ -57,7 +55,7 @@ function makeFixture() {
   commit('.oxfmtrc.jsonc', readFileSync(new URL('../.oxfmtrc.jsonc', import.meta.url)))
   git('push', '-q', 'origin', 'HEAD:main')
   git('fetch', '-q', 'origin')
-  git('checkout', '-q', '-b', 'docs-gate-fixture', 'origin/main')
+  git('checkout', '-q', '-b', 'pre-push-fixture', 'origin/main')
   const runHook = () => spawnSync('sh', [prePushPath], { cwd: repo, encoding: 'utf8', env })
   // A real `git push` with the hook installed, so it reads the ref lines git writes to stdin.
   const push = (...args) =>
@@ -99,49 +97,6 @@ describe('pre-push hook policy', () => {
       'pnpm test:sync-server'
     ]) {
       assert.doesNotMatch(prePush, new RegExp(command.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))
-    }
-  })
-
-  it('keeps docs AI updates opt-in instead of running them on every push', () => {
-    assert.match(prePush, /MEMRY_DOCS_AI_AUTO:-0/)
-
-    const docsAutoStart = prePush.indexOf('MEMRY_DOCS_AI_AUTO:-0')
-    const docsUpdaterCommand = prePush.indexOf('pnpm docs:ai-update --base "$base_commit"')
-    assert.notEqual(docsAutoStart, -1)
-    assert.notEqual(docsUpdaterCommand, -1)
-    assert.ok(docsUpdaterCommand > docsAutoStart)
-  })
-
-  it('keeps the docs impact gate in the pre-push hook', () => {
-    assert.match(prePush, /pnpm docs:impact --base "\$base_commit" --strict/)
-    assert.doesNotMatch(prePush, /pnpm docs:build/)
-  })
-
-  it('diffs the whole branch against origin/main, not the last pushed commit', () => {
-    const fx = makeFixture()
-    try {
-      fx.commit('apps/desktop/src/feature.ts', 'export const a = 1\n')
-      fx.commit('apps/docs/src/feature.md', '# Feature\n')
-      assert.equal(fx.runHook().status, 0)
-      fx.git('push', '-q', '-u', 'origin', 'HEAD')
-
-      fx.commit('apps/desktop/src/feature.ts', '// comment\nexport const a = 1\n')
-      const second = fx.runHook()
-      assert.equal(second.status, 0, second.stderr)
-    } finally {
-      rmSync(fx.root, { recursive: true, force: true })
-    }
-  })
-
-  it('still fails a branch that changes code without docs anywhere', () => {
-    const fx = makeFixture()
-    try {
-      fx.commit('apps/desktop/src/feature.ts', 'export const a = 1\n')
-      fx.git('push', '-q', '-u', 'origin', 'HEAD')
-      fx.commit('apps/desktop/src/feature.ts', 'export const a = 2\n')
-      assert.equal(fx.runHook().status, 1)
-    } finally {
-      rmSync(fx.root, { recursive: true, force: true })
     }
   })
 })
@@ -233,16 +188,12 @@ describe('pre-push hook force-push refusal', () => {
       assert.equal(fx.remoteRef('claude/fixture'), '')
     }))
 
-  it('still runs the docs gate after reading the pushed refs', () =>
+  it('pushes a code change that touches no docs', () =>
     withFixture((fx) => {
       fx.commit('apps/desktop/src/feature.ts', 'export const a = 1\n')
-      const withoutDocs = fx.push('HEAD:refs/heads/feature')
-      assert.equal(withoutDocs.status, 1)
-      assert.match(withoutDocs.stderr, /docs update required/)
-
-      fx.commit('apps/docs/src/feature.md', '# Feature\n')
-      const withDocs = fx.push('HEAD:refs/heads/feature')
-      assert.equal(withDocs.status, 0, withDocs.stderr)
+      fx.commit('apps/sync-server/src/route.ts', 'export const b = 1\n')
+      const result = fx.push('HEAD:refs/heads/feature')
+      assert.equal(result.status, 0, result.stderr)
     }))
 
   it('refuses a push over a remote commit this clone has not fetched', () =>
@@ -274,8 +225,7 @@ describe('pre-push hook force-push refusal', () => {
 })
 
 describe('pre-push hook re-runs pre-commit checks over the pushed commits', () => {
-  // Fixture commits run no hooks, as `git commit --no-verify` does. Paths sit under tools/,
-  // which the docs gate ignores, so a refusal here comes from the pushed-commit checks.
+  // Fixture commits run no hooks, as `git commit --no-verify` does.
   // Assembled at runtime so this file does not trip the scanner (check-staged-secrets.test.mjs).
   const leakedToken = `export const token = '${['ghp', 'abc123def456ghi789jkl012'].join('_')}'\n`
   const clean = "export const a = 'x'\n"
@@ -337,7 +287,7 @@ describe('pre-push hook re-runs pre-commit checks over the pushed commits', () =
       fx.commit('tools/a.ts', clean)
       fx.git('checkout', '-q', '-b', 'side')
       fx.commit('tools/a.ts', "export const a = 'side'\n")
-      fx.git('checkout', '-q', 'docs-gate-fixture')
+      fx.git('checkout', '-q', 'pre-push-fixture')
       fx.commit('tools/a.ts', "export const a = 'main'\n")
       assert.equal(spawnSync('git', ['merge', '-q', 'side'], { cwd: fx.repo }).status, 1)
       fx.commit('tools/a.ts', leakedToken)
@@ -349,7 +299,7 @@ describe('pre-push hook re-runs pre-commit checks over the pushed commits', () =
     withFixture((fx) => {
       fx.git('checkout', '-q', '-b', 'side')
       fx.commit('tools/side.ts', clean)
-      fx.git('checkout', '-q', 'docs-gate-fixture')
+      fx.git('checkout', '-q', 'pre-push-fixture')
       fx.commit('tools/a.ts', clean)
       fx.git('merge', '-q', '--no-commit', 'side')
       fx.commit('tools/config.ts', leakedToken)
@@ -361,7 +311,7 @@ describe('pre-push hook re-runs pre-commit checks over the pushed commits', () =
     withFixture((fx) => {
       fx.git('checkout', '-q', '-b', 'side')
       fx.commit('tools/config.ts', leakedToken)
-      fx.git('checkout', '-q', 'docs-gate-fixture')
+      fx.git('checkout', '-q', 'pre-push-fixture')
       fx.commit('tools/a.ts', clean)
       fx.git('merge', '-q', '--no-edit', 'side')
       assertRefused(fx, fx.push('HEAD:refs/heads/feature'), /tools\/config\.ts:1 github-token/)
@@ -474,7 +424,7 @@ describe('pre-push hook re-runs pre-commit checks over the pushed commits', () =
       fx.git('checkout', '-q', 'main')
       fx.commit('tools/theirs.ts', unformatted)
       fx.git('push', '-q', 'origin', 'HEAD:main')
-      fx.git('checkout', '-q', 'docs-gate-fixture')
+      fx.git('checkout', '-q', 'pre-push-fixture')
       fx.commit('tools/gone.ts', unformatted)
       fx.git('rm', '-q', 'tools/gone.ts')
       fx.git('commit', '-q', '-m', 'remove')
