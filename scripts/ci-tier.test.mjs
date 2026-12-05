@@ -967,7 +967,7 @@ const armRust = [
   'windows-11-arm tests 6/6',
   'windows-11-arm models'
 ]
-// linux-x64 and windows-x64 run their e2e specs in eight LPT-balanced shards, macos-arm64 in four,
+// linux-x64 and windows-x64 run their e2e specs in eight LPT-balanced shards, macos-arm64 in four, windows-arm64 in two,
 // each platform plus a parallel multi leg.
 const e2eShards = (platform, shards = 8) => [
   ...Array.from({ length: shards }, (_, i) => `${platform} e2e ${i + 1}`),
@@ -1034,7 +1034,7 @@ describe('ci matrices', () => {
     'windows-x64 debug',
     ...e2eShards('windows-x64'),
     'windows-arm64 debug',
-    'windows-arm64 e2e',
+    ...e2eShards('windows-arm64', 2),
     ...linuxTauri,
     'linux-arm64 debug',
     'linux-arm64 e2e'
@@ -1428,7 +1428,7 @@ describe('ci tier after a merge into feat/tauri-v2', () => {
       'macos-arm64 debug',
       ...macE2e,
       'windows-arm64 debug',
-      'windows-arm64 e2e'
+      ...e2eShards('windows-arm64', 2)
     ])
     const again = scheduled(true)
     assert.equal(again.post_merge, 'covered')
@@ -1903,11 +1903,13 @@ describe('tauri e2e split', () => {
       const e2eBuilds = [
         ...split.e2e_build_linux.include,
         ...split.e2e_build_windows.include,
+        ...split.e2e_build_windows_arm64.include,
         ...split.e2e_build_macos.include
       ]
       const e2eRuns = [
         ...split.e2e_linux.include,
         ...split.e2e_windows.include,
+        ...split.e2e_windows_arm64.include,
         ...split.e2e_macos.include
       ]
       const built = [...split.build.include, ...e2eBuilds].map(key).toSorted(byName)
@@ -1919,6 +1921,9 @@ describe('tauri e2e split', () => {
       )
       assert.equal(split.e2e_linux_any, true)
       assert.equal(split.e2e_windows_any, true)
+      // The merge queue skips windows-arm64; every other tier here shards it.
+      assert.equal(split.e2e_windows_arm64_any, !queue)
+      assert.equal(split.e2e_build_windows_arm64.include.length, queue ? 0 : 1)
       // The merge queue skips Apple Silicon (macos=false); every other tier here shards it.
       assert.equal(split.e2e_macos_any, !queue)
       assert.equal(split.e2e_build_macos.include.length, queue ? 0 : 1)
@@ -1966,6 +1971,9 @@ describe('tauri e2e split', () => {
     assert.deepEqual(split.e2e_build_windows.include, [])
     assert.deepEqual(split.e2e_windows.include, [])
     assert.equal(split.e2e_windows_any, false)
+    assert.deepEqual(split.e2e_build_windows_arm64.include, [])
+    assert.deepEqual(split.e2e_windows_arm64.include, [])
+    assert.equal(split.e2e_windows_arm64_any, false)
     assert.deepEqual(split.e2e_build_macos.include, [])
     assert.deepEqual(split.e2e_macos.include, [])
     assert.equal(split.e2e_macos_any, false)
@@ -1987,6 +1995,27 @@ describe('tauri e2e split', () => {
     )
   })
 
+  it('builds the windows-arm64 e2e app once in e2e_build_windows_arm64 and runs its 2 shards in e2e_windows_arm64', () => {
+    const out = tier({ labels: 'full-ci', files: [shell], patches: {} })
+    const split = tauriSplit(tauriMatrix(out))
+    const arm = {
+      platform: 'windows-arm64',
+      os: 'windows-11-arm',
+      triple: 'aarch64-pc-windows-msvc'
+    }
+    assert.deepEqual(split.e2e_build_windows_arm64.include, [{ ...arm, variant: 'e2e', shards: 2 }])
+    assert.deepEqual(split.e2e_windows_arm64.include, [
+      ...[1, 2].map((shard) => ({ ...arm, variant: 'e2e', shards: 2, shard })),
+      { ...arm, variant: 'e2e', shards: 2, multi: true }
+    ])
+    assert.equal(split.e2e_windows_arm64_any, true)
+    assert.deepEqual(
+      split.build.include.filter((b) => b.platform === 'windows-arm64'),
+      [{ ...arm, variant: 'debug' }]
+    )
+    assert.ok(split.e2e_windows.include.every((b) => b.platform === 'windows-x64'))
+  })
+
   it('has no e2e leg when nothing is sharded', () => {
     const split = tauriSplit(
       JSON.stringify({ include: [{ platform: 'windows-arm64', variant: 'e2e' }] })
@@ -1997,6 +2026,9 @@ describe('tauri e2e split', () => {
     assert.deepEqual(split.e2e_build_windows.include, [])
     assert.deepEqual(split.e2e_windows.include, [])
     assert.equal(split.e2e_windows_any, false)
+    assert.deepEqual(split.e2e_build_windows_arm64.include, [])
+    assert.deepEqual(split.e2e_windows_arm64.include, [])
+    assert.equal(split.e2e_windows_arm64_any, false)
     assert.deepEqual(split.e2e_build_macos.include, [])
     assert.deepEqual(split.e2e_macos.include, [])
     assert.equal(split.e2e_macos_any, false)

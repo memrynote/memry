@@ -14,12 +14,13 @@
 # (`MEMRY_E2E_SHARD`), macos-arm64 into 4, each plus a dedicated parallel `multi: true` leg for
 # `test:e2e:multi`, all sharing one per-OS e2e build. macOS runs 2 apps on its 3-vCPU runner: its 171
 # specs took 75-77 min in one job (run 46405473795), past the 90-min limit with the build; 4 shards
-# keep each near 20 min of specs.
+# keep each near 20 min of specs. windows-arm64 splits into 2: its build plus every spec and multi in
+# one job took 61-79 min, and a red repeated all of it.
 [
   {platform: "macos-arm64", os: "macos-15", triple: "aarch64-apple-darwin", on: ($macos == "true"), pr: $mac, shards: 4},
   {platform: "macos-x64", os: "macos-15-intel", triple: "x86_64-apple-darwin", on: ($intel == "true"), pr: "none"},
   {platform: "windows-x64", os: "windows-2022", triple: "x86_64-pc-windows-msvc", on: true, pr: $win, shards: 8},
-  {platform: "windows-arm64", os: "windows-11-arm", triple: "aarch64-pc-windows-msvc", on: true, pr: "none"},
+  {platform: "windows-arm64", os: "windows-11-arm", triple: "aarch64-pc-windows-msvc", on: true, pr: "none", shards: 2},
   {platform: "linux-x64", os: "ubuntu-22.04", triple: "x86_64-unknown-linux-gnu", on: true, pr: "tests", shards: 8},
   {platform: "linux-arm64", os: "ubuntu-22.04-arm", triple: "aarch64-unknown-linux-gnu", on: true, pr: "none"}
 ]
