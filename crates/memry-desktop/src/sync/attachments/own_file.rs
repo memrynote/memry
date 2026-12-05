@@ -31,6 +31,9 @@ pub(super) enum Seen {
         len: u64,
         modified: Option<SystemTime>,
     },
+    /// Its metadata could not be read: no change seen, so the download fails and is retried
+    /// ([`seen_bytes`]).
+    Unreadable,
 }
 
 impl Seen {
@@ -51,7 +54,8 @@ impl Seen {
 /// record ([`files::holds_recorded`]; a record with no stamp, such as Electron's, is not landed
 /// over until the upload re-drive's content check stamps it). Otherwise it holds a change on no server and is kept; Electron keeps it as a conflict
 /// copy and lands the new bytes beside it, which needs the last-synced hash (#3535 SYNC-COORD
-/// item 2).
+/// item 2). A file whose metadata cannot be read is [`Seen::Unreadable`]: its download fails
+/// visibly and the re-drive decides again.
 pub(super) fn decide(
     conn: &Connection,
     owner_id: &str,
@@ -63,8 +67,8 @@ pub(super) fn decide(
         Ok(metadata) => metadata,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Some(Seen::Absent)),
         Err(error) => {
-            tracing::warn!(owner_id, %error, "a file note's file could not be read; not downloading over it");
-            return Ok(None);
+            tracing::warn!(owner_id, attachment_id, %error, "a file note's file could not be read; its download fails and is retried");
+            return Ok(Some(Seen::Unreadable));
         }
     };
     if files::path_of(conn, owner_id, attachment_id)?.as_deref() == Some(rel) {
@@ -180,13 +184,20 @@ fn pending(
 }
 
 /// The file's bytes when they are still what the decision saw, read between two looks that both
-/// match `seen`; `None` when it changed.
+/// match `seen`; `None` when it changed. An error when the decision could not read it
+/// ([`Seen::Unreadable`]), even when it can be read now: the re-drive decides again.
 fn bytes_if(file: &Path, seen: Seen) -> io::Result<Option<SeenFile>> {
     let look = || match fs::metadata(file) {
         Ok(metadata) => Ok(Seen::of(&metadata)),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Seen::Absent),
         Err(error) => Err(error),
     };
+    if seen == Seen::Unreadable {
+        look()?;
+        return Err(io::Error::other(
+            "the file could not be read when its download was decided",
+        ));
+    }
     if look()? != seen {
         return Ok(None);
     }
@@ -215,3 +226,7 @@ fn bytes(file: &Path) -> io::Result<SeenFile> {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "own_file_tests.rs"]
+mod tests;
