@@ -8,7 +8,7 @@ use memry_core::sync::driver::ApplyObserver;
 use memry_core::sync::driver::progress::InitialSyncSink;
 use memry_core::sync::engine::PassReport;
 use memry_core::sync::outbox;
-use memry_core::sync::state::SyncState;
+use memry_core::sync::state::{PassTrigger, SyncState};
 use tokio::sync::{oneshot, watch};
 use tokio::time::Instant;
 
@@ -137,8 +137,12 @@ async fn pass_on(
             None,
         ),
     };
-    // The pass ends with the snapshots due, so their gate reads the pull it just ran.
-    if report.is_some() {
+    // The pass ends with the snapshots due, so their gate reads the pull it just ran. A body
+    // flush ran none.
+    if report
+        .as_ref()
+        .is_some_and(|pass| pass.trigger != PassTrigger::BodyFlush)
+    {
         driver.push_due_snapshots(now_ms()).await;
     }
     (report, error)
@@ -346,8 +350,11 @@ impl Loop {
         let clean = report.error().is_none();
         let online = !matches!(report.final_state, SyncState::Offline | SyncState::Refused);
         // A pass stopped at the page cap left pages on the server (`full-sync-runner.ts:482`).
-        self.signals
-            .set_caught_up(clean && online && !report.pull.has_more);
+        // A body flush pulled nothing, so it says nothing of the feed.
+        if report.trigger != PassTrigger::BodyFlush {
+            self.signals
+                .set_caught_up(clean && online && !report.pull.has_more);
+        }
         // A pass the pause cut failed nothing: the pass after the resume goes on from it.
         if report.error().is_some_and(SyncError::is_cancelled) {
             return TriggerSyncResult::blocked(Blocked::Paused, None);

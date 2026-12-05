@@ -5,17 +5,21 @@
 //! before it claims a document's rows ([`CrdtFlushPacing`]) and merges what one flush carries
 //! (`memry_core::sync::push::flush`). This owner decides when:
 //!
-//! - an edit flushes at once, on the leading edge (`enqueue` -> `drain`, `:155,195`), unless the
-//!   document's last flush started under [`FLUSH_INTERVAL`] ago (`:19,208`);
-//! - a document held by the interval flushes when it ends, with one push owed for the earliest
-//!   such moment (`wakeAtTime`, `:182`), so a burst of edits is one trailing flush;
+//! - an edit flushes at once, on the leading edge (`enqueue` -> `drain`, `:159,197`), unless the
+//!   document's last flush started under [`FLUSH_INTERVAL`] ago (`:17,233-238`);
+//! - a document held by the interval flushes when it ends, so a burst of edits is one trailing
+//!   flush (`wakeAtTime`, `:207`);
 //! - a deferred flush retries when its backoff ends (`:330-338`; the 2 s to 60 s ladder is the
 //!   rows' own, `push/crdt.rs`).
 //!
-//! A push it owes goes through the supervisor's push request, so it shares the pass gate, the
-//! pause and the 300 ms debounce with every other push: nothing is pushed twice.
+//! Every owed instant keeps its own wake: Electron re-derives the next one from every pending
+//! note on each `drain` (`:229-251`), so a later deferral is never lost behind an earlier wake.
+//!
+//! A flush is a body push ([`Ask::Bodies`]): the CRDT rows alone, with no pull, as Electron posts
+//! bodies on their own (`:255-266`). Pulls stay on the tick and the socket's hints. A flush
+//! that owes a snapshot asks for a pass that pulls first ([`Ask::Pass`]).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::Duration;
@@ -24,19 +28,28 @@ use memry_core::sync::push::CrdtFlushPacing;
 use tokio::runtime::Handle;
 use tokio::time::Instant;
 
-/// `FLUSH_INTERVAL_MS` (`note-body-outbox.ts:19`): one flush per document per second.
+/// `FLUSH_INTERVAL_MS` (`note-body-outbox.ts:17`): one flush per document per second.
 pub const FLUSH_INTERVAL: Duration = Duration::from_millis(1000);
 
-type RequestPush = Box<dyn Fn() + Send + Sync>;
+/// What the flush asks the supervisor for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Ask {
+    /// A body push: the queued CRDT rows alone, with no pull.
+    Bodies,
+    /// A pass, which pulls before it pushes.
+    Pass,
+}
 
-/// The open vault's body flush pacing. Cheap to share; the supervisor binds its push request.
+type Request = Box<dyn Fn(Ask) + Send + Sync>;
+
+/// The open vault's body flush pacing. Cheap to share; the supervisor binds its requests.
 pub struct NoteBodyFlush {
     shared: Arc<Shared>,
 }
 
 struct Shared {
     runtime: Handle,
-    request: OnceLock<RequestPush>,
+    request: OnceLock<Request>,
     state: Mutex<State>,
 }
 
@@ -44,8 +57,8 @@ struct Shared {
 struct State {
     /// When each document's last flush started, while that is under [`FLUSH_INTERVAL`] ago.
     started: HashMap<String, Instant>,
-    /// The earliest push this owes, while one is armed.
-    wake: Option<Instant>,
+    /// Every instant a body push is owed at, each with its own timer.
+    wakes: HashSet<Instant>,
 }
 
 impl NoteBodyFlush {
@@ -61,7 +74,7 @@ impl NoteBodyFlush {
     }
 
     /// How this asks for a push; the first binding wins.
-    pub(crate) fn bind(&self, request: impl Fn() + Send + Sync + 'static) {
+    pub(crate) fn bind(&self, request: impl Fn(Ask) + Send + Sync + 'static) {
         if self.shared.request.set(Box::new(request)).is_err() {
             tracing::warn!(
                 scope = "sync",
@@ -74,7 +87,7 @@ impl NoteBodyFlush {
     /// ends.
     pub fn edited(&self, doc_id: &str) {
         match self.shared.held_until(doc_id) {
-            None => self.shared.request(),
+            None => self.shared.request(Ask::Bodies),
             Some(at) => self.shared.wake_at(at),
         }
     }
@@ -92,33 +105,24 @@ impl Shared {
         Some(started + FLUSH_INTERVAL).filter(|at| *at > now)
     }
 
-    fn request(&self) {
+    fn request(&self, ask: Ask) {
         match self.request.get() {
-            Some(request) => request(),
+            Some(request) => request(ask),
             // Only before the supervisor binds: the rows wait in the outbox for its first pass.
             None => tracing::info!(scope = "sync", "a body flush waits for the sync supervisor"),
         }
     }
 
-    /// Owes a push at `at`, unless one is owed no later.
+    /// Owes a body push at `at`, unless one is owed at that instant already.
     fn wake_at(self: &Arc<Self>, at: Instant) {
-        {
-            let mut state = self.state();
-            if state.wake.is_some_and(|armed| armed <= at) {
-                return;
-            }
-            state.wake = Some(at);
+        if !self.state().wakes.insert(at) {
+            return;
         }
         let shared = Arc::clone(self);
         self.runtime.spawn(async move {
             tokio::time::sleep_until(at).await;
-            {
-                let mut state = shared.state();
-                if state.wake == Some(at) {
-                    state.wake = None;
-                }
-            }
-            shared.request();
+            shared.state().wakes.remove(&at);
+            shared.request(Ask::Bodies);
         });
     }
 }
@@ -146,6 +150,15 @@ impl CrdtFlushPacing for NoteBodyFlush {
     fn retry_in(&self, _doc_id: &str, delay: Duration) {
         self.shared.wake_at(Instant::now() + delay);
     }
+
+    fn owes_pull(&self, doc_id: &str) {
+        tracing::info!(
+            scope = "sync",
+            note_id = doc_id,
+            "a body flush owes a snapshot; asking for a pass that pulls first"
+        );
+        self.shared.request(Ask::Pass);
+    }
 }
 
 impl fmt::Debug for NoteBodyFlush {
@@ -153,7 +166,7 @@ impl fmt::Debug for NoteBodyFlush {
         let state = self.shared.state();
         f.debug_struct("NoteBodyFlush")
             .field("paced", &state.started.len())
-            .field("wake", &state.wake)
+            .field("wakes", &state.wakes.len())
             .finish()
     }
 }

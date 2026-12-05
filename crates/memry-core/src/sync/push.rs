@@ -59,10 +59,11 @@ mod offline;
 mod pre_push_hook;
 mod settle;
 mod tombstone_intent;
+mod wave;
 
 use super::outbox::{self, Batch, Collapsed, OutboxRow};
 use super::pull::PullLoop;
-use super::{crypto_batch::off_runtime, engine::PushWave, hardening::manifest};
+use super::{crypto_batch::off_runtime, hardening::manifest};
 use answer::{is_retryable_5xx, rejection_reason, retry_at, string_set};
 use crdt::BatchEnd;
 pub use crdt::{SnapshotFallback, SnapshotFallbackOutcome};
@@ -264,6 +265,11 @@ impl PushCoordinator {
 
     /// Drains the queue: at most [`MAX_PUSH_ITERATIONS`] batches, CRDT first.
     pub async fn drain_wave(&self) -> Result<PushReport, PushError> {
+        self.wave(false).await
+    }
+
+    /// The wave; with `bodies`, its CRDT batches alone ([`Self::drain_bodies`]).
+    async fn wave(&self, bodies: bool) -> Result<PushReport, PushError> {
         let mut report = PushReport::default();
         // Documents whose batch was deferred in this wave: one try per wave.
         let mut deferred_docs: Vec<String> = Vec::new();
@@ -274,10 +280,16 @@ impl PushCoordinator {
             let Some(batch) = self.claim_batch(&deferred_docs, rows).await? else {
                 break;
             };
+            // CRDT batches come first: a record batch means none is left.
+            if bodies && matches!(batch, Batch::Records { .. }) {
+                break;
+            }
             report.iterations += 1;
             match batch {
                 Batch::Crdt { doc_id, rows, .. } => {
-                    if self.push_crdt(&doc_id, rows, &mut report).await? == BatchEnd::Deferred {
+                    if self.push_crdt(&doc_id, rows, bodies, &mut report).await?
+                        == BatchEnd::Deferred
+                    {
                         deferred_docs.push(doc_id);
                     }
                 }
@@ -539,41 +551,6 @@ impl PushCoordinator {
             request = request.header(VAULT_ID_HEADER, vault_id);
         }
         request
-    }
-}
-
-#[async_trait::async_trait]
-impl PushWave for PushCoordinator {
-    async fn pending(&self) -> Result<usize, ApiError> {
-        let now = now_ms();
-        self.db
-            .call(move |conn| outbox::pending(conn, now))
-            .await
-            .map_err(local_failure)
-    }
-
-    async fn drain(&self) -> Result<usize, ApiError> {
-        match self.drain_wave().await {
-            Ok(report) => Ok(report.accepted),
-            Err(PushError::Api { source }) => Err(source),
-            Err(PushError::Storage { source }) => Err(local_failure(source)),
-        }
-    }
-}
-
-/// A local failure crossing the [`PushWave`] boundary, whose other arms are
-/// all server answers.
-///
-/// It reports [`ApiError::Storage`] and no longer dresses a disk failure as a
-/// transport one. The state it reaches is unchanged — the engine's
-/// `is_offline` matches only [`TransportError::Offline`], so this was already
-/// landing in `Failed` rather than `Offline` — but a reader can now tell "the
-/// server is unreachable" from "this device cannot read its own database".
-/// [`PushError`] remains the undamaged type and is what a non-engine caller
-/// should use.
-fn local_failure(error: StorageError) -> ApiError {
-    ApiError::Storage {
-        what: error.to_string(),
     }
 }
 

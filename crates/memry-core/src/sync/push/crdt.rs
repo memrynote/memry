@@ -67,7 +67,7 @@ pub trait SnapshotFallback: Send + Sync {
 
 /// The longest a transiently deferred batch waits before its next snapshot
 /// try. Desktop's note-body outbox caps its backoff the same way
-/// (`apps/desktop/src/main/sync/note-body-outbox.ts:31`).
+/// (`apps/desktop/src/main/sync/note-body-outbox.ts:30`).
 pub const DEFERRED_BACKOFF_MAX_MS: i64 = 60_000;
 
 const NO_FALLBACK: &str =
@@ -139,11 +139,13 @@ impl PushCoordinator {
     }
 
     /// One `POST /sync/crdt/updates` for one document (§7.2), or one snapshot
-    /// when a row is too large to ride it.
+    /// when a row is too large to ride it; with `bodies` (no pull before it),
+    /// no snapshot ([`PushCoordinator::owes_pull`]).
     pub(super) async fn push_crdt(
         &self,
         doc_id: &str,
         rows: Vec<OutboxRow>,
+        bodies: bool,
         report: &mut PushReport,
     ) -> Result<BatchEnd, PushError> {
         // A cooldown that began mid-wave: nothing is sealed or touched.
@@ -190,6 +192,9 @@ impl PushCoordinator {
         }
         if sent.is_empty() {
             return Ok(BatchEnd::Done);
+        }
+        if oversized && bodies {
+            return Ok(self.owes_pull(doc_id));
         }
         if oversized {
             let item_type = item_type.unwrap_or_default();
@@ -378,7 +383,7 @@ impl PushCoordinator {
     }
 }
 
-fn storage_failed(error: rusqlite::Error) -> crate::api::errors::StorageError {
+pub(super) fn storage_failed(error: rusqlite::Error) -> crate::api::errors::StorageError {
     crate::api::errors::StorageError::Failed {
         what: error.to_string(),
     }

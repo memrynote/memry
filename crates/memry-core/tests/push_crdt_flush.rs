@@ -8,7 +8,10 @@
 //! - A merge that fails sends at most 100 rows unmerged.
 //! - A deferred flush tells the pacer when it comes due: 2 s, then twice as long, up to 60 s.
 //! - A document with a queued delete is never held.
+//! - A body flush (`drain_bodies`, no pull before it) sends CRDT rows alone and never a snapshot:
+//!   a row too large for the update route stays queued for a pass that pulls first.
 
+use crate::driver_fakes::Desktop;
 #[allow(unused_imports)]
 use crate::http_fakes;
 
@@ -30,6 +33,7 @@ use memry_core::sync::push::{
     CrdtFlushPacing, MAX_FLUSH_PAYLOAD_BYTES, MAX_MERGED_UPDATE_BYTES, PendingRecord,
     PushCoordinator, PushSealer, SnapshotFallback, SnapshotFallbackOutcome,
 };
+use memry_core::sync::state::PassTrigger;
 use serde_json::{Value as Json, json};
 use yrs::updates::decoder::Decode;
 use yrs::{Doc, GetString, ReadTxn, Text, Transact, Update};
@@ -53,6 +57,7 @@ struct Pacer {
     asked: Mutex<Vec<String>>,
     started: Mutex<Vec<String>>,
     retries: Mutex<Vec<Duration>>,
+    owes_pull: Mutex<Vec<String>>,
 }
 
 impl Pacer {
@@ -78,6 +83,20 @@ impl CrdtFlushPacing for Pacer {
 
     fn retry_in(&self, _doc_id: &str, delay: Duration) {
         self.retries.lock().unwrap().push(delay);
+    }
+
+    fn owes_pull(&self, doc_id: &str) {
+        self.owes_pull.lock().unwrap().push(doc_id.to_owned());
+    }
+}
+
+/// A snapshot fallback no body flush may reach (chapter 07 §7.13.2 wants this pass's pull).
+struct Unreachable;
+
+#[async_trait::async_trait]
+impl SnapshotFallback for Unreachable {
+    async fn push_snapshot(&self, doc_id: &str) -> Result<SnapshotFallbackOutcome, ApiError> {
+        panic!("a body flush pushed a snapshot of {doc_id} with no pull before it");
     }
 }
 
@@ -376,4 +395,90 @@ async fn a_document_with_a_queued_delete_is_never_held() {
         .call_blocking(|conn| outbox::queued_for(conn, "n2"))
         .expect("n2's rows");
     assert!(n2_left > 0, "the held document waits");
+}
+
+#[tokio::test]
+async fn a_body_flush_sends_body_rows_alone_and_leaves_record_rows_queued() {
+    let db = scratch_db();
+    let (updates, _) = edits(2, 8);
+    queue_edits(&db, "n1", &updates);
+    queue(&db, Change::delete("task", "t1"));
+    let transport = FakeTransport::new(vec![sequences(1)]);
+    let pacer = Arc::new(Pacer::default());
+    let push = coordinator(&db, transport.clone(), &pacer);
+
+    let report = push.drain_bodies().await.expect("a body flush");
+
+    assert_eq!(report.accepted, 2);
+    assert_eq!(transport.calls_to("/sync/crdt/updates").len(), 1);
+    assert_eq!(transport.calls_to("/sync/push").len(), 0, "records wait");
+    assert_eq!(queued(&db), 1, "the record row waits for a pass");
+}
+
+#[tokio::test]
+async fn a_body_flush_leaves_an_oversized_row_untouched_for_a_pass_that_pulls() {
+    let db = scratch_db();
+    queue(
+        &db,
+        Change::crdt_update(
+            "note",
+            "n1",
+            vec![7u8; MAX_UPDATE_PAYLOAD_CHARS / 4 * 3 + 1],
+        ),
+    );
+    let transport = FakeTransport::new(vec![]);
+    let pacer = Arc::new(Pacer::default());
+    let push =
+        coordinator(&db, transport.clone(), &pacer).with_snapshot_fallback(Arc::new(Unreachable));
+
+    let report = push.drain_bodies().await.expect("a body flush");
+
+    assert_eq!(report.accepted, 0);
+    assert!(transport.calls_to("/sync/crdt/updates").is_empty());
+    assert_eq!(*pacer.owes_pull.lock().unwrap(), ["n1"]);
+    assert!(pacer.retries.lock().unwrap().is_empty(), "no backoff");
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis() as i64;
+    let due_now = db
+        .call_blocking(move |conn| outbox::pending(conn, now))
+        .expect("the claimable rows");
+    assert_eq!(due_now, 1, "claimable now, not deferred");
+}
+
+/// The requests the driver's server got on `route`.
+fn calls(desktop: &Desktop, route: &str) -> usize {
+    let urls = desktop.server.urls();
+    urls.iter()
+        .filter(|url| {
+            url.split('?')
+                .next()
+                .is_some_and(|path| path.ends_with(route))
+        })
+        .count()
+}
+
+/// REVIEW-7106 M1 through the real driver: a body flush pass sends no `GET /sync/changes`.
+#[tokio::test]
+async fn body_flush_passes_pull_nothing() {
+    let desktop = Desktop::open(&["note"], |_| Ok(())).await;
+    desktop.pass().await;
+    let pulls = calls(&desktop, "/sync/changes");
+    assert!(pulls >= 1, "the counter counts the pull");
+
+    for round in 0..5 {
+        let (updates, _) = edits(1, 4 + round);
+        queue_edits(&desktop.db, "doc000000001", &updates);
+        let flush = desktop
+            .driver
+            .run_pass(PassTrigger::BodyFlush)
+            .await
+            .expect("not paused");
+        assert!(flush.error().is_none(), "{:?}", flush.error());
+        assert_eq!(flush.pushed_items, 1);
+    }
+
+    assert_eq!(calls(&desktop, "/sync/changes"), pulls, "no pull");
+    assert_eq!(calls(&desktop, "/sync/crdt/updates"), 5);
 }

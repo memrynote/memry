@@ -8,31 +8,38 @@
 //! carries and how its rows are merged:
 //!
 //! - at most [`MAX_ROWS_PER_FLUSH`] rows and [`MAX_FLUSH_PAYLOAD_BYTES`] of raw
-//!   update bytes, always at least one row (`note-body-outbox.ts:26,28`);
+//!   update bytes, always at least one row (`note-body-outbox.ts:25,27`);
 //! - consecutive rows merged into runs of at most [`MAX_MERGED_UPDATE_BYTES`]
-//!   (`:24`, `mergeInOrder`), each run one update on the wire with one server
+//!   (`:23`, `mergeInOrder`), each run one update on the wire with one server
 //!   sequence, so a run's rows are acked together and a short answer acks only
 //!   the runs it covers;
 //! - a merge that fails sends the rows unmerged, at most
 //!   [`MAX_CRDT_UPDATES_PER_BATCH`] of them: the route takes no more per
 //!   request (`apps/sync-server/src/routes/sync.ts`), and the rest wait.
 //!
-//! **A document with a queued delete is never held** ([`held_docs`]): its body
-//! rows must reach the server before the delete record (§A.2), which the claim
-//! order gives only while the document's rows are claimable.
+//! **A document with a queued delete is never held**: its body rows must
+//! reach the server before the delete record (§A.2), which the claim order
+//! gives only while the document's rows are claimable. The pacer is asked in
+//! the claim's own transaction, so a delete cannot commit between the two.
+//!
+//! A body flush with no pull ([`PushCoordinator::drain_bodies`]) pushes CRDT
+//! rows alone and never a snapshot: a row too large for the update route stays
+//! queued for a pass that pulls first ([`CrdtFlushPacing::owes_pull`]).
 
 use std::sync::Arc;
 use std::time::Duration;
 
 use crate::sync::outbox::{self, Batch, CrdtCaps, MAX_CRDT_UPDATES_PER_BATCH};
 
-use super::{PushCoordinator, PushError, now_ms};
+use super::crdt::{BatchEnd, storage_failed};
+use super::{PushCoordinator, PushError, PushReport, now_ms};
+use crate::storage::nested_tx;
 
-/// `MAX_ROWS_PER_FLUSH` (`note-body-outbox.ts:28`).
+/// `MAX_ROWS_PER_FLUSH` (`note-body-outbox.ts:27`).
 pub const MAX_ROWS_PER_FLUSH: usize = 500;
-/// `MAX_FLUSH_PAYLOAD_BYTES` (`note-body-outbox.ts:26`).
+/// `MAX_FLUSH_PAYLOAD_BYTES` (`note-body-outbox.ts:25`).
 pub const MAX_FLUSH_PAYLOAD_BYTES: usize = 512 * 1024;
-/// `MAX_MERGED_UPDATE_BYTES` (`note-body-outbox.ts:24`).
+/// `MAX_MERGED_UPDATE_BYTES` (`note-body-outbox.ts:23`).
 pub const MAX_MERGED_UPDATE_BYTES: usize = 256 * 1024;
 
 /// When a document's queued body may flush. The wave asks before it claims a
@@ -45,6 +52,9 @@ pub trait CrdtFlushPacing: Send + Sync + std::fmt::Debug {
     fn started(&self, doc_id: &str);
     /// The server deferred `doc_id`'s flush; its rows come due in `delay`.
     fn retry_in(&self, doc_id: &str, delay: Duration);
+    /// A flush with no pull left `doc_id`'s rows queued untouched: they need a
+    /// snapshot, which only a pass that pulls first may push (§7.13.2).
+    fn owes_pull(&self, doc_id: &str);
 }
 
 /// One update on the wire: the rows it carries, oldest first, and its bytes.
@@ -61,6 +71,12 @@ impl PushCoordinator {
         self
     }
 
+    /// A wave of CRDT batches alone, with no pull before it: desktop's body
+    /// flush (`note-body-outbox.ts:255-266`). Record rows wait for a pass.
+    pub async fn drain_bodies(&self) -> Result<PushReport, PushError> {
+        self.wave(true).await
+    }
+
     /// The wave's next batch: past the documents it deferred (`deferred`) or a
     /// cooldown holds, the documents the pacer holds, and the record rows a
     /// pre-push hook deferred (`rows`).
@@ -71,12 +87,22 @@ impl PushCoordinator {
     ) -> Result<Option<Batch>, PushError> {
         let (ceiling, caps) = (self.batch_ceiling(), self.crdt_caps());
         let mut skip = self.skipped_docs(deferred).await?;
-        let held = self.held_docs(&skip).await?;
-        skip.extend(held);
-        let now = now_ms();
+        let pacing = self.crdt_flush.clone();
         let batch = self
             .db
-            .call(move |conn| outbox::next_batch_capped(conn, now, ceiling, caps, &skip, &rows))
+            .call(move |conn| {
+                let tx = nested_tx::begin(conn).map_err(storage_failed)?;
+                if let Some(pacing) = pacing {
+                    let held: Vec<String> = outbox::crdt_docs_without_delete(&tx)?
+                        .into_iter()
+                        .filter(|doc| !skip.contains(doc) && !pacing.admit(doc))
+                        .collect();
+                    skip.extend(held);
+                }
+                let batch = outbox::next_batch_capped(&tx, now_ms(), ceiling, caps, &skip, &rows)?;
+                tx.commit().map_err(storage_failed)?;
+                Ok(batch)
+            })
             .await?;
         Ok(batch)
     }
@@ -91,26 +117,18 @@ impl PushCoordinator {
         }
     }
 
-    /// The documents the pacer holds this wave, among those with rows queued,
-    /// no delete queued, and not `skipped` already.
-    async fn held_docs(&self, skipped: &[String]) -> Result<Vec<String>, PushError> {
-        let Some(pacing) = &self.crdt_flush else {
-            return Ok(Vec::new());
-        };
-        let docs = self
-            .db
-            .call(|conn| outbox::crdt_docs_without_delete(conn))
-            .await?;
-        Ok(docs
-            .into_iter()
-            .filter(|doc| !skipped.contains(doc) && !pacing.admit(doc))
-            .collect())
-    }
-
     pub(super) fn flush_started(&self, doc_id: &str) {
         if let Some(pacing) = &self.crdt_flush {
             pacing.started(doc_id);
         }
+    }
+
+    /// A flush with no pull leaves `doc_id` for a pass that pulls first.
+    pub(super) fn owes_pull(&self, doc_id: &str) -> BatchEnd {
+        if let Some(pacing) = &self.crdt_flush {
+            pacing.owes_pull(doc_id);
+        }
+        BatchEnd::Deferred
     }
 
     pub(super) fn flush_retry_in(&self, doc_id: &str, delay_ms: i64) {

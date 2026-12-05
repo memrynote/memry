@@ -346,6 +346,10 @@ impl SyncDriver {
         if self.is_paused() {
             return None;
         }
+        // A body flush is the push alone: no pull, no body pull, no repair, no history row.
+        if trigger == PassTrigger::BodyFlush {
+            return Some(self.engine.run_pass(trigger).await);
+        }
         self.settle_misses().await;
         if let Err(error) = self.retry_refusals(true).await {
             eprintln!("memry-core: re-pulling records of an unknown signer failed: {error}");

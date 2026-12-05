@@ -452,7 +452,12 @@ impl Tracked {
 #[async_trait::async_trait]
 impl SyncPasses for Tracked {
     async fn run_pass(&self, trigger: PassTrigger) -> Option<PassReport> {
-        self.heard(SyncPasses::run_pass(&self.driver, trigger).await)
+        let pass = SyncPasses::run_pass(&self.driver, trigger).await;
+        // A body flush pulled nothing: it neither catches the attachments up nor holds them back.
+        if trigger == PassTrigger::BodyFlush {
+            return pass;
+        }
+        self.heard(pass)
     }
     async fn wake(&self, cursor: Option<i64>) -> Option<PassReport> {
         self.heard(SyncPasses::wake(&self.driver, cursor).await)

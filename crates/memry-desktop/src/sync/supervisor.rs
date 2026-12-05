@@ -25,7 +25,7 @@ use super::backend::SyncBackend;
 use super::events::OnSyncEvent;
 use super::frames::FrameSink;
 use super::gate::{self, GateDecision, SyncStartGate};
-use super::note_body_flush::NoteBodyFlush;
+use super::note_body_flush::{Ask, NoteBodyFlush};
 use super::result::{SyncNowBlockedReason as Blocked, TriggerSyncResult};
 use super::run_loop::Loop;
 use super::signals::{AuthSignal, AuthSignals, Signals};
@@ -63,6 +63,8 @@ pub const STOP_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
 pub(super) enum Command {
     Trigger(Trigger),
     RequestPush,
+    /// A note body's flush came due ([`NoteBodyFlush`]): its rows alone, at once.
+    PushBodies,
     SyncNow(oneshot::Sender<TriggerSyncResult>),
     SetPaused(bool, oneshot::Sender<Result<bool, StorageError>>),
     Reachable(Reachable),
@@ -147,12 +149,16 @@ impl SyncSupervisor {
     }
 
     /// Paces each edited note's body flush through `flush`, which the vault's driver asks too
-    /// (`VaultSyncBackend::with_body_flush`): its owed pushes are this supervisor's push requests.
+    /// (`VaultSyncBackend::with_body_flush`): a flush is a body push with no pull, and one that
+    /// owes a snapshot is this supervisor's push request.
     pub fn with_body_flush(mut self, flush: Arc<NoteBodyFlush>) -> Self {
         let commands = self.commands.downgrade();
-        flush.bind(move || {
+        flush.bind(move |ask| {
             if let Some(commands) = commands.upgrade() {
-                let _ = commands.send(Command::RequestPush);
+                let _ = commands.send(match ask {
+                    Ask::Bodies => Command::PushBodies,
+                    Ask::Pass => Command::RequestPush,
+                });
             }
         });
         self.body_flush = Some(flush);
