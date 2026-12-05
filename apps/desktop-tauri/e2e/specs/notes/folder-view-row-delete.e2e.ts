@@ -85,7 +85,8 @@ test('deleting two selected rows with their tasks removes rows, files and tasks 
     .getByRole('button', { name: 'Delete', exact: true })
     .click()
   const dialog = page.getByRole('alertdialog')
-  await expect(dialog.getByText('Delete 2 Notes')).toBeVisible()
+  // Exact: a substring match also takes the description, "Are you sure you want to delete 2 notes?".
+  await expect(dialog.getByText('Delete 2 Notes', { exact: true })).toBeVisible()
 
   // Main counts the tasks the two notes carry; the keeper's task is not one of them. The box is
   // the dialog's only checkbox, named by the label wrapped around it, which the user clicks.

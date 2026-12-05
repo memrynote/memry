@@ -37,7 +37,11 @@ function seed(vault: string): void {
 
 /** The id of the note at `path`, once the vault lists it. */
 async function idOf(page: Page, path: string): Promise<string> {
-  const note = await pollUntil(async () => getNoteByPath(page, path), { timeoutMs: 30_000 })
+  // `getNoteByPath` answers null until the index lists the note, and pollUntil stops only on
+  // undefined or false.
+  const note = await pollUntil(async () => (await getNoteByPath(page, path)) ?? undefined, {
+    timeoutMs: 30_000
+  })
   if (!note) throw new Error(`${path} is not listed`)
   return note.id
 }
@@ -75,11 +79,14 @@ test('a bulk delete removes the notes and the outermost folder, then clears the 
   for (const id of rowIds) {
     const row = treeRow(page, id)
     await expect(row).toBeVisible({ timeout: 30_000 })
-    await row.click({ modifiers: ['ControlOrMeta'] })
+    // Expanding a folder through its chevron selects it (the click bubbles to the row), so the
+    // selection starts with a plain click on the first note.
+    await row.click(id === noteIds[0] ? {} : { modifiers: ['ControlOrMeta'] })
     // A selection of one note opens it. Its editor mounting must not take the focus the next
-    // clicks and the Delete key need.
+    // clicks and the Delete key need. The title is the file name; frontmatter `title` is a plain
+    // property (Electron's frontmatter.ts extractTitleFromPath).
     if (id === noteIds[0]) {
-      await expect(page.locator(NOTE_TITLE).first()).toHaveValue('Alpha bulk', { timeout: 15_000 })
+      await expect(page.locator(NOTE_TITLE).first()).toHaveValue('alpha-bulk', { timeout: 15_000 })
     }
   }
   const lastRow = treeRow(page, `folder-${PLANS}`)

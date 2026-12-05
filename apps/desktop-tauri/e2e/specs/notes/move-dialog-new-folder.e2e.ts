@@ -49,10 +49,10 @@ test('Create in the move dialog makes the nested folder and moves the note into 
   const note = await seedAndOpen(page, title)
   const fileName = note.path.split('/').pop()!
   const before = readFileSync(join(testVaultPath, note.path))
-  // The breadcrumb leaves out the leading `notes` folder, so before the move it names none.
+  // The breadcrumb leaves out the leading `notes` folder, so a note at the top of it has none
+  // (note-breadcrumb.tsx renders nothing without a folder segment, as Electron's does).
   const crumbs = page.getByRole('navigation', { name: 'Note location' })
-  await expect(crumbs).toContainText(title)
-  await expect(crumbs).not.toContainText('Area')
+  await expect(crumbs).toHaveCount(0)
 
   const { dialog, search } = await openMoveDialog(page)
   await search.type('Area/Sub')
@@ -73,6 +73,7 @@ test('Create in the move dialog makes the nested folder and moves the note into 
   await expect(page.locator(NOTE_TITLE).first()).toHaveValue(title)
   await expect(crumbs).toContainText('Area')
   await expect(crumbs).toContainText('Sub')
+  await expect(crumbs).toContainText(title)
 
   // The tree lists the new folder and its parent, and the note under them: openFromSidebar
   // waits for each folder row, opens it, and clicks the note's row.

@@ -89,18 +89,20 @@ test.describe('Folder View', () => {
 
   // The reorder half of T126, from the keyboard: a WebDriver pointer drag (stepped, with pauses
   // past the 5 px activation distance) does not start dnd-kit's PointerSensor in WKWebView.
+  // Enter picks the column up and drops it: dnd-kit's KeyboardSensor matches `event.code`, and
+  // WebKit's WebDriver sends the space key with an empty code, so Space never starts the drag.
   test('T126: should persist column reorder in .folder.md', async ({ page, testVaultPath }) => {
     await openFolderView(page, PROJECT_FOLDER)
 
     await page
       .getByRole('button', { name: 'Drag to reorder column: Modified', exact: true })
-      .press('Space')
+      .press('Enter')
     await page.keyboard.press('ArrowLeft')
     // dnd-kit's live region names the column the dragged one is over.
     await expect(
       page.locator('[role="status"]').filter({ hasText: 'was moved over droppable area tags' })
     ).toHaveCount(1)
-    await page.keyboard.press('Space')
+    await page.keyboard.press('Enter')
 
     await expect
       .poll(() =>
