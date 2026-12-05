@@ -431,3 +431,26 @@ fn a_board_with_a_cover_this_build_cannot_read_is_refused() {
     })
     .expect("invalid cover");
 }
+
+/// Chapter 13: desktop's schema refuses before the widgets skip and the create rule, so a
+/// record that fails the schema is ledgered for a later build rather than skipped for good.
+#[test]
+fn a_remote_the_schema_refuses_is_refused_before_the_widgets_and_create_rules() {
+    let (db, _dir) = open("home-page-refused-first");
+    db.call_blocking(|conn| {
+        let refused = |totals: crate::sync::apply::ApplyTotals, id: &str| {
+            assert_eq!(totals.refused, [(ITEM_TYPE.to_owned(), id.to_owned())]);
+        };
+        let body = json!({"name": null, "clock": {"peer": 1}});
+        refused(pull(conn, vec![remote(ITEM_TYPE, ID, &body)])?, ID);
+        assert!(sync_items::load(conn, ITEM_TYPE, ID)?.is_none());
+
+        let id = local_board(conn)?;
+        let before = payload(conn, ITEM_TYPE, &id);
+        let body = json!({"name": 5, "widgets": "{}", "clock": {"device-a": 1, "peer": 1}});
+        refused(pull(conn, vec![remote(ITEM_TYPE, &id, &body)])?, &id);
+        assert_eq!(payload(conn, ITEM_TYPE, &id), before);
+        Ok(())
+    })
+    .expect("refused first");
+}

@@ -17,7 +17,7 @@ use crate::sync::field_merge::canonical_json;
 
 /// `x.t` when it is a safe integer `>= 0`, else 0 (`versioned.ts:33-37`).
 /// JavaScript reads `3.0` and `1e3` as integers, so the test is on the float.
-fn version_of(value: &Value) -> u64 {
+pub(crate) fn version_of(value: &Value) -> u64 {
     const MAX_SAFE_INTEGER: f64 = 9_007_199_254_740_991.0;
     match value.get("t").and_then(Value::as_f64) {
         Some(t) if t.fract() == 0.0 && (0.0..=MAX_SAFE_INTEGER).contains(&t) => t as u64,
