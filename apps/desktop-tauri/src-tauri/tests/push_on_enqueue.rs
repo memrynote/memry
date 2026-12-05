@@ -3,14 +3,13 @@
 //! (`runtime.ts:899`), instead of waiting for the 60 s tick. The outbox's database handle asks
 //! (`memry_core::storage::outbox_writes`); neither command does.
 
-use std::sync::atomic::Ordering;
-
 use serde_json::json;
 use tauri::test::MockRuntime;
 use tauri_specta::{ErrorHandlingMode, collect_commands};
 
-use crate::inbox::{counted_passes, wait_until};
+use crate::inbox::counted_passes;
 use crate::support::Mocked;
+use crate::task_push::pushed;
 
 /// Red without the supervisor's outbox observer: neither command asked, and no pass ran before
 /// the tick.
@@ -32,9 +31,7 @@ fn a_note_create_and_a_journal_create_each_push_without_waiting_for_the_tick() {
             json!({ "input": { "title": "Plan", "content": "First line.\n" } }),
         )
         .unwrap();
-    wait_until("the note create asked for no push", || {
-        passes.load(Ordering::SeqCst) >= 2
-    });
+    let created = pushed(&passes, 1, "the note create");
 
     mocked
         .invoke(
@@ -42,7 +39,5 @@ fn a_note_create_and_a_journal_create_each_push_without_waiting_for_the_tick() {
             json!({ "input": { "date": "2025-03-10", "content": "Rain all day." } }),
         )
         .unwrap();
-    wait_until("the journal create asked for no push", || {
-        passes.load(Ordering::SeqCst) >= 3
-    });
+    pushed(&passes, created, "the journal create");
 }

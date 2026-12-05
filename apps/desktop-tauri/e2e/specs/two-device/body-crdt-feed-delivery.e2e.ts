@@ -12,7 +12,6 @@ import { expect, test } from '../../fixtures/sync-proxy-fixtures'
 import { navigateTo } from '../../harness/app-helpers'
 import { invokeTest } from '../../harness/invoke-test'
 import {
-  syncAndWait,
   syncBothAndWait,
   waitForCrdtQueueIdle,
   waitForPendingCount,
@@ -84,10 +83,6 @@ test.describe('Body CRDT delivery through the change feed (#2297)', () => {
       .poll(async () => (await journalEntry(page, date))?.content ?? '')
       .toContain(journalLine)
     const journalId = (await journalEntry(page, date))!.id
-    // TODO(#7126): drop this Sync Now nudge. The day's first line queues its rows with no push
-    // request, so they would wait for the ~30 s tick (Electron pushes each enqueued row after
-    // 300 ms, `runtime.ts:899`). Sync Now sends them.
-    await syncAndWait(page)
     await waitForCrdtQueueIdle(app)
     await syncBothAndWait(page, pageB)
     await openNoteByTitle(pageB, title)

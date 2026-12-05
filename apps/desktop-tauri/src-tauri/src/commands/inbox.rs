@@ -58,8 +58,9 @@ pub async fn inbox_capture_text<R: Runtime>(
     .await
 }
 
-/// The capture is announced as the inbox list shows it; its outbox row asks for its own push. A voice memo stops here (`capture.ts:314-319`): its calendar effects wait
-/// for its attachment upload (`attachment-sync.ts:153`).
+/// The capture is announced as the inbox list shows it; its outbox row asks for its own push.
+/// A voice memo stops here (`capture.ts:314-319`): its calendar effects wait for its attachment
+/// upload (`attachment-sync.ts:153`).
 pub(super) fn announce<R: Runtime>(app: &AppHandle<R>, items: &InboxItems, id: &str) {
     match items.list_item(id.to_owned()) {
         Ok(Some(item)) => broadcast(app, InboxCapturedEvent { item }),

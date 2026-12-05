@@ -1,7 +1,8 @@
 //! The edits of `ipc/inbox-crud-handlers.ts` (`inbox/crud.ts`): update, archive, unarchive,
 //! tags, viewed, permanent delete and the two undos. Each answers as desktop does, with
 //! `success: false` and its message on a refused write, and says what it wrote, so the shell
-//! sends the event and asks for a push after the commit, as `syncInboxUpdate` does. A write that
+//! sends the event; the outbox row asks for its own push once committed (#7126), as
+//! `syncInboxUpdate` does. A write that
 //! desktop projects (`inbox.upserted` / `inbox.deleted`) refreshes the capture's `fts_inbox` row.
 
 use std::ffi::OsStr;
