@@ -190,7 +190,12 @@ impl AttachmentSync {
         let on_event = &self.inner.on_event;
         // Only a download a user waits on is told, as Electron's on-demand command alone passes
         // its broadcaster (`sync-attachment-handlers.ts:527`).
-        let download_progress = progress_events(Arc::clone(on_event), SyncEvent::DownloadProgress);
+        let vault = &self.inner.vault;
+        let download_progress = progress_events(
+            Arc::clone(on_event),
+            SyncEvent::DownloadProgress,
+            Arc::clone(vault),
+        );
         let download: DownloadFn = {
             let (transfer, inner) = (Arc::clone(&transfer), Arc::downgrade(&self.inner));
             Arc::new(move |request| {
@@ -208,7 +213,11 @@ impl AttachmentSync {
             transfer,
             device_id: device_id.into(),
             session,
-            upload_progress: progress_events(Arc::clone(on_event), SyncEvent::UploadProgress),
+            upload_progress: progress_events(
+                Arc::clone(on_event),
+                SyncEvent::UploadProgress,
+                Arc::clone(vault),
+            ),
             queue: Arc::new(DownloadQueue::new(download)),
             uploads: Arc::default(),
             reconnect: Arc::default(),

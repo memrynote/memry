@@ -2,15 +2,22 @@
 //! download broadcasters (`sync-attachment-handlers.ts:226-259`).
 
 use std::collections::HashMap;
+use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 
+use memry_core::sync::attachments::queue::{VaultFiles, relative};
 use memry_core::sync::attachments::upload::{OnProgress, TransferPhase, TransferProgress};
 
 use crate::sync::events::{OnSyncEvent, SyncEvent, TransferStep};
 
 /// Tells `on_event` each transfer's step as `event` once per phase and whole percent of its
 /// chunks. Electron keeps that memory per transfer; here it is per attachment until its end.
-pub fn progress_events(on_event: OnSyncEvent, event: fn(TransferStep) -> SyncEvent) -> OnProgress {
+/// Each step names its file relative to `vault`.
+pub fn progress_events(
+    on_event: OnSyncEvent,
+    event: fn(TransferStep) -> SyncEvent,
+    vault: Arc<dyn VaultFiles>,
+) -> OnProgress {
     let told: Mutex<HashMap<String, (TransferPhase, u8)>> = Mutex::default();
     Arc::new(move |progress: &TransferProgress| {
         let percent = match progress.total_chunks {
@@ -36,6 +43,11 @@ pub fn progress_events(on_event: OnSyncEvent, event: fn(TransferStep) -> SyncEve
         }
         on_event(&event(TransferStep {
             attachment_id: progress.attachment_id.clone(),
+            disk_path: progress
+                .path
+                .as_deref()
+                .and_then(Path::to_str)
+                .and_then(|path| relative(vault.as_ref(), path)),
             progress: percent,
             status: progress.phase,
         }));
