@@ -3,7 +3,7 @@ import { Img, Link, Section, Text } from 'react-email'
 import { trackedMemryUrl, type WaitlistCampaignId } from './tracking-links'
 
 // The same Discord invite as DISCORD_URL in apps/landing/src/lib/constants.ts.
-const DISCORD_URL = 'https://discord.gg/NkCvW3uE75'
+const DISCORD_URL = 'https://discord.gg/ZrBv4kZeqk'
 
 const footerLinks = [
   { label: 'Download Memrynote', url: '/download', content: 'footer_download' },
