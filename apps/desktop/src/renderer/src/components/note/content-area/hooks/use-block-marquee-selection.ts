@@ -446,7 +446,15 @@ export function useBlockMarqueeSelection({
       // document listeners below, so declining registers nothing at all.
       if (hasSelectableTextAt(event.target)) return
 
-      const origin: OriginPoint = { clientX: event.clientX, clientY: event.clientY }
+      // The press point is kept relative to the trigger, which scrolls with the
+      // note, so scrolling mid-drag keeps the first blocks selected and grows
+      // the box like a text highlight. Viewport coords would slide the start of
+      // the box onto whatever blocks scrolled under it.
+      const pressBounds = trigger.getBoundingClientRect()
+      const originOffset = {
+        x: event.clientX - pressBounds.left,
+        y: event.clientY - pressBounds.top
+      }
       let lastMove: OriginPoint = { clientX: event.clientX, clientY: event.clientY }
       let isMarquee = false
       let rafId: number | null = null
@@ -480,6 +488,10 @@ export function useBlockMarqueeSelection({
       const tick = (): void => {
         rafId = null
         const triggerBounds = trigger.getBoundingClientRect()
+        const origin: OriginPoint = {
+          clientX: triggerBounds.left + originOffset.x,
+          clientY: triggerBounds.top + originOffset.y
+        }
         const clampedX = Math.max(
           triggerBounds.left,
           Math.min(lastMove.clientX, triggerBounds.right)
@@ -537,8 +549,8 @@ export function useBlockMarqueeSelection({
           // selected blocks and down-and-right selected text, with nothing on
           // screen to tell the user which they were about to get. Re-introducing
           // any direction test here brings that back (#1441).
-          const dx = moveEvent.clientX - origin.clientX
-          const dy = moveEvent.clientY - origin.clientY
+          const dx = moveEvent.clientX - event.clientX
+          const dy = moveEvent.clientY - event.clientY
           if (Math.hypot(dx, dy) < DRAG_THRESHOLD_PX) return
           promote()
         }
@@ -547,6 +559,12 @@ export function useBlockMarqueeSelection({
         if (rafId === null) {
           rafId = requestAnimationFrame(tick)
         }
+      }
+
+      // A wheel scroll moves the blocks under a still pointer without firing
+      // mousemove, so re-run the hit test on every scroll during the drag.
+      const onScroll = (): void => {
+        if (isMarquee && rafId === null) rafId = requestAnimationFrame(tick)
       }
 
       const finalize = (): void => {
@@ -575,6 +593,7 @@ export function useBlockMarqueeSelection({
       const teardown = (): void => {
         document.removeEventListener('mousemove', onMove)
         document.removeEventListener('mouseup', onUp)
+        document.removeEventListener('scroll', onScroll, true)
         cancelRaf()
         teardownDragRef.current = null
       }
@@ -589,6 +608,7 @@ export function useBlockMarqueeSelection({
       teardownDragRef.current = teardown
       document.addEventListener('mousemove', onMove)
       document.addEventListener('mouseup', onUp)
+      document.addEventListener('scroll', onScroll, true)
     }
 
     trigger.addEventListener('mousedown', onMouseDown, true)
