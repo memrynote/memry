@@ -3,6 +3,7 @@ import { getI18n } from 'react-i18next'
 import { priorityConfig, type Task, type Priority } from '@/data/task-model'
 import { tasksT, type Project, type SortField, type StatusType } from '@/data/tasks-data'
 import { groupByPriority, groupByDueDate } from '@/lib/task-grouping'
+import { resolveTaskStatus } from '@/lib/task-utils'
 
 export interface KanbanColumnDef {
   id: string
@@ -92,8 +93,11 @@ const resolveSelectedProject = (
   return null
 }
 
+// A task whose status was deleted keeps the old id; it goes in the column the
+// list view puts it in (resolveTaskStatus), so the board never hides it.
 const buildStatusColumns = (
-  project: Project
+  project: Project,
+  tasks: Task[]
 ): { columns: KanbanColumnDef[]; tasksByColumn: Map<string, Task[]> } => {
   const sortedStatuses = project.statuses.toSorted((a, b) => a.order - b.order)
   const columns: KanbanColumnDef[] = sortedStatuses.map((s) => ({
@@ -105,6 +109,11 @@ const buildStatusColumns = (
   }))
   const tasksByColumn = new Map<string, Task[]>()
   columns.forEach((col) => tasksByColumn.set(col.id, []))
+  tasks.forEach((task) => {
+    if (task.projectId !== project.id) return
+    const status = resolveTaskStatus(task.statusId, project.statuses)
+    if (status) tasksByColumn.get(status.id)?.push(task)
+  })
   return { columns, tasksByColumn }
 }
 
@@ -120,12 +129,7 @@ export const buildColumnConfig = (
   // --- Status sort: scope to selected project's statuses, or canonical 3 ---
   if (sortField === 'status') {
     if (selectedProject) {
-      const { columns, tasksByColumn } = buildStatusColumns(selectedProject)
-      tasks.forEach((task) => {
-        if (task.projectId === selectedProject.id) {
-          tasksByColumn.get(task.statusId)?.push(task)
-        }
-      })
+      const { columns, tasksByColumn } = buildStatusColumns(selectedProject, tasks)
       return { mode: 'status', columns, tasksByColumn }
     }
 
@@ -198,12 +202,7 @@ export const buildColumnConfig = (
 
   // --- Default: project-specific statuses or canonical ---
   if (selectedProject) {
-    const { columns, tasksByColumn } = buildStatusColumns(selectedProject)
-    tasks.forEach((task) => {
-      if (task.projectId === selectedProject.id) {
-        tasksByColumn.get(task.statusId)?.push(task)
-      }
-    })
+    const { columns, tasksByColumn } = buildStatusColumns(selectedProject, tasks)
     return { mode: 'project', columns, tasksByColumn }
   }
 
