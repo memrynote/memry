@@ -87,7 +87,7 @@ pub struct Definition {
 /// Whether `a` survives `b` among definitions whose ids fold equal, as
 /// desktop's merge picks: higher schema `t`, then older `createdAt`, then the
 /// smaller id by UTF-16 code unit.
-fn survives(a: &Definition, b: &Definition) -> bool {
+pub(crate) fn survives(a: &Definition, b: &Definition) -> bool {
     let t = |d: &Definition| d.schema_t.unwrap_or(f64::NEG_INFINITY);
     let created = |d: &Definition| d.created_at.unwrap_or(i64::MAX);
     t(a).total_cmp(&t(b))
@@ -99,8 +99,20 @@ fn survives(a: &Definition, b: &Definition) -> bool {
 
 /// Every live definition by key, one per key. Two whose ids fold equal
 /// (`ünal` and `Ünal`, `i̇ş` and `iş`) are one tag; the survivor answers for it
-/// and desktop deletes the other.
+/// until the next open merges the other into it ([`super::tag_identity`]).
 pub fn definitions(conn: &Connection) -> Result<BTreeMap<String, Definition>, StorageError> {
+    let mut out: BTreeMap<String, Definition> = BTreeMap::new();
+    for definition in live_definitions(conn)? {
+        let key = tags::tag_key(&definition.id);
+        if out.get(&key).is_none_or(|kept| survives(&definition, kept)) {
+            out.insert(key, definition);
+        }
+    }
+    Ok(out)
+}
+
+/// Every live definition, those whose ids fold equal included.
+pub(crate) fn live_definitions(conn: &Connection) -> Result<Vec<Definition>, StorageError> {
     let mut statement = conn
         .prepare(
             "SELECT d.name, d.color, d.icon, d.created_at,
@@ -129,15 +141,7 @@ pub fn definitions(conn: &Connection) -> Result<BTreeMap<String, Definition>, St
             })
         })
         .map_err(failed)?;
-    let mut out: BTreeMap<String, Definition> = BTreeMap::new();
-    for row in rows {
-        let definition = row.map_err(failed)?;
-        let key = tags::tag_key(&definition.id);
-        if out.get(&key).is_none_or(|kept| survives(&definition, kept)) {
-            out.insert(key, definition);
-        }
-    }
-    Ok(out)
+    rows.collect::<Result<_, _>>().map_err(failed)
 }
 
 /// The surviving live definition's id for `tag`, if any.
