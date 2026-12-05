@@ -158,7 +158,7 @@ A `dropped` row names one of these reasons first:
 | `sync-inline-changes` | `specs/two-device/sync-inline-changes.e2e.ts` | |
 | `sync-pack-bootstrap` | `specs/two-device/sync-pack-bootstrap.e2e.ts` | |
 | `sync-seeding-push` | `specs/two-device/sync-seeding-push.e2e.ts` | |
-| `sync-socket-items` | pending | #6125 open, blocked: no socket items on Tauri |
+| `sync-socket-items` | `specs/two-device/sync-socket-items.e2e.ts` | |
 | `sync-wake-coalesce` | `specs/two-device/sync-wake-coalesce.e2e.ts` | |
 | `tab-reuse-on-page-click` | `specs/shell/tab-reuse-on-page-click.e2e.ts` | |
 | `table-border-handles` | `specs/editor/table-border-handles.e2e.ts` | |
