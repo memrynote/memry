@@ -79,7 +79,7 @@ A `dropped` row names one of these reasons first:
 | `foreign-markdown-roundtrip` | `specs/editor/foreign-markdown-roundtrip.e2e.ts` | |
 | `graph-links` | `specs/graph/graph-links.e2e.ts` | |
 | `hint-mode` | `specs/shell/hint-mode.e2e.ts` | |
-| `home-calendar-widget-refresh` | pending | needs e2e hook: e2e_seed_calendar_projection |
+| `home-calendar-widget-refresh` | `specs/home/home-calendar-widget-refresh.e2e.ts` | |
 | `home-dashboard` | `specs/home/home-dashboard.e2e.ts` | |
 | `home-journal-widget-refresh` | `specs/home/home-journal-widget-refresh.e2e.ts` | |
 | `home-journal-widget-upcoming` | `specs/home/home-journal-widget-upcoming.e2e.ts` | |
