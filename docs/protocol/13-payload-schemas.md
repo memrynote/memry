@@ -104,10 +104,12 @@ last hour, desktop's `CORRUPT_ITEM_COOLDOWN_MS`, and stamps it as tried
 vault import carried from Electron's `pending_intent` kind, keyed
 `electron <version> pending_intent`
 (`crates/memry-desktop/src/electron_import/vault_db/sync_state.rs:440`), is
-refetched on every run with no cooldown, as desktop's `retryable` does
-(`crates/memry-core/src/sync/refused_items.rs:117-118`); once this build
-refuses it, it is recorded under the core build and the rule above holds. It reads only the
-requested pairs (`crates/memry-core/src/sync/pull/apply_step.rs:177-180`). A
+refetched on every run with no cooldown, as Electron's `retryable` does
+(`apps/desktop/src/main/sync/engine/schema-invalid-ledger.ts:80-91`; core:
+`crates/memry-core/src/sync/refused_items.rs:117-118`); once this build
+refuses it, it is recorded under the core build and the rule above holds. It
+reads only the requested pairs
+(`crates/memry-core/src/sync/pull/apply_step.rs:177-180`). A
 failed refetch is logged and the run goes on to the feed with every entry kept
 (`crates/memry-core/src/sync/pull/apply_step.rs:118-122`). Three things resolve
 an entry: an apply, an expiry or a clock decision of the record
@@ -932,6 +934,21 @@ self-healing from the row (`:348-354`).
 **`triggeredAt` is deliberately absent from the payload** (`:165-169`): each
 device shows its own notification, so a synced value would suppress it on a
 device that never displayed it. **Dismiss and snooze state does sync.**
+
+**An anchored `note_date` reminder's `remindAt` is device-local.** A row whose
+`targetType` is `note_date` and whose `anchorId` is a non-empty string is
+derived on each device from the note's date pill, at 09:00 in that device's
+time zone, so two devices hold different instants for one pill. A writer omits
+`remindAt` from such a row's payload
+(`packages/sync-client/src/reminder-outbound.ts:63`;
+`crates/memry-core/src/domain/reminders/mod.rs:269`, `:414`). A receiver
+ignores a `remindAt` on such a row, because older builds sent one, and keeps
+its own value (`packages/sync-client/src/item-handlers/reminder-handler.ts:78-82`;
+`crates/memry-core/src/storage/repositories/projectors/reminders.rs:72`, `:90`).
+A receiver that has no row yet derives the time when its copy of the note is
+indexed (`reminder-handler.ts:147`). An unanchored `note_date` row holds a time
+the user set, and its `remindAt` syncs. The schema is unchanged: `remindAt` was
+already optional.
 
 ### 13.7.13 `settings`
 

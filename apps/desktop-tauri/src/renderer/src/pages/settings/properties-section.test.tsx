@@ -231,6 +231,47 @@ describe('PropertiesSettings', () => {
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('rename exploded'))
   })
 
+  it('refuses renaming an option onto another option it lists, keeping the field open', async () => {
+    const api = window.api
+    render(<PropertiesSettings />)
+
+    await userEvent.click(screen.getByText('Workflow'))
+    await userEvent.click(screen.getAllByTitle('Rename')[0])
+    const editInput = screen.getByDisplayValue('Backlog')
+    await userEvent.clear(editInput)
+    await userEvent.type(editInput, 'Shipped ')
+    fireEvent.keyDown(editInput, { key: 'Enter' })
+
+    expect(toast.error).toHaveBeenCalledWith(
+      '"Shipped" is already an option of this property. Pick another name.'
+    )
+    expect(api.notes.renamePropertyOption).not.toHaveBeenCalled()
+    expect(screen.getByDisplayValue('Shipped')).toBeInTheDocument()
+  })
+
+  it('shows the command refusing a rename onto an option another window added', async () => {
+    const api = window.api
+    api.notes.renamePropertyOption = vi.fn().mockRejectedValue({
+      kind: 'invalid',
+      code: 'property_option_exists',
+      message: '"Idea" is already an option of this property; pick another name'
+    })
+    render(<PropertiesSettings />)
+
+    await userEvent.click(screen.getByText('Stage'))
+    await userEvent.click(screen.getAllByTitle('Rename')[0])
+    const editInput = screen.getByDisplayValue('Draft')
+    await userEvent.clear(editInput)
+    await userEvent.type(editInput, 'Idea')
+    fireEvent.keyDown(editInput, { key: 'Enter' })
+
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        '"Idea" is already an option of this property. Pick another name.'
+      )
+    )
+  })
+
   it('lists text properties with the notes that use them, and opens a note from the list', async () => {
     const api = window.api
     api.notes.listNotesWithProperty = vi.fn().mockResolvedValue([

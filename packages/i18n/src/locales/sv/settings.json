@@ -2625,7 +2625,8 @@
         "group": "Behörigheter",
         "hint": "Gäller alla agentchattar",
         "access": "Åtkomst",
-        "changes": "Ändringar"
+        "changes": "Ändringar",
+        "saveFailed": "Ändringen sparades inte. Inställningen som visas är den som gäller."
       },
       "runtimes": {
         "group": "Körmiljöer för agenter",

@@ -6,7 +6,6 @@ export {
   isWithinInterval,
   isBefore,
   isAfter,
-  differenceInDays,
   differenceInCalendarDays,
   nextSaturday,
   nextMonday,
@@ -66,9 +65,8 @@ export {
   type TaskDueWindow,
   getTasksInDueWindow,
   getCompletedTasksInDueWindow,
-  type DayHeaderText,
-  getDayHeaderText,
   getCompletedTasks,
+  getCompletedTasksWithBranches,
   getCompletedTodayTasks
 } from './task-view-helpers'
 

@@ -213,8 +213,7 @@
     "now": "ora",
     "minutesShort": "{count} min",
     "hoursShort": "{count} h",
-    "daysShort": "{count} g",
-    "daysAgoShort": "{count} g fa"
+    "daysShort": "{count} g"
   },
   "recurrence": {
     "everyNDays": "{count, plural, one {Ogni giorno} other {Ogni # giorni}}",
@@ -1180,7 +1179,8 @@
       "tabs": {
         "focusPane": "Passa a un altro riquadro",
         "moveTabToPane": "Sposta la scheda in un riquadro",
-        "maximizePane": "Ingrandisci il riquadro corrente"
+        "maximizePane": "Ingrandisci il riquadro corrente",
+        "resetPaneSizes": "Ripristina le dimensioni dei riquadri"
       },
       "inbox": {
         "nextItem": "Elemento successivo",

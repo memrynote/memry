@@ -5,6 +5,7 @@
 
 mod ai;
 mod app;
+mod calendar;
 mod clipboard;
 pub mod commands;
 mod crash;

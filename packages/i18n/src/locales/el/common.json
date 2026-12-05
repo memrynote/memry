@@ -213,8 +213,7 @@
     "now": "τώρα",
     "minutesShort": "{count} λ",
     "hoursShort": "{count} ω",
-    "daysShort": "{count} ημ",
-    "daysAgoShort": "πριν από {count} ημ."
+    "daysShort": "{count} ημ"
   },
   "recurrence": {
     "everyNDays": "{count, plural, one {Κάθε μέρα} other {Κάθε # ημέρες}}",
@@ -1180,7 +1179,8 @@
       "tabs": {
         "focusPane": "Εστίαση σε άλλο τμήμα",
         "moveTabToPane": "Μετακίνηση καρτέλας σε τμήμα",
-        "maximizePane": "Μεγιστοποίηση τρέχοντος τμήματος"
+        "maximizePane": "Μεγιστοποίηση τρέχοντος τμήματος",
+        "resetPaneSizes": "Επαναφορά μεγεθών παραθύρων"
       },
       "inbox": {
         "nextItem": "Επόμενο στοιχείο",

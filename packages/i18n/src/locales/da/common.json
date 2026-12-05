@@ -213,8 +213,7 @@
     "now": "nu",
     "minutesShort": "{count} min.",
     "hoursShort": "{count} t.",
-    "daysShort": "{count} d.",
-    "daysAgoShort": "{count, plural, one {for # dag siden} other {for # dage siden}}"
+    "daysShort": "{count} d."
   },
   "recurrence": {
     "everyNDays": "{count, plural, one {Hver dag} other {Hver #. dag}}",
@@ -1180,7 +1179,8 @@
       "tabs": {
         "focusPane": "Fokusér på en anden rude",
         "moveTabToPane": "Flyt fane til rude",
-        "maximizePane": "Maksimér den aktuelle rude"
+        "maximizePane": "Maksimér den aktuelle rude",
+        "resetPaneSizes": "Nulstil rudestørrelser"
       },
       "inbox": {
         "nextItem": "Næste element",

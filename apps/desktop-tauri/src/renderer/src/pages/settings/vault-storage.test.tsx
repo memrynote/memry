@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import type * as Bindings from '../../../../generated/bindings'
 import { installPortedApi, type PortedApiHost } from '@/lib/ported-api'
 import { formatBytes } from '@/lib/format'
@@ -80,5 +80,24 @@ describe('Settings > Vault storage', () => {
       expect(within(storage).queryByText('vault.loadingStorage')).not.toBeInTheDocument()
     )
     expect(within(storage).queryByRole('progressbar')).not.toBeInTheDocument()
+  })
+
+  it('retries a failed fetch from the refresh button', async () => {
+    commands.syncGetStorageBreakdown
+      .mockRejectedValueOnce({ kind: 'network', code: 'offline', message: 'offline' })
+      .mockResolvedValueOnce(breakdown)
+    render(<VaultSettings />)
+
+    const storage = screen.getByTestId('vault-storage')
+    const refresh = await within(storage).findByRole('button', {
+      name: 'vault.storage.refreshAria'
+    })
+    expect(within(storage).queryByRole('progressbar')).not.toBeInTheDocument()
+
+    fireEvent.click(refresh)
+
+    const bar = await within(storage).findByRole('progressbar')
+    expect(bar).toHaveAttribute('aria-valuenow', '1536')
+    expect(commands.syncGetStorageBreakdown).toHaveBeenCalledTimes(2)
   })
 })

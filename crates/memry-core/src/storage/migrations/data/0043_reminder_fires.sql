@@ -1,4 +1,4 @@
--- data.db, migration 0040: every fire instant of each reminder this device has
+-- data.db, migration 0043: every fire instant of each reminder this device has
 -- already shown (Step 21f, #3538).
 --
 -- Local only: never synced, never in the outbox. Desktop marks a fired reminder

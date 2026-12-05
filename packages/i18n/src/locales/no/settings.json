@@ -2625,7 +2625,8 @@
         "group": "Tillatelser",
         "hint": "Gjelder alle agentsamtaler",
         "access": "Tilgang",
-        "changes": "Endringer"
+        "changes": "Endringer",
+        "saveFailed": "Endringen ble ikke lagret. Innstillingen som vises, er den som gjelder."
       },
       "runtimes": {
         "group": "Agentkjøretider",

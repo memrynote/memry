@@ -213,8 +213,7 @@
     "now": "maintenant",
     "minutesShort": "{count} min",
     "hoursShort": "{count} h",
-    "daysShort": "{count} j",
-    "daysAgoShort": "il y a {count} j"
+    "daysShort": "{count} j"
   },
   "recurrence": {
     "everyNDays": "{count, plural, one {Chaque jour} other {Tous les # jours}}",
@@ -1180,7 +1179,8 @@
       "tabs": {
         "focusPane": "Activer un autre volet",
         "moveTabToPane": "Déplacer l'onglet vers un volet",
-        "maximizePane": "Agrandir le volet actuel"
+        "maximizePane": "Agrandir le volet actuel",
+        "resetPaneSizes": "Réinitialiser la taille des volets"
       },
       "inbox": {
         "nextItem": "Élément suivant",

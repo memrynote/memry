@@ -92,7 +92,14 @@
     },
     "groups": {
       "vaultRoot": "Holvin juurikansio",
-      "noNote": "Ei muistiinpanoa"
+      "noNote": "Ei muistiinpanoa",
+      "thisWeek": "Tällä viikolla",
+      "later": "Myöhemmin",
+      "noDueDate": "Ei eräpäivää",
+      "noProject": "Ei projektia",
+      "yesterday": "Eilen",
+      "earlier": "Aiemmin",
+      "uncategorized": "Luokittelematon"
     },
     "dueDate": {
       "any": "Mikä tahansa eräpäivä",
@@ -291,7 +298,8 @@
         "title": "Ei mitään ajoitettuna",
         "subtitle": "Vedä tehtäviä tähän ajoittaaksesi ne uudelleen"
       }
-    }
+    },
+    "columnRegion": "Sarake {title}, {count, plural, one {# tehtävä} other {# tehtävää}}"
   },
   "toasts": {
     "projectUpdated": "Projekti päivitetty",

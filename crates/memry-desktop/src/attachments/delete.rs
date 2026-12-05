@@ -20,7 +20,9 @@ use serde::Serialize;
 
 use super::references::find_references;
 use super::rename::plain_folder;
-use super::{AttachmentError, is_note_id, is_plain_segment, writable_note};
+use super::{
+    AttachmentError, SavedAttachment, inside_vault, is_note_id, is_plain_segment, writable_note,
+};
 use crate::session::OpenVault;
 use crate::vault::consumer::rows::RowOwner;
 use crate::vault::layout::ATTACHMENTS_DIR;
@@ -66,6 +68,36 @@ pub fn delete_checked(
     trash: &dyn Fn(&Path) -> Result<(), String>,
 ) -> Result<DeletedAttachment, AttachmentError> {
     delete_with(open, rows, note_id, filename, before_recheck, trash)
+}
+
+/// Removes the files `saved` holds from `attachments/<note_id>/`, then that folder: an importer
+/// saved them under a fresh id for a note it then did not write, so no note names them and the
+/// folder holds nothing else. Unlinked, not trashed: the user never saw them. Both folders are
+/// checked as [`super::save`] checks them, before anything is removed.
+pub fn discard_unwritten(
+    vault: &Path,
+    note_id: &str,
+    saved: &[SavedAttachment],
+) -> Result<(), AttachmentError> {
+    if !is_note_id(note_id) {
+        return Err(AttachmentError::InvalidNote);
+    }
+    inside_vault(vault, ATTACHMENTS_DIR)?;
+    let folder_rel = format!("{ATTACHMENTS_DIR}/{note_id}");
+    inside_vault(vault, &folder_rel)?;
+    let folder = vault.join(&folder_rel);
+    for file in saved {
+        let name = file.disk_path.file_name().and_then(|name| name.to_str());
+        let Some(name) = name.filter(|name| is_plain_segment(name)) else {
+            return Err(AttachmentError::BadReference);
+        };
+        match fs::remove_file(folder.join(name)) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error.into()),
+            _ => {}
+        }
+    }
+    fs::remove_dir(&folder)?;
+    Ok(())
 }
 
 fn delete_with(

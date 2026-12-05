@@ -33,8 +33,6 @@ import type {
   AgentBackendId,
   AgentBackendModelList,
   AgentBackendModelListRequest,
-  AgentPreferences,
-  AgentPreferencesUpdate,
   AgentToolGrants,
   AlwaysAllowScope,
   ApproveToolRequest,
@@ -1381,8 +1379,6 @@ interface AgentClientAPI {
   clearMemory: () => Promise<{ ok: boolean }>
   getBackendStatuses: () => Promise<BackendStatusesResponse>
   listBackendModels: (input: AgentBackendModelListRequest) => Promise<AgentBackendModelList>
-  getPreferences: () => Promise<AgentPreferences>
-  setPreferences: (input: AgentPreferencesUpdate) => Promise<AgentPreferences>
   acceptDisclosure: () => Promise<{ accepted: boolean }>
   getDisclosureState: () => Promise<{ accepted: boolean }>
   getWindowId: () => Promise<{ windowId: string | null }>
@@ -1442,9 +1438,17 @@ type PortedLargeFileEventMarkers = {
   readonly [K in PortedLargeFileEvent]: CallLargeFileCommandsInstead
 }
 
+/** A calendar method `calendarService` serves from Rust, refused the same way. */
+interface CallCalendarServiceInstead {
+  readonly 'use calendarService from @/services/calendar-service': never
+}
+
 interface API
   extends
-    Omit<GeneratedRpcApi, 'notes' | PortedNoteEvent | PortedTagEvent | PortedLargeFileEvent>,
+    Omit<
+      GeneratedRpcApi,
+      'notes' | 'calendar' | PortedNoteEvent | PortedTagEvent | PortedLargeFileEvent
+    >,
     PortedNoteEventMarkers,
     PortedLargeFileEventMarkers,
     PortedTagEventMarkers,
@@ -1452,6 +1456,9 @@ interface API
   notes: Omit<NotesClientAPI, PortedNoteMethod | PortedLargeFileMethod> & {
     readonly [K in PortedNoteMethod]: CallNotesServiceInstead
   } & { readonly [K in PortedLargeFileMethod]: CallLargeFileCommandsInstead }
+  calendar: Omit<GeneratedRpcApi['calendar'], 'listEvents'> & {
+    readonly listEvents: CallCalendarServiceInstead
+  }
   vault: VaultClientAPI
   properties: PropertiesClientAPI
   savedFilters: SavedFiltersClientAPI

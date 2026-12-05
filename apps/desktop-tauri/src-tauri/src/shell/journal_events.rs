@@ -20,6 +20,11 @@
 //! syncs its cache first, so the calendar's refetch reads the file's counts. A day the index
 //! leaves to a pass gets `journal:externalChange` once that pass writes its row ([`landed`]),
 //! and a save whose measure timed out gets the same.
+//!
+//! The write-back's body write to a day's file (`ChangeSource::App`, and `Sync` when it gave the
+//! file a pulled place or frontmatter) sends that `journal:externalChange` once measured
+//! ([`wrote`]): the day editor saves through its document, not a command, so without it the
+//! calendar keeps the day's old counts. Electron's `writebackJournal` sends nothing for it.
 
 use std::sync::Arc;
 
@@ -92,6 +97,12 @@ fn emit<R: Runtime>(app: &AppHandle<R>, fact: Applied) {
             path,
             source: ChangeSource::Watcher | ChangeSource::OtherProcess,
         } => (note_id, path, Change::Removed),
+        Applied::Changed {
+            note_id,
+            path,
+            source: ChangeSource::App | ChangeSource::Sync,
+            ..
+        } => return wrote(app, &note_id, &path),
         _ => return,
     };
     let Some(open) = app.state::<Session>().current() else {
@@ -136,25 +147,52 @@ fn emit<R: Runtime>(app: &AppHandle<R>, fact: Applied) {
     }
 }
 
-/// The day's file measured into its index row before its event goes out; one the index leaves
-/// to a pass sends [`landed`]'s event later. Shared with the app's saves.
-pub fn measure<R: Runtime>(app: &AppHandle<R>, note_id: &str, date: &str) {
+/// The app wrote the file: a day's reads are refetched once its counts are measured, now or by
+/// the pass [`landed`] tells of. The app's commands send their own events too; a refetch more
+/// reads the same rows.
+fn wrote<R: Runtime>(app: &AppHandle<R>, note_id: &str, path: &str) {
+    let Some(open) = app.state::<Session>().current() else {
+        return;
+    };
+    let Some(date) = journal::day_of_file(&open.path, path) else {
+        return;
+    };
+    if measure(app, note_id, &date) {
+        broadcast(
+            app,
+            JournalExternalChangeEvent {
+                date,
+                kind: JournalExternalChange::Modified,
+            },
+        );
+    }
+}
+
+/// The day's file measured into its index row before its event goes out; `false` when the index
+/// left it to a pass, whose row sends [`landed`]'s event later. Shared with the app's saves.
+pub fn measure<R: Runtime>(app: &AppHandle<R>, note_id: &str, date: &str) -> bool {
     let Some(index) = app.try_state::<Arc<NoteIndex>>() else {
         tracing::warn!(
             scope = SCOPE,
             date,
             "no note index: the day's counts lag its change"
         );
-        return;
+        return true;
     };
     match index.measure(note_id) {
-        Ok(true) => {}
-        Ok(false) => tracing::debug!(scope = SCOPE, date, "measured by a later pass"),
-        Err(error) => tracing::warn!(
-            scope = SCOPE,
-            date,
-            "the day's counts lag its change: {error}"
-        ),
+        Ok(true) => true,
+        Ok(false) => {
+            tracing::debug!(scope = SCOPE, date, "measured by a later pass");
+            false
+        }
+        Err(error) => {
+            tracing::warn!(
+                scope = SCOPE,
+                date,
+                "the day's counts lag its change: {error}"
+            );
+            true
+        }
     }
 }
 

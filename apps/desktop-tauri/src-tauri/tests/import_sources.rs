@@ -1,7 +1,8 @@
 //! The import dialog's commands that are not a run, over IPC on an app with no vault open, in
-//! Electron's shapes: `import_preview` (`import:preview`) and the Apple Notes and OneNote panels'
-//! commands of a build that has neither importer. A preview reads only what the import picker
-//! returned and leaves the pick for the run it comes before.
+//! Electron's shapes: `import_preview` (`import:preview`), the Apple Notes panel's folder scan
+//! and password check, and the OneNote panel's commands of a build without OneNote. A preview or
+//! a scan reads only what the import picker returned and leaves the pick for the run it comes
+//! before.
 
 use std::fs;
 use std::sync::Arc;
@@ -10,7 +11,7 @@ use crate::support::invoke_on;
 use memry_desktop::import::Registry;
 use memry_desktop::import::runner::ImportRunner;
 use memry_desktop::import::source_paths::ImportGrants;
-use memry_tauri::commands::import_sources::{APPLE_NOTES_UNAVAILABLE, ONENOTE_NOT_CONFIGURED};
+use memry_tauri::commands::import_sources::ONENOTE_NOT_CONFIGURED;
 use serde_json::{Value, json};
 use tauri::test::{MockRuntime, mock_builder, mock_context, noop_assets};
 use tauri::{Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
@@ -27,8 +28,8 @@ fn app() -> App {
         .error_handling(tauri_specta::ErrorHandlingMode::Throw)
         .commands(collect_commands![
             memry_tauri::commands::import::import_preview::<MockRuntime>,
-            memry_tauri::commands::import_sources::import_apple_notes_folders,
-            memry_tauri::commands::import_sources::import_apple_notes_check_unlock,
+            memry_tauri::commands::import_sources::import_apple_notes_folders::<MockRuntime>,
+            memry_tauri::commands::import_sources::import_apple_notes_check_unlock::<MockRuntime>,
             memry_tauri::commands::import_sources::import_onenote_status,
             memry_tauri::commands::import_sources::import_onenote_connect,
             memry_tauri::commands::import_sources::import_onenote_disconnect,
@@ -143,18 +144,134 @@ fn onenote_answers_as_electron_without_a_client_id() {
     assert_eq!(disconnect, Value::Null);
 }
 
-#[test]
-fn apple_notes_refuses_its_folder_scan_and_password_check_as_unavailable() {
-    let app = app();
-    let source = json!({ "input": { "sourcePath": "/Users/me/group.com.apple.notes" } });
-    let unlock = json!({ "input": {
-        "sourcePath": "/Users/me/group.com.apple.notes",
-        "password": "hunter2",
-    } });
+/// A `group.com.apple.notes` folder holding a `NoteStore.sqlite` with the columns Electron's
+/// tests build (`apple-notes-importer.test.ts:71`): account 10 ("iCloud") with `Work` (two
+/// notes), `Work/Clients` (one), a smart folder and the trash (one note each), one unfiled note
+/// and, in `Work`, two locked notes whose key material no password opens.
+fn notes_library(dir: &std::path::Path) -> std::path::PathBuf {
+    let library = dir.join("group.com.apple.notes");
+    fs::create_dir(&library).unwrap();
+    let db = rusqlite::Connection::open(library.join("NoteStore.sqlite")).unwrap();
+    db.execute_batch(
+        "CREATE TABLE z_primarykey (Z_ENT INTEGER, Z_NAME TEXT);
+         CREATE TABLE ziccloudsyncingobject (
+           z_pk INTEGER PRIMARY KEY, z_ent INTEGER, zname TEXT, zidentifier TEXT, ztitle1 TEXT,
+           ztitle2 TEXT, zfolder INTEGER, zparent INTEGER, zfoldertype INTEGER, zowner INTEGER,
+           zispasswordprotected INTEGER, zcryptosalt BLOB, zcryptoiterationcount INTEGER,
+           zcryptowrappedkey BLOB);
+         CREATE TABLE zicnotedata (z_pk INTEGER PRIMARY KEY, znote INTEGER, zdata BLOB,
+           zcryptoinitializationvector BLOB, zcryptotag BLOB);
+         INSERT INTO z_primarykey VALUES (1, 'ICAccount'), (2, 'ICFolder'), (3, 'ICNote');
+         INSERT INTO ziccloudsyncingobject (z_pk, z_ent, zname, zidentifier)
+           VALUES (10, 1, 'iCloud', 'ACCT-UUID');
+         INSERT INTO ziccloudsyncingobject (z_pk, z_ent, ztitle2, zparent, zidentifier, zfoldertype, zowner)
+           VALUES (20, 2, 'Work', NULL, 'WORK-UUID', 0, 10),
+                  (21, 2, 'Clients', 20, 'CLIENTS-UUID', 0, 10),
+                  (22, 2, 'Smart', NULL, 'SMART-UUID', 3, 10),
+                  (23, 2, 'Recently Deleted', NULL, 'TRASH-UUID', 1, 10);
+         INSERT INTO ziccloudsyncingobject (z_pk, z_ent, ztitle1, zfolder, zispasswordprotected,
+           zcryptosalt, zcryptoiterationcount, zcryptowrappedkey)
+           VALUES (30, 3, 'One', 20, 0, NULL, NULL, NULL), (31, 3, 'Two', 20, 0, NULL, NULL, NULL),
+                  (32, 3, 'Deep', 21, 0, NULL, NULL, NULL), (33, 3, 'Saved', 22, 0, NULL, NULL, NULL),
+                  (34, 3, 'Gone', 23, 0, NULL, NULL, NULL), (35, 3, 'Loose', NULL, 0, NULL, NULL, NULL),
+                  (36, 3, 'Secret', 20, 1, x'00112233445566778899aabbccddeeff', 1000,
+                   x'000102030405060708090a0b0c0d0e0f1011121314151617'),
+                  (37, 3, 'Diary', 20, 1, x'00112233445566778899aabbccddeeff', 1000,
+                   x'000102030405060708090a0b0c0d0e0f1011121314151617');
+         INSERT INTO zicnotedata (znote, zdata, zcryptoinitializationvector, zcryptotag)
+           VALUES (30, x'00', NULL, NULL), (31, x'00', NULL, NULL), (32, x'00', NULL, NULL),
+                  (33, x'00', NULL, NULL), (34, x'00', NULL, NULL), (35, x'00', NULL, NULL),
+                  (36, x'deadbeef', x'000102030405060708090a0b0c0d0e0f', x'000102030405060708090a0b0c0d0e0f'),
+                  (37, x'deadbeef', x'000102030405060708090a0b0c0d0e0f', x'000102030405060708090a0b0c0d0e0f');",
+    )
+    .unwrap();
+    library
+}
 
-    let folders = app.call("import_apple_notes_folders", source).unwrap_err();
+impl App {
+    /// The library, picked as the import picker returns a folder.
+    fn picked_library(&self) -> String {
+        let library = notes_library(self.source.path());
+        self.grants.grant_run(std::slice::from_ref(&library));
+        library.to_string_lossy().into_owned()
+    }
+}
+
+#[test]
+fn apple_notes_scans_the_picked_librarys_folder_tree_as_electron_does() {
+    let app = app();
+    let path = app.picked_library();
+
+    let folders = app
+        .call(
+            "import_apple_notes_folders",
+            json!({ "input": { "sourcePath": path } }),
+        )
+        .expect("a picked library scans");
+
+    // `scanAppleNotesFolders` (`note-store.ts:265`): nesting, direct and total counts, no smart
+    // folder or trash, unfiled and locked notes counted apart.
+    assert_eq!(
+        folders,
+        json!({
+            "accounts": [{
+                "id": "ACCT-UUID",
+                "name": "iCloud",
+                "folders": [{
+                    "id": "WORK-UUID",
+                    "title": "Work",
+                    "noteCount": 4,
+                    "totalNoteCount": 5,
+                    "children": [{
+                        "id": "CLIENTS-UUID",
+                        "title": "Clients",
+                        "noteCount": 1,
+                        "totalNoteCount": 1,
+                        "children": [],
+                    }],
+                }],
+            }],
+            "unfiledNoteCount": 1,
+            "lockedNoteCount": 2,
+        })
+    );
+    app.grants
+        .admit_run(std::slice::from_ref(&path))
+        .expect("the run after the scan reads the pick");
+}
+
+#[test]
+fn apple_notes_counts_the_locked_notes_a_password_does_not_open() {
+    let app = app();
+    let path = app.picked_library();
+
     let checked = app
-        .call("import_apple_notes_check_unlock", unlock)
+        .call(
+            "import_apple_notes_check_unlock",
+            json!({ "input": { "sourcePath": path, "password": "hunter2" } }),
+        )
+        .expect("a picked library is checked");
+
+    assert_eq!(checked, json!({ "unlocked": 0, "total": 2 }));
+}
+
+#[test]
+fn apple_notes_refuses_a_library_the_picker_did_not_return_and_an_empty_path() {
+    let app = app();
+    let library = notes_library(app.source.path());
+    let path = library.to_string_lossy();
+
+    let folders = app
+        .call(
+            "import_apple_notes_folders",
+            json!({ "input": { "sourcePath": path } }),
+        )
+        .unwrap_err();
+    let checked = app
+        .call(
+            "import_apple_notes_check_unlock",
+            json!({ "input": { "sourcePath": path, "password": "hunter2" } }),
+        )
         .unwrap_err();
     let empty = app
         .call(
@@ -163,8 +280,30 @@ fn apple_notes_refuses_its_folder_scan_and_password_check_as_unavailable() {
         )
         .unwrap_err();
 
-    assert_eq!(folders["message"], APPLE_NOTES_UNAVAILABLE, "{folders}");
-    assert_eq!(folders["code"], "apple_notes_unavailable", "{folders}");
-    assert_eq!(checked["message"], APPLE_NOTES_UNAVAILABLE, "{checked}");
+    assert_eq!(folders["code"], "import_path_refused", "{folders}");
+    assert_eq!(checked["code"], "import_path_refused", "{checked}");
     assert_eq!(empty["code"], "invalid_input", "{empty}");
+}
+
+#[test]
+fn apple_notes_answers_electrons_sentence_for_a_folder_without_a_library() {
+    let app = app();
+    let empty = app.source.path().join("empty");
+    fs::create_dir(&empty).unwrap();
+    app.grants.grant_run(std::slice::from_ref(&empty));
+
+    let missing = app
+        .call(
+            "import_apple_notes_folders",
+            json!({ "input": { "sourcePath": empty.to_string_lossy() } }),
+        )
+        .unwrap_err();
+
+    // `openNoteStore` (`note-store.ts:134`).
+    let message = missing["message"].as_str().unwrap();
+    assert!(
+        message.starts_with("Apple Notes database not found at ")
+            && message.ends_with("Open the Notes app once to create it, or select the \u{201c}group.com.apple.notes\u{201d} folder."),
+        "{missing}"
+    );
 }

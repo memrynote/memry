@@ -17,13 +17,15 @@
 use std::path::Path;
 #[cfg(feature = "test-hooks")]
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use memry_core::api::journal::Journal;
 use memry_core::domain::body_tags;
 use memry_core::seams::secure_store::SecureStore;
 
 use super::error::{NotesError, SCOPE};
+use super::option_rename::{UnfinishedSink, Written};
+use super::properties::task_status::StatusQueue;
 use super::tag_template::Undos;
 use super::write_order::WriteOrder;
 use crate::session::OpenVault;
@@ -33,6 +35,10 @@ use crate::vault::trash::move_to_trash;
 
 /// Moves a file to the OS trash.
 pub type Trash = fn(&Path) -> Result<(), String>;
+
+/// Test hook: the error a note's option rename fails with ([`NotesService::fail_in_option_rename`]).
+#[cfg(feature = "test-hooks")]
+pub type NoteFailure = fn() -> NotesError;
 
 pub struct NotesService {
     pub(crate) tier: Arc<VaultTier>,
@@ -48,6 +54,15 @@ pub struct NotesService {
     pub(crate) renaming: Mutex<()>,
     /// Held while a field rename runs (`tags::schema::rename`): one at a time.
     pub(crate) field_renaming: Mutex<()>,
+    /// Held while the option renames run (`notes::option_rename`): one run at a time, with the
+    /// notes they wrote.
+    pub(crate) option_renaming: Mutex<Written>,
+    /// Told of an option rename cleared with notes still holding the old option
+    /// ([`Self::on_option_rename_unfinished`]).
+    pub(crate) option_rename_unfinished: OnceLock<UnfinishedSink>,
+    /// The notes task writes reached, until their files take the header status
+    /// ([`Self::register_task_status`]).
+    pub(crate) task_status: StatusQueue,
     /// Test hook: runs once inside the next journal save, after the day's new file is written
     /// aside and before it lands ([`Self::before_next_day_file_lands`]).
     pub(crate) day_file_lands: Mutex<Option<Box<dyn FnOnce() + Send>>>,
@@ -71,6 +86,10 @@ pub struct NotesService {
     /// its document has not read yet ([`Self::keep_in_field_rename`]).
     #[cfg(feature = "test-hooks")]
     pub(crate) field_rename_keeps: Mutex<Option<String>>,
+    /// Test hook: the option rename fails this note with the error on every try
+    /// ([`Self::fail_in_option_rename`]).
+    #[cfg(feature = "test-hooks")]
+    pub(crate) option_rename_fails: Mutex<Option<(String, NoteFailure)>>,
     /// Test hook: the next moved note's refs edit fails its feed (`AppEdit::fail_next_feed`).
     #[cfg(feature = "test-hooks")]
     pub(crate) fail_next_ref_feed: AtomicBool,
@@ -101,6 +120,9 @@ impl NotesService {
             undos: Undos::default(),
             renaming: Mutex::new(()),
             field_renaming: Mutex::new(()),
+            option_renaming: Mutex::default(),
+            option_rename_unfinished: OnceLock::new(),
+            task_status: StatusQueue::default(),
             day_file_lands: Mutex::new(None),
             #[cfg(feature = "test-hooks")]
             rename_lands: Mutex::new(None),
@@ -112,6 +134,8 @@ impl NotesService {
             fail_rename_body_cache: AtomicBool::new(false),
             #[cfg(feature = "test-hooks")]
             field_rename_keeps: Mutex::new(None),
+            #[cfg(feature = "test-hooks")]
+            option_rename_fails: Mutex::new(None),
             #[cfg(feature = "test-hooks")]
             fail_next_ref_feed: AtomicBool::new(false),
             #[cfg(feature = "test-hooks")]
@@ -209,6 +233,25 @@ impl NotesService {
             .field_rename_keeps
             .lock()
             .unwrap_or_else(PoisonError::into_inner) = note_id.map(str::to_owned);
+    }
+
+    /// The option renames tell `sink` of a job they cleared with notes still holding the old
+    /// option (`notes::option_rename`). Set once, by the shell; a second sink is ignored.
+    pub fn on_option_rename_unfinished(&self, sink: UnfinishedSink) {
+        if self.option_rename_unfinished.set(sink).is_err() {
+            tracing::warn!(scope = SCOPE, "an option rename sink was already set");
+        }
+    }
+
+    /// The option rename fails `note` (`None`: none) with `error()` on every try.
+    #[cfg(feature = "test-hooks")]
+    #[doc(hidden)]
+    pub fn fail_in_option_rename(&self, note: Option<(&str, NoteFailure)>) {
+        *self
+            .option_rename_fails
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) =
+            note.map(|(id, error)| (id.to_owned(), error));
     }
 
     /// The edit a note's or a day's save runs through.

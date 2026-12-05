@@ -32,6 +32,38 @@ pub fn set_icon(
     )
 }
 
+/// A body edit moves the note's `modifiedAt` to `now_ms` with no clock tick and no outbox row
+/// (chapter 06 §6.4, #2616; desktop `notes-crud.ts` `newModified`): the body travels as its CRDT
+/// updates, and the time rides the record's next push. `false` when nothing moved: no live note
+/// with a payload by that id, a row held corrupt, or a time already at or past `now_ms`.
+pub fn stamp_body_edit(
+    conn: &Connection,
+    note_id: &str,
+    now_ms: i64,
+) -> Result<bool, StorageError> {
+    let tx = nested_tx::begin(conn).map_err(failed)?;
+    let Some(row) = sync_items::load(&tx, ITEM_TYPE, note_id)? else {
+        return Ok(false);
+    };
+    let live = row.deleted_at.is_none() && row.corrupt_reason.is_none();
+    let Some(payload) = row.payload.filter(|_| live) else {
+        return Ok(false);
+    };
+    let held = StoredPayload::parse(&payload)
+        .map_err(refuse(ITEM_TYPE, note_id))?
+        .object()
+        .get("modifiedAt")
+        .and_then(Value::as_str)
+        .and_then(instants::to_epoch_ms);
+    if held.is_some_and(|held| held >= now_ms) {
+        return Ok(false);
+    }
+    let change = [("modifiedAt", Change::set(iso(now_ms)?))];
+    sync_items::apply_local_edit_in(&tx, ITEM_TYPE, note_id, &change, now_ms)?;
+    tx.commit().map_err(failed)?;
+    Ok(true)
+}
+
 /// Sets or clears a note's cover (N703), in desktop's `cover` field
 /// (chapter 13 §13.7.1.1).
 ///

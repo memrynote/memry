@@ -213,8 +213,7 @@
     "now": "vừa xong",
     "minutesShort": "{count} phút",
     "hoursShort": "{count} giờ",
-    "daysShort": "{count} ngày",
-    "daysAgoShort": "{count} ngày trước"
+    "daysShort": "{count} ngày"
   },
   "recurrence": {
     "everyNDays": "{count, plural, one {Mỗi ngày} other {Mỗi # ngày}}",
@@ -1180,7 +1179,8 @@
       "tabs": {
         "focusPane": "Chuyển sang ngăn khác",
         "moveTabToPane": "Chuyển tab sang ngăn",
-        "maximizePane": "Phóng to ngăn hiện tại"
+        "maximizePane": "Phóng to ngăn hiện tại",
+        "resetPaneSizes": "Đặt lại kích thước ngăn"
       },
       "inbox": {
         "nextItem": "Mục tiếp theo",

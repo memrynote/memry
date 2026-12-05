@@ -2,13 +2,15 @@
 //! `notes:*-property-definition*`, `notes:*-option*` and calendar visibility channels, each one
 //! call of `memry_desktop::notes::property_definitions`, and Settings' property usage
 //! (`notes:get-property-usage`, `notes:list-notes-with-property`) of
-//! `memry_desktop::notes::properties::usage`. No note file is written.
+//! `memry_desktop::notes::properties::usage`. No note file is written here: the notes holding a
+//! renamed option follow it on their own thread (`memry_desktop::notes::option_rename`, #3517).
 
 use std::sync::Arc;
 
 use memry_desktop::i18n::{self, Args};
 use memry_desktop::locale::LocaleService;
 use memry_desktop::notes::index::NoteIndex;
+use memry_desktop::notes::option_rename;
 use memry_desktop::notes::properties::usage::{
     PropertyNoteUsageView, PropertyUsageView, notes_with_property, property_usage,
 };
@@ -16,6 +18,7 @@ use memry_desktop::notes::property_definitions::{
     DefinitionInput, DefinitionsError, EnsuredType, OptionInput, PropertyDefinitionView,
     PropertyDefinitions, StatusCategoryKey,
 };
+use memry_desktop::notes::service::NotesService;
 use memry_desktop::seams::secure_store::DeviceIdentityStore;
 use memry_desktop::session::{OpenVault, Session};
 use tauri::{AppHandle, Manager, Wry};
@@ -153,10 +156,19 @@ pub async fn notes_rename_property_option(
     old_value: String,
     new_value: String,
 ) -> Result<(), CommandError> {
-    on_definitions(app, "notes_rename_property_option", move |d| {
+    let follow = app.clone();
+    let job = on_definitions(app, "notes_rename_property_option", move |d| {
         d.rename_option(&property_name, &old_value, &new_value)
     })
-    .await
+    .await?;
+    // Without the services the job stays queued, and the next open runs it.
+    let open = follow.state::<Session>().current();
+    let notes = follow.try_state::<Arc<NotesService>>();
+    let index = follow.try_state::<Arc<NoteIndex>>();
+    if let (Some(_), Some(open), Some(notes), Some(index)) = (job, open, notes, index) {
+        option_rename::spawn(open, notes.inner().clone(), index.inner().clone());
+    }
+    Ok(())
 }
 
 #[tauri::command]

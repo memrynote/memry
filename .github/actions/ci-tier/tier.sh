@@ -23,21 +23,14 @@ files=$(cat)
 emit() {
   { echo "full=$1"; echo "tauri=$2"; echo "swift=$3"; echo "electron=$4"; echo "intel=$5"; echo "macos=$6"
     echo "rust_windows=$7"; echo "rust_macos=$8"; echo "tauri_windows=$9"; echo "tauri_macos=${10}"; echo "rust_linux_arm64=${11}"
-    echo "rust_models=${12}"; echo "e2e_only=${13}"; echo "post_merge=${14}"; echo "e2e_models=${15}"; echo "e2e=${16}"; }
-  echo "tier: full=$1 tauri=$2 swift=$3 electron=$4 intel=$5 macos=$6 rust_windows=$7 rust_macos=$8 tauri_windows=$9 tauri_macos=${10} rust_linux_arm64=${11} rust_models=${12} e2e_only=${13} post_merge=${14} e2e_models=${15} e2e=${16}" >&2
+    echo "rust_models=${12}"; echo "e2e_only=${13}"; echo "post_merge=${14}"; echo "e2e_models=${15}"; }
+  echo "tier: full=$1 tauri=$2 swift=$3 electron=$4 intel=$5 macos=$6 rust_windows=$7 rust_macos=$8 tauri_windows=$9 tauri_macos=${10} rust_linux_arm64=${11} rust_models=${12} e2e_only=${13} post_merge=${14} e2e_models=${15}" >&2
 }
 
 # A tiered PR is any PR whose base is not main: one into feat/tauri-v2, or one stacked on another PR's
 # branch, which reaches feat/tauri-v2 through the merge queue like the rest.
 tiered=false
 if [ "$EVENT" = "pull_request" ] && [ "$BASE_REF" != "main" ]; then tiered=true; fi
-
-# Desktop Tauri CI's e2e specs (every `e2e` build variant, its shards and the model leg) run in the
-# merge queue, on pushes, the schedule, dispatch and PRs into main. A tiered PR runs them only with
-# `full-ci` (Kaan, 3 Dec): the queue is the gate, and the specs were most of a PR run's runner time.
-# The gate reads their skipped jobs as passed.
-e2e=true
-if [ "$tiered" = true ] && [[ ",$LABELS," != *",full-ci,"* ]]; then e2e=false; fi
 
 # Intel Macs run on main and on workflow_dispatch only. A tiered PR, the merge queue, and a push or
 # scheduled run of feat/tauri-v2 skip them (Nightly proptest runs the Intel leg).
@@ -69,21 +62,22 @@ if [ "$EVENT" = "pull_request" ] && [ "$(printf '%s\n' "$files" | grep -c .)" -g
 # 6-hourly schedule of feat/tauri-v2 (`post_merge=true`). So a push that passed the queue runs nothing
 # (`covered`, which also turns off the macOS-only jobs: macos=false). It runs every leg when the SHA did
 # not pass the queue (a bypass push) or the file list is unreadable, and when the range changes a
-# cache-key input: pushes save the caches PRs and the queue restore, and rust-cache, setup-node and
-# tesseract-sources save only under a new key. For a push the range starts at the last push run that
+# cache-key input: pushes save the caches PRs and the queue restore, and rust-cache and
+# tesseract-sources save only under a new key (`pnpm-lock.yaml` is still listed from when setup-node
+# cached the pnpm store). For a push the range starts at the last push run that
 # was not cancelled (post-merge.sh), so a superseded run's cache-key change counts too. The ml-worker's
 # build.rs is in the Tesseract sources key (tesseract-sources/action.yml). A scheduled run is `covered`
 # when a scheduled run already passed this SHA (post-merge.sh), and on any other ref: schedules fire
 # from the default branch, which is feat/tauri-v2 today.
 if [ "$EVENT" = "push" ] && [ "$REF" = "refs/heads/feat/tauri-v2" ] && [ "${QUEUE_TESTED:-false}" = true ] && [ "$LISTED" = true ] \
   && ! printf '%s\n' "$files" | grep -E '(^|/)Cargo\.(toml|lock)$|(^|/)rust-toolchain(\.toml)?$|(^|/)\.cargo/|^pnpm-lock\.yaml$|^scripts/fetch-(pdfium|tesseract-sources)\.mjs$|^crates/memry-ml-worker/build\.rs$|^\.github/(actions/|workflows/(rust-ci|desktop-tauri-ci)\.yml$)' >/dev/null; then
-  emit true true false "$electron" "$intel" false none none none none false false false covered false false; exit 0
+  emit true true false "$electron" "$intel" false none none none none false false false covered false; exit 0
 fi
 if [ "${POST_MERGE:-false}" = true ] && [ "$EVENT" = "schedule" ]; then
   if [ "$REF" != "refs/heads/feat/tauri-v2" ] || [ "${SCHEDULE_TESTED:-false}" = true ]; then
-    emit true true false "$electron" "$intel" false none none none none false false false covered false false; exit 0
+    emit true true false "$electron" "$intel" false none none none none false false false covered false; exit 0
   fi
-  emit true true true "$electron" "$intel" "$macos" tests tests tests tests false true false true true true; exit 0
+  emit true true true "$electron" "$intel" "$macos" tests tests tests tests false true false true true; exit 0
 fi
 
 # ML models and smoke legs (`part: "models"` on ubuntu-22.04 and windows-2022). In the merge queue
@@ -104,33 +98,45 @@ fi
 # built with `embed` and `transcribe`. It runs for a diff that can change search, embeddings or voice:
 # the ML crates and the Cargo inputs of $ml_pattern, the app's search, embedding and voice code (voice
 # memo capture and its inbox transcription job included), the
-# model specs and their harness (page.goto, the record page and the Vite config that builds it), and
-# the CI that builds the leg. Off whenever $e2e is (a tiered PR without `full-ci`) and in the merge
-# queue for any other diff; the 6-hourly schedule and every other full run keep it on.
-e2e_models_pattern='^(crates/(memry-ml-worker|memry-ml|memry-media)/|crates/memry-core/src/semantic|crates/memry-desktop/src/(embedding|search|services/(voice|inbox_jobs)/|services/inbox_items/voice\.rs$)|crates/(Cargo\.(toml|lock)|rust-toolchain\.toml)$|crates/\.cargo/|apps/desktop-tauri/src-tauri/src/(ml_worker\.rs|commands/(search|voice|voice/memo|inbox_capture_voice|notes_similarity)\.rs)$|apps/desktop-tauri/src/renderer/src/(components/(search|note/similar-notes)/|hooks/use-(voice-capture|note-similarity)\.ts$|services/similarity-service\.ts$)|apps/desktop-tauri/e2e/(models\.lock$|specs/(notes/semantic-search|voice-capture)\.e2e\.ts$|harness/(embedding-model|pw-compat/page)\.ts$|fixtures/record\.)|apps/desktop-tauri/vite\.config\.ts$|\.github/(actions/(ci-tier|ort-static)/|workflows/desktop-tauri-ci\.yml$))'
-e2e_models=$e2e
-if [ "$EVENT" = "merge_group" ] && [ "$LISTED" = true ]; then
+# model specs and their harness (page.goto, the app launch and readiness helpers, the shared wdio
+# config, the record page and the Vite config that builds it), and the CI that builds the leg,
+# including every local action its job runs. Off on a fast-tier PR and in the merge queue for any other diff, and
+# on a fast-tier PR whose diff is not e2e-only (below); the 6-hourly schedule and every other full run keep
+# it on.
+e2e_models_pattern='^(crates/(memry-ml-worker|memry-ml|memry-media)/|crates/memry-core/src/semantic|crates/memry-desktop/src/(embedding|search|services/(voice|inbox_jobs)/|services/inbox_items/voice\.rs$)|crates/(Cargo\.(toml|lock)|rust-toolchain\.toml)$|crates/\.cargo/|apps/desktop-tauri/src-tauri/src/(ml_worker\.rs|commands/(search|voice|voice/memo|inbox_capture_voice|notes_similarity)\.rs)$|apps/desktop-tauri/src/renderer/src/(components/(search|note/similar-notes)/|hooks/use-(voice-capture|note-similarity)\.ts$|services/similarity-service\.ts$)|apps/desktop-tauri/e2e/(models\.lock$|wdio\.shared\.ts$|specs/(notes/semantic-search|voice-capture)\.e2e\.ts$|harness/(embedding-model|pw-compat/page|app[^/]*)\.ts$|fixtures/record\.)|apps/desktop-tauri/vite\.config\.ts$|\.github/(actions/(apt-install|ci-tier|free-disk|libsodium-dist|ort-static|sccache|setup-pnpm)/|workflows/desktop-tauri-ci\.yml$))'
+e2e_models=true
+if { [ "$EVENT" = "merge_group" ] || [ "$tiered" = true ]; } && [ "$LISTED" = true ] && [[ ",$LABELS," != *",full-ci,"* ]]; then
   e2e_models=false
   if printf '%s\n' "$files" | grep -E "$e2e_models_pattern" >/dev/null; then
     e2e_models=true
   fi
 fi
 
-# E2E-only change: every changed file lives under apps/desktop-tauri/e2e/ (specs, harness, config).
-# Neither Rust nor renderer code changed, so Desktop Tauri CI skips the debug and renderer jobs.
+# E2E-only change: every changed file lives under apps/desktop-tauri/e2e/ (specs, harness, config)
+# or apps/desktop/tests/e2e/ (the Electron specs the parity ledger reads). Neither Rust nor renderer
+# code changed, so Desktop Tauri CI skips the debug and renderer jobs. A fast-tier PR runs its Linux
+# and Windows e2e legs only for such a diff (tauri-builds.jq), so a new spec runs on its PR before the
+# merge queue; a spec mixed with app code needs `full-ci` for that.
 # Off on pushes, schedules, dispatch, main PRs, `full-ci` and unreadable file lists.
 e2e_only=false
 if [ "$LISTED" = true ] && { [ "$EVENT" = "merge_group" ] || { [ "$tiered" = true ] && [[ ",$LABELS," != *",full-ci,"* ]]; }; }; then
   non_empty=$(printf '%s\n' "$files" | grep -c . || true)
-  outside_e2e=$(printf '%s\n' "$files" | grep -E . | grep -Ev '^apps/desktop-tauri/e2e/' | grep -c . || true)
+  outside_e2e=$(printf '%s\n' "$files" | grep -E . | grep -Ev '^apps/(desktop-tauri/e2e|desktop/tests/e2e)/' | grep -c . || true)
   if [ "$non_empty" -gt 0 ] && [ "$outside_e2e" -eq 0 ]; then
     e2e_only=true
   fi
 fi
 
+# A fast-tier PR runs no Linux e2e leg (the model leg included) unless its diff is e2e-only: the
+# merge queue runs it on every group, and the PR run repeated it while runners queued for hours
+# (#3517, Kaan 4 Dec).
+if [ "$tiered" = true ] && [ "$LISTED" = true ] && [[ ",$LABELS," != *",full-ci,"* ]] && [ "$e2e_only" != true ]; then
+  e2e_models=false
+fi
+
 # Untiered runs, `full-ci` and an unreadable file list run every leg.
 if [ "$tiered" != true ] || [[ ",$LABELS," == *",full-ci,"* ]] || [ "$LISTED" != true ]; then
-  emit true true true "$electron" "$intel" "$macos" tests tests tests tests true "$rust_models" "$e2e_only" false "$e2e_models" "$e2e"; exit 0
+  emit true true true "$electron" "$intel" "$macos" tests tests tests tests true "$rust_models" "$e2e_only" false "$e2e_models"; exit 0
 fi
 
 # A fast-tier PR adds the Linux arm64 worker leg when it changes the worker or the crates it links
@@ -176,4 +182,4 @@ else
   legs="tests tests tests tests"
 fi
 read -r rust_windows rust_macos tauri_windows tauri_macos <<< "$legs"
-emit false "$tauri" "$swift" "$electron" "$intel" "$macos" "$rust_windows" "$rust_macos" "$tauri_windows" "$tauri_macos" "$linux_arm64" false "$e2e_only" false "$e2e_models" "$e2e"
+emit false "$tauri" "$swift" "$electron" "$intel" "$macos" "$rust_windows" "$rust_macos" "$tauri_windows" "$tauri_macos" "$linux_arm64" false "$e2e_only" false "$e2e_models"

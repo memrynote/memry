@@ -213,8 +213,7 @@
     "now": "сейчас",
     "minutesShort": "{count} мин",
     "hoursShort": "{count} ч",
-    "daysShort": "{count} д",
-    "daysAgoShort": "{count} дн. назад"
+    "daysShort": "{count} д"
   },
   "recurrence": {
     "everyNDays": "{count, plural, =1 {Каждый день} one {Каждый # день} few {Каждые # дня} many {Каждые # дней} other {Каждые # дня}}",
@@ -1180,7 +1179,8 @@
       "tabs": {
         "focusPane": "Перейти к другой области",
         "moveTabToPane": "Переместить вкладку в другую область",
-        "maximizePane": "Развернуть текущую область"
+        "maximizePane": "Развернуть текущую область",
+        "resetPaneSizes": "Сбросить размеры панелей"
       },
       "inbox": {
         "nextItem": "Следующий элемент",

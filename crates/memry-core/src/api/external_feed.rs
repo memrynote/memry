@@ -11,6 +11,7 @@ use rusqlite::Connection;
 
 use crate::api::auth::LocalDevice;
 use crate::api::errors::{AuthError, StorageError};
+use crate::api::task_store::StatusFollow;
 use crate::api::tasks_write;
 use crate::crdt::body_writes;
 use crate::crdt::errors::CrdtError;
@@ -18,6 +19,7 @@ use crate::domain::calendar::LocalDateTime;
 use crate::domain::external_feed::{self, AppRead, FeedInput, FeedOutcome, FirstBody};
 use crate::domain::note_files::LogMark;
 use crate::domain::note_tasks::{self, EditedCheckbox};
+use crate::domain::notes::link_rewrite::{self, LinkNames};
 use crate::domain::task_records;
 use crate::domain::tasks::{self, Completing};
 use crate::markdown::convert::api::Converter;
@@ -28,6 +30,8 @@ use crate::storage::repositories::instants;
 pub struct ExternalFeed {
     db: Db,
     device_id: String,
+    /// Where a followed checkbox's header status goes ([`crate::api::vault::Vault::follow_task_status`]).
+    follow: StatusFollow,
 }
 
 impl ExternalFeed {
@@ -35,19 +39,25 @@ impl ExternalFeed {
     /// authored by this device, so it needs the device identity, as
     /// [`crate::api::notes_write::NotesWriter`] does, and fails the same way
     /// rather than write under a borrowed one.
-    pub(crate) fn over(db: Db, store: &Arc<dyn SecureStore>) -> Result<Self, AuthError> {
+    pub(crate) fn over(
+        db: Db,
+        store: &Arc<dyn SecureStore>,
+        follow: StatusFollow,
+    ) -> Result<Self, AuthError> {
         Ok(Self::for_device(
             db,
             &LocalDevice::from_store(store.as_ref())?,
+            follow,
         ))
     }
 
     /// Built by [`crate::api::vault::Vault`]'s `_for` accessors, for a process that holds only
     /// the public half of the device key.
-    pub(crate) fn for_device(db: Db, device: &LocalDevice) -> Self {
+    pub(crate) fn for_device(db: Db, device: &LocalDevice, follow: StatusFollow) -> Self {
         Self {
             db,
             device_id: device.device_id().to_owned(),
+            follow,
         }
     }
 
@@ -110,6 +120,30 @@ impl ExternalFeed {
             .map_err(CrdtError::from)?
     }
 
+    /// Re-points the links to `note_id`, named `from` and now `to`, in the document of
+    /// `source_id` alone, for a source whose document is ahead of its file. See
+    /// [`link_rewrite::rewrite_in_document`]. The editor host's windows hear it as a system write.
+    pub fn rewrite_links(
+        &self,
+        source_id: &str,
+        note_id: &str,
+        names: (&LinkNames, &LinkNames),
+    ) -> Result<bool, CrdtError> {
+        let device_id = self.device_id.clone();
+        self.db
+            .call_blocking(move |conn| {
+                Ok(link_rewrite::rewrite_in_document(
+                    conn,
+                    source_id,
+                    note_id,
+                    names,
+                    &device_id,
+                    now_ms(),
+                ))
+            })
+            .map_err(CrdtError::from)?
+    }
+
     /// Gives the note the file's text when its body is empty, and leaves a body
     /// it has alone ([`FeedOutcome::BodyPresent`]).
     pub fn seed_body_if_empty(
@@ -142,7 +176,8 @@ impl ExternalFeed {
     /// the edited file's mtime. A task's completion goes through `tasks:complete`'s rules
     /// (Electron's domain `completeTask`): its subtasks stay as they are and a repeating one
     /// rolls. Returns the tasks that changed. A task whose write fails is logged and the rest
-    /// go on: the file keeps saying what the user meant, and the row stays as it was.
+    /// go on: the file keeps saying what the user meant, and the row stays as it was. The notes
+    /// whose header status a completion refreshed go to the vault's follower.
     pub fn follow_task_checkboxes(
         &self,
         note_id: &str,
@@ -153,6 +188,7 @@ impl ExternalFeed {
         let note_id = note_id.to_owned();
         let before = before.to_vec();
         let device_id = self.device_id.clone();
+        let status = &self.follow;
         self.db
             .call_blocking(move |conn| {
                 let after = match note_tasks::read_checkbox_states(conn, &note_id) {
@@ -162,7 +198,7 @@ impl ExternalFeed {
                 };
                 let mut followed = Vec::new();
                 for edit in note_tasks::edited_checkboxes(&before, &after) {
-                    match follow(conn, &edit, file_modified_ms, local_now, &device_id) {
+                    match follow(conn, &edit, file_modified_ms, local_now, &device_id, status) {
                         Ok(true) => followed.push(edit.task_id),
                         Ok(false) => {}
                         Err(error) => eprintln!(
@@ -208,6 +244,7 @@ fn follow(
     file_modified_ms: i64,
     local_now: LocalDateTime,
     device_id: &str,
+    status: &StatusFollow,
 ) -> Result<bool, StorageError> {
     let Some(task) = task_records::get(conn, &edit.task_id)? else {
         return Ok(false);
@@ -230,7 +267,8 @@ fn follow(
     } else {
         tasks::uncomplete(conn, &edit.task_id, device_id, now)?
     };
-    tasks_write::after(conn, &write, &before, device_id, now);
+    let (_, notes) = tasks_write::after(conn, &write, &before, device_id, now);
+    status.reached(notes);
     Ok(true)
 }
 

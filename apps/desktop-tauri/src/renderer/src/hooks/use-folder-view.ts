@@ -224,8 +224,8 @@ interface UseFolderViewResult {
   updateView: (view: Partial<ViewConfig>) => Promise<void>
   /** Set a specific view as default by index */
   setViewAsDefault: (index: number) => Promise<void>
-  /** Add a new view */
-  addView: (view: ViewConfig) => Promise<void>
+  /** Add a new view, make it active and resolve to its index in the saved list */
+  addView: (view: ViewConfig) => Promise<number>
   /** Delete a view by name */
   deleteView: (viewName: string) => Promise<void>
   /** Rename a view in place by index */
@@ -589,14 +589,13 @@ export function useFolderView({
         // Invalidate to refetch views
         await queryClient.invalidateQueries({ queryKey: folderViewKeys.views(scope) })
 
-        // Find and set the new view as active
+        // The new view is not always appended: on a folder with no `.folder.md` it replaces the
+        // implicit Default, so its index is read back from the saved list.
         const newData = queryClient.getQueryData<ViewsQueryData>(folderViewKeys.views(scope))
-        if (newData) {
-          const newIndex = newData.views.findIndex((v) => v.name === view.name)
-          if (newIndex >= 0) {
-            setActiveViewIndex(newIndex)
-          }
-        }
+        const newIndex = newData?.views.findIndex((v) => v.name === view.name) ?? -1
+        if (newIndex < 0) throw new Error(`View "${view.name}" is missing after save`)
+        setActiveViewIndex(newIndex)
+        return newIndex
       } catch (err) {
         log.error('addView failed:', err)
         throw err

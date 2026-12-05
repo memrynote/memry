@@ -10,7 +10,7 @@
 //! sealed-pending in the same transaction ([`set_sealed_pending`]). That mark,
 //! never a value's shape, tells a plain value from a sealed one.
 
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::Value;
 
 use crate::api::errors::StorageError;
@@ -25,6 +25,8 @@ use crate::storage::repositories::projectors::agent::{is_sealed_pending, set_sea
 use crate::storage::repositories::projectors::{self, ItemContext};
 use crate::storage::repositories::schema::Object;
 use crate::storage::repositories::sync_items::{self, InboundRecord};
+use crate::sync::hardening::manifest_watermark::META_MANIFEST_WATERMARK;
+use crate::sync::store::{self, RECORD_CURSOR_SCOPE};
 
 /// Why an agent read or write failed.
 #[derive(Debug, thiserror::Error)]
@@ -139,7 +141,8 @@ pub(crate) fn refuses(item_type: &str, remote: &Object, not_null: &[&str]) -> bo
 /// and refuses a key whose verifier differs from the stored one. The first key
 /// installed binds the vault, so a later different key cannot split the store
 /// across two keys. Electron's import copies Electron's verifier into `meta`
-/// before any key is installed (Step 36, #3553).
+/// before any key is installed (Step 36, #3553). The desktop shell moves a
+/// vault to another key with [`rebind_verifier`] before it installs that key.
 pub(crate) fn check_verifier(conn: &Connection, candidate: &str) -> Result<(), StorageError> {
     let stored = conn
         .execute(
@@ -163,6 +166,61 @@ pub(crate) fn check_verifier(conn: &Connection, candidate: &str) -> Result<(), S
         });
     }
     Ok(())
+}
+
+/// A verifier is stored and it is not `candidate`: [`check_verifier`] refuses
+/// the key `candidate` was computed from.
+pub fn verifier_differs(conn: &Connection, candidate: &str) -> Result<bool, StorageError> {
+    let stored: Option<String> = conn
+        .query_row(
+            "SELECT value FROM meta WHERE key = 'vault.crypto.verifier.v1'",
+            [],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(failed)?;
+    Ok(stored.is_some_and(|stored| {
+        !crate::crypto::sodium::memcmp(stored.as_bytes(), candidate.as_bytes())
+    }))
+}
+
+/// Binds the vault to the key `candidate` was computed from, in one
+/// transaction: Electron's `bindLocalVaultToMasterKey`
+/// (`crypto/vault-key-state.ts:35-57`). The agent records sealed under the old
+/// key go, local rows and queued pushes alike, since no key this device holds
+/// opens them (`resetLegacyUnboundAgentData`, `:181-186`). The record cursor,
+/// the quarantine and the manifest watermark go too
+/// (`purgeKeyScopedSyncState`, `:72-76`), so the next pull reads the whole
+/// feed and stores the server's copies of those records sealed under the new
+/// key. Every other record and queued push stays.
+pub fn rebind_verifier(
+    conn: &Connection,
+    candidate: &str,
+    now_ms: i64,
+) -> Result<(), StorageError> {
+    let transaction = nested_tx::begin(conn).map_err(failed)?;
+    transaction
+        .execute_batch(
+            "DELETE FROM outbox WHERE item_type IN ('agent_conversation', 'agent_message');
+             DELETE FROM sync_items WHERE item_type IN ('agent_conversation', 'agent_message');
+             DELETE FROM agent_sealed_pending;
+             DELETE FROM agent_messages;
+             DELETE FROM agent_conversations;
+             DELETE FROM sync_quarantine;",
+        )
+        .map_err(failed)?;
+    transaction
+        .execute("DELETE FROM meta WHERE key = ?1", [META_MANIFEST_WATERMARK])
+        .map_err(failed)?;
+    store::write_cursor(&transaction, RECORD_CURSOR_SCOPE, None, now_ms)?;
+    transaction
+        .execute(
+            "INSERT INTO meta (key, value) VALUES ('vault.crypto.verifier.v1', ?1)
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            [candidate],
+        )
+        .map_err(failed)?;
+    transaction.commit().map_err(failed)
 }
 
 /// What installing a vault key did to the stored agent records.

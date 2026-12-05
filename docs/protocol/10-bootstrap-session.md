@@ -140,10 +140,11 @@ platform-free engine never calls it.
 
 A 10 000-item vault, steady state:
 
-- the refs pass runs `GET /sync/changes`. At the platform-free engine's
-  `PULL_PAGE_LIMIT = 100` (`packages/sync-client/src/pull/engine.ts:60`) that is
+- the refs pass runs `GET /sync/changes`. At 100 items a page that is
   100 calls at 60/min ≈ **1.7 minutes for refs alone**. At the server's permitted
-  `limit ≤ 500` (chapter 05 §5.10) it is **20 calls**, well under a minute.
+  `limit ≤ 500` (chapter 05 §5.10), which the Rust core requests
+  (`PULL_PAGE_LIMIT = 500`, `crates/memry-core/src/sync/pull.rs:73`), it is
+  **20 calls**, well under a minute.
 - metadata pull is 100 ids per call at 120/min, under a minute.
 - a full body sweep of 10 000 notes is roughly **17 minutes unelevated** against
   **3.3 minutes elevated**.
@@ -167,7 +168,7 @@ configured", not a client bug.
 
 ## 10.7 Elevation multipliers
 
-**Normative** (`apps/sync-server/src/services/bootstrap-session.ts:248-256`).
+**Normative** (`apps/sync-server/src/services/bootstrap-session.ts:248-256`; `crdt_manifest` `:255`).
 **A bucket not in this map is never elevated**, and the limiter clamps with
 `Math.max(multiplier, 1)` and treats a non-finite value as no elevation, so
 **elevation can only ever widen** (`apps/sync-server/src/middleware/rate-limit.ts:91-92`).
@@ -179,6 +180,7 @@ configured", not a client bug.
 | `sync_manifest`   | 30/min (`apps/sync-server/src/routes/sync.ts:351-352`)  | ×3 = 90/min   | user   |
 | `crdt_pull`       | 600/min (`apps/sync-server/src/routes/sync.ts:784-785`) | ×5 = 3000/min | device |
 | `crdt_batch_pull` | 30/min (`apps/sync-server/src/routes/sync.ts:795-796`)  | ×5 = 150/min  | device |
+| `crdt_manifest`   | 30/min (`apps/sync-server/src/routes/sync.ts:805-808`)  | ×3 = 90/min   | device |
 | `blob_download`   | 600/min (`apps/sync-server/src/routes/blob.ts:98-99`)   | ×5 = 3000/min | device |
 
 **`sync_push` is not elevated** (`apps/sync-server/src/routes/sync.ts:320-328`,

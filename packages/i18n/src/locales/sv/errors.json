@@ -324,7 +324,9 @@
     "definitionsFileUnreadable": "Det går inte att spara egenskapsändringar eftersom .memry/properties.md inte kan läsas. Åtgärda eller ta bort filen och försök igen.",
     "definitionsFileWriteFailed": "Det går inte att spara egenskapsändringar eftersom .memry/properties.md inte kan skrivas.",
     "noteChanged": "Den här anteckningen ändrades medan dess egenskaper sparades. Försök igen.",
-    "noteNotPulled": "Texten i den här anteckningen är inte färdigsynkroniserad, så dess egenskaper kan inte ändras än."
+    "noteNotPulled": "Texten i den här anteckningen är inte färdigsynkroniserad, så dess egenskaper kan inte ändras än.",
+    "optionExists": "”{value}” är redan ett alternativ för den här egenskapen. Välj ett annat namn.",
+    "optionRenameUnfinished": "Namnbytet från ”{from}” till ”{to}” i {property} ändrade inte {count, plural, one {# anteckning} other {# anteckningar}}. De innehåller fortfarande ”{from}”: ange dem manuellt."
   },
   "reminder": {
     "notFound": "Påminnelsen hittades inte",

@@ -46,14 +46,27 @@ vi.mock('@/components/ui/dropdown-menu', () => ({
     }),
   DropdownMenuContent: ({ children }: { children: React.ReactNode }) =>
     dropdownOpen ? <div role="menu">{children}</div> : null,
+  // Like Radix: a click runs onClick, then onSelect, then closes the menu
+  // through onOpenChange(false) unless onSelect prevented it.
   DropdownMenuItem: ({
     onClick,
+    onSelect,
     children
   }: {
     onClick?: () => void
+    onSelect?: (event: Event) => void
     children: React.ReactNode
   }) => (
-    <button type="button" role="menuitem" onClick={onClick}>
+    <button
+      type="button"
+      role="menuitem"
+      onClick={() => {
+        onClick?.()
+        const event = new Event('menu.itemSelect', { cancelable: true })
+        onSelect?.(event)
+        if (!event.defaultPrevented) setDropdownOpen?.(false)
+      }}
+    >
       {children}
     </button>
   ),
@@ -123,6 +136,39 @@ describe('SnoozePicker', () => {
     await user.click(screen.getAllByRole('menuitem')[1])
     expect(onSnooze).toHaveBeenCalledWith(new Date(2026, 4, 11, 9, 0, 0, 0).toISOString())
     expect(onOpenChange).toHaveBeenCalledWith(false)
+  })
+
+  it('reports open while the custom dialog shows and closed once it closes', async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    const onOpenChange = vi.fn()
+
+    renderWithProviders(
+      <SnoozePicker
+        onSnooze={vi.fn()}
+        trigger={<button>Bulk trigger</button>}
+        open
+        onOpenChange={onOpenChange}
+      />
+    )
+
+    await user.click(
+      screen.getByRole('menuitem', {
+        name: /phaseF.componentsSnoozeSnoozePicker.pickDateTime/
+      })
+    )
+
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    expect(onOpenChange).toHaveBeenLastCalledWith(true)
+    // The parent still holds open=true, yet the menu stays closed behind the dialog.
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Select May 11' }))
+    await user.click(
+      screen.getByRole('button', { name: 'phaseF.componentsSnoozeSnoozePicker.snooze3' })
+    )
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(onOpenChange).toHaveBeenLastCalledWith(false)
   })
 
   it('opens the custom dialog, blocks past times, then accepts a future time', async () => {

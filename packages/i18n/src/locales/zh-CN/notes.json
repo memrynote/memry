@@ -1227,7 +1227,8 @@
       "cancel": "取消",
       "namePlaceholder": "days_until_due",
       "expressionPlaceholder": "dateDiff(due_date, today(), \"days\")",
-      "usingNoteTitle": "使用笔记：“{title}”"
+      "usingNoteTitle": "使用笔记：“{title}”",
+      "functionHelp": "公式函数"
     },
     "componentsFolderViewGroupBySelector": {
       "clearGrouping": "清除分组",

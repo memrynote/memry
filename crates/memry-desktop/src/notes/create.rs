@@ -259,10 +259,11 @@ impl NotesService {
         }
         before_file();
         let echo = self.tier.echo();
-        echo.will_write(&rel, &hash);
-        if let Err(error) = write_new_note(root, &rel, &frontmatter, &note.content) {
-            // Not this call's file: what stands there now is someone else's, its bytes too.
-            echo.cancel_write(&rel);
+        let written = echo.writing(&rel, &hash, || {
+            write_new_note(root, &rel, &frontmatter, &note.content)
+        });
+        // Not this call's file: what stands there now is someone else's, its bytes too.
+        if let Err(error) = written {
             undo_record(&writer, &id);
             remove_row(&mut lane, &id);
             self.tier.look_again(session, &rel);

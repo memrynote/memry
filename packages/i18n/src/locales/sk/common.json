@@ -213,8 +213,7 @@
     "now": "teraz",
     "minutesShort": "{count} min",
     "hoursShort": "{count} h",
-    "daysShort": "{count} d",
-    "daysAgoShort": "pred {count} d"
+    "daysShort": "{count} d"
   },
   "recurrence": {
     "everyNDays": "{count, plural, one {Každý deň} few {Každé # dni} other {Každých # dní}}",
@@ -1180,7 +1179,8 @@
       "tabs": {
         "focusPane": "Prejsť na inú tablu",
         "moveTabToPane": "Presunúť kartu do tably",
-        "maximizePane": "Maximalizovať aktuálnu tablu"
+        "maximizePane": "Maximalizovať aktuálnu tablu",
+        "resetPaneSizes": "Obnoviť veľkosti panelov"
       },
       "inbox": {
         "nextItem": "Ďalšia položka",

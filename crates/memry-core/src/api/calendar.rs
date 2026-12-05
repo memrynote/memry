@@ -19,6 +19,7 @@ use crate::api::calendar_records::{
 use crate::api::errors::{AuthError, StorageError};
 use crate::domain::calendar_items::event_search::{self, EventSearchHit};
 use crate::domain::calendar_items::projection::{self, ProjectionItem, RangeInput};
+use crate::domain::calendar_items::providers;
 use crate::domain::calendar_items::reads;
 use crate::domain::calendar_items::selection::{self, SelectionRefusal};
 use crate::domain::calendar_items::write::{self, EventPatch, NewEvent, PromoteRefusal};
@@ -117,6 +118,18 @@ impl VaultCalendar {
         self.db.read_blocking(move |conn| {
             event_search::search(conn, &query, limit, &now, include_external)
         })
+    }
+
+    /// `LIST_EVENTS`: every event by start, archived ones only when asked ([`reads::events`]).
+    pub fn events(&self, include_archived: bool) -> Result<Vec<reads::ListedEvent>, StorageError> {
+        self.db
+            .read_blocking(move |conn| reads::events(conn, include_archived))
+    }
+
+    /// `readDefaultWriteTarget`: the provider and remote calendar tasks, reminders, snoozes and
+    /// untargeted events go to ([`providers::default_target`]).
+    pub fn default_target(&self) -> Result<Option<(String, String)>, StorageError> {
+        self.db.read_blocking(providers::default_target)
     }
 
     /// `UPDATE_EVENT`, with the fields whose clocks ticked (desktop's `itemCount`).

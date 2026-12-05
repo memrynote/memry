@@ -2625,7 +2625,8 @@
         "group": "Käyttöoikeudet",
         "hint": "Koskee kaikkia agenttikeskusteluja",
         "access": "Käyttöoikeus",
-        "changes": "Muutokset"
+        "changes": "Muutokset",
+        "saveFailed": "Muutosta ei tallennettu. Näytetty asetus on voimassa oleva."
       },
       "runtimes": {
         "group": "Agenttien suoritusympäristöt",

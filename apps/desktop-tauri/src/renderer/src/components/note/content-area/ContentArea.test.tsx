@@ -6,6 +6,7 @@ import { commands } from '../../../../../generated/bindings'
 import * as Y from 'yjs'
 import { getDefaultReactSlashMenuItems } from '@blocknote/react'
 import {
+  parseCriticMarkup,
   readCriticMarkupMarksFromYDoc,
   serializeCriticMarkup,
   writeCriticMarkupMarksToYDoc,
@@ -14,7 +15,7 @@ import {
 import { WIKI_LINK_EDIT_PLUGIN_KEY } from './wiki-link-edit-plugin'
 import type * as AttachmentPickerDialogModule from './attachment-picker-dialog'
 import type * as BlockSideMenuModule from './block-side-menu'
-import type { ReviewMarksDocWriter } from './types'
+import type { ReviewDocBinding } from './types'
 
 type NoteEventHandler = (event: { id: string }) => void
 const noteEvents = vi.hoisted(() => new Set<NoteEventHandler>())
@@ -31,6 +32,7 @@ const contentAreaMocks = vi.hoisted(() => ({
     | ((option: 'url' | 'mention' | 'embed' | 'bookmark', url: string) => void),
   handleChange: vi.fn(),
   flushPendingMarkdown: vi.fn(async (_deliver?: (markdown: string) => void) => {}),
+  readMarkdown: vi.fn(async () => ''),
   retryAI: vi.fn(),
   openSidebarItem: vi.fn(),
   analyzeTaskIntents: vi.fn(),
@@ -329,7 +331,7 @@ vi.mock('@/services/tasks-service', () => ({
   tasksService: contentAreaMocks.tasksService,
   // The task prefetch provider re-reads the note's project links whenever a
   // project changes, so the editor mounts a subscription here.
-  onProjectUpdated: () => vi.fn(),
+  onProjectChange: () => vi.fn(),
   // And it follows task parents, which set how deep a listed task shows.
   onTaskCreated: () => vi.fn(),
   onTaskUpdated: () => vi.fn(),
@@ -404,7 +406,8 @@ vi.mock('./hooks', () => ({
   useBlockNoteSetup: vi.fn(() => ({ aiReady: true })),
   useEditorSync: vi.fn(() => ({
     handleChange: contentAreaMocks.handleChange,
-    flushPendingMarkdown: contentAreaMocks.flushPendingMarkdown
+    flushPendingMarkdown: contentAreaMocks.flushPendingMarkdown,
+    readMarkdown: contentAreaMocks.readMarkdown
   })),
   useWikiLinkSuggestions: vi.fn(() => ({
     getWikiLinkItems: vi.fn(async () => [{ title: 'Wiki' }]),
@@ -1243,7 +1246,7 @@ describe('ContentArea', () => {
     // own (`useCriticMarkupReview.replaceMarksFromYjs`), so the echo of this
     // editor's write renders nothing.
     const replaceMarksFromYjs = vi.fn()
-    let writeMarks: ReviewMarksDocWriter | null = null
+    let binding: ReviewDocBinding | null = null
     render(
       <ContentArea
         noteId="note-1"
@@ -1252,17 +1255,20 @@ describe('ContentArea', () => {
           marks: [],
           hoveredMarkId: null,
           onReplaceMarksFromYjs: replaceMarksFromYjs,
-          onMarksDocBound: (writer) => {
-            writeMarks = writer
+          onMarksDocBound: (bound) => {
+            binding = bound
           }
         }}
       />
     )
-    await waitFor(() => expect(writeMarks).not.toBeNull())
+    await waitFor(() => expect(binding).not.toBeNull())
+    // The body a comment is placed on is the editor's, read now, not the debounced copy.
+    expect(binding!.readBody).toBe(contentAreaMocks.readMarkdown)
+    const { writeMarks } = binding!
 
-    act(() => writeMarks!({ upsert: [comment], remove: [] }))
+    act(() => writeMarks({ upsert: [comment], remove: [] }))
     expect(marksArray.toArray().map((mark) => mark.id)).toEqual(['c-1'])
-    act(() => writeMarks!({ upsert: [], remove: ['c-1'] }))
+    act(() => writeMarks({ upsert: [], remove: ['c-1'] }))
     expect(marksArray.toArray()).toEqual([])
     expect(replaceMarksFromYjs).toHaveBeenCalledTimes(1)
 
@@ -1327,6 +1333,9 @@ describe('ContentArea', () => {
   // device resolved came back, and two typing devices doubled every comment.
   function bindReviewWindow(doc: Y.Doc, markdown: string) {
     contentAreaMocks.useSyncState = { status: 'idle' }
+    // The editor's text now, which a comment is placed on (`readMarkdown`).
+    let editorText = parseCriticMarkup(markdown).plainText
+    contentAreaMocks.readMarkdown.mockImplementation(async () => editorText)
     contentAreaMocks.yjsState = {
       fragment: doc.getXmlFragment('blocks'),
       doc,
@@ -1366,8 +1375,10 @@ describe('ContentArea', () => {
     }
     render(<Window />)
     // What the editor's sync hears on each change of the live editor's text.
-    const liveText = (text: string, local: boolean) =>
+    const liveText = (text: string, local: boolean) => {
+      editorText = text
       act(() => vi.mocked(useEditorSync).mock.lastCall![0].onLiveMarkdownChange!(text, local))
+    }
     const windowMarks = () => shown.review!.marks.map(({ id, start, end }) => [id, start, end])
     const editorSaves = (text: string) =>
       act(() => vi.mocked(useEditorSync).mock.lastCall![0].onMarkdownChange!(text))
@@ -2130,6 +2141,26 @@ describe('ContentArea', () => {
       'note-upload',
       expect.any(File)
     )
+  })
+
+  it('takes a refused paste out of the note instead of leaving its Loading image block', async () => {
+    render(<ContentArea noteId="note-upload" />)
+    await waitFor(() => expect(contentAreaMocks.blockNoteOptions).toBeTruthy())
+    createBlock('pasted-image', { type: 'image', props: {} })
+
+    contentAreaMocks.notesService.uploadAttachment.mockResolvedValueOnce({
+      success: false,
+      error: 'File too large'
+    })
+    await expect(
+      contentAreaMocks.blockNoteOptions.uploadFile(
+        new File(['i'], 'huge.png', { type: 'image/png' }),
+        'pasted-image'
+      )
+    ).rejects.toThrow('File too large')
+
+    expect(contentAreaMocks.toastError).toHaveBeenCalledWith('File too large')
+    expect(contentAreaMocks.editor.removeBlocks).toHaveBeenCalledWith(['pasted-image'])
   })
 
   it('returns full file-block props for a file block and a bare url for an image block', async () => {

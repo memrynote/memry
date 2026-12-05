@@ -213,8 +213,7 @@
     "now": "nyt",
     "minutesShort": "{count} min",
     "hoursShort": "{count} t",
-    "daysShort": "{count} pv",
-    "daysAgoShort": "{count} pv sitten"
+    "daysShort": "{count} pv"
   },
   "recurrence": {
     "everyNDays": "{count, plural, one {Joka päivä} other {Joka #. päivä}}",
@@ -1180,7 +1179,8 @@
       "tabs": {
         "focusPane": "Kohdista toiseen ruutuun",
         "moveTabToPane": "Siirrä välilehti ruutuun",
-        "maximizePane": "Suurenna nykyinen ruutu"
+        "maximizePane": "Suurenna nykyinen ruutu",
+        "resetPaneSizes": "Palauta ruutujen koot"
       },
       "inbox": {
         "nextItem": "Seuraava kohde",

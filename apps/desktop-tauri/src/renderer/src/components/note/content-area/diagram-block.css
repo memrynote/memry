@@ -1,0 +1,10 @@
+/* The mermaid preview's own `width="100%"` (#6048). @blocknote/shadcn/style.css
+   reverts every svg's width and height (`.bn-shadcn svg:not([class*=size-])`),
+   which drops the presentation attribute. The svg then has a view box and no
+   size, and WebKit lays it out at 0x0 inside the preview's flex row; Chromium
+   happens to fall back to its max-width. Restating the attribute in CSS gives
+   both engines the same box: full width, capped by mermaid's inline max-width,
+   height from the view box. */
+.bn-shadcn [data-content-type='diagram'] .bn-preview-container svg[id^='mermaid-preview-'] {
+  width: 100%;
+}

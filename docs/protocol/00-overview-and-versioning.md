@@ -6,8 +6,7 @@ chapter and a contract disagree, this chapter is wrong until amended.
 
 This is chapter 00 of the Memry sync protocol specification. The specification
 exists so that a second implementation — the Rust core this feature builds — can
-be written without reading `apps/desktop`, `apps/sync-server` or
-`packages/sync-client`.
+be written without reading the Electron desktop's code or `apps/sync-server`.
 
 ## 0.1 How to read this specification
 
@@ -70,10 +69,14 @@ the tree.
 **Normative.** A conforming reader MUST reject `cryptoVersion !== 1` at parse
 time, with two distinguishable failures:
 
-- `cryptoVersion < 1` is invalid input
-  (`packages/sync-client/src/pull/record-decrypt.ts:50-52`);
-- any other value is "not supported, update the app"
-  (`packages/sync-client/src/pull/record-decrypt.ts:53-55`).
+- `cryptoVersion < 1` is invalid input;
+- any other value is "not supported, update the app".
+
+The Electron desktop rejects both this way. The Rust core does not: it ignores
+a read `cryptoVersion` (`crates/memry-core/src/protocol/envelope.rs:500-503`)
+and verifies every signature over the literal `1`
+(`crates/memry-core/src/protocol/envelope.rs:374-377`). Neither failure above
+has a Rust owner yet.
 
 Both are hard errors. Neither is a skip: an item that fails here MUST NOT be
 treated as applied and MUST NOT advance a cursor past itself.
@@ -96,19 +99,22 @@ an error the user sees (chapter 08).
 
 Top-level mounts, verbatim from `apps/sync-server/src/index.ts:234-247`:
 
-| Prefix               | Router                                        | Chapter        |
-| -------------------- | --------------------------------------------- | -------------- |
-| `/auth`              | auth                                          | 02             |
-| `/auth/linking`      | linking                                       | 03             |
-| `/devices`           | devices                                       | 02             |
-| `/sync`              | sync                                          | 05, 07, 08, 09 |
-| `/sync`              | blob (a **second** router on the same prefix) | 14             |
-| `/sync/bootstrap`    | bootstrap                                     | 10             |
-| `/telemetry`         | telemetry                                     | out of scope   |
-| `/diagnostics`       | diagnostics                                   | out of scope   |
-| `/feedback`          | feedback                                      | out of scope   |
-| `/webhooks`          | webhooks                                      | out of scope   |
-| `/calendar/channels` | calendar channels                             | out of scope   |
+| Prefix                    | Router                                        | Chapter        |
+| ------------------------- | --------------------------------------------- | -------------- |
+| `/auth`                   | auth                                          | 02             |
+| `/auth/billing/app-store` | App Store billing                             | out of scope   |
+| `/auth/linking`           | linking                                       | 03             |
+| `/devices`                | devices                                       | 02             |
+| `/sync`                   | sync                                          | 05, 07, 08, 09 |
+| `/sync`                   | blob (a **second** router on the same prefix) | 14             |
+| `/sync/bootstrap`         | bootstrap                                     | 10             |
+| `/telemetry`              | telemetry                                     | out of scope   |
+| `/diagnostics`            | diagnostics                                   | out of scope   |
+| `/feedback`               | feedback                                      | out of scope   |
+| `/ios-beta`               | iOS beta                                      | out of scope   |
+| `/webhooks`               | webhooks                                      | out of scope   |
+| `/calendar/channels`      | calendar channels                             | out of scope   |
+| `/ocr`                    | OCR                                           | out of scope   |
 
 `GET /health` answers `{"status":"ok"}` unauthenticated
 (`apps/sync-server/src/index.ts:232`).
@@ -125,9 +131,9 @@ directly on `/sync` (`apps/sync-server/src/routes/sync.ts:739-744`).
 
 **Normative.** The **unprefixed** form is canonical for a new client:
 `GET /sync/status`, `GET /sync/manifest`, `GET /sync/changes`, `POST /sync/push`,
-`POST /sync/pull`, `GET /sync/items/:id`, `GET /sync/packs`. The shipped
-platform-free client uses the unprefixed form
-(`packages/sync-client/src/pull/engine.ts:158`, `:191`). `/sync/records/*` is
+`POST /sync/pull`, `GET /sync/items/:id`, `GET /sync/packs`. The Rust core
+uses the unprefixed form
+(`crates/memry-core/src/sync/pull.rs:521`, `:542`). `/sync/records/*` is
 **legacy**: it MUST continue to be served, and a new client MUST NOT use it.
 
 **Disposition of Q00.2: answered** (this section).
@@ -147,10 +153,10 @@ Some fields ride **inside** the `error` object rather than beside it; the
 **A client MUST also tolerate a bare-string form**, `{ "error": "some message" }`.
 Several routes emit it directly — for example
 `apps/sync-server/src/routes/sync.ts:115` and `:120` — and the reference client
-handles both shapes (`packages/sync-client/src/pull/http.ts:107-114`): a string
+handles both shapes (`crates/memry-core/src/protocol/http/error_body.rs:17-51`): a string
 `error` becomes the message with no code, an object `error` yields `code` and
 `message`. A non-JSON body degrades to `HTTP <status>` as the message
-(`packages/sync-client/src/pull/http.ts:106`, `:115-117`).
+(`crates/memry-core/src/protocol/http/error_body.rs:18-25`).
 
 ## 0.5 The error code table
 
@@ -183,7 +189,7 @@ read from every non-test throw site under `apps/sync-server/src`.
 | `SYNC_ITEM_NOT_FOUND`             | 404                       |                                                                                                                                                                                                                                                          |
 | `SYNC_VERSION_CONFLICT`           | —                         | **classified in telemetry only** (`apps/sync-server/src/services/sync-telemetry.ts:200`); no route returns it. See chapter 05, Q05.5                                                                                                                     |
 | `SYNC_INVALID_SIGNATURE`          | 403                       | the item's signature did not verify                                                                                                                                                                                                                      |
-| `SYNC_INVALID_CURSOR`             | 400                       | a non-integer or negative `cursor` on `/sync/manifest` or `/sync/changes` (`apps/sync-server/src/routes/sync.ts:290-298`, `:397-400`, `:428-431`)                                                                                                        |
+| `SYNC_INVALID_CURSOR`             | 400                       | a non-integer or negative `cursor` on `/sync/manifest` or `/sync/changes`, or a malformed one on `/sync/packs` or `/sync/crdt/manifest` (`apps/sync-server/src/routes/sync.ts:290-297`, `:397-400`, `:428-431`, `:714-716`, `:1079-1081`)                |
 | `SYNC_BATCH_TOO_LARGE`            | —                         | **no producer**                                                                                                                                                                                                                                          |
 | `SYNC_INVALID_ITEM`               | per item                  | a **per-item rejection reason** in the push response, never an HTTP status: one item `RecordPushItemSchema` refuses (`apps/sync-server/src/routes/sync.ts:493`, `:509-514`). See chapter 05 §5.4                                                         |
 | `SYNC_REPLAY_DETECTED`            | per item                  | a **per-item rejection reason** in the push response, never an HTTP status (`apps/sync-server/src/services/sync.ts:794`)                                                                                                                                 |
@@ -247,17 +253,16 @@ unrecognised code as "an error with this HTTP status", never as a parse failure.
 
 - speaks JSON over HTTPS and sends `Content-Type: application/json` and
   `Accept: application/json` on every request
-  (`packages/sync-client/src/pull/http.ts:70-76`);
+  (`crates/memry-core/src/protocol/http.rs:348-350`);
 - applies a per-request ceiling of **60 seconds**
   (`DEFAULT_REQUEST_TIMEOUT_MS = 60_000`,
-  `packages/sync-client/src/pull/http.ts:39`) and MUST have one, because a socket
-  frozen by an OS backgrounding the app otherwise never resolves and latches the
-  engine's in-flight guard permanently
-  (`packages/sync-client/src/pull/http.ts:32-38`);
+  `crates/memry-core/src/protocol/http.rs:44-46`) and MUST have one, because a
+  socket frozen by an OS backgrounding the app otherwise never resolves
+  (`crates/memry-core/src/protocol/http.rs:44-45`);
 - in the Rust core and its shells, also applies an **idle timeout of 60
   seconds** to every request: a request that receives no bytes for that long
   fails as a timeout, whatever its ceiling
-  (`IDLE_TIMEOUT_MS = 60_000`, `crates/memry-core/src/protocol/http.rs:40-42`;
+  (`IDLE_TIMEOUT_MS = 60_000`, `crates/memry-core/src/protocol/http.rs:48-50`;
   `crates/memry-cli/src/transport.rs:49-52`;
   `apps/ios/Memry/Seams/Transport.swift:124-131`);
 - in the Rust core, replaces the ceiling of a pack GET (chapter 08 §8.9) with a
@@ -284,13 +289,16 @@ unrecognised code as "an error with this HTTP status", never as a parse failure.
   pauses the same way (#5389).
   A shell reports a deadline timeout with `elapsed_ms` at or past the request's
   `timeout_ms`
-  (`crates/memry-core/src/protocol/http.rs:112-119`, `:369-375`).
+  (`crates/memry-core/src/protocol/http/retry.rs:35-38`,
+  `crates/memry-core/src/protocol/http.rs:302-303`).
   The Electron desktop's pack GET has no ceiling and resumes a partial file
   with `Range`;
 - reads `retry-after` from a `429` response **in lowercase**
-  (`packages/sync-client/src/pull/http.ts:98-100`);
-- treats a timeout as a transient transport failure and an outer-caller abort as
-  an abort (`packages/sync-client/src/pull/http.ts:89-93`).
+  (`RETRY_AFTER_HEADER`, `crates/memry-core/src/protocol/http.rs:57`, read at
+  `:465`);
+- treats a timeout as a transient transport failure and retries it, and treats
+  a cancel as the caller's decision and never retries it
+  (`crates/memry-core/src/protocol/http.rs:513-525`).
 
 The full per-request header set, including `X-Memry-Sync-Types`,
 `x-memry-client` and `X-Memry-Vault-Id`, is chapter 05 §5.2.

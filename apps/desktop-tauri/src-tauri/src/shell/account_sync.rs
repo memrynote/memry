@@ -217,20 +217,90 @@ fn emit(app: &AppHandle<Wry>, event: AccountEvent) {
     }
 }
 
+/// What a sleep and a wake change.
+trait PowerSink {
+    fn on_power_suspend(&self);
+    fn on_power_resume(&self);
+}
+
+impl PowerSink for DesktopReachability {
+    fn on_power_suspend(&self) {
+        DesktopReachability::on_power_suspend(self);
+    }
+
+    fn on_power_resume(&self) {
+        DesktopReachability::on_power_resume(self);
+    }
+}
+
 /// Sleep takes the network offline at once and wake reads it again (`network.ts`).
 fn forward_power(
     runtime: &tokio::runtime::Handle,
-    mut events: broadcast::Receiver<PowerEvent>,
+    events: broadcast::Receiver<PowerEvent>,
     reachability: Arc<DesktopReachability>,
 ) {
-    runtime.spawn(async move {
-        loop {
-            match events.recv().await {
-                Ok(PowerEvent::Suspend) => reachability.on_power_suspend(),
-                Ok(PowerEvent::Resume) => reachability.on_power_resume(),
-                Ok(PowerEvent::SessionEnding) | Err(RecvError::Lagged(_)) => {}
-                Err(RecvError::Closed) => return,
+    runtime.spawn(relay_power(events, reachability));
+}
+
+async fn relay_power(mut events: broadcast::Receiver<PowerEvent>, sink: Arc<impl PowerSink>) {
+    loop {
+        match events.recv().await {
+            Ok(PowerEvent::Suspend) => sink.on_power_suspend(),
+            Ok(PowerEvent::Resume) => sink.on_power_resume(),
+            Ok(PowerEvent::SessionEnding) => {}
+            Err(RecvError::Lagged(missed)) => {
+                // A missed `Resume` would leave sync offline until the next address event, and
+                // reading the addresses again while awake changes nothing.
+                tracing::warn!(
+                    scope = "Power",
+                    "missed {missed} power events; reading reachability again"
+                );
+                sink.on_power_resume();
             }
+            Err(RecvError::Closed) => return,
         }
-    });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::{Arc, Mutex};
+
+    use memry_desktop::shell::power::PowerEvent;
+    use tokio::sync::broadcast;
+
+    use super::{PowerSink, relay_power};
+
+    #[derive(Default)]
+    struct Seen(Mutex<Vec<PowerEvent>>);
+
+    impl PowerSink for Seen {
+        fn on_power_suspend(&self) {
+            self.0.lock().unwrap().push(PowerEvent::Suspend);
+        }
+
+        fn on_power_resume(&self) {
+            self.0.lock().unwrap().push(PowerEvent::Resume);
+        }
+    }
+
+    #[test]
+    fn a_lagged_receiver_that_missed_the_wake_reads_reachability_again() {
+        let (sender, events) = broadcast::channel(2);
+        // The two kept events are not a wake: the dropped `Resume` is the only one.
+        for event in [
+            PowerEvent::Suspend,
+            PowerEvent::Resume,
+            PowerEvent::SessionEnding,
+            PowerEvent::SessionEnding,
+        ] {
+            sender.send(event).unwrap();
+        }
+        drop(sender);
+        let seen = Arc::new(Seen::default());
+
+        tauri::async_runtime::block_on(relay_power(events, seen.clone()));
+
+        assert_eq!(*seen.0.lock().unwrap(), [PowerEvent::Resume]);
+    }
 }

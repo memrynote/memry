@@ -237,6 +237,14 @@ impl AccountService {
             .await
             .map_err(setup_expired)?;
         self.record_signing_key();
+        if let Err(error) = self.write_sync(|sync| {
+            sync.remove(super::teardown::SIGNED_OUT_BY_INTEGRITY);
+        }) {
+            tracing::warn!(
+                scope = "Account",
+                "the integrity sign-out mark stays: {error}"
+            );
+        }
         Ok(self.session.registered_device_id()?)
     }
 

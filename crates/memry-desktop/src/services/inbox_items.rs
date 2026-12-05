@@ -557,7 +557,7 @@ pub use convert::{
 pub use crud::{InboxActionResponse, InboxUpdateInput, Written, Wrote};
 pub use filing::{
     BulkFileDestination, BulkFileInput, DestinationKind, FileResponse, FileTarget, STALE_FOLDER,
-    check_bulk_file, check_tags,
+    check_bulk_file, check_tags, register_filing_recovery,
 };
 pub use image::{CaptureImageMeta, check_capture_image};
 pub use link::{FilingTarget, ImageMode};
@@ -568,7 +568,8 @@ pub use queries::{
 };
 pub use snooze::{SnoozeInput, SnoozedItemView};
 pub use suggest::{
-    FilingSuggestionView, InboxSuggestionsResponse, SuggestedNoteView, SuggestionDestination,
+    FilingSuggestionView, FolderSuggestionView, FolderSuggestionsResponse,
+    InboxSuggestionsResponse, NoteToMove, SuggestedNoteView, SuggestionDestination,
     TrackSuggestionInput,
 };
-pub use voice::{CaptureVoiceMeta, check_capture_voice};
+pub use voice::{CaptureVoiceMeta, check_capture_voice, check_voice_audio};

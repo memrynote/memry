@@ -1227,7 +1227,8 @@
       "cancel": "Mégse",
       "namePlaceholder": "napok_hataridoig",
       "expressionPlaceholder": "dateDiff(due_date, today(), \"days\")",
-      "usingNoteTitle": "Használt jegyzet: „{title}”"
+      "usingNoteTitle": "Használt jegyzet: „{title}”",
+      "functionHelp": "Képletfüggvények"
     },
     "componentsFolderViewGroupBySelector": {
       "clearGrouping": "Csoportosítás megszüntetése",

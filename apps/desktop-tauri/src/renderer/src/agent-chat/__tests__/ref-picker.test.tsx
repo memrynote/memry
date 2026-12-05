@@ -6,12 +6,21 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as Bindings from '../../../../generated/bindings'
 import { RefPicker } from '../ref-picker'
 
-const mockSearchQuery = vi.hoisted(() => vi.fn())
+const { mockSearchQuery, mockCalendarListEvents } = vi.hoisted(() => ({
+  mockSearchQuery: vi.fn(),
+  mockCalendarListEvents: vi.fn()
+}))
 vi.mock('../../../../generated/bindings', async (importOriginal) => {
   const actual = await importOriginal<typeof Bindings>()
-  return { ...actual, commands: { ...actual.commands, searchQuery: mockSearchQuery } }
+  return {
+    ...actual,
+    commands: {
+      ...actual.commands,
+      searchQuery: mockSearchQuery,
+      calendarListEvents: mockCalendarListEvents
+    }
+  }
 })
-const mockCalendarListEvents = vi.fn()
 
 /** Comfortably past the picker's 150 ms search debounce. */
 const SETTLE_MS = 200
@@ -82,12 +91,8 @@ describe('RefPicker', () => {
     })
     mockCalendarListEvents.mockReset()
     mockCalendarListEvents.mockResolvedValue({ events: [] })
-    Object.assign(window.api, {
-      calendar: {
-        ...(window.api as unknown as { calendar?: Record<string, unknown> }).calendar,
-        listEvents: mockCalendarListEvents
-      }
-    })
+    // The picker lists events through the bindings: a Tauri release build has no `window.api`.
+    Reflect.deleteProperty(window.api, 'calendar')
   })
 
   it('falls back to an empty picker when search and calendar sources fail', async () => {
@@ -165,6 +170,7 @@ describe('RefPicker', () => {
     ) as HTMLButtonElement
 
     expect(noteOption).toHaveAttribute('aria-selected', 'true')
+    expect(mockCalendarListEvents).toHaveBeenCalledWith({ includeArchived: false })
     expect(props.onItemsChange).toHaveBeenLastCalledWith([
       {
         kind: 'note',

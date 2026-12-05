@@ -387,6 +387,57 @@ fn restore_brings_a_deleted_book_back_at_its_path_and_the_list_writes_nothing() 
     f.runs.stop();
 }
 
+/// The user put another note at the deleted book's path: the restore creates the book's note
+/// beside it, as a new book gets one (`generateUniquePath`), and leaves the other note as it is.
+#[test]
+fn restore_into_an_occupied_path_takes_the_next_free_name_and_leaves_the_other_note() {
+    let (f, readwise) = connected();
+    let book = book_1(vec![highlight(11, "First line")], &[]);
+    let id = f.seed(&book);
+    let seeded = f.note(&id).unwrap();
+    let library = f.runs.library();
+    library.notes.delete(&library.open, &id, false).unwrap();
+    let store = library.store();
+    store
+        .mark_link_state(LinkKey::Book(1), LinkState::NoteDeleted)
+        .unwrap();
+    readwise.books.lock().unwrap().push(book);
+    let folder = Path::new(&seeded.path).parent().unwrap();
+    let other = library
+        .notes
+        .create(
+            &library.open,
+            NewNoteFile {
+                title: seeded.title.clone(),
+                content: "My own note".to_owned(),
+                folder: Some(folder.to_string_lossy().into_owned()),
+                ..NewNoteFile::default()
+            },
+        )
+        .unwrap();
+    assert_eq!(
+        other.path, seeded.path,
+        "the other note took the book's path"
+    );
+    let root = f.mocked.session().current().unwrap().path;
+    let other_bytes = std::fs::read(root.join(&other.path)).unwrap();
+
+    let restored = f.book_command(
+        "import_readwise_restore_book",
+        json!({ "readwiseBookId": 1 }),
+    );
+    assert_eq!(restored, Ok(Value::Null));
+    let link = store.link_for_book(1, None).unwrap().unwrap();
+    assert_eq!(link.state, LinkState::Linked);
+    assert_ne!(link.note_id, other.id, "the restore adopted the other note");
+    let note = f.note(&link.note_id).unwrap();
+    let stem = seeded.path.strip_suffix(".md").unwrap();
+    assert_eq!(note.path, format!("{stem} 1.md"));
+    assert!(note.content.contains("First line"), "{}", note.content);
+    assert_eq!(std::fs::read(root.join(&other.path)).unwrap(), other_bytes);
+    f.runs.stop();
+}
+
 #[test]
 fn restore_brings_a_deleted_reader_document_back() {
     let (f, readwise) = connected();
@@ -427,6 +478,50 @@ fn restore_brings_a_deleted_reader_document_back() {
     assert_eq!(link.state, LinkState::Linked);
     let note = f.note(&link.note_id).unwrap();
     assert_eq!(note.title, "Saved article");
+    f.runs.stop();
+}
+
+/// `restoreDocument` with `readerFullText` on: the document is read with its article, and the
+/// note comes back with the article below the section.
+#[test]
+fn restore_writes_the_reader_article_when_full_text_is_on() {
+    let (f, readwise) = connected();
+    let open = f.mocked.session().current().unwrap();
+    let settings = open.vault.settings(f.mocked.store.clone()).unwrap();
+    settings
+        .set("readwise.readerFullText".to_owned(), "true".to_owned())
+        .unwrap();
+    let store = f.runs.library().store();
+    store
+        .upsert_link(None, Some("doc-1"), "gone-note", LinkState::NoteDeleted)
+        .unwrap();
+    readwise.documents.lock().unwrap().push(json!({
+        "id": "doc-1",
+        "url": "https://read.readwise.io/read/doc-1",
+        "title": "Saved article",
+        "category": "article",
+        "updated_at": "2026-01-02T10:00:00Z",
+        "html_content": "<h2>The article</h2><p>Body <em>text</em>.</p>",
+    }));
+
+    let restored = f.book_command(
+        "import_readwise_restore_book",
+        json!({ "readerDocumentId": "doc-1" }),
+    );
+    assert_eq!(restored, Ok(Value::Null));
+    let requests = readwise.requests.lock().unwrap().clone();
+    assert!(
+        requests.iter().any(|r| r.contains("withHtmlContent=true")),
+        "{requests:?}"
+    );
+    let link = store.link_by_reader_document("doc-1").unwrap().unwrap();
+    let content = f.note(&link.note_id).unwrap().content;
+    assert!(
+        content
+            .trim_end()
+            .ends_with("-->\n\n## The article\n\nBody *text*."),
+        "{content}"
+    );
     f.runs.stop();
 }
 

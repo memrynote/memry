@@ -213,8 +213,7 @@
     "now": "now",
     "minutesShort": "{count}m",
     "hoursShort": "{count}h",
-    "daysShort": "{count}d",
-    "daysAgoShort": "{count}d ago"
+    "daysShort": "{count}d"
   },
   "recurrence": {
     "everyNDays": "{count, plural, one {Every day} other {Every # days}}",
@@ -1180,7 +1179,8 @@
       "tabs": {
         "focusPane": "Focus another pane",
         "moveTabToPane": "Move tab to pane",
-        "maximizePane": "Maximize current pane"
+        "maximizePane": "Maximize current pane",
+        "resetPaneSizes": "Reset pane sizes"
       },
       "inbox": {
         "nextItem": "Next item",

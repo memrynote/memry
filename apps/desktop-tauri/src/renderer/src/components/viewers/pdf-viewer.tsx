@@ -16,7 +16,8 @@ import { getI18n } from 'react-i18next'
 import { useState, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { extractErrorMessage } from '@/lib/ipc-error'
-import { Document, Page, pdfjs } from 'react-pdf'
+import { Document, Page } from 'react-pdf'
+import '@/lib/pdfjs-worker'
 import type { PDFDocumentProxy as PdfDocumentProxy } from 'pdfjs-dist'
 import 'react-pdf/dist/Page/AnnotationLayer.css'
 import 'react-pdf/dist/Page/TextLayer.css'
@@ -68,12 +69,8 @@ import {
   type PdfPageMode
 } from '@/pages/file-view-state'
 
-// Configure PDF.js worker - import from node_modules for Electron compatibility
-// oxlint-disable-next-line import/default -- Vite's `?url` suffix default-exports the asset URL; the linter cannot resolve the query import
-import pdfjsWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import { useT } from '@memry/i18n/renderer'
 import { toMediaUrl } from '@/lib/memry-file-url'
-pdfjs.GlobalWorkerOptions.workerSrc = pdfjsWorker
 
 // ============================================================================
 // Types

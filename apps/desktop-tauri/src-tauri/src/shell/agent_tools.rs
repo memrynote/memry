@@ -1,4 +1,4 @@
-//! The note and folder writes of the open vault's agent (Step 28, #3545). Electron's
+//! The note, folder and journal writes of the open vault's agent (Step 28, #3545). Electron's
 //! `startAgentMcpLifecycle` (`agent/mcp/lifecycle.ts:20-31`) registers `buildReadTools` and
 //! `buildWriteTools`; here the write tools the notes owner serves run over the owner the app's
 //! own commands use, and every window hears a write's effects as it hears them from those
@@ -8,11 +8,14 @@ use std::sync::Arc;
 
 use memry_desktop::agent::tools::{DesktopToolHost, FileViewer, NoteWriteEvents, NoteWrites};
 use memry_desktop::import::task_writes::ImportWriteEvent;
+use memry_desktop::journal::update::DayUpdated;
 use memry_desktop::notes::service::NotesService;
+use memry_desktop::session::OpenVault;
 use memry_desktop::vault::config::VaultConfig;
 use tauri::{AppHandle, Manager, Runtime};
 
 use crate::commands::import::announce_import_write;
+use crate::commands::journal::told;
 use crate::commands::tasks::request_push;
 use crate::events::{NoteTagsChangedEvent, VaultConfigChangedEvent, broadcast};
 
@@ -54,11 +57,25 @@ impl<R: Runtime> NoteWriteEvents for Announce<R> {
         broadcast(&self.0, VaultConfigChangedEvent(settings.clone()));
     }
 
+    fn app_settings_changed(&self, group: &str, fields: Vec<String>) {
+        crate::commands::settings::notify(&self.0, group, fields);
+    }
+
     fn checklist_written(&self, event: ImportWriteEvent) {
         announce_import_write(&self.0, event);
     }
 
-    fn tasks_landed(&self) {
+    fn rows_landed(&self) {
         request_push(&self.0);
+    }
+
+    fn day_saved(
+        &self,
+        open: &OpenVault,
+        before: &VaultConfig,
+        rewrites_file: bool,
+        saved: &DayUpdated,
+    ) {
+        told(&self.0, open, before, rewrites_file, saved);
     }
 }

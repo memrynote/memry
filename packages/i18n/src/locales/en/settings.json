@@ -2625,7 +2625,8 @@
         "group": "Permissions",
         "hint": "Applies to every agent chat",
         "access": "Access",
-        "changes": "Changes"
+        "changes": "Changes",
+        "saveFailed": "The change was not saved. The setting shown is the one in effect."
       },
       "runtimes": {
         "group": "Agent runtimes",

@@ -213,8 +213,7 @@
     "now": "지금",
     "minutesShort": "{count}분",
     "hoursShort": "{count}시간",
-    "daysShort": "{count}일",
-    "daysAgoShort": "{count}일 전"
+    "daysShort": "{count}일"
   },
   "recurrence": {
     "everyNDays": "{count, plural, =1 {매일} other {#일마다}}",
@@ -1180,7 +1179,8 @@
       "tabs": {
         "focusPane": "다른 분할 창으로 포커스 이동",
         "moveTabToPane": "탭을 분할 창으로 이동",
-        "maximizePane": "현재 분할 창 최대화"
+        "maximizePane": "현재 분할 창 최대화",
+        "resetPaneSizes": "창 크기 재설정"
       },
       "inbox": {
         "nextItem": "다음 항목",

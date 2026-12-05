@@ -92,7 +92,14 @@
     },
     "groups": {
       "vaultRoot": "Korijen trezora",
-      "noNote": "Bez bilješke"
+      "noNote": "Bez bilješke",
+      "thisWeek": "Ovaj tjedan",
+      "later": "Kasnije",
+      "noDueDate": "Bez roka",
+      "noProject": "Nema projekta",
+      "yesterday": "Jučer",
+      "earlier": "Ranije",
+      "uncategorized": "Bez kategorije"
     },
     "dueDate": {
       "any": "Bilo koji rok",
@@ -291,7 +298,8 @@
         "title": "Ništa nije planirano",
         "subtitle": "Povucite zadatke ovamo za promjenu rasporeda"
       }
-    }
+    },
+    "columnRegion": "Stupac {title}, {count, plural, one {# zadatak} few {# zadatka} other {# zadataka}}"
   },
   "toasts": {
     "projectUpdated": "Projekt ažuriran",

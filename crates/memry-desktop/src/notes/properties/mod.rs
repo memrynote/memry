@@ -24,12 +24,15 @@
 //! each property is [`usage`]'s.
 //!
 //! After a set or a merge, a status property the edit left empty on a note holding tasks takes
-//! the status they imply ([`NotesService::fill_header_status`], `fillHeaderStatus`).
+//! the status they imply ([`NotesService::fill_header_status`], `fillHeaderStatus`). After a task
+//! write, each note it reached takes the header status core set in its record
+//! (`task_status`, `syncHeaderStatusForTask`).
 //!
 //! Not here: the journal page's own event for a day (Step 13m) and the lock check (Step 14).
 
 pub mod edit;
 pub mod resolve_refs;
+pub(crate) mod task_status;
 pub mod usage;
 
 use std::cell::RefCell;
@@ -78,6 +81,10 @@ pub struct SetPropertiesView {
     pub properties: Map<String, Value>,
     pub removed: Vec<String>,
 }
+
+/// What a property edit did to a note: the names its file held, the values it holds now, as
+/// stored, and whether it was written.
+type PropertiesEdited = (Vec<String>, Map<String, Value>, bool);
 
 /// What the field rename did to one note.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -182,7 +189,7 @@ impl NotesService {
         base: Map<String, Value>,
     ) -> Result<SetPropertiesView, NotesError> {
         let edit = PropertyEdit::Set { properties, base };
-        let (before, after) = self.edit_properties(open, note_id, &edit)?;
+        let (before, after, _) = self.edit_properties(open, note_id, &edit)?;
         let removed = before
             .into_iter()
             .filter(|name| !after.contains_key(name))
@@ -205,7 +212,7 @@ impl NotesService {
             .filter(|(_, value)| value.is_null())
             .map(|(name, _)| name.clone())
             .collect::<Vec<_>>();
-        let (_, after) = self.edit_properties(open, note_id, &PropertyEdit::Merge(values))?;
+        let (_, after, _) = self.edit_properties(open, note_id, &PropertyEdit::Merge(values))?;
         Ok(SetPropertiesView {
             removed: removed
                 .into_iter()
@@ -287,7 +294,7 @@ impl NotesService {
             to: to.to_owned(),
         };
         match self.edit_properties(open, note_id, &edit) {
-            Ok((held, after)) if held.iter().any(|n| n == from) && !after.contains_key(from) => {
+            Ok((held, after, _)) if held.iter().any(|n| n == from) && !after.contains_key(from) => {
                 Ok(FieldInNote::Renamed)
             }
             Ok(_) => Ok(FieldInNote::Unchanged),
@@ -296,18 +303,48 @@ impl NotesService {
         }
     }
 
+    /// An option renamed on one note or day ([`PropertyEdit::RenameOption`], #3517): `true` when
+    /// its file held `from` under `name` and was written. A note the seam keeps is an error,
+    /// [`NotesError::EditKept`] when trying again can pass.
+    pub fn rename_option_in_note(
+        &self,
+        open: &OpenVault,
+        note_id: &str,
+        (name, from, to): (&str, &str, &str),
+    ) -> Result<bool, NotesError> {
+        let edit = PropertyEdit::RenameOption {
+            name: name.to_owned(),
+            from: from.to_owned(),
+            to: to.to_owned(),
+        };
+        let (_, _, wrote) = self.edit_properties(open, note_id, &edit)?;
+        Ok(wrote)
+    }
+
     /// Runs `edit` on the note's file (see the module comment): the property names the file
-    /// held, and the values it holds now, as stored.
+    /// held, the values it holds now, as stored, and whether it was written.
     fn edit_properties(
         &self,
         open: &OpenVault,
         note_id: &str,
         edit: &PropertyEdit,
-    ) -> Result<(Vec<String>, Map<String, Value>), NotesError> {
+    ) -> Result<PropertiesEdited, NotesError> {
+        self.edit_properties_decided(open, note_id, || Ok(edit.clone()))
+    }
+
+    /// [`Self::edit_properties`] with the edit `decide` makes in the note's turn, once every
+    /// edit queued before it has landed in the file and the record.
+    fn edit_properties_decided(
+        &self,
+        open: &OpenVault,
+        note_id: &str,
+        decide: impl FnOnce() -> Result<PropertyEdit, NotesError>,
+    ) -> Result<PropertiesEdited, NotesError> {
         let types = self.definition_types(open);
         let writer = self.tier.device().notes_writer(&open.vault)?;
         let seam = AppEdit::new(&self.tier, open)?;
         self.order.run(note_id, |turn| {
+            let edit = &decide()?;
             // The stored values the file held and holds after the edit, once the text decided.
             let values = RefCell::new(None::<(Map<String, Value>, Map<String, Value>)>);
             let done = seam.run_then(
@@ -352,8 +389,8 @@ impl NotesService {
             let (held, after) = values.into_inner().unwrap_or_default();
             let names = held.keys().cloned().collect();
             match done {
-                Edited::Wrote { .. } => Ok((names, after)),
-                Edited::Unchanged { .. } => Ok((names, held)),
+                Edited::Wrote { .. } => Ok((names, after, true)),
+                Edited::Unchanged { .. } => Ok((names, held, false)),
                 Edited::Kept(kept) => {
                     tracing::info!(scope = SCOPE, note_id, ?kept, "a property edit was refused");
                     Err(NotesError::kept(note_id, kept))

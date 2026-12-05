@@ -1032,8 +1032,10 @@ keeps the local value on an absent winner, the tick does not yet carry the
 removal to a peer; it is still required, so the clearing device's clock is
 ahead when removal ships.
 
-**A write MUST tick the writing device's registered id, never a shared
-constant** (`packages/sync-client/src/settings-sync.ts:76`, `:87`). Desktop
+**A write MUST tick the writing device's own id (chapter 01 §1.5), never a
+shared constant.** The core ticks the locally derived id
+(`crates/memry-core/src/domain/app_settings/mod.rs:136-140`, `:223`, `:232`);
+the Electron desktop ticks its server-assigned id. Desktop
 builds before #2287 ticked the literal key `local` on every device, so two
 concurrent edits compared `equal` and the pull took the remote with no merge.
 Stored `local` components stay where they are and are never rebound the way

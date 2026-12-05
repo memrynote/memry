@@ -59,7 +59,7 @@ interface ViewSwitcherProps {
   /** Called when user switches to a different view */
   onViewChange: (index: number) => void
   /** Called when user creates a new view */
-  onAddView: (view: ViewConfig) => Promise<void>
+  onAddView: (view: ViewConfig) => Promise<number>
   /** Called when user renames a view in place by index */
   onRenameView: (index: number, newName: string) => Promise<void>
   /** Called when user sets a view as default */
@@ -173,11 +173,8 @@ export function ViewSwitcher({
           columns: DEFAULT_COLUMNS,
           order: [{ property: 'modified', direction: 'desc' }]
         }
-    // setView appends, so the new view lands at the current end of the list.
-    const newIndex = views.length
     try {
-      await onAddView(baseConfig)
-      setEditorIndex(newIndex)
+      setEditorIndex(await onAddView(baseConfig))
       setFormName(name)
       setScreen('editor')
     } catch (err) {
@@ -189,7 +186,7 @@ export function ViewSwitcher({
         )
       )
     }
-  }, [makeUniqueName, activeView, onAddView, tPhaseF, views])
+  }, [makeUniqueName, activeView, onAddView, tPhaseF])
 
   /**
    * Persist the name on every keystroke. `onRenameView` updates the cache

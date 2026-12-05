@@ -1,7 +1,14 @@
 //! Query latency over a large vault, replacing `apps/desktop/scripts/sqlite-memory-benchmark.ts`
 //! (Step 40, #3557): 15,000 notes, 5,000 tasks and 2,000 inbox items written through a session
 //! wired as the app wires it (vault tier, notes identity, note index), then the grouped
-//! full-text search, the Tasks page's `all` view and the inbox list, each with its p50 and p95.
+//! full-text search, the Tasks page's `all` view, the inbox list and Electron's two 100-row
+//! queries, each with its p50 and p95.
+//!
+//! `tasks: list 100` and `inbox: list 100` are the queries Electron's benchmark times
+//! (`apps/desktop/scripts/sqlite-memory-benchmark.ts:445-453`) over the same corpus
+//! (`apps/docs/src/architecture/local-storage.md:759-769`), so `perf/budgets.json` compares their
+//! p50 with Electron's. `tasks: all view` and `inbox: list` load every record and have no Electron
+//! counterpart.
 //!
 //! `cargo bench -p memry-desktop --bench vault_queries` (root: `pnpm bench:queries`). The vector
 //! query is not measured: `Searcher::semantic_hits` needs a loaded text model, which a bench run
@@ -16,11 +23,14 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use criterion::Criterion;
+use memry_core::api::errors::StorageError;
 use memry_core::api::projects::ProjectDraft;
+use memry_core::api::task_store::TaskStore;
 use memry_core::api::tasks::TaskViewQuery;
 use memry_core::api::tasks_write::NewTaskInput;
 use memry_core::domain::search::SearchFilter;
 use memry_core::domain::search::grouped::GroupedQuery;
+use memry_core::domain::tasks::list::ListQuery;
 use memry_desktop::notes::identity::NotesIdentity;
 use memry_desktop::notes::index::NoteIndex;
 use memry_desktop::registry::{AppConfig, VaultRegistry};
@@ -36,6 +46,14 @@ const INBOX: usize = 2_000;
 const BUILD_DEADLINE: Duration = Duration::from_secs(30 * 60);
 
 const TOPICS: [&str; 5] = ["design", "engineering", "research", "ops", "writing"];
+
+/// Electron's `listInbox` select (`apps/desktop/scripts/sqlite-memory-benchmark.ts:446-453`),
+/// plus `deleted_at IS NULL`: this schema keeps a deleted capture's row as a tombstone, Electron
+/// deletes the row (`apps/desktop/src/main/inbox/crud.ts:259`). Prepared on every call, as
+/// better-sqlite3's `prepare` there.
+const INBOX_PAGE: &str = "SELECT id, title FROM inbox_items
+     WHERE filed_at IS NULL AND archived_at IS NULL AND deleted_at IS NULL
+     ORDER BY created_at DESC LIMIT 100";
 
 /// About 1 KB of markdown with tags, properties, headings, a list and a wiki link.
 fn note_text(i: usize) -> String {
@@ -64,6 +82,7 @@ fn note_text(i: usize) -> String {
 struct Vault {
     open: OpenVault,
     tasks: Arc<memry_core::api::tasks::Tasks>,
+    task_store: TaskStore,
     inbox: Arc<memry_core::api::inbox::Inbox>,
     _session: Session,
     _dir: tempfile::TempDir,
@@ -130,6 +149,7 @@ fn build() -> Vault {
     );
 
     let tasks = open.vault.tasks(store.clone()).expect("tasks");
+    let task_store = open.vault.task_store(&store).expect("task store");
     let project = tasks
         .create_project(ProjectDraft {
             name: "Bench".into(),
@@ -179,6 +199,7 @@ fn build() -> Vault {
     Vault {
         open,
         tasks,
+        task_store,
         inbox,
         _session: session,
         _dir: dir,
@@ -190,6 +211,12 @@ fn open_vault(session: &Session, root: &Path) -> OpenVault {
         .open(root, OpenSource::Select)
         .expect("open the vault")
         .vault
+}
+
+fn inbox_page(conn: &rusqlite::Connection) -> rusqlite::Result<Vec<(String, String)>> {
+    conn.prepare(INBOX_PAGE)?
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .collect()
 }
 
 /// The p50 and p95 of `samples`, nearest rank.
@@ -222,7 +249,23 @@ fn main() {
         now: "2026-12-01T09:00:00".into(),
         week_starts_on: 1,
     };
-    let queries: [(&str, Query); 4] = [
+    // Electron's `listTasks(dataDb, { limit: 100 })`: its defaults are `ListQuery::default()`
+    // (`apps/desktop/src/main/database/queries/tasks.ts:97-111`).
+    let task_page = ListQuery::default();
+    let data = vault.open.vault.db_handle();
+    let read_inbox_page = || {
+        data.read_blocking(|conn| {
+            inbox_page(conn).map_err(|err| StorageError::Failed {
+                what: err.to_string(),
+            })
+        })
+        .expect("inbox page")
+    };
+    // Both rows time a full page, as Electron's do over its corpus.
+    let full_task_page = vault.task_store.list(&task_page).expect("task page");
+    assert_eq!(full_task_page.tasks.len(), 100, "a full task page");
+    assert_eq!(read_inbox_page().len(), 100, "a full inbox page");
+    let queries: [(&str, Query); 6] = [
         (
             "search: one word",
             Box::new(|| {
@@ -250,6 +293,18 @@ fn main() {
         (
             "inbox: list",
             Box::new(|| drop(black_box(vault.inbox.list(false).expect("inbox")))),
+        ),
+        (
+            "tasks: list 100",
+            Box::new(|| {
+                drop(black_box(
+                    vault.task_store.list(&task_page).expect("task page"),
+                ))
+            }),
+        ),
+        (
+            "inbox: list 100",
+            Box::new(|| drop(black_box(read_inbox_page()))),
         ),
     ];
 

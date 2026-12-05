@@ -294,6 +294,40 @@ impl NotesWriter {
             .read_blocking(move |conn| folders::deleted(conn, path))
     }
 
+    /// Records a folder found on disk, unless a record or a delete names it
+    /// ([`folders::create_unless_deleted`]). `false` when nothing was written.
+    pub fn record_found_folder(
+        &self,
+        path: &str,
+        icon: Option<&str>,
+    ) -> Result<bool, StorageError> {
+        let device_id = self.device_id.clone();
+        self.db.call_blocking(move |conn| {
+            folders::create_unless_deleted(conn, path, icon, &device_id, now_ms())
+        })
+    }
+
+    /// [`Self::record_found_folder`] for each of `found`, as `(path, icon)`, in one transaction
+    /// ([`folders::create_all_unless_deleted`]): whether each was written, in order.
+    pub fn record_found_folders(
+        &self,
+        found: &[(String, Option<String>)],
+    ) -> Result<Vec<bool>, StorageError> {
+        let device_id = self.device_id.clone();
+        self.db.call_blocking(move |conn| {
+            folders::create_all_unless_deleted(conn, found, &device_id, now_ms())
+        })
+    }
+
+    /// Deletes the records of a folder removed from disk, unless a live note is still in it
+    /// ([`folders::delete_unless_held`]). `false` when kept.
+    pub fn drop_gone_folder(&self, path: &str) -> Result<bool, StorageError> {
+        let device_id = self.device_id.clone();
+        self.db.call_blocking(move |conn| {
+            Ok(folders::delete_unless_held(conn, path, &device_id, now_ms())?.is_some())
+        })
+    }
+
     /// Forgets the record of the folder's delete ([`folder_delete::abandon`]).
     pub fn abandon_folder_delete(&self, path: &str) -> Result<bool, StorageError> {
         self.db
@@ -439,6 +473,18 @@ impl NotesWriter {
         self.db.call_blocking(move |conn| {
             properties::taken(conn, id, indexed, after, &device_id, now_ms())
         })
+    }
+
+    /// [`Self::file_properties_taken`] of a note or day with a baseline only
+    /// ([`properties::retaken`]): `None` when it has none, and nothing is written.
+    pub fn file_properties_retaken(
+        &self,
+        id: &str,
+        after: Object,
+    ) -> Result<Option<bool>, StorageError> {
+        let device_id = self.device_id.clone();
+        self.db
+            .call_blocking(move |conn| properties::retaken(conn, id, after, &device_id, now_ms()))
     }
 
     /// An in-app edit wrote these aliases into the note's or journal day's file: the record

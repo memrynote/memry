@@ -22,6 +22,8 @@
 //! | a case-only rename that respells a parent is refused              | the folder's own name only            |
 //! | a folder move that puts a note under an ignored path is refused   | `excludePatterns` with a slash        |
 //! | a move that panics leaves no record of the folder's going         | the removal record is withdrawn       |
+//! | a folder move carries the shortcuts of it and the folders below   | `followFolderRenameInShortcuts`       |
+//! | a folder move no shortcut names writes no keyboard settings       | `followFolderRenameInShortcuts`       |
 
 #[allow(unused_imports)]
 use crate::device_key;
@@ -35,6 +37,7 @@ use std::io;
 use std::sync::Arc;
 
 use index_support::until;
+use memry_core::domain::app_settings::SettingsChange;
 use memry_core::domain::note_files::NoteFileStat;
 use memry_core::domain::notes::app_move::{AppMoved, BeginError};
 use memry_core::seams::secure_store::SecureStore;
@@ -50,6 +53,7 @@ use memry_desktop::vault::consumer::{Applied, ChangeSource, MoveKind};
 use memry_desktop::vault::layout::DEFAULT_EXCLUDE_PATTERNS;
 use memry_desktop::vault::move_dir::{Step, simulated_hold};
 use memry_desktop::vault::trash::move_to_trash;
+use serde_json::{Value, json};
 use vault_env::{Env, QUIET, env, indexed};
 
 /// Longer than the watcher's debounce and rename window: a pause mid-move lets it look at the
@@ -238,6 +242,12 @@ pub(crate) fn work_with(trash: Trash) -> Work {
     notes.create_folder(&open, "Work").unwrap();
     let plan = notes.create(&open, note("Plan", "Work")).unwrap().id;
     let deep = notes.create(&open, note("Deep", "Work/Sub")).unwrap().id;
+    // The folder the create made gets its record from the watcher (`handleDirAdd`).
+    until("the record of the folder the create made", || {
+        live_folder_records(&e)
+            .iter()
+            .any(|(path, _)| path == "Work/Sub")
+    });
     let icon = FolderConfigInput {
         icon: Some(Some("lucide:book".into())),
         template: None,
@@ -319,7 +329,10 @@ fn a_folder_rename_carries_its_notes_records_and_order() {
     assert_eq!(folders_of_notes(&e), expected_folders);
     assert_eq!(
         live_folder_records(&e),
-        [("Projects".to_owned(), Some("lucide:book".to_owned()))]
+        [
+            ("Projects".to_owned(), Some("lucide:book".to_owned())),
+            ("Projects/Sub".to_owned(), None)
+        ]
     );
     assert_eq!(
         slots(&e),
@@ -614,7 +627,10 @@ fn a_folder_move_a_crash_cut_short_finishes_on_the_next_open() {
     assert_eq!(rows(&e), expected_rows);
     assert_eq!(
         live_folder_records(&e),
-        [("Projects".to_owned(), Some("lucide:book".to_owned()))]
+        [
+            ("Projects".to_owned(), Some("lucide:book".to_owned())),
+            ("Projects/Sub".to_owned(), None)
+        ]
     );
     assert_eq!(
         slots(&e),
@@ -652,7 +668,10 @@ fn a_folder_move_a_crash_cut_short_before_the_disk_is_forgotten() {
     assert_eq!(rows(&e), before);
     assert_eq!(
         live_folder_records(&e),
-        [("Work".to_owned(), Some("lucide:book".to_owned()))]
+        [
+            ("Work".to_owned(), Some("lucide:book".to_owned())),
+            ("Work/Sub".to_owned(), None)
+        ]
     );
     assert_eq!(pending(&e, &store), 0);
     let writer = e.core().notes_writer(store.clone()).unwrap();
@@ -812,4 +831,86 @@ fn a_move_that_panics_leaves_no_record_of_the_folders_going() {
     let facts =
         e.facts_until(|f| matches!(f, Applied::Removed { note_id, .. } if *note_id == later));
     assert_eq!(removed_ids(&facts), [later]);
+}
+
+/// `folderNoteShortcuts` of the open vault's keyboard settings.
+fn folder_shortcuts(e: &Env, store: &Arc<dyn SecureStore>) -> Value {
+    let open = e.session.current().unwrap();
+    let settings = open.vault.app_settings(store.clone()).unwrap();
+    settings.get_group("keyboard").unwrap().value["folderNoteShortcuts"].clone()
+}
+
+fn set_folder_shortcuts(e: &Env, store: &Arc<dyn SecureStore>, folders: &[&str]) {
+    let shortcuts: Vec<Value> = folders
+        .iter()
+        .enumerate()
+        .map(|(n, folder)| {
+            json!({ "folder": folder, "binding": { "key": n.to_string(), "modifiers": { "meta": true } } })
+        })
+        .collect();
+    let open = e.session.current().unwrap();
+    let settings = open.vault.app_settings(store.clone()).unwrap();
+    let patch = json!({ "folderNoteShortcuts": shortcuts });
+    let Value::Object(patch) = patch else {
+        unreachable!()
+    };
+    settings.set_group("keyboard", patch).unwrap();
+}
+
+/// Electron's `followFolderRenameInShortcuts` (`settings-handlers.ts:1444-1456`): the shortcut
+/// of the folder and of each folder below it names the new path, binding kept; a folder that
+/// only shares the name's start (`Workshop`) keeps its shortcut. The write is answered for the
+/// shell to announce.
+#[test]
+fn a_folder_move_carries_the_shortcuts_of_it_and_the_folders_below() {
+    let Work {
+        e, notes, store, ..
+    } = work();
+    set_folder_shortcuts(&e, &store, &["Work", "Work/Sub", "Workshop", "Home"]);
+    let before = folder_shortcuts(&e, &store);
+    let open = e.session.current().unwrap();
+
+    let change = notes
+        .rename_folder(&open, "Work", "Projects", |_| {})
+        .unwrap();
+
+    assert_eq!(
+        change,
+        Some(SettingsChange {
+            group: "keyboard".into(),
+            fields: vec!["folderNoteShortcuts".into()],
+        })
+    );
+    let mut expected = before;
+    expected[0]["folder"] = json!("Projects");
+    expected[1]["folder"] = json!("Projects/Sub");
+    assert_eq!(folder_shortcuts(&e, &store), expected);
+}
+
+/// No shortcut names the folder, or the move does not happen: the keyboard settings stay as
+/// they were and nothing is answered to announce.
+#[test]
+fn a_folder_move_no_shortcut_names_writes_no_keyboard_settings() {
+    let Work {
+        e, notes, store, ..
+    } = work();
+    set_folder_shortcuts(&e, &store, &["Workshop", "Home"]);
+    let open = e.session.current().unwrap();
+    let before = folder_shortcuts(&e, &store);
+
+    let change = notes
+        .rename_folder(&open, "Work", "Projects", |_| {})
+        .unwrap();
+    assert_eq!(change, None);
+    assert_eq!(folder_shortcuts(&e, &store), before);
+
+    set_folder_shortcuts(&e, &store, &["Projects"]);
+    let before = folder_shortcuts(&e, &store);
+    fs::create_dir(e.vault.join("Taken")).unwrap();
+    let refused = notes.rename_folder(&open, "Projects", "Taken", |_| {});
+    assert!(
+        matches!(refused, Err(NotesError::NameConflict)),
+        "{refused:?}"
+    );
+    assert_eq!(folder_shortcuts(&e, &store), before);
 }

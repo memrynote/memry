@@ -202,6 +202,7 @@ pub fn on_vault_status(app: &AppHandle<Wry>, is_open: bool) {
         state.maximized,
         (state.bounds.width, state.bounds.height),
         saved.as_ref(),
+        &work_areas(app),
     );
     let (size, maximize) = match transition {
         PickerTransition::None => return,

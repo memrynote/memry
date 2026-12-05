@@ -178,6 +178,34 @@ pub fn relabel(app: &AppHandle<Wry>) {
     }
 }
 
+/// What a tray menu item does.
+#[derive(Debug, PartialEq, Eq)]
+enum TrayItem {
+    Show,
+    Quit,
+}
+
+fn tray_item(id: &str) -> Option<TrayItem> {
+    match id {
+        SHOW_ID => Some(TrayItem::Show),
+        QUIT_ID => Some(TrayItem::Quit),
+        _ => None,
+    }
+}
+
+/// Runs a tray menu item and says whether `id` was one. The app-level menu handler
+/// (`menu::on_menu_event`) calls it. A handler on `TrayIconBuilder` would be pushed onto Tauri's
+/// app-global menu listener list at every [`create`] and never removed by [`destroy`], so each
+/// tray off/on toggle would add another and Show/Quit would run once per past create.
+pub fn on_menu_event(app: &AppHandle<Wry>, id: &str) -> bool {
+    match tray_item(id) {
+        Some(TrayItem::Show) => show_main_window(app),
+        Some(TrayItem::Quit) => app.exit(0),
+        None => return false,
+    }
+    true
+}
+
 /// The menu's label keys, Show then Quit. Windows says Exit (`apps/desktop/src/main/tray.ts:48`).
 fn menu_keys(windows: bool) -> [&'static str; 2] {
     let quit = if windows {
@@ -215,11 +243,6 @@ fn create(app: &AppHandle<Wry>) -> Result<(), String> {
         .menu(&menu)
         // A left click restores the window; the menu opens on the right click.
         .show_menu_on_left_click(false)
-        .on_menu_event(|app, event| match event.id().as_ref() {
-            SHOW_ID => show_main_window(app),
-            QUIT_ID => app.exit(0),
-            _ => {}
-        })
         .on_tray_icon_event(|tray, event| {
             if let TrayIconEvent::Click {
                 button: MouseButton::Left,
@@ -242,7 +265,31 @@ fn create(app: &AppHandle<Wry>) -> Result<(), String> {
 mod tests {
     use memry_desktop::i18n::{self, Args};
 
-    use super::menu_keys;
+    use super::{QUIT_ID, SHOW_ID, TrayItem, menu_keys, tray_item};
+
+    #[test]
+    fn the_tray_ids_route_to_show_and_quit_and_nothing_else_does() {
+        assert_eq!(tray_item(SHOW_ID), Some(TrayItem::Show));
+        assert_eq!(tray_item(QUIT_ID), Some(TrayItem::Quit));
+        assert_eq!(tray_item("file.new-note"), None);
+        assert_eq!(tray_item(""), None);
+    }
+
+    /// Tauri pushes a `TrayIconBuilder::on_menu_event` handler onto the app-global listener list
+    /// at every build and never removes it, so the tray registers no menu handler of its own:
+    /// the app-level handler routes its ids once (#4278 6532.1).
+    #[test]
+    fn creating_the_tray_registers_no_menu_listener() {
+        let source = include_str!("tray.rs");
+        let production = source
+            .split("#[cfg(test)]")
+            .next()
+            .expect("split yields a first part");
+        assert!(
+            !production.contains(".on_menu_event("),
+            "tray.rs registers a menu listener; route the tray ids through menu::on_menu_event"
+        );
+    }
 
     #[test]
     fn windows_says_exit_and_every_other_platform_says_quit() {

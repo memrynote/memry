@@ -43,7 +43,9 @@ fn thrown(command: &str, error: &GoogleAccountError) -> CommandError {
 }
 
 /// The service, built on first use from the app's keychain, device and build config.
-fn accounts(app: &AppHandle<Wry>) -> Result<Arc<GoogleAccounts>, CommandError> {
+pub(super) fn accounts<R: Runtime>(
+    app: &AppHandle<R>,
+) -> Result<Arc<GoogleAccounts>, CommandError> {
     if let Some(accounts) = app.try_state::<Arc<GoogleAccounts>>() {
         return Ok(accounts.inner().clone());
     }

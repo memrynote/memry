@@ -213,8 +213,7 @@
     "now": "เมื่อสักครู่",
     "minutesShort": "{count} น.",
     "hoursShort": "{count} ชม.",
-    "daysShort": "{count} ว.",
-    "daysAgoShort": "{count} วันที่แล้ว"
+    "daysShort": "{count} ว."
   },
   "recurrence": {
     "everyNDays": "{count, plural, =1 {ทุกวัน} other {ทุก # วัน}}",
@@ -1180,7 +1179,8 @@
       "tabs": {
         "focusPane": "โฟกัสบานหน้าต่างอื่น",
         "moveTabToPane": "ย้ายแท็บไปยังบานหน้าต่าง",
-        "maximizePane": "ขยายบานหน้าต่างปัจจุบัน"
+        "maximizePane": "ขยายบานหน้าต่างปัจจุบัน",
+        "resetPaneSizes": "รีเซ็ตขนาดบานหน้าต่าง"
       },
       "inbox": {
         "nextItem": "รายการถัดไป",

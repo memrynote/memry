@@ -213,8 +213,7 @@
     "now": "sada",
     "minutesShort": "{count} min",
     "hoursShort": "{count} h",
-    "daysShort": "{count} d",
-    "daysAgoShort": "prije {count} d"
+    "daysShort": "{count} d"
   },
   "recurrence": {
     "everyNDays": "{count, plural, =1 {Svaki dan} one {Svaki # dan} few {Svaka # dana} other {Svakih # dana}}",
@@ -1180,7 +1179,8 @@
       "tabs": {
         "focusPane": "Fokusiraj drugo okno",
         "moveTabToPane": "Premjesti karticu u okno",
-        "maximizePane": "Maksimiziraj trenutno okno"
+        "maximizePane": "Maksimiziraj trenutno okno",
+        "resetPaneSizes": "Vrati veličine okna"
       },
       "inbox": {
         "nextItem": "Sljedeća stavka",

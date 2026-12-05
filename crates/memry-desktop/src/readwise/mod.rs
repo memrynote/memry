@@ -54,6 +54,7 @@ pub mod plan_note;
 pub mod preview;
 pub mod pull_gate;
 pub mod reader;
+pub mod reader_full_text;
 pub mod reader_notes;
 pub mod reader_sync;
 pub mod release;

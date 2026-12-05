@@ -34,6 +34,8 @@ pub struct ReaderPass<'a> {
     pub started: i64,
     pub root: &'a str,
     pub folder_layout: FolderLayout,
+    /// `readerFullText`: documents are read with their article, which new notes get.
+    pub full_text: bool,
     /// Reader documents that already have a v2 book: their highlights live in its note.
     pub book_external_ids: &'a HashSet<String>,
 }
@@ -88,13 +90,13 @@ pub fn run_reader_pass(
         root: pass.root,
         folder_layout: pass.folder_layout,
         book_external_ids: pass.book_external_ids,
+        full_text: pass.full_text,
         restore: false,
     };
-    // Departure: no `withHtmlContent` until the article text can be written (Step 32).
     let mut pages = (pass.client).reader_documents(
         pass.token,
         previous.as_deref(),
-        false,
+        pass.full_text,
         pass.limiter.clone(),
     );
     while let Some(page) = (pass.library.runtime)

@@ -213,8 +213,7 @@
     "now": "现在",
     "minutesShort": "{count} 分钟",
     "hoursShort": "{count} 小时",
-    "daysShort": "{count} 天",
-    "daysAgoShort": "{count} 天前"
+    "daysShort": "{count} 天"
   },
   "recurrence": {
     "everyNDays": "{count, plural, =1 {每天} other {每 # 天}}",
@@ -1180,7 +1179,8 @@
       "tabs": {
         "focusPane": "聚焦另一个窗格",
         "moveTabToPane": "将标签页移到窗格",
-        "maximizePane": "最大化当前窗格"
+        "maximizePane": "最大化当前窗格",
+        "resetPaneSizes": "重置窗格大小"
       },
       "inbox": {
         "nextItem": "下一个条目",

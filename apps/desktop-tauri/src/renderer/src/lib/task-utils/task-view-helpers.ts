@@ -1,9 +1,7 @@
-import { getI18n } from 'react-i18next'
 import type { Task } from '@/data/task-model'
 import type { Project, StatusType } from '@/data/tasks-data'
 import { startOfDay, addDays, endOfWeek, isSameDay, isBefore, isAfter } from './task-date-utils'
 import { isTaskCompleted } from './task-status-helpers'
-import { getActiveLocale } from '@/lib/active-locale'
 import {
   getCompletedTasks as getCompletedTasksAt,
   getCompletedTasksInDueWindow as getCompletedTasksInDueWindowAt,
@@ -238,52 +236,33 @@ export const getCompletedTasksInDueWindow = (
   now = new Date()
 ): Task[] => getCompletedTasksInDueWindowAt(tasks, window, now)
 
-export interface DayHeaderText {
-  primary: string
-  secondary: string
-}
-
-export const getDayHeaderText = (date: Date): DayHeaderText => {
-  const now = new Date()
-  const todayStart = startOfDay(now)
-  const tomorrowStart = addDays(todayStart, 1)
-  const locale = getActiveLocale()
-  const t = getI18n().getFixedT(null, 'common')
-
-  const secondary = date.toLocaleDateString(locale, {
-    weekday: 'long',
-    month: 'short',
-    day: 'numeric'
-  })
-
-  if (isSameDay(date, todayStart)) {
-    return {
-      primary: t('dateRelative.today').toLocaleUpperCase(locale),
-      secondary
-    }
-  }
-
-  if (isSameDay(date, tomorrowStart)) {
-    return {
-      primary: t('dateRelative.tomorrow').toLocaleUpperCase(locale),
-      secondary
-    }
-  }
-
-  const dayName = date.toLocaleDateString(locale, { weekday: 'long' }).toLocaleUpperCase(locale)
-  const shortDate = date.toLocaleDateString(locale, { month: 'short', day: 'numeric' })
-
-  return {
-    primary: dayName,
-    secondary: shortDate
-  }
-}
-
 // ============================================================================
 // COMPLETED VIEW HELPERS
 // ============================================================================
 
 export const getCompletedTasks = (tasks: Task[]): Task[] => getCompletedTasksAt(tasks)
+
+/**
+ * The "All" tab's Done section: every completed top-level task, plus the
+ * unarchived subtasks under them at any depth. The section draws top-level
+ * rows only; the subtasks are there so a done parent's row resolves its branch
+ * (`getSubtasks`) instead of reading as a parent of "0 subtasks" with no
+ * progress. Electron's Done section drops them (`pages/tasks.tsx` doneTasks).
+ */
+export const getCompletedTasksWithBranches = (tasks: Task[]): Task[] => {
+  const byId = new Map(tasks.map((task) => [task.id, task]))
+  const done = getCompletedTasks(tasks)
+  const seen = new Set(done.map((task) => task.id))
+  for (let index = 0; index < done.length; index++) {
+    for (const id of done[index].subtaskIds) {
+      const subtask = byId.get(id)
+      if (!subtask || subtask.archivedAt || seen.has(id)) continue
+      seen.add(id)
+      done.push(subtask)
+    }
+  }
+  return done
+}
 
 export const getCompletedTodayTasks = (tasks: Task[], now = new Date()): Task[] =>
   getCompletedTodayTasksAt(tasks, now)

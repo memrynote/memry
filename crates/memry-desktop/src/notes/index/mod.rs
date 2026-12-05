@@ -276,7 +276,8 @@ impl NoteIndex {
         })
     }
 
-    /// Runs the index task as a background task of every open, and stops it at the close.
+    /// Runs the index task as a background task of every open, and stops it at the close. Each
+    /// open's build hands its rows to the project link repair ([`super::project_links`]).
     pub fn register(self: &Arc<Self>, session: &Session) {
         let index = self.clone();
         // A stage before `Watcher`, whose walk publishes `Indexed`: the background task starts
@@ -330,6 +331,7 @@ impl NoteIndex {
                 ended
             }),
         );
+        super::project_links::register(self, &self.tier, session);
         let index = self.clone();
         // Wakes the parked task: the close's cancel token alone does not.
         session.on_close(

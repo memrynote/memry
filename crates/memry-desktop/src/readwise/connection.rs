@@ -294,7 +294,7 @@ fn options_view(group: &Value) -> ReadwiseOptionsView {
             Cadence::Daily => ReadwiseCadence::Daily,
         },
         reader_documents: options.reader_documents,
-        reader_full_text: group.get("readerFullText").and_then(Value::as_bool) == Some(true),
+        reader_full_text: options.reader_full_text,
         journal_highlights: options.journal_highlights,
     }
 }

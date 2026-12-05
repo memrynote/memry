@@ -74,9 +74,9 @@ pub fn open_headless(path: &Path) -> Result<HeadlessOpen, SessionError> {
         Err(StorageError::Corrupt { .. }) => return Ok(HeadlessOpen::Damaged),
         opened => opened?,
     };
-    if let Err(error) = record_origin(path, &vault) {
-        tracing::error!(%error, "the vault's origin was not recorded; the next open tries again");
-    }
+    // As the app's open: a core that cannot record it was opened does not open, or a rerun of
+    // the Electron import could take it for one no app opened and replace it.
+    record_origin(path, &vault)?;
     Ok(HeadlessOpen::Opened(vault))
 }
 

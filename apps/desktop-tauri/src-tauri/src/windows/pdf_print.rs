@@ -7,7 +7,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use memry_desktop::paths::AppPaths;
@@ -143,17 +143,18 @@ pub async fn print_to_pdf(
     let page = Staged::new(html, label.clone());
     let dir = print_dir(&app.state::<AppPaths>().data_dir)?;
     let output = TempFile(dir.join(format!("memry-export-{}.pdf", Uuid::new_v4())));
-    let (window, on_loaded) = open(app, &label, &page)?;
+    let route = Arc::new(pdf::Route::new(page.url()));
+    let (window, on_loaded) = open(app, &label, &route)?;
     let window = Destroy(window);
     // The page loads once the window is exempt from the app's main-frame guard, which would
     // refuse it on macOS.
     navigation_guard::exempt(&window.0);
     let (ready, on_ready) = oneshot::channel();
-    let staged = page.url();
+    let guarded = Arc::clone(&route);
     window
         .0
         .with_webview(move |webview| {
-            let _ = ready.send(pdf::prepare(&webview, &staged));
+            let _ = ready.send(pdf::prepare(&webview, &guarded));
         })
         .map_err(|error| PdfError(format!("the print window is gone: {error}")))?;
     on_ready
@@ -162,7 +163,7 @@ pub async fn print_to_pdf(
         .map_err(|error| PdfError(format!("the print window was not guarded: {error}")))?;
     window
         .0
-        .navigate(page.url())
+        .navigate(route.page().clone())
         .map_err(|error| PdfError(format!("the print window did not load the page: {error}")))?;
     let (done, mut on_done) = oneshot::channel();
     let printed = tokio::time::timeout(DEADLINE, async {
@@ -201,16 +202,16 @@ fn read_pdf(path: &Path) -> Result<Vec<u8>, PdfError> {
     Ok(bytes)
 }
 
-/// The print window `label` over `page`, and the signal that its page finished loading.
+/// The print window `label`, held to `route`, and the signal that its page finished loading.
 fn open(
     app: &AppHandle<Wry>,
     label: &str,
-    page: &Staged,
+    route: &Arc<pdf::Route>,
 ) -> Result<(WebviewWindow<Wry>, oneshot::Receiver<()>), PdfError> {
     let (loaded, on_loaded) = oneshot::channel();
     let loaded = Mutex::new(Some(loaded));
-    let url = page.url();
-    let allowed = url.clone();
+    let url = route.page().clone();
+    let allowed = Arc::clone(route);
     let blank = Url::parse("about:blank").expect("about:blank parses");
     let builder = WebviewWindowBuilder::new(app, label, WebviewUrl::External(blank))
         .title("MemryNote")
@@ -222,7 +223,7 @@ fn open(
         .skip_taskbar(true)
         .use_https_scheme(true)
         .disable_javascript()
-        .on_navigation(move |to| pdf::may_load(to, &allowed))
+        .on_navigation(move |to| allowed.may_load(to))
         .on_new_window(|_, _| NewWindowResponse::Deny)
         .on_page_load(move |_, payload| {
             if payload.event() == PageLoadEvent::Finished
@@ -246,8 +247,9 @@ mod tests {
     fn the_staged_page_is_the_only_one_the_print_window_loads() {
         let staged = Staged::new(String::new(), "pdf-print-1".to_owned());
         let other = Staged::new(String::new(), "pdf-print-1".to_owned());
-        assert!(pdf::may_load(&staged.url(), &staged.url()));
-        assert!(!pdf::may_load(&other.url(), &staged.url()));
+        let route = pdf::Route::new(staged.url());
+        assert!(route.may_load(&staged.url()));
+        assert!(!route.may_load(&other.url()));
     }
 
     #[test]

@@ -18,6 +18,7 @@ pub mod output;
 pub mod parse;
 mod registry;
 pub mod shim;
+mod tags;
 mod values;
 mod vault;
 mod vault_admin;
@@ -41,15 +42,15 @@ pub const BASE_IDENTIFIER: &str = env!("MEMRYNOTE_BASE_IDENTIFIER");
 const USAGE: &str = "Usage: memrynote [--vault <path>] <vault|notes|folders|properties|folder-view|tasks|projects|inbox|journal|tags|settings|locale|reminders|templates|bookmarks|saved-filters|calendar|sync|agent|graph|search|canvas|home-pages|icons|import|readwise>";
 
 /// The command groups of `route` that have no Rust port yet. Each stage of #3552 removes the
-/// groups it ports; `vault`, `locale`, `notes` and `folders` dispatch inside their modules.
-const NOT_PORTED: [&str; 22] = [
+/// groups it ports; `vault`, `locale`, `notes`, `folders` and `tags` dispatch inside their
+/// modules.
+const NOT_PORTED: [&str; 21] = [
     "properties",
     "folder-view",
     "tasks",
     "projects",
     "inbox",
     "journal",
-    "tags",
     "settings",
     "reminders",
     "templates",
@@ -204,12 +205,13 @@ fn run(parsed: &ParsedCli, io: &mut dyn CliIo, deps: &CliDeps) -> CliResult {
     route(parsed, io, &vault)
 }
 
-/// The commands that write notes or folders, which open the vault through the headless writer.
+/// The commands that write notes, folders or tags, which open the vault through the headless writer.
 fn writes(parsed: &ParsedCli) -> bool {
     let subcommand = parsed.subcommand.as_deref().unwrap_or_default();
     match parsed.command.as_deref() {
         Some("notes") => notes::WRITES.contains(&subcommand),
         Some("folders") => folders::WRITES.contains(&subcommand),
+        Some("tags") => tags::WRITES.contains(&subcommand),
         _ => false,
     }
 }
@@ -220,6 +222,7 @@ fn route(parsed: &ParsedCli, io: &mut dyn CliIo, vault: &context::VaultContext) 
         Some("locale") => locale::run(parsed, io),
         Some("notes") => notes::run(parsed, io, vault),
         Some("folders") => folders::run(parsed, io, vault),
+        Some("tags") => tags::run(parsed, io, vault),
         Some(command) if NOT_PORTED.contains(&command) => Err(not_ported(parsed)),
         _ => Err(USAGE.into()),
     }

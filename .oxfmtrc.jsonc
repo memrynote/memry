@@ -34,6 +34,10 @@
     // Written by `pnpm lint --update` one file per line; a formatter would expand it to ~25k lines.
     "scripts/lint-baseline.json",
 
+    // Written by scripts/release/build-checklist.mjs and filled in by hand; column padding would
+    // rewrite all ~1000 table lines whenever one Evidence cell grows.
+    "apps/docs/src/contribute/release-checklist.md",
+
     // Prettier never formatted TOML; keep Cargo.toml and wrangler.toml as authored.
     "**/*.toml",
 

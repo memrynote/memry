@@ -213,8 +213,7 @@
     "now": "ahora",
     "minutesShort": "{count} min",
     "hoursShort": "{count} h",
-    "daysShort": "{count} d",
-    "daysAgoShort": "hace {count} d"
+    "daysShort": "{count} d"
   },
   "recurrence": {
     "everyNDays": "{count, plural, one {Todos los días} other {Cada # días}}",
@@ -1180,7 +1179,8 @@
       "tabs": {
         "focusPane": "Enfocar otro panel",
         "moveTabToPane": "Mover la pestaña a otro panel",
-        "maximizePane": "Maximizar el panel actual"
+        "maximizePane": "Maximizar el panel actual",
+        "resetPaneSizes": "Restablecer el tamaño de los paneles"
       },
       "inbox": {
         "nextItem": "Elemento siguiente",

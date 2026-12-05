@@ -1227,7 +1227,8 @@
       "cancel": "Отмена",
       "namePlaceholder": "days_until_due",
       "expressionPlaceholder": "dateDiff(due_date, today(), \"days\")",
-      "usingNoteTitle": "Используется заметка: «{title}»"
+      "usingNoteTitle": "Используется заметка: «{title}»",
+      "functionHelp": "Функции формул"
     },
     "componentsFolderViewGroupBySelector": {
       "clearGrouping": "Очистить группировку",

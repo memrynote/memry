@@ -2,7 +2,10 @@
 //! `memry_desktop::shell::permissions`; this file maps each engine's request to it.
 //!
 //! - Windows: `ICoreWebView2::add_PermissionRequested`. Every request is answered, allow or
-//!   deny, so none reaches WebView2's own prompt.
+//!   deny, so none reaches WebView2's own prompt. No answer is saved in the profile, which every
+//!   window shares: a saved one would answer the origin's later requests in every window, this
+//!   run and the next, without raising the event, so the policy decides each request as
+//!   Electron's session handler does.
 //! - Linux: WebKitGTK's `permission-request`. Audio-only user media for a trusted origin is
 //!   allowed; the camera, screen capture, notifications and everything else are denied
 //!   (`allowed_without_frame`). wry turns on Web Audio only, so `install` also turns on the
@@ -72,10 +75,10 @@ mod windows_impl {
         COREWEBVIEW2_PERMISSION_KIND, COREWEBVIEW2_PERMISSION_KIND_CAMERA,
         COREWEBVIEW2_PERMISSION_KIND_CLIPBOARD_READ, COREWEBVIEW2_PERMISSION_KIND_MICROPHONE,
         COREWEBVIEW2_PERMISSION_KIND_NOTIFICATIONS, COREWEBVIEW2_PERMISSION_STATE_ALLOW,
-        COREWEBVIEW2_PERMISSION_STATE_DENY,
+        COREWEBVIEW2_PERMISSION_STATE_DENY, ICoreWebView2PermissionRequestedEventArgs3,
     };
     use webview2_com::{PermissionRequestedEventHandler, take_pwstr};
-    use windows::core::PWSTR;
+    use windows::core::{Interface, PWSTR};
 
     use super::{Permission, WebviewWindow, Wry, allowed, log_denied};
 
@@ -110,6 +113,16 @@ mod windows_impl {
                     let ok = allowed(permission, Some(&origin), dev_origin.as_deref());
                     if !ok {
                         log_denied(permission, Some(&origin));
+                    }
+                    // Saved by default (WebView2 1.0.1661), the answer would become the origin's
+                    // answer in every window of the profile, and newer runtimes stop raising the
+                    // event for it.
+                    match args.cast::<ICoreWebView2PermissionRequestedEventArgs3>() {
+                        Ok(args) => args.SetSavesInProfile(false)?,
+                        Err(error) => tracing::warn!(
+                            scope = "Permissions",
+                            "this runtime saves the permission answer in the profile: {error}"
+                        ),
                     }
                     args.SetState(if ok {
                         COREWEBVIEW2_PERMISSION_STATE_ALLOW

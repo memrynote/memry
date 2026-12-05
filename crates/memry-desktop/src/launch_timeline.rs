@@ -58,6 +58,28 @@ impl LaunchPhase {
     }
 }
 
+/// What revealed the main window: the `reason` of the report block and of
+/// `main window shown (<reason>)`, with Electron's strings (`apps/desktop/src/main/index.ts:911,934`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RevealReason {
+    /// The renderer painted its first frame.
+    ReadyToShow,
+    /// The 10 s timer revealed a window that never painted.
+    FallbackTimeout,
+    /// The page failed to load (Electron's `did-fail-load`, `apps/desktop/src/main/index.ts:951`).
+    DidFailLoad,
+}
+
+impl RevealReason {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::ReadyToShow => "ready-to-show",
+            Self::FallbackTimeout => "fallback-timeout",
+            Self::DidFailLoad => "did-fail-load",
+        }
+    }
+}
+
 /// The rendered block and whether it should log at warn.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Report {
@@ -122,7 +144,7 @@ impl LaunchTimeline {
     }
 
     /// The block for the first call, `None` after that. `reason` names what revealed the window.
-    pub fn render(&self, reason: &str) -> Option<Report> {
+    pub fn render(&self, reason: RevealReason) -> Option<Report> {
         let mut state = self.lock();
         if state.reported {
             return None;
@@ -137,13 +159,13 @@ impl LaunchTimeline {
         };
 
         let mut block = String::from("launch timeline {\n");
-        block.push_str(&format!("  reason: '{}',\n", reason.replace('\'', "\\'")));
+        block.push_str(&format!("  reason: '{}',\n", reason.as_str()));
         for phase in LaunchPhase::ALL {
             if let Some(ms) = at(phase) {
                 block.push_str(&format!("  {}: {ms},\n", phase.field()));
             }
         }
-        let fallback = reason == "fallback-timeout";
+        let fallback = reason == RevealReason::FallbackTimeout;
         // Vault open runs beside renderer load; still running at reveal makes it the suspect.
         let pending =
             at(LaunchPhase::VaultOpenStart).is_some() && at(LaunchPhase::VaultOpenReady).is_none();
@@ -154,7 +176,7 @@ impl LaunchTimeline {
     }
 
     /// Logs the block once.
-    pub fn report(&self, reason: &str) {
+    pub fn report(&self, reason: RevealReason) {
         let Some(Report { block, slow }) = self.render(reason) else {
             return;
         };
@@ -190,7 +212,10 @@ mod tests {
         timeline.mark(LaunchPhase::WindowCreated);
         let first = timeline.mark(LaunchPhase::AppReady);
         assert!(first >= 100);
-        let block = timeline.render("ready-to-show").expect("block").block;
+        let block = timeline
+            .render(RevealReason::ReadyToShow)
+            .expect("block")
+            .block;
         assert_eq!(block.matches("appReadyMs").count(), 1);
         assert_eq!(timeline.latest(), Some(LaunchPhase::WindowCreated));
     }
@@ -221,7 +246,7 @@ mod tests {
         for phase in LaunchPhase::ALL {
             timeline.mark(phase);
         }
-        let report = timeline.render("ready-to-show").expect("block");
+        let report = timeline.render(RevealReason::ReadyToShow).expect("block");
         assert!(!report.slow);
         let fields = parse_like_launch_bench(&format!("12:00 [info] x\n{}\nmore", report.block))
             .expect("parsed");
@@ -249,16 +274,36 @@ mod tests {
     fn it_reports_once_and_warns_at_five_seconds() {
         let slow = timeline_at(5_000);
         slow.mark(LaunchPhase::WindowShown);
-        assert!(slow.render("ready-to-show").expect("block").slow);
-        assert!(slow.render("again").is_none());
+        assert!(slow.render(RevealReason::ReadyToShow).expect("block").slow);
+        assert!(slow.render(RevealReason::FallbackTimeout).is_none());
 
         let quick = timeline_at(4_000);
         quick.mark(LaunchPhase::WindowShown);
-        assert!(!quick.render("ready-to-show").expect("block").slow);
+        assert!(!quick.render(RevealReason::ReadyToShow).expect("block").slow);
+    }
 
-        let fallback = timeline_at(0);
-        let report = fallback.render("fallback-timeout").expect("block");
-        assert!(report.slow && report.block.contains("fallback: true"));
+    /// Electron's `revealMainWindow('fallback-timeout')` (`apps/desktop/src/main/index.ts:911`):
+    /// a quick launch the 10 s timer revealed still logs `fallback: true` at warn.
+    #[test]
+    fn the_fallback_reveal_is_flagged_and_slow() {
+        let timeline = timeline_at(0);
+        timeline.mark(LaunchPhase::WindowShown);
+        let report = timeline
+            .render(RevealReason::FallbackTimeout)
+            .expect("block");
+        assert!(report.slow);
+        assert!(report.block.contains("  reason: 'fallback-timeout',\n"));
+        assert!(report.block.contains("  fallback: true,\n"));
+    }
+
+    #[test]
+    fn a_failed_load_reveal_is_named_and_not_a_fallback() {
+        let timeline = timeline_at(0);
+        timeline.mark(LaunchPhase::WindowShown);
+        let report = timeline.render(RevealReason::DidFailLoad).expect("block");
+        assert!(!report.slow);
+        assert!(report.block.contains("  reason: 'did-fail-load',\n"));
+        assert!(report.block.contains("  fallback: false,\n"));
     }
 
     #[test]
@@ -267,7 +312,7 @@ mod tests {
         timeline.mark(LaunchPhase::VaultOpenStart);
         assert!(
             timeline
-                .render("ready-to-show")
+                .render(RevealReason::ReadyToShow)
                 .expect("block")
                 .block
                 .contains("vaultOpenPending: true")

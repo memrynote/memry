@@ -169,7 +169,11 @@ vi.mock('@/services/tasks-service', () => {
     onTaskCreated: subscribe('created'),
     onTaskUpdated: subscribe('updated'),
     onTaskDeleted: subscribe('deleted'),
-    onTaskCompleted: subscribe('completed')
+    onTaskCompleted: subscribe('completed'),
+    onTaskChange: vi.fn((changes: string[], callback: () => void) => {
+      for (const change of changes) mocks.taskListeners[change] = callback
+      return mocks.unsubscribe
+    })
   }
 })
 
@@ -513,6 +517,20 @@ describe('state and settings hooks', () => {
       await result.current.refresh()
     })
     expect(result.current.error).toBe('quota failed')
+
+    // A Tauri command rejects with a `CommandError` object, not an `Error`.
+    window.api.syncOps.getStorageBreakdown = vi
+      .fn()
+      .mockRejectedValueOnce({ kind: 'network', code: 'offline', message: 'server unreachable' })
+      .mockRejectedValueOnce(undefined)
+    await act(async () => {
+      await result.current.refresh()
+    })
+    expect(result.current.error).toBe('server unreachable')
+    await act(async () => {
+      await result.current.refresh()
+    })
+    expect(result.current.error).toBe('generic.somethingWentWrong')
   })
 
   it('loads, updates, and receives journal and keyboard settings', async () => {

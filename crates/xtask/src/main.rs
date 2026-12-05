@@ -61,6 +61,7 @@ fn seed_bench(args: &[String]) -> Result<(), String> {
     let args = parse_bench(args)?;
     let vault = args
         .vault
+        .map(xtask::seed_template::resolve_vault_arg)
         .or_else(seed::default_bench_vault)
         .ok_or("no home folder: pass --vault")?;
     println!("Seeding benchmark vault at: {}", vault.display());

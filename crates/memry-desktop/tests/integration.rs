@@ -64,6 +64,10 @@ mod agent_store;
 mod agent_view_file;
 #[path = "agent_write_gate.rs"]
 mod agent_write_gate;
+#[path = "agent_write_journal.rs"]
+mod agent_write_journal;
+#[path = "agent_write_locked.rs"]
+mod agent_write_locked;
 #[path = "agent_write_notes.rs"]
 mod agent_write_notes;
 #[path = "ai_catalog.rs"]
@@ -263,6 +267,8 @@ mod image_embedding_lane;
 mod image_processing;
 #[path = "import_checklist.rs"]
 mod import_checklist;
+#[path = "import_context.rs"]
+mod import_context;
 #[path = "import_copy.rs"]
 mod import_copy;
 #[path = "import_imported_note.rs"]
@@ -271,6 +277,10 @@ mod import_imported_note;
 mod import_runner;
 #[path = "import_task_writes.rs"]
 mod import_task_writes;
+#[path = "import_ticktick_reminder.rs"]
+mod import_ticktick_reminder;
+#[path = "importer_apple_notes.rs"]
+mod importer_apple_notes;
 #[path = "importer_bear.rs"]
 mod importer_bear;
 #[path = "importer_google_keep.rs"]
@@ -299,6 +309,8 @@ mod importer_untrusted_html;
 mod importer_vectors;
 #[path = "inbox_embed_image.rs"]
 mod inbox_embed_image;
+#[path = "inbox_file_binary.rs"]
+mod inbox_file_binary;
 #[path = "inbox_jobs.rs"]
 mod inbox_jobs;
 #[path = "inbox_jobs_retry.rs"]
@@ -363,6 +375,8 @@ mod large_file_index;
 mod large_file_search;
 #[path = "large_file_sessions.rs"]
 mod large_file_sessions;
+#[path = "link_preview_day.rs"]
+mod link_preview_day;
 #[path = "local_agent_server.rs"]
 mod local_agent_server;
 #[path = "lock_attachment_watch.rs"]
@@ -499,6 +513,8 @@ mod paths;
 mod portals;
 #[path = "project_note_files.rs"]
 mod project_note_files;
+#[path = "project_note_retry.rs"]
+mod project_note_retry;
 #[path = "project_writes.rs"]
 mod project_writes;
 #[path = "properties_file.rs"]
@@ -509,6 +525,10 @@ mod property_definitions;
 mod property_definitions_seed;
 #[path = "property_definitions_sync.rs"]
 mod property_definitions_sync;
+#[path = "property_option_rename.rs"]
+mod property_option_rename;
+#[path = "property_option_rename_runs.rs"]
+mod property_option_rename_runs;
 #[path = "property_usage.rs"]
 mod property_usage;
 #[path = "reminder_commands.rs"]
@@ -567,6 +587,8 @@ mod task_writes;
 mod tasks_service;
 #[path = "telemetry_flush.rs"]
 mod telemetry_flush;
+#[path = "telemetry_queue_evict.rs"]
+mod telemetry_queue_evict;
 #[path = "telemetry_report_posts.rs"]
 mod telemetry_report_posts;
 #[path = "templates.rs"]
@@ -598,6 +620,8 @@ mod vault_exclude;
 mod vault_exclude_read_only;
 #[path = "vault_init.rs"]
 mod vault_init;
+#[path = "vault_key_rebind.rs"]
+mod vault_key_rebind;
 #[path = "vault_locks_app_edit.rs"]
 mod vault_locks_app_edit;
 #[path = "vault_notices.rs"]
@@ -616,6 +640,10 @@ mod vault_walk;
 mod vault_watch;
 #[path = "vault_watch_coarse_mtime.rs"]
 mod vault_watch_coarse_mtime;
+#[path = "vault_watch_folders.rs"]
+mod vault_watch_folders;
+#[path = "vault_watch_folders_kept.rs"]
+mod vault_watch_folders_kept;
 #[path = "vault_watch_reported.rs"]
 mod vault_watch_reported;
 #[path = "vault_watch_session.rs"]

@@ -213,8 +213,7 @@
     "now": "sekarang",
     "minutesShort": "{count}m",
     "hoursShort": "{count}j",
-    "daysShort": "{count}h",
-    "daysAgoShort": "{count} hari lalu"
+    "daysShort": "{count}h"
   },
   "recurrence": {
     "everyNDays": "{count, plural, =1 {Setiap hari} other {Setiap # hari}}",
@@ -1180,7 +1179,8 @@
       "tabs": {
         "focusPane": "Fokus ke panel lain",
         "moveTabToPane": "Pindahkan tab ke panel",
-        "maximizePane": "Maksimalkan panel saat ini"
+        "maximizePane": "Maksimalkan panel saat ini",
+        "resetPaneSizes": "Atur ulang ukuran panel"
       },
       "inbox": {
         "nextItem": "Item berikutnya",

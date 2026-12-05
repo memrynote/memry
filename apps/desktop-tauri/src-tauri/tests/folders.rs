@@ -2,7 +2,8 @@
 //! vault tier (#3530 13h-1b, 13h-2): the argument names the generated bindings send, a created
 //! folder, its settings and its rename read back, and a refusal reaching the renderer by its
 //! code. A pulled folder (#3906) reaches the vault and goes out as `FolderConfigUpdatedEvent`, and
-//! a journal setting that follows a folder move as `VaultConfigChangedEvent` (#3530 13m-7b-2).
+//! a journal setting that follows a folder move as `VaultConfigChangedEvent` (#3530 13m-7b-2),
+//! and folder shortcuts that follow it as a `keyboard` `SettingsChangedEvent`.
 
 use std::collections::HashMap;
 use std::fs;
@@ -14,13 +15,16 @@ use memry_core::api::errors::SecureStoreError;
 use memry_core::crypto::sodium;
 use memry_core::domain::folders;
 use memry_core::seams::secure_store::{SecureStore, SecureStoreKey};
+use memry_core::sync::store::mark_deleted;
 use memry_desktop::locale::LocaleService;
 use memry_desktop::notes::identity::NotesIdentity;
 use memry_desktop::notes::service::NotesService;
 use memry_desktop::registry::{AppConfig, VaultRegistry};
 use memry_desktop::session::{OpenSource, Session};
 use memry_desktop::vault::consumer::{Applied, VaultTier};
-use memry_tauri::events::{FolderConfigUpdatedEvent, VaultConfigChangedEvent};
+use memry_tauri::events::{
+    FolderConfigUpdatedEvent, SettingsChangedEvent, VaultConfigChangedEvent,
+};
 use memry_tauri::shell::folder_sync;
 use serde_json::{Value, json};
 use tauri::ipc::{CallbackFn, InvokeBody, InvokeResponseBody};
@@ -67,6 +71,7 @@ struct Fixture {
     vault: PathBuf,
     webview: WebviewWindow<MockRuntime>,
     app: AppHandle<MockRuntime>,
+    store: Arc<dyn SecureStore>,
 }
 
 /// An empty vault, opened with its first walk done, and a webview whose IPC routes the folder
@@ -113,7 +118,7 @@ fn opened() -> Fixture {
         .build(mock_context(noop_assets()))
         .unwrap();
     app.manage(session);
-    app.manage(NotesService::new(tier, store));
+    app.manage(NotesService::new(tier, store.clone()));
     app.manage(Arc::new(LocaleService::new("en")));
     let webview = WebviewWindowBuilder::new(&app, "main", WebviewUrl::default())
         .build()
@@ -125,6 +130,7 @@ fn opened() -> Fixture {
         vault,
         webview,
         app: handle,
+        store,
     }
 }
 
@@ -228,6 +234,49 @@ fn a_folder_holding_the_journal_sends_the_setting_that_followed_it() {
     assert_eq!(heard[0]["journalFolder"], "Private/journal");
 }
 
+/// A folder shortcut follows its folder's move, which every window hears as a `keyboard`
+/// settings write (Electron's `followFolderRenameInShortcuts`, `settings-handlers.ts:1444-1456`).
+#[test]
+fn a_folder_move_sends_the_folder_shortcuts_that_followed_it() {
+    let f = opened();
+    f.invoke("notes_create_folder", json!({ "path": "Work/Plans" }))
+        .unwrap();
+    let settings = || {
+        let open = f.app.state::<Session>().current().unwrap();
+        open.vault.app_settings(f.store.clone()).unwrap()
+    };
+    let binding = json!({ "key": "1", "modifiers": { "meta": true } });
+    let shortcuts = json!([{ "folder": "Work/Plans", "binding": binding }]);
+    let Value::Object(patch) = json!({ "folderNoteShortcuts": shortcuts }) else {
+        unreachable!()
+    };
+    settings().set_group("keyboard", patch).unwrap();
+    let heard: Arc<Mutex<Vec<Value>>> = Arc::default();
+    let sink = heard.clone();
+    f.webview
+        .listen_any(SettingsChangedEvent::NAME, move |event| {
+            sink.lock()
+                .unwrap()
+                .push(serde_json::from_str(event.payload()).unwrap());
+        });
+
+    let renamed = f.invoke(
+        "notes_rename_folder",
+        json!({ "oldPath": "Work", "newPath": "Projects" }),
+    );
+
+    assert_eq!(renamed, Ok(Value::Null));
+    assert_eq!(
+        *heard.lock().unwrap(),
+        [json!({ "key": "keyboard", "fields": ["folderNoteShortcuts"] })]
+    );
+    let stored = settings().get_group("keyboard").unwrap().value;
+    assert_eq!(
+        stored["folderNoteShortcuts"],
+        json!([{ "folder": "Projects/Plans", "binding": binding }])
+    );
+}
+
 /// Settings that cannot be read refuse every folder move and delete, and a day create, each in
 /// words that name what was refused and the file to fix.
 #[test]
@@ -298,6 +347,15 @@ fn a_pulled_folder_reaches_the_vault_and_the_renderer_hears_of_it() {
         });
     let heard = || std::mem::take(&mut *heard.lock().unwrap());
 
+    // As the pull leaves it: the record committed before the folder is mirrored
+    // (`folder_sync`), so the watcher finds the folder recorded and writes no record of its own.
+    let vault = f.app.state::<Session>().current().unwrap().vault;
+    vault
+        .db_handle()
+        .call_blocking(|conn| {
+            folders::create(conn, "Remote/Plans", Some("lucide:book"), "other-device", 1).map(drop)
+        })
+        .unwrap();
     tauri::async_runtime::block_on(folder_sync::remote_folder_applied(
         f.app.clone(),
         "Remote/Plans".to_owned(),
@@ -309,12 +367,10 @@ fn a_pulled_folder_reaches_the_vault_and_the_renderer_hears_of_it() {
         "---\nicon: 'lucide:book'\n---\n\n"
     );
 
-    // As the pull leaves it: the record applied, then its delete.
-    let vault = f.app.state::<Session>().current().unwrap().vault;
+    // Then its delete.
     vault
         .db_handle()
         .call_blocking(|conn| {
-            folders::create(conn, "Remote/Plans", Some("lucide:book"), "other-device", 1)?;
             folders::delete_tree(conn, "Remote/Plans", "other-device", 2).map(drop)
         })
         .unwrap();
@@ -329,7 +385,12 @@ fn a_pulled_folder_reaches_the_vault_and_the_renderer_hears_of_it() {
         "a folder with no tombstone stays"
     );
 
-    // As a pull leaves a delete of a folder this device has no record of: no record, no clock.
+    // As a pull leaves a delete of a folder this device has no record of: no record, no clock,
+    // only the deleted row `apply_tombstone` marks before the applied feed reaches the prune.
+    vault
+        .db_handle()
+        .call_blocking(|conn| mark_deleted(conn, "folder_config", "Remote/Unknown", 3, None, 3))
+        .unwrap();
     fs::create_dir(f.vault.join("Remote/Unknown")).unwrap();
     tauri::async_runtime::block_on(folder_sync::remote_folder_deleted(
         f.app.clone(),

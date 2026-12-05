@@ -213,8 +213,7 @@
     "now": "nå",
     "minutesShort": "{count} min",
     "hoursShort": "{count} t",
-    "daysShort": "{count} d",
-    "daysAgoShort": "for {count} d siden"
+    "daysShort": "{count} d"
   },
   "recurrence": {
     "everyNDays": "{count, plural, one {Hver dag} other {Hver #. dag}}",
@@ -1180,7 +1179,8 @@
       "tabs": {
         "focusPane": "Fokuser en annen rute",
         "moveTabToPane": "Flytt fane til rute",
-        "maximizePane": "Maksimer gjeldende rute"
+        "maximizePane": "Maksimer gjeldende rute",
+        "resetPaneSizes": "Tilbakestill rutestørrelser"
       },
       "inbox": {
         "nextItem": "Neste element",

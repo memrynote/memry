@@ -22,7 +22,9 @@ import { getI18n } from 'react-i18next'
  */
 
 import { useState, useEffect, useCallback, useRef } from 'react'
+import { toast } from 'sonner'
 import { extractErrorMessage } from '@/lib/ipc-error'
+import { createLogger } from '@/lib/logger'
 import { trackWorkspaceLoad } from '@/lib/workspace-load-tracker'
 import type {
   BookmarkWithItem,
@@ -35,6 +37,9 @@ import {
   onBookmarkDeleted,
   onBookmarksReordered
 } from '@/services/bookmarks-service'
+import { onSyncedRecords } from '@/services/sync-service'
+
+const log = createLogger('Hook:Bookmarks')
 
 // ============================================================================
 // Hook
@@ -351,10 +356,9 @@ export function useBookmarks(options: UseBookmarksOptions = {}): UseBookmarksRet
       void refresh()
     })
 
-    // Only sync emits UPDATED: an inbound merge changed an existing row's
-    // position (a reorder done on another device). Refresh to pick up the order.
-    // Inbound sync events are not ported yet, so this stays on the shim.
-    const unsubUpdated = window.api.onBookmarkUpdated?.(() => {
+    // A bookmark created, reordered or deleted on another device arrives as a
+    // pulled record; refresh to pick up the list and its order.
+    const unsubSynced = onSyncedRecords(['bookmark'], () => {
       void refresh()
     })
 
@@ -370,7 +374,7 @@ export function useBookmarks(options: UseBookmarksOptions = {}): UseBookmarksRet
 
     return () => {
       unsubCreated()
-      unsubUpdated?.()
+      unsubSynced()
       unsubDeleted()
       unsubReordered()
     }
@@ -427,7 +431,14 @@ export function useIsBookmarked(itemType: string, itemId: string) {
       const result = await bookmarksService.toggle({ itemType, itemId })
       setIsBookmarked(result.isBookmarked)
       return result.isBookmarked
-    } catch {
+    } catch (err) {
+      log.error('Failed to toggle bookmark', { itemType, itemId, err })
+      toast.error(
+        extractErrorMessage(
+          err,
+          getI18n().getFixedT(null, 'notes')('phaseI.errors.failedToToggleBookmark')
+        )
+      )
       return isBookmarked
     }
   }, [itemType, itemId, isBookmarked])

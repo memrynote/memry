@@ -1227,7 +1227,8 @@
       "cancel": "Abbrechen",
       "namePlaceholder": "tage_bis_faellig",
       "expressionPlaceholder": "dateDiff(due_date, today(), \"days\")",
-      "usingNoteTitle": "Verwendete Notiz: „{title}“"
+      "usingNoteTitle": "Verwendete Notiz: „{title}“",
+      "functionHelp": "Formelfunktionen"
     },
     "componentsFolderViewGroupBySelector": {
       "clearGrouping": "Gruppierung entfernen",

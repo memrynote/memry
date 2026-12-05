@@ -12,10 +12,12 @@ use memry_core::seams::secure_store::{SecureStore, SecureStoreKey};
 use memry_desktop::account::VaultRecoveryReason;
 use memry_desktop::account::sync_attach::AttachTrigger;
 use serde_json::{Value, json};
+use tracing::instrument::WithSubscriber as _;
 
 use crate::account_key_check::{Attach, listen, set_sync, verifier};
 use crate::account_service::MASTER;
 use crate::account_teardown::{ALL, Signed, count, signed_in};
+use crate::vault_app_move_open::Log;
 
 /// The public half of `Keychain::holding_keys`' signing key, as recorded at registration.
 fn held_public_key() -> String {
@@ -153,8 +155,13 @@ async fn a_malformed_signing_key_skips_the_integrity_check_and_keeps_the_session
         .set(SecureStoreKey::DeviceSigningKey, vec![7; 32])
         .unwrap();
     let heard = listen(&s);
+    let log = Log::default();
+    let subscriber = tracing_subscriber::fmt()
+        .with_writer(log.clone())
+        .with_ansi(false)
+        .finish();
 
-    let attach = launch(&s).await;
+    let attach = launch(&s).with_subscriber(subscriber).await;
 
     assert_eq!(attach.attaches(), 0);
     assert_eq!(s.account.session().state(), AuthState::Registered);
@@ -165,6 +172,12 @@ async fn a_malformed_signing_key_skips_the_integrity_check_and_keeps_the_session
     for key in ALL {
         assert!(s.keychain.has(key), "{key:?} was deleted");
     }
+    let log = log.text();
+    assert!(
+        log.contains("skipped: the device signing key is malformed"),
+        "{log}"
+    );
+    assert!(!log.contains("keychain did not answer"), "{log}");
 }
 
 /// The device-key steps run at launch only: a later attach (sign-in, phrase, link, repair) with a

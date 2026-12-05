@@ -213,8 +213,7 @@
     "now": "most",
     "minutesShort": "{count} p",
     "hoursShort": "{count} ó",
-    "daysShort": "{count} n",
-    "daysAgoShort": "{count} napja"
+    "daysShort": "{count} n"
   },
   "recurrence": {
     "everyNDays": "{count, plural, one {Minden nap} other {# naponta}}",
@@ -1180,7 +1179,8 @@
       "tabs": {
         "focusPane": "Másik ablaktábla fókuszálása",
         "moveTabToPane": "Lap áthelyezése másik ablaktáblába",
-        "maximizePane": "Az aktuális ablaktábla teljes méretre nagyítása"
+        "maximizePane": "Az aktuális ablaktábla teljes méretre nagyítása",
+        "resetPaneSizes": "Panelméretek visszaállítása"
       },
       "inbox": {
         "nextItem": "Következő elem",

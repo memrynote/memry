@@ -1,25 +1,9 @@
 import { useCallback } from 'react'
-import { getI18n } from 'react-i18next'
-import { toast } from 'sonner'
 import type { ViewScope } from '@memry/contracts/folder-view-api'
 import { useNoteMutations } from '@/hooks/use-notes-query'
 import { useOpenPage } from '@/hooks/use-open-target'
-import { extractErrorMessage } from '@/lib/ipc-error'
-import { createLogger } from '@/lib/logger'
 import { NEW_NOTE_TITLE, markNewNoteTitlePending } from '@/lib/new-note-title'
-
-const log = createLogger('CreateNoteInScope')
-
-/** A failed create is logged and shown as a toast, as the sidebar's "New note" does. */
-function reportCreateFailure(error: unknown): void {
-  log.error('Failed to create note:', error)
-  toast.error(
-    extractErrorMessage(
-      error,
-      getI18n().getFixedT(null, 'common')('phaseI.errors.failedToCreateNote')
-    )
-  )
-}
+import { reportCreateFailure } from '@/lib/report-create-failure'
 
 /**
  * Creates a note where a folder or tag view will list it, then opens it. The

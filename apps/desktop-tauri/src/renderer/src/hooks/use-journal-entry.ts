@@ -189,7 +189,11 @@ export function useJournalEntry(date: string): UseJournalEntryResult {
   const daySendsRef = useRef(new Map<string, DaySends>())
   // Stalled writes already reported, so a stall is reported once whatever waits on it.
   const reportedStallsRef = useRef(new WeakSet<Promise<unknown>>())
-  const [isSeedingFromTemplate, setIsSeedingFromTemplate] = useState(false)
+  // The template seed showing its spinner, by the seed's key: each seed clears only its own, on
+  // every exit, so a seed cancelled by its day's created event (which lands before the create's
+  // reply) or by a date switch cannot leave the spinner up, nor clear another day's (#6756).
+  const [seeding, setSeeding] = useState<{ date: string; key: string } | null>(null)
+  const isSeedingFromTemplate = seeding?.date === date
 
   useEffect(() => {
     isDirtyRef.current = isDirty
@@ -421,6 +425,7 @@ export function useJournalEntry(date: string): UseJournalEntryResult {
     let cancelled = false
 
     void (async () => {
+      let ownSeed: { date: string; key: string } | null = null
       try {
         const settings = await window.api.settings.getJournalSettings()
         const templateId = resolveJournalTemplateId(settings, date)
@@ -430,7 +435,9 @@ export function useJournalEntry(date: string): UseJournalEntryResult {
         if (templateSeedKeyRef.current === seedKey) return
         if (templateSeedInFlightRef.current === seedKey) return
         templateSeedInFlightRef.current = seedKey
-        setIsSeedingFromTemplate(true)
+        const mine = { date, key: seedKey }
+        ownSeed = mine
+        setSeeding(mine)
 
         // A template synced from another device can land after the settings
         // that point at it, so a miss here is transient. Leaving the success
@@ -474,9 +481,10 @@ export function useJournalEntry(date: string): UseJournalEntryResult {
         trackRendererError('journal_template_seed_failed', err)
         log.error('Failed to seed journal entry from template:', err)
       } finally {
-        templateSeedInFlightRef.current = null
-        if (!cancelled) {
-          setIsSeedingFromTemplate(false)
+        const mine = ownSeed
+        if (mine) {
+          if (templateSeedInFlightRef.current === mine.key) templateSeedInFlightRef.current = null
+          setSeeding((current) => (current === mine ? null : current))
         }
       }
     })()

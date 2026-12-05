@@ -10,6 +10,7 @@
 //! | a remote without `statuses` or `links` keeps the local | §6.7.2 absent key |
 //! | an Electron peer's row round-trips its arrays          | §6.7.2            |
 //! | a malformed remote array flags the record corrupt      | §6.7.2 shape      |
+//! | a pulled link's `pinned` number reaches the projection | §A.4              |
 //! | a markdown note's link survives a concurrent retitle   | §6.7.2 markdown   |
 //! | a markdown note's link survives a dominating remote    | §6.7.2 markdown   |
 //!
@@ -346,6 +347,71 @@ async fn a_malformed_remote_array_flags_the_record_corrupt() {
         let stored = a.stored("project", PROJECT);
         assert_eq!(field(&stored, "name"), json!("From a"), "{reason}");
         assert_eq!(field(&stored, key), field(&local, key), "{reason}");
+    }
+}
+
+/// `project_links.pinned` holds the number the payload carries
+/// (`packages/contracts/src/sync-payloads.ts:245`), 0 when it is absent
+/// (`project-handler.ts:162`), as Electron's `NOT NULL DEFAULT 0` column holds
+/// it (`packages/db-schema/src/schema/project-links.ts:16`). A bool, which only
+/// the wholesale path lets through, reads as 0/1.
+#[tokio::test]
+async fn a_pulled_links_pinned_number_reaches_the_projection() {
+    for dominating in [true, false] {
+        let (a, relay) = (Device::bare("a"), Relay::default());
+        create(&a);
+        relay.sync(&a).await;
+        retitle(&a, "From a");
+
+        let link = |id: &str, pinned: Option<Json>| {
+            let mut link = json!({"id": id, "itemType": "calendar_event", "itemId": id,
+                                  "position": 0});
+            if let Some(pinned) = pinned {
+                link["pinned"] = pinned;
+            }
+            link
+        };
+        let mut links = vec![
+            link("lk-1", Some(json!(1))),
+            link("lk-2", Some(json!(0))),
+            link("lk-3", None),
+        ];
+        let mut expected = vec![("lk-1", 1), ("lk-2", 0), ("lk-3", 0)];
+        let clock = if dominating {
+            links.push(link("lk-4", Some(json!(true))));
+            expected.push(("lk-4", 1));
+            json!({"a": 2, "peer": 1})
+        } else {
+            json!({"a": 1, "peer": 1})
+        };
+        relay.put(
+            "project",
+            PROJECT,
+            &json!({
+                "id": PROJECT, "name": "From peer", "clock": clock,
+                "fieldClocks": {"name": {"a": 1, "peer": 1}}, "links": links,
+            })
+            .to_string(),
+        );
+        relay.pull(&a).await;
+
+        let projected: Vec<(String, Option<i64>)> = a
+            .db()
+            .call_blocking(|conn| {
+                let mut rows = conn
+                    .prepare("SELECT id, pinned FROM project_links ORDER BY id")
+                    .map_err(failed)?;
+                rows.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+                    .map_err(failed)?
+                    .collect::<Result<_, _>>()
+                    .map_err(failed)
+            })
+            .expect("the projected links");
+        let expected: Vec<(String, Option<i64>)> = expected
+            .into_iter()
+            .map(|(id, pinned)| (id.to_owned(), Some(pinned)))
+            .collect();
+        assert_eq!(projected, expected, "dominating: {dominating}");
     }
 }
 

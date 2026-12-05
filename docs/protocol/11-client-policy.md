@@ -11,7 +11,7 @@ policy row.
 
 **Normative.** The header name is `x-memry-client`, lowercase in both constants
 (`apps/sync-server/src/lib/client-identity.ts:8`,
-`packages/sync-client/src/pull/client-header.ts:3`). It is the only sync header
+`crates/memry-core/src/protocol/http.rs:52`). It is the only sync header
 written lowercase; `X-Memry-Sync-Types` and `X-Memry-Vault-Id` are TitleCase
 (chapter 05 §5.2).
 
@@ -27,7 +27,7 @@ matched by
 `/^([a-z]+)\/(\d+)\.(\d+)\.(\d+)(?:\+([0-9A-Za-z.-]+))?$/`
 (`apps/sync-server/src/lib/client-identity.ts:26`). The builder is
 `` `${platform}/${appVersion}` ``
-(`packages/sync-client/src/pull/client-header.ts:15-17`).
+(`crates/memry-core/src/protocol/http/identity.rs:36-39`).
 
 `platform` MUST be one of `CLIENT_PLATFORMS` = `ios | android | desktop`
 (`packages/contracts/src/sync-api.ts:341`, checked at
@@ -41,7 +41,7 @@ The `+build` suffix is **recorded and never compared**
 numeric triple compare (`apps/sync-server/src/lib/client-identity.ts:72-82`), so
 accepting `1.0.0-beta.1` would let a beta satisfy a floor its release does not
 (`apps/sync-server/src/lib/client-identity.ts:20-25`). A client MUST NOT try to
-smuggle one through (`packages/sync-client/src/pull/client-header.ts:11-13`).
+smuggle one through (`crates/memry-core/src/protocol/http/identity.rs:50-73`).
 
 ## 11.3 Absent and malformed are the same case
 
@@ -58,8 +58,8 @@ branch every currently-shipped build takes
 
 **A client SHOULD verify its own header against the server's grammar before
 sending**, because a malformed value silently opts it out of the write gate
-rather than failing loudly
-(`packages/sync-client/src/pull/client-header.ts:19-23`).
+rather than failing loudly. The Rust core refuses to build such a value
+(`crates/memry-core/src/protocol/http/identity.rs:10-34`).
 
 ## 11.4 Reads are never gated
 
@@ -198,7 +198,8 @@ identified itself**, and omits it entirely for a legacy client
 present only when a non-empty floor exists (`:62`).
 
 A pull-only client learns about a flipped switch this way
-(`packages/sync-client/src/pull/engine.ts:452-464`).
+(`crates/memry-core/src/sync/policy.rs:329-365`,
+`crates/memry-core/src/sync/engine.rs:25-29`).
 
 ### 11.8.1 Poll interval — Q11.2
 

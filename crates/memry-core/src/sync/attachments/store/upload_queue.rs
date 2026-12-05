@@ -9,8 +9,8 @@
 //! runner. Rows have no attempt cap: a file that exists keeps trying.
 //!
 //! Refusals (#5711, Electron #5619 `refuseUpload`, `attachment-outbox.ts:115-152`):
-//! a file the uploader refuses for good (empty, over the size limit) is dropped
-//! and, while the file on disk still fails the uploader's checks, its size and
+//! a file the uploader refuses for good (empty, over the size limit, a media file that holds
+//! text) is dropped and, while the file on disk still fails the uploader's checks, its size and
 //! mtime are remembered under the `meta` key [`REFUSALS_KEY`].
 //! [`queue_if_absent`] adds no row for an empty file or for a file whose stamp
 //! still matches, so the re-drive no longer queues and drops it every pass.
@@ -23,7 +23,7 @@ use serde::{Deserialize, Serialize};
 use super::{attempts_of, backoff_ms, failed};
 use crate::api::errors::StorageError;
 use crate::sync::attachments::queue::{VaultFiles, relative};
-use crate::sync::attachments::upload::MAX_ATTACHMENT_SIZE;
+use crate::sync::attachments::upload::{MAX_ATTACHMENT_SIZE, text_in_media};
 use crate::sync::hardening::history::uuid_v4;
 use rusqlite::{Connection, OptionalExtension, params};
 
@@ -189,6 +189,17 @@ fn stamp_of(vault: &dyn VaultFiles, disk_path: &str) -> Option<FileStamp> {
     })
 }
 
+/// Whether the file a row names is a media file that holds text, which the uploader refuses
+/// (#5415). A file that cannot be read is not judged.
+fn holds_text(vault: &dyn VaultFiles, disk_path: &str, size: u64) -> bool {
+    relative(vault, disk_path).is_some_and(|rel| {
+        vault
+            .open(&rel)
+            .and_then(|file| text_in_media::holds_text(&file, &rel, size))
+            .unwrap_or(false)
+    })
+}
+
 /// The recorded refusals, read once per pass with [`refusals`].
 #[derive(Debug, Default)]
 pub struct Refusals(BTreeMap<String, FileStamp>);
@@ -278,7 +289,8 @@ pub fn refuse(
     refusals.retain(|file, stamp| stamp_of(vault, file) == Some(*stamp));
     if let (Some(rel), Some(stamp)) = (
         relative(vault, disk_path),
-        stamp_of(vault, disk_path).filter(FileStamp::fails_the_uploader),
+        stamp_of(vault, disk_path)
+            .filter(|stamp| stamp.fails_the_uploader() || holds_text(vault, disk_path, stamp.size)),
     ) {
         refusals.insert(rel, stamp);
     }

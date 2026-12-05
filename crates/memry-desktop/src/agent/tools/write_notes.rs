@@ -27,6 +27,7 @@ use crate::agent::mcp::{ToolError, ToolErrorCode};
 use crate::import::checklist::{CreatedChecklistTask, convert_checklists_to_tasks};
 use crate::import::imported_note::create_with_checklist_tasks;
 use crate::import::task_writes::{ImportTaskWrites, ImportWriteEvent};
+use crate::journal::update::DayUpdated;
 use crate::locks::Refused;
 use crate::notes::agent_update::BodyMerge;
 use crate::notes::create::NewNoteFile;
@@ -60,10 +61,24 @@ pub trait NoteWriteEvents: Send + Sync {
     /// The vault settings changed: a journal folder setting followed a folder move or delete
     /// (`commands/folders.rs` `announce_followed`).
     fn settings_changed(&self, settings: &VaultConfig);
+    /// `settings:changed`: the `fields` of the app settings `group` were written: folder
+    /// shortcuts followed a folder move (`commands/folders.rs` `notes_rename_folder`).
+    fn app_settings_changed(&self, group: &str, fields: Vec<String>);
     /// A task or reminder the body's checklist lines became (`commands/import.rs`).
     fn checklist_written(&self, event: ImportWriteEvent);
-    /// The call's checklist task writes are done and landed rows: sync pushes them once.
-    fn tasks_landed(&self);
+    /// The call landed outbox rows (a created note, its checklist's task writes): sync pushes
+    /// them once.
+    fn rows_landed(&self);
+    /// A day the agent saved or made, told as the app's `journal_update_entry` tells it:
+    /// `before` is the vault settings before the write, `rewrites_file` whether the call named
+    /// a body, tags or properties.
+    fn day_saved(
+        &self,
+        open: &OpenVault,
+        before: &VaultConfig,
+        rewrites_file: bool,
+        saved: &DayUpdated,
+    );
 }
 
 /// The notes owner the app manages and the events of its writes.
@@ -112,7 +127,11 @@ pub fn call(
             if !announced {
                 announce_followed(writes, root, &before);
             }
-            moved.map_err(refused)?;
+            if let Some(change) = moved.map_err(refused)? {
+                writes
+                    .events
+                    .app_settings_changed(&change.group, change.fields);
+            }
             Ok(json!({ "path": new }))
         }
         "vault_delete_folder" => {
@@ -180,7 +199,10 @@ fn create_note(
     let (created, sent, tasks) = if become_tasks {
         let task_writes = task_writes(open, writes, identity)?;
         let created = create_with_checklist_tasks(&writes.notes, open, &task_writes, note);
-        push_landed(writes, &task_writes);
+        if created.is_err() {
+            // The rollback's task deletes.
+            push_landed(writes, &task_writes);
+        }
         created.map_err(refused)?
     } else {
         // What the write sends: the body with its checklist lines marked plain.
@@ -188,6 +210,9 @@ fn create_note(
         let note = writes.notes.create(open, note).map_err(refused)?;
         (note, sent, Vec::new())
     };
+    // One push for the note's record row and its checklist's task rows, as Electron's queue asks
+    // on each row it enqueues (`notes/runtime-effects.ts:52`, `runtime.ts:899`).
+    writes.events.rows_landed();
     if !created.tags.is_empty() {
         writes.events.tags_changed();
     }
@@ -290,7 +315,7 @@ fn update_note(
 }
 
 /// The task writes a body's checklist lines become, each event sent as an import's is.
-fn task_writes(
+pub(super) fn task_writes(
     open: &OpenVault,
     writes: &NoteWrites,
     identity: Arc<dyn SecureStore>,
@@ -306,14 +331,14 @@ fn task_writes(
 
 /// One push for every task row the call's checklist wrote, its rollback deletes included, as
 /// Electron's queue asks on each row it enqueues (`runtime.ts:899`).
-fn push_landed(writes: &NoteWrites, task_writes: &ImportTaskWrites) {
+pub(super) fn push_landed(writes: &NoteWrites, task_writes: &ImportTaskWrites) {
     if task_writes.wrote_tasks() {
-        writes.events.tasks_landed();
+        writes.events.rows_landed();
     }
 }
 
 /// `createdTasksReply`: absent when the write created none.
-fn insert_created_tasks(reply: &mut Map<String, Value>, tasks: &[CreatedChecklistTask]) {
+pub(super) fn insert_created_tasks(reply: &mut Map<String, Value>, tasks: &[CreatedChecklistTask]) {
     if tasks.is_empty() {
         return;
     }
@@ -326,7 +351,7 @@ fn insert_created_tasks(reply: &mut Map<String, Value>, tasks: &[CreatedChecklis
 
 /// `getEditorSettings().convertAgentChecklistsToTasks`; unreadable or unset reads `false`, the
 /// default.
-fn checklists_become_tasks(open: &OpenVault, identity: Arc<dyn SecureStore>) -> bool {
+pub(super) fn checklists_become_tasks(open: &OpenVault, identity: Arc<dyn SecureStore>) -> bool {
     open.vault
         .app_settings(identity)
         .ok()
@@ -360,7 +385,7 @@ fn folders_to_create(root: &Path, folder: &str) -> Vec<String> {
 }
 
 /// Every window hears the settings when the journal folder changed from `before`.
-fn announce_followed(writes: &NoteWrites, root: &Path, before: &VaultConfig) {
+pub(super) fn announce_followed(writes: &NoteWrites, root: &Path, before: &VaultConfig) {
     let after = vault_settings(Some(root));
     if after.journal_folder != before.journal_folder {
         writes.events.settings_changed(&after);
@@ -435,7 +460,7 @@ fn stored_body(open: &OpenVault, id: &str) -> Option<String> {
 
 /// `bodyWarnings` (`tools/write-replies.ts:47`): says so when the stored body is not the one
 /// sent. Line endings count; only the final newlines the file adds do not.
-fn body_warnings(sent: &str, stored: Option<&str>) -> Vec<String> {
+pub(super) fn body_warnings(sent: &str, stored: Option<&str>) -> Vec<String> {
     let Some(stored) = stored else {
         return Vec::new();
     };
@@ -452,7 +477,7 @@ fn body_warnings(sent: &str, stored: Option<&str>) -> Vec<String> {
 }
 
 /// `withWarnings`: `warnings` first, so a reply the size cap cuts still starts with them.
-fn with_warnings(reply: Map<String, Value>, warnings: Vec<String>) -> Value {
+pub(super) fn with_warnings(reply: Map<String, Value>, warnings: Vec<String>) -> Value {
     if warnings.is_empty() {
         return Value::Object(reply);
     }
@@ -473,7 +498,7 @@ fn with_warnings(reply: Map<String, Value>, warnings: Vec<String>) -> Value {
     Value::Object(out)
 }
 
-fn object(value: Value) -> Map<String, Value> {
+pub(super) fn object(value: Value) -> Map<String, Value> {
     match value {
         Value::Object(map) => map,
         other => Map::from_iter([("result".to_owned(), other)]),
@@ -482,7 +507,7 @@ fn object(value: Value) -> Map<String, Value> {
 
 /// `toAgentToolError`: a lock and a path outside the vault are permission errors, with the
 /// lock's fixed text; anything else is an internal error carrying the owner's message.
-fn refused(error: NotesError) -> ToolError {
+pub(super) fn refused(error: NotesError) -> ToolError {
     let code = match &error {
         NotesError::Locked(Refused::Note | Refused::Folder)
         | NotesError::EditKept(Kept::Locked)

@@ -4,6 +4,7 @@
 
 pub mod contract;
 pub mod defaults;
+pub mod note_carried;
 pub mod project_capture;
 pub mod project_contract;
 pub mod project_notes;

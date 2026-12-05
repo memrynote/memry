@@ -213,8 +213,7 @@
     "now": "الآن",
     "minutesShort": "{count}د",
     "hoursShort": "{count}س",
-    "daysShort": "{count}ي",
-    "daysAgoShort": "منذ {count} ي"
+    "daysShort": "{count}ي"
   },
   "recurrence": {
     "everyNDays": "{count, plural, zero {كل # يوم} one {كل يوم} two {كل يومين} few {كل # أيام} many {كل # يومًا} other {كل # يوم}}",
@@ -1180,7 +1179,8 @@
       "tabs": {
         "focusPane": "التركيز على جزء آخر",
         "moveTabToPane": "نقل علامة التبويب إلى جزء",
-        "maximizePane": "تكبير الجزء الحالي"
+        "maximizePane": "تكبير الجزء الحالي",
+        "resetPaneSizes": "إعادة تعيين أحجام الأجزاء"
       },
       "inbox": {
         "nextItem": "العنصر التالي",

@@ -1,6 +1,7 @@
 import { resolve } from 'node:path'
 import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
+import { pdfjsLegacy } from './scripts/pdfjs-legacy-plugin'
 
 const appRoot = import.meta.dirname
 const workspaceRoot = resolve(appRoot, '../..')
@@ -53,7 +54,7 @@ export default defineConfig({
       },
       {
         extends: true,
-        plugins: [react()],
+        plugins: [react(), pdfjsLegacy()],
         test: {
           name: 'renderer',
           root: appRoot,

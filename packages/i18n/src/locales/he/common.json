@@ -213,8 +213,7 @@
     "now": "עכשיו",
     "minutesShort": "{count} דק׳",
     "hoursShort": "{count} שע׳",
-    "daysShort": "{count} ימ׳",
-    "daysAgoShort": "{count, plural, one {לפני יום} two {לפני יומיים} other {לפני # ימים}}"
+    "daysShort": "{count} ימ׳"
   },
   "recurrence": {
     "everyNDays": "{count, plural, one {כל יום} two {כל יומיים} other {כל # ימים}}",
@@ -1180,7 +1179,8 @@
       "tabs": {
         "focusPane": "מעבר לחלונית אחרת",
         "moveTabToPane": "העברת הכרטיסייה לחלונית",
-        "maximizePane": "הגדלת החלונית הנוכחית"
+        "maximizePane": "הגדלת החלונית הנוכחית",
+        "resetPaneSizes": "איפוס גודלי החלוניות"
       },
       "inbox": {
         "nextItem": "הפריט הבא",

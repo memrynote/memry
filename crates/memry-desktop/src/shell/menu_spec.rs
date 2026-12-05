@@ -8,7 +8,7 @@ use super::accelerator::{Binding, binding_to_accelerator, display_shortcut};
 use super::menu_table_generated::MENU_COMMANDS;
 
 pub const DOCS_URL: &str = "https://docs.memrynote.com";
-pub const DISCORD_URL: &str = "https://discord.gg/NkCvW3uE75";
+pub const DISCORD_URL: &str = "https://discord.gg/ZrBv4kZeqk";
 pub const X_URL: &str = "https://x.com/memrynote";
 pub const REDDIT_URL: &str = "https://www.reddit.com/r/MemryNote/";
 

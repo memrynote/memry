@@ -78,11 +78,23 @@ export function useCaptureImage(): UseMutationResult<
 // CRUD Mutations
 // =============================================================================
 
+// These inbox commands resolve a refusal as { success: false, error } instead of rejecting;
+// reject so React Query reports the mutation as failed and skips the success invalidations.
+async function requireSuccess<T extends { success: boolean; error?: string }>(
+  pending: Promise<T>,
+  fallback: string
+): Promise<T> {
+  const result = await pending
+  if (!result.success) throw new Error(result.error ?? fallback)
+  return result
+}
+
 export function useUpdateInboxItem() {
   const queryClient = useQueryClient()
 
   return useMutation({
-    mutationFn: (input: InboxUpdateInput) => inboxService.update(input),
+    mutationFn: (input: InboxUpdateInput) =>
+      requireSuccess(inboxService.update(input), 'Inbox item update failed'),
     onSuccess: (_, variables) => {
       void queryClient.invalidateQueries({ queryKey: inboxKeys.item(variables.id) })
       void queryClient.invalidateQueries({ queryKey: inboxKeys.lists() })
@@ -107,7 +119,7 @@ export function useUnarchiveInboxItem() {
   const queryClient = useQueryClient()
 
   return useMutation({
-    mutationFn: (id: string) => inboxService.unarchive(id),
+    mutationFn: (id: string) => requireSuccess(inboxService.unarchive(id), 'Unarchive failed'),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: inboxKeys.archived({}) })
       void queryClient.invalidateQueries({ queryKey: inboxKeys.lists() })
@@ -120,7 +132,8 @@ export function useDeletePermanentInboxItem() {
   const queryClient = useQueryClient()
 
   return useMutation({
-    mutationFn: (id: string) => inboxService.deletePermanent(id),
+    mutationFn: (id: string) =>
+      requireSuccess(inboxService.deletePermanent(id), 'Permanent delete failed'),
     onSuccess: (_, id) => {
       queryClient.removeQueries({ queryKey: inboxKeys.item(id) })
       void queryClient.invalidateQueries({ queryKey: inboxKeys.archived({}) })
@@ -291,8 +304,16 @@ export function useBulkArchiveInboxItems(): UseMutationResult<
   const queryClient = useQueryClient()
 
   return useMutation({
-    mutationFn: (input: BulkArchiveInput) => inboxService.bulkArchive(input),
-    onSuccess: (_, { itemIds }) => {
+    mutationFn: async (input: BulkArchiveInput) => {
+      const result = await inboxService.bulkArchive(input)
+      // inbox_bulk_archive resolves a partial failure instead of rejecting; reject so the
+      // caller restores the rows, and the archived ones leave on the refetch below.
+      if (!result.success) {
+        throw new Error(result.errors[0]?.error ?? 'Bulk archive failed')
+      }
+      return result
+    },
+    onSettled: (_data, _error, { itemIds }) => {
       itemIds.forEach((id) => {
         queryClient.removeQueries({ queryKey: inboxKeys.item(id) })
       })
@@ -334,7 +355,8 @@ export function useRetryTranscription() {
   const queryClient = useQueryClient()
 
   return useMutation({
-    mutationFn: (itemId: string) => inboxService.retryTranscription(itemId),
+    mutationFn: (itemId: string) =>
+      requireSuccess(inboxService.retryTranscription(itemId), 'Transcription retry failed'),
     onSuccess: (_, itemId) => {
       void queryClient.invalidateQueries({ queryKey: inboxKeys.item(itemId) })
     }

@@ -20,7 +20,8 @@ use super::write::{Names, mint_id, valid_color};
 
 /// `StatusInputSchema` / `StatusUpsertSchema` (`packages/contracts/src/tasks-api.ts:124`).
 pub const MIN_STATUSES: usize = 2;
-pub const MAX_STATUS_NAME_CHARS: usize = 50;
+/// In UTF-16 code units, as zod's `max` counts them.
+pub const MAX_STATUS_NAME_UNITS: usize = 50;
 
 /// The three types desktop's status editor offers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -217,11 +218,11 @@ fn validate(inputs: &[StatusInput<'_>], names: Names) -> Result<(), StorageError
     Ok(())
 }
 
-/// A status name: 1 to [`MAX_STATUS_NAME_CHARS`] characters, not blank.
+/// A status name: 1 to [`MAX_STATUS_NAME_UNITS`] UTF-16 units, not blank.
 pub(super) fn valid_status_name(name: &str) -> Result<(), StorageError> {
-    if name.trim().is_empty() || name.chars().count() > MAX_STATUS_NAME_CHARS {
+    if name.trim().is_empty() || name.encode_utf16().count() > MAX_STATUS_NAME_UNITS {
         return Err(invalid(format!(
-            "status name `{name}` must be 1 to {MAX_STATUS_NAME_CHARS} characters"
+            "status name `{name}` must be 1 to {MAX_STATUS_NAME_UNITS} characters"
         )));
     }
     Ok(())

@@ -19,6 +19,7 @@ pub const COMMAND_NAME: &str = "memrynote";
 pub const SHIM_MARKER: &str = "Memry terminal command shim";
 #[cfg(unix)]
 const SHIM_MODE: u32 = 0o755;
+const READ_BOUND: u64 = 64 * 1024;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Platform {
@@ -347,7 +348,7 @@ fn is_not_a_file(error: &io::Error) -> bool {
     return error.kind() == io::ErrorKind::IsADirectory;
 }
 
-/// `readShimFile`: the file's text, or `None` when there is no regular file at `path`.
+/// `readShimFile`: the text, or `None` when `path` is no regular file or too long for a shim.
 fn read_shim(path: &Path) -> io::Result<Option<String>> {
     let mut file = match open_no_follow(path, OpenOptions::new().read(true)) {
         Ok(file) => file,
@@ -359,13 +360,18 @@ fn read_shim(path: &Path) -> io::Result<Option<String>> {
     if !file.metadata()?.is_file() {
         return Ok(None);
     }
-    read_text(&mut file).map(Some)
+    read_text(&mut file)
 }
 
-fn read_text(file: &mut File) -> io::Result<String> {
+/// The text, or `None` past [`READ_BOUND`]: a shim is under 1 KiB, so a longer file is foreign.
+fn read_text(file: &mut File) -> io::Result<Option<String>> {
     let mut bytes = Vec::new();
-    file.read_to_end(&mut bytes)?;
-    Ok(String::from_utf8_lossy(&bytes).into_owned())
+    file.take(READ_BOUND + 1).read_to_end(&mut bytes)?;
+    Ok((bytes.len() as u64 <= READ_BOUND).then(|| String::from_utf8_lossy(&bytes).into_owned()))
+}
+
+fn holds_marker(file: &mut File) -> io::Result<bool> {
+    Ok(file.metadata()?.is_file() && read_text(file)?.is_some_and(|t| t.contains(SHIM_MARKER)))
 }
 
 /// `writeOwnedShim`: create with `O_EXCL`, or overwrite a regular file that holds the marker.
@@ -387,7 +393,7 @@ fn write_owned(path: &Path, content: &str, platform: Platform) -> Result<(), Shi
                         ShimError::Io(error)
                     }
                 })?;
-            if !file.metadata()?.is_file() || !read_text(&mut file)?.contains(SHIM_MARKER) {
+            if !holds_marker(&mut file)? {
                 return Err(not_owned());
             }
             file.set_len(0)?;
@@ -470,7 +476,7 @@ fn still_owned(path: &Path) -> Result<bool, ShimError> {
         Err(error) if is_not_a_file(&error) => return Err(not_owned()),
         Err(error) => return Err(error.into()),
     };
-    if !file.metadata()?.is_file() || !read_text(&mut file)?.contains(SHIM_MARKER) {
+    if !holds_marker(&mut file)? {
         return Err(not_owned());
     }
     Ok(true)

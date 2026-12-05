@@ -17,6 +17,7 @@ import { SuggestionMenu } from '@blocknote/core/extensions'
 import { insertOrUpdateBlockForSlashMenu, type BlockNoteEditor } from '@blocknote/core'
 import { withCollaborationIfLive } from './collaboration-options'
 import { withShortcutLabels } from './editor-shortcut-labels'
+import { removeFailedUploadBlock } from './failed-upload-block'
 import { MENTION_MENU_FLOATING_OPTIONS } from './mention-menu-placement'
 import { Paperclip } from '@/lib/icons'
 import { BlockNoteView } from '@blocknote/shadcn'
@@ -613,6 +614,7 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
         // BlockNote's upload tab only shows a generic "upload failed" line, so
         // the real reason (too large, type not allowed) never reached the user.
         toast.error(extractErrorMessage(error, tRef.current('editor.upload.failed')))
+        removeFailedUploadBlock(editorRef.current, blockId)
         throw error
       }
     },
@@ -765,7 +767,7 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
   })
 
   // Hook #2: Content sync (initial load + debounced change handler)
-  const { handleChange, flushPendingMarkdown } = useEditorSync({
+  const { handleChange, flushPendingMarkdown, readMarkdown } = useEditorSync({
     editor,
     noteId,
     notePath,
@@ -842,14 +844,16 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
     // A review action writes its change here at once: a remote change of the
     // marks between the action and the render after it would otherwise replace
     // the window's marks with the doc's, which lack the change.
-    onMarksDocBound?.((change) =>
-      yjsDoc.transact(() => updateCriticMarkupMarksInYDoc(yjsDoc, change), origin)
-    )
+    onMarksDocBound?.({
+      writeMarks: (change) =>
+        yjsDoc.transact(() => updateCriticMarkupMarksInYDoc(yjsDoc, change), origin),
+      readBody: readMarkdown
+    })
     return () => {
       array.unobserve(onArrayChange)
       onMarksDocBound?.(null)
     }
-  }, [isReviewEnabled, onMarksDocBound, onReplaceMarksFromYjs, yjsDoc])
+  }, [isReviewEnabled, onMarksDocBound, onReplaceMarksFromYjs, readMarkdown, yjsDoc])
 
   useEffect(() => {
     if (!isReviewEnabled) return undefined

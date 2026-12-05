@@ -222,4 +222,66 @@ describe('KanbanBoard', () => {
     fireEvent.keyDown(input, { key: 'j' })
     expectFocused('none')
   })
+
+  describe('column arrows follow visual direction', () => {
+    const threeColumnProject: Project = {
+      ...projects[0],
+      statuses: [
+        { id: 'todo', name: 'To Do', color: '#6b7280', type: 'todo', order: 0 },
+        { id: 'doing', name: 'Doing', color: '#f59e0b', type: 'in_progress', order: 1 },
+        { id: 'done', name: 'Done', color: '#10b981', type: 'done', order: 2 }
+      ]
+    }
+
+    const renderBoardFocusedOnFirstColumn = (): HTMLElement => {
+      render(
+        <KanbanBoard
+          tasks={[
+            task('task-todo', 'Todo task', 'todo'),
+            task('task-doing', 'Doing task', 'doing'),
+            task('task-done', 'Done task', 'done')
+          ]}
+          projects={[threeColumnProject]}
+          selectedId="project-1"
+          selectedType="project"
+          selectedProjectId="project-1"
+          sortField="status"
+          onUpdateTask={vi.fn()}
+          onToggleComplete={vi.fn()}
+        />
+      )
+      const board = screen.getByLabelText('kanban.board')
+      fireEvent.keyDown(board, { key: 'j' })
+      expectFocused('task-todo')
+      return board
+    }
+
+    it('moves ArrowLeft to the previous column and ArrowRight to the next in ltr', () => {
+      const board = renderBoardFocusedOnFirstColumn()
+
+      fireEvent.keyDown(board, { key: 'ArrowRight' })
+      expectFocused('task-doing')
+
+      fireEvent.keyDown(board, { key: 'ArrowLeft' })
+      expectFocused('task-todo')
+
+      fireEvent.keyDown(board, { key: 'ArrowLeft' })
+      expectFocused('task-done')
+    })
+
+    it('moves ArrowLeft to the next column and ArrowRight to the previous in rtl', () => {
+      const board = renderBoardFocusedOnFirstColumn()
+      // jsdom does not inherit `direction` from <html dir="rtl">, so set it on the board.
+      board.style.direction = 'rtl'
+
+      fireEvent.keyDown(board, { key: 'ArrowLeft' })
+      expectFocused('task-doing')
+
+      fireEvent.keyDown(board, { key: 'ArrowRight' })
+      expectFocused('task-todo')
+
+      fireEvent.keyDown(board, { key: 'ArrowRight' })
+      expectFocused('task-done')
+    })
+  })
 })

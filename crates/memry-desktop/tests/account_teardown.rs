@@ -49,6 +49,11 @@ pub(crate) struct Signed {
 /// A registered device with all five secrets, Electron's `sync` keys, and an open vault holding
 /// two queued edits, a history row and this account's binding.
 pub(crate) fn signed_in() -> Signed {
+    signed_in_over(|keychain| keychain)
+}
+
+/// [`signed_in`] with the account reading the keychain through `store`.
+pub(crate) fn signed_in_over(store: impl FnOnce(Arc<Keychain>) -> Arc<dyn SecureStore>) -> Signed {
     let dir = tempfile::tempdir().unwrap();
     std::fs::create_dir_all(dir.path().join("app")).unwrap();
     let config = Arc::new(AppConfig::load(dir.path().join("app/memry-config.json")));
@@ -73,7 +78,7 @@ pub(crate) fn signed_in() -> Signed {
     let account = Arc::new(
         AccountService::new(
             script.clone(),
-            keychain.clone(),
+            store(keychain.clone()),
             "https://sync.test".into(),
             device::descriptor("1.0.0"),
             config.clone(),
@@ -697,7 +702,7 @@ async fn an_unlisted_device_key_signs_out_keeping_the_master_key_and_the_queue()
     assert_eq!(count(&s.open, "outbox"), 2, "queued edits stay");
     assert_eq!(count(&s.open, "sync_history"), 1, "history stays");
     let sync = s.config.read(|c| c.get("sync").cloned());
-    assert_eq!(sync, Some(Value::Object(Default::default())));
+    assert_eq!(sync, Some(json!({ "signedOutByIntegrity": true })));
 }
 
 /// A keychain that does not answer is not a lost key: nothing is deleted and nothing is asked.

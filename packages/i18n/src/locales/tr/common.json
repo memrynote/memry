@@ -213,8 +213,7 @@
     "now": "şimdi",
     "minutesShort": "{count}dk",
     "hoursShort": "{count}sa",
-    "daysShort": "{count}g",
-    "daysAgoShort": "{count} gün önce"
+    "daysShort": "{count}g"
   },
   "recurrence": {
     "everyNDays": "{count, plural, one {Her gün} other {Her # günde bir}}",
@@ -1180,7 +1179,8 @@
       "tabs": {
         "focusPane": "Başka bir bölmeye odaklan",
         "moveTabToPane": "Sekmeyi bölmeye taşı",
-        "maximizePane": "Geçerli bölmeyi büyüt"
+        "maximizePane": "Geçerli bölmeyi büyüt",
+        "resetPaneSizes": "Bölme boyutlarını sıfırla"
       },
       "inbox": {
         "nextItem": "Sonraki öğe",

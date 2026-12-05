@@ -324,7 +324,9 @@
     "definitionsFileUnreadable": "Kan ikke lagre egenskapsendringer fordi .memry/properties.md ikke kan leses. Fiks eller fjern filen, og prøv igjen.",
     "definitionsFileWriteFailed": "Kan ikke lagre egenskapsendringer fordi det ikke kan skrives til .memry/properties.md.",
     "noteChanged": "Dette notatet ble endret mens egenskapene ble lagret. Prøv igjen.",
-    "noteNotPulled": "Teksten i dette notatet er ikke ferdig synkronisert, så egenskapene kan ikke endres ennå."
+    "noteNotPulled": "Teksten i dette notatet er ikke ferdig synkronisert, så egenskapene kan ikke endres ennå.",
+    "optionExists": "«{value}» er allerede et alternativ for denne egenskapen. Velg et annet navn.",
+    "optionRenameUnfinished": "Navnebyttet fra «{from}» til «{to}» i {property} endret ikke {count, plural, one {# notat} other {# notater}}. De inneholder fortsatt «{from}»: angi dem manuelt."
   },
   "reminder": {
     "notFound": "Finner ikke påminnelsen",

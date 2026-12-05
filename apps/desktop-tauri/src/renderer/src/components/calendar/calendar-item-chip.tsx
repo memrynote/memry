@@ -2,6 +2,7 @@ import { useCallback, useMemo } from 'react'
 import { useT } from '@memry/i18n/renderer'
 import { calendarColorChipVars } from '@/lib/calendar-colors'
 import { eventTypeChipVars } from '@/lib/event-type-colors'
+import { createLogger } from '@/lib/logger'
 import { formatTimeOfDay } from '@/lib/time-format'
 import type { ClockFormat } from '@/lib/time-format'
 import { cn } from '@/lib/utils'
@@ -10,6 +11,8 @@ import { windowApi } from '@/services/window-service'
 import { CalendarTaskStatus } from './calendar-task-status'
 import { formatDurationShort, itemDurationMinutes } from './chip-duration'
 import type { AnchorRect } from './types'
+
+const log = createLogger('CalendarItemChip')
 
 /** Shortest timed item that gets a second line for its time and duration. */
 const BLOCK_MIN_MINUTES = 45
@@ -108,13 +111,18 @@ export function CalendarItemChip({
         ...(deletable ? [{ id: 'delete', label: deleteLabel, accelerator: 'Backspace' }] : [])
       ]
 
-      void windowApi.showContextMenu(menuItems).then((selectedId) => {
-        if (selectedId === 'delete' && onDeleteItem) {
-          onDeleteItem(item)
-        } else if (selectedId === 'add-to-project' && onAddToProject) {
-          onAddToProject(item.sourceId)
-        }
-      })
+      void windowApi
+        .showContextMenu(menuItems)
+        .then((selectedId) => {
+          if (selectedId === 'delete' && onDeleteItem) {
+            onDeleteItem(item)
+          } else if (selectedId === 'add-to-project' && onAddToProject) {
+            onAddToProject(item.sourceId)
+          }
+        })
+        .catch((err: unknown) => {
+          log.error(`context menu failed for ${item.sourceType} ${item.sourceId}`, err)
+        })
     },
     [
       item,

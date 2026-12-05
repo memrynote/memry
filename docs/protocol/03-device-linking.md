@@ -106,7 +106,7 @@ deletes its storage
 
 **Neither `scan` nor `approve` extends it.** It covers the whole flow through
 `complete`, and on desktop through the deferred vault picker
-(`apps/desktop/src/main/sync/linking-service.ts:461`, `:583`).
+(`crates/memry-desktop/src/account/linking.rs:363`, `:409`).
 
 Expiry is enforced by `assertNotExpired` on `scan`, `approve` and `complete`
 (`apps/sync-server/src/services/linking.ts:103-107`, `:169`, `:252`, `:337`) with
@@ -116,7 +116,7 @@ accepted**. `GET /session/:sessionId` does **not** check expiry
 
 **Core obligation.** Use the server's `expiresAt`; do not hardcode 300. Desktop
 polls `complete` every 3 s
-(`apps/desktop/src/renderer/src/components/sync/linking-pending.tsx:7`) against a
+(`apps/desktop-tauri/src/renderer/src/components/sync/linking-pending.tsx:8`, `:85`) against a
 30-requests-per-60-seconds per-session budget
 (`apps/sync-server/src/routes/linking.ts:39-45`); a conforming client MUST stay
 at or below that.
@@ -237,10 +237,9 @@ key with **no associated data**
 (`crates/memry-core/src/protocol/linking.rs:298`), as `encryptedMasterKey`
 plus `encryptedKeyNonce`, both standard base64.
 
-`POST /auth/linking/complete` is polled with
+The Electron desktop polls `POST /auth/linking/complete` with
 `{ maxRetries: 3, baseDelayMs: 2000, retryOn429: false }`, because the poll
-cadence is itself the retry
-(`apps/desktop/src/main/sync/linking-service.ts:336-340`).
+cadence is itself the retry.
 
 **That policy belongs to a client whose poll loop is internal, and it is wrong
 for one whose poll timer is external.** Added to close spec-defect 126: the
@@ -269,9 +268,11 @@ by not polling.
 `POST /auth/linking/scan` is not affected: it is a single request, not a poll,
 and keeps the default ladder.
 
-After completion the new device fetches `GET /auth/recovery-info` and registers
-with `skipSetup`, so it never re-posts `kdfSalt` or `keyVerifier`
-(`apps/desktop/src/main/sync/linking-service.ts:514-534`; chapter 02 §2.8).
+After completion the new device fetches `GET /auth/recovery-info`, checks the
+linked key against its verifier, and registers through `POST /auth/devices`
+without the setup step, so it never re-posts `kdfSalt` or `keyVerifier`
+(`crates/memry-desktop/src/account/linking.rs:468`, `:472`, `:489-491`;
+`crates/memry-desktop/src/account/recovery.rs:233-240`; chapter 02 §2.8).
 
 ## 3.10 The two optional encrypted blocks — Q03.4
 
@@ -282,11 +283,11 @@ server stores them only when all four of that block's fields are present
 fields are `z.literal(1)` (`packages/contracts/src/linking-api.ts:3`, `:36`,
 `:40`).
 
-| Block                    | Plaintext                                                                                                                                                                         | AAD                                                                                              | MAC                                                                                   |
-| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------- |
-| master key               | the 32-byte master key                                                                                                                                                            | **none** (`crates/memry-core/src/protocol/linking.rs:298`)                                       | `KEY_CONFIRM`                                                                         |
-| `encryptedProviderAuth`  | `{version:1, providers:[{provider:'google', accountId, refreshToken}]}` (`apps/desktop/src/main/calendar/google/provider-auth-transfer.ts:15-24`)                                 | `google-provider-auth-transfer-v1:<sessionId>` (`:13`, `:41-42`)                                 | `PROVIDER_AUTH_CONFIRM` over `(sessionId, base64 ciphertext)` (`:82-84`)              |
-| `encryptedVaultTransfer` | `{version:1, vaults:[{vaultUuid, itemCount?, createdAt?}]}` (`crates/memry-core/src/api/linking_approver.rs:98-102`, `crates/memry-core/src/protocol/linking/transfer.rs:64-102`) | `vault-transfer-v1:<sessionId>` (`crates/memry-core/src/protocol/linking/transfer.rs:25`, `:53`) | `VAULT_TRANSFER_CONFIRM` (`crates/memry-core/src/protocol/linking/transfer.rs:48-49`) |
+| Block                    | Plaintext                                                                                                                                                                         | AAD                                                                                              | MAC                                                                                                                                                                 |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| master key               | the 32-byte master key                                                                                                                                                            | **none** (`crates/memry-core/src/protocol/linking.rs:298`)                                       | `KEY_CONFIRM`                                                                                                                                                       |
+| `encryptedProviderAuth`  | `{version:1, providers:[{provider:'google', accountId, refreshToken}]}`, as the Electron desktop seals it                                                                         | `google-provider-auth-transfer-v1:<sessionId>`, as the Electron desktop seals it                 | `PROVIDER_AUTH_CONFIRM` over `(sessionId, base64 ciphertext)` (`crates/memry-core/src/protocol/linking/mac.rs:73-85`, `packages/contracts/src/cbor-ordering.ts:18`) |
+| `encryptedVaultTransfer` | `{version:1, vaults:[{vaultUuid, itemCount?, createdAt?}]}` (`crates/memry-core/src/api/linking_approver.rs:98-102`, `crates/memry-core/src/protocol/linking/transfer.rs:64-102`) | `vault-transfer-v1:<sessionId>` (`crates/memry-core/src/protocol/linking/transfer.rs:25`, `:53`) | `VAULT_TRANSFER_CONFIRM` (`crates/memry-core/src/protocol/linking/transfer.rs:48-49`)                                                                               |
 
 **The AAD asymmetry is real**: the master key block carries **no** AAD; the two
 optional blocks each carry one. All three rows MUST be implemented as written.
@@ -295,8 +296,8 @@ optional blocks each carry one. All three rows MUST be implemented as written.
 (`crates/memry-core/src/api/linking.rs:376-403`):
 
 - **Provider auth is soft-fail.** Present and undecryptable: warn and continue
-  (`apps/desktop/src/main/sync/linking-service.ts:400-407`). Absent: nothing
-  happens. **A client MAY ignore the block entirely**
+  in the Electron desktop. Absent: nothing happens. **A client MAY ignore the
+  block entirely**, and the Rust core does
   (`crates/memry-core/src/api/linking.rs:389-392`); the only effect is that
   Google Calendar is not pre-connected. The refresh tokens transited the server
   as ciphertext either way, so ignoring them costs nothing.
@@ -305,7 +306,7 @@ optional blocks each carry one. All three rows MUST be implemented as written.
   (`crates/memry-core/src/api/linking.rs:394`, `:352-353`). Absent: the client
   proceeds with an empty vault list (`:395`). Desktop auto-adopts a single vault
   and shows a picker for two or more
-  (`apps/desktop/src/main/sync/linking-service.ts:450-486`).
+  (`crates/memry-desktop/src/account/linking.rs:356-373`).
 
 **Core obligation.** Implement vault-transfer verify-and-decrypt; it is what
 FR-021's first-vault default is built on. Provider auth is optional. Note the
@@ -340,12 +341,12 @@ development where `cf-connecting-ip` is absent. It ran **before** the status
 transition, so a rejected `complete` did not consume the approved session.
 
 **Why this mattered for FR-020.** A phone that scans on Wi-Fi and polls
-`complete` on cellular receives 403 on every poll. The desktop poll loop treats
-any non-409, non-429 error as terminal, clears the pending completion and zeroes
-`encKey` and `macKey`
-(`apps/desktop/src/main/sync/linking-service.ts:490-503`), and the renderer stops
+`complete` on cellular receives 403 on every poll. The desktop poll treats any
+error other than not-yet-approved, rate limit or transport as terminal and drops
+the pending link with its keys
+(`crates/memry-desktop/src/account/linking.rs:330-348`), and the renderer stops
 polling
-(`apps/desktop/src/renderer/src/components/sync/linking-pending.tsx:62-66`, `:73-75`).
+(`apps/desktop-tauri/src/renderer/src/components/sync/linking-pending.tsx:63-68`, `:70-76`).
 Recovery is a full restart from a new QR. Phones change interface far more often
 than desktops do, and CGNAT or IPv6 privacy rotation changes the IP with no
 interface change at all.

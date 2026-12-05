@@ -12,6 +12,7 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 
+use memry_core::api::auth::AuthState;
 use memry_core::api::errors::{ApiError, SecureStoreError};
 use memry_core::api::linking::{DeviceLink, LinkingPoll};
 use memry_core::api::linking_approver::{ApproverStatus, DeviceApprover};
@@ -278,9 +279,14 @@ impl AccountService {
     }
 
     /// `LINK_VIA_QR` (`linking-service.ts:214-303`): needs the setup token of this sign-in, which
-    /// registers the device once the approver sends the key.
+    /// registers the device once the approver sends the key. Only a device waiting for setup
+    /// scans: a signed-in one has no setup token, so a scan could not register it and would run
+    /// beside a sign-out or a phrase link.
     pub async fn link_via_qr(&self, qr_data: String) -> Result<LinkScanned, AccountError> {
         self.ensure_live_setup_token().await?;
+        if self.session.state() != AuthState::SetupPending {
+            return Err(AccountError::SetupSessionExpired);
+        }
         let mut pending = self.linking.new_device.lock().await;
         *pending = None;
         *lock(&self.linking.choice) = None;

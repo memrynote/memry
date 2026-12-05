@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use memry_desktop::launch_timeline::{self, LaunchPhase};
+use memry_desktop::launch_timeline::{self, LaunchPhase, RevealReason};
 use memry_desktop::shell::heartbeat::{BEAT_INTERVAL_MS, HeartbeatMonitor};
 use tauri::{AppHandle, Manager, WebviewWindow, Wry};
 
@@ -39,9 +39,12 @@ fn state(app: &AppHandle<Wry>) -> Arc<Reveal> {
 }
 
 /// Called once the main window exists: records what to apply at reveal and starts the timers.
+/// A window rebuilt by a macOS Dock reopen is revealed again, as Electron keeps
+/// `mainWindowShown` per window (`apps/desktop/src/main/index.ts:894`).
 pub fn arm(app: &AppHandle<Wry>, mode: StartupMode) {
     let reveal = state(app);
     *reveal.mode.lock().unwrap_or_else(PoisonError::into_inner) = mode;
+    reveal.shown.store(false, Ordering::SeqCst);
     let for_timer = app.clone();
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(Duration::from_millis(FALLBACK_MS)).await;
@@ -51,7 +54,7 @@ pub fn arm(app: &AppHandle<Wry>, mode: StartupMode) {
                 "ready-to-show did not fire within 10s; revealing window as fallback"
             );
             crate::guards::gpu::record_reveal_fallback(&for_timer);
-            show(&for_timer, "fallback");
+            show(&for_timer, RevealReason::FallbackTimeout);
         }
     });
     let for_watch = app.clone();
@@ -76,8 +79,8 @@ fn elapsed_ms(origin: Instant) -> u64 {
     u64::try_from(origin.elapsed().as_millis()).unwrap_or(u64::MAX)
 }
 
-/// Shows the main window once. `reason` is `shown` (first paint) or `fallback`.
-pub fn show(app: &AppHandle<Wry>, reason: &str) {
+/// Shows the main window once.
+pub fn show(app: &AppHandle<Wry>, reason: RevealReason) {
     let reveal = state(app);
     if reveal.shown.swap(true, Ordering::SeqCst) {
         return;
@@ -98,7 +101,7 @@ pub fn show(app: &AppHandle<Wry>, reason: &str) {
     mark_phase(app, LaunchPhase::WindowShown);
     crate::updater::on_window_shown(app);
     crate::post_reveal::on_window_shown();
-    tracing::info!(scope = "Window", "main window shown ({reason})");
+    tracing::info!(scope = "Window", "main window shown ({})", reason.as_str());
     launch_timeline::global().report(reason);
 }
 
@@ -123,7 +126,7 @@ fn apply_mode(reveal: &Reveal, window: &WebviewWindow<Wry>) {
 pub fn first_paint(app: &AppHandle<Wry>, window: &WebviewWindow<Wry>) {
     if window.label() == MAIN_LABEL {
         mark_phase(app, LaunchPhase::WindowReadyToShow);
-        show(app, "shown");
+        show(app, RevealReason::ReadyToShow);
         // Links that arrived before the page could act on them are delivered now.
         crate::deep_link::on_first_paint(app);
     }

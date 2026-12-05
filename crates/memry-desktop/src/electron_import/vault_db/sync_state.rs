@@ -174,11 +174,12 @@ pub const SYNC_STATE_KEYS: &[SyncStateKey] = &[
         Exact("lastCrdtSweepAt"),
         "retired in #2421; the row stays only for older Electron builds",
     ),
-    skip(
+    convert(
         Exact("declinedSyncRefs"),
-        "server items Electron declined as duplicates of a local row \
-         (packages/sync-client/src/declined-refs.ts); the core keeps no decline set yet, so its \
-         manifest check pulls them again (follow-up on #3553)",
+        declined_sync_refs,
+        "the calendar sources Electron declined as duplicates of a local row, which the core's \
+         manifest check skips (meta sync.declined_refs); a declined note, journal or project is \
+         pulled again",
     ),
     convert(
         Prefix("journalDayMerge:"),
@@ -293,6 +294,7 @@ pub fn mismatches(source: &Connection, writer: &ImportWriter) -> Result<Vec<Stri
             "journal day merges",
             planned.journal_merges != staged.journal_merges,
         ),
+        ("declined refs", planned.declined != staged.declined),
     ];
     Ok(differ
         .into_iter()
@@ -451,6 +453,35 @@ fn schema_invalid_items(plan: &mut SyncStatePlan, value: &str) -> Carried {
         }
     }
     plan.state.refused = kept.into_values().collect();
+    Carried::Written
+}
+
+/// `listDeclinedRefs` (`declined-refs.ts:31-44`): a JSON array whose `{type, id}` string entries
+/// count; anything else reads as no ref. Only `calendar_source` refs carry (#3553 n34): Electron
+/// declines a note, journal or project for reasons the core's apply handles its own way, so those
+/// are counted and pulled again.
+fn declined_sync_refs(plan: &mut SyncStatePlan, value: &str) -> Carried {
+    let Ok(Value::Array(entries)) = serde_json::from_str::<Value>(value) else {
+        return Carried::Dropped("unreadableDeclinedSyncRefs");
+    };
+    let mut other_types: u64 = 0;
+    for entry in &entries {
+        let field = |name: &str| entry.get(name).and_then(Value::as_str);
+        match (field("type"), field("id")) {
+            (Some("calendar_source"), Some(id)) => {
+                plan.state
+                    .declined
+                    .insert(("calendar_source".to_owned(), id.to_owned()));
+            }
+            (Some(_), Some(_)) => other_types += 1,
+            _ => {}
+        }
+    }
+    if other_types > 0 {
+        plan.stats
+            .notices
+            .push(("declinedSyncRefsPulledAgain", other_types));
+    }
     Carried::Written
 }
 

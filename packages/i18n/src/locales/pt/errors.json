@@ -324,7 +324,9 @@
     "definitionsFileUnreadable": "Não é possível salvar as alterações de propriedades porque .memry/properties.md não pode ser lido. Corrija ou remova esse arquivo e tente novamente.",
     "definitionsFileWriteFailed": "Não é possível salvar as alterações de propriedades porque não é possível gravar em .memry/properties.md.",
     "noteChanged": "Esta nota mudou enquanto as propriedades eram salvas. Tente novamente.",
-    "noteNotPulled": "O texto desta nota ainda não terminou de sincronizar, então as propriedades ainda não podem ser alteradas."
+    "noteNotPulled": "O texto desta nota ainda não terminou de sincronizar, então as propriedades ainda não podem ser alteradas.",
+    "optionExists": "“{value}” já é uma opção desta propriedade. Escolha outro nome.",
+    "optionRenameUnfinished": "A renomeação de “{from}” para “{to}” em {property} não alterou {count, plural, one {# nota} other {# notas}}. Elas ainda contêm “{from}”: defina-as manualmente."
   },
   "reminder": {
     "notFound": "Lembrete não encontrado",

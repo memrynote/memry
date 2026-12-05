@@ -1,14 +1,22 @@
 //! Desktop notifications, one path for everything the app shows. macOS posts through
-//! `UNUserNotificationCenter` (`mac.rs`), Windows and Linux through the official plugin
-//! (`plugin.rs`). Both report a click by id, and [`init`] runs at boot, before anything can be
-//! shown, so every click is reported. Reminders are scheduled in process by Step 21 (#3538), which
-//! calls [`NotificationService::show`] at fire time; the core seam
+//! `UNUserNotificationCenter` (`mac.rs`), Windows through WinRT toasts (`win.rs`) and Linux
+//! through the official plugin (`plugin.rs`). Each reports a click by id, and [`init`] runs at
+//! boot, before anything can be shown, so every click is reported. Reminders are scheduled in
+//! process by Step 21 (#3538), which calls [`NotificationService::show`] at fire time; the core seam
 //! `memry_core::seams::notifications::Notifications` has no desktop implementation on purpose.
 
 #[cfg(target_os = "macos")]
 mod mac;
-#[cfg(not(target_os = "macos"))]
+#[cfg(all(unix, not(target_os = "macos")))]
 mod plugin;
+#[cfg(windows)]
+mod win;
+
+// Windows and Linux share one shape, so the code below names whichever one this build has.
+#[cfg(all(unix, not(target_os = "macos")))]
+use plugin as platform;
+#[cfg(windows)]
+use win as platform;
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -67,9 +75,9 @@ pub enum NotificationPermission {
 pub struct NotificationService {
     live: Mutex<LiveNotifications>,
     handlers: Mutex<HashMap<String, ClickHandler>>,
-    /// Shows on macOS run one at a time: a notification shown again under the same key withdraws
-    /// the earlier one before it is added, also when two are shown at once.
-    #[cfg(target_os = "macos")]
+    /// Shows and withdraws run one at a time: a notification shown again under the same key
+    /// withdraws the earlier one before it is added, also when two are shown at once, and a
+    /// withdraw that arrives while its notification is being shown waits for it.
     posting: tokio::sync::Mutex<()>,
 }
 
@@ -87,7 +95,7 @@ fn init(app: &AppHandle<Wry>) -> Result<(), CommandError> {
     }
     #[cfg(not(target_os = "macos"))]
     {
-        plugin::init(app)
+        platform::init(app)
     }
 }
 
@@ -160,14 +168,14 @@ impl NotificationService {
         }
         #[cfg(not(target_os = "macos"))]
         {
-            plugin::permission(app)
+            platform::permission(app)
         }
     }
 
     /// Withdraws the notifications shown under `key`, delivered or still to come: a reminder
     /// dismissed, snoozed or deleted in the app (Electron's `removeDeliveredNotification`). On
     /// macOS it waits for a show in progress, so a banner posted under `key` just before is
-    /// withdrawn too. Windows cannot withdraw a delivered toast (`plugin::withdraw`).
+    /// withdrawn too.
     pub async fn withdraw(&self, app: &AppHandle<Wry>, key: &str) {
         #[cfg(target_os = "macos")]
         {
@@ -180,9 +188,10 @@ impl NotificationService {
         }
         #[cfg(not(target_os = "macos"))]
         {
+            let _turn = self.posting.lock().await;
             let ids = self.live().forget(key);
             if !ids.is_empty() {
-                plugin::withdraw(app, ids);
+                platform::withdraw(app, key, ids);
             }
         }
     }
@@ -206,11 +215,19 @@ impl NotificationService {
         }
         #[cfg(not(target_os = "macos"))]
         {
+            let _turn = self.posting.lock().await;
             let (id, replaced) = self.live().register(&request.key, request.route.into());
             if !replaced.is_empty() {
-                plugin::withdraw(app, replaced);
+                platform::withdraw(app, &request.key, replaced);
             }
-            plugin::post(app, id, request.title, request.body, request.silent)
+            platform::post(
+                app,
+                id,
+                &request.key,
+                request.title,
+                request.body,
+                request.silent,
+            )
         }
     }
 }

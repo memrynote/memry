@@ -213,8 +213,7 @@
     "now": "sekarang",
     "minutesShort": "{count}m",
     "hoursShort": "{count}j",
-    "daysShort": "{count}h",
-    "daysAgoShort": "{count} hari lalu"
+    "daysShort": "{count}h"
   },
   "recurrence": {
     "everyNDays": "{count, plural, one {Setiap hari} other {Setiap # hari}}",
@@ -1180,7 +1179,8 @@
       "tabs": {
         "focusPane": "Fokus pada anak tetingkap lain",
         "moveTabToPane": "Alihkan tab ke anak tetingkap",
-        "maximizePane": "Maksimumkan anak tetingkap semasa"
+        "maximizePane": "Maksimumkan anak tetingkap semasa",
+        "resetPaneSizes": "Tetapkan semula saiz anak tetingkap"
       },
       "inbox": {
         "nextItem": "Item seterusnya",

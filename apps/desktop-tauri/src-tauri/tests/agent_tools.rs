@@ -18,7 +18,9 @@ use memry_desktop::services::image_processing::ImageService;
 use memry_desktop::session::{OpenVault, Session};
 use memry_desktop::tasks::reminder_service::ReminderService;
 use memry_desktop::tasks::service::TasksService;
-use memry_tauri::events::{NoteTagsChangedEvent, TaskCreatedEvent, VaultConfigChangedEvent};
+use memry_tauri::events::{
+    NoteTagsChangedEvent, SettingsChangedEvent, TaskCreatedEvent, VaultConfigChangedEvent,
+};
 use memry_tauri::shell::agent_tools::with_app_tools;
 use serde_json::{Value, json};
 use tauri::test::MockRuntime;
@@ -32,7 +34,7 @@ use crate::task_push::one_push;
 /// Electron's tools that answer "not available in this build yet" here: the task, project,
 /// status, journal, inbox, tag, bulk note, cursor, canvas, artifact and desktop API writes, and
 /// the current-note and desktop API reads, each ported by a later stage of Step 28.
-const UNPORTED: [&str; 47] = [
+const UNPORTED: [&str; 46] = [
     "vault_get_current_note",
     "vault_desktop_read",
     "vault_create_task",
@@ -56,7 +58,6 @@ const UNPORTED: [&str; 47] = [
     "vault_delete_status",
     "vault_reorder_statuses",
     "vault_create_journal_entry",
-    "vault_update_journal_entry",
     "vault_delete_journal_entry",
     "vault_add_to_inbox",
     "vault_update_inbox_item",
@@ -137,7 +138,7 @@ pub(crate) fn write(chat: &Chat, conversation: &str, tool: &'static str, args: V
 }
 
 /// The payloads of every `event` the app sends from now on.
-fn heard(chat: &Chat, event: &str) -> Arc<Mutex<Vec<Value>>> {
+pub(crate) fn heard(chat: &Chat, event: &str) -> Arc<Mutex<Vec<Value>>> {
     let heard: Arc<Mutex<Vec<Value>>> = Arc::default();
     let sink = Arc::clone(&heard);
     chat.mocked.webview.listen_any(event, move |event| {
@@ -152,7 +153,7 @@ fn exists(vault: &Path, rel: &str) -> bool {
 }
 
 /// A project for a checklist's tasks, and the setting that makes an agent's checklists tasks.
-fn checklists_become_tasks(chat: &Chat) {
+pub(crate) fn checklists_become_tasks(chat: &Chat) {
     let open = chat.mocked.session().current().unwrap();
     let store = chat.mocked.store.clone();
     ImportTaskWrites::new(
@@ -311,6 +312,49 @@ fn a_write_announces_the_settings_and_the_tasks_it_changed() {
     });
 }
 
+/// The folder shortcuts that followed the agent's folder move reach every window as a
+/// `keyboard` settings write, as Electron's agent rename broadcasts it (`handles-adapter.ts:367`,
+/// `followFolderRenameInShortcuts`, `writeGroupSettings`).
+#[test]
+fn a_folder_move_announces_the_folder_shortcuts_that_followed_it() {
+    let chat = chat();
+    let open = chat.mocked.session().current().unwrap();
+    let settings = open.vault.app_settings(chat.mocked.store.clone()).unwrap();
+    let conversation = chat.create();
+    write(
+        &chat,
+        &conversation,
+        "vault_create_folder",
+        json!({ "path": "Work/Plans" }),
+    );
+    let binding = json!({ "key": "1", "modifiers": { "meta": true } });
+    let Value::Object(patch) = json!({
+        "folderNoteShortcuts": [{ "folder": "Work/Plans", "binding": binding }]
+    }) else {
+        unreachable!()
+    };
+    settings.set_group("keyboard", patch).unwrap();
+    let settings_heard = heard(&chat, SettingsChangedEvent::NAME);
+
+    write(
+        &chat,
+        &conversation,
+        "vault_rename_folder",
+        json!({ "old_path": "Work", "new_path": "Projects" }),
+    );
+
+    chat.wait("the keyboard settings write", |_| {
+        settings_heard.lock().unwrap().contains(&json!({
+            "key": "keyboard",
+            "fields": ["folderNoteShortcuts"]
+        }))
+    });
+    assert_eq!(
+        settings.get_group("keyboard").unwrap().value["folderNoteShortcuts"],
+        json!([{ "folder": "Projects/Plans", "binding": binding }])
+    );
+}
+
 /// A note write whose checklist lines became tasks asks sync for one push after the call, as
 /// Electron's queue does for the rows the write enqueued (`runtime.ts:899`), so the tasks leave
 /// the device now instead of at the next 60 s tick (#6234).
@@ -346,6 +390,25 @@ fn a_write_whose_checklist_became_tasks_requests_one_push() {
         "{note}"
     );
     one_push(&passes, 2, "the updated note's tasks");
+}
+
+/// A created note asks for one push even when no checklist became a task: its record is an
+/// outbox row Electron's queue pushes (`notes/runtime-effects.ts:52`, `runtime.ts:899`).
+#[test]
+fn a_created_note_without_checklists_requests_one_push() {
+    let chat = chat();
+    let passes = counted_passes(&chat.mocked);
+    let conversation = chat.create();
+
+    let note = write(
+        &chat,
+        &conversation,
+        "vault_create_note",
+        json!({ "title": "Plain", "content_markdown": "Just text\n" }),
+    );
+
+    assert!(note["created_tasks"].is_null(), "{note}");
+    one_push(&passes, 1, "the created note");
 }
 
 #[test]
