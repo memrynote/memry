@@ -75,8 +75,12 @@ impl RetryPolicy {
     /// 503 before any handler runs, so an identical resend fails identically;
     /// the caller halves the batch instead. A batch that cannot split has no
     /// smaller shape, so its 5xx is a transient fault and rides the ladder.
+    /// The ladder is the Electron desktop's: five retries from 1 s, about
+    /// 31 s in all (`packages/sync-client/src/retry.ts:40-45`).
     pub fn push(splittable: bool) -> Self {
         Self {
+            max_retries: 5,
+            base_delay_ms: 1_000,
             retry_on_5xx: !splittable,
             ..Self::default()
         }

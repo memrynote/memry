@@ -61,7 +61,7 @@ mod tombstone_intent;
 use super::outbox::{self, Batch, Collapsed, OutboxRow};
 use super::pull::PullLoop;
 use super::{crypto_batch::off_runtime, engine::PushWave, hardening::manifest};
-use answer::{is_retryable_5xx, rejection_reason, retry_at, string_set};
+use answer::{is_5xx, rejection_reason, retry_at, string_set};
 use ceiling::BatchCeiling;
 use crdt::BatchEnd;
 pub use crdt::{SnapshotFallback, SnapshotFallbackOutcome};
@@ -370,8 +370,8 @@ impl PushCoordinator {
             .json(&json!({ "items": sealed }));
         let body: Json = match self.http.send_json(request).await {
             Ok(body) => body,
-            Err(error) if splittable && is_retryable_5xx(&error) => {
-                self.ceiling.halve();
+            Err(error) if splittable && is_5xx(&error) => {
+                self.ceiling.halve(sealed.len());
                 return Ok(());
             }
             Err(error) => return Err(error.into()),

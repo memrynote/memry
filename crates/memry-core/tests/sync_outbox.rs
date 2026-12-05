@@ -16,6 +16,7 @@
 //! | a CRDT enqueue never coalesces            | data-model §A.2, T116                       |
 //! | CRDT rows lead the wave                   | data-model §A.2, T117                       |
 //! | halving holds its ceiling across waves    | chapter 05 §5.6                             |
+//! | halving starts from the size sent         | chapter 05 §5.6                             |
 //! | a batch of one is resent with backoff     | chapter 05 §5.6, chapter 00 §0.6.1          |
 //! | clean full-size pushes raise the ceiling  | chapter 05 §5.6                             |
 //! | the three blocked states stay distinct    | chapter 11 §11.7.1, FR-035                  |
@@ -585,19 +586,19 @@ async fn a_5xx_halves_the_batch_and_the_reduced_size_is_a_ceiling_for_later_wave
         // empty 503 body before any handler runs, so there is no per-item
         // verdict and an identical resend fails identically.
         response(503, ""),
-        // Wave one, retried at the halved ceiling: 50, then the last 10.
-        response(200, &push_ok(&one[..50])),
-        response(200, &push_ok(&one[50..])),
-        // Wave two, still capped at 50.
-        response(200, &push_ok(&two[..50])),
-        response(200, &push_ok(&two[50..])),
+        // Wave one, retried at half the 60 sent: 30, then the last 30.
+        response(200, &push_ok(&one[..30])),
+        response(200, &push_ok(&one[30..])),
+        // Wave two, still capped at 30.
+        response(200, &push_ok(&two[..30])),
+        response(200, &push_ok(&two[30..])),
     ]);
     let push = coordinator(db.clone(), transport.clone(), RecordingSealer::new());
 
     seed(&wave_one, 1);
     let first = push.drain_wave().await.expect("wave one");
     assert_eq!(first.halvings, 1);
-    assert_eq!(first.batch_ceiling, PUSH_BATCH_SIZE / 2);
+    assert_eq!(first.batch_ceiling, 30);
     assert_eq!(first.accepted, 60);
     assert!(outbox_rows(&db).is_empty());
 
@@ -610,15 +611,15 @@ async fn a_5xx_halves_the_batch_and_the_reduced_size_is_a_ceiling_for_later_wave
     );
     assert_eq!(
         body_json(&sent[1])["items"].as_array().unwrap().len(),
-        50,
+        30,
         "the 5xx is answered by halving, never by resending the same batch"
     );
-    assert_eq!(body_json(&sent[2])["items"].as_array().unwrap().len(), 10);
+    assert_eq!(body_json(&sent[2])["items"].as_array().unwrap().len(), 30);
 
-    // A second wave: the ceiling is still 50, so a fresh 60 rows cannot go
+    // A second wave: the ceiling is still 30, so a fresh 60 rows cannot go
     // back out as one batch of 60.
     seed(&wave_two, 2);
-    assert_eq!(push.batch_ceiling(), 50);
+    assert_eq!(push.batch_ceiling(), 30);
     let second = push.drain_wave().await.expect("wave two");
     assert_eq!(second.accepted, 60);
     assert_eq!(
@@ -630,13 +631,35 @@ async fn a_5xx_halves_the_batch_and_the_reduced_size_is_a_ceiling_for_later_wave
     assert_eq!(all_sent.len(), 5);
     assert_eq!(
         body_json(&all_sent[3])["items"].as_array().unwrap().len(),
-        50,
+        30,
         "the reduced size is held as a ceiling for subsequent waves"
     );
     assert_eq!(
         body_json(&all_sent[4])["items"].as_array().unwrap().len(),
-        10
+        30
     );
+}
+
+#[tokio::test]
+async fn a_5xx_halves_from_the_size_sent_not_from_the_ceiling() {
+    let db = scratch_db("halving-sent");
+    let ids: Vec<String> = (0..10).map(|n| format!("n{n}")).collect();
+    enqueue_notes(&db, &ids);
+    let id: Vec<&str> = ids.iter().map(String::as_str).collect();
+
+    let transport = FakeTransport::new(vec![
+        response(503, ""),
+        response(200, &push_ok(&id[..5])),
+        response(200, &push_ok(&id[5..])),
+    ]);
+    let push = coordinator(db.clone(), transport.clone(), RecordingSealer::new());
+    let report = push.drain_wave().await.expect("the wave lands");
+
+    // §5.6: the next request is strictly smaller than the refused one, even
+    // when fewer rows were queued than the ceiling of 100.
+    assert_eq!(push_sizes(&transport), [10, 5, 5]);
+    assert_eq!(report.accepted, 10);
+    assert_eq!(report.batch_ceiling, 5);
 }
 
 #[tokio::test]
@@ -644,10 +667,9 @@ async fn a_single_item_that_outlasts_the_backoff_ladder_fails_the_wave() {
     let db = scratch_db("halving-floor");
     enqueue_notes(&db, &["n1".to_owned(), "n2".to_owned()]);
 
-    // 100 -> 50 -> 25 -> 12 -> 6 -> 3 -> 1, each refusing both rows; then a
-    // batch of one, which has no smaller shape and rides the ladder: the
-    // first try and DEFAULT_MAX_RETRIES (3) resends.
-    let script: Vec<_> = (0..10).map(|_| response(503, "")).collect();
+    // The two rows are refused and halved to one; a batch of one has no
+    // smaller shape and rides the ladder: the first try and five resends.
+    let script: Vec<_> = (0..7).map(|_| response(503, "")).collect();
     let transport = FakeTransport::new(script);
     let sleeper = RecordingSleeper::new();
     let push = coordinator_sleeping(
@@ -659,10 +681,10 @@ async fn a_single_item_that_outlasts_the_backoff_ladder_fails_the_wave() {
     let error = push.drain_wave().await.expect_err("the wave fails");
     assert!(error.to_string().contains("503"));
     assert_eq!(push.batch_ceiling(), MIN_PUSH_BATCH_SIZE);
-    assert_eq!(push_sizes(&transport), [2, 2, 2, 2, 2, 2, 1, 1, 1, 1]);
+    assert_eq!(push_sizes(&transport), [2, 1, 1, 1, 1, 1, 1]);
     assert_eq!(
         sleeper.slept(),
-        [2_000, 4_000, 8_000],
+        [1_000, 2_000, 4_000, 8_000, 16_000],
         "§5.6: only the batch of one is resent, with backoff"
     );
     // §11.9: no row is removed.
@@ -689,7 +711,7 @@ async fn a_single_item_batch_rides_out_a_transient_5xx_and_lands() {
     // §5.6: a batch of MIN_PUSH_BATCH_SIZE is resent with backoff, and the
     // transient 5xx is no evidence that batches are too big.
     assert_eq!(push_sizes(&transport), [1, 1]);
-    assert_eq!(sleeper.slept(), [2_000]);
+    assert_eq!(sleeper.slept(), [1_000]);
     assert_eq!(report.halvings, 0);
     assert_eq!(report.batch_ceiling, PUSH_BATCH_SIZE);
 }

@@ -47,11 +47,13 @@ impl BatchCeiling {
         self.state().halvings
     }
 
-    /// A 5xx refused a batch larger than [`MIN_PUSH_BATCH_SIZE`]: the next
-    /// one is half the ceiling, and the clean-push count starts over.
-    pub(super) fn halve(&self) {
+    /// A 5xx refused a batch of `sent` items, more than
+    /// [`MIN_PUSH_BATCH_SIZE`]: the next one is half of it, so strictly
+    /// smaller than the refused one even when fewer rows were queued than the
+    /// ceiling (`push-coordinator.ts:400`). The clean-push count starts over.
+    pub(super) fn halve(&self, sent: usize) {
         let mut state = self.state();
-        state.size = (state.size / 2).max(MIN_PUSH_BATCH_SIZE);
+        state.size = (sent / 2).max(MIN_PUSH_BATCH_SIZE);
         state.clean = 0;
         state.halvings += 1;
     }

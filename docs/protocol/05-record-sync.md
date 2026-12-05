@@ -250,11 +250,15 @@ because collapse sends the newest row and the older rows ride its verdict
 | `MAX_PUSH_ITERATIONS`                   | 50    | `:74` |
 
 **A 5xx on a batch that can still be split is answered by halving it, not by
-resending the same one**, and the reduced size becomes a ceiling
+resending the same one.** The batch is halved from the size sent, not from the
+ceiling, so the next request is strictly smaller than the refused one, and the
+halved size becomes the ceiling
 (`crates/memry-core/src/sync/push.rs:366-376`,
-`crates/memry-core/src/sync/push/ceiling.rs:52-57`). `retryOn5xx`
-is therefore `false` for any batch larger than `MIN_PUSH_BATCH_SIZE`
-(`RetryPolicy::push`, `crates/memry-core/src/protocol/http/retry.rs:78-83`).
+`crates/memry-core/src/sync/push/ceiling.rs:50-59`). Any status of 500 or
+above halves it, not only §0.5's `INTERNAL_ERROR` statuses
+(`crates/memry-core/src/sync/push/answer.rs:9-14`). `retryOn5xx` is therefore
+`false` for any batch larger than `MIN_PUSH_BATCH_SIZE`
+(`RetryPolicy::push`, `crates/memry-core/src/protocol/http/retry.rs:80-87`).
 
 The reason is on record: Cloudflare terminates an oversized `/sync/push` at the
 edge with an empty 503 body before any handler runs, so there is **no per-item
@@ -264,7 +268,10 @@ halving, the run ends there and the same rows return next cycle forever — one
 vault sat at 2914 pending rows for five days.
 
 **A batch at `MIN_PUSH_BATCH_SIZE` is retried with backoff** (chapter 00
-§0.6.1, `retryOn5xx: true`). It has no smaller shape, so halving cannot answer
+§0.6.1, `retryOn5xx: true`). A push sets `maxRetries: 5` and
+`baseDelayMs: 1000`, so the ladder waits 1, 2, 4, 8 and 16 s, about 31 s in
+all (`crates/memry-core/src/protocol/http/retry.rs:80-87`, the Electron
+desktop's `packages/sync-client/src/retry.ts:40-45`). It has no smaller shape, so halving cannot answer
 its 5xx, and a one-item request is not the oversized-batch case the rule above
 guards against; the 5xx is a transient server fault and the backoff ladder is
 the only move left. Before #2293 the run ended on it instead. A 5xx that
@@ -277,7 +284,7 @@ consecutive full-size pushes that got a response, it doubles, up to
 vault that is still too big at the doubled size pays one refused request per
 raise and halves again. Before #2293 one transient 5xx pinned the ceiling for
 the life of the process (`crates/memry-core/src/sync/push.rs:379`,
-`crates/memry-core/src/sync/push/ceiling.rs:61-72`).
+`crates/memry-core/src/sync/push/ceiling.rs:61-74`).
 
 **A per-item `STORAGE_QUOTA_EXCEEDED` refuses that item only.** The client
 marks it failed and acks the rest of the response, and the run keeps
