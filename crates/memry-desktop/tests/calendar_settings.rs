@@ -1,6 +1,7 @@
 //! Calendar settings through the settings service on a real `data.db`: every group's defaults
 //! (desktop's `CALENDAR_*_SETTINGS_DEFAULTS`), the provider groups' sanitizing and the
-//! unsupported-provider text. Which leaves sync is core's (`app_settings/calendar_tests.rs`).
+//! unsupported-provider text, and the open's promotion of stranded synced leaves (the calendar
+//! groups and `features`). Which leaves sync is core's (`app_settings/calendar_tests.rs`).
 
 use memry_core::domain::settings;
 use memry_desktop::settings::SettingsError;
@@ -197,5 +198,39 @@ fn opening_a_vault_promotes_a_calendar_leaf_an_earlier_build_kept_local() {
             .expect("read")
             .value["weekStartDay"],
         "sunday"
+    );
+}
+
+/// Chapter 13, `features` (compat): a flag an earlier build stored locally is seeded into
+/// settings sync when it differs from its default; a stored default records no decision.
+#[test]
+fn opening_a_vault_seeds_a_features_flag_an_earlier_build_kept_local() {
+    let w = world();
+    let vault = w.open("features-promote-on-open");
+    let db = vault.vault.db_handle();
+    db.call_blocking(|conn| {
+        conn.execute(
+            "INSERT INTO local_settings (key, value, updated_at) VALUES ('features', ?1, 1)",
+            [r#"{"inbox":false,"home":true}"#],
+        )
+        .unwrap();
+        Ok(())
+    })
+    .expect("plant the blob");
+
+    w.service.on_open(&vault).expect("open");
+
+    let read = |path: &'static str| {
+        db.call_blocking(move |conn| settings::read(conn, path))
+            .expect("synced")
+    };
+    assert_eq!(read("features.inbox"), Some(json!(false)));
+    assert_eq!(read("features.home"), None, "a default is never seeded");
+    assert_eq!(
+        w.service
+            .read_group(Some(&vault), "features")
+            .expect("read")
+            .value["inbox"],
+        false
     );
 }

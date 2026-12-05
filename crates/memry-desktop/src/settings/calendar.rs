@@ -4,13 +4,14 @@
 
 use serde_json::{Map, Value};
 
-use memry_core::domain::app_settings::{AppSettings, SettingsChange, group_defaults, value_ok};
+use memry_core::domain::app_settings::{SettingsChange, group_defaults, value_ok};
 
 use super::{Read, SettingsError, SettingsService};
 use crate::session::OpenVault;
 
-/// The base group and every provider group: the ones [`promote_stranded`] runs over.
-const GROUPS: &[&str] = &[
+/// The base group and every provider group, whose stranded leaves an open promotes
+/// ([`super::promote_stranded`]).
+pub(super) const GROUPS: &[&str] = &[
     "calendar",
     "calendar.google",
     "calendar.caldav",
@@ -76,24 +77,5 @@ impl SettingsService {
         let group = provider_group(provider).ok_or_else(|| unsupported_provider(provider))?;
         let clean = sanitize(&group, updates)?;
         self.write_group(vault, &group, clean)
-    }
-}
-
-/// On vault open: the calendar leaves an earlier build kept in the local groups move into the
-/// synced item (see `AppSettings::promote_stranded`). A failure leaves them where they were and
-/// never blocks the open.
-pub(super) fn promote_stranded(settings: &AppSettings) {
-    for group in GROUPS {
-        match settings.promote_stranded(group) {
-            Ok(0) => {}
-            Ok(promoted) => tracing::info!(
-                scope = "Settings",
-                "promoted {promoted} calendar settings of `{group}` into settings sync"
-            ),
-            Err(error) => tracing::warn!(
-                scope = "Settings",
-                "could not promote the calendar settings of `{group}`: {error}"
-            ),
-        }
     }
 }
