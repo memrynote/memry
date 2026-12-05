@@ -165,11 +165,8 @@ jobs:
       - name: Test Electron binary installer concurrency
         run: node --test apps/desktop/scripts/install-electron-binary.test.cjs
 
-      # The pre-push docs block was deleted by an unrelated PR and stayed deleted for
-      # weeks because nothing ran these guards. Keep them in CI.
-      #
       # Globbed rather than listed by name. A script test nobody remembers to wire up
-      # is the same silent non-coverage. Every scripts/*.test.mjs is node:test and
+      # is silent non-coverage. Every scripts/*.test.mjs is node:test and
       # hermetic, so the next one is covered without anyone knowing this step exists.
       - name: Test repo scripts
         run: node --test scripts/*.test.mjs

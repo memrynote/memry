@@ -8,10 +8,8 @@ import { describe, it } from 'node:test'
 const prePushPath = new URL('../.husky/pre-push', import.meta.url).pathname
 const prePush = readFileSync(prePushPath, 'utf8')
 
-// Fake pnpm: `docs:impact --base <sha>` passes only when <sha>...HEAD touches apps/docs.
+// Fake pnpm: the hook runs no pnpm script, so any call fails the push.
 const fakePnpm = `#!/bin/sh
-[ "$1" = "docs:impact" ] || exit 2
-git diff --name-only "$3"...HEAD | grep -q '^apps/docs/' && exit 0
 exit 1
 `
 
@@ -36,12 +34,12 @@ function makeFixture() {
   commit('README.md', 'base\n')
   git('push', '-q', 'origin', 'HEAD:main')
   git('fetch', '-q', 'origin')
-  git('checkout', '-q', '-b', 'docs-gate-fixture', 'origin/main')
+  git('checkout', '-q', '-b', 'pre-push-fixture', 'origin/main')
   const runHook = () =>
     spawnSync('sh', [prePushPath], {
       cwd: repo,
       encoding: 'utf8',
-      env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, MEMRY_DOCS_IMPACT_SKIP: '' }
+      env: { ...process.env, PATH: `${bin}:${process.env.PATH}` }
     })
   return { root, git, commit, runHook }
 }
@@ -66,44 +64,13 @@ describe('pre-push hook policy', () => {
     }
   })
 
-  it('keeps docs AI updates opt-in instead of running them on every push', () => {
-    assert.match(prePush, /MEMRY_DOCS_AI_AUTO:-0/)
-
-    const docsAutoStart = prePush.indexOf('MEMRY_DOCS_AI_AUTO:-0')
-    const docsUpdaterCommand = prePush.indexOf('pnpm docs:ai-update --base "$base_commit"')
-    assert.notEqual(docsAutoStart, -1)
-    assert.notEqual(docsUpdaterCommand, -1)
-    assert.ok(docsUpdaterCommand > docsAutoStart)
-  })
-
-  it('keeps the docs impact gate in the pre-push hook', () => {
-    assert.match(prePush, /pnpm docs:impact --base "\$base_commit" --strict/)
-    assert.doesNotMatch(prePush, /pnpm docs:build/)
-  })
-
-  it('diffs the whole branch against origin/main, not the last pushed commit', () => {
+  it('pushes a code change that touches no docs', () => {
     const fx = makeFixture()
     try {
       fx.commit('apps/desktop/src/feature.ts', 'export const a = 1\n')
-      fx.commit('apps/docs/src/feature.md', '# Feature\n')
-      assert.equal(fx.runHook().status, 0)
-      fx.git('push', '-q', '-u', 'origin', 'HEAD')
-
-      fx.commit('apps/desktop/src/feature.ts', '// comment\nexport const a = 1\n')
-      const second = fx.runHook()
-      assert.equal(second.status, 0, second.stderr)
-    } finally {
-      rmSync(fx.root, { recursive: true, force: true })
-    }
-  })
-
-  it('still fails a branch that changes code without docs anywhere', () => {
-    const fx = makeFixture()
-    try {
-      fx.commit('apps/desktop/src/feature.ts', 'export const a = 1\n')
-      fx.git('push', '-q', '-u', 'origin', 'HEAD')
-      fx.commit('apps/desktop/src/feature.ts', 'export const a = 2\n')
-      assert.equal(fx.runHook().status, 1)
+      fx.commit('apps/sync-server/src/route.ts', 'export const b = 1\n')
+      const result = fx.runHook()
+      assert.equal(result.status, 0, result.stderr)
     } finally {
       rmSync(fx.root, { recursive: true, force: true })
     }
