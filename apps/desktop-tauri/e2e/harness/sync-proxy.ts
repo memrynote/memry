@@ -113,6 +113,28 @@ export interface SyncProxy {
 }
 
 /**
+ * Electron's `rateLimitCrdtBodyPullsForTests` (`apps/desktop/src/main/sync/sync-test-hooks.ts:162`)
+ * as a fault rule: every CRDT body read of `deviceId` (the batch probe, the update pages, the
+ * snapshot and the manifest) answers 429 until `clearFaults`, so the client takes its real 429
+ * path and the notes it would pull stay owed (`e2e_crdt_body_debts`). Body pushes pass. The proxy
+ * sees no query string, so the change feed's own reads of a missing body ref are refused too;
+ * the feed owes those notes instead of landing them.
+ */
+export function crdtBodyPullRateLimit(deviceId: string): FaultRule {
+  return {
+    deviceId,
+    match: (method, path) =>
+      (method === 'POST' && path === '/sync/crdt/updates/batch') ||
+      (method === 'GET' &&
+        (path === '/sync/crdt/updates' ||
+          path === '/sync/crdt/manifest' ||
+          path.startsWith('/sync/crdt/snapshot/'))),
+    status: 429,
+    maxHits: Number.POSITIVE_INFINITY
+  }
+}
+
+/**
  * Reads a tunnel's server-to-client bytes: the upgrade answer, then RFC 6455 frames. Calls
  * `onOpen` on a 101 answer and `onText` with the JSON `type` of every text frame. The Worker
  * sends whole, uncompressed text frames, so continuation frames are not joined.
