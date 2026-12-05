@@ -40,11 +40,11 @@ A `dropped` row names one of these reasons first:
 | `body-crdt-coverage-variants` | pending | sync spec (L93 sync area) |
 | `body-crdt-create-propagation` | `specs/two-device/body-crdt-create-propagation.e2e.ts` | |
 | `body-crdt-debt-restart` | pending | sync spec (L93 sync area) |
-| `body-crdt-different-note-edit` | `specs/two-device/body-crdt-different-note-edit.e2e.ts` | |
+| `body-crdt-different-note-edit` | pending | online-edit cases D2, D3, D4 skipped in the port (body-crdt-different-note-edit.e2e.ts:200, :224, :248): a synced note opens blank on the receiver and body edits wait for the 60 s tick (OWNER-MAC-SYNCED-NOTE-BLANK, #7106) |
 | `body-crdt-feed-delivery` | pending | sync spec (L93 sync area) |
 | `body-crdt-outbox-restart` | `specs/two-device/body-crdt-outbox-restart.e2e.ts` | |
 | `body-crdt-same-note-merge` | pending | sync spec (L93 sync area) |
-| `body-crdt-single-writer-edit` | `specs/two-device/body-crdt-single-writer-edit.e2e.ts` | |
+| `body-crdt-single-writer-edit` | pending | online-edit cases E5, E6 skipped in the port (body-crdt-single-writer-edit.e2e.ts:246, :273): a synced note opens blank on the receiver and body edits wait for the 60 s tick (OWNER-MAC-SYNCED-NOTE-BLANK, #7106) |
 | `calendar` | `specs/calendar/calendar.e2e.ts` | |
 | `calendar-comprehensive` | pending | needs e2e hook: e2e_seed_calendar_projection |
 | `calendar-google-two-way-sync` | pending | needs e2e hook: e2e_seed_google_calendar_tokens, e2e_connect_google_calendar, e2e_sync_google_calendar_source, e2e_list_calendar_external_events, e2e_create/delete_google_calendar_event |
@@ -158,7 +158,7 @@ A `dropped` row names one of these reasons first:
 | `sync-inline-changes` | `specs/two-device/sync-inline-changes.e2e.ts` | |
 | `sync-pack-bootstrap` | `specs/two-device/sync-pack-bootstrap.e2e.ts` | |
 | `sync-seeding-push` | `specs/two-device/sync-seeding-push.e2e.ts` | |
-| `sync-socket-items` | pending | #6125 open, blocked: no socket items on Tauri |
+| `sync-socket-items` | `specs/two-device/sync-socket-items.e2e.ts` | |
 | `sync-wake-coalesce` | `specs/two-device/sync-wake-coalesce.e2e.ts` | |
 | `tab-reuse-on-page-click` | `specs/shell/tab-reuse-on-page-click.e2e.ts` | |
 | `table-border-handles` | `specs/editor/table-border-handles.e2e.ts` | |

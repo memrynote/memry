@@ -17,6 +17,8 @@
 //! | `vault_directory`: registration, 402 retry, delete      | `sync/vault-directory.ts`                  |
 //! | `canvas_follow`: a pulled canvas reaches its document   | `canvas-handler.ts:186-197`, #3547         |
 //! | `delete_keep`: a delete over a bad blob keeps the file  | `keep-unseen-text.ts:46-52`, #5343         |
+//! | `convergence`: every record type, §6.5.1 3c and 3d      | chapter 06 §6.5.2, #3534                   |
+//! | `note_body`: the feed, an owed body, one journal day    | chapter 07 §7.13.2, §7.17, #3534           |
 //!
 //! Within it: a definition another device pushed first wins over the learned type, a deleted one
 //! stays deleted, the record has the shape Electron's seed pushes, a retry pushes nothing twice,
@@ -30,6 +32,8 @@ mod account;
 mod binding;
 #[path = "sync_harness/canvas_follow.rs"]
 mod canvas_follow;
+#[path = "sync_harness/convergence.rs"]
+mod convergence;
 #[path = "sync_harness/delete_keep.rs"]
 mod delete_keep;
 #[path = "device_key/mod.rs"]
@@ -38,6 +42,10 @@ mod device_key;
 mod harness_server;
 #[path = "sync_harness/linking.rs"]
 mod linking;
+#[path = "sync_harness/note_body.rs"]
+mod note_body;
+#[path = "sync_harness/peers.rs"]
+mod peers;
 #[path = "sync_harness/vault_directory.rs"]
 mod vault_directory;
 

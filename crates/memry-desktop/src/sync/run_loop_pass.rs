@@ -8,14 +8,14 @@ use memry_core::sync::driver::ApplyObserver;
 use memry_core::sync::driver::progress::InitialSyncSink;
 use memry_core::sync::engine::PassReport;
 use memry_core::sync::outbox;
-use memry_core::sync::state::SyncState;
+use memry_core::sync::state::{PassTrigger, SyncState};
 use tokio::sync::{oneshot, watch};
 use tokio::time::Instant;
 
 use super::too_large::TooLargeNotes;
 use super::{Loop, blocking, now_ms};
 use crate::sync::backend::{SyncBackend, SyncPasses};
-use crate::sync::error_category::SyncErrorCategory;
+use crate::sync::error_category::{SyncErrorCategory, status_message};
 use crate::sync::events::{EventObserver, SyncEvent};
 use crate::sync::first_sync_running::FirstSyncRunning;
 use crate::sync::gate::GateDecision;
@@ -137,8 +137,12 @@ async fn pass_on(
             None,
         ),
     };
-    // The pass ends with the snapshots due, so their gate reads the pull it just ran.
-    if report.is_some() {
+    // The pass ends with the snapshots due, so their gate reads the pull it just ran. A body
+    // flush ran none.
+    if report
+        .as_ref()
+        .is_some_and(|pass| pass.trigger != PassTrigger::BodyFlush)
+    {
         driver.push_due_snapshots(now_ms()).await;
     }
     (report, error)
@@ -213,7 +217,7 @@ impl Loop {
                 tracing::warn!(%error, "sync did not start");
                 self.report(&error);
                 let category = SyncErrorCategory::of(&error);
-                self.last_error = Some((error.to_string(), category));
+                self.last_error = Some((status_message(&error), category));
                 self.failed(category);
                 self.answer(
                     done.id,
@@ -346,8 +350,11 @@ impl Loop {
         let clean = report.error().is_none();
         let online = !matches!(report.final_state, SyncState::Offline | SyncState::Refused);
         // A pass stopped at the page cap left pages on the server (`full-sync-runner.ts:482`).
-        self.signals
-            .set_caught_up(clean && online && !report.pull.has_more);
+        // A body flush pulled nothing, so it says nothing of the feed.
+        if report.trigger != PassTrigger::BodyFlush {
+            self.signals
+                .set_caught_up(clean && online && !report.pull.has_more);
+        }
         // A pass the pause cut failed nothing: the pass after the resume goes on from it.
         if report.error().is_some_and(SyncError::is_cancelled) {
             return TriggerSyncResult::blocked(Blocked::Paused, None);
@@ -387,7 +394,7 @@ impl Loop {
     fn pass_failed(&mut self, error: &SyncError, offline: bool) -> TriggerSyncResult {
         self.report(error);
         let category = SyncErrorCategory::of(error);
-        self.last_error = Some((error.to_string(), category));
+        self.last_error = Some((status_message(error), category));
         if let Some(retry_after) = rate_limited(error) {
             self.rate_failures += 1;
             let wait = rate_limit_backoff(retry_after, self.rate_failures);

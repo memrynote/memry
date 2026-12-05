@@ -539,3 +539,27 @@ fn a_batch_of_new_files_links_each_note_to_its_project() {
         );
     }
 }
+
+/// Chapter 13 §13.7.1.2: a sender that knows the note's names sends `[]` when it has none, and
+/// one that did not read them leaves the key out.
+#[test]
+fn a_note_created_with_no_names_states_an_empty_alias_list() {
+    let none: [String; 0] = [];
+    let db = note_identity_support::open("aliases-empty");
+    let known = FileNote {
+        aliases: Some(&none),
+        ..file("Plan.md", PLAN)
+    };
+    assert_eq!(
+        note_identity_support::adopt(&db, known, "n1"),
+        Adopted::Created("n1".to_owned())
+    );
+    assert_eq!(payload(&db, "n1")["aliases"], json!([]));
+    assert_eq!(
+        note_identity_support::adopt(&db, file("Log.md", LOG), "n2"),
+        Adopted::Created("n2".to_owned())
+    );
+    assert_eq!(payload(&db, "n2").get("aliases"), None);
+    create(&db, "n3", "Notes", None);
+    assert_eq!(payload(&db, "n3")["aliases"], json!([]));
+}

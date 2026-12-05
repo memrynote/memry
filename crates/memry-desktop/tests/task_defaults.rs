@@ -1,4 +1,5 @@
-//! The Inbox every vault opens with (Electron's `ensureDefaultTaskProject`), through a real
+//! The Inbox every vault opens with (Electron's `ensureDefaultTaskProject`) and the open's tag
+//! identity merge (`convergeTagIdentity`), through a real
 //! session open and the core's task surface.
 
 use std::path::Path;
@@ -482,5 +483,64 @@ fn the_inbox_is_seeded_before_sync_starts() {
     defaults::register(&session, f.store.clone());
     open(&session, &f.vault());
     assert_eq!(*seen.lock().unwrap(), Some(true));
+    session.close();
+}
+
+/// Chapter 13 §13.7.7: an open merges the tag definitions that are one tag into the survivor,
+/// as Electron's `convergeTagIdentity` does at every open.
+#[test]
+fn an_open_merges_tag_definitions_that_are_one_tag() {
+    let f = Fixture::new();
+    let vault = f.vault();
+    let session = f.session(true);
+    open(&session, &vault);
+    for (id, created) in [
+        ("Ünal", "2026-01-01T00:00:00.000Z"),
+        ("ünal", "2026-01-02T00:00:00.000Z"),
+    ] {
+        let record = InboundRecord {
+            item_type: "tag_definition".into(),
+            item_id: id.into(),
+            payload_json: json!({"name": id, "color": "sage", "createdAt": created,
+                                 "clock": {"desk": 1}})
+            .to_string(),
+            server_cursor: Some(1),
+            signer_device_id: Some("desk".into()),
+            updated_at: 1,
+            deleted_at: None,
+        };
+        let open = session.current().unwrap();
+        open.vault
+            .db_handle()
+            .call_blocking(move |conn| {
+                apply_inbound_on(conn, &record, 1, None)?;
+                Ok(())
+            })
+            .unwrap();
+    }
+    session.close();
+    open(&session, &vault);
+
+    let live: Vec<String> = session
+        .current()
+        .unwrap()
+        .vault
+        .db_handle()
+        .call_blocking(|conn| {
+            let mut statement = conn
+                .prepare(
+                    "SELECT item_id FROM sync_items
+                      WHERE item_type = 'tag_definition' AND deleted_at IS NULL",
+                )
+                .unwrap();
+            let ids = statement
+                .query_map([], |row| row.get(0))
+                .unwrap()
+                .collect::<Result<Vec<String>, _>>()
+                .unwrap();
+            Ok(ids)
+        })
+        .unwrap();
+    assert_eq!(live, ["Ünal"]);
     session.close();
 }

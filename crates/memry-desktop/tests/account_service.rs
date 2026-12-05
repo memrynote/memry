@@ -134,6 +134,8 @@ pub(crate) struct Keychain {
     /// The device signing key read errs while set.
     pub(crate) signing_unreadable: AtomicBool,
     pub(crate) access_locked: AtomicBool,
+    /// Every read errs while set (no Secret Service on Linux).
+    pub(crate) all_unreadable: AtomicBool,
     pub(crate) undeletable: Mutex<Vec<SecureStoreKey>>,
     unsettable: Mutex<Vec<SecureStoreKey>>,
     /// The next `clear` fails and removes nothing; per-entry deletes still work.
@@ -142,8 +144,9 @@ pub(crate) struct Keychain {
 
 impl SecureStore for Keychain {
     fn get(&self, key: SecureStoreKey) -> Result<Option<Vec<u8>>, SecureStoreError> {
-        if (key == SecureStoreKey::MasterKey
-            && (self.master_locked || self.master_unreadable.load(Ordering::SeqCst)))
+        if self.all_unreadable.load(Ordering::SeqCst)
+            || (key == SecureStoreKey::MasterKey
+                && (self.master_locked || self.master_unreadable.load(Ordering::SeqCst)))
             || (key == SecureStoreKey::AccessToken && self.access_locked.load(Ordering::SeqCst))
             || (key == SecureStoreKey::DeviceSigningKey
                 && self.signing_unreadable.load(Ordering::SeqCst))

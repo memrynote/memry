@@ -279,6 +279,11 @@ fn a_locked_note_without_its_text_recorded_takes_the_outside_edit_as_it() {
     until("the outside edit is fed", || {
         e.body(&id) == "Written outside the app."
     });
+    // The consumer feeds the body before it makes the file read-only (`watched_change`): an edit
+    // in between loses its writable bit before its write (Windows ARM, run 47527187354).
+    until("the outside edit is read-only again", || {
+        read_only(&e, "Plan.md")
+    });
     let baseline = e.core().locks().baseline(&id).unwrap().unwrap();
     assert_eq!(baseline.content, OUTSIDE);
 

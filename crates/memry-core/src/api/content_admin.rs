@@ -6,7 +6,7 @@ use crate::api::errors::StorageError;
 use crate::api::tasks::Tasks;
 use crate::api::tasks_write::now_ms;
 use crate::domain::template_store::{self, TemplateFields, TemplateWriteError};
-use crate::domain::{property_admin, tag_admin, tag_rename, template_admin};
+use crate::domain::{property_admin, tag_admin, tag_identity, tag_rename, template_admin};
 
 /// A taken name crosses the FFI as `Invalid`, so the UniFFI error type stays as it is.
 fn refused(error: TemplateWriteError) -> StorageError {
@@ -288,5 +288,15 @@ impl Tasks {
         let device = self.device_id.clone();
         self.db
             .call_blocking(move |c| template_admin::delete(c, &id, &device, now_ms()))
+    }
+}
+
+impl Tasks {
+    /// Merges the tag definitions that are one tag, as every vault open does (chapter 13
+    /// §13.7.7, [`tag_identity::merge_duplicate_definitions`]).
+    pub fn merge_duplicate_tag_definitions(&self) -> Result<tag_identity::Merged, StorageError> {
+        let device = self.device_id.clone();
+        self.db
+            .call_blocking(move |c| tag_identity::merge_duplicate_definitions(c, &device, now_ms()))
     }
 }

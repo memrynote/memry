@@ -43,6 +43,8 @@ use super::policy::PolicyTier;
 use super::pull::{PullLoop, PullReport};
 use super::state::{PassTrigger, SyncState, WriteGate, is_drawn};
 
+mod body_flush;
+
 pub use super::policy::POLICY_POLL_INTERVAL_MS;
 
 /// How many pages one pass will walk before yielding the gate, unless
@@ -68,6 +70,11 @@ pub trait PushWave: Send + Sync {
     /// Chapter 05 §5.6's halving ladder and the 50-iteration cap belong to
     /// the implementation, not to the engine.
     async fn drain(&self) -> Result<usize, ApiError>;
+
+    /// [`Self::drain`] for a [`PassTrigger::BodyFlush`]: the CRDT rows alone.
+    async fn drain_bodies(&self) -> Result<usize, ApiError> {
+        Ok(0)
+    }
 }
 
 /// Local rows a pass makes syncable before it pushes: Electron's full-sync seed step
@@ -319,6 +326,9 @@ impl SyncEngine {
         }
 
         let gate = self.refresh_policy(trigger).await;
+        if trigger == PassTrigger::BodyFlush {
+            return self.flush_bodies(trail, &gate).await;
+        }
 
         // Reads are never gated, so the pull runs before the gate is consulted
         // for anything.
@@ -342,7 +352,7 @@ impl SyncEngine {
         }
 
         seed_at_head(&pull, &self.seeds).await;
-        self.push_wave(&mut trail, &mut done).await;
+        self.push_wave(&mut trail, &mut done, false).await;
         self.finish(trigger, trail, pull, done)
     }
 
@@ -435,7 +445,7 @@ impl SyncEngine {
     }
 
     /// `Idle -> Pushing -> (Idle | ReadOnly | BlockedUpgrade | Failed)`.
-    async fn push_wave(&self, trail: &mut Trail, done: &mut Done) {
+    async fn push_wave(&self, trail: &mut Trail, done: &mut Done, bodies: bool) {
         let Some(push) = self.push.as_ref() else {
             return;
         };
@@ -450,7 +460,11 @@ impl SyncEngine {
             }
         }
         trail.enter(SyncState::Pushing);
-        match push.drain().await {
+        match if bodies {
+            push.drain_bodies().await
+        } else {
+            push.drain().await
+        } {
             Ok(accepted) => {
                 trail.enter(SyncState::Idle);
                 done.pushed = true;

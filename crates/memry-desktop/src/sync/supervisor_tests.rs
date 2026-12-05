@@ -5,11 +5,15 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use memry_core::api::errors::{ApiError, SyncError};
+use memry_core::protocol::http::parse_error_body;
 use memry_core::seams::reachability::Reachable;
 use memry_core::sync::pause;
+use memry_core::sync::push::CrdtFlushPacing;
+use memry_core::sync::state::PassTrigger;
 use tokio::time::sleep;
 
 use super::super::gate::{Entitlement, VaultBinding};
+use super::super::note_body_flush::NoteBodyFlush;
 use super::super::result::SyncNowBlockedReason;
 use super::super::status::SyncStatusValue;
 use super::rig::{PASS, Rig, lock, settle};
@@ -57,6 +61,82 @@ async fn a_repeated_paid_verdict_reaches_a_driver_a_402_demoted() {
         passes,
         "the gate did not change, so no start pass"
     );
+}
+
+/// The body flushes among the passes the fake ran.
+fn body_flushes(rig: &Rig) -> usize {
+    lock(&rig.backend.driver.passes)
+        .iter()
+        .filter(|trigger| **trigger == PassTrigger::BodyFlush)
+        .count()
+}
+
+/// The note-body outbox's triggers (`note-body-outbox.ts:159,207,233`): an edit flushes at once,
+/// and edits of a note flushed under a second ago are one flush when that second ends.
+#[tokio::test(start_paused = true)]
+async fn a_body_edit_flushes_at_once_and_a_burst_after_a_flush_flushes_once_when_its_second_ends() {
+    let rig = Rig::new();
+    let flush = NoteBodyFlush::new(tokio::runtime::Handle::current());
+    let supervisor = rig.start().await.with_body_flush(Arc::clone(&flush));
+    assert_eq!(rig.passes(), 1, "the start pass");
+    sleep(Duration::from_secs(1)).await;
+
+    supervisor.body_edited("n1");
+    sleep(Duration::from_millis(1)).await;
+    assert_eq!(body_flushes(&rig), 1, "the leading edge");
+
+    // The flush's wave started the note.
+    flush.started("n1");
+    for _ in 0..5 {
+        supervisor.body_edited("n1");
+        sleep(Duration::from_millis(100)).await;
+    }
+    assert_eq!(body_flushes(&rig), 1, "held for the note's second");
+
+    sleep(Duration::from_millis(501)).await;
+    assert_eq!(body_flushes(&rig), 2, "one trailing flush");
+    sleep(Duration::from_secs(5)).await;
+    assert_eq!(body_flushes(&rig), 2, "nothing is pushed twice");
+    assert_eq!(rig.passes(), 3, "and no pass pulled for them");
+}
+
+/// REVIEW-7106 M1: a body flush pulls nothing (Electron posts bodies alone,
+/// `note-body-outbox.ts:255-266`), so a minute of typing spends none of the per-user 60 a minute
+/// `GET /sync/changes` budget (`apps/sync-server/src/routes/sync.ts:330-335`).
+#[tokio::test(start_paused = true)]
+async fn a_minute_of_typing_flushes_bodies_and_pulls_nothing() {
+    let rig = Rig::new();
+    let flush = NoteBodyFlush::new(tokio::runtime::Handle::current());
+    let supervisor = rig.start().await.with_body_flush(Arc::clone(&flush));
+    assert_eq!(rig.passes(), 1, "the start pass");
+
+    // Under the 60 s tick, which pulls on its own schedule.
+    for _ in 0..550 {
+        supervisor.body_edited("n1");
+        sleep(Duration::from_millis(100)).await;
+    }
+
+    assert!(body_flushes(&rig) >= 50, "flushed: {}", body_flushes(&rig));
+    assert_eq!(
+        rig.passes() - body_flushes(&rig),
+        1,
+        "no pass but the start one pulled"
+    );
+}
+
+/// A body flush that owes a snapshot asks for a pass, which pulls first (chapter 07 §7.13.2).
+#[tokio::test(start_paused = true)]
+async fn a_body_flush_that_owes_a_snapshot_gets_a_pass_that_pulls() {
+    let rig = Rig::new();
+    let flush = NoteBodyFlush::new(tokio::runtime::Handle::current());
+    let _supervisor = rig.start().await.with_body_flush(Arc::clone(&flush));
+    sleep(Duration::from_secs(1)).await;
+
+    flush.owes_pull("n1");
+    settle().await;
+
+    assert_eq!(rig.passes(), 2);
+    assert_eq!(body_flushes(&rig), 0);
 }
 
 /// Leading edge with a trailing guard (`push-coordinator.ts:585-609`, #2289): a push after a
@@ -341,6 +421,51 @@ async fn a_refused_pass_is_a_failure() {
     let status = supervisor.status();
     assert_eq!(status.last_sync_at, None);
     assert_eq!(status.status, SyncStatusValue::Error);
+    assert_eq!(
+        status.error_category,
+        Some(super::super::error_category::SyncErrorCategory::ServerError)
+    );
+}
+
+/// A non-2xx with no JSON body, as `HttpApiClient` builds it from `parse_error_body`.
+fn bodyless(status: u16) -> SyncError {
+    let body = parse_error_body(status, b"");
+    SyncError::Api {
+        source: ApiError::Status {
+            status,
+            code: body.code,
+            message: body.message,
+        },
+    }
+}
+
+/// A bodyless 500 on a pass reads as Electron's `Server returned 500` (`http-client.ts:185`),
+/// not `server returned 500: HTTP 500`; the category stays `server_error`.
+#[tokio::test(start_paused = true)]
+async fn a_bodyless_server_error_on_a_pass_reads_as_electron() {
+    let rig = Rig::new();
+    lock(&rig.backend.driver.errors).push(bodyless(500));
+    let supervisor = rig.start().await;
+    assert_eq!(rig.passes(), 1);
+    let status = supervisor.status();
+    assert_eq!(status.status, SyncStatusValue::Error);
+    assert_eq!(status.error.as_deref(), Some("Server returned 500"));
+    assert_eq!(
+        status.error_category,
+        Some(super::super::error_category::SyncErrorCategory::ServerError)
+    );
+}
+
+/// The same text when the open is what the bodyless 5xx refused.
+#[tokio::test(start_paused = true)]
+async fn a_bodyless_server_error_at_open_reads_as_electron() {
+    let rig = Rig::new();
+    rig.backend.fail_open.store(true, Ordering::SeqCst);
+    *lock(&rig.backend.open_error) = Some(bodyless(503));
+    let supervisor = rig.start().await;
+    assert_eq!(rig.backend.opens(), 1);
+    let status = supervisor.status();
+    assert_eq!(status.error.as_deref(), Some("Server returned 503"));
     assert_eq!(
         status.error_category,
         Some(super::super::error_category::SyncErrorCategory::ServerError)

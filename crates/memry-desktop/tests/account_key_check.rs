@@ -21,7 +21,7 @@ use tokio::task::JoinHandle;
 use tracing::instrument::WithSubscriber as _;
 
 use crate::account_service::MASTER;
-use crate::account_teardown::{ALL, Signed, count, signed_in};
+use crate::account_teardown::{ALL, Signed, count, relaunch, signed_in};
 
 pub(crate) fn verifier(master: [u8; 32]) -> String {
     keys::account_key_verifier(&master).unwrap()
@@ -514,4 +514,60 @@ async fn a_held_keychain_is_retried_on_its_own_timer_and_shows_the_status() {
         .unwrap();
 
     assert_eq!(attach.attaches(), 1);
+}
+
+/// #7112: no Secret Service at launch (every keychain read errs) is not a signed-out device. The
+/// account still reads as signed in, the attach holds with the `keychain_unavailable` status, and
+/// once the keychain answers the session is restored and sync attaches, with nothing deleted.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn no_keychain_at_launch_keeps_the_account_shows_the_status_and_attaches_once_it_answers() {
+    let mut s = signed_in();
+    set_sync(
+        &s,
+        json!({ "email": "a@b.c", "deviceId": "server-device", "accountKeyVerifier": verifier(MASTER) }),
+    );
+    s.keychain.all_unreadable.store(true, Ordering::SeqCst);
+    s.account = Arc::new(relaunch(&s.script, &s.keychain, &s.config));
+    let info = s.account.info();
+    assert!(info.signed_in, "account_get_info answered signed out");
+    assert_eq!(info.email.as_deref(), Some("a@b.c"));
+    let attach = Attach::new(&s);
+
+    let run = attach.run(&s, AttachTrigger::Launch);
+    while attach.statuses.lock().unwrap().is_empty() && !run.is_finished() {
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    let held = attach.statuses.lock().unwrap().first().cloned();
+    assert_eq!(
+        held.and_then(|status| status.error_category),
+        Some(SyncErrorCategory::KeychainUnavailable),
+        "the keychain message never showed"
+    );
+    assert_eq!(attach.attaches(), 0);
+    s.keychain.all_unreadable.store(false, Ordering::SeqCst);
+    attach.recovered.send(()).unwrap();
+    run.await.unwrap();
+
+    assert_eq!(attach.attaches(), 1);
+    assert_eq!(s.account.session().state(), AuthState::Registered);
+    for key in ALL {
+        assert!(s.keychain.has(key), "{key:?} was deleted");
+    }
+}
+
+/// A logout empties `memry-config.json` `sync`: with no keychain at the next launch the device
+/// still reads as signed out and nothing attaches.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn no_keychain_after_a_logout_still_reads_signed_out() {
+    let mut s = signed_in();
+    set_sync(&s, json!({}));
+    s.keychain.all_unreadable.store(true, Ordering::SeqCst);
+    s.account = Arc::new(relaunch(&s.script, &s.keychain, &s.config));
+    assert!(!s.account.info().signed_in);
+    let attach = Attach::new(&s);
+
+    attach.run(&s, AttachTrigger::Launch).await.unwrap();
+
+    assert_eq!(attach.attaches(), 0);
+    assert!(attach.statuses.lock().unwrap().is_empty());
 }

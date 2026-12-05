@@ -5,13 +5,13 @@
  * one adds the rest of the Notion-shaped set: Turn into, Duplicate, Move to and
  * Comment, plus Cancel item on a checklist item and Move to journal day. It is
  * built ON TOP of the default items rather than replacing them,
- * so `RemoveBlockItem` / `BlockColorsItem` keep their behaviour, their markdown
- * round-trip and their `data-test` hooks.
+ * so `RemoveBlockItem` keeps its behaviour and its `data-test` hooks.
  *
- * Everything acts on the block whose handle was clicked, with two exceptions
+ * Everything acts on the block whose handle was clicked, with three exceptions
  * when that block is part of a marquee block selection: Turn into converts
  * every text block in the selection (non-text blocks such as tables are
- * skipped), and Copy copies the whole selection in document order. Duplicate,
+ * skipped), Colors colours every block in it, and Copy copies the whole
+ * selection in document order. Duplicate,
  * Move to, Delete and Comment stay single-block, because the handle itself
  * names the target.
  *
@@ -24,7 +24,6 @@
 
 import { useCallback, useMemo, type ComponentProps, type FC, type ReactNode } from 'react'
 import {
-  BlockColorsItem,
   SideMenu,
   SideMenuController,
   useBlockNoteEditor,
@@ -55,6 +54,7 @@ import { isMac } from '@/lib/shortcut-catalog'
 import { extractErrorMessage } from '@/lib/ipc-error'
 import { createLogger } from '@/lib/logger'
 import { copyBlocksFromMenu } from './block-clipboard'
+import { BlockColorsItem } from './block-colors-item'
 import {
   GuardedRemoveBlockItem,
   HideInPortalItem,
@@ -559,9 +559,6 @@ function MemryDragHandleMenu({
       <TurnIntoItem />
       <TaskToCheckboxItem />
       <CancelChecklistItem />
-      {/* Stock item: owns the block colour props, their markdown marker and the
-          `text-color-*` test hooks. The label stays BlockNote's "Colors" so the
-          existing drag-handle E2E keeps matching it. */}
       <BlockColorsItem>
         <span className="flex items-center gap-2">
           <Palette size={16} aria-hidden />

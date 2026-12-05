@@ -477,10 +477,12 @@ impl HttpClient {
                     Outcome::Fatal(error)
                 }
             }
-            // Chapter 00 §0.5: `INTERNAL_ERROR` is 500, 502 or 503 and is the
-            // only status set the table calls retryable. 501 is a capability
-            // statement, and 4xx is the client's own fault either way.
-            (500 | 502 | 503, _) if request.retry.retry_on_5xx => Outcome::Retry {
+            // Chapter 00 §0.6.1: §0.5's `INTERNAL_ERROR` (500, 502, 503), a
+            // gateway timeout and Cloudflare's origin errors (520-527) are
+            // transient. Electron retries every 5xx (`retry.ts:105-111`), but
+            // 501 is a capability statement (chapter 10 §10.12), and 4xx is
+            // the client's own fault either way.
+            (500 | 502..=504 | 520..=527, _) if request.retry.retry_on_5xx => Outcome::Retry {
                 error: ApiError::Status {
                     status,
                     code: body.code,

@@ -39,7 +39,7 @@ use crate::storage::nested_tx;
 mod claim;
 mod collapse;
 mod probe;
-pub use claim::{claim, crdt_docs};
+pub use claim::{CrdtCaps, claim, crdt_docs, crdt_docs_without_delete};
 pub use collapse::{Collapsed, collapse_records};
 pub use probe::{RecordStats, queued_for, record_stats};
 
@@ -425,8 +425,35 @@ pub fn next_batch(
     skip_docs: &[String],
     skip_rows: &[i64],
 ) -> Result<Option<Batch>, StorageError> {
+    next_batch_capped(
+        conn,
+        now_ms,
+        limit,
+        CrdtCaps::default(),
+        skip_docs,
+        skip_rows,
+    )
+}
+
+/// [`next_batch`], with a CRDT batch of at most `caps`; a record batch is
+/// still at most `limit` rows.
+pub fn next_batch_capped(
+    conn: &Connection,
+    now_ms: i64,
+    limit: usize,
+    caps: CrdtCaps,
+    skip_docs: &[String],
+    skip_rows: &[i64],
+) -> Result<Option<Batch>, StorageError> {
     let limit = limit.max(1);
-    let rows = claim(conn, now_ms, limit, skip_docs, skip_rows)?;
+    // The default claims within the wave's ceiling, a halved one included; a
+    // flush claims its own row cap.
+    let wanted = if caps == CrdtCaps::default() {
+        limit
+    } else {
+        limit.max(caps.rows)
+    };
+    let rows = claim(conn, now_ms, wanted, skip_docs, skip_rows)?;
     let Some(head) = rows.first() else {
         return Ok(None);
     };
@@ -441,16 +468,16 @@ pub fn next_batch(
         let rows: Vec<OutboxRow> = rows
             .into_iter()
             .take_while(|row| row.is_crdt() && row.item_id == doc_id)
-            .take(MAX_CRDT_UPDATES_PER_BATCH)
-            .scan(0usize, |chars, row| {
-                let cost = row
-                    .payload
-                    .as_deref()
-                    .map_or(0, |update| max_payload_chars(update.len()));
-                if *chars > 0 && *chars + cost > MAX_REQUEST_PAYLOAD_CHARS {
+            .take(caps.rows)
+            .scan((0usize, 0usize), |(chars, bytes), row| {
+                let raw = row.payload.as_deref().map_or(0, <[u8]>::len);
+                let cost = row.payload.as_deref().map_or(0, |_| max_payload_chars(raw));
+                let past_raw = caps.raw_bytes.is_some_and(|cap| *bytes + raw > cap);
+                if *chars > 0 && (*chars + cost > MAX_REQUEST_PAYLOAD_CHARS || past_raw) {
                     return None;
                 }
                 *chars += cost;
+                *bytes += raw;
                 Some(row)
             })
             .collect();
@@ -462,7 +489,7 @@ pub fn next_batch(
     }
 
     Ok(Some(Batch::Records {
-        items: collapse_records(rows),
+        items: collapse_records(rows.into_iter().take(limit).collect()),
     }))
 }
 
