@@ -27,13 +27,14 @@ pub fn run(parsed: &ParsedCli, io: &mut dyn CliIo, vault: &VaultContext) -> CliR
     }
 }
 
-/// The app's search index pass (core `Search::reindex`), from this process. The pass writes
-/// `index.db` in one transaction, so it never interleaves with the app's own pass: when the app
-/// holds or has just committed a write, this pass fails (at once on `SQLITE_BUSY_SNAPSHOT`, at
-/// most after SQLite's busy timeout otherwise), commits nothing to the index, and the command
-/// says the index is busy. The `data.db` rows the pass derives (wiki name keys, body tags) are written outside that transaction and are the same
-/// on every pass. The command line never sets a damaged index aside under a running app: that is
-/// the app's open ([`memry_core::api::vault::Vault::search_keeping_index`]).
+/// The app's search index pass (core `Search::reindex`), from this process. The pass commits
+/// `data.db` and `index.db` one batch at a time (core `ReindexPass::batch`), so the app's writes,
+/// its own pass included, can run between two batches. When the app holds or has just committed
+/// an index write, the batch fails (at once on `SQLITE_BUSY_SNAPSHOT`, at most after SQLite's
+/// busy timeout otherwise) and the command says the index is busy. The batches committed before
+/// it stand, and the next run goes on after them. The `data.db` rows the pass derives (wiki name
+/// keys, body tags) are the same on every pass. The command line never sets a damaged index
+/// aside under a running app: that is the app's open ([`memry_core::api::vault::Vault::search_keeping_index`]).
 fn reindex(parsed: &ParsedCli, io: &mut dyn CliIo, vault: &VaultContext) -> CliResult {
     let started = Instant::now();
     let search = vault.vault.search_keeping_index().map_err(|error| {

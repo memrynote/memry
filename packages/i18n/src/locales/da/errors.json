@@ -324,7 +324,9 @@
     "definitionsFileUnreadable": "Kan ikke gemme egenskabsændringer, fordi .memry/properties.md ikke kan læses. Ret eller fjern filen, og prøv igen.",
     "definitionsFileWriteFailed": "Kan ikke gemme egenskabsændringer, fordi der ikke kan skrives til .memry/properties.md.",
     "noteChanged": "Denne note blev ændret, mens dens egenskaber blev gemt. Prøv igen.",
-    "noteNotPulled": "Teksten i denne note er ikke færdigsynkroniseret, så dens egenskaber kan ikke ændres endnu."
+    "noteNotPulled": "Teksten i denne note er ikke færdigsynkroniseret, så dens egenskaber kan ikke ændres endnu.",
+    "optionExists": "»{value}« er allerede en mulighed for denne egenskab. Vælg et andet navn.",
+    "optionRenameUnfinished": "Omdøbningen af »{from}« til »{to}« i {property} ændrede ikke {count, plural, one {# note} other {# noter}}. De indeholder stadig »{from}«: angiv dem manuelt."
   },
   "reminder": {
     "notFound": "Påmindelsen blev ikke fundet",

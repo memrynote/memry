@@ -15,6 +15,7 @@ use serde_json::{Value, json};
 
 use crate::api::errors::StorageError;
 use crate::domain::notes::{edit, failed, insert_local, iso, next_clock, object};
+use crate::domain::task_filter::locale_compare;
 use crate::domain::tasks::model::new_task_id;
 use crate::domain::templates;
 use crate::storage::repositories::Change;
@@ -175,9 +176,12 @@ fn from_payload(id: String, payload: &Value) -> TemplateSummary {
     }
 }
 
-/// Built-ins first (desktop order), then the vault's own, newest first.
+/// Built-ins first, then the vault's own, each half by name in `localeCompare` order
+/// (`task_filter::locale_compare`), as desktop's `listTemplates` sorts them. Same-named
+/// templates go by id, as in `reads::templates`.
 pub fn list(conn: &Connection) -> Result<Vec<TemplateSummary>, StorageError> {
     let mut out: Vec<TemplateSummary> = BUILT_INS.iter().map(from_built_in).collect();
+    out.sort_by(|a, b| locale_compare(&a.name, &b.name));
     let mut statement = conn
         .prepare(
             "SELECT item_id, payload FROM sync_items
@@ -199,7 +203,7 @@ pub fn list(conn: &Connection) -> Result<Vec<TemplateSummary>, StorageError> {
             mine.push(from_payload(id, &payload));
         }
     }
-    mine.sort_by(|a, b| b.modified_at.cmp(&a.modified_at));
+    mine.sort_by(|a, b| locale_compare(&a.name, &b.name).then_with(|| a.id.cmp(&b.id)));
     out.extend(mine);
     Ok(out)
 }
@@ -386,6 +390,45 @@ mod tests {
             Ok(())
         })
         .expect("builtins");
+    }
+
+    /// Desktop lists both halves by name with `localeCompare` (`vault/templates.ts:64-70`,
+    /// `:214-218`): accents sort with their base letter, not after `z`, and creation time
+    /// plays no part.
+    #[test]
+    fn list_sorts_both_halves_by_name() {
+        let (db, _d) = vault("tpl-order");
+        db.call_blocking(|c| {
+            let mut ids = Vec::new();
+            for (at, name) in ["alpha", "zeta", "Élan", "zeta"].into_iter().enumerate() {
+                ids.push(duplicate(c, "blank", name, "p", NOW + at as i64)?);
+            }
+            let all = list(c)?;
+            let names: Vec<&str> = all.iter().map(|t| t.name.as_str()).collect();
+            assert_eq!(
+                names,
+                [
+                    "Blank Note",
+                    "Daily Reflection",
+                    "Daily Standup",
+                    "Gratitude Journal",
+                    "Meeting Notes",
+                    "Morning Pages",
+                    "Project Brief",
+                    "Weekly Review",
+                    "alpha",
+                    "Élan",
+                    "zeta",
+                    "zeta",
+                ]
+            );
+            let mut zetas = vec![ids[1].as_str(), ids[3].as_str()];
+            zetas.sort();
+            let listed: Vec<&str> = all[10..].iter().map(|t| t.id.as_str()).collect();
+            assert_eq!(listed, zetas);
+            Ok(())
+        })
+        .expect("order");
     }
 
     #[test]

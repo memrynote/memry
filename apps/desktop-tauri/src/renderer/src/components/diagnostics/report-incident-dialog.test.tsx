@@ -5,9 +5,16 @@ import { toast } from 'sonner'
 import type { DiagnosticReport, DiagnosticTrigger } from '@memry/contracts/diagnostics-api'
 import { ReportIncidentDialog } from './report-incident-dialog'
 
+const commands = vi.hoisted(() => ({
+  diagnosticsPreviewReport: vi.fn(),
+  diagnosticsSendReport: vi.fn()
+}))
+
 vi.mock('sonner', () => ({
   toast: { success: vi.fn(), error: vi.fn() }
 }))
+// The dialog reaches the Rust diagnostics commands directly, not through `window.api`.
+vi.mock('../../../../generated/bindings', () => ({ commands, events: {} }))
 
 const trigger: DiagnosticTrigger = {
   source: 'editor-error-boundary',
@@ -16,8 +23,8 @@ const trigger: DiagnosticTrigger = {
 
 const fixedReport: DiagnosticReport = {
   schemaVersion: 1,
-  installId: '11111111-1111-1111-1111-111111111111',
-  sessionId: '22222222-2222-2222-2222-222222222222',
+  installId: '11111111-1111-4111-8111-111111111111',
+  sessionId: '22222222-2222-4222-8222-222222222222',
   appVersion: '1.2.3',
   buildChannel: 'production',
   platform: 'darwin',
@@ -48,20 +55,19 @@ const fixedReport: DiagnosticReport = {
   ]
 }
 
-function mockDiagnosticsApi(overrides?: {
+function mockDiagnosticsCommands(overrides?: {
   previewReport?: () => Promise<unknown>
   sendReport?: () => Promise<unknown>
 }) {
   const previewReport =
-    overrides?.previewReport ?? vi.fn().mockResolvedValue({ success: true, report: fixedReport })
+    overrides?.previewReport ??
+    vi.fn().mockResolvedValue({ success: true, report: fixedReport, error: null })
   const sendReport =
     overrides?.sendReport ??
-    vi.fn().mockResolvedValue({ success: true, incidentId: 'MEMRY-ABCD2345' })
+    vi.fn().mockResolvedValue({ success: true, incidentId: 'MEMRY-ABCD2345', error: null })
 
-  ;(window as unknown as { api: Record<string, unknown> }).api = {
-    ...(window as unknown as { api: Record<string, unknown> }).api,
-    diagnostics: { previewReport, sendReport }
-  }
+  commands.diagnosticsPreviewReport.mockImplementation(previewReport)
+  commands.diagnosticsSendReport.mockImplementation(sendReport)
 
   return { previewReport, sendReport }
 }
@@ -73,11 +79,11 @@ async function openPreview() {
 
 describe('ReportIncidentDialog', () => {
   beforeEach(() => {
-    mockDiagnosticsApi()
+    mockDiagnosticsCommands()
   })
 
   it('shows the consent copy and the redacted preview once building finishes', async () => {
-    mockDiagnosticsApi()
+    mockDiagnosticsCommands()
     render(<ReportIncidentDialog open trigger={trigger} onOpenChange={() => {}} />)
 
     expect(await screen.findByText(/redacted technical logs only/i)).toBeInTheDocument()
@@ -90,7 +96,7 @@ describe('ReportIncidentDialog', () => {
   })
 
   it('sends the exact previewed report on Send and shows the incident code', async () => {
-    const { previewReport, sendReport } = mockDiagnosticsApi()
+    const { previewReport, sendReport } = mockDiagnosticsCommands()
     render(<ReportIncidentDialog open trigger={trigger} onOpenChange={() => {}} />)
 
     await waitFor(() => expect(previewReport).toHaveBeenCalledWith(trigger))
@@ -103,7 +109,7 @@ describe('ReportIncidentDialog', () => {
   })
 
   it('closes without sending when Not now is clicked', async () => {
-    const { sendReport } = mockDiagnosticsApi()
+    const { sendReport } = mockDiagnosticsCommands()
     const onOpenChange = vi.fn()
     render(<ReportIncidentDialog open trigger={trigger} onOpenChange={onOpenChange} />)
 
@@ -115,8 +121,10 @@ describe('ReportIncidentDialog', () => {
   })
 
   it('shows the error message when previewReport fails', async () => {
-    mockDiagnosticsApi({
-      previewReport: vi.fn().mockResolvedValue({ success: false, error: 'redaction failed' })
+    mockDiagnosticsCommands({
+      previewReport: vi
+        .fn()
+        .mockResolvedValue({ success: false, report: null, error: 'redaction failed' })
     })
     render(<ReportIncidentDialog open trigger={trigger} onOpenChange={() => {}} />)
 
@@ -125,18 +133,14 @@ describe('ReportIncidentDialog', () => {
 
   it('ignores a stale sendReport resolution after the cycle is superseded', async () => {
     vi.mocked(toast.success).mockClear()
-    let resolveSend: (value: { success: true; incidentId: string }) => void = () => {}
+    let resolveSend: (value: { success: true; incidentId: string; error: null }) => void = () => {}
     const sendReport = vi.fn().mockImplementation(
       () =>
         new Promise((resolve) => {
           resolveSend = resolve
         })
     )
-    const previewReport = vi.fn().mockResolvedValue({ success: true, report: fixedReport })
-    ;(window as unknown as { api: Record<string, unknown> }).api = {
-      ...(window as unknown as { api: Record<string, unknown> }).api,
-      diagnostics: { previewReport, sendReport }
-    }
+    const { previewReport } = mockDiagnosticsCommands({ sendReport })
 
     const triggerA: DiagnosticTrigger = { source: 'cycle-a' }
     const triggerB: DiagnosticTrigger = { source: 'cycle-b' }
@@ -158,7 +162,7 @@ describe('ReportIncidentDialog', () => {
 
     // The STALE send for cycle A now resolves — it must not clobber cycle B.
     await act(async () => {
-      resolveSend({ success: true, incidentId: 'MEMRY-STALE0' })
+      resolveSend({ success: true, incidentId: 'MEMRY-STALE0', error: null })
     })
 
     expect(screen.queryByText(/MEMRY-STALE0/)).toBeNull()

@@ -2,12 +2,14 @@
 //! `agent:listLocalModels` channels of Electron's `ipc/agent-handlers.ts`. Each command is one
 //! call of `memry_desktop::ai::local_provider`; the key stays in Rust and the renderer learns
 //! only whether one is stored. Also the vault's standing tool approvals that Settings lists and
-//! revokes, and the arguments of an approval card (Step 28d, #3545).
+//! revokes, the arguments of an approval card (Step 28d, #3545), and the access and approval
+//! preferences of `agent:getPreferences` / `agent:setPreferences` (`agent-handlers.ts:323-326`).
 
 use std::sync::Arc;
 
 use memry_desktop::agent::runtime::{
-    AgentService, ToolCall, edit_vault_trust_list, vault_trust_list,
+    AgentPreferences, AgentPreferencesUpdate, AgentService, ToolCall, agent_preferences,
+    edit_vault_trust_list, set_agent_preferences, vault_trust_list,
 };
 use memry_desktop::ai::catalog::ProbeClient;
 use memry_desktop::ai::local_provider::probe::{
@@ -231,6 +233,35 @@ pub async fn agent_edit_vault_trust_list<R: Runtime>(
             .map_err(|error| {
                 CommandError::new(ErrorKind::Storage, "agent_prefs_write", error.to_string())
             })
+    })
+    .await
+}
+
+/// `agent:getPreferences`. Needs no open vault: the preferences are app-wide, as in Electron.
+#[tauri::command]
+#[specta::specta]
+pub async fn agent_get_preferences<R: Runtime>(
+    app: AppHandle<R>,
+) -> Result<AgentPreferences, CommandError> {
+    Ok(agent_preferences(
+        app.state::<Session>().registry().config(),
+    ))
+}
+
+/// `agent:setPreferences`: writes the keys `input` names and returns the preferences as stored.
+#[tauri::command]
+#[specta::specta]
+pub async fn agent_set_preferences<R: Runtime>(
+    app: AppHandle<R>,
+    input: AgentPreferencesUpdate,
+) -> Result<AgentPreferences, CommandError> {
+    blocking("agent_set_preferences", move || {
+        set_agent_preferences(app.state::<Session>().registry().config(), input).map_err(|error| {
+            let error =
+                CommandError::new(ErrorKind::Storage, "agent_prefs_write", error.to_string());
+            log_failure("agent_set_preferences", &error);
+            error
+        })
     })
     .await
 }

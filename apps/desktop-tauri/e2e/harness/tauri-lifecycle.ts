@@ -18,6 +18,7 @@ import { pollUntil, sleep } from './wait'
 export interface AppBrowser extends Executor {
   reloadSession(): Promise<string>
   setTimeout(timeouts: { script?: number; implicit?: number; pageLoad?: number }): Promise<void>
+  switchToWindow(handle: string): Promise<void>
 }
 
 export interface E2eAppInfo {
@@ -96,6 +97,16 @@ export async function appInfo(app: { executor: Executor }): Promise<E2eAppInfo> 
   return invokeTest<E2eAppInfo>(app, 'e2e_app_info')
 }
 
+/**
+ * A first launch that imports the Electron app's data starts on the migration window and closes
+ * it once the main window shows (`src-tauri/src/migration`), so a session that started there finds
+ * no window. A failed probe moves the session to the main window; before the main window exists
+ * the switch fails too, and the probe's own error is the one reported.
+ */
+async function toMainWindow(executor: AppBrowser): Promise<void> {
+  await executor.switchToWindow('main').catch(() => undefined)
+}
+
 /** Waits until the renderer answers `e2e_app_info`; the page may still be loading. */
 async function waitForApp(executor: AppBrowser): Promise<E2eAppInfo> {
   let lastError: unknown
@@ -105,6 +116,7 @@ async function waitForApp(executor: AppBrowser): Promise<E2eAppInfo> {
         return await appInfo({ executor })
       } catch (error) {
         lastError = error
+        await toMainWindow(executor)
         return undefined
       }
     },
@@ -264,7 +276,10 @@ async function connect(
     async () => {
       const windows = await invokeTest<
         { label: string; visible: boolean; answersFlush: boolean }[]
-      >(app, 'e2e_windows')
+      >(app, 'e2e_windows').catch(async () => {
+        await toMainWindow(executor)
+        return []
+      })
       return (
         windows.some(
           (window) => window.label === 'main' && window.visible && window.answersFlush

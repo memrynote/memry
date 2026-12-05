@@ -586,6 +586,21 @@ async fn connect_stores_the_trimmed_token_only_after_readwise_accepts_it() {
     assert!(token.read().unwrap().is_none());
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn verify_strips_a_pasted_bom_as_js_trim_does() {
+    let server = Server::start(|seen, _| match seen.authorization.as_deref() {
+        Some("Token tok") => Reply::status(204),
+        _ => Reply::json(401, &json!({ "detail": "Invalid token." })),
+    })
+    .await;
+    let client = server.client();
+    let token = ReadwiseToken::verify(&client, "\u{feff}tok\u{feff}", &never())
+        .await
+        .unwrap();
+    assert_eq!(token.as_str(), "tok");
+    assert_eq!(server.seen()[0].authorization.as_deref(), Some("Token tok"));
+}
+
 #[test]
 fn a_stored_token_that_is_not_utf8_reads_as_absent() {
     let keychain = Arc::new(Keychain::default());

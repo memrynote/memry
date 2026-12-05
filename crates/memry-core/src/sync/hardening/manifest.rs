@@ -9,8 +9,11 @@
 //!
 //! - **Server only.** A live server row this device holds no row of is pulled
 //!   by id (`:226-243`, #3391). Not `task_activity` (pruned here by design,
-//!   `:229-235`), not an undeclared type, not one the refused-items ledger or
-//!   a permanent quarantine holds (`:241-242`). A local row of any state
+//!   `:229-235`), not an undeclared type, not one the refused-items ledger,
+//!   a permanent quarantine (`:241-242`) or the [`declined`] set holds
+//!   (`:262`, pruned only at a check that lists every row to the last page:
+//!   Electron prunes after a stalled cursor too, `:127-130,288`, but declines
+//!   the source again at apply, which the core does not). A local row of any state
 //!   counts as held: a tombstone, a metadata-only row or a corrupt one each
 //!   have their own path, and pulling them here would undo it.
 //! - **Local only.** A live, clocked, fully stored row the server does not
@@ -27,7 +30,7 @@
 //! queued, `POST /sync/pull` names its id, which serves a marker whatever the
 //! cursor: a tombstone or a marker means the item was deleted, so nothing is
 //! queued. Its clock is recorded ([`store::record_tombstone_clock`]) only when
-//! a device signed it: a marker [`purged::attest`] attests, or a tombstone
+//! a device signed it: a marker [`super::purged::attest`] attests, or a tombstone
 //! whose envelope signature verifies under its signer's key. The server is
 //! untrusted, and a recorded clock is signed into a re-created journal day
 //! (`domain/recreate.rs`). An unverified answer records nothing and is asked
@@ -58,18 +61,17 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Mutex;
 
 use rusqlite::{Connection, OptionalExtension, params};
-use serde_json::{Value as Json, json};
 
 use crate::api::errors::StorageError;
-use crate::protocol::envelope::{self, RecordEnvelope, SyncOperation};
 use crate::storage::nested_tx;
 use crate::sync::clock::{self, ClockOrder, VectorClock};
 use crate::sync::outbox::{self, Change};
 use crate::sync::pull::{MAX_PULL_IDS, PullError, PullLoop};
 use crate::sync::{refused_items, store};
 
+use super::manifest_ask::{Answer, ask};
 use super::manifest_watermark::{self as watermark, FORMAT_VERSION, Watermark};
-use super::{purged, quarantine};
+use super::{declined, quarantine};
 
 /// `MIN_INTERVAL_MS` (`manifest-check.ts:47`).
 pub const MIN_INTERVAL_MS: i64 = 30 * 60 * 1000;
@@ -175,9 +177,14 @@ impl ManifestCheck {
         let after = self.last_asked().clone();
         let server = listing.keys;
         let every_row = from.is_none();
+        // A stalled cursor stops the listing short, which `top` reads as `None`.
+        let complete = every_row && listing.top.is_some();
         let (mut outcome, asked, blocked) = pull
             .db()
-            .call(move |conn| diff(conn, &server, &declared, after.as_ref(), now_ms, every_row))
+            .call(move |conn| {
+                let after = after.as_ref();
+                diff(conn, &server, &declared, after, now_ms, every_row, complete)
+            })
             .await?;
         if let Some(last) = asked.last() {
             *self.last_asked() = Some(last.clone());
@@ -254,115 +261,6 @@ impl ManifestCheck {
 
 /// `(type, id)` pairs.
 type Keys = Vec<(String, String)>;
-
-/// What `POST /sync/pull` said about one asked id.
-#[derive(Debug)]
-enum Answer {
-    /// A tombstone or a marker of `item_type`, with its clock only when a
-    /// device signed it (an attested marker, a verified tombstone).
-    Deleted {
-        item_type: String,
-        clock: Option<VectorClock>,
-    },
-    /// A live row, a lost blob, or an entry this check cannot read.
-    Held,
-}
-
-/// `POST /sync/pull` for `asked`, by id (§5.11.1). Nothing is applied: a
-/// marker read here is never a delete of the local row (`fetch_ids` would
-/// apply it). A body without `items` names every id it was asked about. A
-/// marker keeps its clock only when [`purged::Entries::read`] admits it and
-/// [`purged::attest`] attests it, the pull's own checks; a tombstone only when
-/// its envelope verifies under its signer's key. A signer lookup that cannot
-/// complete fails the question.
-async fn ask(
-    pull: &PullLoop,
-    asked: &[(String, String)],
-) -> Result<BTreeMap<String, Vec<Answer>>, PullError> {
-    let ids: Vec<String> = asked.iter().map(|(_, id)| id.clone()).collect();
-    let mut answers: BTreeMap<String, Vec<Answer>> = BTreeMap::new();
-    for chunk in ids.chunks(MAX_PULL_IDS) {
-        let request = pull
-            .request("POST", "/sync/pull")
-            .json(&json!({ "itemIds": chunk }));
-        let body: Json = pull.http().send_json(request).await?;
-        let Some(items) = body.get("items").and_then(Json::as_array) else {
-            for id in chunk {
-                answers.entry(id.clone()).or_default().push(Answer::Held);
-            }
-            continue;
-        };
-        let entries = |key: &str| body.get(key).and_then(Json::as_array).into_iter().flatten();
-        let id_of = |entry: &Json| entry.get("id").and_then(Json::as_str).map(str::to_owned);
-        let mut tombstones: Vec<RecordEnvelope> = Vec::new();
-        for item in items {
-            match envelope::from_json(item) {
-                Ok(read)
-                    if read.deleted_at.is_some() || read.operation == SyncOperation::Delete =>
-                {
-                    tombstones.push(read);
-                }
-                _ => {
-                    if let Some(id) = id_of(item) {
-                        answers.entry(id).or_default().push(Answer::Held);
-                    }
-                }
-            }
-        }
-        let signers = tombstones
-            .iter()
-            .map(|read| read.signer_device_id.clone())
-            .collect();
-        let signed = purged::resolve_signers(signers, pull.signer_keys(), pull.http()).await?;
-        for read in tombstones {
-            let verified = signed
-                .get(&read.signer_device_id)
-                .and_then(Option::as_deref)
-                .is_some_and(|key| envelope::verify(&read, key).is_ok());
-            answers.entry(read.id).or_default().push(Answer::Deleted {
-                item_type: read.item_type,
-                clock: read.clock.filter(|_| verified),
-            });
-        }
-        for marker in entries("purgedTombstones") {
-            if let Some(id) = id_of(marker) {
-                let item_type = marker
-                    .get("type")
-                    .and_then(Json::as_str)
-                    .unwrap_or_default();
-                answers.entry(id).or_default().push(Answer::Deleted {
-                    item_type: item_type.to_owned(),
-                    clock: None,
-                });
-            }
-        }
-        let mut markers = purged::Entries::default();
-        markers.read(&body, chunk);
-        let attested = purged::attest(
-            markers.markers,
-            pull.vault_id(),
-            pull.signer_keys(),
-            pull.http(),
-            &mut markers.refused,
-        )
-        .await?;
-        for marker in attested {
-            answers
-                .entry(marker.item_id)
-                .or_default()
-                .push(Answer::Deleted {
-                    item_type: marker.item_type,
-                    clock: Some(marker.clock),
-                });
-        }
-        for lost in entries("blobMissing") {
-            if let Some(id) = id_of(lost) {
-                answers.entry(id).or_default().push(Answer::Held);
-            }
-        }
-    }
-    Ok(answers)
-}
 
 /// Queues the asked rows the answer named nothing of, if they are still
 /// [`UNSYNCED_LIVE`], and records the clock of every delete it named in the
@@ -470,8 +368,9 @@ fn spellings(item_type: &str, id: &str) -> Vec<(String, String)> {
 /// The two directions, the re-uploads queued in one transaction, and the
 /// [`PROBED`] rows to ask the server about: at most [`MAX_PROBED`], in
 /// `(type, id)` order from the first one after `after`, wrapping around.
-/// The local-only direction needs `server` to be `every_row`. Also returns
-/// whether a listed row was left alone as refused or quarantined.
+/// The local-only direction needs `server` to be `every_row`, the [`declined`]
+/// prune a `complete` one, read to its last page. Also returns whether a
+/// listed row was left alone as refused or quarantined.
 fn diff(
     conn: &Connection,
     server: &BTreeSet<(String, String)>,
@@ -479,6 +378,7 @@ fn diff(
     after: Option<&(String, String)>,
     now_ms: i64,
     every_row: bool,
+    complete: bool,
 ) -> Result<(ManifestOutcome, Keys, bool), StorageError> {
     let held = held(conn)?;
     let mut blocked: Vec<(String, String)> = refused_items::entries(conn)?
@@ -490,10 +390,11 @@ fn diff(
         .iter()
         .flat_map(|(item_type, id)| spellings(item_type, id))
         .collect();
+    let declined = declined::read(conn)?;
     let (left_alone, server_only): (Keys, Keys) = server
         .iter()
         .filter(|(item_type, _)| item_type != "task_activity" && declared.contains(item_type))
-        .filter(|key| !held.contains(*key))
+        .filter(|key| !held.contains(*key) && !declined.contains(*key))
         .cloned()
         .partition(|key| excluded.contains(key));
     if !every_row {
@@ -503,6 +404,9 @@ fn diff(
             ..ManifestOutcome::default()
         };
         return Ok((outcome, Vec::new(), !left_alone.is_empty()));
+    }
+    if complete {
+        declined::retain_listed(conn, &declined, server)?;
     }
 
     let server_spellings: BTreeSet<(String, String)> = server

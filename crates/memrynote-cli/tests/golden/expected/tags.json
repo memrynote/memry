@@ -1,0 +1,419 @@
+{
+  "name": "tags",
+  "steps": [
+    {
+      "argv": [
+        "--json",
+        "tags",
+        "list"
+      ],
+      "exit": 0,
+      "stdout": "[]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "create",
+        "Alpha",
+        "--tag",
+        "Work",
+        "--tag",
+        "Home",
+        "--content",
+        "alpha body"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id1>\",\"path\":\"Alpha.md\",\"title\":\"Alpha\",\"content\":\"alpha body\\n\",\"tags\":[\"Work\",\"Home\"],\"properties\":{},\"emoji\":null,\"localOnly\":false,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"journalDate\":null,\"wordCount\":2,\"snippet\":\"alpha body\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "create",
+        "Beta",
+        "--tag",
+        "work",
+        "--tag",
+        "Zeta",
+        "--content",
+        "beta body"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id2>\",\"path\":\"Beta.md\",\"title\":\"Beta\",\"content\":\"beta body\\n\",\"tags\":[\"work\",\"Zeta\"],\"properties\":{},\"emoji\":null,\"localOnly\":false,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"journalDate\":null,\"wordCount\":2,\"snippet\":\"beta body\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tags",
+        "color",
+        "Work",
+        "--color",
+        "#111111"
+      ],
+      "exit": 0,
+      "stdout": "{\"name\":\"work\",\"color\":\"#111111\",\"noteCount\":2,\"taskCount\":0,\"inboxCount\":0,\"totalCount\":2}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tags",
+        "set-color",
+        "Home",
+        "#222222"
+      ],
+      "exit": 0,
+      "stdout": "{\"name\":\"Home\",\"color\":\"#222222\",\"noteCount\":1,\"taskCount\":0,\"inboxCount\":0,\"totalCount\":1}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tags",
+        "color",
+        "Zeta",
+        "#333333"
+      ],
+      "exit": 0,
+      "stdout": "{\"name\":\"Zeta\",\"color\":\"#333333\",\"noteCount\":1,\"taskCount\":0,\"inboxCount\":0,\"totalCount\":1}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tags",
+        "list"
+      ],
+      "exit": 0,
+      "stdout": "[{\"name\":\"Home\",\"color\":\"#222222\",\"noteCount\":1,\"taskCount\":0,\"inboxCount\":0,\"totalCount\":1},{\"name\":\"work\",\"color\":\"#111111\",\"noteCount\":2,\"taskCount\":0,\"inboxCount\":0,\"totalCount\":2},{\"name\":\"Zeta\",\"color\":\"#333333\",\"noteCount\":1,\"taskCount\":0,\"inboxCount\":0,\"totalCount\":1}]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "tags",
+        "list"
+      ],
+      "exit": 0,
+      "stdout": "[\n  {\n    \"name\": \"Home\",\n    \"color\": \"#222222\",\n    \"noteCount\": 1,\n    \"taskCount\": 0,\n    \"inboxCount\": 0,\n    \"totalCount\": 1\n  },\n  {\n    \"name\": \"work\",\n    \"color\": \"#111111\",\n    \"noteCount\": 2,\n    \"taskCount\": 0,\n    \"inboxCount\": 0,\n    \"totalCount\": 2\n  },\n  {\n    \"name\": \"Zeta\",\n    \"color\": \"#333333\",\n    \"noteCount\": 1,\n    \"taskCount\": 0,\n    \"inboxCount\": 0,\n    \"totalCount\": 1\n  }\n]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tags",
+        "notes",
+        "WORK"
+      ],
+      "exit": 0,
+      "stdout": "{\"tag\":\"WORK\",\"color\":\"#111111\",\"count\":2,\"pinnedNotes\":[],\"unpinnedNotes\":[{\"id\":\"<id2>\",\"path\":\"Beta.md\",\"title\":\"Beta\",\"created\":\"<iso>\",\"modified\":\"<iso>\",\"tags\":[\"work\",\"Zeta\"],\"wordCount\":2,\"isPinned\":false,\"pinnedAt\":null,\"emoji\":null},{\"id\":\"<id1>\",\"path\":\"Alpha.md\",\"title\":\"Alpha\",\"created\":\"<iso>\",\"modified\":\"<iso>\",\"tags\":[\"Work\",\"Home\"],\"wordCount\":2,\"isPinned\":false,\"pinnedAt\":null,\"emoji\":null}]}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "tags",
+        "notes",
+        "Home"
+      ],
+      "exit": 0,
+      "stdout": "{\n  \"tag\": \"Home\",\n  \"color\": \"#222222\",\n  \"count\": 1,\n  \"pinnedNotes\": [],\n  \"unpinnedNotes\": [\n    {\n      \"id\": \"<id1>\",\n      \"path\": \"Alpha.md\",\n      \"title\": \"Alpha\",\n      \"created\": \"<iso>\",\n      \"modified\": \"<iso>\",\n      \"tags\": [\n        \"Work\",\n        \"Home\"\n      ],\n      \"wordCount\": 2,\n      \"isPinned\": false,\n      \"pinnedAt\": null,\n      \"emoji\": null\n    }\n  ]\n}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "tags",
+        "notes"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing tag name\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "tags",
+        "notes",
+        "  "
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Tag name is required\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "tags",
+        "notes",
+        "nothing"
+      ],
+      "exit": 0,
+      "stdout": "{\"tag\":\"nothing\",\"color\":\"#6b7280\",\"count\":0,\"pinnedNotes\":[],\"unpinnedNotes\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tags",
+        "rename",
+        "Zeta",
+        "Omega"
+      ],
+      "exit": 0,
+      "stdout": "{\"name\":\"Omega\",\"color\":\"#333333\",\"noteCount\":1,\"taskCount\":0,\"inboxCount\":0,\"totalCount\":1}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "tags",
+        "rename",
+        "Zeta"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Both source and target tag names are required\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "tags",
+        "list"
+      ],
+      "exit": 0,
+      "stdout": "[{\"name\":\"Home\",\"color\":\"#222222\",\"noteCount\":1,\"taskCount\":0,\"inboxCount\":0,\"totalCount\":1},{\"name\":\"Omega\",\"color\":\"#333333\",\"noteCount\":1,\"taskCount\":0,\"inboxCount\":0,\"totalCount\":1},{\"name\":\"work\",\"color\":\"#111111\",\"noteCount\":2,\"taskCount\":0,\"inboxCount\":0,\"totalCount\":2}]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tags",
+        "merge",
+        "Omega",
+        "Gamma"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":true,\"affectedItems\":1}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tags",
+        "color",
+        "Gamma",
+        "#444444"
+      ],
+      "exit": 0,
+      "stdout": "{\"name\":\"Gamma\",\"color\":\"#444444\",\"noteCount\":1,\"taskCount\":0,\"inboxCount\":0,\"totalCount\":1}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tags",
+        "merge",
+        "Work",
+        "work"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":false,\"affectedItems\":0}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "tags",
+        "merge",
+        "Work"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Both source and target tag names are required\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "tags",
+        "color",
+        "Work",
+        "--color",
+        "#ff0000"
+      ],
+      "exit": 0,
+      "stdout": "{\"name\":\"work\",\"color\":\"#ff0000\",\"noteCount\":2,\"taskCount\":0,\"inboxCount\":0,\"totalCount\":2}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tags",
+        "set-color",
+        "Fresh",
+        "#00ff00"
+      ],
+      "exit": 0,
+      "stdout": "{\"name\":\"Fresh\",\"color\":\"#00ff00\",\"noteCount\":0,\"taskCount\":0,\"inboxCount\":0,\"totalCount\":0}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "tags",
+        "color",
+        "  ",
+        "#00ff00"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Tag name is required\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "tags",
+        "list"
+      ],
+      "exit": 0,
+      "stdout": "[{\"name\":\"Fresh\",\"color\":\"#00ff00\",\"noteCount\":0,\"taskCount\":0,\"inboxCount\":0,\"totalCount\":0},{\"name\":\"Gamma\",\"color\":\"#444444\",\"noteCount\":1,\"taskCount\":0,\"inboxCount\":0,\"totalCount\":1},{\"name\":\"Home\",\"color\":\"#222222\",\"noteCount\":1,\"taskCount\":0,\"inboxCount\":0,\"totalCount\":1},{\"name\":\"work\",\"color\":\"#ff0000\",\"noteCount\":2,\"taskCount\":0,\"inboxCount\":0,\"totalCount\":2}]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tags",
+        "remove-from-note",
+        "{a}",
+        "Home"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":true}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tags",
+        "remove-from-note",
+        "{a}",
+        ""
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":true}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tags",
+        "remove-from-note",
+        "nope",
+        "Home"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Note not found: nope\n"
+    },
+    {
+      "argv": [
+        "tags",
+        "remove-from-note"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing note id\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "get",
+        "{a}"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id1>\",\"path\":\"Alpha.md\",\"title\":\"Alpha\",\"content\":\"alpha body\\n\",\"tags\":[\"Work\"],\"properties\":{},\"emoji\":null,\"localOnly\":false,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"journalDate\":null,\"wordCount\":2,\"snippet\":\"alpha body\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "tags",
+        "delete",
+        "Work"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Pass --yes to delete a tag\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "tags",
+        "delete",
+        "Work",
+        "--yes"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":true}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tags",
+        "delete",
+        "Home",
+        "--yes"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":true}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "tags",
+        "delete",
+        "--yes"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing tag name\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "tags",
+        "list"
+      ],
+      "exit": 0,
+      "stdout": "[{\"name\":\"Fresh\",\"color\":\"#00ff00\",\"noteCount\":0,\"taskCount\":0,\"inboxCount\":0,\"totalCount\":0},{\"name\":\"Gamma\",\"color\":\"#444444\",\"noteCount\":1,\"taskCount\":0,\"inboxCount\":0,\"totalCount\":1}]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "get",
+        "{b}"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id2>\",\"path\":\"Beta.md\",\"title\":\"Beta\",\"content\":\"beta body\\n\",\"tags\":[\"Gamma\"],\"properties\":{},\"emoji\":null,\"localOnly\":false,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"journalDate\":null,\"wordCount\":2,\"snippet\":\"beta body\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "tags",
+        "bogus"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Usage: memrynote [--vault <path>] tags list|notes|color|rename|remove-from-note|merge|delete|schema|impact|objects|linked-here|categories|set-icon|pin|unpin|reorder|fill-status|fill-fields\n"
+    },
+    {
+      "argv": [
+        "tags"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Usage: memrynote [--vault <path>] tags list|notes|color|rename|remove-from-note|merge|delete|schema|impact|objects|linked-here|categories|set-icon|pin|unpin|reorder|fill-status|fill-fields\n"
+    }
+  ]
+}

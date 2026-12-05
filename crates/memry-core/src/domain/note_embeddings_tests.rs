@@ -435,3 +435,25 @@ fn delete_and_clear_leave_no_row() {
     assert_eq!(d.count("SELECT count(*) FROM note_embedding_state"), 0);
     assert_eq!(d.count("SELECT count(*) FROM note_embedding_hashes"), 0);
 }
+
+#[test]
+fn vectors_are_current_only_for_the_hash_title_and_version_they_were_built_with() {
+    let d = dbs();
+    let is_current = |hash: Option<&'static str>, title: &'static str| {
+        d.index(move |conn| current(conn, "n1", hash, title))
+    };
+    assert!(!is_current(Some("aaaa0001"), "One"), "no vectors yet");
+    d.index(|conn| store(conn, "n1", Some("aaaa0001"), "One", &[v(1.0)], &v(1.0)));
+    assert!(is_current(Some("aaaa0001"), "One"));
+    assert!(!is_current(Some("aaaa0002"), "One"), "other bytes");
+    assert!(!is_current(None, "One"), "no hash read");
+    assert!(!is_current(Some("aaaa0001"), "Renamed"), "other title");
+
+    d.index(|conn| store(conn, "n1", None, "One", &[v(2.0)], &v(2.0)));
+    assert!(
+        is_current(None, "One"),
+        "a file the tier never read matches no hash"
+    );
+    d.index(|conn| mark_dirty(conn, "n1"));
+    assert!(!is_current(None, "One"), "a rebuild's dirty mark");
+}

@@ -1,8 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
+import { toast } from 'sonner'
 import { commands, type AgentMcpStatus } from '../../../../generated/bindings'
 import { SettingsGroup, SettingsHeader } from '@/components/settings/settings-primitives'
+import { createLogger } from '@/lib/logger'
 import { cn } from '@/lib/utils'
 import { useT } from '@memry/i18n/renderer'
+
+const log = createLogger('AgentMcpSection')
 
 const QUIET_ACTION =
   'shrink-0 rounded-sm text-xs/4 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50'
@@ -49,6 +53,7 @@ const CLIENT_CONFIGS = [
 
 export function AgentMcpSection({ embedded = false }: { embedded?: boolean }) {
   const { t } = useT('settings')
+  const { t: tCommon } = useT('common')
   const [status, setStatus] = useState<AgentMcpStatus | null>(null)
   const [isRotating, setIsRotating] = useState(false)
 
@@ -68,10 +73,13 @@ export function AgentMcpSection({ embedded = false }: { embedded?: boolean }) {
     setIsRotating(true)
     try {
       setStatus(await commands.agentMcpRotateToken())
+    } catch (error) {
+      log.error('Agent MCP token rotation failed', error)
+      toast.error(tCommon('toast.actionFailed'))
     } finally {
       setIsRotating(false)
     }
-  }, [])
+  }, [tCommon])
 
   const toolCount = status?.toolCount ?? 0
   const running = Boolean(status?.url)
@@ -117,7 +125,7 @@ export function AgentMcpSection({ embedded = false }: { embedded?: boolean }) {
             <code className="min-w-0 truncate font-mono text-xs/4 text-foreground" title={url}>
               {url}
             </code>
-            <CopyAction label={urlLabel} value={url} disabled={status === null} />
+            <CopyAction label={urlLabel} value={endpoint} />
           </div>
         </div>
         <div className="flex min-h-14 items-center justify-between gap-4 py-2.5">
@@ -129,7 +137,7 @@ export function AgentMcpSection({ embedded = false }: { embedded?: boolean }) {
             <code className="min-w-0 truncate font-mono text-xs/4 text-foreground">
               {status?.token ? maskToken(status.token) : bearer}
             </code>
-            <CopyAction label={bearerLabel} value={bearer} disabled={status === null} />
+            <CopyAction label={bearerLabel} value={status?.token ?? null} />
             <button
               type="button"
               className={QUIET_ACTION}
@@ -188,15 +196,8 @@ export function AgentMcpSection({ embedded = false }: { embedded?: boolean }) {
   )
 }
 
-function CopyAction({
-  label,
-  value,
-  disabled
-}: {
-  label: string
-  value: string
-  disabled: boolean
-}) {
+/** Disabled while `value` is null, so the "Not running" placeholder is never copied. */
+function CopyAction({ label, value }: { label: string; value: string | null }) {
   const { t } = useT('settings')
   const copyLabel = t('agentMcp.copyLabel', { label })
 
@@ -206,8 +207,10 @@ function CopyAction({
       className={QUIET_ACTION}
       aria-label={copyLabel}
       title={copyLabel}
-      disabled={disabled}
-      onClick={() => void navigator.clipboard.writeText(value)}
+      disabled={value === null}
+      onClick={() => {
+        if (value !== null) void navigator.clipboard.writeText(value)
+      }}
     >
       {t('agentMcp.v2.copy')}
     </button>

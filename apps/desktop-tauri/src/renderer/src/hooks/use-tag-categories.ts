@@ -43,10 +43,15 @@ export interface UseTagCategoriesResult {
   uncategorized: HubTag[]
   isLoading: boolean
   error: string | null
-  createCategory: (name: string) => Promise<void>
+  /** Resolves true once the category is created; false after a toasted failure. */
+  createCategory: (name: string) => Promise<boolean>
   renameCategory: (id: string, name: string) => Promise<void>
   deleteCategory: (id: string) => Promise<void>
-  createTag: (name: string, color: string, categoryId: string | null) => Promise<void>
+  /**
+   * Resolves true once the tag exists, including when only filing it into the
+   * category failed; false after a toasted failure that created nothing.
+   */
+  createTag: (name: string, color: string, categoryId: string | null) => Promise<boolean>
   reorder: (payload: {
     tags?: TagAssignment[]
     categories?: { id: string; sortOrder: number }[]
@@ -156,7 +161,7 @@ export function useTagCategories(): UseTagCategoriesResult {
   }, [categoryRows, noteTags])
 
   const createCategory = useCallback(
-    async (name: string) => {
+    async (name: string): Promise<boolean> => {
       try {
         const result = await tagsService.createCategory(name)
         if (!result.success) {
@@ -166,14 +171,16 @@ export function useTagCategories(): UseTagCategoriesResult {
           )
           setError(message)
           toast.error(message)
-          return
+          return false
         }
         await fetchCategories()
+        return true
       } catch (err) {
         log.error('Failed to create tag category', err)
         const message = extractErrorMessage(err, errorsT()('tagsHub.errors.createCategoryFailed'))
         setError(message)
         toast.error(message)
+        return false
       }
     },
     [fetchCategories]
@@ -231,7 +238,7 @@ export function useTagCategories(): UseTagCategoriesResult {
   // tag definition and sets its color, then reorder assigns it to a
   // category (reorder alone would no-op on a tag that doesn't exist yet).
   const createTag = useCallback(
-    async (name: string, color: string, categoryId: string | null) => {
+    async (name: string, color: string, categoryId: string | null): Promise<boolean> => {
       try {
         const colorResult = await tagsService.updateTagColor({ tag: name, color })
         if (!colorResult.success) {
@@ -241,7 +248,7 @@ export function useTagCategories(): UseTagCategoriesResult {
           )
           setError(message)
           toast.error(message)
-          return
+          return false
         }
 
         const reorderResult = await tagsService.reorder({
@@ -259,16 +266,18 @@ export function useTagCategories(): UseTagCategoriesResult {
           toast.error(message)
           await fetchCategories()
           void refetchNoteTags?.()
-          return
+          return true
         }
 
         await fetchCategories()
         void refetchNoteTags?.()
+        return true
       } catch (err) {
         log.error('Failed to create tag', err)
         const message = extractErrorMessage(err, errorsT()('tagsHub.errors.createTagFailed'))
         setError(message)
         toast.error(message)
+        return false
       }
     },
     [fetchCategories, refetchNoteTags]

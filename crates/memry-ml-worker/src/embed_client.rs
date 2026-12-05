@@ -46,7 +46,7 @@ impl Supervisor {
         if text.len() > MAX_EMBED_TEXT_BYTES {
             return Err(over_cap("text", text.len()));
         }
-        embedded(self.call(&Request::EmbedText { text: text.into() })?)
+        self.embedded(self.call(&Request::EmbedText { text: text.into() })?)
     }
 
     pub fn embed_image(
@@ -61,7 +61,7 @@ impl Supervisor {
         if let Some(text) = text.filter(|text| text.len() > MAX_EMBED_TEXT_BYTES) {
             return Err(over_cap("text", text.len()));
         }
-        embedded(self.call(&Request::EmbedImage {
+        self.embedded(self.call(&Request::EmbedImage {
             bytes: bytes.to_vec(),
             text: text.map(str::to_owned),
             soft_tokens,
@@ -99,7 +99,7 @@ impl Supervisor {
         recording: &AudioRecording,
         window: u32,
     ) -> Result<Vec<f32>, WorkerError> {
-        embedded(self.call_on(
+        self.embedded(self.call_on(
             &recording.lease,
             &Request::EmbedAudioWindow {
                 recording: recording.recording,
@@ -122,14 +122,21 @@ impl Supervisor {
     }
 }
 
-/// A NaN or infinity would reach the stored vectors and every similarity computed from them.
-fn embedded(response: Response) -> Result<Vec<f32>, WorkerError> {
-    match response {
-        Response::Embedded(values) if values.iter().any(|value| !value.is_finite()) => Err(
-            WorkerError::Protocol("an embedding with a value that is not finite".into()),
-        ),
-        Response::Embedded(values) if values.len() == EMBEDDING_DIMENSION => Ok(values),
-        other => Err(unexpected(&other)),
+impl Supervisor {
+    /// A NaN or infinity would reach the stored vectors and every similarity computed from them.
+    /// A worker that answers one, or anything but an embedding, broke the protocol: its child is
+    /// stopped, so the next call starts a new one, as Electron's `failProcess` kills the fork
+    /// (`apps/desktop/src/main/lib/embeddings.ts:804-818`).
+    fn embedded(&self, response: Response) -> Result<Vec<f32>, WorkerError> {
+        let error = match response {
+            Response::Embedded(values) if values.iter().any(|value| !value.is_finite()) => {
+                WorkerError::Protocol("an embedding with a value that is not finite".into())
+            }
+            Response::Embedded(values) if values.len() == EMBEDDING_DIMENSION => return Ok(values),
+            other => unexpected(&other),
+        };
+        self.stop();
+        Err(error)
     }
 }
 

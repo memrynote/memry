@@ -22,7 +22,9 @@ import { getI18n } from 'react-i18next'
  */
 
 import { useState, useEffect, useCallback, useRef } from 'react'
+import { toast } from 'sonner'
 import { extractErrorMessage } from '@/lib/ipc-error'
+import { createLogger } from '@/lib/logger'
 import { trackWorkspaceLoad } from '@/lib/workspace-load-tracker'
 import type {
   BookmarkWithItem,
@@ -36,6 +38,8 @@ import {
   onBookmarksReordered
 } from '@/services/bookmarks-service'
 import { onSyncedRecords } from '@/services/sync-service'
+
+const log = createLogger('Hook:Bookmarks')
 
 // ============================================================================
 // Hook
@@ -427,7 +431,14 @@ export function useIsBookmarked(itemType: string, itemId: string) {
       const result = await bookmarksService.toggle({ itemType, itemId })
       setIsBookmarked(result.isBookmarked)
       return result.isBookmarked
-    } catch {
+    } catch (err) {
+      log.error('Failed to toggle bookmark', { itemType, itemId, err })
+      toast.error(
+        extractErrorMessage(
+          err,
+          getI18n().getFixedT(null, 'notes')('phaseI.errors.failedToToggleBookmark')
+        )
+      )
       return isBookmarked
     }
   }, [itemType, itemId, isBookmarked])

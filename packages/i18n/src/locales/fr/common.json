@@ -1179,7 +1179,8 @@
       "tabs": {
         "focusPane": "Activer un autre volet",
         "moveTabToPane": "Déplacer l'onglet vers un volet",
-        "maximizePane": "Agrandir le volet actuel"
+        "maximizePane": "Agrandir le volet actuel",
+        "resetPaneSizes": "Réinitialiser la taille des volets"
       },
       "inbox": {
         "nextItem": "Élément suivant",

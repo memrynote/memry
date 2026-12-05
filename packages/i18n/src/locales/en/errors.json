@@ -324,7 +324,9 @@
     "definitionsFileUnreadable": "Can't save property changes because .memry/properties.md can't be read. Fix or remove that file, then try again.",
     "definitionsFileWriteFailed": "Can't save property changes because .memry/properties.md can't be written.",
     "noteChanged": "This note changed while its properties were being saved. Try again.",
-    "noteNotPulled": "This note's text hasn't finished syncing, so its properties can't be changed yet."
+    "noteNotPulled": "This note's text hasn't finished syncing, so its properties can't be changed yet.",
+    "optionExists": "\"{value}\" is already an option of this property. Pick another name.",
+    "optionRenameUnfinished": "Renaming \"{from}\" to \"{to}\" in {property} didn't change {count, plural, =1 {# note} other {# notes}}. They still hold \"{from}\": set them by hand."
   },
   "reminder": {
     "notFound": "Reminder not found",

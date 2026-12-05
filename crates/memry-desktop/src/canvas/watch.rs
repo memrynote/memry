@@ -12,7 +12,7 @@
 //! save, which writes its document inside the writer, either lands first and keeps the canvas
 //! or finds it deleted.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use memry_core::domain::canvas::file_format::read_file_meta;
@@ -64,16 +64,15 @@ impl CanvasService {
         }
         let key = canvas_path_key(path);
         let below = format!("{key}/");
-        let mut deleted = Vec::new();
-        for (id, at) in self.write(live_documents)? {
-            let at_key = canvas_path_key(&at);
-            if (at_key == key || at_key.starts_with(&below))
-                && self.delete_gone(&id, &at, now_ms)?
-            {
-                deleted.push(id);
-            }
-        }
-        Ok(deleted)
+        let removed: Vec<(String, String)> = self
+            .write(live_documents)?
+            .into_iter()
+            .filter(|(_, at)| {
+                let at_key = canvas_path_key(at);
+                at_key == key || at_key.starts_with(&below)
+            })
+            .collect();
+        self.delete_gone(&removed, now_ms)
     }
 
     /// Vault open: every live canvas whose document this device had and is gone now, as a live
@@ -88,9 +87,10 @@ impl CanvasService {
             return Ok(());
         }
         let rows = self.write(live_documents)?;
-        let missing: Vec<&(String, String)> = rows
+        let missing: Vec<(String, String)> = rows
             .iter()
             .filter(|(_, at)| self.document_gone(at))
+            .cloned()
             .collect();
         if missing.len() > MASS_REMOVAL_MIN_COUNT
             && missing.len() as f64 > rows.len() as f64 * MASS_REMOVAL_MIN_SHARE
@@ -104,32 +104,61 @@ impl CanvasService {
             done.removals_withheld = true;
             return Ok(());
         }
-        for (id, at) in missing {
-            if self.delete_gone(id, at, now_ms)? {
-                done.removed += 1;
-            }
-        }
+        done.removed += self.delete_gone(&missing, now_ms)?.len();
         Ok(())
     }
 
-    /// Tombstones canvas `id` if its document is still the one at `at` and still gone, and no
-    /// document may still be it. `false` when it was kept.
-    fn delete_gone(&self, id: &str, at: &str, now_ms: i64) -> Result<bool, CanvasError> {
-        let deleted = self.write::<_, CanvasError>(|conn| {
-            // The app or a sync apply moved it meanwhile and re-pointed the row.
-            if files::get(conn, id)?.is_none_or(|row| row.path != at)
-                || !self.document_gone(at)
-                || self.may_still_hold(conn, id)?
-            {
-                return Ok(false);
-            }
-            Ok(canvas::delete(conn, id, self.canvases.device_id(), now_ms)?)
-        })?;
-        if deleted {
-            self.index.call_blocking(|index| edges::clear(index, id))?;
-            self.release_removed(&[id.to_owned()])?;
+    /// Tombstones each canvas `(id, at)` whose document is still the one at `at` and still gone,
+    /// and that no document may still be. Returns the ids deleted.
+    fn delete_gone(
+        &self,
+        removed: &[(String, String)],
+        now_ms: i64,
+    ) -> Result<Vec<String>, CanvasError> {
+        if removed.is_empty() {
+            return Ok(Vec::new());
         }
-        Ok(deleted)
+        let mut failed = None;
+        let deleted = self.write::<_, CanvasError>(|conn| {
+            let mut gone = HashSet::new();
+            for (id, at) in removed {
+                // The app or a sync apply moved it meanwhile and re-pointed the row.
+                if files::get(conn, id)?.is_some_and(|row| row.path == *at)
+                    && self.document_gone(at)
+                {
+                    gone.insert(id.as_str());
+                }
+            }
+            if gone.is_empty() {
+                return Ok(Vec::new());
+            }
+            let live = live_documents(conn)?;
+            let held = self.still_held(&live, &gone);
+            let mut deleted = Vec::new();
+            for (id, _) in removed {
+                if !gone.contains(id.as_str()) || held.contains(id.as_str()) {
+                    continue;
+                }
+                match canvas::delete(conn, id, self.canvases.device_id(), now_ms) {
+                    Ok(true) => deleted.push(id.clone()),
+                    Ok(false) => {}
+                    // The canvases already deleted still get their edges and paths released.
+                    Err(error) => {
+                        failed = Some(error);
+                        break;
+                    }
+                }
+            }
+            Ok(deleted)
+        })?;
+        for id in &deleted {
+            self.index.call_blocking(|index| edges::clear(index, id))?;
+        }
+        self.release_removed(&deleted)?;
+        match failed {
+            Some(error) => Err(error.into()),
+            None => Ok(deleted),
+        }
     }
 
     /// Absent from a reachable vault. A path that resolves outside the vault is never gone.
@@ -137,29 +166,53 @@ impl CanvasService {
         resolve_canvas_file(&self.vault, at).is_ok_and(|absolute| is_gone_from_disk(&absolute))
     }
 
-    /// Whether a document under `canvases/` that no other live canvas owns may still be canvas
-    /// `id` (`mayStillHoldCanvas`): it carries the id, or it cannot be read or parsed. Only a
-    /// positive absence of the id deletes.
-    fn may_still_hold(&self, conn: &Connection, id: &str) -> Result<bool, CanvasError> {
-        let owned: HashSet<String> = live_documents(conn)?
-            .into_iter()
-            .filter(|(other, _)| other != id)
-            .map(|(_, at)| canvas_path_key(&at))
-            .collect();
-        Ok(list_canvas_files(&self.vault)
-            .iter()
-            .filter(|at| !owned.contains(&canvas_path_key(at)))
-            .any(|at| match read_canvas_file(&self.vault, at) {
-                Ok(None) => false,
+    /// Which of the canvases `ids` a document under `canvases/` may still be
+    /// (`mayStillHoldCanvas`): one that carries the id, or one that cannot be read or parsed,
+    /// among the documents no other live canvas owns. Only a positive absence of the id deletes.
+    /// Each document is read once, however many canvases a folder removal took.
+    fn still_held<'a>(
+        &self,
+        live: &'a [(String, String)],
+        ids: &HashSet<&'a str>,
+    ) -> HashSet<&'a str> {
+        let mut owners: HashMap<String, HashSet<&str>> = HashMap::new();
+        for (id, at) in live {
+            owners
+                .entry(canvas_path_key(at))
+                .or_default()
+                .insert(id.as_str());
+        }
+        let mut held = HashSet::new();
+        for at in list_canvas_files(&self.vault) {
+            // A document owned by one of `ids` (a case-only rename on a case-sensitive volume)
+            // may be that canvas only; one owned by any other live canvas is none of them.
+            let may_be: HashSet<&str> = match owners.get(&canvas_path_key(&at)) {
+                None => ids.clone(),
+                Some(owned) if owned.len() == 1 => owned.intersection(ids).copied().collect(),
+                Some(_) => continue,
+            };
+            if may_be.is_empty() {
+                continue;
+            }
+            match read_canvas_file(&self.vault, &at) {
+                Ok(None) => {}
                 Ok(Some(document)) => match read_file_meta(&document.text, 0) {
-                    Some(meta) => meta.id == id,
-                    None => serde_json::from_str::<serde_json::Value>(&document.text).is_err(),
+                    Some(meta) => held.extend(may_be.get(meta.id.as_str())),
+                    None if serde_json::from_str::<serde_json::Value>(&document.text).is_err() => {
+                        held.extend(may_be)
+                    }
+                    None => {}
                 },
                 Err(error) => {
                     tracing::warn!(scope = SCOPE, %error, "a canvas document cannot be read; keeping the removed canvas");
-                    true
+                    held.extend(may_be);
                 }
-            }))
+            }
+            if held.len() == ids.len() {
+                break;
+            }
+        }
+        held
     }
 }
 

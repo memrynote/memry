@@ -38,6 +38,12 @@ const sync = vi.hoisted(() => ({
 
 vi.mock('@/services/sync-service', () => sync)
 
+const { toastError, logError } = vi.hoisted(() => ({ toastError: vi.fn(), logError: vi.fn() }))
+vi.mock('sonner', () => ({ toast: { error: toastError } }))
+vi.mock('@/lib/logger', () => ({
+  createLogger: () => ({ error: logError, warn: vi.fn(), info: vi.fn(), debug: vi.fn() })
+}))
+
 /** Fresh mocks per test, with an empty list and an unbookmarked item. */
 function resetService(): void {
   for (const fn of Object.values(service.bookmarksService)) fn.mockReset()
@@ -546,6 +552,32 @@ describe('useIsBookmarked', () => {
 
     expect(newState).toBe(true)
     expect(result.current.isBookmarked).toBe(true)
+  })
+
+  it('should toast and log, keeping the state, when toggle rejects', async () => {
+    ;(service.bookmarksService.isBookmarked as ReturnType<typeof vi.fn>).mockResolvedValue(true)
+    ;(service.bookmarksService.toggle as ReturnType<typeof vi.fn>).mockRejectedValue(
+      new Error('database is locked')
+    )
+
+    const { result } = renderHook(() => useIsBookmarked('note', 'note-1'), { wrapper })
+
+    await waitFor(() => {
+      expect(result.current.isLoading).toBe(false)
+    })
+
+    const newState = await act(async () => {
+      return await result.current.toggle()
+    })
+
+    expect(newState).toBe(true)
+    expect(result.current.isBookmarked).toBe(true)
+    expect(toastError).toHaveBeenCalledTimes(1)
+    expect(toastError).toHaveBeenCalledWith('database is locked')
+    expect(logError).toHaveBeenCalledWith(
+      'Failed to toggle bookmark',
+      expect.objectContaining({ itemType: 'note', itemId: 'note-1' })
+    )
   })
 
   it('should refresh bookmark status', async () => {

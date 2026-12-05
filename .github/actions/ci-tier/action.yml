@@ -107,7 +107,7 @@ runs:
         REPO: ${{ github.repository }}
         PR_NUMBER: ${{ github.event.pull_request.number }}
         LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
-        MQ_BASE_SHA: ${{ github.event.merge_group.base_sha }}
+        MQ_BASE_REF: ${{ github.event.merge_group.base_ref }}
         MQ_HEAD_SHA: ${{ github.event.merge_group.head_sha }}
         PUSH_BEFORE: ${{ github.event.before }}
         PUSH_AFTER: ${{ github.sha }}
@@ -121,10 +121,14 @@ runs:
         set -euo pipefail
 
         # Changed files, for the path outputs, and a PR's patches, for its OS legs. Other events (main,
-        # dispatch, PRs into main) are not path-gated.
+        # dispatch, PRs into main) are not path-gated. A merge group diffs from its merge base with the
+        # base branch, so the range holds every PR it merges (group-base.sh); no base runs every job.
         kind=none
         if [ "$EVENT" = "pull_request" ] && [ "$BASE_REF" != "main" ]; then kind=pr; fi
-        if [ "$EVENT" = "merge_group" ]; then kind=range; from="$MQ_BASE_SHA"; to="$MQ_HEAD_SHA"; fi
+        if [ "$EVENT" = "merge_group" ]; then
+          kind=range; to="$MQ_HEAD_SHA"
+          from=$(bash "$GITHUB_ACTION_PATH/../paths-changed/group-base.sh") || from=""
+        fi
         if [ "$EVENT" = "push" ] && [ "$REF" = "refs/heads/feat/tauri-v2" ]; then kind=range; from="$PUSH_BEFORE"; to="$PUSH_AFTER"; fi
 
         # Post-merge (#5035): did the merge queue pass this SHA and where does the cache-key range start,

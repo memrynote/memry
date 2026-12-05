@@ -97,6 +97,20 @@ pub struct NoteOutsideEditKeptEvent {
     pub id: String,
 }
 
+/// An option rename was cleared while `notes` notes still hold `from` under `property`: they
+/// could not be written, or were kept too many times (`notes::option_rename`, #3517). No
+/// Electron channel: Electron rewrote no notes. The renderer tells the user how many.
+#[derive(
+    Debug, Clone, PartialEq, Eq, Serialize, serde::Deserialize, specta::Type, tauri_specta::Event,
+)]
+#[serde(rename_all = "camelCase")]
+pub struct PropertyOptionRenameUnfinishedEvent {
+    pub property: String,
+    pub from: String,
+    pub to: String,
+    pub notes: u32,
+}
+
 /// Note events were dropped because their forwarder fell behind (no Electron channel: Electron
 /// sends every event). No payload; the renderer refetches its note lists, its tags and every
 /// note it shows.

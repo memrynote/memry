@@ -438,16 +438,25 @@ describe('ci tier e2e model leg', () => {
     'apps/desktop-tauri/e2e/specs/voice-capture.e2e.ts',
     'apps/desktop-tauri/e2e/harness/embedding-model.ts',
     'apps/desktop-tauri/e2e/harness/pw-compat/page.ts',
+    'apps/desktop-tauri/e2e/harness/app-process.ts',
+    'apps/desktop-tauri/e2e/harness/app-ready.ts',
+    'apps/desktop-tauri/e2e/wdio.shared.ts',
     'apps/desktop-tauri/e2e/fixtures/record.html',
     'apps/desktop-tauri/e2e/fixtures/record.tsx',
     'apps/desktop-tauri/vite.config.ts',
     'apps/desktop-tauri/e2e/models.lock',
     '.github/actions/ort-static/action.yml',
+    '.github/actions/apt-install/action.yml',
+    '.github/actions/free-disk/action.yml',
+    '.github/actions/libsodium-dist/action.yml',
+    '.github/actions/sccache/action.yml',
+    '.github/actions/setup-pnpm/action.yml',
     '.github/workflows/desktop-tauri-ci.yml'
   ]
   const unrelated = [
     'apps/desktop-tauri/src/renderer/src/components/tasks/task-row.tsx',
     'apps/desktop-tauri/e2e/specs/tasks/tasks.e2e.ts',
+    'apps/desktop-tauri/e2e/harness/tasks.ts',
     'crates/memry-desktop/src/tasks/mod.rs',
     'apps/docs/src/contribute/testing.md'
   ]
@@ -986,7 +995,7 @@ const armRust = [
   'windows-11-arm tests 6/6',
   'windows-11-arm models'
 ]
-// linux-x64 and windows-x64 run their e2e specs in eight LPT-balanced shards, macos-arm64 in four,
+// linux-x64 and windows-x64 run their e2e specs in eight LPT-balanced shards, macos-arm64 in four, windows-arm64 in two,
 // each platform plus a parallel multi leg.
 const e2eShards = (platform, shards = 8) => [
   ...Array.from({ length: shards }, (_, i) => `${platform} e2e ${i + 1}`),
@@ -1117,7 +1126,7 @@ describe('ci matrices', () => {
     'windows-x64 debug',
     ...e2eShards('windows-x64'),
     'windows-arm64 debug',
-    'windows-arm64 e2e',
+    ...e2eShards('windows-arm64', 2),
     ...linuxTauri,
     'linux-arm64 debug',
     'linux-arm64 e2e'
@@ -1325,7 +1334,7 @@ describe('paths-changed', () => {
     assert.equal(pathsChanged(largeDiff('apps/docs/x.md'), '^crates/'), 'false')
   })
 
-  it('diffs a merge_group range against origin, counts renames and fails open on errors', () => {
+  it('diffs a merge group from its merge base with the base branch, counts renames and fails open on errors', () => {
     const bare = join(scratch, 'mq-origin.git')
     const work = join(scratch, 'mq-work')
     const clone = join(scratch, 'mq-clone')
@@ -1334,6 +1343,13 @@ describe('paths-changed', () => {
       assert.equal(r.status, 0, `git ${args.join(' ')}: ${r.stderr}`)
       return r.stdout.trim()
     }
+    const commit = (tree, message) => {
+      writeTree(work, tree)
+      git(work, ['add', '.'])
+      git(work, ['commit', '-m', message])
+      return git(work, ['rev-parse', 'HEAD'])
+    }
+    const feat = 'refs/heads/feat/tauri-v2'
     git(scratch, ['init', '--bare', bare])
     git(bare, ['config', 'uploadpack.allowFilter', 'true'])
     git(bare, ['config', 'uploadpack.allowAnySHA1InWant', 'true'])
@@ -1341,25 +1357,26 @@ describe('paths-changed', () => {
     git(work, ['config', 'user.email', 'ci@example.com'])
     git(work, ['config', 'user.name', 'CI'])
 
-    writeTree(work, {
-      'apps/docs/readme.md': 'v1\n',
-      'crates/memry-core/src/lib.rs': 'pub fn a() {}\n'
-    })
-    git(work, ['add', '.'])
-    git(work, ['commit', '-m', 'base'])
-    const baseSha = git(work, ['rev-parse', 'HEAD'])
-
-    // Docs-only commit
-    writeTree(work, { 'apps/docs/readme.md': 'v2\n' })
-    git(work, ['add', '.'])
-    git(work, ['commit', '-m', 'docs'])
-    const docsSha = git(work, ['rev-parse', 'HEAD'])
-
-    // Rename out of crates/ into apps/docs/
+    commit(
+      { 'apps/docs/readme.md': 'v1\n', 'crates/memry-core/src/lib.rs': 'pub fn a() {}\n' },
+      'base'
+    )
+    git(work, ['push', 'origin', `HEAD:${feat}`])
+    // The queue: group 1 merges a crates PR; group 2 stacks a docs-only PR on it, so its
+    // merge_group.base_sha is group 1's head and base_sha..head_sha is docs only.
+    const crates = commit({ 'crates/memry-core/src/lib.rs': 'pub fn b() {}\n' }, 'crates PR')
+    const stacked = commit({ 'apps/docs/readme.md': 'v2\n' }, 'docs PR')
+    // A group 60 commits deep, past group-base.sh's first 50-commit fetch.
+    for (let i = 0; i < 60; i++) git(work, ['commit', '--allow-empty', '-m', `queued ${i}`])
+    const deep = git(work, ['rev-parse', 'HEAD'])
+    git(work, ['push', 'origin', 'HEAD:refs/heads/gh-readonly-queue/feat/tauri-v2/pr-2'])
+    // A docs-only group first in the queue, and one that renames a file out of crates/.
+    git(work, ['checkout', '-q', '-b', 'alone', `origin/feat/tauri-v2`])
+    const docsAlone = commit({ 'apps/docs/readme.md': 'v3\n' }, 'docs PR alone')
     git(work, ['mv', 'crates/memry-core/src/lib.rs', 'apps/docs/old-lib.rs'])
     git(work, ['commit', '-m', 'rename out of crates'])
-    const renameSha = git(work, ['rev-parse', 'HEAD'])
-    git(work, ['push', 'origin', 'HEAD:refs/heads/feat/tauri-v2'])
+    const rename = git(work, ['rev-parse', 'HEAD'])
+    git(work, ['push', 'origin', 'HEAD:refs/heads/gh-readonly-queue/feat/tauri-v2/pr-3'])
 
     // Shallow sparse clone, mirroring actions/checkout@v6 sparse-checkout: .github
     git(scratch, ['clone', '--depth=1', '--filter=blob:none', `file://${bare}`, clone])
@@ -1374,25 +1391,52 @@ describe('paths-changed', () => {
       return r.stdout.trim()
     }
 
-    assert.equal(runRange({ MQ_BASE_SHA: baseSha, MQ_HEAD_SHA: docsSha }), 'false')
+    assert.equal(runRange({ MQ_BASE_REF: feat, MQ_HEAD_SHA: docsAlone }), 'false')
     assert.equal(
-      runRange({
-        MQ_BASE_SHA: baseSha,
-        MQ_HEAD_SHA: docsSha,
-        INCLUDE: '.',
-        EXCLUDE: '^apps/docs/'
-      }),
+      runRange({ MQ_BASE_REF: feat, MQ_HEAD_SHA: docsAlone, INCLUDE: '.', EXCLUDE: '^apps/docs/' }),
       'false'
     )
-    assert.equal(runRange({ MQ_BASE_SHA: docsSha, MQ_HEAD_SHA: renameSha }), 'true')
-    assert.equal(runRange({ MQ_BASE_SHA: '', MQ_HEAD_SHA: docsSha }), 'true')
+    assert.equal(runRange({ MQ_BASE_REF: feat, MQ_HEAD_SHA: rename }), 'true')
+    // The stacked docs-only group runs the crates jobs: it merges the crates PR too.
+    assert.equal(runRange({ MQ_BASE_REF: feat, MQ_HEAD_SHA: stacked }), 'true')
+    assert.equal(runRange({ MQ_BASE_REF: feat, MQ_HEAD_SHA: deep }), 'true')
+    // Once group 1 has merged, group 2's diff is its own docs commit.
+    git(work, ['push', 'origin', `${crates}:${feat}`])
+    assert.equal(runRange({ MQ_BASE_REF: feat, MQ_HEAD_SHA: stacked }), 'false')
+    // Missing or unknown values fail open.
+    assert.equal(runRange({ MQ_BASE_REF: '', MQ_HEAD_SHA: stacked }), 'true')
+    assert.equal(runRange({ MQ_BASE_REF: feat, MQ_HEAD_SHA: '' }), 'true')
     assert.equal(
-      runRange({ MQ_BASE_SHA: '0000000000000000000000000000000000000000', MQ_HEAD_SHA: docsSha }),
+      runRange({ MQ_BASE_REF: feat, MQ_HEAD_SHA: '0000000000000000000000000000000000000000' }),
       'true'
     )
+    assert.equal(runRange({ MQ_BASE_REF: 'refs/heads/gone', MQ_HEAD_SHA: stacked }), 'true')
     assert.equal(
-      runRange({ MQ_BASE_SHA: baseSha, MQ_HEAD_SHA: 'deadbeefdeadbeefdeadbeefdeadbeefdeadbeef' }),
+      runRange({ MQ_BASE_REF: feat, MQ_HEAD_SHA: 'deadbeefdeadbeefdeadbeefdeadbeefdeadbeef' }),
       'true'
+    )
+  })
+
+  // merge_group.base_sha is the previous group's head for every group behind the first (#3517).
+  it('never diffs a merge group from merge_group.base_sha', () => {
+    const files = spawnSync('git', ['ls-files', '.github'], { cwd: repo, encoding: 'utf8' })
+      .stdout.split('\n')
+      .filter(Boolean)
+    for (const file of files) {
+      assert.ok(!readFileSync(join(repo, file), 'utf8').includes('merge_group.base_sha'), file)
+    }
+    for (const file of [
+      '.github/actions/ci-tier/action.yml',
+      '.github/actions/paths-changed/action.yml',
+      '.github/workflows/security-ci.yml'
+    ]) {
+      const text = readFileSync(join(repo, file), 'utf8')
+      assert.ok(text.includes('MQ_BASE_REF: ${{ github.event.merge_group.base_ref }}'), file)
+    }
+    assert.ok(
+      readFileSync(join(repo, '.github/actions/ci-tier/action.yml'), 'utf8').includes(
+        'paths-changed/group-base.sh'
+      )
     )
   })
 })
@@ -1476,7 +1520,7 @@ describe('ci tier after a merge into feat/tauri-v2', () => {
       'macos-arm64 debug',
       ...macE2e,
       'windows-arm64 debug',
-      'windows-arm64 e2e'
+      ...e2eShards('windows-arm64', 2)
     ])
     const again = scheduled(true)
     assert.equal(again.post_merge, 'covered')
@@ -1772,6 +1816,75 @@ describe('ci concurrency of the feat/tauri-v2 push runs', () => {
   })
 })
 
+// Swatinem/rust-cache saves by default, and an entry saved on a PR's merge ref is scoped to that ref:
+// no other run restores it, and its gigabytes evict the feat/tauri-v2 entries every run restores
+// (#5321). So every rust-cache step turns saving off or ANDs the feat/tauri-v2 ref guard into save-if.
+describe('ci rust-cache saves', () => {
+  const guard = "github.ref == 'refs/heads/feat/tauri-v2'"
+
+  // The top-level `&&` operands of a GitHub expression, or null when a top-level `||` can bypass them.
+  function conjuncts(expression) {
+    const parts = []
+    let depth = 0
+    let quoted = false
+    let start = 0
+    for (let i = 0; i < expression.length; i++) {
+      const c = expression[i]
+      if (c === "'") quoted = !quoted
+      if (quoted) continue
+      if (c === '(') depth++
+      if (c === ')') depth--
+      if (depth !== 0) continue
+      const pair = expression.slice(i, i + 2)
+      if (pair === '||') return null
+      if (pair === '&&') {
+        parts.push(expression.slice(start, i).trim())
+        start = i + 2
+      }
+    }
+    parts.push(expression.slice(start).trim())
+    return parts
+  }
+
+  // Every rust-cache step under .github, as `path:line` and its save-if value (undefined when unset).
+  function rustCacheSteps() {
+    const files = readdirSync(join(repo, '.github/workflows'))
+      .filter((name) => /\.ya?ml$/.test(name))
+      .map((name) => `.github/workflows/${name}`)
+    for (const name of readdirSync(join(repo, '.github/actions'))) {
+      const action = `.github/actions/${name}/action.yml`
+      if (existsSync(join(repo, action))) files.push(action)
+    }
+    const steps = []
+    for (const file of files) {
+      const lines = readFileSync(join(repo, file), 'utf8').split('\n')
+      lines.forEach((line, i) => {
+        const uses = line.match(/^( *)(- )?uses: Swatinem\/rust-cache@/)
+        if (!uses) return
+        const indent = uses[1].length + (uses[2] ? 2 : 0)
+        let saveIf
+        for (let j = i + 1; j < lines.length; j++) {
+          if (lines[j].trim() === '') continue
+          if (lines[j].length - lines[j].trimStart().length < indent) break
+          saveIf ??= lines[j].match(/^ *save-if: (.+)$/)?.[1]
+        }
+        steps.push({ at: `${file}:${i + 1}`, saveIf })
+      })
+    }
+    return steps
+  }
+
+  it('saves only on feat/tauri-v2 or never', () => {
+    const steps = rustCacheSteps()
+    assert.ok(steps.length > 0)
+    for (const { at, saveIf } of steps) {
+      if (saveIf === 'false') continue
+      const expression = saveIf?.match(/^\$\{\{(.+)\}\}$/)?.[1]
+      assert.ok(conjuncts(expression ?? '')?.includes(guard), `${at}: save-if ${saveIf}`)
+    }
+  })
+})
+
 // The daily cache-warm run of rust-ci.yml adds the `seams` leg of each OS the merge queue runs (and the
 // Linux `budget` and windows-2022 `lint` legs, which save their own entries, and the ubuntu-22.04 and
 // windows-2022 partitions of the queue and the macos-15 partitions of a PR, whose test-archive jobs
@@ -1882,11 +1995,13 @@ describe('tauri e2e split', () => {
       const e2eBuilds = [
         ...split.e2e_build_linux.include,
         ...split.e2e_build_windows.include,
+        ...split.e2e_build_windows_arm64.include,
         ...split.e2e_build_macos.include
       ]
       const e2eRuns = [
         ...split.e2e_linux.include,
         ...split.e2e_windows.include,
+        ...split.e2e_windows_arm64.include,
         ...split.e2e_macos.include
       ]
       const built = [...split.build.include, ...e2eBuilds].map(key).toSorted(byName)
@@ -1898,6 +2013,9 @@ describe('tauri e2e split', () => {
       )
       assert.equal(split.e2e_linux_any, true)
       assert.equal(split.e2e_windows_any, true)
+      // The merge queue skips windows-arm64; every other tier here shards it.
+      assert.equal(split.e2e_windows_arm64_any, !queue)
+      assert.equal(split.e2e_build_windows_arm64.include.length, queue ? 0 : 1)
       // The merge queue skips Apple Silicon (macos=false); every other tier here shards it.
       assert.equal(split.e2e_macos_any, !queue)
       assert.equal(split.e2e_build_macos.include.length, queue ? 0 : 1)
@@ -1945,6 +2063,9 @@ describe('tauri e2e split', () => {
     assert.deepEqual(split.e2e_build_windows.include, [])
     assert.deepEqual(split.e2e_windows.include, [])
     assert.equal(split.e2e_windows_any, false)
+    assert.deepEqual(split.e2e_build_windows_arm64.include, [])
+    assert.deepEqual(split.e2e_windows_arm64.include, [])
+    assert.equal(split.e2e_windows_arm64_any, false)
     assert.deepEqual(split.e2e_build_macos.include, [])
     assert.deepEqual(split.e2e_macos.include, [])
     assert.equal(split.e2e_macos_any, false)
@@ -1966,6 +2087,27 @@ describe('tauri e2e split', () => {
     )
   })
 
+  it('builds the windows-arm64 e2e app once in e2e_build_windows_arm64 and runs its 2 shards in e2e_windows_arm64', () => {
+    const out = tier({ labels: 'full-ci', files: [shell], patches: {} })
+    const split = tauriSplit(tauriMatrix(out))
+    const arm = {
+      platform: 'windows-arm64',
+      os: 'windows-11-arm',
+      triple: 'aarch64-pc-windows-msvc'
+    }
+    assert.deepEqual(split.e2e_build_windows_arm64.include, [{ ...arm, variant: 'e2e', shards: 2 }])
+    assert.deepEqual(split.e2e_windows_arm64.include, [
+      ...[1, 2].map((shard) => ({ ...arm, variant: 'e2e', shards: 2, shard })),
+      { ...arm, variant: 'e2e', shards: 2, multi: true }
+    ])
+    assert.equal(split.e2e_windows_arm64_any, true)
+    assert.deepEqual(
+      split.build.include.filter((b) => b.platform === 'windows-arm64'),
+      [{ ...arm, variant: 'debug' }]
+    )
+    assert.ok(split.e2e_windows.include.every((b) => b.platform === 'windows-x64'))
+  })
+
   it('has no e2e leg when nothing is sharded', () => {
     const split = tauriSplit(
       JSON.stringify({ include: [{ platform: 'windows-arm64', variant: 'e2e' }] })
@@ -1976,6 +2118,9 @@ describe('tauri e2e split', () => {
     assert.deepEqual(split.e2e_build_windows.include, [])
     assert.deepEqual(split.e2e_windows.include, [])
     assert.equal(split.e2e_windows_any, false)
+    assert.deepEqual(split.e2e_build_windows_arm64.include, [])
+    assert.deepEqual(split.e2e_windows_arm64.include, [])
+    assert.equal(split.e2e_windows_arm64_any, false)
     assert.deepEqual(split.e2e_build_macos.include, [])
     assert.deepEqual(split.e2e_macos.include, [])
     assert.equal(split.e2e_macos_any, false)

@@ -17,6 +17,7 @@ use super::scheduler::ReadwiseRuns;
 use super::types::{ReadwiseBook, ReadwiseHighlight};
 use crate::import::messages::codes;
 use crate::import::{ImportMessage, ImportPreview, ImportText, PreviewCount, PreviewGroup};
+use crate::web::extract::utils::js::trim as js_trim;
 
 const SCOPE: &str = "ReadwiseImport";
 
@@ -78,7 +79,7 @@ impl From<ReadwiseError> for ScanError {
 
 /// `categoryOf`.
 fn category_of(book: &ReadwiseBook) -> usize {
-    let category = book.category.as_deref().unwrap_or("").trim().to_lowercase();
+    let category = js_trim(book.category.as_deref().unwrap_or("")).to_lowercase();
     CATEGORIES[..OTHER]
         .iter()
         .position(|known| *known == category)
@@ -87,7 +88,7 @@ fn category_of(book: &ReadwiseBook) -> usize {
 
 /// `(text || '').trim() || 'Untitled'`.
 fn or_untitled(text: &str) -> String {
-    match text.trim() {
+    match js_trim(text) {
         "" => "Untitled".to_owned(),
         title => title.to_owned(),
     }
@@ -250,5 +251,28 @@ impl ReadwiseRuns {
             .await
             .map_err(|e| e.to_string())
             .and_then(|read| read)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_bom_only_title_is_untitled_as_js_trim_strips_it() {
+        assert_eq!(or_untitled("\u{feff}"), "Untitled");
+        assert_eq!(or_untitled("\u{feff} Dune\u{feff}"), "Dune");
+        // JS `trim` keeps U+0085, which Rust's `trim` strips.
+        assert_eq!(or_untitled("\u{85}"), "\u{85}");
+    }
+
+    #[test]
+    fn a_bom_prefixed_category_counts_in_its_own_slot() {
+        let book = |category: &str| ReadwiseBook {
+            category: Some(category.to_owned()),
+            ..ReadwiseBook::default()
+        };
+        assert_eq!(CATEGORIES[category_of(&book("\u{feff}Books"))], "books");
+        assert_eq!(CATEGORIES[category_of(&book("\u{85}books"))], "other");
     }
 }

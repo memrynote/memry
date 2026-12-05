@@ -265,6 +265,8 @@ mod image_embedding_lane;
 mod image_processing;
 #[path = "import_checklist.rs"]
 mod import_checklist;
+#[path = "import_context.rs"]
+mod import_context;
 #[path = "import_copy.rs"]
 mod import_copy;
 #[path = "import_imported_note.rs"]
@@ -275,6 +277,8 @@ mod import_runner;
 mod import_task_writes;
 #[path = "import_ticktick_reminder.rs"]
 mod import_ticktick_reminder;
+#[path = "importer_apple_notes.rs"]
+mod importer_apple_notes;
 #[path = "importer_bear.rs"]
 mod importer_bear;
 #[path = "importer_google_keep.rs"]
@@ -519,6 +523,10 @@ mod property_definitions;
 mod property_definitions_seed;
 #[path = "property_definitions_sync.rs"]
 mod property_definitions_sync;
+#[path = "property_option_rename.rs"]
+mod property_option_rename;
+#[path = "property_option_rename_runs.rs"]
+mod property_option_rename_runs;
 #[path = "property_usage.rs"]
 mod property_usage;
 #[path = "reminder_commands.rs"]
@@ -610,6 +618,8 @@ mod vault_exclude;
 mod vault_exclude_read_only;
 #[path = "vault_init.rs"]
 mod vault_init;
+#[path = "vault_key_rebind.rs"]
+mod vault_key_rebind;
 #[path = "vault_locks_app_edit.rs"]
 mod vault_locks_app_edit;
 #[path = "vault_notices.rs"]

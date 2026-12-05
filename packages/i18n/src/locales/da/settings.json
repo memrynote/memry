@@ -2625,7 +2625,8 @@
         "group": "Tilladelser",
         "hint": "Gælder for alle agentchats",
         "access": "Adgang",
-        "changes": "Ændringer"
+        "changes": "Ændringer",
+        "saveFailed": "Ændringen blev ikke gemt. Den viste indstilling er den, der gælder."
       },
       "runtimes": {
         "group": "Kørselsmiljøer for agenter",

@@ -77,8 +77,9 @@ pub fn parse_cli(args: &[String]) -> ParsedCli {
             index += 1;
             continue;
         };
+        // `--folder ''` passes an empty value, not the boolean `true` (`cli-support.ts:95-97`).
         let value = match rest.get(index + 1) {
-            Some(next) if !next.is_empty() && !next.starts_with("--") => next.clone(),
+            Some(next) if !next.starts_with("--") => next.clone(),
             _ => "true".to_owned(),
         };
         if value != "true" {
@@ -132,12 +133,12 @@ mod tests {
     }
 
     #[test]
-    fn a_flag_before_another_flag_or_an_empty_token_is_true() {
+    fn a_flag_before_another_flag_is_true_and_an_empty_token_is_its_value() {
         let parsed = parse(&["notes", "list", "--a", "--b", "", "--c"]);
         assert_eq!(parsed.flags.get("a"), Some("true"));
-        assert_eq!(parsed.flags.get("b"), Some("true"));
+        assert_eq!(parsed.flags.get("b"), Some(""));
         assert_eq!(parsed.flags.get("c"), Some("true"));
-        assert_eq!(parsed.positionals, [""]);
+        assert!(parsed.positionals.is_empty());
     }
 
     #[test]

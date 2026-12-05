@@ -5,6 +5,20 @@ import { TabProvider, useTabs } from '@/contexts/tabs'
 import type { SplitLayout, Tab, TabGroup, TabSystemState } from '@/contexts/tabs/types'
 import { TabContextMenu } from './tab-context-menu'
 
+const mocks = vi.hoisted(() => ({
+  toastSuccess: vi.fn(),
+  toastError: vi.fn(),
+  logError: vi.fn()
+}))
+
+vi.mock('sonner', () => ({
+  toast: { success: mocks.toastSuccess, error: mocks.toastError }
+}))
+
+vi.mock('@/lib/logger', () => ({
+  createLogger: () => ({ error: mocks.logError, warn: vi.fn(), info: vi.fn(), debug: vi.fn() })
+}))
+
 vi.mock('@memry/i18n/renderer', () => ({
   useT: () => ({
     t: (key: string) => {
@@ -135,6 +149,57 @@ describe('TabContextMenu', () => {
         expect(tabs.at(-1)?.viewState).toEqual({ filter: 'done' })
         /* oxlint-enable vitest/no-conditional-expect */
       }
+    })
+  })
+
+  describe('copy-path', () => {
+    const renderCopyPath = (writeText: ReturnType<typeof vi.fn>): Tab => {
+      const tab = makeTab({ title: 'Copied', path: '/note/copied' })
+      const group = makeGroup([tab])
+      mocks.toastSuccess.mockClear()
+      mocks.toastError.mockClear()
+      mocks.logError.mockClear()
+      Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+      ;(window as unknown as { api: unknown }).api = {
+        showContextMenu: vi.fn().mockResolvedValue('copy-path'),
+        onSettingsChanged: vi.fn(() => vi.fn())
+      }
+
+      render(
+        <TabProvider initialState={makeState([group])}>
+          <TabContextMenu tab={tab} groupId={group.id}>
+            <button type="button">Copied</button>
+          </TabContextMenu>
+        </TabProvider>
+      )
+      fireEvent.contextMenu(screen.getByRole('button', { name: 'Copied' }))
+      return tab
+    }
+
+    it('shows an error toast and logs the tab id when the clipboard write rejects', async () => {
+      const failure = new DOMException('Document is not focused.', 'NotAllowedError')
+      const tab = renderCopyPath(vi.fn().mockRejectedValue(failure))
+
+      await waitFor(() => {
+        expect(mocks.toastError).toHaveBeenCalledWith('page.toast.copyPathFailed')
+      })
+      expect(mocks.logError).toHaveBeenCalledWith(
+        'Failed to copy tab path',
+        { tabId: tab.id },
+        failure
+      )
+      expect(mocks.toastSuccess).not.toHaveBeenCalled()
+    })
+
+    it('copies the tab path and confirms with a success toast', async () => {
+      const writeText = vi.fn().mockResolvedValue(undefined)
+      renderCopyPath(writeText)
+
+      await waitFor(() => {
+        expect(mocks.toastSuccess).toHaveBeenCalledWith('page.toast.pathCopied')
+      })
+      expect(writeText).toHaveBeenCalledWith('/note/copied')
+      expect(mocks.toastError).not.toHaveBeenCalled()
     })
   })
 })

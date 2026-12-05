@@ -506,10 +506,9 @@ impl PropertyDefinitions {
     fn edit_options(
         &self,
         name: &str,
-        renamed: Option<&str>,
         mut change: impl FnMut(&mut Vec<SelectOption>),
     ) -> Result<(), DefinitionsError> {
-        self.change_renaming(name, renamed, |existing, _| {
+        self.change(name, |existing| {
             let mut definition =
                 existing.ok_or_else(|| DefinitionsError::NotFound(name.to_owned()))?;
             each_list(&mut definition.kind, &mut change);
@@ -519,19 +518,7 @@ impl PropertyDefinitions {
 
     /// `notes:remove-property-option`. Note values keep the option.
     pub fn remove_option(&self, name: &str, value: &str) -> Result<(), DefinitionsError> {
-        self.edit_options(name, None, |list| list.retain(|o| o.value != value))
-    }
-
-    /// `notes:rename-property-option`. Note values keep the old name, as in Electron.
-    pub fn rename_option(&self, name: &str, old: &str, new: &str) -> Result<(), DefinitionsError> {
-        if new.is_empty() {
-            return Err(DefinitionsError::Invalid("an option needs a value"));
-        }
-        self.edit_options(name, Some(old), |list| {
-            for option in list.iter_mut().filter(|o| o.value == old) {
-                new.clone_into(&mut option.value);
-            }
-        })
+        self.edit_options(name, |list| list.retain(|o| o.value != value))
     }
 
     /// `notes:update-option-color`.
@@ -544,7 +531,7 @@ impl PropertyDefinitions {
         if color.is_empty() {
             return Err(DefinitionsError::Invalid("an option needs a color"));
         }
-        self.edit_options(name, None, |list| {
+        self.edit_options(name, |list| {
             for option in list.iter_mut().filter(|o| o.value == value) {
                 color.clone_into(&mut option.color);
             }

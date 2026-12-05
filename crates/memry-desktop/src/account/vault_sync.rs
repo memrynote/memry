@@ -12,6 +12,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 
+use futures_util::future::BoxFuture;
 use memry_core::api::search::Search;
 use memry_core::api::vault::Vault;
 use memry_core::seams::reachability::Reachability;
@@ -20,7 +21,7 @@ use memry_core::sync::driver::ApplyObserver;
 use tokio::sync::broadcast;
 
 use super::binding::{Applied, BindingChoice, BindingState};
-use super::{AccountError, AccountService};
+use super::{AccountError, AccountKeyCheck, AccountService};
 use crate::canvas::mirror::{CanvasMirror, CanvasSyncedHook};
 use crate::canvas::service::CanvasService;
 use crate::registry::VaultRegistry;
@@ -215,8 +216,25 @@ impl SyncWiring {
         gate::evaluate(&gate.inputs(facts))
     }
 
-    /// The factory `Session::attach_sync` takes.
+    /// The factory `Session::attach_sync` takes. It also lets the session's key owner ask this
+    /// account to confirm the key it read before it rebinds a stale vault verifier.
     pub fn factory(self: Arc<Self>) -> SupervisorFactory {
+        let account = Arc::downgrade(&self.account);
+        self.account.at_rest_keys().confirm_with(
+            self.runtime.clone(),
+            Arc::new(move |local: String| -> BoxFuture<'static, bool> {
+                let account = account.clone();
+                Box::pin(async move {
+                    match account.upgrade() {
+                        Some(account) => {
+                            account.check_key_against_account(&local).await
+                                == AccountKeyCheck::Match
+                        }
+                        None => false,
+                    }
+                })
+            }),
+        );
         Arc::new(move |open: &OpenVault, signals: &AuthSignals| Some(self.start(open, signals)))
     }
 

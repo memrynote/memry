@@ -75,7 +75,7 @@ function renderSwitcher(overrides: Partial<React.ComponentProps<typeof ViewSwitc
     activeViewIndex: 0,
     activeView: views[0],
     onViewChange: vi.fn(),
-    onAddView: vi.fn().mockResolvedValue(undefined),
+    onAddView: vi.fn().mockResolvedValue(views.length),
     onRenameView: vi.fn().mockResolvedValue(undefined),
     onSetViewAsDefault: vi.fn().mockResolvedValue(undefined),
     onDeleteView: vi.fn().mockResolvedValue(undefined),
@@ -103,6 +103,24 @@ describe('ViewSwitcher', () => {
         expect.objectContaining({ name: 'newView', type: 'table', default: false })
       )
     )
+  })
+
+  // A folder with no `.folder.md` lists only its implicit Default; the first view saved there
+  // replaces it on disk, so the new view lands at index 0, not at the old list's length.
+  it('names a new view at the index addView reports', async () => {
+    const defaultOnly = [views[0]]
+    const props = renderSwitcher({
+      views: defaultOnly,
+      activeView: defaultOnly[0],
+      onAddView: vi.fn().mockResolvedValue(0)
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: 'newView' }))
+    fireEvent.change(await screen.findByDisplayValue('newView'), {
+      target: { value: 'Review View' }
+    })
+
+    await waitFor(() => expect(props.onRenameView).toHaveBeenCalledWith(0, 'Review View'))
   })
 
   it('renames a view in place on every keystroke (no save button)', async () => {

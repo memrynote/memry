@@ -12,6 +12,7 @@ use crate::support::{Mocked, WAIT};
 use memry_core::crypto::sodium;
 use memry_core::seams::secure_store::{SecureStore, SecureStoreKey};
 use memry_desktop::seams::secure_store::{DeviceIdentityStore, KeyringStore, Store, StoreFactory};
+use memry_desktop::session::Session;
 use serde_json::{Value, json};
 use tauri::Manager;
 use tauri::test::MockRuntime;
@@ -35,6 +36,7 @@ fn opened() -> (Mocked, tempfile::TempDir) {
             memry_tauri::commands::task_writes::tasks_reorder::<MockRuntime>,
             memry_tauri::commands::tasks::tasks_update::<MockRuntime>,
             memry_tauri::commands::tasks::tasks_status_create::<MockRuntime>,
+            memry_tauri::commands::tag_schema::tags_edit_schema::<MockRuntime>,
         ]);
     let mocked = Mocked::open(&[], commands);
     let keys = tempfile::tempdir().unwrap();
@@ -115,4 +117,42 @@ fn task_project_and_status_writes_each_request_one_push() {
         json!({ "taskIds": [task], "positions": [5] }),
     );
     one_push(&passes, 4, "the task reorder");
+}
+
+/// A tag field rename rewrites each task holding the field (`tasks.rename_field`, one outbox row
+/// each) and asks for one push after the run, as Electron's queue does for the rows its
+/// `updateTask` calls enqueue (`tags/schema/field-rename.ts:130`, `runtime.ts:899`).
+#[test]
+fn a_tag_field_rename_requests_one_push() {
+    let (mocked, _keys) = opened();
+    let project = landed(&mocked, "tasks_project_create", json!({ "name": "Calls" }));
+    let project = project["project"]["id"].as_str().unwrap().to_owned();
+    let task = landed(
+        &mocked,
+        "tasks_create",
+        json!({ "projectId": project, "title": "Call back" }),
+    );
+    let task = task["task"]["id"].as_str().unwrap().to_owned();
+    let store: Arc<dyn SecureStore> = mocked
+        .webview
+        .state::<Arc<DeviceIdentityStore>>()
+        .inner()
+        .clone();
+    let open = mocked.webview.state::<Session>().current().unwrap();
+    open.vault
+        .tasks(store)
+        .unwrap()
+        .set_field_value(task, "Phone".into(), Some(json!("444").to_string()))
+        .unwrap();
+    let passes = counted_passes(&mocked);
+
+    let ran = mocked
+        .invoke(
+            "tags_edit_schema",
+            json!({ "command": { "kind": "rename-field", "from": "Phone", "to": "Mobile", "runId": "r1" } }),
+        )
+        .unwrap_or_else(|error| panic!("tags_edit_schema: {error}"));
+
+    assert_eq!(ran["rename"]["tasks"], 1, "{ran}");
+    one_push(&passes, 1, "the field rename");
 }

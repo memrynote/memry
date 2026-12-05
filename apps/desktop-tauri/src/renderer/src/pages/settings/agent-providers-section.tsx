@@ -4,6 +4,7 @@ import type {
   AgentBackendStatus,
   AgentCliBackendId,
   AgentPreferences,
+  AgentPreferencesUpdate,
   AgentToolApprovalMode,
   BackendStatusesResponse
 } from '@memry/contracts/ipc-agent'
@@ -40,8 +41,11 @@ import {
 } from '@/components/settings/settings-primitives'
 import { ChevronRight } from '@/lib/icons'
 import { extractErrorMessage } from '@/lib/ipc-error'
+import { createLogger } from '@/lib/logger'
 import { trackTelemetry } from '@/lib/telemetry'
 import { cn } from '@/lib/utils'
+
+const log = createLogger('Page:Settings:AgentProviders')
 
 type Translate = (key: string, vars?: Record<string, string | number>) => string
 
@@ -95,12 +99,13 @@ export function AgentProvidersSection({
   const [busy, setBusy] = useState<string | null>(null)
   const [dirty, setDirty] = useState(false)
   const [alwaysAllowed, setAlwaysAllowed] = useState<string[]>([])
+  const [preferencesSaveFailed, setPreferencesSaveFailed] = useState(false)
 
   useEffect(() => {
     let cancelled = false
     void Promise.all([
       commands.agentGetLocalProviderSettings(),
-      window.api.agent.getPreferences()
+      commands.agentGetPreferences()
     ]).then(([nextSettings, nextPreferences]) => {
       if (cancelled) return
       setSettings(nextSettings)
@@ -195,10 +200,32 @@ export function AgentProvidersSection({
     setDirty(true)
   }, [])
 
-  const changeToolApprovalMode = useCallback(async (toolApprovalMode: AgentToolApprovalMode) => {
-    setPreferences((current) => (current ? { ...current, toolApprovalMode } : current))
-    const saved = await window.api.agent.setPreferences({ toolApprovalMode })
-    setPreferences(saved)
+  /**
+   * Shows the picked mode at once, as Electron does. On a failed save it re-reads the stored
+   * mode, because the agent gate enforces that one: a mode on screen that was never saved could
+   * read Ask while writes run without approval. Departure from Electron, which keeps the unsaved
+   * mode on screen (apps/desktop agent-providers-section.tsx:194-221).
+   */
+  const savePreferences = useCallback(
+    async (update: AgentPreferencesUpdate, before: AgentPreferences): Promise<boolean> => {
+      setPreferences({ ...before, ...update })
+      setPreferencesSaveFailed(false)
+      try {
+        setPreferences(await commands.agentSetPreferences(update))
+        return true
+      } catch (error) {
+        log.error('agent preferences save failed', error)
+        setPreferencesSaveFailed(true)
+        // The pre-click modes are the last ones read from or saved to the store.
+        setPreferences(await commands.agentGetPreferences().catch(() => before))
+        return false
+      }
+    },
+    []
+  )
+
+  const changeToolApprovalMode = async (toolApprovalMode: AgentToolApprovalMode) => {
+    if (!preferences || !(await savePreferences({ toolApprovalMode }, preferences))) return
     // Security-relevant preference: enum value only, never free text.
     void trackTelemetry('setting_changed', {
       surface: 'settings',
@@ -206,7 +233,7 @@ export function AgentProvidersSection({
       objectType: 'agent_tool_approval_mode',
       dimensions: { value: toolApprovalMode }
     })
-  }, [])
+  }
 
   const revokeAlwaysAllowed = useCallback(async (toolName: string) => {
     const grants = await commands.agentEditVaultTrustList({ remove: [toolName] })
@@ -218,17 +245,15 @@ export function AgentProvidersSection({
     })
   }, [])
 
-  const changeAccessMode = useCallback(async (accessMode: AgentAccessMode) => {
-    setPreferences((current) => (current ? { ...current, accessMode } : current))
-    const saved = await window.api.agent.setPreferences({ accessMode })
-    setPreferences(saved)
+  const changeAccessMode = async (accessMode: AgentAccessMode) => {
+    if (!preferences || !(await savePreferences({ accessMode }, preferences))) return
     void trackTelemetry('setting_changed', {
       surface: 'settings',
       action: 'changed',
       objectType: 'agent_access_mode',
       dimensions: { value: accessMode }
     })
-  }, [])
+  }
 
   const loadModels = useCallback(async () => {
     setBusy('models')
@@ -310,6 +335,11 @@ export function AgentProvidersSection({
             ]}
           />
         </SettingRow>
+        {preferencesSaveFailed && (
+          <p role="alert" className="py-2.5 text-xs/4 text-destructive">
+            {t('agentProviders.v2.permissions.saveFailed')}
+          </p>
+        )}
       </SettingsGroup>
 
       <SettingsGroup

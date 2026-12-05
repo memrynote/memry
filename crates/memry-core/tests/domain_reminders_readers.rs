@@ -10,7 +10,7 @@
 //! | a fired reminder is not written to a provider, and the fire queues its push | `write-engine.ts` `shouldSourceBeOnCalendar`, `syncReminderCalendarState` |
 //! | `active_only` drops a fired reminder         | `use-task-reminders.ts` `activeReminders` |
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use memry_core::domain::calendar_items::projection::{self, ProjectionItem, RangeInput};
 use memry_core::domain::calendar_items::providers::{self, Target};
@@ -186,15 +186,17 @@ fn a_fired_reminder_is_not_written_to_a_provider_and_its_fire_queues_the_push() 
 
         assert_eq!(tick(conn, ms(AT) + 1_000), ["rem_note"]);
         assert_eq!(input(conn)?, None, "a fired reminder is off the calendar");
-        let queued: Vec<Target> = providers::queue(conn)?
+        let queued: HashSet<Target> = providers::queue(conn)?
             .into_iter()
             .map(|q| q.target)
             .collect();
-        // The fire's inbox item queues its own `inbox_snooze` push beside it.
-        assert!(
-            queued.contains(&target),
-            "the fire queues the push that takes it down: {queued:?}"
-        );
+        // The push that takes the reminder down, and the fire's inbox item's own
+        // `inbox_snooze` push beside it: nothing else.
+        let inbox_snooze = Target {
+            source_type: "inbox_snooze".into(),
+            source_id: fire::inbox_id("rem_note", ms(AT)),
+        };
+        assert_eq!(queued, HashSet::from([target, inbox_snooze]));
         Ok(())
     })
     .expect("provider push");

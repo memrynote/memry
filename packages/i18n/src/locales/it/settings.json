@@ -2625,7 +2625,8 @@
         "group": "Autorizzazioni",
         "hint": "Si applica a tutte le chat con l'agente",
         "access": "Accesso",
-        "changes": "Modifiche"
+        "changes": "Modifiche",
+        "saveFailed": "La modifica non è stata salvata. L'impostazione mostrata è quella in vigore."
       },
       "runtimes": {
         "group": "Runtime degli agenti",

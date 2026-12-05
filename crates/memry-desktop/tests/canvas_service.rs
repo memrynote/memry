@@ -14,18 +14,26 @@
 //! | a document linking outside the vault is never read or written | `store.ts:128-137`              |
 //! | a copy carries the document's scene and a numbered title      | `store.ts:241-274`              |
 //! | a delete trashes the document, or unlinks it                  | `store.ts:436-479`              |
+//!
+//! `canvas_save_profile` (ignored) splits a 1 MB save into its phases; it times, never asserts.
 
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use memry_core::api::auth::ensure_device_identity;
 use memry_core::api::canvas::Canvases;
 use memry_core::api::errors::SecureStoreError;
 use memry_core::api::vault::Vault;
-use memry_core::domain::canvas::file_format::{FileMeta, read_file_meta, with_file_meta};
+use memry_core::domain::canvas::canonical_scene;
+use memry_core::domain::canvas::file_format::{
+    FileMeta, read_file_meta, strip_file_meta, with_file_meta,
+};
 use memry_core::seams::secure_store::{SecureStore, SecureStoreKey};
+use memry_desktop::canvas::assets;
+use memry_desktop::canvas::scene_file::{Expect, read_canvas_file, write_canvas_file};
 use memry_desktop::canvas::service::{
     CanvasCreateInput, CanvasService, CanvasUpdateInput, Trash, Update, Written,
 };
@@ -396,4 +404,138 @@ fn a_delete_trashes_the_document_or_unlinks_it() {
     let plan = w.create("Plan", None, "a");
     assert!(w.canvases.delete(&plan.canvas.summary.id, NOW + 1).unwrap());
     assert!(!w.vault.join("canvases/Plan.excalidraw").exists());
+}
+
+/// A scene of about `bytes` bytes of rectangles, each at `version` (nav_perf's `scene_of`).
+fn big_scene(bytes: usize, version: usize) -> String {
+    let mut elements = Vec::new();
+    let mut len = 0;
+    while len < bytes {
+        let n = elements.len();
+        let element = format!(
+            r##"{{"id":"el-{n}","type":"rectangle","x":{x},"y":{y},"width":120,"height":80,"angle":0,"strokeColor":"#1e1e1e","backgroundColor":"transparent","fillStyle":"solid","strokeWidth":2,"roughness":1,"opacity":100,"seed":{n},"version":{version},"isDeleted":false}}"##,
+            x = (n % 50) * 140,
+            y = (n / 50) * 100,
+        );
+        len += element.len() + 1;
+        elements.push(element);
+    }
+    format!(
+        r#"{{"type":"excalidraw","version":2,"source":"memry","elements":[{}],"appState":{{}},"files":{{}}}}"#,
+        elements.join(",")
+    )
+}
+
+fn time<T>(f: impl FnOnce() -> T) -> (T, Duration) {
+    let start = Instant::now();
+    let out = f();
+    (out, start.elapsed())
+}
+
+/// Where a 1 MB canvas save spends its time (#3547's 40 ms row, measured by
+/// `nav_perf_canvas_save_report`). Each sample times the public phases of
+/// [`CanvasService::update`] on its scene, then the whole save; the remainder is what the save
+/// does past them: settle, the two `locate`s, the record write and the edge index. Two rows
+/// split it: one read and hash of the document (each `locate` makes one, as does the write's
+/// unchanged check), and settle's parse of the document it read. Report only, no time asserted:
+///
+/// ```text
+/// cargo test -p memry-desktop --release --test integration canvas_service::canvas_save_profile -- --ignored --nocapture
+/// ```
+#[test]
+#[ignore = "timing: run in a release build, see its doc"]
+fn canvas_save_profile() {
+    const SCENE: usize = 1024 * 1024;
+    const SAMPLES: usize = 100;
+    let w = world();
+    let input = CanvasCreateInput {
+        title: Some("Big".to_owned()),
+        scene: Some(big_scene(SCENE, 1)),
+        ..CanvasCreateInput::default()
+    };
+    let created = w.canvases.create(&input, NOW).unwrap().canvas;
+    let (id, mut read) = (created.summary.id, created.sha256);
+    let path = "canvases/Big.excalidraw";
+    assert!(w.vault.join(path).is_file());
+    // The write phase on its own goes to a scratch vault, so the save's document stays as read.
+    let scratch = tempfile::tempdir().unwrap();
+    let mut scratch_sha256: Option<String> = None;
+
+    let phases = [
+        "canonical_scene",
+        "assets::with_sidecar",
+        "with_file_meta",
+        "write_canvas_file",
+        "read_canvas_file (one locate read)",
+        "strip_file_meta + canonical_scene (settle parse)",
+        "update (whole save)",
+        "remainder (settle + locate x2 + record + edges)",
+    ];
+    let mut samples: Vec<Vec<Duration>> = vec![Vec::with_capacity(SAMPLES); phases.len()];
+    for n in 0..SAMPLES {
+        let sent = big_scene(SCENE, n + 2);
+        let (canonical, t_canonical) = time(|| canonical_scene(&sent).unwrap());
+        let (with_assets, t_sidecar) = time(|| {
+            w.core
+                .db()
+                .read_blocking(|conn| assets::with_sidecar(conn, &id, &canonical))
+                .unwrap()
+        });
+        let meta = FileMeta {
+            id: id.clone(),
+            created_at: NOW,
+            updated_at: NOW + 1 + n as i64,
+        };
+        let (text, t_meta) = time(|| with_file_meta(&with_assets, &meta));
+        let expect = scratch_sha256
+            .as_deref()
+            .map_or(Expect::New, Expect::Unchanged);
+        let (written, t_write) =
+            time(|| write_canvas_file(scratch.path(), path, &text, expect).unwrap());
+        scratch_sha256 = Some(written);
+        let (document, t_read) = time(|| read_canvas_file(&w.vault, path).unwrap().unwrap());
+        assert_eq!(Some(&document.sha256), read.as_ref());
+        let (_, t_settle_parse) =
+            time(|| canonical_scene(&strip_file_meta(&document.text)).unwrap());
+
+        let input = CanvasUpdateInput {
+            id: id.clone(),
+            scene: Some(sent),
+            expected_sha256: read.take(),
+            ..CanvasUpdateInput::default()
+        };
+        let (saved, t_update) = time(|| w.canvases.update(&input, NOW + 1 + n as i64).unwrap());
+        match saved {
+            Update::Saved {
+                sha256,
+                conflict_copy: None,
+                ..
+            } => read = sha256,
+            other => panic!("save {n}: {other:?}"),
+        }
+        let measured = t_canonical + t_sidecar + t_meta + t_write;
+        let remainder = t_update.saturating_sub(measured);
+        let row = [
+            t_canonical,
+            t_sidecar,
+            t_meta,
+            t_write,
+            t_read,
+            t_settle_parse,
+            t_update,
+            remainder,
+        ];
+        for (phase, took) in samples.iter_mut().zip(row) {
+            phase.push(took);
+        }
+    }
+
+    println!("canvas save, 1 MB scene, {SAMPLES} samples (ms):");
+    println!("{:<50} {:>8} {:>8}", "phase", "p50", "p95");
+    for (name, mut taken) in phases.into_iter().zip(samples) {
+        taken.sort();
+        let at = |q: usize| taken[(taken.len() * q / 100).min(taken.len() - 1)];
+        let ms = |d: Duration| d.as_secs_f64() * 1000.0;
+        println!("{name:<50} {:>8.2} {:>8.2}", ms(at(50)), ms(at(95)));
+    }
 }

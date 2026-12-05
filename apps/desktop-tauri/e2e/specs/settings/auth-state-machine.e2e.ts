@@ -1,15 +1,28 @@
-// Email sign-in, first-device setup and the recovery phrase confirmation against the real Worker
-// (Miniflare), ported from apps/desktop/tests/e2e/auth-state-machine.e2e.ts. The two Electron tests
-// that sign out and sign back in (same-device re-auth, wrong phrase on the link step) wait for
-// Step 19 A4: sign-out (`window.api.syncAuth.logout`) is not ported.
+// Email sign-in, first-device setup, the recovery phrase confirmation, sign-out and the same
+// device's re-auth by recovery phrase against the real Worker (Miniflare), ported from
+// apps/desktop/tests/e2e/auth-state-machine.e2e.ts. Electron's `account.getInfo` answered
+// `{ email, joinedAt }`; `account_get_info` answers `{ signedIn, email, deviceId,
+// needsRecoveryConfirmation }`, so `deviceId: null` stands in for `joinedAt: null`.
 import { createHmac, randomUUID } from 'node:crypto'
 
 import { test as base, expect } from '../../harness/test'
 import type { Page } from '../../harness/pw-compat/page'
 import { type SharedSyncBootstrap, startSharedSyncBootstrap } from '../../harness/sync-backend'
+import { invoke } from '../../harness/vault-commands'
 
 const OTP_CODE = '123456'
 const OTP_HMAC_KEY = 'test-otp-hmac-key'
+// A valid BIP39 phrase (its checksum word is right) that is not the account's phrase.
+const WRONG_VALID_RECOVERY_PHRASE = [...Array<string>(23).fill('abandon'), 'art'].join(' ')
+
+interface AccountInfo {
+  signedIn: boolean
+  email: string | null
+  deviceId: string | null
+  needsRecoveryConfirmation: boolean
+}
+
+const accountInfo = (page: Page): Promise<AccountInfo> => invoke(page, 'account_get_info')
 
 const test = base.extend<{ syncBootstrap: SharedSyncBootstrap; syncServerUrl: string | null }>({
   // oxlint-disable-next-line no-empty-pattern -- the harness reads a fixture's deps from the first-argument destructuring
@@ -104,25 +117,50 @@ async function confirmRecoveryWords(page: Page, words: string[]): Promise<void> 
   await page.getByRole('button', { name: 'Verify' }).click()
 }
 
+// The phrase is a grid of 24 word boxes; a whole phrase entered in the first box spreads over the grid.
+async function fillRecoveryPhrase(page: Page, phrase: string): Promise<void> {
+  await page
+    .getByRole('group', { name: 'Recovery phrase' })
+    .getByRole('textbox')
+    .first()
+    .fill(phrase)
+}
+
+/** Settings > Account > Sign Out, then the dialog's confirm, back to the signed-out page. */
+async function signOutFromUi(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Sign Out', exact: true }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Sign out', exact: true }).click()
+  await expect(page.getByText('Set up Sync')).toBeVisible()
+}
+
+/** Signs in again with the code and opens the link step's recovery phrase entry. */
+async function openRecoveryLink(
+  page: Page,
+  syncBootstrap: SharedSyncBootstrap,
+  email: string
+): Promise<void> {
+  await requestOtpFromUi(page, email)
+  await seedOtp(syncBootstrap, email)
+  await submitOtp(page)
+  await expect(page.getByText('Link this device')).toBeVisible()
+  await page.getByRole('button', { name: 'Recovery phrase' }).click()
+}
+
 /** `account_get_info` stands in for Electron's `account.getInfo` + `syncDevices.getDevices`. */
 async function expectAuthenticated(page: Page, email: string): Promise<void> {
   await expect
-    .poll(() =>
-      page.evaluate(async () => {
-        const info = (await window.__TAURI__.core.invoke('account_get_info')) as {
-          signedIn: boolean
-          email: string | null
-          deviceId: string | null
-          needsRecoveryConfirmation: boolean
-        }
-        return { ...info, hasDevice: typeof info.deviceId === 'string' }
-      })
-    )
+    .poll(async () => {
+      const info = await accountInfo(page)
+      return { ...info, hasDevice: typeof info.deviceId === 'string' }
+    })
     .toMatchObject({ signedIn: true, email, hasDevice: true, needsRecoveryConfirmation: false })
 }
 
 test.describe('Auth state machine E2E', () => {
-  test('sets up sync and confirms the recovery phrase', async ({ page, syncBootstrap }) => {
+  test('sets up sync, confirms recovery, signs out, and re-authenticates same device', async ({
+    page,
+    syncBootstrap
+  }) => {
     const email = syncBootstrap.email
 
     await openAccountSettings(page)
@@ -132,6 +170,22 @@ test.describe('Auth state machine E2E', () => {
 
     const recoveryWords = await readRecoveryWords(page)
     await confirmRecoveryWords(page, recoveryWords)
+    await expectAuthenticated(page, email)
+
+    await signOutFromUi(page)
+    await expect
+      .poll(() => accountInfo(page))
+      .toEqual({
+        signedIn: false,
+        email: null,
+        deviceId: null,
+        needsRecoveryConfirmation: false
+      })
+
+    await openRecoveryLink(page, syncBootstrap, email)
+    await fillRecoveryPhrase(page, recoveryWords.join(' '))
+    await page.getByRole('button', { name: 'Restore access' }).click()
+
     await expectAuthenticated(page, email)
   })
 
@@ -188,5 +242,32 @@ test.describe('Auth state machine E2E', () => {
     await expect(page.getByRole('button', { name: 'Verify' })).toBeDisabled()
     await expect(page.getByText('Confirm your recovery phrase')).toBeVisible()
     await expect(page.getByText("You're all set")).toHaveCount(0)
+  })
+
+  test('keeps linking on recovery step when the recovery phrase is wrong', async ({
+    page,
+    syncBootstrap
+  }) => {
+    const email = syncBootstrap.email
+
+    await openAccountSettings(page)
+    await requestOtpFromUi(page, email)
+    await seedOtp(syncBootstrap, email)
+    await submitOtp(page)
+
+    const recoveryWords = await readRecoveryWords(page)
+    await confirmRecoveryWords(page, recoveryWords)
+    await expectAuthenticated(page, email)
+
+    await signOutFromUi(page)
+    await openRecoveryLink(page, syncBootstrap, email)
+    await fillRecoveryPhrase(page, WRONG_VALID_RECOVERY_PHRASE)
+    await page.getByRole('button', { name: 'Restore access' }).click()
+
+    await expect(page.getByText('Recovery phrase does not match. Please try again.')).toBeVisible()
+    await expect(page.getByRole('group', { name: 'Recovery phrase' })).toBeVisible()
+    await expect
+      .poll(() => accountInfo(page))
+      .toMatchObject({ signedIn: false, email, deviceId: null })
   })
 })

@@ -53,7 +53,9 @@ const FAST_QUERIES = {
   'search: one word': 8.2,
   'search: two words': 9.1,
   'tasks: all view': 0.6,
-  'inbox: list': 0.225
+  'inbox: list': 0.225,
+  'tasks: list 100': 0.925,
+  'inbox: list 100': 0.225
 }
 
 function gate(...args) {
@@ -66,7 +68,7 @@ describe('perf budget gate', () => {
     const queries = queriesOutput('fast', FAST_QUERIES)
     const result = gate('--machine', 'reference-mac', '--launch', launch, '--queries', queries)
     assert.equal(result.status, 0, result.stderr)
-    assert.equal(result.stdout.match(/\| pass \|$/gm)?.length, 7, result.stdout)
+    assert.equal(result.stdout.match(/\| pass \|$/gm)?.length, 9, result.stdout)
   })
 
   it('fails naming the metric, its value and its budget', () => {
@@ -136,7 +138,7 @@ describe('perf budget gate', () => {
       'launch-bench': launch,
       vault_queries: queries
     })
-    assert.equal(failures.length, 2, failures.join('\n'))
+    assert.equal(failures.length, 4, failures.join('\n'))
     assert.match(
       failures[0],
       /^search: one word \(vault-queries\) cannot be checked: compare\.mjs has no reader for producer "vault-queries"/
@@ -170,7 +172,9 @@ describe('perf budget gate', () => {
       'launch-vault-open-ready': 500,
       'launch-renderer-loaded': 700,
       'query-search-one-word': 10.9375,
-      'query-search-two-words': 10.9375
+      'query-search-two-words': 10.9375,
+      'query-tasks-list-100': 0.925,
+      'query-inbox-list-100': 0.225
     })
   })
 })

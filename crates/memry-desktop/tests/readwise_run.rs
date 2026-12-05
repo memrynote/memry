@@ -58,6 +58,8 @@ mod after;
 mod claim;
 #[path = "readwise_run/connect.rs"]
 mod connect;
+#[path = "readwise_run/full_text.rs"]
+mod full_text;
 #[path = "readwise_run/gate.rs"]
 mod gate;
 #[path = "readwise_run/schedule.rs"]
@@ -120,7 +122,8 @@ const PNG: &[u8] = &[
 /// A path prefix the fake answers with a status instead.
 type Fail = Arc<Mutex<Option<(&'static str, u16)>>>;
 
-/// The fake Readwise: the token check, the v2 export, the Reader list (`docs`, all under `new`), and `/img/`.
+/// The fake Readwise: the token check, the v2 export, the Reader list (`docs`, all under `new`,
+/// `html_content` only for `withHtmlContent=true`), and `/img/`.
 fn serve(books: &Books, docs: &Books, image: &ImageHook, fail: &Fail, seen: &Seen) -> Reply {
     if let Some((prefix, status)) = *fail.lock().unwrap()
         && seen.path().starts_with(prefix)
@@ -130,7 +133,12 @@ fn serve(books: &Books, docs: &Books, image: &ImageHook, fail: &Fail, seen: &See
     match seen.path() {
         "/api/v2/auth/" => Reply::status(204),
         "/api/v3/list/" => {
-            let all = docs.lock().unwrap().clone();
+            let mut all = docs.lock().unwrap().clone();
+            if seen.param("withHtmlContent").as_deref() != Some("true") {
+                for doc in &mut all {
+                    doc.as_object_mut().unwrap().remove("html_content");
+                }
+            }
             let listed = match seen.param("location").as_deref() {
                 Some("new") => all,
                 _ => Vec::new(),
@@ -243,7 +251,10 @@ fn vault_named(name: &str, files: &[(&str, &str)], books: Vec<Value>) -> Vault {
     }));
     let server_url = server.url();
     let client = server.client();
-    let images = RemoteImages::new(memry_desktop::http::builder().no_proxy()).unwrap();
+    // `images.test` names the fake too: an article image on this machine is never fetched.
+    let addr = server_url.trim_start_matches("http://").parse().unwrap();
+    let http = memry_desktop::http::builder().no_proxy();
+    let images = RemoteImages::new(http.resolve("images.test", addr)).unwrap();
     let indexing = Arc::new(AtomicBool::new(false));
     let is_indexing = Arc::clone(&indexing);
     let activity = ActivityLog::new();

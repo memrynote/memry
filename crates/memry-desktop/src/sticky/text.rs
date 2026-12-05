@@ -1,10 +1,12 @@
 //! `stickies/text.ts`: how sticky text splits into a title and a body.
 
+use memry_core::markdown::frontmatter::js_trim;
+
 /// The first line of the trimmed text is the title; whatever follows it, trimmed, is the body.
 pub fn split(text: &str) -> (&str, &str) {
-    let trimmed = text.trim();
+    let trimmed = js_trim(text);
     match trimmed.split_once('\n') {
-        Some((first, rest)) => (first.trim(), rest.trim()),
+        Some((first, rest)) => (js_trim(first), js_trim(rest)),
         None => (trimmed, ""),
     }
 }
@@ -43,5 +45,14 @@ mod tests {
             split("Milk\nline one\n\nline two"),
             ("Milk", "line one\n\nline two")
         );
+    }
+
+    #[test]
+    fn the_split_trims_what_javascript_trim_trims() {
+        // JS `trim` strips a pasted BOM (U+FEFF) and keeps NEL (U+0085); Rust `str::trim`
+        // does the opposite.
+        assert_eq!(split("\u{feff}Milk\n\u{feff}body"), ("Milk", "body"));
+        assert_eq!(split("\u{85}x"), ("\u{85}x", ""));
+        assert_eq!(split("x\n\u{85}"), ("x", "\u{85}"));
     }
 }

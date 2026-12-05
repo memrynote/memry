@@ -119,9 +119,12 @@ describe('use-inbox-mutations', () => {
     })
   })
 
-  it('handles item CRUD cache updates', () => {
+  it('handles item CRUD cache updates', async () => {
+    inboxService.update.mockResolvedValue({ success: true })
+    inboxService.unarchive.mockResolvedValue({ success: true })
+    inboxService.deletePermanent.mockResolvedValue({ success: true })
     renderHook(() => useUpdateInboxItem())
-    latestMutation().mutationFn({ id: 'item-1', title: 'Updated' } as never)
+    await latestMutation().mutationFn({ id: 'item-1', title: 'Updated' } as never)
     latestMutation().onSuccess?.({}, { id: 'item-1' } as never)
     expect(inboxService.update).toHaveBeenCalledWith({ id: 'item-1', title: 'Updated' })
     expect(reactQuery.queryClient.invalidateQueries).toHaveBeenCalledWith({
@@ -137,7 +140,7 @@ describe('use-inbox-mutations', () => {
     })
 
     renderHook(() => useUnarchiveInboxItem())
-    latestMutation().mutationFn('item-3' as never)
+    await latestMutation().mutationFn('item-3' as never)
     latestMutation().onSuccess?.({}, 'item-3' as never)
     expect(inboxService.unarchive).toHaveBeenCalledWith('item-3')
     expect(reactQuery.queryClient.invalidateQueries).toHaveBeenCalledWith({
@@ -145,7 +148,7 @@ describe('use-inbox-mutations', () => {
     })
 
     renderHook(() => useDeletePermanentInboxItem())
-    latestMutation().mutationFn('item-4' as never)
+    await latestMutation().mutationFn('item-4' as never)
     latestMutation().onSuccess?.({}, 'item-4' as never)
     expect(inboxService.deletePermanent).toHaveBeenCalledWith('item-4')
     expect(reactQuery.queryClient.removeQueries).toHaveBeenCalledWith({
@@ -219,8 +222,9 @@ describe('use-inbox-mutations', () => {
     latestMutation().onSuccess?.({}, undefined as never)
     expect(inboxService.fileAllStale).toHaveBeenCalled()
 
+    inboxService.retryTranscription.mockResolvedValue({ success: true })
     renderHook(() => useRetryTranscription())
-    latestMutation().mutationFn('voice-1' as never)
+    await latestMutation().mutationFn('voice-1' as never)
     latestMutation().onSuccess?.({}, 'voice-1' as never)
     expect(inboxService.retryTranscription).toHaveBeenCalledWith('voice-1')
 
@@ -250,4 +254,36 @@ describe('use-inbox-mutations', () => {
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['inbox', 'list'] })
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['inbox', 'stats'] })
   })
+
+  it.each([
+    ['update', () => useUpdateInboxItem(), inboxService.update, { id: 'item-1', title: 'New' }],
+    ['unarchive', () => useUnarchiveInboxItem(), inboxService.unarchive, 'item-1'],
+    [
+      'deletePermanent',
+      () => useDeletePermanentInboxItem(),
+      inboxService.deletePermanent,
+      'item-1'
+    ],
+    ['retryTranscription', () => useRetryTranscription(), inboxService.retryTranscription, 'item-1']
+  ] as const)(
+    'fails the %s mutation when the service refuses it',
+    async (_name, hook, service, input) => {
+      reactQuery.real = true
+      service.mockResolvedValue({ success: false, error: 'Item not found' })
+      const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } })
+      const invalidate = vi.spyOn(client, 'invalidateQueries')
+      const remove = vi.spyOn(client, 'removeQueries')
+      const wrapper = ({ children }: { children: ReactNode }) => (
+        <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      )
+      const { result } = renderHook(hook, { wrapper })
+      const mutateAsync = result.current.mutateAsync as (
+        variables: typeof input
+      ) => Promise<unknown>
+
+      await expect(mutateAsync(input)).rejects.toThrow('Item not found')
+      expect(invalidate).not.toHaveBeenCalled()
+      expect(remove).not.toHaveBeenCalled()
+    }
+  )
 })

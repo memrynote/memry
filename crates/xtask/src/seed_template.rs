@@ -156,15 +156,32 @@ pub fn parse(args: &[String]) -> Result<(Profile, Option<PathBuf>), String> {
     Ok((profile, vault))
 }
 
+/// A relative `--vault` names a folder under the directory `pnpm` ran in (`INIT_CWD`), not
+/// `crates/`, which the root `seed*` scripts `cd` into. Run without pnpm, `INIT_CWD` is unset
+/// and the path stays relative to the current directory.
+pub fn resolve_vault_arg(vault: PathBuf) -> PathBuf {
+    match std::env::var_os("INIT_CWD") {
+        Some(base) if vault.is_relative() && !base.is_empty() => PathBuf::from(base).join(vault),
+        _ => vault,
+    }
+}
+
 /// `cargo xtask seed demo|rich|small ...`.
 pub fn run(args: &[String]) -> Result<(), String> {
     let (profile, vault) = parse(args)?;
     let vault = vault
+        .map(resolve_vault_arg)
         .or_else(|| profile.default_vault())
         .ok_or("no home folder: pass --vault")?;
     println!("Seeding {profile:?} vault at: {}", vault.display());
-    let counts = seed_profile(profile, &vault, Utc::now(), seed_store()?)
-        .map_err(|error| error.to_string())?;
+    let counts =
+        seed_profile(profile, &vault, Utc::now(), seed_store()?).map_err(|error| match error {
+            // An Electron-seeded vault has no sandbox icon, so it lands here too.
+            SandboxError::TargetNotEmpty(_) => format!(
+                "{error}\nDelete that folder, or pass --vault <a new folder>, and seed again."
+            ),
+            error => error.to_string(),
+        })?;
     println!(
         "Seeded {} notes, {} journal entries, {} files, {} canvases.",
         counts.notes, counts.journal_entries, counts.files, counts.canvases

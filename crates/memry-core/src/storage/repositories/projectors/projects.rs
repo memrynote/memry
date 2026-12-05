@@ -18,8 +18,8 @@ use crate::api::errors::StorageError;
 
 use super::super::schema::{Field, Kind, Object, ProjectionError, read_fields};
 use super::{
-    ItemContext, clock_text, failed, field_clocks_text, flag, instant, number_or_default, text,
-    text_or_default,
+    ItemContext, clock_text, failed, field_clocks_text, flag, instant, number, number_or_default,
+    text, text_or_default,
 };
 
 /// **Every entry is `opt_null`**, for the reason `TASK_FIELDS` in the sibling
@@ -225,7 +225,11 @@ fn project_links(
                 text_or_default(link, "itemType", ""),
                 text_or_default(link, "itemId", ""),
                 number_or_default(link, "position", position as i64),
-                flag(link, "pinned"),
+                // A number on the wire (`ProjectLinkSyncSchema.pinned`), 0 when
+                // absent, as Electron's `pinned: l.pinned ?? 0` stores it.
+                number(link, "pinned")
+                    .or_else(|| flag(link, "pinned"))
+                    .unwrap_or(0),
                 instant(link, "createdAt"),
                 clock_text(view),
                 item.synced_at,

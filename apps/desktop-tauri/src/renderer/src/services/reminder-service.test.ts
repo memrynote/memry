@@ -170,7 +170,7 @@ describe('reminder-service', () => {
     expect(commands.reminderGet).not.toHaveBeenCalled()
   })
 
-  it('names a reminder a pull applied, and ignores pushes and other types', () => {
+  it('names each reminder a pull applied, and ignores pushes and other types', () => {
     const callback = vi.fn()
     onReminderSynced(callback)
     const synced = (
@@ -181,11 +181,11 @@ describe('reminder-service', () => {
     synced('push', [{ itemId: 'rem_1', type: 'reminder', itemOperation: 'update' }])
     synced('pull', [
       { itemId: 'task_1', type: 'task', itemOperation: 'update' },
-      { itemId: 'rem_1', type: 'reminder', itemOperation: 'update' }
+      { itemId: 'rem_1', type: 'reminder', itemOperation: 'update' },
+      { itemId: 'rem_2', type: 'reminder', itemOperation: 'delete' }
     ])
 
-    expect(callback).toHaveBeenCalledTimes(1)
-    expect(callback).toHaveBeenCalledWith({ id: 'rem_1' })
+    expect(callback.mock.calls).toEqual([[{ id: 'rem_1' }], [{ id: 'rem_2' }]])
   })
 
   it('answers a notification click with the reminder, and nothing once unsubscribed', async () => {

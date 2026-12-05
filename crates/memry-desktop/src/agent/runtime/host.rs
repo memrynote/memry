@@ -8,10 +8,10 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 
 use super::approvals::PendingApproval;
 use super::gate::{PreviewKind, ReviewTarget, ToolApprovalMode};
+use super::preferences::agent_preferences;
 use super::trust::{edit_vault_trust_list, vault_trust_list};
 use super::write_gate::{ApprovalLabel, GateHost};
 use crate::agent::store::{AgentStore, ConversationPatch};
@@ -121,12 +121,7 @@ impl GateHost for VaultGateHost {
     }
 
     fn approval_mode(&self) -> ToolApprovalMode {
-        self.0
-            .config
-            .agent()
-            .tool_approval_mode
-            .and_then(|mode| serde_json::from_value(Value::String(mode)).ok())
-            .unwrap_or_default()
+        agent_preferences(&self.0.config).tool_approval_mode
     }
 
     fn approval_requested(&self, approval: &PendingApproval) {

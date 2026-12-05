@@ -324,7 +324,9 @@
     "definitionsFileUnreadable": "Kan eigenschapswijzigingen niet opslaan omdat .memry/properties.md niet kan worden gelezen. Herstel of verwijder dat bestand en probeer het opnieuw.",
     "definitionsFileWriteFailed": "Eigenschapswijzigingen kunnen niet worden opgeslagen omdat .memry/properties.md niet kan worden geschreven.",
     "noteChanged": "Deze notitie is gewijzigd terwijl de eigenschappen werden opgeslagen. Probeer het opnieuw.",
-    "noteNotPulled": "De tekst van deze notitie is nog niet klaar met synchroniseren, dus de eigenschappen kunnen nog niet worden gewijzigd."
+    "noteNotPulled": "De tekst van deze notitie is nog niet klaar met synchroniseren, dus de eigenschappen kunnen nog niet worden gewijzigd.",
+    "optionExists": "“{value}” is al een optie van deze eigenschap. Kies een andere naam.",
+    "optionRenameUnfinished": "Het hernoemen van “{from}” naar “{to}” in {property} heeft {count, plural, one {# notitie} other {# notities}} niet gewijzigd. Ze bevatten nog steeds “{from}”: stel ze handmatig in."
   },
   "reminder": {
     "notFound": "Herinnering niet gevonden",

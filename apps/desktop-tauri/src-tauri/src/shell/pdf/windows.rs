@@ -17,25 +17,26 @@ use webview2_com::{
 };
 use windows_core::{HSTRING, Interface, PWSTR};
 
-use super::{Done, MARGIN_INCHES, Paper, may_load};
+use super::{Done, MARGIN_INCHES, Paper, Route};
 
 /// The status a refused request is answered with: a navigation that gets `204 No Content` does
 /// not commit, so the page stays the note.
 const REFUSED: i32 = 204;
 
-fn allows(raw: &str, page: &Url) -> bool {
-    Url::parse(raw).is_ok_and(|to| may_load(&to, page))
+fn allows(raw: &str, route: &Route) -> bool {
+    Url::parse(raw).is_ok_and(|to| route.may_load(&to))
 }
 
-/// Holds `webview` to `page`: every request from any of its documents, frames or workers that
-/// [`may_load`] refuses gets an empty `204`, and every frame navigation it refuses is cancelled.
+/// Holds `webview` to its `route`: every request from any of its documents, frames or workers
+/// that [`Route::may_load`] refuses gets an empty `204`, and every frame navigation it refuses is
+/// cancelled.
 /// wry's `NavigationStarting` handler (`on_navigation`) sees the main frame only, and a cancel
 /// there did not keep a `<meta http-equiv="refresh">` off the network. wry's custom-protocol
 /// handler still serves the page, which this lets through.
-pub fn guard(webview: &PlatformWebview, page: &Url) -> Result<(), String> {
+pub fn guard(webview: &PlatformWebview, route: &Arc<Route>) -> Result<(), String> {
     let env = webview.environment();
-    let requests = page.clone();
-    let frames = page.clone();
+    let requests = Arc::clone(route);
+    let frames = Arc::clone(route);
     // SAFETY: the controller, its core and the environment are live COM objects owned by the
     // print window's webview, used on the main thread that `with_webview` runs on.
     let guarded = unsafe {

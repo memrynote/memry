@@ -73,7 +73,7 @@ The app embeds a W3C WebDriver server, but only in a build made with the `e2e` c
 
 The harness starts one app per test, on a free port, with its own data directory, log directory, webview profile and device id (`e2e-<uuid>`). The app process gets only `MEMRY_E2E=1` and `TAURI_WEBDRIVER_PORT`. Everything else goes in a control file, `<temp dir>/memry-e2e/control-<port>.json`: `appDataDir`, `logDir`, `device`, `testVaultPath`, `syncServerUrl` and `extraEnv` (`memry_desktop::e2e::control`). The app reads the file named by its own `TAURI_WEBDRIVER_PORT` before it computes any path, and ignores `MEMRY_APP_DATA_DIR` and `MEMRY_TEST_LOG_DIR`. `fresh` throws `control file not applied` when the app reports other directories than the file named. `restart(app)` closes the app gracefully and starts it again on the same files. The pid changes and the data stays.
 
-The main process has no eval. A spec calls a named command: `invokeTest(app, 'e2e_...', args)`. Every command starts with `e2e_`, answers `e2e_disabled` while the gate is closed, and is listed in `apps/desktop-tauri/e2e/HOOKS.md` next to the Electron hook it replaces. A command that ends the page or the app never replies, so a spec calls it with `sendTest(app, 'e2e_...')`, which does not wait for the reply. A WebDriver call that such a death interrupts fails, and WebDriver sends it again to whatever page comes next.
+The Rust side of the app (`memry-tauri` and `memry_desktop`) has no eval. A spec calls a named command: `invokeTest(app, 'e2e_...', args)`. `e2e::dispatcher` (`src-tauri/src/e2e/mod.rs`) routes it. Every command starts with `e2e_`, answers `e2e_disabled` while the gate (`memry_desktop::e2e::gate::E2eGate`) is closed, and is listed in `apps/desktop-tauri/e2e/HOOKS.md` next to the Electron hook it replaces. A command that ends the page or the app never replies, so a spec calls it with `sendTest(app, 'e2e_...')`, which does not wait for the reply. A WebDriver call that such a death interrupts fails, and WebDriver sends it again to whatever page comes next.
 
 Two instances at once need macOS 14 or later, because each instance needs its own webview data store.
 
@@ -130,7 +130,7 @@ Options:
 - `MEMRY_AGENT_SCALE=2` renders at 2x on Windows (`WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`) and Linux (`GDK_SCALE`). macOS renders at the display scale and ignores it.
 - `MEMRY_AGENT_BINARY=<path>` replaces the debug binary in `crates/target/debug/` (`MemryNote` on macOS, `Memrynote.exe` on Windows, `memrynote` on Linux). `TAURI_WEBDRIVER_PORT=<port>` replaces 9222.
 
-`eval` runs in the renderer. The main process has no eval. The webview is driven by the `webdriver-memry` MCP server (`apps/desktop-tauri/scripts/webdriver-mcp.mjs`, `.pi/mcp.json`), which keeps the tool names of the Playwright MCP (`browser_snapshot`, `browser_click`, `browser_type`, `browser_take_screenshot`, ...). `pnpm staging:tauri` runs the app against staging, and `pnpm staging:tauri:debug` adds the e2e build with WebDriver on port 9333 and a persistent profile in `~/.memry/staging-tauri-profile`. Both read `apps/desktop-tauri/.env.staging`, which is gitignored.
+`eval` runs in the renderer. The Rust side has no eval, so `query` and `index-query` read its databases. The webview is driven by the `webdriver-memry` MCP server (`apps/desktop-tauri/scripts/webdriver-mcp.mjs`, `.pi/mcp.json`), which keeps the tool names of the Playwright MCP (`browser_snapshot`, `browser_click`, `browser_type`, `browser_take_screenshot`, ...). `pnpm staging:tauri` runs the app against staging, and `pnpm staging:tauri:debug` adds the e2e build with WebDriver on port 9333 and a persistent profile in `~/.memry/staging-tauri-profile`. Both read `apps/desktop-tauri/.env.staging`, which is gitignored.
 
 ### Launch smoke
 
@@ -166,7 +166,7 @@ pnpm seed1k --vault=/tmp/bench
 pnpm bench:memory -- --app <MemryNote.app | memry-tauri | .exe> --vault /tmp/bench --runs 3 --idle 60 --out /tmp/memory.json
 ```
 
-`pnpm bench:queries` (`crates/memry-desktop/benches/vault_queries.rs`) writes 15,000 notes, 5,000 tasks and 2,000 inbox items through a session wired as the app wires it, then prints the p50 and p95 of the full-text search, the Tasks page's `all` view and the inbox list, over every timed call (criterion's warm-up included).
+`pnpm bench:queries` (`crates/memry-desktop/benches/vault_queries.rs`) writes 15,000 notes, 5,000 tasks and 2,000 inbox items through a session wired as the app wires it, then prints the p50 and p95 of the full-text search, the Tasks page's `all` view, the inbox list and Electron's two 100-row queries (`tasks: list 100`, `inbox: list 100`), over every timed call (criterion's warm-up included).
 
 ## Electron app
 
