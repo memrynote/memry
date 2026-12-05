@@ -9,9 +9,10 @@ use std::sync::{Arc, Mutex};
 use memry_core::domain::file_text::{
     FileTextJobStatus, FileTextOwner, MAX_PART_TEXT_BYTES, TextSource,
 };
+use memry_desktop::attachments::MAX_FILE_SIZE;
 use memry_desktop::services::file_text::{PdfPages, PdfReader};
 
-use crate::file_text_env::{Ft, ft_with, ft_without_ocr, own};
+use crate::file_text_env::{Ft, Ocr, ft_built, ft_with, ft_without_ocr, own};
 
 /// Pages by file name: `Ok(text layer)` or `Err` for a page the worker fails on.
 #[derive(Default)]
@@ -463,6 +464,47 @@ fn an_image_without_ocr_is_not_read_and_fails_for_the_retry() {
         (FileTextJobStatus::Failed, Some("OCR unavailable"), Some(1))
     );
     assert_eq!(f.text(of.owner.id()), "");
+}
+
+/// An image over the attachment cap (a synced or hand-copied one of any size) is never read into
+/// memory nor given to OCR, and its job says why; the day-old retry leaves it alone.
+#[test]
+fn an_oversize_image_is_not_read_and_fails_with_a_reason() {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let recognize = {
+        let calls = calls.clone();
+        Ocr::Real(Arc::new(move |_| {
+            calls.fetch_add(1, Ordering::SeqCst);
+            Ok("Zebra".into())
+        }))
+    };
+    let mut f = ft_built(&[], Arc::new(FakePdf::default()), recognize, "1.0.0");
+    let id = f.write_note("n.md", "# Note\n");
+    let folder = f.e.vault.join("attachments").join(&id);
+    std::fs::create_dir_all(&folder).unwrap();
+    let size = MAX_FILE_SIZE as u64 + 1;
+    std::fs::File::create(folder.join("big.png"))
+        .unwrap()
+        .set_len(size)
+        .expect("sparse length");
+    f.write_note(
+        "n.md",
+        &format!("# Note\n\n![big](attachments/{id}/big.png)\n"),
+    );
+    let of = TextSource::new(FileTextOwner::note(id), "big.png");
+    let job = f.settled_job(&of);
+    assert_eq!(
+        (job.status, job.error.as_deref()),
+        (
+            FileTextJobStatus::Failed,
+            Some(format!("Too large to read ({size} bytes, limit {MAX_FILE_SIZE})").as_str())
+        )
+    );
+    assert_eq!(calls.load(Ordering::SeqCst), 0, "OCR never called");
+    f.clock_offset.store(25 * 60 * 60 * 1000, Ordering::SeqCst);
+    f.scanned();
+    assert_eq!(f.job(&of).unwrap(), job, "not read again");
+    assert_eq!(calls.load(Ordering::SeqCst), 0);
 }
 
 /// A stop that lands while a failed page's document is opened again: that open started a new

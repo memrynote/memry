@@ -18,10 +18,10 @@
 //!   (no job) or signature moved -> pending -> done
 //!                                          -> failed (unopenable, missing, a link outside the
 //!                                             vault, MAX_CONSECUTIVE_FAILURES pages in a row,
-//!                                             or HTML over HTML_TEXT_MAX_BYTES)
+//!                                             or HTML or an image over its read limit)
 //!   failed, or done with unreadable pages,
 //!     under another app version or a day old -> pending again (unreadable pages only;
-//!                                               never oversized HTML)
+//!                                               never an oversized file)
 //!   OCR pages read without a language chosen
 //!     since                                  -> pending again (OCR pages read again, their
 //!                                               old text kept until then)
@@ -174,9 +174,20 @@ fn file_signature(path: &Path) -> Option<Signature> {
     })
 }
 
-/// Never parsed, and never retried while its bytes stay the same.
-fn is_oversized_html(file: &TextFile, size: u64) -> bool {
-    file.kind == TextKind::Html && size > super::html::HTML_TEXT_MAX_BYTES as u64
+/// The most bytes of a file read into memory: an HTML file's text cap, and for an image the
+/// attachment cap, since a synced or hand-copied image can be any size. A PDF is paged by its
+/// reader.
+fn read_limit(kind: TextKind) -> Option<usize> {
+    match kind {
+        TextKind::Html => Some(super::html::HTML_TEXT_MAX_BYTES),
+        TextKind::Image => Some(crate::attachments::MAX_FILE_SIZE),
+        TextKind::Pdf => None,
+    }
+}
+
+/// Over its [`read_limit`]: never read, and never retried while its bytes stay the same.
+fn is_oversized(file: &TextFile, size: u64) -> bool {
+    read_limit(file.kind).is_some_and(|limit| size > limit as u64)
 }
 
 fn attachment_kind(name: &str) -> Option<TextKind> {
