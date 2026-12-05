@@ -8,7 +8,9 @@
 //! and `Z` or `z`, or `±HH:mm` or V8's `±HHmm`), where V8 takes a day 1 to 31 in every month and
 //! rolls the excess into the next (`2024-02-30` is `2024-03-01`), and V8's legacy forms of the
 //! shape `[weekday,] Month D[,] YYYY [h:mm[:ss] [AM|PM] [GMT|UTC|±hhmm]]`, `D Month YYYY ...`,
-//! `M/D/YYYY` and `YYYY/M/D`. Anything else is `NaN`, which V8 would sometimes still parse;
+//! `M/D/YYYY` and `YYYY/M/D`. As in V8, an hour 0 to 12 takes AM or PM, and a number past 59
+//! after `h:` with no seconds is a date number, so beside a named month `23:60` is 23:00.
+//! Anything else is `NaN`, which V8 would sometimes still parse;
 //! `tests/importer_raindrop.rs` pins the forms against node.
 
 use std::sync::LazyLock;
@@ -145,7 +147,7 @@ fn parse_legacy(text: &str) -> Option<(f64, bool)> {
     let mut numbers: Vec<i64> = Vec::new();
     let mut time = (0i64, 0i64, 0i64, 0i64);
     let (mut has_time, mut offset, mut zoned) = (false, 0i64, false);
-    let mut slash_date = false;
+    let (mut slash_date, mut spilled) = (false, false);
     let mut i = 0;
     while i < tokens.len() {
         let t = tokens[i];
@@ -156,7 +158,7 @@ fn parse_legacy(text: &str) -> Option<(f64, bool)> {
             if let Some(idx) = MONTHS.iter().position(|m| *m == key) {
                 month = Some(idx as i64 + 1);
             } else if DAYS.contains(&key) || lower == "t" && !numbers.is_empty() {
-            } else if lower == "am" || lower == "pm" {
+            } else if (lower == "am" || lower == "pm") && has_time {
                 meridiem = Some(if lower == "am" { "am" } else { "pm" });
             } else if matches!(lower.as_str(), "utc" | "gmt" | "ut" | "z") {
                 offset = 0;
@@ -193,6 +195,12 @@ fn parse_legacy(text: &str) -> Option<(f64, bool)> {
                         time.3 = frac.parse().ok()?;
                         i += 2;
                     }
+                } else if time.1 > 59 {
+                    // V8 only takes 0 to 59 as the minute and hands the number to the date
+                    // (v8 src/date/dateparser-inl.h:104-114).
+                    numbers.push(time.1);
+                    time.1 = 0;
+                    spilled = true;
                 }
             } else {
                 numbers.push(n);
@@ -232,7 +240,8 @@ fn parse_legacy(text: &str) -> Option<(f64, bool)> {
         }
     }
     let (y, mo, d) = match (month, numbers.as_slice()) {
-        (Some(m), [a, b]) => {
+        // Beside a named month V8 ignores a third date number (src/date/dateparser.cc:36-48).
+        (Some(m), [a, b, ..]) if numbers.len() == 2 + usize::from(spilled) => {
             if *a > 31 {
                 (*a, m, *b)
             } else {
@@ -252,7 +261,9 @@ fn parse_legacy(text: &str) -> Option<(f64, bool)> {
     };
     let mut hour = time.0;
     match meridiem {
-        Some(_) if !(1..=12).contains(&hour) => return None,
+        // V8's `IsHour12` (src/date/dateparser.h:318); AM or PM before a time is a stray word
+        // (src/date/dateparser-inl.h:122-131).
+        Some(_) if !(0..=12).contains(&hour) => return None,
         Some("pm") => hour = hour % 12 + 12,
         Some(_) => hour %= 12,
         None => {}
@@ -334,4 +345,65 @@ pub fn iso_date_from_millis(ms: f64) -> Result<String, ExtractError> {
 /// `try { return new Date(text).toISOString().split('T')[0] } catch { return '' }`.
 pub fn iso_date_or_empty(text: &str) -> String {
     iso_date_from_text(text).unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_date;
+
+    /// Each value is `Date.parse(text)` in Electron 43.8.13 (V8 15.0) with `TZ=UTC`.
+    fn assert_v8(cases: &[(&str, Option<f64>)]) {
+        for (text, want) in cases {
+            assert_eq!(parse_date(text), *want, "{text:?}");
+        }
+    }
+
+    #[test]
+    fn hour_zero_takes_am_or_pm_as_in_v8() {
+        assert_v8(&[
+            ("Jan 1 2024 0:00 AM", Some(1704067200000.0)),
+            ("Jan 1 2024 0:30 PM", Some(1704112200000.0)),
+            ("Jan 1 2024 00:00 AM", Some(1704067200000.0)),
+            ("Jan 1 2024 0:59:59 PM", Some(1704113999000.0)),
+            ("1/1/2024 0:15 am", Some(1704068100000.0)),
+            ("Mon, Jan 1 2024 0:15 AM GMT", Some(1704068100000.0)),
+            ("Jan 1 2024 00:30 PM +0300", Some(1704101400000.0)),
+            ("Jan 1 2024 12:00 AM", Some(1704067200000.0)),
+            ("Jan 1 2024 13:00 PM", None),
+            ("Jan 1 2024 24:00 AM", None),
+            ("Jan 1 2024 AM", None),
+            ("1/1/2024 PM", None),
+            ("Jan 1 2024 PM 0:30", None),
+        ]);
+    }
+
+    #[test]
+    fn am_or_pm_before_the_time_is_a_stray_word_as_in_v8() {
+        assert_v8(&[
+            ("Jan 1 2024 PM 5:30", None),
+            ("1/1/2024 PM 5:30", None),
+            ("PM Jan 1 2024 5:30", Some(1704087000000.0)),
+            ("Mon PM Jan 1 2024 5:30", Some(1704087000000.0)),
+        ]);
+    }
+
+    #[test]
+    fn a_minute_past_59_without_seconds_is_a_date_number_as_in_v8() {
+        assert_v8(&[
+            ("Jan 1 2024 23:60", Some(1704150000000.0)),
+            ("Jan 1 2024 10:75", Some(1704103200000.0)),
+            ("1 Jan 2024 23:60", Some(1704150000000.0)),
+            ("2024 Jan 1 23:60", Some(1704150000000.0)),
+            ("Jan 1 23:60 2024", Some(-315536400000.0)),
+            ("Jan 1 2024 0:60 AM", Some(1704067200000.0)),
+            ("Jan 1 2024 11:60 PM", Some(1704150000000.0)),
+            ("Jan 1 2024 23:60 +0200", Some(1704142800000.0)),
+            ("Jan 1 2024 24:00", Some(1704153600000.0)),
+            ("Jan 1 2024 23:60 PM", None),
+            ("Jan 1 2024 23:60:15", None),
+            ("Jan 1 2024 24:01", None),
+            ("1/1/2024 23:60", None),
+            ("2024/1/1 23:60", None),
+        ]);
+    }
 }

@@ -143,14 +143,26 @@ impl Roots {
 
     /// The document after inlining, from a note at the vault's root.
     fn inline_html(&self, html: &str) -> String {
+        self.inline_html_from("Note.md", html)
+    }
+
+    /// The document after inlining, from the note at `note_path`.
+    fn inline_html_from(&self, note_path: &str, html: &str) -> String {
         inline_export_images(
             html,
             ImageSource {
-                note_path: Some("Note.md"),
+                note_path: Some(note_path),
                 vault_path: Some(self.vault.path()),
                 app_data: Some(self.app_data.path()),
             },
         )
+    }
+
+    /// Writes the png bytes to `attachments/note-a/<name>` in the vault.
+    fn attachment(&self, name: &str) {
+        let dir = self.vault.path().join("attachments/note-a");
+        std::fs::create_dir_all(&dir).expect("attachments");
+        std::fs::write(dir.join(name), PNG).expect("attachment");
     }
 
     /// The `src` after inlining, from a note at the vault's root.
@@ -384,6 +396,129 @@ fn an_empty_vault_path_is_no_vault() {
         },
     );
     assert_eq!(cwd_relative, format!("<img src=\"{src}\">"));
+}
+
+// The ordinary paths of Electron's export-image-inliner.test.ts:40-225. Its
+// two cases that inline a file outside the vault are refused here on purpose
+// (`only_files_under_the_vault_or_app_data_are_inlined`).
+
+#[test]
+fn a_note_relative_image_becomes_its_bytes_and_keeps_its_alt() {
+    let roots = Roots::new();
+    roots.attachment("photo.png");
+    std::fs::create_dir(roots.vault.path().join("Folder")).expect("folder");
+    assert_eq!(
+        roots.inline_html_from(
+            "Folder/Note.md",
+            "<p><img src=\"../attachments/note-a/photo.png\" alt=\"pic\"></p>"
+        ),
+        format!("<p><img src=\"{PNG_URI}\" alt=\"pic\"></p>")
+    );
+    assert_eq!(roots.inline("attachments/note-a/photo.png"), PNG_URI);
+}
+
+/// A ref is percent-decoded before it is read, and one that does not decode
+/// is read as written.
+#[test]
+fn a_relative_ref_is_percent_decoded_or_read_as_written() {
+    let roots = Roots::new();
+    roots.attachment("my photo.png");
+    roots.attachment("%E0%A4%A.png");
+    assert_eq!(roots.inline("attachments/note-a/my%20photo.png"), PNG_URI);
+    assert_eq!(roots.inline("attachments/note-a/%E0%A4%A.png"), PNG_URI);
+}
+
+#[test]
+fn a_malformed_file_or_memry_file_url_stays_as_written() {
+    let roots = Roots::new();
+    roots.attachment("photo.png");
+    for src in ["file://host/photo.png", "memry-file://local/%E0%A4%A.png"] {
+        assert_eq!(roots.inline(src), src, "{src}");
+    }
+}
+
+/// `escape.png` is where the climb lands if `..` above the root is dropped.
+#[test]
+fn a_ref_that_climbs_above_the_vault_stays_as_written() {
+    let roots = Roots::new();
+    std::fs::write(roots.vault.path().join("escape.png"), PNG).expect("png");
+    let html = "<img src=\"../../escape.png\">";
+    assert_eq!(roots.inline_html_from("Folder/Note.md", html), html);
+}
+
+#[test]
+fn only_allowlisted_image_extensions_are_inlined() {
+    let roots = Roots::new();
+    for (name, mime) in [
+        ("a.png", "image/png"),
+        ("a.jpg", "image/jpeg"),
+        ("a.jpeg", "image/jpeg"),
+        ("a.gif", "image/gif"),
+        ("a.webp", "image/webp"),
+        ("a.svg", "image/svg+xml"),
+        ("a.bmp", "image/bmp"),
+        ("a.avif", "image/avif"),
+        ("a.ico", "image/x-icon"),
+    ] {
+        roots.attachment(name);
+        assert_eq!(
+            roots.inline(&format!("attachments/note-a/{name}")),
+            format!("data:{mime};base64,iVBORw=="),
+            "{name}"
+        );
+    }
+    roots.attachment("photo.heic");
+    let heic = "attachments/note-a/photo.heic";
+    assert_eq!(roots.inline(heic), heic);
+}
+
+#[test]
+fn a_missing_file_or_a_remote_or_inline_src_stays_as_written() {
+    let roots = Roots::new();
+    for src in [
+        "attachments/note-a/missing.png",
+        "data:image/gif;base64,R0lGOD",
+        "https://example.com/a.png",
+        "http://example.com/b.png",
+    ] {
+        assert_eq!(roots.inline(src), src, "{src}");
+    }
+}
+
+#[test]
+fn a_repeated_image_is_rewritten_every_time_in_its_own_quotes() {
+    let roots = Roots::new();
+    roots.attachment("photo.png");
+    assert_eq!(
+        roots.inline_html(
+            "<img src=\"attachments/note-a/photo.png\"><img src='attachments/note-a/photo.png'>"
+        ),
+        format!("<img src=\"{PNG_URI}\"><img src='{PNG_URI}'>")
+    );
+}
+
+#[test]
+fn an_unknown_note_or_vault_leaves_the_document_alone() {
+    let roots = Roots::new();
+    roots.attachment("photo.png");
+    let html = "<img src=\"attachments/note-a/photo.png\">";
+    let vault = roots.vault.path();
+    for (note_path, vault_path) in [(None, Some(vault)), (Some("Note.md"), None)] {
+        let source = ImageSource {
+            note_path,
+            vault_path,
+            app_data: None,
+        };
+        assert_eq!(inline_export_images(html, source), html);
+    }
+}
+
+#[test]
+fn a_src_on_another_tag_stays_as_written() {
+    let roots = Roots::new();
+    roots.attachment("photo.png");
+    let html = "<script src=\"attachments/note-a/photo.png\"></script>";
+    assert_eq!(roots.inline_html(html), html);
 }
 
 #[test]

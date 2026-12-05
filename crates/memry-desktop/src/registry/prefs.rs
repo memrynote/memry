@@ -134,6 +134,16 @@ impl AppConfig {
         })
     }
 
+    /// Sets several top-level keys of the agent preferences in one write.
+    pub fn set_agent_fields(&self, fields: Vec<(&str, Value)>) -> Result<(), ConfigError> {
+        self.update(|map| {
+            for (key, value) in fields {
+                set_in(map, "agent", key, Some(value));
+            }
+            Ok(())
+        })
+    }
+
     /// Edits one vault's standing approvals in one read-modify-write, so two edits never lose
     /// each other's change, and returns the list as written. Every other vault's is left alone.
     pub fn edit_always_allowed_tools(

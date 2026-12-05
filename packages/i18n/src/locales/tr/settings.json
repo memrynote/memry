@@ -2625,7 +2625,8 @@
         "group": "İzinler",
         "hint": "Tüm ajan sohbetlerine uygulanır",
         "access": "Erişim",
-        "changes": "Değişiklikler"
+        "changes": "Değişiklikler",
+        "saveFailed": "Değişiklik kaydedilmedi. Gösterilen ayar, geçerli olan ayardır."
       },
       "runtimes": {
         "group": "Ajan çalışma ortamları",

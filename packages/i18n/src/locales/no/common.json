@@ -1179,7 +1179,8 @@
       "tabs": {
         "focusPane": "Fokuser en annen rute",
         "moveTabToPane": "Flytt fane til rute",
-        "maximizePane": "Maksimer gjeldende rute"
+        "maximizePane": "Maksimer gjeldende rute",
+        "resetPaneSizes": "Tilbakestill rutestørrelser"
       },
       "inbox": {
         "nextItem": "Neste element",

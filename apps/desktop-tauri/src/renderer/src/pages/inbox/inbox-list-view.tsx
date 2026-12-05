@@ -449,8 +449,17 @@ export function InboxListView({
       }
 
       // A fired reminder row carries the inbox item id — mark it viewed on open.
-      if (entry.inboxItemId) {
-        void inboxService.markViewed(entry.inboxItemId)
+      // The tab opens either way; a failed write is logged, never left unhandled.
+      const viewedId = entry.inboxItemId
+      if (viewedId) {
+        inboxService.markViewed(viewedId).then(
+          (result) => {
+            if (!result.success) {
+              log.warn(`Failed to mark reminder ${viewedId} viewed: ${result.error ?? 'unknown'}`)
+            }
+          },
+          (caught: unknown) => log.warn(`Failed to mark reminder ${viewedId} viewed`, caught)
+        )
       }
 
       const tab = buildReminderTargetTab({

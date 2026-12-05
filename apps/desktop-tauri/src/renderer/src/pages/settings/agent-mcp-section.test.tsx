@@ -14,6 +14,9 @@ vi.mock('../../../../generated/bindings', async (importOriginal) => {
   return { ...actual, commands: { ...actual.commands, ...agentMcp } }
 })
 
+const toastError = vi.hoisted(() => vi.fn())
+vi.mock('sonner', () => ({ toast: { error: toastError } }))
+
 const writeTextMock = vi.fn()
 
 /** `userEvent.setup()` installs its own clipboard, so the stub goes on after it. */
@@ -29,6 +32,7 @@ function setupUser(): ReturnType<typeof userEvent.setup> {
 describe('AgentMcpSection', () => {
   beforeEach(() => {
     writeTextMock.mockReset()
+    toastError.mockReset()
     agentMcp.agentMcpGetStatus.mockReset().mockResolvedValue({
       url: 'http://127.0.0.1:1234',
       ['token']: 'local-token-placeholder',
@@ -104,5 +108,21 @@ describe('AgentMcpSection', () => {
     expect(await screen.findByText('0 tools')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Copy Claude Desktop config' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Copy Claude Code config' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Copy URL' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Copy Bearer token' })).toBeDisabled()
+  })
+
+  it('shows an error toast and keeps the old token when rotation fails', async () => {
+    agentMcp.agentMcpRotateToken.mockRejectedValue(new Error('rotate failed'))
+    const user = setupUser()
+    render(<AgentMcpSection />)
+
+    await user.click(await screen.findByRole('button', { name: 'Rotate token' }))
+
+    await waitFor(() => {
+      expect(toastError).toHaveBeenCalledWith('Action failed')
+    })
+    expect(screen.getByText('loca••••••••lder')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Rotate token' })).toBeEnabled()
   })
 })

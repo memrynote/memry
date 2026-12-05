@@ -21,6 +21,22 @@ export async function bootstrapSyncDevice(
   await invokeTest(app, 'e2e_bootstrap_sync_device', { input })
 }
 
+/**
+ * Bind one app profile to the shared account, then reload its window, as the Electron specs'
+ * `signIn` did. Electron then wrote `currentVault` to its store; the e2e sign-in binds the open
+ * vault, which `fresh()` already made the current one.
+ */
+export async function signInDevice(
+  app: TauriApp,
+  page: Page,
+  input: SharedSyncBootstrap['deviceA']
+): Promise<void> {
+  await bootstrapSyncDevice(app, input)
+  await page.reload()
+  await page.waitForLoadState('domcontentloaded')
+  await waitForAppReady(page)
+}
+
 async function waitForSyncedDeviceList(page: Page, email: string): Promise<void> {
   await expect
     .poll(

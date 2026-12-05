@@ -85,6 +85,12 @@ pub enum TransferError {
     /// `errors:attachment.exceedsMaxSize`, refused before a byte is read.
     #[error("errors:attachment.exceedsMaxSize ({size} bytes, limit {limit})")]
     TooLarge { size: u64, limit: u64 },
+    /// `TextInMediaFileError` (`errors:attachment.textInMediaFile`, #5415): a media file that
+    /// holds text instead of media, refused before a request. Uploading it would replace the
+    /// note's blob with markdown on every device; it fails the same way on every retry, so the
+    /// queue drops the row.
+    #[error("errors:attachment.textInMediaFile")]
+    TextInMediaFile,
     /// The file's bytes differ between the pass that hashed it for `initiate`
     /// and the pass that uploads it. Nothing of the changed bytes left the
     /// device; the next attempt starts over.

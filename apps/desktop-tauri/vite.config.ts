@@ -5,6 +5,7 @@ import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { excalidrawSubsetWorker } from './scripts/excalidraw-subset-worker-plugin'
+import { pdfjsLegacy } from './scripts/pdfjs-legacy-plugin'
 
 const appRoot = fileURLToPath(new URL('.', import.meta.url))
 const workspaceRoot = resolve(appRoot, '../..')
@@ -61,6 +62,7 @@ export default defineConfig({
     react(),
     tailwindcss(),
     excalidrawSubsetWorker(),
+    pdfjsLegacy(),
     ...(e2eBuild ? [e2eRecordPage()] : [])
   ],
   // Excalidraw constructs its subset worker with `{ type: 'module' }`; see

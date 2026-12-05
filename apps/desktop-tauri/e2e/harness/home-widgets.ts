@@ -1,11 +1,9 @@
 // The Home widget surfaces the `specs/home/home-widget-*` and `home-journal-widget-*` specs drive
 // (Step 30c2, #3547), ported from the helpers of Electron's `tests/e2e/home-widget-*.e2e.ts` and
-// `home-journal-widget-*.e2e.ts`. Electron ran those specs on an empty vault (`.memry`, `notes`,
-// `journal`), so `test` here builds the same instead of copying `fixtures/test-vault`, whose two
-// notes would show up in the Recently edited widget.
+// `home-journal-widget-*.e2e.ts`. Electron ran those specs on an empty vault, so `test` is the
+// empty-vault one (`empty-vault.ts`): the two notes of `fixtures/test-vault` would show up in the
+// Recently edited widget.
 import * as fs from 'node:fs'
-import { mkdtempSync } from 'node:fs'
-import { tmpdir } from 'node:os'
 import * as path from 'node:path'
 
 import matter from 'gray-matter'
@@ -16,26 +14,10 @@ import { listedNotes } from './notes'
 import { expect } from './pw-compat/expect'
 import type { Locator } from './pw-compat/locator'
 import type { Page } from './pw-compat/page'
-import { removeDir } from './remove-dir'
-import { test as baseTest } from './test'
 import { invoke } from './vault-commands'
 
 export { expect }
-
-/** The base `test` with `testVaultPath` an empty vault, as Electron's fixture made it. */
-export const test = baseTest.extend<{ testVaultPath: string }>({
-  testVaultPath: async (_deps, use) => {
-    const root = mkdtempSync(path.join(tmpdir(), 'memry-e2e-home-'))
-    const vault = path.join(root, 'vault')
-    for (const dir of ['.memry', 'notes', 'journal'])
-      fs.mkdirSync(path.join(vault, dir), { recursive: true })
-    try {
-      await use(vault)
-    } finally {
-      removeDir(root)
-    }
-  }
-})
+export { test } from './empty-vault'
 
 export const HOME_SEL = {
   homePage: '[data-testid="home-page"]',

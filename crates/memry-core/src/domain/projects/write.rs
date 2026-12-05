@@ -29,9 +29,10 @@ use super::{ITEM_TYPE, links, require_live};
 pub const DEFAULT_PROJECT_COLOR: &str = "#6366f1";
 /// Desktop's seeded Inbox id, shared by every device.
 pub const INBOX_ID: &str = "inbox";
-/// `ProjectCreateSchema` / `ProjectUpdateSchema` bounds.
-pub const MAX_PROJECT_NAME_CHARS: usize = 100;
-pub const MAX_PROJECT_DESCRIPTION_CHARS: usize = 500;
+/// `ProjectCreateSchema` / `ProjectUpdateSchema` bounds, in UTF-16 code units:
+/// zod's `max` counts `String.length` (`packages/contracts/src/tasks-api.ts:181-182`).
+pub const MAX_PROJECT_NAME_UNITS: usize = 100;
+pub const MAX_PROJECT_DESCRIPTION_UNITS: usize = 500;
 
 /// nanoid's `urlAlphabet`. 64 symbols, so a byte masked to six bits picks one
 /// without bias.
@@ -503,19 +504,19 @@ pub(super) fn valid_color(color: &str) -> Result<(), StorageError> {
 }
 
 fn valid_name(name: &str) -> Result<(), StorageError> {
-    if name.trim().is_empty() || name.chars().count() > MAX_PROJECT_NAME_CHARS {
+    if name.trim().is_empty() || name.encode_utf16().count() > MAX_PROJECT_NAME_UNITS {
         return Err(StorageError::Invalid {
-            what: format!("a project name must be 1 to {MAX_PROJECT_NAME_CHARS} characters"),
+            what: format!("a project name must be 1 to {MAX_PROJECT_NAME_UNITS} characters"),
         });
     }
     Ok(())
 }
 
 fn valid_description(description: &str) -> Result<(), StorageError> {
-    if description.chars().count() > MAX_PROJECT_DESCRIPTION_CHARS {
+    if description.encode_utf16().count() > MAX_PROJECT_DESCRIPTION_UNITS {
         return Err(StorageError::Invalid {
             what: format!(
-                "a project description must be at most {MAX_PROJECT_DESCRIPTION_CHARS} characters"
+                "a project description must be at most {MAX_PROJECT_DESCRIPTION_UNITS} characters"
             ),
         });
     }

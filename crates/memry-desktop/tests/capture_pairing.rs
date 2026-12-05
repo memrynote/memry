@@ -13,7 +13,7 @@ use memry_desktop::services::capture::pairing::{ACCOUNT, ALLOWLIST_KEY, Pairing,
 use serde_json::{Value, json};
 
 use crate::capture_support::{
-    CHROME, FIREFOX, Keychain, OTHER_CHROME, Req, Resp, article, busy_port, env, env_with_config,
+    CHROME, FIREFOX, Keychain, OTHER_CHROME, Req, Resp, article, env, env_with_config, held_ports,
     req, runtime,
 };
 
@@ -402,7 +402,8 @@ fn the_extension_pairs_lists_captures_and_revokes_as_it_ships() {
     std::fs::create_dir_all(e.vault.join("Reading")).unwrap();
     runtime().block_on(async {
         // Another program's HTTP server on the first port of the range.
-        let (busy, first) = busy_port().await;
+        let busy = held_ports().await.remove(0);
+        let first = busy.local_addr().unwrap().port();
         let other = tokio::spawn(async move {
             use tokio::io::{AsyncReadExt, AsyncWriteExt};
             while let Ok((mut socket, _)) = busy.accept().await {

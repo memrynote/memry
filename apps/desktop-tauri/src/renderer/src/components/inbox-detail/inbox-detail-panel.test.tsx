@@ -7,6 +7,8 @@ import type { InboxItemListItem } from '@/types'
 import type * as ReactModule from 'react'
 
 const invalidateQueries = vi.fn()
+// useQueryClient returns one client for the app's lifetime.
+const queryClient = { invalidateQueries }
 const retryMutate = vi.fn()
 const updateMutate = vi.fn()
 const isInputFocusedMock = vi.fn()
@@ -27,7 +29,7 @@ vi.mock('@memry/i18n/renderer', () => ({
 }))
 
 vi.mock('@tanstack/react-query', () => ({
-  useQueryClient: () => ({ invalidateQueries }),
+  useQueryClient: () => queryClient,
   useQuery: (options: { enabled?: boolean; queryFn: () => Promise<unknown> }) => {
     if (options.enabled) void options.queryFn()
     return { data: querySuggestions }
@@ -459,7 +461,66 @@ describe('InboxDetailPanel', () => {
     expect(screen.getByText(/note detail Second note/)).toBeInTheDocument()
   })
 
-  it('skips unchanged voice titles and clears pending content timers on unmount', async () => {
+  it('saves a pending note edit when the panel unmounts inside the debounce window', async () => {
+    vi.useFakeTimers()
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    const { unmount } = render(
+      <InboxDetailPanel
+        isOpen
+        item={baseItem}
+        onClose={vi.fn()}
+        onFile={vi.fn()}
+        onArchive={vi.fn()}
+      />
+    )
+
+    await user.click(screen.getByRole('button', { name: 'rename note' }))
+    await user.click(screen.getByRole('button', { name: 'update note body' }))
+    vi.advanceTimersByTime(1000)
+    expect(updateMutate).not.toHaveBeenCalled()
+
+    unmount()
+    expect(updateMutate).toHaveBeenCalledTimes(1)
+    expect(updateMutate).toHaveBeenCalledWith(
+      { id: 'inbox-1', content: 'body update', title: 'Renamed note' },
+      expect.objectContaining({ onSuccess: expect.any(Function) })
+    )
+
+    vi.advanceTimersByTime(1500)
+    expect(updateMutate).toHaveBeenCalledTimes(1)
+  })
+
+  it('saves the pending edit of the previous item when the item changes', async () => {
+    vi.useFakeTimers()
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    const props = {
+      isOpen: true,
+      onClose: vi.fn(),
+      onFile: vi.fn(),
+      onArchive: vi.fn()
+    }
+    const { rerender } = render(<InboxDetailPanel {...props} item={baseItem} />)
+
+    await user.click(screen.getByRole('button', { name: 'rename note' }))
+    await user.click(screen.getByRole('button', { name: 'update note body' }))
+
+    rerender(<InboxDetailPanel {...props} item={{ ...baseItem, id: 'inbox-2' }} />)
+    expect(updateMutate).toHaveBeenCalledTimes(1)
+    expect(updateMutate).toHaveBeenCalledWith(
+      { id: 'inbox-1', content: 'body update', title: 'Renamed note' },
+      expect.anything()
+    )
+
+    await user.click(screen.getByRole('button', { name: 'update note body' }))
+    vi.advanceTimersByTime(1500)
+    expect(updateMutate).toHaveBeenCalledTimes(2)
+    expect(updateMutate).toHaveBeenLastCalledWith(
+      { id: 'inbox-2', content: 'body update' },
+      expect.anything()
+    )
+  })
+
+  it('skips unchanged voice titles and saves a pending content edit on unmount', async () => {
     vi.useFakeTimers()
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
     const { unmount } = render(
@@ -478,7 +539,11 @@ describe('InboxDetailPanel', () => {
 
     await user.click(screen.getByRole('button', { name: 'edit content' }))
     unmount()
+    expect(updateMutate).toHaveBeenCalledWith(
+      { id: 'voice-2', content: 'edited content' },
+      expect.anything()
+    )
     vi.advanceTimersByTime(1500)
-    expect(updateMutate).not.toHaveBeenCalled()
+    expect(updateMutate).toHaveBeenCalledTimes(1)
   })
 })

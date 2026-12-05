@@ -19,6 +19,7 @@ use crate::domain::calendar::LocalDateTime;
 use crate::domain::external_feed::{self, AppRead, FeedInput, FeedOutcome, FirstBody};
 use crate::domain::note_files::LogMark;
 use crate::domain::note_tasks::{self, EditedCheckbox};
+use crate::domain::notes::link_rewrite::{self, LinkNames};
 use crate::domain::task_records;
 use crate::domain::tasks::{self, Completing};
 use crate::markdown::convert::api::Converter;
@@ -112,6 +113,30 @@ impl ExternalFeed {
                     converter,
                     input,
                     read,
+                    &device_id,
+                    now_ms(),
+                ))
+            })
+            .map_err(CrdtError::from)?
+    }
+
+    /// Re-points the links to `note_id`, named `from` and now `to`, in the document of
+    /// `source_id` alone, for a source whose document is ahead of its file. See
+    /// [`link_rewrite::rewrite_in_document`]. The editor host's windows hear it as a system write.
+    pub fn rewrite_links(
+        &self,
+        source_id: &str,
+        note_id: &str,
+        names: (&LinkNames, &LinkNames),
+    ) -> Result<bool, CrdtError> {
+        let device_id = self.device_id.clone();
+        self.db
+            .call_blocking(move |conn| {
+                Ok(link_rewrite::rewrite_in_document(
+                    conn,
+                    source_id,
+                    note_id,
+                    names,
                     &device_id,
                     now_ms(),
                 ))

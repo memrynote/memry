@@ -1,0 +1,707 @@
+{
+  "rows": [
+    {
+      "id": "crdt-keystroke-round-trip",
+      "hotPath": "per-keystroke CRDT update round trip and fan-out",
+      "parity": "inv01#2",
+      "ownerStep": 14,
+      "ownerIssue": 3531,
+      "corpus": "editor_perf notes: 2 KB, 12 KB and 5,000 blocks (crates/memry-desktop/tests/editor_perf.rs)",
+      "harness": "cargo test -p memry-desktop --release --test editor_perf editor_perf -- --ignored --nocapture",
+      "harnessGap": "editor_perf enforces the bridge at p95 5 ms and prints its p99 unenforced (#5423); the p99 row here is recorded from that print",
+      "budgets": [
+        {
+          "kind": "absolute",
+          "metric": "bridge to the other window, 200 B, 12 KB",
+          "statistic": "p50",
+          "limitMs": 1,
+          "source": "#3531 Concurrency and performance: bridge round trip of a 200-byte update p50 under 1 ms"
+        },
+        {
+          "kind": "absolute",
+          "metric": "bridge to the other window, 200 B, 12 KB",
+          "statistic": "p99",
+          "limitMs": 5,
+          "source": "#3531 Concurrency and performance: bridge round trip of a 200-byte update p99 under 5 ms"
+        },
+        {
+          "kind": "absolute",
+          "metric": "apply_update 200 B, 12 KB",
+          "statistic": "p95",
+          "limitMs": 2,
+          "source": "#3531 Concurrency and performance: apply_update p95 under 2 ms"
+        },
+        {
+          "kind": "absolute",
+          "metric": "open 12 KB",
+          "statistic": "p95",
+          "limitMs": 25,
+          "source": "#3531 Concurrency and performance: crdt_open_doc of a 12 KB note p95 under 25 ms"
+        }
+      ],
+      "electronBaseline": null,
+      "tauriResult": null
+    },
+    {
+      "id": "writeback-serialization",
+      "hotPath": "write-back serialization cost",
+      "parity": "inv01#8",
+      "ownerStep": 12,
+      "ownerIssue": 3529,
+      "corpus": "a 12 KB note (crates/memry-desktop/src/vault/writeback/tests/perf.rs)",
+      "harness": "cargo test -p memry-desktop --release writeback_perf -- --ignored --nocapture",
+      "harnessGap": "no Electron producer for the same pass yet (#3558 stage 41b)",
+      "budgets": [
+        {
+          "kind": "absolute",
+          "metric": "passes after an edit",
+          "statistic": "median",
+          "limitMs": 20,
+          "source": "#3529 Acceptance: a write-back pass on a 12 KB note under 20 ms (Step 05 budget)"
+        },
+        {
+          "kind": "ratio-to-electron",
+          "metric": "passes after an edit",
+          "statistic": "median",
+          "ratio": 1,
+          "source": "#3558 Context, Kaan 18 Nov: not slower than the Electron baseline of the same row"
+        }
+      ],
+      "electronBaseline": null,
+      "tauriResult": null
+    },
+    {
+      "id": "markdown-seed-parse",
+      "hotPath": "markdown seed parse",
+      "parity": "inv01#6",
+      "ownerStep": 5,
+      "ownerIssue": 3522,
+      "corpus": "markdown_perf notes: the 49 KB fixture and a 2 KB note (crates/memry-core/tests/markdown_perf.rs)",
+      "harness": "cargo test -p memry-core --features markdown --release --test markdown_perf markdown_perf_budget -- --ignored --nocapture",
+      "harnessGap": null,
+      "budgets": [
+        {
+          "kind": "absolute",
+          "metric": "prepare_seed 49 KB",
+          "statistic": "p95",
+          "limitMs": 80,
+          "source": "#3522 Performance: prepare_seed of the 49 KB fixture at most 80 ms p95 (the owner budget wins over the 1 s in #3558 Context)"
+        },
+        {
+          "kind": "absolute",
+          "metric": "first_body 2 KB",
+          "statistic": "p95",
+          "limitMs": 3,
+          "source": "crates/memry-core/tests/markdown_perf.rs:8-10: first_body of a 2 KB note, what a vault's first open pays per note (#3530), at most 3 ms p95"
+        }
+      ],
+      "electronBaseline": null,
+      "tauriResult": null
+    },
+    {
+      "id": "notes-tree-1000",
+      "hotPath": "notes tree with 10,000 rows",
+      "parity": "inv02#1",
+      "ownerStep": 13,
+      "ownerIssue": 3530,
+      "corpus": "a generated 1,000-note vault (crates/memry-desktop/tests/indexer_scan.rs)",
+      "harness": "cargo test -p memry-desktop --test integration --profile perf --config 'profile.perf.inherits=\"release\"' --config profile.perf.lto=false --config profile.perf.codegen-units=16 -- --ignored --exact indexer_scan::the_open_walk_and_the_sidebar_list_meet_their_budgets --nocapture",
+      "harnessGap": null,
+      "budgets": [
+        {
+          "kind": "absolute",
+          "metric": "notes_list",
+          "statistic": "p50",
+          "limitMs": 15,
+          "source": "#3530 Acceptance: notes_list for 1,000 notes under 15 ms"
+        }
+      ],
+      "electronBaseline": null,
+      "tauriResult": null
+    },
+    {
+      "id": "notes-tree-10000",
+      "hotPath": "notes tree with 10,000 rows",
+      "parity": "inv02#1",
+      "ownerStep": 13,
+      "ownerIssue": 3530,
+      "corpus": "bench vault of 10,000 notes (cargo xtask seed bench --count 10000)",
+      "harness": null,
+      "harnessGap": "notes_list wall time as seen by the renderer comes from ui-probe.js (#3558 stage 41b)",
+      "budgets": [
+        {
+          "kind": "ratio-to-electron",
+          "metric": "notes_list renderer wall time",
+          "statistic": "p50",
+          "ratio": 1,
+          "source": "#3558 Context and Acceptance, Kaan 18 Nov: the 10,000-note notes_list uses the default, not slower than Electron"
+        },
+        {
+          "kind": "ratio-to-electron",
+          "metric": "notes_list renderer wall time",
+          "statistic": "p95",
+          "ratio": 1,
+          "source": "#3558 Context and Acceptance, Kaan 18 Nov: the 10,000-note notes_list uses the default, not slower than Electron"
+        }
+      ],
+      "electronBaseline": null,
+      "tauriResult": null
+    },
+    {
+      "id": "folder-view-list-with-properties",
+      "hotPath": "folder view `list-with-properties` per keystroke",
+      "parity": "inv02#13",
+      "ownerStep": 30,
+      "ownerIssue": 3547,
+      "corpus": "generated folder of 5,000 notes with properties, pages of 500 with four property columns (nav_perf)",
+      "harness": "cargo test -p memry-desktop --release --test editor_perf nav_perf -- --ignored --nocapture --test-threads=1",
+      "harnessGap": null,
+      "budgets": [
+        {
+          "kind": "absolute",
+          "metric": "folder view page, 5000 notes",
+          "statistic": "p95",
+          "limitMs": 60,
+          "source": "#3547 Acceptance: folder view page for 5,000 notes at most 60 ms"
+        }
+      ],
+      "electronBaseline": null,
+      "tauriResult": null
+    },
+    {
+      "id": "search-10000",
+      "hotPath": "search at 10,000 documents",
+      "parity": "inv02#21",
+      "ownerStep": 23,
+      "ownerIssue": 3540,
+      "corpus": "bench vault of 10,000 notes, semantic leg off (cargo xtask seed bench --count 10000)",
+      "harness": null,
+      "harnessGap": "search_query wall time as seen by the renderer comes from ui-probe.js (#3558 stage 41b); the in-process vault_queries rows are gated by perf/budgets.json",
+      "budgets": [
+        {
+          "kind": "absolute",
+          "metric": "search_query",
+          "statistic": "p50",
+          "limitMs": 10,
+          "source": "#3540 Acceptance: search_query p50 at most 10 ms on the 10k-note seeded index with the semantic leg off"
+        }
+      ],
+      "electronBaseline": null,
+      "tauriResult": null
+    },
+    {
+      "id": "graph-data-build",
+      "hotPath": "graph data build",
+      "parity": "inv02#37",
+      "ownerStep": 30,
+      "ownerIssue": 3547,
+      "corpus": "generated vault of 1,000 notes, two wiki links each (nav_perf)",
+      "harness": "cargo test -p memry-desktop --release --test editor_perf nav_perf -- --ignored --nocapture --test-threads=1",
+      "harnessGap": null,
+      "budgets": [
+        {
+          "kind": "absolute",
+          "metric": "graph data, 1000-note bench vault",
+          "statistic": "p95",
+          "limitMs": 150,
+          "source": "#3547 Acceptance: graph data for the 1000-note bench vault at most 150 ms"
+        }
+      ],
+      "electronBaseline": null,
+      "tauriResult": null
+    },
+    {
+      "id": "tasks-list-row-counts",
+      "hotPath": "`tasks:list` per-row counts (N+1 risk)",
+      "parity": "inv03#9",
+      "ownerStep": 21,
+      "ownerIssue": 3538,
+      "corpus": "5,000 tasks",
+      "harness": null,
+      "harnessGap": "task_store_scale counts SQLite steps of a 100-task page over 100 and 600 tasks, not wall time; no producer times a page of 1,000 over 5,000 tasks (#3558 stage 41b)",
+      "budgets": [
+        {
+          "kind": "absolute",
+          "metric": "tasks_list page of 1,000 over 5,000 tasks",
+          "statistic": "p95",
+          "limitMs": 30,
+          "source": "#3538 Acceptance: tasks_list page of 1000 over 5000 tasks p95 at most 30 ms"
+        },
+        {
+          "kind": "invariant",
+          "invariant": "a list page costs at most 20 SQLite steps per extra task in the vault (no per-row counts)",
+          "test": "crates/memry-core/tests/task_store_scale.rs::a_task_command_costs_what_it_touches_not_the_vault_size",
+          "source": "crates/memry-core/tests/task_store_scale.rs:1-8 (#3517 perf_tasks budgets): a list page's slope stays at one visit per matching task"
+        }
+      ],
+      "electronBaseline": null,
+      "tauriResult": null
+    },
+    {
+      "id": "tasks-list-5000-renderer",
+      "hotPath": "5,000-task list scroll",
+      "parity": "inv03#9",
+      "ownerStep": 21,
+      "ownerIssue": 3538,
+      "corpus": "5,000 tasks; no seed writes them into a vault yet (#3558 Design, command round trip)",
+      "harness": null,
+      "harnessGap": "tasks_list wall time as seen by the renderer comes from ui-probe.js, and the 5,000-task corpus from the rich vault or xtask (#3558 stage 41b)",
+      "budgets": [
+        {
+          "kind": "absolute",
+          "metric": "tasks_list renderer wall time, page of 1,000 over 5,000 tasks",
+          "statistic": "p95",
+          "limitMs": 30,
+          "source": "#3558 Acceptance: the 5,000-task list uses its owner budget, #3538 tasks_list p95 at most 30 ms"
+        }
+      ],
+      "electronBaseline": null,
+      "tauriResult": null
+    },
+    {
+      "id": "calendar-get-range",
+      "hotPath": "calendar `get-range` on every navigation",
+      "parity": "inv07#2",
+      "ownerStep": 29,
+      "ownerIssue": 3546,
+      "corpus": "one month of 200 native events, 200 Google events and 150 dated tasks, as many outside it (apps/desktop-tauri/src-tauri/tests/calendar.rs)",
+      "harness": "cargo test -p memry-tauri --release --test calendar calendar_get_range_month_perf -- --ignored --nocapture",
+      "harnessGap": null,
+      "budgets": [
+        {
+          "kind": "absolute",
+          "metric": "calendar_get_range, one month",
+          "statistic": "p95",
+          "limitMs": 50,
+          "source": "#3546 Acceptance: calendar_get_range for one month p95 under 50 ms"
+        }
+      ],
+      "electronBaseline": null,
+      "tauriResult": null
+    },
+    {
+      "id": "inbox-duplicate-lookup",
+      "hotPath": "inbox `findDuplicateByContent`",
+      "parity": "inv04#2",
+      "ownerStep": 27,
+      "ownerIssue": 3544,
+      "corpus": "2,000 inbox items (the vault_queries inbox size)",
+      "harness": null,
+      "harnessGap": "no producer times a text capture's duplicate lookup yet (#3558 stage 41b); Electron loads every active note item and hashes each (apps/desktop/src/main/inbox/duplicates.ts:40-56)",
+      "budgets": [
+        {
+          "kind": "ratio-to-electron",
+          "metric": "text capture duplicate lookup",
+          "statistic": "p95",
+          "ratio": 1,
+          "source": "#3558 Context, Kaan 18 Nov: not slower than the Electron baseline of the same row"
+        }
+      ],
+      "electronBaseline": null,
+      "tauriResult": null
+    },
+    {
+      "id": "inbox-list-search",
+      "hotPath": "inbox list search over 5,000 items",
+      "parity": "inv04#1",
+      "ownerStep": 27,
+      "ownerIssue": 3544,
+      "corpus": "5,000 inbox items",
+      "harness": null,
+      "harnessGap": "inbox_list wall time as seen by the renderer comes from ui-probe.js (#3558 stage 41b)",
+      "budgets": [
+        {
+          "kind": "absolute",
+          "metric": "inbox list search",
+          "statistic": "p95",
+          "limitMs": 30,
+          "source": "#3544 Performance: inbox list search over 5000 items under 30 ms with fts_inbox"
+        }
+      ],
+      "electronBaseline": null,
+      "tauriResult": null
+    },
+    {
+      "id": "first-sync-bulk-apply",
+      "hotPath": "first-sync bulk apply (500-item pages, 16 concurrent bodies)",
+      "parity": "inv06#19",
+      "ownerStep": 17,
+      "ownerIssue": 3534,
+      "corpus": "bench vault (pnpm seed1k, 1,000 notes) pushed to the tests/sync-harness worker",
+      "harness": null,
+      "harnessGap": "perf_sync (#3534 Acceptance) is not on feat/tauri-v2; the sync-pass specs are #3558 stage 41b",
+      "budgets": [
+        {
+          "kind": "ratio-to-electron",
+          "metric": "first sync to idle with every note present",
+          "statistic": "median",
+          "ratio": 1,
+          "source": "#3534 Acceptance: a first sync of the bench vault is not slower than the last Electron release on the same machine"
+        },
+        {
+          "kind": "absolute",
+          "metric": "sync pass with no remote changes",
+          "statistic": "median",
+          "limitMs": 300,
+          "source": "#3534 Acceptance: sync_pass with no remote changes under 300 ms"
+        }
+      ],
+      "electronBaseline": null,
+      "tauriResult": null
+    },
+    {
+      "id": "argon2id-derivation",
+      "hotPath": "Argon2id derivation off the UI thread",
+      "parity": "inv06#63",
+      "ownerStep": 19,
+      "ownerIssue": 3536,
+      "corpus": "a recovery phrase restore",
+      "harness": null,
+      "harnessGap": "account::keys::derive_master_key_under_budget (#3536 Acceptance) and the frame-gap trace are not on feat/tauri-v2",
+      "budgets": [
+        {
+          "kind": "absolute",
+          "metric": "restore from the recovery phrase",
+          "statistic": "median",
+          "limitMs": 2000,
+          "source": "#3536 Acceptance: Argon2id restore from the phrase finishes in under 2 s"
+        },
+        {
+          "kind": "absolute",
+          "metric": "frame gap during the restore",
+          "statistic": "max",
+          "limitMs": 100,
+          "source": "#3536 Acceptance: the UI stays responsive, frame gap under 100 ms in a trace"
+        }
+      ],
+      "electronBaseline": null,
+      "tauriResult": null
+    },
+    {
+      "id": "attachment-chunking",
+      "hotPath": "attachment chunking without buffering",
+      "parity": "inv06#39",
+      "ownerStep": 18,
+      "ownerIssue": 3535,
+      "corpus": "a 100 MiB file against the sync harness",
+      "harness": null,
+      "harnessGap": "no producer times an upload or the round trip during one yet (#3558 stage 41b); crates/memry-core/tests/attachment_stream.rs proves streamed framing equals the in-memory framing, not bounded memory",
+      "budgets": [
+        {
+          "kind": "ratio-to-electron",
+          "metric": "upload of a 100 MiB file",
+          "statistic": "median",
+          "ratio": 1,
+          "source": "#3535 Acceptance: upload of a 100 MiB file is not slower than the Electron service on the same machine"
+        },
+        {
+          "kind": "absolute",
+          "metric": "command round trip during an upload",
+          "statistic": "p99",
+          "limitMs": 5,
+          "source": "#3535 Acceptance: hashing and framing on spawn_blocking keep the command round trip p99 under 5 ms during an upload"
+        },
+        {
+          "kind": "invariant",
+          "invariant": "an upload frames chunks of at most 8 MiB in order and never holds the whole file in memory",
+          "test": null,
+          "source": "#3535 Streaming upload"
+        }
+      ],
+      "electronBaseline": null,
+      "tauriResult": null
+    },
+    {
+      "id": "zip-import-streaming",
+      "hotPath": "zip import streaming",
+      "parity": "inv08#5",
+      "ownerStep": 32,
+      "ownerIssue": 3549,
+      "corpus": "a Notion, Bear or Google Keep export zip",
+      "harness": null,
+      "harnessGap": "no test bounds the memory a zip import holds; crates/memry-desktop/src/import/zip.rs reads entries from disk on demand under a per-entry limit",
+      "budgets": [
+        {
+          "kind": "invariant",
+          "invariant": "zip parsing streams entries without loading the archive",
+          "test": null,
+          "source": "#3549 Performance: zip parsing streams entries without loading the archive"
+        }
+      ],
+      "electronBaseline": null,
+      "tauriResult": null
+    },
+    {
+      "id": "markdown-import-1000",
+      "hotPath": "markdown import of the 1,000-note bench folder",
+      "parity": "inv08#7",
+      "ownerStep": 32,
+      "ownerIssue": 3549,
+      "corpus": "generated folder of 1,000 notes, each with frontmatter, two wiki links and one PNG (import_perf)",
+      "harness": "cargo test -p memry-desktop --release --test watch_perf import_md_perf_report -- --ignored --nocapture",
+      "harnessGap": "import_md_perf imports into the importer tests' recording sink, so the production sink's vault write is not in the number (#3558 stage 41b)",
+      "budgets": [
+        {
+          "kind": "absolute",
+          "metric": "import_md_perf",
+          "statistic": "median",
+          "limitMs": 20000,
+          "source": "#3549 Acceptance: 1000-note Markdown import under 20 s"
+        }
+      ],
+      "electronBaseline": null,
+      "tauriResult": null
+    },
+    {
+      "id": "first-window-reveal",
+      "hotPath": "first window reveal",
+      "parity": "inv09#4",
+      "ownerStep": 10,
+      "ownerIssue": 3527,
+      "corpus": "bench vault (pnpm seed1k, 1,000 notes)",
+      "harness": "pnpm bench:launch",
+      "harnessGap": "the Electron side is electron-launch-bench.mjs (#3558 stage 41b)",
+      "budgets": [
+        {
+          "kind": "ratio-to-electron",
+          "metric": "shown_ms",
+          "statistic": "median",
+          "ratio": 1,
+          "source": "#3527 Acceptance: cold start to first reveal is not slower than Electron (launch-timeline shownMs); #3558 Context, Kaan 18 Nov"
+        }
+      ],
+      "electronBaseline": null,
+      "tauriResult": null
+    },
+    {
+      "id": "quick-capture-open",
+      "hotPath": "quick capture and sticky open latency",
+      "parity": "inv04#22",
+      "ownerStep": 27,
+      "ownerIssue": 3544,
+      "corpus": "bench vault (pnpm seed1k, 1,000 notes)",
+      "harness": null,
+      "harnessGap": "no producer times the shortcut to a visible quick capture window yet (#3558 stage 41b)",
+      "budgets": [
+        {
+          "kind": "ratio-to-electron",
+          "metric": "shortcut to quick capture visible",
+          "statistic": "p50",
+          "ratio": 1,
+          "source": "#3558 Context, Kaan 18 Nov: not slower than the Electron baseline of the same row"
+        }
+      ],
+      "electronBaseline": null,
+      "tauriResult": null
+    },
+    {
+      "id": "sticky-open-latency",
+      "hotPath": "quick capture and sticky open latency",
+      "parity": "inv09#21",
+      "ownerStep": 31,
+      "ownerIssue": 3548,
+      "corpus": "bench vault (pnpm seed1k, 1,000 notes)",
+      "harness": null,
+      "harnessGap": "Step 31 measures this row with the e2e_sticky_window_state timestamps, not on feat/tauri-v2; this file records its results (#3558 Context, Kaan 18 Nov)",
+      "budgets": [
+        {
+          "kind": "absolute",
+          "metric": "shortcut to sticky visible and focused",
+          "statistic": "p50",
+          "limitMs": 400,
+          "source": "#3548 Acceptance: shortcut press to sticky visible and focused p50 under 400 ms"
+        }
+      ],
+      "electronBaseline": null,
+      "tauriResult": null
+    },
+    {
+      "id": "sticky-draft-save",
+      "hotPath": "sticky draft saves",
+      "parity": "inv09#23",
+      "ownerStep": 31,
+      "ownerIssue": 3548,
+      "corpus": "a 10 KB draft, 200 saves (sticky_perf)",
+      "harness": "cargo test -p memry-desktop --release --test editor_perf sticky_save_p50_report -- --ignored --nocapture",
+      "harnessGap": null,
+      "budgets": [
+        {
+          "kind": "absolute",
+          "metric": "sticky_save_draft, 10 KB draft",
+          "statistic": "p50",
+          "limitMs": 5,
+          "source": "#3548 Acceptance: sticky_save_draft p50 under 5 ms for a 10 KB draft"
+        }
+      ],
+      "electronBaseline": null,
+      "tauriResult": null
+    },
+    {
+      "id": "config-writes",
+      "hotPath": "config writes (whole-file rewrite per set)",
+      "parity": "inv09#39",
+      "ownerStep": 8,
+      "ownerIssue": 3525,
+      "corpus": "memry-config.json of a bench profile with the bench vault registered",
+      "harness": null,
+      "harnessGap": "no producer times a config set yet (#3558 stage 41b)",
+      "budgets": [
+        {
+          "kind": "ratio-to-electron",
+          "metric": "config set",
+          "statistic": "p95",
+          "ratio": 1,
+          "source": "#3558 Context, Kaan 18 Nov: not slower than the Electron baseline of the same row"
+        }
+      ],
+      "electronBaseline": null,
+      "tauriResult": null
+    },
+    {
+      "id": "renderer-boot",
+      "hotPath": "renderer boot and font enumeration",
+      "parity": "inv09#42",
+      "ownerStep": 9,
+      "ownerIssue": 3526,
+      "corpus": "bench vault (pnpm seed1k, 1,000 notes)",
+      "harness": "pnpm bench:launch",
+      "harnessGap": "the Electron side is electron-launch-bench.mjs (#3558 stage 41b)",
+      "budgets": [
+        {
+          "kind": "ratio-to-electron",
+          "metric": "renderer_dom_content_loaded_ms",
+          "statistic": "median",
+          "ratio": 1,
+          "source": "#3558 Context, Kaan 18 Nov: not slower than the Electron baseline of the same row"
+        }
+      ],
+      "electronBaseline": null,
+      "tauriResult": null
+    },
+    {
+      "id": "font-enumeration",
+      "hotPath": "renderer boot and font enumeration",
+      "parity": "inv10#7",
+      "ownerStep": 9,
+      "ownerIssue": 3526,
+      "corpus": "the system fonts of the measuring machine",
+      "harness": null,
+      "harnessGap": "no producer times the system font list yet (#3558 stage 41b)",
+      "budgets": [
+        {
+          "kind": "ratio-to-electron",
+          "metric": "system font list",
+          "statistic": "median",
+          "ratio": 1,
+          "source": "#3558 Context, Kaan 18 Nov: not slower than the Electron baseline of the same row"
+        }
+      ],
+      "electronBaseline": null,
+      "tauriResult": null
+    },
+    {
+      "id": "vault-open-index-build",
+      "hotPath": "vault open index build",
+      "parity": "inv11#25",
+      "ownerStep": 13,
+      "ownerIssue": 3530,
+      "corpus": "a generated 1,000-note vault (crates/memry-desktop/tests/indexer_scan.rs)",
+      "harness": "cargo test -p memry-desktop --test integration --profile perf --config 'profile.perf.inherits=\"release\"' --config profile.perf.lto=false --config profile.perf.codegen-units=16 -- --ignored --exact indexer_scan::the_open_walk_and_the_sidebar_list_meet_their_budgets --nocapture",
+      "harnessGap": "indexer_scan measures tier 0 only; no producer times tier 1 yet (#3558 stage 41b)",
+      "budgets": [
+        {
+          "kind": "absolute",
+          "metric": "tier 0, rows name every file",
+          "statistic": "p50",
+          "limitMs": 400,
+          "source": "#3530 Acceptance: tier 0 of the 1000-note vault under 400 ms"
+        },
+        {
+          "kind": "absolute",
+          "metric": "tier 1",
+          "statistic": "median",
+          "limitMs": 6000,
+          "source": "#3530 Scan budget: tier 1 finishes in 6 s without blocking input"
+        }
+      ],
+      "electronBaseline": null,
+      "tauriResult": null
+    },
+    {
+      "id": "embedding-model-load",
+      "hotPath": "embedding model load never on the flush barrier",
+      "parity": "inv05#56",
+      "ownerStep": 23,
+      "ownerIssue": 3540,
+      "corpus": "a vault with AI on and the text model not yet loaded",
+      "harness": null,
+      "harnessGap": "no test proves a flush never waits on a model load yet",
+      "budgets": [
+        {
+          "kind": "invariant",
+          "invariant": "loading the text model never runs on the flush barrier",
+          "test": null,
+          "source": "#3558 Context: embedding model load never on the flush barrier"
+        }
+      ],
+      "electronBaseline": null,
+      "tauriResult": null
+    },
+    {
+      "id": "agent-token-events",
+      "hotPath": "per-token agent event fan-out",
+      "parity": "inv05#11",
+      "ownerStep": 28,
+      "ownerIssue": 3545,
+      "corpus": "a streamed agent turn",
+      "harness": null,
+      "harnessGap": "no producer times per-token event delivery yet (#3558 stage 41b)",
+      "budgets": [
+        {
+          "kind": "ratio-to-electron",
+          "metric": "token event to the window",
+          "statistic": "p95",
+          "ratio": 1,
+          "source": "#3558 Context, Kaan 18 Nov: not slower than the Electron baseline of the same row"
+        }
+      ],
+      "electronBaseline": null,
+      "tauriResult": null
+    },
+    {
+      "id": "memry-file-streaming",
+      "hotPath": "`memry-file` streaming",
+      "parity": "inv09#45",
+      "ownerStep": 10,
+      "ownerIssue": 3527,
+      "corpus": "a 5 MB image and a 200 MB video",
+      "harness": null,
+      "harnessGap": "no producer times memry-file serving yet (#3558 stage 41b)",
+      "budgets": [
+        {
+          "kind": "absolute",
+          "metric": "5 MB image",
+          "statistic": "p50",
+          "limitMs": 30,
+          "source": "#3527 Acceptance: memry-file serves a 5 MB image in under 30 ms p50"
+        },
+        {
+          "kind": "absolute",
+          "metric": "1 MiB range read of a 200 MB video",
+          "statistic": "p50",
+          "limitMs": 20,
+          "source": "#3527 Acceptance: a 200 MB video range read of 1 MiB in under 20 ms p50"
+        },
+        {
+          "kind": "ratio-to-electron",
+          "metric": "5 MB image",
+          "statistic": "p50",
+          "ratio": 1,
+          "source": "#3558 Context, Kaan 18 Nov: not slower than the Electron baseline of the same row"
+        }
+      ],
+      "electronBaseline": null,
+      "tauriResult": null
+    }
+  ]
+}

@@ -38,6 +38,8 @@ use crate::protocol::attachment_upload::{
 use crate::protocol::attachments::{AttachmentError, fetch_manifest};
 use crate::protocol::http::{HttpClient, RetryPolicy};
 
+pub(crate) mod text_in_media;
+
 /// `MAX_ATTACHMENT_SIZE`.
 pub const MAX_ATTACHMENT_SIZE: u64 = 500 * 1024 * 1024;
 /// `MAX_CONCURRENT_CHUNKS`.
@@ -159,6 +161,13 @@ impl AttachmentTransfer {
             return Err(TransferError::EmptyFile);
         }
         let file = Arc::new(file);
+        let holds_text = blocking({
+            let (file, filename) = (Arc::clone(&file), filename.to_owned());
+            move || Ok(text_in_media::holds_text(&file, &filename, size)?)
+        });
+        if holds_text.await? {
+            return Err(TransferError::TextInMediaFile);
+        }
         let file_key = Zeroizing::new(sodium::random_bytes(32));
         let attachment_id = hex::encode(sodium::random_bytes(16));
         let step = Step {

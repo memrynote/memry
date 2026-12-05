@@ -1,5 +1,6 @@
 use std::sync::{Arc, Mutex};
 
+use memry_desktop::locale::LocaleService;
 use memry_desktop::notes::index::LinkChanges;
 use memry_desktop::sync::events::{
     ItemOperation, PulledItem, SyncEvent, TransferPhase, TransferStep,
@@ -9,10 +10,10 @@ use memry_tauri::commands::tasks::announce;
 use memry_tauri::events::{
     CalendarChangedEvent, InboxArchivedEvent, InboxCapturedEvent, InboxUpdatedEvent,
     NoteLinksChangedEvent, NoteTagsChangedEvent, PortalsUsageChangedEvent, ProjectCreatedEvent,
-    ProjectDeletedEvent, ProjectUpdatedEvent, SyncDownloadProgressEvent, SyncItemSyncedEvent,
-    SyncUploadProgressEvent, TaskActivityCreatedEvent, TaskCompletedEvent, TaskCreatedEvent,
-    TaskDeletedEvent, TaskMovedEvent, TaskUpdatedEvent, announce_links, broadcast,
-    broadcast_sync_event, send_to,
+    ProjectDeletedEvent, ProjectUpdatedEvent, SyncAttachmentUploadFailedEvent,
+    SyncDownloadProgressEvent, SyncItemSyncedEvent, SyncUploadProgressEvent,
+    TaskActivityCreatedEvent, TaskCompletedEvent, TaskCreatedEvent, TaskDeletedEvent,
+    TaskMovedEvent, TaskUpdatedEvent, announce_links, broadcast, broadcast_sync_event, send_to,
 };
 use serde::{Deserialize, Serialize};
 use tauri::test::{MockRuntime, mock_app};
@@ -177,6 +178,44 @@ fn a_transfer_step_reaches_the_renderer_in_electrons_progress_payload() {
         [
             (SyncUploadProgressEvent::NAME, upload),
             (SyncDownloadProgressEvent::NAME, progress(100, "completed")),
+        ]
+    );
+}
+
+/// A refused upload's reason reaches the renderer in the app's language, as Electron's
+/// `reportRefusedUpload` sends `errors:attachment.textInMediaFile` localized
+/// (`sync-activity.ts:56-66`); any other failure sends no `reason`.
+#[test]
+fn an_upload_refusal_tells_its_reason_in_the_apps_language() {
+    let app = mock_app();
+    app.manage(Arc::new(LocaleService::new("de")));
+    let heard = hear(&app, &[SyncAttachmentUploadFailedEvent::NAME]);
+    let failed = |reason: Option<&str>| SyncEvent::AttachmentFailed {
+        note_id: "n1".into(),
+        disk_path: "attachments/n1/photo.png".into(),
+        error: "errors:attachment.textInMediaFile".into(),
+        category: None,
+        reason: reason.map(str::to_owned),
+    };
+
+    broadcast_sync_event(
+        app.handle(),
+        &failed(Some("errors:attachment.textInMediaFile")),
+    );
+    broadcast_sync_event(app.handle(), &failed(None));
+
+    let payload = serde_json::json!({
+        "noteId": "n1",
+        "diskPath": "attachments/n1/photo.png",
+        "error": "errors:attachment.textInMediaFile",
+    });
+    let mut refused = payload.clone();
+    refused["reason"] = "Diese Datei enthält Text statt der Medien, die ihr Name angibt".into();
+    assert_eq!(
+        *heard.lock().expect("lock"),
+        [
+            (SyncAttachmentUploadFailedEvent::NAME, refused),
+            (SyncAttachmentUploadFailedEvent::NAME, payload),
         ]
     );
 }

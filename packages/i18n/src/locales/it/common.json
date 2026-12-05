@@ -1179,7 +1179,8 @@
       "tabs": {
         "focusPane": "Passa a un altro riquadro",
         "moveTabToPane": "Sposta la scheda in un riquadro",
-        "maximizePane": "Ingrandisci il riquadro corrente"
+        "maximizePane": "Ingrandisci il riquadro corrente",
+        "resetPaneSizes": "Ripristina le dimensioni dei riquadri"
       },
       "inbox": {
         "nextItem": "Elemento successivo",

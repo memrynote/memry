@@ -55,14 +55,16 @@
 //! the tree hides, the vault ignores, a link leads to, or no record can name (`invalid_folder`),
 //! a folder that is locked, sits in a locked folder or holds a lock, and a target inside a locked
 //! folder (`folder_locked`, `assertFolderTreeWritable`, `assertParentFolderWritable`).
-//! Not here yet: the shortcuts and Readwise targets that name
-//! the folder (`followFolderRenameInShortcuts`, `followFolderRenameInReadwise`), which have no
-//! Tauri port yet.
+//! The folder shortcuts that name the folder or one below it follow it once it moved
+//! ([`shortcuts`]), and the caller announces that keyboard settings write. Not here yet: the
+//! Readwise targets that name the folder (`followFolderRenameInReadwise`), which have no Tauri
+//! port yet.
 
 use std::fs;
 use std::io::{self, ErrorKind};
 use std::path::{Component, Path};
 
+use memry_core::domain::app_settings::SettingsChange;
 use memry_core::domain::folders::valid_path;
 use memry_core::domain::notes::app_move::AppMoved;
 
@@ -92,6 +94,7 @@ use crate::vault::path_key::folded_key;
 use crate::vault::watch::filter::WatchFilter;
 
 mod echo;
+mod shortcuts;
 
 use echo::TreeRecord;
 
@@ -136,14 +139,15 @@ impl Follow<'_> {
 
 impl NotesService {
     /// Moves the folder `old` to `new`; `announce` hears the settings when the journal setting
-    /// followed it.
+    /// followed it. Answers the keyboard settings write when folder shortcuts followed it, for
+    /// the caller to announce.
     pub fn rename_folder(
         &self,
         open: &OpenVault,
         old: &str,
         new: &str,
         announce: impl FnOnce(&VaultConfig),
-    ) -> Result<(), NotesError> {
+    ) -> Result<Option<SettingsChange>, NotesError> {
         self.rename_folder_checked(open, old, new, announce, &mut |_| Ok(()), &mut || Ok(()))
     }
 
@@ -159,7 +163,7 @@ impl NotesService {
         announce: impl FnOnce(&VaultConfig),
         step: &mut dyn FnMut(Step<'_>) -> io::Result<()>,
         after_disk: &mut dyn FnMut() -> Result<(), NotesError>,
-    ) -> Result<(), NotesError> {
+    ) -> Result<Option<SettingsChange>, NotesError> {
         let root = open.path.as_path();
         // The folder as the disk spells it, the one that moves: `ARCHIVE` names `Archive`, whose
         // rows name `Archive/`. Under the caller's spelling a case-blind disk moves the folder
@@ -187,7 +191,7 @@ impl NotesService {
         locks.refuse_folder_tree(&from)?;
         locks.refuse_parent_folder(&disk_spelling(root, &to))?;
         if from == to {
-            return Ok(());
+            return Ok(None);
         }
         // A journal folder moved outside the app has its setting follow first, so the folder
         // that holds the days carries the setting along (`journal::folder_follow`).
@@ -238,6 +242,7 @@ impl NotesService {
         drop(follow);
         drop(settings);
         let carried = carried?;
+        let shortcuts = self.follow_shortcuts(open, &from, &to);
         for note in carried.iter().filter(|note| note.keeps_kind) {
             let names = |path: &str| Named::at(path, &note.title, note.markdown);
             let moved = Relocated {
@@ -247,7 +252,7 @@ impl NotesService {
             let named = (&names(&note.old), &names(&note.new));
             self.rewrite_inbound(open, &note.note_id, named, moved);
         }
-        Ok(())
+        Ok(shortcuts)
     }
 
     /// Steps 1 to 4, under the lane, the journal setting saved between 2 and 3 when it follows;

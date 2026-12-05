@@ -9,6 +9,8 @@ use tokio::net::{TcpListener, TcpStream};
 
 use super::*;
 
+mod stall;
+
 const REPO: &str = "onnx-community/model";
 const REVISION: &str = "abc123";
 /// A hang guard, never a bound on how fast the code is.

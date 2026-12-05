@@ -6,8 +6,10 @@
 
 pub mod body_state;
 pub(crate) mod corrupt;
+pub mod declined;
 pub mod history;
 pub mod manifest;
+mod manifest_ask;
 pub mod manifest_watermark;
 pub mod orphans;
 #[cfg(test)]

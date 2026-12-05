@@ -3,6 +3,8 @@
 
 #[cfg(feature = "e2e")]
 pub mod ai_inline;
+#[cfg(feature = "e2e")]
+pub mod calendar_seed;
 pub mod control;
 #[cfg(feature = "e2e")]
 pub mod crdt_body;

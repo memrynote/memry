@@ -14,7 +14,7 @@ use serde_json::{Map, Value, json};
 
 use crate::context::{VaultContext, notes_error};
 use crate::folders::normalize_path;
-use crate::note_record::{record, tags};
+use crate::note_record::{read_raw, record, tags};
 use crate::notes::find;
 use crate::output::print;
 use crate::parse::ParsedCli;
@@ -185,6 +185,9 @@ fn update(
     {
         refuse_day(&row, "update", id)?;
     }
+    // Read before the rename, as `update` does (`notes.ts:357`): a file the reader refuses stops
+    // the command before anything is written.
+    let mut raw = read_raw(&vault.root, &row.path)?;
     if let Some(title) = edit.title
         && !title.is_empty()
         && title != row.title
@@ -194,11 +197,9 @@ fn update(
             .notes
             .rename(&writer.open, &row.id, title)
             .map_err(notes_error)?;
+        // The rename can rewrite the note's own links to itself; the edit applies to that text.
+        raw = read_raw(&vault.root, &existing(vault, &row.id)?.path)?;
     }
-    let row = existing(vault, &row.id)?;
-    let file = vault.root.join(&row.path);
-    let raw = std::fs::read_to_string(&file)
-        .map_err(|error| crate::folders::node_error(&error, "open", &file))?;
     let parsed = parse_markdown_note(&raw).map_err(|error| CliError(error.to_string()))?;
     let frontmatter = match &parsed.frontmatter {
         YamlValue::Map(map) => (**map).clone(),

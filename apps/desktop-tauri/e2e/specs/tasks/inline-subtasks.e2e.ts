@@ -95,6 +95,7 @@ async function openThroughSearch(page: Page, query: string, title: string): Prom
     .toContain(title)
   await page.keyboard.press(`${MOD}+k`)
   const searchInput = page.locator('input[placeholder*="Search"], input[role="combobox"]').first()
+  // Outside a field ⌘K first waits for a pane chord, so the palette opens a moment later.
   await expect(searchInput).toBeVisible()
   await searchInput.fill(query)
   await expect(page.locator('[cmdk-root]').getByText(title).first()).toBeVisible()

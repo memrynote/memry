@@ -2625,7 +2625,8 @@
         "group": "Jogosultságok",
         "hint": "Minden ügynökcsevegésre vonatkozik",
         "access": "Hozzáférés",
-        "changes": "Módosítások"
+        "changes": "Módosítások",
+        "saveFailed": "A módosítás nem lett mentve. A megjelenített beállítás van érvényben."
       },
       "runtimes": {
         "group": "Ügynökök futtatókörnyezetei",

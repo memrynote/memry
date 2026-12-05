@@ -91,6 +91,16 @@ function parseCategories(optionsJson: string | null): StatusCategories | null {
   }
 }
 
+/** Every option a select, multi-select or status definition lists. */
+function optionValues(def: { type: string; options: string | null }): string[] {
+  if (def.type !== 'status') return parseOptions(def.options).map((o) => o.value)
+  const categories = parseCategories(def.options)
+  if (!categories) return []
+  return STATUS_CATEGORY_ORDER.flatMap((key) =>
+    (categories[key]?.options ?? []).map((o) => o.value)
+  )
+}
+
 export function PropertiesSettings() {
   const { t } = useT('settings')
 
@@ -154,21 +164,29 @@ function PropertyManager() {
 
   const handleRenameOption = useCallback(
     async (propertyName: string, oldValue: string, newValue: string) => {
-      if (!newValue.trim() || newValue.trim() === oldValue) {
+      const value = newValue.trim()
+      if (!value || value === oldValue) {
         setEditingOption(null)
         return
       }
+      // A rename onto another option would merge their notes for good (#3517); the command
+      // refuses it too. The field stays open for another name.
+      const def = definitions.find((d) => d.name === propertyName)
+      if (def && optionValues(def).includes(value)) {
+        toast.error(t('errors:property.optionExists', { value }))
+        return
+      }
       try {
-        await notesService.renamePropertyOption(propertyName, oldValue, newValue.trim())
-        toast.success(t('properties.toasts.renamed', { oldValue, newValue: newValue.trim() }))
+        await notesService.renamePropertyOption(propertyName, oldValue, value)
+        toast.success(t('properties.toasts.renamed', { oldValue, newValue: value }))
         await refresh()
       } catch (err) {
         trackRendererError('property_option_update', err)
-        toast.error(extractErrorMessage(err, t('properties.toasts.renameFailed')))
+        toast.error(extractErrorMessage(err, t('properties.toasts.renameFailed'), { value }))
       }
       setEditingOption(null)
     },
-    [refresh, t]
+    [definitions, refresh, t]
   )
 
   const handleRemoveOption = useCallback(

@@ -57,11 +57,15 @@ impl<R: Runtime> NoteWriteEvents for Announce<R> {
         broadcast(&self.0, VaultConfigChangedEvent(settings.clone()));
     }
 
+    fn app_settings_changed(&self, group: &str, fields: Vec<String>) {
+        crate::commands::settings::notify(&self.0, group, fields);
+    }
+
     fn checklist_written(&self, event: ImportWriteEvent) {
         announce_import_write(&self.0, event);
     }
 
-    fn tasks_landed(&self) {
+    fn rows_landed(&self) {
         request_push(&self.0);
     }
 

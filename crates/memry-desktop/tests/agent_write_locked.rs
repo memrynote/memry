@@ -72,8 +72,9 @@ struct Quiet;
 impl NoteWriteEvents for Quiet {
     fn tags_changed(&self) {}
     fn settings_changed(&self, _: &VaultConfig) {}
+    fn app_settings_changed(&self, _: &str, _: Vec<String>) {}
     fn checklist_written(&self, _: ImportWriteEvent) {}
-    fn tasks_landed(&self) {}
+    fn rows_landed(&self) {}
     fn day_saved(&self, _: &OpenVault, _: &VaultConfig, _: bool, _: &DayUpdated) {}
 }
 

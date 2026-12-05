@@ -90,6 +90,10 @@ pub enum DefinitionsError {
     NotStatus(String),
     #[error("{0}")]
     Invalid(&'static str),
+    /// An option renamed onto a label the definition already lists: the notes of both would
+    /// hold one label for good, and a rename back could not tell them apart (#3517).
+    #[error("\"{0}\" is already an option of this property; pick another name")]
+    OptionExists(String),
     #[error(transparent)]
     File(#[from] PropertiesFileError),
     #[error(transparent)]
@@ -104,6 +108,7 @@ impl CoreError for DefinitionsError {
             Self::NotFound(_) => (FailureKind::NotFound, "property_definition_not_found"),
             Self::NotStatus(_) => (FailureKind::Invalid, "property_not_status"),
             Self::Invalid(_) => (FailureKind::Invalid, "invalid"),
+            Self::OptionExists(_) => (FailureKind::Invalid, "property_option_exists"),
             Self::File(PropertiesFileError::Unreadable { .. }) => (
                 FailureKind::PropertyWrite,
                 "property_definitions_unreadable",

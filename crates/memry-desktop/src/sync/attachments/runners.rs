@@ -14,7 +14,7 @@ use memry_core::domain::notes;
 use memry_core::protocol::attachments::AttachmentError;
 use memry_core::sync::attachments::backfill::backfill;
 use memry_core::sync::attachments::download::DownloadTarget;
-use memry_core::sync::attachments::outbox::drain_uploads;
+use memry_core::sync::attachments::outbox::{Refusal, drain_uploads};
 use memry_core::sync::attachments::queue::{self, DownloadRequest, DownloadSource};
 use memry_core::sync::attachments::records::record_downloaded;
 use memry_core::sync::attachments::release::release_due;
@@ -122,15 +122,20 @@ async fn redrive_uploads(inner: &Inner, live: &Live) {
             for dropped in &drain.dropped {
                 let row = &dropped.row;
                 tracing::warn!(owner_id = %row.owner_id, path = %row.disk_path, reason = %dropped.reason, "attachment upload dropped");
-                if dropped.too_large {
-                    tell_failed(
-                        inner,
-                        &row.owner_id,
-                        &row.disk_path,
-                        dropped.reason.clone(),
-                        None,
-                    );
-                }
+                // `reportRefusedUpload` (`sync-activity.ts:56-66`): a media file that holds
+                // text is told with its reason.
+                let reason = match dropped.refusal {
+                    Some(Refusal::TooLarge) => None,
+                    Some(Refusal::TextInMediaFile) => Some(dropped.reason.clone()),
+                    None => continue,
+                };
+                (inner.on_event)(&SyncEvent::AttachmentFailed {
+                    note_id: row.owner_id.clone(),
+                    disk_path: row.disk_path.clone(),
+                    error: dropped.reason.clone(),
+                    category: None,
+                    reason,
+                });
             }
             for row in &drain.over_plan {
                 tracing::warn!(owner_id = %row.owner_id, path = %row.disk_path, "attachment upload over the plan's file size");
@@ -469,6 +474,7 @@ fn tell_failed(
         disk_path: disk_path.to_owned(),
         error,
         category,
+        reason: None,
     });
 }
 
