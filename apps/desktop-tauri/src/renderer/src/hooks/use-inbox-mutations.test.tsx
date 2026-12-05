@@ -276,7 +276,7 @@ describe('use-inbox-mutations', () => {
       const wrapper = ({ children }: { children: ReactNode }) => (
         <QueryClientProvider client={client}>{children}</QueryClientProvider>
       )
-      const { result } = renderHook(hook, { wrapper })
+      const { result } = renderHook(() => hook(), { wrapper })
       const mutateAsync = result.current.mutateAsync as (
         variables: typeof input
       ) => Promise<unknown>
