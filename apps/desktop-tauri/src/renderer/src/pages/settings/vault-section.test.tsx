@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import type { SelectVaultResponse } from '../../../../preload/index.d'
 import { getVaultSwitchState, resetVaultSwitchState } from '@/lib/vault-switch-state'
 
@@ -14,7 +14,8 @@ const mocks = vi.hoisted(() => ({
     },
     { vaultUuid: 'uuid-old', name: 'Old', itemCount: 9, localPath: null, createdAt: null }
   ],
-  refresh: vi.fn()
+  refresh: vi.fn(),
+  storage: { data: null, loading: false, error: null as string | null, refresh: vi.fn() }
 }))
 
 vi.mock('@memry/i18n/renderer', () => ({
@@ -24,7 +25,7 @@ vi.mock('@memry/i18n/renderer', () => ({
   })
 }))
 vi.mock('@/hooks/use-storage-usage', () => ({
-  useStorageUsage: () => ({ data: null, loading: false, refresh: vi.fn() })
+  useStorageUsage: () => mocks.storage
 }))
 vi.mock('@/hooks/use-account-vaults', () => ({
   useAccountVaults: () => ({ accountVaults: mocks.accountVaults, refresh: mocks.refresh })
@@ -47,6 +48,7 @@ describe('VaultSettings account vaults', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     resetVaultSwitchState()
+    mocks.storage = { data: null, loading: false, error: null, refresh: vi.fn() }
     deleteFromAccount.mockResolvedValue(undefined)
     mocks.accountVaults = [
       {
@@ -90,6 +92,15 @@ describe('VaultSettings account vaults', () => {
     fireEvent.click(await screen.findByLabelText('Delete Old from account'))
     fireEvent.click(screen.getByText('button.cancel'))
     expect(deleteFromAccount).not.toHaveBeenCalled()
+  })
+
+  it('shows a failed storage fetch instead of the sign-in prompt', async () => {
+    mocks.storage = { data: null, loading: false, error: 'boom', refresh: vi.fn() }
+    render(<VaultSettings />)
+    const storage = screen.getByTestId('vault-storage')
+    expect(await within(storage).findByRole('alert')).toHaveTextContent('boom')
+    expect(within(storage).queryByText('vault.signInStorage')).not.toBeInTheDocument()
+    expect(within(storage).getByRole('button', { name: 'vault.storage.refreshAria' })).toBeEnabled()
   })
 
   it('loads the account vault list on mount', async () => {
