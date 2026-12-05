@@ -29,16 +29,16 @@ Electron suite.
 | `getWritebackDebugState`                    | `e2e_writeback_debug_state`             | Step 14 (#3531) |
 | `getCrdtMarkdownSourceState`                | `e2e_get_crdt_markdown_source`          | Step 17 (#3534) |
 | `simulateCrdtTeardownForTests`              | `sync_logout` (the real teardown)       | Step 19 (#3536) |
-| `seedGoogleCalendarTokens`                  | `e2e_seed_google_calendar_tokens`       | Step 29 (#3546) |
+| `seedGoogleCalendarTokens`                  | none: fake Google issues the tokens     | #3517 (e2e)     |
 | `getGooglePushChannelProbe`                 | `e2e_google_push_channel_probe`         | Step 29 (#3546) |
-| `connectGoogleCalendarForE2E`               | `e2e_connect_google_calendar`           | Step 29 (#3546) |
-| `syncGoogleCalendarSourceForE2E`            | `e2e_sync_google_calendar_source`       | Step 29 (#3546) |
-| `listCalendarExternalEventsForE2E`          | `e2e_list_calendar_external_events`     | Step 29 (#3546) |
-| `createGoogleCalendarEventForE2E`           | `e2e_create_google_calendar_event`      | Step 29 (#3546) |
-| `deleteGoogleCalendarEventForE2E`           | `e2e_delete_google_calendar_event`      | Step 29 (#3546) |
-| `createMemryEventForWriteBackE2E`           | `e2e_create_memry_event_for_writeback`  | Step 29 (#3546) |
-| `pushMemryEventToGoogleForE2E`              | `e2e_push_memry_event_to_google`        | Step 29 (#3546) |
-| `fetchGoogleEventForE2E`                    | `e2e_fetch_google_event`                | Step 29 (#3546) |
+| `connectGoogleCalendarForE2E`               | `calendar_connect_provider`             | #3517 (e2e)     |
+| `syncGoogleCalendarSourceForE2E`            | `calendar_refresh_provider`             | #3517 (e2e)     |
+| `listCalendarExternalEventsForE2E`          | `calendar_get_range`                    | #3517 (e2e)     |
+| `createGoogleCalendarEventForE2E`           | none: `FakeGoogle.addEvent`             | #3517 (e2e)     |
+| `deleteGoogleCalendarEventForE2E`           | none: fake Google per spec file         | #3517 (e2e)     |
+| `createMemryEventForWriteBackE2E`           | `calendar_create_event`                 | #3517 (e2e)     |
+| `pushMemryEventToGoogleForE2E`              | `calendar_refresh_provider` push drain  | #3517 (e2e)     |
+| `fetchGoogleEventForE2E`                    | none: `FakeGoogle.events`               | #3517 (e2e)     |
 | `translateInMain`                           | `e2e_translate_in_main`                 | Step 09 (#3526) |
 | `createSecondaryWindowForE2E`               | `e2e_create_secondary_window`           | Step 10 (#3527) |
 | `seedInboxItemForE2E`                       | `e2e_seed_inbox_item`                   | Step 27 (#3544) |
@@ -113,6 +113,7 @@ tab. `harness/note-sync-helpers.ts` wraps them (`getCrdtDocBodyById`, `getCrdtMa
 | `MEMRY_TEST_OS_APP_DATA_DIR`                                               | Under an open `E2eGate`, the folder `onboarding_detect_sources` reads Obsidian's `obsidian/obsidian.json` from instead of the OS app data folder (Electron's `app.getPath('appData')`), so a run never lists the host's vaults. `agent-app.mjs start` points it at an empty folder of its profile.                                                                                                                                                                                                                                                        |
 | `MEMRY_TEST_OS_APPS_DIR`                                                   | Under an open `E2eGate`, the one folder `onboarding_detect_sources` looks for installed app bundles in, instead of `/Applications` and `~/Applications`, so a run never lists the host's apps. `agent-app.mjs start` points it at an empty folder of its profile.                                                                                                                                                                                                                                                                                         |
 | `MEMRY_TEST_READWISE_ORIGIN`                                               | Under an open `E2eGate` in an e2e build, the origin the Readwise client talks to instead of `https://readwise.io` (`shell::readwise::test_origin`), so a spec runs against a fake server. Replaces Electron's `fetch` stub in the main process (`specs/two-device/readwise-takeover.e2e.ts`). A build without the `e2e` feature never reads it.                                                                                                                                                                                                           |
+| `MEMRY_TEST_GOOGLE_ORIGIN`                                                 | Under an open `E2eGate` in an e2e build, the one origin Google Calendar talks to instead of Google's hosts (`commands::calendar_google`, `GoogleAuth::at_origin`): OAuth consent, token exchange, identity, revoke and Calendar API calls keep Google's paths, and the OAuth client is a fixed e2e client, never the build's. `harness/google-calendar.ts` is the fake server, which replaces Electron's live-account hooks. A build without the `e2e` feature never reads it.                                                                            |
 | `MEMRY_TEST_ELECTRON_SAFE_STORAGE`                                         | Under an open `E2eGate` of an e2e build, the first-launch Electron migration (`src-tauri/src/migration/electron/keys.rs`) never builds the host's key stores: it decrypts `secure-secrets.json` with this Chromium Safe Storage password under both app names, reads no legacy keytar items, and reads the profile as a macOS one, so the fixture's `v10` secrets decrypt on every OS. Unset, the gate-open run has no key and no keytar. `specs/vault/electron-migration.e2e.ts` passes the fixture's `macosPassword` with `MEMRY_ELECTRON_PROFILE_DIR`. |
 
 ## Dialogs

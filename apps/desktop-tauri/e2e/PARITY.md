@@ -47,8 +47,8 @@ A `dropped` row names one of these reasons first:
 | `body-crdt-single-writer-edit` | pending | sync spec (L93 sync area) |
 | `calendar` | `specs/calendar/calendar.e2e.ts` | |
 | `calendar-comprehensive` | pending | needs e2e hook: e2e_seed_calendar_projection |
-| `calendar-google-two-way-sync` | pending | needs e2e hook: e2e_seed_google_calendar_tokens, e2e_connect_google_calendar, e2e_sync_google_calendar_source, e2e_list_calendar_external_events, e2e_create/delete_google_calendar_event |
-| `calendar-google-writeback` | pending | needs e2e hook: e2e_create_memry_event_for_writeback, e2e_push_memry_event_to_google, e2e_fetch_google_event |
+| `calendar-google-two-way-sync` | `specs/calendar/calendar-google-two-way-sync.e2e.ts` | |
+| `calendar-google-writeback` | `specs/calendar/calendar-google-writeback.e2e.ts` | |
 | `calendar-inbox-snooze-click` | pending | needs e2e hook: e2e_seed_calendar_projection |
 | `calendar-marquee` | `specs/calendar/calendar-marquee.e2e.ts` | |
 | `calendar-overlap` | pending | needs e2e hook: e2e_seed_calendar_projection |

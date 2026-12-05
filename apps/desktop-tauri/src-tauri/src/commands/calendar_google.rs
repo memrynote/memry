@@ -31,10 +31,13 @@ use super::calendar_providers::ProviderMutationView;
 use super::error::{CommandError, ErrorKind, log_failure};
 use crate::events::{CalendarChangeEntityType, CalendarChangedEvent, broadcast};
 use crate::power::PowerMonitor;
-use crate::shell::{external, services};
+use crate::shell::{external, services, test_origin};
 use crate::shutdown::ShutdownService;
 
 const SCOPE: &str = "calendar_providers";
+
+/// The e2e switch that points Google OAuth and Calendar at a spec's fake server (HOOKS.md).
+pub const TEST_ORIGIN_VAR: &str = "MEMRY_TEST_GOOGLE_ORIGIN";
 
 fn thrown(command: &str, error: &GoogleAccountError) -> CommandError {
     let error = CommandError::from_core(error);
@@ -69,9 +72,13 @@ pub(super) fn accounts<R: Runtime>(
     let config = app
         .try_state::<RuntimeConfig>()
         .ok_or_else(|| unavailable("no runtime config"))?;
-    let device = app.state::<LaunchEnv>().get(DEVICE_VAR).map(str::to_owned);
+    let env = app.state::<LaunchEnv>();
+    let device = env.get(DEVICE_VAR).map(str::to_owned);
     let credentials = Arc::new(ProviderCredentials::new(keychain, device));
-    let auth = GoogleAuth::for_app(&config, credentials);
+    let auth = match test_origin::read(&env, TEST_ORIGIN_VAR) {
+        Some(origin) => GoogleAuth::at_origin(&origin, memry_desktop::http::client(), credentials),
+        None => GoogleAuth::for_app(&config, credentials),
+    };
     app.manage(Arc::new(GoogleAccounts::new(auth, identity)));
     // A concurrent first call may have managed its own first; both use the one that won.
     Ok(app.state::<Arc<GoogleAccounts>>().inner().clone())

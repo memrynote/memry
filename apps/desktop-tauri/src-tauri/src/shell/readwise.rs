@@ -175,22 +175,8 @@ fn build(app: &AppHandle<Wry>, open: &OpenVault) -> Result<Arc<ReadwiseRuns>, St
     })))
 }
 
-/// The origin `MEMRY_TEST_READWISE_ORIGIN` names, read only by an e2e build under an open e2e
-/// gate, so a spec runs against its fake Readwise server. `None` everywhere else: the client
-/// talks to readwise.io. A release build has no such switch.
+/// The origin `MEMRY_TEST_READWISE_ORIGIN` names under an e2e build's open gate, so a spec runs
+/// against its fake Readwise server; `None` everywhere else.
 pub fn test_origin(env: &LaunchEnv) -> Option<Url> {
-    #[cfg(feature = "e2e")]
-    if memry_desktop::e2e::E2eGate::from_env(env).is_open()
-        && let Some(origin) = env.get(TEST_ORIGIN_VAR)
-    {
-        match Url::parse(origin) {
-            Ok(url) => return Some(url),
-            Err(error) => {
-                tracing::error!(scope = SCOPE, %error, "{TEST_ORIGIN_VAR} is not a URL");
-            }
-        }
-    }
-    #[cfg(not(feature = "e2e"))]
-    let _ = env;
-    None
+    crate::shell::test_origin::read(env, TEST_ORIGIN_VAR)
 }

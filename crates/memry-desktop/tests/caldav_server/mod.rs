@@ -94,6 +94,10 @@ impl Harness {
         self.seen.lock().expect("seen").clone()
     }
 
+    pub fn port(&self) -> u16 {
+        self.addr.port()
+    }
+
     /// The app's builder, trusting this server and resolving every host to it.
     pub fn builder(&self) -> reqwest::ClientBuilder {
         let mut builder = memry_desktop::http::builder()
