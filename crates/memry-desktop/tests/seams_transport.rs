@@ -205,6 +205,10 @@ async fn only_memry_hosts_over_a_secure_scheme_are_served() {
         "https://example.com/",
         "https://memrynote.com.evil.example/",
         "https://evilmemrynote.com/",
+        "https://evilr2.cloudflarestorage.com/",
+        "https://acct.r2.cloudflarestorage.com.example.net/",
+        "http://acct.r2.cloudflarestorage.com/",
+        "https://acct.r2.cloudflarestorage.com:8443/",
         "http://sync.memrynote.com/",
         "https://127.0.0.1/",
     ] {
