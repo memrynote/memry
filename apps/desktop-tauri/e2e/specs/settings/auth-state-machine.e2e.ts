@@ -126,6 +126,20 @@ async function fillRecoveryPhrase(page: Page, phrase: string): Promise<void> {
     .fill(phrase)
 }
 
+/**
+ * The test vault holds notes the new account has never seen, so the signed-in device asks whether
+ * to sync it (`VaultBindingDialog`). The modal hides the rest of the page from the role queries,
+ * so it is answered first: kept on this device, which uploads nothing.
+ */
+async function keepVaultOnDevice(page: Page): Promise<void> {
+  const prompt = page
+    .getByRole('alertdialog')
+    .filter({ hasText: 'Sync this vault to your account?' })
+  await expect(prompt).toBeVisible({ timeout: 30_000 })
+  await prompt.getByRole('button', { name: 'Keep on this device', exact: true }).click()
+  await expect(prompt).toBeHidden()
+}
+
 /** Settings > Account > Sign Out, then the dialog's confirm, back to the signed-out page. */
 async function signOutFromUi(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Sign Out', exact: true }).click()
@@ -171,6 +185,7 @@ test.describe('Auth state machine E2E', () => {
     const recoveryWords = await readRecoveryWords(page)
     await confirmRecoveryWords(page, recoveryWords)
     await expectAuthenticated(page, email)
+    await keepVaultOnDevice(page)
 
     await signOutFromUi(page)
     await expect
@@ -258,6 +273,7 @@ test.describe('Auth state machine E2E', () => {
     const recoveryWords = await readRecoveryWords(page)
     await confirmRecoveryWords(page, recoveryWords)
     await expectAuthenticated(page, email)
+    await keepVaultOnDevice(page)
 
     await signOutFromUi(page)
     await openRecoveryLink(page, syncBootstrap, email)

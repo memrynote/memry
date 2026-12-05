@@ -1,9 +1,11 @@
 // The write actions of Settings > Tags & Properties: rename an option, recolor it, remove another
-// one, and delete the definition (#3517). Each changes `.memry/properties.md` and its record, and
-// no note file: the commands write none (`src-tauri/src/commands/property_definitions.rs`), as
-// Electron's handlers touch only the definitions (apps/desktop/src/main/ipc/notes-handlers.ts:828-865).
-// Two notes hold `Status: Draft` the whole way through, byte for byte, while the note's select
-// editor offers the options Settings left, and a deleted definition stays deleted after a restart.
+// one, and delete the definition (#3517). Each changes `.memry/properties.md` and its record. A
+// rename also rewrites the notes holding the old label, in the background after the command
+// returns (#6491, apps/docs/src/architecture/vault-files.md "Renamed options"; Electron renamed
+// only the definition). Recolor, remove and delete write no note file. Two notes hold
+// `Status: Draft`, then exactly `Status: WIP` after the rename and byte for byte from then on,
+// while the note's select editor offers the options Settings left, and a deleted definition stays
+// deleted after a restart.
 import { readFileSync } from 'node:fs'
 
 import { openNoteByHandle, type NoteHandle } from '../../harness/note-sync-helpers'
@@ -19,7 +21,7 @@ import { sleep } from '../../harness/wait'
 const STATUS = 'Status'
 /** A second definition Delete must leave alone; after the restart it shows Settings has loaded. */
 const STAGE = 'Stage'
-const NOTE_TEXT = (body: string) => `---\nStatus: Draft\n---\n${body}\n`
+const NOTE_TEXT = (body: string, status = 'Draft') => `---\nStatus: ${status}\n---\n${body}\n`
 
 interface Option {
   value: string
@@ -72,13 +74,18 @@ async function expectNotesUntouched(notes: SeededNote[]): Promise<void> {
  * The options the note's select editor offers. The editor reads the definitions when it mounts,
  * so the page is reloaded and the note opened fresh.
  */
-async function noteOffers(page: Page, note: NoteHandle, expected: string[]): Promise<void> {
+async function noteOffers(
+  page: Page,
+  note: NoteHandle,
+  value: string,
+  expected: string[]
+): Promise<void> {
   await page.reload()
   await vaultOpen(page)
   await openNoteByHandle(page, note)
   const properties = page.getByRole('list', { name: 'Properties list' }).first()
-  // The value stays the one the file holds; a renamed option does not rename it.
-  await expect(properties).toContainText('Draft')
+  // The value the file holds.
+  await expect(properties).toContainText(value)
   await properties.locator('[aria-haspopup]').first().click()
   const picker = page.locator('[data-slot="picker-content"]').first()
   await expect(picker).toBeVisible()
@@ -120,7 +127,7 @@ async function seedNote(page: Page, vault: string, title: string): Promise<Seede
   return { handle: { id, title }, path, bytes: readBytes(path) }
 }
 
-test('Settings renames, recolors and removes options and deletes the definition without writing a note', async ({
+test('Settings renames an option in its notes, recolors and removes options and deletes the definition without writing a note', async ({
   app,
   page,
   testVaultPath
@@ -149,7 +156,7 @@ test('Settings renames, recolors and removes options and deletes the definition 
     await seedNote(page, testVaultPath, 'Settings Draft Two')
   ]
   const [first] = notes
-  await noteOffers(page, first.handle, ['Draft', 'Review', 'Done'])
+  await noteOffers(page, first.handle, 'Draft', ['Draft', 'Review', 'Done'])
   // The baseline is the bytes the app settled on once it indexed the notes; opening one wrote
   // nothing.
   for (const note of notes) expect(note.bytes).toContain('Status: Draft\n')
@@ -168,8 +175,16 @@ test('Settings renames, recolors and removes options and deletes the definition 
     { value: 'Review', color: 'amber' },
     { value: 'Done', color: 'emerald' }
   ])
+  // The rename rewrites the one value in place and keeps every other byte; that is the new
+  // baseline.
+  for (const note of notes) {
+    await expect
+      .poll(() => readBytes(note.path), { timeout: 30_000 })
+      .toBe(NOTE_TEXT(`${note.handle.title} body.`, 'WIP'))
+    note.bytes = readBytes(note.path)
+  }
   await expectNotesUntouched(notes)
-  await noteOffers(page, first.handle, ['WIP', 'Review', 'Done'])
+  await noteOffers(page, first.handle, 'WIP', ['WIP', 'Review', 'Done'])
 
   // Recolor WIP.
   await expandStatus(page)
@@ -183,7 +198,7 @@ test('Settings renames, recolors and removes options and deletes the definition 
     { value: 'Done', color: 'emerald' }
   ])
   await expectNotesUntouched(notes)
-  await noteOffers(page, first.handle, ['WIP', 'Review', 'Done'])
+  await noteOffers(page, first.handle, 'WIP', ['WIP', 'Review', 'Done'])
 
   // Remove Review.
   await expandStatus(page)
@@ -194,7 +209,7 @@ test('Settings renames, recolors and removes options and deletes the definition 
     { value: 'Done', color: 'emerald' }
   ])
   await expectNotesUntouched(notes)
-  await noteOffers(page, first.handle, ['WIP', 'Done'])
+  await noteOffers(page, first.handle, 'WIP', ['WIP', 'Done'])
 
   // Delete the definition.
   await openPropertiesSettings(page)

@@ -69,6 +69,8 @@ vi.mock('sonner', () => ({
 
 // The account's events, keyed by the service function that subscribes to them.
 const accountEvents = vi.hoisted(() => new Map<string, Array<(event: never) => void>>())
+// The `onListening` callbacks, run when a test makes the event live on the page.
+const accountListening = vi.hoisted(() => new Map<string, Array<() => void>>())
 const mockAccount = vi.hoisted(() => ({
   getVaultBinding: vi.fn(),
   resolveVaultBinding: vi.fn()
@@ -77,8 +79,11 @@ const mockAccount = vi.hoisted(() => ({
 vi.mock('@/services/sync-account-service', () => {
   const subscribe =
     (name: string) =>
-    (cb: (event: never) => void): (() => void) => {
+    (cb: (event: never) => void, onListening?: () => void): (() => void) => {
       accountEvents.set(name, [...(accountEvents.get(name) ?? []), cb])
+      if (onListening) {
+        accountListening.set(name, [...(accountListening.get(name) ?? []), onListening])
+      }
       return () =>
         accountEvents.set(
           name,
@@ -188,6 +193,7 @@ beforeEach(async () => {
   mockAccount.getVaultBinding.mockResolvedValue({ status: 'bound' })
   mockAccount.resolveVaultBinding.mockReset()
   accountEvents.clear()
+  accountListening.clear()
 
   syncStatusListeners = []
   statusListening = undefined
@@ -272,6 +278,41 @@ describe('SyncProvider', () => {
       await vi.waitFor(() => expect(result.current.vaultBinding).toEqual(needsDecision))
       expect(screen.getByText('Sync this vault to your account?')).toBeTruthy()
       expect(screen.getByRole('button', { name: 'Merge into “Main”' })).toBeTruthy()
+    })
+
+    it('#then asks when main decided after the first read but before the listener went live', async () => {
+      mockAccount.getVaultBinding
+        .mockResolvedValueOnce({ status: 'bound' })
+        .mockResolvedValue(needsDecision)
+      const { result } = renderHook(() => useSync(), { wrapper })
+      await vi.waitFor(() => expect(result.current.state.status).toBe('idle'))
+      await vi.waitFor(() => expect(result.current.vaultBinding).toEqual({ status: 'bound' }))
+
+      // The decision's event went out before the listener was live and reached nobody.
+      act(() => {
+        for (const live of accountListening.get('vaultBinding') ?? []) live()
+      })
+
+      await vi.waitFor(() => expect(result.current.vaultBinding).toEqual(needsDecision))
+      expect(screen.getByText('Sync this vault to your account?')).toBeTruthy()
+    })
+
+    it('#then keeps an event newer than a read still in flight', async () => {
+      let answerRead: (state: unknown) => void = () => undefined
+      mockAccount.getVaultBinding.mockReturnValue(
+        new Promise((resolve) => {
+          answerRead = resolve
+        })
+      )
+      const { result } = renderHook(() => useSync(), { wrapper })
+      await vi.waitFor(() => expect(result.current.state.status).toBe('idle'))
+
+      act(() => {
+        for (const cb of listenersOf('vaultBinding')) cb(needsDecision)
+      })
+      await act(async () => answerRead({ status: 'bound' }))
+
+      expect(result.current.vaultBinding).toEqual(needsDecision)
     })
 
     it('#then sends the choice and takes the state main answers with', async () => {

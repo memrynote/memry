@@ -36,6 +36,7 @@ import {
   syncService
 } from '@/services/sync-service'
 import { extractErrorMessage } from '@/lib/ipc-error'
+import { createLogger } from '@/lib/logger'
 import { requestOpenSettings } from '@/lib/settings-navigation'
 import { DeviceRevokedDialog } from '@/components/sync/device-revoked-dialog'
 import { VaultRecoveryDialog } from '@/components/sync/vault-recovery-dialog'
@@ -56,6 +57,8 @@ import type {
 import { useT } from '@memry/i18n/renderer'
 import type { SyncStatus } from '@/sync/collaboration-status'
 import { announceSyncNowResult } from '@/sync/sync-now-feedback'
+
+const log = createLogger('SyncContext')
 
 interface ProgressEntry {
   progress: number
@@ -366,19 +369,34 @@ export function SyncProvider({ children }: SyncProviderProps): React.JSX.Element
     void init()
 
     // Main decides at runtime start, which can be before this window listens,
-    // so read the current answer as well as subscribing to changes.
+    // so read the current answer as well as subscribing to changes. A decision
+    // sent before the listener went live reaches nobody, so the answer is read
+    // again once it is live (#4270). A read issued before an event is older
+    // than that event and is dropped.
     const applyBinding = (next: VaultBindingState): void => {
       if (cancelled) return
       setVaultBinding(next)
       setBindingPromptDismissed(false)
     }
-    void syncAccountService
-      .getVaultBinding()
-      .then(applyBinding)
-      .catch(() => {})
+    let bindingEvents = 0
+    const readBinding = (): void => {
+      const issuedAfter = bindingEvents
+      void syncAccountService
+        .getVaultBinding()
+        .then((binding) => {
+          if (issuedAfter === bindingEvents) applyBinding(binding)
+        })
+        .catch((error: unknown) => log.warn('vault binding read failed', error))
+    }
+    readBinding()
 
     const cleanups: Array<() => void> = []
-    cleanups.push(onVaultBindingChanged(applyBinding))
+    cleanups.push(
+      onVaultBindingChanged((binding) => {
+        bindingEvents += 1
+        applyBinding(binding)
+      }, readBinding)
+    )
 
     // These toasts vanish in ten seconds; the same failures are kept in the
     // vault activity log, so the toast offers the way back to them.
