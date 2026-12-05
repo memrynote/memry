@@ -37,6 +37,9 @@ use crate::protocol::attachment_stream::frame_one;
 use crate::protocol::attachments::{AttachmentError, hex_sha256};
 use crate::protocol::http::{ApiRequest, Auth, HttpClient, RetryPolicy, VAULT_ID_HEADER};
 
+mod chunk_body;
+pub use chunk_body::ChunkBody;
+
 /// This port's chunk size, and **not** a contract constant (§14.9).
 ///
 /// Matched to desktop's so the two produce comparable files. The manifest
@@ -247,21 +250,21 @@ pub async fn put_chunk(
     client: &HttpClient,
     vault_id: &str,
     session_id: &str,
-    chunk: &FramedChunk,
+    chunk: &dyn ChunkBody,
 ) -> Result<(), AttachmentError> {
     client
-        .send(
+        .send_with(
             ApiRequest::new(
                 "PUT",
                 &format!(
                     "/sync/attachments/upload/{session_id}/chunk/{}",
-                    chunk.index
+                    chunk.index()
                 ),
             )
-            .body(chunk.framed.clone())
             .auth(Auth::Session)
             .header(VAULT_ID_HEADER, vault_id)
             .retry(RetryPolicy::polled()),
+            chunk,
         )
         .await?;
     Ok(())
@@ -275,14 +278,14 @@ pub async fn put_chunk(
 pub async fn put_chunk_presigned(
     client: &HttpClient,
     url: &str,
-    chunk: &FramedChunk,
+    chunk: &dyn ChunkBody,
 ) -> Result<(), AttachmentError> {
     client
-        .send(
+        .send_with(
             ApiRequest::new("PUT", url)
-                .body(chunk.framed.clone())
                 .auth(Auth::None)
                 .retry(RetryPolicy::never()),
+            chunk,
         )
         .await?;
     Ok(())
@@ -301,10 +304,15 @@ pub struct DirectChunk {
 
 impl DirectChunk {
     pub fn of(chunk: &FramedChunk) -> Self {
+        Self::framed(&chunk.reference)
+    }
+
+    /// The chunk `reference` names, framed: its nonce and tag on its bytes.
+    pub fn framed(reference: &AttachmentChunkRef) -> Self {
         Self {
-            i: chunk.index,
-            h: chunk.reference.encrypted_hash.clone(),
-            b: chunk.framed.len() as u64,
+            i: reference.index,
+            h: reference.encrypted_hash.clone(),
+            b: reference.size + (CHUNK_NONCE_LEN + CHUNK_TAG_LEN) as u64,
         }
     }
 }
