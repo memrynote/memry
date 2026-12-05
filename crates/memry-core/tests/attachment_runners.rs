@@ -666,7 +666,7 @@ mod backfill {
     use super::*;
     use memry_core::storage::open_data;
     use memry_core::sync::account_binding;
-    use memry_core::sync::attachments::backfill::{backfill, embedded_files};
+    use memry_core::sync::attachments::backfill::{backfill, embedded_files, queue_note_files};
     use proptest::prelude::*;
 
     fn row(db: &Db, owner: &'static str) -> upload_queue::PendingUpload {
@@ -722,6 +722,79 @@ mod backfill {
             ]
         );
         assert_eq!(backfill(&db, vault.clone()).await.unwrap().queued, 0);
+    }
+
+    #[tokio::test]
+    async fn a_note_write_queues_what_it_embeds_at_once_and_once() {
+        let db = scratch_data_db("note-write");
+        let vault = Arc::new(TempVault::new());
+        note(&db, "n1", "notes/n1.md", &[]);
+        note(&db, "n2", "n2.md", &[]);
+        note(&db, "n3", "n3.md", &[]);
+        note(&db, "f1", "scan.pdf", &[]);
+        sql(
+            &db,
+            "UPDATE notes SET file_type = 'pdf', attachment_id = 'att-f1' WHERE id = 'f1';",
+        );
+        vault.write(
+            "notes/n1.md",
+            b"![s](../sources/shot.txt) ![b](../attachments/n2/b.png) ![p](../scan.pdf)",
+        );
+        vault.write("attachments/n1/a.png", PNG);
+        vault.write("sources/shot.txt", b"a file beside the note");
+        vault.write("attachments/n2/b.png", PNG);
+        vault.write("scan.pdf", b"%PDF-1.7");
+        vault.write("n3.md", b"![x](images/x.png)");
+        vault.write("images/x.png", PNG);
+
+        assert_eq!(queue_note_files(&db, vault.clone(), "n1").await.unwrap(), 2);
+        let mut rows = queued(&db);
+        rows.sort();
+        assert_eq!(
+            rows,
+            vec![
+                ("n1".to_owned(), "attachments/n1/a.png".to_owned()),
+                ("n1".to_owned(), "sources/shot.txt".to_owned()),
+            ],
+            "another note's folder and a file note on its way stay theirs; n3 was not written"
+        );
+        assert_eq!(
+            queue_note_files(&db, vault.clone(), "n1").await.unwrap(),
+            0,
+            "a second write queues nothing again"
+        );
+        let pass = backfill(&db, vault.clone()).await.unwrap();
+        assert_eq!(
+            pass.queued, 2,
+            "the re-drive adds only n2's folder and n3's embed: {pass:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_note_write_of_a_kept_local_or_gone_note_queues_nothing() {
+        let db = scratch_data_db("note-write-held");
+        let vault = Arc::new(TempVault::new());
+        note(&db, "local", "local.md", &[]);
+        note(&db, "gone", "gone.md", &[]);
+        sql(
+            &db,
+            "UPDATE note_files SET local_only = 1 WHERE note_id = 'local';
+             UPDATE notes SET deleted_at = 1 WHERE id = 'gone';",
+        );
+        for id in ["local", "gone"] {
+            vault.write(&format!("{id}.md"), b"![s](shot.png)");
+            vault.write(&format!("attachments/{id}/a.png"), PNG);
+        }
+        vault.write("shot.png", PNG);
+
+        for id in ["local", "gone", "never-created"] {
+            assert_eq!(
+                queue_note_files(&db, vault.clone(), id).await.unwrap(),
+                0,
+                "{id}"
+            );
+        }
+        assert!(queued(&db).is_empty(), "{:?}", queued(&db));
     }
 
     #[tokio::test]

@@ -36,6 +36,7 @@ use memry_core::api::auth::AuthSession;
 use memry_core::api::sync::VaultSync;
 use memry_core::seams::reachability::{Reachability, ReachabilityObserver, Reachable};
 use memry_core::storage::Db;
+use memry_core::sync::attachments::backfill::queue_note_files;
 use memry_core::sync::attachments::queue::{DownloadFn, DownloadQueue, DownloadSource, VaultFiles};
 use memry_core::sync::attachments::revival;
 use memry_core::sync::attachments::store::download_failures;
@@ -45,9 +46,11 @@ use memry_core::sync::driver::{AppliedRecord, ApplyObserver, AttachmentDownload}
 use memry_core::sync::engine::PassReport;
 use memry_core::sync::state::SyncState;
 use tokio::sync::Notify;
+use tokio::sync::broadcast::{self, error::RecvError};
 use tokio::task::JoinHandle;
 
 use crate::sync::events::{OnSyncEvent, SyncEvent};
+use crate::vault::consumer::{Applied, ChangeSource};
 
 /// Whether background downloads run (`sync.attachmentAutoDownload`); on-demand downloads always
 /// do.
@@ -81,6 +84,8 @@ struct Inner {
     /// What the network is now, for the Inbox pass's download policy.
     reachable: Mutex<Reachable>,
     running: Mutex<Option<Running>>,
+    /// Queues the files each note write embeds ([`AttachmentSync::watch_notes`]).
+    notes_watch: Mutex<Option<JoinHandle<()>>>,
     /// Asked before a file note's own file is downloaded: a note pulled on a fresh device has
     /// no row naming its file, and the download needs one to land on (#6139).
     file_note_rows: OnceLock<FileNoteRows>,
@@ -140,6 +145,7 @@ impl AttachmentSync {
             reachable: Mutex::new(reachable),
             running: Mutex::new(None),
             file_note_rows: OnceLock::new(),
+            notes_watch: Mutex::new(None),
         });
         // Weak: the reachability source keeps its observers for good.
         reachability.observe(Arc::new(Network(Arc::downgrade(&inner))));
@@ -167,6 +173,44 @@ impl AttachmentSync {
             tracing::warn!("attachment sync: the file note rows were set twice; the first stays");
         }
         self
+    }
+
+    /// Queues the files a note write embeds and wakes the upload re-drive, as Electron's note
+    /// commands and watcher call `queueEmbeddedVaultFiles` on each write (`notes/domain.ts:46,85`,
+    /// `vault/watcher.ts:1454`), so they upload with the write instead of at the next re-drive.
+    /// The open walk and a pulled change queue nothing here: the re-drive's backfill covers what
+    /// the walk found, and a peer's files are the peer's to upload. The rows wait while the
+    /// drivers are stopped.
+    pub fn watch_notes(&self, mut facts: broadcast::Receiver<Applied>) {
+        let inner = Arc::downgrade(&self.inner);
+        let task = self.inner.runtime.spawn(async move {
+            loop {
+                let note_id = match facts.recv().await {
+                    Ok(
+                        Applied::Added {
+                            note_id, source, ..
+                        }
+                        | Applied::Changed {
+                            note_id, source, ..
+                        },
+                    ) if !matches!(source, ChangeSource::Walk | ChangeSource::Sync) => note_id,
+                    Ok(_) => continue,
+                    Err(RecvError::Lagged(missed)) => {
+                        tracing::warn!(
+                            missed,
+                            "note writes went unheard; the next upload re-drive queues their files"
+                        );
+                        continue;
+                    }
+                    Err(RecvError::Closed) => return,
+                };
+                let Some(inner) = inner.upgrade() else { return };
+                inner.note_written(&note_id).await;
+            }
+        });
+        if let Some(earlier) = lock(&self.inner.notes_watch).replace(task) {
+            earlier.abort();
+        }
     }
 
     /// The pull observer, registered with the driver from its open on.
@@ -288,6 +332,9 @@ impl AttachmentSync {
 
 impl Drop for Inner {
     fn drop(&mut self) {
+        if let Some(watch) = lock(&self.notes_watch).take() {
+            watch.abort();
+        }
         if let Some(running) = lock(&self.running).take() {
             running.task.abort();
             running.live.queue.clear();
@@ -300,6 +347,21 @@ impl Inner {
         self.caught_up.load(Ordering::SeqCst)
             && !self.paused.load(Ordering::SeqCst)
             && self.online.load(Ordering::SeqCst)
+    }
+
+    async fn note_written(&self, note_id: &str) {
+        match queue_note_files(&self.db, Arc::clone(&self.vault), note_id).await {
+            Ok(0) => {}
+            Ok(queued) => {
+                tracing::info!(note_id, queued, "a note write queued the files it embeds");
+                if let Some(live) = self.live() {
+                    live.uploads.notify_one();
+                }
+            }
+            Err(error) => {
+                tracing::warn!(note_id, %error, "could not queue the files a note write embeds");
+            }
+        }
     }
 
     fn live(&self) -> Option<Live> {
