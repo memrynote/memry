@@ -17,6 +17,7 @@ use memry_core::sync::attachments::download::{DownloadTarget, LandingDecision};
 use memry_core::sync::attachments::queue::{self, DownloadRequest, SeenFile};
 use memry_core::sync::attachments::records;
 use memry_core::sync::attachments::store::{files, upload_queue};
+use memry_core::sync::attachments::transfer::TransferError;
 use rusqlite::Connection;
 use sha2::{Digest, Sha256};
 
@@ -82,31 +83,26 @@ pub(super) fn decide(
 }
 
 /// The bytes the decision saw at `file` (`seen`), hashed here, off the database; `None`, and
-/// nothing is downloaded, when the file changed while it was read.
+/// nothing is downloaded, when the file changed while it was read. An error when it could not be
+/// read: open in another process (a Windows sharing violation) or no permission. That is no
+/// change, so the caller records a failed download the re-drive tries again (#3535).
 pub(super) async fn seen_bytes(
     owner_id: &str,
     attachment_id: &str,
     file: PathBuf,
     seen: Seen,
-) -> Option<SeenFile> {
+) -> io::Result<Option<SeenFile>> {
     let read = tokio::task::spawn_blocking(move || bytes_if(&file, seen))
         .await
-        .unwrap_or_else(|error| Err(io::Error::other(error)));
-    match read {
-        Ok(Some(bytes)) => Some(bytes),
-        Ok(None) => {
-            tracing::warn!(
-                owner_id,
-                attachment_id,
-                "a file note's file changed while it was read; kept, not downloading over it"
-            );
-            None
-        }
-        Err(error) => {
-            tracing::warn!(owner_id, %error, "a file note's file could not be read; not downloading over it");
-            None
-        }
+        .unwrap_or_else(|error| Err(io::Error::other(error)))?;
+    if read.is_none() {
+        tracing::warn!(
+            owner_id,
+            attachment_id,
+            "a file note's file changed while it was read; kept, not downloading over it"
+        );
     }
+    Ok(read)
 }
 
 /// The landing of `request`, right before its bytes appear (`beforeFileLands`). A reference's
@@ -114,18 +110,21 @@ pub(super) async fn seen_bytes(
 /// attachment now or is gone ([`records::own_file_lands`]), so an older replacement never lands
 /// over a newer one; it is [`LandingDecision::KeepLocal`] when an upload of the file is pending or
 /// the file no longer holds the bytes the decision saw (`request.seen`), so a change made here
-/// while it downloaded stays.
+/// while it downloaded stays. A file that cannot be read (open in another process, no
+/// permission) is no change: the download fails with the read's error and keeps its verified
+/// partial, as a failed rename does, and the re-drive decides again once the file can be read.
 pub(super) async fn landing(
     inner: Weak<Inner>,
     request: DownloadRequest,
-) -> Result<LandingDecision, StorageError> {
+) -> Result<LandingDecision, TransferError> {
     let DownloadTarget::Path(file) = request.target else {
         return Ok(LandingDecision::Land);
     };
     let Some(inner) = inner.upgrade() else {
         return Err(StorageError::Failed {
             what: "attachment sync stopped before the download landed".into(),
-        });
+        }
+        .into());
     };
     let rel = queue::relative(inner.vault.as_ref(), &file.to_string_lossy());
     let (owner, id, at) = (
@@ -147,10 +146,21 @@ pub(super) async fn landing(
     if superseded {
         return Ok(LandingDecision::Superseded);
     }
-    let now = tokio::task::spawn_blocking(move || bytes(&file)).await;
-    let unchanged = matches!((&now, request.seen), (Ok(Ok(now)), Some(seen)) if *now == seen);
-    if pending || !unchanged {
-        let (owner_id, attachment_id) = (&request.owner_id, &request.attachment_id);
+    let (owner_id, attachment_id) = (&request.owner_id, &request.attachment_id);
+    let unchanged = !pending
+        && {
+            let now = tokio::task::spawn_blocking(move || bytes(&file))
+                .await
+                .unwrap_or_else(|error| Err(io::Error::other(error)));
+            match now {
+                Ok(now) => request.seen == Some(now),
+                Err(error) => {
+                    tracing::warn!(%owner_id, %attachment_id, %error, "a file note's file could not be read before its replacement landed; the download fails, keeps its bytes and is retried");
+                    return Err(TransferError::Io(error));
+                }
+            }
+        };
+    if !unchanged {
         tracing::warn!(%owner_id, %attachment_id, pending, "a file note's file changed while its replacement downloaded; kept, the replacement did not land");
         return Ok(LandingDecision::KeepLocal);
     }

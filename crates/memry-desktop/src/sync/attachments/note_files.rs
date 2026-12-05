@@ -363,8 +363,11 @@ async fn fetch(
         Err(error) => return Some(error.to_string()),
     };
     let (owner, id) = (note_id.to_owned(), attachment_id.to_owned());
-    let request = runners::request(owner, id, target, DownloadSource::Interactive).await?;
-    runners::download(inner, live, request).await
+    match runners::request(inner, owner, id, target, DownloadSource::Interactive).await {
+        Ok(Some(request)) => runners::download(inner, live, request).await,
+        Ok(None) => None,
+        Err(why) => Some(why),
+    }
 }
 
 /// An open's hold on one download, released however the wait ends.

@@ -45,6 +45,8 @@ mod harness_server;
 mod inbox;
 #[path = "attachments_harness/landing.rs"]
 mod landing;
+#[path = "attachments_harness/locked.rs"]
+mod locked;
 #[path = "attachments_harness/note_written.rs"]
 mod note_written;
 #[path = "attachments_harness/on_demand.rs"]
