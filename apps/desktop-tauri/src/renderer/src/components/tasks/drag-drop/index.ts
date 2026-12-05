@@ -18,13 +18,5 @@ export {
   InvalidDropIndicator
 } from './insertion-indicator'
 
-// Sidebar drop zones
-export {
-  DroppableProjectItem,
-  TrashDropZone,
-  ArchiveDropZone,
-  SidebarDropZones
-} from './sidebar-drop-zones'
-
 // Keyboard accessible menu
 export { MoveMenu } from './move-menu'

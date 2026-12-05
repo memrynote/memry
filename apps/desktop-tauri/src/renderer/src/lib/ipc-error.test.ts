@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { RESOURCES } from '@memry/i18n/locales'
 import { createRendererI18n } from '@memry/i18n/renderer'
 
-import { extractErrorMessage, getVaultLockRefusal } from './ipc-error'
+import { extractErrorMessage } from './ipc-error'
 
 describe('extractErrorMessage', () => {
   it('reads the message of an Error, a string and a Tauri CommandError object', () => {
@@ -21,15 +21,6 @@ describe('extractErrorMessage', () => {
     expect(extractErrorMessage({ kind: 'storage', message: 'no code' }, 'fallback')).toBe(
       'fallback'
     )
-  })
-
-  it('applies the lock refusal mapping to a CommandError message', () => {
-    const error = {
-      kind: 'locked',
-      code: 'vault_locked',
-      message: 'The owner made this note read-only.'
-    }
-    expect(getVaultLockRefusal(error)).toBe('The owner made this note read-only.')
   })
 
   it('strips ipcMain handler prefixes from Error objects', () => {
@@ -189,16 +180,5 @@ describe('extractErrorMessage', () => {
     expect(extractErrorMessage(folderError, 'fallback')).toBe(
       'Sahibi bu klasoru salt okunur yapti.'
     )
-  })
-
-  it('keeps the English lock refusal for agent replies in every locale (#2606)', () => {
-    const error = new Error(
-      "Error invoking remote method 'notes:update': Error: The owner made this note read-only."
-    )
-    expect(getVaultLockRefusal(error)).toBe('The owner made this note read-only.')
-    expect(getVaultLockRefusal(new Error('Error: The owner made this folder read-only.'))).toBe(
-      'The owner made this folder read-only.'
-    )
-    expect(getVaultLockRefusal(new Error('disk full'))).toBeNull()
   })
 })
