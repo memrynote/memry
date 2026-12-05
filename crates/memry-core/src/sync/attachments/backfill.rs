@@ -128,7 +128,7 @@ pub async fn backfill(db: &Db, vault: Arc<dyn VaultFiles>) -> Result<BackfillRep
     let notes = db.call(|conn| live_notes(conn, None)).await?;
     let refusals = Arc::new(db.call(|conn| upload_queue::refusals(conn)).await?);
     let ids: BTreeSet<String> = notes.iter().map(|note| note.id.clone()).collect();
-    let file_notes: BTreeMap<String, (String, bool)> = notes
+    let file_notes: FileNotes = notes
         .iter()
         .filter(|note| !note.markdown)
         .filter_map(|n| Some((n.path.clone()?, (n.id.clone(), n.attachment_id.is_some()))))
@@ -204,13 +204,16 @@ pub async fn queue_note_files(
         .await
 }
 
+/// The live file notes by path: the note's id, and whether its bytes are on their way.
+type FileNotes = BTreeMap<String, (String, bool)>;
+
 /// What [`backfill`] knows of every live note, for `files` alone: the
 /// `attachments/<folder>/` folders that name a live note, and the live file
 /// notes at those paths with whether their bytes are on their way.
 fn owners_of(
     conn: &Connection,
     files: &[String],
-) -> Result<(BTreeSet<String>, BTreeMap<String, (String, bool)>), StorageError> {
+) -> Result<(BTreeSet<String>, FileNotes), StorageError> {
     let mut note_ids = BTreeSet::new();
     let mut file_notes = BTreeMap::new();
     let mut live = conn
@@ -265,7 +268,7 @@ fn note_files(
     note: &NoteRow,
     body: Option<&str>,
     note_ids: &BTreeSet<String>,
-    file_notes: &BTreeMap<String, (String, bool)>,
+    file_notes: &FileNotes,
 ) -> io::Result<Vec<String>> {
     let mut found = own_folder_files(vault, &note.id)?;
     let (Some(path), Some(body)) = (&note.path, body) else {
