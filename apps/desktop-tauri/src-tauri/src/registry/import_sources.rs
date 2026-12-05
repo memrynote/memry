@@ -3,8 +3,8 @@
 macro_rules! import_sources {
     (commands $($chain:tt)*) => {
         chain!(commands [
-            crate::commands::import_sources::import_apple_notes_check_unlock,
-            crate::commands::import_sources::import_apple_notes_folders,
+            crate::commands::import_sources::import_apple_notes_check_unlock::<Wry>,
+            crate::commands::import_sources::import_apple_notes_folders::<Wry>,
             crate::commands::import_sources::import_onenote_connect,
             crate::commands::import_sources::import_onenote_disconnect,
             crate::commands::import_sources::import_onenote_notebooks,

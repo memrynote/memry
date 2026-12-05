@@ -3,9 +3,10 @@
 // editor before asserting: a keystroke would promote the links through the change handler and
 // the assertions would say nothing about the open path.
 //
-// Electron waits for the write-back counter. Here the spec schedules a write-back pass of the
-// promoted note and quits; the quit runs every scheduled pass, so once the app is gone the file
-// holds whatever the promoted document serializes to. Before the outside edit Electron waits for
+// Electron polls the write-back counter to `performedCount >= 1`, then reads the body through
+// `notes.get`. Here the spec schedules a write-back pass of the promoted note and quits; the quit
+// runs every scheduled pass, so once the app is gone the file's raw bytes hold whatever the
+// promoted document serializes to. Before the outside edit Electron waits for
 // main to let the note's document go; here `e2e_get_crdt_doc_body` answers null once no window
 // holds it. The host unloads a released document only on its sweep, so the outside edit may still
 // reach a document in memory, with no editor bound to it.

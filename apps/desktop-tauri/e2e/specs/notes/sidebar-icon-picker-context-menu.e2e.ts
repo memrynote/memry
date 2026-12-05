@@ -9,9 +9,7 @@
 //
 // A bare visibility check passes on the first frame, on exactly the bug hunted here, so the
 // picker is checked again after the menu has unmounted and handed focus back.
-//
-// Electron's canvas folder case waits for canvases, which Step 30 (#3547) ports.
-import { expandCollections, vaultOpen } from '../../harness/notes'
+import { expandCollections, expandSection, vaultOpen } from '../../harness/notes'
 import type { Page } from '../../harness/pw-compat/page'
 import { test, expect } from '../../harness/test'
 import { invoke } from '../../harness/vault-commands'
@@ -56,6 +54,33 @@ async function expectPickerToStayOpen(page: Page): Promise<void> {
   await iconsTab.click()
   await expect(picker.locator('button[title]').first()).toBeVisible({ timeout: 10_000 })
 }
+
+test('the icon picker opened from a canvas folder row menu stays open', async ({ page }) => {
+  await vaultOpen(page)
+  await expandSection(page, 'canvases')
+
+  // A folder made from the section header opens its row for naming. The header shows its actions
+  // on hover or focus only, at opacity 0 otherwise, and a click still reaches them.
+  await page.getByRole('button', { name: 'New canvas folder', exact: true }).click()
+  const newRow = page.locator(
+    '[data-testid="canvas-tree-row"][data-row-key="folder:Untitled Folder"]'
+  )
+  await expect(newRow).toBeVisible({ timeout: 30_000 })
+  const field = newRow.getByLabel('Folder name')
+  await expect(field).toBeVisible()
+  await field.fill('Icons')
+  await field.press('Enter')
+
+  const row = page.locator('[data-testid="canvas-tree-row"][data-row-key="folder:Icons"]')
+  await expect(row).toBeVisible({ timeout: 30_000 })
+
+  // The entry point under test: the menu item, never the icon button.
+  await row.click({ button: 'right' })
+  await expect(page.locator('[data-testid="canvas-tree-menu"]')).toBeVisible()
+  await clickMenuItemAndMoveOn(page, 'Set icon')
+
+  await expectPickerToStayOpen(page)
+})
 
 test('the icon picker opened from a note row menu stays open', async ({ page }) => {
   await vaultOpen(page)

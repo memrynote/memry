@@ -784,7 +784,8 @@
       "searchIcons": "Sök ikoner…",
       "all": "Alla",
       "clearIcon": "Rensa ikon",
-      "noIconsFoundFor": "Inga ikoner hittades för \""
+      "noIconsFoundFor": "Inga ikoner hittades för \"",
+      "selectNamedIcon": "Välj ikonen {icon}"
     },
     "componentsKeyboardShortcutsModal": {
       "keyboardShortcuts": "Kortkommandon",
@@ -835,7 +836,8 @@
       "unknownTabType": "Okänd fliktyp: "
     },
     "componentsTabsAccessibleTab": {
-      "unsavedChanges": "osparade ändringar"
+      "unsavedChanges": "osparade ändringar",
+      "closeTab": "Stäng fliken {title}"
     },
     "componentsTabsNewTabMenu": {
       "newTab": "Ny flik",
@@ -1179,7 +1181,8 @@
       "tabs": {
         "focusPane": "Fokusera en annan panel",
         "moveTabToPane": "Flytta flik till panel",
-        "maximizePane": "Maximera aktuell panel"
+        "maximizePane": "Maximera aktuell panel",
+        "resetPaneSizes": "Återställ rutstorlekar"
       },
       "inbox": {
         "nextItem": "Nästa objekt",

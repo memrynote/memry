@@ -66,6 +66,7 @@ export {
   getTasksInDueWindow,
   getCompletedTasksInDueWindow,
   getCompletedTasks,
+  getCompletedTasksWithBranches,
   getCompletedTodayTasks
 } from './task-view-helpers'
 

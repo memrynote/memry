@@ -2,7 +2,8 @@
 
 import { execFileSync } from 'node:child_process'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
+
+import { isMain } from './release/is-main.mjs'
 
 const docsPathPattern = /^apps\/docs\//
 
@@ -225,7 +226,7 @@ function runCli() {
   }
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta)) {
   try {
     runCli()
   } catch (error) {

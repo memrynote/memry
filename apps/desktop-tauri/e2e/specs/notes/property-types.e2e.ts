@@ -107,15 +107,13 @@ function formatPicked(format: string): string {
     .replace('DD', pad(PICKED.day))
 }
 
-/** True when `value` is a date that falls on the picked day in this machine's time zone. */
+/**
+ * True when `value` is the picked day in the stored `YYYY-MM-DD` calendar-day shape
+ * (PropertyRow's toPlainDay). Compared as text: `new Date('2026-03-14')` is UTC midnight, which
+ * reads as 13 March in a zone west of UTC (windows-arm64 runner, run 47425860492).
+ */
 function isPickedDay(value: unknown): boolean {
-  if (typeof value !== 'string' && !(value instanceof Date)) return false
-  const date = new Date(value)
-  return (
-    date.getFullYear() === PICKED.year &&
-    date.getMonth() + 1 === PICKED.month &&
-    date.getDate() === PICKED.day
-  )
+  return value === formatPicked('YYYY-MM-DD')
 }
 
 /**

@@ -33,7 +33,9 @@
 //! **Desktop rewrites the text of a source's file instead** (`rewrite_file`, the body through
 //! [`rewrite_text`]), as `rewriteInboundWikiLinks` does: the vault file is the note there, and
 //! its vault tier writes the file and feeds the document from it. The same [`rewrite_target`]
-//! decides each link, so the two shells follow a rename alike.
+//! decides each link, so the two shells follow a rename alike. A desktop source whose document
+//! is ahead of its file (typing not written yet) takes the rewrite in its document alone
+//! ([`rewrite_in_document`]), which the write-back then writes to its file.
 //!
 //! Untrusted input: [`rewrite_text`] reads vault files. Its scan looks at each byte a bounded
 //! number of times ([`text_steps`]), and the text grows by at most the new name per link.
@@ -52,7 +54,11 @@ use crate::storage::nested_tx;
 use super::failed;
 
 #[cfg(feature = "markdown")]
+mod document;
+#[cfg(feature = "markdown")]
 mod file;
+#[cfg(feature = "markdown")]
+pub use document::rewrite_in_document;
 #[cfg(feature = "markdown")]
 pub use file::{FileRewrite, rewrite_file};
 

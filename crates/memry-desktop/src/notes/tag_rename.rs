@@ -70,6 +70,7 @@ use crate::locks::Locks;
 use crate::session::{OpenStage, OpenVault, Session};
 use crate::vault::app_edit::{AppEdit, Edited, Kept, Precondition};
 use crate::vault::consumer::{Applied, ChangeSource};
+use crate::vault::device::Device;
 use crate::vault::hash::content_hash;
 
 /// How long a kept note waits for the write-back before its second try.
@@ -249,9 +250,17 @@ impl NotesService {
         );
     }
 
-    pub(super) fn tag_hub(&self, open: &OpenVault) -> Result<TagHub, NotesError> {
-        ensure_device_identity(self.store.clone())?;
-        Ok(open.vault.tag_hub(self.store.clone())?)
+    /// The tag hub this service's tag edits write through: under the app's device identity
+    /// (minted on a profile's first synced write), or under the public half of it the command
+    /// line read from `device-id.pub` ([`Device::Public`]).
+    pub(crate) fn tag_hub(&self, open: &OpenVault) -> Result<TagHub, NotesError> {
+        match self.tier.device() {
+            Device::Store(_) => {
+                ensure_device_identity(self.store.clone())?;
+                Ok(open.vault.tag_hub(self.store.clone())?)
+            }
+            Device::Public(device) => Ok(open.vault.tag_hub_for(device)),
+        }
     }
 
     /// Runs what the recorded rename has left, and clears it when nothing is.

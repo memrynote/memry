@@ -22,6 +22,8 @@ use memry_core::domain::tags::tag_key;
 use memry_core::seams::secure_store::SecureStore;
 
 use crate::error::{CoreError, FailureKind};
+use crate::notes::error::NotesError;
+use crate::notes::service::NotesService;
 use crate::session::OpenVault;
 use view::{NotesByTagInput, NotesByTagView, ReorderInput, TagCategoryView, TagWithCountView};
 
@@ -117,6 +119,14 @@ impl Hub {
         ensure_device_identity(store.clone())?;
         Ok(Self {
             hub: open.vault.tag_hub(store)?,
+        })
+    }
+
+    /// The hub `notes` writes its tag edits through: the command line's, under the device of
+    /// `device-id.pub` (#3552).
+    pub fn of_notes(open: &OpenVault, notes: &NotesService) -> Result<Self, NotesError> {
+        Ok(Self {
+            hub: notes.tag_hub(open)?,
         })
     }
 

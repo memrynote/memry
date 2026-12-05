@@ -65,7 +65,9 @@ async function openPopover(
 ): Promise<ReturnType<typeof userEvent.setup>> {
   const user = userEvent.setup()
   render(<SyncStatus onOpenSettings={onOpenSettings} iconOnly />)
-  await user.click(screen.getByRole('button', { name: /Sync status/ }))
+  await user.click(
+    screen.getByRole('button', { name: 'phaseF.componentsSyncSyncStatus.statusLabel' })
+  )
   return user
 }
 

@@ -32,6 +32,19 @@ impl VaultTier {
         }
     }
 
+    /// [`Self::schedule`] for an edit made in this app ([`WriteBack::schedule_edit`]): the editor
+    /// calls it once a typed edit is durable.
+    pub fn schedule_edit(&self, note_id: &str) {
+        match self.current() {
+            Some(open) => open.writeback.schedule_edit(note_id),
+            None => tracing::warn!(
+                scope = "vault_writeback",
+                note_id,
+                "no vault is open: the file is written on the next open"
+            ),
+        }
+    }
+
     /// Takes the file `note_id` owes ([`super::owed`]) when `vault` is the open one, and schedules
     /// its write-back.
     pub fn take_owed_file(&self, vault: &Arc<Vault>, note_id: &str) -> Taken {

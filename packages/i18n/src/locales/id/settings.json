@@ -2442,7 +2442,8 @@
         "entitlement": "Kunci perangkat ini sudah dipulihkan, tetapi sinkronisasi memerlukan paket Sync yang aktif.",
         "unavailable": "Kunci perangkat ini sudah dipulihkan, tetapi sinkronisasi tidak dapat dimulai. Akan dicoba lagi; mulai ulang Memry jika tidak berhasil.",
         "unavailable-restart": "Kunci perangkat ini sudah dipulihkan, tetapi sinkronisasi tidak dapat dimulai. Mulai ulang Memry; jika sinkronisasi masih belum dimulai, keluar lalu masuk lagi."
-      }
+      },
+      "statusLabel": "Status sinkronisasi: {status}"
     },
     "pagesSettingsAiInlineSection": {
       "httpLocalhost11434V1": "http://localhost:11434/v1"
@@ -2625,7 +2626,8 @@
         "group": "Izin",
         "hint": "Berlaku untuk setiap obrolan agen",
         "access": "Akses",
-        "changes": "Perubahan"
+        "changes": "Perubahan",
+        "saveFailed": "Perubahan tidak disimpan. Pengaturan yang ditampilkan adalah yang berlaku."
       },
       "runtimes": {
         "group": "Runtime agen",

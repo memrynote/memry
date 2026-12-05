@@ -9,8 +9,9 @@
 use std::sync::Arc;
 
 use memry_desktop::calendar::service::{
-    CalendarCreateEventInput, CalendarError, CalendarLinkedSourceType, CalendarListSourcesInput,
-    CalendarRangeInput, CalendarSearchInput, CalendarService, CalendarUpdateEventInput,
+    CalendarCreateEventInput, CalendarError, CalendarLinkedSourceType, CalendarListEventsInput,
+    CalendarListSourcesInput, CalendarRangeInput, CalendarSearchInput, CalendarService,
+    CalendarUpdateEventInput,
 };
 use memry_desktop::calendar::views::{
     CalendarEventSearchItemView, CalendarEventView, CalendarExternalEventView,
@@ -34,6 +35,12 @@ use crate::events::{CalendarChangeEntityType, CalendarChangedEvent, broadcast};
 #[derive(Debug, Serialize, specta::Type)]
 pub struct CalendarRangeView {
     pub items: Vec<CalendarProjectionItemView>,
+}
+
+/// `CalendarEventListResponse`.
+#[derive(Debug, Serialize, specta::Type)]
+pub struct CalendarEventListView {
+    pub events: Vec<CalendarEventView>,
 }
 
 /// `CalendarEventSearchResponse`.
@@ -190,6 +197,23 @@ pub async fn calendar_get_range<R: Runtime>(
     on_calendar(app, "calendar_get_range", |_, service, open| {
         let items = service.range(open, input).map_err(|e| failed(&e))?;
         Ok(CalendarRangeView { items })
+    })
+    .await
+}
+
+/// `calendar:list-events`: every event as a full record, by start; archived ones only when
+/// asked.
+#[tauri::command]
+#[specta::specta]
+pub async fn calendar_list_events<R: Runtime>(
+    app: AppHandle<R>,
+    input: Option<CalendarListEventsInput>,
+) -> Result<CalendarEventListView, CommandError> {
+    on_calendar(app, "calendar_list_events", |_, service, open| {
+        let events = service
+            .events(open, input.unwrap_or_default())
+            .map_err(|e| failed(&e))?;
+        Ok(CalendarEventListView { events })
     })
     .await
 }

@@ -1,3 +1,4 @@
+import { useT } from '@memry/i18n/renderer'
 import { cn } from '@/lib/utils'
 import { CircleDashed, Progress, CheckCircle } from '@/lib/icons'
 import type { StatusType } from '@/data/tasks-data'
@@ -46,6 +47,7 @@ export const InteractiveStatusIcon = ({
   onClick,
   className
 }: InteractiveStatusIconProps): React.JSX.Element => {
+  const { t } = useT('calendar')
   const effectiveType = isCompleted ? 'done' : type
 
   return (
@@ -57,7 +59,7 @@ export const InteractiveStatusIcon = ({
         'focus-visible:outline-none',
         className
       )}
-      aria-label={isCompleted ? 'Mark as incomplete' : 'Mark as complete'}
+      aria-label={isCompleted ? t('timeline.actions.uncomplete') : t('timeline.actions.complete')}
     >
       <StatusIcon type={effectiveType} color={color} size="lg" />
     </button>

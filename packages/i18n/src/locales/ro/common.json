@@ -784,7 +784,8 @@
       "searchIcons": "Caută pictograme…",
       "all": "Toate",
       "clearIcon": "Șterge pictograma",
-      "noIconsFoundFor": "Nu s-au găsit pictograme pentru \""
+      "noIconsFoundFor": "Nu s-au găsit pictograme pentru \"",
+      "selectNamedIcon": "Selectează pictograma {icon}"
     },
     "componentsKeyboardShortcutsModal": {
       "keyboardShortcuts": "Comenzi rapide de la tastatură",
@@ -835,7 +836,8 @@
       "unknownTabType": "Tip de filă necunoscut: "
     },
     "componentsTabsAccessibleTab": {
-      "unsavedChanges": "modificări nesalvate"
+      "unsavedChanges": "modificări nesalvate",
+      "closeTab": "Închide fila {title}"
     },
     "componentsTabsNewTabMenu": {
       "newTab": "Filă nouă",
@@ -1179,7 +1181,8 @@
       "tabs": {
         "focusPane": "Focalizează alt panou",
         "moveTabToPane": "Mută fila în panou",
-        "maximizePane": "Maximizează panoul curent"
+        "maximizePane": "Maximizează panoul curent",
+        "resetPaneSizes": "Resetează dimensiunile panourilor"
       },
       "inbox": {
         "nextItem": "Elementul următor",

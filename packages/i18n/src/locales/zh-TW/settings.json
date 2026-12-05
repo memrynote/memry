@@ -2442,7 +2442,8 @@
         "entitlement": "這部裝置的金鑰已還原，但同步需要有效的同步方案。",
         "unavailable": "這部裝置的金鑰已還原，但同步無法啟動。系統會自動重試；若仍未恢復，請重新啟動 Memry。",
         "unavailable-restart": "這部裝置的金鑰已還原，但同步無法啟動。請重新啟動 Memry；若同步仍未啟動，請登出後再重新登入。"
-      }
+      },
+      "statusLabel": "同步狀態：{status}"
     },
     "pagesSettingsAiInlineSection": {
       "httpLocalhost11434V1": "http://localhost:11434/v1"
@@ -2625,7 +2626,8 @@
         "group": "權限",
         "hint": "套用至所有代理程式對話",
         "access": "存取權",
-        "changes": "變更"
+        "changes": "變更",
+        "saveFailed": "變更未儲存。顯示的設定為目前生效的設定。"
       },
       "runtimes": {
         "group": "代理程式執行環境",

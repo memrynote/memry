@@ -784,7 +784,8 @@
       "searchIcons": "البحث في الأيقونات…",
       "all": "الكل",
       "clearIcon": "مسح الأيقونة",
-      "noIconsFoundFor": "لم يُعثر على أيقونات تطابق \""
+      "noIconsFoundFor": "لم يُعثر على أيقونات تطابق \"",
+      "selectNamedIcon": "تحديد الأيقونة {icon}"
     },
     "componentsKeyboardShortcutsModal": {
       "keyboardShortcuts": "اختصارات لوحة المفاتيح",
@@ -835,7 +836,8 @@
       "unknownTabType": "نوع علامة التبويب غير معروف: "
     },
     "componentsTabsAccessibleTab": {
-      "unsavedChanges": "التغييرات غير المحفوظة"
+      "unsavedChanges": "التغييرات غير المحفوظة",
+      "closeTab": "إغلاق علامة التبويب {title}"
     },
     "componentsTabsNewTabMenu": {
       "newTab": "علامة تبويب جديدة",
@@ -1179,7 +1181,8 @@
       "tabs": {
         "focusPane": "التركيز على جزء آخر",
         "moveTabToPane": "نقل علامة التبويب إلى جزء",
-        "maximizePane": "تكبير الجزء الحالي"
+        "maximizePane": "تكبير الجزء الحالي",
+        "resetPaneSizes": "إعادة تعيين أحجام الأجزاء"
       },
       "inbox": {
         "nextItem": "العنصر التالي",

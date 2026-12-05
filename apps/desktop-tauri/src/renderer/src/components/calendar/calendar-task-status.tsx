@@ -40,7 +40,8 @@ export function CalendarTaskStatus({
       const run = async (): Promise<void> => {
         // One write: main completes (and rolls a series) or reopens on a status
         // that crosses done.
-        await tasksService.update({ id: taskId, statusId: nextStatusId })
+        const result = await tasksService.update({ id: taskId, statusId: nextStatusId })
+        if (!result.success) throw new Error(result.error)
         if (nextType === 'done' && !isCompleted) {
           toast(t('chip.task-completed'), {
             action: {

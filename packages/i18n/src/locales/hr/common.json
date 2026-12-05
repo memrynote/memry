@@ -784,7 +784,8 @@
       "searchIcons": "Pretraži ikone…",
       "all": "Sve",
       "clearIcon": "Očisti ikonu",
-      "noIconsFoundFor": "Nisu pronađene ikone za \""
+      "noIconsFoundFor": "Nisu pronađene ikone za \"",
+      "selectNamedIcon": "Odaberi ikonu {icon}"
     },
     "componentsKeyboardShortcutsModal": {
       "keyboardShortcuts": "Tipkovnički prečaci",
@@ -835,7 +836,8 @@
       "unknownTabType": "Nepoznata vrsta kartice: "
     },
     "componentsTabsAccessibleTab": {
-      "unsavedChanges": "nespremljene promjene"
+      "unsavedChanges": "nespremljene promjene",
+      "closeTab": "Zatvori karticu {title}"
     },
     "componentsTabsNewTabMenu": {
       "newTab": "Nova kartica",
@@ -1179,7 +1181,8 @@
       "tabs": {
         "focusPane": "Fokusiraj drugo okno",
         "moveTabToPane": "Premjesti karticu u okno",
-        "maximizePane": "Maksimiziraj trenutno okno"
+        "maximizePane": "Maksimiziraj trenutno okno",
+        "resetPaneSizes": "Vrati veličine okna"
       },
       "inbox": {
         "nextItem": "Sljedeća stavka",

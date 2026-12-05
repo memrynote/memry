@@ -324,7 +324,9 @@
     "definitionsFileUnreadable": "Zmeny vlastností sa nedajú uložiť, pretože súbor .memry/properties.md sa nedá prečítať. Opravte alebo odstráňte tento súbor a skúste to znova.",
     "definitionsFileWriteFailed": "Zmeny vlastností sa nedajú uložiť, pretože do súboru .memry/properties.md sa nedá zapisovať.",
     "noteChanged": "Táto poznámka sa zmenila počas ukladania jej vlastností. Skúste to znova.",
-    "noteNotPulled": "Text tejto poznámky sa ešte nedosynchronizoval, takže jej vlastnosti zatiaľ nemožno zmeniť."
+    "noteNotPulled": "Text tejto poznámky sa ešte nedosynchronizoval, takže jej vlastnosti zatiaľ nemožno zmeniť.",
+    "optionExists": "„{value}“ už je možnosťou tejto vlastnosti. Vyberte iný názov.",
+    "optionRenameUnfinished": "Premenovanie „{from}“ na „{to}“ vo vlastnosti {property} nezmenilo {count, plural, one {# poznámku} few {# poznámky} other {# poznámok}}. Stále obsahujú „{from}“: nastavte ich ručne."
   },
   "reminder": {
     "notFound": "Pripomienka sa nenašla",

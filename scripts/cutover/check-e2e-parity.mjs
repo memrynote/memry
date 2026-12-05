@@ -13,7 +13,9 @@
 // and on a `pending` row whose port exists.
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { fileURLToPath } from 'node:url'
+
+import { isMain } from '../release/is-main.mjs'
 
 const REPO = fileURLToPath(new URL('../..', import.meta.url))
 const ELECTRON_DIR = 'apps/desktop/tests/e2e'
@@ -231,5 +233,4 @@ export function run(args, root = REPO, log = console) {
   return failed ? 1 : 0
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
-  process.exit(run(process.argv.slice(2)))
+if (isMain(import.meta)) process.exit(run(process.argv.slice(2)))

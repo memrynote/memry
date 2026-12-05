@@ -7,10 +7,13 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use crate::support::{Mocked, WAIT};
+use memry_core::crdt::body_edit::BlockEdit;
 use memry_desktop::notes::links::NoteLinks;
 use memry_desktop::session::Session;
+use memry_desktop::vault::consumer::VaultTier;
 use memry_tauri::events::{
     JournalEntryCreatedEvent, JournalEntryDeletedEvent, JournalEntryUpdatedEvent,
+    JournalExternalChangeEvent,
 };
 use serde_json::{Value, json};
 use tauri::test::MockRuntime;
@@ -178,6 +181,72 @@ fn a_read_straight_after_a_save_has_the_saved_counts() {
         ),
         (&json!("2025-03-10"), &json!(475), &json!(2))
     );
+}
+
+/// (payload, the day's character count in the index when the refetch went out)
+type Refetched = Mutex<Vec<(Value, Option<u32>)>>;
+
+/// The day editor saves through the day's document, and the write-back writes the file: the
+/// calendar's refetch is sent once the index measured the written day, so the month row moves
+/// from level 1 to level 2 (`e2e/specs/notes/journal-heatmap-levels.e2e.ts`).
+#[test]
+fn a_days_body_written_back_sends_its_refetch_once_measured() {
+    let mocked = opened();
+    let heard: Arc<Refetched> = Arc::default();
+    let sink = heard.clone();
+    let app = mocked.webview.app_handle().clone();
+    mocked
+        .webview
+        .app_handle()
+        .listen_any(JournalExternalChangeEvent::NAME, move |event| {
+            let payload: Value = serde_json::from_str(event.payload()).unwrap();
+            let open = app.state::<Session>().current().unwrap();
+            let counted = open
+                .search
+                .note_stats("j2025-03-03")
+                .unwrap()
+                .map(|row| row.stats.character_count);
+            sink.lock().unwrap().push((payload, counted));
+        });
+
+    let open = mocked.session().current().unwrap();
+    let blocks = open.vault.notes().blocks("j2025-03-03".to_owned()).unwrap();
+    let block_id = blocks.unwrap().iter().find_map(|b| b.id.clone()).unwrap();
+    let edit = BlockEdit::SetText {
+        block_id,
+        text: ["word"; 30].join(" "),
+    };
+    let journal = open.vault.journal(mocked.store.clone()).unwrap();
+    assert!(
+        journal
+            .edit_day("2025-03-03".to_owned(), edit)
+            .unwrap()
+            .changed
+    );
+    mocked
+        .webview
+        .state::<Arc<VaultTier>>()
+        .schedule("j2025-03-03");
+
+    let deadline = Instant::now() + WAIT;
+    while heard.lock().unwrap().is_empty() {
+        assert!(Instant::now() < deadline, "no journal:externalChange");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(
+        heard.lock().unwrap()[0],
+        (
+            json!({ "date": "2025-03-03", "type": "modified" }),
+            Some(150)
+        )
+    );
+    let month = mocked
+        .invoke(
+            "journal_get_month_entries",
+            json!({ "year": 2025, "month": 3 }),
+        )
+        .unwrap();
+    assert_eq!(month[0]["activityLevel"], json!(2));
 }
 
 /// (event, payload, the day's character count in the index when the event went out)

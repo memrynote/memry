@@ -47,7 +47,7 @@ interface VaultSettingsProps {
 export function VaultSettings({ focusTarget, focusRequestId }: VaultSettingsProps) {
   const { t } = useT('settings')
   const { t: tCommon } = useT('common')
-  const { data, loading, refresh } = useStorageUsage()
+  const { data, loading, error: storageError, refresh } = useStorageUsage()
   const { accountVaults, refresh: refreshAccountVaults } = useAccountVaults()
   const { switchVault } = useVault()
   const [vaultPath, setVaultPath] = useState<string | null>(null)
@@ -171,14 +171,18 @@ export function VaultSettings({ focusTarget, focusRequestId }: VaultSettingsProp
           <div className="flex flex-col gap-2.5 py-3" data-testid="vault-storage">
             <div className="flex items-center justify-between gap-4">
               <span className="text-[13px]/4 text-foreground">{t('vault.storage.title')}</span>
-              {data && !loading && (
+              {/* Also without data: a failed fetch (offline, server error) leaves `data` null,
+                  and this button is the only way to retry it. */}
+              {!loading && (
                 <span className="flex items-center gap-2">
-                  <span className="text-xs/4 text-muted-foreground tabular-nums">
-                    {t('vault.storage.used', {
-                      used: formatBytes(data.used),
-                      limit: formatBytes(data.limit)
-                    })}
-                  </span>
+                  {data && (
+                    <span className="text-xs/4 text-muted-foreground tabular-nums">
+                      {t('vault.storage.used', {
+                        used: formatBytes(data.used),
+                        limit: formatBytes(data.limit)
+                      })}
+                    </span>
+                  )}
                   <button
                     type="button"
                     onClick={() => void handleRefresh()}
@@ -239,6 +243,10 @@ export function VaultSettings({ focusTarget, focusRequestId }: VaultSettingsProp
                   ))}
                 </div>
               </>
+            ) : storageError ? (
+              <p role="alert" className="text-xs/4 text-destructive">
+                {storageError}
+              </p>
             ) : (
               <p className="text-xs/4 text-muted-foreground">{t('vault.signInStorage')}</p>
             )}

@@ -784,7 +784,8 @@
       "searchIcons": "Ikonok keresése…",
       "all": "Mind",
       "clearIcon": "Ikon törlése",
-      "noIconsFoundFor": "Nem található ikon a következőhöz: \""
+      "noIconsFoundFor": "Nem található ikon a következőhöz: \"",
+      "selectNamedIcon": "{icon} ikon kiválasztása"
     },
     "componentsKeyboardShortcutsModal": {
       "keyboardShortcuts": "Billentyűparancsok",
@@ -835,7 +836,8 @@
       "unknownTabType": "Ismeretlen laptípus: "
     },
     "componentsTabsAccessibleTab": {
-      "unsavedChanges": "nem mentett módosítások"
+      "unsavedChanges": "nem mentett módosítások",
+      "closeTab": "{title} lap bezárása"
     },
     "componentsTabsNewTabMenu": {
       "newTab": "Új lap",
@@ -1179,7 +1181,8 @@
       "tabs": {
         "focusPane": "Másik ablaktábla fókuszálása",
         "moveTabToPane": "Lap áthelyezése másik ablaktáblába",
-        "maximizePane": "Az aktuális ablaktábla teljes méretre nagyítása"
+        "maximizePane": "Az aktuális ablaktábla teljes méretre nagyítása",
+        "resetPaneSizes": "Panelméretek visszaállítása"
       },
       "inbox": {
         "nextItem": "Következő elem",

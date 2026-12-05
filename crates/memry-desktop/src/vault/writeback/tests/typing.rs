@@ -45,6 +45,10 @@ impl Runner for Timed {
     fn title(&self, note_id: &str) -> Option<String> {
         Runner::title(&self.pass, note_id)
     }
+
+    fn edited(&self, note_id: &str) {
+        Runner::edited(&self.pass, note_id);
+    }
 }
 
 fn timed(f: &mut Fixture, pad: Duration) -> (WriteBack, Arc<Mutex<Vec<Run>>>) {
@@ -209,4 +213,32 @@ fn a_49_kb_note_typed_every_450_ms_is_written_once_the_typing_stops() {
     // One write in the pause and one after the cooldown; each pause of the typing this machine
     // stretched past the debounce may add one (`assert_paced`).
     assert!(runs.len() >= 2, "{runs:?}");
+}
+
+/// The pass that writes a typed edit moves the note's `modifiedAt` and keeps its `createdAt`
+/// (#7008, desktop `crdt-writeback.ts` `writebackModifiedAt`).
+#[test]
+fn the_pass_that_writes_a_typed_edit_moves_the_note_s_time() {
+    let mut f = fixture();
+    let id = f.adopt("n.md", "first words\n");
+    let (writeback, _) = timed(&mut f, Duration::ZERO);
+    let dates = || -> (Option<i64>, Option<i64>) {
+        let sql = "SELECT created_at, modified_at FROM notes WHERE id = ?1";
+        let read = |conn: &rusqlite::Connection| {
+            conn.query_row(sql, [&id], |row| Ok((row.get(0)?, row.get(1)?)))
+                .map_err(|error| memry_core::api::errors::StorageError::Failed {
+                    what: error.to_string(),
+                })
+        };
+        f.vault.db_handle().read_blocking(read).unwrap()
+    };
+    let before = dates();
+    // A later millisecond than the note's own.
+    std::thread::sleep(Duration::from_millis(5));
+    f.edit_in_app(&id, "typed words");
+    writeback.schedule_edit(&id);
+    assert!(writeback.flush(WAIT));
+    let after = dates();
+    assert_eq!(after.0, before.0);
+    assert!(after.1 > before.1, "{after:?} {before:?}");
 }

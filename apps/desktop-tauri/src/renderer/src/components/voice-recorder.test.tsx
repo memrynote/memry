@@ -3,12 +3,38 @@ import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fakePcm } from '@tests/utils/fake-pcm-capture'
+import type * as SettingsServiceModule from '@/services/settings-service'
 import { VoiceRecorder, type VoiceRecorderHandle } from './voice-recorder'
 
 vi.mock(
   '@/lib/pcm-capture',
   async () => (await import('@tests/utils/fake-pcm-capture')).pcmCaptureModule
 )
+
+const { mockOpenOsMicrophoneSettings, mockLog } = vi.hoisted(() => ({
+  mockOpenOsMicrophoneSettings: vi.fn(),
+  mockLog: {
+    debug: vi.fn(),
+    info: vi.fn(),
+    warn: vi.fn(),
+    error: vi.fn(),
+    verbose: vi.fn(),
+    log: vi.fn()
+  }
+}))
+
+vi.mock('@/services/settings-service', async (importOriginal) => {
+  const actual = await importOriginal<typeof SettingsServiceModule>()
+  return {
+    ...actual,
+    settingsService: {
+      ...actual.settingsService,
+      openOsMicrophoneSettings: mockOpenOsMicrophoneSettings
+    }
+  }
+})
+
+vi.mock('@/lib/logger', () => ({ log: mockLog, createLogger: () => mockLog }))
 
 class MockAnalyser {
   // The real AnalyserNode default, so a test that asserts a smaller window is
@@ -93,6 +119,7 @@ describe('VoiceRecorder', () => {
     getUserMedia.mockResolvedValue({
       getTracks: () => [{ stop: trackStop }]
     })
+    mockOpenOsMicrophoneSettings.mockResolvedValue({ success: true })
   })
 
   it('starts recording, stops, and returns the captured audio', async () => {
@@ -165,9 +192,31 @@ describe('VoiceRecorder', () => {
     expect(
       screen.getByText('Enable microphone access in your system settings, then try again.')
     ).toBeInTheDocument()
+    expect(mockOpenOsMicrophoneSettings).toHaveBeenCalledTimes(1)
 
     await userEvent.click(screen.getByRole('button', { name: 'Cancel recording' }))
     expect(onCancel).toHaveBeenCalled()
+  })
+
+  it('keeps the settings hint and logs when the OS settings pane fails to open', async () => {
+    getUserMedia.mockRejectedValue(new DOMException('blocked', 'NotAllowedError'))
+    const failure = new Error('open_failed')
+    mockOpenOsMicrophoneSettings.mockRejectedValue(failure)
+
+    render(<VoiceRecorder onRecordingComplete={onRecordingComplete} onCancel={onCancel} />)
+
+    await userEvent.click(screen.getByLabelText('Start voice recording'))
+    await userEvent.click(await screen.findByRole('button', { name: /settings/i }))
+
+    expect(
+      screen.getByText('Enable microphone access in your system settings, then try again.')
+    ).toBeInTheDocument()
+    await waitFor(() =>
+      expect(mockLog.warn).toHaveBeenCalledWith(
+        'Failed to open the OS microphone settings',
+        failure
+      )
+    )
   })
 
   // Chromium caps concurrent per-document AudioContexts. A context the cleanup

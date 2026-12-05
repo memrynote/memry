@@ -392,7 +392,7 @@ memrynote bookmarks bulk-create '[{"itemType":"note","itemId":"note_abc123"}]'
 memrynote bookmarks bulk-delete bookmark_abc123 bookmark_def456
 ```
 
-Bookmarks use the same polymorphic item type and item id records as the desktop sidebar. Bulk create/delete commands operate on the local bookmark table; desktop bookmark list item title resolution still happens in the Electron renderer/main process.
+Bookmarks use the same polymorphic item type and item id records as the desktop sidebar. Bulk create/delete commands operate on the local bookmark table; they do not resolve item titles. The desktop app resolves each bookmark's item title when it lists bookmarks, in `memry_desktop::bookmarks` (`crates/memry-desktop/src/bookmarks.rs`).
 
 ## Saved Filters
 

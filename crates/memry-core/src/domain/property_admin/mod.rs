@@ -9,8 +9,9 @@
 //! parses that text, changes only the option entries it names (other keys on
 //! an option and on a category ride along), and writes the text back.
 //!
-//! Desktop's option rename and definition delete do **not** rewrite note
-//! values, so neither does this (spec 006 §6).
+//! Desktop's definition delete does **not** rewrite note values, so neither
+//! does this (spec 006 §6). Desktop's option rename does since #3517
+//! (`notes::option_rename`, queued in [`option_renames`]); this one does not yet.
 
 use rusqlite::{Connection, params};
 use serde_json::{Value, json};
@@ -21,6 +22,7 @@ use crate::storage::repositories::{Change, sync_items};
 
 pub mod learned;
 pub mod mirror;
+pub mod option_renames;
 mod options;
 pub mod records;
 

@@ -119,8 +119,10 @@ async function openNoteInUi(page: Page, note: NoteHandle): Promise<void> {
   // lives in AppContent, which only mounts once the vault is open. A CustomEvent
   // has no queue, so a single dispatch that lands before the listener mounts (or
   // is clobbered by a late RESTORE_SESSION) is lost silently and the tab never
-  // opens. Re-dispatch until the tab renders. OPEN_TAB dedupes by entityId, so
-  // repeated dispatches are safe — they just focus the already-open tab.
+  // opens. Re-dispatch until the tab renders and takes the click. OPEN_TAB
+  // dedupes by entityId, so repeated dispatches are safe — they just focus the
+  // already-open tab. The click is in the loop too: after a reload the restore
+  // can replace the tabs between the tab showing and the click (#3517).
   const tab = page.locator(SELECTORS.tab).filter({ hasText: note.title }).first()
   await expect
     .poll(
@@ -128,12 +130,15 @@ async function openNoteInUi(page: Page, note: NoteHandle): Promise<void> {
         await page.evaluate((detail) => {
           window.dispatchEvent(new CustomEvent('memry:test-open-note', { detail }))
         }, note)
-        return tab.isVisible().catch(() => false)
+        if (!(await tab.isVisible().catch(() => false))) return false
+        return tab.click({ timeout: 2_000 }).then(
+          () => true,
+          () => false
+        )
       },
       { timeout: NOTE_OPEN_TIMEOUT_MS, intervals: [500, 1_000, 2_000] }
     )
     .toBe(true)
-  await tab.click()
 
   const titleInput = page.locator(SELECTORS.noteTitle).first()
   await expect
@@ -258,8 +263,16 @@ export async function getCrdtDocBodyByTitle(
 
 /** The open document as markdown, null when no window has the note open. */
 export async function getCrdtDocBodyById(app: TauriApp, noteId: string): Promise<string | null> {
-  const body = await invokeTest<string | null>(app, 'e2e_get_crdt_doc_body', { noteId })
+  const body = await getRawCrdtDocBodyById(app, noteId)
   return body === null ? null : normalizeBodyText(body)
+}
+
+/**
+ * The open document as markdown, exactly as serialized: no line-ending normalization, so a probe
+ * for `\r` can see one.
+ */
+export async function getRawCrdtDocBodyById(app: TauriApp, noteId: string): Promise<string | null> {
+  return invokeTest<string | null>(app, 'e2e_get_crdt_doc_body', { noteId })
 }
 
 /**

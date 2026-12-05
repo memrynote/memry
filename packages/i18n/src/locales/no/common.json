@@ -784,7 +784,8 @@
       "searchIcons": "Søk i ikoner …",
       "all": "Alle",
       "clearIcon": "Fjern ikon",
-      "noIconsFoundFor": "Ingen ikoner funnet for \""
+      "noIconsFoundFor": "Ingen ikoner funnet for \"",
+      "selectNamedIcon": "Velg ikonet {icon}"
     },
     "componentsKeyboardShortcutsModal": {
       "keyboardShortcuts": "Hurtigtaster",
@@ -835,7 +836,8 @@
       "unknownTabType": "Ukjent fanetype: "
     },
     "componentsTabsAccessibleTab": {
-      "unsavedChanges": "ulagrede endringer"
+      "unsavedChanges": "ulagrede endringer",
+      "closeTab": "Lukk fanen {title}"
     },
     "componentsTabsNewTabMenu": {
       "newTab": "Ny fane",
@@ -1179,7 +1181,8 @@
       "tabs": {
         "focusPane": "Fokuser en annen rute",
         "moveTabToPane": "Flytt fane til rute",
-        "maximizePane": "Maksimer gjeldende rute"
+        "maximizePane": "Maksimer gjeldende rute",
+        "resetPaneSizes": "Tilbakestill rutestørrelser"
       },
       "inbox": {
         "nextItem": "Neste element",

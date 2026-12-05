@@ -427,10 +427,10 @@ pub(crate) fn logged(level: tracing::Level, f: impl FnOnce()) -> String {
 
 /// What the open logged, for the test that it said why it left a record.
 #[derive(Clone, Default)]
-struct Log(Arc<Mutex<Vec<u8>>>);
+pub(crate) struct Log(Arc<Mutex<Vec<u8>>>);
 
 impl Log {
-    fn text(&self) -> String {
+    pub(crate) fn text(&self) -> String {
         String::from_utf8_lossy(&self.0.lock().unwrap()).into_owned()
     }
 }

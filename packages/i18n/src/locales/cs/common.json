@@ -784,7 +784,8 @@
       "searchIcons": "Hledat ikony…",
       "all": "Vše",
       "clearIcon": "Vymazat ikonu",
-      "noIconsFoundFor": "Nebyly nalezeny žádné ikony pro „"
+      "noIconsFoundFor": "Nebyly nalezeny žádné ikony pro „",
+      "selectNamedIcon": "Vybrat ikonu {icon}"
     },
     "componentsKeyboardShortcutsModal": {
       "keyboardShortcuts": "Klávesové zkratky",
@@ -835,7 +836,8 @@
       "unknownTabType": "Neznámý typ karty: "
     },
     "componentsTabsAccessibleTab": {
-      "unsavedChanges": "neuložené změny"
+      "unsavedChanges": "neuložené změny",
+      "closeTab": "Zavřít kartu {title}"
     },
     "componentsTabsNewTabMenu": {
       "newTab": "Nová karta",
@@ -1179,7 +1181,8 @@
       "tabs": {
         "focusPane": "Přejít do jiného podokna",
         "moveTabToPane": "Přesunout kartu do podokna",
-        "maximizePane": "Maximalizovat aktuální podokno"
+        "maximizePane": "Maximalizovat aktuální podokno",
+        "resetPaneSizes": "Obnovit velikosti podoken"
       },
       "inbox": {
         "nextItem": "Další položka",

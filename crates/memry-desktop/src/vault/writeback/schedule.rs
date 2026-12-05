@@ -54,6 +54,9 @@ pub(crate) trait Runner: Send + 'static {
     fn run(&self, note_id: &str) -> Outcome;
     /// The note's title for the failure notice; `None` when it cannot be read.
     fn title(&self, note_id: &str) -> Option<String>;
+    /// A pass wrote an edit made in this app to the note's file: the note's `modifiedAt` moves
+    /// (desktop `crdt-writeback.ts` `writebackModifiedAt`, `local`).
+    fn edited(&self, note_id: &str);
 }
 
 impl Runner for Pass {
@@ -71,6 +74,16 @@ impl Runner for Pass {
             .ok()
             .flatten()
     }
+
+    fn edited(&self, note_id: &str) {
+        if let Err(error) = self.vault.write_back().stamp_body_edit(note_id) {
+            tracing::warn!(
+                scope = SCOPE,
+                note_id,
+                "the edit's time was not recorded: {error}"
+            );
+        }
+    }
 }
 
 /// The session's one [`Pass`], shared with the open reconcile.
@@ -81,6 +94,10 @@ impl Runner for Arc<Pass> {
 
     fn title(&self, note_id: &str) -> Option<String> {
         Runner::title(&**self, note_id)
+    }
+
+    fn edited(&self, note_id: &str) {
+        Runner::edited(&**self, note_id);
     }
 }
 
@@ -121,6 +138,8 @@ struct Queue {
     body_waits: HashSet<String>,
     /// How many body steps settled: a pass kept for its body while one did is due again.
     settles: u64,
+    /// Notes edited in this app since their last pass wrote ([`WriteBack::schedule_edit`]).
+    edited: HashSet<String>,
     running: bool,
     /// Flushes waiting: every pass is due now while one is.
     flushes: usize,
@@ -215,6 +234,13 @@ impl WriteBack {
         queue.debug.scheduled(note_id);
         drop(queue);
         self.shared.changed.notify_all();
+    }
+
+    /// [`Self::schedule`] for an edit made in this app: the pass that writes it moves the note's
+    /// `modifiedAt` ([`Runner::edited`]). A pass that writes another device's edit leaves it.
+    pub fn schedule_edit(&self, note_id: &str) {
+        self.shared.lock().edited.insert(note_id.to_owned());
+        self.schedule(note_id);
     }
 
     /// Schedules again every note whose last pass kept its file because its server body was not
@@ -329,6 +355,7 @@ fn work(shared: &Shared, runner: &impl Runner, failures: &broadcast::Sender<Writ
                 queue.running = true;
                 let settles = queue.settles;
                 let retrying = queue.retries.contains_key(&note_id);
+                let edited = queue.edited.remove(&note_id);
                 #[cfg(feature = "e2e")]
                 queue.debug.started(&note_id);
                 drop(queue);
@@ -388,6 +415,10 @@ fn work(shared: &Shared, runner: &impl Runner, failures: &broadcast::Sender<Writ
                         Some(retry) => queue.retries.insert(note_id.clone(), retry),
                         None => queue.retries.remove(&note_id),
                     };
+                    // The edit waits for the pass that writes it.
+                    if edited && failure.is_some() {
+                        queue.edited.insert(note_id.clone());
+                    }
                     match failure {
                         Some(reason) if queue.failing.insert(note_id.clone()) => Some(reason),
                         Some(_) => None,
@@ -397,6 +428,9 @@ fn work(shared: &Shared, runner: &impl Runner, failures: &broadcast::Sender<Writ
                         }
                     }
                 };
+                if edited && matches!(outcome, Outcome::Wrote { .. }) {
+                    runner.edited(&note_id);
+                }
                 if let Some(reason) = tell {
                     let title = runner.title(&note_id);
                     // No receiver is no listener yet, which is not an error.

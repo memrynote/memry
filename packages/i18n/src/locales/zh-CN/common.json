@@ -784,7 +784,8 @@
       "searchIcons": "搜索图标…",
       "all": "全部",
       "clearIcon": "清除图标",
-      "noIconsFoundFor": "未找到匹配的图标：\""
+      "noIconsFoundFor": "未找到匹配的图标：\"",
+      "selectNamedIcon": "选择图标 {icon}"
     },
     "componentsKeyboardShortcutsModal": {
       "keyboardShortcuts": "键盘快捷键",
@@ -835,7 +836,8 @@
       "unknownTabType": "未知的标签页类型："
     },
     "componentsTabsAccessibleTab": {
-      "unsavedChanges": "未保存的更改"
+      "unsavedChanges": "未保存的更改",
+      "closeTab": "关闭标签页 {title}"
     },
     "componentsTabsNewTabMenu": {
       "newTab": "新建标签页",
@@ -1179,7 +1181,8 @@
       "tabs": {
         "focusPane": "聚焦另一个窗格",
         "moveTabToPane": "将标签页移到窗格",
-        "maximizePane": "最大化当前窗格"
+        "maximizePane": "最大化当前窗格",
+        "resetPaneSizes": "重置窗格大小"
       },
       "inbox": {
         "nextItem": "下一个条目",

@@ -784,7 +784,8 @@
       "searchIcons": "Søg efter ikoner…",
       "all": "Alle",
       "clearIcon": "Ryd ikon",
-      "noIconsFoundFor": "Ingen ikoner fundet for \""
+      "noIconsFoundFor": "Ingen ikoner fundet for \"",
+      "selectNamedIcon": "Vælg ikonet {icon}"
     },
     "componentsKeyboardShortcutsModal": {
       "keyboardShortcuts": "Tastaturgenveje",
@@ -835,7 +836,8 @@
       "unknownTabType": "Ukendt fanetype: "
     },
     "componentsTabsAccessibleTab": {
-      "unsavedChanges": "ikke-gemte ændringer"
+      "unsavedChanges": "ikke-gemte ændringer",
+      "closeTab": "Luk fanen {title}"
     },
     "componentsTabsNewTabMenu": {
       "newTab": "Ny fane",
@@ -1179,7 +1181,8 @@
       "tabs": {
         "focusPane": "Fokusér på en anden rude",
         "moveTabToPane": "Flyt fane til rude",
-        "maximizePane": "Maksimér den aktuelle rude"
+        "maximizePane": "Maksimér den aktuelle rude",
+        "resetPaneSizes": "Nulstil rudestørrelser"
       },
       "inbox": {
         "nextItem": "Næste element",

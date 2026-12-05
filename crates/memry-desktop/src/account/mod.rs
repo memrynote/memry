@@ -253,8 +253,8 @@ impl AccountEpoch {
         (term.sign_outs == 0).then_some(term.id)
     }
 
-    /// Sign-out: waits for a write in progress, so it lands before the teardown clears, and
-    /// refuses new terms until the returned guard drops, which ends the term again.
+    /// Sign-out: waits for a write in progress, so it lands before the teardown clears, ends the
+    /// term, and refuses new terms until the returned guard drops.
     fn end(&self) -> SignOutTerm {
         let mut term = crate::session::lock(&self.0);
         term.id += 1;
@@ -274,9 +274,7 @@ struct SignOutTerm(AccountEpoch);
 
 impl Drop for SignOutTerm {
     fn drop(&mut self) {
-        let mut term = crate::session::lock(&self.0.0);
-        term.id += 1;
-        term.sign_outs -= 1;
+        crate::session::lock(&self.0.0).sign_outs -= 1;
     }
 }
 
@@ -308,7 +306,10 @@ impl AccountService {
                     .into_owned(),
             ),
         )?);
-        let at_rest_keys = AtRestKeys::new(Arc::clone(&store));
+        let at_rest_keys = AtRestKeys::with_integrity_mark(Arc::clone(&store), {
+            let config = Arc::clone(&config);
+            Arc::new(move || teardown::signed_out_by_integrity(&config))
+        });
         let service = Self {
             linking: linking::Linking::new(session.device_approver()),
             session,
@@ -502,6 +503,12 @@ impl AccountService {
         );
         let (_, _, confirmed) = self.sync_fields();
         (signed_in, confirmed != Some(false))
+    }
+
+    /// This device was revoked and nobody signed out or in since (`Revoked`); sync status
+    /// answers `device_revoked` meanwhile.
+    pub fn revoked(&self) -> bool {
+        self.session.state() == AuthState::Revoked
     }
 
     /// The access token when the user is signed in, for feedback and the beta invite; `None`

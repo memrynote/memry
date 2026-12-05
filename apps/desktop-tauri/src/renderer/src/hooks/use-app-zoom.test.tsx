@@ -117,6 +117,42 @@ describe('useAppZoom', () => {
     input.remove()
   })
 
+  it('#given a second step while the first write is in flight #then it steps from the pending zoom', async () => {
+    mocks.settings = { zoomFactor: 1 }
+    const writes: Array<(saved: boolean) => void> = []
+    mocks.updateSettings.mockImplementation(
+      () => new Promise<boolean>((resolve) => writes.push(resolve))
+    )
+    mountZoom()
+
+    press('=')
+    press('+', { shiftKey: true })
+    press('-')
+
+    expect(mocks.setZoomFactor.mock.calls).toEqual([[1.1], [1.2], [1.1]])
+    expect(mocks.updateSettings.mock.calls).toEqual([
+      [{ zoomFactor: 1.1 }],
+      [{ zoomFactor: 1.2 }],
+      [{ zoomFactor: 1.1 }]
+    ])
+    await act(async () => writes.forEach((resolve) => resolve(true)))
+  })
+
+  it('#given the writes settled #then the next step follows the saved zoom, also one set elsewhere', async () => {
+    mocks.settings = { zoomFactor: 1 }
+    const { rerender } = mountZoom()
+
+    await act(async () => press('='))
+    expect(mocks.setZoomFactor).toHaveBeenLastCalledWith(1.1)
+
+    // Settings → Appearance sets 150%; the hook re-renders with the saved value.
+    mocks.settings = { zoomFactor: 1.5 }
+    rerender()
+    press('=')
+
+    expect(mocks.setZoomFactor).toHaveBeenLastCalledWith(1.6)
+  })
+
   it('#given the settings read has not resolved #then the keystroke is dropped', () => {
     mocks.isLoading = true
     mountZoom()
@@ -163,7 +199,7 @@ describe('useAppZoom', () => {
     expect(mocks.setZoomFactor).toHaveBeenLastCalledWith(1.3)
 
     await act(() => runCommand('view.zoomOut', 'menu'))
-    expect(mocks.setZoomFactor).toHaveBeenLastCalledWith(1.1)
+    expect(mocks.setZoomFactor).toHaveBeenLastCalledWith(1.2)
 
     await act(() => runCommand('view.actualSize', 'menu'))
     expect(mocks.setZoomFactor).toHaveBeenLastCalledWith(1)

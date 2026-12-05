@@ -784,7 +784,8 @@
       "searchIcons": "ค้นหาไอคอน…",
       "all": "ทั้งหมด",
       "clearIcon": "ล้างไอคอน",
-      "noIconsFoundFor": "ไม่พบไอคอนสำหรับ \""
+      "noIconsFoundFor": "ไม่พบไอคอนสำหรับ \"",
+      "selectNamedIcon": "เลือกไอคอน {icon}"
     },
     "componentsKeyboardShortcutsModal": {
       "keyboardShortcuts": "แป้นพิมพ์ลัด",
@@ -835,7 +836,8 @@
       "unknownTabType": "ประเภทแท็บที่ไม่รู้จัก: "
     },
     "componentsTabsAccessibleTab": {
-      "unsavedChanges": "การเปลี่ยนแปลงที่ยังไม่ได้บันทึก"
+      "unsavedChanges": "การเปลี่ยนแปลงที่ยังไม่ได้บันทึก",
+      "closeTab": "ปิดแท็บ {title}"
     },
     "componentsTabsNewTabMenu": {
       "newTab": "แท็บใหม่",
@@ -1179,7 +1181,8 @@
       "tabs": {
         "focusPane": "โฟกัสบานหน้าต่างอื่น",
         "moveTabToPane": "ย้ายแท็บไปยังบานหน้าต่าง",
-        "maximizePane": "ขยายบานหน้าต่างปัจจุบัน"
+        "maximizePane": "ขยายบานหน้าต่างปัจจุบัน",
+        "resetPaneSizes": "รีเซ็ตขนาดบานหน้าต่าง"
       },
       "inbox": {
         "nextItem": "รายการถัดไป",

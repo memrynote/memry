@@ -9,7 +9,7 @@
 use std::sync::Arc;
 
 use memry_core::api::errors::StorageError;
-use memry_core::crypto::sodium;
+use memry_core::crypto::{keys, sodium};
 use memry_core::protocol::delete_attestation::{claim_of, sign};
 use memry_core::protocol::envelope::SyncOperation;
 use memry_core::protocol::types::Declaration;
@@ -284,6 +284,38 @@ async fn a_local_clock_after_the_marker_keeps_the_item() {
     desktop.pass().await;
 
     assert_eq!(deleted_at(&desktop, "task", "t1"), None);
+}
+
+/// A core device signs with its server id but stamps its clocks with
+/// `local_device_id_hex` of its signing key (chapter 01 §1.5), so a delete it
+/// made carries that hex id: the directory knows the device under both.
+#[tokio::test]
+async fn a_clock_naming_a_directory_device_by_its_hex_id_applies() {
+    let hex_id = |seed: u8| {
+        let (public, _) = sodium::sign_seed_keypair(&[seed; 32]).expect("a keypair");
+        keys::local_device_id_hex(&public).expect("a hex id")
+    };
+    for (what, seed, applied) in [
+        ("the signer's own hex id", PEER_SEED, true),
+        ("a hex id no directory device derives", 14, false),
+    ] {
+        let desktop = holding_a_task().await;
+        let mut clock = json!({ PEER: 1 });
+        clock[hex_id(seed)] = json!(1);
+        serve(
+            &desktop,
+            marker("task", "t1", clock, DELETED_AT, Some((PEER, PEER_SEED))),
+        );
+
+        desktop.pass().await;
+
+        assert_eq!(
+            deleted_at(&desktop, "task", "t1").is_some(),
+            applied,
+            "{what}"
+        );
+        assert_eq!(cursor(&desktop).as_deref(), Some("2"), "{what}");
+    }
 }
 
 /// Electron's `localTombstoneRefusal`, one desktop per case: what the local

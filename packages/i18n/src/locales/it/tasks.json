@@ -740,11 +740,18 @@
       "exampleBuyMilkTomorrowHighPersonal": "Esempio: “Compra il latte !tomorrow !!high #personale”"
     },
     "componentsTasksQuickAddQuickOptionsBar": {
-      "quickOptions": "Opzioni rapide:"
+      "quickOptions": "Opzioni rapide:",
+      "insertOption": "Inserisci {option}: {description}",
+      "dueToday": "Scade oggi",
+      "dueTomorrow": "Scade domani",
+      "highPriority": "Priorità alta",
+      "lowPriority": "Priorità bassa",
+      "setProject": "Imposta progetto"
     },
     "componentsTasksRepeatIndicator": {
       "of": "di ",
-      "completed": "completate"
+      "completed": "completate",
+      "ariaLabel": "Ricorrente: {rule}"
     },
     "componentsTasksRepeatPicker": {
       "selectRepeatFrequency": "Seleziona la frequenza di ripetizione",
@@ -835,6 +842,14 @@
       "noUpcomingTasks": "Nessuna attività in programma",
       "tasksDueInTheNext7DaysWillAppearHerePlanYourWeekByAdding": "Le attività in scadenza nei prossimi 7 giorni verranno visualizzate qui. Pianifica la tua settimana aggiungendo alcune attività.",
       "addTask2": "Aggiungi attività"
+    },
+    "componentsTasksTaskRow": {
+      "ariaLabel": "Attività: {title}",
+      "ariaLabelCompleted": "Attività: {title}, completata",
+      "selectTask": "Seleziona {title}"
+    },
+    "componentsTasksSectionDivider": {
+      "addTaskTo": "Aggiungi attività a {section}"
     }
   },
   "phaseI": {

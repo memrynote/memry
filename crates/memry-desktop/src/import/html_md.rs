@@ -14,6 +14,7 @@ use std::time::Duration;
 
 use memry_core::markdown::frontmatter::js_trim;
 
+mod figure;
 mod tree;
 
 use super::assets::percent_decode_ref;
@@ -71,6 +72,11 @@ pub trait HtmlHooks {
         None
     }
     fn image(&mut self, _src: &str, _alt: &str, _assets: &mut Vec<String>) -> Option<String> {
+        None
+    }
+    /// `captionedImage`: an `img` in a `figure` with a non-empty `figcaption` (its text, white
+    /// space collapsed). `None` keeps only the image.
+    fn captioned_image(&mut self, _src: &str, _alt: &str, _caption: &str) -> Option<String> {
         None
     }
     /// `skipBlock`: true drops a block element and everything in it.
@@ -442,6 +448,9 @@ impl Converter<'_> {
             .select(fig, |n| tag(doc, n).as_deref() == Some("img"))?
             .first()
         {
+            if let Some(md) = self.captioned(fig, img)? {
+                return self.emit(md);
+            }
             return self.image(img);
         }
         self.child_blocks(fig)

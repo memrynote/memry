@@ -82,7 +82,9 @@ const SearchResultItem = ({
       onClick={() => onSelect(note)}
       onMouseEnter={onMouseEnter}
       className={cn(
-        'w-full flex items-center gap-2 px-3 py-2 mx-1 my-0.5 rounded-sm text-start',
+        // The inset (mx-1) comes out of the width: `w-full` plus margins overflowed the list, which then
+        // scrolled sideways and on Linux and Windows drew a scrollbar over the one-row list.
+        'w-[calc(100%-0.5rem)] flex items-center gap-2 px-3 py-2 mx-1 my-0.5 rounded-sm text-start',
         'transition-colors duration-75',
         isHighlighted ? 'bg-foreground/[0.03]' : 'hover:bg-foreground/[0.03]'
       )}

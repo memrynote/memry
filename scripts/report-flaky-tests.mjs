@@ -12,7 +12,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { pathToFileURL } from 'node:url'
+import { isMain } from './release/is-main.mjs'
 
 const ISSUE = '3967'
 
@@ -334,10 +334,10 @@ function main() {
   })
 }
 
-const isMain = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href
-if (isMain && process.argv[2] === '--alarm') {
+const started = isMain(import.meta)
+if (started && process.argv[2] === '--alarm') {
   alarm()
-} else if (isMain) {
+} else if (started) {
   try {
     main()
   } catch (error) {

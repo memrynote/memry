@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { after, before, describe, it } from 'node:test'
@@ -32,8 +32,8 @@ function commit(message) {
   return git(['rev-parse', 'HEAD'])
 }
 
-function runGate(env = {}) {
-  return spawnSync(process.execPath, [scriptPath, '--base', baseCommit, '--strict'], {
+function runGate(env = {}, script = scriptPath) {
+  return spawnSync(process.execPath, [script, '--base', baseCommit, '--strict'], {
     cwd: repo,
     encoding: 'utf8',
     env: { ...process.env, MEMRY_DOCS_IMPACT_SKIP: '', ...env }
@@ -99,6 +99,26 @@ describe('docs:impact --strict', () => {
 
     const explicitZero = runGate({ MEMRY_DOCS_IMPACT_SKIP: '0' })
     assert.equal(explicitZero.status, 1)
+  })
+
+  // A path comparison against `process.argv[1]` skipped main() through a symlink (macOS /tmp, a
+  // linked worktree) and exited 0, so the pre-push gate passed without checking anything.
+  it('fails the same change when started through a symlinked scripts dir', (t) => {
+    const link = path.join(mkdtempSync(path.join(tmpdir(), 'docs-impact-link-')), 'scripts')
+    try {
+      symlinkSync(path.dirname(scriptPath), link)
+    } catch (error) {
+      if (process.platform === 'win32' && error.code === 'EPERM') {
+        t.skip('Windows refuses this user symlinks')
+        return
+      }
+      throw error
+    }
+
+    const linked = runGate({}, path.join(link, 'docs-impact.mjs'))
+    rmSync(path.dirname(link), { force: true, recursive: true })
+    assert.equal(linked.status, 1)
+    assert.match(linked.stderr, /desktop\/sync-server changes need docs review/)
   })
 
   it('passes the same change when MEMRY_DOCS_IMPACT_SKIP=1 and names the waived files', () => {

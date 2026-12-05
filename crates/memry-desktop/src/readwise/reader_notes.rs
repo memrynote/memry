@@ -11,6 +11,7 @@ use memry_core::domain::readwise::{LinkKey, LinkState, parse_readwise_url};
 use super::images::resolve_images;
 use super::library::Library;
 use super::reader::{PlanReaderNoteOptions, ReaderNotePlan, plan_reader_note, reader_document_url};
+use super::reader_full_text::ReaderFullText;
 use super::types::{FolderLayout, ReaderDocument, SavedImages, json_value, split_frontmatter};
 use super::writer::SkipReason;
 use crate::notes::create::NewNoteFile;
@@ -34,6 +35,8 @@ pub struct ReaderNoteOptions<'a> {
     pub root: &'a str,
     pub folder_layout: FolderLayout,
     pub book_external_ids: &'a HashSet<String>,
+    /// Write the article text below the section. Only when the note is created.
+    pub full_text: bool,
     /// Restore (D16): a deleted note comes back. The link's `note-deleted` state is ignored, a
     /// note that already names the document is adopted, and otherwise the note is created.
     pub restore: bool,
@@ -116,18 +119,29 @@ fn write(
         return Ok(ReaderOutcome::Unchanged(existing));
     }
 
-    // Departure: the article text (`readerFullText`) waits for Step 32's HTML converter.
-    let plan = |images: &SavedImages| {
+    let html = document
+        .html_content
+        .as_deref()
+        .filter(|_| options.full_text);
+    let article = match html.filter(|html| !html.is_empty()) {
+        Some(html) => Some(ReaderFullText::prepare(html, document.url.as_deref()).map_err(text)?),
+        None => None,
+    };
+    let plan = |images: &SavedImages, full_text: Option<&str>| {
         let options = PlanReaderNoteOptions {
             root: options.root,
             folder_layout: options.folder_layout,
             images,
-            full_text: None,
+            full_text,
             book_external_ids: options.book_external_ids,
         };
         plan_reader_note(document, &options).map_err(text)
     };
-    let Some(first) = plan(&SavedImages::new())? else {
+    let first_text = (article.as_ref())
+        .map(|article| article.render(&SavedImages::new()))
+        .transpose()
+        .map_err(text)?;
+    let Some(first) = plan(&SavedImages::new(), first_text.as_deref())? else {
         return Ok(ReaderOutcome::Skipped(SkipReason::HasBook));
     };
     let (tags, properties) = split_frontmatter(&first.note.frontmatter);
@@ -148,11 +162,28 @@ fn write(
     // the newline the file ends with.
     let before = read::get(&library.open, &created.id, None).map_err(text)?;
     // Images need the note to exist (D14): download them, then plan again with the refs.
-    let images = resolve_images(library, &created.id, &created.path, &first.note.image_urls);
+    let mut urls = first.note.image_urls.clone();
+    urls.extend(
+        article
+            .iter()
+            .flat_map(|article| article.image_urls.iter().cloned()),
+    );
+    let images = resolve_images(library, &created.id, &created.path, &urls);
     if images.is_empty() {
         return Ok(ReaderOutcome::Created(created.id));
     }
-    let with_images = plan(&images)?;
+    // The refs make the text longer, so the converter's budget can end the second render: the
+    // article then stays as created, without its images, and the cover is still written.
+    let rendered = article.as_ref().map(|a| a.render(&images)).transpose();
+    let full_text = rendered.unwrap_or_else(|error| {
+        tracing::warn!(
+            scope = SCOPE,
+            document_id = document.id.as_str(),
+            "a Reader article could not be written with its images: {error}"
+        );
+        first_text.clone()
+    });
+    let with_images = plan(&images, full_text.as_deref())?;
     // Edited meanwhile, open in an editor, or just synced in (D6): leave it, the images stay
     // attachments.
     let latest = read::get(&library.open, &created.id, None).map_err(text)?;

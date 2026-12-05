@@ -22,6 +22,7 @@ use memry_desktop::registry::VaultRegistry;
 use memry_desktop::registry::config::AppConfig;
 use memry_desktop::session::{OpenSource, OpenVault, Session};
 use memry_desktop::sync::signals::AuthSignal;
+use memry_desktop::sync::{ops, status};
 use memry_desktop::tasks::reminders;
 use serde_json::{Value, json};
 use tokio::sync::broadcast;
@@ -49,6 +50,11 @@ pub(crate) struct Signed {
 /// A registered device with all five secrets, Electron's `sync` keys, and an open vault holding
 /// two queued edits, a history row and this account's binding.
 pub(crate) fn signed_in() -> Signed {
+    signed_in_over(|keychain| keychain)
+}
+
+/// [`signed_in`] with the account reading the keychain through `store`.
+pub(crate) fn signed_in_over(store: impl FnOnce(Arc<Keychain>) -> Arc<dyn SecureStore>) -> Signed {
     let dir = tempfile::tempdir().unwrap();
     std::fs::create_dir_all(dir.path().join("app")).unwrap();
     let config = Arc::new(AppConfig::load(dir.path().join("app/memry-config.json")));
@@ -73,7 +79,7 @@ pub(crate) fn signed_in() -> Signed {
     let account = Arc::new(
         AccountService::new(
             script.clone(),
-            keychain.clone(),
+            store(keychain.clone()),
             "https://sync.test".into(),
             device::descriptor("1.0.0"),
             config.clone(),
@@ -403,6 +409,29 @@ async fn revocation_keeps_every_secret_and_the_queue_and_counts_it() {
     assert!(s.session.sync_supervisor().is_none());
 }
 
+/// Revocation stops the supervisor, yet the status stays Electron's `error` / `device_revoked`
+/// with the queue counted until sign-out (`error-recovery-handler.ts:64-71`), never idle.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_revoked_device_reports_device_revoked_until_sign_out() {
+    let s = signed_in();
+    s.account
+        .on_auth_signal(&s.session, AuthSignal::DeviceRevoked)
+        .await;
+
+    assert!(s.session.sync_supervisor().is_none());
+    assert_eq!(
+        ops::status(&s.session, s.account.revoked()).await,
+        status::device_revoked(2)
+    );
+
+    s.script.answer(200, json!({}));
+    s.account.sign_out(&s.session).await.unwrap();
+    assert_eq!(
+        ops::status(&s.session, s.account.revoked()).await,
+        status::idle()
+    );
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_vault_bound_to_another_account_is_held_foreign_without_asking_the_server() {
     let s = signed_in();
@@ -697,7 +726,7 @@ async fn an_unlisted_device_key_signs_out_keeping_the_master_key_and_the_queue()
     assert_eq!(count(&s.open, "outbox"), 2, "queued edits stay");
     assert_eq!(count(&s.open, "sync_history"), 1, "history stays");
     let sync = s.config.read(|c| c.get("sync").cloned());
-    assert_eq!(sync, Some(Value::Object(Default::default())));
+    assert_eq!(sync, Some(json!({ "signedOutByIntegrity": true })));
 }
 
 /// A keychain that does not answer is not a lost key: nothing is deleted and nothing is asked.

@@ -14,6 +14,7 @@
 //! - Electron's flat `journal.show*`/`allYearsView`, `tabs.*` and `noteEditor.toolbarMode`
 //!   rows ([`GROUP_FIELDS`]) become fields of the `local_settings` row of their core group,
 //!   each value as Electron's reader reads the row, so a missing row reads as the group default;
+//!   a row under one of these groups' own names is dropped, as that reader never reads it;
 //! - Electron's flat `journal.defaultTemplate` and `journal.weekdayTemplates` rows
 //!   ([`fold_templates`]) become the paths the synced record does not clock, the one place the
 //!   core reads them, valued as Electron's reader reads the rows;
@@ -196,6 +197,12 @@ pub fn rule(key: &str) -> SettingRule {
         "lastSyncAt" => SettingRule::Skip("settingsSessionStatus"),
         "syncPaused" | "quarantinedItems" => SettingRule::Pending("36c3"),
         key if READWISE_RUN_STATE.contains(&key) => SettingRule::Pending("36f"),
+        // A row under a `GROUP_FIELDS` group's own name (only a raw `set` writes one) is never
+        // read by Electron's `readScalarGroup`; imported, the core's group read would take its
+        // fields over the defaults Electron showed.
+        key if GROUP_FIELDS.iter().any(|(group, ..)| *group == key) => {
+            SettingRule::Skip("unreadSettingsGroupRows")
+        }
         key if let Some(&(group, field, reading)) = GROUP_FIELDS
             .iter()
             .find(|(group, field, _)| key.split_once('.') == Some((group, field))) =>
@@ -290,26 +297,15 @@ pub fn settings(ctx: &mut TableCtx<'_>) -> Result<TableStats, ImportError> {
         stats.notices.push(("unknownSettingsKeys", unknown));
     }
     stats.written += local.len() as u64;
-    for (group, fields, updated_at) in grouped {
-        // Electron never writes a row under a group's own name and never reads one: a stray
-        // object row keeps its other fields under the converted ones; any other value is
-        // replaced, as the core's own group write replaces it.
-        let stray = local.iter().position(|row| row.key == group);
-        let mut value = match stray.map(|at| serde_json::from_str::<Value>(&local[at].value)) {
-            Some(Ok(Value::Object(stored))) => stored,
-            _ => Map::new(),
-        };
-        value.extend(fields);
-        let row = ImportLocalSetting {
-            key: group.to_owned(),
-            value: Value::Object(value).to_string(),
-            updated_at: stray.map_or(updated_at, |at| updated_at.max(local[at].updated_at)),
-        };
-        match stray {
-            Some(at) => local[at] = row,
-            None => local.push(row),
-        }
-    }
+    local.extend(
+        grouped
+            .into_iter()
+            .map(|(group, fields, updated_at)| ImportLocalSetting {
+                key: group.to_owned(),
+                value: Value::Object(fields).to_string(),
+                updated_at,
+            }),
+    );
     ctx.writer.put_local_settings(&local)?;
     let weekdays = match templates.1 {
         Some(row) => weekday_map(row, &mut stats)?,

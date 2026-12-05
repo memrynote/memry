@@ -14,7 +14,7 @@ use memry_core::domain::notes;
 use memry_core::protocol::attachments::AttachmentError;
 use memry_core::sync::attachments::backfill::backfill;
 use memry_core::sync::attachments::download::DownloadTarget;
-use memry_core::sync::attachments::outbox::drain_uploads;
+use memry_core::sync::attachments::outbox::{Refusal, drain_uploads};
 use memry_core::sync::attachments::queue::{self, DownloadRequest, DownloadSource};
 use memry_core::sync::attachments::records::record_downloaded;
 use memry_core::sync::attachments::release::release_due;
@@ -122,15 +122,20 @@ async fn redrive_uploads(inner: &Inner, live: &Live) {
             for dropped in &drain.dropped {
                 let row = &dropped.row;
                 tracing::warn!(owner_id = %row.owner_id, path = %row.disk_path, reason = %dropped.reason, "attachment upload dropped");
-                if dropped.too_large {
-                    tell_failed(
-                        inner,
-                        &row.owner_id,
-                        &row.disk_path,
-                        dropped.reason.clone(),
-                        None,
-                    );
-                }
+                // `reportRefusedUpload` (`sync-activity.ts:56-66`): a media file that holds
+                // text is told with its reason.
+                let reason = match dropped.refusal {
+                    Some(Refusal::TooLarge) => None,
+                    Some(Refusal::TextInMediaFile) => Some(dropped.reason.clone()),
+                    None => continue,
+                };
+                (inner.on_event)(&SyncEvent::AttachmentFailed {
+                    note_id: row.owner_id.clone(),
+                    disk_path: row.disk_path.clone(),
+                    error: dropped.reason.clone(),
+                    category: None,
+                    reason,
+                });
             }
             for row in &drain.over_plan {
                 tracing::warn!(owner_id = %row.owner_id, path = %row.disk_path, "attachment upload over the plan's file size");
@@ -244,7 +249,7 @@ async fn redrive_downloads(inner: &Arc<Inner>, live: &Live) {
 }
 
 /// Where a download lands, as the decision saw it.
-enum Target {
+pub(super) enum Target {
     /// A reference's folder.
     Dir(PathBuf),
     /// A file note's own file.
@@ -255,7 +260,7 @@ enum Target {
 /// note, `None` when the owner no longer names it or its own file may not be landed on
 /// ([`decide`]). A file note's own upload is also among its references (`recordOnNote`), and
 /// lands on its file as Electron's pull lands it (`note-handler.ts:734-777`), not in its folder.
-fn target_of(
+pub(super) fn target_of(
     conn: &Connection,
     root: &Path,
     owner_id: &str,
@@ -300,7 +305,7 @@ fn target_of(
 
 /// The download of `target`. An own file's carries the bytes the decision saw ([`seen_bytes`]),
 /// which its landing compares; none is asked for when they changed since.
-async fn request(
+pub(super) async fn request(
     owner_id: String,
     attachment_id: String,
     target: Target,
@@ -376,14 +381,19 @@ pub(super) async fn eager_download(inner: &Arc<Inner>, live: &Live, wanted: Atta
 /// failure row (404 `missing`, else `transient`) otherwise. A cleared queue records nothing, and a
 /// file note's download its note no longer names only clears its own failure row. A
 /// reference's file is first moved or renamed to what the note's body asks for
-/// ([`placement::settle`]), so the record names where it is.
-async fn download(inner: &Inner, live: &Live, request: DownloadRequest) {
+/// ([`placement::settle`]), so the record names where it is. Returns why the file did not land
+/// for a user waiting on it; `None` when it landed or nothing is owed any more.
+pub(super) async fn download(
+    inner: &Inner,
+    live: &Live,
+    request: DownloadRequest,
+) -> Option<String> {
     let (owner, id) = (request.owner_id.clone(), request.attachment_id.clone());
     let into_dir = matches!(request.target, DownloadTarget::Dir(_));
     let (DownloadTarget::Dir(going) | DownloadTarget::Path(going)) = &request.target;
     let going = going.to_string_lossy().into_owned();
     let Ok(outcome) = live.queue.enqueue(request).await else {
-        return;
+        return None;
     };
     let now = now_ms();
     let written = match &outcome {
@@ -391,7 +401,7 @@ async fn download(inner: &Inner, live: &Live, request: DownloadRequest) {
             let Some(rel) = queue::relative(inner.vault.as_ref(), &landed.path.to_string_lossy())
             else {
                 tracing::error!(owner_id = %owner, attachment_id = %id, "a download landed outside the vault");
-                return;
+                return Some("the download landed outside the vault".to_owned());
             };
             lock(&live.landed).insert(download_failures::key(&owner, &id));
             let (owner, id, vault) = (owner.clone(), id.clone(), Arc::clone(&inner.vault));
@@ -423,7 +433,7 @@ async fn download(inner: &Inner, live: &Live, request: DownloadRequest) {
                 .await
         }
         // A change made here since the decision stays; the landing logged it.
-        Err(error) if matches!(**error, TransferError::LocalChangeKept) => return,
+        Err(error) if matches!(**error, TransferError::LocalChangeKept) => return None,
         Err(error) => {
             let reason = if is_missing(error) {
                 FailureReason::Missing
@@ -445,13 +455,18 @@ async fn download(inner: &Inner, live: &Live, request: DownloadRequest) {
     match written {
         Ok(()) if outcome.is_ok() => {
             (inner.on_event)(&SyncEvent::AttachmentMaterialized { note_id: owner });
+            None
         }
-        Ok(()) => {}
+        Ok(()) => match outcome {
+            Err(error) if !matches!(*error, TransferError::Superseded) => Some(error.to_string()),
+            _ => None,
+        },
         Err(error) => {
             tracing::error!(owner_id = %owner, attachment_id = %id, %error, "could not record an attachment download");
             if outcome.is_ok() {
                 tell_failed(inner, &owner, &going, error.to_string(), None);
             }
+            Some(error.to_string())
         }
     }
 }
@@ -469,6 +484,7 @@ fn tell_failed(
         disk_path: disk_path.to_owned(),
         error,
         category,
+        reason: None,
     });
 }
 

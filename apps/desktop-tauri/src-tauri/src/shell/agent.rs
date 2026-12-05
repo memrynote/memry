@@ -8,7 +8,7 @@
 use std::sync::Arc;
 
 use memry_desktop::account::vault_sync::SyncWiring;
-use memry_desktop::agent::backends::{CliBackends, CliConfig};
+use memry_desktop::agent::backends::{CliBackends, CliConfig, login_shell};
 use memry_desktop::agent::chat::{ChatBackends, StreamTargets};
 use memry_desktop::agent::mcp::ToolRegistry;
 use memry_desktop::agent::runtime::{AgentService, HostParts, VaultAgent, VaultGateHost};
@@ -30,7 +30,23 @@ use crate::shell::{agent_tools, services};
 use crate::startup::{self, Stage};
 
 pub fn register_stages() {
+    startup::register(
+        Stage::Handlers,
+        "read the login shell PATH",
+        read_login_shell_path,
+    );
     startup::register(Stage::Schedulers, "start the vault agent", start);
+}
+
+/// Electron's `startLoginShellPathAugmentation({ packaged: app.isPackaged })` (`index.ts:435`):
+/// the read runs alongside boot, and the agent CLIs' detection and spawns await it. A debug
+/// build (`pnpm dev`, E2E) is Electron's unpackaged app, launched with the full PATH.
+fn read_login_shell_path(_: &AppHandle<Wry>) -> Result<(), CommandError> {
+    login_shell::start(
+        tauri::async_runtime::handle().inner(),
+        !cfg!(debug_assertions),
+    );
+    Ok(())
 }
 
 fn start(app: &AppHandle<Wry>) -> Result<(), CommandError> {
@@ -105,7 +121,7 @@ fn start(app: &AppHandle<Wry>) -> Result<(), CommandError> {
     let service = AgentService::new(Arc::new(build));
     service.attach(&session);
     // Each agent serves its vault on a loopback MCP server, which the CLI backends reach the
-    // vault through; Codex, Antigravity and the local engine join in the next stages of 28e.
+    // vault through; Antigravity and the local engine join in the next stages of 28e.
     service.serve_mcp(mcp_runtime);
     let config = CliConfig {
         workdirs: app.state::<AppPaths>().data_dir.join("agent-workdirs"),

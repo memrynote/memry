@@ -18,6 +18,7 @@ use tauri::{AppHandle, Manager, Runtime, Wry};
 use super::blocking;
 use super::error::{CommandError, ErrorKind};
 use super::notes::{failed, open_vault, service};
+use super::settings::notify;
 use super::vault::{CHANGE_WAITS_KEY, FOLDER_HELD_KEY};
 use crate::events::{VaultConfigChangedEvent, broadcast};
 use crate::shell::external;
@@ -53,7 +54,9 @@ pub async fn notes_create_folder<R: Runtime>(
 /// to another parent, its notes with it (`notes::folder_move`). A journal setting that follows
 /// the folder is heard by every window as [`VaultConfigChangedEvent`], as Electron's
 /// `followJournalFolder` broadcasts it, and so is one that followed a journal folder moved
-/// outside the app first ([`announce_followed`]).
+/// outside the app first ([`announce_followed`]). Folder shortcuts that followed the folder are
+/// announced as a `keyboard` settings write, as Electron's `followFolderRenameInShortcuts`
+/// broadcasts it.
 #[tauri::command]
 #[specta::specta]
 pub async fn notes_rename_folder<R: Runtime>(
@@ -75,7 +78,10 @@ pub async fn notes_rename_folder<R: Runtime>(
         if !announced.get() {
             announce_followed(&app, &open.path, &before);
         }
-        moved
+        if let Some(change) = moved? {
+            notify(&app, &change.group, change.fields);
+        }
+        Ok(())
     })
     .await
 }

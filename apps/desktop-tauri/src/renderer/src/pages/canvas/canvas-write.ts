@@ -54,7 +54,7 @@ async function sizeFor(ref: CanvasEntityRef): Promise<{ width: number; height: n
 }
 
 /** Cards for `items` placed clear of what is on the scene; ones already carded are skipped. */
-export async function applyAdd(
+async function applyAdd(
   elements: readonly SceneEditElement[],
   items: readonly CanvasEntityRef[]
 ): Promise<CanvasMutation> {

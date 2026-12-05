@@ -399,13 +399,11 @@ impl ReadwiseRuns {
             return Err(Sentence::Key(NOT_DELETED));
         }
         let options = ReadwiseOptions::from_group(&store.settings_group().map_err(raw)?);
-        // Departure: no `withHtmlContent`, as in the Reader pass, until the article text can be
-        // written (`reader_notes.rs`).
         let cancel = CancellationToken::new();
         let read = self.parts().client.reader_document(
             token,
             document_id,
-            false,
+            options.reader_full_text,
             RequestLimiter::reader(),
             &cancel,
         );
@@ -416,6 +414,7 @@ impl ReadwiseRuns {
             root: &options.root_folder,
             folder_layout: options.folder_layout,
             book_external_ids: &no_books,
+            full_text: options.reader_full_text,
             restore: true,
         };
         match write_reader_note(library, &document, &options) {

@@ -150,6 +150,24 @@ fn a_query_of_three_hundred_nots_answers() {
     assert_eq!(ids(&response, SearchType::Note), ["n1"]);
 }
 
+/// `search.ts:605`: the fuzzy title fallback reads the uncut text, so `zebra`
+/// past the 500-unit cut drops the `lpha` title match.
+#[test]
+fn the_fuzzy_fallback_reads_past_the_cut() {
+    let (data, index) = databases();
+    note(&data, "n1", "alpha", "n1.md", "markdown");
+    reindex(&data, &index);
+    let text = format!("lpha{}zebra", " ".repeat(500));
+    assert!(
+        search_all(&data, &index, &query(&text), &[])
+            .groups
+            .is_empty()
+    );
+    let text = format!("lpha{}lph", " ".repeat(500));
+    let response = search_all(&data, &index, &query(&text), &[]);
+    assert_eq!(ids(&response, SearchType::Note), ["n1"]);
+}
+
 #[test]
 fn a_ten_thousand_character_query_answers() {
     let (data, index) = databases();

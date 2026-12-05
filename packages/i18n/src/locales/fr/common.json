@@ -784,7 +784,8 @@
       "searchIcons": "Rechercher des icônes…",
       "all": "Tout",
       "clearIcon": "Effacer l'icône",
-      "noIconsFoundFor": "Aucune icône trouvée pour \""
+      "noIconsFoundFor": "Aucune icône trouvée pour \"",
+      "selectNamedIcon": "Sélectionner l'icône {icon}"
     },
     "componentsKeyboardShortcutsModal": {
       "keyboardShortcuts": "Raccourcis clavier",
@@ -835,7 +836,8 @@
       "unknownTabType": "Type d'onglet inconnu : "
     },
     "componentsTabsAccessibleTab": {
-      "unsavedChanges": "modifications non enregistrées"
+      "unsavedChanges": "modifications non enregistrées",
+      "closeTab": "Fermer l'onglet {title}"
     },
     "componentsTabsNewTabMenu": {
       "newTab": "Nouvel onglet",
@@ -1179,7 +1181,8 @@
       "tabs": {
         "focusPane": "Activer un autre volet",
         "moveTabToPane": "Déplacer l'onglet vers un volet",
-        "maximizePane": "Agrandir le volet actuel"
+        "maximizePane": "Agrandir le volet actuel",
+        "resetPaneSizes": "Réinitialiser la taille des volets"
       },
       "inbox": {
         "nextItem": "Élément suivant",

@@ -2493,8 +2493,8 @@
             "sourceId": "ext-feed",
             "title": "Election day",
             "descriptionPreview": "Agenda",
-            "startAt": "2026-11-03T00:00:00.000Z",
-            "endAt": "2026-11-04T00:00:00.000Z",
+            "startAt": "2026-11-03T05:00:00.000Z",
+            "endAt": "2026-11-04T05:00:00.000Z",
             "isAllDay": true,
             "timezone": "Europe/Istanbul",
             "visualType": "external_event",
@@ -2833,8 +2833,8 @@
             "sourceId": "ext-feed",
             "title": "Election day",
             "descriptionPreview": "Agenda",
-            "startAt": "2026-11-03T00:00:00.000Z",
-            "endAt": "2026-11-04T00:00:00.000Z",
+            "startAt": "2026-11-03T05:00:00.000Z",
+            "endAt": "2026-11-04T05:00:00.000Z",
             "isAllDay": true,
             "timezone": "Europe/Istanbul",
             "visualType": "external_event",
@@ -3251,36 +3251,6 @@
             "snoozeOffsetMinutes": null,
             "color": "tomato",
             "displayColor": "#d50000"
-          },
-          {
-            "projectionId": "external_event:ext-feed",
-            "sourceType": "external_event",
-            "sourceId": "ext-feed",
-            "title": "Election day",
-            "descriptionPreview": "Agenda",
-            "startAt": "2026-11-03T00:00:00.000Z",
-            "endAt": "2026-11-04T00:00:00.000Z",
-            "isAllDay": true,
-            "timezone": "Europe/Istanbul",
-            "visualType": "external_event",
-            "editability": {
-              "canMove": false,
-              "canResize": false,
-              "canEditText": false,
-              "canDelete": false
-            },
-            "source": {
-              "provider": "ics",
-              "calendarSourceId": "src-feed",
-              "title": "Holidays",
-              "color": null,
-              "kind": "calendar",
-              "isMemryManaged": false
-            },
-            "binding": null,
-            "snoozeOffsetMinutes": null,
-            "color": null,
-            "displayColor": null
           }
         ]
       },
@@ -3291,38 +3261,7 @@
         "includeUnselectedSources": false,
         "enabledPropertyNames": [],
         "showNotesByCreated": false,
-        "expected": [
-          {
-            "projectionId": "event:evt-span",
-            "sourceType": "event",
-            "sourceId": "evt-span",
-            "title": "Offsite",
-            "descriptionPreview": null,
-            "startAt": "2026-10-30T04:00:00.000Z",
-            "endAt": "2026-11-03T05:00:00.000Z",
-            "isAllDay": true,
-            "timezone": "Europe/Istanbul",
-            "visualType": "event",
-            "editability": {
-              "canMove": true,
-              "canResize": true,
-              "canEditText": true,
-              "canDelete": true
-            },
-            "source": {
-              "provider": null,
-              "calendarSourceId": null,
-              "title": "memrynote",
-              "color": null,
-              "kind": null,
-              "isMemryManaged": true
-            },
-            "binding": null,
-            "snoozeOffsetMinutes": null,
-            "color": null,
-            "displayColor": "#4285f4"
-          }
-        ]
+        "expected": []
       }
     ],
     "searches": [

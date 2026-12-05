@@ -784,7 +784,8 @@
       "searchIcons": "搜尋圖示…",
       "all": "全部",
       "clearIcon": "清除圖示",
-      "noIconsFoundFor": "找不到符合的圖示：\""
+      "noIconsFoundFor": "找不到符合的圖示：\"",
+      "selectNamedIcon": "選取圖示 {icon}"
     },
     "componentsKeyboardShortcutsModal": {
       "keyboardShortcuts": "鍵盤快速鍵",
@@ -835,7 +836,8 @@
       "unknownTabType": "未知的分頁類型："
     },
     "componentsTabsAccessibleTab": {
-      "unsavedChanges": "未儲存的變更"
+      "unsavedChanges": "未儲存的變更",
+      "closeTab": "關閉分頁 {title}"
     },
     "componentsTabsNewTabMenu": {
       "newTab": "新增分頁",
@@ -1179,7 +1181,8 @@
       "tabs": {
         "focusPane": "聚焦其他窗格",
         "moveTabToPane": "將分頁移至窗格",
-        "maximizePane": "最大化目前窗格"
+        "maximizePane": "最大化目前窗格",
+        "resetPaneSizes": "重設窗格大小"
       },
       "inbox": {
         "nextItem": "下一個項目",

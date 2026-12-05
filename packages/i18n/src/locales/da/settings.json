@@ -2442,7 +2442,8 @@
         "entitlement": "Denne enheds nøgler er gendannet, men synkronisering kræver en aktiv Sync-plan.",
         "unavailable": "Denne enheds nøgler er gendannet, men synkroniseringen kunne ikke starte. Den prøver igen; genstart Memry, hvis den ikke gør.",
         "unavailable-restart": "Denne enheds nøgler er gendannet, men synkroniseringen kunne ikke starte. Genstart Memry; hvis synkroniseringen stadig ikke starter, så log ud og log ind igen."
-      }
+      },
+      "statusLabel": "Synkroniseringsstatus: {status}"
     },
     "pagesSettingsAiInlineSection": {
       "httpLocalhost11434V1": "http://localhost:11434/v1"
@@ -2625,7 +2626,8 @@
         "group": "Tilladelser",
         "hint": "Gælder for alle agentchats",
         "access": "Adgang",
-        "changes": "Ændringer"
+        "changes": "Ændringer",
+        "saveFailed": "Ændringen blev ikke gemt. Den viste indstilling er den, der gælder."
       },
       "runtimes": {
         "group": "Kørselsmiljøer for agenter",

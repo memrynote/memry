@@ -2442,7 +2442,8 @@
         "entitlement": "このデバイスのキーは復元されましたが、同期には有効な Sync プランが必要です。",
         "unavailable": "このデバイスのキーは復元されましたが、同期を開始できませんでした。再試行されます。改善しない場合は Memry を再起動してください。",
         "unavailable-restart": "このデバイスのキーは復元されましたが、同期を開始できませんでした。Memry を再起動してください。それでも同期が始まらない場合は、サインアウトしてから再度サインインしてください。"
-      }
+      },
+      "statusLabel": "同期ステータス: {status}"
     },
     "pagesSettingsAiInlineSection": {
       "httpLocalhost11434V1": "http://localhost:11434/v1"
@@ -2625,7 +2626,8 @@
         "group": "権限",
         "hint": "すべてのエージェントチャットに適用",
         "access": "アクセス",
-        "changes": "変更"
+        "changes": "変更",
+        "saveFailed": "変更は保存されませんでした。表示されている設定が現在有効な設定です。"
       },
       "runtimes": {
         "group": "エージェントランタイム",

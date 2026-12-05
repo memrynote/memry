@@ -2442,7 +2442,8 @@
         "entitlement": "Las claves de este dispositivo están restauradas, pero la sincronización necesita un plan Sync activo.",
         "unavailable": "Las claves de este dispositivo están restauradas, pero la sincronización no pudo iniciarse. Se reintentará; reinicia Memry si no lo hace.",
         "unavailable-restart": "Las claves de este dispositivo están restauradas, pero la sincronización no pudo iniciarse. Reinicia Memry; si la sincronización sigue sin iniciarse, cierra sesión y vuelve a iniciarla."
-      }
+      },
+      "statusLabel": "Estado de sincronización: {status}"
     },
     "pagesSettingsAiInlineSection": {
       "httpLocalhost11434V1": "http://localhost:11434/v1"
@@ -2625,7 +2626,8 @@
         "group": "Permisos",
         "hint": "Se aplica a todos los chats del agente",
         "access": "Acceso",
-        "changes": "Cambios"
+        "changes": "Cambios",
+        "saveFailed": "El cambio no se guardó. El ajuste que se muestra es el que está en vigor."
       },
       "runtimes": {
         "group": "Entornos de ejecución del agente",

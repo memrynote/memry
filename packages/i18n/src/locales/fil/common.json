@@ -784,7 +784,8 @@
       "searchIcons": "Maghanap ng mga icon…",
       "all": "Lahat",
       "clearIcon": "I-clear ang icon",
-      "noIconsFoundFor": "Walang nakitang icon para sa \""
+      "noIconsFoundFor": "Walang nakitang icon para sa \"",
+      "selectNamedIcon": "Piliin ang icon na {icon}"
     },
     "componentsKeyboardShortcutsModal": {
       "keyboardShortcuts": "Mga keyboard shortcut",
@@ -835,7 +836,8 @@
       "unknownTabType": "Hindi kilalang uri ng tab: "
     },
     "componentsTabsAccessibleTab": {
-      "unsavedChanges": "hindi na-save na mga pagbabago"
+      "unsavedChanges": "hindi na-save na mga pagbabago",
+      "closeTab": "Isara ang tab na {title}"
     },
     "componentsTabsNewTabMenu": {
       "newTab": "Bagong tab",
@@ -1179,7 +1181,8 @@
       "tabs": {
         "focusPane": "I-focus ang ibang pane",
         "moveTabToPane": "Ilipat ang tab sa pane",
-        "maximizePane": "I-maximize ang kasalukuyang pane"
+        "maximizePane": "I-maximize ang kasalukuyang pane",
+        "resetPaneSizes": "I-reset ang laki ng mga pane"
       },
       "inbox": {
         "nextItem": "Susunod na item",

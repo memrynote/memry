@@ -784,7 +784,8 @@
       "searchIcons": "Symbole durchsuchen…",
       "all": "Alle",
       "clearIcon": "Symbol entfernen",
-      "noIconsFoundFor": "Keine Symbole gefunden für \""
+      "noIconsFoundFor": "Keine Symbole gefunden für \"",
+      "selectNamedIcon": "Symbol {icon} auswählen"
     },
     "componentsKeyboardShortcutsModal": {
       "keyboardShortcuts": "Tastenkürzel",
@@ -835,7 +836,8 @@
       "unknownTabType": "Unbekannter Tab-Typ: "
     },
     "componentsTabsAccessibleTab": {
-      "unsavedChanges": "nicht gespeicherte Änderungen"
+      "unsavedChanges": "nicht gespeicherte Änderungen",
+      "closeTab": "Tab {title} schließen"
     },
     "componentsTabsNewTabMenu": {
       "newTab": "Neuer Tab",
@@ -1179,7 +1181,8 @@
       "tabs": {
         "focusPane": "Anderen Bereich fokussieren",
         "moveTabToPane": "Tab in Bereich verschieben",
-        "maximizePane": "Aktuellen Bereich maximieren"
+        "maximizePane": "Aktuellen Bereich maximieren",
+        "resetPaneSizes": "Bereichsgrößen zurücksetzen"
       },
       "inbox": {
         "nextItem": "Nächstes Element",

@@ -324,7 +324,9 @@
     "definitionsFileUnreadable": "Eigenschaftsänderungen können nicht gespeichert werden, weil .memry/properties.md nicht gelesen werden kann. Repariere oder entferne die Datei und versuche es dann erneut.",
     "definitionsFileWriteFailed": "Eigenschaftsänderungen können nicht gespeichert werden, weil .memry/properties.md nicht geschrieben werden kann.",
     "noteChanged": "Diese Notiz hat sich beim Speichern ihrer Eigenschaften geändert. Versuche es erneut.",
-    "noteNotPulled": "Der Text dieser Notiz ist noch nicht fertig synchronisiert, daher können ihre Eigenschaften noch nicht geändert werden."
+    "noteNotPulled": "Der Text dieser Notiz ist noch nicht fertig synchronisiert, daher können ihre Eigenschaften noch nicht geändert werden.",
+    "optionExists": "„{value}“ ist bereits eine Option dieser Eigenschaft. Wähle einen anderen Namen.",
+    "optionRenameUnfinished": "Die Umbenennung von „{from}“ in „{to}“ in {property} hat {count, plural, one {# Notiz} other {# Notizen}} nicht geändert. Sie enthalten noch „{from}“: Ändere sie von Hand."
   },
   "reminder": {
     "notFound": "Erinnerung nicht gefunden",

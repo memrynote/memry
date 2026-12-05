@@ -784,7 +784,8 @@
       "searchIcons": "Pictogrammen zoeken…",
       "all": "Alle",
       "clearIcon": "Pictogram wissen",
-      "noIconsFoundFor": "Geen pictogrammen gevonden voor \""
+      "noIconsFoundFor": "Geen pictogrammen gevonden voor \"",
+      "selectNamedIcon": "Pictogram {icon} selecteren"
     },
     "componentsKeyboardShortcutsModal": {
       "keyboardShortcuts": "Sneltoetsen",
@@ -835,7 +836,8 @@
       "unknownTabType": "Onbekend tabbladtype: "
     },
     "componentsTabsAccessibleTab": {
-      "unsavedChanges": "niet-opgeslagen wijzigingen"
+      "unsavedChanges": "niet-opgeslagen wijzigingen",
+      "closeTab": "Tabblad {title} sluiten"
     },
     "componentsTabsNewTabMenu": {
       "newTab": "Nieuw tabblad",
@@ -1179,7 +1181,8 @@
       "tabs": {
         "focusPane": "Een ander deelvenster activeren",
         "moveTabToPane": "Tabblad naar deelvenster verplaatsen",
-        "maximizePane": "Huidig deelvenster maximaliseren"
+        "maximizePane": "Huidig deelvenster maximaliseren",
+        "resetPaneSizes": "Paneelgroottes herstellen"
       },
       "inbox": {
         "nextItem": "Volgend item",

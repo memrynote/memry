@@ -30,6 +30,7 @@ const COMMAND_CODE_KEYS = new Map<string, string>([
   ['note_too_large_to_sync', 'errors:note.tooLargeToSync'],
   ['property_exists', 'errors:property.alreadyExists'],
   ['property_not_found', 'errors:property.notFound'],
+  ['property_option_exists', 'errors:property.optionExists'],
   ['property_definitions_unreadable', 'errors:property.definitionsFileUnreadable'],
   ['property_definitions_write_failed', 'errors:property.definitionsFileWriteFailed'],
   ['template_name_taken', 'errors:template.nameTaken']
@@ -105,15 +106,6 @@ export function unwrapIpcResult<T>(
   }
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the envelope check above proved `result` is not the failure shape, so it is the caller's T
   return result as T
-}
-
-/**
- * The fixed English lock refusal an error carries, or null. Agent replies use
- * this so the model reads the same text in every locale (#2606).
- */
-export function getVaultLockRefusal(error: unknown): string | null {
-  const message = stripKnownPrefixes(rawMessage(error))
-  return FIXED_MESSAGE_KEYS.has(message) ? message : null
 }
 
 /**

@@ -161,3 +161,52 @@ fn a_seeded_vault_is_reseeded() {
     seed_profile(Profile::Small(2), &vault, now, seed_store().unwrap()).unwrap();
     assert!(!vault.join("stale.md").exists());
 }
+
+/// `cargo xtask seed ...` as the root `seed*` scripts run it: `cd crates`, with the directory
+/// `pnpm` ran in as `INIT_CWD`.
+fn xtask(cwd: &Path, init_cwd: &Path, args: &[&str]) -> std::process::Output {
+    std::process::Command::new(env!("CARGO_BIN_EXE_xtask"))
+        .args(args)
+        .current_dir(cwd)
+        .env("INIT_CWD", init_cwd)
+        .output()
+        .unwrap()
+}
+
+#[test]
+fn a_refused_folder_says_how_to_seed_anyway() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = dir.path().join("vault");
+    fs::create_dir(&vault).unwrap();
+    fs::write(vault.join("mine.md"), "mine").unwrap();
+    let out = xtask(
+        dir.path(),
+        dir.path(),
+        &["seed", "small", "--vault", vault.to_str().unwrap()],
+    );
+    assert!(!out.status.success());
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        stderr.contains("Delete that folder, or pass --vault"),
+        "{stderr}"
+    );
+    assert_eq!(fs::read_to_string(vault.join("mine.md")).unwrap(), "mine");
+}
+
+#[test]
+fn a_relative_vault_is_under_the_folder_pnpm_ran_in() {
+    let dir = tempfile::tempdir().unwrap();
+    let (crates, user) = (dir.path().join("crates"), dir.path().join("user"));
+    fs::create_dir(&crates).unwrap();
+    fs::create_dir(&user).unwrap();
+    for args in [
+        &["seed", "small", "--vault", "seeded"][..],
+        &["seed", "bench", "--count", "1", "--vault", "bench"][..],
+    ] {
+        let out = xtask(&crates, &user, args);
+        assert!(out.status.success(), "{args:?}: {out:?}");
+        let name = args.last().unwrap();
+        assert!(user.join(name).join(".memry").is_dir(), "{args:?}");
+        assert!(!crates.join(name).exists(), "{args:?}");
+    }
+}

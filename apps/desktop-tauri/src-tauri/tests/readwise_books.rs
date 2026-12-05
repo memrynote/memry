@@ -481,6 +481,50 @@ fn restore_brings_a_deleted_reader_document_back() {
     f.runs.stop();
 }
 
+/// `restoreDocument` with `readerFullText` on: the document is read with its article, and the
+/// note comes back with the article below the section.
+#[test]
+fn restore_writes_the_reader_article_when_full_text_is_on() {
+    let (f, readwise) = connected();
+    let open = f.mocked.session().current().unwrap();
+    let settings = open.vault.settings(f.mocked.store.clone()).unwrap();
+    settings
+        .set("readwise.readerFullText".to_owned(), "true".to_owned())
+        .unwrap();
+    let store = f.runs.library().store();
+    store
+        .upsert_link(None, Some("doc-1"), "gone-note", LinkState::NoteDeleted)
+        .unwrap();
+    readwise.documents.lock().unwrap().push(json!({
+        "id": "doc-1",
+        "url": "https://read.readwise.io/read/doc-1",
+        "title": "Saved article",
+        "category": "article",
+        "updated_at": "2026-01-02T10:00:00Z",
+        "html_content": "<h2>The article</h2><p>Body <em>text</em>.</p>",
+    }));
+
+    let restored = f.book_command(
+        "import_readwise_restore_book",
+        json!({ "readerDocumentId": "doc-1" }),
+    );
+    assert_eq!(restored, Ok(Value::Null));
+    let requests = readwise.requests.lock().unwrap().clone();
+    assert!(
+        requests.iter().any(|r| r.contains("withHtmlContent=true")),
+        "{requests:?}"
+    );
+    let link = store.link_by_reader_document("doc-1").unwrap().unwrap();
+    let content = f.note(&link.note_id).unwrap().content;
+    assert!(
+        content
+            .trim_end()
+            .ends_with("-->\n\n## The article\n\nBody *text*."),
+        "{content}"
+    );
+    f.runs.stop();
+}
+
 #[test]
 fn another_device_holding_the_claim_refuses_every_book_command_and_nothing_moves() {
     let (f, readwise) = connected();

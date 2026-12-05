@@ -132,45 +132,57 @@ fn sync_project(
 }
 
 /// The project ids `names` resolve to, in name order, each once
-/// (`resolveNamedProjects`: oldest first, so a later duplicate name loses).
-///
-/// Desktop's `listProjectsByNames` (`queries/projects.ts:917`) matches SQLite's
-/// `lower(name)`, which folds ASCII only, against each name JavaScript's
-/// `toLowerCase` folded; the match it keeps is then keyed by the project
-/// name's full fold. So a project named with a non-ASCII capital ("Über")
-/// never matches, and "über" matches "Über" in the property.
+/// ([`ProjectsByName::resolve`]).
 fn resolve(conn: &Connection, names: &[String]) -> Result<Vec<String>, StorageError> {
     if names.is_empty() {
         return Ok(Vec::new());
     }
-    let mut statement = conn
-        .prepare(
-            "SELECT id, name FROM projects WHERE deleted_at IS NULL
-              ORDER BY created_at, id",
-        )
-        .map_err(failed)?;
-    let rows = statement
-        .query_map([], |row| {
-            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
-        })
-        .map_err(failed)?;
-    let requested: Vec<String> = names.iter().map(|name| name.to_lowercase()).collect();
-    let mut by_name: HashMap<String, String> = HashMap::new();
-    for row in rows {
-        let (id, name) = row.map_err(failed)?;
-        if requested.contains(&name.to_ascii_lowercase()) {
-            by_name.entry(name.to_lowercase()).or_insert(id);
+    Ok(ProjectsByName::read(conn)?.resolve(names))
+}
+
+/// The live projects, archived ones included, as a `project` name resolves to
+/// them: one read for any number of notes (desktop's open-time link repair).
+pub struct ProjectsByName(HashMap<String, String>);
+
+impl ProjectsByName {
+    pub fn read(conn: &Connection) -> Result<Self, StorageError> {
+        let mut statement = conn
+            .prepare(
+                "SELECT id, name FROM projects WHERE deleted_at IS NULL
+                  ORDER BY created_at, id",
+            )
+            .map_err(failed)?;
+        let rows = statement
+            .query_map([], |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+            })
+            .map_err(failed)?;
+        let mut by_name = HashMap::new();
+        for row in rows {
+            let (id, name) = row.map_err(failed)?;
+            by_name.entry(name.to_ascii_lowercase()).or_insert(id);
         }
+        Ok(Self(by_name))
     }
-    let mut ids: Vec<String> = Vec::new();
-    for name in &requested {
-        if let Some(id) = by_name.get(name)
-            && !ids.contains(id)
-        {
-            ids.push(id.clone());
+
+    /// The project ids `names` resolve to, in name order, each once
+    /// (`resolveNamedProjects`: oldest first, so a later duplicate name loses).
+    ///
+    /// Desktop's `listProjectsByNames` (`queries/projects.ts:917`) matches SQLite's
+    /// `lower(name)`, which folds ASCII only, against each name JavaScript's
+    /// `toLowerCase` folded. So a project named with a non-ASCII capital ("Über")
+    /// never matches, and "über" matches "Über" in the property.
+    pub fn resolve(&self, names: &[String]) -> Vec<String> {
+        let mut ids: Vec<String> = Vec::new();
+        for name in names {
+            if let Some(id) = self.0.get(&name.to_lowercase())
+                && !ids.contains(id)
+            {
+                ids.push(id.clone());
+            }
         }
+        ids
     }
-    Ok(ids)
 }
 
 /// The live projects with a projected link to `note_id`, of any item type.

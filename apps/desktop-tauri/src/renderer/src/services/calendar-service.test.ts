@@ -20,7 +20,11 @@ const commands = vi.hoisted(() => ({
   calendarSubscribeIcs: vi.fn(),
   calendarRefreshIcs: vi.fn(),
   calendarUnsubscribeIcs: vi.fn(),
-  calendarRetrySourceSync: vi.fn()
+  calendarRetrySourceSync: vi.fn(),
+  calendarListProviders: vi.fn(),
+  calendarGetProviderStatus: vi.fn(),
+  calendarListProviderCalendars: vi.fn(),
+  calendarSetDefaultProviderCalendar: vi.fn()
 }))
 
 // The change event's last listener, for a test to send a payload through.
@@ -151,16 +155,106 @@ describe('calendar-service', () => {
     })
   })
 
-  it('keeps the provider methods on the window bridge until they are ported', async () => {
-    await expect(getGoogleCalendarStatus()).resolves.toEqual({ connected: true })
-    await expect(listGoogleCalendars()).resolves.toEqual({ calendars: [] })
-    await expect(setDefaultGoogleCalendar({ calendarId: 'primary' })).resolves.toEqual({
-      success: true
+  it('lists Google calendars and sets the Google default through the Rust provider commands', async () => {
+    const primary = { id: 'primary', title: 'Me', timezone: 'UTC', color: null, isPrimary: true }
+    commands.calendarListProviderCalendars.mockResolvedValue({
+      provider: 'google',
+      calendars: [primary],
+      primary,
+      currentDefaultId: null
+    })
+    commands.calendarSetDefaultProviderCalendar
+      .mockResolvedValueOnce({ success: true })
+      .mockRejectedValueOnce(refusal)
+
+    await expect(listGoogleCalendars()).resolves.toEqual({
+      calendars: [primary],
+      primary,
+      currentDefaultId: null
+    })
+    await expect(
+      setDefaultGoogleCalendar({ calendarId: 'primary', markOnboardingComplete: true })
+    ).resolves.toEqual({ success: true })
+    await expect(setDefaultGoogleCalendar({ calendarId: null })).resolves.toEqual({
+      success: false,
+      error: 'disk is full'
     })
 
-    expect(api.calendar.getProviderStatus).toHaveBeenCalledWith({ provider: 'google' })
-    expect(api.calendar.listGoogleCalendars).toHaveBeenCalledWith({})
-    expect(api.calendar.setDefaultGoogleCalendar).toHaveBeenCalledWith({ calendarId: 'primary' })
+    expect(commands.calendarListProviderCalendars).toHaveBeenCalledWith({ provider: 'google' })
+    expect(commands.calendarSetDefaultProviderCalendar).toHaveBeenNthCalledWith(1, {
+      provider: 'google',
+      calendarId: 'primary',
+      markOnboardingComplete: true
+    })
+    expect(commands.calendarSetDefaultProviderCalendar).toHaveBeenNthCalledWith(2, {
+      provider: 'google',
+      calendarId: null,
+      markOnboardingComplete: undefined
+    })
+    expect(api.calendar.listGoogleCalendars).not.toHaveBeenCalled()
+    expect(api.calendar.setDefaultGoogleCalendar).not.toHaveBeenCalled()
+  })
+
+  it('rejects a Google calendar list the command refused', async () => {
+    commands.calendarListProviderCalendars.mockRejectedValue(refusal)
+
+    await expect(listGoogleCalendars()).rejects.toEqual(refusal)
+  })
+
+  it('lists providers, their status, calendars and default target from the Rust commands', async () => {
+    const providers = [{ id: 'caldav', capabilities: { supportsWrite: true } }]
+    const listed = {
+      provider: 'caldav',
+      calendars: [{ id: 'https://dav/w/', title: 'Work', timezone: null, color: null }],
+      primary: null,
+      currentDefaultId: null
+    }
+    commands.calendarListProviders.mockResolvedValue({ providers })
+    commands.calendarGetProviderStatus.mockResolvedValue({ provider: 'google', connected: true })
+    commands.calendarListProviderCalendars.mockResolvedValue(listed)
+    commands.calendarSetDefaultProviderCalendar.mockResolvedValue({ success: true })
+
+    await expect(calendarService.listProviders()).resolves.toEqual({ providers })
+    await expect(getGoogleCalendarStatus()).resolves.toEqual({
+      provider: 'google',
+      connected: true
+    })
+    await expect(
+      calendarService.getProviderStatus({ provider: 'caldav', includeCapabilities: true })
+    ).resolves.toEqual({ provider: 'google', connected: true })
+    await expect(calendarService.listProviderCalendars({ provider: 'caldav' })).resolves.toEqual(
+      listed
+    )
+    await expect(
+      calendarService.setDefaultProviderCalendar({
+        provider: 'caldav',
+        calendarId: 'https://dav/w/'
+      })
+    ).resolves.toEqual({ success: true })
+
+    expect(commands.calendarGetProviderStatus).toHaveBeenCalledWith({ provider: 'google' })
+    expect(commands.calendarGetProviderStatus).toHaveBeenCalledWith({
+      provider: 'caldav',
+      includeCapabilities: true
+    })
+    expect(commands.calendarListProviderCalendars).toHaveBeenCalledWith({ provider: 'caldav' })
+    expect(commands.calendarSetDefaultProviderCalendar).toHaveBeenCalledWith({
+      provider: 'caldav',
+      calendarId: 'https://dav/w/'
+    })
+    expect(api.calendar.getProviderStatus).not.toHaveBeenCalled()
+  })
+
+  it('answers a default target the command refused with success false and the reason', async () => {
+    commands.calendarSetDefaultProviderCalendar.mockRejectedValue(refusal)
+    commands.calendarListProviderCalendars.mockRejectedValue(refusal)
+
+    await expect(
+      calendarService.setDefaultProviderCalendar({ provider: 'caldav', calendarId: null })
+    ).resolves.toEqual({ success: false, error: 'disk is full' })
+    await expect(calendarService.listProviderCalendars({ provider: 'caldav' })).rejects.toEqual(
+      refusal
+    )
   })
 
   it('retries one source through calendar_retry_source_sync, Google rows Google-only', async () => {

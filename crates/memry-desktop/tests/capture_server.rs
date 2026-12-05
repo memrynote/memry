@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
 use crate::capture_support::{
-    CHROME, Env, Filer, OTHER_CHROME, article, busy_port, env, req, runtime, send_raw,
+    CHROME, Env, Filer, OTHER_CHROME, article, env, held_ports, req, runtime, send_raw,
 };
 
 /// How long a connect may wait before the address counts as unreachable.
@@ -254,7 +254,10 @@ fn a_capture_body_of_25_mib_is_read_and_one_byte_more_is_413() {
 fn the_server_takes_the_next_port_when_one_is_busy() {
     let e = env();
     runtime().block_on(async {
-        let (_busy, first) = busy_port().await;
+        let mut held = held_ports().await;
+        let first = held[0].local_addr().unwrap().port();
+        // The first port stays busy; the next is free.
+        held.truncate(1);
         let server = capture::start_in(e.deps(None), Default::default(), first, 2)
             .await
             .unwrap();

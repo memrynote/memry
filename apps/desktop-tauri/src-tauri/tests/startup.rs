@@ -1,7 +1,10 @@
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 
+use memry_desktop::registry::{AppConfig, VaultRegistry};
+use memry_desktop::session::{OpenSource, Session};
 use memry_tauri::commands::error::{CommandError, ErrorKind};
+use memry_tauri::shell::services::launch_vault;
 use memry_tauri::startup::{Stage, Stages, StartupState, script};
 use tauri::AppHandle;
 use tauri::test::{MockRuntime, mock_app};
@@ -332,4 +335,30 @@ fn the_first_launch_migration_runs_before_telemetry_account_vault_and_sync() {
             "{later:?} runs before the migration"
         );
     }
+}
+
+/// A macOS Dock reopen builds the main window for the vault open now: a user who launched into
+/// the picker and then opened a vault gets the app window, and closing it brings the picker back.
+#[test]
+fn a_rebuilt_main_window_shows_the_vault_open_now_not_the_launch_one() {
+    let root = tempfile::tempdir().expect("temp dir");
+    let vault = root.path().join("vault");
+    std::fs::create_dir_all(&vault).expect("vault dir");
+    std::fs::create_dir_all(root.path().join("app")).expect("app dir");
+    let config = AppConfig::load(root.path().join("app/memry-config.json"));
+    let session = Session::new(VaultRegistry::new(Arc::new(config)));
+
+    assert_eq!(launch_vault(session.current().as_ref()), None, "picker");
+
+    session
+        .open(&vault, OpenSource::Select)
+        .expect("vault opens");
+    let shown = launch_vault(session.current().as_ref()).expect("app window");
+    assert_eq!(
+        std::fs::canonicalize(shown).expect("shown path"),
+        std::fs::canonicalize(&vault).expect("vault path")
+    );
+
+    session.close();
+    assert_eq!(launch_vault(session.current().as_ref()), None, "picker");
 }

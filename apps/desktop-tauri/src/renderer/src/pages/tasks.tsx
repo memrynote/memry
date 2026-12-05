@@ -31,7 +31,7 @@ import {
   getFilteredTasks,
   getDefaultTodoStatus,
   startOfDay,
-  getCompletedTasks,
+  getCompletedTasksWithBranches,
   getCompletedTasksInDueWindow,
   getCompletedTodayTasks,
   getTasksInDueWindow,
@@ -628,7 +628,7 @@ export const TasksPage = ({
     if (isArchivedScope) return []
     const completed =
       activeInternalTab === 'all'
-        ? getCompletedTasks(tasks)
+        ? getCompletedTasksWithBranches(tasks)
         : activeInternalTab === 'today'
           ? getCompletedTodayTasks(tasks)
           : getCompletedTasksInDueWindow(tasks, activeInternalTab)

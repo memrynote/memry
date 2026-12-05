@@ -2442,7 +2442,8 @@
         "entitlement": "Bu cihazın anahtarları geri yüklendi ama eşitleme için etkin bir Eşitleme planı gerekiyor.",
         "unavailable": "Bu cihazın anahtarları geri yüklendi ama eşitleme başlatılamadı. Yeniden denenecek; denemezse Memry'yi yeniden başlatın.",
         "unavailable-restart": "Bu cihazın anahtarları geri yüklendi ama eşitleme başlatılamadı. Memry'yi yeniden başlatın; eşitleme yine başlamazsa çıkış yapıp tekrar giriş yapın."
-      }
+      },
+      "statusLabel": "Eşitleme durumu: {status}"
     },
     "pagesSettingsAiInlineSection": {
       "httpLocalhost11434V1": "http://localhost:11434/v1"
@@ -2625,7 +2626,8 @@
         "group": "İzinler",
         "hint": "Tüm ajan sohbetlerine uygulanır",
         "access": "Erişim",
-        "changes": "Değişiklikler"
+        "changes": "Değişiklikler",
+        "saveFailed": "Değişiklik kaydedilmedi. Gösterilen ayar, geçerli olan ayardır."
       },
       "runtimes": {
         "group": "Ajan çalışma ortamları",

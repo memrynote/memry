@@ -4,7 +4,9 @@
 //! (`@huggingface/transformers` 4.3.1 `src/utils/cache/FileCache.js:48-103`). This port keeps the
 //! cache layout and the rename, and adds what the pinned revision allows: every file is checked
 //! against its pinned size and SHA-256 before it is used, and a cut download resumes from its
-//! `<file>.part` with a `Range` request instead of starting over.
+//! `<file>.part` with a `Range` request instead of starting over. A host that stops sending but
+//! keeps the connection open ends the download after [`STALL`] with no bytes, keeping the
+//! `.part` for that resume; transformers.js has no such bound and waits for the socket.
 //!
 //! Like Electron's main-process fetch, the client never goes through a system or `HTTP_PROXY`
 //! proxy (#4450).
@@ -16,7 +18,7 @@ use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use reqwest::StatusCode;
 use reqwest::header::{CONTENT_RANGE, RANGE};
@@ -25,6 +27,11 @@ use tokio_util::sync::CancellationToken;
 
 use super::service::{ModelProgress, Phase};
 use crate::launch_env::LaunchEnv;
+
+/// How long a download waits for the server's next bytes (the answer's headers, then each body
+/// chunk) before it gives up with [`DownloadError::Stalled`]. A stall bound, not a speed bound:
+/// a slow host that keeps sending is never cut off.
+const STALL: Duration = Duration::from_secs(60);
 
 /// Where the model files are served: `<host>/<repo>/resolve/<revision>/<path>`.
 pub const HUB_HOST: &str = "https://huggingface.co";
@@ -86,6 +93,8 @@ pub enum DownloadError {
         #[source]
         source: io::Error,
     },
+    #[error("the download of {file} stalled: the server stopped sending")]
+    Stalled { file: String },
     #[error("the model download was cancelled")]
     Cancelled,
     #[error("the model download ran past its deadline")]
@@ -110,6 +119,8 @@ pub struct ModelSource {
     /// Held across a whole `ensure`: a retired embedding thread may still be finishing its
     /// download when its replacement starts one, and both would append to the same `.part`.
     ensuring: tokio::sync::Mutex<()>,
+    /// [`STALL`]; tests shorten it.
+    stall: Duration,
 }
 
 impl ModelSource {
@@ -134,6 +145,7 @@ impl ModelSource {
             files,
             verified: AtomicBool::new(false),
             ensuring: tokio::sync::Mutex::new(()),
+            stall: STALL,
         }
     }
 
@@ -267,7 +279,10 @@ impl ModelSource {
         if offset > 0 {
             request = request.header(RANGE, format!("bytes={offset}-"));
         }
-        let mut response = request.send().await.map_err(transport)?;
+        let mut response = self
+            .within_stall(file, request.send())
+            .await?
+            .map_err(transport)?;
         let resumed = response.status() == StatusCode::PARTIAL_CONTENT
             && range_start(&response) == Some(offset);
         if !resumed && response.status() != StatusCode::OK {
@@ -292,7 +307,11 @@ impl ModelSource {
             .open(part)
             .map_err(io)?;
         meter.add(written);
-        while let Some(chunk) = response.chunk().await.map_err(transport)? {
+        while let Some(chunk) = self
+            .within_stall(file, response.chunk())
+            .await?
+            .map_err(transport)?
+        {
             if written + chunk.len() as u64 > file.size {
                 drop(out);
                 fs::remove_file(part).map_err(io)?;
@@ -306,6 +325,28 @@ impl ModelSource {
         }
         out.sync_all().map_err(io)?;
         Ok(written)
+    }
+
+    /// Awaits one step of a download, or fails with `Stalled` when the server sends nothing for
+    /// `self.stall`. The `.part` keeps what arrived, so the next `ensure` resumes from it.
+    async fn within_stall<T>(
+        &self,
+        file: &PinnedFile,
+        step: impl Future<Output = T>,
+    ) -> Result<T, DownloadError> {
+        tokio::time::timeout(self.stall, step)
+            .await
+            .map_err(|_elapsed| {
+                tracing::warn!(
+                    scope = "Embeddings",
+                    file = file.path,
+                    stall_ms = self.stall.as_millis() as u64,
+                    "the model host stopped sending; keeping the part file for a resume"
+                );
+                DownloadError::Stalled {
+                    file: file.path.clone(),
+                }
+            })
     }
 }
 

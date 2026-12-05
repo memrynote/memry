@@ -2,11 +2,15 @@
 // `tests/e2e/home-widget-recently-edited.e2e.ts` (Step 30c2, #3547). Every test runs against a
 // fresh empty vault. Notes are seeded as markdown files under `notes/` and picked up by a full
 // reindex; a note's title is its filename and its id comes from the index, so real ids are read
-// back through `notes_list`.
+// back through `notes_list`. A note adopted from a file takes the file's mtime as its modified
+// time, so the seed spaces the mtimes a minute apart, all in the past, to fix the recency order.
 //
 // The widget registers sizes S and M (default M); rows are limited to 3 at S and 6 at M. The
 // seeded board ships one widget at M. Rows are `button[data-testid="recent-note"]` carrying
 // `data-note-id`; a click opens the note in a tab titled with its title.
+import fs from 'node:fs'
+import path from 'node:path'
+
 import type { Page } from '../../harness/pw-compat/page'
 import {
   bootstrap,
@@ -21,15 +25,23 @@ import { invoke } from '../../harness/vault-commands'
 
 const RECENT_WIDGET = '[data-testid="widget"][data-widget-type="recently-edited"]'
 
-/** Seeds `count` notes and answers them newest-first; ids are filled by `resolveIds`. */
+const SEED_SPACING_MS = 60_000
+
+/**
+ * Seeds `count` notes, each file's mtime a minute after the previous one and the newest an hour
+ * before now, and answers them newest-first; ids are filled by `resolveIds`.
+ */
 function seedNotesByRecency(
   vaultPath: string,
   count: number
 ): Array<{ id: string; title: string }> {
+  const oldestMs = Date.now() - 3_600_000 - count * SEED_SPACING_MS
   const seeded: Array<{ id: string; title: string }> = []
   for (let i = 0; i < count; i += 1) {
     const title = `Recent Note ${i + 1}`
     writeNoteFile(vaultPath, title, { title }, `# ${title}\n\nRecency seed.`)
+    const mtime = new Date(oldestMs + i * SEED_SPACING_MS)
+    fs.utimesSync(path.join(vaultPath, 'notes', `${title}.md`), mtime, mtime)
     seeded.push({ id: '', title })
   }
   return seeded.toReversed()
@@ -69,9 +81,7 @@ test.describe('Group F — Recently edited widget', () => {
     await expect(recentRows(page)).toHaveCount(0)
   })
 
-  // Electron marks this fixme: a seeded note's modified time is its file mtime, and the harness
-  // cannot space the mtimes without stalling the watcher's reindex. Kept as Electron has it.
-  test.fixme('F2: rows appear in descending modified order (top = most recent)', async ({
+  test('F2: rows appear in descending modified order (top = most recent)', async ({
     page,
     testVaultPath
   }) => {
@@ -132,8 +142,7 @@ test.describe('Group F — Recently edited widget', () => {
     await expect(activeTab).toBeVisible()
   })
 
-  // Electron marks this fixme for the same harness limit as F2: it asserts a strict recency order.
-  test.fixme('F5: editing an older note with a newer modified moves it to the top', async ({
+  test('F5: editing an older note with a newer modified moves it to the top', async ({
     page,
     testVaultPath
   }) => {

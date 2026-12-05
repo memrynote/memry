@@ -362,8 +362,9 @@ fn a_renamed_option_keeps_its_keys() {
     );
 }
 
+/// Refused since the notes follow a rename (#3517, REVIEW-6491): Electron listed `B` twice.
 #[test]
-fn a_rename_onto_a_held_value_keeps_each_options_keys() {
+fn a_rename_onto_a_held_value_is_refused_and_keeps_each_options_keys() {
     let f = fixture();
     stage(&f);
     let select = json!([
@@ -372,14 +373,12 @@ fn a_rename_onto_a_held_value_keeps_each_options_keys() {
     ]);
     let fields = json!({ "type": "select", "options": select.to_string() });
     pull(&f, "Stage", fields, false);
-    f.definitions.rename_option("Stage", "A", "B").unwrap();
-    assert_eq!(
-        options_of(&f, "Stage"),
-        json!([
-            {"value":"B","color":"violet","icon":"b"},
-            {"value":"B","color":"green","icon":"a"}
-        ])
+    let refused = f.definitions.rename_option("Stage", "A", "B");
+    assert!(
+        matches!(&refused, Err(DefinitionsError::OptionExists(label)) if label == "B"),
+        "{refused:?}"
     );
+    assert_eq!(options_of(&f, "Stage"), select);
 }
 
 /// The record write commits before the mirror row is written: a failure of the row leaves an

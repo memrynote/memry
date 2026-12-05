@@ -153,6 +153,16 @@ impl AccountService {
         self.compare_local_key().await
     }
 
+    /// [`Self::check_local_key_against_account`] for a key the caller already holds, named by
+    /// its account key verifier (`keys::account_key_verifier`): the keychain is not read again,
+    /// so a key written since the caller's read is never the one confirmed.
+    pub async fn check_key_against_account(&self, local: &str) -> AccountKeyCheck {
+        let Ok(_op) = self.key_op.try_lock() else {
+            return AccountKeyCheck::Transition;
+        };
+        self.compare_with_account(local).await
+    }
+
     /// The account check of `startSyncRuntime` (`sync/runtime.ts:470-483`), run before sync
     /// attaches after a sign-in, a phrase, a link or a repair: after any key-changing flow in
     /// flight, a master key confirmed not the account's asks for recovery and keeps the session.
@@ -219,8 +229,11 @@ impl AccountService {
         });
         let store = Arc::clone(&self.store);
         // Off the async workers: the keychain can block on an access prompt.
+        let unreadable = "the keychain did not answer";
         let lost = tokio::task::spawn_blocking(move || {
-            let master = store.get(SecureStoreKey::MasterKey).map_err(|_| ())?;
+            let master = store
+                .get(SecureStoreKey::MasterKey)
+                .map_err(|_| unreadable)?;
             if master.map(Zeroizing::new).is_none() {
                 return Ok(Some(
                     "the master key is missing from the keychain but the device is registered",
@@ -228,7 +241,7 @@ impl AccountService {
             }
             let Some(signing) = store
                 .get(SecureStoreKey::DeviceSigningKey)
-                .map_err(|_| ())?
+                .map_err(|_| unreadable)?
             else {
                 return Ok(Some(
                     "the signing key is missing from the keychain but the device is registered",
@@ -237,8 +250,7 @@ impl AccountService {
             // `crypto_sign_ed25519_sk_to_pk` throws on a key that is not 64 bytes, and
             // `checkSyncIntegrity`'s catch ends the check there.
             let Some(held) = signing_public_key(&Zeroizing::new(signing)) else {
-                tracing::error!(scope = "Sync", "the device signing key is malformed");
-                return Err(());
+                return Err("the device signing key is malformed");
             };
             Ok(match registered {
                 Some(registered) if registered != held => Some(
@@ -248,12 +260,12 @@ impl AccountService {
             })
         })
         .await;
-        let lost = match lost {
-            Ok(Ok(lost)) => lost,
-            Ok(Err(())) | Err(_) => {
+        let lost = match lost.unwrap_or(Err(unreadable)) {
+            Ok(lost) => lost,
+            Err(reason) => {
                 tracing::warn!(
                     scope = "Sync",
-                    "integrity check skipped: the keychain did not answer, nothing is cleaned up"
+                    "integrity check skipped: {reason}, nothing is cleaned up"
                 );
                 return Ok(DeviceKeyCheck::Unreadable);
             }
@@ -326,12 +338,17 @@ impl AccountService {
             Ok(Ok(None)) => return AccountKeyCheck::Unknown,
             Ok(Err(())) | Err(_) => return AccountKeyCheck::KeychainUnreadable,
         };
+        self.compare_with_account(&local).await
+    }
+
+    /// The local key's account verifier against the account's.
+    async fn compare_with_account(&self, local: &str) -> AccountKeyCheck {
         let account = match self.account_key_verifier().await {
             Verifier::Known(account) => account,
             Verifier::None => return AccountKeyCheck::Unknown,
             Verifier::Unreachable => return AccountKeyCheck::VerifierUnreachable,
         };
-        if keys::account_key_verifier_matches(&local, &account) {
+        if keys::account_key_verifier_matches(local, &account) {
             AccountKeyCheck::Match
         } else {
             AccountKeyCheck::Mismatch

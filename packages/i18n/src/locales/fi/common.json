@@ -784,7 +784,8 @@
       "searchIcons": "Hae kuvakkeita…",
       "all": "Kaikki",
       "clearIcon": "Poista kuvake",
-      "noIconsFoundFor": "Ei kuvakkeita haulle \""
+      "noIconsFoundFor": "Ei kuvakkeita haulle \"",
+      "selectNamedIcon": "Valitse kuvake {icon}"
     },
     "componentsKeyboardShortcutsModal": {
       "keyboardShortcuts": "Pikanäppäimet",
@@ -835,7 +836,8 @@
       "unknownTabType": "Tuntematon välilehtityyppi: "
     },
     "componentsTabsAccessibleTab": {
-      "unsavedChanges": "tallentamattomat muutokset"
+      "unsavedChanges": "tallentamattomat muutokset",
+      "closeTab": "Sulje välilehti {title}"
     },
     "componentsTabsNewTabMenu": {
       "newTab": "Uusi välilehti",
@@ -1179,7 +1181,8 @@
       "tabs": {
         "focusPane": "Kohdista toiseen ruutuun",
         "moveTabToPane": "Siirrä välilehti ruutuun",
-        "maximizePane": "Suurenna nykyinen ruutu"
+        "maximizePane": "Suurenna nykyinen ruutu",
+        "resetPaneSizes": "Palauta ruutujen koot"
       },
       "inbox": {
         "nextItem": "Seuraava kohde",

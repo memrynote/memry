@@ -35,6 +35,7 @@ describe('HintModeProvider', () => {
   })
 
   afterEach(() => {
+    vi.useRealTimers()
     document.body.innerHTML = ''
   })
 
@@ -160,6 +161,7 @@ describe('HintModeProvider', () => {
   })
 
   it('useHintActivation handles active-mode typing, backspace, escape, composition, and input blur', () => {
+    vi.useFakeTimers()
     const btn = addButton('Inbox')
     addButton('Ideas')
     const clickSpy = vi.spyOn(btn, 'click')
@@ -200,10 +202,42 @@ describe('HintModeProvider', () => {
 
     input.focus()
     fireEvent.keyDown(window, { key: 'Escape' })
+    act(() => {
+      vi.runAllTimers()
+    })
+    expect(document.activeElement).not.toBe(input)
+  })
+
+  it("Escape reaches a field's own handler while it still has the focus, then leaves the field", () => {
+    vi.useFakeTimers()
+    // A rename field: Escape reverts, blur commits (inbox-row-name-input.tsx). The blur that
+    // leaves the field must come after its Escape handler, or the blur saves the edit.
+    const input = document.createElement('input')
+    document.body.appendChild(input)
+    const events: string[] = []
+    let reverted = false
+    input.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape') return
+      events.push(document.activeElement === input ? 'escape-focused' : 'escape-blurred')
+      reverted = true
+    })
+    input.addEventListener('blur', () =>
+      events.push(reverted ? 'blur-after-revert' : 'blur-commit')
+    )
+
+    renderHook(() => useHintActivation(), { wrapper })
+
+    input.focus()
+    fireEvent.keyDown(input, { key: 'Escape', code: 'Escape' })
+    act(() => {
+      vi.runAllTimers()
+    })
+    expect(events).toEqual(['escape-focused', 'blur-after-revert'])
     expect(document.activeElement).not.toBe(input)
   })
 
   it('Escape that closes an open suggestion menu keeps the field focused, so F still types', () => {
+    vi.useFakeTimers()
     addButton('Inbox')
     // An editor or input with its slash / wiki-link / date menu open: the combobox pattern
     // BlockNote and the capture bar follow, aria-expanded on the focused field.
@@ -223,6 +257,9 @@ describe('HintModeProvider', () => {
 
     field.focus()
     fireEvent.keyDown(field, { key: 'Escape', code: 'Escape' })
+    act(() => {
+      vi.runAllTimers()
+    })
     expect(document.activeElement).toBe(field)
 
     // The menu closed; the next F is text, not a jump.
@@ -232,6 +269,9 @@ describe('HintModeProvider', () => {
 
     // With no menu open, Escape leaves the field as before.
     fireEvent.keyDown(field, { key: 'Escape', code: 'Escape' })
+    act(() => {
+      vi.runAllTimers()
+    })
     expect(document.activeElement).not.toBe(field)
   })
 
@@ -254,6 +294,7 @@ describe('HintModeProvider', () => {
     spy.mock.calls.filter((call) => call[0] === 'keydown').length
 
   it('routes every key to the same outcome, active and inactive', () => {
+    vi.useFakeTimers()
     const tags = addButton('Tags')
     addButton('Tasks')
     const tagsClick = vi.spyOn(tags, 'click')
@@ -281,6 +322,10 @@ describe('HintModeProvider', () => {
       document.addEventListener('keydown', probe, true)
       const notPrevented = fireEvent.keyDown(surface, init)
       document.removeEventListener('keydown', probe, true)
+      // An Escape that leaves a field blurs it a task later (use-hint-activation.ts).
+      act(() => {
+        vi.runAllTimers()
+      })
       routes[name] = {
         prevented: !notPrevented,
         reachedDocument,

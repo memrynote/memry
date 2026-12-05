@@ -13,7 +13,7 @@ import {
   type TaskSubtasks
 } from '@/services/tasks-service'
 import { createLogger } from '@/lib/logger'
-import { onSyncedRecords } from '@/services/sync-service'
+import { onSyncedRecords, onSyncStatusChanged } from '@/services/sync-service'
 import { applyTaskUpdate } from '@/contexts/tasks/apply-task-update'
 import {
   applyFieldsPatch,
@@ -302,7 +302,7 @@ export function useTaskWorkspaceData({ enabled = true }: { enabled?: boolean }) 
     // reconcile point, and it fires at most once per sync rather than once per
     // page.
     let wasSyncing = false
-    const unsubscribeSyncSettled = window.api.onSyncStatusChanged((event) => {
+    const unsubscribeSyncSettled = onSyncStatusChanged((event) => {
       const syncing = event.status === 'syncing'
       if (wasSyncing && !syncing) invalidateAll()
       wasSyncing = syncing

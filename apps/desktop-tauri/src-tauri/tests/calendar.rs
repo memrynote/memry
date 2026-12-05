@@ -96,6 +96,7 @@ fn opened(files: &[(&str, &str)]) -> Calendar {
             memry_tauri::commands::calendar::calendar_get_event::<MockRuntime>,
             memry_tauri::commands::calendar::calendar_get_external_event::<MockRuntime>,
             memry_tauri::commands::calendar::calendar_get_range::<MockRuntime>,
+            memry_tauri::commands::calendar::calendar_list_events::<MockRuntime>,
             memry_tauri::commands::calendar::calendar_list_linked_notes::<MockRuntime>,
             memry_tauri::commands::calendar::calendar_list_sources::<MockRuntime>,
             memry_tauri::commands::calendar::calendar_promote_external_event::<MockRuntime>,
@@ -240,6 +241,118 @@ fn an_event_round_trips_through_create_read_update_and_delete() {
     );
     // title and description; the colour it already had is no change.
     assert_eq!(tracked[1].1, json!({ "itemCount": 2.0 }));
+}
+
+/// Synced events: `late` starts last, `archived` is archived, `early` carries every column
+/// `mapCalendarEvent` reads (`calendar-handlers.ts:112`).
+fn listed_events() -> Vec<(&'static str, &'static str, Value)> {
+    let event = |id: &str, start: &str, extra: Value| {
+        let mut payload = json!({
+            "id": id, "title": id, "startAt": start, "timezone": "UTC", "isAllDay": false,
+            "clock": { "desktop": 1 },
+            "createdAt": "2026-09-01T08:00:00.000Z", "modifiedAt": "2026-09-02T08:00:00.000Z"
+        });
+        payload
+            .as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        payload
+    };
+    vec![
+        (
+            "calendar_event",
+            "late",
+            event("late", "2026-09-30T09:00:00.000Z", json!({})),
+        ),
+        (
+            "calendar_event",
+            "archived",
+            event(
+                "archived",
+                "2026-09-10T09:00:00.000Z",
+                json!({ "archivedAt": "2026-09-11T08:00:00.000Z" }),
+            ),
+        ),
+        (
+            "calendar_event",
+            "early",
+            event(
+                "early",
+                "2026-09-05T09:00:00.000Z",
+                json!({
+                    "description": "Agenda", "location": "Room 4",
+                    "endAt": "2026-09-05T10:00:00.000Z",
+                    "recurrenceRule": { "frequency": "weekly", "interval": 1 },
+                    "recurrenceExceptions": ["2026-09-12T09:00:00.000Z"],
+                    "attendees": [{ "email": "a@example.com" }],
+                    "reminders": { "useDefault": true }, "visibility": "private",
+                    "colorId": "11", "conferenceData": { "entryPoints": [] },
+                    "parentEventId": "series-1", "originalStartTime": "2026-09-05T09:00:00.000Z",
+                    "targetCalendarId": "work"
+                }),
+            ),
+        ),
+    ]
+}
+
+fn listed_ids(list: &Value) -> Vec<&str> {
+    list["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|event| event["id"].as_str().unwrap())
+        .collect()
+}
+
+#[test]
+fn listed_events_sort_by_start_and_leave_archived_out_unless_asked() {
+    let cal = opened(&[]);
+    cal.apply(&listed_events());
+
+    // The bindings send no `input` for `listEvents()`, as Electron's `options ?? {}`.
+    assert_eq!(
+        listed_ids(&cal.ok("calendar_list_events", json!({}))),
+        ["early", "late"]
+    );
+    assert_eq!(
+        listed_ids(&cal.ok(
+            "calendar_list_events",
+            json!({ "input": { "includeArchived": false } })
+        )),
+        ["early", "late"]
+    );
+    let all = cal.ok(
+        "calendar_list_events",
+        json!({ "input": { "includeArchived": true } }),
+    );
+    assert_eq!(listed_ids(&all), ["early", "archived", "late"]);
+    assert_eq!(all["events"][1]["archivedAt"], "2026-09-11T08:00:00.000Z");
+}
+
+#[test]
+fn a_listed_event_is_the_full_record_electron_maps() {
+    let cal = opened(&[]);
+    cal.apply(&listed_events());
+
+    let list = cal.ok("calendar_list_events", json!({}));
+    assert_eq!(
+        list["events"][0],
+        json!({
+            "id": "early", "title": "early", "description": "Agenda", "location": "Room 4",
+            "startAt": "2026-09-05T09:00:00.000Z", "endAt": "2026-09-05T10:00:00.000Z",
+            "timezone": "UTC", "isAllDay": false,
+            "recurrenceRule": { "frequency": "weekly", "interval": 1 },
+            "recurrenceExceptions": ["2026-09-12T09:00:00.000Z"],
+            "attendees": [{ "email": "a@example.com" }],
+            "reminders": { "useDefault": true }, "visibility": "private",
+            "colorId": "11", "color": "tomato", "conferenceData": { "entryPoints": [] },
+            "parentEventId": "series-1", "originalStartTime": "2026-09-05T09:00:00.000Z",
+            "targetCalendarId": "work", "archivedAt": null,
+            // `apply` records the pull at epoch 1 ms.
+            "syncedAt": "1970-01-01T00:00:00.001Z",
+            "createdAt": "2026-09-01T08:00:00.000Z", "modifiedAt": "2026-09-02T08:00:00.000Z"
+        })
+    );
 }
 
 #[test]

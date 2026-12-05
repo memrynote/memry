@@ -149,12 +149,14 @@ vi.mock('@/components/ui/sidebar', () => ({
 const project: Project = {
   id: 'project-1',
   name: 'Writing',
+  description: '',
+  icon: 'folder',
   color: '#f59e0b',
-  statusDefinitions: [],
-  taskCount: 3,
-  archivedAt: null,
-  createdAt: '2026-05-01T00:00:00.000Z',
-  updatedAt: '2026-05-01T00:00:00.000Z'
+  statuses: [],
+  isDefault: false,
+  isArchived: false,
+  createdAt: new Date('2026-05-01T00:00:00.000Z'),
+  taskCount: 3
 }
 
 describe('note and sidebar cold surfaces', () => {
@@ -218,7 +220,7 @@ describe('note and sidebar cold surfaces', () => {
         breadcrumb={<span>Breadcrumb</span>}
         actions={<button type="button">Action</button>}
         topBar={<div>Top bar</div>}
-        stats={{ wordCount: 10, characterCount: 50, readingTime: 1 }}
+        stats={{ wordCount: 10, characterCount: 50, createdAt: null, modifiedAt: null }}
         fullWidth
         marqueeZoneRef={marqueeRef}
       >

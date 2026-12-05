@@ -7,8 +7,12 @@ import type { Tab } from '@/contexts/tabs/types'
 import { useTabs } from '@/contexts/tabs'
 import { duplicateTab, toggleTabPin } from '@/contexts/tabs/tab-ops'
 import { windowApi } from '@/services/window-service'
+import { createLogger } from '@/lib/logger'
 import { useCallback } from 'react'
+import { toast } from 'sonner'
 import { useT } from '@memry/i18n/renderer'
+
+const log = createLogger('Component:TabContextMenu')
 
 interface TabContextMenuProps {
   /** Tab data */
@@ -32,6 +36,7 @@ export const TabContextMenu = ({
 }: TabContextMenuProps): React.JSX.Element => {
   const { closeTab, closeOtherTabs, closeTabsToRight, closeAllTabs, dispatch, state } = useTabs()
   const { t } = useT('common')
+  const { t: tNotes } = useT('notes')
 
   const group = state.tabGroups[groupId]
   const tabIndex = group?.tabs.findIndex((candidate) => candidate.id === tab.id) ?? -1
@@ -92,7 +97,13 @@ export const TabContextMenu = ({
           })
           break
         case 'copy-path':
-          void navigator.clipboard.writeText(tab.path)
+          try {
+            await navigator.clipboard.writeText(tab.path)
+            toast.success(tNotes('page.toast.pathCopied'))
+          } catch (err) {
+            log.error('Failed to copy tab path', { tabId: tab.id }, err)
+            toast.error(tNotes('page.toast.copyPathFailed'))
+          }
           break
         case 'reveal':
           window.dispatchEvent(
@@ -115,7 +126,8 @@ export const TabContextMenu = ({
       closeTabsToRight,
       closeAllTabs,
       dispatch,
-      t
+      t,
+      tNotes
     ]
   )
 

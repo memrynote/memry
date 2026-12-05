@@ -2442,7 +2442,8 @@
         "entitlement": "Klíče tohoto zařízení jsou obnoveny, ale synchronizace vyžaduje aktivní plán Sync.",
         "unavailable": "Klíče tohoto zařízení jsou obnoveny, ale synchronizaci se nepodařilo spustit. Zkusí to znovu; pokud ne, restartujte Memry.",
         "unavailable-restart": "Klíče tohoto zařízení jsou obnoveny, ale synchronizaci se nepodařilo spustit. Restartujte Memry; pokud se synchronizace ani pak nespustí, odhlaste se a znovu přihlaste."
-      }
+      },
+      "statusLabel": "Stav synchronizace: {status}"
     },
     "pagesSettingsAiInlineSection": {
       "httpLocalhost11434V1": "http://localhost:11434/v1"
@@ -2625,7 +2626,8 @@
         "group": "Oprávnění",
         "hint": "Platí pro všechny chaty s agentem",
         "access": "Přístup",
-        "changes": "Změny"
+        "changes": "Změny",
+        "saveFailed": "Změna nebyla uložena. Zobrazené nastavení je to, které platí."
       },
       "runtimes": {
         "group": "Běhová prostředí agentů",

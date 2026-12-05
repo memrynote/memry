@@ -92,8 +92,10 @@ pub fn account_key_verifier_matches(local: String, server: String) -> bool {
 
 /// The local vault key verifier, chapter 01 §1.4.2.
 ///
-/// Never sent to the server. A change in this value means the vault key changed,
-/// and key-scoped sync state must be purged so a stale cursor cannot skip items.
+/// Never sent to the server. A change in this value means the vault key changed.
+/// The core refuses a key whose verifier differs from the stored one. The desktop
+/// shell first rebinds a verifier whose key nobody can restore, purging the
+/// records sealed under the old key and the key-scoped sync state.
 #[uniffi::export]
 pub fn local_vault_key_verifier(
     vault_key: Vec<u8>,

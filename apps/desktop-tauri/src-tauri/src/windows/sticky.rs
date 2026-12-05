@@ -22,7 +22,7 @@ use super::registry::is_app_label;
 use super::scripts::{self, ShellGlobals};
 use crate::commands::error::CommandError;
 use crate::flush::FlushService;
-use crate::shell::navigation_guard;
+use crate::shell::{navigation_guard, permissions};
 use crate::startup::{self, Stage};
 
 pub const LABEL: &str = "sticky";
@@ -231,7 +231,7 @@ pub(super) fn surface(
 }
 
 fn build(app: &AppHandle<Wry>) -> tauri::Result<WebviewWindow<Wry>> {
-    let window = surface(floating_page(app, LABEL, "sticky"))
+    let builder = surface(floating_page(app, LABEL, "sticky"))
         .title("Sticky")
         .inner_size(WIDTH, INITIAL_HEIGHT)
         // Not at first paint: on Windows a hidden transparent window never paints, so the
@@ -243,8 +243,10 @@ fn build(app: &AppHandle<Wry>) -> tauri::Result<WebviewWindow<Wry>> {
             {
                 tracing::warn!(scope = "StickyWindow", "could not show the sticky: {error}");
             }
-        })
-        .build()?;
+        });
+    #[cfg(target_os = "macos")]
+    let builder = builder.on_permission_request(permissions::on_request);
+    let window = builder.build()?;
     if let Some(position) = near_cursor(app)
         && let Err(error) = window.set_position(position)
     {
@@ -254,6 +256,7 @@ fn build(app: &AppHandle<Wry>) -> tauri::Result<WebviewWindow<Wry>> {
         );
     }
     navigation_guard::install(app, &window);
+    permissions::install(&window, permissions::dev_origin(app));
     let handle = app.clone();
     window.on_window_event(move |event| {
         if !matches!(event, WindowEvent::Destroyed) {

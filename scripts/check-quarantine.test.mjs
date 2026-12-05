@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { test } from 'node:test'
+import { fileURLToPath } from 'node:url'
 import {
   expiredEntries,
   filterset,
@@ -119,4 +123,29 @@ test("the packages match rust-ci.yml's suite, and every merge-queue run of it ap
 test('the committed list parses', () => {
   const { errors } = parseQuarantine(readFileSync(QUARANTINE, 'utf8'))
   assert.deepEqual(errors, [])
+})
+
+// The entry check compared `process.argv[1]` with the module URL, so node started through a symlinked
+// directory printed nothing and exited 0: rust-ci.yml's FILTER came out empty and the merge queue ran
+// every quarantined test.
+test('--filter prints the filterset when started through a symlinked directory', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'check-quarantine-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const link = join(dir, 'scripts')
+  try {
+    symlinkSync(fileURLToPath(new URL('.', import.meta.url)), link, 'dir')
+  } catch (error) {
+    if (process.platform === 'win32' && error.code === 'EPERM') {
+      t.skip('Windows refuses this user symlinks')
+      return
+    }
+    throw error
+  }
+  const result = spawnSync(process.execPath, [join(link, 'check-quarantine.mjs'), '--filter'], {
+    encoding: 'utf8',
+    // A kill for a hung child, not a performance bound.
+    timeout: 60_000
+  })
+  assert.equal(result.status, 0, result.stderr)
+  assert.match(result.stdout, /^(all\(\)|not \(.+\))\n$/)
 })

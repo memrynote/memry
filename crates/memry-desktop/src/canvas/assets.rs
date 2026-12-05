@@ -160,8 +160,9 @@ impl CanvasService {
 }
 
 /// `injectSceneAssetSidecar`: the scene with `memryAssets` set to the descriptors of the images
-/// it shows, so a receiving device can restore them. An empty scene stays as it is.
-pub(super) fn with_sidecar(
+/// it shows, so a receiving device can restore them. An empty scene stays as it is. Public for
+/// the save profile in `tests/canvas_service.rs`.
+pub fn with_sidecar(
     conn: &Connection,
     canvas_id: &str,
     scene: &str,

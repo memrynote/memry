@@ -784,7 +784,8 @@
       "searchIcons": "Cari ikon…",
       "all": "Semua",
       "clearIcon": "Kosongkan ikon",
-      "noIconsFoundFor": "Tiada ikon ditemui untuk \""
+      "noIconsFoundFor": "Tiada ikon ditemui untuk \"",
+      "selectNamedIcon": "Pilih ikon {icon}"
     },
     "componentsKeyboardShortcutsModal": {
       "keyboardShortcuts": "Pintasan papan kekunci",
@@ -835,7 +836,8 @@
       "unknownTabType": "Jenis tab tidak diketahui: "
     },
     "componentsTabsAccessibleTab": {
-      "unsavedChanges": "perubahan yang belum disimpan"
+      "unsavedChanges": "perubahan yang belum disimpan",
+      "closeTab": "Tutup tab {title}"
     },
     "componentsTabsNewTabMenu": {
       "newTab": "Tab baharu",
@@ -1179,7 +1181,8 @@
       "tabs": {
         "focusPane": "Fokus pada anak tetingkap lain",
         "moveTabToPane": "Alihkan tab ke anak tetingkap",
-        "maximizePane": "Maksimumkan anak tetingkap semasa"
+        "maximizePane": "Maksimumkan anak tetingkap semasa",
+        "resetPaneSizes": "Tetapkan semula saiz anak tetingkap"
       },
       "inbox": {
         "nextItem": "Item seterusnya",

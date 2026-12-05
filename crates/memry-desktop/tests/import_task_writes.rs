@@ -46,6 +46,9 @@ impl ImportSink for TaskSink {
     fn save_attachment(&self, _: &str, _: &str, _: &[u8]) -> Result<SavedAttachment, SinkError> {
         unreachable!("task importers write no notes")
     }
+    fn discard_attachments(&self, _: &str, _: &[SavedAttachment]) {
+        unreachable!("task importers write no notes")
+    }
     fn create_note(&self, _: ImportedNote) -> Result<(), SinkError> {
         unreachable!("task importers write no notes")
     }

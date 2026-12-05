@@ -2442,7 +2442,8 @@
         "entitlement": "Kunci peranti ini telah dipulihkan, tetapi penyegerakan memerlukan pelan Sync yang aktif.",
         "unavailable": "Kunci peranti ini telah dipulihkan, tetapi penyegerakan tidak dapat dimulakan. Ia akan mencuba lagi; mulakan semula Memry jika tidak.",
         "unavailable-restart": "Kunci peranti ini telah dipulihkan, tetapi penyegerakan tidak dapat dimulakan. Mulakan semula Memry; jika penyegerakan masih tidak bermula, log keluar dan log masuk semula."
-      }
+      },
+      "statusLabel": "Status penyegerakan: {status}"
     },
     "pagesSettingsAiInlineSection": {
       "httpLocalhost11434V1": "http://localhost:11434/v1"
@@ -2625,7 +2626,8 @@
         "group": "Kebenaran",
         "hint": "Digunakan pada setiap sembang ejen",
         "access": "Akses",
-        "changes": "Perubahan"
+        "changes": "Perubahan",
+        "saveFailed": "Perubahan tidak disimpan. Tetapan yang dipaparkan ialah yang berkuat kuasa."
       },
       "runtimes": {
         "group": "Masa jalan ejen",
