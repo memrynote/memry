@@ -201,6 +201,25 @@ describe('LinkInput', () => {
     ])
   })
 
+  it('offers no create row, and Enter stages nothing, until the typed title has been searched', async () => {
+    const { onLinkedNotesChange } = renderInput()
+    const input = screen.getByLabelText('detail.searchNotesAria')
+
+    // Inside the debounce the search has not run, so an existing note's title must not be
+    // offered for creation: a click there was lost when the row turned into the spinner, and
+    // Enter staged a duplicate of the note.
+    fireEvent.change(input, { target: { value: 'Project Alpha' } })
+    expect(screen.queryByTestId('link-input-create-note')).not.toBeInTheDocument()
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(onLinkedNotesChange).not.toHaveBeenCalled()
+
+    act(() => {
+      vi.advanceTimersByTime(200)
+    })
+    await screen.findByRole('option', { name: /Project Alpha/ })
+    expect(screen.queryByTestId('link-input-create-note')).not.toBeInTheDocument()
+  })
+
   it('does not offer to create a note whose title already exists (#807)', async () => {
     renderInput()
     const input = screen.getByLabelText('detail.searchNotesAria')

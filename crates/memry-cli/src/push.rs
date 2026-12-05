@@ -536,9 +536,9 @@ mod tests {
             "rejected 1",
             "retired 1",
             "crdt-updates 3",
-            // §5.6: a halved ceiling is a property of the run and stays down,
-            // so a transcript that omitted it would hide why the next wave
-            // sends fifty.
+            // §5.6: a halved ceiling outlives its wave until clean pushes
+            // raise it, so a transcript that omitted it would hide why the
+            // next wave sends fifty.
             "batch-ceiling 50",
             "halvings 1",
             "deleted-locally 2",

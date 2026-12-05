@@ -10,6 +10,7 @@ pub mod capture;
 pub mod clipboard;
 pub mod dialogs;
 pub mod drop_stage;
+pub mod editor_boot;
 pub mod external;
 pub mod folder_sync;
 pub mod inbox_jobs;

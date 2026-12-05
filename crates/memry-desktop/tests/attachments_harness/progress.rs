@@ -9,7 +9,10 @@ use memry_core::sync::attachments::store::upload_queue;
 use memry_core::sync::attachments::upload::TransferPhase::{
     self, Completed, Decrypting, Encrypting, Hashing, Uploading,
 };
+use std::sync::Arc;
+
 use memry_desktop::sync::attachments::progress_events;
+use memry_desktop::sync::attachments::vault_files::DesktopVaultFiles;
 use memry_desktop::sync::events::{SyncEvent, TransferStep};
 
 use super::events::{Told, heard, listener};
@@ -86,6 +89,11 @@ async fn a_queued_upload_tells_each_phase_and_percent_once_then_completed() {
     let sent = references(&a).await;
     assert_eq!(sent.len(), 1, "one upload referenced");
     assert!(told.iter().all(|step| step.attachment_id == sent[0]));
+    // The file block finds its upload by the file (#3535).
+    assert!(
+        told.iter()
+            .all(|step| step.disk_path.as_deref() == Some(REL))
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -102,7 +110,11 @@ async fn a_download_tells_each_decrypted_percent_then_completed() {
             &id,
             DownloadTarget::Dir(b.vault.join("attachments/note-1")),
             || async { Ok(LandingDecision::Land) },
-            Some(progress_events(on_event, SyncEvent::DownloadProgress)),
+            Some(progress_events(
+                on_event,
+                SyncEvent::DownloadProgress,
+                Arc::new(DesktopVaultFiles::new(b.vault.clone())),
+            )),
         )
         .await
         .expect("the download");
@@ -118,6 +130,11 @@ async fn a_download_tells_each_decrypted_percent_then_completed() {
         ]
     );
     assert!(told.iter().all(|step| step.attachment_id == id));
+    // The file block finds its download by the file it lands at (#3535).
+    assert!(
+        told.iter()
+            .all(|step| step.disk_path.as_deref() == Some(REL))
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -135,7 +152,11 @@ async fn a_download_that_fails_after_a_step_tells_failed() {
             &id,
             DownloadTarget::Dir(b.vault.join("attachments/note-1")),
             || async { Ok(LandingDecision::Superseded) },
-            Some(progress_events(on_event, SyncEvent::DownloadProgress)),
+            Some(progress_events(
+                on_event,
+                SyncEvent::DownloadProgress,
+                Arc::new(DesktopVaultFiles::new(b.vault.clone())),
+            )),
         )
         .await;
 

@@ -3,6 +3,9 @@
 //! (`sync-core-handlers.ts:205-216`) and demotes an unpaid account to `local_only` (#2201,
 //! `sync-state-manager.ts:79-89`); both are kept.
 
+use memry_core::api::errors::StorageError;
+use memry_core::storage::Db;
+use memry_core::sync::outbox;
 use memry_core::sync::state::SyncState;
 use serde::Serialize;
 
@@ -83,6 +86,12 @@ pub fn device_revoked(pending: u32) -> SyncStatus {
         error_note_title: None,
         sync_eligible: false,
     }
+}
+
+/// `pendingCount` read from the outbox now: every queued row, saturated to `u32`.
+pub async fn pending_count(db: &Db) -> Result<u32, StorageError> {
+    let depth = db.read(outbox::depth).await?;
+    Ok(u32::try_from(depth).unwrap_or(u32::MAX))
 }
 
 /// The status with no supervisor running: Electron's `{ status: 'idle', pendingCount: 0 }`.

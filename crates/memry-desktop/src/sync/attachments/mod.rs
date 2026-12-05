@@ -51,6 +51,7 @@ use tokio::task::JoinHandle;
 
 use crate::sync::events::{OnSyncEvent, SyncEvent};
 use crate::vault::consumer::{Applied, ChangeSource};
+use crate::vault::file_types::{FileType, extension, file_type_of_extension};
 
 /// Whether background downloads run (`sync.attachmentAutoDownload`); on-demand downloads always
 /// do.
@@ -213,6 +214,37 @@ impl AttachmentSync {
         }
     }
 
+    /// Wakes the upload re-drive for each file note the vault tier adds from a file found on
+    /// disk (`applied`, the tier's facts), as Electron's watcher queues the new file's upload at
+    /// once (`attachmentEvents.emitSaved`, `vault/watcher.ts:1306`): the re-drive's backfill
+    /// offers the note's own file and drains it, rather than at its five-minute tick. A pulled
+    /// file note's row (`ChangeSource::App`) uploads nothing. Ends with the tier's facts or this
+    /// sync.
+    pub fn watch_file_notes(&self, mut applied: broadcast::Receiver<Applied>) {
+        let inner = Arc::downgrade(&self.inner);
+        self.inner.runtime.spawn(async move {
+            loop {
+                let due = match applied.recv().await {
+                    Ok(Applied::Added {
+                        path,
+                        created: true,
+                        source: ChangeSource::Watcher | ChangeSource::Walk,
+                        ..
+                    }) => file_type_of_extension(&extension(&path))
+                        .is_some_and(|kind| kind != FileType::Markdown),
+                    Ok(_) => false,
+                    // A missed fact may have been a file note's.
+                    Err(RecvError::Lagged(_)) => true,
+                    Err(RecvError::Closed) => return,
+                };
+                let Some(inner) = inner.upgrade() else { return };
+                if let (true, Some(live)) = (due, inner.live()) {
+                    live.uploads.notify_one();
+                }
+            }
+        });
+    }
+
     /// The pull observer, registered with the driver from its open on.
     pub fn observer(&self) -> Arc<dyn ApplyObserver> {
         Arc::new(Observer(Arc::downgrade(&self.inner)))
@@ -234,7 +266,12 @@ impl AttachmentSync {
         let on_event = &self.inner.on_event;
         // Only a download a user waits on is told, as Electron's on-demand command alone passes
         // its broadcaster (`sync-attachment-handlers.ts:527`).
-        let download_progress = progress_events(Arc::clone(on_event), SyncEvent::DownloadProgress);
+        let vault = &self.inner.vault;
+        let download_progress = progress_events(
+            Arc::clone(on_event),
+            SyncEvent::DownloadProgress,
+            Arc::clone(vault),
+        );
         let download: DownloadFn = {
             let (transfer, inner) = (Arc::clone(&transfer), Arc::downgrade(&self.inner));
             Arc::new(move |request| {
@@ -252,7 +289,11 @@ impl AttachmentSync {
             transfer,
             device_id: device_id.into(),
             session,
-            upload_progress: progress_events(Arc::clone(on_event), SyncEvent::UploadProgress),
+            upload_progress: progress_events(
+                Arc::clone(on_event),
+                SyncEvent::UploadProgress,
+                Arc::clone(vault),
+            ),
             queue: Arc::new(DownloadQueue::new(download)),
             uploads: Arc::default(),
             reconnect: Arc::default(),

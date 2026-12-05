@@ -23,7 +23,8 @@
 //! **Body writes are told.** A write closure records which document bodies it
 //! wrote while a [`BodyObserver`] is registered ([`Db::observe`]), and the
 //! observer hears of them once the closure returned and the writer is free
-//! ([`crate::crdt::body_writes`]).
+//! ([`crate::crdt::body_writes`]). Outbox writes are told the same way
+//! ([`crate::storage::outbox_writes`]).
 
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -33,6 +34,7 @@ use rusqlite::Connection;
 
 use crate::api::errors::StorageError;
 use crate::crdt::body_writes::{self, BodyObserver};
+use crate::storage::outbox_writes::{self, OutboxObserver, OutboxSlot};
 use crate::storage::pool::ReaderPool;
 use crate::storage::pragmas;
 pub use crate::storage::pragmas::{BUSY_TIMEOUT_MS, Profile};
@@ -57,6 +59,7 @@ pub struct Db {
     waiting: Arc<AtomicUsize>,
     observer: Arc<OnceLock<Weak<dyn BodyObserver>>>,
     tasks: Arc<OnceLock<Weak<dyn TaskObserver>>>,
+    outbox: Arc<OutboxSlot>,
 }
 
 /// The writer connection.
@@ -110,6 +113,7 @@ impl Db {
             waiting: Arc::default(),
             observer: Arc::default(),
             tasks: Arc::default(),
+            outbox: Arc::default(),
         })
     }
 
@@ -132,6 +136,7 @@ impl Db {
             waiting: Arc::default(),
             observer: Arc::default(),
             tasks: Arc::default(),
+            outbox: Arc::default(),
         })
     }
 
@@ -159,24 +164,31 @@ impl Db {
     {
         let observer = self.observer.get().and_then(Weak::upgrade);
         let tasks = self.tasks.get().and_then(Weak::upgrade);
-        let ((result, writes), task_ids) = task_writes::recording(tasks.is_some(), || {
-            body_writes::recording(observer.is_some(), || {
-                let mut guard = self.lock_writer()?;
-                let result = f(&mut guard);
-                if let Some(observer) = &observer {
-                    let noted = body_writes::recorded();
-                    if !noted.is_empty() {
-                        observer.bodies_committing(&noted);
-                    }
-                }
-                result
-            })
-        });
+        let outbox = self.outbox.current();
+        let (((result, writes), task_ids), queued) =
+            outbox_writes::recording(outbox.is_some(), || {
+                task_writes::recording(tasks.is_some(), || {
+                    body_writes::recording(observer.is_some(), || {
+                        let mut guard = self.lock_writer()?;
+                        let result = f(&mut guard);
+                        if let Some(observer) = &observer {
+                            let noted = body_writes::recorded();
+                            if !noted.is_empty() {
+                                observer.bodies_committing(&noted);
+                            }
+                        }
+                        result
+                    })
+                })
+            });
         if let Some(observer) = observer.filter(|_| !writes.is_empty()) {
             observer.bodies_written(&writes);
         }
         if let Some(tasks) = tasks.filter(|_| !task_ids.is_empty()) {
             tasks.tasks_written(&task_ids);
+        }
+        if let Some(outbox) = outbox.filter(|_| queued) {
+            outbox.outbox_written();
         }
         result
     }
@@ -228,6 +240,12 @@ impl Db {
     /// handle. False when one is already registered.
     pub fn observe_tasks(&self, observer: Weak<dyn TaskObserver>) -> bool {
         self.tasks.set(observer).is_ok()
+    }
+
+    /// Registers the observer of this database's outbox writes, for every clone of the handle,
+    /// in place of the last one.
+    pub fn observe_outbox(&self, observer: Arc<dyn OutboxObserver>) {
+        self.outbox.set(observer);
     }
 
     /// Runs the `SELECT`-only `f` on a pooled reader, on the blocking pool. It

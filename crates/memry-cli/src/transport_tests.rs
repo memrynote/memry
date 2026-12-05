@@ -134,6 +134,26 @@ async fn an_unusable_method_never_reaches_the_network() {
     assert!(matches!(error, TransportError::Failed { .. }));
 }
 
+/// A presigned URL's query is a credential: a failed request never echoes it.
+#[tokio::test]
+async fn a_failure_never_carries_the_presigned_query() {
+    let error = NativeTransport::new()
+        .expect("a transport")
+        .send(HttpRequest {
+            method: "GET".to_string(),
+            url: "http://127.0.0.1:1/p?X-Amz-Signature=s".to_string(),
+            headers: HashMap::new(),
+            body: None,
+            timeout_ms: 30_000,
+        })
+        .await
+        .expect_err("port 1 refuses the connection");
+    let TransportError::Failed { what } = &error else {
+        panic!("{error:?}");
+    };
+    assert!(!what.contains("X-Amz"), "{what}");
+}
+
 /// An 8 MiB pack, the size #5331 names.
 const PACK_BYTES: usize = 8 * 1024 * 1024;
 /// `PACK_TARGET_BYTES`, the size the server fills packs toward

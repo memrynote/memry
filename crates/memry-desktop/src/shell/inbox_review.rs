@@ -205,7 +205,8 @@ impl InboxReview {
 
     /// One snooze pass (`processDueItems`): nothing without an open vault, else the core clears
     /// every due snooze in one transaction and the renderer hears of all of them at once. The
-    /// cleared snoozes are queued, so the pass asks for a push. Returns how many came back.
+    /// cleared snoozes' outbox rows ask for a push once committed (#7126). Returns how many came
+    /// back.
     /// Blocking.
     pub fn resurface(&self) -> usize {
         let Some(vault) = self.session.current().map(|open| open.path.clone()) else {
@@ -221,9 +222,6 @@ impl InboxReview {
         };
         if back.is_empty() {
             return 0;
-        }
-        if let Some(supervisor) = self.session.sync_supervisor() {
-            supervisor.request_push();
         }
         let count = back.len();
         let items = back

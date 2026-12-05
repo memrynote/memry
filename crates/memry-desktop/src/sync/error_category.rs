@@ -3,6 +3,7 @@
 //! the user to do the wrong thing (a paying user to pay, a revoked device to retry).
 
 use memry_core::api::errors::{ApiError, AuthError, SyncError, TransportError};
+use memry_core::protocol::http::parse_error_body;
 use serde::{Deserialize, Serialize};
 
 /// `packages/contracts/src/ipc-sync-ops.ts` `SyncErrorCategory`, every member.
@@ -86,6 +87,43 @@ impl SyncErrorCategory {
             SyncError::Locked => Self::DeviceKeysMissing,
             SyncError::Storage { .. } | SyncError::UnknownNote { .. } => Self::Unknown,
         }
+    }
+}
+
+/// The text the status and Sync Now show for a failure, as Electron's `SyncServerError` reads
+/// (`http-client.ts:185,199-203`, shown by `sync-errors.ts:204-214`): a body that was not the
+/// §0.4 envelope reads `Server returned <status>`, an envelope `CODE: message` or the bare
+/// message, with `Server error (<status>)` for a missing message. Anything else keeps the
+/// error's own text. Display only: the category, retries and telemetry read the error itself.
+pub fn status_message(error: &SyncError) -> String {
+    let (SyncError::Api {
+        source:
+            ApiError::Status {
+                status,
+                code,
+                message,
+            },
+    }
+    | SyncError::Auth {
+        source:
+            AuthError::Api {
+                source:
+                    ApiError::Status {
+                        status,
+                        code,
+                        message,
+                    },
+            },
+    }) = error
+    else {
+        return error.to_string();
+    };
+    let unparsed = *message == parse_error_body(*status, b"").message;
+    match code {
+        None if unparsed => format!("Server returned {status}"),
+        None => message.clone(),
+        Some(code) if unparsed => format!("{code}: Server error ({status})"),
+        Some(code) => format!("{code}: {message}"),
     }
 }
 

@@ -12,7 +12,6 @@ use memry_desktop::calendar_providers::google_sync::GoogleRunner;
 use memry_desktop::services::inbox_items::{
     CaptureResponse, InboxActionResponse, InboxUpdateInput, Written, Wrote,
 };
-use memry_desktop::session::Session;
 use memry_desktop::telemetry::Service;
 use tauri::{AppHandle, Manager, Runtime};
 
@@ -30,19 +29,14 @@ fn announce<R: Runtime, T>(app: &AppHandle<R>, written: Written<T>) -> T {
     written.response
 }
 
-/// Asks for one push when any write queued an outbox row, sends each write's event in order, then
-/// the calendar effects of the synced captures.
+/// Sends each write's event in order, then the calendar effects of the synced captures. Their
+/// outbox rows ask for their own push.
 pub(super) fn publish<R: Runtime>(app: &AppHandle<R>, wrote: impl IntoIterator<Item = Wrote>) {
     let wrote: Vec<Wrote> = wrote.into_iter().collect();
     let synced: Vec<String> = wrote
         .iter()
         .filter_map(|w| w.synced().map(str::to_owned))
         .collect();
-    if !synced.is_empty()
-        && let Some(supervisor) = app.state::<Session>().sync_supervisor()
-    {
-        supervisor.request_push();
-    }
     for wrote in wrote {
         match wrote {
             Wrote::Updated { id, changes } => broadcast(

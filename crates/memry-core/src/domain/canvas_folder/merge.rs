@@ -3,6 +3,8 @@
 //! (`apps/desktop/src/main/sync/item-handlers/canvas-folder-handler.ts:53-135`),
 //! rule for rule.
 //!
+//! - **Desktop's schema refuses first** (chapter 13): a live remote it
+//!   rejects is [`Inbound::Refused`] before any rule below reads the local row.
 //! - **A create needs a non-empty `vaultId` and `path`** (`:106-114`).
 //! - **§6.3.1's gate decides**; a concurrent clock is last-writer-wins under the
 //!   merged clock (`:65-73`).
@@ -54,6 +56,9 @@ pub fn apply_remote(
         Ok(_) => return task_merge::wholesale(conn, record, now_ms),
         Err(_) => return desktop_records::unreadable(conn, record, now_ms),
     };
+    if desktop_records::fails_desktop_schema(ITEM_TYPE, remote.object(), KEPT.not_null) {
+        return Ok(Inbound::Refused);
+    }
     let local = desktop_records::stored(conn, ITEM_TYPE, &record.item_id, false)?;
     let stated = |key: &str| {
         remote
@@ -78,7 +83,6 @@ pub fn apply_remote(
         )
     };
     if let Some(live) = desktop_records::stored(conn, ITEM_TYPE, &record.item_id, true)?
-        && !desktop_records::fails_desktop_schema(ITEM_TYPE, remote.object(), KEPT.not_null)
         && server_vault::restamp_superseded(remote.object(), &clock_in(live.object())?)
     {
         let extra = vault_id(&live)?;

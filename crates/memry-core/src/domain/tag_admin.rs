@@ -21,7 +21,7 @@ use crate::api::errors::StorageError;
 use crate::domain::notes::{self, edit_in, failed, iso, object, tombstone_local};
 use crate::domain::recreate::write_over_tombstone;
 use crate::domain::tag_retag::{delete_shared, merge_shared, merge_target, retagged_list};
-use crate::domain::{body_tags, tags, tasks};
+use crate::domain::{body_tags, tag_identity, tags, tasks};
 use crate::storage::nested_tx;
 use crate::storage::repositories::{Change, sync_items};
 use crate::sync::outbox;
@@ -80,18 +80,17 @@ pub struct Definition {
     /// Someone decided something about the tag (desktop's `isAuthored`): a colour picked, an
     /// icon, a category or a schema. A definition only minted on the way past is not.
     pub authored: bool,
-    schema_t: Option<f64>,
+    schema_rank: i64,
     created_at: Option<i64>,
 }
 
 /// Whether `a` survives `b` among definitions whose ids fold equal, as
-/// desktop's merge picks: higher schema `t`, then older `createdAt`, then the
-/// smaller id by UTF-16 code unit.
-fn survives(a: &Definition, b: &Definition) -> bool {
-    let t = |d: &Definition| d.schema_t.unwrap_or(f64::NEG_INFINITY);
+/// desktop's merge picks: higher schema rank ([`tag_identity::schema_rank`]), then older
+/// `createdAt`, then the smaller id by UTF-16 code unit.
+pub(crate) fn survives(a: &Definition, b: &Definition) -> bool {
     let created = |d: &Definition| d.created_at.unwrap_or(i64::MAX);
-    t(a).total_cmp(&t(b))
-        .reverse()
+    b.schema_rank
+        .cmp(&a.schema_rank)
         .then_with(|| created(a).cmp(&created(b)))
         .then_with(|| a.id.encode_utf16().cmp(b.id.encode_utf16()))
         .is_lt()
@@ -99,13 +98,25 @@ fn survives(a: &Definition, b: &Definition) -> bool {
 
 /// Every live definition by key, one per key. Two whose ids fold equal
 /// (`ünal` and `Ünal`, `i̇ş` and `iş`) are one tag; the survivor answers for it
-/// and desktop deletes the other.
+/// until the next open merges the other into it ([`super::tag_identity`]).
 pub fn definitions(conn: &Connection) -> Result<BTreeMap<String, Definition>, StorageError> {
+    let mut out: BTreeMap<String, Definition> = BTreeMap::new();
+    for definition in live_definitions(conn)? {
+        let key = tags::tag_key(&definition.id);
+        if out.get(&key).is_none_or(|kept| survives(&definition, kept)) {
+            out.insert(key, definition);
+        }
+    }
+    Ok(out)
+}
+
+/// Every live definition, those whose ids fold equal included.
+pub(crate) fn live_definitions(conn: &Connection) -> Result<Vec<Definition>, StorageError> {
     let mut statement = conn
         .prepare(
             "SELECT d.name, d.color, d.icon, d.created_at,
-                    CASE WHEN json_type(s.payload, '$.schema.t') IN ('integer', 'real')
-                         THEN json_extract(s.payload, '$.schema.t') END,
+                    CASE WHEN json_type(s.payload, '$.schema') <> 'null'
+                         THEN s.payload -> '$.schema' END,
                     d.category_id, d.sort_order,
                     d.color_authored <> 0 OR d.icon IS NOT NULL OR d.category_id IS NOT NULL
                       OR COALESCE(json_type(s.payload, '$.schema'), 'null') <> 'null'
@@ -122,22 +133,14 @@ pub fn definitions(conn: &Connection) -> Result<BTreeMap<String, Definition>, St
                 color: row.get(1)?,
                 icon: row.get(2)?,
                 created_at: row.get(3)?,
-                schema_t: row.get(4)?,
+                schema_rank: tag_identity::schema_rank(row.get(4)?),
                 category_id: row.get(5)?,
                 sort_order: row.get(6)?,
                 authored: row.get(7)?,
             })
         })
         .map_err(failed)?;
-    let mut out: BTreeMap<String, Definition> = BTreeMap::new();
-    for row in rows {
-        let definition = row.map_err(failed)?;
-        let key = tags::tag_key(&definition.id);
-        if out.get(&key).is_none_or(|kept| survives(&definition, kept)) {
-            out.insert(key, definition);
-        }
-    }
-    Ok(out)
+    rows.collect::<Result<_, _>>().map_err(failed)
 }
 
 /// The surviving live definition's id for `tag`, if any.

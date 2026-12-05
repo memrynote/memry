@@ -1,10 +1,12 @@
 //! The supervisor's latches, backoff, keychain ladder and hints, on a paused tokio clock over the
 //! fakes of [`super::rig`].
 
+use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use memry_core::api::errors::{ApiError, SyncError, TransportError};
+use memry_core::sync::outbox::{self, Change};
 use memry_core::sync::socket::{Terminal, parse_frame};
 use memry_core::sync::state::PassTrigger;
 use tokio::sync::broadcast::error::TryRecvError;
@@ -16,8 +18,9 @@ use super::super::realtime::SocketEnd;
 use super::super::result::SyncNowBlockedReason;
 use super::super::signals::{AuthSignal, SessionEndReason};
 use super::super::status::SyncStatusValue;
+use super::super::triggers::PUSH_DEBOUNCE;
 use super::SyncSupervisor;
-use super::rig::{Rig, lock, settle};
+use super::rig::{PASS, Rig, lock, settle};
 
 fn unauthorized() -> SyncError {
     SyncError::Api {
@@ -327,6 +330,134 @@ async fn the_verdict_waits_for_the_vault_list_and_only_a_clean_pass_catches_up()
         "signed out is a verdict: this install does not sync"
     );
     assert!(!supervisor.status().sync_eligible);
+}
+
+fn queue_tasks(rig: &Rig, ids: std::ops::Range<usize>) {
+    rig.db
+        .call_blocking(move |conn| {
+            for id in ids {
+                outbox::commit(conn, &Change::upsert("task", &format!("t{id}")), 1, |_| {
+                    Ok(())
+                })?;
+            }
+            Ok(())
+        })
+        .unwrap();
+}
+
+/// #7126: a write that queued outbox rows asks for a push once it committed, as Electron's queue
+/// does on each enqueue (`runtime.ts:899`). A bulk write is one pass, a burst of writes rides the
+/// 300 ms window, and a write that queued nothing asks for none.
+#[tokio::test(start_paused = true)]
+async fn queued_writes_push_coalesced_and_a_write_that_queued_nothing_does_not() {
+    let rig = Rig::new();
+    let _supervisor = rig.start().await;
+    sleep(Duration::from_secs(1)).await;
+    let quiet = rig.passes();
+
+    rig.db
+        .call_blocking(|conn| {
+            conn.execute_batch("CREATE TEMP TABLE quiet (n); INSERT INTO quiet VALUES (1)")
+                .unwrap();
+            Ok(())
+        })
+        .unwrap();
+    settle().await;
+    assert_eq!(rig.passes(), quiet, "a write with no outbox row");
+
+    let wrote = Instant::now();
+    queue_tasks(&rig, 0..50);
+    settle().await;
+    assert_eq!(rig.passes(), quiet + 1, "fifty rows in one write");
+    assert_eq!(
+        lock(&rig.backend.driver.passes)[quiet],
+        PassTrigger::Explicit
+    );
+    assert_eq!(
+        lock(&rig.backend.driver.starts)[quiet],
+        wrote,
+        "after a quiet window the first push goes out at once"
+    );
+
+    sleep(Duration::from_secs(1)).await;
+    for id in 50..70 {
+        queue_tasks(&rig, id..id + 1);
+    }
+    sleep(Duration::from_secs(1)).await;
+    let burst = rig.passes() - quiet - 1;
+    assert!(
+        (1..=2).contains(&burst),
+        "twenty writes at once: {burst} passes"
+    );
+}
+
+/// REVIEW-7131 2(a): a row queued while a pass runs (a user write, or the pass's own apply
+/// requeue) is not lost and costs exactly one more pass, within the 300 ms window plus the
+/// running pass, and the loop then goes quiet.
+#[tokio::test(start_paused = true)]
+async fn a_row_queued_during_a_pass_runs_one_more_pass_then_none() {
+    let rig = Rig::new();
+    let _supervisor = rig.start().await;
+    sleep(Duration::from_secs(1)).await;
+    let before = rig.passes();
+    let hold = Arc::new(tokio::sync::Notify::new());
+    *lock(&rig.backend.driver.hold) = Some(Arc::clone(&hold));
+
+    queue_tasks(&rig, 0..1);
+    sleep(Duration::from_millis(1)).await;
+    assert_eq!(rig.passes(), before + 1, "the held pass is running");
+    let t0 = lock(&rig.backend.driver.starts)[before];
+    queue_tasks(&rig, 1..2);
+    // Held past the window, so the push comes due while the pass still runs.
+    sleep(Duration::from_secs(1)).await;
+    *lock(&rig.backend.driver.hold) = None;
+    let released = Instant::now();
+    hold.notify_one();
+    settle().await;
+
+    assert_eq!(rig.passes(), before + 2, "exactly one more pass");
+    assert_eq!(
+        lock(&rig.backend.driver.passes)[before + 1],
+        PassTrigger::Explicit
+    );
+    let pass_length = released - t0 + PASS;
+    let next = lock(&rig.backend.driver.starts)[before + 1];
+    assert!(
+        next <= t0 + PUSH_DEBOUNCE + pass_length,
+        "the queued row waited {:?} past the held pass's start",
+        next - t0
+    );
+    sleep(10 * PUSH_DEBOUNCE).await;
+    assert_eq!(rig.passes(), before + 2, "the loop went quiet");
+}
+
+/// REVIEW-7131 2(c): a write that commits in two steps 100 ms apart pushes twice (the leading
+/// pass and one trailing pass a window later), never three times, and then stops.
+#[tokio::test(start_paused = true)]
+async fn a_two_step_write_pushes_twice_a_window_apart_then_stops() {
+    let rig = Rig::new();
+    let _supervisor = rig.start().await;
+    sleep(Duration::from_secs(1)).await;
+    let before = rig.passes();
+
+    queue_tasks(&rig, 0..1);
+    sleep(Duration::from_millis(100)).await;
+    queue_tasks(&rig, 1..2);
+    sleep(10 * PUSH_DEBOUNCE).await;
+
+    assert_eq!(
+        rig.passes(),
+        before + 2,
+        "the leading pass and one trailing"
+    );
+    let starts = lock(&rig.backend.driver.starts).clone();
+    assert!(
+        starts[before + 1] - starts[before] >= PUSH_DEBOUNCE,
+        "two pushes {:?} apart",
+        starts[before + 1] - starts[before]
+    );
+    sleep(10 * PUSH_DEBOUNCE).await;
+    assert_eq!(rig.passes(), before + 2, "no pass after the write");
 }
 
 /// FIX-5252: a pass that stops at `MAX_PAGES_PER_PASS` has not pulled everything, so it is not

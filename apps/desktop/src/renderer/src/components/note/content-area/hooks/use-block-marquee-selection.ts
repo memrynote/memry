@@ -24,6 +24,9 @@ const log = createLogger('Hook:Marquee')
  */
 const DRAG_THRESHOLD_PX = 5
 const ACTIVE_ATTR = 'data-marquee-active'
+/** Holding the pointer this close to the scroller's top or bottom edge scrolls the note. */
+const AUTO_SCROLL_EDGE_PX = 48
+const AUTO_SCROLL_MAX_SPEED_PX = 12
 
 export interface MarqueeRect {
   left: number
@@ -154,6 +157,29 @@ function collectMarqueeHits(
   // and every ancestor precedes every block the backwards scan collected.
   ancestors.reverse()
   return [...ancestors, ...hits]
+}
+
+function findScrollContainer(from: HTMLElement): HTMLElement | null {
+  for (let el: HTMLElement | null = from; el; el = el.parentElement) {
+    const { overflowY } = getComputedStyle(el)
+    if ((overflowY === 'auto' || overflowY === 'scroll') && el.scrollHeight > el.clientHeight) {
+      return el
+    }
+  }
+  return null
+}
+
+// Pixels to scroll this frame: negative near the top edge, positive near the
+// bottom, faster the closer the pointer is, and at full speed past the edge.
+function edgeScrollSpeed(scroller: HTMLElement, clientY: number): number {
+  const rect = scroller.getBoundingClientRect()
+  const top = Math.max(rect.top, 0)
+  const bottom = Math.min(rect.bottom, window.innerHeight)
+  const speedAt = (distance: number): number =>
+    Math.round(AUTO_SCROLL_MAX_SPEED_PX * Math.min(1, 1 - distance / AUTO_SCROLL_EDGE_PX))
+  if (clientY < top + AUTO_SCROLL_EDGE_PX) return -speedAt(clientY - top)
+  if (clientY > bottom - AUTO_SCROLL_EDGE_PX) return speedAt(bottom - clientY)
+  return 0
 }
 
 function getOrderedBlockIds(container: HTMLElement, ids: ReadonlySet<string>): string[] {
@@ -446,16 +472,44 @@ export function useBlockMarqueeSelection({
       // document listeners below, so declining registers nothing at all.
       if (hasSelectableTextAt(event.target)) return
 
-      const origin: OriginPoint = { clientX: event.clientX, clientY: event.clientY }
+      // The press point is kept relative to the trigger, which scrolls with the
+      // note, so scrolling mid-drag keeps the first blocks selected and grows
+      // the box like a text highlight. Viewport coords would slide the start of
+      // the box onto whatever blocks scrolled under it.
+      const pressBounds = trigger.getBoundingClientRect()
+      const originOffset = {
+        x: event.clientX - pressBounds.left,
+        y: event.clientY - pressBounds.top
+      }
       let lastMove: OriginPoint = { clientX: event.clientX, clientY: event.clientY }
       let isMarquee = false
       let rafId: number | null = null
+      let scrollRafId: number | null = null
+      const scroller = findScrollContainer(trigger)
 
       const cancelRaf = (): void => {
         if (rafId !== null) {
           cancelAnimationFrame(rafId)
           rafId = null
         }
+        if (scrollRafId !== null) {
+          cancelAnimationFrame(scrollRafId)
+          scrollRafId = null
+        }
+      }
+
+      // Runs once per frame while the pointer is held near an edge and stops on
+      // its own when the pointer leaves the edge or the note can scroll no
+      // further. The scroll event it causes re-runs the hit test (`onScroll`).
+      const autoScroll = (): void => {
+        scrollRafId = null
+        if (!scroller) return
+        const speed = edgeScrollSpeed(scroller, lastMove.clientY)
+        if (speed === 0) return
+        const before = scroller.scrollTop
+        scroller.scrollTop = before + speed
+        if (scroller.scrollTop === before) return
+        scrollRafId = requestAnimationFrame(autoScroll)
       }
 
       const promote = (): void => {
@@ -480,6 +534,10 @@ export function useBlockMarqueeSelection({
       const tick = (): void => {
         rafId = null
         const triggerBounds = trigger.getBoundingClientRect()
+        const origin: OriginPoint = {
+          clientX: triggerBounds.left + originOffset.x,
+          clientY: triggerBounds.top + originOffset.y
+        }
         const clampedX = Math.max(
           triggerBounds.left,
           Math.min(lastMove.clientX, triggerBounds.right)
@@ -537,8 +595,8 @@ export function useBlockMarqueeSelection({
           // selected blocks and down-and-right selected text, with nothing on
           // screen to tell the user which they were about to get. Re-introducing
           // any direction test here brings that back (#1441).
-          const dx = moveEvent.clientX - origin.clientX
-          const dy = moveEvent.clientY - origin.clientY
+          const dx = moveEvent.clientX - event.clientX
+          const dy = moveEvent.clientY - event.clientY
           if (Math.hypot(dx, dy) < DRAG_THRESHOLD_PX) return
           promote()
         }
@@ -547,6 +605,15 @@ export function useBlockMarqueeSelection({
         if (rafId === null) {
           rafId = requestAnimationFrame(tick)
         }
+        if (scrollRafId === null) {
+          scrollRafId = requestAnimationFrame(autoScroll)
+        }
+      }
+
+      // A wheel scroll moves the blocks under a still pointer without firing
+      // mousemove, so re-run the hit test on every scroll during the drag.
+      const onScroll = (): void => {
+        if (isMarquee && rafId === null) rafId = requestAnimationFrame(tick)
       }
 
       const finalize = (): void => {
@@ -575,6 +642,7 @@ export function useBlockMarqueeSelection({
       const teardown = (): void => {
         document.removeEventListener('mousemove', onMove)
         document.removeEventListener('mouseup', onUp)
+        document.removeEventListener('scroll', onScroll, true)
         cancelRaf()
         teardownDragRef.current = null
       }
@@ -589,6 +657,7 @@ export function useBlockMarqueeSelection({
       teardownDragRef.current = teardown
       document.addEventListener('mousemove', onMove)
       document.addEventListener('mouseup', onUp)
+      document.addEventListener('scroll', onScroll, true)
     }
 
     trigger.addEventListener('mousedown', onMouseDown, true)

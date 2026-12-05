@@ -29,7 +29,7 @@ use tauri_specta::Event as _;
 
 use crate::agent_chat::{Chat, Script, chat_on};
 use crate::inbox::counted_passes;
-use crate::task_push::one_push;
+use crate::task_push::pushed;
 
 /// Electron's tools that answer "not available in this build yet" here: the task, project,
 /// status, journal, inbox, tag, bulk note, cursor, canvas, artifact and desktop API writes, and
@@ -355,11 +355,11 @@ fn a_folder_move_announces_the_folder_shortcuts_that_followed_it() {
     );
 }
 
-/// A note write whose checklist lines became tasks asks sync for one push after the call, as
-/// Electron's queue does for the rows the write enqueued (`runtime.ts:899`), so the tasks leave
-/// the device now instead of at the next 60 s tick (#6234).
+/// A note write whose checklist lines became tasks pushes, as Electron's queue does for the rows
+/// the write enqueued (`runtime.ts:899`), so the tasks leave the device now instead of at the next
+/// 60 s tick (#6234).
 #[test]
-fn a_write_whose_checklist_became_tasks_requests_one_push() {
+fn a_write_whose_checklist_became_tasks_pushes() {
     let chat = chat();
     checklists_become_tasks(&chat);
     let passes = counted_passes(&chat.mocked);
@@ -376,7 +376,7 @@ fn a_write_whose_checklist_became_tasks_requests_one_push() {
         Some(2),
         "{note}"
     );
-    one_push(&passes, 1, "the created note's tasks");
+    let created = pushed(&passes, 1, "the created note's tasks");
 
     let note = write(
         &chat,
@@ -389,13 +389,13 @@ fn a_write_whose_checklist_became_tasks_requests_one_push() {
         Some(1),
         "{note}"
     );
-    one_push(&passes, 2, "the updated note's tasks");
+    pushed(&passes, created, "the updated note's tasks");
 }
 
-/// A created note asks for one push even when no checklist became a task: its record is an
-/// outbox row Electron's queue pushes (`notes/runtime-effects.ts:52`, `runtime.ts:899`).
+/// A created note pushes even when no checklist became a task: its record is an outbox row
+/// Electron's queue pushes (`notes/runtime-effects.ts:52`, `runtime.ts:899`).
 #[test]
-fn a_created_note_without_checklists_requests_one_push() {
+fn a_created_note_without_checklists_pushes() {
     let chat = chat();
     let passes = counted_passes(&chat.mocked);
     let conversation = chat.create();
@@ -408,7 +408,7 @@ fn a_created_note_without_checklists_requests_one_push() {
     );
 
     assert!(note["created_tasks"].is_null(), "{note}");
-    one_push(&passes, 1, "the created note");
+    pushed(&passes, 1, "the created note");
 }
 
 #[test]

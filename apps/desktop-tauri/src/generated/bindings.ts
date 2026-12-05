@@ -7213,6 +7213,7 @@ export type SyncDirection = "push" | "pull";
 /**  `sync:download-progress`: a download a user waits on moved on, as [`SyncUploadProgressEvent`]. */
 export type SyncDownloadProgressEvent = {
 	attachmentId: string,
+	diskPath?: string,
 	progress: number,
 	status: AttachmentTransferStatus,
 };
@@ -7338,10 +7339,13 @@ export type SyncStatusValue = "idle" | "syncing" | "offline" | "error" | "local_
 
 /**
  *  `sync:upload-progress`: an attachment upload moved on, once per phase and whole percent of
- *  its chunks. `sessionId` is empty, as Electron's broadcaster sends it.
+ *  its chunks. `sessionId` is empty, as Electron's broadcaster sends it. `diskPath` (additive,
+ *  optional; Electron sends none) is the vault-relative file the transfer moves, which a file
+ *  block matches its own file against.
  */
 export type SyncUploadProgressEvent = {
 	attachmentId: string,
+	diskPath?: string,
 	sessionId: string,
 	progress: number,
 	status: AttachmentTransferStatus,

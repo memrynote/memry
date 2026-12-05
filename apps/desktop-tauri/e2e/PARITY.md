@@ -37,19 +37,19 @@ A `dropped` row names one of these reasons first:
 | `attachment-self-heal` | `specs/notes/attachment-self-heal.e2e.ts` | |
 | `attachment-upload-redrive` | pending | API-body-write case skipped in the port (attachment-upload-redrive.e2e.ts:77): an API body write does not upload its embeds (OWNER-EMBEDDED-FILES-UPLOAD-ON-WRITE) |
 | `auth-state-machine` | `specs/settings/auth-state-machine.e2e.ts` | |
-| `body-crdt-coverage-variants` | pending | sync spec (L93 sync area) |
-| `body-crdt-create-propagation` | pending | sync spec (L93 sync area) |
-| `body-crdt-debt-restart` | pending | sync spec (L93 sync area) |
-| `body-crdt-different-note-edit` | pending | sync spec (L93 sync area) |
-| `body-crdt-feed-delivery` | pending | sync spec (L93 sync area) |
-| `body-crdt-outbox-restart` | pending | sync spec (L93 sync area) |
-| `body-crdt-same-note-merge` | pending | sync spec (L93 sync area) |
-| `body-crdt-single-writer-edit` | pending | sync spec (L93 sync area) |
+| `body-crdt-coverage-variants` | `specs/two-device/body-crdt-coverage-variants.e2e.ts` | |
+| `body-crdt-create-propagation` | `specs/two-device/body-crdt-create-propagation.e2e.ts` | |
+| `body-crdt-debt-restart` | `specs/two-device/body-crdt-debt-restart.e2e.ts` | |
+| `body-crdt-different-note-edit` | `specs/two-device/body-crdt-different-note-edit.e2e.ts` | |
+| `body-crdt-feed-delivery` | `specs/two-device/body-crdt-feed-delivery.e2e.ts` | |
+| `body-crdt-outbox-restart` | `specs/two-device/body-crdt-outbox-restart.e2e.ts` | |
+| `body-crdt-same-note-merge` | `specs/two-device/body-crdt-same-note-merge.e2e.ts` | |
+| `body-crdt-single-writer-edit` | `specs/two-device/body-crdt-single-writer-edit.e2e.ts` | |
 | `calendar` | `specs/calendar/calendar.e2e.ts` | |
 | `calendar-comprehensive` | pending | needs e2e hook: e2e_seed_calendar_projection |
 | `calendar-google-two-way-sync` | pending | needs e2e hook: e2e_seed_google_calendar_tokens, e2e_connect_google_calendar, e2e_sync_google_calendar_source, e2e_list_calendar_external_events, e2e_create/delete_google_calendar_event |
 | `calendar-google-writeback` | pending | needs e2e hook: e2e_create_memry_event_for_writeback, e2e_push_memry_event_to_google, e2e_fetch_google_event |
-| `calendar-inbox-snooze-click` | pending | needs e2e hook: e2e_seed_calendar_projection |
+| `calendar-inbox-snooze-click` | `specs/calendar/calendar-inbox-snooze-click.e2e.ts` | |
 | `calendar-marquee` | `specs/calendar/calendar-marquee.e2e.ts` | |
 | `calendar-overlap` | pending | needs e2e hook: e2e_seed_calendar_projection |
 | `calendar-promote-external` | pending | needs e2e hook: e2e_seed_calendar_projection |
@@ -79,7 +79,7 @@ A `dropped` row names one of these reasons first:
 | `foreign-markdown-roundtrip` | `specs/editor/foreign-markdown-roundtrip.e2e.ts` | |
 | `graph-links` | `specs/graph/graph-links.e2e.ts` | |
 | `hint-mode` | `specs/shell/hint-mode.e2e.ts` | |
-| `home-calendar-widget-refresh` | pending | provider-event case skipped in the port (home-calendar-widget-refresh.e2e.ts:98); e2e_seed_calendar_projection now exists, so the case can be ported |
+| `home-calendar-widget-refresh` | `specs/home/home-calendar-widget-refresh.e2e.ts` | |
 | `home-dashboard` | `specs/home/home-dashboard.e2e.ts` | |
 | `home-journal-widget-refresh` | `specs/home/home-journal-widget-refresh.e2e.ts` | |
 | `home-journal-widget-upcoming` | `specs/home/home-journal-widget-upcoming.e2e.ts` | |
@@ -102,7 +102,7 @@ A `dropped` row names one of these reasons first:
 | `journal-reminder-edit` | `specs/shell/journal-reminder-edit.e2e.ts` | |
 | `journal-reminder-navigation` | `specs/shell/journal-reminder-navigation.e2e.ts` | |
 | `keyboard-shortcuts` | `specs/shell/keyboard-shortcuts.e2e.ts` | |
-| `manual-sync-smoke` | pending | sync spec (L93 sync area) |
+| `manual-sync-smoke` | `specs/two-device/manual-sync-smoke.e2e.ts` | |
 | `marquee-selection` | `specs/editor/marquee-selection.e2e.ts` | |
 | `marquee-selection-block-types` | `specs/editor/marquee-selection-block-types.e2e.ts` | |
 | `marquee-selection-journal` | `specs/editor/marquee-selection-journal.e2e.ts` | |
@@ -151,14 +151,14 @@ A `dropped` row names one of these reasons first:
 | `switch-vault-shortcut` | `specs/shell/switch-vault-shortcut.e2e.ts` | |
 | `sync-adoption-store-restart` | `specs/two-device/sync-adoption-store-restart.e2e.ts` | |
 | `sync-cursor-skip` | `specs/two-device/sync-cursor-skip.e2e.ts` | |
-| `sync-download-manager` | pending | sync spec (L93 sync area) |
+| `sync-download-manager` | `specs/two-device/sync-download-manager.e2e.ts` | |
 | `sync-equal-clock-echo` | `specs/two-device/sync-equal-clock-echo.e2e.ts` | |
 | `sync-field-merge-queue` | pending | both cases skipped in the port (sync-field-merge-queue.e2e.ts:137, :257): offline pending count (OWNER-OFFLINE-PENDING-COUNT) |
 | `sync-fresh-device-bootstrap` | `specs/two-device/sync-fresh-device-bootstrap.e2e.ts` | |
 | `sync-inline-changes` | `specs/two-device/sync-inline-changes.e2e.ts` | |
 | `sync-pack-bootstrap` | `specs/two-device/sync-pack-bootstrap.e2e.ts` | |
 | `sync-seeding-push` | `specs/two-device/sync-seeding-push.e2e.ts` | |
-| `sync-socket-items` | pending | #6125 open, blocked: no socket items on Tauri |
+| `sync-socket-items` | `specs/two-device/sync-socket-items.e2e.ts` | |
 | `sync-wake-coalesce` | `specs/two-device/sync-wake-coalesce.e2e.ts` | |
 | `tab-reuse-on-page-click` | `specs/shell/tab-reuse-on-page-click.e2e.ts` | |
 | `table-border-handles` | `specs/editor/table-border-handles.e2e.ts` | |

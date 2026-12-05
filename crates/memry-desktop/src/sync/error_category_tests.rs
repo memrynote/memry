@@ -220,3 +220,64 @@ fn the_enum_matches_the_contract_union() {
         );
     }
 }
+
+fn from_body(status: u16, body: &[u8]) -> ApiError {
+    let body = memry_core::protocol::http::parse_error_body(status, body);
+    ApiError::Status {
+        status,
+        code: body.code,
+        message: body.message,
+    }
+}
+
+/// `http-client.ts:185`: a body that is not JSON reads `Server returned <status>`, behind
+/// `AuthError::Api` too.
+#[test]
+fn a_status_with_no_error_envelope_reads_as_electron() {
+    let html = SyncError::Api {
+        source: from_body(502, b"<html>bad gateway</html>"),
+    };
+    assert_eq!(super::status_message(&html), "Server returned 502");
+    let auth = SyncError::Auth {
+        source: AuthError::Api {
+            source: from_body(500, b""),
+        },
+    };
+    assert_eq!(super::status_message(&auth), "Server returned 500");
+}
+
+/// `http-client.ts:199-203` and `sync-errors.ts:204-214`: a §0.4 envelope reads `CODE: message`,
+/// the bare message without a code, and `Server error (<status>)` stands in for a missing one.
+#[test]
+fn a_status_with_an_error_envelope_reads_as_electron() {
+    let cases: [(u16, &[u8], &str); 4] = [
+        (
+            500,
+            br#"{"error":{"code":"INTERNAL_ERROR","message":"boom"}}"#,
+            "INTERNAL_ERROR: boom",
+        ),
+        (
+            409,
+            br#"{"error":{"code":"SYNC_CONFLICT","message":"stale"}}"#,
+            "SYNC_CONFLICT: stale",
+        ),
+        (500, br#"{"error":"plain"}"#, "plain"),
+        (
+            503,
+            br#"{"error":{"code":"UNAVAILABLE"}}"#,
+            "UNAVAILABLE: Server error (503)",
+        ),
+    ];
+    for (status, body, want) in cases {
+        let api = SyncError::Api {
+            source: from_body(status, body),
+        };
+        assert_eq!(super::status_message(&api), want, "{status}");
+        let auth = SyncError::Auth {
+            source: AuthError::Api {
+                source: from_body(status, body),
+            },
+        };
+        assert_eq!(super::status_message(&auth), want, "{status} behind auth");
+    }
+}

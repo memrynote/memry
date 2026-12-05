@@ -194,6 +194,29 @@ test('Turn into from the block menu converts every marquee-selected text block',
   await expect.poll(() => types(page)).toEqual(['heading', 'heading', 'table', 'paragraph'])
 })
 
+test('Colors from the block menu colours every marquee-selected block', async ({ page }) => {
+  await vaultOpen(page)
+  await openNoteWithLines(page, label('Colors marquee'), LINES)
+  await expect.poll(() => blocks(page)).toHaveLength(4)
+
+  await marquee(page, 2)
+
+  await page.locator('.bn-block-content').nth(1).hover()
+  const handle = page.locator('[data-test="dragHandle"]').first()
+  await handle.waitFor({ state: 'visible', timeout: 5_000 })
+  await handle.click()
+  await page.getByRole('menuitem', { name: 'Colors' }).hover()
+  const blue = page.locator('[data-test="text-color-blue"]').first()
+  await blue.waitFor({ state: 'visible', timeout: 5_000 })
+  await blue.click()
+
+  await expect
+    .poll(async () =>
+      (await editorDocument(page)).slice(0, 4).map((block) => block.props?.textColor)
+    )
+    .toEqual(['blue', 'blue', 'blue', 'default'])
+})
+
 test('sticky toolbar block type select retypes every marquee-selected block', async ({ page }) => {
   await vaultOpen(page)
   await page.evaluate(() => window.api.settings.setEditorSettings({ toolbarMode: 'sticky' }))

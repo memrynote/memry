@@ -292,6 +292,11 @@ path = "tests/editor_perf.rs"
 name = "perf_tasks"
 path = "tests/perf_tasks.rs"
 
+# The idle sync pass and the idle request log over the bench vault, against the harness Worker.
+[[test]]
+name = "perf_sync"
+path = "tests/perf_sync.rs"
+
 [[test]]
 name = "editor_flush_quit"
 path = "tests/editor_flush_quit.rs"

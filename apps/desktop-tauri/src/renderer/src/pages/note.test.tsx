@@ -111,11 +111,13 @@ const mocks = vi.hoisted(() => ({
   onUpdated: vi.fn(),
   onRenamed: vi.fn(),
   deletedHandler: null as ((event: { id: string }) => void) | null,
+  createdHandler: null as ((event: { note: { id: string; title: string } }) => void) | null,
   updatedHandler: null as
     | ((event: { id: string; changes: Record<string, unknown>; source?: string }) => void)
     | null,
   renamedHandler: null as ((event: { id: string; newTitle: string }) => void) | null,
-  /** The page's delete and rename listeners went live (`onListening`). */
+  /** The page's created, delete and rename listeners went live (`onListening`). */
+  createdListening: undefined as (() => void) | undefined,
   deletedListening: undefined as (() => void) | undefined,
   renamedListening: undefined as (() => void) | undefined,
   movedListening: undefined as (() => void) | undefined,
@@ -302,6 +304,14 @@ vi.mock('@/services/notes-service', async (importOriginal) => {
     },
     onNoteOutsideEditKept: (handler: (event: { id: string }) => void) => {
       mocks.outsideKeptHandler = handler
+      return vi.fn()
+    },
+    onNoteCreated: (
+      handler: (event: { note: { id: string; title: string } }) => void,
+      listening?: () => void
+    ) => {
+      mocks.createdHandler = handler
+      mocks.createdListening = listening
       return vi.fn()
     },
     onNoteDeleted: (handler: (event: { id: string }) => void, listening?: () => void) => {
@@ -2880,6 +2890,7 @@ describe('NotePage', () => {
     mocks.getListItem.mockResolvedValueOnce(null)
 
     act(() => {
+      mocks.createdListening?.()
       mocks.deletedListening?.()
       mocks.renamedListening?.()
       mocks.movedListening?.()
@@ -2890,12 +2901,59 @@ describe('NotePage', () => {
     expect(mocks.notesGet).not.toHaveBeenCalledWith('note-1')
   })
 
+  // #3517: a note that arrives before its created listener is live sends `notes:created` to nobody,
+  // and a row check made then would mark it deleted for good: the check waits for that listener.
+  it('reads the note row again only once its created listener is live too', async () => {
+    renderWithProviders(<NotePage noteId="note-1" />)
+    await screen.findByRole('button', { name: 'Test Note' })
+    mocks.getListItem.mockResolvedValueOnce(null)
+
+    act(() => {
+      mocks.deletedListening?.()
+      mocks.renamedListening?.()
+      mocks.movedListening?.()
+    })
+    expect(mocks.getListItem).not.toHaveBeenCalled()
+
+    act(() => {
+      mocks.createdListening?.()
+    })
+    await waitFor(() => expect(mocks.setTabDeleted).toHaveBeenCalledWith('note-1', true))
+  })
+
+  // #3517: a note opened before it reached this device has no row yet, so the check above read it
+  // as deleted. Its arrival (`notes:created`) takes that back.
+  it('takes back a deleted mark when the note is created', async () => {
+    renderWithProviders(<NotePage noteId="note-1" />)
+    await screen.findByRole('button', { name: 'Test Note' })
+    mocks.getListItem.mockResolvedValueOnce(null)
+    act(() => {
+      mocks.createdListening?.()
+      mocks.deletedListening?.()
+      mocks.renamedListening?.()
+      mocks.movedListening?.()
+    })
+    await waitFor(() => expect(mocks.setTabDeleted).toHaveBeenCalledWith('note-1', true))
+
+    act(() => {
+      mocks.createdHandler?.({ note: { id: 'other', title: 'Other' } })
+    })
+    expect(mocks.setTabDeleted).not.toHaveBeenCalledWith('note-1', false)
+    act(() => {
+      mocks.createdHandler?.({ note: { id: 'note-1', title: 'Arrived' } })
+    })
+
+    expect(mocks.setTabDeleted).toHaveBeenLastCalledWith('note-1', false)
+    expect(mocks.updateTabTitleByEntityId).toHaveBeenLastCalledWith('note-1', 'Arrived')
+  })
+
   it('reads the note row again once its listeners are live, for a missed rename', async () => {
     renderWithProviders(<NotePage noteId="note-1" />)
     await screen.findByRole('button', { name: 'Test Note' })
     mocks.getListItem.mockResolvedValueOnce({ id: 'note-1', title: 'Remote title', path: 'x.md' })
 
     act(() => {
+      mocks.createdListening?.()
       mocks.deletedListening?.()
       mocks.renamedListening?.()
       mocks.movedListening?.()
@@ -2917,6 +2975,7 @@ describe('NotePage', () => {
       })
     )
     act(() => {
+      mocks.createdListening?.()
       mocks.deletedListening?.()
       mocks.renamedListening?.()
       mocks.movedListening?.()

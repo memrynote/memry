@@ -40,14 +40,11 @@ interface FakeApi {
 /**
  * Installs the slice of the preload API this suite drives. Cast through
  * `unknown` because `Window['api']` is the full typed surface and these tests
- * only stand up the two namespaces the editor touches.
+ * only stand up the one namespace the editor touches.
  */
 function installWindowApi(): void {
   ;(window as unknown as { api: unknown }).api = {
-    notes: { getFolders: () => Promise.resolve([]) },
-    // The editor unblocks previously-failed asset uploads on a sync state
-    // change; the subscription only has to exist for these suites.
-    onSyncStatusChanged: () => () => {}
+    notes: { getFolders: () => Promise.resolve([]) }
   }
 }
 
@@ -235,6 +232,9 @@ vi.mock('@/lib/save-registry', () => ({
 vi.mock('@/lib/logger', () => ({
   createLogger: () => ({ error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn() })
 }))
+// The editor unblocks previously-failed asset uploads on a sync state change; the
+// subscription only has to exist for these suites.
+vi.mock('@/services/sync-service', () => ({ onSyncStatusChanged: () => () => {} }))
 vi.mock('./canvas-externalize', () => ({
   externalizeSceneAssets: (scene: string) => Promise.resolve(scene)
 }))

@@ -626,6 +626,31 @@ fn a_filed_voice_memo_reads_with_its_transcription_and_a_gone_file_reads_as_none
     assert_eq!(read::get_file(&open, &scan).unwrap(), None);
 }
 
+/// With attachment auto-download off, a file note pulled from another device names its upload
+/// before its bytes are here. It still reads as a file, so opening it shows the file page, which
+/// downloads them (#5616).
+#[test]
+fn a_synced_file_note_waiting_for_its_bytes_reads_as_its_file() {
+    let (e, open, store) = opened();
+    let report = file_note(&e, &store, "files/report.pdf", "pdf");
+    plant(
+        &e,
+        "UPDATE notes SET attachment_id = 'att-1' WHERE id = ?1",
+        [report.as_str()],
+    );
+    assert!(!e.vault.join("files/report.pdf").exists());
+
+    let file = read::get_file(&open, &report).unwrap().expect("a file");
+    assert_eq!(
+        (file.path.as_str(), file.file_type),
+        ("files/report.pdf", AttachedFileType::Pdf)
+    );
+    assert_eq!(
+        file.absolute_path,
+        e.vault.join("files").join("report.pdf").to_string_lossy()
+    );
+}
+
 #[test]
 fn a_list_option_the_schema_does_not_name_is_refused() {
     let parse = |options: serde_json::Value| serde_json::from_value::<NoteListOptions>(options);

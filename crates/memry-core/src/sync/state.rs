@@ -91,13 +91,16 @@ pub fn is_drawn(from: SyncState, to: SyncState) -> bool {
 }
 
 /// What started a pass. Recorded rather than acted on: §C.3 draws one entry
-/// edge into `Pulling` for all four.
+/// edge into `Pulling` for the first four.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PassTrigger {
     Timer,
     Foreground,
     SocketHint,
     Explicit,
+    /// Desktop's note-body flush: the queued CRDT rows alone, with no pull
+    /// (`note-body-outbox.ts:255-266` posts bodies on their own).
+    BodyFlush,
 }
 
 /// The write gate, learned from `clientPolicy` on `GET /sync/status`

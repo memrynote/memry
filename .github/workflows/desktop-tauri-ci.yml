@@ -612,7 +612,7 @@ jobs:
           MEMRY_E2E_FILE_TEXT: ${{ matrix.platform == 'windows-arm64' && '1' || '' }}
           # One app per vCPU: 4 on the Windows runners, 2 on the 3-vCPU macOS runner.
           MEMRY_E2E_WORKERS: ${{ runner.os == 'Windows' && '4' || '2' }}
-          MEMRY_E2E_SHARD: ${{ matrix.shard && format('{0}/{1}', matrix.shard, matrix.shards) || '' }}
+          MEMRY_E2E_SHARD: ${{ matrix.shard && format('{0}/{1}', matrix.shard, matrix.shards) || matrix.multi && format('{0}/{1}', matrix.multi, matrix.multis) || '' }}
           MULTI_ONLY: ${{ matrix.multi && '1' || '' }}
         run: |
           if [ -n "$MULTI_ONLY" ]; then
@@ -635,7 +635,7 @@ jobs:
           # On the shared display no window is focused and `document.hasFocus()` is false, and
           # WebKitGTK then collapses a contenteditable selection (#3967).
           MEMRY_E2E_DISPLAY_PER_APP: '1'
-          MEMRY_E2E_SHARD: ${{ matrix.shard && format('{0}/{1}', matrix.shard, matrix.shards) || '' }}
+          MEMRY_E2E_SHARD: ${{ matrix.shard && format('{0}/{1}', matrix.shard, matrix.shards) || matrix.multi && format('{0}/{1}', matrix.multi, matrix.multis) || '' }}
           MULTI_ONLY: ${{ matrix.multi && '1' || '' }}
         run: |
           if [ -n "$MULTI_ONLY" ]; then
@@ -663,7 +663,7 @@ jobs:
         if: always() && matrix.variant == 'e2e' && matrix.platform != 'linux-arm64' && (!matrix.shards || matrix.shard || matrix.multi)
         uses: actions/upload-artifact@v4
         with:
-          name: e2e-results-${{ matrix.platform }}${{ matrix.multi && '-multi' || (matrix.shard && format('-{0}', matrix.shard) || '') }}
+          name: e2e-results-${{ matrix.platform }}${{ matrix.multi && format('-multi-{0}', matrix.multi) || (matrix.shard && format('-{0}', matrix.shard) || '') }}
           path: apps/desktop-tauri/test-results/e2e
           if-no-files-found: ignore
           retention-days: 7
@@ -689,14 +689,14 @@ jobs:
     steps: *build-steps
 
   e2e-linux:
-    name: E2E ${{ matrix.multi && 'multi' || format('specs {0}/{1}', matrix.shard, matrix.shards) }} (${{ matrix.platform }})
+    name: E2E ${{ matrix.multi && (matrix.multis > 1 && format('multi {0}/{1}', matrix.multi, matrix.multis) || 'multi') || format('specs {0}/{1}', matrix.shard, matrix.shards) }} (${{ matrix.platform }})
     needs: [plan, e2e-build-linux]
     if: ${{ !cancelled() && needs.e2e-build-linux.result == 'success' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     strategy:
       fail-fast: false
-      matrix: ${{ fromJSON(needs.plan.outputs.e2e_linux || '{"include":[{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"shard":1},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"shard":2},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"shard":3},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"shard":4},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"shard":5},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"shard":6},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"shard":7},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"shard":8},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"multi":true}]}') }}
+      matrix: ${{ fromJSON(needs.plan.outputs.e2e_linux || '{"include":[{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"shard":1},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"shard":2},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"shard":3},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"shard":4},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"shard":5},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"shard":6},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"shard":7},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"shard":8},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"multis":2,"multi":1},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"multis":2,"multi":2}]}') }}
     defaults:
       run:
         shell: bash
@@ -758,7 +758,7 @@ jobs:
     steps: *build-steps
 
   e2e-windows:
-    name: E2E ${{ matrix.multi && 'multi' || format('specs {0}/{1}', matrix.shard, matrix.shards) }} (${{ matrix.platform }})
+    name: E2E ${{ matrix.multi && (matrix.multis > 1 && format('multi {0}/{1}', matrix.multi, matrix.multis) || 'multi') || format('specs {0}/{1}', matrix.shard, matrix.shards) }} (${{ matrix.platform }})
     needs: [plan, e2e-build-windows]
     if: ${{ !cancelled() && needs.e2e-build-windows.result == 'success' }}
     runs-on: ${{ matrix.os }}
@@ -791,9 +791,9 @@ jobs:
         shell: bash
     steps: *build-steps
 
-  # Half the specs per shard on the slower arm64 runner, after a ~7-min dependency install.
+  # A third of the specs per shard on the slower arm64 runner, after a ~7-min dependency install.
   e2e-windows-arm64:
-    name: E2E ${{ matrix.multi && 'multi' || format('specs {0}/{1}', matrix.shard, matrix.shards) }} (${{ matrix.platform }})
+    name: E2E ${{ matrix.multi && (matrix.multis > 1 && format('multi {0}/{1}', matrix.multi, matrix.multis) || 'multi') || format('specs {0}/{1}', matrix.shard, matrix.shards) }} (${{ matrix.platform }})
     needs: [plan, e2e-build-windows-arm64]
     if: ${{ !cancelled() && needs.e2e-build-windows-arm64.result == 'success' }}
     runs-on: ${{ matrix.os }}
@@ -827,7 +827,7 @@ jobs:
     steps: *build-steps
 
   e2e-macos:
-    name: E2E ${{ matrix.multi && 'multi' || format('specs {0}/{1}', matrix.shard, matrix.shards) }} (${{ matrix.platform }})
+    name: E2E ${{ matrix.multi && (matrix.multis > 1 && format('multi {0}/{1}', matrix.multi, matrix.multis) || 'multi') || format('specs {0}/{1}', matrix.shard, matrix.shards) }} (${{ matrix.platform }})
     needs: [plan, e2e-build-macos]
     if: ${{ !cancelled() && needs.e2e-build-macos.result == 'success' }}
     runs-on: ${{ matrix.os }}

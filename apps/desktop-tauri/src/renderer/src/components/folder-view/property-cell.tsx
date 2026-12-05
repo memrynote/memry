@@ -434,7 +434,11 @@ export const EditablePropertyCell = memo(function EditablePropertyCell({
         onDoubleClick={stopPropagation}
         onKeyDown={stopPropagation}
       >
-        <CheckboxEditor value={Boolean(value)} onChange={handleCommit} />
+        <CheckboxEditor
+          value={Boolean(value)}
+          onChange={handleCommit}
+          ariaLabel={propertyName ?? ''}
+        />
       </div>
     )
   }

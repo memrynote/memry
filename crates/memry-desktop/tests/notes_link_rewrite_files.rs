@@ -22,9 +22,9 @@ use crate::notes_folder_move::armed;
 use crate::notes_link_rewrite::{id_at, opened};
 
 /// A `file_type` file at `folder/name` titled `title`: its bytes, the record a peer pushes for
-/// it (`fileType` other than markdown; the walk makes no note of such a file) and its row. The
-/// vault opens again so the tier and the index know it; the call returns once the watcher is
-/// armed.
+/// it (`fileType` other than markdown) and its row, which names the file so the walk adopts no
+/// second note for it. The vault opens again so the tier and the index know it; the call returns
+/// once the watcher is armed.
 fn file_note(e: &mut Env, named: (&str, &str, &str), kind: (&str, &str)) -> String {
     let id = file_record(e, named, kind);
     reopened(e);
@@ -79,6 +79,13 @@ fn file_record(
         })
         .unwrap();
     id
+}
+
+/// The file note the vault made for a binary file it opened with, as Electron's watcher makes
+/// one (`watcher.ts:1249`); the call returns once the watcher is armed.
+fn made(e: &mut Env, path: &str) -> String {
+    armed(e);
+    id_at(e, path)
 }
 
 fn reopened(e: &mut Env) {
@@ -209,7 +216,7 @@ fn a_moved_image_drags_the_embed_that_is_its_only_reference() {
         ("linker.md", "Look: ![[Assets/img.png]]\n"),
     ]);
     let linker = id_at(&e, "linker.md");
-    let id = file_note(&mut e, ("Assets", "img.png", "img"), ("image", "image/png"));
+    let id = made(&mut e, "Assets/img.png");
     linked(&e, &id);
     assert_eq!(backlinks(&e, &id), vec![linker]);
     let open = e.session.current().unwrap();
@@ -229,7 +236,7 @@ fn a_renamed_image_drags_its_path_embed_and_leaves_a_bare_one() {
         ("Assets/img.png", "bytes"),
         ("linker.md", "![[Assets/img.png|300]] and ![[img.png]]\n"),
     ]);
-    let id = file_note(&mut e, ("Assets", "img.png", "img"), ("image", "image/png"));
+    let id = made(&mut e, "Assets/img.png");
     linked(&e, &id);
     let open = e.session.current().unwrap();
 
@@ -253,9 +260,8 @@ fn a_folder_move_re_points_every_embed_of_a_note() {
             "![[Assets/a.png]]\n\n![[Assets/b.png]]\n",
         ),
     ]);
-    let a = file_record(&mut e, ("Assets", "a.png", "a"), ("image", "image/png"));
-    let b = file_record(&mut e, ("Assets", "b.png", "b"), ("image", "image/png"));
-    reopened(&mut e);
+    let a = made(&mut e, "Assets/a.png");
+    let b = id_at(&e, "Assets/b.png");
     linked(&e, &a);
     linked(&e, &b);
     let open = e.session.current().unwrap();

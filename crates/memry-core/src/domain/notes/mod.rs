@@ -55,6 +55,8 @@ use crate::sync::store;
 #[cfg(feature = "markdown")]
 pub mod app_move;
 mod attachments;
+#[cfg(feature = "markdown")]
+pub mod binary_files;
 mod duplicate;
 #[cfg(feature = "markdown")]
 pub mod file_tags;
@@ -141,7 +143,7 @@ pub fn create_dated(
         conn,
         &outbox::Change::upsert(ITEM_TYPE, note.id),
         now_ms,
-        |tx| create_dated_in(tx, note, &[], device_id, now_ms, dates),
+        |tx| create_dated_in(tx, note, Some(&[]), device_id, now_ms, dates),
     )
 }
 
@@ -246,17 +248,18 @@ pub(crate) fn create_in(
     device_id: &str,
     now_ms: i64,
 ) -> Result<String, StorageError> {
-    create_dated_in(tx, note, &[], device_id, now_ms, (now_ms, now_ms))
+    create_dated_in(tx, note, Some(&[]), device_id, now_ms, (now_ms, now_ms))
 }
 
 /// [`create_in`] with the note's `createdAt` and `modifiedAt` given, and its `aliases`
 /// (stored as [`names::normalize_aliases`] leaves them): a note made for a file that was
 /// already there carries the file's dates and names in its one write, as Electron's indexer
-/// gives them (`syncNoteToCache`).
+/// gives them (`syncNoteToCache`). Known aliases are written even when empty, as `[]`
+/// (chapter 13 §13.7.1.2); `None`, a file whose names were not read, leaves the key out.
 pub(crate) fn create_dated_in(
     tx: &Connection,
     note: &NewNote<'_>,
-    aliases: &[String],
+    aliases: Option<&[String]>,
     device_id: &str,
     now_ms: i64,
     (created_ms, modified_ms): (i64, i64),
@@ -274,8 +277,8 @@ pub(crate) fn create_dated_in(
     if !note.tags.is_empty() {
         payload.insert("tags".to_owned(), json!(note.tags));
     }
-    let aliases = names::normalize_aliases(note.title, aliases);
-    if !aliases.is_empty() {
+    if let Some(aliases) = aliases {
+        let aliases = names::normalize_aliases(note.title, aliases);
         payload.insert("aliases".to_owned(), json!(aliases));
     }
     if let Some(properties) = note.properties.filter(|values| !values.is_empty()) {

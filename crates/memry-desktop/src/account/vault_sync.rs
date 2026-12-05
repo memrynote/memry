@@ -34,6 +34,7 @@ use crate::sync::disk::DiskObserver;
 use crate::sync::events::OnSyncEvent;
 use crate::sync::first_sync_running::FirstSyncRunning;
 use crate::sync::gate::{self, GateDecision, SyncNotStartedReason, SyncStartGate};
+use crate::sync::note_body_flush::NoteBodyFlush;
 use crate::sync::signals::AuthSignals;
 use crate::sync::status::SyncStatus;
 use crate::sync::supervisor::{SupervisorParts, SyncSupervisor};
@@ -244,6 +245,7 @@ impl SyncWiring {
         (self.on_gate)(&gate);
         let account = Arc::clone(&self.account);
         let attachments = self.attachments(open);
+        let body_flush = NoteBodyFlush::new(self.runtime.clone());
         let backend = VaultSyncBackend::new(
             Arc::clone(&open.vault),
             account.shared_session(),
@@ -255,6 +257,7 @@ impl SyncWiring {
         )
         .with_vault_root(open.path.clone())
         .with_first_sync(open.first_sync.clone())
+        .with_body_flush(Arc::clone(&body_flush))
         .with_attachments(attachments)
         .with_vault_recovery({
             let account = Arc::clone(&self.account);
@@ -290,7 +293,8 @@ impl SyncWiring {
                 on_status: Arc::clone(&self.on_status),
                 on_event: Arc::clone(&self.on_event),
             },
-        );
+        )
+        .with_body_flush(body_flush);
         self.runtime
             .spawn(Arc::clone(self).bind(HeldOpen::new(open), Arc::downgrade(&gate)));
         supervisor
@@ -330,6 +334,7 @@ impl SyncWiring {
         match &self.tier {
             Some(tier) => {
                 sync.watch_notes(tier.subscribe());
+                sync.watch_file_notes(tier.subscribe());
                 let (tier, vault) = (Arc::clone(tier), Arc::clone(&open.vault));
                 sync.with_file_note_rows(Arc::new(move |note_id| {
                     tier.place_file_note(&vault, note_id);

@@ -2,7 +2,8 @@
 //! `getCrdtDocMarkdown` and `getCrdtMarkdownSourceState` (`apps/desktop/src/main/test-hooks.ts:552`,
 //! `:576`). The state comes from [`EditorHost::open_state`]; it is applied to a copy, so the read
 //! never touches the live document. And how many body updates still wait to be pushed
-//! (`getCrdtPendingCount`, `test-hooks.ts:327`).
+//! (`getCrdtPendingCount`, `test-hooks.ts:327`), and the body pulls the vault still owes
+//! (`getCrdtBodyDebtsForTests`, `sync/sync-test-hooks.ts:177`).
 
 use std::sync::Arc;
 
@@ -13,7 +14,7 @@ use memry_core::markdown::convert::canonical::BODY_FRAGMENT;
 use memry_core::markdown::convert::restore::SerializeOptions;
 use memry_core::markdown::convert::roots::read_markdown_source_record;
 use memry_core::seams::secure_store::SecureStore;
-use memry_core::sync::outbox;
+use memry_core::sync::{body_debt, outbox};
 
 use crate::editor::EditorHost;
 use crate::vault::consumer::converter_for;
@@ -100,9 +101,50 @@ pub fn pending_count(vault: &Vault) -> Result<usize, StorageError> {
     })
 }
 
+/// One owed body pull, the `e2e_crdt_body_debts` wire shape. Electron's row
+/// (`sync/sync-test-hooks.ts:41`) also carries `reason`, `generation` and `lastFailedAt`; core
+/// keeps none of them, only the failure count and the passes still to wait
+/// ([`body_debt::Debt`]).
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BodyDebt {
+    pub note_id: String,
+    pub failures: u32,
+    pub wait_passes: u32,
+}
+
+/// Every body pull the vault owes, in note id order, read without writing
+/// ([`body_debt::debts`]).
+pub fn body_debts(vault: &Vault) -> Result<Vec<BodyDebt>, StorageError> {
+    let debts = vault.db_handle().read_blocking(body_debt::debts)?;
+    Ok(debts
+        .into_iter()
+        .map(|debt| BodyDebt {
+            note_id: debt.doc_id,
+            failures: debt.failures,
+            wait_passes: debt.wait_passes,
+        })
+        .collect())
+}
+
 #[cfg(test)]
 mod tests {
-    use super::MarkdownSource;
+    use super::{BodyDebt, MarkdownSource};
+
+    /// `e2e_crdt_body_debts` answers with this type: `noteId` and `failures` as Electron's
+    /// `CrdtBodyDebtForTests` names them (`sync/sync-test-hooks.ts:41`).
+    #[test]
+    fn a_body_debt_serializes_to_the_hook_shape() {
+        let debt = BodyDebt {
+            note_id: "note-a".to_owned(),
+            failures: 2,
+            wait_passes: 1,
+        };
+        assert_eq!(
+            serde_json::to_value(&debt).expect("serializes"),
+            serde_json::json!({ "noteId": "note-a", "failures": 2, "waitPasses": 1 })
+        );
+    }
 
     /// `e2e_get_crdt_markdown_source` answers with this type: the wire shape is
     /// `getCrdtMarkdownSourceState`'s `{ source, current }` (`test-hooks.ts:580`), `current`
