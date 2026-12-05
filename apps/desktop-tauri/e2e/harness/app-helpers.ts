@@ -5,10 +5,13 @@
  * `e2e_app_info`.
  */
 
+import { HarnessError } from './errors'
+import { createNote as createNoteCommand } from './notes'
 import { expect } from './pw-compat/expect'
 import type { Page } from './pw-compat/page'
 import { type TauriApp, appInfo } from './tauri-lifecycle'
-import { invoke } from './vault-commands'
+import { invoke, vaultStatus } from './vault-commands'
+import { pollUntil } from './wait'
 
 /**
  * Selectors for common UI elements
@@ -131,21 +134,18 @@ export async function waitForAppReady(page: Page, timeout = 30000): Promise<void
  * The vault opens asynchronously in the main process (autoOpenLastVault →
  * openVault → indexVault) and the renderer only leaves the VaultOnboarding
  * screen once vault status flips to isOpen: true. That can take tens of seconds
- * under CPU load. Poll the authoritative main-process status via IPC rather than
+ * under CPU load. Poll the authoritative `vault_get_status` command rather than
  * guessing from DOM selectors — the old sidebar probe swallowed its own timeout
  * and returned while the app was still on the onboarding screen, so tests
  * proceeded against a closed vault and then failed downstream (e.g. a note-open
  * event dispatched into a renderer with no listener mounted yet).
  */
 export async function waitForVaultReady(page: Page, timeout = 45000): Promise<void> {
-  await page.waitForFunction(
-    async () => {
-      const status = await window.api.vault.getStatus()
-      return status?.isOpen === true
-    },
-    undefined,
-    { timeout, polling: 250 }
-  )
+  const open = await pollUntil(async () => (await vaultStatus(page)).isOpen, {
+    timeoutMs: timeout,
+    intervalMs: 250
+  })
+  if (!open) throw new HarnessError(`vault not open within ${timeout} ms`)
 
   // Vault status can flip before React mounts the app shell. Wait for the
   // persistent tour anchor so dismissal cannot race `useFirstRunTour`'s effect.
@@ -167,7 +167,7 @@ export async function waitForVaultReady(page: Page, timeout = 45000): Promise<vo
  * symlink resolution (macOS `/var` → `/private/var`).
  */
 export async function tabSessionStorageKey(page: Page): Promise<string> {
-  const vaultPath = await page.evaluate(async () => (await window.api.vault.getStatus())?.path)
+  const vaultPath = (await vaultStatus(page)).path
   if (!vaultPath) throw new Error('vault not open: cannot compute the tab-state storage key')
   return `memry_tab_state:${vaultPath}`
 }
@@ -355,7 +355,7 @@ export async function createNote(page: Page, title: string, content?: string): P
 }
 
 /**
- * Seed a note deterministically via the notes API, bypassing the Cmd/Ctrl+N UI.
+ * Seed a note deterministically via `notes_create`, bypassing the Cmd/Ctrl+N UI.
  *
  * The keyboard-driven `createNote` opens the note tab but does not reliably focus
  * the title textarea on the slower Windows runner, so the note stays "Untitled"
@@ -364,14 +364,11 @@ export async function createNote(page: Page, title: string, content?: string): P
  * the created note id.
  */
 export async function seedNote(page: Page, title: string, content = 'Body'): Promise<string> {
-  const result = await page.evaluate(
-    async ({ t, c }) => window.api.notes.create({ title: t, content: c }),
-    { t: title, c: content }
-  )
-  if (!result?.note?.id) {
-    throw new Error(`seedNote: notes.create did not return an id for "${title}"`)
+  const note = await createNoteCommand(page, { title, content })
+  if (!note?.id) {
+    throw new Error(`seedNote: notes_create did not return an id for "${title}"`)
   }
-  return result.note.id
+  return note.id
 }
 
 /**
