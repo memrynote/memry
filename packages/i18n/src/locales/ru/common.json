@@ -784,7 +784,8 @@
       "searchIcons": "Поиск значков…",
       "all": "Все",
       "clearIcon": "Убрать значок",
-      "noIconsFoundFor": "Нет значков по запросу \""
+      "noIconsFoundFor": "Нет значков по запросу \"",
+      "selectNamedIcon": "Выбрать значок {icon}"
     },
     "componentsKeyboardShortcutsModal": {
       "keyboardShortcuts": "Сочетания клавиш",
@@ -835,7 +836,8 @@
       "unknownTabType": "Неизвестный тип вкладки: "
     },
     "componentsTabsAccessibleTab": {
-      "unsavedChanges": "несохранённые изменения"
+      "unsavedChanges": "несохранённые изменения",
+      "closeTab": "Закрыть вкладку {title}"
     },
     "componentsTabsNewTabMenu": {
       "newTab": "Новая вкладка",

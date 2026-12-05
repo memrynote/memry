@@ -2442,7 +2442,8 @@
         "entitlement": "Die Schlüssel dieses Geräts sind wiederhergestellt, aber die Synchronisierung benötigt einen aktiven Sync-Tarif.",
         "unavailable": "Die Schlüssel dieses Geräts sind wiederhergestellt, aber die Synchronisierung konnte nicht starten. Sie versucht es erneut; starte Memry neu, falls nicht.",
         "unavailable-restart": "Die Schlüssel dieses Geräts sind wiederhergestellt, aber die Synchronisierung konnte nicht starten. Starte Memry neu; falls die Synchronisierung dann immer noch nicht startet, melde dich ab und wieder an."
-      }
+      },
+      "statusLabel": "Sync-Status: {status}"
     },
     "pagesSettingsAiInlineSection": {
       "httpLocalhost11434V1": "http://localhost:11434/v1"

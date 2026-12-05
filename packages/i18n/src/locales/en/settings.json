@@ -2442,7 +2442,8 @@
         "entitlement": "This device's keys are restored, but sync needs an active Sync plan.",
         "unavailable": "This device's keys are restored, but sync couldn't start. It will retry; restart Memry if it doesn't.",
         "unavailable-restart": "This device's keys are restored, but sync couldn't start. Restart Memry; if sync still doesn't start, sign out and sign in again."
-      }
+      },
+      "statusLabel": "Sync status: {status}"
     },
     "pagesSettingsAiInlineSection": {
       "httpLocalhost11434V1": "http://localhost:11434/v1"

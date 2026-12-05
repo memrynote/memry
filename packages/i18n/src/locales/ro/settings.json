@@ -2442,7 +2442,8 @@
         "entitlement": "Cheile acestui dispozitiv au fost restaurate, dar sincronizarea necesită un plan Sync activ.",
         "unavailable": "Cheile acestui dispozitiv au fost restaurate, dar sincronizarea nu a putut porni. Va reîncerca; repornește Memry dacă nu reușește.",
         "unavailable-restart": "Cheile acestui dispozitiv au fost restaurate, dar sincronizarea nu a putut porni. Repornește Memry; dacă sincronizarea tot nu pornește, deconectează-te și conectează-te din nou."
-      }
+      },
+      "statusLabel": "Stare sincronizare: {status}"
     },
     "pagesSettingsAiInlineSection": {
       "httpLocalhost11434V1": "http://localhost:11434/v1"

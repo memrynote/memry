@@ -740,11 +740,18 @@
       "exampleBuyMilkTomorrowHighPersonal": "Exempel: ”Köp mjölk !tomorrow !!high #personal”"
     },
     "componentsTasksQuickAddQuickOptionsBar": {
-      "quickOptions": "Snabbval:"
+      "quickOptions": "Snabbval:",
+      "insertOption": "Infoga {option}: {description}",
+      "dueToday": "Förfaller i dag",
+      "dueTomorrow": "Förfaller i morgon",
+      "highPriority": "Hög prioritet",
+      "lowPriority": "Låg prioritet",
+      "setProject": "Ange projekt"
     },
     "componentsTasksRepeatIndicator": {
       "of": "av ",
-      "completed": "klara"
+      "completed": "klara",
+      "ariaLabel": "Återkommande: {rule}"
     },
     "componentsTasksRepeatPicker": {
       "selectRepeatFrequency": "Välj upprepningsfrekvens",
@@ -835,6 +842,14 @@
       "noUpcomingTasks": "Inga kommande uppgifter",
       "tasksDueInTheNext7DaysWillAppearHerePlanYourWeekByAdding": "Uppgifter som förfaller inom de kommande 7 dagarna visas här. Planera din vecka genom att lägga till några uppgifter.",
       "addTask2": "Lägg till uppgift"
+    },
+    "componentsTasksTaskRow": {
+      "ariaLabel": "Uppgift: {title}",
+      "ariaLabelCompleted": "Uppgift: {title}, slutförd",
+      "selectTask": "Välj {title}"
+    },
+    "componentsTasksSectionDivider": {
+      "addTaskTo": "Lägg till uppgift i {section}"
     }
   },
   "phaseI": {

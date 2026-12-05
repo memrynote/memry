@@ -335,7 +335,7 @@ describe('more leaf renderer surfaces', () => {
     expect(onAddTask).toHaveBeenCalledTimes(3)
 
     render(<QuickOptionsBar onInsert={onInsert} />)
-    const today = screen.getByRole('button', { name: /!today/ })
+    const today = screen.getByText('!today', { selector: 'button' })
     fireEvent.click(today)
     fireEvent.keyDown(today, { key: 'Enter' })
     fireEvent.keyDown(today, { key: ' ' })

@@ -740,11 +740,18 @@
       "exampleBuyMilkTomorrowHighPersonal": "Eksempel: »Køb mælk !tomorrow !!high #personligt«"
     },
     "componentsTasksQuickAddQuickOptionsBar": {
-      "quickOptions": "Hurtige muligheder:"
+      "quickOptions": "Hurtige muligheder:",
+      "insertOption": "Indsæt {option}: {description}",
+      "dueToday": "Forfalder i dag",
+      "dueTomorrow": "Forfalder i morgen",
+      "highPriority": "Høj prioritet",
+      "lowPriority": "Lav prioritet",
+      "setProject": "Angiv projekt"
     },
     "componentsTasksRepeatIndicator": {
       "of": "af ",
-      "completed": "fuldført"
+      "completed": "fuldført",
+      "ariaLabel": "Tilbagevendende: {rule}"
     },
     "componentsTasksRepeatPicker": {
       "selectRepeatFrequency": "Vælg gentagelsesfrekvens",
@@ -835,6 +842,14 @@
       "noUpcomingTasks": "Ingen kommende opgaver",
       "tasksDueInTheNext7DaysWillAppearHerePlanYourWeekByAdding": "Opgaver, der forfalder inden for de næste 7 dage, vises her. Planlæg din uge ved at tilføje nogle opgaver.",
       "addTask2": "Tilføj opgave"
+    },
+    "componentsTasksTaskRow": {
+      "ariaLabel": "Opgave: {title}",
+      "ariaLabelCompleted": "Opgave: {title}, fuldført",
+      "selectTask": "Vælg {title}"
+    },
+    "componentsTasksSectionDivider": {
+      "addTaskTo": "Tilføj opgave til {section}"
     }
   },
   "phaseI": {

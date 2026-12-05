@@ -740,11 +740,18 @@
       "exampleBuyMilkTomorrowHighPersonal": "Példa: „Tej vásárlása !tomorrow !!high #personal”"
     },
     "componentsTasksQuickAddQuickOptionsBar": {
-      "quickOptions": "Gyors lehetőségek:"
+      "quickOptions": "Gyors lehetőségek:",
+      "insertOption": "{option} beszúrása: {description}",
+      "dueToday": "Ma esedékes",
+      "dueTomorrow": "Holnap esedékes",
+      "highPriority": "Magas prioritás",
+      "lowPriority": "Alacsony prioritás",
+      "setProject": "Projekt beállítása"
     },
     "componentsTasksRepeatIndicator": {
       "of": "/ ",
-      "completed": "elkészült"
+      "completed": "elkészült",
+      "ariaLabel": "Ismétlődő: {rule}"
     },
     "componentsTasksRepeatPicker": {
       "selectRepeatFrequency": "Ismétlés gyakoriságának kiválasztása",
@@ -835,6 +842,14 @@
       "noUpcomingTasks": "Nincsenek közelgő feladatok",
       "tasksDueInTheNext7DaysWillAppearHerePlanYourWeekByAdding": "Itt jelennek meg a következő 7 napban esedékes feladatok. Tervezze meg hetét néhány feladat hozzáadásával.",
       "addTask2": "Feladat hozzáadása"
+    },
+    "componentsTasksTaskRow": {
+      "ariaLabel": "Feladat: {title}",
+      "ariaLabelCompleted": "Feladat: {title}, kész",
+      "selectTask": "{title} kijelölése"
+    },
+    "componentsTasksSectionDivider": {
+      "addTaskTo": "Feladat hozzáadása ide: {section}"
     }
   },
   "phaseI": {
