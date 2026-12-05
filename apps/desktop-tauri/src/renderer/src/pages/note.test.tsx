@@ -17,6 +17,7 @@ import type React from 'react'
 import type * as ReactQueryModule from '@tanstack/react-query'
 import type * as UseTagSchemasModule from '@/features/tag-fields/use-tag-schemas'
 import type * as VaultLocksStoreModule from '@/lib/vault-locks-store'
+import type * as SyncServiceModule from '@/services/sync-service'
 import type * as BacklinksModule from '@/components/note/backlinks'
 import type * as UseNotesQueryModule from '@/hooks/use-notes-query'
 import type * as NotesServiceModule from '@/services/notes-service'
@@ -331,6 +332,12 @@ vi.mock('@/services/notes-service', async (importOriginal) => {
     }
   }
 })
+
+vi.mock('@/services/sync-service', async (importOriginal) => ({
+  ...(await importOriginal<typeof SyncServiceModule>()),
+  syncService: { downloadNoteFiles: () => Promise.resolve({ success: true }) },
+  onSyncStatusChanged: () => () => undefined
+}))
 
 vi.mock('@/lib/wikilink-resolver', () => ({
   resolveWikiLink: mocks.resolveWikiLink
