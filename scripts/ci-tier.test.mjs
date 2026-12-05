@@ -943,7 +943,8 @@ function tauriMatrix(out, queue = false) {
 
 const tauriBuilds = (out, queue = false) =>
   JSON.parse(tauriMatrix(out, queue)).include.map(
-    (b) => `${b.platform} ${b.variant}${b.multi ? ' multi' : b.shard ? ` ${b.shard}` : ''}`
+    (b) =>
+      `${b.platform} ${b.variant}${b.multi ? ` multi ${b.multi}` : b.shard ? ` ${b.shard}` : ''}`
   )
 
 // Desktop Tauri CI's build, e2e_build and e2e matrices (tauri-split.jq).
@@ -995,11 +996,11 @@ const armRust = [
   'windows-11-arm tests 6/6',
   'windows-11-arm models'
 ]
-// linux-x64 and windows-x64 run their e2e specs in eight LPT-balanced shards, macos-arm64 in four, windows-arm64 in two,
-// each platform plus a parallel multi leg.
-const e2eShards = (platform, shards = 8) => [
+// linux-x64 and windows-x64 run their e2e specs in eight LPT-balanced shards, macos-arm64 in four, windows-arm64 in three,
+// each platform plus parallel multi legs: two, and one on windows-arm64.
+const e2eShards = (platform, shards = 8, multis = 2) => [
   ...Array.from({ length: shards }, (_, i) => `${platform} e2e ${i + 1}`),
-  `${platform} e2e multi`
+  ...Array.from({ length: multis }, (_, i) => `${platform} e2e multi ${i + 1}`)
 ]
 const macE2e = e2eShards('macos-arm64', 4)
 const linuxTauri = ['linux-x64 debug', ...e2eShards('linux-x64')]
@@ -1126,7 +1127,7 @@ describe('ci matrices', () => {
     'windows-x64 debug',
     ...e2eShards('windows-x64'),
     'windows-arm64 debug',
-    ...e2eShards('windows-arm64', 2),
+    ...e2eShards('windows-arm64', 3, 1),
     ...linuxTauri,
     'linux-arm64 debug',
     'linux-arm64 e2e'
@@ -1520,7 +1521,7 @@ describe('ci tier after a merge into feat/tauri-v2', () => {
       'macos-arm64 debug',
       ...macE2e,
       'windows-arm64 debug',
-      ...e2eShards('windows-arm64', 2)
+      ...e2eShards('windows-arm64', 3, 1)
     ])
     const again = scheduled(true)
     assert.equal(again.post_merge, 'covered')
@@ -2023,12 +2024,19 @@ describe('tauri e2e split', () => {
         assert.equal(b.shard, undefined)
         const platformLegs = e2eRuns.filter((e) => e.platform === b.platform)
         const shards = platformLegs.filter((e) => e.shard !== undefined)
-        const multis = platformLegs.filter((e) => e.multi === true)
+        const multis = platformLegs.filter((e) => e.multi !== undefined)
         assert.deepEqual(
           shards.map((e) => e.shard),
           Array.from({ length: b.shards }, (_, i) => i + 1)
         )
-        assert.equal(multis.length, 1)
+        assert.ok(multis.length >= 1)
+        assert.deepEqual(
+          multis.map((e) => e.multi),
+          Array.from({ length: multis.length }, (_, i) => i + 1)
+        )
+        assert.ok(multis.every((e) => e.multis === multis.length))
+        assert.ok(shards.every((e) => e.multis === undefined))
+        assert.equal(b.multis, undefined)
         assert.ok(platformLegs.every((e) => e.shards === b.shards && e.variant === 'e2e'))
       }
     })
@@ -2047,7 +2055,8 @@ describe('tauri e2e split', () => {
       os: 'ubuntu-22.04',
       variant: 'e2e',
       shards: 1,
-      multi: true
+      multis: 1,
+      multi: 1
     }
     const split = tauriSplit(
       JSON.stringify({
@@ -2078,7 +2087,7 @@ describe('tauri e2e split', () => {
     assert.deepEqual(split.e2e_build_macos.include, [{ ...mac, variant: 'e2e', shards: 4 }])
     assert.deepEqual(split.e2e_macos.include, [
       ...[1, 2, 3, 4].map((shard) => ({ ...mac, variant: 'e2e', shards: 4, shard })),
-      { ...mac, variant: 'e2e', shards: 4, multi: true }
+      ...[1, 2].map((multi) => ({ ...mac, variant: 'e2e', shards: 4, multis: 2, multi }))
     ])
     assert.equal(split.e2e_macos_any, true)
     assert.deepEqual(
@@ -2087,7 +2096,7 @@ describe('tauri e2e split', () => {
     )
   })
 
-  it('builds the windows-arm64 e2e app once in e2e_build_windows_arm64 and runs its 2 shards in e2e_windows_arm64', () => {
+  it('builds the windows-arm64 e2e app once in e2e_build_windows_arm64 and runs its 3 shards in e2e_windows_arm64', () => {
     const out = tier({ labels: 'full-ci', files: [shell], patches: {} })
     const split = tauriSplit(tauriMatrix(out))
     const arm = {
@@ -2095,10 +2104,10 @@ describe('tauri e2e split', () => {
       os: 'windows-11-arm',
       triple: 'aarch64-pc-windows-msvc'
     }
-    assert.deepEqual(split.e2e_build_windows_arm64.include, [{ ...arm, variant: 'e2e', shards: 2 }])
+    assert.deepEqual(split.e2e_build_windows_arm64.include, [{ ...arm, variant: 'e2e', shards: 3 }])
     assert.deepEqual(split.e2e_windows_arm64.include, [
-      ...[1, 2].map((shard) => ({ ...arm, variant: 'e2e', shards: 2, shard })),
-      { ...arm, variant: 'e2e', shards: 2, multi: true }
+      ...[1, 2, 3].map((shard) => ({ ...arm, variant: 'e2e', shards: 3, shard })),
+      { ...arm, variant: 'e2e', shards: 3, multis: 1, multi: 1 }
     ])
     assert.equal(split.e2e_windows_arm64_any, true)
     assert.deepEqual(
