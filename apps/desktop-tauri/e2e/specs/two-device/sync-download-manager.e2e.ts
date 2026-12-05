@@ -45,6 +45,8 @@ const CHUNK_BYTES = 8 * 1024 * 1024
 const FILE_BYTES = CHUNK_BYTES * 2 + 512 * 1024 // three chunks: 8 MiB, 8 MiB, 512 KiB
 const EXPECTED_CHUNKS = 3
 const FILE_NAME = 'large-fixture.txt'
+/** The renderer's `UPLOAD_CHUNK_BYTES` (`services/notes-service.ts`). */
+const UPLOAD_PART_BYTES = 8 * 1024 * 1024
 
 /** Sever before a single body byte: the request itself fails. */
 const SEVER_BEFORE_RESPONSE = 0
@@ -148,38 +150,55 @@ async function stageDevices(args: {
     patch: { attachmentAutoDownload: false }
   })
 
-  await signIn(app, page, syncBootstrap.deviceA)
   const note = await createNote(page, {
     title: `download-manager-${Date.now().toString(36)}`,
     content: 'holds one large attachment'
   })
-  // The bytes are built in the renderer: 16.5 MiB would cross WebDriver as a 22 MB string.
+  // The bytes are built in the renderer: 16.5 MiB would cross WebDriver as a 22 MB string. Over
+  // `MAX_UPLOAD_BODY` (16 MiB), so they go in parts, as the renderer's `uploadInParts` sends them.
   const saved = await page.evaluate(
-    ([noteId, size, name]: [string, number, string]) => {
+    async ([noteId, size, name, part]: [string, number, string, number]) => {
       const body = new Uint8Array(size)
       for (let i = 0; i < body.length; i++) body[i] = (i * 31 + (i >> 13)) & 0xff
-      return window.__TAURI__.core.invoke('notes_upload_attachment', body, {
-        headers: { 'x-memry-meta': JSON.stringify({ noteId, fileName: name, size }) }
-      }) as Promise<{ path: string; size: number }>
+      const call = window.__TAURI__.core.invoke
+      const id = (await call('notes_upload_attachment_begin', {
+        noteId,
+        fileName: name,
+        size
+      })) as string
+      for (let offset = 0; offset < size; offset += part) {
+        const done = (await call(
+          'notes_upload_attachment_chunk',
+          body.subarray(offset, offset + part),
+          { headers: { 'x-memry-meta': JSON.stringify({ id, offset }) } }
+        )) as { path: string; size: number } | null
+        if (done) return done
+      }
+      throw new Error('the last part answered no saved file')
     },
-    [note.id, FILE_BYTES, FILE_NAME] as [string, number, string]
+    [note.id, FILE_BYTES, FILE_NAME, UPLOAD_PART_BYTES] as [string, number, string, number]
   )
   expect(saved.size).toBe(FILE_BYTES)
   await invoke(page, 'notes_update', {
     input: { id: note.id, content: `![large](${saved.path})\n` }
   })
 
-  // A's outbox uploads the file; the chunk count is a floor, as Electron's was.
+  // Uploads run from the attachment re-drive, which a sync start runs (`runners.rs`), so A signs
+  // in with the file already in place. Electron called `syncAttachments.upload` here instead.
+  await signIn(app, page, syncBootstrap.deviceA)
+  // The chunk count is a floor, as Electron's was.
   await expect
     .poll(
       async () => {
         await syncNow(page)
-        const refs = await attachmentReferences(app, note.id)
-        return refs.length > 0 && (await serverChunks(syncBootstrap)) >= EXPECTED_CHUNKS
+        return {
+          referenced: (await attachmentReferences(app, note.id)).length > 0,
+          chunks: (await serverChunks(syncBootstrap)) >= EXPECTED_CHUNKS
+        }
       },
       { timeout: 180_000, intervals: [2_000] }
     )
-    .toBe(true)
+    .toEqual({ referenced: true, chunks: true })
 
   await signIn(appB, pageB, syncBootstrap.deviceB)
   await expect
@@ -350,9 +369,11 @@ test.describe('Attachment download manager', () => {
 
     // STREAMS TO DISK.
     await waitForPrefix(pageB, staged.dir)
-    expect(syncProxy.faultHits(), 'the fault never fired: nothing was interrupted').toBeGreaterThan(
-      0
-    )
+    // The first chunk can land before the next GET goes out, so the cut is waited for.
+    expect(
+      await pollUntil(() => syncProxy.faultHits() > 0, { timeoutMs: 60_000, intervalMs: 100 }),
+      'the fault never fired: nothing was interrupted'
+    ).toBe(true)
     expect(chunkGets(syncProxy, staged.deviceB, from).get(firstChunk())).toBe(1)
 
     // SURVIVES AN ABANDONED TRANSFER: more severed GETs than one call may send means the first
