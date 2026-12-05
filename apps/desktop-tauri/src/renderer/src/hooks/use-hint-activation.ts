@@ -67,7 +67,12 @@ export const useHintActivation = (): void => {
         isInputFocused() &&
         focused?.getAttribute('aria-expanded') !== 'true'
       ) {
-        focused?.blur()
+        // Blur once the field's own Escape handler has run. Blurring here, in the capture phase,
+        // ran the field's blur handler first, so a field where Escape reverts and blur commits
+        // (inbox and canvas renames, the inbox title) saved the edit Escape was meant to drop.
+        setTimeout(() => {
+          if (document.activeElement === focused) focused.blur()
+        }, 0)
       }
     }
 

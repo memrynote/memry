@@ -12,6 +12,7 @@ import { navigateTo } from '../../harness/app-helpers'
 import { appReady } from '../../harness/app-ready'
 import { typeInEditor } from '../../harness/editor'
 import { PNG_BYTES } from '../../harness/attachments'
+import type { Locator } from '../../harness/pw-compat/locator'
 import type { Page } from '../../harness/pw-compat/page'
 import { test, expect } from '../../harness/test'
 import { restart, type TauriApp } from '../../harness/tauri-lifecycle'
@@ -104,6 +105,24 @@ async function archiveFromRow(page: Page, item: InboxItem): Promise<void> {
   await expect(row(page, item.id)).toHaveCount(0)
   await expect.poll(() => archivedIds(page)).toContain(item.id)
   expect(await liveIds(page)).not.toContain(item.id)
+}
+
+/**
+ * Puts the caret at the end of the editor text `text` inside `editor`. The WebDriver plugin's click
+ * and End are synthetic events, so neither moves the caret, which stays at the start. ProseMirror
+ * takes the DOM selection set here through `selectionchange`.
+ */
+async function caretAtEndOf(editor: Locator, text: string): Promise<void> {
+  await editor.evaluate((section: HTMLElement, blockText: string) => {
+    const walker = document.createTreeWalker(section, NodeFilter.SHOW_TEXT)
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (node.textContent !== blockText) continue
+      node.parentElement?.closest<HTMLElement>('[contenteditable="true"]')?.focus()
+      window.getSelection()?.collapse(node, blockText.length)
+      return
+    }
+    throw new Error(`no editor text reads "${blockText}"`)
+  }, text)
 }
 
 /** Opens the row's context menu and starts the inline rename. */
@@ -241,7 +260,8 @@ test('the detail title field retitles an image item, across a restart', async ({
 
   await restartInto(app, page, 'Inbox')
   expect((await getItem(page, item.id))?.title).toBe('Hardware store receipt')
-  await row(page, item.id).click()
+  // The detail panel open before the restart comes back open (the tab's view state); a click on
+  // its row now would close it.
   await expect(
     page.locator('aside[aria-label="Item details"] input[placeholder="Name this item..."]')
   ).toHaveValue('Hardware store receipt')
@@ -260,7 +280,7 @@ test("a text capture's editor saves its content, and its first line becomes the 
     'aside[aria-label="Item details"] section[aria-label="Content editor"]'
   )
   await editor.getByText('Platypus notes').click()
-  await page.keyboard.press('End')
+  await caretAtEndOf(editor, 'Platypus notes')
   await typeInEditor(page, ' revised')
   await page.keyboard.press('Enter')
   await typeInEditor(page, 'Spotted near the creek')
@@ -278,7 +298,7 @@ test("a text capture's editor saves its content, and its first line becomes the 
   const reread = await getItem(page, item.id)
   expect(reread?.title).toBe('Platypus notes revised')
   expect(reread?.content).toContain('Spotted near the creek')
-  await row(page, item.id).click()
+  // The detail panel open before the restart comes back open with it.
   await expect(
     page.locator('aside[aria-label="Item details"] section[aria-label="Content editor"]')
   ).toContainText('Spotted near the creek')

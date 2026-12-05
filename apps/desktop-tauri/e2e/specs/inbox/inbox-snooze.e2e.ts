@@ -62,11 +62,16 @@ test('a row snoozed from its quick actions leaves the list and shows with snooze
   await expect(item).toHaveCount(0)
   await expect.poll(async () => (await snoozed(page)).map((entry) => entry.id)).toEqual([id])
 
+  // "Show snoozed items" swaps the list for the reminders panel, as in Electron
+  // (`pages/inbox/inbox-list-view.tsx:961`): its Upcoming section has one row per snoozed capture.
+  const upcomingEntry = page.getByRole('button', { name: /^Snooze me from the row/ })
   await page.locator('button[title="Show snoozed items (1)"]').click()
-  await expect(item).toBeVisible()
-  await expect(item.getByText(SNOOZE_PILL)).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Upcoming\s*1$/ })).toBeVisible()
+  await expect(upcomingEntry).toBeVisible()
+  await expect(item).toHaveCount(0)
 
   await page.locator('button[title="Hide snoozed items"]').click()
+  await expect(upcomingEntry).toHaveCount(0)
   await expect(item).toHaveCount(0)
 })
 

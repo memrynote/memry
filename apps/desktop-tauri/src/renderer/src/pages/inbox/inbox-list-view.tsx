@@ -124,6 +124,15 @@ export function InboxListView({
   // close when the selection empties; a stale flag would block every inbox key.
   if (!isInBulkMode && isBulkSnoozeOpen) setIsBulkSnoozeOpen(false)
 
+  // A pending id hides its row until the list stops returning it. Dropping it then lets the row
+  // show again when an Undo puts it back; kept, it hid the restored row until a remount.
+  const stalePendingIds = [...pendingArchiveIds].filter(
+    (id) => !backendItems.some((item) => item.id === id)
+  )
+  if (!isLoading && stalePendingIds.length > 0) {
+    setPendingArchiveIds((prev) => new Set([...prev].filter((id) => !stalePendingIds.includes(id))))
+  }
+
   // Filtered items
   const items = useMemo(() => {
     const visibleItems = showSnoozedItems

@@ -104,11 +104,11 @@ test.describe('inbox detail panel conversions', () => {
       .click()
     await expect(panel.getByRole('button', { name: /^Priority: High/ })).toBeVisible()
 
-    await panel.getByRole('button', { name: /^Due: / }).click()
+    await panel.getByRole('button', { name: /^Due .*\. Change due date$/ }).click()
     await popover(page)
       .getByRole('button', { name: /^Tomorrow/ })
       .click()
-    await expect(panel.getByRole('button', { name: /^Due: No date/ })).toHaveCount(0)
+    await expect(panel.getByRole('button', { name: /^Due No date\./ })).toHaveCount(0)
 
     await panel.getByRole('button', { name: 'Set reminder', exact: true }).click()
     await page

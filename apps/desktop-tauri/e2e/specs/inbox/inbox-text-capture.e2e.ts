@@ -66,6 +66,27 @@ async function openInbox(page: Page): Promise<Locator> {
   return input
 }
 
+/**
+ * Shift+Enter in the capture field. tauri-plugin-wdio-webdriver drops held modifiers on named
+ * keys (see `shiftTab` in `editor/editor-multi-block-indent.e2e.ts`), so `press('Shift+Enter')`
+ * reaches the page as a bare Enter, which submits. The keydown goes out with `shiftKey` set
+ * instead. A synthetic keydown has no default action, so once the capture bar's handler has let
+ * it through (no `preventDefault`, no submit) the line break the browser would type is inserted.
+ */
+async function shiftEnter(input: Locator): Promise<void> {
+  const passedThrough = await input.evaluate((field: HTMLTextAreaElement) => {
+    field.focus()
+    const init = { key: 'Enter', code: 'Enter', keyCode: 13, shiftKey: true }
+    const passed = field.dispatchEvent(
+      new KeyboardEvent('keydown', { ...init, bubbles: true, cancelable: true })
+    )
+    if (passed) document.execCommand('insertText', false, '\n')
+    field.dispatchEvent(new KeyboardEvent('keyup', { ...init, bubbles: true, cancelable: true }))
+    return passed
+  })
+  expect(passedThrough).toBe(true)
+}
+
 /** The list row of a `note` capture titled `title` (`inbox-list.tsx` `list.itemAria`). */
 const noteRow = (page: Page, title: string): Locator =>
   page.getByRole('listitem', { name: `Note: ${title}`, exact: true })
@@ -94,9 +115,9 @@ test('Shift+Enter keeps every line and the first line titles the capture', async
   const lines = [`First line ${suffix}`, 'Second line', 'Third line']
 
   await input.fill(lines[0])
-  await input.press('Shift+Enter')
+  await shiftEnter(input)
   await input.type(lines[1])
-  await input.press('Shift+Enter')
+  await shiftEnter(input)
   await input.type(lines[2])
   await expect(input).toHaveValue(lines.join('\n'))
   await input.press('Enter')
