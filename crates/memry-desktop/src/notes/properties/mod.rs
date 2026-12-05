@@ -82,6 +82,10 @@ pub struct SetPropertiesView {
     pub removed: Vec<String>,
 }
 
+/// What a property edit did to a note: the names its file held, the values it holds now, as
+/// stored, and whether it was written.
+type PropertiesEdited = (Vec<String>, Map<String, Value>, bool);
+
 /// What the field rename did to one note.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FieldInNote {
@@ -185,7 +189,7 @@ impl NotesService {
         base: Map<String, Value>,
     ) -> Result<SetPropertiesView, NotesError> {
         let edit = PropertyEdit::Set { properties, base };
-        let (before, after) = self.edit_properties(open, note_id, &edit)?;
+        let (before, after, _) = self.edit_properties(open, note_id, &edit)?;
         let removed = before
             .into_iter()
             .filter(|name| !after.contains_key(name))
@@ -208,7 +212,7 @@ impl NotesService {
             .filter(|(_, value)| value.is_null())
             .map(|(name, _)| name.clone())
             .collect::<Vec<_>>();
-        let (_, after) = self.edit_properties(open, note_id, &PropertyEdit::Merge(values))?;
+        let (_, after, _) = self.edit_properties(open, note_id, &PropertyEdit::Merge(values))?;
         Ok(SetPropertiesView {
             removed: removed
                 .into_iter()
@@ -290,7 +294,7 @@ impl NotesService {
             to: to.to_owned(),
         };
         match self.edit_properties(open, note_id, &edit) {
-            Ok((held, after)) if held.iter().any(|n| n == from) && !after.contains_key(from) => {
+            Ok((held, after, _)) if held.iter().any(|n| n == from) && !after.contains_key(from) => {
                 Ok(FieldInNote::Renamed)
             }
             Ok(_) => Ok(FieldInNote::Unchanged),
@@ -299,14 +303,32 @@ impl NotesService {
         }
     }
 
+    /// An option renamed on one note or day ([`PropertyEdit::RenameOption`], #3517): `true` when
+    /// its file held `from` under `name` and was written. A note the seam keeps is an error,
+    /// [`NotesError::EditKept`] when trying again can pass.
+    pub fn rename_option_in_note(
+        &self,
+        open: &OpenVault,
+        note_id: &str,
+        (name, from, to): (&str, &str, &str),
+    ) -> Result<bool, NotesError> {
+        let edit = PropertyEdit::RenameOption {
+            name: name.to_owned(),
+            from: from.to_owned(),
+            to: to.to_owned(),
+        };
+        let (_, _, wrote) = self.edit_properties(open, note_id, &edit)?;
+        Ok(wrote)
+    }
+
     /// Runs `edit` on the note's file (see the module comment): the property names the file
-    /// held, and the values it holds now, as stored.
+    /// held, the values it holds now, as stored, and whether it was written.
     fn edit_properties(
         &self,
         open: &OpenVault,
         note_id: &str,
         edit: &PropertyEdit,
-    ) -> Result<(Vec<String>, Map<String, Value>), NotesError> {
+    ) -> Result<PropertiesEdited, NotesError> {
         self.edit_properties_decided(open, note_id, || Ok(edit.clone()))
     }
 
@@ -317,7 +339,7 @@ impl NotesService {
         open: &OpenVault,
         note_id: &str,
         decide: impl FnOnce() -> Result<PropertyEdit, NotesError>,
-    ) -> Result<(Vec<String>, Map<String, Value>), NotesError> {
+    ) -> Result<PropertiesEdited, NotesError> {
         let types = self.definition_types(open);
         let writer = self.tier.device().notes_writer(&open.vault)?;
         let seam = AppEdit::new(&self.tier, open)?;
@@ -367,8 +389,8 @@ impl NotesService {
             let (held, after) = values.into_inner().unwrap_or_default();
             let names = held.keys().cloned().collect();
             match done {
-                Edited::Wrote { .. } => Ok((names, after)),
-                Edited::Unchanged { .. } => Ok((names, held)),
+                Edited::Wrote { .. } => Ok((names, after, true)),
+                Edited::Unchanged { .. } => Ok((names, held, false)),
                 Edited::Kept(kept) => {
                     tracing::info!(scope = SCOPE, note_id, ?kept, "a property edit was refused");
                     Err(NotesError::kept(note_id, kept))

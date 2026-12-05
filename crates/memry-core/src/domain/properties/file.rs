@@ -73,6 +73,33 @@ fn take_in(
     Ok(found)
 }
 
+/// [`taken`] of an item that has a baseline: `Ok(None)` when it has none, and nothing is written.
+/// Desktop's open-time project link repair takes a file again this way (#5348.3): with no
+/// baseline, [`fill_file`] would give the record a key a pull removed and the file still holds,
+/// and push it. A baseline that already holds `after` is not written again.
+pub fn retaken(
+    conn: &Connection,
+    id: &str,
+    after: Map<String, Value>,
+    device_id: &str,
+    now_ms: i64,
+) -> Result<Option<bool>, StorageError> {
+    let tx = nested_tx::begin(conn).map_err(failed)?;
+    let after = own(&tx, id, after)?;
+    let Some(before) = baseline(&tx, id)? else {
+        return Ok(None);
+    };
+    let (changed, removed) = file_changes(&before, &after);
+    let found = edit_file(&tx, id, device_id, now_ms, |next| {
+        mirrored(next, changed, &removed);
+    })?;
+    if found && before != after {
+        record(&tx, id, &after)?;
+    }
+    tx.commit().map_err(failed)?;
+    Ok(Some(found))
+}
+
 /// `values` without the keys that are not the item's property values: a day's
 /// [`RESERVED_DAY_KEYS`].
 pub(super) fn own(

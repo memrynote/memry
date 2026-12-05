@@ -44,4 +44,34 @@ describe('AgentConversationTab', () => {
     expect(screen.getByTestId('conversation-view')).toHaveAttribute('data-layout', 'workspace')
     expect(mockLoadConversation).not.toHaveBeenCalled()
   })
+
+  it('shows the load-failed text when the conversation cannot be loaded', async () => {
+    mockLoadConversation.mockReset()
+    mockLoadConversation.mockRejectedValue(new Error('conversation not found'))
+    // The provider hands out a new context value on every state change.
+    mockUseAgentOptional.mockImplementation(() => ({
+      state: { conversations: {}, messagesByConversation: {}, error: 'conversation not found' },
+      loadConversation: mockLoadConversation
+    }))
+
+    render(<AgentConversationTab conversationId="deleted-conversation" />)
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not load agent conversation')
+    expect(screen.queryByTestId('conversation-view')).not.toBeInTheDocument()
+    expect(mockLoadConversation).toHaveBeenCalledTimes(1)
+    expect(mockLoadConversation).toHaveBeenCalledWith('deleted-conversation', { activate: false })
+  })
+
+  it('shows the load-failed text when the load settles without the conversation', async () => {
+    mockLoadConversation.mockReset()
+    mockLoadConversation.mockResolvedValue(undefined)
+    mockUseAgentOptional.mockReturnValue({
+      state: { conversations: {}, messagesByConversation: {} },
+      loadConversation: mockLoadConversation
+    })
+
+    render(<AgentConversationTab conversationId="corrupt-conversation" />)
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not load agent conversation')
+  })
 })

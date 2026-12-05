@@ -1179,7 +1179,8 @@
       "tabs": {
         "focusPane": "I-focus ang ibang pane",
         "moveTabToPane": "Ilipat ang tab sa pane",
-        "maximizePane": "I-maximize ang kasalukuyang pane"
+        "maximizePane": "I-maximize ang kasalukuyang pane",
+        "resetPaneSizes": "I-reset ang laki ng mga pane"
       },
       "inbox": {
         "nextItem": "Susunod na item",

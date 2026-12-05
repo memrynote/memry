@@ -298,6 +298,10 @@ impl NoteEmbeddingProjector {
     /// `note.text-extracted` and the tier's note writes (:400-425, 436-456): embed the note,
     /// against the revision it has now, unless the index is building. A note that is not
     /// embeddable (a file whose text is gone) loses its vectors (`embedFileText`, :363-366).
+    /// A note whose vectors were built from the input just read and its title runs no
+    /// inference (`keepIfCurrent`, :232-242): sync applies, moves and text extractions republish
+    /// notes whose text did not change. The publish already bumped its revision, so an older
+    /// computation in flight stores nothing.
     fn note_changed(&self, work: &Work<'_>, note_id: &str) -> Result<(), String> {
         if (self.indexing)() || !self.may_embed(work) {
             return Ok(());
@@ -311,6 +315,14 @@ impl NoteEmbeddingProjector {
                 .map_err(text);
         };
         let read = self.content(work, &note)?;
+        if work
+            .open
+            .search
+            .note_embedding_current(&note, read.1.as_deref())
+            .map_err(text)?
+        {
+            return Ok(());
+        }
         self.update(work, &note, &read, revision).map(drop)
     }
 }

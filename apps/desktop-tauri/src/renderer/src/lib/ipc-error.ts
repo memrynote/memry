@@ -30,6 +30,7 @@ const COMMAND_CODE_KEYS = new Map<string, string>([
   ['note_too_large_to_sync', 'errors:note.tooLargeToSync'],
   ['property_exists', 'errors:property.alreadyExists'],
   ['property_not_found', 'errors:property.notFound'],
+  ['property_option_exists', 'errors:property.optionExists'],
   ['property_definitions_unreadable', 'errors:property.definitionsFileUnreadable'],
   ['property_definitions_write_failed', 'errors:property.definitionsFileWriteFailed'],
   ['template_name_taken', 'errors:template.nameTaken']

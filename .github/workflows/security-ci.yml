@@ -37,7 +37,8 @@ jobs:
     # The scan checkout takes under a minute; the headroom is for a slow GitHub fetch.
     timeout-minutes: 20
     env:
-      BASE_REF: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event_name == 'merge_group' && github.event.merge_group.base_sha || github.event.before }}
+      # A merge group's scan base is resolved in "Fetch scan base" (group-base.sh).
+      BASE_REF: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
     permissions:
       contents: read
       pull-requests: read
@@ -77,8 +78,8 @@ jobs:
           echo "scan=$scan" >> "$GITHUB_OUTPUT"
           echo "review=$review" >> "$GITHUB_OUTPUT"
 
-      # The scan diffs the checked-out commit against BASE_REF, so it needs two commits, not the
-      # history. `fetch-depth: 0` fetched every branch and tag, about 2 GB of tree plus the history
+      # The scan diffs the checked-out commit against its base (BASE_REF, or a merge group's merge
+      # base), so it needs the commits between the two, not the whole history. `fetch-depth: 0` fetched every branch and tag, about 2 GB of tree plus the history
       # of the marketing media, and took 2 to 10+ minutes; it exceeded the 10-minute timeout twice
       # on the merge queue. The sparse patterns leave out the media the scanner never reads
       # (`binaryPathPattern` in scripts/check-staged-secrets.mjs; keep the two lists in step). Git
@@ -104,9 +105,26 @@ jobs:
             !*.wav
             !*.webm
 
+      # A merge group scans its whole diff: from the merge base of its head with the base branch tip,
+      # not the event's base_sha, which is the previous group's head (#3517). No base fails the scan.
       - name: Fetch scan base
+        id: base
         if: steps.select.outputs.scan == 'true'
-        run: git fetch --no-tags --depth=1 --filter=blob:none origin "$BASE_REF"
+        env:
+          EVENT: ${{ github.event_name }}
+          MQ_BASE_REF: ${{ github.event.merge_group.base_ref }}
+          MQ_HEAD_SHA: ${{ github.event.merge_group.head_sha }}
+        run: |
+          if [ "$EVENT" = merge_group ]; then
+            if ! base=$(bash .github/actions/paths-changed/group-base.sh); then
+              echo "::error::could not find the merge group's merge base with $MQ_BASE_REF"
+              exit 1
+            fi
+            echo "ref=$base" >> "$GITHUB_OUTPUT"
+          else
+            git fetch --no-tags --depth=1 --filter=blob:none origin "$BASE_REF"
+            echo "ref=$BASE_REF" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Setup Node.js
         if: steps.select.outputs.scan == 'true'
@@ -120,7 +138,9 @@ jobs:
 
       - name: Scan changed files for secrets
         if: steps.select.outputs.scan == 'true'
-        run: node scripts/check-staged-secrets.mjs --changed "$BASE_REF"
+        env:
+          SCAN_BASE: ${{ steps.base.outputs.ref }}
+        run: node scripts/check-staged-secrets.mjs --changed "$SCAN_BASE"
 
       # Reads the pull request through the API, so it needs no checkout. It runs after a failed
       # scan too, so one run reports both.

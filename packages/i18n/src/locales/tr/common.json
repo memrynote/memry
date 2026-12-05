@@ -1179,7 +1179,8 @@
       "tabs": {
         "focusPane": "Başka bir bölmeye odaklan",
         "moveTabToPane": "Sekmeyi bölmeye taşı",
-        "maximizePane": "Geçerli bölmeyi büyüt"
+        "maximizePane": "Geçerli bölmeyi büyüt",
+        "resetPaneSizes": "Bölme boyutlarını sıfırla"
       },
       "inbox": {
         "nextItem": "Sonraki öğe",

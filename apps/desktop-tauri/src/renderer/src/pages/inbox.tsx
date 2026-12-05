@@ -62,6 +62,7 @@ interface InboxPageProps {
 
 export function InboxPage({ className }: InboxPageProps): React.JSX.Element {
   const { t } = useT('inbox')
+  const { t: tTasks } = useT('tasks')
   // Which sub-view, which type filter and whether snoozed items show all belong
   // to the tab: only the active tab is mounted, so plain local state is thrown
   // away every time the user switches tabs.
@@ -281,6 +282,7 @@ export function InboxPage({ className }: InboxPageProps): React.JSX.Element {
                     setArchivedSearchQuery('')
                     archivedSearchRef.current?.focus()
                   }}
+                  aria-label={tTasks('phaseF.componentsTasksFiltersSearchInput.clearSearch')}
                   className="shrink-0 p-0.5 text-muted-foreground/40 hover:text-muted-foreground transition-colors"
                 >
                   <X size={10} />

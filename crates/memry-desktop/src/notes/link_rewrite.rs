@@ -22,11 +22,19 @@
 //!   link, which no replay mends (the file holds the new one), until an edit of the file
 //!   outside the app takes the value from the file over a pulled one.
 //!
-//! The rename already happened, so nothing here fails it: a source that cannot be read, holds
-//! an outside edit not fed yet, or whose document is ahead of its file, keeps its links, and
-//! the log says why. So does a source the large-file class keeps out of its document (the
-//! index holds no links of it) or whose server body is not pulled. Repairing nine links of ten
-//! beats unwinding a rename. A crash between two sources leaves the rest stale, with no record
+//! **A source whose document is ahead of its file** (an open editor's typing the write-back has
+//! not written, [`Kept::BodyAhead`]) cannot take the file's rewrite without losing that typing.
+//! Its document takes the rewrite instead, as iOS's do
+//! ([`memry_core::domain::notes::link_rewrite::rewrite_in_document`]): only each link's target
+//! changes, in a chip or in text, so the typing stays, an editor holding the note keeps its blocks and shows the new
+//! link, and the write-back, scheduled here, writes the document to the file. Electron feeds the
+//! file's rewritten text into the document over the typing (`landSourceRewrite`). A link in
+//! such a source's frontmatter stays as it was: the document does not hold it.
+//!
+//! The rename already happened, so nothing here fails it: a source that cannot be read, or
+//! holds an outside edit not fed yet, keeps its links, and the log says why. So does a source
+//! the large-file class keeps out of its document (the index holds no links of it) or whose
+//! server body is not pulled. Repairing nine links of ten beats unwinding a rename. A crash between two sources leaves the rest stale, with no record
 //! to finish them (as in Electron; a replayed record is a follow-up).
 //!
 //! **The moved note's own refs** (`rewriteNoteRefsForMove`, `vault/notes-rename.ts:226`): a
@@ -258,8 +266,19 @@ impl NotesService {
                 );
             }
         };
+        let feed = match self.tier.device().external_feed(&open.vault) {
+            Ok(feed) => feed,
+            Err(error) => {
+                return tracing::warn!(
+                    scope = SCOPE,
+                    note_id,
+                    "the links to a renamed note were not repaired: {error}"
+                );
+            }
+        };
         for source in sources {
             let mut found = FileRewrite::default();
+            let mut in_document = None;
             let values: RefCell<Option<EditedValues>> = RefCell::new(None);
             let rewritten = self.order.run(&source, |turn| {
                 let text = |text: &str| {
@@ -278,14 +297,18 @@ impl NotesService {
                     Ok(false)
                 };
                 let held = Precondition::HeldOver(moved);
-                edit.run_then(
+                let edited = edit.run_then(
                     turn,
                     held,
                     ChangeSource::LinkRewrite,
                     text,
                     landed,
                     &mut || {},
-                )
+                )?;
+                if edited == Edited::Kept(Kept::BodyAhead) {
+                    in_document = Some(feed.rewrite_links(&source, note_id, (from, to)));
+                }
+                Ok::<_, NotesError>(edited)
             });
             if found.skipped > 0 || found.frontmatter_kept {
                 tracing::warn!(
@@ -298,8 +321,27 @@ impl NotesService {
                      link, or the frontmatter cannot be edited key by key"
                 );
             }
+            match &in_document {
+                Some(Ok(true)) => self.tier.schedule(&source),
+                Some(Ok(false)) => tracing::warn!(
+                    scope = SCOPE,
+                    note_id,
+                    source,
+                    "a document ahead of its file kept its links to a renamed note: it holds \
+                     none, or the new name would spell another link"
+                ),
+                Some(Err(error)) => tracing::warn!(
+                    scope = SCOPE,
+                    note_id,
+                    source,
+                    "a document ahead of its file kept its links to a renamed note: {error}"
+                ),
+                None => {}
+            }
             match rewritten {
                 Ok(Edited::Wrote { held: true, .. } | Edited::Unchanged { .. }) => {}
+                // The document took the rewrite, above.
+                Ok(Edited::Kept(Kept::BodyAhead)) => {}
                 Ok(outcome) => tracing::warn!(
                     scope = SCOPE,
                     note_id,

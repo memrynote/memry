@@ -260,7 +260,10 @@ export function SortableColumnHeader({
           {...listeners}
           onClick={(e) => e.stopPropagation()}
           onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
+            // This prop replaces the spread listener, so dnd-kit's keyboard activator runs first.
+            listeners?.onKeyDown?.(e)
+            // During a drag dnd-kit reads the drop key from a document listener, so it must bubble.
+            if (!isDragging && (e.key === 'Enter' || e.key === ' ')) {
               e.stopPropagation()
             }
           }}

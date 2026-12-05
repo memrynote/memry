@@ -6,6 +6,7 @@ mod approvals;
 mod gate;
 mod grants;
 mod host;
+mod preferences;
 mod service;
 mod trust;
 mod turns;
@@ -23,6 +24,9 @@ pub use gate::{
 };
 pub use grants::{TurnGrant, TurnGrants};
 pub use host::{AgentEvent, AgentEventError, AgentEvents, HostParts, TrackEvent, VaultGateHost};
+pub use preferences::{
+    AgentPreferences, AgentPreferencesUpdate, agent_preferences, set_agent_preferences,
+};
 pub use service::{AgentFactory, AgentService, ToolCall, VaultAgent, stop_chat_server};
 pub use trust::{edit_vault_trust_list, vault_trust_list};
 pub use turns::{KillBackend, TrackedBackend, Turn, TurnError};

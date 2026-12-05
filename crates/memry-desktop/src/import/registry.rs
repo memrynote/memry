@@ -18,8 +18,8 @@ impl Registry {
         Self::default()
     }
 
-    /// Every importer ported so far. Later stages register theirs here, with Electron's gates:
-    /// Apple Notes only on macOS, OneNote only when the build has a OneNote client id.
+    /// Every importer ported so far, with Electron's gates: Apple Notes only on macOS. OneNote,
+    /// when ported, only when the build has a OneNote client id.
     pub fn builtin() -> Self {
         let mut registry = Self::new();
         for importer in [
@@ -41,6 +41,11 @@ impl Registry {
                 .register(importer)
                 .expect("built-in importer ids are distinct");
         }
+        // `register-builtins.ts`: Apple Notes only on macOS.
+        #[cfg(target_os = "macos")]
+        registry
+            .register(Arc::new(super::apple_notes::AppleNotesImporter))
+            .expect("built-in importer ids are distinct");
         registry.own_commands.push(readwise_meta());
         registry
     }
@@ -114,8 +119,8 @@ mod tests {
     }
 
     /// Electron's `listImporterMeta()` on this OS (`register-builtins.ts` and each importer's
-    /// fields), less the importers this build has not ported: Apple Notes (macOS) and OneNote (a
-    /// build with a OneNote client id).
+    /// fields), less the importer this build has not ported: OneNote (a build with a OneNote
+    /// client id).
     #[test]
     fn the_catalog_is_electrons_list_of_the_ported_importers() {
         let mut noteplan = json!({
@@ -141,7 +146,7 @@ mod tests {
         markdown["allowDirectory"] = json!(true);
         let account =
             |label: &str| json!({ "label": label, "extensions": [], "allowMultiple": false });
-        let expected = json!([
+        let mut expected = json!([
             row(
                 "apple-journal",
                 "Apple Journal",
@@ -217,6 +222,31 @@ mod tests {
                 false
             ),
         ]);
+        // `register-builtins.ts`: Apple Notes only on macOS (`apple-notes-importer.ts:152-169`).
+        if cfg!(target_os = "macos") {
+            let home = std::env::home_dir().unwrap();
+            let apple_notes = row(
+                "apple-notes",
+                "Apple Notes",
+                json!({
+                    "label": "Apple Notes data folder",
+                    "extensions": ["sqlite"],
+                    "allowMultiple": false,
+                    "directory": true,
+                    "chooseLabelKey": "import.dialog.chooseFolder",
+                    "folderHintKey": "import.dialog.folderHint",
+                    "defaultPath": home
+                        .join("Library/Group Containers/group.com.apple.notes")
+                        .to_string_lossy(),
+                    "message": "Select the \u{201c}group.com.apple.notes\u{201d} folder to let \
+                                Memry read your Apple Notes \u{2014} notes and attachments. No \
+                                Full Disk Access needed.",
+                }),
+                false,
+                false,
+            );
+            expected.as_array_mut().unwrap().insert(1, apple_notes);
+        }
 
         let listed = serde_json::to_value(Registry::builtin().list_meta()).unwrap();
 

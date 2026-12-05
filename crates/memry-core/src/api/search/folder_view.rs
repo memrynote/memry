@@ -19,6 +19,10 @@ use crate::domain::tags::tag_key;
 
 use super::Search;
 
+#[cfg(test)]
+#[path = "folder_view_parity_tests.rs"]
+mod parity_tests;
+
 /// The rows of a tag with fields, and whether every file's header was read.
 #[derive(Debug, Clone, PartialEq)]
 pub struct FieldRows {

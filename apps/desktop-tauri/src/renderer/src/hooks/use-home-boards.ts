@@ -1,6 +1,7 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import type { HomePage, WidgetInstance } from '@memry/contracts/home-page-api'
+import { createLogger } from '@/lib/logger'
 import { trackTelemetry } from '@/lib/telemetry'
 import {
   homePagesService,
@@ -8,6 +9,8 @@ import {
   onHomePageDeleted,
   onHomePageUpdated
 } from '@/services/home-pages-service'
+
+const log = createLogger('Hook:HomeBoards')
 
 const ACTIVE_KEY = 'memry-home-active-board'
 const homeBoardsKey = ['home-boards'] as const
@@ -51,6 +54,21 @@ const trackBoardCustomized = (action: string, widgetCount?: number): void => {
   })
 }
 
+const logWriteFailure = (context: Record<string, unknown>, error: Error): void => {
+  log.error('Home board write failed', context, error)
+}
+
+/**
+ * Each mutation's onError owns the report, and Home fires every write under
+ * `void`, so the returned promise settles instead of rejecting into an
+ * unhandled rejection that carries no board id.
+ */
+const settled = (write: Promise<unknown>): Promise<void> =>
+  write.then(
+    () => undefined,
+    () => undefined
+  )
+
 export function useHomeBoards() {
   const qc = useQueryClient()
   const { data: boards = [], isLoading } = useQuery({
@@ -84,7 +102,8 @@ export function useHomeBoards() {
     onSuccess: () => {
       trackBoardCustomized('create')
       void invalidate()
-    }
+    },
+    onError: (error) => logWriteFailure({ action: 'create' }, error)
   })
 
   const updateMut = useMutation({
@@ -93,15 +112,22 @@ export function useHomeBoards() {
     onSuccess: (_data, input) => {
       trackBoardCustomized(input.widgets ? 'widgets' : 'rename', input.widgets?.length)
       void invalidate()
-    }
+    },
+    onError: (error, input) =>
+      logWriteFailure({ action: input.widgets ? 'widgets' : 'rename', boardId: input.id }, error)
   })
 
   const deleteMut = useMutation({
-    mutationFn: (id: string) => homePagesService.delete(id),
+    // The command answers false when no board had this id, which is not a delete.
+    mutationFn: async (id: string) => {
+      const { success } = await homePagesService.delete(id)
+      if (!success) throw new Error('Home board was not deleted')
+    },
     onSuccess: () => {
       trackBoardCustomized('delete')
       void invalidate()
-    }
+    },
+    onError: (error, id) => logWriteFailure({ action: 'delete', boardId: id }, error)
   })
 
   const reorderMut = useMutation({
@@ -109,7 +135,8 @@ export function useHomeBoards() {
     onSuccess: () => {
       trackBoardCustomized('reorder')
       void invalidate()
-    }
+    },
+    onError: (error, ids) => logWriteFailure({ action: 'reorder', boardIds: ids }, error)
   })
 
   const resolvedActiveId =
@@ -125,13 +152,14 @@ export function useHomeBoards() {
     activeBoardId: resolvedActiveId,
     setActiveBoardId: setStoredActiveBoardId,
     isLoading,
-    createBoard: (name: string): Promise<HomePage> => createMut.mutateAsync(name),
+    /** Resolves null when the create failed; the failure is already logged. */
+    createBoard: (name: string): Promise<HomePage | null> =>
+      createMut.mutateAsync(name).catch(() => null),
     renameBoard: (id: string, name: string): Promise<void> =>
-      updateMut.mutateAsync({ id, name }).then(() => undefined),
-    deleteBoard: (id: string): Promise<void> => deleteMut.mutateAsync(id).then(() => undefined),
-    reorderBoards: (ids: string[]): Promise<void> =>
-      reorderMut.mutateAsync(ids).then(() => undefined),
+      settled(updateMut.mutateAsync({ id, name })),
+    deleteBoard: (id: string): Promise<void> => settled(deleteMut.mutateAsync(id)),
+    reorderBoards: (ids: string[]): Promise<void> => settled(reorderMut.mutateAsync(ids)),
     updateWidgets: (boardId: string, widgets: WidgetInstance[]): Promise<void> =>
-      updateMut.mutateAsync({ id: boardId, widgets }).then(() => undefined)
+      settled(updateMut.mutateAsync({ id: boardId, widgets }))
   }
 }

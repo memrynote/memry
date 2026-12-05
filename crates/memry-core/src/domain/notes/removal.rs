@@ -33,7 +33,11 @@ pub fn removed(
     now_ms: i64,
 ) -> Result<Removed, StorageError> {
     let tx = nested_tx::begin(conn).map_err(failed)?;
-    let removed = delete_in(&tx, note_id, (device_id, now_ms), true)?;
+    let goes = Goes {
+        bare_large: true,
+        records_assets: true,
+    };
+    let removed = delete_in(&tx, note_id, (device_id, now_ms), goes)?;
     if removed == Removed::Undecided {
         return Ok(removed);
     }
@@ -92,7 +96,11 @@ pub fn crossed(
         tx.commit().map_err(failed)?;
         return Ok(Removed::Undecided);
     }
-    let removed = delete_in(&tx, note_id, (device_id, now_ms), false)?;
+    let goes = Goes {
+        bare_large: false,
+        records_assets: false,
+    };
+    let removed = delete_in(&tx, note_id, (device_id, now_ms), goes)?;
     if removed == Removed::Deleted {
         place_held::forget(&tx, note_id)?;
     }
@@ -138,15 +146,23 @@ fn put_off(
     Ok(to.electron_db_beside && !mints_beside_electron(tx)?)
 }
 
+/// What [`delete_in`] does beyond the rule of [`removal_deletes`].
+#[derive(Clone, Copy)]
+struct Goes {
+    /// A large file's note with no text anywhere is deleted too ([`bare_large`]).
+    bare_large: bool,
+    /// A deleted note's attachments go to the deleted-asset release (`syncNoteDelete`).
+    records_assets: bool,
+}
+
 /// The live note or day deleted when the removal may delete it, with its delete queued.
-/// With `bare_goes`, so does a large file's note with no text anywhere ([`bare_large`]).
 /// A deleted note leaves every project first, as a delete in the app does
 /// ([`leave_projects`]); Electron's watcher skips it (`vault/watcher.ts:1667-1674`).
 fn delete_in(
     tx: &Connection,
     note_id: &str,
     (device_id, now_ms): (&str, i64),
-    bare_goes: bool,
+    goes: Goes,
 ) -> Result<Removed, StorageError> {
     let live = if live_place(tx, note_id)?.is_some() {
         ITEM_TYPE
@@ -155,16 +171,15 @@ fn delete_in(
     } else {
         return Ok(Removed::Deleted);
     };
-    if !removal_deletes(tx, note_id)? && !(bare_goes && bare_large(tx, note_id)?) {
+    if !removal_deletes(tx, note_id)? && !(goes.bare_large && bare_large(tx, note_id)?) {
         return Ok(Removed::Undecided);
     }
     if live == ITEM_TYPE {
         leave_projects(tx, note_id, device_id, now_ms)?;
     }
-    // A removed note's attachments go to the deleted-asset release (`syncNoteDelete`). A day
-    // records nothing, and neither does a crossing note, whose body becomes a day that may
-    // still name them.
-    if live == ITEM_TYPE && bare_goes {
+    // A day records nothing, and neither does a crossing note, whose body becomes a day that
+    // may still name them.
+    if live == ITEM_TYPE && goes.records_assets {
         record_deleted_note(tx, note_id, now_ms)?;
     }
     tombstone_local(tx, live, note_id, device_id, now_ms)?;

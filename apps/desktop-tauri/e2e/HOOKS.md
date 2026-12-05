@@ -17,49 +17,49 @@ Electron suite.
 
 ## Hooks
 
-| Hook                                        | Command                                   | Added by        |
-| ------------------------------------------- | ----------------------------------------- | --------------- |
-| `bootstrapSyncDevice`                       | `e2e_bootstrap_sync_device`               | Step 17 (#3534) |
-| `setNetworkOnlineForTests`                  | `e2e_set_network_online`                  | Step 17 (#3534) |
-| `resetVaultDirectoryThrottle`               | none: vault-deletion spec not ported yet  | Step 17 (#3534) |
-| `getCrdtPendingCount`                       | `e2e_crdt_pending_count`                  | Step 17 (#3534) |
-| `seedCalendarProjection`                    | `e2e_seed_calendar_projection`            | Step 29 (#3546) |
-| `getCrdtDocMarkdown`                        | `e2e_get_crdt_doc_body`                   | Step 17 (#3534) |
-| `hasNoteOnDevice`                           | `e2e_has_note_on_device`                  | Step 14 (#3531) |
-| `getWritebackDebugState`                    | `e2e_writeback_debug_state`               | Step 14 (#3531) |
-| `getCrdtMarkdownSourceState`                | `e2e_get_crdt_markdown_source`            | Step 17 (#3534) |
-| `simulateCrdtTeardownForTests`              | `sync_logout` (the real teardown)         | Step 19 (#3536) |
-| `seedGoogleCalendarTokens`                  | `e2e_seed_google_calendar_tokens`         | Step 29 (#3546) |
-| `getGooglePushChannelProbe`                 | `e2e_google_push_channel_probe`           | Step 29 (#3546) |
-| `connectGoogleCalendarForE2E`               | `e2e_connect_google_calendar`             | Step 29 (#3546) |
-| `syncGoogleCalendarSourceForE2E`            | `e2e_sync_google_calendar_source`         | Step 29 (#3546) |
-| `listCalendarExternalEventsForE2E`          | `e2e_list_calendar_external_events`       | Step 29 (#3546) |
-| `createGoogleCalendarEventForE2E`           | `e2e_create_google_calendar_event`        | Step 29 (#3546) |
-| `deleteGoogleCalendarEventForE2E`           | `e2e_delete_google_calendar_event`        | Step 29 (#3546) |
-| `createMemryEventForWriteBackE2E`           | `e2e_create_memry_event_for_writeback`    | Step 29 (#3546) |
-| `pushMemryEventToGoogleForE2E`              | `e2e_push_memry_event_to_google`          | Step 29 (#3546) |
-| `fetchGoogleEventForE2E`                    | `e2e_fetch_google_event`                  | Step 29 (#3546) |
-| `translateInMain`                           | `e2e_translate_in_main`                   | Step 09 (#3526) |
-| `createSecondaryWindowForE2E`               | `e2e_create_secondary_window`             | Step 10 (#3527) |
-| `seedInboxItemForE2E`                       | `e2e_seed_inbox_item`                     | Step 27 (#3544) |
-| `setInboxReviewSettingsForE2E`              | `e2e_set_inbox_review_settings`           | Step 27 (#3544) |
-| `forceInboxReviewTickForE2E`                | `e2e_force_inbox_review_tick`             | Step 27 (#3544) |
-| `deleteAllTaskProjectsForE2E`               | `e2e_delete_all_task_projects`            | Step 21 (#3538) |
-| `triggerQuickCaptureShortcutForE2E`         | `e2e_trigger_quick_capture_shortcut`      | Step 11 (#3528) |
-| `getQuickCaptureShortcutRegistrationForE2E` | `e2e_quick_capture_shortcut_registration` | Step 11 (#3528) |
-| `disconnectSyncSocketForTests`              | `e2e_disconnect_sync_socket`              | Step 17 (#3534) |
-| `getSyncStateValueForTests`                 | `e2e_debug_query` over `meta`             | Step 17 (#3534) |
-| `pauseSyncForTests`                         | `sync_pause` (the real pause)             | Step 17 (#3534) |
-| `pushQueuedSyncRowsForTests`                | none: `sync_resume`; see Wake probe       | Step 17 (#3534) |
-| `startSyncWakeProbeForTests`                | none: the spec marks; see Wake probe      | Step 17 (#3534) |
-| `getSyncSocketStateForTests`                | none: `SyncProxy.openSockets`             | Step 17 (#3534) |
-| `disableCrdtBodyPullsForTests`              | `e2e_disable_crdt_body_pulls`             | Step 14 (#3531) |
-| `rateLimitCrdtBodyPullsForTests`            | `e2e_rate_limit_crdt_body_pulls`          | Step 14 (#3531) |
-| `getCrdtBodyDebtsForTests`                  | `e2e_crdt_body_debts`                     | Step 14 (#3531) |
-| `pullSyncForTests`                          | `e2e_pull_sync`                           | Step 17 (#3534) |
-| `getSyncWakeProbeForTests`                  | `e2e_sync_completed_pulls` (Wake probe)   | Step 17 (#3534) |
-| `listCrdtStoreDirsForTests`                 | none: the store is `data.db`; see below   | Step 17 (#3534) |
-| `restartSyncRuntimeForTests`                | `e2e_restart_sync_runtime`                | Step 17 (#3534) |
+| Hook                                        | Command                                 | Added by        |
+| ------------------------------------------- | --------------------------------------- | --------------- |
+| `bootstrapSyncDevice`                       | `e2e_bootstrap_sync_device`             | Step 17 (#3534) |
+| `setNetworkOnlineForTests`                  | `e2e_set_network_online`                | Step 17 (#3534) |
+| `resetVaultDirectoryThrottle`               | none: spec polls past the throttle      | Step 17 (#3534) |
+| `getCrdtPendingCount`                       | `e2e_crdt_pending_count`                | Step 17 (#3534) |
+| `seedCalendarProjection`                    | `e2e_seed_calendar_projection`          | Step 29 (#3546) |
+| `getCrdtDocMarkdown`                        | `e2e_get_crdt_doc_body`                 | Step 17 (#3534) |
+| `hasNoteOnDevice`                           | `e2e_has_note_on_device`                | Step 14 (#3531) |
+| `getWritebackDebugState`                    | `e2e_writeback_debug_state`             | Step 14 (#3531) |
+| `getCrdtMarkdownSourceState`                | `e2e_get_crdt_markdown_source`          | Step 17 (#3534) |
+| `simulateCrdtTeardownForTests`              | `sync_logout` (the real teardown)       | Step 19 (#3536) |
+| `seedGoogleCalendarTokens`                  | `e2e_seed_google_calendar_tokens`       | Step 29 (#3546) |
+| `getGooglePushChannelProbe`                 | `e2e_google_push_channel_probe`         | Step 29 (#3546) |
+| `connectGoogleCalendarForE2E`               | `e2e_connect_google_calendar`           | Step 29 (#3546) |
+| `syncGoogleCalendarSourceForE2E`            | `e2e_sync_google_calendar_source`       | Step 29 (#3546) |
+| `listCalendarExternalEventsForE2E`          | `e2e_list_calendar_external_events`     | Step 29 (#3546) |
+| `createGoogleCalendarEventForE2E`           | `e2e_create_google_calendar_event`      | Step 29 (#3546) |
+| `deleteGoogleCalendarEventForE2E`           | `e2e_delete_google_calendar_event`      | Step 29 (#3546) |
+| `createMemryEventForWriteBackE2E`           | `e2e_create_memry_event_for_writeback`  | Step 29 (#3546) |
+| `pushMemryEventToGoogleForE2E`              | `e2e_push_memry_event_to_google`        | Step 29 (#3546) |
+| `fetchGoogleEventForE2E`                    | `e2e_fetch_google_event`                | Step 29 (#3546) |
+| `translateInMain`                           | `e2e_translate_in_main`                 | Step 09 (#3526) |
+| `createSecondaryWindowForE2E`               | `e2e_create_secondary_window`           | Step 10 (#3527) |
+| `seedInboxItemForE2E`                       | `e2e_seed_inbox_item`                   | Step 27 (#3544) |
+| `setInboxReviewSettingsForE2E`              | `e2e_set_inbox_review_settings`         | Step 27 (#3544) |
+| `forceInboxReviewTickForE2E`                | `e2e_force_inbox_review_tick`           | Step 27 (#3544) |
+| `deleteAllTaskProjectsForE2E`               | `e2e_delete_all_task_projects`          | Step 21 (#3538) |
+| `triggerQuickCaptureShortcutForE2E`         | `e2e_fire_global_capture`               | Step 11 (#3528) |
+| `getQuickCaptureShortcutRegistrationForE2E` | `e2e_global_shortcut_state`             | Step 11 (#3528) |
+| `disconnectSyncSocketForTests`              | `e2e_disconnect_sync_socket`            | Step 17 (#3534) |
+| `getSyncStateValueForTests`                 | `e2e_debug_query` over `meta`           | Step 17 (#3534) |
+| `pauseSyncForTests`                         | `sync_pause` (the real pause)           | Step 17 (#3534) |
+| `pushQueuedSyncRowsForTests`                | none: `sync_resume`; see Wake probe     | Step 17 (#3534) |
+| `startSyncWakeProbeForTests`                | none: the spec marks; see Wake probe    | Step 17 (#3534) |
+| `getSyncSocketStateForTests`                | none: `SyncProxy.openSockets`           | Step 17 (#3534) |
+| `disableCrdtBodyPullsForTests`              | `e2e_disable_crdt_body_pulls`           | Step 14 (#3531) |
+| `rateLimitCrdtBodyPullsForTests`            | `e2e_rate_limit_crdt_body_pulls`        | Step 14 (#3531) |
+| `getCrdtBodyDebtsForTests`                  | `e2e_crdt_body_debts`                   | Step 14 (#3531) |
+| `pullSyncForTests`                          | `e2e_pull_sync`                         | Step 17 (#3534) |
+| `getSyncWakeProbeForTests`                  | `e2e_sync_completed_pulls` (Wake probe) | Step 17 (#3534) |
+| `listCrdtStoreDirsForTests`                 | none: the store is `data.db`; see below | Step 17 (#3534) |
+| `restartSyncRuntimeForTests`                | `e2e_restart_sync_runtime`              | Step 17 (#3534) |
 
 ## Wake probe
 
@@ -101,18 +101,19 @@ tab. `harness/note-sync-helpers.ts` wraps them (`getCrdtDocBodyById`, `getCrdtMa
 
 ## Environment switches
 
-| Switch                                                                     | In the Tauri app                                                                                                                                                                                                                                                                                                                                                                                 |
-| -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `MEMRY_TEST_FORCE_STARTUP_THROW`                                           | Read through `LaunchEnv` only while `E2eGate` is open, and honored by the startup-error path of Step 10 (#3527).                                                                                                                                                                                                                                                                                 |
-| `MEMRY_TEST_CRDT_PREFLIGHT_CRASH`                                          | Retired. The Tauri app has no preflight child; `specs/vault/recovery-*.e2e.ts` cover the damaged-database case. `specs/editor/core-readonly-window.e2e.ts` covers the degraded store: it write-protects `data.db` between launches, which SQLite opens read-only, so it needs no switch.                                                                                                         |
-| `MEMRY_TEST_DIALOG_RESULT`                                                 | Initial dialog queue; see Dialogs. Passed through the control file `extraEnv`.                                                                                                                                                                                                                                                                                                                   |
-| `MEMRY_DEVICE`, `TEST_VAULT_PATH`, `SYNC_SERVER_URL`, `MEMRY_TEST_LOG_DIR` | Written by `fresh()` into the control file; see below. The app opens `currentVault` of `<appDataDir>/memry-config.json`, which `fresh()` seeds with `testVaultPath` (`harness/seed-registry.mjs`).                                                                                                                                                                                               |
-| `MEMRY_FORCE_VAULT_PICKER`                                                 | `1` starts on the picker whatever `currentVault` says; `test.use({ extraEnv: { MEMRY_FORCE_VAULT_PICKER: '1' } })`.                                                                                                                                                                                                                                                                              |
-| `MEMRY_TEST_UPDATER`                                                       | `scripted` replaces the update backend with the scripted one (`memry_desktop::updater::scripted`), read through `LaunchEnv` while `E2eGate` is open. `e2e_updater_script` queues what the next checks find, and `e2e_updater_hook_calls` lists every install hand-off, which also lands in `<appDataDir>/e2e-updater-applies.jsonl`. Replaces the Electron specs' `updater:state-changed` sends. |
-| `MEMRY_TEST_UPDATER_VERSION`                                               | With `MEMRY_TEST_UPDATER=scripted`, the raw version (`YYYY.MDD.N`) the updater reports instead of the bundle's `0.0.0`, so a spec can relaunch as the build an install put in place.                                                                                                                                                                                                             |
-| `MEMRY_TEST_OS_APP_DATA_DIR`                                               | Under an open `E2eGate`, the folder `onboarding_detect_sources` reads Obsidian's `obsidian/obsidian.json` from instead of the OS app data folder (Electron's `app.getPath('appData')`), so a run never lists the host's vaults. `agent-app.mjs start` points it at an empty folder of its profile.                                                                                               |
-| `MEMRY_TEST_OS_APPS_DIR`                                                   | Under an open `E2eGate`, the one folder `onboarding_detect_sources` looks for installed app bundles in, instead of `/Applications` and `~/Applications`, so a run never lists the host's apps. `agent-app.mjs start` points it at an empty folder of its profile.                                                                                                                                |
-| `MEMRY_TEST_READWISE_ORIGIN`                                               | Under an open `E2eGate` in an e2e build, the origin the Readwise client talks to instead of `https://readwise.io` (`shell::readwise::test_origin`), so a spec runs against a fake server. Replaces Electron's `fetch` stub in the main process (`specs/two-device/readwise-takeover.e2e.ts`). A build without the `e2e` feature never reads it.                                                  |
+| Switch                                                                     | In the Tauri app                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| -------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `MEMRY_TEST_FORCE_STARTUP_THROW`                                           | Read through `LaunchEnv` only while `E2eGate` is open, and honored by the startup-error path of Step 10 (#3527).                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `MEMRY_TEST_CRDT_PREFLIGHT_CRASH`                                          | Retired. The Tauri app has no preflight child; `specs/vault/recovery-*.e2e.ts` cover the damaged-database case. `specs/editor/core-readonly-window.e2e.ts` covers the degraded store: it write-protects `data.db` between launches, which SQLite opens read-only, so it needs no switch.                                                                                                                                                                                                                                                                  |
+| `MEMRY_TEST_DIALOG_RESULT`                                                 | Initial dialog queue; see Dialogs. Passed through the control file `extraEnv`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `MEMRY_DEVICE`, `TEST_VAULT_PATH`, `SYNC_SERVER_URL`, `MEMRY_TEST_LOG_DIR` | Written by `fresh()` into the control file; see below. The app opens `currentVault` of `<appDataDir>/memry-config.json`, which `fresh()` seeds with `testVaultPath` (`harness/seed-registry.mjs`).                                                                                                                                                                                                                                                                                                                                                        |
+| `MEMRY_FORCE_VAULT_PICKER`                                                 | `1` starts on the picker whatever `currentVault` says; `test.use({ extraEnv: { MEMRY_FORCE_VAULT_PICKER: '1' } })`.                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `MEMRY_TEST_UPDATER`                                                       | `scripted` replaces the update backend with the scripted one (`memry_desktop::updater::scripted`), read through `LaunchEnv` while `E2eGate` is open. `e2e_updater_script` queues what the next checks find, and `e2e_updater_hook_calls` lists every install hand-off, which also lands in `<appDataDir>/e2e-updater-applies.jsonl`. Replaces the Electron specs' `updater:state-changed` sends.                                                                                                                                                          |
+| `MEMRY_TEST_UPDATER_VERSION`                                               | With `MEMRY_TEST_UPDATER=scripted`, the raw version (`YYYY.MDD.N`) the updater reports instead of the bundle's `0.0.0`, so a spec can relaunch as the build an install put in place.                                                                                                                                                                                                                                                                                                                                                                      |
+| `MEMRY_TEST_OS_APP_DATA_DIR`                                               | Under an open `E2eGate`, the folder `onboarding_detect_sources` reads Obsidian's `obsidian/obsidian.json` from instead of the OS app data folder (Electron's `app.getPath('appData')`), so a run never lists the host's vaults. `agent-app.mjs start` points it at an empty folder of its profile.                                                                                                                                                                                                                                                        |
+| `MEMRY_TEST_OS_APPS_DIR`                                                   | Under an open `E2eGate`, the one folder `onboarding_detect_sources` looks for installed app bundles in, instead of `/Applications` and `~/Applications`, so a run never lists the host's apps. `agent-app.mjs start` points it at an empty folder of its profile.                                                                                                                                                                                                                                                                                         |
+| `MEMRY_TEST_READWISE_ORIGIN`                                               | Under an open `E2eGate` in an e2e build, the origin the Readwise client talks to instead of `https://readwise.io` (`shell::readwise::test_origin`), so a spec runs against a fake server. Replaces Electron's `fetch` stub in the main process (`specs/two-device/readwise-takeover.e2e.ts`). A build without the `e2e` feature never reads it.                                                                                                                                                                                                           |
+| `MEMRY_TEST_ELECTRON_SAFE_STORAGE`                                         | Under an open `E2eGate` of an e2e build, the first-launch Electron migration (`src-tauri/src/migration/electron/keys.rs`) never builds the host's key stores: it decrypts `secure-secrets.json` with this Chromium Safe Storage password under both app names, reads no legacy keytar items, and reads the profile as a macOS one, so the fixture's `v10` secrets decrypt on every OS. Unset, the gate-open run has no key and no keytar. `specs/vault/electron-migration.e2e.ts` passes the fixture's `macosPassword` with `MEMRY_ELECTRON_PROFILE_DIR`. |
 
 ## Dialogs
 

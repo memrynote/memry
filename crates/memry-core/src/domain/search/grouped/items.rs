@@ -62,7 +62,8 @@ pub(super) fn from_hits(
             }
             MatchKind::Alias => {
                 let name = hit.matched_name.as_deref().unwrap_or(&hit.title);
-                let exact = name_key(name).is_some() && name_key(name) == name_key(text);
+                let cut = crate::domain::search::query::truncated(text);
+                let exact = name_key(name).is_some() && name_key(name) == name_key(cut);
                 let score = if exact {
                     ALIAS_EXACT_SCORE
                 } else {

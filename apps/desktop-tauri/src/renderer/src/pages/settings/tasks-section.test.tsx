@@ -230,7 +230,7 @@ describe('TasksSettings', () => {
       expect(screen.queryByText('Loading settings...')).not.toBeInTheDocument()
     })
 
-    const views = within(screen.getByRole('group', { name: 'Default View' }))
+    const views = within(screen.getAllByRole('group', { name: 'Default View' })[0])
     expect(views.getByRole('radio', { name: 'All' })).toHaveAttribute('data-state', 'on')
     expect(views.getByRole('radio', { name: 'Tomorrow' })).toBeInTheDocument()
 

@@ -1179,7 +1179,8 @@
       "tabs": {
         "focusPane": "聚焦其他窗格",
         "moveTabToPane": "將分頁移至窗格",
-        "maximizePane": "最大化目前窗格"
+        "maximizePane": "最大化目前窗格",
+        "resetPaneSizes": "重設窗格大小"
       },
       "inbox": {
         "nextItem": "下一個項目",

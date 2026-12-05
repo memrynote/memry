@@ -171,14 +171,18 @@ export function VaultSettings({ focusTarget, focusRequestId }: VaultSettingsProp
           <div className="flex flex-col gap-2.5 py-3" data-testid="vault-storage">
             <div className="flex items-center justify-between gap-4">
               <span className="text-[13px]/4 text-foreground">{t('vault.storage.title')}</span>
-              {data && !loading && (
+              {/* Also without data: a failed fetch (offline, server error) leaves `data` null,
+                  and this button is the only way to retry it. */}
+              {!loading && (
                 <span className="flex items-center gap-2">
-                  <span className="text-xs/4 text-muted-foreground tabular-nums">
-                    {t('vault.storage.used', {
-                      used: formatBytes(data.used),
-                      limit: formatBytes(data.limit)
-                    })}
-                  </span>
+                  {data && (
+                    <span className="text-xs/4 text-muted-foreground tabular-nums">
+                      {t('vault.storage.used', {
+                        used: formatBytes(data.used),
+                        limit: formatBytes(data.limit)
+                      })}
+                    </span>
+                  )}
                   <button
                     type="button"
                     onClick={() => void handleRefresh()}

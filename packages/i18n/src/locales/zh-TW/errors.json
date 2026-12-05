@@ -324,7 +324,9 @@
     "definitionsFileUnreadable": "無法儲存屬性變更，因為無法讀取 .memry/properties.md。請修復或移除該檔案，然後再試一次。",
     "definitionsFileWriteFailed": "無法儲存屬性變更，因為無法寫入 .memry/properties.md。",
     "noteChanged": "儲存屬性時此筆記已變更。請再試一次。",
-    "noteNotPulled": "此筆記的內文尚未完成同步，因此暫時無法變更其屬性。"
+    "noteNotPulled": "此筆記的內文尚未完成同步，因此暫時無法變更其屬性。",
+    "optionExists": "「{value}」已是此屬性的選項。請換一個名稱。",
+    "optionRenameUnfinished": "在 {property} 中將「{from}」重新命名為「{to}」時，有 {count, plural, other {# 則筆記}}未被變更。這些筆記仍為「{from}」，請手動設定。"
   },
   "reminder": {
     "notFound": "找不到提醒",

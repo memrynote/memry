@@ -139,6 +139,11 @@ impl ImportSink for RecordingSink {
         })
     }
 
+    fn discard_attachments(&self, note_id: &str, saved: &[SavedAttachment]) {
+        let names: Vec<&str> = saved.iter().map(|saved| saved.name.as_str()).collect();
+        self.push(json!({ "op": "discardAttachments", "noteId": note_id, "names": names }));
+    }
+
     fn create_note(&self, note: ImportedNote) -> Result<(), SinkError> {
         self.push(note_record("createNote", note, self.exact_created));
         Ok(())

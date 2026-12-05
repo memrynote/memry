@@ -252,6 +252,43 @@ fn malformed_and_missing_flat_keys_read_as_electron_read_them() {
     assert_eq!(note_editor, json!({"toolbarMode": "floating"}));
 }
 
+/// A row under a group's own name (`journal`, `tabs`, `noteEditor`) is one Electron's reader
+/// never reads (`readScalarGroup`, `packages/app-core/src/settings.ts:303-333`): Electron showed
+/// the flat rows and the defaults, so the imported groups read the same.
+#[test]
+fn bare_group_rows_read_as_electron_ignored_them() {
+    let o = import_and_open(&[], |conn, _| {
+        seed(
+            conn,
+            "journal",
+            r#"{"showSchedule":false,"showTasks":true,"showStatsFooter":true}"#,
+        );
+        seed(
+            conn,
+            "tabs",
+            r#"{"restoreSessionOnStart":false,"tabCloseButton":"always"}"#,
+        );
+        seed(conn, "noteEditor", r#"{"toolbarMode":"sticky"}"#);
+        seed(conn, "journal.showTasks", "false");
+    });
+    let [journal, tabs, note_editor] = groups(&o);
+    for (field, value) in [
+        ("showSchedule", true),
+        ("showTasks", false),
+        ("showAIConnections", true),
+        ("showOnThisDay", true),
+        ("showStatsFooter", false),
+        ("allYearsView", false),
+    ] {
+        assert_eq!(journal.get(field), Some(&json!(value)), "journal.{field}");
+    }
+    assert_eq!(
+        tabs,
+        json!({"restoreSessionOnStart": true, "tabCloseButton": "hover"})
+    );
+    assert_eq!(note_editor, json!({"toolbarMode": "floating"}));
+}
+
 #[cfg(unix)]
 fn mode(e: &Env, rel: &str) -> u32 {
     use std::os::unix::fs::PermissionsExt;

@@ -14,10 +14,14 @@ mod acl;
 mod agent_backends;
 #[path = "agent_chat.rs"]
 mod agent_chat;
+#[path = "agent_codex.rs"]
+mod agent_codex;
 #[path = "agent_local_provider.rs"]
 mod agent_local_provider;
 #[path = "agent_mcp.rs"]
 mod agent_mcp;
+#[path = "agent_preferences.rs"]
+mod agent_preferences;
 #[path = "agent_preview.rs"]
 mod agent_preview;
 #[path = "agent_tools.rs"]
@@ -40,6 +44,8 @@ mod bookmarks;
 mod build_env;
 #[path = "calendar_google_events.rs"]
 mod calendar_google_events;
+#[path = "calendar_provider_lists.rs"]
+mod calendar_provider_lists;
 #[path = "canvas.rs"]
 mod canvas;
 #[path = "capture_events.rs"]

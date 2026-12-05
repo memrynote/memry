@@ -99,7 +99,8 @@ pub trait SignerKeys: Send + Sync {
     ) -> Result<Option<Vec<u8>>, ApiError>;
 
     /// The account's device ids this client knows, `None` when it knows none
-    /// (Electron's `readKnownDeviceIds`).
+    /// (Electron's `readKnownDeviceIds`): each device under its server id and
+    /// under the hex id this core stamps its clocks with.
     fn known_devices(&self) -> Option<HashSet<String>>;
 
     /// A pull run starts or ends: forget the signers it did not find, as

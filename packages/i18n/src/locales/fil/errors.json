@@ -324,7 +324,9 @@
     "definitionsFileUnreadable": "Hindi ma-save ang mga pagbabago sa property dahil hindi mabasa ang .memry/properties.md. Ayusin o alisin ang file na iyon, tapos subukan ulit.",
     "definitionsFileWriteFailed": "Hindi ma-save ang mga pagbabago sa property dahil hindi masulatan ang .memry/properties.md.",
     "noteChanged": "Nagbago ang tala na ito habang sine-save ang mga property nito. Subukan ulit.",
-    "noteNotPulled": "Hindi pa tapos mag-sync ang teksto ng tala na ito, kaya hindi pa mababago ang mga property nito."
+    "noteNotPulled": "Hindi pa tapos mag-sync ang teksto ng tala na ito, kaya hindi pa mababago ang mga property nito.",
+    "optionExists": "Opsyon na ng property na ito ang “{value}”. Pumili ng ibang pangalan.",
+    "optionRenameUnfinished": "Hindi nabago ng pagpapalit ng pangalan ng “{from}” sa “{to}” sa {property} ang {count, plural, one {# tala} other {# tala}}. Nasa mga ito pa rin ang “{from}”: itakda ang mga ito nang mano-mano."
   },
   "reminder": {
     "notFound": "Hindi nahanap ang paalala",

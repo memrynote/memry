@@ -214,3 +214,94 @@ fn a_pending_record_flagged_corrupt_is_sealed() {
     })
     .expect("seal");
 }
+
+fn count(conn: &Connection, sql: &str) -> i64 {
+    conn.query_row(sql, [], |row| row.get(0)).expect("a count")
+}
+
+/// `bindLocalVaultToMasterKey` (`vault-key-state.ts:35-57`): the agent records
+/// sealed under the old key and the key-scoped sync state go, the verifier
+/// moves to the new key, and every other record and queued push stays.
+#[test]
+fn a_rebind_drops_the_old_keys_agent_records_and_reads_the_feed_again() {
+    let (db, _dir) = open("agent-rebind");
+    db.call_blocking(|conn| {
+        check_verifier(conn, "old")?;
+        let conversation = json!({
+            "vaultId": "vault-1", "title": "Sealed", "backend": "local",
+            "backendModel": null, "trustList": [], "pinned": false,
+            "clock": {"peer": 1}, "fieldClocks": {}, "createdAt": NOW, "updatedAt": NOW,
+            "deletedAt": null,
+        });
+        let pulled = remote("agent_conversation", "c1", &conversation);
+        apply_page(conn, vec![pulled], NOW, Some(DEVICE), &key())?;
+        conn.execute_batch(
+            "INSERT INTO outbox (item_type, item_id, op, enqueued_at)
+               VALUES ('agent_conversation', 'c1', 'upsert', 1), ('task', 't1', 'upsert', 1);
+             INSERT INTO sync_items (item_type, item_id, payload_state, updated_at)
+               VALUES ('task', 't1', 'full', 1);
+             INSERT INTO sync_quarantine
+               (item_type, item_id, signer_device_id, failed_at, attempt_count, last_error)
+               VALUES ('note', 'n1', 'peer', 1, 3, 'will not open');
+             INSERT INTO meta (key, value) VALUES ('sync.manifest_watermark', '{}');",
+        )
+        .map_err(failed)?;
+        store::write_cursor(conn, RECORD_CURSOR_SCOPE, Some("4200"), NOW)?;
+        assert!(verifier_differs(conn, "new")?);
+        assert!(!verifier_differs(conn, "old")?);
+
+        rebind_verifier(conn, "new", NOW)?;
+
+        check_verifier(conn, "new")?;
+        assert!(!verifier_differs(conn, "new")?);
+        let agent = "IN ('agent_conversation', 'agent_message')";
+        assert_eq!(
+            count(
+                conn,
+                &format!("SELECT COUNT(*) FROM sync_items WHERE item_type {agent}")
+            ),
+            0
+        );
+        assert_eq!(
+            count(
+                conn,
+                &format!("SELECT COUNT(*) FROM outbox WHERE item_type {agent}")
+            ),
+            0
+        );
+        assert_eq!(count(conn, "SELECT COUNT(*) FROM agent_conversations"), 0);
+        assert_eq!(count(conn, "SELECT COUNT(*) FROM sync_quarantine"), 0);
+        assert_eq!(
+            count(
+                conn,
+                "SELECT COUNT(*) FROM meta WHERE key = 'sync.manifest_watermark'"
+            ),
+            0
+        );
+        assert_eq!(store::read_cursor(conn, RECORD_CURSOR_SCOPE)?, None);
+        assert_eq!(
+            count(conn, "SELECT COUNT(*) FROM outbox WHERE item_type = 'task'"),
+            1
+        );
+        assert_eq!(
+            count(
+                conn,
+                "SELECT COUNT(*) FROM sync_items WHERE item_type = 'task'"
+            ),
+            1
+        );
+        Ok(())
+    })
+    .expect("rebind");
+}
+
+/// A vault no key has bound has nothing to rebind.
+#[test]
+fn no_stored_verifier_differs_from_nothing() {
+    let (db, _dir) = open("agent-rebind-none");
+    db.call_blocking(|conn| {
+        assert!(!verifier_differs(conn, "any")?);
+        Ok(())
+    })
+    .expect("read");
+}

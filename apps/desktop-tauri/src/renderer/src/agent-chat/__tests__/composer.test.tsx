@@ -16,9 +16,12 @@ const mockInvokeBinary = vi.hoisted(() => vi.fn())
 const localProvider = vi.hoisted(() => ({
   agentGetLocalProviderSettings: vi.fn(),
   agentListLocalModels: vi.fn(),
+  agentGetPreferences: vi.fn(),
+  agentSetPreferences: vi.fn(),
   searchQuery: vi.fn()
 }))
 const mockConnectProvider = vi.hoisted(() => vi.fn())
+const mockGetProviderStatus = vi.hoisted(() => vi.fn())
 
 vi.mock('../agent-context', () => ({
   useAgentOptional: mockUseAgentOptional
@@ -38,7 +41,8 @@ vi.mock('../../../../generated/bindings', async (importOriginal) => {
     commands: {
       ...actual.commands,
       ...localProvider,
-      calendarConnectProvider: mockConnectProvider
+      calendarConnectProvider: mockConnectProvider,
+      calendarGetProviderStatus: mockGetProviderStatus
     }
   }
 })
@@ -69,7 +73,6 @@ const mockCancelTurn = vi.fn()
 const mockCreateConversation = vi.fn()
 const mockSearchQuery = vi.fn()
 const mockCalendarListEvents = vi.fn()
-const mockGetProviderStatus = vi.fn()
 const mockGetUserMedia = vi.fn()
 const readyBackendStatuses = {
   claude_cli: { backend: 'claude_cli', available: true },
@@ -192,8 +195,7 @@ describe('Composer', () => {
     Object.assign(window.api, {
       calendar: {
         ...(window.api as unknown as { calendar?: Record<string, unknown> }).calendar,
-        listEvents: mockCalendarListEvents,
-        getProviderStatus: mockGetProviderStatus
+        listEvents: mockCalendarListEvents
       }
     })
     vi.mocked(window.api.agent.listBackendModels).mockImplementation(async ({ backend }) => ({
@@ -212,7 +214,7 @@ describe('Composer', () => {
               { id: 'gpt-5.4-mini', label: 'GPT-5.4 Mini' }
             ]
     }))
-    vi.mocked(window.api.agent.getPreferences).mockResolvedValue({
+    localProvider.agentGetPreferences.mockResolvedValue({
       accessMode: 'vault_only',
       toolApprovalMode: 'always_accept'
     })
@@ -856,7 +858,7 @@ describe('Composer', () => {
   })
 
   it('shows computer access and web search as unavailable on the built-in backend and sends vault-only', async () => {
-    vi.mocked(window.api.agent.getPreferences).mockResolvedValue({
+    localProvider.agentGetPreferences.mockResolvedValue({
       accessMode: 'computer_access',
       toolApprovalMode: 'always_accept'
     })
@@ -900,7 +902,7 @@ describe('Composer', () => {
         model: 'deepseek-chat'
       }
     })
-    expect(window.api.agent.setPreferences).not.toHaveBeenCalled()
+    expect(localProvider.agentSetPreferences).not.toHaveBeenCalled()
   })
 
   it('offers Settings from the local section when no local setup exists', async () => {

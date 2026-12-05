@@ -1,4 +1,4 @@
-//! Windows and Linux notifications through the official plugin. It reports a click by id and
+//! Linux notifications through the official plugin. It reports a click by id and
 //! only for notifications shown after a handler exists, so [`init`] registers the handler at boot.
 
 use tauri::{AppHandle, Wry};
@@ -40,6 +40,7 @@ pub fn permission(app: &AppHandle<Wry>) -> Result<NotificationPermission, String
 pub fn post(
     app: &AppHandle<Wry>,
     id: i32,
+    _key: &str,
     title: String,
     body: String,
     silent: bool,
@@ -51,8 +52,7 @@ pub fn post(
     builder.show().map_err(|error| error.to_string())
 }
 
-/// Closes on Linux only: Windows cannot withdraw a delivered toast through `notify-rust`.
-pub fn withdraw(app: &AppHandle<Wry>, ids: Vec<i32>) {
+pub fn withdraw(app: &AppHandle<Wry>, _key: &str, ids: Vec<i32>) {
     if let Err(error) = app.notification().remove_active(ids) {
         tracing::debug!(
             scope = "Notifications",

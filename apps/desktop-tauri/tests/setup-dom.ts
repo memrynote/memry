@@ -11,6 +11,7 @@ import { initReactI18next } from 'react-i18next'
 import { IcuFormatter } from '@memry/i18n/shared'
 import { RESOURCES } from '@memry/i18n/locales'
 import { resetVaultStatusCache } from '@/lib/vault-status-cache'
+import type { AgentPreferencesUpdate } from '../src/generated/bindings'
 
 // ============================================================================
 // i18n singleton: initialize English so components using useT without an
@@ -64,10 +65,7 @@ vi.mock('../src/generated/bindings', () => {
   const updater = () =>
     (window.api as unknown as { updater: Record<string, (...args: unknown[]) => unknown> }).updater
   const api = () =>
-    window.api as unknown as Record<
-      string,
-      () => (handler: (payload: unknown) => void) => () => void
-    >
+    window.api as unknown as Record<string, (handler: (payload?: unknown) => void) => () => void>
   // `window.api.tags` is typed without the ported tag methods; component tests still set them.
   const tags = () =>
     window.api.tags as unknown as Record<string, (...args: unknown[]) => Promise<unknown>>
@@ -124,8 +122,20 @@ vi.mock('../src/generated/bindings', () => {
   // Each status a test hands over is the newest so far, in the order it arrives.
   let revision = 0
   const revised = (status: unknown) => ({ ...(status as object), revision: ++revision })
+  // The fold bridge is off `window.api`'s type; the mock below still provides it.
+  const noteFold = () =>
+    (
+      window.api as unknown as {
+        noteFold: {
+          get: (noteId: string) => Promise<unknown>
+          retry: (noteId?: string) => Promise<unknown>
+          getLastRun: () => Promise<unknown>
+          onUpdated: (handler: (payload?: unknown) => void) => () => void
+        }
+      }
+    ).noteFold
   const event = (
-    subscribe: () => (handler: (payload: unknown) => void) => () => void,
+    subscribe: () => (handler: (payload?: unknown) => void) => () => void,
     wrap = (p: unknown) => p
   ) => ({
     listen: async (handler: (received: { payload: unknown }) => void) =>
@@ -156,6 +166,11 @@ vi.mock('../src/generated/bindings', () => {
   return {
     commands: {
       appInfo: () => Promise.resolve({}),
+      // The agent preferences the composer reads when it mounts.
+      agentGetPreferences: () =>
+        Promise.resolve({ accessMode: 'vault_only', toolApprovalMode: 'always_accept' }),
+      agentSetPreferences: (input: AgentPreferencesUpdate) =>
+        Promise.resolve({ accessMode: 'vault_only', toolApprovalMode: 'always_accept', ...input }),
       clipboardWriteSensitive: () => Promise.resolve(null),
       clipboardClearSensitive: () => Promise.resolve(null),
       inboxBulkFile: (input: unknown) => inbox().bulkFile(input),
@@ -564,9 +579,9 @@ vi.mock('../src/generated/bindings', () => {
       appSetZoomFactor: (factor: number) => Promise.resolve(win().setZoomFactor(factor)),
       shellShowContextMenu: (items: unknown[]) => Promise.resolve(win().showContextMenu(items)),
       // The level only goes into the fold service's failure log; Electron's `get` takes none.
-      foldRun: (noteId: string) => window.api.noteFold.get(noteId),
-      foldRetry: (noteId: string | null) => window.api.noteFold.retry(noteId ?? undefined),
-      foldGetLastRun: () => window.api.noteFold.getLastRun(),
+      foldRun: (noteId: string) => noteFold().get(noteId),
+      foldRetry: (noteId: string | null) => noteFold().retry(noteId ?? undefined),
+      foldGetLastRun: () => noteFold().getLastRun(),
       // Settings > AI and the onboarding read and start the text model; the section's own test
       // mocks the bindings.
       aiGetModelStatus: vi.fn(() =>
@@ -699,7 +714,7 @@ vi.mock('../src/generated/bindings', () => {
       canvasDeletedEvent: event(() => api().onCanvasDeleted),
       // No preload channel in Electron; canvas-service.test.ts mocks its own listener.
       canvasTooLargeEvent: { listen: async () => () => undefined },
-      noteFoldUpdatedEvent: event(() => window.api.noteFold.onUpdated),
+      noteFoldUpdatedEvent: event(() => noteFold().onUpdated),
       noteCreatedEvent: event(() => api().onNoteCreated),
       noteUpdatedEvent: event(() => api().onNoteUpdated),
       noteDeletedEvent: event(() => api().onNoteDeleted),
@@ -1159,14 +1174,6 @@ const createMockApi = () => ({
       apiKeyConfigured: false,
       allowNonLoopback: false
     }),
-    getPreferences: vi.fn().mockResolvedValue({
-      accessMode: 'vault_only',
-      toolApprovalMode: 'always_accept'
-    }),
-    setPreferences: vi.fn().mockImplementation(async (input) => ({
-      accessMode: input?.accessMode ?? 'vault_only',
-      toolApprovalMode: input?.toolApprovalMode ?? 'always_accept'
-    })),
     listLocalModels: vi.fn().mockResolvedValue({ models: [] }),
     testLocalProvider: vi.fn().mockResolvedValue({
       connected: false,

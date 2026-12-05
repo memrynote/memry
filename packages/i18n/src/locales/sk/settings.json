@@ -2625,7 +2625,8 @@
         "group": "Povolenia",
         "hint": "Platí pre všetky chaty s agentom",
         "access": "Prístup",
-        "changes": "Zmeny"
+        "changes": "Zmeny",
+        "saveFailed": "Zmena sa neuložila. Zobrazené nastavenie je to, ktoré platí."
       },
       "runtimes": {
         "group": "Prostredia agentov",

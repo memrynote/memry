@@ -457,6 +457,34 @@ pub fn owed(
     Ok(missing.into_iter().chain(stale).collect())
 }
 
+/// `keepIfCurrent` (`embedding-projector.ts:232-242`): the note's vectors were built under
+/// the current input version from `content_hash` ([`embedded_hash`]) and `title`, so
+/// embedding it again would store what it has. A dirty mark (version `0`) is never current.
+pub fn current(
+    index: &Connection,
+    note_id: &str,
+    content_hash: Option<&str>,
+    title: &str,
+) -> Result<bool, StorageError> {
+    index
+        .query_row(
+            "SELECT 1 FROM note_embedding_state s
+             JOIN note_embedding_hashes h ON h.note_id = s.note_id
+             WHERE s.note_id = ?1 AND s.input_version = ?2
+               AND h.content_hash IS ?3 AND h.title IS ?4",
+            params![
+                note_id,
+                UNCAPPED_EMBEDDING_INPUT_VERSION,
+                content_hash,
+                title
+            ],
+            |_| Ok(()),
+        )
+        .optional()
+        .map(|row| row.is_some())
+        .map_err(failed)
+}
+
 #[cfg(test)]
 #[path = "note_embeddings_tests.rs"]
 mod tests;

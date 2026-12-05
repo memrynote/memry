@@ -13,8 +13,9 @@ import { extractErrorMessage } from '@/lib/ipc-error'
  * The import dialog's Apple Notes and OneNote panels (`import:apple-notes:*` of Electron's
  * `ipc/import-handlers.ts`, `import:onenote:*` of `ipc/onenote-import-handlers.ts`) over their
  * Rust commands, in Electron's shapes: a value on success, `{ success: false, error }` with the
- * command's sentence on failure. This build has neither importer, so OneNote reports itself not
- * configured and every other call answers its refusal (`commands/import_sources.rs`).
+ * command's sentence on failure. Apple Notes reads the picked library; this build has no OneNote
+ * importer, so OneNote reports itself not configured and its other calls answer their refusal
+ * (`commands/import_sources.rs`).
  */
 type Failure = { success: false; error: string }
 

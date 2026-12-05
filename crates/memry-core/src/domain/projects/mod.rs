@@ -82,10 +82,11 @@ pub use contents::{
 pub use delete::{TaskDisposition, delete, delete_leaving_notes};
 pub use inbox_seed::inbox_is_seed;
 pub use links::{
-    LinkItemType, PROJECT_PROPERTY_KEY, ProjectLink, link, links, set_link_pinned, unlink,
+    LinkItemType, PROJECT_PROPERTY_KEY, ProjectLink, link, links, markdown_note_links,
+    set_link_pinned, unlink,
 };
 pub(crate) use links::{is_markdown_note, keep_markdown_members};
-pub use note_property::sync_links_from_property;
+pub use note_property::{ProjectsByName, sync_links_from_property};
 pub use propagate::{
     NameEdit, PropagationTargets, project_names, renamed, targets, with_name, without_name,
 };

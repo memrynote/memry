@@ -38,6 +38,7 @@ import { SearchActionBar, type SearchAction } from './search-action-bar'
 import { datePresetFor, datePresetRange, type DatePresetId } from './search-date-presets'
 import { CONTENT_TYPES, TYPE_ICONS, TYPE_LABEL_KEYS, TYPE_SHORTCUTS } from './search-types'
 import { useOpenSearchItem } from './use-open-search-item'
+import { takeSearchPaletteSeed } from './search-palette-seed'
 import { primaryActionKey } from './search-primary-action'
 
 interface CommandPaletteProps {
@@ -294,6 +295,13 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps): Rea
     }
   }
 
+  // A key typed after ⌘K, while ⌘K waited for a pane chord, opened the palette, whose input
+  // takes the focus as it opens: type the key there.
+  const typeSeed = (): void => {
+    const typed = takeSearchPaletteSeed()
+    if (typed !== null) handleInputChange(`${inputValue}${typed}`)
+  }
+
   const handleInputKeyDown = (e: React.KeyboardEvent<HTMLInputElement>): void => {
     if (e.key === 'Backspace' && mode === 'search' && inputValue === '' && hasFilters) {
       e.preventDefault()
@@ -451,6 +459,7 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps): Rea
             loop
             value={selectedValue}
             onValueChange={setSelected}
+            onFocus={typeSeed}
             className="flex flex-col overflow-hidden rounded-xl border border-border bg-popover
               shadow-[0_24px_48px_-12px_rgb(0_0_0/0.18),0_2px_6px_rgb(0_0_0/0.06)]"
           >

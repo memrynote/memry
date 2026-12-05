@@ -15,6 +15,8 @@ const XML_HEAD: &str = "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n";
 const MULTIGET_BATCH: usize = 100;
 /// `providerErrorForStatus`'s default when a 429 names no `Retry-After`.
 const DEFAULT_RETRY_AFTER_MS: u64 = 60_000;
+/// The longest server-named wait honoured: a `Retry-After` of `1e300` must not park the poller.
+const MAX_RETRY_AFTER_MS: u64 = 3_600_000;
 
 /// `ProviderError`, the taxonomy `classifyCaldavFailure` maps onto.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -68,11 +70,16 @@ fn for_status(status: u16, retry_after: Option<&str>, forbidden_is_auth: bool) -
     if status == 412 {
         return Some(DavError::Conflict);
     }
-    let seconds = retry_after.and_then(|v| v.trim().parse::<f64>().ok());
+    // `Number.isFinite`: `parse::<f64>` also reads `inf` and `NaN`, which name no wait.
+    let seconds = retry_after
+        .and_then(|v| v.trim().parse::<f64>().ok())
+        .filter(|s| s.is_finite());
     if status == 429 || (status == 503 && seconds.is_some()) {
         let ms = seconds
             .filter(|s| *s > 0.0)
-            .map_or(DEFAULT_RETRY_AFTER_MS, |s| (s * 1000.0) as u64);
+            .map_or(DEFAULT_RETRY_AFTER_MS, |s| {
+                ((s * 1000.0) as u64).min(MAX_RETRY_AFTER_MS)
+            });
         return Some(DavError::RateLimited(ms));
     }
     (status >= 500).then(|| DavError::Transient(format!("server error {status}")))
@@ -362,4 +369,39 @@ pub async fn delete(transport: &Transport, href: &str, etag: Option<&str>) -> Re
         return Ok(());
     }
     Err(failed(&reply, "DELETE object", false))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn retry_after_is_finite_and_capped() {
+        assert_eq!(
+            for_status(429, Some("120"), true),
+            Some(DavError::RateLimited(120_000))
+        );
+        assert_eq!(
+            for_status(429, Some("1e300"), true),
+            Some(DavError::RateLimited(MAX_RETRY_AFTER_MS))
+        );
+        assert_eq!(
+            for_status(503, Some("7200"), true),
+            Some(DavError::RateLimited(MAX_RETRY_AFTER_MS))
+        );
+        for unusable in ["inf", "infinity", "-inf", "NaN"] {
+            assert_eq!(
+                for_status(429, Some(unusable), true),
+                Some(DavError::RateLimited(DEFAULT_RETRY_AFTER_MS)),
+                "429 with {unusable}"
+            );
+            assert!(
+                matches!(
+                    for_status(503, Some(unusable), true),
+                    Some(DavError::Transient(_))
+                ),
+                "503 with {unusable}"
+            );
+        }
+    }
 }

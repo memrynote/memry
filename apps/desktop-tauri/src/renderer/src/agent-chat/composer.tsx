@@ -172,8 +172,8 @@ export function Composer({
 
   useEffect(() => {
     let cancelled = false
-    void window.api.agent
-      .getPreferences()
+    void commands
+      .agentGetPreferences()
       .then((preferences) => {
         if (cancelled) return
         setAccessMode(preferences.accessMode)

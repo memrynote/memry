@@ -1179,7 +1179,8 @@
       "tabs": {
         "focusPane": "Prejsť na inú tablu",
         "moveTabToPane": "Presunúť kartu do tably",
-        "maximizePane": "Maximalizovať aktuálnu tablu"
+        "maximizePane": "Maximalizovať aktuálnu tablu",
+        "resetPaneSizes": "Obnoviť veľkosti panelov"
       },
       "inbox": {
         "nextItem": "Ďalšia položka",

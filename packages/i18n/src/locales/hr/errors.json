@@ -324,7 +324,9 @@
     "definitionsFileUnreadable": "Promjene svojstava nije moguće spremiti jer se .memry/properties.md ne može pročitati. Popravite ili uklonite tu datoteku pa pokušajte ponovno.",
     "definitionsFileWriteFailed": "Promjene svojstava nije moguće spremiti jer se u .memry/properties.md ne može pisati.",
     "noteChanged": "Ova se bilješka promijenila dok su se spremala njezina svojstva. Pokušaj ponovno.",
-    "noteNotPulled": "Tekst ove bilješke još se nije do kraja sinkronizirao, pa se njezina svojstva još ne mogu mijenjati."
+    "noteNotPulled": "Tekst ove bilješke još se nije do kraja sinkronizirao, pa se njezina svojstva još ne mogu mijenjati.",
+    "optionExists": "„{value}” već je opcija ovog svojstva. Odaberite drugi naziv.",
+    "optionRenameUnfinished": "Preimenovanje „{from}” u „{to}” u svojstvu {property} nije promijenilo {count, plural, one {# bilješku} few {# bilješke} other {# bilješki}}. One i dalje sadrže „{from}”: postavite ih ručno."
   },
   "reminder": {
     "notFound": "Podsjetnik nije pronađen",

@@ -75,6 +75,8 @@ mod api_task_store;
 mod api_task_tree;
 #[path = "api_tasks.rs"]
 mod api_tasks;
+#[path = "api_tasks_bounds.rs"]
+mod api_tasks_bounds;
 #[path = "api_typed_checklist.rs"]
 mod api_typed_checklist;
 #[path = "api_vault_reads.rs"]
@@ -135,6 +137,8 @@ mod body_edit_split;
 mod body_tags_reindex;
 #[path = "body_write_handles.rs"]
 mod body_write_handles;
+#[path = "calendar_all_day_zone.rs"]
+mod calendar_all_day_zone;
 #[path = "calendar_caldav_merge_export.rs"]
 mod calendar_caldav_merge_export;
 #[path = "calendar_cursor_device_local.rs"]
@@ -269,6 +273,8 @@ mod domain_notes;
 mod domain_notes_delete_project_links;
 #[path = "domain_notes_removal_project_links.rs"]
 mod domain_notes_removal_project_links;
+#[path = "domain_project_name_units.rs"]
+mod domain_project_name_units;
 #[path = "domain_project_note_property.rs"]
 mod domain_project_note_property;
 #[path = "domain_projects.rs"]
@@ -595,6 +601,8 @@ mod recurrence_vectors;
 mod roundtrip_acceptance;
 #[path = "scratch_dirs.rs"]
 mod scratch_dirs;
+#[path = "search_backlink_order.rs"]
+mod search_backlink_order;
 #[path = "search_body_cache.rs"]
 mod search_body_cache;
 #[path = "search_task_writes.rs"]
@@ -637,6 +645,8 @@ mod sync_engine_seed;
 mod sync_equal_clock;
 #[path = "sync_first_sync.rs"]
 mod sync_first_sync;
+#[path = "sync_hardening_declined.rs"]
+mod sync_hardening_declined;
 #[path = "sync_hardening_deletes.rs"]
 mod sync_hardening_deletes;
 #[path = "sync_hardening_ledgers.rs"]

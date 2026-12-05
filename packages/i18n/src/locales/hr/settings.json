@@ -2625,7 +2625,8 @@
         "group": "Dopuštenja",
         "hint": "Primjenjuje se na sve razgovore s agentom",
         "access": "Pristup",
-        "changes": "Promjene"
+        "changes": "Promjene",
+        "saveFailed": "Promjena nije spremljena. Prikazana postavka je ona koja vrijedi."
       },
       "runtimes": {
         "group": "Okruženja za izvođenje agenata",
