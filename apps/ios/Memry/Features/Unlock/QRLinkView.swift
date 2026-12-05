@@ -16,10 +16,9 @@ import SwiftUI
 // from "a profile controls this and you cannot"; neither can render as "no
 // code found", because the scan is never started.
 //
-// **There is no viewfinder, and that is a gap rather than a choice.** T146's
-// seam exposes `scan()` and nothing else — no `AVCaptureVideoPreviewLayer`,
-// no preview view — so this screen can say the camera is running but cannot
-// show what it sees. Reported to the orchestrator.
+// **The scan shows a viewfinder.** The seam hands the running session over
+// through `QRCodeScanner.onPreview`; a scan resolves on the first QR code the
+// camera reads, with no button to press.
 //
 // Logical leading/trailing only, semantic fonts, every value from `Tokens`.
 
@@ -98,6 +97,13 @@ struct QRLinkView: View {
         VStack(alignment: .leading, spacing: Tokens.Space.medium) {
             switch model.phase {
             case .scanning:
+                if let preview = model.preview {
+                    CameraViewfinder(preview: preview)
+                        .aspectRatio(1, contentMode: .fit)
+                        .frame(maxWidth: .infinity)
+                        .clipShape(RoundedRectangle(cornerRadius: Tokens.Radius.card))
+                        .accessibilityLabel("Camera viewfinder")
+                }
                 // Words, not a bare spinner, and a Stop that stops something
                 // real: this is the shell's own call, so cancelling it is
                 // honest. The core's `scan` is a different case — see below.
@@ -140,7 +146,7 @@ struct QRLinkView: View {
     private var manualSection: some View {
         VStack(alignment: .leading, spacing: Tokens.Space.medium) {
             OrDivider()
-            Text("Your other device offers a copy button beside the code. It is long; pasting is the way in.")
+            Text("Copy the code on your other device, then tap Paste. You can also paste it into the field.")
                 .font(Tokens.Typography.supporting.font)
                 .foregroundStyle(Tokens.Text.secondary.color)
             FieldGroup(label: "Linking code") {
@@ -158,6 +164,19 @@ struct QRLinkView: View {
                     .accessibilityLabel("Linking code")
                     .accessibilityHint("Paste the code your other device is showing.")
             }
+            // One tap from the clipboard to a submitted code, with no
+            // selecting inside a long field. The system button asks no
+            // paste permission.
+            PasteButton(payloadType: String.self) { strings in
+                guard let code = strings.first else { return }
+                Task { @MainActor in
+                    model.typedPayload = code
+                    await model.submitTypedPayload()
+                }
+            }
+            .labelStyle(.titleAndIcon)
+            .disabled(model.isWorking)
+            .accessibilityHint("Pastes the code and checks it.")
             Button("Continue") { Task { await model.submitTypedPayload() } }
                 .memryPrimaryAction()
                 .disabled(!model.canSubmitTypedPayload)

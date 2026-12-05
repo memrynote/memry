@@ -71,6 +71,10 @@ final class DeviceLinkingViewModel {
     /// every 3 s, which is 20 per 60 s; matching it stays comfortably inside a
     /// cap a client that cannot count its own requests could not honour.
     static let pollInterval = Duration.seconds(3)
+    /// How long "Checking that code" waits for `DeviceLink.scan` before the
+    /// screen gives the user their buttons back. The call itself cannot be
+    /// cancelled (spec-defect 108); its late answer is dropped.
+    static let answerTimeout = Duration.seconds(15)
 
     private(set) var phase: Phase = .idle
     /// §3.6's six decimal digits, shown on both screens. Not key material: a
@@ -88,6 +92,8 @@ final class DeviceLinkingViewModel {
     /// the screen or holds the camera. The scan keeps running and picks up
     /// when the camera is back; the screen says why and offers the code field.
     private(set) var cameraInterruption: CameraInterruption?
+    /// The running camera, for the viewfinder. Set only while scanning.
+    private(set) var preview: CameraPreview?
     /// What the user pastes when the camera cannot be used. First-class: the
     /// simulator and CI have no camera at all (research R13).
     var typedPayload = ""
@@ -98,7 +104,11 @@ final class DeviceLinkingViewModel {
     private let executor: CoreExecutor
     private let now: @Sendable () -> Date
     private let notifications: NotificationCenter
+    private let wait: @Sendable (Duration) async throws -> Void
     private var pollTask: Task<Void, Never>?
+    /// Bumped by each submission and by giving up on one, so an answer that
+    /// arrives for an abandoned submission is recognised and dropped.
+    private var submission = 0
 
     init(
         link: any DeviceLinkProtocol,
@@ -106,14 +116,22 @@ final class DeviceLinkingViewModel {
         secureStore: any SecureStore,
         executor: CoreExecutor,
         now: @escaping @Sendable () -> Date = { Date() },
-        notifications: NotificationCenter = .default
+        notifications: NotificationCenter = .default,
+        wait: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
     ) {
         self.notifications = notifications
+        self.wait = wait
         self.link = link
         self.capture = capture
         self.secureStore = secureStore
         self.executor = executor
         self.now = now
+        (capture as? QRCodeScanner)?.onPreview { [weak self] preview in
+            Task { @MainActor in
+                guard self?.phase == .scanning else { return }
+                self?.preview = preview
+            }
+        }
     }
 
     // MARK: - What the screens show
@@ -203,6 +221,7 @@ final class DeviceLinkingViewModel {
         }
         observers.forEach(notifications.removeObserver)
         cameraInterruption = nil
+        preview = nil
         switch scanned {
         case let .success(payload): await submit(payload)
         case let .failure(error): record(error, phase: .idle)
@@ -238,8 +257,16 @@ final class DeviceLinkingViewModel {
         }
         error = nil
         phase = .submitting
+        submission += 1
+        let mine = submission
+        let watchdog = Task { [weak self, wait] in
+            guard (try? await wait(Self.answerTimeout)) != nil else { return }
+            self?.giveUp(on: mine)
+        }
+        defer { watchdog.cancel() }
         do {
             let scan = try await link.scan(qrPayload: payload)
+            guard submission == mine else { return await dropLateAnswer() }
             sasCode = scan.sasCode
             expiresAt = scan.expiresAt
             typedPayload = ""
@@ -247,10 +274,30 @@ final class DeviceLinkingViewModel {
             Log.auth.notice("device linking scan accepted")
             startPolling()
         } catch let raised as LinkingError {
+            guard submission == mine else { return }
             record(raised, phase: phaseAfterScanFailure(raised))
         } catch {
+            guard submission == mine else { return }
             record(error, phase: .failed)
         }
+    }
+
+    /// The scan took too long: the screen goes back to scannable with a
+    /// reason and a retry, instead of a spinner with no way out.
+    private func giveUp(on attempt: Int) {
+        guard submission == attempt, phase == .submitting else { return }
+        submission += 1
+        error = ErrorMapping.linkingNoAnswer
+        phase = .idle
+        Log.auth.error("device linking scan got no answer", .code(ErrorMapping.linkingNoAnswer.code))
+    }
+
+    /// A scan answered after the screen gave up on it. Its session is
+    /// dropped so the next code starts clean, unless a newer one is running.
+    private func dropLateAnswer() async {
+        Log.auth.notice("device linking dropped a late scan answer")
+        guard phase != .submitting, phase != .confirming else { return }
+        try? await executor.run { [link] in link.cancel() }
     }
 
     /// A code that was never readable leaves the user on the scan screen,

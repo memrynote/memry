@@ -56,6 +56,38 @@ private final class ScriptedDeviceLink: DeviceLinkProtocol, @unchecked Sendable 
     func isPending() -> Bool { true }
 }
 
+/// A `DeviceLink` whose scan answers only once the test releases it: the
+/// server that never replies, as the user saw on "Checking that code".
+private final class StalledDeviceLink: DeviceLinkProtocol, @unchecked Sendable {
+    private let gate = Mutex<(released: Bool, waiting: CheckedContinuation<Void, Never>?)>((false, nil))
+    let cancels = Mutex<Int>(0)
+
+    func scan(qrPayload: String) async throws -> LinkingScan {
+        await withCheckedContinuation { continuation in
+            let resumeNow = gate.withLock { state -> Bool in
+                if state.released { return true }
+                state.waiting = continuation
+                return false
+            }
+            if resumeNow { continuation.resume() }
+        }
+        return LinkingScan(sessionId: "late", sasCode: "135790", expiresAt: 4_102_444_800)
+    }
+
+    func release() {
+        let waiting = gate.withLock { state -> CheckedContinuation<Void, Never>? in
+            state.released = true
+            defer { state.waiting = nil }
+            return state.waiting
+        }
+        waiting?.resume()
+    }
+
+    func pollOnce() async throws -> LinkingPoll { .awaitingApproval }
+    func cancel() { cancels.withLock { $0 += 1 } }
+    func isPending() -> Bool { true }
+}
+
 /// A `CodeCapture` that never touches a camera.
 private final class ScriptedCapture: CodeCapture, @unchecked Sendable {
     let scanCount = Mutex<Int>(0)
@@ -383,5 +415,34 @@ struct DeviceLinkingTests {
 
         #expect(model.error == nil)
         #expect(model.phase == .idle)
+    }
+
+    /// The scan call cannot be cancelled, so a server that never answers left
+    /// the screen on "Checking that code" with no way out. The screen gives
+    /// up, offers a retry, and drops the late answer's session.
+    @Test("a scan with no answer gives the screen back, and its late answer is dropped", .timeLimit(.minutes(1)))
+    @MainActor
+    func aStalledScanGivesUp() async {
+        let link = StalledDeviceLink()
+        let model = DeviceLinkingViewModel(
+            link: link,
+            capture: ScriptedCapture(),
+            secureStore: MemoryStore(),
+            executor: CoreExecutor(label: "t153-stalled"),
+            wait: { _ in }
+        )
+        model.typedPayload = "payload"
+        let submitting = Task { await model.submitTypedPayload() }
+        while model.phase != .idle || model.error == nil { await Task.yield() }
+
+        #expect(model.error?.code == ErrorMapping.linkingNoAnswer.code)
+        #expect(model.canSubmitTypedPayload)
+
+        link.release()
+        await submitting.value
+
+        #expect(model.phase == .idle)
+        #expect(model.sasCode == nil)
+        #expect(link.cancels.withLock { $0 } == 1)
     }
 }

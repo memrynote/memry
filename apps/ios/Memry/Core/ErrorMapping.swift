@@ -175,6 +175,15 @@ enum ErrorMapping {
         .retry
     )
 
+    /// The shell stopped waiting for `DeviceLink.scan`, which cannot be
+    /// cancelled (spec-defect 108). Minted here, not by the core.
+    static let linkingNoAnswer = copy(
+        "linking.noAnswer",
+        "Memry did not hear back about that code.",
+        "Check your connection and that your other device still shows the code, then try again.",
+        .retry
+    )
+
     // MARK: - Crypto and recovery
 
     static func userFacing(_ error: CryptoError) -> UserFacingError {

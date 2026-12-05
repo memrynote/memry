@@ -113,6 +113,8 @@ enum SettingsCopy {
     static func deleteVaultTitle(_ name: String) -> String { "Delete “\(name)” from your account?" }
     static let deleteVaultMessage = "Its items are removed from the server and from every device that has not opened it. This cannot be undone."
     static let deleteFromAccount = "Delete from account"
+    static let deleteCurrentVaultMessage = "This \(ThisDevice.noun) opens another vault first. " + deleteVaultMessage
+    static func openAndDelete(_ name: String) -> String { "Open “\(name)” and delete" }
 
     // General
     static let language = "Language"

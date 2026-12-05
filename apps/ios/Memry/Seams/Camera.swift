@@ -43,6 +43,7 @@ final class QRCodeScanner: CodeCapture {
     private let authorization: any CaptureAuthorizing
     private let makeSession: @Sendable () -> any QRCaptureSession
     private let inFlight = Mutex<Scan?>(nil)
+    private let previewSink = Mutex<(@Sendable (CameraPreview) -> Void)?>(nil)
 
     /// - Parameters:
     ///   - authorization: the two `AVCaptureDevice` authorization calls,
@@ -60,6 +61,12 @@ final class QRCodeScanner: CodeCapture {
         self.emitter = emitter
         self.authorization = authorization
         self.makeSession = makeSession
+    }
+
+    /// Where a starting scan's session goes, so the screen can show a
+    /// viewfinder. Without one the camera runs blind and looks closed.
+    func onPreview(_ sink: @escaping @Sendable (CameraPreview) -> Void) {
+        previewSink.withLock { $0 = sink }
     }
 
     // MARK: - Permission
@@ -161,6 +168,9 @@ final class QRCodeScanner: CodeCapture {
                 // device. The running scan is left alone.
                 continuation.resume(throwing: CaptureError.Failed(what: "a scan is already running"))
                 return
+            }
+            if let preview = session.preview, let sink = previewSink.withLock({ $0 }) {
+                sink(preview)
             }
             // Started only once the scan is claimable, so a payload the
             // platform delivers synchronously from `startRunning` still has
@@ -270,6 +280,24 @@ protocol QRCaptureSession: AnyObject, Sendable {
     func setMetadataObjectTypes(_ types: [AVMetadataObject.ObjectType]) throws
     func startRunning()
     func stopRunning()
+    /// The session a viewfinder shows. `nil` for a session with no camera.
+    var preview: CameraPreview? { get }
+}
+
+extension QRCaptureSession {
+    var preview: CameraPreview? { nil }
+}
+
+/// A running capture session, handed to the viewfinder. `AVCaptureSession` is
+/// thread-safe for the preview layer's use, which is all the main actor does.
+final class CameraPreview: @unchecked Sendable {
+    let session: AVCaptureSession
+    let device: AVCaptureDevice
+
+    init(session: AVCaptureSession, device: AVCaptureDevice) {
+        self.session = session
+        self.device = device
+    }
 }
 
 /// The real session. Every failure is a typed `CaptureError`; nothing here
@@ -285,6 +313,7 @@ final class CameraCaptureSession: QRCaptureSession, @unchecked Sendable {
     /// cooperative thread on it would stall unrelated work.
     private let queue = DispatchQueue(label: "com.memry.ios.capture", qos: .userInitiated)
     private var sink: MetadataSink?
+    private(set) var preview: CameraPreview?
 
     func addCameraInput() throws {
         guard let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back) else {
@@ -294,6 +323,7 @@ final class CameraCaptureSession: QRCaptureSession, @unchecked Sendable {
             throw CaptureError.Failed(what: "the camera could not be opened")
         }
         session.addInput(input)
+        preview = CameraPreview(session: session, device: device)
     }
 
     func addMetadataOutput(sink: @escaping @Sendable (String?) -> Void) throws {
