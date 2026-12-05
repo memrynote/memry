@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { SELECTORS } from '../../harness/app-helpers'
+import { typeInEditor } from '../../harness/editor'
 import { createNote, getNote, listedNotes, openFromSidebar } from '../../harness/notes'
 import type { TagSchemaSnapshot } from '@memry/contracts/tag-schema-api'
 
@@ -201,10 +202,12 @@ test('a relation field picks a new object, shows on its Linked here and follows 
     .poll(() => frontmatter(file()), { timeout: 10_000 })
     .toMatch(new RegExp(`^Company:\\n\\s+- '${acmeLink}'`, 'm'))
 
-  // An inline #meeting in the body tags the text, not the note's header.
+  // An inline #meeting in the body tags the text, not the note's header. WebDriver's key actions
+  // put no text into a contenteditable, so the text goes in through `typeInEditor`.
   await editor.click()
+  await expect(editor).toBeFocused()
   await page.keyboard.press('ControlOrMeta+End')
-  await page.keyboard.type(' Met at #meeting ')
+  await typeInEditor(page, ' Met at #meeting ')
   await expect(editor).toContainText('meeting')
   await expect.poll(file, { timeout: 10_000 }).toContain('Met at')
   expect(await headerTags()).toContain('person')

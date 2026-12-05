@@ -19,6 +19,7 @@ import { typeInEditor } from '../../harness/editor'
 import { restart } from '../../harness/tauri-lifecycle'
 import { test, expect } from '../../harness/test'
 import { invoke } from '../../harness/vault-commands'
+import { pollUntil } from '../../harness/wait'
 
 const stamp = (): string => `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
 
@@ -28,23 +29,46 @@ const PULSE_MS = 150
 const chip = (scope: string, target: string): string =>
   `${scope} [data-wiki-link][data-target="${target}"]`
 
-/** The pane whose open note carries `title` in its title field. */
+/**
+ * The pane whose open note carries `title` in its title field. A split remounts both panes'
+ * editors, so the title field fills a moment after the pane appears: waited for.
+ */
 async function paneOf(page: Page, title: string): Promise<string> {
-  const id = await page.evaluate(
-    ([pane, field, wanted]: [string, string, string]) =>
-      Array.from(document.querySelectorAll(pane))
-        .find((node) => node.querySelector<HTMLTextAreaElement>(field)?.value === wanted)
-        ?.getAttribute('data-pane-id') ?? null,
-    [SELECTORS.tabPane, NOTE_TITLE, title]
+  const id = await pollUntil(() =>
+    page.evaluate(
+      ([pane, field, wanted]: [string, string, string]) =>
+        Array.from(document.querySelectorAll(pane))
+          .find((node) => node.querySelector<HTMLTextAreaElement>(field)?.value === wanted)
+          ?.getAttribute('data-pane-id') ?? undefined,
+      [SELECTORS.tabPane, NOTE_TITLE, title]
+    )
   )
   if (!id) throw new Error(`no pane shows the note "${title}"`)
   return `${SELECTORS.tabPane}[data-pane-id="${id}"]`
 }
 
-/** Makes A's tab the active one and puts the caret at the end of its last block. */
-async function caretAtEnd(page: Page, title: string): Promise<void> {
+/**
+ * Makes A's tab the active one and puts the caret at the end of its last block. The active editor
+ * is published once the remounted editor registers, and until then `__memryActiveEditor` is
+ * absent or the other pane's: waited for until it holds `marker`, a line only A has.
+ */
+async function caretAtEnd(page: Page, title: string, marker: string): Promise<void> {
   await page.locator(SELECTORS.tab).filter({ hasText: title }).first().click()
   await expect(page.locator(await paneOf(page, title))).toBeVisible()
+  await expect
+    .poll(() =>
+      page.evaluate((wanted: string) => {
+        type Block = { content?: Array<{ text?: string }> | string }
+        const editor = (window as unknown as { __memryActiveEditor?: { document: Block[] } })
+          .__memryActiveEditor
+        return (editor?.document ?? []).some(
+          (block) =>
+            Array.isArray(block.content) &&
+            block.content.some((part) => part.text?.includes(wanted))
+        )
+      }, marker)
+    )
+    .toBe(true)
   await page.evaluate(() => {
     const editor = (
       window as unknown as {
@@ -140,7 +164,7 @@ test('renaming a note from its title repairs the link in an open, unsaved linkin
   await invokeTest(app, 'e2e_set_next_context_menu_selection', { selection: 'split-right' })
   await page.locator(SELECTORS.activeTab).first().click({ button: 'right' })
   await expect(page.locator(SELECTORS.tabPane)).toHaveCount(2)
-  await caretAtEnd(page, linker.title)
+  await caretAtEnd(page, linker.title, 'Links to')
   const linkerPane = await paneOf(page, linker.title)
   const targetPane = await paneOf(page, target.title)
   await expect(page.locator(chip(linkerPane, target.title))).toBeVisible({ timeout: 15_000 })
@@ -191,7 +215,7 @@ test('renaming a note from its title repairs the link in an open, unsaved linkin
 
   // A's next save writes its document again: the old link does not come back.
   const before = (await writebackDebug(app, linker.id))?.performedCount ?? 0
-  await caretAtEnd(page, linker.title)
+  await caretAtEnd(page, linker.title, 'Links to')
   await typeInEditor(page, '-typedafter')
   await waitForWritebackToSettle(app, linker.id, before)
   const saved = readFileSync(linkerFile, 'utf8')
