@@ -20,6 +20,8 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use memry_core::api::calendar_records::CalendarSourceRecord;
+use memry_core::api::errors::TransportError;
+use memry_core::seams::transport::HttpRequest;
 use serde_json::{Value, json};
 use tokio::runtime::Handle;
 use tokio::sync::Notify;
@@ -31,6 +33,7 @@ use crate::calendar_providers::google_accounts::{GoogleAccountError, GoogleAccou
 use crate::calendar_providers::google_sync::GoogleSync;
 use crate::config::{MemryEnv, RuntimeConfig};
 use crate::launch_env::LaunchEnv;
+use crate::seams::transport::SyncTransport;
 use crate::session::OpenVault;
 use crate::settings::read_local;
 
@@ -83,22 +86,22 @@ pub enum ChannelError {
     #[error("the sync server answered {0}")]
     Server(u16),
     #[error("the sync server is unreachable: {0}")]
-    Network(reqwest::Error),
+    Network(TransportError),
     #[error(transparent)]
     Google(#[from] GoogleError),
 }
 
-/// The sync server's `/calendar/channels`.
+/// The sync server's `/calendar/channels`, through the pinned transport.
 pub struct ChannelServer {
-    http: reqwest::Client,
+    transport: SyncTransport,
     base_url: String,
     session: Arc<dyn MemrySession>,
 }
 
 impl ChannelServer {
-    pub fn new(http: reqwest::Client, base_url: &str, session: Arc<dyn MemrySession>) -> Self {
+    pub fn new(transport: SyncTransport, base_url: &str, session: Arc<dyn MemrySession>) -> Self {
         Self {
-            http,
+            transport,
             base_url: base_url.trim_end_matches('/').to_owned(),
             session,
         }
@@ -106,7 +109,7 @@ impl ChannelServer {
 
     async fn send(
         &self,
-        method: reqwest::Method,
+        method: &str,
         path: &str,
         body: Option<Value>,
     ) -> Result<(), ChannelError> {
@@ -115,21 +118,24 @@ impl ChannelServer {
             .access_token()
             .await
             .ok_or(ChannelError::SignedOut)?;
-        let mut request = self
-            .http
-            .request(method, format!("{}/calendar/channels{path}", self.base_url))
-            .timeout(REQUEST_TIMEOUT)
-            .bearer_auth(token);
-        if let Some(body) = body {
-            request = request.json(&body);
+        let mut headers = HashMap::from([("authorization".to_owned(), format!("Bearer {token}"))]);
+        if body.is_some() {
+            headers.insert("content-type".to_owned(), "application/json".to_owned());
         }
-        let response = request
-            .send()
+        let response = self
+            .transport
+            .send(HttpRequest {
+                method: method.to_owned(),
+                url: format!("{}/calendar/channels{path}", self.base_url),
+                headers,
+                body: body.map(|body| body.to_string().into_bytes()),
+                timeout_ms: u64::try_from(REQUEST_TIMEOUT.as_millis()).unwrap_or(u64::MAX),
+            })
             .await
-            .map_err(|e| ChannelError::Network(e.without_url()))?;
-        match response.status() {
-            status if status.is_success() => Ok(()),
-            status => Err(ChannelError::Server(status.as_u16())),
+            .map_err(ChannelError::Network)?;
+        match response.status {
+            status if (200..300).contains(&status) => Ok(()),
+            status => Err(ChannelError::Server(status)),
         }
     }
 
@@ -142,24 +148,20 @@ impl ChannelServer {
         expires_at: i64,
     ) -> Result<(), ChannelError> {
         let body = json!({"channelId": channel_id, "sourceId": source_id, "token": token, "expiresAt": expires_at});
-        self.send(reqwest::Method::POST, "", Some(body)).await
+        self.send("POST", "", Some(body)).await
     }
 
     /// `attachResourceId`.
     async fn attach(&self, channel_id: &str, resource_id: &str) -> Result<(), ChannelError> {
         let path = format!("/{channel_id}");
-        self.send(
-            reqwest::Method::PATCH,
-            &path,
-            Some(json!({"resourceId": resource_id})),
-        )
-        .await
+        self.send("PATCH", &path, Some(json!({"resourceId": resource_id})))
+            .await
     }
 
     /// `deleteOnServer`: best effort, the server's cron reaps what stays.
     async fn delete(&self, channel_id: &str) {
         let path = format!("/{channel_id}");
-        if let Err(error) = self.send(reqwest::Method::DELETE, &path, None).await
+        if let Err(error) = self.send("DELETE", &path, None).await
             && !matches!(error, ChannelError::SignedOut)
         {
             tracing::warn!(

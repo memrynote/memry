@@ -72,8 +72,11 @@ fn the_article_is_written_below_the_section_with_its_saved_images() {
         )),
         "{file}"
     );
+    // The header's `readwise_url` is the document's own URL on `images.test`; the article below
+    // the section names no image host.
+    let body = &file[end..];
     for absent in ["images.test", "127.0.0.1", "local.png", "alert(1)"] {
-        assert!(!file.contains(absent), "{absent} in {file}");
+        assert!(!body.contains(absent), "{absent} in {file}");
     }
 }
 

@@ -10,16 +10,18 @@ use memry_desktop::calendar_providers::google::channels::{self, ChannelServer, G
 use memry_desktop::calendar_providers::google_sync::GoogleRunner;
 use memry_desktop::config::RuntimeConfig;
 use memry_desktop::launch_env::LaunchEnv;
+use memry_desktop::seams::transport::SyncTransport;
 use memry_desktop::session::Session;
 use tauri::{AppHandle, Manager, Wry};
 
 /// `calendar_google::register`, then push on its runner.
 pub fn register(app: &AppHandle<Wry>, session: &Session) {
     crate::commands::calendar_google::register(app, session);
-    let (Some(runner), Some(config), Some(account)) = (
+    let (Some(runner), Some(config), Some(account), Some(transport)) = (
         app.try_state::<Arc<GoogleRunner>>(),
         app.try_state::<RuntimeConfig>(),
         app.try_state::<Arc<AccountService>>(),
+        app.try_state::<SyncTransport>(),
     ) else {
         tracing::warn!(scope = "calendar_providers", "Google push channels are off");
         return;
@@ -28,7 +30,7 @@ pub fn register(app: &AppHandle<Wry>, session: &Session) {
         return;
     };
     let server = ChannelServer::new(
-        memry_desktop::http::client(),
+        transport.inner().clone(),
         &config.sync_server_url,
         account.inner().clone(),
     );

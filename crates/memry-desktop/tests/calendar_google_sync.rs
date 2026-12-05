@@ -983,6 +983,10 @@ mod push_channels {
     //! sent back; refused calendars are kept off, a channel near its end is replaced, one whose
     //! calendar left the pass stops, and a runner stop stops them all. Signed out, none starts.
 
+    use memry_core::api::errors::TransportError;
+    use memry_core::seams::transport::{
+        HttpRequest, HttpResponse, SocketHandle, SocketListener, SocketRequest, Transport,
+    };
     use memry_desktop::calendar_providers::google::channels::{
         ChannelServer, GoogleChannels, MemrySession, PUSH_UNSUPPORTED_KEY, ROTATION_MARGIN, TTL,
     };
@@ -1031,9 +1035,43 @@ mod push_channels {
         seen.iter().map(|s| url_of(s).path().to_owned()).collect()
     }
 
+    /// The pinned transport's part the channels use: one request to the fake sync server, its
+    /// status back. The app's transport serves only memry hosts, so the test relays instead.
+    struct Relay(reqwest::Client);
+
+    #[async_trait::async_trait]
+    impl Transport for Relay {
+        async fn send(&self, request: HttpRequest) -> Result<HttpResponse, TransportError> {
+            let method = reqwest::Method::from_bytes(request.method.as_bytes()).unwrap();
+            let mut wire = self.0.request(method, &request.url);
+            for (name, value) in &request.headers {
+                wire = wire.header(name, value);
+            }
+            if let Some(body) = request.body {
+                wire = wire.body(body);
+            }
+            let response = wire.send().await.map_err(|error| TransportError::Failed {
+                what: error.to_string(),
+            })?;
+            Ok(HttpResponse {
+                status: response.status().as_u16(),
+                headers: Default::default(),
+                body: response.bytes().await.unwrap_or_default().to_vec(),
+            })
+        }
+
+        fn open_socket(
+            &self,
+            _: SocketRequest,
+            _: Arc<dyn SocketListener>,
+        ) -> Result<Arc<dyn SocketHandle>, TransportError> {
+            unreachable!("the channels open no socket")
+        }
+    }
+
     fn channels(server: &Harness, signed: Signed, ttl: Duration) -> GoogleChannels {
-        let http = server.builder().build().unwrap();
-        let server = ChannelServer::new(http, "https://sync.example", Arc::new(signed));
+        let relay = Arc::new(Relay(server.builder().build().unwrap()));
+        let server = ChannelServer::new(relay, "https://sync.example", Arc::new(signed));
         GoogleChannels::with_ttl(server, WEBHOOK.into(), ttl, ROTATION_MARGIN)
     }
 

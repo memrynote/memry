@@ -12,7 +12,7 @@ use flate2::Compression;
 use flate2::write::GzEncoder;
 use memry_desktop::import::apple_notes::AppleNotesImporter;
 use memry_desktop::import::apple_notes::locked::{CHECK_CANCELLED, check_notes_unlock};
-use memry_desktop::import::apple_notes::store::scan_folders;
+use memry_desktop::import::apple_notes::store::{ACCESS_DENIED_HINT, scan_folders};
 use memry_desktop::import::{
     ImportContext, ImportError, ImportInput, ImportSummary, Importer, Registry,
 };
@@ -411,5 +411,11 @@ fn a_wal_that_cannot_be_copied_fails_the_open_instead_of_reading_a_stale_snapsho
     let path = library(dir.path());
     fs::create_dir(path.join("NoteStore.sqlite-wal")).unwrap();
     let error = scan_folders(path.to_str().unwrap()).unwrap_err().0;
-    assert!(error.contains("NoteStore.sqlite-wal"), "{error}");
+    // Windows refuses to copy a folder as an access denial, which the open tells as the access
+    // hint; elsewhere the failure names the sidecar.
+    if cfg!(windows) {
+        assert_eq!(error, ACCESS_DENIED_HINT);
+    } else {
+        assert!(error.contains("NoteStore.sqlite-wal"), "{error}");
+    }
 }
