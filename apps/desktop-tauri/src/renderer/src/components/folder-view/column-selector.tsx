@@ -725,9 +725,9 @@ function FormulaItem({
           {formula.expression}
         </span>
       </label>
-      {/* Action buttons (visible on hover) */}
+      {/* Action buttons (visible on hover or keyboard focus) */}
       {(onEdit || onDelete) && (
-        <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
+        <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
           {onEdit && (
             <TooltipProvider delayDuration={300}>
               <Tooltip>
