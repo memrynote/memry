@@ -2442,7 +2442,8 @@
         "entitlement": "Den här enhetens nycklar är återställda, men synk kräver en aktiv Sync-plan.",
         "unavailable": "Den här enhetens nycklar är återställda, men synken kunde inte starta. Den försöker igen; starta om Memry om den inte gör det.",
         "unavailable-restart": "Den här enhetens nycklar är återställda, men synken kunde inte starta. Starta om Memry; om synken fortfarande inte startar, logga ut och logga in igen."
-      }
+      },
+      "statusLabel": "Synkroniseringsstatus: {status}"
     },
     "pagesSettingsAiInlineSection": {
       "httpLocalhost11434V1": "http://localhost:11434/v1"

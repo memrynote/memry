@@ -5,7 +5,6 @@ import { FilterRow } from './folder-view/filter-row'
 import { VaultSwitcher } from './vault-switcher'
 import { TemplateSelector } from './note/template-selector'
 import { OutlineEdge } from './note/outline-edge'
-import { TaskCreationPopover } from './note/content-area/task-block/task-creation-popover'
 import { useTaskBlockData } from './note/content-area/task-block/use-task-block-data'
 import { TaskGroup, StatusTaskGroup } from './tasks/task-group'
 import { TodayTaskRow } from './tasks/today-task-row'
@@ -28,7 +27,6 @@ const mocks = vi.hoisted(() => ({
   removeVault: vi.fn(),
   openSettings: vi.fn(),
   logout: vi.fn(),
-  taskCreate: vi.fn(),
   taskGet: vi.fn(),
   taskListeners: {} as Record<string, (event: any) => void>,
   deleteFolder: vi.fn(),
@@ -99,22 +97,9 @@ vi.mock('@/hooks/use-templates', () => ({
   useTemplates: () => ({ templates: mocks.templates, isLoading: false })
 }))
 
-vi.mock('@/contexts/tasks', () => ({
-  useTasksOptional: () => ({
-    projects: [
-      { id: 'inbox', name: 'Inbox', isDefault: true, isArchived: false },
-      { id: 'archive', name: 'Archive', isDefault: false, isArchived: true }
-    ]
-  })
-}))
-
 vi.mock('@/services/tasks-service', () => ({
   tasksService: {
-    create: (...args: unknown[]) => mocks.taskCreate(...args),
-    get: (...args: unknown[]) => mocks.taskGet(...args),
-    // The popover resolves its default project from the note's project links
-    // before it shows the form (#2271).
-    listForItem: () => Promise.resolve([])
+    get: (...args: unknown[]) => mocks.taskGet(...args)
   },
   onTaskUpdated: (callback: (event: unknown) => void) => {
     mocks.taskListeners.updated = callback
@@ -623,8 +608,10 @@ function task(overrides: Partial<Task> = {}): Task {
     dueTime: null,
     isRepeating: false,
     repeatConfig: null,
+    repeatFrom: null,
     linkedNoteIds: [],
     sourceNoteId: null,
+    tags: [],
     parentId: null,
     subtaskIds: [],
     createdAt: new Date('2026-05-01T00:00:00.000Z'),
@@ -663,10 +650,6 @@ beforeEach(() => {
   mocks.switchVault.mockResolvedValue(undefined)
   mocks.removeVault.mockResolvedValue(undefined)
   mocks.logout.mockResolvedValue(undefined)
-  mocks.taskCreate.mockResolvedValue({
-    success: true,
-    task: { id: 'created-task', title: 'Created task' }
-  })
   mocks.taskGet.mockResolvedValue(task({ id: 'task-block', title: 'Block task' }))
   mocks.taskListeners = {}
   mocks.deleteFolder.mockResolvedValue({ success: true })
@@ -909,7 +892,7 @@ describe('cold major renderer components', () => {
         task={parent}
         project={proj}
         subtasks={[child]}
-        progress={{ completed: 1, total: 1 }}
+        progress={{ completed: 1, total: 1, percentage: 100 }}
         isExpanded={false}
         isCompleted
         renderMode="overlay"
@@ -954,7 +937,7 @@ describe('cold major renderer components', () => {
     expect(callbacks.click).toHaveBeenCalledWith('child')
   })
 
-  it('handles outline hover and task creation flow', async () => {
+  it('handles outline hover', () => {
     const onHeadingClick = vi.fn()
     const { rerender } = render(<OutlineEdge headings={[]} onHeadingClick={onHeadingClick} />)
     expect(screen.queryByRole('navigation')).not.toBeInTheDocument()
@@ -973,47 +956,6 @@ describe('cold major renderer components', () => {
     fireEvent.mouseEnter(screen.getByText('', { selector: '.vertical-connector' }).parentElement!)
     fireEvent.click(screen.getByText('Heading two'))
     expect(onHeadingClick).toHaveBeenCalledWith('h2')
-
-    const onCreated = vi.fn()
-    const onCancel = vi.fn()
-    const anchor = { current: document.createElement('span') }
-    rerender(
-      <TaskCreationPopover
-        isOpen
-        anchorRef={anchor}
-        title="Created task"
-        noteId="note-1"
-        onCreated={onCreated}
-        onCancel={onCancel}
-      />
-    )
-    // The form mounts once the note's project has been resolved.
-    fireEvent.click(await screen.findByTitle('High'))
-    fireEvent.change(screen.getByDisplayValue(''), { target: { value: '2026-05-12' } })
-    fireEvent.click(screen.getByText('Create'))
-    await waitFor(() => expect(onCreated).toHaveBeenCalledWith('created-task', 'Created task'))
-    expect(mocks.taskCreate).toHaveBeenCalledWith({
-      projectId: 'inbox',
-      title: 'Created task',
-      priority: 3,
-      dueDate: '2026-05-12',
-      linkedNoteIds: ['note-1']
-    })
-
-    mocks.taskCreate.mockResolvedValueOnce({ success: false, error: 'No create' })
-    rerender(
-      <TaskCreationPopover
-        isOpen
-        anchorRef={anchor}
-        title="Failed task"
-        onCreated={onCreated}
-        onCancel={onCancel}
-      />
-    )
-    fireEvent.click(await screen.findByText('Create'))
-    expect(await screen.findByText('No create')).toBeInTheDocument()
-    fireEvent.keyDown(screen.getByText('Failed task').parentElement!, { key: 'Escape' })
-    expect(onCancel).toHaveBeenCalled()
   })
 
   it('loads task block data and handles note tree delete flows', async () => {
@@ -1073,7 +1015,17 @@ describe('cold major renderer components', () => {
         refreshFolders
       })
     )
-    act(() => failing.result.current.handleDeleteClick({ id: 'note-2', title: 'Bad' }))
+    act(() =>
+      failing.result.current.handleDeleteClick({
+        id: 'note-2',
+        title: 'Bad',
+        path: 'notes/note-2.md',
+        created: new Date('2026-05-01T00:00:00.000Z'),
+        modified: new Date('2026-05-01T00:00:00.000Z'),
+        tags: [],
+        wordCount: 0
+      })
+    )
     await act(async () => {
       await failing.result.current.handleDeleteConfirm()
     })

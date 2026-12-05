@@ -740,11 +740,18 @@
       "exampleBuyMilkTomorrowHighPersonal": "Ví dụ: “Mua sữa !tomorrow !!high #personal”"
     },
     "componentsTasksQuickAddQuickOptionsBar": {
-      "quickOptions": "Tùy chọn nhanh:"
+      "quickOptions": "Tùy chọn nhanh:",
+      "insertOption": "Chèn {option}: {description}",
+      "dueToday": "Đến hạn hôm nay",
+      "dueTomorrow": "Đến hạn ngày mai",
+      "highPriority": "Ưu tiên cao",
+      "lowPriority": "Ưu tiên thấp",
+      "setProject": "Đặt dự án"
     },
     "componentsTasksRepeatIndicator": {
       "of": "trên ",
-      "completed": "đã hoàn thành"
+      "completed": "đã hoàn thành",
+      "ariaLabel": "Định kỳ: {rule}"
     },
     "componentsTasksRepeatPicker": {
       "selectRepeatFrequency": "Chọn tần suất lặp lại",
@@ -835,6 +842,14 @@
       "noUpcomingTasks": "Không có công việc sắp tới",
       "tasksDueInTheNext7DaysWillAppearHerePlanYourWeekByAdding": "Công việc đến hạn trong 7 ngày tới sẽ xuất hiện ở đây. Hãy lên kế hoạch cho tuần bằng cách thêm vài công việc.",
       "addTask2": "Thêm công việc"
+    },
+    "componentsTasksTaskRow": {
+      "ariaLabel": "Công việc: {title}",
+      "ariaLabelCompleted": "Công việc: {title}, đã hoàn thành",
+      "selectTask": "Chọn {title}"
+    },
+    "componentsTasksSectionDivider": {
+      "addTaskTo": "Thêm công việc vào {section}"
     }
   },
   "phaseI": {

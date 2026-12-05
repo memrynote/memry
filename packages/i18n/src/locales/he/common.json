@@ -784,7 +784,8 @@
       "searchIcons": "חיפוש סמלים…",
       "all": "הכול",
       "clearIcon": "ניקוי הסמל",
-      "noIconsFoundFor": "לא נמצאו סמלים עבור \""
+      "noIconsFoundFor": "לא נמצאו סמלים עבור \"",
+      "selectNamedIcon": "בחירת הסמל {icon}"
     },
     "componentsKeyboardShortcutsModal": {
       "keyboardShortcuts": "קיצורי מקלדת",
@@ -835,7 +836,8 @@
       "unknownTabType": "סוג כרטיסייה לא ידוע: "
     },
     "componentsTabsAccessibleTab": {
-      "unsavedChanges": "שינויים שלא נשמרו"
+      "unsavedChanges": "שינויים שלא נשמרו",
+      "closeTab": "סגירת הכרטיסייה {title}"
     },
     "componentsTabsNewTabMenu": {
       "newTab": "כרטיסייה חדשה",

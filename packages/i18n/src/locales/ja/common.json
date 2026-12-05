@@ -784,7 +784,8 @@
       "searchIcons": "アイコンを検索…",
       "all": "すべて",
       "clearIcon": "アイコンをクリア",
-      "noIconsFoundFor": "アイコンが見つかりません：\""
+      "noIconsFoundFor": "アイコンが見つかりません：\"",
+      "selectNamedIcon": "{icon} アイコンを選択"
     },
     "componentsKeyboardShortcutsModal": {
       "keyboardShortcuts": "キーボードショートカット",
@@ -835,7 +836,8 @@
       "unknownTabType": "不明なタブの種類: "
     },
     "componentsTabsAccessibleTab": {
-      "unsavedChanges": "未保存の変更"
+      "unsavedChanges": "未保存の変更",
+      "closeTab": "{title} タブを閉じる"
     },
     "componentsTabsNewTabMenu": {
       "newTab": "新しいタブ",

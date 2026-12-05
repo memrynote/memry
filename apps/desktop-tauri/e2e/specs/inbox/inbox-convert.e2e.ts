@@ -8,6 +8,7 @@
 // is the app's own answer.
 import { dismissFirstRunOnboarding, navigateTo } from '../../harness/app-helpers'
 import { appReady } from '../../harness/app-ready'
+import { openInboxItem } from '../../harness/inbox'
 import type { Locator } from '../../harness/pw-compat/locator'
 import type { Page } from '../../harness/pw-compat/page'
 import { test, expect } from '../../harness/test'
@@ -51,11 +52,8 @@ async function openConvertForm(
 ): Promise<Locator> {
   await dismissFirstRunOnboarding(page)
   await navigateTo(page, 'inbox')
-  const row = inboxRow(page, id)
-  await expect(row).toBeVisible({ timeout: 15_000 })
-  await row.click()
-  const panel = page.locator('[data-testid="inbox-detail-panel"][data-state="open"]')
-  await expect(panel).toBeVisible()
+  await expect(inboxRow(page, id)).toBeVisible({ timeout: 15_000 })
+  const panel = await openInboxItem(page, id)
   const typeRadio = panel.getByRole('radio', { name: type, exact: true })
   await typeRadio.click()
   await expect(typeRadio).toHaveAttribute('aria-checked', 'true')

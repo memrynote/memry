@@ -740,11 +740,18 @@
       "exampleBuyMilkTomorrowHighPersonal": "Contoh: “Beli susu !tomorrow !!high #personal”"
     },
     "componentsTasksQuickAddQuickOptionsBar": {
-      "quickOptions": "Opsi cepat:"
+      "quickOptions": "Opsi cepat:",
+      "insertOption": "Sisipkan {option}: {description}",
+      "dueToday": "Jatuh tempo hari ini",
+      "dueTomorrow": "Jatuh tempo besok",
+      "highPriority": "Prioritas tinggi",
+      "lowPriority": "Prioritas rendah",
+      "setProject": "Atur proyek"
     },
     "componentsTasksRepeatIndicator": {
       "of": "dari ",
-      "completed": "selesai"
+      "completed": "selesai",
+      "ariaLabel": "Berulang: {rule}"
     },
     "componentsTasksRepeatPicker": {
       "selectRepeatFrequency": "Pilih frekuensi pengulangan",
@@ -835,6 +842,14 @@
       "noUpcomingTasks": "Tidak ada tugas yang akan datang",
       "tasksDueInTheNext7DaysWillAppearHerePlanYourWeekByAdding": "Tugas yang harus diselesaikan dalam 7 hari ke depan akan muncul di sini. Rencanakan minggu Anda dengan menambahkan beberapa tugas.",
       "addTask2": "Tambahkan tugas"
+    },
+    "componentsTasksTaskRow": {
+      "ariaLabel": "Tugas: {title}",
+      "ariaLabelCompleted": "Tugas: {title}, selesai",
+      "selectTask": "Pilih {title}"
+    },
+    "componentsTasksSectionDivider": {
+      "addTaskTo": "Tambahkan tugas ke {section}"
     }
   },
   "phaseI": {
