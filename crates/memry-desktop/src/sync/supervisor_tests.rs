@@ -403,5 +403,9 @@ async fn a_status_read_counts_the_writes_queued_while_offline() {
     let status = supervisor.status_now().await;
     assert_eq!(status.status, SyncStatusValue::Offline);
     assert_eq!(status.pending_count, 2);
-    assert_eq!(rig.passes(), passes, "reading the status runs no pass offline");
+    assert_eq!(
+        rig.passes(),
+        passes,
+        "reading the status runs no pass offline"
+    );
 }
