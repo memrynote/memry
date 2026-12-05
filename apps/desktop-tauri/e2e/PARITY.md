@@ -38,13 +38,13 @@ A `dropped` row names one of these reasons first:
 | `attachment-upload-redrive` | pending | API-body-write case skipped in the port (attachment-upload-redrive.e2e.ts:77): an API body write does not upload its embeds (OWNER-EMBEDDED-FILES-UPLOAD-ON-WRITE) |
 | `auth-state-machine` | `specs/settings/auth-state-machine.e2e.ts` | |
 | `body-crdt-coverage-variants` | pending | sync spec (L93 sync area) |
-| `body-crdt-create-propagation` | pending | sync spec (L93 sync area) |
+| `body-crdt-create-propagation` | `specs/two-device/body-crdt-create-propagation.e2e.ts` | |
 | `body-crdt-debt-restart` | pending | sync spec (L93 sync area) |
-| `body-crdt-different-note-edit` | pending | sync spec (L93 sync area) |
+| `body-crdt-different-note-edit` | `specs/two-device/body-crdt-different-note-edit.e2e.ts` | |
 | `body-crdt-feed-delivery` | pending | sync spec (L93 sync area) |
-| `body-crdt-outbox-restart` | pending | sync spec (L93 sync area) |
+| `body-crdt-outbox-restart` | `specs/two-device/body-crdt-outbox-restart.e2e.ts` | |
 | `body-crdt-same-note-merge` | pending | sync spec (L93 sync area) |
-| `body-crdt-single-writer-edit` | pending | sync spec (L93 sync area) |
+| `body-crdt-single-writer-edit` | `specs/two-device/body-crdt-single-writer-edit.e2e.ts` | |
 | `calendar` | `specs/calendar/calendar.e2e.ts` | |
 | `calendar-comprehensive` | pending | needs e2e hook: e2e_seed_calendar_projection |
 | `calendar-google-two-way-sync` | pending | needs e2e hook: e2e_seed_google_calendar_tokens, e2e_connect_google_calendar, e2e_sync_google_calendar_source, e2e_list_calendar_external_events, e2e_create/delete_google_calendar_event |
@@ -102,7 +102,7 @@ A `dropped` row names one of these reasons first:
 | `journal-reminder-edit` | `specs/shell/journal-reminder-edit.e2e.ts` | |
 | `journal-reminder-navigation` | `specs/shell/journal-reminder-navigation.e2e.ts` | |
 | `keyboard-shortcuts` | `specs/shell/keyboard-shortcuts.e2e.ts` | |
-| `manual-sync-smoke` | pending | sync spec (L93 sync area) |
+| `manual-sync-smoke` | `specs/two-device/manual-sync-smoke.e2e.ts` | |
 | `marquee-selection` | `specs/editor/marquee-selection.e2e.ts` | |
 | `marquee-selection-block-types` | `specs/editor/marquee-selection-block-types.e2e.ts` | |
 | `marquee-selection-journal` | `specs/editor/marquee-selection-journal.e2e.ts` | |
