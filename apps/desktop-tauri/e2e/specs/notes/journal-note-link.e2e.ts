@@ -7,7 +7,9 @@
 //
 // The day is seeded, not typed: `[[` typed over WebDriver is unreliable in WKWebView. The link
 // targets the fixture vault's `notes/sample-project.md`, the note Electron's spec linked to; a
-// second note with that title would make the link's target ambiguous.
+// second note with that title would make the link's target ambiguous. A note's title is its file
+// name, not its frontmatter `title:` (Electron `vault/frontmatter.ts` `extractTitleFromPath`,
+// core `domain/notes/identity.rs`), so the note is `sample-project`.
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -20,7 +22,7 @@ import { test, expect } from '../../harness/test'
 import { invoke } from '../../harness/vault-commands'
 import { pollUntil } from '../../harness/wait'
 
-const TITLE = 'Sample Project'
+const TITLE = 'sample-project'
 const PLAIN_LINE = `Referencing [[${TITLE}]] in journal.`
 const ALIAS_LINK = `[[${TITLE}|the plan]]`
 

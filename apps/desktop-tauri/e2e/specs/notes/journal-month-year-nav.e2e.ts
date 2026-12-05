@@ -6,7 +6,10 @@
 // opens that day with its text. In the year view "Previous year" and "Next year" move the year,
 // each month card counts its written days, the summary counts them all and their thousands of
 // characters, and a month card opens that month.
-import { navigateTo, waitForAppReady } from '../../harness/app-helpers'
+//
+// Everything is looked up in the journal's tab pane: the day panel, open by default
+// (`App.tsx` `DayPanelProvider defaultOpen`), has a date picker with its own "Previous month".
+import { navigateTo, SELECTORS, waitForAppReady } from '../../harness/app-helpers'
 import { vaultOpen } from '../../harness/notes'
 import type { Page } from '../../harness/pw-compat/page'
 import { test, expect } from '../../harness/test'
@@ -92,12 +95,15 @@ async function openJournal(page: Page) {
   return nav
 }
 
-const heading = (page: Page, name: string) => page.getByRole('heading', { name, exact: true })
+const pane = (page: Page) => page.locator(SELECTORS.tabPane)
+
+const heading = (page: Page, name: string) => pane(page).getByRole('heading', { name, exact: true })
 
 /** A day row of the month view, found by its preview. */
-const dayRow = (page: Page, text: string) => page.getByRole('button').filter({ hasText: text })
+const dayRow = (page: Page, text: string) =>
+  pane(page).getByRole('button').filter({ hasText: text })
 
-const arrow = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
+const arrow = (page: Page, name: string) => pane(page).getByRole('button', { name, exact: true })
 
 /** The heading names the month, and its rows list exactly its written days' previews. */
 async function expectMonth(page: Page, seeded: Seeded, shown: Month): Promise<void> {
@@ -126,7 +132,7 @@ test('month arrows move the heading and the listed days, and a day row opens tha
   const unwritten = shift(current, -2)
   await arrow(page, 'Previous month').click()
   await expectMonth(page, seeded, unwritten)
-  await expect(page.getByText('No entry', { exact: true })).toHaveCount(
+  await expect(pane(page).getByText('No entry', { exact: true })).toHaveCount(
     daysIn(unwritten) - writtenIn(seeded, unwritten.year, unwritten.month)
   )
 
@@ -139,7 +145,7 @@ test('month arrows move the heading and the listed days, and a day row opens tha
   const next = shift(current, 1)
   await arrow(page, 'Next month').click()
   await expectMonth(page, seeded, next)
-  await expect(page.getByText('Future', { exact: true })).toHaveCount(daysIn(next))
+  await expect(pane(page).getByText('Future', { exact: true })).toHaveCount(daysIn(next))
 
   // A row of a month the arrows reached opens its day with its text.
   await arrow(page, 'Previous month').click()
@@ -149,7 +155,7 @@ test('month arrows move the heading and the listed days, and a day row opens tha
   await dayRow(page, 'Snow on the hills.').click()
   await expect(page.locator(DAY_EDITOR).first()).toContainText('Snow on the hills.')
   await expect(nav).toHaveText(new RegExp(`^${previous.year}/${longName(previous.month)}/1$`))
-  await expect(page.getByRole('button', { name: 'Previous month', exact: true })).toHaveCount(0)
+  await expect(arrow(page, 'Previous month')).toHaveCount(0)
 })
 
 test('year arrows move the year and its totals, and a month card opens that month', async ({
@@ -160,9 +166,10 @@ test('year arrows move the year and its totals, and a month card opens that mont
   const seeded = await seedTwoMonths(page)
   const { current } = seeded
   const written = (year: number, month?: number): number => writtenIn(seeded, year, month)
-  const summary = (label: string) => page.locator('div.text-center').filter({ hasText: label })
+  const summary = (label: string) =>
+    pane(page).locator('div.text-center').filter({ hasText: label })
   const card = (month: number, count: number) =>
-    page.getByRole('button', {
+    pane(page).getByRole('button', {
       name: new RegExp(`^${shortName(month)}\\s*${count} days?$`)
     })
   const expectYear = async (year: number) => {
@@ -192,5 +199,5 @@ test('year arrows move the year and its totals, and a month card opens that mont
 
   await card(current.month, written(current.year, current.month)).click()
   await expectMonth(page, seeded, current)
-  await expect(page.getByRole('button', { name: 'Previous month', exact: true })).toBeVisible()
+  await expect(arrow(page, 'Previous month')).toBeVisible()
 })
