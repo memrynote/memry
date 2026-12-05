@@ -114,6 +114,13 @@ test('a deleted tag leaves the task', async ({ page }) => {
   await expect(dialog.getByText(`Delete tag #${tag}?`)).toBeVisible()
   await dialog.getByRole('button', { name: 'Delete tag' }).click()
 
+  // The delete retags the tasks before it writes any note file, so the task's tags settle while
+  // the note still carries the tag. The tab closes once `tags_delete` answered, after every file
+  // is written (`use-tag-scope-actions.ts`); the list then follows the index, which measures a
+  // written note within `MEASURE_WAIT` or on its next pass (`commands/tags_retag.rs`).
+  await expect(page.locator('[role="tab"]').filter({ hasText: tag })).toHaveCount(0, {
+    timeout: 15_000
+  })
   await expect.poll(() => taskTags(page, taskId), { timeout: 15_000 }).toEqual([other])
-  expect(await listedNames(page)).not.toContain(tag)
+  await expect.poll(() => listedNames(page), { timeout: 15_000 }).not.toContain(tag)
 })
