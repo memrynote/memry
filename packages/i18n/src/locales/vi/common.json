@@ -784,7 +784,8 @@
       "searchIcons": "Tìm kiếm biểu tượng…",
       "all": "Tất cả",
       "clearIcon": "Xóa biểu tượng",
-      "noIconsFoundFor": "Không tìm thấy biểu tượng cho \""
+      "noIconsFoundFor": "Không tìm thấy biểu tượng cho \"",
+      "selectNamedIcon": "Chọn biểu tượng {icon}"
     },
     "componentsKeyboardShortcutsModal": {
       "keyboardShortcuts": "Phím tắt",
@@ -835,7 +836,8 @@
       "unknownTabType": "Loại tab không xác định: "
     },
     "componentsTabsAccessibleTab": {
-      "unsavedChanges": "thay đổi chưa lưu"
+      "unsavedChanges": "thay đổi chưa lưu",
+      "closeTab": "Đóng tab {title}"
     },
     "componentsTabsNewTabMenu": {
       "newTab": "Tab mới",

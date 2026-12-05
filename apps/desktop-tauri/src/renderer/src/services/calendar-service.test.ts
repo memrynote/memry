@@ -155,14 +155,50 @@ describe('calendar-service', () => {
     })
   })
 
-  it('keeps the Google list and default methods on the window bridge until they are ported', async () => {
-    await expect(listGoogleCalendars()).resolves.toEqual({ calendars: [] })
-    await expect(setDefaultGoogleCalendar({ calendarId: 'primary' })).resolves.toEqual({
-      success: true
+  it('lists Google calendars and sets the Google default through the Rust provider commands', async () => {
+    const primary = { id: 'primary', title: 'Me', timezone: 'UTC', color: null, isPrimary: true }
+    commands.calendarListProviderCalendars.mockResolvedValue({
+      provider: 'google',
+      calendars: [primary],
+      primary,
+      currentDefaultId: null
+    })
+    commands.calendarSetDefaultProviderCalendar
+      .mockResolvedValueOnce({ success: true })
+      .mockRejectedValueOnce(refusal)
+
+    await expect(listGoogleCalendars()).resolves.toEqual({
+      calendars: [primary],
+      primary,
+      currentDefaultId: null
+    })
+    await expect(
+      setDefaultGoogleCalendar({ calendarId: 'primary', markOnboardingComplete: true })
+    ).resolves.toEqual({ success: true })
+    await expect(setDefaultGoogleCalendar({ calendarId: null })).resolves.toEqual({
+      success: false,
+      error: 'disk is full'
     })
 
-    expect(api.calendar.listGoogleCalendars).toHaveBeenCalledWith({})
-    expect(api.calendar.setDefaultGoogleCalendar).toHaveBeenCalledWith({ calendarId: 'primary' })
+    expect(commands.calendarListProviderCalendars).toHaveBeenCalledWith({ provider: 'google' })
+    expect(commands.calendarSetDefaultProviderCalendar).toHaveBeenNthCalledWith(1, {
+      provider: 'google',
+      calendarId: 'primary',
+      markOnboardingComplete: true
+    })
+    expect(commands.calendarSetDefaultProviderCalendar).toHaveBeenNthCalledWith(2, {
+      provider: 'google',
+      calendarId: null,
+      markOnboardingComplete: undefined
+    })
+    expect(api.calendar.listGoogleCalendars).not.toHaveBeenCalled()
+    expect(api.calendar.setDefaultGoogleCalendar).not.toHaveBeenCalled()
+  })
+
+  it('rejects a Google calendar list the command refused', async () => {
+    commands.calendarListProviderCalendars.mockRejectedValue(refusal)
+
+    await expect(listGoogleCalendars()).rejects.toEqual(refusal)
   })
 
   it('lists providers, their status, calendars and default target from the Rust commands', async () => {

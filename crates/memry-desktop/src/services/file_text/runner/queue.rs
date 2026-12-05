@@ -10,8 +10,7 @@ use memry_core::domain::file_text::{
 
 use super::{
     ATTACHMENTS_DIR, FileTextRunner, OUTSIDE_VAULT, RETRY_FAILED_AFTER_MS, Signature, TextFile,
-    TextKind, attachment, attachment_kind, file_signature, is_oversized_html, misses_ocr_language,
-    text,
+    TextKind, attachment, attachment_kind, file_signature, is_oversized, misses_ocr_language, text,
 };
 use crate::shell::file_open::Resolution;
 use crate::vault::note_file::read_note_lossy;
@@ -141,7 +140,7 @@ impl FileTextRunner {
                 .as_ref()
                 .filter(|job| job.signature == current.signature)
             {
-                if is_oversized_html(&file, current.size) {
+                if is_oversized(&file, current.size) {
                     continue;
                 }
                 if self.is_due_for_retry(job, &file)? {

@@ -145,7 +145,7 @@ describe('task row and badge major states', () => {
       />
     )
 
-    const row = screen.getByRole('button', { name: /task: write launch plan/i })
+    const row = screen.getByRole('button', { name: 'phaseF.componentsTasksTaskRow.ariaLabel' })
     fireEvent.click(row)
     fireEvent.keyDown(row, { key: 'Enter' })
     expect(onClick).toHaveBeenCalledTimes(2)
@@ -193,11 +193,16 @@ describe('task row and badge major states', () => {
         onShiftSelect={onShiftSelect}
       />
     )
-    fireEvent.click(screen.getByRole('button', { name: /task: write launch plan/i }), {
-      shiftKey: true
-    })
+    fireEvent.click(
+      screen.getByRole('button', { name: 'phaseF.componentsTasksTaskRow.ariaLabel' }),
+      {
+        shiftKey: true
+      }
+    )
     expect(onShiftSelect).toHaveBeenCalledWith('task-a')
-    fireEvent.click(screen.getByRole('button', { name: /select write launch plan/i }))
+    fireEvent.click(
+      screen.getByRole('button', { name: 'phaseF.componentsTasksTaskRow.selectTask' })
+    )
     expect(onToggleSelect).toHaveBeenCalledWith('task-a')
   })
 
@@ -225,11 +230,11 @@ describe('task row and badge major states', () => {
     expect(screen.getByText('2d late')).toBeInTheDocument()
 
     rerender(<TaskCheckbox checked={false} onChange={onChange} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Mark as complete' }))
+    fireEvent.click(screen.getByRole('button', { name: 'timeline.actions.complete' }))
     expect(onChange).toHaveBeenCalledTimes(1)
 
     rerender(<TaskCheckbox checked onChange={onChange} disabled size="sm" />)
-    fireEvent.click(screen.getByRole('button', { name: 'Mark as incomplete' }))
+    fireEvent.click(screen.getByRole('button', { name: 'timeline.actions.uncomplete' }))
     expect(onChange).toHaveBeenCalledTimes(1)
 
     rerender(<StatusBadge label="Done" color="#228855" type="done" />)

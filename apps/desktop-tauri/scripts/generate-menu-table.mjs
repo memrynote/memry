@@ -13,6 +13,8 @@ import { fileURLToPath } from 'node:url'
 
 import { COMMANDS } from '@memry/contracts/commands'
 
+import { isMain } from '../../../scripts/release/is-main.mjs'
+
 const outputPath = resolve(
   dirname(fileURLToPath(import.meta.url)),
   '../../../crates/memry-desktop/src/shell/menu_table.generated.rs'
@@ -54,7 +56,7 @@ ${rows.join('\n')}
 `
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta)) {
   const next = render()
   if (process.argv.includes('--check')) {
     let current = ''

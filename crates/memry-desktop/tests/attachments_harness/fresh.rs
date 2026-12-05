@@ -41,21 +41,24 @@ use super::vault_env::{Creates, Env, creates, env};
 use super::{Device, MASTER_KEY, MIB, Server, VAULT_ID, content};
 
 const FOLDER: &str = "Scans";
-const FILE: &str = "Scans/Scan.pdf";
+pub(super) const FILE: &str = "Scans/Scan.pdf";
 /// A file note an older Windows build made of an attachment file (#5607).
 const STRAY: &str = "pdf-stray";
 
 /// Device B: an empty vault opened through the tier, synced by a driver with attachment sync,
 /// wired as `account::vault_sync` wires it.
-struct Fresh {
-    env: Env,
+pub(super) struct Fresh {
+    pub(super) env: Env,
     driver: Arc<dyn SyncPasses>,
     network: Arc<Network>,
+    pub(super) attachments: AttachmentSync,
+    /// `sync.attachmentAutoDownload`, read at each request.
+    auto: Arc<AtomicBool>,
 }
 
 impl Fresh {
     /// B, with `before` written into its vault before it opens.
-    async fn new(server: &Server, before: &[(&str, &[u8])]) -> Self {
+    pub(super) async fn new(server: &Server, before: &[(&str, &[u8])]) -> Self {
         let made = Mutex::new(None);
         let mut env = env(|store| {
             *made.lock().unwrap() = Some(store.clone());
@@ -102,10 +105,11 @@ impl Fresh {
         let session = session(server, 1, &store);
         let network = Arc::new(Network::default());
         let auto = Arc::new(AtomicBool::new(true));
+        let reads = Arc::clone(&auto);
         let attachments = AttachmentSync::new(
             core.db_handle(),
             Arc::new(DesktopVaultFiles::new(env.vault.clone())),
-            Arc::new(move || auto.load(Ordering::SeqCst)),
+            Arc::new(move || reads.load(Ordering::SeqCst)),
             Arc::new(|_| {}),
             network.as_ref(),
             tokio::runtime::Handle::current(),
@@ -124,24 +128,31 @@ impl Fresh {
             Arc::new(|| (true, true)),
             AtRestKeys::new(store),
         )
-        .with_attachments(attachments)
+        .with_attachments(attachments.clone())
         .with_observer(Arc::new(disk));
         let driver = backend.open(Vec::new()).await.unwrap();
         Self {
             env,
             driver,
             network,
+            attachments,
+            auto,
         }
     }
 
-    async fn pass(&self) {
+    /// Turns background downloads on or off, as the setting does.
+    pub(super) fn auto_download(&self, on: bool) {
+        self.auto.store(on, Ordering::SeqCst);
+    }
+
+    pub(super) async fn pass(&self) {
         self.driver
             .run_pass(PassTrigger::Explicit)
             .await
             .expect("an unpaused pass");
     }
 
-    fn core(&self) -> Arc<Vault> {
+    pub(super) fn core(&self) -> Arc<Vault> {
         self.env.core()
     }
 
@@ -159,7 +170,7 @@ impl Fresh {
 
     /// Polls until `NOTE`'s file is recorded: the download writes the file first and records it
     /// in a later database call.
-    async fn until_recorded(&self) {
+    pub(super) async fn until_recorded(&self) {
         let db = self.core().db_handle();
         for _ in 0..600 {
             let record = db
@@ -208,7 +219,7 @@ fn session(server: &Server, at: usize, store: &Arc<dyn SecureStore>) -> Arc<Auth
 
 /// A makes `NOTE` a PDF note in `FOLDER` whose file holds `bytes`, as Electron pushes one, and
 /// pushes it. Returns the file's attachment id.
-async fn a_creates_a_pdf_note(a: &Device, bytes: &[u8]) -> String {
+pub(super) async fn a_creates_a_pdf_note(a: &Device, bytes: &[u8]) -> String {
     a_creates(a, NOTE, "Scan", FOLDER, bytes).await
 }
 

@@ -147,7 +147,9 @@ describe('tabs components coverage', () => {
 
     fireEvent.click(screen.getByRole('tab', { name: /Daily Note/ }))
     fireEvent.keyDown(screen.getByRole('tab', { name: /Daily Note/ }), { key: 'Delete' })
-    fireEvent.click(screen.getByRole('button', { name: 'Close Daily Note tab' }))
+    fireEvent.click(
+      screen.getByRole('button', { name: 'phaseF.componentsTabsAccessibleTab.closeTab' })
+    )
     expect(tabsApi.closeTab).toHaveBeenCalledWith('tab-1', 'group-1')
 
     rerender(

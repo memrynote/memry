@@ -740,11 +740,18 @@
       "exampleBuyMilkTomorrowHighPersonal": "Παράδειγμα: «Αγορά γάλακτος !tomorrow !!high #personal»"
     },
     "componentsTasksQuickAddQuickOptionsBar": {
-      "quickOptions": "Γρήγορες επιλογές:"
+      "quickOptions": "Γρήγορες επιλογές:",
+      "insertOption": "Εισαγωγή {option}: {description}",
+      "dueToday": "Λήξη σήμερα",
+      "dueTomorrow": "Λήξη αύριο",
+      "highPriority": "Υψηλή προτεραιότητα",
+      "lowPriority": "Χαμηλή προτεραιότητα",
+      "setProject": "Ορισμός έργου"
     },
     "componentsTasksRepeatIndicator": {
       "of": "από ",
-      "completed": "ολοκληρώθηκαν"
+      "completed": "ολοκληρώθηκαν",
+      "ariaLabel": "Επαναλαμβανόμενη: {rule}"
     },
     "componentsTasksRepeatPicker": {
       "selectRepeatFrequency": "Επιλογή συχνότητας επανάληψης",
@@ -835,6 +842,14 @@
       "noUpcomingTasks": "Δεν υπάρχουν επερχόμενες εργασίες",
       "tasksDueInTheNext7DaysWillAppearHerePlanYourWeekByAdding": "Οι εργασίες που πρέπει να γίνουν τις επόμενες 7 ημέρες θα εμφανιστούν εδώ. Προγραμματίστε την εβδομάδα σας προσθέτοντας κάποιες εργασίες.",
       "addTask2": "Προσθήκη εργασίας"
+    },
+    "componentsTasksTaskRow": {
+      "ariaLabel": "Εργασία: {title}",
+      "ariaLabelCompleted": "Εργασία: {title}, ολοκληρωμένη",
+      "selectTask": "Επιλογή {title}"
+    },
+    "componentsTasksSectionDivider": {
+      "addTaskTo": "Προσθήκη εργασίας σε: {section}"
     }
   },
   "phaseI": {

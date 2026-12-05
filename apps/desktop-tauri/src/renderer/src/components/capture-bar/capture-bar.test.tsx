@@ -87,7 +87,9 @@ const mockProjects: Project[] = [
     name: 'Personal',
     isDefault: false,
     isArchived: false,
-    position: 0,
+    description: '',
+    createdAt: new Date('2026-01-01T00:00:00Z'),
+    taskCount: 0,
     statuses: [],
     color: '#3B82F6',
     icon: 'folder'
@@ -97,7 +99,9 @@ const mockProjects: Project[] = [
     name: 'Work',
     isDefault: false,
     isArchived: false,
-    position: 1,
+    description: '',
+    createdAt: new Date('2026-01-01T00:00:00Z'),
+    taskCount: 0,
     statuses: [],
     color: '#22C55E',
     icon: 'folder'
@@ -107,7 +111,9 @@ const mockProjects: Project[] = [
     name: 'Inbox',
     isDefault: true,
     isArchived: false,
-    position: -1,
+    description: '',
+    createdAt: new Date('2026-01-01T00:00:00Z'),
+    taskCount: 0,
     statuses: [],
     color: '#6B7280',
     icon: 'inbox'

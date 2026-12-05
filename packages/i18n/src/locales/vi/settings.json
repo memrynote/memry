@@ -2442,7 +2442,8 @@
         "entitlement": "Khóa của thiết bị này đã được khôi phục, nhưng đồng bộ cần một gói Sync đang hoạt động.",
         "unavailable": "Khóa của thiết bị này đã được khôi phục, nhưng đồng bộ không thể bắt đầu. Nó sẽ thử lại; hãy khởi động lại Memry nếu không được.",
         "unavailable-restart": "Khóa của thiết bị này đã được khôi phục, nhưng đồng bộ không thể bắt đầu. Hãy khởi động lại Memry; nếu đồng bộ vẫn không bắt đầu, hãy đăng xuất rồi đăng nhập lại."
-      }
+      },
+      "statusLabel": "Trạng thái đồng bộ: {status}"
     },
     "pagesSettingsAiInlineSection": {
       "httpLocalhost11434V1": "http://localhost:11434/v1"

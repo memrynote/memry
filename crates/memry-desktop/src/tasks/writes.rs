@@ -197,11 +197,16 @@ impl TasksService {
             Err(refusal) => return Ok(TaskWritten::quiet(refused(refusal))),
         };
         let mut events = vec![TaskEvent::Moved(id.clone())];
-        events.extend(
-            update
-                .next_occurrence
-                .map(|next| TaskEvent::Created(next.id)),
-        );
+        let next = match &update.next_occurrence {
+            Some(next) => self.get(&next.id)?,
+            None => None,
+        };
+        if let Some(next) = next {
+            events.push(TaskEvent::Created(next.task.id));
+            if !next.task.tags.is_empty() {
+                events.push(TaskEvent::TagsChanged);
+            }
+        }
         Ok(TaskWritten {
             mutation: self.landed(&id)?,
             events,

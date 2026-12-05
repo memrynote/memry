@@ -50,30 +50,13 @@ Use `gh pr create` to keep formatting clean. On a pull request, these checks run
 
 No job reviews the UI visually. Check a renderer change in the running app yourself: start it as described in the Run section of [Desktop app (Tauri)](/contribute/desktop-tauri#run-it).
 
-The WebdriverIO end-to-end specs run in `desktop-tauri-ci.yml`. A pull request that can change the app runs the `linux-x64` jobs, plus `windows-x64` and `macos-arm64` when the diff can break them. The `full-ci` label, the merge queue and the scheduled run of `feat/tauri-v2` add other platforms. See [End-to-end tests](/contribute/testing#end-to-end-tests-webdriverio) and the Build section of [Desktop app (Tauri)](/contribute/desktop-tauri#build-it).
+The WebdriverIO end-to-end specs run in `desktop-tauri-ci.yml`, in the merge queue. A pull request into `feat/tauri-v2` runs the `linux-x64` and `windows-x64` specs only when it changes nothing but e2e files, or with the `full-ci` label. It runs the `macos-arm64` specs when the diff can break macOS, since the merge queue runs no macOS job. The scheduled run of `feat/tauri-v2` adds the platforms the queue skips. See [End-to-end tests](/contribute/testing#end-to-end-tests-webdriverio) and the Build section of [Desktop app (Tauri)](/contribute/desktop-tauri#build-it).
 
-## Docs Updates
+## Pre-push hook
 
-Desktop, sync-server, contract, sync protocol, and schema changes go through a docs-impact gate. Before pushing or opening a PR, run:
-
-```bash
-pnpm docs:ai-update
-pnpm docs:impact --strict
-pnpm docs:build
-```
-
-`docs:ai-update` uses the Codex CLI to inspect the branch diff and update only `apps/docs/src`. A commit made with `--no-verify` skips pre-commit, so the pre-push hook re-runs the secret scan and the oxfmt check over the files the pushed commits add or change, as they are in the pushed commit. Apart from that, it only refuses force pushes and tool-branded branch names and runs the docs impact check; when docs are missing, it stops the push and points you to the manual updater. Set `MEMRY_DOCS_AI_AUTO=1` only when you want the hook to run the updater for that push. Lint, typecheck, and test suites run in GitHub Actions.
-
-If a change truly has no docs impact, set `MEMRY_DOCS_IMPACT_SKIP=1` — `MEMRY_DOCS_IMPACT_SKIP=1 git push` for the hook, or `MEMRY_DOCS_IMPACT_SKIP=1 pnpm docs:impact --strict` for a manual run. The gate then reports the waived files and passes; say why the change needs no docs in the PR. There is no CI-side docs gate and no `docs:not-needed` label — the check is local only.
+A commit made with `--no-verify` skips pre-commit, so the pre-push hook re-runs the secret scan and the oxfmt check over the files the pushed commits add or change, as they are in the pushed commit. Apart from that, it only refuses force pushes and tool-branded branch names. Lint, typecheck, and test suites run in GitHub Actions.
 
 ## Pre-Land Checks
-
-Before opening a PR, make sure docs are current:
-
-```bash
-pnpm docs:impact --strict
-pnpm docs:build
-```
 
 GitHub Actions run lint, typecheck, and test suites. For faster local feedback before pushing, run focused checks for the area you touched:
 

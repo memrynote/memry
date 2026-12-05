@@ -66,6 +66,25 @@ pub struct StatusFacts {
 /// `KEYCHAIN_UNAVAILABLE_STATUS`'s message, a renderer translation key.
 pub const KEYCHAIN_UNAVAILABLE: &str = "errors:sync.keychainUnavailable";
 
+/// `errors:sync.deviceRevoked`, the message of a revoked device's status.
+pub const DEVICE_REVOKED: &str = "errors:sync.deviceRevoked";
+
+/// The status of a revoked device once its supervisor stopped: Electron keeps the engine's
+/// `error` / `device_revoked` until sign-out (`error-recovery-handler.ts:64-71`), with the queue
+/// still counted. The last sync time died with the supervisor.
+pub fn device_revoked(pending: u32) -> SyncStatus {
+    SyncStatus {
+        status: SyncStatusValue::Error,
+        last_sync_at: None,
+        pending_count: pending,
+        error: Some(DEVICE_REVOKED.to_owned()),
+        error_category: Some(SyncErrorCategory::DeviceRevoked),
+        offline_since: None,
+        error_note_title: None,
+        sync_eligible: false,
+    }
+}
+
 /// The status with no supervisor running: Electron's `{ status: 'idle', pendingCount: 0 }`.
 pub fn idle() -> SyncStatus {
     derive(&StatusFacts {
