@@ -49,10 +49,6 @@ const ACTIVE_ITEMS: RoadmapItem[] = [
 
 const PLANNED_ITEMS: RoadmapItem[] = [
   {
-    title: 'iOS widgets',
-    caption: 'Glance at your day from the Home Screen.'
-  },
-  {
     title: 'Raycast extension',
     caption: 'Reach memrynote from your Mac launcher, one keystroke away.'
   },
@@ -87,6 +83,16 @@ const PLANNED_ITEMS: RoadmapItem[] = [
 ]
 
 const LAUNCHED_GROUPS: LaunchedGroup[] = [
+  {
+    period: 'December 2026',
+    items: [
+      {
+        title: 'iPhone widgets, controls, and a Live Activity',
+        caption:
+          'Home Screen and Lock Screen widgets for tasks, events, journal, notes, and inbox, controls for Control Center and the Action button, and a countdown to your next event. In the TestFlight beta.'
+      }
+    ]
+  },
   {
     period: 'November 2026',
     items: [
