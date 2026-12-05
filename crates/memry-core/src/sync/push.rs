@@ -10,15 +10,14 @@
 //! reintroduces §6.5.1's case-3c divergence *deterministically, not as a
 //! race*.
 //!
-//! **A 5xx halves the batch; it never resends the same one** (§5.6).
-//! [`RetryPolicy::push`] already encodes `retryOn5xx: false`, because
+//! **A 5xx halves a batch that can still split; it never resends it** (§5.6).
+//! [`RetryPolicy::push`] encodes `retryOn5xx: false` for such a batch, because
 //! Cloudflare terminates an oversized `/sync/push` at the edge with an empty
 //! 503 before any handler runs: there is no per-item verdict and an identical
-//! resend fails identically. Retrying a push is also how a duplicate lands.
-//! `PUSH_BATCH_SIZE` 100 halves down to `MIN_PUSH_BATCH_SIZE` 1, and
-//! **the reduced size is held as a ceiling** — it is never raised again by
-//! this coordinator, because the condition that produced it is a property of
-//! the vault's row sizes rather than of one batch.
+//! resend fails identically. A batch of `MIN_PUSH_BATCH_SIZE` has no smaller
+//! shape, so only it rides the backoff ladder. `PUSH_BATCH_SIZE` 100 halves
+//! down to `MIN_PUSH_BATCH_SIZE` 1, and **the reduced size is held as a
+//! ceiling** until clean full-size pushes raise it back ([`ceiling`]).
 //!
 //! **CRDT rows go first, grouped by document, then record rows**, so a body
 //! edit can never land after its own note's delete (§A.2). The ordering is
@@ -31,7 +30,6 @@
 //! branches.
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
 
 use serde_json::{Value as Json, json};
 
@@ -51,6 +49,7 @@ use crate::storage::repositories::projectors::agent::is_sealed_pending;
 use crate::storage::repositories::sync_items::{self, SyncItemRow};
 
 mod answer;
+mod ceiling;
 mod crdt;
 mod delete_wins;
 mod gate;
@@ -62,7 +61,8 @@ mod tombstone_intent;
 use super::outbox::{self, Batch, Collapsed, OutboxRow};
 use super::pull::PullLoop;
 use super::{crypto_batch::off_runtime, engine::PushWave, hardening::manifest};
-use answer::{is_retryable_5xx, rejection_reason, retry_at, string_set};
+use answer::{is_5xx, rejection_reason, retry_at, string_set};
+use ceiling::BatchCeiling;
 use crdt::BatchEnd;
 pub use crdt::{SnapshotFallback, SnapshotFallbackOutcome};
 use delete_wins::take_the_delete;
@@ -72,6 +72,8 @@ pub use pre_push_hook::{HoldDecision, MAX_HOLD_DEFERRALS, PrePushHook};
 pub const PUSH_BATCH_SIZE: usize = 100;
 pub const MIN_PUSH_BATCH_SIZE: usize = 1;
 pub const MAX_PUSH_ITERATIONS: u32 = 50;
+/// `apps/desktop/src/main/sync/engine/sync-context.ts:305`.
+pub const PUSH_CEILING_RAISE_AFTER_CLEAN_PUSHES: u32 = 3;
 
 /// §5.7: a replay is rejected per item and does not fail the batch. The
 /// server already holds a row no component of ours exceeds, so the queued row
@@ -134,7 +136,8 @@ pub struct PushReport {
     pub held: usize,
     pub crdt_updates: usize,
     /// The batch ceiling in force after the wave. Below
-    /// [`PUSH_BATCH_SIZE`] iff a 5xx halved it.
+    /// [`PUSH_BATCH_SIZE`] iff a 5xx halved it and clean pushes have not
+    /// raised it back yet.
     pub batch_ceiling: usize,
     /// The wave stopped because the ladder reached [`MIN_PUSH_BATCH_SIZE`]
     /// and a single item still drew a 5xx.
@@ -177,9 +180,8 @@ pub struct PushCoordinator {
     /// A `SYNC_DELETE_WINS` answer with no pull to check it through is
     /// deferred, not acked ([`Self::deferring_unchecked_delete_wins`]).
     defer_unchecked: bool,
-    /// §5.6's ceiling. Lowered by a 5xx and **never raised**.
-    ceiling: AtomicUsize,
-    halvings: AtomicUsize,
+    /// §5.6's ceiling, lowered by a 5xx and raised by clean pushes.
+    ceiling: BatchCeiling,
     pre_push: pre_push_hook::PrePushHooks,
     /// Told each item parked or retired as too large ([`Self::with_observers`]).
     observers: Option<Arc<super::driver::Observers>>,
@@ -205,8 +207,7 @@ impl PushCoordinator {
             clock_device: clock_device.to_owned(),
             pull: None,
             defer_unchecked: false,
-            ceiling: AtomicUsize::new(PUSH_BATCH_SIZE),
-            halvings: AtomicUsize::new(0),
+            ceiling: BatchCeiling::default(),
             pre_push: Default::default(),
             observers: None,
         }
@@ -250,9 +251,9 @@ impl PushCoordinator {
     }
 
     /// The batch size the next wave will claim. Starts at
-    /// [`PUSH_BATCH_SIZE`] and only ever falls.
+    /// [`PUSH_BATCH_SIZE`].
     pub fn batch_ceiling(&self) -> usize {
-        self.ceiling.load(Ordering::Relaxed)
+        self.ceiling.size()
     }
 
     /// Drains the queue: at most [`MAX_PUSH_ITERATIONS`] batches, CRDT first.
@@ -288,7 +289,7 @@ impl PushCoordinator {
             }
         }
         report.batch_ceiling = self.batch_ceiling();
-        report.halvings = self.halvings.load(Ordering::Relaxed) as u32;
+        report.halvings = self.ceiling.halvings();
         Ok(report)
     }
 
@@ -360,15 +361,22 @@ impl PushCoordinator {
             return Ok(());
         }
 
+        // §5.6: a batch that can split answers a 5xx by halving; one that
+        // cannot has no smaller shape, so only it is resent with backoff.
+        let splittable = sealed.len() > MIN_PUSH_BATCH_SIZE;
         let request = self
             .request("POST", "/sync/push")
-            .retry(RetryPolicy::push())
+            .retry(RetryPolicy::push(splittable))
             .json(&json!({ "items": sealed }));
         let body: Json = match self.http.send_json(request).await {
             Ok(body) => body,
-            Err(error) if is_retryable_5xx(&error) => return self.halve(error),
+            Err(error) if splittable && is_5xx(&error) => {
+                self.ceiling.halve(sealed.len());
+                return Ok(());
+            }
             Err(error) => return Err(error.into()),
         };
+        self.ceiling.answered(sent.len());
 
         let accepted = string_set(&body, "accepted");
         let now = now_ms();
@@ -512,20 +520,6 @@ impl PushCoordinator {
         self.db
             .call(move |conn| outbox::retire(conn, &ids, &reason))
             .await?;
-        Ok(())
-    }
-
-    /// §5.6's ladder: halve, hold the reduced size as a ceiling, and try
-    /// again next iteration. At [`MIN_PUSH_BATCH_SIZE`] there is nothing left
-    /// to halve, so the wave fails and §C.3 sends the pass to `Failed`.
-    fn halve(&self, error: ApiError) -> Result<(), PushError> {
-        let current = self.batch_ceiling();
-        if current <= MIN_PUSH_BATCH_SIZE {
-            return Err(error.into());
-        }
-        self.ceiling
-            .store((current / 2).max(MIN_PUSH_BATCH_SIZE), Ordering::Relaxed);
-        self.halvings.fetch_add(1, Ordering::Relaxed);
         Ok(())
     }
 

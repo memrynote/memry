@@ -137,7 +137,7 @@ async fn a_500_that_clears_returns_the_body() {
 }
 
 #[tokio::test]
-async fn push_does_not_resend_the_same_batch_on_a_5xx() {
+async fn push_does_not_resend_a_splittable_batch_on_a_5xx() {
     // Chapter 05 §5.6: an oversized push dies at the edge with an empty 503
     // body, so an identical resend fails identically. The caller halves.
     let transport = FakeTransport::new(vec![response(503, "")]);
@@ -145,7 +145,7 @@ async fn push_does_not_resend_the_same_batch_on_a_5xx() {
     let client = make_client(transport.clone(), sleeper.clone());
 
     let error = client
-        .send(ApiRequest::post("/sync/push").retry(RetryPolicy::push()))
+        .send(ApiRequest::post("/sync/push").retry(RetryPolicy::push(true)))
         .await
         .unwrap_err();
 
