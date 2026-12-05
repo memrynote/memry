@@ -37,13 +37,13 @@ A `dropped` row names one of these reasons first:
 | `attachment-self-heal` | `specs/notes/attachment-self-heal.e2e.ts` | |
 | `attachment-upload-redrive` | pending | API-body-write case skipped in the port (attachment-upload-redrive.e2e.ts:77): an API body write does not upload its embeds (OWNER-EMBEDDED-FILES-UPLOAD-ON-WRITE) |
 | `auth-state-machine` | `specs/settings/auth-state-machine.e2e.ts` | |
-| `body-crdt-coverage-variants` | pending | sync spec (L93 sync area) |
+| `body-crdt-coverage-variants` | `specs/two-device/body-crdt-coverage-variants.e2e.ts` | |
 | `body-crdt-create-propagation` | `specs/two-device/body-crdt-create-propagation.e2e.ts` | |
-| `body-crdt-debt-restart` | pending | sync spec (L93 sync area) |
+| `body-crdt-debt-restart` | `specs/two-device/body-crdt-debt-restart.e2e.ts` | |
 | `body-crdt-different-note-edit` | `specs/two-device/body-crdt-different-note-edit.e2e.ts` | |
-| `body-crdt-feed-delivery` | pending | sync spec (L93 sync area) |
+| `body-crdt-feed-delivery` | `specs/two-device/body-crdt-feed-delivery.e2e.ts` | |
 | `body-crdt-outbox-restart` | `specs/two-device/body-crdt-outbox-restart.e2e.ts` | |
-| `body-crdt-same-note-merge` | pending | sync spec (L93 sync area) |
+| `body-crdt-same-note-merge` | `specs/two-device/body-crdt-same-note-merge.e2e.ts` | |
 | `body-crdt-single-writer-edit` | `specs/two-device/body-crdt-single-writer-edit.e2e.ts` | |
 | `calendar` | `specs/calendar/calendar.e2e.ts` | |
 | `calendar-comprehensive` | pending | needs e2e hook: e2e_seed_calendar_projection |

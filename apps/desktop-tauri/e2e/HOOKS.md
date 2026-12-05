@@ -53,7 +53,7 @@ Electron suite.
 | `pushQueuedSyncRowsForTests`                | none: `sync_resume`; see Wake probe     | Step 17 (#3534) |
 | `startSyncWakeProbeForTests`                | none: the spec marks; see Wake probe    | Step 17 (#3534) |
 | `getSyncSocketStateForTests`                | none: `SyncProxy.openSockets`           | Step 17 (#3534) |
-| `disableCrdtBodyPullsForTests`              | `e2e_disable_crdt_body_pulls`           | Step 14 (#3531) |
+| `disableCrdtBodyPullsForTests`              | none: a proxy fault; see Body debts     | Step 17 (#3534) |
 | `rateLimitCrdtBodyPullsForTests`            | none: a proxy fault; see Body debts     | Step 17 (#3534) |
 | `getCrdtBodyDebtsForTests`                  | `e2e_crdt_body_debts`                   | Step 17 (#3534) |
 | `pullSyncForTests`                          | `e2e_pull_sync`                         | Step 17 (#3534) |
@@ -82,14 +82,17 @@ sync engine. Both apps reach the server through `harness/sync-proxy.ts` with `fo
 
 ## Body debts
 
-The `body-crdt-debt-restart` port needs B's body pulls refused and B's owed pulls
-read, without a hook in the sync engine:
+The `body-crdt-debt-restart` and `body-crdt-feed-delivery` ports need B's body pulls refused,
+and the debt port reads B's owed pulls, without a hook in the sync engine:
 
 - Refusal: the spec routes both apps through `harness/sync-proxy.ts` and installs
   `crdtBodyPullRateLimit(deviceIdB)`. Every CRDT body read of B answers 429 through the client's
   real 429 path, so the body step ends and the owed notes keep their debts with no failure
-  counted. Electron's hook lasted until the runtime restarted; the spec calls `clearFaults()`
-  before `e2e_restart_sync_runtime`.
+  counted. Electron's hook lasted until the runtime restarted. The debt spec keeps the fault on
+  across `e2e_restart_sync_runtime`, checks that the debt is still there after the restart, then
+  calls `clearFaults()` and checks that the next pass pays it. The feed spec keeps the fault on
+  in place of Electron's `disableCrdtBodyPullsForTests`: every other body path of B reads one of
+  those routes, so the change feed's `noteBodies` is the only carrier left.
 - Debts: `e2e_crdt_body_debts` (`src-tauri/src/e2e/sync.rs`) answers the open vault's debts in
   note id order as `{ noteId, failures, waitPasses }`, read without writing. Core keeps no
   `reason`, `generation` or `lastFailedAt`, so a spec asserts on the note ids and `failures`.
