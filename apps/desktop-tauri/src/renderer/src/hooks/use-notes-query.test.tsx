@@ -39,7 +39,7 @@ const mocks = vi.hoisted(() => ({
     getAllWithCounts: vi.fn()
   },
   handlers: {
-    created: [] as ((event?: { source: string }) => void)[],
+    created: [] as ((event?: { note?: { id: string }; source: string }) => void)[],
     updated: [] as NoteHandler[],
     deleted: [] as NoteHandler[],
     renamed: [] as NoteHandler[],
@@ -55,7 +55,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@/services/notes-service', () => ({
   notesService: mocks.notesService,
   // Live at once for `useNote`; the list groups, which also wait on this one, never re-read.
-  onNoteCreated: (callback: (event?: { source: string }) => void) => {
+  onNoteCreated: (callback: (event?: { note?: { id: string }; source: string }) => void) => {
     mocks.handlers.created.push(callback)
     return vi.fn()
   },
@@ -206,6 +206,29 @@ describe('use-notes-query', () => {
       mocks.handlers.deleted[0]({ id: 'n1' })
     })
     expect(queryClient.getQueryData(notesKeys.note('n1'))).toBeUndefined()
+  })
+
+  // #3517: a note opened before it reached this device (a peer's note, opened by its title while
+  // sync is still writing its file) read as absent. Its arrival sends `notes:created` only, and the
+  // page stayed blank on that null.
+  it('reads a note that was absent again when it is created', async () => {
+    mocks.notesService.get.mockResolvedValueOnce(null)
+    const { result } = renderHook(() => useNote('n9', { readOnMount: true }), { wrapper })
+    await waitFor(() =>
+      expect(queryClient.getQueryState(notesKeys.note('n9'))?.status).toBe('success')
+    )
+    expect(result.current.note).toBeNull()
+
+    mocks.notesService.get.mockResolvedValueOnce(note('n9', 'Arrived'))
+    await act(async () => {
+      for (const created of mocks.handlers.created) created({ note: { id: 'n8' }, source: 'sync' })
+    })
+    expect(mocks.notesService.get).toHaveBeenCalledTimes(1)
+    await act(async () => {
+      for (const created of mocks.handlers.created) created({ note: { id: 'n9' }, source: 'sync' })
+    })
+
+    await waitFor(() => expect(result.current.note?.title).toBe('Arrived'))
   })
 
   // #4146: the note is a local read. With TanStack's default network mode the WebView's `offline`

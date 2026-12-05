@@ -111,6 +111,7 @@ const mocks = vi.hoisted(() => ({
   onUpdated: vi.fn(),
   onRenamed: vi.fn(),
   deletedHandler: null as ((event: { id: string }) => void) | null,
+  createdHandler: null as ((event: { note: { id: string; title: string } }) => void) | null,
   updatedHandler: null as
     | ((event: { id: string; changes: Record<string, unknown>; source?: string }) => void)
     | null,
@@ -302,6 +303,10 @@ vi.mock('@/services/notes-service', async (importOriginal) => {
     },
     onNoteOutsideEditKept: (handler: (event: { id: string }) => void) => {
       mocks.outsideKeptHandler = handler
+      return vi.fn()
+    },
+    onNoteCreated: (handler: (event: { note: { id: string; title: string } }) => void) => {
+      mocks.createdHandler = handler
       return vi.fn()
     },
     onNoteDeleted: (handler: (event: { id: string }) => void, listening?: () => void) => {
@@ -2888,6 +2893,31 @@ describe('NotePage', () => {
     await waitFor(() => expect(mocks.setTabDeleted).toHaveBeenCalledWith('note-1', true))
     expect(mocks.getListItem).toHaveBeenCalledWith('note-1')
     expect(mocks.notesGet).not.toHaveBeenCalledWith('note-1')
+  })
+
+  // #3517: a note opened before it reached this device has no row yet, so the check above read it
+  // as deleted. Its arrival (`notes:created`) takes that back.
+  it('takes back a deleted mark when the note is created', async () => {
+    renderWithProviders(<NotePage noteId="note-1" />)
+    await screen.findByRole('button', { name: 'Test Note' })
+    mocks.getListItem.mockResolvedValueOnce(null)
+    act(() => {
+      mocks.deletedListening?.()
+      mocks.renamedListening?.()
+      mocks.movedListening?.()
+    })
+    await waitFor(() => expect(mocks.setTabDeleted).toHaveBeenCalledWith('note-1', true))
+
+    act(() => {
+      mocks.createdHandler?.({ note: { id: 'other', title: 'Other' } })
+    })
+    expect(mocks.setTabDeleted).not.toHaveBeenCalledWith('note-1', false)
+    act(() => {
+      mocks.createdHandler?.({ note: { id: 'note-1', title: 'Arrived' } })
+    })
+
+    expect(mocks.setTabDeleted).toHaveBeenLastCalledWith('note-1', false)
+    expect(mocks.updateTabTitleByEntityId).toHaveBeenLastCalledWith('note-1', 'Arrived')
   })
 
   it('reads the note row again once its listeners are live, for a missed rename', async () => {
