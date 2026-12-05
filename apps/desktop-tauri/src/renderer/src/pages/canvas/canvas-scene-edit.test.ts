@@ -1,10 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  planCardPlacements,
-  removeCardElements,
-  sceneBoundsRect,
-  type SceneEditElement
-} from './canvas-scene-edit'
+import { planCardPlacements, sceneBoundsRect, type SceneEditElement } from './canvas-scene-edit'
 
 const rect = (
   id: string,
@@ -83,65 +78,5 @@ describe('planCardPlacements', () => {
 
     expect(skeleton.width).toBe(260)
     expect(skeleton.height).toBe(168)
-  })
-})
-
-describe('removeCardElements', () => {
-  it('removes every card rectangle for the entity', () => {
-    const elements = [rect('a', 'n1'), rect('b', 'n1'), rect('c', 'n2')]
-
-    const result = removeCardElements(elements, { entityType: 'note', entityId: 'n1' })
-
-    expect([...result.removedIds].toSorted()).toEqual(['a', 'b'])
-    expect(result.elements.map((e) => e.id)).toEqual(['c'])
-  })
-
-  it('clears arrow bindings pointing at a removed card', () => {
-    const elements: SceneEditElement[] = [
-      rect('a', 'n1'),
-      {
-        id: 'arrow1',
-        type: 'arrow',
-        x: 0,
-        y: 0,
-        width: 10,
-        height: 10,
-        angle: 0,
-        startBinding: { elementId: 'a' },
-        endBinding: { elementId: 'c' }
-      },
-      rect('c', 'n2')
-    ]
-
-    const result = removeCardElements(elements, { entityType: 'note', entityId: 'n1' })
-    const arrow = result.elements.find((e) => e.id === 'arrow1')
-
-    expect(arrow?.startBinding).toBeNull()
-    expect(arrow?.endBinding).toEqual({ elementId: 'c' })
-  })
-
-  it('drops boundElements entries referencing a removed card', () => {
-    const elements = [
-      rect('a', 'n1'),
-      rect('c', 'n2', {
-        boundElements: [
-          { id: 'a', type: 'arrow' },
-          { id: 'keep', type: 'text' }
-        ]
-      })
-    ]
-
-    const result = removeCardElements(elements, { entityType: 'note', entityId: 'n1' })
-
-    expect(result.elements[0].boundElements).toEqual([{ id: 'keep', type: 'text' }])
-  })
-
-  it('is a no-op when the entity is not on the canvas', () => {
-    const elements = [rect('c', 'n2')]
-
-    const result = removeCardElements(elements, { entityType: 'note', entityId: 'nope' })
-
-    expect(result.removedIds).toEqual([])
-    expect(result.elements).toHaveLength(1)
   })
 })

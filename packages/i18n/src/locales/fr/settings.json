@@ -2442,7 +2442,8 @@
         "entitlement": "Les clés de cet appareil sont restaurées, mais la synchronisation nécessite une formule Sync active.",
         "unavailable": "Les clés de cet appareil sont restaurées, mais la synchronisation n'a pas pu démarrer. Elle réessaiera ; redémarrez Memry si ce n'est pas le cas.",
         "unavailable-restart": "Les clés de cet appareil sont restaurées, mais la synchronisation n'a pas pu démarrer. Redémarrez Memry ; si la synchronisation ne démarre toujours pas, déconnectez-vous puis reconnectez-vous."
-      }
+      },
+      "statusLabel": "État de la synchronisation : {status}"
     },
     "pagesSettingsAiInlineSection": {
       "httpLocalhost11434V1": "http://localhost:11434/v1"

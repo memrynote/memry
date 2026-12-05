@@ -740,11 +740,18 @@
       "exampleBuyMilkTomorrowHighPersonal": "例：「牛乳を買う !tomorrow !!high #personal」"
     },
     "componentsTasksQuickAddQuickOptionsBar": {
-      "quickOptions": "クイックオプション："
+      "quickOptions": "クイックオプション：",
+      "insertOption": "{option} を挿入: {description}",
+      "dueToday": "今日が期限",
+      "dueTomorrow": "明日が期限",
+      "highPriority": "高優先度",
+      "lowPriority": "低優先度",
+      "setProject": "プロジェクトを設定"
     },
     "componentsTasksRepeatIndicator": {
       "of": "/ ",
-      "completed": "回完了"
+      "completed": "回完了",
+      "ariaLabel": "繰り返し: {rule}"
     },
     "componentsTasksRepeatPicker": {
       "selectRepeatFrequency": "繰り返しの頻度を選択",
@@ -835,6 +842,14 @@
       "noUpcomingTasks": "今後のタスクはありません",
       "tasksDueInTheNext7DaysWillAppearHerePlanYourWeekByAdding": "今後 7 日以内が期限のタスクがここに表示されます。タスクを追加して、1 週間の計画を立てましょう。",
       "addTask2": "タスクを追加"
+    },
+    "componentsTasksTaskRow": {
+      "ariaLabel": "タスク: {title}",
+      "ariaLabelCompleted": "タスク: {title}、完了",
+      "selectTask": "{title} を選択"
+    },
+    "componentsTasksSectionDivider": {
+      "addTaskTo": "{section} にタスクを追加"
     }
   },
   "phaseI": {

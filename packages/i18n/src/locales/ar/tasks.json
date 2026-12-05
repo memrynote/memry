@@ -740,11 +740,18 @@
       "exampleBuyMilkTomorrowHighPersonal": "مثال: «شراء حليب !tomorrow !!high #personal»"
     },
     "componentsTasksQuickAddQuickOptionsBar": {
-      "quickOptions": "خيارات سريعة:"
+      "quickOptions": "خيارات سريعة:",
+      "insertOption": "إدراج {option}: {description}",
+      "dueToday": "مستحقة اليوم",
+      "dueTomorrow": "مستحقة غدًا",
+      "highPriority": "أولوية عالية",
+      "lowPriority": "أولوية منخفضة",
+      "setProject": "تعيين المشروع"
     },
     "componentsTasksRepeatIndicator": {
       "of": "من ",
-      "completed": "مكتملة"
+      "completed": "مكتملة",
+      "ariaLabel": "متكررة: {rule}"
     },
     "componentsTasksRepeatPicker": {
       "selectRepeatFrequency": "اختيار معدل التكرار",
@@ -835,6 +842,14 @@
       "noUpcomingTasks": "لا توجد مهام قادمة",
       "tasksDueInTheNext7DaysWillAppearHerePlanYourWeekByAdding": "ستظهر هنا المهام المستحقة خلال الأيام الـ7 القادمة. خطط لأسبوعك بإضافة بعض المهام.",
       "addTask2": "إضافة مهمة"
+    },
+    "componentsTasksTaskRow": {
+      "ariaLabel": "مهمة: {title}",
+      "ariaLabelCompleted": "مهمة: {title}، مكتملة",
+      "selectTask": "تحديد {title}"
+    },
+    "componentsTasksSectionDivider": {
+      "addTaskTo": "إضافة مهمة إلى {section}"
     }
   },
   "phaseI": {

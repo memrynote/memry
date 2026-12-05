@@ -5,7 +5,7 @@ export function stringifyUnknown(value: unknown): string {
     return String(value)
   }
   if (typeof value === 'symbol') return value.description ?? value.toString()
-  if (value instanceof Date) return value.toISOString()
+  if (value instanceof Date) return Number.isNaN(value.getTime()) ? '' : value.toISOString()
 
   try {
     return JSON.stringify(value) ?? ''

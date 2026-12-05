@@ -95,13 +95,14 @@ never reaches the manifest, `POST /sync/pull`, bootstrap, or the record rows of
 `/sync/changes`. A header of only `note_body` is recognised and resolves to zero
 record types plus bodies. Declaring it does not replay body rows below the
 client's cursor, and body rows written before migration `0011` carry no cursor
-and are never in the feed (chapter 07 §7.17). Desktop declares
+and are never in the feed (chapter 07 §7.17). The Electron desktop declares
 `purged_tombstones` (#2302) on every authenticated request, and `note_body`
 (#2297) only on the `GET /sync/changes` of a pull run that starts past cursor 0,
-so a bootstrap keeps 500-row pages (`apps/desktop/src/main/sync/http-client.ts:23`,
-chapter 07 §7.17.5). `packages/sync-client` still sends `RECORD_SYNC_ITEM_TYPES`,
+so a bootstrap keeps 500-row pages (chapter 07 §7.17.5).
+`packages/sync-client` still sends `RECORD_SYNC_ITEM_TYPES`,
 which contains neither. The Rust core's desktop declaration sends
-`purged_tombstones` as desktop does (§5.12.3). The Rust core
+`purged_tombstones` as the Electron desktop does
+(`crates/memry-core/src/protocol/types.rs:190-197`, §5.12.3). The Rust core
 appends `note_body` to its record declaration on the `GET /sync/changes` of its
 feed pull only, and records the declaration it restarts on without it, so
 declaring bodies does not re-read the record feed (chapter 07 §7.17.4, #2304).
@@ -198,8 +199,8 @@ the feed once** (#2382). The state has three values: absent (not started),
 delivered since) and `done`. A pending repair resumes from the stored cursor
 and never resets again, so a page refused on every run cannot restart it
 forever. A device with no cursor goes straight to `done`. `done` is recorded
-only after a pull that delivered. Desktop keeps it in `cursorSkipRepair`
-(`apps/desktop/src/main/sync/engine/full-sync-runner.ts`). The Rust core keeps
+only after a pull that delivered. The Electron desktop keeps it in
+`cursorSkipRepair`. The Rust core keeps
 it in the `meta` row `sync.cursor_skip_repair`, writes the reset and `pending`
 in one transaction, and records `done` after a run that was not refused and
 reached `hasMore: false` (`crates/memry-core/src/sync/feed_restart.rs`,
@@ -239,25 +240,25 @@ because collapse sends the newest row and the older rows ride its verdict
 
 ## 5.6 The push wave
 
-**Normative** (`apps/desktop/src/main/sync/engine/sync-context.ts:286-296`):
+**Normative** (`crates/memry-core/src/sync/push.rs:72-74`):
 
-| Constant                                | Value | Line   |
-| --------------------------------------- | ----- | ------ |
-| `PUSH_BATCH_SIZE`                       | 100   | `:286` |
-| `MIN_PUSH_BATCH_SIZE`                   | 1     | `:291` |
-| `PUSH_CEILING_RAISE_AFTER_CLEAN_PUSHES` | 3     | `:295` |
-| `MAX_PUSH_ITERATIONS`                   | 50    | `:296` |
+| Constant                                | Value | Line                        |
+| --------------------------------------- | ----- | --------------------------- |
+| `PUSH_BATCH_SIZE`                       | 100   | `:72`                       |
+| `MIN_PUSH_BATCH_SIZE`                   | 1     | `:73`                       |
+| `PUSH_CEILING_RAISE_AFTER_CLEAN_PUSHES` | 3     | the Electron desktop's only |
+| `MAX_PUSH_ITERATIONS`                   | 50    | `:74`                       |
 
 **A 5xx on a batch that can still be split is answered by halving it, not by
 resending the same one**, and the reduced size becomes a ceiling
-(`apps/desktop/src/main/sync/engine/push-coordinator.ts:279-289`). `retryOn5xx`
-is therefore `false` for any batch larger than `MIN_PUSH_BATCH_SIZE` (`:244`,
-`:265`).
+(`crates/memry-core/src/sync/push.rs:369`, `:518-530`). `retryOn5xx`
+is therefore `false` for any batch larger than `MIN_PUSH_BATCH_SIZE`
+(`RetryPolicy::push`, `crates/memry-core/src/protocol/http/retry.rs:77-82`).
 
 The reason is on record: Cloudflare terminates an oversized `/sync/push` at the
 edge with an empty 503 body before any handler runs, so there is **no per-item
 verdict** and an identical resend fails identically
-(`apps/desktop/src/main/sync/engine/push-coordinator.ts:270-278`). Without
+(`crates/memry-core/src/sync/push.rs:13-17`). Without
 halving, the run ends there and the same rows return next cycle forever — one
 vault sat at 2914 pending rows for five days.
 
@@ -265,13 +266,19 @@ vault sat at 2914 pending rows for five days.
 §0.6.1, `retryOn5xx: true`). It has no smaller shape, so halving cannot answer
 its 5xx, and a one-item request is not the oversized-batch case the rule above
 guards against; the 5xx is a transient server fault and the backoff ladder is
-the only move left. Before #2293 the run ended on it instead.
+the only move left. Before #2293 the run ended on it instead. The Rust core
+sends every batch with `retryOn5xx: false`, and a 5xx at
+`MIN_PUSH_BATCH_SIZE` ends its wave, so the pass fails
+(`crates/memry-core/src/protocol/http/retry.rs:79`,
+`crates/memry-core/src/sync/push.rs:518-525`).
 
-**The ceiling is not permanent.** After `PUSH_CEILING_RAISE_AFTER_CLEAN_PUSHES`
+**The ceiling is not permanent** in the Electron desktop. After `PUSH_CEILING_RAISE_AFTER_CLEAN_PUSHES`
 consecutive full-size pushes that got a response, it doubles, up to
 `PUSH_BATCH_SIZE`, where it is cleared. A vault that is still too big at the
 doubled size pays one refused request per raise and halves again. Before
-#2293 one transient 5xx pinned the ceiling for the life of the process.
+#2293 one transient 5xx pinned the ceiling for the life of the process. The
+Rust core lowers its ceiling on a 5xx and never raises it
+(`crates/memry-core/src/sync/push.rs:180`).
 
 **A per-item `STORAGE_QUOTA_EXCEEDED` refuses that item only.** The client
 marks it failed and acks the rest of the response, and the run keeps
@@ -343,8 +350,8 @@ A purged tombstone (§5.12.3) is applied under this same rule, through the same
 delete path.
 
 **A delete-wins answer applies only a verified delete (Rust core, #5406).**
-Desktop acks `SYNC_DELETE_WINS` and leaves the delete to its next pull
-(`apps/desktop/src/main/sync/engine/push-coordinator.ts:429`). The answer is a
+The Electron desktop acks `SYNC_DELETE_WINS` and leaves the delete to its next
+pull. The answer is a
 bare server string, so the core deletes nothing on it alone: it pulls the id
 with `purged_tombstones` declared (§5.12.3) and deletes the live row only on a
 signed tombstone (applied by that pull), an attested marker, or a marker the
@@ -394,9 +401,9 @@ record clock, so the clock alone cannot answer this. The rule is `keepsUnseenTex
 (`crates/memry-core/src/sync/delete_keep.rs`), pinned by `delete-keep.json`.
 The copy commits in the delete's own transaction, so a redelivered delete
 finds no live row and makes no second copy. `deletedAt` is read as whole
-seconds when it is below `10^11`: desktop has always pushed seconds
-(`apps/desktop/src/main/sync/sync-crypto-batch.ts:74`), while chapter 04 and
-the core use ms.
+seconds when it is below `10^11`
+(`crates/memry-core/src/sync/delete_keep.rs:100`): the Electron desktop has
+always pushed seconds, while chapter 04 and the core use ms.
 
 **The delete carries what it covered (#3037).** `deletedAt` is when the
 deleter pushed the delete, not what it had seen: a device offline from 9:00
@@ -404,15 +411,15 @@ that deletes at 10:00 and pushes at 11:00 stamps 11:00, so text a peer pushed
 at 9:30 looks seen under the 60 s rule. A `note` or `journal` delete therefore
 puts an optional `bodyStateVector` inside its encrypted payload: the standard
 base64 of the Yjs v1 state vector of the deleter's body doc at delete time
-(desktop: the loaded doc, `ContentSyncService.bodyStateVector`; the core: its
-whole update log, `body_state_vector`). A delete desktop sends later, one
-deferred while sync was off or one the CLI queued (which reads no doc), takes
-the vector into its pending row before the doc is purged
-(`apps/desktop/src/main/sync/pending-deletes.ts:150`); one the CLI queued while
-desktop was closed takes it at the next sync start, before the first pull
-(`apps/desktop/src/main/sync/local-doc-delete.ts:83`). It is no text, travels end to end
+(the Electron desktop: the loaded doc, `ContentSyncService.bodyStateVector`;
+the core: its whole update log, `body_state_vector`,
+`crates/memry-core/src/domain/notes/mod.rs:419-420`). A delete the Electron
+desktop sends later, one deferred while sync was off or one the CLI queued
+(which reads no doc), takes the vector into its pending row before the doc is
+purged; one the CLI queued while the Electron desktop was closed takes it at
+the next sync start, before the first pull. It is no text, travels end to end
 encrypted, and needs no server, D1 or envelope change. The receiver compares it
-with its own body state: desktop with the merged state vector of every body
+with its own body state: the Electron desktop with the merged state vector of every body
 update the server confirmed from it (`note_body_sync.pushed_state_vector`, data
 migration `0074`), the core with its whole update log. A vector that does not
 decode counts as not covering.
@@ -455,7 +462,7 @@ re-create, because the re-create's clock is strictly after it.
 
 `T` is the pointwise max of every delete clock the client has made or applied
 for the id, including a delete it applied to no local row and one it skipped.
-Notes and journals share one tombstone family. Desktop keeps `T` in
+Notes and journals share one tombstone family. The Electron desktop keeps `T` in
 `sync_tombstone_clocks` (data migration `0061`) and mints every first clock of
 a `RECREATABLE_AFTER_PURGE_ITEM_TYPES` type through `nextLocalClock`
 (`packages/sync-client/src/tombstone-clocks.ts`); the Rust core keeps it in
@@ -557,7 +564,8 @@ the returned page and `nextCursor`.
 
 ### 5.10.2 Which `PULL_PAGE_LIMIT` — Q05.6
 
-Desktop requests 500 (`apps/desktop/src/main/sync/engine/sync-context.ts:139`);
+The Rust core requests 500 (`PULL_PAGE_LIMIT`,
+`crates/memry-core/src/sync/pull.rs:73`), as the Electron desktop does;
 the platform-free engine requests 100
 (`packages/sync-client/src/pull/engine.ts:60`).
 
@@ -582,12 +590,13 @@ per-type cursor: the feed is one ordered stream.
 (`packages/contracts/src/sync-api.ts:491-493`). It names the row for the
 latency trace (#2280); a client that advanced to it mid-page would claim the
 rest of the page as applied. Only the page's `nextCursor`, after the page is
-applied, moves the cursor
-(`apps/desktop/src/main/sync/engine/pull-coordinator.ts`, `persistPageCursor`).
+applied, moves the cursor, in the transaction that applies the page
+(`crates/memry-core/src/sync/pull.rs:457`,
+`crates/memry-core/src/sync/pull/apply_step.rs:26-29`).
 
 **The cursor commits with the page's last rows when nothing runs after them**
 (#2294). "After apply" includes every step that has to finish for the page to
-count as applied, not only the row writes. Desktop applies a page of up to 500
+count as applied, not only the row writes. The Electron desktop applies a page of up to 500
 refs in slices of at most 100 ids (§5.10), one transaction per slice, and the
 cursor never moves before the last slice:
 
@@ -811,7 +820,7 @@ a vault the account does not hold yet or renames one it does, so a repeat is not
 an error. `encryptedName` is the name sealed with XChaCha20-Poly1305 under the
 vault key (chapter 01 §1.6) with `vault-name-v1:<vaultUuid>` as associated data,
 ciphertext and nonce in standard base64
-(`apps/desktop/src/main/sync/vault-name-crypto.ts:48-55`). It answers `402`
+(`crates/memry-core/src/crypto/vault_name.rs:26-31`, `:42-55`). It answers `402`
 without an active sync entitlement
 (`apps/sync-server/src/routes/sync.ts:118-121`) and `402 SYNC_VAULT_LIMIT_EXCEEDED`
 when the plan has no free vault slot (`ensureSyncVaultAllowed`,
@@ -834,7 +843,7 @@ A client reconciles on every vault list refresh: a local change not yet
 accepted is pushed when it is newer than `iconUpdatedAt`; an account copy newer
 than the local one is adopted. A client that failed to push keeps the change
 pending and retries on the next refresh
-(`apps/desktop/src/main/sync/vault-directory.ts`, `syncVaultIcon`).
+(`crates/memry-desktop/src/account/vault_directory.rs:166-169`, `sync_vault_icon`).
 
 A reader that cannot find the id field MUST report a malformed response rather
 than skip the row: skipping turns a field-name mismatch into "this account has
@@ -872,7 +881,7 @@ instead of two (`apps/sync-server/src/services/sync.ts:1111`).
   (`apps/sync-server/src/services/sync.ts:1016-1039`).
 - **Reader.** The reader MUST pull, with `POST /sync/pull`, every page id
   (`items` ∪ `deleted`) that no `inline` element names, and only those
-  (`apps/desktop/src/main/sync/engine/changes-page.ts:28`). It MUST NOT infer
+  (`crates/memry-core/src/sync/changes_page.rs:44`). It MUST NOT infer
   which ids were inlined from `size`. Inline and pulled items of a page are
   applied as one page: the same per-item validation (§5.14), the same apply
   order across both sources (§5.13), and `nextCursor` stored only after the
@@ -881,10 +890,10 @@ instead of two (`apps/sync-server/src/services/sync.ts:1111`).
 - **When to ask.** A client SHOULD ask only on the first page of an
   incremental pull, not during a first sync: an inline page carries a fifth of
   the refs of a 500-ref page, so asking on every page moves backlog load onto
-  the `sync_changes` rate limit. Desktop asks on the first page of a pull
-  outside a full sync, which is the socket wake and the periodic pull; startup,
-  "Sync now" and a first sync are full syncs and do not ask
-  (`apps/desktop/src/main/sync/engine/pull-coordinator.ts:292`). The Rust core
+  the `sync_changes` rate limit. The Electron desktop asks on the first page
+  of a pull outside a full sync, which is the socket wake and the periodic
+  pull; startup, "Sync now" and a first sync are full syncs and do not ask. The
+  Rust core
   asks on the first page of a pull that starts from a stored cursor, and not
   on a first sync or a pull from no cursor, both of which read backlog
   (`crates/memry-core/src/sync/pull.rs` `pull_first_page`, #2304).
@@ -936,10 +945,6 @@ that row's signed delete, or with a purged marker when the client declared
   §8.10, Closing checks, rule 2): absence and silence are no evidence of a
   delete.
 
-Desktop: `changes-page.ts:38` (`apps/desktop/src/main/sync/engine/changes-page.ts`)
-is the only read of `changes.deleted`, which joins the pull request, and only
-what `decryptPullBatch` verified (`apps/desktop/src/main/sync/engine/pull-coordinator.ts:831`)
-and attested markers (`pull-coordinator.ts:821`, applied at `:916`) apply.
 Rust core manifest reconcile: `crates/memry-core/src/sync/first_sync/reconcile.rs:105`
 pulls each unlisted row by id, declaring `purged_tombstones`
 (`crates/memry-core/src/sync/pull/shared_apply.rs:49-52`), so only what that pull
@@ -949,7 +954,7 @@ attestation verifies (`crates/memry-core/src/sync/purged_markers.rs:55`, `:156-1
 It keeps and logs the rest (`reconcile.rs:115-124`). Rust core page pull: every
 pulled delete opens and verifies before it applies
 (`crates/memry-core/src/sync/pull_decode.rs:55`);
-`crates/memry-core/src/sync/pull.rs:447-456` counts and logs the uncovered ids
+`crates/memry-core/src/sync/pull.rs:440-449` counts and logs the uncovered ids
 and `:471` applies none. The core's first sync refs pass pulls `deleted` ids
 100 at a time across pages, queues the remainder durably in the transaction
 that moves the page's cursor (`crates/memry-core/src/sync/first_sync.rs:522-529`),
@@ -997,8 +1002,8 @@ every item sharing a chunk with one bad row.
   cursor; the run is refused (#2285). Such a body is a server contract
   regression, not a poisoned item: it is fixed on the server, and the page must
   still be there to re-pull when it is. Dropping it lost every item on the page.
-  Desktop: `apps/desktop/src/main/sync/engine/pull-envelope.ts`; Rust core:
-  `crates/memry-core/src/sync/pull.rs`, which applies nothing from the page.
+  Rust core: `crates/memry-core/src/sync/pull.rs:416-425`, which applies
+  nothing from the page and keeps the cursor.
   The shared pull engine (`packages/sync-client/src/pull/engine.ts:199-205`)
   still drops and advances.
 - An item that fails its schema (the envelope schema, or the handler's payload
@@ -1014,13 +1019,9 @@ every item sharing a chunk with one bad row.
   never costs its page-mates; a signature that does not verify also counts
   toward the quarantine. There is no unsigned delete to accept: the pull item
   schema requires `signature` (`packages/contracts/src/sync-api.ts:846`,
-  `:854`). Desktop: every pulled item, a delete included, goes through
-  `decryptPullBatch` (`apps/desktop/src/main/sync/engine/pull-coordinator.ts:831`),
-  which fails an unknown signer (`apps/desktop/src/main/sync/sync-crypto-batch.ts:246`)
-  and a bad signature (`apps/desktop/src/main/sync/decrypt.ts:79`, `:87`,
-  quarantined at `pull-coordinator.ts:892`); only what it decrypted applies
-  (`pull-coordinator.ts:916`). Rust core: `crates/memry-core/src/sync/pull_decode.rs:55`
-  opens the item before `:62` reads it as a delete.
+  `:854`). Rust core: every pulled item, a delete included, opens through
+  `crates/memry-core/src/sync/pull_decode.rs:55` before `:62` reads it as a
+  delete.
 - **A refused delete MUST NOT delete through its id.** When the server also
   lists a refused item's id in `deleted`, the id deletes nothing (§5.12.1):
   the corrupt count is the item's only outcome. Rust core:
@@ -1189,12 +1190,12 @@ A conforming client:
   live record the device took from a pack and never changed, which a complete
   manifest read after the pack does not list.
 
-Desktop: `apps/desktop/src/main/sync/engine/pull-envelope.ts` admits entries,
-verifies each attestation (`apps/desktop/src/main/sync/delete-attestation.ts`,
-keys from the local `sync_devices` cache, then `GET /auth/devices`), applies the
-local refusals in `purged-tombstone-guard.ts`, and only then maps an attested
-entry to the apply input a signed tombstone produces. It declares
-`purged_tombstones`. A corrupt-item refetch counts an unattested entry as
+Rust core: `crates/memry-core/src/sync/hardening/purged.rs` admits entries
+(`:177`, `:195`), verifies each attestation (`:265`, `:292`) under the key its
+`SignerKeys` resolves for the signer (`:245-262`), applies the local refusals
+(`:314`), and only then maps an attested entry to the apply input a signed
+tombstone produces. Its desktop declaration declares `purged_tombstones`
+(`crates/memry-core/src/protocol/types.rs:190-197`). A corrupt-item refetch counts an unattested entry as
 `missing`, like an entry the envelope refused.
 
 The Rust core's desktop driver declares it too (`Declaration::desktop`,
@@ -1360,7 +1361,7 @@ omits such a row, and the cursor-exact manifest reconcile of chapter 08
 
 A conforming client records a `blobMissing` entry, applies nothing for it,
 never treats it as a delete, keeps any local row, and advances the cursor
-normally. Desktop holds it in the schema-invalid ledger as kind `blob_missing`,
+normally. The Electron desktop holds it in the schema-invalid ledger as kind `blob_missing`,
 so the manifest check does not count the item as server-only (which would reset
 the cursor to 0 on every check), and re-fetches it by id on the corrupt-item
 cooldown. Orphan repair tombstones a child only on a positive "gone" answer for
@@ -1373,7 +1374,7 @@ an external event only when its parent is a tombstone here
 (`crates/memry-core/src/sync/hardening/orphans.rs:154-158`), and a parent that
 is only absent, requested by id and not served, keeps its children
 (`orphans.rs:99-113`). A message of a deleted conversation is kept, as in
-Electron (`orphans.rs:63`, `apps/desktop/src/main/sync/item-handlers/agent-message-handler.ts:104-107`).
+the Electron desktop (`orphans.rs:63`).
 A parent's delete is not pushed while any row of its cascaded children's type
 is queued, so a child moved out of the parent, or moved and then edited, is never
 overtaken by the delete (`crates/memry-core/src/sync/outbox/claim.rs:104-107`).
@@ -1397,7 +1398,7 @@ own digests (chapter 08).
 not UUIDs: `tag_definition` ids are tag names and `folder_config` ids are folder
 paths (chapter 13 §13.6). An id-only key made a project and a tag both named
 `inbox` share one entry and corrupt each other's state
-(`apps/desktop/src/main/sync/engine/sync-context.ts:118-124`).
+(`crates/memry-core/src/storage/migrations/data/0001_baseline.sql:36-39`, `:54`).
 
 The Rust core's desktop driver runs the manifest check at most every 30
 minutes (`crates/memry-core/src/sync/hardening/manifest.rs:75`), diffs on
@@ -1411,10 +1412,8 @@ nothing: a tombstone or a marker queues nothing and records its clock when a
 device signed it, and a
 failed request queues none, and its rows are asked again within ceil(N /
 `MAX_PROBED`) checks of N asked rows, not necessarily the next
-(`manifest.rs:38-41`, `:175-184`; §5.12.3, #4785). Electron
-re-uploads those types without asking and has the resurrection hole
-(`apps/desktop/src/main/sync/engine/pull-coordinator.ts:335`, `:821`,
-`apps/desktop/src/main/sync/manifest-check.ts:193-245`).
+(`manifest.rs:38-41`, `:175-184`; §5.12.3, #4785). The Electron desktop
+re-uploads those types without asking and has the resurrection hole.
 
 After a check that listed every row and left nothing to retry (no refused or
 quarantined listed row, no row to ask about), the core stores the highest
@@ -1440,7 +1439,8 @@ there, so a crash or a failed check leaves no watermark
 ## 5.16 Clock skew
 
 **Normative.** `CLOCK_SKEW_THRESHOLD_SECONDS = 300`
-(`apps/desktop/src/main/sync/engine/sync-context.ts:133`), compared against the
+(`MAX_CLOCK_SKEW_MS`, `crates/memry-desktop/src/sync/triggers.rs:22`, checked at
+`crates/memry-desktop/src/sync/run_loop_pass.rs:259`), compared against the
 `serverTime` every push response and `GET /sync/status` returns
 (`packages/contracts/src/sync-api.ts:410`, `:466`).
 

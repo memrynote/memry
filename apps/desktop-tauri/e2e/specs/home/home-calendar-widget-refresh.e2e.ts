@@ -7,7 +7,10 @@
 // The widget (`calendar-widget.tsx`) lists the local day, `[local midnight, next local midnight)`,
 // as `<li data-testid="calendar-event">` rows, so events are created at a local hour today.
 import { navigateTo, setOpenPagesInNewTab } from '../../harness/app-helpers'
+import { TEST_TIMEOUT_MS } from '../../harness/budgets'
+import { waitForRoomInDay } from '../../harness/day-room'
 import { HOME_SEL, expect, homeReady, test } from '../../harness/home-widgets'
+import { invokeTest } from '../../harness/invoke-test'
 import type { Locator } from '../../harness/pw-compat/locator'
 import type { Page } from '../../harness/pw-compat/page'
 import { invoke } from '../../harness/vault-commands'
@@ -92,8 +95,42 @@ test.describe('Home calendar widget picks up new events (#1911)', () => {
     await expect(rowsWith(page, title)).toHaveCount(1, { timeout: 15_000 })
   })
 
-  // Electron's third case seeds a provider account and an imported event through its
-  // `seedCalendarProjection` test hook, then sends `calendar:changed`. The Tauri seed hook lands
-  // with #6287.
-  test.skip('an event that arrives from a calendar provider while the board is open appears', async () => {})
+  test.describe('from a calendar provider', () => {
+    // The seed lands its reminder and snooze later today, so a case that crosses midnight would
+    // move the widget's day off the seeded one (`calendar.e2e.ts`).
+    test.beforeEach(async function (this: Mocha.Context) {
+      await waitForRoomInDay(TEST_TIMEOUT_MS + 2 * 60_000, (ms) => this.timeout(ms))
+    })
+
+    test('an event that arrives from a calendar provider while the board is open appears', async ({
+      app,
+      page
+    }) => {
+      await homeReady(page)
+      await addCalendarWidget(page)
+
+      const importedTitle = 'Imported customer call'
+      const now = new Date()
+      const day = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
+        now.getDate()
+      ).padStart(2, '0')}`
+
+      await expect(rowsWith(page, importedTitle)).toHaveCount(0)
+
+      // The hook imports the event through the Google pull and announces it the way the Google
+      // runner announces a pass (`src-tauri/src/e2e/calendar.rs`), so no event is sent by hand.
+      await invokeTest(app, 'e2e_seed_calendar_projection', {
+        input: {
+          day,
+          importedTitle,
+          taskTitle: 'Due launch brief',
+          reminderTitle: 'Medication reminder',
+          snoozeTitle: 'Review investor email'
+        }
+      })
+
+      // No reload: only the provider's broadcast can bring the row in.
+      await expect(rowsWith(page, importedTitle)).toHaveCount(1, { timeout: 15_000 })
+    })
+  })
 })

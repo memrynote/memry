@@ -5,15 +5,15 @@ import type { NoteListItem } from '@/hooks/use-notes-query'
 import type { TreeStructure } from '@/lib/virtualized-tree-utils'
 import { useTreeDragDrop } from './use-tree-drag-drop'
 
-const note = (id: string, path: string): NoteListItem =>
-  ({
-    id,
-    title: id,
-    path,
-    modified: new Date('2026-01-01T00:00:00.000Z'),
-    created: new Date('2026-01-01T00:00:00.000Z'),
-    tags: []
-  }) as NoteListItem
+const note = (id: string, path: string): NoteListItem => ({
+  id,
+  title: id,
+  path,
+  modified: new Date('2026-01-01T00:00:00.000Z'),
+  created: new Date('2026-01-01T00:00:00.000Z'),
+  tags: [],
+  wordCount: null
+})
 
 const noteA = note('note-a', 'A/A.md')
 const noteB = note('note-b', 'A/B.md')

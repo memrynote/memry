@@ -415,8 +415,14 @@ fn work(shared: &Shared, runner: &impl Runner, failures: &broadcast::Sender<Writ
                         Some(retry) => queue.retries.insert(note_id.clone(), retry),
                         None => queue.retries.remove(&note_id),
                     };
-                    // The edit waits for the pass that writes it.
-                    if edited && failure.is_some() {
+                    // The edit waits for the pass that writes it: after a failure, and after a
+                    // pass kept for a row the open walk has not made, a day whose path waits, or
+                    // a body not pulled, each of which a later pass of this session writes.
+                    let waits = matches!(
+                        outcome,
+                        Outcome::Kept(Keep::NoRow | Keep::DayWaits | Keep::BodyNotPulled)
+                    );
+                    if edited && (failure.is_some() || waits) {
                         queue.edited.insert(note_id.clone());
                     }
                     match failure {

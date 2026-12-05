@@ -740,11 +740,18 @@
       "exampleBuyMilkTomorrowHighPersonal": "Приклад: «Купити молоко !tomorrow !!high #personal»"
     },
     "componentsTasksQuickAddQuickOptionsBar": {
-      "quickOptions": "Швидкі параметри:"
+      "quickOptions": "Швидкі параметри:",
+      "insertOption": "Вставити {option}: {description}",
+      "dueToday": "Термін сьогодні",
+      "dueTomorrow": "Термін завтра",
+      "highPriority": "Високий пріоритет",
+      "lowPriority": "Низький пріоритет",
+      "setProject": "Указати проєкт"
     },
     "componentsTasksRepeatIndicator": {
       "of": "з ",
-      "completed": "виконано"
+      "completed": "виконано",
+      "ariaLabel": "Повторюване: {rule}"
     },
     "componentsTasksRepeatPicker": {
       "selectRepeatFrequency": "Вибрати частоту повторення",
@@ -835,6 +842,14 @@
       "noUpcomingTasks": "Немає найближчих завдань",
       "tasksDueInTheNext7DaysWillAppearHerePlanYourWeekByAdding": "Тут з’являться завдання з терміном у найближчі 7 днів. Сплануйте тиждень — додайте кілька завдань.",
       "addTask2": "Додати завдання"
+    },
+    "componentsTasksTaskRow": {
+      "ariaLabel": "Завдання: {title}",
+      "ariaLabelCompleted": "Завдання: {title}, виконано",
+      "selectTask": "Вибрати {title}"
+    },
+    "componentsTasksSectionDivider": {
+      "addTaskTo": "Додати завдання до розділу {section}"
     }
   },
   "phaseI": {

@@ -2442,7 +2442,8 @@
         "entitlement": "Le chiavi di questo dispositivo sono state ripristinate, ma la sincronizzazione richiede un piano Sync attivo.",
         "unavailable": "Le chiavi di questo dispositivo sono state ripristinate, ma non è stato possibile avviare la sincronizzazione. Riproverà; riavvia Memry se non succede.",
         "unavailable-restart": "Le chiavi di questo dispositivo sono state ripristinate, ma non è stato possibile avviare la sincronizzazione. Riavvia Memry; se la sincronizzazione continua a non partire, esci e accedi di nuovo."
-      }
+      },
+      "statusLabel": "Stato della sincronizzazione: {status}"
     },
     "pagesSettingsAiInlineSection": {
       "httpLocalhost11434V1": "http://localhost:11434/v1"

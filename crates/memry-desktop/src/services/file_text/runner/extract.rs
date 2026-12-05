@@ -14,8 +14,9 @@ use memry_core::domain::file_text::{
 
 use super::{
     FILE_SETTLE, FileTextRunner, MAX_CONSECUTIVE_FAILURES, OCR_RENDER_MAX_EDGE, TextFile, TextKind,
-    file_signature, is_oversized_html, misses_ocr_language, text,
+    file_signature, is_oversized, misses_ocr_language, read_limit, text,
 };
+use crate::attachments::MAX_FILE_SIZE;
 use crate::services::file_text::PdfPages;
 use crate::services::file_text::html::{HTML_TEXT_MAX_BYTES, HtmlTextError, read_html_text_until};
 use crate::shell::file_open::Resolution;
@@ -152,16 +153,15 @@ fn is_flush_point(page: u32) -> bool {
 
 /// A vault file's bytes read through the opened file, at most `limit + 1` of them, and its size
 /// after the read; a missing or outside file is an error.
-fn read_vault_bytes(vault: &Path, rel: &str, limit: Option<u64>) -> Result<(Vec<u8>, u64), String> {
+fn read_vault_bytes(vault: &Path, rel: &str, limit: u64) -> Result<(Vec<u8>, u64), String> {
     let file = open_vault_file(vault, rel)
         .map_err(text)?
         .ok_or_else(|| "File not found".to_owned())?;
     let mut bytes = Vec::new();
-    match limit {
-        Some(limit) => (&file).take(limit + 1).read_to_end(&mut bytes),
-        None => (&file).read_to_end(&mut bytes),
-    }
-    .map_err(text)?;
+    (&file)
+        .take(limit + 1)
+        .read_to_end(&mut bytes)
+        .map_err(text)?;
     let read = bytes.len() as u64;
     let size = file.metadata().map_err(text)?.len();
     Ok((bytes, size.max(read)))
@@ -229,15 +229,31 @@ impl FileTextRunner {
             kind = ?file.kind,
             "Reading text"
         );
+        if let Some(limit) = read_limit(file.kind).filter(|_| is_oversized(file, current.size)) {
+            let size = current.size;
+            self.set_page_count(file, 1)?;
+            self.save_part(file, 1, &PageText::unreadable())?;
+            work.fail(format!("Too large to read ({size} bytes, limit {limit})"))?;
+            self.text_changed(file.of.owner.id());
+            return Ok(());
+        }
         match file.kind {
-            TextKind::Html => self.extract_html(&work, signature, current.size),
+            TextKind::Html => self.extract_html(&work, signature),
             TextKind::Image => {
                 let result = match &self.deps.recognize {
                     None => PageText::without_ocr(),
                     Some(_) => {
                         let Some(result) = self.read_twice(|_| {
-                            let (bytes, _) =
-                                read_vault_bytes(&self.deps.vault_path, &file.path, None)?;
+                            let limit = MAX_FILE_SIZE as u64;
+                            let (bytes, size) =
+                                read_vault_bytes(&self.deps.vault_path, &file.path, limit)?;
+                            if bytes.len() > MAX_FILE_SIZE {
+                                // It grew past the cap since it was compared; the next
+                                // comparison sees the new size and fails it unread.
+                                return Err(format!(
+                                    "Too large to read ({size} bytes, limit {limit})"
+                                ));
+                            }
                             self.ocr(&bytes)
                         }) else {
                             return Ok(());
@@ -258,17 +274,8 @@ impl FileTextRunner {
         }
     }
 
-    fn extract_html(&self, work: &Job<'_>, signature: &str, size: u64) -> Result<(), String> {
+    fn extract_html(&self, work: &Job<'_>, signature: &str) -> Result<(), String> {
         let file = work.file;
-        if is_oversized_html(file, size) {
-            self.set_page_count(file, 1)?;
-            self.save_part(file, 1, &PageText::unreadable())?;
-            work.fail(format!(
-                "Too large to read ({size} bytes, limit {HTML_TEXT_MAX_BYTES})"
-            ))?;
-            self.text_changed(file.of.owner.id());
-            return Ok(());
-        }
         let text = match self.read_html(file) {
             None => return Ok(()),
             Some(Ok(text)) => text,
@@ -306,7 +313,7 @@ impl FileTextRunner {
                 return None;
             }
             let limit = HTML_TEXT_MAX_BYTES as u64;
-            let outcome = match read_vault_bytes(&self.deps.vault_path, &file.path, Some(limit)) {
+            let outcome = match read_vault_bytes(&self.deps.vault_path, &file.path, limit) {
                 Ok((bytes, size)) if bytes.len() > HTML_TEXT_MAX_BYTES => {
                     // It grew past the cap since it was compared: a cap, so no second read.
                     let size = usize::try_from(size).unwrap_or(usize::MAX);

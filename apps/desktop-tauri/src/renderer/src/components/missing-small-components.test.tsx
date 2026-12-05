@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -13,6 +14,7 @@ import { LayoutPicker } from './split-view/layout-picker'
 import { DeleteProjectDialog } from './tasks/delete-project-dialog'
 import { FolderViewEmptyState } from './folder-view/folder-view-empty-state'
 import { JournalErrorBoundary } from './journal/journal-error-boundary'
+import type { Project } from '@/data/tasks-data'
 
 const mocks = vi.hoisted(() => ({
   selectVault: vi.fn(),
@@ -177,8 +179,21 @@ vi.mock('./split-view/layout-presets', () => ({
   applyLayoutPreset: (state: unknown, preset: string) => mocks.applyLayoutPreset(state, preset)
 }))
 
-function CrashingChild() {
+function CrashingChild(): ReactNode {
   throw new Error('journal exploded')
+}
+
+function project(overrides: Pick<Project, 'id' | 'name' | 'taskCount'>): Project {
+  return {
+    description: '',
+    icon: 'folder',
+    color: '#6366f1',
+    statuses: [],
+    isDefault: false,
+    isArchived: false,
+    createdAt: new Date('2026-05-01T00:00:00.000Z'),
+    ...overrides
+  }
 }
 
 describe('missing small component surfaces', () => {
@@ -377,7 +392,7 @@ describe('missing small component surfaces', () => {
         isOpen
         onClose={onClose}
         onConfirm={onConfirm}
-        project={{ id: 'project-1', name: 'Work', taskCount: 2 }}
+        project={project({ id: 'project-1', name: 'Work', taskCount: 2 })}
       />
     )
 
@@ -394,7 +409,7 @@ describe('missing small component surfaces', () => {
         isOpen
         onClose={onClose}
         onConfirm={onConfirm}
-        project={{ id: 'project-2', name: 'Empty', taskCount: 0 }}
+        project={project({ id: 'project-2', name: 'Empty', taskCount: 0 })}
       />
     )
     expect(screen.getByText(/thisProjectHasNoTasks/)).toBeInTheDocument()

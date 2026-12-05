@@ -40,6 +40,15 @@ vi.mock('@/services/sync-account-service', () => ({
   })
 }))
 
+vi.mock('@/services/sync-service', () => ({
+  onSyncStatusChanged: vi.fn((cb: EventCallback<{ status: string; lastSyncAt?: number }>) => {
+    syncStatusCallback = cb
+    return () => {
+      if (syncStatusCallback === cb) syncStatusCallback = null
+    }
+  })
+}))
+
 vi.mock('../../../generated/bindings', () => ({
   events: {
     authSessionRefreshedEvent: {
@@ -117,16 +126,6 @@ function wrapper({ children }: { children: ReactNode }) {
   return <AuthProvider>{children}</AuthProvider>
 }
 
-function installApiHandlers(): void {
-  const api = window.api as any
-  api.onSyncStatusChanged = vi.fn((cb: EventCallback<{ status: string; lastSyncAt?: number }>) => {
-    syncStatusCallback = cb
-    return () => {
-      if (syncStatusCallback === cb) syncStatusCallback = null
-    }
-  })
-}
-
 describe('AuthProvider', () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -136,7 +135,8 @@ describe('AuthProvider', () => {
     oauthErrorCallback = null
     linkingFinalizedCallback = null
     oauthCallback = null
-    installApiHandlers()
+    // No preload shim: sync status reaches the provider through the sync service only.
+    Object.assign(window, { api: {} })
     serviceMocks.authService.getAccountInfo.mockResolvedValue(signedOut)
     serviceMocks.authService.linkViaRecovery.mockResolvedValue({
       success: true,

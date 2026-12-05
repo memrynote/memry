@@ -119,7 +119,13 @@ API keys are stored in your operating system's keychain (Keychain on macOS, Cred
 - Never appear in the vault's files, its settings database, or sync items
 - Are read only by the app's native process, which adds them to requests to the provider; the window that shows the settings sees a masked value
 
-Your API key carries over from the Electron version of memrynote, which saved it in the vault's settings database. The first launch after the update moves those settings, and the first time the app reads them it moves the key into the keychain for the provider they select. The Electron version used one key for every provider, so after the move, switching to another provider asks for that provider's key. If Ollama was selected, the key belongs to no provider: enter it again after you choose a cloud provider. If the keychain is locked, the AI settings still open and save, and Ollama keeps working; saving a new key and testing a cloud provider wait until you unlock it.
+<!-- legacy:start -->
+
+This section is for readers who used the Electron version of memrynote, the desktop app released before this one.
+
+Your API key carries over from the Electron version, which saved it in the vault's settings database. The first launch after the update moves those settings, and the first time the app reads them it moves the key into the keychain for the provider they select. The Electron version used one key for every provider, so after the move, switching to another provider asks for that provider's key. If Ollama was selected, the key belongs to no provider: enter it again after you choose a cloud provider. If the keychain is locked, the AI settings still open and save, and Ollama keeps working; saving a new key and testing a cloud provider wait until you unlock it.
+
+<!-- legacy:end -->
 
 Rotating a key in the provider's dashboard requires updating it here too.
 

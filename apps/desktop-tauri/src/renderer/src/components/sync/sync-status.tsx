@@ -235,7 +235,7 @@ export function SyncStatus({ onOpenSettings, iconOnly }: SyncStatusProps): React
         {iconOnly ? (
           <DockButton
             data-tour="sync-status"
-            aria-label={`Sync status: ${label}`}
+            aria-label={tPhaseF('phaseF.componentsSyncSyncStatus.statusLabel', { status: label })}
             title={label}
             badge={glyph.badge}
           >
@@ -251,7 +251,7 @@ export function SyncStatus({ onOpenSettings, iconOnly }: SyncStatusProps): React
             size="sm"
             data-tour="sync-status"
             tooltip={label}
-            aria-label={`Sync status: ${label}`}
+            aria-label={tPhaseF('phaseF.componentsSyncSyncStatus.statusLabel', { status: label })}
             className={cn('text-muted-foreground', hasIssues && 'text-destructive')}
           >
             <IconComponent

@@ -181,8 +181,7 @@ fn an_oversize_html_file_is_refused() {
     let big = fx.vault.join("attachments/n1/abc123-big.html");
     let file = fs::File::create(&big).unwrap();
     file.set_len(MAX_HTML_BYTES + 1).unwrap();
-    assert_eq!(
-        serve_html(&html_url(&big), true, Some(&fx.vault), WINDOWS).status,
-        404
-    );
+    let served = serve_html(&html_url(&big), true, Some(&fx.vault), WINDOWS);
+    assert_eq!(served.status, 404);
+    assert_eq!(served.failure.as_deref(), Some("TooLarge"));
 }

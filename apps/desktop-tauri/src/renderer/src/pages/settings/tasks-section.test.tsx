@@ -7,6 +7,7 @@ import type { i18n as I18nInstance } from 'i18next'
 import { createRendererI18n } from '@memry/i18n/renderer'
 import { TasksSettings } from './tasks-section'
 import { TasksProvider } from '@/contexts/tasks'
+import { settingsService } from '@/services/settings-service'
 import { renderWithProviders as renderWithQueryProviders } from '@tests/utils/render'
 import type { Project, Status } from '@/data/tasks-data'
 import type { Task } from '@/data/task-model'
@@ -62,7 +63,8 @@ const DEFAULTS = {
   defaultProjectId: null,
   defaultSortOrder: 'manual' as const,
   defaultView: 'all' as const,
-  staleInboxDays: 7
+  staleInboxDays: 7,
+  nestedSubtasks: true
 }
 
 function renderWithProviders(ui: React.ReactElement) {
@@ -77,9 +79,8 @@ function renderWithProviders(ui: React.ReactElement) {
 
 describe('TasksSettings', () => {
   beforeEach(() => {
-    const settingsMock = window.api.settings as Record<string, unknown>
-    settingsMock.getTaskSettings = vi.fn().mockResolvedValue({ ...DEFAULTS })
-    settingsMock.setTaskSettings = vi.fn().mockResolvedValue({ success: true })
+    vi.spyOn(settingsService, 'getTaskSettings').mockResolvedValue({ ...DEFAULTS })
+    vi.spyOn(settingsService, 'setTaskSettings').mockReset().mockResolvedValue({ success: true })
     ;(window.api.onSettingsChanged as ReturnType<typeof vi.fn>).mockReturnValue(() => {})
   })
 
@@ -148,14 +149,14 @@ describe('TasksSettings', () => {
     await user.click(screen.getByText('Work'))
 
     await waitFor(() => {
-      expect(window.api.settings.setTaskSettings).toHaveBeenCalledWith({
+      expect(settingsService.setTaskSettings).toHaveBeenCalledWith({
         defaultProjectId: 'work'
       })
     })
   })
 
   it('sends null when "No default" is selected', async () => {
-    ;(window.api.settings.getTaskSettings as ReturnType<typeof vi.fn>).mockResolvedValue({
+    vi.mocked(settingsService.getTaskSettings).mockResolvedValue({
       ...DEFAULTS,
       defaultProjectId: 'work'
     })
@@ -176,7 +177,7 @@ describe('TasksSettings', () => {
     await user.click(screen.getByText('No default (use Personal)'))
 
     await waitFor(() => {
-      expect(window.api.settings.setTaskSettings).toHaveBeenCalledWith({
+      expect(settingsService.setTaskSettings).toHaveBeenCalledWith({
         defaultProjectId: null
       })
     })
@@ -199,7 +200,7 @@ describe('TasksSettings', () => {
     await user.click(screen.getByText('Due Date'))
 
     await waitFor(() => {
-      expect(window.api.settings.setTaskSettings).toHaveBeenCalledWith({
+      expect(settingsService.setTaskSettings).toHaveBeenCalledWith({
         defaultSortOrder: 'dueDate'
       })
     })
@@ -216,7 +217,7 @@ describe('TasksSettings', () => {
     await user.click(screen.getByRole('radio', { name: 'Today' }))
 
     await waitFor(() => {
-      expect(window.api.settings.setTaskSettings).toHaveBeenCalledWith({
+      expect(settingsService.setTaskSettings).toHaveBeenCalledWith({
         defaultView: 'today'
       })
     })
@@ -237,7 +238,7 @@ describe('TasksSettings', () => {
     await user.click(views.getByRole('radio', { name: 'Next 7 days' }))
 
     await waitFor(() => {
-      expect(window.api.settings.setTaskSettings).toHaveBeenCalledWith({
+      expect(settingsService.setTaskSettings).toHaveBeenCalledWith({
         defaultView: 'next7'
       })
     })
@@ -254,7 +255,7 @@ describe('TasksSettings', () => {
     fireEvent.change(input, { target: { value: '14' } })
 
     await waitFor(() => {
-      expect(window.api.settings.setTaskSettings).toHaveBeenCalledWith({
+      expect(settingsService.setTaskSettings).toHaveBeenCalledWith({
         staleInboxDays: 14
       })
     })
@@ -270,7 +271,7 @@ describe('TasksSettings', () => {
     const input = screen.getByRole('spinbutton')
     fireEvent.change(input, { target: { value: '0' } })
 
-    expect(window.api.settings.setTaskSettings).not.toHaveBeenCalledWith(
+    expect(settingsService.setTaskSettings).not.toHaveBeenCalledWith(
       expect.objectContaining({ staleInboxDays: 0 })
     )
   })
