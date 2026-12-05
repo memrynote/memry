@@ -962,6 +962,13 @@ export const commands = {
 	 *  tells the user that recent edits may be lost.
 	 */
 	shellTakeCrashReload: () => __TAURI_INVOKE<boolean>("shell_take_crash_reload"),
+	/**
+	 *  `sync:download-note-files`: the files an opened note misses on this device, downloaded ahead
+	 *  of the background ones; resolves once each landed or failed. Does work only while
+	 *  `sync.attachmentAutoDownload` is off, besides reporting a file the server lost. Success with
+	 *  no vault open.
+	 */
+	syncDownloadNoteFiles: (input: DownloadNoteFilesInput) => __TAURI_INVOKE<DownloadNoteFilesResult>("sync_download_note_files", { input }),
 	/**  `sync:get-history`. */
 	syncGetHistory: (input: GetHistoryInput) => __TAURI_INVOKE<GetHistoryResult>("sync_get_history", { input }),
 	/**  `sync:get-large-notes`. */
@@ -972,7 +979,7 @@ export const commands = {
 	syncGetQuarantinedItems: () => __TAURI_INVOKE<QuarantinedItemInfo[]>("sync_get_quarantined_items"),
 	/**  `sync:get-queue-size`. */
 	syncGetQueueSize: () => __TAURI_INVOKE<GetQueueSizeResult>("sync_get_queue_size"),
-	/**  `sync:get-status`. */
+	/**  `sync:get-status`. A revoked device answers `device_revoked` until sign-out or a new sign-in. */
 	syncGetStatus: () => __TAURI_INVOKE<SyncStatus>("sync_get_status"),
 	/**  `sync:get-storage-breakdown`: `null` for a plan known to be unpaid or with no access token. */
 	syncGetStorageBreakdown: () => __TAURI_INVOKE<StorageBreakdown | null>("sync_get_storage_breakdown"),
@@ -3459,6 +3466,18 @@ export type DiscoveredCalendarView = {
 	color: string | null,
 };
 
+/**  `sync:download-note-files` input. */
+export type DownloadNoteFilesInput = {
+	noteId: string,
+};
+
+/**  `DownloadNoteFilesResult`: `error` and `retry` are set on a failure. */
+export type DownloadNoteFilesResult = {
+	success: boolean,
+	error?: string | null,
+	retry?: NoteFilesRetry | null,
+};
+
 /**  `DuplicateMatch`. */
 export type DuplicateMatchView = {
 	id: string,
@@ -5184,6 +5203,14 @@ export type NoteEventSource = "internal" | "external" | "sync";
  *  note it shows.
  */
 export type NoteEventsDroppedEvent = null;
+
+/**
+ *  What can still bring a file that did not arrive (`NoteFilesRetry`): asking again (`now`, Try
+ *  again), sync starting (`whenSyncRuns`: it has not started, the vault is held, or the plan has no
+ *  sync), or nothing (`none`: the server no longer has the file, or answered 404 inside its retry
+ *  window).
+ */
+export type NoteFilesRetry = "now" | "whenSyncRuns" | "none";
 
 /**
  *  A note's fold changed: a model wrote its chunks, its run failed, or the AI settings changed

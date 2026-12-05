@@ -115,13 +115,15 @@ export function FolderGalleryView({
   scrollKey,
   className
 }: FolderGalleryViewProps): React.JSX.Element {
+  const { t } = useT('notes')
   const { status } = useVault()
   const vaultPath = status?.path ?? null
   const q = searchQuery?.trim().toLowerCase() ?? ''
   const visible = useMemo(() => {
     if (!q) return notes
     return notes.filter(
-      (n) => n.title.toLowerCase().includes(q) || n.tags.some((t) => t.toLowerCase().includes(q))
+      (n) =>
+        n.title.toLowerCase().includes(q) || n.tags.some((tag) => tag.toLowerCase().includes(q))
     )
   }, [notes, q])
 
@@ -200,12 +202,12 @@ export function FolderGalleryView({
                 <div className="flex items-center gap-1.5">
                   <NoteCardKindIcon kind={note.kind} />
                   <span className="line-clamp-2 text-[13px] font-semibold leading-[17px] text-foreground">
-                    {note.title || 'Untitled'}
+                    {note.title || t('editor.title.untitled')}
                   </span>
                 </div>
               ) : (
                 <span className="line-clamp-2 text-[13px] font-semibold leading-[17px] text-foreground">
-                  {note.title || 'Untitled'}
+                  {note.title || t('editor.title.untitled')}
                 </span>
               )}
               {note.tags.length > 0 && (

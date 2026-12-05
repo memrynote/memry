@@ -268,8 +268,8 @@ impl SyncSupervisor {
     /// after a pass, and no pass runs offline or paused, so its count misses every write since.
     pub async fn status_now(&self) -> SyncStatus {
         let mut status = self.status();
-        match self.db.read(outbox::depth).await {
-            Ok(depth) => status.pending_count = u32::try_from(depth).unwrap_or(u32::MAX),
+        match status::pending_count(&self.db).await {
+            Ok(pending) => status.pending_count = pending,
             Err(error) => tracing::warn!(
                 %error,
                 pending_count = status.pending_count,

@@ -97,6 +97,13 @@ describe('ActiveFiltersBar', () => {
       expect(screen.getByText('work')).toBeInTheDocument()
     })
 
+    it('labels the remove button with the translated remove-filter text', () => {
+      const onUpdateFilters = vi.fn()
+      renderBar({ onUpdateFilters })
+      fireEvent.click(screen.getByRole('button', { name: 'Remove filter: priority' }))
+      expect(onUpdateFilters).toHaveBeenCalledWith({ priorities: [] })
+    })
+
     it('renders Clear all button', () => {
       renderBar()
       expect(screen.getByText('Clear all')).toBeInTheDocument()
@@ -142,12 +149,12 @@ describe('ActiveFiltersBar', () => {
 
     it('shows filled star icon when isSaved is true', () => {
       renderBar({ onSaveFilter: vi.fn(), isSaved: true })
-      expect(screen.getByRole('button', { name: /saved/i })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Saved' })).toBeInTheDocument()
     })
 
     it('shows outline star icon when isSaved is false', () => {
       renderBar({ onSaveFilter: vi.fn(), isSaved: false })
-      expect(screen.getByRole('button', { name: /save filter/i })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Save filter' })).toBeInTheDocument()
     })
 
     it('positions Save button before Clear all', () => {

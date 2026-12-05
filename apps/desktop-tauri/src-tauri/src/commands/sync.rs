@@ -9,6 +9,9 @@ use memry_desktop::account::{AccountService, StorageBreakdown};
 use memry_desktop::error::CoreError;
 use memry_desktop::session::Session;
 use memry_desktop::settings::SettingsService;
+use memry_desktop::sync::attachments::{
+    AttachmentSync, DownloadNoteFilesResult, download_note_files,
+};
 use memry_desktop::sync::ops::{
     self, GetHistoryInput, GetHistoryResult, GetQueueSizeResult, LargeNotesResult, NoteSyncState,
     PauseSyncResult, QuarantinedItemInfo, ResumeSyncResult, SyncControlSurface, UnsentNotesResult,
@@ -36,11 +39,14 @@ fn session<R: Runtime>(app: &AppHandle<R>) -> Session {
     app.state::<Session>().inner().clone()
 }
 
-/// `sync:get-status`.
+/// `sync:get-status`. A revoked device answers `device_revoked` until sign-out or a new sign-in.
 #[tauri::command]
 #[specta::specta]
 pub async fn sync_get_status<R: Runtime>(app: AppHandle<R>) -> SyncStatus {
-    ops::status(&session(&app)).await
+    let revoked = app
+        .try_state::<Arc<AccountService>>()
+        .is_some_and(|account| account.revoked());
+    ops::status(&session(&app), revoked).await
 }
 
 /// `sync:trigger-sync` (Sync Now).
@@ -256,4 +262,62 @@ pub async fn sync_update_synced_setting<R: Runtime>(
         success: true,
         error: None,
     })
+}
+
+/// `sync:download-note-files` input.
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct DownloadNoteFilesInput {
+    pub note_id: String,
+}
+
+/// `sync:download-note-files`: the files an opened note misses on this device, downloaded ahead
+/// of the background ones; resolves once each landed or failed. Does work only while
+/// `sync.attachmentAutoDownload` is off, besides reporting a file the server lost. Success with
+/// no vault open.
+#[tauri::command]
+#[specta::specta]
+pub async fn sync_download_note_files<R: Runtime>(
+    app: AppHandle<R>,
+    input: DownloadNoteFilesInput,
+) -> Result<DownloadNoteFilesResult, CommandError> {
+    if input.note_id.is_empty() {
+        return Err(CommandError::new(
+            ErrorKind::Invalid,
+            "invalid_input",
+            "noteId is required",
+        ));
+    }
+    let Some(open) = session(&app).current() else {
+        return Ok(DownloadNoteFilesResult {
+            success: true,
+            error: None,
+            retry: None,
+        });
+    };
+    let settings = app.state::<SettingsService>().inner().clone();
+    let vault = open.clone();
+    // As the background downloads read it: an unreadable setting keeps its default, on.
+    let auto_download = blocking("sync_download_note_files", move || {
+        Ok(
+            match settings.get_path(&vault, "sync.attachmentAutoDownload") {
+                Ok(Some(Value::Bool(on))) => on,
+                Ok(_) => true,
+                Err(error) => {
+                    tracing::warn!(%error, "could not read sync.attachmentAutoDownload; downloading");
+                    true
+                }
+            },
+        )
+    })
+    .await?;
+    let sync = AttachmentSync::of_vault(&open.path);
+    Ok(download_note_files(
+        &open.vault.db_handle(),
+        &open.path,
+        &input.note_id,
+        auto_download,
+        sync.as_ref(),
+    )
+    .await)
 }

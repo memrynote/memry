@@ -13,6 +13,8 @@ mod marked;
 use chrono::NaiveDate;
 use memry_core::markdown::shared::task_block::strip_task_block_suffixes;
 
+use crate::shell::file_open::is_reserved_device_name;
+
 pub use icons::{IconPart, library_icon};
 pub use inline_images::{ImageSource, MAX_DATA_URI_LEN, inline_export_images};
 #[cfg(feature = "test-hooks")]
@@ -149,9 +151,11 @@ pub fn sanitize_filename(filename: &str) -> String {
 
 /// The save dialog's default name for an exported note: [`sanitize_filename`] (pinned by the
 /// `export.json` vectors) with control characters dropped, trailing dots and spaces trimmed
-/// (Windows strips them), and `Untitled` when nothing is left. Electron offers
-/// `${sanitizeFilename(note.title)}.pdf` as is (`notes-handlers.ts:1010`, `:1098`), so a
-/// note titled `???` gets the hidden name `.pdf`.
+/// (Windows strips them), `Untitled` when nothing is left, and a `_` after the base of a
+/// reserved device name, as [`crate::vault::paths::sanitize_new_filename`] does. Electron
+/// offers `${sanitizeFilename(note.title)}.pdf` as is (`notes-handlers.ts:1010`, `:1098`), so
+/// a note titled `???` gets the hidden name `.pdf` and one titled `CON` gets `CON.pdf`, which
+/// Windows refuses to create.
 pub fn export_file_name(title: &str, ext: &str) -> String {
     let without_controls: String = title
         .chars()
@@ -159,7 +163,13 @@ pub fn export_file_name(title: &str, ext: &str) -> String {
         .collect();
     let name = sanitize_filename(&without_controls);
     let stem = name.trim_end_matches(['.', ' ']);
-    let stem = if stem.is_empty() { "Untitled" } else { stem };
+    if stem.is_empty() {
+        return format!("Untitled.{ext}");
+    }
+    if is_reserved_device_name(stem) {
+        let (base, rest) = stem.split_at(stem.find('.').unwrap_or(stem.len()));
+        return format!("{base}_{rest}.{ext}");
+    }
     format!("{stem}.{ext}")
 }
 
@@ -196,5 +206,12 @@ mod tests {
         assert_eq!(export_file_name("a\u{0}b", "pdf"), "ab.pdf");
         assert_eq!(export_file_name("a\nb", "pdf"), "a b.pdf");
         assert_eq!(export_file_name("Plan: Q1/Q2", "pdf"), "Plan Q1Q2.pdf");
+        assert_eq!(export_file_name("CON", "pdf"), "CON_.pdf");
+        assert_eq!(export_file_name("nul", "html"), "nul_.html");
+        assert_eq!(export_file_name("COM1", "pdf"), "COM1_.pdf");
+        assert_eq!(export_file_name("LPT9", "pdf"), "LPT9_.pdf");
+        assert_eq!(export_file_name("con.", "pdf"), "con_.pdf");
+        assert_eq!(export_file_name("aux.notes", "pdf"), "aux_.notes.pdf");
+        assert_eq!(export_file_name("Console", "pdf"), "Console.pdf");
     }
 }

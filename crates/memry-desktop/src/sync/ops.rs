@@ -18,13 +18,28 @@ use crate::session::{OpenVault, Session};
 use crate::settings::{SettingsError, SettingsService};
 use crate::telemetry::Service;
 
-/// `GET_STATUS` with no engine (`sync-core-handlers.ts:205-216`): idle. The keychain and plan
-/// cases Electron reads there are the supervisor's status once it runs.
-pub async fn status(session: &Session) -> SyncStatus {
-    match session.sync_supervisor() {
-        Some(supervisor) => supervisor.status_now().await,
-        None => super::status::idle(),
+/// `GET_STATUS`: the supervisor's status. With none, idle (`sync-core-handlers.ts:205-216`;
+/// the keychain and plan cases Electron reads there are the supervisor's status once it runs),
+/// except on a `revoked` device: revocation stops the supervisor, and Electron's engine still
+/// answers `error` / `device_revoked` with the queue counted (`error-recovery-handler.ts:64-71`).
+pub async fn status(session: &Session, revoked: bool) -> SyncStatus {
+    if let Some(supervisor) = session.sync_supervisor() {
+        return supervisor.status_now().await;
     }
+    if !revoked {
+        return super::status::idle();
+    }
+    let pending = match session.current() {
+        Some(open) => match super::status::pending_count(&open.vault.db_handle()).await {
+            Ok(pending) => pending,
+            Err(error) => {
+                tracing::warn!(scope = "Sync", "revoked status: queue unreadable: {error}");
+                0
+            }
+        },
+        None => 0,
+    };
+    super::status::device_revoked(pending)
 }
 
 /// `TRIGGER_SYNC`. Electron starts the runtime when none runs; here the account owns that

@@ -385,6 +385,7 @@ interface DateValueInputProps {
 }
 
 function DateValueInput({ value, onChange }: DateValueInputProps): React.JSX.Element {
+  const { t } = useT('calendar')
   const dateFormat = useDateFormat()
   const dateValue = useMemo(() => parseFilterDay(value), [value])
 
@@ -406,7 +407,7 @@ function DateValueInput({ value, onChange }: DateValueInputProps): React.JSX.Ele
             !dateValue && 'text-muted-foreground'
           )}
         >
-          {dateValue ? formatDate(dateValue, dateFormat) : 'Pick a date'}
+          {dateValue ? formatDate(dateValue, dateFormat) : t('time.pick-a-date')}
         </Button>
       </PopoverTrigger>
       <PopoverContent className="w-[296px] p-3" align="start">

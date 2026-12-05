@@ -112,7 +112,7 @@ test.describe('Tasks Management', () => {
 
       await expandSubtasks(taskRow(page, parent.title, 1))
       await subtaskRow(page, subtask.title)
-        .getByRole('button', { name: 'Mark as complete', exact: true })
+        .getByRole('button', { name: 'Mark complete', exact: true })
         .click()
 
       // Completing the last open subtask completes the parent a second later: Electron's
@@ -134,7 +134,7 @@ test.describe('Tasks Management', () => {
       await expandSubtasks(parentRow)
 
       await subtaskRow(page, first.title)
-        .getByRole('button', { name: 'Mark as complete', exact: true })
+        .getByRole('button', { name: 'Mark complete', exact: true })
         .click()
 
       await expect(subtaskRow(page, first.title, true)).toBeVisible()
