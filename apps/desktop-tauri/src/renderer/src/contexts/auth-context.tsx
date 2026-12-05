@@ -10,6 +10,7 @@ import {
 } from 'react'
 import { SETUP_CONFLICT, authService } from '@/services/auth-service'
 import { onSessionExpired } from '@/services/sync-account-service'
+import { onSyncStatusChanged } from '@/services/sync-service'
 import { useOAuthSignIn } from '@/hooks/use-oauth-sign-in'
 import type { InitOAuthResult } from '@memry/contracts/ipc-auth'
 import { extractErrorMessage, getIpcErrorCode, IpcFailureError } from '@/lib/ipc-error'
@@ -373,7 +374,7 @@ export const AuthProvider = ({ children }: AuthProviderProps): React.JSX.Element
         .catch(() => {})
     }
     const unsubscribeToken = subscribeToEvent(events.authSessionRefreshedEvent, recheck)
-    const unsubscribeStatus = window.api.onSyncStatusChanged(({ status, lastSyncAt }) => {
+    const unsubscribeStatus = onSyncStatusChanged(({ status, lastSyncAt }) => {
       if (sessionEndedRef.current) return
       if (status === 'idle' && lastSyncAt !== undefined && lastSyncAt >= signedOutAt) recheck()
     })

@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
 import { useSync } from '@/contexts/sync-context'
 import { createLogger } from '@/lib/logger'
+import { syncService } from '@/services/sync-service'
 import type { SyncHistoryEntry } from '@memry/contracts/ipc-sync-ops'
 
 export type HistoryTypeFilter = 'all' | 'push' | 'pull' | 'error'
@@ -76,10 +77,10 @@ export function useSyncHistory(): UseSyncHistoryReturn {
     inFlight.current += 1
     setIsLoading(true)
     try {
-      const result = await window.api.syncOps.getHistory({ limit: FETCH_SIZE, offset })
+      const result = await syncService.getHistory({ limit: FETCH_SIZE, offset })
       if (generation !== latestList.current) return
       shownList.current = generation
-      // oxlint-disable-next-line anti-slop/no-chained-type-assertions, typescript/no-unsafe-type-assertion -- IPC getHistory entries are typed loosely at the contract; shape is SyncHistoryEntry
+      // oxlint-disable-next-line anti-slop/no-chained-type-assertions, typescript/no-unsafe-type-assertion -- the generated binding types `type` as string and optional fields as nullable; the shape is SyncHistoryEntry
       const entries = result.entries as unknown as SyncHistoryEntry[]
       if (append) {
         setAllEntries((prev) => [...prev, ...entries])
