@@ -88,6 +88,7 @@ use crate::vault::note_file::NoteFile;
 use crate::vault::notices::{Listed, VaultNotices};
 
 pub(crate) mod aliases;
+mod binary;
 pub(crate) mod file;
 mod folder_records;
 mod found;
@@ -337,7 +338,7 @@ impl NoteIdentity for NotesIdentity {
         file: &Candidate<'_>,
     ) -> Result<Adoption, IdentityError> {
         if file.file_type != FileType::Markdown {
-            return Ok(Adoption::Defer);
+            return binary::adopt(self, ctx, file);
         }
         let Some(text) = file.file else {
             return Ok(Adoption::Defer);

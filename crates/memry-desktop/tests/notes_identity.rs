@@ -270,7 +270,13 @@ fn the_vaults_files_become_notes_and_days_and_a_reopen_names_none_again() {
     e.open();
     let facts = e.facts_until(indexed);
     assert_eq!(origin(&e).as_deref(), Some("native"));
-    for path in ["a.md", "journal/b.md", "journal/2025-01-01.md", "big.md"] {
+    for path in [
+        "a.md",
+        "journal/b.md",
+        "journal/2025-01-01.md",
+        "big.md",
+        "pic.png",
+    ] {
         assert!(
             facts
                 .iter()
@@ -278,20 +284,22 @@ fn the_vaults_files_become_notes_and_days_and_a_reopen_names_none_again() {
             "{path}: {facts:?}"
         );
     }
-    let (a, b, big) = (
+    let (a, b, big, pic) = (
         row_id(&e, "a.md").unwrap(),
         row_id(&e, "journal/b.md").unwrap(),
         row_id(&e, "big.md").unwrap(),
+        row_id(&e, "pic.png").expect("a binary file is a file note (watcher.ts:1249)"),
     );
     assert_eq!(
         row_id(&e, "journal/2025-01-01.md").as_deref(),
         Some("j2025-01-01")
     );
-    assert_eq!(e.rows().len(), 4, "{:?}", e.rows());
+    assert_eq!(e.rows().len(), 5, "{:?}", e.rows());
     let mut want = vec![
         (a.clone(), "a".to_owned(), None, false),
         (b.clone(), "b".to_owned(), Some("journal".to_owned()), false),
         (big.clone(), "big".to_owned(), None, false),
+        (pic.clone(), "pic".to_owned(), None, false),
     ];
     want.sort();
     assert_eq!(records(&e), want);
@@ -303,6 +311,12 @@ fn the_vaults_files_become_notes_and_days_and_a_reopen_names_none_again() {
     assert_eq!(e.body(&big), "");
     assert!(e.core().note_files().is_large_file(&big).unwrap());
     assert!(!outbox(&e).iter().any(|(_, item)| *item == big));
+    // The file note's record is queued once, with no body; its bytes go up as its attachment.
+    let queued_pic = outbox(&e)
+        .into_iter()
+        .filter(|(_, item)| *item == pic)
+        .count();
+    assert_eq!(queued_pic, 1);
 
     let facts = reopen(&mut e);
     assert!(
@@ -1140,9 +1154,16 @@ fn a_note_holding_an_image_embed_is_its_files_again_when_its_row_is_lost() {
 
     reopen(&mut e);
     assert_eq!(row_id(&e, "x.md"), Some(id.clone()));
-    // The reconcile barrier's note is the other record, deleted with its file.
+    // The reconcile barrier's note is the other record, deleted with its file. The image is a
+    // file note of its own (`handleNonMarkdownFileAdd`), its row never lost.
+    let img = row_id(&e, "img.png").expect("the image's file note");
+    let mut want = vec![
+        (id, "x".to_owned(), None, false),
+        (img, "img".to_owned(), None, false),
+    ];
+    want.sort();
     let live: Vec<_> = records(&e).into_iter().filter(|r| !r.3).collect();
-    assert_eq!(live, vec![(id, "x".to_owned(), None, false)]);
+    assert_eq!(live, want);
 }
 
 #[test]

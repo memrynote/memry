@@ -55,6 +55,8 @@ use crate::sync::store;
 #[cfg(feature = "markdown")]
 pub mod app_move;
 mod attachments;
+#[cfg(feature = "markdown")]
+pub mod binary_files;
 mod duplicate;
 #[cfg(feature = "markdown")]
 pub mod file_tags;

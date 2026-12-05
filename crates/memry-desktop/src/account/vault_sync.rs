@@ -329,6 +329,7 @@ impl SyncWiring {
         );
         match &self.tier {
             Some(tier) => {
+                sync.watch_file_notes(tier.subscribe());
                 let (tier, vault) = (Arc::clone(tier), Arc::clone(&open.vault));
                 sync.with_file_note_rows(Arc::new(move |note_id| {
                     tier.place_file_note(&vault, note_id);

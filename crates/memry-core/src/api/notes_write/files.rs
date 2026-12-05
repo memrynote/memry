@@ -9,6 +9,7 @@ use super::{NotesWriter, now_ms};
 use crate::api::errors::StorageError;
 use crate::crdt::errors::CrdtError;
 use crate::domain::notes::app_move::{self, AppMoved, BeginError, FolderRecorded, Recorded};
+use crate::domain::notes::binary_files::{self, BinaryFile};
 use crate::domain::notes::file_tags;
 use crate::domain::notes::folder_delete::{self, FolderDeleteRecorded};
 use crate::domain::notes::identity::{
@@ -124,6 +125,14 @@ impl NotesWriter {
                 ))
             })
             .map_err(CrdtError::from)?
+    }
+
+    /// The file note of a binary file no row names ([`binary_files::adopt_binary`]).
+    pub fn adopt_binary_file(&self, file: BinaryFile<'_>) -> Result<Adopted, StorageError> {
+        let device_id = self.device_id.clone();
+        self.db.call_blocking(move |conn| {
+            binary_files::adopt_binary(conn, &file, &Self::new_id(), &device_id, now_ms())
+        })
     }
 
     /// The note of a large-file class file no row names, never queued
