@@ -15,6 +15,9 @@ vi.mock('@/contexts/sync-context', () => ({
   useSync: () => ({ state: syncState })
 }))
 
+const getHistory = vi.hoisted(() => vi.fn())
+vi.mock('@/services/sync-service', () => ({ syncService: { getHistory } }))
+
 interface HistoryPage {
   entries: SyncHistoryEntry[]
   total: number
@@ -39,22 +42,34 @@ const page = (from: number, count: number, total: number): HistoryPage => ({
 })
 
 let pending: Deferred[]
-let getHistory: ReturnType<typeof vi.fn>
 
 beforeEach(() => {
   syncState.lastSyncAt = null
   warn.mockClear()
   pending = []
-  getHistory = vi.fn(
+  getHistory.mockReset()
+  getHistory.mockImplementation(
     () =>
       new Promise<HistoryPage>((resolve, reject) => {
         pending.push({ resolve, reject })
       })
   )
-  Object.assign(window, { api: { syncOps: { getHistory } } })
+  // No preload shim: the hook reads history through the sync service only.
+  Object.assign(window, { api: {} })
 })
 
 describe('useSyncHistory request ordering', () => {
+  it('loads the history through the sync service', async () => {
+    const { result } = renderHook(() => useSyncHistory())
+    await waitFor(() => expect(pending).toHaveLength(1))
+    expect(getHistory).toHaveBeenCalledWith({ limit: 100, offset: 0 })
+
+    await act(async () => pending[0].resolve(page(1, 2, 2)))
+
+    expect(result.current.entries.map((e) => e.id)).toEqual(['history-1', 'history-2'])
+    expect(result.current.total).toBe(2)
+  })
+
   it('keeps the newest refetch when an older one lands last', async () => {
     const { result } = renderHook(() => useSyncHistory())
     await waitFor(() => expect(pending).toHaveLength(1))

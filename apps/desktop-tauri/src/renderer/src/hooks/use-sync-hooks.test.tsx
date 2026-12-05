@@ -21,7 +21,8 @@ const mocks = vi.hoisted(() => ({
   pause: vi.fn(),
   resume: vi.fn(),
   clearError: vi.fn(),
-  getLocalOnlyCount: vi.fn()
+  getLocalOnlyCount: vi.fn(),
+  getHistory: vi.fn()
 }))
 
 vi.mock('@memry/i18n/renderer', () => ({
@@ -39,6 +40,10 @@ vi.mock('@/contexts/sync-context', () => ({
     resume: mocks.resume,
     clearError: mocks.clearError
   })
+}))
+
+vi.mock('@/services/sync-service', () => ({
+  syncService: { getHistory: mocks.getHistory }
 }))
 
 vi.mock('@/services/notes-service', () => ({
@@ -80,15 +85,10 @@ describe('sync hooks', () => {
       syncActivity: { pushCount: 0, pullCount: 0 }
     })
     mocks.getLocalOnlyCount.mockResolvedValue({ count: 2 })
-    ;(window as any).api = {
-      ...(window as any).api,
-      syncOps: {
-        getHistory: vi.fn().mockResolvedValue({
-          entries: Array.from({ length: 20 }, (_, i) => historyEntry(i + 1)),
-          total: 20
-        })
-      }
-    }
+    mocks.getHistory.mockReset().mockResolvedValue({
+      entries: Array.from({ length: 20 }, (_, i) => historyEntry(i + 1)),
+      total: 20
+    })
   })
 
   it('derives sync status labels, issue flags, local-only counts, and actions', async () => {
@@ -171,7 +171,7 @@ describe('sync hooks', () => {
       historyEntry(22, { type: 'error', itemCount: 0 })
     ]
     const secondPage = [historyEntry(23, { type: 'pull', itemCount: 2 })]
-    ;(window as any).api.syncOps.getHistory
+    mocks.getHistory
       .mockResolvedValueOnce({ entries: firstPage, total: 23 })
       .mockResolvedValueOnce({ entries: secondPage, total: 23 })
       .mockResolvedValueOnce({ entries: [historyEntry(99, { type: 'error' })], total: 1 })
@@ -186,7 +186,7 @@ describe('sync hooks', () => {
 
     act(() => result.current.loadMore())
     await waitFor(() =>
-      expect((window as any).api.syncOps.getHistory).toHaveBeenCalledWith({
+      expect(mocks.getHistory).toHaveBeenCalledWith({
         limit: 100,
         offset: 22
       })
@@ -206,7 +206,7 @@ describe('sync hooks', () => {
 
     act(() => result.current.refresh())
     await waitFor(() =>
-      expect((window as any).api.syncOps.getHistory).toHaveBeenLastCalledWith({
+      expect(mocks.getHistory).toHaveBeenLastCalledWith({
         limit: 100,
         offset: 0
       })
@@ -214,11 +214,11 @@ describe('sync hooks', () => {
 
     mocks.syncState.lastSyncAt = Date.now()
     rerender()
-    await waitFor(() => expect((window as any).api.syncOps.getHistory).toHaveBeenCalledTimes(4))
+    await waitFor(() => expect(mocks.getHistory).toHaveBeenCalledTimes(4))
   })
 
   it('keeps existing history data when history IPC fails', async () => {
-    ;(window as any).api.syncOps.getHistory
+    mocks.getHistory
       .mockResolvedValueOnce({ entries: [historyEntry(1)], total: 1 })
       .mockRejectedValueOnce(new Error('ipc failed'))
 
