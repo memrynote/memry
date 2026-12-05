@@ -170,6 +170,11 @@ impl TaskStore {
         self.write_found(move |conn, device, now| tasks::uncomplete(conn, &id, device, now))
     }
 
+    /// Reverts a write this store reported ([`tasks::undo`]): desktop's undo of a completion.
+    pub fn undo(&self, write: TaskWrite) -> Result<TaskWrite, StorageError> {
+        self.write_all(move |conn, device, now| tasks::undo(conn, &write, device, now))
+    }
+
     /// Desktop's `archiveTask`, or `unarchiveTask` with `false`.
     pub fn set_archived(
         &self,
