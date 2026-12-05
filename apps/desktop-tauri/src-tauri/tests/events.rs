@@ -146,7 +146,8 @@ fn a_pulled_page_reaches_the_renderer_as_one_item_synced_event() {
 }
 
 /// `sync-attachment-handlers.ts:242-258`: a transfer's step reaches the renderer in Electron's
-/// `UploadProgressEvent` and `DownloadProgressEvent`.
+/// `UploadProgressEvent` and `DownloadProgressEvent`, plus the file it moves as `diskPath`, which
+/// a file block matches (#3535); a step with no file sends none.
 #[test]
 fn a_transfer_step_reaches_the_renderer_in_electrons_progress_payload() {
     let app = mock_app();
@@ -157,6 +158,7 @@ fn a_transfer_step_reaches_the_renderer_in_electrons_progress_payload() {
     let heard = hear(app.handle(), &names);
     let step = |progress, status| TransferStep {
         attachment_id: "a1".into(),
+        disk_path: (progress < 100).then(|| "attachments/n1/report.pdf".into()),
         progress,
         status,
     };
@@ -173,6 +175,7 @@ fn a_transfer_step_reaches_the_renderer_in_electrons_progress_payload() {
     let progress = |progress, status| serde_json::json!({ "attachmentId": "a1", "progress": progress, "status": status });
     let mut upload = progress(33, "encrypting");
     upload["sessionId"] = "".into();
+    upload["diskPath"] = "attachments/n1/report.pdf".into();
     assert_eq!(
         *heard.lock().expect("lock"),
         [

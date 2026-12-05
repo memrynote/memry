@@ -270,6 +270,7 @@ impl AttachmentTransfer {
             landing = blocking(move || append(landing, &framed, &key, &chunk, &state)).await?;
             progress.tell(TransferProgress {
                 attachment_id: manifest.id.clone(),
+                path: Some(dest.to_path_buf()),
                 phase: TransferPhase::Decrypting,
                 chunks_completed: u32::try_from(chunks_completed).unwrap_or(u32::MAX),
                 total_chunks: u32::try_from(chunks.len()).unwrap_or(u32::MAX),

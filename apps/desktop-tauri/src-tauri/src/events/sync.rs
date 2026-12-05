@@ -152,6 +152,7 @@ pub fn broadcast_sync_event<R: Runtime>(app: &AppHandle<R>, event: &SyncEvent) {
             app,
             SyncUploadProgressEvent {
                 attachment_id: step.attachment_id.clone(),
+                disk_path: step.disk_path.clone(),
                 session_id: String::new(),
                 progress: step.progress.into(),
                 status: transfer_status(step),
@@ -161,6 +162,7 @@ pub fn broadcast_sync_event<R: Runtime>(app: &AppHandle<R>, event: &SyncEvent) {
             app,
             SyncDownloadProgressEvent {
                 attachment_id: step.attachment_id.clone(),
+                disk_path: step.disk_path.clone(),
                 progress: step.progress.into(),
                 status: transfer_status(step),
             },
@@ -315,11 +317,16 @@ pub enum AttachmentTransferStatus {
 }
 
 /// `sync:upload-progress`: an attachment upload moved on, once per phase and whole percent of
-/// its chunks. `sessionId` is empty, as Electron's broadcaster sends it.
+/// its chunks. `sessionId` is empty, as Electron's broadcaster sends it. `diskPath` (additive,
+/// optional; Electron sends none) is the vault-relative file the transfer moves, which a file
+/// block matches its own file against.
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type, tauri_specta::Event)]
 #[serde(rename_all = "camelCase")]
 pub struct SyncUploadProgressEvent {
     pub attachment_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional, type = String)]
+    pub disk_path: Option<String>,
     pub session_id: String,
     pub progress: u32,
     pub status: AttachmentTransferStatus,
@@ -330,6 +337,9 @@ pub struct SyncUploadProgressEvent {
 #[serde(rename_all = "camelCase")]
 pub struct SyncDownloadProgressEvent {
     pub attachment_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional, type = String)]
+    pub disk_path: Option<String>,
     pub progress: u32,
     pub status: AttachmentTransferStatus,
 }
