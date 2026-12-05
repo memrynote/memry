@@ -151,7 +151,7 @@ A `dropped` row names one of these reasons first:
 | `switch-vault-shortcut` | `specs/shell/switch-vault-shortcut.e2e.ts` | |
 | `sync-adoption-store-restart` | `specs/two-device/sync-adoption-store-restart.e2e.ts` | |
 | `sync-cursor-skip` | `specs/two-device/sync-cursor-skip.e2e.ts` | |
-| `sync-download-manager` | pending | sync spec (L93 sync area) |
+| `sync-download-manager` | `specs/two-device/sync-download-manager.e2e.ts` | |
 | `sync-equal-clock-echo` | `specs/two-device/sync-equal-clock-echo.e2e.ts` | |
 | `sync-field-merge-queue` | pending | both cases skipped in the port (sync-field-merge-queue.e2e.ts:137, :257): offline pending count (OWNER-OFFLINE-PENDING-COUNT) |
 | `sync-fresh-device-bootstrap` | `specs/two-device/sync-fresh-device-bootstrap.e2e.ts` | |
