@@ -5,6 +5,8 @@
 // Geolocation, which the app never uses, reaches the engine's permission request on every
 // platform whatever devices the machine has, and the handler denies it. Off macOS the handler
 // logs each denial (`shell/permissions.rs`), which tells its answer from the engine's own.
+// Main asks first and every window shares one profile: had WebView2 saved main's answer there, the
+// aux windows would get it without the handler (WebView2 158 raises no event for a saved answer).
 
 import { invokeTest } from '../../harness/invoke-test'
 import type { TauriApp as App } from '../../harness/tauri-lifecycle'
