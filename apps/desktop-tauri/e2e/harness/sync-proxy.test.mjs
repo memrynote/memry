@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import http from 'node:http'
 import { after, before, describe, it } from 'node:test'
 
-import { startSyncProxy } from './sync-proxy.ts'
+import { crdtBodyPullRateLimit, startSyncProxy } from './sync-proxy.ts'
 
 let upstream
 let upstreamUrl
@@ -103,6 +103,42 @@ describe('sync proxy', () => {
     const [record] = proxy.requests({ pathPrefix: '/cut' })
     assert.equal(record.severed, true)
     assert.equal(proxy.faultHits(), 1)
+  })
+
+  it('rate limits only the CRDT body reads of the one device', async () => {
+    const bearer = (deviceId) => {
+      const claims = Buffer.from(JSON.stringify({ device_id: deviceId })).toString('base64url')
+      return { authorization: `Bearer h.${claims}.s` }
+    }
+    const send = async (method, path, deviceId) => {
+      const response = await fetch(`${proxy.url}${path}`, { method, headers: bearer(deviceId) })
+      await response.text()
+      return response.status
+    }
+    proxy.injectFault(crdtBodyPullRateLimit('device-b'))
+
+    const reads = [
+      ['POST', '/sync/crdt/updates/batch'],
+      ['GET', '/sync/crdt/updates?note_id=n1&since=0&limit=100'],
+      ['GET', '/sync/crdt/snapshot/n1'],
+      ['GET', '/sync/crdt/manifest?limit=500']
+    ]
+    for (const [method, path] of reads) {
+      assert.equal(await send(method, path, 'device-b'), 429, `${method} ${path} of B`)
+      assert.equal(await send(method, path, 'device-a'), 200, `${method} ${path} of A`)
+    }
+    const pushes = [
+      ['POST', '/sync/crdt/updates'],
+      ['POST', '/sync/crdt/snapshot'],
+      ['POST', '/sync/crdt/snapshot/batch'],
+      ['GET', '/sync/changes'],
+      ['POST', '/sync/push']
+    ]
+    for (const [method, path] of pushes) {
+      assert.equal(await send(method, path, 'device-b'), 200, `${method} ${path} of B`)
+    }
+    assert.equal(proxy.faultHits(), reads.length)
+    proxy.clearFaults()
   })
 
   it('leaves non-matching requests alone', async () => {
