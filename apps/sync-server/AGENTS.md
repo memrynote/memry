@@ -44,4 +44,4 @@ The server never sees plaintext. That is the product.
 
 ## Docs
 
-Sync-server changes are docs-relevant. Before pushing, follow the [docs gate](../docs/AGENTS.md#docs-gate), and update `docs/protocol/` for protocol changes.
+Update `docs/protocol/` in the same change as a protocol change.

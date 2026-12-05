@@ -97,7 +97,7 @@ git diff --check
 - Shared code has no app-only changes. A change in `packages/` keeps every consumer green, including desktop, the CLI, and the sync server.
 - A failing test is a defect until proven otherwise. Fix the owner and keep a regression test. Skipping, loosening, or deleting a test to get green needs Kaan's approval.
 - Tests protect user-visible behavior and contracts, not implementation details. Test the seam that can lose data through the real adapter. A mocked boundary supplements that test and is never evidence that the boundary works. A bug fix ships with a test that fails without the fix.
-- Pre-commit runs lint-staged (oxfmt, and oxlint errors without type information or fixes) and the whitespace, staged-secret, and renderer guard checks, plus `check:lockfile` and `ipc:check` when their inputs change. Pre-push checks the branch name and the [docs gate](apps/docs/AGENTS.md#docs-gate). CI owns lint, typecheck, and tests, so they stay out of pre-push unless Kaan asks.
+- Pre-commit runs lint-staged (oxfmt, and oxlint errors without type information or fixes) and the whitespace, staged-secret, and renderer guard checks, plus `check:lockfile` and `ipc:check` when their inputs change. Pre-push checks the branch name. CI owns lint, typecheck, and tests, so they stay out of pre-push unless Kaan asks.
 
 ## Authority and safety
 
@@ -130,7 +130,7 @@ Read the matching guide in full before starting. Commands and details live there
 - Sync wire format: `docs/protocol/`. Every normative sentence cites `path:line`, and `packages/contracts` wins a disagreement until the chapter is amended.
 - CLI: [apps/cli/AGENTS.md](apps/cli/AGENTS.md).
 - Browser extension: [apps/extension/AGENTS.md](apps/extension/AGENTS.md).
-- Docs site and the docs gate: [apps/docs/AGENTS.md](apps/docs/AGENTS.md).
+- Docs site: [apps/docs/AGENTS.md](apps/docs/AGENTS.md).
 - Landing site: [apps/landing/AGENTS.md](apps/landing/AGENTS.md).
 - Marketing emails: [apps/marketing-emails/AGENTS.md](apps/marketing-emails/AGENTS.md).
 - UI work in any app: [PRODUCT.md](PRODUCT.md) and [DESIGN.md](DESIGN.md). Product apps share the product register. `apps/landing` is the brand register, and neither borrows the other's typography, mascots, or CTA treatment. WCAG AA, reduced motion, and RTL apply everywhere.
