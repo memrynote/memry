@@ -79,12 +79,23 @@ async function captureImage(page: Page, filename: string): Promise<InboxItem> {
   return captured(response)
 }
 
-/** Opens the inbox and the detail panel of capture `id`. */
+/**
+ * Opens the inbox and the detail panel of capture `id`, and waits for the panel's slide-in to end.
+ * The spring (`inbox-detail-panel.tsx`) moves the panel in on animation frames, and motion writes
+ * `transform: none` only once it rests at x = 0. The click's stability check counts a 50 ms timeout
+ * as a frame, so on a runner that starves the frames it clicks a point the panel then slides away
+ * from (Windows: the first click inside the panel missed).
+ */
 async function openItem(page: Page, id: string): Promise<void> {
   await navigateTo(page, 'inbox')
   const row = page.locator(`[data-item-id="${id}"]`)
   await row.click({ timeout: 15_000 })
   await expect(page.locator(PANEL)).toBeVisible()
+  await expect
+    .poll(() =>
+      page.locator(PANEL).evaluate((panel: HTMLElement) => getComputedStyle(panel).transform)
+    )
+    .toBe('none')
 }
 
 /** The panel's "File to" row. */
