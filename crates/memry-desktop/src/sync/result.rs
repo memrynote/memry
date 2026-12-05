@@ -3,6 +3,8 @@
 use memry_core::api::errors::SyncError;
 use serde::Serialize;
 
+use super::error_category::status_message;
+
 /// Why Sync Now sent and received nothing. `busy` is in the contract and never produced here:
 /// the engine queues a pass behind the running one instead of refusing it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
@@ -35,11 +37,13 @@ impl TriggerSyncResult {
         }
     }
 
+    /// `error` reads as the status shows it, as Electron answers with `status.error`
+    /// (`sync-run-outcome.ts:89`).
     pub fn blocked(reason: SyncNowBlockedReason, error: Option<SyncError>) -> Self {
         Self {
             success: false,
             reason: Some(reason),
-            error: error.map(|error| error.to_string()),
+            error: error.as_ref().map(status_message),
         }
     }
 }

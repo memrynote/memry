@@ -90,34 +90,40 @@ impl SyncErrorCategory {
     }
 }
 
-/// The text the status shows for a failure. A non-2xx whose body was not the §0.4 envelope reads
-/// `Server returned <status>`, Electron's text for a body it cannot parse (`http-client.ts:185`);
-/// anything else keeps the error's own text. Display only: the category, retries and telemetry
-/// read the error itself.
+/// The text the status and Sync Now show for a failure, as Electron's `SyncServerError` reads
+/// (`http-client.ts:185,199-203`, shown by `sync-errors.ts:204-214`): a body that was not the
+/// §0.4 envelope reads `Server returned <status>`, an envelope `CODE: message` or the bare
+/// message, with `Server error (<status>)` for a missing message. Anything else keeps the
+/// error's own text. Display only: the category, retries and telemetry read the error itself.
 pub fn status_message(error: &SyncError) -> String {
-    match error {
-        SyncError::Api {
-            source:
-                ApiError::Status {
-                    status,
-                    code: None,
-                    message,
-                },
-        }
-        | SyncError::Auth {
-            source:
-                AuthError::Api {
-                    source:
-                        ApiError::Status {
-                            status,
-                            code: None,
-                            message,
-                        },
-                },
-        } if *message == parse_error_body(*status, b"").message => {
-            format!("Server returned {status}")
-        }
-        _ => error.to_string(),
+    let (SyncError::Api {
+        source:
+            ApiError::Status {
+                status,
+                code,
+                message,
+            },
+    }
+    | SyncError::Auth {
+        source:
+            AuthError::Api {
+                source:
+                    ApiError::Status {
+                        status,
+                        code,
+                        message,
+                    },
+            },
+    }) = error
+    else {
+        return error.to_string();
+    };
+    let unparsed = *message == parse_error_body(*status, b"").message;
+    match code {
+        None if unparsed => format!("Server returned {status}"),
+        None => message.clone(),
+        Some(code) if unparsed => format!("{code}: Server error ({status})"),
+        Some(code) => format!("{code}: {message}"),
     }
 }
 
