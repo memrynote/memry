@@ -15,7 +15,7 @@ use tokio::time::Instant;
 use super::too_large::TooLargeNotes;
 use super::{Loop, blocking, now_ms};
 use crate::sync::backend::{SyncBackend, SyncPasses};
-use crate::sync::error_category::SyncErrorCategory;
+use crate::sync::error_category::{SyncErrorCategory, status_message};
 use crate::sync::events::{EventObserver, SyncEvent};
 use crate::sync::first_sync_running::FirstSyncRunning;
 use crate::sync::gate::GateDecision;
@@ -213,7 +213,7 @@ impl Loop {
                 tracing::warn!(%error, "sync did not start");
                 self.report(&error);
                 let category = SyncErrorCategory::of(&error);
-                self.last_error = Some((error.to_string(), category));
+                self.last_error = Some((status_message(&error), category));
                 self.failed(category);
                 self.answer(
                     done.id,
@@ -387,7 +387,7 @@ impl Loop {
     fn pass_failed(&mut self, error: &SyncError, offline: bool) -> TriggerSyncResult {
         self.report(error);
         let category = SyncErrorCategory::of(error);
-        self.last_error = Some((error.to_string(), category));
+        self.last_error = Some((status_message(error), category));
         if let Some(retry_after) = rate_limited(error) {
             self.rate_failures += 1;
             let wait = rate_limit_backoff(retry_after, self.rate_failures);

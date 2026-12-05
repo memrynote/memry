@@ -5,6 +5,7 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use memry_core::api::errors::{ApiError, SyncError};
+use memry_core::protocol::http::parse_error_body;
 use memry_core::seams::reachability::Reachable;
 use memry_core::sync::pause;
 use tokio::time::sleep;
@@ -341,6 +342,51 @@ async fn a_refused_pass_is_a_failure() {
     let status = supervisor.status();
     assert_eq!(status.last_sync_at, None);
     assert_eq!(status.status, SyncStatusValue::Error);
+    assert_eq!(
+        status.error_category,
+        Some(super::super::error_category::SyncErrorCategory::ServerError)
+    );
+}
+
+/// A non-2xx with no JSON body, as `HttpApiClient` builds it from `parse_error_body`.
+fn bodyless(status: u16) -> SyncError {
+    let body = parse_error_body(status, b"");
+    SyncError::Api {
+        source: ApiError::Status {
+            status,
+            code: body.code,
+            message: body.message,
+        },
+    }
+}
+
+/// A bodyless 500 on a pass reads as Electron's `Server returned 500` (`http-client.ts:185`),
+/// not `server returned 500: HTTP 500`; the category stays `server_error`.
+#[tokio::test(start_paused = true)]
+async fn a_bodyless_server_error_on_a_pass_reads_as_electron() {
+    let rig = Rig::new();
+    lock(&rig.backend.driver.errors).push(bodyless(500));
+    let supervisor = rig.start().await;
+    assert_eq!(rig.passes(), 1);
+    let status = supervisor.status();
+    assert_eq!(status.status, SyncStatusValue::Error);
+    assert_eq!(status.error.as_deref(), Some("Server returned 500"));
+    assert_eq!(
+        status.error_category,
+        Some(super::super::error_category::SyncErrorCategory::ServerError)
+    );
+}
+
+/// The same text when the open is what the bodyless 5xx refused.
+#[tokio::test(start_paused = true)]
+async fn a_bodyless_server_error_at_open_reads_as_electron() {
+    let rig = Rig::new();
+    rig.backend.fail_open.store(true, Ordering::SeqCst);
+    *lock(&rig.backend.open_error) = Some(bodyless(503));
+    let supervisor = rig.start().await;
+    assert_eq!(rig.backend.opens(), 1);
+    let status = supervisor.status();
+    assert_eq!(status.error.as_deref(), Some("Server returned 503"));
     assert_eq!(
         status.error_category,
         Some(super::super::error_category::SyncErrorCategory::ServerError)
