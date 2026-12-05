@@ -70,6 +70,23 @@ impl Rig {
         let vault = self.path("vault");
         self.run(&["--vault", vault.to_str().expect("utf-8"), "vault", "status"])
     }
+
+    /// [`Rig::run`] through the `memrynote-cli` binary, with the process's own stderr.
+    fn run_binary(&self, args: &[&str]) -> (i32, String, String) {
+        let out = std::process::Command::new(env!("CARGO_BIN_EXE_memrynote-cli"))
+            .args(args)
+            .current_dir(self.dir.path())
+            .env("MEMRY_APP_DATA_DIR", self.path("appdata"))
+            .env("MEMRY_ELECTRON_PROFILE_DIR", self.path("profile"))
+            .output()
+            .expect("run memrynote-cli");
+        let text = |bytes: Vec<u8>| String::from_utf8(bytes).expect("utf-8");
+        (
+            out.status.code().expect("exit code"),
+            text(out.stdout),
+            text(out.stderr),
+        )
+    }
 }
 
 fn write(path: &Path, bytes: &[u8]) {
@@ -502,6 +519,67 @@ fn update_config_refuses_a_folder_windows_trims() {
         std::fs::read(vault.join(".memry/config.json")).expect("config"),
         b"{}"
     );
+}
+
+/// `ensureVaultLayout`'s first warning (`apps/cli/src/app-core/paths.ts:341-345`): an
+/// unreadable config is named on stderr and left as it is; stdout and the exit code are the
+/// command's.
+#[test]
+fn an_unreadable_config_warns_and_stays_as_it_is() {
+    let rig = Rig::new();
+    let config = rig.path("vault/.memry/config.json");
+    write(&config, b"[]");
+    let vault = rig.path("vault");
+    let args = ["--vault", vault.to_str().expect("utf-8"), "vault", "status"];
+    let (code, out, _) = rig_ok(&rig);
+    let warning = format!(
+        "Warning: {} cannot be read (not a JSON object); using default settings and leaving the file unchanged.\n",
+        config.display()
+    );
+    assert_eq!(rig.run_binary(&args), (code, out, warning));
+    assert_eq!(std::fs::read(&config).expect("config"), b"[]");
+}
+
+/// `ensureVaultLayout`'s second warning (`paths.ts:346-350`), on a command that writes.
+#[test]
+fn an_exclude_patterns_that_is_not_a_list_warns() {
+    let rig = Rig::new();
+    write(
+        &rig.path("appdata/device-id.pub"),
+        b"11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=\n",
+    );
+    let config = rig.path("vault/.memry/config.json");
+    write(&config, br#"{"excludePatterns":"x"}"#);
+    let vault = rig.path("vault");
+    let args = [
+        "--vault",
+        vault.to_str().expect("utf-8"),
+        "--json",
+        "folders",
+        "create",
+        "kept",
+    ];
+    let warning = format!(
+        "Warning: {} has an excludePatterns that is not a list; using the default patterns.\n",
+        config.display()
+    );
+    assert_eq!(
+        rig.run_binary(&args),
+        (0, "{\"path\":\"kept\"}\n".to_owned(), warning)
+    );
+}
+
+/// A config that lists its patterns opens with nothing on stderr.
+#[test]
+fn a_usable_config_opens_without_a_warning() {
+    let rig = Rig::new();
+    write(
+        &rig.path("vault/.memry/config.json"),
+        br#"{"excludePatterns":["x"]}"#,
+    );
+    let vault = rig.path("vault");
+    let args = ["--vault", vault.to_str().expect("utf-8"), "vault", "status"];
+    assert_eq!(rig.run_binary(&args), rig_ok(&rig));
 }
 
 /// A reindex that meets the app's write on `index.db` says the index is busy, not damaged,

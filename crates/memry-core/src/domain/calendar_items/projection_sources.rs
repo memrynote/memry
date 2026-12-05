@@ -16,7 +16,8 @@ use crate::storage::repositories::instants;
 use super::colors::display_hex;
 use super::projection::{
     Editability, ProjectionItem, RangeInput, SourceMeta, bindings_by_source, description_preview,
-    event_colors, iso, local_all_day_end, local_day_of, local_instant, native_source,
+    event_colors, iso, local_all_day_end, local_all_day_span, local_day_of, local_instant,
+    native_source, overlaps_range,
 };
 use super::zone::{LocalZone, local_date};
 
@@ -270,6 +271,7 @@ pub fn provider_supports_write(provider: &str) -> bool {
 
 pub(crate) fn external_events(
     conn: &Connection,
+    zone: &dyn LocalZone,
     input: &RangeInput,
 ) -> Result<Vec<ProjectionItem>, StorageError> {
     let mut items = Vec::new();
@@ -338,7 +340,12 @@ pub(crate) fn external_events(
             }
             let source_hex = display_hex(source_color.as_deref());
             let (color, display_color) = event_colors(color_id.as_deref(), source_hex.as_ref());
-            items.push(ProjectionItem {
+            let (start, end) = if all_day {
+                local_all_day_span(zone, start, end)
+            } else {
+                (start, end)
+            };
+            let item = ProjectionItem {
                 projection_id: format!("external_event:{id}"),
                 source_type: "external_event".to_owned(),
                 source_id: id,
@@ -372,7 +379,10 @@ pub(crate) fn external_events(
                 anchor_id: None,
                 is_triggered: None,
                 task: None,
-            });
+            };
+            if overlaps_range(&item, input) {
+                items.push(item);
+            }
         }
     }
     Ok(items)

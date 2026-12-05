@@ -10,16 +10,16 @@
 use crate::http_fakes;
 
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
-use http_fakes::{FakeTransport, response};
-use memry_core::api::errors::StorageError;
+use http_fakes::{FakeTransport, RecordingSleeper, response};
+use memry_core::api::errors::{ApiError, StorageError, TransportError};
 use memry_core::crdt::epoch::HeldBody;
 use memry_core::crdt::update_log::{self, Namespace};
 use memry_core::protocol::envelope::{EnvelopeError, RecordEnvelope, SyncOperation};
-use memry_core::protocol::http::{ClientIdentity, HttpClient};
+use memry_core::protocol::http::{ClientIdentity, HttpClient, TokenProvider};
 use memry_core::protocol::types::Declaration;
 use memry_core::storage::{Db, open_data};
 use memry_core::sync::body_debt;
@@ -126,11 +126,18 @@ fn body_page(entries: Vec<Json>, deleted: &[&str], next_cursor: i64) -> String {
 }
 
 fn feed(db: &Db, transport: Arc<FakeTransport>) -> PullLoop {
-    let http = HttpClient::new(
+    feed_over(db, client(transport))
+}
+
+fn client(transport: Arc<FakeTransport>) -> HttpClient {
+    HttpClient::new(
         transport,
         "https://sync.example",
         ClientIdentity::new("ios", "1.2.3").expect("a valid identity"),
-    );
+    )
+}
+
+fn feed_over(db: &Db, http: HttpClient) -> PullLoop {
     PullLoop::new(
         Arc::new(http),
         db.clone(),
@@ -786,6 +793,165 @@ async fn after_a_429_the_page_sends_no_further_request_and_owes_the_rest() {
     assert!(!report.refused);
     assert_eq!(owed(&db), [NOTE_B, NOTE_C, NOTE_D]);
     assert_eq!(stored_cursor(&db).as_deref(), Some("13"));
+}
+
+/// A session whose refresh is counted and either answers a fresh token or is
+/// refused.
+struct Tokens {
+    refresh_succeeds: bool,
+    refreshes: Mutex<usize>,
+}
+
+impl Tokens {
+    fn new(refresh_succeeds: bool) -> Arc<Self> {
+        Arc::new(Self {
+            refresh_succeeds,
+            refreshes: Mutex::new(0),
+        })
+    }
+
+    fn refreshes(&self) -> usize {
+        *self.refreshes.lock().unwrap()
+    }
+}
+
+#[async_trait::async_trait]
+impl TokenProvider for Tokens {
+    async fn access_token(&self) -> Option<String> {
+        Some("access-token".to_owned())
+    }
+
+    async fn refresh(&self, _stale: &str) -> Result<String, ApiError> {
+        *self.refreshes.lock().unwrap() += 1;
+        if self.refresh_succeeds {
+            Ok("fresh-access-token".to_owned())
+        } else {
+            Err(ApiError::Unauthorized {
+                code: "AUTH_INVALID_TOKEN".to_owned(),
+                message: "refresh refused".to_owned(),
+            })
+        }
+    }
+}
+
+fn unauthorized() -> Result<memry_core::seams::transport::HttpResponse, TransportError> {
+    response(
+        401,
+        r#"{"error":{"code":"AUTH_INVALID_TOKEN","message":"expired"}}"#,
+    )
+}
+
+/// #3517 drift item 6, §7.17.5: a ref GET is sent once, never through the
+/// retry ladder. A request with no answer, a 5xx, or a 401 that the one auth
+/// refresh did not cure stops the page's requests as a `429` does (Electron
+/// `note-body-feed.ts:519-532`, refresh as `auth-retry.ts:28-47`). A network
+/// drop then costs one GET per page instead of the whole ladder per entry, and
+/// every entry still needing a request owes its document.
+#[tokio::test]
+async fn a_ref_fetch_failing_on_the_wire_or_on_auth_is_sent_once_and_stops_the_page() {
+    // (label, the answers to NOTE_B's GET, refresh succeeds, refreshes run)
+    let cases = [
+        (
+            "transport",
+            vec![Err(TransportError::Failed {
+                what: "connection reset".to_owned(),
+            })],
+            true,
+            0,
+        ),
+        (
+            "5xx",
+            vec![response(
+                503,
+                r#"{"error":{"code":"INTERNAL_ERROR","message":"down"}}"#,
+            )],
+            true,
+            0,
+        ),
+        ("401-refresh-refused", vec![unauthorized()], false, 1),
+        (
+            "401-after-refresh",
+            vec![unauthorized(), unauthorized()],
+            true,
+            1,
+        ),
+    ];
+    for (label, answers, refresh_succeeds, refreshes) in cases {
+        let db = scratch_db(label);
+        seed_cursor(&db, "10");
+        for doc in [NOTE_B, NOTE_C, NOTE_D] {
+            hold(&db, doc, "0");
+        }
+        let page = body_page(
+            vec![
+                update_entry(NOTE_B, 11, 1, None),
+                update_entry(NOTE_C, 12, 1, None),
+                snapshot_entry(NOTE_D, 13, "rev-d"),
+            ],
+            &[],
+            13,
+        );
+        let sent = 1 + answers.len();
+        let mut script = vec![response(200, &page)];
+        script.extend(answers);
+        let transport = FakeTransport::new(script);
+        let sleeper = RecordingSleeper::new();
+        let tokens = Tokens::new(refresh_succeeds);
+        let http = client(transport.clone())
+            .with_sleeper(sleeper.clone())
+            .with_tokens(tokens.clone());
+
+        let report = feed_over(&db, http).pull_page().await.expect("the page");
+
+        assert_eq!(
+            transport.call_count(),
+            sent,
+            "{label}: one fetch, then none"
+        );
+        assert!(sleeper.slept().is_empty(), "{label}: no retry wait");
+        assert_eq!(tokens.refreshes(), refreshes, "{label}: refreshes");
+        assert!(!report.refused, "{label}");
+        assert_eq!(owed(&db), [NOTE_B, NOTE_C, NOTE_D], "{label}");
+        assert_eq!(stored_cursor(&db).as_deref(), Some("13"), "{label}");
+    }
+}
+
+/// #3517: a page spends at most 16 ref GETs (Electron
+/// `NOTE_BODY_FETCHES_PER_PAGE`, `note-body-feed.ts:45`, `:471`). Entries past
+/// the budget owe their documents without a request; an inline body costs no
+/// request and still lands after the budget is spent.
+#[tokio::test]
+async fn a_page_spends_at_most_sixteen_ref_fetches_and_owes_the_rest() {
+    let db = scratch_db("budget");
+    seed_cursor(&db, "10");
+    let refs: Vec<String> = (0..17).map(|i| format!("budget{i:06}")).collect();
+    for doc in &refs {
+        hold(&db, doc, "0");
+    }
+    hold(&db, NOTE_A, "0");
+    let update = an_update("inline after the budget");
+    let mut entries: Vec<Json> = refs
+        .iter()
+        .enumerate()
+        .map(|(i, doc)| update_entry(doc, 11 + i as i64, 1, None))
+        .collect();
+    entries.push(update_entry(NOTE_A, 28, 1, Some(&update)));
+    let mut script = vec![response(200, &body_page(entries, &[], 28))];
+    script.extend(
+        (0..16).map(|_| response(200, &json!({"updates": [], "hasMore": false}).to_string())),
+    );
+    let transport = FakeTransport::new(script);
+
+    let report = feed(&db, transport.clone())
+        .pull_page()
+        .await
+        .expect("the page");
+
+    assert_eq!(transport.call_count(), 17, "the page and 16 ref fetches");
+    assert!(!report.refused);
+    assert_eq!(owed(&db), refs);
+    assert_eq!(stored_sequences(&db, NOTE_A), [1]);
+    assert_eq!(stored_cursor(&db).as_deref(), Some("28"));
 }
 
 /// #2297 review B-4, A-3/B-5: a document this device holds no body state for

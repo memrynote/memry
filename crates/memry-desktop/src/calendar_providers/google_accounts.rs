@@ -20,7 +20,7 @@ use super::google::auth::{GoogleAuth, PROVIDER};
 use super::google::client::{CalendarDescriptor, GoogleCalendarClient};
 use super::google::errors::GoogleError;
 use super::google::oauth::{GoogleOAuth, OpenBrowser};
-use super::provider_status::{self, ProviderStatus};
+use super::provider_status::{self, ProviderStatus, ReconnectReason};
 use crate::calendar::views::CalendarSourceView;
 use crate::error::{CoreError, FailureKind};
 use crate::session::{OpenVault, Session};
@@ -231,8 +231,23 @@ impl GoogleAccounts {
         let reader = calendar.clone();
         let sources = blocking(move || reader.sources()).await??;
         let local = local_auth(&self.auth, &sources).await;
-        let has_token = |account: &str| local.contains(account);
-        Ok(provider_status::build(PROVIDER, &sources, Some(&has_token)))
+        let no_token =
+            |account: &str| (!local.contains(account)).then_some(ReconnectReason::Missing);
+        Ok(provider_status::build(PROVIDER, &sources, Some(&no_token)))
+    }
+
+    /// The calendar list of the default account (`resolveDefaultGoogleAccountId`, the first live
+    /// account), live from Google; `None` with no account.
+    pub async fn default_account_calendars(
+        &self,
+        open: &OpenVault,
+    ) -> Result<Option<Vec<CalendarDescriptor>>, GoogleAccountError> {
+        let calendar = self.calendar(open).await?;
+        let Some(account) = self.account_ids(&calendar).await?.into_iter().next() else {
+            return Ok(None);
+        };
+        let client = GoogleCalendarClient::new(self.auth.clone(), &account)?;
+        Ok(Some(client.list_calendars().await?))
     }
 
     /// `hasAnyGoogleCalendarLocalAuth`'s set: each live account this device holds a token for.

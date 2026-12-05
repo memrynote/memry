@@ -28,6 +28,8 @@ pub(super) struct Script {
     /// Passes wait while it is shut, `WAIT` at most.
     shut: bool,
     took: Duration,
+    /// The notes whose edit a pass wrote ([`Runner::edited`]), in order.
+    edited: Vec<String>,
 }
 
 #[derive(Clone, Default)]
@@ -47,6 +49,10 @@ impl Fake {
 
     pub(super) fn count(&self) -> usize {
         self.runs().len()
+    }
+
+    pub(super) fn edited(&self) -> Vec<String> {
+        self.0.0.lock().unwrap().edited.clone()
     }
 
     pub(super) fn finished(&self) -> usize {
@@ -80,6 +86,10 @@ impl Runner for Fake {
         // Slow, so a flush that returned before the notice went out would miss it.
         std::thread::sleep(Duration::from_millis(50));
         Some(format!("title of {note_id}"))
+    }
+
+    fn edited(&self, note_id: &str) {
+        self.0.0.lock().unwrap().edited.push(note_id.to_owned());
     }
 }
 
@@ -517,4 +527,39 @@ fn a_failed_write_is_retried_and_the_retry_keeps_an_outside_edit() {
     eventually_retried("the retry", || f.read("fixed.md") == "typed in the app\n");
     writeback.stop();
     assert_eq!(f.read("edited.md"), "typed outside the app\n");
+}
+
+fn wrote() -> Outcome {
+    Outcome::Wrote {
+        hash: "h".into(),
+        version_kept: false,
+        replaced_outside: false,
+    }
+}
+
+/// Only a pass that writes an edit made in the app moves the note's time (#7008): not one that
+/// writes another device's edit, not one that finds the file already right, and a failed one
+/// leaves the edit to the pass that writes it.
+#[test]
+fn only_the_pass_that_writes_an_app_edit_moves_the_note_s_time() {
+    let fake = Fake::default();
+    fake.with(|s| {
+        s.outcomes = VecDeque::from([
+            wrote(),
+            Outcome::Unchanged,
+            Outcome::Failed("a full disk".into()),
+            wrote(),
+        ]);
+    });
+    let (writeback, _) = start(&fake);
+    writeback.schedule("pulled");
+    assert!(writeback.flush(WAIT));
+    writeback.schedule_edit("undone");
+    assert!(writeback.flush(WAIT));
+    writeback.schedule_edit("typed");
+    assert!(writeback.flush(WAIT));
+    assert!(fake.edited().is_empty(), "{:?}", fake.edited());
+    writeback.schedule("typed");
+    assert!(writeback.flush(WAIT));
+    assert_eq!(fake.edited(), ["typed"]);
 }

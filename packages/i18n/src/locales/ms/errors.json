@@ -324,7 +324,9 @@
     "definitionsFileUnreadable": "Tidak dapat menyimpan perubahan sifat kerana .memry/properties.md tidak dapat dibaca. Betulkan atau buang fail itu, kemudian cuba lagi.",
     "definitionsFileWriteFailed": "Tidak dapat menyimpan perubahan sifat kerana .memry/properties.md tidak dapat ditulis.",
     "noteChanged": "Nota ini berubah semasa sifatnya sedang disimpan. Cuba lagi.",
-    "noteNotPulled": "Teks nota ini belum selesai disegerakkan, jadi sifatnya belum boleh diubah."
+    "noteNotPulled": "Teks nota ini belum selesai disegerakkan, jadi sifatnya belum boleh diubah.",
+    "optionExists": "“{value}” sudah menjadi pilihan sifat ini. Pilih nama lain.",
+    "optionRenameUnfinished": "Penamaan semula “{from}” kepada “{to}” dalam {property} tidak mengubah {count, plural, other {# nota}}. Nota tersebut masih mengandungi “{from}”: tetapkannya secara manual."
   },
   "reminder": {
     "notFound": "Peringatan tidak ditemui",

@@ -121,6 +121,14 @@ pub struct CalendarRangeInput {
     pub external_providers: Option<Vec<String>>,
 }
 
+/// `ListCalendarEventsSchema`.
+#[derive(Debug, Clone, Default, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct CalendarListEventsInput {
+    #[serde(default)]
+    pub include_archived: Option<bool>,
+}
+
 /// `SearchCalendarEventsSchema`.
 #[derive(Debug, Clone, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
@@ -263,6 +271,18 @@ impl CalendarService {
             .into_iter()
             .filter_map(CalendarProjectionItemView::from_core)
             .collect())
+    }
+
+    /// `LIST_EVENTS`: every event by start, archived ones only when asked.
+    pub fn events(
+        &self,
+        open: &OpenVault,
+        input: CalendarListEventsInput,
+    ) -> Result<Vec<CalendarEventView>, CalendarError> {
+        let events = self
+            .calendar(open)?
+            .events(input.include_archived.unwrap_or(false))?;
+        Ok(events.into_iter().map(Into::into).collect())
     }
 
     /// `SEARCH_EVENTS`, nearest to now first.

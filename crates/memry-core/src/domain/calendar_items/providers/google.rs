@@ -11,11 +11,11 @@ use serde_json::{Map, Value, json};
 
 use super::bindings;
 pub use super::google_incremental::set_source_cursor;
-use super::{GOOGLE, Target, local_day};
+use super::{GOOGLE, Target};
 use crate::api::calendar_records::CalendarZone;
 use crate::api::errors::StorageError;
 use crate::domain::calendar_items::write::{EventPatch, live_payload, update_event};
-use crate::domain::calendar_items::zone::LocalZone;
+use crate::domain::calendar_items::zone::{LocalZone, all_day_range};
 use crate::domain::calendar_items::{EXTERNAL_TYPE, SOURCE_TYPE};
 use crate::domain::notes::{failed, insert_local, iso, next_clock};
 use crate::domain::recreate::write_over_tombstone;
@@ -23,7 +23,8 @@ use crate::storage::nested_tx;
 use crate::storage::repositories::{Change, sync_items};
 use crate::sync::outbox;
 
-/// `toGoogleEventPayload`. All-day dates are the item's local days on this
+/// `toGoogleEventPayload`. All-day dates are the item's days (`allDayDateRange`):
+/// a mirrored UTC midnight keeps its day, a local midnight is read on this
 /// device (§6 CL071).
 pub fn event_body(input: &Value, zone: &dyn LocalZone) -> Value {
     let all_day = input["isAllDay"].as_bool().unwrap_or(false);
@@ -38,14 +39,9 @@ pub fn event_body(input: &Value, zone: &dyn LocalZone) -> Value {
         }
     }
     if all_day {
-        let first = local_day(zone, start).unwrap_or_default();
-        let last = local_day(zone, end)
-            .filter(|d| *d > first)
-            .unwrap_or_else(|| {
-                crate::domain::calendar::CivilDate::parse_key(&first)
-                    .map(|d| d.add_days(1).key())
-                    .unwrap_or_default()
-            });
+        let (first, last) = all_day_range(zone, start, Some(end))
+            .map(|(first, last)| (first.key(), last.key()))
+            .unwrap_or_default();
         body.insert(
             "start".into(),
             json!({ "date": first, "timeZone": timezone }),

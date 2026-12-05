@@ -5,6 +5,9 @@
 
 use std::collections::VecDeque;
 
+#[cfg(windows)]
+pub mod toast;
+
 /// Notifications remembered at once.
 pub const MAX_LIVE: usize = 50;
 

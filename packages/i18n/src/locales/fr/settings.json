@@ -2625,7 +2625,8 @@
         "group": "Autorisations",
         "hint": "S'applique à tous les chats avec l'agent",
         "access": "Accès",
-        "changes": "Modifications"
+        "changes": "Modifications",
+        "saveFailed": "La modification n'a pas été enregistrée. Le réglage affiché est celui qui s'applique."
       },
       "runtimes": {
         "group": "Environnements d'exécution des agents",

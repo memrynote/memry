@@ -28,6 +28,7 @@ use super::{Locks, SCOPE};
 use crate::notes::error::NotesError;
 use crate::notes::folders::vault_folder;
 use crate::notes::moves::{OnDisk, folder_on_disk};
+use crate::notes::option_rename;
 use crate::notes::service::NotesService;
 use crate::session::OpenVault;
 use crate::tags::schema::rename::resume_after_unlock;
@@ -52,7 +53,7 @@ pub struct LockSet {
 
 /// `setVaultLock` on the open vault: [`Locks::set`], then, once a lock is lifted, a field rename
 /// a lock held resumes on its own thread (`resumeFieldRenameAfterUnlock`); `renamed` runs after
-/// it ran.
+/// it ran. The option renames a lock held run again too.
 pub fn set(
     open: &OpenVault,
     notes: &Arc<NotesService>,
@@ -67,6 +68,7 @@ pub fn set(
     let set = Locks::of(open).set(&rows, session, kind, target, locked, &device_id)?;
     if set.changed && !locked {
         resume_after_unlock(open.clone(), notes.clone(), renamed);
+        option_rename::run_after_unlock(open.clone(), notes.clone());
     }
     Ok(set)
 }

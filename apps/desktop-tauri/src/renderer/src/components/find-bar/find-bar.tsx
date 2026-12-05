@@ -94,6 +94,7 @@ export const FindBar = memo(function FindBar({
         <button
           type="button"
           onClick={onClose}
+          aria-label={tPhaseF('button.close')}
           tabIndex={isOpen ? 0 : -1}
           className="p-0.5 rounded hover:bg-muted/60 text-muted-foreground/50 hover:text-muted-foreground transition-colors"
         >

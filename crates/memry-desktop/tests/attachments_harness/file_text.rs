@@ -73,7 +73,7 @@ async fn until_found(b: &Ft<OnePage>, word: &str, note_id: &str) {
 async fn a_downloaded_pdfs_text_is_read_and_found_under_its_note() {
     let server = Server::start();
     let a = Device::new(&server, 0);
-    a.write("upload/doc.pdf", b"%PDF one page");
+    a.write("upload/doc.pdf", b"%PDF-1.4 one page");
     let id = a.upload("upload/doc.pdf", &[]).await.expect("the upload");
 
     let mut b = ft_with(&[], Arc::new(OnePage));

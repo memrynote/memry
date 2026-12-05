@@ -3,6 +3,7 @@
 //! bounds, and properties of the section reader and its damaged-marker rules.
 
 use memry_core::markdown::bn::html_to_blocks::markdown_to_blocks;
+use memry_desktop::import::html_md::HtmlMdError;
 use memry_desktop::readwise::highlights::{LinkedIds, highlight_url};
 use memry_desktop::readwise::journal::{
     JournalBook, JournalWrite, plan_journal_write, read_day_section,
@@ -10,6 +11,7 @@ use memry_desktop::readwise::journal::{
 use memry_desktop::readwise::plan_append::{PlanAppendOptions, plan_append};
 use memry_desktop::readwise::plan_note::{BookPlan, PlanNoteOptions, plan_note};
 use memry_desktop::readwise::reader::{PlanReaderNoteOptions, plan_reader_note};
+use memry_desktop::readwise::reader_full_text::{ReaderFullText, source_visits};
 use memry_desktop::readwise::section::{
     SECTION_START, SectionProblem, SectionRead, hash_section_body, read_section, seal_section,
 };
@@ -664,4 +666,32 @@ proptest! {
         prop_assert!(out.len() <= body.len());
         prop_assert!(out.len() <= output_bound(body.len()));
     }
+}
+
+/// Reader's `html_content` (`readerFullText`) nested past the parser's or the converter's depth
+/// fails the document with a typed error on a 2 MiB stack, never by overflowing it.
+#[test]
+fn a_reader_article_nested_too_deep_fails_closed_on_a_small_stack() {
+    for depth in [300, 5_000] {
+        let html = format!("{}x{}", "<div>".repeat(depth), "</div>".repeat(depth));
+        let prepared = on_small_stack(move || ReaderFullText::prepare(&html, None).err());
+        assert_eq!(prepared, Some(HtmlMdError::TooDeep), "depth {depth}");
+    }
+}
+
+/// One `<picture>` holding many images and sources: its `<source>` list is read once, not once
+/// per image, so the walk stays linear in the page.
+#[test]
+fn a_reader_picture_of_many_images_reads_its_sources_once() {
+    let n = 2_000;
+    let html = format!(
+        "<picture>{}{}</picture>",
+        "<source srcset=\"blob:x 1w\">".repeat(n),
+        "<img>".repeat(n)
+    );
+    let bound = 2 * (2 * n + 1) + 10;
+    assert_steps_at_most("picture source scans", source_visits, bound, || {
+        let text = ReaderFullText::prepare(&html, None).unwrap();
+        assert!(text.image_urls.is_empty());
+    });
 }

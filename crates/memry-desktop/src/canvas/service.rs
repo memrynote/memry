@@ -8,9 +8,10 @@
 //! never lands in between, as Electron's transaction does.
 //!
 //! Departures from Electron, each so a user's drawing is never lost:
-//! - a save over document bytes its reader did not get (each reader carries the sha256 it read)
-//!   first files the on-disk drawing as a new canvas, `"<title> (conflict copy)"`, or moves a
-//!   document that is no longer a drawing to a file of that name; Electron overwrites both.
+//! - a save over a document scene its reader did not get (each reader carries the sha256 of the
+//!   scene it read) first files the on-disk drawing as a new canvas, `"<title> (conflict
+//!   copy)"`, or moves a document that is no longer a drawing to a file of that name; Electron
+//!   overwrites both.
 //! - the scene saved carries no `memryAssets` sidecar until the asset commands land (30e3).
 //! - a canvas whose row names no document is found by the id inside its file, wherever it was
 //!   moved, before anything is written; with no document at all its synced scene is served (and
@@ -88,8 +89,9 @@ pub struct CanvasView {
     #[serde(flatten)]
     pub summary: CanvasSummaryView,
     pub scene: String,
-    /// The sha256 of the document bytes this reader got, `null` when it got none. The reader
-    /// sends it back as `expectedSha256`, so its save never replaces bytes it did not see.
+    /// The sha256 of the document's scene this reader got ([`files::read_token`]), `null` when it got
+    /// none. The reader sends it back as `expectedSha256`, so its save never replaces a scene it
+    /// did not see.
     pub sha256: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional)]
@@ -139,7 +141,7 @@ pub struct CanvasUpdateInput {
     #[specta(optional)]
     pub expected_updated_at: Option<i64>,
     /// The `sha256` of the [`CanvasView`] the scene was drawn over; absent or `null` when the
-    /// reader got no document. A scene saved over other bytes first keeps them as a copy.
+    /// reader got no document. A scene saved over another one first keeps it as a copy.
     #[serde(default)]
     #[specta(optional)]
     pub expected_sha256: Option<String>,
@@ -158,7 +160,7 @@ pub enum Update {
     Saved {
         summary: CanvasSummaryView,
         too_large: bool,
-        /// The sha256 of the document now on disk, the saver's next `expected_sha256`.
+        /// The [`files::read_token`] of the document now on disk, the saver's next `expected_sha256`.
         sha256: Option<String>,
         /// The drawing found edited on disk, filed as a new canvas before the save.
         conflict_copy: Option<Box<Written>>,
@@ -247,7 +249,9 @@ impl CanvasService {
             };
             let (scene, sha256, unreadable) = match self.locate(conn, id)? {
                 Found::File { document, .. } => {
-                    (strip_file_meta(&document.text), Some(document.sha256), None)
+                    let scene = strip_file_meta(&document.text);
+                    let token = files::scene_sha256(&scene);
+                    (scene, Some(token), None)
                 }
                 Found::Outside => {
                     tracing::warn!(
@@ -333,16 +337,11 @@ impl CanvasService {
         .inspect_err(|_| self.discard(&path, &sha256))?;
         let row = FileRow {
             path,
-            sha256: sha256.clone(),
+            sha256,
             record_sha256: Some(files::scene_sha256(&saved.canvas.scene)),
         };
         files::put(conn, &id, &row, now_ms)?;
-        Ok(written(
-            saved.canvas,
-            strip_file_meta(&text),
-            sha256,
-            saved.sync,
-        ))
+        Ok(written(saved.canvas, strip_file_meta(&text), saved.sync))
     }
 
     /// Removes a document this call just wrote, when its record could not be written.
@@ -406,14 +405,13 @@ impl CanvasService {
             };
             let row = FileRow {
                 path,
-                sha256: sha256.clone(),
+                sha256,
                 record_sha256: Some(files::scene_sha256(&saved.canvas.scene)),
             };
             files::put(conn, &copy_id, &row, now_ms)?;
             Ok(Some(written(
                 saved.canvas,
                 strip_file_meta(&text),
-                sha256,
                 saved.sync,
             )))
         })?;
@@ -583,12 +581,14 @@ pub(super) fn summary(canvas: Canvas) -> CanvasSummaryView {
     }
 }
 
-pub(super) fn written(canvas: Canvas, scene: String, sha256: String, sync: SyncHold) -> Written {
+/// `scene` is the document's text with its file meta stripped.
+pub(super) fn written(canvas: Canvas, scene: String, sync: SyncHold) -> Written {
+    let token = files::scene_sha256(&scene);
     Written {
         canvas: CanvasView {
             summary: summary(canvas),
             scene,
-            sha256: Some(sha256),
+            sha256: Some(token),
             unreadable: None,
         },
         too_large: sync != SyncHold::Queued,

@@ -6,6 +6,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
 use memry_desktop::e2e::E2eGate;
+#[cfg(feature = "e2e")]
+use memry_desktop::electron_import::HostOs;
 use memry_desktop::electron_import::ProfileEnv;
 use memry_desktop::electron_import::orchestrator::marker::Marker;
 use memry_desktop::electron_import::orchestrator::{
@@ -14,7 +16,6 @@ use memry_desktop::electron_import::orchestrator::{
 };
 use memry_desktop::electron_import::profile::{LEGACY_APP_NAME, PROFILE_DIR_VAR, locate_profile};
 use memry_desktop::electron_import::progress::ProgressSink;
-use memry_desktop::electron_import::secrets::{Guarded, OsKeySource, OsKeytar};
 use memry_desktop::electron_import::secrets_import::SecretsMode;
 use memry_desktop::launch_env::LaunchEnv;
 use memry_desktop::paths::{AppPaths, DEVICE_VAR, device_id};
@@ -25,7 +26,10 @@ use memry_desktop::telemetry::events::{Metrics, TelemetryEvent};
 use memry_desktop::telemetry::service::Service;
 use tauri::{AppHandle, Manager, Wry};
 
+use self::keys::KeySources;
 use super::{Backend, LazyTelemetry, MigrationFailure, TelemetrySink};
+
+mod keys;
 
 pub struct ElectronBackend {
     /// `None`: nothing is imported on this launch.
@@ -36,10 +40,7 @@ pub struct ElectronBackend {
     device: Option<String>,
     gate: E2eGate,
     crash_after: Option<String>,
-    /// One per kind of source for the process, so a stuck prompt never stacks another on a
-    /// Try again (`secrets::timeout`).
-    key_source: Guarded<OsKeySource>,
-    keytar: Guarded<OsKeytar>,
+    keys: KeySources,
     /// One keychain worker for every run, so a write stuck at a prompt never overlaps the next
     /// Try again's writes.
     keyring: OnceLock<Arc<KeyringStore>>,
@@ -55,8 +56,7 @@ impl ElectronBackend {
             device: launch.get(DEVICE_VAR).map(str::to_owned),
             gate: E2eGate::from_env(&launch),
             crash_after: ImportContext::crash_after_from(&launch),
-            key_source: Guarded::new(OsKeySource),
-            keytar: Guarded::new(OsKeytar),
+            keys: KeySources::for_launch(&launch),
             keyring: OnceLock::new(),
         }
     }
@@ -77,7 +77,9 @@ pub(crate) fn launch_profile(launch: &LaunchEnv) -> Option<ProfileEnv> {
 /// device's own profile, `<appData>/@memry/desktop-<device>`: Electron skips
 /// `applyMemrynoteIdentity` for a device and suffixes its default userData with the device
 /// (`apps/desktop/src/main/index.ts` `resolveDeviceId` and the `if (deviceId)` block), so a dev
-/// or A/B/C run never imports the production `memrynote` profile.
+/// or A/B/C run never imports the production `memrynote` profile. An e2e build's run given
+/// `TEST_SAFE_STORAGE_VAR` reads the profile as a macOS one: the e2e fixture's secrets are
+/// macOS `v10` ciphertexts under Chromium's mock keychain password, on every OS the suite runs.
 fn profile_env(launch: &LaunchEnv, packaged: bool, electron_app_dir: &str) -> Option<ProfileEnv> {
     // An empty value is no override (`ProfileEnv::from_host`), so it must not pass either.
     let override_set = launch.get(PROFILE_DIR_VAR).is_some_and(|v| !v.is_empty());
@@ -85,6 +87,10 @@ fn profile_env(launch: &LaunchEnv, packaged: bool, electron_app_dir: &str) -> Op
         return None;
     }
     let mut env = ProfileEnv::from_host(launch)?;
+    #[cfg(feature = "e2e")]
+    if keys::test_safe_storage(launch).is_some() {
+        env.host = HostOs::MacOs;
+    }
     if !override_set && let Some(device) = device_id(launch, packaged, electron_app_dir) {
         if env.app_data.as_os_str().is_empty() {
             return None;
@@ -139,14 +145,14 @@ impl Backend for ElectronBackend {
             telemetry: &events,
             crash_after: self.crash_after.clone(),
             now_ms: wall_clock_ms,
-            free_space: preflight::free_space,
+            volume_of: preflight::volume_of,
         };
         let input = FirstLaunchInput {
             app_config: &self.config,
             keyring: &keyring,
             identity: &identity,
-            key_source: &self.key_source,
-            keytar: &self.keytar,
+            key_source: self.keys.key_source(),
+            keytar: self.keys.keytar(),
             secrets_mode: SecretsMode::Full,
         };
         match run_first_launch(&ctx, &input) {

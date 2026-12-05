@@ -11,7 +11,7 @@ use crate::domain::calendar_items::colors::{color_id_for_ical_color, ical_color_
 use crate::domain::calendar_items::ical::IcalZones;
 use crate::domain::calendar_items::ical::occurrence::ObjectTimes;
 use crate::domain::calendar_items::ical::parse::{Component, NotACalendar, parse_calendar};
-use crate::domain::calendar_items::zone::LocalZone;
+use crate::domain::calendar_items::zone::{LocalZone, all_day_range};
 use crate::storage::repositories::instants;
 
 const PRODID: &str = "-//memrynote//Calendar//EN";
@@ -46,21 +46,17 @@ fn wall_stamp(ms: i64, zone: &dyn LocalZone) -> String {
     )
 }
 
-/// `timeLines`: DATE values for an all-day item (its local days on this
-/// device, §6 CL074), the item's zone when the shell resolved it, else UTC.
+/// `timeLines`: DATE values for an all-day item (its days, `allDayDateRange`,
+/// §6 CL074), the item's zone when the shell resolved it, else UTC.
 fn time_lines(event: &Value, zone: Option<&CalendarZone>, device: &dyn LocalZone) -> Vec<String> {
     let start = event["startAt"].as_str().unwrap_or("");
     let end = event["endAt"].as_str();
     let Some(start_ms) = instants::to_epoch_ms(start) else {
         return Vec::new();
     };
-    if event["isAllDay"].as_bool().unwrap_or(false) {
-        let first = crate::domain::calendar_items::zone::local_date(device, start_ms);
-        let last_exclusive = end
-            .and_then(instants::to_epoch_ms)
-            .map(|ms| crate::domain::calendar_items::zone::local_date(device, ms))
-            .filter(|d| d.days_since_epoch() > first.days_since_epoch())
-            .unwrap_or_else(|| first.add_days(1));
+    if event["isAllDay"].as_bool().unwrap_or(false)
+        && let Some((first, last_exclusive)) = all_day_range(device, start, end)
+    {
         return vec![
             format!("DTSTART;VALUE=DATE:{}", first.key().replace('-', "")),
             format!("DTEND;VALUE=DATE:{}", last_exclusive.key().replace('-', "")),

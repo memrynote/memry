@@ -4,7 +4,7 @@
 use std::sync::{Arc, Mutex};
 
 use memry_tauri::events::SettingsOpenSectionEvent;
-use memry_tauri::windows::quick_capture::{self, LABEL, clamp_height};
+use memry_tauri::windows::quick_capture::{self, BlurRule, LABEL, clamp_height};
 use serde_json::{Value, json};
 use tauri::test::{MockRuntime, mock_app};
 use tauri::{App, Listener, WebviewUrl, WebviewWindowBuilder};
@@ -22,6 +22,57 @@ fn a_measured_height_is_rounded_and_held_to_120_to_400() {
     ] {
         assert_eq!(clamp_height(measured), height, "{measured}");
     }
+}
+
+/// Whether a blur after the `before` events closes the window: its close is still due once the
+/// delay has passed and the `after` events came in.
+fn blur_closes(before: &[&str], after: &[&str]) -> bool {
+    let mut rule = BlurRule::default();
+    let mut ticket = None;
+    for event in before
+        .iter()
+        .copied()
+        .chain(["blur"])
+        .chain(after.iter().copied())
+    {
+        match event {
+            "open" => rule.opened(),
+            "show" => rule.shown(),
+            "focus" => rule.focused(),
+            "blur" => ticket = rule.blurred().or(ticket),
+            other => panic!("unknown event {other}"),
+        }
+    }
+    ticket.is_some_and(|ticket| rule.closes(ticket))
+}
+
+#[test]
+fn a_blur_closes_a_shown_window_that_stays_unfocused() {
+    assert!(blur_closes(&["open", "show", "focus"], &[]));
+    // Windows: WebView2 takes focus in the hidden window, then gives it up; shown, it is the
+    // window's first real focus loss that closes it.
+    assert!(blur_closes(
+        &["open", "focus", "blur", "show", "focus"],
+        &[]
+    ));
+}
+
+#[test]
+fn a_hidden_window_ignores_its_blur() {
+    // Windows: the hidden window gains and loses focus before its page loads.
+    assert!(!blur_closes(&["open", "focus"], &[]));
+    assert!(!blur_closes(&["open", "focus"], &["show", "focus"]));
+}
+
+#[test]
+fn a_focus_that_comes_back_before_the_close_keeps_the_window() {
+    // Windows: `set_focus` on the shown window reports a lost and a gained focus.
+    assert!(!blur_closes(&["open", "show", "focus"], &["focus"]));
+}
+
+#[test]
+fn a_blur_of_a_closed_window_never_closes_the_next_one() {
+    assert!(!blur_closes(&["open", "show", "focus"], &["open"]));
 }
 
 fn window(app: &App<MockRuntime>, label: &str) {

@@ -34,6 +34,9 @@ use crate::device_key::with_device_key;
 
 const PRIMARY: &str = "/calendar/v3/calendars/me%40example.com/events";
 const WORK: &str = "/calendar/v3/calendars/work%40group.calendar.google.com/events";
+const PRIMARY_WATCH: &str = "/calendar/v3/calendars/me%40example.com/events/watch";
+const WORK_WATCH: &str = "/calendar/v3/calendars/work%40group.calendar.google.com/events/watch";
+const STOP: &str = "/calendar/v3/channels/stop";
 
 fn utc() -> CalendarFeedZones {
     CalendarFeedZones {
@@ -66,11 +69,13 @@ type Hooks = Arc<Mutex<Option<Hook>>>;
 /// OAuth and `calendarList` as connect needs them; the primary's events answer with `e1` and
 /// `sync-2`, and a sync token `refused` answers 410. The work calendar answers 500. `hooks` sees
 /// each request first.
-/// `quiet` makes the primary answer with no events, `cancelled` with `e1` deleted.
+/// `quiet` makes the primary answer with no events, `cancelled` with `e1` deleted, `watch_down`
+/// its watch with 503.
 fn responder(
     hooks: Hooks,
     quiet: Arc<AtomicBool>,
     cancelled: Arc<AtomicBool>,
+    watch_down: Arc<AtomicBool>,
 ) -> impl Fn(&Seen) -> Reply + Send + Sync + 'static {
     let base = google(tokens("acc-1", Some("ref-1"), GRANTED));
     move |seen| {
@@ -78,6 +83,9 @@ fn responder(
         let hook = hooks.lock().unwrap().clone();
         if let Some(hook) = hook {
             tokio::task::block_in_place(|| hook(&path));
+        }
+        if path == PRIMARY_WATCH && watch_down.load(Ordering::SeqCst) {
+            return reply(503, json!({}));
         }
         if path == PRIMARY && quiet.load(Ordering::SeqCst) {
             return reply(200, json!({"nextSyncToken": "sync-3", "items": []}));
@@ -108,6 +116,16 @@ fn answer(base: &impl Fn(&Seen) -> Reply, seen: &Seen) -> Reply {
             ),
         },
         WORK => reply(500, json!({})),
+        PRIMARY_WATCH => reply(
+            200,
+            json!({"id": "watched", "resourceId": "res-mine", "expiration": "1800000000000"}),
+        ),
+        WORK_WATCH => reply(
+            400,
+            json!({"error": {"status": "INVALID_ARGUMENT",
+                "errors": [{"reason": "pushNotSupportedForRequestedResource"}]}}),
+        ),
+        STOP => reply(200, json!({})),
         OTHER => reply(200, json!({"nextSyncToken": "o", "items": []})),
         _ => base(seen),
     }
@@ -126,6 +144,7 @@ struct Rig {
     hooks: Hooks,
     quiet: Arc<AtomicBool>,
     cancelled: Arc<AtomicBool>,
+    watch_down: Arc<AtomicBool>,
     /// What each pass reported changed.
     changes: Arc<Mutex<Vec<CalendarChange>>>,
 }
@@ -135,7 +154,9 @@ impl Rig {
         let hooks = Hooks::default();
         let quiet = Arc::new(AtomicBool::new(false));
         let cancelled = Arc::new(AtomicBool::new(false));
-        let responder = responder(hooks.clone(), quiet.clone(), cancelled.clone());
+        let watch_down = Arc::new(AtomicBool::new(false));
+        let flags = (quiet.clone(), cancelled.clone(), watch_down.clone());
+        let responder = responder(hooks.clone(), flags.0, flags.1, flags.2);
         let fake = Fake::new(None, responder).await;
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().to_path_buf();
@@ -159,6 +180,7 @@ impl Rig {
             hooks,
             quiet,
             cancelled,
+            watch_down,
             changes,
         }
     }
@@ -954,3 +976,382 @@ async fn a_retry_of_a_calendar_gone_answers_not_found() {
 
 #[path = "calendar_google_sync/push_hint.rs"]
 mod push_hint;
+
+mod push_channels {
+    //! The pass keeps a push channel on each calendar it pulls (`google-channel-manager.ts`,
+    //! `push-runtime.ts`): registered on the sync server, watched at Google, its resource id
+    //! sent back; refused calendars are kept off, a channel near its end is replaced, one whose
+    //! calendar left the pass stops, and a runner stop stops them all. Signed out, none starts.
+
+    use memry_core::api::errors::TransportError;
+    use memry_core::seams::transport::{
+        HttpRequest, HttpResponse, SocketHandle, SocketListener, SocketRequest, Transport,
+    };
+    use memry_desktop::calendar_providers::google::channels::{
+        ChannelServer, GoogleChannels, MemrySession, PUSH_UNSUPPORTED_KEY, ROTATION_MARGIN, TTL,
+    };
+
+    use super::*;
+    use crate::caldav_server::{Harness, serve_for};
+
+    const WEBHOOK: &str = "https://sync.example/webhooks/google-calendar";
+
+    struct Signed(Option<&'static str>);
+
+    #[async_trait::async_trait]
+    impl MemrySession for Signed {
+        async fn access_token(&self) -> Option<String> {
+            self.0.map(str::to_owned)
+        }
+    }
+
+    async fn sync_server() -> Harness {
+        sync_server_with(|_| None).await
+    }
+
+    /// `answer` first; else 201 to a POST and 200 to the rest.
+    async fn sync_server_with(
+        answer: impl Fn(&Seen) -> Option<Reply> + Send + Sync + 'static,
+    ) -> Harness {
+        serve_for(&["sync.example"], move |seen: &Seen| {
+            answer(seen).unwrap_or_else(|| match seen.method.as_str() {
+                "POST" => reply(201, json!({})),
+                _ => reply(200, json!({})),
+            })
+        })
+        .await
+    }
+
+    fn watched_id(rig: &Rig, n: usize) -> String {
+        body(&rig.fake.seen(PRIMARY_WATCH)[n])["id"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    }
+
+    /// Google's request paths in order.
+    fn google_paths(rig: &Rig) -> Vec<String> {
+        let seen = rig.fake.harness.seen();
+        seen.iter().map(|s| url_of(s).path().to_owned()).collect()
+    }
+
+    /// The pinned transport's part the channels use: one request to the fake sync server, its
+    /// status back. The app's transport serves only memry hosts, so the test relays instead.
+    struct Relay(reqwest::Client);
+
+    #[async_trait::async_trait]
+    impl Transport for Relay {
+        async fn send(&self, request: HttpRequest) -> Result<HttpResponse, TransportError> {
+            let method = reqwest::Method::from_bytes(request.method.as_bytes()).unwrap();
+            let mut wire = self.0.request(method, &request.url);
+            for (name, value) in &request.headers {
+                wire = wire.header(name, value);
+            }
+            if let Some(body) = request.body {
+                wire = wire.body(body);
+            }
+            let response = wire.send().await.map_err(|error| TransportError::Failed {
+                what: error.to_string(),
+            })?;
+            Ok(HttpResponse {
+                status: response.status().as_u16(),
+                headers: Default::default(),
+                body: response.bytes().await.unwrap_or_default().to_vec(),
+            })
+        }
+
+        fn open_socket(
+            &self,
+            _: SocketRequest,
+            _: Arc<dyn SocketListener>,
+        ) -> Result<Arc<dyn SocketHandle>, TransportError> {
+            unreachable!("the channels open no socket")
+        }
+    }
+
+    fn channels(server: &Harness, signed: Signed, ttl: Duration) -> GoogleChannels {
+        let relay = Arc::new(Relay(server.builder().build().unwrap()));
+        let server = ChannelServer::new(relay, "https://sync.example", Arc::new(signed));
+        GoogleChannels::with_ttl(server, WEBHOOK.into(), ttl, ROTATION_MARGIN)
+    }
+
+    fn body(seen: &Seen) -> Value {
+        serde_json::from_str(&seen.body).unwrap()
+    }
+
+    /// The sync server's requests as `METHOD path`.
+    fn calls(server: &Harness) -> Vec<String> {
+        server
+            .seen()
+            .iter()
+            .map(|s| format!("{} {}", s.method, url_of(s).path()))
+            .collect()
+    }
+
+    async fn select(open: &OpenVault, title: &str, on: bool) {
+        let (calendar, id) = (
+            open.vault.calendar(with_device_key()).unwrap(),
+            calendar_source(open, title).id,
+        );
+        tokio::task::spawn_blocking(move || calendar.set_source_selected(id, on))
+            .await
+            .unwrap()
+            .unwrap();
+    }
+
+    fn unsupported(open: &OpenVault) -> Option<Value> {
+        let settings = open.vault.app_settings(with_device_key()).unwrap();
+        settings.get_local(PUSH_UNSUPPORTED_KEY).unwrap().value
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_pass_registers_and_watches_each_pulled_calendar_once() {
+        let rig = Rig::new().await;
+        let open = rig.connected().await;
+        select(&open, "Work", true).await;
+        let server = sync_server().await;
+        rig.sync
+            .enable_push(channels(&server, Signed(Some("memry-session")), TTL));
+
+        let _ = rig.sync.sync_now(&open).await;
+        rig.sync.push_settled().await;
+        let (mine, work) = (
+            calendar_source(&open, "Mine"),
+            calendar_source(&open, "Work"),
+        );
+        let watched = rig.fake.seen(PRIMARY_WATCH);
+        assert_eq!(watched.len(), 1);
+        let watch = body(&watched[0]);
+        let registered = server.seen();
+        let posted: Vec<Value> = registered
+            .iter()
+            .filter(|s| s.method == "POST")
+            .map(body)
+            .collect();
+        let mine_post = posted
+            .iter()
+            .find(|p| p["sourceId"] == mine.id.as_str())
+            .unwrap();
+        assert_eq!(mine_post["channelId"], watch["id"]);
+        assert_eq!(mine_post["token"], watch["token"]);
+        let token = watch["token"].as_str().unwrap();
+        assert!(token.len() == 64 && token.bytes().all(|b| b.is_ascii_hexdigit()));
+        assert_eq!(watch["address"], WEBHOOK);
+        assert_eq!(watch["type"], "web_hook");
+        let now = i64::try_from(
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_secs(),
+        )
+        .unwrap();
+        let expires = mine_post["expiresAt"].as_i64().unwrap();
+        assert!((now + 604_800 - 60..=now + 604_800).contains(&expires));
+        assert!(
+            registered
+                .iter()
+                .all(|s| s.authorization.as_deref() == Some("Bearer memry-session"))
+        );
+        let channel = watch["id"].as_str().unwrap().to_owned();
+        let patch = registered
+            .iter()
+            .find(|s| s.method == "PATCH")
+            .expect("the resource id goes to the server");
+        assert_eq!(
+            url_of(patch).path(),
+            format!("/calendar/channels/{channel}")
+        );
+        assert_eq!(body(patch), json!({"resourceId": "res-mine"}));
+
+        // Google refuses the work calendar: its server row goes and it is never asked again.
+        assert_eq!(rig.fake.seen(WORK_WATCH).len(), 1);
+        let work_post = posted
+            .iter()
+            .find(|p| p["sourceId"] == work.id.as_str())
+            .unwrap();
+        let work_channel = work_post["channelId"].as_str().unwrap();
+        assert!(calls(&server).contains(&format!("DELETE /calendar/channels/{work_channel}")));
+        assert_eq!(unsupported(&open), Some(json!([work.id])));
+
+        let before = server.seen().len();
+        let _ = rig.sync.sync_now(&open).await;
+        rig.sync.push_settled().await;
+        assert_eq!(server.seen().len(), before, "a live channel is kept");
+        assert_eq!(rig.fake.seen(PRIMARY_WATCH).len(), 1);
+        assert_eq!(rig.fake.seen(WORK_WATCH).len(), 1);
+
+        // Deselected, the calendar's channel stops at Google and on the server.
+        select(&open, "Mine", false).await;
+        let _ = rig.sync.sync_now(&open).await;
+        rig.sync.push_settled().await;
+        let stopped = rig.fake.seen(STOP);
+        assert_eq!(stopped.len(), 1);
+        assert_eq!(
+            body(&stopped[0]),
+            json!({"id": channel, "resourceId": "res-mine"})
+        );
+        assert!(calls(&server).contains(&format!("DELETE /calendar/channels/{channel}")));
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_channel_near_its_end_is_replaced_and_a_runner_stop_stops_it() {
+        let rig = Rig::new().await;
+        let open = rig.connected().await;
+        let server = sync_server().await;
+        // A lifetime no longer than the margin: the next pass rotates.
+        rig.sync.enable_push(channels(
+            &server,
+            Signed(Some("memry-session")),
+            ROTATION_MARGIN,
+        ));
+        let runner = idle_runner(&rig, &open).await;
+        eventually(|| rig.fake.seen(PRIMARY_WATCH).len() == 1).await;
+        let first = body(&rig.fake.seen(PRIMARY_WATCH)[0])["id"].clone();
+
+        assert_eq!(runner.trigger(Trigger::Resume), Triggered::Pass);
+        eventually(|| rig.fake.seen(PRIMARY_WATCH).len() == 2 && runner.is_idle()).await;
+        let stopped = rig.fake.seen(STOP);
+        assert_eq!(stopped.len(), 1);
+        assert_eq!(body(&stopped[0])["id"], first);
+        assert!(calls(&server).contains(&format!(
+            "DELETE /calendar/channels/{}",
+            first.as_str().unwrap()
+        )));
+        let second = body(&rig.fake.seen(PRIMARY_WATCH)[1])["id"].clone();
+        assert_ne!(first, second);
+
+        assert!(runner.stop(Duration::from_secs(5)));
+        eventually(|| rig.fake.seen(STOP).len() == 2).await;
+        assert_eq!(body(&rig.fake.seen(STOP)[1])["id"], second);
+        let delete = format!("DELETE /calendar/channels/{}", second.as_str().unwrap());
+        eventually(|| calls(&server).contains(&delete)).await;
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn signed_out_of_memry_no_channel_starts() {
+        let rig = Rig::new().await;
+        let open = rig.connected().await;
+        let server = sync_server().await;
+        rig.sync.enable_push(channels(&server, Signed(None), TTL));
+
+        rig.sync.sync_now(&open).await.unwrap();
+        rig.sync.push_settled().await;
+        assert!(rig.fake.seen(PRIMARY_WATCH).is_empty());
+        assert!(server.seen().is_empty());
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_pass_returns_before_its_channel_registers_and_a_stop_still_catches_it() {
+        let rig = Rig::new().await;
+        let open = rig.connected().await;
+        let gate = Arc::new(tokio::sync::Notify::new());
+        let held = gate.clone();
+        let server = sync_server_with(move |seen| {
+            (seen.method == "POST").then(|| Reply::Gated {
+                gate: held.clone(),
+                then: Box::new(reply(201, json!({}))),
+            })
+        })
+        .await;
+        rig.sync
+            .enable_push(channels(&server, Signed(Some("memry-session")), TTL));
+
+        rig.sync.sync_now(&open).await.unwrap();
+        eventually(|| calls(&server) == ["POST /calendar/channels"]).await;
+        rig.sync.push_now(&open).await.unwrap();
+        let runner = rig.runner(Duration::from_secs(3600));
+        assert!(runner.stop(Duration::from_secs(5)));
+        gate.notify_one();
+        rig.sync.push_settled().await;
+
+        let channel = watched_id(&rig, 0);
+        let stopped = rig.fake.seen(STOP);
+        assert_eq!(
+            stopped.len(),
+            1,
+            "registered after the stop, stopped at once"
+        );
+        assert_eq!(body(&stopped[0])["id"], channel.as_str());
+        assert!(calls(&server).contains(&format!("DELETE /calendar/channels/{channel}")));
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn disconnect_and_sign_out_stop_the_channels_before_the_token_is_revoked() {
+        for case in ["one account", "every account", "sign-out"] {
+            let rig = Rig::new().await;
+            let open = rig.connected().await;
+            let server = sync_server().await;
+            rig.sync
+                .enable_push(channels(&server, Signed(Some("memry-session")), TTL));
+            rig.sync.sync_now(&open).await.unwrap();
+            rig.sync.push_settled().await;
+            let channel = watched_id(&rig, 0);
+
+            let runner = rig.runner(Duration::from_secs(3600));
+            match case {
+                "one account" => {
+                    runner.disconnect(&open, Some(EMAIL)).await.unwrap();
+                }
+                "every account" => {
+                    runner.disconnect(&open, None).await.unwrap();
+                }
+                _ => runner.sign_out().await,
+            }
+            let paths = google_paths(&rig);
+            let stop = paths.iter().position(|p| p == STOP).expect(case);
+            let revoke = paths.iter().position(|p| p == "/revoke").expect(case);
+            assert!(stop < revoke, "{case}: Google stop before the revoke");
+            assert!(rig.fake.seen(STOP)[0].authorization.is_some(), "{case}");
+            assert!(
+                calls(&server).contains(&format!("DELETE /calendar/channels/{channel}")),
+                "{case}"
+            );
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_calendar_whose_watch_fails_waits_before_the_next_try() {
+        let rig = Rig::new().await;
+        let open = rig.connected().await;
+        let server = sync_server().await;
+        rig.sync
+            .enable_push(channels(&server, Signed(Some("memry-session")), TTL));
+        rig.watch_down.store(true, Ordering::SeqCst);
+
+        for _ in 0..2 {
+            rig.sync.sync_now(&open).await.unwrap();
+            rig.sync.push_settled().await;
+        }
+        assert_eq!(rig.fake.seen(PRIMARY_WATCH).len(), 1);
+        assert_eq!(calls(&server), ["POST /calendar/channels"]);
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_channel_the_server_cannot_route_is_stopped_at_google() {
+        let rig = Rig::new().await;
+        let open = rig.connected().await;
+        let server =
+            sync_server_with(|seen| (seen.method == "PATCH").then(|| reply(500, json!({})))).await;
+        rig.sync
+            .enable_push(channels(&server, Signed(Some("memry-session")), TTL));
+
+        rig.sync.sync_now(&open).await.unwrap();
+        rig.sync.push_settled().await;
+        let channel = watched_id(&rig, 0);
+        let stopped = rig.fake.seen(STOP);
+        assert_eq!(stopped.len(), 1);
+        assert_eq!(
+            body(&stopped[0]),
+            json!({"id": channel, "resourceId": "res-mine"})
+        );
+        assert!(calls(&server).contains(&format!("DELETE /calendar/channels/{channel}")));
+
+        rig.sync.sync_now(&open).await.unwrap();
+        rig.sync.push_settled().await;
+        assert_eq!(
+            rig.fake.seen(PRIMARY_WATCH).len(),
+            1,
+            "it waits before the next try"
+        );
+    }
+}

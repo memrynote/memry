@@ -20,6 +20,10 @@ pub const CACHE_DIR: &str = "ocr-cache";
 
 /// Far above the largest unpacked language (a few MiB): a pack that unpacks past it is refused.
 const MAX_UNPACKED: u64 = 64 * 1024 * 1024;
+/// A pack is gzip of at most [`MAX_UNPACKED`] bytes; one past this is refused before it is hashed.
+const MAX_PACKED: u64 = MAX_UNPACKED;
+/// A marker holds two hex sha256 and a newline.
+const MAX_MARKER: u64 = 256;
 
 /// The entries this run hashed or wrote, with their marker: each is hashed once per run.
 static CHECKED: Mutex<Option<HashSet<(PathBuf, String)>>> = Mutex::new(None);
@@ -53,7 +57,10 @@ fn unpack_within(
 ) -> io::Result<()> {
     let target = cache.join(lang.file_name());
     let marker = cache.join(format!("{}.source-sha256", lang.code()));
-    if let Ok(seen) = std::fs::read_to_string(&marker)
+    let seen = read_file(&marker, MAX_MARKER)
+        .ok()
+        .and_then(|bytes| String::from_utf8(bytes).ok());
+    if let Some(seen) = seen
         && seen
             .split_once('\n')
             .is_some_and(|(pack, _)| pack == sha256)
@@ -63,14 +70,14 @@ fn unpack_within(
             return Ok(());
         }
         let unpacked_sha = entry.1.split_once('\n').map(|(_, unpacked)| unpacked);
-        if std::fs::read(&target)
+        if read_file(&target, max_unpacked)
             .is_ok_and(|bytes| Some(hex::encode(Sha256::digest(&bytes)).as_str()) == unpacked_sha)
         {
             mark_checked(entry);
             return Ok(());
         }
     }
-    let packed = std::fs::read(source)?;
+    let packed = read_file(source, MAX_PACKED)?;
     if hex::encode(Sha256::digest(&packed)) != sha256 {
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,
@@ -93,6 +100,28 @@ fn unpack_within(
     replace(cache, lang, &marker, seen.as_bytes())?;
     mark_checked((target, seen));
     Ok(())
+}
+
+/// The bytes of the regular file at `path`, refused past `max`. Anything else is refused before it
+/// is opened: a FIFO would block the read.
+fn read_file(path: &Path, max: u64) -> io::Result<Vec<u8>> {
+    if !std::fs::metadata(path)?.is_file() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            format!("{} is not a regular file", path.display()),
+        ));
+    }
+    let mut bytes = Vec::new();
+    std::fs::File::open(path)?
+        .take(max + 1)
+        .read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > max {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!("{} is past {max} bytes", path.display()),
+        ));
+    }
+    Ok(bytes)
 }
 
 /// Writes `bytes` to a `.part` file in `cache`, then moves it over `target`.
@@ -175,6 +204,88 @@ mod tests {
             std::fs::read_to_string(cache.join("deu.traineddata")).expect("unpacked"),
             "deu data"
         );
+    }
+
+    #[test]
+    fn a_pack_past_the_packed_cap_is_refused_before_it_is_hashed() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let cache = dir.path().join(CACHE_DIR);
+        let (source, sha) = pack(dir.path(), "deu data");
+        std::fs::File::options()
+            .write(true)
+            .open(&source)
+            .and_then(|file| file.set_len(MAX_PACKED + 1))
+            .expect("grow the pack");
+
+        let error = unpack(&cache, OcrLanguage::Deu, &source, &sha).expect_err("refused");
+
+        assert_eq!(error.kind(), io::ErrorKind::InvalidData);
+        assert!(error.to_string().contains("past"), "{error}");
+        assert!(names(&cache).is_empty(), "cache holds {:?}", names(&cache));
+    }
+
+    /// Runs `unpack` on its own thread: a read that blocks on a FIFO fails the test instead of
+    /// hanging it, once the FIFO is opened for writing so the read returns.
+    #[cfg(unix)]
+    fn unpack_unblocked(cache: &Path, source: &Path, sha: &str, fifo: &Path) -> io::Result<()> {
+        use std::os::unix::fs::OpenOptionsExt;
+        let (done, unpacked) = std::sync::mpsc::channel();
+        let (cache, source, sha) = (cache.to_owned(), source.to_owned(), sha.to_owned());
+        std::thread::spawn(move || {
+            let _ = done.send(unpack(&cache, OcrLanguage::Deu, &source, &sha));
+        });
+        // timing-bound: a read that blocks on the FIFO never returns.
+        unpacked
+            .recv_timeout(std::time::Duration::from_secs(30))
+            .unwrap_or_else(|_| {
+                let _ = std::fs::OpenOptions::new()
+                    .write(true)
+                    .custom_flags(libc::O_NONBLOCK)
+                    .open(fifo);
+                panic!("unpack blocked on the FIFO {}", fifo.display())
+            })
+    }
+
+    #[cfg(unix)]
+    fn mkfifo(path: &Path) {
+        use std::os::unix::ffi::OsStrExt;
+        let name = std::ffi::CString::new(path.as_os_str().as_bytes()).expect("path");
+        // SAFETY: a NUL-terminated path that lives across the call.
+        assert_eq!(unsafe { libc::mkfifo(name.as_ptr(), 0o600) }, 0, "mkfifo");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_fifo_under_the_unpacked_name_is_unpacked_over_without_blocking() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let cache = dir.path().join(CACHE_DIR);
+        let (source, sha) = pack(dir.path(), "deu data");
+        unpack(&cache, OcrLanguage::Deu, &source, &sha).expect("unpack");
+        let target = cache.join("deu.traineddata");
+        std::fs::remove_file(&target).expect("remove");
+        mkfifo(&target);
+
+        unpack_unblocked(&cache, &source, &sha, &target).expect("unpack");
+
+        assert_eq!(
+            std::fs::read_to_string(&target).expect("unpacked"),
+            "deu data"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_fifo_pack_is_refused_without_blocking() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let cache = dir.path().join(CACHE_DIR);
+        let source = dir.path().join("deu.traineddata.gz");
+        mkfifo(&source);
+        let sha = hex::encode(Sha256::digest(b""));
+
+        let error = unpack_unblocked(&cache, &source, &sha, &source).expect_err("refused");
+
+        assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
+        assert!(names(&cache).is_empty(), "cache holds {:?}", names(&cache));
     }
 
     #[test]

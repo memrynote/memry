@@ -242,5 +242,27 @@ export const getCompletedTasksInDueWindow = (
 
 export const getCompletedTasks = (tasks: Task[]): Task[] => getCompletedTasksAt(tasks)
 
+/**
+ * The "All" tab's Done section: every completed top-level task, plus the
+ * unarchived subtasks under them at any depth. The section draws top-level
+ * rows only; the subtasks are there so a done parent's row resolves its branch
+ * (`getSubtasks`) instead of reading as a parent of "0 subtasks" with no
+ * progress. Electron's Done section drops them (`pages/tasks.tsx` doneTasks).
+ */
+export const getCompletedTasksWithBranches = (tasks: Task[]): Task[] => {
+  const byId = new Map(tasks.map((task) => [task.id, task]))
+  const done = getCompletedTasks(tasks)
+  const seen = new Set(done.map((task) => task.id))
+  for (let index = 0; index < done.length; index++) {
+    for (const id of done[index].subtaskIds) {
+      const subtask = byId.get(id)
+      if (!subtask || subtask.archivedAt || seen.has(id)) continue
+      seen.add(id)
+      done.push(subtask)
+    }
+  }
+  return done
+}
+
 export const getCompletedTodayTasks = (tasks: Task[], now = new Date()): Task[] =>
   getCompletedTodayTasksAt(tasks, now)

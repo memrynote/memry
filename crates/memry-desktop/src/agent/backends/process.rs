@@ -10,6 +10,7 @@ use std::ffi::OsString;
 use std::io;
 use std::path::PathBuf;
 use std::process::Stdio;
+use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
 use tokio::io::{
@@ -26,6 +27,11 @@ pub const KILL_ESCALATION: Duration = Duration::from_millis(900);
 
 /// `STDERR_TAIL_LIMIT` (`turn.ts:49`): the end of stderr a failed run reports.
 pub const STDERR_TAIL_LIMIT: usize = 8 * 1024;
+
+/// One [`spawn_tree`] at a time. On macOS, std creates a spawn's pipes with `pipe` and marks
+/// them close-on-exec only afterwards, so a CLI spawned by another thread in between inherits
+/// this CLI's stdin. This CLI then gets no end of its prompt until the other CLI exits.
+static SPAWNING: Mutex<()> = Mutex::new(());
 
 /// Turns one stdout line into events (`createStreamParser` and its twins).
 pub trait LineParser: Send + 'static {
@@ -104,7 +110,10 @@ pub(super) fn spawn_tree(command: &mut Command) -> io::Result<(Child, Tree)> {
     command.process_group(0);
     #[cfg(windows)]
     command.creation_flags(windows_tree::CREATE_NO_WINDOW | windows_tree::CREATE_SUSPENDED);
-    let mut child = command.spawn()?;
+    let mut child = {
+        let _one = SPAWNING.lock().unwrap_or_else(PoisonError::into_inner);
+        command.spawn()?
+    };
     match Tree::new(&child) {
         Ok(tree) => Ok((child, tree)),
         Err(error) => {

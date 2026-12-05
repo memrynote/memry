@@ -57,6 +57,10 @@ pub enum SyncEvent {
         /// `FileTooLarge` when the server refused the file as over the plan, so the renderer
         /// says `sync.fileTooLarge`; `None` gets the generic message.
         category: Option<SyncErrorCategory>,
+        /// The `errors:*` key of why the file will never upload, for a media file that holds
+        /// text (#5415): Electron's `reason` (`sync-activity.ts:56-66`), which the shell
+        /// localizes and the renderer shows under the generic message.
+        reason: Option<String>,
     },
     /// The first sync of this vault on this device moved on (`full-sync-runner.ts:447,536`).
     InitialSyncProgress(InitialSyncProgress),

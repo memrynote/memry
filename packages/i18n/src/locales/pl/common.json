@@ -1179,7 +1179,8 @@
       "tabs": {
         "focusPane": "Przejdź do innego okienka",
         "moveTabToPane": "Przenieś kartę do okienka",
-        "maximizePane": "Maksymalizuj bieżące okienko"
+        "maximizePane": "Maksymalizuj bieżące okienko",
+        "resetPaneSizes": "Przywróć rozmiary paneli"
       },
       "inbox": {
         "nextItem": "Następny element",

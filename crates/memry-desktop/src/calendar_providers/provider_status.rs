@@ -8,6 +8,7 @@ use memry_core::api::calendar_records::CalendarSourceRecord;
 use serde::Serialize;
 use serde_json::Value;
 
+use super::capabilities::Capabilities;
 use crate::calendar::views::{CalendarSourceKind, CalendarSourceSyncStatus, CalendarSourceView};
 
 /// `CalendarProviderAccountConnectionStatus` (`disconnected` is never built, as in Electron).
@@ -19,13 +20,17 @@ pub enum AccountConnection {
     Error,
 }
 
-/// Why a `reconnect_required` account needs attention on this device. `rejected` comes with the
-/// sync pass's auth-failure marker (29e2).
+/// Why a `reconnect_required` account needs attention on this device: no credential here, or the
+/// server refused it (the sync pass's auth-failure mark).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "snake_case")]
 pub enum ReconnectReason {
     Missing,
+    Rejected,
 }
+
+/// A provider's `accountReconnectReason` for one account: `None` while this device can use it.
+pub type Reconnect<'a> = dyn Fn(&str) -> Option<ReconnectReason> + 'a;
 
 /// `CalendarProviderAccountStatus`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
@@ -65,11 +70,14 @@ pub struct CalendarCounts {
     pub memry_managed: u32,
 }
 
-/// `CalendarProviderStatus`, without `capabilities` (only `get-provider-status` attaches them).
+/// `CalendarProviderStatus`. Only `get-provider-status` attaches `capabilities`, on request.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ProviderStatus {
     pub provider: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub capabilities: Option<Capabilities>,
     pub connected: bool,
     pub has_local_auth: bool,
     pub account: Option<StatusAccount>,
@@ -116,12 +124,13 @@ fn count(n: usize) -> u32 {
     u32::try_from(n).unwrap_or(u32::MAX)
 }
 
-/// `buildProviderStatus`. `local_auth` is the provider's `hasAccountLocalAuth`; `None` is a
-/// provider this build does not run, whose accounts all read `reconnect_required`.
+/// `buildProviderStatus`. `reconnect` is the provider's `hasAccountLocalAuth` and
+/// `accountReconnectReason` in one: `None` while this device can use the account. A `None`
+/// closure is a provider this build does not run, whose accounts all read `reconnect_required`.
 pub fn build(
     provider: &str,
     sources: &[CalendarSourceRecord],
-    local_auth: Option<&dyn Fn(&str) -> bool>,
+    reconnect: Option<&Reconnect<'_>>,
 ) -> ProviderStatus {
     let own = || sources.iter().filter(|s| s.provider == provider);
     let accounts = own().filter(|s| s.kind == "account").collect::<Vec<_>>();
@@ -132,7 +141,8 @@ pub fn build(
         let Some(account_id) = source.account_id.clone() else {
             continue;
         };
-        let local = local_auth.is_some_and(|auth| auth(&account_id));
+        let reconnect_reason = reconnect.and_then(|reason| reason(&account_id));
+        let local = reconnect.is_some() && reconnect_reason.is_none();
         has_local_auth |= local;
         let metadata = source
             .metadata_json
@@ -156,8 +166,7 @@ pub fn build(
                 .last_error
                 .clone()
                 .or_else(|| text(&metadata, "lastError")),
-            // `accountReconnectReason` without the auth-failure marker: no password here.
-            reconnect_reason: (!local && local_auth.is_some()).then_some(ReconnectReason::Missing),
+            reconnect_reason,
             preset: basic.as_ref().map(|_| text(&metadata, "preset")),
             server_url: basic.as_ref().map(|(url, _)| url.clone()),
             username: basic.map(|(_, user)| user),
@@ -173,6 +182,7 @@ pub fn build(
         .map(str::to_owned);
     ProviderStatus {
         provider: provider.to_owned(),
+        capabilities: None,
         connected: !accounts.is_empty(),
         has_local_auth,
         account: accounts.first().map(|s| StatusAccount {

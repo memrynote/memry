@@ -2625,7 +2625,8 @@
         "group": "Oprávnění",
         "hint": "Platí pro všechny chaty s agentem",
         "access": "Přístup",
-        "changes": "Změny"
+        "changes": "Změny",
+        "saveFailed": "Změna nebyla uložena. Zobrazené nastavení je to, které platí."
       },
       "runtimes": {
         "group": "Běhová prostředí agentů",

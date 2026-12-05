@@ -1179,7 +1179,8 @@
       "tabs": {
         "focusPane": "Enfocar otro panel",
         "moveTabToPane": "Mover la pestaña a otro panel",
-        "maximizePane": "Maximizar el panel actual"
+        "maximizePane": "Maximizar el panel actual",
+        "resetPaneSizes": "Restablecer el tamaño de los paneles"
       },
       "inbox": {
         "nextItem": "Elemento siguiente",

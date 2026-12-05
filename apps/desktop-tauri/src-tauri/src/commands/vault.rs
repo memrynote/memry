@@ -111,10 +111,23 @@ pub async fn vault_get_default_parent(app: AppHandle<Wry>) -> Result<String, Com
     .await
 }
 
+/// Electron's `app.getPath('documents')`: Chromium answers `<home>/Documents` on Linux when
+/// `user-dirs.dirs` names no documents folder, where Tauri's `document_dir` fails.
 pub(crate) fn documents_dir(app: &AppHandle<Wry>) -> Result<PathBuf, CommandError> {
-    app.path()
-        .document_dir()
-        .map_err(|error| CommandError::new(ErrorKind::Internal, "documents_dir", error.to_string()))
+    let paths = app.path();
+    documents_or_home(paths.document_dir().ok(), paths.home_dir().ok()).ok_or_else(|| {
+        let error = CommandError::new(
+            ErrorKind::Internal,
+            "documents_dir",
+            "neither a documents nor a home folder is known",
+        );
+        log_failure("documents_dir", &error);
+        error
+    })
+}
+
+fn documents_or_home(documents: Option<PathBuf>, home: Option<PathBuf>) -> Option<PathBuf> {
+    documents.or_else(|| home.map(|home| home.join("Documents")))
 }
 
 /// `defaultVaultParentDir`: next to the current vault when one is registered, else
@@ -453,5 +466,26 @@ fn settings_failed<R: Runtime>(app: &AppHandle<R>, error: SettingsError) -> Comm
         SettingsError::Config(error) => {
             CommandError::new(ErrorKind::Storage, "vault_config_failed", error.to_string())
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// No XDG documents folder (a bare `$HOME`, as on the CI runners): `<home>/Documents`.
+    #[test]
+    fn documents_fall_back_to_home_documents() {
+        let docs = PathBuf::from("/x/Docs");
+        let home = PathBuf::from("/home/u");
+        assert_eq!(
+            documents_or_home(Some(docs.clone()), Some(home.clone())),
+            Some(docs)
+        );
+        assert_eq!(
+            documents_or_home(None, Some(home)),
+            Some(PathBuf::from("/home/u/Documents"))
+        );
+        assert_eq!(documents_or_home(None, None), None);
     }
 }

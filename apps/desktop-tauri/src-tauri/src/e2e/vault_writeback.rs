@@ -130,7 +130,7 @@ pub async fn e2e_note_edit(
     tauri::async_runtime::spawn_blocking(move || {
         e2e_vault::edit_first_block(&vault, store, &note_id, &text)
             .map_err(|error| failed("e2e_note_edit", error))?;
-        tier.schedule(&note_id);
+        tier.schedule_edit(&note_id);
         Ok(())
     })
     .await

@@ -324,7 +324,9 @@
     "definitionsFileUnreadable": "Không thể lưu thay đổi thuộc tính vì không đọc được .memry/properties.md. Hãy sửa hoặc xóa tệp đó, rồi thử lại.",
     "definitionsFileWriteFailed": "Không thể lưu thay đổi thuộc tính vì không ghi được vào .memry/properties.md.",
     "noteChanged": "Ghi chú này đã thay đổi trong khi đang lưu thuộc tính. Hãy thử lại.",
-    "noteNotPulled": "Văn bản của ghi chú này chưa đồng bộ xong, nên chưa thể thay đổi thuộc tính."
+    "noteNotPulled": "Văn bản của ghi chú này chưa đồng bộ xong, nên chưa thể thay đổi thuộc tính.",
+    "optionExists": "“{value}” đã là một tùy chọn của thuộc tính này. Hãy chọn tên khác.",
+    "optionRenameUnfinished": "Việc đổi tên “{from}” thành “{to}” trong {property} không thay đổi {count, plural, other {# ghi chú}}. Các ghi chú đó vẫn chứa “{from}”: hãy đặt lại thủ công."
   },
   "reminder": {
     "notFound": "Không tìm thấy lời nhắc",

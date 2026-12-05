@@ -475,6 +475,18 @@ impl NotesWriter {
         })
     }
 
+    /// [`Self::file_properties_taken`] of a note or day with a baseline only
+    /// ([`properties::retaken`]): `None` when it has none, and nothing is written.
+    pub fn file_properties_retaken(
+        &self,
+        id: &str,
+        after: Object,
+    ) -> Result<Option<bool>, StorageError> {
+        let device_id = self.device_id.clone();
+        self.db
+            .call_blocking(move |conn| properties::retaken(conn, id, after, &device_id, now_ms()))
+    }
+
     /// An in-app edit wrote these aliases into the note's or journal day's file: the record
     /// takes them ([`notes::take_file_aliases`]). `false` when no live note or day has that id.
     pub fn file_aliases(&self, id: &str, aliases: &[String]) -> Result<bool, StorageError> {

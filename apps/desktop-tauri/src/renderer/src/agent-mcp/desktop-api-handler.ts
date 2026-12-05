@@ -6,15 +6,30 @@ import {
   type AgentMcpDesktopApiResponse
 } from '@memry/contracts/agent-mcp-channels'
 
+import type { ListCalendarEventsInput } from '@memry/rpc/calendar'
+
 import { createLogger } from '@/lib/logger'
 import { extractErrorMessage, getVaultLockRefusal } from '@/lib/ipc-error'
+import { calendarService } from '@/services/calendar-service'
 
 const log = createLogger('AgentMcpDesktopApi')
 const isoDateOnlyPattern = /^\d{4}-\d{2}-\d{2}$/
 
 type JsonRecord = Record<string, unknown>
 
+/** Operations a Rust command serves; every other one still resolves on `window.api`. */
+const portedOperations = new Map<string, (...args: unknown[]) => unknown>([
+  [
+    'calendar.listEvents',
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the command checks the input, as Electron's handler schema did
+    (input) => calendarService.listEvents(input as ListCalendarEventsInput)
+  ]
+])
+
 function resolveDesktopApiOperation(operation: string): (...args: unknown[]) => unknown {
+  const ported = portedOperations.get(operation)
+  if (ported) return ported
+
   let target: unknown = window.api
   for (const segment of operation.split('.')) {
     if (!target || typeof target !== 'object') {

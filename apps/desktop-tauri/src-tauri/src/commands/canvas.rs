@@ -88,7 +88,7 @@ pub struct CanvasUpdateResponse {
     #[serde(flatten)]
     pub summary: CanvasSummaryView,
     pub too_large: bool,
-    /// The document's sha256 after the save: the saver's next `expectedSha256`.
+    /// The sha256 of the document's scene after the save: the saver's next `expectedSha256`.
     pub sha256: Option<String>,
 }
 

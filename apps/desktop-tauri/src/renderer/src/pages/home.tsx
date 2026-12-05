@@ -101,6 +101,7 @@ export default function HomePage(): React.JSX.Element {
     seeded.current = true
     void (async () => {
       const board = await createBoard(t('home.board.defaultName'))
+      if (!board) return
       // Accumulate so each seeded widget stacks below the previous one.
       const seed: ReturnType<typeof makeWidget>[] = []
       for (const type of DEFAULT_WIDGETS) seed.push(makeWidget(type, seed))

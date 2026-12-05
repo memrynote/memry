@@ -47,6 +47,16 @@ impl Session {
         if server_vault_id.is_empty() {
             return Err(SessionError::Invalid("the account vault has no id".into()));
         }
+        // `<userData>/Sandbox` is regenerated with each app version and never syncs: an account
+        // vault there would be listed and bound, then replaced. A download moves on to the next
+        // name, as for any taken one.
+        if self.inner.registry.is_sandbox(folder) {
+            return Err(if new_folder {
+                SessionError::FolderExists(folder.display().to_string())
+            } else {
+                SessionError::Invalid("the sandbox folder cannot hold an account vault".into())
+            });
+        }
         let _queue = lock(&self.inner.lifecycle);
         if !new_folder && let Some(open) = self.current().filter(|open| open.path == folder) {
             open.vault.bind_server_vault(server_vault_id)?;
@@ -334,6 +344,31 @@ mod tests {
 
         assert!(matches!(error, SessionError::FolderExists(_)), "{error:?}");
         assert!(!path.exists());
+    }
+
+    /// `<userData>/Sandbox` never holds an account vault: a download refuses it as taken and a
+    /// linked vault fails, and neither makes, binds or registers it.
+    #[test]
+    fn the_sandbox_folder_is_never_provisioned() {
+        let f = fixture();
+        let user_data = f.session.registry().config().path().parent().unwrap();
+        let sandbox = crate::sandbox::marker::sandbox_path(user_data);
+
+        let download = f
+            .session
+            .provision_new_dormant(&sandbox, "server-vault-uuid");
+        let linked = f.session.provision_dormant(&sandbox, "server-vault-uuid");
+
+        assert!(
+            matches!(download, Err(SessionError::FolderExists(_))),
+            "{download:?}"
+        );
+        assert!(
+            matches!(linked, Err(SessionError::Invalid(_))),
+            "{linked:?}"
+        );
+        assert!(!sandbox.exists());
+        assert!(f.session.registry().stored().is_empty());
     }
 
     #[test]

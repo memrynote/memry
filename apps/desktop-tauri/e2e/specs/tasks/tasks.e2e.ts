@@ -1,228 +1,230 @@
-// Task creation, completion, filtering and sorting, ported case for case from Electron's
-// `tasks.e2e.ts` (Step 21, #3538; T538-T540). Electron's fixed waits are gone: a step waits for the
-// state it needs, and the cases that assert nothing in Electron (`expect(true).toBe(true)`) assert
-// nothing here either. Its drag and drop cases are in `tasks-drag-drop.e2e.ts`, its subtask and
-// recurring cases in `tasks-subtasks-recurring.e2e.ts`: one file ran 7 to 9 minutes on one worker and
-// set the end of its Windows E2E shard.
-import { createTask, SELECTORS, SHORTCUTS } from '../../harness/app-helpers'
+// Task completion, filtering and sorting, ported case for case from Electron's `tasks.e2e.ts`
+// (Step 21, #3538; T540). Electron's cases clicked selectors the app does not render and asserted
+// `expect(true).toBe(true)`; each case here drives the control the app has and checks the stored
+// task as `tasks_list` returns it. A row's completion control is its status button (Electron's
+// `task-row.tsx` renders `InlineStatusPopover`, no checkbox), and the Tasks page narrows by title
+// through the advanced filter's Title rule (the page mounts no search box). The quick-add cases
+// (T539) are in `tasks-quick-add.e2e.ts`, the drag and drop cases in `tasks-drag-drop.e2e.ts`, the
+// subtask and recurring cases in `tasks-subtasks-recurring.e2e.ts`.
+import { createTask } from '../../harness/app-helpers'
+import type { Locator } from '../../harness/pw-compat/locator'
+import type { Page } from '../../harness/pw-compat/page'
 import { expect } from '../../harness/test'
-import { testOnTasksView as test } from './task-specs'
+import { invoke } from '../../harness/vault-commands'
+import { createTaskInDb, testOnTasksView as test, uniqueLabel } from './task-specs'
+
+interface StoredTask {
+  id: string
+  projectId: string
+  title: string
+  statusId: string | null
+  completedAt: string | null
+}
+
+interface Status {
+  id: string
+  name: string
+  isDefault: boolean
+  isDone: boolean
+}
+
+/** A row in the open list; `task-row.tsx` labels it `Task: <title>`. */
+const openRow = (page: Page, title: string): Locator =>
+  page.locator(`[role="button"][aria-label="Task: ${title}"]`)
+
+/** A row of a completed task, which the Done section lists. */
+const doneRow = (page: Page, title: string): Locator =>
+  page.locator(`[role="button"][aria-label="Task: ${title}, completed"]`)
+
+async function storedTask(page: Page, title: string): Promise<StoredTask> {
+  const { tasks } = await invoke<{ tasks: StoredTask[] }>(page, 'tasks_list', {
+    input: { includeCompleted: true, includeArchived: true }
+  })
+  const task = tasks.find((candidate) => candidate.title === title)
+  if (!task) throw new Error(`tasks_list has no task "${title}"`)
+  return task
+}
+
+const storedState = async (
+  page: Page,
+  title: string
+): Promise<{ statusId: string | null; completed: boolean }> => {
+  const task = await storedTask(page, title)
+  return { statusId: task.statusId, completed: task.completedAt !== null }
+}
+
+/** Adds a task through the quick-add bar, as Electron's case did, and reads its project's statuses. */
+async function addTask(
+  page: Page,
+  label: string
+): Promise<{ title: string; open: Status; done: Status }> {
+  const title = uniqueLabel(label)
+  await createTask(page, title)
+  await expect(openRow(page, title)).toBeVisible()
+  const { projectId } = await storedTask(page, title)
+  const statuses = await invoke<Status[]>(page, 'tasks_status_list', { projectId })
+  const open = statuses.find((status) => status.isDefault)
+  const done = statuses.find((status) => status.isDone)
+  if (!open || !done) throw new Error(`project statuses lack a default or done status`)
+  return { title, open, done }
+}
+
+/** Sets a row's status through its status button, the row's completion control. */
+async function setStatus(page: Page, row: Locator, status: Status): Promise<void> {
+  await row.getByRole('button', { name: /^Status: / }).click()
+  await page.getByRole('option', { name: status.name, exact: true }).click()
+}
+
+/** Opens the Done section, which starts collapsed (`DEFAULT_COLLAPSED_GROUPS`). */
+async function expandDoneSection(page: Page): Promise<void> {
+  await page.getByRole('button', { name: /^Done, \d+ tasks, collapsed$/ }).click()
+  await expect(page.getByRole('button', { name: /^Done, \d+ tasks$/ })).toBeVisible()
+}
+
+/** A task in the Inbox project with the given priority (0 none to 4 urgent) and due date. */
+async function seedTask(
+  page: Page,
+  title: string,
+  fields: { priority?: number; dueDate?: string }
+): Promise<void> {
+  const id = await createTaskInDb(page, title)
+  const result = await invoke<{ success: boolean; error?: string | null }>(page, 'tasks_update', {
+    input: { id, ...fields }
+  })
+  if (!result.success) throw new Error(`tasks_update failed: ${JSON.stringify(result)}`)
+}
+
+/** The local date `days` from today, as a task's `dueDate` stores it. */
+function dueIn(days: number): string {
+  const date = new Date()
+  date.setDate(date.getDate() + days)
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${date.getFullYear()}-${month}-${day}`
+}
 
 test.describe('Tasks Management', () => {
-  test.describe('Task Creation', () => {
-    test('T539: should create a task via quick-add input', async ({ page }) => {
-      const taskTitle = `Test Task ${Date.now()}`
-
-      // Find and use the add task button/input
-      const addButton = page.locator(SELECTORS.addTaskButton)
-      const hasAddButton = await addButton.isVisible().catch(() => false)
-
-      if (hasAddButton) {
-        await addButton.click()
-
-        const taskInput = page.locator(SELECTORS.taskInput)
-        await taskInput.waitFor({ state: 'visible', timeout: 5000 }).catch(() => {})
-
-        if (await taskInput.isVisible()) {
-          await taskInput.fill(taskTitle)
-          await page.keyboard.press(SHORTCUTS.enter)
-        }
-      }
-
-      expect(true).toBe(true)
-    })
-
-    test('T539: should parse quick-add date syntax (!tomorrow)', async ({ page }) => {
-      // Test quick-add with date shortcut
-      const addButton = page.locator(SELECTORS.addTaskButton)
-      const hasAddButton = await addButton.isVisible().catch(() => false)
-
-      if (hasAddButton) {
-        await addButton.click()
-
-        const taskInput = page.locator(SELECTORS.taskInput)
-        if (await taskInput.isVisible()) {
-          await taskInput.fill('Task due !tomorrow')
-
-          // Should show date parsing preview
-          const preview = page.locator('[data-testid="quick-add-preview"]')
-          await preview.waitFor({ state: 'visible', timeout: 2000 }).catch(() => {})
-
-          await page.keyboard.press(SHORTCUTS.enter)
-        }
-      }
-
-      expect(true).toBe(true)
-    })
-
-    test('T539: should parse quick-add priority syntax (!!high)', async ({ page }) => {
-      const addButton = page.locator(SELECTORS.addTaskButton)
-      const hasAddButton = await addButton.isVisible().catch(() => false)
-
-      if (hasAddButton) {
-        await addButton.click()
-
-        const taskInput = page.locator(SELECTORS.taskInput)
-        if (await taskInput.isVisible()) {
-          await taskInput.fill('High priority task !!high')
-          await page.keyboard.press(SHORTCUTS.enter)
-        }
-      }
-
-      expect(true).toBe(true)
-    })
-
-    test('T539: should parse quick-add project syntax (#project)', async ({ page }) => {
-      const addButton = page.locator(SELECTORS.addTaskButton)
-      const hasAddButton = await addButton.isVisible().catch(() => false)
-
-      if (hasAddButton) {
-        await addButton.click()
-
-        const taskInput = page.locator(SELECTORS.taskInput)
-        if (await taskInput.isVisible()) {
-          await taskInput.fill('Task in project #inbox')
-          await page.keyboard.press(SHORTCUTS.enter)
-        }
-      }
-
-      expect(true).toBe(true)
-    })
-
-    test('T539: should parse combined quick-add syntax', async ({ page }) => {
-      const addButton = page.locator(SELECTORS.addTaskButton)
-      const hasAddButton = await addButton.isVisible().catch(() => false)
-
-      if (hasAddButton) {
-        await addButton.click()
-
-        const taskInput = page.locator(SELECTORS.taskInput)
-        if (await taskInput.isVisible()) {
-          await taskInput.fill('Buy groceries !today !!high #inbox')
-          await page.keyboard.press(SHORTCUTS.enter)
-        }
-      }
-
-      expect(true).toBe(true)
-    })
-  })
-
   test.describe('Task Completion', () => {
     test('T540: should complete a task by clicking checkbox', async ({ page }) => {
-      await createTask(page, `Complete Test ${Date.now()}`)
+      const { title, done } = await addTask(page, 'Complete Test')
 
-      const taskItem = page.locator(SELECTORS.taskItem).first()
-      const hasTask = await taskItem.isVisible().catch(() => false)
+      await setStatus(page, openRow(page, title), done)
 
-      if (hasTask) {
-        const checkbox = taskItem.locator(SELECTORS.taskCheckbox)
-        await checkbox.click({ force: true })
-      }
-
-      expect(true).toBe(true)
+      await expect(openRow(page, title)).toHaveCount(0)
+      await expect
+        .poll(() => storedState(page, title))
+        .toEqual({
+          statusId: done.id,
+          completed: true
+        })
     })
 
     test('T540: should uncomplete a task', async ({ page }) => {
-      await createTask(page, `Uncomplete Test ${Date.now()}`)
+      const { title, open, done } = await addTask(page, 'Uncomplete Test')
+      await setStatus(page, openRow(page, title), done)
+      await expect(openRow(page, title)).toHaveCount(0)
+      await expandDoneSection(page)
 
-      const taskItem = page.locator(SELECTORS.taskItem).first()
-      const hasTask = await taskItem.isVisible().catch(() => false)
+      await setStatus(page, doneRow(page, title), open)
 
-      if (hasTask) {
-        const checkbox = taskItem.locator(SELECTORS.taskCheckbox)
-        const hasCheckbox = await checkbox
-          .first()
-          .isVisible()
-          .catch(() => false)
-        if (hasCheckbox) {
-          await checkbox.first().click({ force: true })
-          await checkbox
-            .first()
-            .click({ force: true, timeout: 5000 })
-            .catch(() => {})
-        }
-      }
-
-      expect(true).toBe(true)
+      await expect(openRow(page, title)).toBeVisible()
+      await expect(doneRow(page, title)).toHaveCount(0)
+      await expect
+        .poll(() => storedState(page, title))
+        .toEqual({
+          statusId: open.id,
+          completed: false
+        })
     })
 
     test('T540: should move completed task to completed section', async ({ page }) => {
-      await createTask(page, `Move to Completed ${Date.now()}`)
+      const { title, done } = await addTask(page, 'Move to Completed')
 
-      const taskItem = page.locator(SELECTORS.taskItem).first()
+      await setStatus(page, openRow(page, title), done)
+      await expandDoneSection(page)
 
-      if (await taskItem.isVisible()) {
-        const checkbox = taskItem.locator(SELECTORS.taskCheckbox)
-        await checkbox.click({ force: true })
-
-        // Navigate to completed view
-        const completedTab = page.locator('[data-testid="completed-tab"]')
-        if (await completedTab.isVisible()) {
-          await completedTab.click()
-        }
-      }
-
-      expect(true).toBe(true)
+      await expect(doneRow(page, title)).toBeVisible()
+      await expect(openRow(page, title)).toHaveCount(0)
     })
 
     test('T540: should show completion animation', async ({ page }) => {
-      await createTask(page, `Animation Test ${Date.now()}`)
+      const { title, done } = await addTask(page, 'Animation Test')
 
-      const taskItem = page.locator(SELECTORS.taskItem).first()
+      await setStatus(page, openRow(page, title), done)
 
-      if (await taskItem.isVisible()) {
-        const checkbox = taskItem.locator(SELECTORS.taskCheckbox)
-        await checkbox.click({ force: true })
-      }
-
-      expect(true).toBe(true)
+      // The row settles out of the open list into the collapsed Done section; no timing assert.
+      await expect(openRow(page, title)).toHaveCount(0)
+      await expect(page.getByRole('button', { name: /^Done, \d+ tasks, collapsed$/ })).toBeVisible()
     })
   })
 
   test.describe('Task Filtering and Sorting', () => {
     test('should filter tasks by priority', async ({ page }) => {
-      // Create tasks with different priorities
-      await createTask(page, 'High priority !!high')
-      await createTask(page, 'Medium priority !!medium')
-      await createTask(page, 'Low priority !!low')
+      const label = uniqueLabel('Priority')
+      const high = `${label} high`
+      const medium = `${label} medium`
+      const low = `${label} low`
+      await seedTask(page, high, { priority: 3 })
+      await seedTask(page, medium, { priority: 2 })
+      await seedTask(page, low, { priority: 1 })
+      for (const title of [high, medium, low]) await expect(openRow(page, title)).toBeVisible()
 
-      // Apply priority filter
-      const filterButton = page.locator('[data-testid="filter-button"]')
-      if (await filterButton.isVisible()) {
-        await filterButton.click()
+      await page.getByRole('button', { name: 'Filter', exact: true }).click()
+      await page.getByRole('button', { name: 'Priority', exact: true }).click()
+      await page.getByRole('button', { name: /^High\s*\d+$/ }).click()
+      await page.keyboard.press('Escape')
 
-        const priorityFilter = page.locator('[data-testid="filter-priority"]')
-        if (await priorityFilter.isVisible()) {
-          await priorityFilter.click()
-        }
-      }
-
-      expect(true).toBe(true)
+      await expect(openRow(page, high)).toBeVisible()
+      await expect(openRow(page, medium)).toHaveCount(0)
+      await expect(openRow(page, low)).toHaveCount(0)
     })
 
     test('should sort tasks by due date', async ({ page }) => {
-      const sortButton = page.locator('[data-testid="sort-button"]')
-      if (await sortButton.isVisible()) {
-        await sortButton.click()
+      const label = uniqueLabel('Sort')
+      // Title order (A, B, C) differs from due order (B, C, A).
+      const [a, b, c] = [`${label} A`, `${label} B`, `${label} C`]
+      await seedTask(page, a, { dueDate: dueIn(10) })
+      await seedTask(page, b, { dueDate: dueIn(1) })
+      await seedTask(page, c, { dueDate: dueIn(5) })
+      for (const title of [a, b, c]) await expect(openRow(page, title)).toBeVisible()
 
-        const dueDateSort = page.locator('[data-testid="sort-due-date"]')
-        if (await dueDateSort.isVisible()) {
-          await dueDateSort.click()
-        }
-      }
+      const ourRowsInOrder = async (): Promise<string[]> =>
+        (
+          await page
+            .locator('[role="button"][aria-label^="Task: "]')
+            .evaluateAll((nodes: Element[]) =>
+              nodes.map((node) => (node.getAttribute('aria-label') ?? '').slice('Task: '.length))
+            )
+        ).filter((title) => title.startsWith(label))
 
-      expect(true).toBe(true)
+      await page.getByRole('button', { name: 'Group by options' }).click()
+      await page.getByRole('option', { name: 'Title', exact: true }).click()
+      await expect.poll(ourRowsInOrder).toEqual([a, b, c])
+
+      await page.getByRole('option', { name: 'Due date', exact: true }).click()
+      await page.keyboard.press('Escape')
+      await expect.poll(ourRowsInOrder).toEqual([b, c, a])
     })
 
     test('should search tasks by title', async ({ page }) => {
-      await createTask(page, 'Searchable Task XYZ')
+      const label = uniqueLabel('Search')
+      const token = `xyz${Date.now()}`
+      const match = `${label} ${token}`
+      const other = `${label} other`
+      await seedTask(page, match, {})
+      await seedTask(page, other, {})
+      for (const title of [match, other]) await expect(openRow(page, title)).toBeVisible()
 
-      const searchInput = page.locator('[data-testid="task-search"]')
-      if (await searchInput.isVisible()) {
-        await searchInput.fill('XYZ')
-      }
+      await page.getByRole('button', { name: 'Filter', exact: true }).click()
+      await page.getByTestId('open-advanced-filter').click()
+      await page.getByRole('button', { name: 'Add rule', exact: true }).click()
+      await page.getByTestId('rule-row').locator('button').first().click()
+      await page.getByRole('option', { name: 'Title', exact: true }).click()
+      await page.getByPlaceholder('Text in the title').fill(token)
 
-      expect(true).toBe(true)
+      await expect(openRow(page, match)).toBeVisible()
+      await expect(openRow(page, other)).toHaveCount(0)
+      await expect(page.getByTestId('rule-match-count')).toHaveText('1 task matches')
     })
   })
 })

@@ -297,6 +297,19 @@ fn a_note_id_that_is_not_one_folder_name_everywhere_writes_nothing() {
 }
 
 #[test]
+fn discarding_an_unwritten_notes_attachments_removes_them_and_their_folder() {
+    let dir = vault();
+    let saved = vec![
+        save(dir.path(), "n1", None, "a.png", b"a").unwrap(),
+        save(dir.path(), "n1", None, "b.pdf", b"b").unwrap(),
+    ];
+    let kept = save(dir.path(), "n2", None, "c.png", b"c").unwrap();
+    attachments::discard_unwritten(dir.path(), "n1", &saved).unwrap();
+    assert!(!dir.path().join("attachments/n1").exists());
+    assert!(kept.disk_path.is_file());
+}
+
+#[test]
 fn a_file_over_the_single_body_limit_is_refused_on_its_size() {
     assert_eq!(MAX_UPLOAD_BODY, 16 * 1024 * 1024);
     assert!(check_upload_size(MAX_UPLOAD_BODY, MAX_UPLOAD_BODY).is_ok());

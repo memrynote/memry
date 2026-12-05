@@ -14,6 +14,10 @@
 //   read after it holds whatever opening and closing the note did. Bytes and mtime unchanged is
 //   the zero-write proof; `performedCount` alone is not, since it also counts a pass that found
 //   the file already holding the body.
+// - Electron's inline-tag test asserts `performedCount === 0` after its one open (`:271`). Here
+//   the tag is in the index before the open, so the open always promotes it to a chip and a pass
+//   is due: the test asserts that pass left bytes and mtime alone, then opens the note again,
+//   cold, and asserts the only schedule is the spec's own pass (`scheduledCount === before + 1`).
 import * as fs from 'node:fs'
 
 import { getNote, NOTE_EDITOR, vaultOpen } from '../../harness/notes'
@@ -171,6 +175,7 @@ test.describe('Note open byte stability', () => {
     // #when it is opened, the tag shows as a chip, and the pass that change schedules has run
     const chip = page.locator(`${NOTE_EDITOR} .inline-hash-tag[data-hash-tag="hashtag"]`)
     await openInEditor(page, title)
+    await expect.poll(() => getCrdtDocBodyById(app, baseline.id)).not.toBeNull()
     await expect(chip).toBeVisible()
     await passOverDocument(app, baseline.id)
 
@@ -183,7 +188,7 @@ test.describe('Note open byte stability', () => {
     await page.reload()
     await vaultOpen(page)
     await openInEditor(page, title)
-    await waitForSeededDoc(app, baseline.id)
+    await expect.poll(() => getCrdtDocBodyById(app, baseline.id)).not.toBeNull()
     await expect(chip).toBeVisible()
     await passOverDocument(app, baseline.id)
 

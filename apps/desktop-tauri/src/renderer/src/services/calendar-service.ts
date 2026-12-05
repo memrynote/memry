@@ -24,12 +24,14 @@ import type {
   ListCalendarSourcesInput,
   ListGoogleCalendarsInput,
   ListGoogleCalendarsResponse,
+  ListProviderCalendarsInput,
   PromoteExternalEventInput,
   PromoteExternalEventResponse,
   RetryCalendarSourceSyncInput,
   RetryCalendarSourceSyncResponse,
   SetDefaultGoogleCalendarInput,
   SetDefaultGoogleCalendarResponse,
+  SetDefaultProviderCalendarInput,
   SubscribeIcsCalendarInput,
   UpdateCalendarSourceSelectionInput,
   UpdateCalendarEventInput
@@ -42,7 +44,10 @@ import {
   type GetExternalEventResponse,
   type CalendarEventSearchResponse,
   type GetExternalEventInput,
-  type ListLinkedNotesInput
+  type ListCalendarProvidersResponse,
+  type ListLinkedNotesInput,
+  type ListProviderCalendarsResponse,
+  type SetDefaultProviderCalendarResponse
 } from '@memry/contracts/calendar-api'
 import { commands, events, type IcsMutationView } from '../../../generated/bindings'
 import { extractErrorMessage } from '../lib/ipc-error'
@@ -150,6 +155,9 @@ const ported = {
       (error) => ({ success: false, event: null, error })
     ),
 
+  listEvents: async (options?: ListCalendarEventsInput): Promise<CalendarEventListResponse> =>
+    (await commands.calendarListEvents(options ?? {})) as CalendarEventListResponse,
+
   getEvent: async (id: string): Promise<CalendarEventRecord | null> =>
     (await commands.calendarGetEvent(id)) as CalendarEventRecord | null,
 
@@ -188,6 +196,28 @@ const ported = {
       async () =>
         (await commands.calendarUpdateSourceSelection(input)) as CalendarSourceMutationResponse,
       (error) => ({ success: false, source: null, error })
+    ),
+
+  listProviders: async (): Promise<ListCalendarProvidersResponse> =>
+    (await commands.calendarListProviders()) as ListCalendarProvidersResponse,
+
+  getProviderStatus: async (input: CalendarProviderRequest): Promise<CalendarProviderStatus> =>
+    (await commands.calendarGetProviderStatus(input)) as CalendarProviderStatus,
+
+  /** Electron's `withDb` answered a failure in place of the list; here it rejects. */
+  listProviderCalendars: (
+    input: ListProviderCalendarsInput
+  ): Promise<ListProviderCalendarsResponse> => commands.calendarListProviderCalendars(input),
+
+  setDefaultProviderCalendar: (
+    input: SetDefaultProviderCalendarInput
+  ): Promise<SetDefaultProviderCalendarResponse> =>
+    answered(
+      async () =>
+        (await commands.calendarSetDefaultProviderCalendar(
+          input
+        )) as SetDefaultProviderCalendarResponse,
+      (error) => ({ success: false, error })
     ),
 
   /*

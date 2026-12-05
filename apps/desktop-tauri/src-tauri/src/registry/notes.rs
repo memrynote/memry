@@ -35,6 +35,7 @@ macro_rules! notes {
             crate::commands::notes::notes_get,
             crate::commands::notes::notes_get_all_positions::<Wry>,
             crate::commands::notes::notes_get_by_path,
+            crate::commands::tasks::notes_get_carried_tasks::<Wry>,
             crate::commands::notes::notes_get_file,
             crate::commands::notes::notes_get_list_item,
             crate::commands::notes::notes_get_links,
@@ -104,6 +105,7 @@ macro_rules! notes {
             crate::events::NoteTagsChangedEvent,
             crate::events::NoteUpdatedEvent,
             crate::events::PropertyDefinitionChangedEvent,
+            crate::events::PropertyOptionRenameUnfinishedEvent,
         ] $($chain)*)
     };
 }

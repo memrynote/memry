@@ -49,6 +49,7 @@
           "e2e_restart_sync_runtime",
           "e2e_revealed_paths",
           "e2e_save_held_edit",
+          "e2e_seed_calendar_projection",
           "e2e_send_session_end",
           "e2e_set_gate_inputs",
           "e2e_set_network_online",

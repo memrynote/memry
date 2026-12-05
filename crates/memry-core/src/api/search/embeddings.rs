@@ -57,6 +57,23 @@ impl Search {
         })
     }
 
+    /// The note's vectors were built from the input `read_hash` names and the note's title, at
+    /// the current input version ([`note_embeddings::current`]).
+    pub fn note_embedding_current(
+        &self,
+        note: &EmbeddableNote,
+        read_hash: Option<&str>,
+    ) -> Result<bool, StorageError> {
+        let (note_id, hash, title) = (
+            note.note_id.clone(),
+            read_hash.map(str::to_owned),
+            note.title.clone(),
+        );
+        self.index.read_blocking(move |index| {
+            note_embeddings::current(index, &note_id, hash.as_deref(), &title)
+        })
+    }
+
     pub fn delete_note_embedding(&self, note_id: &str) -> Result<(), StorageError> {
         let note_id = note_id.to_owned();
         self.index

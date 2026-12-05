@@ -5,11 +5,13 @@ macro_rules! agent {
         chain!(commands [
             crate::commands::agent::agent_edit_vault_trust_list::<Wry>,
             crate::commands::agent::agent_get_local_provider_settings::<Wry>,
+            crate::commands::agent::agent_get_preferences::<Wry>,
             crate::commands::agent::agent_get_tool_call::<Wry>,
             crate::commands::agent::agent_get_tool_grants::<Wry>,
             crate::commands::agent::agent_list_local_models::<Wry>,
             crate::commands::agent::agent_probe_local_provider::<Wry>,
             crate::commands::agent::agent_set_local_provider_settings::<Wry>,
+            crate::commands::agent::agent_set_preferences::<Wry>,
             crate::commands::agent::agent_test_local_provider::<Wry>,
             crate::commands::agent_chat::agent_approve_tool::<Wry>,
             crate::commands::agent_chat::agent_cancel_turn::<Wry>,

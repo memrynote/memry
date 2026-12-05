@@ -8,6 +8,7 @@
 //! | a deleted file is dropped without telling              | nothing (`attachment-outbox.ts:218-238`)  |
 //! | a file over the size cap tells its note and file       | `ATTACHMENT_UPLOAD_FAILED`                |
 //! | a file over the plan is told on its first failure      | `ATTACHMENT_UPLOAD_FAILED`, `file_too_large` |
+//! | a media file holding text is told and never reaches B   | `ATTACHMENT_UPLOAD_FAILED`, `reason` (#5415) |
 
 use std::sync::{Arc, Mutex};
 
@@ -17,8 +18,10 @@ use memry_desktop::sync::attachments::AttachmentSync;
 use memry_desktop::sync::error_category::SyncErrorCategory;
 use memry_desktop::sync::events::{OnSyncEvent, SyncEvent};
 
-use super::service::{create_note, recorded, start, sync_told, until, wanted};
-use super::{Device, MIB, REL, Server, content};
+use memry_core::domain::notes;
+
+use super::service::{create_note, on, recorded, start, sync_of, sync_told, until, wanted};
+use super::{Device, MIB, REL, Server, content, routes};
 
 pub(super) type Told = Arc<Mutex<Vec<SyncEvent>>>;
 
@@ -83,6 +86,7 @@ async fn a_failed_download_tells_its_note_and_where_it_was_going() {
             disk_path,
             error,
             category: None,
+            reason: None,
         } => Some((note_id.clone(), disk_path.clone(), error.clone())),
         _ => None,
     })
@@ -197,4 +201,70 @@ async fn a_file_over_the_plan_is_told_on_its_first_failure() {
         attempts.iter().map(|row| row.attempts).collect::<Vec<_>>(),
         [1]
     );
+}
+
+/// A media file that holds text (`attachments.ts:521-522`, #5415) is refused before a request
+/// and told once with its reason (`reportRefusedUpload`, `sync-activity.ts:56-66`); its row is
+/// dropped, not retried. The picture queued beside it uploads, and B lands only the picture.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_media_file_holding_text_is_told_with_its_reason_and_never_reaches_b() {
+    const TEXT: &str = "attachments/note-1/sunset.png";
+    const PICTURE: &str = "attachments/note-1/chart.png";
+    let server = Server::start();
+    let (a, b) = (Device::new(&server, 0), Device::new(&server, 1));
+    a.write(TEXT, b"![Sunset](attachments/sunset.png)\n");
+    let picture = [&b"\x89PNG\r\n\x1a\n"[..], &content(MIB, 7)].concat();
+    a.write(PICTURE, &picture);
+    create_note(&a, "note-1").await;
+    for rel in [TEXT, PICTURE] {
+        a.db.call(move |conn| upload_queue::enqueue(conn, "note-1", rel, 2))
+            .await
+            .unwrap();
+    }
+    let (told, on_event) = listener();
+    let sync_a = sync_told(&a, on_event);
+    start(&a, &sync_a).await;
+
+    let id = until(&a, "the picture is recorded and no row is left", |conn| {
+        let left = upload_queue::list_due(conn, i64::MAX).unwrap();
+        let ids = notes::read_attachment_references(conn, "note-1").unwrap();
+        (left.is_empty() && !ids.is_empty()).then_some(ids)
+    })
+    .await;
+    let [id] = id.as_slice() else {
+        panic!("only the picture is referenced: {id:?}");
+    };
+    let refused: Vec<_> = told
+        .lock()
+        .unwrap()
+        .iter()
+        .filter_map(|event| match event {
+            SyncEvent::AttachmentFailed {
+                disk_path, reason, ..
+            } => Some((disk_path.clone(), reason.clone())),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        refused,
+        [(
+            TEXT.to_owned(),
+            Some("errors:attachment.textInMediaFile".to_owned())
+        )]
+    );
+    let initiated = routes(&a.wire.sent())
+        .iter()
+        .filter(|route| route.ends_with("/sync/attachments/upload/initiate"))
+        .count();
+    assert_eq!(initiated, 1, "only the picture asked for an upload session");
+
+    create_note(&b, "note-1").await;
+    let sync_b = sync_of(&b, &on());
+    start(&b, &sync_b).await;
+    sync_b
+        .observer()
+        .attachment_download_needed(&wanted("note-1", id));
+    until(&b, "the picture lands", recorded("note-1", id.clone())).await;
+    assert!(std::fs::read(b.vault.join(PICTURE)).unwrap() == picture);
+    assert!(!b.vault.join(TEXT).exists(), "the text never reaches B");
 }

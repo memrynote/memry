@@ -287,6 +287,11 @@ fn help_lists_documentation_on_f1_shortcuts_and_the_community_links() {
         for id in ["help.joinDiscord", "help.followOnX", "help.redditCommunity"] {
             assert!(find(&menu, id).is_some(), "{id}");
         }
+        // The literal pins the invite Kaan named valid (4 Dec), the same one Electron's menu opens.
+        assert!(matches!(
+            find(&menu, "help.joinDiscord").unwrap(),
+            MenuNode::Action { action: Action::OpenUrl(url), .. } if url == "https://discord.gg/ZrBv4kZeqk"
+        ));
     }
 }
 

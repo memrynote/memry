@@ -87,11 +87,29 @@ test.describe('Folder View', () => {
     await expect.poll(() => columnIds().includes('status')).toBe(false)
   })
 
-  // The reorder half of T126. A WebDriver pointer drag (stepped, with pauses past the 5 px
-  // activation distance) does not start dnd-kit's PointerSensor in WKWebView, and the keyboard
-  // sensor is unreachable: the handle's onKeyDown stops Space and Enter after spreading dnd-kit's
-  // listeners (main the same). Owner: Step 30 (#3547), Low on #4278.
-  test.fixme('T126: should persist column reorder in .folder.md', async () => {})
+  // The reorder half of T126, from the keyboard: a WebDriver pointer drag (stepped, with pauses
+  // past the 5 px activation distance) does not start dnd-kit's PointerSensor in WKWebView.
+  // Enter picks the column up and drops it: dnd-kit's KeyboardSensor matches `event.code`, and
+  // WebKit's WebDriver sends the space key with an empty code, so Space never starts the drag.
+  test('T126: should persist column reorder in .folder.md', async ({ page, testVaultPath }) => {
+    await openFolderView(page, PROJECT_FOLDER)
+
+    await page
+      .getByRole('button', { name: 'Drag to reorder column: Modified', exact: true })
+      .press('Enter')
+    await page.keyboard.press('ArrowLeft')
+    // dnd-kit's live region names the column the dragged one is over.
+    await expect(
+      page.locator('[role="status"]').filter({ hasText: 'was moved over droppable area tags' })
+    ).toHaveCount(1)
+    await page.keyboard.press('Enter')
+
+    await expect
+      .poll(() =>
+        (folderViews(testVaultPath, PROJECT_FOLDER)[0]?.columns ?? []).map((column) => column.id)
+      )
+      .toEqual(['title', 'folder', 'modified', 'tags'])
+  })
 
   test('T127: should persist sorting configuration', async ({ page, testVaultPath }) => {
     await openFolderView(page, PROJECT_FOLDER)
@@ -144,10 +162,8 @@ test.describe('Folder View', () => {
   })
 
   // The no-config path of T129, with no `.folder.md` on disk. The first view made there replaces
-  // the implicit Default on disk, so its name editor renames index 1 of a one-view list and the
-  // name never sticks. Main does the same (shared renderer and SET_VIEW semantics). Owner: Step
-  // 30 (#3547), Low on #4278.
-  test.fixme('T129: should name the first view made on a folder without .folder.md', async ({
+  // the implicit Default on disk, so it lands at index 0 of a one-view list.
+  test('T129: should name the first view made on a folder without .folder.md', async ({
     page,
     testVaultPath
   }) => {

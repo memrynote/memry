@@ -1,9 +1,9 @@
 // A block portal inserted through the `((` picker (#4415): the block row comes from
 // `portals_search`, picking it stamps the source block's anchor (`portals_stamp_anchor`), the
 // source then shows the usage chip (`portals_get_usage`), and both survive a restart. The
-// picker's note rows come from `window.api.search`, which is not ported yet: that half answers
-// empty and the block half still lists the row. With the source open in a second pane while the
-// picker inserts, its usage chip appears there live, from `portals:usage-changed`.
+// picker's note rows come from `search_query` and may list the source note too, but block rows
+// list first, so Enter picks the block. With the source open in a second pane while the picker
+// inserts, its usage chip appears there live, from `portals:usage-changed`.
 import { expectSuggestionMenuOpen, noteBody, openNewNote, typeInEditor } from '../../harness/editor'
 import {
   NOTE_EDITOR,

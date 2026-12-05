@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { toast } from 'sonner'
 import type {
   CalendarProviderAccountStatus,
   CalendarProviderDescriptor,
@@ -495,7 +496,11 @@ function DefaultConnectForm({
       type="button"
       className={`${CALENDAR_BORDERED_BUTTON} w-fit`}
       onClick={() => {
-        void calendarService.connectProvider({ provider: provider.id }).then(onConnected)
+        void calendarService
+          .connectProvider({ provider: provider.id })
+          .then(onConnected, (err: unknown) => {
+            toast.error(extractErrorMessage(err, t('calendar.providers.connectFailed')))
+          })
       }}
     >
       {t('calendar.providers.connect')}

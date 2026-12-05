@@ -8,6 +8,7 @@
 use std::future::Future;
 use std::sync::Arc;
 use std::sync::mpsc;
+use std::time::Duration;
 
 use memry_core::api::auth::AuthState;
 use memry_core::seams::secure_store::SecureStore;
@@ -39,10 +40,17 @@ fn snapshot(s: &Signed) -> Snapshot {
     }
 }
 
+/// A hang guard: a regression that never reaches the wait fails here instead of hanging the run.
+const HANG: Duration = Duration::from_secs(60);
+
 async fn until(reached: impl Fn() -> bool) {
-    while !reached() {
-        tokio::task::yield_now().await;
-    }
+    tokio::time::timeout(HANG, async {
+        while !reached() {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("the awaited state was never reached");
 }
 
 /// Drops `sign_out` once `reached` holds; it is polled first, so `|| true` cancels it at its
@@ -110,20 +118,23 @@ async fn cancelled_while_sync_stops_keeps_the_account() {
     let (entered_tx, entered) = mpsc::channel();
     let (release, released) = mpsc::channel::<()>();
     let released = std::sync::Mutex::new(released);
+    let (attached_tx, attached) = mpsc::channel();
     let attaching = {
         let session = s.session.clone();
         std::thread::spawn(move || {
             session.attach_sync(Arc::new(move |_, _| {
                 entered_tx.send(()).unwrap();
-                released.lock().unwrap().recv().unwrap();
+                released.lock().unwrap().recv_timeout(HANG).unwrap();
                 None
             }));
+            attached_tx.send(()).unwrap();
         })
     };
-    entered.recv().unwrap();
+    entered.recv_timeout(HANG).expect("the attach never built");
 
     cancel_when(s.account.sign_out(&s.session), || true).await;
     release.send(()).unwrap();
+    attached.recv_timeout(HANG).expect("the attach never ended");
     attaching.join().unwrap();
 
     assert!(!s.script.called("/auth/logout"));

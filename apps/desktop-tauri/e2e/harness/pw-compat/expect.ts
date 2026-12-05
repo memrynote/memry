@@ -329,6 +329,9 @@ export class PollExpect {
   toBeGreaterThanOrEqual(expected: number): Promise<void> {
     return this.until((m) => m.toBeGreaterThanOrEqual(expected))
   }
+  toBeLessThanOrEqual(expected: number): Promise<void> {
+    return this.until((m) => m.toBeLessThanOrEqual(expected))
+  }
   toContain(expected: unknown): Promise<void> {
     return this.until((m) => m.toContain(expected))
   }

@@ -47,6 +47,8 @@ export const commands = {
 	agentEditVaultTrustList: (edit: AgentVaultTrustEdit) => __TAURI_INVOKE<AgentToolGrants>("agent_edit_vault_trust_list", { edit }),
 	/**  `agent:getLocalProviderSettings`. A locked keychain still opens the screen. */
 	agentGetLocalProviderSettings: () => __TAURI_INVOKE<AgentLocalProviderSettings>("agent_get_local_provider_settings"),
+	/**  `agent:getPreferences`. Needs no open vault: the preferences are app-wide, as in Electron. */
+	agentGetPreferences: () => __TAURI_INVOKE<AgentPreferences>("agent_get_preferences"),
 	/**
 	 *  `agent_get_tool_call`: the name and arguments of a card on screen, which the all-window
 	 *  `tool_call_pending_approval` event leaves out. A card that settled or belongs to another
@@ -70,6 +72,8 @@ export const commands = {
 	 *  the keychain before the config is written.
 	 */
 	agentSetLocalProviderSettings: (input: AgentLocalProviderSettingsUpdate) => __TAURI_INVOKE<AgentLocalProviderSettings>("agent_set_local_provider_settings", { input }),
+	/**  `agent:setPreferences`: writes the keys `input` names and returns the preferences as stored. */
+	agentSetPreferences: (input: AgentPreferencesUpdate) => __TAURI_INVOKE<AgentPreferences>("agent_set_preferences", { input }),
 	/**  `agent:testLocalProvider`: the server answers `GET /models` and lists the model. */
 	agentTestLocalProvider: () => __TAURI_INVOKE<AgentLocalProviderProbeResult>("agent_test_local_provider"),
 	/**
@@ -193,6 +197,20 @@ export const commands = {
 	calendarSubscribeIcs: (input: IcsSubscribeInput) => __TAURI_INVOKE<IcsMutationView>("calendar_subscribe_ics", { input }),
 	/**  `calendar:unsubscribe-ics`. */
 	calendarUnsubscribeIcs: (input: IcsSourceInput) => __TAURI_INVOKE<IcsMutationView>("calendar_unsubscribe_ics", { input }),
+	/**
+	 *  `calendar:get-provider-status` (`buildProviderStatus`), with the provider's capabilities when
+	 *  `includeCapabilities` asks and this OS offers it.
+	 */
+	calendarGetProviderStatus: (input: ProviderRequestInput) => __TAURI_INVOKE<ProviderStatus>("calendar_get_provider_status", { input }),
+	/**
+	 *  `calendar:list-provider-calendars`: CalDAV's writable calendars, Google's live list, and an
+	 *  empty list for any other provider.
+	 */
+	calendarListProviderCalendars: (input: ProviderCalendarsInput) => __TAURI_INVOKE<ProviderCalendars>("calendar_list_provider_calendars", { input }),
+	/**  `calendar:list-providers`: every provider this OS offers, in registration order. */
+	calendarListProviders: () => __TAURI_INVOKE<ProvidersView>("calendar_list_providers"),
+	/**  `calendar:set-default-provider-calendar` ([`provider_calendars::set_default`]). */
+	calendarSetDefaultProviderCalendar: (input: SetDefaultProviderInput) => __TAURI_INVOKE<SetDefaultView>("calendar_set_default_provider_calendar", { input }),
 	/**  `calendar:check-provider-writer-compat`. */
 	calendarCheckProviderWriterCompat: (input: WriterCompatInput) => __TAURI_INVOKE<WriterCompat>("calendar_check_provider_writer_compat", { input }),
 	/**  `calendar:connect-provider`. */
@@ -314,6 +332,8 @@ export const commands = {
 	 *  own name).
 	 */
 	folderViewSetView: (scope: ViewScope, view: { [key in string]: Value }, previousName: string | null) => __TAURI_INVOKE<null>("folder_view_set_view", { scope, view, previousName }),
+	/**  `folder-view:get-folder-suggestions`: up to three folders to move the note to, never its own. */
+	folderViewGetFolderSuggestions: (noteId: string) => __TAURI_INVOKE<FolderSuggestionsResponse>("folder_view_get_folder_suggestions", { noteId }),
 	homePagesCreate: (input: HomePageCreateInput) => __TAURI_INVOKE<HomePageView>("home_pages_create", { input }),
 	/**  `false` when there was no such board. */
 	homePagesDelete: (id: string) => __TAURI_INVOKE<boolean>("home_pages_delete", { id }),
@@ -367,10 +387,16 @@ export const commands = {
 	 *  `import_path_refused`, and nothing is read.
 	 */
 	importStart: (input: ImportStartInput) => __TAURI_INVOKE<ImportSummary>("import_start", { input }),
-	/**  `import:apple-notes:check-unlock`: refused as the folder scan is; the password is dropped. */
-	importAppleNotesCheckUnlock: (input: AppleNotesCheckUnlockInput) => __TAURI_INVOKE<Refused>("import_apple_notes_check_unlock", { input }),
-	/**  `import:apple-notes:folders`: refused, since this build cannot read an Apple Notes library. */
-	importAppleNotesFolders: (input: AppleNotesFoldersInput) => __TAURI_INVOKE<Refused>("import_apple_notes_folders", { input }),
+	/**
+	 *  `import:apple-notes:check-unlock`: how many locked notes the password opens
+	 *  (`checkNotesUnlock`). The password is used for this check and dropped.
+	 */
+	importAppleNotesCheckUnlock: (input: AppleNotesCheckUnlockInput) => __TAURI_INVOKE<AppleNotesUnlockCheck>("import_apple_notes_check_unlock", { input }),
+	/**
+	 *  `import:apple-notes:folders`: the account, folder and subfolder tree of the picked library,
+	 *  with note counts (`scanAppleNotesFolders`).
+	 */
+	importAppleNotesFolders: (input: AppleNotesFoldersInput) => __TAURI_INVOKE<AppleNotesFolders>("import_apple_notes_folders", { input }),
 	/**  `import:onenote:connect`: `connectOneNote` without a client id refuses before any sign-in. */
 	importOnenoteConnect: () => __TAURI_INVOKE<Refused>("import_onenote_connect"),
 	/**
@@ -570,7 +596,9 @@ export const commands = {
 	 *  to another parent, its notes with it (`notes::folder_move`). A journal setting that follows
 	 *  the folder is heard by every window as [`VaultConfigChangedEvent`], as Electron's
 	 *  `followJournalFolder` broadcasts it, and so is one that followed a journal folder moved
-	 *  outside the app first ([`announce_followed`]).
+	 *  outside the app first ([`announce_followed`]). Folder shortcuts that followed the folder are
+	 *  announced as a `keyboard` settings write, as Electron's `followFolderRenameInShortcuts`
+	 *  broadcasts it.
 	 */
 	notesRenameFolder: (oldPath: string, newPath: string) => __TAURI_INVOKE<null>("notes_rename_folder", { oldPath, newPath }),
 	/**  `notes:reveal-folder-in-finder`: the folder itself, selected in its parent. */
@@ -597,6 +625,12 @@ export const commands = {
 	/**  `notes:get-all-positions`: every hand-ordered item's slot, by path. */
 	notesGetAllPositions: () => __TAURI_INVOKE<{ [key in string]: number }>("notes_get_all_positions"),
 	notesGetByPath: (path: string) => __TAURI_INVOKE<NoteView | null>("notes_get_by_path", { path }),
+	/**
+	 *  `notes:get-carried-tasks`: the tasks a delete of these notes and folders would leave behind
+	 *  (`memry_desktop::tasks::note_carried`). Read-only: the renderer deletes them itself once the
+	 *  notes are gone. With no vault open the answer is none, as Electron's with no database.
+	 */
+	notesGetCarriedTasks: (input: CarriedTasksInput) => __TAURI_INVOKE<CarriedTasksResponse>("notes_get_carried_tasks", { input }),
 	notesGetFile: (id: string) => __TAURI_INVOKE<FileView | null>("notes_get_file", { id }),
 	/**
 	 *  The note as the list shows it, `None` once it is gone: a read of its row that opens nothing,
@@ -1216,6 +1250,11 @@ export const commands = {
 	calendarGetExternalEvent: (input: CalendarExternalEventInput) => __TAURI_INVOKE<CalendarExternalEventDetailsView>("calendar_get_external_event", { input }),
 	/**  `calendar:get-range`. */
 	calendarGetRange: (input: CalendarRangeInput) => __TAURI_INVOKE<CalendarRangeView>("calendar_get_range", { input }),
+	/**
+	 *  `calendar:list-events`: every event as a full record, by start; archived ones only when
+	 *  asked.
+	 */
+	calendarListEvents: (input: CalendarListEventsInput | null) => __TAURI_INVOKE<CalendarEventListView>("calendar_list_events", { input }),
 	/**  `calendar:list-linked-notes`. */
 	calendarListLinkedNotes: (input: CalendarLinkedNotesInput) => __TAURI_INVOKE<CalendarLinkedNotesView>("calendar_list_linked_notes", { input }),
 	/**
@@ -1600,6 +1639,7 @@ export const events = {
 	projectDeletedEvent: makeEvent<ProjectDeletedEvent, ProjectDeletedEvent>("project-deleted-event"),
 	projectUpdatedEvent: makeEvent<ProjectUpdatedEvent, ProjectUpdatedEvent>("project-updated-event"),
 	propertyDefinitionChangedEvent: makeEvent<PropertyDefinitionChangedEvent, PropertyDefinitionChangedEvent>("property-definition-changed-event"),
+	propertyOptionRenameUnfinishedEvent: makeEvent<PropertyOptionRenameUnfinishedEvent, PropertyOptionRenameUnfinishedEvent>("property-option-rename-unfinished-event"),
 	reminderClickedEvent: makeEvent<ReminderClickedEvent, ReminderClickedEvent>("reminder-clicked-event"),
 	reminderCreatedEvent: makeEvent<ReminderCreatedEvent, ReminderCreatedEvent>("reminder-created-event"),
 	reminderDeletedEvent: makeEvent<ReminderDeletedEvent, ReminderDeletedEvent>("reminder-deleted-event"),
@@ -1830,6 +1870,18 @@ export type AgentOk = {
 	ok: boolean,
 };
 
+/**  `AgentPreferencesSchema`. */
+export type AgentPreferences = {
+	accessMode: AgentAccessMode,
+	toolApprovalMode: ToolApprovalMode,
+};
+
+/**  `AgentPreferencesUpdateSchema`: strict, so an unknown key is refused as Electron's parse does. */
+export type AgentPreferencesUpdate = {
+	accessMode?: AgentAccessMode | null,
+	toolApprovalMode?: ToolApprovalMode | null,
+};
+
 /**  The open vault's standing tool approvals (`AgentToolGrantsSchema`), for the Settings list. */
 export type AgentToolGrants = {
 	tools: string[],
@@ -1999,15 +2051,46 @@ export type AppendedBlocks = {
 	targetPath: string,
 };
 
+/**  `AppleNotesAccountNode`. */
+export type AppleNotesAccountNode = {
+	id: string,
+	name: string,
+	folders: AppleNotesFolderNode[],
+};
+
 /**  `AppleNotesCheckUnlockSchema`. The password is never stored or logged. */
 export type AppleNotesCheckUnlockInput = {
 	sourcePath: string,
 	password: string,
 };
 
+/**  `AppleNotesFolderNode`. */
+export type AppleNotesFolderNode = {
+	id: string,
+	title: string,
+	noteCount: number,
+	totalNoteCount: number,
+	children: AppleNotesFolderNode[],
+};
+
+/**  `AppleNotesFoldersResult`. */
+export type AppleNotesFolders = {
+	accounts: AppleNotesAccountNode[],
+	unfiledNoteCount: number,
+	lockedNoteCount: number,
+};
+
 /**  `AppleNotesFoldersSchema`. */
 export type AppleNotesFoldersInput = {
 	sourcePath: string,
+};
+
+/**  `AppleNotesCheckUnlockResult`. */
+export type AppleNotesUnlockCheck = {
+	/**  Locked notes the password unlocks. */
+	unlocked: number,
+	/**  Locked notes in the library. */
+	total: number,
 };
 
 /**  `ApplyTemplateSchema`. */
@@ -2072,6 +2155,9 @@ export type AuthFirstDevice = {
 	/**  Set when this device is set up or signed back in without the phrase. */
 	deviceId: string | null,
 };
+
+/**  `CalendarProviderAuthFlow`. */
+export type AuthFlow = "oauth2" | "basic" | "url" | "os-permission";
 
 export type AuthOAuthRetried = {
 	browserOpened: boolean,
@@ -2448,6 +2534,11 @@ export type CalendarEditabilityView = {
 /**  `CalendarEventColor` (`calendar-colors.ts` `CALENDAR_EVENT_COLORS`). */
 export type CalendarEventColor = "tomato" | "flamingo" | "tangerine" | "banana" | "sage" | "basil" | "peacock" | "blueberry" | "lavender" | "grape" | "graphite";
 
+/**  `CalendarEventListResponse`. */
+export type CalendarEventListView = {
+	events: CalendarEventView[],
+};
+
 /**  `CalendarEventMutationResponse`. */
 export type CalendarEventMutationView = {
 	success: boolean,
@@ -2474,8 +2565,9 @@ export type CalendarEventSearchView = {
 };
 
 /**
- *  `CalendarEventRecord`. The core keeps no recurrence exceptions, parent event, original
- *  start, archive or sync time on an event, so those are always `null`.
+ *  `CalendarEventRecord`. A single event's read carries no recurrence exceptions, parent event,
+ *  original start, archive or sync time, so those are `null`; the list fills them
+ *  ([`ListedEvent`]).
  */
 export type CalendarEventView = {
 	id: string,
@@ -2570,6 +2662,11 @@ export type CalendarLinkedNotesView = {
 
 /**  `ListLinkedNotesSchema.sourceType`. */
 export type CalendarLinkedSourceType = "event" | "external_event";
+
+/**  `ListCalendarEventsSchema`. */
+export type CalendarListEventsInput = {
+	includeArchived?: boolean | null,
+};
 
 /**  `ListCalendarSourcesSchema`. */
 export type CalendarListSourcesInput = {
@@ -2844,7 +2941,7 @@ export type CanvasUpdateInput = {
 	expectedUpdatedAt?: number | null,
 	/**
 	 *  The `sha256` of the [`CanvasView`] the scene was drawn over; absent or `null` when the
-	 *  reader got no document. A scene saved over other bytes first keeps them as a copy.
+	 *  reader got no document. A scene saved over another one first keeps it as a copy.
 	 */
 	expectedSha256?: string | null,
 };
@@ -2852,7 +2949,7 @@ export type CanvasUpdateInput = {
 /**  `CanvasUpdateResponse`. */
 export type CanvasUpdateResponse = {
 	tooLarge: boolean,
-	/**  The document's sha256 after the save: the saver's next `expectedSha256`. */
+	/**  The sha256 of the document's scene after the save: the saver's next `expectedSha256`. */
 	sha256: string | null,
 } & CanvasSummaryView;
 
@@ -2876,12 +2973,28 @@ export type CanvasUploadAssetInput = {
 export type CanvasView = {
 	scene: string,
 	/**
-	 *  The sha256 of the document bytes this reader got, `null` when it got none. The reader
-	 *  sends it back as `expectedSha256`, so its save never replaces bytes it did not see.
+	 *  The sha256 of the document's scene this reader got ([`files::read_token`]), `null` when it got
+	 *  none. The reader sends it back as `expectedSha256`, so its save never replaces a scene it
+	 *  did not see.
 	 */
 	sha256: string | null,
 	unreadable?: boolean | null,
 } & CanvasSummaryView;
+
+/**  `CalendarProviderCapabilities`, its fields in the table's order. */
+export type Capabilities = {
+	supportsWrite: boolean,
+	supportsCreateCalendar: boolean,
+	supportsPush: boolean,
+	supportsMultiAccount: boolean,
+	requiresMemryAccount: boolean,
+	mirrorScope: Scope,
+	sourceScope: Scope,
+	platforms?: Platform[] | null,
+	incrementalMode: IncrementalMode,
+	authFlow: AuthFlow,
+	pollIntervalMs?: number | null,
+};
 
 /**  A caption button's rectangle in client coordinates, physical pixels. */
 export type CaptionRect = {
@@ -2930,6 +3043,20 @@ export type CaptureUrlResult = {
 	success: boolean,
 	noteId?: string | null,
 	error?: string | null,
+};
+
+/**
+ *  `CarriedTasksInput`: the notes a delete is about to remove, by id, and folders by path
+ *  (every note under them).
+ */
+export type CarriedTasksInput = {
+	noteIds?: string[] | null,
+	folderPaths?: string[] | null,
+};
+
+/**  `CarriedTasksResponse`. */
+export type CarriedTasksResponse = {
+	taskIds: string[],
 };
 
 /**  A category's slot after a drag. */
@@ -3737,6 +3864,19 @@ export type FolderConfigView = {
 	summaries?: Value | null,
 };
 
+/**  `FolderSuggestion` of `folder-view:get-folder-suggestions`. */
+export type FolderSuggestionView = {
+	/**  Folder path, `""` for the vault root. */
+	path: string,
+	confidence: number | null,
+	reason: string,
+};
+
+/**  `GetFolderSuggestionsResponse`. */
+export type FolderSuggestionsResponse = {
+	suggestions: FolderSuggestionView[],
+};
+
 /**  A folder of the tree (`FolderInfo` of `@memry/rpc/notes`). */
 export type FolderView = {
 	path: string,
@@ -4375,6 +4515,9 @@ export type InboxUpdatedEvent = {
 	id: string,
 	changes: InboxItemChanges,
 };
+
+/**  `CalendarProviderIncrementalMode`, the modes a shipped provider uses. */
+export type IncrementalMode = "sync-token" | "sync-collection" | "conditional-get" | "full";
 
 export type InheritedFieldsView = {
 	from: string,
@@ -5435,6 +5578,9 @@ export type PlanChangeTarget = {
 
 export type PlanChangeTiming = "immediate" | "next_billing_period";
 
+/**  `CalendarProviderPlatform`: the `process.platform` values the app ships on. */
+export type Platform = "darwin" | "win32" | "linux";
+
 /**
  *  `no-billing-customer` is a `409`: the server has no billing customer for the account (never
  *  paid, webhook pending).
@@ -5804,6 +5950,18 @@ export type PropertyNoteUsageView = {
 	mismatch: boolean,
 };
 
+/**
+ *  An option rename was cleared while `notes` notes still hold `from` under `property`: they
+ *  could not be written, or were kept too many times (`notes::option_rename`, #3517). No
+ *  Electron channel: Electron rewrote no notes. The renderer tells the user how many.
+ */
+export type PropertyOptionRenameUnfinishedEvent = {
+	property: string,
+	from: string,
+	to: string,
+	notes: number,
+};
+
 /**  `GetPropertyRowsOutput`. */
 export type PropertyRowsView = {
 	/**  The days in range, oldest first. */
@@ -5826,12 +5984,40 @@ export type PropertyValueView = {
 	type: string,
 };
 
+/**  `ProviderCalendarDescriptorRecord`. */
+export type ProviderCalendar = {
+	id: string,
+	title: string,
+	timezone: string | null,
+	color: string | null,
+	isPrimary: boolean,
+};
+
+/**  `ListProviderCalendarsResponse`. */
+export type ProviderCalendars = {
+	provider: string,
+	calendars: ProviderCalendar[],
+	primary: ProviderCalendar | null,
+	currentDefaultId: string | null,
+};
+
+/**  `ListProviderCalendarsSchema`. */
+export type ProviderCalendarsInput = {
+	provider: string,
+};
+
 /**  `CalendarProviderConnectionSchema`. */
 export type ProviderConnectionInput = {
 	kind: "url",
 } & UrlConnectionInput | {
 	kind: "basic",
 } & BasicConnectionInput;
+
+/**  `CalendarProviderDescriptor`. */
+export type ProviderDescriptor = {
+	id: string,
+	capabilities: Capabilities,
+};
 
 /**  `CalendarProviderMutationResponse`. */
 export type ProviderMutationView = {
@@ -5851,15 +6037,21 @@ export type ProviderRequestInput = {
 	includeCapabilities?: boolean | null,
 };
 
-/**  `CalendarProviderStatus`, without `capabilities` (only `get-provider-status` attaches them). */
+/**  `CalendarProviderStatus`. Only `get-provider-status` attaches `capabilities`, on request. */
 export type ProviderStatus = {
 	provider: string,
+	capabilities?: Capabilities | null,
 	connected: boolean,
 	hasLocalAuth: boolean,
 	account: StatusAccount | null,
 	accounts: AccountStatus[],
 	calendars: CalendarCounts,
 	lastSyncedAt: string | null,
+};
+
+/**  `ListCalendarProvidersResponse`. */
+export type ProvidersView = {
+	providers: ProviderDescriptor[],
 };
 
 /**  `QuarantinedItemInfo`. */
@@ -5998,10 +6190,10 @@ export type RecentlyOpenedView = {
 };
 
 /**
- *  Why a `reconnect_required` account needs attention on this device. `rejected` comes with the
- *  sync pass's auth-failure marker (29e2).
+ *  Why a `reconnect_required` account needs attention on this device: no credential here, or the
+ *  server refused it (the sync pass's auth-failure mark).
  */
-export type ReconnectReason = "missing";
+export type ReconnectReason = "missing" | "rejected";
 
 /**  `RecordRecentlyOpenedSchema`. */
 export type RecordRecentInput = {
@@ -6462,6 +6654,9 @@ export type SavedViewsView = {
 	fieldColumns: string[] | null,
 };
 
+/**  `CalendarProviderScope`. */
+export type Scope = "synced" | "device";
+
 /**  `SearchObjectsSchema`. */
 export type SearchObjectsInput = {
 	query: string,
@@ -6598,6 +6793,20 @@ export type SessionExpiredReason = "refresh_rejected";
 
 /**  What a set-cover call came to: `HomePageSetCoverResult`. */
 export type SetCoverOutcome = { status: "saved"; page: HomePageView } | { status: "failed"; reason: CoverFailure };
+
+/**  `SetDefaultProviderCalendarSchema`. */
+export type SetDefaultProviderInput = {
+	provider: string,
+	calendarId: string | null,
+	/**  The schema's default is `true`. */
+	markOnboardingComplete?: boolean | null,
+};
+
+/**  `SetDefaultProviderCalendarResponse`. */
+export type SetDefaultView = {
+	success: boolean,
+	error?: string | null,
+};
 
 /**
  *  A set's or a merge's answer (`SetPropertiesResponse` on success): the values as stored, and
@@ -6929,13 +7138,16 @@ export type SyncAttachmentMaterializedEvent = {
 
 /**
  *  `sync:attachment-upload-failed`: an attachment of the note failed to download, or will not
- *  upload. `errorCategory` is sent only for a file over the plan's limit (`file_too_large`).
+ *  upload. `errorCategory` is sent only for a file over the plan's limit (`file_too_large`);
+ *  `reason`, the localized sentence of why a file will never upload, only for a media file that
+ *  holds text (`reportRefusedUpload`, `sync-activity.ts:56-66`).
  */
 export type SyncAttachmentUploadFailedEvent = {
 	noteId: string,
 	diskPath: string,
 	error: string,
 	errorCategory?: SyncErrorCategory,
+	reason?: string,
 };
 
 /**  `sync:certificate-pin-failed`: the sync host's certificate matches none of its pins. */
@@ -7664,6 +7876,9 @@ export type TitleMatchView = {
 	id: string,
 	path: string,
 };
+
+/**  `AgentToolApprovalModeSchema` (`ipc-agent.ts:201`). */
+export type ToolApprovalMode = "always_accept" | "ask";
 
 /**
  *  What `agent_get_tool_call` serves for a card on screen: the arguments the all-window event

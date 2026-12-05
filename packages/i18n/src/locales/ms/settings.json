@@ -2625,7 +2625,8 @@
         "group": "Kebenaran",
         "hint": "Digunakan pada setiap sembang ejen",
         "access": "Akses",
-        "changes": "Perubahan"
+        "changes": "Perubahan",
+        "saveFailed": "Perubahan tidak disimpan. Tetapan yang dipaparkan ialah yang berkuat kuasa."
       },
       "runtimes": {
         "group": "Masa jalan ejen",

@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type React from 'react'
 import { toast } from 'sonner'
 import { useFolderView, folderViewKeys, resolveViewIndex } from './use-folder-view'
-import type { ViewScope } from '@memry/contracts/folder-view-api'
+import type { ViewConfig, ViewScope } from '@memry/contracts/folder-view-api'
 
 const workScope: ViewScope = { kind: 'folder', path: 'Work' }
 const missingScope: ViewScope = { kind: 'folder', path: 'Missing' }
@@ -368,6 +368,8 @@ describe('useFolderView', () => {
   })
 
   it('covers view-management success and failure branches', async () => {
+    // addView reads the saved view back, so the added view has to reach the disk.
+    viewsOnDisk()
     const { result } = renderHook(() => useFolderView({ scope: workScope }), {
       wrapper: makeWrapper()
     })
@@ -490,6 +492,34 @@ describe('useFolderView', () => {
     })
 
     expect(disk.names()).toEqual(['Main', 'Renamed', 'Second'])
+  })
+
+  // A folder with no `.folder.md` lists an implicit Default that is not on disk, so the first view
+  // saved there replaces it and lands at index 0 of a one-view list.
+  it('returns the index the added view lands at', async () => {
+    let disk: ViewConfig[] = []
+    vi.mocked(window.api.folderView.getViews).mockImplementation(() =>
+      Promise.resolve({
+        defaultIndex: 0,
+        views: disk.length > 0 ? disk : [{ name: 'Default', type: 'table', default: true }]
+      })
+    )
+    vi.mocked(window.api.folderView.setView).mockImplementation((_scope, view) => {
+      disk = [...disk, view]
+      return Promise.resolve({ success: true })
+    })
+    const { result } = renderHook(() => useFolderView({ scope: workScope }), {
+      wrapper: makeWrapper()
+    })
+    await waitFor(() => expect(result.current.isLoading).toBe(false))
+
+    let index: number | undefined
+    await act(async () => {
+      index = await result.current.addView({ name: 'New view', type: 'table' })
+    })
+
+    expect(index).toBe(0)
+    expect(result.current.activeViewIndex).toBe(0)
   })
 
   it('writes a view change made before a rename under the name it had then', async () => {

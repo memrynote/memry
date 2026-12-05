@@ -1,4 +1,6 @@
 import { useState, useEffect, useCallback } from 'react'
+import { useT } from '@memry/i18n/renderer'
+import { extractErrorMessage } from '@/lib/ipc-error'
 
 interface StorageBreakdownData {
   used: number
@@ -12,18 +14,21 @@ interface StorageBreakdownData {
 }
 
 export function useStorageUsage() {
+  const { t } = useT('errors')
   const [data, setData] = useState<StorageBreakdownData | null>(null)
   const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
+  // The rejection itself: a Tauri command rejects with a `CommandError` object, not an `Error`,
+  // and its text is resolved in the current language when the hook renders.
+  const [failure, setFailure] = useState<{ cause: unknown } | null>(null)
 
   const refresh = useCallback(async () => {
     setLoading(true)
-    setError(null)
+    setFailure(null)
     try {
       const result = await window.api.syncOps.getStorageBreakdown()
       setData(result)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to fetch storage usage')
+      setFailure({ cause: err })
     } finally {
       setLoading(false)
     }
@@ -37,8 +42,7 @@ export function useStorageUsage() {
         const result = await window.api.syncOps.getStorageBreakdown()
         if (!cancelled) setData(result)
       } catch (err) {
-        if (!cancelled)
-          setError(err instanceof Error ? err.message : 'Failed to fetch storage usage')
+        if (!cancelled) setFailure({ cause: err })
       } finally {
         if (!cancelled) setLoading(false)
       }
@@ -49,6 +53,8 @@ export function useStorageUsage() {
       cancelled = true
     }
   }, [])
+
+  const error = failure && extractErrorMessage(failure.cause, t('generic.somethingWentWrong'))
 
   return { data, loading, error, refresh }
 }

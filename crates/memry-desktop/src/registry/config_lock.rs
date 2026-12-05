@@ -41,8 +41,11 @@ const WAIT: Duration = Duration::from_secs(5);
 /// that outlives it lets go of the lock as soon as it gets it ([`LockWait`]).
 ///
 /// A lock file this user may not write (another user's, left by `sudo memrynote`) is locked
-/// through a read-only handle: `flock` and `LockFileEx` both lock one. One this user cannot open
-/// at all takes the no-locks path, so it never stops the app's config writes.
+/// through a read-only handle: on a local file system `flock` and `LockFileEx` both lock one.
+/// Linux NFSv4 emulates `flock` with POSIX locks and refuses that handle with `EBADF`, which is
+/// not [`unsupported`], so there `hold` returns the error and the config write fails with it. One
+/// this user cannot open at all takes the no-locks path, so it never stops the app's config
+/// writes.
 pub(crate) fn hold(config: &Path) -> Result<Option<File>, LockError> {
     LockWait::new(lock_path(config)).hold(WAIT)
 }

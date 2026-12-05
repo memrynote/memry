@@ -138,7 +138,7 @@ pub(crate) struct Chat {
     pub(crate) mocked: Mocked,
     fake: Arc<Fake>,
     notices: Log,
-    streams: Log,
+    pub(crate) streams: Log,
     pub(crate) cards: Arc<Mutex<Vec<AgentEvent>>>,
     writes: Arc<Writes>,
 }
@@ -278,7 +278,7 @@ impl Chat {
     }
 
     /// Window "main" shows `conversation` and records its stream.
-    fn show(&self, conversation: &str) {
+    pub(crate) fn show(&self, conversation: &str) {
         let sink = Arc::clone(&self.streams);
         self.mocked.webview.state::<Arc<StreamTargets>>().set(
             "main",
@@ -295,12 +295,22 @@ impl Chat {
         if let Some(script) = script {
             self.fake.scripts.lock().unwrap().push_back(script);
         }
+        self.send_text(conversation, json!({ "backend": backend }), "plan my week")
+    }
+
+    /// Sends `text` from window "main" with `backend_options`.
+    pub(crate) fn send_text(
+        &self,
+        conversation: &str,
+        backend_options: Value,
+        text: &str,
+    ) -> Value {
         let request = json!({
             "conversationId": conversation,
             "sourceWindowId": "main",
-            "text": "plan my week",
+            "text": text,
             "attachments": [],
-            "backendOptions": { "backend": backend },
+            "backendOptions": backend_options,
         });
         self.invoke("agent_send_turn", json!({ "request": request }))
             .unwrap()

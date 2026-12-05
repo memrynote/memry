@@ -2625,7 +2625,8 @@
         "group": "权限",
         "hint": "适用于所有智能体对话",
         "access": "访问权限",
-        "changes": "更改"
+        "changes": "更改",
+        "saveFailed": "更改未保存。显示的设置为当前生效的设置。"
       },
       "runtimes": {
         "group": "智能体运行时",

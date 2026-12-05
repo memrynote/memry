@@ -11,6 +11,10 @@ macro_rules! calendar_sources {
             crate::commands::calendar_ics::calendar_subscribe_ics,
             crate::commands::calendar_ics::calendar_unsubscribe_ics,
             // calendar providers
+            crate::commands::calendar_provider_lists::calendar_get_provider_status::<Wry>,
+            crate::commands::calendar_provider_lists::calendar_list_provider_calendars::<Wry>,
+            crate::commands::calendar_provider_lists::calendar_list_providers,
+            crate::commands::calendar_provider_lists::calendar_set_default_provider_calendar::<Wry>,
             crate::commands::calendar_providers::calendar_check_provider_writer_compat,
             crate::commands::calendar_providers::calendar_connect_provider,
             crate::commands::calendar_providers::calendar_disconnect_provider,
@@ -32,6 +36,7 @@ macro_rules! calendar {
             crate::commands::calendar::calendar_get_event::<Wry>,
             crate::commands::calendar::calendar_get_external_event::<Wry>,
             crate::commands::calendar::calendar_get_range::<Wry>,
+            crate::commands::calendar::calendar_list_events::<Wry>,
             crate::commands::calendar::calendar_list_linked_notes::<Wry>,
             crate::commands::calendar::calendar_list_sources::<Wry>,
             crate::commands::calendar::calendar_promote_external_event::<Wry>,

@@ -41180,8 +41180,10 @@ public func localDeviceIdHex(ed25519PublicKey: Data)throws  -> String  {
 /**
  * The local vault key verifier, chapter 01 §1.4.2.
  *
- * Never sent to the server. A change in this value means the vault key changed,
- * and key-scoped sync state must be purged so a stale cursor cannot skip items.
+ * Never sent to the server. A change in this value means the vault key changed.
+ * The core refuses a key whose verifier differs from the stored one. The desktop
+ * shell first rebinds a verifier whose key nobody can restore, purging the
+ * records sealed under the old key and the key-scoped sync state.
  */
 public func localVaultKeyVerifier(vaultKey: Data, vaultId: String)throws  -> String  {
     return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeCryptoError_lift) {
@@ -41510,7 +41512,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_memry_core_checksum_func_local_device_id_hex() != 5666) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_memry_core_checksum_func_local_vault_key_verifier() != 61446) {
+    if (uniffi_memry_core_checksum_func_local_vault_key_verifier() != 44285) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_func_validate_recovery_phrase() != 42065) {

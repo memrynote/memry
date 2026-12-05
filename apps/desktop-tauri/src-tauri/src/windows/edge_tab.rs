@@ -22,7 +22,7 @@ use tauri::{AppHandle, LogicalSize, Manager, PhysicalPosition, WebviewWindow, Wi
 use super::registry::is_app_label;
 use super::sticky::{self, APP_OUTLIVES_WINDOWS, StickyWindow};
 use crate::events::{StickyDraftsChangedEvent, broadcast, send_to};
-use crate::shell::navigation_guard;
+use crate::shell::{navigation_guard, permissions};
 use crate::startup;
 
 pub const LABEL: &str = "sticky-tab";
@@ -238,7 +238,7 @@ fn place(window: &WebviewWindow<Wry>, state: &TabState) -> tauri::Result<()> {
 }
 
 fn build(app: &AppHandle<Wry>) -> tauri::Result<()> {
-    let window = sticky::surface(sticky::floating_page(app, LABEL, "sticky-tab"))
+    let builder = sticky::surface(sticky::floating_page(app, LABEL, "sticky-tab"))
         .title("Sticky drafts")
         .focused(false)
         .focusable(false)
@@ -255,8 +255,10 @@ fn build(app: &AppHandle<Wry>) -> tauri::Result<()> {
             {
                 show_inactive(&window);
             }
-        })
-        .build()?;
+        });
+    #[cfg(target_os = "macos")]
+    let builder = builder.on_permission_request(permissions::on_request);
+    let window = builder.build()?;
     #[cfg(target_os = "macos")]
     {
         super::mac_window::float_on_every_space(&window);
@@ -268,6 +270,7 @@ fn build(app: &AppHandle<Wry>) -> tauri::Result<()> {
         place(&window, &state)?;
     }
     navigation_guard::install(app, &window);
+    permissions::install(&window, permissions::dev_origin(app));
     let handle = app.clone();
     window.on_window_event(move |event| {
         if matches!(event, WindowEvent::Destroyed) {

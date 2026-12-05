@@ -1,13 +1,17 @@
 //! The sync events of `ipc-events.ts:8-32` the renderer listens to. Ids and small hints only:
 //! a listener reads anything bigger through its command.
 
+use std::sync::Arc;
+
+use memry_desktop::i18n::{self, Args};
+use memry_desktop::locale::LocaleService;
 use memry_desktop::sync::error_category::SyncErrorCategory;
 use memry_desktop::sync::events::{
     InitialSyncPhase as Phase, ItemOperation, PulledItem, SyncEvent, TransferPhase, TransferStep,
 };
 use memry_desktop::sync::status::SyncStatus;
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Runtime};
+use tauri::{AppHandle, Manager, Runtime};
 
 use super::{
     InboxArchivedEvent, InboxCapturedEvent, InboxItemChanges, InboxUpdatedEvent,
@@ -128,6 +132,7 @@ pub fn broadcast_sync_event<R: Runtime>(app: &AppHandle<R>, event: &SyncEvent) {
             disk_path,
             error,
             category,
+            reason,
         } => broadcast(
             app,
             SyncAttachmentUploadFailedEvent {
@@ -135,6 +140,12 @@ pub fn broadcast_sync_event<R: Runtime>(app: &AppHandle<R>, event: &SyncEvent) {
                 disk_path: disk_path.clone(),
                 error: error.clone(),
                 error_category: *category,
+                reason: reason.as_deref().map(|key| {
+                    let locale = app
+                        .try_state::<Arc<LocaleService>>()
+                        .map_or(i18n::FALLBACK, |service| service.get());
+                    i18n::t(locale, key, &Args::new())
+                }),
             },
         ),
         SyncEvent::UploadProgress(step) => broadcast(
@@ -273,7 +284,9 @@ pub struct SyncAttachmentMaterializedEvent {
 }
 
 /// `sync:attachment-upload-failed`: an attachment of the note failed to download, or will not
-/// upload. `errorCategory` is sent only for a file over the plan's limit (`file_too_large`).
+/// upload. `errorCategory` is sent only for a file over the plan's limit (`file_too_large`);
+/// `reason`, the localized sentence of why a file will never upload, only for a media file that
+/// holds text (`reportRefusedUpload`, `sync-activity.ts:56-66`).
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type, tauri_specta::Event)]
 #[serde(rename_all = "camelCase")]
 pub struct SyncAttachmentUploadFailedEvent {
@@ -283,6 +296,9 @@ pub struct SyncAttachmentUploadFailedEvent {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional, type = SyncErrorCategory)]
     pub error_category: Option<SyncErrorCategory>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional, type = String)]
+    pub reason: Option<String>,
 }
 
 /// `TransferProgress.phase`, the `status` of the two progress events. The core's retries tell no

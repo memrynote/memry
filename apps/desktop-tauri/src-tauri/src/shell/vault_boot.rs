@@ -113,18 +113,17 @@ fn register_settings_hook(app: &AppHandle<Wry>, session: &Session) {
     );
 }
 
-/// Starts the vault watcher and its consumer with every open and stops them with every close,
-/// with the notes identity (Step 13d) naming the note of each file. The tier is managed so the
-/// app's own file operations reach its own-write record and its row lane, and the notes service
-/// (Step 13f) over it, whose row facts become the note events. The note index follows the
-/// tier's facts in the background of every open, broadcasts the progress of each open's pass,
-/// the vault status whenever its indexing changes, and the links each pass committed, and is
-/// managed for `vault_reindex`. A tag rename or a field rename an earlier run did not finish is
-/// finished once each open's walk ends (Step 13j-4, 13j-3d). The pre-sync template
-/// files import as the vault opens (Step 13l), into its activity log. The note fold starts with
-/// every open and stops with every close (Step 14h). The identity raises the vault's notices,
-/// the watch limit its consumer hits included (Step 14l). The note embedding lane follows the
-/// tier's facts (Step 23).
+/// Starts the vault watcher and its consumer with every open and stops them with every close, with
+/// the notes identity (Step 13d) naming the note of each file. The tier is managed so the app's own
+/// file operations reach its own-write record and its row lane, and the notes service (Step 13f)
+/// over it, whose row facts become the note events. The note index follows the tier's facts in the
+/// background of every open, broadcasts the progress of each open's pass, the vault status whenever
+/// its indexing changes, and the links each pass committed, and is managed for `vault_reindex`. A
+/// tag, field or option rename an earlier run did not finish is finished once each open's walk ends
+/// (Step 13j-4, 13j-3d, #3517). The pre-sync template files import as the vault opens (Step 13l),
+/// into its activity log. The note fold starts with every open and stops with every close (Step
+/// 14h). The identity raises the vault's notices, the watch limit its consumer hits included (Step
+/// 14l). The note embedding lane follows the tier's facts (Step 23).
 fn register_vault_watcher(app: &AppHandle<Wry>, session: &Session) {
     // Managed by the `Handlers` stage, which runs before this one.
     let Some(store) = app.try_state::<Arc<DeviceIdentityStore>>() else {
@@ -182,6 +181,7 @@ fn register_vault_watcher(app: &AppHandle<Wry>, session: &Session) {
         session,
         Arc::new(move || broadcast(&schemas_changed, NoteTagsChangedEvent)),
     );
+    crate::shell::option_renames::register(app, &notes, &index, session);
     crate::shell::note_events::forward(app.clone(), tier.subscribe());
     crate::shell::lock_events::forward(app.clone(), tier.subscribe());
     crate::shell::journal_events::forward(app.clone(), tier.subscribe());
@@ -261,7 +261,7 @@ fn register_editor_host(app: &AppHandle<Wry>, session: &Session) {
             broadcast(&notifier, CrdtProviderReadyEvent { vault_path });
         }
         HostEvent::Edited { note_id } => match &tier {
-            Some(tier) => tier.schedule(&note_id),
+            Some(tier) => tier.schedule_edit(&note_id),
             None => tracing::error!(
                 scope = "editor",
                 note_id,
@@ -450,7 +450,7 @@ fn open_last_vault(app: &AppHandle<Wry>) -> Result<(), CommandError> {
     crate::ml_worker::register(app, &session);
     crate::reminders::register(app, &session);
     crate::commands::calendar_ics::register(app, &session);
-    crate::commands::calendar_google::register(app, &session);
+    super::calendar_push::register(app, &session);
     // Subscribed before the first open, so the launch's own events reach the renderer's
     // listeners; the renderer reads `status()` once after it subscribes.
     forward_events(app.clone(), session.subscribe());

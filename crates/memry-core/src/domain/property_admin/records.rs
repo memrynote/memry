@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 
 use super::learned;
 use super::mirror::{self, Edit, Snapshot, Written};
+use super::option_renames::{self, OptionRenameJob, Queue};
 use super::{DEFINITION_TYPES, ITEM_TYPE, refuse};
 use crate::api::auth::LocalDevice;
 use crate::api::errors::{AuthError, StorageError};
@@ -251,6 +252,35 @@ impl DefinitionRecords {
     ) -> Result<Vec<String>, StorageError> {
         self.db
             .call_blocking(|conn| learned::promote(conn, held, &self.device_id, now_ms))
+    }
+
+    /// [`option_renames::pending`]; a queue that does not read is dropped.
+    pub fn option_renames(&self) -> Result<Queue, StorageError> {
+        self.db.call_blocking(|conn| option_renames::pending(conn))
+    }
+
+    /// [`option_renames::record`].
+    pub fn begin_option_rename(&self, job: &OptionRenameJob) -> Result<(), StorageError> {
+        self.db
+            .call_blocking(|conn| option_renames::record(conn, job))
+    }
+
+    /// [`option_renames::finish`].
+    pub fn finish_option_rename(&self, job: &OptionRenameJob) -> Result<(), StorageError> {
+        self.db
+            .call_blocking(|conn| option_renames::finish(conn, job))
+    }
+
+    /// [`option_renames::take_back`].
+    pub fn take_back_option_rename(&self, job: &OptionRenameJob) -> Result<(), StorageError> {
+        self.db
+            .call_blocking(|conn| option_renames::take_back(conn, job))
+    }
+
+    /// [`option_renames::hold`].
+    pub fn hold_option_rename(&self, job: &OptionRenameJob) -> Result<u32, StorageError> {
+        self.db
+            .call_blocking(|conn| option_renames::hold(conn, job))
     }
 
     /// [`learned::in_use`].

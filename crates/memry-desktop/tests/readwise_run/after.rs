@@ -32,7 +32,7 @@ const DAY: &str = "2026-10-23";
 
 impl Vault {
     /// Writes one synced setting, as another device's change would arrive.
-    fn set(&self, path: &str, value: &str) {
+    pub(super) fn set(&self, path: &str, value: &str) {
         let settings = self
             .library
             .open
@@ -142,7 +142,7 @@ fn an_open_journal_day_stays_pending_until_it_closes() {
     assert!(v.state().journal_pending().unwrap().is_empty());
 }
 
-fn reader_vault(files: &[(&str, &str)]) -> Vault {
+pub(super) fn reader_vault(files: &[(&str, &str)]) -> Vault {
     let v = vault(files, two_highlights());
     v.with_book(1, |book| book["external_id"] = json!("covered"));
     v.set("readwise.readerDocuments", "true");

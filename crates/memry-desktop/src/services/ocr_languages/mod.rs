@@ -25,6 +25,7 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+use tokio::io::AsyncReadExt;
 use tokio_util::sync::CancellationToken;
 
 use crate::locale::LocaleService;
@@ -318,12 +319,15 @@ impl OcrLanguages {
         }
     }
 
+    /// Whether the pack is a regular file of exactly `pin.bytes` that hashes to the pin. Anything
+    /// else is a mismatch the caller downloads over: the size is checked before any read, so an
+    /// oversized file is never read and a FIFO never blocks the pass (`ocr-languages.ts:204`
+    /// streams the hash).
     async fn matches_pin(&self, lang: OcrLanguage, pin: Pin) -> bool {
         let path = self.dir.join(lang.file_name());
-        match tokio::fs::read(&path).await {
-            Ok(bytes) => {
-                bytes.len() as u64 == pin.bytes && hex::encode(Sha256::digest(&bytes)) == pin.sha256
-            }
+        match hash_regular_file(&path, pin.bytes).await {
+            Ok(Some(sha256)) => sha256 == pin.sha256,
+            Ok(None) => false,
             Err(error) => {
                 tracing::warn!(
                     scope = "OcrLanguages",
@@ -440,6 +444,35 @@ impl OcrLanguages {
             }
         });
     }
+}
+
+/// The sha256 of the regular file at `path` when it holds exactly `bytes`; none when it holds
+/// another size. A path that is not a regular file is an error, found before it is opened.
+async fn hash_regular_file(path: &Path, bytes: u64) -> std::io::Result<Option<String>> {
+    let meta = tokio::fs::metadata(path).await?;
+    if !meta.is_file() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "not a regular file",
+        ));
+    }
+    if meta.len() != bytes {
+        return Ok(None);
+    }
+    // One byte past the size: a file that grew since `metadata` is a mismatch, not a long read.
+    let mut file = tokio::fs::File::open(path).await?.take(bytes + 1);
+    let mut hash = Sha256::new();
+    let mut read = 0u64;
+    let mut buf = vec![0u8; 64 * 1024];
+    loop {
+        let n = file.read(&mut buf).await?;
+        if n == 0 {
+            break;
+        }
+        read += n as u64;
+        hash.update(&buf[..n]);
+    }
+    Ok((read == bytes).then(|| hex::encode(hash.finalize())))
 }
 
 /// The names in `dir`; none when it cannot be read (it does not exist before the first download).

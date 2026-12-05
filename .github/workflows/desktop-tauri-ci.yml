@@ -76,8 +76,10 @@ env:
 
 jobs:
   # Tiering: a PR whose base is not main (feat/tauri-v2 or a stacked PR's branch) runs the fast
-  # tier, plus the Windows and Apple Silicon legs its diff can break; `full-ci`, the merge queue, a
-  # push to feat/tauri-v2 and workflow_dispatch run everything. Every other trigger gets full =
+  # tier, plus the Windows and Apple Silicon legs its diff can break, and no Linux or Windows e2e leg
+  # unless its diff is e2e-only (the merge queue runs them; Apple Silicon e2e stays, as the queue runs
+  # no macOS job); `full-ci`, the merge queue, a push to feat/tauri-v2 and
+  # workflow_dispatch run everything. Every other trigger gets full =
   # tauri = swift = true.
   plan:
     name: CI tier
@@ -105,6 +107,9 @@ jobs:
       e2e_build_windows: ${{ steps.matrix.outputs.e2e_build_windows }}
       e2e_windows: ${{ steps.matrix.outputs.e2e_windows }}
       e2e_windows_any: ${{ steps.matrix.outputs.e2e_windows_any }}
+      e2e_build_windows_arm64: ${{ steps.matrix.outputs.e2e_build_windows_arm64 }}
+      e2e_windows_arm64: ${{ steps.matrix.outputs.e2e_windows_arm64 }}
+      e2e_windows_arm64_any: ${{ steps.matrix.outputs.e2e_windows_arm64_any }}
       e2e_build_macos: ${{ steps.matrix.outputs.e2e_build_macos }}
       e2e_macos: ${{ steps.matrix.outputs.e2e_macos }}
       e2e_macos_any: ${{ steps.matrix.outputs.e2e_macos_any }}
@@ -145,8 +150,9 @@ jobs:
           MACOS_LEGS: ${{ steps.tier.outputs.tauri_macos }}
           QUEUE: ${{ github.event_name == 'merge_group' }}
           POST_MERGE: ${{ steps.tier.outputs.post_merge }}
+          E2E_ONLY: ${{ steps.tier.outputs.e2e_only }}
         run: |
-          matrix=$(jq -cn --arg full "$FULL" --arg macos "$MACOS" --arg intel "$INTEL" --arg queue "$QUEUE" --arg post_merge "$POST_MERGE" --arg win "$WINDOWS_LEGS" --arg mac "$MACOS_LEGS" \
+          matrix=$(jq -cn --arg full "$FULL" --arg macos "$MACOS" --arg intel "$INTEL" --arg queue "$QUEUE" --arg post_merge "$POST_MERGE" --arg e2e_only "$E2E_ONLY" --arg win "$WINDOWS_LEGS" --arg mac "$MACOS_LEGS" \
             -f .github/actions/ci-tier/tauri-builds.jq)
           split=$(jq -c -f .github/actions/ci-tier/tauri-split.jq <<<"$matrix")
           {
@@ -157,6 +163,9 @@ jobs:
             echo "e2e_build_windows=$(jq -c .e2e_build_windows <<<"$split")"
             echo "e2e_windows=$(jq -c .e2e_windows <<<"$split")"
             echo "e2e_windows_any=$(jq -c .e2e_windows_any <<<"$split")"
+            echo "e2e_build_windows_arm64=$(jq -c .e2e_build_windows_arm64 <<<"$split")"
+            echo "e2e_windows_arm64=$(jq -c .e2e_windows_arm64 <<<"$split")"
+            echo "e2e_windows_arm64_any=$(jq -c .e2e_windows_arm64_any <<<"$split")"
             echo "e2e_build_macos=$(jq -c .e2e_build_macos <<<"$split")"
             echo "e2e_macos=$(jq -c .e2e_macos <<<"$split")"
             echo "e2e_macos_any=$(jq -c .e2e_macos_any <<<"$split")"
@@ -363,18 +372,17 @@ jobs:
   # (no Apple Silicon in the merge queue, no Intel except on main and dispatch).
   # Entries that name an existing `platform` add their keys to that platform's legs. Each leg
   # builds and then tests on its own runner, so a platform waits only for itself: `Build debug`
-  # also runs the launch smoke and the no-driver smoke, `Build e2e` (windows-arm64) also runs the
-  # E2E specs. linux-arm64 builds the artifacts the arm64 Ubuntu VM runs (tart; the vm-repro skill
-  # downloads its e2e one); it has no smoke or specs. macos-x64 has no e2e leg: nothing downloads
-  # it. The sharded e2e platforms (linux-x64, windows-x64, macos-arm64) build in e2e-build-<os>
-  # instead, with these steps, and run their specs in the e2e-<os> job.
+  # also runs the launch smoke and the no-driver smoke. linux-arm64 builds the artifacts the arm64
+  # Ubuntu VM runs (tart; the vm-repro skill downloads its e2e one); it has no smoke or specs.
+  # macos-x64 has no e2e leg: nothing downloads it. The sharded e2e platforms (linux-x64,
+  # windows-x64, windows-arm64, macos-arm64) build in e2e-build-<os> instead, with these steps, and
+  # run their specs in the e2e-<os> job.
   build:
     name: Build ${{ matrix.variant }} (${{ matrix.platform }})
     needs: plan
     if: ${{ !cancelled() && needs.plan.outputs.post_merge != 'covered' && needs.plan.outputs.e2e_only != 'true' && (needs.plan.outputs.paths == 'true' || needs.plan.result == 'failure') && (needs.plan.result == 'failure' || needs.plan.outputs.full == 'true' || needs.plan.outputs.tauri == 'true') }}
     runs-on: ${{ matrix.os }}
-    # windows-arm64 e2e builds and runs every spec serially; run 47232880456 attempt 1 hit 90 after all specs passed. Sharding it is the real fix.
-    timeout-minutes: ${{ (matrix.platform == 'windows-arm64' && matrix.variant == 'e2e') && 110 || 90 }}
+    timeout-minutes: 90
     permissions:
       contents: read
       actions: read
@@ -563,7 +571,7 @@ jobs:
           path: ${{ steps.stage.outputs.dir || steps.binary.outputs.path }}
           retention-days: 14
 
-      # The spec steps below run in a build leg without `shards` (windows-arm64) and in
+      # The spec steps below run in a build leg without `shards` (an unsharded e2e platform) and in
       # each e2e leg; e2e-build-* (these steps with `shards` and no `shard`/`multi`) only builds and uploads.
       - &harness-tests
         name: Harness unit tests
@@ -698,6 +706,13 @@ jobs:
           name: memry-tauri-e2e-${{ matrix.platform }}
           path: e2e-app
 
+      # A debug app on a runner reads <checkout>/src-tauri/resources before the dir beside the exe
+      # (`debug_resource_dir`, ml_worker.rs), and the harness checks pdfium there too
+      # (e2e/harness/file-text.ts). pdfium is gitignored, so the shard puts the build's copy there.
+      - name: Place pdfium in the checkout
+        if: matrix.platform == 'windows-arm64'
+        run: cp -R e2e-app/resources/pdfium apps/desktop-tauri/src-tauri/resources/
+
       # The artifact zip drops the executable bit.
       - name: Locate binary
         id: binary
@@ -744,6 +759,41 @@ jobs:
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.e2e_windows) }}
+    defaults:
+      run:
+        shell: bash
+    steps: *e2e-steps
+
+  # windows-arm64 shards since its build plus every spec in one `build` job took 61-79 min and a red
+  # reran all of it (#6748). Its own chain, so it neither waits for nor blocks the windows-x64 build.
+  e2e-build-windows-arm64:
+    name: Build e2e (${{ matrix.platform }})
+    needs: plan
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.post_merge != 'covered' && needs.plan.outputs.paths == 'true' && (needs.plan.outputs.full == 'true' || needs.plan.outputs.tauri == 'true') && needs.plan.outputs.e2e_windows_arm64_any == 'true' }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.e2e_build_windows_arm64) }}
+    env: *build-env
+    defaults:
+      run:
+        shell: bash
+    steps: *build-steps
+
+  # Half the specs per shard on the slower arm64 runner, after a ~7-min dependency install.
+  e2e-windows-arm64:
+    name: E2E ${{ matrix.multi && 'multi' || format('specs {0}/{1}', matrix.shard, matrix.shards) }} (${{ matrix.platform }})
+    needs: [plan, e2e-build-windows-arm64]
+    if: ${{ !cancelled() && needs.e2e-build-windows-arm64.result == 'success' }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.e2e_windows_arm64) }}
     defaults:
       run:
         shell: bash
@@ -998,6 +1048,8 @@ jobs:
         e2e-linux,
         e2e-build-windows,
         e2e-windows,
+        e2e-build-windows-arm64,
+        e2e-windows-arm64,
         e2e-build-macos,
         e2e-macos,
         e2e-models
@@ -1023,6 +1075,8 @@ jobs:
           E2E_LINUX_RESULT: ${{ needs.e2e-linux.result }}
           E2E_BUILD_WINDOWS_RESULT: ${{ needs.e2e-build-windows.result }}
           E2E_WINDOWS_RESULT: ${{ needs.e2e-windows.result }}
+          E2E_BUILD_WINDOWS_ARM64_RESULT: ${{ needs.e2e-build-windows-arm64.result }}
+          E2E_WINDOWS_ARM64_RESULT: ${{ needs.e2e-windows-arm64.result }}
           E2E_BUILD_MACOS_RESULT: ${{ needs.e2e-build-macos.result }}
           E2E_MACOS_RESULT: ${{ needs.e2e-macos.result }}
         run: |
@@ -1032,6 +1086,7 @@ jobs:
           case " $RESULTS " in *" failure "*|*" cancelled "*) exit 1 ;; esac
           bash .github/actions/ci-tier/e2e-gate.sh "$E2E_BUILD_LINUX_RESULT" "$E2E_LINUX_RESULT"
           bash .github/actions/ci-tier/e2e-gate.sh "$E2E_BUILD_WINDOWS_RESULT" "$E2E_WINDOWS_RESULT"
+          bash .github/actions/ci-tier/e2e-gate.sh "$E2E_BUILD_WINDOWS_ARM64_RESULT" "$E2E_WINDOWS_ARM64_RESULT"
           bash .github/actions/ci-tier/e2e-gate.sh "$E2E_BUILD_MACOS_RESULT" "$E2E_MACOS_RESULT"
 
   # A failed scheduled run opens (or comments on) one issue: nothing else reads its result. Write access

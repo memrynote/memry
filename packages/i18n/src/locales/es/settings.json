@@ -2625,7 +2625,8 @@
         "group": "Permisos",
         "hint": "Se aplica a todos los chats del agente",
         "access": "Acceso",
-        "changes": "Cambios"
+        "changes": "Cambios",
+        "saveFailed": "El cambio no se guardó. El ajuste que se muestra es el que está en vigor."
       },
       "runtimes": {
         "group": "Entornos de ejecución del agente",

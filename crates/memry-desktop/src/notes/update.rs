@@ -407,6 +407,15 @@ impl NotesService {
                         "a note's file took a cover its record could not: no record"
                     );
                 }
+                if plan.body_changed
+                    && let Err(error) = open.vault.write_back().stamp_body_edit(id)
+                {
+                    tracing::warn!(
+                        scope = SCOPE,
+                        note_id = id,
+                        "the edit's time was not recorded: {error}"
+                    );
+                }
                 Ok(plan.emoji.is_some())
             },
             between,
@@ -464,6 +473,8 @@ struct Plan {
     added: Vec<String>,
     /// The body the file takes.
     sent: String,
+    /// The body is not the file's: the note's `modifiedAt` moves once the file holds it.
+    body_changed: bool,
 }
 
 /// The file's next text: `text`, the file without a byte order mark, with the update applied.
@@ -522,6 +533,7 @@ fn next_text(
     let body_tags_changed =
         content.is_some_and(|content| tag_keys(&parsed.content) != tag_keys(content));
     let body = content.map_or_else(|| parsed.content.clone(), str::to_owned);
+    let parsed_body = parsed.content.clone();
     let properties = keys_changed
         .then(|| edited_values(&frontmatter, &patched, types))
         .filter(|(before, after)| before != after);
@@ -543,6 +555,7 @@ fn next_text(
         cover,
         tags_changed: tags_edited || body_tags_changed,
         added: change.map(|change| change.added).unwrap_or_default(),
+        body_changed: body != parsed_body,
         sent: body.clone(),
     };
     Ok((output, plan))

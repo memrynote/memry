@@ -124,6 +124,15 @@ export function InboxListView({
   // close when the selection empties; a stale flag would block every inbox key.
   if (!isInBulkMode && isBulkSnoozeOpen) setIsBulkSnoozeOpen(false)
 
+  // A pending id hides its row until the list stops returning it. Dropping it then lets the row
+  // show again when an Undo puts it back; kept, it hid the restored row until a remount.
+  const stalePendingIds = [...pendingArchiveIds].filter(
+    (id) => !backendItems.some((item) => item.id === id)
+  )
+  if (!isLoading && stalePendingIds.length > 0) {
+    setPendingArchiveIds((prev) => new Set([...prev].filter((id) => !stalePendingIds.includes(id))))
+  }
+
   // Filtered items
   const items = useMemo(() => {
     const visibleItems = showSnoozedItems
@@ -449,8 +458,17 @@ export function InboxListView({
       }
 
       // A fired reminder row carries the inbox item id — mark it viewed on open.
-      if (entry.inboxItemId) {
-        void inboxService.markViewed(entry.inboxItemId)
+      // The tab opens either way; a failed write is logged, never left unhandled.
+      const viewedId = entry.inboxItemId
+      if (viewedId) {
+        inboxService.markViewed(viewedId).then(
+          (result) => {
+            if (!result.success) {
+              log.warn(`Failed to mark reminder ${viewedId} viewed: ${result.error ?? 'unknown'}`)
+            }
+          },
+          (caught: unknown) => log.warn(`Failed to mark reminder ${viewedId} viewed`, caught)
+        )
       }
 
       const tab = buildReminderTargetTab({

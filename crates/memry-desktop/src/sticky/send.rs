@@ -336,7 +336,8 @@ impl StickySend<'_> {
             return Err(SendError::ProjectMissing);
         }
         let title = input.title.clone();
-        let change = tasks.create(input)?;
+        // `sendToTask` calls the domain's `createTask`, not `tasks:create`, so no schema bound.
+        let change = tasks.create_unchecked(input)?;
         let target_id = change
             .created
             .into_iter()

@@ -8,7 +8,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use memry_desktop::e2e::crdt_body;
+use memry_desktop::e2e::crdt_body::{self, MarkdownSource};
 use memry_desktop::editor::{BARRIER_WAIT, EditorHost};
 use memry_desktop::seams::secure_store::DeviceIdentityStore;
 use memry_desktop::session::{OpenVault, Session};
@@ -48,13 +48,6 @@ pub fn e2e_writeback_debug_state(
             last_error: debug.last_error,
             source_restore: None,
         }))
-}
-
-/// `getCrdtMarkdownSourceState` of desktop `test-hooks.ts:576`.
-#[derive(Debug, Clone, Serialize)]
-pub struct E2eMarkdownSource {
-    pub source: String,
-    pub current: Option<String>,
 }
 
 fn editor_host(app: &AppHandle<Wry>) -> Result<Arc<EditorHost>, CommandError> {
@@ -98,20 +91,16 @@ pub async fn e2e_get_crdt_doc_body(
     .await
 }
 
-/// `getCrdtMarkdownSourceState`: the author's bytes kept beside the open document and the house
-/// style it serializes to now, null when no window has the note open or no record exists.
+/// `getCrdtMarkdownSourceState` of desktop `test-hooks.ts:576`: the author's bytes kept beside
+/// the open document and the house style it serializes to now, null when no window has the note
+/// open or no record exists.
 #[tauri::command]
 pub async fn e2e_get_crdt_markdown_source(
     app: AppHandle<Wry>,
     note_id: String,
-) -> Result<Option<E2eMarkdownSource>, CommandError> {
+) -> Result<Option<MarkdownSource>, CommandError> {
     read_open_document(app, move |host, open, store| {
-        crdt_body::markdown_source(host, &open.vault, store, &note_id).map(|found| {
-            found.map(|record| E2eMarkdownSource {
-                source: record.source,
-                current: record.current,
-            })
-        })
+        crdt_body::markdown_source(host, &open.vault, store, &note_id)
     })
     .await
 }

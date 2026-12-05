@@ -52,8 +52,11 @@ export const onLinkingRequest = (callback: (event: LinkingRequestEvent) => void)
 export const onLinkingApproved = (callback: (event: LinkingApprovedEvent) => void): (() => void) =>
   subscribeToEvent(events.syncLinkingApprovedEvent, callback)
 
-export const onVaultBindingChanged = (callback: (state: VaultBindingState) => void): (() => void) =>
-  subscribeToEvent(events.syncVaultBindingChangedEvent, callback)
+/** `onListening` runs once the event reaches this page; a decision sent before then reaches nobody. */
+export const onVaultBindingChanged = (
+  callback: (state: VaultBindingState) => void,
+  onListening?: () => void
+): (() => void) => subscribeToEvent(events.syncVaultBindingChangedEvent, callback, onListening)
 
 /** The master key cannot decrypt the account's data; the user restores it with the recovery phrase. */
 export const onVaultRecoveryNeeded = (

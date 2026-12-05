@@ -16,6 +16,7 @@
 //! | a task whose project a peer deleted is deleted and pushed | orphan repair, the driver's pass      |
 //! | a body owed a per-note pull arrives in the driver's pass | `body_step`, `note_body_sync` confirmed |
 //! | a pass whose pull failed leaves every body debt owed   | `driver/bodies.rs` skip rule          |
+//! | a repaired vault pulls back what its damage took       | `repair_resync`, #3517                |
 
 #![cfg(feature = "harness")]
 
@@ -23,6 +24,8 @@
 mod device_key;
 #[path = "harness_server/mod.rs"]
 mod harness_server;
+#[path = "sync_driver_harness/repair_resync.rs"]
+mod repair_resync;
 #[path = "sync_driver_harness/too_large.rs"]
 mod too_large;
 

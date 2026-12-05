@@ -8,6 +8,7 @@ use memry_core::api::calendar_records::{
 use memry_core::domain::calendar_items::event_search::EventSearchHit;
 use memry_core::domain::calendar_items::linked_notes::LinkedNote;
 use memry_core::domain::calendar_items::projection::ProjectionItem;
+use memry_core::domain::calendar_items::reads::ListedEvent;
 use memry_core::storage::repositories::instants;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -241,8 +242,9 @@ impl CalendarProjectionItemView {
     }
 }
 
-/// `CalendarEventRecord`. The core keeps no recurrence exceptions, parent event, original
-/// start, archive or sync time on an event, so those are always `null`.
+/// `CalendarEventRecord`. A single event's read carries no recurrence exceptions, parent event,
+/// original start, archive or sync time, so those are `null`; the list fills them
+/// ([`ListedEvent`]).
 #[derive(Debug, Clone, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct CalendarEventView {
@@ -298,6 +300,27 @@ impl From<CalendarEventRecord> for CalendarEventView {
             target_calendar_id: e.target_calendar_id,
             archived_at: None,
             synced_at: None,
+        }
+    }
+}
+
+/// `mapCalendarEvent` (`calendar-handlers.ts:112`) for `LIST_EVENTS`.
+impl From<ListedEvent> for CalendarEventView {
+    fn from(e: ListedEvent) -> Self {
+        let recurrence_exceptions = e.recurrence_exceptions_json.and_then(|text| {
+            serde_json::from_str(&text)
+                .inspect_err(|error| {
+                    tracing::warn!("a calendar recurrence exception list is not JSON: {error}");
+                })
+                .ok()
+        });
+        Self {
+            recurrence_exceptions,
+            parent_event_id: e.parent_event_id,
+            original_start_time: e.original_start_time,
+            archived_at: e.archived_at,
+            synced_at: iso(e.synced_at),
+            ..e.record.into()
         }
     }
 }

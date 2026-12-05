@@ -525,6 +525,26 @@ describe('InboxListView', () => {
     })
   })
 
+  it('shows an archived row again once Undo brings it back to the list', async () => {
+    vi.useFakeTimers()
+    const view = () => <InboxListView selectedTypes={new Set()} showSnoozedItems={false} />
+    const { rerender } = renderWithProviders(view())
+
+    fireEvent.click(screen.getByRole('button', { name: 'Archive item' }))
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(200)
+    })
+    expect(mocks.archiveWithUndo).toHaveBeenCalledWith('item-1', 'Saved Link')
+    expect(screen.queryByText('Saved Link')).not.toBeInTheDocument()
+
+    // The refetch after the archive drops the row; the one after the toast's Undo returns it.
+    mocks.inboxState.items = []
+    rerender(view())
+    mocks.inboxState.items = [item]
+    rerender(view())
+    expect(screen.getByText('Saved Link')).toBeInTheDocument()
+  })
+
   it('warns after the success toast when an embedded image was filed as a link', async () => {
     vi.useFakeTimers()
     mocks.fileItem.mockResolvedValueOnce({
