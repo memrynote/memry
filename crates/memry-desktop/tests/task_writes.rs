@@ -507,6 +507,34 @@ fn tasks_move_into_a_done_status_rolls_a_repeating_task() {
 }
 
 #[test]
+fn tasks_move_into_a_done_status_announces_tags_changed_for_a_tagged_roll() {
+    let f = Fixture::new();
+    let id = daily_with(&f, json!({ "title": "Review", "tags": ["work"] }));
+    let done = f.status(&f.project, true);
+
+    let written = f
+        .service
+        .move_task(moved(
+            json!({ "taskId": id, "targetStatusId": done, "position": 0 }),
+        ))
+        .unwrap();
+
+    let [
+        TaskEvent::Moved(moved_id),
+        TaskEvent::Created(next),
+        TaskEvent::TagsChanged,
+    ] = written.events.as_slice()
+    else {
+        panic!(
+            "moved, the next occurrence, then its tags: {:?}",
+            written.events
+        );
+    };
+    assert_eq!(moved_id, &id);
+    assert_eq!(f.view(next).tags, ["work"]);
+}
+
+#[test]
 fn tasks_reorder_refuses_lists_of_different_lengths_and_lists_each_reordered_id() {
     let f = Fixture::new();
     let a = f.task("A", None, &[]);
