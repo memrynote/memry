@@ -560,9 +560,9 @@ fn tasks_rank_in_their_own_corpus() {
 
 /// Desktop's `truncateQuery` (`search.ts:554`): 300 `NOT`s build an expression
 /// deeper than FTS5 accepts, and a word past the cap does not narrow the index
-/// hits. The last case is a departure: desktop's fuzzy title fallback reads the
-/// uncut text (`search.ts:605`), so its `zebra` would drop `alpha`; here the
-/// fallback gets the cut text too (`lpha` finds `alpha` only by title).
+/// hits. The fuzzy title fallback reads the uncut text (`search.ts:605`), so
+/// `zebra` past the cap still narrows it: `lpha` alone would find `alpha` by
+/// title, `lpha` and `zebra` together find nothing.
 #[test]
 fn a_query_past_five_hundred_units_searches_its_first_five_hundred() {
     let (data, index) = databases();
@@ -574,5 +574,7 @@ fn a_query_past_five_hundred_units_searches_its_first_five_hundred() {
     let tail = format!("{}zebra", "alpha ".repeat(100));
     assert_eq!(ids(&notes(&data, &index, &tail)), ["n1"]);
     let fuzzy = format!("lpha{}zebra", " ".repeat(500));
+    assert!(notes(&data, &index, &fuzzy).is_empty());
+    let fuzzy = format!("lpha{}lph", " ".repeat(500));
     assert_eq!(ids(&notes(&data, &index, &fuzzy)), ["n1"]);
 }

@@ -200,14 +200,7 @@ pub struct Groups {
 }
 
 /// Searches every type `filter` wants, at most `limit` hits per group, as
-/// desktop's `searchAll` does. The text is cut once to its first 500 UTF-16
-/// units (`query::truncated`), the cut desktop makes before the index query
-/// and the alias leg (`search.ts:554,632,644`).
-///
-/// Departure: desktop hands the fuzzy title fallback the uncut text
-/// (`search.ts:605`), so a huge paste costs fuzzy work per title for every
-/// word in it. Here the fallback gets the cut text too, and words past unit
-/// 500 no longer narrow which titles it matches.
+/// desktop's `searchAll` does.
 ///
 /// `data` is consulted for every hit, so a tombstone applied since the last
 /// [`reindex`] cannot surface: the index is allowed to be stale, the answer is
@@ -219,7 +212,6 @@ pub fn search(
     filter: &SearchFilter,
     limit: usize,
 ) -> Result<Groups, StorageError> {
-    let query = query::truncated(query);
     let mut groups = Groups::default();
     for kind in SearchType::ALL
         .into_iter()
@@ -241,6 +233,10 @@ pub fn search(
 /// matches. A query with operators or a quoted phrase takes the index's hits
 /// alone, and one with no searchable term finds nothing.
 ///
+/// The index query and the alias leg read the first 500 UTF-16 units of `raw`
+/// (`query::truncated`), and the fuzzy fallback reads all of it, as desktop's
+/// do (`search.ts:554,605,632,644`).
+///
 /// `only`, when set, holds the ids the group may return. Unlike the filter's
 /// date and tags it narrows the index query itself, so `limit` counts the rows
 /// it keeps (desktop's note file type filter, `search.ts:93-101,120`).
@@ -253,7 +249,8 @@ pub(super) fn search_type(
     only: Option<&HashSet<String>>,
     limit: usize,
 ) -> Result<Vec<SearchHit>, StorageError> {
-    let Some(query) = query::parse(raw) else {
+    let cut = query::truncated(raw);
+    let Some(query) = query::parse(cut) else {
         return Ok(Vec::new());
     };
     let kept = filter.kept(data, kind)?;
@@ -277,7 +274,7 @@ pub(super) fn search_type(
     }
     match kind {
         SearchType::Note | SearchType::Journal => {
-            names::merge_aliases(data, index, raw, hits, kind, limit, &keeps)
+            names::merge_aliases(data, index, cut, hits, kind, limit, &keeps)
         }
         SearchType::Task | SearchType::Inbox => Ok(hits),
     }

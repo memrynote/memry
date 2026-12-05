@@ -161,15 +161,15 @@ impl GroupedStats {
 
 /// Desktop's `searchAll`: the four groups, filtered and scored, with `semantic`
 /// (best first, from [`semantic::note_hits`]) fused into notes, journals and inbox.
-/// Empty `semantic` answers from the index alone. The text is cut to its first
-/// 500 UTF-16 units, and a text with no searchable term answers nothing.
+/// Empty `semantic` answers from the index alone. A text with no searchable term
+/// in its first 500 UTF-16 units answers nothing.
 pub fn search_all(
     data: &Connection,
     index: &Connection,
     query: &GroupedQuery,
     semantic: &[SemanticHit],
 ) -> GroupedResponse {
-    let text = super::query::truncated(&query.text);
+    let text = query.text.as_str();
     if super::query::parse(text).is_none() {
         return GroupedResponse::default();
     }
