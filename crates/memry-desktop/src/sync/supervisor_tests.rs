@@ -374,3 +374,38 @@ async fn stop_aborts_the_running_pass_and_closes_the_driver() {
     let after = supervisor.sync_now().await;
     assert_eq!(after.reason, Some(SyncNowBlockedReason::Unavailable));
 }
+
+/// Offline no pass runs, yet a status read counts the writes queued since the last one, as
+/// Electron's `getStatus` reads the queue (`sync-state-manager.ts:247`).
+#[tokio::test(start_paused = true)]
+async fn a_status_read_counts_the_writes_queued_while_offline() {
+    let rig = Rig::new();
+    let supervisor = rig.start().await;
+    rig.net.set(Reachable::Offline);
+    settle().await;
+    let passes = rig.passes();
+    rig.db
+        .call_blocking(|conn| {
+            conn.execute(
+                "INSERT INTO outbox (item_type, item_id, op, enqueued_at) \
+                 VALUES ('project', 'p1', 'update', 0), ('task', 't1', 'upsert', 0)",
+                [],
+            )
+            .map(drop)
+            .map_err(|error| memry_core::api::errors::StorageError::Failed {
+                what: error.to_string(),
+            })
+        })
+        .unwrap();
+    supervisor.request_push();
+    settle().await;
+
+    let status = supervisor.status_now().await;
+    assert_eq!(status.status, SyncStatusValue::Offline);
+    assert_eq!(status.pending_count, 2);
+    assert_eq!(
+        rig.passes(),
+        passes,
+        "reading the status runs no pass offline"
+    );
+}

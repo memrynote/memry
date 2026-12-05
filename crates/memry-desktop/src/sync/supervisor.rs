@@ -263,6 +263,22 @@ impl SyncSupervisor {
         self.status.borrow().clone()
     }
 
+    /// The latest status with `pendingCount` read from the outbox now, as Electron reads the
+    /// queue on every status read (`sync-state-manager.ts:247`). The loop counts the outbox only
+    /// after a pass, and no pass runs offline or paused, so its count misses every write since.
+    pub async fn status_now(&self) -> SyncStatus {
+        let mut status = self.status();
+        match status::pending_count(&self.db).await {
+            Ok(pending) => status.pending_count = pending,
+            Err(error) => tracing::warn!(
+                %error,
+                pending_count = status.pending_count,
+                "could not read the outbox depth; the status keeps the last pass's count"
+            ),
+        }
+        status
+    }
+
     /// Aborts a running pass, closes the driver and ends the loop.
     pub async fn stop(&self) {
         self.bootstrap.abandon();
