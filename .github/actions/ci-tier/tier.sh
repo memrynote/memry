@@ -23,8 +23,8 @@ files=$(cat)
 emit() {
   { echo "full=$1"; echo "tauri=$2"; echo "swift=$3"; echo "electron=$4"; echo "intel=$5"; echo "macos=$6"
     echo "rust_windows=$7"; echo "rust_macos=$8"; echo "tauri_windows=$9"; echo "tauri_macos=${10}"; echo "rust_linux_arm64=${11}"
-    echo "rust_models=${12}"; echo "e2e_only=${13}"; echo "post_merge=${14}"; echo "e2e_models=${15}"; }
-  echo "tier: full=$1 tauri=$2 swift=$3 electron=$4 intel=$5 macos=$6 rust_windows=$7 rust_macos=$8 tauri_windows=$9 tauri_macos=${10} rust_linux_arm64=${11} rust_models=${12} e2e_only=${13} post_merge=${14} e2e_models=${15}" >&2
+    echo "rust_models=${12}"; echo "e2e_only=${13}"; echo "post_merge=${14}"; echo "e2e_models=${15}"; echo "rust_budget=${16}"; }
+  echo "tier: full=$1 tauri=$2 swift=$3 electron=$4 intel=$5 macos=$6 rust_windows=$7 rust_macos=$8 tauri_windows=$9 tauri_macos=${10} rust_linux_arm64=${11} rust_models=${12} e2e_only=${13} post_merge=${14} e2e_models=${15} rust_budget=${16}" >&2
 }
 
 # A tiered PR is any PR whose base is not main: one into feat/tauri-v2, or one stacked on another PR's
@@ -33,7 +33,8 @@ tiered=false
 if [ "$EVENT" = "pull_request" ] && [ "$BASE_REF" != "main" ]; then tiered=true; fi
 
 # Intel Macs run on main and on workflow_dispatch only. A tiered PR, the merge queue, and a push or
-# scheduled run of feat/tauri-v2 skip them (Nightly proptest runs the Intel leg).
+# scheduled run of feat/tauri-v2 skip them (Nightly proptest runs the Intel leg). A dispatch of
+# feat/tauri-v2 keeps the Tauri macos-x64 build but not the Rust Intel leg (rust-legs.jq).
 intel=true
 if [ "$EVENT" = "merge_group" ] || [ "$tiered" = true ] \
   || { { [ "$EVENT" = "push" ] || [ "$EVENT" = "schedule" ]; } && [ "$REF" = "refs/heads/feat/tauri-v2" ]; }; then
@@ -71,13 +72,13 @@ if [ "$EVENT" = "pull_request" ] && [ "$(printf '%s\n' "$files" | grep -c .)" -g
 # from the default branch, which is feat/tauri-v2 today.
 if [ "$EVENT" = "push" ] && [ "$REF" = "refs/heads/feat/tauri-v2" ] && [ "${QUEUE_TESTED:-false}" = true ] && [ "$LISTED" = true ] \
   && ! printf '%s\n' "$files" | grep -E '(^|/)Cargo\.(toml|lock)$|(^|/)rust-toolchain(\.toml)?$|(^|/)\.cargo/|^pnpm-lock\.yaml$|^scripts/fetch-(pdfium|tesseract-sources)\.mjs$|^crates/memry-ml-worker/build\.rs$|^\.github/(actions/|workflows/(rust-ci|desktop-tauri-ci)\.yml$)' >/dev/null; then
-  emit true true false "$electron" "$intel" false none none none none false false false covered false; exit 0
+  emit true true false "$electron" "$intel" false none none none none false false false covered false true; exit 0
 fi
 if [ "${POST_MERGE:-false}" = true ] && [ "$EVENT" = "schedule" ]; then
   if [ "$REF" != "refs/heads/feat/tauri-v2" ] || [ "${SCHEDULE_TESTED:-false}" = true ]; then
-    emit true true false "$electron" "$intel" false none none none none false false false covered false; exit 0
+    emit true true false "$electron" "$intel" false none none none none false false false covered false true; exit 0
   fi
-  emit true true true "$electron" "$intel" "$macos" tests tests tests tests false true false true true; exit 0
+  emit true true true "$electron" "$intel" "$macos" tests tests tests tests false true false true true true; exit 0
 fi
 
 # ML models and smoke legs (`part: "models"` on ubuntu-22.04 and windows-2022). In the merge queue
@@ -136,7 +137,7 @@ fi
 
 # Untiered runs, `full-ci` and an unreadable file list run every leg.
 if [ "$tiered" != true ] || [[ ",$LABELS," == *",full-ci,"* ]] || [ "$LISTED" != true ]; then
-  emit true true true "$electron" "$intel" "$macos" tests tests tests tests true "$rust_models" "$e2e_only" false "$e2e_models"; exit 0
+  emit true true true "$electron" "$intel" "$macos" tests tests tests tests true "$rust_models" "$e2e_only" false "$e2e_models" true; exit 0
 fi
 
 # A fast-tier PR adds the Linux arm64 worker leg when it changes the worker or the crates it links
@@ -147,6 +148,16 @@ fi
 linux_arm64=false
 if printf '%s\n' "$files" | grep -E '^(crates/(memry-ml-worker|memry-ml|memry-media)/|crates/(Cargo\.(toml|lock)|rust-toolchain\.toml)$|crates/\.cargo/|scripts/fetch-(pdfium|tesseract-sources)\.mjs$|packages/contracts/test-vectors/(embeddings-text|pixel-tensors|audio-features)\.json$|apps/desktop-tauri/src-tauri/resources/tessdata/|\.github/(actions/(ci-tier|free-disk|ort-static|tesseract-sources)/|workflows/rust-ci\.yml$))' >/dev/null; then
   linux_arm64=true
+fi
+
+# The Linux `budget` leg (rust-legs.jq) times calendar_get_range for one month in release: the
+# command and its IPC helpers, the calendar service and the settings and property definitions it
+# reads, memry-core's calendar API, projection and storage, the test and its support, the Cargo
+# inputs and this CI. A fast-tier PR runs it only for such a diff; every full run keeps it, the merge
+# queue included, so a path missed here still runs before the merge.
+budget=false
+if printf '%s\n' "$files" | grep -E '^(apps/desktop-tauri/src-tauri/(src/commands/(calendar|mod|notes)\.rs$|tests/(calendar\.rs$|support/)|Cargo\.toml$|build\.rs$)|crates/memry-desktop/(src/(calendar|session|settings)(/|\.rs$)|src/notes/property_definitions|Cargo\.toml$)|crates/memry-core/(src/(api/calendar|domain/calendar_items/|storage/)|Cargo\.toml$)|crates/(Cargo\.(toml|lock)|rust-toolchain\.toml)$|crates/\.cargo/|\.github/(actions/ci-tier/|workflows/rust-ci\.yml$))' >/dev/null; then
+  budget=true
 fi
 
 # App behavior: the Tauri app and its Rust shells, everything the renderer bundles
@@ -182,4 +193,4 @@ else
   legs="tests tests tests tests"
 fi
 read -r rust_windows rust_macos tauri_windows tauri_macos <<< "$legs"
-emit false "$tauri" "$swift" "$electron" "$intel" "$macos" "$rust_windows" "$rust_macos" "$tauri_windows" "$tauri_macos" "$linux_arm64" false "$e2e_only" false "$e2e_models"
+emit false "$tauri" "$swift" "$electron" "$intel" "$macos" "$rust_windows" "$rust_macos" "$tauri_windows" "$tauri_macos" "$linux_arm64" false "$e2e_only" false "$e2e_models" "$budget"
