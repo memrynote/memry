@@ -75,6 +75,9 @@ outputs:
   rust_models:
     description: The memry-ml / memry-ml-worker model and smoke legs run on Linux and Windows (every full push/schedule/dispatch/full-ci, and a merge queue group that touches ML, the worker, media, native inputs, vectors, tessdata, Cargo or rust-ci)
     value: ${{ steps.tier.outputs.rust_models }}
+  rust_budget:
+    description: The Linux `budget` Rust leg runs (every full run, and a fast-tier PR whose diff touches the calendar range read it times, its Cargo inputs or this CI)
+    value: ${{ steps.tier.outputs.rust_budget }}
   e2e_only:
     description: >-
       True on a tiered PR (without full-ci) or merge_group when every changed file is under
