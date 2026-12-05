@@ -154,20 +154,7 @@ vi.mock('./editors', async (importOriginal) => {
         onBlur={onBlur}
       />
     ),
-    CheckboxEditor: ({
-      value,
-      onChange
-    }: {
-      value: boolean
-      onChange: (value: boolean) => void
-    }) => (
-      <input
-        aria-label="checkbox-editor"
-        type="checkbox"
-        checked={value}
-        onChange={(event) => onChange(event.target.checked)}
-      />
-    ),
+    CheckboxEditor: actual.CheckboxEditor,
     DateEditor: ({
       value,
       onChange,
@@ -364,6 +351,22 @@ describe('PropertyRow', () => {
     expect(onDelete).not.toHaveBeenCalled()
   })
 
+  it('reveals the hover-only row buttons when they take keyboard focus', () => {
+    render(
+      <PropertyRow
+        property={property({ type: 'date', value: '2026-01-01' })}
+        onValueChange={vi.fn()}
+        onDelete={vi.fn()}
+      />
+    )
+
+    for (const name of ['properties.delete: Title', 'properties.showOnCalendar']) {
+      const button = screen.getByRole('button', { name })
+      expect(button).toHaveClass('opacity-0', 'pointer-events-none')
+      expect(button).toHaveClass('focus-visible:opacity-100', 'focus-visible:pointer-events-auto')
+    }
+  })
+
   it('renders primitive editors and disabled name editing', () => {
     const onValueChange = vi.fn()
     const { rerender } = render(
@@ -372,7 +375,7 @@ describe('PropertyRow', () => {
         onValueChange={onValueChange}
       />
     )
-    fireEvent.click(screen.getByLabelText('checkbox-editor'))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Title' }))
     expect(onValueChange).toHaveBeenCalledWith(true)
 
     rerender(
