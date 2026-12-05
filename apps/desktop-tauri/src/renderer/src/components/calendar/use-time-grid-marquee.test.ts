@@ -203,18 +203,24 @@ describe('useTimeGridMarquee', () => {
     chip.dataset.visualType = 'event'
 
     act(() => {
-      result.current.handlers.onMouseDown({
-        button: 1,
-        clientY: 96,
-        target: ref.current,
-        preventDefault: vi.fn()
-      } as unknown as React.MouseEvent)
-      result.current.handlers.onMouseDown({
-        button: 0,
-        clientY: 96,
-        target: chip,
-        preventDefault: vi.fn()
-      } as unknown as React.MouseEvent)
+      result.current.handlers.onMouseDown(
+        {
+          button: 1,
+          clientY: 96,
+          target: ref.current,
+          preventDefault: vi.fn()
+        } as unknown as React.MouseEvent,
+        0
+      )
+      result.current.handlers.onMouseDown(
+        {
+          button: 0,
+          clientY: 96,
+          target: chip,
+          preventDefault: vi.fn()
+        } as unknown as React.MouseEvent,
+        0
+      )
     })
 
     expect(result.current.isDragging).toBe(false)

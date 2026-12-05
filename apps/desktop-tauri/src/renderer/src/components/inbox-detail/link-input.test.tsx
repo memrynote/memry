@@ -52,13 +52,13 @@ describe('LinkInput', () => {
       results: VAULT_HITS.filter((hit) => hit.title.toLowerCase().includes(text.toLowerCase())),
       queryTimeMs: 0
     }))
-    ;(window as Window & { api: unknown }).api = createMockApi()
+    window.api = createMockApi() as unknown as typeof window.api
   })
 
   it('finds a note outside the 50 most recently modified, and offers no duplicate create', async () => {
     // The recent-notes list is full of unrelated notes; only the vault-wide
     // search knows the old note.
-    window.api.notes.list = vi.fn().mockResolvedValue({
+    ;(window.api.notes as unknown as { list: unknown }).list = vi.fn().mockResolvedValue({
       notes: Array.from({ length: 50 }, (_, i) => ({ id: `recent-${i}`, title: `Recent ${i}` })),
       total: 51,
       hasMore: true

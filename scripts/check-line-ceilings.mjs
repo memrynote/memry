@@ -10,7 +10,9 @@
  */
 import { readdir, readFile } from 'node:fs/promises'
 import { dirname, join, relative, resolve, sep } from 'node:path'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { fileURLToPath } from 'node:url'
+
+import { isMain } from './release/is-main.mjs'
 
 // Anchored to this file, never to the caller's cwd. `scripts/` sits at the
 // repo root, so this resolves the same from anywhere. With `process.cwd()`,
@@ -108,4 +110,4 @@ async function main() {
   process.exit(1)
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main()
+if (isMain(import.meta)) await main()
