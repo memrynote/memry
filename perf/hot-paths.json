@@ -384,8 +384,8 @@
       "ownerStep": 18,
       "ownerIssue": 3535,
       "corpus": "a 100 MiB file against the sync harness",
-      "harness": null,
-      "harnessGap": "no producer times an upload or the round trip during one yet (#3558 stage 41b); crates/memry-core/tests/attachment_stream.rs proves streamed framing equals the in-memory framing, not bounded memory",
+      "harness": "MEMRY_ENV=development MEMRY_PERF_UPLOAD_FILE=<file> cargo test -p memry-tauri --release --test integration attachment_upload_perf:: -- --ignored --nocapture",
+      "harnessGap": "the Electron side is a second command: MEMRY_PERF_UPLOAD=1 MEMRY_PERF_UPLOAD_FILE=<file> pnpm --filter @memry/desktop exec vitest run --config config/vitest.config.ts --project main-integration attachments-upload-perf; no test bounds an upload's memory, crates/memry-core/tests/attachment_stream.rs proves streamed framing equals the in-memory framing",
       "budgets": [
         {
           "kind": "ratio-to-electron",
@@ -408,8 +408,19 @@
           "source": "#3535 Streaming upload"
         }
       ],
-      "electronBaseline": null,
-      "tauriResult": null
+      "electronBaseline": {
+        "machine": "Mac17,9 (Apple M5 Pro), harness Worker on miniflare, one 100 MiB random file, host load 12-18",
+        "source": "apps/desktop/src/main/sync/attachments-upload-perf.integration.test.ts, median of 5 after a warm-up (#3535 Performance)",
+        "values": [{ "metric": "upload of a 100 MiB file", "statistic": "median", "ms": 4917 }]
+      },
+      "tauriResult": {
+        "machine": "Mac17,9 (Apple M5 Pro), harness Worker on miniflare, one 100 MiB random file, host load 12-18",
+        "source": "apps/desktop-tauri/src-tauri/tests/attachment_upload_perf.rs, median of 5 after a warm-up; notes_list over 1000 notes during 5 uploads, n 10299 (#3535 Performance)",
+        "values": [
+          { "metric": "upload of a 100 MiB file", "statistic": "median", "ms": 4492 },
+          { "metric": "command round trip during an upload", "statistic": "p99", "ms": 3.82 }
+        ]
+      }
     },
     {
       "id": "zip-import-streaming",

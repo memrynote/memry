@@ -34,6 +34,8 @@ mod ai_structured;
 mod app_data_dir;
 #[path = "attachment_errors.rs"]
 mod attachment_errors;
+#[path = "attachment_upload_perf.rs"]
+mod attachment_upload_perf;
 #[path = "binary.rs"]
 mod binary;
 #[path = "bindings.rs"]
