@@ -21,7 +21,9 @@ use memry_desktop::agent::runtime::{
 };
 use memry_desktop::agent::tools::{DesktopToolHost, NoteWriteEvents, NoteWrites, VAULT_CLOSED};
 use memry_desktop::import::task_writes::ImportWriteEvent;
+use memry_desktop::journal::update::DayUpdated;
 use memry_desktop::notes::service::NotesService;
+use memry_desktop::session::OpenVault;
 use memry_desktop::vault::config::VaultConfig;
 use memry_desktop::vault::hash::content_hash;
 use rmcp::model::CallToolResult;
@@ -33,7 +35,7 @@ use crate::tasks_service::draft;
 use crate::vault_env::{Env, WAIT};
 use crate::vault_settings::opened_noticing;
 
-const CONVERSATION: &str = "conversation-1";
+pub(crate) const CONVERSATION: &str = "conversation-1";
 
 struct Host {
     trusted: Mutex<Vec<String>>,
@@ -65,10 +67,11 @@ impl GateHost for Host {
 }
 
 #[derive(Default)]
-struct Events {
+pub(crate) struct Events {
     tags_changed: Mutex<usize>,
     settings: Mutex<Vec<String>>,
     checklist: Mutex<usize>,
+    pub(crate) days: Mutex<Vec<String>>,
 }
 
 impl NoteWriteEvents for Events {
@@ -86,19 +89,23 @@ impl NoteWriteEvents for Events {
         *self.checklist.lock().unwrap() += 1;
     }
     fn rows_landed(&self) {}
+    fn day_saved(&self, _: &OpenVault, _: &VaultConfig, _: bool, saved: &DayUpdated) {
+        self.days.lock().unwrap().push(saved.entry.date.clone());
+    }
 }
 
-struct App {
-    e: Env,
+pub(crate) struct App {
+    pub(crate) e: Env,
     store: Arc<dyn SecureStore>,
     registry: Arc<ToolRegistry>,
-    gate: Arc<AgentWriteGate>,
+    pub(crate) gate: Arc<AgentWriteGate>,
+    pub(crate) notes: Arc<NotesService>,
     host: Arc<Host>,
-    events: Arc<Events>,
+    pub(crate) events: Arc<Events>,
     requested: mpsc::UnboundedReceiver<PendingApproval>,
 }
 
-fn app() -> App {
+pub(crate) fn app() -> App {
     let (e, store, _) = opened_noticing(
         daily("journal"),
         &[
@@ -114,8 +121,9 @@ fn app() -> App {
         .reindex_until(&|| false, &mut LinkChanges::default())
         .unwrap();
     let events = Arc::new(Events::default());
+    let notes = NotesService::new(e.tier.clone(), store.clone());
     let writes = NoteWrites {
-        notes: NotesService::new(e.tier.clone(), store.clone()),
+        notes: notes.clone(),
         events: events.clone(),
     };
     let tools = DesktopToolHost::new(e.session.clone(), open.vault_id, store.clone())
@@ -134,6 +142,7 @@ fn app() -> App {
         store,
         registry,
         gate,
+        notes,
         host,
         events,
         requested,
@@ -141,7 +150,7 @@ fn app() -> App {
 }
 
 /// `(code, message)` of a refused call, or the reply of one that landed.
-fn outcome(result: &CallToolResult) -> Result<Value, (String, String)> {
+pub(crate) fn outcome(result: &CallToolResult) -> Result<Value, (String, String)> {
     let text = serde_json::to_value(result).unwrap()["content"][0]["text"]
         .as_str()
         .unwrap()
@@ -161,7 +170,7 @@ fn outcome(result: &CallToolResult) -> Result<Value, (String, String)> {
 }
 
 impl App {
-    fn spawn(
+    pub(crate) fn spawn(
         &self,
         tool: &str,
         args: Value,
@@ -194,7 +203,7 @@ impl App {
         (card, outcome(&result))
     }
 
-    async fn approved(&mut self, tool: &str, args: Value) -> (PreviewKind, Value) {
+    pub(crate) async fn approved(&mut self, tool: &str, args: Value) -> (PreviewKind, Value) {
         let (card, result) = self.answered(tool, args, ApproveToolDecision::Allow).await;
         (
             card.preview_kind,
@@ -222,7 +231,7 @@ impl App {
     }
 }
 
-fn keys(value: &Value) -> Vec<&str> {
+pub(crate) fn keys(value: &Value) -> Vec<&str> {
     value
         .as_object()
         .unwrap()

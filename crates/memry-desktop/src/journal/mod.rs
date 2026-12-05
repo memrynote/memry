@@ -106,7 +106,7 @@ pub fn entry(
 }
 
 /// [`entry`], and the file's text it was read from.
-fn read_entry(
+pub(crate) fn read_entry(
     open: &OpenVault,
     journal: &Journal,
     date: &str,

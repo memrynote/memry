@@ -21,6 +21,7 @@ mod read_note;
 mod read_notes;
 mod read_tasks;
 mod view_file;
+mod write_journal;
 mod write_notes;
 
 use std::fmt::Display;
@@ -141,15 +142,16 @@ impl VaultToolHost for DesktopToolHost {
                 .map(ToolReply::new)
             }
             view_file::TOOL => self.view_file(args).await,
-            _ if write_notes::TOOLS.contains(&tool) => {
+            _ if write_notes::TOOLS.contains(&tool) || tool == write_journal::TOOL => {
                 let Some(writes) = self.note_writes.clone() else {
                     return Err(not_available(tool));
                 };
                 let open = self.open_vault()?;
                 let identity = Arc::clone(&self.identity);
                 let tool = tool.to_owned();
-                tokio::task::spawn_blocking(move || {
-                    write_notes::call(&tool, &args, &open, &writes, identity)
+                tokio::task::spawn_blocking(move || match tool.as_str() {
+                    write_journal::TOOL => write_journal::call(&args, &open, &writes, identity),
+                    _ => write_notes::call(&tool, &args, &open, &writes, identity),
                 })
                 .await
                 .map_err(internal)?

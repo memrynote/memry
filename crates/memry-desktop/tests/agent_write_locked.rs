@@ -14,7 +14,9 @@ use memry_desktop::agent::runtime::{
 };
 use memry_desktop::agent::tools::{DesktopToolHost, NoteWriteEvents, NoteWrites};
 use memry_desktop::import::task_writes::ImportWriteEvent;
+use memry_desktop::journal::update::DayUpdated;
 use memry_desktop::notes::service::NotesService;
+use memry_desktop::session::OpenVault;
 use memry_desktop::vault::config::VaultConfig;
 use rmcp::model::CallToolResult;
 use serde_json::{Value, json};
@@ -73,6 +75,7 @@ impl NoteWriteEvents for Quiet {
     fn app_settings_changed(&self, _: &str, _: Vec<String>) {}
     fn checklist_written(&self, _: ImportWriteEvent) {}
     fn rows_landed(&self) {}
+    fn day_saved(&self, _: &OpenVault, _: &VaultConfig, _: bool, _: &DayUpdated) {}
 }
 
 struct App {
