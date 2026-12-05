@@ -127,7 +127,7 @@ pub async fn notes_export_html<R: Runtime>(
 }
 
 /// The headless export: the note at `target`, with no dialog. In-process only (tests and the
-/// agent API's future port); it is not a command, so no webview reaches it.
+/// agent API, `shell::agent_tools`); it is not a command, so no webview reaches it.
 pub fn export_html_to<R: Runtime>(
     app: &AppHandle<R>,
     input: ExportNoteInput,
