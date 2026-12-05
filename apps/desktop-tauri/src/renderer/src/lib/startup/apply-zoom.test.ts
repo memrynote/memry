@@ -1,12 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { StartupState } from '../../../../generated/bindings'
 import { applyStartupZoom, getStartupZoomFactor, ZOOM_STORAGE_KEY } from './apply-zoom'
 
-const baseState = {
+const baseState: StartupState = {
   theme: 'system',
   locale: 'en',
   zoom: 1,
   platform: 'darwin',
   colorTheme: null,
+  accentColor: null,
+  direction: 'ltr',
   startupVault: null
 }
 
