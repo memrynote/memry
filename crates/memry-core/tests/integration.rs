@@ -539,6 +539,8 @@ mod mention_mask_untrusted;
 mod note_aliases;
 #[path = "note_blocks_vectors.rs"]
 mod note_blocks_vectors;
+#[path = "note_body_stamp.rs"]
+mod note_body_stamp;
 #[path = "note_embedded_attachments.rs"]
 mod note_embedded_attachments;
 #[path = "note_header_status.rs"]

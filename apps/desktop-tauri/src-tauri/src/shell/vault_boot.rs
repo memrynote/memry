@@ -261,7 +261,7 @@ fn register_editor_host(app: &AppHandle<Wry>, session: &Session) {
             broadcast(&notifier, CrdtProviderReadyEvent { vault_path });
         }
         HostEvent::Edited { note_id } => match &tier {
-            Some(tier) => tier.schedule(&note_id),
+            Some(tier) => tier.schedule_edit(&note_id),
             None => tracing::error!(
                 scope = "editor",
                 note_id,

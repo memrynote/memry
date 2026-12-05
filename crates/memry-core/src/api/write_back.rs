@@ -6,7 +6,7 @@
 use crate::api::errors::StorageError;
 use crate::crdt::errors::CrdtError;
 use crate::domain::note_files::LogMark;
-use crate::domain::notes::journal_day;
+use crate::domain::notes::{self, journal_day};
 use crate::domain::write_back::{self, BodyRead};
 use crate::markdown::convert::EmbedResolver;
 use crate::markdown::convert::api::Converter;
@@ -102,6 +102,13 @@ impl WriteBackReader {
                 conn, note_id, content, body, now,
             ))
         })?
+    }
+
+    /// [`notes::stamp_body_edit`]: an edit made in this app reached the note's file.
+    pub fn stamp_body_edit(&self, note_id: &str) -> Result<bool, StorageError> {
+        let now = crate::api::tasks_write::now_ms();
+        self.db
+            .call_blocking(move |conn| notes::stamp_body_edit(conn, note_id, now))
     }
 
     /// [`write_back::title`].

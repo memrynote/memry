@@ -112,7 +112,17 @@ pub fn project_note(
              aliases = COALESCE(excluded.aliases, notes.aliases),
              properties = excluded.properties,
              created_at = excluded.created_at,
-             modified_at = excluded.modified_at,
+             -- A body edit moves `modifiedAt` with no clock tick (chapter 06
+             -- §6.4, #2616), so a record reaching a live note can carry an
+             -- older time than the row's: the later one stays.
+             modified_at = CASE
+                 WHEN notes.deleted_at IS NOT NULL
+                   OR excluded.deleted_at IS NOT NULL
+                   OR notes.modified_at IS NULL
+                   OR excluded.modified_at > notes.modified_at
+                 THEN excluded.modified_at
+                 ELSE notes.modified_at
+             END,
              clock = excluded.clock,
              synced_at = excluded.synced_at,
              deleted_at = excluded.deleted_at",

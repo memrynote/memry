@@ -717,3 +717,26 @@ fn bytes_the_app_wrote_put_back_outside_are_an_outside_edit() {
         "the put-back file is kept before the save replaces it"
     );
 }
+
+/// A save of a new body moves the note's `modified` and keeps its `created` (#7008, desktop
+/// `notes-crud.ts` `newModified`); a save of the body the file holds moves neither.
+#[test]
+fn a_saved_body_moves_modified_and_keeps_created() {
+    let (e, notes) = opened(&[("Plan.md", "Hello.\n")]);
+    let open = e.session.current().unwrap();
+    let id = id_at(&e, "Plan.md");
+    let dates = || {
+        let note = memry_desktop::notes::read::get(&open, &id, None).unwrap();
+        let note = note.expect("the note");
+        (note.created, note.modified)
+    };
+    let before = dates();
+    // A later millisecond than the file's.
+    std::thread::sleep(std::time::Duration::from_millis(5));
+    notes.update(&open, save(&id, "Hello.\n")).unwrap();
+    assert_eq!(dates(), before);
+    notes.update(&open, save(&id, "Hello again.\n")).unwrap();
+    let after = dates();
+    assert_eq!(after.0, before.0);
+    assert!(after.1 > before.1, "{after:?} {before:?}");
+}
