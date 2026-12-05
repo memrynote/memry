@@ -12,9 +12,6 @@
   "exclude": [
     "src/renderer/src/App.test.tsx",
     "src/renderer/src/agent-chat/__tests__/message-stream.test.tsx",
-    "src/renderer/src/agent-mcp/canvas-write-handler.test.tsx",
-    "src/renderer/src/agent-mcp/current-note-handler.test.tsx",
-    "src/renderer/src/agent-mcp/desktop-api-handler.test.tsx",
     "src/renderer/src/components/bulk/bulk-file-panel.test.tsx",
     "src/renderer/src/components/calendar/calendar-event-popover.test.tsx",
     "src/renderer/src/components/calendar/calendar-page.test.tsx",

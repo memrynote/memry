@@ -1208,8 +1208,6 @@ const createMockApi = () => ({
   },
 
   // Event subscriptions (return unsubscribe function)
-  onMainInvoke: vi.fn().mockReturnValue(() => {}),
-  respondToMainInvoke: vi.fn(),
   onVaultStatusChanged: vi.fn().mockReturnValue(() => {}),
   onVaultIndexProgress: vi.fn().mockReturnValue(() => {}),
   onTagsProgress: vi.fn().mockReturnValue(() => {}),
