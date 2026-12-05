@@ -2,6 +2,8 @@
 //! (`packages/sync-client/src/item-handlers/home-page-handler.ts:32-108`),
 //! rule for rule.
 //!
+//! - **Desktop's schema refuses first** (chapter 13): a live remote it
+//!   rejects is [`Inbound::Refused`] before any rule below.
 //! - **Widgets that are present and not JSON array text are skipped** before
 //!   the clock is touched (`:40-47`), so a later readable version of the board
 //!   still wins. A `null` or a value that is not text is refused, as
@@ -59,6 +61,9 @@ pub fn apply_remote(
         Ok(_) => return task_merge::wholesale(conn, record, now_ms),
         Err(_) => return desktop_records::unreadable(conn, record, now_ms),
     };
+    if desktop_records::fails_desktop_schema(ITEM_TYPE, remote.object(), KEPT.not_null) {
+        return Ok(Inbound::Refused);
+    }
     let remote_object = remote.object();
     match remote_object.get("widgets") {
         None => {}

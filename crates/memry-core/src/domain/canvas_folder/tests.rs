@@ -306,3 +306,26 @@ fn a_folder_made_on_a_downloaded_vault_states_the_server_id() {
     })
     .expect("bound folder");
 }
+
+/// Chapter 13: desktop's schema refuses before the create rule reads anything, so a create that
+/// fails both is ledgered for a later build rather than skipped for good.
+#[test]
+fn a_create_the_schema_refuses_is_refused_before_the_create_rule() {
+    let (db, _dir) = open("canvas-folder-refused-create");
+    db.call_blocking(|conn| {
+        for body in [
+            json!({"vaultId": VAULT, "path": null, "clock": {"peer": 1}}),
+            json!({"path": 5, "clock": {"peer": 1}}),
+        ] {
+            let totals = pull(conn, vec![remote(ITEM_TYPE, "cvf_work", &body)])?;
+            assert_eq!(
+                totals.refused,
+                [(ITEM_TYPE.to_owned(), "cvf_work".to_owned())],
+                "{body}"
+            );
+            assert!(sync_items::load(conn, ITEM_TYPE, "cvf_work")?.is_none());
+        }
+        Ok(())
+    })
+    .expect("refused create");
+}
