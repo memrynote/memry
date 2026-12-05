@@ -43,11 +43,28 @@ const test = base.extend<{ page: Page }>({
   }
 })
 
+/**
+ * The "Connect Google" pill renders once the Google status read returns, and its width moves the
+ * view switcher: a click aimed at a view before that lands on its neighbour (`calendar-marquee`'s
+ * `openCalendar`; run 47537630564 stayed on week). Whether the pill shows depends on that status,
+ * so the click repeats until the view holds.
+ */
 async function openCalendarView(page: Page, name: 'Day' | 'Week'): Promise<void> {
   await page.getByRole('button', { name: 'Calendar' }).click()
   await expect(page.getByTestId('calendar-page')).toBeVisible()
-  await page.getByTestId('calendar-page').getByRole('button', { name, exact: true }).click()
-  await expect(page.getByTestId('calendar-view')).toHaveAttribute('data-view', name.toLowerCase())
+  const view = page.getByTestId('calendar-view')
+  const want = name.toLowerCase()
+  await expect
+    .poll(
+      async () => {
+        if ((await view.getAttribute('data-view')) !== want) {
+          await page.getByTestId('calendar-page').getByRole('button', { name, exact: true }).click()
+        }
+        return view.getAttribute('data-view')
+      },
+      { timeout: 60_000, intervals: [500, 1_000] }
+    )
+    .toBe(want)
 }
 
 /**
