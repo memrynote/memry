@@ -1,7 +1,8 @@
 //! The attachment backfill (#3535 S5): queues the vault files a note owns or
 //! embeds that the server never got (`attachment-backfill.ts`,
 //! `attachment-files.ts` `referencedVaultFiles`). Every upload re-drive runs it
-//! before the drain.
+//! before the drain, and a write of a note runs it for that note alone
+//! ([`queue_note_files`]).
 //!
 //! It only adds: a queue row, a record that follows a renamed file, or a
 //! record that counts a pre-record note's files as known. Each note's writes
@@ -13,7 +14,7 @@ use std::io::{self, Read};
 use std::sync::{Arc, LazyLock};
 
 use regex::Regex;
-use rusqlite::Connection;
+use rusqlite::{Connection, OptionalExtension};
 
 use super::plan::{ChangePlan, NoteAttachments};
 use super::queue::VaultFiles;
@@ -137,7 +138,9 @@ pub async fn backfill(db: &Db, vault: Arc<dyn VaultFiles>) -> Result<BackfillRep
         if note.local_only {
             continue;
         }
-        let files = match note_files(vault.as_ref(), &note, &ids, &file_notes) {
+        let found = body_of(vault.as_ref(), &note)
+            .and_then(|body| note_files(vault.as_ref(), &note, body.as_deref(), &ids, &file_notes));
+        let files = match found {
             Ok(files) => files,
             Err(error) => {
                 report.errors.push(format!("note {}: {error}", note.id));
@@ -163,32 +166,112 @@ pub async fn backfill(db: &Db, vault: Arc<dyn VaultFiles>) -> Result<BackfillRep
     Ok(report)
 }
 
+/// The files one note owns or embeds that the server never got, queued as a
+/// write of the note lands (`queueEmbeddedVaultFilesWith`,
+/// `attachment-backfill.ts:199`): the backfill of that note alone, read from
+/// the body its file holds, so they upload with the write instead of at the
+/// next re-drive. A note that is gone, kept local or not markdown queues
+/// nothing. Returns the rows it added.
+pub async fn queue_note_files(
+    db: &Db,
+    vault: Arc<dyn VaultFiles>,
+    note_id: &str,
+) -> Result<usize, StorageError> {
+    let id = note_id.to_owned();
+    let Some(note) = db
+        .call(move |conn| live_notes(conn, Some(&id)))
+        .await?
+        .pop()
+    else {
+        return Ok(0);
+    };
+    if note.local_only || !note.markdown {
+        return Ok(0);
+    }
+    let unreadable = |error: io::Error| StorageError::Failed {
+        what: format!("note {}: {error}", note.id),
+    };
+    let body = body_of(vault.as_ref(), &note).map_err(unreadable)?;
+    let embedded = match (&note.path, &body) {
+        (Some(path), Some(body)) => embedded_files(body, path, &note.id),
+        _ => Vec::new(),
+    };
+    let (ids, file_notes) = db.call(move |conn| owners_of(conn, &embedded)).await?;
+    let files = note_files(vault.as_ref(), &note, body.as_deref(), &ids, &file_notes)
+        .map_err(unreadable)?;
+    let refusals = db.call(|conn| upload_queue::refusals(conn)).await?;
+    db.call(move |conn| backfill_note(conn, vault.as_ref(), &refusals, &note, files))
+        .await
+}
+
+/// What [`backfill`] knows of every live note, for `files` alone: the
+/// `attachments/<folder>/` folders that name a live note, and the live file
+/// notes at those paths with whether their bytes are on their way.
+fn owners_of(
+    conn: &Connection,
+    files: &[String],
+) -> Result<(BTreeSet<String>, BTreeMap<String, (String, bool)>), StorageError> {
+    let mut note_ids = BTreeSet::new();
+    let mut file_notes = BTreeMap::new();
+    let mut live = conn
+        .prepare_cached("SELECT 1 FROM notes WHERE id = ?1 AND deleted_at IS NULL")
+        .map_err(failed)?;
+    let mut file_note = conn
+        .prepare_cached(
+            "SELECT n.id, n.attachment_id IS NOT NULL
+             FROM notes n JOIN note_files f ON f.note_id = n.id
+             WHERE f.path = ?1 AND n.deleted_at IS NULL AND n.file_type != 'markdown'",
+        )
+        .map_err(failed)?;
+    for file in files {
+        if let Some(rest) = file.strip_prefix("attachments/") {
+            let folder = rest.split('/').next().unwrap_or_default();
+            if live.exists([folder]).map_err(failed)? {
+                note_ids.insert(folder.to_owned());
+            }
+        } else if let Some(owner) = file_note
+            .query_row([file], |row| Ok((row.get(0)?, row.get(1)?)))
+            .optional()
+            .map_err(failed)?
+        {
+            file_notes.insert(file.clone(), owner);
+        }
+    }
+    Ok((note_ids, file_notes))
+}
+
+/// A markdown note's body as its file holds it, up to [`MAX_BODY_BYTES`];
+/// `None` for a file note, a note with no known file, or a file that is gone.
+fn body_of(vault: &dyn VaultFiles, note: &NoteRow) -> io::Result<Option<String>> {
+    let Some(path) = note.path.as_deref().filter(|_| note.markdown) else {
+        return Ok(None);
+    };
+    match vault.open(path) {
+        Ok(file) => {
+            let mut bytes = Vec::new();
+            file.take(MAX_BODY_BYTES).read_to_end(&mut bytes)?;
+            Ok(Some(String::from_utf8_lossy(&bytes).into_owned()))
+        }
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
 /// The files to offer for `note`: a file note's own file, its own folder, and
-/// what its body embeds outside every note's folder (the folder scan owns
+/// what its `body` embeds outside every note's folder (the folder scan owns
 /// those) and outside a file note that has its bytes on their way.
 fn note_files(
     vault: &dyn VaultFiles,
     note: &NoteRow,
+    body: Option<&str>,
     note_ids: &BTreeSet<String>,
     file_notes: &BTreeMap<String, (String, bool)>,
 ) -> io::Result<Vec<String>> {
     let mut found = own_folder_files(vault, &note.id)?;
-    let Some(path) = &note.path else {
+    let (Some(path), Some(body)) = (&note.path, body) else {
         return Ok(found);
     };
-    if !note.markdown {
-        return Ok(found);
-    }
-    let body = match vault.open(path) {
-        Ok(file) => {
-            let mut bytes = Vec::new();
-            file.take(MAX_BODY_BYTES).read_to_end(&mut bytes)?;
-            String::from_utf8_lossy(&bytes).into_owned()
-        }
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(found),
-        Err(error) => return Err(error),
-    };
-    for file in embedded_files(&body, path, &note.id) {
+    for file in embedded_files(body, path, &note.id) {
         let keep = match file.strip_prefix("attachments/") {
             Some(rest) => {
                 let folder = rest.split('/').next().unwrap_or_default();
