@@ -80,6 +80,9 @@ pub enum SyncEvent {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TransferStep {
     pub attachment_id: String,
+    /// The vault-relative, `/`-separated file it moves, the form of
+    /// [`SyncEvent::AttachmentFailed`]'s `disk_path`; `None` when unknown or outside the vault.
+    pub disk_path: Option<String>,
     pub progress: u8,
     pub status: TransferPhase,
 }

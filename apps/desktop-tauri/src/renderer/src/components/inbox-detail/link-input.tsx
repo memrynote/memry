@@ -133,7 +133,7 @@ export const LinkInput = ({
   // Searches the whole vault's index. Electron listed the 50 most recently
   // modified notes and filtered titles here, so an older note was never found
   // and the create row offered a duplicate of it.
-  const { data: searchResults = [], isLoading: isSearching } = useQuery({
+  const { data: searchResults = [], isLoading } = useQuery({
     queryKey: ['notes', 'search', 'quick', debouncedQuery],
     queryFn: async () => {
       const query = debouncedQuery.trim()
@@ -149,6 +149,11 @@ export const LinkInput = ({
     },
     enabled: debouncedQuery.length >= 2
   })
+  // Inside the debounce the typed text has not been searched yet. Electron showed the create row
+  // there (`apps/desktop/src/renderer/src/components/inbox-detail/link-input.tsx:131`), so a click
+  // on it was lost when the row turned into the spinner, and Enter staged a duplicate of an
+  // existing note.
+  const isSearching = isLoading || debouncedQuery !== searchQuery
 
   // Filter out already linked notes
   const availableResults = searchResults.filter(
@@ -158,6 +163,7 @@ export const LinkInput = ({
   // Offer creation unless the typed title is already on the board — as a search
   // hit or as a note already staged — so Enter never silently makes a duplicate.
   const canCreateNote =
+    !isSearching &&
     trimmedQuery.length >= 2 &&
     !searchResults.some((note) => note.title.toLowerCase() === trimmedQuery.toLowerCase()) &&
     !linkedNotes.some((note) => note.title.toLowerCase() === trimmedQuery.toLowerCase())

@@ -18,6 +18,7 @@
 use std::collections::HashSet;
 use std::fs::File;
 use std::io::{Read, Seek};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use tokio::sync::mpsc;
@@ -50,6 +51,9 @@ const NONCE_LEN: usize = 24;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TransferProgress {
     pub attachment_id: String,
+    /// The file the transfer reads or lands at, when known: a download's landing path, a queued
+    /// upload's vault file (`outbox`). The renderer finds a file block's transfer by it.
+    pub path: Option<PathBuf>,
     pub phase: TransferPhase,
     pub chunks_completed: u32,
     pub total_chunks: u32,
@@ -377,6 +381,7 @@ impl Step {
     fn tell(&self, phase: TransferPhase, chunks_completed: u32, bytes_transferred: u64) {
         self.progress.tell(TransferProgress {
             attachment_id: self.attachment_id.clone(),
+            path: None,
             phase,
             chunks_completed,
             total_chunks: self.total_chunks,

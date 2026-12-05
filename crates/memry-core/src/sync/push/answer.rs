@@ -6,11 +6,11 @@ use serde_json::Value as Json;
 use crate::api::errors::ApiError;
 use crate::protocol::http::DEFAULT_BASE_DELAY_MS;
 
-/// Chapter 00 §0.5's `INTERNAL_ERROR` row: 500, 502 and 503 are the only
-/// statuses the table calls retryable, and they are the ones §5.6's ladder
-/// answers. A `501` is a deployment gap (§0.6.1) and halving cannot help it.
-pub(super) fn is_retryable_5xx(error: &ApiError) -> bool {
-    matches!(error, ApiError::Status { status, .. } if matches!(status, 500 | 502 | 503))
+/// §5.6: any 5xx on a batch that can still split halves it, as the Electron
+/// desktop does (`push-coordinator.ts:396`). The edge's answer to an
+/// oversized push is not limited to §0.5's `INTERNAL_ERROR` statuses.
+pub(super) fn is_5xx(error: &ApiError) -> bool {
+    matches!(error, ApiError::Status { status, .. } if *status >= 500)
 }
 
 pub(super) fn string_set(body: &Json, key: &str) -> Vec<String> {
