@@ -307,6 +307,18 @@ carry exists for exactly this reason
 absent key preserves the local list, and **an explicit empty array still
 clears**, which is how a real unlink travels.
 
+**Normative, the task lists.** A task's `tags`, `linkedNoteIds` and
+`linkedCanvasIds` are the exception to `null` as a clear: **absent or `null`
+keeps the local list, and only `[]` clears it.** The Rust core keeps the list
+on `null` and applies the rest of the record
+(`crates/memry-core/src/domain/task_merge/carried.rs:38-41`, `:53-55`). The
+Electron desktop (frozen) declares the lists without `.nullable()`
+(`packages/contracts/src/sync-payloads.ts:56-58`), so it refuses a record with
+a `null` list as `schema_invalid`, and its handler gates on `if (data.tags)`
+(`apps/desktop/src/main/sync/item-handlers/task-handler.ts:228-242`,
+`:319-321`). Neither client clears a list on `null`, and a sender MUST NOT send
+`null` for one.
+
 ## 13.5 `SyncTimestampSchema` — the cautionary fact
 
 **Normative, and reproduced here in full because it is the most important
@@ -414,7 +426,9 @@ as a fallback when `cover` is absent and is never written.
 The note's other names, the frontmatter `aliases:` list, normalized as chapter
 12 §12.7.2 describes. A sender that read the note's file sends the list it
 read, `[]` when the note has none; the Rust core writes an emptied list as `[]`
-(`crates/memry-core/src/domain/notes/metadata.rs:240-248`).
+(`crates/memry-core/src/domain/notes/metadata.rs:240-248`), and a note it
+creates from aliases it knows as that list, `[]` included
+(`crates/memry-core/src/domain/notes/mod.rs:252-291`).
 A sender that could not read the file omits the key. A receiver treats an
 array, `[]` included, as the list to hold, and treats absent or `null` as "the
 sender does not know" and keeps its own
@@ -481,9 +495,16 @@ the only object-valued field in any field-merged list (chapter 06 §6.4.1).
 a timed task in minutes. The write path keeps it a positive integer and only on
 a task with a `dueTime`, and clears it in the same write that clears `dueTime`
 (`packages/domain-tasks/src/commands.ts:612-614`); the wire reader stays loose
-like every other field here. The Electron desktop (frozen) writes the key on
-both apply paths, so an absent key applies as `null`, as it does for every
-scalar task column.
+like every other field here. When the remote replaces the local task whole
+(chapter 06 §6.3.1), an absent key applies as `null`, as it does for every
+scalar task column: the Electron desktop (frozen) writes
+`data.durationMinutes ?? null`
+(`apps/desktop/src/main/sync/item-handlers/task-handler.ts:296`, `:352`), and
+the Rust core stores the payload and reads the duration only from it
+(`crates/memry-core/src/domain/task_records.rs:319`). When the field merge
+runs, both clients follow chapter 06 §6.3 step 8: a winner the remote omits
+leaves the local value (`packages/sync-client/src/field-merge.ts:127-137`,
+`crates/memry-core/src/sync/field_merge.rs:95-100`).
 
 **Older builds.** No version byte moves for this field (chapter 06 §6.7).
 What an older build does with it depends on whether it keeps unknown keys:
@@ -653,13 +674,13 @@ neither list is a wire constraint on the other.
   colour**; only a sender that knows the field can say `false` (`:393-396`).
   A client that mints a definition on a palette colour MUST say `false`, or a
   peer holding the tag takes the palette's colour over the one its user picked
-  (`crates/memry-core/src/domain/tag_admin.rs:471-476`,
+  (`crates/memry-core/src/domain/tag_admin.rs:474-479`,
   `crates/memry-core/src/domain/tag_mint.rs:69-74`).
 - **`views`: `undefined` keeps the local value, `null` is an explicit clear**
   (`:355-356`). **A sender that holds no views omits the key** (the core mints
   a definition without one, `crates/memry-core/src/domain/tag_mint.rs:69-74`),
   and an explicit "no views" travels as `[]`
-  (`crates/memry-core/src/domain/tag_admin.rs:577-587`); deleting a tag's last
+  (`crates/memry-core/src/domain/tag_admin.rs:580-591`); deleting a tag's last
   view writes `[]` (`crates/memry-core/src/api/tag_hub.rs:78-82`).
   Desktop builds before this rule send `views: null` for a tag without saved
   views, which clears a peer's; the receive rule is unchanged.
@@ -701,18 +722,28 @@ neither list is a wire constraint on the other.
   because its projection keys names without ASCII case: the projection's deleted
   row first, else a deleted `tag_definition` item, which is all a device holds
   of a peer's delete of a tag it never had live
-  (`crates/memry-core/src/domain/tag_admin.rs:193-215`,
-  `crates/memry-core/src/domain/tag_admin.rs:452-455`). A peer's delete of one
+  (`crates/memry-core/src/domain/tag_admin.rs:196-219`,
+  `crates/memry-core/src/domain/tag_admin.rs:455-458`). A peer's delete of one
   spelling's item marks the projection row of another spelling's live item
   deleted too; the core then edits that live item, which projects it live again
-  (`crates/memry-core/src/domain/tag_admin.rs:456-463`). Builds before this
+  (`crates/memry-core/src/domain/tag_admin.rs:459-466`). Builds before this
   rule could hold two live definitions that now fold equal. A client MUST read one of them, the
-  survivor: the higher `schema.t` (none below 0), then the older `createdAt`,
-  then the smaller id by UTF-16 code unit
-  (`crates/memry-core/src/domain/tag_admin.rs:87-142`). The Electron desktop
-  (frozen) deletes the others on vault open, after copying into the survivor
-  any icon, category, views or authored colour it lacks, and pushes the
-  deletes. Every device picks the same
+  survivor: the higher schema rank, then the older `createdAt`, then the
+  smaller id by UTF-16 code unit. The rank is -1 with no schema (absent or
+  `null`), else the schema's `t` read as §13.7.7.1 says, a missing or invalid
+  `t` as 0 (`apps/desktop/src/main/tags/merge-definitions.ts:16-38`,
+  `crates/memry-core/src/domain/tag_admin.rs:87-144`,
+  `crates/memry-core/src/domain/tag_identity.rs:124-133`). The Electron desktop
+  (frozen) and the Rust core on desktop delete the others on vault open, after
+  copying into the survivor any icon, category, views or authored colour it
+  lacks, and push the deletes
+  (`apps/desktop/src/main/tags/merge-definitions.ts:40-105`,
+  `crates/memry-core/src/domain/tag_identity.rs:30-113`,
+  `crates/memry-desktop/src/tasks/defaults.rs:18-71`). The merge reads an
+  absent `colorAuthored` as not authored, as Electron's column stores it
+  (`apps/desktop/src/main/sync/item-handlers/tag-definition-handler.ts:139`,
+  `crates/memry-core/src/domain/tag_identity.rs:115-122`). iOS reads the
+  survivor and does not merge. Every device picks the same
   survivor from the same rows, so devices converge on one id. An older build
   that still compares ASCII-only can mint a plain definition under its own
   spelling again; the next open merges it back, and since the survivor keeps
@@ -1011,7 +1042,9 @@ newer device's values (§6.9.0,
 no device has clocked that path and no value is present, as the Electron desktop
 (frozen) does. A stored default records no decision, because the Electron
 desktop's write path stores the whole group, so it is never seeded and cannot
-overwrite another device's choice.
+overwrite another device's choice. The Rust core runs the same rule on desktop's
+vault open (`crates/memry-core/src/domain/app_settings/mod.rs:248-338`,
+`crates/memry-desktop/src/settings.rs:105-124`).
 
 ### 13.7.14 `filter` — `packages/contracts/src/sync-payloads.ts:93-105`
 
@@ -1393,7 +1426,8 @@ key of the wrong type, a `clock` tick that is not a safe non-negative integer
 (`packages/contracts/src/sync-api.ts:386`), or `null` in any schema key
 but `icon` and `deletedAt` (`packages/contracts/src/sync-payloads.ts:218-225`). The
 Electron desktop (frozen) refuses it as `parse_error` or `schema_invalid` before
-its handler reads the local row. Rust also refuses a
+its handler reads the local row. The Rust core checks it first too
+(`crates/memry-core/src/domain/canvas_folder/merge.rs:59`). Rust also refuses a
 tick not written as a JSON integer literal (`1.0`, `-0`, `1e0`); no
 conforming writer emits one
 (`crates/memry-core/src/domain/desktop_records/mod.rs:118-119`). With no local row, a
@@ -1459,7 +1493,8 @@ key of the wrong type, a `clock` tick that is not a safe non-negative integer
 (`packages/contracts/src/sync-api.ts:386`), or `null` in any schema key
 but `icon` and `cover` (`packages/contracts/src/sync-payloads.ts:330-342`). The
 Electron desktop (frozen) refuses it as `parse_error` or `schema_invalid` before
-its handler reads the local row. Rust also refuses a
+its handler reads the local row. The Rust core checks it first too
+(`crates/memry-core/src/domain/home_page/merge.rs:64`). Rust also refuses a
 tick not written as a JSON integer literal (`1.0`, `-0`, `1e0`); no
 conforming writer emits one
 (`crates/memry-core/src/domain/desktop_records/mod.rs:118-119`). With no local row, a
@@ -1526,7 +1561,8 @@ key of the wrong type, a `clock` tick that is not a safe non-negative integer
 (`packages/contracts/src/sync-api.ts:386`), or `null` in any schema key
 (`packages/contracts/src/sync-payloads.ts:494-500`). The Electron desktop
 (frozen) refuses it as `parse_error` or `schema_invalid` before its handler
-reads the local row. Rust also refuses a
+reads the local row. The Rust core checks it first too
+(`crates/memry-core/src/domain/sticky_draft/merge.rs:51`). Rust also refuses a
 tick not written as a JSON integer literal (`1.0`, `-0`, `1e0`); no
 conforming writer emits one
 (`crates/memry-core/src/domain/desktop_records/mod.rs:118-119`). With no local row, a
