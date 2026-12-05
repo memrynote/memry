@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 
 import { ProjectModal } from './project-modal'
+import { settingsService } from '@/services/settings-service'
 import type { Project, Status } from '@/data/tasks-data'
 
 vi.mock('@memry/i18n/renderer', () => ({
@@ -305,16 +306,17 @@ describe('ProjectModal', () => {
 
   describe('default project switch', () => {
     const mockTaskSettings = (defaultProjectId: string | null) => {
-      const setTaskSettings = vi.fn().mockResolvedValue({ success: true })
-      const settingsApi = window.api.settings as Record<string, unknown>
-      settingsApi.getTaskSettings = vi.fn().mockResolvedValue({
+      vi.spyOn(settingsService, 'getTaskSettings').mockResolvedValue({
         defaultProjectId,
         defaultSortOrder: 'manual',
         defaultView: 'all',
-        staleInboxDays: 7
+        staleInboxDays: 7,
+        nestedSubtasks: true
       })
-      settingsApi.setTaskSettings = setTaskSettings
-      return setTaskSettings
+      return vi
+        .spyOn(settingsService, 'setTaskSettings')
+        .mockReset()
+        .mockResolvedValue({ success: true })
     }
 
     it('makes the edited project the default', async () => {
