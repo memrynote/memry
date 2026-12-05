@@ -40,9 +40,17 @@ async function openGeneralSettings(
   await expect(languageLabel).toBeVisible()
 }
 
+// Radix Select focuses the selected option once the list is placed, and a scroll button that
+// mounts later scrolls the focused option back into view. A click aimed at an option further down
+// (Türkçe) landed on what that scroll moved under the pointer: CI switched to Ελληνικά. The
+// option is focused and chosen with Enter, which does not depend on where the list scrolled.
 async function chooseLanguage(page: Page, nativeName: string): Promise<void> {
   await page.locator('#language-select').click()
-  await page.getByRole('option', { name: nativeName }).click()
+  await expect(page.locator('[role="option"][data-state="checked"]')).toBeFocused()
+  const option = page.getByRole('option', { name: nativeName })
+  await option.focus()
+  await expect(option).toBeFocused()
+  await page.keyboard.press('Enter')
 }
 
 test.describe('i18n', () => {
