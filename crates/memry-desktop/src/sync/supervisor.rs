@@ -17,6 +17,7 @@ use std::sync::Arc;
 use memry_core::api::errors::StorageError;
 use memry_core::seams::reachability::{Reachability, ReachabilityObserver, Reachable};
 use memry_core::storage::Db;
+use memry_core::storage::outbox_writes::OutboxObserver;
 use memry_core::sync::outbox;
 use memry_core::sync::socket::HintSink;
 use tokio::sync::{broadcast, mpsc, oneshot, watch};
@@ -109,6 +110,11 @@ impl SyncSupervisor {
         parts
             .reachability
             .observe(Arc::new(Observer(commands.downgrade())));
+        // Every write that queued an outbox row asks for a push once it committed, as Electron's
+        // queue does (`runtime.ts:899`); no command has to remember to (#7126).
+        parts
+            .db
+            .observe_outbox(Arc::new(Observer(commands.downgrade())));
         let online = parts.reachability.current() != Reachable::Offline;
         let first = status::derive(&StatusFacts {
             gate: GateDecision::NotStarted(gate::SyncNotStartedReason::Unavailable),
@@ -359,6 +365,14 @@ impl ReachabilityObserver for Observer {
     fn on_change(&self, reachable: Reachable) {
         if let Some(commands) = self.0.upgrade() {
             let _ = commands.send(Command::Reachable(reachable));
+        }
+    }
+}
+
+impl OutboxObserver for Observer {
+    fn outbox_written(&self) {
+        if let Some(commands) = self.0.upgrade() {
+            let _ = commands.send(Command::RequestPush);
         }
     }
 }

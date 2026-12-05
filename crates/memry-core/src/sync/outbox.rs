@@ -353,6 +353,7 @@ fn insert(
         params![change.item_type(), change.item_id(), op, payload, now_ms],
     )
     .map_err(failed)?;
+    crate::storage::outbox_writes::noted();
     Ok(Some(tx.last_insert_rowid()))
 }
 

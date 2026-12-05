@@ -294,9 +294,6 @@ async fn capture(shared: &Shared, asked: &Asked, body: Body, deadline: Instant) 
         }
         None => None,
     };
-    if let Some(supervisor) = shared.deps.session.sync_supervisor() {
-        supervisor.request_push();
-    }
     // The extension bypasses the inbox commands, where `inbox_captured` is normally sent.
     if let Some(telemetry) = &shared.deps.telemetry {
         let mut event = Service::event("inbox_captured", "inbox", "captured");

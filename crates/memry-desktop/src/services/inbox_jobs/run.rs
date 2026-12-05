@@ -117,9 +117,6 @@ impl Ctx<'_> {
                 item_id: item_id.to_owned(),
             },
         );
-        if let Some(supervisor) = self.session.sync_supervisor() {
-            supervisor.request_push();
-        }
         (self.jobs.notify)(notice);
     }
 

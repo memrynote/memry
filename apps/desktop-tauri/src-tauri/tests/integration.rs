@@ -139,6 +139,8 @@ mod post_reveal;
 mod project_capture;
 #[path = "properties.rs"]
 mod properties;
+#[path = "push_on_enqueue.rs"]
+mod push_on_enqueue;
 #[path = "quick_capture.rs"]
 mod quick_capture;
 #[path = "readwise.rs"]
