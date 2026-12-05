@@ -29,8 +29,7 @@ import { invoke } from '../../harness/vault-commands'
 const compareStrings = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)
 
 test.describe('Attachments linked outside the note folder', () => {
-  // TODO(#3517): OWNER-EMBEDDED-FILES-UPLOAD-ON-WRITE unskips this when linked-path attachments sync.
-  test.skip('land at the linked path on a fresh device and are not uploaded twice', async ({
+  test('land at the linked path on a fresh device and are not uploaded twice', async ({
     app,
     appB,
     page,

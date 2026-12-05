@@ -18,6 +18,7 @@
 //! the renderer: `attachments_harness/progress.rs`. A landed download's text: [`file_text`].
 //! [`landing`] holds a file note's download on [`Wire::hold`] while a pull replaces the file;
 //! [`upload_record`] holds its upload there while the file changes or a pull replaces it.
+//! [`note_written`]: a note write uploads the files its body embeds at once.
 //! [`own_upload`]: a file note names its own upload, and an edit of a pulled one reaches the other
 //! device.
 //! [`on_demand`]: with auto-download off, opening a note downloads its files.
@@ -44,6 +45,8 @@ mod harness_server;
 mod inbox;
 #[path = "attachments_harness/landing.rs"]
 mod landing;
+#[path = "attachments_harness/note_written.rs"]
+mod note_written;
 #[path = "attachments_harness/on_demand.rs"]
 mod on_demand;
 #[path = "attachments_harness/own_upload.rs"]

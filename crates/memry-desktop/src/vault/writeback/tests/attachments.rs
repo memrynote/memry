@@ -16,6 +16,7 @@
 //! | another extension or a hidden character moves nothing             | plan, `is_stored_name`       |
 //! | a link at the file or the folder is never moved through            | file type, `plain_folder`    |
 //! | a download that landed before its body moves where the body links it | `place_linked_downloads`   |
+//! | a pulled note's first file moves such a download too               | the call in `file_unfiled`   |
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -420,6 +421,44 @@ fn a_download_that_landed_before_its_body_moves_where_the_body_links_it() {
             assert_eq!(recorded, ["sources/report.zip"]);
         }
     }
+}
+
+/// A pulled note's first file places a download that landed before it, as a later pass's write
+/// does: the body links the file elsewhere, and the file moves there with its record. Red when
+/// `file_unfiled` writes the first file without placing.
+#[test]
+fn a_pulled_notes_first_file_moves_a_download_where_the_body_links_it() {
+    let mut f = fixture();
+    let id = note_with_image(&mut f, "n.md");
+    // No row and no file here: the record as a pull leaves it.
+    f.rows.remove(f.pass.session, &id).unwrap();
+    fs::remove_file(f.root.join("n.md")).unwrap();
+    f.rows.lane_of(f.pass.session).unwrap().set_walked(true);
+    attach(&f, &id, "report.zip", "downloaded");
+    let landed = format!("attachments/{id}/report.zip");
+    let (owner, path) = (id.clone(), landed.clone());
+    f.vault
+        .db_handle()
+        .call_blocking(move |conn| files::record(conn, &owner, &path, "att-1", None, 1))
+        .unwrap();
+    set_image_url(&f, &id, "sources/report.zip".into());
+    f.facts();
+
+    let outcome = f.run(&id);
+    let written = assert_wrote(&mut f, &outcome, "Note.md");
+    assert!(written.contains("](sources/report.zip)"), "{written}");
+    assert_eq!(f.read("sources/report.zip"), "downloaded");
+    assert!(!f.root.join(&landed).exists());
+    let owner = id.clone();
+    let recorded: Vec<String> = f
+        .vault
+        .db_handle()
+        .call_blocking(move |conn| files::records(conn, &owner))
+        .unwrap()
+        .into_iter()
+        .map(|row| row.path)
+        .collect();
+    assert_eq!(recorded, ["sources/report.zip"]);
 }
 
 /// A note with no downloaded file to place never has its body read (`placeLinkedDownloads`
