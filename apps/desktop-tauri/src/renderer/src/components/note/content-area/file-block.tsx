@@ -553,15 +553,19 @@ function SyncProgressOverlay({
   status,
   direction
 }: SyncProgressOverlayProps): React.ReactNode {
-  const Icon = direction === 'upload' ? Upload : Download
+  const { t } = useT('notes')
+  const upload = direction === 'upload'
+  const Icon = upload ? Upload : Download
   const label =
     status === 'completed'
-      ? direction === 'upload'
-        ? 'Uploaded'
-        : 'Downloaded'
+      ? upload
+        ? t('phaseF.componentsNoteContentAreaFileBlock.uploadDone')
+        : t('phaseF.componentsNoteContentAreaFileBlock.downloadDone')
       : status === 'failed'
-        ? 'Failed'
-        : `${direction === 'upload' ? 'Uploading' : 'Downloading'}...`
+        ? t('phaseF.componentsNoteContentAreaFileBlock.transferFailed')
+        : upload
+          ? t('phaseF.componentsNoteContentAreaFileBlock.uploadProgress', { percent: progress })
+          : t('phaseF.componentsNoteContentAreaFileBlock.downloadProgress', { percent: progress })
 
   return (
     <div className="absolute inset-x-0 bottom-0 bg-background/80 backdrop-blur-sm px-3 py-1.5 border-t border-border">
@@ -580,9 +584,7 @@ function SyncProgressOverlay({
             />
           </div>
         </div>
-        <span className="tabular-nums text-muted-foreground whitespace-nowrap">
-          {label} {status !== 'completed' && status !== 'failed' ? `${progress}%` : ''}
-        </span>
+        <span className="tabular-nums text-muted-foreground whitespace-nowrap">{label}</span>
       </div>
     </div>
   )
