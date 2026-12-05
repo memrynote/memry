@@ -208,7 +208,7 @@ fn tasks_undo_completion_restores_the_occurrence_and_deletes_the_next_one() {
     let undo = completion
         .undo
         .expect("a landed completion answers its undo");
-    assert_eq!(undo.created, [next.clone()]);
+    assert_eq!(undo.created, std::slice::from_ref(&next));
 
     let undone = f.service.undo_completion(undo).unwrap();
 
