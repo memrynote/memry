@@ -135,7 +135,8 @@ pub struct Served {
     pub status: u16,
     pub headers: Vec<(&'static str, String)>,
     pub body: Body,
-    /// An error code for telemetry (`MemryFile/serve_failed`) when a read failed. Never a path.
+    /// An error code for telemetry (`MemryFile/serve_failed`) when a read failed or an embed was
+    /// too large. Never a path.
     pub failure: Option<String>,
 }
 
@@ -492,7 +493,16 @@ fn html_failure(error: OpenError) -> Served {
 fn read_html(file: File) -> Served {
     let mut bytes = Vec::new();
     match file.take(MAX_HTML_BYTES + 1).read_to_end(&mut bytes) {
-        Ok(_) if bytes.len() as u64 > MAX_HTML_BYTES => Served::status(404),
+        Ok(_) if bytes.len() as u64 > MAX_HTML_BYTES => {
+            tracing::warn!(
+                scope = "HtmlEmbed",
+                "memry-html refused: file over {MAX_HTML_BYTES} bytes"
+            );
+            Served {
+                failure: Some("TooLarge".into()),
+                ..Served::status(404)
+            }
+        }
         Ok(_) => {
             let content_type = html_content_type(&bytes);
             // Only where the appended bytes are sure to read as the script: in a UTF-16 document,
