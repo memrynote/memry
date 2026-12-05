@@ -3,11 +3,19 @@
 //!
 //! It is deliberately dumb, like the core's seam says: one request in, status, headers and bytes
 //! out, no retry and no status logic. A non-2xx status is a response, never an error. It serves
-//! memry hosts only (`memrynote.com` and its subdomains, over `https`/`wss`), plus the loopback
-//! hosts of a development or e2e sync server; a request to any other host is refused before it
-//! leaves, and so is a redirect to one. A development server on another machine of the LAN is
-//! refused too: point the app at it through a loopback tunnel. Every other HTTP client in the app
-//! is `memry_desktop::http::client()`, which this does not replace.
+//! memry hosts only (`memrynote.com` and its subdomains, over `https`/`wss`), the R2 hosts the
+//! sync server presigns attachment and pack urls against (`<account>.r2.cloudflarestorage.com`
+//! and `<account>.<jurisdiction>.r2.cloudflarestorage.com`, over `https` on its default port;
+//! `apps/sync-server/src/services/r2-presign.ts`), plus the loopback hosts of a development or
+//! e2e sync server; a request to any other host is refused before it leaves, and so is a redirect
+//! to one. A development server on another machine of the LAN is refused too: point the app at it
+//! through a loopback tunnel. Every other HTTP client in the app is
+//! `memry_desktop::http::client()`, which this does not replace.
+//!
+//! - **R2.** A presigned url is its own authorisation: the core sends it with no bearer token
+//!   (`Auth::None`), and R2 has no pin entry, so it gets standard TLS. A failed R2 request is
+//!   logged at warn with its host and status or error kind, never its url (the url is the
+//!   credential), because every caller falls back to the Worker without a word of its own.
 //!
 //! - **Redirects** are followed only inside those hosts. A redirect to a memry subdomain with no
 //!   pin entry (the docs or the landing site) reaches it over standard TLS, and a 307 or 308 sends
@@ -62,6 +70,15 @@ impl HostPolicy {
         if self.extra.iter().any(|extra| extra == host) && (secure || plain) {
             return Ok(());
         }
+        if is_r2(host) {
+            return if url.scheme() == "https" && url.port().is_none() {
+                Ok(())
+            } else {
+                Err(refuse(format!(
+                    "{HOST_NOT_ALLOWED}: {host} is only reached over https on its default port"
+                )))
+            };
+        }
         let memry = host == "memrynote.com" || host.ends_with(".memrynote.com");
         if !memry {
             return Err(refuse(format!("{HOST_NOT_ALLOWED}: {host}")));
@@ -80,6 +97,36 @@ impl HostPolicy {
         })?;
         self.check(&parsed)
     }
+}
+
+/// An R2 S3 endpoint the sync server presigns against: one or more labels before
+/// `r2.cloudflarestorage.com`, as `scripts/bootstrap-bench/proxy.mjs` `isAllowedR2` accepts.
+fn is_r2(host: &str) -> bool {
+    host.strip_suffix(".r2.cloudflarestorage.com")
+        .is_some_and(|account| !account.is_empty())
+}
+
+/// The host of `url` when it is an R2 host, for the failure log.
+fn r2_host(url: &str) -> Option<String> {
+    let host = Url::parse(url).ok()?.host_str()?.to_ascii_lowercase();
+    is_r2(host.trim_end_matches('.')).then_some(host)
+}
+
+/// Logs a failed presigned R2 request by its host and outcome; the url is the credential.
+fn warn_r2_failure(host: &str, result: &Result<HttpResponse, TransportError>) {
+    let outcome = match result {
+        Ok(response) if (200..300).contains(&response.status) => return,
+        Err(TransportError::Cancelled) => return,
+        Ok(response) => format!("status {}", response.status),
+        Err(TransportError::Offline) => "offline".to_owned(),
+        Err(TransportError::Timeout { elapsed_ms }) => format!("timeout after {elapsed_ms} ms"),
+        Err(TransportError::Tls { .. }) => "tls failure".to_owned(),
+        Err(_) => "transport failure".to_owned(),
+    };
+    tracing::warn!(
+        scope = "Transport",
+        "a presigned R2 request to {host} failed ({outcome}); the caller retries or falls back to the Worker"
+    );
 }
 
 /// The app's one transport to the sync server, as managed state: telemetry, log shipping,
@@ -282,7 +329,12 @@ impl NoRedirect for NativeTransport {
 impl Transport for NativeTransport {
     async fn send(&self, request: HttpRequest) -> Result<HttpResponse, TransportError> {
         self.hosts.check_str(&request.url)?;
-        http::send(&self.http, request).await
+        let r2 = r2_host(&request.url);
+        let result = http::send(&self.http, request).await;
+        if let Some(host) = r2 {
+            warn_r2_failure(&host, &result);
+        }
+        result
     }
 
     fn open_socket(
@@ -307,5 +359,56 @@ impl Transport for NativeTransport {
             listener,
             self.socket_tls.clone(),
         ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn check(url: &str) -> Result<(), TransportError> {
+        HostPolicy::default().check_str(url)
+    }
+
+    #[test]
+    fn presigned_r2_hosts_are_served_over_https_on_the_default_port() {
+        for url in [
+            "https://0123abcd.r2.cloudflarestorage.com/memry-staging/chunk?X-Amz-Signature=1",
+            "https://0123abcd.eu.r2.cloudflarestorage.com/bucket/pack",
+            "https://0123ABCD.R2.cloudflarestorage.com./bucket/pack",
+            "https://0123abcd.r2.cloudflarestorage.com:443/bucket/pack",
+        ] {
+            assert!(check(url).is_ok(), "{url}");
+        }
+    }
+
+    #[test]
+    fn r2_lookalikes_plain_schemes_and_explicit_ports_are_refused() {
+        for url in [
+            "http://0123abcd.r2.cloudflarestorage.com/bucket/pack",
+            "wss://0123abcd.r2.cloudflarestorage.com/socket",
+            "https://0123abcd.r2.cloudflarestorage.com:8443/bucket/pack",
+            "https://r2.cloudflarestorage.com/bucket/pack",
+            "https://evilr2.cloudflarestorage.com/bucket/pack",
+            "https://0123abcd.r2.cloudflarestorage.com.example.net/bucket/pack",
+            "https://r2.cloudflarestorage.com.example.net/bucket/pack",
+            "https://cloudflarestorage.com/bucket/pack",
+        ] {
+            let error = check(url).unwrap_err();
+            assert!(
+                matches!(&error, TransportError::Failed { what } if what.starts_with(HOST_NOT_ALLOWED)),
+                "{url}: {error:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn only_r2_hosts_are_named_for_the_failure_log() {
+        assert_eq!(
+            r2_host("https://Acct.EU.r2.cloudflarestorage.com/b/k?X-Amz-Signature=s").as_deref(),
+            Some("acct.eu.r2.cloudflarestorage.com")
+        );
+        assert_eq!(r2_host("https://sync.memrynote.com/sync/pull"), None);
+        assert_eq!(r2_host("https://evilr2.cloudflarestorage.com/b"), None);
     }
 }
