@@ -6,12 +6,17 @@
 //! no attachment), which names the upload on the record (`notes::record_own_file`).
 //!
 //! The evidence rules are [`super::identity::adopt`]'s. A live file note of the file's type that
-//! no row names, with the file's folder and title, may be this file: a pulled record whose row
-//! the write-back has not placed yet. Its bytes are not here to compare, so the file defers
-//! rather than mints a second id for it. Beside Electron's database a vault that mints no id
-//! there defers too ([`Deferral::ElectronNotImported`]).
+//! no row names, with the file's folder and title, may be this file. One this device made (its
+//! clock names only this device) is a record a crash or a failed row write left between its
+//! create and its row: it is the file's ([`Adopted::Existing`]), and the row completes it. One
+//! another device made is a pulled record whose row the write-back has not placed yet. Its bytes
+//! are not here to compare, so the file defers rather than mints a second id for it, or takes a
+//! note whose upload may be in flight from its own device. The deferral delays a duplicate rather
+//! than prevents it: the write-back places that record at the next free name, and the file mints
+//! its own note on a later open. Beside Electron's database a vault that mints no id there
+//! defers too ([`Deferral::ElectronNotImported`]).
 
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OptionalExtension as _, params};
 use serde_json::json;
 
 use super::identity::{Adopted, Deferral, mints_beside_electron};
@@ -38,7 +43,8 @@ pub struct BinaryFile<'a> {
 }
 
 /// The note of a binary file no row names: a new file note with `new_id`, in one transaction
-/// with its outbox row, or a deferral (the module header).
+/// with its outbox row; the record this device made for it before a crash; or a deferral (the
+/// module header).
 pub fn adopt_binary(
     conn: &Connection,
     file: &BinaryFile<'_>,
@@ -47,8 +53,10 @@ pub fn adopt_binary(
     now_ms: i64,
 ) -> Result<Adopted, StorageError> {
     let tx = nested_tx::begin(conn).map_err(failed)?;
-    if has_unfiled_file_note(&tx, file)? {
-        return Ok(Adopted::Deferred(Deferral::Undecided));
+    match unfiled_file_note(&tx, file, device_id)? {
+        Some((id, true)) => return Ok(Adopted::Existing(id)),
+        Some((_, false)) => return Ok(Adopted::Deferred(Deferral::Undecided)),
+        None => {}
     }
     if file.electron_db_beside && !mints_beside_electron(&tx)? {
         return Ok(Adopted::Deferred(Deferral::ElectronNotImported));
@@ -82,14 +90,33 @@ fn payload(file: &BinaryFile<'_>, device_id: &str, now_ms: i64) -> Result<Object
     })))
 }
 
-fn has_unfiled_file_note(conn: &Connection, file: &BinaryFile<'_>) -> Result<bool, StorageError> {
+/// A live file note no row names with the file's folder, title and type, and whether this
+/// device made it (its clock names only `device_id`); this device's first.
+fn unfiled_file_note(
+    conn: &Connection,
+    file: &BinaryFile<'_>,
+    device_id: &str,
+) -> Result<Option<(String, bool)>, StorageError> {
     conn.query_row(
-        "SELECT EXISTS (SELECT 1 FROM notes n
-           WHERE n.deleted_at IS NULL AND n.title = ?1 AND n.folder_path IS ?2
-             AND n.file_type = ?3
-             AND NOT EXISTS (SELECT 1 FROM note_files f WHERE f.note_id = n.id))",
-        params![file.title, file.folder_path, file.file_type],
-        |row| row.get(0),
+        "SELECT n.id,
+                EXISTS (SELECT 1 FROM json_each(s.clock) c WHERE c.key = ?5)
+                AND NOT EXISTS (SELECT 1 FROM json_each(s.clock) c WHERE c.key <> ?5) AS own
+           FROM notes n
+           LEFT JOIN sync_items s ON s.item_type = ?4 AND s.item_id = n.id
+          WHERE n.deleted_at IS NULL AND n.title = ?1 AND n.folder_path IS ?2
+            AND n.file_type = ?3
+            AND NOT EXISTS (SELECT 1 FROM note_files f WHERE f.note_id = n.id)
+          ORDER BY own DESC, n.id
+          LIMIT 1",
+        params![
+            file.title,
+            file.folder_path,
+            file.file_type,
+            ITEM_TYPE,
+            device_id
+        ],
+        |row| Ok((row.get(0)?, row.get(1)?)),
     )
+    .optional()
     .map_err(failed)
 }

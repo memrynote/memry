@@ -5,6 +5,7 @@
 //! | ---------------------------------------------------------- | ------------------------------------ |
 //! | a binary file creates a file note with no body, queued once | Electron's watcher, binary payload  |
 //! | an unfiled file note of the same name defers                | an id is never minted twice          |
+//! | this device's own unfiled file note is the file's            | a crash before the row is recovered  |
 //! | an Electron vault the core did not import mints nothing     | Electron ids come from Step 36 only  |
 
 #![cfg(feature = "markdown")]
@@ -108,6 +109,42 @@ fn an_unfiled_file_note_of_the_same_name_defers() {
     assert_eq!(
         adopt(&db, photo(Some("sources")), "minted"),
         created("minted")
+    );
+}
+
+#[test]
+fn this_devices_own_unfiled_file_note_is_the_files() {
+    // A crash (or a failed row write) between the record and its row: the next attempt names
+    // the record this device made rather than defer on it forever.
+    let db = note_identity_support::open("binary-own-unfiled");
+    assert_eq!(adopt(&db, photo(Some("sources")), "bin1"), created("bin1"));
+    assert_eq!(
+        adopt(&db, photo(Some("sources")), "bin2"),
+        Adopted::Existing("bin1".to_owned())
+    );
+    assert_eq!(note_count(&db), 1);
+    assert_eq!(outbox(&db), vec![("upsert".to_owned(), "bin1".to_owned())]);
+
+    // A record a peer made for the same name still defers: its upload may be in flight.
+    pulled(
+        &db,
+        "theirs",
+        &json!({
+            "title": "clip",
+            "fileType": "image",
+            "folderPath": "sources",
+            "clock": {"device-b": 1, DEVICE: 1},
+            "createdAt": "2025-01-01T00:00:00.000Z",
+            "modifiedAt": "2025-01-01T00:00:00.000Z",
+        }),
+    );
+    let clip = BinaryFile {
+        title: "clip",
+        ..photo(Some("sources"))
+    };
+    assert_eq!(
+        adopt(&db, clip, "minted"),
+        Adopted::Deferred(Deferral::Undecided)
     );
 }
 
