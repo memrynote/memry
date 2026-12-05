@@ -516,9 +516,10 @@ function downloadPreviousFull({ outputDir, previousAssets, previousTag, target }
 
 /**
  * The last gate before upload: the exact release asset set, every bridge feed entry against the
- * staged bytes, every installer within the Step 41 size budget, and Authenticode on both Setups, the bridge Setup copy and every PE file of both
- * full packages. Our files must verify against the Certum chain; the third-party-signed ones keep
- * their vendor's signature and the pinned bytes.
+ * staged bytes, every installer within the Step 41 size budget (100 MiB macOS and Windows, 150 MiB
+ * Linux), and Authenticode on both Setups, the bridge Setup copy and every PE file of both full
+ * packages. Our files must verify against the Certum chain; the third-party-signed ones keep their
+ * vendor's signature and the pinned bytes.
  */
 function verifyRelease({ assetDir, metadata, workDir }) {
   const version = metadata.appVersion
@@ -527,7 +528,8 @@ function verifyRelease({ assetDir, metadata, workDir }) {
   const problems = [
     ...releaseSetProblems(assetDir, version),
     ...feedProblems(assetDir, version),
-    ...sizes.failures
+    // A missing installer is already a releaseSetProblems line.
+    ...sizes.failures.filter((failure) => failure.startsWith('over:'))
   ]
 
   if (problems.length > 0) {
