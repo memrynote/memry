@@ -17,6 +17,7 @@ use memry_core::sync::driver::socket_items::{SocketItemsOutcome, SocketSkip};
 use memry_core::sync::driver::{ApplyObserver, DriverConfig, SyncDriver};
 use memry_core::sync::engine::{PassReport, PassSeed};
 use memry_core::sync::policy::ServerClock;
+use memry_core::sync::push::CrdtFlushPacing;
 use memry_core::sync::socket::HintSink;
 use memry_core::sync::socket_run::TerminalLatch;
 use memry_core::sync::state::PassTrigger;
@@ -29,6 +30,7 @@ use crate::vault::paths::sanitize_filename;
 use super::attachments::AttachmentSync;
 use super::first_sync_running::FirstSyncRunning;
 use super::gate::AuthFacts;
+use super::note_body_flush::NoteBodyFlush;
 use super::realtime::{CoreSocket, PinWatch, RealtimeSocket};
 
 #[async_trait::async_trait]
@@ -201,6 +203,7 @@ pub struct VaultSyncBackend {
     /// The bytes the app writes to that folder's files, which a pulled delete reads as taken.
     own_writes: Option<Arc<dyn OwnWrites>>,
     first_sync: Option<FirstSyncRunning>,
+    body_flush: Option<Arc<NoteBodyFlush>>,
     keys: Arc<AtRestKeys>,
     /// Sync's hold on the at-rest key while a driver is open.
     guard: Arc<Mutex<Option<AtRestKeyGuard>>>,
@@ -237,6 +240,7 @@ impl VaultSyncBackend {
             vault_root: None,
             own_writes: None,
             first_sync: None,
+            body_flush: None,
             keys,
             guard: Arc::default(),
             closes: Arc::default(),
@@ -268,6 +272,12 @@ impl VaultSyncBackend {
     /// of a file that holds them before its row names them (#5809 review, low 2).
     pub fn with_own_writes(mut self, own: Arc<dyn OwnWrites>) -> Self {
         self.own_writes = Some(own);
+        self
+    }
+
+    /// Paces the body flush of every driver this backend opens (`sync::note_body_flush`).
+    pub fn with_body_flush(mut self, flush: Arc<NoteBodyFlush>) -> Self {
+        self.body_flush = Some(flush);
         self
     }
 
@@ -363,6 +373,10 @@ impl SyncBackend for VaultSyncBackend {
                 DriverConfig {
                     vault_root: self.vault_root.clone(),
                     own_writes: self.own_writes.clone(),
+                    crdt_flush: self
+                        .body_flush
+                        .clone()
+                        .map(|flush| flush as Arc<dyn CrdtFlushPacing>),
                     ..DriverConfig::desktop()
                 },
                 self.seeds.clone(),

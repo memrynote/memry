@@ -7,9 +7,11 @@ use std::time::Duration;
 use memry_core::api::errors::{ApiError, SyncError};
 use memry_core::seams::reachability::Reachable;
 use memry_core::sync::pause;
+use memry_core::sync::push::CrdtFlushPacing;
 use tokio::time::sleep;
 
 use super::super::gate::{Entitlement, VaultBinding};
+use super::super::note_body_flush::NoteBodyFlush;
 use super::super::result::SyncNowBlockedReason;
 use super::super::status::SyncStatusValue;
 use super::rig::{PASS, Rig, lock, settle};
@@ -57,6 +59,34 @@ async fn a_repeated_paid_verdict_reaches_a_driver_a_402_demoted() {
         passes,
         "the gate did not change, so no start pass"
     );
+}
+
+/// The note-body outbox's triggers (`note-body-outbox.ts:155,182,208`): an edit flushes at once,
+/// and edits of a note flushed under a second ago are one push when that second ends.
+#[tokio::test(start_paused = true)]
+async fn a_body_edit_pushes_at_once_and_a_burst_after_a_flush_pushes_once_when_its_second_ends() {
+    let rig = Rig::new();
+    let flush = NoteBodyFlush::new(tokio::runtime::Handle::current());
+    let supervisor = rig.start().await.with_body_flush(Arc::clone(&flush));
+    assert_eq!(rig.passes(), 1, "the start pass");
+    sleep(Duration::from_secs(1)).await;
+
+    supervisor.body_edited("n1");
+    sleep(Duration::from_millis(1)).await;
+    assert_eq!(rig.passes(), 2, "the leading edge");
+
+    // The pass's wave flushed the note.
+    flush.started("n1");
+    for _ in 0..5 {
+        supervisor.body_edited("n1");
+        sleep(Duration::from_millis(100)).await;
+    }
+    assert_eq!(rig.passes(), 2, "held for the note's second");
+
+    sleep(Duration::from_millis(501)).await;
+    assert_eq!(rig.passes(), 3, "one trailing push");
+    sleep(Duration::from_secs(5)).await;
+    assert_eq!(rig.passes(), 3, "nothing is pushed twice");
 }
 
 /// Leading edge with a trailing guard (`push-coordinator.ts:585-609`, #2289): a push after a

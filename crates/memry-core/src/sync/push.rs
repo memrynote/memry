@@ -53,6 +53,7 @@ use crate::storage::repositories::sync_items::{self, SyncItemRow};
 mod answer;
 mod crdt;
 mod delete_wins;
+mod flush;
 mod gate;
 mod offline;
 mod pre_push_hook;
@@ -66,6 +67,9 @@ use answer::{is_retryable_5xx, rejection_reason, retry_at, string_set};
 use crdt::BatchEnd;
 pub use crdt::{SnapshotFallback, SnapshotFallbackOutcome};
 use delete_wins::take_the_delete;
+pub use flush::{
+    CrdtFlushPacing, MAX_FLUSH_PAYLOAD_BYTES, MAX_MERGED_UPDATE_BYTES, MAX_ROWS_PER_FLUSH,
+};
 pub use pre_push_hook::{HoldDecision, MAX_HOLD_DEFERRALS, PrePushHook};
 
 /// Chapter 05 §5.6, `apps/desktop/src/main/sync/engine/sync-context.ts:126-132`.
@@ -165,6 +169,8 @@ pub struct PushCoordinator {
     snapshot_fallback: Option<Arc<dyn SnapshotFallback>>,
     /// Paces `/sync/crdt/updates` and asks for snapshots after it (`push/crdt.rs`).
     crdt_pacing: Option<crdt::Pacing>,
+    /// Merges and paces each document's flush ([`flush`]).
+    crdt_flush: Option<Arc<dyn CrdtFlushPacing>>,
     /// Opens the sealed keys of an agent record before it is sealed for the
     /// wire (chapter 04 §4.17).
     at_rest: AtRestKey,
@@ -201,6 +207,7 @@ impl PushCoordinator {
             vault_id: None,
             snapshot_fallback: None,
             crdt_pacing: None,
+            crdt_flush: None,
             at_rest: AtRestKey::default(),
             clock_device: clock_device.to_owned(),
             pull: None,
@@ -263,15 +270,8 @@ impl PushCoordinator {
         // Record rows a pre-push hook deferred in this wave: one try per wave.
         let mut waiting = pre_push_hook::WaveDeferrals::default();
         for _ in 0..MAX_PUSH_ITERATIONS {
-            let ceiling = self.batch_ceiling();
-            let now = now_ms();
-            let skip = self.skipped_docs(&deferred_docs).await?;
             let rows = waiting.rows.clone();
-            let Some(batch) = self
-                .db
-                .call(move |conn| outbox::next_batch(conn, now, ceiling, &skip, &rows))
-                .await?
-            else {
+            let Some(batch) = self.claim_batch(&deferred_docs, rows).await? else {
                 break;
             };
             report.iterations += 1;

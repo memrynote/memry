@@ -30,7 +30,7 @@ use crate::sync::driver::{Observers, TooLargeToPush};
 use crate::sync::hardening::body_state::{self, PushEvent};
 use crate::sync::outbox::{self, OutboxRow};
 
-use super::{PushCoordinator, PushError, PushReport, now_ms, retry_at};
+use super::{PushCoordinator, PushError, PushReport, flush, now_ms, retry_at};
 
 /// What a snapshot push for one document did, in the one class each outcome
 /// belongs to (chapter 07 §7.4.2). The class decides how long the batch waits;
@@ -153,36 +153,38 @@ impl PushCoordinator {
         let attempts = rows.iter().map(|row| row.attempt_count).max().unwrap_or(0);
         let item_type = rows.first().map(|row| row.item_type.clone());
         let mut updates: Vec<String> = Vec::with_capacity(rows.len());
-        let mut sent: Vec<i64> = Vec::with_capacity(rows.len());
+        // The rows of each update, in the order the updates go.
+        let mut sent: Vec<Vec<i64>> = Vec::with_capacity(rows.len());
         let mut oversized = false;
         let mut unsealed: Vec<(i64, Vec<u8>)> = Vec::with_capacity(rows.len());
         for row in rows {
             let Some(update) = row.payload else {
                 // A CRDT row with no bytes is the one row that cannot be
                 // rebuilt from anywhere: the update is the change.
-                self.retire_rejected(doc_id, row.id, "crdt outbox row carries no update bytes")
+                self.retire_rejected(doc_id, &[row.id], "crdt outbox row carries no update bytes")
                     .await?;
                 report.retired += 1;
                 continue;
             };
             unsealed.push((row.id, update));
         }
-        for (id, sealed) in self.seal_updates(doc_id, unsealed).await? {
+        for (ids, sealed) in self.seal_runs(doc_id, unsealed).await? {
             match sealed {
                 Ok(packed) => {
                     let encoded = BASE64.encode(packed);
                     oversized |= encoded.len() > MAX_UPDATE_PAYLOAD_CHARS;
                     updates.push(encoded);
-                    sent.push(id);
+                    sent.push(ids);
                 }
                 // Past the route's own cap: the same case, not an unsealable row.
                 Err(EnvelopeError::ItemTooLarge { .. }) => {
                     oversized = true;
-                    sent.push(id);
+                    sent.push(ids);
                 }
                 Err(error) => {
-                    self.retire_rejected(doc_id, id, &error.to_string()).await?;
-                    report.retired += 1;
+                    self.retire_rejected(doc_id, &ids, &error.to_string())
+                        .await?;
+                    report.retired += ids.len();
                 }
             }
         }
@@ -191,8 +193,9 @@ impl PushCoordinator {
         }
         if oversized {
             let item_type = item_type.unwrap_or_default();
+            self.flush_started(doc_id);
             return self
-                .push_as_snapshot(doc_id, &item_type, sent, attempts, report)
+                .push_as_snapshot(doc_id, &item_type, sent.concat(), attempts, report)
                 .await;
         }
 
@@ -211,6 +214,7 @@ impl PushCoordinator {
             },
             None => None,
         };
+        self.flush_started(doc_id);
         self.mark(doc_id, PushEvent::Sent).await?;
         let body: Json = match self.http.send_json(request).await {
             Ok(body) => body,
@@ -229,13 +233,14 @@ impl PushCoordinator {
         // `{ sequences }`, one per update, in order. A row is acked against
         // the sequence assigned to that specific update, which is what lets
         // many rows for one document ride one wave; a short answer acks only
-        // the prefix it covers.
+        // the prefix it covers. A merged update's rows share its sequence.
         let assigned = body
             .get("sequences")
             .and_then(Json::as_array)
             .map(Vec::len)
             .unwrap_or(0);
         sent.truncate(assigned);
+        let sent = sent.concat();
         report.accepted += sent.len();
         report.crdt_updates += sent.len();
         let stored = !sent.is_empty();
@@ -256,17 +261,20 @@ impl PushCoordinator {
         Ok(BatchEnd::Done)
     }
 
-    /// Seals one document's updates in one `spawn_blocking` hop, in row order.
-    async fn seal_updates(
+    /// Merges a flush's rows into runs ([`flush::runs`]) and seals each run,
+    /// in one `spawn_blocking` hop, in row order.
+    async fn seal_runs(
         &self,
         doc_id: &str,
         rows: Vec<(i64, Vec<u8>)>,
-    ) -> Result<Vec<(i64, Result<Vec<u8>, EnvelopeError>)>, PushError> {
+    ) -> Result<Vec<(Vec<i64>, Result<Vec<u8>, EnvelopeError>)>, PushError> {
         let sealer = Arc::clone(&self.sealer);
         let doc_id = doc_id.to_owned();
+        let merge = self.merges();
         let sealed = off_runtime("sealing a document's crdt updates", move || {
-            rows.into_iter()
-                .map(|(id, update)| (id, sealer.seal_crdt_update(&doc_id, &update)))
+            flush::runs(&doc_id, rows, merge)
+                .into_iter()
+                .map(|run| (run.ids, sealer.seal_crdt_update(&doc_id, &run.update)))
                 .collect()
         })
         .await?;
@@ -312,6 +320,9 @@ impl PushCoordinator {
             | SnapshotFallbackOutcome::Rejected(reason) => (reason, retry_at(now, attempts)),
             SnapshotFallbackOutcome::Parked(reason) => (reason, outbox::PARKED_UNTIL_EDIT),
         };
+        if at != outbox::PARKED_UNTIL_EDIT {
+            self.flush_retry_in(doc_id, at - now);
+        }
         report.rejected += ids.len();
         // `classify` parks `Refusal::TooLarge` under the refusal's own reason.
         let too_large = reason == Refusal::TooLarge.reason();
@@ -336,15 +347,20 @@ impl PushCoordinator {
     /// Retires a row for good. Only a snapshot of the whole document carries
     /// it now (`note-body-outbox.ts:323`), so the snapshot is requested first:
     /// a retired row is never left without it.
-    async fn retire_rejected(&self, doc_id: &str, id: i64, reason: &str) -> Result<(), PushError> {
+    async fn retire_rejected(
+        &self,
+        doc_id: &str,
+        ids: &[i64],
+        reason: &str,
+    ) -> Result<(), PushError> {
         if let Some(pacing) = &self.crdt_pacing {
             pacing.requests.request(doc_id, now_ms());
         }
-        let (doc, reason) = (doc_id.to_owned(), reason.to_owned());
+        let (doc, reason, ids) = (doc_id.to_owned(), reason.to_owned(), ids.to_vec());
         self.db
             .call(move |conn| {
                 let tx = nested_tx::begin(conn).map_err(storage_failed)?;
-                outbox::retire_in(&tx, &[id], &reason)?;
+                outbox::retire_in(&tx, &ids, &reason)?;
                 body_state::record(&tx, &doc, PushEvent::Rejected, now_ms())?;
                 tx.commit().map_err(storage_failed)
             })

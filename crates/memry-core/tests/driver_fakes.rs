@@ -640,6 +640,7 @@ impl Desktop {
                 max_pages_per_pass: MAX_PAGES_PER_PASS,
                 vault_root: None,
                 own_writes: None,
+                crdt_flush: None,
             },
             seeds: Vec::new(),
             pass_gate: Arc::default(),
