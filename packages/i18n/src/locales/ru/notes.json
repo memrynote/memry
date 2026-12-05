@@ -1300,7 +1300,12 @@
       "resizeHtml": "Изменить размер встроенного HTML",
       "alignLeft": "Выровнять по левому краю",
       "alignCenter": "Выровнять по центру",
-      "alignRight": "Выровнять по правому краю"
+      "alignRight": "Выровнять по правому краю",
+      "uploadProgress": "Загрузка: {percent}%",
+      "downloadProgress": "Скачивание: {percent}%",
+      "uploadDone": "Загружено",
+      "downloadDone": "Скачано",
+      "transferFailed": "Ошибка"
     },
     "componentsNoteContentAreaTaskBlockTaskBlockRenderer": {
       "openInTaskPanel": "Открыть в панели задачи",

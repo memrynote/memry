@@ -1300,7 +1300,12 @@
       "resizeHtml": "تغيير حجم ملف HTML المضمَّن",
       "alignLeft": "محاذاة لليسار",
       "alignCenter": "محاذاة للوسط",
-      "alignRight": "محاذاة لليمين"
+      "alignRight": "محاذاة لليمين",
+      "uploadProgress": "جارٍ الرفع {percent}%",
+      "downloadProgress": "جارٍ التنزيل {percent}%",
+      "uploadDone": "تم الرفع",
+      "downloadDone": "تم التنزيل",
+      "transferFailed": "فشل"
     },
     "componentsNoteContentAreaTaskBlockTaskBlockRenderer": {
       "openInTaskPanel": "فتح في لوحة المهام",

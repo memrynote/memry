@@ -1300,7 +1300,12 @@
       "resizeHtml": "Baguhin ang laki ng HTML embed",
       "alignLeft": "Ihanay sa kaliwa",
       "alignCenter": "Ihanay sa gitna",
-      "alignRight": "Ihanay sa kanan"
+      "alignRight": "Ihanay sa kanan",
+      "uploadProgress": "Ina-upload {percent}%",
+      "downloadProgress": "Dina-download {percent}%",
+      "uploadDone": "Na-upload",
+      "downloadDone": "Na-download",
+      "transferFailed": "Nabigo"
     },
     "componentsNoteContentAreaTaskBlockTaskBlockRenderer": {
       "openInTaskPanel": "Buksan sa panel ng gawain",
