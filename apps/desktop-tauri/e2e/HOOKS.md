@@ -41,8 +41,8 @@ Electron suite.
 | `fetchGoogleEventForE2E`                    | `e2e_fetch_google_event`                | Step 29 (#3546) |
 | `translateInMain`                           | `e2e_translate_in_main`                 | Step 09 (#3526) |
 | `createSecondaryWindowForE2E`               | `e2e_create_secondary_window`           | Step 10 (#3527) |
-| `seedInboxItemForE2E`                       | `e2e_seed_inbox_item`                   | Step 27 (#3544) |
-| `setInboxReviewSettingsForE2E`              | `e2e_set_inbox_review_settings`         | Step 27 (#3544) |
+| `seedInboxItemForE2E`                       | none: `inbox_capture_text`              | Step 27 (#3544) |
+| `setInboxReviewSettingsForE2E`              | none: `settings_set_group` `inbox`      | Step 27 (#3544) |
 | `forceInboxReviewTickForE2E`                | `e2e_force_inbox_review_tick`           | Step 27 (#3544) |
 | `deleteAllTaskProjectsForE2E`               | `e2e_delete_all_task_projects`          | Step 21 (#3538) |
 | `triggerQuickCaptureShortcutForE2E`         | `e2e_fire_global_capture`               | Step 11 (#3528) |
