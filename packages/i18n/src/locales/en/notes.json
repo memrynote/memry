@@ -1300,7 +1300,12 @@
       "resizeHtml": "Resize HTML embed",
       "alignLeft": "Align left",
       "alignCenter": "Align center",
-      "alignRight": "Align right"
+      "alignRight": "Align right",
+      "uploadProgress": "Uploading... {percent}%",
+      "downloadProgress": "Downloading... {percent}%",
+      "uploadDone": "Uploaded",
+      "downloadDone": "Downloaded",
+      "transferFailed": "Failed"
     },
     "componentsNoteContentAreaTaskBlockTaskBlockRenderer": {
       "openInTaskPanel": "Open in task panel",
