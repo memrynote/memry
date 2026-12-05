@@ -260,11 +260,17 @@ pub(super) fn live_notes(
         .collect()
 }
 
-/// The files of the note's own `attachments/<noteId>/` folder.
+/// The files of the note's own `attachments/<noteId>/` folder, without dotfiles: a download's
+/// `.mrypart` and its `.json` sidecar live there until the transfer ends
+/// (`attachment-files.ts:144`).
 pub(super) fn own_folder_files(vault: &dyn VaultFiles, note_id: &str) -> io::Result<Vec<String>> {
     let folder = format!("attachments/{note_id}");
     match vault.list_files(&folder) {
-        Ok(names) => Ok(names.into_iter().map(|n| format!("{folder}/{n}")).collect()),
+        Ok(names) => Ok(names
+            .into_iter()
+            .filter(|n| !n.starts_with('.'))
+            .map(|n| format!("{folder}/{n}"))
+            .collect()),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Vec::new()),
         Err(error) => Err(error),
     }

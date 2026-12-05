@@ -131,6 +131,10 @@ name = "api_sync_diagnostics"
 path = "tests/api_sync_diagnostics.rs"
 
 [[test]]
+name = "attachment_upload_memory"
+path = "tests/attachment_upload_memory.rs"
+
+[[test]]
 name = "calendar_feed_memory"
 path = "tests/calendar_feed_memory.rs"
 

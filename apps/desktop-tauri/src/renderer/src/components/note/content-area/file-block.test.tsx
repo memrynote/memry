@@ -47,7 +47,10 @@ const PAGE_POINT_HEIGHT = 600
 const SCROLL_VIEWPORT_HEIGHT = 400
 
 vi.mock('@memry/i18n/renderer', () => ({
-  useT: () => ({ t: (key: string) => key })
+  useT: () => ({
+    t: (key: string, params?: Record<string, unknown>) =>
+      params ? `${key} ${JSON.stringify(params)}` : key
+  })
 }))
 
 vi.mock('react-i18next', () => ({
@@ -697,7 +700,11 @@ describe('FileBlock sync progress (#3535)', () => {
     }
     renderBlock(true)
 
-    expect(await screen.findByText(/Uploading\.\.\. 42%/)).toBeInTheDocument()
+    expect(
+      await screen.findByText(
+        'phaseF.componentsNoteContentAreaFileBlock.uploadProgress {"percent":42}'
+      )
+    ).toBeInTheDocument()
   })
 
   it('shows the download of its file over the not-yet-here card', async () => {
@@ -707,7 +714,9 @@ describe('FileBlock sync progress (#3535)', () => {
     renderBlock(false)
 
     expect(await screen.findByTestId('attachment-missing-card')).toBeInTheDocument()
-    expect(screen.getByText(/Downloading\.\.\. 60%/)).toBeInTheDocument()
+    expect(
+      screen.getByText('phaseF.componentsNoteContentAreaFileBlock.downloadProgress {"percent":60}')
+    ).toBeInTheDocument()
   })
 
   it('ignores the transfer of another file whose name holds its name', async () => {
@@ -718,7 +727,19 @@ describe('FileBlock sync progress (#3535)', () => {
 
     await waitFor(() => expect(mocks.resolveAttachment).toHaveBeenCalled())
     expect(await screen.findByText('manual.txt')).toBeInTheDocument()
-    expect(screen.queryByText(/Uploading/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/uploadProgress/)).not.toBeInTheDocument()
+  })
+
+  it('names a failed download over the not-yet-here card', async () => {
+    mocks.syncState.downloadProgress = {
+      'attachments/note1/abc123-manual.txt': { progress: 30, status: 'failed' }
+    }
+    renderBlock(false)
+
+    expect(await screen.findByTestId('attachment-missing-card')).toBeInTheDocument()
+    expect(
+      screen.getByText('phaseF.componentsNoteContentAreaFileBlock.transferFailed')
+    ).toBeInTheDocument()
   })
 })
 

@@ -20,6 +20,12 @@ slow-timeout = { period = "60s", terminate-after = 5 }
 filter = 'test(/^markdown_depth::/) | binary(markdown_proptest)'
 slow-timeout = { period = "60s", terminate-after = 15 }
 
+# attachment_upload_memory prints the heap and resident growth it measured (#3535 "Memory"), so
+# every run's log holds each OS's numbers, a pass included.
+[[profile.default.overrides]]
+filter = 'binary(attachment_upload_memory)'
+success-output = "immediate"
+
 # The live OS secret steps of rust-ci.yml (#3907). It keeps the default profile's limits and test
 # group, reports every test, and runs the rest after one fails or hangs. The steps add
 # --no-capture, which nextest has no setting for, to print each test's START line.

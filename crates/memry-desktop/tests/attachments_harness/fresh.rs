@@ -157,7 +157,7 @@ impl Fresh {
     }
 
     /// Polls until `rel` holds `bytes`.
-    async fn until_holds(&self, rel: &str, bytes: &[u8]) {
+    pub(super) async fn until_holds(&self, rel: &str, bytes: &[u8]) {
         let path = self.env.vault.join(rel);
         for _ in 0..600 {
             if std::fs::read(&path).is_ok_and(|held| held == bytes) {
@@ -422,7 +422,7 @@ async fn a_file_note_in_the_attachment_store_gets_no_row_and_no_file() {
 }
 
 /// Every file under `dir`, recursively; none when it does not exist.
-fn files_under(dir: &Path) -> Vec<String> {
+pub(super) fn files_under(dir: &Path) -> Vec<String> {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return Vec::new();
     };

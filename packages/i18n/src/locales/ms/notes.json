@@ -1300,7 +1300,12 @@
       "resizeHtml": "Ubah saiz benaman HTML",
       "alignLeft": "Jajarkan ke kiri",
       "alignCenter": "Jajarkan ke tengah",
-      "alignRight": "Jajarkan ke kanan"
+      "alignRight": "Jajarkan ke kanan",
+      "uploadProgress": "Memuat naik {percent}%",
+      "downloadProgress": "Memuat turun {percent}%",
+      "uploadDone": "Dimuat naik",
+      "downloadDone": "Dimuat turun",
+      "transferFailed": "Gagal"
     },
     "componentsNoteContentAreaTaskBlockTaskBlockRenderer": {
       "openInTaskPanel": "Buka dalam panel tugas",

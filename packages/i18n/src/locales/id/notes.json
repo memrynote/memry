@@ -1300,7 +1300,12 @@
       "resizeHtml": "Ubah ukuran HTML yang dibenamkan",
       "alignLeft": "Rata kiri",
       "alignCenter": "Rata tengah",
-      "alignRight": "Rata kanan"
+      "alignRight": "Rata kanan",
+      "uploadProgress": "Mengunggah {percent}%",
+      "downloadProgress": "Mengunduh {percent}%",
+      "uploadDone": "Diunggah",
+      "downloadDone": "Diunduh",
+      "transferFailed": "Gagal"
     },
     "componentsNoteContentAreaTaskBlockTaskBlockRenderer": {
       "openInTaskPanel": "Buka di panel tugas",
