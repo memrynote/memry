@@ -241,6 +241,21 @@ describe('InboxPage', () => {
     expect(screen.getByTitle('view.snoozed.showWithCount:3')).toBeInTheDocument()
   })
 
+  it('names the snoozed toggle with its translated label and exposes its pressed state', () => {
+    mocks.upcomingCount = 3
+
+    render(<InboxPage />)
+
+    const toggle = screen.getByRole('button', {
+      name: 'view.snoozed.showWithCount:3',
+      pressed: false
+    })
+    fireEvent.click(toggle)
+    expect(
+      screen.getByRole('button', { name: 'view.snoozed.hide', pressed: true })
+    ).toBeInTheDocument()
+  })
+
   it('switches views, searches archived items, and closes search when leaving archive', () => {
     render(<InboxPage />)
 
