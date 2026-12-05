@@ -650,10 +650,17 @@ function VaultWorkspace({ vaultPath }: { vaultPath: string }): React.JSX.Element
  */
 const MAX_KEPT_VAULTS = 2
 
-/** E2E builds only: the reads the cache fence dropped, for the harness's note diagnostics. */
-const fenceResets: Record<string, unknown>[] = []
-/** E2E builds only: the note queries' actions, for the same diagnostics. */
-const noteQueryActions: { id: string; action: string; data: string; at: number }[] = []
+/**
+ * E2E builds only (production folds it to null): the reads the cache fence dropped and the note
+ * queries' actions, for the harness's note diagnostics.
+ */
+const e2eNoteLog =
+  import.meta.env.VITE_MEMRY_E2E === '1'
+    ? {
+        fenceResets: [] as Record<string, unknown>[],
+        noteQueryActions: [] as { id: string; action: string; data: string; at: number }[]
+      }
+    : null
 
 /**
  * Main opens one vault at a time, but the renderer does not have to forget the
@@ -718,8 +725,8 @@ function VaultStack({ activePath }: { activePath: string | null }): React.JSX.El
         }
         // A read that got through (nothing cached to keep, or it outran the
         // cancel): drop it rather than serve another vault's rows.
-        if (import.meta.env.VITE_MEMRY_E2E === '1') {
-          fenceResets.push({
+        if (import.meta.env.VITE_MEMRY_E2E === '1' && e2eNoteLog) {
+          e2eNoteLog.fenceResets.push({
             key: JSON.stringify(query.queryKey),
             path,
             active: activePathRef.current,
@@ -730,7 +737,8 @@ function VaultStack({ activePath }: { activePath: string | null }): React.JSX.El
         query.reset()
       })
       clientsRef.current.set(path, created)
-      if (import.meta.env.VITE_MEMRY_E2E === '1') {
+      if (import.meta.env.VITE_MEMRY_E2E === '1' && e2eNoteLog) {
+        const { fenceResets, noteQueryActions } = e2eNoteLog
         // Each note query's actions (fetch, success, error), for the harness's note diagnostics.
         created.getQueryCache().subscribe((event) => {
           if (event.type !== 'updated' || event.query.queryKey[1] !== 'note') return

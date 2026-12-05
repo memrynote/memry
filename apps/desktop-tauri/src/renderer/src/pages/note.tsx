@@ -657,17 +657,18 @@ export function NotePage({ noteId }: NotePageProps) {
       setIsDeleted(true)
       setTabDeleted(noteId, true)
     }
-    // A note opened before it reached this device has no row yet, and the read below marks it
-    // deleted; its arrival takes that back (#3517).
-    const stopCreated = onNoteCreated((event) => {
-      if (event.note.id !== noteId) return
-      changes += 1
-      setIsDeleted(false)
-      setTabDeleted(noteId, false)
-      updateTabTitleByEntityId(noteId, event.note.title)
-    })
     const stop = subscribeToEvents(
       [
+        // A note opened before it reached this device has no row yet, and the read below marks it
+        // deleted; its arrival takes that back (#3517).
+        (listening) =>
+          onNoteCreated((event) => {
+            if (event.note.id !== noteId) return
+            changes += 1
+            setIsDeleted(false)
+            setTabDeleted(noteId, false)
+            updateTabTitleByEntityId(noteId, event.note.title)
+          }, listening),
         (listening) =>
           onNoteDeleted((event) => {
             if (event.id !== noteId) return
@@ -703,7 +704,6 @@ export function NotePage({ noteId }: NotePageProps) {
     )
     return () => {
       live = false
-      stopCreated()
       stop()
     }
   }, [noteId, setTabDeleted, updateTabTitleByEntityId, queryClient])
@@ -1529,7 +1529,8 @@ export function NotePage({ noteId }: NotePageProps) {
 
   // E2E builds only: what the render gates below saw last, read by the harness when a spec
   // waits in vain for the page (`e2e/harness/page-diagnostics.ts`).
-  if (import.meta.env.VITE_MEMRY_E2E === '1' && noteId) {
+  useEffect(() => {
+    if (import.meta.env.VITE_MEMRY_E2E !== '1' || !noteId) return
     Object.assign(window, {
       __memryE2eNotePage: {
         noteId,
@@ -1539,7 +1540,7 @@ export function NotePage({ noteId }: NotePageProps) {
         error
       }
     })
-  }
+  })
 
   // No note ID - show empty state
   if (!noteId) {

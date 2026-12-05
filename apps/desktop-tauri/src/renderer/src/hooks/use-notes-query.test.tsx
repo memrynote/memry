@@ -49,14 +49,26 @@ const mocks = vi.hoisted(() => ({
     indexProgress: [] as ((progress: number) => void)[],
     journal: [] as EmptyHandler[],
     canvas: [] as EmptyHandler[]
-  }
+  },
+  /** While set, `notes:created` listeners wait in `createdPending` before they go live. */
+  createdHeld: false,
+  createdPending: [] as (() => void)[]
 }))
 
 vi.mock('@/services/notes-service', () => ({
   notesService: mocks.notesService,
-  // Live at once for `useNote`; the list groups, which also wait on this one, never re-read.
-  onNoteCreated: (callback: (event?: { note?: { id: string }; source: string }) => void) => {
-    mocks.handlers.created.push(callback)
+  // Hears events at once but never goes live, so the list groups, which wait on it, never re-read.
+  // A test that holds it releases the listen, which then hears events and goes live.
+  onNoteCreated: (
+    callback: (event?: { note?: { id: string }; source: string }) => void,
+    live?: () => void
+  ) => {
+    const attach = (): void => {
+      mocks.handlers.created.push(callback)
+      live?.()
+    }
+    if (mocks.createdHeld) mocks.createdPending.push(attach)
+    else mocks.handlers.created.push(callback)
     return vi.fn()
   },
   onNoteUpdated: (callback: NoteHandler, live?: () => void) => {
@@ -158,7 +170,13 @@ describe('use-notes-query', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+    // A failed test leaves its `mockResolvedValueOnce` answers queued for the next one.
+    for (const service of [mocks.notesService, mocks.tagsService]) {
+      for (const fn of Object.values(service)) fn.mockReset()
+    }
     for (const handlers of Object.values(mocks.handlers)) handlers.length = 0
+    mocks.createdHeld = false
+    mocks.createdPending.length = 0
     queryClient = new QueryClient({
       defaultOptions: {
         queries: { retry: false, refetchOnWindowFocus: false, gcTime: Infinity },
@@ -226,6 +244,26 @@ describe('use-notes-query', () => {
     expect(mocks.notesService.get).toHaveBeenCalledTimes(1)
     await act(async () => {
       for (const created of mocks.handlers.created) created({ note: { id: 'n9' }, source: 'sync' })
+    })
+
+    await waitFor(() => expect(result.current.note?.title).toBe('Arrived'))
+  })
+
+  // #3517: the note's file landed after its first read answered absent but before its
+  // `notes:created` listener went live, so the event reached nobody. The read again once every
+  // listener is live finds it; one made before the created listener is live would not.
+  it('reads an absent note again once its created listener is live', async () => {
+    mocks.createdHeld = true
+    mocks.notesService.get.mockResolvedValue(null)
+    const { result } = renderHook(() => useNote('n9', { readOnMount: true }), { wrapper })
+    await waitFor(() =>
+      expect(queryClient.getQueryState(notesKeys.note('n9'))?.status).toBe('success')
+    )
+    expect(result.current.note).toBeNull()
+
+    mocks.notesService.get.mockResolvedValue(note('n9', 'Arrived'))
+    await act(async () => {
+      for (const attach of mocks.createdPending.splice(0)) attach()
     })
 
     await waitFor(() => expect(result.current.note?.title).toBe('Arrived'))
