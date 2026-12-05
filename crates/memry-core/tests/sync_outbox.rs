@@ -16,6 +16,8 @@
 //! | a CRDT enqueue never coalesces            | data-model §A.2, T116                       |
 //! | CRDT rows lead the wave                   | data-model §A.2, T117                       |
 //! | halving holds its ceiling across waves    | chapter 05 §5.6                             |
+//! | a batch of one is resent with backoff     | chapter 05 §5.6, chapter 00 §0.6.1          |
+//! | clean full-size pushes raise the ceiling  | chapter 05 §5.6                             |
 //! | the three blocked states stay distinct    | chapter 11 §11.7.1, FR-035                  |
 //! | a 402 demotes to `Unentitled`             | chapter 11 §11.7.1, chapter 00 §0.5         |
 //! | a parent's delete waits for child rows    | Step 17 L3b (#3534), orphan repair          |
@@ -26,7 +28,7 @@ use crate::http_fakes;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use http_fakes::{FakeTransport, body_json, error_response, response};
+use http_fakes::{FakeTransport, RecordingSleeper, body_json, error_response, response};
 use memry_core::api::errors::{ApiError, StorageError};
 use memry_core::domain::projects::{self, TaskDisposition};
 use memry_core::domain::tasks;
@@ -164,11 +166,22 @@ fn coordinator(
     transport: Arc<FakeTransport>,
     sealer: Arc<dyn PushSealer>,
 ) -> PushCoordinator {
+    coordinator_sleeping(db, transport, sealer, RecordingSleeper::new())
+}
+
+/// The retry ladder sleeps on `sleeper`, which records each wait instead.
+fn coordinator_sleeping(
+    db: Db,
+    transport: Arc<FakeTransport>,
+    sealer: Arc<dyn PushSealer>,
+    sleeper: Arc<RecordingSleeper>,
+) -> PushCoordinator {
     let http = HttpClient::new(
         transport,
         "https://sync.example",
         ClientIdentity::new("ios", "1.2.3").expect("a valid identity"),
-    );
+    )
+    .with_sleeper(sleeper);
     PushCoordinator::new(
         Arc::new(http),
         db,
@@ -176,6 +189,23 @@ fn coordinator(
         sealer,
         "device-a",
     )
+}
+
+/// Queues an upsert of a live note row for each id, in order.
+fn enqueue_notes(db: &Db, ids: &[String]) {
+    for id in ids {
+        seed_item(db, "note", id, r#"{"title":"x"}"#);
+        db.call_blocking(|conn| outbox::commit(conn, &Change::upsert("note", id), 1, |_| Ok(())))
+            .expect("enqueue");
+    }
+}
+
+fn push_sizes(transport: &FakeTransport) -> Vec<usize> {
+    transport
+        .calls_to("/sync/push")
+        .iter()
+        .map(|call| body_json(call)["items"].as_array().unwrap().len())
+        .collect()
 }
 
 fn push_ok(accepted: &[&str]) -> String {
@@ -610,22 +640,91 @@ async fn a_5xx_halves_the_batch_and_the_reduced_size_is_a_ceiling_for_later_wave
 }
 
 #[tokio::test]
-async fn a_single_item_that_still_draws_a_5xx_fails_the_wave() {
+async fn a_single_item_that_outlasts_the_backoff_ladder_fails_the_wave() {
     let db = scratch_db("halving-floor");
-    seed_item(&db, "note", "n1", r#"{"title":"x"}"#);
-    db.call_blocking(|conn| outbox::commit(conn, &Change::upsert("note", "n1"), 1, |_| Ok(())))
-        .expect("enqueue");
+    enqueue_notes(&db, &["n1".to_owned(), "n2".to_owned()]);
 
-    // 100 -> 50 -> 25 -> 12 -> 6 -> 3 -> 1, then nothing left to halve.
-    let script: Vec<_> = (0..8).map(|_| response(503, "")).collect();
+    // 100 -> 50 -> 25 -> 12 -> 6 -> 3 -> 1, each refusing both rows; then a
+    // batch of one, which has no smaller shape and rides the ladder: the
+    // first try and DEFAULT_MAX_RETRIES (3) resends.
+    let script: Vec<_> = (0..10).map(|_| response(503, "")).collect();
     let transport = FakeTransport::new(script);
-    let push = coordinator(db.clone(), transport, RecordingSealer::new());
+    let sleeper = RecordingSleeper::new();
+    let push = coordinator_sleeping(
+        db.clone(),
+        transport.clone(),
+        RecordingSealer::new(),
+        sleeper.clone(),
+    );
     let error = push.drain_wave().await.expect_err("the wave fails");
     assert!(error.to_string().contains("503"));
     assert_eq!(push.batch_ceiling(), MIN_PUSH_BATCH_SIZE);
-    // §5.6 and §11.9: the row is still queued. A push is never retried
-    // identically — that is how a duplicate lands — and no row is removed.
-    assert_eq!(outbox_rows(&db).len(), 1);
+    assert_eq!(push_sizes(&transport), [2, 2, 2, 2, 2, 2, 1, 1, 1, 1]);
+    assert_eq!(
+        sleeper.slept(),
+        [2_000, 4_000, 8_000],
+        "§5.6: only the batch of one is resent, with backoff"
+    );
+    // §11.9: no row is removed.
+    assert_eq!(outbox_rows(&db).len(), 2);
+}
+
+#[tokio::test]
+async fn a_single_item_batch_rides_out_a_transient_5xx_and_lands() {
+    let db = scratch_db("transient-5xx");
+    enqueue_notes(&db, &["n1".to_owned()]);
+
+    let transport = FakeTransport::new(vec![response(503, ""), response(200, &push_ok(&["n1"]))]);
+    let sleeper = RecordingSleeper::new();
+    let push = coordinator_sleeping(
+        db.clone(),
+        transport.clone(),
+        RecordingSealer::new(),
+        sleeper.clone(),
+    );
+    let report = push.drain_wave().await.expect("the wave lands");
+
+    assert_eq!(report.accepted, 1);
+    assert!(outbox_rows(&db).is_empty());
+    // §5.6: a batch of MIN_PUSH_BATCH_SIZE is resent with backoff, and the
+    // transient 5xx is no evidence that batches are too big.
+    assert_eq!(push_sizes(&transport), [1, 1]);
+    assert_eq!(sleeper.slept(), [2_000]);
+    assert_eq!(report.halvings, 0);
+    assert_eq!(report.batch_ceiling, PUSH_BATCH_SIZE);
+}
+
+#[tokio::test]
+async fn clean_full_size_pushes_double_a_halved_ceiling_back_to_the_full_size() {
+    let db = scratch_db("ceiling-raise");
+    let ids: Vec<String> = (0..330).map(|n| format!("n{n}")).collect();
+    enqueue_notes(&db, &ids);
+    let id: Vec<&str> = ids.iter().map(String::as_str).collect();
+
+    let transport = FakeTransport::new(vec![
+        response(503, ""),
+        response(503, ""),
+        // Three clean pushes at 25, then three at 50, each doubling it.
+        response(200, &push_ok(&id[..25])),
+        response(200, &push_ok(&id[25..50])),
+        response(200, &push_ok(&id[50..75])),
+        response(200, &push_ok(&id[75..125])),
+        response(200, &push_ok(&id[125..175])),
+        response(200, &push_ok(&id[175..225])),
+        // Back at PUSH_BATCH_SIZE, where the doubling stops.
+        response(200, &push_ok(&id[225..325])),
+        response(200, &push_ok(&id[325..])),
+    ]);
+    let push = coordinator(db.clone(), transport.clone(), RecordingSealer::new());
+    let report = push.drain_wave().await.expect("the wave lands");
+
+    assert_eq!(
+        push_sizes(&transport),
+        [100, 50, 25, 25, 25, 50, 50, 50, 100, 5]
+    );
+    assert_eq!(report.accepted, 330);
+    assert_eq!(report.halvings, 2);
+    assert_eq!(report.batch_ceiling, PUSH_BATCH_SIZE);
 }
 
 #[tokio::test]

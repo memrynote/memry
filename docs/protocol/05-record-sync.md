@@ -240,20 +240,21 @@ because collapse sends the newest row and the older rows ride its verdict
 
 ## 5.6 The push wave
 
-**Normative** (`crates/memry-core/src/sync/push.rs:72-74`):
+**Normative** (`crates/memry-core/src/sync/push.rs:72-76`):
 
-| Constant                                | Value | Line                        |
-| --------------------------------------- | ----- | --------------------------- |
-| `PUSH_BATCH_SIZE`                       | 100   | `:72`                       |
-| `MIN_PUSH_BATCH_SIZE`                   | 1     | `:73`                       |
-| `PUSH_CEILING_RAISE_AFTER_CLEAN_PUSHES` | 3     | the Electron desktop's only |
-| `MAX_PUSH_ITERATIONS`                   | 50    | `:74`                       |
+| Constant                                | Value | Line  |
+| --------------------------------------- | ----- | ----- |
+| `PUSH_BATCH_SIZE`                       | 100   | `:72` |
+| `MIN_PUSH_BATCH_SIZE`                   | 1     | `:73` |
+| `PUSH_CEILING_RAISE_AFTER_CLEAN_PUSHES` | 3     | `:76` |
+| `MAX_PUSH_ITERATIONS`                   | 50    | `:74` |
 
 **A 5xx on a batch that can still be split is answered by halving it, not by
 resending the same one**, and the reduced size becomes a ceiling
-(`crates/memry-core/src/sync/push.rs:369`, `:518-530`). `retryOn5xx`
+(`crates/memry-core/src/sync/push.rs:366-376`,
+`crates/memry-core/src/sync/push/ceiling.rs:52-57`). `retryOn5xx`
 is therefore `false` for any batch larger than `MIN_PUSH_BATCH_SIZE`
-(`RetryPolicy::push`, `crates/memry-core/src/protocol/http/retry.rs:77-82`).
+(`RetryPolicy::push`, `crates/memry-core/src/protocol/http/retry.rs:78-83`).
 
 The reason is on record: Cloudflare terminates an oversized `/sync/push` at the
 edge with an empty 503 body before any handler runs, so there is **no per-item
@@ -266,19 +267,17 @@ vault sat at 2914 pending rows for five days.
 §0.6.1, `retryOn5xx: true`). It has no smaller shape, so halving cannot answer
 its 5xx, and a one-item request is not the oversized-batch case the rule above
 guards against; the 5xx is a transient server fault and the backoff ladder is
-the only move left. Before #2293 the run ended on it instead. The Rust core
-sends every batch with `retryOn5xx: false`, and a 5xx at
-`MIN_PUSH_BATCH_SIZE` ends its wave, so the pass fails
-(`crates/memry-core/src/protocol/http/retry.rs:79`,
-`crates/memry-core/src/sync/push.rs:518-525`).
+the only move left. Before #2293 the run ended on it instead. A 5xx that
+outlasts the ladder ends the wave and leaves the ceiling where it was
+(`crates/memry-core/src/sync/push.rs:366-377`).
 
-**The ceiling is not permanent** in the Electron desktop. After `PUSH_CEILING_RAISE_AFTER_CLEAN_PUSHES`
+**The ceiling is not permanent.** After `PUSH_CEILING_RAISE_AFTER_CLEAN_PUSHES`
 consecutive full-size pushes that got a response, it doubles, up to
-`PUSH_BATCH_SIZE`, where it is cleared. A vault that is still too big at the
-doubled size pays one refused request per raise and halves again. Before
-#2293 one transient 5xx pinned the ceiling for the life of the process. The
-Rust core lowers its ceiling on a 5xx and never raises it
-(`crates/memry-core/src/sync/push.rs:180`).
+`PUSH_BATCH_SIZE`, where it is cleared. A halving starts the count over. A
+vault that is still too big at the doubled size pays one refused request per
+raise and halves again. Before #2293 one transient 5xx pinned the ceiling for
+the life of the process (`crates/memry-core/src/sync/push.rs:379`,
+`crates/memry-core/src/sync/push/ceiling.rs:61-72`).
 
 **A per-item `STORAGE_QUOTA_EXCEEDED` refuses that item only.** The client
 marks it failed and acks the rest of the response, and the run keeps
