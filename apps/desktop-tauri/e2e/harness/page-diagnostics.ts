@@ -39,6 +39,7 @@ export async function noteDiagnostics(page: Page, noteId: string, label: string)
         __memryE2eNoteEvents?: { kind: string; id: string; at: number; detail?: string }[]
         __memryE2eVaultClients?: Map<string, { getQueryCache(): { findAll(): Cached[] } }>
         __memryE2eFenceResets?: Record<string, unknown>[]
+        __memryE2eNoteQueryActions?: { id: string; action: string; data: string; at: number }[]
       }
       const now = Date.now()
       const queries = [...(w.__memryE2eVaultClients ?? new Map()).entries()].flatMap(
@@ -75,6 +76,9 @@ export async function noteDiagnostics(page: Page, noteId: string, label: string)
         queries,
         notePage: w.__memryE2eNotePage ?? null,
         fenceResets,
+        noteQueryActions: (w.__memryE2eNoteQueryActions ?? [])
+          .filter((entry) => entry.id === id)
+          .map((entry) => `${entry.action}:${entry.data}:${now - entry.at}`),
         noteEvents: (w.__memryE2eNoteEvents ?? [])
           .filter((event) => event.id === id)
           .map((event) => ({ ...event, agoMs: now - event.at })),

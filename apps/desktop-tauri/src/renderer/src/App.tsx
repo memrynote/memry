@@ -652,6 +652,8 @@ const MAX_KEPT_VAULTS = 2
 
 /** E2E builds only: the reads the cache fence dropped, for the harness's note diagnostics. */
 const fenceResets: Record<string, unknown>[] = []
+/** E2E builds only: the note queries' actions, for the same diagnostics. */
+const noteQueryActions: { id: string; action: string; data: string; at: number }[] = []
 
 /**
  * Main opens one vault at a time, but the renderer does not have to forget the
@@ -729,9 +731,22 @@ function VaultStack({ activePath }: { activePath: string | null }): React.JSX.El
       })
       clientsRef.current.set(path, created)
       if (import.meta.env.VITE_MEMRY_E2E === '1') {
+        // Each note query's actions (fetch, success, error), for the harness's note diagnostics.
+        created.getQueryCache().subscribe((event) => {
+          if (event.type !== 'updated' || event.query.queryKey[1] !== 'note') return
+          noteQueryActions.push({
+            id: String(event.query.queryKey[2]),
+            action: event.action.type,
+            data: event.query.state.data === null ? 'null' : typeof event.query.state.data,
+            at: Date.now()
+          })
+          if (noteQueryActions.length > 300)
+            noteQueryActions.splice(0, noteQueryActions.length - 300)
+        })
         Object.assign(window, {
           __memryE2eVaultClients: clientsRef.current,
-          __memryE2eFenceResets: fenceResets
+          __memryE2eFenceResets: fenceResets,
+          __memryE2eNoteQueryActions: noteQueryActions
         })
       }
       client = created

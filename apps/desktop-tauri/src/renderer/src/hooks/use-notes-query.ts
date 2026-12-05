@@ -398,8 +398,9 @@ export function useNote(id: string | null, options: UseNoteOptions = {}): UseNot
     const invalidate = (): void => void queryClient.invalidateQueries({ queryKey: key })
     // A note read as absent may arrive later: a peer's note opened by its title while sync still
     // writes its file (#3517). Its arrival sends `notes:created` only.
+    // A read already out folds a plain invalidation in, and may answer from before the arrival.
     const stopCreated = onNoteCreated((event) => {
-      if (event.note.id === id) invalidate()
+      if (event.note.id === id) rereadQueries(queryClient, key)
     })
     const stopEvents = subscribeToEvents(
       [

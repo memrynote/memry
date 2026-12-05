@@ -231,6 +231,30 @@ describe('use-notes-query', () => {
     await waitFor(() => expect(result.current.note?.title).toBe('Arrived'))
   })
 
+  // #3517: the note arrived while the page's first read was out. TanStack folds an invalidation into
+  // a read under way while the query has no data, and that read answered from before the arrival.
+  it('reads a note again when it is created while its first read is out', async () => {
+    let answerFirst: (value: Note | null) => void = () => {}
+    mocks.notesService.get.mockImplementationOnce(
+      () =>
+        new Promise<Note | null>((resolve) => {
+          answerFirst = resolve
+        })
+    )
+    mocks.notesService.get.mockResolvedValueOnce(note('n9', 'Arrived'))
+    const { result } = renderHook(() => useNote('n9', { readOnMount: true }), { wrapper })
+    await waitFor(() => expect(mocks.notesService.get).toHaveBeenCalledTimes(1))
+
+    await act(async () => {
+      for (const created of mocks.handlers.created) created({ note: { id: 'n9' }, source: 'sync' })
+    })
+    await act(async () => {
+      answerFirst(null)
+    })
+
+    await waitFor(() => expect(result.current.note?.title).toBe('Arrived'))
+  })
+
   // #4146: the note is a local read. With TanStack's default network mode the WebView's `offline`
   // event paused it, and the page showed no note and no spinner.
   describe('while the WebView reports offline', () => {
