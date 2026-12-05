@@ -196,8 +196,7 @@ test.describe('Body CRDT different-note edit propagation', () => {
     })
   })
 
-  // TODO(#3534): unskip when OWNER-MAC-SYNCED-NOTE-BLANK and #7106 land
-  test.skip('D2: A online edits noteA while B offline edits noteB, then both devices converge', async ({
+  test('D2: A online edits noteA while B offline edits noteB, then both devices converge', async ({
     app,
     appB,
     page,
@@ -220,8 +219,7 @@ test.describe('Body CRDT different-note edit propagation', () => {
     })
   })
 
-  // TODO(#3534): unskip when OWNER-MAC-SYNCED-NOTE-BLANK and #7106 land
-  test.skip('D3: A offline edits noteA while B online edits noteB, then both devices converge', async ({
+  test('D3: A offline edits noteA while B online edits noteB, then both devices converge', async ({
     app,
     appB,
     page,
@@ -244,8 +242,7 @@ test.describe('Body CRDT different-note edit propagation', () => {
     })
   })
 
-  // TODO(#3534): unskip when OWNER-MAC-SYNCED-NOTE-BLANK and #7106 land
-  test.skip('D4: A online and B online edit different notes concurrently, then both devices converge', async ({
+  test('D4: A online and B online edit different notes concurrently, then both devices converge', async ({
     app,
     appB,
     page,

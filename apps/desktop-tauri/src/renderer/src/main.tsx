@@ -55,12 +55,26 @@ if (import.meta.env.VITE_MEMRY_E2E === '1') {
   await import('@wdio/tauri-plugin')
   // An edit only the page holds, for the session-end specs: registered like a note page's unsaved
   // markdown, and written by `e2e_save_held_edit` only when the save registry is flushed.
-  const [{ registerPendingSave }, { invoke }, savedFilters] = await Promise.all([
+  const [{ registerPendingSave }, { invoke }, savedFilters, notes] = await Promise.all([
     import('./lib/save-registry'),
     import('@tauri-apps/api/core'),
-    import('./services/saved-filters-service')
+    import('./services/saved-filters-service'),
+    import('./services/notes-service')
   ])
+  // The note events this window heard, for the harness's note diagnostics
+  // (`e2e/harness/page-diagnostics.ts`). Ids, paths and sources only.
+  const noteEvents: { kind: string; id: string; at: number; detail?: string }[] = []
+  const heard = (kind: string, id: string, detail?: string): void => {
+    noteEvents.push({ kind, id, at: Date.now(), ...(detail === undefined ? {} : { detail }) })
+    if (noteEvents.length > 300) noteEvents.splice(0, noteEvents.length - 300)
+  }
+  notes.onNoteCreated((event) => heard('created', event.note.id, event.source))
+  notes.onNoteDeleted((event) => heard('deleted', event.id, `${event.source} ${event.path}`))
+  notes.onNoteRenamed((event) => heard('renamed', event.id))
+  notes.onNoteMoved((event) => heard('moved', event.id))
+  notes.onNoteUpdated((event) => heard('updated', event.id, event.source))
   Object.assign(window, {
+    __memryE2eNoteEvents: noteEvents,
     __memryE2eHoldEdit: (text: string) =>
       registerPendingSave('e2e-held-edit', () => invoke<void>('e2e_save_held_edit', { text })),
     // The renderer's saved-filter subscriptions, which Electron's spec reached as

@@ -88,6 +88,7 @@ import { useTasksLinkedToNote } from '@/hooks/use-tasks-linked-to-note'
 import {
   getNoteListItem,
   notesService,
+  onNoteCreated,
   onNoteDeleted,
   onNoteMoved,
   onNoteRenamed,
@@ -658,6 +659,16 @@ export function NotePage({ noteId }: NotePageProps) {
     }
     const stop = subscribeToEvents(
       [
+        // A note opened before it reached this device has no row yet, and the read below marks it
+        // deleted; its arrival takes that back (#3517).
+        (listening) =>
+          onNoteCreated((event) => {
+            if (event.note.id !== noteId) return
+            changes += 1
+            setIsDeleted(false)
+            setTabDeleted(noteId, false)
+            updateTabTitleByEntityId(noteId, event.note.title)
+          }, listening),
         (listening) =>
           onNoteDeleted((event) => {
             if (event.id !== noteId) return
@@ -1515,6 +1526,21 @@ export function NotePage({ noteId }: NotePageProps) {
   // ============================================================================
   // Render
   // ============================================================================
+
+  // E2E builds only: what the render gates below saw last, read by the harness when a spec
+  // waits in vain for the page (`e2e/harness/page-diagnostics.ts`).
+  useEffect(() => {
+    if (import.meta.env.VITE_MEMRY_E2E !== '1' || !noteId) return
+    Object.assign(window, {
+      __memryE2eNotePage: {
+        noteId,
+        fileProbe: fileProbeStatus,
+        isLoading,
+        hasNote: !!note,
+        error
+      }
+    })
+  })
 
   // No note ID - show empty state
   if (!noteId) {
