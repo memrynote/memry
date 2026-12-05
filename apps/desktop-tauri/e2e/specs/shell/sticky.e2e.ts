@@ -24,15 +24,38 @@ async function windows(app: App): Promise<AppWindow[]> {
   return invokeTest<AppWindow[]>(app, 'e2e_windows')
 }
 
+const OPEN_ATTEMPTS = 3
+
+/**
+ * Opens the sticky and keeps it on screen until a test tucks it. The sticky tucks itself on a real
+ * blur (`sticky-capture.tsx`), and on the Windows runner four workers share one desktop: another
+ * worker's app taking the foreground tucked it, and with main closed that tuck ended the app
+ * (run 47537630564). So once its page answers, a capture-phase `blur` listener stops the page's
+ * own; an open the blur tucked before that is opened again, which loads the page again.
+ */
 async function openSticky(app: App): Promise<void> {
-  await invokeTest(app, 'e2e_open_sticky', { unfold: false, draftId: null })
-  const shown = await pollUntil(
-    async () =>
-      (await windows(app)).some((w) => w.label === 'sticky' && w.visible && w.answersFlush) ||
-      undefined,
-    { timeoutMs: 30_000, intervalMs: 100 }
-  )
-  expect(shown).toBe(true)
+  const switcher = app.executor as unknown as WindowSwitcher
+  const sticky = async (): Promise<AppWindow | undefined> =>
+    (await windows(app)).find((w) => w.label === 'sticky')
+  for (let attempt = 1; attempt <= OPEN_ATTEMPTS; attempt++) {
+    await invokeTest(app, 'e2e_open_sticky', { unfold: false, draftId: null })
+    const loaded = await pollUntil(async () => (await sticky())?.answersFlush || undefined, {
+      timeoutMs: 30_000,
+      intervalMs: 100
+    })
+    expect(loaded).toBe(true)
+    await switcher.switchToWindow('sticky')
+    await app.executor.execute(
+      `window.addEventListener('blur', (event) => event.stopImmediatePropagation(), true)`
+    )
+    await switcher.switchToWindow('main')
+    const shown = await pollUntil(async () => (await sticky())?.visible || undefined, {
+      timeoutMs: 5_000,
+      intervalMs: 100
+    })
+    if (shown) return
+  }
+  throw new Error(`the sticky did not stay on screen in ${OPEN_ATTEMPTS} opens`)
 }
 
 // The renderer's own tuck command, from the sticky's page. The reply may not arrive when the

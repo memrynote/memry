@@ -592,6 +592,52 @@ describe('useBlockMarqueeSelection', () => {
     trigger.remove()
   })
 
+  it('keeps the blocks above the fold selected when the note scrolls mid-drag', () => {
+    const frames: FrameRequestCallback[] = []
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => frames.push(cb))
+    const flushFrames = (): void => frames.splice(0).forEach((cb) => cb(0))
+    const { trigger, blockContainer, blockContainerRef } = setupDom()
+    const editor = { prosemirrorView: { dom: { blur: vi.fn() } } }
+
+    const { result, unmount } = renderHook(() =>
+      useBlockMarqueeSelection({
+        editor,
+        blockContainerRef,
+        triggerContainerEl: trigger
+      })
+    )
+
+    act(() => {
+      trigger.dispatchEvent(mouse('mousedown', { clientX: 0, clientY: 0 }))
+      document.dispatchEvent(mouse('mousemove', { clientX: 150, clientY: 35 }))
+      flushFrames()
+    })
+    expect(result.current.highlightRects.map((rect) => rect.id)).toEqual(['a'])
+
+    // A wheel scroll moves the content 60px up under a still pointer, and fires
+    // no mousemove. The press point travels with the content, so the box now
+    // runs from block 'a' down to the pointer, the way a text highlight does.
+    setRect(trigger, { left: 0, top: -60, width: 200, height: 200 })
+    const [a, b, c] = blockContainer.children
+    setRect(a, { left: 10, top: -50, width: 120, height: 20 })
+    setRect(b, { left: 10, top: -20, width: 120, height: 20 })
+    setRect(c, { left: 10, top: 20, width: 120, height: 20 })
+    act(() => {
+      trigger.parentElement?.dispatchEvent(new Event('scroll'))
+      flushFrames()
+    })
+    expect(result.current.highlightRects.map((rect) => rect.id)).toEqual(['a', 'b', 'c'])
+    expect(result.current.marqueeRect).toEqual({ left: 0, top: 0, width: 150, height: 95 })
+
+    act(() => {
+      document.dispatchEvent(mouse('mouseup', { clientX: 150, clientY: 35 }))
+    })
+    expect([...result.current.selectedBlockIds]).toEqual(['a', 'b', 'c'])
+
+    unmount()
+    trigger.remove()
+  })
+
   it('clears a live marquee selection when the press lands in text, without starting a new one', () => {
     const { trigger, blockContainerRef } = setupDom()
     const editor = { prosemirrorView: { dom: { blur: vi.fn() } } }

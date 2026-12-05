@@ -107,8 +107,7 @@ export function BlockColorsItem({ children }: { children: ReactNode }) {
                     data-background-color={kind === 'background' ? color : 'default'}
                     style={COLOR_ICON_STYLE}
                   >
-                    {/* oxlint-disable-next-line i18n/no-jsx-text-literals -- a colour swatch's sample glyph, as in BlockNote's ColorIcon; the item label carries the meaning */}
-                    A
+                    {SWATCH_GLYPH}
                   </div>
                 }
                 checked={current === color}
@@ -123,6 +122,12 @@ export function BlockColorsItem({ children }: { children: ReactNode }) {
     </Components.Generic.Menu.Root>
   )
 }
+
+/**
+ * The sample letter BlockNote's `ColorIcon` paints in each colour. A swatch,
+ * not copy: the item's label names the colour, so it is not translated.
+ */
+const SWATCH_GLYPH = 'A'
 
 /** BlockNote's `ColorIcon` at the 18px its block menu uses. */
 const COLOR_ICON_STYLE = {

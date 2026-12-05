@@ -249,6 +249,8 @@ mod domain_journal_day_identity;
 mod domain_local_only;
 #[path = "domain_note_app_move.rs"]
 mod domain_note_app_move;
+#[path = "domain_note_binary_files.rs"]
+mod domain_note_binary_files;
 #[path = "domain_note_files.rs"]
 mod domain_note_files;
 #[path = "domain_note_folder_delete.rs"]

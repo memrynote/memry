@@ -4,7 +4,8 @@
 //! pulls the note and lands its file. A later edit of the file on B goes up on B's next re-drive,
 //! as Electron's watcher queues it (`handleNonMarkdownFileChange` -> `onSaved`,
 //! `vault/watcher.ts:1521-1564`), and A receives the new bytes. A file that holds the bytes its
-//! note names is not offered again, nor one whose modification time is ahead of the clock.
+//! note names is not offered again, nor one whose modification time is ahead of the clock. A file
+//! note the vault tier adds while sync runs goes up at once, not at the re-drive's tick.
 
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
@@ -16,11 +17,13 @@ use memry_core::sync::attachments::backfill::backfill;
 use memry_core::sync::attachments::store::{files, upload_queue};
 use memry_desktop::sync::attachments::AttachmentSync;
 use memry_desktop::sync::attachments::vault_files::DesktopVaultFiles;
+use memry_desktop::vault::consumer::{Applied, ChangeSource};
 use serde_json::Value;
+use tokio::sync::broadcast;
 
 use super::landing::{NOTE, PATH, Passes, named, own_file};
-use super::service::{on, recorded, start, sync_of, until};
-use super::{Device, MIB, Server, content};
+use super::service::{create_note, on, recorded, start, sync_of, until};
+use super::{Device, MIB, REL, Server, content};
 
 /// A new PDF note on `device` that names no attachment yet, indexed at [`PATH`] as the vault
 /// tier would.
@@ -524,4 +527,40 @@ async fn an_unstamped_unchanged_file_is_stamped_without_an_upload() {
         Some(Some(update)),
         "B pushed nothing over it"
     );
+}
+
+/// A file note the vault tier adds while sync runs goes up at once, as Electron's watcher queues
+/// the new file's upload (`attachmentEvents.emitSaved`, `vault/watcher.ts:1306`), and not at the
+/// re-drive's five-minute tick.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_file_note_the_vault_adds_while_sync_runs_goes_up_at_once() {
+    let server = Server::start();
+    let a = Device::new(&server, 0);
+    let sync = sync_of(&a, &on());
+    let (tier, applied) = broadcast::channel(8);
+    sync.watch_file_notes(applied);
+    // A queued file marks the start round's re-drive: once it is sent, that round is over.
+    a.write(REL, &content(MIB, 61));
+    create_note(&a, "note-1").await;
+    a.db.call(|conn| upload_queue::enqueue(conn, "note-1", REL, 2))
+        .await
+        .unwrap();
+    start(&a, &sync).await;
+    until(&a, "the start round sent the queued file", |conn| {
+        (!upload_queue::has_pending(conn, "note-1", REL).unwrap()).then_some(())
+    })
+    .await;
+
+    a.write(PATH, &content(MIB, 62));
+    file_note(&a).await;
+    tier.send(Applied::Added {
+        note_id: NOTE.to_owned(),
+        path: PATH.to_owned(),
+        created: true,
+        source: ChangeSource::Watcher,
+    })
+    .unwrap();
+
+    let id = names_other_than(&a, None).await;
+    assert!(started(&a).contains(&id), "the file note's upload went out");
 }

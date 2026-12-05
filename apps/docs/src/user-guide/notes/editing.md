@@ -744,6 +744,8 @@ To select whole blocks instead, start the drag **outside the text column**:
 
 A selection box follows the pointer and every block it touches is highlighted, the same way selecting files works in a file manager. The box only appears once you have moved a few pixels, so a plain click in the margin still just puts the cursor at the end of the note. Only a click in the empty area **below** the last block starts a fresh line there; a click or a drag in the margin beside the text leaves the note as it is.
 
+Scrolling while you hold the button extends the selection the way highlighting a web page does: the blocks you started on stay selected, and the box grows to reach the blocks that scroll under the pointer.
+
 A bookmark card is the one exception: its whole surface is a link, so clicking it opens the link and a drag has to begin in the margin beside it instead.
 
 Inside a table, dragging selects **cells**, not blocks — a drag from one cell to another selects the range between them, and <kbd>Backspace</kbd> then clears those cells and leaves the table standing. To select the table itself as a block, begin the drag in the margin beside it, the same as for any other block.
