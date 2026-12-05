@@ -268,14 +268,16 @@ describe('medium UI coverage surfaces', () => {
         <table>
           <SummaryRow
             columns={[
-              { id: 'title', label: 'Title', type: 'text', width: 150 },
-              { id: 'wordCount', label: 'Words', type: 'number', width: 100 },
-              { id: 'tags', label: 'Tags', type: 'tags', width: 120 }
+              { id: 'title', displayName: 'Title', width: 150 },
+              { id: 'wordCount', displayName: 'Words', width: 100 },
+              { id: 'tags', displayName: 'Tags', width: 120 }
             ]}
             notes={[
               {
                 id: 'n1',
                 title: 'Alpha',
+                path: 'notes/Alpha.md',
+                emoji: null,
                 folder: 'notes',
                 tags: ['work'],
                 created: '2026-05-01',
@@ -286,6 +288,8 @@ describe('medium UI coverage surfaces', () => {
               {
                 id: 'n2',
                 title: 'Beta',
+                path: 'notes/Beta.md',
+                emoji: null,
                 folder: 'notes',
                 tags: ['work', 'home'],
                 created: '2026-05-02',
@@ -335,6 +339,8 @@ describe('medium UI coverage surfaces', () => {
     const note = {
       id: 'note-1',
       title: 'A note',
+      path: 'notes/A-note.md',
+      emoji: null,
       folder: 'notes',
       tags: [],
       created: '2026-05-01',
