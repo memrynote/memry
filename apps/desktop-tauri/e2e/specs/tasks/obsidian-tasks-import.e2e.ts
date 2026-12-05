@@ -226,7 +226,7 @@ test.describe('Obsidian Tasks import', () => {
       const now = new Date()
       return { year: now.getFullYear(), month: now.getMonth() + 1, day: now.getDate() }
     })
-    await drawer.getByRole('button', { name: /^Due: .*\. Click to change\.$/ }).click()
+    await drawer.getByRole('button', { name: /^Due .*\. Change due date$/ }).click()
     // The preset lives in a Radix popover, portalled out of the drawer, and its accessible name
     // carries the formatted date after the label. pw-compat names a button by its
     // `textContent`, which joins the two spans with no space ("TodayAug 31"), so the pattern

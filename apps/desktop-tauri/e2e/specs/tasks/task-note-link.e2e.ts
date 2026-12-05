@@ -27,13 +27,21 @@ const linkedNoteIds = async (page: Page, id: string): Promise<string[] | null> =
 const taskRow = (page: Page, title: string): Locator =>
   page.locator(SELECTORS.taskItem).filter({ hasText: title }).first()
 
-/** Opens the task's drawer from its row on the Tasks page, as a user does. */
+/**
+ * Opens the task's drawer from its row on the Tasks page, as a user does. The open task is tab
+ * view state (`openTaskId` in pages/tasks.tsx), so a restart brings the drawer back on it, and a
+ * click on the open task's row closes it. Once the row is on screen the task list has loaded, so
+ * a restored drawer has rendered by then.
+ */
 async function openTaskDrawer(page: Page, title: string): Promise<Locator> {
   await navigateTo(page, 'tasks')
   await showAllTasksScope(page)
-  await taskRow(page, title).click()
+  const row = taskRow(page, title)
+  await expect(row).toBeVisible()
   const drawer = page.locator(DRAWER)
-  await expect(drawer.getByRole('textbox', { name: 'Task name' })).toHaveValue(title)
+  const name = drawer.getByRole('textbox', { name: 'Task name' })
+  if ((await name.count()) === 0 || (await name.inputValue()) !== title) await row.click()
+  await expect(name).toHaveValue(title)
   return drawer
 }
 

@@ -6,6 +6,7 @@
 // answers success and changes nothing. This spec is what catches that regression: the toast alone
 // would still show, so it also proves the project leaves the sidebar and `tasks_project_list`,
 // that its task is kept, and that all of it holds after a restart.
+import type { Locator } from '../../harness/pw-compat/locator'
 import type { Page } from '../../harness/pw-compat/page'
 import { restart } from '../../harness/tauri-lifecycle'
 import { test, expect } from '../../harness/test'
@@ -30,8 +31,12 @@ async function archivedAt(page: Page, projectId: string): Promise<string | null>
   return project?.archivedAt ?? null
 }
 
-/** The sidebar's Projects list, expanded: a fresh profile starts with the section collapsed. */
-async function sidebarProjects(page: Page) {
+/**
+ * The project's row in the sidebar's Projects list, expanded first: a fresh profile starts with
+ * the section collapsed. The row is the dnd-kit sortable `menu-item`, which itself carries
+ * `role="button"` and the project name, so a role query matches it and its inner button twice.
+ */
+async function sidebarProjectRow(page: Page, projectName: string): Promise<Locator> {
   const header = page.locator('button[aria-label^="Projects section, "]')
   await header.waitFor({ state: 'visible', timeout: 10_000 })
   if (((await header.getAttribute('aria-label')) ?? '').includes('collapsed')) {
@@ -40,7 +45,9 @@ async function sidebarProjects(page: Page) {
       .locator('button[aria-label^="Projects section, expanded"]')
       .waitFor({ state: 'visible', timeout: 5_000 })
   }
-  return page.locator('#section-content-projects')
+  return page
+    .locator('#section-content-projects [data-sidebar="menu-item"]')
+    .filter({ hasText: projectName })
 }
 
 test.describe('Archiving a project', () => {
@@ -84,8 +91,8 @@ test.describe('Archiving a project', () => {
     const taskId = task.task.id
 
     // Open the hub from the sidebar, the way a user reaches it.
-    const projectRow = (await sidebarProjects(page)).getByRole('button', { name: projectName })
-    await projectRow.click()
+    const projectRow = await sidebarProjectRow(page, projectName)
+    await projectRow.locator('[data-sidebar="menu-button"]').click()
     await expect(page.getByRole('tab', { name: /^all\b/i })).toHaveAttribute(
       'aria-selected',
       'true'
@@ -109,8 +116,6 @@ test.describe('Archiving a project', () => {
     expect(await listedProjectIds(page)).not.toContain(projectId)
     expect(await archivedAt(page, projectId)).toBeTruthy()
     expect((await listTasks(page)).map((row) => row.id)).toContain(taskId)
-    await expect(
-      (await sidebarProjects(page)).getByRole('button', { name: projectName })
-    ).toHaveCount(0)
+    await expect(await sidebarProjectRow(page, projectName)).toHaveCount(0)
   })
 })

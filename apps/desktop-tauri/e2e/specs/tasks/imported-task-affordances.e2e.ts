@@ -10,7 +10,8 @@
 // Electron's third case (a conversion that cannot complete leaves the line a plain checkbox) needs
 // the `e2e_delete_all_task_projects` command, which no Tauri build has yet; it is registered as
 // fixme until that command lands.
-import { SELECTORS, seedNote } from '../../harness/app-helpers'
+import { SELECTORS } from '../../harness/app-helpers'
+import { createNote } from '../../harness/notes'
 import type { Page } from '../../harness/pw-compat/page'
 import { openInEditor } from '../../harness/seeded-note'
 import { expect } from '../../harness/test'
@@ -26,7 +27,7 @@ const TASK_ROW = SELECTORS.taskItem
 const CHECKLIST_ITEM = '[data-content-type="checkListItem"], [data-node-type="checkListItem"]'
 
 async function seedAndOpenNote(page: Page, title: string, body: string): Promise<void> {
-  await seedNote(page, title, body)
+  await createNote(page, { title, content: body })
   await openInEditor(page, title)
   await page.waitForTimeout(SETTLE_MS)
 }
