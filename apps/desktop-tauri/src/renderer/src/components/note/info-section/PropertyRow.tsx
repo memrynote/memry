@@ -286,7 +286,13 @@ function PropertyValueRenderer({
   relationMany
 }: PropertyValueRendererProps) {
   if (property.type === 'checkbox') {
-    return <CheckboxEditor value={Boolean(property.value)} onChange={onValueChange} />
+    return (
+      <CheckboxEditor
+        value={Boolean(property.value)}
+        onChange={onValueChange}
+        ariaLabel={property.name}
+      />
+    )
   }
 
   if (property.type === 'project') {
@@ -614,7 +620,7 @@ export function PropertyRow({
                     ? 'opacity-100'
                     : isHovered
                       ? 'opacity-100 text-text-tertiary hover:text-muted-foreground'
-                      : 'opacity-0 pointer-events-none'
+                      : 'opacity-0 pointer-events-none focus-visible:opacity-100 focus-visible:pointer-events-auto'
                 )}
               >
                 <Calendar className="h-3.5 w-3.5" />
@@ -640,7 +646,9 @@ export function PropertyRow({
             'rounded text-text-tertiary',
             'transition-all duration-150',
             'hover:bg-destructive/10 hover:text-destructive',
-            isHovered && !isEditing ? 'opacity-100' : 'opacity-0 pointer-events-none'
+            isHovered && !isEditing
+              ? 'opacity-100'
+              : 'opacity-0 pointer-events-none focus-visible:opacity-100 focus-visible:pointer-events-auto'
           )}
         >
           <Trash2 className="h-3.5 w-3.5" />

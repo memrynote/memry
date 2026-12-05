@@ -310,9 +310,9 @@ describe('note info property editors', () => {
     const onCheck = vi.fn()
     const onRating = vi.fn()
 
-    render(<CheckboxEditor value={false} onChange={onCheck} />)
-    fireEvent.click(screen.getByRole('checkbox'))
-    fireEvent.keyDown(screen.getByRole('checkbox'), { key: ' ' })
+    render(<CheckboxEditor value={false} onChange={onCheck} ariaLabel="Done" />)
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Done' }))
+    fireEvent.keyDown(screen.getByRole('checkbox', { name: 'Done' }), { key: ' ' })
     expect(onCheck).toHaveBeenCalledWith(true)
 
     const { rerender } = render(<RatingEditor value={2} onChange={onRating} />)
