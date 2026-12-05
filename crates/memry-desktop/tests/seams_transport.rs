@@ -228,6 +228,36 @@ async fn only_memry_hosts_over_a_secure_scheme_are_served() {
     );
 }
 
+/// A presigned URL's query is a credential: a failed request never echoes it.
+#[tokio::test]
+async fn a_failure_never_carries_the_presigned_query() {
+    let transport =
+        NativeTransport::with_extra_hosts(Arc::new(RecordingSink::default()), &["127.0.0.1"])
+            .unwrap();
+    let get = |url: &str| HttpRequest {
+        method: "GET".into(),
+        url: url.to_owned(),
+        headers: HashMap::new(),
+        body: None,
+        timeout_ms: 30_000,
+    };
+    // Port 1 refuses the connection; the second url does not parse.
+    for url in [
+        "http://127.0.0.1:1/p?X-Amz-Signature=s",
+        "http://[::1/p?X-Amz-Signature=s",
+    ] {
+        for error in [
+            transport.send(get(url)).await.unwrap_err(),
+            transport.send_no_redirect(get(url)).await.unwrap_err(),
+        ] {
+            let TransportError::Failed { what } = &error else {
+                panic!("{url}: {error:?}");
+            };
+            assert!(!what.contains("X-Amz"), "{url}: {what}");
+        }
+    }
+}
+
 #[tokio::test]
 async fn a_body_over_the_cap_is_refused_by_its_length_or_as_it_streams() {
     let rig = rig(|mut tls| async move {
