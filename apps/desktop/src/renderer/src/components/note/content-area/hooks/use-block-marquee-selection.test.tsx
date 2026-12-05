@@ -638,6 +638,88 @@ describe('useBlockMarqueeSelection', () => {
     trigger.remove()
   })
 
+  it('scrolls the note while the pointer is held near its top or bottom edge', () => {
+    const frames = new Map<number, FrameRequestCallback>()
+    let nextFrame = 0
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+      nextFrame += 1
+      frames.set(nextFrame, cb)
+      return nextFrame
+    })
+    vi.stubGlobal('cancelAnimationFrame', (id: number) => frames.delete(id))
+    const flushFrames = (): void => {
+      const due = [...frames.values()]
+      frames.clear()
+      due.forEach((cb) => cb(0))
+    }
+    const { trigger, blockContainerRef } = setupDom()
+    const scroller = document.createElement('div')
+    scroller.style.overflowY = 'auto'
+    setRect(scroller, { left: 0, top: 0, width: 200, height: 200 })
+    let scrollTop = 0
+    Object.defineProperties(scroller, {
+      scrollHeight: { value: 1000 },
+      clientHeight: { value: 200 },
+      scrollTop: {
+        get: () => scrollTop,
+        set: (value: number) => {
+          scrollTop = Math.max(0, Math.min(value, 800))
+        }
+      }
+    })
+    document.body.append(scroller)
+    scroller.append(trigger)
+    const editor = { prosemirrorView: { dom: { blur: vi.fn() } } }
+
+    const { unmount } = renderHook(() =>
+      useBlockMarqueeSelection({
+        editor,
+        blockContainerRef,
+        triggerContainerEl: trigger
+      })
+    )
+
+    act(() => {
+      trigger.dispatchEvent(mouse('mousedown', { clientX: 0, clientY: 50 }))
+      document.dispatchEvent(mouse('mousemove', { clientX: 150, clientY: 100 }))
+      flushFrames()
+    })
+    expect(scrollTop).toBe(0)
+
+    // Held still near the bottom edge, the note keeps scrolling frame after frame.
+    act(() => {
+      document.dispatchEvent(mouse('mousemove', { clientX: 150, clientY: 195 }))
+      flushFrames()
+      flushFrames()
+    })
+    const scrolledDown = scrollTop
+    expect(scrolledDown).toBeGreaterThan(0)
+
+    act(() => {
+      document.dispatchEvent(mouse('mousemove', { clientX: 150, clientY: 100 }))
+      flushFrames()
+      flushFrames()
+    })
+    expect(scrollTop).toBe(scrolledDown)
+
+    act(() => {
+      document.dispatchEvent(mouse('mousemove', { clientX: 150, clientY: 2 }))
+      flushFrames()
+    })
+    expect(scrollTop).toBeLessThan(scrolledDown)
+
+    // Releasing the button stops the scroll even with the pointer at the edge.
+    act(() => {
+      document.dispatchEvent(mouse('mouseup', { clientX: 150, clientY: 2 }))
+    })
+    const released = scrollTop
+    act(() => flushFrames())
+    expect(scrollTop).toBe(released)
+
+    unmount()
+    scroller.remove()
+  })
+
   it('clears a live marquee selection when the press lands in text, without starting a new one', () => {
     const { trigger, blockContainerRef } = setupDom()
     const editor = { prosemirrorView: { dom: { blur: vi.fn() } } }

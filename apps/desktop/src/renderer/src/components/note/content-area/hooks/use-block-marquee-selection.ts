@@ -24,6 +24,9 @@ const log = createLogger('Hook:Marquee')
  */
 const DRAG_THRESHOLD_PX = 5
 const ACTIVE_ATTR = 'data-marquee-active'
+/** Holding the pointer this close to the scroller's top or bottom edge scrolls the note. */
+const AUTO_SCROLL_EDGE_PX = 48
+const AUTO_SCROLL_MAX_SPEED_PX = 12
 
 export interface MarqueeRect {
   left: number
@@ -154,6 +157,29 @@ function collectMarqueeHits(
   // and every ancestor precedes every block the backwards scan collected.
   ancestors.reverse()
   return [...ancestors, ...hits]
+}
+
+function findScrollContainer(from: HTMLElement): HTMLElement | null {
+  for (let el: HTMLElement | null = from; el; el = el.parentElement) {
+    const { overflowY } = getComputedStyle(el)
+    if ((overflowY === 'auto' || overflowY === 'scroll') && el.scrollHeight > el.clientHeight) {
+      return el
+    }
+  }
+  return null
+}
+
+// Pixels to scroll this frame: negative near the top edge, positive near the
+// bottom, faster the closer the pointer is, and at full speed past the edge.
+function edgeScrollSpeed(scroller: HTMLElement, clientY: number): number {
+  const rect = scroller.getBoundingClientRect()
+  const top = Math.max(rect.top, 0)
+  const bottom = Math.min(rect.bottom, window.innerHeight)
+  const speedAt = (distance: number): number =>
+    Math.round(AUTO_SCROLL_MAX_SPEED_PX * Math.min(1, 1 - distance / AUTO_SCROLL_EDGE_PX))
+  if (clientY < top + AUTO_SCROLL_EDGE_PX) return -speedAt(clientY - top)
+  if (clientY > bottom - AUTO_SCROLL_EDGE_PX) return speedAt(bottom - clientY)
+  return 0
 }
 
 function getOrderedBlockIds(container: HTMLElement, ids: ReadonlySet<string>): string[] {
@@ -458,12 +484,32 @@ export function useBlockMarqueeSelection({
       let lastMove: OriginPoint = { clientX: event.clientX, clientY: event.clientY }
       let isMarquee = false
       let rafId: number | null = null
+      let scrollRafId: number | null = null
+      const scroller = findScrollContainer(trigger)
 
       const cancelRaf = (): void => {
         if (rafId !== null) {
           cancelAnimationFrame(rafId)
           rafId = null
         }
+        if (scrollRafId !== null) {
+          cancelAnimationFrame(scrollRafId)
+          scrollRafId = null
+        }
+      }
+
+      // Runs once per frame while the pointer is held near an edge and stops on
+      // its own when the pointer leaves the edge or the note can scroll no
+      // further. The scroll event it causes re-runs the hit test (`onScroll`).
+      const autoScroll = (): void => {
+        scrollRafId = null
+        if (!scroller) return
+        const speed = edgeScrollSpeed(scroller, lastMove.clientY)
+        if (speed === 0) return
+        const before = scroller.scrollTop
+        scroller.scrollTop = before + speed
+        if (scroller.scrollTop === before) return
+        scrollRafId = requestAnimationFrame(autoScroll)
       }
 
       const promote = (): void => {
@@ -558,6 +604,9 @@ export function useBlockMarqueeSelection({
         moveEvent.preventDefault()
         if (rafId === null) {
           rafId = requestAnimationFrame(tick)
+        }
+        if (scrollRafId === null) {
+          scrollRafId = requestAnimationFrame(autoScroll)
         }
       }
 
