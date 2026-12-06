@@ -69,6 +69,24 @@ function readTextWithUnixLineEndings(clipboard: DataTransfer): void {
   }
 }
 
+/** Zero-width joiners and BOMs survive `trim()`; Google Docs emits both. */
+const INVISIBLE = new RegExp('[\\s\\u200B-\\u200D\\uFEFF]', 'g')
+
+/**
+ * The `<img>` elements of a clipboard or drag HTML fragment that holds images
+ * and no text, or null when it holds text or no image.
+ */
+export function imagesInImageOnlyHtml(html: string): HTMLImageElement[] | null {
+  if (!html.trim()) return null
+  const doc = new DOMParser().parseFromString(html, 'text/html')
+  // Word and Google Docs ship a stylesheet inside the fragment; its rules are
+  // `textContent` and would read as "there is text here" forever.
+  doc.querySelectorAll('style, script, title').forEach((element) => element.remove())
+  const images = Array.from(doc.querySelectorAll('img'))
+  if (images.length === 0) return null
+  return (doc.body.textContent ?? '').replace(INVISIBLE, '') === '' ? images : null
+}
+
 /**
  * A browser's Copy Image puts the picture on the clipboard twice: as an image
  * file, and as `text/html` holding an `<img>` that points back at the web.
@@ -76,15 +94,12 @@ function readTextWithUnixLineEndings(clipboard: DataTransfer): void {
  * page's URL instead of the picture, and a `blob:`, expired or cookie-bound URL
  * showed nothing at all (#7199). When the HTML holds one image and no text, the
  * paste reads the file. HTML with text (a page section, an Excel range, which
- * also carries a picture of itself) still pastes as HTML.
+ * also carries a picture of itself) still pastes as HTML, and so does HTML
+ * with several images.
  */
 function readImageFileOverImageOnlyHtml(clipboard: DataTransfer): void {
   if (!Array.from(clipboard.files).some((file) => file.type.startsWith('image/'))) return
-  const html = clipboard.getData('text/html')
-  if (!html) return
-  const body = new DOMParser().parseFromString(html, 'text/html').body
-  // A Copy Image carries one picture; HTML with several images pastes them all as HTML.
-  if (body.textContent?.trim() || body.querySelectorAll('img').length !== 1) return
+  if (imagesInImageOnlyHtml(clipboard.getData('text/html'))?.length !== 1) return
   // BlockNote picks the flavour from `types`, so only the file is left to pick.
   Object.defineProperty(clipboard, 'types', { value: ['Files'] })
 }

@@ -239,10 +239,17 @@ describe('pasting an image copied outside the app', () => {
     return { editor, uploads }
   }
 
-  it('saves the picture when the HTML is only the image', async () => {
-    const { editor, uploads } = await pasteWithImageFile(
+  it.each([
+    [
+      'a browser Copy Image',
       '<html><body>\r\n<!--StartFragment--><img src="blob:https://web.example/5f1c" alt="cat"/><!--EndFragment-->\r\n</body></html>'
-    )
+    ],
+    [
+      'a Docs image with its stylesheet and zero-width marks',
+      '<style>p{margin:0}</style><b id="docs-internal-guid">\u200b<img src="https://lh7.example/cat"></b>'
+    ]
+  ])('saves the picture when the HTML is only the image (%s)', async (_source, html) => {
+    const { editor, uploads } = await pasteWithImageFile(html)
     await vi.waitFor(() =>
       expect(
         editor.document
