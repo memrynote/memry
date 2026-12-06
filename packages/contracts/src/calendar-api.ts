@@ -105,6 +105,10 @@ export const GetCalendarRangeSchema = z.object({
   // the calendar page to draw faded. Omitted = open tasks only, as every other
   // reader (home, day panels, the agent MCP surface) expects.
   includeCompletedTasks: z.boolean().optional(),
+  // true = an open repeating task also projects its later due dates as
+  // read-only `isOccurrence` items, for the calendar page. Omitted = none, so
+  // no reader that acts on a task item gets a preview of a later date.
+  includeTaskOccurrences: z.boolean().optional(),
   // false = native memrynote events only, no Google-synced external events
   // (forced by the agent MCP surface for Google Workspace Limited Use).
   // Kept for older renderers; `externalProviders` narrows it per provider.

@@ -609,14 +609,14 @@ function project(db: Db, q: (typeof PROJECTION_QUERIES)[number]): Item[] {
     }
     // `loadTaskOccurrenceItems`: an open series' later due dates, from today on.
     const today = localDate(new Date(q.nowMs))
-    const series = [...db.tasks.values()].filter(
-      (t) =>
-        t.repeatConfig && t.dueDate && String(t.dueDate) < to && !t.completedAt && !t.archivedAt
-    )
+    const series = q.includeTaskOccurrences
+      ? [...db.tasks.values()].filter((t) => t.repeatConfig && !t.completedAt && !t.archivedAt)
+      : []
     for (const t of series) {
+      if (typeof t.dueDate !== 'string' || t.dueDate >= to) continue
       const allDay = !t.dueTime
       const task = {
-        dueDate: String(t.dueDate),
+        dueDate: t.dueDate,
         // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- vector generator over untyped fixture rows; the fixture literals fix the shape and vectors:check pins the output
         repeatConfig: t.repeatConfig as RepeatConfig,
         repeatFrom: typeof t.repeatFrom === 'string' ? t.repeatFrom : null
@@ -917,6 +917,7 @@ function buildProjection(): Row {
       includeUnselectedSources: true,
       enabledPropertyNames: [] as string[],
       showNotesByCreated: false,
+      includeTaskOccurrences: false,
       nowMs: PROJECTION_NOW_MS
     }
     const all = project(db, window)

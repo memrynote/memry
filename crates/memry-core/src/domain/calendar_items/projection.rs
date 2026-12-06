@@ -120,6 +120,10 @@ pub struct RangeInput {
     pub show_notes_by_created: bool,
     /// `Intl.DateTimeFormat().resolvedOptions().timeZone`.
     pub local_timezone: String,
+    /// `includeTaskOccurrences`: an open repeating task also projects its
+    /// later due dates, read-only. Only the desktop calendar page asks; a shell
+    /// whose task actions ignore editability leaves it off.
+    pub include_task_occurrences: bool,
     /// The wall clock: repeating tasks project their next due dates from
     /// this local day on.
     pub now_ms: i64,
@@ -449,6 +453,9 @@ fn task_occurrences(
     zone: &dyn LocalZone,
     input: &RangeInput,
 ) -> Result<Vec<ProjectionItem>, StorageError> {
+    if !input.include_task_occurrences {
+        return Ok(Vec::new());
+    }
     let Some((start_date, end_date)) = local_due_range(zone, input) else {
         return Ok(Vec::new());
     };

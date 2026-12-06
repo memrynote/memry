@@ -60,6 +60,15 @@ export function upcomingDueDates(
 ): string[] {
   if (!task.repeatConfig || !task.dueDate || task.repeatFrom === 'completion') return []
   const config = toRecurrenceConfig(task.repeatConfig)
+  // `findNthWeekdayOfMonth` never returns for a weekday outside 0-6, and a
+  // synced config is not validated; the Rust core reads one as no occurrence.
+  const weekday = config.dayOfWeekForMonth
+  if (
+    config.monthlyType === 'weekPattern' &&
+    weekday !== undefined &&
+    !(Number.isInteger(weekday) && weekday >= 0 && weekday <= 6)
+  )
+    return []
   let current = parseDateKey(task.dueDate.slice(0, 10))
   if (Number.isNaN(current.getTime())) return []
   const dates: string[] = []

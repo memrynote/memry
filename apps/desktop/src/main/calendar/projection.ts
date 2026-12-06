@@ -379,7 +379,7 @@ function loadTaskItems(db: DataDb, input: GetCalendarRangeInput): CalendarProjec
       }
     }
   })
-  return [...items, ...loadTaskOccurrenceItems(db, dueRange)]
+  return input.includeTaskOccurrences ? [...items, ...loadTaskOccurrenceItems(db, dueRange)] : items
 }
 
 function loadReminderItems(db: DataDb, input: GetCalendarRangeInput): CalendarProjectionItem[] {

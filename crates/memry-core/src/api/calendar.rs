@@ -85,6 +85,8 @@ fn range_input(request: CalendarRangeRequest, zone: &CalendarZone) -> RangeInput
         enabled_property_names: request.enabled_property_names,
         show_notes_by_created: request.show_notes_by_created,
         local_timezone: zone.identifier.clone(),
+        // iOS task actions do not read editability yet (#6760).
+        include_task_occurrences: false,
         now_ms: now_ms(),
     }
 }

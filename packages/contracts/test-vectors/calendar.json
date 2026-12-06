@@ -2368,6 +2368,7 @@
         "includeUnselectedSources": false,
         "enabledPropertyNames": [],
         "showNotesByCreated": false,
+        "includeTaskOccurrences": true,
         "nowMs": 1793638800000,
         "expected": [
           {
@@ -3026,6 +3027,7 @@
           "due"
         ],
         "showNotesByCreated": true,
+        "includeTaskOccurrences": true,
         "nowMs": 1793638800000,
         "expected": [
           {
@@ -3797,6 +3799,7 @@
           "deadline"
         ],
         "showNotesByCreated": true,
+        "includeTaskOccurrences": true,
         "nowMs": 1793638800000,
         "expected": [
           {
@@ -4047,6 +4050,7 @@
         "includeUnselectedSources": false,
         "enabledPropertyNames": [],
         "showNotesByCreated": false,
+        "includeTaskOccurrences": true,
         "nowMs": 1793638800000,
         "expected": [
           {
@@ -4093,6 +4097,7 @@
           "includeUnselectedSources": true,
           "enabledPropertyNames": [],
           "showNotesByCreated": false,
+          "includeTaskOccurrences": false,
           "nowMs": 1793638800000
         },
         "expected": [
@@ -4109,6 +4114,7 @@
           "includeUnselectedSources": true,
           "enabledPropertyNames": [],
           "showNotesByCreated": false,
+          "includeTaskOccurrences": false,
           "nowMs": 1793638800000
         },
         "expected": [
@@ -4126,6 +4132,7 @@
           "includeUnselectedSources": true,
           "enabledPropertyNames": [],
           "showNotesByCreated": false,
+          "includeTaskOccurrences": false,
           "nowMs": 1793638800000
         },
         "expected": []

@@ -37,11 +37,16 @@ describe('repeating tasks in the calendar projection', () => {
     indexDbResult.close()
   })
 
-  function taskDays(from: Date, to: Date) {
+  function taskDays(from: Date, to: Date, includeTaskOccurrences = true) {
     return getCalendarRangeProjection(
       db as unknown as DataDb,
       indexDbResult.db as unknown as IndexDb,
-      { startAt: from.toISOString(), endAt: to.toISOString(), includeUnselectedSources: false },
+      {
+        startAt: from.toISOString(),
+        endAt: to.toISOString(),
+        includeUnselectedSources: false,
+        includeTaskOccurrences
+      },
       []
     )
       .items.filter((item) => item.sourceType === 'task')
@@ -75,6 +80,27 @@ describe('repeating tasks in the calendar projection', () => {
       { day: '2026-12-10', id, occurrence: false, canMove: true },
       { day: '2027-12-10', id, occurrence: true, canMove: false },
       { day: '2028-12-10', id, occurrence: true, canMove: false }
+    ])
+  })
+
+  it('leaves the previews out unless the reader asks for them', async () => {
+    const id = await createRepeating('2026-12-10', { frequency: 'yearly' })
+
+    expect(taskDays(new Date(2026, 11, 1), new Date(2029, 0, 1), false)).toEqual([
+      { day: '2026-12-10', id, occurrence: false, canMove: true }
+    ])
+  })
+
+  it('projects no previews for a month pattern with an impossible weekday', async () => {
+    await createRepeating('2026-12-02', {
+      frequency: 'monthly',
+      monthlyType: 'weekPattern',
+      weekOfMonth: 1,
+      dayOfWeekForMonth: 9
+    })
+
+    expect(taskDays(new Date(2026, 11, 1), new Date(2027, 3, 1)).map((d) => d.day)).toEqual([
+      '2026-12-02'
     ])
   })
 

@@ -674,6 +674,7 @@ export interface ProjectionQuery {
   includeUnselectedSources: boolean
   enabledPropertyNames: string[]
   showNotesByCreated: boolean
+  includeTaskOccurrences: boolean
   nowMs: number
 }
 
@@ -685,6 +686,7 @@ export const PROJECTION_QUERIES: ProjectionQuery[] = [
     includeUnselectedSources: false,
     enabledPropertyNames: [],
     showNotesByCreated: false,
+    includeTaskOccurrences: true,
     nowMs: PROJECTION_NOW_MS
   },
   {
@@ -694,6 +696,7 @@ export const PROJECTION_QUERIES: ProjectionQuery[] = [
     includeUnselectedSources: true,
     enabledPropertyNames: ['deadline', 'due'],
     showNotesByCreated: true,
+    includeTaskOccurrences: true,
     nowMs: PROJECTION_NOW_MS
   },
   {
@@ -703,6 +706,7 @@ export const PROJECTION_QUERIES: ProjectionQuery[] = [
     includeUnselectedSources: false,
     enabledPropertyNames: ['deadline'],
     showNotesByCreated: true,
+    includeTaskOccurrences: true,
     nowMs: PROJECTION_NOW_MS
   },
   {
@@ -712,6 +716,7 @@ export const PROJECTION_QUERIES: ProjectionQuery[] = [
     includeUnselectedSources: false,
     enabledPropertyNames: [],
     showNotesByCreated: false,
+    includeTaskOccurrences: true,
     nowMs: PROJECTION_NOW_MS
   }
 ]
