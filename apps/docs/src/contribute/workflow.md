@@ -42,7 +42,7 @@ One **logical** change per commit. Use the atomic-commit skill (`/atomic-commit`
 
 Use `gh pr create` to keep formatting clean. On a pull request, these checks run:
 
-- `Static checks` (`desktop-tauri-ci.yml`): lint, typecheck, format and the repo script checks. The typecheck step also runs `ipc:check` for both desktop apps, through the Turbo cache.
+- `Static checks` (`desktop-tauri-ci.yml`): lint, typecheck, format and the repo script checks. The typecheck step also runs `ipc:check` for both desktop apps.
 - `Renderer tests (1/3)` to `(3/3)` (`desktop-tauri-ci.yml`): the desktop-tauri Vitest suite in three shards, plus its script tests and the export-icon check.
 - The `Build` and `E2E` jobs (`desktop-tauri-ci.yml`), on the platforms described below.
 - `Desktop Tauri CI gate` (`desktop-tauri-ci.yml`): fails when any job above failed or was cancelled.
