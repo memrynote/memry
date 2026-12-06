@@ -1,6 +1,6 @@
 //! Pasted or seeded markdown is untrusted: a pathological text must plan in
 //! bounded time and stack, never hang the main thread or abort the process.
-//! Each timing case plans a shape at size `n` and `4n` and checks the ratio,
+//! Each timing case plans a shape at size `n` and `8n` and checks the ratio,
 //! so a loaded runner slows both runs alike and the check holds where a
 //! wall-clock bound flakes.
 
@@ -50,25 +50,41 @@ fn within(label: &str, markdown: String, limit: Duration) -> SeedPlan {
     plan
 }
 
-/// 4× the input may take at most 8× the time. A linear pass takes about 4×,
-/// a quadratic one about 16×. Each size keeps its best of 5 runs, and the
-/// sizes alternate so a busy spell on the runner slows both alike. Returns
-/// the plan of the larger input.
+/// The smaller input grows until one plan of it takes this long, so timer
+/// resolution and a scheduler tick stay small next to the measurement.
+const FLOOR: Duration = Duration::from_millis(20);
+
+/// The larger input is this many times the smaller one.
+const GROWTH: usize = 8;
+
+/// 8× the input may take at most 32× the time. A linear pass takes about 8×
+/// (the backtick shapes, about `n^1.3` here, take about 15×), and a quadratic
+/// one about 64×, so either side keeps a margin of at least 2× against noise.
+const LIMIT: f64 = 32.0;
+
+/// The plan of `shape(GROWTH * n)` takes at most `LIMIT` times the plan of
+/// `shape(n)`, with `n` first doubled until a plan takes `FLOOR`. Each size
+/// keeps its best of 5 runs, and the sizes alternate so a busy spell on the
+/// runner slows both alike. Returns the plan of the larger input.
 fn scales_linearly(label: &str, n: usize, shape: impl Fn(usize) -> String) -> SeedPlan {
+    let mut n = n;
+    while planned(shape(n)).1 < FLOOR {
+        n *= 2;
+    }
     let mut small = Duration::MAX;
     let mut large = Duration::MAX;
     let mut plan = None;
     for _ in 0..5 {
         small = small.min(planned(shape(n)).1);
-        let (larger, elapsed) = planned(shape(4 * n));
+        let (larger, elapsed) = planned(shape(GROWTH * n));
         large = large.min(elapsed);
         plan = Some(larger);
     }
     let ratio = large.as_secs_f64() / small.as_secs_f64();
-    eprintln!("{label}: n={n} in {small:?}, 4n in {large:?}, {ratio:.1}x");
+    eprintln!("{label}: n={n} in {small:?}, {GROWTH}n in {large:?}, {ratio:.1}x");
     assert!(
-        ratio <= 8.0,
-        "{label}: 4x the input took {ratio:.1}x the time ({small:?} -> {large:?})"
+        ratio <= LIMIT,
+        "{label}: {GROWTH}x the input took {ratio:.1}x the time ({small:?} -> {large:?})"
     );
     plan.expect("five runs")
 }

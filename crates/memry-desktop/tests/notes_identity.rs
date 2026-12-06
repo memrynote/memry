@@ -20,6 +20,7 @@ use std::time::Duration;
 use flate2::read::GzDecoder;
 use memry_core::api::editor::ReadOnly;
 use memry_core::crdt::update_log::LOCAL_NAMESPACE_PREFIX;
+use memry_core::domain::note_files::NoteFileStat;
 use memry_core::domain::note_positions;
 use memry_core::domain::notes::identity::VAULT_ORIGIN_META_KEY;
 use memry_core::markdown::convert::api::Converter;
@@ -27,6 +28,7 @@ use memry_core::markdown::schema::callout_types::CalloutTypes;
 use memry_core::markdown::shared::markdown_class::NOTE_MAX_BYTES;
 use memry_core::seams::secure_store::SecureStore;
 use memry_core::storage::repositories::sync_items::{self, InboundRecord};
+use memry_core::sync::attachments::store::download_failures;
 use memry_desktop::notes::identity::NotesIdentity;
 use memry_desktop::notes::read;
 use memry_desktop::notes::view::{NoteListOptions, SizeClass};
@@ -812,6 +814,86 @@ fn a_removed_large_files_note_is_deleted_and_its_path_is_free() {
     let other = row_id(&e, "dump.md").expect("the new file is listed");
     assert_ne!(other, id);
     assert_eq!(e.body(&other), "Another");
+}
+
+/// A file note's file removed outside the app deletes the note and queues its delete, as
+/// Electron's `handleFileDelete` does (`syncNoteDelete`, `vault/watcher.ts:1667`): its file was
+/// the whole note.
+#[test]
+fn a_removed_file_notes_file_deletes_it_and_queues_the_delete() {
+    let mut e = notes_env();
+    e.open();
+    e.facts_until(indexed);
+    fs::write(e.vault.join("doc.pdf"), b"%PDF-1.4\n").unwrap();
+    e.facts_until(|f| matches!(f, Applied::Added { path, created: true, .. } if path == "doc.pdf"));
+    let id = row_id(&e, "doc.pdf").expect("a binary file is a file note");
+
+    fs::remove_file(e.vault.join("doc.pdf")).unwrap();
+    e.facts_until(removed("doc.pdf"));
+    assert_eq!(
+        records(&e),
+        vec![(id.clone(), "doc".to_owned(), None, true)]
+    );
+    assert!(outbox(&e).contains(&("delete".to_owned(), id)));
+    assert_eq!(row_id(&e, "doc.pdf"), None);
+}
+
+/// A pulled file note whose file never landed here (its row placed with no size, its download
+/// owed, as `file_note_row` leaves it) keeps its note through an open's walk: a delete would
+/// reach every device that has the file.
+#[test]
+fn a_synced_file_note_never_downloaded_here_keeps_its_note() {
+    let mut e = notes_env();
+    e.open();
+    e.facts_until(indexed);
+    let record = InboundRecord {
+        item_type: "note".to_owned(),
+        item_id: "theirs".to_owned(),
+        payload_json: serde_json::json!({
+            "title": "scan",
+            "fileType": "pdf",
+            "mimeType": "application/pdf",
+            "attachmentId": "att1",
+            "clock": {"device-b": 1},
+            "createdAt": "2025-01-01T00:00:00.000Z",
+            "modifiedAt": "2025-01-01T00:00:00.000Z",
+        })
+        .to_string(),
+        server_cursor: Some(1),
+        signer_device_id: Some("device-b".to_owned()),
+        updated_at: 1_760_000_000_000,
+        deleted_at: None,
+    };
+    e.core()
+        .db_handle()
+        .call_blocking(move |conn| {
+            sync_items::apply_remote(conn, &record, 1_760_000_000_000)?;
+            download_failures::owe(conn, "theirs", "att1", 1_760_000_000_000)
+        })
+        .unwrap();
+    e.core()
+        .note_files()
+        .upsert_stat(NoteFileStat {
+            note_id: "theirs".to_owned(),
+            path: "scan.pdf".to_owned(),
+            file_type: "pdf".to_owned(),
+            mime_type: Some("application/pdf".to_owned()),
+            file_size: Some(0),
+            content_hash: None,
+            file_hash: None,
+            indexed_at: 1_760_000_000_000,
+        })
+        .unwrap();
+    let queued = outbox(&e);
+
+    let facts = reopen(&mut e);
+    assert!(!facts.iter().any(removed("scan.pdf")), "{facts:?}");
+    assert_eq!(
+        records(&e),
+        vec![("theirs".to_owned(), "scan".to_owned(), None, false)]
+    );
+    assert_eq!(row_id(&e, "scan.pdf").as_deref(), Some("theirs"));
+    assert_eq!(outbox(&e), queued);
 }
 
 /// Pinned: a note that grows into the large-file class after it was named stays a note. Its
