@@ -143,6 +143,8 @@ fn an_edit_waiting_for_an_earlier_one_is_merged_ahead_of_and_integrates_later() 
         2,
         "the merge, then the waiting edit"
     );
+    let waited = reopened(&f, &note).text();
+    assert!(!waited.contains("then more"), "the edit waits: {waited}");
     f.editor
         .apply_update(&note, &earlier, "main")
         .expect("lands");
