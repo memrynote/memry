@@ -6478,6 +6478,13 @@ export type ReminderWithTargetView = {
 	highlightExists?: boolean | null,
 	/**  Set for a task only: the project it belongs to. */
 	projectId?: string | null,
+	/**
+	 *  Set for a task only: its due date (`YYYY-MM-DD`), due time (`HH:mm`) and
+	 *  project name, for the due reminder's toast (#7200).
+	 */
+	targetDueDate?: string | null,
+	targetDueTime?: string | null,
+	projectName?: string | null,
 } & ReminderView;
 
 /**  Why a link produced no attachment: `DownloadAttachmentFromUrlFailure`. */

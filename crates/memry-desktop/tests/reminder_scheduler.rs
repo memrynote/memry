@@ -186,6 +186,9 @@ fn due(
         target_title: None,
         target_exists: false,
         target_completed: false,
+        target_due_date: None,
+        target_due_time: None,
+        target_project: None,
     }
 }
 
@@ -210,6 +213,24 @@ fn notification_text_follows_show_desktop_notification() {
             "Heads up\nbefore noon".to_owned()
         )
     );
+    // A task's due date and project lead the body (#7200).
+    let scheduled = DueReminder {
+        target_title: Some("Pay rent".to_owned()),
+        target_due_date: Some("2026-12-08".to_owned()),
+        target_due_time: Some("14:00".to_owned()),
+        target_project: Some("Home".to_owned()),
+        ..due("task", Some("Heads up"), None, None)
+    };
+    assert_eq!(
+        notice_text("en", &scheduled).1,
+        "Due Tue, Dec 8, 2:00 PM \u{b7} Home\nHeads up"
+    );
+    let undated = DueReminder {
+        target_title: Some("Pay rent".to_owned()),
+        target_project: Some("Home".to_owned()),
+        ..due("task", None, None, None)
+    };
+    assert_eq!(notice_text("en", &undated).1, "Home");
     let untitled = DueReminder {
         target_title: Some("Pay rent".to_owned()),
         ..due("task", None, None, None)

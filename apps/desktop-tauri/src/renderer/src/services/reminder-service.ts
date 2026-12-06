@@ -90,7 +90,10 @@ function toReminderWithTarget(view: ReminderWithTargetView): ReminderWithTarget 
     targetTitle: view.targetTitle,
     targetExists: view.targetExists,
     highlightExists: view.highlightExists ?? undefined,
-    projectId: view.projectId
+    projectId: view.projectId,
+    targetDueDate: view.targetDueDate,
+    targetDueTime: view.targetDueTime,
+    projectName: view.projectName
   }
 }
 

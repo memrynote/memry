@@ -381,7 +381,20 @@ fn the_task_list_orders_by_instant_and_active_only_drops_dismissed_reminders() {
 fn the_due_window_resolves_targets_and_orders_by_fire_time_including_overdue() {
     let db = open("reminders-due");
     db.call_blocking(|conn| {
-        seed_task(conn, "task-open", "[agent] Open", json!({}), false);
+        apply(
+            conn,
+            "project",
+            "inbox",
+            json!({"name": "Home", "color": "#111111", "statuses": [], "clock": {"device-b": 1}}),
+            false,
+        );
+        seed_task(
+            conn,
+            "task-open",
+            "[agent] Open",
+            json!({"dueDate": "2025-10-01", "dueTime": "14:00"}),
+            false,
+        );
         seed_task(
             conn,
             "task-done",
@@ -511,6 +524,10 @@ fn the_due_window_resolves_targets_and_orders_by_fire_time_including_overdue() {
         assert_eq!(overdue.target_title.as_deref(), Some("[agent] Open"));
         assert!(overdue.target_exists && !overdue.target_completed);
         assert_eq!(overdue.fire_at, "2025-10-01T09:00:00.000Z");
+        // What the notification body says about the task (#7200).
+        assert_eq!(overdue.target_due_date.as_deref(), Some("2025-10-01"));
+        assert_eq!(overdue.target_due_time.as_deref(), Some("14:00"));
+        assert_eq!(overdue.target_project.as_deref(), Some("Home"));
 
         let done = by_id("rem_done");
         assert!(done.target_exists && done.target_completed);
@@ -522,6 +539,7 @@ fn the_due_window_resolves_targets_and_orders_by_fire_time_including_overdue() {
         let note = by_id("rem_note");
         assert_eq!(note.target_title.as_deref(), Some("Groceries"));
         assert!(note.target_exists);
+        assert_eq!(note.target_project, None);
 
         let journal = by_id("rem_journal");
         assert_eq!(journal.target_title.as_deref(), Some("2025-10-10"));

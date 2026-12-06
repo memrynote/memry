@@ -171,6 +171,12 @@ export interface ReminderWithTarget extends Reminder {
   highlightExists?: boolean
   /** For tasks: the project the task belongs to (used to open the Tasks page) */
   projectId?: string | null
+  /** For tasks: the task's due date (`YYYY-MM-DD`), shown in the reminder notification */
+  targetDueDate?: string | null
+  /** For tasks: the task's due time (`HH:mm`) */
+  targetDueTime?: string | null
+  /** For tasks: the name of the task's project */
+  projectName?: string | null
 }
 
 export interface ReminderCreateResponse {
