@@ -311,6 +311,27 @@ describe('useTaskWorkspaceData', () => {
     expect(invalidate.mock.calls).toEqual([[{ queryKey: taskKeys.tasks() }]])
   })
 
+  it('fails the projects query when a project statuses read fails, and recovers on refetch', async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    vi.mocked(tasksService.listStatuses).mockRejectedValueOnce(new Error('read pool exhausted'))
+    const { result } = renderHook(() => useTaskWorkspaceData({ enabled: true }), {
+      wrapper: createWrapper(queryClient)
+    })
+
+    await waitFor(() => expect(result.current.error).toBeInstanceOf(Error))
+    expect(queryClient.getQueryState(taskKeys.projects())?.status).toBe('error')
+    expect(result.current.projects).toEqual([])
+    expect(mocks.log.warn).toHaveBeenCalledWith(
+      'Failed to load statuses for project project-1:',
+      expect.any(Error)
+    )
+
+    act(() => result.current.refetch())
+
+    await waitFor(() => expect(result.current.projects[0]?.statuses).toHaveLength(3))
+    expect(result.current.error).toBeNull()
+  })
+
   it('does not load or subscribe when disabled', () => {
     const { result } = renderHook(() => useTaskWorkspaceData({ enabled: false }), {
       wrapper: createWrapper()

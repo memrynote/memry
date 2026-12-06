@@ -5271,6 +5271,11 @@ export type NoteListItemView = {
 	tags: string[],
 	wordCount: number | null,
 	emoji: string | null,
+	/**
+	 *  The ids of the note's task lines in body order, from the note index; absent until the
+	 *  index measured the file (`note_cache.task_ids`, `listNotesFromCache`).
+	 */
+	taskIds?: string[],
 	localOnly: boolean,
 	/**  `None` for a type a newer build stored. */
 	fileType?: FileType,

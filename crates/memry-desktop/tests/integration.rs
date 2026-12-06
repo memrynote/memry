@@ -459,6 +459,8 @@ mod notes_kept;
 mod notes_link_rewrite;
 #[path = "notes_link_rewrite_files.rs"]
 mod notes_link_rewrite_files;
+#[path = "notes_list_task_ids.rs"]
+mod notes_list_task_ids;
 #[path = "notes_local_only.rs"]
 mod notes_local_only;
 #[path = "notes_mixed_order.rs"]

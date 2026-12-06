@@ -41,6 +41,9 @@ use crate::markdown::shared::markdown_code::strip_markdown_comments;
 use crate::markdown::shared::task_block::scan_task_checkbox_states;
 use crate::storage::nested_tx;
 
+mod task_ids;
+pub use task_ids::task_ids_of;
+
 /// `createSnippet`'s default `maxLength`, which `syncNoteToCache` uses.
 pub const SNIPPET_LENGTH: usize = 200;
 

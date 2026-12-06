@@ -13,6 +13,7 @@ import {
 } from '@/components/calendar/drop-time'
 import type { Task, Priority } from '@/data/task-model'
 import type { Project } from '@/data/tasks-data'
+import { queueTaskReorder } from '@/services/tasks-service'
 import { getI18n } from 'react-i18next'
 
 // ============================================================================
@@ -38,6 +39,7 @@ interface UndoAction {
   previousTimes?: Map<string, string | null>
   previousOrder?: string[]
   previousOrderUpdates?: Record<string, string[] | null>
+  syncsPosition?: boolean
   previousTaskState?: Map<string, Partial<Task>>
   sectionId?: string
   deletedTasks?: Task[]
@@ -139,6 +141,17 @@ const buildCrossSectionOrderUpdates = ({
   }
 }
 
+// Only a drag in the task list writes the synced order (`tasks.position`). A Kanban column
+// and a project's status group keep their order on this device only (Kaan, 6 Dec, #3538):
+// writing 0..n for one column would rewrite the position of every task left in it.
+const syncsTaskPosition = (
+  dragState: DragState,
+  columnId: string | null | undefined,
+  projects: Project[]
+): boolean =>
+  dragState.sourceType === 'list' &&
+  (!columnId || resolveColumnDrop(columnId, projects)?.type !== 'projectStatus')
+
 // ============================================================================
 // HOOK
 // ============================================================================
@@ -163,6 +176,23 @@ export const useDragHandlers = ({
       if (priorityTimerRef.current) clearTimeout(priorityTimerRef.current)
     },
     []
+  )
+
+  // Keeps each section's order on this device, and writes it as the synced position when the
+  // drag came from the task list.
+  const reorder = useCallback(
+    (updates: Record<string, string[] | null>, syncsPosition: boolean) => {
+      onReorder?.(updates)
+      if (!syncsPosition) return
+      for (const taskIds of Object.values(updates)) {
+        if (!taskIds) continue
+        queueTaskReorder(
+          taskIds,
+          taskIds.map((_, index) => index)
+        )
+      }
+    },
+    [onReorder]
   )
 
   // Record an action for undo
@@ -245,7 +275,10 @@ export const useDragHandlers = ({
 
       case 'reorder':
         if (lastAction.sectionId && lastAction.previousOrder) {
-          onReorder?.({ [lastAction.sectionId]: lastAction.previousOrder })
+          reorder(
+            { [lastAction.sectionId]: lastAction.previousOrder },
+            lastAction.syncsPosition ?? false
+          )
         }
         break
 
@@ -256,7 +289,7 @@ export const useDragHandlers = ({
           })
         }
         if (lastAction.previousOrderUpdates) {
-          onReorder?.(lastAction.previousOrderUpdates)
+          reorder(lastAction.previousOrderUpdates, lastAction.syncsPosition ?? false)
         }
         break
 
@@ -271,7 +304,7 @@ export const useDragHandlers = ({
 
     setUndoStack((prev) => prev.slice(0, -1))
     toast.success(getI18n().getFixedT(null, 'common')('phaseI.toasts.undone'))
-  }, [undoStack, tasks, projects, onUpdateTask, onReorder])
+  }, [undoStack, tasks, projects, onUpdateTask, reorder])
 
   // Handle dropping on a section (reschedule)
   const handleSectionDrop = useCallback(
@@ -545,7 +578,8 @@ export const useDragHandlers = ({
       overColumnId,
       overTask,
       overTaskEdge,
-      sectionDropPosition
+      sectionDropPosition,
+      syncsPosition
     }: {
       taskIds: string[]
       sourceSectionId: string
@@ -557,6 +591,7 @@ export const useDragHandlers = ({
       overTask?: Task
       overTaskEdge: DragState['overTaskEdge']
       sectionDropPosition: DragState['sectionDropPosition']
+      syncsPosition: boolean
     }): boolean => {
       const previousTaskState = new Map<string, Partial<Task>>()
       let message: { single: string; multiple: string } | null = null
@@ -712,7 +747,7 @@ export const useDragHandlers = ({
         [targetSectionId]: getOrder?.(targetSectionId) ?? null
       }
 
-      onReorder?.(nextOrderUpdates)
+      reorder(nextOrderUpdates, syncsPosition)
 
       if (droppedPriority) {
         const newDropped = new Map<string, Priority>()
@@ -730,7 +765,8 @@ export const useDragHandlers = ({
             type: 'cross-section-move',
             taskIds,
             previousTaskState,
-            previousOrderUpdates
+            previousOrderUpdates,
+            syncsPosition
           },
           resolvedMessage.single
         )
@@ -740,7 +776,7 @@ export const useDragHandlers = ({
 
       return true
     },
-    [tasks, projects, onUpdateTask, onReorder, getOrder, recordAction, t]
+    [tasks, projects, onUpdateTask, reorder, getOrder, recordAction, t]
   )
 
   // Handle dropping on trash (delete)
@@ -851,26 +887,34 @@ export const useDragHandlers = ({
             groupId === sourceSectionId &&
             (taskIds.length === 1 || taskIds.every((id) => overSectionTaskIds?.includes(id)))
 
+          const syncsPosition = syncsTaskPosition(dragState, overColumnId, projects)
+
           if (overSectionId && isSameGroupDrop(overSectionId)) {
-            onReorder?.({
-              [overSectionId]: buildReorderedTaskIds(
-                overSectionTaskIds,
-                taskIds,
-                dragState.activeId ?? taskIds[0],
-                overId,
-                dropTaskEdge
-              )
-            })
+            reorder(
+              {
+                [overSectionId]: buildReorderedTaskIds(
+                  overSectionTaskIds,
+                  taskIds,
+                  dragState.activeId ?? taskIds[0],
+                  overId,
+                  dropTaskEdge
+                )
+              },
+              syncsPosition
+            )
           } else if (overColumnId && isSameGroupDrop(overColumnId)) {
-            onReorder?.({
-              [overColumnId]: buildReorderedTaskIds(
-                overSectionTaskIds,
-                taskIds,
-                dragState.activeId ?? taskIds[0],
-                overId,
-                dropTaskEdge
-              )
-            })
+            reorder(
+              {
+                [overColumnId]: buildReorderedTaskIds(
+                  overSectionTaskIds,
+                  taskIds,
+                  dragState.activeId ?? taskIds[0],
+                  overId,
+                  dropTaskEdge
+                )
+              },
+              syncsPosition
+            )
           } else if (
             sourceSectionId &&
             overSectionId &&
@@ -887,7 +931,8 @@ export const useDragHandlers = ({
               // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- dnd-kit data.current is any; its shape is set by the draggable/droppable registrations
               overTask: overData?.task as Task | undefined,
               overTaskEdge: dropTaskEdge,
-              sectionDropPosition: dragState.sectionDropPosition
+              sectionDropPosition: dragState.sectionDropPosition,
+              syncsPosition
             })
           ) {
             break
@@ -957,7 +1002,8 @@ export const useDragHandlers = ({
               overId: null,
               overColumnId: targetColumnId,
               overTaskEdge: dragState.overTaskEdge,
-              sectionDropPosition: dragState.sectionDropPosition
+              sectionDropPosition: dragState.sectionDropPosition,
+              syncsPosition: syncsTaskPosition(dragState, targetColumnId, projects)
             })
           ) {
             break
@@ -1030,7 +1076,7 @@ export const useDragHandlers = ({
     },
     [
       projects,
-      onReorder,
+      reorder,
       handleSectionDrop,
       handleColumnDrop,
       handlePriorityDrop,

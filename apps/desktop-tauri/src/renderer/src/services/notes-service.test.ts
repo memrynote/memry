@@ -131,6 +131,7 @@ describe('notes-service', () => {
           tags: ['alpha'],
           wordCount: null,
           emoji: null,
+          taskIds: ['t-verify', 't-start'],
           localOnly: false,
           fileType: 'markdown'
         }
@@ -155,6 +156,7 @@ describe('notes-service', () => {
     expect(commands.notesList).toHaveBeenCalledWith({ folder: 'work', fields: 'tree' })
     expect(page.notes[0].created).toEqual(new Date(CREATED))
     expect(page.notes[0].modified).toEqual(new Date(MODIFIED))
+    expect(page.notes[0].taskIds).toEqual(['t-verify', 't-start'])
     expect(await notesService.get('gone')).toBeNull()
     expect((await notesService.getFile('file-1'))?.modified).toEqual(new Date(MODIFIED))
     expect(api.notes.list).not.toHaveBeenCalled()
