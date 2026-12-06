@@ -7,7 +7,7 @@ use crate::api::errors::StorageError;
 use crate::crdt::errors::CrdtError;
 use crate::domain::note_files::LogMark;
 use crate::domain::notes::{self, journal_day};
-use crate::domain::write_back::{self, BodyRead};
+use crate::domain::write_back::{self, BodyRead, FirstFileBody};
 use crate::markdown::convert::EmbedResolver;
 use crate::markdown::convert::api::Converter;
 use crate::storage::Db;
@@ -34,6 +34,23 @@ impl WriteBackReader {
             .call_blocking(move |conn| {
                 Ok(write_back::body_for_file(
                     conn, converter, note_id, note_path, file_body, embeds,
+                ))
+            })
+            .map_err(CrdtError::from)?
+    }
+
+    /// [`write_back::body_for_first_file`].
+    pub fn first_body(
+        &self,
+        converter: &Converter,
+        note_id: &str,
+        note_path: &str,
+        embeds: &dyn EmbedResolver,
+    ) -> Result<FirstFileBody, CrdtError> {
+        self.db
+            .call_blocking(move |conn| {
+                Ok(write_back::body_for_first_file(
+                    conn, converter, note_id, note_path, embeds,
                 ))
             })
             .map_err(CrdtError::from)?

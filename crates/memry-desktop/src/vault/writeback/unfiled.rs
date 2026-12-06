@@ -10,7 +10,9 @@
 //! - **What.** The frontmatter Electron's pull writes (the tags, other names and properties, a
 //!   day's date first and its reserved keys left out, then a note's cover keys), then the body
 //!   as the pass writes it ([`output_over`]). A body not pulled yet writes nothing: the pull that
-//!   brings it schedules the note again.
+//!   brings it schedules the note again. A body forked into more roots gets the first root's
+//!   text, since no bytes stand here to keep ([`Over::FirstFile`]); every later pass keeps
+//!   the file.
 //! - **A day waits**, as a local day create refuses, while the vault's settings cannot be read
 //!   (their defaults do not say where the journal is) or a journal setting change or a moved
 //!   journal folder holds the days ([`Keep::DayWaits`]); the next open lists it again.
@@ -24,7 +26,7 @@ use memry_core::domain::note_files::{StampMark, Unfiled};
 use memry_core::markdown::frontmatter::{YamlMap, YamlValue, json_to_yaml, write_markdown_note};
 use memry_core::markdown::shared::cover_image::{COVER_FRONTMATTER_KEY, cover_frontmatter};
 
-use super::pass::output_over;
+use super::output::{Over, output_over};
 use super::{Keep, Outcome, Pass};
 use crate::journal::write::{day_file, day_frontmatter};
 use crate::journal::{day_path_in, is_reserved_day_key};
@@ -68,7 +70,7 @@ impl Pass {
             raw: skeleton,
         };
         let made = (&*self.vault, self.settings.as_ref(), self.root.as_path());
-        let output = match output_over(made, note_id, &rel, &file, None) {
+        let output = match output_over(made, note_id, &rel, &file, Over::FirstFile, None) {
             Ok(output) => output,
             Err(outcome) => return outcome,
         };

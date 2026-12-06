@@ -212,6 +212,16 @@ impl Converter {
         .unwrap_or(false)
     }
 
+    /// [`Converter::reads_losslessly`] with any number of roots
+    /// ([`canonical::read_is_lossless_in_roots`]). `false` when the read panics.
+    pub fn reads_losslessly_in_roots(&self, doc: &Document, fragment: &str) -> bool {
+        guard(|| {
+            doc.read(|txn| canonical::read_is_lossless_in_roots(txn, fragment))
+                .ok()
+        })
+        .unwrap_or(false)
+    }
+
     /// `findUnrepresentableNodes`.
     pub fn find_unrepresentable_nodes(&self, doc: &Document, fragment: &str) -> Vec<String> {
         guard(|| {
