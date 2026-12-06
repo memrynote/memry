@@ -29,7 +29,7 @@ use crate::session::{OpenVault, SupervisorFactory, lock};
 use crate::shell::power::PowerEvent;
 use crate::sync::attachments::AttachmentSync;
 use crate::sync::attachments::vault_files::DesktopVaultFiles;
-use crate::sync::backend::{SyncBackend, VaultSyncBackend, read_auth_facts};
+use crate::sync::backend::{KeychainUnavailable, SyncBackend, VaultSyncBackend, read_auth_facts};
 use crate::sync::disk::DiskObserver;
 use crate::sync::events::OnSyncEvent;
 use crate::sync::first_sync_running::FirstSyncRunning;
@@ -133,6 +133,8 @@ pub struct SyncWiring {
     pub power: Option<broadcast::Sender<PowerEvent>>,
     /// Fired by `KeyringStore::subscribe_recovered`.
     pub keychain_recovered: broadcast::Sender<()>,
+    /// `KeyringStore::health` is `Unavailable`.
+    pub keychain_unavailable: KeychainUnavailable,
     pub telemetry: Option<Arc<Service>>,
     pub on_status: Arc<dyn Fn(&SyncStatus) + Send + Sync>,
     pub on_event: OnSyncEvent,
@@ -259,6 +261,7 @@ impl SyncWiring {
         .with_first_sync(open.first_sync.clone())
         .with_body_flush(Arc::clone(&body_flush))
         .with_attachments(attachments)
+        .with_keychain_health(Arc::clone(&self.keychain_unavailable))
         .with_vault_recovery({
             let account = Arc::clone(&self.account);
             Arc::new(move |error| {

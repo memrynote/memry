@@ -267,8 +267,9 @@ impl Loop {
         if self.keychain.is_some_and(|wait| wait.retry_at.is_some()) {
             return;
         }
-        // The gate's own start (a locked read held it shut) already runs the pass.
-        if self.decision == GateDecision::Start && self.driver.is_none() && self.running.is_none() {
+        // The gate's own start (a locked read held it shut) already runs the pass. A driver that
+        // stayed open (a pass failed on the keychain, #3536) runs one here.
+        if self.decision == GateDecision::Start && self.running.is_none() {
             self.request(Trigger::Start);
         }
     }

@@ -11,7 +11,7 @@ use memry_desktop::account::sync_attach::{AttachTrigger, SyncAttach};
 use memry_desktop::account::vault_sync::{OpenVaultBinding, SyncWiring};
 use memry_desktop::canvas::mirror::CanvasSynced;
 use memry_desktop::seams::reachability::DesktopReachability;
-use memry_desktop::seams::secure_store::{DeviceIdentityStore, KeyringStore};
+use memry_desktop::seams::secure_store::{DeviceIdentityStore, KeyringStore, SecureStoreHealth};
 use memry_desktop::services::file_text::service::FileText;
 use memry_desktop::session::Session;
 use memry_desktop::shell::power::PowerEvent;
@@ -62,10 +62,10 @@ fn start(app: &AppHandle<Wry>) -> Result<(), CommandError> {
     }));
     let keychain_recovered = broadcast::Sender::new(4);
     let recovered = keychain_recovered.clone();
-    app.state::<Arc<KeyringStore>>()
-        .subscribe_recovered(move || {
-            let _ = recovered.send(());
-        });
+    let keyring = app.state::<Arc<KeyringStore>>().inner().clone();
+    keyring.subscribe_recovered(move || {
+        let _ = recovered.send(());
+    });
 
     // One owner of the open vault's at-rest key, shared by sync and the agent (#3545 D3). Its
     // close hook is registered before sync's and the agent's, so it runs after both let go.
@@ -109,6 +109,7 @@ fn start(app: &AppHandle<Wry>) -> Result<(), CommandError> {
         reachability,
         power: Some(power),
         keychain_recovered,
+        keychain_unavailable: Arc::new(move || keyring.health() == SecureStoreHealth::Unavailable),
         telemetry: services::telemetry(app),
         on_status: Arc::new(move |status| {
             // `runtime.ts:212`: the activity log keeps a note too large to sync.
