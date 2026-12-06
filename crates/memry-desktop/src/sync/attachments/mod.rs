@@ -12,6 +12,7 @@
 //! An opened note's files download on demand, ahead of the background downloads
 //! ([`download_note_files`], `ipc/sync-attachment-handlers.ts:566-591`).
 
+mod failures;
 mod inbox;
 mod note_files;
 mod own_file;

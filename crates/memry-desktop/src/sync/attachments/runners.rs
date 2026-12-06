@@ -26,6 +26,7 @@ use memry_core::sync::driver::AttachmentDownload;
 use rusqlite::{Connection, OptionalExtension, params};
 use tokio::time::{MissedTickBehavior, interval};
 
+use super::failures::{record_failed, tell_failed};
 use super::own_file::{Seen, decide, seen_bytes};
 use super::{Inner, Live, inbox, lock, placement};
 use crate::sync::error_category::SyncErrorCategory;
@@ -506,48 +507,6 @@ pub(super) async fn download(
             Some(error.to_string())
         }
     }
-}
-
-/// A download of `attachment_id` for `owner` that did not land on `going`: told, and recorded for
-/// the re-drive (`markDownloadFailed`, `sync-attachment-handlers.ts:985-1004`).
-async fn record_failed(
-    inner: &Inner,
-    owner: &str,
-    attachment_id: &str,
-    going: &str,
-    reason: FailureReason,
-    text: &str,
-) -> Result<(), StorageError> {
-    tell_failed(inner, owner, going, text.to_owned(), None);
-    let (owner, id, text, now) = (
-        owner.to_owned(),
-        attachment_id.to_owned(),
-        text.to_owned(),
-        now_ms(),
-    );
-    inner
-        .db
-        .call(move |conn| {
-            download_failures::record_failure(conn, &owner, &id, reason, &text, now).map(drop)
-        })
-        .await
-}
-
-/// Tells the renderer an attachment of `owner` did not move (`ATTACHMENT_UPLOAD_FAILED`).
-fn tell_failed(
-    inner: &Inner,
-    owner: &str,
-    disk_path: &str,
-    error: String,
-    category: Option<SyncErrorCategory>,
-) {
-    (inner.on_event)(&SyncEvent::AttachmentFailed {
-        note_id: owner.to_owned(),
-        disk_path: disk_path.to_owned(),
-        error,
-        category,
-        reason: None,
-    });
 }
 
 /// The server does not have the attachment and never will (`markDownloadFailed`).
