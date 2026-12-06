@@ -148,51 +148,83 @@ pub struct TagCount {
     pub count: i64,
 }
 
-/// `tasks:list`.
+/// `tasks:list`. One ordered scan of the counted rows answers both the page
+/// and `total`: each row carries whether the page's own filters match it, so
+/// the live rows are probed once rather than once for the page and again for
+/// `countTasks`.
 pub fn page(conn: &Connection, query: &ListQuery) -> Result<TaskPage, StorageError> {
-    let mut filter = Filter::default();
-    filter.counted(query);
+    let mut counted = Filter::default();
+    counted.counted(query);
+    let mut matched = Filter::default();
     match &query.status_id {
         Match::Any => {}
-        Match::Null => filter.and("t.status_id IS NULL", None),
-        Match::Is(id) => filter.and("t.status_id = ?", Some(id.clone())),
+        Match::Null => matched.and("t.status_id IS NULL", None),
+        Match::Is(id) => matched.and("t.status_id = ?", Some(id.clone())),
     }
     match &query.parent_id {
         Match::Any => {}
-        Match::Null => filter.and("t.parent_id IS NULL", None),
-        Match::Is(id) => filter.and("t.parent_id = ?", Some(id.clone())),
+        Match::Null => matched.and("t.parent_id IS NULL", None),
+        Match::Is(id) => matched.and("t.parent_id = ?", Some(id.clone())),
     }
     if let Some(day) = non_empty(&query.due_before) {
-        filter.and("t.due_date <= ?", Some(day));
+        matched.and("t.due_date <= ?", Some(day));
     }
     if let Some(day) = non_empty(&query.due_after) {
-        filter.and("t.due_date >= ?", Some(day));
+        matched.and("t.due_date >= ?", Some(day));
     }
     let direction = if query.descending { "DESC" } else { "ASC" };
     let order = format!("{} {direction}, t.id", query.sort_by.column());
+    let wanted: HashSet<String> = query.tags.iter().map(|tag| tags::fold(tag)).collect();
     let limit = query.limit as usize;
     let offset = query.offset as usize;
-    let ids = if query.tags.is_empty() {
-        filter.args.push(SqlValue::from(i64::from(query.limit)));
-        filter.args.push(SqlValue::from(i64::from(query.offset)));
-        ids_where(
-            conn,
-            &filter.sql,
-            filter.args,
-            &format!("{order} LIMIT ? OFFSET ?"),
-        )?
-    } else {
-        let wanted: HashSet<String> = query.tags.iter().map(|tag| tags::fold(tag)).collect();
-        tagged_where(conn, &filter.sql, filter.args, &order)?
-            .into_iter()
-            .filter(|(_, folds)| wanted.is_subset(folds))
-            .map(|(id, _)| id)
-            .skip(offset)
-            .take(limit)
-            .collect()
-    };
+    // A row is its id, then whether the page's own filters match it (when the
+    // query has any), then its stored tags (when it filters by tag), so a page
+    // without filters reads one column per row. The select list's placeholders
+    // bind before the filter's.
+    let mut select = String::from("t.id");
+    let hit_at = (!matched.sql.is_empty()).then(|| {
+        select.push_str(&format!(", COALESCE(1{}, 0)", matched.sql));
+        1
+    });
+    let tags_at = (!wanted.is_empty()).then(|| {
+        select.push_str(", t.tags");
+        hit_at.map_or(1, |_| 2)
+    });
+    let mut args = matched.args;
+    args.extend(counted.args);
+    let mut statement = conn
+        .prepare(&format!(
+            "SELECT {select} {LIVE}{} ORDER BY {order}",
+            counted.sql
+        ))
+        .map_err(failed)?;
+    let mut rows = statement.query(params_from_iter(args)).map_err(failed)?;
+    let mut total = 0_i64;
+    let mut matches = 0_usize;
+    let mut ids = Vec::new();
+    while let Some(row) = rows.next().map_err(failed)? {
+        total += 1;
+        if let Some(at) = hit_at
+            && !row.get::<_, bool>(at).map_err(failed)?
+        {
+            continue;
+        }
+        if let Some(at) = tags_at {
+            let folds: HashSet<String> = row
+                .get::<_, Option<String>>(at)
+                .map_err(failed)?
+                .map(|text| tag_list(&text).iter().map(|tag| tags::fold(tag)).collect())
+                .unwrap_or_default();
+            if !wanted.is_subset(&folds) {
+                continue;
+            }
+        }
+        if matches >= offset && ids.len() < limit {
+            ids.push(row.get::<_, String>(0).map_err(failed)?);
+        }
+        matches += 1;
+    }
     let tasks = items(conn, &ids)?;
-    let total = count(conn, query)?;
     let has_more = i64::try_from(offset + tasks.len()).unwrap_or(i64::MAX) < total;
     Ok(TaskPage {
         tasks,
@@ -304,47 +336,6 @@ pub(super) fn ids_where(
     rows.collect::<Result<_, _>>().map_err(failed)
 }
 
-/// [`ids_where`] with each task's tag folds.
-fn tagged_where(
-    conn: &Connection,
-    filter: &str,
-    args: Vec<SqlValue>,
-    order: &str,
-) -> Result<Vec<(String, HashSet<String>)>, StorageError> {
-    let mut statement = conn
-        .prepare(&format!(
-            "SELECT t.id, t.tags {LIVE} {filter} ORDER BY {order}"
-        ))
-        .map_err(failed)?;
-    let rows = statement
-        .query_map(params_from_iter(args), |row| {
-            Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?))
-        })
-        .map_err(failed)?;
-    let mut out = Vec::new();
-    for row in rows {
-        let (id, stored) = row.map_err(failed)?;
-        let folds = stored
-            .map(|text| tag_list(&text).iter().map(|tag| tags::fold(tag)).collect())
-            .unwrap_or_default();
-        out.push((id, folds));
-    }
-    Ok(out)
-}
-
-/// `countTasks`: the live tasks matching `projectId`, `includeCompleted` and
-/// `includeArchived`, and no other filter of the query.
-fn count(conn: &Connection, query: &ListQuery) -> Result<i64, StorageError> {
-    let mut filter = Filter::default();
-    filter.counted(query);
-    conn.query_row(
-        &format!("SELECT COUNT(*) {LIVE} {}", filter.sql),
-        params_from_iter(filter.args),
-        |row| row.get(0),
-    )
-    .map_err(failed)
-}
-
 /// An `AND`-joined SQL filter and its positional arguments.
 #[derive(Default)]
 struct Filter {
@@ -361,7 +352,8 @@ impl Filter {
         }
     }
 
-    /// The filters `countTasks` shares with `listTasks`.
+    /// The filters `countTasks` shares with `listTasks`: `total` counts the
+    /// rows these match.
     fn counted(&mut self, query: &ListQuery) {
         if let Some(project_id) = non_empty(&query.project_id) {
             self.and("t.project_id = ?", Some(project_id));

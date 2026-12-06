@@ -296,6 +296,16 @@ fn domain_tasks_list_filters_and_totals_count_project_and_state_only() {
             page_ids(conn, &roots).0,
             ["a1", "b1", "a2", "a3", "a4", "a5"]
         );
+        let roots_window = ListQuery {
+            limit: 2,
+            offset: 3,
+            ..roots.clone()
+        };
+        assert_eq!(
+            page_ids(conn, &roots_window),
+            (vec!["a3".into(), "a4".into()], 7, true),
+            "the offset skips matching tasks only"
+        );
         let children = ListQuery {
             parent_id: Match::Is("a1".into()),
             include_completed: true,
@@ -334,6 +344,15 @@ fn domain_tasks_list_tags_match_every_tag_by_fold() {
             ["a1"]
         );
         assert_eq!(page_ids(conn, &tagged(&["urgent"], 100, 0)).0, ["a1", "b1"]);
+        let doing_work = ListQuery {
+            status_id: Match::Is("pa-doing".into()),
+            ..tagged(&["work"], 100, 0)
+        };
+        assert_eq!(
+            page_ids(conn, &doing_work),
+            (vec!["a2".into()], 7, true),
+            "tags and the other filters both hold"
+        );
         assert_eq!(
             page_ids(conn, &tagged(&["WORK"], 1, 1)).0,
             ["a2"],

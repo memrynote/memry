@@ -236,10 +236,10 @@
       ],
       "electronBaseline": null,
       "tauriResult": {
-        "machine": "Mac17,9 (Apple M5 Pro, 15 cores), host load 20-27 from other lanes",
-        "source": "crates/memry-desktop/tests/perf_tasks.rs, median of 3 release runs of 50 calls each (#3538 Performance)",
+        "machine": "Mac17,9 (Apple M5 Pro, 15 cores), host load 11-26 from other lanes",
+        "source": "crates/memry-desktop/tests/perf_tasks.rs, median of 10 release runs of 50 calls each, run back to back with the build before the one-scan page and keyed payload read (median 41.3 ms) (#3538 Performance)",
         "values": [
-          { "metric": "tasks_list page of 1,000 over 5,000 tasks", "statistic": "p95", "ms": 41.4 }
+          { "metric": "tasks_list page of 1,000 over 5,000 tasks", "statistic": "p95", "ms": 21.8 }
         ]
       }
     },
