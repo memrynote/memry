@@ -34,7 +34,7 @@ use super::presign::UrlWindow;
 use super::resume::{self, ResumePoint, ResumeState};
 use super::transfer::{AttachmentTransfer, TransferError, is_disk_full, now_ms};
 use super::upload::{OnProgress, Progress, TransferPhase, TransferProgress};
-use crate::api::errors::{ApiError, StorageError};
+use crate::api::errors::ApiError;
 use crate::protocol::attachment_manifest::{AttachmentChunkRef, AttachmentManifest};
 use crate::protocol::attachments::{
     AttachmentError, decode_chunk, fetch_chunk_presigned, fetch_chunk_proxied, fetch_manifest,
@@ -109,8 +109,9 @@ impl AttachmentTransfer {
     /// and right before they appear at the destination (Electron's
     /// `beforeFileLands`, `attachments.ts:1020-1031`). Anything but
     /// [`LandingDecision::Land`] discards them and fails [`TransferError::Superseded`]
-    /// or [`TransferError::LocalChangeKept`]; an error keeps the verified
-    /// partial, as a failed rename does.
+    /// or [`TransferError::LocalChangeKept`]; an error (the destination could
+    /// not be read, or a storage failure) keeps the verified partial and fails
+    /// with it, as a failed rename does.
     ///
     /// `on_progress` hears each chunk written, then the end (`downloadAttachment`'s
     /// `emit`); a file already in place tells nothing.
@@ -123,7 +124,7 @@ impl AttachmentTransfer {
     ) -> Result<Downloaded, TransferError>
     where
         F: FnOnce() -> Fut,
-        Fut: Future<Output = Result<LandingDecision, StorageError>>,
+        Fut: Future<Output = Result<LandingDecision, TransferError>>,
     {
         let progress = Progress::new(on_progress);
         let downloaded = self.download(attachment_id, target, lands, &progress).await;
@@ -140,7 +141,7 @@ impl AttachmentTransfer {
     ) -> Result<Downloaded, TransferError>
     where
         F: FnOnce() -> Fut,
-        Fut: Future<Output = Result<LandingDecision, StorageError>>,
+        Fut: Future<Output = Result<LandingDecision, TransferError>>,
     {
         let (manifest, file_key) = fetch_manifest(
             &self.http,

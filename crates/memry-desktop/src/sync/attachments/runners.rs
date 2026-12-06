@@ -26,6 +26,7 @@ use memry_core::sync::driver::AttachmentDownload;
 use rusqlite::{Connection, OptionalExtension, params};
 use tokio::time::{MissedTickBehavior, interval};
 
+use super::failures::{record_failed, tell_failed};
 use super::own_file::{Seen, decide, seen_bytes};
 use super::{Inner, Live, inbox, lock, placement};
 use crate::sync::error_category::SyncErrorCategory;
@@ -234,7 +235,7 @@ async fn redrive_downloads(inner: &Arc<Inner>, live: &Live) {
             let (inner, live) = (Arc::clone(inner), live.clone());
             inner.runtime.clone().spawn(async move {
                 let source = DownloadSource::Redrive;
-                if let Some(request) = request(owner, id, target, source).await {
+                if let Ok(Some(request)) = request(&inner, owner, id, target, source).await {
                     download(&inner, &live, request).await;
                 }
             });
@@ -326,21 +327,43 @@ pub(super) fn references_take_folder(
 }
 
 /// The download of `target`. An own file's carries the bytes the decision saw ([`seen_bytes`]),
-/// which its landing compares; none is asked for when they changed since.
+/// which its landing compares; none is asked for when they changed since. An own file that cannot
+/// be read is a failed download, told and recorded for the re-drive; `Err` holds why.
 pub(super) async fn request(
+    inner: &Inner,
     owner_id: String,
     attachment_id: String,
     target: Target,
     source: DownloadSource,
-) -> Option<DownloadRequest> {
+) -> Result<Option<DownloadRequest>, String> {
     let (target, seen) = match target {
         Target::Dir(dir) => (DownloadTarget::Dir(dir), None),
         Target::OwnFile { file, seen } => {
-            let bytes = seen_bytes(&owner_id, &attachment_id, file.clone(), seen).await?;
-            (DownloadTarget::Path(file), Some(bytes))
+            match seen_bytes(&owner_id, &attachment_id, file.clone(), seen).await {
+                Ok(Some(bytes)) => (DownloadTarget::Path(file), Some(bytes)),
+                Ok(None) => return Ok(None),
+                Err(error) => {
+                    let text = TransferError::Io(error).to_string();
+                    tracing::warn!(%owner_id, %attachment_id, error = %text, "a file note's file could not be read; its download fails and is retried");
+                    let going = file.to_string_lossy();
+                    let recorded = record_failed(
+                        inner,
+                        &owner_id,
+                        &attachment_id,
+                        &going,
+                        FailureReason::Transient,
+                        &text,
+                    )
+                    .await;
+                    if let Err(error) = recorded {
+                        tracing::error!(%owner_id, %attachment_id, %error, "could not record an attachment download");
+                    }
+                    return Err(text);
+                }
+            }
         }
     };
-    Some(DownloadRequest {
+    Ok(Some(DownloadRequest {
         owner_id,
         attachment_id,
         target,
@@ -348,7 +371,7 @@ pub(super) async fn request(
         size_hint: None,
         recency_hint: None,
         seen,
-    })
+    }))
 }
 
 /// The pull asked for a file (`requestEmbeddedAttachmentDownloads`, `onDownloadNeeded`).
@@ -394,7 +417,7 @@ pub(super) async fn eager_download(inner: &Arc<Inner>, live: &Live, wanted: Atta
         }
     };
     let (owner, id) = (wanted.owner_id, wanted.attachment_id);
-    let Some(request) = request(owner, id, target, DownloadSource::Eager).await else {
+    let Ok(Some(request)) = request(inner, owner, id, target, DownloadSource::Eager).await else {
         return;
     };
     download(inner, live, request).await;
@@ -464,15 +487,7 @@ pub(super) async fn download(
                 FailureReason::Transient
             };
             tracing::error!(owner_id = %owner, attachment_id = %id, reason = reason.as_str(), %error, "attachment download failed");
-            let (owner, id, text) = (owner.clone(), id.clone(), error.to_string());
-            tell_failed(inner, &owner, &going, text.clone(), None);
-            inner
-                .db
-                .call(move |conn| {
-                    download_failures::record_failure(conn, &owner, &id, reason, &text, now)
-                        .map(drop)
-                })
-                .await
+            record_failed(inner, &owner, &id, &going, reason, &error.to_string()).await
         }
     };
     match written {
@@ -492,23 +507,6 @@ pub(super) async fn download(
             Some(error.to_string())
         }
     }
-}
-
-/// Tells the renderer an attachment of `owner` did not move (`ATTACHMENT_UPLOAD_FAILED`).
-fn tell_failed(
-    inner: &Inner,
-    owner: &str,
-    disk_path: &str,
-    error: String,
-    category: Option<SyncErrorCategory>,
-) {
-    (inner.on_event)(&SyncEvent::AttachmentFailed {
-        note_id: owner.to_owned(),
-        disk_path: disk_path.to_owned(),
-        error,
-        category,
-        reason: None,
-    });
 }
 
 /// The server does not have the attachment and never will (`markDownloadFailed`).

@@ -90,7 +90,7 @@ pub(super) fn sync_told(device: &Device, on_event: OnSyncEvent) -> AttachmentSyn
     sync_telling(device, &on(), &Network::default(), on_event)
 }
 
-fn sync_telling(
+pub(super) fn sync_telling(
     device: &Device,
     auto: &Arc<AtomicBool>,
     network: &Network,
