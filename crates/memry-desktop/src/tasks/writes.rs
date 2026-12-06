@@ -12,7 +12,7 @@ use serde_json::Value;
 
 use super::service::{TaskEvent, TaskWritten, TasksService, invalid, refused};
 use super::write_contract::{
-    BulkIdsInput, BulkMoveInput, BulkMutation, ConvertToSubtaskInput, TaskAck,
+    BulkDeletion, BulkIdsInput, BulkMoveInput, BulkMutation, ConvertToSubtaskInput, TaskAck,
     TaskActivityListInput, TaskActivityPageView, TaskCompleteInput, TaskCompletion,
     TaskCompletionUndo, TaskCreateInput, TaskMoveInput, TaskReorderInput, TaskSubtasks,
 };
@@ -309,20 +309,52 @@ impl TasksService {
         self.bulk(&input.ids, &write, TaskEvent::Completed)
     }
 
-    /// `tasks:bulk-delete`: each task and its subtasks, in one transaction.
+    /// `tasks:bulk-delete`: each task and its subtasks, in one transaction. `deletedIds` names
+    /// every task it took, for [`Self::restore`].
     pub fn bulk_delete(
         &self,
         input: BulkIdsInput,
-    ) -> Result<TaskWritten<BulkMutation>, StorageError> {
+    ) -> Result<TaskWritten<BulkDeletion>, StorageError> {
         let write = self.store.bulk_delete(input.ids.clone())?;
         let count = input
             .ids
             .iter()
             .filter(|id| write.deleted.contains(id))
             .count();
+        let BulkMutation {
+            success,
+            count,
+            error,
+        } = bulk_ok(count);
         Ok(TaskWritten {
-            mutation: bulk_ok(count),
+            mutation: BulkDeletion {
+                success,
+                count,
+                error,
+                deleted_ids: write.deleted.clone(),
+            },
             events: deleted(&write, &input.ids),
+        })
+    }
+
+    /// Tauri-only `tasks_restore`, the undo of a bulk delete: each tombstoned id comes back under
+    /// the same id, position, parent and links, in one transaction
+    /// ([`memry_core::domain::tasks::restore`]). Announced as `tasks:created` each, as the
+    /// `createTask` calls of Electron's renderer undo were.
+    pub fn restore(&self, input: BulkIdsInput) -> Result<TaskWritten<BulkMutation>, StorageError> {
+        let write = self.store.restore(input.ids)?;
+        let mut events: Vec<TaskEvent> = Vec::new();
+        let mut tagged = false;
+        for id in &write.created {
+            events.push(TaskEvent::Created(id.clone()));
+            tagged |= self.get(id)?.is_some_and(|view| !view.task.tags.is_empty());
+        }
+        if tagged {
+            events.push(TaskEvent::TagsChanged);
+        }
+        Ok(TaskWritten {
+            mutation: bulk_ok(write.created.len()),
+            events,
         })
     }
 

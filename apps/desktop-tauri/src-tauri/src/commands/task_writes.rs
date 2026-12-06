@@ -11,7 +11,7 @@ use memry_desktop::error::CoreError;
 use memry_desktop::tasks::contract::TaskMutation;
 use memry_desktop::tasks::service::{TaskEvent, TaskWritten, TasksService};
 use memry_desktop::tasks::write_contract::{
-    BulkIdsInput, BulkMoveInput, BulkMutation, ConvertToSubtaskInput, TaskAck,
+    BulkDeletion, BulkIdsInput, BulkMoveInput, BulkMutation, ConvertToSubtaskInput, TaskAck,
     TaskActivityListInput, TaskActivityPageView, TaskCompleteInput, TaskCompletion,
     TaskCompletionUndo, TaskCreateInput, TaskMoveInput, TaskReorderInput, TaskSubtasks,
 };
@@ -221,9 +221,22 @@ pub async fn tasks_bulk_complete<R: Runtime>(
 pub async fn tasks_bulk_delete<R: Runtime>(
     app: AppHandle<R>,
     input: BulkIdsInput,
-) -> Result<BulkMutation, CommandError> {
+) -> Result<BulkDeletion, CommandError> {
     tracked(app, "tasks_bulk_delete", None, move |tasks| {
         tasks.bulk_delete(input)
+    })
+    .await
+}
+
+/// Tauri-only: undoes a bulk delete under the same ids, from the `deletedIds` it answered.
+#[tauri::command]
+#[specta::specta]
+pub async fn tasks_restore<R: Runtime>(
+    app: AppHandle<R>,
+    input: BulkIdsInput,
+) -> Result<BulkMutation, CommandError> {
+    tracked(app, "tasks_restore", None, move |tasks| {
+        tasks.restore(input)
     })
     .await
 }

@@ -84,7 +84,7 @@ pub mod stats;
 pub mod structure;
 pub mod update;
 
-pub use batch::{Prior, Removed, TaskWrite, undo, write_fields};
+pub use batch::{Prior, Removed, TaskWrite, restore, undo, write_fields};
 pub use bulk::*;
 pub use create::{TaskDetails, create_detailed, duplicate};
 pub use fields::*;

@@ -302,6 +302,20 @@ pub struct BulkMutation {
     pub error: Option<String>,
 }
 
+/// `tasks_bulk_delete`'s envelope: [`BulkMutation`]'s fields plus every id the delete took,
+/// subtasks included, which `tasks_restore` takes to undo it. Tauri-only: Electron's renderer
+/// re-created the tasks from snapshots under new ids.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct BulkDeletion {
+    pub success: bool,
+    pub count: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub error: Option<String>,
+    pub deleted_ids: Vec<String>,
+}
+
 /// `TaskActivityEntry`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]

@@ -39,10 +39,14 @@ vi.mock('@/services/tasks-service', () => ({
     bulkMove: vi.fn().mockResolvedValue({ success: true }),
     bulkArchive: vi.fn().mockResolvedValue({ success: true }),
     bulkDelete: vi.fn().mockResolvedValue({ success: true })
-  }
+  },
+  bulkDeleteTasks: vi
+    .fn()
+    .mockResolvedValue({ success: true, count: 2, deletedIds: ['task-1', 'task-2'] }),
+  restoreTasks: vi.fn().mockResolvedValue({ success: true, count: 2 })
 }))
 
-import { tasksService } from '@/services/tasks-service'
+import { bulkDeleteTasks, restoreTasks, tasksService } from '@/services/tasks-service'
 
 // Mock task-utils
 vi.mock('@/lib/task-utils', () => ({
@@ -687,7 +691,7 @@ describe('useBulkActions', () => {
         await result.current.bulkDelete()
       })
 
-      expect(tasksService.bulkDelete).toHaveBeenCalledWith(['task-1', 'task-2'])
+      expect(bulkDeleteTasks).toHaveBeenCalledWith(['task-1', 'task-2'])
     })
 
     it('should fallback to individual deletes when vault closed', async () => {
@@ -698,7 +702,7 @@ describe('useBulkActions', () => {
         await result.current.bulkDelete()
       })
 
-      expect(tasksService.bulkDelete).not.toHaveBeenCalled()
+      expect(bulkDeleteTasks).not.toHaveBeenCalled()
       expect(mockOnDeleteTask).toHaveBeenCalledWith('task-1')
       expect(mockOnDeleteTask).toHaveBeenCalledWith('task-2')
     })
@@ -719,9 +723,11 @@ describe('useBulkActions', () => {
     })
 
     it('should handle backend error', async () => {
-      vi.mocked(tasksService.bulkDelete).mockResolvedValueOnce({
+      vi.mocked(bulkDeleteTasks).mockResolvedValueOnce({
         success: false,
-        error: 'Delete failed'
+        count: 0,
+        error: 'Delete failed',
+        deletedIds: []
       })
 
       const { result } = renderBulkActions(['task-1'])
@@ -740,7 +746,7 @@ describe('useBulkActions', () => {
         await result.current.bulkDelete()
       })
 
-      expect(tasksService.bulkDelete).not.toHaveBeenCalled()
+      expect(bulkDeleteTasks).not.toHaveBeenCalled()
       expect(mockOnDeleteTask).not.toHaveBeenCalled()
     })
   })
@@ -823,7 +829,7 @@ describe('useBulkActions', () => {
       )
     })
 
-    it('bulkDelete undo should re-create all deleted tasks', async () => {
+    it('bulkDelete undo should restore the deleted tasks under their ids', async () => {
       const { result } = renderBulkWithUndo(['task-1', 'task-2'])
 
       await act(async () => {
@@ -832,10 +838,12 @@ describe('useBulkActions', () => {
 
       // #when — execute undo
       const undoFn = mockRegisterUndo.mock.calls[0][1]
-      undoFn()
+      await act(async () => {
+        undoFn()
+      })
 
-      expect(mockOnAddTask).toHaveBeenCalledWith(expect.objectContaining({ id: 'task-1' }))
-      expect(mockOnAddTask).toHaveBeenCalledWith(expect.objectContaining({ id: 'task-2' }))
+      expect(restoreTasks).toHaveBeenCalledWith(['task-1', 'task-2'])
+      expect(mockOnAddTask).not.toHaveBeenCalled()
     })
 
     it('bulkArchive should call registerUndo', async () => {

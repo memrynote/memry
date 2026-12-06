@@ -18,13 +18,14 @@ use serde_json::{Map, Value};
 
 use crate::api::errors::StorageError;
 use crate::storage::nested_tx;
-use crate::storage::repositories::Change;
 use crate::storage::repositories::schema::Object;
+use crate::storage::repositories::{Change, StoredPayload, sync_items};
 use crate::sync::clock::clock_total;
 use crate::sync::field_merge::TASK_SYNCABLE_FIELDS;
 use crate::sync::{outbox, versioned};
 
-use super::super::notes::{clock_in, failed, insert_local, tombstone_local};
+use super::super::notes::{clock_in, failed, insert_local, iso, tombstone_local};
+use super::super::recreate::write_over_tombstone;
 use super::create::seeded;
 use super::model::{find_live, new_task_id};
 use super::structure::{SubtaskDisposal, delete_in};
@@ -50,7 +51,8 @@ pub struct TaskWrite {
     /// actually changed. A field already holding the target value is not a
     /// change and is neither written nor listed.
     pub changed: Vec<Prior>,
-    /// Ids of the tasks the write created, in creation order.
+    /// Ids of the tasks the write created or restored ([`restore`]), in write
+    /// order: what an undo of this write tombstones.
     pub created: Vec<String>,
     /// Ids of the tasks the write tombstoned.
     pub deleted: Vec<String>,
@@ -207,6 +209,49 @@ impl<'c> Batch<'c> {
         Ok(())
     }
 
+    /// Brings one tombstoned task back under its own id from the payload the
+    /// delete kept, and queues the upsert. A live or unknown id is left alone;
+    /// a tombstone without a readable payload is skipped with a log line.
+    ///
+    /// The clock is [`write_over_tombstone`]'s, strictly after every delete
+    /// clock this device knows for the id, so the server takes the upsert over
+    /// its tombstone (chapter 05 §5.8) and a peer that applied the delete
+    /// applies it. Field clocks keep their pre-delete values: a peer's
+    /// concurrent field edit still wins that field (§6.3).
+    pub(super) fn restore(&mut self, task_id: &str) -> Result<(), StorageError> {
+        let Some(row) = sync_items::load(&self.tx, ITEM_TYPE, task_id)? else {
+            return Ok(());
+        };
+        if row.deleted_at.is_none() {
+            return Ok(());
+        }
+        let parsed = row.payload.as_deref().map(StoredPayload::parse);
+        let Some(Ok(stored)) = parsed else {
+            eprintln!(
+                "memry-core: tasks: restore of {task_id} skipped: its tombstone kept no readable payload"
+            );
+            return Ok(());
+        };
+        let mut payload = stored.object().clone();
+        payload.remove("deletedAt");
+        payload.insert("modifiedAt".to_owned(), Value::String(iso(self.now_ms)?));
+        write_over_tombstone(
+            &self.tx,
+            ITEM_TYPE,
+            task_id,
+            payload,
+            &self.device_id,
+            self.now_ms,
+        )?;
+        outbox::enqueue(
+            &self.tx,
+            &outbox::Change::upsert(ITEM_TYPE, task_id),
+            self.now_ms,
+        )?;
+        self.write.created.push(task_id.to_owned());
+        Ok(())
+    }
+
     /// Commits, and only then reports (§C.4: durable before acknowledged).
     pub(super) fn commit(self) -> Result<TaskWrite, StorageError> {
         self.tx.commit().map_err(failed)?;
@@ -289,6 +334,23 @@ pub fn undo(
     }
     for task_id in &write.created {
         delete_in(&mut batch, task_id, SubtaskDisposal::Delete)?;
+    }
+    batch.commit()
+}
+
+/// Undoes a delete: each tombstoned task in `task_ids` comes back under its
+/// own id, position, parent, project and links, in one transaction
+/// ([`Batch::restore`]). The caller names every id the delete took, subtasks
+/// included (a bulk delete's [`TaskWrite::deleted`]).
+pub fn restore(
+    conn: &Connection,
+    task_ids: &[String],
+    device_id: &str,
+    now_ms: i64,
+) -> Result<TaskWrite, StorageError> {
+    let mut batch = Batch::open(conn, device_id, now_ms)?;
+    for task_id in task_ids {
+        batch.restore(task_id)?;
     }
     batch.commit()
 }

@@ -1404,7 +1404,7 @@ export const commands = {
 	tasksArchive: (id: string) => __TAURI_INVOKE<TaskAck>("tasks_archive", { id }),
 	tasksBulkArchive: (input: BulkIdsInput) => __TAURI_INVOKE<BulkMutation>("tasks_bulk_archive", { input }),
 	tasksBulkComplete: (input: BulkIdsInput) => __TAURI_INVOKE<BulkMutation>("tasks_bulk_complete", { input }),
-	tasksBulkDelete: (input: BulkIdsInput) => __TAURI_INVOKE<BulkMutation>("tasks_bulk_delete", { input }),
+	tasksBulkDelete: (input: BulkIdsInput) => __TAURI_INVOKE<BulkDeletion>("tasks_bulk_delete", { input }),
 	tasksBulkMove: (input: BulkMoveInput) => __TAURI_INVOKE<BulkMutation>("tasks_bulk_move", { input }),
 	tasksComplete: (input: TaskCompleteInput) => __TAURI_INVOKE<TaskCompletion>("tasks_complete", { input }),
 	tasksConvertToSubtask: (input: ConvertToSubtaskInput) => __TAURI_INVOKE<TaskMutation>("tasks_convert_to_subtask", { input }),
@@ -1424,6 +1424,8 @@ export const commands = {
 	tasksList: (input: TaskListInput) => __TAURI_INVOKE<TaskPageView>("tasks_list", { input }),
 	tasksMove: (input: TaskMoveInput) => __TAURI_INVOKE<TaskMutation>("tasks_move", { input }),
 	tasksReorder: (input: TaskReorderInput) => __TAURI_INVOKE<TaskAck>("tasks_reorder", { input }),
+	/**  Tauri-only: undoes a bulk delete under the same ids, from the `deletedIds` it answered. */
+	tasksRestore: (input: BulkIdsInput) => __TAURI_INVOKE<BulkMutation>("tasks_restore", { input }),
 	tasksStatusCreate: (input: StatusCreateInput) => __TAURI_INVOKE<StatusMutation>("tasks_status_create", { input }),
 	tasksStatusDelete: (id: string) => __TAURI_INVOKE<StatusMutation>("tasks_status_delete", { id }),
 	tasksStatusList: (projectId: string) => __TAURI_INVOKE<StatusView[]>("tasks_status_list", { projectId }),
@@ -2439,6 +2441,18 @@ export type BuiltInColumnView = {
 /**  `BulkArchiveSchema`. */
 export type BulkArchiveInput = {
 	itemIds: string[],
+};
+
+/**
+ *  `tasks_bulk_delete`'s envelope: [`BulkMutation`]'s fields plus every id the delete took,
+ *  subtasks included, which `tasks_restore` takes to undo it. Tauri-only: Electron's renderer
+ *  re-created the tasks from snapshots under new ids.
+ */
+export type BulkDeletion = {
+	success: boolean,
+	count: number,
+	error?: string | null,
+	deletedIds: string[],
 };
 
 /**  `BulkFileSchema.destination`; `type` is `folder`, `note` or `new-note`. */

@@ -225,6 +225,11 @@ impl TaskStore {
         self.write_all(move |conn, device, now| tasks::bulk_delete(conn, &ids, device, now))
     }
 
+    /// Undoes a delete under the same ids ([`tasks::restore`]).
+    pub fn restore(&self, ids: Vec<String>) -> Result<TaskWrite, StorageError> {
+        self.write_all(move |conn, device, now| tasks::restore(conn, &ids, device, now))
+    }
+
     /// Desktop's `bulkMove` ([`tasks::bulk_move`]); a project no vault holds is `NotFound`.
     pub fn bulk_move(
         &self,

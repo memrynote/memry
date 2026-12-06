@@ -758,6 +758,62 @@ fn bulk_writes_answer_their_count_and_announce_each_selected_task() {
     );
 }
 
+/// #3538: the undo of a bulk delete restores the same tasks, subtasks included, from the
+/// `deletedIds` the delete answered, queues one upsert each, and announces each as created.
+#[test]
+fn tasks_restore_brings_a_bulk_delete_back_under_the_same_ids() {
+    let f = Fixture::new();
+    let a = f.task("A", None, &["note-1"]);
+    let tagged = create(&f.project, json!({ "title": "B", "tags": ["home"] }));
+    let b = f
+        .service
+        .create(tagged)
+        .unwrap()
+        .mutation
+        .task
+        .unwrap()
+        .task
+        .id;
+    let step = f.subtask(&a);
+    let before = [f.view(&a), f.view(&b), f.view(&step)];
+    f.pushed();
+
+    let deleted = f.service.bulk_delete(ids(&[&a, &b])).unwrap().mutation;
+    assert_eq!(deleted.count, 2);
+    assert_eq!(deleted.deleted_ids, [step.clone(), a.clone(), b.clone()]);
+    f.pushed();
+
+    let restored = f
+        .service
+        .restore(BulkIdsInput {
+            ids: deleted.deleted_ids,
+        })
+        .unwrap();
+
+    assert_eq!(restored.mutation.count, 3);
+    assert_eq!(
+        restored.events,
+        [
+            TaskEvent::Created(step.clone()),
+            TaskEvent::Created(a.clone()),
+            TaskEvent::Created(b.clone()),
+            TaskEvent::TagsChanged
+        ]
+    );
+    let after = [f.view(&a), f.view(&b), f.view(&step)];
+    for (was, now) in before.iter().zip(&after) {
+        assert_eq!(
+            (&now.id, &now.parent_id, &now.project_id, now.position),
+            (&was.id, &was.parent_id, &was.project_id, was.position)
+        );
+        assert_eq!(
+            (&now.tags, &now.linked_note_ids),
+            (&was.tags, &was.linked_note_ids)
+        );
+    }
+    assert_eq!((f.outbox(&a), f.outbox(&b), f.outbox(&step)), (1, 1, 1));
+}
+
 #[test]
 fn a_bulk_write_that_fails_midway_writes_none_of_the_selection() {
     let f = Fixture::new();
