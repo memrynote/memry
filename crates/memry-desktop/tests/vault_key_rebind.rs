@@ -144,6 +144,7 @@ fn wire(s: &Signed) {
         on_binding: Arc::new(|_| {}),
         on_vault_list_changed: Arc::new(|| {}),
         on_canvas: Arc::new(|_| {}),
+        on_folder_prune: Arc::new(|_| {}),
         tier: None,
         on_gate: Arc::new(|_| {}),
     });

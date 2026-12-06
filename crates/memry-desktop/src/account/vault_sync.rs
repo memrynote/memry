@@ -30,7 +30,7 @@ use crate::shell::power::PowerEvent;
 use crate::sync::attachments::AttachmentSync;
 use crate::sync::attachments::vault_files::DesktopVaultFiles;
 use crate::sync::backend::{KeychainUnavailable, SyncBackend, VaultSyncBackend, read_auth_facts};
-use crate::sync::disk::DiskObserver;
+use crate::sync::disk::{DiskObserver, FolderPruneHook};
 use crate::sync::events::OnSyncEvent;
 use crate::sync::first_sync_running::FirstSyncRunning;
 use crate::sync::gate::{self, GateDecision, SyncNotStartedReason, SyncStartGate};
@@ -149,6 +149,8 @@ pub struct SyncWiring {
     /// Each canvas a sync pull created, changed or deleted (`canvas:created`, `canvas:updated`,
     /// `canvas:deleted`).
     pub on_canvas: CanvasSyncedHook,
+    /// Each folder a pulled delete may have emptied, for the shell to prune (`sync::disk`).
+    pub on_folder_prune: FolderPruneHook,
     /// Each new gate, before its supervisor starts: billing tells it the plan
     /// (`BillingService::attach_gate`).
     pub on_gate: GateHook,
@@ -271,11 +273,10 @@ impl SyncWiring {
         let backend = match &self.tier {
             Some(tier) => backend
                 .with_own_writes(tier.own_files())
-                .with_observer(Arc::new(DiskObserver::new(
-                    Arc::clone(tier),
-                    open.path.clone(),
-                    Arc::clone(&open.vault),
-                ))),
+                .with_observer(Arc::new(
+                    DiskObserver::new(Arc::clone(tier), open.path.clone(), Arc::clone(&open.vault))
+                        .with_folders(Arc::clone(&self.on_folder_prune)),
+                )),
             None => backend,
         };
         let backend = match canvas_mirror(open, &self.store, &self.on_canvas) {

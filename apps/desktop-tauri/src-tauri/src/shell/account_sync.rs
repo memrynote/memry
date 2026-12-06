@@ -15,6 +15,7 @@ use memry_desktop::seams::secure_store::{DeviceIdentityStore, KeyringStore, Secu
 use memry_desktop::services::file_text::service::FileText;
 use memry_desktop::session::Session;
 use memry_desktop::shell::power::PowerEvent;
+use memry_desktop::sync::disk::FolderPrune;
 use memry_desktop::sync::signals::SessionEndReason;
 use memry_desktop::vault::consumer::VaultTier;
 use tauri::{AppHandle, Manager, Wry};
@@ -29,7 +30,7 @@ use crate::events::{
     SyncVaultRecoveryNeededEvent, VaultListChangedEvent, broadcast, broadcast_sync_event,
 };
 use crate::power::PowerMonitor;
-use crate::shell::{billing, services};
+use crate::shell::{billing, folder_sync, services};
 use crate::startup::{self, Stage};
 
 pub fn register_stages() {
@@ -95,6 +96,7 @@ fn start(app: &AppHandle<Wry>) -> Result<(), CommandError> {
     let event_app = app.clone();
     let list_app = app.clone();
     let canvas_app = app.clone();
+    let folder_app = app.clone();
     // Managed by the vault boot, a stage before this one.
     let tier = app
         .try_state::<Arc<VaultTier>>()
@@ -139,6 +141,18 @@ fn start(app: &AppHandle<Wry>) -> Result<(), CommandError> {
             CanvasSynced::Created(canvas) => broadcast(&canvas_app, CanvasCreatedEvent { canvas }),
             CanvasSynced::Updated(canvas) => broadcast(&canvas_app, CanvasUpdatedEvent { canvas }),
             CanvasSynced::Deleted(id) => broadcast(&canvas_app, CanvasDeletedEvent { id }),
+        }),
+        // Spawned, never awaited: a prune waits for the folder to be left alone.
+        on_folder_prune: Arc::new(move |prune| {
+            let app = folder_app.clone();
+            match prune {
+                FolderPrune::Deleted(path) => {
+                    tauri::async_runtime::spawn(folder_sync::remote_folder_deleted(app, path));
+                }
+                FolderPrune::Left(path) => {
+                    tauri::async_runtime::spawn(folder_sync::prune_deleted_folders(app, path));
+                }
+            }
         }),
         on_gate: Arc::new(move |gate| billing.attach_gate(gate)),
     });
