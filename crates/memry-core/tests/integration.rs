@@ -380,6 +380,8 @@ mod editor_every_writer;
 mod editor_excluded_refuses;
 #[path = "editor_fork_exact.rs"]
 mod editor_fork_exact;
+#[path = "editor_fork_merge.rs"]
+mod editor_fork_merge;
 #[path = "editor_large_file.rs"]
 mod editor_large_file;
 #[path = "editor_locked_refuses.rs"]
