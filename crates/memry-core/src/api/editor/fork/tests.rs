@@ -50,7 +50,7 @@ fn block(txn: &mut TransactionMut<'_>, group: &XmlElementRef, id: &str, text: &s
 
 fn first() -> Vec<u8> {
     seed(9, |txn, group| {
-        drop(block(txn, group, "block-a", "first root"))
+        block(txn, group, "block-a", "first root");
     })
 }
 

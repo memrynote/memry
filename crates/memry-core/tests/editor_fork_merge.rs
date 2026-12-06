@@ -10,7 +10,8 @@ use std::sync::Arc;
 use memry_core::api::editor::{EditorError, Origin};
 use memry_core::sync::body_debt;
 use memry_test_kit::on_small_stack;
-use yrs::{Text as _, XmlFragment as _};
+use yrs::updates::decoder::Decode as _;
+use yrs::{StateVector, Text as _, XmlFragment as _};
 
 use crate::editor_fork_exact::{block, debt, group, listen, server_row};
 use crate::editor_support::{Fixture, Replica, fixture};
@@ -75,7 +76,17 @@ fn a_windows_delete_of_a_later_root_keeps_its_text_here_and_on_the_other_device(
     for update in local.iter().chain([&delete]) {
         device_b.apply(update);
     }
-    assert_eq!(device_b.text(), here.text());
+    // `get_string` and the state vector's encoding follow a `HashMap`'s order: compared by content.
+    assert_eq!(device_b.roots(), 1);
+    for words in ["words of a", "words of b and a week of edits"] {
+        assert!(
+            device_b.text().contains(words),
+            "{words}: {}",
+            device_b.text()
+        );
+    }
+    let held = |replica: &Replica| StateVector::decode_v1(&replica.state_vector()).expect("sv");
+    assert_eq!(held(&device_b), held(&here));
     assert!(applied.is_some(), "told as an edit, so the file is written");
     assert_eq!(
         local.len(),
