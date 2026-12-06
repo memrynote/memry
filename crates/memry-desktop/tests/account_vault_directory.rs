@@ -441,6 +441,36 @@ async fn the_same_change_time_on_both_sides_clears_the_pending_flag() {
     assert_eq!(vault_icon::read(&vault), Some(icon(Some("🌿"), 900, false)));
 }
 
+/// `vault-directory.ts:173-179`: the user changes the icon while the push of the older change
+/// is in flight. The account acknowledges the pushed change only, so the newer one stays
+/// pending for the next refresh.
+#[tokio::test]
+async fn an_icon_change_during_the_push_stays_pending() {
+    let f = fixture();
+    let vault = synced(&f);
+    write_icon(&vault, &icon(Some("icon:Book01Icon"), 500, true));
+    f.script.answer(
+        200,
+        json!({ "vaults": [server_vault("uuid-a", Some("Alpha"), 0)] }),
+    );
+    let pushing = f.script.held_answer(200, json!({ "applied": true }));
+
+    let changing = async {
+        while f.requests("PUT", "/sync/vaults/uuid-a/icon").is_empty() {
+            tokio::task::yield_now().await;
+        }
+        vault_icon::set(&f.registry, vault.to_str().unwrap(), Some("🌿"), 600).expect("set");
+        pushing.notify_one();
+    };
+    tokio::join!(f.refresh(), changing);
+
+    assert_eq!(
+        f.requests("PUT", "/sync/vaults/uuid-a/icon")[0]["iconUpdatedAt"],
+        500
+    );
+    assert_eq!(vault_icon::read(&vault), Some(icon(Some("🌿"), 600, true)));
+}
+
 // --- list ----------------------------------------------------------------------------------
 
 #[tokio::test]
