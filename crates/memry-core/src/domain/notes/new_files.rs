@@ -115,7 +115,7 @@ pub(super) fn create_unqueued(
     create_dated_in(
         tx,
         &note,
-        file.aliases.unwrap_or_default(),
+        file.aliases,
         device_id,
         now_ms,
         (carried(file.created_ms), carried(file.modified_ms)),

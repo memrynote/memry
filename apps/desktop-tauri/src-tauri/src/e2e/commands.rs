@@ -35,6 +35,7 @@ e2e_commands! {
         e2e_get_crdt_doc_body,
         e2e_get_crdt_markdown_source
     ],
+    inbox => [e2e_force_inbox_review_tick],
     os_drag => [e2e_os_drag],
     dialog => [e2e_dialog_queue_push, e2e_dialog_queue_clear],
     reveal => [e2e_revealed_paths, e2e_os_opens],
@@ -65,7 +66,9 @@ e2e_commands! {
     ],
     sync => [
         e2e_bootstrap_sync_device,
+        e2e_crdt_body_debts,
         e2e_crdt_pending_count,
+        e2e_pull_sync,
         e2e_restart_sync_runtime,
         e2e_set_gate_inputs,
         e2e_set_network_online,

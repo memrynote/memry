@@ -22,8 +22,7 @@ const test = base.extend<{ testVaultPath: string }>({
 })
 
 test.describe('File note indexed at startup', () => {
-  // TODO(#3517): OWNER-BINARY-FILE-NOTES unskips this when file notes indexed at startup sync.
-  test.skip('uploads its own bytes and lands on a second device', async ({
+  test('uploads its own bytes and lands on a second device', async ({
     app,
     appB,
     page,

@@ -1,11 +1,14 @@
 //! Sync failures in the activity log (`sync/sync-activity.ts`). The status that names a note too
-//! large to sync raises a toast, gone in seconds; the log keeps it so the user sees afterwards
-//! which note did not sync. A note that keeps failing is recorded once per window, not once per
-//! push.
+//! large to sync, and an attachment that did not download, each raise a toast, gone in seconds;
+//! the log keeps them so the user sees afterwards which note or file did not sync. One that keeps
+//! failing is recorded once per window, not once per attempt.
+
+use std::path::Path;
 
 use super::ActivityLog;
 use super::entry::{ActivityInput, ActivityKind, ActivitySource};
 use crate::sync::error_category::SyncErrorCategory;
+use crate::sync::events::{AttachmentDirection, SyncEvent};
 use crate::sync::status::SyncStatus;
 
 /// `SYNC_ACTIVITY_DEDUPE_MS`.
@@ -36,6 +39,54 @@ impl ActivityLog {
         };
         self.record_in(&mut state, &root, input)
     }
+
+    /// `recordAttachmentDownloadFailure` (`sync-activity.ts:69-79`): an attachment that did not
+    /// download is one `failed` entry in the open vault's log, named by where it was going and
+    /// carrying the error. Every other event records nothing; `false` then, as for a repeat of
+    /// that path inside the window or no open vault.
+    pub fn record_sync_event(&self, event: &SyncEvent) -> bool {
+        let SyncEvent::AttachmentFailed {
+            disk_path,
+            error,
+            direction: AttachmentDirection::Download,
+            ..
+        } = event
+        else {
+            return false;
+        };
+        let mut state = self.shared.state();
+        let Some(root) = state.log.as_ref().map(|log| log.root.clone()) else {
+            return false;
+        };
+        let input = ActivityInput::new(ActivityKind::Failed, ActivitySource::Sync)
+            .path(activity_path(&root, disk_path))
+            .reason("attachment-download-failed")
+            .message(error.as_str())
+            .dedupe(
+                format!("sync-download:{disk_path}"),
+                SYNC_ACTIVITY_DEDUPE_MS,
+            );
+        self.record_in(&mut state, &root, input)
+    }
+}
+
+/// `toActivityPath`: a path inside the vault as its vault-relative, `/`-separated form; one
+/// outside it as its file name.
+fn activity_path(root: &Path, disk_path: &str) -> String {
+    let path = Path::new(disk_path);
+    let relative = if path.is_absolute() {
+        match path.strip_prefix(root) {
+            Ok(inside) => inside,
+            Err(_) => {
+                return path
+                    .file_name()
+                    .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
+            }
+        }
+    } else {
+        path
+    };
+    relative.to_string_lossy().replace('\\', "/")
 }
 
 #[cfg(test)]
@@ -194,5 +245,75 @@ mod tests {
     fn no_open_vault_records_nothing() {
         let log = ActivityLog::with_clock(|| NOW);
         assert!(!log.record_sync_status(&note_too_large(&idle(), Some("Plan".into()))));
+        let going = std::env::temp_dir().join("report.pdf");
+        assert!(!log.record_sync_event(&download_failed(&going.to_string_lossy())));
+    }
+
+    fn failed(disk_path: &str, direction: AttachmentDirection) -> SyncEvent {
+        SyncEvent::AttachmentFailed {
+            note_id: "note-1".into(),
+            disk_path: disk_path.into(),
+            error: "attachment file: os error 32".into(),
+            direction,
+            category: None,
+            reason: None,
+        }
+    }
+
+    fn download_failed(disk_path: &str) -> SyncEvent {
+        failed(disk_path, AttachmentDirection::Download)
+    }
+
+    /// The event the attachment runners send for a download that did not land
+    /// (`failures.rs::record_failed`): one entry with the bytes Electron's `recordActivity` writes,
+    /// so the toast's Details opens on it (#3535).
+    #[test]
+    fn a_failed_download_is_one_failed_sync_entry_named_by_its_vault_path() {
+        let f = Fixture::new();
+        let going = f.dir.path().join("attachments").join("report.pdf");
+        assert!(
+            f.log
+                .record_sync_event(&download_failed(&going.to_string_lossy()))
+        );
+
+        let lines = f.lines();
+        let [(line, id, at)] = lines.as_slice() else {
+            panic!("{lines:?}")
+        };
+        assert_eq!(
+            line,
+            &format!(
+                r#"{{"v":1,"id":"{id}","at":"{at}","kind":"failed","source":"sync","path":"attachments/report.pdf","reason":"attachment-download-failed","message":"attachment file: os error 32"}}"#
+            )
+        );
+    }
+
+    /// A download the re-drive keeps failing is recorded once per six hours; a file outside the
+    /// vault is named by its file name.
+    #[test]
+    fn a_download_failing_every_re_drive_is_recorded_once_per_window() {
+        let f = Fixture::new();
+        let going = f.dir.path().join("report.pdf");
+        let event = download_failed(&going.to_string_lossy());
+        assert!(f.log.record_sync_event(&event));
+        f.clock
+            .store(NOW + SYNC_ACTIVITY_DEDUPE_MS - 1, Ordering::SeqCst);
+        assert!(!f.log.record_sync_event(&event));
+        let outside = tempfile::tempdir().unwrap();
+        let elsewhere = outside.path().join("elsewhere.wav");
+        assert!(
+            f.log
+                .record_sync_event(&download_failed(&elsewhere.to_string_lossy()))
+        );
+
+        let paths: Vec<String> = f
+            .lines()
+            .iter()
+            .map(|(line, _, _)| {
+                let value: serde_json::Value = serde_json::from_str(line).unwrap();
+                value["path"].as_str().unwrap().to_owned()
+            })
+            .collect();
+        assert_eq!(paths, ["report.pdf", "elsewhere.wav"]);
     }
 }

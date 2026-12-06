@@ -320,10 +320,17 @@ describe('edits made while the device id is missing (#2897)', () => {
       operation: 'delete',
       payload: JSON.stringify({ name: 'work', clock: { 'device-1': 2 } })
     })
-    // Lowest id and rowid, so an unordered read of the item's rows sees it first
+    // Lowest id and rowid, so an unordered read of the item's rows sees it first.
+    // Queued a minute before the recreate: `created_at` is whole seconds, and
+    // the push folds an item's rows oldest first, so a delete stamped a second
+    // after the setup's tag row would read as the newer edit.
     s.db
       .update(syncQueue)
-      .set({ id: '0-delete', attempts: 1 })
+      .set({
+        id: '0-delete',
+        attempts: 1,
+        createdAt: new Date(tagRow!.createdAt.getTime() - 60_000)
+      })
       .where(eq(syncQueue.type, 'tag_definition'))
       .run()
     s.db

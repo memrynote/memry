@@ -1300,7 +1300,12 @@
       "resizeHtml": "调整 HTML 嵌入大小",
       "alignLeft": "左对齐",
       "alignCenter": "居中对齐",
-      "alignRight": "右对齐"
+      "alignRight": "右对齐",
+      "uploadProgress": "正在上传 {percent}%",
+      "downloadProgress": "正在下载 {percent}%",
+      "uploadDone": "已上传",
+      "downloadDone": "已下载",
+      "transferFailed": "失败"
     },
     "componentsNoteContentAreaTaskBlockTaskBlockRenderer": {
       "openInTaskPanel": "在任务面板中打开",

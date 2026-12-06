@@ -695,17 +695,21 @@ Hover the gutter on the left to reveal the block handle. Drag a block to:
 ## Block Menu
 
 Click the block handle in the left gutter to open the block menu. Everything in it
-applies to that one block, with two exceptions: if you drag-selected several blocks
+applies to that one block, with three exceptions: if you drag-selected several blocks
 from the margin and open the menu from one of them, **Turn into** converts every
-selected text block at once, and **Copy** copies every selected block in document
-order. Tables, files, tasks and other blocks without text of their own keep their
-type under **Turn into**.
+selected text block at once, **Colors** colours every selected block, and **Copy**
+copies every selected block in document order. Tables, files, tasks and other blocks
+without text of their own keep their type under **Turn into**. One undo removes the
+colour from every selected block.
+
+To colour part of the text, or text that runs across several blocks, select it and
+use the colour button in the formatting toolbar instead.
 
 | Action                          | What it does                                                                                                                                                                                             |
 | ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Turn into**                   | Converts the block to another text type — text, heading 1–3, bulleted or numbered list, checkbox, task, toggle list, quote, code, callout. Indented children come along.                                 |
 | **Turn into checkbox**          | On a task: puts its line back as a plain checkbox, then asks whether the task stays in Tasks. Not offered on a task with subtasks.                                                                       |
-| **Colors**                      | Sets the block's text and background colour.                                                                                                                                                             |
+| **Colors**                      | Sets the text and background colour of the block, or of every drag-selected block.                                                                                                                       |
 | **Copy**                        | Copies the block and its indented children. Pasting into a note brings back the same blocks, colours and tasks included; other apps get the Markdown the note file holds without task ids, or rich text. |
 | **Duplicate** (`⌘D` / `Ctrl+D`) | Copies the block and its indented children directly below.                                                                                                                                               |
 | **Move to…**                    | Search for another note and move the block to the end of it.                                                                                                                                             |
@@ -739,6 +743,8 @@ To select whole blocks instead, start the drag **outside the text column**:
 - the empty area below the last block
 
 A selection box follows the pointer and every block it touches is highlighted, the same way selecting files works in a file manager. The box only appears once you have moved a few pixels, so a plain click in the margin still just puts the cursor at the end of the note. Only a click in the empty area **below** the last block starts a fresh line there; a click or a drag in the margin beside the text leaves the note as it is.
+
+Scrolling while you hold the button extends the selection the way highlighting a web page does: the blocks you started on stay selected, and the box grows to reach the blocks that scroll under the pointer. Holding the pointer near the top or bottom edge of the note scrolls it for you, faster the closer you get to the edge.
 
 A bookmark card is the one exception: its whole surface is a link, so clicking it opens the link and a drag has to begin in the margin beside it instead.
 

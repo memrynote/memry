@@ -1,6 +1,7 @@
 import { invokeTest } from './invoke-test'
 import { createNote, getNote } from './notes'
 import { SELECTORS } from './app-helpers'
+import { noteDiagnostics } from './page-diagnostics'
 import { expect } from './pw-compat/expect'
 import type { Page } from './pw-compat/page'
 import type { TauriApp } from './tauri-lifecycle'
@@ -141,9 +142,17 @@ async function openNoteInUi(page: Page, note: NoteHandle): Promise<void> {
     .toBe(true)
 
   const titleInput = page.locator(SELECTORS.noteTitle).first()
-  await expect
-    .poll(() => titleInput.inputValue().catch(() => null), { timeout: NOTE_OPEN_TIMEOUT_MS })
-    .toBe(note.title)
+  try {
+    await expect
+      .poll(() => titleInput.inputValue().catch(() => null), { timeout: NOTE_OPEN_TIMEOUT_MS })
+      .toBe(note.title)
+  } catch (error) {
+    const diagnostics = await noteDiagnostics(page, note.id, 'note-title')
+    console.error(diagnostics)
+    throw new Error(`${error instanceof Error ? error.message : String(error)}\n${diagnostics}`, {
+      cause: error
+    })
+  }
   await waitForNoteEditor(page)
 }
 

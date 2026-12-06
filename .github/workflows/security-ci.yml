@@ -154,12 +154,14 @@ jobs:
           # the Tauri e2e harness never makes (#3520). Remove these when extract-zip is fixed.
           allow-ghsas: GHSA-jmr9-qjv8-65gv, GHSA-7pqw-9j4j-h8q3
 
-  # Not in the merge queue: the PR head was analysed already and nothing requires a merge-group
-  # analysis (#5035). The weekly schedule analyses the default branch. It is a separate job: it is
-  # slow, and the gate must not wait for it. It detects changed paths itself for the same reason.
+  # Not in the merge queue: nothing requires a merge-group analysis (#5035). Not on a PR into any
+  # base but main either (feat/tauri-v2 and PRs stacked on it, #3517): no ruleset requires CodeQL,
+  # the epic ignores its result, and the weekly schedule and a dispatch analyse feat/tauri-v2, the
+  # default branch. It is a separate job: it is slow, and the gate must not wait for it. It detects
+  # changed paths itself for the same reason.
   codeql:
     name: CodeQL
-    if: ${{ github.event_name != 'merge_group' }}
+    if: ${{ github.event_name != 'merge_group' && !(github.event_name == 'pull_request' && github.base_ref != 'main') }}
     runs-on: ubuntu-latest
     timeout-minutes: 35
     permissions:

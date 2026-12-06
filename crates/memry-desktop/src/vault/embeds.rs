@@ -182,30 +182,46 @@ fn on_disk(
 
 /// `lookupByFilenames`: the image of each lowercased file name, from the rows of every image in
 /// the vault. Several folders can hold one name; the shortest path wins, as in Obsidian, and
-/// only when it is on disk.
+/// only when it is on disk. With `moved`, each row is named and ranked by its path before the
+/// move: a renamed image answered its old name then, and its new name named nothing.
 fn by_file_name(
     vault: &UnderRoot,
     root: &Path,
     files: &NoteFiles,
     names: &BTreeSet<String>,
+    moved: Option<Relocated<'_>>,
 ) -> BTreeMap<String, PathBuf> {
-    let groups = match files.by_filename_lower(FileType::Image.as_str(), names) {
+    // The row of an image renamed since is listed under its new name.
+    let renamed = moved
+        .filter(|moved| names.contains(&basename(moved.from, WINDOWS).to_lowercase()))
+        .map(|moved| basename(moved.to, WINDOWS).to_lowercase());
+    let asked: BTreeSet<String> = names.iter().cloned().chain(renamed).collect();
+    let groups = match files.by_filename_lower(FileType::Image.as_str(), &asked) {
         Ok(groups) => groups,
         Err(error) => {
             tracing::warn!(scope = "vault_embeds", "the image lookup failed: {error}");
             return BTreeMap::new();
         }
     };
-    groups
+    // Each name's rows as (path before the move, path now).
+    let mut named: BTreeMap<String, Vec<(String, String)>> = BTreeMap::new();
+    for path in groups.into_values().flatten() {
+        let was = moved.map_or_else(|| path.clone(), |moved| moved.before(&path));
+        let name = basename(&was, WINDOWS).to_lowercase();
+        if names.contains(&name) {
+            named.entry(name).or_default().push((was, path));
+        }
+    }
+    named
         .into_iter()
         .filter_map(|(name, mut paths)| {
             paths.sort_by(
-                |a, b| match a.split('/').count().cmp(&b.split('/').count()) {
+                |(a, _), (b, _)| match a.split('/').count().cmp(&b.split('/').count()) {
                     Ordering::Equal => locale_compare(a, b),
                     other => other,
                 },
             );
-            let abs = resolve(root, paths.first()?);
+            let abs = resolve(root, &paths.first()?.1);
             (is_inside(root, &abs) && is_vault_file(vault, root, &abs)).then_some((name, abs))
         })
         .collect()
@@ -314,7 +330,7 @@ fn resolve_embeds_as(
         return resolved;
     }
     let names = pending.iter().map(|(_, name)| name.clone()).collect();
-    let found = by_file_name(&vault, root, files, &names);
+    let found = by_file_name(&vault, root, files, &names, moved);
     for (reference, name) in pending {
         if let Some(target) = found
             .get(&name)

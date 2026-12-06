@@ -1300,7 +1300,12 @@
       "resizeHtml": "Zmeniť veľkosť vloženého HTML",
       "alignLeft": "Zarovnať doľava",
       "alignCenter": "Zarovnať na stred",
-      "alignRight": "Zarovnať doprava"
+      "alignRight": "Zarovnať doprava",
+      "uploadProgress": "Nahráva sa {percent} %",
+      "downloadProgress": "Sťahuje sa {percent} %",
+      "uploadDone": "Nahrané",
+      "downloadDone": "Stiahnuté",
+      "transferFailed": "Zlyhalo"
     },
     "componentsNoteContentAreaTaskBlockTaskBlockRenderer": {
       "openInTaskPanel": "Otvoriť v paneli úloh",

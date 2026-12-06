@@ -132,6 +132,7 @@
     "noteTooLarge": "Una nota è troppo grande per essere sincronizzata. Per risolvere, dividila in note più piccole.",
     "noteTooLargeNamed": "“{title}” è troppo grande per essere sincronizzata. Per risolvere, dividila in note più piccole.",
     "attachmentUploadFailed": "Impossibile sincronizzare l'allegato “{filename}”. Resta su questo dispositivo.",
+    "attachmentDownloadFailed": "Impossibile scaricare l'allegato \"{filename}\" su questo dispositivo.",
     "paymentRequired": "È necessario un piano Sync a pagamento per usare la sincronizzazione crittografata sui nostri server.",
     "vaultLimitExceeded": "Il tuo piano sincronizza meno vault di quelli presenti in questo account, quindi questo vault resta su questo dispositivo. Rimuovi un vault dal tuo account in Impostazioni → Account o passa a un piano superiore.",
     "certificatePinFailed": "Connessione protetta non riuscita. Controlla la tua connessione di rete.",

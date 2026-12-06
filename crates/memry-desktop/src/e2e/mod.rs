@@ -11,6 +11,7 @@ pub mod crdt_body;
 pub mod debug;
 pub mod dialog_queue;
 mod gate;
+pub mod sync_pull;
 #[cfg(feature = "e2e")]
 pub mod vault;
 

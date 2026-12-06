@@ -16,6 +16,12 @@
 //!   take would still find the body owed. The same settle schedules again every note whose
 //!   write-back kept its file for a body not pulled yet and no longer owed
 //!   ([`VaultTier::schedule_body_waits`]): a body can settle with no `bodies_applied` of its own.
+//! - **Deletes.** A pulled note or day delete moves its file to the trash and removes its row
+//!   as the page commits ([`VaultTier::trash_pulled_deletes`], Electron's `deleteSyncedVaultFile`
+//!   of `note-handler.ts:975`), by the open reconcile's rules: a file edited since its row read
+//!   it stays. Then each folder a pulled `folder_config` delete names, and each folder a trashed
+//!   file left, goes to the shell's prune ([`FolderPrune`], `scheduleDeletedFolderPrune` of
+//!   `note-handler.ts:979`), which removes it once it holds nothing worth keeping.
 //! - **Locks.** A pulled `vault_lock` record brings the disk in line with the locks
 //!   ([`Locks::reconcile`], Electron's `onRemoteVaultLockApplied`), under the rows' lane, as a
 //!   lock change of this device is ([`crate::locks::set`]): the write-back holds the lane from
@@ -27,6 +33,7 @@
 //! Every call runs on the driver's blocking pool after its page committed, under the pass gate;
 //! nothing here awaits a pass.
 
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -38,23 +45,79 @@ use memry_core::api::note_files::NoteFiles;
 
 use crate::locks::Locks;
 use crate::vault::consumer::VaultTier;
+use crate::vault::trash::move_to_trash;
 
 const SCOPE: &str = "sync_disk";
 
 /// The record types whose files the write-back writes.
 const FILE_TYPES: [&str; 2] = ["note", "journal"];
 const LOCK_TYPE: &str = "vault_lock";
+const FOLDER_TYPE: &str = "folder_config";
+
+/// A folder a pulled delete may have left with nothing worth keeping, for the shell to prune
+/// once the page committed (`folder_sync` of the Tauri shell).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FolderPrune {
+    /// A pulled `folder_config` delete of the folder at this path.
+    Deleted(String),
+    /// A pulled note delete moved its file out of this folder.
+    Left(String),
+}
+
+/// Told each [`FolderPrune`] of a committed page; it must not wait for the prune, which waits
+/// for the folder to be left alone.
+pub type FolderPruneHook = Arc<dyn Fn(FolderPrune) + Send + Sync>;
 
 /// The disk side of one synced vault.
 pub struct DiskObserver {
     tier: Arc<VaultTier>,
     root: PathBuf,
     vault: Arc<Vault>,
+    on_folders: Option<FolderPruneHook>,
 }
 
 impl DiskObserver {
     pub fn new(tier: Arc<VaultTier>, root: PathBuf, vault: Arc<Vault>) -> Self {
-        Self { tier, root, vault }
+        Self {
+            tier,
+            root,
+            vault,
+            on_folders: None,
+        }
+    }
+
+    /// Tells `hook` the folders each page's deletes may have emptied.
+    pub fn with_folders(mut self, hook: FolderPruneHook) -> Self {
+        self.on_folders = Some(hook);
+        self
+    }
+
+    /// The pulled deletes of `applied` on disk: the files of deleted notes and days to the trash,
+    /// then each folder they or a deleted `folder_config` may have emptied to the prune hook.
+    fn apply_deletes(&self, applied: &[&AppliedRecord]) {
+        let deleted = |types: &[&str]| -> BTreeSet<String> {
+            (applied.iter())
+                .filter(|record| record.outcome == AppliedOutcome::Deleted)
+                .filter(|record| types.contains(&record.item_type.as_str()))
+                .map(|record| record.item_id.clone())
+                .collect()
+        };
+        let notes = deleted(&FILE_TYPES);
+        let left = if notes.is_empty() {
+            BTreeSet::new()
+        } else {
+            (self.tier).trash_pulled_deletes(&self.vault, &notes, &move_to_trash)
+        };
+        let Some(hook) = &self.on_folders else {
+            return;
+        };
+        let folders = deleted(&[FOLDER_TYPE]);
+        for path in &folders {
+            hook(FolderPrune::Deleted(path.clone()));
+        }
+        for path in left.difference(&folders) {
+            hook(FolderPrune::Left(path.clone()));
+        }
     }
 }
 
@@ -80,9 +143,11 @@ impl ApplyObserver for DiskObserver {
     }
 
     fn records_applied(&self, batch: &[AppliedRecord]) {
-        let applied = batch
+        let applied: Vec<&AppliedRecord> = batch
             .iter()
-            .filter(|record| record.outcome != AppliedOutcome::Skipped);
+            .filter(|record| record.outcome != AppliedOutcome::Skipped)
+            .collect();
+        self.apply_deletes(&applied);
         let mut locks = false;
         for record in applied {
             if FILE_TYPES.contains(&record.item_type.as_str()) {
@@ -95,7 +160,10 @@ impl ApplyObserver for DiskObserver {
                          pull of the note: {error}"
                     );
                 }
-                self.tier.schedule(id);
+                // A deleted note has no file to write: its delete above took the file.
+                if record.outcome != AppliedOutcome::Deleted {
+                    self.tier.schedule(id);
+                }
             }
             locks |= record.item_type == LOCK_TYPE;
         }

@@ -164,9 +164,11 @@ jobs:
           POST_MERGE: ${{ github.event_name == 'workflow_dispatch' && inputs.warm && 'covered' || steps.tier.outputs.post_merge }}
           EVENT: ${{ github.event_name }}
           BASE: ${{ github.base_ref }}
+          REF: ${{ github.ref }}
+          BUDGET: ${{ steps.tier.outputs.rust_budget }}
           WARM: ${{ (github.event_name == 'schedule' && github.event.schedule == '27 3 * * *') || (github.event_name == 'workflow_dispatch' && inputs.warm) }}
         run: |
-          all=$(jq -cn --arg full "$FULL" --arg macos "$MACOS" --arg intel "$INTEL" --arg post_merge "$POST_MERGE" --arg win "$WINDOWS_LEGS" --arg mac "$MACOS_LEGS" --arg models "$MODELS" --arg event "$EVENT" --arg base "$BASE" --arg warm "$WARM" \
+          all=$(jq -cn --arg full "$FULL" --arg macos "$MACOS" --arg intel "$INTEL" --arg post_merge "$POST_MERGE" --arg win "$WINDOWS_LEGS" --arg mac "$MACOS_LEGS" --arg models "$MODELS" --arg event "$EVENT" --arg base "$BASE" --arg ref "$REF" --arg budget "$BUDGET" --arg warm "$WARM" \
             -f .github/actions/ci-tier/rust-legs.jq)
           legs=$(jq -c 'map(select(.partition | not))' <<<"$all")
           partitions=$(jq -c 'map(select(.partition))' <<<"$all")
@@ -233,7 +235,7 @@ jobs:
         # Built by the plan job (see "Build the OS matrix"). The fallback is the fast tier, for a plan
         # job that failed. macOS is the scarcest runner pool: no Mac in the merge queue, Apple
         # Silicon on a PR whose diff can break macOS, from `full-ci` up and on a push to feat/tauri-v2,
-        # Intel only on main and dispatch.
+        # Intel only on main and on a dispatch of another branch (Nightly proptest runs it on feat/tauri-v2).
         include: ${{ fromJSON(needs.plan.outputs.legs || '[{"os":"ubuntu-22.04","part":"lint","lint":true},{"os":"ubuntu-22.04","part":"seams","seams":true}]') }}
     defaults:
       run:
@@ -684,6 +686,19 @@ jobs:
           MEMRY_PERF_ENFORCE: '1'
           MEMRY_PERF_FACTOR: '3'
         run: cargo test -p memry-core --release --features markdown --lib sync::apply::bench -- --ignored --nocapture
+
+      # Step 19 (#3536, B102): a recovery phrase to its master key (Argon2id, 64 MiB, three
+      # passes) within 2 s median, times the same factor. Same features as the step above, so the
+      # release dependencies are shared.
+      - name: Argon2id restore budget (memry-core, release)
+        if: matrix.perf
+        timeout-minutes: 15
+        env:
+          CARGO_PROFILE_RELEASE_LTO: 'false'
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+          MEMRY_PERF_ENFORCE: '1'
+          MEMRY_PERF_FACTOR: '3'
+        run: cargo test -p memry-core --release --features markdown --test argon_perf -- --ignored --nocapture
 
       # Step 29b (#3546): the calendar range read of one month (550 items) stays within 50 ms p95
       # through the command, times the same factor as the budgets above.

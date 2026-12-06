@@ -209,17 +209,18 @@ function isSubset(actual: unknown, expected: unknown): boolean {
 export class ValueExpect {
   constructor(
     private readonly actual: unknown,
-    private readonly negate: boolean
+    private readonly negate: boolean,
+    private readonly message?: string
   ) {}
 
   get not(): ValueExpect {
-    return new ValueExpect(this.actual, !this.negate)
+    return new ValueExpect(this.actual, !this.negate, this.message)
   }
 
   private assert(label: string, ok: boolean, expected?: unknown): void {
     if (ok === this.negate) {
       throw new HarnessError(
-        `expect(${JSON.stringify(this.actual)})${this.negate ? '.not' : ''}.${label}${
+        `${this.message ? `${this.message}: ` : ''}expect(${JSON.stringify(this.actual)})${this.negate ? '.not' : ''}.${label}${
           expected === undefined ? '' : `(${JSON.stringify(expected)})`
         } failed`
       )
@@ -345,17 +346,18 @@ export class PollExpect {
 
 export interface Expect {
   (actual: Locator): LocatorExpect
-  (actual: unknown): ValueExpect
+  /** `message` prefixes the failure, as Playwright's `expect(value, message)`. */
+  (actual: unknown, message?: string): ValueExpect
   poll(read: () => unknown, options?: PollOptions): PollExpect
 }
 
 /** Mutable so a spec can lower the `expect` budget, as Playwright's `expect.configure`. */
 const budget = { timeout: EXPECT_TIMEOUT_MS }
 
-export const expect = ((actual: unknown) =>
+export const expect = ((actual: unknown, message?: string) =>
   actual instanceof Locator
     ? new LocatorExpect(actual, false, budget.timeout)
-    : new ValueExpect(actual, false)) as Expect
+    : new ValueExpect(actual, false, message)) as Expect
 
 expect.poll = (read, options = {}) =>
   new PollExpect(

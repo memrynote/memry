@@ -132,6 +132,7 @@
     "noteTooLarge": "Et notat er for stort til å synkroniseres. Del det opp i mindre notater for å løse dette.",
     "noteTooLargeNamed": "«{title}» er for stort til å synkroniseres. Del det opp i mindre notater for å løse dette.",
     "attachmentUploadFailed": "Kunne ikke synkronisere vedlegget «{filename}». Det blir værende på denne enheten.",
+    "attachmentDownloadFailed": "Kunne ikke laste ned vedlegget \"{filename}\" til denne enheten.",
     "paymentRequired": "Et betalt Sync-abonnement kreves for å bruke vertsbasert kryptert synkronisering.",
     "vaultLimitExceeded": "Abonnementet ditt synkroniserer færre hvelv enn denne kontoen har, så dette hvelvet blir liggende på denne enheten. Fjern et hvelv fra kontoen din i Innstillinger → Konto, eller oppgrader abonnementet.",
     "certificatePinFailed": "Sikker tilkobling mislyktes. Sjekk nettverkstilkoblingen.",

@@ -1300,7 +1300,12 @@
       "resizeHtml": "Muuta HTML-upotuksen kokoa",
       "alignLeft": "Tasaa vasemmalle",
       "alignCenter": "Keskitä",
-      "alignRight": "Tasaa oikealle"
+      "alignRight": "Tasaa oikealle",
+      "uploadProgress": "Lähetetään {percent} %",
+      "downloadProgress": "Ladataan {percent} %",
+      "uploadDone": "Lähetetty",
+      "downloadDone": "Ladattu",
+      "transferFailed": "Epäonnistui"
     },
     "componentsNoteContentAreaTaskBlockTaskBlockRenderer": {
       "openInTaskPanel": "Avaa tehtäväpaneelissa",

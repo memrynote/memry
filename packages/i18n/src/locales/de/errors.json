@@ -132,6 +132,7 @@
     "noteTooLarge": "Eine Notiz ist zu groß für die Synchronisierung. Teile sie in kleinere Notizen auf, um das zu beheben.",
     "noteTooLargeNamed": "„{title}“ ist zu groß für die Synchronisierung. Teile die Notiz in kleinere Notizen auf, um das zu beheben.",
     "attachmentUploadFailed": "Anhang „{filename}“ konnte nicht synchronisiert werden. Er bleibt auf diesem Gerät.",
+    "attachmentDownloadFailed": "Der Anhang \"{filename}\" konnte nicht auf dieses Gerät heruntergeladen werden.",
     "paymentRequired": "Für die gehostete verschlüsselte Synchronisierung ist ein kostenpflichtiger Sync-Tarif erforderlich.",
     "vaultLimitExceeded": "Dein Tarif synchronisiert weniger Tresore, als dieses Konto hat, daher bleibt dieser Tresor auf diesem Gerät. Entferne unter Einstellungen → Konto einen Tresor aus deinem Konto oder wechsle zu einem höheren Tarif.",
     "certificatePinFailed": "Die sichere Verbindung ist fehlgeschlagen. Prüfe deine Netzwerkverbindung.",

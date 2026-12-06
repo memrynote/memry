@@ -249,6 +249,8 @@ mod domain_journal_day_identity;
 mod domain_local_only;
 #[path = "domain_note_app_move.rs"]
 mod domain_note_app_move;
+#[path = "domain_note_binary_files.rs"]
+mod domain_note_binary_files;
 #[path = "domain_note_files.rs"]
 mod domain_note_files;
 #[path = "domain_note_folder_delete.rs"]
@@ -583,6 +585,8 @@ mod folder_view;
 mod property_reads_load;
 #[path = "push_body_state.rs"]
 mod push_body_state;
+#[path = "push_crdt_flush.rs"]
+mod push_crdt_flush;
 #[path = "push_crdt_pacing.rs"]
 mod push_crdt_pacing;
 #[path = "push_crdt_update_cap.rs"]

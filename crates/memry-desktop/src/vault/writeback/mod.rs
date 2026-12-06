@@ -106,8 +106,9 @@
 //!   reads its file again (a refresh, which keeps the stamp) and runs its pass again, which
 //!   keeps the file again.
 //! - **A deleted note's file goes to the OS trash, never away for good, and only while it is
-//!   the file the note held** ([`Pass::trash_deleted`]). Before its passes, the open
-//!   reconcile moves to the trash the file of every tombstoned note and journal day
+//!   the file the note held** ([`Pass::trash_deleted`]). A pulled delete moves the note's
+//!   file there as its page commits (`sync::disk`, #7147), by the rules below. Before its
+//!   passes, the open reconcile moves to the trash the file of every tombstoned note and journal day
 //!   ([`memry_core::domain::note_files::rows_of_deleted_notes`]): a deletion made on another
 //!   device, or one whose file removal a crash cut short. The file goes only when its bytes
 //!   are still the ones its row read; a file edited since, or one the document never took,
@@ -150,6 +151,7 @@ mod debug;
 mod deleted;
 mod file_note;
 pub(crate) mod journal;
+mod output;
 mod owed;
 mod pass;
 mod place;
@@ -162,7 +164,7 @@ mod unfiled;
 #[cfg(feature = "e2e")]
 pub use debug::WriteBackDebug;
 pub use deleted::Leftover;
-pub(crate) use pass::output_over;
+pub(crate) use output::{Over, output_over};
 pub use pass::{Keep, Outcome, Pass};
 pub(crate) use reconcile::reconcile;
 pub use schedule::{

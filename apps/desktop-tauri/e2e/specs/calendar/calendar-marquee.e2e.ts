@@ -49,9 +49,18 @@ async function scrollCalendarToTop(page: Page): Promise<void> {
     .toBe(0)
 }
 
+/**
+ * Opens the calendar and waits for its toolbar to take its final width. The "Connect Google" pill
+ * (`google-calendar-connect-prompt.tsx`) renders once the Google status read returns, and its
+ * width pushes the view switcher left: a click aimed at "Day" before that landed on "Year" on
+ * Windows. No Google account is linked here, so the pill always shows.
+ */
 async function openCalendar(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Calendar' }).click()
   await expect(page.getByTestId('calendar-page')).toBeVisible()
+  await expect(
+    page.getByTestId('calendar-page').getByRole('button', { name: 'Connect Google', exact: true })
+  ).toBeVisible()
 }
 
 async function switchView(page: Page, name: 'Day' | 'Week'): Promise<void> {

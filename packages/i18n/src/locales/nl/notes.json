@@ -1300,7 +1300,12 @@
       "resizeHtml": "Formaat van HTML-insluiting wijzigen",
       "alignLeft": "Links uitlijnen",
       "alignCenter": "Centreren",
-      "alignRight": "Rechts uitlijnen"
+      "alignRight": "Rechts uitlijnen",
+      "uploadProgress": "{percent}% geüpload",
+      "downloadProgress": "{percent}% gedownload",
+      "uploadDone": "Geüpload",
+      "downloadDone": "Gedownload",
+      "transferFailed": "Mislukt"
     },
     "componentsNoteContentAreaTaskBlockTaskBlockRenderer": {
       "openInTaskPanel": "Openen in taakpaneel",

@@ -132,6 +132,7 @@
     "noteTooLarge": "Một ghi chú quá lớn để đồng bộ. Tách ghi chú đó thành các ghi chú nhỏ hơn sẽ khắc phục được lỗi này.",
     "noteTooLargeNamed": "“{title}” quá lớn để đồng bộ. Tách ghi chú này thành các ghi chú nhỏ hơn sẽ khắc phục được lỗi này.",
     "attachmentUploadFailed": "Không thể đồng bộ tệp đính kèm “{filename}”. Tệp vẫn nằm trên thiết bị này.",
+    "attachmentDownloadFailed": "Không thể tải tệp đính kèm \"{filename}\" xuống thiết bị này.",
     "paymentRequired": "Cần gói đồng bộ trả phí để dùng đồng bộ mã hóa qua máy chủ.",
     "vaultLimitExceeded": "Gói của bạn đồng bộ được ít kho hơn số kho trong tài khoản này, nên kho này chỉ nằm trên thiết bị này. Gỡ một kho khỏi tài khoản trong Cài đặt → Tài khoản, hoặc nâng cấp gói.",
     "certificatePinFailed": "Không thể thiết lập kết nối bảo mật. Kiểm tra kết nối mạng của bạn.",

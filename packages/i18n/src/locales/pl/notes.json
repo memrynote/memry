@@ -1300,7 +1300,12 @@
       "resizeHtml": "Zmień rozmiar osadzonego pliku HTML",
       "alignLeft": "Wyrównaj do lewej",
       "alignCenter": "Wyrównaj do środka",
-      "alignRight": "Wyrównaj do prawej"
+      "alignRight": "Wyrównaj do prawej",
+      "uploadProgress": "Przesyłanie {percent}%",
+      "downloadProgress": "Pobieranie {percent}%",
+      "uploadDone": "Przesłano",
+      "downloadDone": "Pobrano",
+      "transferFailed": "Niepowodzenie"
     },
     "componentsNoteContentAreaTaskBlockTaskBlockRenderer": {
       "openInTaskPanel": "Otwórz w panelu zadań",

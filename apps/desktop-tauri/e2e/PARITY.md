@@ -37,19 +37,19 @@ A `dropped` row names one of these reasons first:
 | `attachment-self-heal` | `specs/notes/attachment-self-heal.e2e.ts` | |
 | `attachment-upload-redrive` | pending | API-body-write case skipped in the port (attachment-upload-redrive.e2e.ts:77): an API body write does not upload its embeds (OWNER-EMBEDDED-FILES-UPLOAD-ON-WRITE) |
 | `auth-state-machine` | `specs/settings/auth-state-machine.e2e.ts` | |
-| `body-crdt-coverage-variants` | pending | sync spec (L93 sync area) |
+| `body-crdt-coverage-variants` | `specs/two-device/body-crdt-coverage-variants.e2e.ts` | |
 | `body-crdt-create-propagation` | `specs/two-device/body-crdt-create-propagation.e2e.ts` | |
-| `body-crdt-debt-restart` | pending | sync spec (L93 sync area) |
+| `body-crdt-debt-restart` | `specs/two-device/body-crdt-debt-restart.e2e.ts` | |
 | `body-crdt-different-note-edit` | `specs/two-device/body-crdt-different-note-edit.e2e.ts` | |
-| `body-crdt-feed-delivery` | pending | sync spec (L93 sync area) |
+| `body-crdt-feed-delivery` | `specs/two-device/body-crdt-feed-delivery.e2e.ts` | |
 | `body-crdt-outbox-restart` | `specs/two-device/body-crdt-outbox-restart.e2e.ts` | |
-| `body-crdt-same-note-merge` | pending | sync spec (L93 sync area) |
+| `body-crdt-same-note-merge` | `specs/two-device/body-crdt-same-note-merge.e2e.ts` | |
 | `body-crdt-single-writer-edit` | `specs/two-device/body-crdt-single-writer-edit.e2e.ts` | |
 | `calendar` | `specs/calendar/calendar.e2e.ts` | |
 | `calendar-comprehensive` | pending | needs e2e hook: e2e_seed_calendar_projection |
 | `calendar-google-two-way-sync` | pending | needs e2e hook: e2e_seed_google_calendar_tokens, e2e_connect_google_calendar, e2e_sync_google_calendar_source, e2e_list_calendar_external_events, e2e_create/delete_google_calendar_event |
 | `calendar-google-writeback` | pending | needs e2e hook: e2e_create_memry_event_for_writeback, e2e_push_memry_event_to_google, e2e_fetch_google_event |
-| `calendar-inbox-snooze-click` | pending | needs e2e hook: e2e_seed_calendar_projection |
+| `calendar-inbox-snooze-click` | `specs/calendar/calendar-inbox-snooze-click.e2e.ts` | |
 | `calendar-marquee` | `specs/calendar/calendar-marquee.e2e.ts` | |
 | `calendar-overlap` | pending | needs e2e hook: e2e_seed_calendar_projection |
 | `calendar-promote-external` | pending | needs e2e hook: e2e_seed_calendar_projection |
@@ -158,7 +158,7 @@ A `dropped` row names one of these reasons first:
 | `sync-inline-changes` | `specs/two-device/sync-inline-changes.e2e.ts` | |
 | `sync-pack-bootstrap` | `specs/two-device/sync-pack-bootstrap.e2e.ts` | |
 | `sync-seeding-push` | `specs/two-device/sync-seeding-push.e2e.ts` | |
-| `sync-socket-items` | pending | #6125 open, blocked: no socket items on Tauri |
+| `sync-socket-items` | `specs/two-device/sync-socket-items.e2e.ts` | |
 | `sync-wake-coalesce` | `specs/two-device/sync-wake-coalesce.e2e.ts` | |
 | `tab-reuse-on-page-click` | `specs/shell/tab-reuse-on-page-click.e2e.ts` | |
 | `table-border-handles` | `specs/editor/table-border-handles.e2e.ts` | |

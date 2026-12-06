@@ -935,6 +935,11 @@ export const commands = {
 	 *  copied something else.
 	 */
 	clipboardWriteSensitive: (text: string) => __TAURI_INVOKE<null>("clipboard_write_sensitive", { text }),
+	/**
+	 *  The settings section a `memry://` link opened before the main page listened (a cold start
+	 *  delivers it at first paint); `None` once taken. The page calls it when its listener goes live.
+	 */
+	deepLinkTakePendingSection: () => __TAURI_INVOKE<string | null>("deep_link_take_pending_section"),
 	/**  The clipboard text, `""` when it holds none. Quick capture (Step 27) prefills from it. */
 	shellClipboardReadText: () => __TAURI_INVOKE<string>("shell_clipboard_read_text"),
 	/**  The renderer painted its first frame: reveals the main window once. */
@@ -2115,6 +2120,9 @@ export type ApproveToolDecision = { kind: "allow" } | { kind: "allow_always"; sc
 
 /**  The kinds of a note whose file is not markdown. */
 export type AttachedFileType = "pdf" | "image" | "audio" | "video";
+
+/**  Which way an attachment that did not move was going. */
+export type AttachmentDirection = "upload" | "download";
 
 /**  One file of a note's attachments folder: `AttachmentInfo` of `vault/attachments.ts`. */
 export type AttachmentInfo = {
@@ -7175,6 +7183,11 @@ export type SyncAttachmentUploadFailedEvent = {
 	noteId: string,
 	diskPath: string,
 	error: string,
+	/**
+	 *  `download` for a file that did not land here, so the renderer does not say the upload
+	 *  sentence; Electron sends no direction.
+	 */
+	direction: AttachmentDirection,
 	errorCategory?: SyncErrorCategory,
 	reason?: string,
 };
@@ -7215,6 +7228,7 @@ export type SyncDirection = "push" | "pull";
 /**  `sync:download-progress`: a download a user waits on moved on, as [`SyncUploadProgressEvent`]. */
 export type SyncDownloadProgressEvent = {
 	attachmentId: string,
+	diskPath?: string,
 	progress: number,
 	status: AttachmentTransferStatus,
 };
@@ -7340,10 +7354,13 @@ export type SyncStatusValue = "idle" | "syncing" | "offline" | "error" | "local_
 
 /**
  *  `sync:upload-progress`: an attachment upload moved on, once per phase and whole percent of
- *  its chunks. `sessionId` is empty, as Electron's broadcaster sends it.
+ *  its chunks. `sessionId` is empty, as Electron's broadcaster sends it. `diskPath` (additive,
+ *  optional; Electron sends none) is the vault-relative file the transfer moves, which a file
+ *  block matches its own file against.
  */
 export type SyncUploadProgressEvent = {
 	attachmentId: string,
+	diskPath?: string,
 	sessionId: string,
 	progress: number,
 	status: AttachmentTransferStatus,

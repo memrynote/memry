@@ -5,11 +5,15 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use memry_core::api::errors::{ApiError, SyncError};
+use memry_core::protocol::http::parse_error_body;
 use memry_core::seams::reachability::Reachable;
 use memry_core::sync::pause;
+use memry_core::sync::push::CrdtFlushPacing;
+use memry_core::sync::state::PassTrigger;
 use tokio::time::sleep;
 
 use super::super::gate::{Entitlement, VaultBinding};
+use super::super::note_body_flush::NoteBodyFlush;
 use super::super::result::SyncNowBlockedReason;
 use super::super::status::SyncStatusValue;
 use super::rig::{PASS, Rig, lock, settle};
@@ -57,6 +61,82 @@ async fn a_repeated_paid_verdict_reaches_a_driver_a_402_demoted() {
         passes,
         "the gate did not change, so no start pass"
     );
+}
+
+/// The body flushes among the passes the fake ran.
+fn body_flushes(rig: &Rig) -> usize {
+    lock(&rig.backend.driver.passes)
+        .iter()
+        .filter(|trigger| **trigger == PassTrigger::BodyFlush)
+        .count()
+}
+
+/// The note-body outbox's triggers (`note-body-outbox.ts:159,207,233`): an edit flushes at once,
+/// and edits of a note flushed under a second ago are one flush when that second ends.
+#[tokio::test(start_paused = true)]
+async fn a_body_edit_flushes_at_once_and_a_burst_after_a_flush_flushes_once_when_its_second_ends() {
+    let rig = Rig::new();
+    let flush = NoteBodyFlush::new(tokio::runtime::Handle::current());
+    let supervisor = rig.start().await.with_body_flush(Arc::clone(&flush));
+    assert_eq!(rig.passes(), 1, "the start pass");
+    sleep(Duration::from_secs(1)).await;
+
+    supervisor.body_edited("n1");
+    sleep(Duration::from_millis(1)).await;
+    assert_eq!(body_flushes(&rig), 1, "the leading edge");
+
+    // The flush's wave started the note.
+    flush.started("n1");
+    for _ in 0..5 {
+        supervisor.body_edited("n1");
+        sleep(Duration::from_millis(100)).await;
+    }
+    assert_eq!(body_flushes(&rig), 1, "held for the note's second");
+
+    sleep(Duration::from_millis(501)).await;
+    assert_eq!(body_flushes(&rig), 2, "one trailing flush");
+    sleep(Duration::from_secs(5)).await;
+    assert_eq!(body_flushes(&rig), 2, "nothing is pushed twice");
+    assert_eq!(rig.passes(), 3, "and no pass pulled for them");
+}
+
+/// REVIEW-7106 M1: a body flush pulls nothing (Electron posts bodies alone,
+/// `note-body-outbox.ts:255-266`), so a minute of typing spends none of the per-user 60 a minute
+/// `GET /sync/changes` budget (`apps/sync-server/src/routes/sync.ts:330-335`).
+#[tokio::test(start_paused = true)]
+async fn a_minute_of_typing_flushes_bodies_and_pulls_nothing() {
+    let rig = Rig::new();
+    let flush = NoteBodyFlush::new(tokio::runtime::Handle::current());
+    let supervisor = rig.start().await.with_body_flush(Arc::clone(&flush));
+    assert_eq!(rig.passes(), 1, "the start pass");
+
+    // Under the 60 s tick, which pulls on its own schedule.
+    for _ in 0..550 {
+        supervisor.body_edited("n1");
+        sleep(Duration::from_millis(100)).await;
+    }
+
+    assert!(body_flushes(&rig) >= 50, "flushed: {}", body_flushes(&rig));
+    assert_eq!(
+        rig.passes() - body_flushes(&rig),
+        1,
+        "no pass but the start one pulled"
+    );
+}
+
+/// A body flush that owes a snapshot asks for a pass, which pulls first (chapter 07 §7.13.2).
+#[tokio::test(start_paused = true)]
+async fn a_body_flush_that_owes_a_snapshot_gets_a_pass_that_pulls() {
+    let rig = Rig::new();
+    let flush = NoteBodyFlush::new(tokio::runtime::Handle::current());
+    let _supervisor = rig.start().await.with_body_flush(Arc::clone(&flush));
+    sleep(Duration::from_secs(1)).await;
+
+    flush.owes_pull("n1");
+    settle().await;
+
+    assert_eq!(rig.passes(), 2);
+    assert_eq!(body_flushes(&rig), 0);
 }
 
 /// Leading edge with a trailing guard (`push-coordinator.ts:585-609`, #2289): a push after a
@@ -347,6 +427,91 @@ async fn a_refused_pass_is_a_failure() {
     );
 }
 
+/// A non-2xx with no JSON body, as `HttpApiClient` builds it from `parse_error_body`.
+fn bodyless(status: u16) -> SyncError {
+    let body = parse_error_body(status, b"");
+    SyncError::Api {
+        source: ApiError::Status {
+            status,
+            code: body.code,
+            message: body.message,
+        },
+    }
+}
+
+/// A bodyless 500 on a pass reads as Electron's `Server returned 500` (`http-client.ts:185`),
+/// not `server returned 500: HTTP 500`; the category stays `server_error`.
+#[tokio::test(start_paused = true)]
+async fn a_bodyless_server_error_on_a_pass_reads_as_electron() {
+    let rig = Rig::new();
+    lock(&rig.backend.driver.errors).push(bodyless(500));
+    let supervisor = rig.start().await;
+    assert_eq!(rig.passes(), 1);
+    let status = supervisor.status();
+    assert_eq!(status.status, SyncStatusValue::Error);
+    assert_eq!(status.error.as_deref(), Some("Server returned 500"));
+    assert_eq!(
+        status.error_category,
+        Some(super::super::error_category::SyncErrorCategory::ServerError)
+    );
+}
+
+/// The same text when the open is what the bodyless 5xx refused.
+#[tokio::test(start_paused = true)]
+async fn a_bodyless_server_error_at_open_reads_as_electron() {
+    let rig = Rig::new();
+    rig.backend.fail_open.store(true, Ordering::SeqCst);
+    *lock(&rig.backend.open_error) = Some(bodyless(503));
+    let supervisor = rig.start().await;
+    assert_eq!(rig.backend.opens(), 1);
+    let status = supervisor.status();
+    assert_eq!(status.error.as_deref(), Some("Server returned 503"));
+    assert_eq!(
+        status.error_category,
+        Some(super::super::error_category::SyncErrorCategory::ServerError)
+    );
+}
+
+/// Sync Now answers a failed pass with the status text, as Electron's `syncNowResult` passes
+/// `status.error` (`sync-run-outcome.ts:89`): `CODE: message` for an envelope
+/// (`http-client.ts:203`), `Server returned <status>` without one (`http-client.ts:185`).
+#[tokio::test(start_paused = true)]
+async fn sync_now_answers_a_failed_pass_with_electrons_text() {
+    let envelope = |status: u16, body: &[u8]| {
+        let body = parse_error_body(status, body);
+        SyncError::Api {
+            source: ApiError::Status {
+                status,
+                code: body.code,
+                message: body.message,
+            },
+        }
+    };
+    let cases = [
+        (
+            envelope(
+                500,
+                br#"{"error":{"code":"INTERNAL_ERROR","message":"boom"}}"#,
+            ),
+            "INTERNAL_ERROR: boom",
+        ),
+        (bodyless(502), "Server returned 502"),
+    ];
+    for (error, want) in cases {
+        let rig = Rig::new();
+        let supervisor = rig.start().await;
+        lock(&rig.backend.driver.errors).push(error);
+        let (result, ()) = tokio::join!(supervisor.sync_now(), settle());
+        assert_eq!(
+            result.reason,
+            Some(SyncNowBlockedReason::Failed),
+            "{result:?}"
+        );
+        assert_eq!(result.error.as_deref(), Some(want));
+        assert_eq!(supervisor.status().error.as_deref(), Some(want));
+    }
+}
+
 /// The last dropped handle ends the loop, though the reachability source keeps its observer.
 #[tokio::test(start_paused = true)]
 async fn dropping_every_handle_ends_the_loop() {
@@ -373,4 +538,39 @@ async fn stop_aborts_the_running_pass_and_closes_the_driver() {
     assert_eq!(rig.backend.closes.load(Ordering::SeqCst), 1);
     let after = supervisor.sync_now().await;
     assert_eq!(after.reason, Some(SyncNowBlockedReason::Unavailable));
+}
+
+/// Offline no pass runs, yet a status read counts the writes queued since the last one, as
+/// Electron's `getStatus` reads the queue (`sync-state-manager.ts:247`).
+#[tokio::test(start_paused = true)]
+async fn a_status_read_counts_the_writes_queued_while_offline() {
+    let rig = Rig::new();
+    let supervisor = rig.start().await;
+    rig.net.set(Reachable::Offline);
+    settle().await;
+    let passes = rig.passes();
+    rig.db
+        .call_blocking(|conn| {
+            conn.execute(
+                "INSERT INTO outbox (item_type, item_id, op, enqueued_at) \
+                 VALUES ('project', 'p1', 'update', 0), ('task', 't1', 'upsert', 0)",
+                [],
+            )
+            .map(drop)
+            .map_err(|error| memry_core::api::errors::StorageError::Failed {
+                what: error.to_string(),
+            })
+        })
+        .unwrap();
+    supervisor.request_push();
+    settle().await;
+
+    let status = supervisor.status_now().await;
+    assert_eq!(status.status, SyncStatusValue::Offline);
+    assert_eq!(status.pending_count, 2);
+    assert_eq!(
+        rig.passes(),
+        passes,
+        "reading the status runs no pass offline"
+    );
 }

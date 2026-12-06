@@ -328,8 +328,8 @@
       "ownerStep": 17,
       "ownerIssue": 3534,
       "corpus": "bench vault (pnpm seed1k, 1,000 notes) pushed to the tests/sync-harness worker",
-      "harness": null,
-      "harnessGap": "perf_sync (#3534 Acceptance) is not on feat/tauri-v2; the sync-pass specs are #3558 stage 41b",
+      "harness": "MEMRY_BENCH_VAULT=<pnpm seed1k vault> cargo test --release -p memry-desktop --test perf_sync -- --ignored --nocapture",
+      "harnessGap": "perf_sync prints the first sync of the bench vault; its Electron baseline on the same machine is not measured yet",
       "budgets": [
         {
           "kind": "ratio-to-electron",
@@ -356,8 +356,8 @@
       "ownerStep": 19,
       "ownerIssue": 3536,
       "corpus": "a recovery phrase restore",
-      "harness": null,
-      "harnessGap": "account::keys::derive_master_key_under_budget (#3536 Acceptance) and the frame-gap trace are not on feat/tauri-v2",
+      "harness": "cargo test -p memry-core --release --test argon_perf -- --ignored --nocapture",
+      "harnessGap": "the frame gap is the e2e spec, report-only unless MEMRY_PERF_ENFORCE=1: pnpm --filter @memry/desktop-tauri build:e2e, then MEMRY_E2E_WORKERS=1 pnpm --filter @memry/desktop-tauri exec wdio run e2e/wdio.conf.ts --spec e2e/specs/sync/recovery-frame-gap.e2e.ts; the restore budget times the derivation (phrase to seed to Argon2id), not the server round trips; measured on an M5 Pro, no M1 on hand",
       "budgets": [
         {
           "kind": "absolute",
@@ -375,7 +375,22 @@
         }
       ],
       "electronBaseline": null,
-      "tauriResult": null
+      "tauriResult": {
+        "machine": "Mac17,9 (Apple M5 Pro); release build with LTO off and 16 codegen units for the derivation, the debug e2e build for the frame gap",
+        "source": "crates/memry-core/tests/argon_perf.rs, on feat/tauri-v2 16c1ba218fe: median of 5 derivations (slowest 99 ms); apps/desktop-tauri/e2e/specs/sync/recovery-frame-gap.e2e.ts: the largest requestAnimationFrame gap during sync_link_via_recovery over 3 runs (18-20 ms, restore 95-133 ms through IPC; idle window 20-25 ms) (#3536 Acceptance)",
+        "values": [
+          {
+            "metric": "restore from the recovery phrase",
+            "statistic": "median",
+            "ms": 97
+          },
+          {
+            "metric": "frame gap during the restore",
+            "statistic": "max",
+            "ms": 20
+          }
+        ]
+      }
     },
     {
       "id": "attachment-chunking",
@@ -384,8 +399,8 @@
       "ownerStep": 18,
       "ownerIssue": 3535,
       "corpus": "a 100 MiB file against the sync harness",
-      "harness": null,
-      "harnessGap": "no producer times an upload or the round trip during one yet (#3558 stage 41b); crates/memry-core/tests/attachment_stream.rs proves streamed framing equals the in-memory framing, not bounded memory",
+      "harness": "MEMRY_ENV=development MEMRY_PERF_UPLOAD_FILE=<file> cargo test -p memry-tauri --release --test integration attachment_upload_perf:: -- --ignored --nocapture",
+      "harnessGap": "the Electron side is a second command: MEMRY_PERF_UPLOAD=1 MEMRY_PERF_UPLOAD_FILE=<file> pnpm --filter @memry/desktop exec vitest run --config config/vitest.config.ts --project main-integration attachments-upload-perf; no test bounds an upload's memory, crates/memry-core/tests/attachment_stream.rs proves streamed framing equals the in-memory framing",
       "budgets": [
         {
           "kind": "ratio-to-electron",
@@ -408,8 +423,19 @@
           "source": "#3535 Streaming upload"
         }
       ],
-      "electronBaseline": null,
-      "tauriResult": null
+      "electronBaseline": {
+        "machine": "Mac17,9 (Apple M5 Pro), harness Worker on miniflare, one 100 MiB random file, host load 10-15",
+        "source": "apps/desktop/src/main/sync/attachments-upload-perf.integration.test.ts, median of the medians of 5 rounds, each 5 uploads after a warm-up, run back to back with the Tauri bench (#3535 Performance)",
+        "values": [{ "metric": "upload of a 100 MiB file", "statistic": "median", "ms": 7046 }]
+      },
+      "tauriResult": {
+        "machine": "Mac17,9 (Apple M5 Pro), harness Worker on miniflare, one 100 MiB random file, host load 10-15",
+        "source": "apps/desktop-tauri/src-tauri/tests/attachment_upload_perf.rs, on feat/tauri-v2 c81ea73b78e (#7133, #7134): median of the medians of 5 rounds, each 5 uploads after a warm-up; the largest notes_list p99 over 1000 notes during 5 uploads, n 21856-33379 per round (#3535 Performance)",
+        "values": [
+          { "metric": "upload of a 100 MiB file", "statistic": "median", "ms": 6292 },
+          { "metric": "command round trip during an upload", "statistic": "p99", "ms": 2.9 }
+        ]
+      }
     },
     {
       "id": "zip-import-streaming",

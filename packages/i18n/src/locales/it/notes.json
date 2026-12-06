@@ -1300,7 +1300,12 @@
       "resizeHtml": "Ridimensiona il contenuto HTML incorporato",
       "alignLeft": "Allinea a sinistra",
       "alignCenter": "Allinea al centro",
-      "alignRight": "Allinea a destra"
+      "alignRight": "Allinea a destra",
+      "uploadProgress": "Caricamento {percent}%",
+      "downloadProgress": "Download {percent}%",
+      "uploadDone": "Caricato",
+      "downloadDone": "Scaricato",
+      "transferFailed": "Non riuscito"
     },
     "componentsNoteContentAreaTaskBlockTaskBlockRenderer": {
       "openInTaskPanel": "Apri nel pannello delle attività",

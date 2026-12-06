@@ -5,6 +5,7 @@
 use memry_core::domain::write_back::Fork;
 use yrs::{GetString as _, Text as _, XmlElementPrelim, XmlFragment as _, XmlOut, XmlTextPrelim};
 
+use super::unfiled::{pulled_note, walked};
 use super::*;
 
 /// Appends a root block group holding one paragraph of `text`: a second seed's root.
@@ -65,6 +66,32 @@ fn a_body_with_two_roots_keeps_its_file_and_refuses_a_feed() {
     );
     let fed = feed_outside_edit(&f, &id);
     assert!(matches!(fed, FeedOutcome::Refused(_)), "{fed:?}");
+}
+
+/// A pulled note with no file whose body holds two roots (two writers each made the first
+/// content of the empty body) gets its first file with the first root's text, the one the
+/// reader and the editor show, and is listed. No bytes stood there to keep. The next pass finds
+/// the file and keeps it. Red when the first file is refused as a fork: no file, no list row.
+#[test]
+fn a_pulled_note_with_two_roots_gets_its_first_file_from_the_first_root() {
+    let mut f = fixture();
+    let id = pulled_note(&f);
+    f.edit_from_sync(&id, |txn| {
+        push_root(txn, "first words");
+        push_root(txn, "the server's words");
+    });
+    walked(&f);
+    let outcome = f.run(&id);
+    let file = assert_wrote(&mut f, &outcome, "Plan.md");
+    let body = split_frontmatter_block(&file).body;
+    assert_eq!(body.trim(), "first words", "{file:?}");
+    let row = f.vault.note_files().by_id(&id).unwrap().expect("a row");
+    assert_eq!(row.path, "Plan.md");
+    let listed = f.vault.note_files().listed_by_id(&id).unwrap();
+    assert!(listed.is_some(), "the note is in the list");
+
+    let again = f.run(&id);
+    assert_kept(&mut f, &again, Keep::Forked(Fork::Roots), "Plan.md", &file);
 }
 
 /// The root the file was written from was deleted, and the root left holds no text.

@@ -1300,7 +1300,12 @@
       "resizeHtml": "ปรับขนาด HTML ที่ฝัง",
       "alignLeft": "จัดชิดซ้าย",
       "alignCenter": "จัดกึ่งกลาง",
-      "alignRight": "จัดชิดขวา"
+      "alignRight": "จัดชิดขวา",
+      "uploadProgress": "กำลังอัปโหลด {percent}%",
+      "downloadProgress": "กำลังดาวน์โหลด {percent}%",
+      "uploadDone": "อัปโหลดแล้ว",
+      "downloadDone": "ดาวน์โหลดแล้ว",
+      "transferFailed": "ล้มเหลว"
     },
     "componentsNoteContentAreaTaskBlockTaskBlockRenderer": {
       "openInTaskPanel": "เปิดในแผงงาน",

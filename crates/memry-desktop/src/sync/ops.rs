@@ -24,14 +24,14 @@ use crate::telemetry::Service;
 /// answers `error` / `device_revoked` with the queue counted (`error-recovery-handler.ts:64-71`).
 pub async fn status(session: &Session, revoked: bool) -> SyncStatus {
     if let Some(supervisor) = session.sync_supervisor() {
-        return supervisor.status();
+        return supervisor.status_now().await;
     }
     if !revoked {
         return super::status::idle();
     }
     let pending = match session.current() {
-        Some(open) => match open.vault.db_handle().read(outbox::depth).await {
-            Ok(depth) => u32::try_from(depth).unwrap_or(u32::MAX),
+        Some(open) => match super::status::pending_count(&open.vault.db_handle()).await {
+            Ok(pending) => pending,
             Err(error) => {
                 tracing::warn!(scope = "Sync", "revoked status: queue unreadable: {error}");
                 0
@@ -536,7 +536,7 @@ pub struct UpdateSyncedSettingResult {
 
 /// `UPDATE_SYNCED_SETTING` (`settings-sync.ts` `updateField`) through the settings owner: the
 /// device key minted on the first synced write, the value validated, the vault preferences
-/// mirrored; then a push is asked for. `None` is Electron's answer with no settings manager: no
+/// mirrored; its outbox row asks for the push. `None` is Electron's answer with no settings manager: no
 /// vault open, or this device's key is gone from the keychain.
 pub fn update_synced_setting(
     session: &Session,
@@ -549,8 +549,5 @@ pub fn update_synced_setting(
         Err(SettingsError::NoVault | SettingsError::DeviceIdentityMissing) => return Ok(None),
         Err(error) => return Err(error),
     };
-    if let Some(supervisor) = session.sync_supervisor() {
-        supervisor.request_push();
-    }
     Ok(Some(change))
 }

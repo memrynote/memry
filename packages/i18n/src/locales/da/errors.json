@@ -132,6 +132,7 @@
     "noteTooLarge": "En note er for stor til at blive synkroniseret. Del den op i mindre noter for at løse problemet.",
     "noteTooLargeNamed": "»{title}« er for stor til at blive synkroniseret. Del den op i mindre noter for at løse problemet.",
     "attachmentUploadFailed": "Kunne ikke synkronisere den vedhæftede fil »{filename}«. Den bliver på denne enhed.",
+    "attachmentDownloadFailed": "Vedhæftningen \"{filename}\" kunne ikke downloades til denne enhed.",
     "paymentRequired": "Et betalt Sync-abonnement kræves for at bruge hostet krypteret synkronisering.",
     "vaultLimitExceeded": "Dit abonnement synkroniserer færre bokse, end denne konto har, så denne boks bliver på denne enhed. Fjern en boks fra din konto under Indstillinger → Konto, eller opgradér dit abonnement.",
     "certificatePinFailed": "Sikker forbindelse mislykkedes. Tjek din netværksforbindelse.",

@@ -17,6 +17,7 @@ use memry_core::sync::driver::socket_items::{SocketItemsOutcome, SocketSkip};
 use memry_core::sync::driver::{ApplyObserver, DriverConfig, SyncDriver};
 use memry_core::sync::engine::{PassReport, PassSeed};
 use memry_core::sync::policy::ServerClock;
+use memry_core::sync::push::CrdtFlushPacing;
 use memry_core::sync::socket::HintSink;
 use memry_core::sync::socket_run::TerminalLatch;
 use memry_core::sync::state::PassTrigger;
@@ -29,6 +30,7 @@ use crate::vault::paths::sanitize_filename;
 use super::attachments::AttachmentSync;
 use super::first_sync_running::FirstSyncRunning;
 use super::gate::AuthFacts;
+use super::note_body_flush::NoteBodyFlush;
 use super::realtime::{CoreSocket, PinWatch, RealtimeSocket};
 
 #[async_trait::async_trait]
@@ -175,6 +177,11 @@ pub trait SyncBackend: Send + Sync {
     /// The server refused the session's refresh token for good. Answered from the session's
     /// tokens, so a refused refresh during [`SyncBackend::open`] counts too.
     fn refresh_refused(&self) -> bool;
+    /// The OS keychain is not answering now: the last call answered locked, or one is still
+    /// waiting for it (`KeyringStore::health`).
+    fn keychain_unavailable(&self) -> bool {
+        false
+    }
     /// The driver was dropped, or never kept: release sync's hold on the at-rest key.
     fn close(&self);
     /// What a first sync holds while it runs, which the note index reads (#5409).
@@ -185,6 +192,9 @@ pub trait SyncBackend: Send + Sync {
 
 /// Told the message of a vault key that failed to open.
 pub type RaiseVaultRecovery = Arc<dyn Fn(&str) + Send + Sync>;
+
+/// Whether the OS keychain is not answering now (`KeyringStore::health` is `Unavailable`).
+pub type KeychainUnavailable = Arc<dyn Fn() -> bool + Send + Sync>;
 
 /// The open vault's backend over the app's session and keychain.
 pub struct VaultSyncBackend {
@@ -201,6 +211,7 @@ pub struct VaultSyncBackend {
     /// The bytes the app writes to that folder's files, which a pulled delete reads as taken.
     own_writes: Option<Arc<dyn OwnWrites>>,
     first_sync: Option<FirstSyncRunning>,
+    body_flush: Option<Arc<NoteBodyFlush>>,
     keys: Arc<AtRestKeys>,
     /// Sync's hold on the at-rest key while a driver is open.
     guard: Arc<Mutex<Option<AtRestKeyGuard>>>,
@@ -212,6 +223,7 @@ pub struct VaultSyncBackend {
     attachments: Option<AttachmentSync>,
     /// Told the message of each open whose vault key failed (`AccountService::raise_vault_recovery_needed`).
     vault_recovery: Option<RaiseVaultRecovery>,
+    keychain_unavailable: Option<KeychainUnavailable>,
 }
 
 impl VaultSyncBackend {
@@ -237,12 +249,21 @@ impl VaultSyncBackend {
             vault_root: None,
             own_writes: None,
             first_sync: None,
+            body_flush: None,
             keys,
             guard: Arc::default(),
             closes: Arc::default(),
             attachments: None,
             vault_recovery: None,
+            keychain_unavailable: None,
         }
+    }
+
+    /// The keychain's health, which tells a 401 the locked keychain caused from an expired
+    /// session (#3536).
+    pub fn with_keychain_health(mut self, unavailable: KeychainUnavailable) -> Self {
+        self.keychain_unavailable = Some(unavailable);
+        self
     }
 
     /// Told the message of each open whose vault key failed, as `startSyncRuntime` raises vault
@@ -268,6 +289,12 @@ impl VaultSyncBackend {
     /// of a file that holds them before its row names them (#5809 review, low 2).
     pub fn with_own_writes(mut self, own: Arc<dyn OwnWrites>) -> Self {
         self.own_writes = Some(own);
+        self
+    }
+
+    /// Paces the body flush of every driver this backend opens (`sync::note_body_flush`).
+    pub fn with_body_flush(mut self, flush: Arc<NoteBodyFlush>) -> Self {
+        self.body_flush = Some(flush);
         self
     }
 
@@ -363,6 +390,10 @@ impl SyncBackend for VaultSyncBackend {
                 DriverConfig {
                     vault_root: self.vault_root.clone(),
                     own_writes: self.own_writes.clone(),
+                    crdt_flush: self
+                        .body_flush
+                        .clone()
+                        .map(|flush| flush as Arc<dyn CrdtFlushPacing>),
                     ..DriverConfig::desktop()
                 },
                 self.seeds.clone(),
@@ -405,6 +436,12 @@ impl SyncBackend for VaultSyncBackend {
         self.session.refresh_refused()
     }
 
+    fn keychain_unavailable(&self) -> bool {
+        self.keychain_unavailable
+            .as_ref()
+            .is_some_and(|unavailable| unavailable())
+    }
+
     fn first_sync_running(&self) -> Option<FirstSyncRunning> {
         self.first_sync.clone()
     }
@@ -438,7 +475,12 @@ impl Tracked {
 #[async_trait::async_trait]
 impl SyncPasses for Tracked {
     async fn run_pass(&self, trigger: PassTrigger) -> Option<PassReport> {
-        self.heard(SyncPasses::run_pass(&self.driver, trigger).await)
+        let pass = SyncPasses::run_pass(&self.driver, trigger).await;
+        // A body flush pulled nothing: it neither catches the attachments up nor holds them back.
+        if trigger == PassTrigger::BodyFlush {
+            return pass;
+        }
+        self.heard(pass)
     }
     async fn wake(&self, cursor: Option<i64>) -> Option<PassReport> {
         self.heard(SyncPasses::wake(&self.driver, cursor).await)

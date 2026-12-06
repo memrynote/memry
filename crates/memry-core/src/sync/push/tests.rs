@@ -5,18 +5,17 @@ use crate::protocol::http::DEFAULT_BASE_DELAY_MS;
 use crate::sync::outbox::RecordOp;
 
 #[test]
-fn only_the_three_internal_error_statuses_halve() {
+fn every_5xx_halves_and_nothing_below_it_does() {
     let status = |status| ApiError::Status {
         status,
         code: None,
         message: String::new(),
     };
-    for retryable in [500, 502, 503] {
-        assert!(is_retryable_5xx(&status(retryable)));
+    for server in [500, 501, 502, 503, 504, 520, 599] {
+        assert!(is_5xx(&status(server)));
     }
-    // §0.6.1: a 501 is a deployment gap, not a transient fault.
-    for other in [400, 402, 404, 429, 501, 504] {
-        assert!(!is_retryable_5xx(&status(other)));
+    for other in [400, 402, 404, 429, 499] {
+        assert!(!is_5xx(&status(other)));
     }
 }
 

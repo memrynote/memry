@@ -62,8 +62,7 @@ async function openInUi(page: Page, note: { id: string; title: string }): Promis
 }
 
 test.describe('Attachment auto-download off', () => {
-  // TODO(#3517): OWNER-BINARY-FILE-NOTES unskips this when on-demand binary note download indexes the file.
-  test.skip('opening a note downloads its embedded image and a binary note its file', async ({
+  test('opening a note downloads its embedded image and a binary note its file', async ({
     app,
     appB,
     page,

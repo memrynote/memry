@@ -8,14 +8,14 @@ use memry_core::sync::driver::ApplyObserver;
 use memry_core::sync::driver::progress::InitialSyncSink;
 use memry_core::sync::engine::PassReport;
 use memry_core::sync::outbox;
-use memry_core::sync::state::SyncState;
+use memry_core::sync::state::{PassTrigger, SyncState};
 use tokio::sync::{oneshot, watch};
 use tokio::time::Instant;
 
 use super::too_large::TooLargeNotes;
 use super::{Loop, blocking, now_ms};
 use crate::sync::backend::{SyncBackend, SyncPasses};
-use crate::sync::error_category::SyncErrorCategory;
+use crate::sync::error_category::{SyncErrorCategory, status_message};
 use crate::sync::events::{EventObserver, SyncEvent};
 use crate::sync::first_sync_running::FirstSyncRunning;
 use crate::sync::gate::GateDecision;
@@ -27,6 +27,8 @@ use crate::sync::triggers::{MAX_CLOCK_SKEW_MS, Trigger, rate_limit_backoff};
 pub(super) struct PassDone {
     pub(super) id: u64,
     trigger: Trigger,
+    /// The pass opened its driver, which read the master key.
+    opened: bool,
     /// When the pass was requested: a pull's age counts from its start.
     started: Instant,
     /// The driver the pass ran on, or why it could not be opened.
@@ -61,6 +63,7 @@ pub(super) async fn run(
     progress: Arc<dyn InitialSyncSink>,
 ) -> PassDone {
     let started = Instant::now();
+    let opened = matches!(driver, PassDriver::Open { .. });
     let running = backend.first_sync_running();
     let driver = match driver {
         PassDriver::Held(driver) => Ok(driver),
@@ -91,6 +94,7 @@ pub(super) async fn run(
     PassDone {
         id,
         trigger,
+        opened,
         started,
         driver,
         report,
@@ -137,8 +141,12 @@ async fn pass_on(
             None,
         ),
     };
-    // The pass ends with the snapshots due, so their gate reads the pull it just ran.
-    if report.is_some() {
+    // The pass ends with the snapshots due, so their gate reads the pull it just ran. A body
+    // flush ran none.
+    if report
+        .as_ref()
+        .is_some_and(|pass| pass.trigger != PassTrigger::BodyFlush)
+    {
         driver.push_due_snapshots(now_ms()).await;
     }
     (report, error)
@@ -212,8 +220,8 @@ impl Loop {
             Err(error) => {
                 tracing::warn!(%error, "sync did not start");
                 self.report(&error);
-                let category = SyncErrorCategory::of(&error);
-                self.last_error = Some((error.to_string(), category));
+                let category = self.category(&error);
+                self.last_error = Some((status_message(&error), category));
                 self.failed(category);
                 self.answer(
                     done.id,
@@ -222,8 +230,11 @@ impl Loop {
                 return;
             }
         };
-        // The keychain answered: the open read the master key.
-        self.keychain = None;
+        // The keychain answered: the open read the master key. A held driver read nothing, so
+        // its failure leaves a pending keychain retry and its attempt alone (#3536).
+        if done.opened {
+            self.keychain = None;
+        }
         // A pause or resume may have come after the pass let go of the driver.
         if self.paused {
             driver.pause();
@@ -346,8 +357,11 @@ impl Loop {
         let clean = report.error().is_none();
         let online = !matches!(report.final_state, SyncState::Offline | SyncState::Refused);
         // A pass stopped at the page cap left pages on the server (`full-sync-runner.ts:482`).
-        self.signals
-            .set_caught_up(clean && online && !report.pull.has_more);
+        // A body flush pulled nothing, so it says nothing of the feed.
+        if report.trigger != PassTrigger::BodyFlush {
+            self.signals
+                .set_caught_up(clean && online && !report.pull.has_more);
+        }
         // A pass the pause cut failed nothing: the pass after the resume goes on from it.
         if report.error().is_some_and(SyncError::is_cancelled) {
             return TriggerSyncResult::blocked(Blocked::Paused, None);
@@ -386,8 +400,8 @@ impl Loop {
     /// A pass or a first sync that failed: told, shown, and backed off (`429`: its window).
     fn pass_failed(&mut self, error: &SyncError, offline: bool) -> TriggerSyncResult {
         self.report(error);
-        let category = SyncErrorCategory::of(error);
-        self.last_error = Some((error.to_string(), category));
+        let category = self.category(error);
+        self.last_error = Some((status_message(error), category));
         if let Some(retry_after) = rate_limited(error) {
             self.rate_failures += 1;
             let wait = rate_limit_backoff(retry_after, self.rate_failures);
@@ -399,6 +413,25 @@ impl Loop {
             return TriggerSyncResult::blocked(Blocked::Offline, None);
         }
         TriggerSyncResult::blocked(Blocked::Failed, Some(error.clone()))
+    }
+
+    /// What a failure is shown as. A locked keychain reads the access token as absent, so the
+    /// request leaves with no bearer and the server answers 401 (#3536 B101). While the keychain
+    /// does not answer, that 401 is the keychain's: it waits on the keychain ladder and its
+    /// recovery signal, not on the backoff. A refresh the server refused stays the session's.
+    fn category(&self, error: &SyncError) -> SyncErrorCategory {
+        let category = SyncErrorCategory::of(error);
+        if category == SyncErrorCategory::AuthExpired
+            && !self.backend.refresh_refused()
+            && self.backend.keychain_unavailable()
+        {
+            tracing::warn!(
+                %error,
+                "a 401 while the OS keychain does not answer: shown as keychain_unavailable"
+            );
+            return SyncErrorCategory::KeychainUnavailable;
+        }
+        category
     }
 
     /// `sync_error`, redacted by the service; dropped by it while telemetry is off.

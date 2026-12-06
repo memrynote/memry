@@ -136,6 +136,7 @@ fn wire(s: &Signed) {
         reachability: Arc::new(Online),
         power: None,
         keychain_recovered: broadcast::Sender::new(4),
+        keychain_unavailable: Arc::new(|| false),
         telemetry: None,
         on_status: Arc::new(|_| {}),
         on_event: Arc::new(|_| {}),
@@ -143,6 +144,7 @@ fn wire(s: &Signed) {
         on_binding: Arc::new(|_| {}),
         on_vault_list_changed: Arc::new(|| {}),
         on_canvas: Arc::new(|_| {}),
+        on_folder_prune: Arc::new(|_| {}),
         tier: None,
         on_gate: Arc::new(|_| {}),
     });

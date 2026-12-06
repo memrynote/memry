@@ -1300,7 +1300,12 @@
       "resizeHtml": "HTML 임베드 크기 조정",
       "alignLeft": "왼쪽 정렬",
       "alignCenter": "가운데 정렬",
-      "alignRight": "오른쪽 정렬"
+      "alignRight": "오른쪽 정렬",
+      "uploadProgress": "업로드 중 {percent}%",
+      "downloadProgress": "다운로드 중 {percent}%",
+      "uploadDone": "업로드됨",
+      "downloadDone": "다운로드됨",
+      "transferFailed": "실패"
     },
     "componentsNoteContentAreaTaskBlockTaskBlockRenderer": {
       "openInTaskPanel": "작업 패널에서 열기",

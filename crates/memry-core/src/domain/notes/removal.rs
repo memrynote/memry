@@ -20,6 +20,9 @@ use crate::storage::nested_tx;
 use crate::sync::attachments::release::record_deleted_note;
 use crate::sync::{body_debt, outbox};
 
+/// `file_type` of a note whose text is its body.
+const MARKDOWN: &str = "markdown";
+
 /// The file at `path` of a note or a journal day is gone: the record is deleted
 /// and its manual order dropped, in one transaction (a day as Electron's
 /// `enqueueJournalDelete`). One deleted before is answered `Deleted` again with
@@ -198,15 +201,40 @@ fn delete_in(
 /// - No edit came after the row's stamp ([`note_files::behind_body`]): an edit
 ///   in the app, or a pulled one, whose write-back failed or has not run.
 /// - No body is owed a pull ([`body_debt`]): the server holds text no file had.
+///
+/// A file note (a PDF, an image) has no body: its file is the whole note once it landed here
+/// ([`file_note_landed`]), so the removal deletes it, as Electron's `handleFileDelete` does
+/// (`vault/watcher.ts:1574-1690`).
 fn removal_deletes(conn: &Connection, note_id: &str) -> Result<bool, StorageError> {
     let Some(row) = note_files::by_id(conn, note_id)? else {
         return Ok(false);
     };
+    if row.file_type != MARKDOWN {
+        return file_note_landed(conn, &row);
+    }
     let holds_the_file = row.file_hash.is_some() && row.content_hash == row.file_hash;
     Ok(holds_the_file
         && !owed_file_body::owes(conn, note_id)?
         && !note_files::behind_body(conn, note_id)?
         && !body_debt::is_owed(conn, note_id)?)
+}
+
+/// Whether the row's note is a file note whose own file landed on this device: the record is
+/// not markdown either, the row has the file's size, and no download of the file is owed. A
+/// pulled file note whose file never arrived here (`file_note_row` puts size 0 and owes the
+/// download) keeps its note: its removal says nothing about a file this device never had, and
+/// a delete would reach every device that has it.
+fn file_note_landed(conn: &Connection, row: &note_files::NoteFile) -> Result<bool, StorageError> {
+    if row.file_size.unwrap_or(0) <= 0 {
+        return Ok(false);
+    }
+    conn.query_row(
+        "SELECT EXISTS (SELECT 1 FROM notes WHERE id = ?1 AND file_type <> ?2)
+            AND NOT EXISTS (SELECT 1 FROM attachment_download_failures WHERE owner_id = ?1)",
+        params![row.note_id, MARKDOWN],
+        |row| row.get(0),
+    )
+    .map_err(failed)
 }
 
 /// Whether the note is a large file's that has no text anywhere ([`large_file::is_bare`]): its

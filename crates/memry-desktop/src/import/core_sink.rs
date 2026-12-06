@@ -15,7 +15,6 @@
 //! could not write instead of losing it.
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 
 use chrono::DateTime;
 use memry_core::api::notes_write::NotesWriter;
@@ -40,7 +39,6 @@ pub struct CoreSink {
     notes: Arc<NotesService>,
     open: OpenVault,
     writes: ImportTaskWrites,
-    wrote_notes: AtomicBool,
 }
 
 impl CoreSink {
@@ -49,18 +47,7 @@ impl CoreSink {
             notes,
             open,
             writes,
-            wrote_notes: AtomicBool::new(false),
         }
-    }
-
-    /// Whether a note, task or project write landed an outbox row, so the run's caller asks
-    /// sync for one push once the run is done.
-    pub fn wrote_rows(&self) -> bool {
-        self.wrote_notes.load(Ordering::Relaxed) || self.writes.wrote_tasks()
-    }
-
-    fn created(&self) {
-        self.wrote_notes.store(true, Ordering::Relaxed);
     }
 }
 
@@ -146,14 +133,14 @@ impl ImportSink for CoreSink {
 
     fn create_note(&self, note: ImportedNote) -> Result<(), SinkError> {
         create_imported_note(&self.notes, &self.open, &self.writes, new_note_file(note))
-            .map(|_| self.created())
+            .map(drop)
             .map_err(failed)
     }
 
     fn create_note_as_written(&self, note: ImportedNote) -> Result<(), SinkError> {
         self.notes
             .create(&self.open, new_note_file(note))
-            .map(|_| self.created())
+            .map(drop)
             .map_err(failed)
     }
 

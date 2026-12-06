@@ -132,6 +132,7 @@
     "noteTooLarge": "有笔记过大，无法同步。将其拆分为多篇较小的笔记即可解决。",
     "noteTooLargeNamed": "“{title}”过大，无法同步。将其拆分为多篇较小的笔记即可解决。",
     "attachmentUploadFailed": "无法同步附件“{filename}”。该文件仍保留在此设备上。",
+    "attachmentDownloadFailed": "无法将附件“{filename}”下载到此设备。",
     "paymentRequired": "使用托管加密同步需要付费的同步套餐。",
     "vaultLimitExceeded": "你的套餐可同步的仓库数量少于此账户中的仓库数量，因此此仓库仅保留在此设备上。请在“设置 › 账户”中从账户移除一个仓库，或升级套餐。",
     "certificatePinFailed": "安全连接失败。请检查网络连接。",

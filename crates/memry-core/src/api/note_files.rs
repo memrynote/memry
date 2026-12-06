@@ -16,6 +16,7 @@ use crate::domain::inbox::queries::FiledVoice;
 use crate::domain::note_files::{self, FiledTextFile, NoteFile, NoteFileStat, StampMark};
 use crate::domain::note_list::{self, ListedNote, NoteListPage, NoteListQuery};
 use crate::domain::note_pulled_marks;
+use crate::domain::notes;
 use crate::domain::notes::local_only::{self, LocalOnlyChange};
 use crate::domain::properties;
 use crate::domain::{owed_file_aliases, owed_file_body};
@@ -41,6 +42,14 @@ impl NoteFiles {
         let path = path.to_owned();
         self.db
             .read_blocking(move |conn| crate::domain::inbox::queries::filed_voice(conn, &path))
+    }
+
+    /// The attachment the live note `note_id` names as its own file ([`notes::own_file`]): a
+    /// file note synced from another device has one before its bytes download.
+    pub fn own_file(&self, note_id: &str) -> Result<Option<String>, StorageError> {
+        let note_id = note_id.to_owned();
+        self.db
+            .read_blocking(move |conn| notes::own_file(conn, &note_id))
     }
 
     pub fn by_id(&self, note_id: &str) -> Result<Option<NoteFile>, StorageError> {

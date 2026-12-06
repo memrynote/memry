@@ -430,6 +430,37 @@ describe('SyncProvider', () => {
         'att-1': { progress: 50, status: 'uploading' }
       })
     })
+
+    it('#then keys the entry by the file main names (#3535)', async () => {
+      const { result } = renderHook(() => useSync(), { wrapper })
+      await vi.waitFor(() => expect(result.current.state.status).toBe('idle'))
+
+      act(() => {
+        for (const cb of uploadProgressListeners) {
+          cb({
+            attachmentId: 'att-1',
+            diskPath: 'attachments/n1/report.pdf',
+            progress: 50,
+            status: 'uploading'
+          })
+        }
+        for (const cb of downloadProgressListeners) {
+          cb({
+            attachmentId: 'att-2',
+            diskPath: 'attachments/n1/photo.png',
+            progress: 75,
+            status: 'decrypting'
+          })
+        }
+      })
+
+      expect(result.current.state.uploadProgress).toEqual({
+        'attachments/n1/report.pdf': { progress: 50, status: 'uploading' }
+      })
+      expect(result.current.state.downloadProgress).toEqual({
+        'attachments/n1/photo.png': { progress: 75, status: 'decrypting' }
+      })
+    })
   })
 
   describe('#given the vault recovery event #when listening', () => {
@@ -467,6 +498,33 @@ describe('SyncProvider', () => {
       expect(toastMock.error).toHaveBeenCalledWith(
         expect.stringContaining('report.pdf'),
         expect.objectContaining({ duration: 10000 })
+      )
+    })
+
+    it('#then says the download failed when the file was coming to this device', async () => {
+      // "It stays on this device" is the upload sentence: a failed download means this device
+      // is the one missing the bytes (#3535).
+      const { result } = renderHook(() => useSync(), { wrapper })
+      await vi.waitFor(() => expect(result.current.state.status).toBe('idle'))
+
+      act(() => {
+        for (const cb of attachmentUploadFailedListeners) {
+          cb({
+            noteId: 'note-1',
+            diskPath: '/vault/attachments/lock2.wav',
+            error: 'attachment file: os error 32',
+            direction: 'download'
+          })
+        }
+      })
+
+      expect(toastMock.error).toHaveBeenCalledWith(
+        i18n.t('errors:sync.attachmentDownloadFailed', { filename: 'lock2.wav' }),
+        expect.objectContaining({ duration: 10000, action: expect.anything() })
+      )
+      expect(toastMock.error).not.toHaveBeenCalledWith(
+        expect.stringContaining('stays on this device'),
+        expect.anything()
       )
     })
 
@@ -1066,9 +1124,9 @@ describe('SyncProvider', () => {
 
 describe('syncReducer', () => {
   const uploadEvent = (id: string, progress: number) =>
-    ({ type: 'UPLOAD_PROGRESS', attachmentId: id, progress, status: 'uploading' }) as const
+    ({ type: 'UPLOAD_PROGRESS', key: id, progress, status: 'uploading' }) as const
   const downloadEvent = (id: string, progress: number) =>
-    ({ type: 'DOWNLOAD_PROGRESS', attachmentId: id, progress, status: 'decrypting' }) as const
+    ({ type: 'DOWNLOAD_PROGRESS', key: id, progress, status: 'decrypting' }) as const
 
   describe('#given many attachments finished transferring #when the sweep runs', () => {
     it('#then retains no completed progress entries', () => {
@@ -1111,13 +1169,13 @@ describe('syncReducer', () => {
       // survive the sweep — the reason this cannot be an age heuristic.
       state = syncReducer(state, {
         type: 'UPLOAD_PROGRESS',
-        attachmentId: 'att-waiting',
+        key: 'att-waiting',
         progress: 40,
         status: 'waiting_network'
       })
       state = syncReducer(state, {
         type: 'UPLOAD_PROGRESS',
-        attachmentId: 'att-dead',
+        key: 'att-dead',
         progress: 40,
         status: 'failed'
       })
@@ -1136,7 +1194,7 @@ describe('syncReducer', () => {
       let state = syncReducer(initialState, downloadEvent('dl-x', 60))
       state = syncReducer(state, {
         type: 'DOWNLOAD_PROGRESS',
-        attachmentId: 'dl-x',
+        key: 'dl-x',
         progress: 60,
         status: 'completed'
       })

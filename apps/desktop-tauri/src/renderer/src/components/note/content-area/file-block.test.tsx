@@ -47,7 +47,10 @@ const PAGE_POINT_HEIGHT = 600
 const SCROLL_VIEWPORT_HEIGHT = 400
 
 vi.mock('@memry/i18n/renderer', () => ({
-  useT: () => ({ t: (key: string) => key })
+  useT: () => ({
+    t: (key: string, params?: Record<string, unknown>) =>
+      params ? `${key} ${JSON.stringify(params)}` : key
+  })
 }))
 
 vi.mock('react-i18next', () => ({
@@ -234,9 +237,6 @@ describe('file block helpers', () => {
       screen.getByText('phaseF.componentsNoteContentAreaFileBlock.noFileAttached')
     ).toBeInTheDocument()
 
-    mocks.syncState.uploadProgress = {
-      '/vault/manual.pdf': { progress: 42, status: 'uploading' }
-    }
     rerender(
       <Render
         block={{
@@ -251,7 +251,6 @@ describe('file block helpers', () => {
     )
     expect(screen.getByText('manual.pdf')).toBeInTheDocument()
     expect(screen.getByText('2.0 KB')).toBeInTheDocument()
-    expect(screen.getByText(/Uploading/)).toBeInTheDocument()
 
     rerender(
       <Render
@@ -662,6 +661,85 @@ describe('FileBlock missing attachment card (#1713)', () => {
     expect(await screen.findByTestId('pdf-document')).toBeInTheDocument()
     expect(resolveAttachment).toHaveBeenCalled()
     expect(screen.queryByTestId('attachment-missing-card')).not.toBeInTheDocument()
+  })
+})
+
+describe('FileBlock sync progress (#3535)', () => {
+  // Main names each transfer's file vault-relative on its progress events; the
+  // block finds its own by the path its url resolves to on this device.
+  const RELATIVE = '../attachments/note1/abc123-manual.txt'
+
+  function renderBlock(exists: boolean) {
+    mocks.resolveAttachment.mockResolvedValue({
+      absolutePath: 'C:\\vault\\attachments\\note1\\abc123-manual.txt',
+      storedFilename: 'abc123-manual.txt',
+      exists
+    })
+    const Render = (createFileBlock as any).render
+    const block = {
+      props: { url: RELATIVE, name: 'manual.txt', size: 2048, mimeType: 'text/plain' }
+    }
+    return render(
+      <NoteFileUrlProvider resolveFileUrl={async (url) => url} noteId="note1">
+        <Render editor={{ updateBlock: vi.fn() }} block={block} />
+      </NoteFileUrlProvider>
+    )
+  }
+
+  beforeEach(() => {
+    mocks.syncState = { uploadProgress: {}, downloadProgress: {} }
+  })
+
+  afterEach(() => {
+    mocks.resolveAttachment.mockReset()
+  })
+
+  it('shows the upload of its own file', async () => {
+    mocks.syncState.uploadProgress = {
+      'attachments/note1/abc123-manual.txt': { progress: 42, status: 'uploading' }
+    }
+    renderBlock(true)
+
+    expect(
+      await screen.findByText(
+        'phaseF.componentsNoteContentAreaFileBlock.uploadProgress {"percent":42}'
+      )
+    ).toBeInTheDocument()
+  })
+
+  it('shows the download of its file over the not-yet-here card', async () => {
+    mocks.syncState.downloadProgress = {
+      'attachments/note1/abc123-manual.txt': { progress: 60, status: 'decrypting' }
+    }
+    renderBlock(false)
+
+    expect(await screen.findByTestId('attachment-missing-card')).toBeInTheDocument()
+    expect(
+      screen.getByText('phaseF.componentsNoteContentAreaFileBlock.downloadProgress {"percent":60}')
+    ).toBeInTheDocument()
+  })
+
+  it('ignores the transfer of another file whose name holds its name', async () => {
+    mocks.syncState.uploadProgress = {
+      'attachments/note2/xyz789-manual.txt': { progress: 42, status: 'uploading' }
+    }
+    renderBlock(true)
+
+    await waitFor(() => expect(mocks.resolveAttachment).toHaveBeenCalled())
+    expect(await screen.findByText('manual.txt')).toBeInTheDocument()
+    expect(screen.queryByText(/uploadProgress/)).not.toBeInTheDocument()
+  })
+
+  it('names a failed download over the not-yet-here card', async () => {
+    mocks.syncState.downloadProgress = {
+      'attachments/note1/abc123-manual.txt': { progress: 30, status: 'failed' }
+    }
+    renderBlock(false)
+
+    expect(await screen.findByTestId('attachment-missing-card')).toBeInTheDocument()
+    expect(
+      screen.getByText('phaseF.componentsNoteContentAreaFileBlock.transferFailed')
+    ).toBeInTheDocument()
   })
 })
 

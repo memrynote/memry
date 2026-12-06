@@ -533,7 +533,8 @@ describe('Rust CI gate', () => {
           assert.ok(feat.test(cond) || cond === "inputs.save == 'true'", `${where} if: ${cond}`)
         } else if (/uses: \.\/\.github\/actions\/tesseract-sources/.test(line)) {
           const save = step(i).match(/save: (.*)/)?.[1] ?? ''
-          assert.ok(feat.test(save), `${where} save: ${save}`)
+          // The nightly Intel leg restores and never saves.
+          assert.ok(feat.test(save) || save === "'false'", `${where} save: ${save}`)
         } else if (/^\s*cache: /.test(line)) {
           assert.match(line, feat, where)
         } else continue
