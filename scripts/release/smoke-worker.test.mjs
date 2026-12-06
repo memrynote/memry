@@ -8,6 +8,10 @@ import { describe, it } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
 import {
+  DONE,
+  EMBED_LOAD,
+  EMBED_TEXT,
+  EMBEDDED,
   FAILED,
   frame,
   HEADER_LEN,
@@ -40,7 +44,19 @@ function rustOps() {
 describe('smoke-worker', () => {
   it('uses the op codes of crates/memry-ml-worker/src/op.rs', () => {
     const ops = rustOps()
-    const js = { PDF_OPEN, PDF_PAGE_TEXT, SHUTDOWN, READY, PDF_OPENED, TEXT, FAILED }
+    const js = {
+      PDF_OPEN,
+      PDF_PAGE_TEXT,
+      SHUTDOWN,
+      EMBED_LOAD,
+      EMBED_TEXT,
+      READY,
+      PDF_OPENED,
+      TEXT,
+      DONE,
+      EMBEDDED,
+      FAILED
+    }
     for (const [name, value] of Object.entries(js)) {
       assert.equal(
         value,
