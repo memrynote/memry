@@ -7,18 +7,24 @@
 //! | an unfiled file note of the same name defers                | an id is never minted twice          |
 //! | this device's own unfiled file note is the file's            | a crash before the row is recovered  |
 //! | an Electron vault the core did not import mints nothing     | Electron ids come from Step 36 only  |
+//! | a file note's removed file deletes it and queues the delete | `handleFileDelete`, `syncNoteDelete` |
+//! | a file note whose file never landed here keeps its note     | a delete reaches every device        |
 
 #![cfg(feature = "markdown")]
 
 #[allow(unused_imports)]
 use crate::note_identity_support;
 
+use memry_core::domain::note_files::{self, NoteFileStat};
 use memry_core::domain::notes::binary_files::{BinaryFile, adopt_binary};
 use memry_core::domain::notes::identity::{
-    Adopted, Deferral, ELECTRON_IMPORT_META_KEY, VAULT_ORIGIN_META_KEY,
+    Adopted, Deferral, ELECTRON_IMPORT_META_KEY, Removed, VAULT_ORIGIN_META_KEY,
 };
+use memry_core::domain::notes::removal;
+use memry_core::sync::attachments::store::download_failures;
 use note_identity_support::{
-    BORN, DEVICE, NOW, TOUCHED, give_row, note_count, outbox, payload, pulled, run, set_meta,
+    BORN, DEVICE, NOW, TOUCHED, clear_outbox, deleted, give_row, note_count, outbox, payload,
+    pulled, run, set_meta,
 };
 use rusqlite::OptionalExtension as _;
 use serde_json::json;
@@ -164,4 +170,74 @@ fn an_electron_vault_the_core_did_not_import_mints_nothing() {
 
     set_meta(&db, ELECTRON_IMPORT_META_KEY, "{\"version\":1}");
     assert_eq!(adopt(&db, beside, "minted"), created("minted"));
+}
+
+/// The row the tier records for a file note's file: no hashes, a file type and a size.
+fn give_file_row(db: &memry_core::storage::Db, id: &str, path: &str, size: i64) {
+    let stat = NoteFileStat {
+        note_id: id.to_owned(),
+        path: path.to_owned(),
+        file_type: "image".to_owned(),
+        mime_type: Some("image/png".to_owned()),
+        file_size: Some(size),
+        content_hash: None,
+        file_hash: None,
+        indexed_at: NOW,
+    };
+    run(db, |conn| note_files::upsert_stats(conn, &[stat]));
+}
+
+fn remove(db: &memry_core::storage::Db, id: &str, path: &str) -> Removed {
+    run(db, |conn| removal::removed(conn, id, path, DEVICE, NOW))
+}
+
+#[test]
+fn a_file_notes_removed_file_deletes_it_and_queues_the_delete() {
+    let db = note_identity_support::open("binary-removed");
+    assert_eq!(adopt(&db, photo(None), "bin1"), created("bin1"));
+    give_file_row(&db, "bin1", "photo.png", 4);
+    clear_outbox(&db);
+
+    assert_eq!(remove(&db, "bin1", "photo.png"), Removed::Deleted);
+    assert!(deleted(&db, "bin1"));
+    assert_eq!(outbox(&db), vec![("delete".to_owned(), "bin1".to_owned())]);
+}
+
+#[test]
+fn a_file_note_whose_file_never_landed_here_keeps_its_note() {
+    // `file_note_row` names a pulled file note's path with size 0 and owes its download.
+    let db = note_identity_support::open("binary-never-landed");
+    pulled(
+        &db,
+        "theirs",
+        &json!({
+            "title": "photo",
+            "fileType": "image",
+            "mimeType": "image/png",
+            "attachmentId": "att1",
+            "clock": {"device-b": 1},
+            "createdAt": "2025-01-01T00:00:00.000Z",
+            "modifiedAt": "2025-01-01T00:00:00.000Z",
+        }),
+    );
+    give_file_row(&db, "theirs", "photo.png", 0);
+    run(&db, |conn| {
+        download_failures::owe(conn, "theirs", "att1", NOW)
+    });
+    clear_outbox(&db);
+    assert_eq!(remove(&db, "theirs", "photo.png"), Removed::Undecided);
+
+    // A file at the path that is not the download, the download still owed: kept too.
+    give_file_row(&db, "theirs", "photo.png", 4);
+    assert_eq!(remove(&db, "theirs", "photo.png"), Removed::Undecided);
+    assert!(!deleted(&db, "theirs"));
+    assert!(outbox(&db).is_empty());
+
+    // Once the download landed, the file is the whole note.
+    run(&db, |conn| download_failures::clear(conn, "theirs", "att1"));
+    assert_eq!(remove(&db, "theirs", "photo.png"), Removed::Deleted);
+    assert_eq!(
+        outbox(&db),
+        vec![("delete".to_owned(), "theirs".to_owned())]
+    );
 }
