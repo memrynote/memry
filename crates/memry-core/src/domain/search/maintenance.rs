@@ -446,7 +446,7 @@ fn task_row(
 /// transaction. Leaves the watermark alone, so the next reindex reads them
 /// again and writes the same bytes.
 ///
-/// Each id's rows are found through [`task_rowids`], so a refresh costs the same
+/// Each id's rows are found through [`task_rows`], so a refresh costs the same
 /// in a vault of any size. A row is rewritten in place, keeping its rowid: a
 /// reindex pass planned before this write replaces that rowid, where a delete
 /// and insert would leave it a second row beside the one it writes. A row that
