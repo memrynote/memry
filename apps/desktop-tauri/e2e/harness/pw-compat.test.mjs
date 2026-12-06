@@ -339,36 +339,52 @@ test('a driver without pointer events gets them ahead of its press, on what it p
   ])
 })
 
-test('a click aimed at an element that a layout shift moved away never reaches what moved there', () => {
-  // Windows: the inbox note editor grew 30 px after "File to" was found stable, and the press
-  // meant for it switched the type selector to Task, which removed the folder picker.
-  const { dom, pw } = page(
-    '<button id="task">Task</button><button id="file"><span id="label">File to</span></button>'
-  )
+/**
+ * A page for the hit-target check: `press` sends the driver's events of one click, each from its
+ * own script as tauri-plugin-wdio-webdriver does (`executor.rs` `dispatch_pointer_event`), on the
+ * element of each id, and returns what `fixup` reports.
+ */
+function aimedPage(html) {
+  const { dom, pw } = page(html)
   const doc = dom.window.document
   const events = []
   for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) {
     doc.addEventListener(type, (event) => events.push(`${type} ${event.target.id}`), true)
   }
-  const field = doc.createElement('input')
-  doc.body.append(field)
-  const press = (id) => {
-    field.focus()
+  const press = async (aim, [down, up, click]) => {
     events.length = 0
-    pw.watch({ steps: [{ kind: 'css', selector: '#file' }] })
+    pw.watch({ steps: [{ kind: 'css', selector: aim }] })
     const init = { bubbles: true, cancelable: true, button: 0 }
-    for (const type of ['mousedown', 'mouseup', 'click']) {
+    for (const [type, id] of [
+      ['mousedown', down],
+      ['mouseup', up],
+      ['click', click]
+    ]) {
       doc.getElementById(id).dispatchEvent(new dom.window.MouseEvent(type, init))
+      await Promise.resolve()
     }
-    doc.elementFromPoint = () => doc.getElementById(id)
+    doc.elementFromPoint = () => doc.getElementById(click)
     return pw.fixup(10, 10, 0, 1)
   }
+  return { doc, events, press }
+}
 
-  assert.equal(press('task'), 'misdirected')
+const CHIP_AND_ROW =
+  '<button id="task">Task</button><button id="file"><span id="label">File to</span></button>'
+
+test('a click aimed at an element that a layout shift moved away never reaches what moved there', async () => {
+  // Windows: the inbox note editor grew 30 px after "File to" was found stable, and the press
+  // meant for it switched the type selector to Task, which removed the folder picker.
+  const { doc, events, press } = aimedPage(CHIP_AND_ROW)
+  const field = doc.createElement('input')
+  doc.body.append(field)
+  field.focus()
+
+  assert.equal(await press('#file', ['task', 'task', 'task']), 'misdirected')
   assert.deepEqual(events, [])
   assert.equal(doc.activeElement, field)
 
-  assert.notEqual(press('label'), 'misdirected')
+  assert.notEqual(await press('#file', ['label', 'label', 'label']), 'misdirected')
   assert.deepEqual(events, [
     'pointerdown label',
     'mousedown label',
@@ -378,30 +394,12 @@ test('a click aimed at an element that a layout shift moved away never reaches w
   ])
 })
 
-test('a press that began on its element clicks there when a shift moves another one under the point', () => {
+test('a press that began on its element clicks there when a shift moves another one under the point', async () => {
   // The driver hit-tests each event again: the editor grew between `mouseup` and `click`, and the
   // click meant for "File to" reached the type chip below it.
-  const { dom, pw } = page(
-    '<button id="task">Task</button><button id="file"><span id="label">File to</span></button>'
-  )
-  const doc = dom.window.document
-  const events = []
-  for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) {
-    doc.addEventListener(type, (event) => events.push(`${type} ${event.target.id}`), true)
-  }
+  const { events, press } = aimedPage(CHIP_AND_ROW)
 
-  pw.watch({ steps: [{ kind: 'css', selector: '#file' }] })
-  const init = { bubbles: true, cancelable: true, button: 0 }
-  for (const [type, id] of [
-    ['mousedown', 'label'],
-    ['mouseup', 'label'],
-    ['click', 'task']
-  ]) {
-    doc.getElementById(id).dispatchEvent(new dom.window.MouseEvent(type, init))
-  }
-  doc.elementFromPoint = () => doc.getElementById('task')
-
-  assert.notEqual(pw.fixup(10, 10, 0, 1), 'misdirected')
+  assert.notEqual(await press('#file', ['label', 'label', 'task']), 'misdirected')
   assert.deepEqual(events, [
     'pointerdown label',
     'mousedown label',
@@ -409,6 +407,33 @@ test('a press that began on its element clicks there when a shift moves another 
     'mouseup label',
     'click label'
   ])
+})
+
+test('a press released off its element clicks where a real one would, not on the element', async () => {
+  // "Start import" turns into "Cancel" on the press and moves off the point: the release and the
+  // click land on the dialog, and sending them to the button cancelled the import.
+  const { events, press } = aimedPage('<div id="dialog"><button id="start">Start</button></div>')
+
+  assert.notEqual(await press('#start', ['start', 'dialog', 'dialog']), 'misdirected')
+  assert.deepEqual(events, [
+    'pointerdown start',
+    'mousedown start',
+    'pointerup dialog',
+    'mouseup dialog',
+    'click dialog'
+  ])
+})
+
+test('the click a label sends its control during the press reaches the control', async () => {
+  // The delete dialog's "Also delete the tasks" text sits in a label around its checkbox: the label
+  // clicks the checkbox while the driver's click on the text is dispatched.
+  const { doc, press } = aimedPage(
+    '<label id="row"><input id="box" type="checkbox"><span id="text">Also delete</span></label>'
+  )
+
+  await press('#text', ['text', 'text', 'text'])
+
+  assert.equal(doc.getElementById('box').checked, true)
 })
 
 test('a press settles focus once its mousedown handlers ran, and the click leaves it there', async () => {

@@ -573,6 +573,7 @@ export function memryPwInstall(win) {
   let watching = null
   const POINTER_BEFORE = { mousedown: 'pointerdown', mouseup: 'pointerup' }
   const PRESS_START = new Set(['pointerdown', 'mousedown'])
+  const CLICKS = new Set(['click', 'dblclick'])
   const PRESS = new Set([
     'pointerdown',
     'pointerup',
@@ -582,7 +583,6 @@ export function memryPwInstall(win) {
     'dblclick',
     'contextmenu'
   ])
-  const redirected = new WeakSet()
 
   /**
    * Starts recording which events the driver itself dispatches for the next input. A driver that
@@ -595,9 +595,11 @@ export function memryPwInstall(win) {
    * in that gap moves another element under the point (Windows: the inbox note editor grew 30 px,
    * and the press meant for "File to" switched the type selector to Task). A press that lands
    * outside the element is stopped here, before any handler of the page, and `fixup` reports it.
-   * A press that began on the element keeps the rest of it there, as a real one does: the driver
-   * hit-tests each of its events again, and a shift between `mouseup` and `click` sent the click
-   * to the chip that moved under the point.
+   * The driver also hit-tests its `click` again, apart from its `mouseup`: a shift between the two
+   * sent the click to the chip that moved under the point. A real click goes to the nearest common
+   * ancestor of what got `mousedown` and `mouseup`, so it is sent there. Only the driver's own events are checked: it sends each
+   * from its own script, while an event the page fires during one (a label's click on its control,
+   * a handler's `el.click()`) arrives before that script's microtasks run.
    */
   function watch(spec) {
     const aimed = spec ? queryAll(spec) : []
@@ -609,16 +611,26 @@ export function memryPwInstall(win) {
     if (watching) return true
     watching = (event) => {
       if (!seen.watching) return
-      if (seen.aimed && PRESS.has(event.type) && !redirected.has(event)) {
-        const inside = seen.aimed === event.target || seen.aimed.contains(event.target)
+      const nested = seen.dispatching
+      if (!nested) {
+        const current = seen
+        current.dispatching = true
+        queueMicrotask(() => {
+          current.dispatching = false
+        })
+      }
+      if (seen.aimed && !nested && PRESS.has(event.type)) {
         if (seen.misdirected === undefined && PRESS_START.has(event.type)) {
-          seen.misdirected = !inside
-          seen.pressed = event.target
+          seen.misdirected = !(seen.aimed === event.target || seen.aimed.contains(event.target))
         }
-        if (seen.misdirected || (seen.pressed && !inside)) {
+        if (event.type === 'mousedown') seen.down = event.target
+        if (event.type === 'mouseup') seen.up = event.target
+        const clickTarget =
+          CLICKS.has(event.type) && seen.down && seen.up ? commonAncestor(seen.down, seen.up) : null
+        if (seen.misdirected || (clickTarget && clickTarget !== event.target)) {
           event.stopImmediatePropagation()
           event.preventDefault()
-          if (!seen.misdirected) redirect(event, seen.pressed)
+          if (!seen.misdirected) redirect(event, clickTarget)
           return
         }
       }
@@ -656,6 +668,13 @@ export function memryPwInstall(win) {
     return true
   }
 
+  /** The nearest node that holds both `a` and `b`. */
+  function commonAncestor(a, b) {
+    let node = a
+    while (node && !node.contains(b)) node = node.parentNode
+    return node ?? doc
+  }
+
   /** Sends a copy of the driver's `event` to `to` instead of where the driver aimed it. */
   function redirect(event, to) {
     const init = {
@@ -673,7 +692,6 @@ export function memryPwInstall(win) {
           isPrimary: event.isPrimary
         })
       : new win.MouseEvent(event.type, init)
-    redirected.add(copy)
     to.dispatchEvent(copy)
   }
 
