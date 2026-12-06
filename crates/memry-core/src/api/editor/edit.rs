@@ -58,8 +58,16 @@ pub(super) fn land(
         }
         None => None,
     };
+    if merge.is_some() {
+        eprintln!("memry editor: {note_id} merged its forked roots ahead of a window's edit");
+    }
     let edit = match (keeps_edit, changed) {
-        (false, _) => Edit::Dropped,
+        (false, _) => {
+            eprintln!(
+                "memry editor: {note_id} dropped a window's edit that deleted the first root of its fork; the window opens the note again"
+            );
+            Edit::Dropped
+        }
         (true, false) => Edit::Unchanged,
         (true, true) => Edit::Stored(store(&tx, item_type, note_id, update, now)?),
     };
