@@ -262,6 +262,9 @@ export function useTaskWorkspaceData({ enabled = true }: { enabled?: boolean }) 
       const projectsResponse = await tasksService.listProjects()
       const baseProjects = projectsResponse.projects.map(dbProjectToUiProject)
 
+      // A failed statuses read fails the whole query. Caching the project with no
+      // statuses as a success would drop its kanban columns until the next
+      // invalidation; an error keeps the last good list on screen and retries.
       return Promise.all(
         baseProjects.map(async (project) => {
           try {
@@ -273,7 +276,7 @@ export function useTaskWorkspaceData({ enabled = true }: { enabled?: boolean }) 
           } catch (error) {
             log.warn(`Failed to load statuses for project ${project.id}:`, error)
             trackRendererLog('warn', 'load_statuses', 'TaskQueries')
-            return project
+            throw error
           }
         })
       )
