@@ -120,14 +120,24 @@ async function blur(page: Page): Promise<void> {
 }
 
 /**
- * ⌘K outside a field, the way a user who presses it and goes on does. Alone, ⌘K arms a 1 s pane
- * chord (#6389) that a window blur abandons, and on Windows CI another worker's app launching or
- * closing takes the foreground inside that second. A key that is no pane chord, sent in the same
- * action list, settles the chord at once and runs search. ArrowDown types no character, so the
- * palette opens on an empty query.
+ * Opens search with ⌘K outside a field. Alone, ⌘K arms a 1 s pane chord (#6389) that a window blur
+ * abandons by design, and on Windows CI another worker's app takes the foreground at any time. A
+ * key that is no pane chord, in the same action list, settles the chord as soon as it lands
+ * (ArrowDown types no character, so the query stays empty). The driver spaces keys up to 0.2 s
+ * apart on a loaded runner, so a blur can still fall between them: then nothing opens, and this
+ * presses again, as a user would.
  */
-const pressSearchChord = (page: Page): Promise<void> =>
-  page.core.keys([...pressActions(`${MOD}+k`), ...pressActions('ArrowDown')])
+async function openSearch(page: Page): Promise<void> {
+  for (let attempt = 1; ; attempt += 1) {
+    await page.core.keys([...pressActions(`${MOD}+k`), ...pressActions('ArrowDown')])
+    try {
+      await expect(palette(page)).toBeVisible({ timeout: 5000 })
+      return
+    } catch (error) {
+      if (attempt === 3) throw error
+    }
+  }
+}
 
 /** Runs `open`, waits for `shown`, then closes it with Escape. */
 async function opensAndCloses(
@@ -169,7 +179,7 @@ test('a chord pressed in the page runs the same command', async ({ page }) => {
   await blur(page)
   const press = (chord: string) => () => page.keyboard.press(chord)
 
-  await opensAndCloses(page, () => pressSearchChord(page), palette(page))
+  await opensAndCloses(page, () => openSearch(page), palette(page))
   await opensAndCloses(page, press(`${MOD}+p`), palette(page))
   await opensAndCloses(page, press(`${MOD}+,`), settingsView(page))
   await opensAndCloses(page, press(`${MOD}+/`), helpDialog(page))
@@ -318,7 +328,7 @@ test.describe('Keyboard shortcuts', () => {
 
     // Search: ⌘K. The commands palette: ⌘P.
     for (const [open, placeholder] of [
-      [() => pressSearchChord(page), /search/i],
+      [() => openSearch(page), /search/i],
       [() => page.keyboard.press(`${MOD}+p`), /command/i]
     ] as const) {
       await open()
