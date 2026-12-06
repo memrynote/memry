@@ -14,6 +14,7 @@
 //! | an edit queued at close is owed and embedded on reopen | the stored content hash, REVIEW-4548     |
 //! | a reconcile while indexing keeps every vector          | prune after the walk                     |
 //! | a rebuild while indexing loads nothing, clears nothing | prune after the walk                     |
+//! | a rebuild asked mid-backfill cuts it, answers counts   | `runRebuild`'s `markDirty`, LIVE-23      |
 //! | a reconcile drops the vectors of a note gone           | `reconcile`'s prune                      |
 //! | a reopen with unchanged files embeds nothing           | `reconcile` owes nothing                 |
 //! | a republished note with unchanged text embeds nothing  | `keepIfCurrent`                          |
@@ -22,8 +23,9 @@ use std::fs;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
+use memry_desktop::ai::model;
 use memry_desktop::embedding::PROJECTORS;
-use memry_desktop::embedding::projector::drain_deferred;
+use memry_desktop::embedding::projector::{EmbeddingProgress, Pass, drain_deferred};
 use memry_desktop::session::projection::{CancelToken, ProjectionEvent, Projector, Rebuilt, feed};
 use memry_desktop::vault::consumer::Applied;
 
@@ -345,4 +347,65 @@ fn a_republished_note_with_unchanged_text_runs_no_inference() {
     assert!(after.iter().any(|text| text.contains("Beta")), "{after:?}");
     assert_eq!(l.state(&id), state);
     assert_eq!(l.head(&id), head);
+}
+
+/// Settings > AI "Rebuild Index" clicked while the open's backfill embeds (#3540 LIVE-23): the
+/// backfill stops at its held inference instead of embedding every note first, reports no
+/// `complete` (the renderer ends its pass on one), and the reindex answers with its own counts.
+#[test]
+fn a_rebuild_asked_mid_backfill_cuts_it_and_answers_with_its_counts() {
+    let mut l = lane();
+    l.indexing.store(true, Ordering::SeqCst);
+    let ids: Vec<String> = [("a.md", ALPHA), ("b.md", BETA), ("c.md", GAMMA)]
+        .into_iter()
+        .map(|(rel, text)| l.write(rel, text))
+        .collect();
+    for id in &ids {
+        l.owes(id);
+    }
+    l.settled();
+    let (gate, reached) = l.hold_next();
+    l.indexing.store(false, Ordering::SeqCst);
+    drain_deferred(&l.e.session, &l.index);
+    reached
+        .recv_timeout(WAIT)
+        .expect("the backfill reached the model");
+    let backfill_embeds = l.embeds();
+
+    // `rebuild_named` runs this hook before it waits for the turn the backfill holds
+    // (`projection_a_rebuild_tells_its_projector_before_waiting_for_the_turn`); called here
+    // first, the release cannot overtake it.
+    l.projector.rebuild_asked();
+    gate.release();
+    let answer = model::reindex(&l.e.session, Some(&l.service));
+
+    let notes =
+        l.e.session
+            .current()
+            .expect("open")
+            .search
+            .embeddable_notes()
+            .unwrap()
+            .len();
+    assert!(answer.success, "{:?}", answer.error);
+    assert_eq!(
+        (answer.computed, answer.skipped),
+        (u32::try_from(notes).unwrap(), 0)
+    );
+    let done = |step: &EmbeddingProgress| step.phase == Pass::Complete;
+    let progress = l.progress.lock().unwrap().clone();
+    assert_eq!(
+        progress.iter().filter(|step| done(step)).count(),
+        1,
+        "only the rebuild completes: {progress:?}"
+    );
+    assert_eq!(progress.last().map(done), Some(true));
+    // Each note is one window plus its similarity input: two inferences.
+    assert_eq!(
+        l.embeds(),
+        backfill_embeds + 2 * ids.len(),
+        "the backfill stopped after its held inference"
+    );
+    l.settled();
+    assert!(l.owed().is_empty());
 }
