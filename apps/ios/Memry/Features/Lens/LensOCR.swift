@@ -1,6 +1,7 @@
 import Foundation
 import ImageIO
 import PDFKit
+import Synchronization
 import UIKit
 import Vision
 
@@ -102,14 +103,21 @@ extension LensTextRecognizing {
 struct VisionLensOCR: LensTextRecognizing {
     static let maxPDFRenderLongEdge: CGFloat = 2400
 
+    /// Vision's `perform` blocks its thread until recognition ends. On the
+    /// Swift cooperative pool, which has one thread per core, a few
+    /// recognitions in flight blocked every thread and hung the whole process
+    /// (#7182). They run on this queue instead, where GCD adds threads for
+    /// blocked work.
+    private static let visionQueue = DispatchQueue(label: "com.memrynote.lens.ocr", attributes: .concurrent)
+
     /// Capture runs at `.userInitiated`; the background attachment indexer
     /// asks for `.utility`.
-    var priority: TaskPriority = .userInitiated
+    var priority: DispatchQoS = .userInitiated
 
     func recognize(image: UIImage) async throws -> LensOCRPage {
-        try await runDetached {
-            try Task.checkCancellation()
-            return try Self.recognizeSynchronously(image: image, pageIndex: 0)
+        try await runOffPool { cancellation in
+            try cancellation.check()
+            return try Self.recognizeSynchronously(image: image, pageIndex: 0, cancellation: cancellation)
         }
     }
 
@@ -117,16 +125,18 @@ struct VisionLensOCR: LensTextRecognizing {
         images: [UIImage],
         onProgress: (@Sendable (Int, Int) -> Void)? = nil
     ) async throws -> LensOCRDocument {
-        try await runDetached {
-            try Task.checkCancellation()
+        try await runOffPool { cancellation in
+            try cancellation.check()
             guard !images.isEmpty else {
                 return LensOCRDocument(pages: [])
             }
             var pages: [LensOCRPage] = []
             pages.reserveCapacity(images.count)
             for (index, image) in images.enumerated() {
-                try Task.checkCancellation()
-                let page = try Self.recognizeSynchronously(image: image, pageIndex: index)
+                try cancellation.check()
+                let page = try Self.recognizeSynchronously(
+                    image: image, pageIndex: index, cancellation: cancellation
+                )
                 pages.append(page)
                 onProgress?(index + 1, images.count)
             }
@@ -135,8 +145,8 @@ struct VisionLensOCR: LensTextRecognizing {
     }
 
     func recognize(pdfAt url: URL, maxPages: Int? = nil) async throws -> [LensOCRPage] {
-        try await runDetached {
-            try Task.checkCancellation()
+        try await runOffPool { cancellation in
+            try cancellation.check()
             if let maxPages, maxPages <= 0 {
                 return []
             }
@@ -148,27 +158,52 @@ struct VisionLensOCR: LensTextRecognizing {
             var pages: [LensOCRPage] = []
             pages.reserveCapacity(pageLimit)
             for index in 0..<pageLimit {
-                try Task.checkCancellation()
+                try cancellation.check()
                 guard let pdfPage = document.page(at: index) else { continue }
-                let page = try Self.recognizePDFPage(pdfPage, at: index)
+                let page = try Self.recognizePDFPage(pdfPage, at: index, cancellation: cancellation)
                 pages.append(page)
             }
             return pages
         }
     }
 
-    private func runDetached<T: Sendable>(
-        _ operation: @escaping @Sendable () throws -> T
+    /// Runs `operation` on `visionQueue` and resumes the caller when it ends.
+    /// Cancelling the caller makes the operation's next `check()` throw.
+    private func runOffPool<T: Sendable>(
+        _ operation: @escaping @Sendable (Cancellation) throws -> T
     ) async throws -> T {
-        let task = Task.detached(priority: priority, operation: operation)
+        let cancellation = Cancellation()
         return try await withTaskCancellationHandler {
-            try await task.value
+            try await withCheckedThrowingContinuation { continuation in
+                Self.visionQueue.async(qos: priority) {
+                    continuation.resume(with: Result { try operation(cancellation) })
+                }
+            }
         } onCancel: {
-            task.cancel()
+            cancellation.cancel()
         }
     }
 
-    private static func recognizePDFPage(_ pdfPage: PDFPage, at index: Int) throws -> LensOCRPage {
+    /// The caller's cancellation, readable from `visionQueue`, which has no task.
+    private final class Cancellation: Sendable {
+        private let cancelled = Mutex(false)
+
+        func cancel() {
+            cancelled.withLock { $0 = true }
+        }
+
+        func check() throws {
+            if cancelled.withLock({ $0 }) {
+                throw CancellationError()
+            }
+        }
+    }
+
+    private static func recognizePDFPage(
+        _ pdfPage: PDFPage,
+        at index: Int,
+        cancellation: Cancellation
+    ) throws -> LensOCRPage {
         let embedded = pdfPage.string?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         if !embedded.isEmpty {
             let lines = embedded
@@ -181,10 +216,14 @@ struct VisionLensOCR: LensTextRecognizing {
         guard let rendered = autoreleasepool(invoking: { rasterizePDFPage(pdfPage) }) else {
             return LensOCRPage(pageIndex: index, lines: [], fullText: "")
         }
-        return try recognizeSynchronously(image: rendered, pageIndex: index)
+        return try recognizeSynchronously(image: rendered, pageIndex: index, cancellation: cancellation)
     }
 
-    private static func recognizeSynchronously(image: UIImage, pageIndex: Int) throws -> LensOCRPage {
+    private static func recognizeSynchronously(
+        image: UIImage,
+        pageIndex: Int,
+        cancellation: Cancellation
+    ) throws -> LensOCRPage {
         try autoreleasepool {
             guard image.size.width > 0, image.size.height > 0 else {
                 throw LensOCRError.invalidImage
@@ -213,7 +252,7 @@ struct VisionLensOCR: LensTextRecognizing {
                 throw LensOCRError.recognitionFailed
             }
 
-            try Task.checkCancellation()
+            try cancellation.check()
             let observations = request.results ?? []
             let lines: [LensOCRLine] = observations.compactMap { observation in
                 guard let candidate = observation.topCandidates(1).first else { return nil }
