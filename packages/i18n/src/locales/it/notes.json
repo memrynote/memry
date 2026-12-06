@@ -576,7 +576,8 @@
     },
     "paste": {
       "attachmentMissing": "Un allegato incollato non è più nel vault da cui è stato copiato, quindi il suo blocco è stato omesso",
-      "attachmentFailed": "Impossibile portare in questa nota un allegato incollato, quindi il suo blocco è stato omesso"
+      "attachmentFailed": "Impossibile portare in questa nota un allegato incollato, quindi il suo blocco è stato omesso",
+      "filesUnreadable": "Impossibile leggere i file copiati. Copiali di nuovo nel tuo file manager."
     },
     "checkboxTask": {
       "converted": "Casella di controllo trasformata in attività",

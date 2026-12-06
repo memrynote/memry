@@ -576,7 +576,8 @@
     },
     "paste": {
       "attachmentMissing": "Vložená príloha už nie je v trezore, z ktorého bola skopírovaná, preto bol jej blok vynechaný",
-      "attachmentFailed": "Vloženú prílohu sa nepodarilo preniesť do tejto poznámky, preto bol jej blok vynechaný"
+      "attachmentFailed": "Vloženú prílohu sa nepodarilo preniesť do tejto poznámky, preto bol jej blok vynechaný",
+      "filesUnreadable": "Skopírované súbory sa nepodarilo prečítať. Skopírujte ich znova v správcovi súborov."
     },
     "checkboxTask": {
       "converted": "Začiarkavacie políčko sa zmenilo na úlohu",

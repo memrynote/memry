@@ -576,7 +576,8 @@
     },
     "paste": {
       "attachmentMissing": "Lampiran yang ditempel sudah tidak ada di brankas asal penyalinannya, jadi bloknya tidak disertakan",
-      "attachmentFailed": "Lampiran yang ditempel tidak dapat dibawa ke catatan ini, jadi bloknya tidak disertakan"
+      "attachmentFailed": "Lampiran yang ditempel tidak dapat dibawa ke catatan ini, jadi bloknya tidak disertakan",
+      "filesUnreadable": "File yang disalin tidak dapat dibaca. Salin lagi di pengelola file Anda."
     },
     "checkboxTask": {
       "converted": "Kotak centang diubah menjadi tugas",

@@ -576,7 +576,8 @@
     },
     "paste": {
       "attachmentMissing": "Lampiran yang ditampal tiada lagi dalam bilik kebal asal salinannya, jadi bloknya tidak disertakan",
-      "attachmentFailed": "Lampiran yang ditampal tidak dapat dibawa ke nota ini, jadi bloknya tidak disertakan"
+      "attachmentFailed": "Lampiran yang ditampal tidak dapat dibawa ke nota ini, jadi bloknya tidak disertakan",
+      "filesUnreadable": "Fail yang disalin tidak dapat dibaca. Salin semula dalam pengurus fail anda."
     },
     "checkboxTask": {
       "converted": "Kotak semak ditukar menjadi tugas",

@@ -423,7 +423,7 @@ vi.mock('./hooks', () => ({
     handleDragLeave: vi.fn(),
     handleDrop: vi.fn()
   })),
-  useEditorFileUpload: vi.fn(),
+  useEditorFileUpload: vi.fn(() => ({ pasteClipboardFiles: vi.fn() })),
   useTableCellImage: vi.fn(() => ({
     pickImageForCell: contentAreaMocks.pickImageForCell
   })),

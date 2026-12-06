@@ -576,7 +576,8 @@
     },
     "paste": {
       "attachmentMissing": "Vložená příloha už není v trezoru, ze kterého byla zkopírována, proto byl její blok vynechán",
-      "attachmentFailed": "Vloženou přílohu se nepodařilo přenést do této poznámky, proto byl její blok vynechán"
+      "attachmentFailed": "Vloženou přílohu se nepodařilo přenést do této poznámky, proto byl její blok vynechán",
+      "filesUnreadable": "Zkopírované soubory nebylo možné přečíst. Zkopírujte je znovu ve správci souborů."
     },
     "checkboxTask": {
       "converted": "Zaškrtávací políčko převedeno na úkol",

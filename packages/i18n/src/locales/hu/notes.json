@@ -576,7 +576,8 @@
     },
     "paste": {
       "attachmentMissing": "A beillesztett melléklet már nincs abban a széfben, ahonnan másolták, ezért a blokkja kimaradt",
-      "attachmentFailed": "A beillesztett mellékletet nem sikerült áthozni ebbe a jegyzetbe, ezért a blokkja kimaradt"
+      "attachmentFailed": "A beillesztett mellékletet nem sikerült áthozni ebbe a jegyzetbe, ezért a blokkja kimaradt",
+      "filesUnreadable": "A másolt fájlokat nem sikerült beolvasni. Másold ki őket újra a fájlkezelőben."
     },
     "checkboxTask": {
       "converted": "Jelölőnégyzet feladattá alakítva",

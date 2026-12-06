@@ -20,6 +20,19 @@ interface Staged {
  */
 export type DroppedFiles = { files: File[] } | { uris: string[] }
 
+/**
+ * Whether WebKitGTK hid the OS files of a drop or a paste: no `File` objects, and a URI list that
+ * reads empty. WebKitGTK names a file manager's drag or copy as `text/uri-list` but hands the page
+ * neither the files nor the list, so the shell reads them. A web link's list reads as the link.
+ */
+export function hidesOsFiles(data: DataTransfer): boolean {
+  return (
+    data.files.length === 0 &&
+    data.types.includes('text/uri-list') &&
+    data.getData('text/uri-list').trim() === ''
+  )
+}
+
 /** The file name a `file://` URI ends in, decoded. */
 export function uriFileName(uri: string): string {
   try {

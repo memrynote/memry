@@ -58,9 +58,12 @@ afterEach(() => {
   }
 })
 
-function mountEditor(uploadFile?: (file: File) => Promise<string>): BlockNoteEditor {
+function mountEditor(
+  uploadFile?: (file: File) => Promise<string>,
+  pasteOsFiles?: () => void
+): BlockNoteEditor {
   const editor = BlockNoteEditor.create({
-    pasteHandler: handleEditorPaste,
+    pasteHandler: (context) => handleEditorPaste({ ...context, pasteOsFiles }),
     uploadFile,
     initialContent: [
       { type: 'paragraph', content: 'Intro' },
@@ -266,6 +269,37 @@ describe('pasting an image copied outside the app', () => {
     )
     expect(uploads).toEqual([])
     expect(JSON.stringify(editor.document)).toContain('Quarterly numbers')
+  })
+})
+
+// #7217: WebKitGTK names a file manager's copy as `text/uri-list` and hands the page neither the
+// files nor the list, so the paste asks the shell for them.
+describe('pasting files a Linux file manager copied', () => {
+  it('asks the shell for the files when the page was handed none', () => {
+    const pasteOsFiles = vi.fn()
+    const editor = mountEditor(undefined, pasteOsFiles)
+    const before = JSON.stringify(editor.document)
+    const data = new FakeDataTransfer()
+    data.setData('text/uri-list', '')
+
+    dispatchClipboardEvent(editor, 'paste', data)
+
+    expect(pasteOsFiles).toHaveBeenCalledTimes(1)
+    expect(JSON.stringify(editor.document)).toBe(before)
+  })
+
+  it('pastes a copied web link as a link without asking the shell', () => {
+    const pasteOsFiles = vi.fn()
+    const editor = mountEditor(undefined, pasteOsFiles)
+    placeCursorAfter(editor, 'Intro')
+    const data = new FakeDataTransfer()
+    data.setData('text/uri-list', 'https://example.com/')
+    data.setData('text/plain', 'https://example.com/')
+
+    dispatchClipboardEvent(editor, 'paste', data)
+
+    expect(pasteOsFiles).not.toHaveBeenCalled()
+    expect(JSON.stringify(editor.document[0])).toContain('https://example.com/')
   })
 })
 

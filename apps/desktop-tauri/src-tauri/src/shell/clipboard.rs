@@ -1,6 +1,7 @@
 //! The app's own clipboard access: the text read of quick capture's prefill and Edit > Paste and
 //! Match Style, the image write of `clipboard_write_image`, the webview paste of the editor menu's
-//! Paste, and the recovery phrase's copy and clear (`memry_desktop::shell::secret_clipboard`).
+//! Paste, the file list of a Linux file manager's copy, and the recovery phrase's copy and clear
+//! (`memry_desktop::shell::secret_clipboard`).
 
 use std::sync::OnceLock;
 use std::time::Duration;
@@ -68,6 +69,48 @@ pub async fn paste(window: &WebviewWindow<Wry>) -> Result<(), CommandError> {
 }
 
 const PASTE_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// The local files a file manager copied, as the paths of the clipboard's `text/uri-list`.
+/// WebKitGTK names that flavour to a paste event but hands the page neither the files nor the
+/// list: `DataTransfer::allowsFileAccess` is false on GTK (webkit.org/b/271957), and the list's
+/// `file:` URLs are filtered out of `getData`. A list this app owns is ignored: a page can put
+/// `text/uri-list` on the clipboard, and only another program may name the files the app reads.
+/// GTK reads asynchronously on the main thread, which keeps answering selection requests.
+#[cfg(target_os = "linux")]
+pub async fn file_paths(app: &AppHandle<Wry>) -> Result<Vec<std::path::PathBuf>, CommandError> {
+    let (done, read) = tokio::sync::oneshot::channel();
+    app.run_on_main_thread(move || {
+        use gtk::gdk::SELECTION_CLIPBOARD;
+        if gtk::gdk::selection_owner_get(&SELECTION_CLIPBOARD).is_some() {
+            done.send(Vec::new()).ok();
+            return;
+        }
+        gtk::Clipboard::get(&SELECTION_CLIPBOARD).request_uris(move |_, uris| {
+            let paths = uris
+                .iter()
+                .filter_map(|uri| gtk::glib::filename_from_uri(uri).ok())
+                .map(|(path, _host)| path)
+                .collect();
+            done.send(paths).ok();
+        });
+    })
+    .map_err(file_list_failed)?;
+    tokio::time::timeout(PASTE_TIMEOUT, read)
+        .await
+        .map_err(|_| file_list_failed("the clipboard did not answer"))?
+        .map_err(file_list_failed)
+}
+
+/// macOS and Windows hand the page a copied file, so the paste never asks.
+#[cfg(not(target_os = "linux"))]
+pub async fn file_paths(_app: &AppHandle<Wry>) -> Result<Vec<std::path::PathBuf>, CommandError> {
+    Ok(Vec::new())
+}
+
+#[cfg(target_os = "linux")]
+fn file_list_failed(error: impl std::fmt::Display) -> CommandError {
+    CommandError::new(ErrorKind::Internal, "clipboard_files", error.to_string())
+}
 
 fn paste_failed(error: impl std::fmt::Display) -> CommandError {
     CommandError::new(ErrorKind::Internal, "clipboard_paste", error.to_string())

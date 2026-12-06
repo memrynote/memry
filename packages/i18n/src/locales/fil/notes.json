@@ -576,7 +576,8 @@
     },
     "paste": {
       "attachmentMissing": "Wala na sa vault na pinagkopyahan ang na-paste na attachment, kaya hindi isinama ang block nito",
-      "attachmentFailed": "Hindi maidala sa note na ito ang na-paste na attachment, kaya hindi isinama ang block nito"
+      "attachmentFailed": "Hindi maidala sa note na ito ang na-paste na attachment, kaya hindi isinama ang block nito",
+      "filesUnreadable": "Hindi mabasa ang mga kinopyang file. Kopyahin ulit ang mga ito sa iyong file manager."
     },
     "checkboxTask": {
       "converted": "Ginawang gawain ang checkbox",
