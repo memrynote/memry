@@ -853,7 +853,7 @@ jobs:
         timeout-minutes: 20
         env:
           MEMRY_ML_MODEL_DIR: ${{ runner.temp }}/models/onnx-community/embeddinggemma-2-ONNX
-        run: cargo test -p memry-ml-worker --test embed -- --ignored
+        run: cargo test -p memry-ml-worker --test embed -- --ignored --nocapture
 
       # The vision encoder (109 MB) has its own cache entry, holding only its two files, so the
       # text entry above stays as it is.
