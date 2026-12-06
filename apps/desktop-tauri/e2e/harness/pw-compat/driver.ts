@@ -205,15 +205,24 @@ export class PageCore {
     await this.pointer([{ type: 'pointerUp', button: BUTTON_INDEX[button] }])
   }
 
+  /**
+   * Clicks at (`x`, `y`). With `aim`, a press that lands outside that element is stopped before
+   * the page sees it, and the result is false (`in-page.mjs` `watch`).
+   */
   async clickAt(
     x: number,
     y: number,
-    { button = 'left', clickCount = 1, modifiers = [] as string[] } = {}
-  ): Promise<void> {
+    {
+      button = 'left',
+      clickCount = 1,
+      modifiers = [] as string[],
+      aim = undefined as LocatorSpec | undefined
+    } = {}
+  ): Promise<boolean> {
     this.mouseX = x
     this.mouseY = y
     const index = BUTTON_INDEX[button as MouseButton]
-    await this.pw('watch')
+    await this.pw('watch', aim ?? null)
     const presses = Array.from({ length: clickCount }, () => [
       { type: 'pointerDown', button: index },
       { type: 'pointerUp', button: index }
@@ -230,7 +239,8 @@ export class PageCore {
     } finally {
       if (modifiers.length > 0) await this.pw('hold', null)
     }
-    await this.pw('fixup', Math.round(x), Math.round(y), index, clickCount)
+    const outcome = await this.pw('fixup', Math.round(x), Math.round(y), index, clickCount)
+    return outcome !== 'misdirected'
   }
 
   async wheel(deltaX: number, deltaY: number): Promise<void> {

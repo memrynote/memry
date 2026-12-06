@@ -339,6 +339,45 @@ test('a driver without pointer events gets them ahead of its press, on what it p
   ])
 })
 
+test('a click aimed at an element that a layout shift moved away never reaches what moved there', () => {
+  // Windows: the inbox note editor grew 30 px after "File to" was found stable, and the press
+  // meant for it switched the type selector to Task, which removed the folder picker.
+  const { dom, pw } = page(
+    '<button id="task">Task</button><button id="file"><span id="label">File to</span></button>'
+  )
+  const doc = dom.window.document
+  const events = []
+  for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) {
+    doc.addEventListener(type, (event) => events.push(`${type} ${event.target.id}`), true)
+  }
+  const field = doc.createElement('input')
+  doc.body.append(field)
+  const press = (id) => {
+    field.focus()
+    events.length = 0
+    pw.watch({ steps: [{ kind: 'css', selector: '#file' }] })
+    const init = { bubbles: true, cancelable: true, button: 0 }
+    for (const type of ['mousedown', 'mouseup', 'click']) {
+      doc.getElementById(id).dispatchEvent(new dom.window.MouseEvent(type, init))
+    }
+    doc.elementFromPoint = () => doc.getElementById(id)
+    return pw.fixup(10, 10, 0, 1)
+  }
+
+  assert.equal(press('task'), 'misdirected')
+  assert.deepEqual(events, [])
+  assert.equal(doc.activeElement, field)
+
+  assert.notEqual(press('label'), 'misdirected')
+  assert.deepEqual(events, [
+    'pointerdown label',
+    'mousedown label',
+    'pointerup label',
+    'mouseup label',
+    'click label'
+  ])
+})
+
 test('a press settles focus once its mousedown handlers ran, and the click leaves it there', async () => {
   // Base UI's Select opens a frame after mousedown, hands focus back to the editor, and closes
   // when its trigger gains focus while open: focus from the click fixup closed the list it opened.

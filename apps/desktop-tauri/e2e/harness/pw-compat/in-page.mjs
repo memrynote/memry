@@ -572,18 +572,49 @@ export function memryPwInstall(win) {
   let seen = {}
   let watching = null
   const POINTER_BEFORE = { mousedown: 'pointerdown', mouseup: 'pointerup' }
+  const PRESS_START = new Set(['pointerdown', 'mousedown'])
+  const PRESS = new Set([
+    'pointerdown',
+    'pointerup',
+    'mousedown',
+    'mouseup',
+    'click',
+    'dblclick',
+    'contextmenu'
+  ])
 
   /**
    * Starts recording which events the driver itself dispatches for the next input. A driver that
    * sends `mousedown` and `mouseup` without pointer events gets them here, just ahead of each and
    * on its target, as a real press orders them: added after the click, a `pointerdown` lands on
    * whatever the click left at the point, such as the outside of a popover the click reshaped.
+   *
+   * `spec` names the element a locator click aims at, as Playwright's hit-target check does. The
+   * driver presses a round trip after `settle` found the element stable, and a late layout shift
+   * in that gap moves another element under the point (Windows: the inbox note editor grew 30 px,
+   * and the press meant for "File to" switched the type selector to Task). A press that lands
+   * outside the element is stopped here, before any handler of the page, and `fixup` reports it.
    */
-  function watch() {
-    seen = { activeBefore: doc.activeElement, watching: true }
+  function watch(spec) {
+    const aimed = spec ? queryAll(spec) : []
+    seen = {
+      activeBefore: doc.activeElement,
+      watching: true,
+      aimed: aimed.length === 1 ? aimed[0] : null
+    }
     if (watching) return true
     watching = (event) => {
       if (!seen.watching) return
+      if (seen.aimed) {
+        if (seen.misdirected === undefined && PRESS_START.has(event.type)) {
+          seen.misdirected = !(seen.aimed === event.target || seen.aimed.contains(event.target))
+        }
+        if (seen.misdirected && PRESS.has(event.type)) {
+          event.stopImmediatePropagation()
+          event.preventDefault()
+          return
+        }
+      }
       const pointer = POINTER_BEFORE[event.type]
       if (pointer && !seen[pointer] && typeof win.PointerEvent === 'function') {
         event.target.dispatchEvent(
@@ -607,6 +638,7 @@ export function memryPwInstall(win) {
       'pointerup',
       'mousedown',
       'mouseup',
+      'click',
       'dblclick',
       'contextmenu',
       'mouseover',
@@ -705,6 +737,7 @@ export function memryPwInstall(win) {
    */
   function fixup(x, y, button, clickCount) {
     seen.watching = false
+    if (seen.misdirected) return 'misdirected'
     const el = doc.elementFromPoint(x, y)
     if (!el) return false
     const buttons = button === 0 ? 1 : button === 2 ? 2 : 4

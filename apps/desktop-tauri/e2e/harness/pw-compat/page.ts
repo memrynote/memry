@@ -50,15 +50,15 @@ class Mouse {
   up(options: { button?: MouseButton } = {}): Promise<void> {
     return this.core.mouseUp(options.button ?? 'left')
   }
-  click(
+  async click(
     x: number,
     y: number,
     options: { button?: MouseButton; clickCount?: number } = {}
   ): Promise<void> {
-    return this.core.clickAt(x, y, options)
+    await this.core.clickAt(x, y, options)
   }
-  dblclick(x: number, y: number, options: { button?: MouseButton } = {}): Promise<void> {
-    return this.core.clickAt(x, y, { ...options, clickCount: 2 })
+  async dblclick(x: number, y: number, options: { button?: MouseButton } = {}): Promise<void> {
+    await this.core.clickAt(x, y, { ...options, clickCount: 2 })
   }
   wheel(deltaX: number, deltaY: number): Promise<void> {
     return this.core.wheel(deltaX, deltaY)
