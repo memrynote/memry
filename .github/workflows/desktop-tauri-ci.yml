@@ -261,9 +261,6 @@ jobs:
 
       - name: sccache
         uses: ./.github/actions/sccache
-        with:
-          access-key-id: ${{ secrets.SCCACHE_R2_ACCESS_KEY_ID }}
-          secret-access-key: ${{ secrets.SCCACHE_R2_SECRET_ACCESS_KEY }}
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile --ignore-scripts
@@ -463,11 +460,11 @@ jobs:
       - name: libsodium archives
         uses: ./.github/actions/libsodium-dist
 
+      # Linux x64 only: the repo's 10 GB Actions cache has room beside rust-cache's entries for one
+      # platform's sccache entries, and Linux x64 is the leg every pull request and merge group runs.
       - name: sccache
+        if: runner.os == 'Linux' && runner.arch == 'X64'
         uses: ./.github/actions/sccache
-        with:
-          access-key-id: ${{ secrets.SCCACHE_R2_ACCESS_KEY_ID }}
-          secret-access-key: ${{ secrets.SCCACHE_R2_SECRET_ACCESS_KEY }}
 
       # Only the Tauri app and the workspace packages it depends on: this job never runs the
       # Electron app, the extension or the sites, and their dependencies were a quarter of the
@@ -973,9 +970,6 @@ jobs:
 
       - name: sccache
         uses: ./.github/actions/sccache
-        with:
-          access-key-id: ${{ secrets.SCCACHE_R2_ACCESS_KEY_ID }}
-          secret-access-key: ${{ secrets.SCCACHE_R2_SECRET_ACCESS_KEY }}
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile --ignore-scripts --filter "@memry/desktop-tauri..."
