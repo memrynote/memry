@@ -51,6 +51,25 @@ pub async fn e2e_clipboard_write(text: String) -> Result<(), CommandError> {
     .map_err(|error| CommandError::new(ErrorKind::Internal, "e2e_clipboard", error.to_string()))?
 }
 
+/// Kept for the run: X11 and Wayland serve a clipboard from its owner, so a dropped owner takes
+/// the file list with it.
+static FILE_LIST_OWNER: std::sync::Mutex<Option<arboard::Clipboard>> = std::sync::Mutex::new(None);
+
+/// Puts `paths` on the clipboard as a file copy in Explorer or Finder does.
+#[tauri::command]
+pub async fn e2e_clipboard_write_files(paths: Vec<String>) -> Result<(), CommandError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut clipboard = arboard::Clipboard::new().map_err(failure)?;
+        clipboard.set().file_list(&paths).map_err(failure)?;
+        *FILE_LIST_OWNER
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(clipboard);
+        Ok(())
+    })
+    .await
+    .map_err(|error| CommandError::new(ErrorKind::Internal, "e2e_clipboard", error.to_string()))?
+}
+
 /// The width and height of the image on the clipboard, `None` when it holds none. Reads through
 /// the clipboard plugin, as `clipboard_write_image` writes, off the main thread (`shell::clipboard`).
 #[tauri::command]

@@ -58,8 +58,16 @@ pub async fn paste(window: &WebviewWindow<Wry>) -> Result<(), CommandError> {
     window
         .with_webview(move |webview| run_paste(webview, done))
         .map_err(paste_failed)?;
-    pasted.await.map_err(paste_failed)?.map_err(paste_failed)
+    // WebView2 answers through a completion handler; one that never runs would leave the menu's
+    // Paste dead with no error.
+    tokio::time::timeout(PASTE_TIMEOUT, pasted)
+        .await
+        .map_err(|_| paste_failed("the webview did not take the paste"))?
+        .map_err(paste_failed)?
+        .map_err(paste_failed)
 }
+
+const PASTE_TIMEOUT: Duration = Duration::from_secs(5);
 
 fn paste_failed(error: impl std::fmt::Display) -> CommandError {
     CommandError::new(ErrorKind::Internal, "clipboard_paste", error.to_string())
