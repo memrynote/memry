@@ -13,6 +13,7 @@ macro_rules! shell {
             crate::commands::shell::shell_open_external,
             crate::commands::shell::shell_open_link,
             crate::commands::shell::shell_open_path,
+            crate::commands::shell::shell_paste,
             crate::commands::shell::shell_reveal_path,
             crate::commands::shell::shell_take_crash_reload,
         ] $($chain)*)

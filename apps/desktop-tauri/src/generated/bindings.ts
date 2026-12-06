@@ -965,6 +965,11 @@ export const commands = {
 	shellOpenLink: (url: string) => __TAURI_INVOKE<null>("shell_open_link", { url }),
 	/**  Opens a file of the open vault or the app data directory in the OS. */
 	shellOpenPath: (path: string) => __TAURI_INVOKE<null>("shell_open_path", { path }),
+	/**
+	 *  Pastes into the calling window's focused element as Cmd/Ctrl+V does: the note editor menu's
+	 *  Paste (`shell::clipboard::paste`).
+	 */
+	shellPaste: () => __TAURI_INVOKE<null>("shell_paste"),
 	/**  Shows a file of the open vault or the app data directory in the file manager. */
 	shellRevealPath: (path: string) => __TAURI_INVOKE<null>("shell_reveal_path", { path }),
 	/**

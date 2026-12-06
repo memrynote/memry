@@ -417,6 +417,7 @@
           "shell_open_external",
           "shell_open_link",
           "shell_open_path",
+          "shell_paste",
           "shell_reveal_path",
           "shell_show_context_menu",
           "shell_take_crash_reload",
