@@ -19,9 +19,7 @@
 //! time, but it walks the vault, so it is not hidden inside a keystroke.
 
 #[cfg(feature = "markdown")]
-#[cfg(feature = "markdown")]
-use std::collections::HashMap;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 

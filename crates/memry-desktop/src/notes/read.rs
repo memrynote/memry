@@ -149,12 +149,9 @@ pub fn get_file(open: &OpenVault, note_id: &str) -> Result<Option<FileView>, Not
 /// The live note `note_id` as the list shows it, `None` without a row (`notes:created`).
 pub fn list_item(open: &OpenVault, note_id: &str) -> Result<Option<NoteListItemView>, NotesError> {
     let listed = open.vault.note_files().listed_by_id(note_id)?;
-    let mut items: Vec<_> = listed
-        .map(|note| NoteListItemView::of(note, false))
-        .into_iter()
-        .collect();
-    fill_task_ids(open, &mut items);
-    Ok(items.pop())
+    let mut item = listed.map(|note| NoteListItemView::of(note, false));
+    fill_task_ids(open, item.as_mut_slice());
+    Ok(item)
 }
 
 pub fn list(open: &OpenVault, options: &NoteListOptions) -> Result<NoteListPageView, NotesError> {
