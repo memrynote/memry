@@ -16,6 +16,7 @@ import { typeInEditor } from '../../harness/editor'
 import { invokeTest } from '../../harness/invoke-test'
 import { NOTE_EDITOR, NOTE_TITLE } from '../../harness/notes'
 import { pressActions } from '../../harness/pw-compat/keys'
+import type { Locator } from '../../harness/pw-compat/locator'
 import type { Page } from '../../harness/pw-compat/page'
 import { test, expect } from '../../harness/test'
 import { invoke, type SelectResponse, vaultStatus } from '../../harness/vault-commands'
@@ -611,13 +612,25 @@ test.describe('Keyboard shortcuts', () => {
       .getByTestId('settings-nav')
       .getByRole('button', { name: 'Shortcuts', exact: true })
       .click()
-    const rebind = '[title="Click to rebind"]'
+    // Clicks a row's rebind button until the row records. The click is aimed at where the button
+    // was when it settled, and on a loaded runner the list can shift before it lands, so the row
+    // never records and its keys reach the app.
+    const record = async (row: Locator): Promise<void> => {
+      const recording = row.getByText('Press shortcut…')
+      await expect
+        .poll(async () => {
+          if ((await recording.count()) === 0)
+            await row.locator('[title="Click to rebind"]').click()
+          return recording.count()
+        })
+        .toBe(1)
+    }
 
     // While a row records, the app's own shortcuts stand down: ⌘K is reported as a conflict
     // instead of opening search, ⌘W instead of closing a tab.
     const tabsBefore = await tabs(page).count()
     const newNoteRow = settings.locator('.group').filter({ hasText: 'New Note' }).first()
-    await newNoteRow.locator(rebind).click()
+    await record(newNoteRow)
     await page.keyboard.press(`${MOD}+k`)
     await expect(newNoteRow.getByText('Conflicts with: Search')).toBeVisible()
     await expect(palette(page)).toHaveCount(0)
@@ -629,7 +642,7 @@ test.describe('Keyboard shortcuts', () => {
     await expect(settings).toBeVisible()
 
     const row = settings.locator('.group').filter({ hasText: 'Split Right' }).first()
-    await row.locator(rebind).click()
+    await record(row)
     await page.keyboard.press(`${MOD}+Alt+KeyY`)
     await expect(row.getByText('Y', { exact: true })).toBeVisible()
 
