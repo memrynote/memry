@@ -9,10 +9,11 @@
 //! one (`vec_note_chunks`, `<note_id>#<n>`). Hits under the query floor are dropped.
 //!
 //! The image leg (`semantic.ts:85-99`) reads `vec_images` when image embeddings are on:
-//! an image answers for the note that owns it, at its own floor of 0.68, shifted down by
-//! the 0.03 gap to the text floor. The voice leg (`semantic.ts:106-122`) reads `vec_voice`:
-//! a memo answers for itself, at the text floor when embedded from its transcript and at the
-//! audio floor of 0.68 (shifted down the same way) when embedded from its audio.
+//! an image answers for the note that owns it, at its own floor of 0.68, shifted by the
+//! gap to the text floor (up by 0.045). The voice leg (`semantic.ts:106-122`) reads
+//! `vec_voice`: a memo answers for itself, at the text floor when embedded from its
+//! transcript and at the audio floor of 0.68 (shifted the same way) when embedded from its
+//! audio.
 
 #[cfg(feature = "vec")]
 use crate::domain::voice_embeddings::VoiceSource;
@@ -26,9 +27,10 @@ pub struct SemanticHit {
     pub cosine: f64,
 }
 
-/// `EMBEDDING_QUERY_SIMILARITY_FLOOR` (`lib/embeddings-constants.ts:42`).
-pub const QUERY_SIMILARITY_FLOOR: f64 = 0.65;
-/// `EMBEDDING_IMAGE_QUERY_SIMILARITY_FLOOR` (`lib/embeddings-constants.ts:57`).
+/// `EMBEDDING_QUERY_SIMILARITY_FLOOR` (`lib/embeddings-constants.ts:48`, raised in #4679),
+/// the same value as [`crate::domain::search::semantic::QUERY_FLOOR`].
+pub const QUERY_SIMILARITY_FLOOR: f64 = 0.725;
+/// `EMBEDDING_IMAGE_QUERY_SIMILARITY_FLOOR` (`lib/embeddings-constants.ts:63`).
 pub const IMAGE_QUERY_SIMILARITY_FLOOR: f64 = 0.68;
 /// `EMBEDDING_AUDIO_QUERY_SIMILARITY_FLOOR` (`lib/embeddings-constants.ts:73`).
 pub const AUDIO_QUERY_SIMILARITY_FLOOR: f64 = 0.68;
@@ -76,7 +78,7 @@ fn consider(hits: &mut Vec<SemanticHit>, id: &str, cosine: f64) {
 /// (`chunks`, by `<note_id>#<n>`), each with its cosine distance, into one hit per
 /// note at its best cosine and drops those under the floor; then each image hit
 /// (`images`, by owning note, with its cosine) at or above the image floor counts
-/// for its note, shifted down to the text floor's scale. Best first, at most
+/// for its note, shifted to the text floor's scale. Best first, at most
 /// [`NEIGHBOURS`] (`semantic.ts:66-104`). Ties keep the order seen.
 pub fn best_windows(
     notes: impl IntoIterator<Item = (String, f64)>,
@@ -105,7 +107,7 @@ pub fn best_windows(
 
 /// `notes` (from [`best_windows`]) with the voice memos near the query (`semantic.ts:106-123`):
 /// each memo `(id, cosine, source)` at or above its source's floor, an audio-embedded one
-/// shifted down to the text floor's scale. Best first; ties keep notes first.
+/// shifted to the text floor's scale. Best first; ties keep notes first.
 #[cfg(feature = "vec")]
 pub fn with_voice(
     mut notes: Vec<SemanticHit>,
@@ -209,6 +211,27 @@ mod tests {
         assert!((hits[0].cosine - 0.8).abs() < 1e-12);
     }
 
+    /// #4679 raised the floor from 0.65 to 0.725: a note window or transcript memo in
+    /// between is an unrelated hit and is dropped.
+    #[cfg(feature = "vec")]
+    #[test]
+    fn a_hit_between_the_old_and_the_current_floor_is_dropped() {
+        let notes = best_windows(
+            [("related".to_owned(), 0.27), ("unrelated".to_owned(), 0.30)],
+            [("chunked#1".to_owned(), 0.32)],
+            Vec::new(),
+        );
+        let hits = with_voice(
+            notes,
+            [
+                ("spoken".to_owned(), 0.73, VoiceSource::Transcript),
+                ("mumbled".to_owned(), 0.70, VoiceSource::Transcript),
+            ],
+        );
+        let ids: Vec<&str> = hits.iter().map(|h| h.id.as_str()).collect();
+        assert_eq!(ids, ["related", "spoken"]);
+    }
+
     #[test]
     fn a_note_is_as_near_as_its_nearest_window() {
         let hits = best_windows(
@@ -240,7 +263,7 @@ mod tests {
     }
 
     /// `search-semantic.test.ts` voice memos: a transcript hit at the text floor, an audio
-    /// hit at the audio floor shifted down by the gap, both merged with the notes by cosine.
+    /// hit at the audio floor shifted by the gap, both merged with the notes by cosine.
     #[cfg(feature = "vec")]
     #[test]
     fn voice_memos_answer_at_their_source_floor() {
@@ -252,14 +275,14 @@ mod tests {
                 ("quiet".to_owned(), 0.64, VoiceSource::Transcript),
                 ("music".to_owned(), 0.78, VoiceSource::Audio),
                 ("noise".to_owned(), 0.67, VoiceSource::Audio),
-                ("edge".to_owned(), 0.65, VoiceSource::Transcript),
+                ("edge".to_owned(), 0.725, VoiceSource::Transcript),
             ],
         );
         let ids: Vec<&str> = hits.iter().map(|h| h.id.as_str()).collect();
-        assert_eq!(ids, ["spoken", "note", "music", "edge"]);
+        assert_eq!(ids, ["spoken", "music", "note", "edge"]);
         assert!(
-            (hits[2].cosine - 0.75).abs() < 1e-12,
-            "0.78 less the 0.03 gap"
+            (hits[1].cosine - 0.825).abs() < 1e-12,
+            "0.78 plus the 0.045 gap"
         );
     }
 
@@ -331,12 +354,12 @@ mod tests {
         assert!(hits.is_empty());
     }
 
-    /// `semantic.ts:85-99`: an image counts for its note at or above 0.68, shifted down by
-    /// 0.03, and lifts a note no text window found.
+    /// `semantic.ts:85-99`: an image counts for its note at or above 0.68, shifted up by
+    /// the 0.045 gap, and lifts a note no text window found.
     #[test]
-    fn an_image_counts_for_its_note_at_its_own_floor_shifted_down() {
+    fn an_image_counts_for_its_note_at_its_own_floor_shifted_to_the_text_scale() {
         let hits = best_windows(
-            [("a".to_owned(), 0.3)],
+            [("a".to_owned(), 0.2)],
             Vec::new(),
             [
                 ("a".to_owned(), 0.80),
@@ -348,11 +371,11 @@ mod tests {
         assert_eq!(got.len(), 2, "{got:?}");
         assert_eq!(got[0].0, "a");
         assert!(
-            (got[0].1 - 0.77).abs() < 1e-12,
+            (got[0].1 - 0.845).abs() < 1e-12,
             "the image beat the text window"
         );
         assert_eq!(got[1].0, "b");
-        assert!((got[1].1 - 0.67).abs() < 1e-12);
+        assert!((got[1].1 - 0.745).abs() < 1e-12);
     }
 
     /// Real vec0 tables: `vec_images` keys answer for the note before their first `/`, only
@@ -398,8 +421,8 @@ mod tests {
             .expect("note hits");
         let ids = |hits: &[SemanticHit]| hits.iter().map(|h| h.id.clone()).collect::<Vec<_>>();
         assert_eq!(ids(&on), ["text", "shot", "doc"]);
-        assert!((on[1].cosine - 0.77).abs() < 1e-6);
-        assert!((on[2].cosine - 0.72).abs() < 1e-6);
+        assert!((on[1].cosine - 0.845).abs() < 1e-6);
+        assert!((on[2].cosine - 0.795).abs() < 1e-6);
         assert_eq!(ids(&off), ["text"]);
         assert_eq!(
             ids(&broken),
@@ -431,7 +454,7 @@ mod tests {
             .call_blocking(move |conn| {
                 conn.execute(
                     "INSERT INTO vec_notes (note_id, embedding) VALUES ('n', ?1)",
-                    [to_blob(&axis(1, 0.7))],
+                    [to_blob(&axis(1, 0.8))],
                 )
                 .map_err(super::super::super::failed)?;
                 replace(
@@ -449,7 +472,7 @@ mod tests {
             .expect("note hits");
         let got: Vec<&str> = found.iter().map(|hit| hit.id.as_str()).collect();
         assert_eq!(got, ["memo", "n"]);
-        assert!((found[0].cosine - 0.87).abs() < 1e-6, "0.9 less the gap");
+        assert!((found[0].cosine - 0.945).abs() < 1e-6, "0.9 plus the gap");
         let got: Vec<&str> = broken.iter().map(|hit| hit.id.as_str()).collect();
         assert_eq!(got, ["n"]);
     }
