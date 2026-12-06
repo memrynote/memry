@@ -49,17 +49,15 @@ const chip = (page: Page, title: string | RegExp) =>
   root(page).getByRole('button', { name: typeof title === 'string' ? new RegExp(title) : title })
 
 /**
- * The "Connect Google" pill and the Google refresh button render once their reads return, and their
- * width moves the view switcher left: a click aimed at a view before then lands on its right-hand
- * neighbour (Windows runs ended on "timeline" after Year and "year" after Month), as
- * `calendar-marquee`'s `openCalendar` found. The seed's imported calendar shows the refresh button.
+ * The Google refresh button renders once the seed's imported calendar is read, and its width moves
+ * the view switcher left: a click aimed at a view before then lands on its right-hand neighbour
+ * (Windows runs ended on "timeline" after Year and "year" after Month), as `calendar-marquee`'s
+ * `openCalendar` found for the "Connect Google" pill. The seeded account is connected, so that pill
+ * never shows here.
  */
 async function openCalendar(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Calendar' }).click()
   await expect(root(page)).toBeVisible()
-  await expect(
-    root(page).getByRole('button', { name: 'Connect Google', exact: true })
-  ).toBeVisible()
   await expect(
     root(page).getByRole('button', { name: 'Refresh Google calendars', exact: true })
   ).toBeVisible()
