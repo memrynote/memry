@@ -1,7 +1,8 @@
-//! The account's events: sign-in, session and device linking.
+//! The account's events: sign-in, session, device linking and the plan.
 
 use memry_desktop::account::VaultRecoveryReason;
 use memry_desktop::account::binding::BindingState;
+use memry_desktop::billing::dto::BillingStatusDto;
 use serde::Serialize;
 
 /// A six-digit code was copied while the email code screen waits for one (`sync:otp-detected`).
@@ -136,3 +137,9 @@ impl From<&BindingState> for VaultBindingState {
 /// The open vault's binding changed (`sync:vault-binding-changed`).
 #[derive(Debug, Clone, Serialize, serde::Deserialize, specta::Type, tauri_specta::Event)]
 pub struct SyncVaultBindingChangedEvent(pub VaultBindingState);
+
+/// A `memry://billing/complete` reconcile read the account paid. The status is what
+/// `account_get_billing_status` would answer now, so an open Account pane shows the plan without
+/// a remount (#7155; Electron has no such event and keeps the Free card until the pane remounts).
+#[derive(Debug, Clone, Serialize, serde::Deserialize, specta::Type, tauri_specta::Event)]
+pub struct BillingStatusChangedEvent(pub BillingStatusDto);

@@ -1594,6 +1594,7 @@ export const events = {
 	authOtpDetectedEvent: makeEvent<AuthOtpDetectedEvent, AuthOtpDetectedEvent>("auth-otp-detected-event"),
 	authSessionExpiredEvent: makeEvent<AuthSessionExpiredEvent, AuthSessionExpiredEvent>("auth-session-expired-event"),
 	authSessionRefreshedEvent: makeEvent<AuthSessionRefreshedEvent, AuthSessionRefreshedEvent>("auth-session-refreshed-event"),
+	billingStatusChangedEvent: makeEvent<BillingStatusChangedEvent, BillingStatusChangedEvent>("billing-status-changed-event"),
 	bookmarkCreatedEvent: makeEvent<BookmarkCreatedEvent, BookmarkCreatedEvent>("bookmark-created-event"),
 	bookmarkDeletedEvent: makeEvent<BookmarkDeletedEvent, BookmarkDeletedEvent>("bookmark-deleted-event"),
 	bookmarksReorderedEvent: makeEvent<BookmarksReorderedEvent, BookmarksReorderedEvent>("bookmarks-reordered-event"),
@@ -2305,6 +2306,13 @@ export type BillingLimits = {
 	maxVaults: number | null,
 	versionHistoryDays: number,
 };
+
+/**
+ *  A `memry://billing/complete` reconcile read the account paid. The status is what
+ *  `account_get_billing_status` would answer now, so an open Account pane shows the plan without
+ *  a remount (#7155; Electron has no such event and keeps the Free card until the pane remounts).
+ */
+export type BillingStatusChangedEvent = BillingStatusDto;
 
 /**
  *  `BillingStatus` of `paddle-billing.ts`. `plan`, `cadence` and `status` stay as the server
