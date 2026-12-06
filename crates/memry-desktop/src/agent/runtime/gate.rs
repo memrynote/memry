@@ -316,6 +316,19 @@ pub fn preview_kind_for_call(tool: &str, args: &Value) -> PreviewKind {
         .map_or(PreviewKind::Loss, |(_, kind)| *kind)
 }
 
+/// Desktop writes that write a file where the agent says. Tauri-only (#3551, Kaan 5 Dec): they
+/// ask every time, as a delete does, though their card shows fields.
+const FILE_EXPORTS: [&str; 2] = ["notes.exportPdf", "notes.exportHtml"];
+
+/// Whether no standing approval and no auto-accept covers this call: a delete or a file export.
+pub fn asks_every_time(tool: &str, args: &Value, preview_kind: PreviewKind) -> bool {
+    preview_kind == PreviewKind::Loss
+        || (tool == "vault_desktop_write"
+            && args["operation"]
+                .as_str()
+                .is_some_and(|operation| FILE_EXPORTS.contains(&operation)))
+}
+
 /// The operations [`DESKTOP_WRITE_KINDS`] classifies, for the drift test against the vectors.
 pub fn classified_desktop_writes() -> impl Iterator<Item = &'static str> {
     DESKTOP_WRITE_KINDS.iter().map(|(name, _)| *name)
@@ -348,9 +361,10 @@ pub enum Gate {
 /// `decideToolGate` without `pendingDecision`, which Electron's gate always passes as null.
 pub fn decide_tool_gate(input: &GateInput<'_>) -> Gate {
     let preview_kind = preview_kind_for_call(input.tool, input.args);
-    // Tauri-only (#5143, #3545): a delete asks even in auto-accept mode, whether a dedicated
-    // delete tool or a desktop API operation. Electron auto-accepts every call.
-    if input.mode == ToolApprovalMode::AlwaysAccept && preview_kind != PreviewKind::Loss {
+    let asks_always = asks_every_time(input.tool, input.args, preview_kind);
+    // Tauri-only (#5143, #3545, #3551): a delete or an export asks even in auto-accept mode,
+    // whether a dedicated tool or a desktop API operation. Electron auto-accepts every call.
+    if input.mode == ToolApprovalMode::AlwaysAccept && !asks_always {
         return Gate::AutoApprove;
     }
     if catalog().get(input.tool).map(|spec| spec.class) == Some(ToolClass::Read) {
@@ -360,9 +374,9 @@ pub fn decide_tool_gate(input: &GateInput<'_>) -> Gate {
         requires_diff: preview_kind != PreviewKind::None,
         preview_kind,
     };
-    // A delete is never trustable, and a rewrite of the user's own note or journal is reviewed
-    // in the page every time.
-    if preview_kind == PreviewKind::Loss || is_in_page_review_tool(input.tool) {
+    // A delete or an export is never trustable, and a rewrite of the user's own note or journal
+    // is reviewed in the page every time.
+    if asks_always || is_in_page_review_tool(input.tool) {
         return await_user;
     }
     let trusted = |list: &[String]| list.iter().any(|tool| tool == input.tool);

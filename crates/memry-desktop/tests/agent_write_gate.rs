@@ -125,6 +125,10 @@ const DESKTOP_RENAME: (&str, &str) = (
     "vault_desktop_write",
     r#"{"operation":"notes.rename","args":["note-1","Renamed"]}"#,
 );
+const DESKTOP_EXPORT: (&str, &str) = (
+    "vault_desktop_write",
+    r#"{"operation":"notes.exportHtml","args":[{"noteId":"note-1","outputPath":"/tmp/n.html"}]}"#,
+);
 const DESKTOP_DELETE: (&str, &str) = (
     "vault_desktop_write",
     r#"{"operation":"notes.delete","args":["note-1"]}"#,
@@ -333,7 +337,7 @@ mod order {
     }
 
     /// Departure from Electron (#5143): neither "always allow" on `vault_desktop_write`, at either
-    /// scope, nor auto-accept covers a delete through it. Exports and settings writes are no
+    /// scope, nor auto-accept covers a delete through it. Renames and settings writes are no
     /// deletes.
     #[test]
     fn a_desktop_delete_asks_whatever_was_trusted() {
@@ -361,7 +365,7 @@ mod order {
                 "{operation} was auto-accepted"
             );
         }
-        for operation in ["notes.rename", "notes.exportPdf", "settings.set"] {
+        for operation in ["notes.rename", "settings.set"] {
             let fields = call(operation);
             assert_eq!(
                 decide_call(tool, &fields, &[], &[], Ask),
@@ -384,6 +388,28 @@ mod order {
             decide("vault_delete_note", &[], &[], AlwaysAccept),
             asks(PreviewKind::Loss)
         );
+    }
+
+    /// Departure from Electron (#3551, Kaan 5 Dec): an export writes a file where the agent says,
+    /// so it asks every time, as a delete does, with its fields preview.
+    #[test]
+    fn a_desktop_export_asks_whatever_was_trusted() {
+        let tool = "vault_desktop_write";
+        for operation in ["notes.exportPdf", "notes.exportHtml"] {
+            let export = json!({ "operation": operation, "args": [] });
+            for (trust, vault, mode) in [
+                (&[][..], &[][..], Ask),
+                (&[tool][..], &[][..], Ask),
+                (&[][..], &[tool][..], Ask),
+                (&[][..], &[][..], AlwaysAccept),
+            ] {
+                assert_eq!(
+                    decide_call(tool, &export, trust, vault, mode),
+                    asks(PreviewKind::Fields),
+                    "{operation} skipped its card"
+                );
+            }
+        }
     }
 
     /// Departure from Electron (#3545, Kaan 30 Nov): auto-accept covers every write except a

@@ -11,6 +11,7 @@
 //! [`ToolRegistry`]: crate::agent::mcp::ToolRegistry
 
 mod desktop_describe;
+mod desktop_export;
 mod note_sync;
 pub mod preview;
 mod read_canvas;
@@ -36,6 +37,7 @@ use crate::agent::mcp::{CallContext, ToolError, ToolErrorCode, ToolReply, VaultT
 use crate::session::{OpenVault, Session};
 use crate::sync::ops::sync_eligible;
 
+pub use desktop_export::{ExportFormat, ExportReply, NoteExports};
 pub use read_canvas::CANVAS_DISABLED;
 pub use view_file::FileViewer;
 pub use write_notes::{NoteWriteEvents, NoteWrites};
@@ -49,6 +51,7 @@ pub struct DesktopToolHost {
     identity: Arc<dyn SecureStore>,
     viewer: Option<FileViewer>,
     note_writes: Option<NoteWrites>,
+    exports: Option<Arc<dyn NoteExports>>,
 }
 
 impl DesktopToolHost {
@@ -60,6 +63,7 @@ impl DesktopToolHost {
             identity,
             viewer: None,
             note_writes: None,
+            exports: None,
         }
     }
 
@@ -142,6 +146,7 @@ impl VaultToolHost for DesktopToolHost {
                 .map(ToolReply::new)
             }
             view_file::TOOL => self.view_file(args).await,
+            desktop_export::TOOL => self.desktop_write(args).await,
             _ if write_notes::TOOLS.contains(&tool) || tool == write_journal::TOOL => {
                 let Some(writes) = self.note_writes.clone() else {
                     return Err(not_available(tool));

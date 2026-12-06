@@ -12,11 +12,12 @@ use super::approvals::{
     AlwaysAllowScope, Approvals, ApproveToolDecision, Outcome, PendingApproval,
 };
 use super::gate::{
-    Gate, GateInput, PreviewKind, ToolApprovalMode, decide_tool_gate, is_in_page_review_tool,
-    review_target_for_tool,
+    Gate, GateInput, PreviewKind, ToolApprovalMode, asks_every_time, decide_tool_gate,
+    is_in_page_review_tool, review_target_for_tool,
 };
 use super::grants::{TurnGrant, TurnGrants};
 use crate::agent::mcp::{GateDecision, GateRequest, WriteGate};
+use serde_json::Value;
 
 pub const NO_TURN: &str =
     "Vault writes are only available to a tool call inside a running memrynote Agent turn.";
@@ -162,12 +163,14 @@ impl AgentWriteGate {
         &self,
         conversation_id: &str,
         tool: &str,
+        args: &Value,
         preview_kind: PreviewKind,
         scope: AlwaysAllowScope,
     ) -> Result<(), String> {
-        // The gate ignores a standing approval for a loss and an in-page review, so none is
-        // recorded. For `vault_desktop_write` one would also trust the tool's other operations.
-        if preview_kind == PreviewKind::Loss || is_in_page_review_tool(tool) {
+        // The gate ignores a standing approval for a loss, an export and an in-page review, so
+        // none is recorded. For `vault_desktop_write` one would also trust the tool's other
+        // operations.
+        if asks_every_time(tool, args, preview_kind) || is_in_page_review_tool(tool) {
             return Ok(());
         }
         match scope {
@@ -248,8 +251,13 @@ impl WriteGate for AgentWriteGate {
             return denied(NO_TURN);
         }
         if let ApproveToolDecision::AllowAlways { scope } = decision
-            && let Err(error) =
-                self.record_standing_approval(&conversation_id, request.tool, preview_kind, scope)
+            && let Err(error) = self.record_standing_approval(
+                &conversation_id,
+                request.tool,
+                request.args,
+                preview_kind,
+                scope,
+            )
         {
             tracing::error!(
                 scope = "AgentRuntime",

@@ -83,7 +83,7 @@ const UNPORTED: [&str; 46] = [
     "vault_desktop_write",
 ];
 
-/// The host `shell::agent` builds for `open`, with no PDF worker.
+/// The host `shell::agent` builds for `open`, with no PDF worker and no PDF printer.
 fn tools(
     app: &AppHandle<MockRuntime>,
     session: Session,
@@ -95,7 +95,7 @@ fn tools(
         pdf: None,
     };
     let tools = DesktopToolHost::new(session, open.vault_id.clone(), store);
-    with_app_tools(app, tools, viewer)
+    with_app_tools(app, tools, viewer, None)
 }
 
 /// A chat whose agent calls the tools the app builds.
@@ -409,6 +409,35 @@ fn a_created_note_without_checklists_pushes() {
 
     assert!(note["created_tasks"].is_null(), "{note}");
     pushed(&passes, 1, "the created note");
+}
+
+/// #3551: `notes.exportHtml` through `vault_desktop_write` shows its card, then writes the note
+/// where the agent named.
+#[test]
+fn an_export_asks_and_writes_the_file_the_agent_named() {
+    let chat = chat();
+    let conversation = chat.create();
+    let note = write(
+        &chat,
+        &conversation,
+        "vault_create_note",
+        json!({ "title": "Plan", "content_markdown": "Ship the export\n" }),
+    );
+    let out = tempfile::tempdir().unwrap();
+    let target = out.path().join("plan.html");
+
+    let reply = write(
+        &chat,
+        &conversation,
+        "vault_desktop_write",
+        json!({
+            "operation": "notes.exportHtml",
+            "args": [{ "noteId": note["id"], "outputPath": target }],
+        }),
+    );
+    assert_eq!(reply, json!({ "success": true, "path": target }));
+    let html = std::fs::read_to_string(&target).unwrap();
+    assert!(html.contains("Ship the export"), "{html}");
 }
 
 #[test]
