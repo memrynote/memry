@@ -233,6 +233,47 @@ fn tasks_undo_completion_restores_the_occurrence_and_deletes_the_next_one() {
     );
 }
 
+/// The next occurrence goes with its subtasks, as Electron's `deleteTask(nextOccurrenceId)`
+/// takes the branch (`packages/domain-tasks/src/commands.ts:431-452`): none stays live with a
+/// `parentId` naming a tombstone.
+#[test]
+fn tasks_undo_completion_deletes_the_next_occurrences_subtasks() {
+    let f = Fixture::new();
+    let id = f.daily("Water plants");
+    let completion = f
+        .service
+        .complete(TaskCompleteInput {
+            id: id.clone(),
+            ..TaskCompleteInput::default()
+        })
+        .unwrap()
+        .mutation;
+    let next = completion
+        .next_occurrence
+        .expect("the next occurrence")
+        .task
+        .id;
+    let step = f.subtask(&next);
+
+    let undone = f
+        .service
+        .undo_completion(completion.undo.expect("an undo"))
+        .unwrap();
+
+    assert_eq!(
+        undone.events,
+        [
+            TaskEvent::Updated(id),
+            TaskEvent::Deleted(step.clone()),
+            TaskEvent::Deleted(next)
+        ]
+    );
+    assert!(
+        f.service.get(&step).unwrap().is_none(),
+        "the subtask is gone"
+    );
+}
+
 #[test]
 fn tasks_undo_completion_refuses_a_field_no_undo_restores() {
     let f = Fixture::new();
