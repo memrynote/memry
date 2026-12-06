@@ -574,6 +574,10 @@
     "upload": {
       "failed": "Tidak dapat melampirkan fail itu"
     },
+    "paste": {
+      "attachmentMissing": "Lampiran yang ditampal tiada lagi dalam bilik kebal asal salinannya, jadi bloknya tidak disertakan",
+      "attachmentFailed": "Lampiran yang ditampal tidak dapat dibawa ke nota ini, jadi bloknya tidak disertakan"
+    },
     "checkboxTask": {
       "converted": "Kotak semak ditukar menjadi tugas",
       "hint": "Kotak semak baharu menjadi tugas. Tekan {undo} untuk mengekalkannya sebagai kotak semak.",

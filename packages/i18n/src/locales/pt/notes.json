@@ -574,6 +574,10 @@
     "upload": {
       "failed": "Não foi possível anexar esse arquivo"
     },
+    "paste": {
+      "attachmentMissing": "Um anexo colado já não está no cofre de onde foi copiado, por isso o bloco foi omitido",
+      "attachmentFailed": "Não foi possível trazer um anexo colado para esta nota, por isso o bloco foi omitido"
+    },
     "checkboxTask": {
       "converted": "Caixa de seleção convertida em tarefa",
       "hint": "Uma nova caixa de seleção vira uma tarefa. Pressione {undo} para mantê-la como caixa de seleção.",

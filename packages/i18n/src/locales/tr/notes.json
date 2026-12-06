@@ -574,6 +574,10 @@
     "upload": {
       "failed": "Bu dosya eklenemedi"
     },
+    "paste": {
+      "attachmentMissing": "Yapıştırılan ek, kopyalandığı kasada artık yok, bu yüzden bloğu eklenmedi",
+      "attachmentFailed": "Yapıştırılan ek bu nota getirilemedi, bu yüzden bloğu eklenmedi"
+    },
     "checkboxTask": {
       "converted": "Onay kutusu göreve dönüştürüldü",
       "hint": "Yeni bir onay kutusu göreve dönüşür. Onay kutusu olarak kalması için {undo} tuşlarına basın.",

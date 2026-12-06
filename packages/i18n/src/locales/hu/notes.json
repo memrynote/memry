@@ -574,6 +574,10 @@
     "upload": {
       "failed": "Nem sikerült csatolni a fájlt"
     },
+    "paste": {
+      "attachmentMissing": "A beillesztett melléklet már nincs abban a széfben, ahonnan másolták, ezért a blokkja kimaradt",
+      "attachmentFailed": "A beillesztett mellékletet nem sikerült áthozni ebbe a jegyzetbe, ezért a blokkja kimaradt"
+    },
     "checkboxTask": {
       "converted": "Jelölőnégyzet feladattá alakítva",
       "hint": "Az új jelölőnégyzetből feladat lesz. Ha jelölőnégyzetként szeretné megtartani, nyomja meg a(z) {undo} billentyűparancsot.",

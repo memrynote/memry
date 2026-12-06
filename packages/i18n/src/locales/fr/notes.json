@@ -574,6 +574,10 @@
     "upload": {
       "failed": "Impossible de joindre ce fichier"
     },
+    "paste": {
+      "attachmentMissing": "Une pièce jointe collée n'est plus dans le coffre d'où elle a été copiée, son bloc a donc été omis",
+      "attachmentFailed": "Impossible d'importer une pièce jointe collée dans cette note, son bloc a donc été omis"
+    },
     "checkboxTask": {
       "converted": "Case à cocher convertie en tâche",
       "hint": "Une nouvelle case à cocher devient une tâche. Appuyez sur {undo} pour la garder en case à cocher.",

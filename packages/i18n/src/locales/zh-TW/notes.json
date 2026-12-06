@@ -574,6 +574,10 @@
     "upload": {
       "failed": "無法附加該檔案"
     },
+    "paste": {
+      "attachmentMissing": "貼上的附件已不在複製來源的儲存庫中，因此未加入其區塊",
+      "attachmentFailed": "無法將貼上的附件帶入此筆記，因此未加入其區塊"
+    },
     "checkboxTask": {
       "converted": "核取方塊已轉換為任務",
       "hint": "新的核取方塊會轉換為任務。按 {undo} 可保留為核取方塊。",

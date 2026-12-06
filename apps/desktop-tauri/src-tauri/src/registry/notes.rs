@@ -6,6 +6,7 @@ macro_rules! notes {
         chain!(commands [
             // notes (`notes_upload_attachment` and `notes_upload_attachment_chunk` are binary
             // commands)
+            crate::commands::attachment_sources::notes_adopt_pasted_attachment::<Wry>,
             crate::commands::attachment_sources::notes_download_attachment_from_url::<Wry>,
             crate::commands::attachment_sources::notes_insert_existing_attachment::<Wry>,
             crate::commands::attachment_sources::notes_list_vault_attachments::<Wry>,

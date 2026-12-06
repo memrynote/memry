@@ -574,6 +574,10 @@
     "upload": {
       "failed": "No se pudo adjuntar ese archivo"
     },
+    "paste": {
+      "attachmentMissing": "Un adjunto pegado ya no está en la bóveda de la que se copió, así que se omitió su bloque",
+      "attachmentFailed": "No se pudo traer un adjunto pegado a esta nota, así que se omitió su bloque"
+    },
     "checkboxTask": {
       "converted": "Casilla convertida en tarea",
       "hint": "Una casilla nueva se convierte en tarea. Pulsa {undo} para mantenerla como casilla.",

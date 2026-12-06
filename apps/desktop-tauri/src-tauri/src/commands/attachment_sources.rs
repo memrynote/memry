@@ -1,13 +1,17 @@
 //! The cover and attachment pickers' sources besides an upload (#3531 14f-2b), through
 //! `memry_desktop::attachments`: `notes:list-vault-attachments`, `notes:insert-existing-attachment`
 //! and `notes:download-attachment-from-url` of `ipc/notes-handlers.ts`. The first two reject as
-//! Electron's handlers do; a URL download answers why it saved nothing, as Electron's does.
+//! Electron's handlers do; a URL download answers why it saved nothing, as Electron's does. A
+//! block pasted from another note or vault brings its attachment (`notes:adopt-pasted-attachment`).
 
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use memry_desktop::attachments::{
-    self, InsertedAttachment, RemoteFailure, RemoteImages, VaultAttachmentEntry,
+    self, InsertedAttachment, PasteFailure, PastedAttachmentSource, RemoteFailure, RemoteImages,
+    VaultAttachmentEntry,
 };
+use memry_desktop::session::Session;
 use serde::Serialize;
 use tauri::{AppHandle, Manager, Runtime, Wry};
 
@@ -109,6 +113,49 @@ pub async fn notes_download_attachment_from_url<R: Runtime>(
                         reason: RemoteFailure::WriteFailed,
                     }
                 }
+            },
+        )
+    })
+    .await
+}
+
+/// What a pasted block's attachment came to: the ref to embed it with, or why there is none.
+#[derive(Debug, Serialize, specta::Type)]
+#[serde(tag = "status", rename_all = "camelCase")]
+pub enum PastedAdoption {
+    Adopted {
+        // The ref for the receiving note's block.
+        #[serde(rename = "ref")]
+        reference: String,
+    },
+    Failed {
+        reason: PasteFailure,
+    },
+}
+
+/// Points a block pasted into `note_id` at its attachment: the same file in the source vault, or
+/// a copy in the note's own attachments folder when it came from another vault.
+#[tauri::command]
+#[specta::specta]
+pub async fn notes_adopt_pasted_attachment<R: Runtime>(
+    app: AppHandle<R>,
+    note_id: String,
+    reference: String,
+    source: PastedAttachmentSource,
+) -> Result<PastedAdoption, CommandError> {
+    let known: Vec<PathBuf> = app
+        .state::<Session>()
+        .registry()
+        .stored()
+        .into_iter()
+        .map(|vault| PathBuf::from(vault.path))
+        .collect();
+    blocking("notes_adopt_pasted_attachment", move || {
+        let open = open_vault(&app)?;
+        Ok(
+            match attachments::adopt_pasted(&open, &known, &note_id, &reference, &source) {
+                Ok(reference) => PastedAdoption::Adopted { reference },
+                Err(reason) => PastedAdoption::Failed { reason },
             },
         )
     })

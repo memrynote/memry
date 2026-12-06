@@ -574,6 +574,10 @@
     "upload": {
       "failed": "Diese Datei konnte nicht angehängt werden"
     },
+    "paste": {
+      "attachmentMissing": "Ein eingefügter Anhang ist nicht mehr im Tresor, aus dem er kopiert wurde, daher wurde sein Block ausgelassen",
+      "attachmentFailed": "Ein eingefügter Anhang konnte nicht in diese Notiz übernommen werden, daher wurde sein Block ausgelassen"
+    },
     "checkboxTask": {
       "converted": "Kontrollkästchen in eine Aufgabe umgewandelt",
       "hint": "Ein neues Kontrollkästchen wird zur Aufgabe. Drücke {undo}, um es als Kontrollkästchen zu behalten.",

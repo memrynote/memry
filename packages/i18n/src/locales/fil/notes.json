@@ -574,6 +574,10 @@
     "upload": {
       "failed": "Hindi ma-attach ang file na iyon"
     },
+    "paste": {
+      "attachmentMissing": "Wala na sa vault na pinagkopyahan ang na-paste na attachment, kaya hindi isinama ang block nito",
+      "attachmentFailed": "Hindi maidala sa note na ito ang na-paste na attachment, kaya hindi isinama ang block nito"
+    },
     "checkboxTask": {
       "converted": "Ginawang gawain ang checkbox",
       "hint": "Nagiging gawain ang bagong checkbox. Pindutin ang {undo} para manatili itong checkbox.",
