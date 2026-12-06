@@ -66,8 +66,17 @@ fn a_windows_delete_of_a_later_root_keeps_its_text_here_and_on_the_other_device(
         .apply_update(&note, &delete, "main")
         .expect("lands");
 
-    assert!(applied.is_some(), "told as an edit, so the file is written");
+    let here = reopened(&f, &note);
+    for words in ["words of a", "words of b and a week of edits"] {
+        assert!(here.text().contains(words), "{words}: {}", here.text());
+    }
+    assert_eq!(here.roots(), 1);
     let local = f.local_blobs(&note);
+    for update in local.iter().chain([&delete]) {
+        device_b.apply(update);
+    }
+    assert_eq!(device_b.text(), here.text());
+    assert!(applied.is_some(), "told as an edit, so the file is written");
     assert_eq!(
         local.len(),
         1,
@@ -76,15 +85,6 @@ fn a_windows_delete_of_a_later_root_keeps_its_text_here_and_on_the_other_device(
     assert_eq!(f.queued(&note), 1);
     let heard = heard.lock().unwrap().clone();
     assert_eq!(heard, vec![(local[0].clone(), Origin::System)]);
-    let here = reopened(&f, &note);
-    assert_eq!(here.roots(), 1);
-    for words in ["words of a", "words of b and a week of edits"] {
-        assert!(here.text().contains(words), "{words}: {}", here.text());
-    }
-    for update in local.iter().chain([&delete]) {
-        device_b.apply(update);
-    }
-    assert_eq!(device_b.text(), here.text());
 }
 
 /// A pull stores the server's log page by page with the debt standing: B's edit may still be to
