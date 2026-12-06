@@ -132,6 +132,7 @@
     "noteTooLarge": "Masyadong malaki ang isang tala para i-sync. Maaayos ito kapag hinati mo ito sa mas maliliit na tala.",
     "noteTooLargeNamed": "Masyadong malaki ang “{title}” para i-sync. Maaayos ito kapag hinati mo ito sa mas maliliit na tala.",
     "attachmentUploadFailed": "Hindi ma-sync ang attachment na “{filename}”. Mananatili ito sa device na ito.",
+    "attachmentDownloadFailed": "Hindi ma-download ang attachment na \"{filename}\" sa device na ito.",
     "paymentRequired": "Kailangan ng bayad na Sync plan para magamit ang naka-host at naka-encrypt na pag-sync.",
     "vaultLimitExceeded": "Mas kaunting vault ang sini-sync ng plano mo kaysa sa mayroon ang account na ito, kaya mananatili ang vault na ito sa device na ito. Mag-alis ng vault sa account mo sa Mga setting → Account, o i-upgrade ang plano mo.",
     "certificatePinFailed": "Nabigo ang secure na koneksyon. Suriin ang iyong koneksyon sa network.",

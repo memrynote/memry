@@ -132,6 +132,7 @@
     "noteTooLarge": "Notatka jest zbyt duża, aby ją zsynchronizować. Podziel ją na mniejsze notatki, aby rozwiązać problem.",
     "noteTooLargeNamed": "Notatka „{title}” jest zbyt duża, aby ją zsynchronizować. Podziel ją na mniejsze notatki, aby rozwiązać problem.",
     "attachmentUploadFailed": "Nie udało się zsynchronizować załącznika „{filename}”. Pozostaje na tym urządzeniu.",
+    "attachmentDownloadFailed": "Nie udało się pobrać załącznika \"{filename}\" na to urządzenie.",
     "paymentRequired": "Do korzystania z hostowanej szyfrowanej synchronizacji wymagany jest płatny plan Sync.",
     "vaultLimitExceeded": "Twój plan obejmuje synchronizację mniejszej liczby sejfów, niż ma to konto, więc ten sejf pozostaje na tym urządzeniu. Usuń sejf z konta (Ustawienia → Konto) lub uaktualnij plan.",
     "certificatePinFailed": "Nie udało się nawiązać bezpiecznego połączenia. Sprawdź połączenie sieciowe.",

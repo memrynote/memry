@@ -100,6 +100,7 @@ fn start(app: &AppHandle<Wry>) -> Result<(), CommandError> {
         .try_state::<Arc<VaultTier>>()
         .map(|tier| tier.inner().clone());
     let activity = tier.as_ref().map(|tier| tier.activity());
+    let event_activity = activity.clone();
     let wiring = Arc::new(SyncWiring {
         runtime,
         account,
@@ -117,6 +118,10 @@ fn start(app: &AppHandle<Wry>) -> Result<(), CommandError> {
             broadcast(&status_app, SyncStatusChangedEvent(status.clone()));
         }),
         on_event: Arc::new(move |event| {
+            // `sync-attachment-handlers.ts:997`: the activity log keeps a failed download.
+            if let Some(activity) = &event_activity {
+                activity.record_sync_event(event);
+            }
             // Read at each event: `ml_worker::register` manages it only when the PDF worker exists.
             if let Some(file_text) = event_app.try_state::<Arc<FileText>>() {
                 file_text.sync_event(event);

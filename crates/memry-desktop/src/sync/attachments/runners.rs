@@ -30,7 +30,7 @@ use super::failures::{record_failed, tell_failed};
 use super::own_file::{Seen, decide, seen_bytes};
 use super::{Inner, Live, inbox, lock, placement};
 use crate::sync::error_category::SyncErrorCategory;
-use crate::sync::events::SyncEvent;
+use crate::sync::events::{AttachmentDirection, SyncEvent};
 
 pub(super) const UPLOAD_EVERY: Duration = Duration::from_secs(5 * 60);
 pub(super) const DOWNLOAD_EVERY: Duration = Duration::from_secs(15 * 60);
@@ -134,6 +134,7 @@ async fn redrive_uploads(inner: &Inner, live: &Live) {
                     note_id: row.owner_id.clone(),
                     disk_path: row.disk_path.clone(),
                     error: dropped.reason.clone(),
+                    direction: AttachmentDirection::Upload,
                     category: None,
                     reason,
                 });
@@ -145,6 +146,7 @@ async fn redrive_uploads(inner: &Inner, live: &Live) {
                     inner,
                     &row.owner_id,
                     &row.disk_path,
+                    AttachmentDirection::Upload,
                     error,
                     Some(SyncErrorCategory::FileTooLarge),
                 );
@@ -152,7 +154,14 @@ async fn redrive_uploads(inner: &Inner, live: &Live) {
             for row in &drain.stuck {
                 tracing::error!(owner_id = %row.owner_id, path = %row.disk_path, attempts = row.attempts, "attachment upload stuck");
                 let error = format!("the upload failed {} times", row.attempts);
-                tell_failed(inner, &row.owner_id, &row.disk_path, error, None);
+                tell_failed(
+                    inner,
+                    &row.owner_id,
+                    &row.disk_path,
+                    AttachmentDirection::Upload,
+                    error,
+                    None,
+                );
             }
             if drain.revoked {
                 tracing::warn!("attachment uploads stopped: this device is revoked");
@@ -502,7 +511,14 @@ pub(super) async fn download(
         Err(error) => {
             tracing::error!(owner_id = %owner, attachment_id = %id, %error, "could not record an attachment download");
             if outcome.is_ok() {
-                tell_failed(inner, &owner, &going, error.to_string(), None);
+                tell_failed(
+                    inner,
+                    &owner,
+                    &going,
+                    AttachmentDirection::Download,
+                    error.to_string(),
+                    None,
+                );
             }
             Some(error.to_string())
         }

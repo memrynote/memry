@@ -132,6 +132,7 @@
     "noteTooLarge": "En anteckning är för stor för att synkroniseras. Dela upp den i mindre anteckningar så löser det sig.",
     "noteTooLargeNamed": "”{title}” är för stor för att synkroniseras. Dela upp den i mindre anteckningar så löser det sig.",
     "attachmentUploadFailed": "Det gick inte att synkronisera bilagan ”{filename}”. Den stannar på den här enheten.",
+    "attachmentDownloadFailed": "Bilagan \"{filename}\" kunde inte laddas ned till den här enheten.",
     "paymentRequired": "En betald synkplan krävs för krypterad synkronisering via våra servrar.",
     "vaultLimitExceeded": "Din plan synkroniserar färre valv än det här kontot har, så det här valvet stannar på den här enheten. Ta bort ett valv från kontot i Inställningar → Konto, eller uppgradera din plan.",
     "certificatePinFailed": "Det gick inte att upprätta en säker anslutning. Kontrollera din nätverksanslutning.",

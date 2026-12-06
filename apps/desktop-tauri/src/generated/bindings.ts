@@ -2114,6 +2114,9 @@ export type ApproveToolDecision = { kind: "allow" } | { kind: "allow_always"; sc
 /**  The kinds of a note whose file is not markdown. */
 export type AttachedFileType = "pdf" | "image" | "audio" | "video";
 
+/**  Which way an attachment that did not move was going. */
+export type AttachmentDirection = "upload" | "download";
+
 /**  One file of a note's attachments folder: `AttachmentInfo` of `vault/attachments.ts`. */
 export type AttachmentInfo = {
 	/**  The stored name, `k3f9x2-report.pdf`. */
@@ -7173,6 +7176,11 @@ export type SyncAttachmentUploadFailedEvent = {
 	noteId: string,
 	diskPath: string,
 	error: string,
+	/**
+	 *  `download` for a file that did not land here, so the renderer does not say the upload
+	 *  sentence; Electron sends no direction.
+	 */
+	direction: AttachmentDirection,
 	errorCategory?: SyncErrorCategory,
 	reason?: string,
 };

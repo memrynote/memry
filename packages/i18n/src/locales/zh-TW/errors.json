@@ -132,6 +132,7 @@
     "noteTooLarge": "有一則筆記太大，無法同步。將它分割成較小的筆記即可解決。",
     "noteTooLargeNamed": "「{title}」太大，無法同步。將它分割成較小的筆記即可解決。",
     "attachmentUploadFailed": "無法同步附件「{filename}」。它會保留在此裝置上。",
+    "attachmentDownloadFailed": "無法將附件「{filename}」下載到此裝置。",
     "paymentRequired": "使用託管加密同步需要付費的同步方案。",
     "vaultLimitExceeded": "你的方案可同步的儲存庫數量少於此帳號擁有的數量，因此這個儲存庫只會留在此裝置上。請在「設定 → 帳號」中從帳號移除一個儲存庫，或升級方案。",
     "certificatePinFailed": "安全連線失敗。請檢查網路連線。",

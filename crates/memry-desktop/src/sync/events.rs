@@ -54,6 +54,9 @@ pub enum SyncEvent {
         note_id: String,
         disk_path: String,
         error: String,
+        /// Which way the file did not move. Electron tells both alike, so a failed download
+        /// read "It stays on this device"; the renderer says each its own sentence.
+        direction: AttachmentDirection,
         /// `FileTooLarge` when the server refused the file as over the plan, so the renderer
         /// says `sync.fileTooLarge`; `None` gets the generic message.
         category: Option<SyncErrorCategory>,
@@ -74,6 +77,14 @@ pub enum SyncEvent {
         uploaded: Vec<String>,
         downloaded: Vec<String>,
     },
+}
+
+/// Which way an attachment that did not move was going.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize, specta::Type)]
+#[serde(rename_all = "lowercase")]
+pub enum AttachmentDirection {
+    Upload,
+    Download,
 }
 
 /// One step of an attachment transfer: its phase and the whole percent of its chunks done.
