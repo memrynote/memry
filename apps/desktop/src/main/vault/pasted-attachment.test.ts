@@ -70,7 +70,10 @@ afterEach(() => {
 describe('adoptPastedAttachment, same vault', () => {
   beforeEach(() => {
     state.vaultPath = vaultA
-    state.notes = [{ id: 'root-note', path: 'Target.md' }]
+    state.notes = [
+      { id: 'root-note', path: 'Target.md' },
+      { id: 'deep-note', path: 'Deep/Folder/Target.md' }
+    ]
   })
 
   it('points the receiving note at the source file without copying it', async () => {
@@ -85,6 +88,29 @@ describe('adoptPastedAttachment, same vault', () => {
     expect(fs.readFileSync(resolveRef(vaultA, 'Target.md', result.ref), 'utf8')).toBe('photo-bytes')
     expect(fs.existsSync(path.join(vaultA, 'attachments', 'root-note'))).toBe(false)
     expect(state.saved).toEqual([])
+  })
+
+  it('rewrites the ref for a receiving note in another folder', async () => {
+    const result = await adoptPastedAttachment({
+      noteId: 'deep-note',
+      ref: COPIED_REF,
+      source: source()
+    })
+
+    expect(result).toEqual({ ok: true, ref: '../../attachments/src-note/k3f9x2-photo.png' })
+    if (!result.ok) return
+    expect(fs.readFileSync(resolveRef(vaultA, 'Deep/Folder/Target.md', result.ref), 'utf8')).toBe(
+      'photo-bytes'
+    )
+  })
+
+  it('keeps an absolute memry-file URL into this vault as it is', async () => {
+    const ref = toMemryFileUrl(path.join(vaultA, 'attachments/src-note/k3f9x2-photo.png'))
+
+    expect(await adoptPastedAttachment({ noteId: 'root-note', ref, source: source() })).toEqual({
+      ok: true,
+      ref
+    })
   })
 })
 

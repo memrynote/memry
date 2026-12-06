@@ -7,7 +7,8 @@ import {
   type PartialBlock
 } from '@blocknote/core'
 import { taskBlockConfig } from '@memry/editor-schema/blocks'
-import { TextSelection } from '@tiptap/pm/state'
+import { renderHook } from '@testing-library/react'
+import { NodeSelection, TextSelection } from '@tiptap/pm/state'
 import {
   blockIdsToCopy,
   buildBlockClipboard,
@@ -18,6 +19,7 @@ import {
 import { registerBlockSelection } from './marquee-block-registry'
 import { registerAttachmentSource, writeAttachmentSource } from './paste-attachments'
 import { handleEditorPaste } from './table-cell-paste'
+import { useAttachmentClipboardSource } from './hooks/use-attachment-clipboard-source'
 
 const toastError = vi.hoisted(() => vi.fn())
 vi.mock('sonner', () => ({ toast: { error: toastError } }))
@@ -147,7 +149,10 @@ function pasteInto(editor: BlockNoteEditor, data: BlockClipboardData): void {
   transfer.setData('text/html', data.html)
   transfer.setData('text/plain', data.markdown)
   writeAttachmentSource(transfer, data.attachmentSource)
+  pasteTransfer(editor, transfer)
+}
 
+function pasteTransfer(editor: BlockNoteEditor, transfer: FakeDataTransfer): void {
   const view = (editor as any).prosemirrorView
   view.dispatch(view.state.tr.setSelection(TextSelection.atStart(view.state.doc)))
   const event = new Event('paste', { bubbles: true, cancelable: true })
@@ -418,6 +423,48 @@ describe('pasting attachment blocks into another note', () => {
     })
     expect(urls(target)).toEqual(['attachments/dest-note/copied-m4p8q1-report.pdf'])
     expect(toastError).toHaveBeenCalledTimes(1)
+  })
+
+  it('carries the source on a keyboard copy, so the paste lands with the adopted refs', async () => {
+    window.api.vault.getStatus = vi.fn(async () => ({ isOpen: true, path: SOURCE_NOTE.vaultPath }))
+    const source = mountEditor(ATTACHMENTS)
+    const container = mounted[mounted.length - 1].el
+    const { unmount } = renderHook(() =>
+      useAttachmentClipboardSource({
+        editor: source,
+        containerRef: { current: container },
+        noteId: SOURCE_NOTE.noteId,
+        notePath: SOURCE_NOTE.notePath,
+        fetchNotePath: async () => undefined
+      })
+    )
+    unregisters.push(unmount)
+    const view = (source as any).prosemirrorView
+    // A click on the image selects it as a node, as Edit > Copy then copies it.
+    let imagePos = -1
+    view.state.doc.descendants((node: any, pos: number) => {
+      if (imagePos < 0 && node.type.name === 'image') imagePos = pos
+    })
+    view.dispatch(view.state.tr.setSelection(NodeSelection.create(view.state.doc, imagePos)))
+
+    const transfer = new FakeDataTransfer()
+    await vi.waitFor(() => {
+      const copy = new Event('copy', { bubbles: true, cancelable: true })
+      Object.defineProperty(copy, 'clipboardData', { value: transfer })
+      view.dom.dispatchEvent(copy)
+      expect(JSON.parse(transfer.getData('memry/attachment-source') || 'null')).toEqual(SOURCE_NOTE)
+    })
+    const target = mountEditor(undefined, undefined, 'dest-note')
+    pasteTransfer(target, transfer)
+
+    await vi.waitFor(() => {
+      expect(urls(target)).toEqual(['attachments/dest-note/copied-k3f9x2-photo.png'])
+    })
+    expect(adoptPastedAttachment).toHaveBeenCalledWith({
+      noteId: 'dest-note',
+      ref: PHOTO,
+      source: SOURCE_NOTE
+    })
   })
 
   it('pastes back into the source note as copied, without asking main', async () => {
