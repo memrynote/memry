@@ -83,7 +83,12 @@ fn node<T: ReadTxn>(txn: &T, out: XmlOut) -> Result<Node, &'static str> {
                 };
                 let mut marks: Vec<(String, Any)> = diff
                     .attributes
-                    .map(|attrs| attrs.iter().map(|(k, v)| (k.to_string(), v.clone())).collect())
+                    .map(|attrs| {
+                        attrs
+                            .iter()
+                            .map(|(k, v)| (k.to_string(), v.clone()))
+                            .collect()
+                    })
                     .unwrap_or_default();
                 if !marks.iter().all(|(_, value)| shallow(value)) {
                     return Err("a mark value nests too deep");

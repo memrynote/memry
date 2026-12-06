@@ -343,7 +343,9 @@ impl Editor {
                     .inspect_err(|_| resident.invalidate(note_id))?;
                 // After the catch-up: a pulled body that committed meanwhile lifts the wait. A
                 // forked body waits for all of its log, which its merge copies (`fork.rs`).
-                if body_not_pulled(conn, note_id, &document)? || fork::owed(conn, note_id, &document)? {
+                if body_not_pulled(conn, note_id, &document)?
+                    || fork::owed(conn, note_id, &document)?
+                {
                     return Err(EditorError::BodyNotPulled {
                         note_id: note_id.to_owned(),
                     });
@@ -362,7 +364,11 @@ impl Editor {
             for (row, origin) in &caught {
                 self.fan_out(note_id, Notice::Update(row, origin));
             }
-            if let Ok(Landed { merge: Some((merge, _)), edit }) = &applied {
+            if let Ok(Landed {
+                merge: Some((merge, _)),
+                edit,
+            }) = &applied
+            {
                 // The window whose edit was dropped is fenced and opens the document again.
                 let origin = match edit {
                     Edit::Dropped => Origin::Local(holder.to_owned()),

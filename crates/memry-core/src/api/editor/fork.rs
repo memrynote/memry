@@ -92,8 +92,9 @@ pub(super) fn merge(document: &Document, update: &[u8]) -> Result<Option<Merge>,
     }
     let state = document.encode_state()?;
     let merged = keeps_edit(&state, update).and_then(|keeps_edit| match keeps_edit {
-        Some(keeps_edit) => authored(&state, document.client_id())
-            .map(|update| Some(Merge { update, keeps_edit })),
+        Some(keeps_edit) => {
+            authored(&state, document.client_id()).map(|update| Some(Merge { update, keeps_edit }))
+        }
         None => Ok(None),
     });
     Ok(merged.unwrap_or_else(|why| {
