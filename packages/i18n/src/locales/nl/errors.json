@@ -132,6 +132,7 @@
     "noteTooLarge": "Een notitie is te groot om te synchroniseren. Splits de notitie op in kleinere notities om dit op te lossen.",
     "noteTooLargeNamed": "“{title}” is te groot om te synchroniseren. Splits de notitie op in kleinere notities om dit op te lossen.",
     "attachmentUploadFailed": "Kan bijlage “{filename}” niet synchroniseren. Die blijft op dit apparaat.",
+    "attachmentDownloadFailed": "De bijlage \"{filename}\" kon niet naar dit apparaat worden gedownload.",
     "paymentRequired": "Een betaald Sync-abonnement is vereist om gehoste versleutelde synchronisatie te gebruiken.",
     "vaultLimitExceeded": "Je abonnement synchroniseert minder kluizen dan dit account heeft, dus deze kluis blijft op dit apparaat. Verwijder een kluis uit je account via Instellingen → Account, of upgrade je abonnement.",
     "certificatePinFailed": "Beveiligde verbinding mislukt. Controleer je netwerkverbinding.",

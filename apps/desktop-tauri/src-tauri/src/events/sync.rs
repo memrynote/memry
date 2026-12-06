@@ -7,7 +7,8 @@ use memry_desktop::i18n::{self, Args};
 use memry_desktop::locale::LocaleService;
 use memry_desktop::sync::error_category::SyncErrorCategory;
 use memry_desktop::sync::events::{
-    InitialSyncPhase as Phase, ItemOperation, PulledItem, SyncEvent, TransferPhase, TransferStep,
+    AttachmentDirection, InitialSyncPhase as Phase, ItemOperation, PulledItem, SyncEvent,
+    TransferPhase, TransferStep,
 };
 use memry_desktop::sync::status::SyncStatus;
 use serde::{Deserialize, Serialize};
@@ -130,6 +131,7 @@ pub fn broadcast_sync_event<R: Runtime>(app: &AppHandle<R>, event: &SyncEvent) {
             note_id,
             disk_path,
             error,
+            direction,
             category,
             reason,
         } => broadcast(
@@ -138,6 +140,7 @@ pub fn broadcast_sync_event<R: Runtime>(app: &AppHandle<R>, event: &SyncEvent) {
                 note_id: note_id.clone(),
                 disk_path: disk_path.clone(),
                 error: error.clone(),
+                direction: *direction,
                 error_category: *category,
                 reason: reason.as_deref().map(|key| {
                     let locale = app
@@ -293,6 +296,9 @@ pub struct SyncAttachmentUploadFailedEvent {
     pub note_id: String,
     pub disk_path: String,
     pub error: String,
+    /// `download` for a file that did not land here, so the renderer does not say the upload
+    /// sentence; Electron sends no direction.
+    pub direction: AttachmentDirection,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional, type = SyncErrorCategory)]
     pub error_category: Option<SyncErrorCategory>,

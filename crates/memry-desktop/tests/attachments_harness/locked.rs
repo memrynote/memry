@@ -13,7 +13,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use memry_core::sync::attachments::store::files;
-use memry_desktop::sync::events::SyncEvent;
+use memry_desktop::sync::events::{AttachmentDirection, SyncEvent};
 use rusqlite::{Connection, params};
 
 use super::events::{Told, heard, listener};
@@ -92,7 +92,10 @@ async fn failed_visibly(a: &Device, told: &Told, id: &str) {
     assert_eq!((reason.as_str(), attempts), ("transient", 1));
     let going = heard(told, |event| match event {
         SyncEvent::AttachmentFailed {
-            note_id, disk_path, ..
+            note_id,
+            disk_path,
+            direction: AttachmentDirection::Download,
+            ..
         } if note_id == NOTE => Some(disk_path.clone()),
         _ => None,
     })

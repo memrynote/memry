@@ -501,6 +501,33 @@ describe('SyncProvider', () => {
       )
     })
 
+    it('#then says the download failed when the file was coming to this device', async () => {
+      // "It stays on this device" is the upload sentence: a failed download means this device
+      // is the one missing the bytes (#3535).
+      const { result } = renderHook(() => useSync(), { wrapper })
+      await vi.waitFor(() => expect(result.current.state.status).toBe('idle'))
+
+      act(() => {
+        for (const cb of attachmentUploadFailedListeners) {
+          cb({
+            noteId: 'note-1',
+            diskPath: '/vault/attachments/lock2.wav',
+            error: 'attachment file: os error 32',
+            direction: 'download'
+          })
+        }
+      })
+
+      expect(toastMock.error).toHaveBeenCalledWith(
+        i18n.t('errors:sync.attachmentDownloadFailed', { filename: 'lock2.wav' }),
+        expect.objectContaining({ duration: 10000, action: expect.anything() })
+      )
+      expect(toastMock.error).not.toHaveBeenCalledWith(
+        expect.stringContaining('stays on this device'),
+        expect.anything()
+      )
+    })
+
     it('#then says why when Rust sends a reason', async () => {
       const { result } = renderHook(() => useSync(), { wrapper })
       await vi.waitFor(() => expect(result.current.state.status).toBe('idle'))

@@ -1,10 +1,9 @@
 import type {
   AttachmentMaterializedEvent,
-  AttachmentUploadFailedEvent,
   DownloadProgressEvent,
   UploadProgressEvent
 } from '@memry/contracts/ipc-events'
-import { events } from '../../../generated/bindings'
+import { events, type SyncAttachmentUploadFailedEvent } from '../../../generated/bindings'
 import { subscribeToEvent } from './tauri-event'
 
 /**
@@ -19,10 +18,11 @@ export function onAttachmentMaterialized(
 
 /**
  * `sync:attachment-upload-failed`: an attachment of the note failed to download or will not
- * upload. Rust sends `errorCategory` only for a file over the plan (`file_too_large`).
+ * upload, as `direction` says. Rust sends `errorCategory` only for a file over the plan
+ * (`file_too_large`).
  */
 export function onAttachmentUploadFailed(
-  callback: (event: AttachmentUploadFailedEvent) => void
+  callback: (event: SyncAttachmentUploadFailedEvent) => void
 ): () => void {
   return subscribeToEvent(events.syncAttachmentUploadFailedEvent, callback)
 }

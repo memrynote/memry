@@ -132,6 +132,7 @@
     "noteTooLarge": "Poznámka je příliš velká na synchronizaci. Pomůže ji rozdělit na menší poznámky.",
     "noteTooLargeNamed": "Poznámka „{title}“ je příliš velká na synchronizaci. Pomůže ji rozdělit na menší poznámky.",
     "attachmentUploadFailed": "Přílohu „{filename}“ se nepodařilo synchronizovat. Zůstává v tomto zařízení.",
+    "attachmentDownloadFailed": "Přílohu \"{filename}\" se nepodařilo stáhnout do tohoto zařízení.",
     "paymentRequired": "Pro použití hostované šifrované synchronizace je vyžadován placený plán Sync.",
     "vaultLimitExceeded": "Váš plán umožňuje synchronizovat méně trezorů, než má tento účet, takže tento trezor zůstane jen v tomto zařízení. Odeberte trezor ze svého účtu v Nastavení → Účet, nebo přejděte na vyšší plán.",
     "certificatePinFailed": "Zabezpečené připojení se nezdařilo. Zkontrolujte připojení k síti.",

@@ -132,6 +132,7 @@
     "noteTooLarge": "Bilješka je prevelika za sinkronizaciju. Podijelite je na manje bilješke da biste to riješili.",
     "noteTooLargeNamed": "Bilješka „{title}” prevelika je za sinkronizaciju. Podijelite je na manje bilješke da biste to riješili.",
     "attachmentUploadFailed": "Nije moguće sinkronizirati privitak „{filename}”. Ostaje na ovom uređaju.",
+    "attachmentDownloadFailed": "Privitak \"{filename}\" nije moguće preuzeti na ovaj uređaj.",
     "paymentRequired": "Za korištenje šifrirane sinkronizacije na našim poslužiteljima potreban je plaćeni plan Sync.",
     "vaultLimitExceeded": "Vaš plan sinkronizira manje trezora nego što ih ima ovaj račun pa ovaj trezor ostaje na ovom uređaju. Uklonite trezor s računa u Postavkama → Račun ili nadogradite plan.",
     "certificatePinFailed": "Uspostava sigurne veze nije uspjela. Provjerite mrežnu vezu.",

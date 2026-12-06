@@ -7,7 +7,7 @@ use memry_core::sync::attachments::store::download_failures::{self, FailureReaso
 use super::Inner;
 use super::runners::now_ms;
 use crate::sync::error_category::SyncErrorCategory;
-use crate::sync::events::SyncEvent;
+use crate::sync::events::{AttachmentDirection, SyncEvent};
 
 /// A download of `attachment_id` for `owner` that did not land on `going`: told, and recorded for
 /// the re-drive (`markDownloadFailed`, `sync-attachment-handlers.ts:985-1004`).
@@ -19,7 +19,14 @@ pub(super) async fn record_failed(
     reason: FailureReason,
     text: &str,
 ) -> Result<(), StorageError> {
-    tell_failed(inner, owner, going, text.to_owned(), None);
+    tell_failed(
+        inner,
+        owner,
+        going,
+        AttachmentDirection::Download,
+        text.to_owned(),
+        None,
+    );
     let (owner, id, text, now) = (
         owner.to_owned(),
         attachment_id.to_owned(),
@@ -39,6 +46,7 @@ pub(super) fn tell_failed(
     inner: &Inner,
     owner: &str,
     disk_path: &str,
+    direction: AttachmentDirection,
     error: String,
     category: Option<SyncErrorCategory>,
 ) {
@@ -46,6 +54,7 @@ pub(super) fn tell_failed(
         note_id: owner.to_owned(),
         disk_path: disk_path.to_owned(),
         error,
+        direction,
         category,
         reason: None,
     });

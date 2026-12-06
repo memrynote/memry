@@ -132,6 +132,7 @@
     "noteTooLarge": "Uma nota é grande demais para sincronizar. Dividi-la em notas menores resolve isso.",
     "noteTooLargeNamed": "“{title}” é grande demais para sincronizar. Dividi-la em notas menores resolve isso.",
     "attachmentUploadFailed": "Não foi possível sincronizar o anexo “{filename}”. Ele continua neste dispositivo.",
+    "attachmentDownloadFailed": "Não foi possível transferir o anexo \"{filename}\" para este dispositivo.",
     "paymentRequired": "É necessário um plano pago de sincronização para usar a sincronização criptografada hospedada.",
     "vaultLimitExceeded": "Seu plano sincroniza menos cofres do que esta conta tem, então este cofre fica neste dispositivo. Remova um cofre da sua conta em Configurações → Conta ou atualize seu plano.",
     "certificatePinFailed": "A conexão segura falhou. Verifique sua conexão de rede.",

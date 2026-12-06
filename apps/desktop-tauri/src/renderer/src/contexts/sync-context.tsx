@@ -457,7 +457,13 @@ export function SyncProvider({ children }: SyncProviderProps): React.JSX.Element
           return
         }
         const filename = event.diskPath.split(/[\\/]/).pop() ?? event.diskPath
-        toast.error(t('sync.attachmentUploadFailed', { filename }), {
+        // A failed download leaves this device without the file, so the upload sentence
+        // ("It stays on this device") would be false.
+        const message =
+          event.direction === 'download'
+            ? t('sync.attachmentDownloadFailed', { filename })
+            : t('sync.attachmentUploadFailed', { filename })
+        toast.error(message, {
           duration: 10000,
           action: activityAction(),
           ...(event.reason ? { description: event.reason } : {})
