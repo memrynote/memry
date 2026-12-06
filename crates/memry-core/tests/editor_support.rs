@@ -276,9 +276,17 @@ impl Replica {
         self.doc.transact().state_vector().encode_v1()
     }
 
-    fn edit(&self, f: impl FnOnce(&mut yrs::TransactionMut<'_>)) -> Vec<u8> {
+    /// Runs `f` on the body; the update it made, and what it returned.
+    pub fn write<T>(
+        &self,
+        f: impl FnOnce(&mut yrs::TransactionMut<'_>, &XmlFragmentRef) -> T,
+    ) -> (Vec<u8>, T) {
         let before: StateVector = self.doc.transact().state_vector();
-        f(&mut self.doc.transact_mut());
-        self.doc.transact().encode_diff_v1(&before)
+        let out = f(&mut self.doc.transact_mut(), &self.body);
+        (self.doc.transact().encode_diff_v1(&before), out)
+    }
+
+    fn edit(&self, f: impl FnOnce(&mut yrs::TransactionMut<'_>)) -> Vec<u8> {
+        self.write(|txn, _| f(txn)).0
     }
 }

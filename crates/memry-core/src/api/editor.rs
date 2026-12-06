@@ -456,7 +456,10 @@ impl Editor {
     /// (`repairEmptyBlockIds`: the editor crashes on mount without one). Each
     /// repair is stored with its outbox row before the document is kept, and
     /// handed back in `repaired`, in order, for the listeners. A read-only
-    /// database skips the root deletion, which it could not store. They run under the writer
+    /// database skips the root deletion, which it could not store, and so does an
+    /// owed body ([`body_debt`]): its log may hold only the first rows of the
+    /// server's, two seeds whose later edits have not landed, and the deletion
+    /// would take those edits with the root, on every device. They run under the writer
     /// right after the replay, so its clock follows every committed update of
     /// this device. Nothing else authors through a resident document.
     ///
@@ -493,7 +496,9 @@ impl Editor {
         let tx = nested_tx::begin(conn).map_err(storage_crdt)?;
         let document = epoch::open_for_write(&tx, &self.device_id, note_id, sink)?;
         self.count_loaded(&tx, note_id)?;
-        if !tx.is_readonly(rusqlite::MAIN_DB).map_err(storage_crdt)? {
+        if !tx.is_readonly(rusqlite::MAIN_DB).map_err(storage_crdt)?
+            && !body_debt::is_owed(&tx, note_id)?
+        {
             let copies = exact_copies::collapse(&document);
             if copies > 0 {
                 eprintln!("memry editor: {note_id} deleted {copies} exact-copy root(s) on load");
