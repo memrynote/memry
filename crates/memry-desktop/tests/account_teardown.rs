@@ -7,10 +7,14 @@ use std::time::Duration;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use memry_core::api::auth::AuthState;
+use memry_core::api::errors::TransportError;
 use memry_core::crypto::agent_envelope::Purpose;
 use memry_core::crypto::keys;
 use memry_core::seams::reachability::{Reachability, ReachabilityObserver, Reachable};
 use memry_core::seams::secure_store::{SecureStore, SecureStoreKey};
+use memry_core::seams::transport::{
+    HttpRequest, HttpResponse, SocketHandle, SocketListener, SocketRequest, Transport,
+};
 use memry_core::storage::repositories::instants;
 use memry_core::storage::repositories::sync_items::{self, InboundRecord};
 use memry_desktop::account::binding::{Applied, BindingState};
@@ -316,6 +320,110 @@ async fn an_install_without_a_marker_restores_whatever_its_config_holds() {
         );
         assert!(account.info().signed_in, "{config_json}");
     }
+}
+
+/// A profile reset that kept the keychain: no `memry-config.json`, and the master key, the
+/// signing key and the tokens of `server-device` still in the keychain.
+fn reset_profile(dir: &tempfile::TempDir, transport: Arc<dyn Transport>) -> AccountService {
+    let keychain = Arc::new(Keychain::holding_keys(Some(MASTER)));
+    for (key, value) in [
+        (SecureStoreKey::AccessToken, access_token("server-device")),
+        (SecureStoreKey::RefreshToken, "refresh".to_owned()),
+    ] {
+        keychain.set(key, value.into_bytes()).unwrap();
+    }
+    AccountService::new(
+        transport,
+        keychain,
+        "https://sync.test".into(),
+        device::descriptor("1.0.0"),
+        Arc::new(AppConfig::load(dir.path().join("memry-config.json"))),
+    )
+    .unwrap()
+}
+
+fn sync_key(dir: &tempfile::TempDir, key: &str) -> Value {
+    AppConfig::load(dir.path().join("memry-config.json"))
+        .read(|c| c.get("sync").and_then(|s| s.get(key)).cloned())
+        .unwrap_or(Value::Null)
+}
+
+/// #3536 B96: the restored session takes back the device id its access token names and, once
+/// the server answers, the account's address, so the vault picker never reads "Signed in as ."
+/// and the device list asks the server. Both land in `memry-config.json` for the next launch.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_profile_reset_that_keeps_the_keychain_restores_the_device_id_and_the_email() {
+    let dir = tempfile::tempdir().unwrap();
+    let script = Arc::new(Script::default());
+    let account = reset_profile(&dir, script.clone());
+
+    let info = account.info();
+    assert!(info.signed_in);
+    assert_eq!(info.device_id.as_deref(), Some("server-device"));
+    assert_eq!(info.email, None, "no address before the server answers");
+    assert_eq!(sync_key(&dir, "deviceId"), json!("server-device"));
+
+    let billing = json!({
+        "plan": "free", "status": "inactive", "email": "a@b.c",
+        "limits": { "storageLimit": 1, "maxFileSize": 1, "maxVaults": 1, "versionHistoryDays": 30 },
+        "usage": { "storageUsed": 0 }, "expiresAt": null, "canManageBilling": false,
+    });
+    script.answer(200, billing);
+    script.answer(
+        200,
+        json!({ "devices": [{ "id": "server-device", "name": "Mac", "platform": "macos" }] }),
+    );
+    let list = account.devices().await;
+
+    assert_eq!(list.email.as_deref(), Some("a@b.c"));
+    assert_eq!(list.devices.len(), 1);
+    assert!(
+        list.devices[0].is_current,
+        "the restored id names this device"
+    );
+    assert_eq!(account.info().email.as_deref(), Some("a@b.c"));
+    assert_eq!(sync_key(&dir, "email"), json!("a@b.c"));
+
+    script.answer(200, json!({ "devices": [] }));
+    account.devices().await;
+    assert_eq!(
+        script.count("/auth/billing"),
+        1,
+        "a known address is not fetched again"
+    );
+}
+
+struct Unreachable;
+
+#[async_trait::async_trait]
+impl Transport for Unreachable {
+    async fn send(&self, _request: HttpRequest) -> Result<HttpResponse, TransportError> {
+        Err(TransportError::Offline)
+    }
+    fn open_socket(
+        &self,
+        _request: SocketRequest,
+        _listener: Arc<dyn SocketListener>,
+    ) -> Result<Arc<dyn SocketHandle>, TransportError> {
+        Err(TransportError::Offline)
+    }
+}
+
+/// Offline after the reset: still signed in as the token's device, and the address stays
+/// unknown (`None`, never an empty string) until the server answers.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_profile_reset_offline_keeps_the_address_unknown() {
+    let dir = tempfile::tempdir().unwrap();
+    let account = reset_profile(&dir, Arc::new(Unreachable));
+
+    let list = account.devices().await;
+
+    assert_eq!(list.email, None);
+    let info = account.info();
+    assert!(info.signed_in);
+    assert_eq!(info.device_id.as_deref(), Some("server-device"));
+    assert_eq!(info.email, None);
+    assert_eq!(sync_key(&dir, "email"), Value::Null);
 }
 
 struct Offline;
