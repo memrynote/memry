@@ -142,6 +142,7 @@ import { Picker } from '@/components/ui/picker'
 import { Switch } from '@/components/ui/switch'
 import { MoveToFolderDialog } from '@/components/folder-view/move-to-folder-dialog'
 import { WikiLinkCreateDialog } from '@/components/note/wiki-link-create-dialog'
+import { extractFolderFromPath } from '@/components/notes-tree-utils'
 import { MoveNoteTasksDialog } from '@/components/note/move-note-tasks-dialog'
 import {
   NoteAttachmentsDialog,
@@ -1368,12 +1369,13 @@ export function NotePage({ noteId }: NotePageProps) {
     [openLinked, t, scrollToHeadingText, prefersReducedMotion]
   )
 
-  // The confirmed half of the dialog above: byte-identical to the old
-  // auto-create — default folder, open immediately.
+  // The confirmed half of the dialog above. The new note lands next to the
+  // linking note (#6759); a root-level source falls back to `defaultNoteFolder`.
+  const sourceFolder = note ? extractFolderFromPath(note.path) : ''
   const handleWikiLinkCreateConfirm = useCallback(
     async (title: string) => {
       try {
-        const result = await createNote.mutateAsync({ title })
+        const result = await createNote.mutateAsync({ title, folder: sourceFolder || undefined })
         if (!result.success || !result.note) {
           toast.error(t('page.toast.createLinkedFailed'))
           return
@@ -1394,7 +1396,7 @@ export function NotePage({ noteId }: NotePageProps) {
         toast.error(t('page.toast.createLinkedFailed'))
       }
     },
-    [createNote, openLinked, t]
+    [createNote, openLinked, sourceFolder, t]
   )
 
   const handleOpenMentionSource = useCallback(
