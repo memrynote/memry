@@ -62,6 +62,11 @@ test('the editor menu Paste pastes a file copied in the file manager as an image
   app,
   page
 }) => {
+  // WebKitGTK hands the page no file for a copied file list: with `text/uri-list` on the
+  // clipboard, a real Ctrl+V in WebKitGTK 2.52.6 fires a paste whose types are
+  // `["text/uri-list"]`, with no files and an empty `getData` (#7199). The menu's native paste
+  // gets what Ctrl+V gets, so Linux has no file to paste either way.
+  test.skip(process.platform === 'linux', 'WebKitGTK passes no copied file to a paste')
   await vaultOpen(page)
   const note = await createNote(page, {
     title: `Menu paste ${Date.now().toString(36)}`,
