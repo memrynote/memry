@@ -74,6 +74,11 @@ pub trait Projector: Send + Sync + 'static {
 
     fn rebuild(&self, cancel: &CancelToken) -> Result<Rebuilt, String>;
 
+    /// Runs on the asker's thread when [`ProjectionRuntime::rebuild_named`] asks for a rebuild,
+    /// before it waits for the lane's turn. Cheap: no I/O, no wait on the lane. A pass holding
+    /// the turn that the rebuild redoes anyway can stop early.
+    fn rebuild_asked(&self) {}
+
     /// Consistency pass, run backgrounded on every vault open. It stops promptly when
     /// `cancel` is set: a vault switch must not leave the old pass reading the previous
     /// vault against a closed database.
@@ -363,7 +368,8 @@ impl ProjectionRuntime {
 
     /// `rebuild([name])` (`projections/runtime.ts`, as `reindexEmbeddings` calls it): the named
     /// projector's `rebuild`, on the caller's thread in the lane's turn, awaited. `None` when no
-    /// lane has that name or the runtime is stopping.
+    /// lane has that name or the runtime is stopping. [`Projector::rebuild_asked`] runs first,
+    /// so a long pass holding the turn can yield instead of making the asker wait it out.
     pub fn rebuild_named(&self, name: &str) -> Option<Result<Rebuilt, String>> {
         if self.stopping.load(Ordering::SeqCst) {
             return None;
@@ -372,6 +378,7 @@ impl ProjectionRuntime {
             .lanes
             .iter()
             .find(|lane| lane.projector.name() == name)?;
+        lane.projector.rebuild_asked();
         let _turn = lock(&lane.work);
         Some(lane.projector.rebuild(&self.cancel))
     }

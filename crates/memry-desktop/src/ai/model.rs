@@ -148,7 +148,10 @@ pub fn reindex(session: &Session, model: Option<&Arc<EmbeddingService>>) -> Rein
     };
     match runtime.rebuild_named(projector::NAME) {
         None => failed(NO_MODEL),
-        Some(Err(error)) => failed(error),
+        Some(Err(error)) => {
+            tracing::warn!(%error, "embedding reindex failed");
+            failed(error)
+        }
         Some(Ok(rebuilt)) => ReindexResult {
             success: true,
             computed: rebuilt.computed,

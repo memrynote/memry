@@ -10,6 +10,7 @@ struct Fake {
     projected: AtomicUsize,
     reconciled: AtomicUsize,
     rebuilt: AtomicUsize,
+    rebuild_asked: AtomicUsize,
     entered: Sender<()>,
     gate: Mutex<Receiver<()>>,
     gated: bool,
@@ -33,6 +34,7 @@ fn fake(name: &'static str, gated: bool) -> Handle {
             projected: AtomicUsize::new(0),
             reconciled: AtomicUsize::new(0),
             rebuilt: AtomicUsize::new(0),
+            rebuild_asked: AtomicUsize::new(0),
             entered: entered_tx,
             gate: Mutex::new(gate),
             gated,
@@ -65,6 +67,9 @@ impl Projector for Fake {
     fn rebuild(&self, _: &CancelToken) -> Result<Rebuilt, String> {
         self.rebuilt.fetch_add(1, Ordering::SeqCst);
         Ok(Rebuilt::default())
+    }
+    fn rebuild_asked(&self) {
+        self.rebuild_asked.fetch_add(1, Ordering::SeqCst);
     }
     fn reconcile(&self, cancel: &CancelToken) -> Result<(), String> {
         self.reconciled.fetch_add(1, Ordering::SeqCst);
@@ -346,4 +351,39 @@ fn projection_a_named_reconcile_runs_only_those_projectors_and_rebuilds_nothing(
     runtime.stop(false);
     runtime.reconcile_named(&["embedding"]).expect("no pass");
     assert_eq!(named.fake.reconciled.load(Ordering::SeqCst), 1);
+}
+
+/// A rebuild asked while the lane's turn is held tells the projector before it waits, so the
+/// pass holding the turn can stop early (Settings > AI "Rebuild Index" during the open's
+/// embedding backfill, #3540 LIVE-23).
+#[test]
+fn projection_a_rebuild_tells_its_projector_before_waiting_for_the_turn() {
+    let handle = fake("embedding", true);
+    let runtime = Arc::new(
+        ProjectionRuntime::start(vec![handle.fake.clone()], DEFAULT_QUEUE_LIMIT).expect("start"),
+    );
+    runtime.publish(task("held"));
+    handle
+        .entered
+        .recv_timeout(SETTLE)
+        .expect("the lane holds its turn");
+    let asker = {
+        let runtime = runtime.clone();
+        std::thread::spawn(move || runtime.rebuild_named("embedding"))
+    };
+    let end = Instant::now() + SETTLE;
+    while handle.fake.rebuild_asked.load(Ordering::SeqCst) == 0 && Instant::now() < end {
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    assert_eq!(handle.fake.rebuild_asked.load(Ordering::SeqCst), 1);
+    assert_eq!(
+        handle.fake.rebuilt.load(Ordering::SeqCst),
+        0,
+        "still waiting"
+    );
+
+    handle.release.send(()).unwrap();
+    assert_eq!(asker.join().unwrap(), Some(Ok(Rebuilt::default())));
+    assert_eq!(handle.fake.rebuilt.load(Ordering::SeqCst), 1);
+    runtime.stop(true);
 }
