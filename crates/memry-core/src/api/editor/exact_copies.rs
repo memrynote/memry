@@ -78,7 +78,7 @@ fn exact_copies(txn: &TransactionMut<'_>, fragment: &XmlFragmentRef) -> u32 {
 /// shared type held as an attribute (as an `id` too), an embed, a nested fragment and a child
 /// that is not an XML node never compare equal: `yrs` deletes each with its root, and neither
 /// this comparison nor the depth check reads into one.
-fn same_tree(txn: &TransactionMut<'_>, a: &XmlOut, b: &XmlOut) -> bool {
+pub(super) fn same_tree(txn: &TransactionMut<'_>, a: &XmlOut, b: &XmlOut) -> bool {
     match (a, b) {
         (XmlOut::Text(a), XmlOut::Text(b)) => same_attributes(txn, a, b) && same_text(txn, a, b),
         (XmlOut::Element(a), XmlOut::Element(b)) => {

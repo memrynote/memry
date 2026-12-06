@@ -201,7 +201,8 @@ fn authored(state: &[u8], device: u64) -> Result<Vec<u8>, String> {
     for blocks in victims.iter().filter_map(|(_, blocks)| blocks.as_ref()) {
         author::append(&mut txn, &roots[0], blocks);
     }
-    fragment.remove_range(&mut txn, 1, fragment.len(&txn) - 1);
+    let later = fragment.len(&txn) - 1;
+    fragment.remove_range(&mut txn, 1, later);
     Ok(txn.encode_update_v1())
 }
 
