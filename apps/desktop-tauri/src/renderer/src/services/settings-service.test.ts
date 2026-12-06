@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
     settingsSetCalendarProvider: vi.fn(),
     settingsDownloadVoiceModel: vi.fn(),
     settingsSetVoiceTranscriptionOpenaiKey: vi.fn(),
+    deepLinkTakePendingSection: vi.fn(),
     logWrite: vi.fn()
   },
   listeners: new Map<string, Array<(event: { payload: unknown }) => void>>(),
@@ -46,7 +47,7 @@ vi.mock('../../../generated/bindings', () => {
 })
 
 import { MAX_SAVED_TAG_SEARCHES, type TagSearch } from '@memry/contracts/tag-searches-api'
-import { onSettingsChanged, settingsService } from './settings-service'
+import { onSettingsChanged, onSettingsOpenRequested, settingsService } from './settings-service'
 
 const SEARCH: TagSearch = {
   id: 's',
@@ -58,7 +59,7 @@ const SEARCH: TagSearch = {
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0))
 
 /** Delivers an event to every handler a subscriber registered, as Tauri does. */
-const emit = (name: 'changed' | 'synced', payload: unknown) =>
+const emit = (name: 'changed' | 'synced' | 'open', payload: unknown) =>
   mocks.listeners.get(name)?.forEach((handler) => handler({ payload }))
 
 /** One pulled page that holds the settings record, through the 150 ms coalescing window. */
@@ -393,5 +394,61 @@ describe('settingsService', () => {
     const next = await settingsService.setGraphViews({ lastState: null, junk: 1 })
     expect(next).toEqual({ views: [], lastState: null })
     expect(mocks.commands.settingsSetLocal).toHaveBeenCalledWith('graphViews', next)
+  })
+})
+
+describe('onSettingsOpenRequested', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mocks.listeners.clear()
+  })
+
+  afterEach(() => {
+    for (const stop of stops.splice(0)) stop()
+  })
+
+  it('opens the section a cold-start link left pending once the listener is live', async () => {
+    mocks.commands.deepLinkTakePendingSection
+      .mockResolvedValueOnce('account')
+      .mockResolvedValue(null)
+    const opened = vi.fn()
+
+    stops.push(onSettingsOpenRequested(opened))
+    await flush()
+
+    expect(opened).toHaveBeenCalledExactlyOnceWith('account')
+  })
+
+  it('opens nothing on mount when no link is pending', async () => {
+    mocks.commands.deepLinkTakePendingSection.mockResolvedValue(null)
+    const opened = vi.fn()
+
+    stops.push(onSettingsOpenRequested(opened))
+    await flush()
+
+    expect(opened).not.toHaveBeenCalled()
+  })
+
+  it('opens an event section and clears the pending one so a later mount does not reopen it', async () => {
+    mocks.commands.deepLinkTakePendingSection.mockResolvedValue(null)
+    const opened = vi.fn()
+    stops.push(onSettingsOpenRequested(opened))
+    await flush()
+
+    emit('open', { section: 'account' })
+    await flush()
+
+    expect(opened).toHaveBeenCalledExactlyOnceWith('account')
+    expect(mocks.commands.deepLinkTakePendingSection).toHaveBeenCalledTimes(2)
+  })
+
+  it('opens nothing after unsubscribing before the pending section arrives', async () => {
+    mocks.commands.deepLinkTakePendingSection.mockResolvedValue('account')
+    const opened = vi.fn()
+
+    onSettingsOpenRequested(opened)()
+    await flush()
+
+    expect(opened).not.toHaveBeenCalled()
   })
 })

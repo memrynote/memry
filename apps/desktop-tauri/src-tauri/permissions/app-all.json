@@ -129,6 +129,7 @@
           "custom_icons_delete",
           "custom_icons_list",
           "custom_icons_rename",
+          "deep_link_take_pending_section",
           "diagnostics_preview_report",
           "diagnostics_send_report",
           "drop_os_drag_uris",

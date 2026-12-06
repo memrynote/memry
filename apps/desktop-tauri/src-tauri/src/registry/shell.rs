@@ -5,6 +5,7 @@ macro_rules! shell {
         chain!(commands [
             crate::commands::clipboard::clipboard_clear_sensitive,
             crate::commands::clipboard::clipboard_write_sensitive,
+            crate::commands::shell::deep_link_take_pending_section,
             crate::commands::shell::shell_clipboard_read_text,
             crate::commands::shell::shell_first_paint,
             crate::commands::shell::shell_heartbeat,

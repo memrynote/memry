@@ -1,8 +1,9 @@
 use memry_desktop::shell::menu_spec::Action;
 use serde::Deserialize;
-use tauri::{AppHandle, WebviewWindow, Wry};
+use tauri::{AppHandle, Manager, WebviewWindow, Wry};
 
 use super::error::{CommandError, ErrorKind};
+use crate::deep_link::DeepLinkRouter;
 use crate::windows::reveal;
 
 /// The renderer painted its first frame: reveals the main window once.
@@ -22,6 +23,15 @@ pub fn shell_first_paint(
 #[specta::specta]
 pub fn shell_take_crash_reload(window: WebviewWindow<Wry>) -> Result<bool, CommandError> {
     Ok(crate::guards::process_gone::take_reloaded(window.label()))
+}
+
+/// The settings section a `memry://` link opened before the main page listened (a cold start
+/// delivers it at first paint); `None` once taken. The page calls it when its listener goes live.
+#[tauri::command]
+#[specta::specta]
+pub fn deep_link_take_pending_section(app: AppHandle<Wry>) -> Option<String> {
+    app.try_state::<DeepLinkRouter>()
+        .and_then(|router| router.take_pending_section())
 }
 
 /// A liveness beat from the page, every 2 s.
