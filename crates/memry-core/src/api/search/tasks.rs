@@ -39,6 +39,11 @@ impl TaskObserver for Search {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::{AtomicI64, Ordering};
+
+    use rusqlite::StatementStatus;
+    use rusqlite::trace::{TraceEvent, TraceEventCodes};
+
     use super::*;
     use crate::storage::pool::READER_COUNT;
     use crate::storage::repositories::sync_items::{self, InboundRecord};
@@ -101,5 +106,88 @@ mod tests {
             .expect("search");
         let titles: Vec<_> = found.tasks.into_iter().map(|task| task.title).collect();
         assert_eq!(titles, ["Prune the apricots"]);
+    }
+
+    /// Rows the index.db writer stepped through in full-table scans, summed over every
+    /// statement that finished while [`count_scans`] was its trace callback.
+    static SCANNED: AtomicI64 = AtomicI64::new(0);
+
+    fn count_scans(event: TraceEvent<'_>) {
+        if let TraceEvent::Profile(statement, _) = event {
+            let steps = statement.get_status(StatementStatus::FullscanStep);
+            SCANNED.fetch_add(i64::from(steps), Ordering::SeqCst);
+        }
+    }
+
+    /// Full-scan steps of one task's refresh, with `others` other tasks indexed.
+    fn refresh_scans(others: i64) -> i64 {
+        let dir = temp_dir("task-refresh-scan");
+        let data = open_data(&dir.path().join("data.db")).expect("data.db");
+        let task = InboundRecord {
+            item_type: "task".to_owned(),
+            item_id: "t1".to_owned(),
+            payload_json: r#"{"title":"Graft the quince","projectId":"p"}"#.to_owned(),
+            server_cursor: Some(1),
+            signer_device_id: Some("device-b".to_owned()),
+            updated_at: NOW,
+            deleted_at: None,
+        };
+        data.call_blocking(|conn| sync_items::apply_remote(conn, &task, NOW))
+            .expect("seed the task");
+        let index = open_index(&dir.path().join("index.db"))
+            .expect("index.db")
+            .db;
+        let search = Search {
+            data,
+            index,
+            pass: Default::default(),
+            directory: dir.path().to_path_buf(),
+            semantic: None,
+        };
+        search
+            .index
+            .call_blocking(|conn| {
+                conn.execute(
+                    "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?1)
+                     INSERT INTO fts_tasks (id, title, description, tags)
+                     SELECT 'other-' || i, 'Other', '', '' FROM n",
+                    [others],
+                )
+                .map_err(crate::domain::search::failed)?;
+                conn.execute(
+                    "INSERT INTO fts_tasks (id, title, description, tags) VALUES ('t1', 'Old', '', '')",
+                    [],
+                )
+                .map_err(crate::domain::search::failed)?;
+                conn.trace_v2(TraceEventCodes::SQLITE_TRACE_PROFILE, Some(count_scans));
+                Ok(())
+            })
+            .expect("seed the index");
+
+        SCANNED.store(0, Ordering::SeqCst);
+        search.refresh_tasks(&["t1".to_owned()]).expect("refresh");
+        let scanned = SCANNED.load(Ordering::SeqCst);
+        search
+            .index
+            .call_blocking(|conn| {
+                conn.trace_v2(TraceEventCodes::SQLITE_TRACE_PROFILE, None);
+                Ok(())
+            })
+            .expect("stop tracing");
+
+        let found = search
+            .search("quince".to_owned(), None, 10)
+            .expect("search");
+        let titles: Vec<_> = found.tasks.into_iter().map(|task| task.title).collect();
+        assert_eq!(titles, ["Graft the quince"]);
+        scanned
+    }
+
+    /// A task write's refresh finds the task's rows by id, so the rows it scans do not grow
+    /// with the vault. A scan of `fts_tasks` made each write O(tasks): 30 down to 4 tasks/s
+    /// as a seed grew (#3538).
+    #[test]
+    fn a_task_refresh_scans_no_more_rows_in_a_larger_vault() {
+        assert_eq!(refresh_scans(2_000), refresh_scans(10));
     }
 }
