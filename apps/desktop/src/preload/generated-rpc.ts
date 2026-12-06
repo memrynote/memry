@@ -753,6 +753,8 @@ export function createGeneratedRpcApi({
       "claimEditorContextMenu": (() => invokeSync("editor-context-menu:claim")) as GeneratedRpcApi["writingTools"]["claimEditorContextMenu"],
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the IPC invoke result type is wider than the public API contract; the cast pins the contract
       "addWordToDictionary": ((word) => invoke("spellcheck:addWord", word)) as GeneratedRpcApi["writingTools"]["addWordToDictionary"],
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the IPC invoke result type is wider than the public API contract; the cast pins the contract
+      "paste": (() => invoke("editor-context-menu:paste")) as GeneratedRpcApi["writingTools"]["paste"],
     },
   }
 
