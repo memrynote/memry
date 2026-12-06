@@ -25,7 +25,7 @@
 //! the rows of anything else are dropped ([`super::reindex_pass`]). `fts_inbox` is [`super::inbox`]'s, called
 //! from here with its own watermark.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::BTreeSet;
 
 use rusqlite::{Connection, OptionalExtension as _, params};
 
@@ -445,10 +445,10 @@ fn task_row(
 /// transaction. Leaves the watermark alone, so the next reindex reads them
 /// again and writes the same bytes.
 ///
-/// `fts_tasks.id` is unindexed, so one scan finds the rows of every id. A row
-/// is rewritten in place, keeping its rowid: a reindex pass planned before this
-/// write replaces that rowid, where a delete and insert would leave it a second
-/// row beside the one it writes.
+/// Each id's rows are found through [`task_rowids`], so a refresh costs the same
+/// in a vault of any size. A row is rewritten in place, keeping its rowid: a
+/// reindex pass planned before this write replaces that rowid, where a delete
+/// and insert would leave it a second row beside the one it writes.
 pub fn refresh_tasks(
     data: &Connection,
     index: &Connection,
@@ -456,26 +456,9 @@ pub fn refresh_tasks(
 ) -> Result<(), StorageError> {
     let wanted: BTreeSet<&str> = ids.iter().map(String::as_str).collect();
     let tx = nested_tx::begin(index).map_err(failed)?;
-    let mut rows: HashMap<String, Vec<i64>> = HashMap::new();
-    {
-        let mut statement = tx
-            .prepare("SELECT id, c0 FROM fts_tasks_content")
-            .map_err(failed)?;
-        let found = statement
-            .query_map([], |row| {
-                Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?))
-            })
-            .map_err(failed)?;
-        for row in found {
-            let (rowid, id) = row.map_err(failed)?;
-            if wanted.contains(id.as_str()) {
-                rows.entry(id).or_default().push(rowid);
-            }
-        }
-    }
     let mut done = Reindexed::default();
     for id in wanted {
-        let mut rowids = rows.remove(id).unwrap_or_default().into_iter();
+        let mut rowids = task_rowids(&tx, id)?.into_iter();
         let kept = rowids.next();
         for rowid in rowids {
             tx.execute("DELETE FROM fts_tasks WHERE rowid = ?1", params![rowid])
@@ -498,6 +481,19 @@ pub fn refresh_tasks(
         .map_err(failed)?;
     }
     tx.commit().map_err(failed)
+}
+
+/// The `fts_tasks` rowids of one task, lowest first. `fts_tasks.id` is UNINDEXED, so
+/// the lookup reads the FTS5 content table through its id index (index migration
+/// 0014); a lookup through `fts_tasks` itself scans every indexed task (#3538).
+fn task_rowids(index: &Connection, id: &str) -> Result<Vec<i64>, StorageError> {
+    let mut statement = index
+        .prepare_cached("SELECT id FROM fts_tasks_content WHERE c0 = ?1 ORDER BY id")
+        .map_err(failed)?;
+    let rowids = statement
+        .query_map(params![id], |row| row.get(0))
+        .map_err(failed)?;
+    rowids.collect::<Result<_, _>>().map_err(failed)
 }
 
 /// The title `fts_notes` holds for a note or journal day. A journal's title is

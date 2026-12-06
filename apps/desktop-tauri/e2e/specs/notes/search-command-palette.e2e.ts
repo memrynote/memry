@@ -12,6 +12,8 @@ import { fileURLToPath } from 'node:url'
 import { appReady } from '../../harness/app-ready'
 import { uploadAttachment } from '../../harness/attachments'
 import { fileTextSkipReason } from '../../harness/file-text'
+import { pressActions } from '../../harness/pw-compat/keys'
+import type { Locator } from '../../harness/pw-compat/locator'
 import type { Page } from '../../harness/pw-compat/page'
 import { createNote, vaultOpen } from '../../harness/notes'
 import { test, expect } from '../../harness/test'
@@ -26,6 +28,25 @@ interface Found {
 interface Reason {
   itemId: string
   itemIcon: string | null
+}
+
+/**
+ * Opens the palette on an empty query the way a user who presses ⌘K and starts typing does. ⌘K
+ * outside a field arms a 1 s pane chord (#6389) that a window blur abandons, and on Windows CI
+ * another worker's app launching or closing moves the foreground inside that second. The typed key
+ * goes in the same action list and settles the chord at once as the palette's seed, which is then
+ * cleared.
+ */
+async function openPalette(page: Page): Promise<Locator> {
+  await page.evaluate(() => {
+    const active = document.activeElement
+    if (active instanceof HTMLElement) active.blur()
+  })
+  await page.core.keys([...pressActions(`${MOD}+k`), ...pressActions('s')])
+  const input = page.locator('[cmdk-input]')
+  await expect(input).toBeVisible()
+  await input.fill('')
+  return input
 }
 
 test('a note is found by search and the palette, and listed once opened', async ({ page }) => {
@@ -59,13 +80,7 @@ test('a note is found by search and the palette, and listed once opened', async 
   const reasons = await invoke<Reason[]>(page, 'search_get_reasons')
   expect(reasons.find((reason) => reason.itemId === note.id)?.itemIcon).toBe('🔎')
 
-  await page.evaluate(() => {
-    const active = document.activeElement
-    if (active instanceof HTMLElement) active.blur()
-  })
-  await page.keyboard.press(`${MOD}+k`)
-  const input = page.locator('[cmdk-input]')
-  await expect(input).toBeVisible()
+  const input = await openPalette(page)
   await input.fill(title)
   const dialog = page.locator('[cmdk-root]')
   await expect(dialog.getByText(title, { exact: true }).first()).toBeVisible()
@@ -114,13 +129,7 @@ test('a task is found by search and by the palette in the Tasks scope', async ({
   // the vault's index task, which lags on a slow runner.
   await expect.poll(() => foundNoteIds(page, noteTitle), { timeout: 20_000 }).toContain(note.id)
 
-  await page.evaluate(() => {
-    const active = document.activeElement
-    if (active instanceof HTMLElement) active.blur()
-  })
-  await page.keyboard.press(`${MOD}+k`)
-  const input = page.locator('[cmdk-input]')
-  await expect(input).toBeVisible()
+  const input = await openPalette(page)
   await input.fill(noteTitle)
   const dialog = page.locator('[cmdk-root]')
   await expect(dialog.getByText(noteTitle, { exact: true }).first()).toBeVisible()
@@ -148,13 +157,7 @@ test('the palette tag picker narrows the query to the picked tag until Backspace
     .poll(async () => (await foundNoteIds(page, word)).toSorted(), { timeout: 20_000 })
     .toEqual([tagged.id, plain.id].toSorted())
 
-  await page.evaluate(() => {
-    const active = document.activeElement
-    if (active instanceof HTMLElement) active.blur()
-  })
-  await page.keyboard.press(`${MOD}+k`)
-  const input = page.locator('[cmdk-input]')
-  await expect(input).toBeVisible()
+  const input = await openPalette(page)
   const dialog = page.locator('[cmdk-root]')
   // A "#" typed on an empty query opens the picker; the rest filters it.
   await input.type(`#${tag.slice(0, -2)}`)
@@ -247,13 +250,7 @@ const foundNoteIds = async (page: Page, text: string): Promise<string[]> => {
 }
 
 async function expectPaletteFinds(page: Page, text: string, title: string): Promise<void> {
-  await page.evaluate(() => {
-    const active = document.activeElement
-    if (active instanceof HTMLElement) active.blur()
-  })
-  await page.keyboard.press(`${MOD}+k`)
-  const input = page.locator('[cmdk-input]')
-  await expect(input).toBeVisible()
+  const input = await openPalette(page)
   await input.fill(text)
   await expect(page.locator('[cmdk-root]').getByText(title, { exact: true }).first()).toBeVisible({
     timeout: 20_000

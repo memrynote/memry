@@ -33,6 +33,7 @@ macro_rules! tasks {
             crate::commands::tasks::tasks_status_update::<Wry>,
             crate::commands::task_writes::tasks_unarchive::<Wry>,
             crate::commands::task_writes::tasks_uncomplete::<Wry>,
+            crate::commands::task_writes::tasks_undo_completion::<Wry>,
             crate::commands::tasks::tasks_update::<Wry>,
         ] $($chain)*)
     };
@@ -43,6 +44,7 @@ macro_rules! tasks {
             crate::events::TaskCreatedEvent,
             crate::events::TaskDeletedEvent,
             crate::events::TaskMovedEvent,
+            crate::events::TaskReorderedEvent,
             crate::events::TaskUpdatedEvent,
         ] $($chain)*)
     };

@@ -13,12 +13,11 @@ use memry_core::seams::transport::{
     HttpRequest, HttpResponse, SocketHandle, SocketListener, SocketRequest, Transport,
 };
 use memry_desktop::account::{AccountService, device};
-use memry_desktop::billing::{BillingService, OpenFailed, UrlOpener};
+use memry_desktop::billing::{BillingService, CheckoutPage, OpenFailed, UrlOpener};
 use memry_desktop::calendar_providers::credentials::ProviderCredentials;
 use memry_desktop::calendar_providers::google::auth::{GoogleAuth, GoogleClientConfig};
 use memry_desktop::calendar_providers::google_accounts::GoogleAccounts;
 use memry_desktop::calendar_providers::google_sync::{self, GoogleRunner, GoogleSync};
-use memry_desktop::launch_env::LaunchEnv;
 use memry_desktop::registry::AppConfig;
 use memry_desktop::seams::secure_store::GenericSecrets;
 use serde_json::{Value, json};
@@ -144,7 +143,7 @@ fn a_plan_answer_landing_after_sync_logout_is_not_kept() {
         mocked.session().inner().clone(),
         None,
         tauri::async_runtime::handle().inner().clone(),
-        &LaunchEnv::default(),
+        CheckoutPage::default(),
     ));
     mocked.webview.manage(account);
     mocked.webview.manage(billing.clone());

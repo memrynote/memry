@@ -483,6 +483,21 @@ jobs:
         name: Install dependencies
         run: pnpm install --frozen-lockfile --ignore-scripts --filter "@memry/desktop-tauri..."
 
+      # An e2e build reports the version a release published today would get, from the resolver
+      # publish-release.yml uses, instead of tauri.conf.json's 0.0.0: the sync socket refuses a
+      # version below the server's MIN_APP_VERSION, so a 0.0.0 e2e build run against staging gets no
+      # realtime pushes (#3537). The identifier and data dirs stay the e2e build's own.
+      - name: Release version for the e2e build
+        id: e2e-version
+        if: matrix.variant != 'debug'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --json tagName,isDraft,createdAt > "$RUNNER_TEMP/releases.json"
+          node scripts/resolve-release-version.mjs --releases-file "$RUNNER_TEMP/releases.json"
+          node scripts/release/version-config.mjs "$(sed -n 's/^app_version=//p' "$GITHUB_OUTPUT")" "$RUNNER_TEMP/version.conf.json"
+
       - name: Build (debug)
         if: matrix.variant == 'debug'
         run: pnpm --filter @memry/desktop-tauri exec tauri build --debug --no-bundle --target ${{ matrix.triple }}
@@ -491,7 +506,7 @@ jobs:
         if: matrix.variant == 'e2e'
         env:
           VITE_MEMRY_E2E: '1'
-        run: pnpm --filter @memry/desktop-tauri exec tauri build --debug --no-bundle --features e2e --config src-tauri/tauri.e2e.conf.json --target ${{ matrix.triple }}
+        run: pnpm --filter @memry/desktop-tauri exec tauri build --debug --no-bundle --features e2e --config src-tauri/tauri.e2e.conf.json --config "$RUNNER_TEMP/version.conf.json" --target ${{ matrix.triple }}
 
       # File text (#3542 Step 25): the arm64 e2e legs also build the `memry-ml-worker` sidecar (pdf
       # and ocr, without the embedding model, so no ONNX Runtime), fetch pdfium and ship both with
@@ -528,6 +543,13 @@ jobs:
           esac
           bin="crates/target/${{ matrix.triple }}/debug/$name"
           echo "path=$bin" >> "$GITHUB_OUTPUT"
+
+      # `package_info().version` (the log header, X-App-Version, About) is this string literal.
+      - name: The e2e build carries the release version
+        if: matrix.variant == 'e2e'
+        env:
+          APP_VERSION: ${{ steps.e2e-version.outputs.app_version }}
+        run: grep -q -F -- "${APP_VERSION:?}" "${{ steps.binary.outputs.path }}" && echo "the e2e build reports $APP_VERSION"
 
       - name: Launch smoke
         timeout-minutes: 5
@@ -932,15 +954,31 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile --ignore-scripts --filter "@memry/desktop-tauri..."
 
+      # As in the build legs (`e2e-version`): the release version, not 0.0.0.
+      - name: Release version for the e2e build
+        id: e2e-version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --json tagName,isDraft,createdAt > "$RUNNER_TEMP/releases.json"
+          node scripts/resolve-release-version.mjs --releases-file "$RUNNER_TEMP/releases.json"
+          node scripts/release/version-config.mjs "$(sed -n 's/^app_version=//p' "$GITHUB_OUTPUT")" "$RUNNER_TEMP/version.conf.json"
+
       - name: Build (e2e)
         env:
           VITE_MEMRY_E2E: '1'
-        run: pnpm --filter @memry/desktop-tauri exec tauri build --debug --no-bundle --features e2e --config src-tauri/tauri.e2e.conf.json
+        run: pnpm --filter @memry/desktop-tauri exec tauri build --debug --no-bundle --features e2e --config src-tauri/tauri.e2e.conf.json --config "$RUNNER_TEMP/version.conf.json"
 
       # The other half of `No e2e command in the binary`: the string that step must not find is in
       # an e2e build, so that step would see it if the override leaked into a build without `e2e`.
       - name: The e2e build carries the model host override
         run: grep -q MEMRY_MODEL_BASE_URL crates/target/debug/memrynote
+
+      - name: The e2e build carries the release version
+        env:
+          APP_VERSION: ${{ steps.e2e-version.outputs.app_version }}
+        run: grep -q -F -- "${APP_VERSION:?}" crates/target/debug/memrynote && echo "the e2e build reports $APP_VERSION"
 
       # Built from crates/ so its .cargo/config.toml (whisper.cpp's `[env]`) applies; it lands beside
       # the app in crates/target/debug, where a dev build looks for it. pdfium for the `pdf` feature

@@ -11,14 +11,15 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use memry_core::api::errors::ApiError;
 use memry_core::protocol::billing::BillingSnapshot;
 
+use super::checkout_page::CheckoutPage;
 use super::dto::{
-    BillingActionResult, BillingStatusResult, CheckoutResult, PlanChangePreviewResult,
-    PlanChangeTarget, PortalFailureReason, PortalResult, StartCheckoutInput,
+    BillingActionResult, BillingStatusDto, BillingStatusResult, CheckoutResult,
+    PlanChangePreviewResult, PlanChangeTarget, PortalFailureReason, PortalResult,
+    StartCheckoutInput,
 };
 use super::entitlement::{CachedEntitlement, EntitlementCache, is_paid};
 use crate::account::AccountService;
 use crate::error::CoreError;
-use crate::launch_env::LaunchEnv;
 use crate::registry::config::AppConfig;
 use crate::session::{Session, lock};
 use crate::sync::gate::{Entitlement, SyncStartGate};
@@ -26,11 +27,6 @@ use crate::telemetry::Service;
 use crate::telemetry::diagnostics::Failure;
 use crate::telemetry::main_warning::Level;
 
-/// The account-area plan picker; it takes the checkout token in the fragment, so the user lands
-/// signed in without a web login.
-pub const DEFAULT_CHECKOUT_PAGE_URL: &str = "https://memrynote.com/account/sync";
-/// Replaces [`DEFAULT_CHECKOUT_PAGE_URL`] when set to an `https:` URL.
-pub const CHECKOUT_PAGE_URL_ENV: &str = "CHECKOUT_PAGE_URL";
 /// Reconcile attempts after a `memry://billing/complete` link, [`RECONCILE_SPACING`] apart: the
 /// payment webhook may land a few seconds after the browser returns.
 pub const RECONCILE_ATTEMPTS: u32 = 5;
@@ -51,25 +47,6 @@ pub enum OpenFailed {
     Failed,
 }
 
-/// The checkout page: `CHECKOUT_PAGE_URL` when it is a non-empty `https:` URL, else the default.
-pub fn checkout_page_url(env: &LaunchEnv) -> String {
-    match env.get(CHECKOUT_PAGE_URL_ENV).map(str::trim) {
-        None | Some("") => DEFAULT_CHECKOUT_PAGE_URL.to_owned(),
-        Some(page) if is_https(page) => page.to_owned(),
-        Some(_) => {
-            tracing::warn!(
-                scope = "Billing",
-                "{CHECKOUT_PAGE_URL_ENV} is not an https URL; the default checkout page is used"
-            );
-            DEFAULT_CHECKOUT_PAGE_URL.to_owned()
-        }
-    }
-}
-
-fn is_https(url: &str) -> bool {
-    url::Url::parse(url).is_ok_and(|url| url.scheme() == "https")
-}
-
 /// The checkout page's UTM tags (`marketing/utm.md`), so PostHog credits the visit to the app.
 const CHECKOUT_UTM: [(&str, &str); 3] = [
     ("utm_source", "app"),
@@ -80,7 +57,7 @@ const CHECKOUT_UTM: [(&str, &str); 3] = [
 /// `buildCheckoutPageUrl`: `plan` and `cadence` in the query when preselected, then the UTM tags,
 /// and `token=` in the fragment, all form-encoded as `URLSearchParams` writes them.
 fn build_checkout_url(page: &str, token: &str, preselect: Option<StartCheckoutInput>) -> String {
-    let mut url = url::Url::parse(page).expect("the checkout page is a parsed https URL");
+    let mut url = url::Url::parse(page).expect("the checkout page parsed in CheckoutPage::resolve");
     let set: Vec<(&str, &str)> = preselect
         .map(|input| {
             [
@@ -149,7 +126,7 @@ pub struct BillingService {
     session: Session,
     telemetry: Option<Arc<Service>>,
     runtime: tokio::runtime::Handle,
-    checkout_page: String,
+    checkout_page: CheckoutPage,
     /// The open vault's sync gate; dangling when no supervisor runs.
     gate: Mutex<Weak<SyncStartGate>>,
 }
@@ -162,7 +139,7 @@ impl BillingService {
         session: Session,
         telemetry: Option<Arc<Service>>,
         runtime: tokio::runtime::Handle,
-        env: &LaunchEnv,
+        checkout_page: CheckoutPage,
     ) -> Self {
         Self {
             account,
@@ -172,7 +149,7 @@ impl BillingService {
             session,
             telemetry,
             runtime,
-            checkout_page: checkout_page_url(env),
+            checkout_page,
             gate: Mutex::new(Weak::new()),
         }
     }
@@ -285,7 +262,7 @@ impl BillingService {
             });
         }
         let token = self.account.session().checkout_token().await?;
-        let url = build_checkout_url(&self.checkout_page, &token.token, preselect);
+        let url = build_checkout_url(self.checkout_page.as_str(), &token.token, preselect);
         if let Err(error) = self.opener.open(&url) {
             tracing::warn!(
                 scope = "Billing",
@@ -383,7 +360,12 @@ impl BillingService {
     /// reached the gate, which starts sync, and a pass runs. The server's `409 Transaction is
     /// not completed yet` is not paid yet (Electron's loop ended on it, `paddle-billing.ts:155-177`);
     /// any other failure ends the loop. A failure is logged and counted, never a sign-out.
-    pub async fn reconcile_and_start(&self, transaction_id: Option<String>) {
+    /// Returns the paid status it applied, for the shell to tell the open Account pane (#7155);
+    /// `None` when the account did not read paid or the loop failed.
+    pub async fn reconcile_and_start(
+        &self,
+        transaction_id: Option<String>,
+    ) -> Option<BillingStatusDto> {
         let mut not_completed = None;
         for attempt in 0..RECONCILE_ATTEMPTS {
             if attempt > 0 {
@@ -407,20 +389,25 @@ impl BillingService {
                         {
                             supervisor.foreground();
                         }
-                        return;
+                        return Some(snapshot.into());
                     }
                 }
                 Err(error @ ApiError::Status { status: 409, .. }) => not_completed = Some(error),
-                Err(error) => return self.reconcile_failed(&error),
+                Err(error) => {
+                    self.reconcile_failed(&error);
+                    return None;
+                }
             }
         }
         if let Some(error) = not_completed {
-            return self.reconcile_failed(&error);
+            self.reconcile_failed(&error);
+            return None;
         }
         tracing::info!(
             scope = "Billing",
             "the account did not read paid after {RECONCILE_ATTEMPTS} reconciles"
         );
+        None
     }
 
     fn reconcile_failed(&self, error: &ApiError) {
@@ -521,75 +508,5 @@ fn signed_out(error: &str) -> BillingStatusResult {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::billing::dto::{CheckoutCadence, CheckoutPlan};
-
-    fn env(value: Option<&str>) -> LaunchEnv {
-        let mut env = LaunchEnv::default();
-        if let Some(value) = value {
-            env.set(CHECKOUT_PAGE_URL_ENV, value);
-        }
-        env
-    }
-
-    #[test]
-    fn the_checkout_page_is_the_default_unless_an_https_override_is_set() {
-        assert_eq!(checkout_page_url(&env(None)), DEFAULT_CHECKOUT_PAGE_URL);
-        assert_eq!(
-            checkout_page_url(&env(Some("  "))),
-            DEFAULT_CHECKOUT_PAGE_URL
-        );
-        assert_eq!(
-            checkout_page_url(&env(Some(" https://staging.memrynote.com/account/sync "))),
-            "https://staging.memrynote.com/account/sync"
-        );
-        for refused in [
-            "http://memrynote.com/account/sync",
-            "javascript:alert(1)",
-            "nope",
-        ] {
-            assert_eq!(
-                checkout_page_url(&env(Some(refused))),
-                DEFAULT_CHECKOUT_PAGE_URL,
-                "{refused}"
-            );
-        }
-    }
-
-    /// `paddle-billing.portal.test.ts`: "opens the checkout page with the token in the hash".
-    #[test]
-    fn opens_the_checkout_page_with_the_token_in_the_hash() {
-        assert_eq!(
-            build_checkout_url(DEFAULT_CHECKOUT_PAGE_URL, "abc.def", None),
-            "https://memrynote.com/account/sync?utm_source=app&utm_medium=desktop&utm_campaign=checkout#token=abc.def"
-        );
-        assert_eq!(
-            build_checkout_url(DEFAULT_CHECKOUT_PAGE_URL, "a+b/c=d &e", None),
-            "https://memrynote.com/account/sync?utm_source=app&utm_medium=desktop&utm_campaign=checkout#token=a%2Bb%2Fc%3Dd+%26e",
-            "the fragment is form-encoded"
-        );
-    }
-
-    /// "preselects the plan picked during onboarding".
-    #[test]
-    fn preselects_the_plan_picked_during_onboarding() {
-        let preselect = StartCheckoutInput {
-            plan: CheckoutPlan::Pro,
-            cadence: CheckoutCadence::Annual,
-        };
-        assert_eq!(
-            build_checkout_url(DEFAULT_CHECKOUT_PAGE_URL, "t", Some(preselect)),
-            "https://memrynote.com/account/sync?plan=pro&cadence=annual&utm_source=app&utm_medium=desktop&utm_campaign=checkout#token=t"
-        );
-        assert_eq!(
-            build_checkout_url(
-                "https://example.test/sync?ref=app&plan=plus&utm_source=x",
-                "t",
-                Some(preselect)
-            ),
-            "https://example.test/sync?ref=app&plan=pro&cadence=annual&utm_source=app&utm_medium=desktop&utm_campaign=checkout#token=t",
-            "set, not appended twice"
-        );
-    }
-}
+#[path = "service_tests.rs"]
+mod tests;

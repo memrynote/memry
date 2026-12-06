@@ -6,7 +6,8 @@
 //! reindex with `SQLITE_CORRUPT_VTAB` until the next launch. Desktop's answer
 //! (`apps/desktop/src/main/database/fts-rebuild.ts:28-60`, `vault/index.ts:340-410`): once a
 //! pass fails on corruption, FTS5's `integrity-check` names the damaged tables and they are
-//! rebuilt. [`repair`] drops and recreates only those, and clears their watermarks,
+//! rebuilt. [`repair`] drops and recreates only those, with the indexes on their content
+//! table (`fts_tasks`' id index, index migration 0014), and clears their watermarks,
 //! `data.user_version` and the resume point, so the next pass is a full one that refills
 //! every search table from `data.db`. The rest of `index.db` (links, properties, embedding
 //! state) is left alone.
@@ -75,9 +76,19 @@ pub fn repair(index: &Connection) -> Result<Vec<&'static str>, StorageError> {
             .ok_or_else(|| StorageError::Failed {
                 what: format!("{table} has no schema row to recreate it from"),
             })?;
-        transaction
-            .execute_batch(&format!("DROP TABLE {table}; {create};"))
+        // `DROP TABLE` drops the indexes on the FTS5 shadow tables with them.
+        let indexes: Vec<String> = transaction
+            .prepare(
+                "SELECT sql FROM sqlite_master
+                 WHERE type = 'index' AND tbl_name = ?1 || '_content' AND sql IS NOT NULL",
+            )
+            .and_then(|mut rows| rows.query_map(params![table], |row| row.get(0))?.collect())
             .map_err(failed)?;
+        let mut rebuild = format!("DROP TABLE {table}; {create};");
+        for index in indexes {
+            rebuild.push_str(&format!(" {index};"));
+        }
+        transaction.execute_batch(&rebuild).map_err(failed)?;
         transaction
             .execute(
                 "DELETE FROM index_meta WHERE key IN (?1, ?2, ?3)",
@@ -198,6 +209,24 @@ mod tests {
             .expect("index_meta");
         assert_eq!(meta, ["watermark.fts_tasks"]);
         assert!(repair(&index).expect("a second check").is_empty());
+    }
+
+    #[test]
+    fn a_rebuilt_fts_tasks_keeps_its_id_index() {
+        let index = index_with_rows();
+        index
+            .execute_batch("UPDATE fts_tasks_data SET block = x'ffffffffffffffffffffffffffffffff';")
+            .expect("damage fts_tasks_data");
+
+        assert_eq!(repair(&index).expect("repair"), ["fts_tasks"]);
+        assert_eq!(
+            count(
+                &index,
+                "SELECT count(*) FROM sqlite_master
+                 WHERE type = 'index' AND name = 'idx_fts_tasks_content_id'",
+            ),
+            1
+        );
     }
 
     #[test]
