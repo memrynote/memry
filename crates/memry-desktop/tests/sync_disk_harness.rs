@@ -20,9 +20,12 @@
 //! | a note create the server lost reaches a second device     | the manifest check asks, then re-uploads |
 //! | a deleted note stays deleted after a run from cursor 0    | a marker answered, nothing re-uploaded |
 //! | a deleted note stays deleted after a first sync           | a marker answered, nothing re-uploaded |
+//! | a folder deleted on A leaves B's disk while B is open     | `sync::disk` deletes, the folder prune |
 
 #![cfg(feature = "harness")]
 
+#[path = "sync_disk_harness/deleted.rs"]
+mod deleted;
 #[path = "device_key/mod.rs"]
 mod device_key;
 #[path = "harness_server/mod.rs"]
@@ -53,8 +56,9 @@ use memry_core::seams::secure_store::{SecureStore, SecureStoreKey};
 use memry_core::sync::body_debt;
 use memry_core::sync::driver::{ApplyObserver, DriverConfig, SyncDriver};
 use memry_core::sync::state::PassTrigger;
+use memry_desktop::notes::service::NotesService;
 use memry_desktop::seams::transport::app_transport;
-use memry_desktop::sync::disk::DiskObserver;
+use memry_desktop::sync::disk::{DiskObserver, FolderPrune};
 use memry_desktop::vault::consumer::Applied;
 use serde_json::Value;
 use vault_env::{Creates, Env, QUIET, WAIT, creates, edit_in_app, env, indexed};
@@ -224,7 +228,8 @@ impl Disk {
 
     async fn driver_over(env: &Env, auth: &Arc<AuthSession>) -> SyncDriver {
         let core = env.core();
-        let disk = DiskObserver::new(env.tier.clone(), env.vault.clone(), core.clone());
+        let disk = DiskObserver::new(env.tier.clone(), env.vault.clone(), core.clone())
+            .with_folders(prunes(env));
         driver(&core, auth, vec![Arc::new(disk)]).await
     }
 
@@ -259,6 +264,28 @@ impl Disk {
             .owes_file_body(&self.note)
             .unwrap()
     }
+}
+
+/// The folder prunes the shell runs for the disk observer (`memry_tauri::shell::folder_sync`),
+/// each on a thread of its own, since a prune waits for the folder to be left alone.
+fn prunes(env: &Env) -> memry_desktop::sync::disk::FolderPruneHook {
+    let (session, notes) = (
+        env.session.clone(),
+        NotesService::new(env.tier.clone(), env.tier.store()),
+    );
+    Arc::new(move |prune| {
+        let (session, notes) = (session.clone(), notes.clone());
+        std::thread::spawn(move || {
+            let Some(open) = session.current() else {
+                return;
+            };
+            let pruned = match prune {
+                FolderPrune::Deleted(path) => notes.apply_remote_folder_delete(&open, &path),
+                FolderPrune::Left(path) => notes.prune_deleted_folders(&open, &path, false),
+            };
+            pruned.expect("the prune");
+        });
+    })
 }
 
 /// Waits until the file at `rel` holds `text`.
