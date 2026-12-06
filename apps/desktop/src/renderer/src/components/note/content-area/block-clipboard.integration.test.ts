@@ -101,7 +101,7 @@ const SOURCE: PartialBlock[] = [
   { id: 'outro', type: 'paragraph', content: 'Outro' }
 ]
 
-const mounted: Array<{ editor: BlockNoteEditor; el: HTMLElement }> = []
+const mounted: Array<{ editor: BlockNoteEditor; el: HTMLDivElement }> = []
 const unregisters: Array<() => void> = []
 
 afterEach(() => {
@@ -426,7 +426,13 @@ describe('pasting attachment blocks into another note', () => {
   })
 
   it('carries the source on a keyboard copy, so the paste lands with the adopted refs', async () => {
-    window.api.vault.getStatus = vi.fn(async () => ({ isOpen: true, path: SOURCE_NOTE.vaultPath }))
+    window.api.vault.getStatus = vi.fn(async () => ({
+      isOpen: true,
+      path: SOURCE_NOTE.vaultPath,
+      isIndexing: false,
+      indexProgress: 100,
+      error: null
+    }))
     const source = mountEditor(ATTACHMENTS)
     const container = mounted[mounted.length - 1].el
     const { unmount } = renderHook(() =>
