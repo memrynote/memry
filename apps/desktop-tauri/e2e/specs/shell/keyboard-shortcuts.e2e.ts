@@ -15,6 +15,7 @@ import { appReady } from '../../harness/app-ready'
 import { typeInEditor } from '../../harness/editor'
 import { invokeTest } from '../../harness/invoke-test'
 import { NOTE_EDITOR, NOTE_TITLE } from '../../harness/notes'
+import { pressActions } from '../../harness/pw-compat/keys'
 import type { Page } from '../../harness/pw-compat/page'
 import { test, expect } from '../../harness/test'
 import { invoke, type SelectResponse, vaultStatus } from '../../harness/vault-commands'
@@ -117,6 +118,16 @@ async function blur(page: Page): Promise<void> {
   })
 }
 
+/**
+ * ⌘K outside a field, the way a user who presses it and goes on does. Alone, ⌘K arms a 1 s pane
+ * chord (#6389) that a window blur abandons, and on Windows CI another worker's app launching or
+ * closing takes the foreground inside that second. A key that is no pane chord, sent in the same
+ * action list, settles the chord at once and runs search. ArrowDown types no character, so the
+ * palette opens on an empty query.
+ */
+const pressSearchChord = (page: Page): Promise<void> =>
+  page.core.keys([...pressActions(`${MOD}+k`), ...pressActions('ArrowDown')])
+
 /** Runs `open`, waits for `shown`, then closes it with Escape. */
 async function opensAndCloses(
   page: Page,
@@ -157,7 +168,7 @@ test('a chord pressed in the page runs the same command', async ({ page }) => {
   await blur(page)
   const press = (chord: string) => () => page.keyboard.press(chord)
 
-  await opensAndCloses(page, press(`${MOD}+k`), palette(page))
+  await opensAndCloses(page, () => pressSearchChord(page), palette(page))
   await opensAndCloses(page, press(`${MOD}+p`), palette(page))
   await opensAndCloses(page, press(`${MOD}+,`), settingsView(page))
   await opensAndCloses(page, press(`${MOD}+/`), helpDialog(page))
@@ -305,11 +316,11 @@ test.describe('Keyboard shortcuts', () => {
     await ready(page)
 
     // Search: ⌘K. The commands palette: ⌘P.
-    for (const [chord, placeholder] of [
-      [`${MOD}+k`, /search/i],
-      [`${MOD}+p`, /command/i]
+    for (const [open, placeholder] of [
+      [() => pressSearchChord(page), /search/i],
+      [() => page.keyboard.press(`${MOD}+p`), /command/i]
     ] as const) {
-      await page.keyboard.press(chord)
+      await open()
       await expect(palette(page)).toBeVisible()
       await expect(palette(page)).toHaveAttribute('placeholder', placeholder)
       await page.keyboard.press('Escape')
@@ -439,9 +450,16 @@ test.describe('Keyboard shortcuts', () => {
   for (const surface of ['note editor', 'note title field'] as const) {
     test(`tab, pane and vault chords fire with the caret in the ${surface}`, async ({ page }) => {
       await ready(page)
+      // The field of the active pane, focused directly. Two panes show two title fields, and the
+      // pane a split remounts shows its field late, so `.first()` over the page named one pane at
+      // the click and the other at the check. A click also lands on whatever a late layout shift
+      // put there (the note's metadata, above the editor). The chords act on the active pane,
+      // and what this test needs is the focus in its field.
       const focusField = async (): Promise<void> => {
-        const field = surface === 'note editor' ? editor(page) : titleField(page)
-        await field.click()
+        const pane = page.locator('[data-testid="tab-pane"][data-pane-active="true"]')
+        const selector = surface === 'note editor' ? NOTE_EDITOR : NOTE_TITLE
+        const field = pane.locator(`${selector}:visible`).first()
+        await field.focus()
         await expect(field).toBeFocused()
       }
 
