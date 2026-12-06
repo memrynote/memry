@@ -316,6 +316,17 @@ export const APPLY_FIXTURES: ApplyFixture[] = [
 /** Projection fixture: every row type, one New York DST week. */
 export const PROJECTION_TIMEZONE = 'America/New_York'
 
+/** The wall clock every projection query runs at: Monday Nov 2, local noon. */
+export const PROJECTION_NOW_MS = Date.UTC(2026, 10, 2, 17)
+
+const series = (frequency: string) => ({
+  frequency,
+  interval: 1,
+  endType: 'never',
+  completedCount: 0,
+  createdAt: '2025-01-01T00:00:00.000Z'
+})
+
 export const PROJECTION_ROWS: Array<{ type: string; id: string; payload: Row }> = [
   { type: 'calendar_source', id: 'src-work', payload: source({ d: 1 }) },
   {
@@ -485,6 +496,63 @@ export const PROJECTION_ROWS: Array<{ type: string; id: string; payload: Row }> 
   },
   {
     type: 'task',
+    id: 'task-daily',
+    payload: {
+      title: 'Stretch',
+      projectId: 'inbox',
+      priority: 0,
+      position: 4,
+      dueDate: '2026-10-30',
+      dueTime: '07:00',
+      repeatConfig: series('daily'),
+      repeatFrom: 'due',
+      clock: { d: 1 }
+    }
+  },
+  {
+    type: 'task',
+    id: 'task-yearly',
+    payload: {
+      title: 'Birthday',
+      projectId: 'inbox',
+      priority: 0,
+      position: 5,
+      dueDate: '2025-11-03',
+      repeatConfig: series('yearly'),
+      repeatFrom: null,
+      clock: { d: 1 }
+    }
+  },
+  {
+    type: 'task',
+    id: 'task-thrice',
+    payload: {
+      title: 'Course',
+      projectId: 'inbox',
+      priority: 0,
+      position: 6,
+      dueDate: '2026-11-03',
+      repeatConfig: { ...series('daily'), endType: 'count', endCount: 3 },
+      repeatFrom: 'due',
+      clock: { d: 1 }
+    }
+  },
+  {
+    type: 'task',
+    id: 'task-after-done',
+    payload: {
+      title: 'Water plants',
+      projectId: 'inbox',
+      priority: 0,
+      position: 7,
+      dueDate: '2026-11-01',
+      repeatConfig: series('daily'),
+      repeatFrom: 'completion',
+      clock: { d: 1 }
+    }
+  },
+  {
+    type: 'task',
     id: 'task-done',
     payload: {
       title: 'Done task',
@@ -606,6 +674,8 @@ export interface ProjectionQuery {
   includeUnselectedSources: boolean
   enabledPropertyNames: string[]
   showNotesByCreated: boolean
+  includeTaskOccurrences: boolean
+  nowMs: number
 }
 
 export const PROJECTION_QUERIES: ProjectionQuery[] = [
@@ -615,7 +685,9 @@ export const PROJECTION_QUERIES: ProjectionQuery[] = [
     endAt: '2026-11-08T05:00:00.000Z',
     includeUnselectedSources: false,
     enabledPropertyNames: [],
-    showNotesByCreated: false
+    showNotesByCreated: false,
+    includeTaskOccurrences: true,
+    nowMs: PROJECTION_NOW_MS
   },
   {
     name: 'the DST week with unselected sources, date properties and created notes',
@@ -623,7 +695,9 @@ export const PROJECTION_QUERIES: ProjectionQuery[] = [
     endAt: '2026-11-08T05:00:00.000Z',
     includeUnselectedSources: true,
     enabledPropertyNames: ['deadline', 'due'],
-    showNotesByCreated: true
+    showNotesByCreated: true,
+    includeTaskOccurrences: true,
+    nowMs: PROJECTION_NOW_MS
   },
   {
     name: 'one day, Monday Nov 2',
@@ -631,7 +705,9 @@ export const PROJECTION_QUERIES: ProjectionQuery[] = [
     endAt: '2026-11-03T05:00:00.000Z',
     includeUnselectedSources: false,
     enabledPropertyNames: ['deadline'],
-    showNotesByCreated: true
+    showNotesByCreated: true,
+    includeTaskOccurrences: true,
+    nowMs: PROJECTION_NOW_MS
   },
   {
     name: 'an inverted range yields no tasks',
@@ -639,7 +715,9 @@ export const PROJECTION_QUERIES: ProjectionQuery[] = [
     endAt: '2026-11-02T05:00:00.000Z',
     includeUnselectedSources: false,
     enabledPropertyNames: [],
-    showNotesByCreated: false
+    showNotesByCreated: false,
+    includeTaskOccurrences: true,
+    nowMs: PROJECTION_NOW_MS
   }
 ]
 

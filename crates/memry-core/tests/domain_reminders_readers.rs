@@ -77,6 +77,8 @@ fn calendar_day(conn: &Connection) -> Vec<ProjectionItem> {
         enabled_property_names: vec![],
         show_notes_by_created: false,
         local_timezone: "UTC".into(),
+        include_task_occurrences: false,
+        now_ms: 0,
     };
     projection::range(conn, &FixedZone(0), &input).expect("range")
 }
