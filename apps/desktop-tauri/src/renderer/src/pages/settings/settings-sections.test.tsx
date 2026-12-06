@@ -725,6 +725,27 @@ describe('settings section coverage', () => {
     expect(billing.accountGetBillingStatus).toHaveBeenCalledTimes(statusReads)
   })
 
+  it('keeps the pushed paid plan when the mount read that started before it answers Free (#7155)', async () => {
+    let answerMountRead: (value: unknown) => void = () => {}
+    billing.accountGetBillingStatus.mockReturnValueOnce(
+      new Promise((resolve) => {
+        answerMountRead = resolve
+      })
+    )
+    render(<AccountSettings />)
+    await waitFor(() => expect(billingEvents.listeners.size).toBe(1))
+
+    await act(async () => {
+      for (const listener of billingEvents.listeners) listener({ payload: PRO_MONTHLY })
+    })
+    await act(async () => {
+      answerMountRead({ ...PRO_MONTHLY, plan: 'free', cadence: null, status: 'inactive' })
+    })
+
+    expect(screen.getAllByText('account.billing.plans.pro').length).toBeGreaterThan(0)
+    expect(screen.queryByText('account.sync.upsell.title')).not.toBeInTheDocument()
+  })
+
   it('shows the sync toggle for a paid plan and pauses sync on toggle', async () => {
     billing.accountGetBillingStatus.mockResolvedValueOnce(PRO_MONTHLY)
     render(<AccountSettings />)

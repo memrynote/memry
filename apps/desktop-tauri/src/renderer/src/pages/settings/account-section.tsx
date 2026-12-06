@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { useT } from '@memry/i18n/renderer'
 import {
   AlertDialog,
@@ -350,11 +350,15 @@ export function AccountSettings() {
     void loadStorage()
   }, [loadStorage])
 
+  // Bumped by the billing-status event: a read started before it must not overwrite its answer.
+  const billingEvents = useRef(0)
   const loadBilling = useCallback(async () => {
     if (state.status !== 'authenticated') return
     setBillingError(null)
+    const seen = billingEvents.current
     try {
       const result = await commands.accountGetBillingStatus()
+      if (billingEvents.current !== seen) return
       if ('plan' in result) {
         setBilling(result)
         setActivationPending(result.plan !== 'free' && result.status !== 'active')
@@ -362,6 +366,7 @@ export function AccountSettings() {
         setBillingError(result.error ?? billingLoadFailed)
       }
     } catch (error: unknown) {
+      if (billingEvents.current !== seen) return
       setBillingError(extractErrorMessage(error, billingLoadFailed))
     }
   }, [billingLoadFailed, state.status])
@@ -375,6 +380,7 @@ export function AccountSettings() {
   useEffect(() => {
     if (state.status !== 'authenticated') return undefined
     return subscribeToEvent(events.billingStatusChangedEvent, (result) => {
+      billingEvents.current += 1
       setBillingError(null)
       setBilling(result)
       setActivationPending(result.plan !== 'free' && result.status !== 'active')
