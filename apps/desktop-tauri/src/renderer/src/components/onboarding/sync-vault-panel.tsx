@@ -103,7 +103,7 @@ function AccountVaultPicker({
     <OnboardingStep
       onBack={onBack}
       title={t(`${KEY}.chooseTitle`)}
-      subtitle={t(`${KEY}.chooseSubtitle`, { email: email ?? '' })}
+      subtitle={email ? t(`${KEY}.chooseSubtitle`, { email }) : undefined}
     >
       {load.kind === 'loading' ? (
         <div className="flex items-center gap-2 py-4 text-xs leading-4 text-text-tertiary">
@@ -147,7 +147,7 @@ function AccountVaultChooser({
     <OnboardingStep
       onBack={onBack}
       title={t(`${KEY}.chooseTitle`)}
-      subtitle={t(`${KEY}.chooseSubtitle`, { email: email ?? '' })}
+      subtitle={email ? t(`${KEY}.chooseSubtitle`, { email }) : undefined}
       footer={
         <>
           <span className="me-auto text-xs leading-4 text-text-tertiary">

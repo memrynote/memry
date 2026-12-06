@@ -17,7 +17,9 @@ pub struct DeviceList {
 
 impl AccountService {
     /// `GET_DEVICES`. No device registered on this install (`sync.deviceId`) is an empty list.
+    /// A session restored without `sync.email` fetches it first, so the answer carries it.
     pub async fn devices(&self) -> DeviceList {
+        self.restore_email().await;
         let (email, device_id, confirmed) = self.sync_fields();
         let devices = if device_id.is_none() {
             Vec::new()

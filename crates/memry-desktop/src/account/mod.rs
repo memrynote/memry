@@ -19,6 +19,7 @@ mod oauth;
 pub mod otp_clipboard;
 mod recovery;
 mod repair;
+mod restored_identity;
 pub mod session_events;
 mod storage;
 pub mod sync_attach;
@@ -385,6 +386,7 @@ impl AccountService {
         if let Some(fault) = self.session.take_sign_out_marker_fault() {
             tracing::warn!(scope = "Account", "{fault}");
         }
+        self.restore_device_id();
     }
 
     /// The account's term when signed in, read before the state so a sign-out between the two
