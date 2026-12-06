@@ -356,8 +356,8 @@
       "ownerStep": 19,
       "ownerIssue": 3536,
       "corpus": "a recovery phrase restore",
-      "harness": null,
-      "harnessGap": "account::keys::derive_master_key_under_budget (#3536 Acceptance) and the frame-gap trace are not on feat/tauri-v2",
+      "harness": "cargo test -p memry-core --release --test argon_perf -- --ignored --nocapture",
+      "harnessGap": "the frame gap is the e2e spec, report-only unless MEMRY_PERF_ENFORCE=1: pnpm --filter @memry/desktop-tauri build:e2e, then MEMRY_E2E_WORKERS=1 pnpm --filter @memry/desktop-tauri exec wdio run e2e/wdio.conf.ts --spec e2e/specs/sync/recovery-frame-gap.e2e.ts; the restore budget times the derivation (phrase to seed to Argon2id), not the server round trips; measured on an M5 Pro, no M1 on hand",
       "budgets": [
         {
           "kind": "absolute",
@@ -375,7 +375,22 @@
         }
       ],
       "electronBaseline": null,
-      "tauriResult": null
+      "tauriResult": {
+        "machine": "Mac17,9 (Apple M5 Pro); release build with LTO off and 16 codegen units for the derivation, the debug e2e build for the frame gap",
+        "source": "crates/memry-core/tests/argon_perf.rs, on feat/tauri-v2 16c1ba218fe: median of 5 derivations (slowest 99 ms); apps/desktop-tauri/e2e/specs/sync/recovery-frame-gap.e2e.ts: the largest requestAnimationFrame gap during sync_link_via_recovery over 3 runs (18-20 ms, restore 95-133 ms through IPC; idle window 20-25 ms) (#3536 Acceptance)",
+        "values": [
+          {
+            "metric": "restore from the recovery phrase",
+            "statistic": "median",
+            "ms": 97
+          },
+          {
+            "metric": "frame gap during the restore",
+            "statistic": "max",
+            "ms": 20
+          }
+        ]
+      }
     },
     {
       "id": "attachment-chunking",
