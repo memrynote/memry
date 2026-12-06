@@ -1431,6 +1431,8 @@ export const commands = {
 	tasksStatusUpdate: (input: StatusUpdateInput) => __TAURI_INVOKE<StatusMutation>("tasks_status_update", { input }),
 	tasksUnarchive: (id: string) => __TAURI_INVOKE<TaskAck>("tasks_unarchive", { id }),
 	tasksUncomplete: (id: string) => __TAURI_INVOKE<TaskMutation>("tasks_uncomplete", { id }),
+	/**  Tauri-only: reverts what `tasks_complete` answered in `undo`, next occurrence included. */
+	tasksUndoCompletion: (undo: TaskCompletionUndo) => __TAURI_INVOKE<TaskAck>("tasks_undo_completion", { undo }),
 	tasksUpdate: (input: TaskUpdateInput) => __TAURI_INVOKE<TaskMutation>("tasks_update", { input }),
 	/**  `tasks:project-capture-url`. */
 	tasksProjectCaptureUrl: (input: ProjectCaptureUrlInput) => __TAURI_INVOKE<CaptureUrlResult>("tasks_project_capture_url", { input }),
@@ -1594,6 +1596,7 @@ export const events = {
 	authOtpDetectedEvent: makeEvent<AuthOtpDetectedEvent, AuthOtpDetectedEvent>("auth-otp-detected-event"),
 	authSessionExpiredEvent: makeEvent<AuthSessionExpiredEvent, AuthSessionExpiredEvent>("auth-session-expired-event"),
 	authSessionRefreshedEvent: makeEvent<AuthSessionRefreshedEvent, AuthSessionRefreshedEvent>("auth-session-refreshed-event"),
+	billingStatusChangedEvent: makeEvent<BillingStatusChangedEvent, BillingStatusChangedEvent>("billing-status-changed-event"),
 	bookmarkCreatedEvent: makeEvent<BookmarkCreatedEvent, BookmarkCreatedEvent>("bookmark-created-event"),
 	bookmarkDeletedEvent: makeEvent<BookmarkDeletedEvent, BookmarkDeletedEvent>("bookmark-deleted-event"),
 	bookmarksReorderedEvent: makeEvent<BookmarksReorderedEvent, BookmarksReorderedEvent>("bookmarks-reordered-event"),
@@ -1696,6 +1699,7 @@ export const events = {
 	taskCreatedEvent: makeEvent<TaskCreatedEvent, TaskCreatedEvent>("task-created-event"),
 	taskDeletedEvent: makeEvent<TaskDeletedEvent, TaskDeletedEvent>("task-deleted-event"),
 	taskMovedEvent: makeEvent<TaskMovedEvent, TaskMovedEvent>("task-moved-event"),
+	taskReorderedEvent: makeEvent<TaskReorderedEvent, TaskReorderedEvent>("task-reordered-event"),
 	taskUpdatedEvent: makeEvent<TaskUpdatedEvent, TaskUpdatedEvent>("task-updated-event"),
 	templateCreatedEvent: makeEvent<TemplateCreatedEvent, TemplateCreatedEvent>("template-created-event"),
 	templateDeletedEvent: makeEvent<TemplateDeletedEvent, TemplateDeletedEvent>("template-deleted-event"),
@@ -2305,6 +2309,13 @@ export type BillingLimits = {
 	maxVaults: number | null,
 	versionHistoryDays: number,
 };
+
+/**
+ *  A `memry://billing/complete` reconcile read the account paid. The status is what
+ *  `account_get_billing_status` would answer now, so an open Account pane shows the plan without
+ *  a remount (#7155; Electron has no such event and keeps the Free card until the pane remounts).
+ */
+export type BillingStatusChangedEvent = BillingStatusDto;
 
 /**
  *  `BillingStatus` of `paddle-billing.ts`. `plan`, `cadence` and `status` stay as the server
@@ -5268,6 +5279,11 @@ export type NoteListItemView = {
 	tags: string[],
 	wordCount: number | null,
 	emoji: string | null,
+	/**
+	 *  The ids of the note's task lines in body order, from the note index; absent until the
+	 *  index measured the file (`note_cache.task_ids`, `listNotesFromCache`).
+	 */
+	taskIds?: string[],
 	localOnly: boolean,
 	/**  `None` for a type a newer build stored. */
 	fileType?: FileType,
@@ -7567,7 +7583,21 @@ export type TaskCompletion = {
 	success: boolean,
 	task: TaskListItemView | null,
 	nextOccurrence: TaskListItemView | null,
+	/**
+	 *  What the completion wrote, for `tasks_undo_completion`. Tauri-only: Electron's renderer
+	 *  reverted a completion field by field and deleted the next occurrence itself.
+	 */
+	undo?: TaskCompletionUndo | null,
 	error?: string | null,
+};
+
+/**
+ *  A completion's write as `tasks_undo_completion` reverts it: each changed task's prior field
+ *  values (newest change last) and the next occurrence it created.
+ */
+export type TaskCompletionUndo = {
+	changed: TaskPriorView[],
+	created: string[],
 };
 
 /**  `TaskCreateSchema`. Nullish fields are `None` for both absent and `null`. */
@@ -7605,6 +7635,11 @@ export type TaskCreatedEvent = {
 /**  A task was deleted (`tasks:deleted`). */
 export type TaskDeletedEvent = {
 	id: string,
+};
+
+export type TaskFieldPrior = {
+	field: string,
+	value: Value,
 };
 
 /**  `TaskListSchema`. Absent `statusId`/`parentId` match any value, `null` matches none. */
@@ -7660,10 +7695,24 @@ export type TaskPageView = {
 	hasMore: boolean,
 };
 
+/**  One task's fields before a write, each with its prior value (`null` when it had none). */
+export type TaskPriorView = {
+	taskId: string,
+	fields: TaskFieldPrior[],
+};
+
 /**  `TaskReorderSchema`. */
 export type TaskReorderInput = {
 	taskIds: string[],
 	positions: number[],
+};
+
+/**
+ *  Tasks were put in a new order by one reorder call. Electron sends the renderer nothing here, so
+ *  its task list kept the stale order until another event refetched it.
+ */
+export type TaskReorderedEvent = {
+	taskIds: string[],
 };
 
 /**  `TaskResultMetadata`. */

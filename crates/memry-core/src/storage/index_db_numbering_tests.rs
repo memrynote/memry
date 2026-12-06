@@ -201,6 +201,7 @@ fn an_index_feat_numbered_before_file_text_moved_to_4_opens() {
             "note_embedding_hashes",
             "canvas_refs",
             "embed_links",
+            "fts_tasks_id",
         ]
     );
     let dir = temp_dir("index-feat-file-text");

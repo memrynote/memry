@@ -6,7 +6,7 @@ import type { Project } from '@/data/tasks-data'
 import { getDefaultTodoStatus, getDefaultDoneStatus, formatDateShort } from '@/lib/task-utils'
 import { buildTaskTree } from '@memry/domain-tasks/tree'
 import { parseDateKey } from '@memry/domain-tasks/parsing'
-import { tasksService } from '@/services/tasks-service'
+import { completeTask, undoCompletion } from '@/services/tasks-service'
 import { createLogger } from '@/lib/logger'
 
 const log = createLogger('Hook:UndoableTaskActions')
@@ -197,8 +197,7 @@ export const useUndoableTaskActions = ({
         // Main closes this occurrence and creates the next one in the same
         // write, as it does for every other completion path; the workspace
         // refetches on the events it publishes.
-        const completion = tasksService
-          .complete({ id: taskId, completedAt: completedAt.toISOString() })
+        const completion = completeTask({ id: taskId, completedAt: completedAt.toISOString() })
           .then((result) => {
             if (!result.success) throw new Error(result.error ?? 'complete failed')
             // After the roll, so the status write cannot roll the series again.
@@ -215,7 +214,7 @@ export const useUndoableTaskActions = ({
                 description: 'This was the final occurrence.'
               })
             }
-            return next?.id ?? null
+            return result.undo
           })
           .catch((error: unknown) => {
             log.error('Failed to complete repeating task', { taskId, error })
@@ -230,20 +229,22 @@ export const useUndoableTaskActions = ({
           })
         })
 
-        const originalSnapshot = {
-          statusId: task.statusId,
-          completedAt: task.completedAt,
-          isRepeating: task.isRepeating,
-          repeatConfig: task.repeatConfig
-        }
-
         registerUndo(`Complete "${task.title}"`, () => {
-          void completion.then((nextOccurrenceId) => {
-            updateTask(taskId, originalSnapshot)
+          void completion.then(async (undo) => {
             subtaskSnapshots.forEach((snap) => {
               updateTask(snap.id, { statusId: snap.statusId, completedAt: snap.completedAt })
             })
-            if (nextOccurrenceId) void deleteTask(nextOccurrenceId)
+            // A refused completion wrote nothing to revert.
+            if (!undo) return
+            // The occurrence, its series and the next occurrence come back in one write.
+            const undone = await undoCompletion(undo).catch((error: unknown) => ({
+              success: false,
+              error: String(error)
+            }))
+            if (!undone.success) {
+              log.error('Failed to undo completion', { taskId, error: undone.error })
+              toast.error(tCommon('toast.undoFailed'))
+            }
           })
         })
       } else {
@@ -287,17 +288,7 @@ export const useUndoableTaskActions = ({
         }
       }
     },
-    [
-      findTask,
-      findProject,
-      tasks,
-      updateTask,
-      deleteTask,
-      registerUndo,
-      removeUndoEntry,
-      t,
-      tCommon
-    ]
+    [findTask, findProject, tasks, updateTask, registerUndo, removeUndoEntry, t, tCommon]
   )
 
   const completeTaskWithUndo = useCallback((taskId: string): void => closeTask(taskId), [closeTask])

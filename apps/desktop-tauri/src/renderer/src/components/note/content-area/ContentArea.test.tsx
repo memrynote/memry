@@ -516,6 +516,7 @@ vi.mock('./editor-schema', () => ({ editorSchema: {} }))
 import { ContentArea } from './ContentArea'
 import type * as ScanTaskIntents from './scan-task-intents'
 import { markTaskRemovalsHandled } from './task-removal'
+import { bumpAttachmentRevision } from '@/lib/attachment-revision'
 import { useYjsCollaboration } from '@/sync/use-yjs-collaboration'
 import { useAuthOptional } from '@/contexts/auth-context'
 import { useEditorSync } from './hooks'
@@ -1090,6 +1091,33 @@ describe('ContentArea', () => {
 
     expect(container.querySelector('.animate-pulse')).toBeTruthy()
     expect(screen.queryByTestId('blocknote-view')).not.toBeInTheDocument()
+  })
+
+  // BlockNote sets a built-in media block's `src` once. A video fetched on demand
+  // at first open errors before its bytes land; a changed `src` is what makes the
+  // element run its load algorithm again and drop that error (#3537).
+  it('re-points vault media at the revisioned URL when an attachment for the note lands', () => {
+    render(<ContentArea noteId="note-media-arrival" />)
+    const view = screen.getByTestId('blocknote-view')
+    const base = 'memry-file://localhost/vault/attachments/note-media-arrival'
+    const media = (['img', 'video', 'audio'] as const).map((tag) => {
+      const element = document.createElement(tag)
+      element.src = `${base}/clip-${tag}`
+      view.append(element)
+      return element
+    })
+    const remote = document.createElement('video')
+    remote.src = 'https://example.com/clip.mp4'
+    view.append(remote)
+
+    act(() => bumpAttachmentRevision('note-media-arrival'))
+
+    expect(media.map((element) => element.src)).toEqual([
+      `${base}/clip-img?v=1`,
+      `${base}/clip-video?v=1`,
+      `${base}/clip-audio?v=1`
+    ])
+    expect(remote.src).toBe('https://example.com/clip.mp4')
   })
 
   // An empty journal day mounts with no note id; the first save creates the

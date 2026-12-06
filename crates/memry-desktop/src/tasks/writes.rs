@@ -14,7 +14,7 @@ use super::service::{TaskEvent, TaskWritten, TasksService, invalid, refused};
 use super::write_contract::{
     BulkIdsInput, BulkMoveInput, BulkMutation, ConvertToSubtaskInput, TaskAck,
     TaskActivityListInput, TaskActivityPageView, TaskCompleteInput, TaskCompletion,
-    TaskCreateInput, TaskMoveInput, TaskReorderInput, TaskSubtasks,
+    TaskCompletionUndo, TaskCreateInput, TaskMoveInput, TaskReorderInput, TaskSubtasks,
 };
 
 /// `Task not found`, the refusal of a write on a task no vault holds.
@@ -138,6 +138,7 @@ impl TasksService {
                 success: false,
                 task: None,
                 next_occurrence: None,
+                undo: None,
                 error: Some(TASK_NOT_FOUND.to_owned()),
             }));
         };
@@ -157,8 +158,30 @@ impl TasksService {
                 success: true,
                 task: self.get(&input.id)?,
                 next_occurrence: next,
+                undo: Some(done.write.into()),
                 error: None,
             },
+            events,
+        })
+    }
+
+    /// `tasks_undo_completion`: the completion's fields back to their priors and its next
+    /// occurrence deleted, in one transaction ([`memry_core::domain::tasks::undo`]). A task
+    /// deleted since is skipped. Announced as the `tasks:updated` and `tasks:deleted` of the
+    /// `updateTask` and `deleteTask` calls Electron's renderer undo made.
+    pub fn undo_completion(
+        &self,
+        undo: TaskCompletionUndo,
+    ) -> Result<TaskWritten<TaskAck>, StorageError> {
+        let write = self.store.undo(undo.into())?;
+        let mut events: Vec<TaskEvent> = write
+            .changed_ids()
+            .into_iter()
+            .map(TaskEvent::Updated)
+            .collect();
+        events.extend(deleted(&write, &[]));
+        Ok(TaskWritten {
+            mutation: TaskAck::ok(),
             events,
         })
     }
@@ -213,18 +236,13 @@ impl TasksService {
         })
     }
 
-    /// `tasks:reorder`: a `taskReordered` for each id, as `reorderTasks` publishes them. Lists
-    /// of different lengths write nothing and answer Electron's fallback key.
+    /// `tasks:reorder`: one `taskReordered` naming every id. Lists of different lengths write
+    /// nothing and answer Electron's fallback key.
     pub fn reorder(&self, input: TaskReorderInput) -> Result<TaskWritten<TaskAck>, StorageError> {
         if input.task_ids.len() != input.positions.len() {
             return Ok(TaskWritten::quiet(TaskAck::refused(REORDER_FAILED)));
         }
-        let events = input
-            .task_ids
-            .iter()
-            .cloned()
-            .map(TaskEvent::Reordered)
-            .collect();
+        let events = vec![TaskEvent::Reordered(input.task_ids.clone())];
         self.store.reorder(input.task_ids, input.positions)?;
         Ok(TaskWritten {
             mutation: TaskAck::ok(),

@@ -12,8 +12,7 @@ use memry_desktop::billing::dto::{
     PlanChangePreviewResult, PlanChangeTarget, PortalFailureReason, StartCheckoutInput,
 };
 use memry_desktop::billing::service::{RECONCILE_ATTEMPTS, RECONCILE_SPACING};
-use memry_desktop::billing::{BillingService, OpenFailed, UrlOpener};
-use memry_desktop::launch_env::LaunchEnv;
+use memry_desktop::billing::{BillingService, CheckoutPage, OpenFailed, UrlOpener};
 use memry_desktop::registry::VaultRegistry;
 use memry_desktop::registry::config::AppConfig;
 use memry_desktop::session::Session;
@@ -90,7 +89,7 @@ fn fixture_with(signed_in: bool, browser: Browser) -> Fixture {
         session.clone(),
         None,
         tokio::runtime::Handle::current(),
-        &LaunchEnv::default(),
+        CheckoutPage::default(),
     ));
     Fixture {
         _dir: dir,
@@ -421,7 +420,11 @@ async fn reconcile_billing_and_sync_tries_five_times_two_seconds_apart() {
         settle().await;
         assert_eq!(f.script.count(RECONCILE), attempt);
     }
-    run.await.unwrap();
+    assert_eq!(
+        run.await.unwrap(),
+        None,
+        "no paid status to tell the renderer"
+    );
     assert_eq!(f.script.count(RECONCILE), RECONCILE_ATTEMPTS as usize);
     assert!(
         f.billing_requests()
@@ -443,11 +446,16 @@ async fn reconcile_billing_and_sync_stops_on_the_first_paid_answer() {
 
     f.script.answer(200, status("free", "inactive"));
     f.script.answer(200, status("plus", "active"));
-    f.billing.reconcile_and_start(None).await;
+    let applied = f.billing.reconcile_and_start(None).await;
 
     assert_eq!(f.script.count(RECONCILE), 2);
     assert_eq!(gate.entitlement(), Entitlement::Entitled);
     assert_eq!(f.entitlement()["isPaid"], json!(true));
+    let applied = applied.expect("the paid status, for the open Account pane (#7155)");
+    assert_eq!(
+        (applied.plan.as_str(), applied.status.as_str()),
+        ("plus", "active")
+    );
 }
 
 #[tokio::test(start_paused = true)]
@@ -455,7 +463,7 @@ async fn a_reconcile_failure_ends_the_loop_and_keeps_the_session() {
     let f = fixture(true);
     f.script
         .answer(400, json!({ "error": { "code": "BAD", "message": "bad" } }));
-    f.billing.reconcile_and_start(None).await;
+    assert_eq!(f.billing.reconcile_and_start(None).await, None);
     assert_eq!(f.script.count(RECONCILE), 1);
     f.script.answer(200, status("plus", "active"));
     assert!(matches!(

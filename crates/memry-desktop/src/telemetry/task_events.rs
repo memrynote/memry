@@ -100,7 +100,7 @@ mod tests {
             TaskEvent::Moved(id()),
             TaskEvent::TagsChanged,
             TaskEvent::ProjectUpdated(id()),
-            TaskEvent::Reordered(id()),
+            TaskEvent::Reordered(vec![id()]),
         ] {
             assert_eq!(for_task_event(&quiet), None, "{quiet:?}");
         }

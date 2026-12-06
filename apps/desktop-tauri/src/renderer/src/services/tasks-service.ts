@@ -39,6 +39,8 @@ import {
   type ProjectWithStatusesView,
   type StatusMutation,
   type TaskAck,
+  type TaskCompleteInput,
+  type TaskCompletionUndo,
   type TaskListItemView,
   type TaskMutation,
   type TaskSubtasks,
@@ -165,6 +167,34 @@ async function afterPromotes(ids: readonly string[]): Promise<void> {
 }
 
 /**
+ * `tasks:complete`, plus what the completion wrote for `undoCompletion` (null when it was
+ * refused).
+ */
+export async function completeTask(
+  input: TaskCompleteInput
+): Promise<Awaited<ReturnType<TasksClientAPI['complete']>> & { undo: TaskCompletionUndo | null }> {
+  const result = await commands.tasksComplete(input)
+  const next = result.nextOccurrence
+  return {
+    success: result.success,
+    task: result.task ? toTask(result.task) : null,
+    nextOccurrence: next?.dueDate ? { id: next.id, dueDate: next.dueDate } : null,
+    undo: result.undo ?? null,
+    ...refusal(result.error)
+  }
+}
+
+/**
+ * Tauri-only: reverts a completion in one write, the next occurrence it created included.
+ * Electron's renderer reverted it with `updateTask` and `deleteTask` calls.
+ */
+export function undoCompletion(
+  undo: TaskCompletionUndo
+): Promise<{ success: boolean; error?: string }> {
+  return acknowledged(commands.tasksUndoCompletion(undo))
+}
+
+/**
  * The task commands of Step 21e (`commands/tasks.rs`, `task_writes`, `task_projects`) in the
  * shapes of Electron's `tasks:*` channels. A refusal answers in the `{ success, error }` envelope;
  * a failed bound or storage failure rejects, as each command does.
@@ -184,16 +214,7 @@ export const tasksService: TasksClientAPI = {
     const page = await commands.tasksList(options ?? {})
     return { tasks: page.tasks.map(toTask), total: page.total, hasMore: page.hasMore }
   },
-  complete: async (input) => {
-    const result = await commands.tasksComplete(input)
-    const next = result.nextOccurrence
-    return {
-      success: result.success,
-      task: result.task ? toTask(result.task) : null,
-      nextOccurrence: next?.dueDate ? { id: next.id, dueDate: next.dueDate } : null,
-      ...refusal(result.error)
-    }
-  },
+  complete: completeTask,
   uncomplete: (id) => taskWrite(commands.tasksUncomplete(id)),
   archive: (id) => acknowledged(commands.tasksArchive(id)),
   unarchive: (id) => acknowledged(commands.tasksUnarchive(id)),
@@ -450,7 +471,7 @@ export function onProjectDeleted(callback: (event: ProjectDeletedEvent) => void)
   return subscribeToEvent(events.projectDeletedEvent, ({ id }) => callback({ id }))
 }
 
-export type TaskChange = keyof typeof taskEvents | 'deleted'
+export type TaskChange = keyof typeof taskEvents | 'deleted' | 'reordered'
 export type ProjectChange = keyof typeof projectEvents | 'deleted'
 
 /**
@@ -458,9 +479,11 @@ export type ProjectChange = keyof typeof projectEvents | 'deleted'
  * payload, so it never waits on a read-back and hears of an event whose record is gone.
  */
 export function onTaskChange(changes: readonly TaskChange[], callback: () => void): () => void {
-  const stops = changes.map((change) =>
-    change === 'deleted' ? onTaskDeleted(() => callback()) : taskEvents[change].watch(callback)
-  )
+  const stops = changes.map((change) => {
+    if (change === 'deleted') return onTaskDeleted(() => callback())
+    if (change === 'reordered') return subscribeToEvent(events.taskReorderedEvent, () => callback())
+    return taskEvents[change].watch(callback)
+  })
   return () => stops.forEach((stop) => stop())
 }
 
