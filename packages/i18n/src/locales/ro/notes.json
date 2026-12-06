@@ -568,6 +568,10 @@
     "upload": {
       "failed": "Nu s-a putut atașa fișierul"
     },
+    "paste": {
+      "attachmentMissing": "Un atașament lipit nu mai este în seiful din care a fost copiat, așa că blocul său a fost omis",
+      "attachmentFailed": "Un atașament lipit nu a putut fi adus în această notă, așa că blocul său a fost omis"
+    },
     "checkboxTask": {
       "converted": "Casetă de selectare transformată în sarcină",
       "hint": "O casetă de selectare nouă devine sarcină. Apăsați {undo} pentru a o păstra ca casetă de selectare.",

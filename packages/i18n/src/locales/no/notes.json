@@ -568,6 +568,10 @@
     "upload": {
       "failed": "Kunne ikke legge ved filen"
     },
+    "paste": {
+      "attachmentMissing": "Et innlimt vedlegg finnes ikke lenger i hvelvet det ble kopiert fra, så blokken ble utelatt",
+      "attachmentFailed": "Et innlimt vedlegg kunne ikke hentes inn i dette notatet, så blokken ble utelatt"
+    },
     "checkboxTask": {
       "converted": "Avmerkingsboksen er gjort om til en oppgave",
       "hint": "En ny avmerkingsboks blir en oppgave. Trykk {undo} for å beholde den som avmerkingsboks.",

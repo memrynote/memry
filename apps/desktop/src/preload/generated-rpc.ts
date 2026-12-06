@@ -201,6 +201,8 @@ export function createGeneratedRpcApi({
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the IPC invoke result type is wider than the public API contract; the cast pins the contract
       "downloadAttachmentFromUrl": ((noteId, url) => invoke("notes:download-attachment-from-url", { noteId, url })) as GeneratedRpcApi["notes"]["downloadAttachmentFromUrl"],
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the IPC invoke result type is wider than the public API contract; the cast pins the contract
+      "adoptPastedAttachment": ((input) => invoke("notes:adopt-pasted-attachment", input)) as GeneratedRpcApi["notes"]["adoptPastedAttachment"],
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the IPC invoke result type is wider than the public API contract; the cast pins the contract
       "getFolderConfig": ((folderPath) => invoke("notes:get-folder-config", folderPath)) as GeneratedRpcApi["notes"]["getFolderConfig"],
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the IPC invoke result type is wider than the public API contract; the cast pins the contract
       "setFolderConfig": ((folderPath, config) => invoke("notes:set-folder-config", { folderPath, config })) as GeneratedRpcApi["notes"]["setFolderConfig"],

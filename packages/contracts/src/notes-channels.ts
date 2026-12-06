@@ -107,6 +107,8 @@ export const NotesChannels = {
     INSERT_EXISTING_ATTACHMENT: 'notes:insert-existing-attachment',
     /** Copy an image at an http(s) URL into a note's attachments folder */
     DOWNLOAD_ATTACHMENT_FROM_URL: 'notes:download-attachment-from-url',
+    /** Point a pasted block's attachment ref at the receiving note, copying across vaults */
+    ADOPT_PASTED_ATTACHMENT: 'notes:adopt-pasted-attachment',
     /** Get folder config (template settings) */
     GET_FOLDER_CONFIG: 'notes:get-folder-config',
     /** Set folder config (template settings) */

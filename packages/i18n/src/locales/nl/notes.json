@@ -568,6 +568,10 @@
     "upload": {
       "failed": "Kan dat bestand niet bijvoegen"
     },
+    "paste": {
+      "attachmentMissing": "Een geplakte bijlage staat niet meer in de kluis waaruit hij is gekopieerd, dus het blok is weggelaten",
+      "attachmentFailed": "Een geplakte bijlage kon niet naar deze notitie worden gehaald, dus het blok is weggelaten"
+    },
     "checkboxTask": {
       "converted": "Selectievakje omgezet in taak",
       "hint": "Een nieuw selectievakje wordt een taak. Druk op {undo} om het als selectievakje te houden.",

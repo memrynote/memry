@@ -166,6 +166,7 @@ import { PasteLinkMenu } from './paste-link-menu'
 import { PdfDisplayMenu } from './pdf-display-menu'
 import { newFileDisplayProps } from './file-block-markers'
 import { handleEditorPaste, isSelectionInTableCell } from './table-cell-paste'
+import { useAttachmentClipboardSource } from './hooks/use-attachment-clipboard-source'
 import { extractYouTubeVideoId } from '@/lib/youtube-utils'
 import { extractDomain, fetchLinkPreview } from '@/lib/url-metadata'
 import { createLinkMentionContent } from './link-mention'
@@ -713,7 +714,12 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
       // side by side, the way Notion does; anywhere else is BlockNote's own
       // drop cursor.
       dropCursor: multiColumnDropCursor,
-      pasteHandler: (context) => handleEditorPaste({ ...context, resolveNotePath: fetchNotePath })
+      pasteHandler: (context) =>
+        handleEditorPaste({
+          ...context,
+          resolveNotePath: fetchNotePath,
+          getNoteId: () => noteIdRef.current
+        })
     })
   )
 
@@ -722,6 +728,8 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
   useEffect(() => {
     editorRef.current = editor
   }, [editor])
+
+  useAttachmentClipboardSource({ editor, containerRef, noteId, notePath, fetchNotePath })
 
   // Hook #1: Editor setup (AI extension, spellcheck, links, highlight scroll)
   const { aiReady } = useBlockNoteSetup({
