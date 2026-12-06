@@ -621,7 +621,7 @@ function project(db: Db, q: (typeof PROJECTION_QUERIES)[number]): Item[] {
         repeatConfig: t.repeatConfig as RepeatConfig,
         repeatFrom: typeof t.repeatFrom === 'string' ? t.repeatFrom : null
       }
-      for (const due of upcomingDueDates(task, today > from ? today : from, to)) {
+      for (const due of upcomingDueDates(task, today > from ? today : from, to).dates) {
         items.push({
           projectionId: `task:${t.id}:${due}`,
           sourceType: 'task',

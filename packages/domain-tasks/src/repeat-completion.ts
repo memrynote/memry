@@ -52,13 +52,15 @@ const MAX_SERIES_STEPS = 5000
  * as `YYYY-MM-DD` keys within `[from, to]`. Each step is one completion of
  * `rollRepeatingSeries`, so a count-limited series stops where completing would
  * stop creating. `repeatFrom: 'completion'` has no fixed future dates.
+ * `truncated` is set when the walk hit `MAX_SERIES_STEPS` before `to`.
  */
 export function upcomingDueDates(
   task: { dueDate: string | null; repeatConfig: RepeatConfig | null; repeatFrom: string | null },
   from: string,
   to: string
-): string[] {
-  if (!task.repeatConfig || !task.dueDate || task.repeatFrom === 'completion') return []
+): { dates: string[]; truncated: boolean } {
+  const none = { dates: [], truncated: false }
+  if (!task.repeatConfig || !task.dueDate || task.repeatFrom === 'completion') return none
   const config = toRecurrenceConfig(task.repeatConfig)
   // `findNthWeekdayOfMonth` never returns for a weekday outside 0-6, and a
   // synced config is not validated; the Rust core reads one as no occurrence.
@@ -68,20 +70,22 @@ export function upcomingDueDates(
     weekday !== undefined &&
     !(Number.isInteger(weekday) && weekday >= 0 && weekday <= 6)
   )
-    return []
+    return none
   let current = parseDateKey(task.dueDate.slice(0, 10))
-  if (Number.isNaN(current.getTime())) return []
+  if (Number.isNaN(current.getTime())) return none
   const dates: string[] = []
   for (let count = config.completedCount, step = 0; step < MAX_SERIES_STEPS; count++, step++) {
-    if (config.endType === 'count' && config.endCount && count + 1 >= config.endCount) break
+    if (config.endType === 'count' && config.endCount && count + 1 >= config.endCount) {
+      return { dates, truncated: false }
+    }
     const next = calculateNextOccurrence(current, { ...config, completedCount: count })
-    if (!next || next <= current) break
+    if (!next || next <= current) return { dates, truncated: false }
     const key = formatDateKey(next)
-    if (key > to) break
+    if (key > to) return { dates, truncated: false }
     if (key >= from) dates.push(key)
     current = next
   }
-  return dates
+  return { dates, truncated: true }
 }
 
 function defaultOpenStatusId(repository: TasksCommandRepository, task: Task): string | null {

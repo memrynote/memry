@@ -110,6 +110,18 @@ describe('CalendarItemChip', () => {
     expect(chip.style.getPropertyValue('--chip-solid-ink')).toBe('#ffffff')
   })
 
+  it("stays unselected for a repeating task's preview while its task is open", () => {
+    render(
+      <CalendarItemChip
+        item={eventItem({ sourceType: 'task', visualType: 'task', isOccurrence: true })}
+        now={NOW}
+        isSelected
+      />
+    )
+
+    expect(chipOf()).not.toHaveAttribute('data-selected')
+  })
+
   it('stacks time range and duration under the title for a tall timed block', () => {
     render(<CalendarItemChip item={eventItem()} layout="block" clockFormat="24h" now={NOW} />)
 

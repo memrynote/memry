@@ -19,6 +19,7 @@ import { calendarSources } from '@memry/db-schema/schema/calendar-sources'
 import { reminders } from '@memry/db-schema/schema/reminders'
 import { tasks } from '@memry/db-schema/schema/tasks'
 import { upcomingDueDates, type RepeatConfig } from '@memry/domain-tasks'
+import { createLogger } from '../lib/logger'
 import { inboxItems } from '@memry/db-schema/schema/inbox'
 import { noteCache, noteProperties } from '@memry/db-schema/schema/notes-cache'
 import type { DataDb, IndexDb } from '../database'
@@ -26,6 +27,8 @@ import { allDayDate } from './all-day-date'
 import { sourceCapabilities } from './provider/capabilities'
 
 const LOCAL_TIMEZONE = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
+
+const log = createLogger('Calendar:Projection')
 
 function getDescriptionPreview(value: string | null | undefined): string | null {
   if (!value) return null
@@ -306,28 +309,28 @@ function loadTaskOccurrenceItems(
   return rows.flatMap((row) => {
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the column is untyped JSON; upcomingDueDates reads it the way completing the task does
     const repeatConfig = row.repeatConfig as RepeatConfig | null
-    return upcomingDueDates({ ...row, repeatConfig }, from, dueRange.endDate).map(
-      (dueDate): CalendarProjectionItem => {
-        const { startAt, endAt, isAllDay } = taskTiming(row, dueDate)
-        return {
-          projectionId: `task:${row.id}:${dueDate}`,
-          sourceType: 'task',
-          sourceId: row.id,
-          title: row.title,
-          descriptionPreview: getDescriptionPreview(row.description),
-          startAt,
-          endAt,
-          isAllDay,
-          timezone: LOCAL_TIMEZONE,
-          visualType: 'task',
-          editability: READ_ONLY,
-          source: nativeSource('memrynote Tasks'),
-          binding: null,
-          snoozeOffsetMinutes: null,
-          isOccurrence: true
-        }
+    const { dates, truncated } = upcomingDueDates({ ...row, repeatConfig }, from, dueRange.endDate)
+    if (truncated) log.warn('repeating task previews stopped at the step limit', { taskId: row.id })
+    return dates.map((dueDate): CalendarProjectionItem => {
+      const { startAt, endAt, isAllDay } = taskTiming(row, dueDate)
+      return {
+        projectionId: `task:${row.id}:${dueDate}`,
+        sourceType: 'task',
+        sourceId: row.id,
+        title: row.title,
+        descriptionPreview: getDescriptionPreview(row.description),
+        startAt,
+        endAt,
+        isAllDay,
+        timezone: LOCAL_TIMEZONE,
+        visualType: 'task',
+        editability: READ_ONLY,
+        source: nativeSource('memrynote Tasks'),
+        binding: null,
+        snoozeOffsetMinutes: null,
+        isOccurrence: true
       }
-    )
+    })
   })
 }
 

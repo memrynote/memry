@@ -213,7 +213,7 @@ pub fn upcoming_due_dates(
     let mut dates = Vec::new();
     let mut current = due;
     let mut step_config = config.clone();
-    for _ in 0..MAX_SERIES_STEPS {
+    for step in 0..MAX_SERIES_STEPS {
         if step_config.end_type == EndType::Count
             && truthy(step_config.end_count)
                 .is_some_and(|end| step_config.completed_count + 1 >= end)
@@ -232,6 +232,9 @@ pub fn upcoming_due_dates(
         }
         current = next;
         step_config.completed_count += 1;
+        if step + 1 == MAX_SERIES_STEPS {
+            eprintln!("memry-core: repeating task previews stopped at the step limit");
+        }
     }
     dates
 }
