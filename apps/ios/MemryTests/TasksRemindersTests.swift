@@ -226,6 +226,23 @@ struct TasksRemindersTests {
         #expect(plan.notifications.first?.title == "Task 0")
     }
 
+    @Test func the_title_names_the_task_over_the_reminders_own_title() throws {
+        let item = DueReminderItem(
+            reminder: ReminderItem(
+                id: "rem_t", targetType: "task", targetId: "t", remindAt: "",
+                title: "Heads up", note: "private note text", status: "pending", snoozedUntil: nil
+            ),
+            fireAt: "", fireAtMs: 2_000_000_000, targetTitle: "Pay rent",
+            targetExists: true, targetCompleted: false
+        )
+
+        let plan = ReminderSchedulePlan.make([item], now: Date(timeIntervalSince1970: 1_000_000))
+
+        let notification = try #require(plan.notifications.first)
+        #expect(notification.title == "Pay rent")
+        #expect(notification.body == TasksCopy.reminderNotificationBody(targetType: "task"))
+    }
+
     @Test func a_tap_opens_its_task_and_other_targets_open_notes() throws {
         let router = TasksRouter()
         let info: [AnyHashable: Any] = ["reminderId": "rem_1", "targetType": "task", "targetId": "task-1"]

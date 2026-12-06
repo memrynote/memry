@@ -317,14 +317,20 @@ function showDesktopNotification(reminder: ReminderWithTarget): void {
 
   const t = getMainI18n().getFixedT(null, 'system')
 
-  const title = reminder.title || reminder.targetTitle || t('notification.reminder.default')
+  // The item's own name leads, so the banner says which task or note it is about
+  // even when the reminder carries a title of its own (#7200).
+  const title = reminder.targetTitle || reminder.title || t('notification.reminder.default')
+  const reminderTitle = reminder.title && reminder.title !== title ? reminder.title : null
 
-  let body = ''
+  let detail = ''
   if (reminder.targetType === 'highlight' && reminder.highlightText) {
-    body = `"${reminder.highlightText.slice(0, 100)}${reminder.highlightText.length > 100 ? '...' : ''}"`
+    detail = `"${reminder.highlightText.slice(0, 100)}${reminder.highlightText.length > 100 ? '...' : ''}"`
   } else if (reminder.note) {
-    body = reminder.note
-  } else {
+    detail = reminder.note
+  }
+
+  let body = [reminderTitle, detail].filter(Boolean).join('\n')
+  if (!body) {
     const typeLabels: Record<string, string> = {
       note: t('notification.reminder.note'),
       journal: t('notification.reminder.journal'),

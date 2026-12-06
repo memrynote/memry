@@ -561,6 +561,25 @@ describe('reminders service', () => {
     )
   })
 
+  it('names the task in the notification title when the reminder has its own title and note', () => {
+    seedTask('task-titled', 'Pay rent', 'proj-1')
+    seedReminder({
+      id: 'rem-task-titled',
+      targetType: 'task',
+      targetId: 'task-titled',
+      remindAt: '2000-01-01T00:00:00.000Z',
+      status: reminderStatus.PENDING,
+      title: 'Heads up',
+      note: 'before noon'
+    })
+
+    remindersService.startReminderScheduler()
+    remindersService.stopReminderScheduler()
+
+    expect(notificationInstances[0]?.options.title).toBe('🔔 Pay rent')
+    expect(notificationInstances[0]?.options.body).toBe('Heads up\nbefore noon')
+  })
+
   it('lands a task reminder in the inbox with task title, projectId, and notification', () => {
     seedTask('task-due', 'Ship release', 'proj-9')
     seedReminder({
