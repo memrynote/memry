@@ -456,6 +456,7 @@ async fn an_unknown_binding_is_checked_again_after_a_minute_and_reported_once() 
         reachability: Arc::new(Offline),
         power: None,
         keychain_recovered: broadcast::Sender::new(4),
+        keychain_unavailable: Arc::new(|| false),
         telemetry: None,
         on_status: Arc::new(|_| {}),
         on_event: Arc::new(|_| {}),

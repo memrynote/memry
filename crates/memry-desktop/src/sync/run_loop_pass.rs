@@ -216,7 +216,7 @@ impl Loop {
             Err(error) => {
                 tracing::warn!(%error, "sync did not start");
                 self.report(&error);
-                let category = SyncErrorCategory::of(&error);
+                let category = self.category(&error);
                 self.last_error = Some((status_message(&error), category));
                 self.failed(category);
                 self.answer(
@@ -393,7 +393,7 @@ impl Loop {
     /// A pass or a first sync that failed: told, shown, and backed off (`429`: its window).
     fn pass_failed(&mut self, error: &SyncError, offline: bool) -> TriggerSyncResult {
         self.report(error);
-        let category = SyncErrorCategory::of(error);
+        let category = self.category(error);
         self.last_error = Some((status_message(error), category));
         if let Some(retry_after) = rate_limited(error) {
             self.rate_failures += 1;
@@ -406,6 +406,25 @@ impl Loop {
             return TriggerSyncResult::blocked(Blocked::Offline, None);
         }
         TriggerSyncResult::blocked(Blocked::Failed, Some(error.clone()))
+    }
+
+    /// What a failure is shown as. A locked keychain reads the access token as absent, so the
+    /// request leaves with no bearer and the server answers 401 (#3536 B101). While the keychain
+    /// does not answer, that 401 is the keychain's: it waits on the keychain ladder and its
+    /// recovery signal, not on the backoff. A refresh the server refused stays the session's.
+    fn category(&self, error: &SyncError) -> SyncErrorCategory {
+        let category = SyncErrorCategory::of(error);
+        if category == SyncErrorCategory::AuthExpired
+            && !self.backend.refresh_refused()
+            && self.backend.keychain_unavailable()
+        {
+            tracing::warn!(
+                %error,
+                "a 401 while the OS keychain does not answer: shown as keychain_unavailable"
+            );
+            return SyncErrorCategory::KeychainUnavailable;
+        }
+        category
     }
 
     /// `sync_error`, redacted by the service; dropped by it while telemetry is off.

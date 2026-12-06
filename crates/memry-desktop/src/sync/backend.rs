@@ -177,6 +177,11 @@ pub trait SyncBackend: Send + Sync {
     /// The server refused the session's refresh token for good. Answered from the session's
     /// tokens, so a refused refresh during [`SyncBackend::open`] counts too.
     fn refresh_refused(&self) -> bool;
+    /// The OS keychain is not answering now: the last call answered locked, or one is still
+    /// waiting for it (`KeyringStore::health`).
+    fn keychain_unavailable(&self) -> bool {
+        false
+    }
     /// The driver was dropped, or never kept: release sync's hold on the at-rest key.
     fn close(&self);
     /// What a first sync holds while it runs, which the note index reads (#5409).
@@ -187,6 +192,9 @@ pub trait SyncBackend: Send + Sync {
 
 /// Told the message of a vault key that failed to open.
 pub type RaiseVaultRecovery = Arc<dyn Fn(&str) + Send + Sync>;
+
+/// Whether the OS keychain is not answering now (`KeyringStore::health` is `Unavailable`).
+pub type KeychainUnavailable = Arc<dyn Fn() -> bool + Send + Sync>;
 
 /// The open vault's backend over the app's session and keychain.
 pub struct VaultSyncBackend {
@@ -215,6 +223,7 @@ pub struct VaultSyncBackend {
     attachments: Option<AttachmentSync>,
     /// Told the message of each open whose vault key failed (`AccountService::raise_vault_recovery_needed`).
     vault_recovery: Option<RaiseVaultRecovery>,
+    keychain_unavailable: Option<KeychainUnavailable>,
 }
 
 impl VaultSyncBackend {
@@ -246,7 +255,15 @@ impl VaultSyncBackend {
             closes: Arc::default(),
             attachments: None,
             vault_recovery: None,
+            keychain_unavailable: None,
         }
+    }
+
+    /// The keychain's health, which tells a 401 the locked keychain caused from an expired
+    /// session (#3536).
+    pub fn with_keychain_health(mut self, unavailable: KeychainUnavailable) -> Self {
+        self.keychain_unavailable = Some(unavailable);
+        self
     }
 
     /// Told the message of each open whose vault key failed, as `startSyncRuntime` raises vault
@@ -417,6 +434,12 @@ impl SyncBackend for VaultSyncBackend {
 
     fn refresh_refused(&self) -> bool {
         self.session.refresh_refused()
+    }
+
+    fn keychain_unavailable(&self) -> bool {
+        self.keychain_unavailable
+            .as_ref()
+            .is_some_and(|unavailable| unavailable())
     }
 
     fn first_sync_running(&self) -> Option<FirstSyncRunning> {
