@@ -542,6 +542,7 @@
           "tasks_status_update",
           "tasks_unarchive",
           "tasks_uncomplete",
+          "tasks_undo_completion",
           "tasks_update",
           "telemetry_flush",
           "telemetry_get_settings",

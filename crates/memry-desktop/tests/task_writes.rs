@@ -5,7 +5,8 @@
 use memry_desktop::tasks::service::TaskEvent;
 use memry_desktop::tasks::write_contract::{
     BulkIdsInput, BulkMoveInput, ConvertToSubtaskInput, TaskActivityListInput, TaskCompleteInput,
-    TaskCompletion, TaskCreateInput, TaskMoveInput, TaskReorderInput, TaskSubtasks,
+    TaskCompletion, TaskCompletionUndo, TaskCreateInput, TaskMoveInput, TaskReorderInput,
+    TaskSubtasks,
 };
 use memry_desktop::tasks::{MOVE_MANY_FAILED, REORDER_FAILED, TASK_NOT_FOUND};
 use serde_json::json;
@@ -181,6 +182,110 @@ fn tasks_complete_rolls_a_repeating_task_and_leaves_its_subtasks_open() {
         None,
         "tasks:complete does not cascade"
     );
+}
+
+#[test]
+fn tasks_undo_completion_restores_the_occurrence_and_deletes_the_next_one() {
+    let f = Fixture::new();
+    let id = f.daily("Water plants");
+    let doing = f.status(&f.project, false);
+    let before = f.view(&id);
+    assert_eq!(before.status_id.as_deref(), Some(doing.as_str()));
+
+    let completion = f
+        .service
+        .complete(TaskCompleteInput {
+            id: id.clone(),
+            ..TaskCompleteInput::default()
+        })
+        .unwrap()
+        .mutation;
+    let next = completion
+        .next_occurrence
+        .expect("the next occurrence")
+        .task
+        .id;
+    let undo = completion
+        .undo
+        .expect("a landed completion answers its undo");
+    assert_eq!(undo.created, std::slice::from_ref(&next));
+
+    let undone = f.service.undo_completion(undo).unwrap();
+
+    assert!(undone.mutation.success);
+    assert_eq!(
+        undone.events,
+        [
+            TaskEvent::Updated(id.clone()),
+            TaskEvent::Deleted(next.clone())
+        ]
+    );
+    let after = f.view(&id);
+    assert_eq!(after.status_id, before.status_id);
+    assert_eq!(after.completed_at, None);
+    assert_eq!(
+        after.repeat_config, before.repeat_config,
+        "the series is back"
+    );
+    assert!(
+        f.service.get(&next).unwrap().is_none(),
+        "the next occurrence is gone"
+    );
+}
+
+/// The next occurrence goes with its subtasks, as Electron's `deleteTask(nextOccurrenceId)`
+/// takes the branch (`packages/domain-tasks/src/commands.ts:431-452`): none stays live with a
+/// `parentId` naming a tombstone.
+#[test]
+fn tasks_undo_completion_deletes_the_next_occurrences_subtasks() {
+    let f = Fixture::new();
+    let id = f.daily("Water plants");
+    let completion = f
+        .service
+        .complete(TaskCompleteInput {
+            id: id.clone(),
+            ..TaskCompleteInput::default()
+        })
+        .unwrap()
+        .mutation;
+    let next = completion
+        .next_occurrence
+        .expect("the next occurrence")
+        .task
+        .id;
+    let step = f.subtask(&next);
+
+    let undone = f
+        .service
+        .undo_completion(completion.undo.expect("an undo"))
+        .unwrap();
+
+    assert_eq!(
+        undone.events,
+        [
+            TaskEvent::Updated(id),
+            TaskEvent::Deleted(step.clone()),
+            TaskEvent::Deleted(next)
+        ]
+    );
+    assert!(
+        f.service.get(&step).unwrap().is_none(),
+        "the subtask is gone"
+    );
+}
+
+#[test]
+fn tasks_undo_completion_refuses_a_field_no_undo_restores() {
+    let f = Fixture::new();
+    let id = f.daily("Water plants");
+    let undo: TaskCompletionUndo = serde_json::from_value(json!({
+        "changed": [{ "taskId": id, "fields": [{ "field": "id", "value": "other" }] }],
+        "created": []
+    }))
+    .unwrap();
+
+    assert!(f.service.undo_completion(undo).is_err());
+    assert_eq!(f.view(&id).id, id);
 }
 
 #[test]
