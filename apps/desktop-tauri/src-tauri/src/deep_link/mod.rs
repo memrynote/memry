@@ -60,17 +60,21 @@ fn register(app: &AppHandle<Wry>) -> Result<(), CommandError> {
                 "could not register the memry:// scheme: {error}"
             );
         }
-        // The URL of a cold start arrives as an argument.
-        match app.deep_link().get_current() {
-            Ok(Some(urls)) => {
-                for url in urls {
-                    app.state::<DeepLinkRouter>().handle(app, url.as_str());
-                }
+    }
+    // The URL of a cold start. Windows and Linux pass it as an argument. macOS sends it as an
+    // Apple Event (`RunEvent::Opened`), which can arrive before this setup stage runs: the
+    // plugin keeps it as the current URL, and its emit reaches no listener yet. Read on the
+    // main thread in the same turn as `on_open_url`, so an `Opened` after this point goes only
+    // to the listener and no URL is routed twice.
+    match app.deep_link().get_current() {
+        Ok(Some(urls)) => {
+            for url in urls {
+                app.state::<DeepLinkRouter>().handle(app, url.as_str());
             }
-            Ok(None) => {}
-            Err(error) => {
-                tracing::warn!(scope = "DeepLink", "could not read the launch URL: {error}")
-            }
+        }
+        Ok(None) => {}
+        Err(error) => {
+            tracing::warn!(scope = "DeepLink", "could not read the launch URL: {error}")
         }
     }
     Ok(())

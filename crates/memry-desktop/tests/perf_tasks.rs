@@ -5,7 +5,8 @@
 //!
 //! Budgets (p95): `TasksService::list` page of 1000 at most 30 ms, `complete` of a task with 200
 //! descendants at most 100 ms, `reorder` of 200 tasks at most 150 ms, `reminders::tick` with
-//! nothing pending at most 1 ms. Electron measures `listTasks` with a page of 100 in
+//! nothing pending at most 1 ms; and p50, the command round trip of `tasks_get` for one task under
+//! 1 ms (see `round_trip`). Electron measures `listTasks` with a page of 100 in
 //! `apps/desktop/scripts/sqlite-memory-benchmark.ts:445`. The test prints p50 and p95 and only
 //! reports a miss; `MEMRY_PERF_ENFORCE=1` turns a miss into a failure, and `MEMRY_PERF_FACTOR`
 //! scales the budgets (Windows and Linux runs may take twice as long).
@@ -15,6 +16,9 @@ mod device_key;
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+
+use serde_json::Value;
+use tokio::runtime::Runtime;
 
 use memry_core::api::projects::ProjectDraft;
 use memry_core::api::tasks::Tasks;
@@ -36,7 +40,7 @@ const REORDERED: usize = 200;
 
 /// Fields drop in order: the service and the session close before the folder is removed.
 struct Fixture {
-    service: TasksService,
+    service: Arc<TasksService>,
     open: OpenVault,
     parent: String,
     reordered: Vec<String>,
@@ -118,7 +122,7 @@ fn build() -> Fixture {
         .map(|i| create(&tasks, task(format!("Task {i}"), &project, None)))
         .collect();
     reordered.truncate(REORDERED);
-    let service = TasksService::open(&open, store).expect("tasks service");
+    let service = Arc::new(TasksService::open(&open, store).expect("tasks service"));
     println!(
         "{TASKS} tasks written in {:.1} s",
         started.elapsed().as_secs_f64()
@@ -138,6 +142,27 @@ fn percentiles(mut samples: Vec<Duration>) -> (Duration, Duration) {
     samples.sort_unstable();
     let at = |pct: usize| samples[(samples.len() * pct).div_ceil(100).max(1) - 1];
     (at(50), at(95))
+}
+
+/// `tasks_get` as the app's command runs it (`commands/tasks.rs` in memry-tauri): the renderer's
+/// JSON arguments parsed, the read on the runtime's blocking pool (`commands::blocking`), the
+/// answer serialized for the renderer. The Tauri dispatch in between is `ipc_round_trip.rs`'s.
+fn round_trip(runtime: &Runtime, service: &Arc<TasksService>, request: &str) -> usize {
+    let args: Value = serde_json::from_str(request).expect("arguments");
+    let id = args["id"].as_str().expect("an id").to_owned();
+    let service = Arc::clone(service);
+    let task = runtime
+        .block_on(runtime.spawn_blocking(move || service.get(&id)))
+        .expect("the blocking task")
+        .expect("get")
+        .expect("the task");
+    serde_json::to_vec(&task).expect("the answer").len()
+}
+
+#[derive(Clone, Copy)]
+enum Statistic {
+    P50,
+    P95,
 }
 
 /// One untimed warm-up call, then `iterations` timed calls; `between` runs untimed after each.
@@ -169,14 +194,19 @@ fn perf_tasks_budget() {
         .unwrap_or(1.0);
     let f = build();
     let mut failures = Vec::new();
-    let mut report = |what: &str, (p50, p95): (Duration, Duration), budget_ms: f64| {
-        println!("{what}: p50 {p50:?}, p95 {p95:?} (budget {budget_ms} ms x {factor})");
-        if p95.as_secs_f64() * 1000.0 > budget_ms * factor {
-            failures.push(format!(
-                "{what}: p95 {p95:?} over {budget_ms} ms x {factor}"
-            ));
-        }
-    };
+    let mut report =
+        |what: &str, (p50, p95): (Duration, Duration), statistic: Statistic, budget_ms: f64| {
+            let (name, measured) = match statistic {
+                Statistic::P50 => ("p50", p50),
+                Statistic::P95 => ("p95", p95),
+            };
+            println!("{what}: p50 {p50:?}, p95 {p95:?} (budget {name} {budget_ms} ms x {factor})");
+            if measured.as_secs_f64() * 1000.0 > budget_ms * factor {
+                failures.push(format!(
+                    "{what}: {name} {measured:?} over {budget_ms} ms x {factor}"
+                ));
+            }
+        };
 
     let pages = TASKS as i64 / PAGE;
     let times = measure(
@@ -194,7 +224,7 @@ fn perf_tasks_budget() {
         },
         |_| {},
     );
-    report("list: page of 1000 of 5000", times, 30.0);
+    report("list: page of 1000 of 5000", times, Statistic::P95, 30.0);
 
     let times = measure(
         50,
@@ -212,7 +242,12 @@ fn perf_tasks_budget() {
             f.service.uncomplete(&f.parent).expect("uncomplete");
         },
     );
-    report("complete: task with 200 descendants", times, 100.0);
+    report(
+        "complete: task with 200 descendants",
+        times,
+        Statistic::P95,
+        100.0,
+    );
 
     let times = measure(
         50,
@@ -231,7 +266,7 @@ fn perf_tasks_budget() {
         },
         |_| {},
     );
-    report("reorder: 200 tasks", times, 150.0);
+    report("reorder: 200 tasks", times, Statistic::P95, 150.0);
 
     let db = f.open.vault.db_handle();
     let now_ms = chrono::Utc::now().timestamp_millis();
@@ -243,7 +278,34 @@ fn perf_tasks_budget() {
         },
         |_| {},
     );
-    report("reminders::tick: nothing pending", times, 1.0);
+    report(
+        "reminders::tick: nothing pending",
+        times,
+        Statistic::P95,
+        1.0,
+    );
+
+    // The app's command runtime is Tauri's multi-thread tokio runtime.
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .build()
+        .expect("runtime");
+    let request = serde_json::json!({ "id": f.reordered[0] }).to_string();
+    for _ in 0..500 {
+        round_trip(&runtime, &f.service, &request);
+    }
+    let times = measure(
+        3_000,
+        |_| {
+            round_trip(&runtime, &f.service, &request);
+        },
+        |_| {},
+    );
+    report(
+        "command round trip: tasks_get of one task",
+        times,
+        Statistic::P50,
+        1.0,
+    );
 
     if std::env::var("MEMRY_PERF_ENFORCE").is_ok_and(|v| v == "1") {
         assert!(failures.is_empty(), "{}", failures.join("\n"));
