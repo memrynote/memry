@@ -1,39 +1,8 @@
-//! The checkout URL and checkout page tests of `service.rs`.
+//! The checkout URL tests of `service.rs`.
 
 use super::*;
+use crate::billing::checkout_page::DEFAULT_CHECKOUT_PAGE_URL;
 use crate::billing::dto::{CheckoutCadence, CheckoutPlan};
-
-fn env(value: Option<&str>) -> LaunchEnv {
-    let mut env = LaunchEnv::default();
-    if let Some(value) = value {
-        env.set(CHECKOUT_PAGE_URL_ENV, value);
-    }
-    env
-}
-
-#[test]
-fn the_checkout_page_is_the_default_unless_an_https_override_is_set() {
-    assert_eq!(checkout_page_url(&env(None)), DEFAULT_CHECKOUT_PAGE_URL);
-    assert_eq!(
-        checkout_page_url(&env(Some("  "))),
-        DEFAULT_CHECKOUT_PAGE_URL
-    );
-    assert_eq!(
-        checkout_page_url(&env(Some(" https://staging.memrynote.com/account/sync "))),
-        "https://staging.memrynote.com/account/sync"
-    );
-    for refused in [
-        "http://memrynote.com/account/sync",
-        "javascript:alert(1)",
-        "nope",
-    ] {
-        assert_eq!(
-            checkout_page_url(&env(Some(refused))),
-            DEFAULT_CHECKOUT_PAGE_URL,
-            "{refused}"
-        );
-    }
-}
 
 /// `paddle-billing.portal.test.ts`: "opens the checkout page with the token in the hash".
 #[test]

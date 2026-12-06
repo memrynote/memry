@@ -27,6 +27,7 @@ use crate::sync::{outbox, versioned};
 use super::super::notes::{clock_in, failed, insert_local, tombstone_local};
 use super::create::seeded;
 use super::model::{find_live, new_task_id};
+use super::structure::{SubtaskDisposal, delete_in};
 use super::{ITEM_TYPE, UNCLOCKED_LISTS, edit_merged_in};
 
 /// What one task looked like before a write changed it: each changed field
@@ -215,7 +216,8 @@ impl<'c> Batch<'c> {
 
 /// Reverts a [`TaskWrite`] as one new local write: every deleted task comes
 /// back, every changed field is set back to its prior value (newest change
-/// first) and every created task is tombstoned.
+/// first) and every created task is tombstoned with its subtasks, as
+/// desktop's `deleteTask` takes the branch (#2854).
 ///
 /// A new write, not a rollback: the clocks tick again, so the revert syncs
 /// like any other edit. A task that has since been deleted is skipped.
@@ -286,9 +288,7 @@ pub fn undo(
         batch.edit(&prior.task_id, changes)?;
     }
     for task_id in &write.created {
-        if find_live(batch.conn(), task_id)?.is_some() {
-            batch.delete(task_id)?;
-        }
+        delete_in(&mut batch, task_id, SubtaskDisposal::Delete)?;
     }
     batch.commit()
 }

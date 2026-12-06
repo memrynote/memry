@@ -1431,6 +1431,8 @@ export const commands = {
 	tasksStatusUpdate: (input: StatusUpdateInput) => __TAURI_INVOKE<StatusMutation>("tasks_status_update", { input }),
 	tasksUnarchive: (id: string) => __TAURI_INVOKE<TaskAck>("tasks_unarchive", { id }),
 	tasksUncomplete: (id: string) => __TAURI_INVOKE<TaskMutation>("tasks_uncomplete", { id }),
+	/**  Tauri-only: reverts what `tasks_complete` answered in `undo`, next occurrence included. */
+	tasksUndoCompletion: (undo: TaskCompletionUndo) => __TAURI_INVOKE<TaskAck>("tasks_undo_completion", { undo }),
 	tasksUpdate: (input: TaskUpdateInput) => __TAURI_INVOKE<TaskMutation>("tasks_update", { input }),
 	/**  `tasks:project-capture-url`. */
 	tasksProjectCaptureUrl: (input: ProjectCaptureUrlInput) => __TAURI_INVOKE<CaptureUrlResult>("tasks_project_capture_url", { input }),
@@ -7575,7 +7577,21 @@ export type TaskCompletion = {
 	success: boolean,
 	task: TaskListItemView | null,
 	nextOccurrence: TaskListItemView | null,
+	/**
+	 *  What the completion wrote, for `tasks_undo_completion`. Tauri-only: Electron's renderer
+	 *  reverted a completion field by field and deleted the next occurrence itself.
+	 */
+	undo?: TaskCompletionUndo | null,
 	error?: string | null,
+};
+
+/**
+ *  A completion's write as `tasks_undo_completion` reverts it: each changed task's prior field
+ *  values (newest change last) and the next occurrence it created.
+ */
+export type TaskCompletionUndo = {
+	changed: TaskPriorView[],
+	created: string[],
 };
 
 /**  `TaskCreateSchema`. Nullish fields are `None` for both absent and `null`. */
@@ -7613,6 +7629,11 @@ export type TaskCreatedEvent = {
 /**  A task was deleted (`tasks:deleted`). */
 export type TaskDeletedEvent = {
 	id: string,
+};
+
+export type TaskFieldPrior = {
+	field: string,
+	value: Value,
 };
 
 /**  `TaskListSchema`. Absent `statusId`/`parentId` match any value, `null` matches none. */
@@ -7666,6 +7687,12 @@ export type TaskPageView = {
 	tasks: TaskListItemView[],
 	total: number,
 	hasMore: boolean,
+};
+
+/**  One task's fields before a write, each with its prior value (`null` when it had none). */
+export type TaskPriorView = {
+	taskId: string,
+	fields: TaskFieldPrior[],
 };
 
 /**  `TaskReorderSchema`. */

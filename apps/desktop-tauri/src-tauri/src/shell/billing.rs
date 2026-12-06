@@ -6,7 +6,8 @@
 use std::sync::Arc;
 
 use memry_desktop::account::AccountService;
-use memry_desktop::billing::{BillingService, OpenFailed, UrlOpener};
+use memry_desktop::billing::{BillingService, CheckoutPage, OpenFailed, UrlOpener};
+use memry_desktop::config::RuntimeConfig;
 use memry_desktop::launch_env::LaunchEnv;
 use memry_desktop::registry::config::AppConfig;
 use memry_desktop::session::Session;
@@ -44,7 +45,7 @@ pub fn manage(
         session,
         services::telemetry(app),
         runtime,
-        &app.state::<LaunchEnv>(),
+        CheckoutPage::resolve(&app.state::<LaunchEnv>(), app.state::<RuntimeConfig>().env),
     ));
     app.manage(billing.clone());
     let router = app.state::<DeepLinkRouter>();

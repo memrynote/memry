@@ -21,8 +21,11 @@ vi.mock('@/lib/logger', () => ({
   })
 }))
 
-const tasksServiceMocks = vi.hoisted(() => ({ complete: vi.fn() }))
-vi.mock('@/services/tasks-service', () => ({ tasksService: tasksServiceMocks }))
+const tasksServiceMocks = vi.hoisted(() => ({ complete: vi.fn(), undoCompletion: vi.fn() }))
+vi.mock('@/services/tasks-service', () => ({
+  completeTask: tasksServiceMocks.complete,
+  undoCompletion: tasksServiceMocks.undoCompletion
+}))
 
 import { toast } from 'sonner'
 
@@ -529,12 +532,18 @@ describe('useUndoableTaskActions', () => {
       await vi.waitFor(() => expect(toast.success).toHaveBeenCalled())
     })
 
-    it('undoes by restoring the series and deleting the occurrence main created', async () => {
+    it('undoes by handing main back what the completion wrote, next occurrence included', async () => {
+      const undo = {
+        changed: [{ taskId: 'repeat-1', fields: [{ field: 'completedAt', value: null }] }],
+        created: ['next-1']
+      }
       tasksServiceMocks.complete.mockResolvedValue({
         success: true,
         task: {},
-        nextOccurrence: { id: 'next-1', dueDate: '2026-03-02' }
+        nextOccurrence: { id: 'next-1', dueDate: '2026-03-02' },
+        undo
       })
+      tasksServiceMocks.undoCompletion.mockResolvedValue({ success: true })
       const { result, deps } = setupRepeating()
 
       act(() => {
@@ -542,11 +551,42 @@ describe('useUndoableTaskActions', () => {
       })
       deps.registerUndo.mock.calls[0][1]()
 
-      await vi.waitFor(() => expect(deps.deleteTask).toHaveBeenCalledWith('next-1'))
-      expect(deps.updateTask).toHaveBeenCalledWith(
-        'repeat-1',
-        expect.objectContaining({ completedAt: null, isRepeating: true, repeatConfig })
-      )
+      await vi.waitFor(() => expect(tasksServiceMocks.undoCompletion).toHaveBeenCalledWith(undo))
+      expect(deps.deleteTask).not.toHaveBeenCalled()
+      expect(deps.updateTask).not.toHaveBeenCalledWith('repeat-1', expect.anything())
+      expect(toast.error).not.toHaveBeenCalled()
+    })
+
+    it('reports an undo that failed', async () => {
+      tasksServiceMocks.complete.mockResolvedValue({
+        success: true,
+        task: {},
+        nextOccurrence: { id: 'next-1', dueDate: '2026-03-02' },
+        undo: { changed: [], created: ['next-1'] }
+      })
+      tasksServiceMocks.undoCompletion.mockRejectedValue(new Error('storage'))
+      const { result, deps } = setupRepeating()
+
+      act(() => {
+        result.current.completeTask('repeat-1')
+      })
+      deps.registerUndo.mock.calls[0][1]()
+
+      await vi.waitFor(() => expect(toast.error).toHaveBeenCalledWith('Failed to undo action'))
+    })
+
+    it('has nothing to undo after a completion main refused', async () => {
+      tasksServiceMocks.complete.mockResolvedValue({ success: false, error: 'locked' })
+      const { result, deps } = setupRepeating()
+
+      act(() => {
+        result.current.completeTask('repeat-1')
+      })
+      await vi.waitFor(() => expect(toast.error).toHaveBeenCalled())
+      deps.registerUndo.mock.calls[0][1]()
+
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      expect(tasksServiceMocks.undoCompletion).not.toHaveBeenCalled()
     })
 
     // The core rolls on every completion (`tasks_complete` without recordOnly),
@@ -559,8 +599,13 @@ describe('useUndoableTaskActions', () => {
         return {
           success: true,
           task: {},
-          nextOccurrence: { id: 'core-next', dueDate: '2026-03-02' }
+          nextOccurrence: { id: 'core-next', dueDate: '2026-03-02' },
+          undo: { changed: [], created: ['core-next'] }
         }
+      })
+      tasksServiceMocks.undoCompletion.mockImplementation(async (undo: { created: string[] }) => {
+        undo.created.forEach((id) => occurrences.delete(id))
+        return { success: true }
       })
       const { result, deps } = setupRepeating()
       deps.updateTask.mockImplementation(async (id: string, updates: Partial<Task>) => {
@@ -603,8 +648,13 @@ describe('useUndoableTaskActions', () => {
         return {
           success: true,
           task: { statusId: core.statusId },
-          nextOccurrence: { id: 'core-next', dueDate: '2026-03-02' }
+          nextOccurrence: { id: 'core-next', dueDate: '2026-03-02' },
+          undo: { changed: [], created: ['core-next'] }
         }
+      })
+      tasksServiceMocks.undoCompletion.mockImplementation(async (undo: { created: string[] }) => {
+        core.occurrences = core.occurrences.filter((o) => !undo.created.includes(o))
+        return { success: true }
       })
       return { core, close }
     }
