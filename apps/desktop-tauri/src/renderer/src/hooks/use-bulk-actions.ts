@@ -555,7 +555,16 @@ export const useBulkActions = ({
       }
     }
 
-    const run = undo
+    // The toast and Mod+Z both hold this undo; a second run would revive a later delete.
+    let undone = false
+    const undoDelete = undo
+    const run =
+      undoDelete &&
+      (async (): Promise<void> => {
+        if (undone) return
+        undone = true
+        await undoDelete()
+      })
     if (registerUndo && run) {
       registerUndo(t('toasts.bulk.undoDelete', { count }), () => void run())
     }

@@ -975,6 +975,24 @@ describe('useBulkActions — i18n toast contract', () => {
       expect(toast.error).toHaveBeenCalledWith('Failed to undo action')
     })
 
+    // The toast and Mod+Z hold the same undo: after one ran, the other must not revive a later
+    // delete of the same ids.
+    it('restores once when both the toast Undo and Mod+Z run', async () => {
+      const { result } = setup(['task-1', 'task-2'])
+
+      await act(async () => {
+        await result.current.bulkDelete()
+      })
+      const calls = vi.mocked(toast.success).mock.calls
+      const opts = calls[calls.length - 1][1] as { action: { onClick: () => void } }
+      await act(async () => {
+        opts.action.onClick()
+        registerUndo.mock.calls[0][1]()
+      })
+
+      expect(restoreTasks).toHaveBeenCalledTimes(1)
+    })
+
     it('surfaces the backend error message and keeps the fallback key wired', async () => {
       vi.mocked(bulkDeleteTasks).mockResolvedValueOnce({
         success: false,

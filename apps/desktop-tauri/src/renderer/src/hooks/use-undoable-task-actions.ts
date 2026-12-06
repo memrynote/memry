@@ -6,7 +6,7 @@ import type { Project } from '@/data/tasks-data'
 import { getDefaultTodoStatus, getDefaultDoneStatus, formatDateShort } from '@/lib/task-utils'
 import { buildTaskTree } from '@memry/domain-tasks/tree'
 import { parseDateKey } from '@memry/domain-tasks/parsing'
-import { completeTask, undoCompletion } from '@/services/tasks-service'
+import { completeTask, restoreTasks, undoCompletion } from '@/services/tasks-service'
 import { createLogger } from '@/lib/logger'
 
 const log = createLogger('Hook:UndoableTaskActions')
@@ -89,7 +89,6 @@ export const useUndoableTaskActions = ({
       const task = findTask(taskId)
       if (!task) return
 
-      const snapshot = { ...task }
       const tree = buildTaskTree(tasks)
       const children = tree.childrenOf(taskId)
       // Parent before child, so an undo can recreate them top-down.
@@ -101,28 +100,39 @@ export const useUndoableTaskActions = ({
               .filter((found): found is Task => found !== undefined)
           : []
 
-      for (const descendant of [...branch].toReversed()) void deleteTask(descendant.id)
+      const branchRemoved = Promise.all(
+        [...branch].toReversed().map((descendant) => Promise.resolve(deleteTask(descendant.id)))
+      )
       // "Keep subtasks" is one write: the direct subtasks take the task's place, one level up,
       // in the delete's own transaction, so no delete can take them (#6763).
       const removed = Promise.resolve(
         subtasks === 'keep' ? deleteTask(taskId, 'promote') : deleteTask(taskId)
       ).then((ok) => ok !== false)
 
-      // Recreating gives new ids, so children are re-pointed at the new parent.
+      // The same tasks come back under their own ids, subtasks included (#3538). Tauri-only:
+      // Electron re-created the snapshots under new ids, unawaited.
+      let undone = false
       const undo = async (): Promise<void> => {
-        // A task still on disk, or whose delete is still in flight, is not recreated.
+        // The toast and Mod+Z both hold this undo; a second run would revive a later delete.
+        if (undone) return
+        undone = true
+        // A task still on disk, or whose delete is still in flight, is not restored.
         if (!(await removed)) return
-        const newId = await addTask(snapshot)
-        if (!newId) return
-        if (subtasks === 'keep') {
-          for (const child of children) updateTask(child.id, { parentId: newId })
+        await branchRemoved
+        const restored = await restoreTasks([taskId, ...branch.map(({ id }) => id)]).catch(
+          (error: unknown) => {
+            log.error('Task delete undo failed', { taskId, subtasks }, error)
+            return null
+          }
+        )
+        if (!restored?.success) {
+          if (restored) log.error('Task delete undo refused', { taskId, error: restored.error })
+          toast.error(tCommon('toast.undoFailed'))
           return
         }
-        const ids = new Map([[taskId, newId]])
-        for (const descendant of branch) {
-          const parentId = descendant.parentId ? (ids.get(descendant.parentId) ?? null) : null
-          const recreated = await addTask({ ...descendant, parentId, subtaskIds: [] })
-          if (recreated) ids.set(descendant.id, recreated)
+        // The promote moved the direct subtasks up; they go back under the restored task.
+        if (subtasks === 'keep') {
+          for (const child of children) updateTask(child.id, { parentId: taskId })
         }
       }
 
@@ -156,7 +166,7 @@ export const useUndoableTaskActions = ({
         toast.error(t('toasts.deleteFailed'))
       })
     },
-    [findTask, tasks, deleteTask, addTask, updateTask, registerUndo, removeUndoEntry, t, tCommon]
+    [findTask, tasks, deleteTask, updateTask, registerUndo, removeUndoEntry, t, tCommon]
   )
 
   // ========== COMPLETE ==========
