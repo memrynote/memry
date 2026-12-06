@@ -574,6 +574,10 @@
     "upload": {
       "failed": "Không thể đính kèm tệp đó"
     },
+    "paste": {
+      "attachmentMissing": "Tệp đính kèm đã dán không còn trong kho mà nó được sao chép từ đó, nên khối của nó đã bị bỏ qua",
+      "attachmentFailed": "Không thể đưa tệp đính kèm đã dán vào ghi chú này, nên khối của nó đã bị bỏ qua"
+    },
     "checkboxTask": {
       "converted": "Đã chuyển hộp kiểm thành công việc",
       "hint": "Hộp kiểm mới sẽ trở thành công việc. Nhấn {undo} để giữ ở dạng hộp kiểm.",

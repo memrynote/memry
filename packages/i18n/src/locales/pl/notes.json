@@ -574,6 +574,10 @@
     "upload": {
       "failed": "Nie udało się załączyć tego pliku"
     },
+    "paste": {
+      "attachmentMissing": "Wklejonego załącznika nie ma już w sejfie, z którego został skopiowany, więc jego blok pominięto",
+      "attachmentFailed": "Nie udało się przenieść wklejonego załącznika do tej notatki, więc jego blok pominięto"
+    },
     "checkboxTask": {
       "converted": "Zamieniono pole wyboru na zadanie",
       "hint": "Nowe pole wyboru staje się zadaniem. Naciśnij {undo}, aby zostawić pole wyboru.",

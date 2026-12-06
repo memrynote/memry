@@ -574,6 +574,10 @@
     "upload": {
       "failed": "Impossibile allegare il file"
     },
+    "paste": {
+      "attachmentMissing": "Un allegato incollato non è più nel vault da cui è stato copiato, quindi il suo blocco è stato omesso",
+      "attachmentFailed": "Impossibile portare in questa nota un allegato incollato, quindi il suo blocco è stato omesso"
+    },
     "checkboxTask": {
       "converted": "Casella di controllo trasformata in attività",
       "hint": "Una nuova casella di controllo diventa un'attività. Premi {undo} per mantenerla come casella di controllo.",
