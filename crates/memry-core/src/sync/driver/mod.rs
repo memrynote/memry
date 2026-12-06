@@ -363,15 +363,17 @@ impl SyncDriver {
         Some(pass)
     }
 
-    /// A socket hint ([`SyncEngine::wake`]); `None` while paused or dropped.
+    /// A socket hint ([`SyncEngine::wake`]); `None` while paused or dropped. A pass that ran pulls
+    /// the bodies owed, as [`Self::run_pass`] does: a note a frame applied owes its body.
     pub async fn wake(&self, cursor: Option<i64>) -> Option<PassReport> {
         if self.is_paused() {
             return None;
         }
         self.settle_misses().await;
         let started = super::pull::now_ms();
-        let pass = self.engine.wake(cursor).await;
-        if let Some(pass) = &pass {
+        let mut pass = self.engine.wake(cursor).await;
+        if let Some(pass) = &mut pass {
+            pass.bodies_left = self.pull_bodies(pass).await;
             self.record_history(pass, started).await;
         }
         self.settle_misses().await;
