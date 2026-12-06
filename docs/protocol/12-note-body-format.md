@@ -1206,6 +1206,35 @@ and the editor deletes the rest. Desktop's write-back:
   `crates/memry-desktop/src/vault/note_file.rs:340-356`). The document keeps
   every root, so every later write-back to that file refuses as above.
 
+**Desktop's editor deletes exact-copy roots when it loads a body** (the port
+of Electron's #5375 repair). When every live top-level child is a `blockGroup`
+and each after the first is the same tree as the first, `id` attributes aside,
+the others are deleted in one update
+(`crates/memry-core/src/api/editor/exact_copies.rs:30-56`, `:59-75`). The load
+stores that update and queues it like any local update, before the block-id
+repair, under the same write lock (`crates/memry-core/src/api/editor.rs:496-507`,
+`:523-525`). The reader and the editor already show only the first root, so no
+user sees a change, and two devices that delete the same items converge.
+
+The deletion needs the whole body. A body this device is owed is left as it is
+(`crates/memry-core/src/api/editor.rs:499-500`): its log does not wholly hold
+the server body (`crates/memry-core/src/sync/body_debt.rs:16-19`), a body pull
+stores that body page by page
+(`crates/memry-core/src/sync/body_pull.rs:28-32`), the seeds are its oldest
+rows, and two roots that are equal in the rows held so far may differ once the
+rest lands. Deleting one would lose the edits made in it, on every device. A
+body with an update it cannot apply yet, a fragment nested too deep
+(`crates/memry-core/src/api/editor/exact_copies.rs:37-42`), or a database opened
+read-only is left as it is too.
+
+A root that differs from the first is never deleted here. The comparison reads
+tags, attributes, text with its marks and every child, and it fails closed on
+what it cannot read: an element or a body holding a child that is not an XML
+node (`crates/memry-core/src/api/editor/exact_copies.rs:68`, `:94-105`), and a
+shared type held as an attribute, `id` included (`:112-123`), never compare
+equal. Electron also requires both roots to have null origins; `yrs` does not
+expose an item's origins, so this port does not check them.
+
 A range in an operation (`setMark`, `insertInline`) counts UTF-8 bytes of the
 block's text, the offset kind of the core's documents
 (`crates/memry-core/src/crdt/registry.rs:90`). The offset kind is local to an
