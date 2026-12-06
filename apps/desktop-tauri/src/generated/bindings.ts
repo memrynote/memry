@@ -935,6 +935,11 @@ export const commands = {
 	 *  copied something else.
 	 */
 	clipboardWriteSensitive: (text: string) => __TAURI_INVOKE<null>("clipboard_write_sensitive", { text }),
+	/**
+	 *  The settings section a `memry://` link opened before the main page listened (a cold start
+	 *  delivers it at first paint); `None` once taken. The page calls it when its listener goes live.
+	 */
+	deepLinkTakePendingSection: () => __TAURI_INVOKE<string | null>("deep_link_take_pending_section"),
 	/**  The clipboard text, `""` when it holds none. Quick capture (Step 27) prefills from it. */
 	shellClipboardReadText: () => __TAURI_INVOKE<string>("shell_clipboard_read_text"),
 	/**  The renderer painted its first frame: reveals the main window once. */
