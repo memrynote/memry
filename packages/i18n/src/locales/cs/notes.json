@@ -568,6 +568,10 @@
     "upload": {
       "failed": "Soubor se nepodařilo připojit"
     },
+    "paste": {
+      "attachmentMissing": "Vložená příloha už není v trezoru, ze kterého byla zkopírována, proto byl její blok vynechán",
+      "attachmentFailed": "Vloženou přílohu se nepodařilo přenést do této poznámky, proto byl její blok vynechán"
+    },
     "checkboxTask": {
       "converted": "Zaškrtávací políčko převedeno na úkol",
       "hint": "Nové zaškrtávací políčko se stane úkolem. Stisknutím {undo} ho ponecháte jako zaškrtávací políčko.",

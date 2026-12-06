@@ -568,6 +568,10 @@
     "upload": {
       "failed": "Tiedoston liittäminen epäonnistui"
     },
+    "paste": {
+      "attachmentMissing": "Liitettyä liitettä ei enää ole holvissa, josta se kopioitiin, joten sen lohko jätettiin pois",
+      "attachmentFailed": "Liitettyä liitettä ei voitu tuoda tähän muistiinpanoon, joten sen lohko jätettiin pois"
+    },
     "checkboxTask": {
       "converted": "Valintaruutu muutettu tehtäväksi",
       "hint": "Uusi valintaruutu muuttuu tehtäväksi. Paina {undo}, jos haluat pitää sen valintaruutuna.",

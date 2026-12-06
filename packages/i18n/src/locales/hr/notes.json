@@ -568,6 +568,10 @@
     "upload": {
       "failed": "Nije moguće priložiti tu datoteku"
     },
+    "paste": {
+      "attachmentMissing": "Zalijepljeni privitak više nije u trezoru iz kojeg je kopiran, pa je njegov blok izostavljen",
+      "attachmentFailed": "Zalijepljeni privitak nije moguće prenijeti u ovu bilješku, pa je njegov blok izostavljen"
+    },
     "checkboxTask": {
       "converted": "Potvrdni okvir pretvoren u zadatak",
       "hint": "Novi potvrdni okvir postaje zadatak. Pritisnite {undo} da ostane potvrdni okvir.",
