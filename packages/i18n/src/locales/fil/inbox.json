@@ -259,6 +259,7 @@
   },
   "reminder": {
     "dataUnavailable": "Hindi available ang data ng paalala.",
+    "due": "Takda: {date}",
     "triggered": "Na-trigger ang paalala",
     "source": "Pinagmulan",
     "journalTitle": "Talaarawan — {date}",

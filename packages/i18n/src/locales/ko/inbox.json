@@ -259,6 +259,7 @@
   },
   "reminder": {
     "dataUnavailable": "리마인더 데이터를 사용할 수 없습니다.",
+    "due": "마감: {date}",
     "triggered": "리마인더 시간이 되었습니다",
     "source": "원본",
     "journalTitle": "저널 — {date}",

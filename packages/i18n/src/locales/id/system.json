@@ -55,7 +55,8 @@
       "highlight": "Pengingat sorotan",
       "task": "Pengingat tugas",
       "fallback": "Waktunya pengingat",
-      "default": "Pengingat"
+      "default": "Pengingat",
+      "due": "Tenggat {date}"
     }
   },
   "error": {

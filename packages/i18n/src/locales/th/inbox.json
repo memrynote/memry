@@ -259,6 +259,7 @@
   },
   "reminder": {
     "dataUnavailable": "ไม่มีข้อมูลการเตือน",
+    "due": "ครบกำหนด {date}",
     "triggered": "เตือนแล้ว",
     "source": "แหล่งที่มา",
     "journalTitle": "บันทึกประจำวัน — {date}",

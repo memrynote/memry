@@ -259,6 +259,7 @@
   },
   "reminder": {
     "dataUnavailable": "Hatırlatma verileri kullanılamıyor.",
+    "due": "Son tarih: {date}",
     "triggered": "Hatırlatıcı tetiklendi",
     "source": "Kaynak",
     "journalTitle": "Günlük — {date}",

@@ -259,6 +259,7 @@
   },
   "reminder": {
     "dataUnavailable": "Data pengingat tidak tersedia.",
+    "due": "Tenggat {date}",
     "triggered": "Pengingat dipicu",
     "source": "Sumber",
     "journalTitle": "Jurnal — {date}",

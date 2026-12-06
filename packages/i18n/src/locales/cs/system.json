@@ -55,7 +55,8 @@
       "highlight": "Připomenutí zvýraznění",
       "task": "Připomenutí úkolu",
       "fallback": "Připomenutí",
-      "default": "Připomenutí"
+      "default": "Připomenutí",
+      "due": "Termín: {date}"
     }
   },
   "error": {

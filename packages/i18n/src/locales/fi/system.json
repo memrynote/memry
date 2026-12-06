@@ -55,7 +55,8 @@
       "highlight": "Korostusmuistutus",
       "task": "Tehtävämuistutus",
       "fallback": "Muistutus erääntyy",
-      "default": "Muistutus"
+      "default": "Muistutus",
+      "due": "Erääntyy {date}"
     }
   },
   "error": {

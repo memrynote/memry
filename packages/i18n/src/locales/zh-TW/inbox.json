@@ -259,6 +259,7 @@
   },
   "reminder": {
     "dataUnavailable": "提醒資料無法取得。",
+    "due": "{date} 到期",
     "triggered": "提醒已觸發",
     "source": "來源",
     "journalTitle": "日誌——{date}",

@@ -55,7 +55,8 @@
       "highlight": "Lời nhắc đoạn tô sáng",
       "task": "Lời nhắc công việc",
       "fallback": "Đến giờ nhắc",
-      "default": "Lời nhắc"
+      "default": "Lời nhắc",
+      "due": "Đến hạn {date}"
     }
   },
   "error": {

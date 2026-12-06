@@ -55,7 +55,8 @@
       "highlight": "Herinnering voor markering",
       "task": "Taakherinnering",
       "fallback": "Herinnering",
-      "default": "Herinnering"
+      "default": "Herinnering",
+      "due": "Vervalt {date}"
     }
   },
   "error": {
