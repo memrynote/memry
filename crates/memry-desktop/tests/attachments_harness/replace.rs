@@ -31,7 +31,7 @@ use memry_desktop::sync::events::OnSyncEvent;
 use memry_desktop::vault::paths::sanitize_filename;
 use serde_json::{Value, json};
 
-use super::service::{Network, on, recorded, start, sync_telling, until};
+use super::service::{Network, on, recorded, sync_telling, until};
 use super::{Device, MIB, Server, VAULT_ID, content};
 
 pub(super) const NOTE: &str = "pdf-1";
@@ -53,7 +53,8 @@ pub(super) async fn online_telling(device: &Device, on_event: OnSyncEvent) -> On
     device.core.bind_server_vault(VAULT_ID).unwrap();
     let network = Arc::new(Network::default());
     let sync = sync_telling(device, &on(), &network, on_event);
-    start(device, &sync).await;
+    // The backend's open starts the drivers, once, as the app's does. A second start here would
+    // leave the first one's re-drive downloading beside the second's.
     let backend = VaultSyncBackend::new(
         Arc::clone(&device.core),
         Arc::clone(&device.session),
