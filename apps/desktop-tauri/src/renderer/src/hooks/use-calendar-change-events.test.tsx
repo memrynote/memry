@@ -11,7 +11,8 @@ const state = vi.hoisted(() => ({
   synced: [] as Array<{
     types: readonly string[] | 'all'
     callback: (items: SyncedItems) => void
-  }>
+  }>,
+  taskChange: null as null | (() => void)
 }))
 
 vi.mock('@/services/calendar-service', () => ({
@@ -20,6 +21,13 @@ vi.mock('@/services/calendar-service', () => ({
 
 vi.mock('@/services/settings-service', () => ({
   onSettingsChanged: vi.fn(() => () => {})
+}))
+
+vi.mock('@/services/tasks-service', () => ({
+  onTaskChange: vi.fn((_changes, callback: () => void) => {
+    state.taskChange = callback
+    return () => {}
+  })
 }))
 
 vi.mock('@/services/sync-service', () => ({
@@ -52,21 +60,32 @@ describe('useCalendarChangeEvents', () => {
     state.synced = []
   })
 
-  it.each(['calendar_event', 'calendar_source', 'calendar_binding', 'calendar_external_event'])(
-    'invalidates every calendar range when sync pulls a %s',
-    (type) => {
-      const invalidate = mount()
-
-      act(() => pull([{ itemId: 'item-1', type, itemOperation: 'update' }]))
-
-      expect(invalidate).toHaveBeenCalledWith({ queryKey: calendarRangeKeys.all() })
-    }
-  )
-
-  it('leaves the calendar ranges cached when a pulled page holds only a task', () => {
+  it.each([
+    'calendar_event',
+    'calendar_source',
+    'calendar_binding',
+    'calendar_external_event',
+    'task'
+  ])('invalidates every calendar range when sync pulls a %s', (type) => {
     const invalidate = mount()
 
-    act(() => pull([{ itemId: 'task-1', type: 'task', itemOperation: 'update' }]))
+    act(() => pull([{ itemId: 'item-1', type, itemOperation: 'update' }]))
+
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: calendarRangeKeys.all() })
+  })
+
+  it('invalidates every calendar range when a local task write lands', () => {
+    const invalidate = mount()
+
+    act(() => state.taskChange?.())
+
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: calendarRangeKeys.all() })
+  })
+
+  it('leaves the calendar ranges cached when a pulled page holds only a tag definition', () => {
+    const invalidate = mount()
+
+    act(() => pull([{ itemId: 'tag-1', type: 'tag_definition', itemOperation: 'update' }]))
 
     expect(invalidate).not.toHaveBeenCalled()
   })
