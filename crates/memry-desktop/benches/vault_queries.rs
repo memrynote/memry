@@ -13,8 +13,9 @@
 //! `vector: k=30` is the nearest-neighbour read of the semantic search leg (`storage::vec::nearest`
 //! over `vec_notes`, `NEIGHBOURS` = 30) over 10,000 seeded vectors, with a fixed query vector: no
 //! text model is loaded. The vectors are `EMBEDDING_DIMENSION` (256) wide, the only width vec0
-//! stores. Electron's `vectorKnn` p50 that `perf/budgets.json` compares it with read k = 5 over
-//! 250 vectors (`apps/desktop/scripts/sqlite-memory-benchmark.ts:270-276,455-462`).
+//! stores. Its budget in `perf/budgets.json` is #3540's "k = 30 vector search under 10 ms", not
+//! Electron's `vectorKnn` p50: that read k = 5 over 250 vectors
+//! (`apps/desktop/scripts/sqlite-memory-benchmark.ts:270-276,455-462`), a different workload.
 //!
 //! `cargo bench -p memry-desktop --bench vault_queries` (root: `pnpm bench:queries`).
 

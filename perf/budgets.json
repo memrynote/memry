@@ -90,10 +90,9 @@
       "producer": "vault_queries",
       "metric": "vector: k=30",
       "unit": "ms",
-      "baseline": 0.3,
-      "factor": 1.25,
+      "limit": 10,
       "machine": "reference-mac",
-      "source": "Electron vectorKnn p50 (apps/desktop/scripts/sqlite-memory-benchmark.ts:455-462; k = 5 over 250 vectors, the row reads k = 30 over 10,000), apps/docs/src/architecture/local-storage.md:732 (16 / 32 MiB row), times 1.25 (#3540, #6144 Blocked budgets)"
+      "source": "#3540 Acceptance, Performance: k = 30 vector search under 10 ms (p50 of k = 30 over 10,000 256-wide vectors). Not Electron's vectorKnn x 1.25: that is k = 5 over 250 vectors, a different workload"
     }
   ]
 }

@@ -56,7 +56,7 @@ const FAST_QUERIES = {
   'inbox: list': 0.225,
   'tasks: list 100': 0.925,
   'inbox: list 100': 0.225,
-  'vector: k=30': 0.375
+  'vector: k=30': 3.1
 }
 
 function gate(...args) {
@@ -78,7 +78,7 @@ describe('perf budget gate', () => {
     const queries = queriesOutput('slow', {
       ...FAST_QUERIES,
       'search: two words': 11,
-      'vector: k=30': 0.376
+      'vector: k=30': 10.001
     })
     const result = gate('--machine', 'reference-mac', '--launch', launch, '--queries', queries)
     assert.equal(result.status, 1)
@@ -92,7 +92,7 @@ describe('perf budget gate', () => {
     )
     assert.match(
       result.stderr,
-      /vector: k=30 \(vault_queries\) is 0\.376 ms, over its budget of 0\.375 ms \(query-vector-k30\)/
+      /vector: k=30 \(vault_queries\) is 10\.001 ms, over its budget of 10 ms \(query-vector-k30\)/
     )
   })
 
@@ -184,7 +184,7 @@ describe('perf budget gate', () => {
       'query-search-two-words': 10.9375,
       'query-tasks-list-100': 0.925,
       'query-inbox-list-100': 0.225,
-      'query-vector-k30': 0.375
+      'query-vector-k30': 10
     })
   })
 })
