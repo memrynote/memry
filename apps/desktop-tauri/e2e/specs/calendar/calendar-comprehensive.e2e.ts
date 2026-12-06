@@ -48,14 +48,66 @@ const titleInput = (page: Page) => popover(page).getByPlaceholder('New Event')
 const chip = (page: Page, title: string | RegExp) =>
   root(page).getByRole('button', { name: typeof title === 'string' ? new RegExp(title) : title })
 
+/**
+ * The "Connect Google" pill and the Google refresh button render once their reads return, and their
+ * width moves the view switcher left: a click aimed at a view before then lands on its right-hand
+ * neighbour (Windows runs ended on "timeline" after Year and "year" after Month), as
+ * `calendar-marquee`'s `openCalendar` found. The seed's imported calendar shows the refresh button.
+ */
 async function openCalendar(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Calendar' }).click()
   await expect(root(page)).toBeVisible()
+  await expect(
+    root(page).getByRole('button', { name: 'Connect Google', exact: true })
+  ).toBeVisible()
+  await expect(
+    root(page).getByRole('button', { name: 'Refresh Google calendars', exact: true })
+  ).toBeVisible()
 }
 
+interface ViewClickProbe {
+  before: string
+  clicks: string[]
+  events: string[]
+}
+
+/**
+ * A failed switch logs what the click reached: the window's focus and visibility before it, the
+ * button each click event hit, and the window's blur, focus and visibility changes meanwhile.
+ */
 async function switchView(page: Page, name: 'Day' | 'Week' | 'Month' | 'Year'): Promise<void> {
+  await page.evaluate(() => {
+    const state = (): string =>
+      `focus=${document.hasFocus()} visibility=${document.visibilityState}`
+    const slot = window as unknown as { __viewProbe?: { probe: ViewClickProbe; stop: () => void } }
+    slot.__viewProbe?.stop()
+    const probe: ViewClickProbe = { before: state(), clicks: [], events: [] }
+    const stop = new AbortController()
+    const onClick = (event: Event): void => {
+      const target = event.target instanceof Element ? event.target.closest('button') : null
+      probe.clicks.push(`${target?.textContent?.trim() ?? '(no button)'} ${state()}`)
+    }
+    const onChange = (event: Event): void => {
+      probe.events.push(`${event.type} ${state()}`)
+    }
+    document.addEventListener('click', onClick, { capture: true, signal: stop.signal })
+    document.addEventListener('visibilitychange', onChange, { signal: stop.signal })
+    window.addEventListener('blur', onChange, { signal: stop.signal })
+    window.addEventListener('focus', onChange, { signal: stop.signal })
+    slot.__viewProbe = { probe, stop: () => stop.abort() }
+  })
   await root(page).getByRole('button', { name, exact: true }).click()
-  await expect(view(page)).toHaveAttribute('data-view', name.toLowerCase())
+  try {
+    await expect(view(page)).toHaveAttribute('data-view', name.toLowerCase())
+  } catch (error) {
+    const probe = await page
+      .evaluate(
+        () => (window as unknown as { __viewProbe?: { probe: ViewClickProbe } }).__viewProbe?.probe
+      )
+      .catch((probeError: unknown) => `probe unreadable: ${String(probeError)}`)
+    console.error(`[calendar switchView ${name}] probe: ${JSON.stringify(probe)}`)
+    throw error
+  }
 }
 
 async function openCreateDrawer(page: Page): Promise<void> {
