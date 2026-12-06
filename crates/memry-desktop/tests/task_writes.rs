@@ -671,6 +671,76 @@ fn tasks_reorder_refuses_lists_of_different_lengths_and_lists_each_reordered_id(
     assert_eq!(f.view(&a).position, 7);
 }
 
+/// A reorder changes no text `fts_tasks` holds, so it writes no row of `index.db`. Each
+/// reordered task's row was rewritten before, and a 200-task reorder spent its tail in that
+/// commit (#3538). A rename after it still reaches the index.
+#[test]
+fn a_reorder_writes_nothing_to_the_search_index_and_a_rename_still_does() {
+    let f = Fixture::new();
+    let (search, _) = f.vault.search_reporting().unwrap();
+    let ids: Vec<String> = (0..20)
+        .map(|i| f.task(&format!("Plan {i}"), None, &[]))
+        .collect();
+    let index = search.index_handle();
+    let changes = || {
+        index
+            .call_blocking(|conn| Ok(conn.total_changes()))
+            .unwrap()
+    };
+
+    let before = changes();
+    let written = f
+        .service
+        .reorder(TaskReorderInput {
+            task_ids: ids.clone(),
+            positions: (0..20).rev().collect(),
+        })
+        .unwrap();
+    assert!(written.mutation.success);
+    assert_eq!(f.view(&ids[0]).position, 19);
+    assert_eq!(changes() - before, 0, "index.db rows a reorder wrote");
+
+    f.tasks
+        .set_title(ids[3].clone(), "Prune the quince".to_owned())
+        .unwrap();
+    let found = search.search("quince".to_owned(), None, 10).unwrap();
+    let titles: Vec<_> = found.tasks.into_iter().map(|task| task.title).collect();
+    assert_eq!(titles, ["Prune the quince"]);
+}
+
+/// `fts_tasks` holds a task's title, description and tags, and the refresh skips a row only
+/// when all three match: a description edit and a tag change each reach search, the old word
+/// gone and the new one found. A deleted task its undo restores is found again (#7178).
+#[test]
+fn a_description_or_tag_edit_and_a_restore_each_reach_the_search_index() {
+    let f = Fixture::new();
+    let (search, _) = f.vault.search_reporting().unwrap();
+    let id = f.task("Plan", None, &[]);
+    let found = |query: &str| -> Vec<String> {
+        let groups = search.search(query.to_owned(), None, 10).unwrap();
+        groups.tasks.into_iter().map(|task| task.id).collect()
+    };
+
+    for (patch, word) in [
+        (json!({ "description": "Prune the quince" }), "quince"),
+        (json!({ "description": "Water the medlar" }), "medlar"),
+        (json!({ "tags": ["orchard"] }), "orchard"),
+        (json!({ "tags": ["meadow"] }), "meadow"),
+    ] {
+        let written = f.service.update(f.update(&id, patch)).unwrap();
+        assert!(written.mutation.success);
+        assert_eq!(found(word), [id.as_str()], "{word} after its edit");
+    }
+    assert!(found("quince").is_empty(), "the replaced description");
+    assert!(found("orchard").is_empty(), "the replaced tag");
+
+    f.service.delete(&id, TaskSubtasks::Delete).unwrap();
+    assert!(found("medlar").is_empty(), "a deleted task");
+    let restored = f.service.restore(ids(&[&id])).unwrap();
+    assert_eq!(restored.mutation.count, 1);
+    assert_eq!(found("medlar"), [id.as_str()], "the restored task");
+}
+
 #[test]
 fn duplicate_and_the_subtask_conversions_announce_what_they_wrote() {
     let f = Fixture::new();
