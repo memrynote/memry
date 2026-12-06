@@ -10,9 +10,13 @@
 //! p50 with Electron's. `tasks: all view` and `inbox: list` load every record and have no Electron
 //! counterpart.
 //!
-//! `cargo bench -p memry-desktop --bench vault_queries` (root: `pnpm bench:queries`). The vector
-//! query is not measured: `Searcher::semantic_hits` needs a loaded text model, which a bench run
-//! does not have.
+//! `vector: k=30` is the nearest-neighbour read of the semantic search leg (`storage::vec::nearest`
+//! over `vec_notes`, `NEIGHBOURS` = 30) over 10,000 seeded vectors, with a fixed query vector: no
+//! text model is loaded. The vectors are `EMBEDDING_DIMENSION` (256) wide, the only width vec0
+//! stores. Electron's `vectorKnn` p50 that `perf/budgets.json` compares it with read k = 5 over
+//! 250 vectors (`apps/desktop/scripts/sqlite-memory-benchmark.ts:270-276,455-462`).
+//!
+//! `cargo bench -p memry-desktop --bench vault_queries` (root: `pnpm bench:queries`).
 
 #[path = "../tests/device_key/mod.rs"]
 mod device_key;
@@ -30,7 +34,9 @@ use memry_core::api::tasks::TaskViewQuery;
 use memry_core::api::tasks_write::NewTaskInput;
 use memry_core::domain::search::SearchFilter;
 use memry_core::domain::search::grouped::GroupedQuery;
+use memry_core::domain::search::semantic::NEIGHBOURS;
 use memry_core::domain::tasks::list::ListQuery;
+use memry_core::storage::vec::{self, EMBEDDING_DIMENSION, VecTable};
 use memry_desktop::notes::identity::NotesIdentity;
 use memry_desktop::notes::index::NoteIndex;
 use memry_desktop::registry::{AppConfig, VaultRegistry};
@@ -43,6 +49,9 @@ type Query<'a> = Box<dyn Fn() + 'a>;
 const NOTES: usize = 15_000;
 const TASKS: usize = 5_000;
 const INBOX: usize = 2_000;
+const VECTORS: usize = 10_000;
+// The `vector: k=30` row and its budget name the semantic leg's k.
+const _: () = assert!(NEIGHBOURS == 30);
 const BUILD_DEADLINE: Duration = Duration::from_secs(30 * 60);
 
 const TOPICS: [&str; 5] = ["design", "engineering", "research", "ops", "writing"];
@@ -76,6 +85,19 @@ fn note_text(i: usize) -> String {
         (i + 1) % NOTES
     ));
     text
+}
+
+/// A deterministic vector, distinct per `i`; unnormalised, as the cosine metric ignores length.
+fn seeded_vector(i: usize) -> Vec<f32> {
+    (0..EMBEDDING_DIMENSION)
+        .map(|j| ((i * 31 + j * 7) % 97) as f32 / 97.0 - 0.5)
+        .collect()
+}
+
+fn storage(err: rusqlite::Error) -> StorageError {
+    StorageError::Failed {
+        what: err.to_string(),
+    }
 }
 
 /// Fields drop in order: the session and its handles close before the folder is removed.
@@ -192,8 +214,28 @@ fn build() -> Vault {
             )
             .expect("capture");
     }
+    open.search
+        .index_handle()
+        .call_blocking(|conn| {
+            let tx = conn.transaction().map_err(storage)?;
+            {
+                let mut insert = tx
+                    .prepare("INSERT INTO vec_notes (note_id, embedding) VALUES (?1, ?2)")
+                    .map_err(storage)?;
+                for i in 0..VECTORS {
+                    insert
+                        .execute(rusqlite::params![
+                            format!("vector-{i}"),
+                            vec::to_blob(&seeded_vector(i))
+                        ])
+                        .map_err(storage)?;
+                }
+            }
+            tx.commit().map_err(storage)
+        })
+        .expect("seed the vectors");
     eprintln!(
-        "{TASKS} tasks and {INBOX} inbox items written; vault built in {:.1} s",
+        "{TASKS} tasks, {INBOX} inbox items and {VECTORS} vectors written; vault built in {:.1} s",
         started.elapsed().as_secs_f64()
     );
     Vault {
@@ -265,7 +307,15 @@ fn main() {
     let full_task_page = vault.task_store.list(&task_page).expect("task page");
     assert_eq!(full_task_page.tasks.len(), 100, "a full task page");
     assert_eq!(read_inbox_page().len(), 100, "a full inbox page");
-    let queries: [(&str, Query); 6] = [
+    let index = vault.open.search.index_handle();
+    let probe = seeded_vector(VECTORS);
+    let nearest = || {
+        index
+            .read_blocking(|conn| vec::nearest(conn, VecTable::Notes, &probe, NEIGHBOURS))
+            .expect("nearest vectors")
+    };
+    assert_eq!(nearest().len(), NEIGHBOURS, "a full neighbour list");
+    let queries: [(&str, Query); 7] = [
         (
             "search: one word",
             Box::new(|| {
@@ -306,6 +356,7 @@ fn main() {
             "inbox: list 100",
             Box::new(|| drop(black_box(read_inbox_page()))),
         ),
+        ("vector: k=30", Box::new(|| drop(black_box(nearest())))),
     ];
 
     let mut criterion = Criterion::default().configure_from_args();
@@ -334,7 +385,7 @@ fn main() {
     criterion.final_summary();
 
     println!(
-        "\nvault_queries: {NOTES} notes, {TASKS} tasks, {INBOX} inbox items (p50 and p95 over every timed call, criterion's warm-up and cold-cache first calls included)"
+        "\nvault_queries: {NOTES} notes, {TASKS} tasks, {INBOX} inbox items, {VECTORS} vectors (p50 and p95 over every timed call, criterion's warm-up and cold-cache first calls included)"
     );
     println!(
         "{:<20} {:>8} {:>10} {:>10}",
