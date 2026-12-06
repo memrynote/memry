@@ -94,6 +94,10 @@ const createDragState = (overrides: Partial<DragState> = {}): DragState => ({
 const mockToast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
 vi.mock('sonner', () => ({ toast: mockToast }))
 
+// `queueTaskReorder` sends `tasks_reorder`, which writes the synced `tasks.position`.
+const queueTaskReorder = vi.hoisted(() => vi.fn())
+vi.mock('@/services/tasks-service', () => ({ queueTaskReorder }))
+
 describe('useDragHandlers', () => {
   it('ignores missing drop targets and exposes no-op drag lifecycle handlers', () => {
     const onUpdateTask = vi.fn()
@@ -2149,5 +2153,109 @@ describe('useDragHandlers', () => {
         dueDate: new Date('2026-07-20T09:00:00')
       })
     })
+  })
+})
+
+describe('useDragHandlers synced task position (#3538)', () => {
+  const abc = [
+    createTask({ id: 'A', statusId: 'p1-todo' }),
+    createTask({ id: 'B', statusId: 'p1-todo' }),
+    createTask({ id: 'C', statusId: 'p1-todo' })
+  ]
+
+  const renderHandlers = (onUpdateTask = vi.fn(), onReorder = vi.fn()) =>
+    renderHook(() =>
+      useDragHandlers({
+        tasks: abc,
+        projects: [createProject()],
+        onUpdateTask,
+        onDeleteTask: vi.fn(),
+        onReorder,
+        getOrder: vi.fn()
+      })
+    )
+
+  /** Drops C on A's top edge inside one section of `sectionTaskIds`. */
+  const dropCAboveA = (
+    sourceType: DragState['sourceType'],
+    sectionId: string,
+    columnId: string | undefined,
+    sectionTaskIds: string[]
+  ): [DragEndEvent, DragState] => [
+    createDragEvent({
+      active: { id: 'C', data: { current: { sectionTaskIds } } },
+      over: { id: 'A', data: { current: { type: 'task', sectionId, columnId, sectionTaskIds } } }
+    }),
+    createDragState({
+      activeId: 'C',
+      activeIds: ['C'],
+      sourceType,
+      sourceContainerId: sectionId,
+      overId: 'A',
+      overSectionId: sectionId,
+      overColumnId: columnId ?? null,
+      overTaskEdge: 'before'
+    })
+  ]
+
+  it('writes the dragged task list order as the synced position', () => {
+    queueTaskReorder.mockClear()
+    const onReorder = vi.fn()
+    const { result } = renderHandlers(vi.fn(), onReorder)
+
+    act(() => {
+      result.current.handleDragEnd(...dropCAboveA('list', 'flat', undefined, ['B', 'A', 'C']))
+    })
+
+    expect(onReorder).toHaveBeenCalledWith({ flat: ['B', 'C', 'A'] })
+    expect(queueTaskReorder).toHaveBeenCalledTimes(1)
+    expect(queueTaskReorder).toHaveBeenCalledWith(['B', 'C', 'A'], [0, 1, 2])
+  })
+
+  it('keeps a Kanban or project status-group order on this device and leaves positions alone', () => {
+    queueTaskReorder.mockClear()
+    const onUpdateTask = vi.fn()
+    const onReorder = vi.fn()
+    const { result } = renderHandlers(onUpdateTask, onReorder)
+
+    act(() => {
+      // Kanban: C moves from To Do to Doing.
+      result.current.handleDragEnd(
+        createDragEvent({
+          active: { id: 'C', data: { current: { sectionTaskIds: ['A', 'B', 'C'] } } },
+          over: {
+            id: 'column-p1-progress',
+            data: {
+              current: {
+                type: 'column',
+                columnId: 'p1-progress',
+                sectionId: 'p1-progress',
+                sectionTaskIds: []
+              }
+            }
+          }
+        }),
+        createDragState({
+          activeId: 'C',
+          activeIds: ['C'],
+          sourceType: 'kanban',
+          sourceContainerId: 'p1-todo',
+          overId: 'column-p1-progress',
+          overType: 'column',
+          overSectionId: 'p1-progress',
+          overColumnId: 'p1-progress'
+        })
+      )
+      // Kanban: C reordered inside its column.
+      result.current.handleDragEnd(...dropCAboveA('kanban', 'p1-todo', 'p1-todo', ['B', 'A', 'C']))
+      // Project list grouped by status: C reordered inside the To Do group.
+      result.current.handleDragEnd(...dropCAboveA('list', 'p1-todo', 'p1-todo', ['B', 'A', 'C']))
+    })
+
+    expect(onUpdateTask).toHaveBeenCalledWith('C', { statusId: 'p1-progress' })
+    expect(onReorder).toHaveBeenNthCalledWith(1, { 'p1-todo': ['A', 'B'], 'p1-progress': ['C'] })
+    expect(onReorder).toHaveBeenNthCalledWith(2, { 'p1-todo': ['B', 'C', 'A'] })
+    expect(onReorder).toHaveBeenNthCalledWith(3, { 'p1-todo': ['B', 'C', 'A'] })
+    expect(queueTaskReorder).not.toHaveBeenCalled()
   })
 })

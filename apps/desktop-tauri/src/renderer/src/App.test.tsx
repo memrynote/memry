@@ -158,8 +158,7 @@ vi.mock('@/lib/task-utils', () => ({
 vi.mock('@/services/tasks-service', () => ({
   tasksService: {
     reorderProjects: (...args: unknown[]) => reorderProjects(...args)
-  },
-  queueTaskReorder: vi.fn()
+  }
 }))
 
 vi.mock('@/services/notes-service', () => ({

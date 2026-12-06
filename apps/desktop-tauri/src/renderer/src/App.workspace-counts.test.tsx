@@ -163,8 +163,7 @@ vi.mock('@/lib/telemetry', () => ({
 }))
 
 vi.mock('@/services/tasks-service', () => ({
-  tasksService: { reorderProjects: vi.fn() },
-  queueTaskReorder: vi.fn()
+  tasksService: { reorderProjects: vi.fn() }
 }))
 
 vi.mock('@/services/notes-service', () => ({
