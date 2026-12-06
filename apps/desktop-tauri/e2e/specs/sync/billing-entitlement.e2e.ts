@@ -4,10 +4,11 @@
 // billing routes that call Paddle (reconcile, portal session, plan change) cannot run in the
 // local Worker, so the sync proxy answers them with the body the Worker would send.
 import { bootstrapSyncDevice, expect, test } from '../../fixtures/sync-proxy-fixtures'
+import { goOffline, goOnline } from '../../harness/network-control'
 import type { Page } from '../../harness/pw-compat/page'
 import type { SharedSyncBootstrap } from '../../harness/sync-backend'
 import type { SyncProxy } from '../../harness/sync-proxy'
-import type { TauriApp } from '../../harness/tauri-lifecycle'
+import { restart, type TauriApp } from '../../harness/tauri-lifecycle'
 
 const MIB = 1024 * 1024
 const GIB = 1024 * MIB
@@ -130,6 +131,15 @@ function toast(page: Page, text: string) {
 
 function overridden(proxy: SyncProxy, method: string, path: string) {
   return proxy.requests({ method }).filter((entry) => entry.path === path && entry.overridden)
+}
+
+/** The network is down: every request to the server fails to connect, and is still recorded. */
+function cutNetwork(proxy: SyncProxy): void {
+  proxy.injectFault({ match: () => true, refuse: true, maxHits: Number.POSITIVE_INFINITY })
+}
+
+function billingAnswers(proxy: SyncProxy) {
+  return proxy.requests({ method: 'GET' }).filter((entry) => entry.path === '/auth/billing')
 }
 
 test.describe('Billing entitlement', () => {
@@ -259,5 +269,84 @@ test.describe('Billing entitlement', () => {
     await expect(toast(page, "You're on yearly billing now.")).toBeVisible({ timeout: 15_000 })
     await expect(switchRow).toBeHidden()
     expect(overridden(syncProxy, 'POST', '/auth/billing/change-plan')).toHaveLength(1)
+  })
+})
+
+// `resolve_for_sync_start` (`crates/memry-desktop/src/billing/service.rs`) over a restart: the
+// verdict cached in `memry-config.json` at sign-in decides an offline launch.
+test.describe('Billing entitlement on an offline launch', () => {
+  test('a cached paid verdict starts sync once the network returns', async ({
+    app,
+    page,
+    syncBootstrap,
+    syncProxy
+  }) => {
+    await grant(syncBootstrap, PRO_MONTHLY)
+    await signIn(app, page, syncBootstrap)
+    expect(
+      billingAnswers(syncProxy).filter((entry) => entry.status === 200).length
+    ).toBeGreaterThan(0)
+
+    const launchedAt = Date.now()
+    await restart(app, async () => cutNetwork(syncProxy))
+    await goOffline(app)
+    await expect
+      .poll(async () => (await syncState(page)).status, { timeout: 30_000 })
+      .toBe('offline')
+    // `lastSyncAt` is this launch's: no pass has finished since the restart.
+    expect((await syncState(page)).lastSyncAt).toBeNull()
+
+    syncProxy.clearFaults()
+    const backAt = Date.now()
+    await goOnline(app)
+    await expect
+      .poll(
+        async () => {
+          const state = await syncState(page)
+          return {
+            status: state.status,
+            error: state.error,
+            synced: (state.lastSyncAt ?? 0) >= backAt
+          }
+        },
+        { timeout: 30_000 }
+      )
+      .toEqual({ status: 'idle', error: null, synced: true })
+    const syncedAfter = syncProxy
+      .requests({ pathPrefix: '/sync/' })
+      .filter((entry) => entry.at >= backAt && entry.status === 200)
+    expect(syncedAfter.length).toBeGreaterThan(0)
+    expect(
+      syncProxy
+        .requests()
+        .filter((entry) => entry.at >= launchedAt && entry.at < backAt && entry.status === 200)
+    ).toHaveLength(0)
+  })
+
+  test('a fresh unpaid verdict shows local_only without asking the server for the plan', async ({
+    app,
+    page,
+    syncBootstrap,
+    syncProxy
+  }) => {
+    await grant(syncBootstrap, FREE)
+    await bootstrapSyncDevice(app, syncBootstrap.deviceA)
+    await expect
+      .poll(async () => (await syncState(page)).status, { timeout: 30_000 })
+      .toBe('local_only')
+    expect(
+      billingAnswers(syncProxy).filter((entry) => entry.status === 200).length
+    ).toBeGreaterThan(0)
+
+    const restartedAt = Date.now()
+    await restart(app, async () => cutNetwork(syncProxy))
+    await expect
+      .poll(async () => (await syncState(page)).status, { timeout: 30_000 })
+      .toBe('local_only')
+    // The verdict is read at startup with no request to wait on, so this is an absence check:
+    // a stale verdict's request lands well inside this wait.
+    await page.waitForTimeout(5_000)
+    expect(billingAnswers(syncProxy).filter((entry) => entry.at >= restartedAt)).toHaveLength(0)
+    expect((await syncState(page)).status).toBe('local_only')
   })
 })

@@ -34,7 +34,10 @@ export interface ProxyRequestRecord {
   severed: boolean
   /** Milliseconds a fault rule held the request before forwarding it; 0 when none did. */
   delayedMs: number
-  /** True when a fault rule answered with its own status and the upstream never saw the call. */
+  /**
+   * True when a fault rule answered with its own status, or refused the connection, and the
+   * upstream never saw the call.
+   */
   overridden: boolean
   /**
    * `device_id` claim of the bearer token, or null for unauthenticated calls.
@@ -82,6 +85,11 @@ export interface FaultRule {
   afterBytes?: number
   /** Hold the request this long before forwarding it. */
   delayMs?: number
+  /**
+   * Destroy the connection without an answer, as a network that is down does. The upstream is
+   * not called; the request is still recorded, with status 0.
+   */
+  refuse?: boolean
   /** Answer with this status instead of the upstream; the upstream is not called. */
   status?: number
   /**
@@ -225,6 +233,12 @@ export async function startSyncProxy(
         : null
     if (rule) hits += 1
     const severing = rule?.afterBytes !== undefined
+
+    if (rule?.refuse) {
+      record.overridden = true
+      req.socket.destroy()
+      return
+    }
 
     if (rule?.status !== undefined) {
       record.status = rule.status
