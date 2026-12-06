@@ -315,6 +315,9 @@ importers:
       '@memry/app-core':
         specifier: workspace:*
         version: link:../../packages/app-core
+      '@memry/article-extract':
+        specifier: workspace:*
+        version: link:../../packages/article-extract
       '@memry/cli':
         specifier: workspace:*
         version: link:../cli
