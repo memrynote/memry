@@ -195,6 +195,30 @@ export function undoCompletion(
 }
 
 /**
+ * `tasks:bulk-delete`, plus every id the delete took (subtasks included) for `restoreTasks`.
+ * Tauri-only: Electron's renderer undo re-created the tasks from snapshots under new ids.
+ */
+export async function bulkDeleteTasks(
+  ids: string[]
+): Promise<{ success: boolean; count: number; error?: string; deletedIds: string[] }> {
+  await afterPromotes(ids)
+  const result = await commands.tasksBulkDelete({ ids })
+  return {
+    success: result.success,
+    count: result.count,
+    ...refusal(result.error),
+    deletedIds: result.deletedIds
+  }
+}
+
+/** Tauri-only: the undo of a bulk delete, the same tasks back under the same ids. */
+export function restoreTasks(
+  ids: string[]
+): Promise<{ success: boolean; count: number; error?: string }> {
+  return bulk(commands.tasksRestore({ ids }))
+}
+
+/**
  * The task commands of Step 21e (`commands/tasks.rs`, `task_writes`, `task_projects`) in the
  * shapes of Electron's `tasks:*` channels. A refusal answers in the `{ success, error }` envelope;
  * a failed bound or storage failure rejects, as each command does.
@@ -263,10 +287,7 @@ export const tasksService: TasksClientAPI = {
   listStatuses: (projectId) => commands.tasksStatusList(projectId),
   getTags: () => commands.tasksGetTags(),
   bulkComplete: (ids) => bulk(commands.tasksBulkComplete({ ids })),
-  bulkDelete: async (ids) => {
-    await afterPromotes(ids)
-    return bulk(commands.tasksBulkDelete({ ids }))
-  },
+  bulkDelete: bulkDeleteTasks,
   bulkMove: (ids, projectId) => bulk(commands.tasksBulkMove({ ids, projectId })),
   bulkArchive: (ids) => bulk(commands.tasksBulkArchive({ ids })),
   getStats: () => commands.tasksGetStats(),

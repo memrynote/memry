@@ -535,6 +535,7 @@
           "tasks_project_unlink_item",
           "tasks_project_update",
           "tasks_reorder",
+          "tasks_restore",
           "tasks_status_create",
           "tasks_status_delete",
           "tasks_status_list",
