@@ -69,7 +69,8 @@ struct ReminderSchedulePlan: Equatable, Sendable {
 
     /// Never the reminder's note: iOS stores notification text in plaintext
     /// outside the vault (spec 002 research R12), so the body stays generic.
-    /// The title names what the reminder is for. A journal reminder (D8) is
+    /// The title names the item the reminder is for, ahead of the reminder's
+    /// own title, so the banner says which task or note it is (#7200). A journal reminder (D8) is
     /// "Journal reminder" / "Revisit Thursday, September 24": the date only,
     /// never the note or the entry's text.
     private static func text(of item: DueReminderItem) -> (title: String, body: String) {
@@ -77,7 +78,7 @@ struct ReminderSchedulePlan: Equatable, Sendable {
            let longDate = JournalCopy.notificationLongDate(item.reminder.targetId) {
             return (JournalCopy.notificationTitle, JournalCopy.notificationBody(longDate: longDate))
         }
-        let title = nonEmpty(item.reminder.title) ?? nonEmpty(item.targetTitle) ?? TasksCopy.reminderNotificationDefault
+        let title = nonEmpty(item.targetTitle) ?? nonEmpty(item.reminder.title) ?? TasksCopy.reminderNotificationDefault
         return (title, TasksCopy.reminderNotificationBody(targetType: item.reminder.targetType))
     }
 
