@@ -384,8 +384,8 @@
       "ownerStep": 18,
       "ownerIssue": 3535,
       "corpus": "a 100 MiB file against the sync harness",
-      "harness": null,
-      "harnessGap": "no producer times an upload or the round trip during one yet (#3558 stage 41b); crates/memry-core/tests/attachment_stream.rs proves streamed framing equals the in-memory framing, not bounded memory",
+      "harness": "MEMRY_ENV=development MEMRY_PERF_UPLOAD_FILE=<file> cargo test -p memry-tauri --release --test integration attachment_upload_perf:: -- --ignored --nocapture",
+      "harnessGap": "the Electron side is a second command: MEMRY_PERF_UPLOAD=1 MEMRY_PERF_UPLOAD_FILE=<file> pnpm --filter @memry/desktop exec vitest run --config config/vitest.config.ts --project main-integration attachments-upload-perf; no test bounds an upload's memory, crates/memry-core/tests/attachment_stream.rs proves streamed framing equals the in-memory framing",
       "budgets": [
         {
           "kind": "ratio-to-electron",
@@ -408,8 +408,19 @@
           "source": "#3535 Streaming upload"
         }
       ],
-      "electronBaseline": null,
-      "tauriResult": null
+      "electronBaseline": {
+        "machine": "Mac17,9 (Apple M5 Pro), harness Worker on miniflare, one 100 MiB random file, host load 10-15",
+        "source": "apps/desktop/src/main/sync/attachments-upload-perf.integration.test.ts, median of the medians of 5 rounds, each 5 uploads after a warm-up, run back to back with the Tauri bench (#3535 Performance)",
+        "values": [{ "metric": "upload of a 100 MiB file", "statistic": "median", "ms": 7046 }]
+      },
+      "tauriResult": {
+        "machine": "Mac17,9 (Apple M5 Pro), harness Worker on miniflare, one 100 MiB random file, host load 10-15",
+        "source": "apps/desktop-tauri/src-tauri/tests/attachment_upload_perf.rs, on feat/tauri-v2 c81ea73b78e (#7133, #7134): median of the medians of 5 rounds, each 5 uploads after a warm-up; the largest notes_list p99 over 1000 notes during 5 uploads, n 21856-33379 per round (#3535 Performance)",
+        "values": [
+          { "metric": "upload of a 100 MiB file", "statistic": "median", "ms": 6292 },
+          { "metric": "command round trip during an upload", "statistic": "p99", "ms": 2.9 }
+        ]
+      }
     },
     {
       "id": "zip-import-streaming",
