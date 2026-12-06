@@ -55,7 +55,8 @@ const FAST_QUERIES = {
   'tasks: all view': 0.6,
   'inbox: list': 0.225,
   'tasks: list 100': 0.925,
-  'inbox: list 100': 0.225
+  'inbox: list 100': 0.225,
+  'vector: k=30': 3.1
 }
 
 function gate(...args) {
@@ -68,13 +69,17 @@ describe('perf budget gate', () => {
     const queries = queriesOutput('fast', FAST_QUERIES)
     const result = gate('--machine', 'reference-mac', '--launch', launch, '--queries', queries)
     assert.equal(result.status, 0, result.stderr)
-    assert.equal(result.stdout.match(/\| pass \|$/gm)?.length, 9, result.stdout)
+    assert.equal(result.stdout.match(/\| pass \|$/gm)?.length, 10, result.stdout)
   })
 
   it('fails naming the metric, its value and its budget', () => {
     const slow = { ...FAST_RUN, renderer: { noteReadableMs: 1600 } }
     const launch = launchReport('slow', [slow, slow, FAST_RUN])
-    const queries = queriesOutput('slow', { ...FAST_QUERIES, 'search: two words': 11 })
+    const queries = queriesOutput('slow', {
+      ...FAST_QUERIES,
+      'search: two words': 11,
+      'vector: k=30': 10.001
+    })
     const result = gate('--machine', 'reference-mac', '--launch', launch, '--queries', queries)
     assert.equal(result.status, 1)
     assert.match(
@@ -84,6 +89,10 @@ describe('perf budget gate', () => {
     assert.match(
       result.stderr,
       /search: two words \(vault_queries\) is 11 ms, over its budget of 10\.9375 ms/
+    )
+    assert.match(
+      result.stderr,
+      /vector: k=30 \(vault_queries\) is 10\.001 ms, over its budget of 10 ms \(query-vector-k30\)/
     )
   })
 
@@ -138,7 +147,7 @@ describe('perf budget gate', () => {
       'launch-bench': launch,
       vault_queries: queries
     })
-    assert.equal(failures.length, 4, failures.join('\n'))
+    assert.equal(failures.length, 5, failures.join('\n'))
     assert.match(
       failures[0],
       /^search: one word \(vault-queries\) cannot be checked: compare\.mjs has no reader for producer "vault-queries"/
@@ -174,7 +183,8 @@ describe('perf budget gate', () => {
       'query-search-one-word': 10.9375,
       'query-search-two-words': 10.9375,
       'query-tasks-list-100': 0.925,
-      'query-inbox-list-100': 0.225
+      'query-inbox-list-100': 0.225,
+      'query-vector-k30': 10
     })
   })
 })
