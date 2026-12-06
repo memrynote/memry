@@ -34,6 +34,9 @@ final class FeedbackModel {
     static let logsLimit = 512 * 1024
     /// `FeedbackSubmitSchema.message`.
     static let messageLimit = 5000
+    /// The reply email a signed-out user last sent feedback with, so the next
+    /// report has it filled in. Desktop keeps the same in `localStorage`.
+    static let replyEmailKey = "feedback.replyEmail"
 
     var message = ""
     var replyEmail = ""
@@ -43,18 +46,22 @@ final class FeedbackModel {
 
     let signedIn: Bool
     private let facts: DeviceFacts
+    private let defaults: UserDefaults
     private let readLogs: @Sendable () -> String
     private let send: @Sendable (Data) async throws -> Void
 
     init(
         signedIn: Bool,
         facts: DeviceFacts = .current(),
+        defaults: UserDefaults = .standard,
         readLogs: @escaping @Sendable () -> String = { DiagnosticLog.shared.contents() },
         send: @escaping @Sendable (Data) async throws -> Void
     ) {
         self.signedIn = signedIn
         self.facts = facts
+        self.defaults = defaults
         self.readLogs = readLogs
+        replyEmail = signedIn ? "" : defaults.string(forKey: Self.replyEmailKey) ?? ""
         self.send = send
     }
 
@@ -105,7 +112,11 @@ final class FeedbackModel {
             try await send(body)
             Log.interface.notice("feedback sent")
             message = ""
-            replyEmail = ""
+            if !signedIn {
+                let sentEmail = trimmedEmail
+                defaults.set(sentEmail.isEmpty ? nil : sentEmail, forKey: Self.replyEmailKey)
+                replyEmail = sentEmail
+            }
             includeLogs = false
             status = .sent
         } catch {

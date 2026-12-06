@@ -8,7 +8,7 @@ enum FeedbackCopy {
     static let description = "Tell us what's working, what's broken, or what you wish MemryNote did. We read every message."
     static let placeholder = "Your feedback…"
     static let email = "Email (optional)"
-    static let emailHint = "Add your email if you'd like a reply."
+    static let emailHint = "We reply to every message. Add your email to hear back."
     static let emailInvalid = "Check the email address."
     static let attachLogs = "Attach diagnostic logs"
     static let logsFooter = "This app's own log from recent launches: what it did, counts and error codes. It never holds note text, titles, keys or your recovery phrase."
