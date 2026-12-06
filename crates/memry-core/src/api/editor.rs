@@ -181,6 +181,10 @@ pub enum EditorError {
     /// opens the document again before it edits. Nothing was written.
     #[error("{note_id} was deleted since this window opened it")]
     Purged { note_id: String },
+    /// The edit deleted the first root of a fork, and was dropped behind the merge stored ahead
+    /// of it (`fork.rs`): the window opens the document again before it edits.
+    #[error("{note_id} merged its forked roots and dropped this window's edit")]
+    Dropped { note_id: String },
     #[error(transparent)]
     Crdt(#[from] CrdtError),
 }
@@ -294,7 +298,7 @@ impl Editor {
     /// [`EditorError::Excluded`], [`EditorError::BodyNotPulled`]) before anything is written or
     /// applied. The edit of a forked body lands behind its merge (`fork.rs`), which the
     /// listeners hear first as [`Origin::System`]; an edit the merge drops fences `holder`
-    /// ([`EditorError::Purged`]). See the module doc for the order.
+    /// ([`EditorError::Dropped`]). See the module doc for the order.
     pub fn apply_update(
         &self,
         note_id: &str,
@@ -344,7 +348,7 @@ impl Editor {
                 // After the catch-up: a pulled body that committed meanwhile lifts the wait. A
                 // forked body waits for all of its log, which its merge copies (`fork.rs`).
                 if body_not_pulled(conn, note_id, &document)?
-                    || fork::owed(conn, note_id, &document)?
+                    || fork::incomplete(conn, note_id, &document)?
                 {
                     return Err(EditorError::BodyNotPulled {
                         note_id: note_id.to_owned(),
@@ -386,7 +390,7 @@ impl Editor {
                 Ok(Some(applied))
             }
             Edit::Unchanged => Ok(merge.map(|(_, applied)| applied)),
-            Edit::Dropped => Err(EditorError::Purged {
+            Edit::Dropped => Err(EditorError::Dropped {
                 note_id: note_id.to_owned(),
             }),
         }

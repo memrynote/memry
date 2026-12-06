@@ -1212,12 +1212,12 @@ and each after the first is the same tree as the first, `id` attributes aside,
 the others are deleted in one update
 (`crates/memry-core/src/api/editor/exact_copies.rs:30-56`, `:59-75`). The load
 stores that update and queues it like any local update, before the block-id
-repair, under the same write lock (`crates/memry-core/src/api/editor.rs:509-519`,
-`:539-543`). The reader and the editor already show only the first root, so no
+repair, under the same write lock (`crates/memry-core/src/api/editor.rs:513-523`,
+`:543-547`). The reader and the editor already show only the first root, so no
 user sees a change, and two devices that delete the same items converge.
 
 The deletion needs the whole body. A body this device is owed is left as it is
-(`crates/memry-core/src/api/editor.rs:513`): its log does not wholly hold
+(`crates/memry-core/src/api/editor.rs:517`): its log does not wholly hold
 the server body (`crates/memry-core/src/sync/body_debt.rs:16-19`), a body pull
 stores that body page by page
 (`crates/memry-core/src/sync/body_pull.rs:28-32`), the seeds are its oldest
@@ -1241,18 +1241,18 @@ the note, and their text with them, on every device that applies that write.
 Before an edit of a body whose live top-level children are two or more block
 groups applies, the editor copies the blocks of each later root to the end of
 the first, after a blank paragraph, and deletes the later roots, in one update
-(`crates/memry-core/src/api/editor/fork.rs:89-106`, `:156-208`). A later root
-that is an exact copy of the first is only deleted (`:172-175`). That update is
+(`crates/memry-core/src/api/editor/fork.rs:97-115`, `:164-216`). A later root
+that is an exact copy of the first is only deleted (`:180-183`). That update is
 stored and queued ahead of the edit, in one transaction
-(`crates/memry-core/src/api/editor/edit.rs:31-68`), and the listeners hear it
-before the edit (`crates/memry-core/src/api/editor.rs:367-378`). The window's
+(`crates/memry-core/src/api/editor/edit.rs:31-76`), and the listeners hear it
+before the edit (`crates/memry-core/src/api/editor.rs:371-382`). The window's
 delete of a later root then deletes what the merge already deleted.
 
 Two devices that merge one fork MUST write the same items. The merge writes
 under a client id hashed from what decides its items: a tag, the encoded probe
 insert at the end of the first root (its clock and origins), the roots' item
 ids, and each copied tree in canonical form
-(`crates/memry-core/src/api/editor/fork.rs:210-233`,
+(`crates/memry-core/src/api/editor/fork.rs:218-241`,
 `crates/memry-core/src/api/editor/fork/tree.rs:291-322`). The block ids a copy
 mints derive from the same inputs (`tree.rs:190-258`). Each element's
 attributes are written in name order, and each mark as a format call of one key
@@ -1266,21 +1266,26 @@ merge's bytes.
 
 An edit that deletes the first root is dropped: the merge is stored, and the
 window that sent the edit takes no edit until it opens the note again
-(`crates/memry-core/src/api/editor.rs:355-357`, `:389-391`). The merge is not
+(`crates/memry-core/src/api/editor.rs:359-361`, `:393-395`). The merge is not
 made, and the edit applies as it would without it, when the body nests deeper
-than the converter's limit (`crates/memry-core/src/api/editor/fork.rs:161-164`),
+than the converter's limit (`crates/memry-core/src/api/editor/fork.rs:169-172`),
 when a later root holds what a copy cannot carry (a child that is not an XML
 node, a nested fragment, a shared type held as an attribute, a text node with
 attributes, an embed, a value nesting more than 32 levels, more than 512 marks
 in one text; `crates/memry-core/src/api/editor/fork/tree.rs:52-168`), or when
-the merge's client already writes in the document (`fork.rs:182-190`). Each is
+the merge's client already writes in the document (`fork.rs:190-198`). Each is
 logged.
 
-While the body is forked and owed its server body, the window's edit is
-refused as `BodyNotPulled` (`crates/memry-core/src/api/editor/fork.rs:79-86`,
-`crates/memry-core/src/api/editor.rs:344-352`): the log may hold a later root's
-first rows only, and a merge would copy that root without the rows still to
-come, which would land in a deleted root.
+While the body is forked and owed its server body, or holds an update it
+cannot apply yet, the window's edit is refused as `BodyNotPulled`
+(`crates/memry-core/src/api/editor/fork.rs:82-93`,
+`crates/memry-core/src/api/editor.rs:348-356`): the log may hold a later root's
+first rows only, or an edit of a later root parked behind a row this device
+lacks, and a merge would copy that root without the rows still to come, which
+would land in a deleted root. The first edit after those rows land merges the
+whole root. A row that never lands (one the server skipped for good) refuses
+the window's first edit after each mount, as an owed body does until its pull
+lands.
 
 An edit made in a later root that a device did not hold when it merged is lost
 when it arrives: Yjs deletes an item it integrates under a deleted parent. The

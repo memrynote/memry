@@ -161,7 +161,7 @@ fn an_edit_waiting_for_an_earlier_one_is_merged_ahead_of_and_integrates_later() 
 
 /// A pull stores the server's log page by page with the debt standing: B's edit may still be to
 /// come, and a merge now would copy B's root without it, the edit landing later in a deleted root.
-/// Red without `fork::owed`: the edit merged on the first rows, and the week of edits was lost.
+/// Red without the debt check in `fork::incomplete`: the edit merged on the first rows, and the week of edits was lost.
 #[test]
 fn an_owed_fork_refuses_the_edit_and_merges_once_the_pull_lands() {
     let f = fixture();
@@ -199,6 +199,48 @@ fn an_owed_fork_refuses_the_edit_and_merges_once_the_pull_lands() {
     );
 }
 
+/// B's edit of its root is parked here behind a row this device lacks, so a merge now would copy
+/// B's root without it, and the edit would land later in a deleted root. Red without the missing
+/// updates check in `fork::incomplete`: the text after the relaunch was `words of a` and
+/// `words of b`, and B's edits were lost.
+#[test]
+fn an_edit_parked_in_a_later_root_survives_the_window_edit() {
+    let f = fixture();
+    let note = f.note();
+    let seed_a = Replica::new(9).root(Some("block-a"), "words of a");
+    let b = Replica::new(10);
+    let (seed_b, text) = b.write(|txn, body| {
+        let g = group(txn, body);
+        block(txn, &g, "block-b", "words of b")
+    });
+    let (missing, ()) = b.write(|txn, _| text.insert(txn, text.len(txn), " then more"));
+    let (parked, ()) = b.write(|txn, _| text.insert(txn, text.len(txn), " and more still"));
+    server_row(&f, &note, 1, &seed_a);
+    server_row(&f, &note, 2, &seed_b);
+    server_row(&f, &note, 3, &parked);
+    let delete = first_write(&f.editor.open(&note, "main").expect("open").state);
+    let _ = f.editor.apply_update(&note, &delete, "main");
+    server_row(&f, &note, 4, &missing);
+    let f = f.relaunch();
+    let here = reopened(&f, &note);
+    assert!(
+        here.text().contains("words of b then more and more still"),
+        "{}",
+        here.text()
+    );
+
+    // With the row in, the window's next mount merges the whole root ahead of its edit.
+    let delete = first_write(&f.editor.open(&note, "main").expect("open").state);
+    f.editor
+        .apply_update(&note, &delete, "main")
+        .expect("lands");
+    let here = reopened(&f, &note);
+    assert_eq!(here.roots(), 1);
+    for words in ["words of a", "words of b then more and more still"] {
+        assert!(here.text().contains(words), "{words}: {}", here.text());
+    }
+}
+
 /// y-prosemirror deletes a first root its schema cannot build. Behind the merge that root holds
 /// every root's text: the edit is dropped, the merge kept and told to every other window, and the
 /// window that sent it fenced until it opens the note again.
@@ -215,7 +257,7 @@ fn an_edit_deleting_the_first_root_is_dropped_and_its_window_fenced() {
     let dropped = f.editor.apply_update(&note, &delete_first, "main");
 
     assert!(
-        matches!(dropped, Err(EditorError::Purged { .. })),
+        matches!(dropped, Err(EditorError::Dropped { .. })),
         "{dropped:?}"
     );
     let local = f.local_blobs(&note);

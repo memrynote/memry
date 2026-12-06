@@ -21,8 +21,8 @@
 //! The merge is not made, and the edit goes on as before it, when the body is no fork (a single
 //! root, or a top-level child that is not a block group), nests deeper than
 //! [`crate::markdown::limits::MAX_NESTING_DEPTH`], holds what a copy could not carry
-//! (`tree.rs`), or when the merge's client already writes in it. Each is logged. An owed body is
-//! not merged either: [`owed`] refuses its edits until the pull lands.
+//! (`tree.rs`), or when the merge's client already writes in it. Each is logged. A body whose log
+//! may lack part of a later root is not merged either: [`incomplete`] refuses its edits.
 
 use std::collections::HashSet;
 
@@ -72,16 +72,24 @@ pub(super) struct Merge {
 /// (`None` for an exact copy of the first root, which is only deleted).
 type Victim = (ID, Option<Vec<Node>>);
 
-/// Whether `document` is forked while `note_id` is owed its server body. Its log may then hold
-/// a later root's first rows only, and a merge copies what it holds: an edit pulled after it
-/// lands in the deleted root and is lost. The window's edit is refused instead, as for an empty
-/// owed body ([`super::ReadOnly::BodyNotPulled`]), and the next edit after the pull merges all of it.
-pub(super) fn owed(
+/// Whether `document` is forked while its log may lack part of a later root: `note_id` is owed
+/// its server body (the log may hold a later root's first rows only), or the document holds an
+/// update it cannot apply yet (an edit of a later root parked behind a row this device lacks, as
+/// `exact_copies::collapse` checks). A merge copies what it holds, and the rest, landing later in
+/// the deleted root, is lost. The window's edit is refused instead, as for an empty owed body
+/// ([`super::ReadOnly::BodyNotPulled`]), and the next edit after the rows land merges all of it.
+/// A row that never lands refuses the first edit after each mount.
+pub(super) fn incomplete(
     conn: &Connection,
     note_id: &str,
     document: &Document,
 ) -> Result<bool, EditorError> {
-    Ok(document.read(|txn| roots(txn).is_some())? && body_debt::is_owed(conn, note_id)?)
+    let incomplete = document.read(|txn| roots(txn).is_some())?
+        && (document.has_missing_updates()? || body_debt::is_owed(conn, note_id)?);
+    if incomplete {
+        eprintln!("memry editor: {note_id} forked body lacks rows its merge needs; edit refused");
+    }
+    Ok(incomplete)
 }
 
 /// The merge `update`, a window's edit, needs ahead of it; `None` when `document` is no fork, when

@@ -186,6 +186,51 @@ fn a_linked_run_is_copied_whole_and_the_second_merge_adds_nothing() {
     assert_eq!(keys, [("bold", 6, 6), ("link", 6, 6)]);
 }
 
+/// Paragraphs carrying BlockNote's three props and a map value, each element's attributes held
+/// in a `HashMap` that every decode of the fork orders its own way.
+fn attributed(txn: &mut TransactionMut<'_>, group: &XmlElementRef) {
+    for at in 0..4 {
+        let container = group.push_back(txn, XmlElementPrelim::empty("blockContainer"));
+        container.insert_attribute(txn, "id", Any::from(format!("block-{at}")));
+        let paragraph = container.push_back(txn, XmlElementPrelim::empty("paragraph"));
+        paragraph.insert_attribute(txn, "textColor", Any::from("red"));
+        paragraph.insert_attribute(txn, "backgroundColor", Any::from("yellow"));
+        paragraph.insert_attribute(txn, "textAlignment", Any::from("center"));
+        paragraph.insert_attribute(txn, "source", link("https://memrynote.com"));
+        paragraph.push_back(txn, XmlTextPrelim::new(format!("words {at}")));
+    }
+}
+
+/// Every device that merges one fork writes under one client, so Yjs takes the copy once. Red
+/// without the attribute sort in `tree::attributes`: each decode hashed the attributes in its
+/// own order, wrote under another client, and the second merge to arrive copied the text again.
+#[test]
+fn attributes_in_any_order_give_one_client_and_one_copy() {
+    let (a, b) = (first(), seed(10, attributed));
+    let merges: Vec<Vec<u8>> = (0..8)
+        .map(|device| {
+            let forked = match device % 2 {
+                0 => state(&[&a, &b]),
+                _ => state(&[&b, &a]),
+            };
+            authored(&forked, 21 + device).expect("merged")
+        })
+        .collect();
+
+    let doc = holding(&[&a, &b]);
+    let copied = {
+        let txn = doc.transact();
+        let (_, roots) = roots(&txn).expect("a fork");
+        tree::blocks(&txn, &roots[1]).expect("read")
+    };
+    assert!(apply(&doc, &merges[0]));
+    for merge in &merges[1..] {
+        assert_eq!(client_of(merge), client_of(&merges[0]));
+        assert!(!apply(&doc, merge), "a later merge adds nothing");
+    }
+    assert_eq!(without_ids(&only_root(&doc)[2..]), without_ids(&copied));
+}
+
 #[test]
 fn a_first_root_with_another_tail_gives_another_client() {
     let a = Doc::with_client_id(9);
