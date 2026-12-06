@@ -198,6 +198,26 @@ fn notification_text_follows_show_desktop_notification() {
         ),
         ("\u{1F514} Pay rent".to_owned(), "before noon".to_owned())
     );
+    // The target's name leads; the reminder's own title moves to the body (#7200).
+    let titled = DueReminder {
+        target_title: Some("Pay rent".to_owned()),
+        ..due("task", Some("Heads up"), Some("before noon"), None)
+    };
+    assert_eq!(
+        notice_text("en", &titled),
+        (
+            "\u{1F514} Pay rent".to_owned(),
+            "Heads up\nbefore noon".to_owned()
+        )
+    );
+    let untitled = DueReminder {
+        target_title: Some("Pay rent".to_owned()),
+        ..due("task", None, None, None)
+    };
+    assert_eq!(
+        notice_text("en", &untitled),
+        ("\u{1F514} Pay rent".to_owned(), "Task reminder".to_owned())
+    );
     assert_eq!(
         notice_text("en", &due("task", None, None, None)),
         ("\u{1F514} Reminder".to_owned(), "Task reminder".to_owned())
