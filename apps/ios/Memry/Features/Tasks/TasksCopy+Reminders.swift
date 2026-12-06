@@ -68,6 +68,7 @@ extension TasksCopy {
     // MARK: Notifications (`system.json` `notification.reminder.*`)
 
     static let reminderNotificationDefault = "Reminder"
+    static func reminderNotificationDue(_ date: String) -> String { "Due \(date)" }
 
     static func reminderNotificationBody(targetType: String) -> String {
         switch targetType {

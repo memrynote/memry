@@ -68,18 +68,42 @@ struct ReminderSchedulePlan: Equatable, Sendable {
     }
 
     /// Never the reminder's note: iOS stores notification text in plaintext
-    /// outside the vault (spec 002 research R12), so the body stays generic.
-    /// The title names the item the reminder is for, ahead of the reminder's
-    /// own title, so the banner says which task or note it is (#7200). A journal reminder (D8) is
-    /// "Journal reminder" / "Revisit Thursday, September 24": the date only,
-    /// never the note or the entry's text.
+    /// outside the vault (spec 002 research R12). The title names the item the
+    /// reminder is for, ahead of the reminder's own title, so the banner says
+    /// which task or note it is (#7200). A task's body is its due date and
+    /// project, metadata like its title; otherwise the body is the generic
+    /// type label. A journal reminder (D8) is "Journal reminder" /
+    /// "Revisit Thursday, September 24": the date only, never the note or the
+    /// entry's text.
     private static func text(of item: DueReminderItem) -> (title: String, body: String) {
         if item.reminder.targetType == "journal",
            let longDate = JournalCopy.notificationLongDate(item.reminder.targetId) {
             return (JournalCopy.notificationTitle, JournalCopy.notificationBody(longDate: longDate))
         }
         let title = nonEmpty(item.targetTitle) ?? nonEmpty(item.reminder.title) ?? TasksCopy.reminderNotificationDefault
-        return (title, TasksCopy.reminderNotificationBody(targetType: item.reminder.targetType))
+        let due = nonEmpty(item.targetDueDate).flatMap { dueLabel(date: $0, time: nonEmpty(item.targetDueTime)) }
+        let context = [due.map(TasksCopy.reminderNotificationDue), nonEmpty(item.targetProject)]
+            .compactMap(\.self)
+            .joined(separator: " · ")
+        let body = context.isEmpty ? TasksCopy.reminderNotificationBody(targetType: item.reminder.targetType) : context
+        return (title, body)
+    }
+
+    /// `Tue, Dec 8` or `Tue, Dec 8, 2:00 PM`, from a task's local `dueDate`
+    /// (`YYYY-MM-DD`) and `dueTime` (`HH:mm`); `nil` when the date is unusable.
+    static func dueLabel(date: String, time: String?, locale: Locale = .current) -> String? {
+        let parts = date.split(separator: "-").compactMap { Int($0) }
+        guard parts.count == 3 else { return nil }
+        let clock = time?.split(separator: ":").compactMap { Int($0) } ?? []
+        var components = DateComponents(year: parts[0], month: parts[1], day: parts[2])
+        components.hour = clock.first ?? 0
+        components.minute = clock.count > 1 ? clock[1] : 0
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.locale = locale
+        guard let at = calendar.date(from: components) else { return nil }
+        let day = at.formatted(Date.FormatStyle(locale: locale).weekday(.abbreviated).month(.abbreviated).day())
+        guard clock.count == 2 else { return day }
+        return day + ", " + at.formatted(Date.FormatStyle(locale: locale).hour().minute())
     }
 
     private static func nonEmpty(_ value: String?) -> String? {

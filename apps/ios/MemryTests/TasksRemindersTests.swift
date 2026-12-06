@@ -161,7 +161,8 @@ struct TasksRemindersTests {
         let notification = try #require(center.pending.values.first)
         #expect(notification.title == "[agent] open")
         // The note never reaches the system's plaintext notification store.
-        #expect(notification.body == TasksCopy.reminderNotificationBody(targetType: "task"))
+        // No due date: the body is the task's project.
+        #expect(notification.body == "Agent Test Project")
         #expect(!notification.body.contains("private note text"))
         #expect(notification.userInfo["targetType"] == "task")
         #expect(notification.userInfo["targetId"] == open)
@@ -209,7 +210,8 @@ struct TasksRemindersTests {
                     title: nil, note: nil, status: "pending", snoozedUntil: nil
                 ),
                 fireAt: "", fireAtMs: nowMs + offsetMs, targetTitle: "Task \(index)",
-                targetExists: exists, targetCompleted: completed
+                targetExists: exists, targetCompleted: completed,
+                targetDueDate: nil, targetDueTime: nil, targetProject: nil
             )
         }
         var items = (0 ..< 70).map { due($0, offsetMs: Int64($0 + 1) * 60000) }
@@ -226,21 +228,32 @@ struct TasksRemindersTests {
         #expect(plan.notifications.first?.title == "Task 0")
     }
 
-    @Test func the_title_names_the_task_over_the_reminders_own_title() throws {
+    @Test func the_title_names_the_task_and_the_body_its_due_date_and_project() throws {
         let item = DueReminderItem(
             reminder: ReminderItem(
                 id: "rem_t", targetType: "task", targetId: "t", remindAt: "",
                 title: "Heads up", note: "private note text", status: "pending", snoozedUntil: nil
             ),
             fireAt: "", fireAtMs: 2_000_000_000, targetTitle: "Pay rent",
-            targetExists: true, targetCompleted: false
+            targetExists: true, targetCompleted: false,
+            targetDueDate: "2026-12-08", targetDueTime: "14:00", targetProject: "Home"
         )
 
         let plan = ReminderSchedulePlan.make([item], now: Date(timeIntervalSince1970: 1_000_000))
 
         let notification = try #require(plan.notifications.first)
         #expect(notification.title == "Pay rent")
-        #expect(notification.body == TasksCopy.reminderNotificationBody(targetType: "task"))
+        // The due date and project, never the reminder's own title or note (#7200).
+        let due = try #require(ReminderSchedulePlan.dueLabel(date: "2026-12-08", time: "14:00"))
+        #expect(notification.body == "Due \(due) · Home")
+        #expect(!notification.body.contains("Heads up") && !notification.body.contains("private"))
+    }
+
+    @Test func the_due_label_reads_the_local_day_and_time() {
+        let us = Locale(identifier: "en_US")
+        #expect(ReminderSchedulePlan.dueLabel(date: "2026-12-08", time: nil, locale: us) == "Tue, Dec 8")
+        #expect(ReminderSchedulePlan.dueLabel(date: "2026-12-08", time: "14:00", locale: us) == "Tue, Dec 8, 2:00\u{202F}PM")
+        #expect(ReminderSchedulePlan.dueLabel(date: "not-a-date", time: nil, locale: us) == nil)
     }
 
     @Test func a_tap_opens_its_task_and_other_targets_open_notes() throws {

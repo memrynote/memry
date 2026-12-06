@@ -14,6 +14,7 @@ import { getNoteCacheById } from '../database/queries/notes'
 import { getStatus } from '../vault'
 import { reminders } from '@memry/db-schema/schema/reminders'
 import { tasks } from '@memry/db-schema/schema/tasks'
+import { projects } from '@memry/db-schema/schema/projects'
 import { inboxItems, inboxItemType } from '@memry/db-schema/schema/inbox'
 import { eq, and, lte, sql, or, gte, asc } from 'drizzle-orm'
 import { generateId } from './id'
@@ -34,6 +35,7 @@ import { createLogger } from './logger'
 import { trackMainError } from '../telemetry/diagnostics'
 import { broadcastToAllWindows } from './window-broadcast'
 import { getMainI18n } from './main-i18n'
+import { reminderNotificationText } from './reminder-notification-text'
 import { publishProjectionEvent } from '../projections'
 import { registerMinuteTick, unregisterMinuteTick, hasMinuteTick } from './minute-tick'
 import { emitCalendarProjectionChanged } from '../calendar/change-events'
@@ -124,7 +126,16 @@ function toReminder(row: ReminderRow): Reminder {
 function resolveReminderTarget(
   reminder: Reminder,
   indexDb: IndexDb
-): Pick<ReminderWithTarget, 'targetTitle' | 'targetExists' | 'highlightExists' | 'projectId'> {
+): Pick<
+  ReminderWithTarget,
+  | 'targetTitle'
+  | 'targetExists'
+  | 'highlightExists'
+  | 'projectId'
+  | 'targetDueDate'
+  | 'targetDueTime'
+  | 'projectName'
+> {
   switch (reminder.targetType) {
     case 'journal':
       return { targetTitle: reminder.targetId, targetExists: true, highlightExists: undefined }
@@ -143,15 +154,25 @@ function resolveReminderTarget(
 
     case 'task': {
       const task = getDatabase()
-        .select({ title: tasks.title, projectId: tasks.projectId })
+        .select({
+          title: tasks.title,
+          projectId: tasks.projectId,
+          dueDate: tasks.dueDate,
+          dueTime: tasks.dueTime,
+          projectName: projects.name
+        })
         .from(tasks)
+        .leftJoin(projects, eq(projects.id, tasks.projectId))
         .where(eq(tasks.id, reminder.targetId))
         .get()
       return {
         targetTitle: task?.title ?? null,
         targetExists: !!task,
         highlightExists: undefined,
-        projectId: task?.projectId
+        projectId: task?.projectId,
+        targetDueDate: task?.dueDate ?? null,
+        targetDueTime: task?.dueTime ?? null,
+        projectName: task?.projectName ?? null
       }
     }
   }
@@ -315,30 +336,12 @@ function showDesktopNotification(reminder: ReminderWithTarget): void {
     return
   }
 
-  const t = getMainI18n().getFixedT(null, 'system')
-
-  // The item's own name leads, so the banner says which task or note it is about
-  // even when the reminder carries a title of its own (#7200).
-  const title = reminder.targetTitle || reminder.title || t('notification.reminder.default')
-  const reminderTitle = reminder.title && reminder.title !== title ? reminder.title : null
-
-  let detail = ''
-  if (reminder.targetType === 'highlight' && reminder.highlightText) {
-    detail = `"${reminder.highlightText.slice(0, 100)}${reminder.highlightText.length > 100 ? '...' : ''}"`
-  } else if (reminder.note) {
-    detail = reminder.note
-  }
-
-  let body = [reminderTitle, detail].filter(Boolean).join('\n')
-  if (!body) {
-    const typeLabels: Record<string, string> = {
-      note: t('notification.reminder.note'),
-      journal: t('notification.reminder.journal'),
-      highlight: t('notification.reminder.highlight'),
-      task: t('notification.reminder.task')
-    }
-    body = typeLabels[reminder.targetType] || t('notification.reminder.fallback')
-  }
+  const i18n = getMainI18n()
+  const { title, body } = reminderNotificationText(
+    reminder,
+    i18n.getFixedT(null, 'system'),
+    i18n.language
+  )
 
   // A reminder that fires a second time (snoozed, then due again) supersedes its
   // own earlier banner rather than leaving a stale one — and its listeners —

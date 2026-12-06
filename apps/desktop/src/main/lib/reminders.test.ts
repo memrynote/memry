@@ -154,14 +154,22 @@ describe('reminders service', () => {
       .filter((call) => call[0] === ReminderChannels.events.DISMISSED)
       .map((call) => call[1] as { reminder: Reminder })
 
-  const seedTask = (id: string, title: string, projectId: string): void => {
+  const seedTask = (
+    id: string,
+    title: string,
+    projectId: string,
+    due: { dueDate?: string; dueTime?: string } = {}
+  ): void => {
     const now = '2025-01-01T00:00:00.000Z'
     dataDb.db
       .insert(projects)
       .values({ id: projectId, name: projectId, createdAt: now, modifiedAt: now })
       .onConflictDoNothing()
       .run()
-    dataDb.db.insert(tasks).values({ id, projectId, title, createdAt: now, modifiedAt: now }).run()
+    dataDb.db
+      .insert(tasks)
+      .values({ id, projectId, title, createdAt: now, modifiedAt: now, ...due })
+      .run()
   }
 
   const seedNoteCache = (id: string, title: string): void => {
@@ -230,6 +238,7 @@ describe('reminders service', () => {
         'notification.reminder.task': 'Task reminder',
         'notification.reminder.fallback': 'Reminder due',
         'notification.reminder.default': 'Reminder',
+        'notification.reminder.due': 'Due {date}',
         'error.reminderTimeMustBeFuture': 'Reminder time must be in the future'
       }
       return {
@@ -238,7 +247,9 @@ describe('reminders service', () => {
             key.startsWith('system:')
               ? (systemTranslations[key.slice('system:'.length)] ?? key)
               : key,
-          getFixedT: (_lng: unknown, _ns: string) => (key: string) => systemTranslations[key] ?? key
+          getFixedT: (_lng: unknown, _ns: string) => (key: string, args?: { date?: string }) =>
+            (systemTranslations[key] ?? key).replace('{date}', args?.date ?? ''),
+          language: 'en-US'
         })
       }
     })
@@ -561,8 +572,8 @@ describe('reminders service', () => {
     )
   })
 
-  it('names the task in the notification title when the reminder has its own title and note', () => {
-    seedTask('task-titled', 'Pay rent', 'proj-1')
+  it('names the task in the title and its due date and project in the body', () => {
+    seedTask('task-titled', 'Pay rent', 'Home', { dueDate: '2026-12-08', dueTime: '14:00' })
     seedReminder({
       id: 'rem-task-titled',
       targetType: 'task',
@@ -577,7 +588,9 @@ describe('reminders service', () => {
     remindersService.stopReminderScheduler()
 
     expect(notificationInstances[0]?.options.title).toBe('🔔 Pay rent')
-    expect(notificationInstances[0]?.options.body).toBe('Heads up\nbefore noon')
+    expect(notificationInstances[0]?.options.body).toBe(
+      'Due Tue, Dec 8, 2:00 PM · Home\nHeads up\nbefore noon'
+    )
   })
 
   it('lands a task reminder in the inbox with task title, projectId, and notification', () => {
@@ -595,7 +608,8 @@ describe('reminders service', () => {
 
     expect(notificationInstances).toHaveLength(1)
     expect(notificationInstances[0]?.options.title).toContain('Ship release')
-    expect(notificationInstances[0]?.options.body).toBe('Task reminder')
+    // No due date: the project alone gives the context.
+    expect(notificationInstances[0]?.options.body).toBe('proj-9')
 
     const inboxRow = dataDb.db
       .select()
