@@ -255,6 +255,7 @@
   },
   "reminder": {
     "dataUnavailable": "リマインダーのデータを利用できません。",
+    "due": "期限：{date}",
     "triggered": "リマインダーを通知しました",
     "source": "ソース",
     "journalTitle": "ジャーナル — {date}",

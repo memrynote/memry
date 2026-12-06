@@ -54,7 +54,8 @@
       "highlight": "Przypomnienie o wyróżnieniu",
       "task": "Przypomnienie o zadaniu",
       "fallback": "Pora na przypomnienie",
-      "default": "Przypomnienie"
+      "default": "Przypomnienie",
+      "due": "Termin: {date}"
     }
   },
   "error": {

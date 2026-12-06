@@ -54,7 +54,8 @@
       "highlight": "Vurgu hatırlatıcısı",
       "task": "Görev hatırlatıcısı",
       "fallback": "Hatırlatma zamanı",
-      "default": "Hatırlatıcı"
+      "default": "Hatırlatıcı",
+      "due": "Son tarih: {date}"
     }
   },
   "error": {

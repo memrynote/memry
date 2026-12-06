@@ -255,6 +255,7 @@
   },
   "reminder": {
     "dataUnavailable": "Los datos del recordatorio no están disponibles.",
+    "due": "Vence {date}",
     "triggered": "Recordatorio activado",
     "source": "Origen",
     "journalTitle": "Diario: {date}",

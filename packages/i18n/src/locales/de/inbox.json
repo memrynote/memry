@@ -255,6 +255,7 @@
   },
   "reminder": {
     "dataUnavailable": "Erinnerungsdaten nicht verfügbar.",
+    "due": "Fällig: {date}",
     "triggered": "Erinnerung ausgelöst",
     "source": "Quelle",
     "journalTitle": "Journal – {date}",

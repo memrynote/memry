@@ -255,6 +255,7 @@
   },
   "reminder": {
     "dataUnavailable": "נתוני תזכורת אינם זמינים.",
+    "due": "יעד: {date}",
     "triggered": "התזכורת הופעלה",
     "source": "מקור",
     "journalTitle": "יומן — {date}",

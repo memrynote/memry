@@ -255,6 +255,7 @@
   },
   "reminder": {
     "dataUnavailable": "Podaci podsjetnika nisu dostupni.",
+    "due": "Rok: {date}",
     "triggered": "Podsjetnik aktiviran",
     "source": "Izvor",
     "journalTitle": "Dnevnik – {date}",

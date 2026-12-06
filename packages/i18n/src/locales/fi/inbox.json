@@ -255,6 +255,7 @@
   },
   "reminder": {
     "dataUnavailable": "Muistutustiedot eivät ole saatavilla.",
+    "due": "Erääntyy {date}",
     "triggered": "Muistutus aktivoitu",
     "source": "Lähde",
     "journalTitle": "Päiväkirja – {date}",

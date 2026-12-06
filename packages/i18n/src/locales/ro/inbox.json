@@ -255,6 +255,7 @@
   },
   "reminder": {
     "dataUnavailable": "Datele de memento nu sunt disponibile.",
+    "due": "Termen: {date}",
     "triggered": "Memento declanșat",
     "source": "Sursa",
     "journalTitle": "Jurnal – {date}",

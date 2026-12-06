@@ -54,7 +54,8 @@
       "highlight": "Emlékeztető kiemeléshez",
       "task": "Feladatemlékeztető",
       "fallback": "Emlékeztető esedékes",
-      "default": "Emlékeztető"
+      "default": "Emlékeztető",
+      "due": "Határidő: {date}"
     }
   },
   "error": {

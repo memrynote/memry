@@ -255,6 +255,7 @@
   },
   "reminder": {
     "dataUnavailable": "Không có dữ liệu lời nhắc.",
+    "due": "Đến hạn {date}",
     "triggered": "Đã đến giờ nhắc",
     "source": "Nguồn",
     "journalTitle": "Nhật ký — {date}",
