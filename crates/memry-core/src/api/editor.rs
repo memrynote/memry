@@ -456,8 +456,10 @@ impl Editor {
     /// (`repairEmptyBlockIds`: the editor crashes on mount without one). Each
     /// repair is stored with its outbox row before the document is kept, and
     /// handed back in `repaired`, in order, for the listeners. A read-only
-    /// database skips the root deletion, which it could not store, and so does an
-    /// owed body ([`body_debt`]): its log may hold only the first rows of the
+    /// database keeps its block-id repair in memory only, unstored and untold, as
+    /// Electron's does when its store fails (`crdt-provider.ts:1436-1449`), so the
+    /// note still opens (#7173). It skips the root deletion, which it could not
+    /// store, and so does an owed body ([`body_debt`]): its log may hold only the first rows of the
     /// server's, two seeds whose later edits have not landed, and the deletion
     /// would take those edits with the root, on every device. They run under the writer
     /// right after the replay, so its clock follows every committed update of
@@ -496,9 +498,8 @@ impl Editor {
         let tx = nested_tx::begin(conn).map_err(storage_crdt)?;
         let document = epoch::open_for_write(&tx, &self.device_id, note_id, sink)?;
         self.count_loaded(&tx, note_id)?;
-        if !tx.is_readonly(rusqlite::MAIN_DB).map_err(storage_crdt)?
-            && !body_debt::is_owed(&tx, note_id)?
-        {
+        let read_only = tx.is_readonly(rusqlite::MAIN_DB).map_err(storage_crdt)?;
+        if !read_only && !body_debt::is_owed(&tx, note_id)? {
             let copies = exact_copies::collapse(&document);
             if copies > 0 {
                 eprintln!("memry editor: {note_id} deleted {copies} exact-copy root(s) on load");
@@ -510,7 +511,12 @@ impl Editor {
             .unwrap_or_else(PoisonError::into_inner)
             .take()
             .unwrap_or_default();
-        if updates.is_empty() {
+        if updates.is_empty() || read_only {
+            if !updates.is_empty() {
+                eprintln!(
+                    "memry editor: {note_id} repaired its block ids in memory only: the database is read-only"
+                );
+            }
             tx.commit().map_err(storage_crdt)?;
             return Ok(document);
         }
