@@ -12,6 +12,8 @@ macro_rules! billing {
         ] $($chain)*)
     };
     (events $($chain:tt)*) => {
-        chain!(events [] $($chain)*)
+        chain!(events [
+            crate::events::BillingStatusChangedEvent,
+        ] $($chain)*)
     };
 }

@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { useT } from '@memry/i18n/renderer'
 import {
   AlertDialog,
@@ -27,9 +27,11 @@ import { LinkingApprovalDialog } from '@/components/sync/linking-approval-dialog
 import { DeviceList } from '@/components/sync/device-list'
 import { UnsentNotesList } from '@/components/settings/unsent-notes-list'
 import { syncService } from '@/services/sync-service'
+import { subscribeToEvent } from '@/services/tauri-event'
 import type { StorageBreakdownResult } from '@memry/contracts/ipc-sync-ops'
 import {
   commands,
+  events,
   type BillingStatusDto,
   type PlanChangePlan,
   type PlanChangePreviewDto
@@ -348,11 +350,15 @@ export function AccountSettings() {
     void loadStorage()
   }, [loadStorage])
 
+  // Bumped by the billing-status event: a read started before it must not overwrite its answer.
+  const billingEvents = useRef(0)
   const loadBilling = useCallback(async () => {
     if (state.status !== 'authenticated') return
     setBillingError(null)
+    const seen = billingEvents.current
     try {
       const result = await commands.accountGetBillingStatus()
+      if (billingEvents.current !== seen) return
       if ('plan' in result) {
         setBilling(result)
         setActivationPending(result.plan !== 'free' && result.status !== 'active')
@@ -360,6 +366,7 @@ export function AccountSettings() {
         setBillingError(result.error ?? billingLoadFailed)
       }
     } catch (error: unknown) {
+      if (billingEvents.current !== seen) return
       setBillingError(extractErrorMessage(error, billingLoadFailed))
     }
   }, [billingLoadFailed, state.status])
@@ -368,6 +375,18 @@ export function AccountSettings() {
     // oxlint-disable-next-line react/set-state-in-effect -- loads from the main process over IPC on mount; the effect synchronizes with that external system
     void loadBilling()
   }, [loadBilling])
+
+  // A memry://billing/complete reconcile read the account paid while this pane is open (#7155).
+  useEffect(() => {
+    if (state.status !== 'authenticated') return undefined
+    return subscribeToEvent(events.billingStatusChangedEvent, (result) => {
+      billingEvents.current += 1
+      setBillingError(null)
+      setBilling(result)
+      setActivationPending(result.plan !== 'free' && result.status !== 'active')
+      void loadStorage()
+    })
+  }, [loadStorage, state.status])
 
   const handleSignOut = useCallback(async () => {
     setSigningOut(true)

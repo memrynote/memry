@@ -16,6 +16,7 @@ use tauri::{AppHandle, Manager, Wry};
 
 use crate::commands::error::ErrorKind;
 use crate::deep_link::DeepLinkRouter;
+use crate::events::{BillingStatusChangedEvent, broadcast};
 use crate::shell::{external, services};
 
 struct Browser(AppHandle<Wry>);
@@ -81,5 +82,10 @@ fn reconcile(app: &AppHandle<Wry>, link: &DeepLink) {
     };
     let billing = service(app);
     let transaction_id = transaction_id.clone();
-    tauri::async_runtime::spawn(async move { billing.reconcile_and_start(transaction_id).await });
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        if let Some(status) = billing.reconcile_and_start(transaction_id).await {
+            broadcast(&app, BillingStatusChangedEvent(status));
+        }
+    });
 }

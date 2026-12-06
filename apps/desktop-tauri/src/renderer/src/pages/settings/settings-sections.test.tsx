@@ -37,11 +37,23 @@ const terminal = vi.hoisted(() => ({
   settingsSetTerminalCommandDefaultVault: vi.fn()
 }))
 const storage = vi.hoisted(() => ({ syncGetStorageBreakdown: vi.fn() }))
+const billingEvents = vi.hoisted(() => ({
+  listeners: new Set<(event: { payload: unknown }) => void>()
+}))
 vi.mock('../../../../generated/bindings', async (importOriginal) => {
   const actual = await importOriginal<typeof Bindings>()
   return {
     ...actual,
-    commands: { ...actual.commands, ...localProvider, ...billing, ...terminal, ...storage }
+    commands: { ...actual.commands, ...localProvider, ...billing, ...terminal, ...storage },
+    events: {
+      ...actual.events,
+      billingStatusChangedEvent: {
+        listen: (handler: (event: { payload: unknown }) => void) => {
+          billingEvents.listeners.add(handler)
+          return Promise.resolve(() => billingEvents.listeners.delete(handler))
+        }
+      }
+    }
   }
 })
 
@@ -689,6 +701,49 @@ describe('settings section coverage', () => {
 
     fireEvent.click(screen.getByText('account.billing.actions.manage'))
     await waitFor(() => expect(billing.accountOpenBillingPortal).toHaveBeenCalled())
+  })
+
+  it('shows the plan a billing/complete reconcile pushes without remounting the pane (#7155)', async () => {
+    billing.accountStartCheckout.mockResolvedValue({
+      success: true,
+      checkoutUrl: 'https://checkout'
+    })
+    render(<AccountSettings />)
+    expect(await screen.findByText('account.sync.upsell.title')).toBeInTheDocument()
+    fireEvent.click(screen.getAllByText('account.billing.actions.unlockSync')[0])
+    await waitFor(() => expect(billing.accountStartCheckout).toHaveBeenCalledWith(null))
+    expect(screen.getByText(/account\.billing\.activationPendingPrefix/)).toBeInTheDocument()
+    const statusReads = billing.accountGetBillingStatus.mock.calls.length
+
+    await act(async () => {
+      for (const listener of billingEvents.listeners) listener({ payload: PRO_MONTHLY })
+    })
+
+    expect(screen.queryByText('account.sync.upsell.title')).not.toBeInTheDocument()
+    expect(screen.queryByText(/account\.billing\.activationPendingPrefix/)).not.toBeInTheDocument()
+    expect(screen.getAllByText('account.billing.plans.pro').length).toBeGreaterThan(0)
+    expect(billing.accountGetBillingStatus).toHaveBeenCalledTimes(statusReads)
+  })
+
+  it('keeps the pushed paid plan when the mount read that started before it answers Free (#7155)', async () => {
+    let answerMountRead: (value: unknown) => void = () => {}
+    billing.accountGetBillingStatus.mockReturnValueOnce(
+      new Promise((resolve) => {
+        answerMountRead = resolve
+      })
+    )
+    render(<AccountSettings />)
+    await waitFor(() => expect(billingEvents.listeners.size).toBe(1))
+
+    await act(async () => {
+      for (const listener of billingEvents.listeners) listener({ payload: PRO_MONTHLY })
+    })
+    await act(async () => {
+      answerMountRead({ ...PRO_MONTHLY, plan: 'free', cadence: null, status: 'inactive' })
+    })
+
+    expect(screen.getAllByText('account.billing.plans.pro').length).toBeGreaterThan(0)
+    expect(screen.queryByText('account.sync.upsell.title')).not.toBeInTheDocument()
   })
 
   it('shows the sync toggle for a paid plan and pauses sync on toggle', async () => {
