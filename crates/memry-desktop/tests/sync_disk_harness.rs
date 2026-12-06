@@ -21,6 +21,7 @@
 //! | a deleted note stays deleted after a run from cursor 0    | a marker answered, nothing re-uploaded |
 //! | a deleted note stays deleted after a first sync           | a marker answered, nothing re-uploaded |
 //! | a folder deleted on A leaves B's disk while B is open     | `sync::disk` deletes, the folder prune |
+//! | a note from a socket frame gets its body and file on wake | the wake pass pulls owed bodies (§9.13) |
 
 #![cfg(feature = "harness")]
 
@@ -34,6 +35,8 @@ mod harness_server;
 mod note_events;
 #[path = "sync_disk_harness/reupload.rs"]
 mod reupload;
+#[path = "sync_disk_harness/socket_wake.rs"]
+mod socket_wake;
 #[path = "sync_disk_harness/unfiled.rs"]
 mod unfiled;
 #[path = "vault_env/mod.rs"]
@@ -53,6 +56,7 @@ use memry_core::crdt::body_edit::BlockEdit;
 use memry_core::domain::vault_locks::TargetKind;
 use memry_core::protocol::auth::DevicePlatform;
 use memry_core::seams::secure_store::{SecureStore, SecureStoreKey};
+use memry_core::seams::transport::Transport;
 use memry_core::sync::body_debt;
 use memry_core::sync::driver::{ApplyObserver, DriverConfig, SyncDriver};
 use memry_core::sync::state::PassTrigger;
@@ -70,6 +74,17 @@ const VAULT: &str = "harness-vault";
 const FILE: &str = "n.md";
 
 fn auth(server: &Server, at: usize, store: &Arc<dyn SecureStore>) -> Arc<AuthSession> {
+    let transport = app_transport(&["127.0.0.1".to_owned()], Arc::new(NoPins));
+    auth_over(server, at, store, transport)
+}
+
+/// [`auth`] whose session talks over `transport`.
+fn auth_over(
+    server: &Server,
+    at: usize,
+    store: &Arc<dyn SecureStore>,
+    transport: Arc<dyn Transport>,
+) -> Arc<AuthSession> {
     let boot: &Value = &server.devices[at];
     let secret = BASE64
         .decode(boot["signingSecretKey"].as_str().unwrap())
@@ -80,7 +95,6 @@ fn auth(server: &Server, at: usize, store: &Arc<dyn SecureStore>) -> Arc<AuthSes
     store
         .set(SecureStoreKey::MasterKey, MASTER_KEY.to_vec())
         .unwrap();
-    let transport = app_transport(&["127.0.0.1".to_owned()], Arc::new(NoPins));
     let descriptor = DeviceDescriptor {
         name: format!("harness-{at}"),
         platform: DevicePlatform::Macos,
@@ -145,8 +159,14 @@ impl Peer {
 
     /// A core vault with no files, registered as the server's device `at`.
     async fn at(server: &Server, at: usize) -> Self {
+        let transport = app_transport(&["127.0.0.1".to_owned()], Arc::new(NoPins));
+        Self::over(server, at, transport).await
+    }
+
+    /// [`Peer::at`] whose session talks over `transport`.
+    async fn over(server: &Server, at: usize, transport: Arc<dyn Transport>) -> Self {
         let store = device_key::with_device_key();
-        let auth = auth(server, at, &store);
+        let auth = auth_over(server, at, &store, transport);
         let dir = tempfile::tempdir().unwrap();
         let data = dir.path().join("vault/.memry/core");
         std::fs::create_dir_all(&data).unwrap();
