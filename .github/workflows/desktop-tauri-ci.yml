@@ -40,6 +40,13 @@ on:
   # The merge queue (feat/tauri-v2) runs the full matrix on the merge-group commit; `paths` do not apply.
   merge_group:
   workflow_dispatch:
+    inputs:
+      # The Windows and Ubuntu VM checks of #3540 load the embedding model from the arm64 e2e
+      # artifacts. Off by default, so PR, queue and scheduled runs keep their time.
+      embed_worker:
+        description: Build the arm64 e2e memry-ml-worker with `embed` and check it embeds one string
+        type: boolean
+        default: false
   # Every 6 hours: the legs the merge queue skips (Apple Silicon, the windows-arm64 e2e specs) on the
   # head of feat/tauri-v2, the default branch, where schedules fire (#5035). A push the queue passed runs
   # none of them; a SHA a scheduled run already finished is skipped.
@@ -509,19 +516,29 @@ jobs:
         run: pnpm --filter @memry/desktop-tauri exec tauri build --debug --no-bundle --features e2e --config src-tauri/tauri.e2e.conf.json --config "$RUNNER_TEMP/version.conf.json" --target ${{ matrix.triple }}
 
       # File text (#3542 Step 25): the arm64 e2e legs also build the `memry-ml-worker` sidecar (pdf
-      # and ocr, without the embedding model, so no ONNX Runtime), fetch pdfium and ship both with
-      # the app, so the Windows and Ubuntu VMs run PDF and OCR and the windows-arm64 specs read
-      # attachments. The Tesseract cmake build is cached under the key rust-ci.yml shares.
+      # and ocr; `embed` too, linking ONNX Runtime, only in a dispatch with `embed_worker`), fetch
+      # pdfium and ship both with the app, so the Windows and Ubuntu VMs run PDF and OCR and the
+      # windows-arm64 specs read attachments. The Tesseract cmake build is cached under the key
+      # rust-ci.yml shares.
       - name: Tesseract sources
         if: matrix.variant == 'e2e' && contains(fromJSON('["windows-arm64","linux-arm64"]'), matrix.platform)
         uses: ./.github/actions/tesseract-sources
         with:
           save: ${{ github.ref == 'refs/heads/feat/tauri-v2' }}
 
+      # After the app build, so ORT_LIB_LOCATION reaches only the worker's.
+      - name: ONNX Runtime static library (embed worker)
+        if: matrix.variant == 'e2e' && contains(fromJSON('["windows-arm64","linux-arm64"]'), matrix.platform) && github.event_name == 'workflow_dispatch' && inputs.embed_worker
+        uses: ./.github/actions/ort-static
+        with:
+          token: ${{ github.token }}
+
       - name: Build memry-ml-worker and fetch pdfium
         if: matrix.variant == 'e2e' && contains(fromJSON('["windows-arm64","linux-arm64"]'), matrix.platform)
+        env:
+          FEATURES: ${{ (github.event_name == 'workflow_dispatch' && inputs.embed_worker) && 'pdf,ocr,embed' || 'pdf,ocr' }}
         run: |
-          (cd crates && cargo build -p memry-ml-worker --bin memry-ml-worker --no-default-features --features pdf,ocr --target ${{ matrix.triple }})
+          (cd crates && cargo build -p memry-ml-worker --bin memry-ml-worker --no-default-features --features "$FEATURES" --target ${{ matrix.triple }})
           case "${{ matrix.platform }}" in
             windows-arm64) target=win32-arm64 ;;
             *) target=linux-arm64 ;;
@@ -599,6 +616,27 @@ jobs:
           name: memry-tauri-${{ matrix.variant }}-${{ matrix.platform }}
           path: ${{ steps.stage.outputs.dir || steps.binary.outputs.path }}
           retention-days: 14
+
+      # The uploaded worker loads the embedding model's text files (pinned in e2e/models.lock, the
+      # layout `--model-cache` reads) and embeds one string.
+      - name: The worker embeds (embed worker)
+        if: matrix.variant == 'e2e' && contains(fromJSON('["windows-arm64","linux-arm64"]'), matrix.platform) && github.event_name == 'workflow_dispatch' && inputs.embed_worker
+        timeout-minutes: 10
+        run: |
+          temp="$RUNNER_TEMP"
+          if [ "$RUNNER_OS" = Windows ]; then temp=$(cygpath -m "$temp"); fi
+          grep -v '^#' apps/desktop-tauri/e2e/models.lock | grep ' onnx-community/embeddinggemma-2-ONNX ' | while read -r sum size repo revision file; do
+            dest="$temp/e2e-models/$repo/$file"
+            mkdir -p "$(dirname "$dest")"
+            curl -fsSL --retry 3 -o "$dest" "https://huggingface.co/$repo/resolve/$revision/$file"
+            if [ "$(wc -c < "$dest" | tr -d ' ')" != "$size" ] || [ "$(cmake -E sha256sum "$dest" | cut -d' ' -f1)" != "$sum" ]; then
+              echo "::error::$repo/$file does not match its pin in e2e/models.lock"
+              exit 1
+            fi
+          done
+          worker="$(dirname "${{ steps.binary.outputs.path }}")/memry-ml-worker"
+          if [ "$RUNNER_OS" = Windows ]; then worker="$worker.exe"; fi
+          node scripts/release/smoke-embed.mjs "$worker" apps/desktop-tauri/src-tauri/resources/pdfium "$temp/e2e-models"
 
       # The spec steps below run in a build leg without `shards` (an unsharded e2e platform) and in
       # each e2e leg; e2e-build-* (these steps with `shards` and no `shard`/`multi`) only builds and uploads.
