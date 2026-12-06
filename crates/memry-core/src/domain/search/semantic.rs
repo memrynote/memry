@@ -20,8 +20,11 @@ use crate::storage::vector_db::VectorBytes;
 pub const MIN_QUERY_LENGTH: usize = 3;
 /// Per window class, before collapsing to one hit per note.
 pub const NEIGHBOURS: usize = 30;
-/// Desktop's `EMBEDDING_QUERY_SIMILARITY_FLOOR`.
-pub const QUERY_FLOOR: f32 = 0.725;
+/// Desktop's `EMBEDDING_QUERY_SIMILARITY_FLOOR`, owned by
+/// [`super::grouped::semantic::QUERY_SIMILARITY_FLOOR`]. Narrowing that f64 gives the
+/// same f32 as the literal `0.725_f32`; widening this one instead would move the
+/// palette's boundary off JavaScript's double.
+pub const QUERY_FLOOR: f32 = super::grouped::semantic::QUERY_SIMILARITY_FLOOR as f32;
 /// Cormack et al. 2009: ranks are fused, never scores.
 const RRF_K: f64 = 60.0;
 

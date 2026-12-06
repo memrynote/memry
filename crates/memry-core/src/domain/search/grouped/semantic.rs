@@ -1,5 +1,5 @@
 //! The semantic leg's core half: desktop's `semanticNoteHits`
-//! (`apps/desktop/src/main/search/semantic.ts:46-131`) once the query is embedded.
+//! (`apps/desktop/src/main/search/semantic.ts:72-154`) once the query is embedded.
 //!
 //! The shell decides whether to embed ([`wants`], then its AI setting and whether the
 //! model is loaded), embeds `task: search result | query: <q>`
@@ -8,9 +8,9 @@
 //! A note is as near as its nearest window: its head vector (`vec_notes`) or a later
 //! one (`vec_note_chunks`, `<note_id>#<n>`). Hits under the query floor are dropped.
 //!
-//! The image leg (`semantic.ts:85-99`) reads `vec_images` when image embeddings are on:
+//! The image leg (`semantic.ts:110-127`) reads `vec_images` when image embeddings are on:
 //! an image answers for the note that owns it, at its own floor of 0.68, shifted by the
-//! gap to the text floor (up by 0.045). The voice leg (`semantic.ts:106-122`) reads
+//! gap to the text floor (up by 0.045). The voice leg (`semantic.ts:132-148`) reads
 //! `vec_voice`: a memo answers for itself, at the text floor when embedded from its
 //! transcript and at the audio floor of 0.68 (shifted the same way) when embedded from its
 //! audio.
@@ -28,27 +28,27 @@ pub struct SemanticHit {
 }
 
 /// `EMBEDDING_QUERY_SIMILARITY_FLOOR` (`lib/embeddings-constants.ts:48`, raised in #4679),
-/// the same value as [`crate::domain::search::semantic::QUERY_FLOOR`].
+/// and the one definition of it: [`crate::domain::search::semantic::QUERY_FLOOR`] narrows it.
 pub const QUERY_SIMILARITY_FLOOR: f64 = 0.725;
 /// `EMBEDDING_IMAGE_QUERY_SIMILARITY_FLOOR` (`lib/embeddings-constants.ts:63`).
 pub const IMAGE_QUERY_SIMILARITY_FLOOR: f64 = 0.68;
 /// `EMBEDDING_AUDIO_QUERY_SIMILARITY_FLOOR` (`lib/embeddings-constants.ts:73`).
 pub const AUDIO_QUERY_SIMILARITY_FLOOR: f64 = 0.68;
-/// `MIN_QUERY_LENGTH` (`semantic.ts:26`), in UTF-16 units as JavaScript counts.
+/// `MIN_QUERY_LENGTH` (`semantic.ts:27`), in UTF-16 units as JavaScript counts.
 const MIN_QUERY_LENGTH: usize = 3;
-/// `NEIGHBOURS` (`semantic.ts:28`): read before the floor applies.
+/// `NEIGHBOURS` (`semantic.ts:29`): read before the floor applies.
 #[cfg_attr(not(feature = "vec"), allow(dead_code))]
 const NEIGHBOURS: usize = 30;
 
 /// Whether the query is worth embedding: three units or more once trimmed, and no
 /// FTS operator (`AND`, `OR`, `NOT` as words, or a quoted phrase), which asks for
-/// literal matches (`semantic.ts:38-50`).
+/// literal matches (`semantic.ts:60-63`, 73-74).
 pub fn wants(text: &str) -> bool {
     let query = text.trim();
     query.encode_utf16().count() >= MIN_QUERY_LENGTH && !has_operators(query)
 }
 
-/// `/\b(AND|OR|NOT)\b/.test(text) || /"[^"]+"/.test(text)` (`semantic.ts:38-40`).
+/// `/\b(AND|OR|NOT)\b/.test(text) || /"[^"]+"/.test(text)` (`semantic.ts:61-62`).
 /// `\b` is an ASCII word boundary in JavaScript.
 fn has_operators(text: &str) -> bool {
     let word = |c: Option<char>| c.is_some_and(|c| c.is_ascii_alphanumeric() || c == '_');
@@ -63,7 +63,7 @@ fn has_operators(text: &str) -> bool {
     operator || quoted
 }
 
-/// A note is as near as its nearest window or image (`consider`, `semantic.ts:77-79`).
+/// A note is as near as its nearest window or image (`consider`, `semantic.ts:100-102`).
 fn consider(hits: &mut Vec<SemanticHit>, id: &str, cosine: f64) {
     match hits.iter_mut().find(|hit| hit.id == id) {
         Some(hit) => hit.cosine = hit.cosine.max(cosine),
@@ -79,7 +79,7 @@ fn consider(hits: &mut Vec<SemanticHit>, id: &str, cosine: f64) {
 /// note at its best cosine and drops those under the floor; then each image hit
 /// (`images`, by owning note, with its cosine) at or above the image floor counts
 /// for its note, shifted to the text floor's scale. Best first, at most
-/// [`NEIGHBOURS`] (`semantic.ts:66-104`). Ties keep the order seen.
+/// [`NEIGHBOURS`] (`semantic.ts:97-131`). Ties keep the order seen.
 pub fn best_windows(
     notes: impl IntoIterator<Item = (String, f64)>,
     chunks: impl IntoIterator<Item = (String, f64)>,
@@ -105,7 +105,7 @@ pub fn best_windows(
     hits
 }
 
-/// `notes` (from [`best_windows`]) with the voice memos near the query (`semantic.ts:106-123`):
+/// `notes` (from [`best_windows`]) with the voice memos near the query (`semantic.ts:132-149`):
 /// each memo `(id, cosine, source)` at or above its source's floor, an audio-embedded one
 /// shifted to the text floor's scale. Best first; ties keep notes first.
 #[cfg(feature = "vec")]
@@ -131,8 +131,8 @@ pub fn with_voice(
 /// `vec_images` when `images` is on (`isImageEmbeddingEnabled`), merged by
 /// [`best_windows`], then the voice memos nearest it ([`with_voice`]). A note vector
 /// store that fails is logged and answers no hits, so the search falls back to the
-/// index (`semantic.ts:126-129`); a failing image or voice leg leaves the note hits
-/// (`semantic.ts:100-103`, 119-122).
+/// index (`semantic.ts:150-153`); a failing image or voice leg leaves the note hits
+/// (`semantic.ts:123-126`, 145-148).
 #[cfg(feature = "vec")]
 pub fn note_hits(index: &rusqlite::Connection, query: &[f32], images: bool) -> Vec<SemanticHit> {
     use crate::domain::image_embeddings::nearest_notes;
@@ -332,7 +332,7 @@ mod tests {
         assert!((hits[1].cosine - 0.9).abs() < 1e-6);
     }
 
-    /// `semantic.ts:126-129`: a vector store that will not answer leaves the search
+    /// `semantic.ts:150-153`: a vector store that will not answer leaves the search
     /// to the index.
     #[cfg(feature = "vec")]
     #[test]
@@ -354,7 +354,7 @@ mod tests {
         assert!(hits.is_empty());
     }
 
-    /// `semantic.ts:85-99`: an image counts for its note at or above 0.68, shifted up by
+    /// `semantic.ts:110-127`: an image counts for its note at or above 0.68, shifted up by
     /// the 0.045 gap, and lifts a note no text window found.
     #[test]
     fn an_image_counts_for_its_note_at_its_own_floor_shifted_to_the_text_scale() {
@@ -432,7 +432,7 @@ mod tests {
     }
 
     /// Real vec0 tables: a memo's best window answers for it through `note_hits`, and a broken
-    /// voice table leaves the note hits (`semantic.ts:119-122`).
+    /// voice table leaves the note hits (`semantic.ts:145-148`).
     #[cfg(feature = "vec")]
     #[test]
     fn note_hits_reads_voice_memo_windows() {
