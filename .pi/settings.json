@@ -3,7 +3,7 @@
     "modelScope": {
       "enforce": true,
       "strict": true,
-      "allow": ["anthropic/*", "antigravity/gemini-4-neon"]
+      "allow": ["anthropic/*"]
     }
   }
 }
