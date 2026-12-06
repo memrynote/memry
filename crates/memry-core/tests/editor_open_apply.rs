@@ -4,7 +4,7 @@
 
 #![cfg(feature = "markdown")]
 
-use memry_core::api::editor::EditorError;
+use memry_core::api::editor::{EditorError, ReadOnly};
 use memry_core::api::note_files::NoteFiles;
 use memry_core::crdt::CrdtError;
 use memry_core::crdt::epoch::HeldBody;
@@ -484,4 +484,53 @@ fn a_block_without_an_id_is_repaired_on_open_stored_and_queued_once() {
         1,
         "a repaired body needs no second repair"
     );
+}
+
+/// Red while `Editor::load` appended the repair on a read-only database: the append failed, and
+/// so did every open of the note (#7173). The repair holds in memory only, as Electron's does
+/// when its store fails (`crdt-provider.ts:1436-1449`).
+#[test]
+fn a_block_without_an_id_on_a_read_only_database_is_repaired_in_memory_only() {
+    let f = fixture();
+    let note = f.note();
+    let old = Replica::new(9).block_without_id("written by an old build");
+    f.vault
+        .db_handle()
+        .call_blocking(|conn| {
+            HeldBody::never_purged(conn, &note)
+                .and_then(|held| held.append_server_update(1, &old, 1))
+                .map_err(|e| memry_core::api::errors::StorageError::Failed {
+                    what: e.to_string(),
+                })
+        })
+        .expect("a merged server row");
+    let f = f.relaunch_with(|dir| {
+        let data = dir.join("data.db");
+        let mut permissions = std::fs::metadata(&data).expect("data.db").permissions();
+        permissions.set_readonly(true);
+        std::fs::set_permissions(&data, permissions).expect("write-protect data.db");
+    });
+
+    let opened = f.editor.open(&note, "main");
+    let state_vector = f.editor.state_vector(&note);
+
+    let data = f.dir.path().join("data.db");
+    let mut permissions = std::fs::metadata(&data).expect("data.db").permissions();
+    #[allow(
+        clippy::permissions_set_readonly_false,
+        reason = "undoes the test's own write protection so the scratch directory can go"
+    )]
+    permissions.set_readonly(false);
+    std::fs::set_permissions(&data, permissions).expect("unprotect data.db");
+    let opened = opened.expect("a read-only database still opens the note");
+    assert_eq!(opened.read_only, Some(ReadOnly::Database));
+    let state = Replica::from_state(1, &opened.state);
+    assert!(
+        state.text().contains("<blockContainer id="),
+        "the block got an id: {}",
+        state.text()
+    );
+    assert_eq!(state_vector.expect("state vector"), opened.state_vector);
+    assert!(f.local_blobs(&note).is_empty(), "nothing stored");
+    assert_eq!(f.queued(&note), 0, "nothing queued");
 }
