@@ -110,6 +110,10 @@ export function registerWritingToolsHandlers(): void {
     }
   )
 
+  ipcMain.handle(WritingToolsChannels.invoke.PASTE, (event: IpcMainInvokeEvent): void => {
+    event.sender.paste()
+  })
+
   registered = true
 }
 
@@ -118,5 +122,6 @@ export function unregisterWritingToolsHandlers(): void {
   ipcMain.removeHandler(WritingToolsChannels.invoke.GENERATE_ASSIST)
   ipcMain.removeAllListeners(WritingToolsChannels.invoke.CLAIM_EDITOR_CONTEXT_MENU)
   ipcMain.removeHandler(WritingToolsChannels.invoke.ADD_WORD_TO_DICTIONARY)
+  ipcMain.removeHandler(WritingToolsChannels.invoke.PASTE)
   registered = false
 }

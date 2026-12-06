@@ -1315,7 +1315,13 @@ export const WritingToolsChannels = {
      */
     CLAIM_EDITOR_CONTEXT_MENU: 'editor-context-menu:claim',
     /** Add a word to the session spellchecker dictionary */
-    ADD_WORD_TO_DICTIONARY: 'spellcheck:addWord'
+    ADD_WORD_TO_DICTIONARY: 'spellcheck:addWord',
+    /**
+     * The editor menu's Paste: main runs the window's native paste, the same
+     * command as Ctrl/Cmd+V, because the renderer's async clipboard API cannot
+     * read files copied in Explorer or Finder (#7199).
+     */
+    PASTE: 'editor-context-menu:paste'
   },
   events: {
     /** The spelling data of a claimed `context-menu` event */
