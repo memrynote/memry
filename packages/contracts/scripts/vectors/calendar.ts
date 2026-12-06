@@ -40,12 +40,15 @@ import {
 import type { FieldClocks, VectorClock } from '../../src/sync-api'
 import {
   APPLY_FIXTURES,
+  PROJECTION_NOW_MS,
   PROJECTION_QUERIES,
   PROJECTION_ROWS,
   PROJECTION_TIMEZONE,
   SEARCH_QUERIES,
   type ApplyStep
 } from './calendar-cases'
+import { upcomingDueDates } from '../../../domain-tasks/src/repeat-completion.ts'
+import type { RepeatConfig } from '../../../domain-tasks/src/types.ts'
 import { meta } from './shared'
 
 type Row = Record<string, unknown>
@@ -604,6 +607,41 @@ function project(db: Db, q: (typeof PROJECTION_QUERIES)[number]): Item[] {
         snoozeOffsetMinutes: null
       })
     }
+    // `loadTaskOccurrenceItems`: an open series' later due dates, from today on.
+    const today = localDate(new Date(q.nowMs))
+    const series = [...db.tasks.values()].filter(
+      (t) =>
+        t.repeatConfig && t.dueDate && String(t.dueDate) < to && !t.completedAt && !t.archivedAt
+    )
+    for (const t of series) {
+      const allDay = !t.dueTime
+      const task = {
+        dueDate: String(t.dueDate),
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- vector generator over untyped fixture rows; the fixture literals fix the shape and vectors:check pins the output
+        repeatConfig: t.repeatConfig as RepeatConfig,
+        repeatFrom: typeof t.repeatFrom === 'string' ? t.repeatFrom : null
+      }
+      for (const due of upcomingDueDates(task, today > from ? today : from, to)) {
+        items.push({
+          projectionId: `task:${t.id}:${due}`,
+          sourceType: 'task',
+          sourceId: t.id,
+          title: t.title,
+          descriptionPreview: preview(t.description),
+          // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- vector generator over untyped fixture rows; the fixture literals fix the shape and vectors:check pins the output
+          startAt: localInstant(due, (t.dueTime as string | null) ?? null),
+          endAt: allDay ? localAllDayEnd(due) : null,
+          isAllDay: allDay,
+          timezone: tz,
+          visualType: 'task',
+          editability: EDIT_NONE,
+          source: native('memrynote Tasks'),
+          binding: null,
+          snoozeOffsetMinutes: null,
+          isOccurrence: true
+        })
+      }
+    }
   }
   const inRange = (v: unknown): boolean => typeof v === 'string' && v >= q.startAt && v < q.endAt
   const reminders = [...db.reminders.values()].filter(
@@ -878,7 +916,8 @@ function buildProjection(): Row {
       endAt: new Date(now.getFullYear() + 3, 0, 1).toISOString(),
       includeUnselectedSources: true,
       enabledPropertyNames: [] as string[],
-      showNotesByCreated: false
+      showNotesByCreated: false,
+      nowMs: PROJECTION_NOW_MS
     }
     const all = project(db, window)
     const searches = SEARCH_QUERIES.map((s) => ({

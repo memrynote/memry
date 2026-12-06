@@ -225,6 +225,7 @@ fn input(query: &Value, timezone: &str) -> RangeInput {
             .unwrap_or_default(),
         show_notes_by_created: query["showNotesByCreated"].as_bool().unwrap_or(false),
         local_timezone: timezone.to_owned(),
+        now_ms: query["nowMs"].as_i64().unwrap_or(0),
     }
 }
 
@@ -273,6 +274,9 @@ pub fn item_json(item: &ProjectionItem) -> Value {
         object.insert("noteId".to_owned(), json!(item.note_id));
         object.insert("anchorId".to_owned(), json!(item.anchor_id));
         object.insert("isTriggered".to_owned(), json!(item.is_triggered));
+    }
+    if item.is_occurrence {
+        object.insert("isOccurrence".to_owned(), json!(true));
     }
     out
 }

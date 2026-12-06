@@ -85,6 +85,7 @@ fn range_input(request: CalendarRangeRequest, zone: &CalendarZone) -> RangeInput
         enabled_property_names: request.enabled_property_names,
         show_notes_by_created: request.show_notes_by_created,
         local_timezone: zone.identifier.clone(),
+        now_ms: now_ms(),
     }
 }
 

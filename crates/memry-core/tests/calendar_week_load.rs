@@ -55,6 +55,7 @@ fn a_week_with_200_items_reads_in_one_fast_query() {
         enabled_property_names: vec![],
         show_notes_by_created: false,
         local_timezone: "UTC".into(),
+        now_ms: 0,
     };
     let mut timings = Vec::new();
     let mut count = 0;
