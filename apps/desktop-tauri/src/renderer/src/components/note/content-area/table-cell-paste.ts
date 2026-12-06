@@ -69,6 +69,25 @@ function readTextWithUnixLineEndings(clipboard: DataTransfer): void {
   }
 }
 
+/**
+ * A browser's Copy Image puts the picture on the clipboard twice: as an image
+ * file, and as `text/html` holding an `<img>` that points back at the web.
+ * BlockNote reads `text/html` ahead of files, so the note got a link to the
+ * page's URL instead of the picture, and a `blob:`, expired or cookie-bound URL
+ * showed nothing at all (#7199). When the HTML holds images and no text, the
+ * paste reads the file. HTML with text (a page section, an Excel range, which
+ * also carries a picture of itself) still pastes as HTML.
+ */
+function readImageFileOverImageOnlyHtml(clipboard: DataTransfer): void {
+  if (!Array.from(clipboard.files).some((file) => file.type.startsWith('image/'))) return
+  const html = clipboard.getData('text/html')
+  if (!html) return
+  const body = new DOMParser().parseFromString(html, 'text/html').body
+  if (body.textContent?.trim() || !body.querySelector('img')) return
+  // BlockNote picks the flavour from `types`, so only the file is left to pick.
+  Object.defineProperty(clipboard, 'types', { value: ['Files'] })
+}
+
 export function handleEditorPaste({
   editor,
   event,
@@ -76,7 +95,10 @@ export function handleEditorPaste({
   resolveNotePath
 }: PasteContext): boolean | undefined {
   const clipboard = event?.clipboardData
-  if (clipboard) readTextWithUnixLineEndings(clipboard)
+  if (clipboard) {
+    readTextWithUnixLineEndings(clipboard)
+    readImageFileOverImageOnlyHtml(clipboard)
+  }
 
   // A clipboard holding nothing but a URL becomes an inline link, wherever the
   // cursor is. The default handler would read it as markdown and replace the

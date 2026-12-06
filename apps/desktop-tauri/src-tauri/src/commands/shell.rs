@@ -2,7 +2,7 @@ use memry_desktop::shell::menu_spec::Action;
 use serde::Deserialize;
 use tauri::{AppHandle, Manager, WebviewWindow, Wry};
 
-use super::error::{CommandError, ErrorKind};
+use super::error::{CommandError, ErrorKind, log_failure};
 use crate::deep_link::DeepLinkRouter;
 use crate::windows::reveal;
 
@@ -176,6 +176,16 @@ pub fn menu_shortcut(app: AppHandle<Wry>, shortcut: MenuShortcut) -> Result<(), 
 #[specta::specta]
 pub async fn shell_clipboard_read_text(app: AppHandle<Wry>) -> Result<String, CommandError> {
     Ok(crate::shell::clipboard::read_text(&app).await)
+}
+
+/// Pastes into the calling window's focused element as Cmd/Ctrl+V does: the note editor menu's
+/// Paste (`shell::clipboard::paste`).
+#[tauri::command]
+#[specta::specta]
+pub async fn shell_paste(window: WebviewWindow<Wry>) -> Result<(), CommandError> {
+    crate::shell::clipboard::paste(&window)
+        .await
+        .inspect_err(|error| log_failure("shell_paste", error))
 }
 
 /// Opens an `https:`, `http:` or `mailto:` link in the OS.

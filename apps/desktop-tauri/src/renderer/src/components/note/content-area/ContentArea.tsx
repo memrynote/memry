@@ -221,7 +221,6 @@ import {
   isStashableRange,
   type EditorMenuAction
 } from '../writing-tools'
-import { pasteClipboardIntoEditor } from '../writing-tools/editor-clipboard'
 import { editorMenuSelection } from '../writing-tools/editor-menu-selection'
 import { writingToolsService } from '@/services/writing-tools-service'
 
@@ -2589,9 +2588,11 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
           return
         case 'paste':
           restoreSelection()
-          pasteClipboardIntoEditor(view, editor).catch((err: unknown) =>
-            toast.error(extractErrorMessage(err, t('writingTools.menu.clipboardFailed')))
-          )
+          writingToolsService
+            .paste()
+            .catch((err: unknown) =>
+              toast.error(extractErrorMessage(err, t('writingTools.menu.clipboardFailed')))
+            )
           return
         case 'comment':
           restoreSelection()
