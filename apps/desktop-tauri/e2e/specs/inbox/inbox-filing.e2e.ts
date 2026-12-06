@@ -84,6 +84,23 @@ async function openItem(page: Page, id: string): Promise<void> {
   await openInboxItem(page, id)
 }
 
+/**
+ * `openItem` for an image capture, then waits for the preview to decode. The `<img>`
+ * (`content-section.tsx` `ImagePreview`) has no size until then, and the 1x1 PNG at `w-full` then
+ * grows the content area by up to 400 px and pushes the "Image lands as" chips down. A click
+ * sampled before that lands where the chip was (Windows: the link chip stayed unpressed).
+ */
+async function openImageItem(page: Page, id: string): Promise<void> {
+  await openItem(page, id)
+  await expect
+    .poll(() =>
+      page
+        .locator(`${PANEL} img`)
+        .evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)
+    )
+    .toBe(true)
+}
+
 /** The panel's "File to" row. */
 const folderPicker = (page: Page) => page.locator(`${PANEL} button[title="File to"]`)
 
@@ -247,7 +264,7 @@ test.describe('a file capture filed', () => {
       (note) => (note.fileType ?? 'markdown') === 'markdown'
     ).length
 
-    await openItem(page, item.id)
+    await openImageItem(page, item.id)
     await expect(page.locator(`${PANEL} [data-testid="image-filing-mode"]`)).toBeVisible()
     await page.locator(`${PANEL} [data-testid="image-filing-mode-link"]`).click()
     await createFolderInPicker(page, 'Harbor Sketches')
@@ -285,7 +302,7 @@ test.describe('a file capture filed', () => {
     })
     const item = await captureImage(page, 'harbor-buoy.png')
 
-    await openItem(page, item.id)
+    await openImageItem(page, item.id)
     await page.locator(`${PANEL} [data-testid="image-filing-mode-link"]`).click()
     await expect(page.locator(`${PANEL} [data-testid="image-filing-mode-link"]`)).toHaveAttribute(
       'aria-pressed',
@@ -318,7 +335,7 @@ test.describe('a file capture filed', () => {
     const note = await createNote(page, { title: 'Chart Room', content: 'Charts', folder: 'notes' })
     const item = await captureImage(page, 'harbor-chart.png')
 
-    await openItem(page, item.id)
+    await openImageItem(page, item.id)
     const embed = page.locator(`${PANEL} [data-testid="image-filing-mode-embed"]`)
     await embed.click()
     await expect(embed).toHaveAttribute('aria-pressed', 'true')
