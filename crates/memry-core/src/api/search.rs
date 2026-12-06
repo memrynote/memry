@@ -19,6 +19,8 @@
 //! time, but it walks the vault, so it is not hidden inside a keystroke.
 
 #[cfg(feature = "markdown")]
+#[cfg(feature = "markdown")]
+use std::collections::HashMap;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -206,6 +208,15 @@ impl Search {
         let note_id = note_id.to_owned();
         self.index
             .read_blocking(move |index| note_stats::read(index, &note_id))
+    }
+
+    /// The task ids of each note among `note_ids` with a row ([`note_stats::task_ids_of`]).
+    pub fn note_task_ids(
+        &self,
+        note_ids: Vec<String>,
+    ) -> Result<HashMap<String, Vec<String>>, StorageError> {
+        self.index
+            .read_blocking(move |index| note_stats::task_ids_of(index, &note_ids))
     }
 
     /// The note's `note_properties` rows ([`note_properties::read`]).
