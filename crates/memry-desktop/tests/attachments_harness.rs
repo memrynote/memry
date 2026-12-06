@@ -12,6 +12,8 @@
 //! | a file changed between the passes never leaves the device     | `upload::FileChunks::frame`            |
 //! | a tampered partial never replaces the good file               | the whole-file checksum before rename  |
 //! | two downloads to one destination land it once                 | `DownloadQueue.keyOf`                  |
+//! | a restart mid-download writes the partial from one transfer   | #7137, `markDownloadRequested`         |
+//! | a partial another writer touched never lands                  | #7137, the checksum of the landed file |
 //!
 //! A peer's replacement of a file note's bytes: `attachments_harness/replace.rs`. A file note
 //! pulled on a fresh desktop vault: `attachments_harness/fresh.rs`. The progress a transfer tells
@@ -73,6 +75,7 @@ use std::collections::BTreeSet;
 use std::io::{Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use async_trait::async_trait;
 use base64::Engine as _;
@@ -849,6 +852,117 @@ async fn two_downloads_to_one_destination_land_once() {
         .map(|e| e.unwrap().file_name())
         .collect();
     assert_eq!(left, ["big.bin"], "no partial, sidecar or temp file stays");
+}
+
+/// A sync restart builds a new transfer while the stopped one's download still runs (#7137).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_restart_mid_download_writes_the_partial_from_one_transfer() {
+    let server = Server::start();
+    let (a, b) = (Device::new(&server, 0), Device::new(&server, 1));
+    let plain = content(CHUNK + MIB, 41);
+    a.write(REL, &plain);
+    let id = a.upload(REL, &[]).await.unwrap();
+    let hashes = chunk_hashes(&b, &id).await;
+    let dest = b.vault.join(REL);
+    let second = hashes[1].clone();
+    let is_second =
+        move |request: &HttpRequest| request.url.ends_with(&format!("/chunks/{second}"));
+    // An earlier try left chunk 1, so each later one resumes and appends.
+    b.wire.cut(is_second.clone());
+    b.transfer()
+        .await
+        .download_to_file(&id, DownloadTarget::Path(dest.clone()))
+        .await
+        .expect_err("the connection closes after chunk 1");
+    b.wire.cut(|_| false);
+    let held = b.wire.hold(is_second);
+    let download = |transfer: AttachmentTransfer| {
+        let (id, dest) = (id.clone(), dest.clone());
+        tokio::spawn(async move {
+            transfer
+                .download_to_file(&id, DownloadTarget::Path(dest))
+                .await
+        })
+    };
+    // The stopped runtime's download: chunk 2 is on the wire.
+    let stopped = download(b.transfer().await);
+    held.reached().await;
+
+    let mut restarted = download(b.transfer().await);
+    let early = tokio::time::timeout(Duration::from_secs(5), &mut restarted)
+        .await
+        .ok();
+    let waited = early.is_none();
+    held.release();
+    let stopped = stopped.await.unwrap();
+    let restarted = match early {
+        Some(done) => done,
+        None => restarted.await,
+    }
+    .unwrap();
+
+    let landed = std::fs::read(&dest).unwrap();
+    assert!(
+        landed == plain,
+        "the file lands byte-identical ({} bytes of {})",
+        landed.len(),
+        plain.len()
+    );
+    assert!(waited, "the restarted download waits for the destination");
+    stopped.expect("the stopped runtime's download lands");
+    restarted.expect("the restarted runtime's download lands");
+    let left: Vec<_> = std::fs::read_dir(dest.parent().unwrap())
+        .unwrap()
+        .map(|e| e.unwrap().file_name())
+        .collect();
+    assert_eq!(left, ["big.bin"], "no partial or sidecar stays");
+}
+
+/// The checksum covers the file that is renamed into place, not only the bytes this download
+/// appended.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_partial_another_writer_touched_never_lands() {
+    let server = Server::start();
+    let (a, b) = (Device::new(&server, 0), Device::new(&server, 1));
+    let plain = content(CHUNK + MIB, 43);
+    a.write(REL, &plain);
+    let id = a.upload(REL, &[]).await.unwrap();
+    let hashes = chunk_hashes(&b, &id).await;
+    let good = b"the good file this device already has";
+    let dest = b.write(REL, good);
+    let partial = dest.with_file_name(format!(".{id}.big.bin.mrypart"));
+    let second = hashes[1].clone();
+    let held = b
+        .wire
+        .hold(move |request| request.url.ends_with(&format!("/chunks/{second}")));
+    let transfer = b.transfer().await;
+    let target = DownloadTarget::Path(dest.clone());
+    let download = tokio::spawn({
+        let id = id.clone();
+        async move { transfer.download_to_file(&id, target).await }
+    });
+    held.reached().await;
+
+    // Another writer changes a byte of chunk 1, which this download already appended.
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .open(&partial)
+        .unwrap();
+    file.seek(SeekFrom::Start(4096)).unwrap();
+    file.write_all(&[!plain[4096]]).unwrap();
+    drop(file);
+    held.release();
+    let error = download.await.unwrap().expect_err("the landed file fails");
+
+    assert!(
+        matches!(
+            error,
+            TransferError::Attachment(AttachmentError::ChecksumMismatch)
+        ),
+        "{error}"
+    );
+    assert_eq!(std::fs::read(&dest).unwrap(), good, "the good file stays");
+    assert!(!partial.exists(), "the next try starts clean");
 }
 
 async fn chunk_hashes(device: &Device, id: &str) -> Vec<String> {

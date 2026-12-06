@@ -8,8 +8,8 @@
 //! and fsynced before the sidecar counts it ([`super::resume`]), so the file
 //! is never held in memory and an interrupted download resumes at its first
 //! missing chunk, across a restart. The destination appears only by renaming a
-//! partial whose whole-file checksum matched: a partial download never
-//! replaces a good local file.
+//! partial whose whole-file checksum, read back from disk, matched: a partial
+//! download never replaces a good local file.
 //!
 //! A transport failure, a 429, a 5xx or a full disk keeps the partial; any
 //! other failure (a bad chunk, a 4xx) discards it so the next try starts clean.
@@ -17,17 +17,20 @@
 //! keeps the fully verified partial too, where Electron discards it: the retry
 //! then only renames.
 //!
-//! One download runs per destination at a time ([`AttachmentTransfer::hold`]);
-//! a second one for the same file waits for it, then finds the file in place
-//! (a `Dir` target) or lands it again (a `Path` target).
+//! One download runs per destination at a time in the process ([`hold`]),
+//! across transfers: a second one for the same file waits for it, then finds
+//! the file in place (a `Dir` target) or lands it again (a `Path` target).
 
+use std::collections::BTreeSet;
 use std::fs::{self, File};
 use std::future::Future;
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::pin::pin;
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use sha2::{Digest, Sha256};
+use tokio::sync::Notify;
 use zeroize::Zeroizing;
 
 use super::presign::UrlWindow;
@@ -72,10 +75,18 @@ pub struct Downloaded {
     pub already_present: bool,
 }
 
+/// Destinations with a download running in this process. One download per
+/// destination (`DownloadQueue.keyOf`, `download-queue.ts:199-215`): two would
+/// share the partial, its sidecar and the final rename. Not per transfer
+/// (#7137): a sync restart builds a new transfer while the stopped one's
+/// download still runs.
+static LANDING: Mutex<BTreeSet<PathBuf>> = Mutex::new(BTreeSet::new());
+/// Wakes the downloads waiting for a destination to free up.
+static LANDED: Notify = Notify::const_new();
+
 /// The partial file being written, and what it holds so far.
 struct Landing {
     file: File,
-    whole: Sha256,
     state_path: PathBuf,
     point: ResumePoint,
 }
@@ -158,7 +169,7 @@ impl AttachmentTransfer {
             // the vault's file-name rules.
             DownloadTarget::Dir(dir) => dir.join((self.sanitize)(base_name(&manifest.filename))),
         };
-        let _held = self.hold(&dest).await;
+        let _held = hold(&dest).await;
         if matches!(target, DownloadTarget::Dir(_))
             && fs::metadata(&dest).is_ok_and(|meta| meta.is_file() && meta.len() == manifest.size)
         {
@@ -170,11 +181,21 @@ impl AttachmentTransfer {
         }
 
         let (partial, state_path) = resume::partial_paths(&dest, attachment_id, self.sanitize);
-        let landed = self
+        let landed = match self
             .land(&manifest, &file_key, &dest, &partial, &state_path, progress)
-            .await;
-        let landing = match landed {
-            Ok(landing) => landing,
+            .await
+        {
+            Ok(()) => {
+                blocking({
+                    let partial = partial.clone();
+                    move || checksum_of(&partial)
+                })
+                .await
+            }
+            Err(error) => Err(error),
+        };
+        let checksum = match landed {
+            Ok(checksum) => checksum,
             Err(error) => {
                 if !(error.is_resumable() || matches!(error, TransferError::DiskFull(_))) {
                     resume::discard(&partial, &state_path);
@@ -182,8 +203,7 @@ impl AttachmentTransfer {
                 return Err(error);
             }
         };
-        drop(landing.file);
-        if hex::encode(landing.whole.finalize()) != manifest.checksum {
+        if checksum != manifest.checksum {
             resume::discard(&partial, &state_path);
             return Err(AttachmentError::ChecksumMismatch.into());
         }
@@ -205,31 +225,6 @@ impl AttachmentTransfer {
         })
     }
 
-    /// Waits until no other download of this transfer lands at `dest`, then
-    /// holds it until the returned guard drops.
-    async fn hold(&self, dest: &Path) -> Held<'_> {
-        loop {
-            // Registered before the check, so a release between the check and
-            // the wait still wakes this one.
-            let mut released = pin!(self.landed.notified());
-            released.as_mut().enable();
-            if self.in_flight().insert(dest.to_path_buf()) {
-                return Held {
-                    transfer: self,
-                    dest: dest.to_path_buf(),
-                };
-            }
-            released.await;
-        }
-    }
-
-    fn in_flight(&self) -> std::sync::MutexGuard<'_, std::collections::HashSet<PathBuf>> {
-        // A poisoned lock only means a panic elsewhere; the set is valid.
-        self.landing
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-    }
-
     /// Fetches, checks and appends every chunk the partial does not hold yet.
     async fn land(
         &self,
@@ -239,7 +234,7 @@ impl AttachmentTransfer {
         partial: &Path,
         state_path: &Path,
         progress: &Progress,
-    ) -> Result<Landing, TransferError> {
+    ) -> Result<(), TransferError> {
         let mut landing = blocking({
             let (dir, partial, state_path, manifest) = (
                 dest.parent().map(Path::to_path_buf),
@@ -279,7 +274,7 @@ impl AttachmentTransfer {
                 total_bytes: manifest.size,
             });
         }
-        Ok(landing)
+        Ok(())
     }
 
     /// One chunk's framed bytes, presigned first (`downloadChunkDirectOrProxied`).
@@ -343,21 +338,51 @@ impl AttachmentTransfer {
     }
 }
 
-/// A destination held by one download; dropping it lets the next one in.
-struct Held<'a> {
-    transfer: &'a AttachmentTransfer,
-    dest: PathBuf,
-}
-
-impl Drop for Held<'_> {
-    fn drop(&mut self) {
-        self.transfer.in_flight().remove(&self.dest);
-        self.transfer.landed.notify_waiters();
+/// Waits until no other download in the process lands at `dest`, then holds it
+/// until the returned guard drops.
+async fn hold(dest: &Path) -> Held {
+    loop {
+        // Registered before the check, so a release between the check and the
+        // wait still wakes this one.
+        let mut released = pin!(LANDED.notified());
+        released.as_mut().enable();
+        if in_flight().insert(dest.to_path_buf()) {
+            return Held(dest.to_path_buf());
+        }
+        released.await;
     }
 }
 
-/// Creates the directory, loads the resume point and reopens the partial, with
-/// the whole-file hash rebuilt over what it already holds.
+fn in_flight() -> MutexGuard<'static, BTreeSet<PathBuf>> {
+    // A poisoned lock only means a panic elsewhere; the set is valid.
+    LANDING.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// A destination held by one download; dropping it lets the next one in.
+struct Held(PathBuf);
+
+impl Drop for Held {
+    fn drop(&mut self) {
+        in_flight().remove(&self.0);
+        LANDED.notify_waiters();
+    }
+}
+
+/// The checksum of the file the rename puts in place: every byte in it,
+/// whoever wrote it, not only the ones this download appended (#7137).
+fn checksum_of(partial: &Path) -> Result<String, TransferError> {
+    let mut file = File::open(partial).map_err(io_error)?;
+    let mut whole = Sha256::new();
+    let mut buffer = vec![0; 1 << 20];
+    loop {
+        match file.read(&mut buffer).map_err(io_error)? {
+            0 => return Ok(hex::encode(whole.finalize())),
+            read => whole.update(&buffer[..read]),
+        }
+    }
+}
+
+/// Creates the directory, loads the resume point and reopens the partial.
 fn open_landing(
     dir: Option<PathBuf>,
     partial: PathBuf,
@@ -368,21 +393,9 @@ fn open_landing(
         fs::create_dir_all(&dir).map_err(io_error)?;
     }
     let point = resume::load(&partial, &state_path, manifest);
-    let mut whole = Sha256::new();
-    if point.chunks_done > 0 {
-        let mut held = File::open(&partial).map_err(io_error)?;
-        let mut buffer = vec![0; 1 << 20];
-        loop {
-            match held.read(&mut buffer).map_err(io_error)? {
-                0 => break,
-                read => whole.update(&buffer[..read]),
-            }
-        }
-    }
     let file = resume::private_file(&partial, point.chunks_done > 0).map_err(io_error)?;
     Ok(Landing {
         file,
-        whole,
         state_path,
         point,
     })
@@ -404,7 +417,6 @@ fn append(
         &chunk.hash,
         chunk.size,
     )?);
-    landing.whole.update(plaintext.as_slice());
     landing.file.write_all(&plaintext).map_err(io_error)?;
     landing.file.sync_all().map_err(io_error)?;
     resume::persist(&landing.state_path, state).map_err(io_error)?;
