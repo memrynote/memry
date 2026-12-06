@@ -345,3 +345,65 @@ async fn a_401_outside_a_keychain_outage_is_still_an_expired_session() {
         );
     }
 }
+
+/// REVIEW-7144 F1 and its Low: a real lock, where the token read and the master-key read are both
+/// locked. Edits during it run no pass (no bare 401 per edit) and do not push the 15 s retry back.
+/// The retry reads the locked master key, the gate closes the driver, and the ladder moves on to
+/// 30 s. The unlock's recovery signal then opens a driver and runs the pass.
+#[tokio::test(start_paused = true)]
+async fn edits_during_a_keychain_lock_wait_for_the_keychain_retry() {
+    let rig = Rig::new();
+    let supervisor = rig.start().await;
+    rig.backend.keychain_outage.store(true, Ordering::SeqCst);
+    rig.backend.keychain_locked.store(true, Ordering::SeqCst);
+    for _ in 0..20 {
+        lock(&rig.backend.driver.errors).push(unauthorized());
+    }
+    supervisor.request_push();
+    settle().await;
+    sleep(Duration::from_secs(1)).await;
+    settle().await;
+    assert_eq!(rig.passes(), 2, "the start and the push that met the lock");
+    let reads = lock(&rig.backend.fact_reads).len();
+    for _ in 0..12 {
+        sleep(Duration::from_secs(5)).await;
+        supervisor.request_push();
+        settle().await;
+    }
+    assert_eq!(
+        rig.passes(),
+        2,
+        "no pass per edit while the keychain is locked"
+    );
+    let retries = lock(&rig.backend.fact_reads)[reads..].to_vec();
+    assert_eq!(
+        retries.len(),
+        2,
+        "the 15 s retry and the 30 s one read the gate"
+    );
+    assert_eq!(
+        retries[1].duration_since(retries[0]).as_secs(),
+        30,
+        "the ladder moved on"
+    );
+    assert_eq!(
+        rig.closes(),
+        1,
+        "the 15 s retry's locked read closed the driver"
+    );
+    assert_eq!(
+        supervisor.status().error_category,
+        Some(SyncErrorCategory::KeychainUnavailable)
+    );
+
+    rig.backend.keychain_outage.store(false, Ordering::SeqCst);
+    rig.backend.keychain_locked.store(false, Ordering::SeqCst);
+    // Unlocked, the token reads again: no more 401s.
+    lock(&rig.backend.driver.errors).clear();
+    rig.recovered.send(()).unwrap();
+    sleep(Duration::from_secs(1)).await;
+    settle().await;
+    assert_eq!(rig.passes(), 3, "the pass after the unlock");
+    assert_eq!(rig.backend.opens(), 2, "on a newly opened driver");
+    assert_eq!(supervisor.status().status, SyncStatusValue::Idle);
+}
