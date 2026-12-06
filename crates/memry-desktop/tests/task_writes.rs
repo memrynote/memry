@@ -665,10 +665,8 @@ fn tasks_reorder_refuses_lists_of_different_lengths_and_lists_each_reordered_id(
     assert!(written.mutation.success);
     assert_eq!(
         written.events,
-        [
-            TaskEvent::Reordered(a.clone()),
-            TaskEvent::Reordered("missing".to_owned())
-        ]
+        [TaskEvent::Reordered(vec![a.clone(), "missing".to_owned()])],
+        "one event for the whole reorder"
     );
     assert_eq!(f.view(&a).position, 7);
 }

@@ -471,7 +471,7 @@ export function onProjectDeleted(callback: (event: ProjectDeletedEvent) => void)
   return subscribeToEvent(events.projectDeletedEvent, ({ id }) => callback({ id }))
 }
 
-export type TaskChange = keyof typeof taskEvents | 'deleted'
+export type TaskChange = keyof typeof taskEvents | 'deleted' | 'reordered'
 export type ProjectChange = keyof typeof projectEvents | 'deleted'
 
 /**
@@ -479,9 +479,11 @@ export type ProjectChange = keyof typeof projectEvents | 'deleted'
  * payload, so it never waits on a read-back and hears of an event whose record is gone.
  */
 export function onTaskChange(changes: readonly TaskChange[], callback: () => void): () => void {
-  const stops = changes.map((change) =>
-    change === 'deleted' ? onTaskDeleted(() => callback()) : taskEvents[change].watch(callback)
-  )
+  const stops = changes.map((change) => {
+    if (change === 'deleted') return onTaskDeleted(() => callback())
+    if (change === 'reordered') return subscribeToEvent(events.taskReorderedEvent, () => callback())
+    return taskEvents[change].watch(callback)
+  })
   return () => stops.forEach((stop) => stop())
 }
 
