@@ -69,6 +69,30 @@ async function sendDelete(taskId: string, subtasks: TaskSubtasks): Promise<boole
   }
 }
 
+/** `tasks_list` refuses a page over 1000, and 1000 is the page the perf_tasks p95 budget covers. */
+const TASK_PAGE_SIZE = 1000
+
+/**
+ * Every live task, read 1000 at a time until `hasMore` is false. Tauri-only departure: Electron
+ * reads one page and stops at 1000 (`apps/desktop/src/renderer/src/features/tasks/use-task-queries.ts:232`).
+ * Every consumer (Tasks view groups, tab and sidebar counts, bulk select, a reminder's task) reads
+ * this one list, so it holds every task rather than the pages scrolled so far. A write between two
+ * pages can shift the offsets; its change event refetches the list, and ids already read are skipped.
+ */
+async function listEveryTask(): Promise<Task[]> {
+  const byId = new Map<string, Task>()
+  for (let offset = 0; ; offset += TASK_PAGE_SIZE) {
+    const page = await tasksService.list({
+      includeCompleted: true,
+      includeArchived: true,
+      limit: TASK_PAGE_SIZE,
+      offset
+    })
+    for (const task of page.tasks) if (!byId.has(task.id)) byId.set(task.id, task)
+    if (!page.hasMore || page.tasks.length === 0) return [...byId.values()]
+  }
+}
+
 const EMPTY_TASKS: UiTask[] = []
 const EMPTY_PROJECTS: UiProject[] = []
 
@@ -258,15 +282,8 @@ export function useTaskWorkspaceData({ enabled = true }: { enabled?: boolean }) 
     // the window is the cheapest reconcile point we have; the query reads
     // local SQLite.
     refetchOnWindowFocus: true,
-    queryFn: async (): Promise<UiTask[]> => {
-      const tasksResponse = await tasksService.list({
-        includeCompleted: true,
-        includeArchived: true,
-        limit: 1000
-      })
-
-      return attachSubtaskIds(tasksResponse.tasks.map(dbTaskToUiTask))
-    }
+    queryFn: async (): Promise<UiTask[]> =>
+      attachSubtaskIds((await listEveryTask()).map(dbTaskToUiTask))
   })
 
   useEffect(() => {
