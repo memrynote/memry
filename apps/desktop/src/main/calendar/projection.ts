@@ -18,6 +18,7 @@ import { calendarExternalEvents } from '@memry/db-schema/schema/calendar-externa
 import { calendarSources } from '@memry/db-schema/schema/calendar-sources'
 import { reminders } from '@memry/db-schema/schema/reminders'
 import { tasks } from '@memry/db-schema/schema/tasks'
+import { upcomingDueDates, type RepeatConfig } from '@memry/domain-tasks'
 import { inboxItems } from '@memry/db-schema/schema/inbox'
 import { noteCache, noteProperties } from '@memry/db-schema/schema/notes-cache'
 import type { DataDb, IndexDb } from '../database'
@@ -249,6 +250,87 @@ const taskEditability = (canResize: boolean): CalendarProjectionEditability => (
   canDelete: true
 })
 
+type TaskRow = typeof tasks.$inferSelect
+
+const READ_ONLY: CalendarProjectionEditability = {
+  canMove: false,
+  canResize: false,
+  canEditText: false,
+  canDelete: false
+}
+
+function taskTiming(
+  row: TaskRow,
+  dueDate: string
+): Pick<CalendarProjectionItem, 'startAt' | 'endAt' | 'isAllDay'> & { canResize: boolean } {
+  const isAllDay = !row.dueTime
+  const startAt = toLocalInstant(dueDate, row.dueTime ?? null)
+  const blockMinutes = isAllDay ? null : row.durationMinutes
+  return {
+    startAt,
+    endAt: isAllDay
+      ? toLocalAllDayEnd(dueDate)
+      : blockMinutes
+        ? new Date(Date.parse(startAt) + blockMinutes * 60_000).toISOString()
+        : null,
+    isAllDay,
+    canResize: blockMinutes !== null
+  }
+}
+
+/**
+ * The dates an open repeating task will next be due, from today on, as
+ * read-only items. Only the current occurrence is a task row; completing it
+ * creates the next one, which then projects as a real task.
+ */
+function loadTaskOccurrenceItems(
+  db: DataDb,
+  dueRange: { startDate: string; endDate: string }
+): CalendarProjectionItem[] {
+  const today = toLocalDateString(new Date())
+  const from = today > dueRange.startDate ? today : dueRange.startDate
+  const rows = db
+    .select()
+    .from(tasks)
+    .where(
+      and(
+        isNotNull(tasks.repeatConfig),
+        isNotNull(tasks.dueDate),
+        lt(tasks.dueDate, dueRange.endDate),
+        isNull(tasks.completedAt),
+        isNull(tasks.archivedAt)
+      )
+    )
+    .all()
+
+  return rows.flatMap((row) => {
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the column is untyped JSON; upcomingDueDates reads it the way completing the task does
+    const repeatConfig = row.repeatConfig as RepeatConfig | null
+    return upcomingDueDates({ ...row, repeatConfig }, from, dueRange.endDate).map(
+      (dueDate): CalendarProjectionItem => {
+        const { startAt, endAt, isAllDay } = taskTiming(row, dueDate)
+        return {
+          projectionId: `task:${row.id}:${dueDate}`,
+          sourceType: 'task',
+          sourceId: row.id,
+          title: row.title,
+          descriptionPreview: getDescriptionPreview(row.description),
+          startAt,
+          endAt,
+          isAllDay,
+          timezone: LOCAL_TIMEZONE,
+          visualType: 'task',
+          editability: READ_ONLY,
+          source: nativeSource('memrynote Tasks'),
+          binding: null,
+          snoozeOffsetMinutes: null,
+          isOccurrence: true
+        }
+      }
+    )
+  })
+}
+
 function loadTaskItems(db: DataDb, input: GetCalendarRangeInput): CalendarProjectionItem[] {
   const dueRange = getLocalDueDateRange(input)
   if (!dueRange) return []
@@ -274,10 +356,8 @@ function loadTaskItems(db: DataDb, input: GetCalendarRangeInput): CalendarProjec
     rows.map((row) => row.id)
   )
 
-  return rows.map((row) => {
-    const isAllDay = !row.dueTime
-    const startAt = toLocalInstant(row.dueDate!, row.dueTime ?? null)
-    const blockMinutes = isAllDay ? null : row.durationMinutes
+  const items = rows.map((row): CalendarProjectionItem => {
+    const { canResize, ...timing } = taskTiming(row, row.dueDate!)
 
     return {
       projectionId: `task:${row.id}`,
@@ -285,16 +365,10 @@ function loadTaskItems(db: DataDb, input: GetCalendarRangeInput): CalendarProjec
       sourceId: row.id,
       title: row.title,
       descriptionPreview: getDescriptionPreview(row.description),
-      startAt,
-      endAt: isAllDay
-        ? toLocalAllDayEnd(row.dueDate!)
-        : blockMinutes
-          ? new Date(Date.parse(startAt) + blockMinutes * 60_000).toISOString()
-          : null,
-      isAllDay,
+      ...timing,
       timezone: LOCAL_TIMEZONE,
       visualType: 'task',
-      editability: taskEditability(blockMinutes !== null),
+      editability: taskEditability(canResize),
       source: nativeSource('memrynote Tasks'),
       binding: bindings.get(row.id) ?? null,
       snoozeOffsetMinutes: null,
@@ -305,6 +379,7 @@ function loadTaskItems(db: DataDb, input: GetCalendarRangeInput): CalendarProjec
       }
     }
   })
+  return input.includeTaskOccurrences ? [...items, ...loadTaskOccurrenceItems(db, dueRange)] : items
 }
 
 function loadReminderItems(db: DataDb, input: GetCalendarRangeInput): CalendarProjectionItem[] {

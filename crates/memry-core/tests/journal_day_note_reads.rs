@@ -453,6 +453,8 @@ async fn the_calendar_does_not_show_the_day_as_a_note() {
         enabled_property_names: Vec::new(),
         show_notes_by_created: true,
         local_timezone: "UTC".to_owned(),
+        include_task_occurrences: false,
+        now_ms: 0,
     };
     let items = vault
         .db_handle()

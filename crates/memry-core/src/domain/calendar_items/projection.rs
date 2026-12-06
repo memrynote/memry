@@ -13,6 +13,8 @@ use rusqlite::{Connection, params_from_iter};
 use crate::api::errors::StorageError;
 use crate::domain::calendar::CivilDate;
 use crate::domain::notes::failed;
+use crate::domain::recurrence::upcoming_due_dates;
+use crate::domain::repeat_config::RepeatConfig;
 use crate::storage::repositories::instants;
 
 use super::colors::{calendar_color_hex, display_hex, event_color_from_id};
@@ -98,6 +100,8 @@ pub struct ProjectionItem {
     pub note_id: Option<String>,
     pub anchor_id: Option<String>,
     pub is_triggered: Option<bool>,
+    /// `isOccurrence`: a later due date of a repeating task, read-only.
+    pub is_occurrence: bool,
 }
 
 /// `GetCalendarRangeInput`, plus desktop's two side inputs.
@@ -116,6 +120,13 @@ pub struct RangeInput {
     pub show_notes_by_created: bool,
     /// `Intl.DateTimeFormat().resolvedOptions().timeZone`.
     pub local_timezone: String,
+    /// `includeTaskOccurrences`: an open repeating task also projects its
+    /// later due dates, read-only. Only the desktop calendar page asks; a shell
+    /// whose task actions ignore editability leaves it off.
+    pub include_task_occurrences: bool,
+    /// The wall clock: repeating tasks project their next due dates from
+    /// this local day on.
+    pub now_ms: i64,
 }
 
 /// `getDescriptionPreview`: 280 UTF-16 units, else 277 and `...`.
@@ -349,6 +360,7 @@ fn memry_events(
                     note_id: None,
                     anchor_id: None,
                     is_triggered: None,
+                    is_occurrence: false,
                 }
             },
         )
@@ -416,9 +428,104 @@ fn tasks(
                 note_id: None,
                 anchor_id: None,
                 is_triggered: None,
+                is_occurrence: false,
             })
         })
         .collect())
+}
+
+/// `(id, title, description, due_date, due_time, repeat_config, repeat_from)`.
+type SeriesRow = (
+    String,
+    String,
+    Option<String>,
+    String,
+    Option<String>,
+    String,
+    Option<String>,
+);
+
+/// `loadTaskOccurrenceItems`: the dates an open repeating task will next be
+/// due, from today on, as read-only items. Only the current occurrence is a
+/// task row; completing it creates the next one.
+fn task_occurrences(
+    conn: &Connection,
+    zone: &dyn LocalZone,
+    input: &RangeInput,
+) -> Result<Vec<ProjectionItem>, StorageError> {
+    if !input.include_task_occurrences {
+        return Ok(Vec::new());
+    }
+    let Some((start_date, end_date)) = local_due_range(zone, input) else {
+        return Ok(Vec::new());
+    };
+    let today = local_date(zone, input.now_ms).key();
+    let from = if today > start_date {
+        today
+    } else {
+        start_date
+    };
+    let mut stmt = conn
+        .prepare(
+            "SELECT id, title, description, due_date, due_time, repeat_config, repeat_from
+               FROM tasks
+              WHERE deleted_at IS NULL AND repeat_config IS NOT NULL
+                AND due_date IS NOT NULL AND due_date < ?1
+                AND completed_at IS NULL AND archived_at IS NULL",
+        )
+        .map_err(failed)?;
+    let rows: Vec<SeriesRow> = stmt
+        .query_map([&end_date], |row| {
+            Ok((
+                row.get(0)?,
+                row.get(1)?,
+                row.get(2)?,
+                row.get(3)?,
+                row.get(4)?,
+                row.get(5)?,
+                row.get(6)?,
+            ))
+        })
+        .map_err(failed)?
+        .collect::<Result<_, _>>()
+        .map_err(failed)?;
+    let mut items = Vec::new();
+    for (id, title, description, due_date, due_time, repeat, repeat_from) in rows {
+        let config = serde_json::from_str(&repeat)
+            .ok()
+            .and_then(|wire| RepeatConfig::from_wire(&wire));
+        let due = due_date.get(..10).and_then(CivilDate::parse_key);
+        let (Some(config), Some(due)) = (config, due) else {
+            continue;
+        };
+        let due_time = due_time.filter(|t| !t.is_empty());
+        let is_all_day = due_time.is_none();
+        for date in upcoming_due_dates(due, &config, repeat_from.as_deref(), &from, &end_date) {
+            items.push(ProjectionItem {
+                projection_id: format!("task:{id}:{}", date.key()),
+                source_type: "task".to_owned(),
+                source_id: id.clone(),
+                title: title.clone(),
+                description_preview: description_preview(description.as_deref()),
+                start_at: local_instant(zone, date, due_time.as_deref()),
+                end_at: is_all_day.then(|| local_all_day_end(zone, date)),
+                is_all_day,
+                timezone: input.local_timezone.clone(),
+                visual_type: "task".to_owned(),
+                editability: Editability::NONE,
+                source: native_source("memrynote Tasks"),
+                binding: None,
+                snooze_offset_minutes: None,
+                color: None,
+                display_color: None,
+                note_id: None,
+                anchor_id: None,
+                is_triggered: None,
+                is_occurrence: true,
+            });
+        }
+    }
+    Ok(items)
 }
 
 /// `getCalendarRangeProjection`.
@@ -429,6 +536,7 @@ pub fn range(
 ) -> Result<Vec<ProjectionItem>, StorageError> {
     let mut items = memry_events(conn, input)?;
     items.extend(tasks(conn, zone, input)?);
+    items.extend(task_occurrences(conn, zone, input)?);
     items.extend(reminders(conn, input)?);
     items.extend(note_date_reminders(conn, input)?);
     items.extend(inbox_snoozes(conn, input)?);

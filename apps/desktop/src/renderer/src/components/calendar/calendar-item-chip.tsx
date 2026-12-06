@@ -90,8 +90,12 @@ export function CalendarItemChip({
     return `${startLabel} – ${endLabel} · ${formatDurationShort(durationMinutes, t)}`
   }, [isBlock, item.endAt, durationMinutes, startLabel, clockFormat, t])
 
-  // oxlint-disable-next-line react/purity -- now prop defaults to the wall clock on each render so ended items fade on time
-  const faded = item.isTriggered || isDone || (!isSelected && hasEnded(item, now ?? new Date()))
+  const faded =
+    item.isTriggered ||
+    item.isOccurrence ||
+    isDone ||
+    // oxlint-disable-next-line react/purity -- now prop defaults to the wall clock on each render so ended items fade on time
+    (!isSelected && hasEnded(item, now ?? new Date()))
   const chipVars = useMemo(
     () => (displayColor ? calendarColorChipVars(displayColor) : eventTypeChipVars(item.visualType)),
     [displayColor, item.visualType]
