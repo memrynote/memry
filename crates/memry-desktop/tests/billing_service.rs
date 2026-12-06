@@ -12,8 +12,7 @@ use memry_desktop::billing::dto::{
     PlanChangePreviewResult, PlanChangeTarget, PortalFailureReason, StartCheckoutInput,
 };
 use memry_desktop::billing::service::{RECONCILE_ATTEMPTS, RECONCILE_SPACING};
-use memry_desktop::billing::{BillingService, OpenFailed, UrlOpener};
-use memry_desktop::launch_env::LaunchEnv;
+use memry_desktop::billing::{BillingService, CheckoutPage, OpenFailed, UrlOpener};
 use memry_desktop::registry::VaultRegistry;
 use memry_desktop::registry::config::AppConfig;
 use memry_desktop::session::Session;
@@ -90,7 +89,7 @@ fn fixture_with(signed_in: bool, browser: Browser) -> Fixture {
         session.clone(),
         None,
         tokio::runtime::Handle::current(),
-        &LaunchEnv::default(),
+        CheckoutPage::default(),
     ));
     Fixture {
         _dir: dir,
