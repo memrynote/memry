@@ -291,9 +291,9 @@ At regular width, an iPad carries desktop's information architecture with native
 | Position | Row                                                                 |
 | -------- | ------------------------------------------------------------------- |
 | Header   | Vault name and sync status. A tap opens the vault switcher (`⇧⌘O`). |
-| Top      | **Search**, which opens the search palette                          |
 | Pages    | Home, Inbox (with its count badge), Journal, Calendar, Tasks, Notes |
-| Last     | Settings                                                            |
+| After    | Settings                                                            |
+| Last     | **Search**, which opens the search palette                          |
 
 The pages follow desktop's rail order, then Notes. Graph is absent until it exists on iOS. A page turned off in Settings › Features disappears from the sidebar. `⌘1`–`⌘9` follow the visible order, so `⌘1`–`⌘5` match desktop. The notes tree, bookmarks, and tags live in the Notes split view, not in the root sidebar. Home shows its limitation screen with device-neutral copy until the Home board ships.
 

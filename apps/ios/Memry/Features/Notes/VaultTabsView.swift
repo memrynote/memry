@@ -7,7 +7,7 @@ import SwiftUI
 //
 // **Regular width is a sidebar** (`DESIGN.md` › Tablet, Q1/D1/D2): the same
 // `TabView` with `.sidebarAdaptable`, every shown page its own row, Settings
-// last in Menu's place, a Search row on top and the vault header above it.
+// in Menu's place, a Search row last and the vault header above them.
 // The Menu tab and its sheet exist only at compact width. Each tab keeps its
 // value across a size-class change, and every page's stack lives on a router
 // here (Notes keeps its own; its tab moves, and its id keeps that stack), so
@@ -135,9 +135,6 @@ struct VaultTabsView<Notes: View, Tasks: View, Journal: View, More: View>: View 
                     }
                 }
             )) {
-                if width == .regular {
-                    Tab(value: ShellTab.search, role: .search) { Color.clear }
-                }
                 ForEach(layout.bar, id: \.self) { page in
                     Tab(page.title, systemImage: page.symbol, value: ShellTab.page(page)) {
                         shown(page)
@@ -150,6 +147,14 @@ struct VaultTabsView<Notes: View, Tasks: View, Journal: View, More: View>: View 
                     value: ShellTab.page(.more)
                 ) {
                     shown(layout.menuContent(for: router.selectedTab))
+                }
+                // Last, where UIKit places a search tab. Declared first, it
+                // put the tab list one ahead of the view controllers, so every
+                // tab update selected the page before the shown one and then
+                // the shown one again; each bounce updated the tabs once more,
+                // and the editor's keys flickered with it.
+                if width == .regular {
+                    Tab(value: ShellTab.search, role: .search) { Color.clear }
                 }
             }
             .tabViewStyle(.sidebarAdaptable)
