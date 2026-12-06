@@ -69,6 +69,38 @@ async function sendDelete(taskId: string, subtasks: TaskSubtasks): Promise<boole
   }
 }
 
+/** `tasks_list` refuses a page over 1000, and 1000 is the page the perf_tasks p95 budget covers. */
+const TASK_PAGE_SIZE = 1000
+
+/**
+ * Every live task, read 1000 at a time until `hasMore` is false. Tauri-only departure: Electron
+ * reads one page and stops at 1000 (`apps/desktop/src/renderer/src/features/tasks/use-task-queries.ts:232`).
+ * Every consumer (Tasks view groups, tab and sidebar counts, bulk select, a reminder's task) reads
+ * this one list, so it holds every task rather than the pages scrolled so far. Ids already read are
+ * skipped. A run TanStack cancelled stops before its next page.
+ */
+async function listEveryTask(signal: AbortSignal): Promise<Task[]> {
+  const byId = new Map<string, Task>()
+  for (let offset = 0; ; offset += TASK_PAGE_SIZE) {
+    signal.throwIfAborted()
+    const page = await tasksService.list({
+      includeCompleted: true,
+      includeArchived: true,
+      limit: TASK_PAGE_SIZE,
+      offset
+    })
+    for (const task of page.tasks) if (!byId.has(task.id)) byId.set(task.id, task)
+    if (!page.hasMore || page.tasks.length === 0) return [...byId.values()]
+  }
+}
+
+/**
+ * Bumped by every task invalidation. A write between two pages can shift the offsets and drop a live
+ * task from the read. On a refetch TanStack cancels the run and starts a new one, but during the
+ * first load the invalidation joins the run in flight and is lost, so the read checks this instead.
+ */
+let taskInvalidations = 0
+
 const EMPTY_TASKS: UiTask[] = []
 const EMPTY_PROJECTS: UiProject[] = []
 
@@ -258,14 +290,11 @@ export function useTaskWorkspaceData({ enabled = true }: { enabled?: boolean }) 
     // the window is the cheapest reconcile point we have; the query reads
     // local SQLite.
     refetchOnWindowFocus: true,
-    queryFn: async (): Promise<UiTask[]> => {
-      const tasksResponse = await tasksService.list({
-        includeCompleted: true,
-        includeArchived: true,
-        limit: 1000
-      })
-
-      return attachSubtaskIds(tasksResponse.tasks.map(dbTaskToUiTask))
+    queryFn: async ({ signal }): Promise<UiTask[]> => {
+      const invalidationsBefore = taskInvalidations
+      let tasks = await listEveryTask(signal)
+      if (taskInvalidations !== invalidationsBefore) tasks = await listEveryTask(signal)
+      return attachSubtaskIds(tasks.map(dbTaskToUiTask))
     }
   })
 
@@ -273,6 +302,7 @@ export function useTaskWorkspaceData({ enabled = true }: { enabled?: boolean }) 
     if (!enabled) return undefined
 
     const invalidateTasks = (): void => {
+      taskInvalidations += 1
       void queryClient.invalidateQueries({ queryKey: taskKeys.tasks() })
     }
 

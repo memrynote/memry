@@ -13,7 +13,7 @@ use memry_desktop::tasks::service::{TaskEvent, TaskWritten, TasksService};
 use memry_desktop::tasks::write_contract::{
     BulkIdsInput, BulkMoveInput, BulkMutation, ConvertToSubtaskInput, TaskAck,
     TaskActivityListInput, TaskActivityPageView, TaskCompleteInput, TaskCompletion,
-    TaskCreateInput, TaskMoveInput, TaskReorderInput, TaskSubtasks,
+    TaskCompletionUndo, TaskCreateInput, TaskMoveInput, TaskReorderInput, TaskSubtasks,
 };
 use memry_desktop::telemetry::task_events::{for_task_event, task_reopened};
 use memry_desktop::telemetry::{Service, TelemetryEvent};
@@ -106,6 +106,19 @@ pub async fn tasks_uncomplete<R: Runtime>(
 ) -> Result<TaskMutation, CommandError> {
     tracked(app, "tasks_uncomplete", Some(task_reopened), move |tasks| {
         tasks.uncomplete(&id)
+    })
+    .await
+}
+
+/// Tauri-only: reverts what `tasks_complete` answered in `undo`, next occurrence included.
+#[tauri::command]
+#[specta::specta]
+pub async fn tasks_undo_completion<R: Runtime>(
+    app: AppHandle<R>,
+    undo: TaskCompletionUndo,
+) -> Result<TaskAck, CommandError> {
+    tracked(app, "tasks_undo_completion", None, move |tasks| {
+        tasks.undo_completion(undo)
     })
     .await
 }
