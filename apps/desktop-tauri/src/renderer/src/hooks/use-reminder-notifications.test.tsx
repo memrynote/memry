@@ -68,6 +68,12 @@ describe('useReminderNotifications', () => {
     rerender()
     answer(view)
 
-    await waitFor(() => expect(toast).toHaveBeenCalledWith('Call back', expect.anything()))
+    // The target's name leads; the reminder's own title moves to the description (#7200).
+    await waitFor(() =>
+      expect(toast).toHaveBeenCalledWith(
+        '2026-03-20',
+        expect.objectContaining({ description: 'Call back' })
+      )
+    )
   })
 })

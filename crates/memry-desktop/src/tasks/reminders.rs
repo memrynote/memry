@@ -81,9 +81,11 @@ pub fn get(db: &Db, id: &str) -> Result<Option<Reminder>, StorageError> {
     db.read_blocking(move |conn| reminders::get(conn, &id))
 }
 
-/// A reminder notification's title and body (`showDesktopNotification`): the reminder's title,
-/// else its target's, else the localized default, after a bell; the body is a highlight's text
-/// in quotes (100 UTF-16 units, then `...`), else the reminder's note, else its target type.
+/// A reminder notification's title and body (`showDesktopNotification`): the target's title,
+/// else the reminder's, else the localized default, after a bell, so the banner names the task
+/// or note it is about (#7200). The body is the reminder's own title when it differs, then a
+/// highlight's text in quotes (100 UTF-16 units, then `...`) or the reminder's note, one per
+/// line; with neither, the target type.
 pub fn notice_text(locale: &str, due: &DueReminder) -> (String, String) {
     let text = |key: &str| {
         i18n::t(
@@ -94,23 +96,28 @@ pub fn notice_text(locale: &str, due: &DueReminder) -> (String, String) {
     };
     let truthy = |value: &Option<String>| value.clone().filter(|v| !v.is_empty());
     let reminder = &due.reminder;
-    let title = truthy(&reminder.title)
-        .or_else(|| truthy(&due.target_title))
+    let title = truthy(&due.target_title)
+        .or_else(|| truthy(&reminder.title))
         .unwrap_or_else(|| text("default"));
+    let reminder_title = truthy(&reminder.title).filter(|own| *own != title);
     let highlight =
         truthy(&reminder.highlight_text).filter(|_| reminder.target_type == "highlight");
-    let body = if let Some(highlight) = highlight {
+    let detail = if let Some(highlight) = highlight {
         let units: Vec<u16> = highlight.encode_utf16().collect();
         let cut = String::from_utf16_lossy(&units[..units.len().min(100)]);
         let more = if units.len() > 100 { "..." } else { "" };
-        format!("\"{cut}{more}\"")
-    } else if let Some(note) = truthy(&reminder.note) {
-        note
+        Some(format!("\"{cut}{more}\""))
     } else {
+        truthy(&reminder.note)
+    };
+    let lines: Vec<String> = reminder_title.into_iter().chain(detail).collect();
+    let body = if lines.is_empty() {
         match reminder.target_type.as_str() {
             kind @ ("note" | "journal" | "highlight" | "task") => text(kind),
             _ => text("fallback"),
         }
+    } else {
+        lines.join("\n")
     };
     (format!("\u{1F514} {title}"), body)
 }
