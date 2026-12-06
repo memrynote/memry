@@ -13,6 +13,7 @@
 import MemryCore
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 
 /// A single editable block, bridged from UIKit.
 ///
@@ -168,6 +169,11 @@ final class BlockTextView: UITextView {
     /// Offered the pasteboard's text on a paste: `true` when it took it
     /// (`EditorSession.pasteMarkdown`), else the text view pastes it.
     var pastesText: ((String) -> Bool)?
+    /// Whether a paste of pictures becomes attachment blocks: not in a
+    /// vault with no sync session, where the paperclip is hidden too.
+    var takesImages: (() -> Bool)?
+    /// The pasteboard's pictures, one item each, to attach after this block.
+    var pastesImages: (([NSItemProvider]) -> Void)?
 
     init() {
         let storage = NSTextStorage()
@@ -194,8 +200,21 @@ final class BlockTextView: UITextView {
     override func paste(_ sender: Any?) {
         if cameraScanning { return }
         let pasteboard = UIPasteboard.general
+        if pasteboard.hasImages, takesImages?() == true, let pastesImages {
+            let images = pasteboard.itemProviders.filter { $0.hasItemConformingToTypeIdentifier(UTType.image.identifier) }
+            if !images.isEmpty { return pastesImages(images) }
+        }
         if !pasteboard.hasImages, let text = pasteboard.string, pastesText?(text) == true { return }
         super.paste(sender)
+    }
+
+    /// The text view offers Paste only for text, so a screenshot alone
+    /// offered none, in the edit menu or on ⌘V (#7196).
+    override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
+        if action == #selector(paste(_:)), !cameraScanning, UIPasteboard.general.hasImages, takesImages?() == true {
+            return true
+        }
+        return super.canPerformAction(action, withSender: sender)
     }
 
     override func didMoveToWindow() {
@@ -533,6 +552,11 @@ final class BlockField: NSObject, UITextViewDelegate, UIGestureRecognizerDelegat
         textView.pastesText = { [weak self] text in
             guard let self else { return false }
             return self.session?.pasteMarkdown(text, in: self) ?? false
+        }
+        textView.takesImages = { [weak self] in self?.session?.attachDropped != nil }
+        textView.pastesImages = { [weak self] providers in
+            guard let self else { return }
+            self.session?.attachDropped?(providers, self.blockId)
         }
         textView.cameraScanStarts = { [weak self] in
             guard let self else { return }

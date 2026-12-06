@@ -1,9 +1,10 @@
 import Foundation
 import UniformTypeIdentifiers
 
-// #4357. Files dropped on a note's block go through the pickers' one upload
-// (`attach`), so the core and the server hold them to the same limits, and a
-// refusal shows the same alert (`EditorAttachmentSources`).
+// #4357. Files dropped on a note's block, and pictures pasted into one
+// (#7196), go through the pickers' one upload (`attach`), so the core and
+// the server hold them to the same limits, and a refusal shows the same
+// alert (`EditorAttachmentSources`).
 
 extension NoteAttachmentComposer {
     /// Uploads under a prefixed name, as desktop saves every attachment, so a
@@ -67,7 +68,9 @@ extension NoteAttachmentComposer {
     }
 
     /// The file's bytes, named as Choose File names a file. A picture desktop
-    /// cannot draw (HEIC from Photos) becomes JPEG, as the photo picker's does.
+    /// cannot draw (HEIC from Photos) becomes JPEG, as the photo picker's does,
+    /// and a picture with no name of its own (a copied screenshot) is named as
+    /// the photo picker names one.
     private static func payload(_ provider: NSItemProvider, type: UTType) async -> AttachmentPayload? {
         let suggested = provider.suggestedName
         let read: (Data, String, String)? = await withCheckedContinuation { continuation in
@@ -83,7 +86,7 @@ extension NoteAttachmentComposer {
         }
         guard let (data, filename, mimeType) = read else { return nil }
         let ext = (filename as NSString).pathExtension.lowercased()
-        if type.conforms(to: .image), !AttachmentBlock.imageExtensions.contains(ext) {
+        if type.conforms(to: .image), suggested == nil || !AttachmentBlock.imageExtensions.contains(ext) {
             return AttachmentPayload.picture(data, type: type)
         }
         return AttachmentPayload(filename: filename, mimeType: mimeType, bytes: data)
