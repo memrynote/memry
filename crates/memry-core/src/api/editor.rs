@@ -47,10 +47,10 @@
 //! waited forever in the document's pending set. Holding the lock through the
 //! commit also keeps a reader from seeing an edit whose commit then fails.
 //!
-//! A resident document authors one write of its own, under the writer right
-//! after its replay, so it holds every committed update: the repair of blocks
-//! without an id (`repairEmptyBlockIds`), stored with its outbox row
-//! (`Editor::load`).
+//! A resident document authors its own writes only under the writer right after
+//! its replay, so they follow every committed update: the deletion of exact-copy
+//! roots (#5375, `exact_copies.rs`), then the repair of blocks without an id
+//! (`repairEmptyBlockIds`), each stored with its outbox row (`Editor::load`).
 //!
 //! The host has no threads and no clock of its own: the shell calls
 //! [`Editor::sweep`] on its timer, and [`Editor::compact`] for each document
@@ -105,6 +105,7 @@ use read_only::{body_not_pulled, read_only};
 
 mod catch_up;
 mod compaction;
+mod exact_copies;
 mod holders;
 mod listeners;
 mod read_only;
@@ -239,7 +240,7 @@ impl Editor {
     /// document once however often it opens it.
     pub fn open(&self, note_id: &str, holder: &str) -> Result<Opened, EditorError> {
         let now = now_ms();
-        let mut repaired = None;
+        let mut repaired = Vec::new();
         let mut resident = self.resident();
         let opened = self.on_writer(|conn| {
             if body_owner(conn, note_id)?.is_none() {
@@ -295,7 +296,7 @@ impl Editor {
         update: &[u8],
         holder: &str,
     ) -> Result<Option<Applied>, EditorError> {
-        let mut repaired = None;
+        let mut repaired = Vec::new();
         let mut caught = Vec::new();
         let applied = {
             let mut resident = self.resident();
@@ -436,7 +437,7 @@ impl Editor {
         read: impl FnOnce(&Document) -> Result<T, CrdtError>,
     ) -> Result<T, EditorError> {
         let now = now_ms();
-        let mut repaired = None;
+        let mut repaired = Vec::new();
         let mut resident = self.resident();
         let document = self.on_writer(|conn| {
             resident
@@ -450,10 +451,12 @@ impl Editor {
         read
     }
 
-    /// `note_id` replayed from its log, its blocks without an id repaired
-    /// (`repairEmptyBlockIds`: the editor crashes on mount without one). The
+    /// `note_id` replayed from its log, its exact-copy roots deleted
+    /// (`exact_copies.rs`) and its blocks without an id repaired
+    /// (`repairEmptyBlockIds`: the editor crashes on mount without one). Each
     /// repair is stored with its outbox row before the document is kept, and
-    /// handed back in `repaired` for the listeners. It runs under the writer
+    /// handed back in `repaired`, in order, for the listeners. A read-only
+    /// database skips the root deletion, which it could not store. They run under the writer
     /// right after the replay, so its clock follows every committed update of
     /// this device. Nothing else authors through a resident document.
     ///
@@ -467,7 +470,7 @@ impl Editor {
         &self,
         conn: &Connection,
         note_id: &str,
-        repaired: &mut Option<Vec<u8>>,
+        repaired: &mut Vec<Vec<u8>>,
     ) -> Result<Arc<Document>, CrdtError> {
         // One-shot: taken after the repair, so a later authored write would
         // be reported, never collected and silently left unstored.
@@ -490,30 +493,40 @@ impl Editor {
         let tx = nested_tx::begin(conn).map_err(storage_crdt)?;
         let document = epoch::open_for_write(&tx, &self.device_id, note_id, sink)?;
         self.count_loaded(&tx, note_id)?;
+        if !tx.is_readonly(rusqlite::MAIN_DB).map_err(storage_crdt)? {
+            let copies = exact_copies::collapse(&document);
+            if copies > 0 {
+                eprintln!("memry editor: {note_id} deleted {copies} exact-copy root(s) on load");
+            }
+        }
         Converter::new(CalloutTypes::default()).repair_empty_block_ids(&document, BODY_FRAGMENT);
-        let taken = authored
+        let updates = authored
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .take();
-        let Some(update) = taken.and_then(|mut updates| updates.pop()) else {
+            .take()
+            .unwrap_or_default();
+        if updates.is_empty() {
             tx.commit().map_err(storage_crdt)?;
             return Ok(document);
-        };
+        }
         let owner = body_owner(&tx, note_id)?.ok_or_else(|| CrdtError::Storage {
             source: StorageError::Failed {
                 what: format!("no live note or journal day {note_id} to repair"),
             },
         })?;
-        append_in(&tx, owner.item_type, note_id, &update, now_ms())?;
+        let now = now_ms();
+        for update in &updates {
+            append_in(&tx, owner.item_type, note_id, update, now)?;
+        }
         tx.commit().map_err(storage_crdt)?;
-        *repaired = Some(update);
+        *repaired = updates;
         Ok(document)
     }
 
-    /// Hands a repair made while loading `note_id` to its listeners.
-    fn tell_repair(&self, note_id: &str, repaired: Option<Vec<u8>>) {
-        if let Some(update) = repaired {
-            self.fan_out(note_id, Notice::Update(&update, &Origin::System));
+    /// Hands the repairs made while loading `note_id` to its listeners, in order.
+    fn tell_repair(&self, note_id: &str, repaired: Vec<Vec<u8>>) {
+        for update in &repaired {
+            self.fan_out(note_id, Notice::Update(update, &Origin::System));
         }
     }
 

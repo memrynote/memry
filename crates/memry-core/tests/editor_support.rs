@@ -16,7 +16,7 @@ use yrs::updates::decoder::Decode as _;
 use yrs::updates::encoder::Encode as _;
 use yrs::{
     Doc, GetString as _, Map as _, MapRef, ReadTxn as _, StateVector, Text as _, Transact as _,
-    Update, XmlElementPrelim, XmlFragment as _, XmlFragmentRef, XmlTextPrelim,
+    Update, Xml as _, XmlElementPrelim, XmlFragment as _, XmlFragmentRef, XmlTextPrelim,
 };
 
 use crate::http_fakes::FakeSecureStore;
@@ -198,6 +198,41 @@ impl Replica {
             let paragraph = block.push_back(txn, XmlElementPrelim::empty("paragraph"));
             paragraph.push_back(txn, XmlTextPrelim::new(text));
         })
+    }
+
+    /// Appends a root block group holding one paragraph of `text`, its block id `id` (none for
+    /// `None`): the first content one seed writes into an empty body.
+    pub fn root(&self, id: Option<&str>, text: &str) -> Vec<u8> {
+        self.edit(|txn| {
+            let group = self
+                .body
+                .push_back(txn, XmlElementPrelim::empty("blockGroup"));
+            let block = group.push_back(txn, XmlElementPrelim::empty("blockContainer"));
+            if let Some(id) = id {
+                block.insert_attribute(txn, "id", id);
+            }
+            let paragraph = block.push_back(txn, XmlElementPrelim::empty("paragraph"));
+            paragraph.push_back(txn, XmlTextPrelim::new(text));
+        })
+    }
+
+    /// Appends a root block group with `depth` block groups nested in it, the innermost holding
+    /// `text`.
+    pub fn deep_root(&self, depth: usize, text: &str) -> Vec<u8> {
+        self.edit(|txn| {
+            let mut group = self
+                .body
+                .push_back(txn, XmlElementPrelim::empty("blockGroup"));
+            for _ in 0..depth {
+                group = group.push_back(txn, XmlElementPrelim::empty("blockGroup"));
+            }
+            group.push_back(txn, XmlTextPrelim::new(text));
+        })
+    }
+
+    /// How many live top-level children the body holds.
+    pub fn roots(&self) -> u32 {
+        self.body.len(&self.doc.transact())
     }
 
     /// Sets `key` in a root no build names yet.

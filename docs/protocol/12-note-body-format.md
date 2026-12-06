@@ -1206,6 +1206,20 @@ and the editor deletes the rest. Desktop's write-back:
   `crates/memry-desktop/src/vault/note_file.rs:340-356`). The document keeps
   every root, so every later write-back to that file refuses as above.
 
+**Desktop's editor deletes exact-copy roots when it loads a body** (the port
+of Electron's #5375 repair). When every live top-level child is a `blockGroup`
+and each after the first is the same tree as the first, element `id`
+attributes aside, the others are deleted in one update
+(`crates/memry-core/src/api/editor/exact_copies.rs:26-48`, `:51-64`). The load
+stores that update and queues it like any local update, before the block-id
+repair, under the same write lock (`crates/memry-core/src/api/editor.rs:496-501`,
+`:517-521`). The reader and the editor already show only the first root, so no
+user sees a change, and two devices that delete the same items converge. A body
+with an update it cannot apply yet, a fragment nested too deep, or a database
+opened read-only is left as it is. A root that differs from the first is never
+deleted here. Electron also requires both roots to have null origins; `yrs`
+does not expose an item's origins, so this port does not check them.
+
 A range in an operation (`setMark`, `insertInline`) counts UTF-8 bytes of the
 block's text, the offset kind of the core's documents
 (`crates/memry-core/src/crdt/registry.rs:90`). The offset kind is local to an
