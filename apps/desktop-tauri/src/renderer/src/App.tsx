@@ -96,7 +96,7 @@ import { useVaultLockRestoreNotice } from '@/hooks/use-vault-lock-restore-notice
 import { useCloseTabsOnEntityDelete } from '@/hooks/use-close-tabs-on-entity-delete'
 import { useFlushOnQuit } from '@/hooks/use-flush-on-quit'
 import { useStickyOpenTarget } from '@/hooks/use-sticky-open-target'
-import { tasksService, queueTaskReorder } from '@/services/tasks-service'
+import { tasksService } from '@/services/tasks-service'
 import { onInboxOpenItem } from '@/services/inbox-service'
 import { IncidentReportProvider } from '@/components/diagnostics/incident-report-provider'
 import { VaultSwitchingScreen } from '@/components/vault-switching-screen'
@@ -498,25 +498,13 @@ function VaultWorkspace({ vaultPath }: { vaultPath: string }): React.JSX.Element
 
   const taskOrder = useTaskOrder({ persist: true })
 
-  const handleReorder = useCallback(
-    (updates: Record<string, string[] | null>) => {
-      taskOrder.applyOrderUpdates(updates)
-      for (const [, taskIds] of Object.entries(updates)) {
-        if (!taskIds) continue
-        const positions = taskIds.map((_, i) => i)
-        queueTaskReorder(taskIds, positions)
-      }
-    },
-    [taskOrder]
-  )
-
   // Use the comprehensive drag handlers hook
   const { handleDragEnd: taskDragEnd, droppedPriorities } = useDragHandlers({
     tasks,
     projects,
     onUpdateTask: (...args) => void handleUpdateTask(...args),
     onDeleteTask: (...args) => void handleDeleteTask(...args),
-    onReorder: handleReorder,
+    onReorder: taskOrder.applyOrderUpdates,
     getOrder: taskOrder.getOrder
   })
 
