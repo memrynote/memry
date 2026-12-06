@@ -6,6 +6,12 @@
  *
  *   pnpm embed:golden --model-dir <dir>            # write the file
  *   pnpm embed:golden --model-dir <dir> --check    # regenerate in memory, compare, write nothing
+ *   pnpm embed:golden --model-dir <dir> --check --timing  # also print the warm p50 row
+ *
+ * `--timing` adds one stdout row after the file step and changes nothing in it: the warm p50 and
+ * p95 of `embed` for a 4000-unit window and a short query, with the inputs, run counts and
+ * percentile of `embed_text_perf_report` in `crates/memry-ml-worker/tests/embed.rs`. It is the
+ * Electron-side baseline for that report (#3540). It times the worker's text path without its IPC.
  *
  * `<dir>` (or `MEMRY_ML_MODEL_DIR`) is a `.../onnx-community/embeddinggemma-2-ONNX` folder that
  * holds the files of revision `MODEL_REVISION`, such as an Electron profile's
@@ -204,8 +210,68 @@ async function embed({ tokenizer, model }, text) {
   }
 }
 
-async function render(dir) {
-  const engine = await loadModel(dir)
+/** `window` of `crates/memry-ml-worker/tests/embed.rs`: a document of exactly `units` units. */
+function perfWindow(units) {
+  const words = [
+    'harbour',
+    'lantern',
+    'quarterly',
+    'notes',
+    'migration',
+    'orchard',
+    'sync',
+    'river',
+    'budget',
+    'journal',
+    'meeting',
+    'garden'
+  ]
+  let text = 'title: none | text: '
+  for (let i = 0; text.length < units; i++) {
+    text += words[(i * 7 + Math.floor(i / 12)) % words.length]
+    text += i % 9 === 8 ? '.' : ' '
+  }
+  return text.slice(0, units)
+}
+
+/** Milliseconds at the `p`th percentile (nearest rank), as in `embed.rs`. */
+function percentile(samples, p) {
+  const sorted = samples.toSorted((a, b) => a - b)
+  return sorted[Math.max(1, Math.ceil((sorted.length * p) / 100)) - 1]
+}
+
+async function timed(engine, texts) {
+  const times = []
+  for (const text of texts) {
+    const start = performance.now()
+    await embed(engine, text)
+    times.push(performance.now() - start)
+  }
+  return times
+}
+
+/** The `--timing` row: same inputs and counts as `embed_text_perf_report`. */
+async function timingRow(engine) {
+  const windowText = perfWindow(MAX_INPUT)
+  const windows = Array.from({ length: 20 }, () => windowText)
+  const queries = Array.from(
+    { length: 50 },
+    (_, i) => `task: search result | query: notes from meeting ${i}`
+  )
+  await timed(engine, [windowText, queries[0]])
+  const windowTimes = await timed(engine, windows)
+  const queryTimes = await timed(engine, queries)
+  const ms = (value) => value.toFixed(1)
+  return (
+    `transformers.js timing: window ${MAX_INPUT} units n=${windowTimes.length} ` +
+    `p50 ${ms(percentile(windowTimes, 50))} ms p95 ${ms(percentile(windowTimes, 95))} ms | ` +
+    `short query n=${queryTimes.length} p50 ${ms(percentile(queryTimes, 50))} ms ` +
+    `p95 ${ms(percentile(queryTimes, 95))} ms | ${MODEL_REPO}@${MODEL_REVISION} q4 ` +
+    `threads ${THREADS}\n`
+  )
+}
+
+async function render(engine, dir) {
   const texts = []
   for (const item of goldenTexts()) texts.push({ ...item, ...(await embed(engine, item.text)) })
 
@@ -273,4 +339,7 @@ async function render(dir) {
   return `${JSON.stringify(document, null, 2)}\n`
 }
 
-writeOrCheck(OUT, await render(modelDir(PINS)), TOLERANCE)
+const dir = modelDir(PINS)
+const engine = await loadModel(dir)
+writeOrCheck(OUT, await render(engine, dir), TOLERANCE)
+if (process.argv.includes('--timing')) process.stdout.write(await timingRow(engine))
