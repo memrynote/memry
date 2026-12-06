@@ -34,6 +34,7 @@ import {
   AttachmentActionSchema,
   AttachmentRenameSchema,
   InsertExistingAttachmentSchema,
+  AdoptPastedAttachmentSchema,
   DownloadAttachmentFromUrlSchema,
   CreatePropertyDefinitionSchema,
   ExportNoteSchema,
@@ -120,6 +121,7 @@ import { getCarriedTaskIds } from '../tasks/note-carried-tasks'
 import { getAllSupportedExtensions } from '@memry/shared/file-types'
 import { saveAttachment, deleteAttachment, listNoteAttachments } from '../vault/attachments'
 import { downloadAttachmentFromUrl } from '../vault/remote-attachment'
+import { adoptPastedAttachment } from '../vault/pasted-attachment'
 import { getStatus as getVaultStatus } from '../vault/index'
 import { inlineExportImages } from '../lib/export-image-inliner'
 import { readFolderConfig, writeFolderConfig, getFolderTemplate } from '../vault/folders'
@@ -969,6 +971,13 @@ export function registerNotesHandlers(): void {
       // the app's session, like every other outbound call in main.
       downloadAttachmentFromUrl(input, { fetch: (url) => net.fetch(url) })
     )
+  )
+
+  // notes:adopt-pasted-attachment - Make a pasted block's attachment ref resolve
+  // in the receiving note, copying the file when it comes from another vault.
+  ipcMain.handle(
+    NotesChannels.invoke.ADOPT_PASTED_ATTACHMENT,
+    createValidatedHandler(AdoptPastedAttachmentSchema, adoptPastedAttachment)
   )
 
   // =========================================================================

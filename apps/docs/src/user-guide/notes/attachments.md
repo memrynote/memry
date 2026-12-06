@@ -35,6 +35,10 @@ A file with no bytes is not attached. MemryNote says "This file is empty, so it 
 
 When a file you paste or drop can't be attached, for example because it is empty, too large or of a type MemryNote doesn't take, a notification says why and the note stays as it was. The block the file would have filled is taken out again rather than left behind as an empty image that reads "Loading...".
 
+### Copying blocks between notes and vaults
+
+Copy an image, file, PDF, audio or video block and paste it into another note, and it keeps showing its file. Within one vault the pasted block points at the same file, wherever the two notes sit, and nothing is duplicated. Pasted into a note in another vault, the file is copied into that note's attachments folder, so it loads there and syncs with that vault. If the file is gone from the vault it was copied from, or can't be copied, a notification says so and the block is left out of the paste.
+
 ## File Block
 
 Each attachment renders as a block with:

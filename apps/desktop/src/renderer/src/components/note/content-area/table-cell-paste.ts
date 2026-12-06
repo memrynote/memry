@@ -49,6 +49,8 @@ interface PasteContext {
   }) => boolean | undefined
   /** The open note's vault path, so a pasted `![[image]]` resolves relative to it. */
   resolveNotePath?: () => Promise<string | undefined>
+  /** The open note's id, so blocks pasted from another note bring their attachments. */
+  getNoteId?: () => string | undefined
 }
 
 /**
@@ -73,7 +75,8 @@ export function handleEditorPaste({
   editor,
   event,
   defaultPasteHandler,
-  resolveNotePath
+  resolveNotePath,
+  getNoteId
 }: PasteContext): boolean | undefined {
   const clipboard = event?.clipboardData
   if (clipboard) readTextWithUnixLineEndings(clipboard)
@@ -90,7 +93,13 @@ export function handleEditorPaste({
   }
 
   if (!isSelectionInTableCell(editor)) {
-    return pasteWithNoteMarkdown(editor, defaultPasteHandler, resolveNotePath)
+    return pasteWithNoteMarkdown(
+      editor,
+      defaultPasteHandler,
+      resolveNotePath,
+      clipboard,
+      getNoteId?.()
+    )
   }
 
   // Both flags gate a markdown reading of `text/plain`: the first sniffs the

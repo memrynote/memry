@@ -425,6 +425,40 @@ export type DownloadAttachmentFromUrlResult =
     }
   | { ok: false; reason: DownloadAttachmentFromUrlFailure }
 
+/**
+ * Where a copied block's attachment refs were written: the vault and the note
+ * they are relative to. Copying blocks puts it on the clipboard next to
+ * `blocknote/html`, and a paste into another note or vault hands it back with
+ * each ref (#7195).
+ */
+export const PastedAttachmentSourceSchema = z.object({
+  vaultPath: z.string().min(1),
+  notePath: z.string().min(1),
+  noteId: z.string().min(1)
+})
+
+export type PastedAttachmentSource = z.infer<typeof PastedAttachmentSourceSchema>
+
+/**
+ * Make a pasted block's attachment ref work in the note it was pasted into.
+ * In the source vault the ref is rewritten to point at the same file. From
+ * another vault the file is copied into the note's own attachments folder.
+ */
+export const AdoptPastedAttachmentSchema = z.object({
+  /** The note the blocks were pasted into. */
+  noteId: z.string().min(1),
+  /** The block's `url` prop as it was copied. */
+  ref: z.string().min(1).max(4096),
+  source: PastedAttachmentSourceSchema
+})
+
+export type AdoptPastedAttachmentInput = z.infer<typeof AdoptPastedAttachmentSchema>
+
+/** `source-missing`: the copied file is gone, or its vault is not a known vault. */
+export type AdoptPastedAttachmentResult =
+  | { ok: true; ref: string }
+  | { ok: false; reason: 'source-missing' | 'failed' }
+
 /** Block props for an embed that points at an already-stored attachment. */
 export interface InsertExistingAttachmentResult {
   /** Ref for the block's `url` prop, relative to the receiving note. */
