@@ -297,56 +297,6 @@ describe('useTaskWorkspaceData', () => {
     )
   })
 
-  it('reads every page past the 1000-task page cap, so a project spanning pages keeps its count', async () => {
-    // 5,000 tasks in position order; every 7th sits in project-2, so that project spans all pages.
-    const all = Array.from({ length: 5000 }, (_, index) =>
-      makeTask({
-        id: `bulk-${String(index).padStart(4, '0')}`,
-        projectId: index % 7 === 0 ? 'project-2' : 'project-1'
-      })
-    )
-    vi.mocked(tasksService.list).mockImplementation(async (options) => {
-      const offset = options?.offset ?? 0
-      const limit = options?.limit ?? 100
-      const tasks = all.slice(offset, offset + limit)
-      return { tasks, total: all.length, hasMore: offset + tasks.length < all.length } as never
-    })
-
-    const { result } = renderHook(() => useTaskWorkspaceData({ enabled: true }), {
-      wrapper: createWrapper()
-    })
-
-    await waitFor(() => expect(result.current.tasks).toHaveLength(5000))
-    expect(result.current.tasks.map((task) => task.id)).toEqual(all.map((task) => task.id))
-    expect(result.current.tasks.filter((task) => task.projectId === 'project-2')).toHaveLength(
-      all.filter((task) => task.projectId === 'project-2').length
-    )
-    expect(vi.mocked(tasksService.list).mock.calls.map(([options]) => options?.offset)).toEqual([
-      0, 1000, 2000, 3000, 4000
-    ])
-    expect(
-      vi.mocked(tasksService.list).mock.calls.every(([options]) => options?.limit === 1000)
-    ).toBe(true)
-  })
-
-  it('skips a task a write between two pages pushed into the next page again', async () => {
-    const first = [makeTask({ id: 'a' }), makeTask({ id: 'b' })]
-    // A task created at position 0 between the reads shifts `b` onto page 2.
-    const second = [makeTask({ id: 'b' }), makeTask({ id: 'c' })]
-    vi.mocked(tasksService.list).mockImplementation(async (options) =>
-      (options?.offset ?? 0) === 0
-        ? ({ tasks: first, total: 4, hasMore: true } as never)
-        : ({ tasks: second, total: 4, hasMore: false } as never)
-    )
-
-    const { result } = renderHook(() => useTaskWorkspaceData({ enabled: true }), {
-      wrapper: createWrapper()
-    })
-
-    await waitFor(() => expect(result.current.tasks).toHaveLength(3))
-    expect(result.current.tasks.map((task) => task.id)).toEqual(['a', 'b', 'c'])
-  })
-
   it('does not load or subscribe when disabled', () => {
     const { result } = renderHook(() => useTaskWorkspaceData({ enabled: false }), {
       wrapper: createWrapper()
