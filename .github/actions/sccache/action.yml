@@ -4,9 +4,9 @@ description: >-
   the GitHub Actions cache. That cache is capped at 10 GB per repo (least recently used goes first)
   and Swatinem/rust-cache entries already hold most of it, so only jobs that save no cargo cache use
   this: desktop-tauri-ci.yml's Linux x64 legs. Runs on refs/heads/feat/tauri-v2 (the default branch,
-  whose entries every pull request and merge group can read) and workflow_dispatch runs write;
-  pull requests and merge groups only read, since their entries are scoped to their own ref and
-  would only evict the default branch's. Off, and the job compiles as before, when sccache does not
+  whose entries every pull request and merge group can read) write, a dispatch there included;
+  every other run only reads, since its entries are scoped to its own ref and would only evict the
+  default branch's. Off, and the job compiles as before, when sccache does not
   install or its server does not start. No release workflow uses it, so a cache entry never reaches a
   shipped binary. Run it after Swatinem/rust-cache, which hashes RUSTC_WRAPPER into its key: set
   afterwards, the key is the same with sccache on or off.
@@ -31,7 +31,7 @@ runs:
       uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
       env:
         SCCACHE_GHA_VERSION: memry-sccache-1
-        SCCACHE_GHA_RW_MODE: ${{ (github.ref == 'refs/heads/feat/tauri-v2' || github.event_name == 'workflow_dispatch') && 'READ_WRITE' || 'READ_ONLY' }}
+        SCCACHE_GHA_RW_MODE: ${{ github.ref == 'refs/heads/feat/tauri-v2' && 'READ_WRITE' || 'READ_ONLY' }}
         SCCACHE_IDLE_TIMEOUT: '0'
       with:
         script: |
