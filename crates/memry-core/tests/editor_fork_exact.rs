@@ -41,7 +41,7 @@ fn merged(f: &Fixture, note: &str, a: &[u8], b: &[u8]) -> Replica {
 }
 
 /// `update` stored as server row `seq` of `note`, as a body pull stores it.
-fn server_row(f: &Fixture, note: &str, seq: i64, update: &[u8]) {
+pub(crate) fn server_row(f: &Fixture, note: &str, seq: i64, update: &[u8]) {
     f.vault
         .db_handle()
         .call_blocking(|conn| {
@@ -56,7 +56,11 @@ fn server_row(f: &Fixture, note: &str, seq: i64, update: &[u8]) {
 
 /// Owes `note` its server body ([`body_debt::owe`]), or settles that debt as a pull that reached
 /// the end of the server's log does ([`body_debt::settle`]).
-fn debt(f: &Fixture, note: &str, change: fn(&Connection, &str) -> Result<(), StorageError>) {
+pub(crate) fn debt(
+    f: &Fixture,
+    note: &str,
+    change: fn(&Connection, &str) -> Result<(), StorageError>,
+) {
     f.vault
         .db_handle()
         .call_blocking(|conn| change(conn, note))
@@ -64,12 +68,17 @@ fn debt(f: &Fixture, note: &str, change: fn(&Connection, &str) -> Result<(), Sto
 }
 
 /// A root appended to `body`: one seed's block group, still empty.
-fn group(txn: &mut TransactionMut<'_>, body: &XmlFragmentRef) -> XmlElementRef {
+pub(crate) fn group(txn: &mut TransactionMut<'_>, body: &XmlFragmentRef) -> XmlElementRef {
     body.push_back(txn, XmlElementPrelim::empty("blockGroup"))
 }
 
 /// A block of one paragraph of `text` appended to `group`; the paragraph's text.
-fn block(txn: &mut TransactionMut<'_>, group: &XmlElementRef, id: &str, text: &str) -> XmlTextRef {
+pub(crate) fn block(
+    txn: &mut TransactionMut<'_>,
+    group: &XmlElementRef,
+    id: &str,
+    text: &str,
+) -> XmlTextRef {
     let block = group.push_back(txn, XmlElementPrelim::empty("blockContainer"));
     block.insert_attribute(txn, "id", id);
     let paragraph = block.push_back(txn, XmlElementPrelim::empty("paragraph"));
@@ -91,9 +100,9 @@ fn assert_left_alone(f: &Fixture, note: &str, roots: u32) -> Replica {
     opened
 }
 
-type Heard = Arc<Mutex<Vec<(Vec<u8>, Origin)>>>;
+pub(crate) type Heard = Arc<Mutex<Vec<(Vec<u8>, Origin)>>>;
 
-fn listen(f: &Fixture, note: &str) -> Heard {
+pub(crate) fn listen(f: &Fixture, note: &str) -> Heard {
     let heard: Heard = Arc::default();
     let sink = Arc::clone(&heard);
     f.editor.subscribe(note, move |notice| {

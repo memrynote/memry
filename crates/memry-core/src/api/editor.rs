@@ -31,7 +31,7 @@
 //! When the rows or the commit then fail, the resident document is dropped and
 //! the next access replays it from the log. The bytes are stored exactly as
 //! received (chapter 12 §12.5.0), and a local-only note gets its log row and no
-//! outbox row ([`outbox::enqueue`] decides that).
+//! outbox row ([`crate::sync::outbox::enqueue`] decides that).
 //!
 //! **A read-only note takes no window edit.** [`Opened::read_only`] says why: its
 //! file is large-file class as its last read measured it (the app shows it in
@@ -82,7 +82,7 @@ use crate::crdt::editor_resident::{EDITOR_LIFECYCLE, Resident};
 use crate::crdt::errors::CrdtError;
 use crate::crdt::markdown_seed::body_is_empty;
 use crate::crdt::registry::{Document, UpdateSink};
-use crate::crdt::{BODY_FRAGMENT, epoch, update_log};
+use crate::crdt::{BODY_FRAGMENT, epoch};
 use crate::crypto::keys;
 use crate::domain::body_write::append_in;
 use crate::domain::notes::journal_day::body_owner;
@@ -91,7 +91,7 @@ use crate::markdown::schema::callout_types::CalloutTypes;
 use crate::seams::secure_store::{SecureStore, SecureStoreKey};
 use crate::storage::Db;
 use crate::storage::nested_tx;
-use crate::sync::{body_debt, outbox};
+use crate::sync::body_debt;
 
 use crate::crdt::body_writes::BodyWrite;
 pub use crate::crdt::body_writes::Origin;
@@ -100,12 +100,15 @@ pub use compaction::COMPACTION_GROWTH_BYTES;
 pub use listeners::{Listener, ListenerId, Notice};
 pub use read_only::ReadOnly;
 
+use edit::{Edit, Landed};
 use listeners::Listeners;
 use read_only::{body_not_pulled, read_only};
 
 mod catch_up;
 mod compaction;
+mod edit;
 mod exact_copies;
+mod fork;
 mod holders;
 mod listeners;
 mod read_only;
@@ -178,6 +181,10 @@ pub enum EditorError {
     /// opens the document again before it edits. Nothing was written.
     #[error("{note_id} was deleted since this window opened it")]
     Purged { note_id: String },
+    /// The edit deleted the first root of a fork, and was dropped behind the merge stored ahead
+    /// of it (`fork.rs`): the window opens the document again before it edits.
+    #[error("{note_id} merged its forked roots and dropped this window's edit")]
+    Dropped { note_id: String },
     #[error(transparent)]
     Crdt(#[from] CrdtError),
 }
@@ -289,7 +296,9 @@ impl Editor {
     /// nothing was stored or sent. A note that opens read-only refuses it
     /// ([`EditorError::LargeFile`], [`EditorError::DatabaseReadOnly`], [`EditorError::Locked`],
     /// [`EditorError::Excluded`], [`EditorError::BodyNotPulled`]) before anything is written or
-    /// applied. See the module doc for the order.
+    /// applied. The edit of a forked body lands behind its merge (`fork.rs`), which the
+    /// listeners hear first as [`Origin::System`]; an edit the merge drops fences `holder`
+    /// ([`EditorError::Dropped`]). See the module doc for the order.
     pub fn apply_update(
         &self,
         note_id: &str,
@@ -336,33 +345,21 @@ impl Editor {
                 caught = self
                     .catch_up_committed(conn, &document, note_id)
                     .inspect_err(|_| resident.invalidate(note_id))?;
-                // After the catch-up: a pulled body that committed meanwhile lifts the wait.
-                if body_not_pulled(conn, note_id, &document)? {
+                // After the catch-up: a pulled body that committed meanwhile lifts the wait. A
+                // forked body waits for all of its log, which its merge copies (`fork.rs`).
+                if body_not_pulled(conn, note_id, &document)?
+                    || fork::incomplete(conn, note_id, &document)?
+                {
                     return Err(EditorError::BodyNotPulled {
                         note_id: note_id.to_owned(),
                     });
                 }
-                // Durable origin: the rows below hold these bytes, so the
-                // document's own sink must not report them a second time.
-                let changed = document
-                    .apply_durable_update_changed(update)
+                let landed = edit::land(conn, &document, owner.item_type, note_id, update, now)
                     .inspect_err(|_| resident.invalidate(note_id))?;
-                if !changed {
-                    return Ok(None);
+                if landed.edit == Edit::Dropped {
+                    resident.fence(note_id, holder);
                 }
-                let stored = (|| {
-                    let tx = nested_tx::begin(conn).map_err(storage)?;
-                    let seq = update_log::append_local_update_in(&tx, note_id, update, now)?;
-                    let change =
-                        outbox::Change::crdt_update(owner.item_type, note_id, update.to_vec());
-                    let outbox_id = outbox::enqueue(&tx, &change, now)?;
-                    tx.commit().map_err(storage)?;
-                    Ok(Applied { seq, outbox_id })
-                })();
-                if stored.is_err() {
-                    resident.invalidate(note_id);
-                }
-                stored.map(Some)
+                Ok(landed)
             });
             // Before the documents are let go: the writer of the rows caught up returns only
             // once its own catch-up got them, and a shell takes that return to mean the windows
@@ -371,14 +368,32 @@ impl Editor {
             for (row, origin) in &caught {
                 self.fan_out(note_id, Notice::Update(row, origin));
             }
+            if let Ok(Landed {
+                merge: Some((merge, _)),
+                edit,
+            }) = &applied
+            {
+                // The window whose edit was dropped is fenced and opens the document again.
+                let origin = match edit {
+                    Edit::Dropped => Origin::Local(holder.to_owned()),
+                    _ => Origin::System,
+                };
+                self.fan_out(note_id, Notice::Update(merge, &origin));
+            }
             applied
         };
-        let applied = applied?;
-        if applied.is_some() {
-            let origin = Origin::Local(holder.to_owned());
-            self.fan_out(note_id, Notice::Update(update, &origin));
+        let Landed { merge, edit } = applied?;
+        match edit {
+            Edit::Stored(applied) => {
+                let origin = Origin::Local(holder.to_owned());
+                self.fan_out(note_id, Notice::Update(update, &origin));
+                Ok(Some(applied))
+            }
+            Edit::Unchanged => Ok(merge.map(|(_, applied)| applied)),
+            Edit::Dropped => Err(EditorError::Dropped {
+                note_id: note_id.to_owned(),
+            }),
         }
-        Ok(applied)
     }
 
     /// `note_id`'s body was purged (a delete applied, chapter 07 §7.15): the
