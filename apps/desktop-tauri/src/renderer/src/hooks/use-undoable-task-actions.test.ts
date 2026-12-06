@@ -21,10 +21,15 @@ vi.mock('@/lib/logger', () => ({
   })
 }))
 
-const tasksServiceMocks = vi.hoisted(() => ({ complete: vi.fn(), undoCompletion: vi.fn() }))
+const tasksServiceMocks = vi.hoisted(() => ({
+  complete: vi.fn(),
+  undoCompletion: vi.fn(),
+  restore: vi.fn()
+}))
 vi.mock('@/services/tasks-service', () => ({
   completeTask: tasksServiceMocks.complete,
-  undoCompletion: tasksServiceMocks.undoCompletion
+  undoCompletion: tasksServiceMocks.undoCompletion,
+  restoreTasks: tasksServiceMocks.restore
 }))
 
 import { toast } from 'sonner'
@@ -109,6 +114,7 @@ function setup(taskOverrides: Partial<Task>[] = [{}]) {
 describe('useUndoableTaskActions', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    tasksServiceMocks.restore.mockResolvedValue({ success: true, count: 1 })
   })
 
   // ---------- createTask ----------
@@ -184,7 +190,8 @@ describe('useUndoableTaskActions', () => {
       expect(deps.deleteTask).toHaveBeenCalledWith('task-1')
     })
 
-    it('should register undo that re-creates the task', async () => {
+    // #3538: the same task comes back under its own id through core `tasks::restore`.
+    it('should register undo that restores the task under the same id', async () => {
       const { result, deps } = setup([{ id: 'task-1', title: 'Delete me' }])
 
       act(() => {
@@ -201,11 +208,83 @@ describe('useUndoableTaskActions', () => {
       undoFn()
 
       // Once the delete it undoes is answered.
+      await vi.waitFor(() => expect(tasksServiceMocks.restore).toHaveBeenCalledWith(['task-1']))
+      expect(deps.addTask).not.toHaveBeenCalled()
+    })
+
+    it('restores the subtasks deleted with the task under their own ids, parent first', async () => {
+      const { result, deps } = setup([
+        { id: 'parent', title: 'Parent', subtaskIds: ['child'] },
+        { id: 'child', title: 'Child', parentId: 'parent', subtaskIds: ['grandchild'] },
+        { id: 'grandchild', title: 'Grandchild', parentId: 'child' }
+      ])
+
+      act(() => {
+        result.current.deleteTask('parent')
+      })
+      deps.registerUndo.mock.calls[0][1]()
+
       await vi.waitFor(() =>
-        expect(deps.addTask).toHaveBeenCalledWith(
-          expect.objectContaining({ id: 'task-1', title: 'Delete me' })
-        )
+        expect(tasksServiceMocks.restore).toHaveBeenCalledExactlyOnceWith([
+          'parent',
+          'child',
+          'grandchild'
+        ])
       )
+      expect(deps.addTask).not.toHaveBeenCalled()
+      expect(deps.updateTask).not.toHaveBeenCalled()
+    })
+
+    it('waits for every subtask delete before it restores', async () => {
+      const { result, deps } = setup([
+        { id: 'parent', title: 'Parent', subtaskIds: ['child'] },
+        { id: 'child', title: 'Child', parentId: 'parent' }
+      ])
+      let answerChild: (ok: boolean) => void = () => {}
+      deps.deleteTask.mockImplementation((id: string) =>
+        id === 'child'
+          ? new Promise<boolean>((done) => (answerChild = done))
+          : Promise.resolve(true)
+      )
+
+      act(() => {
+        result.current.deleteTask('parent')
+      })
+      deps.registerUndo.mock.calls[0][1]()
+      await new Promise((done) => setTimeout(done, 0))
+      expect(tasksServiceMocks.restore).not.toHaveBeenCalled()
+
+      answerChild(true)
+      await vi.waitFor(() => expect(tasksServiceMocks.restore).toHaveBeenCalledTimes(1))
+    })
+
+    // The toast and Mod+Z hold the same undo: after one ran, the other must not revive a later
+    // delete of the same id.
+    it('restores once when both the toast Undo and Mod+Z run', async () => {
+      const { result, deps } = setup([{ id: 'task-1', title: 'Gone' }])
+
+      act(() => {
+        result.current.deleteTask('task-1')
+      })
+      const toastOptions = (toast.success as ReturnType<typeof vi.fn>).mock.calls[0][1]
+      toastOptions.action.onClick()
+      deps.registerUndo.mock.calls[0][1]()
+
+      await vi.waitFor(() => expect(tasksServiceMocks.restore).toHaveBeenCalled())
+      await new Promise((done) => setTimeout(done, 0))
+      expect(tasksServiceMocks.restore).toHaveBeenCalledTimes(1)
+    })
+
+    it('reports a restore that failed', async () => {
+      tasksServiceMocks.restore.mockResolvedValueOnce({ success: false, count: 0, error: 'x' })
+      const { result, deps } = setup([{ id: 'task-1', title: 'Gone' }])
+
+      act(() => {
+        result.current.deleteTask('task-1')
+      })
+      deps.registerUndo.mock.calls[0][1]()
+
+      await vi.waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1))
     })
 
     it('should show toast with undo button', () => {
@@ -275,24 +354,25 @@ describe('useUndoableTaskActions', () => {
       expect(deps.updateTask).not.toHaveBeenCalled()
     })
 
-    it('undo recreates the parent once the delete is answered and re-points the subtasks', async () => {
+    it('undo restores the parent once the delete is answered and re-points the subtasks', async () => {
       const { result, deps } = setupBranch()
       let answer: (ok: boolean) => void = () => {}
       deps.deleteTask.mockImplementation(() => new Promise<boolean>((done) => (answer = done)))
-      deps.addTask.mockResolvedValue('parent-2')
 
       act(() => {
         result.current.deleteTask('parent', 'keep')
       })
       deps.registerUndo.mock.calls[0][1]()
       await settle()
-      expect(deps.addTask).not.toHaveBeenCalled()
+      expect(tasksServiceMocks.restore).not.toHaveBeenCalled()
 
       answer(true)
       await vi.waitFor(() =>
-        expect(deps.updateTask).toHaveBeenCalledWith('child-b', { parentId: 'parent-2' })
+        expect(deps.updateTask).toHaveBeenCalledWith('child-b', { parentId: 'parent' })
       )
-      expect(deps.updateTask).toHaveBeenCalledWith('child-a', { parentId: 'parent-2' })
+      expect(tasksServiceMocks.restore).toHaveBeenCalledExactlyOnceWith(['parent'])
+      expect(deps.updateTask).toHaveBeenCalledWith('child-a', { parentId: 'parent' })
+      expect(deps.addTask).not.toHaveBeenCalled()
     })
   })
 
@@ -317,7 +397,7 @@ describe('useUndoableTaskActions', () => {
         expect(toast.dismiss).toHaveBeenCalled()
         deps.registerUndo.mock.calls[0][1]()
         await new Promise((done) => setTimeout(done, 0))
-        expect(deps.addTask).not.toHaveBeenCalled()
+        expect(tasksServiceMocks.restore).not.toHaveBeenCalled()
       }
     )
   })

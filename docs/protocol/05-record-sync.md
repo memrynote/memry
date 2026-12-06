@@ -476,7 +476,8 @@ Notes and journals share one tombstone family. The Electron desktop keeps `T` in
 a `RECREATABLE_AFTER_PURGE_ITEM_TYPES` type through `nextLocalClock`
 (`packages/sync-client/src/tombstone-clocks.ts`); the Rust core keeps it in
 `sync_tombstone_clocks` (core migration `0005`) and seeds journal and folder
-re-creates in `crates/memry-core/src/domain/recreate.rs`. The core also skips a
+re-creates, and a task restored under its own id (`tasks::restore`, the undo of
+a task delete), in `crates/memry-core/src/domain/recreate.rs`. The core also skips a
 clocked tombstone its live row strictly dominates (the client rule above); a
 tombstone without a clock still applies unconditionally. A client with no `T`
 for the id (a delete made before this rule, or one it never saw) mints exactly

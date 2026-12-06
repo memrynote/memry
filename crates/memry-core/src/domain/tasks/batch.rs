@@ -269,10 +269,10 @@ impl<'c> Batch<'c> {
 /// `fields` comes back entry by entry, only the entries the write changed,
 /// with fresh stamps ([`restamped`]).
 ///
-/// **A deleted task returns under a new id.** A tombstone is final on the wire
-/// (a peer that saw the delete never resurrects the id), so this recreates
-/// the task from its last payload, as desktop's undo does (`addTask(snapshot)`
-/// in `use-undoable-task-actions.ts`). Subtasks deleted with their parent come
+/// **A deleted task returns under a new id.** A same-id revive is legal
+/// (chapter 05 §5.8, #2409) and is [`restore`]; this undo still re-creates
+/// the task from its last payload under a new id, as Electron's undo does
+/// (`addTask(snapshot)`). Subtasks deleted with their parent come
 /// back under the parent's new id, and a prior `parentId` that named a
 /// deleted task is rewritten to its new id.
 pub fn undo(

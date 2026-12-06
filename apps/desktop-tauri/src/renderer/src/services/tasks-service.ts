@@ -211,7 +211,7 @@ export async function bulkDeleteTasks(
   }
 }
 
-/** Tauri-only: the undo of a bulk delete, the same tasks back under the same ids. */
+/** Tauri-only: the undo of a task delete (single or bulk), the same tasks back under the same ids. */
 export function restoreTasks(
   ids: string[]
 ): Promise<{ success: boolean; count: number; error?: string }> {
