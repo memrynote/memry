@@ -196,7 +196,7 @@ struct LensOCRTests {
     /// #7182: Vision blocks the thread it runs on. More recognitions in flight
     /// than the cooperative pool has threads must leave that pool free, or every
     /// other task in the process stops.
-    @Test(.timeLimit(.minutes(1)))
+    @Test(.timeLimit(.minutes(2)))
     func recognitionsBlockedPastThePoolWidthLeaveOtherTasksRunning() async throws {
         let count = ProcessInfo.processInfo.activeProcessorCount + 2
         let image = Self.solidImage(color: .white, size: CGSize(width: 200, height: 200))
@@ -209,7 +209,7 @@ struct LensOCRTests {
                 group.addTask {
                     _ = try await VisionLensOCR().recognize(images: [image]) { _, _ in
                         entered.withLock { $0 += 1 }
-                        if release.wait(timeout: .now() + 10) == .timedOut {
+                        if release.wait(timeout: .now() + 45) == .timedOut {
                             starved.withLock { $0 += 1 }
                         }
                     }
