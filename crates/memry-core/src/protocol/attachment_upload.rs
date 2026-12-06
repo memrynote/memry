@@ -55,7 +55,7 @@ pub const DEREFERENCE_CAP: usize = 4096;
 /// The AEAD nonce every chunk is framed with.
 const CHUNK_NONCE_LEN: usize = 24;
 /// The AEAD tag every chunk carries.
-const CHUNK_TAG_LEN: usize = 16;
+pub(crate) const CHUNK_TAG_LEN: usize = 16;
 
 /// One chunk, framed and addressed, ready to put.
 #[derive(Debug, Clone, PartialEq, Eq)]
