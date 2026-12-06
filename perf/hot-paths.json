@@ -216,9 +216,9 @@
       "parity": "inv03#9",
       "ownerStep": 21,
       "ownerIssue": 3538,
-      "corpus": "5,000 tasks",
-      "harness": null,
-      "harnessGap": "task_store_scale counts SQLite steps of a 100-task page over 100 and 600 tasks, not wall time; no producer times a page of 1,000 over 5,000 tasks (#3558 stage 41b)",
+      "corpus": "5,000 tasks, one of them with 200 descendants (crates/memry-desktop/tests/perf_tasks.rs)",
+      "harness": "cargo test -p memry-desktop --release --test perf_tasks -- --ignored --nocapture",
+      "harnessGap": null,
       "budgets": [
         {
           "kind": "absolute",
@@ -235,7 +235,64 @@
         }
       ],
       "electronBaseline": null,
-      "tauriResult": null
+      "tauriResult": {
+        "machine": "Mac17,9 (Apple M5 Pro, 15 cores), host load 20-27 from other lanes",
+        "source": "crates/memry-desktop/tests/perf_tasks.rs, median of 3 release runs of 50 calls each (#3538 Performance)",
+        "values": [
+          { "metric": "tasks_list page of 1,000 over 5,000 tasks", "statistic": "p95", "ms": 41.4 }
+        ]
+      }
+    },
+    {
+      "id": "tasks-commands-5000",
+      "hotPath": "task commands over 5,000 tasks",
+      "parity": "inv03#9",
+      "ownerStep": 21,
+      "ownerIssue": 3538,
+      "corpus": "5,000 tasks, one of them with 200 descendants (crates/memry-desktop/tests/perf_tasks.rs)",
+      "harness": "cargo test -p memry-desktop --release --test perf_tasks -- --ignored --nocapture",
+      "harnessGap": "the round trip covers argument parsing, the blocking pool and answer serialization; the Tauri dispatch between them is ipc_round_trip.rs's, and the renderer-side round trip is e2e_perf_echo's (#3558)",
+      "budgets": [
+        {
+          "kind": "absolute",
+          "metric": "complete a task with 200 descendants",
+          "statistic": "p95",
+          "limitMs": 100,
+          "source": "#3538 Performance: complete with 200 descendants at most 100 ms"
+        },
+        {
+          "kind": "absolute",
+          "metric": "reorder of 200 tasks",
+          "statistic": "p95",
+          "limitMs": 150,
+          "source": "#3538 Performance: reorder of 200 tasks at most 150 ms"
+        },
+        {
+          "kind": "absolute",
+          "metric": "idle reminder tick, nothing pending",
+          "statistic": "p95",
+          "limitMs": 1,
+          "source": "#3538 Performance: idle reminder tick with no pending reminder at most 1 ms"
+        },
+        {
+          "kind": "absolute",
+          "metric": "command round trip, tasks_get of one task",
+          "statistic": "p50",
+          "limitMs": 1,
+          "source": "#3538 Performance: command round trip p50 under 1 ms"
+        }
+      ],
+      "electronBaseline": null,
+      "tauriResult": {
+        "machine": "Mac17,9 (Apple M5 Pro, 15 cores), host load 20-27 from other lanes",
+        "source": "crates/memry-desktop/tests/perf_tasks.rs, median of 3 release runs: 50 calls each, 1,000 ticks, 3,000 round trips after 500 warm-up (#3538 Performance)",
+        "values": [
+          { "metric": "complete a task with 200 descendants", "statistic": "p95", "ms": 20.6 },
+          { "metric": "reorder of 200 tasks", "statistic": "p95", "ms": 119.3 },
+          { "metric": "idle reminder tick, nothing pending", "statistic": "p95", "ms": 0.011 },
+          { "metric": "command round trip, tasks_get of one task", "statistic": "p50", "ms": 0.076 }
+        ]
+      }
     },
     {
       "id": "tasks-list-5000-renderer",

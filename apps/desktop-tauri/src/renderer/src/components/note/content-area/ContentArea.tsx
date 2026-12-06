@@ -526,27 +526,34 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
     noteIdRef.current = noteId
   }, [noteId])
 
-  // BlockNote resolves an image block's URL once, while building the block's
-  // DOM, and keeps whatever came back — so unlike Memry's own file block there
-  // is no React state a fresh request can be re-rendered out of. When an
-  // attachment for this note lands, re-point the editor's vault-served images
-  // at the revisioned URL so they ask for the file again; a note that was open
-  // while its images synced in otherwise showed nothing until the app was
-  // restarted. This only ever touches the DOM: block props, and therefore the
-  // note's markdown on disk, are left exactly as they were.
+  // BlockNote resolves an image, video or audio block's URL once, while building
+  // the block's DOM, and keeps whatever came back — so unlike Memry's own file
+  // block there is no React state a fresh request can be re-rendered out of.
+  // When an attachment for this note lands, re-point the editor's vault-served
+  // media at the revisioned URL so they ask for the file again; a note that was
+  // open while its media synced in otherwise showed nothing until the app was
+  // restarted, and a video kept its MediaError (a changed `src` reruns the media
+  // load algorithm, which clears it). This only ever touches the DOM: block
+  // props, and therefore the note's markdown on disk, are left exactly as they
+  // were.
   useEffect(() => {
     return subscribeToAttachmentRevisions(() => {
       const revision = getAttachmentRevision(noteId)
       if (revision <= 0) return
       const root = containerRef.current
       if (!root) return
-      for (const img of root.querySelectorAll<HTMLImageElement>(
-        'img[src^="memry-file:"], img[src^="https://memry-file.localhost/"]'
+      for (const media of root.querySelectorAll<HTMLImageElement | HTMLMediaElement>(
+        ['img', 'video', 'audio']
+          .flatMap((tag) => [
+            `${tag}[src^="memry-file:"]`,
+            `${tag}[src^="https://memry-file.localhost/"]`
+          ])
+          .join(', ')
       )) {
         try {
-          const next = new URL(img.src)
+          const next = new URL(media.src)
           next.searchParams.set('v', String(revision))
-          img.src = next.toString()
+          media.src = next.toString()
         } catch {
           // An unparseable src is not ours to rewrite.
         }
