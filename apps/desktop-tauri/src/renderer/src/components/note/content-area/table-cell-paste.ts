@@ -74,7 +74,7 @@ function readTextWithUnixLineEndings(clipboard: DataTransfer): void {
  * file, and as `text/html` holding an `<img>` that points back at the web.
  * BlockNote reads `text/html` ahead of files, so the note got a link to the
  * page's URL instead of the picture, and a `blob:`, expired or cookie-bound URL
- * showed nothing at all (#7199). When the HTML holds images and no text, the
+ * showed nothing at all (#7199). When the HTML holds one image and no text, the
  * paste reads the file. HTML with text (a page section, an Excel range, which
  * also carries a picture of itself) still pastes as HTML.
  */
@@ -83,7 +83,8 @@ function readImageFileOverImageOnlyHtml(clipboard: DataTransfer): void {
   const html = clipboard.getData('text/html')
   if (!html) return
   const body = new DOMParser().parseFromString(html, 'text/html').body
-  if (body.textContent?.trim() || !body.querySelector('img')) return
+  // A Copy Image carries one picture; HTML with several images pastes them all as HTML.
+  if (body.textContent?.trim() || body.querySelectorAll('img').length !== 1) return
   // BlockNote picks the flavour from `types`, so only the file is left to pick.
   Object.defineProperty(clipboard, 'types', { value: ['Files'] })
 }
