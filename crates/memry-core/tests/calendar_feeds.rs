@@ -90,6 +90,7 @@ fn subscribe_refresh_fail_and_unsubscribe() {
                     enabled_property_names: vec![],
                     show_notes_by_created: false,
                     local_timezone: "UTC".into(),
+                    now_ms: 0,
                 },
             )
         })

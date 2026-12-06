@@ -569,13 +569,19 @@ export interface CalendarProjectionItem {
   displayColor?: string | null
   /**
    * For `task` items: the task's project and status, so a chip can offer the
-   * project's own statuses, and whether it is done. Undefined for other types.
+   * project's own statuses, and whether it is done. Undefined for other types
+   * and for an occurrence.
    */
   task?: {
     projectId: string
     statusId: string | null
     isCompleted: boolean
   }
+  /**
+   * For `task` items: a date a repeating task will be due on later, not the
+   * task row itself. It is read-only, and `sourceId` is the current task.
+   */
+  isOccurrence?: boolean
 }
 
 export type CalendarProviderAccountConnectionStatus =
