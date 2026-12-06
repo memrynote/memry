@@ -309,6 +309,40 @@ fn a_moved_files_record_is_told_before_its_row_moves() {
     );
 }
 
+/// A move the watcher paired with a note whose row went meanwhile: a folder the app deleted,
+/// its going seen before its rows went, and put back from the trash inside the rename window.
+/// The file is no note's now, so it is a new one.
+#[test]
+fn a_move_paired_with_a_note_whose_row_went_makes_the_file_a_note() {
+    let mut f = fixture();
+    f.write("f/a.md", "x\n");
+    f.added("f/a.md");
+    let id = only_note(&f, "f/a.md");
+    std::fs::remove_file(f.root.join("f/a.md")).unwrap();
+    let removed = VaultEvent::Removed {
+        note_id: id.clone(),
+        path: "f/a.md".into(),
+    };
+    assert_eq!(f.applier.apply(removed), Step::Done);
+    assert!(f.row("f/a.md").is_none());
+    f.write("f/a.md", "x\n");
+    f.facts();
+
+    let renamed = VaultEvent::Renamed {
+        note_id: id,
+        old_path: "f/a.md".into(),
+        new_path: "f/a.md".into(),
+        content_hash: None,
+    };
+    assert_eq!(f.applier.apply(renamed), Step::Done);
+    assert!(f.row("f/a.md").is_some(), "the file has no row");
+    let facts = f.facts();
+    assert!(
+        matches!(facts.as_slice(), [Applied::Added { path, .. }] if path == "f/a.md"),
+        "{facts:?}"
+    );
+}
+
 #[test]
 fn a_file_whose_note_could_not_be_named_is_retried_and_then_gets_one_note() {
     let f = fixture();

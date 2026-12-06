@@ -515,7 +515,9 @@ impl Applier {
         match lane.files().by_id(note_id) {
             Ok(Some(row)) if row.path == new_path => return Step::Done,
             Ok(Some(_)) => {}
-            Ok(None) => return Step::Done,
+            // The watcher paired the file with a note whose row went meanwhile (a folder the app
+            // deleted, put back from the trash inside the rename window): no note's file now.
+            Ok(None) => return self.made_anew(lane, new_path),
             Err(error) => {
                 tracing::error!(
                     scope = SCOPE,
