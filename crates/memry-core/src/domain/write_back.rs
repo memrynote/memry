@@ -11,18 +11,23 @@
 //!   attribute ([`Converter::reads_losslessly`]): a node the schema cannot build, an element
 //!   the read drops, a mark or attribute a newer build wrote;
 //! - the body forked ([`Fork`]): it holds two roots, or another root replaced the one the file
-//!   was written from and left no text, so the write would wipe the file;
+//!   was written from and left no text, so the write would wipe the file. A note's first file,
+//!   where no bytes stand yet, has nothing to wipe: it gets the first root's body, the one the
+//!   reader and the editor show ([`body_for_first_file`]), and the document keeps every root;
 //! - the serializer gave nothing, which includes an author's spelling it could not restore.
 //!
 //! The file-side rules (the row's hash, the bytes on disk) are the shell's. A journal day's
 //! body is read as a note's is (Step 13m); the shell writes its frontmatter by the day's rule,
 //! with the day's date ([`crate::domain::notes::journal_day::file_date`]).
 
+use std::sync::Arc;
+
 use rusqlite::Connection;
 
 use crate::api::errors::StorageError;
 use crate::crdt::BODY_FRAGMENT;
 use crate::crdt::errors::CrdtError;
+use crate::crdt::registry::Document;
 use crate::crdt::update_log::{Namespace, next_local_seq};
 use crate::domain::note_files::LogMark;
 use crate::domain::note_snapshots::Reason;
@@ -71,6 +76,14 @@ pub enum BodyRead {
     Failed(&'static str),
 }
 
+/// What a note's first file gets ([`body_for_first_file`]).
+#[derive(Debug, Clone, PartialEq)]
+pub struct FirstFileBody {
+    pub read: BodyRead,
+    /// The body holds more than one live root, and [`BodyRead::Body`] is the first one's.
+    pub forked: bool,
+}
+
 /// The body for the file at `note_path`, whose body is `file_body` (read with the bytes the
 /// caller compared): the serializer restores the author's spelling from it. `None` is a write
 /// with no file there (a kept note's restore and trash copy, a held day's first file): no
@@ -85,20 +98,95 @@ pub fn body_for_file(
     file_body: Option<&str>,
     embeds: &dyn EmbedResolver,
 ) -> Result<BodyRead, CrdtError> {
-    if body_owner(conn, note_id)?.is_none() {
-        return Ok(BodyRead::NoNote);
-    }
-    if owed_file_body::owes(conn, note_id)? {
-        return Ok(BodyRead::FileAhead);
-    }
-    if body_debt::is_owed(conn, note_id)? {
-        return Ok(BodyRead::BodyNotPulled);
-    }
-    let document = reads::document_of(conn, note_id)?;
+    let document = match readable_document(conn, note_id)? {
+        Ok(document) => document,
+        Err(read) => return Ok(read),
+    };
     let roots = stamp::live_roots(&document)?;
     if roots.len() > 1 {
         return Ok(BodyRead::Forked(Fork::Roots));
     }
+    let body = match serialized(
+        converter,
+        &document,
+        note_path,
+        file_body,
+        embeds,
+        Converter::reads_losslessly,
+    ) {
+        BodyRead::Body(body) => body,
+        refused => return Ok(refused),
+    };
+    if !has_text(&body.markdown)
+        && file_body.is_some_and(has_text)
+        && stamp::roots_moved_since_stamp(conn, note_id, &roots)?
+    {
+        return Ok(BodyRead::Forked(Fork::RootReplaced));
+    }
+    Ok(BodyRead::Body(body))
+}
+
+/// The body for the first file of a note no file stands for yet, at `note_path`: no bytes exist
+/// to restore the author's spelling from or to wipe. A body that holds more than one root (two
+/// writers each made the first content of an empty body, merged) gets the first root's, as the
+/// core reader and the editor show it; [`Fork::Roots`] keeps the file of every later write.
+/// Every other refusal is [`body_for_file`]'s.
+pub fn body_for_first_file(
+    conn: &Connection,
+    converter: &Converter,
+    note_id: &str,
+    note_path: &str,
+    embeds: &dyn EmbedResolver,
+) -> Result<FirstFileBody, CrdtError> {
+    let document = match readable_document(conn, note_id)? {
+        Ok(document) => document,
+        Err(read) => {
+            return Ok(FirstFileBody {
+                read,
+                forked: false,
+            });
+        }
+    };
+    let forked = stamp::live_roots(&document)?.len() > 1;
+    let read = serialized(
+        converter,
+        &document,
+        note_path,
+        None,
+        embeds,
+        Converter::reads_losslessly_in_roots,
+    );
+    Ok(FirstFileBody { read, forked })
+}
+
+/// The note's document, or why no file gets its body: no note, a file edit it owes, or a
+/// server body not pulled.
+fn readable_document(
+    conn: &Connection,
+    note_id: &str,
+) -> Result<Result<Arc<Document>, BodyRead>, CrdtError> {
+    if body_owner(conn, note_id)?.is_none() {
+        return Ok(Err(BodyRead::NoNote));
+    }
+    if owed_file_body::owes(conn, note_id)? {
+        return Ok(Err(BodyRead::FileAhead));
+    }
+    if body_debt::is_owed(conn, note_id)? {
+        return Ok(Err(BodyRead::BodyNotPulled));
+    }
+    Ok(Ok(reads::document_of(conn, note_id)?))
+}
+
+/// The body serialized for the file, or why it is not written: it did not serialize, or
+/// `lossless` says the read loses content.
+fn serialized(
+    converter: &Converter,
+    document: &Document,
+    note_path: &str,
+    file_body: Option<&str>,
+    embeds: &dyn EmbedResolver,
+    lossless: fn(&Converter, &Document, &str) -> bool,
+) -> BodyRead {
     let read_file_body = || Ok(file_body.map(str::to_owned));
     let options = SerializeOptions {
         note_path: Some(note_path),
@@ -109,23 +197,17 @@ pub fn body_for_file(
     // `None` too when the author's spelling could not be restored from the file
     // (`SourceRestoreOutcome::FileUnreadable`, `RestoreThrew`), or when a suggestion has no
     // place in the body: writing it would drop the suggestion and the text it replaced.
-    let Some(body) = converter.serialize_note_body(&document, BODY_FRAGMENT, &options) else {
-        return Ok(BodyRead::Failed(
+    let Some(body) = converter.serialize_note_body(document, BODY_FRAGMENT, &options) else {
+        return BodyRead::Failed(
             "the body did not serialize, or a suggestion it holds has no place in it",
-        ));
+        );
     };
     // One structural check: the read keeps every element, text run, mark and attribute. A
     // node the schema cannot build and an element the read drops both fail it.
-    if !converter.reads_losslessly(&document, BODY_FRAGMENT) {
-        return Ok(BodyRead::NotRepresentable(body.unrepresentable));
+    if !lossless(converter, document, BODY_FRAGMENT) {
+        return BodyRead::NotRepresentable(body.unrepresentable);
     }
-    if !has_text(&body.markdown)
-        && file_body.is_some_and(has_text)
-        && stamp::roots_moved_since_stamp(conn, note_id, &roots)?
-    {
-        return Ok(BodyRead::Forked(Fork::RootReplaced));
-    }
-    Ok(BodyRead::Body(body))
+    BodyRead::Body(body)
 }
 
 fn has_text(markdown: &str) -> bool {

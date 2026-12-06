@@ -150,6 +150,7 @@ mod debug;
 mod deleted;
 mod file_note;
 pub(crate) mod journal;
+mod output;
 mod owed;
 mod pass;
 mod place;
@@ -162,7 +163,7 @@ mod unfiled;
 #[cfg(feature = "e2e")]
 pub use debug::WriteBackDebug;
 pub use deleted::Leftover;
-pub(crate) use pass::output_over;
+pub(crate) use output::{Over, output_over};
 pub use pass::{Keep, Outcome, Pass};
 pub(crate) use reconcile::reconcile;
 pub use schedule::{

@@ -82,9 +82,21 @@ pub fn dropped_elements<T: ReadTxn>(txn: &T, fragment: &str) -> usize {
 /// body is the first root's ([`doc_to_blocks`]), and the editor deletes the rest
 /// (a body seeded from its file beside the server body it was owed).
 pub fn read_is_lossless<T: ReadTxn>(txn: &T, fragment: &str) -> bool {
+    read_keeps_all(txn, fragment, 1)
+}
+
+/// [`read_is_lossless`] with any number of roots: for a note's first file, where no bytes stand
+/// and the body is the first root's. An element, text run, mark or attribute the read loses, in
+/// any root, still fails it.
+pub fn read_is_lossless_in_roots<T: ReadTxn>(txn: &T, fragment: &str) -> bool {
+    read_keeps_all(txn, fragment, usize::MAX)
+}
+
+fn read_keeps_all<T: ReadTxn>(txn: &T, fragment: &str, max_roots: usize) -> bool {
     txn.get_xml_fragment(fragment).is_none_or(|f| {
-        read_fragment(Schema::memry(), txn, &f)
-            .is_ok_and(|read| read.removed == 0 && read.lost == 0 && read.doc.children().len() <= 1)
+        read_fragment(Schema::memry(), txn, &f).is_ok_and(|read| {
+            read.removed == 0 && read.lost == 0 && read.doc.children().len() <= max_roots
+        })
     })
 }
 
