@@ -2163,10 +2163,10 @@ describe('useDragHandlers synced task position (#3538)', () => {
     createTask({ id: 'C', statusId: 'p1-todo' })
   ]
 
-  const renderHandlers = (onUpdateTask = vi.fn(), onReorder = vi.fn()) =>
+  const renderHandlers = (onUpdateTask = vi.fn(), onReorder = vi.fn(), tasks = abc) =>
     renderHook(() =>
       useDragHandlers({
-        tasks: abc,
+        tasks,
         projects: [createProject()],
         onUpdateTask,
         onDeleteTask: vi.fn(),
@@ -2256,6 +2256,82 @@ describe('useDragHandlers synced task position (#3538)', () => {
     expect(onReorder).toHaveBeenNthCalledWith(1, { 'p1-todo': ['A', 'B'], 'p1-progress': ['C'] })
     expect(onReorder).toHaveBeenNthCalledWith(2, { 'p1-todo': ['B', 'C', 'A'] })
     expect(onReorder).toHaveBeenNthCalledWith(3, { 'p1-todo': ['B', 'C', 'A'] })
+    expect(queueTaskReorder).not.toHaveBeenCalled()
+  })
+
+  it('keeps an All-tab Kanban column order on this device and leaves positions alone', () => {
+    queueTaskReorder.mockClear()
+    const onReorder = vi.fn()
+    const { result } = renderHandlers(vi.fn(), onReorder)
+
+    act(() => {
+      // All-tab Kanban by status: C reordered inside In Progress.
+      result.current.handleDragEnd(
+        ...dropCAboveA('kanban', 'in_progress', 'in_progress', ['B', 'A', 'C'])
+      )
+      // All-tab Kanban by priority: C reordered inside High.
+      result.current.handleDragEnd(
+        ...dropCAboveA('kanban', 'priority-high', 'priority-high', ['B', 'A', 'C'])
+      )
+    })
+
+    expect(onReorder).toHaveBeenNthCalledWith(1, { in_progress: ['B', 'C', 'A'] })
+    expect(onReorder).toHaveBeenNthCalledWith(2, { 'priority-high': ['B', 'C', 'A'] })
+    expect(queueTaskReorder).not.toHaveBeenCalled()
+  })
+
+  it('moves a task across All-tab Kanban columns and its undo without writing positions', () => {
+    queueTaskReorder.mockClear()
+    const onUpdateTask = vi.fn()
+    const onReorder = vi.fn()
+    const tasks = [
+      createTask({ id: 'A', priority: 'low' }),
+      createTask({ id: 'B', priority: 'low' }),
+      createTask({ id: 'C', priority: 'high' })
+    ]
+    const { result } = renderHandlers(onUpdateTask, onReorder, tasks)
+
+    act(() => {
+      // All-tab Kanban by priority: C moves from High onto A's top edge in Low.
+      result.current.handleDragEnd(
+        createDragEvent({
+          active: { id: 'C', data: { current: { sectionTaskIds: ['C'] } } },
+          over: {
+            id: 'A',
+            data: {
+              current: {
+                type: 'task',
+                sectionId: 'priority-low',
+                columnId: 'priority-low',
+                sectionTaskIds: ['A', 'B']
+              }
+            }
+          }
+        }),
+        createDragState({
+          activeId: 'C',
+          activeIds: ['C'],
+          sourceType: 'kanban',
+          sourceContainerId: 'priority-high',
+          overId: 'A',
+          overSectionId: 'priority-low',
+          overColumnId: 'priority-low',
+          overTaskEdge: 'before'
+        })
+      )
+    })
+
+    expect(onUpdateTask).toHaveBeenCalledWith('C', { priority: 'low' })
+    expect(onReorder).toHaveBeenCalledWith({
+      'priority-high': [],
+      'priority-low': ['C', 'A', 'B']
+    })
+
+    act(() => {
+      result.current.undo()
+    })
+
+    expect(onUpdateTask).toHaveBeenLastCalledWith('C', { priority: 'high' })
     expect(queueTaskReorder).not.toHaveBeenCalled()
   })
 })
