@@ -2,7 +2,7 @@
 //! body it was owed holds two roots, and once the editor deleted one, what is left can be empty.
 //! The file is kept and the fork logged. The write-back heals nothing: the editor's load deletes
 //! the roots that are exact copies of the first (memry-core `api/editor/exact_copies.rs`), and a
-//! body whose roots differ stays forked.
+//! body whose roots differ stays forked until a window's edit merges it (`api/editor/fork.rs`).
 
 use memry_core::domain::write_back::Fork;
 use yrs::{GetString as _, Text as _, XmlElementPrelim, XmlFragment as _, XmlOut, XmlTextPrelim};
