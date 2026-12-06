@@ -47,6 +47,8 @@ fn range_input(include_completed_tasks: bool) -> RangeInput {
         enabled_property_names: vec![],
         show_notes_by_created: false,
         local_timezone: "UTC".into(),
+        include_task_occurrences: false,
+        now_ms: 0,
     }
 }
 

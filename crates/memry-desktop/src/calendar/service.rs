@@ -116,6 +116,8 @@ pub struct CalendarRangeInput {
     #[serde(default)]
     pub include_completed_tasks: Option<bool>,
     #[serde(default)]
+    pub include_task_occurrences: Option<bool>,
+    #[serde(default)]
     pub include_external: Option<bool>,
     #[serde(default)]
     pub external_providers: Option<Vec<String>>,
@@ -264,6 +266,8 @@ impl CalendarService {
                 .and_then(serde_json::Value::as_bool)
                 .unwrap_or(false),
             local_timezone: zone.identifier.clone(),
+            include_task_occurrences: input.include_task_occurrences.unwrap_or(false),
+            now_ms: i64::try_from(crate::telemetry::time::now_ms()).unwrap_or(i64::MAX),
         };
         Ok(self
             .calendar(open)?

@@ -2734,6 +2734,7 @@ export type CalendarProjectionItemView = {
 	noteId?: string | null,
 	anchorId?: string | null,
 	isTriggered?: boolean | null,
+	isOccurrence?: boolean | null,
 	color?: CalendarEventColor | null,
 	displayColor?: string | null,
 	task?: CalendarTaskMetaView | null,
@@ -2758,6 +2759,7 @@ export type CalendarRangeInput = {
 	endAt: string,
 	includeUnselectedSources?: boolean | null,
 	includeCompletedTasks?: boolean | null,
+	includeTaskOccurrences?: boolean | null,
 	includeExternal?: boolean | null,
 	externalProviders?: string[] | null,
 };

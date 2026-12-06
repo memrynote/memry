@@ -60,6 +60,8 @@ fn a_week_with_200_items_reads_in_one_fast_query() {
         enabled_property_names: vec![],
         show_notes_by_created: false,
         local_timezone: "UTC".into(),
+        include_task_occurrences: false,
+        now_ms: 0,
     };
     let mut count = 0;
     let mut statements = 0;

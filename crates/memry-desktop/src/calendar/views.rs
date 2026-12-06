@@ -172,6 +172,9 @@ pub struct CalendarProjectionItemView {
     pub is_triggered: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[specta(optional)]
+    pub is_occurrence: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
     pub color: Option<CalendarEventColor>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[specta(optional)]
@@ -231,6 +234,7 @@ impl CalendarProjectionItemView {
             note_id: item.note_id,
             anchor_id: item.anchor_id,
             is_triggered: item.is_triggered,
+            is_occurrence: item.is_occurrence.then_some(true),
             color: item.color.as_deref().and_then(parse),
             display_color: item.display_color,
             task: item.task.map(|t| CalendarTaskMetaView {

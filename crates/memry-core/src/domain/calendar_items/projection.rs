@@ -20,6 +20,7 @@ use super::locale_compare;
 use super::projection_sources::{
     external_events, inbox_snoozes, note_date_reminders, note_items, reminders,
 };
+use super::task_occurrences::{task_end_at, task_occurrences};
 use super::zone::{LocalZone, all_day_date, local_date, local_to_utc};
 
 pub use super::projection_sources::provider_supports_write;
@@ -98,6 +99,8 @@ pub struct ProjectionItem {
     pub note_id: Option<String>,
     pub anchor_id: Option<String>,
     pub is_triggered: Option<bool>,
+    /// `isOccurrence`: a later due date of a repeating task, read-only.
+    pub is_occurrence: bool,
     /// Task items only: what the calendar's status picker needs (`item.task`).
     pub task: Option<TaskMeta>,
 }
@@ -129,6 +132,13 @@ pub struct RangeInput {
     pub show_notes_by_created: bool,
     /// `Intl.DateTimeFormat().resolvedOptions().timeZone`.
     pub local_timezone: String,
+    /// `includeTaskOccurrences`: an open repeating task also projects its
+    /// later due dates, read-only. Only the desktop calendar page asks; a shell
+    /// whose task actions ignore editability leaves it off.
+    pub include_task_occurrences: bool,
+    /// The wall clock: repeating tasks project their next due dates from
+    /// this local day on.
+    pub now_ms: i64,
 }
 
 /// `getDescriptionPreview`: 280 UTF-16 units, else 277 and `...`.
@@ -205,7 +215,10 @@ pub(crate) fn overlaps_range(item: &ProjectionItem, input: &RangeInput) -> bool 
 }
 
 /// `getLocalDueDateRange`: `None` for an empty or inverted range.
-fn local_due_range(zone: &dyn LocalZone, input: &RangeInput) -> Option<(String, String)> {
+pub(crate) fn local_due_range(
+    zone: &dyn LocalZone,
+    input: &RangeInput,
+) -> Option<(String, String)> {
     let start = instants::to_epoch_ms(&input.start_at)?;
     let end = instants::to_epoch_ms(&input.end_at)?;
     if end <= start {
@@ -397,6 +410,7 @@ fn memry_events(
                     note_id: None,
                     anchor_id: None,
                     is_triggered: None,
+                    is_occurrence: false,
                     task: None,
                 }
             },
@@ -478,19 +492,7 @@ fn tasks(
             let is_all_day = due_time.is_none();
             let start_at = local_instant(zone, date, due_time.as_deref());
             let block_minutes = row.duration_minutes.filter(|_| !is_all_day);
-            // `blockMinutes ? start + minutes : null`: zero minutes is no block.
-            let end_at = if is_all_day {
-                Some(local_all_day_end(zone, date))
-            } else {
-                block_minutes
-                    .filter(|minutes| *minutes != 0.0 && minutes.is_finite())
-                    .and_then(|minutes| {
-                        let start = instants::to_epoch_ms(&start_at)?;
-                        #[allow(clippy::cast_possible_truncation)]
-                        let span = (minutes * 60_000.0) as i64;
-                        Some(iso(start.checked_add(span)?))
-                    })
-            };
+            let end_at = task_end_at(zone, date, &start_at, is_all_day, block_minutes);
             Some(ProjectionItem {
                 projection_id: format!("task:{}", row.id),
                 source_type: "task".to_owned(),
@@ -511,6 +513,7 @@ fn tasks(
                 note_id: None,
                 anchor_id: None,
                 is_triggered: None,
+                is_occurrence: false,
                 task: Some(TaskMeta {
                     project_id: row.project_id,
                     status_id: row.status_id,
@@ -529,6 +532,7 @@ pub fn range(
 ) -> Result<Vec<ProjectionItem>, StorageError> {
     let mut items = memry_events(conn, zone, input)?;
     items.extend(tasks(conn, zone, input)?);
+    items.extend(task_occurrences(conn, zone, input)?);
     items.extend(reminders(conn, input)?);
     items.extend(note_date_reminders(conn, input)?);
     items.extend(inbox_snoozes(conn, input)?);

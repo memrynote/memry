@@ -192,6 +192,50 @@ pub fn complete_repeating_task(
     }
 }
 
+/// `MAX_SERIES_STEPS` in `repeat-completion.ts`: ends a walk over a malformed
+/// series. A daily series across a year is 366 steps.
+const MAX_SERIES_STEPS: usize = 5000;
+
+/// `upcomingDueDates` (`repeat-completion.ts`): the due dates an open series
+/// due on `due` rolls to after it, within the date keys `from..=to`. Each step
+/// is one completion, so a count-limited series stops where completing would
+/// stop creating. `repeat_from == Some("completion")` has no fixed future dates.
+pub fn upcoming_due_dates(
+    due: CivilDate,
+    config: &RepeatConfig,
+    repeat_from: Option<&str>,
+    from: &str,
+    to: &str,
+) -> Vec<CivilDate> {
+    if repeat_from == Some("completion") {
+        return Vec::new();
+    }
+    let mut dates = Vec::new();
+    let mut current = due;
+    let mut step_config = config.clone();
+    for _ in 0..MAX_SERIES_STEPS {
+        if step_config.end_type == EndType::Count
+            && truthy(step_config.end_count)
+                .is_some_and(|end| step_config.completed_count + 1 >= end)
+        {
+            break;
+        }
+        let Some(next) = calculate_next_occurrence(current, &step_config) else {
+            break;
+        };
+        let key = next.key();
+        if key <= current.key() || key.as_str() > to {
+            break;
+        }
+        if key.as_str() >= from {
+            dates.push(next);
+        }
+        current = next;
+        step_config.completed_count += 1;
+    }
+    dates
+}
+
 /// `firstOccurrenceFor` (`repeat-phrase.ts`): the first due date of a freshly
 /// captured repeating task. A weekly series with days picked starts on the
 /// first picked weekday on or after `from`'s day; anything else starts that day.
