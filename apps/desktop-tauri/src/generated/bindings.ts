@@ -528,6 +528,11 @@ export const commands = {
 	syncLinkViaQr: (qrData: string) => __TAURI_INVOKE<LinkScannedView>("sync_link_via_qr", { qrData }),
 	/**  `sync:pick-vault-folder`: the parent folder for a linked vault, `None` when cancelled. */
 	syncPickVaultFolder: () => __TAURI_INVOKE<string | null>("sync_pick_vault_folder"),
+	/**
+	 *  Points a block pasted into `note_id` at its attachment: the same file in the source vault, or
+	 *  a copy in the note's own attachments folder when it came from another vault.
+	 */
+	notesAdoptPastedAttachment: (noteId: string, reference: string, source: PastedAttachmentSource) => __TAURI_INVOKE<PastedAdoption>("notes_adopt_pasted_attachment", { noteId, reference, source }),
 	/**  Copies the image at `url` into the note's attachments folder. */
 	notesDownloadAttachmentFromUrl: (noteId: string, url: string) => __TAURI_INVOKE<UrlDownload>("notes_download_attachment_from_url", { noteId, url }),
 	/**
@@ -5605,6 +5610,25 @@ export type OptionInput = {
 };
 
 export type PageSize = "A4" | "Letter" | "Legal";
+
+/**
+ *  Why a pasted block's attachment could not be brought over. `SourceMissing`: the file is gone,
+ *  or its vault is not a known vault.
+ */
+export type PasteFailure = "source-missing" | "failed";
+
+/**  What a pasted block's attachment came to: the ref to embed it with, or why there is none. */
+export type PastedAdoption = { status: "adopted"; ref: string } | { status: "failed"; reason: PasteFailure };
+
+/**
+ *  Where the copied blocks' refs were written: `PastedAttachmentSource` of the clipboard's
+ *  `memry/attachment-source` flavour.
+ */
+export type PastedAttachmentSource = {
+	vaultPath: string,
+	notePath: string,
+	noteId: string,
+};
 
 /**  `PauseSyncResult`. */
 export type PauseSyncResult = {

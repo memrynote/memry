@@ -130,6 +130,8 @@ mod attachment_delete_healed;
 mod attachment_delete_names;
 #[path = "attachment_locks.rs"]
 mod attachment_locks;
+#[path = "attachment_paste.rs"]
+mod attachment_paste;
 #[path = "attachment_refs.rs"]
 mod attachment_refs;
 #[path = "attachment_rename.rs"]

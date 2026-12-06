@@ -266,6 +266,7 @@
           "migration_status",
           "notes_add_property_option",
           "notes_add_status_option",
+          "notes_adopt_pasted_attachment",
           "notes_append_blocks",
           "notes_apply_template",
           "notes_attachment_open_external",
