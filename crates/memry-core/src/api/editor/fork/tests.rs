@@ -23,7 +23,7 @@ use crate::crdt::BODY_FRAGMENT;
 /// SHA-256 of the merge of `fork(marked)`. A change here changes what a merge writes for the
 /// same inputs: change `TAG` with it. A map value (a link's) is encoded in a `HashMap`'s order,
 /// which differs between runs, so the pinned fork holds none: equal maps are equal items.
-const GOLDEN: &str = "cc30cd6d0348dc0be5af8c9fecefba2875cc0114d407c76299a6f0b944d5dcf7";
+const GOLDEN: &str = "36839924dd5d65dc0080852dec1439cfb2915e6be0262798eb2dfb659b41a447";
 
 /// What `f` wrote to `doc`'s body.
 fn write(doc: &Doc, f: impl FnOnce(&mut TransactionMut<'_>, &XmlFragmentRef)) -> Vec<u8> {
@@ -100,11 +100,14 @@ fn linked(txn: &mut TransactionMut<'_>, group: &XmlElementRef) {
     text.insert_with_attributes(txn, 6, "linked", marks);
 }
 
-/// A paragraph whose second run holds two marks, and the color of a block.
+/// A paragraph whose second run holds five marks.
 fn marked(txn: &mut TransactionMut<'_>, group: &XmlElementRef) {
     let text = block(txn, group, "block-b", "plain ");
     let marks = Attrs::from([
         (Arc::from("bold"), Any::Bool(true)),
+        (Arc::from("italic"), Any::Bool(true)),
+        (Arc::from("strike"), Any::Bool(true)),
+        (Arc::from("underline"), Any::Bool(true)),
         (Arc::from("textColor"), Any::from("red")),
     ]);
     text.insert_with_attributes(txn, 6, "marked", marks);
@@ -140,10 +143,23 @@ fn a_merge_writes_the_pinned_bytes() {
     assert_eq!(hex::encode(Sha256::digest(&update)), GOLDEN);
 }
 
-/// Red while a mark of several keys went in one format call: its keys were written in a
-/// `HashMap`'s order, and the second device's items differed under the same ids.
+/// Two devices, each decoding the fork into its own maps, write the same bytes. Red while the
+/// marks of one run went in one format call: its keys were written in a `HashMap`'s order, so
+/// two devices wrote different items under the same ids.
 #[test]
 fn two_devices_merging_one_fork_write_the_same_items() {
+    let (a, b) = (first(), seed(10, marked));
+
+    let x = authored(&state(&[&a, &b]), 21).expect("merged");
+    let y = authored(&state(&[&b, &a]), 22).expect("merged");
+
+    assert_eq!(x, y);
+}
+
+/// A link's value is a map, which `yrs` encodes in a `HashMap`'s order: the bytes may differ, the
+/// items do not, and the second merge to arrive adds nothing.
+#[test]
+fn a_linked_run_is_copied_whole_and_the_second_merge_adds_nothing() {
     let (a, b) = (first(), seed(10, linked));
     let x = authored(&state(&[&a, &b]), 21).expect("merged");
     let y = authored(&state(&[&b, &a]), 22).expect("merged");
