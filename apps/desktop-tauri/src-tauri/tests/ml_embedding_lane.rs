@@ -4,7 +4,8 @@
 //! unit tests: the lib test exe has no Common Controls v6 manifest on Windows (#3842).
 
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, Weak};
 use std::time::{Duration, Instant};
 
@@ -32,9 +33,10 @@ use crate::support::{MemoryStore, WAIT};
 const ALPHA: &str = "Alpha keeps the first body of this note.\n";
 const BETA: &str = "Beta is a second note with enough text.\n";
 
-/// The texts the fake model embedded.
+/// The texts the fake model embedded, and how many times it was loaded (the app's loader,
+/// `WorkerModel`, starts the `memry-ml-worker` child on a load).
 #[derive(Default)]
-struct Embedded(Mutex<Vec<String>>);
+struct Embedded(Mutex<Vec<String>>, AtomicUsize);
 
 impl Embedded {
     fn any(&self, needle: &str) -> bool {
@@ -63,6 +65,7 @@ impl ModelLoader for Loader {
         _: &Abort,
         _: &(dyn Fn(ModelProgress) + Sync),
     ) -> Result<Box<dyn Engine>, String> {
+        self.0.1.fetch_add(1, Ordering::SeqCst);
         Ok(Box::new(FakeEngine(self.0.clone())))
     }
 }
@@ -128,18 +131,7 @@ fn lane() -> Lane {
     ml_worker::register_embedding_lane(app.handle(), &session, &index, &tier);
     ml_worker::register_on_close(app.handle(), &session);
 
-    let mut facts = tier.subscribe();
-    session.open(&vault, OpenSource::Select).unwrap();
-    let deadline = Instant::now() + WAIT;
-    loop {
-        assert!(Instant::now() < deadline, "the open walk did not end");
-        match facts.try_recv() {
-            Ok(Applied::Indexed { .. }) => break,
-            Ok(_) | Err(TryRecvError::Lagged(_)) => continue,
-            Err(TryRecvError::Empty) => std::thread::sleep(Duration::from_millis(20)),
-            Err(TryRecvError::Closed) => panic!("the tier closed before the open walk ended"),
-        }
-    }
+    open(&session, &tier, &vault);
     Lane {
         _dir: dir,
         vault,
@@ -152,7 +144,27 @@ fn lane() -> Lane {
     }
 }
 
+/// Opens `vault` and waits for its first walk.
+fn open(session: &Session, tier: &VaultTier, vault: &Path) {
+    let mut facts = tier.subscribe();
+    session.open(vault, OpenSource::Select).unwrap();
+    let deadline = Instant::now() + WAIT;
+    loop {
+        assert!(Instant::now() < deadline, "the open walk did not end");
+        match facts.try_recv() {
+            Ok(Applied::Indexed { .. }) => break,
+            Ok(_) | Err(TryRecvError::Lagged(_)) => continue,
+            Err(TryRecvError::Empty) => std::thread::sleep(Duration::from_millis(20)),
+            Err(TryRecvError::Closed) => panic!("the tier closed before the open walk ended"),
+        }
+    }
+}
+
 impl Lane {
+    fn loads(&self) -> usize {
+        self.embedded.1.load(Ordering::SeqCst)
+    }
+
     fn until(&self, what: &str, done: impl Fn() -> bool) {
         let deadline = Instant::now() + WAIT;
         while !done() {
@@ -235,4 +247,22 @@ fn a_vault_close_stops_the_model() {
 
     l.session.close();
     assert!(!l.service.status().loaded);
+}
+
+/// Opening a vault whose notes are all embedded owes nothing: its reconcile loads no model, so
+/// no `memry-ml-worker` child starts (PERF-23-OPEN-NO-LOAD, #3540).
+#[test]
+fn a_vault_open_with_nothing_owed_loads_no_model() {
+    let l = lane();
+    l.until("the open embeds a.md", || l.embedded.any("Alpha keeps"));
+    l.settled();
+    l.session.close();
+    let loads = l.loads();
+    assert!(loads > 0, "the first open loaded the model");
+
+    open(&l.session, &l.tier, &l.vault);
+    l.settled();
+    assert_eq!(l.loads(), loads, "the open loaded the model");
+    let status = l.service.status();
+    assert!(!status.loaded && !status.loading);
 }
