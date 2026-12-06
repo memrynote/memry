@@ -281,3 +281,87 @@ fn a_status_with_an_error_envelope_reads_as_electron() {
         assert_eq!(super::status_message(&auth), want, "{status} behind auth");
     }
 }
+
+/// `sync-errors.ts:107-196`: Electron reads these statuses as one fixed text per category, never
+/// the server's message, directly and behind `AuthError::Api`.
+fn assert_reads(error: ApiError, want: &str) {
+    let api = SyncError::Api {
+        source: error.clone(),
+    };
+    assert_eq!(super::status_message(&api), want, "{error:?}");
+    let auth = SyncError::Auth {
+        source: AuthError::Api { source: error },
+    };
+    assert_eq!(super::status_message(&auth), want, "behind auth");
+}
+
+#[test]
+fn a_401_reads_session_expired() {
+    assert_reads(
+        ApiError::Unauthorized {
+            code: "AUTH_INVALID_TOKEN".into(),
+            message: "Invalid token".into(),
+        },
+        "Session expired",
+    );
+    assert_reads(from_body(401, b""), "Session expired");
+}
+
+#[test]
+fn a_402_reads_the_plan_text_its_code_names() {
+    assert_reads(
+        from_body(
+            402,
+            br#"{"error":{"code":"SYNC_PAYMENT_REQUIRED","message":"pay"}}"#,
+        ),
+        "A paid Sync plan is required",
+    );
+    assert_reads(from_body(402, b""), "A paid Sync plan is required");
+    assert_reads(
+        ApiError::PaymentRequired {
+            code: Some("SYNC_VAULT_LIMIT_EXCEEDED".into()),
+            message: "plus allows 1 synced vaults".into(),
+        },
+        "This vault is over the number of vaults your plan syncs",
+    );
+}
+
+#[test]
+fn a_revoked_device_reads_removed() {
+    assert_reads(
+        ApiError::DeviceRevoked {
+            message: "Device has been revoked".into(),
+        },
+        "This device has been removed",
+    );
+    assert_reads(
+        from_body(403, br#"{"error":"AUTH_DEVICE_REVOKED: gone"}"#),
+        "This device has been removed",
+    );
+}
+
+#[test]
+fn a_413_reads_the_text_of_its_cause() {
+    assert_reads(
+        from_body(
+            413,
+            br#"{"error":{"code":"STORAGE_FILE_TOO_LARGE","message":"over the file limit"}}"#,
+        ),
+        "This file is larger than your plan allows",
+    );
+    assert_reads(
+        from_body(
+            413,
+            br#"{"error":{"code":"STORAGE_QUOTA_EXCEEDED","message":"quota"}}"#,
+        ),
+        "Storage quota exceeded",
+    );
+    assert_reads(
+        from_body(
+            413,
+            br#"{"error":{"code":"VALIDATION_BODY_TOO_LARGE","message":"Request body too large"}}"#,
+        ),
+        "A note is too large to sync",
+    );
+    assert_reads(from_body(413, b""), "A note is too large to sync");
+}

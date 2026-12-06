@@ -94,27 +94,25 @@ impl SyncErrorCategory {
 /// (`http-client.ts:185,199-203`, shown by `sync-errors.ts:204-214`): a body that was not the
 /// §0.4 envelope reads `Server returned <status>`, an envelope `CODE: message` or the bare
 /// message, with `Server error (<status>)` for a missing message. Anything else keeps the
-/// error's own text. Display only: the category, retries and telemetry read the error itself.
+/// error's own text. A 401, a 402, a revoked device and a 413 read the fixed text of their
+/// category instead (`sync-errors.ts:107-196`). Display only: the category, retries and
+/// telemetry read the error itself.
 pub fn status_message(error: &SyncError) -> String {
-    let (SyncError::Api {
-        source:
-            ApiError::Status {
-                status,
-                code,
-                message,
-            },
-    }
+    let (SyncError::Api { source }
     | SyncError::Auth {
-        source:
-            AuthError::Api {
-                source:
-                    ApiError::Status {
-                        status,
-                        code,
-                        message,
-                    },
-            },
+        source: AuthError::Api { source },
     }) = error
+    else {
+        return error.to_string();
+    };
+    if let Some(text) = fixed_text(api(source)) {
+        return text.to_owned();
+    }
+    let ApiError::Status {
+        status,
+        code,
+        message,
+    } = source
     else {
         return error.to_string();
     };
@@ -125,6 +123,22 @@ pub fn status_message(error: &SyncError) -> String {
         Some(code) if unparsed => format!("{code}: Server error ({status})"),
         Some(code) => format!("{code}: {message}"),
     }
+}
+
+/// `sync-errors.ts:107-196`: Electron names these categories with one text whatever the server
+/// said. `api` gives them only for a 401, a 402, a revoked device and a 413.
+fn fixed_text(category: SyncErrorCategory) -> Option<&'static str> {
+    use SyncErrorCategory as C;
+    Some(match category {
+        C::AuthExpired => "Session expired",
+        C::DeviceRevoked => "This device has been removed",
+        C::SyncPaymentRequired => "A paid Sync plan is required",
+        C::SyncVaultLimitExceeded => "This vault is over the number of vaults your plan syncs",
+        C::FileTooLarge => "This file is larger than your plan allows",
+        C::StorageQuotaExceeded => "Storage quota exceeded",
+        C::NoteTooLarge => "A note is too large to sync",
+        _ => return None,
+    })
 }
 
 fn api(error: &ApiError) -> SyncErrorCategory {
