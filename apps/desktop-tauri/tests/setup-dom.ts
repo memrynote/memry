@@ -741,6 +741,8 @@ vi.mock('../src/generated/bindings', () => {
       taskDeletedEvent: event(() => api().onTaskDeleted),
       taskCompletedEvent: event(() => api().onTaskCompleted),
       taskMovedEvent: event(() => api().onTaskMoved),
+      // No Electron channel: Electron sends no renderer event for a reorder.
+      taskReorderedEvent: { listen: async () => () => undefined },
       taskActivityCreatedEvent: event(() => api().onTaskActivityCreated),
       projectCreatedEvent: event(
         () => api().onProjectCreated,

@@ -52,8 +52,9 @@ pub enum TaskEvent {
     ProjectUpdated(String),
     /// `tasks:project-deleted`.
     ProjectDeleted(String),
-    /// `taskReordered`: no renderer event, but the reordered row is queued for sync.
-    Reordered(String),
+    /// `taskReordered`, once for one reorder call with every id it named, so the renderer
+    /// refetches once. Electron publishes one per id and sends the renderer nothing.
+    Reordered(Vec<String>),
 }
 
 /// A task command's answer and the events the shell sends for it, in Electron's order. A

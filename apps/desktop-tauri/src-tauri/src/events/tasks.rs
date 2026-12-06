@@ -1,6 +1,6 @@
 //! The task events (`tasks:created`, `tasks:updated`, `tasks:deleted`, `tasks:completed`,
-//! `tasks:moved`), sent after the write committed. They carry
-//! the task id only; the renderer refetches.
+//! `tasks:moved`) and the Tauri-only reorder event, sent after the write committed. They carry
+//! the task ids only; the renderer refetches.
 
 use serde::Serialize;
 
@@ -33,6 +33,14 @@ pub struct TaskCompletedEvent {
 #[derive(Debug, Clone, Serialize, serde::Deserialize, specta::Type, tauri_specta::Event)]
 pub struct TaskMovedEvent {
     pub id: String,
+}
+
+/// Tasks were put in a new order by one reorder call. Electron sends the renderer nothing here, so
+/// its task list kept the stale order until another event refetched it.
+#[derive(Debug, Clone, Serialize, serde::Deserialize, specta::Type, tauri_specta::Event)]
+#[serde(rename_all = "camelCase")]
+pub struct TaskReorderedEvent {
+    pub task_ids: Vec<String>,
 }
 
 /// A task's activity log grew (`task-activity:created`): a pulled peer row or a `superseded` row

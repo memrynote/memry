@@ -1698,6 +1698,7 @@ export const events = {
 	taskCreatedEvent: makeEvent<TaskCreatedEvent, TaskCreatedEvent>("task-created-event"),
 	taskDeletedEvent: makeEvent<TaskDeletedEvent, TaskDeletedEvent>("task-deleted-event"),
 	taskMovedEvent: makeEvent<TaskMovedEvent, TaskMovedEvent>("task-moved-event"),
+	taskReorderedEvent: makeEvent<TaskReorderedEvent, TaskReorderedEvent>("task-reordered-event"),
 	taskUpdatedEvent: makeEvent<TaskUpdatedEvent, TaskUpdatedEvent>("task-updated-event"),
 	templateCreatedEvent: makeEvent<TemplateCreatedEvent, TemplateCreatedEvent>("template-created-event"),
 	templateDeletedEvent: makeEvent<TemplateDeletedEvent, TemplateDeletedEvent>("template-deleted-event"),
@@ -7696,6 +7697,14 @@ export type TaskPriorView = {
 export type TaskReorderInput = {
 	taskIds: string[],
 	positions: number[],
+};
+
+/**
+ *  Tasks were put in a new order by one reorder call. Electron sends the renderer nothing here, so
+ *  its task list kept the stale order until another event refetched it.
+ */
+export type TaskReorderedEvent = {
+	taskIds: string[],
 };
 
 /**  `TaskResultMetadata`. */

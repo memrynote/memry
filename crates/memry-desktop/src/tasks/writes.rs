@@ -236,18 +236,13 @@ impl TasksService {
         })
     }
 
-    /// `tasks:reorder`: a `taskReordered` for each id, as `reorderTasks` publishes them. Lists
-    /// of different lengths write nothing and answer Electron's fallback key.
+    /// `tasks:reorder`: one `taskReordered` naming every id. Lists of different lengths write
+    /// nothing and answer Electron's fallback key.
     pub fn reorder(&self, input: TaskReorderInput) -> Result<TaskWritten<TaskAck>, StorageError> {
         if input.task_ids.len() != input.positions.len() {
             return Ok(TaskWritten::quiet(TaskAck::refused(REORDER_FAILED)));
         }
-        let events = input
-            .task_ids
-            .iter()
-            .cloned()
-            .map(TaskEvent::Reordered)
-            .collect();
+        let events = vec![TaskEvent::Reordered(input.task_ids.clone())];
         self.store.reorder(input.task_ids, input.positions)?;
         Ok(TaskWritten {
             mutation: TaskAck::ok(),

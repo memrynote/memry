@@ -344,6 +344,7 @@ export function useTaskWorkspaceData({ enabled = true }: { enabled?: boolean }) 
     const unsubscribers = [
       unsubscribeSyncSettled,
       onTaskChange(['created', 'updated', 'deleted', 'completed'], invalidateAll),
+      onTaskChange(['reordered'], invalidateTasks),
       onProjectChange(['created', 'updated', 'deleted'], invalidateProjects),
       unsubscribeSyncedRecords
     ]

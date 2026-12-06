@@ -13,7 +13,8 @@ use memry_tauri::events::{
     ProjectDeletedEvent, ProjectUpdatedEvent, SyncAttachmentUploadFailedEvent,
     SyncDownloadProgressEvent, SyncItemSyncedEvent, SyncUploadProgressEvent,
     TaskActivityCreatedEvent, TaskCompletedEvent, TaskCreatedEvent, TaskDeletedEvent,
-    TaskMovedEvent, TaskUpdatedEvent, announce_links, broadcast, broadcast_sync_event, send_to,
+    TaskMovedEvent, TaskReorderedEvent, TaskUpdatedEvent, announce_links, broadcast,
+    broadcast_sync_event, send_to,
 };
 use serde::{Deserialize, Serialize};
 use tauri::test::{MockRuntime, mock_app};
@@ -468,6 +469,28 @@ fn a_task_write_reaches_the_renderer_as_the_publishers_events_in_order() {
             (TaskUpdatedEvent::NAME, serde_json::json!({ "id": "t5" })),
         ],
         "each event once, in the write's order; a refusal sends nothing"
+    );
+}
+
+#[test]
+fn a_task_reorder_reaches_the_renderer_as_one_event_naming_every_task() {
+    let app = mock_app();
+    let heard = hear(&app, &[TaskReorderedEvent::NAME, TaskUpdatedEvent::NAME]);
+    let written = TaskWritten {
+        mutation: (),
+        events: vec![TaskEvent::Reordered(vec!["t1".into(), "t2".into()])],
+    };
+
+    announce(app.handle(), &written);
+
+    let heard = heard.lock().expect("lock");
+    assert_eq!(
+        *heard,
+        [(
+            TaskReorderedEvent::NAME,
+            serde_json::json!({ "taskIds": ["t1", "t2"] })
+        )],
+        "one event for the whole reorder, not one per task"
     );
 }
 

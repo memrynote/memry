@@ -297,6 +297,20 @@ describe('useTaskWorkspaceData', () => {
     )
   })
 
+  it('reads the task list again after a reorder', async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const { result } = renderHook(() => useTaskWorkspaceData({ enabled: true }), {
+      wrapper: createWrapper(queryClient)
+    })
+
+    await waitFor(() => expect(result.current.tasks).toHaveLength(3))
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
+
+    act(() => mocks.listeners.taskReordered())
+
+    expect(invalidate.mock.calls).toEqual([[{ queryKey: taskKeys.tasks() }]])
+  })
+
   it('fails the projects query when a project statuses read fails, and recovers on refetch', async () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     vi.mocked(tasksService.listStatuses).mockRejectedValueOnce(new Error('read pool exhausted'))

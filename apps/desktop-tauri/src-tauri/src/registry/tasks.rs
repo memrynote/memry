@@ -44,6 +44,7 @@ macro_rules! tasks {
             crate::events::TaskCreatedEvent,
             crate::events::TaskDeletedEvent,
             crate::events::TaskMovedEvent,
+            crate::events::TaskReorderedEvent,
             crate::events::TaskUpdatedEvent,
         ] $($chain)*)
     };
