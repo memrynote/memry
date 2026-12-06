@@ -378,6 +378,39 @@ test('a click aimed at an element that a layout shift moved away never reaches w
   ])
 })
 
+test('a press that began on its element clicks there when a shift moves another one under the point', () => {
+  // The driver hit-tests each event again: the editor grew between `mouseup` and `click`, and the
+  // click meant for "File to" reached the type chip below it.
+  const { dom, pw } = page(
+    '<button id="task">Task</button><button id="file"><span id="label">File to</span></button>'
+  )
+  const doc = dom.window.document
+  const events = []
+  for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) {
+    doc.addEventListener(type, (event) => events.push(`${type} ${event.target.id}`), true)
+  }
+
+  pw.watch({ steps: [{ kind: 'css', selector: '#file' }] })
+  const init = { bubbles: true, cancelable: true, button: 0 }
+  for (const [type, id] of [
+    ['mousedown', 'label'],
+    ['mouseup', 'label'],
+    ['click', 'task']
+  ]) {
+    doc.getElementById(id).dispatchEvent(new dom.window.MouseEvent(type, init))
+  }
+  doc.elementFromPoint = () => doc.getElementById('task')
+
+  assert.notEqual(pw.fixup(10, 10, 0, 1), 'misdirected')
+  assert.deepEqual(events, [
+    'pointerdown label',
+    'mousedown label',
+    'pointerup label',
+    'mouseup label',
+    'click label'
+  ])
+})
+
 test('a press settles focus once its mousedown handlers ran, and the click leaves it there', async () => {
   // Base UI's Select opens a frame after mousedown, hands focus back to the editor, and closes
   // when its trigger gains focus while open: focus from the click fixup closed the list it opened.

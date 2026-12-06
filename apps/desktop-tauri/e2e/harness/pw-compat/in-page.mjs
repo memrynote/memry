@@ -582,6 +582,7 @@ export function memryPwInstall(win) {
     'dblclick',
     'contextmenu'
   ])
+  const redirected = new WeakSet()
 
   /**
    * Starts recording which events the driver itself dispatches for the next input. A driver that
@@ -594,6 +595,9 @@ export function memryPwInstall(win) {
    * in that gap moves another element under the point (Windows: the inbox note editor grew 30 px,
    * and the press meant for "File to" switched the type selector to Task). A press that lands
    * outside the element is stopped here, before any handler of the page, and `fixup` reports it.
+   * A press that began on the element keeps the rest of it there, as a real one does: the driver
+   * hit-tests each of its events again, and a shift between `mouseup` and `click` sent the click
+   * to the chip that moved under the point.
    */
   function watch(spec) {
     const aimed = spec ? queryAll(spec) : []
@@ -605,13 +609,16 @@ export function memryPwInstall(win) {
     if (watching) return true
     watching = (event) => {
       if (!seen.watching) return
-      if (seen.aimed) {
+      if (seen.aimed && PRESS.has(event.type) && !redirected.has(event)) {
+        const inside = seen.aimed === event.target || seen.aimed.contains(event.target)
         if (seen.misdirected === undefined && PRESS_START.has(event.type)) {
-          seen.misdirected = !(seen.aimed === event.target || seen.aimed.contains(event.target))
+          seen.misdirected = !inside
+          seen.pressed = event.target
         }
-        if (seen.misdirected && PRESS.has(event.type)) {
+        if (seen.misdirected || (seen.pressed && !inside)) {
           event.stopImmediatePropagation()
           event.preventDefault()
+          if (!seen.misdirected) redirect(event, seen.pressed)
           return
         }
       }
@@ -647,6 +654,27 @@ export function memryPwInstall(win) {
       win.addEventListener(type, watching, true)
     }
     return true
+  }
+
+  /** Sends a copy of the driver's `event` to `to` instead of where the driver aimed it. */
+  function redirect(event, to) {
+    const init = {
+      ...mouseInit(event.clientX, event.clientY, event.button, event.detail, event.buttons),
+      metaKey: event.metaKey,
+      ctrlKey: event.ctrlKey,
+      shiftKey: event.shiftKey,
+      altKey: event.altKey
+    }
+    const copy = event.type.startsWith('pointer')
+      ? new win.PointerEvent(event.type, {
+          ...init,
+          pointerId: event.pointerId,
+          pointerType: event.pointerType,
+          isPrimary: event.isPrimary
+        })
+      : new win.MouseEvent(event.type, init)
+    redirected.add(copy)
+    to.dispatchEvent(copy)
   }
 
   let held = null
