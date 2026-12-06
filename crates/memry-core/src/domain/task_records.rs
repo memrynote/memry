@@ -10,8 +10,10 @@
 //! exist (FR-032's rule).
 
 use std::collections::HashMap;
+use std::fmt;
 
 use rusqlite::{Connection, OptionalExtension, params};
+use serde::de::{Deserialize, Deserializer, IgnoredAny, MapAccess, Visitor};
 use serde_json::{Map, Value};
 
 use crate::api::errors::StorageError;
@@ -290,15 +292,87 @@ fn status_types(conn: &Connection) -> Result<HashMap<(String, String), StatusTyp
     Ok(map)
 }
 
+/// The payload keys [`record`] reads. A payload is mostly its `clock` and
+/// `fieldClocks` vectors, which no record field shows, so [`Read`] skips every
+/// other key without building its value.
+const READ_KEYS: [&str; 22] = [
+    "title",
+    "description",
+    "projectId",
+    "statusId",
+    "parentId",
+    "priority",
+    "position",
+    "dueDate",
+    "dueTime",
+    "durationMinutes",
+    "startDate",
+    "repeatConfig",
+    "repeatFrom",
+    "sourceNoteId",
+    "completedAt",
+    "archivedAt",
+    "tags",
+    "linkedNoteIds",
+    "linkedCanvasIds",
+    "fields",
+    "createdAt",
+    "modifiedAt",
+];
+
+/// A payload object's [`READ_KEYS`] entries, each as the whole object parsed
+/// to a [`Value`] would hold it (a repeated key keeps its last value).
+struct Read(Map<String, Value>);
+
+impl<'de> Deserialize<'de> for Read {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        deserializer.deserialize_map(ReadVisitor)
+    }
+}
+
+struct ReadVisitor;
+
+impl<'de> Visitor<'de> for ReadVisitor {
+    type Value = Read;
+
+    fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+        formatter.write_str("a task payload object")
+    }
+
+    fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Read, A::Error> {
+        let mut read = Map::new();
+        while let Some(key) = map.next_key::<String>()? {
+            if READ_KEYS.contains(&key.as_str()) {
+                read.insert(key, map.next_value()?);
+            } else {
+                map.next_value::<IgnoredAny>()?;
+            }
+        }
+        Ok(Read(read))
+    }
+}
+
+/// The payload's [`READ_KEYS`] entries. A payload that is not an object reads
+/// as none, and one that is not JSON is the parse error of the whole payload.
+fn read_keys(id: &str, payload: &str) -> Result<Map<String, Value>, StorageError> {
+    if let Ok(Read(read)) = serde_json::from_str(payload) {
+        return Ok(read);
+    }
+    match serde_json::from_str::<Value>(payload) {
+        Ok(Value::Object(object)) => Ok(object),
+        Ok(_) => Ok(Map::new()),
+        Err(error) => Err(StorageError::Failed {
+            what: format!("task {id} payload will not read: {error}"),
+        }),
+    }
+}
+
 fn record(
     id: &str,
     payload: &str,
     status_types: &HashMap<(String, String), StatusType>,
 ) -> Result<TaskRecord, StorageError> {
-    let value: Value = serde_json::from_str(payload).map_err(|error| StorageError::Failed {
-        what: format!("task {id} payload will not read: {error}"),
-    })?;
-    let object = value.as_object().cloned().unwrap_or_default();
+    let object = read_keys(id, payload)?;
     let project_id = string(&object, "projectId").unwrap_or_default();
     let status_id = string(&object, "statusId");
     let status_type = status_id
@@ -312,13 +386,19 @@ fn record(
         project_id,
         status_id,
         parent_id: string(&object, "parentId"),
-        priority: object.get("priority").and_then(Value::as_i64).unwrap_or(0),
-        position: object.get("position").and_then(Value::as_i64).unwrap_or(0),
+        priority: field(&object, "priority")
+            .and_then(Value::as_i64)
+            .unwrap_or(0),
+        position: field(&object, "position")
+            .and_then(Value::as_i64)
+            .unwrap_or(0),
         due_date: string(&object, "dueDate"),
         due_time: string(&object, "dueTime"),
-        duration_minutes: object.get("durationMinutes").and_then(Value::as_i64),
+        duration_minutes: field(&object, "durationMinutes").and_then(Value::as_i64),
         start_date: string(&object, "startDate"),
-        repeat_config: object.get("repeatConfig").filter(|v| !v.is_null()).cloned(),
+        repeat_config: field(&object, "repeatConfig")
+            .filter(|v| !v.is_null())
+            .cloned(),
         repeat_from: string(&object, "repeatFrom"),
         source_note_id: string(&object, "sourceNoteId"),
         completed_at: string(&object, "completedAt"),
@@ -326,24 +406,28 @@ fn record(
         tags: strings(&object, "tags"),
         linked_note_ids: strings(&object, "linkedNoteIds"),
         linked_canvas_ids: strings(&object, "linkedCanvasIds"),
-        fields: versioned::plain(object.get("fields")),
+        fields: versioned::plain(field(&object, "fields")),
         created_at: timestamp(&object, "createdAt"),
         modified_at: timestamp(&object, "modifiedAt"),
         status_type,
     })
 }
 
+/// A key of the payload; [`read_keys`] kept only [`READ_KEYS`].
+fn field<'a>(object: &'a Map<String, Value>, key: &str) -> Option<&'a Value> {
+    debug_assert!(READ_KEYS.contains(&key), "{key} is not in READ_KEYS");
+    object.get(key)
+}
+
 fn string(object: &Map<String, Value>, key: &str) -> Option<String> {
-    object
-        .get(key)
+    field(object, key)
         .and_then(Value::as_str)
         .filter(|text| !text.is_empty())
         .map(str::to_owned)
 }
 
 fn strings(object: &Map<String, Value>, key: &str) -> Vec<String> {
-    object
-        .get(key)
+    field(object, key)
         .and_then(Value::as_array)
         .map(|items| {
             items
@@ -357,7 +441,7 @@ fn strings(object: &Map<String, Value>, key: &str) -> Vec<String> {
 
 /// §13.5: a timestamp may be a string or an epoch number; both read as text.
 fn timestamp(object: &Map<String, Value>, key: &str) -> Option<String> {
-    match object.get(key)? {
+    match field(object, key)? {
         Value::String(text) => Some(text.clone()),
         Value::Number(number) => number
             .as_i64()
@@ -365,3 +449,7 @@ fn timestamp(object: &Map<String, Value>, key: &str) -> Option<String> {
         _ => None,
     }
 }
+
+#[cfg(test)]
+#[path = "task_records_tests.rs"]
+mod tests;
