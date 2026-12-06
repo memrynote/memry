@@ -11,7 +11,9 @@ use memry_core::api::editor::{EditorError, Origin};
 use memry_core::sync::body_debt;
 use memry_test_kit::on_small_stack;
 use yrs::updates::decoder::Decode as _;
-use yrs::{StateVector, Text as _, XmlFragment as _};
+use yrs::{
+    StateVector, Text as _, TransactionMut, XmlFragment as _, XmlFragmentRef, XmlOut, XmlTextRef,
+};
 
 use crate::editor_fork_exact::{block, debt, group, listen, server_row};
 use crate::editor_support::{Fixture, Replica, fixture};
@@ -96,6 +98,63 @@ fn a_windows_delete_of_a_later_root_keeps_its_text_here_and_on_the_other_device(
     assert_eq!(f.queued(&note), 1);
     let heard = heard.lock().unwrap().clone();
     assert_eq!(heard, vec![(local[0].clone(), Origin::System)]);
+}
+
+/// The text of the first block of the first root.
+fn first_text(txn: &mut TransactionMut<'_>, body: &XmlFragmentRef) -> XmlTextRef {
+    let element = |out: Option<XmlOut>| match out {
+        Some(XmlOut::Element(element)) => element,
+        _ => panic!("an element"),
+    };
+    let group = element(body.get(txn, 0));
+    let container = element(group.get(txn, 0));
+    let paragraph = element(container.get(txn, 0));
+    match paragraph.get(txn, 0) {
+        Some(XmlOut::Text(text)) => text,
+        _ => panic!("a text"),
+    }
+}
+
+/// A window's edit may wait for an earlier one the host does not hold yet. Its deletes apply at
+/// once, so the merge goes ahead of it; once the earlier edit lands, both integrate into the
+/// first root, and nothing of either root is lost.
+#[test]
+fn an_edit_waiting_for_an_earlier_one_is_merged_ahead_of_and_integrates_later() {
+    let f = fixture();
+    let note = f.note();
+    stored(&f, &note, &seeds_and_edit());
+    let window = Replica::from_state(1, &f.editor.open(&note, "main").expect("open").state);
+    let (earlier, ()) = window.write(|txn, body| {
+        let text = first_text(txn, body);
+        text.insert(txn, text.len(txn), " typed");
+    });
+    let (waiting, ()) = window.write(|txn, body| {
+        let text = first_text(txn, body);
+        text.insert(txn, text.len(txn), " then more");
+        let later = body.len(txn) - 1;
+        body.remove_range(txn, 1, later);
+    });
+
+    f.editor
+        .apply_update(&note, &waiting, "main")
+        .expect("lands");
+    assert_eq!(
+        f.local_blobs(&note).len(),
+        2,
+        "the merge, then the waiting edit"
+    );
+    f.editor
+        .apply_update(&note, &earlier, "main")
+        .expect("lands");
+
+    let here = reopened(&f, &note);
+    assert_eq!(here.roots(), 1);
+    for words in [
+        "words of a typed then more",
+        "words of b and a week of edits",
+    ] {
+        assert!(here.text().contains(words), "{words}: {}", here.text());
+    }
 }
 
 /// A pull stores the server's log page by page with the debt standing: B's edit may still be to
