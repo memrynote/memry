@@ -83,9 +83,11 @@ Since 2026-11-17 the skills filter `properties.platform IN ('darwin', 'win32', '
 `.agents/skills/growth-review/collect.js` in its activation and retention queries, and
 `.agents/skills/inspect-users/collect.js` in its anonymous-install query.
 
-Action 369611 still has no platform filter. Its own description says it backs the dashboard's
-weekly numbers, and growth-review reads its weekly engaged installs from the same source, so
-those include iOS from the week of 2026-11-08. Kaan's part:
+Since 2026-12-03 the "Growth · Weekly summary" insight (K6VSQnix), the source of growth-review's
+weekly engaged installs, filters the same desktop platforms and drops the onboarding
+`setting_changed`. Before that, its weekly numbers included iOS from the week of 2026-11-08.
+
+Action 369611 still has no platform filter. Kaan's part:
 
 1. Add a `platform` filter (`darwin`, `win32`, `linux`) to each of the 17 steps of action 369611.
 2. Save `queries/activation-weekly.sql` as the insight above.
