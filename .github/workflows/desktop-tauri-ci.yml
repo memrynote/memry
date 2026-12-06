@@ -41,7 +41,7 @@ on:
   merge_group:
   workflow_dispatch:
     inputs:
-      # The Windows and Ubuntu VM checks of #3540 load the embedding model from the arm64 e2e
+      # The Windows, Ubuntu and macOS checks of #3540 load the embedding model from the arm64 e2e
       # artifacts. Off by default, so PR, queue and scheduled runs keep their time.
       embed_worker:
         description: Build the arm64 e2e memry-ml-worker with `embed` and check it embeds one string
@@ -519,7 +519,7 @@ jobs:
       # and ocr; `embed` too, linking ONNX Runtime, only in a dispatch with `embed_worker`), fetch
       # pdfium and ship both with the app, so the Windows and Ubuntu VMs run PDF and OCR and the
       # windows-arm64 specs read attachments. The Tesseract cmake build is cached under the key
-      # rust-ci.yml shares.
+      # rust-ci.yml shares. macos-arm64 builds the worker (pdf and embed, no ocr) only in that dispatch.
       - name: Tesseract sources
         if: matrix.variant == 'e2e' && contains(fromJSON('["windows-arm64","linux-arm64"]'), matrix.platform)
         uses: ./.github/actions/tesseract-sources
@@ -528,19 +528,20 @@ jobs:
 
       # After the app build, so ORT_LIB_LOCATION reaches only the worker's.
       - name: ONNX Runtime static library (embed worker)
-        if: matrix.variant == 'e2e' && contains(fromJSON('["windows-arm64","linux-arm64"]'), matrix.platform) && github.event_name == 'workflow_dispatch' && inputs.embed_worker
+        if: matrix.variant == 'e2e' && contains(fromJSON('["windows-arm64","linux-arm64","macos-arm64"]'), matrix.platform) && github.event_name == 'workflow_dispatch' && inputs.embed_worker
         uses: ./.github/actions/ort-static
         with:
           token: ${{ github.token }}
 
       - name: Build memry-ml-worker and fetch pdfium
-        if: matrix.variant == 'e2e' && contains(fromJSON('["windows-arm64","linux-arm64"]'), matrix.platform)
+        if: matrix.variant == 'e2e' && (contains(fromJSON('["windows-arm64","linux-arm64"]'), matrix.platform) || (matrix.platform == 'macos-arm64' && github.event_name == 'workflow_dispatch' && inputs.embed_worker))
         env:
-          FEATURES: ${{ (github.event_name == 'workflow_dispatch' && inputs.embed_worker) && 'pdf,ocr,embed' || 'pdf,ocr' }}
+          FEATURES: ${{ matrix.platform == 'macos-arm64' && 'pdf,embed' || ((github.event_name == 'workflow_dispatch' && inputs.embed_worker) && 'pdf,ocr,embed' || 'pdf,ocr') }}
         run: |
           (cd crates && cargo build -p memry-ml-worker --bin memry-ml-worker --no-default-features --features "$FEATURES" --target ${{ matrix.triple }})
           case "${{ matrix.platform }}" in
             windows-arm64) target=win32-arm64 ;;
+            macos-arm64) target=darwin-arm64 ;;
             *) target=linux-arm64 ;;
           esac
           node scripts/fetch-pdfium.mjs --target "$target"
@@ -597,7 +598,7 @@ jobs:
       # (`debug_resource_dir`, ml_worker.rs).
       - name: Stage the app with its file text files
         id: stage
-        if: matrix.variant == 'e2e' && contains(fromJSON('["windows-arm64","linux-arm64"]'), matrix.platform)
+        if: matrix.variant == 'e2e' && (contains(fromJSON('["windows-arm64","linux-arm64"]'), matrix.platform) || (matrix.platform == 'macos-arm64' && github.event_name == 'workflow_dispatch' && inputs.embed_worker))
         run: |
           dir="$RUNNER_TEMP/app-artifact"
           bin="${{ steps.binary.outputs.path }}"
@@ -606,7 +607,8 @@ jobs:
           worker=memry-ml-worker
           if [ "${{ runner.os }}" = Windows ]; then worker=memry-ml-worker.exe; fi
           cp "$(dirname "$bin")/$worker" "$dir/"
-          cp -R apps/desktop-tauri/src-tauri/resources/pdfium apps/desktop-tauri/src-tauri/resources/tessdata "$dir/resources/"
+          cp -R apps/desktop-tauri/src-tauri/resources/pdfium "$dir/resources/"
+          if [ "${{ runner.os }}" != macOS ]; then cp -R apps/desktop-tauri/src-tauri/resources/tessdata "$dir/resources/"; fi
           ls -R "$dir" | head -30
           echo "dir=$dir" >> "$GITHUB_OUTPUT"
 
@@ -620,7 +622,7 @@ jobs:
       # The uploaded worker loads the embedding model's text files (pinned in e2e/models.lock, the
       # layout `--model-cache` reads) and embeds one string.
       - name: The worker embeds (embed worker)
-        if: matrix.variant == 'e2e' && contains(fromJSON('["windows-arm64","linux-arm64"]'), matrix.platform) && github.event_name == 'workflow_dispatch' && inputs.embed_worker
+        if: matrix.variant == 'e2e' && contains(fromJSON('["windows-arm64","linux-arm64","macos-arm64"]'), matrix.platform) && github.event_name == 'workflow_dispatch' && inputs.embed_worker
         timeout-minutes: 10
         run: |
           temp="$RUNNER_TEMP"
