@@ -236,6 +236,12 @@ async fn a_media_file_holding_text_is_told_with_its_reason_and_never_reaches_b()
     let [id] = id.as_slice() else {
         panic!("only the picture is referenced: {id:?}");
     };
+    // The queue settles inside the drain, and the re-drive tells its refusals only after the
+    // drain returns (`redrive_uploads`), so the event can trail the database.
+    heard(&told, |event| {
+        matches!(event, SyncEvent::AttachmentFailed { .. }).then_some(())
+    })
+    .await;
     let refused: Vec<_> = told
         .lock()
         .unwrap()
