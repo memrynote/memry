@@ -1,4 +1,5 @@
 import Foundation
+import os
 import PDFKit
 import Synchronization
 import Testing
@@ -201,8 +202,8 @@ struct LensOCRTests {
         let count = ProcessInfo.processInfo.activeProcessorCount + 2
         let image = Self.solidImage(color: .white, size: CGSize(width: 200, height: 200))
         let release = DispatchSemaphore(value: 0)
-        let entered = Mutex(0)
-        let starved = Mutex(0)
+        let entered = OSAllocatedUnfairLock(initialState: 0)
+        let starved = OSAllocatedUnfairLock(initialState: 0)
 
         try await withThrowingTaskGroup(of: Void.self) { group in
             for _ in 0..<count {
