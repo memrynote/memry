@@ -248,7 +248,7 @@ struct CalendarAgendaRow: View {
                         .foregroundStyle(Tokens.Text.secondary.color)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                if item.visualType == "task" {
+                if item.isCompletableTask {
                     Button { actions.complete(item) } label: {
                         Image(systemName: "circle.dashed")
                             .font(Tokens.Typography.body.font)
@@ -268,7 +268,7 @@ struct CalendarAgendaRow: View {
         }
         .buttonStyle(.plain)
         .pointerHover(.row)
-        .modifier(TaskDragSource(id: item.sourceType == "task" ? item.sourceId : nil))
+        .modifier(TaskDragSource(id: item.isCompletableTask ? item.sourceId : nil))
         .calendarItemMenu(actions.contextMenu, item: item)
         .accessibilityLabel(CalendarItemStyle.accessibilityLabel(item))
         .accessibilityIdentifier("calendar.row.\(item.projectionId)")

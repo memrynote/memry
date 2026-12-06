@@ -155,7 +155,7 @@ final class CalendarStore {
 
     func fetch(_ window: CalendarWindow) async {
         let core = core
-        let request = rangeRequest(window)
+        let request = rangeRequest(window, includeTaskOccurrences: true)
         let zone = zone(for: window)
         loading.insert(window)
         defer { loading.remove(window) }
@@ -233,14 +233,20 @@ final class CalendarStore {
         return await read { try core.search(query: query, request: request, zone: zone, nowMs: nowMs) } ?? []
     }
 
-    func rangeRequest(_ window: CalendarWindow, includeUnselected: Bool = true) -> CalendarRangeRequest {
+    func rangeRequest(
+        _ window: CalendarWindow, includeUnselected: Bool = true, includeTaskOccurrences: Bool = false
+    ) -> CalendarRangeRequest {
         Self.rangeRequest(
-            window, state: state, showNotesOnCalendar: showNotesOnCalendar, includeUnselected: includeUnselected
+            window, state: state, showNotesOnCalendar: showNotesOnCalendar, includeUnselected: includeUnselected,
+            includeTaskOccurrences: includeTaskOccurrences
         )
     }
 
+    /// `includeTaskOccurrences` adds read-only previews of repeating tasks'
+    /// later due dates; only the calendar screen's windows ask for them.
     nonisolated static func rangeRequest(
-        _ window: CalendarWindow, state: CalendarViewState, showNotesOnCalendar: Bool, includeUnselected: Bool = true
+        _ window: CalendarWindow, state: CalendarViewState, showNotesOnCalendar: Bool, includeUnselected: Bool = true,
+        includeTaskOccurrences: Bool = false
     ) -> CalendarRangeRequest {
         // Desktop's page asks with `includeUnselectedSources: true` and filters
         // by its own selection (`filterItems`).
@@ -249,7 +255,8 @@ final class CalendarStore {
             endAt: window.endAt,
             includeUnselectedSources: includeUnselected,
             enabledPropertyNames: state.calendarProperties,
-            showNotesByCreated: showNotesOnCalendar
+            showNotesByCreated: showNotesOnCalendar,
+            includeTaskOccurrences: includeTaskOccurrences
         )
     }
 

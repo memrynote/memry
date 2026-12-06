@@ -296,3 +296,24 @@ struct CalendarTokenTests {
         }
     }
 }
+
+@MainActor
+@Suite("Calendar repeating-task previews — #6760")
+struct CalendarTaskOccurrenceTests {
+    private let now = CalendarDates.date("2026-12-01T12:00:00.000Z")!
+
+    @Test func a_preview_cannot_be_completed_and_draws_faded() {
+        var preview = item("t1", start: "2027-12-10T05:00:00.000Z", end: nil, type: "task")
+        preview.isOccurrence = true
+
+        #expect(!preview.isCompletableTask)
+        #expect(preview.isEnded(now: now))
+    }
+
+    @Test func the_current_task_stays_completable_and_unfaded() {
+        let current = item("t1", start: "2026-12-10T05:00:00.000Z", end: nil, type: "task")
+
+        #expect(current.isCompletableTask)
+        #expect(!current.isEnded(now: now))
+    }
+}

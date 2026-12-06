@@ -17951,6 +17951,10 @@ public struct CalendarItem: Equatable, Hashable {
     public var noteId: String?
     public var anchorId: String?
     public var isTriggered: Bool?
+    /**
+     * `isOccurrence`: a later due date of a repeating task, read-only.
+     */
+    public var isOccurrence: Bool
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -17960,7 +17964,10 @@ public struct CalendarItem: Equatable, Hashable {
          */sourceType: String, sourceId: String, title: String, descriptionPreview: String?, startAt: String, endAt: String?, isAllDay: Bool, timezone: String, 
         /**
          * `event | external_event | task | reminder | snooze | note | note_date`.
-         */visualType: String, editability: CalendarEditability, source: CalendarItemSource, binding: CalendarItemBinding?, snoozeOffsetMinutes: Int64?, color: String?, displayColor: String?, noteId: String?, anchorId: String?, isTriggered: Bool?) {
+         */visualType: String, editability: CalendarEditability, source: CalendarItemSource, binding: CalendarItemBinding?, snoozeOffsetMinutes: Int64?, color: String?, displayColor: String?, noteId: String?, anchorId: String?, isTriggered: Bool?, 
+        /**
+         * `isOccurrence`: a later due date of a repeating task, read-only.
+         */isOccurrence: Bool = false) {
         self.projectionId = projectionId
         self.sourceType = sourceType
         self.sourceId = sourceId
@@ -17980,6 +17987,7 @@ public struct CalendarItem: Equatable, Hashable {
         self.noteId = noteId
         self.anchorId = anchorId
         self.isTriggered = isTriggered
+        self.isOccurrence = isOccurrence
     }
 
     
@@ -18016,7 +18024,8 @@ public struct FfiConverterTypeCalendarItem: FfiConverterRustBuffer {
                 displayColor: FfiConverterOptionString.read(from: &buf), 
                 noteId: FfiConverterOptionString.read(from: &buf), 
                 anchorId: FfiConverterOptionString.read(from: &buf), 
-                isTriggered: FfiConverterOptionBool.read(from: &buf)
+                isTriggered: FfiConverterOptionBool.read(from: &buf), 
+                isOccurrence: FfiConverterBool.read(from: &buf)
         )
     }
 
@@ -18040,6 +18049,7 @@ public struct FfiConverterTypeCalendarItem: FfiConverterRustBuffer {
         FfiConverterOptionString.write(value.noteId, into: &buf)
         FfiConverterOptionString.write(value.anchorId, into: &buf)
         FfiConverterOptionBool.write(value.isTriggered, into: &buf)
+        FfiConverterBool.write(value.isOccurrence, into: &buf)
     }
 }
 
@@ -18463,15 +18473,23 @@ public struct CalendarRangeRequest: Equatable, Hashable {
     public var includeUnselectedSources: Bool
     public var enabledPropertyNames: [String]
     public var showNotesByCreated: Bool
+    /**
+     * `includeTaskOccurrences`: the calendar screen's own windows only.
+     */
+    public var includeTaskOccurrences: Bool
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(startAt: String, endAt: String, includeUnselectedSources: Bool, enabledPropertyNames: [String], showNotesByCreated: Bool) {
+    public init(startAt: String, endAt: String, includeUnselectedSources: Bool, enabledPropertyNames: [String], showNotesByCreated: Bool, 
+        /**
+         * `includeTaskOccurrences`: the calendar screen's own windows only.
+         */includeTaskOccurrences: Bool = false) {
         self.startAt = startAt
         self.endAt = endAt
         self.includeUnselectedSources = includeUnselectedSources
         self.enabledPropertyNames = enabledPropertyNames
         self.showNotesByCreated = showNotesByCreated
+        self.includeTaskOccurrences = includeTaskOccurrences
     }
 
     
@@ -18494,7 +18512,8 @@ public struct FfiConverterTypeCalendarRangeRequest: FfiConverterRustBuffer {
                 endAt: FfiConverterString.read(from: &buf), 
                 includeUnselectedSources: FfiConverterBool.read(from: &buf), 
                 enabledPropertyNames: FfiConverterSequenceString.read(from: &buf), 
-                showNotesByCreated: FfiConverterBool.read(from: &buf)
+                showNotesByCreated: FfiConverterBool.read(from: &buf), 
+                includeTaskOccurrences: FfiConverterBool.read(from: &buf)
         )
     }
 
@@ -18504,6 +18523,7 @@ public struct FfiConverterTypeCalendarRangeRequest: FfiConverterRustBuffer {
         FfiConverterBool.write(value.includeUnselectedSources, into: &buf)
         FfiConverterSequenceString.write(value.enabledPropertyNames, into: &buf)
         FfiConverterBool.write(value.showNotesByCreated, into: &buf)
+        FfiConverterBool.write(value.includeTaskOccurrences, into: &buf)
     }
 }
 

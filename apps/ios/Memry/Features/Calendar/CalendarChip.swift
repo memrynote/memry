@@ -140,7 +140,7 @@ struct CalendarChip: View {
 
     @ViewBuilder
     private func checkbox(_ hue: Tokens.Calendar.Hue) -> some View {
-        if item.visualType == "task", onComplete != nil {
+        if item.isCompletableTask, onComplete != nil {
             Button {
                 onComplete?()
             } label: {

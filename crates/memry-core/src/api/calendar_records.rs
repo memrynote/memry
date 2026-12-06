@@ -85,6 +85,9 @@ pub struct CalendarItem {
     pub note_id: Option<String>,
     pub anchor_id: Option<String>,
     pub is_triggered: Option<bool>,
+    /// `isOccurrence`: a later due date of a repeating task, read-only.
+    #[uniffi(default = false)]
+    pub is_occurrence: bool,
 }
 
 impl From<SourceMeta> for CalendarItemSource {
@@ -139,6 +142,7 @@ impl From<ProjectionItem> for CalendarItem {
             note_id: item.note_id,
             anchor_id: item.anchor_id,
             is_triggered: item.is_triggered,
+            is_occurrence: item.is_occurrence,
         }
     }
 }
@@ -151,6 +155,9 @@ pub struct CalendarRangeRequest {
     pub include_unselected_sources: bool,
     pub enabled_property_names: Vec<String>,
     pub show_notes_by_created: bool,
+    /// `includeTaskOccurrences`: the calendar screen's own windows only.
+    #[uniffi(default = false)]
+    pub include_task_occurrences: bool,
 }
 
 /// `CalendarSourceRecord`.

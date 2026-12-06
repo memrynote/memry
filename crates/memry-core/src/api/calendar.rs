@@ -85,8 +85,7 @@ fn range_input(request: CalendarRangeRequest, zone: &CalendarZone) -> RangeInput
         enabled_property_names: request.enabled_property_names,
         show_notes_by_created: request.show_notes_by_created,
         local_timezone: zone.identifier.clone(),
-        // iOS task actions do not read editability yet (#6760).
-        include_task_occurrences: false,
+        include_task_occurrences: request.include_task_occurrences,
         now_ms: now_ms(),
     }
 }
@@ -126,6 +125,8 @@ impl VaultCalendar {
         self.db.call_blocking(move |conn| {
             let mut input = range_input(request, &zone);
             input.include_unselected_sources = true;
+            // Desktop search reads no previews: a daily series would crowd it.
+            input.include_task_occurrences = false;
             Ok(
                 projection::search(conn, &zone, &input, &query, now_ms, MAX_SEARCH_RESULTS)?
                     .into_iter()

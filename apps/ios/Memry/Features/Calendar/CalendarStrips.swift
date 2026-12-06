@@ -126,7 +126,7 @@ struct CalendarAllDayStrip: View {
                     ForEach(spans, id: \.projectionId) { item in
                         CalendarChip(
                             item: item, now: now,
-                            onComplete: item.visualType == "task" ? { actions.complete(item) } : nil,
+                            onComplete: item.isCompletableTask ? { actions.complete(item) } : nil,
                             spanLabel: label(item),
                             showsTime: CalendarDates.spanStart(item) == day
                         )

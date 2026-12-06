@@ -145,7 +145,7 @@ struct CalendarGridChip: View {
         let dragging = dragState?.projectionId == item.projectionId
         CalendarChip(
             item: item, layout: layout, now: now, isSelected: dragging,
-            onComplete: item.visualType == "task" ? { actions.complete(item) } : nil
+            onComplete: item.isCompletableTask ? { actions.complete(item) } : nil
         )
         .pointerHover(.card(radius: Tokens.Calendar.chipRadius))
         .offset(y: dragging && dragState?.edge == .move ? CGFloat(liveDelta) / 60 * hourHeight : 0)
@@ -187,7 +187,7 @@ struct CalendarGridChip: View {
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { actions.open(item) }
         .accessibilityActions {
-            if item.visualType == "task" {
+            if item.isCompletableTask {
                 Button(CalendarCopy.completeTask(item.title)) { actions.complete(item) }
             }
             if item.canDrag, let move = actions.move {

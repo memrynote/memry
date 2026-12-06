@@ -100,7 +100,7 @@ extension CalendarScreen {
     @ViewBuilder
     func itemMenu(_ item: CalendarItem) -> some View {
         Button { open(item) } label: { Label(CalendarCopy.open, systemImage: "arrow.up.forward.square") }
-        if item.visualType == "task" {
+        if item.isCompletableTask {
             Button { Task { await store.completeTask(item) } } label: {
                 Label(CalendarCopy.completeTask(item.title), systemImage: "checkmark.circle")
             }
