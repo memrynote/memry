@@ -364,6 +364,9 @@ fn a_rebuild_asked_mid_backfill_cuts_it_and_answers_with_its_counts() {
         l.owes(id);
     }
     l.settled();
+    // The open's passes may already have reported: on a slow runner its reconcile embeds the
+    // `vault_env` probe note, with its own `complete`, before the probe's event does.
+    let before = l.progress.lock().unwrap().len();
     let (gate, reached) = l.hold_next();
     l.indexing.store(false, Ordering::SeqCst);
     drain_deferred(&l.e.session, &l.index);
@@ -393,7 +396,7 @@ fn a_rebuild_asked_mid_backfill_cuts_it_and_answers_with_its_counts() {
         (u32::try_from(notes).unwrap(), 0)
     );
     let done = |step: &EmbeddingProgress| step.phase == Pass::Complete;
-    let progress = l.progress.lock().unwrap().clone();
+    let progress = l.progress.lock().unwrap()[before..].to_vec();
     assert_eq!(
         progress.iter().filter(|step| done(step)).count(),
         1,
