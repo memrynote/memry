@@ -77,7 +77,7 @@ import { configureSessionPermissions } from './session-permissions'
 import { startSnoozeScheduler, stopSnoozeScheduler, checkDueItemsOnStartup } from './inbox/snooze'
 import { stopVoiceModel } from './inbox/voice-model'
 import { stopImageProcessing } from './image-processing/bridge'
-import { getEmbeddingWorkerCrashContext, stopEmbeddingModel } from './lib/embeddings'
+import { getEmbeddingWorkerCrashContext, shutdownEmbeddingModel } from './lib/embeddings'
 import { startReminderScheduler, stopReminderScheduler } from './lib/reminders'
 import { startInboxReviewScheduler, stopInboxReviewScheduler } from './inbox/review-scheduler'
 import { startReadwiseScheduler, stopReadwiseScheduler } from './readwise/runtime-effects'
@@ -2288,7 +2288,7 @@ app.on('before-quit', (event) => {
         const utilities: Array<[string, () => Promise<void>]> = [
           ['voice transcription', stopVoiceModel],
           ['image processing', stopImageProcessing],
-          ['embeddings', stopEmbeddingModel]
+          ['embeddings', shutdownEmbeddingModel]
         ]
         shutdownLog.info('stopping utility processes...')
         const results = await Promise.allSettled(utilities.map(([, stop]) => stop()))

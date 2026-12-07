@@ -1037,6 +1037,11 @@ export async function stopEmbeddingModel(): Promise<void> {
   await bridge.stop()
 }
 
+/** App quit: stop the worker. Unlike {@link stopEmbeddingModel}, it is not forked again. */
+export async function shutdownEmbeddingModel(): Promise<void> {
+  await bridge.stop()
+}
+
 /**
  * Clear the model-load circuit breaker so the next embedding attempt retries a
  * fresh load. Call when the user re-enables AI after a failed/stalled load (#803).
