@@ -1,11 +1,12 @@
-//! The app's own clipboard access: the text read of quick capture's prefill and Edit > Paste and
-//! Match Style, the image write of `clipboard_write_image`, the webview paste of the editor menu's
+//! The app's own clipboard access: the text and image reads of quick capture's prefill and Edit >
+//! Paste and Match Style, the image write of `clipboard_write_image`, the webview paste of the editor menu's
 //! Paste, the file list of a Linux file manager's copy, and the recovery phrase's copy and clear
 //! (`memry_desktop::shell::secret_clipboard`).
 
 use std::sync::OnceLock;
 use std::time::Duration;
 
+use memry_desktop::shell::clipboard_image;
 use memry_desktop::shell::secret_clipboard::{Marker, Pasteboard, SecretClipboard, Timer};
 use tauri::image::Image;
 use tauri::{AppHandle, Runtime, WebviewWindow, Wry};
@@ -34,6 +35,25 @@ pub async fn read_text(app: &AppHandle<Wry>) -> String {
             String::new()
         }
     }
+}
+
+/// The clipboard image as one PNG, `None` when the clipboard holds none, for quick capture's
+/// attachment. WKWebView refuses the page's own `navigator.clipboard.read()` without a user
+/// gesture (#7250), so every platform reads here, as the text prefill does. Blocking work, never on
+/// the main thread (above).
+pub fn read_png() -> Result<Option<Vec<u8>>, CommandError> {
+    let failed =
+        |message: String| CommandError::new(ErrorKind::Internal, "clipboard_read_image", message);
+    let image = match arboard::Clipboard::new().and_then(|mut clipboard| clipboard.get_image()) {
+        Ok(image) => image,
+        // Empty, or text or files only: nothing to attach.
+        Err(arboard::Error::ContentNotAvailable) => return Ok(None),
+        Err(error) => return Err(failed(error.to_string())),
+    };
+    let side = |length: usize| u32::try_from(length).unwrap_or(u32::MAX);
+    clipboard_image::encode_png(side(image.width), side(image.height), &image.bytes)
+        .map(Some)
+        .map_err(failed)
 }
 
 /// Decodes `png` and puts it on the clipboard as an image. The caller has checked the header

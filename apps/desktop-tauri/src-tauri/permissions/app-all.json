@@ -115,6 +115,7 @@
           "canvas_update",
           "canvas_upload_asset",
           "clipboard_clear_sensitive",
+          "clipboard_read_image",
           "clipboard_write_image",
           "clipboard_write_sensitive",
           "crdt_apply_update",

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type React from 'react'
 import { AISettingsProvider } from '@/contexts/ai-settings-context'
@@ -16,8 +16,22 @@ const mocks = vi.hoisted(() => ({
   windowClose: vi.fn(),
   resize: vi.fn(),
   clipboardReadText: vi.fn(),
+  readBinary: vi.fn(),
+  log: { error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn() },
   openSettings: vi.fn()
 }))
+
+const PNG_BYTES = new Uint8Array([0x89, 0x50, 0x4e, 0x47])
+
+// jsdom's Blob has no `arrayBuffer`; FileReader reads it.
+function bytesOf(blob: Blob): Promise<Uint8Array> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.addEventListener('load', () => resolve(new Uint8Array(reader.result as ArrayBuffer)))
+    reader.addEventListener('error', () => reject(new Error('the blob was not read')))
+    reader.readAsArrayBuffer(blob)
+  })
+}
 
 vi.mock('@memry/i18n/renderer', () => ({
   useT: () => ({ t: (key: string) => key })
@@ -30,7 +44,12 @@ vi.mock('react-i18next', () => ({
 }))
 
 vi.mock('@/lib/logger', () => ({
-  createLogger: () => ({ error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn() })
+  createLogger: () => mocks.log
+}))
+
+vi.mock('@/lib/ipc-binary', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  readBinary: mocks.readBinary
 }))
 
 vi.mock('@/hooks/use-inbox', () => ({
@@ -216,6 +235,7 @@ describe('QuickCapture', () => {
     })
     mocks.previewLink.mockResolvedValue({ title: 'Preview', domain: 'example.com' })
     mocks.clipboardReadText.mockResolvedValue('')
+    mocks.readBinary.mockResolvedValue(new Uint8Array())
     mocks.windowClose.mockResolvedValue(null)
     mocks.resize.mockResolvedValue(null)
     mocks.openSettings.mockResolvedValue(null)
@@ -229,11 +249,6 @@ describe('QuickCapture', () => {
     vi.stubGlobal('URL', {
       createObjectURL: vi.fn(() => 'blob:test'),
       revokeObjectURL: vi.fn()
-    })
-    vi.stubGlobal('navigator', {
-      clipboard: {
-        read: vi.fn().mockRejectedValue(new Error('no clipboard'))
-      }
     })
     vi.spyOn(commands, 'inboxPreviewLink').mockImplementation(mocks.previewLink)
     vi.spyOn(commands, 'windowClose').mockImplementation(mocks.windowClose)
@@ -261,6 +276,41 @@ describe('QuickCapture', () => {
     })
 
     expect(mocks.resize).toHaveBeenCalledWith(100)
+  })
+
+  it('reads the clipboard image through the shell and attaches it as a PNG', async () => {
+    mocks.readBinary.mockResolvedValue(PNG_BYTES)
+    mocks.clipboardReadText.mockResolvedValue('ignored text')
+
+    render(<QuickCapture />)
+    await act(async () => {
+      vi.runOnlyPendingTimers()
+      await Promise.resolve()
+    })
+
+    expect(mocks.readBinary).toHaveBeenCalledWith('clipboard_read_image')
+    expect(screen.getByTestId('detected-type')).toHaveTextContent('image')
+    const attached = (URL.createObjectURL as ReturnType<typeof vi.fn>).mock.calls[0]?.[0] as Blob
+    expect(attached.type).toBe('image/png')
+    vi.useRealTimers()
+    expect(await bytesOf(attached)).toEqual(PNG_BYTES)
+    expect(mocks.clipboardReadText).not.toHaveBeenCalled()
+  })
+
+  it('logs a refused clipboard image read at warn and still prefills the text', async () => {
+    const refused = new Error('clipboard_read_image failed')
+    mocks.readBinary.mockRejectedValue(refused)
+    mocks.clipboardReadText.mockResolvedValue('fallback text')
+
+    render(<QuickCapture />)
+    await act(async () => {
+      vi.runOnlyPendingTimers()
+      await Promise.resolve()
+    })
+
+    expect(mocks.log.warn).toHaveBeenCalledWith('Failed to read the clipboard image', refused)
+    expect(screen.getByLabelText('quick input')).toHaveValue('fallback text')
+    expect(screen.getByTestId('detected-type')).toHaveTextContent('note')
   })
 
   it('prefills clipboard text and captures notes', async () => {
@@ -405,12 +455,7 @@ describe('QuickCapture', () => {
     'names a clipboard image loaded on mount with the local date at local %s',
     async (_label, hour, minute) => {
       vi.setSystemTime(new Date(2026, 5, 15, hour, minute))
-      ;(navigator.clipboard.read as ReturnType<typeof vi.fn>).mockResolvedValue([
-        {
-          types: ['image/png'],
-          getType: vi.fn().mockResolvedValue(new Blob(['clipboard'], { type: 'image/png' }))
-        }
-      ])
+      mocks.readBinary.mockResolvedValue(PNG_BYTES)
 
       render(<QuickCapture />)
       await act(async () => {
@@ -423,15 +468,15 @@ describe('QuickCapture', () => {
   )
 
   it('loads clipboard images on mount, clears attachments, and reports image capture failures', async () => {
-    const clipboardBlob = Object.assign(new Blob(['clipboard'], { type: 'image/png' }), {
-      arrayBuffer: vi.fn().mockResolvedValue(new ArrayBuffer(6))
+    mocks.readBinary.mockResolvedValue(PNG_BYTES)
+    // jsdom's Blob has no `arrayBuffer`, which the capture reads.
+    Object.defineProperty(Blob.prototype, 'arrayBuffer', {
+      configurable: true,
+      value: () => Promise.resolve(new ArrayBuffer(6))
     })
-    ;(navigator.clipboard.read as ReturnType<typeof vi.fn>).mockResolvedValue([
-      {
-        types: ['text/plain', 'image/png'],
-        getType: vi.fn().mockResolvedValue(clipboardBlob)
-      }
-    ])
+    onTestFinished(() => {
+      delete (Blob.prototype as { arrayBuffer?: unknown }).arrayBuffer
+    })
     mocks.captureImage.mockResolvedValue({ success: false, error: new Error('upload failed') })
 
     render(<QuickCapture />)

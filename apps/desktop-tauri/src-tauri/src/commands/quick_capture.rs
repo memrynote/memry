@@ -1,6 +1,7 @@
 //! The quick capture window's own commands (`quick-capture:resize` and
 //! `quick-capture:open-settings` of `apps/desktop/src/main/index.ts`). Closing it is
-//! `window_close`, and its clipboard prefill is `shell_clipboard_read_text`.
+//! `window_close`, and its clipboard prefill is `clipboard_read_image`, then
+//! `shell_clipboard_read_text`.
 
 use tauri::{AppHandle, Wry};
 
