@@ -138,6 +138,7 @@
           "drop_stage_chunk",
           "drop_stage_finish",
           "drop_stage_os_files",
+          "drop_stage_read",
           "drop_stage_release",
           "feedback_submit",
           "flush_done",
