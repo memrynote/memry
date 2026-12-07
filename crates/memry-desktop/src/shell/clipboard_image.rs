@@ -2,6 +2,12 @@
 //! command reads no file and writes nothing but the clipboard, so a body that names a file (a vault
 //! path, `/etc/passwd`) is refused as "not a PNG" rather than opened. The header is checked before
 //! the decoder runs, so a PNG that declares more pixels than the caps allocates nothing.
+//!
+//! `clipboard_read_image` goes the other way: the clipboard's pixels, encoded here as one PNG for
+//! quick capture's attachment, under the same caps.
+
+use image::codecs::png::{CompressionType, FilterType, PngEncoder};
+use image::{ExtendedColorType, ImageEncoder};
 
 /// The largest encoded PNG accepted. The mind map's export at scale 2 stays far below it.
 pub const MAX_BYTES: usize = 64 * 1024 * 1024;
@@ -50,6 +56,28 @@ pub fn png_size(bytes: &[u8]) -> Result<(u32, u32), ImageRefusal> {
         return Err(ImageRefusal::TooLarge);
     }
     Ok((width, height))
+}
+
+/// The `width` x `height` RGBA8 pixels of a clipboard image as one PNG. Refused past the caps,
+/// or when `rgba` is not exactly that many pixels, before the encoder runs.
+pub fn encode_png(width: u32, height: u32, rgba: &[u8]) -> Result<Vec<u8>, String> {
+    if width > MAX_SIDE || height > MAX_SIDE || u64::from(width) * u64::from(height) > MAX_PIXELS {
+        return Err(format!(
+            "the clipboard image is too large ({width}x{height})"
+        ));
+    }
+    if width == 0 || height == 0 || rgba.len() as u64 != u64::from(width) * u64::from(height) * 4 {
+        return Err(format!(
+            "the clipboard image holds {} bytes, not {width}x{height} RGBA pixels",
+            rgba.len()
+        ));
+    }
+    let mut png = Vec::new();
+    // Fast: a full-screen capture is opened at once, and the attachment is saved as it is.
+    PngEncoder::new_with_quality(&mut png, CompressionType::Fast, FilterType::Adaptive)
+        .write_image(rgba, width, height, ExtendedColorType::Rgba8)
+        .map_err(|error| error.to_string())?;
+    Ok(png)
 }
 
 #[cfg(test)]
@@ -112,5 +140,24 @@ mod tests {
         let mut body = header(10, 10);
         body.resize(MAX_BYTES + 1, 0);
         assert_eq!(png_size(&body), Err(ImageRefusal::TooLarge));
+    }
+
+    #[test]
+    fn clipboard_pixels_encode_to_a_png_that_decodes_to_the_same_pixels() {
+        let rgba: Vec<u8> = (0..3 * 2 * 4).map(|byte| byte as u8 * 10).collect();
+        let png = encode_png(3, 2, &rgba).expect("encoded");
+        assert_eq!(png_size(&png), Ok((3, 2)));
+        let decoded = image::load_from_memory_with_format(&png, image::ImageFormat::Png)
+            .expect("decoded")
+            .into_rgba8();
+        assert_eq!(decoded.into_raw(), rgba);
+    }
+
+    #[test]
+    fn clipboard_pixels_past_the_caps_or_the_wrong_length_are_refused() {
+        assert!(encode_png(MAX_SIDE + 1, 1, &[]).is_err());
+        assert!(encode_png(16_384, 16_384, &[]).is_err());
+        assert!(encode_png(2, 2, &[0; 15]).is_err());
+        assert!(encode_png(0, 0, &[]).is_err());
     }
 }

@@ -277,7 +277,8 @@ const STICKY_TAB: [&str; 5] = [
 ];
 
 /// The `quick-capture` permission: what the quick capture renderer calls besides `boot`.
-const QUICK_CAPTURE: [&str; 13] = [
+const QUICK_CAPTURE: [&str; 14] = [
+    "clipboard_read_image",
     "inbox_capture_image",
     "inbox_capture_link",
     "inbox_capture_text",
