@@ -19,6 +19,7 @@ import type {
   CalendarGoogleSettings,
   CalendarProviderSettings,
   GlobalCaptureResult,
+  InboxSettings,
   StickyShortcutResult
 } from '@memry/contracts/settings-schemas'
 import {
@@ -147,7 +148,7 @@ const backup = group<BackupSettingsDTO>('backup')
 const calendar = group<Record<string, unknown>>('calendar')
 const calendarGoogle = group<CalendarGoogleSettings>('calendar.google')
 const features = group<Record<string, unknown>>('features')
-const inbox = group<Record<string, unknown>>('inbox')
+const inbox = group<InboxSettings>('inbox')
 const sticky = group<Record<string, unknown>>('sticky')
 const graph = group<GraphSettingsDTO>('graph')
 const journal = group<JournalSettings>('journal')
