@@ -125,7 +125,7 @@ A `dropped` row names one of these reasons first:
 | `project-unassign` | pending | file chips case skipped in the port (project-unassign.e2e.ts:142): notes_list has no row for an imported image file (#4209) |
 | `property-space-input` | `specs/notes/property-space-input.e2e.ts` | |
 | `property-status-options` | `specs/notes/property-status-options.e2e.ts` | |
-| `quick-capture` | pending | fallback shortcut case skipped in the port (quick-capture.e2e.ts:133): e2e_global_shortcut_state does not report fallbackAttempted |
+| `quick-capture` | `specs/inbox/quick-capture.e2e.ts` | |
 | `readwise-takeover` | `specs/two-device/readwise-takeover.e2e.ts` | |
 | `restored-tab-in-memory-keeps-note-body` | dropped | crdt-store-process: the in-memory session after a preflight crash |
 | `save-note-as-template` | `specs/notes/save-note-as-template.e2e.ts` | |

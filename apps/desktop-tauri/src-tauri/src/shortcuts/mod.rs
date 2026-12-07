@@ -106,6 +106,14 @@ impl ShortcutService {
         (capture.configured.held.clone(), capture.fallback_held())
     }
 
+    /// Whether the fallback was tried since launch, held or refused.
+    pub fn fallback_attempted(&self) -> bool {
+        self.capture
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .fallback_attempted()
+    }
+
     /// What a press does: opens quick capture. Runs on the main thread, so it only hands off.
     pub fn press(&self, app: &AppHandle<Wry>) {
         self.presses.fetch_add(1, Ordering::SeqCst);
