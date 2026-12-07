@@ -199,6 +199,7 @@ pub(crate) fn chat_on(
         let store = AgentStore::open(
             StoreParts {
                 vault: open.vault.clone(),
+                vault_id: open.vault_id.clone(),
                 keys: keys.clone(),
                 device_id: "device-a".into(),
                 gate: EntitlementGate::new(watch::Sender::new(false).subscribe()),

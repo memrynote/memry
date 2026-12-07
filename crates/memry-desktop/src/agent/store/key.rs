@@ -12,7 +12,7 @@ use tokio::sync::broadcast;
 use tokio::sync::broadcast::error::RecvError;
 
 use super::ephemeral::Ephemeral;
-use super::gate::EntitlementGate;
+use super::gate::{self, EntitlementGate};
 use super::sealed::Sealed;
 use super::{AgentStore, Records};
 use crate::session::at_rest_key::{AtRestKeyGuard, AtRestKeys, KeyError};
@@ -20,6 +20,8 @@ use crate::session::at_rest_key::{AtRestKeyGuard, AtRestKeys, KeyError};
 /// What [`AgentStore::open`] is built from.
 pub struct StoreParts {
     pub vault: Arc<Vault>,
+    /// The id the agent's conversations are written under, which the backfill queues.
+    pub vault_id: String,
     pub keys: Arc<AtRestKeys>,
     /// This device's id, the clock key of its writes.
     pub device_id: String,
@@ -30,25 +32,37 @@ pub struct StoreParts {
 
 impl AgentStore {
     /// Opens the store. Blocking: reading the keychain can wait on a prompt. `runtime` runs the
-    /// retry after a keychain that did not answer.
+    /// backfill for the store's life, and the retry after a keychain that did not answer.
     pub fn open(parts: StoreParts, runtime: &tokio::runtime::Handle) -> Arc<Self> {
         let StoreParts {
             vault,
+            vault_id,
             keys,
             device_id,
             gate,
             keychain_recovered,
         } = parts;
+        // Holds the vault's database no longer than the store holds it: the store's drop aborts it.
+        let backfill = runtime
+            .spawn(gate::run_backfill(
+                gate.subscribe(),
+                vault.db_handle(),
+                vault_id,
+            ))
+            .abort_handle();
         let sealed = SealedParts {
             vault: Arc::downgrade(&vault),
             device_id,
             gate,
         };
         let error = match keys.acquire(&vault) {
-            Ok(guard) => return Arc::new(Self::over(Records::Disk(sealed.with(&vault, guard)))),
+            Ok(guard) => {
+                let disk = Records::Disk(sealed.with(&vault, guard));
+                return Arc::new(Self::over(disk, backfill));
+            }
             Err(error) => error,
         };
-        let store = Arc::new(Self::over(Records::Memory(Ephemeral::default())));
+        let store = Arc::new(Self::over(Records::Memory(Ephemeral::default()), backfill));
         if let KeyError::SecureStore(_) = error {
             tracing::warn!(%error, "agent chat history kept in memory until the keychain answers");
             let retry = runtime.spawn(retry_on_recovery(
