@@ -1711,7 +1711,7 @@ jobs:
 
   # One run of the whole plan saturated the runner (load 260 to 670, no free memory, the disk-image
   # I/O pool exhausted), so Swift Testing time limits fired 70 to 100 s late and the stall watchdog
-  # killed runs (#3517). Each shard runs a quarter of the suites, balanced by measured durations in
+  # killed runs (#3517). Each shard runs a quarter of the suites, balanced by measured runs in
   # apps/ios/TestPlans/UnitShards.json (apps/ios/scripts/unit-shards.mjs; the last shard runs every
   # suite the others do not list, so each suite runs once), with Swift Testing's in-process
   # parallelism capped so a shard does not saturate either.
@@ -1735,6 +1735,14 @@ jobs:
       - name: Select Xcode 26
         run: *select-xcode-26
 
+      - name: Pick an iPhone simulator
+        run: *pick-simulator
+
+      # In the background, while the products download: boot and first launch took about 4 minutes
+      # of each shard. xcodebuild waits for a simulator that is still booting.
+      - name: Start booting the simulator
+        run: nohup xcrun simctl bootstatus "$SIM_UDID" -b >"$RUNNER_TEMP/simulator-boot.log" 2>&1 &
+
       - name: Download the test products
         uses: actions/download-artifact@v4
         with:
@@ -1746,9 +1754,6 @@ jobs:
           tar -xf "$RUNNER_TEMP/ios-unit-products.tar" -C "$RUNNER_TEMP"
           xctestrun=$(ls "$RUNNER_TEMP"/Products/Memry_Unit_*.xctestrun)
           echo "XCTESTRUN=$xctestrun" >> "$GITHUB_ENV"
-
-      - name: Pick an iPhone simulator
-        run: *pick-simulator
 
       # The time allowances stop a hung XCTest. Swift Testing tests (most of the plan) take none of
       # them, and the hang in #3967 stalls the whole test process, so the watchdog ends a run that

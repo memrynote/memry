@@ -2,20 +2,27 @@
 // .github/workflows/rust-ci.yml. One job ran the whole plan, and its hundreds of concurrent tests
 // saturated the runner until time limits fired late and the stall watchdog killed the run (#3517).
 //
-// apps/ios/TestPlans/UnitShards.json lists the suites of every shard but the last; the last shard
-// runs every other suite. A suite is a top-level test type, the first part of a test identifier,
-// so a suite new to MemryTests runs exactly once, in the last shard, with no edit here.
+// apps/ios/TestPlans/UnitShards.json lists the units of every shard but the last; the last shard
+// runs every other unit. A unit is a top-level test type, the first part of a test identifier, so a
+// suite new to MemryTests runs exactly once, in the last shard, with no edit here. The parents in
+// `split` are serialized suites whose nested suites only need to stay off each other's window in
+// one process; each nested suite (`Parent/Nested`) is a unit of its own, so the serialized chain
+// spreads over the shards instead of running end to end in one.
 //
 //   node apps/ios/scripts/unit-shards.mjs check
-//       fails when a suite is in two shards, a shard lists none, or a listed suite is no longer declared in MemryTests
+//       fails when a unit is in two shards or inside another listed unit, a shard lists none, or a
+//       listed unit is no longer declared in MemryTests
 //   node apps/ios/scripts/unit-shards.mjs args <shard> <total>
 //       runs `check`, fails unless <total> is the number of shards, then prints the xcodebuild
 //       -only-testing (or, for the last shard, -skip-testing) arguments of <shard>, one per line
 //   node apps/ios/scripts/unit-shards.mjs plan <shards> <tests.json>...
-//       rewrites UnitShards.json from `xcrun xcresulttool get test-results tests` output, the
-//       `ios-unit-durations-*` artifacts of a run: each suite weighs the sum of its test durations
-//       (the mean over the files that have it), and the heaviest suite goes to the lightest shard
-//       first. The lightest shard becomes the last one, since new suites land there.
+//       rewrites `listed` from `xcrun xcresulttool get test-results tests` output, the
+//       `ios-unit-durations-*` artifacts of a run. Units of a split parent run one at a time, so
+//       they weigh their measured seconds; every other unit weighs its test count, since a
+//       parallel test's duration includes the time it waited for a slot. Each kind is spread
+//       heaviest first onto the lightest shard, the heaviest serialized share pairs with the
+//       lightest parallel one, and the shard with the fewest parallel tests becomes the last,
+//       since new suites land there.
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -24,7 +31,7 @@ const shardsFile = join(ios, 'TestPlans/UnitShards.json')
 const target = 'MemryTests'
 
 function readShards() {
-  return JSON.parse(readFileSync(shardsFile, 'utf8')).listed
+  return JSON.parse(readFileSync(shardsFile, 'utf8'))
 }
 
 function declaredTypes() {
@@ -46,18 +53,22 @@ function declaredTypes() {
 function check(listed) {
   const errors = []
   const seen = new Map()
-  listed.forEach((suites, i) => {
+  listed.forEach((units, i) => {
     // An empty -only-testing list would run the whole plan.
-    if (suites.length === 0) errors.push(`shard ${i + 1} lists no suite`)
-    for (const suite of suites) {
-      if (seen.has(suite))
-        errors.push(`${suite} is in shard ${seen.get(suite) + 1} and shard ${i + 1}`)
-      else seen.set(suite, i)
+    if (units.length === 0) errors.push(`shard ${i + 1} lists no unit`)
+    for (const unit of units) {
+      if (seen.has(unit))
+        errors.push(`${unit} is in shard ${seen.get(unit) + 1} and shard ${i + 1}`)
+      else seen.set(unit, i)
     }
   })
   const declared = declaredTypes()
-  for (const suite of seen.keys())
-    if (!declared.has(suite)) errors.push(`${suite} is listed but not declared in ${target}`)
+  for (const unit of seen.keys()) {
+    if (!declared.has(unit.split('/').at(-1)))
+      errors.push(`${unit} is listed but not declared in ${target}`)
+    for (const other of seen.keys())
+      if (other.startsWith(`${unit}/`)) errors.push(`${other} is inside ${unit}, listed too`)
+  }
   if (errors.length > 0) {
     for (const error of errors) console.error(`unit-shards: ${error}`)
     console.error(`unit-shards: fix ${shardsFile}, or rerun its plan command`)
@@ -65,52 +76,85 @@ function check(listed) {
   }
 }
 
-function suiteWeights(files) {
-  const sums = new Map()
+// unit -> { seconds, count }, each the mean over the files that ran the unit.
+function unitWeights(files, split) {
+  const totals = new Map()
   for (const file of files) {
     const perFile = new Map()
     const walk = (node) => {
       if (node.nodeType === 'Test Case' && node.nodeIdentifier) {
-        const suite = node.nodeIdentifier.split('/')[0]
-        perFile.set(suite, (perFile.get(suite) ?? 0) + (node.durationInSeconds ?? 0))
+        const parts = node.nodeIdentifier.split('/')
+        const unit = parts.slice(0, split.includes(parts[0]) ? 2 : 1).join('/')
+        const weight = perFile.get(unit) ?? { seconds: 0, count: 0 }
+        weight.seconds += node.durationInSeconds ?? 0
+        weight.count += 1
+        perFile.set(unit, weight)
       }
       for (const child of node.children ?? []) walk(child)
     }
     for (const node of JSON.parse(readFileSync(file, 'utf8')).testNodes) walk(node)
-    for (const [suite, seconds] of perFile) {
-      const sum = sums.get(suite) ?? { seconds: 0, files: 0 }
-      sums.set(suite, { seconds: sum.seconds + seconds, files: sum.files + 1 })
+    for (const [unit, { seconds, count }] of perFile) {
+      const total = totals.get(unit) ?? { seconds: 0, count: 0, files: 0 }
+      totals.set(unit, {
+        seconds: total.seconds + seconds,
+        count: total.count + count,
+        files: total.files + 1
+      })
     }
   }
-  return new Map([...sums].map(([suite, { seconds, files }]) => [suite, seconds / files]))
+  return new Map(
+    [...totals].map(([unit, { seconds, count, files }]) => [
+      unit,
+      { seconds: seconds / files, count: count / files }
+    ])
+  )
+}
+
+// Longest-processing-time first: each unit goes to the lightest bin.
+function spread(count, weighted) {
+  const bins = Array.from({ length: count }, () => ({ weight: 0, units: [] }))
+  weighted.sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+  for (const [unit, weight] of weighted) {
+    const bin = bins.reduce((min, b) => (b.weight < min.weight ? b : min))
+    bin.weight += weight
+    bin.units.push(unit)
+  }
+  return bins
 }
 
 function plan(count, files) {
-  const weights = suiteWeights(files)
+  const { split } = readShards()
   const declared = declaredTypes()
-  const bins = Array.from({ length: count }, () => ({ seconds: 0, suites: [] }))
-  const ordered = [...weights].filter(([suite]) => declared.has(suite))
-  ordered.sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-  for (const [suite, seconds] of ordered) {
-    const bin = bins.reduce((min, b) => (b.seconds < min.seconds ? b : min))
-    bin.seconds += seconds
-    bin.suites.push(suite)
-  }
-  bins.sort((a, b) => b.seconds - a.seconds)
-  for (const [i, bin] of bins.entries())
+  const weights = [...unitWeights(files, split)].filter(([unit]) =>
+    declared.has(unit.split('/').at(-1))
+  )
+  const isSerial = (unit) => unit.includes('/')
+  const serial = spread(
+    count,
+    weights.filter(([unit]) => isSerial(unit)).map(([unit, w]) => [unit, w.seconds])
+  ).toSorted((a, b) => b.weight - a.weight)
+  const parallel = spread(
+    count,
+    weights.filter(([unit]) => !isSerial(unit)).map(([unit, w]) => [unit, w.count])
+  ).toSorted((a, b) => a.weight - b.weight)
+  const shards = serial.map((s, i) => ({ serial: s, parallel: parallel[i] }))
+  shards.sort((a, b) => b.parallel.weight - a.parallel.weight)
+  for (const [i, { serial: s, parallel: p }] of shards.entries())
     console.log(
-      `shard ${i + 1}: ${bin.suites.length} suites, ${Math.round(bin.seconds)} s measured`
+      `shard ${i + 1}: ${Math.round(p.weight)} parallel tests, ${Math.round(s.weight)} s serialized`
     )
-  const listed = bins.slice(0, -1).map((bin) => bin.suites.toSorted())
+  const listed = shards
+    .slice(0, -1)
+    .map(({ serial: s, parallel: p }) => [...s.units, ...p.units].toSorted())
   check(listed)
-  writeFileSync(shardsFile, `${JSON.stringify({ listed }, null, 2)}\n`)
+  writeFileSync(shardsFile, `${JSON.stringify({ split, listed }, null, 2)}\n`)
 }
 
 const [command, ...rest] = process.argv.slice(2)
 if (command === 'check') {
-  check(readShards())
+  check(readShards().listed)
 } else if (command === 'args' && rest.length === 2) {
-  const listed = readShards()
+  const { listed } = readShards()
   check(listed)
   const [shard, total] = rest.map(Number)
   if (total !== listed.length + 1) {
@@ -125,8 +169,8 @@ if (command === 'check') {
   }
   const args =
     shard === total
-      ? listed.flat().map((suite) => `-skip-testing:${target}/${suite}`)
-      : listed[shard - 1].map((suite) => `-only-testing:${target}/${suite}`)
+      ? listed.flat().map((unit) => `-skip-testing:${target}/${unit}`)
+      : listed[shard - 1].map((unit) => `-only-testing:${target}/${unit}`)
   console.log(args.join('\n'))
 } else if (command === 'plan' && rest.length >= 2) {
   plan(Number(rest[0]), rest.slice(1))
