@@ -420,7 +420,7 @@ async fn only_a_write_of_a_missing_chunk_since_the_cache_read_folds_again() {
     };
     let mut queue = Queue::default();
     for hash in ["missing", "other"] {
-        queue.enqueue("a", &chunk(hash), "en", &writer, &w.search());
+        queue.enqueue("a", &chunk(hash), "en", &writer, &w.search(), "vault");
     }
     let missing = queue.start_next().expect("a job").key;
     let other = queue.start_next().expect("a job").key;

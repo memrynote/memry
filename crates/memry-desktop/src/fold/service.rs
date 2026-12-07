@@ -314,13 +314,17 @@ impl FoldService {
         if missing.is_empty() {
             return Some(FoldStatus::Ready);
         }
-        let Some(search) = state.open.as_ref().map(|open| open.search.clone()) else {
+        let Some((search, vault_id)) = state
+            .open
+            .as_ref()
+            .map(|open| (open.search.clone(), open.vault_id.clone()))
+        else {
             return Some(FoldStatus::Writing);
         };
         for chunk in missing {
             state
                 .queue
-                .enqueue(note_id, chunk, language, writer, &search);
+                .enqueue(note_id, chunk, language, writer, &search, &vault_id);
         }
         let in_flight = keys.iter().any(|key| state.queue.jobs.contains_key(key));
         let failed = keys.iter().any(|key| state.queue.failed.contains_key(key));

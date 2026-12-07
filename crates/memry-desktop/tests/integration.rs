@@ -245,6 +245,8 @@ mod file_text_ocr;
 mod file_text_runner;
 #[path = "fold_agent.rs"]
 mod fold_agent;
+#[path = "fold_agent_cli.rs"]
+mod fold_agent_cli;
 #[path = "fold_untrusted.rs"]
 mod fold_untrusted;
 #[path = "folder_file.rs"]
