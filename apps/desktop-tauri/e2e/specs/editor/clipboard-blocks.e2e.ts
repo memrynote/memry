@@ -1,6 +1,7 @@
 // Block menu Copy and the paste back, in each webview (#3531 14j-2a). `block-clipboard.ts` puts
-// `blocknote/html`, `text/html` and `text/plain` on the copy event, and falls back to the async
-// clipboard with the two standard types when no copy event fires. The OS clipboard must hold the
+// `blocknote/html`, `text/html`, `text/plain` and the note's `memry/attachment-source` (#7211) on
+// the copy event, and falls back to the async clipboard with the two standard types when no copy
+// event fires. The OS clipboard must hold the
 // note's markdown, and a paste in the app must bring the blocks back with their formatting. The
 // paste runs through `e2e_webview_paste`, the webview's own paste command, because WebDriver keys
 // paste nothing.
@@ -12,12 +13,14 @@ import { test, expect } from '../../harness/test'
 
 /**
  * What every webview does, observed on macOS 15 WKWebView, WebView2 131 and WebKitGTK 2.50.4 (CI)
- * and 2.52.6 (Ubuntu 24.04): the copy event fires, so all three flavours go on it, and a paste in
- * the app reads them back. WebKit keeps the custom type in its own pasteboard entry
+ * and 2.52.6 (Ubuntu 24.04): the copy event fires, so all four flavours go on it, and a paste in
+ * the app reads them back. WebKit keeps the custom types in its own pasteboard entry
  * (`org.webkitgtk.WebKit.custom-pasteboard-data` on Linux) and WebView2 in Chromium's web custom
- * format, so the app gets the blocks and every other app gets HTML and the markdown.
+ * format, so the app gets the blocks and every other app gets HTML and the markdown. Every block
+ * copy names its note in `memry/attachment-source`, attachments or not: the paste decides whether
+ * any ref needs rewriting (`paste-attachments.ts`).
  */
-const FLAVOURS = ['blocknote/html', 'text/html', 'text/plain']
+const FLAVOURS = ['blocknote/html', 'text/html', 'text/plain', 'memry/attachment-source']
 
 interface Recorded {
   copied: string[]

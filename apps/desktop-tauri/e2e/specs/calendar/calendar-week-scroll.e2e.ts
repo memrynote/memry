@@ -65,9 +65,18 @@ async function settledVisibleDayStart(page: Page): Promise<number> {
   return day
 }
 
+/**
+ * The "Connect Google" pill (`google-calendar-connect-prompt.tsx`) renders once the Google status
+ * read returns, and its width pushes the view switcher left: a click aimed at "Week" before then
+ * landed on "Timeline" on Windows (run 47700639820). No Google account is linked here, so the pill
+ * always shows; `calendar-marquee`'s `openCalendar` waits the same way.
+ */
 async function openCalendarWeekView(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Calendar' }).click()
   await expect(page.getByTestId('calendar-page')).toBeVisible()
+  await expect(
+    page.getByTestId('calendar-page').getByRole('button', { name: 'Connect Google', exact: true })
+  ).toBeVisible()
   await page.getByTestId('calendar-page').getByRole('button', { name: 'Week', exact: true }).click()
   await expect(page.getByTestId('calendar-view')).toHaveAttribute('data-view', 'week')
   await expect(page.getByTestId('calendar-week-scroll')).toBeVisible()

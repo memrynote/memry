@@ -24,6 +24,7 @@ e2e_commands! {
         e2e_clipboard_read,
         e2e_clipboard_read_image,
         e2e_clipboard_write,
+        e2e_clipboard_write_files,
         e2e_webview_paste,
         e2e_webkitgtk_version
     ],

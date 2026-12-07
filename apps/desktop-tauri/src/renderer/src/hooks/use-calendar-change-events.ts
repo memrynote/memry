@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { onCalendarChanged } from '@/services/calendar-service'
 import { onSettingsChanged } from '@/services/settings-service'
 import { onSyncedRecords } from '@/services/sync-service'
+import { onTaskChange } from '@/services/tasks-service'
 import { calendarRangeKeys } from './use-calendar-range'
 
 /**
@@ -35,8 +36,16 @@ export function useCalendarChangeEvents(): void {
     // main here sends only the pulled page. A page sent before the listener went live
     // names nobody, so the ranges are read again once it is.
     const unsubscribeSynced = onSyncedRecords(
-      ['calendar_event', 'calendar_source', 'calendar_binding', 'calendar_external_event'],
+      ['calendar_event', 'calendar_source', 'calendar_binding', 'calendar_external_event', 'task'],
       invalidate,
+      invalidate
+    )
+
+    // Tasks project onto the calendar, a repeating one with its later due dates.
+    // Electron's main sends `calendar:changed` for each task write
+    // (`tasks/runtime-effects.ts`); Tauri's task commands send only task events.
+    const unsubscribeTasks = onTaskChange(
+      ['created', 'updated', 'deleted', 'completed', 'moved'],
       invalidate
     )
 
@@ -49,6 +58,7 @@ export function useCalendarChangeEvents(): void {
     return () => {
       unsubscribeCalendar()
       unsubscribeSynced()
+      unsubscribeTasks()
       unsubscribeSettings()
     }
   }, [queryClient])
