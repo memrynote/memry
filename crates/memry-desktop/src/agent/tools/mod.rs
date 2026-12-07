@@ -4,8 +4,10 @@
 //! passed the write gate. The note write tools run only on a host given the app's notes owner
 //! ([`DesktopToolHost::with_note_writes`]), the task write tools only on one given the app's
 //! task events ([`DesktopToolHost::with_task_writes`]), the project and status writes only on
-//! one given both, and the inbox write tools only on one given the app's inbox events
-//! ([`DesktopToolHost::with_inbox_writes`]); without them they answer "not available".
+//! one given both, the inbox write tools only on one given the app's inbox events
+//! ([`DesktopToolHost::with_inbox_writes`]), and the canvas writes only on one given the app's
+//! canvas routes ([`DesktopToolHost::with_canvas_writes`]); without them they answer "not
+//! available".
 //!
 //! The host belongs to one vault: every call reads the session's open vault and refuses when it
 //! is not the vault the agent was built for, so a tool never reads another vault's data after a
@@ -25,6 +27,7 @@ mod read_note;
 mod read_notes;
 mod read_tasks;
 mod view_file;
+mod write_canvas;
 mod write_inbox;
 mod write_journal;
 mod write_note_actions;
@@ -48,6 +51,7 @@ use crate::sync::ops::sync_eligible;
 
 pub use read_canvas::CANVAS_DISABLED;
 pub use view_file::FileViewer;
+pub use write_canvas::CanvasWriteApp;
 pub use write_inbox::InboxWriteEvents;
 pub use write_notes::{NoteWriteEvents, NoteWrites};
 pub use write_tasks::TaskWriteEvents;
@@ -64,6 +68,7 @@ pub struct DesktopToolHost {
     renderer: Option<Arc<dyn RendererRpc>>,
     task_events: Option<Arc<dyn TaskWriteEvents>>,
     inbox_events: Option<Arc<dyn InboxWriteEvents>>,
+    canvas_app: Option<Arc<dyn CanvasWriteApp>>,
 }
 
 impl DesktopToolHost {
@@ -78,6 +83,7 @@ impl DesktopToolHost {
             renderer: None,
             task_events: None,
             inbox_events: None,
+            canvas_app: None,
         }
     }
 
@@ -104,6 +110,13 @@ impl DesktopToolHost {
     /// [`crate::services::inbox_items::InboxItems`]; `events` hears what each landed write did.
     pub fn with_inbox_writes(mut self, events: Arc<dyn InboxWriteEvents>) -> Self {
         self.inbox_events = Some(events);
+        self
+    }
+
+    /// The canvas writes: a create over the vault's canvases, the card and element writes over
+    /// the windows of [`DesktopToolHost::with_renderer`]; `app` routes them and hears a create.
+    pub fn with_canvas_writes(mut self, app: Arc<dyn CanvasWriteApp>) -> Self {
+        self.canvas_app = Some(app);
         self
     }
 
@@ -285,8 +298,41 @@ impl VaultToolHost for DesktopToolHost {
                 .map_err(internal)?
                 .map(ToolReply::new)
             }
+            _ if write_canvas::TOOLS.contains(&tool) => self.write_canvas(tool, args, window).await,
             _ => Err(not_available(tool)),
         }
+    }
+}
+
+impl DesktopToolHost {
+    async fn write_canvas(
+        &self,
+        tool: &str,
+        args: Value,
+        window: Option<&str>,
+    ) -> Result<ToolReply, ToolError> {
+        let Some(app) = self.canvas_app.clone() else {
+            return Err(not_available(tool));
+        };
+        let open = self.open_vault()?;
+        let identity = Arc::clone(&self.identity);
+        let (name, routes) = (tool.to_owned(), Arc::clone(&app));
+        let prepared = tokio::task::spawn_blocking(move || {
+            write_canvas::prepare(&name, &args, &open, identity, &*routes)
+        })
+        .await
+        .map_err(internal)??;
+        let answer = match prepared {
+            write_canvas::Prepared::Done(answer) => answer,
+            write_canvas::Prepared::Send(request) => {
+                let renderer = self
+                    .renderer
+                    .as_deref()
+                    .ok_or_else(|| not_available(tool))?;
+                write_canvas::send(renderer, &*app, tool, window, request).await?
+            }
+        };
+        Ok(ToolReply::new(answer))
     }
 }
 

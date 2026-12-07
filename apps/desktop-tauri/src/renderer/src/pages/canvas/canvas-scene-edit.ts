@@ -9,7 +9,7 @@
  * See docs/superpowers/specs/2026-08-03-mcp-canvas-coverage-design.md §4.3.
  */
 
-import type { CanvasEntityType } from '@memry/contracts/canvas-api'
+import type { CanvasEntityRef, CanvasEntityType } from '@memry/contracts/canvas-api'
 import {
   CARD_DEFAULT_HEIGHT,
   CARD_DEFAULT_WIDTH,
@@ -138,4 +138,16 @@ export function planCardPlacements(
       height
     })
   })
+}
+
+/** Drop every card rectangle for one entity, repairing what pointed at it. */
+export function removeCardElements(
+  elements: readonly SceneEditElement[],
+  ref: CanvasEntityRef
+): { elements: SceneEditElement[]; removedIds: string[] } {
+  const removedIds = getCardRefs(elements)
+    .filter((card) => card.entityType === ref.entityType && card.entityId === ref.entityId)
+    .map((card) => card.elementId)
+
+  return { elements: dropElements(elements, new Set(removedIds)), removedIds }
 }

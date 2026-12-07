@@ -306,6 +306,11 @@ const _: () = assert!(
 /// The preview kind of one call: a desktop write by its operation, any other tool by name. An
 /// operation the table does not know is a loss, so it can never be trusted.
 pub fn preview_kind_for_call(tool: &str, args: &Value) -> PreviewKind {
+    // Tauri-only (Kaan, #3545): an element edit with `delete: true` deletes that element, so it
+    // is a loss and always asks. Electron previews every canvas write as `fields`.
+    if tool == "vault_edit_canvas_elements" && deletes_canvas_elements(args) {
+        return PreviewKind::Loss;
+    }
     if tool != "vault_desktop_write" {
         return preview_kind_for_tool(tool);
     }
@@ -314,6 +319,13 @@ pub fn preview_kind_for_call(tool: &str, args: &Value) -> PreviewKind {
         .iter()
         .find(|(name, _)| Some(*name) == operation)
         .map_or(PreviewKind::Loss, |(_, kind)| *kind)
+}
+
+/// Whether a `vault_edit_canvas_elements` call deletes an element.
+pub fn deletes_canvas_elements(args: &Value) -> bool {
+    args["edits"]
+        .as_array()
+        .is_some_and(|edits| edits.iter().any(|edit| edit["delete"] == true))
 }
 
 /// The operations [`DESKTOP_WRITE_KINDS`] classifies, for the drift test against the vectors.

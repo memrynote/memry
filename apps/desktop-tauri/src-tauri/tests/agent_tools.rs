@@ -31,17 +31,9 @@ use crate::agent_chat::{Chat, Script, chat_on};
 use crate::inbox::counted_passes;
 use crate::task_push::pushed;
 
-/// Electron's tools that answer "not available in this build yet" here: the canvas and desktop
-/// API writes, and the desktop API read, each ported by a later stage of Step 28.
-const UNPORTED: [&str; 7] = [
-    "vault_desktop_read",
-    "vault_add_canvas_item",
-    "vault_remove_canvas_item",
-    "vault_create_canvas",
-    "vault_draw_on_canvas",
-    "vault_edit_canvas_elements",
-    "vault_desktop_write",
-];
+/// Electron's tools that answer "not available in this build yet" here: the desktop API write
+/// and read, ported by a later stage of Step 28.
+const UNPORTED: [&str; 2] = ["vault_desktop_read", "vault_desktop_write"];
 
 /// The host `shell::agent` builds for `open`, with no PDF worker.
 fn tools(
