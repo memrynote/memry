@@ -169,7 +169,12 @@ async fn download_hero(
 ) -> Option<String> {
     let (hero, url) = (hero?, article.hero_image.as_deref()?);
     if !is_plain_name(id) {
-        tracing::warn!(scope = "Capture", "hero_skipped_capture_id_not_plain");
+        tracing::warn!(
+            scope = "Capture",
+            item_id = id,
+            "hero_skipped_capture_id_not_plain: repeat-URL enrich of a capture whose id is not \
+             a plain name, kept without a thumbnail"
+        );
         return None;
     }
     let dir = item_dir(&open.path, id);

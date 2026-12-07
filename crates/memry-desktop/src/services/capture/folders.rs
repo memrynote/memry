@@ -53,7 +53,7 @@ pub struct Routed {
 }
 
 impl Routed {
-    fn kept(reason: &'static str) -> Self {
+    pub(super) fn kept(reason: &'static str) -> Self {
         Self {
             filed_to: None,
             reason: Some(reason),
