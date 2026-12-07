@@ -77,19 +77,21 @@ function appLogDir(dirName: string): string {
   return join(process.env.XDG_CONFIG_HOME ?? join(homedir(), '.config'), dirName, 'logs')
 }
 
-// Env is read per write, not at import: the main process sets MEMRY_DEVICE
+// Env is read per call, not at import: the main process sets MEMRY_DEVICE
 // after this module loads, and dev profiles (A/B/C) must keep per-device
 // dirs like the per-device app.name gave them. MEMRY_TEST_LOG_DIR wins —
 // E2E launches otherwise share one on-disk log (it lives outside the
 // per-test `--user-data-dir`), so a prior run's lines linger and can
 // false-green log-scraping assertions.
-log.transports.file.resolvePathFn = (variables) => {
-  const fileName = variables.fileName ?? 'main.log'
+function getLogDir(): string {
   const testLogDir = process.env.MEMRY_TEST_LOG_DIR
-  if (testLogDir) return join(testLogDir, fileName)
+  if (testLogDir) return testLogDir
   const device = process.env.MEMRY_DEVICE
-  return join(appLogDir(device ? `${LOG_DIR_NAME}-${device}` : LOG_DIR_NAME), fileName)
+  return appLogDir(device ? `${LOG_DIR_NAME}-${device}` : LOG_DIR_NAME)
 }
+
+log.transports.file.resolvePathFn = (variables) =>
+  join(getLogDir(), variables.fileName ?? 'main.log')
 
 // Dev keeps `debug` in the file only; the terminal shows `info` and up.
 log.transports.console.level = isDev ? 'info' : 'warn'
@@ -172,4 +174,11 @@ function createLogger(scope: string) {
   return log.scope(scope)
 }
 
-export { log, createLogger, disableConsoleTransport, applyPackagedLogLevels, migrateLegacyLogDir }
+export {
+  log,
+  createLogger,
+  disableConsoleTransport,
+  applyPackagedLogLevels,
+  migrateLegacyLogDir,
+  getLogDir
+}

@@ -8,17 +8,20 @@ import {
 } from '@memry/contracts/commands'
 import { AppChannels } from '@memry/contracts/ipc-channels'
 import { createMainI18n } from '@memry/i18n/main'
+import { dirname } from 'node:path'
+import { log } from './lib/logger'
 
-const { buildFromTemplate, openExternal } = vi.hoisted(() => ({
+const { buildFromTemplate, openExternal, openPath } = vi.hoisted(() => ({
   buildFromTemplate: vi.fn((template: unknown) => ({ template })),
-  openExternal: vi.fn()
+  openExternal: vi.fn(),
+  openPath: vi.fn(async (_path: string) => '')
 }))
 
 vi.mock('electron', () => ({
   app: { name: 'MemryNote' },
   BrowserWindow: { getFocusedWindow: vi.fn(), getAllWindows: vi.fn(() => []) },
   Menu: { buildFromTemplate },
-  shell: { openExternal }
+  shell: { openExternal, openPath }
 }))
 
 import { bindingToAccelerator, buildAppMenu, buildEditableTextContextMenu } from './menu'
@@ -55,6 +58,7 @@ describe('buildAppMenu', () => {
   beforeEach(() => {
     buildFromTemplate.mockClear()
     openExternal.mockClear()
+    openPath.mockClear()
     vi.mocked(BrowserWindow.getFocusedWindow).mockReset().mockReturnValue(null)
     vi.mocked(BrowserWindow.getAllWindows).mockReset().mockReturnValue([])
   })
@@ -161,6 +165,16 @@ describe('buildAppMenu', () => {
 
     docs?.click?.()
     expect(openExternal).toHaveBeenCalledWith('https://docs.memrynote.com')
+  })
+
+  it('opens the folder the log files are written to from Help → Show Logs', async () => {
+    const i18n = await createMainI18n({ locale: 'en' })
+
+    buildAppMenu(i18n)
+    findMenuItem('Show Logs')?.click?.()
+
+    expect(openPath).toHaveBeenCalledTimes(1)
+    expect(openPath).toHaveBeenCalledWith(dirname(log.transports.file.getFile().path))
   })
 
   it('opens the community channels from the Help menu', async () => {
