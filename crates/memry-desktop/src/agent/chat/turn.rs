@@ -25,6 +25,9 @@ const SCOPE: &str = "AgentRuntime:Turn";
 const MAX_ARG_KEYS: usize = 12;
 const MAX_ARG_CHARS: usize = 200;
 const MAX_ERROR_CHARS: usize = 500;
+/// The JSON size of the error a turn's end carries. Every window hears the end, and the
+/// all-window events stay under 1 KiB (#3545 Events); the stored reply keeps the whole error.
+const MAX_END_MESSAGE_BYTES: usize = 768;
 
 pub struct TurnInput {
     pub conversation_id: String,
@@ -58,8 +61,31 @@ pub async fn run_turn(
         conversation_id,
         turn_id,
         outcome,
-        message,
+        message: message.map(end_message),
     });
+}
+
+/// `message` cut to [`MAX_END_MESSAGE_BYTES`] of JSON, with an ellipsis when cut.
+fn end_message(message: String) -> String {
+    // serde_json's escapes: two bytes for a quote, a backslash and the short control escapes,
+    // six for any other control character.
+    let json_len = |ch: char| match ch {
+        '"' | '\\' | '\n' | '\r' | '\t' | '\u{8}' | '\u{c}' => 2,
+        ch if ch < ' ' => 6,
+        ch => ch.len_utf8(),
+    };
+    if message.chars().map(json_len).sum::<usize>() <= MAX_END_MESSAGE_BYTES {
+        return message;
+    }
+    let mut used = '…'.len_utf8();
+    let end = message
+        .char_indices()
+        .find(|&(_, ch)| {
+            used += json_len(ch);
+            used > MAX_END_MESSAGE_BYTES
+        })
+        .map_or(message.len(), |(at, _)| at);
+    format!("{}…", &message[..end])
 }
 
 async fn drive(
