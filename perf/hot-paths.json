@@ -342,7 +342,7 @@
       "parity": "inv04#2",
       "ownerStep": 27,
       "ownerIssue": 3544,
-      "corpus": "2,000 inbox items (the vault_queries inbox size)",
+      "corpus": "5,000 inbox items (the vault_queries inbox size)",
       "harness": null,
       "harnessGap": "no producer times a text capture's duplicate lookup yet (#3558 stage 41b); Electron loads every active note item and hashes each (apps/desktop/src/main/inbox/duplicates.ts:40-56)",
       "budgets": [

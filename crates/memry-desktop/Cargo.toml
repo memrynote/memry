@@ -234,6 +234,10 @@ doc = false
 name = "vault_queries"
 harness = false
 
+[[bench]]
+name = "capture_pdf"
+harness = false
+
 # Integration tests: one binary for every file that runs in a shared process
 
 # (tests/integration.rs), and a target of its own for each file that needs one.
