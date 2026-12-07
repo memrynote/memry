@@ -1,6 +1,7 @@
 //! `vault_update_journal_entry`: Electron's handler (`tools/write-tools.ts:438-452`) over
 //! `journal.update` (`tools/journal-handles.ts:61-91`), which saves the day through
-//! `updateJournalEntry` (`journal/update-entry.ts:58`).
+//! `updateJournalEntry` (`journal/update-entry.ts:58`). [`create`] and [`delete`] are
+//! `vault_create_journal_entry` and `vault_delete_journal_entry` (`:417-437`, `:453-462`).
 //!
 //! The registry has validated the arguments and the write gate has approved the call. The day
 //! is saved by the journal owner the app's `journal_update_entry` command uses
@@ -37,6 +38,8 @@ use crate::session::OpenVault;
 use crate::vault::config::settings::vault_settings;
 
 pub const TOOL: &str = "vault_update_journal_entry";
+pub const CREATE: &str = "vault_create_journal_entry";
+pub const DELETE: &str = "vault_delete_journal_entry";
 
 pub fn call(
     args: &Value,
@@ -134,6 +137,90 @@ pub fn call(
         _ => Vec::new(),
     };
     Ok(with_warnings(reply, warnings))
+}
+
+/// `journal.createIfMissing` (`journal-handles.ts:40-59`) and its handler: a day that has an
+/// entry is left as it is (`created: false`); a missing one is made with the body, its checklist
+/// lines made tasks or marked plain as for an update. Whether the day is missing is decided again
+/// in the day's write turn ([`NotesService::create_day_if_missing`]), and the tasks of a create
+/// that found the day made meanwhile are taken back. The reply is the day as stored with the
+/// `j<date>` id, `created`, the tasks the create made, and a warning when the stored body is not
+/// the one sent.
+///
+/// [`NotesService::create_day_if_missing`]: crate::notes::service::NotesService::create_day_if_missing
+pub fn create(
+    args: &Value,
+    open: &OpenVault,
+    writes: &NoteWrites,
+    identity: Arc<dyn SecureStore>,
+) -> Result<Value, ToolError> {
+    let date = arg(args, "date").unwrap_or_default();
+    let id = format!("j{date}");
+    let markdown = arg(args, "content_markdown").unwrap_or_default();
+    let journal = writes.notes.journal(open).map_err(internal)?;
+    let made = if read_entry(open, &journal, date).map_err(refused)?.is_some() {
+        None
+    } else {
+        let root = open.path.as_path();
+        let before = vault_settings(Some(root));
+        let make = |content: String| {
+            let made = writes.notes.create_day_if_missing(open, date, content);
+            match &made {
+                Ok(Some(saved)) => writes.events.day_saved(open, &before, true, saved),
+                _ => announce_followed(writes, root, &before),
+            }
+            made
+        };
+        if checklists_become_tasks(open, Arc::clone(&identity)) {
+            let task_writes = task_writes(open, writes, identity)?;
+            let planned = convert_checklists_to_tasks(
+                &task_writes,
+                || task_writes.import_target(),
+                &id,
+                markdown,
+                |_| false,
+                Utc::now(),
+                &Local,
+            );
+            let made = make(planned.markdown.clone());
+            if !matches!(made, Ok(Some(_))) {
+                task_writes.delete_imported_tasks(&id, &planned.created);
+            }
+            made.map_err(refused)?
+                .map(|_| (planned.created, planned.markdown))
+        } else {
+            let plain = mark_added_checklist_lines_plain(markdown, "");
+            make(plain.clone())
+                .map_err(refused)?
+                .map(|_| (Vec::new(), plain))
+        }
+    };
+    let stored = read_entry(open, &journal, date);
+    let mut reply = object(stored_day_reply(&stored, &id));
+    reply.insert("id".to_owned(), json!(id));
+    reply.insert("created".to_owned(), json!(made.is_some()));
+    let mut warnings = Vec::new();
+    if let Some((tasks, sent)) = &made {
+        insert_created_tasks(&mut reply, tasks);
+        if let Ok(stored) = &stored {
+            let body = stored.as_ref().map(|(view, _)| view.content.as_str());
+            warnings = body_warnings(sent, body);
+        }
+    }
+    Ok(with_warnings(reply, warnings))
+}
+
+/// `journal.delete` (`journal-handles.ts:93-95`): the day's entry deleted through the journal
+/// owner the app's `journal_delete_entry` uses, never past a trash that refuses a kept day's
+/// text; `deleted` is whether the day had an entry.
+pub fn delete(args: &Value, open: &OpenVault, writes: &NoteWrites) -> Result<Value, ToolError> {
+    let date = arg(args, "date").unwrap_or_default();
+    let deleted = writes
+        .notes
+        .delete_day(open, date, false)
+        .map_err(refused)?;
+    writes.events.day_deleted(date, deleted);
+    Ok(json!({ "date": date, "deleted": deleted }))
 }
 
 /// `readStoredJournalEntry` (`tools/stored-records.ts:53`) through `afterWrite`: the day as

@@ -23,6 +23,7 @@ mod read_notes;
 mod read_tasks;
 mod view_file;
 mod write_journal;
+mod write_note_actions;
 mod write_notes;
 
 use std::fmt::Display;
@@ -180,7 +181,15 @@ impl VaultToolHost for DesktopToolHost {
                 .map(ToolReply::new)
             }
             view_file::TOOL => self.view_file(args).await,
-            _ if write_notes::TOOLS.contains(&tool) || tool == write_journal::TOOL => {
+            _ if write_notes::TOOLS.contains(&tool)
+                || write_note_actions::TOOLS.contains(&tool)
+                || [
+                    write_journal::TOOL,
+                    write_journal::CREATE,
+                    write_journal::DELETE,
+                ]
+                .contains(&tool) =>
+            {
                 let Some(writes) = self.note_writes.clone() else {
                     return Err(not_available(tool));
                 };
@@ -189,6 +198,11 @@ impl VaultToolHost for DesktopToolHost {
                 let tool = tool.to_owned();
                 tokio::task::spawn_blocking(move || match tool.as_str() {
                     write_journal::TOOL => write_journal::call(&args, &open, &writes, identity),
+                    write_journal::CREATE => write_journal::create(&args, &open, &writes, identity),
+                    write_journal::DELETE => write_journal::delete(&args, &open, &writes),
+                    tool if write_note_actions::TOOLS.contains(&tool) => {
+                        write_note_actions::call(tool, &args, &open, &writes)
+                    }
                     _ => write_notes::call(&tool, &args, &open, &writes, identity),
                 })
                 .await

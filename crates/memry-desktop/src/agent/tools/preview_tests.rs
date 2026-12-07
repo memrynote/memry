@@ -11,7 +11,7 @@ fn plan() -> StoredNote {
         title: "Plan".into(),
         context: Some("Work".into()),
         body: "Old line\nsecond\n".into(),
-        tags: 0,
+        tags: Vec::new(),
     }
 }
 
@@ -85,7 +85,7 @@ fn a_note_keeps_unicode_and_an_empty_body_takes_the_new_text_alone() {
         title: "Ünïcödé 日本".into(),
         context: None,
         body: "Café ☕".into(),
-        tags: 0,
+        tags: Vec::new(),
     };
     let item = json!({ "type": "note", "id": "n2", "title": "Ünïcödé 日本", "context": null });
     let args = json!({ "id": "n2", "mode": "append", "content_markdown": "Ωmega 🎉" });
@@ -96,7 +96,7 @@ fn a_note_keeps_unicode_and_an_empty_body_takes_the_new_text_alone() {
         title: "Empty".into(),
         context: Some("A/B".into()),
         body: String::new(),
-        tags: 0,
+        tags: Vec::new(),
     };
     let item = json!({ "type": "note", "id": "n3", "title": "Empty", "context": "A/B" });
     let args = json!({ "id": "n3", "mode": "append", "content_markdown": "First" });

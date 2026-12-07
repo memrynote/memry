@@ -109,6 +109,32 @@ impl NotesService {
         })
     }
 
+    /// `journal.createIfMissing` (the agent's `vault_create_journal_entry`): the day made with
+    /// `content`, as an update makes a day with no file; `None`, with nothing written, when the
+    /// day already has an entry. Decided in the day's write turn, so a create that lands first
+    /// is never written over.
+    pub fn create_day_if_missing(
+        &self,
+        open: &OpenVault,
+        date: &str,
+        content: String,
+    ) -> Result<Option<DayUpdated>, NotesError> {
+        let date = valid_date(date)?.to_owned();
+        self.order.run(&order_key(&date), |_| {
+            let journal = open.vault.journal(self.store.clone())?;
+            if entry(open, &journal, &date)?.is_some() {
+                return Ok(None);
+            }
+            let update = DayUpdate {
+                date: date.clone(),
+                content: Some(content),
+                ..DayUpdate::default()
+            };
+            self.update_day_now(open, &date, update, false, None)
+                .map(Some)
+        })
+    }
+
     /// `appendToJournalEntry`: `markdown`, trimmed, as its own paragraph after the day's text
     /// (the text with its trailing whitespace cut, a blank line, then `markdown`); a day with no
     /// file is made with it. The day's text is the one the save reads in its write turn, so a

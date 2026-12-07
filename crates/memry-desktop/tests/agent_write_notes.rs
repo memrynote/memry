@@ -91,6 +91,9 @@ impl NoteWriteEvents for Events {
     fn day_saved(&self, _: &OpenVault, _: &VaultConfig, _: bool, saved: &DayUpdated) {
         self.days.lock().unwrap().push(saved.entry.date.clone());
     }
+    fn day_deleted(&self, date: &str, _: bool) {
+        self.days.lock().unwrap().push(date.to_owned());
+    }
 }
 
 pub(crate) struct App {

@@ -15,7 +15,7 @@ use memry_desktop::vault::config::VaultConfig;
 use tauri::{AppHandle, Manager, Runtime};
 
 use crate::commands::import::announce_import_write;
-use crate::commands::journal::told;
+use crate::commands::journal::{Landed, announce, told};
 use crate::events::{NoteTagsChangedEvent, VaultConfigChangedEvent, broadcast};
 use crate::shell::agent_rpc::AppRpc;
 
@@ -76,5 +76,16 @@ impl<R: Runtime> NoteWriteEvents for Announce<R> {
         saved: &DayUpdated,
     ) {
         told(&self.0, open, before, rewrites_file, saved);
+    }
+
+    fn day_deleted(&self, date: &str, deleted: bool) {
+        let date = date.to_owned();
+        announce(
+            &self.0,
+            Landed::Deleted {
+                date,
+                success: deleted,
+            },
+        );
     }
 }

@@ -28,6 +28,8 @@ mod agent_events;
 mod agent_local_provider;
 #[path = "agent_mcp.rs"]
 mod agent_mcp;
+#[path = "agent_note_actions.rs"]
+mod agent_note_actions;
 #[path = "agent_preferences.rs"]
 mod agent_preferences;
 #[path = "agent_preview.rs"]
