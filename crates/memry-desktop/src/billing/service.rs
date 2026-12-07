@@ -3,13 +3,15 @@
 //! link, and the plan verdict the open vault's sync gate starts on.
 //!
 //! Every status the server answers is cached (`sync.entitlement`) and told to the open vault's
-//! gate, which hands a paid verdict to the driver's policy tier (`SyncDriver::set_entitled`).
+//! gate, which hands a paid verdict to the driver's policy tier (`SyncDriver::set_entitled`), and
+//! to [`BillingService::subscribe_entitlement`]'s receivers (the agent chat's sync gate).
 
 use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use memry_core::api::errors::ApiError;
 use memry_core::protocol::billing::BillingSnapshot;
+use tokio::sync::watch;
 
 use super::checkout_page::CheckoutPage;
 use super::dto::{
@@ -129,6 +131,8 @@ pub struct BillingService {
     checkout_page: CheckoutPage,
     /// The open vault's sync gate; dangling when no supervisor runs.
     gate: Mutex<Weak<SyncStartGate>>,
+    /// Whether the account is paid: the cached verdict at launch, then every answer applied.
+    paid: watch::Sender<bool>,
 }
 
 impl BillingService {
@@ -141,21 +145,30 @@ impl BillingService {
         runtime: tokio::runtime::Handle,
         checkout_page: CheckoutPage,
     ) -> Self {
+        let cache = EntitlementCache::new(config);
+        // No verdict reads unpaid, as `getBillingStatusOrCached` (`paddle-billing.ts:208`).
+        let paid = watch::Sender::new(cache.get().is_some_and(|cached| cached.is_paid));
         Self {
             account,
             asked: Mutex::default(),
-            cache: EntitlementCache::new(config),
+            cache,
             opener,
             session,
             telemetry,
             runtime,
             checkout_page,
             gate: Mutex::new(Weak::new()),
+            paid,
         }
     }
 
     pub fn cache(&self) -> &EntitlementCache {
         &self.cache
+    }
+
+    /// Whether the account is paid, now and at each answer that changes it (#3545 28g).
+    pub fn subscribe_entitlement(&self) -> watch::Receiver<bool> {
+        self.paid.subscribe()
     }
 
     /// `getValidAccessToken() == null`: signed out, or no token could be read.
@@ -205,6 +218,8 @@ impl BillingService {
                     Entitlement::Unentitled
                 });
             }
+            self.paid
+                .send_if_modified(|was| std::mem::replace(was, paid) != paid);
             paid
         });
         if applied.is_none() {

@@ -56,6 +56,7 @@ fn fixture() -> Fixture {
     let store = AgentStore::open(
         StoreParts {
             vault,
+            vault_id: VAULT.to_owned(),
             keys: AtRestKeys::new(device_key::with_device_key()),
             device_id: "device-a".to_owned(),
             gate: EntitlementGate::new(watch::Sender::new(false).subscribe()),
