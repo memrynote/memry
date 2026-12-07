@@ -103,12 +103,17 @@ extension LensTextRecognizing {
 struct VisionLensOCR: LensTextRecognizing {
     static let maxPDFRenderLongEdge: CGFloat = 2400
 
-    /// Vision's `perform` blocks its thread until recognition ends. On the
-    /// Swift cooperative pool, which has one thread per core, a few
-    /// recognitions in flight blocked every thread and hung the whole process
-    /// (#7182). They run on this queue instead, where GCD adds threads for
-    /// blocked work.
-    private static let visionQueue = DispatchQueue(label: "com.memrynote.lens.ocr", attributes: .concurrent)
+    /// Every recognition runs on this serial queue, one at a time. Vision's
+    /// `perform` blocks its thread until recognition ends, and while it runs
+    /// Vision parks a block of its own on one of GCD's non-overcommit threads,
+    /// of which a process gets 5 per core (`kern.wq_max_constrained_threads`),
+    /// blocked ones included. On the Swift cooperative pool, which has one
+    /// thread per core, a few recognitions in flight blocked every thread and
+    /// hung the whole process (#7182). On a concurrent queue, enough
+    /// recognitions in flight took every non-overcommit thread, so the work
+    /// Vision waits on inside `perform` never started, and the process hung
+    /// again. Vision runs one text recognition at a time anyway.
+    private static let visionQueue = DispatchQueue(label: "com.memrynote.lens.ocr")
 
     /// Capture runs at `.userInitiated`; the background attachment indexer
     /// asks for `.utility`.

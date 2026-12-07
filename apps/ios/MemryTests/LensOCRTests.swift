@@ -194,12 +194,14 @@ struct LensOCRTests {
         #expect(completedCount.withLock { $0 } < pages.count)
     }
 
-    /// #7182: Vision blocks the thread it runs on. More recognitions in flight
-    /// than the cooperative pool has threads must leave that pool free, or every
-    /// other task in the process stops.
+    /// #7182: Vision blocks the thread it runs on and, while it runs, a GCD
+    /// worker thread too. With more recognitions in flight than either shared
+    /// pool has threads (the cooperative pool's one per core, GCD's cap on
+    /// non-overcommit threads per process), other work must keep running while
+    /// a recognition is blocked, and every recognition must finish.
     @Test(.timeLimit(.minutes(2)))
     func recognitionsBlockedPastThePoolWidthLeaveOtherTasksRunning() async throws {
-        let count = ProcessInfo.processInfo.activeProcessorCount + 2
+        let count = max(ProcessInfo.processInfo.activeProcessorCount, try Self.gcdConstrainedThreadLimit()) + 2
         let image = Self.solidImage(color: .white, size: CGSize(width: 200, height: 200))
         let release = DispatchSemaphore(value: 0)
         let entered = OSAllocatedUnfairLock(initialState: 0)
@@ -217,8 +219,11 @@ struct LensOCRTests {
                 }
             }
             group.addTask {
-                while entered.withLock({ $0 }) < count {
+                while entered.withLock({ $0 }) == 0 {
                     try await Task.sleep(for: .milliseconds(10))
+                }
+                await withCheckedContinuation { ran in
+                    DispatchQueue.global(qos: .userInitiated).async { ran.resume() }
                 }
                 for _ in 0..<count { release.signal() }
             }
@@ -229,6 +234,15 @@ struct LensOCRTests {
     }
 
     // MARK: - Helpers
+
+    /// GCD runs at most this many non-overcommit threads in a process, blocked
+    /// ones included: 5 per core (`kern.wq_max_constrained_threads`).
+    private static func gcdConstrainedThreadLimit() throws -> Int {
+        var limit: Int32 = 0
+        var size = MemoryLayout<Int32>.size
+        try #require(sysctlbyname("kern.wq_max_constrained_threads", &limit, &size, nil, 0) == 0)
+        return Int(limit)
+    }
 
     private static func renderTextImage(lines: [String], size: CGSize) -> UIImage {
         let format = UIGraphicsImageRendererFormat()
