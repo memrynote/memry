@@ -52,8 +52,7 @@ pub const CODEX: Cli = Cli {
     version_on_stderr: true,
 };
 
-/// `agy-binary.ts:12-15`. Only the first-run wizard looks for it until the Antigravity backend
-/// ports.
+/// `agy-binary.ts:12-15`.
 pub const AGY: Cli = Cli {
     name: "agy",
     label: "Antigravity CLI",

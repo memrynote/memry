@@ -8,7 +8,7 @@
 use std::sync::Arc;
 
 use memry_desktop::account::vault_sync::SyncWiring;
-use memry_desktop::agent::backends::{CliBackends, CliConfig, login_shell};
+use memry_desktop::agent::backends::{AgyPaths, CliBackends, CliConfig, login_shell};
 use memry_desktop::agent::chat::{ChatBackends, StreamTargets};
 use memry_desktop::agent::mcp::ToolRegistry;
 use memry_desktop::agent::runtime::{AgentService, HostParts, VaultAgent, VaultGateHost};
@@ -121,11 +121,17 @@ fn start(app: &AppHandle<Wry>) -> Result<(), CommandError> {
     let service = AgentService::new(Arc::new(build));
     service.attach(&session);
     // Each agent serves its vault on a loopback MCP server, which the CLI backends reach the
-    // vault through; Antigravity and the local engine join in the next stages of 28e.
+    // vault through; the local engine joins in a later stage of 28e.
     service.serve_mcp(mcp_runtime);
+    let agy = AgyPaths::from_process()
+        .inspect_err(|error| {
+            tracing::warn!(scope = "Agent", %error, "Antigravity config paths unavailable");
+        })
+        .ok();
     let config = CliConfig {
         workdirs: app.state::<AppPaths>().data_dir.join("agent-workdirs"),
         path: None,
+        agy,
     };
     let backends = CliBackends::new(config, service.clone());
     app.manage(service);

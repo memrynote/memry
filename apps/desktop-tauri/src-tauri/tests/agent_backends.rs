@@ -42,6 +42,7 @@ fn cli(script: Option<&str>) -> Cli {
     let config = CliConfig {
         workdirs: dir.path().join("agent-workdirs"),
         path: Some(bin.into_os_string()),
+        agy: None,
     };
     let chat = chat_with(move |service, _| {
         service.serve_mcp(tauri::async_runtime::handle().inner().clone());
