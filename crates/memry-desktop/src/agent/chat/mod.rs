@@ -5,7 +5,9 @@
 //! through a [`ChatNotice`] that carries ids only; nothing here logs a message, a tool argument
 //! or a tool result.
 
+mod compaction;
 mod prompt;
+mod sources;
 mod stream;
 mod structured;
 mod title;
