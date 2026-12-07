@@ -8,7 +8,8 @@ use std::sync::Arc;
 
 use memry_desktop::agent::chat::{
     AgentBackendId, AgentBackendOptions, AgentTurnPermissions, ChatBackends, ChatNotice, ChatSink,
-    ConversationView, MessageView, StreamEvent, StreamTargets, TurnInput, run_turn,
+    ConversationView, DEFAULT_CONVERSATION_TITLE, MessageView, StreamEvent, StreamTargets,
+    TurnInput, run_turn,
 };
 use memry_desktop::agent::runtime::{AgentService, ApproveToolDecision, TurnError, VaultAgent};
 use memry_desktop::agent::store::{
@@ -29,7 +30,6 @@ use crate::events::{
 };
 
 const UNAVAILABLE: &str = "Agent runtime unavailable: no vault is open.";
-const DEFAULT_TITLE: &str = "New conversation";
 
 /// `AttachmentInputSchema`.
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
@@ -223,7 +223,7 @@ pub async fn agent_create_conversation<R: Runtime>(
     let conversation = blocking("agent_create_conversation", move || {
         let created = store.records().create_conversation(&NewConversation {
             vault_id: &vault_id,
-            title: DEFAULT_TITLE,
+            title: DEFAULT_CONVERSATION_TITLE,
             backend: backend.as_str(),
             backend_model: backend_model.as_deref(),
         });

@@ -24,7 +24,10 @@ pub use self::codex::ARGV_PROMPT_LIMIT;
 use self::codex::CodexBackend;
 use self::detect::Detector;
 use self::process::CliCommand;
-use crate::agent::chat::{AgentBackendId, BackendEvents, BackendRun, ChatBackend, ChatBackends};
+use crate::agent::chat::{
+    AgentBackendId, AgentTurnPermissions, BackendEvents, BackendRun, ChatBackend, ChatBackends,
+    OneShotRun,
+};
 use crate::agent::mcp::{McpEndpoint, McpEndpoints};
 use crate::electron_import::profile::vault_dir_name;
 
@@ -45,18 +48,18 @@ struct CliEnv {
     mcp: Arc<dyn McpEndpoints>,
 }
 
-/// A turn ready to spawn its CLI.
+/// A run ready to spawn its CLI.
 struct Prepared {
     program: PathBuf,
     path_var: OsString,
-    endpoint: McpEndpoint,
     cwd: PathBuf,
 }
 
 impl CliEnv {
     /// The checks every spawn adapter of `bootstrap.ts` makes before it spawns: the CLI found
-    /// and new enough (else its install hint), the MCP server running, and the vault's agent
-    /// folder in place.
+    /// and new enough (else its install hint) and the vault's agent folder in place. A turn
+    /// also needs [`Self::endpoint`]; a one-shot run reaches no MCP server
+    /// (`bootstrap.ts:132-135`).
     async fn prepare(
         &self,
         detector: &Detector,
@@ -71,9 +74,6 @@ impl CliEnv {
         let Some(program) = status.usable().map(Path::to_path_buf) else {
             return Err(cli.install_hint.to_owned());
         };
-        let Some(endpoint) = self.mcp.endpoint() else {
-            return Err(MCP_NOT_RUNNING.to_owned());
-        };
         let cwd = agent_workdir(&self.config.workdirs, vault_id);
         tokio::fs::create_dir_all(&cwd)
             .await
@@ -81,9 +81,15 @@ impl CliEnv {
         Ok(Prepared {
             program,
             path_var,
-            endpoint,
             cwd,
         })
+    }
+
+    /// The vault MCP server a turn's CLI reaches.
+    fn endpoint(&self) -> Result<McpEndpoint, String> {
+        self.mcp
+            .endpoint()
+            .ok_or_else(|| MCP_NOT_RUNNING.to_owned())
     }
 }
 
@@ -94,8 +100,8 @@ pub fn agent_workdir(workdirs: &Path, vault_id: &str) -> PathBuf {
     workdirs.join(vault_dir_name(vault_id))
 }
 
-/// `createAgentBackendRegistry`: Claude Code and Codex; Antigravity and the local engine join
-/// in the next stages, and are unknown until then.
+/// `createAgentBackendRegistry`: Claude Code and Codex, for turns and one-shot runs; Antigravity
+/// and the local engine join in the next stages, and are unknown until then.
 pub struct CliBackends {
     claude: Arc<ClaudeBackend>,
     codex: Arc<CodexBackend>,
@@ -139,12 +145,12 @@ impl ChatBackend for ClaudeBackend {
         let Prepared {
             program,
             path_var,
-            endpoint,
             cwd,
         } = self
             .env
             .prepare(&self.detector, CLAUDE, &run.vault_id)
             .await?;
+        let endpoint = self.env.endpoint()?;
         let failed = |error: std::io::Error| format!("{} failed to start: {error}", CLAUDE.label);
         // Per turn, because the config holds the bearer token (`spawn.ts:42-45`). The folder is
         // private to the user and removed once the CLI is gone.
@@ -184,6 +190,42 @@ impl ChatBackend for ClaudeBackend {
             label: CLAUDE.label,
             backend: AgentBackendId::ClaudeCli,
             scratch: Some(scratch),
+        };
+        process::start(command, ClaudeParser::default(), run.cancel)
+    }
+
+    /// `generateTitle` and `summarize`: no MCP config, the default permissions, so no tool at
+    /// all (`--tools ""`).
+    async fn run_oneshot(&self, run: OneShotRun) -> Result<BackendEvents, String> {
+        let Prepared {
+            program,
+            path_var,
+            cwd,
+        } = self
+            .env
+            .prepare(&self.detector, CLAUDE, &run.vault_id)
+            .await?;
+        let effort = run
+            .options
+            .claude_effort
+            .as_deref()
+            .unwrap_or(DEFAULT_CLAUDE_EFFORT);
+        let args = claude_args(
+            effort,
+            run.options.model.as_deref(),
+            AgentTurnPermissions::default(),
+            None,
+        );
+        let command = CliCommand {
+            program,
+            args,
+            env: Vec::new(),
+            path_var,
+            cwd,
+            stdin: Some(run.prompt.into_bytes()),
+            label: CLAUDE.label,
+            backend: AgentBackendId::ClaudeCli,
+            scratch: None,
         };
         process::start(command, ClaudeParser::default(), run.cancel)
     }

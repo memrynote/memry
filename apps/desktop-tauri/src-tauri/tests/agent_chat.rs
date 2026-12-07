@@ -15,7 +15,7 @@ use futures_util::StreamExt as _;
 use memry_core::seams::secure_store::SecureStore;
 use memry_desktop::agent::chat::{
     AgentBackendId, AgentBackendOptions, BackendEvent, BackendEvents, BackendRun, ChatBackend,
-    ChatBackends, StreamTargets,
+    ChatBackends, OneShotRun, StreamTargets,
 };
 use memry_desktop::agent::mcp::{CallContext, ToolError, ToolRegistry, ToolReply, VaultToolHost};
 use memry_desktop::agent::runtime::{
@@ -75,6 +75,9 @@ struct Fake {
     results: Arc<Mutex<Vec<Value>>>,
     /// The model takes no tools this turn, as a local model that failed its probe.
     tools_off: AtomicBool,
+    /// What the model does on its next one-shot run; none queued fails the run.
+    oneshot_scripts: Mutex<VecDeque<Script>>,
+    oneshot_runs: Mutex<Vec<OneShotRun>>,
 }
 
 #[async_trait]
@@ -110,13 +113,30 @@ impl ChatBackend for Fake {
                     })
                 }))
             }
-            Script::Events(events) => Box::pin(futures_util::stream::iter(events)),
-            Script::Hang => Box::pin(
-                futures_util::stream::iter([delta("partial")])
-                    .chain(futures_util::stream::pending()),
-            ),
+            Script::Events(events) => events_of(events),
+            Script::Hang => hang(),
         })
     }
+
+    async fn run_oneshot(&self, run: OneShotRun) -> Result<BackendEvents, String> {
+        let script = self.oneshot_scripts.lock().unwrap().pop_front();
+        self.oneshot_runs.lock().unwrap().push(run);
+        match script {
+            Some(Script::Events(events)) => Ok(events_of(events)),
+            Some(Script::Hang) => Ok(hang()),
+            Some(Script::Write(..)) => unreachable!("a one-shot run has no tools"),
+            None => Err("Claude Code is not installed".into()),
+        }
+    }
+}
+
+fn events_of(events: Vec<BackendEvent>) -> BackendEvents {
+    Box::pin(futures_util::stream::iter(events))
+}
+
+/// One delta, then nothing until the run is stopped.
+fn hang() -> BackendEvents {
+    Box::pin(futures_util::stream::iter([delta("partial")]).chain(futures_util::stream::pending()))
 }
 
 /// Runs Claude Code only: any other backend is unknown.
@@ -128,7 +148,7 @@ impl ChatBackends for Backends {
     }
 }
 
-fn delta(text: &str) -> BackendEvent {
+pub(crate) fn delta(text: &str) -> BackendEvent {
     BackendEvent::AssistantDelta { text: text.into() }
 }
 
@@ -143,7 +163,7 @@ pub(crate) struct Chat {
     writes: Arc<Writes>,
 }
 
-fn chat() -> Chat {
+pub(crate) fn chat() -> Chat {
     chat_with(|_, _| None)
 }
 
@@ -400,6 +420,39 @@ impl Chat {
     /// What each [`Script::Write`] call answered, oldest first.
     pub(crate) fn results(&self) -> Vec<Value> {
         self.fake.results.lock().unwrap().clone()
+    }
+
+    /// Queues what the fake model does on its next turn.
+    pub(crate) fn queue(&self, script: Script) {
+        self.fake.scripts.lock().unwrap().push_back(script);
+    }
+
+    /// Queues what the fake model does on its next one-shot run.
+    pub(crate) fn oneshot(&self, script: Script) {
+        self.fake.oneshot_scripts.lock().unwrap().push_back(script);
+    }
+
+    /// The prompt and the cancel state of every one-shot run so far.
+    pub(crate) fn oneshot_runs(&self) -> Vec<(String, AgentBackendId, bool)> {
+        let runs = self.fake.oneshot_runs.lock().unwrap();
+        let runs = runs.iter();
+        runs.map(|run| {
+            (
+                run.prompt.clone(),
+                run.options.backend,
+                run.cancel.is_cancelled(),
+            )
+        })
+        .collect()
+    }
+
+    /// The conversation's title as a window reads it.
+    pub(crate) fn title(&self, conversation: &str) -> String {
+        let fetched = self.invoke(
+            "agent_get_conversation",
+            json!({ "conversationId": conversation }),
+        );
+        fetched.unwrap()["title"].as_str().unwrap().to_owned()
     }
 
     pub(crate) fn messages(&self, conversation: &str) -> Vec<Value> {
