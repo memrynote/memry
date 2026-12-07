@@ -81,6 +81,10 @@ enum LensOCRError: Error, Equatable, Sendable {
 /// background attachment indexing.
 protocol LensTextRecognizing: Sendable {
     func recognize(image: UIImage) async throws -> LensOCRPage
+    /// `onProgress` runs after each page on the recognizer's own thread.
+    /// `VisionLensOCR` calls it on the queue every recognition in the process
+    /// shares, so a slow callback delays every other recognition: hand the
+    /// work off instead of doing it there.
     func recognize(
         images: [UIImage],
         onProgress: (@Sendable (Int, Int) -> Void)?
@@ -104,15 +108,16 @@ struct VisionLensOCR: LensTextRecognizing {
     static let maxPDFRenderLongEdge: CGFloat = 2400
 
     /// Every recognition runs on this serial queue, one at a time. Vision's
-    /// `perform` blocks its thread until recognition ends, and while it runs
-    /// Vision parks a block of its own on one of GCD's non-overcommit threads,
-    /// of which a process gets 5 per core (`kern.wq_max_constrained_threads`),
-    /// blocked ones included. On the Swift cooperative pool, which has one
-    /// thread per core, a few recognitions in flight blocked every thread and
-    /// hung the whole process (#7182). On a concurrent queue, enough
-    /// recognitions in flight took every non-overcommit thread, so the work
-    /// Vision waits on inside `perform` never started, and the process hung
-    /// again. Vision runs one text recognition at a time anyway.
+    /// `perform` blocks its thread until work Vision hands to GCD at the
+    /// caller's QoS finishes. On the Swift cooperative pool, which has one
+    /// thread per core, more recognitions in flight than cores blocked every
+    /// pool thread, that work never started, and the process hung (#7182).
+    /// On a concurrent queue each recognition in flight held one of GCD's
+    /// non-overcommit threads while it waited for Vision, and a process gets
+    /// `max(64, 5 × CPUs)` of those (`kern.wq_max_constrained_threads`), so
+    /// enough of them hung it the same way. Vision runs one text recognition
+    /// at a time anyway (its detector's queue is serial), so one thread loses
+    /// no throughput.
     private static let visionQueue = DispatchQueue(label: "com.memrynote.lens.ocr")
 
     /// Capture runs at `.userInitiated`; the background attachment indexer
