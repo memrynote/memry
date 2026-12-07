@@ -5,8 +5,7 @@
 // apps/desktop/tests/e2e/agent-chat-create-task.e2e.ts:102-127 (provider settings, the model
 // picked under Local, composer and Enter) and its helpers in
 // apps/desktop/tests/e2e/utils/agent-chat-helpers.ts:7-58.
-import { ensureDayPanelOpen } from '../../harness/app-helpers'
-import { appReady } from '../../harness/app-ready'
+import { ensureDayPanelOpen, waitForAppReady, waitForVaultReady } from '../../harness/app-helpers'
 import type { Locator } from '../../harness/pw-compat/locator'
 import type { Page } from '../../harness/pw-compat/page'
 import { test, expect } from '../../harness/test'
@@ -54,7 +53,9 @@ async function openAgentChat(page: Page): Promise<void> {
 
 /** Points the local provider at the fake server, opens the chat and picks its model. */
 async function openLocalChat(page: Page, local: FakeLocalProvider): Promise<void> {
-  await appReady(page)
+  // Both dismiss the first-run tour, whose overlay and star card take the clicks.
+  await waitForAppReady(page)
+  await waitForVaultReady(page)
   await invoke(page, 'agent_set_local_provider_settings', {
     input: {
       preset: 'custom',
