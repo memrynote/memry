@@ -16,6 +16,7 @@ use std::time::Duration;
 
 use memry_core::domain::inbox::attachments as files;
 use memry_core::seams::secure_store::SecureStoreKey;
+use memry_core::sync::attachments::download::DownloadTarget;
 use memry_core::sync::attachments::queue::VaultFiles;
 use memry_core::sync::state::PassTrigger;
 use memry_desktop::session::at_rest_key::AtRestKeys;
@@ -179,7 +180,8 @@ fn core_images(device: &Device) -> Vec<String> {
 /// A captures a file; sync start uploads it and the capture names the upload, told to the
 /// renderer as `inbox:updated`. B pulls the capture and lands the file under its own vault root,
 /// at the capture's path. Red before #4188: desktop never ran the Inbox pass, so the capture never
-/// named an upload and B never got the file.
+/// named an upload and B never got the file. Red before #7246: A uploaded under its local vault id,
+/// where neither Electron nor B looks.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_capture_on_a_lands_under_bs_vault_root() {
     let server = Server::start();
@@ -190,6 +192,17 @@ async fn a_capture_on_a_lands_under_bs_vault_root() {
     let a_sync = Wired::of(&a).await;
     let uploaded = until_uploaded(&a, &id).await;
     a_sync.pass().await;
+    // Electron asks for the file under the bound server vault (#7246): the upload is there.
+    let electron = b
+        .transfer()
+        .await
+        .download_to_file(&uploaded, DownloadTarget::Dir(b.vault.join("electron")))
+        .await
+        .expect("the server vault holds A's manifest");
+    assert!(
+        std::fs::read(&electron.path).is_ok_and(|held| held == bytes),
+        "Electron gets A's bytes"
+    );
 
     let b_sync = Wired::of(&b).await;
     b_sync.pass().await;
@@ -200,11 +213,59 @@ async fn a_capture_on_a_lands_under_bs_vault_root() {
         }
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
-    assert_eq!(std::fs::read(&landed).ok(), Some(bytes), "B holds A's file");
+    assert!(
+        std::fs::read(&landed).is_ok_and(|held| held == bytes),
+        "B holds A's file"
+    );
     assert_eq!(attachment_id(&b, &id), Some(uploaded));
     assert_eq!(core_images(&a), Vec::<String>::new(), "no core copy on A");
     assert_eq!(core_images(&b), Vec::<String>::new(), "no core copy on B");
     assert_eq!(a_sync.told(), vec![(vec![id.clone()], Vec::new())]);
+    assert!(
+        b_sync.told().contains(&(Vec::new(), vec![id])),
+        "{:?}",
+        b_sync.told()
+    );
+}
+
+/// A capture whose file Electron uploaded, under the bound server vault, lands under B's vault
+/// root on B's Inbox pass. Red before #7246: the pass asked for the manifest under B's local vault
+/// id and counted the 404 as failed on every pass.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_electron_upload_named_by_a_capture_lands_under_bs_vault_root() {
+    let server = Server::start();
+    let (a, b) = (Device::new(&server, 0), Device::new(&server, 1));
+    let bytes = content(64 * 1024, 43);
+    let id = capture(&a, &bytes);
+    let rel = format!("attachments/inbox/{id}/{FILE}");
+    let uploaded = a.upload(&rel, &[]).await.expect("the Electron upload");
+    let (item, attachment, device_id) = (
+        id.clone(),
+        uploaded.clone(),
+        a.session.local_device_id().unwrap(),
+    );
+    a.db.call(move |conn| {
+        files::set_attachment_id(conn, &item, &attachment, &device_id, 1)?;
+        files::clear_pending(conn, &item)
+    })
+    .await
+    .unwrap();
+
+    Wired::of(&a).await.pass().await;
+    let b_sync = Wired::of(&b).await;
+    b_sync.pass().await;
+    let landed = b.vault.join(&rel);
+    for _ in 0..600 {
+        if std::fs::read(&landed).is_ok_and(|held| held == bytes) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert!(
+        std::fs::read(&landed).is_ok_and(|held| held == bytes),
+        "B holds the file"
+    );
+    assert_eq!(attachment_id(&b, &id), Some(uploaded));
     assert!(
         b_sync.told().contains(&(Vec::new(), vec![id])),
         "{:?}",

@@ -266,7 +266,10 @@ impl Device {
         let vault = dir.path().join("vault");
         let data = vault.join(".memry").join("core");
         std::fs::create_dir_all(&data).unwrap();
-        let core = Vault::open("harness".into(), data.to_string_lossy().into_owned()).unwrap();
+        // Each device mints its own local id and binds it to the one server vault, as a device that
+        // downloaded the vault does (#7246): a request that names the local id is in another scope.
+        let core =
+            Vault::open(format!("harness-{at}"), data.to_string_lossy().into_owned()).unwrap();
         let wire = Wire::new();
         let transport: Arc<dyn Transport> = wire.clone();
         let session = AuthSession::new(
