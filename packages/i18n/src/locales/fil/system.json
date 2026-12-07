@@ -54,7 +54,8 @@
       "highlight": "Paalala sa highlight",
       "task": "Paalala sa gawain",
       "fallback": "Oras na ng paalala",
-      "default": "Paalala"
+      "default": "Paalala",
+      "due": "Takda: {date}"
     }
   },
   "error": {

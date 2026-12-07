@@ -54,7 +54,8 @@
       "highlight": "Pripomienka zvýraznenia",
       "task": "Pripomienka úlohy",
       "fallback": "Čas na pripomienku",
-      "default": "Pripomienka"
+      "default": "Pripomienka",
+      "due": "Termín: {date}"
     }
   },
   "error": {

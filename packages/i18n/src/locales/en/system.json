@@ -54,7 +54,8 @@
       "highlight": "Highlight reminder",
       "task": "Task reminder",
       "fallback": "Reminder due",
-      "default": "Reminder"
+      "default": "Reminder",
+      "due": "Due {date}"
     }
   },
   "error": {

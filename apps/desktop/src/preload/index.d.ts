@@ -1335,6 +1335,9 @@ export interface ReminderWithTarget extends Reminder {
   targetExists: boolean
   highlightExists?: boolean
   projectId?: string | null
+  targetDueDate?: string | null
+  targetDueTime?: string | null
+  projectName?: string | null
 }
 
 export interface CreateReminderInput {

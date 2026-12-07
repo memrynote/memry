@@ -255,6 +255,7 @@
   },
   "reminder": {
     "dataUnavailable": "Dane przypomnienia są niedostępne.",
+    "due": "Termin: {date}",
     "triggered": "Przypomnienie zostało uruchomione",
     "source": "Źródło",
     "journalTitle": "Dziennik – {date}",

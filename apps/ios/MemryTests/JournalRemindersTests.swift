@@ -161,7 +161,8 @@ struct JournalRemindersTests {
                 title: nil, note: "private thought", status: "pending", snoozedUntil: nil
             ),
             fireAt: "", fireAtMs: 1_000_060_000, targetTitle: "2026-09-24",
-            targetExists: true, targetCompleted: false
+            targetExists: true, targetCompleted: false,
+            targetDueDate: nil, targetDueTime: nil, targetProject: nil
         )
 
         let notification = try #require(ReminderSchedulePlan.make([item], now: now).notifications.first)

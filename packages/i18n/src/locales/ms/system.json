@@ -54,7 +54,8 @@
       "highlight": "Peringatan serlahan",
       "task": "Peringatan tugas",
       "fallback": "Masa peringatan",
-      "default": "Peringatan"
+      "default": "Peringatan",
+      "due": "Tarikh akhir {date}"
     }
   },
   "error": {

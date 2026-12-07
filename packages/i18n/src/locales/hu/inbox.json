@@ -255,6 +255,7 @@
   },
   "reminder": {
     "dataUnavailable": "Az emlékeztető adatai nem érhetők el.",
+    "due": "Határidő: {date}",
     "triggered": "Emlékeztető aktiválva",
     "source": "Forrás",
     "journalTitle": "Napló – {date}",

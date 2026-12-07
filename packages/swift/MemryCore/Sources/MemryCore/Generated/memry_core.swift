@@ -19056,16 +19056,22 @@ public struct DueReminderItem: Equatable, Hashable {
     public var targetTitle: String?
     public var targetExists: Bool
     public var targetCompleted: Bool
+    public var targetDueDate: String?
+    public var targetDueTime: String?
+    public var targetProject: String?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(reminder: ReminderItem, fireAt: String, fireAtMs: Int64, targetTitle: String?, targetExists: Bool, targetCompleted: Bool) {
+    public init(reminder: ReminderItem, fireAt: String, fireAtMs: Int64, targetTitle: String?, targetExists: Bool, targetCompleted: Bool, targetDueDate: String?, targetDueTime: String?, targetProject: String?) {
         self.reminder = reminder
         self.fireAt = fireAt
         self.fireAtMs = fireAtMs
         self.targetTitle = targetTitle
         self.targetExists = targetExists
         self.targetCompleted = targetCompleted
+        self.targetDueDate = targetDueDate
+        self.targetDueTime = targetDueTime
+        self.targetProject = targetProject
     }
 
     
@@ -19089,7 +19095,10 @@ public struct FfiConverterTypeDueReminderItem: FfiConverterRustBuffer {
                 fireAtMs: FfiConverterInt64.read(from: &buf), 
                 targetTitle: FfiConverterOptionString.read(from: &buf), 
                 targetExists: FfiConverterBool.read(from: &buf), 
-                targetCompleted: FfiConverterBool.read(from: &buf)
+                targetCompleted: FfiConverterBool.read(from: &buf), 
+                targetDueDate: FfiConverterOptionString.read(from: &buf), 
+                targetDueTime: FfiConverterOptionString.read(from: &buf), 
+                targetProject: FfiConverterOptionString.read(from: &buf)
         )
     }
 
@@ -19100,6 +19109,9 @@ public struct FfiConverterTypeDueReminderItem: FfiConverterRustBuffer {
         FfiConverterOptionString.write(value.targetTitle, into: &buf)
         FfiConverterBool.write(value.targetExists, into: &buf)
         FfiConverterBool.write(value.targetCompleted, into: &buf)
+        FfiConverterOptionString.write(value.targetDueDate, into: &buf)
+        FfiConverterOptionString.write(value.targetDueTime, into: &buf)
+        FfiConverterOptionString.write(value.targetProject, into: &buf)
     }
 }
 

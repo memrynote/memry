@@ -54,7 +54,8 @@
       "highlight": "Promemoria dell'evidenziazione",
       "task": "Promemoria dell'attività",
       "fallback": "Promemoria",
-      "default": "Promemoria"
+      "default": "Promemoria",
+      "due": "Scade {date}"
     }
   },
   "error": {

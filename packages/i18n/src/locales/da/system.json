@@ -54,7 +54,8 @@
       "highlight": "Påmindelse om fremhævning",
       "task": "Opgavepåmindelse",
       "fallback": "Påmindelse forfalder",
-      "default": "Påmindelse"
+      "default": "Påmindelse",
+      "due": "Forfalder {date}"
     }
   },
   "error": {

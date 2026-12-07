@@ -255,6 +255,7 @@
   },
   "reminder": {
     "dataUnavailable": "Données de rappel indisponibles.",
+    "due": "Échéance : {date}",
     "triggered": "Rappel déclenché",
     "source": "Source",
     "journalTitle": "Journal – {date}",

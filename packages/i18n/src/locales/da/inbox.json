@@ -255,6 +255,7 @@
   },
   "reminder": {
     "dataUnavailable": "Påmindelsesdata er ikke tilgængelige.",
+    "due": "Forfalder {date}",
     "triggered": "Påmindelse udløst",
     "source": "Kilde",
     "journalTitle": "Dagbog – {date}",

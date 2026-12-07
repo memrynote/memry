@@ -161,6 +161,9 @@ pub struct DueReminderItem {
     pub target_title: Option<String>,
     pub target_exists: bool,
     pub target_completed: bool,
+    pub target_due_date: Option<String>,
+    pub target_due_time: Option<String>,
+    pub target_project: Option<String>,
 }
 
 /// One activity row.
@@ -359,6 +362,9 @@ impl Tasks {
                     target_title: due.target_title,
                     target_exists: due.target_exists,
                     target_completed: due.target_completed,
+                    target_due_date: due.target_due_date,
+                    target_due_time: due.target_due_time,
+                    target_project: due.target_project,
                 })
                 .collect())
         })

@@ -255,6 +255,7 @@
   },
   "reminder": {
     "dataUnavailable": "Dados do lembrete indisponíveis.",
+    "due": "Prazo: {date}",
     "triggered": "Lembrete acionado",
     "source": "Origem",
     "journalTitle": "Diário — {date}",

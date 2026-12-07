@@ -255,6 +255,7 @@
   },
   "reminder": {
     "dataUnavailable": "Herinneringsgegevens niet beschikbaar.",
+    "due": "Vervalt {date}",
     "triggered": "Herinnering geactiveerd",
     "source": "Bron",
     "journalTitle": "Dagboek – {date}",

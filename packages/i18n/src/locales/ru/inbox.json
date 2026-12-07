@@ -255,6 +255,7 @@
   },
   "reminder": {
     "dataUnavailable": "Данные напоминания недоступны.",
+    "due": "Срок: {date}",
     "triggered": "Напоминание сработало",
     "source": "Источник",
     "journalTitle": "Журнал — {date}",

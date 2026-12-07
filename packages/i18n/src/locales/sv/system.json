@@ -54,7 +54,8 @@
       "highlight": "Påminnelse om överstrykning",
       "task": "Uppgiftspåminnelse",
       "fallback": "Dags för påminnelse",
-      "default": "Påminnelse"
+      "default": "Påminnelse",
+      "due": "Förfaller {date}"
     }
   },
   "error": {

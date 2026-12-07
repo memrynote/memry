@@ -54,7 +54,8 @@
       "highlight": "Rappel de surlignage",
       "task": "Rappel de tâche",
       "fallback": "Rappel arrivé à échéance",
-      "default": "Rappel"
+      "default": "Rappel",
+      "due": "Échéance : {date}"
     }
   },
   "error": {
