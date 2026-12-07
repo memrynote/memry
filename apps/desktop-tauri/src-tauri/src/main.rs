@@ -28,6 +28,16 @@ fn main() {
         memrynote_cli::console::attach_parent_console();
         std::process::exit(memrynote_cli::run_headless(args, &env, !tauri::is_dev()));
     }
+    // The Antigravity CLI runs `<app> --mcp-bridge` as its stdio MCP server (the entry
+    // `agy_config` writes into `~/.gemini/config/mcp_config.json`): relay stdio to the vault MCP
+    // server and exit, before any window. It reads and writes the pipes agy passes, with no
+    // console attached.
+    if argv
+        .get(1)
+        .is_some_and(|arg| arg == memry_desktop::agent::backends::MCP_BRIDGE_ARG)
+    {
+        std::process::exit(memry_desktop::agent::backends::run_mcp_bridge());
+    }
     if let Some(code) = memry_tauri::guards::crash_dump::monitor_entry() {
         std::process::exit(code);
     }

@@ -104,7 +104,9 @@ impl CliBackends {
         let (id, detector) = match backend {
             AgentCliBackendId::ClaudeCli => (AgentBackendId::ClaudeCli, &self.claude.detector),
             AgentCliBackendId::CodexCli => (AgentBackendId::CodexCli, &self.codex.detector),
-            AgentCliBackendId::AntigravityCli => (AgentBackendId::AntigravityCli, &self.agy),
+            AgentCliBackendId::AntigravityCli => {
+                (AgentBackendId::AntigravityCli, &self.agy.detector)
+            }
         };
         AgentBackendStatus::of_cli(id, detector.detect(path_var).await)
     }

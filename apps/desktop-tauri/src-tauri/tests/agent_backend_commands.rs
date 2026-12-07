@@ -36,6 +36,7 @@ fn fixture() -> Fixture {
         workdirs: dir.path().join("agent-workdirs"),
         path: Some(bin.into_os_string()),
         claude_config: Some(dir.path().join("claude")),
+        agy: None,
     };
     let made: Arc<Mutex<Option<Arc<CliBackends>>>> = Arc::default();
     let slot = Arc::clone(&made);

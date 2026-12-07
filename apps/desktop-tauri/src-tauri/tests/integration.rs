@@ -10,6 +10,8 @@ mod support;
 
 #[path = "acl.rs"]
 mod acl;
+#[path = "agent_agy.rs"]
+mod agent_agy;
 #[path = "agent_backend_commands.rs"]
 mod agent_backend_commands;
 #[path = "agent_backends.rs"]
