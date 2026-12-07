@@ -1,9 +1,11 @@
 //! Reading the note file a fact names.
 
 use super::{Applier, SCOPE};
+use crate::shell::file_open::Resolution;
 use crate::vault::activity::failure_key;
 use crate::vault::file_types::FileType;
 use crate::vault::note_file::{NoteFile, NoteFileError, hash_file, read_note};
+use crate::vault::paths::resolve_vault_file;
 
 /// Why [`Applier::read`] has no note file.
 pub(super) enum Unread {
@@ -20,17 +22,22 @@ pub(super) enum Unread {
 }
 
 impl Applier {
-    /// The markdown file at `path`, read once; `Ok(None)` for every other kind. A markdown file
-    /// found missing is retried like one that could not be read (#3736): a save can leave the
-    /// name missing for a moment (Windows renaming a new file over it, an editor that deletes
-    /// and writes again), and the watcher, which already reported the bytes it puts back, does
-    /// not report them again. The retry has the watcher look again, keeping what it reported
+    /// The markdown file at `path`, read once; `Ok(None)` for every other kind that is there,
+    /// looked at as Electron's `handleNonMarkdownFileAdd` stats it: the fact may be older than
+    /// the disk (a folder the app moved and moved back before the lane was free,
+    /// `notes::folder_move`). A file found missing is retried like one that could not be read
+    /// (#3736): a save can leave the name missing for a moment (Windows renaming a new file over
+    /// it, an editor that deletes and writes again), and the watcher, which already reported the
+    /// bytes it puts back, does not report them again. The retry has the watcher look again, keeping what it reported
     /// for the note: a file that is back is reported again, a move pairs on the bytes last
     /// reported, and a file that is gone gets its removal, which waits out the rename window
     /// and finds it absent once more.
     pub(super) fn read(&self, path: &str, file_type: FileType) -> Result<Option<NoteFile>, Unread> {
         if file_type != FileType::Markdown {
-            return Ok(None);
+            return match resolve_vault_file(&self.root, path) {
+                Ok(Resolution::Missing) => Err(Unread::Missing),
+                _ => Ok(None),
+            };
         }
         match read_note(&self.root, path) {
             Ok(Some(file)) => {
