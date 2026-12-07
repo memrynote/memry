@@ -14,6 +14,7 @@
 //! | a journal hit carries its date                    | §A.5                          |
 //! | tasks rank in their own corpus                    | §A.5                          |
 //! | a query past 500 units searches its first 500    | desktop's `truncateQuery`     |
+//! | tied scores keep index order, limit per group     | #3540 ranked walk             |
 
 #[allow(unused_imports)]
 use crate::support;
@@ -577,4 +578,53 @@ fn a_query_past_five_hundred_units_searches_its_first_five_hundred() {
     assert!(notes(&data, &index, &fuzzy).is_empty());
     let fuzzy = format!("lpha{}lph", " ".repeat(500));
     assert_eq!(ids(&notes(&data, &index, &fuzzy)), ["n1"]);
+}
+
+/// Equal bm25 scores keep the index's row order, and each group's limit counts
+/// its own rows: journals interleaved with notes in `fts_notes` neither take a
+/// note's place nor go missing from their own group.
+#[test]
+fn tied_scores_keep_index_order_and_each_group_its_limit() {
+    let (data, index) = databases();
+    for at in 0..6 {
+        put(
+            &data,
+            "note",
+            &format!("n{at}"),
+            r#"{"title":"Harbour"}"#,
+            NOW,
+        );
+        put(
+            &data,
+            "journal",
+            &format!("j{at}"),
+            &format!(r#"{{"date":"2026-04-{:02}","title":"Harbour"}}"#, at + 1),
+            NOW,
+        );
+    }
+    reindex(&data, &index, NOW);
+    let in_index = |prefix: &str| -> Vec<String> {
+        let mut statement = index
+            .prepare("SELECT id FROM fts_notes ORDER BY rowid")
+            .expect("prepare");
+        let rows = statement
+            .query_map([], |row| row.get::<_, String>(0))
+            .expect("ids");
+        rows.map(|id| id.expect("id"))
+            .filter(|id| id.starts_with(prefix))
+            .take(3)
+            .collect()
+    };
+
+    let groups = search::search(
+        &data,
+        &index,
+        "harbour",
+        &search::SearchFilter::default(),
+        3,
+    )
+    .expect("search");
+
+    assert_eq!(ids(&groups.notes), in_index("n"));
+    assert_eq!(ids(&groups.journals), in_index("j"));
 }
