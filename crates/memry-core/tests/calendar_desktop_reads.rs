@@ -113,6 +113,59 @@ fn tasks_carry_their_status_and_a_duration_makes_a_resizable_block() {
     assert!(done.task.as_ref().expect("task meta").is_completed);
 }
 
+#[test]
+fn a_repeating_tasks_previews_keep_its_duration_block() {
+    let db = open_data(&scratch().join("data.db")).expect("open data.db");
+    let daily = json!({"frequency": "daily", "interval": 1, "endType": "never",
+                       "completedCount": 0, "createdAt": "2026-09-01T00:00:00.000Z"});
+    let tasks = [
+        (
+            "t-timed",
+            json!({"dueTime": "09:30", "durationMinutes": 45}),
+        ),
+        ("t-day", json!({"durationMinutes": 30})),
+    ];
+    db.call_blocking(move |conn| {
+        for (id, extra) in &tasks {
+            let mut payload = json!({
+                "title": id, "projectId": "proj-1", "dueDate": "2026-10-03",
+                "repeatConfig": daily, "repeatFrom": "due", "clock": {"device-b": 1}
+            });
+            for (key, value) in extra.as_object().expect("an object") {
+                payload[key] = value.clone();
+            }
+            sync_items::apply_remote(conn, &inbound("task", id, &payload), NOW)?;
+        }
+        Ok(())
+    })
+    .expect("seed");
+    let input = RangeInput {
+        include_task_occurrences: true,
+        now_ms: NOW,
+        ..range_input(false)
+    };
+
+    let items = db
+        .read_blocking(move |conn| projection::range(conn, &FixedZone(0), &input))
+        .expect("range");
+    let preview = |id: &str| {
+        items
+            .iter()
+            .find(|i| i.projection_id == format!("task:{id}:2026-10-04"))
+            .expect("the next due date projects as a preview")
+    };
+
+    let timed = preview("t-timed");
+    assert!(timed.is_occurrence);
+    assert_eq!(timed.start_at, "2026-10-04T09:30:00.000Z");
+    assert_eq!(timed.end_at.as_deref(), Some("2026-10-04T10:15:00.000Z"));
+    assert!(!timed.editability.can_resize);
+    // An all-day preview spans its day, as its task does; the duration is ignored.
+    let day = preview("t-day");
+    assert!(day.is_all_day);
+    assert_eq!(day.end_at.as_deref(), Some("2026-10-05T00:00:00.000Z"));
+}
+
 fn event(conn: &rusqlite::Connection, title: &str, start: &str) -> String {
     write::create_event(
         conn,
