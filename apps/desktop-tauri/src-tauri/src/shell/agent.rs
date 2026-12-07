@@ -62,6 +62,7 @@ fn start(app: &AppHandle<Wry>) -> Result<(), CommandError> {
     let keys = app.state::<Arc<AtRestKeys>>().inner().clone();
     let identity = app.state::<Arc<DeviceIdentityStore>>().inner().clone();
     let recovered = wiring.keychain_recovered.clone();
+    let account = Arc::clone(&wiring.account);
     let session = app.state::<Session>().inner().clone();
     let config = session.registry().config().clone();
     let tools_session = session.clone();
@@ -91,6 +92,12 @@ fn start(app: &AppHandle<Wry>) -> Result<(), CommandError> {
                 device_id,
                 gate: EntitlementGate::new(watch::Sender::new(false).subscribe()),
                 keychain_recovered: recovered.subscribe(),
+                vault_recovery: {
+                    let account = Arc::clone(&account);
+                    Arc::new(move |error| {
+                        account.raise_vault_recovery_needed(error);
+                    })
+                },
             },
             &runtime,
         );

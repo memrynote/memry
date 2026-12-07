@@ -86,6 +86,7 @@ impl Fixture {
                 device_id: "device-a".to_owned(),
                 gate: EntitlementGate::new(self.paid.subscribe()),
                 keychain_recovered: self.recovered.subscribe(),
+                vault_recovery: Arc::new(|_| {}),
             },
             &tokio::runtime::Handle::current(),
         )

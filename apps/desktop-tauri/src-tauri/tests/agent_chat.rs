@@ -203,6 +203,7 @@ pub(crate) fn chat_on(
                 device_id: "device-a".into(),
                 gate: EntitlementGate::new(watch::Sender::new(false).subscribe()),
                 keychain_recovered: broadcast::Sender::new(1).subscribe(),
+                vault_recovery: Arc::new(|_| {}),
             },
             &runtime,
         );
