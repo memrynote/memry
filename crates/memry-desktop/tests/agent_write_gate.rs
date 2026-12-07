@@ -356,7 +356,7 @@ mod order {
         let deletes: Vec<_> = previewed_tools()
             .filter(|tool| preview_kind_for_tool(tool) == PreviewKind::Loss)
             .collect();
-        assert_eq!(deletes.len(), 7);
+        assert_eq!(deletes.len(), 8);
         for tool in deletes
             .into_iter()
             .chain(["vault_update_note", "vault_update_journal_entry"])
@@ -458,6 +458,7 @@ mod order {
                 "vault_delete_project",
                 "vault_delete_status",
                 "vault_delete_task",
+                "vault_remove_canvas_item",
             ]
         );
     }
