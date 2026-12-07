@@ -23,7 +23,7 @@
 //       heaviest first onto the lightest shard, the heaviest serialized share pairs with the
 //       lightest parallel one, and the shard with the fewest parallel tests becomes the last,
 //       since new suites land there. The `heavy` suites (Vision OCR, which takes every core) are
-//       spread first, so no two share a shard while there are shards without one.
+//       spread first by their seconds, so the longest ones get a shard of their own.
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -134,12 +134,15 @@ function plan(count, files) {
     bins()
   ).toSorted((a, b) => b.weight - a.weight)
   const others = weights.filter(([unit]) => !unit.includes('/'))
+  const tests = new Map(others.map(([unit, w]) => [unit, w.count]))
+  // The heavy suites spread by their seconds, then each shard counts their tests.
+  const seeded = spread(
+    others.filter(([unit]) => heavy.includes(unit)).map(([unit, w]) => [unit, w.seconds]),
+    bins()
+  ).map(({ units }) => ({ weight: units.reduce((sum, u) => sum + tests.get(u), 0), units }))
   const parallel = spread(
     others.filter(([unit]) => !heavy.includes(unit)).map(([unit, w]) => [unit, w.count]),
-    spread(
-      others.filter(([unit]) => heavy.includes(unit)).map(([unit, w]) => [unit, w.count]),
-      bins()
-    )
+    seeded
   ).toSorted((a, b) => a.weight - b.weight)
   const shards = serial.map((s, i) => ({ serial: s, parallel: parallel[i] }))
   shards.sort((a, b) => b.parallel.weight - a.parallel.weight)
