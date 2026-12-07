@@ -90,6 +90,13 @@ if [ "$1" = "--version" ]; then
   printf '%s' "$MEMRY_AGENT_TOKEN$MEMRY_AGENT_TURN$MEMRY_AGENT_WINDOW" > "$OUT/version-env"
   echo "codex-cli {version}" >&2; exit 0
 fi
+# A one-shot run (the title) reaches no MCP server: it records itself and answers a title.
+case "$*" in *mcp_servers.memry.url*) ;; *)
+  printf '%s\0' "$@" > "$OUT/oneshot-argv"
+  printf '%s\n%s\n%s\n' "$MEMRY_AGENT_TOKEN" "$MEMRY_AGENT_TURN" "$MEMRY_AGENT_WINDOW" > "$OUT/oneshot-env"
+  echo '{{"type":"item.completed","item":{{"id":"m1","type":"agent_message","text":"Codex Week"}}}}'
+  exit 0 ;;
+esac
 printf '%s\0' "$@" > "$OUT/argv"
 printf '%s\n%s\n%s\n' "$MEMRY_AGENT_TOKEN" "$MEMRY_AGENT_TURN" "$MEMRY_AGENT_WINDOW" > "$OUT/env"
 cat > "$OUT/stdin"
@@ -212,6 +219,57 @@ fn a_codex_turn_streams_text_and_tool_calls_with_the_capability_only_in_its_env(
         "",
         "the version probe never sees the capability"
     );
+}
+
+/// `generateTitle` over `spawnCodexAdapter` with `purpose: 'title'` (`bootstrap.ts:176-230`):
+/// the turn's model and effort, the default permissions, no MCP server and no capability.
+#[cfg(unix)]
+#[test]
+fn a_first_turn_titles_the_conversation_with_a_tool_free_codex_run() {
+    let codex = codex("0.130.0", REPLY);
+    let conversation = codex.chat.create();
+    let options = json!({ "backend": "codex_cli", "reasoningEffort": "high", "model": "gpt-5.5" });
+    let sent = codex.chat.send_text(&conversation, options, "plan my week");
+    let end = codex.chat.ended(sent["turnId"].as_str().unwrap());
+    assert_eq!(end["outcome"], "completed", "{end}");
+    codex.chat.wait("the title", |chat| {
+        chat.title(&conversation) == "Codex Week"
+    });
+
+    let vault_id = codex.service().current().unwrap().vault_id().to_owned();
+    let workdir = agent_workdir(&codex.dir.path().join("agent-workdirs"), &vault_id);
+    let argv = codex.read("oneshot-argv");
+    let argv: Vec<&str> = argv.strip_suffix('\0').unwrap().split('\0').collect();
+    let (prompt, options) = argv.split_last().unwrap();
+    assert_eq!(
+        options,
+        [
+            "--ask-for-approval",
+            "never",
+            "--disable",
+            "shell_tool",
+            "--disable",
+            "apply_patch_freeform",
+            "exec",
+            "--json",
+            "--sandbox",
+            "read-only",
+            "--ephemeral",
+            "--ignore-user-config",
+            "--ignore-rules",
+            "--skip-git-repo-check",
+            "-C",
+            workdir.to_str().unwrap(),
+            "-c",
+            "model_reasoning_effort=\"high\"",
+            "--model",
+            "gpt-5.5",
+            "--",
+        ]
+    );
+    assert!(prompt.starts_with("Generate a short title for this memrynote Agent Chat"));
+    assert!(prompt.ends_with("\n\nUser message: plan my week"));
+    assert_eq!(codex.read("oneshot-env"), "\n\n\n", "no capability");
 }
 
 #[cfg(unix)]
@@ -361,6 +419,7 @@ fn install(bin: &Path, version: &str, body: &str) {
     // the stdin file empty.
     let script = format!(
         "@echo off\r\nset \"PATH=%SystemRoot%\\System32\"\r\nif \"%~1\"==\"--version\" (\r\n  echo codex-cli {version}\r\n  exit /b 0\r\n)\r\n\
+         echo %*| findstr /c:\"mcp_servers.memry.url\" >nul || exit /b 0\r\n\
          echo %*> \"{out}\\argv\"\r\nfindstr \"^\" > \"{out}\\stdin\"\r\n{body}\r\n"
     );
     std::fs::write(bin.join("codex.cmd"), script).unwrap();

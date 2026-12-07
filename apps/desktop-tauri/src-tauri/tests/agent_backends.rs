@@ -158,6 +158,12 @@ fn install(bin: &Path, body: &str) {
 PATH=/bin:/usr/bin
 if [ "$1" = "--version" ]; then echo "2.1.5 (Claude Code)"; exit 0; fi
 OUT='{out}'
+# A one-shot run (the title) has no MCP config: it records itself and answers a title.
+case " $* " in *" --mcp-config "*) ;; *)
+  printf '%s\n' "$@" > "$OUT/oneshot-argv"; cat > "$OUT/oneshot-stdin"
+  echo '{{"type":"stream_event","event":{{"type":"content_block_delta","delta":{{"type":"text_delta","text":"\"Weekly Plan.\""}}}}}}'
+  exit 0 ;;
+esac
 printf '%s\n' "$@" > "$OUT/argv"
 pwd -P > "$OUT/cwd"
 prev=""
@@ -257,6 +263,43 @@ echo '{"type":"result","result":"Hello"}'"#,
     );
 }
 
+/// `generateTitle` over `spawnClaudeAdapter` with `purpose: 'title'` (`bootstrap.ts:118-173`):
+/// the same CLI with no MCP config, no tool and no capability, the title prompt on stdin.
+#[cfg(unix)]
+#[test]
+fn a_first_turn_titles_the_conversation_with_a_tool_free_claude_run() {
+    let cli = cli(Some(r#"echo '{"type":"result","result":"Hello"}'"#));
+    let conversation = cli.chat.create();
+    assert_eq!(cli.turn(&conversation)["outcome"], "completed");
+    cli.chat.wait("the title", |chat| {
+        chat.title(&conversation) == "Weekly Plan"
+    });
+    let argv = cli.read("oneshot-argv");
+    let argv: Vec<&str> = argv.lines().collect();
+    assert_eq!(
+        argv,
+        [
+            "-p",
+            "--input-format",
+            "text",
+            "--output-format",
+            "stream-json",
+            "--include-partial-messages",
+            "--verbose",
+            "--no-session-persistence",
+            "--tools",
+            "",
+            "--effort",
+            "xhigh",
+        ]
+    );
+    let stdin = cli.read("oneshot-stdin");
+    assert!(stdin.starts_with("Generate a short title for this memrynote Agent Chat"));
+    assert!(stdin.ends_with("\n\nUser message: plan my week"));
+    let token = cli.endpoint().token;
+    assert!(!stdin.contains(&token) && argv.iter().all(|arg| !arg.contains(&token)));
+}
+
 #[test]
 fn a_missing_cli_ends_the_turn_with_the_install_hint() {
     let cli = cli(None);
@@ -264,6 +307,10 @@ fn a_missing_cli_ends_the_turn_with_the_install_hint() {
     let end = cli.turn(&conversation);
     assert_eq!(end["outcome"], "error");
     assert_eq!(end["message"], CLAUDE.install_hint);
+    // The title run fails as the turn did, and the message titles the conversation.
+    cli.chat.wait("the title", |chat| {
+        chat.title(&conversation) == "plan my week"
+    });
 }
 
 #[cfg(unix)]
@@ -382,8 +429,10 @@ fn alive(pid: &str) -> bool {
 
 #[cfg(windows)]
 fn install(bin: &Path, body: &str) {
+    // A one-shot run (the title) has no MCP config: it answers at once.
     let script = format!(
-        "@echo off\r\nif \"%~1\"==\"--version\" (\r\n  echo 2.1.5\r\n  exit /b 0\r\n)\r\n{body}\r\n"
+        "@echo off\r\nif \"%~1\"==\"--version\" (\r\n  echo 2.1.5\r\n  exit /b 0\r\n)\r\n\
+         echo %*| %SystemRoot%\\System32\\findstr.exe /c:\"--mcp-config\" >nul || exit /b 0\r\n{body}\r\n"
     );
     std::fs::write(bin.join("claude.cmd"), script).unwrap();
 }

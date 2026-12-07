@@ -7,6 +7,8 @@
 
 mod prompt;
 mod stream;
+mod structured;
+mod title;
 mod turn;
 mod views;
 
@@ -18,10 +20,15 @@ use serde::{Deserialize, Serialize};
 use tokio_util::sync::CancellationToken;
 
 pub use stream::{StreamSink, StreamTargets};
+pub use structured::complete_structured;
 pub use turn::{TurnInput, run_turn};
 pub use views::{ConversationView, MessageView};
 
 pub use crate::ai::local_agent::BackendEvent;
+
+/// `DEFAULT_CONVERSATION_TITLE` (`turn.ts:45`): the title a conversation is created with, which
+/// its first turn replaces.
+pub const DEFAULT_CONVERSATION_TITLE: &str = "New conversation";
 
 /// `AgentBackendIdSchema`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, specta::Type)]
@@ -136,6 +143,18 @@ pub struct BackendRun {
     pub cancel: CancellationToken,
 }
 
+/// A run outside a turn: `generateTitle` and `summarize` (`backends/types.ts:43-44`). It gets
+/// no vault tools, no write grant and the default permissions, so it can only answer.
+pub struct OneShotRun {
+    pub prompt: String,
+    /// The open vault's id; a CLI runs in that vault's agent folder.
+    pub vault_id: String,
+    /// The backend and the model and effort of the turn that asked.
+    pub options: AgentBackendOptions,
+    /// Cancelled by stop, vault close and quit; the run ends its stream when it fires.
+    pub cancel: CancellationToken,
+}
+
 /// A chat backend: a CLI or the local engine. A failure to start is the error text the turn
 /// shows; a failure while running is a [`BackendEvent::Error`].
 #[async_trait::async_trait]
@@ -147,6 +166,12 @@ pub trait ChatBackend: Send + Sync {
     }
 
     async fn run_turn(&self, run: BackendRun) -> Result<BackendEvents, String>;
+
+    /// A [`OneShotRun`]. A backend without one fails it, and its callers fall back as they
+    /// do for a backend that is not installed.
+    async fn run_oneshot(&self, _run: OneShotRun) -> Result<BackendEvents, String> {
+        Err("this agent backend has no one-shot run".to_owned())
+    }
 }
 
 /// The backends by id (`AgentBackendRegistry`). `None` for a backend this build cannot run.
