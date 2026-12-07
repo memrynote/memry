@@ -208,6 +208,10 @@ class EmbeddingModelBridge {
     audio: { failures: 0, retryNotBefore: 0 }
   }
   private error: string | null = null
+  // Latched by app quit and never cleared: nothing may fork the worker again
+  // once the shutdown sequence has stopped it (a respawn loads ~1 GB and eats the
+  // quit budget). Unlike the breaker above, reset() and re-enabling AI do not clear it.
+  private quitting = false
   private worker: WorkerGeneration | null = null
   // Retain the released fork for delayed child-process-gone reports. The TTL
   // prevents a later unrelated crash from inheriting this generation's context.
@@ -541,9 +545,14 @@ class EmbeddingModelBridge {
     }
   }
 
-  /** True while a load must not be attempted: backing off, or latched for good. */
+  /** True while a load must not be attempted: backing off, latched for good, or quitting. */
   private isBreakerOpen(): boolean {
-    return this.loadFailed || Date.now() < this.retryNotBefore
+    return this.quitting || this.loadFailed || Date.now() < this.retryNotBefore
+  }
+
+  async shutdown(): Promise<void> {
+    this.quitting = true
+    await this.stop()
   }
 
   private recordFailure(): void {
@@ -1039,7 +1048,7 @@ export async function stopEmbeddingModel(): Promise<void> {
 
 /** App quit: stop the worker. Unlike {@link stopEmbeddingModel}, it is not forked again. */
 export async function shutdownEmbeddingModel(): Promise<void> {
-  await bridge.stop()
+  await bridge.shutdown()
 }
 
 /**
