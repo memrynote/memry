@@ -346,6 +346,9 @@ fn the_app_binary_bridges_to_a_running_vault_server() {
     let agy = agy("1.2.7", None);
     agy.chat.create();
     let endpoint = agy.service().endpoint().expect("a running MCP server");
+    // agy's config is written by a turn that spawns agy (`agy-spawn.ts:57`), never by the
+    // agent starting.
+    assert!(!agy.dir.path().join("gemini").exists());
     let url = format!("{}/mcp", endpoint.url);
 
     let replies = run_bridge(

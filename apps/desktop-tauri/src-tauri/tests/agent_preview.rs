@@ -247,13 +247,13 @@ fn a_tool_with_no_builder_yet_is_refused_by_name() {
     let card = pending(
         &chat,
         &conversation,
-        "vault_add_to_inbox",
-        json!({ "source": "agent", "title": "Read later", "content": "A link" }),
+        "vault_create_canvas",
+        json!({ "title": "Board" }),
     );
     let refused = preview(&chat, &conversation, &card).unwrap_err();
     assert_eq!(refused["code"], "agent_preview_not_ported");
     assert_eq!(
         refused["message"],
-        "No preview is available for vault_add_to_inbox in this build yet."
+        "No preview is available for vault_create_canvas in this build yet."
     );
 }

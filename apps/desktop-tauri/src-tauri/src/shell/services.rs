@@ -360,10 +360,13 @@ fn manage_settings(app: &AppHandle<Wry>) -> Result<(), CommandError> {
         keychain.clone(),
         device.as_deref(),
     ));
-    app.manage(Arc::new(FoldAgents::new(LocalAgent::new(
+    // One engine for the fold and the chat's local backend, so they share its probe caches.
+    let local_agent = LocalAgent::new(
         local_provider.clone(),
         ProbeClient::new(memry_desktop::http::builder()),
-    ))));
+    );
+    app.manage(Arc::new(FoldAgents::new(local_agent.clone())));
+    app.manage(local_agent);
     app.manage(local_provider);
     app.manage(Arc::new(InlineAiStore::new(
         settings.clone(),

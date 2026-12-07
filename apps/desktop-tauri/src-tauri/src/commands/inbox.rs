@@ -75,7 +75,7 @@ pub(super) fn announce<R: Runtime>(app: &AppHandle<R>, items: &InboxItems, id: &
 
 /// `emitCapturedAndSync`: [`announce`], then `syncInboxCreate`'s `calendar:changed` and Google
 /// push request (`inbox/domain.ts:222-224`, `runtime-effects.ts:14-15`).
-pub(super) fn announce_and_sync<R: Runtime>(app: &AppHandle<R>, items: &InboxItems, id: &str) {
+pub(crate) fn announce_and_sync<R: Runtime>(app: &AppHandle<R>, items: &InboxItems, id: &str) {
     announce(app, items, id);
     super::inbox_crud::calendar_effects(app, &[id.to_owned()]);
 }
