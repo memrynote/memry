@@ -170,12 +170,13 @@ fn index_statements<T>(index: &Connection, read: impl FnOnce() -> T) -> (T, Vec<
     (out, STATEMENTS.with(|statements| statements.take()))
 }
 
-/// How many times `statements` asked a full-text index for hits: one per
-/// [`crate::domain::search::search`] pass over one type.
+/// How many times `statements` asked a full-text index for hits: one ranking
+/// per [`crate::domain::search::search`] pass over one type. The snippet read
+/// after it, of the rows the pass kept, is part of the same ask.
 fn index_asks(statements: &[String]) -> usize {
     statements
         .iter()
-        .filter(|sql| sql.contains("MATCH ?1"))
+        .filter(|sql| sql.contains("MATCH ?1") && sql.contains("ORDER BY"))
         .count()
 }
 
