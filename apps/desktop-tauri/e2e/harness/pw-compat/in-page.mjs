@@ -596,8 +596,10 @@ export function memryPwInstall(win) {
    * and the press meant for "File to" switched the type selector to Task). A press that lands
    * outside the element is stopped here, before any handler of the page, and `fixup` reports it.
    * The driver also hit-tests its `click` again, apart from its `mouseup`: a shift between the two
-   * sent the click to the chip that moved under the point. A real click goes to the nearest common
-   * ancestor of what got `mousedown` and `mouseup`, so it is sent there. Only the driver's own events are checked: it sends each
+   * sent the click to the chip that moved under the point. A real click goes to what got both
+   * `mousedown` and `mouseup`, so when one element still in the page got both, the click is sent
+   * there. Any other press keeps the driver's click: a re-render between the two (Base UI options)
+   * or a button that moves away on its press ("Start import") is left as the driver sends it. Only the driver's own events are checked: it sends each
    * from its own script, while an event the page fires during one (a label's click on its control,
    * a handler's `el.click()`) arrives before that script's microtasks run.
    */
@@ -626,7 +628,9 @@ export function memryPwInstall(win) {
         if (event.type === 'mousedown') seen.down = event.target
         if (event.type === 'mouseup') seen.up = event.target
         const clickTarget =
-          CLICKS.has(event.type) && seen.down && seen.up ? commonAncestor(seen.down, seen.up) : null
+          CLICKS.has(event.type) && seen.down === seen.up && seen.down?.isConnected
+            ? seen.down
+            : null
         if (seen.misdirected || (clickTarget && clickTarget !== event.target)) {
           event.stopImmediatePropagation()
           event.preventDefault()
@@ -666,13 +670,6 @@ export function memryPwInstall(win) {
       win.addEventListener(type, watching, true)
     }
     return true
-  }
-
-  /** The nearest node that holds both `a` and `b`. */
-  function commonAncestor(a, b) {
-    let node = a
-    while (node && !node.contains(b)) node = node.parentNode
-    return node ?? doc
   }
 
   /** Sends a copy of the driver's `event` to `to` instead of where the driver aimed it. */

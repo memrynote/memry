@@ -424,6 +424,22 @@ test('a press released off its element clicks where a real one would, not on the
   ])
 })
 
+test('a click whose pressed element re-rendered on its press reaches where the driver sent it', async () => {
+  // Base UI re-renders the option on its press: the click went to the document, and the select
+  // never picked the option.
+  const { doc, events, press } = aimedPage('<div id="list"><div id="old">Heading 1</div></div>')
+  doc.getElementById('old').addEventListener('mousedown', () => {
+    const fresh = doc.createElement('div')
+    fresh.id = 'fresh'
+    fresh.textContent = 'Heading 1'
+    doc.getElementById('old').replaceWith(fresh)
+  })
+
+  await press('#old', ['old', 'fresh', 'fresh'])
+
+  assert.deepEqual(events.slice(-1), ['click fresh'])
+})
+
 test('the click a label sends its control during the press reaches the control', async () => {
   // The delete dialog's "Also delete the tasks" text sits in a label around its checkbox: the label
   // clicks the checkbox while the driver's click on the text is dispatched.
