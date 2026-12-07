@@ -1719,10 +1719,11 @@ jobs:
 
   # One run of the whole plan saturated the runner (load 260 to 670, no free memory, the disk-image
   # I/O pool exhausted), so Swift Testing time limits fired 70 to 100 s late and the stall watchdog
-  # killed runs (#3517). Each shard runs a quarter of the suites, balanced in
-  # apps/ios/TestPlans/UnitShards.json (apps/ios/scripts/unit-shards.mjs; the last shard runs every
-  # suite the others do not list, so each suite runs once), with Swift Testing's in-process
-  # parallelism capped at the runner's 3 cores so a shard does not saturate either.
+  # killed runs (#3517). apps/ios/TestPlans/UnitShards.json (apps/ios/scripts/unit-shards.mjs) splits
+  # the suites: shard 1 runs the Vision OCR suites one test at a time, the others share the rest,
+  # balanced, with Swift Testing's in-process parallelism capped at the runner's 3 cores so a shard
+  # does not saturate either. The last shard runs every suite the others do not list, so each suite
+  # runs once.
   ios-unit-tests:
     name: iOS unit tests (${{ matrix.shard }}/4)
     needs: [plan, ios-unit-build]
@@ -1769,10 +1770,10 @@ jobs:
       # the tests that started and never finished. TEST_RUNNER_ variables reach the test host, where
       # Swift Testing would otherwise start every test of the shard at once.
       - name: iOS unit tests
-        env:
-          TEST_RUNNER_SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH: '3'
         run: |
           args=$(node apps/ios/scripts/unit-shards.mjs args ${{ matrix.shard }} ${{ strategy.job-total }})
+          TEST_RUNNER_SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH=$(node apps/ios/scripts/unit-shards.mjs width ${{ matrix.shard }})
+          export TEST_RUNNER_SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH
           # macOS bash may be 3.2, which has no mapfile.
           selection=()
           while IFS= read -r arg; do selection+=("$arg"); done <<<"$args"
