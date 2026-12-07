@@ -32,6 +32,36 @@ pub type Transcribe = Arc<
         + Sync,
 >;
 
+/// The reason a memo [`fail_stalled`] marks failed shows.
+const INTERRUPTED: &str = "Interrupted before it finished.";
+
+/// At open, after interrupted jobs are pending again: voice memos still `pending` or
+/// `processing` that nothing will finish are marked failed, so they offer Retry instead of a
+/// spinner that never ends ([`Inbox::fail_stalled_transcriptions`] decides which). That is a memo
+/// only this device wrote whose job ended without writing it (the missing-attachment branch of
+/// [`run`]), or that has no job: its Electron job was dropped or never existed (imported jobs
+/// carry over), or a build transcribed it inline.
+pub(super) fn fail_stalled(inbox: &Inbox) {
+    let sweep = match inbox.fail_stalled_transcriptions(INTERRUPTED.to_owned()) {
+        Ok(sweep) => sweep,
+        Err(error) => {
+            tracing::warn!(scope = "Inbox:Jobs", %error, "stalled voice memos were not swept");
+            return;
+        }
+    };
+    for (item_id, error) in &sweep.errors {
+        tracing::warn!(scope = "Inbox:Jobs", %item_id, %error, "a stalled voice memo was not failed");
+    }
+    if !sweep.failed.is_empty() || !sweep.left.is_empty() {
+        tracing::info!(
+            scope = "Inbox:Jobs",
+            failed = ?sweep.failed,
+            left = ?sweep.left,
+            "unfinished voice memos swept"
+        );
+    }
+}
+
 pub(super) fn run(ctx: &Ctx<'_>, job: &InboxJob, transcribe: &Transcribe) {
     let attached = match ctx.inbox.get(job.item_id.clone()) {
         Ok(item) => item.is_some_and(|item| item.attachment_path.is_some()),

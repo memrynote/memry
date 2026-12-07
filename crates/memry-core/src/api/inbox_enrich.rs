@@ -6,7 +6,7 @@ use crate::api::errors::StorageError;
 use crate::api::inbox::Inbox;
 use crate::api::inbox_records::InboxItemRecord;
 use crate::api::inbox_write::metadata_object;
-use crate::domain::inbox::enrich::VoiceMemoName;
+use crate::domain::inbox::enrich::{self, StalledTranscriptions, VoiceMemoName};
 use crate::domain::inbox::write;
 
 #[uniffi::export]
@@ -119,6 +119,16 @@ impl Inbox {
     ) -> Result<InboxItemRecord, StorageError> {
         self.item(move |conn, device, now| {
             write::fail_transcription(conn, &id, &error, device, now)
+        })
+    }
+
+    /// At vault open: [`enrich::fail_stalled_transcriptions`], decided inside one write.
+    pub fn fail_stalled_transcriptions(
+        &self,
+        error: String,
+    ) -> Result<StalledTranscriptions, StorageError> {
+        self.write(move |conn, device, now| {
+            enrich::fail_stalled_transcriptions(conn, &error, device, now)
         })
     }
 

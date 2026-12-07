@@ -155,9 +155,10 @@ impl Ctx<'_> {
     }
 }
 
-/// The open's pass over the queue: interrupted jobs resumed and unfetched links queued. It runs
-/// inside the open, so a capture made after the open returns is never claimed by it and then
-/// requeued by its own enqueue (which resets a running job, so the job would run twice).
+/// The open's pass over the queue: interrupted jobs resumed, stalled voice memos failed and
+/// unfetched links queued. It runs inside the open, so a capture made after the open returns is
+/// never claimed by it and then requeued by its own enqueue (which resets a running job, so the
+/// job would run twice).
 pub(super) fn start(jobs: &InboxJobs, open: &OpenVault) -> Result<(), String> {
     let inbox = open
         .vault
@@ -167,6 +168,7 @@ pub(super) fn start(jobs: &InboxJobs, open: &OpenVault) -> Result<(), String> {
         Ok(resumed) => tracing::info!(scope = "Inbox:Jobs", ?resumed, "inbox jobs resumed"),
         Err(error) => tracing::warn!(scope = "Inbox:Jobs", %error, "inbox jobs were not resumed"),
     }
+    transcription::fail_stalled(&inbox);
     queue_unfetched_links(&inbox);
     Ok(())
 }
