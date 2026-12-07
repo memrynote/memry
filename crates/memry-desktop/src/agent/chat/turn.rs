@@ -11,11 +11,13 @@ use futures_util::StreamExt as _;
 use serde_json::{Map, Value, json};
 use tokio_util::sync::CancellationToken;
 
+use super::compaction::{COMPACTION_THRESHOLD, Compaction, compact, estimate_tokens};
 use super::prompt::{AssembleInput, PromptContext, assemble};
+use super::sources::{SourceRef, extract_source_refs};
 use super::title::{TitleRun, should_title};
 use super::{
     AgentBackendOptions, AgentTurnPermissions, BackendEvent, BackendRun, ChatBackends, ChatNotice,
-    ChatSink, StreamEvent, TurnOutcome,
+    ChatSink, OneShotRun, StreamEvent, TurnOutcome,
 };
 use crate::agent::runtime::{AgentEventError, Turn, VaultAgent};
 use crate::agent::store::{AgentError, AgentStore, MessageEdit, NewMessage};
@@ -153,15 +155,40 @@ async fn drive(
         has = backend.turn_has_tools(&input.options) => has,
     };
     let permissions = input.permissions.effective(input.options.backend);
-    let prompt = assemble(&AssembleInput {
-        history: &history,
-        user_message: &input.text,
-        attachments: &[],
-        permissions,
-        backend: input.options.backend,
-        context: &PromptContext::now(),
-        tools_available,
-    });
+    let context = PromptContext::now();
+    let prompt_of = |history: &[_]| {
+        assemble(&AssembleInput {
+            history,
+            user_message: &input.text,
+            attachments: &[],
+            permissions,
+            backend: input.options.backend,
+            context: &context,
+            tools_available,
+        })
+    };
+    let mut prompt = prompt_of(&history);
+    // `turn.ts:141-181`: the summary weighs the whole transcript, this turn's message included;
+    // the prompt shows that message on its own, so only the marker joins `history`.
+    if estimate_tokens(&prompt) >= COMPACTION_THRESHOLD {
+        let mut weighed = history.clone();
+        weighed.push(user);
+        let compaction = Compaction {
+            store,
+            backend: &*backend,
+            conversation_id,
+            run: OneShotRun {
+                prompt: String::new(),
+                vault_id: agent.vault_id().to_owned(),
+                options: input.options.clone(),
+                cancel: cancel.clone(),
+            },
+        };
+        if let Some(marker) = compact(compaction, &weighed).await {
+            history.push(marker);
+            prompt = prompt_of(&history);
+        }
+    }
     drop(history);
     let run = BackendRun {
         prompt,
@@ -238,7 +265,14 @@ async fn drive(
             None,
         )
     };
-    let content = assistant_content(&text, reply.display());
+    // `turn.ts:383-389`: only a completed reply keeps its sources, before the display fields.
+    let mut kept = Map::new();
+    if outcome == TurnOutcome::Completed && !reply.sources.is_empty() {
+        let sources = serde_json::to_value(&reply.sources).unwrap_or_default();
+        kept.insert("sources".into(), sources);
+    }
+    kept.extend(reply.display());
+    let content = assistant_content(&text, kept);
     let edit = MessageEdit {
         content: Some(&content),
         ..MessageEdit::default()
@@ -281,6 +315,9 @@ struct Reply {
     tool_calls: HashMap<String, (String, Value)>,
     /// A `tool_use` repeated after its result would reopen a finished row.
     settled: HashSet<String>,
+    /// The items the turn's tool results named, one per `href`; a later one replaces an earlier
+    /// one in its place, as `Map.set` does.
+    sources: Vec<SourceRef>,
 }
 
 impl Reply {
@@ -299,6 +336,7 @@ impl Reply {
             backend_error: None,
             tool_calls: HashMap::new(),
             settled: HashSet::new(),
+            sources: Vec::new(),
         }
     }
 
@@ -386,6 +424,20 @@ impl Reply {
                         args,
                         failure,
                     );
+                    if ok {
+                        let found =
+                            extract_source_refs(name, args, data.as_ref().unwrap_or(&Value::Null));
+                        for source in found {
+                            match self
+                                .sources
+                                .iter_mut()
+                                .find(|kept| kept.href == source.href)
+                            {
+                                Some(kept) => *kept = source,
+                                None => self.sources.push(source),
+                            }
+                        }
+                    }
                 }
                 Some(if ok {
                     StreamEvent::ToolCallCompleted {

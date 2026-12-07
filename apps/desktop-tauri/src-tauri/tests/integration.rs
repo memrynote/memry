@@ -18,6 +18,8 @@ mod agent_backend_commands;
 mod agent_backends;
 #[path = "agent_chat.rs"]
 mod agent_chat;
+#[path = "agent_chat_compaction.rs"]
+mod agent_chat_compaction;
 #[path = "agent_chat_titles.rs"]
 mod agent_chat_titles;
 #[path = "agent_codex.rs"]
