@@ -1,14 +1,15 @@
 //! The preview an approval card draws for a pending write (`agent:previewDiff`): the port of
 //! Electron's `agent/preview/` (`buildPreviewDiffResponse`, `preview/index.ts:16`) for the write
-//! tools this build runs: the note, folder, task and inbox writes, `vault_insert_at_cursor` and
-//! `vault_update_journal_entry`. Each builder reads the item through the owner its write uses, so
-//! the "before" is what the write lands on. The other tools have no builder here yet and answer
-//! [`PreviewError::NotPorted`].
+//! tools this build runs: the note, folder, task, project, status and inbox writes,
+//! `vault_insert_at_cursor` and `vault_update_journal_entry`. Each builder reads the item through
+//! the owner its write uses, so the "before" is what the write lands on. The other tools have no
+//! builder here yet and answer [`PreviewError::NotPorted`].
 
 mod folders;
 mod format;
 mod inbox;
 mod notes;
+mod projects;
 mod tasks;
 
 use std::sync::Arc;
@@ -140,6 +141,24 @@ pub fn preview_task_diff(
     args: &Value,
 ) -> Result<PreviewDiffResponse, PreviewError> {
     Ok(response(tasks::task_preview(tasks, tool, args)?))
+}
+
+/// Whether `tool` is a project or status write, previewed by [`preview_project_diff`].
+pub fn is_project_write(tool: &str) -> bool {
+    projects::TOOLS.contains(&tool)
+}
+
+/// `buildPreviewDiffResponse` for a project or status write, read through `tasks`, the owner
+/// the write lands through; a project delete counts its linked items in `open`.
+pub fn preview_project_diff(
+    tasks: &TasksService,
+    open: &OpenVault,
+    tool: &str,
+    args: &Value,
+) -> Result<PreviewDiffResponse, PreviewError> {
+    Ok(response(projects::project_preview(
+        tasks, open, tool, args,
+    )?))
 }
 
 /// Whether `tool` is an inbox write, previewed by [`preview_inbox_diff`].
