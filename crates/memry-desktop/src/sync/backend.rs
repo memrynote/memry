@@ -411,14 +411,19 @@ impl SyncBackend for VaultSyncBackend {
         match driver.attachment_transfer(&self.session, sanitize_filename) {
             Ok(transfer) => match self.session.local_device_id() {
                 Ok(device_id) => {
-                    // The Inbox pass reads and lands capture files under the vault folder (#4188).
-                    let inbox = self.vault_root.clone().map(|root| {
-                        self.vault
-                            .sync_with_declaration(
-                                Arc::clone(&self.session),
-                                Declaration::desktop(),
-                            )
-                            .with_vault_root(root)
+                    // The Inbox pass reads and lands capture files under the vault folder (#4188),
+                    // over the bound server vault as the driver (#7246).
+                    let inbox = self.vault_root.clone().and_then(|root| {
+                        match self
+                            .vault
+                            .bound_sync(Arc::clone(&self.session), Declaration::desktop())
+                        {
+                            Ok(sync) => Some(sync.with_vault_root(root)),
+                            Err(error) => {
+                                tracing::warn!(%error, "inbox attachments: not started");
+                                None
+                            }
+                        }
                     });
                     attachments.start(transfer, &device_id, Arc::clone(&self.session), inbox);
                 }
