@@ -2,9 +2,9 @@
 //! `archive`, `unarchive`, `addTag`, `removeTag`, `markViewed`, `deletePermanent`, `undoFile`
 //! and `undoArchive`, each one call of `memry_desktop::services::inbox_items`. After a committed
 //! write the shell asks for a push and sends the event, as `syncInboxUpdate` /
-//! `syncInboxDelete` and `emitInboxEvent` do, then the calendar effects of
-//! `inbox/runtime-effects.ts:22-23`: `calendar:changed` for the capture's projection and the
-//! Google push of its `inbox_snooze` source.
+//! `syncInboxDelete` and `emitInboxEvent` do (a delete also tells the projection lanes), then the
+//! calendar effects of `inbox/runtime-effects.ts:22-23`: `calendar:changed` for the capture's
+//! projection and the Google push of its `inbox_snooze` source.
 
 use std::sync::Arc;
 
@@ -12,6 +12,8 @@ use memry_desktop::calendar_providers::google_sync::GoogleRunner;
 use memry_desktop::services::inbox_items::{
     CaptureResponse, InboxActionResponse, InboxUpdateInput, Written, Wrote,
 };
+use memry_desktop::session::Session;
+use memry_desktop::session::projection::{ProjectionEvent, feed};
 use memry_desktop::telemetry::Service;
 use tauri::{AppHandle, Manager, Runtime};
 
@@ -75,7 +77,14 @@ pub(super) fn publish<R: Runtime>(app: &AppHandle<R>, wrote: impl IntoIterator<I
                 );
                 broadcast(app, NoteTagsChangedEvent);
             }
-            Wrote::Deleted { .. } | Wrote::Unsnoozed { .. } => {}
+            // `syncInboxDelete` (`inbox/runtime-effects.ts:28`): the voice lane drops the
+            // capture's vectors.
+            Wrote::Deleted { id } => {
+                if let Some(session) = app.try_state::<Session>() {
+                    feed::publish(&session, ProjectionEvent::InboxDeleted { item_id: id });
+                }
+            }
+            Wrote::Unsnoozed { .. } => {}
         }
     }
     calendar_effects(app, &synced);
