@@ -306,3 +306,46 @@ fn an_unfinished_memo_nothing_will_finish_is_failed_at_open() {
         );
     }
 }
+
+/// A memo another device wrote is that device's to finish, however this device touched it: a
+/// peer's memo renamed here, and a memo whose job failed here and a peer then retried, stay
+/// `pending` at open (failing them could race the peer's transcript).
+#[test]
+fn a_memo_a_peer_wrote_is_left_at_open_after_a_local_edit_or_a_local_failure() {
+    let w = world();
+    let open = w.open();
+    let renamed = memo(&open, with_peer_device_key());
+    let inbox = inbox(&open);
+    inbox
+        .rename(renamed.clone(), "Call notes".to_owned())
+        .unwrap();
+    let retried = capture(&w.jobs, &open);
+    let run = inbox
+        .claim_next_job_of(&[InboxJobType::Transcription])
+        .unwrap()
+        .expect("a due job");
+    inbox
+        .fail_transcription(retried.clone(), "boom".to_owned())
+        .unwrap();
+    inbox
+        .fail_job(run.id, run.run_id.unwrap(), "boom".to_owned(), 0)
+        .unwrap();
+    open.vault
+        .inbox(with_peer_device_key())
+        .unwrap()
+        .start_transcription(retried.clone(), "pending".to_owned())
+        .unwrap();
+    drop(inbox);
+    drop(open);
+    w.close();
+
+    let open = w.open();
+    assert_eq!(job(&open, &retried), InboxJobStatus::Failed);
+    for id in [&renamed, &retried] {
+        assert_eq!(
+            item(&open, id).transcription_status.as_deref(),
+            Some("pending"),
+            "{id}"
+        );
+    }
+}

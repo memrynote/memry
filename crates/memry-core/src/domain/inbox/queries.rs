@@ -296,31 +296,24 @@ pub fn exists(conn: &Connection, item_id: &str) -> Result<bool, StorageError> {
     .map_err(failed)
 }
 
-/// Of `item_ids`, the live captures `device_id` wrote at least once: its entry is on their clock.
-/// Clock entries are never dropped, so the answer only grows.
-pub fn written_by(
+/// Whether `device_id` is the only device that ever wrote the live capture `item_id`: its entry
+/// is the one on the capture's clock. Clock entries are never dropped, so once false it stays false.
+pub fn written_only_by(
     conn: &Connection,
-    item_ids: &[String],
+    item_id: &str,
     device_id: &str,
-) -> Result<Vec<String>, StorageError> {
-    let ids = serde_json::to_string(item_ids).map_err(|e| StorageError::Failed {
-        what: e.to_string(),
-    })?;
-    let mut statement = conn
-        .prepare(
-            "SELECT s.item_id FROM sync_items s
-              WHERE s.item_type = 'inbox' AND s.deleted_at IS NULL
-                AND s.item_id IN (SELECT value FROM json_each(?1))
-                AND EXISTS (
-                  SELECT 1 FROM json_each(
-                    CASE WHEN json_valid(s.payload) THEN s.payload ELSE '{}' END, '$.clock')
-                   WHERE key = ?2)",
-        )
-        .map_err(failed)?;
-    let rows = statement
-        .query_map(params![ids, device_id], |row| row.get(0))
-        .map_err(failed)?;
-    rows.collect::<Result<_, _>>().map_err(failed)
+) -> Result<bool, StorageError> {
+    conn.query_row(
+        "SELECT EXISTS (
+           SELECT 1 FROM sync_items s,
+                  json_each(CASE WHEN json_valid(s.payload) THEN s.payload ELSE '{}' END, '$.clock') c
+            WHERE s.item_type = 'inbox' AND s.item_id = ?1 AND s.deleted_at IS NULL
+            GROUP BY s.item_id
+           HAVING count(*) > 0 AND count(*) = sum(c.key = ?2))",
+        params![item_id, device_id],
+        |row| row.get(0),
+    )
+    .map_err(failed)
 }
 
 /// The voice capture last filed to a vault file (`getFileById`): its transcription and the
