@@ -11,6 +11,9 @@ import type { Locator } from './pw-compat/locator'
 import type { Page } from './pw-compat/page'
 import { invoke } from './vault-commands'
 
+// The pane is a `<section aria-label>`; pw-compat gives `section` no implicit `region` role, so
+// Electron's `getByRole('region', { name: 'Agent chat' })` is this selector here.
+const AGENT_CHAT = 'section[aria-label="Agent chat"]'
 const AGENT_CHAT_OPEN_TIMEOUT_MS = IS_CI ? 60_000 : 30_000
 export const AGENT_TASK_CREATE_TIMEOUT_MS = IS_CI ? 60_000 : 20_000
 
@@ -33,7 +36,7 @@ export async function openAgentChat(page: Page): Promise<void> {
 
   const agentTab = page.getByRole('tab', { name: 'Agent', exact: true })
   const enableButton = page.getByRole('button', { name: 'Enable Agent chat' })
-  const agentChat = page.getByRole('region', { name: 'Agent chat' })
+  const agentChat = page.locator(AGENT_CHAT)
   await expect
     .poll(
       async () => {
@@ -74,7 +77,7 @@ export async function enableManualAgentToolApproval(page: Page): Promise<void> {
 }
 
 export async function approveAgentToolCall(page: Page, toolName: string | RegExp): Promise<void> {
-  const agentChat = page.getByRole('region', { name: 'Agent chat' })
+  const agentChat = page.locator(AGENT_CHAT)
   // The individual call (`agent-tool-call`), not a group summary row with the same label. Its
   // text is the label and the sr-only status, as its accessible name is.
   const toolCall = agentChat.getByTestId('agent-tool-call').filter({ hasText: toolName })
