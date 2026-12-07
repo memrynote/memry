@@ -311,6 +311,24 @@ fn both_the_binding_and_the_fallback_failing_leaves_quick_capture_dead() {
 }
 
 #[test]
+fn the_fallback_counts_as_attempted_only_once_it_was_tried() {
+    let keys = FakeKeys::default();
+    let mut capture = GlobalCapture::default();
+    capture.apply(&keys, true, None, noop());
+    capture.apply(&keys, false, Some(&binding("K", true, false)), noop());
+    assert!(!capture.fallback_attempted());
+
+    // Another app holding the fallback still counts as an attempt.
+    keys.taken_by_other(FALLBACK_ACCELERATOR);
+    let refused = capture.apply(&keys, false, None, noop());
+    assert!(!refused.fallback_registered);
+    assert!(capture.fallback_attempted());
+
+    capture.apply(&keys, false, Some(&binding("J", true, false)), noop());
+    assert!(capture.fallback_attempted());
+}
+
+#[test]
 fn under_wayland_nothing_registers_and_a_binding_reads_unsupported() {
     let keys = FakeKeys::default();
     let mut capture = GlobalCapture::default();

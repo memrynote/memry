@@ -143,6 +143,8 @@ pub async fn e2e_hide_to_tray(app: AppHandle<Wry>) -> Result<bool, CommandError>
 pub struct ShortcutState {
     pub configured: Option<String>,
     pub fallback: bool,
+    /// The fallback was tried, whether or not another app held it (Electron's `fallbackAttempted`).
+    pub fallback_attempted: bool,
     pub presses: u64,
 }
 
@@ -153,6 +155,7 @@ pub fn e2e_global_shortcut_state(app: AppHandle<Wry>) -> ShortcutState {
     ShortcutState {
         configured,
         fallback,
+        fallback_attempted: service.fallback_attempted(),
         presses: service.presses(),
     }
 }

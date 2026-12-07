@@ -1,7 +1,7 @@
 // Electron's `quick-capture.e2e.ts` (Step 27, #3544). `triggerQuickCaptureShortcutForE2E` is
 // `e2e_fire_global_capture`, the handler a press of the shortcut runs, and the window it opens is
 // the WebDriver window `quick-capture`. `getQuickCaptureShortcutRegistrationForE2E` is
-// `e2e_global_shortcut_state`, which reports the shortcut held but not that the fallback was tried.
+// `e2e_global_shortcut_state`.
 import { invokeTest } from '../../harness/invoke-test'
 import type { Page } from '../../harness/pw-compat/page'
 import type { TauriApp } from '../../harness/tauri-lifecycle'
@@ -22,6 +22,7 @@ interface WindowSwitcher {
 interface ShortcutState {
   configured: string | null
   fallback: boolean
+  fallbackAttempted: boolean
   presses: number
 }
 
@@ -113,7 +114,7 @@ test.describe('Quick Capture E2E', () => {
     await ready(page)
 
     // Electron's `shortcut: 'CommandOrControl+Shift+Space'`: with no configured binding, the
-    // fallback is the shortcut. Its `fallbackAttempted` is the skipped case below.
+    // fallback is the shortcut. Its `fallbackAttempted` is the case below.
     await expect
       .poll(
         async () => (await invokeTest<ShortcutState>(app, 'e2e_global_shortcut_state')).configured
@@ -147,7 +148,20 @@ test.describe('Quick Capture E2E', () => {
     }
   })
 
-  // Electron polls `fallbackAttempted: true`. `e2e_global_shortcut_state` answers only whether the
-  // fallback is held, which another app of a parallel run can take on a shared desktop.
-  test.skip('the fallback shortcut registration is attempted (needs fallbackAttempted in e2e_global_shortcut_state)', () => {})
+  // Electron polls `fallbackAttempted`, not whether the fallback is held: another app of a
+  // parallel run can hold it on a shared desktop.
+  test('the fallback shortcut registration is attempted', async ({ app, page }) => {
+    // Wayland has no global hotkeys, so nothing is registered or tried there.
+    test.skip(process.env.XDG_SESSION_TYPE === 'wayland', 'global hotkeys do not work on Wayland')
+    await ready(page)
+    await expect
+      .poll(async () => {
+        const { configured, fallbackAttempted } = await invokeTest<ShortcutState>(
+          app,
+          'e2e_global_shortcut_state'
+        )
+        return { configured, fallbackAttempted }
+      })
+      .toEqual({ configured: null, fallbackAttempted: true })
+  })
 })

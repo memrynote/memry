@@ -152,6 +152,8 @@ pub struct GlobalCaptureResult {
 pub struct GlobalCapture {
     pub configured: ConfiguredShortcut,
     fallback_held: bool,
+    /// Whether the fallback was ever registered or tried since launch, whatever the OS answered.
+    fallback_attempted: bool,
     /// Both the configured binding and the fallback failed on the last apply.
     dead: bool,
 }
@@ -161,6 +163,7 @@ impl Default for GlobalCapture {
         Self {
             configured: ConfiguredShortcut::new("Global capture", "global_capture_register_failed"),
             fallback_held: false,
+            fallback_attempted: false,
             dead: false,
         }
     }
@@ -170,6 +173,12 @@ impl GlobalCapture {
     /// Whether the built-in fallback currently holds quick capture.
     pub fn fallback_held(&self) -> bool {
         self.fallback_held
+    }
+
+    /// Whether the fallback was tried since launch, held or refused (Electron's
+    /// `fallbackAttempted`).
+    pub fn fallback_attempted(&self) -> bool {
+        self.fallback_attempted
     }
 
     /// Whether quick capture has no working shortcut at all after the last apply.
@@ -192,6 +201,7 @@ impl GlobalCapture {
             return false;
         }
         if !self.fallback_held {
+            self.fallback_attempted = true;
             self.fallback_held = keys
                 .register(FALLBACK_ACCELERATOR, Arc::clone(on_fire))
                 .is_ok();
