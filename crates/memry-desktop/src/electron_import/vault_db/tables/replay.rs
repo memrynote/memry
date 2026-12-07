@@ -196,6 +196,7 @@ pub fn plan_deletes(
             }),
             minted: None,
             enqueued_at: now_ms,
+            provider_push: true,
         });
     }
     Ok(plan)
@@ -305,6 +306,7 @@ fn plan_recreates(
             fields: &[],
             field_clocks: None,
             op: RecordOp::Create,
+            provider_push: true,
         };
         push_minted(plan, &item_type, id, mint, device_id, writer, now_ms)?;
     }
@@ -350,6 +352,7 @@ fn queued(
         tombstone: None,
         minted,
         enqueued_at: now_ms,
+        provider_push: true,
     }
 }
 

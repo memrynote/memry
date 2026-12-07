@@ -11,7 +11,7 @@ use memry_core::api::vault::Vault as CoreVault;
 use memry_core::api::calendar_provider_sync::CalendarPushPlan;
 use rusqlite::types::Value;
 
-use super::inbox_calendar::{int, seed, seed_calendar, source};
+use super::inbox_calendar::{inbox_item, int, seed, seed_calendar, source};
 use super::queue::{queue, text};
 use super::{Vault, device_key, import};
 
@@ -111,6 +111,52 @@ fn a_queued_eventkit_event_stays_with_eventkit_and_a_google_one_with_google() {
             ("none", "apple-eventkit", "")
         ]
     );
+}
+
+/// #7249 (REVIEW-7251 M1): a profile that never signed in queues its rows for the first memrynote
+/// push only. Electron's `seedUnclocked` (`calendar-event-handler.ts:247-266`,
+/// `inbox-handler.ts:176-193`) never writes to a provider; only a local edit does
+/// (`runtime-effects.ts:8-16`). An event created before Google was connected has no binding, so a
+/// queued push would create it in Google at first launch.
+#[test]
+fn a_never_signed_in_vault_queues_no_provider_push() {
+    let mut vault = Vault::new();
+    vault.device_id = None;
+    let conn = vault.data_conn();
+    conn.pragma_update(None, "foreign_keys", false).unwrap();
+    source(
+        &conn,
+        "src-g",
+        "google",
+        Value::Null,
+        &[("remote_id", text("primary")), ("is_selected", int(1))],
+    );
+    seed(
+        &conn,
+        "calendar_events",
+        &[
+            ("id", text("ev-new")),
+            ("title", text("Unbound")),
+            ("start_at", text("2026-03-03T18:00:00.000Z")),
+            ("created_at", text("2026-01-02T03:04:05.000Z")),
+            ("modified_at", text("2026-01-03T03:04:05.000Z")),
+        ],
+    );
+    inbox_item(
+        &conn,
+        "snoozed",
+        &[
+            ("clock", Value::Null),
+            ("synced_at", Value::Null),
+            ("snoozed_until", text("2026-02-01T09:00:00.000Z")),
+        ],
+    );
+    drop(conn);
+    import(&vault);
+
+    let (queued, plans) = push_plans(&vault);
+    assert!(queued.is_empty(), "provider pushes queued: {queued:?}");
+    assert!(plans.is_empty());
 }
 
 /// The imported vault's push queue and, for each queued item, the plan a device holding Google

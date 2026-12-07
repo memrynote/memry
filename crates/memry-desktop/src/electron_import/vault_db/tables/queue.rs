@@ -317,6 +317,7 @@ fn dispose(
             tombstone,
             minted: None,
             enqueued_at: item.enqueued_at,
+            provider_push: true,
         })
     };
     Ok(match (&item.op, live) {

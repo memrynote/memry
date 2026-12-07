@@ -219,6 +219,7 @@ pub(super) fn plan_dirty(
             fields: dirty.fields,
             field_clocks,
             op,
+            provider_push: true,
         };
         if mint.tick || rebind {
             // A create, or `enqueueRecoveredUpdate` with the rebound clocks, unticked.
@@ -243,6 +244,8 @@ pub(super) struct Mint {
     /// The source row's field clocks, as stored.
     pub(super) field_clocks: Option<BTreeMap<String, VectorClock>>,
     pub(super) op: RecordOp,
+    /// [`memry_core::storage::import::ImportQueued::provider_push`].
+    pub(super) provider_push: bool,
 }
 
 fn check_4(item_type: &str, what: impl std::fmt::Display) -> ImportError {
@@ -326,12 +329,14 @@ pub(super) fn push_minted(
         .and_modify(|clock| *clock = json!(minted))
         .or_insert_with(|| json!(minted));
     plan.minted.insert((item_type.to_owned(), id.clone()), text);
-    plan.queued.push(queued(
+    let mut item = queued(
         item_type,
         id,
         mint.op,
         Some(js_json::stringify(&Value::Object(placed))),
         now_ms,
-    ));
+    );
+    item.provider_push = mint.provider_push;
+    plan.queued.push(item);
     Ok(())
 }

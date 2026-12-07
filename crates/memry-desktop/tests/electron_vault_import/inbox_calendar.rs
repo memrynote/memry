@@ -30,7 +30,7 @@ fn with<'a>(mut base: Vec<(&'a str, Value)>, extra: &[(&'a str, Value)]) -> Vec<
     base
 }
 
-fn inbox_item(conn: &Connection, id: &str, extra: &[(&str, Value)]) {
+pub(super) fn inbox_item(conn: &Connection, id: &str, extra: &[(&str, Value)]) {
     let values = vec![
         ("id", text(id)),
         ("type", text("link")),
@@ -615,33 +615,26 @@ fn rows_electron_would_re_push_at_start_are_refused() {
     }
 }
 
-/// #7249: a profile that never signed in owes the server every row it holds. Its captured page,
-/// calendar rows and bookmark import as new local rows, readable through the core reads, each
-/// queued as a create under an `_offline` clock that the core push moves onto the device it
-/// signs under (`sync/push/offline.rs`), as Electron's `seedUnclocked` would clock them at its
-/// first signed-in start.
-#[test]
-fn rows_of_a_never_signed_in_vault_import_as_local_rows_owed_to_the_first_push() {
-    let mut vault = Vault::new();
-    vault.device_id = None;
-    let conn = vault.data_conn();
+/// A profile that never signed in: a captured page, an Inbox capture edited offline, a Google
+/// source, an event bound to Google, a Google event mirror and a bookmark, none ever synced.
+pub(super) fn seed_never_signed_in(conn: &Connection) {
     conn.pragma_update(None, "foreign_keys", false).unwrap();
     inbox_item(
-        &conn,
+        conn,
         "page",
         &[("clock", Value::Null), ("synced_at", Value::Null)],
     );
     inbox_item(
-        &conn,
+        conn,
         "edited",
         &[
             ("clock", text(r#"{"_offline":1}"#)),
             ("synced_at", Value::Null),
         ],
     );
-    source(&conn, "src", "google", Value::Null, &[]);
+    source(conn, "src", "google", Value::Null, &[]);
     seed(
-        &conn,
+        conn,
         "calendar_events",
         &[
             ("id", text("ev")),
@@ -652,7 +645,7 @@ fn rows_of_a_never_signed_in_vault_import_as_local_rows_owed_to_the_first_push()
         ],
     );
     seed(
-        &conn,
+        conn,
         "calendar_bindings",
         &[
             ("id", text("bd")),
@@ -665,9 +658,9 @@ fn rows_of_a_never_signed_in_vault_import_as_local_rows_owed_to_the_first_push()
             ("writeback_mode", text("broad")),
         ],
     );
-    external(&conn, "x", "src", &[("clock", Value::Null)]);
+    external(conn, "x", "src", &[("clock", Value::Null)]);
     seed(
-        &conn,
+        conn,
         "bookmarks",
         &[
             ("id", text("bm")),
@@ -677,7 +670,18 @@ fn rows_of_a_never_signed_in_vault_import_as_local_rows_owed_to_the_first_push()
             ("created_at", text(C)),
         ],
     );
-    drop(conn);
+}
+
+/// #7249: a profile that never signed in owes the server every row it holds. Its captured page,
+/// calendar rows and bookmark import as new local rows, readable through the core reads, each
+/// queued as a create under an `_offline` clock that the core push moves onto the device it
+/// signs under (`sync/push/offline.rs`), as Electron's `seedUnclocked` would clock them at its
+/// first signed-in start.
+#[test]
+fn rows_of_a_never_signed_in_vault_import_as_local_rows_owed_to_the_first_push() {
+    let mut vault = Vault::new();
+    vault.device_id = None;
+    seed_never_signed_in(&vault.data_conn());
 
     let report = import(&vault);
     let core = core(&vault);

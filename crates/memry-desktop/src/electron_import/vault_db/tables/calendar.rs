@@ -25,9 +25,22 @@ use super::{SourceDb, TableStats};
 use crate::electron_import::vault_db::source::source_error;
 use crate::electron_import::vault_db::{ImportError, TableCtx, read_source_id};
 
-const EVENTKIT: &str = "'apple-eventkit'";
+/// Macros so the const predicates of [`super::replay::never_synced`] splice them with `concat!`.
+macro_rules! eventkit {
+    () => {
+        "'apple-eventkit'"
+    };
+}
 /// `DEVICE_LOCAL_CALENDAR_PROVIDERS.mirrors`: providers whose events never sync.
-const DEVICE_MIRRORS: &str = "('ics', 'apple-eventkit')";
+macro_rules! device_mirrors {
+    () => {
+        "('ics', 'apple-eventkit')"
+    };
+}
+pub(super) use {device_mirrors, eventkit};
+
+const EVENTKIT: &str = eventkit!();
+const DEVICE_MIRRORS: &str = device_mirrors!();
 
 /// `calendar-source-handler.ts` `buildPushPayload`. `last_error` stays on the device.
 const SOURCE_COLUMNS: Columns = &[

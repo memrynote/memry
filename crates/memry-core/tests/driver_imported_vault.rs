@@ -104,6 +104,7 @@ async fn an_imported_offline_create_goes_out_under_this_devices_clock_id() {
         tombstone: None,
         minted: None,
         enqueued_at: NOW_MS,
+        provider_push: true,
     };
     let desktop = imported(&[template], &[create]).await;
 

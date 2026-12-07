@@ -28,6 +28,7 @@ use serde_json::{Value, json};
 use super::{
     S, SYNCED, Sync, core, int, one, outbox, owned, payload, seed_project, seed_task, text,
 };
+use crate::inbox_calendar::{inbox_item, seed_never_signed_in};
 use crate::{Vault, import};
 
 /// The device the user signs in as after the import.
@@ -115,9 +116,18 @@ impl RecordCipher for Cipher {
 }
 
 /// Signs in as [`NEW_DEVICE`] over the installed vault, pulls `remote` (task payloads another
-/// device pushed), then pushes. Returns each pushed task as its plaintext payload, opened with
-/// the signer's public key.
+/// device pushed), then pushes. Returns each pushed task as its plaintext payload.
 fn sign_in_pull_and_push(vault: &Vault, remote: Vec<Value>) -> Vec<Value> {
+    sign_in_and_push_all(vault, remote)
+        .into_iter()
+        .filter(|(item, _)| item["type"] == "task")
+        .map(|(_, plain)| plain)
+        .collect()
+}
+
+/// [`sign_in_pull_and_push`] for every type: each pushed item as it went on the wire, with its
+/// plaintext payload opened with the signer's public key.
+fn sign_in_and_push_all(vault: &Vault, remote: Vec<Value>) -> Vec<(Value, Value)> {
     let db = open_data(&vault.core().join(DATA_FILE)).unwrap();
     let server = Arc::new(Server::default());
     *server.serve.lock().unwrap() = remote;
@@ -153,12 +163,11 @@ fn sign_in_pull_and_push(vault: &Vault, remote: Vec<Value>) -> Vec<Value> {
     });
     let pushed = std::mem::take(&mut *server.pushed.lock().unwrap());
     pushed
-        .iter()
-        .filter(|item| item["type"] == "task")
+        .into_iter()
         .map(|item| {
-            let envelope = envelope::from_json(item).unwrap();
+            let envelope = envelope::from_json(&item).unwrap();
             let plain = envelope::decrypt(&envelope, &VAULT_KEY, &public).unwrap();
-            serde_json::from_slice(&plain).unwrap()
+            (item, serde_json::from_slice(&plain).unwrap())
         })
         .collect()
 }
@@ -308,4 +317,106 @@ fn a_never_synced_task_is_created_under_the_new_device_with_its_offline_counts()
         one::<String>(&core, "SELECT field_clocks FROM tasks WHERE id = 't-off'"),
         format!(r#"{{"title":{{"{NEW_DEVICE}":2}},"dueDate":{{"dev-A":1,"{NEW_DEVICE}":1}}}}"#)
     );
+}
+
+/// #7249 (REVIEW-7251 M2): the rows of a profile that never signed in reach the server through
+/// the first push under the new device: each once, as a create, its `_offline` ticks moved onto
+/// the device in the row and on the wire, the event's field clocks with them.
+#[test]
+fn a_never_signed_in_vaults_rows_are_created_once_under_the_new_device() {
+    let mut vault = Vault::new();
+    vault.device_id = None;
+    seed_never_signed_in(&vault.data_conn());
+    import(&vault);
+
+    let pushed = sign_in_and_push_all(&vault, Vec::new());
+    let mut sent: Vec<String> = pushed
+        .iter()
+        .map(|(item, _)| {
+            format!(
+                "{}:{}:{}",
+                item["type"].as_str().unwrap(),
+                item["id"].as_str().unwrap(),
+                item["operation"].as_str().unwrap()
+            )
+        })
+        .collect();
+    sent.sort();
+    assert_eq!(
+        sent,
+        [
+            "bookmark:bm:create",
+            "calendar_binding:bd:create",
+            "calendar_event:ev:create",
+            "calendar_external_event:x:create",
+            "calendar_source:src:create",
+            "inbox:edited:create",
+            "inbox:page:create",
+        ]
+    );
+    let core = core(&vault);
+    for (item, plain) in &pushed {
+        let (item_type, id) = (item["type"].as_str().unwrap(), item["id"].as_str().unwrap());
+        // `edited` carried one `_offline` tick before the create's own.
+        let expected = json!({NEW_DEVICE: if id == "edited" { 2 } else { 1 }});
+        assert_eq!(item["clock"], expected, "wire clock of {item_type}:{id}");
+        assert_eq!(
+            plain["clock"], expected,
+            "payload clock of {item_type}:{id}"
+        );
+        let stored: Value = serde_json::from_str(&payload(&core, item_type, id)).unwrap();
+        assert_eq!(stored["clock"], expected, "row clock of {item_type}:{id}");
+        assert!(!item.to_string().contains("_offline"), "{item}");
+        assert!(!plain.to_string().contains("_offline"), "{plain}");
+    }
+    let (_, event) = pushed
+        .iter()
+        .find(|(item, _)| item["type"] == "calendar_event")
+        .unwrap();
+    let field_clocks = clocks(event);
+    assert!(field_clocks.contains_key("title"), "{field_clocks:?}");
+    for (field, clock) in &field_clocks {
+        assert_eq!(
+            clock,
+            &clock_of([(NEW_DEVICE, 1)]),
+            "field clock of {field}"
+        );
+    }
+    assert!(outbox(&core).is_empty());
+}
+
+/// #7249 (REVIEW-7251 M2): an Inbox capture a signed-out profile pushed and then edited goes out
+/// as an update whose clock dominates the one the server last saw.
+#[test]
+fn a_device_less_inbox_capture_edited_after_its_push_goes_out_as_an_update_past_its_clock() {
+    let mut vault = Vault::new();
+    vault.device_id = None;
+    inbox_item(
+        &vault.data_conn(),
+        "pushed",
+        &[
+            ("clock", text(r#"{"dev-A":3}"#)),
+            ("synced_at", text(S)),
+            ("modified_at", text("2026-01-05T00:00:00.000Z")),
+        ],
+    );
+    import(&vault);
+    assert_eq!(
+        outbox(&core(&vault)),
+        owned(&[("inbox", "pushed", "upsert")])
+    );
+
+    let pushed = sign_in_and_push_all(&vault, Vec::new());
+    let [(item, plain)] = pushed.as_slice() else {
+        panic!("one inbox push, got {pushed:?}")
+    };
+    assert_eq!(
+        (&item["type"], &item["id"], &item["operation"]),
+        (&json!("inbox"), &json!("pushed"), &json!("update"))
+    );
+    let expected = json!({"dev-A": 3, NEW_DEVICE: 1});
+    assert_eq!(item["clock"], expected);
+    assert_eq!(plain["clock"], expected);
+    let stored: Value = serde_json::from_str(&payload(&core(&vault), "inbox", "pushed")).unwrap();
+    assert_eq!(stored["clock"], expected);
 }

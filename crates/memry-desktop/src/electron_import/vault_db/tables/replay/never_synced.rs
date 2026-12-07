@@ -7,11 +7,17 @@
 //!
 //! With a sync device the import cannot replay them: Electron seeds after a pull, which a version
 //! another device pushed first wins, so such a vault is refused ([`refuse_if_owed`]). Without one
-//! the previous app never signed in (#7249, Kaan's decision): the server holds nothing for these
-//! ids, so each row is queued here as a local create (an update for an Inbox capture edited since
-//! a push), its clock ticked under `_offline`. The core push moves those ticks onto the device it
-//! signs under before it seals the row (`memry_core::sync::push` `offline::rebind`), so the first
-//! sign-in sends `increment({}, device)`, the clock Electron's seed would have minted.
+//! the profile never signed in, or signed out (`session-teardown.ts:120` clears `sync.deviceId`)
+//! and may have pushed some of these ids before (#7249, Kaan's decision). Each row is queued here
+//! as a local create, or an update for an Inbox capture edited after its last push, its clock
+//! ticked under `_offline`. The core push moves those ticks onto the device it signs under before
+//! it seals the row (`memry_core::sync::push` `offline::rebind`), so the first sign-in sends
+//! `increment(clock, device)`, the clock Electron's seed or sweep would have minted. A clocked
+//! Inbox row never pushed goes out as a create where `recoverDirtyInbox` sends an update
+//! (`dirty-recovery.ts:224-248`): the server holds no row for the id, so both insert it.
+//!
+//! None of them queues a calendar provider push: Electron's seed and sweep queue only the
+//! memrynote push, and it writes to Google only on a local edit (`runtime-effects.ts:8-16`).
 
 use memry_core::domain::calendar_items::merge::EVENT_SYNCABLE_FIELDS;
 use memry_core::storage::import::ImportWriter;
@@ -19,6 +25,7 @@ use memry_core::sync::clock::OFFLINE_CLOCK_DEVICE_ID;
 use memry_core::sync::outbox::RecordOp;
 use rusqlite::Connection;
 
+use super::super::calendar::{device_mirrors, eventkit};
 use super::super::queue::vector_clock;
 use super::super::records::{parse_clock, text};
 use super::super::{SourceDb, TableCtx};
@@ -47,7 +54,7 @@ pub(in crate::electron_import::vault_db::tables) const INBOX: Owed = Owed {
 pub(in crate::electron_import::vault_db::tables) const CALENDAR_SOURCES: Owed = Owed {
     item_type: "calendar_source",
     table: "calendar_sources",
-    rows: "clock IS NULL AND provider IS NOT 'apple-eventkit'",
+    rows: concat!("clock IS NULL AND provider IS NOT ", eventkit!()),
     fields: &[],
 };
 
@@ -69,8 +76,12 @@ pub(in crate::electron_import::vault_db::tables) const CALENDAR_BINDINGS: Owed =
 pub(in crate::electron_import::vault_db::tables) const CALENDAR_EXTERNAL_EVENTS: Owed = Owed {
     item_type: "calendar_external_event",
     table: "calendar_external_events",
-    rows: "clock IS NULL AND source_id NOT IN \
-           (SELECT id FROM calendar_sources WHERE provider IN ('ics', 'apple-eventkit'))",
+    rows: concat!(
+        "clock IS NULL AND source_id NOT IN \
+         (SELECT id FROM calendar_sources WHERE provider IN ",
+        device_mirrors!(),
+        ")"
+    ),
     fields: &[],
 };
 
@@ -161,6 +172,7 @@ pub(super) fn plan(
                 fields: owed.fields,
                 field_clocks: None,
                 op,
+                provider_push: false,
             };
             plan.never_synced += 1;
             push_minted(
