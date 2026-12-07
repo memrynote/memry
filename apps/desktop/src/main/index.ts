@@ -1888,8 +1888,9 @@ function showQuickCaptureWindow(): void {
     quickCaptureLog.error('failed to load:', errorCode, errorDescription)
   })
 
-  // Show window when ready
-  quickCaptureWindow.once('ready-to-show', () => {
+  // Not 'ready-to-show': Windows never emits it for this hidden window, so the
+  // shortcut opened nothing and every later press only focused the hidden window.
+  quickCaptureWindow.webContents.once('did-finish-load', () => {
     quickCaptureWindow?.show()
     quickCaptureWindow?.focus()
   })

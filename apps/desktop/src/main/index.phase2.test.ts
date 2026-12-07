@@ -130,7 +130,10 @@ function createBrowserWindowMock() {
     webContents: {
       send: vi.fn(),
       setWindowOpenHandler: vi.fn(),
-      on: vi.fn()
+      on: vi.fn(),
+      once: vi.fn((event: string, handler: (...args: unknown[]) => void) => {
+        eventHandlers.set(`webContents:${event}`, handler)
+      })
     },
     on: vi.fn((event: string, handler: (...args: unknown[]) => void) => {
       eventHandlers.set(event, handler)
@@ -1868,7 +1871,8 @@ describe('main index phase2 exports', () => {
         skipTaskbar: true
       })
     )
-    quickWindow.emitTestEvent('ready-to-show')
+    // Windows never emits ready-to-show for the hidden quick capture window.
+    quickWindow.emitTestEvent('webContents:did-finish-load')
     expect(quickWindow.show).toHaveBeenCalled()
     expect(quickWindow.focus).toHaveBeenCalled()
 
