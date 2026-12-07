@@ -30,7 +30,7 @@ fn with<'a>(mut base: Vec<(&'a str, Value)>, extra: &[(&'a str, Value)]) -> Vec<
     base
 }
 
-fn inbox_item(conn: &Connection, id: &str, extra: &[(&str, Value)]) {
+pub(super) fn inbox_item(conn: &Connection, id: &str, extra: &[(&str, Value)]) {
     let values = vec![
         ("id", text(id)),
         ("type", text("link")),
@@ -615,29 +615,157 @@ fn rows_electron_would_re_push_at_start_are_refused() {
     }
 }
 
-/// Electron never signed in ticks `_offline` and leaves `synced_at` NULL; it sends nothing until
-/// signed in, so the user is told to sign in there, not to reopen it.
-#[test]
-fn unsynced_rows_of_a_never_signed_in_vault_ask_for_sign_in() {
-    let mut vault = Vault::new();
-    vault.device_id = None;
+/// A profile that never signed in: a captured page, an Inbox capture edited offline, a Google
+/// source, an event bound to Google, a Google event mirror and a bookmark, none ever synced.
+pub(super) fn seed_never_signed_in(conn: &Connection) {
+    conn.pragma_update(None, "foreign_keys", false).unwrap();
     inbox_item(
-        &vault.data_conn(),
-        "i",
+        conn,
+        "page",
+        &[("clock", Value::Null), ("synced_at", Value::Null)],
+    );
+    inbox_item(
+        conn,
+        "edited",
         &[
             ("clock", text(r#"{"_offline":1}"#)),
             ("synced_at", Value::Null),
         ],
     );
+    source(conn, "src", "google", Value::Null, &[]);
+    seed(
+        conn,
+        "calendar_events",
+        &[
+            ("id", text("ev")),
+            ("title", text("Standup")),
+            ("start_at", text(C)),
+            ("created_at", text(C)),
+            ("modified_at", text(M)),
+        ],
+    );
+    seed(
+        conn,
+        "calendar_bindings",
+        &[
+            ("id", text("bd")),
+            ("source_type", text("event")),
+            ("source_id", text("ev")),
+            ("provider", text("google")),
+            ("remote_calendar_id", text("primary")),
+            ("remote_event_id", text("g")),
+            ("ownership_mode", text("memry_managed")),
+            ("writeback_mode", text("broad")),
+        ],
+    );
+    external(conn, "x", "src", &[("clock", Value::Null)]);
+    seed(
+        conn,
+        "bookmarks",
+        &[
+            ("id", text("bm")),
+            ("item_type", text("note")),
+            ("item_id", text("n-1")),
+            ("position", int(0)),
+            ("created_at", text(C)),
+        ],
+    );
+}
+
+/// #7249: a profile that never signed in owes the server every row it holds. Its captured page,
+/// calendar rows and bookmark import as new local rows, readable through the core reads, each
+/// queued as a create under an `_offline` clock that the core push moves onto the device it
+/// signs under (`sync/push/offline.rs`), as Electron's `seedUnclocked` would clock them at its
+/// first signed-in start.
+#[test]
+fn rows_of_a_never_signed_in_vault_import_as_local_rows_owed_to_the_first_push() {
+    let mut vault = Vault::new();
+    vault.device_id = None;
+    seed_never_signed_in(&vault.data_conn());
+
+    let report = import(&vault);
+    let core = core(&vault);
+
+    let active: Vec<String> = memry_core::domain::inbox::queries::list_active(&core, true)
+        .unwrap()
+        .into_iter()
+        .map(|item| item.id)
+        .collect();
+    assert_eq!(active.len(), 2, "{active:?}");
+    assert!(active.contains(&"page".to_owned()) && active.contains(&"edited".to_owned()));
+    assert!(
+        memry_core::domain::calendar_items::reads::event(&core, "ev")
+            .unwrap()
+            .is_some()
+    );
+    assert!(
+        memry_core::domain::bookmarks::get(&core, "bm")
+            .unwrap()
+            .is_some()
+    );
+
+    let outbox: Vec<String> = {
+        let mut stmt = core
+            .prepare("SELECT item_type || ':' || item_id || ':' || op FROM outbox ORDER BY 1")
+            .unwrap();
+        stmt.query_map([], |row| row.get(0))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap()
+    };
+    assert_eq!(
+        outbox,
+        [
+            "bookmark:bm:create",
+            "calendar_binding:bd:create",
+            "calendar_event:ev:create",
+            "calendar_external_event:x:create",
+            "calendar_source:src:create",
+            "inbox:edited:create",
+            "inbox:page:create",
+        ]
+    );
+    let clock = |item_type: &str, id: &str| -> String {
+        core.query_row(
+            "SELECT clock FROM sync_items WHERE item_type = ?1 AND item_id = ?2",
+            [item_type, id],
+            |row| row.get(0),
+        )
+        .unwrap()
+    };
+    assert_eq!(clock("inbox", "page"), r#"{"_offline":1}"#);
+    assert_eq!(clock("inbox", "edited"), r#"{"_offline":2}"#);
+    assert_eq!(clock("bookmark", "bm"), r#"{"_offline":1}"#);
+    assert_eq!(clock("calendar_event", "ev"), r#"{"_offline":1}"#);
+    let event: serde_json::Value =
+        serde_json::from_str(&payload(&core, "calendar_event", "ev")).unwrap();
+    assert_eq!(event["clock"], serde_json::json!({"_offline": 1}));
+    assert_eq!(
+        event["fieldClocks"]["title"],
+        serde_json::json!({"_offline": 1})
+    );
+    let page: serde_json::Value = serde_json::from_str(&payload(&core, "inbox", "page")).unwrap();
+    assert_eq!(page["clock"], serde_json::json!({"_offline": 1}));
+    assert_eq!(report.queued.get("neverSyncedRecordsQueued"), Some(&7));
+}
+
+/// The same rows under a profile with a sync device are still refused: Electron sends them at
+/// its next signed-in start, after a pull this import cannot run.
+#[test]
+fn unsynced_rows_of_a_signed_in_vault_are_still_refused() {
+    let vault = Vault::new();
+    inbox_item(
+        &vault.data_conn(),
+        "i",
+        &[("clock", Value::Null), ("synced_at", Value::Null)],
+    );
     assert_refused(&vault, |e| {
         matches!(
             e,
-            ImportError::NeverSynced {
+            ImportError::UnsyncedChanges {
                 table: "inbox_items"
             }
-        ) && e
-            .to_string()
-            .contains("Sign in to sync in the previous MemryNote app")
+        )
     });
 }
 
