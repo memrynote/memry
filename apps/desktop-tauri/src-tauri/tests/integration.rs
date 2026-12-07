@@ -36,6 +36,8 @@ mod agent_preferences;
 mod agent_preview;
 #[path = "agent_renderer_rpc.rs"]
 mod agent_renderer_rpc;
+#[path = "agent_task_tools.rs"]
+mod agent_task_tools;
 #[path = "agent_tools.rs"]
 mod agent_tools;
 #[path = "ai_inline.rs"]

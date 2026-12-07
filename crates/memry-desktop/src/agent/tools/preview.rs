@@ -1,6 +1,6 @@
 //! The preview an approval card draws for a pending write (`agent:previewDiff`): the port of
 //! Electron's `agent/preview/` (`buildPreviewDiffResponse`, `preview/index.ts:16`) for the write
-//! tools this build runs: the note and folder writes, `vault_insert_at_cursor` and
+//! tools this build runs: the note, folder and task writes, `vault_insert_at_cursor` and
 //! `vault_update_journal_entry`. Each builder reads the item through the owner its write uses, so
 //! the "before" is what the write lands on. The other tools have no builder here yet and answer
 //! [`PreviewError::NotPorted`].
@@ -8,7 +8,9 @@
 mod folders;
 mod format;
 mod notes;
+mod tasks;
 
+use memry_core::api::errors::StorageError;
 use memry_core::domain::note_list::ListedNote;
 use serde::Serialize;
 use serde_json::Value;
@@ -25,6 +27,7 @@ use crate::notes::error::NotesError;
 use crate::notes::read;
 use crate::notes::service::NotesService;
 use crate::session::OpenVault;
+use crate::tasks::service::TasksService;
 
 /// `PreviewDiffResponseSchema` (`ipc-agent.ts:676`). `title`, `current` and `candidate` are the
 /// legacy note-body triple, filled from `preview`.
@@ -111,6 +114,24 @@ pub enum PreviewError {
     /// The folder listing a folder delete counts, refused as `vault_list_folder` refuses it.
     #[error(transparent)]
     Listing(#[from] ToolError),
+    /// The task a task write's card names could not be read.
+    #[error(transparent)]
+    TaskRead(#[from] StorageError),
+}
+
+/// Whether `tool` is a task write, previewed by [`preview_task_diff`] over the vault's tasks.
+pub fn is_task_write(tool: &str) -> bool {
+    tasks::TOOLS.contains(&tool)
+}
+
+/// `buildPreviewDiffResponse` for a task write: the task read through `tasks`, the owner the
+/// write lands through.
+pub fn preview_task_diff(
+    tasks: &TasksService,
+    tool: &str,
+    args: &Value,
+) -> Result<PreviewDiffResponse, PreviewError> {
+    Ok(response(tasks::task_preview(tasks, tool, args)?))
 }
 
 /// `buildPreviewDiffResponse`: the preview of `tool` called with `args` over the open vault.

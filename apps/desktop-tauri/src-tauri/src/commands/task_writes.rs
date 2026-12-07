@@ -30,7 +30,7 @@ pub(super) fn track<R: Runtime>(app: &AppHandle<R>, event: TelemetryEvent) {
 }
 
 /// The telemetry of a committed write's events, as `publisher.ts:50-135` tracks each one.
-pub(super) fn track_events<R: Runtime>(app: &AppHandle<R>, events: &[TaskEvent]) {
+pub(crate) fn track_events<R: Runtime>(app: &AppHandle<R>, events: &[TaskEvent]) {
     for event in events.iter().filter_map(for_task_event) {
         track(app, event);
     }
