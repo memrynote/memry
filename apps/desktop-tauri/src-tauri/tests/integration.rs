@@ -18,6 +18,8 @@ mod agent_backend_commands;
 mod agent_backends;
 #[path = "agent_chat.rs"]
 mod agent_chat;
+#[path = "agent_chat_compaction.rs"]
+mod agent_chat_compaction;
 #[path = "agent_chat_titles.rs"]
 mod agent_chat_titles;
 #[path = "agent_codex.rs"]
@@ -34,6 +36,10 @@ mod agent_mcp;
 mod agent_preferences;
 #[path = "agent_preview.rs"]
 mod agent_preview;
+#[path = "agent_renderer_rpc.rs"]
+mod agent_renderer_rpc;
+#[path = "agent_task_tools.rs"]
+mod agent_task_tools;
 #[path = "agent_tools.rs"]
 mod agent_tools;
 #[path = "ai_inline.rs"]

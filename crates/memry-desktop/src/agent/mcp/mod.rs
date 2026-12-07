@@ -9,6 +9,7 @@ pub mod lifecycle;
 mod refine;
 pub mod registry;
 pub mod reply_cap;
+pub mod rpc;
 pub mod schemas;
 pub mod server;
 pub mod session;
@@ -21,6 +22,7 @@ pub use registry::{
     GateDecision, GateRequest, ToolImage, ToolRegistry, ToolReply, VaultToolHost, WriteGate,
 };
 pub use reply_cap::ReplyCap;
+pub use rpc::{AskFuture, RENDERER_RPC_TIMEOUT, RendererRpc, RpcTable, WindowReply};
 pub use schemas::{ToolClass, catalog};
 pub use server::McpServer;
 pub use session::CallContext;

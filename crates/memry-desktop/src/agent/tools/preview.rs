@@ -1,16 +1,19 @@
 //! The preview an approval card draws for a pending write (`agent:previewDiff`): the port of
 //! Electron's `agent/preview/` (`buildPreviewDiffResponse`, `preview/index.ts:16`) for the write
-//! tools this build runs: the note, folder and inbox writes and `vault_update_journal_entry`. Each
-//! builder reads the item through the owner its write uses, so the "before" is what the write
-//! lands on. The other tools have no builder here yet and answer [`PreviewError::NotPorted`].
+//! tools this build runs: the note, folder, task and inbox writes, `vault_insert_at_cursor` and
+//! `vault_update_journal_entry`. Each builder reads the item through the owner its write uses, so
+//! the "before" is what the write lands on. The other tools have no builder here yet and answer
+//! [`PreviewError::NotPorted`].
 
 mod folders;
 mod format;
 mod inbox;
 mod notes;
+mod tasks;
 
 use std::sync::Arc;
 
+use memry_core::api::errors::StorageError;
 use memry_core::domain::note_list::ListedNote;
 use memry_core::seams::secure_store::SecureStore;
 use serde::Serialize;
@@ -29,6 +32,7 @@ use crate::notes::error::NotesError;
 use crate::notes::read;
 use crate::notes::service::NotesService;
 use crate::session::OpenVault;
+use crate::tasks::service::TasksService;
 
 /// `PreviewDiffResponseSchema` (`ipc-agent.ts:676`). `title`, `current` and `candidate` are the
 /// legacy note-body triple, filled from `preview`.
@@ -115,9 +119,27 @@ pub enum PreviewError {
     /// The folder listing a folder delete counts, refused as `vault_list_folder` refuses it.
     #[error(transparent)]
     Listing(#[from] ToolError),
+    /// The task a task write's card names could not be read.
+    #[error(transparent)]
+    TaskRead(#[from] StorageError),
     /// The inbox item an inbox write's card names could not be read.
     #[error("{}", .0.message)]
     InboxRead(ToolError),
+}
+
+/// Whether `tool` is a task write, previewed by [`preview_task_diff`] over the vault's tasks.
+pub fn is_task_write(tool: &str) -> bool {
+    tasks::TOOLS.contains(&tool)
+}
+
+/// `buildPreviewDiffResponse` for a task write: the task read through `tasks`, the owner the
+/// write lands through.
+pub fn preview_task_diff(
+    tasks: &TasksService,
+    tool: &str,
+    args: &Value,
+) -> Result<PreviewDiffResponse, PreviewError> {
+    Ok(response(tasks::task_preview(tasks, tool, args)?))
 }
 
 /// Whether `tool` is an inbox write, previewed by [`preview_inbox_diff`].
@@ -157,6 +179,9 @@ pub fn preview_diff(
         "vault_delete_note" => {
             let id = arg(args, "id").unwrap_or_default();
             notes::delete_note(args, delete_target(open, id)?)
+        }
+        "vault_insert_at_cursor" => {
+            notes::insert_at_cursor(args, |id| Ok(read_note(open, id)?.map(|note| note.title)))?
         }
         "vault_create_folder" => folders::create_folder(args),
         "vault_rename_folder" => folders::rename_folder(args),

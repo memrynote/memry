@@ -1,10 +1,11 @@
 //! `DesktopToolHost`: the vault tools behind the agent's [`ToolRegistry`], the Rust twin of
 //! Electron's `tools/read-tools.ts` and `tools/write-tools.ts` over `tools/handles-adapter.ts`
 //! (Step 28, #3545). The registry has already validated the arguments and, for a write tool,
-//! passed the write gate. The write tools run only on a host given the app's notes owner
-//! ([`DesktopToolHost::with_note_writes`]), the inbox write tools only on one given the app's
-//! inbox events ([`DesktopToolHost::with_inbox_writes`]); without them they answer "not
-//! available".
+//! passed the write gate. The note write tools run only on a host given the app's notes owner
+//! ([`DesktopToolHost::with_note_writes`]), the task write tools only on one given the app's
+//! task events ([`DesktopToolHost::with_task_writes`]), the inbox write tools only on one given
+//! the app's inbox events ([`DesktopToolHost::with_inbox_writes`]); without them they answer
+//! "not available".
 //!
 //! The host belongs to one vault: every call reads the session's open vault and refuses when it
 //! is not the vault the agent was built for, so a tool never reads another vault's data after a
@@ -13,6 +14,7 @@
 //! [`ToolRegistry`]: crate::agent::mcp::ToolRegistry
 
 mod desktop_describe;
+mod editor;
 mod note_sync;
 pub mod preview;
 mod read_canvas;
@@ -26,6 +28,7 @@ mod view_file;
 mod write_inbox;
 mod write_journal;
 mod write_notes;
+mod write_tasks;
 
 use std::fmt::Display;
 use std::sync::Arc;
@@ -35,7 +38,9 @@ use async_trait::async_trait;
 use memry_core::seams::secure_store::SecureStore;
 use serde_json::Value;
 
-use crate::agent::mcp::{CallContext, ToolError, ToolErrorCode, ToolReply, VaultToolHost};
+use crate::agent::mcp::{
+    CallContext, RendererRpc, ToolError, ToolErrorCode, ToolReply, VaultToolHost,
+};
 use crate::session::{OpenVault, Session};
 use crate::sync::ops::sync_eligible;
 
@@ -43,6 +48,7 @@ pub use read_canvas::CANVAS_DISABLED;
 pub use view_file::FileViewer;
 pub use write_inbox::InboxWriteEvents;
 pub use write_notes::{NoteWriteEvents, NoteWrites};
+pub use write_tasks::TaskWriteEvents;
 
 /// The refusal of a call that reaches the host after its vault closed.
 pub const VAULT_CLOSED: &str = "The vault this agent was opened for is no longer open.";
@@ -53,6 +59,8 @@ pub struct DesktopToolHost {
     identity: Arc<dyn SecureStore>,
     viewer: Option<FileViewer>,
     note_writes: Option<NoteWrites>,
+    renderer: Option<Arc<dyn RendererRpc>>,
+    task_events: Option<Arc<dyn TaskWriteEvents>>,
     inbox_events: Option<Arc<dyn InboxWriteEvents>>,
 }
 
@@ -65,13 +73,28 @@ impl DesktopToolHost {
             identity,
             viewer: None,
             note_writes: None,
+            renderer: None,
+            task_events: None,
             inbox_events: None,
         }
+    }
+
+    /// The tools that ask the turn's window for its open editor, over `renderer`.
+    pub fn with_renderer(mut self, renderer: Arc<dyn RendererRpc>) -> Self {
+        self.renderer = Some(renderer);
+        self
     }
 
     /// The note and folder write tools, over the notes owner the app's commands use.
     pub fn with_note_writes(mut self, writes: NoteWrites) -> Self {
         self.note_writes = Some(writes);
+        self
+    }
+
+    /// The task write tools, over the vault's [`crate::tasks::service::TasksService`];
+    /// `events` hears what each landed write changed.
+    pub fn with_task_writes(mut self, events: Arc<dyn TaskWriteEvents>) -> Self {
+        self.task_events = Some(events);
         self
     }
 
@@ -92,8 +115,35 @@ impl DesktopToolHost {
 
 #[async_trait]
 impl VaultToolHost for DesktopToolHost {
-    async fn call(&self, tool: &str, args: Value, _: &CallContext) -> Result<ToolReply, ToolError> {
+    async fn call(
+        &self,
+        tool: &str,
+        args: Value,
+        ctx: &CallContext,
+    ) -> Result<ToolReply, ToolError> {
+        let window = ctx.window.as_deref();
         match tool {
+            editor::CURRENT_NOTE => {
+                let renderer = self
+                    .renderer
+                    .as_deref()
+                    .ok_or_else(|| not_available(tool))?;
+                Ok(ToolReply::new(editor::current_note(renderer, window).await))
+            }
+            editor::INSERT_AT_CURSOR => {
+                let renderer = self
+                    .renderer
+                    .as_deref()
+                    .ok_or_else(|| not_available(tool))?;
+                let open = self.open_vault()?;
+                let request =
+                    tokio::task::spawn_blocking(move || editor::insert_request(&args, &open))
+                        .await
+                        .map_err(internal)??;
+                editor::insert_at_cursor(renderer, window, request)
+                    .await
+                    .map(ToolReply::new)
+            }
             "memry_help_search" => Ok(ToolReply::new(read_help::search(&args))),
             "memry_help_read" => read_help::read(&args).map(ToolReply::new),
             desktop_describe::TOOL => desktop_describe::call(&args).map(ToolReply::new),
@@ -165,6 +215,20 @@ impl VaultToolHost for DesktopToolHost {
                 tokio::task::spawn_blocking(move || match tool.as_str() {
                     write_journal::TOOL => write_journal::call(&args, &open, &writes, identity),
                     _ => write_notes::call(&tool, &args, &open, &writes, identity),
+                })
+                .await
+                .map_err(internal)?
+                .map(ToolReply::new)
+            }
+            _ if write_tasks::TOOLS.contains(&tool) => {
+                let Some(events) = self.task_events.clone() else {
+                    return Err(not_available(tool));
+                };
+                let open = self.open_vault()?;
+                let identity = Arc::clone(&self.identity);
+                let tool = tool.to_owned();
+                tokio::task::spawn_blocking(move || {
+                    write_tasks::call(&tool, &args, &open, identity, &*events)
                 })
                 .await
                 .map_err(internal)?

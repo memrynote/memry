@@ -146,3 +146,34 @@ fn display_values_print_as_javascripts_string_does() {
     assert_eq!(display_value(&json!({ "a": 1 })), None);
     assert_eq!(display_value(&json!(false)), Some("false".into()));
 }
+
+#[test]
+fn an_insert_at_cursor_lists_its_text_with_links_by_title_and_a_gone_note_by_id() {
+    let args = json!({
+        "id": "n1",
+        "items": [
+            { "type": "text", "text": "see" },
+            { "type": "note_link", "note_id": "n2" },
+            { "type": "note_link", "note_id": "gone" },
+        ],
+    });
+    let titles = |id: &str| Ok((id != "gone").then(|| format!("Title {id}")));
+    let preview = notes::insert_at_cursor(&args, titles).unwrap();
+    assert_eq!(
+        serde_json::to_value(response(preview)).unwrap(),
+        json!({
+            "title": "Title n1",
+            "current": "",
+            "candidate": "",
+            "preview": {
+                "kind": "fields",
+                "item": { "type": "note", "id": "n1", "title": "Title n1", "context": null },
+                "intent": "update",
+                "fields": [{ "key": "insert", "before": null, "after": "see [[Title n2]] [[gone]]" }],
+                "body": null,
+                "loss": [],
+                "destructive": false,
+            },
+        })
+    );
+}

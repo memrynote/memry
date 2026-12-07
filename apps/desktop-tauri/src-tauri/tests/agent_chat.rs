@@ -204,7 +204,9 @@ pub(crate) fn chat_on(
             agent_load_conversation::<MockRuntime>,
             agent_send_turn::<MockRuntime>,
             agent_set_stream_target::<MockRuntime>,
+            agent_mcp_get_request::<MockRuntime>,
             agent_mcp_get_status::<MockRuntime>,
+            agent_mcp_respond::<MockRuntime>,
             agent_mcp_rotate_token::<MockRuntime>,
             agent_preview_diff::<MockRuntime>,
         ]);
@@ -450,6 +452,12 @@ impl Chat {
             )
         })
         .collect()
+    }
+
+    /// The prompt of every turn run so far.
+    pub(crate) fn turn_prompts(&self) -> Vec<String> {
+        let runs = self.fake.runs.lock().unwrap();
+        runs.iter().map(|run| run.prompt.clone()).collect()
     }
 
     /// The conversation's title as a window reads it.

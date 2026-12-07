@@ -2,7 +2,8 @@
 //! `agent_mcp:rotate_token` (`ipc/agent-mcp-handlers.ts`), over `lazy-services.ts:30-45` and
 //! `mcp/lifecycle.ts:42-50`. Both start the open vault's agent on first use, as Electron's
 //! `ensureLazyAgentServicesStarted` does, so the panel shows the server the CLI backends and
-//! external clients reach.
+//! external clients reach. Also the renderer's side of the agent's requests to a window
+//! (`shell::agent_rpc`): `agent_mcp_get_request` and `agent_mcp_respond`.
 
 use std::fmt;
 use std::sync::Arc;
@@ -11,10 +12,12 @@ use memry_desktop::agent::mcp::McpEndpoint;
 use memry_desktop::agent::runtime::{AgentService, VaultAgent};
 use memry_desktop::session::Session;
 use serde::Serialize;
-use tauri::{AppHandle, Manager, Runtime};
+use serde_json::Value;
+use tauri::{AppHandle, Manager, Runtime, WebviewWindow};
 
 use super::blocking;
 use super::error::{CommandError, ErrorKind};
+use crate::shell::agent_rpc;
 
 /// Electron's `AgentMcpStatus` (`@memry/contracts/agent-mcp-channels`): the base URL (clients
 /// post to `<url>/mcp`), the bearer, and the number of tools the server lists. All empty while
@@ -104,4 +107,37 @@ pub async fn agent_mcp_rotate_token<R: Runtime>(
         )
     })?;
     Ok(status(&agent, Some(endpoint)))
+}
+
+/// The payload of the agent request `request_id` (`AgentMcpRequestedEvent`), for the window it
+/// was sent to only; `null` for a request that is gone, settled or meant for another window.
+#[tauri::command]
+#[specta::specta]
+pub fn agent_mcp_get_request<R: Runtime>(
+    app: AppHandle<R>,
+    window: WebviewWindow<R>,
+    request_id: String,
+) -> Result<Option<Value>, CommandError> {
+    Ok(agent_rpc::table(&app).payload(window.label(), &request_id))
+}
+
+/// The window's answer to the agent request `request_id` (Electron's `respondToMainInvoke`).
+/// Counts only from the window that was asked (`window-rpc.ts:54-60`); any other reply is
+/// dropped.
+#[tauri::command]
+#[specta::specta]
+pub fn agent_mcp_respond<R: Runtime>(
+    app: AppHandle<R>,
+    window: WebviewWindow<R>,
+    request_id: String,
+    payload: Value,
+) -> Result<(), CommandError> {
+    if !agent_rpc::table(&app).respond(window.label(), &request_id, payload) {
+        tracing::warn!(
+            scope = "AgentMcp",
+            "ignored an agent reply from {} for a request it was not asked or that already ended",
+            window.label()
+        );
+    }
+    Ok(())
 }
