@@ -12,6 +12,7 @@ use serde_json::{Map, Value, json};
 use tokio_util::sync::CancellationToken;
 
 use super::prompt::{AssembleInput, PromptContext, assemble};
+use super::title::{TitleRun, should_title};
 use super::{
     AgentBackendOptions, AgentTurnPermissions, BackendEvent, BackendRun, ChatBackends, ChatNotice,
     ChatSink, StreamEvent, TurnOutcome,
@@ -25,6 +26,9 @@ const SCOPE: &str = "AgentRuntime:Turn";
 const MAX_ARG_KEYS: usize = 12;
 const MAX_ARG_CHARS: usize = 200;
 const MAX_ERROR_CHARS: usize = 500;
+/// The JSON size of the error a turn's end carries. Every window hears the end, and the
+/// all-window events stay under 1 KiB (#3545 Events); the stored reply keeps the whole error.
+const MAX_END_MESSAGE_BYTES: usize = 768;
 
 pub struct TurnInput {
     pub conversation_id: String,
@@ -35,7 +39,9 @@ pub struct TurnInput {
     pub turn_id: String,
 }
 
-/// Runs the turn `turn` holds to its end, then releases it and announces the end.
+/// Runs the turn `turn` holds to its end, then releases it and announces the end, then waits for
+/// the title run a first turn starts. Electron waits for it before it releases the turn
+/// (`turn.ts:421`, `runtime.ts:300`), so a send right after `turn_completed` can be refused.
 pub async fn run_turn(
     agent: Arc<VaultAgent>,
     store: Arc<AgentStore>,
@@ -46,7 +52,9 @@ pub async fn run_turn(
 ) {
     let conversation_id = input.conversation_id.clone();
     let turn_id = input.turn_id.clone();
-    let (outcome, message) = match drive(&agent, &store, &turn, &*backends, &*sink, input).await {
+    let mut title = None;
+    let driven = drive(&agent, &store, &turn, &*backends, &sink, input, &mut title).await;
+    let (outcome, message) = match driven {
         Ok(end) => end,
         Err(error) => {
             tracing::error!(scope = SCOPE, %error, "the agent turn failed");
@@ -58,17 +66,46 @@ pub async fn run_turn(
         conversation_id,
         turn_id,
         outcome,
-        message,
+        message: message.map(end_message),
     });
+    if let Some(title) = title
+        && let Err(error) = title.await
+    {
+        tracing::error!(scope = SCOPE, %error, "the conversation title run failed");
+    }
+}
+
+/// `message` cut to [`MAX_END_MESSAGE_BYTES`] of JSON, with an ellipsis when cut.
+fn end_message(message: String) -> String {
+    // serde_json's escapes: two bytes for a quote, a backslash and the short control escapes,
+    // six for any other control character.
+    let json_len = |ch: char| match ch {
+        '"' | '\\' | '\n' | '\r' | '\t' | '\u{8}' | '\u{c}' => 2,
+        ch if ch < ' ' => 6,
+        ch => ch.len_utf8(),
+    };
+    if message.chars().map(json_len).sum::<usize>() <= MAX_END_MESSAGE_BYTES {
+        return message;
+    }
+    let mut used = '…'.len_utf8();
+    let end = message
+        .char_indices()
+        .find(|&(_, ch)| {
+            used += json_len(ch);
+            used > MAX_END_MESSAGE_BYTES
+        })
+        .map_or(message.len(), |(at, _)| at);
+    format!("{}…", &message[..end])
 }
 
 async fn drive(
-    agent: &VaultAgent,
-    store: &AgentStore,
+    agent: &Arc<VaultAgent>,
+    store: &Arc<AgentStore>,
     turn: &Turn,
     backends: &dyn ChatBackends,
-    sink: &dyn ChatSink,
+    sink: &Arc<dyn ChatSink>,
     input: TurnInput,
+    title: &mut Option<tokio::task::JoinHandle<()>>,
 ) -> Result<(TurnOutcome, Option<String>), AgentError> {
     let conversation_id = input.conversation_id.as_str();
     let Some(backend) = backends.get(input.options.backend) else {
@@ -79,6 +116,10 @@ async fn drive(
     // carries its own tool context inside a turn, so replaying them would feed them twice.
     let mut history = store.records().messages(conversation_id)?;
     history.retain(|message| message.role != "tool_call");
+    let titled = should_title(
+        store.records().conversation(conversation_id)?.as_ref(),
+        &history,
+    );
     let user = store.records().append_message(&NewMessage {
         id: None,
         conversation_id,
@@ -89,6 +130,17 @@ async fn drive(
         status: "completed",
     })?;
     sink.notice(upserted(conversation_id, &user.id));
+    if titled {
+        *title = Some(tokio::spawn(super::title::generate(TitleRun {
+            agent: Arc::clone(agent),
+            store: Arc::clone(store),
+            backend: Arc::clone(&backend),
+            sink: Arc::clone(sink),
+            conversation_id: input.conversation_id.clone(),
+            text: input.text.clone(),
+            options: input.options.clone(),
+        })));
+    }
 
     let cancel = CancellationToken::new();
     let kill = cancel.clone();

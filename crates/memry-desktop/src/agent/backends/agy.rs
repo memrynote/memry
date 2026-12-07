@@ -9,13 +9,14 @@
 use std::ffi::OsString;
 
 use serde_json::{Map, Value, json};
+use tokio_util::sync::CancellationToken;
 
 use super::agy_config::ensure_agy_config;
 use super::process::{CliCommand, LineParser};
-use super::{AGY, CliEnv, Detector};
+use super::{AGY, CliEnv, Detector, Prepared};
 use crate::agent::chat::{
     AgentAccessMode, AgentBackendId, AgentTurnPermissions, BackendEvent, BackendEvents, BackendRun,
-    ChatBackend,
+    ChatBackend, OneShotRun,
 };
 use crate::ai::local_agent::ToolError;
 
@@ -80,37 +81,78 @@ pub(super) struct AgyBackend {
 #[async_trait::async_trait]
 impl ChatBackend for AgyBackend {
     async fn run_turn(&self, run: BackendRun) -> Result<BackendEvents, String> {
-        let turn = self.env.prepare(&self.detector, AGY, &run.vault_id).await?;
+        let prepared = self.env.prepare(&self.detector, AGY, &run.vault_id).await?;
+        let endpoint = self.env.endpoint()?;
+        let env = agy_env(
+            &format!("{}/mcp", endpoint.url),
+            &endpoint.token,
+            &run.write_grant,
+            &run.window_id,
+        );
+        let model = run.options.model;
+        self.spawn(
+            prepared,
+            &run.prompt,
+            model.as_deref(),
+            run.permissions,
+            env,
+            run.cancel,
+        )
+        .await
+    }
+
+    /// `generateTitle` and `summarize`: the default permissions and no turn environment, so
+    /// the bridge agy may launch answers that no turn is running (`agy-spawn.ts:91-101`).
+    async fn run_oneshot(&self, run: OneShotRun) -> Result<BackendEvents, String> {
+        let prepared = self.env.prepare(&self.detector, AGY, &run.vault_id).await?;
+        let model = run.options.model;
+        let permissions = AgentTurnPermissions::default();
+        self.spawn(
+            prepared,
+            &run.prompt,
+            model.as_deref(),
+            permissions,
+            Vec::new(),
+            run.cancel,
+        )
+        .await
+    }
+}
+
+impl AgyBackend {
+    /// `spawnAgyTurn`: the config the run needs, then agy with the prompt on stdin.
+    async fn spawn(
+        &self,
+        prepared: Prepared,
+        prompt: &str,
+        model: Option<&str>,
+        permissions: AgentTurnPermissions,
+        env: Vec<(&'static str, String)>,
+        cancel: CancellationToken,
+    ) -> Result<BackendEvents, String> {
         let paths = self.env.config.agy.clone().ok_or_else(|| {
             format!(
                 "{} failed to start: the app's own path or the home folder is unknown",
                 AGY.label
             )
         })?;
-        let permissions = run.permissions;
         let project_id =
             tokio::task::spawn_blocking(move || ensure_agy_config(&paths, permissions))
                 .await
                 .map_err(|error| format!("{} failed to start: {error}", AGY.label))??;
-        let args = agy_args(project_id, permissions, run.options.model.as_deref());
         tracing::info!(scope = "AgentCli", project = project_id, "Spawning agy");
         let command = CliCommand {
-            program: turn.program,
-            args,
-            env: agy_env(
-                &format!("{}/mcp", turn.endpoint.url),
-                &turn.endpoint.token,
-                &run.write_grant,
-                &run.window_id,
-            ),
-            path_var: turn.path_var,
-            cwd: turn.cwd,
-            stdin: Some(prompt_line(&run.prompt)),
+            program: prepared.program,
+            args: agy_args(project_id, permissions, model),
+            env,
+            path_var: prepared.path_var,
+            cwd: prepared.cwd,
+            stdin: Some(prompt_line(prompt)),
             label: AGY.label,
             backend: AgentBackendId::AntigravityCli,
             scratch: None,
         };
-        super::process::start(command, AgyParser::default(), run.cancel)
+        super::process::start(command, AgyParser::default(), cancel)
     }
 }
 

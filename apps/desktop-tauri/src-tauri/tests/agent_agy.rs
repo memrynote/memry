@@ -90,6 +90,15 @@ fn install(bin: &Path, version: &str, body: &str) {
 PATH=/bin:/usr/bin
 OUT='{out}'
 if [ "$1" = "--version" ]; then echo "agy {version}"; exit 0; fi
+# A title run (no turn): recorded apart, answered with a title.
+if [ -z "$MEMRY_AGENT_TURN" ]; then
+  printf '%s\0' "$@" > "$OUT/title-argv"
+  printf '%s' "$MEMRY_MCP_URL$MEMRY_AGENT_TOKEN$MEMRY_AGENT_WINDOW" > "$OUT/title-env"
+  cat > "$OUT/title-stdin"
+  echo '{{"event":"step_update","step_update":{{"step_index":1,"state":"ACTIVE","step_type":"agent_response","text_delta":"Weekly plan"}}}}'
+  echo '{{"event":"result","result":{{"status":"SUCCESS","response":"Weekly plan"}}}}'
+  exit 0
+fi
 printf '%s\0' "$@" > "$OUT/argv"
 printf '%s\n%s\n%s\n%s\n' "$MEMRY_MCP_URL" "$MEMRY_AGENT_TOKEN" "$MEMRY_AGENT_TURN" "$MEMRY_AGENT_WINDOW" > "$OUT/env"
 cat > "$OUT/stdin"
@@ -211,6 +220,22 @@ fn an_agy_turn_registers_the_bridge_relays_through_it_and_streams_the_reply() {
     assert_eq!(replies[0]["result"]["serverInfo"]["name"], "memry-vault");
     assert_eq!(replies[1]["id"], 2);
     assert_eq!(replies[1]["result"]["tools"].as_array().unwrap().len(), 75);
+
+    // The first turn's title comes from a one-shot agy run: vault-only project, no turn
+    // environment, the title prompt on stdin.
+    agy.chat.wait("the agy title", |chat| {
+        chat.title(&conversation) == "Weekly plan"
+    });
+    let title_argv = agy.read("title-argv");
+    assert_eq!(title_argv.split('\0').nth(6), Some("memry-agent-vault"));
+    assert_eq!(agy.read("title-env"), "");
+    let title: Value = serde_json::from_str(&agy.read("title-stdin")).unwrap();
+    assert!(
+        title["message"]["content"]
+            .as_str()
+            .unwrap()
+            .starts_with("Generate a short title")
+    );
 }
 
 #[cfg(unix)]
