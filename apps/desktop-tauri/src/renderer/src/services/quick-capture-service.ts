@@ -24,7 +24,8 @@ export const quickCaptureService = {
    */
   readClipboardImage: async (): Promise<Blob | null> => {
     const png = await readBinary('clipboard_read_image')
-    return png.byteLength > 0 ? new Blob([png], { type: 'image/png' }) : null
+    // `slice` copies onto a plain ArrayBuffer, which `BlobPart` requires.
+    return png.byteLength > 0 ? new Blob([png.slice()], { type: 'image/png' }) : null
   },
   /** Fits the window to the card's measured height; the shell clamps it to 120 to 400. */
   resize: (height: number): void => {
