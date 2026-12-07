@@ -10,6 +10,7 @@ mod agy_config;
 mod claude;
 mod codex;
 mod detect;
+mod local;
 pub mod login_shell;
 mod memory;
 mod models;
@@ -23,6 +24,7 @@ use std::sync::Arc;
 pub use agy_bridge::run_mcp_bridge;
 pub use agy_config::{AGY_COMPUTER_PROJECT_ID, AGY_VAULT_PROJECT_ID, AgyPaths, MCP_BRIDGE_ARG};
 pub use detect::{AGY, BinaryStatus, CLAUDE, CODEX, Cli, probe};
+pub use local::{LocalBackend, VAULT_TOOL_CALL_TIMEOUT, VaultTools};
 pub use memory::{CLAUDE_PROJECT_KEY_MAX_LENGTH, claude_config_dir, claude_project_key};
 pub use models::{
     AgentBackendModelList, AgentBackendModelOption, AgentCliBackendId, cli_model_options,
@@ -124,13 +126,14 @@ pub fn agent_workdir(workdirs: &Path, vault_id: &str) -> PathBuf {
     workdirs.join(vault_dir_name(vault_id))
 }
 
-/// `createAgentBackendRegistry`: Claude Code, Codex and Antigravity; the local engine joins in
-/// a later stage, and is unknown until then.
+/// `createAgentBackendRegistry`: Claude Code, Codex, Antigravity and, once [`Self::with_local`]
+/// adds it, the local engine (`bootstrap.ts:289-300`).
 pub struct CliBackends {
     env: Arc<CliEnv>,
     claude: Arc<ClaudeBackend>,
     codex: Arc<CodexBackend>,
     agy: Arc<AgyBackend>,
+    local: Option<Arc<LocalBackend>>,
 }
 
 impl CliBackends {
@@ -150,7 +153,13 @@ impl CliBackends {
                 detector: Detector::new(AGY),
             }),
             env,
+            local: None,
         }
+    }
+
+    pub fn with_local(mut self, local: LocalBackend) -> Self {
+        self.local = Some(Arc::new(local));
+        self
     }
 }
 
@@ -160,7 +169,10 @@ impl ChatBackends for CliBackends {
             AgentBackendId::ClaudeCli => Some(Arc::clone(&self.claude) as Arc<dyn ChatBackend>),
             AgentBackendId::CodexCli => Some(Arc::clone(&self.codex) as Arc<dyn ChatBackend>),
             AgentBackendId::AntigravityCli => Some(Arc::clone(&self.agy) as Arc<dyn ChatBackend>),
-            AgentBackendId::LocalOpenaiCompatible => None,
+            AgentBackendId::LocalOpenaiCompatible => self
+                .local
+                .as_ref()
+                .map(|local| Arc::clone(local) as Arc<dyn ChatBackend>),
         }
     }
 }
