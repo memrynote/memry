@@ -783,7 +783,6 @@ async function openVault(vaultPath: string): Promise<void> {
   // so getPropertyType() finds correct types during note sync
   const propDefService = PropertyDefinitionsService.init(vaultPath)
 
-  startNoteFold()
   startProjectionRuntime([
     createNoteDerivedStateProjector(() => vaultPath),
     createSearchProjector(
@@ -881,6 +880,10 @@ async function openVault(vaultPath: string): Promise<void> {
     // Continue anyway - watcher will pick up files
   }
   timer.mark('indexDb')
+
+  // After the index DB is open: it prunes expired fold chunks from that DB. The
+  // fold projector reads the service lazily, so nothing misses it before now.
+  startNoteFold()
 
   // Start file watcher for external changes. Ahead of the background build:
   // ignoreInitial keeps startup quiet, and edits made while the build walks the
