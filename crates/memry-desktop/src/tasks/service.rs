@@ -190,6 +190,11 @@ impl TasksService {
         Ok(views(self.store.statuses(project_id)?))
     }
 
+    /// One status by id, as the agent's status writes read it back (`getStatusById`).
+    pub fn status(&self, id: &str) -> Result<Option<StatusView>, StorageError> {
+        Ok(self.store.status(id)?.map(Into::into))
+    }
+
     /// `tasks:status-create`. A project no vault holds is Electron's fallback key, as its
     /// foreign key throws there.
     pub fn create_status(&self, input: StatusCreateInput) -> Result<StatusMutation, StorageError> {
