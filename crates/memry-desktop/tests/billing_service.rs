@@ -5,8 +5,10 @@
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use memry_core::domain::agent_queue::Queue;
 use memry_core::seams::secure_store::{SecureStore, SecureStoreKey};
 use memry_desktop::account::{AccountService, KeyRepair, device};
+use memry_desktop::agent::store::gate::EntitlementGate;
 use memry_desktop::billing::dto::{
     BillingStatusResult, CheckoutCadence, CheckoutPlan, PlanChangePeriod, PlanChangePlan,
     PlanChangePreviewResult, PlanChangeTarget, PortalFailureReason, StartCheckoutInput,
@@ -214,6 +216,55 @@ async fn a_status_is_cached_and_reaches_the_open_vaults_gate() {
     f.billing.invalidate_file_limit();
     assert_eq!(f.billing.max_file_size(), None);
     assert_eq!(f.entitlement()["isPaid"], json!(true));
+}
+
+/// The agent chat's sync gate reads the plan live (#3545 28g): unpaid with no verdict, then each
+/// answer that changes it, from a status, a refresh or a plan change.
+#[tokio::test]
+async fn the_agent_chat_gate_follows_each_plan_answer() {
+    let f = fixture(true);
+    let gate = EntitlementGate::new(f.billing.subscribe_entitlement());
+    assert_eq!(gate.queue(), Queue::LocalOnly, "no verdict reads unpaid");
+
+    f.script.answer(200, status("plus", "active"));
+    f.billing.status().await.unwrap();
+    assert_eq!(gate.queue(), Queue::Outbox);
+
+    let paid = f.billing.subscribe_entitlement();
+    f.script.answer(200, status("plus", "active"));
+    f.billing.refresh(None).await.unwrap();
+    assert!(
+        !paid.has_changed().unwrap(),
+        "the same verdict wakes no one"
+    );
+
+    f.script.answer(200, status("free", "inactive"));
+    let target = PlanChangeTarget {
+        plan: PlanChangePlan::Plus,
+        cadence: PlanChangePeriod::Monthly,
+    };
+    f.billing.change_plan(target).await.unwrap();
+    assert!(paid.has_changed().unwrap());
+    assert_eq!(gate.queue(), Queue::LocalOnly);
+}
+
+/// A launch starts the agent chat's gate on the cached verdict, before the server answers.
+#[tokio::test]
+async fn the_agent_chat_gate_starts_on_the_cached_verdict() {
+    let f = fixture(true);
+    f.cache(json!({ "isPaid": true, "plan": "plus", "status": "active", "cachedAt": now_ms() }));
+    let billing = BillingService::new(
+        f.account.clone(),
+        f.config.clone(),
+        f.browser.clone(),
+        f.session.clone(),
+        None,
+        tokio::runtime::Handle::current(),
+        CheckoutPage::default(),
+    );
+    let gate = EntitlementGate::new(billing.subscribe_entitlement());
+    assert_eq!(gate.queue(), Queue::Outbox);
+    assert!(f.billing_requests().is_empty());
 }
 
 #[tokio::test]

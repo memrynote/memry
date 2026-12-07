@@ -442,11 +442,13 @@ async fn a_logout_clears_the_integrity_mark() {
 /// launch, then asks for the key once more: whether the vault takes the keychain's key.
 async fn open_agent_store(account: &AccountService, s: &Signed) -> Result<(), String> {
     let (keys, vault) = (account.at_rest_keys(), s.open.vault.clone());
+    let vault_id = s.open.vault_id.clone();
     let runtime = tokio::runtime::Handle::current();
     tokio::task::spawn_blocking(move || {
         drop(AgentStore::open(
             StoreParts {
                 vault: Arc::clone(&vault),
+                vault_id,
                 keys: Arc::clone(&keys),
                 device_id: "device-a".to_owned(),
                 gate: EntitlementGate::new(watch::Sender::new(false).subscribe()),
@@ -522,11 +524,13 @@ async fn open_agent_store_asking(s: &Signed) -> bool {
         s.open.vault.clone(),
         s.account.clone(),
     );
+    let vault_id = s.open.vault_id.clone();
     let runtime = tokio::runtime::Handle::current();
     tokio::task::spawn_blocking(move || {
         AgentStore::open(
             StoreParts {
                 vault,
+                vault_id,
                 keys,
                 device_id: "device-a".to_owned(),
                 gate: EntitlementGate::new(watch::Sender::new(false).subscribe()),

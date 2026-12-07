@@ -10,6 +10,8 @@ mod support;
 
 #[path = "acl.rs"]
 mod acl;
+#[path = "agent_agy.rs"]
+mod agent_agy;
 #[path = "agent_backend_commands.rs"]
 mod agent_backend_commands;
 #[path = "agent_backends.rs"]
@@ -30,6 +32,8 @@ mod agent_mcp;
 mod agent_preferences;
 #[path = "agent_preview.rs"]
 mod agent_preview;
+#[path = "agent_renderer_rpc.rs"]
+mod agent_renderer_rpc;
 #[path = "agent_task_tools.rs"]
 mod agent_task_tools;
 #[path = "agent_tools.rs"]

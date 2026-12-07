@@ -8,13 +8,16 @@
 use std::sync::Arc;
 
 use memry_desktop::account::vault_sync::SyncWiring;
-use memry_desktop::agent::backends::{CliBackends, CliConfig, claude_config_dir, login_shell};
+use memry_desktop::agent::backends::{
+    AgyPaths, CliBackends, CliConfig, claude_config_dir, login_shell,
+};
 use memry_desktop::agent::chat::{ChatBackends, StreamTargets};
 use memry_desktop::agent::mcp::ToolRegistry;
 use memry_desktop::agent::runtime::{AgentService, HostParts, VaultAgent, VaultGateHost};
 use memry_desktop::agent::store::gate::EntitlementGate;
 use memry_desktop::agent::store::{AgentStore, StoreParts};
 use memry_desktop::agent::tools::{DesktopToolHost, FileViewer};
+use memry_desktop::billing::BillingService;
 use memry_desktop::paths::AppPaths;
 use memry_desktop::seams::secure_store::DeviceIdentityStore;
 use memry_desktop::services::file_text::{PdfReader, WorkerHandle};
@@ -22,7 +25,6 @@ use memry_desktop::services::image_processing::ImageService;
 use memry_desktop::session::at_rest_key::AtRestKeys;
 use memry_desktop::session::{OpenVault, Session};
 use tauri::{AppHandle, Manager, Wry};
-use tokio::sync::watch;
 
 use crate::commands::error::CommandError;
 use crate::events::{AgentEventEmittedEvent, broadcast};
@@ -61,6 +63,8 @@ fn start(app: &AppHandle<Wry>) -> Result<(), CommandError> {
     let mcp_runtime = runtime.clone();
     let keys = app.state::<Arc<AtRestKeys>>().inner().clone();
     let identity = app.state::<Arc<DeviceIdentityStore>>().inner().clone();
+    // Managed by account sync with the wiring above.
+    let billing = app.state::<Arc<BillingService>>().inner().clone();
     let recovered = wiring.keychain_recovered.clone();
     let account = Arc::clone(&wiring.account);
     let session = app.state::<Session>().inner().clone();
@@ -84,13 +88,15 @@ fn start(app: &AppHandle<Wry>) -> Result<(), CommandError> {
                 return None;
             }
         };
-        // Agent records stay local until the entitlement feed lands (Step 28g).
+        // Agent records sync while the account is paid; the store queues what was written
+        // meanwhile when it turns paid (#3545 28g).
         let store = AgentStore::open(
             StoreParts {
                 vault: open.vault.clone(),
+                vault_id: open.vault_id.clone(),
                 keys: keys.clone(),
                 device_id,
-                gate: EntitlementGate::new(watch::Sender::new(false).subscribe()),
+                gate: EntitlementGate::new(billing.subscribe_entitlement()),
                 keychain_recovered: recovered.subscribe(),
                 vault_recovery: {
                     let account = Arc::clone(&account);
@@ -128,12 +134,18 @@ fn start(app: &AppHandle<Wry>) -> Result<(), CommandError> {
     let service = AgentService::new(Arc::new(build));
     service.attach(&session);
     // Each agent serves its vault on a loopback MCP server, which the CLI backends reach the
-    // vault through; Antigravity and the local engine join in the next stages of 28e.
+    // vault through; the local engine joins in a later stage of 28e.
     service.serve_mcp(mcp_runtime);
+    let agy = AgyPaths::from_process()
+        .inspect_err(|error| {
+            tracing::warn!(scope = "Agent", %error, "Antigravity config paths unavailable");
+        })
+        .ok();
     let config = CliConfig {
         workdirs: app.state::<AppPaths>().data_dir.join("agent-workdirs"),
         path: None,
         claude_config: claude_config_dir(),
+        agy,
     };
     let backends = Arc::new(CliBackends::new(config, service.clone()));
     app.manage(service);

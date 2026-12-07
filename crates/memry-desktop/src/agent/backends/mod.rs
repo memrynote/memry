@@ -4,6 +4,9 @@
 //! streams its parsed output to the turn. A turn's prompt, arguments and tool data are never
 //! logged, and the bearer token never reaches a command line.
 
+mod agy;
+mod agy_bridge;
+mod agy_config;
 mod claude;
 mod codex;
 mod detect;
@@ -17,6 +20,8 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+pub use agy_bridge::run_mcp_bridge;
+pub use agy_config::{AGY_COMPUTER_PROJECT_ID, AGY_VAULT_PROJECT_ID, AgyPaths, MCP_BRIDGE_ARG};
 pub use detect::{AGY, BinaryStatus, CLAUDE, CODEX, Cli, probe};
 pub use memory::{CLAUDE_PROJECT_KEY_MAX_LENGTH, claude_config_dir, claude_project_key};
 pub use models::{
@@ -25,6 +30,7 @@ pub use models::{
 pub use process::KILL_ESCALATION;
 pub use status::{AgentBackendStatus, BackendStatuses};
 
+use self::agy::AgyBackend;
 use self::claude::{
     ClaudeParser, DEFAULT_CLAUDE_EFFORT, TurnMcp, allowed_agent_tools, claude_args, mcp_config,
 };
@@ -50,6 +56,9 @@ pub struct CliConfig {
     pub path: Option<OsString>,
     /// Claude Code's config folder, which holds its project memory ([`claude_config_dir`]).
     pub claude_config: Option<PathBuf>,
+    /// Antigravity's config folder and the bridge it runs ([`AgyPaths::from_process`]); `None`
+    /// fails an Antigravity turn.
+    pub agy: Option<AgyPaths>,
 }
 
 /// What every CLI backend shares: its config and the vault MCP server its turns reach.
@@ -115,14 +124,13 @@ pub fn agent_workdir(workdirs: &Path, vault_id: &str) -> PathBuf {
     workdirs.join(vault_dir_name(vault_id))
 }
 
-/// `createAgentBackendRegistry`: Claude Code and Codex; Antigravity and the local engine join
-/// in the next stages, and are unknown until then. Antigravity's detection already answers
-/// for its status.
+/// `createAgentBackendRegistry`: Claude Code, Codex and Antigravity; the local engine joins in
+/// a later stage, and is unknown until then.
 pub struct CliBackends {
     env: Arc<CliEnv>,
     claude: Arc<ClaudeBackend>,
     codex: Arc<CodexBackend>,
-    agy: Detector,
+    agy: Arc<AgyBackend>,
 }
 
 impl CliBackends {
@@ -137,7 +145,10 @@ impl CliBackends {
                 env: Arc::clone(&env),
                 detector: Detector::new(CODEX),
             }),
-            agy: Detector::new(AGY),
+            agy: Arc::new(AgyBackend {
+                env: Arc::clone(&env),
+                detector: Detector::new(AGY),
+            }),
             env,
         }
     }
@@ -148,7 +159,8 @@ impl ChatBackends for CliBackends {
         match backend {
             AgentBackendId::ClaudeCli => Some(Arc::clone(&self.claude) as Arc<dyn ChatBackend>),
             AgentBackendId::CodexCli => Some(Arc::clone(&self.codex) as Arc<dyn ChatBackend>),
-            AgentBackendId::AntigravityCli | AgentBackendId::LocalOpenaiCompatible => None,
+            AgentBackendId::AntigravityCli => Some(Arc::clone(&self.agy) as Arc<dyn ChatBackend>),
+            AgentBackendId::LocalOpenaiCompatible => None,
         }
     }
 }

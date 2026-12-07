@@ -37,7 +37,7 @@ import { Toaster } from '@/components/ui/sonner'
 import { DragProvider, type DragState } from '@/contexts/drag-context'
 import { DroppedPriorityProvider } from '@/contexts/dropped-priority-context'
 import { AIInlineProvider } from '@/contexts/ai-inline-context'
-import { AISettingsProvider } from '@/contexts/ai-settings-context'
+import { AISettingsProvider, useAISettingsContext } from '@/contexts/ai-settings-context'
 import { DayPanelProvider } from '@/contexts/day-panel-context'
 import { CalendarViewProvider } from '@/contexts/calendar-view-context'
 import { SidebarDrillDownProvider } from '@/contexts/sidebar-drill-down'
@@ -124,6 +124,8 @@ import { useTaskUiStore } from '@/features/tasks/use-task-ui-store'
 import { getTaskWorkspaceCounts } from '@/lib/task-utils'
 import { AgentFeatureProvider } from '@/agent-chat/agent-feature-provider'
 import { AgentTabTitleSync } from '@/agent-chat/agent-tab-title-sync'
+import { useAgentMcpCurrentNoteResponder } from '@/agent-mcp/current-note-handler'
+import { useAgentMcpInsertAtCursorResponder } from '@/agent-mcp/insert-at-cursor-handler'
 import { CanvasTabTitleSync } from '@/components/tabs/canvas-tab-title-sync'
 import { HomeTabTitleSync } from '@/components/tabs/home-tab-title-sync'
 
@@ -251,6 +253,9 @@ const AppContent = (): React.JSX.Element => {
   // Fire `page_viewed` whenever the active tab type changes. Only ever surface enums,
   // never tab titles, file paths, or note IDs.
   const activeTab = useActiveTab()
+  const { enabled: aiEnabled } = useAISettingsContext()
+  useAgentMcpCurrentNoteResponder({ enabled: aiEnabled })
+  useAgentMcpInsertAtCursorResponder({ enabled: aiEnabled })
   useRecordRecentlyOpened()
   const lastTrackedTabTypeRef = useRef<TabType | null>(null)
   useEffect(() => {

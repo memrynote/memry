@@ -37,6 +37,7 @@ fn codex(version: &str, script: &str) -> Codex {
         workdirs: dir.path().join("agent-workdirs"),
         path: Some(bin.into_os_string()),
         claude_config: None,
+        agy: None,
     };
     let chat = chat_with(move |service, _| {
         service.serve_mcp(tauri::async_runtime::handle().inner().clone());
