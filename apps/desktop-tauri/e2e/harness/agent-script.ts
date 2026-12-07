@@ -7,12 +7,17 @@ import { delimiter, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { ensureDayPanelOpen } from './app-helpers'
+import { HarnessError } from './errors'
 import { expect } from './pw-compat/expect'
 import type { Locator } from './pw-compat/locator'
 import type { Page } from './pw-compat/page'
 import { invoke } from './vault-commands'
 
 const SCRIPT_CLI_DIR = join(dirname(fileURLToPath(import.meta.url)), '../fixtures/agent-script')
+/** Uploaded by CI with the junit files (`e2e-results-*`), as `page-diagnostics.ts` does. */
+const DIAGNOSTICS_DIR = fileURLToPath(
+  new URL('../../test-results/e2e/diagnostics', import.meta.url)
+)
 const AGENT_CHAT_OPEN_TIMEOUT_MS = process.env.CI ? 60_000 : 30_000
 /** A turn spawns the CLI, which waits out the MCP server's start on a cold app. */
 export const AGENT_TURN_TIMEOUT_MS = process.env.CI ? 90_000 : 30_000
@@ -64,10 +69,13 @@ export async function openAgentChat(page: Page): Promise<void> {
   const agentTab = page.getByRole('tab', { name: 'Agent', exact: true })
   const enable = page.getByRole('button', { name: 'Enable Agent chat' })
   const composer = page.getByTestId('agent-composer-input')
+  let clickError = ''
   await expect
     .poll(
       async () => {
-        await agentTab.click().catch(() => {})
+        await agentTab.click().catch((error: unknown) => {
+          clickError = String(error)
+        })
         return (
           (await enable.isVisible().catch(() => false)) ||
           (await composer.isVisible().catch(() => false))
@@ -76,8 +84,36 @@ export async function openAgentChat(page: Page): Promise<void> {
       { timeout: AGENT_CHAT_OPEN_TIMEOUT_MS }
     )
     .toBe(true)
+    .catch(async (error: unknown) => {
+      throw new HarnessError(
+        `the agent chat did not open: ${String(error)}; last tab click: ${clickError}; ` +
+          (await chatDiagnostics(page)),
+        { cause: error }
+      )
+    })
   if (await enable.isVisible().catch(() => false)) await enable.click()
   await expect(composer).toBeVisible({ timeout: AGENT_CHAT_OPEN_TIMEOUT_MS })
+}
+
+/** The tabs and the right sidebar's text and a screenshot, for a chat that never opened. */
+async function chatDiagnostics(page: Page): Promise<string> {
+  const shot = join(DIAGNOSTICS_DIR, `agent-chat-${Date.now()}.png`)
+  const screenshot = await page.screenshot({ path: shot }).then(
+    () => shot,
+    (error: unknown) => `screenshot failed: ${String(error)}`
+  )
+  const state = await page
+    .evaluate(() => ({
+      tabs: [...document.querySelectorAll('[role="tab"]')].map(
+        (tab) =>
+          `${tab.getAttribute('aria-label') ?? tab.textContent}:${tab.getAttribute('aria-selected')}`
+      ),
+      sidebar: (
+        document.querySelector('[data-slot="day-panel-inner"]')?.textContent ?? '<no day panel>'
+      ).slice(0, 400)
+    }))
+    .catch((error: unknown) => `state failed: ${String(error)}`)
+  return `${JSON.stringify(state)}; screenshot ${screenshot}`
 }
 
 /** Starts a turn that runs `calls`; the CLI reports their outcomes under `label`. */
