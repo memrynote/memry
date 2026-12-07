@@ -3,7 +3,7 @@
 
 use serde_json::{Value, json};
 
-use super::format::display_value;
+use super::format::{count_words, display_value, field, optional_field};
 use super::*;
 
 fn plan() -> StoredNote {
@@ -145,6 +145,60 @@ fn display_values_print_as_javascripts_string_does() {
     assert_eq!(display_value(&json!(["  "])), None);
     assert_eq!(display_value(&json!({ "a": 1 })), None);
     assert_eq!(display_value(&json!(false)), Some("false".into()));
+    // `format.test.ts:19-45`.
+    assert_eq!(display_value(&Value::Null), None);
+    assert_eq!(display_value(&json!("   ")), None);
+    assert_eq!(display_value(&json!([])), None);
+    assert_eq!(display_value(&json!(true)), Some("true".into()));
+    assert_eq!(
+        display_value(&json!("2026-10-15")),
+        Some("2026-10-15".into())
+    );
+    assert_eq!(
+        display_value(&json!(["work", "", "planning"])),
+        Some("work, planning".into())
+    );
+    assert_eq!(display_value(&json!({ "nested": true })), None);
+}
+
+/// `format.test.ts:53-88`: a row only for a value that moves, a clear included; an absent key
+/// in a patch means leave alone.
+#[test]
+fn a_field_row_shows_only_a_value_the_write_moves() {
+    let row = |key: &str, before: Option<&str>, after: Option<&str>| ChangePreviewField {
+        key: key.into(),
+        before: before.map(Into::into),
+        after: after.map(Into::into),
+    };
+    let (same, old, new) = (json!("Same"), json!("2026-10-12"), json!("2026-10-15"));
+    assert_eq!(field("title", Some(&same), Some(&same)), None);
+    assert_eq!(field("due", Some(&Value::Null), None), None);
+    assert_eq!(
+        field("due", Some(&old), Some(&new)),
+        Some(row("due", Some("2026-10-12"), Some("2026-10-15")))
+    );
+    assert_eq!(
+        field("due", Some(&old), Some(&Value::Null)),
+        Some(row("due", Some("2026-10-12"), None))
+    );
+    assert_eq!(optional_field("due", Some(&old), None), None);
+    assert_eq!(
+        optional_field("due", Some(&old), Some(&Value::Null)),
+        Some(row("due", Some("2026-10-12"), None))
+    );
+}
+
+/// `format.test.ts:100-120`: `mergeContent` and `countWords`.
+#[test]
+fn a_merge_adds_no_separator_next_to_an_empty_side_and_words_split_on_any_whitespace() {
+    use crate::notes::agent_update::BodyMerge;
+    assert_eq!(BodyMerge::Append.merged("kept", "new"), "kept\n\nnew");
+    assert_eq!(BodyMerge::Prepend.merged("kept", "new"), "new\n\nkept");
+    assert_eq!(BodyMerge::Replace.merged("kept", "new"), "new");
+    assert_eq!(BodyMerge::Append.merged("", "new"), "new");
+    assert_eq!(BodyMerge::Append.merged("kept", ""), "kept");
+    assert_eq!(count_words("  one   two\nthree\t four "), 4);
+    assert_eq!(count_words("   "), 0);
 }
 
 #[test]
