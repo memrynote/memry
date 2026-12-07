@@ -6,7 +6,9 @@ use std::sync::Arc;
 
 use memry_desktop::agent::mcp::ToolErrorCode;
 use memry_desktop::agent::runtime::AgentService;
-use memry_desktop::agent::tools::preview::{PreviewDiffResponse, PreviewError, preview_diff};
+use memry_desktop::agent::tools::preview::{
+    PreviewDiffResponse, PreviewError, is_task_write, preview_diff, preview_task_diff,
+};
 use tauri::{AppHandle, Manager, Runtime};
 
 use super::error::{CommandError, ErrorKind};
@@ -44,9 +46,15 @@ pub async fn agent_preview_diff<R: Runtime>(
                 format!("No preview is available for {} approvals", pending.name),
             ));
         }
-        let open = notes::open_vault(&app)?;
-        let service = notes::service(&app)?;
-        preview_diff(&open, &service, &pending.name, &pending.args).map_err(|error| match error {
+        let previewed = if is_task_write(&pending.name) {
+            let tasks = super::tasks::tasks_service(&app)?;
+            preview_task_diff(&tasks, &pending.name, &pending.args)
+        } else {
+            let open = notes::open_vault(&app)?;
+            let service = notes::service(&app)?;
+            preview_diff(&open, &service, &pending.name, &pending.args)
+        };
+        previewed.map_err(|error| match error {
             PreviewError::Read(error) => notes::failed(&error),
             PreviewError::NoteNotFound(_) => CommandError::new(
                 ErrorKind::NotFound,
@@ -61,6 +69,7 @@ pub async fn agent_preview_diff<R: Runtime>(
                 "agent_preview_folder_unlisted",
                 refused.message,
             ),
+            PreviewError::TaskRead(error) => CommandError::from_core(&error),
             PreviewError::NotPorted(_) => CommandError::new(
                 ErrorKind::Invalid,
                 "agent_preview_not_ported",
