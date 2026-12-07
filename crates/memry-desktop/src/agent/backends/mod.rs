@@ -8,14 +8,22 @@ mod claude;
 mod codex;
 mod detect;
 pub mod login_shell;
+mod memory;
+mod models;
 mod process;
+mod status;
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 pub use detect::{AGY, BinaryStatus, CLAUDE, CODEX, Cli, probe};
+pub use memory::{CLAUDE_PROJECT_KEY_MAX_LENGTH, claude_config_dir, claude_project_key};
+pub use models::{
+    AgentBackendModelList, AgentBackendModelOption, AgentCliBackendId, cli_model_options,
+};
 pub use process::KILL_ESCALATION;
+pub use status::{AgentBackendStatus, BackendStatuses};
 
 use self::claude::{
     ClaudeParser, DEFAULT_CLAUDE_EFFORT, TurnMcp, allowed_agent_tools, claude_args, mcp_config,
@@ -37,6 +45,8 @@ pub struct CliConfig {
     /// The PATH the CLIs are found on and run with; `None` takes the app's with the login
     /// shell's merged in ([`login_shell::cli_path`]).
     pub path: Option<OsString>,
+    /// Claude Code's config folder, which holds its project memory ([`claude_config_dir`]).
+    pub claude_config: Option<PathBuf>,
 }
 
 /// What every CLI backend shares: its config and the vault MCP server its turns reach.
@@ -54,6 +64,14 @@ struct Prepared {
 }
 
 impl CliEnv {
+    /// The PATH the CLIs are found on and spawned with.
+    async fn path_var(&self) -> OsString {
+        match &self.config.path {
+            Some(path) => path.clone(),
+            None => login_shell::cli_path().await,
+        }
+    }
+
     /// The checks every spawn adapter of `bootstrap.ts` makes before it spawns: the CLI found
     /// and new enough (else its install hint), the MCP server running, and the vault's agent
     /// folder in place.
@@ -63,10 +81,7 @@ impl CliEnv {
         cli: Cli,
         vault_id: &str,
     ) -> Result<Prepared, String> {
-        let path_var = match &self.config.path {
-            Some(path) => path.clone(),
-            None => login_shell::cli_path().await,
-        };
+        let path_var = self.path_var().await;
         let status = detector.detect(path_var.clone()).await;
         let Some(program) = status.usable().map(Path::to_path_buf) else {
             return Err(cli.install_hint.to_owned());
@@ -95,10 +110,13 @@ pub fn agent_workdir(workdirs: &Path, vault_id: &str) -> PathBuf {
 }
 
 /// `createAgentBackendRegistry`: Claude Code and Codex; Antigravity and the local engine join
-/// in the next stages, and are unknown until then.
+/// in the next stages, and are unknown until then. Antigravity's detection already answers
+/// for its status.
 pub struct CliBackends {
+    env: Arc<CliEnv>,
     claude: Arc<ClaudeBackend>,
     codex: Arc<CodexBackend>,
+    agy: Detector,
 }
 
 impl CliBackends {
@@ -110,9 +128,11 @@ impl CliBackends {
                 detector: Detector::new(CLAUDE),
             }),
             codex: Arc::new(CodexBackend {
-                env,
+                env: Arc::clone(&env),
                 detector: Detector::new(CODEX),
             }),
+            agy: Detector::new(AGY),
+            env,
         }
     }
 }

@@ -5,6 +5,7 @@ import type { AgentEvent } from '@memry/contracts/ipc-agent'
 const mocks = vi.hoisted(() => ({
   commands: {
     agentListConversations: vi.fn(),
+    agentGetBackendStatuses: vi.fn(),
     agentLoadConversation: vi.fn(),
     agentSendTurn: vi.fn(),
     agentApproveTool: vi.fn(),
@@ -138,9 +139,30 @@ describe('agentService', () => {
     expect(mocks.commands.agentSendTurn).toHaveBeenCalledWith(request)
   })
 
+  it('reads the backend statuses from Rust', async () => {
+    const unavailable = (backend: string) => ({
+      backend,
+      available: false,
+      reason: 'missing_binary',
+      detail: null,
+      version: null,
+      minimumRequired: null
+    })
+    const statuses = {
+      claude_cli: unavailable('claude_cli'),
+      codex_cli: unavailable('codex_cli'),
+      antigravity_cli: unavailable('antigravity_cli'),
+      local_openai_compatible: unavailable('local_openai_compatible'),
+      historyPersisted: true
+    }
+    mocks.commands.agentGetBackendStatuses.mockResolvedValue(statuses)
+
+    await expect(agentService.getBackendStatuses()).resolves.toEqual(statuses)
+    expect(mocks.commands.agentGetBackendStatuses).toHaveBeenCalledTimes(1)
+  })
+
   it('rejects the calls that have no command yet with a named error', async () => {
     for (const call of [
-      () => agentService.getBackendStatuses(),
       () => agentService.getDisclosureState(),
       () => agentService.acceptDisclosure(),
       () => agentService.editTrustList({ conversationId: 'conversation-1', add: ['tool'] })
