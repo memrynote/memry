@@ -3,8 +3,11 @@
 //! (Step 28, #3545). The registry has already validated the arguments and, for a write tool,
 //! passed the write gate. The note write tools run only on a host given the app's notes owner
 //! ([`DesktopToolHost::with_note_writes`]), the task write tools only on one given the app's
-//! task events ([`DesktopToolHost::with_task_writes`]), and the project and status writes only on
-//! one given both; without them they answer "not available".
+//! task events ([`DesktopToolHost::with_task_writes`]), the project and status writes only on
+//! one given both, the inbox write tools only on one given the app's inbox events
+//! ([`DesktopToolHost::with_inbox_writes`]), and the canvas writes only on one given the app's
+//! canvas routes ([`DesktopToolHost::with_canvas_writes`]); without them they answer "not
+//! available".
 //!
 //! The host belongs to one vault: every call reads the session's open vault and refuses when it
 //! is not the vault the agent was built for, so a tool never reads another vault's data after a
@@ -25,6 +28,7 @@ mod read_notes;
 mod read_tasks;
 mod view_file;
 mod write_canvas;
+mod write_inbox;
 mod write_journal;
 mod write_notes;
 mod write_projects;
@@ -47,6 +51,7 @@ use crate::sync::ops::sync_eligible;
 pub use read_canvas::CANVAS_DISABLED;
 pub use view_file::FileViewer;
 pub use write_canvas::CanvasWriteApp;
+pub use write_inbox::InboxWriteEvents;
 pub use write_notes::{NoteWriteEvents, NoteWrites};
 pub use write_tasks::TaskWriteEvents;
 
@@ -61,6 +66,7 @@ pub struct DesktopToolHost {
     note_writes: Option<NoteWrites>,
     renderer: Option<Arc<dyn RendererRpc>>,
     task_events: Option<Arc<dyn TaskWriteEvents>>,
+    inbox_events: Option<Arc<dyn InboxWriteEvents>>,
     canvas_app: Option<Arc<dyn CanvasWriteApp>>,
 }
 
@@ -75,6 +81,7 @@ impl DesktopToolHost {
             note_writes: None,
             renderer: None,
             task_events: None,
+            inbox_events: None,
             canvas_app: None,
         }
     }
@@ -95,6 +102,13 @@ impl DesktopToolHost {
     /// `events` hears what each landed write changed.
     pub fn with_task_writes(mut self, events: Arc<dyn TaskWriteEvents>) -> Self {
         self.task_events = Some(events);
+        self
+    }
+
+    /// The inbox write tools, over the vault's
+    /// [`crate::services::inbox_items::InboxItems`]; `events` hears what each landed write did.
+    pub fn with_inbox_writes(mut self, events: Arc<dyn InboxWriteEvents>) -> Self {
+        self.inbox_events = Some(events);
         self
     }
 
@@ -250,6 +264,21 @@ impl VaultToolHost for DesktopToolHost {
                         events: &*events,
                     };
                     write_projects::call(&tool, &args, identity, &writes)
+                })
+                .await
+                .map_err(internal)?
+                .map(ToolReply::new)
+            }
+            _ if write_inbox::TOOLS.contains(&tool) => {
+                let Some(events) = self.inbox_events.clone() else {
+                    return Err(not_available(tool));
+                };
+                let open = self.open_vault()?;
+                let identity = Arc::clone(&self.identity);
+                let tool = tool.to_owned();
+                let now = now_ms();
+                tokio::task::spawn_blocking(move || {
+                    write_inbox::call(&tool, &args, &open, identity, &*events, now)
                 })
                 .await
                 .map_err(internal)?
