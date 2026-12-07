@@ -64,8 +64,8 @@ impl VaultToolHost for VaultCalls {
     }
 }
 
-/// Every conversation is known and trusts nothing, so a write raises a card.
-struct Cards(mpsc::UnboundedSender<PendingApproval>);
+/// Every conversation is known and trusts nothing, so a write raises a card in `Ask` mode.
+struct Cards(mpsc::UnboundedSender<PendingApproval>, ToolApprovalMode);
 
 impl GateHost for Cards {
     fn conversation_trust_list(&self, _: &str) -> Option<Vec<String>> {
@@ -81,7 +81,7 @@ impl GateHost for Cards {
         Ok(())
     }
     fn approval_mode(&self) -> ToolApprovalMode {
-        ToolApprovalMode::Ask
+        self.1
     }
     fn approval_requested(&self, approval: &PendingApproval) {
         let _ = self.0.send(approval.clone());
@@ -130,6 +130,15 @@ struct Chat {
 /// A vault agent whose registry serves [`VaultCalls`], and the app's backends with the local engine
 /// on `base_url`. A conversation titled `title` (the default one asks for a title run).
 fn chat(preset: AgentLocalProviderPreset, base_url: &str, title: &str) -> Chat {
+    chat_in(ToolApprovalMode::Ask, preset, base_url, title)
+}
+
+fn chat_in(
+    mode: ToolApprovalMode,
+    preset: AgentLocalProviderPreset,
+    base_url: &str,
+    title: &str,
+) -> Chat {
     let dir = tempfile::tempdir().unwrap();
     let core = dir.path().join("vault/.memry/core");
     std::fs::create_dir_all(&core).unwrap();
@@ -161,7 +170,7 @@ fn chat(preset: AgentLocalProviderPreset, base_url: &str, title: &str) -> Chat {
     let agent = Arc::new(VaultAgent::new(
         VAULT.to_owned(),
         registry,
-        Arc::new(Cards(sender)),
+        Arc::new(Cards(sender, mode)),
     ));
     let engine = LocalAgent::new(Arc::new(Fixed(provider(preset, base_url, MODEL))), client());
     let config = CliConfig {
@@ -449,4 +458,97 @@ async fn stop_ends_a_local_turn_and_closes_the_request() {
     assert_eq!(chat.ended(), (TurnOutcome::Cancelled, None));
     assert_eq!(chat.reply().status, "cancelled");
     held.closed.await.unwrap();
+}
+
+/// A provider whose model calls `tool` with `args` once, then answers.
+async fn calls_once(tool: &'static str, args: Value) -> Fake {
+    provider_with(move |request| {
+        if request.has_tool_message() {
+            answer(ANSWER, false)
+        } else {
+            call_chunks(tool, &args)
+        }
+    })
+    .await
+}
+
+/// The tool result the model got on the step after its call.
+fn tool_result(fake: &Fake) -> Value {
+    let tool = turn_steps(fake)[1]
+        .messages()
+        .into_iter()
+        .find(|message| message["role"] == "tool")
+        .unwrap();
+    serde_json::from_str(tool["content"].as_str().unwrap()).unwrap()
+}
+
+#[tokio::test]
+async fn under_always_accept_a_local_delete_still_asks_and_a_denial_writes_nothing() {
+    // The control: auto-accept runs a create with no card.
+    let fake = calls_once("vault_create_task", json!({ "title": "Buy milk" })).await;
+    let mut chat = chat_in(
+        ToolApprovalMode::AlwaysAccept,
+        AgentLocalProviderPreset::Custom,
+        &fake.base_url,
+        "Chat",
+    );
+    let (_, run) = chat.send(None);
+    run.await.unwrap();
+    assert!(chat.cards.try_recv().is_err());
+    assert_eq!(chat.vault.calls.lock().unwrap().len(), 1);
+
+    let fake = calls_once("vault_delete_note", json!({ "id": "note-1" })).await;
+    let mut chat = chat_in(
+        ToolApprovalMode::AlwaysAccept,
+        AgentLocalProviderPreset::Custom,
+        &fake.base_url,
+        "Chat",
+    );
+    let (_, mut run) = chat.send(None);
+    let card = tokio::select! {
+        card = chat.cards.recv() => card.expect("an approval card"),
+        _ = &mut run => panic!("the delete ran without a card: {:?}", chat.vault.calls.lock().unwrap()),
+    };
+    assert_eq!(card.name, "vault_delete_note");
+    assert!(chat.vault.calls.lock().unwrap().is_empty());
+    assert!(
+        chat.agent
+            .gate()
+            .resolve_approval(&card.tool_call_id, ApproveToolDecision::Deny)
+    );
+    run.await.unwrap();
+
+    assert_eq!(chat.ended(), (TurnOutcome::Completed, None));
+    assert!(chat.vault.calls.lock().unwrap().is_empty());
+    let error = json!({ "code": "PERMISSION_DENIED", "message": "User denied request." });
+    assert_eq!(tool_result(&fake), json!({ "ok": false, "error": error }));
+}
+
+#[tokio::test]
+async fn stop_with_a_local_delete_card_open_denies_it_and_writes_nothing() {
+    let fake = calls_once("vault_delete_note", json!({ "id": "note-1" })).await;
+    let mut chat = chat_in(
+        ToolApprovalMode::AlwaysAccept,
+        AgentLocalProviderPreset::Custom,
+        &fake.base_url,
+        "Chat",
+    );
+    let (_, mut run) = chat.send(None);
+    let card = tokio::select! {
+        card = chat.cards.recv() => card.expect("an approval card"),
+        _ = &mut run => panic!("the delete ran without a card: {:?}", chat.vault.calls.lock().unwrap()),
+    };
+    chat.agent.cancel_turn(&chat.conversation);
+    run.await.unwrap();
+
+    assert_eq!(chat.ended(), (TurnOutcome::Cancelled, None));
+    // The card settled with the stop: a late Allow finds nothing to approve.
+    assert!(
+        !chat
+            .agent
+            .gate()
+            .resolve_approval(&card.tool_call_id, ApproveToolDecision::Allow)
+    );
+    assert!(chat.vault.calls.lock().unwrap().is_empty());
+    assert_eq!(turn_steps(&fake).len(), 1);
 }
