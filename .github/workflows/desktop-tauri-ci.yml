@@ -1053,7 +1053,7 @@ jobs:
         working-directory: crates
         timeout-minutes: 30
         env:
-          MEMRY_WHISPER_MODEL: ${{ runner.temp }}/e2e-models/ggerganov/whisper.cpp/ggml-small.bin
+          MEMRY_WHISPER_MODEL: ${{ runner.temp }}/e2e-models/onnx-community/embeddinggemma-2-ONNX/tokenizer.json
         run: |
           test=the_pinned_model_hears_the_fixture_and_again_after_a_kill
           cargo test -p memry-ml-worker --test transcribe -- --ignored --exact "$test" 2>&1 | tee "$RUNNER_TEMP/transcribe.log"
