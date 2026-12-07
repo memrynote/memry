@@ -30,7 +30,7 @@ const noop = workflow.match(/^ {2}group: rust-ci-.*?\$\{\{ (\(\(.*?\)\)\)) && fo
 // Not gate dependencies, each for the reason rust-ci.yml gives: the iOS unit plan (intermittent tests
 // on the shared macOS pool), the flaky-test report (logging a flake never ejects a PR) and the
 // scheduled-failure report (it needs the gate).
-const notGated = ['ios-unit-build', 'ios-unit-tests', 'flaky-report', 'report']
+const notGated = ['ios-unit-tests', 'flaky-report', 'report']
 
 // `files` are paths, or `{ filename, previous_filename }` for a rename. They go through the files
 // API's entry shape and the action's own jq filter, as the action lists them.

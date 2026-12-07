@@ -22,7 +22,8 @@
 //       parallel test's duration includes the time it waited for a slot. Each kind is spread
 //       heaviest first onto the lightest shard, the heaviest serialized share pairs with the
 //       lightest parallel one, and the shard with the fewest parallel tests becomes the last,
-//       since new suites land there.
+//       since new suites land there. The `heavy` suites (Vision OCR, which takes every core) are
+//       spread first, so no two share a shard while there are shards without one.
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -111,8 +112,7 @@ function unitWeights(files, split) {
 }
 
 // Longest-processing-time first: each unit goes to the lightest bin.
-function spread(count, weighted) {
-  const bins = Array.from({ length: count }, () => ({ weight: 0, units: [] }))
+function spread(weighted, bins) {
   weighted.sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
   for (const [unit, weight] of weighted) {
     const bin = bins.reduce((min, b) => (b.weight < min.weight ? b : min))
@@ -123,19 +123,23 @@ function spread(count, weighted) {
 }
 
 function plan(count, files) {
-  const { split } = readShards()
+  const { split, heavy } = readShards()
   const declared = declaredTypes()
   const weights = [...unitWeights(files, split)].filter(([unit]) =>
     declared.has(unit.split('/').at(-1))
   )
-  const isSerial = (unit) => unit.includes('/')
+  const bins = () => Array.from({ length: count }, () => ({ weight: 0, units: [] }))
   const serial = spread(
-    count,
-    weights.filter(([unit]) => isSerial(unit)).map(([unit, w]) => [unit, w.seconds])
+    weights.filter(([unit]) => unit.includes('/')).map(([unit, w]) => [unit, w.seconds]),
+    bins()
   ).toSorted((a, b) => b.weight - a.weight)
+  const others = weights.filter(([unit]) => !unit.includes('/'))
   const parallel = spread(
-    count,
-    weights.filter(([unit]) => !isSerial(unit)).map(([unit, w]) => [unit, w.count])
+    others.filter(([unit]) => !heavy.includes(unit)).map(([unit, w]) => [unit, w.count]),
+    spread(
+      others.filter(([unit]) => heavy.includes(unit)).map(([unit, w]) => [unit, w.count]),
+      bins()
+    )
   ).toSorted((a, b) => a.weight - b.weight)
   const shards = serial.map((s, i) => ({ serial: s, parallel: parallel[i] }))
   shards.sort((a, b) => b.parallel.weight - a.parallel.weight)
