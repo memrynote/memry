@@ -1,8 +1,16 @@
 //! Query latency over a large vault, replacing `apps/desktop/scripts/sqlite-memory-benchmark.ts`
-//! (Step 40, #3557): 15,000 notes, 5,000 tasks and 2,000 inbox items written through a session
-//! wired as the app wires it (vault tier, notes identity, note index), then the grouped
-//! full-text search, the Tasks page's `all` view, the inbox list and Electron's two 100-row
-//! queries, each with its p50 and p95.
+//! (Step 40, #3557): 15,000 notes (1,500 of them journal days), 5,000 tasks and 2,000 inbox items
+//! written through a session wired as the app wires it (vault tier, notes identity, note index),
+//! then the grouped full-text search, the Tasks page's `all` view, the inbox list and Electron's
+//! two 100-row queries, each with its p50 and p95.
+//!
+//! The two search rows run Electron's `searchAll` workload
+//! (`apps/desktop/scripts/sqlite-memory-benchmark.ts:206-276,412-443`), which `perf/budgets.json`
+//! compares them with: limit 20, no filter, no semantic leg, and a query whose words sit side by
+//! side in one row in five of each type and in no other row. That is 3,000 `fts_notes` matches
+//! (1,500 notes and every journal day, which are every tenth row there), 1,000 tasks and 400
+//! inbox items. The notes here are about 1 KB of markdown each, against Electron's 120-character
+//! rows.
 //!
 //! `tasks: list 100` and `inbox: list 100` are the queries Electron's benchmark times
 //! (`apps/desktop/scripts/sqlite-memory-benchmark.ts:445-453`) over the same corpus
@@ -33,9 +41,9 @@ use memry_core::api::projects::ProjectDraft;
 use memry_core::api::task_store::TaskStore;
 use memry_core::api::tasks::TaskViewQuery;
 use memry_core::api::tasks_write::NewTaskInput;
-use memry_core::domain::search::SearchFilter;
 use memry_core::domain::search::grouped::GroupedQuery;
 use memry_core::domain::search::semantic::NEIGHBOURS;
+use memry_core::domain::search::{SearchFilter, SearchType};
 use memry_core::domain::tasks::list::ListQuery;
 use memry_core::storage::vec::{self, EMBEDDING_DIMENSION, VecTable};
 use memry_desktop::notes::identity::NotesIdentity;
@@ -48,6 +56,8 @@ use tokio::sync::broadcast::error::TryRecvError;
 type Query<'a> = Box<dyn Fn() + 'a>;
 
 const NOTES: usize = 15_000;
+/// Every tenth note is a journal day, as Electron's benchmark dates every tenth row.
+const JOURNAL_EVERY: usize = 10;
 const TASKS: usize = 5_000;
 const INBOX: usize = 2_000;
 const VECTORS: usize = 10_000;
@@ -55,7 +65,15 @@ const VECTORS: usize = 10_000;
 const _: () = assert!(NEIGHBOURS == 30);
 const BUILD_DEADLINE: Duration = Duration::from_secs(30 * 60);
 
-const TOPICS: [&str; 5] = ["design", "engineering", "research", "ops", "writing"];
+/// Each row's topic, and the word that follows it, which no other text holds. The first topic
+/// holds the journal days.
+const TOPICS: [(&str, &str); 5] = [
+    ("engineering", "platform"),
+    ("design", "system"),
+    ("research", "synthesis"),
+    ("ops", "runbook"),
+    ("writing", "workshop"),
+];
 
 /// Electron's `listInbox` select (`apps/desktop/scripts/sqlite-memory-benchmark.ts:446-453`),
 /// plus `deleted_at IS NULL`: this schema keeps a deleted capture's row as a tombstone, Electron
@@ -67,9 +85,9 @@ const INBOX_PAGE: &str = "SELECT id, title FROM inbox_items
 
 /// About 1 KB of markdown with tags, properties, headings, a list and a wiki link.
 fn note_text(i: usize) -> String {
-    let topic = TOPICS[i % TOPICS.len()];
+    let (topic, follows) = TOPICS[i % TOPICS.len()];
     let mut text = format!(
-        "---\ntags:\n  - {topic}\n  - area{}\nstatus: active\npriority: low\n---\n# {topic} note {i}\n\n",
+        "---\ntags:\n  - {topic}\n  - area{}\nstatus: active\npriority: low\n---\n# {topic} {follows} note {i}\n\n",
         i % 12
     );
     for paragraph in 0..4 {
@@ -80,12 +98,26 @@ fn note_text(i: usize) -> String {
         ));
     }
     text.push_str(&format!(
-        "## Actions\n\n- follow up with team {}\n- see [[{} note {}]]\n",
+        "## Actions\n\n- follow up with team {}\n- see [[Note {}]]\n",
         i % 9,
-        TOPICS[(i + 1) % TOPICS.len()],
         (i + 1) % NOTES
     ));
     text
+}
+
+/// Note `i`'s vault path: a journal day in the default `journal` folder and date format for
+/// every tenth, distinct days from 2020 on, else a note in one of nine folders.
+fn note_path(i: usize) -> String {
+    if !i.is_multiple_of(JOURNAL_EVERY) {
+        return format!("f{}/Note {i}.md", i % 9);
+    }
+    let day = i / JOURNAL_EVERY;
+    format!(
+        "journal/{}-{:02}-{:02}.md",
+        2020 + day / 336,
+        1 + day / 28 % 12,
+        1 + day % 28
+    )
 }
 
 /// A deterministic vector, distinct per `i`; unnormalised, as the cosine metric ignores length.
@@ -126,7 +158,7 @@ fn build() -> Vault {
     let dir = tempfile::tempdir().expect("temp dir");
     let root = dir.path().join("vault");
     for i in 0..NOTES {
-        let path = root.join(format!("f{}/Note {i}.md", i % 10));
+        let path = root.join(note_path(i));
         std::fs::create_dir_all(path.parent().expect("folder")).expect("folder");
         std::fs::write(&path, note_text(i)).expect("note file");
     }
@@ -183,9 +215,10 @@ fn build() -> Vault {
         })
         .expect("project");
     for i in 0..TASKS {
+        let (topic, follows) = TOPICS[i % TOPICS.len()];
         tasks
             .create(NewTaskInput {
-                title: format!("Review {} item {i}", TOPICS[i % TOPICS.len()]),
+                title: format!("Review {topic} {follows} item {i}"),
                 project_id: project.clone(),
                 status_id: None,
                 parent_id: None,
@@ -196,7 +229,7 @@ fn build() -> Vault {
                 start_date: None,
                 repeat: None,
                 repeat_from: None,
-                tags: vec![TOPICS[i % TOPICS.len()].to_owned()],
+                tags: vec![topic.to_owned()],
                 linked_note_ids: Vec::new(),
                 linked_canvas_ids: Vec::new(),
                 source_note_id: None,
@@ -206,14 +239,19 @@ fn build() -> Vault {
     }
     let inbox = open.vault.inbox(store).expect("inbox");
     for i in 0..INBOX {
-        inbox
+        let (topic, follows) = TOPICS[i % TOPICS.len()];
+        let captured = inbox
             .capture_text(
-                format!("Captured thought {i} on {}", TOPICS[i % TOPICS.len()]),
+                format!("Captured thought {i} on {topic} {follows}"),
                 None,
                 None,
                 true,
             )
             .expect("capture");
+        // The desktop inbox service indexes each capture as it lands (`InboxItems::reindex`).
+        open.search
+            .refresh_inbox_item(&captured.item.id)
+            .expect("index the capture");
     }
     open.search
         .index_handle()
@@ -283,7 +321,8 @@ fn main() {
         note_file_types: Vec::new(),
         limit: 20,
     };
-    let (word, phrase) = (search("engineering"), search("release checklist"));
+    let (topic, follows) = TOPICS[0];
+    let (word, phrase) = (search(topic), search(&format!("{topic} {follows}")));
     let all_tasks = TaskViewQuery {
         tab: "all".into(),
         project_id: None,
@@ -316,6 +355,21 @@ fn main() {
             .expect("nearest vectors")
     };
     assert_eq!(nearest().len(), NEIGHBOURS, "a full neighbour list");
+    // Both search rows answer a full group of every type, from index hits alone.
+    for query in [&word, &phrase] {
+        let response = vault.open.search.grouped(query, &[]).expect("search");
+        let full: Vec<_> = response
+            .groups
+            .iter()
+            .map(|group| (group.kind, group.results.len()))
+            .collect();
+        assert_eq!(
+            full,
+            SearchType::ALL.map(|kind| (kind, 20)),
+            "{:?} answers four full groups",
+            query.text
+        );
+    }
     let queries: [(&str, Query); 7] = [
         (
             "search: one word",
@@ -386,7 +440,8 @@ fn main() {
     criterion.final_summary();
 
     println!(
-        "\nvault_queries: {NOTES} notes, {TASKS} tasks, {INBOX} inbox items, {VECTORS} vectors (p50 and p95 over every timed call, criterion's warm-up and cold-cache first calls included)"
+        "\nvault_queries: {NOTES} notes ({} journal days), {TASKS} tasks, {INBOX} inbox items, {VECTORS} vectors (p50 and p95 over every timed call, criterion's warm-up and cold-cache first calls included)",
+        NOTES / JOURNAL_EVERY
     );
     println!(
         "{:<20} {:>8} {:>10} {:>10}",
