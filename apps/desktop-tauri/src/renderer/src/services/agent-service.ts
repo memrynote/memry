@@ -180,7 +180,7 @@ export const agentService = {
     remove?: string[]
   }): Promise<Conversation | null> => notPorted('editTrustList'),
 
-  getBackendStatuses: (): Promise<BackendStatusesResponse> => notPorted('getBackendStatuses'),
+  getBackendStatuses: (): Promise<BackendStatusesResponse> => commands.agentGetBackendStatuses(),
 
   getDisclosureState: (): Promise<{ accepted: boolean }> => notPorted('getDisclosureState'),
 

@@ -25,18 +25,11 @@ const modules = import.meta.glob<Record<string, unknown>>([
  * the change that ports its read; the test fails on a row whose read is gone.
  */
 const KNOWN_UNPORTED: Record<string, Record<string, string>> = {
-  'agent-chat/composer.tsx': {
-    'window.api.agent.listBackendModels': 'no PR (#3545)'
-  },
   'components/settings/ics-calendar-subscriptions.tsx': {
     'calendarService.updateIcsCalendar': 'lane calendar forwarder leftovers'
   },
   'components/settings/macos-calendar-provider-panel.tsx': {
     'calendarService.openOsCalendarSettings': 'lane calendar forwarder leftovers'
-  },
-  'pages/settings/agent-providers-section.tsx': {
-    'window.api.agent.getBackendStatuses': 'lane AGENT-CHAT-CMDS',
-    'window.api.agent.clearMemory': 'no PR (#3545)'
   }
 }
 

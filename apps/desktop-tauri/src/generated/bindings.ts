@@ -76,6 +76,15 @@ export const commands = {
 	agentSetPreferences: (input: AgentPreferencesUpdate) => __TAURI_INVOKE<AgentPreferences>("agent_set_preferences", { input }),
 	/**  `agent:testLocalProvider`: the server answers `GET /models` and lists the model. */
 	agentTestLocalProvider: () => __TAURI_INVOKE<AgentLocalProviderProbeResult>("agent_test_local_provider"),
+	/**  `agent:clearMemory`: deletes what the agent CLIs remember about the open vault. */
+	agentClearMemory: () => __TAURI_INVOKE<AgentOk>("agent_clear_memory"),
+	/**
+	 *  `agent:getBackendStatuses`: each backend checked now (a usable CLI from the cache its turns
+	 *  share), and whether this vault's transcript is kept on disk.
+	 */
+	agentGetBackendStatuses: () => __TAURI_INVOKE<BackendStatuses>("agent_get_backend_statuses"),
+	/**  `agent:listBackendModels`: the CLI's model picker, answered with or without a vault. */
+	agentListBackendModels: (input: AgentBackendModelListRequest) => __TAURI_INVOKE<AgentBackendModelList>("agent_list_backend_models", { input }),
 	/**
 	 *  `agent:approveTool`: the answer to an approval card. A card that already settled, or that
 	 *  belongs to another conversation, is left alone.
@@ -1793,6 +1802,24 @@ export type AgentAccessMode = "vault_only" | "computer_access";
 /**  `AgentBackendIdSchema`. */
 export type AgentBackendId = "claude_cli" | "codex_cli" | "antigravity_cli" | "local_openai_compatible";
 
+/**  `AgentBackendModelListSchema`. */
+export type AgentBackendModelList = {
+	backend: AgentCliBackendId,
+	supportsCustomModel: boolean,
+	models: AgentBackendModelOption[],
+};
+
+/**  `AgentBackendModelListRequestSchema`. */
+export type AgentBackendModelListRequest = {
+	backend: AgentCliBackendId,
+};
+
+/**  `AgentBackendModelOptionSchema`. */
+export type AgentBackendModelOption = {
+	id: string,
+	label: string,
+};
+
 /**
  *  `AgentBackendOptionsSchema`: the backend and the knobs of the one chosen. The backend reads
  *  the knobs that are its own.
@@ -1804,6 +1831,19 @@ export type AgentBackendOptions = {
 	reasoningEffort?: string | null,
 	toolsEnabled?: boolean | null,
 };
+
+/**  `AgentBackendStatusSchema`. */
+export type AgentBackendStatus = {
+	backend: AgentBackendId,
+	available: boolean,
+	reason: string | null,
+	detail: string | null,
+	version: string | null,
+	minimumRequired: string | null,
+};
+
+/**  `AgentCliBackendIdSchema`. */
+export type AgentCliBackendId = "claude_cli" | "codex_cli" | "antigravity_cli";
 
 /**  `conversation_updated`: the conversation's row changed during a turn (backend, title). */
 export type AgentConversationUpdatedEvent = {
@@ -2268,6 +2308,19 @@ export type AvailablePropertyView = {
 	name: string,
 	type: string,
 	usageCount: number,
+};
+
+/**  `BackendStatusesResponseSchema`. */
+export type BackendStatuses = {
+	claude_cli: AgentBackendStatus,
+	codex_cli: AgentBackendStatus,
+	antigravity_cli: AgentBackendStatus,
+	local_openai_compatible: AgentBackendStatus,
+	/**
+	 *  False when this device cannot produce the vault key, so the transcript lives in memory
+	 *  only.
+	 */
+	historyPersisted: boolean,
 };
 
 /**  A link's text in the linking note (`BacklinkContext`); offsets are UTF-16 units. */
