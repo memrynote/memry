@@ -82,7 +82,7 @@ fn ids(log: &std::sync::Mutex<Vec<Value>>) -> Vec<Value> {
 }
 
 /// Runs `tool` with `args` in a turn, allows its card, and returns the refusal's `{code, message}`.
-fn refused(chat: &Chat, conversation: &str, tool: &'static str, args: Value) -> Value {
+pub(crate) fn refused(chat: &Chat, conversation: &str, tool: &'static str, args: Value) -> Value {
     let card = pending(chat, conversation, tool, args);
     let answered = chat.results().len();
     chat.approve(conversation, &card);

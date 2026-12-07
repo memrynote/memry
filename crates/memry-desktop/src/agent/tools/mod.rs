@@ -3,7 +3,8 @@
 //! (Step 28, #3545). The registry has already validated the arguments and, for a write tool,
 //! passed the write gate. The note write tools run only on a host given the app's notes owner
 //! ([`DesktopToolHost::with_note_writes`]), the task write tools only on one given the app's
-//! task events ([`DesktopToolHost::with_task_writes`]); without them they answer "not available".
+//! task events ([`DesktopToolHost::with_task_writes`]), and the project and status writes only on
+//! one given both; without them they answer "not available".
 //!
 //! The host belongs to one vault: every call reads the session's open vault and refuses when it
 //! is not the vault the agent was built for, so a tool never reads another vault's data after a
@@ -26,6 +27,7 @@ mod view_file;
 mod write_journal;
 mod write_note_actions;
 mod write_notes;
+mod write_projects;
 mod write_tasks;
 
 use std::fmt::Display;
@@ -193,22 +195,8 @@ impl VaultToolHost for DesktopToolHost {
                 .map(ToolReply::new)
             }
             view_file::TOOL => self.view_file(args).await,
-            _ if write_tasks::TOOLS.contains(&tool) || is_task_tag(tool, &args) => {
-                let Some(events) = self.task_events.clone() else {
-                    return Err(not_available(tool));
-                };
-                let open = self.open_vault()?;
-                let identity = Arc::clone(&self.identity);
-                let tool = tool.to_owned();
-                tokio::task::spawn_blocking(move || {
-                    write_tasks::call(&tool, &args, &open, identity, &*events)
-                })
-                .await
-                .map_err(internal)?
-                .map(ToolReply::new)
-            }
             _ if write_notes::TOOLS.contains(&tool)
-                || write_note_actions::TOOLS.contains(&tool)
+                || (write_note_actions::TOOLS.contains(&tool) && !is_task_tag(tool, &args))
                 || [
                     write_journal::TOOL,
                     write_journal::CREATE,
@@ -230,6 +218,41 @@ impl VaultToolHost for DesktopToolHost {
                         write_note_actions::call(tool, &args, &open, &writes)
                     }
                     _ => write_notes::call(&tool, &args, &open, &writes, identity),
+                })
+                .await
+                .map_err(internal)?
+                .map(ToolReply::new)
+            }
+            _ if write_tasks::TOOLS.contains(&tool) || is_task_tag(tool, &args) => {
+                let Some(events) = self.task_events.clone() else {
+                    return Err(not_available(tool));
+                };
+                let open = self.open_vault()?;
+                let identity = Arc::clone(&self.identity);
+                let tool = tool.to_owned();
+                tokio::task::spawn_blocking(move || {
+                    write_tasks::call(&tool, &args, &open, identity, &*events)
+                })
+                .await
+                .map_err(internal)?
+                .map(ToolReply::new)
+            }
+            _ if write_projects::TOOLS.contains(&tool) => {
+                let (Some(writes), Some(events)) =
+                    (self.note_writes.clone(), self.task_events.clone())
+                else {
+                    return Err(not_available(tool));
+                };
+                let open = self.open_vault()?;
+                let identity = Arc::clone(&self.identity);
+                let tool = tool.to_owned();
+                tokio::task::spawn_blocking(move || {
+                    let writes = write_projects::ProjectWrites {
+                        open: &open,
+                        notes: &writes.notes,
+                        events: &*events,
+                    };
+                    write_projects::call(&tool, &args, identity, &writes)
                 })
                 .await
                 .map_err(internal)?

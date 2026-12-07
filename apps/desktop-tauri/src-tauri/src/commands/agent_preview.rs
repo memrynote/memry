@@ -7,7 +7,8 @@ use std::sync::Arc;
 use memry_desktop::agent::mcp::ToolErrorCode;
 use memry_desktop::agent::runtime::AgentService;
 use memry_desktop::agent::tools::preview::{
-    PreviewDiffResponse, PreviewError, is_task_write, preview_diff, preview_task_diff,
+    PreviewDiffResponse, PreviewError, is_project_write, is_task_write, preview_diff,
+    preview_project_diff, preview_task_diff,
 };
 use tauri::{AppHandle, Manager, Runtime};
 
@@ -49,6 +50,10 @@ pub async fn agent_preview_diff<R: Runtime>(
         let previewed = if is_task_write(&pending.name, &pending.args) {
             let tasks = super::tasks::tasks_service(&app)?;
             preview_task_diff(&tasks, &pending.name, &pending.args)
+        } else if is_project_write(&pending.name) {
+            let tasks = super::tasks::tasks_service(&app)?;
+            let open = notes::open_vault(&app)?;
+            preview_project_diff(&tasks, &open, &pending.name, &pending.args)
         } else {
             let open = notes::open_vault(&app)?;
             let service = notes::service(&app)?;
