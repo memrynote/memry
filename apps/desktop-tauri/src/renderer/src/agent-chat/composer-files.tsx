@@ -74,7 +74,7 @@ async function readOsDrop(): Promise<File[]> {
   const read = new Map(typed.map(({ uri }, index) => [uri, contents[index]]))
   return dropped.map(({ uri, name }) => {
     const bytes = read.get(uri)
-    return new File(bytes ? [bytes] : [], name)
+    return new File(bytes ? [bytes.slice()] : [], name)
   })
 }
 
