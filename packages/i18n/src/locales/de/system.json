@@ -55,7 +55,8 @@
       "highlight": "Erinnerung zur Hervorhebung",
       "task": "Aufgabenerinnerung",
       "fallback": "Erinnerung fällig",
-      "default": "Erinnerung"
+      "default": "Erinnerung",
+      "due": "Fällig: {date}"
     }
   },
   "error": {

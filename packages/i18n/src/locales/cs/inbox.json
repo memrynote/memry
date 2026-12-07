@@ -259,6 +259,7 @@
   },
   "reminder": {
     "dataUnavailable": "Data připomenutí nejsou k dispozici.",
+    "due": "Termín: {date}",
     "triggered": "Připomenutí spuštěno",
     "source": "Zdroj",
     "journalTitle": "Deník – {date}",

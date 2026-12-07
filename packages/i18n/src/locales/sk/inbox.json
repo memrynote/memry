@@ -259,6 +259,7 @@
   },
   "reminder": {
     "dataUnavailable": "Údaje pripomienky nie sú k dispozícii.",
+    "due": "Termín: {date}",
     "triggered": "Pripomienka spustená",
     "source": "Zdroj",
     "journalTitle": "Denník – {date}",

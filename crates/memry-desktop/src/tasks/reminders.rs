@@ -83,9 +83,9 @@ pub fn get(db: &Db, id: &str) -> Result<Option<Reminder>, StorageError> {
 
 /// A reminder notification's title and body (`showDesktopNotification`): the target's title,
 /// else the reminder's, else the localized default, after a bell, so the banner names the task
-/// or note it is about (#7200). The body is the reminder's own title when it differs, then a
-/// highlight's text in quotes (100 UTF-16 units, then `...`) or the reminder's note, one per
-/// line; with neither, the target type.
+/// or note it is about (#7200). The body's first line is a task's due date and project, then
+/// the reminder's own title when it differs, then a highlight's text in quotes (100 UTF-16
+/// units, then `...`) or the reminder's note, one per line; with none, the target type.
 pub fn notice_text(locale: &str, due: &DueReminder) -> (String, String) {
     let text = |key: &str| {
         i18n::t(
@@ -110,7 +110,23 @@ pub fn notice_text(locale: &str, due: &DueReminder) -> (String, String) {
     } else {
         truthy(&reminder.note)
     };
-    let lines: Vec<String> = reminder_title.into_iter().chain(detail).collect();
+    let due_line = truthy(&due.target_due_date)
+        .and_then(|date| due_label(&date, due.target_due_time.as_deref()))
+        .map(|date| {
+            let mut args = Args::new();
+            args.insert("date".to_owned(), date.as_str().into());
+            i18n::t(locale, "system:notification.reminder.due", &args)
+        });
+    let context: Vec<String> = due_line
+        .into_iter()
+        .chain(truthy(&due.target_project))
+        .collect();
+    let context = (!context.is_empty()).then(|| context.join(" \u{b7} "));
+    let lines: Vec<String> = context
+        .into_iter()
+        .chain(reminder_title)
+        .chain(detail)
+        .collect();
     let body = if lines.is_empty() {
         match reminder.target_type.as_str() {
             kind @ ("note" | "journal" | "highlight" | "task") => text(kind),
@@ -120,6 +136,17 @@ pub fn notice_text(locale: &str, due: &DueReminder) -> (String, String) {
         lines.join("\n")
     };
     (format!("\u{1F514} {title}"), body)
+}
+
+/// `Tue, Dec 8` or `Tue, Dec 8, 2:00 PM` from a task's local `dueDate` (`YYYY-MM-DD`) and
+/// `dueTime` (`HH:mm`), in Electron's `en-US` form; `None` when the date is unusable.
+fn due_label(date: &str, time: Option<&str>) -> Option<String> {
+    let day = chrono::NaiveDate::parse_from_str(date, "%Y-%m-%d").ok()?;
+    let day_text = day.format("%a, %b %-d").to_string();
+    match time.and_then(|time| chrono::NaiveTime::parse_from_str(time, "%H:%M").ok()) {
+        Some(at) => Some(format!("{day_text}, {}", at.format("%-I:%M %p"))),
+        None => Some(day_text),
+    }
 }
 
 /// The open vault's database, held while a tick runs so a close waits for it.

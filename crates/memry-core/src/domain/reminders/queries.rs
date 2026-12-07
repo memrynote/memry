@@ -95,6 +95,12 @@ pub struct DueReminder {
     pub target_exists: bool,
     /// A task target with a `completedAt`. Always `false` for other targets.
     pub target_completed: bool,
+    /// A task target's `dueDate` (`YYYY-MM-DD`) and `dueTime` (`HH:mm`), and
+    /// its live project's name, for the notification body (#7200). `None` for
+    /// other targets.
+    pub target_due_date: Option<String>,
+    pub target_due_time: Option<String>,
+    pub target_project: Option<String>,
 }
 
 const COLUMNS: &str = "r.id, r.target_type, r.target_id, r.remind_at, r.title, r.note, \
@@ -300,6 +306,9 @@ pub(super) fn due_unless(
             target_title: target.title,
             target_exists: target.exists,
             target_completed: target.completed,
+            target_due_date: target.due_date,
+            target_due_time: target.due_time,
+            target_project: target.project_name,
         });
     }
     due.sort_by(|a, b| (a.fire_at_ms, &a.reminder.id).cmp(&(b.fire_at_ms, &b.reminder.id)));
@@ -340,6 +349,11 @@ pub struct Target {
     pub completed: bool,
     /// A task target's project.
     pub project_id: Option<String>,
+    /// A task target's `dueDate` (`YYYY-MM-DD`) and `dueTime` (`HH:mm`).
+    pub due_date: Option<String>,
+    pub due_time: Option<String>,
+    /// A task target's live project's name.
+    pub project_name: Option<String>,
 }
 
 /// Desktop `resolveReminderTarget`.
@@ -367,24 +381,28 @@ pub fn target_of(conn: &Connection, reminder: &Reminder) -> Result<Target, Stora
             })
         }
         TARGET_TASK => {
-            let task: Option<(String, Option<String>, Option<String>)> = conn
+            let task = conn
                 .query_row(
-                    "SELECT title, completed_at, project_id FROM tasks \
-                     WHERE id = ?1 AND deleted_at IS NULL",
+                    "SELECT t.title, t.completed_at, t.project_id, t.due_date, t.due_time, p.name \
+                     FROM tasks t \
+                     LEFT JOIN projects p ON p.id = t.project_id AND p.deleted_at IS NULL \
+                     WHERE t.id = ?1 AND t.deleted_at IS NULL",
                     [id],
-                    |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+                    |row| {
+                        Ok(Target {
+                            title: Some(row.get(0)?),
+                            exists: true,
+                            completed: row.get::<_, Option<String>>(1)?.is_some(),
+                            project_id: row.get(2)?,
+                            due_date: row.get(3)?,
+                            due_time: row.get(4)?,
+                            project_name: row.get(5)?,
+                        })
+                    },
                 )
                 .optional()
                 .map_err(failed)?;
-            Ok(match task {
-                Some((title, completed_at, project_id)) => Target {
-                    title: Some(title),
-                    exists: true,
-                    completed: completed_at.is_some(),
-                    project_id,
-                },
-                None => Target::default(),
-            })
+            Ok(task.unwrap_or_default())
         }
         _ => Ok(Target::default()),
     }

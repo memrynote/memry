@@ -259,6 +259,7 @@
   },
   "reminder": {
     "dataUnavailable": "Reminder data unavailable.",
+    "due": "Due {date}",
     "triggered": "Reminder triggered",
     "source": "Source",
     "journalTitle": "Journal — {date}",

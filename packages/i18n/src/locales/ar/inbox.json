@@ -259,6 +259,7 @@
   },
   "reminder": {
     "dataUnavailable": "بيانات التذكير غير متاحة.",
+    "due": "الاستحقاق: {date}",
     "triggered": "حان موعد التذكير",
     "source": "المصدر",
     "journalTitle": "اليوميات — {date}",

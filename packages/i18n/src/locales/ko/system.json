@@ -55,7 +55,8 @@
       "highlight": "하이라이트 리마인더",
       "task": "작업 리마인더",
       "fallback": "리마인더 시간입니다",
-      "default": "리마인더"
+      "default": "리마인더",
+      "due": "마감: {date}"
     }
   },
   "error": {

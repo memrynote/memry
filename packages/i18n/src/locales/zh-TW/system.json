@@ -55,7 +55,8 @@
       "highlight": "醒目提示的提醒",
       "task": "任務提醒",
       "fallback": "提醒到期",
-      "default": "提醒"
+      "default": "提醒",
+      "due": "{date} 到期"
     }
   },
   "error": {

@@ -55,7 +55,8 @@
       "highlight": "Lembrete de destaque",
       "task": "Lembrete de tarefa",
       "fallback": "Hora do lembrete",
-      "default": "Lembrete"
+      "default": "Lembrete",
+      "due": "Prazo: {date}"
     }
   },
   "error": {

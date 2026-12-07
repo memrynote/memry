@@ -259,6 +259,7 @@
   },
   "reminder": {
     "dataUnavailable": "提醒数据不可用。",
+    "due": "{date} 截止",
     "triggered": "提醒已触发",
     "source": "来源",
     "journalTitle": "日记——{date}",

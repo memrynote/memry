@@ -259,6 +259,7 @@
   },
   "reminder": {
     "dataUnavailable": "Påminnelsedata är inte tillgängliga.",
+    "due": "Förfaller {date}",
     "triggered": "Påminnelsen har utlösts",
     "source": "Källa",
     "journalTitle": "Dagbok – {date}",

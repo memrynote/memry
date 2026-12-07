@@ -259,6 +259,7 @@
   },
   "reminder": {
     "dataUnavailable": "Dati del promemoria non disponibili.",
+    "due": "Scade {date}",
     "triggered": "Promemoria attivato",
     "source": "Fonte",
     "journalTitle": "Diario – {date}",

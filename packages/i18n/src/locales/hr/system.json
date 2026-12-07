@@ -55,7 +55,8 @@
       "highlight": "Podsjetnik za istaknuti tekst",
       "task": "Podsjetnik za zadatak",
       "fallback": "Vrijeme za podsjetnik",
-      "default": "Podsjetnik"
+      "default": "Podsjetnik",
+      "due": "Rok: {date}"
     }
   },
   "error": {

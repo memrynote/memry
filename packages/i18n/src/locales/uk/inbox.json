@@ -259,6 +259,7 @@
   },
   "reminder": {
     "dataUnavailable": "Дані нагадування недоступні.",
+    "due": "Термін: {date}",
     "triggered": "Нагадування спрацювало",
     "source": "Джерело",
     "journalTitle": "Щоденник — {date}",
