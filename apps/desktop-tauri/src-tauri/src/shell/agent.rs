@@ -18,6 +18,7 @@ use memry_desktop::agent::store::gate::EntitlementGate;
 use memry_desktop::agent::store::{AgentStore, StoreParts};
 use memry_desktop::agent::tools::{DesktopToolHost, FileViewer};
 use memry_desktop::billing::BillingService;
+use memry_desktop::fold::agent::FoldAgents;
 use memry_desktop::paths::AppPaths;
 use memry_desktop::seams::secure_store::DeviceIdentityStore;
 use memry_desktop::services::file_text::{PdfReader, WorkerHandle};
@@ -148,6 +149,10 @@ fn start(app: &AppHandle<Wry>) -> Result<(), CommandError> {
         agy,
     };
     let backends = Arc::new(CliBackends::new(config, service.clone()));
+    // The note fold writes summaries with the same CLIs (`note-fold/agent.ts:15-24`).
+    if let Some(fold) = app.try_state::<Arc<FoldAgents>>() {
+        fold.attach_cli(backends.clone());
+    }
     app.manage(service);
     app.manage(Arc::new(StreamTargets::default()));
     app.manage::<Arc<dyn ChatBackends>>(backends.clone());

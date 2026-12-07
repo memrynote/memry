@@ -40,9 +40,10 @@ pub struct FoldWriter {
 pub trait FoldBackend: Send + Sync {
     /// `resolveFoldAgent`: `None` is `no_agent`.
     async fn writer(&self, choice: FoldAgentChoice) -> Option<FoldWriter>;
-    /// One structured run (`completeStructured`): the JSON object of the reply. The error text
-    /// carries no key.
-    async fn run(&self, writer: &FoldWriter, prompt: &str) -> Result<Value, String>;
+    /// One structured run (`completeStructured`) for the vault `vault_id`, whose agent folder a
+    /// CLI runs in: the JSON object of the reply. The error text carries no key.
+    async fn run(&self, writer: &FoldWriter, vault_id: &str, prompt: &str)
+    -> Result<Value, String>;
     /// `resetFoldAgentDetection`.
     fn forget(&self);
 }
@@ -105,6 +106,8 @@ pub struct Job {
     pub note_ids: NoteIds,
     /// The index of the vault the job was queued for; the result is written there.
     pub search: Arc<Search>,
+    /// That vault's id, for the run.
+    pub vault_id: String,
 }
 
 /// The queue's state, one per open vault (Electron builds a service per vault open).
@@ -145,6 +148,7 @@ impl Queue {
         language: &str,
         writer: &FoldWriter,
         search: &Arc<Search>,
+        vault_id: &str,
     ) {
         let cache_key = ChunkKey {
             chunk_hash: chunk.hash.clone(),
@@ -170,6 +174,7 @@ impl Queue {
                 writer: writer.clone(),
                 note_ids: NoteIds::of(note_id),
                 search: search.clone(),
+                vault_id: vault_id.to_owned(),
             },
         );
         self.waiting.push_back(key);
@@ -189,6 +194,7 @@ impl Queue {
             chunk: job.chunk.clone(),
             writer: job.writer.clone(),
             search: job.search.clone(),
+            vault_id: job.vault_id.clone(),
         })
     }
 
@@ -268,6 +274,7 @@ pub struct StartedJob {
     pub chunk: ParsedChunk,
     pub writer: FoldWriter,
     pub search: Arc<Search>,
+    pub vault_id: String,
 }
 
 /// `execute`: one model run of a chunk, its reply checked against the chunk and cached. Invalid
@@ -293,7 +300,7 @@ pub async fn execute(
 
 async fn write(backend: &dyn FoldBackend, job: &StartedJob, now_ms: i64) -> Result<(), String> {
     let prompt = build_chunk_prompt(&job.chunk, &job.cache_key.language);
-    let reply = backend.run(&job.writer, &prompt).await?;
+    let reply = backend.run(&job.writer, &job.vault_id, &prompt).await?;
     let value: ChunkAi = chunk_ai(&reply, &job.chunk)?;
     let payload = serde_json::to_string(&value).map_err(|error| error.to_string())?;
     let (search, key) = (job.search.clone(), job.cache_key.clone());
