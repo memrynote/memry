@@ -1,8 +1,9 @@
 //! `DesktopToolHost`: the vault tools behind the agent's [`ToolRegistry`], the Rust twin of
 //! Electron's `tools/read-tools.ts` and `tools/write-tools.ts` over `tools/handles-adapter.ts`
 //! (Step 28, #3545). The registry has already validated the arguments and, for a write tool,
-//! passed the write gate. The write tools run only on a host given the app's notes owner
-//! ([`DesktopToolHost::with_note_writes`]); without it they answer "not available".
+//! passed the write gate. The note write tools run only on a host given the app's notes owner
+//! ([`DesktopToolHost::with_note_writes`]), the task write tools only on one given the app's
+//! task events ([`DesktopToolHost::with_task_writes`]); without them they answer "not available".
 //!
 //! The host belongs to one vault: every call reads the session's open vault and refuses when it
 //! is not the vault the agent was built for, so a tool never reads another vault's data after a
@@ -23,6 +24,7 @@ mod read_tasks;
 mod view_file;
 mod write_journal;
 mod write_notes;
+mod write_tasks;
 
 use std::fmt::Display;
 use std::sync::Arc;
@@ -39,6 +41,7 @@ use crate::sync::ops::sync_eligible;
 pub use read_canvas::CANVAS_DISABLED;
 pub use view_file::FileViewer;
 pub use write_notes::{NoteWriteEvents, NoteWrites};
+pub use write_tasks::TaskWriteEvents;
 
 /// The refusal of a call that reaches the host after its vault closed.
 pub const VAULT_CLOSED: &str = "The vault this agent was opened for is no longer open.";
@@ -49,6 +52,7 @@ pub struct DesktopToolHost {
     identity: Arc<dyn SecureStore>,
     viewer: Option<FileViewer>,
     note_writes: Option<NoteWrites>,
+    task_events: Option<Arc<dyn TaskWriteEvents>>,
 }
 
 impl DesktopToolHost {
@@ -60,12 +64,20 @@ impl DesktopToolHost {
             identity,
             viewer: None,
             note_writes: None,
+            task_events: None,
         }
     }
 
     /// The note and folder write tools, over the notes owner the app's commands use.
     pub fn with_note_writes(mut self, writes: NoteWrites) -> Self {
         self.note_writes = Some(writes);
+        self
+    }
+
+    /// The task write tools, over the vault's [`crate::tasks::service::TasksService`];
+    /// `events` hears what each landed write changed.
+    pub fn with_task_writes(mut self, events: Arc<dyn TaskWriteEvents>) -> Self {
+        self.task_events = Some(events);
         self
     }
 
@@ -152,6 +164,20 @@ impl VaultToolHost for DesktopToolHost {
                 tokio::task::spawn_blocking(move || match tool.as_str() {
                     write_journal::TOOL => write_journal::call(&args, &open, &writes, identity),
                     _ => write_notes::call(&tool, &args, &open, &writes, identity),
+                })
+                .await
+                .map_err(internal)?
+                .map(ToolReply::new)
+            }
+            _ if write_tasks::TOOLS.contains(&tool) => {
+                let Some(events) = self.task_events.clone() else {
+                    return Err(not_available(tool));
+                };
+                let open = self.open_vault()?;
+                let identity = Arc::clone(&self.identity);
+                let tool = tool.to_owned();
+                tokio::task::spawn_blocking(move || {
+                    write_tasks::call(&tool, &args, &open, identity, &*events)
                 })
                 .await
                 .map_err(internal)?

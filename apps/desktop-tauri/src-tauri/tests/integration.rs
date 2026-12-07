@@ -32,6 +32,8 @@ mod agent_mcp;
 mod agent_preferences;
 #[path = "agent_preview.rs"]
 mod agent_preview;
+#[path = "agent_task_tools.rs"]
+mod agent_task_tools;
 #[path = "agent_tools.rs"]
 mod agent_tools;
 #[path = "ai_inline.rs"]
