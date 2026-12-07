@@ -395,6 +395,71 @@ fn an_element_delete_always_asks_and_previews_a_loss() {
     assert_eq!(requests.lock().unwrap().len(), 2);
 }
 
+fn decide(chat: &Chat, conversation: &str, card: &str, decision: Value) -> Value {
+    let answered = chat.results().len();
+    let answer = chat.invoke(
+        "agent_approve_tool",
+        json!({ "conversationId": conversation, "toolCallId": card, "decision": decision }),
+    );
+    assert_eq!(answer.unwrap(), json!({ "ok": true }));
+    chat.wait("the tool's answer", |chat| chat.results().len() > answered);
+    chat.results().pop().unwrap()
+}
+
+/// Kaan's rule (7 Dec): removing a card is a delete. It cuts the bindings of the user's arrows,
+/// and adding the card back does not restore them, so it asks in auto-accept mode and after
+/// "always allow", and its card is a loss. Deny leaves the canvas untouched.
+#[test]
+fn a_card_removal_always_asks_and_deny_leaves_the_canvas() {
+    let chat = chat();
+    let _keys = manage_device_store(&chat);
+    let requests = page(&chat.mocked.webview, |_, request| {
+        Some(renderer_answer(request))
+    });
+    let id = board(&chat, "Board");
+    let conversation = chat.create();
+    chat.mocked
+        .session()
+        .registry()
+        .config()
+        .set_agent_field("toolApprovalMode", Some(json!("always_accept")))
+        .unwrap();
+    let removal = json!({ "canvas_id": id, "entity_type": "note", "entity_id": "n1" });
+
+    let card = pending(
+        &chat,
+        &conversation,
+        "vault_remove_canvas_item",
+        removal.clone(),
+    );
+    let shown = preview(&chat, &conversation, &card).unwrap()["preview"].clone();
+    assert_eq!(shown["kind"], "loss");
+    let denied = decide(&chat, &conversation, &card, json!({ "kind": "deny" }));
+    assert_eq!(denied["isError"], true, "{denied}");
+    assert!(
+        requests.lock().unwrap().is_empty(),
+        "a denied removal reached the canvas"
+    );
+
+    // "Always allow" lets this one through, and the next one still asks.
+    let card = pending(
+        &chat,
+        &conversation,
+        "vault_remove_canvas_item",
+        removal.clone(),
+    );
+    let always = json!({ "kind": "allow_always", "scope": "vault" });
+    let allowed = decide(&chat, &conversation, &card, always);
+    assert_ne!(allowed["isError"], true, "{allowed}");
+    assert_eq!(requests.lock().unwrap().len(), 1);
+    pending(&chat, &conversation, "vault_remove_canvas_item", removal);
+    assert_eq!(
+        requests.lock().unwrap().len(),
+        1,
+        "the removal ran before Allow"
+    );
+}
+
 /// The cards of the other canvas writes name the canvas and what the write adds.
 #[test]
 fn a_canvas_write_card_previews_what_it_changes() {
@@ -440,7 +505,9 @@ fn a_canvas_write_card_previews_what_it_changes() {
         "vault_remove_canvas_item",
         json!({ "canvas_id": id, "entity_type": "note", "entity_id": "n1" }),
     );
-    assert_eq!(remove["kind"], "fields");
+    assert_eq!(remove["kind"], "loss");
+    assert_eq!(remove["intent"], "delete");
+    assert_eq!(remove["destructive"], true);
     assert_eq!(
         remove["fields"],
         json!([{ "key": "removed", "before": null, "after": "n1" }])
