@@ -62,6 +62,84 @@ export function buildRedditReleasePost({
   }
 }
 
+// Builds the iOS post from a TestFlight build's What to Test text: the `New...`,
+// `Improved...` and `Fixed...` sections are kept, `Please try` and the feedback line
+// are tester-only and dropped.
+export function buildIosRedditPost({
+  build,
+  date = new Date(),
+  subreddit = defaultSubreddit,
+  timeZone = defaultTimeZone
+}) {
+  const sections = extractTestFlightSections(build.whatsNew)
+  const label = `${build.version} (build ${build.buildNumber})`
+  const counts = Object.entries(Object.groupBy(sections, (section) => section.kind)).map(
+    ([kind, group]) => countLabel(kind, group.flatMap((section) => section.lines).length)
+  )
+  const text = [
+    `## 📆 ${formatReleaseDate(date, timeZone)}`,
+    '',
+    `MemryNote iOS **${label}** is on TestFlight with ${joinList(counts)}.`,
+    '',
+    ...sections.flatMap((section) => [
+      `### ${section.heading}`,
+      '',
+      ...section.lines.map((line) => `* ${line}`),
+      ''
+    ]),
+    '---',
+    '',
+    'Beta testers get it in TestFlight. Send feedback from Settings in the app or reply here.'
+  ].join('\n')
+
+  return { subreddit, text, title: `MemryNote iOS Update - ${label}` }
+}
+
+function extractTestFlightSections(whatsNew = '') {
+  const sections = []
+  let current = null
+
+  for (const raw of whatsNew.split('\n')) {
+    const line = raw.trim()
+    if (!line) continue
+
+    const bullet = /^[•\-*]\s+(.+)$/.exec(line)
+    if (bullet) {
+      current?.lines.push(formatTestFlightBullet(bullet[1]))
+      continue
+    }
+
+    const kind = /^new\b/i.test(line)
+      ? 'feature'
+      : /^improve/i.test(line)
+        ? 'improvement'
+        : /^fix/i.test(line)
+          ? 'fix'
+          : null
+    current = kind ? { heading: line, kind, lines: [] } : null
+    if (current) sections.push(current)
+  }
+
+  const populated = sections.filter((section) => section.lines.length > 0)
+  if (populated.length === 0) {
+    throw new Error('TestFlight notes have no New, Improved or Fixed bullets for Reddit')
+  }
+  return populated
+}
+
+// `Note covers: a cover ...` becomes `**Note covers**. A cover ...`
+function formatTestFlightBullet(text) {
+  const split = /^([^.:]{1,30}):\s+([\s\S]+)$/.exec(text)
+  if (!split) return endWithPeriod(text)
+  return `**${split[1]}**. ${endWithPeriod(capitalize(split[2]))}`
+}
+
+function countLabel(kind, count) {
+  if (kind === 'feature') return `${count} new ${count === 1 ? 'feature' : 'features'}`
+  if (kind === 'improvement') return `${count} ${count === 1 ? 'improvement' : 'improvements'}`
+  return `${count} ${count === 1 ? 'fix' : 'fixes'}`
+}
+
 export function formatRedditCopyPastePost(post) {
   return [
     'Subreddit:',
@@ -144,6 +222,10 @@ function sectionNoun(heading, count) {
 function joinList(items) {
   if (items.length <= 1) {
     return items.join('')
+  }
+
+  if (items.length === 2) {
+    return items.join(' and ')
   }
 
   return `${items.slice(0, -1).join(', ')}, and ${items[items.length - 1]}`
