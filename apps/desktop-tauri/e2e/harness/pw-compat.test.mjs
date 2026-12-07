@@ -440,6 +440,23 @@ test('a click whose pressed element re-rendered on its press reaches where the d
   assert.deepEqual(events.slice(-1), ['click fresh'])
 })
 
+test('a click the driver failed leaves no check on the next press', async () => {
+  // The driver threw mid-click, so no fixup ended the check: a later `page.mouse` press elsewhere
+  // was stopped as if it were the failed click's.
+  const { dom, pw } = page(CHIP_AND_ROW)
+  const doc = dom.window.document
+  const events = []
+  doc.addEventListener('mousedown', (event) => events.push(event.target.id), true)
+
+  pw.watch({ steps: [{ kind: 'css', selector: '#file' }] })
+  pw.unwatch()
+  doc
+    .getElementById('task')
+    .dispatchEvent(new dom.window.MouseEvent('mousedown', { bubbles: true }))
+
+  assert.deepEqual(events, ['task'])
+})
+
 test('the click a label sends its control during the press reaches the control', async () => {
   // The delete dialog's "Also delete the tasks" text sits in a label around its checkbox: the label
   // clicks the checkbox while the driver's click on the text is dispatched.

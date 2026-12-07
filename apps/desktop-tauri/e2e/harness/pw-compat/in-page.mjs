@@ -599,9 +599,11 @@ export function memryPwInstall(win) {
    * sent the click to the chip that moved under the point. A real click goes to what got both
    * `mousedown` and `mouseup`, so when one element still in the page got both, the click is sent
    * there. Any other press keeps the driver's click: a re-render between the two (Base UI options)
-   * or a button that moves away on its press ("Start import") is left as the driver sends it. Only the driver's own events are checked: it sends each
-   * from its own script, while an event the page fires during one (a label's click on its control,
-   * a handler's `el.click()`) arrives before that script's microtasks run.
+   * or a button that moves away on its press ("Start import") is left as the driver sends it.
+   * Only the driver's own events are checked: it sends each from its own script, while an event
+   * the page fires during one (a label's click on its control, a handler's `el.click()`) arrives
+   * before that script's microtasks run. `unwatch` ends the check when the driver fails
+   * mid-click and `fixup` never runs.
    */
   function watch(spec) {
     const aimed = spec ? queryAll(spec) : []
@@ -690,6 +692,12 @@ export function memryPwInstall(win) {
         })
       : new win.MouseEvent(event.type, init)
     to.dispatchEvent(copy)
+  }
+
+  /** Ends the current click's checks without the fixup, for a click the driver failed. */
+  function unwatch() {
+    seen.watching = false
+    return true
   }
 
   let held = null
@@ -837,6 +845,7 @@ export function memryPwInstall(win) {
     target,
     settle,
     watch,
+    unwatch,
     hold,
     fixup,
     fixupHover,

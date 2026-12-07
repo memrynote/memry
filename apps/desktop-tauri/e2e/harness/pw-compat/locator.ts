@@ -188,7 +188,9 @@ export class Locator {
 
   // ---- actions -------------------------------------------------------------------------------
 
-  private actionable(options: { enabled?: boolean; force?: boolean; timeout?: number } = {}) {
+  private actionable(
+    options: { enabled?: boolean; force?: boolean; timeout?: number; deadline?: number } = {}
+  ) {
     return this.core.waitActionable(this.spec, String(this), options)
   }
 
@@ -199,13 +201,12 @@ export class Locator {
    * click, or one at a `position`, is sent as is.
    */
   async click(options: ClickOptions = {}): Promise<void> {
-    const deadline = Date.now() + (options.timeout ?? this.core.timeoutMs)
+    const timeout = options.timeout ?? this.core.timeoutMs
+    const deadline = Date.now() + timeout
     const checked = !options.force && !options.position
     for (;;) {
-      const state = await this.actionable({
-        force: options.force,
-        timeout: Math.max(0, deadline - Date.now())
-      })
+      // One deadline for every attempt; a timeout names the caller's budget, not what was left.
+      const state = await this.actionable({ force: options.force, timeout, deadline })
       const box = state.box!
       const x = options.position ? box.x + options.position.x : state.x!
       const y = options.position ? box.y + options.position.y : state.y!
@@ -217,7 +218,9 @@ export class Locator {
       })
       if (landed) return
       if (Date.now() >= deadline) {
-        throw new HarnessError(`${this}: every click landed on another element that moved there`)
+        throw new HarnessError(
+          `${this}: within ${timeout} ms every click landed on another element that moved there`
+        )
       }
     }
   }
