@@ -451,6 +451,12 @@ impl Chat {
         .collect()
     }
 
+    /// The prompt of every turn run so far.
+    pub(crate) fn turn_prompts(&self) -> Vec<String> {
+        let runs = self.fake.runs.lock().unwrap();
+        runs.iter().map(|run| run.prompt.clone()).collect()
+    }
+
     /// The conversation's title as a window reads it.
     pub(crate) fn title(&self, conversation: &str) -> String {
         let fetched = self.invoke(
