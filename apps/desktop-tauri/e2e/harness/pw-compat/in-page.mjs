@@ -572,18 +572,74 @@ export function memryPwInstall(win) {
   let seen = {}
   let watching = null
   const POINTER_BEFORE = { mousedown: 'pointerdown', mouseup: 'pointerup' }
+  const PRESS_START = new Set(['pointerdown', 'mousedown'])
+  const CLICKS = new Set(['click', 'dblclick'])
+  const PRESS = new Set([
+    'pointerdown',
+    'pointerup',
+    'mousedown',
+    'mouseup',
+    'click',
+    'dblclick',
+    'contextmenu'
+  ])
 
   /**
    * Starts recording which events the driver itself dispatches for the next input. A driver that
    * sends `mousedown` and `mouseup` without pointer events gets them here, just ahead of each and
    * on its target, as a real press orders them: added after the click, a `pointerdown` lands on
    * whatever the click left at the point, such as the outside of a popover the click reshaped.
+   *
+   * `spec` names the element a locator click aims at, as Playwright's hit-target check does. The
+   * driver presses a round trip after `settle` found the element stable, and a late layout shift
+   * in that gap moves another element under the point (Windows: the inbox note editor grew 30 px,
+   * and the press meant for "File to" switched the type selector to Task). A press that lands
+   * outside the element is stopped here, before any handler of the page, and `fixup` reports it.
+   * The driver also hit-tests its `click` again, apart from its `mouseup`: a shift between the two
+   * sent the click to the chip that moved under the point. A real click goes to what got both
+   * `mousedown` and `mouseup`, so when one element still in the page got both, the click is sent
+   * there. Any other press keeps the driver's click: a re-render between the two (Base UI options)
+   * or a button that moves away on its press ("Start import") is left as the driver sends it.
+   * Only the driver's own events are checked: it sends each from its own script, while an event
+   * the page fires during one (a label's click on its control, a handler's `el.click()`) arrives
+   * before that script's microtasks run. `unwatch` ends the check when the driver fails
+   * mid-click and `fixup` never runs.
    */
-  function watch() {
-    seen = { activeBefore: doc.activeElement, watching: true }
+  function watch(spec) {
+    const aimed = spec ? queryAll(spec) : []
+    seen = {
+      activeBefore: doc.activeElement,
+      watching: true,
+      aimed: aimed.length === 1 ? aimed[0] : null
+    }
     if (watching) return true
     watching = (event) => {
       if (!seen.watching) return
+      const nested = seen.dispatching
+      if (!nested) {
+        const current = seen
+        current.dispatching = true
+        queueMicrotask(() => {
+          current.dispatching = false
+        })
+      }
+      if (seen.aimed && !nested && PRESS.has(event.type)) {
+        if (seen.misdirected === undefined && PRESS_START.has(event.type)) {
+          seen.misdirected = !(seen.aimed === event.target || seen.aimed.contains(event.target))
+        }
+        if (event.type === 'mousedown') seen.down = event.target
+        if (event.type === 'mouseup') seen.up = event.target
+        const clickTarget =
+          CLICKS.has(event.type) && seen.down === seen.up && seen.down?.isConnected
+            ? seen.down
+            : null
+        if (seen.misdirected || (clickTarget && clickTarget !== event.target)) {
+          event.stopImmediatePropagation()
+          event.preventDefault()
+          if (!seen.misdirected) redirect(event, clickTarget)
+          return
+        }
+      }
       const pointer = POINTER_BEFORE[event.type]
       if (pointer && !seen[pointer] && typeof win.PointerEvent === 'function') {
         event.target.dispatchEvent(
@@ -607,6 +663,7 @@ export function memryPwInstall(win) {
       'pointerup',
       'mousedown',
       'mouseup',
+      'click',
       'dblclick',
       'contextmenu',
       'mouseover',
@@ -614,6 +671,32 @@ export function memryPwInstall(win) {
     ]) {
       win.addEventListener(type, watching, true)
     }
+    return true
+  }
+
+  /** Sends a copy of the driver's `event` to `to` instead of where the driver aimed it. */
+  function redirect(event, to) {
+    const init = {
+      ...mouseInit(event.clientX, event.clientY, event.button, event.detail, event.buttons),
+      metaKey: event.metaKey,
+      ctrlKey: event.ctrlKey,
+      shiftKey: event.shiftKey,
+      altKey: event.altKey
+    }
+    const copy = event.type.startsWith('pointer')
+      ? new win.PointerEvent(event.type, {
+          ...init,
+          pointerId: event.pointerId,
+          pointerType: event.pointerType,
+          isPrimary: event.isPrimary
+        })
+      : new win.MouseEvent(event.type, init)
+    to.dispatchEvent(copy)
+  }
+
+  /** Ends the current click's checks without the fixup, for a click the driver failed. */
+  function unwatch() {
+    seen.watching = false
     return true
   }
 
@@ -705,6 +788,7 @@ export function memryPwInstall(win) {
    */
   function fixup(x, y, button, clickCount) {
     seen.watching = false
+    if (seen.misdirected) return 'misdirected'
     const el = doc.elementFromPoint(x, y)
     if (!el) return false
     const buttons = button === 0 ? 1 : button === 2 ? 2 : 4
@@ -761,6 +845,7 @@ export function memryPwInstall(win) {
     target,
     settle,
     watch,
+    unwatch,
     hold,
     fixup,
     fixupHover,

@@ -188,20 +188,41 @@ export class Locator {
 
   // ---- actions -------------------------------------------------------------------------------
 
-  private actionable(options: { enabled?: boolean; force?: boolean; timeout?: number } = {}) {
+  private actionable(
+    options: { enabled?: boolean; force?: boolean; timeout?: number; deadline?: number } = {}
+  ) {
     return this.core.waitActionable(this.spec, String(this), options)
   }
 
+  /**
+   * Clicks the element's centre once it is actionable. A press that lands on another element,
+   * which a layout shift moved under the point after the element was found stable, does not reach
+   * the page, and the click waits for the element again (Playwright's hit-target check). A forced
+   * click, or one at a `position`, is sent as is.
+   */
   async click(options: ClickOptions = {}): Promise<void> {
-    const state = await this.actionable({ force: options.force, timeout: options.timeout })
-    const box = state.box!
-    const x = options.position ? box.x + options.position.x : state.x!
-    const y = options.position ? box.y + options.position.y : state.y!
-    await this.core.clickAt(x, y, {
-      button: options.button,
-      clickCount: options.clickCount,
-      modifiers: options.modifiers
-    })
+    const timeout = options.timeout ?? this.core.timeoutMs
+    const deadline = Date.now() + timeout
+    const checked = !options.force && !options.position
+    for (;;) {
+      // One deadline for every attempt; a timeout names the caller's budget, not what was left.
+      const state = await this.actionable({ force: options.force, timeout, deadline })
+      const box = state.box!
+      const x = options.position ? box.x + options.position.x : state.x!
+      const y = options.position ? box.y + options.position.y : state.y!
+      const landed = await this.core.clickAt(x, y, {
+        button: options.button,
+        clickCount: options.clickCount,
+        modifiers: options.modifiers,
+        aim: checked ? this.spec : undefined
+      })
+      if (landed) return
+      if (Date.now() >= deadline) {
+        throw new HarnessError(
+          `${this}: within ${timeout} ms every click landed on another element that moved there`
+        )
+      }
+    }
   }
 
   dblclick(options: ClickOptions = {}): Promise<void> {
