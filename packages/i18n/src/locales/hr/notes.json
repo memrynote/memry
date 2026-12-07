@@ -576,7 +576,8 @@
     },
     "paste": {
       "attachmentMissing": "Zalijepljeni privitak više nije u trezoru iz kojeg je kopiran, pa je njegov blok izostavljen",
-      "attachmentFailed": "Zalijepljeni privitak nije moguće prenijeti u ovu bilješku, pa je njegov blok izostavljen"
+      "attachmentFailed": "Zalijepljeni privitak nije moguće prenijeti u ovu bilješku, pa je njegov blok izostavljen",
+      "filesUnreadable": "Kopirane datoteke nije moguće pročitati. Kopirajte ih ponovno u upravitelju datoteka."
     },
     "checkboxTask": {
       "converted": "Potvrdni okvir pretvoren u zadatak",

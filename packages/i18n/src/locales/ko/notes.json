@@ -576,7 +576,8 @@
     },
     "paste": {
       "attachmentMissing": "붙여넣은 첨부 파일이 복사한 볼트에 더 이상 없어 해당 블록을 제외했습니다",
-      "attachmentFailed": "붙여넣은 첨부 파일을 이 노트로 가져올 수 없어 해당 블록을 제외했습니다"
+      "attachmentFailed": "붙여넣은 첨부 파일을 이 노트로 가져올 수 없어 해당 블록을 제외했습니다",
+      "filesUnreadable": "복사한 파일을 읽을 수 없습니다. 파일 관리자에서 다시 복사하세요."
     },
     "checkboxTask": {
       "converted": "체크박스를 작업으로 바꿨습니다",

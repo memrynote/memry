@@ -161,7 +161,7 @@ pub enum AttachmentKind {
 }
 
 /// A saved attachment: `AttachmentResult` of `@memry/rpc/notes` without its envelope.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct SavedAttachment {
     /// The ref the note carries: note-relative, or a `memry-file:` URL.

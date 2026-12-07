@@ -576,7 +576,8 @@
     },
     "paste": {
       "attachmentMissing": "Liitettyä liitettä ei enää ole holvissa, josta se kopioitiin, joten sen lohko jätettiin pois",
-      "attachmentFailed": "Liitettyä liitettä ei voitu tuoda tähän muistiinpanoon, joten sen lohko jätettiin pois"
+      "attachmentFailed": "Liitettyä liitettä ei voitu tuoda tähän muistiinpanoon, joten sen lohko jätettiin pois",
+      "filesUnreadable": "Kopioituja tiedostoja ei voitu lukea. Kopioi ne uudelleen tiedostonhallinnassa."
     },
     "checkboxTask": {
       "converted": "Valintaruutu muutettu tehtäväksi",

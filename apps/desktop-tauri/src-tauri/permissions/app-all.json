@@ -322,6 +322,7 @@
           "notes_list_vault_attachments",
           "notes_move",
           "notes_open_external",
+          "notes_paste_clipboard_files",
           "notes_preview_by_title",
           "notes_remove_property_option",
           "notes_rename",

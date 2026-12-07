@@ -576,7 +576,8 @@
     },
     "paste": {
       "attachmentMissing": "貼上的附件已不在複製來源的儲存庫中，因此未加入其區塊",
-      "attachmentFailed": "無法將貼上的附件帶入此筆記，因此未加入其區塊"
+      "attachmentFailed": "無法將貼上的附件帶入此筆記，因此未加入其區塊",
+      "filesUnreadable": "無法讀取複製的檔案。請在檔案管理員中重新複製。"
     },
     "checkboxTask": {
       "converted": "核取方塊已轉換為任務",

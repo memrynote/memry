@@ -576,7 +576,8 @@
     },
     "paste": {
       "attachmentMissing": "Un atașament lipit nu mai este în seiful din care a fost copiat, așa că blocul său a fost omis",
-      "attachmentFailed": "Un atașament lipit nu a putut fi adus în această notă, așa că blocul său a fost omis"
+      "attachmentFailed": "Un atașament lipit nu a putut fi adus în această notă, așa că blocul său a fost omis",
+      "filesUnreadable": "Fișierele copiate nu au putut fi citite. Copiază-le din nou în managerul de fișiere."
     },
     "checkboxTask": {
       "converted": "Casetă de selectare transformată în sarcină",

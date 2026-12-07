@@ -576,7 +576,8 @@
     },
     "paste": {
       "attachmentMissing": "Wklejonego załącznika nie ma już w sejfie, z którego został skopiowany, więc jego blok pominięto",
-      "attachmentFailed": "Nie udało się przenieść wklejonego załącznika do tej notatki, więc jego blok pominięto"
+      "attachmentFailed": "Nie udało się przenieść wklejonego załącznika do tej notatki, więc jego blok pominięto",
+      "filesUnreadable": "Nie udało się odczytać skopiowanych plików. Skopiuj je ponownie w menedżerze plików."
     },
     "checkboxTask": {
       "converted": "Zamieniono pole wyboru na zadanie",

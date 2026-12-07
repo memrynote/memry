@@ -1,6 +1,8 @@
 // The note editor menu's Paste with a file copied in Explorer, Finder or a Linux file manager
 // (#7199). The page's async clipboard API cannot read a file list, so the menu runs the webview's
 // own paste command (`shell_paste`), and the paste event carries the file as Cmd/Ctrl+V does.
+// WebKitGTK hands that event no file, only an empty `text/uri-list`, so on Linux the editor asks
+// the shell to read the clipboard's file list (`notes_paste_clipboard_files`, #7217).
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -62,11 +64,6 @@ test('the editor menu Paste pastes a file copied in the file manager as an image
   app,
   page
 }) => {
-  // WebKitGTK hands the page no file for a copied file list: with `text/uri-list` on the
-  // clipboard, a real Ctrl+V in WebKitGTK 2.52.6 fires a paste whose types are
-  // `["text/uri-list"]`, with no files and an empty `getData` (#7199). The menu's native paste
-  // gets what Ctrl+V gets, so Linux has no file to paste either way.
-  test.skip(process.platform === 'linux', 'WebKitGTK passes no copied file to a paste')
   await vaultOpen(page)
   const note = await createNote(page, {
     title: `Menu paste ${Date.now().toString(36)}`,

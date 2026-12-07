@@ -576,7 +576,8 @@
     },
     "paste": {
       "attachmentMissing": "En inklistrad bilaga finns inte längre i valvet den kopierades från, så dess block utelämnades",
-      "attachmentFailed": "En inklistrad bilaga kunde inte hämtas till den här anteckningen, så dess block utelämnades"
+      "attachmentFailed": "En inklistrad bilaga kunde inte hämtas till den här anteckningen, så dess block utelämnades",
+      "filesUnreadable": "De kopierade filerna kunde inte läsas. Kopiera dem igen i filhanteraren."
     },
     "checkboxTask": {
       "converted": "Kryssrutan blev en uppgift",

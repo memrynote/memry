@@ -574,6 +574,9 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
   // creation-time problem: the default and the menu opener come in by ref.
   const pdfDisplayModeRef = useRef(editorSettings.pdfDisplayMode)
   const openPdfDisplayMenuRef = useRef<(blockId: string) => void>(() => {})
+  // The paste handler is handed to BlockNote at creation too; it reaches the file upload's paste
+  // of a Linux file manager's copy, which needs the editor, through this ref.
+  const pasteOsFilesRef = useRef<() => Promise<void>>(async () => {})
   useEffect(() => {
     pdfDisplayModeRef.current = editorSettings.pdfDisplayMode
   }, [editorSettings.pdfDisplayMode])
@@ -755,7 +758,8 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
         handleEditorPaste({
           ...context,
           resolveNotePath: fetchNotePath,
-          getNoteId: () => noteIdRef.current
+          getNoteId: () => noteIdRef.current,
+          pasteOsFiles: () => void pasteOsFilesRef.current()
         })
     })
   )
@@ -935,7 +939,7 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
   useEffect(() => {
     openPdfDisplayMenuRef.current = openPdfDisplayMenu
   }, [openPdfDisplayMenu])
-  useEditorFileUpload({
+  const { pasteClipboardFiles } = useEditorFileUpload({
     editor,
     noteId,
     editable,
@@ -947,6 +951,9 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
     pdfDisplay: editorSettings.pdfDisplayMode,
     onPdfInserted: openPdfDisplayMenu
   })
+  useEffect(() => {
+    pasteOsFilesRef.current = pasteClipboardFiles
+  }, [pasteClipboardFiles])
 
   // Hook #6b: `/image`, paste and drop inside a table cell → inline image (#1640)
   const { pickImageForCell } = useTableCellImage({ editor, editable, containerRef, noteIdRef })

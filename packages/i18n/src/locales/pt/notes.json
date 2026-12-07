@@ -576,7 +576,8 @@
     },
     "paste": {
       "attachmentMissing": "Um anexo colado já não está no cofre de onde foi copiado, por isso o bloco foi omitido",
-      "attachmentFailed": "Não foi possível trazer um anexo colado para esta nota, por isso o bloco foi omitido"
+      "attachmentFailed": "Não foi possível trazer um anexo colado para esta nota, por isso o bloco foi omitido",
+      "filesUnreadable": "Não foi possível ler os ficheiros copiados. Copie-os novamente no seu gestor de ficheiros."
     },
     "checkboxTask": {
       "converted": "Caixa de seleção convertida em tarefa",

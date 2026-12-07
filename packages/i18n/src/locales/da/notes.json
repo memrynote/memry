@@ -576,7 +576,8 @@
     },
     "paste": {
       "attachmentMissing": "En indsat vedhæftning findes ikke længere i den boks, den blev kopieret fra, så dens blok blev udeladt",
-      "attachmentFailed": "En indsat vedhæftning kunne ikke hentes ind i denne note, så dens blok blev udeladt"
+      "attachmentFailed": "En indsat vedhæftning kunne ikke hentes ind i denne note, så dens blok blev udeladt",
+      "filesUnreadable": "De kopierede filer kunne ikke læses. Kopiér dem igen i din filhåndtering."
     },
     "checkboxTask": {
       "converted": "Afkrydsningsfelt omdannet til opgave",

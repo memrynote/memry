@@ -576,7 +576,8 @@
     },
     "paste": {
       "attachmentMissing": "Yapıştırılan ek, kopyalandığı kasada artık yok, bu yüzden bloğu eklenmedi",
-      "attachmentFailed": "Yapıştırılan ek bu nota getirilemedi, bu yüzden bloğu eklenmedi"
+      "attachmentFailed": "Yapıştırılan ek bu nota getirilemedi, bu yüzden bloğu eklenmedi",
+      "filesUnreadable": "Kopyalanan dosyalar okunamadı. Dosya yöneticisinde yeniden kopyalayın."
     },
     "checkboxTask": {
       "converted": "Onay kutusu göreve dönüştürüldü",

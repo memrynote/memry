@@ -1,6 +1,7 @@
 /* oxlint-disable typescript/no-explicit-any */
 
 import type { BlockNoteEditor } from '@blocknote/core'
+import { hidesOsFiles } from '@/lib/drop-stage'
 import { pasteWithNoteMarkdown } from './paste-markdown'
 import { insertUrlAsLink, readBareUrl } from './paste-url-link'
 
@@ -51,6 +52,8 @@ interface PasteContext {
   resolveNotePath?: () => Promise<string | undefined>
   /** The open note's id, so blocks pasted from another note bring their attachments. */
   getNoteId?: () => string | undefined
+  /** Pastes the files a Linux file manager copied, which WebKitGTK hides from the page. */
+  pasteOsFiles?: () => void
 }
 
 /**
@@ -111,9 +114,15 @@ export function handleEditorPaste({
   event,
   defaultPasteHandler,
   resolveNotePath,
-  getNoteId
+  getNoteId,
+  pasteOsFiles
 }: PasteContext): boolean | undefined {
   const clipboard = event?.clipboardData
+  if (clipboard && pasteOsFiles && hidesOsFiles(clipboard)) {
+    event.preventDefault()
+    pasteOsFiles()
+    return true
+  }
   if (clipboard) {
     readTextWithUnixLineEndings(clipboard)
     readImageFileOverImageOnlyHtml(clipboard)

@@ -560,6 +560,12 @@ export const commands = {
 	notesDeleteAttachment: (noteId: string, filename: string) => __TAURI_INVOKE<DeletedAttachment>("notes_delete_attachment", { noteId, filename }),
 	/**  `notes:list-attachments`: the files of the note's attachments folder. */
 	notesListAttachments: (noteId: string) => __TAURI_INVOKE<AttachmentInfo[]>("notes_list_attachments", { noteId }),
+	/**
+	 *  Uploads the files a file manager copied to the note, one after another, for the calling page.
+	 *  The shell reads their paths off the clipboard (`shell::clipboard::file_paths`); the page names
+	 *  none.
+	 */
+	notesPasteClipboardFiles: (noteId: string) => __TAURI_INVOKE<PastedFiles>("notes_paste_clipboard_files", { noteId }),
 	/**  Cancels a chunked upload; its part file is deleted. */
 	notesUploadAttachmentAbort: (id: string) => __TAURI_INVOKE<null>("notes_upload_attachment_abort", { id }),
 	/**
@@ -5637,6 +5643,15 @@ export type PastedAttachmentSource = {
 	noteId: string,
 };
 
+/**
+ *  The answer of `notes_paste_clipboard_files`: the files saved, and the message of each one that
+ *  was not. Both empty when the clipboard names no file the app may read, or could not be read.
+ */
+export type PastedFiles = {
+	saved: SavedAttachment[],
+	failed: string[],
+};
+
 /**  `PauseSyncResult`. */
 export type PauseSyncResult = {
 	success: boolean,
@@ -6671,6 +6686,17 @@ export type SameDayEntryView = {
 export type SandboxInfo = {
 	path: string,
 	exists: boolean,
+};
+
+/**  A saved attachment: `AttachmentResult` of `@memry/rpc/notes` without its envelope. */
+export type SavedAttachment = {
+	/**  The ref the note carries: note-relative, or a `memry-file:` URL. */
+	path: string,
+	/**  The name the file was uploaded under. */
+	name: string,
+	size: number,
+	mimeType: string,
+	type: AttachmentKind,
 };
 
 /**  `SavedFilterCreateSchema`. */

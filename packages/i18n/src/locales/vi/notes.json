@@ -576,7 +576,8 @@
     },
     "paste": {
       "attachmentMissing": "Tệp đính kèm đã dán không còn trong kho mà nó được sao chép từ đó, nên khối của nó đã bị bỏ qua",
-      "attachmentFailed": "Không thể đưa tệp đính kèm đã dán vào ghi chú này, nên khối của nó đã bị bỏ qua"
+      "attachmentFailed": "Không thể đưa tệp đính kèm đã dán vào ghi chú này, nên khối của nó đã bị bỏ qua",
+      "filesUnreadable": "Không thể đọc các tệp đã sao chép. Hãy sao chép lại trong trình quản lý tệp."
     },
     "checkboxTask": {
       "converted": "Đã chuyển hộp kiểm thành công việc",

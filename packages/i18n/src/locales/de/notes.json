@@ -576,7 +576,8 @@
     },
     "paste": {
       "attachmentMissing": "Ein eingefügter Anhang ist nicht mehr im Tresor, aus dem er kopiert wurde, daher wurde sein Block ausgelassen",
-      "attachmentFailed": "Ein eingefügter Anhang konnte nicht in diese Notiz übernommen werden, daher wurde sein Block ausgelassen"
+      "attachmentFailed": "Ein eingefügter Anhang konnte nicht in diese Notiz übernommen werden, daher wurde sein Block ausgelassen",
+      "filesUnreadable": "Die kopierten Dateien konnten nicht gelesen werden. Kopiere sie im Dateimanager erneut."
     },
     "checkboxTask": {
       "converted": "Kontrollkästchen in eine Aufgabe umgewandelt",

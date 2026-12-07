@@ -14,6 +14,7 @@
 //! | an uploads folder linked out of the vault is neither used nor swept | `inside_vault`, the sweep's check |
 //! | a link swapped in before the move is refused, and nothing is left  | the recheck in the move        |
 //! | the move never replaces a file at its target                        | `rename_no_replace`            |
+//! | a local file uploads whole in parts; a folder, pipe or missing file is refused | `upload_file`     |
 
 #[allow(unused_imports)]
 use crate::device_key;
@@ -102,6 +103,60 @@ fn a_chunked_upload_lands_whole_only_after_its_last_part() {
         uploads.write_chunk(&open, &id, bytes.len() as u64, b""),
         Err(AttachmentError::UploadGone)
     ));
+}
+
+#[test]
+fn a_local_file_uploads_whole_in_parts_and_a_folder_or_missing_file_is_refused() {
+    let (e, uploads, note) = open_vault();
+    let open = e.session.current().unwrap();
+    let outside = tempfile::tempdir().unwrap();
+    let source = outside.path().join("Copied clip.mp4");
+    let bytes = pattern(CHUNK_BYTES + 7);
+    fs::write(&source, &bytes).unwrap();
+
+    let saved = uploads.upload_file(&open, "main", &note, &source).unwrap();
+    assert!(saved.path.ends_with("-Copied-clip.mp4"), "{}", saved.path);
+    assert_eq!(saved.size, bytes.len());
+    assert!(fs::read(&saved.disk_path).unwrap() == bytes);
+    assert!(
+        fs::read(&source).unwrap() == bytes,
+        "the source is left as it was"
+    );
+    assert_eq!(parts(&e), Vec::<String>::new());
+
+    let empty = outside.path().join("empty.txt");
+    fs::write(&empty, b"").unwrap();
+    assert_eq!(
+        uploads
+            .upload_file(&open, "main", &note, &empty)
+            .unwrap()
+            .size,
+        0
+    );
+
+    let folder = outside.path().join("photos.png");
+    fs::create_dir(&folder).unwrap();
+    assert!(matches!(
+        uploads.upload_file(&open, "main", &note, &folder),
+        Err(AttachmentError::UnsupportedType(_))
+    ));
+    assert!(matches!(
+        uploads.upload_file(&open, "main", &note, &outside.path().join("gone.png")),
+        Err(AttachmentError::FileNotFound)
+    ));
+    // Opening a pipe would wait for a writer that never comes.
+    #[cfg(unix)]
+    {
+        let pipe = outside.path().join("pipe.png");
+        let made = std::process::Command::new("mkfifo").arg(&pipe).status();
+        assert!(made.unwrap().success());
+        assert!(matches!(
+            uploads.upload_file(&open, "main", &note, &pipe),
+            Err(AttachmentError::UnsupportedType(_))
+        ));
+    }
+    assert_eq!(names(&attachments_of(&e, &note)).len(), 2);
+    assert_eq!(parts(&e), Vec::<String>::new());
 }
 
 #[test]

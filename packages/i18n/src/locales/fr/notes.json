@@ -576,7 +576,8 @@
     },
     "paste": {
       "attachmentMissing": "Une pièce jointe collée n'est plus dans le coffre d'où elle a été copiée, son bloc a donc été omis",
-      "attachmentFailed": "Impossible d'importer une pièce jointe collée dans cette note, son bloc a donc été omis"
+      "attachmentFailed": "Impossible d'importer une pièce jointe collée dans cette note, son bloc a donc été omis",
+      "filesUnreadable": "Impossible de lire les fichiers copiés. Copiez-les à nouveau dans votre gestionnaire de fichiers."
     },
     "checkboxTask": {
       "converted": "Case à cocher convertie en tâche",
