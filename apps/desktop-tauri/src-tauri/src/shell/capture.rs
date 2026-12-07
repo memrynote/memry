@@ -13,14 +13,18 @@ use memry_desktop::registry::AppConfig;
 use memry_desktop::seams::secure_store::{DeviceIdentityStore, KeyringStore};
 use memry_desktop::services::capture::ingest::Ingested;
 use memry_desktop::services::capture::pairing::Pairing;
-use memry_desktop::services::capture::{self, Announce, CaptureDeps, CaptureServer, Consent};
-use memry_desktop::services::inbox_items::{InboxItems, InboxListItemView};
+use memry_desktop::services::capture::{
+    self, Announce, CaptureDeps, CaptureFiler, CaptureServer, Consent, HeroDownload,
+};
+use memry_desktop::services::inbox_items::{FileTarget, InboxItems, InboxListItemView};
+use memry_desktop::services::web_fetch::WebFetch;
 use memry_desktop::session::{OpenVault, Session};
 use memry_desktop::telemetry::diagnostics::Failure;
 use tauri::{AppHandle, Manager, Runtime, Wry};
 
 use crate::commands::error::{CommandError, ErrorKind};
-use crate::commands::inbox_crud::calendar_effects;
+use crate::commands::inbox_crud::{calendar_effects, publish};
+use crate::commands::notes;
 use crate::deep_link::DeepLinkRouter;
 use crate::events::{InboxCapturedEvent, InboxItemChanges, InboxUpdatedEvent, broadcast};
 use crate::shutdown::ShutdownService;
@@ -73,8 +77,8 @@ fn start(app: &AppHandle<Wry>) -> Result<(), CommandError> {
         pairing,
         consent: consent(app),
         version: app.package_info().version.to_string(),
-        hero: None,
-        filer: None,
+        hero: hero(app),
+        filer: Some(filer(app)),
         announce: Some(announcer(app)),
         telemetry: telemetry.clone(),
     };
@@ -139,6 +143,40 @@ pub fn announcer<R: Runtime>(app: &AppHandle<R>) -> Announce {
             ),
         },
     )
+}
+
+/// The hero download through the Inbox's web client, which the `Handlers` stage manages
+/// (`commands::project_capture::init`); without one a capture gets no thumbnail.
+pub fn hero<R: Runtime>(app: &AppHandle<R>) -> Option<Arc<dyn HeroDownload>> {
+    let web = app.try_state::<WebFetch>()?;
+    Some(Arc::new(web.inner().clone()))
+}
+
+/// `routeCaptureToFolder`'s `fileToFolder(itemId, folder)` (`capture/folders.ts:46`): the
+/// inbox filing `inbox:file` runs, with no extra tags and checklists kept, announced as it is.
+pub fn filer<R: Runtime>(app: &AppHandle<R>) -> Arc<dyn CaptureFiler> {
+    Arc::new(Filer(app.clone()))
+}
+
+struct Filer<R: Runtime>(AppHandle<R>);
+
+impl<R: Runtime> CaptureFiler for Filer<R> {
+    fn file(&self, open: &OpenVault, item_id: &str, folder: &str) -> Result<(), String> {
+        let notes = notes::service(&self.0).map_err(|error| error.to_string())?;
+        let store = self.0.state::<Arc<DeviceIdentityStore>>().inner().clone();
+        let items = InboxItems::open(open, store).map_err(|error| error.to_string())?;
+        let target = FileTarget::Folder {
+            path: folder.to_owned(),
+            tags: Vec::new(),
+        };
+        let written = items.file(&notes, open, item_id.to_owned(), target, false);
+        publish(&self.0, written.wrote);
+        if written.response.success {
+            Ok(())
+        } else {
+            Err(written.response.error.unwrap_or_default())
+        }
+    }
 }
 
 fn listed(

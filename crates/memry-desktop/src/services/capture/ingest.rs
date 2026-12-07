@@ -9,7 +9,9 @@ use std::sync::Arc;
 
 use memry_core::api::errors::StorageError;
 use memry_core::crypto::sodium;
-use memry_core::domain::inbox::ingest::{InboxArticle, InboxArticleFiles, InboxArticlePdf};
+use memry_core::domain::inbox::ingest::{
+    InboxArticle, InboxArticleFiles, InboxArticlePdf, is_plain_name,
+};
 use memry_core::domain::inbox::write::check_file;
 use memry_core::seams::secure_store::SecureStore;
 
@@ -156,6 +158,9 @@ fn store_files(vault: &Path, id: &str, capture: &ArticleCapture) -> InboxArticle
     files
 }
 
+/// A repeat URL enriches a capture whose id may have synced in from a peer unchecked, so one
+/// that is not a plain name gets no hero rather than a write outside its folder, as the
+/// metadata job does (Electron downloads it regardless).
 async fn download_hero(
     hero: Option<&dyn HeroDownload>,
     open: &OpenVault,
@@ -163,6 +168,10 @@ async fn download_hero(
     article: &InboxArticle,
 ) -> Option<String> {
     let (hero, url) = (hero?, article.hero_image.as_deref()?);
+    if !is_plain_name(id) {
+        tracing::warn!(scope = "Capture", "hero_skipped_capture_id_not_plain");
+        return None;
+    }
     let dir = item_dir(&open.path, id);
     let name = hero.download(url, &dir).await?;
     Some(format!("attachments/inbox/{id}/{name}"))

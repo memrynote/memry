@@ -31,7 +31,7 @@ fn announce<R: Runtime, T>(app: &AppHandle<R>, written: Written<T>) -> T {
 
 /// Sends each write's event in order, then the calendar effects of the synced captures. Their
 /// outbox rows ask for their own push.
-pub(super) fn publish<R: Runtime>(app: &AppHandle<R>, wrote: impl IntoIterator<Item = Wrote>) {
+pub(crate) fn publish<R: Runtime>(app: &AppHandle<R>, wrote: impl IntoIterator<Item = Wrote>) {
     let wrote: Vec<Wrote> = wrote.into_iter().collect();
     let synced: Vec<String> = wrote
         .iter()
