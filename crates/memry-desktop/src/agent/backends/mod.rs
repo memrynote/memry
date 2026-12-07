@@ -100,8 +100,8 @@ pub fn agent_workdir(workdirs: &Path, vault_id: &str) -> PathBuf {
     workdirs.join(vault_dir_name(vault_id))
 }
 
-/// `createAgentBackendRegistry`: Claude Code and Codex, for turns and one-shot runs; Antigravity
-/// and the local engine join in the next stages, and are unknown until then.
+/// `createAgentBackendRegistry`: Claude Code and Codex; Antigravity and the local engine join
+/// in the next stages, and are unknown until then.
 pub struct CliBackends {
     claude: Arc<ClaudeBackend>,
     codex: Arc<CodexBackend>,
