@@ -276,7 +276,7 @@ describe('more major hooks coverage', () => {
     ).toBe(false)
   })
 
-  it('fires inbox snooze notifications with query invalidation and a shell notification', async () => {
+  it('refreshes the inbox and toasts on a resurface, leaving the banner to the shell', async () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
 
@@ -287,17 +287,8 @@ describe('more major hooks coverage', () => {
     }) => void
     callback({ items: [{ id: 'item-a', title: 'Read paper' }] })
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['inbox', 'lists'] })
-    // `t` is stubbed to echo its key here, so these assert the wiring; the
+    // `t` is stubbed to echo its key here, so this asserts the wiring; the
     // rendered copy is covered in use-inbox-notifications.test.tsx.
-    await waitFor(() =>
-      expect(mocks.notificationShow).toHaveBeenCalledWith({
-        key: 'inbox-snooze-due:item-a',
-        title: 'Read paper',
-        body: 'snoozeDue.notificationBody',
-        silent: false,
-        route: { kind: 'focus' }
-      })
-    )
     expect(mocks.toastInfo).toHaveBeenCalledWith('snoozeDue.toast')
 
     callback({
@@ -306,32 +297,23 @@ describe('more major hooks coverage', () => {
         { id: 'item-c', title: 'Two' }
       ]
     })
-    await waitFor(() =>
-      expect(mocks.notificationShow).toHaveBeenCalledWith({
-        key: 'inbox-snooze-due:item-b,item-c',
-        title: 'snoozeDue.notificationTitle',
-        body: 'snoozeDue.notificationBody',
-        silent: false,
-        route: { kind: 'focus' }
-      })
-    )
-    expect(mocks.toastInfo).toHaveBeenCalledWith('snoozeDue.toast')
+    expect(mocks.toastInfo).toHaveBeenCalledTimes(2)
 
     callback({ items: [] })
     expect(invalidate).toHaveBeenCalledTimes(2)
+    // The Rust snooze pass raises the one OS banner per resurface.
+    await Promise.resolve()
+    expect(mocks.notificationPermission).not.toHaveBeenCalled()
+    expect(mocks.notificationShow).not.toHaveBeenCalled()
   })
 
-  it('keys snooze notifications by resurfaced item id so concurrent mounts collapse to one banner', async () => {
-    // Split view (or a second window) mounts the inbox page twice, and the
-    // snooze-due event is delivered to every subscriber.
+  it('raises no banner from any mount when split view mounts the inbox twice', async () => {
     renderHook(() => useInboxNotifications(), { wrapper: queryWrapper() })
     renderHook(() => useInboxNotifications(), { wrapper: queryWrapper() })
 
     type SnoozeCallback = (event: { items: Array<{ id: string; title: string }> }) => void
     const first = mocks.onInboxSnoozeDue.mock.calls[0][0] as SnoozeCallback
     const second = mocks.onInboxSnoozeDue.mock.calls[1][0] as SnoozeCallback
-
-    // Same resurface, different sources, and item order is not guaranteed.
     const dueItems = [
       { id: 'item-2', title: 'Read paper' },
       { id: 'item-1', title: 'Read paper' }
@@ -339,17 +321,8 @@ describe('more major hooks coverage', () => {
     first({ items: dueItems })
     second({ items: [...dueItems].toReversed() })
 
-    await waitFor(() => expect(mocks.notificationShow).toHaveBeenCalledTimes(2))
-    const keys = mocks.notificationShow.mock.calls.map(([request]) => request.key)
-    expect(keys).toEqual(['inbox-snooze-due:item-1,item-2', 'inbox-snooze-due:item-1,item-2'])
-
-    // A genuinely new resurface sharing the same title is still its own banner.
-    first({ items: [{ id: 'item-3', title: 'Read paper' }] })
-    await waitFor(() =>
-      expect(mocks.notificationShow).toHaveBeenLastCalledWith(
-        expect.objectContaining({ key: 'inbox-snooze-due:item-3', title: 'Read paper' })
-      )
-    )
+    await Promise.resolve()
+    expect(mocks.notificationShow).not.toHaveBeenCalled()
   })
 
   it('loads project, month entries, and year stats query hooks', async () => {

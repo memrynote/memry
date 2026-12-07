@@ -1,7 +1,7 @@
 //! The inbox's minute tick in the app (`startSnoozeScheduler`, `startInboxReviewScheduler`): the
 //! scheduler of `memry_desktop::shell::inbox_review` starts with the other schedulers, tells the
-//! renderer of resurfaced snoozes, shows the review notification through [`NotificationService`]
-//! and tells the renderer. A click on the review notification opens the inbox.
+//! renderer of resurfaced snoozes, shows the review and snooze-due notifications through
+//! [`NotificationService`] and tells the renderer. A click on either opens the inbox.
 
 use std::sync::Arc;
 
@@ -9,7 +9,7 @@ use memry_desktop::locale::LocaleService;
 use memry_desktop::seams::secure_store::DeviceIdentityStore;
 use memry_desktop::session::Session;
 use memry_desktop::shell::inbox_review::{
-    self, InboxReview, LocalMinute, NOTIFICATION_KEY, OPEN_HANDLER, ReviewNotice, ReviewOutlet,
+    self, InboxReview, LocalMinute, OPEN_HANDLER, ReviewNotice, ReviewOutlet, SNOOZE_HANDLER,
     SnoozeDueItem,
 };
 use memry_desktop::telemetry::Service;
@@ -43,17 +43,18 @@ impl ReviewOutlet for ShellOutlet {
     fn show(&self, notice: ReviewNotice) {
         let app = self.0.clone();
         tauri::async_runtime::spawn(async move {
+            let key = notice.key.clone();
             let request = NotificationRequest {
-                key: NOTIFICATION_KEY.to_owned(),
+                key: notice.key,
                 title: notice.title,
                 body: notice.body,
                 silent: false,
-                route: NotificationRoute::Handler(OPEN_HANDLER.to_owned()),
+                route: NotificationRoute::Handler(notice.handler.to_owned()),
             };
             if let Err(error) = app.state::<NotificationService>().show(&app, request).await {
                 tracing::warn!(
                     scope = "InboxReview",
-                    "the review notification was not shown: {error}"
+                    "the notification {key} was not shown: {error}"
                 );
             }
         });
@@ -88,6 +89,19 @@ pub fn snooze_due<R: Runtime>(app: &AppHandle<R>, items: Vec<SnoozeDueItem>) {
     broadcast(app, InboxSnoozeDueEvent { count, items });
 }
 
+/// What a click runs, given the notification's key.
+pub type Click<R> = fn(&AppHandle<R>, &str);
+
+/// What a click on each of this module's notifications runs: the review nudge and the snooze-due
+/// banner both open the inbox.
+pub fn clicks<R: Runtime>() -> [(&'static str, Click<R>); 2] {
+    [(OPEN_HANDLER, open_inbox), (SNOOZE_HANDLER, open_inbox)]
+}
+
+fn open_inbox<R: Runtime>(app: &AppHandle<R>, _key: &str) {
+    broadcast(app, InboxReviewOpenEvent {});
+}
+
 /// Runs in `Schedulers`, after the session (`VaultOpen`), the power monitor (`Handlers`) and
 /// the notification service (`Plugins`) exist. The launch's vault is already open, so the first
 /// tick checks it.
@@ -101,10 +115,10 @@ fn start(app: &AppHandle<Wry>) -> Result<(), CommandError> {
         Arc::new(ShellOutlet(app.clone())),
     ));
     app.manage(review.clone());
-    app.state::<NotificationService>().on_click(
-        OPEN_HANDLER,
-        Arc::new(|app, _key| broadcast(app, InboxReviewOpenEvent {})),
-    );
+    let notifications = app.state::<NotificationService>();
+    for (name, open) in clicks::<Wry>() {
+        notifications.on_click(name, Arc::new(open));
+    }
     let power = app.state::<PowerMonitor>().subscribe();
     tauri::async_runtime::spawn(inbox_review::run(power, opens, move || {
         let review = review.clone();
