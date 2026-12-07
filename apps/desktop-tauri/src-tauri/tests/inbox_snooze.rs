@@ -2,16 +2,21 @@
 //! `inbox:snooze`, `inbox:unsnooze`, `inbox:getSnoozed` in `ipc/inbox-handlers.ts` and
 //! `inbox/snooze.ts`): a snooze hides the capture from the list, lists it as snoozed, queues it
 //! and sends `inbox:snoozed`; an unsnooze brings it back without an event; and the resurface pass
-//! sends `inbox:snooze-due` once for a snooze that came due, also after a restart.
+//! sends `inbox:snooze-due` once for a snooze that came due, also after a restart, with one
+//! banner whose click opens the inbox.
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use memry_core::domain::inbox::write;
 use memry_desktop::seams::secure_store::DeviceIdentityStore;
 use memry_desktop::session::{OpenSource, Session};
-use memry_desktop::shell::inbox_review::{InboxReview, ReviewNotice, ReviewOutlet, SnoozeDueItem};
-use memry_tauri::events::{InboxSnoozeDueEvent, InboxSnoozedEvent, InboxUpdatedEvent};
+use memry_desktop::shell::inbox_review::{
+    InboxReview, ReviewNotice, ReviewOutlet, SNOOZE_HANDLER, SnoozeDueItem,
+};
+use memry_tauri::events::{
+    InboxReviewOpenEvent, InboxSnoozeDueEvent, InboxSnoozedEvent, InboxUpdatedEvent,
+};
 use serde_json::{Value, json};
 use tauri::test::MockRuntime;
 use tauri::{AppHandle, Manager};
@@ -24,17 +29,22 @@ const LATER: &str = "2999-01-01T00:00:00.000Z";
 const SOONER: &str = "2998-06-01T12:30:00.000Z";
 const HOUR: i64 = 60 * 60 * 1000;
 
-/// The app's outlet for the resurface pass: the shell's `snooze_due`, nothing else.
-struct Outlet(AppHandle<MockRuntime>);
+type Banners = Arc<Mutex<Vec<ReviewNotice>>>;
+
+/// The app's outlet for the resurface pass: the shell's `snooze_due`, and the banners recorded in
+/// place of the OS notification.
+struct Outlet(AppHandle<MockRuntime>, Banners);
 
 impl ReviewOutlet for Outlet {
     fn locale(&self) -> String {
         "en".to_owned()
     }
     fn supported(&self) -> bool {
-        false
+        true
     }
-    fn show(&self, _: ReviewNotice) {}
+    fn show(&self, notice: ReviewNotice) {
+        self.1.lock().unwrap().push(notice);
+    }
     fn due(&self, _: i64) {}
     fn snooze_due(&self, items: Vec<SnoozeDueItem>) {
         memry_tauri::shell::inbox_review::snooze_due(&self.0, items);
@@ -43,10 +53,16 @@ impl ReviewOutlet for Outlet {
 
 /// The scheduler's pass as the app builds it at launch.
 pub(crate) fn review(f: &Fixture) -> InboxReview {
+    review_with_banners(f).0
+}
+
+fn review_with_banners(f: &Fixture) -> (InboxReview, Banners) {
     let app = f.mocked.webview.app_handle().clone();
     let session = app.state::<Session>().inner().clone();
     let store = app.state::<Arc<DeviceIdentityStore>>().inner().clone();
-    InboxReview::new(session, store, Arc::new(Outlet(app)))
+    let banners = Banners::default();
+    let outlet = Outlet(app, banners.clone());
+    (InboxReview::new(session, store, Arc::new(outlet)), banners)
 }
 
 fn now_ms() -> i64 {
@@ -253,4 +269,34 @@ fn a_snooze_that_came_due_while_the_app_was_closed_resurfaces_once_at_the_next_l
     assert_eq!(heard[0]["items"][0]["id"], ids[0].as_str());
     assert_eq!(listed(&f, false), [ids[0].clone()]);
     assert!(snoozed_ids(&f).is_empty());
+}
+
+/// The snooze-due banner (#3544): raised once by the pass, not by the renderer, and a click on it
+/// runs the handler the shell registers under its route, which opens the inbox.
+#[test]
+fn a_resurface_raises_one_banner_whose_click_opens_the_inbox() {
+    let f = opened();
+    let opens = listen(&f, InboxReviewOpenEvent::NAME);
+    let ids = captures(&f, 2);
+    snooze(&f, &ids[0], LATER);
+    come_due(&f, &ids[0]);
+
+    let (review, banners) = review_with_banners(&f);
+    assert_eq!(review.resurface(), 1);
+    assert_eq!(review.resurface(), 0);
+    let shown = banners.lock().unwrap().clone();
+    assert_eq!(shown.len(), 1, "{shown:?}");
+    assert_eq!(shown[0].key, format!("inbox-snooze-due:{}", ids[0]));
+    assert_eq!(shown[0].title, get(&f, &ids[0])["title"].as_str().unwrap());
+    assert_eq!(shown[0].body, "Your snoozed item is ready for review");
+    assert_eq!(shown[0].handler, SNOOZE_HANDLER);
+
+    let app = f.mocked.webview.app_handle().clone();
+    let (_, click) = memry_tauri::shell::inbox_review::clicks::<MockRuntime>()
+        .into_iter()
+        .find(|(name, _)| *name == shown[0].handler)
+        .expect("the shell registers the banner's handler");
+    assert!(take(&opens).is_empty());
+    click(&app, &shown[0].key);
+    assert_eq!(take(&opens).len(), 1, "the click opens the inbox");
 }

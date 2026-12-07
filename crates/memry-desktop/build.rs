@@ -1,7 +1,8 @@
 //! Embeds the four namespaces the native process speaks (`errors`, `menu`, `system`,
-//! `notes`) from `packages/i18n/src/locales`. Each locale becomes one text blob of
-//! `key US value RS` records (`key` is `ns:dotted.path`, sorted); `i18n::catalog` indexes a
-//! blob on first use. Renderer-only namespaces are not embedded.
+//! `notes`) from `packages/i18n/src/locales`, and the few subtrees of renderer namespaces it
+//! also speaks (`SUBTREES`). Each locale becomes one text blob of `key US value RS` records
+//! (`key` is `ns:dotted.path`, sorted); `i18n::catalog` indexes a blob on first use. The rest of
+//! the renderer namespaces is not embedded.
 //!
 //! It also counts the `vault_desktop_write` operations of the agent MCP vectors into
 //! `MEMRY_DESKTOP_WRITE_OPERATIONS`, so the write gate fails the build until it classifies a new
@@ -20,6 +21,8 @@ use std::{env, fs};
 use serde_json::Value;
 
 const NAMESPACES: [&str; 4] = ["errors", "menu", "system", "notes"];
+/// `(namespace, top-level key)`: the snooze-due banner, raised natively (#3544).
+const SUBTREES: [(&str, &str); 1] = [("inbox", "snoozeDue")];
 const UNIT: char = '\u{1f}';
 const RECORD: char = '\u{1e}';
 
@@ -129,14 +132,21 @@ fn main() {
 
     let mut table = String::from("pub static LOCALES: &[(&str, &str)] = &[\n");
     for locale in &locales {
-        let mut messages = BTreeMap::new();
-        for ns in NAMESPACES {
+        let load = |ns: &str| -> Value {
             let file: PathBuf = root.join(locale).join(format!("{ns}.json"));
             println!("cargo:rerun-if-changed={}", file.display());
-            let json: Value = serde_json::from_str(&read(&file))
-                .unwrap_or_else(|error| panic!("{}: {error}", file.display()));
+            serde_json::from_str(&read(&file))
+                .unwrap_or_else(|error| panic!("{}: {error}", file.display()))
+        };
+        let mut messages = BTreeMap::new();
+        let trees = NAMESPACES.iter().map(|ns| (*ns, "", load(ns))).chain(
+            SUBTREES
+                .iter()
+                .filter_map(|(ns, subtree)| Some((*ns, *subtree, load(ns).get(subtree)?.clone()))),
+        );
+        for (ns, prefix, tree) in trees {
             let mut flat = BTreeMap::new();
-            flatten("", &json, &mut flat);
+            flatten(prefix, &tree, &mut flat);
             for (path, text) in flat {
                 messages.insert(format!("{ns}:{path}"), text);
             }

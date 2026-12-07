@@ -2,7 +2,8 @@
 //! the OS notification: once per local day at the set minute, again the same day after the
 //! schedule changes through the settings service, the test notification shown exactly once, and
 //! the scheduler's cadence on a paused clock. The snooze pass on the same tick: every capture due
-//! after a long sleep back once, and a snooze a peer changed honoured at the next tick.
+//! after a long sleep back once, a snooze a peer changed honoured at the next tick, and one
+//! snooze-due banner per pass that brought captures back.
 
 use std::collections::HashMap;
 use std::future::Future;
@@ -275,6 +276,8 @@ fn the_nudge_fires_once_per_local_day_at_the_set_minute() {
     assert_eq!(
         w.outlet.shown(),
         [ReviewNotice {
+            key: inbox_review::NOTIFICATION_KEY.to_owned(),
+            handler: inbox_review::OPEN_HANDLER,
             title: "Time to review your inbox".to_owned(),
             body: "You have 2 items to review.".to_owned(),
         }]
@@ -338,6 +341,8 @@ fn the_test_notification_shows_exactly_one() {
     assert_eq!(
         w.outlet.shown(),
         [ReviewNotice {
+            key: inbox_review::NOTIFICATION_KEY.to_owned(),
+            handler: inbox_review::OPEN_HANDLER,
             title: "Time to review your inbox".to_owned(),
             body: "This is a test — your daily review reminders will look like this.".to_owned(),
         }]
@@ -545,6 +550,81 @@ fn every_snooze_due_after_a_long_sleep_comes_back_once() {
         .map(|i| i.id)
         .collect();
     assert_eq!(snoozed, [ids[3].clone()], "tomorrow stays snoozed");
+}
+
+/// `useInboxNotifications`'s banner, raised by the pass and no longer by every mounted renderer:
+/// one per pass that brought captures back, none for a pass that found nothing, named by a lone
+/// capture or counted, keyed by the sorted ids, and routed to the handler that opens the inbox.
+#[test]
+fn each_resurface_raises_exactly_one_snooze_banner_that_opens_the_inbox() {
+    let w = world();
+    let vault = w.open();
+    let now = now_ms();
+    let lone = w.capture_id(&vault, "Quarterly review");
+    w.snooze(&vault, &lone, now - 60_000);
+
+    assert_eq!(w.review.resurface(), 1);
+    assert_eq!(
+        w.outlet.shown(),
+        [ReviewNotice {
+            key: format!("inbox-snooze-due:{lone}"),
+            handler: inbox_review::SNOOZE_HANDLER,
+            title: "Quarterly review".to_owned(),
+            body: "Your snoozed item is ready for review".to_owned(),
+        }]
+    );
+    assert_eq!(w.review.resurface(), 0);
+    assert_eq!(
+        w.outlet.shown().len(),
+        1,
+        "a pass that finds nothing is silent"
+    );
+
+    let mut ids: Vec<String> = ["One", "Two", "Three"]
+        .iter()
+        .map(|title| w.capture_id(&vault, title))
+        .collect();
+    for id in &ids {
+        w.snooze(&vault, id, now - 60_000);
+    }
+    assert_eq!(w.review.resurface(), 3);
+    ids.sort();
+    assert_eq!(
+        w.outlet.shown()[1..],
+        [ReviewNotice {
+            key: format!("inbox-snooze-due:{}", ids.join(",")),
+            handler: inbox_review::SNOOZE_HANDLER,
+            title: "3 snoozed items".to_owned(),
+            body: "Your snoozed items are ready".to_owned(),
+        }]
+    );
+
+    // The app's language, from the same catalogue as the renderer.
+    let events = w.outlet.snoozes_due.lock().unwrap().clone();
+    let german = inbox_review::snooze_notice("de", &events[0]);
+    assert_eq!(
+        (german.title.as_str(), german.body.as_str()),
+        (
+            "Quarterly review",
+            "Dein zurückgestelltes Element ist bereit zur Durchsicht"
+        )
+    );
+    let german = inbox_review::snooze_notice("de", &events[1]);
+    assert_eq!(
+        (german.title.as_str(), german.body.as_str()),
+        (
+            "3 zurückgestellte Elemente",
+            "Deine zurückgestellten Elemente sind bereit"
+        )
+    );
+
+    // A platform that cannot show it still hears of the resurface once.
+    w.outlet.unsupported.store(true, Ordering::SeqCst);
+    let late = w.capture_id(&vault, "late");
+    w.snooze(&vault, &late, now - 60_000);
+    assert_eq!(w.review.resurface(), 1);
+    assert_eq!(w.outlet.shown().len(), 2);
+    assert_eq!(w.outlet.snoozes_due().len(), 3);
 }
 
 /// The pass reads the store at every tick: a peer that moved a snooze into the past brings the
