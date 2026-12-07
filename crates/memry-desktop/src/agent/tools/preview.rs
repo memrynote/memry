@@ -120,9 +120,10 @@ pub enum PreviewError {
     TaskRead(#[from] StorageError),
 }
 
-/// Whether `tool` is a task write, previewed by [`preview_task_diff`] over the vault's tasks.
-pub fn is_task_write(tool: &str) -> bool {
-    tasks::TOOLS.contains(&tool)
+/// Whether `tool` called with `args` is a task write, previewed by [`preview_task_diff`] over
+/// the vault's tasks: a task tool, or a tag edit on a task.
+pub fn is_task_write(tool: &str, args: &Value) -> bool {
+    tasks::TOOLS.contains(&tool) || super::is_task_tag(tool, args)
 }
 
 /// `buildPreviewDiffResponse` for a task write: the task read through `tasks`, the owner the

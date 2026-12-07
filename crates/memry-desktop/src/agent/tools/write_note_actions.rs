@@ -18,7 +18,7 @@ use super::write_notes::{
     NoteWrites, body_warnings, folders_to_create, object, refused, stored_body, stored_note_reply,
     tool_folder, with_warnings,
 };
-use super::{arg, internal, not_available};
+use super::{arg, internal};
 use crate::agent::mcp::{ToolError, ToolErrorCode};
 use crate::attachments::{self, AttachmentError};
 use crate::import::assets::attachment_markdown;
@@ -50,10 +50,6 @@ pub fn call(
     match tool {
         "vault_add_html_artifact" => html_artifact(args, open, writes),
         "vault_add_tag" | "vault_remove_tag" => {
-            // The task side lands with the task writes (28-TASK-TOOLS).
-            if arg(args, "kind") == Some("task") {
-                return Err(not_available(&format!("{tool} on a task")));
-            }
             let tag = vec![arg(args, "tag").unwrap_or_default().to_owned()];
             let (add, remove) = match tool {
                 "vault_add_tag" => (tag, Vec::new()),

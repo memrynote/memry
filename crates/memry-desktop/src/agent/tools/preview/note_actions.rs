@@ -45,11 +45,8 @@ pub(super) fn preview_of(
 ) -> Result<ChangePreview, PreviewError> {
     let id = arg(args, "id").unwrap_or_default();
     Ok(match tool {
+        // On a task these are task writes ([`super::is_task_write`]).
         "vault_add_tag" | "vault_remove_tag" => {
-            // A task's tags are previewed with the task writes (28-TASK-TOOLS).
-            if arg(args, "kind") == Some("task") {
-                return Err(PreviewError::NotPorted(format!("{tool} on a task")));
-            }
             tag(args, tool == "vault_add_tag", read_note(open, id)?)
         }
         "vault_add_html_artifact" => html_artifact(args, read_note(open, id)?)?,

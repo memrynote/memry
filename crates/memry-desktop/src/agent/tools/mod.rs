@@ -193,6 +193,20 @@ impl VaultToolHost for DesktopToolHost {
                 .map(ToolReply::new)
             }
             view_file::TOOL => self.view_file(args).await,
+            _ if write_tasks::TOOLS.contains(&tool) || is_task_tag(tool, &args) => {
+                let Some(events) = self.task_events.clone() else {
+                    return Err(not_available(tool));
+                };
+                let open = self.open_vault()?;
+                let identity = Arc::clone(&self.identity);
+                let tool = tool.to_owned();
+                tokio::task::spawn_blocking(move || {
+                    write_tasks::call(&tool, &args, &open, identity, &*events)
+                })
+                .await
+                .map_err(internal)?
+                .map(ToolReply::new)
+            }
             _ if write_notes::TOOLS.contains(&tool)
                 || write_note_actions::TOOLS.contains(&tool)
                 || [
@@ -216,20 +230,6 @@ impl VaultToolHost for DesktopToolHost {
                         write_note_actions::call(tool, &args, &open, &writes)
                     }
                     _ => write_notes::call(&tool, &args, &open, &writes, identity),
-                })
-                .await
-                .map_err(internal)?
-                .map(ToolReply::new)
-            }
-            _ if write_tasks::TOOLS.contains(&tool) => {
-                let Some(events) = self.task_events.clone() else {
-                    return Err(not_available(tool));
-                };
-                let open = self.open_vault()?;
-                let identity = Arc::clone(&self.identity);
-                let tool = tool.to_owned();
-                tokio::task::spawn_blocking(move || {
-                    write_tasks::call(&tool, &args, &open, identity, &*events)
                 })
                 .await
                 .map_err(internal)?
@@ -261,6 +261,12 @@ fn note_reads(
         return Ok(items.pop().unwrap_or(Value::Null));
     }
     Ok(Value::Array(items))
+}
+
+/// `vault_add_tag` or `vault_remove_tag` on a task (`kind: "task"`): a task write, over the
+/// task owner; on a note it is a note write.
+fn is_task_tag(tool: &str, args: &Value) -> bool {
+    matches!(tool, "vault_add_tag" | "vault_remove_tag") && arg(args, "kind") == Some("task")
 }
 
 fn arg<'a>(args: &'a Value, key: &str) -> Option<&'a str> {

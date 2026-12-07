@@ -13,7 +13,7 @@ use memry_desktop::notes::read;
 use memry_desktop::notes::service::NotesService;
 use memry_desktop::session::OpenVault;
 use memry_tauri::events::{
-    JournalEntryCreatedEvent, JournalEntryDeletedEvent, NoteTagsChangedEvent,
+    JournalEntryCreatedEvent, JournalEntryDeletedEvent, NoteTagsChangedEvent, TaskUpdatedEvent,
 };
 use serde_json::{Value, json};
 use tauri::Manager as _;
@@ -21,6 +21,7 @@ use tauri_specta::Event as _;
 
 use crate::agent_chat::{Chat, Script};
 use crate::agent_preview::{pending, preview};
+use crate::agent_task_tools::{manage_device_store, tasks};
 use crate::agent_tools::{cards, chat, heard, write};
 
 fn open(chat: &Chat) -> OpenVault {
@@ -156,6 +157,63 @@ fn every_note_action_asks_and_lands_in_the_vault() {
         std::fs::read_to_string(&saved[0]).unwrap(),
         "<!doctype html><p>hi</p>"
     );
+}
+
+/// On a task the tag tools are task writes: the task owner writes the tag list, every window
+/// hears the task update, and the card previews the task's tags.
+#[test]
+fn a_tag_edit_on_a_task_lands_through_the_task_owner() {
+    let chat = chat();
+    let _keys = manage_device_store(&chat);
+    let tasks = tasks(&chat);
+    let updated_heard = heard(&chat, TaskUpdatedEvent::NAME);
+    let conversation = chat.create();
+    let task = write(
+        &chat,
+        &conversation,
+        "vault_create_task",
+        json!({ "title": "Call Ana", "tags": ["home"] }),
+    );
+    let id = task["id"].as_str().unwrap().to_owned();
+
+    let card = pending(
+        &chat,
+        &conversation,
+        "vault_add_tag",
+        json!({ "id": id, "kind": "task", "tag": "Work" }),
+    );
+    let previewed = preview(&chat, &conversation, &card).unwrap()["preview"].clone();
+    assert_eq!(
+        previewed["item"],
+        json!({ "type": "task", "id": id, "title": "Call Ana", "context": null })
+    );
+    assert_eq!(
+        previewed["fields"],
+        json!([{ "key": "tags", "before": "home", "after": "home, Work" }])
+    );
+    let answered = chat.results().len();
+    chat.approve(&conversation, &card);
+    chat.wait("the task tag", |chat| chat.results().len() > answered);
+    let tagged = chat.results().pop().unwrap()["structuredContent"].clone();
+    assert_eq!(tagged["tags"], json!(["home", "Work"]), "{tagged}");
+    chat.wait("the task update", |_| {
+        updated_heard
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|e| e["id"] == id.as_str())
+    });
+
+    // A removal takes every spelling that folds to the tag.
+    let untagged = write(
+        &chat,
+        &conversation,
+        "vault_remove_tag",
+        json!({ "id": id, "kind": "task", "tag": "WORK" }),
+    );
+    assert_eq!(untagged["tags"], json!(["home"]), "{untagged}");
+    let stored = serde_json::to_value(tasks.get(&id).unwrap().unwrap()).unwrap();
+    assert_eq!(stored["tags"], json!(["home"]));
 }
 
 /// An artifact for a note that does not exist is refused before any file is saved.

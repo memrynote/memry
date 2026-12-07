@@ -46,7 +46,7 @@ pub async fn agent_preview_diff<R: Runtime>(
                 format!("No preview is available for {} approvals", pending.name),
             ));
         }
-        let previewed = if is_task_write(&pending.name) {
+        let previewed = if is_task_write(&pending.name, &pending.args) {
             let tasks = super::tasks::tasks_service(&app)?;
             preview_task_diff(&tasks, &pending.name, &pending.args)
         } else {
