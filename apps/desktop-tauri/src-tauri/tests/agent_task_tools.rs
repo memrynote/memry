@@ -441,3 +441,51 @@ fn a_task_write_card_previews_the_fields_it_moves() {
         json!([{ "key": "order", "before": null, "after": format!("{id}, x") }])
     );
 }
+
+/// `build-change-preview.test.ts:167,186,198`: an update card lists only the columns that move,
+/// reads a key the call left out as leave alone, and prints a priority of 0 as set.
+#[test]
+fn a_task_update_card_lists_only_what_moves_and_leaves_absent_keys_alone() {
+    let chat = chat();
+    let _keys = manage_device_store(&chat);
+    let tasks = tasks(&chat);
+    let conversation = chat.create();
+    let title = "Ship the preview API";
+    let created = write(
+        &chat,
+        &conversation,
+        "vault_create_task",
+        json!({ "title": title, "due_date": "2026-10-12", "priority": 0 }),
+    );
+    let id = created["id"].as_str().unwrap().to_owned();
+    let task = stored(&tasks, &id);
+    let todo = task["statusId"].as_str().unwrap().to_owned();
+    let doing = tasks
+        .statuses(task["projectId"].as_str().unwrap())
+        .unwrap()
+        .into_iter()
+        .map(|status| status.id)
+        .find(|status| *status != todo)
+        .expect("a second status");
+    let fields = |args: Value| {
+        let conversation = chat.create();
+        let card = pending(&chat, &conversation, "vault_update_task", args);
+        preview(&chat, &conversation, &card).unwrap()["preview"]["fields"].clone()
+    };
+
+    assert_eq!(
+        fields(json!({ "id": id, "title": title, "due_date": "2026-10-15", "status_id": doing })),
+        json!([
+            { "key": "status", "before": todo, "after": doing },
+            { "key": "due_date", "before": "2026-10-12", "after": "2026-10-15" },
+        ])
+    );
+    assert_eq!(
+        fields(json!({ "id": id, "title": "Renamed" })),
+        json!([{ "key": "title", "before": title, "after": "Renamed" }])
+    );
+    assert_eq!(
+        fields(json!({ "id": id, "priority": 2 })),
+        json!([{ "key": "priority", "before": "0", "after": "2" }])
+    );
+}

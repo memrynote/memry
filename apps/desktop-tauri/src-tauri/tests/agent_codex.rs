@@ -450,3 +450,28 @@ fn a_cmd_shim_gets_the_prompt_on_stdin() {
         "{stdin}"
     );
 }
+
+/// `workdir.test.ts:55`: the vault's agent folder outlives the turn, so what one Codex turn
+/// wrote there is there for the next.
+#[cfg(unix)]
+#[test]
+fn what_a_codex_turn_wrote_is_there_for_the_next_codex_turn() {
+    let codex = codex(
+        "0.130.0",
+        r#"echo turn >> memory.txt
+n=$(wc -l < memory.txt | tr -d ' ')
+echo "{\"type\":\"item.completed\",\"item\":{\"id\":\"m1\",\"type\":\"agent_message\",\"text\":\"$n\"}}"
+echo '{"type":"turn.completed","usage":{}}'"#,
+    );
+    let conversation = codex.chat.create();
+    let reply = || {
+        let sent = codex
+            .chat
+            .send_text(&conversation, json!({ "backend": "codex_cli" }), "hi");
+        let end = codex.chat.ended(sent["turnId"].as_str().unwrap());
+        assert_eq!(end["outcome"], "completed", "{end}");
+        codex.chat.messages(&conversation).pop().unwrap()["content"]["data"]["text"].clone()
+    };
+    assert_eq!(reply(), "1");
+    assert_eq!(reply(), "2");
+}

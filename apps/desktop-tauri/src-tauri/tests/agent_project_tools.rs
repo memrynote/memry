@@ -477,3 +477,31 @@ fn a_project_or_status_write_card_previews_the_fields_it_moves() {
     assert_eq!(reorder["item"]["type"], "status");
     assert_eq!(reorder["item"]["title"], "1");
 }
+
+/// `build-change-preview.test.ts:330`: a project with no tasks or links loses nothing, and its
+/// delete card still says it is destructive and names it.
+#[test]
+fn an_empty_project_delete_card_lists_no_loss() {
+    let chat = chat();
+    let _keys = manage_device_store(&chat);
+    tasks(&chat);
+    let conversation = chat.create();
+    let id = id_of(&write(
+        &chat,
+        &conversation,
+        "vault_create_project",
+        json!({ "name": "Empty" }),
+    ));
+    let conversation = chat.create();
+    let card = pending(
+        &chat,
+        &conversation,
+        "vault_delete_project",
+        json!({ "id": id }),
+    );
+    let preview = preview(&chat, &conversation, &card).unwrap()["preview"].clone();
+    assert_eq!(preview["kind"], "loss");
+    assert_eq!(preview["loss"], json!([]));
+    assert_eq!(preview["destructive"], true);
+    assert_eq!(preview["item"]["title"], "Empty");
+}
