@@ -114,7 +114,7 @@ export function AgentProvidersSection({
     // The agent runtime starts lazily and rejects with runtimeStarting until it
     // is up; retry through that window. If it never answers, the rows keep
     // their no-status fallback and the next visit re-reads it.
-    void invokeWhenAgentReady(() => window.api.agent.getBackendStatuses())
+    void invokeWhenAgentReady(() => commands.agentGetBackendStatuses())
       .then((statuses) => {
         if (!cancelled) setBackendStatuses(statuses)
       })
@@ -589,7 +589,7 @@ function AgentMemoryGroup(): React.JSX.Element {
     setConfirming(false)
     setStatus({ state: 'clearing' })
     try {
-      await invokeWhenAgentReady(() => window.api.agent.clearMemory())
+      await invokeWhenAgentReady(() => commands.agentClearMemory())
       setStatus({ state: 'cleared' })
       void trackTelemetry('setting_changed', {
         surface: 'settings',

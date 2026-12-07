@@ -29,7 +29,7 @@ use crate::events::{
     AgentTurnEndedEvent, broadcast,
 };
 
-const UNAVAILABLE: &str = "Agent runtime unavailable: no vault is open.";
+pub(super) const UNAVAILABLE: &str = "Agent runtime unavailable: no vault is open.";
 
 /// `AttachmentInputSchema`.
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
@@ -104,7 +104,7 @@ fn store_error(error: AgentError) -> CommandError {
     CommandError::new(ErrorKind::Storage, "agent_store", error.to_string())
 }
 
-fn unavailable() -> CommandError {
+pub(super) fn unavailable() -> CommandError {
     CommandError::new(ErrorKind::Invalid, "agent_unavailable", UNAVAILABLE)
 }
 

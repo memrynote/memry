@@ -388,7 +388,7 @@ export function Composer({
   const loadModelOptions = async (provider: AgentCliBackendId): Promise<void> => {
     if (modelOptions[provider]) return
     try {
-      const result = await window.api.agent.listBackendModels({ backend: provider })
+      const result = await commands.agentListBackendModels({ backend: provider })
       setModelOptions((current) => ({ ...current, [provider]: result }))
     } catch {
       setModelOptions((current) => ({
