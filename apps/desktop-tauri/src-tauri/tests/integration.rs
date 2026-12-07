@@ -12,6 +12,8 @@ mod support;
 mod acl;
 #[path = "agent_agy.rs"]
 mod agent_agy;
+#[path = "agent_backend_commands.rs"]
+mod agent_backend_commands;
 #[path = "agent_backends.rs"]
 mod agent_backends;
 #[path = "agent_chat.rs"]

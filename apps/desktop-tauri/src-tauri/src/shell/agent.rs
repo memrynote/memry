@@ -8,7 +8,9 @@
 use std::sync::Arc;
 
 use memry_desktop::account::vault_sync::SyncWiring;
-use memry_desktop::agent::backends::{AgyPaths, CliBackends, CliConfig, login_shell};
+use memry_desktop::agent::backends::{
+    AgyPaths, CliBackends, CliConfig, claude_config_dir, login_shell,
+};
 use memry_desktop::agent::chat::{ChatBackends, StreamTargets};
 use memry_desktop::agent::mcp::ToolRegistry;
 use memry_desktop::agent::runtime::{AgentService, HostParts, VaultAgent, VaultGateHost};
@@ -62,6 +64,7 @@ fn start(app: &AppHandle<Wry>) -> Result<(), CommandError> {
     let keys = app.state::<Arc<AtRestKeys>>().inner().clone();
     let identity = app.state::<Arc<DeviceIdentityStore>>().inner().clone();
     let recovered = wiring.keychain_recovered.clone();
+    let account = Arc::clone(&wiring.account);
     let session = app.state::<Session>().inner().clone();
     let config = session.registry().config().clone();
     let tools_session = session.clone();
@@ -91,6 +94,12 @@ fn start(app: &AppHandle<Wry>) -> Result<(), CommandError> {
                 device_id,
                 gate: EntitlementGate::new(watch::Sender::new(false).subscribe()),
                 keychain_recovered: recovered.subscribe(),
+                vault_recovery: {
+                    let account = Arc::clone(&account);
+                    Arc::new(move |error| {
+                        account.raise_vault_recovery_needed(error);
+                    })
+                },
             },
             &runtime,
         );
@@ -131,11 +140,14 @@ fn start(app: &AppHandle<Wry>) -> Result<(), CommandError> {
     let config = CliConfig {
         workdirs: app.state::<AppPaths>().data_dir.join("agent-workdirs"),
         path: None,
+        claude_config: claude_config_dir(),
         agy,
     };
-    let backends = CliBackends::new(config, service.clone());
+    let backends = Arc::new(CliBackends::new(config, service.clone()));
     app.manage(service);
     app.manage(Arc::new(StreamTargets::default()));
-    app.manage::<Arc<dyn ChatBackends>>(Arc::new(backends));
+    app.manage::<Arc<dyn ChatBackends>>(backends.clone());
+    // Settings reads the CLIs' statuses and clears their memory through the same backends.
+    app.manage(backends);
     Ok(())
 }

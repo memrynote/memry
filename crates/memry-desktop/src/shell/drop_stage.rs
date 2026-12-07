@@ -15,8 +15,8 @@ mod os_drag;
 
 use std::collections::HashMap;
 use std::fs::{self, File, OpenOptions};
-use std::io::{self, Write};
-use std::path::{Path, PathBuf};
+use std::io::{self, Read, Write};
+use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant, SystemTime};
@@ -39,6 +39,8 @@ pub const IDLE_LIMIT: Duration = Duration::from_secs(10 * 60);
 /// the files go with the launch sweep a day later.
 pub const MAX_HELD_FILES: usize = 4096;
 pub const MAX_HELD_BYTES: u64 = 8 * 1024 * 1024 * 1024;
+/// The most `read` returns of one staged copy, whatever limit the caller asks for.
+pub const MAX_READ_BYTES: u64 = 16 * 1024 * 1024;
 /// A staging directory this old is a leftover of an earlier run.
 pub const STALE_AFTER: Duration = Duration::from_secs(24 * 60 * 60);
 
@@ -251,6 +253,27 @@ impl DropStaging {
             }
         }
         Ok(removed)
+    }
+
+    /// The first `limit` bytes (at most [`MAX_READ_BYTES`]) of the finished staged copy at
+    /// `path`, as `finish` or `stage_os_drop` returned it. A path that is not
+    /// `<root>/<held id>/<name>` is `UnknownId`, so no file outside the staging area is read.
+    pub fn read(&self, path: &Path, limit: u64) -> Result<Vec<u8>, StageError> {
+        let id = path
+            .parent()
+            .filter(|dir| dir.parent() == Some(self.root.as_path()))
+            .filter(|_| matches!(path.components().next_back(), Some(Component::Normal(_))))
+            .and_then(|dir| dir.file_name()?.to_str())
+            .filter(|id| is_stage_id(id) && lock(&self.held).contains_key(*id))
+            .ok_or(StageError::UnknownId)?;
+        if lock(&self.open).contains_key(id) {
+            return Err(StageError::Incomplete);
+        }
+        let mut bytes = Vec::new();
+        File::open(path)?
+            .take(limit.min(MAX_READ_BYTES))
+            .read_to_end(&mut bytes)?;
+        Ok(bytes)
     }
 
     pub fn root(&self) -> &Path {

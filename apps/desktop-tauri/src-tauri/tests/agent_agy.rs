@@ -41,6 +41,7 @@ fn agy(version: &str, script: Option<&str>) -> Agy {
     let config = CliConfig {
         workdirs: dir.path().join("agent-workdirs"),
         path: Some(bin.into_os_string()),
+        claude_config: None,
         agy: Some(AgyPaths {
             config_root: dir.path().join("gemini"),
             bridge: BRIDGE.into(),

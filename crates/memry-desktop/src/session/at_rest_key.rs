@@ -220,6 +220,20 @@ impl AtRestKeys {
 }
 
 impl AtRestKeys {
+    /// `hasSyncCredentials` (`crypto/vault-key-state.ts:230-240`): whether an account is on this
+    /// device, so a recovery phrase can restore its master key. Reads both credentials, so either
+    /// one that does not answer is an error.
+    pub fn has_sync_credentials(&self) -> Result<bool, SecureStoreError> {
+        let credential = |key| {
+            self.store
+                .get(key)
+                .map(|value| value.map(Zeroizing::new).is_some())
+        };
+        let refresh = credential(SecureStoreKey::RefreshToken);
+        let signing = credential(SecureStoreKey::DeviceSigningKey);
+        Ok(refresh? | signing?)
+    }
+
     /// Rebinds the vault to `key` when its stored verifier is another key's that nobody can
     /// restore (`bindOrVerifyVaultKey`, `vault-key-state.ts:136-163`): the agent records sealed
     /// under the old key and the key-scoped sync state go ([`agent_records::rebind_verifier`]).
@@ -267,18 +281,10 @@ impl AtRestKeys {
     /// saved between the two reads confirms the new key while the stale one rebinds the vault,
     /// deleting the agent records that phrase restores.
     fn restorable(&self, master: &[u8]) -> bool {
-        let credential = |key| {
-            self.store
-                .get(key)
-                .map(|value| value.map(Zeroizing::new).is_some())
-        };
-        match (
-            credential(SecureStoreKey::RefreshToken),
-            credential(SecureStoreKey::DeviceSigningKey),
-        ) {
-            (Ok(false), Ok(false)) => return (self.integrity_signed_out)(),
-            (Ok(_), Ok(_)) => {}
-            _ => return true,
+        match self.has_sync_credentials() {
+            Ok(false) => return (self.integrity_signed_out)(),
+            Ok(true) => {}
+            Err(_) => return true,
         }
         let Some((runtime, confirm)) = crate::session::lock(&self.confirm).clone() else {
             return true;
