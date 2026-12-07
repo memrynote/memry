@@ -23,6 +23,7 @@ mod read_note;
 mod read_notes;
 mod read_tasks;
 mod view_file;
+mod write_canvas;
 mod write_journal;
 mod write_notes;
 mod write_tasks;
@@ -43,6 +44,7 @@ use crate::sync::ops::sync_eligible;
 
 pub use read_canvas::CANVAS_DISABLED;
 pub use view_file::FileViewer;
+pub use write_canvas::CanvasWriteApp;
 pub use write_notes::{NoteWriteEvents, NoteWrites};
 pub use write_tasks::TaskWriteEvents;
 
@@ -57,6 +59,7 @@ pub struct DesktopToolHost {
     note_writes: Option<NoteWrites>,
     renderer: Option<Arc<dyn RendererRpc>>,
     task_events: Option<Arc<dyn TaskWriteEvents>>,
+    canvas_app: Option<Arc<dyn CanvasWriteApp>>,
 }
 
 impl DesktopToolHost {
@@ -70,6 +73,7 @@ impl DesktopToolHost {
             note_writes: None,
             renderer: None,
             task_events: None,
+            canvas_app: None,
         }
     }
 
@@ -89,6 +93,13 @@ impl DesktopToolHost {
     /// `events` hears what each landed write changed.
     pub fn with_task_writes(mut self, events: Arc<dyn TaskWriteEvents>) -> Self {
         self.task_events = Some(events);
+        self
+    }
+
+    /// The canvas writes: a create over the vault's canvases, the card and element writes over
+    /// the windows of [`DesktopToolHost::with_renderer`]; `app` routes them and hears a create.
+    pub fn with_canvas_writes(mut self, app: Arc<dyn CanvasWriteApp>) -> Self {
+        self.canvas_app = Some(app);
         self
     }
 
@@ -221,8 +232,41 @@ impl VaultToolHost for DesktopToolHost {
                 .map_err(internal)?
                 .map(ToolReply::new)
             }
+            _ if write_canvas::TOOLS.contains(&tool) => self.write_canvas(tool, args, window).await,
             _ => Err(not_available(tool)),
         }
+    }
+}
+
+impl DesktopToolHost {
+    async fn write_canvas(
+        &self,
+        tool: &str,
+        args: Value,
+        window: Option<&str>,
+    ) -> Result<ToolReply, ToolError> {
+        let Some(app) = self.canvas_app.clone() else {
+            return Err(not_available(tool));
+        };
+        let open = self.open_vault()?;
+        let identity = Arc::clone(&self.identity);
+        let (name, routes) = (tool.to_owned(), Arc::clone(&app));
+        let prepared = tokio::task::spawn_blocking(move || {
+            write_canvas::prepare(&name, &args, &open, identity, &*routes)
+        })
+        .await
+        .map_err(internal)??;
+        let answer = match prepared {
+            write_canvas::Prepared::Done(answer) => answer,
+            write_canvas::Prepared::Send(request) => {
+                let renderer = self
+                    .renderer
+                    .as_deref()
+                    .ok_or_else(|| not_available(tool))?;
+                write_canvas::send(renderer, &*app, tool, window, request).await?
+            }
+        };
+        Ok(ToolReply::new(answer))
     }
 }
 

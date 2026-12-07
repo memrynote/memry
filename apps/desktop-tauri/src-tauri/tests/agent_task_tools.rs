@@ -36,7 +36,7 @@ impl StoreFactory for Keychain {
 
 /// The app's device identity store, which `agent_preview_diff` opens the vault's tasks with, as
 /// the `tasks_*` commands do, holding the agent's signing key. Keep the directory alive.
-fn manage_device_store(chat: &Chat) -> tempfile::TempDir {
+pub(crate) fn manage_device_store(chat: &Chat) -> tempfile::TempDir {
     let keys = tempfile::tempdir().unwrap();
     let keychain = Keychain(keyring_core::mock::Store::new().unwrap());
     let keyring = Arc::new(KeyringStore::with_factory(keychain, None, WAIT));

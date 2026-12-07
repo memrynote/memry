@@ -7,8 +7,10 @@ use std::sync::Arc;
 use memry_desktop::agent::mcp::ToolErrorCode;
 use memry_desktop::agent::runtime::AgentService;
 use memry_desktop::agent::tools::preview::{
-    PreviewDiffResponse, PreviewError, is_task_write, preview_diff, preview_task_diff,
+    PreviewDiffResponse, PreviewError, is_canvas_write, is_task_write, preview_canvas_diff,
+    preview_diff, preview_task_diff,
 };
+use memry_desktop::seams::secure_store::DeviceIdentityStore;
 use tauri::{AppHandle, Manager, Runtime};
 
 use super::error::{CommandError, ErrorKind};
@@ -49,6 +51,10 @@ pub async fn agent_preview_diff<R: Runtime>(
         let previewed = if is_task_write(&pending.name) {
             let tasks = super::tasks::tasks_service(&app)?;
             preview_task_diff(&tasks, &pending.name, &pending.args)
+        } else if is_canvas_write(&pending.name) {
+            let open = notes::open_vault(&app)?;
+            let store = app.state::<Arc<DeviceIdentityStore>>().inner().clone();
+            preview_canvas_diff(&open, store, &pending.name, &pending.args)
         } else {
             let open = notes::open_vault(&app)?;
             let service = notes::service(&app)?;
@@ -70,6 +76,14 @@ pub async fn agent_preview_diff<R: Runtime>(
                 refused.message,
             ),
             PreviewError::TaskRead(error) => CommandError::from_core(&error),
+            PreviewError::Canvas(refused) => CommandError::new(
+                match refused.code {
+                    ToolErrorCode::NotFound => ErrorKind::NotFound,
+                    _ => ErrorKind::Invalid,
+                },
+                "agent_preview_canvas_refused",
+                refused.message,
+            ),
             PreviewError::NotPorted(_) => CommandError::new(
                 ErrorKind::Invalid,
                 "agent_preview_not_ported",

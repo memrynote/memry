@@ -1,17 +1,21 @@
 //! The preview an approval card draws for a pending write (`agent:previewDiff`): the port of
 //! Electron's `agent/preview/` (`buildPreviewDiffResponse`, `preview/index.ts:16`) for the write
-//! tools this build runs: the note, folder and task writes, `vault_insert_at_cursor` and
+//! tools this build runs: the note, folder, task and canvas writes, `vault_insert_at_cursor` and
 //! `vault_update_journal_entry`. Each builder reads the item through the owner its write uses, so
 //! the "before" is what the write lands on. The other tools have no builder here yet and answer
 //! [`PreviewError::NotPorted`].
 
+mod canvas;
 mod folders;
 mod format;
 mod notes;
 mod tasks;
 
+use std::sync::Arc;
+
 use memry_core::api::errors::StorageError;
 use memry_core::domain::note_list::ListedNote;
+use memry_core::seams::secure_store::SecureStore;
 use serde::Serialize;
 use serde_json::Value;
 use thiserror::Error;
@@ -117,6 +121,9 @@ pub enum PreviewError {
     /// The task a task write's card names could not be read.
     #[error(transparent)]
     TaskRead(#[from] StorageError),
+    /// The canvas a canvas write's card names, refused as `vault_read_canvas` refuses it.
+    #[error(transparent)]
+    Canvas(ToolError),
 }
 
 /// Whether `tool` is a task write, previewed by [`preview_task_diff`] over the vault's tasks.
@@ -132,6 +139,23 @@ pub fn preview_task_diff(
     args: &Value,
 ) -> Result<PreviewDiffResponse, PreviewError> {
     Ok(response(tasks::task_preview(tasks, tool, args)?))
+}
+
+/// Whether `tool` is a canvas write, previewed by [`preview_canvas_diff`] over the canvases.
+pub fn is_canvas_write(tool: &str) -> bool {
+    canvas::TOOLS.contains(&tool)
+}
+
+/// `buildPreviewDiffResponse` for a canvas write: the canvas read as `vault_read_canvas` reads
+/// it, `identity` opening the vault's settings and canvases.
+pub fn preview_canvas_diff(
+    open: &OpenVault,
+    identity: Arc<dyn SecureStore>,
+    tool: &str,
+    args: &Value,
+) -> Result<PreviewDiffResponse, PreviewError> {
+    let preview = canvas::canvas_preview(open, identity, tool, args);
+    Ok(response(preview.map_err(PreviewError::Canvas)?))
 }
 
 /// `buildPreviewDiffResponse`: the preview of `tool` called with `args` over the open vault.

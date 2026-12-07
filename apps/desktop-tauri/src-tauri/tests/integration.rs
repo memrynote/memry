@@ -16,6 +16,8 @@ mod agent_agy;
 mod agent_backend_commands;
 #[path = "agent_backends.rs"]
 mod agent_backends;
+#[path = "agent_canvas_tools.rs"]
+mod agent_canvas_tools;
 #[path = "agent_chat.rs"]
 mod agent_chat;
 #[path = "agent_chat_compaction.rs"]
