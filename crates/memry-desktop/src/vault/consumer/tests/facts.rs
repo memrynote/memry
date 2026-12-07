@@ -397,6 +397,28 @@ fn a_new_file_missing_when_it_is_read_is_retried() {
     assert!(f.row("a.md").is_none());
 }
 
+/// A new file of another kind is looked at too: a fact about a file gone since it was reported
+/// (a folder moved and moved back while the lane was held) gives it no note.
+#[test]
+fn a_new_pdf_gone_when_it_is_applied_gets_no_note() {
+    let f = fixture();
+    let added = || {
+        f.applier.apply(VaultEvent::Added {
+            path: "Moved/doc.pdf".into(),
+            file_type: FileType::Pdf,
+            size: 3,
+            modified_ms: 0,
+            content_hash: None,
+        })
+    };
+    assert_eq!(added(), Step::Retry("Moved/doc.pdf".into()));
+    assert!(f.adopted().is_empty());
+    assert!(f.row("Moved/doc.pdf").is_none());
+    f.write("Moved/doc.pdf", "pdf");
+    assert_eq!(added(), Step::Done);
+    assert!(f.row("Moved/doc.pdf").is_some());
+}
+
 #[test]
 fn a_deferred_file_gets_no_row_and_no_retry() {
     let mut f = fixture();
