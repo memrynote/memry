@@ -1354,6 +1354,7 @@
         "notDownloaded": "Nie pobrano"
       },
       "cacheHint": "Nie jest dołączony do aplikacji · Pobierany z Ustawień · Przechowywany na tym urządzeniu",
+      "redownloadNotice": "Ta wersja używa nowego silnika mowy, więc Whisper Small trzeba pobrać ponownie (około 490 MB).",
       "preparing": "Przygotowywanie Whisper Small…",
       "download": "Pobierz Whisper Small",
       "apiKey": "Klucz API OpenAI",

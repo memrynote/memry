@@ -1354,6 +1354,7 @@
         "notDownloaded": "Не скачано"
       },
       "cacheHint": "Не входит в состав приложения · Скачивается из настроек · Хранится в кэше на этом устройстве",
+      "redownloadNotice": "В этой версии новый голосовой движок, поэтому Whisper Small нужно скачать заново (около 490 МБ).",
       "preparing": "Подготовка Whisper Small…",
       "download": "Скачать Whisper Small",
       "apiKey": "API-ключ OpenAI",

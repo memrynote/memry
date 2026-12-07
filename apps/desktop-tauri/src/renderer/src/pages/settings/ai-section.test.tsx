@@ -321,6 +321,39 @@ describe('AISettings', () => {
     await waitFor(() => expect(api.settings.getVoiceModelStatus).toHaveBeenCalledTimes(2))
   })
 
+  it('shows the re-download notice until the voice model is downloaded', async () => {
+    const notice =
+      'This version uses a new voice engine, so Whisper Small needs to be downloaded again (about 490 MB).'
+    api.settings.getVoiceModelStatus = vi
+      .fn()
+      .mockResolvedValueOnce({
+        name: 'Whisper Small',
+        downloaded: false,
+        loaded: false,
+        loading: false,
+        error: null,
+        redownload: true
+      })
+      .mockResolvedValue({
+        name: 'Whisper Small',
+        downloaded: true,
+        loaded: false,
+        loading: false,
+        error: null,
+        redownload: false
+      })
+
+    render(<AISettings />)
+    const row = await screen.findByTestId('voice-local-model-row')
+    await waitFor(() => expect(within(row).getByText(notice)).toBeInTheDocument())
+
+    await userEvent.click(within(row).getByRole('button', { name: 'Download Whisper Small' }))
+
+    expect(api.settings.downloadVoiceModel).toHaveBeenCalled()
+    await waitFor(() => expect(within(row).queryByText(notice)).not.toBeInTheDocument())
+    expect(within(row).getByText('Downloaded')).toBeInTheDocument()
+  })
+
   it('saves the voice memo naming mode', async () => {
     api.settings.getVoiceTranscriptionSettings = vi.fn().mockResolvedValue({
       provider: 'local',

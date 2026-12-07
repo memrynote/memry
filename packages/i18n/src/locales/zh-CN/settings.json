@@ -1354,6 +1354,7 @@
         "notDownloaded": "未下载"
       },
       "cacheHint": "未随应用捆绑 · 可在设置中下载 · 已缓存在此设备上",
+      "redownloadNotice": "此版本使用新的语音引擎，因此需要重新下载 Whisper Small（约 490 MB）。",
       "preparing": "正在准备 Whisper Small…",
       "download": "下载 Whisper Small",
       "apiKey": "OpenAI API 密钥",

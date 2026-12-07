@@ -1354,6 +1354,7 @@
         "notDownloaded": "Chưa tải xuống"
       },
       "cacheHint": "Không kèm theo ứng dụng · Tải xuống từ Cài đặt · Lưu đệm trên thiết bị này",
+      "redownloadNotice": "Phiên bản này dùng công cụ giọng nói mới, nên cần tải lại Whisper Small (khoảng 490 MB).",
       "preparing": "Đang chuẩn bị Whisper Small…",
       "download": "Tải xuống Whisper Small",
       "apiKey": "Khóa API OpenAI",

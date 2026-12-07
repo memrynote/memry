@@ -1354,6 +1354,7 @@
         "notDownloaded": "Niet gedownload"
       },
       "cacheHint": "Niet gebundeld met de app · Gedownload via Instellingen · In cache opgeslagen op dit apparaat",
+      "redownloadNotice": "Deze versie gebruikt een nieuwe spraakengine, dus Whisper Small moet opnieuw worden gedownload (ongeveer 490 MB).",
       "preparing": "Whisper Small voorbereiden…",
       "download": "Whisper Small downloaden",
       "apiKey": "OpenAI API-sleutel",

@@ -1354,6 +1354,7 @@
         "notDownloaded": "لم يُنزَّل"
       },
       "cacheHint": "غير مضمَّن في التطبيق · يُنزَّل من الإعدادات · مخزَّن مؤقتًا على هذا الجهاز",
+      "redownloadNotice": "يستخدم هذا الإصدار محرك صوت جديدًا، لذا يجب تنزيل Whisper Small مرة أخرى (نحو 490 ميغابايت).",
       "preparing": "جارٍ تجهيز Whisper Small…",
       "download": "تنزيل Whisper Small",
       "apiKey": "مفتاح OpenAI API",

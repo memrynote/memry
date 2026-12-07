@@ -1354,6 +1354,7 @@
         "notDownloaded": "Nincs letöltve"
       },
       "cacheHint": "Nem része az alkalmazásnak · Letöltés a Beállításokból · Gyorsítótárazva ezen az eszközön",
+      "redownloadNotice": "Ez a verzió új hangmotort használ, ezért a Whisper Small modellt újra le kell tölteni (kb. 490 MB).",
       "preparing": "Whisper Small előkészítése…",
       "download": "Whisper Small letöltése",
       "apiKey": "OpenAI API-kulcs",

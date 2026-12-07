@@ -1354,6 +1354,7 @@
         "notDownloaded": "Ikke hentet"
       },
       "cacheHint": "Ikke inkluderet i appen · Hentes fra Indstillinger · Cachelagret på denne enhed",
+      "redownloadNotice": "Denne version bruger en ny stemmemotor, så Whisper Small skal downloades igen (ca. 490 MB).",
       "preparing": "Forbereder Whisper Small…",
       "download": "Hent Whisper Small",
       "apiKey": "API-nøgle til OpenAI",

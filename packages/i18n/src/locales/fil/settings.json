@@ -1354,6 +1354,7 @@
         "notDownloaded": "Hindi pa na-download"
       },
       "cacheHint": "Hindi kasama sa app · Dina-download mula sa Mga setting · Naka-cache sa device na ito",
+      "redownloadNotice": "Gumagamit ang bersyong ito ng bagong voice engine, kaya kailangang i-download muli ang Whisper Small (mga 490 MB).",
       "preparing": "Inihahanda ang Whisper Small…",
       "download": "I-download ang Whisper Small",
       "apiKey": "OpenAI API key",

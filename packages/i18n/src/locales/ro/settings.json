@@ -1354,6 +1354,7 @@
         "notDownloaded": "Nu a fost descărcat"
       },
       "cacheHint": "Nu este livrat cu aplicația · Descărcat din Setări · Memorat în cache pe acest dispozitiv",
+      "redownloadNotice": "Această versiune folosește un motor vocal nou, așa că Whisper Small trebuie descărcat din nou (aproximativ 490 MB).",
       "preparing": "Se pregătește Whisper Small…",
       "download": "Descarcă Whisper Small",
       "apiKey": "Cheia API OpenAI",

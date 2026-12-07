@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { XCircle } from '@/lib/icons'
+import { Info, XCircle } from '@/lib/icons'
 import { cn } from '@/lib/utils'
 
 type StatusTone = 'ready' | 'progress' | 'idle'
@@ -86,6 +86,15 @@ export function InlineProgress({
         />
       </div>
     </div>
+  )
+}
+
+export function RowNotice({ message }: { message: string }) {
+  return (
+    <p className="flex items-center gap-1 pb-3 text-xs/4 text-muted-foreground">
+      <Info className="size-3.5 shrink-0" />
+      {message}
+    </p>
   )
 }
 

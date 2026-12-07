@@ -1354,6 +1354,7 @@
         "notDownloaded": "Nicht heruntergeladen"
       },
       "cacheHint": "Nicht mit der App gebündelt · Aus den Einstellungen heruntergeladen · Auf diesem Gerät zwischengespeichert",
+      "redownloadNotice": "Diese Version nutzt eine neue Sprach-Engine, daher muss Whisper Small erneut heruntergeladen werden (etwa 490 MB).",
       "preparing": "Whisper Small wird vorbereitet…",
       "download": "Whisper Small herunterladen",
       "apiKey": "OpenAI-API-Schlüssel",
