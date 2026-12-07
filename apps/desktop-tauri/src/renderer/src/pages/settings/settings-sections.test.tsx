@@ -20,7 +20,9 @@ const localProvider = vi.hoisted(() => ({
   agentGetToolGrants: vi.fn(),
   agentEditVaultTrustList: vi.fn(),
   agentGetPreferences: vi.fn(),
-  agentSetPreferences: vi.fn()
+  agentSetPreferences: vi.fn(),
+  agentGetBackendStatuses: vi.fn(),
+  agentClearMemory: vi.fn()
 }))
 const billing = vi.hoisted(() => ({
   accountGetBillingStatus: vi.fn(),
@@ -531,21 +533,21 @@ function installWindowApi() {
     ...agentPreferences,
     ...input
   }))
+  localProvider.agentGetBackendStatuses.mockResolvedValue({
+    claude_cli: { backend: 'claude_cli', available: true, version: '2.3.0' },
+    codex_cli: {
+      backend: 'codex_cli',
+      available: false,
+      reason: 'missing_binary',
+      detail: 'Install Codex CLI.',
+      version: null,
+      minimumRequired: '0.130.0'
+    },
+    local_openai_compatible: { backend: 'local_openai_compatible', available: true }
+  })
   window.api = {
     ...window.api,
     agent: {
-      getBackendStatuses: vi.fn().mockResolvedValue({
-        claude_cli: { backend: 'claude_cli', available: true, version: '2.3.0' },
-        codex_cli: {
-          backend: 'codex_cli',
-          available: false,
-          reason: 'missing_binary',
-          detail: 'Install Codex CLI.',
-          version: null,
-          minimumRequired: '0.130.0'
-        },
-        local_openai_compatible: { backend: 'local_openai_compatible', available: true }
-      }),
       // #2317 made the section read standing tool grants on mount; without it
       // here the whole section throws before it renders.
       getToolGrants: vi.fn().mockResolvedValue({ tools: [] })
@@ -1368,7 +1370,7 @@ describe('settings section coverage', () => {
   // #2523: the lazy agent runtime rejects with runtimeStarting while it boots;
   // the section must retry instead of leaking an unhandled rejection.
   it('retries CLI status detection while the agent runtime is starting', async () => {
-    vi.mocked(window.api.agent.getBackendStatuses).mockRejectedValueOnce(
+    localProvider.agentGetBackendStatuses.mockRejectedValueOnce(
       new Error(
         "Error invoking remote method 'agent:getBackendStatuses': errors:agent.runtimeStarting"
       )
@@ -1378,15 +1380,15 @@ describe('settings section coverage', () => {
     expect(
       await screen.findByText('agentProviders.cliAgents.status.detected {"version":"2.3.0"}')
     ).toBeInTheDocument()
-    expect(window.api.agent.getBackendStatuses).toHaveBeenCalledTimes(2)
+    expect(localProvider.agentGetBackendStatuses).toHaveBeenCalledTimes(2)
   })
 
   it('keeps the no-status fallback when CLI status detection fails', async () => {
-    vi.mocked(window.api.agent.getBackendStatuses).mockRejectedValueOnce(new Error('boom'))
+    localProvider.agentGetBackendStatuses.mockRejectedValueOnce(new Error('boom'))
     render(<AgentProvidersSection />)
 
     expect(await screen.findByText('agentProviders.cliAgents.claude.label')).toBeInTheDocument()
-    await waitFor(() => expect(window.api.agent.getBackendStatuses).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(localProvider.agentGetBackendStatuses).toHaveBeenCalledTimes(1))
     expect(screen.getAllByText('agentProviders.cliAgents.status.notDetected')).toHaveLength(3)
   })
 
@@ -1412,20 +1414,25 @@ describe('settings section coverage', () => {
   })
 
   it('clears agent memory and says so', async () => {
-    window.api.agent.clearMemory = vi.fn().mockResolvedValue({ ok: true })
+    localProvider.agentClearMemory.mockResolvedValue({ ok: true })
     render(<AgentProvidersSection />)
 
     fireEvent.click(await screen.findByRole('button', { name: 'agentProviders.memory.clear' }))
-    expect(window.api.agent.clearMemory).not.toHaveBeenCalled()
+    expect(localProvider.agentClearMemory).not.toHaveBeenCalled()
     expect(await screen.findByText('agentProviders.memory.confirmTitle')).toBeInTheDocument()
     fireEvent.click(screen.getByText('agentProviders.memory.clear', { selector: 'button' }))
 
     expect(await screen.findByText('agentProviders.memory.cleared')).toBeInTheDocument()
-    expect(window.api.agent.clearMemory).toHaveBeenCalledTimes(1)
+    expect(localProvider.agentClearMemory).toHaveBeenCalledTimes(1)
   })
 
   it('shows why agent memory could not be cleared', async () => {
-    window.api.agent.clearMemory = vi.fn().mockRejectedValue(new Error('EACCES: permission denied'))
+    // The serialized `CommandError` the command throws.
+    localProvider.agentClearMemory.mockRejectedValue({
+      kind: 'storage',
+      code: 'agent_clear_memory',
+      message: 'EACCES: permission denied'
+    })
     render(<AgentProvidersSection />)
 
     fireEvent.click(await screen.findByRole('button', { name: 'agentProviders.memory.clear' }))

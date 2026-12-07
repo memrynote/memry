@@ -61,6 +61,7 @@ fn fixture() -> Fixture {
             device_id: "device-a".to_owned(),
             gate: EntitlementGate::new(watch::Sender::new(false).subscribe()),
             keychain_recovered: broadcast::Sender::new(1).subscribe(),
+            vault_recovery: Arc::new(|_| {}),
         },
         &tokio::runtime::Handle::current(),
     );

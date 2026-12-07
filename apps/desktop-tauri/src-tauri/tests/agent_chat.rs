@@ -25,6 +25,7 @@ use memry_desktop::agent::store::gate::EntitlementGate;
 use memry_desktop::agent::store::{AgentStore, StoreParts};
 use memry_desktop::session::at_rest_key::AtRestKeys;
 use memry_desktop::session::{OpenSource, OpenVault, Session};
+use memry_tauri::commands::agent_backends::*;
 use memry_tauri::commands::agent_chat::*;
 use memry_tauri::commands::agent_mcp::*;
 use memry_tauri::commands::agent_preview::*;
@@ -172,6 +173,9 @@ pub(crate) fn chat_on(
         .error_handling(ErrorHandlingMode::Throw)
         .commands(collect_commands![
             agent_approve_tool::<MockRuntime>,
+            agent_clear_memory::<MockRuntime>,
+            agent_get_backend_statuses::<MockRuntime>,
+            agent_list_backend_models,
             agent_cancel_turn::<MockRuntime>,
             agent_create_conversation::<MockRuntime>,
             agent_get_conversation::<MockRuntime>,
@@ -204,6 +208,7 @@ pub(crate) fn chat_on(
                 device_id: "device-a".into(),
                 gate: EntitlementGate::new(watch::Sender::new(false).subscribe()),
                 keychain_recovered: broadcast::Sender::new(1).subscribe(),
+                vault_recovery: Arc::new(|_| {}),
             },
             &runtime,
         );

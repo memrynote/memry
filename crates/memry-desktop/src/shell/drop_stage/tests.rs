@@ -349,3 +349,43 @@ fn sweep_skips_an_entry_it_cannot_remove_and_removes_the_rest() {
     assert_eq!(removed.expect("sweep"), 1);
     assert!(staging.root().join(&stuck).exists());
 }
+
+#[test]
+fn read_returns_a_staged_copy_up_to_the_limit() {
+    let (_dir, staging) = staging();
+    let (_, path) = stage(&staging, "app.log", b"hello staged world");
+    assert_eq!(
+        staging.read(&path, 1024).expect("read"),
+        b"hello staged world"
+    );
+    assert_eq!(staging.read(&path, 5).expect("read"), b"hello");
+}
+
+#[test]
+fn read_refuses_a_path_that_is_not_a_finished_held_copy() {
+    let (dir, staging) = staging();
+    let (id, path) = stage(&staging, "a.md", b"a");
+    let outside = dir.path().join("secret.txt");
+    fs::write(&outside, b"secret").expect("write");
+    let unknown = staging.root().join("0".repeat(32)).join("a.md");
+    let climbing = staging.root().join(&id).join("..");
+    for refused in [outside.as_path(), unknown.as_path(), climbing.as_path()] {
+        assert!(
+            matches!(staging.read(refused, 1024), Err(StageError::UnknownId)),
+            "{refused:?}"
+        );
+    }
+
+    let open = staging.begin("b.md", 4).expect("begin");
+    let unfinished = staging.root().join(&open).join("b.md");
+    assert!(matches!(
+        staging.read(&unfinished, 1024),
+        Err(StageError::Incomplete)
+    ));
+
+    staging.release(&[id]).expect("release");
+    assert!(matches!(
+        staging.read(&path, 1024),
+        Err(StageError::UnknownId)
+    ));
+}
