@@ -6,27 +6,36 @@
 
 use std::sync::Arc;
 
-use memry_desktop::agent::tools::{DesktopToolHost, FileViewer, NoteWriteEvents, NoteWrites};
+use memry_desktop::agent::tools::{
+    DesktopToolHost, FileViewer, InboxWriteEvents, NoteWriteEvents, NoteWrites,
+};
 use memry_desktop::import::task_writes::ImportWriteEvent;
 use memry_desktop::journal::update::DayUpdated;
 use memry_desktop::notes::service::NotesService;
+use memry_desktop::services::inbox_items::{InboxItems, Wrote};
 use memry_desktop::session::OpenVault;
 use memry_desktop::vault::config::VaultConfig;
 use tauri::{AppHandle, Manager, Runtime};
 
 use crate::commands::import::announce_import_write;
+use crate::commands::inbox::announce_and_sync;
+use crate::commands::inbox_crud::publish;
 use crate::commands::journal::told;
 use crate::events::{NoteTagsChangedEvent, VaultConfigChangedEvent, broadcast};
 
-/// `tools` as the open vault's agent gets them: `vault_view_file` over `viewer`, and the note
-/// and folder writes over the app's notes owner. `shell::agent` and the tests build the agent's
-/// host through here only.
+/// `tools` as the open vault's agent gets them: `vault_view_file` over `viewer`, the note and
+/// folder writes over the app's notes owner, and the inbox writes, which every window hears as
+/// it hears the `inbox_*` commands. `shell::agent` and the tests build the agent's host through
+/// here only.
 pub fn with_app_tools<R: Runtime>(
     app: &AppHandle<R>,
     tools: DesktopToolHost,
     viewer: FileViewer,
 ) -> DesktopToolHost {
-    with_app_writes(app, tools.with_file_view(viewer))
+    let tools = tools
+        .with_file_view(viewer)
+        .with_inbox_writes(Arc::new(Announce(app.clone())));
+    with_app_writes(app, tools)
 }
 
 /// `tools` with the note and folder writes over the app's notes owner.
@@ -72,5 +81,15 @@ impl<R: Runtime> NoteWriteEvents for Announce<R> {
         saved: &DayUpdated,
     ) {
         told(&self.0, open, before, rewrites_file, saved);
+    }
+}
+
+impl<R: Runtime> InboxWriteEvents for Announce<R> {
+    fn captured(&self, items: &InboxItems, id: &str) {
+        announce_and_sync(&self.0, items, id);
+    }
+
+    fn wrote(&self, wrote: Wrote) {
+        publish(&self.0, [wrote]);
     }
 }

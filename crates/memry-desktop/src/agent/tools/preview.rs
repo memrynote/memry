@@ -1,14 +1,18 @@
 //! The preview an approval card draws for a pending write (`agent:previewDiff`): the port of
 //! Electron's `agent/preview/` (`buildPreviewDiffResponse`, `preview/index.ts:16`) for the write
-//! tools this build runs: the note and folder writes and `vault_update_journal_entry`. Each
+//! tools this build runs: the note, folder and inbox writes and `vault_update_journal_entry`. Each
 //! builder reads the item through the owner its write uses, so the "before" is what the write
 //! lands on. The other tools have no builder here yet and answer [`PreviewError::NotPorted`].
 
 mod folders;
 mod format;
+mod inbox;
 mod notes;
 
+use std::sync::Arc;
+
 use memry_core::domain::note_list::ListedNote;
+use memry_core::seams::secure_store::SecureStore;
 use serde::Serialize;
 use serde_json::Value;
 use thiserror::Error;
@@ -16,6 +20,7 @@ use thiserror::Error;
 use self::format::optional_field;
 use super::arg;
 use super::read_notes::{self, folder_of};
+use super::{now_ms, read_inbox};
 use crate::agent::mcp::ToolError;
 use crate::agent::runtime::PreviewKind;
 use crate::journal;
@@ -110,6 +115,30 @@ pub enum PreviewError {
     /// The folder listing a folder delete counts, refused as `vault_list_folder` refuses it.
     #[error(transparent)]
     Listing(#[from] ToolError),
+    /// The inbox item an inbox write's card names could not be read.
+    #[error("{}", .0.message)]
+    InboxRead(ToolError),
+}
+
+/// Whether `tool` is an inbox write, previewed by [`preview_inbox_diff`].
+pub fn is_inbox_write(tool: &str) -> bool {
+    inbox::TOOLS.contains(&tool)
+}
+
+/// `buildPreviewDiffResponse` for an inbox write: the item read as `vault_get_inbox_item` reads
+/// it, through the inbox the write lands in; `identity` opens it, as for the write.
+pub fn preview_inbox_diff(
+    open: &OpenVault,
+    identity: Arc<dyn SecureStore>,
+    tool: &str,
+    args: &Value,
+) -> Result<PreviewDiffResponse, PreviewError> {
+    let read = |id: &str| {
+        let args = serde_json::json!({ "id": id });
+        read_inbox::call("vault_get_inbox_item", &args, open, identity, now_ms())
+    };
+    let preview = inbox::inbox_preview(tool, args, read).map_err(PreviewError::InboxRead)?;
+    Ok(response(preview))
 }
 
 /// `buildPreviewDiffResponse`: the preview of `tool` called with `args` over the open vault.

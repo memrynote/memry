@@ -6,7 +6,10 @@ use std::sync::Arc;
 
 use memry_desktop::agent::mcp::ToolErrorCode;
 use memry_desktop::agent::runtime::AgentService;
-use memry_desktop::agent::tools::preview::{PreviewDiffResponse, PreviewError, preview_diff};
+use memry_desktop::agent::tools::preview::{
+    PreviewDiffResponse, PreviewError, is_inbox_write, preview_diff, preview_inbox_diff,
+};
+use memry_desktop::seams::secure_store::DeviceIdentityStore;
 use tauri::{AppHandle, Manager, Runtime};
 
 use super::error::{CommandError, ErrorKind};
@@ -45,8 +48,14 @@ pub async fn agent_preview_diff<R: Runtime>(
             ));
         }
         let open = notes::open_vault(&app)?;
-        let service = notes::service(&app)?;
-        preview_diff(&open, &service, &pending.name, &pending.args).map_err(|error| match error {
+        let previewed = if is_inbox_write(&pending.name) {
+            let identity = app.state::<Arc<DeviceIdentityStore>>().inner().clone();
+            preview_inbox_diff(&open, identity, &pending.name, &pending.args)
+        } else {
+            let service = notes::service(&app)?;
+            preview_diff(&open, &service, &pending.name, &pending.args)
+        };
+        previewed.map_err(|error| match error {
             PreviewError::Read(error) => notes::failed(&error),
             PreviewError::NoteNotFound(_) => CommandError::new(
                 ErrorKind::NotFound,
@@ -59,6 +68,11 @@ pub async fn agent_preview_diff<R: Runtime>(
                     _ => ErrorKind::Internal,
                 },
                 "agent_preview_folder_unlisted",
+                refused.message,
+            ),
+            PreviewError::InboxRead(refused) => CommandError::new(
+                ErrorKind::Internal,
+                "agent_preview_inbox_unread",
                 refused.message,
             ),
             PreviewError::NotPorted(_) => CommandError::new(

@@ -32,9 +32,9 @@ use crate::inbox::counted_passes;
 use crate::task_push::pushed;
 
 /// Electron's tools that answer "not available in this build yet" here: the task, project,
-/// status, journal, inbox, tag, bulk note, cursor, canvas, artifact and desktop API writes, and
+/// status, journal, tag, bulk note, cursor, canvas, artifact and desktop API writes, and
 /// the current-note and desktop API reads, each ported by a later stage of Step 28.
-const UNPORTED: [&str; 46] = [
+const UNPORTED: [&str; 38] = [
     "vault_get_current_note",
     "vault_desktop_read",
     "vault_create_task",
@@ -59,14 +59,6 @@ const UNPORTED: [&str; 46] = [
     "vault_reorder_statuses",
     "vault_create_journal_entry",
     "vault_delete_journal_entry",
-    "vault_add_to_inbox",
-    "vault_update_inbox_item",
-    "vault_snooze_inbox_item",
-    "vault_archive_inbox_item",
-    "vault_unarchive_inbox_item",
-    "vault_delete_inbox_item",
-    "vault_add_inbox_tag",
-    "vault_remove_inbox_tag",
     "vault_add_html_artifact",
     "vault_update_task",
     "vault_add_tag",

@@ -20,7 +20,7 @@ use crate::agent_chat::{Chat, Script};
 use crate::agent_tools::{cards, chat, heard, write};
 
 /// Sends `tool` with `args` in a turn of `conversation` and leaves its card on screen.
-fn pending(chat: &Chat, conversation: &str, tool: &'static str, args: Value) -> String {
+pub(crate) fn pending(chat: &Chat, conversation: &str, tool: &'static str, args: Value) -> String {
     let raised = cards(chat).len();
     chat.send(conversation, "claude_cli", Some(Script::Write(tool, args)));
     chat.wait("the write's approval card", |chat| {
@@ -29,7 +29,7 @@ fn pending(chat: &Chat, conversation: &str, tool: &'static str, args: Value) -> 
     cards(chat).pop().unwrap()
 }
 
-fn preview(chat: &Chat, conversation: &str, card: &str) -> Result<Value, Value> {
+pub(crate) fn preview(chat: &Chat, conversation: &str, card: &str) -> Result<Value, Value> {
     chat.invoke(
         "agent_preview_diff",
         json!({ "conversationId": conversation, "toolCallId": card }),
