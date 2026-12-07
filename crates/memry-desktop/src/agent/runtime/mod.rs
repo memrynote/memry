@@ -19,8 +19,8 @@ pub use approvals::{
 };
 pub use gate::{
     Gate, GateInput, IN_PAGE_REVIEW_TOOLS, PreviewKind, ReviewTarget, ToolApprovalMode,
-    classified_desktop_writes, decide_tool_gate, is_in_page_review_tool, preview_kind_for_call,
-    preview_kind_for_tool, previewed_tools, review_target_for_tool,
+    classified_desktop_writes, decide_tool_gate, deletes_canvas_elements, is_in_page_review_tool,
+    preview_kind_for_call, preview_kind_for_tool, previewed_tools, review_target_for_tool,
 };
 pub use grants::{TurnGrant, TurnGrants};
 pub use host::{AgentEvent, AgentEventError, AgentEvents, HostParts, TrackEvent, VaultGateHost};

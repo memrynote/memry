@@ -1,10 +1,11 @@
 //! The preview an approval card draws for a pending write (`agent:previewDiff`): the port of
 //! Electron's `agent/preview/` (`buildPreviewDiffResponse`, `preview/index.ts:16`) for the write
-//! tools this build runs: the note, folder, task, project, status and inbox writes,
+//! tools this build runs: the note, folder, task, project, status, inbox and canvas writes,
 //! `vault_insert_at_cursor` and `vault_update_journal_entry`. Each builder reads the item through
 //! the owner its write uses, so the "before" is what the write lands on. The other tools have no
 //! builder here yet and answer [`PreviewError::NotPorted`].
 
+mod canvas;
 mod folders;
 mod format;
 mod inbox;
@@ -126,6 +127,9 @@ pub enum PreviewError {
     /// The inbox item an inbox write's card names could not be read.
     #[error("{}", .0.message)]
     InboxRead(ToolError),
+    /// The canvas a canvas write's card names, refused as `vault_read_canvas` refuses it.
+    #[error(transparent)]
+    Canvas(ToolError),
 }
 
 /// Whether `tool` is a task write, previewed by [`preview_task_diff`] over the vault's tasks.
@@ -180,6 +184,23 @@ pub fn preview_inbox_diff(
     };
     let preview = inbox::inbox_preview(tool, args, read).map_err(PreviewError::InboxRead)?;
     Ok(response(preview))
+}
+
+/// Whether `tool` is a canvas write, previewed by [`preview_canvas_diff`] over the canvases.
+pub fn is_canvas_write(tool: &str) -> bool {
+    canvas::TOOLS.contains(&tool)
+}
+
+/// `buildPreviewDiffResponse` for a canvas write: the canvas read as `vault_read_canvas` reads
+/// it, `identity` opening the vault's settings and canvases.
+pub fn preview_canvas_diff(
+    open: &OpenVault,
+    identity: Arc<dyn SecureStore>,
+    tool: &str,
+    args: &Value,
+) -> Result<PreviewDiffResponse, PreviewError> {
+    let preview = canvas::canvas_preview(open, identity, tool, args);
+    Ok(response(preview.map_err(PreviewError::Canvas)?))
 }
 
 /// `buildPreviewDiffResponse`: the preview of `tool` called with `args` over the open vault.

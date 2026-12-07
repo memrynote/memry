@@ -32,9 +32,9 @@ use crate::inbox::counted_passes;
 use crate::task_push::pushed;
 
 /// Electron's tools that answer "not available in this build yet" here: the journal, tag, bulk
-/// note, canvas, artifact and desktop API writes, and the desktop API read, each ported by a
-/// later stage of Step 28.
-const UNPORTED: [&str; 15] = [
+/// note, artifact and desktop API writes, and the desktop API read, each ported by a later stage
+/// of Step 28.
+const UNPORTED: [&str; 10] = [
     "vault_desktop_read",
     "vault_create_journal_entry",
     "vault_delete_journal_entry",
@@ -44,11 +44,6 @@ const UNPORTED: [&str; 15] = [
     "vault_bulk_tag_notes",
     "vault_bulk_move_notes",
     "vault_copy_notes",
-    "vault_add_canvas_item",
-    "vault_remove_canvas_item",
-    "vault_create_canvas",
-    "vault_draw_on_canvas",
-    "vault_edit_canvas_elements",
     "vault_desktop_write",
 ];
 

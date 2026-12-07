@@ -32,7 +32,7 @@ type Heard = Arc<Mutex<Vec<(String, Value)>>>;
 
 /// A page in `webview` that fetches each request's payload and answers what `answer` makes of
 /// the channel and the payload; `None` leaves the request unanswered.
-fn page(
+pub(crate) fn page(
     webview: &WebviewWindow<MockRuntime>,
     answer: impl Fn(&str, &Value) -> Option<Value> + Send + Sync + 'static,
 ) -> Heard {
@@ -58,7 +58,7 @@ fn page(
     heard
 }
 
-fn window(app: &AppHandle<MockRuntime>, label: &str) -> WebviewWindow<MockRuntime> {
+pub(crate) fn window(app: &AppHandle<MockRuntime>, label: &str) -> WebviewWindow<MockRuntime> {
     WebviewWindowBuilder::new(app, label, WebviewUrl::default())
         .build()
         .unwrap()

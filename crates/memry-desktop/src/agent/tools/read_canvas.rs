@@ -86,7 +86,10 @@ pub fn call(
 /// `assertSpatialCanvasEnabled`: the `features` group's `spatialCanvas`, on by default and
 /// read without a write, so a corrupt blob stays (`getFeaturesSettings`). A stored value is
 /// tested as JS tests it: `null`, `0` and `""` are off too.
-fn assert_enabled(open: &OpenVault, identity: Arc<dyn SecureStore>) -> Result<(), ToolError> {
+pub(super) fn assert_enabled(
+    open: &OpenVault,
+    identity: Arc<dyn SecureStore>,
+) -> Result<(), ToolError> {
     let features = open
         .vault
         .app_settings(identity)
@@ -145,7 +148,7 @@ fn list(open: &OpenVault, service: &CanvasService) -> Result<Value, ToolError> {
 /// `resolveCanvasId`: an id, then a folder-qualified path, then a bare title, compared by
 /// `canvasPathKey`. A bare title naming several canvases is refused with the candidates; an
 /// unmatched ref comes back as given, so it fails as an unknown id.
-fn resolve(canvases: &[CanvasSummaryView], asked: &str) -> Result<String, ToolError> {
+pub(super) fn resolve(canvases: &[CanvasSummaryView], asked: &str) -> Result<String, ToolError> {
     if canvases.iter().any(|canvas| canvas.id == asked) {
         return Ok(asked.to_owned());
     }
@@ -186,7 +189,7 @@ fn resolve(canvases: &[CanvasSummaryView], asked: &str) -> Result<String, ToolEr
     }
 }
 
-fn details(value: Value) -> Map<String, Value> {
+pub(super) fn details(value: Value) -> Map<String, Value> {
     match value {
         Value::Object(map) => map,
         _ => Map::new(),
@@ -194,7 +197,7 @@ fn details(value: Value) -> Map<String, Value> {
 }
 
 /// The cards' titles for one read, each service opened once, on the first card that needs it.
-struct Titles<'a> {
+pub(super) struct Titles<'a> {
     open: &'a OpenVault,
     identity: Arc<dyn SecureStore>,
     tasks: Option<TasksService>,
@@ -202,7 +205,7 @@ struct Titles<'a> {
 }
 
 impl<'a> Titles<'a> {
-    fn new(open: &'a OpenVault, identity: Arc<dyn SecureStore>) -> Self {
+    pub(super) fn new(open: &'a OpenVault, identity: Arc<dyn SecureStore>) -> Self {
         Self {
             open,
             identity,
@@ -224,7 +227,11 @@ impl<'a> Titles<'a> {
     }
 
     /// `resolveCanvasItemTitle`.
-    fn title(&mut self, entity_type: &str, id: &str) -> Result<Option<String>, ToolError> {
+    pub(super) fn title(
+        &mut self,
+        entity_type: &str,
+        id: &str,
+    ) -> Result<Option<String>, ToolError> {
         let field = |view: Option<Value>, key: &str| {
             view.and_then(|view| view.get(key).and_then(Value::as_str).map(str::to_owned))
         };
