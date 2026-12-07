@@ -503,6 +503,9 @@ jobs:
       # pdfium and ship both with the app, so the Windows and Ubuntu VMs run PDF and OCR and the
       # windows-arm64 specs read attachments. The Tesseract cmake build is cached under the key
       # rust-ci.yml shares. macos-arm64 builds the worker (pdf and embed, no ocr) only in that dispatch.
+      # windows-arm64 adds `transcribe`, as its release worker (`native`) has: whisper.cpp is left out
+      # on that target, so the worker fails transcription with the #4888 reason the app shows, and
+      # memry-ml links ONNX Runtime for it in every windows-arm64 e2e build.
       - name: Tesseract sources
         if: matrix.variant == 'e2e' && contains(fromJSON('["windows-arm64","linux-arm64"]'), matrix.platform)
         uses: ./.github/actions/tesseract-sources
@@ -510,8 +513,8 @@ jobs:
           save: ${{ github.ref == 'refs/heads/feat/tauri-v2' }}
 
       # After the app build, so ORT_LIB_LOCATION reaches only the worker's.
-      - name: ONNX Runtime static library (embed worker)
-        if: matrix.variant == 'e2e' && contains(fromJSON('["windows-arm64","linux-arm64","macos-arm64"]'), matrix.platform) && github.event_name == 'workflow_dispatch' && inputs.embed_worker
+      - name: ONNX Runtime static library (embed or transcribe worker)
+        if: matrix.variant == 'e2e' && (matrix.platform == 'windows-arm64' || (contains(fromJSON('["linux-arm64","macos-arm64"]'), matrix.platform) && github.event_name == 'workflow_dispatch' && inputs.embed_worker))
         uses: ./.github/actions/ort-static
         with:
           token: ${{ github.token }}
@@ -519,7 +522,7 @@ jobs:
       - name: Build memry-ml-worker and fetch pdfium
         if: matrix.variant == 'e2e' && (contains(fromJSON('["windows-arm64","linux-arm64"]'), matrix.platform) || (matrix.platform == 'macos-arm64' && github.event_name == 'workflow_dispatch' && inputs.embed_worker))
         env:
-          FEATURES: ${{ matrix.platform == 'macos-arm64' && 'pdf,embed' || ((github.event_name == 'workflow_dispatch' && inputs.embed_worker) && 'pdf,ocr,embed' || 'pdf,ocr') }}
+          FEATURES: ${{ matrix.platform == 'macos-arm64' && 'pdf,embed' || format('pdf,ocr{0}{1}', (github.event_name == 'workflow_dispatch' && inputs.embed_worker) && ',embed' || '', matrix.platform == 'windows-arm64' && ',transcribe' || '') }}
         run: |
           (cd crates && cargo build -p memry-ml-worker --bin memry-ml-worker --no-default-features --features "$FEATURES" --target ${{ matrix.triple }})
           case "${{ matrix.platform }}" in
