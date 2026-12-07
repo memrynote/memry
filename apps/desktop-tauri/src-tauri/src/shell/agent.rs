@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use memry_desktop::account::vault_sync::SyncWiring;
 use memry_desktop::agent::backends::{
-    AgyPaths, CliBackends, CliConfig, claude_config_dir, login_shell,
+    AgyPaths, CliBackends, CliConfig, LocalBackend, claude_config_dir, login_shell,
 };
 use memry_desktop::agent::chat::{ChatBackends, StreamTargets};
 use memry_desktop::agent::mcp::ToolRegistry;
@@ -17,6 +17,7 @@ use memry_desktop::agent::runtime::{AgentService, HostParts, VaultAgent, VaultGa
 use memry_desktop::agent::store::gate::EntitlementGate;
 use memry_desktop::agent::store::{AgentStore, StoreParts};
 use memry_desktop::agent::tools::{DesktopToolHost, FileViewer};
+use memry_desktop::ai::local_agent::LocalAgent;
 use memry_desktop::billing::BillingService;
 use memry_desktop::fold::agent::FoldAgents;
 use memry_desktop::paths::AppPaths;
@@ -135,7 +136,7 @@ fn start(app: &AppHandle<Wry>) -> Result<(), CommandError> {
     let service = AgentService::new(Arc::new(build));
     service.attach(&session);
     // Each agent serves its vault on a loopback MCP server, which the CLI backends reach the
-    // vault through; the local engine joins in a later stage of 28e.
+    // vault through; the local engine calls the same registry in process.
     service.serve_mcp(mcp_runtime);
     let agy = AgyPaths::from_process()
         .inspect_err(|error| {
@@ -148,7 +149,8 @@ fn start(app: &AppHandle<Wry>) -> Result<(), CommandError> {
         claude_config: claude_config_dir(),
         agy,
     };
-    let backends = Arc::new(CliBackends::new(config, service.clone()));
+    let local = LocalBackend::new(app.state::<LocalAgent>().inner().clone(), service.clone());
+    let backends = Arc::new(CliBackends::new(config, service.clone()).with_local(local));
     // The note fold writes summaries with the same CLIs (`note-fold/agent.ts:15-24`).
     if let Some(fold) = app.try_state::<Arc<FoldAgents>>() {
         fold.attach_cli(backends.clone());

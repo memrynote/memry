@@ -44,6 +44,8 @@ mod activity_scan;
 mod agent_desktop_describe;
 #[path = "agent_gate_wiring.rs"]
 mod agent_gate_wiring;
+#[path = "agent_local_backend.rs"]
+mod agent_local_backend;
 #[path = "agent_mcp.rs"]
 mod agent_mcp;
 #[path = "agent_mcp_http.rs"]
