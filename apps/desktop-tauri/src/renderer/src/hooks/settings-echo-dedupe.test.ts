@@ -156,9 +156,7 @@ describe('settings:changed echo dedupe (#1063)', () => {
   ): Promise<ReturnType<typeof renderHook<{ settings: unknown; isLoading: boolean }, void>>> => {
     const getter = vi.fn().mockResolvedValue({ ...testCase.loaded })
     const settingsMock: Record<string, unknown> =
-      testCase.getter in service.settingsService
-        ? service.settingsService
-        : (window.api.settings as Record<string, unknown>)
+      testCase.getter in service.settingsService ? service.settingsService : window.api.settings
     settingsMock[testCase.getter] = getter
 
     const rendered = renderHook(() => testCase.render())
