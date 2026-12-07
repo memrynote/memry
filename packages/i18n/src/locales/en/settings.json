@@ -1354,6 +1354,7 @@
         "notDownloaded": "Not downloaded"
       },
       "cacheHint": "Not bundled with the app · Downloaded from Settings · Cached on this device",
+      "redownloadNotice": "This version uses a new voice engine, so Whisper Small needs to be downloaded again (about 490 MB).",
       "preparing": "Preparing Whisper Small...",
       "download": "Download Whisper Small",
       "apiKey": "OpenAI API Key",

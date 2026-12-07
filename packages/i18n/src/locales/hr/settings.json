@@ -1354,6 +1354,7 @@
         "notDownloaded": "Nije preuzeto"
       },
       "cacheHint": "Nije u paketu s aplikacijom · Preuzima se u Postavkama · Sprema se u predmemoriju na ovom uređaju",
+      "redownloadNotice": "Ova verzija koristi novi glasovni pogon pa Whisper Small treba ponovno preuzeti (oko 490 MB).",
       "preparing": "Priprema modela Whisper Small…",
       "download": "Preuzmi Whisper Small",
       "apiKey": "OpenAI API ključ",

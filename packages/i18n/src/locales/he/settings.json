@@ -1354,6 +1354,7 @@
         "notDownloaded": "לא הורד"
       },
       "cacheHint": "לא כלול באפליקציה · הורדה דרך ההגדרות · נשמר במכשיר הזה",
+      "redownloadNotice": "גרסה זו משתמשת במנוע קול חדש, ולכן יש להוריד שוב את Whisper Small (כ-490 MB).",
       "preparing": "מכין את Whisper Small…",
       "download": "הורדת Whisper Small",
       "apiKey": "מפתח API של OpenAI",

@@ -1354,6 +1354,7 @@
         "notDownloaded": "ダウンロードされていません"
       },
       "cacheHint": "アプリには含まれていません · 設定からダウンロード · このデバイスにキャッシュ",
+      "redownloadNotice": "このバージョンは新しい音声エンジンを使うため、Whisper Small をもう一度ダウンロードする必要があります（約 490 MB）。",
       "preparing": "Whisper Small を準備中…",
       "download": "Whisper Small をダウンロード",
       "apiKey": "OpenAI API キー",

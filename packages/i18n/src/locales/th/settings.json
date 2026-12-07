@@ -1354,6 +1354,7 @@
         "notDownloaded": "ยังไม่ได้ดาวน์โหลด"
       },
       "cacheHint": "ไม่ได้มาพร้อมแอป · ดาวน์โหลดจากการตั้งค่า · เก็บไว้ในเครื่องนี้",
+      "redownloadNotice": "เวอร์ชันนี้ใช้เอนจินเสียงใหม่ จึงต้องดาวน์โหลด Whisper Small อีกครั้ง (ประมาณ 490 MB)",
       "preparing": "กำลังเตรียม Whisper Small…",
       "download": "ดาวน์โหลด Whisper Small",
       "apiKey": "คีย์ OpenAI API",

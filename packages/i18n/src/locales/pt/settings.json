@@ -1354,6 +1354,7 @@
         "notDownloaded": "Não baixado"
       },
       "cacheHint": "Não incluído no aplicativo · Baixado em Configurações · Armazenado em cache neste dispositivo",
+      "redownloadNotice": "Esta versão usa um novo motor de voz, por isso o Whisper Small tem de ser transferido novamente (cerca de 490 MB).",
       "preparing": "Preparando o Whisper Small…",
       "download": "Baixar o Whisper Small",
       "apiKey": "Chave de API da OpenAI",

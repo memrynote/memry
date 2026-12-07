@@ -1354,6 +1354,7 @@
         "notDownloaded": "No descargado"
       },
       "cacheHint": "No incluido con la app · Se descarga desde Ajustes · En caché en este dispositivo",
+      "redownloadNotice": "Esta versión usa un nuevo motor de voz, así que hay que volver a descargar Whisper Small (unos 490 MB).",
       "preparing": "Preparando Whisper Small…",
       "download": "Descargar Whisper Small",
       "apiKey": "Clave de API de OpenAI",

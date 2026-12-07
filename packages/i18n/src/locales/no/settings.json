@@ -1354,6 +1354,7 @@
         "notDownloaded": "Ikke lastet ned"
       },
       "cacheHint": "Ikke inkludert i appen · Lastes ned fra Innstillinger · Bufret på denne enheten",
+      "redownloadNotice": "Denne versjonen bruker en ny talemotor, så Whisper Small må lastes ned på nytt (omtrent 490 MB).",
       "preparing": "Forbereder Whisper Small …",
       "download": "Last ned Whisper Small",
       "apiKey": "OpenAI API-nøkkel",

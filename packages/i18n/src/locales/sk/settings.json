@@ -1354,6 +1354,7 @@
         "notDownloaded": "Nestiahnuté"
       },
       "cacheHint": "Nie je súčasťou aplikácie · Stiahnuté z Nastavení · Uložené v tomto zariadení",
+      "redownloadNotice": "Táto verzia používa nový hlasový engine, preto treba Whisper Small stiahnuť znova (asi 490 MB).",
       "preparing": "Pripravuje sa Whisper Small…",
       "download": "Stiahnuť Whisper Small",
       "apiKey": "Kľúč API OpenAI",

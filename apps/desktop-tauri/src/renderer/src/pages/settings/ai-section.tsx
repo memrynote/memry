@@ -9,7 +9,13 @@ import { createLogger } from '@/lib/logger'
 import { cn } from '@/lib/utils'
 import { AIInlineSettings as AIInlineSettingsPanel } from './ai-inline-section'
 import { AgentProvidersSection } from './agent-providers-section'
-import { InlineProgress, LocalModelRow, RowError, StatusIndicator } from './ai-section-parts'
+import {
+  InlineProgress,
+  LocalModelRow,
+  RowError,
+  RowNotice,
+  StatusIndicator
+} from './ai-section-parts'
 import { SummarizeLongNotesRow } from './summarize-long-notes-row'
 import { AgentMcpSection } from './agent-mcp-section'
 import { CommandLineSettings } from './command-line-section'
@@ -48,6 +54,9 @@ interface VoiceModelStatus {
   loaded: boolean
   loading: boolean
   error: string | null
+  /** Optional only because `window.api`'s type (`@memry/rpc`, shared with Electron) lacks it;
+   * `settings_get_voice_model_status` always sends it. */
+  redownload?: boolean
 }
 
 export type AISettingsTab = 'models' | 'agents' | 'connect'
@@ -609,6 +618,9 @@ export function AISettings({
                     value={`${Math.round(voiceModelProgress.progress)}%`}
                     percent={voiceModelProgress.progress}
                   />
+                )}
+                {voiceModelStatus?.redownload && (
+                  <RowNotice message={t('ai.voice.redownloadNotice')} />
                 )}
                 {voiceModelStatus?.error && <RowError message={voiceModelStatus.error} />}
               </div>

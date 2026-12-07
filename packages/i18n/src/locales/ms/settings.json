@@ -1354,6 +1354,7 @@
         "notDownloaded": "Tidak dimuat turun"
       },
       "cacheHint": "Tidak disertakan bersama apl · Dimuat turun daripada Tetapan · Dicache pada peranti ini",
+      "redownloadNotice": "Versi ini menggunakan enjin suara baharu, jadi Whisper Small perlu dimuat turun semula (kira-kira 490 MB).",
       "preparing": "Menyediakan Whisper Small…",
       "download": "Muat turun Whisper Small",
       "apiKey": "Kunci API OpenAI",

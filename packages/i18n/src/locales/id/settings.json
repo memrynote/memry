@@ -1354,6 +1354,7 @@
         "notDownloaded": "Belum diunduh"
       },
       "cacheHint": "Tidak dibundel dengan aplikasi · Diunduh dari Pengaturan · Di-cache di perangkat ini",
+      "redownloadNotice": "Versi ini memakai mesin suara baru, jadi Whisper Small perlu diunduh lagi (sekitar 490 MB).",
       "preparing": "Menyiapkan Whisper Small…",
       "download": "Unduh Whisper Small",
       "apiKey": "Kunci API OpenAI",

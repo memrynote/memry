@@ -8526,6 +8526,11 @@ export type VoiceModelStatus = {
 	loaded: boolean,
 	loading: boolean,
 	error: string | null,
+	/**
+	 *  Electron had downloaded its Whisper model and this one is not downloaded: Settings says
+	 *  once that the model downloads again. New with this app.
+	 */
+	redownload: boolean,
 };
 
 /**  Why a recording cannot start (`VoiceRecordingReadiness.reason`). */
