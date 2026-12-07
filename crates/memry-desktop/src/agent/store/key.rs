@@ -4,6 +4,8 @@
 //! not answer (`Locked`, a timeout) is retried when it recovers, and the store then moves to disk
 //! with what it kept in memory. An absent master key or a refused key leaves the store in memory
 //! for the session. The retry holds neither the store nor the vault, and ends with the store.
+//! A key the account's recovery phrase can restore asks for recovery, as Electron's agent does
+//! (`agent/bootstrap.ts:82-93`): Agent Chat can be the only part of a session that reads the key.
 
 use std::sync::{Arc, Weak};
 
@@ -16,6 +18,11 @@ use super::gate::EntitlementGate;
 use super::sealed::Sealed;
 use super::{AgentStore, Records};
 use crate::session::at_rest_key::{AtRestKeyGuard, AtRestKeys, KeyError};
+use crate::sync::backend::RaiseVaultRecovery;
+
+/// The error Electron's `getOrInitializeLocalVaultKey` throws for a keychain with no master key
+/// while sync credentials remain (`crypto/vault-key-state.ts:87-93`), which asks for recovery.
+const MASTER_KEY_NOT_FOUND: &str = "Master key not found in keychain — cannot create a local vault key while sync credentials exist";
 
 /// What [`AgentStore::open`] is built from.
 pub struct StoreParts {
@@ -26,6 +33,8 @@ pub struct StoreParts {
     pub gate: EntitlementGate,
     /// Fired by `KeyringStore::subscribe_recovered`.
     pub keychain_recovered: broadcast::Receiver<()>,
+    /// Told the message of a key that failed (`AccountService::raise_vault_recovery_needed`).
+    pub vault_recovery: RaiseVaultRecovery,
 }
 
 impl AgentStore {
@@ -38,6 +47,7 @@ impl AgentStore {
             device_id,
             gate,
             keychain_recovered,
+            vault_recovery,
         } = parts;
         let sealed = SealedParts {
             vault: Arc::downgrade(&vault),
@@ -48,6 +58,7 @@ impl AgentStore {
             Ok(guard) => return Arc::new(Self::over(Records::Disk(sealed.with(&vault, guard)))),
             Err(error) => error,
         };
+        raise_if_recoverable(&keys, &error, &vault_recovery);
         let store = Arc::new(Self::over(Records::Memory(Ephemeral::default())));
         if let KeyError::SecureStore(_) = error {
             tracing::warn!(%error, "agent chat history kept in memory until the keychain answers");
@@ -56,6 +67,7 @@ impl AgentStore {
                 keys,
                 Arc::new(sealed),
                 keychain_recovered,
+                vault_recovery,
             ));
             // Set once, here, before anyone else sees the store.
             let _ = store.retry.set(retry.abort_handle());
@@ -92,6 +104,7 @@ async fn retry_on_recovery(
     keys: Arc<AtRestKeys>,
     sealed: Arc<SealedParts>,
     mut recovered: broadcast::Receiver<()>,
+    vault_recovery: RaiseVaultRecovery,
 ) {
     loop {
         match recovered.recv().await {
@@ -101,8 +114,14 @@ async fn retry_on_recovery(
         let Some(store) = store.upgrade() else {
             return;
         };
-        let (keys, sealed) = (Arc::clone(&keys), Arc::clone(&sealed));
-        match tokio::task::spawn_blocking(move || move_to_disk(&store, &keys, &sealed)).await {
+        let (keys, sealed, raise) = (
+            Arc::clone(&keys),
+            Arc::clone(&sealed),
+            Arc::clone(&vault_recovery),
+        );
+        match tokio::task::spawn_blocking(move || move_to_disk(&store, &keys, &sealed, &raise))
+            .await
+        {
             Ok(true) => {}
             Ok(false) => return,
             Err(error) => {
@@ -114,7 +133,12 @@ async fn retry_on_recovery(
 }
 
 /// One attempt to move the store to disk. `true` when the keychain may answer later.
-fn move_to_disk(store: &AgentStore, keys: &Arc<AtRestKeys>, sealed: &SealedParts) -> bool {
+fn move_to_disk(
+    store: &AgentStore,
+    keys: &Arc<AtRestKeys>,
+    sealed: &SealedParts,
+    raise: &RaiseVaultRecovery,
+) -> bool {
     let Some(vault) = sealed.vault.upgrade() else {
         return false;
     };
@@ -129,7 +153,26 @@ fn move_to_disk(store: &AgentStore, keys: &Arc<AtRestKeys>, sealed: &SealedParts
             tracing::warn!(%error, "the keychain still does not give the vault key");
             return true;
         }
-        Err(error) => tracing::warn!(%error, "agent chat history stays in memory"),
+        Err(error) => {
+            tracing::warn!(%error, "agent chat history stays in memory");
+            raise_if_recoverable(keys, &error, raise);
+        }
     }
     false
+}
+
+/// Hands `raise` the message of a key `error`, which asks for recovery only for the errors
+/// Electron does. With no master key that is when an account is on this device to restore it.
+fn raise_if_recoverable(keys: &AtRestKeys, error: &KeyError, raise: &RaiseVaultRecovery) {
+    match error {
+        KeyError::Absent => match keys.has_sync_credentials() {
+            Ok(true) => raise(MASTER_KEY_NOT_FOUND),
+            Ok(false) => {}
+            Err(error) => tracing::warn!(
+                %error,
+                "no master key, and the keychain did not tell whether an account can restore it"
+            ),
+        },
+        error => raise(&error.to_string()),
+    }
 }
