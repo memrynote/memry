@@ -5,6 +5,7 @@
 //! record (`asRecord`): a task that is gone reads as no fields and is named by its id.
 
 use memry_core::api::errors::StorageError;
+use memry_core::domain::tags::fold;
 use serde_json::{Value, json};
 
 use super::format::{display_value, excerpt, field, optional_field};
@@ -69,7 +70,8 @@ pub(super) fn task_preview(
 }
 
 /// `tagBuilder` on a task (`build-change-preview.ts:709`): the tags row, the task's list against
-/// it with the tag added, or every exact copy of it removed.
+/// it with the tag added, or every spelling that folds to it removed, as the write removes them
+/// (Electron's card removes the exact spelling only).
 fn tag(args: &Value, (id, task): (String, Value), add: bool) -> ChangePreview {
     let before: Vec<&str> = task
         .get("tags")
@@ -82,7 +84,7 @@ fn tag(args: &Value, (id, task): (String, Value), add: bool) -> ChangePreview {
         false => before
             .iter()
             .copied()
-            .filter(|entry| *entry != tag)
+            .filter(|entry| fold(entry) != fold(&tag))
             .collect(),
     };
     let row = field("tags", Some(&json!(before)), Some(&json!(after)));

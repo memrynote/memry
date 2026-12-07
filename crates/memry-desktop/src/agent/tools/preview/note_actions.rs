@@ -6,6 +6,7 @@
 
 use std::collections::BTreeSet;
 
+use memry_core::domain::tags::tag_key;
 use serde_json::{Value, json};
 
 use super::format::{count_words, excerpt, field};
@@ -58,7 +59,16 @@ pub(super) fn preview_of(
             let day = notes.journal(open)?;
             let entry = journal::entry(open, &day, date)?.map(|entry| (entry.id, entry.content));
             match tool {
-                "vault_create_journal_entry" => create_journal_entry(args, entry),
+                // A live day with no file yet is one the create leaves: it draws as an update
+                // that changes nothing, never as a create.
+                "vault_create_journal_entry" => {
+                    let held = || journal::existing_day(open, &day, date);
+                    let entry = match entry {
+                        Some(entry) => Some(entry),
+                        None => held()?.map(|id| (id, String::new())),
+                    };
+                    create_journal_entry(args, entry)
+                }
                 _ => delete_journal_entry(args, entry),
             }
         }
@@ -66,7 +76,8 @@ pub(super) fn preview_of(
 }
 
 /// `tagBuilder` for a note: the tags row, the note's list against it with the tag added (even
-/// when it holds it, as Electron's card shows) or every exact copy of it removed.
+/// when it holds it, as Electron's card shows) or every spelling the header tag edit removes
+/// (`tag_key`; Electron's card removes the exact spelling only).
 pub(super) fn tag(args: &Value, add: bool, note: Option<StoredNote>) -> ChangePreview {
     let id = text(args, "id");
     let tag = text(args, "tag");
@@ -75,7 +86,7 @@ pub(super) fn tag(args: &Value, add: bool, note: Option<StoredNote>) -> ChangePr
         true => before.iter().cloned().chain([tag]).collect(),
         false => before
             .iter()
-            .filter(|entry| **entry != tag)
+            .filter(|entry| tag_key(entry) != tag_key(&tag))
             .cloned()
             .collect(),
     };

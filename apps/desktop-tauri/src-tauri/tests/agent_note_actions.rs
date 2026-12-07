@@ -365,6 +365,51 @@ fn a_journal_day_is_made_once_and_its_delete_always_asks() {
     });
 }
 
+/// A live day whose file is not written yet (another device's day waiting for its write-back)
+/// exists: the create leaves it, writes no file, and its card is not a create.
+#[test]
+fn a_day_with_a_record_but_no_file_yet_is_left_as_it_is() {
+    let chat = chat();
+    let conversation = chat.create();
+    let app = chat.mocked.webview.app_handle().clone();
+    let notes = app.state::<Arc<NotesService>>();
+    let open = open(&chat);
+    let day = notes.journal(&open).unwrap();
+    let made = write(
+        &chat,
+        &conversation,
+        "vault_create_journal_entry",
+        json!({ "date": "2030-01-02", "content_markdown": "Morning run" }),
+    );
+    let file = journal::entry(&open, &day, "2030-01-02").unwrap().unwrap();
+    let path = open
+        .vault
+        .note_files()
+        .by_id(&file.id)
+        .unwrap()
+        .unwrap()
+        .path;
+    std::fs::remove_file(open.path.join(&path)).unwrap();
+    assert!(journal::entry(&open, &day, "2030-01-02").unwrap().is_none());
+    assert!(day.stamp("2030-01-02").unwrap().is_some());
+
+    let args = json!({ "date": "2030-01-02", "content_markdown": "Overwrite" });
+    let card = pending(&chat, &conversation, "vault_create_journal_entry", args);
+    let previewed = preview(&chat, &conversation, &card).unwrap()["preview"].clone();
+    assert_eq!(previewed["intent"], "update", "{previewed}");
+    assert_eq!(previewed["item"]["id"], made["id"]);
+    assert_eq!(previewed["body"]["current"], previewed["body"]["candidate"]);
+    let answered = chat.results().len();
+    chat.approve(&conversation, &card);
+    chat.wait("the create", |chat| chat.results().len() > answered);
+    let again = chat.results().pop().unwrap()["structuredContent"].clone();
+    assert_eq!(again["created"], false, "{again}");
+    assert!(
+        journal::entry(&open, &day, "2030-01-02").unwrap().is_none(),
+        "the create wrote the day"
+    );
+}
+
 /// Each card names what the write changes, as Electron's builders draw it.
 #[test]
 fn each_note_action_card_previews_its_change() {
@@ -391,8 +436,9 @@ fn each_note_action_card_previews_its_change() {
     );
     let untag = card(
         "vault_remove_tag",
-        json!({ "id": plan, "kind": "note", "tag": "weekly" }),
+        json!({ "id": plan, "kind": "note", "tag": "WEEKLY" }),
     );
+    // Every spelling the edit removes leaves the card too.
     assert_eq!(
         untag["fields"],
         json!([{ "key": "tags", "before": "weekly", "after": null }])

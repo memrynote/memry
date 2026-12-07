@@ -32,7 +32,7 @@ use super::{arg, internal};
 use crate::agent::mcp::ToolError;
 use crate::import::checklist::convert_checklists_to_tasks;
 use crate::journal::update::DayUpdate;
-use crate::journal::{JournalEntryView, read_entry};
+use crate::journal::{JournalEntryView, existing_day, read_entry};
 use crate::notes::error::NotesError;
 use crate::session::OpenVault;
 use crate::vault::config::settings::vault_settings;
@@ -139,8 +139,8 @@ pub fn call(
     Ok(with_warnings(reply, warnings))
 }
 
-/// `journal.createIfMissing` (`journal-handles.ts:40-59`) and its handler: a day that has an
-/// entry is left as it is (`created: false`); a missing one is made with the body, its checklist
+/// `journal.createIfMissing` (`journal-handles.ts:40-59`) and its handler: a day that exists, by
+/// its file or a live record whose file is not written yet, is left as it is (`created: false`); a missing one is made with the body, its checklist
 /// lines made tasks or marked plain as for an update. Whether the day is missing is decided again
 /// in the day's write turn ([`NotesService::create_day_if_missing`]), and the tasks of a create
 /// that found the day made meanwhile are taken back. The reply is the day as stored with the
@@ -158,7 +158,10 @@ pub fn create(
     let id = format!("j{date}");
     let markdown = arg(args, "content_markdown").unwrap_or_default();
     let journal = writes.notes.journal(open).map_err(internal)?;
-    let made = if read_entry(open, &journal, date).map_err(refused)?.is_some() {
+    let made = if existing_day(open, &journal, date)
+        .map_err(refused)?
+        .is_some()
+    {
         None
     } else {
         let root = open.path.as_path();
