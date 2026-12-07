@@ -9,6 +9,17 @@ import { useKeyboardSettings } from './use-keyboard-settings'
 import { useNoteEditorSettings } from './use-note-editor-settings'
 import { useCalendarPreferences } from './use-calendar-preferences'
 
+type SettingsChange = { key: string; value: unknown }
+
+// Hooks ported to settings-service read their group and subscribe through it; the rest still
+// go through window.api. Both seams feed the same captured listener below.
+const service = vi.hoisted(() => ({
+  settingsService: { getInboxSettings: vi.fn(), setInboxSettings: vi.fn() },
+  onSettingsChanged: vi.fn()
+}))
+
+vi.mock('@/services/settings-service', () => service)
+
 /**
  * `settings:changed` is broadcast to every window including the writer's, and
  * that echo cannot be suppressed at the sender (#1063) — a single window holds
@@ -126,25 +137,27 @@ const CASES: SettingsCase[] = [
 ]
 
 describe('settings:changed echo dedupe (#1063)', () => {
-  let settingsChangedListener: ((event: { key: string; value: unknown }) => void) | null
+  let settingsChangedListener: ((event: SettingsChange) => void) | null
 
   beforeEach(() => {
     settingsChangedListener = null
-    ;(window.api.onSettingsChanged as ReturnType<typeof vi.fn>).mockImplementation(
-      (cb: (event: { key: string; value: unknown }) => void) => {
-        settingsChangedListener = cb
-        return () => {
-          settingsChangedListener = null
-        }
+    const capture = (cb: (event: SettingsChange) => void): (() => void) => {
+      settingsChangedListener = cb
+      return () => {
+        settingsChangedListener = null
       }
-    )
+    }
+    ;(window.api.onSettingsChanged as ReturnType<typeof vi.fn>).mockImplementation(capture)
+    service.onSettingsChanged.mockReset().mockImplementation(capture)
   })
 
   const mountLoaded = async (
     testCase: SettingsCase
   ): Promise<ReturnType<typeof renderHook<{ settings: unknown; isLoading: boolean }, void>>> => {
-    const settingsMock = window.api.settings as Record<string, unknown>
-    settingsMock[testCase.getter] = vi.fn().mockResolvedValue({ ...testCase.loaded })
+    const getter = vi.fn().mockResolvedValue({ ...testCase.loaded })
+    const settingsMock: Record<string, unknown> =
+      testCase.getter in service.settingsService ? service.settingsService : window.api.settings
+    settingsMock[testCase.getter] = getter
 
     const rendered = renderHook(() => testCase.render())
     await waitFor(() => {
