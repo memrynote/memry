@@ -1,14 +1,18 @@
 //! Query latency over a large vault, replacing `apps/desktop/scripts/sqlite-memory-benchmark.ts`
-//! (Step 40, #3557): 15,000 notes (1,500 of them journal days), 5,000 tasks and 2,000 inbox items
+//! (Step 40, #3557): 15,000 notes (1,500 of them journal days), 5,000 tasks and 5,000 inbox items
 //! written through a session wired as the app wires it (vault tier, notes identity, note index),
-//! then the grouped full-text search, the Tasks page's `all` view, the inbox list and Electron's
-//! two 100-row queries, each with its p50 and p95.
+//! then the grouped full-text search, the Tasks page's `all` view, the inbox list, the inbox
+//! search and Electron's two 100-row queries, each with its p50 and p95.
+//!
+//! The inbox holds 5,000 items, the size of #3544's "inbox search over 5000 items under 30 ms"
+//! budget. Electron's benchmark seeded 2,000 (`apps/docs/src/architecture/local-storage.md:722`),
+//! so the rows compared with its p50 read a larger inbox than Electron's did.
 //!
 //! The two search rows run Electron's `searchAll` workload
 //! (`apps/desktop/scripts/sqlite-memory-benchmark.ts:206-276,412-443`), which `perf/budgets.json`
 //! compares them with: limit 20, no filter, no semantic leg, and a query whose words sit side by
 //! side in one row in five of each type and in no other row. That is 3,000 `fts_notes` matches
-//! (1,500 notes and every journal day, which are every tenth row there), 1,000 tasks and 400
+//! (1,500 notes and every journal day, which are every tenth row there), 1,000 tasks and 1,000
 //! inbox items. The notes here are about 1 KB of markdown each, against Electron's 120-character
 //! rows.
 //!
@@ -17,6 +21,9 @@
 //! (`apps/docs/src/architecture/local-storage.md:759-769`), so `perf/budgets.json` compares their
 //! p50 with Electron's. `tasks: all view` and `inbox: list` load every record and have no Electron
 //! counterpart.
+//!
+//! `inbox: search` is the search's inbox group alone (`fts_inbox`, limit 20, the one-word query
+//! with 1,000 matches), timed against #3544's 30 ms budget.
 //!
 //! `vector: k=30` is the nearest-neighbour read of the semantic search leg (`storage::vec::nearest`
 //! over `vec_notes`, `NEIGHBOURS` = 30) over 10,000 seeded vectors, with a fixed query vector: no
@@ -59,7 +66,7 @@ const NOTES: usize = 15_000;
 /// Every tenth note is a journal day, as Electron's benchmark dates every tenth row.
 const JOURNAL_EVERY: usize = 10;
 const TASKS: usize = 5_000;
-const INBOX: usize = 2_000;
+const INBOX: usize = 5_000;
 const VECTORS: usize = 10_000;
 // The `vector: k=30` row and its budget name the semantic leg's k.
 const _: () = assert!(NEIGHBOURS == 30);
@@ -309,10 +316,10 @@ fn percentiles(mut samples: Vec<Duration>) -> (Duration, Duration) {
 
 fn main() {
     let vault = build();
-    let search = |text: &str| GroupedQuery {
+    let search_types = |text: &str, types: Vec<SearchType>| GroupedQuery {
         text: text.to_owned(),
         filter: SearchFilter {
-            types: Vec::new(),
+            types,
             modified: None,
             tags: Vec::new(),
         },
@@ -321,8 +328,10 @@ fn main() {
         note_file_types: Vec::new(),
         limit: 20,
     };
+    let search = |text: &str| search_types(text, Vec::new());
     let (topic, follows) = TOPICS[0];
     let (word, phrase) = (search(topic), search(&format!("{topic} {follows}")));
+    let inbox_word = search_types(topic, vec![SearchType::Inbox]);
     let all_tasks = TaskViewQuery {
         tab: "all".into(),
         project_id: None,
@@ -370,7 +379,24 @@ fn main() {
             query.text
         );
     }
-    let queries: [(&str, Query); 7] = [
+    let inbox_search = || {
+        vault
+            .open
+            .search
+            .grouped(&inbox_word, &[])
+            .expect("inbox search")
+    };
+    let inbox_hits = inbox_search();
+    assert_eq!(
+        inbox_hits
+            .groups
+            .iter()
+            .map(|group| (group.kind, group.results.len()))
+            .collect::<Vec<_>>(),
+        vec![(SearchType::Inbox, 20)],
+        "the inbox search answers one full inbox group"
+    );
+    let queries: [(&str, Query); 8] = [
         (
             "search: one word",
             Box::new(|| {
@@ -398,6 +424,10 @@ fn main() {
         (
             "inbox: list",
             Box::new(|| drop(black_box(vault.inbox.list(false).expect("inbox")))),
+        ),
+        (
+            "inbox: search",
+            Box::new(|| drop(black_box(inbox_search()))),
         ),
         (
             "tasks: list 100",
