@@ -6,13 +6,14 @@
 //! it. The quit also kills the transcription worker, so a run that comes back failed while the
 //! runner is stopping is left the same way. The memo's audio file is never touched.
 
+use std::collections::HashMap;
 use std::future::Future;
 use std::path::PathBuf;
 use std::pin::Pin;
 use std::sync::Arc;
 
 use memry_core::api::inbox::Inbox;
-use memry_core::domain::inbox::jobs::InboxJob;
+use memry_core::domain::inbox::jobs::{InboxJob, InboxJobStatus, InboxJobType};
 
 use super::run::{Ctx, Halt};
 use crate::services::voice::service::TranscriptionResult;
@@ -31,6 +32,82 @@ pub type Transcribe = Arc<
         + Send
         + Sync,
 >;
+
+/// The reason a memo [`fail_stalled`] marks failed shows.
+const INTERRUPTED: &str = "Interrupted before it finished.";
+
+/// At open, after interrupted jobs are pending again: voice memos still `pending` or
+/// `processing` that nothing will finish are marked failed, so they offer Retry instead of a
+/// spinner that never ends. That is a memo whose job failed without writing it (the
+/// missing-attachment branch of [`run`]), and a memo with no job that this device wrote: captured
+/// by Electron, whose job table does not carry over, or by a build that transcribed inline. A
+/// memo with no job that only peers wrote is theirs to finish, so it is left as it is.
+pub(super) fn fail_stalled(inbox: &Inbox) {
+    let unfinished: Vec<String> = match inbox.list(true) {
+        Ok(items) => items
+            .into_iter()
+            .filter(|item| {
+                item.item_type == "voice"
+                    && matches!(
+                        item.transcription_status.as_deref(),
+                        Some("pending" | "processing")
+                    )
+            })
+            .map(|item| item.id)
+            .collect(),
+        Err(error) => {
+            tracing::warn!(scope = "Inbox:Jobs", %error, "unfinished voice memos were not read");
+            return;
+        }
+    };
+    if unfinished.is_empty() {
+        return;
+    }
+    let jobs: HashMap<String, InboxJobStatus> = match inbox.jobs(unfinished.clone(), Vec::new()) {
+        Ok(jobs) => jobs
+            .into_iter()
+            .filter(|job| job.job_type == InboxJobType::Transcription)
+            .map(|job| (job.item_id, job.status))
+            .collect(),
+        Err(error) => {
+            tracing::warn!(scope = "Inbox:Jobs", %error, "voice memo jobs were not read");
+            return;
+        }
+    };
+    let jobless: Vec<String> = unfinished
+        .iter()
+        .filter(|id| !jobs.contains_key(*id))
+        .cloned()
+        .collect();
+    let written_here = match inbox.written_here(jobless) {
+        Ok(ids) => ids,
+        Err(error) => {
+            tracing::warn!(scope = "Inbox:Jobs", %error, "voice memo writers were not read");
+            return;
+        }
+    };
+    for item_id in unfinished {
+        let stalled = match jobs.get(&item_id) {
+            Some(status) => *status == InboxJobStatus::Failed,
+            None => written_here.contains(&item_id),
+        };
+        if !stalled {
+            continue;
+        }
+        match inbox.fail_unfinished_transcription(item_id.clone(), INTERRUPTED.to_owned()) {
+            Ok(Some(_)) => {
+                tracing::info!(scope = "Inbox:Jobs", %item_id, "a stalled voice memo is failed");
+            }
+            Ok(None) => {}
+            Err(error) => tracing::warn!(
+                scope = "Inbox:Jobs",
+                %item_id,
+                %error,
+                "a stalled voice memo was not failed"
+            ),
+        }
+    }
+}
 
 pub(super) fn run(ctx: &Ctx<'_>, job: &InboxJob, transcribe: &Transcribe) {
     let attached = match ctx.inbox.get(job.item_id.clone()) {

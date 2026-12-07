@@ -10,6 +10,7 @@ use std::time::Duration;
 use memry_core::api::inbox::Inbox;
 use memry_core::api::inbox_records::InboxItemRecord;
 use memry_core::domain::inbox::jobs::{InboxJobStatus, InboxJobType};
+use memry_core::seams::secure_store::SecureStore;
 use memry_core::storage::repositories::sync_items;
 use memry_desktop::services::inbox_items::{CaptureVoiceMeta, InboxItems};
 use memry_desktop::services::inbox_jobs::{InboxJobs, Transcribe, TranscribeMemo};
@@ -18,7 +19,7 @@ use memry_desktop::services::voice::{MemoNameMode, VoiceProvider};
 use memry_desktop::session::OpenVault;
 use serde_json::json;
 
-use crate::device_key::with_device_key;
+use crate::device_key::{with_device_key, with_peer_device_key};
 use crate::inbox_jobs::{World, view, world};
 use crate::voice_service::{no_progress, service, settings};
 
@@ -82,16 +83,22 @@ fn inbox(open: &OpenVault) -> Arc<Inbox> {
 
 /// `inbox:capture-voice` with the engine ready, then the job the command queues.
 fn capture(jobs: &InboxJobs, open: &OpenVault) -> String {
+    let id = memo(open, with_device_key());
+    jobs.enqueue(open, &id, InboxJobType::Transcription)
+        .unwrap();
+    id
+}
+
+/// A memo `inbox:capture-voice` wrote under the device key in `store`, with no job queued.
+fn memo(open: &OpenVault, store: Arc<dyn SecureStore>) -> String {
     let meta: CaptureVoiceMeta = serde_json::from_value(
         json!({ "duration": 2.0, "format": "wav", "tags": ["call"], "source": "quick-capture" }),
     )
     .unwrap();
-    let items = InboxItems::open(open, with_device_key()).unwrap();
+    let items = InboxItems::open(open, store).unwrap();
     let response = items.capture_voice(meta, WAV, || Ok(()));
     let item = response.item.expect("a captured memo");
     assert_eq!(item.transcription_status.as_deref(), Some("pending"));
-    jobs.enqueue(open, &item.id, InboxJobType::Transcription)
-        .unwrap();
     item.id
 }
 
@@ -248,4 +255,54 @@ fn a_memo_quit_mid_transcription_twice_is_transcribed_at_the_next_open() {
     });
     assert_eq!(job(&open, &id), InboxJobStatus::Complete);
     audio(v.w.vault_dir(), &item(&open, &id));
+}
+
+/// At open, a memo left `pending` or `processing` that nothing will finish is marked failed, so
+/// it offers Retry instead of spinning forever: one with no job (captured by Electron or by a
+/// build that transcribed inline) and one whose job failed without writing it. A memo whose job
+/// is still queued, and a peer's memo with no job here, are left to finish.
+#[test]
+fn an_unfinished_memo_nothing_will_finish_is_failed_at_open() {
+    // No transcriber, so the runner never claims a transcription job.
+    let w = world();
+    let open = w.open();
+    let jobless = memo(&open, with_device_key());
+    let peer = memo(&open, with_peer_device_key());
+    let job_failed = capture(&w.jobs, &open);
+    let inbox = inbox(&open);
+    let run = inbox
+        .claim_next_job_of(&[InboxJobType::Transcription])
+        .unwrap()
+        .expect("a due job");
+    assert_eq!(run.item_id, job_failed);
+    inbox
+        .start_transcription(job_failed.clone(), "processing".to_owned())
+        .unwrap();
+    inbox
+        .fail_job(run.id, run.run_id.unwrap(), "boom".to_owned(), 0)
+        .unwrap();
+    assert_eq!(job(&open, &job_failed), InboxJobStatus::Failed);
+    let queued = capture(&w.jobs, &open);
+    drop(inbox);
+    drop(open);
+    w.close();
+
+    let open = w.open();
+    for id in [&jobless, &job_failed] {
+        let memo = item(&open, id);
+        assert_eq!(memo.transcription_status.as_deref(), Some("failed"), "{id}");
+        assert_eq!(
+            processing_error(&open, id),
+            "Interrupted before it finished."
+        );
+        audio(w.vault_dir(), &memo);
+    }
+    assert_eq!(job(&open, &queued), InboxJobStatus::Pending);
+    for id in [&queued, &peer] {
+        assert_eq!(
+            item(&open, id).transcription_status.as_deref(),
+            Some("pending"),
+            "{id}"
+        );
+    }
 }

@@ -34,8 +34,18 @@ impl SecureStore for MemoryStore {
 
 /// A store holding this device's signing key.
 pub fn with_device_key() -> Arc<dyn SecureStore> {
+    with_seed(7)
+}
+
+/// A store holding a peer's signing key: writes under it carry another device's clock entry.
+#[allow(dead_code, reason = "each test binary uses a part of it")]
+pub fn with_peer_device_key() -> Arc<dyn SecureStore> {
+    with_seed(9)
+}
+
+fn with_seed(seed: u8) -> Arc<dyn SecureStore> {
     let store = MemoryStore::default();
-    let (_, secret) = sodium::sign_seed_keypair(&[7u8; 32]).unwrap();
+    let (_, secret) = sodium::sign_seed_keypair(&[seed; 32]).unwrap();
     store
         .set(SecureStoreKey::DeviceSigningKey, secret.to_vec())
         .unwrap();

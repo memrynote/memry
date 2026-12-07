@@ -2,12 +2,14 @@
 //! capture on this device (a link's preview and article, a voice memo's
 //! transcript), written back onto it. Split from `inbox_write.rs`.
 
+use std::collections::HashSet;
+
 use crate::api::errors::StorageError;
 use crate::api::inbox::Inbox;
 use crate::api::inbox_records::InboxItemRecord;
 use crate::api::inbox_write::metadata_object;
 use crate::domain::inbox::enrich::VoiceMemoName;
-use crate::domain::inbox::write;
+use crate::domain::inbox::{self, write};
 
 #[uniffi::export]
 impl Inbox {
@@ -119,6 +121,39 @@ impl Inbox {
     ) -> Result<InboxItemRecord, StorageError> {
         self.item(move |conn, device, now| {
             write::fail_transcription(conn, &id, &error, device, now)
+        })
+    }
+
+    /// [`Self::fail_transcription`] for a memo still `pending` or `processing`, decided inside
+    /// the write, so a run or a pulled edit that moved it on first is kept; `None`, with nothing
+    /// written, when it moved on or is gone.
+    pub fn fail_unfinished_transcription(
+        &self,
+        id: String,
+        error: String,
+    ) -> Result<Option<InboxItemRecord>, StorageError> {
+        self.write(move |conn, device, now| {
+            let unfinished = inbox::get(conn, &id)?.is_some_and(|item| {
+                matches!(
+                    item.transcription_status.as_deref(),
+                    Some("pending" | "processing")
+                )
+            });
+            if !unfinished {
+                return Ok(None);
+            }
+            let failed = write::fail_transcription(conn, &id, &error, device, now)?;
+            Ok(Some(failed.acknowledge().into()))
+        })
+    }
+
+    /// Of `item_ids`, the captures this device wrote at least once (captured or edited here).
+    pub fn written_here(&self, item_ids: Vec<String>) -> Result<HashSet<String>, StorageError> {
+        let device = self.device_id.clone();
+        self.db.read_blocking(move |conn| {
+            Ok(inbox::written_by(conn, &item_ids, &device)?
+                .into_iter()
+                .collect())
         })
     }
 
