@@ -167,7 +167,14 @@ async function loadEmbeddingPipeline(
         config,
         dtype: EMBEDDING_MODEL_DTYPE,
         device: 'cpu',
-        session_options: { intraOpNumThreads: INFERENCE_THREADS, interOpNumThreads: 1 },
+        session_options: {
+          intraOpNumThreads: INFERENCE_THREADS,
+          interOpNumThreads: 1,
+          // The CPU arena keeps the largest buffer every input shape ever needed. Off, 16
+          // images left 0.5 GB resident instead of 0.75-1.2 GB and peaked 16-34% lower,
+          // for about 5% more time per image (macOS arm64, Linux x64).
+          ...(withVision ? { enableCpuMemArena: false } : {})
+        },
         progress_callback
       }),
       withVision || withAudio
