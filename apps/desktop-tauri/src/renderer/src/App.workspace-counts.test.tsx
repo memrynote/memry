@@ -163,7 +163,9 @@ vi.mock('@/lib/telemetry', () => ({
 }))
 
 vi.mock('@/services/tasks-service', () => ({
-  tasksService: { reorderProjects: vi.fn() }
+  tasksService: { reorderProjects: vi.fn() },
+  // The calendar refreshes on task writes (`use-calendar-change-events`).
+  onTaskChange: () => () => {}
 }))
 
 vi.mock('@/services/notes-service', () => ({

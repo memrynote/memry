@@ -158,7 +158,9 @@ vi.mock('@/lib/task-utils', () => ({
 vi.mock('@/services/tasks-service', () => ({
   tasksService: {
     reorderProjects: (...args: unknown[]) => reorderProjects(...args)
-  }
+  },
+  // The calendar refreshes on task writes (`use-calendar-change-events`).
+  onTaskChange: () => () => {}
 }))
 
 vi.mock('@/services/notes-service', () => ({
