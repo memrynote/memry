@@ -36,7 +36,7 @@ impl StoreFactory for Keychain {
 
 /// The app's device identity store, which `agent_preview_diff` opens the vault's tasks with, as
 /// the `tasks_*` commands do, holding the agent's signing key. Keep the directory alive.
-fn manage_device_store(chat: &Chat) -> tempfile::TempDir {
+pub(crate) fn manage_device_store(chat: &Chat) -> tempfile::TempDir {
     let keys = tempfile::tempdir().unwrap();
     let keychain = Keychain(keyring_core::mock::Store::new().unwrap());
     let keyring = Arc::new(KeyringStore::with_factory(keychain, None, WAIT));
@@ -58,7 +58,7 @@ fn open(chat: &Chat) -> OpenVault {
 }
 
 /// The vault's tasks, with its Inbox seeded as every open seeds it.
-fn tasks(chat: &Chat) -> TasksService {
+pub(crate) fn tasks(chat: &Chat) -> TasksService {
     let open = open(chat);
     let store = chat.mocked.store.clone();
     open.vault
@@ -82,7 +82,7 @@ fn ids(log: &std::sync::Mutex<Vec<Value>>) -> Vec<Value> {
 }
 
 /// Runs `tool` with `args` in a turn, allows its card, and returns the refusal's `{code, message}`.
-fn refused(chat: &Chat, conversation: &str, tool: &'static str, args: Value) -> Value {
+pub(crate) fn refused(chat: &Chat, conversation: &str, tool: &'static str, args: Value) -> Value {
     let card = pending(chat, conversation, tool, args);
     let answered = chat.results().len();
     chat.approve(conversation, &card);

@@ -34,6 +34,8 @@ mod agent_mcp;
 mod agent_preferences;
 #[path = "agent_preview.rs"]
 mod agent_preview;
+#[path = "agent_project_tools.rs"]
+mod agent_project_tools;
 #[path = "agent_renderer_rpc.rs"]
 mod agent_renderer_rpc;
 #[path = "agent_task_tools.rs"]
