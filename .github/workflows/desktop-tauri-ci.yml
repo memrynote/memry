@@ -889,8 +889,9 @@ jobs:
   # embedding model, and local transcription on Whisper. Its own job, so the 8 Linux shards keep
   # their time: it builds the e2e app and a memry-ml-worker with `embed` and `transcribe` beside it,
   # and seeds the models from e2e/models.lock (pinned revisions, sha256 checked; cached under the
-  # lock's hash). The tier runs it for a diff that can change search, embeddings or voice (tier.sh
-  # `e2e_models`), and on the 6-hourly schedule of feat/tauri-v2.
+  # lock's hash). It also runs the ignored real-model test of tests/transcribe.rs on that model. The
+  # tier runs it for a diff that can change search, embeddings or voice (tier.sh `e2e_models`), and
+  # on the 6-hourly schedule of feat/tauri-v2.
   e2e-models:
     name: E2E model specs (linux-x64)
     needs: plan
@@ -1037,6 +1038,29 @@ jobs:
         with:
           path: ${{ runner.temp }}/e2e-models
           key: e2e-models-${{ hashFiles('apps/desktop-tauri/e2e/models.lock') }}
+
+      # tests/transcribe.rs requires the worker's `native` feature, so the test build links
+      # Tesseract: the cmake build is restored from the key rust-ci.yml saves.
+      - name: Tesseract sources
+        uses: ./.github/actions/tesseract-sources
+        with:
+          save: 'false'
+
+      # The pinned Whisper model through the real worker binary, again after a kill (#3541). Selected
+      # by its exact name, so the other ignored tests (transcribe_60s_perf_report among them) stay
+      # off; a renamed test fails the step instead of running nothing.
+      - name: memry-ml-worker real transcription
+        working-directory: crates
+        timeout-minutes: 30
+        env:
+          MEMRY_WHISPER_MODEL: ${{ runner.temp }}/e2e-models/ggerganov/whisper.cpp/ggml-small.bin
+        run: |
+          test=the_pinned_model_hears_the_fixture_and_again_after_a_kill
+          cargo test -p memry-ml-worker --test transcribe -- --ignored --exact "$test" 2>&1 | tee "$RUNNER_TEMP/transcribe.log"
+          if ! grep -qxF "test $test ... ok" "$RUNNER_TEMP/transcribe.log"; then
+            echo "::error::$test did not run and pass"
+            exit 1
+          fi
 
       - name: E2E model specs
         env:

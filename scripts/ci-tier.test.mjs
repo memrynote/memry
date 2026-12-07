@@ -453,6 +453,7 @@ describe('ci tier e2e model leg', () => {
     '.github/actions/libsodium-dist/action.yml',
     '.github/actions/sccache/action.yml',
     '.github/actions/setup-pnpm/action.yml',
+    '.github/actions/tesseract-sources/action.yml',
     '.github/workflows/desktop-tauri-ci.yml'
   ]
   const unrelated = [
