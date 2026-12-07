@@ -4394,7 +4394,6 @@ dependencies = [
  "thiserror 2.0.20",
  "tokenizers",
  "tokio",
- "tracing",
  "unicode-normalization",
  "uniffi",
  "url",

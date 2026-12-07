@@ -245,10 +245,7 @@ impl VaultSync {
                 Ok(true) => summary.uploaded += 1,
                 Ok(false) => {}
                 Err(SyncError::Locked) => return Err(SyncError::Locked),
-                Err(error) => {
-                    tracing::warn!(%item_id, %error, "inbox attachments: upload failed");
-                    summary.failed += 1;
-                }
+                Err(_) => summary.failed += 1,
             }
         }
         Ok(())
@@ -345,15 +342,7 @@ impl VaultSync {
                 Ok(true) => summary.downloaded += 1,
                 Ok(false) => summary.deferred += 1,
                 Err(SyncError::Locked) => return Err(SyncError::Locked),
-                Err(error) => {
-                    tracing::warn!(
-                        item_id = %capture.id,
-                        %attachment_id,
-                        %error,
-                        "inbox attachments: download failed"
-                    );
-                    summary.failed += 1;
-                }
+                Err(_) => summary.failed += 1,
             }
         }
         Ok(())
@@ -433,15 +422,7 @@ impl VaultSync {
                 Ok(true) => summary.released += 1,
                 Ok(false) => {}
                 Err(SyncError::Locked) => return Err(SyncError::Locked),
-                Err(error) => {
-                    tracing::warn!(
-                        item_id = %release.item_id,
-                        attachment_id = %release.attachment_id,
-                        %error,
-                        "inbox attachments: release failed"
-                    );
-                    summary.failed += 1;
-                }
+                Err(_) => summary.failed += 1,
             }
         }
         Ok(())
