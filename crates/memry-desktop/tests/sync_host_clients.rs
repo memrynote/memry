@@ -142,6 +142,14 @@ const ALLOWED: &[(&str, &str)] = &[
         "the local agent provider the person configured, through ai::local_provider::probe",
     ),
     (
+        "apps/desktop-tauri/src-tauri/src/commands/agent_backends.rs",
+        "the local agent provider the person configured, its status through ai::local_provider::probe",
+    ),
+    (
+        "crates/memry-desktop/src/agent/backends/agy_bridge.rs",
+        "the app's own vault MCP server on loopback (MEMRY_MCP_URL), for agy's --mcp-bridge",
+    ),
+    (
         "crates/memry-desktop/src/onboarding.rs",
         "Ollama and LM Studio on localhost, the first-run wizard's model server probe, no proxy",
     ),

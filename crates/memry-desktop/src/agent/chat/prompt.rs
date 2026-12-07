@@ -372,12 +372,12 @@ fn render_message(message: &Message) -> Vec<String> {
 }
 
 /// `JSON.stringify`, which prints `undefined` for a missing value. Keys keep their stored order.
-fn stringify(value: Option<&Value>) -> String {
+pub(super) fn stringify(value: Option<&Value>) -> String {
     value.map_or_else(|| "undefined".to_owned(), Value::to_string)
 }
 
 /// `compaction_payload` of a compaction marker (`isCompactionMarker`), else `None`.
-fn compaction_payload(message: &Message) -> Option<&Value> {
+pub(super) fn compaction_payload(message: &Message) -> Option<&Value> {
     let content = &message.content;
     let data = content.get("data")?;
     (content.get("role").and_then(Value::as_str) == Some("system")
@@ -391,7 +391,7 @@ fn compaction_payload(message: &Message) -> Option<&Value> {
 /// replaces every earlier summary; one without it (an older build's) covers only the messages
 /// after the previous marker; one whose `summarizedThroughId` is missing, unknown or before its
 /// window covers nothing and stays in place.
-fn compaction_view(history: &[Message]) -> Vec<&Message> {
+pub(super) fn compaction_view(history: &[Message]) -> Vec<&Message> {
     let mut sorted: Vec<&Message> = history.iter().collect();
     sorted.sort_by_key(|message| message.created_at);
     // (marker, from, through) as indexes into `sorted`.

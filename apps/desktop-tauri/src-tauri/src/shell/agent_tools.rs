@@ -22,11 +22,12 @@ use crate::commands::journal::told;
 use crate::commands::task_writes::track_events;
 use crate::commands::tasks::announce_event;
 use crate::events::{NoteTagsChangedEvent, VaultConfigChangedEvent, broadcast};
+use crate::shell::agent_rpc::AppRpc;
 
 /// `tools` as the open vault's agent gets them: `vault_view_file` over `viewer`, the note and
-/// folder writes over the app's notes owner, and the task writes, which every window hears as
-/// it hears the `tasks_*` commands. `shell::agent` and the tests build the agent's host through
-/// here only.
+/// folder writes over the app's notes owner, the editor tools over the app's windows, and the
+/// task writes, which every window hears as it hears the `tasks_*` commands. `shell::agent` and
+/// the tests build the agent's host through here only.
 pub fn with_app_tools<R: Runtime>(
     app: &AppHandle<R>,
     tools: DesktopToolHost,
@@ -34,6 +35,7 @@ pub fn with_app_tools<R: Runtime>(
 ) -> DesktopToolHost {
     let tools = tools
         .with_file_view(viewer)
+        .with_renderer(Arc::new(AppRpc(app.clone())))
         .with_task_writes(Arc::new(Announce(app.clone())));
     with_app_writes(app, tools)
 }
