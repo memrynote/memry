@@ -31,20 +31,11 @@ use crate::agent_chat::{Chat, Script, chat_on};
 use crate::inbox::counted_passes;
 use crate::task_push::pushed;
 
-/// Electron's tools that answer "not available in this build yet" here: the project, status,
-/// journal, inbox, tag, bulk note, artifact and desktop API writes, and the desktop API read,
-/// each ported by a later stage of Step 28.
-const UNPORTED: [&str; 27] = [
+/// Electron's tools that answer "not available in this build yet" here: the journal, inbox, tag,
+/// bulk note, artifact and desktop API writes, and the desktop API read, each ported by a later
+/// stage of Step 28.
+const UNPORTED: [&str; 18] = [
     "vault_desktop_read",
-    "vault_create_project",
-    "vault_update_project",
-    "vault_delete_project",
-    "vault_archive_project",
-    "vault_reorder_projects",
-    "vault_create_status",
-    "vault_update_status",
-    "vault_delete_status",
-    "vault_reorder_statuses",
     "vault_create_journal_entry",
     "vault_delete_journal_entry",
     "vault_add_to_inbox",

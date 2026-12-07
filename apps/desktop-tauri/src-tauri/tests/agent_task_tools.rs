@@ -58,7 +58,7 @@ fn open(chat: &Chat) -> OpenVault {
 }
 
 /// The vault's tasks, with its Inbox seeded as every open seeds it.
-fn tasks(chat: &Chat) -> TasksService {
+pub(crate) fn tasks(chat: &Chat) -> TasksService {
     let open = open(chat);
     let store = chat.mocked.store.clone();
     open.vault
@@ -82,7 +82,7 @@ fn ids(log: &std::sync::Mutex<Vec<Value>>) -> Vec<Value> {
 }
 
 /// Runs `tool` with `args` in a turn, allows its card, and returns the refusal's `{code, message}`.
-fn refused(chat: &Chat, conversation: &str, tool: &'static str, args: Value) -> Value {
+pub(crate) fn refused(chat: &Chat, conversation: &str, tool: &'static str, args: Value) -> Value {
     let card = pending(chat, conversation, tool, args);
     let answered = chat.results().len();
     chat.approve(conversation, &card);
