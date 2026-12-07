@@ -112,10 +112,21 @@ export const commands = {
 	 */
 	agentSetStreamTarget: (conversationId: string | null, channel: Channel<StreamEvent>) => __TAURI_INVOKE<AgentOk>("agent_set_stream_target", { conversationId, channel }),
 	/**
+	 *  The payload of the agent request `request_id` (`AgentMcpRequestedEvent`), for the window it
+	 *  was sent to only; `null` for a request that is gone, settled or meant for another window.
+	 */
+	agentMcpGetRequest: (requestId: string) => __TAURI_INVOKE<Value | null>("agent_mcp_get_request", { requestId }),
+	/**
 	 *  `agent_mcp:get_status`: the running server's URL, bearer and tool count, empty without a
 	 *  vault.
 	 */
 	agentMcpGetStatus: () => __TAURI_INVOKE<AgentMcpStatus>("agent_mcp_get_status"),
+	/**
+	 *  The window's answer to the agent request `request_id` (Electron's `respondToMainInvoke`).
+	 *  Counts only from the window that was asked (`window-rpc.ts:54-60`); any other reply is
+	 *  dropped.
+	 */
+	agentMcpRespond: (requestId: string, payload: Value) => __TAURI_INVOKE<null>("agent_mcp_respond", { requestId, payload }),
 	/**
 	 *  `agent_mcp:rotate_token`: mints a new bearer and returns the status with it. Fails as
 	 *  Electron's does without a vault (`No vault is open`) or without a running server.
@@ -1604,6 +1615,7 @@ export const events = {
 	agentConversationUpdatedEvent: makeEvent<AgentConversationUpdatedEvent, AgentConversationUpdatedEvent>("agent-conversation-updated-event"),
 	agentConversationsChangedEvent: makeEvent<AgentConversationsChangedEvent, AgentConversationsChangedEvent>("agent-conversations-changed-event"),
 	agentEventEmittedEvent: makeEvent<AgentEventEmittedEvent, AgentEventEmittedEvent>("agent-event-emitted-event"),
+	agentMcpRequestedEvent: makeEvent<AgentMcpRequestedEvent, AgentMcpRequestedEvent>("agent-mcp-requested-event"),
 	agentMessageUpsertedEvent: makeEvent<AgentMessageUpsertedEvent, AgentMessageUpsertedEvent>("agent-message-upserted-event"),
 	agentTurnEndedEvent: makeEvent<AgentTurnEndedEvent, AgentTurnEndedEvent>("agent-turn-ended-event"),
 	aiEmbeddingProgressEvent: makeEvent<AiEmbeddingProgressEvent, AiEmbeddingProgressEvent>("ai-embedding-progress-event"),
@@ -1882,6 +1894,16 @@ export type AgentLocalProviderSettingsUpdate = {
 
 /**  `AgentLocalThinking`: `off` asks a thinking model to answer without thinking. */
 export type AgentLocalThinking = "default" | "off";
+
+/**
+ *  A tool of the agent asks this window on `channel` (`agent_mcp:get_current_note`,
+ *  `agent_mcp:insert_at_cursor`, ...): the window fetches the payload with
+ *  `agent_mcp_get_request` and answers with `agent_mcp_respond`. Sent to the asked window only.
+ */
+export type AgentMcpRequestedEvent = {
+	requestId: string,
+	channel: string,
+};
 
 /**
  *  Electron's `AgentMcpStatus` (`@memry/contracts/agent-mcp-channels`): the base URL (clients

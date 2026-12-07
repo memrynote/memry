@@ -180,7 +180,9 @@ pub(crate) fn chat_on(
             agent_load_conversation::<MockRuntime>,
             agent_send_turn::<MockRuntime>,
             agent_set_stream_target::<MockRuntime>,
+            agent_mcp_get_request::<MockRuntime>,
             agent_mcp_get_status::<MockRuntime>,
+            agent_mcp_respond::<MockRuntime>,
             agent_mcp_rotate_token::<MockRuntime>,
             agent_preview_diff::<MockRuntime>,
         ]);

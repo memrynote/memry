@@ -17,16 +17,20 @@ use tauri::{AppHandle, Manager, Runtime};
 use crate::commands::import::announce_import_write;
 use crate::commands::journal::told;
 use crate::events::{NoteTagsChangedEvent, VaultConfigChangedEvent, broadcast};
+use crate::shell::agent_rpc::AppRpc;
 
-/// `tools` as the open vault's agent gets them: `vault_view_file` over `viewer`, and the note
-/// and folder writes over the app's notes owner. `shell::agent` and the tests build the agent's
+/// `tools` as the open vault's agent gets them: `vault_view_file` over `viewer`, the note and
+/// folder writes over the app's notes owner, and the editor tools over the app's windows. `shell::agent` and the tests build the agent's
 /// host through here only.
 pub fn with_app_tools<R: Runtime>(
     app: &AppHandle<R>,
     tools: DesktopToolHost,
     viewer: FileViewer,
 ) -> DesktopToolHost {
-    with_app_writes(app, tools.with_file_view(viewer))
+    let tools = tools
+        .with_file_view(viewer)
+        .with_renderer(Arc::new(AppRpc(app.clone())));
+    with_app_writes(app, tools)
 }
 
 /// `tools` with the note and folder writes over the app's notes owner.
