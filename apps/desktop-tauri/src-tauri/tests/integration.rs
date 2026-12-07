@@ -91,6 +91,8 @@ mod inbox_capture_voice;
 mod inbox_convert;
 #[path = "inbox_crud.rs"]
 mod inbox_crud;
+#[path = "inbox_deleted_vectors.rs"]
+mod inbox_deleted_vectors;
 #[path = "inbox_file.rs"]
 mod inbox_file;
 #[path = "inbox_file_binary.rs"]

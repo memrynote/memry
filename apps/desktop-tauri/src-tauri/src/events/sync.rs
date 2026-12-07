@@ -5,6 +5,8 @@ use std::sync::Arc;
 
 use memry_desktop::i18n::{self, Args};
 use memry_desktop::locale::LocaleService;
+use memry_desktop::session::Session;
+use memry_desktop::session::projection::{ProjectionEvent, feed};
 use memry_desktop::sync::error_category::SyncErrorCategory;
 use memry_desktop::sync::events::{
     AttachmentDirection, InitialSyncPhase as Phase, ItemOperation, PulledItem, SyncEvent,
@@ -204,7 +206,8 @@ fn transfer_status(step: &TransferStep) -> AttachmentTransferStatus {
 
 /// Each pulled capture tells an open inbox, one event per record in the page's order, as
 /// `inbox-handler.ts` does from its apply: a new capture is `inbox:captured` with the item as the
-/// list shows it (:131), an edit `inbox:updated` (:97), a delete `inbox:archived` (:152).
+/// list shows it (:131), an edit `inbox:updated` (:97), a delete `inbox:archived` (:152). A delete
+/// also tells the projection lanes (:153), so the voice lane drops the capture's vectors.
 fn broadcast_inbox<R: Runtime>(app: &AppHandle<R>, items: &[PulledItem]) {
     let mut inbox = None;
     for item in items.iter().filter(|item| item.item_type == "inbox") {
@@ -233,7 +236,17 @@ fn broadcast_inbox<R: Runtime>(app: &AppHandle<R>, items: &[PulledItem]) {
                     changes: InboxItemChanges::default(),
                 },
             ),
-            ItemOperation::Delete => broadcast(app, InboxArchivedEvent { id }),
+            ItemOperation::Delete => {
+                if let Some(session) = app.try_state::<Session>() {
+                    feed::publish(
+                        &session,
+                        ProjectionEvent::InboxDeleted {
+                            item_id: id.clone(),
+                        },
+                    );
+                }
+                broadcast(app, InboxArchivedEvent { id });
+            }
         }
     }
 }
