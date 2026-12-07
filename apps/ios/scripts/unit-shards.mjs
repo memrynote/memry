@@ -151,7 +151,7 @@ function plan(count, files) {
     .slice(0, -1)
     .map(({ serial: s, parallel: p }) => [...s.units, ...p.units].toSorted())
   check(listed)
-  writeFileSync(shardsFile, `${JSON.stringify({ split, listed }, null, 2)}\n`)
+  writeFileSync(shardsFile, `${JSON.stringify({ split, heavy, listed }, null, 2)}\n`)
 }
 
 const [command, ...rest] = process.argv.slice(2)

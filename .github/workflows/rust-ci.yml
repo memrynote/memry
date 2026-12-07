@@ -1641,20 +1641,94 @@ jobs:
   # the bindings job runs, on the XCFramework that job uploaded, so there is no second Rust build. A
   # push to feat/tauri-v2 starts the workflow only for the `paths` above (no apps/ios), so an iOS-only
   # change is covered on its PR, not after the merge.
+  # This job builds the app and MemryTests once, and ios-unit-tests runs them in shards. A build in
+  # each shard took 8 to 17 minutes with four building at once, longer than this build plus the
+  # download.
+  ios-unit-build:
+    name: iOS unit tests build
+    needs: [plan, swift-bindings-fresh]
+    if: ${{ !cancelled() && needs.swift-bindings-fresh.result == 'success' && needs.plan.outputs.macos != 'false' && (needs.plan.result == 'failure' || (needs.plan.outputs.swift == 'true' && (needs.plan.outputs.paths == 'true' || (github.event_name == 'pull_request' && github.base_ref != 'main')))) }}
+    runs-on: macos-26
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with: *lean-checkout
+
+      - name: Every suite in one shard
+        run: node apps/ios/scripts/unit-shards.mjs check
+
+      - name: Select Xcode 26
+        run: &select-xcode-26 |
+          app=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
+          if [ -z "$app" ]; then
+            echo "::error::No Xcode 26 on this runner. Found: $(ls -d /Applications/Xcode*.app 2>/dev/null | tr '\n' ' ')"
+            exit 1
+          fi
+          sudo xcode-select -s "$app"
+          xcodebuild -version
+
+      - name: Download XCFramework
+        uses: actions/download-artifact@v4
+        with:
+          name: MemryCoreFFI-xcframework
+          path: packages/swift/MemryCore/MemryCoreFFI.xcframework
+
+      # Prefers iPhone 17 and falls back to any iPhone on an iOS 26 runtime (the deployment target).
+      - name: Pick an iPhone simulator
+        run: &pick-simulator |
+          udid=$(xcrun simctl list devices available -j | jq -r '
+            [.devices | to_entries[] | select(.key | test("SimRuntime\\.iOS-26")) | .value[] | select(.name | startswith("iPhone"))]
+            | (map(select(.name == "iPhone 17")) + .)[0].udid // empty')
+          if [ -z "$udid" ]; then
+            echo "::error::No iPhone simulator on an iOS 26 runtime on this runner."
+            xcrun simctl list devices available
+            exit 1
+          fi
+          echo "Simulator: $udid"
+          echo "SIM_UDID=$udid" >> "$GITHUB_ENV"
+
+      # A simulator destination, not a generic one, builds the runner's arch only. The shards run on
+      # the same runner image.
+      - name: Build for testing
+        run: |
+          xcodebuild build-for-testing \
+            -project apps/ios/Memry.xcodeproj \
+            -scheme Memry \
+            -testPlan Unit \
+            -destination "platform=iOS Simulator,id=$SIM_UDID" \
+            -derivedDataPath "$RUNNER_TEMP/dd"
+
+      # Only what the .xctestrun names: the app (MemryTests sits in its PlugIns) and the two
+      # extensions. Build/Products is 2.2 GB, mostly static libraries and dSYMs no test reads. A tar
+      # keeps the executable bits and symlinks that upload-artifact drops.
+      - name: Pack the test products
+        working-directory: ${{ runner.temp }}/dd/Build/Products
+        run: |
+          tar -cf "$RUNNER_TEMP/ios-unit-products.tar" --exclude '*.dSYM' Memry_Unit_*.xctestrun \
+            Debug-iphonesimulator/Memry.app Debug-iphonesimulator/MemryShare.appex Debug-iphonesimulator/MemryWidgets.appex
+          ls -l "$RUNNER_TEMP/ios-unit-products.tar"
+
+      - name: Upload the test products
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-unit-products
+          path: ${{ runner.temp }}/ios-unit-products.tar
+          retention-days: 1
+
   # One run of the whole plan saturated the runner (load 260 to 670, no free memory, the disk-image
   # I/O pool exhausted), so Swift Testing time limits fired 70 to 100 s late and the stall watchdog
   # killed runs (#3517). Each shard runs a quarter of the suites, balanced in
   # apps/ios/TestPlans/UnitShards.json (apps/ios/scripts/unit-shards.mjs; the last shard runs every
   # suite the others do not list, so each suite runs once), with Swift Testing's in-process
-  # parallelism capped so a shard does not saturate either. Each shard builds the app itself: one
-  # build shared as an artifact cost a serial job plus about 4 minutes of download and unpack per
-  # shard, more than the build.
+  # parallelism capped at the runner's 3 cores so a shard does not saturate either.
   ios-unit-tests:
     name: iOS unit tests (${{ matrix.shard }}/4)
-    needs: [plan, swift-bindings-fresh]
-    if: ${{ !cancelled() && needs.swift-bindings-fresh.result == 'success' && needs.plan.outputs.macos != 'false' && (needs.plan.result == 'failure' || (needs.plan.outputs.swift == 'true' && (needs.plan.outputs.paths == 'true' || (github.event_name == 'pull_request' && github.base_ref != 'main')))) }}
+    needs: [plan, ios-unit-build]
+    if: ${{ !cancelled() && needs.ios-unit-build.result == 'success' }}
     runs-on: macos-26
-    timeout-minutes: 45
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -1667,38 +1741,27 @@ jobs:
         with: *lean-checkout
 
       - name: Select Xcode 26
-        run: |
-          app=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
-          if [ -z "$app" ]; then
-            echo "::error::No Xcode 26 on this runner. Found: $(ls -d /Applications/Xcode*.app 2>/dev/null | tr '\n' ' ')"
-            exit 1
-          fi
-          sudo xcode-select -s "$app"
-          xcodebuild -version
+        run: *select-xcode-26
 
-      # Prefers iPhone 17 and falls back to any iPhone on an iOS 26 runtime (the deployment target).
       - name: Pick an iPhone simulator
-        run: |
-          udid=$(xcrun simctl list devices available -j | jq -r '
-            [.devices | to_entries[] | select(.key | test("SimRuntime\\.iOS-26")) | .value[] | select(.name | startswith("iPhone"))]
-            | (map(select(.name == "iPhone 17")) + .)[0].udid // empty')
-          if [ -z "$udid" ]; then
-            echo "::error::No iPhone simulator on an iOS 26 runtime on this runner."
-            xcrun simctl list devices available
-            exit 1
-          fi
-          echo "Simulator: $udid"
-          echo "SIM_UDID=$udid" >> "$GITHUB_ENV"
+        run: *pick-simulator
 
-      # In the background, while the app builds. xcodebuild waits for a simulator still booting.
+      # In the background, while the products download. xcodebuild waits for a simulator still booting.
       - name: Start booting the simulator
         run: nohup xcrun simctl bootstatus "$SIM_UDID" -b >"$RUNNER_TEMP/simulator-boot.log" 2>&1 &
 
-      - name: Download XCFramework
+      - name: Download the test products
         uses: actions/download-artifact@v4
         with:
-          name: MemryCoreFFI-xcframework
-          path: packages/swift/MemryCore/MemryCoreFFI.xcframework
+          name: ios-unit-products
+          path: ${{ runner.temp }}
+
+      - name: Unpack the test products
+        run: |
+          mkdir "$RUNNER_TEMP/Products"
+          tar -xf "$RUNNER_TEMP/ios-unit-products.tar" -C "$RUNNER_TEMP/Products"
+          xctestrun=$(ls "$RUNNER_TEMP"/Products/Memry_Unit_*.xctestrun)
+          echo "XCTESTRUN=$xctestrun" >> "$GITHUB_ENV"
 
       # The time allowances stop a hung XCTest. Swift Testing tests (most of the plan) take none of
       # them, and the hang in #3967 stalls the whole test process, so the watchdog ends a run that
@@ -1707,17 +1770,15 @@ jobs:
       # Swift Testing would otherwise start every test of the shard at once.
       - name: iOS unit tests
         env:
-          TEST_RUNNER_SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH: '4'
+          TEST_RUNNER_SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH: '3'
         run: |
           args=$(node apps/ios/scripts/unit-shards.mjs args ${{ matrix.shard }} ${{ strategy.job-total }})
           # macOS bash may be 3.2, which has no mapfile.
           selection=()
           while IFS= read -r arg; do selection+=("$arg"); done <<<"$args"
           .github/scripts/xcodebuild-stall-watchdog.sh 420 "$RUNNER_TEMP/unit.xcresult" "$RUNNER_TEMP/ios-unit-hang" -- \
-            xcodebuild test \
-            -project apps/ios/Memry.xcodeproj \
-            -scheme Memry \
-            -testPlan Unit \
+            xcodebuild test-without-building \
+            -xctestrun "$XCTESTRUN" \
             -destination "platform=iOS Simulator,id=$SIM_UDID" \
             "${selection[@]}" \
             -test-timeouts-enabled YES \
@@ -1874,8 +1935,8 @@ jobs:
   # to issues only, and no checkout, so nothing from the repo runs with it.
   report:
     name: Report a scheduled failure
-    # The gate does not need iOS unit tests, so they are listed here.
-    needs: [gate, ios-unit-tests]
+    # The gate does not need the iOS unit tests, so they are listed here.
+    needs: [gate, ios-unit-build, ios-unit-tests]
     if: ${{ always() && github.event_name == 'schedule' && contains(needs.*.result, 'failure') }}
     runs-on: ubuntu-22.04
     timeout-minutes: 5
