@@ -20,6 +20,8 @@ mod agent_chat;
 mod agent_chat_titles;
 #[path = "agent_codex.rs"]
 mod agent_codex;
+#[path = "agent_events.rs"]
+mod agent_events;
 #[path = "agent_local_provider.rs"]
 mod agent_local_provider;
 #[path = "agent_mcp.rs"]
