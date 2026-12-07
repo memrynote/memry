@@ -1,8 +1,9 @@
 //! The preview an approval card draws for a pending write (`agent:previewDiff`): the port of
 //! Electron's `agent/preview/` (`buildPreviewDiffResponse`, `preview/index.ts:16`) for the write
-//! tools this build runs: the note and folder writes and `vault_update_journal_entry`. Each
-//! builder reads the item through the owner its write uses, so the "before" is what the write
-//! lands on. The other tools have no builder here yet and answer [`PreviewError::NotPorted`].
+//! tools this build runs: the note and folder writes, `vault_insert_at_cursor` and
+//! `vault_update_journal_entry`. Each builder reads the item through the owner its write uses, so
+//! the "before" is what the write lands on. The other tools have no builder here yet and answer
+//! [`PreviewError::NotPorted`].
 
 mod folders;
 mod format;
@@ -128,6 +129,9 @@ pub fn preview_diff(
         "vault_delete_note" => {
             let id = arg(args, "id").unwrap_or_default();
             notes::delete_note(args, delete_target(open, id)?)
+        }
+        "vault_insert_at_cursor" => {
+            notes::insert_at_cursor(args, |id| Ok(read_note(open, id)?.map(|note| note.title)))?
         }
         "vault_create_folder" => folders::create_folder(args),
         "vault_rename_folder" => folders::rename_folder(args),

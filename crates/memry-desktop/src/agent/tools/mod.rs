@@ -11,6 +11,7 @@
 //! [`ToolRegistry`]: crate::agent::mcp::ToolRegistry
 
 mod desktop_describe;
+mod editor;
 mod note_sync;
 pub mod preview;
 mod read_canvas;
@@ -32,7 +33,9 @@ use async_trait::async_trait;
 use memry_core::seams::secure_store::SecureStore;
 use serde_json::Value;
 
-use crate::agent::mcp::{CallContext, ToolError, ToolErrorCode, ToolReply, VaultToolHost};
+use crate::agent::mcp::{
+    CallContext, RendererRpc, ToolError, ToolErrorCode, ToolReply, VaultToolHost,
+};
 use crate::session::{OpenVault, Session};
 use crate::sync::ops::sync_eligible;
 
@@ -49,6 +52,7 @@ pub struct DesktopToolHost {
     identity: Arc<dyn SecureStore>,
     viewer: Option<FileViewer>,
     note_writes: Option<NoteWrites>,
+    renderer: Option<Arc<dyn RendererRpc>>,
 }
 
 impl DesktopToolHost {
@@ -60,7 +64,14 @@ impl DesktopToolHost {
             identity,
             viewer: None,
             note_writes: None,
+            renderer: None,
         }
+    }
+
+    /// The tools that ask the turn's window for its open editor, over `renderer`.
+    pub fn with_renderer(mut self, renderer: Arc<dyn RendererRpc>) -> Self {
+        self.renderer = Some(renderer);
+        self
     }
 
     /// The note and folder write tools, over the notes owner the app's commands use.
@@ -79,8 +90,35 @@ impl DesktopToolHost {
 
 #[async_trait]
 impl VaultToolHost for DesktopToolHost {
-    async fn call(&self, tool: &str, args: Value, _: &CallContext) -> Result<ToolReply, ToolError> {
+    async fn call(
+        &self,
+        tool: &str,
+        args: Value,
+        ctx: &CallContext,
+    ) -> Result<ToolReply, ToolError> {
+        let window = ctx.window.as_deref();
         match tool {
+            editor::CURRENT_NOTE => {
+                let renderer = self
+                    .renderer
+                    .as_deref()
+                    .ok_or_else(|| not_available(tool))?;
+                Ok(ToolReply::new(editor::current_note(renderer, window).await))
+            }
+            editor::INSERT_AT_CURSOR => {
+                let renderer = self
+                    .renderer
+                    .as_deref()
+                    .ok_or_else(|| not_available(tool))?;
+                let open = self.open_vault()?;
+                let request =
+                    tokio::task::spawn_blocking(move || editor::insert_request(&args, &open))
+                        .await
+                        .map_err(internal)??;
+                editor::insert_at_cursor(renderer, window, request)
+                    .await
+                    .map(ToolReply::new)
+            }
             "memry_help_search" => Ok(ToolReply::new(read_help::search(&args))),
             "memry_help_read" => read_help::read(&args).map(ToolReply::new),
             desktop_describe::TOOL => desktop_describe::call(&args).map(ToolReply::new),
