@@ -355,6 +355,8 @@ fn a_republished_note_with_unchanged_text_runs_no_inference() {
 #[test]
 fn a_rebuild_asked_mid_backfill_cuts_it_and_answers_with_its_counts() {
     let mut l = lane();
+    let marker = l.write("marker.md", "Marker holds the lane's place in the feed.\n");
+    l.embedded(&marker);
     l.indexing.store(true, Ordering::SeqCst);
     let ids: Vec<String> = [("a.md", ALPHA), ("b.md", BETA), ("c.md", GAMMA)]
         .into_iter()
@@ -364,6 +366,13 @@ fn a_rebuild_asked_mid_backfill_cuts_it_and_answers_with_its_counts() {
         l.owes(id);
     }
     l.settled();
+    // The feed publishes facts on its own thread and `settled` skips the embedding lane, so a
+    // note's event could still run after indexing stops and embed it as an edit, outside the
+    // backfill. The lane runs events in order, and a deletion runs while indexing: once the
+    // marker's vectors are gone, every write's event has run and embedded nothing.
+    fs::remove_file(l.e.vault.join("marker.md")).unwrap();
+    l.e.facts_until(|f| matches!(f, Applied::Removed { path, .. } if path == "marker.md"));
+    l.until("the marker's deletion ran", |l| l.head(&marker).is_none());
     // The open's passes may already have reported: on a slow runner its reconcile embeds the
     // `vault_env` probe note, with its own `complete`, before the probe's event does.
     let before = l.progress.lock().unwrap().len();
