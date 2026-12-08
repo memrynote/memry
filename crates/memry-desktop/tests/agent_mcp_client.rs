@@ -96,14 +96,19 @@ async fn the_official_client_sees_electrons_server() {
         assert_eq!(tool["inputSchema"], entry["inputSchema"]);
     }
 
-    assert_eq!(
-        out["read"]["structuredContent"],
-        json!({ "id": "note-1", "title": "Relaunch" })
-    );
-    assert_eq!(
-        out["read"]["content"][0]["text"],
-        r#"{"id":"note-1","title":"Relaunch"}"#
-    );
+    // Decorated with its source ref, as Electron's `mcp/server.ts:76-83` answers it.
+    let source = json!({
+        "kind": "note", "id": "note-1", "title": "Relaunch", "href": "memry://note/note-1"
+    });
+    let read = json!({
+        "id": "note-1",
+        "title": "Relaunch",
+        "href": "memry://note/note-1",
+        "source_ref": source,
+        "sources": [source]
+    });
+    assert_eq!(out["read"]["structuredContent"], read);
+    assert_eq!(out["read"]["content"][0]["text"], read.to_string());
     assert_ne!(
         out["noArguments"]["isError"], true,
         "{}",
