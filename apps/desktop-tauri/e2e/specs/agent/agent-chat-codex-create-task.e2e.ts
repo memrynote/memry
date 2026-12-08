@@ -6,10 +6,10 @@ import {
   AGENT_TASK_CREATE_TIMEOUT_MS,
   approveAgentToolCall,
   enableManualAgentToolApproval,
-  getAgentComposer,
   hasTaskTitled,
   openAgentChat,
   selectAgentModel,
+  sendAgentPrompt,
   useStubClis
 } from '../../harness/agent-chat'
 import {
@@ -34,10 +34,7 @@ test.describe('Agent chat Codex create-task flow', () => {
     // `gpt-5` narrows the list to Codex's own models, so the first row left is a Codex one.
     await selectAgentModel(page, 'gpt-5', /^GPT-5/i)
 
-    const composer = getAgentComposer(page)
-    await expect(composer).toBeEnabled()
-    await composer.fill('Create a task from the current note')
-    await composer.press('Enter')
+    await sendAgentPrompt(page, 'Create a task from the current note')
 
     await approveAgentToolCall(page, /Creating task.*Awaiting approval/i)
 

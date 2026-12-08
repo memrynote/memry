@@ -6,6 +6,8 @@ import { fileURLToPath } from 'node:url'
 
 import { IS_CI } from './budgets'
 import { ensureDayPanelOpen } from './app-helpers'
+import { HarnessError } from './errors'
+import { DIAGNOSTICS_DIR } from './page-diagnostics'
 import { expect } from './pw-compat/expect'
 import type { Locator } from './pw-compat/locator'
 import type { Page } from './pw-compat/page'
@@ -60,6 +62,36 @@ export function getAgentComposer(page: Page): Locator {
   return page.getByTestId('agent-composer-input')
 }
 
+/** What holds the keyboard focus: its test id, else its tag and class. */
+function focusedElement(page: Page): Promise<string> {
+  return page.evaluate(() => {
+    const el = document.activeElement
+    if (!el) return 'none'
+    return (
+      el.getAttribute('data-testid') ?? `${el.tagName.toLowerCase()}.${el.className.slice(0, 80)}`
+    )
+  })
+}
+
+/**
+ * Focuses the composer as a user does, with a click, and waits until it holds the keyboard focus:
+ * a WebDriver key goes to the focused element, so a key sent before then lands elsewhere.
+ */
+export async function focusAgentComposer(page: Page): Promise<void> {
+  await getAgentComposer(page).click()
+  await expect.poll(() => focusedElement(page)).toBe('agent-composer-input')
+}
+
+/** Types `text` into the composer and sends it with Enter, which clears the composer. */
+export async function sendAgentPrompt(page: Page, text: string): Promise<void> {
+  const composer = getAgentComposer(page)
+  await expect(composer).toBeEnabled()
+  await composer.fill(text)
+  await focusAgentComposer(page)
+  await page.keyboard.press('Enter')
+  await expect(composer).toHaveText('')
+}
+
 /** Picks a model from the composer's settings menu, narrowed by the model search box. */
 export async function selectAgentModel(
   page: Page,
@@ -81,7 +113,17 @@ export async function approveAgentToolCall(page: Page, toolName: string | RegExp
   // The individual call (`agent-tool-call`), not a group summary row with the same label. Its
   // text is the label and the sr-only status, as its accessible name is.
   const toolCall = agentChat.getByTestId('agent-tool-call').filter({ hasText: toolName })
-  await expect(toolCall).toBeVisible({ timeout: 20_000 })
+  await expect(toolCall)
+    .toBeVisible({ timeout: 20_000 })
+    .catch(async (error: unknown) => {
+      // The pane's text is the stub turn's, never vault content.
+      const shot = join(DIAGNOSTICS_DIR, `agent-tool-call-${Date.now()}.png`)
+      await page.screenshot({ path: shot }).catch(() => {})
+      const text = await agentChat.textContent().catch(() => null)
+      throw new HarnessError(
+        `${error instanceof Error ? error.message : String(error)}\nagent chat: ${text?.slice(0, 800)}\nscreenshot: ${shot}`
+      )
+    })
   // A call awaiting approval opens itself, so a blind click would fold the decision row away.
   if ((await toolCall.getAttribute('aria-expanded')) !== 'true') await toolCall.click()
   // "Allow once" on a plain argument card ("Apply once" for updates); "Apply" on a write with a

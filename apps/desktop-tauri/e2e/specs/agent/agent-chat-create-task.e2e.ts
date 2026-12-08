@@ -10,10 +10,10 @@ import {
   AGENT_TASK_CREATE_TIMEOUT_MS,
   approveAgentToolCall,
   enableManualAgentToolApproval,
-  getAgentComposer,
   hasTaskTitled,
   openAgentChat,
   selectAgentModel,
+  sendAgentPrompt,
   useStubClis
 } from '../../harness/agent-chat'
 import {
@@ -39,10 +39,7 @@ test.describe('Agent chat create-task flow', () => {
 
     await openAgentChat(page)
 
-    const composer = getAgentComposer(page)
-    await expect(composer).toBeEnabled()
-    await composer.fill('Create a task from the current note')
-    await composer.press('Enter')
+    await sendAgentPrompt(page, 'Create a task from the current note')
 
     await approveAgentToolCall(page, /Creating task.*Awaiting approval/i)
 
@@ -76,10 +73,7 @@ test.describe('Agent chat create-task flow', () => {
       // provider above, and the picker lists it under Local.
       await selectAgentModel(page, 'fake-local', 'fake-local')
 
-      const composer = getAgentComposer(page)
-      await expect(composer).toBeEnabled()
-      await composer.fill('Create a task from the current note')
-      await composer.press('Enter')
+      await sendAgentPrompt(page, 'Create a task from the current note')
 
       await approveAgentToolCall(page, /Creating task.*Awaiting approval/i)
 

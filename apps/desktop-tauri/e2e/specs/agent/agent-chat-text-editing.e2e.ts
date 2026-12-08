@@ -4,7 +4,7 @@
 // copy and cut run the webview's `copy` and `cut` commands (what the Edit menu's Copy and Cut
 // and the composer's context menu run), and paste runs the webview's own paste command
 // (`e2e_webview_paste`). The OS clipboard is read and written with `e2e_clipboard_*`.
-import { getAgentComposer, openAgentChat } from '../../harness/agent-chat'
+import { focusAgentComposer, getAgentComposer, openAgentChat } from '../../harness/agent-chat'
 import { waitForAppReady, waitForVaultReady } from '../../harness/app-helpers'
 import { invokeTest } from '../../harness/invoke-test'
 import { withOsClipboard } from '../../harness/os-clipboard'
@@ -34,7 +34,7 @@ test.describe('Agent chat prompt native text editing', () => {
     await expect(composer).toBeEnabled()
 
     await composer.fill('first prompt')
-    await composer.focus()
+    await focusAgentComposer(page)
     await page.keyboard.press(`${MOD}+a`)
     await page.keyboard.type('replacement prompt')
     await expect(composer).toHaveText('replacement prompt')

@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import type { Page } from './pw-compat/page'
 
 /** Uploaded by CI with the junit files (`e2e-results-*`). */
-const DIAGNOSTICS_DIR = fileURLToPath(
+export const DIAGNOSTICS_DIR = fileURLToPath(
   new URL('../../test-results/e2e/diagnostics', import.meta.url)
 )
 
