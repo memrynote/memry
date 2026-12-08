@@ -75,6 +75,7 @@ impl NoteWriteEvents for Quiet {
     fn app_settings_changed(&self, _: &str, _: Vec<String>) {}
     fn checklist_written(&self, _: ImportWriteEvent) {}
     fn day_saved(&self, _: &OpenVault, _: &VaultConfig, _: bool, _: &DayUpdated) {}
+    fn day_deleted(&self, _: &str, _: bool) {}
 }
 
 struct App {
