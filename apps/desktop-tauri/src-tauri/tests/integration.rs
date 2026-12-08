@@ -24,6 +24,8 @@ mod agent_chat;
 mod agent_chat_attachments;
 #[path = "agent_chat_compaction.rs"]
 mod agent_chat_compaction;
+#[path = "agent_chat_missing.rs"]
+mod agent_chat_missing;
 #[path = "agent_chat_titles.rs"]
 mod agent_chat_titles;
 #[path = "agent_codex.rs"]

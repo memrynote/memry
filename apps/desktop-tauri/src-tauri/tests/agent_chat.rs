@@ -162,6 +162,8 @@ pub(crate) struct Chat {
     pub(crate) streams: Log,
     pub(crate) cards: Arc<Mutex<Vec<AgentEvent>>>,
     writes: Arc<Writes>,
+    /// The account's paid verdict; while set, final agent records are queued for sync.
+    pub(crate) paid: Arc<watch::Sender<bool>>,
 }
 
 pub(crate) fn chat() -> Chat {
@@ -218,6 +220,8 @@ pub(crate) fn chat_on(
     let fake = Arc::new(Fake::default());
     let cards: Arc<Mutex<Vec<AgentEvent>>> = Arc::default();
     let writes = Arc::new(Writes::default());
+    let paid = Arc::new(watch::Sender::new(false));
+    let agent_paid = Arc::clone(&paid);
     let (agent_fake, agent_cards, agent_writes) =
         (Arc::clone(&fake), Arc::clone(&cards), Arc::clone(&writes));
     let (tools_app, tools_store) = (app.clone(), mocked.store.clone());
@@ -228,7 +232,7 @@ pub(crate) fn chat_on(
                 vault_id: open.vault_id.clone(),
                 keys: keys.clone(),
                 device_id: "device-a".into(),
-                gate: EntitlementGate::new(watch::Sender::new(false).subscribe()),
+                gate: EntitlementGate::new(agent_paid.subscribe()),
                 keychain_recovered: broadcast::Sender::new(1).subscribe(),
                 vault_recovery: Arc::new(|_| {}),
             },
@@ -292,6 +296,7 @@ pub(crate) fn chat_on(
         streams,
         cards,
         writes,
+        paid,
     }
 }
 

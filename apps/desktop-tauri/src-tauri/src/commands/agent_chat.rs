@@ -58,7 +58,8 @@ pub struct SendTurnResponse {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[specta(optional)]
     pub turn_id: Option<String>,
-    /// `turn_in_flight` when another turn holds the conversation.
+    /// `turn_in_flight` when another turn holds the conversation, `conversation_missing` when it
+    /// is not live in the open vault.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[specta(optional)]
     pub reason: Option<String>,
@@ -313,31 +314,35 @@ fn backend_model<R: Runtime>(app: &AppHandle<R>, options: &AgentBackendOptions) 
 }
 
 /// The conversation moves to the turn's backend; a conversation with history records the switch
-/// as a `backend_changed` system message.
+/// as a `backend_changed` system message. A conversation that is not live is not found.
 fn switch_backend<R: Runtime>(
     app: &AppHandle<R>,
     store: &AgentStore,
     conversation_id: &str,
     options: &AgentBackendOptions,
-) -> Result<(), AgentError> {
+) -> Result<(), CommandError> {
     let records = store.records();
-    let Some(conversation) = records.conversation(conversation_id)? else {
-        return Ok(());
+    let conversation = records.conversation(conversation_id).map_err(store_error)?;
+    let Some(conversation) = conversation else {
+        return Err(not_found("conversation"));
     };
     let model = backend_model(app, options);
     let backend = options.backend.as_str();
     if conversation.backend == backend && conversation.backend_model == model {
         return Ok(());
     }
-    let had_messages = !records.messages(conversation_id)?.is_empty();
-    records.update_conversation(
-        conversation_id,
-        &ConversationPatch {
-            backend: Some(backend),
-            backend_model: Some(model.as_deref()),
-            ..ConversationPatch::default()
-        },
-    )?;
+    let had_messages = !records
+        .messages(conversation_id)
+        .map_err(store_error)?
+        .is_empty();
+    let patch = ConversationPatch {
+        backend: Some(backend),
+        backend_model: Some(model.as_deref()),
+        ..ConversationPatch::default()
+    };
+    records
+        .update_conversation(conversation_id, &patch)
+        .map_err(store_error)?;
     if had_messages {
         let payload = json!({ "from": conversation.backend, "to": backend, "model": model });
         let content = json!({
@@ -352,7 +357,8 @@ fn switch_backend<R: Runtime>(
             attachments: &json!([]),
             tool_call_id: None,
             status: "completed",
-        })?;
+        });
+        let system = system.map_err(store_error)?;
         notify(
             app,
             ChatNotice::MessageUpserted {
@@ -404,7 +410,13 @@ pub async fn agent_send_turn<R: Runtime>(
                 Some("turn_in_flight"),
             ));
         }
-        Err(error @ TurnError::Closed) => {
+        Err(error @ TurnError::Missing(_)) => {
+            return Ok(SendTurnResponse::refused(
+                error.to_string(),
+                Some("conversation_missing"),
+            ));
+        }
+        Err(error @ (TurnError::Closed | TurnError::Unreadable(_))) => {
             return Ok(SendTurnResponse::refused(error.to_string(), None));
         }
     };
@@ -415,7 +427,7 @@ pub async fn agent_send_turn<R: Runtime>(
         let (app, store, options) = (app.clone(), Arc::clone(&store), options.clone());
         let id = request.conversation_id.clone();
         blocking("agent_send_turn", move || {
-            switch_backend(&app, &store, &id, &options).map_err(store_error)
+            switch_backend(&app, &store, &id, &options)
         })
         .await
     };
