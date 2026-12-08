@@ -801,20 +801,26 @@ fn a_windows_stream_channel_takes_its_conversation_until_the_page_goes() {
         json!({ "conversationId": conversation, "channel": "__CHANNEL__:7" }),
     );
     assert_eq!(reported.unwrap(), json!({ "ok": true }));
-    // A delta this large is queued for the page to fetch, so the test can read what the
-    // channel sent; a small one is evaluated into the page, which a mock webview drops.
+    // An event this large is queued for the page to fetch, so the test can read what the
+    // channel sent; a small one is evaluated into the page, which a mock webview drops. A tool
+    // result, since deltas go out in pieces of at most 1 KiB.
     let long = "x".repeat(9000);
     let run = |chat: &Chat| {
-        let script = Script::Events(vec![delta(&long)]);
+        let script = Script::Events(vec![BackendEvent::ToolResult {
+            tool_use_id: "t1".into(),
+            ok: true,
+            data: Some(json!({ "text": long })),
+            error: None,
+        }]);
         let sent = chat.send(&conversation, "claude_cli", Some(script));
         chat.ended(sent["turnId"].as_str().unwrap());
     };
 
     run(&chat);
     let streamed = chat.fetch_channel_data(0).unwrap();
-    assert_eq!(streamed["kind"], "assistant_text_delta");
+    assert_eq!(streamed["kind"], "tool_call_completed");
     assert_eq!(streamed["conversationId"], conversation);
-    assert_eq!(streamed["text"], long);
+    assert_eq!(streamed["result"]["text"], long);
 
     // The page reloads or its window closes: its channel takes no more of the stream.
     release_page_resources(chat.mocked.webview.app_handle(), "main");

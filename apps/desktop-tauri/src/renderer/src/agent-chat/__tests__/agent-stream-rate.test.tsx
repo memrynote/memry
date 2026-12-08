@@ -30,6 +30,7 @@ import { AgentProvider, useAgent } from '../agent-context'
 const DELTAS = 2000
 const TURN_MS = 2000
 const BUDGET_PER_SECOND = 125
+const WINDOW_MS = 16
 
 const conversation: Conversation = {
   id: 'conversation-1',
@@ -118,54 +119,89 @@ describe('agent stream update rate', () => {
     return { renders, result, onStream }
   }
 
+  // Plays `arrivals` (stream events at their ms of turn time) against a display of `hz` and
+  // returns the streamed text and the commits per second of turn time.
+  async function play(hz: number, arrivals: Array<{ at: number; text: string }>) {
+    const { renders, result, onStream } = await mountStreamingConversation()
+    const frameMs = 1000 / hz
+    const perSecond: number[] = []
+    // Counts the commits `run` makes in the second that `at` (ms) falls in.
+    const timed = (at: number, run: () => void): void => {
+      const before = renders.count
+      act(run)
+      const second = Math.floor(at / 1000)
+      perSecond[second] = (perSecond[second] ?? 0) + renders.count - before
+    }
+    let next = 0
+
+    for (let frame = 1; next < arrivals.length || frames.length > 0; frame++) {
+      const frameAt = frame * frameMs
+      // One act per event, so a provider that dispatched per event would render per event
+      // instead of being batched by the test.
+      while (next < arrivals.length && arrivals[next].at < frameAt) {
+        const event: AgentEvent = {
+          kind: 'assistant_text_delta',
+          conversationId: conversation.id,
+          messageId: message.id,
+          text: arrivals[next].text
+        }
+        timed(arrivals[next].at, () => onStream(event))
+        next += 1
+      }
+      // A frame counts in the second its interval starts in.
+      timed((frame - 1) * frameMs, () => {
+        for (const run of frames.splice(0, frames.length)) run()
+      })
+    }
+
+    const streamed = result.current.state.messagesByConversation[conversation.id]?.find(
+      (candidate) => candidate.id === message.id
+    )
+    const text = streamed?.content.role === 'assistant' ? streamed.content.data.text : null
+    return { text, perSecond }
+  }
+
+  function expectWithinBudget(perSecond: number[]): void {
+    expect(perSecond).toHaveLength(TURN_MS / 1000)
+    for (const updates of perSecond) {
+      expect(updates).toBeGreaterThan(0)
+      expect(updates).toBeLessThanOrEqual(BUDGET_PER_SECOND)
+    }
+  }
+
+  const tokens = Array.from({ length: DELTAS }, (_, index) => `t${index} `)
+  const deltaMs = TURN_MS / DELTAS
+
   it.each([60, 120])(
     'commits %i Hz worth of updates at most, within the budget, without dropping a token',
     async (hz) => {
-      const { renders, result, onStream } = await mountStreamingConversation()
-      const frameMs = 1000 / hz
-      const deltaMs = TURN_MS / DELTAS
-      const tokens = Array.from({ length: DELTAS }, (_, index) => `t${index} `)
-      const perSecond: number[] = []
-      // Counts the commits `run` makes in the second that `at` (ms) falls in.
-      const timed = (at: number, run: () => void): void => {
-        const before = renders.count
-        act(run)
-        const second = Math.floor(at / 1000)
-        perSecond[second] = (perSecond[second] ?? 0) + renders.count - before
-      }
-      let next = 0
-
-      for (let frame = 1; next < DELTAS || frames.length > 0; frame++) {
-        const frameAt = frame * frameMs
-        // One act per delta, so a provider that dispatched per token would
-        // render per token instead of being batched by the test.
-        while (next < DELTAS && next * deltaMs < frameAt) {
-          const event: AgentEvent = {
-            kind: 'assistant_text_delta',
-            conversationId: conversation.id,
-            messageId: message.id,
-            text: tokens[next]
-          }
-          timed(next * deltaMs, () => onStream(event))
-          next += 1
-        }
-        // A frame counts in the second its interval starts in.
-        timed((frame - 1) * frameMs, () => {
-          for (const run of frames.splice(0, frames.length)) run()
-        })
-      }
-
-      const streamed = result.current.state.messagesByConversation[conversation.id]?.find(
-        (candidate) => candidate.id === message.id
-      )
-      const text = streamed?.content.role === 'assistant' ? streamed.content.data.text : null
+      const perToken = tokens.map((text, index) => ({ at: index * deltaMs, text }))
+      const { text, perSecond } = await play(hz, perToken)
       // A boolean, so a mismatch does not print 2000 tokens twice.
       expect(text === tokens.join('')).toBe(true)
-      expect(perSecond).toHaveLength(TURN_MS / 1000)
-      for (const updates of perSecond) {
-        expect(updates).toBeGreaterThan(0)
-        expect(updates).toBeLessThanOrEqual(BUDGET_PER_SECOND)
+      expectWithinBudget(perSecond)
+    }
+  )
+
+  // Main coalesces a turn's deltas into at most one event per 16 ms window
+  // (`crates/memry-desktop/src/agent/chat/coalesce.rs`), so a display faster than
+  // 125 Hz still hears at most 63 events a second and commits at most once per event.
+  it.each([60, 120, 144, 240])(
+    'stays within the budget at %i Hz on the deltas main coalesces per 16 ms',
+    async (hz) => {
+      const coalesced: Array<{ at: number; text: string }> = []
+      for (const [index, token] of tokens.entries()) {
+        // The first delta goes out at once, later ones at the close of their 16 ms window,
+        // and the turn's end sends the last window with the last delta.
+        const window = Math.ceil((index * deltaMs) / WINDOW_MS) * WINDOW_MS
+        const at = Math.min(window, (DELTAS - 1) * deltaMs)
+        const last = coalesced.at(-1)
+        if (last?.at === at) last.text += token
+        else coalesced.push({ at, text: token })
       }
+      const { text, perSecond } = await play(hz, coalesced)
+      expect(text === tokens.join('')).toBe(true)
+      expectWithinBudget(perSecond)
     }
   )
 })

@@ -749,9 +749,15 @@
         },
         {
           "kind": "invariant",
-          "invariant": "2,000 deltas in a turn produce at most 125 renderer updates per second per window (one commit per animation frame, at 60 Hz and 120 Hz)",
+          "invariant": "2,000 deltas in a turn produce at most 125 renderer updates per second per window (one commit per animation frame at 60 Hz and 120 Hz on per-token input, and at 60 to 240 Hz on the deltas main coalesces per 16 ms)",
           "test": "apps/desktop-tauri/src/renderer/src/agent-chat/__tests__/agent-stream-rate.test.tsx::agent stream update rate",
           "source": "#3545 Performance: 2000 deltas in a turn produce at most 125 renderer updates per second per window"
+        },
+        {
+          "kind": "invariant",
+          "invariant": "main sends a turn's 2,000 deltas at most once per 16 ms per conversation (at most 63 events a second of stream time), each event within 1 KiB, with nothing lost or reordered around tool calls, stop or the end",
+          "test": "crates/memry-desktop/tests/agent_stream_coalesce.rs::two_thousand_deltas_go_out_at_most_63_times_a_second_and_lose_nothing",
+          "source": "#3545 Events: Delta batches coalesce at most once per 16 ms per conversation"
         }
       ],
       "electronBaseline": null,
