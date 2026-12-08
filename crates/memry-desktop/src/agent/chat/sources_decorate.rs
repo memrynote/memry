@@ -69,7 +69,6 @@ fn ref_values(sources: &[SourceRef]) -> Value {
     Value::Array(sources.iter().map(ref_value).collect())
 }
 
-/// `SourceRef` serializes with string keys only, so `to_value` cannot fail on it.
 fn ref_value(source: &SourceRef) -> Value {
-    serde_json::to_value(source).unwrap_or(Value::Null)
+    serde_json::to_value(source).expect("SourceRef serializes with string keys only")
 }

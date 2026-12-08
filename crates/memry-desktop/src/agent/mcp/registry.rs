@@ -135,6 +135,9 @@ impl ToolRegistry {
         if let Err(error) = desktop_args::check(name, &args) {
             return error.to_result();
         }
+        // The refs name the args the agent sent, as Electron decorates with the parsed `input`
+        // (`mcp/server.ts:76-80`) while the user's edit runs inside the handler.
+        let call_args = args.clone();
         let args = match spec.class {
             ToolClass::Read => args,
             ToolClass::Write => match self.approve(spec, args, ctx).await {
@@ -142,8 +145,8 @@ impl ToolRegistry {
                 Err(error) => return error.to_result(),
             },
         };
-        match self.host.call(name, args.clone(), ctx).await {
-            Ok(reply) => render(name, &args, reply),
+        match self.host.call(name, args, ctx).await {
+            Ok(reply) => render(name, &call_args, reply),
             Err(error) => {
                 match error.code {
                     ToolErrorCode::Internal => {
