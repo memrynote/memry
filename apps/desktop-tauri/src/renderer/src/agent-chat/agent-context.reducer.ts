@@ -482,6 +482,24 @@ function transcriptShowsError(
   )
 }
 
+/**
+ * A turn's end settles every message of its conversation still marked streaming. Main ends each
+ * row before it ends the turn, and events arrive in order, so a row still streaming here is one
+ * main could not end: a reply refused because sync deleted the conversation mid-turn (#7306), or
+ * a store error. Left alone it would show a caret and a timer, and pin the transcript, for good.
+ */
+function settleStreaming(
+  messagesByConversation: AgentState['messagesByConversation'],
+  conversationId: string
+): AgentState['messagesByConversation'] {
+  const messages = messagesByConversation[conversationId]
+  if (!messages?.some((message) => message.status === 'streaming')) return messagesByConversation
+  const settled = messages.map((message) =>
+    message.status === 'streaming' ? { ...message, status: 'error' as const } : message
+  )
+  return { ...messagesByConversation, [conversationId]: carryOrder(messages, settled) }
+}
+
 function withoutInFlight(state: AgentState, conversationId: string): Record<string, boolean> {
   const { [conversationId]: _removed, ...rest } = state.inFlight
   return rest
@@ -787,6 +805,10 @@ function reduceAgentState(state: AgentState, action: AgentAction): AgentState {
         return {
           ...state,
           inFlight: withoutInFlight(state, event.conversationId),
+          messagesByConversation: settleStreaming(
+            state.messagesByConversation,
+            event.conversationId
+          ),
           error:
             event.kind === 'turn_error' && !transcriptShowsError(state, event)
               ? event.message

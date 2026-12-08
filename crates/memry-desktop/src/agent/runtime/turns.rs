@@ -26,9 +26,10 @@ pub enum TurnError {
     /// The conversation is not live in the open vault: never created, or deleted here or by sync.
     #[error("This conversation no longer exists. It may have been deleted on another device.")]
     Missing(String),
-    /// The vault's records could not say whether the conversation is live; no turn starts.
-    #[error("The conversation could not be read: {0}")]
-    Unreadable(String),
+    /// The vault's records could not say whether the conversation is live; no turn starts. The
+    /// storage error goes to the log only.
+    #[error("This conversation could not be read. Try again in a moment.")]
+    Unreadable,
 }
 
 #[derive(Default)]

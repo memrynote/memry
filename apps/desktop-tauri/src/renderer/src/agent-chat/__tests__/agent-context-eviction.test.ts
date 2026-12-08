@@ -205,6 +205,53 @@ describe('agentReducer transcript retention', () => {
     })
   })
 
+  it('settles a reply main could not end when its turn ends, so the transcript can go', () => {
+    const streaming = (id: string, conversationId: string): Message =>
+      assistantMessage({ id, conversationId, text: 'partial', status: 'streaming' })
+    let state = agentReducer(initialAgentState, {
+      type: 'set_active_conversation',
+      conversation: conversation('conversation-0'),
+      messages: [streaming('assistant-0', 'conversation-0')]
+    })
+    state = agentReducer(state, {
+      type: 'set_conversation_messages',
+      conversation: conversation('conversation-other'),
+      messages: [streaming('assistant-other', 'conversation-other')]
+    })
+    // Sync deleted conversation-0 mid-turn: main refused the reply and sent no last upsert.
+    state = agentReducer(state, {
+      type: 'event',
+      event: {
+        kind: 'turn_error',
+        conversationId: 'conversation-0',
+        turnId: 'turn-1',
+        message: 'This conversation no longer exists.'
+      }
+    })
+
+    expect(state.messagesByConversation['conversation-0']?.[0]?.status).toBe('error')
+    expect(state.messagesByConversation['conversation-other']?.[0]?.status).toBe('streaming')
+    expect(state.error).toBe('This conversation no longer exists.')
+
+    state = agentReducer(state, {
+      type: 'set_conversation_messages',
+      conversation: conversation('conversation-other'),
+      messages: []
+    })
+    expect(state.hasStreamingMessage).toBe(false)
+
+    state = { ...state, activeConversationId: null }
+    for (let index = 1; index < HYDRATED_CONVERSATION_LIMIT + 3; index++) {
+      const id = `conversation-${index}`
+      state = agentReducer(state, {
+        type: 'set_conversation_messages',
+        conversation: conversation(id),
+        messages: [assistantMessage({ id: `message-${index}`, conversationId: id, text: id })]
+      })
+    }
+    expect(state.messagesByConversation['conversation-0']).toBeUndefined()
+  })
+
   it('rebuilds an evicted transcript from main on reopen', () => {
     const persisted = [
       assistantMessage({
