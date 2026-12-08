@@ -374,6 +374,28 @@ async fn a_second_scan_is_refused_while_one_is_pending() {
     assert_eq!(transport.call_count(), 1);
 }
 
+/// A pending session whose window closed does not block the next code. The
+/// phone's poll can stop before the window closes, and nothing else clears the
+/// session, so refusing here refused every later code without a request.
+#[tokio::test]
+async fn an_expired_pending_session_gives_way_to_a_new_scan() {
+    let first = Desktop::new();
+    let transport = FakeTransport::new(vec![
+        response(200, r#"{"success":true}"#),
+        response(200, r#"{"success":true}"#),
+    ]);
+    let link = link_over(transport.clone(), FakeSecureStore::new());
+
+    let closing = first.qr_with(SESSION, &BASE64_STANDARD.encode(SECRET), now_s());
+    link.scan(closing).await.expect("first scan");
+    tokio::time::sleep(std::time::Duration::from_millis(1_100)).await;
+
+    let scanned = link.scan(Desktop::new().qr()).await.expect("second scan");
+    assert_eq!(scanned.session_id, SESSION);
+    assert_eq!(transport.call_count(), 2);
+    assert!(link.is_pending());
+}
+
 // ---------------------------------------------------------------------------
 // complete, §3.9 and §3.10
 // ---------------------------------------------------------------------------
