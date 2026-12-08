@@ -47,6 +47,7 @@ import {
   type VaultTransfer
 } from './vault-transfer'
 import { adoptVaultLocally } from './vault-adoption'
+import { watchLinkingScan } from './linking-scan-watch'
 
 const log = createLogger('DeviceLinking')
 
@@ -202,6 +203,7 @@ export const initiateDeviceLinking = async (
   })
 
   log.info('Linking session initiated', { sessionId: response.sessionId })
+  watchLinkingScan(response.sessionId, response.expiresAt)
 
   return { qrData, sessionId: response.sessionId, expiresAt: response.expiresAt }
 }
