@@ -3,7 +3,9 @@
 macro_rules! agent {
     (commands $($chain:tt)*) => {
         chain!(commands [
-            crate::commands::agent::agent_edit_vault_trust_list::<Wry>,
+            crate::commands::agent::agent_accept_disclosure::<Wry>,
+            crate::commands::agent::agent_edit_trust_list::<Wry>,
+            crate::commands::agent::agent_get_disclosure_state::<Wry>,
             crate::commands::agent::agent_get_local_provider_settings::<Wry>,
             crate::commands::agent::agent_get_preferences::<Wry>,
             crate::commands::agent::agent_get_tool_call::<Wry>,
