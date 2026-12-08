@@ -105,6 +105,7 @@ beforeAll(async () => {
 })
 
 const TEST_LINKING_SECRET = 'dGVzdC1saW5raW5nLXNlY3JldC0xMjM0NTY3ODkwYWI='
+const NEW_DEVICE = { name: 'iPhone', platform: 'ios' }
 let testSecretHash: string
 let testScanConfirm: string
 let testScanProof: string
@@ -118,6 +119,8 @@ const makeSession = (overrides: Partial<LinkingSessionRow> = {}): LinkingSession
   scanner_ip: null,
   new_device_public_key: null,
   new_device_confirm: null,
+  new_device_name: null,
+  new_device_platform: null,
   encrypted_master_key: null,
   encrypted_key_nonce: null,
   key_confirm: null,
@@ -219,12 +222,20 @@ describe('transitionToScanned', () => {
       TEST_LINKING_SECRET,
       testScanConfirm,
       testScanProof,
-      '1.2.3.4'
+      '1.2.3.4',
+      NEW_DEVICE
     )
 
     // #then
     expect(result).toEqual({ userId: 'user-1', initiatorDeviceId: 'dev-1' })
-    expect(updateStmt.bind).toHaveBeenCalledWith('new-pk', 'new-confirm', '1.2.3.4', 'session-1')
+    expect(updateStmt.bind).toHaveBeenCalledWith(
+      'new-pk',
+      'new-confirm',
+      '1.2.3.4',
+      'iPhone',
+      'ios',
+      'session-1'
+    )
   })
 
   it('should throw LINKING_CONCURRENT_ATTEMPT when session already scanned', async () => {
@@ -253,7 +264,8 @@ describe('transitionToScanned', () => {
         TEST_LINKING_SECRET,
         testScanConfirm,
         testScanProof,
-        null
+        null,
+        NEW_DEVICE
       )
     ).rejects.toThrow(
       expect.objectContaining({
@@ -289,7 +301,8 @@ describe('transitionToScanned', () => {
         TEST_LINKING_SECRET,
         testScanConfirm,
         testScanProof,
-        null
+        null,
+        NEW_DEVICE
       )
     ).rejects.toThrow(
       expect.objectContaining({
@@ -317,7 +330,8 @@ describe('transitionToScanned', () => {
         TEST_LINKING_SECRET,
         testScanConfirm,
         testScanProof,
-        null
+        null,
+        NEW_DEVICE
       )
     ).rejects.toThrow(
       expect.objectContaining({
@@ -353,7 +367,8 @@ describe('transitionToScanned', () => {
         TEST_LINKING_SECRET,
         testScanConfirm,
         testScanProof,
-        null
+        null,
+        NEW_DEVICE
       )
     ).rejects.toThrow(
       expect.objectContaining({
@@ -817,7 +832,8 @@ describe('transitionToScanned — linkingSecret', () => {
         'wrong-secret',
         testScanConfirm,
         testScanProof,
-        null
+        null,
+        NEW_DEVICE
       )
     ).rejects.toThrow(
       expect.objectContaining({
@@ -845,7 +861,8 @@ describe('transitionToScanned — linkingSecret', () => {
         TEST_LINKING_SECRET,
         testScanConfirm,
         'invalid-scan-proof',
-        null
+        null,
+        NEW_DEVICE
       )
     ).rejects.toThrow(
       expect.objectContaining({
@@ -873,7 +890,8 @@ describe('transitionToScanned — linkingSecret', () => {
         TEST_LINKING_SECRET,
         'invalid-scan-confirm',
         testScanProof,
-        null
+        null,
+        NEW_DEVICE
       )
     ).rejects.toThrow(
       expect.objectContaining({
@@ -902,7 +920,8 @@ describe('transitionToScanned — linkingSecret', () => {
       TEST_LINKING_SECRET,
       testScanConfirm,
       testScanProof,
-      '1.2.3.4'
+      '1.2.3.4',
+      NEW_DEVICE
     )
 
     // #then

@@ -151,7 +151,8 @@ linking.post('/scan', linkingRateLimit, async (c) => {
     linkingSecret,
     scanConfirm,
     scanProof,
-    scannerIp
+    scannerIp,
+    { name: parsed.data.deviceName, platform: parsed.data.devicePlatform }
   )
 
   const doId = c.env.LINKING_SESSION.idFromName(sessionId)
@@ -201,6 +202,8 @@ linking.get('/session/:sessionId', authMiddleware, async (c) => {
     status: session.status,
     newDevicePublicKey: session.new_device_public_key,
     newDeviceConfirm: session.new_device_confirm,
+    newDeviceName: session.new_device_name,
+    newDevicePlatform: session.new_device_platform,
     expiresAt: session.expires_at
   })
 })

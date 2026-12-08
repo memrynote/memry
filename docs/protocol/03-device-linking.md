@@ -42,6 +42,25 @@ Rate limits are keyed by **`sessionId`, not by IP**
 (`apps/sync-server/src/routes/linking.ts:30-45`), so a network change does not
 affect the budget.
 
+**`GET /session/:sessionId` answers** `{ sessionId, status, newDevicePublicKey,
+newDeviceConfirm, newDeviceName, newDevicePlatform, expiresAt }`
+(`apps/sync-server/src/routes/linking.ts:200-208`). `newDeviceName` and
+`newDevicePlatform` echo the `deviceName` and `devicePlatform` the scanner
+posted on `scan` (`apps/sync-server/src/services/linking.ts:211-223`), the same
+values the `linking_request` frame carries (chapter 09 §9.5.1). They are `null`
+before the scan, and for a session scanned by a Worker deployed before
+migration `0028_linking_new_device_label.sql`; a client shows that device as
+unknown. Both were added additively, so an older client ignores them.
+
+This route is how the approving device learns of the scan without its socket.
+Desktop polls it every 3 s while its QR is live, until the session leaves
+`pending`, and announces a `scanned` session exactly as it would a
+`linking_request` frame (`apps/desktop/src/main/sync/linking-scan-watch.ts:11`,
+`:26-68`; started at `apps/desktop/src/main/sync/linking-service.ts:206`). A
+device whose sync engine is not running, such as one whose open vault is held
+by its account binding, has no socket, and before this poll its QR stayed on
+screen after the new device had scanned it.
+
 ## 3.2 The state machine
 
 **Normative.** `LINKING_SESSION_STATUSES` is
