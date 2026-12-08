@@ -82,14 +82,60 @@ export async function focusAgentComposer(page: Page): Promise<void> {
   await expect.poll(() => focusedElement(page)).toBe('agent-composer-input')
 }
 
+/**
+ * Records every keydown and beforeinput the page gets from now on: the key or input type, its
+ * target's test id or tag, and whether a listener prevented it. Read with {@link keyTrace}.
+ */
+export async function traceComposerKeys(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const w = window as unknown as { __memryE2eKeys?: string[] }
+    const log: string[] = []
+    w.__memryE2eKeys = log
+    const record = (event: Event, what: string): void => {
+      const target = event.target instanceof Element ? event.target : null
+      const name = target?.getAttribute('data-testid') ?? target?.tagName.toLowerCase() ?? 'none'
+      // After every other listener has run, so `defaultPrevented` is final.
+      setTimeout(() => log.push(`${what}@${name}${event.defaultPrevented ? '!prevented' : ''}`), 0)
+    }
+    window.addEventListener('keydown', (event) => record(event, event.key), { capture: true })
+    window.addEventListener('beforeinput', (event) => record(event, event.inputType), {
+      capture: true
+    })
+  })
+}
+
+/** The events {@link traceComposerKeys} saw, the focus and the composer's editable state. */
+export async function keyTrace(page: Page): Promise<string> {
+  return page
+    .evaluate(() => {
+      const w = window as unknown as { __memryE2eKeys?: string[] }
+      const composer = document.querySelector('[data-testid="agent-composer-input"]')
+      const active = document.activeElement
+      return [
+        `events: ${(w.__memryE2eKeys ?? []).join(' ') || 'none'}`,
+        `focus: ${active?.getAttribute('data-testid') ?? active?.tagName.toLowerCase() ?? 'none'}`,
+        `hasFocus: ${document.hasFocus()}`,
+        `composer contenteditable: ${composer?.getAttribute('contenteditable') ?? 'missing'}`
+      ].join('; ')
+    })
+    .catch((error: unknown) => `key trace failed: ${String(error)}`)
+}
+
 /** Types `text` into the composer and sends it with Enter, which clears the composer. */
 export async function sendAgentPrompt(page: Page, text: string): Promise<void> {
   const composer = getAgentComposer(page)
   await expect(composer).toBeEnabled()
   await composer.fill(text)
   await focusAgentComposer(page)
+  await traceComposerKeys(page)
   await page.keyboard.press('Enter')
-  await expect(composer).toHaveText('')
+  await expect(composer)
+    .toHaveText('')
+    .catch(async (error: unknown) => {
+      throw new HarnessError(
+        `${error instanceof Error ? error.message : String(error)}\n${await keyTrace(page)}`
+      )
+    })
 }
 
 /** Picks a model from the composer's settings menu, narrowed by the model search box. */
