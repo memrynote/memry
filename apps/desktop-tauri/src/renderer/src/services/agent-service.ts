@@ -32,18 +32,6 @@ import { subscribeToEvent } from './tauri-event'
 
 const log = createLogger('AgentService')
 
-/** An Agent Chat call with no Rust command yet. AGENT-CHAT-CMDS (#3517) adds the commands. */
-export class AgentCommandNotPortedError extends Error {
-  constructor(readonly command: string) {
-    super(`Agent Chat has no ${command} command in this build yet.`)
-    this.name = 'AgentCommandNotPortedError'
-  }
-}
-
-function notPorted(command: string): Promise<never> {
-  return Promise.reject(new AgentCommandNotPortedError(command))
-}
-
 /** The renderer never reads the sync clocks the view leaves out. */
 function toConversation(view: ConversationView): Conversation {
   return {
@@ -174,17 +162,20 @@ export const agentService = {
       toToolDecision(input.decision)
     ),
 
-  editTrustList: (_input: {
+  editTrustList: async (input: {
     conversationId: string
     add?: string[]
     remove?: string[]
-  }): Promise<Conversation | null> => notPorted('editTrustList'),
+  }): Promise<Conversation | null> => {
+    const conversation = await commands.agentEditTrustList(input)
+    return conversation ? toConversation(conversation) : null
+  },
 
   getBackendStatuses: (): Promise<BackendStatusesResponse> => commands.agentGetBackendStatuses(),
 
-  getDisclosureState: (): Promise<{ accepted: boolean }> => notPorted('getDisclosureState'),
+  getDisclosureState: (): Promise<{ accepted: boolean }> => commands.agentGetDisclosureState(),
 
-  acceptDisclosure: (): Promise<{ accepted: boolean }> => notPorted('acceptDisclosure'),
+  acceptDisclosure: (): Promise<{ accepted: boolean }> => commands.agentAcceptDisclosure(),
 
   getWindowId: (): Promise<{ windowId: string | null }> => commands.agentGetWindowId(),
 

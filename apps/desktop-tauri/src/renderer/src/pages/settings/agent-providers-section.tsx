@@ -236,7 +236,8 @@ export function AgentProvidersSection({
   }
 
   const revokeAlwaysAllowed = useCallback(async (toolName: string) => {
-    const grants = await commands.agentEditVaultTrustList({ remove: [toolName] })
+    await commands.agentEditTrustList({ remove: [toolName], scope: 'vault' })
+    const grants = await commands.agentGetToolGrants()
     setAlwaysAllowed(grants.tools)
     void trackTelemetry('setting_changed', {
       surface: 'settings',

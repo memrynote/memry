@@ -247,13 +247,13 @@ fn a_tool_with_no_builder_yet_is_refused_by_name() {
     let card = pending(
         &chat,
         &conversation,
-        "vault_add_html_artifact",
-        json!({ "id": "note-1", "title": "Chart", "html": "<p>1</p>" }),
+        "vault_desktop_write",
+        json!({ "operation": "notes.ensurePropertyDefinition", "args": ["priority", "select"] }),
     );
     let refused = preview(&chat, &conversation, &card).unwrap_err();
     assert_eq!(refused["code"], "agent_preview_not_ported");
     assert_eq!(
         refused["message"],
-        "No preview is available for vault_add_html_artifact in this build yet."
+        "No preview is available for vault_desktop_write in this build yet."
     );
 }

@@ -82,6 +82,16 @@ fn an_oversized_prompt_is_compacted_before_the_turn_runs() {
     assert!(prompt.contains(&"b".repeat(210_000)));
     assert!(prompt.ends_with("\n\nUser: continue"));
 
+    // `compactor.test.ts:145`: the summary only adds a marker; what it covers stays stored.
+    let users: Vec<Value> = chat
+        .messages(&conversation)
+        .into_iter()
+        .filter(|message| message["role"] == "user")
+        .map(|message| message["id"].clone())
+        .collect();
+    assert_eq!(users.len(), 2);
+    assert_eq!(users[0], first_user);
+
     // The marker is Electron's compacted system message, kept and listed with the transcript.
     let markers = markers(&chat, &conversation);
     assert_eq!(markers.len(), 1);

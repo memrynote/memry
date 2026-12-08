@@ -57,7 +57,7 @@ use serde_json::{Map, Value};
 
 use super::append_blocks::JournalDaySeed;
 use super::write::{NewDay, order_key};
-use super::{JournalEntryView, SCOPE, entry, is_reserved_day_key};
+use super::{JournalEntryView, SCOPE, entry, existing_day, is_reserved_day_key};
 use crate::notes::error::NotesError;
 use crate::notes::frontmatter::{is_reserved_yaml, user_properties};
 use crate::notes::properties::{EditedValues, edited_values};
@@ -106,6 +106,36 @@ impl NotesService {
         let date = valid_date(&update.date)?.to_owned();
         self.order.run(&order_key(&date), |_| {
             self.update_day_now(open, &date, update, false, None)
+        })
+    }
+
+    /// `journal.createIfMissing` (the agent's `vault_create_journal_entry`): the day made with
+    /// `content`, as an update makes a day with no file; `None`, with nothing written, when the
+    /// day exists ([`existing_day`]): a file, or a live record whose file is not written yet
+    /// (another device's day, or a day a crash left without its file), which Electron's pull
+    /// would have written and its `createIfMissing` leaves (`journal-handles.ts:40-42`).
+    /// Decided in the day's write turn, so a create that lands first is never written over.
+    ///
+    /// [`existing_day`]: super::existing_day
+    pub fn create_day_if_missing(
+        &self,
+        open: &OpenVault,
+        date: &str,
+        content: String,
+    ) -> Result<Option<DayUpdated>, NotesError> {
+        let date = valid_date(date)?.to_owned();
+        self.order.run(&order_key(&date), |_| {
+            let journal = open.vault.journal(self.store.clone())?;
+            if existing_day(open, &journal, &date)?.is_some() {
+                return Ok(None);
+            }
+            let update = DayUpdate {
+                date: date.clone(),
+                content: Some(content),
+                ..DayUpdate::default()
+            };
+            self.update_day_now(open, &date, update, false, None)
+                .map(Some)
         })
     }
 

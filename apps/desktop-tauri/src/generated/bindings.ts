@@ -40,11 +40,18 @@ export const commands = {
 	syncSetupFirstDevice: (provider: string, oauthToken: string, state: string) => __TAURI_INVOKE<AuthFirstDevice>("sync_setup_first_device", { provider, oauthToken, state }),
 	/**  `sync:setup-new-account`. The phrase waits for `sync_get_recovery_phrase`. */
 	syncSetupNewAccount: () => __TAURI_INVOKE<AccountDevice>("sync_setup_new_account"),
+	/**  `agent:acceptDisclosure`: stores `agent.disclosureAccepted = true` in the app config. */
+	agentAcceptDisclosure: () => __TAURI_INVOKE<DisclosureState>("agent_accept_disclosure"),
 	/**
-	 *  `agent:editTrustList` with `scope: 'vault'`, which Settings uses to revoke a standing
-	 *  approval. The gate reads the list at every write call, so the revoke holds from the next one.
+	 *  `agent:editTrustList` (`agent-handlers.ts:280-305`). `scope: 'vault'` grants `add`, then
+	 *  revokes `remove`, in the open vault's standing approvals (Settings revokes one this way, naming
+	 *  no conversation); the gate reads them at every write call, so a revoke holds from the next
+	 *  one. Otherwise the edit goes to the conversation's trust list and every window hears
+	 *  `AgentConversationsChangedEvent`. Answers the conversation named, `null` when none is.
 	 */
-	agentEditVaultTrustList: (edit: AgentVaultTrustEdit) => __TAURI_INVOKE<AgentToolGrants>("agent_edit_vault_trust_list", { edit }),
+	agentEditTrustList: (request: AgentEditTrustListRequest) => __TAURI_INVOKE<ConversationView | null>("agent_edit_trust_list", { request }),
+	/**  `agent:getDisclosureState`. App-wide, so it needs no open vault, as in Electron. */
+	agentGetDisclosureState: () => __TAURI_INVOKE<DisclosureState>("agent_get_disclosure_state"),
 	/**  `agent:getLocalProviderSettings`. A locked keychain still opens the screen. */
 	agentGetLocalProviderSettings: () => __TAURI_INVOKE<AgentLocalProviderSettings>("agent_get_local_provider_settings"),
 	/**  `agent:getPreferences`. Needs no open vault: the preferences are app-wide, as in Electron. */
@@ -1867,6 +1874,14 @@ export type AgentConversationsChangedEvent = {
 	conversationId: string,
 };
 
+/**  `EditTrustListRequestSchema`. `conversationId` is absent only for a vault-scoped edit. */
+export type AgentEditTrustListRequest = {
+	conversationId?: string | null,
+	add?: string[],
+	remove?: string[],
+	scope?: AlwaysAllowScope,
+};
+
 /**
  *  The approval-card events, which reach every window. They carry ids and small hints only,
  *  never the tool arguments: a card fetches those through `agent_get_tool_call`, served from
@@ -1995,12 +2010,6 @@ export type AgentTurnEndedEvent = {
 export type AgentTurnPermissions = {
 	accessMode?: AgentAccessMode,
 	webSearchEnabled?: boolean,
-};
-
-/**  The vault branch of `EditTrustListRequestSchema`: grants `add`, then revokes `remove`. */
-export type AgentVaultTrustEdit = {
-	add?: string[],
-	remove?: string[],
 };
 
 export type AgentWindowId = {
@@ -3568,6 +3577,11 @@ export type DiagnosticTrigger = {
 	source: string,
 	errorCode?: string | null,
 	stack?: string | null,
+};
+
+/**  `{ accepted }`, the reply of `agent:getDisclosureState` and `agent:acceptDisclosure`. */
+export type DisclosureState = {
+	accepted: boolean,
 };
 
 /**  `DiscoverProviderCalendarsSchema`. */

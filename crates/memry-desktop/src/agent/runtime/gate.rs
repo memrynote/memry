@@ -93,7 +93,9 @@ const PREVIEW_KINDS: [(&str, PreviewKind); 53] = {
         ("vault_copy_notes", Fields),
         ("vault_insert_at_cursor", Fields),
         ("vault_add_canvas_item", Fields),
-        ("vault_remove_canvas_item", Fields),
+        // Tauri-only (Kaan, 7 Dec): removing a card cuts the bindings of the user's arrows, and
+        // adding it back does not restore them. Electron keeps it `fields`.
+        ("vault_remove_canvas_item", Loss),
         ("vault_create_canvas", Fields),
         ("vault_draw_on_canvas", Fields),
         ("vault_edit_canvas_elements", Fields),
