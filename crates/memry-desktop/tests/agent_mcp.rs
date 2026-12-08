@@ -421,16 +421,49 @@ mod replies {
 
     #[tokio::test]
     async fn an_object_is_the_structured_content_and_the_text() {
-        let reply = reply_for(ToolReply::new(json!({ "id": "note-1", "title": "T" }))).await;
+        let reply = reply_for(ToolReply::new(json!({ "id": "f", "size": 1 }))).await;
         assert_eq!(
             reply["content"],
-            json!([{ "type": "text", "text": "{\"id\":\"note-1\",\"title\":\"T\"}" }])
+            json!([{ "type": "text", "text": "{\"id\":\"f\",\"size\":1}" }])
         );
-        assert_eq!(
-            reply["structuredContent"],
-            json!({ "id": "note-1", "title": "T" })
-        );
+        assert_eq!(reply["structuredContent"], json!({ "id": "f", "size": 1 }));
         assert!(reply.get("isError").is_none_or(|flag| flag == false));
+    }
+
+    /// Electron's `mcp/server.ts:76-83`: the reply carries the refs it names, as
+    /// `decorateToolResultWithAgentSources` writes them, in both parts.
+    #[tokio::test]
+    async fn a_reply_carries_the_source_refs_it_names() {
+        let reply = reply_for(ToolReply::new(json!({ "id": "note-1", "title": "T" }))).await;
+        let source =
+            json!({ "kind": "note", "id": "note-1", "title": "T", "href": "memry://note/note-1" });
+        let decorated = json!({
+            "id": "note-1",
+            "title": "T",
+            "href": "memry://note/note-1",
+            "source_ref": source,
+            "sources": [source]
+        });
+        assert_eq!(reply["structuredContent"], decorated);
+        assert_eq!(reply["content"][0]["text"], decorated.to_string());
+    }
+
+    /// The cut holds the decorated reply, as Electron decorates before `capReply`.
+    #[tokio::test]
+    async fn the_cut_counts_the_source_refs() {
+        let cap = ReplyCap {
+            max_bytes: 2_000,
+            advice: "Ask for less.".into(),
+        };
+        let plain = json!({ "id": "note-1", "title": "T", "body": "x".repeat(1_900) });
+        assert!(plain.to_string().len() < 2_000);
+        let reply = ToolReply {
+            cap: Some(cap),
+            ..ToolReply::new(plain)
+        };
+        let reply = reply_for(reply).await;
+        assert_eq!(reply["structuredContent"]["truncated"], true);
+        assert!(reply["structuredContent"]["totalBytes"].as_u64().unwrap() > 2_000);
     }
 
     #[tokio::test]

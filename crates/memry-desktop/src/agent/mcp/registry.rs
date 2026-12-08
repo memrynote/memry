@@ -15,6 +15,7 @@ use super::errors::{ToolError, ToolErrorCode, error_text};
 use super::reply_cap::{ReplyCap, cap_reply, json_text};
 use super::schemas::{Catalog, ToolClass, ToolSpec, catalog};
 use super::session::CallContext;
+use crate::agent::chat::decorate_tool_result;
 
 const NO_GATE: &str =
     "Write tools require an active memrynote Agent conversation with an approval gate.";
@@ -141,8 +142,8 @@ impl ToolRegistry {
                 Err(error) => return error.to_result(),
             },
         };
-        match self.host.call(name, args, ctx).await {
-            Ok(reply) => render(reply),
+        match self.host.call(name, args.clone(), ctx).await {
+            Ok(reply) => render(name, &args, reply),
             Err(error) => {
                 match error.code {
                     ToolErrorCode::Internal => {
@@ -200,12 +201,14 @@ impl ToolRegistry {
     }
 }
 
-/// The JSON text part (`JSON.stringify` of the reply), the image part when there is one, and `structuredContent`: an object as
-/// it is, anything else as `{result}`.
-fn render(reply: ToolReply) -> CallToolResult {
+/// The reply with its source refs (`mcp/server.ts:76-83`), cut after decorating, then the JSON
+/// text part (`JSON.stringify` of the reply), the image part when there is one, and
+/// `structuredContent`: an object as it is, anything else as `{result}`.
+fn render(tool: &str, args: &Value, reply: ToolReply) -> CallToolResult {
+    let value = decorate_tool_result(tool, args, reply.value);
     let value = match &reply.cap {
-        Some(cap) => cap_reply(reply.value, cap),
-        None => reply.value,
+        Some(cap) => cap_reply(value, cap),
+        None => value,
     };
     let mut content = vec![ContentBlock::text(json_text(&value))];
     if let Some(image) = reply.image {

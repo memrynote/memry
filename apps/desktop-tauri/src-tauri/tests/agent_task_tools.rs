@@ -22,7 +22,7 @@ use tauri_specta::Event as _;
 
 use crate::agent_chat::{Chat, Script};
 use crate::agent_preview::{pending, preview};
-use crate::agent_tools::{cards, chat, heard, write};
+use crate::agent_tools::{cards, chat, heard, with_source, write};
 use crate::support::WAIT;
 
 /// One in-memory keychain, shared by every build.
@@ -112,7 +112,7 @@ fn every_task_write_asks_lands_and_is_announced() {
         json!({ "title": "Call Ana", "due": "2030-05-01", "notes": "about the trip", "priority": 2 }),
     );
     let id = task["id"].as_str().unwrap().to_owned();
-    assert_eq!(task, stored(&tasks, &id));
+    assert_eq!(task, with_source(stored(&tasks, &id), "task"));
     assert_eq!(task["projectId"], "inbox");
     assert_eq!(task["dueDate"], "2030-05-01");
     assert_eq!(task["description"], "about the trip");
@@ -136,7 +136,7 @@ fn every_task_write_asks_lands_and_is_announced() {
     // `due_date` wins over `due` when the call carries it, `null` included.
     assert_eq!(task["title"], "Call Ana back");
     assert_eq!(task["dueDate"], Value::Null);
-    assert_eq!(task, stored(&tasks, &id));
+    assert_eq!(task, with_source(stored(&tasks, &id), "task"));
 
     let task = write(
         &chat,
@@ -221,7 +221,7 @@ fn every_task_write_asks_lands_and_is_announced() {
     );
     let copy_id = copy["id"].as_str().unwrap().to_owned();
     assert_ne!(copy_id, parent_id);
-    assert_eq!(copy, stored(&tasks, &copy_id));
+    assert_eq!(copy, with_source(stored(&tasks, &copy_id), "task"));
 
     let order = [copy_id.as_str(), parent_id.as_str()];
     let reordered = write(

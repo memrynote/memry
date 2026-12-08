@@ -24,7 +24,7 @@ use tauri::{
 use tauri_specta::Event as _;
 
 use crate::agent_chat::{Chat, Script};
-use crate::agent_tools::{cards, chat, write};
+use crate::agent_tools::{cards, chat, with_source, write};
 use crate::support::invoke_on;
 
 /// What a scripted page heard: the channel and the payload it fetched, per request.
@@ -127,7 +127,7 @@ fn the_editor_tools_round_trip_through_the_window_of_the_turn() {
     );
     chat.ended(sent["turnId"].as_str().unwrap());
     let answer = chat.results().pop().unwrap();
-    assert_eq!(answer["structuredContent"], snapshot);
+    assert_eq!(answer["structuredContent"], with_source(snapshot, "note"));
     assert!(cards(&chat).is_empty());
     assert_eq!(
         heard.lock().unwrap().pop(),

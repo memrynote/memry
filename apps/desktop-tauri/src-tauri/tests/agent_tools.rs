@@ -101,6 +101,23 @@ pub(crate) fn write(chat: &Chat, conversation: &str, tool: &'static str, args: V
     answer["structuredContent"].clone()
 }
 
+/// `record`, a `kind` item, as Electron's MCP server answers it (`source-refs.ts:110-139`):
+/// with `href`, `source_ref` and `sources` naming it by its `id` and its `title` or `name`.
+pub(crate) fn with_source(mut record: Value, kind: &str) -> Value {
+    let id = record["id"].as_str().unwrap().to_owned();
+    let title = record["title"]
+        .as_str()
+        .or(record["name"].as_str())
+        .unwrap();
+    let href = format!("memry://{kind}/{id}");
+    let source = json!({ "kind": kind, "id": id, "title": title, "href": href });
+    let fields = record.as_object_mut().unwrap();
+    fields.insert("href".to_owned(), json!(href));
+    fields.insert("source_ref".to_owned(), source.clone());
+    fields.insert("sources".to_owned(), json!([source]));
+    record
+}
+
 /// The payloads of every `event` the app sends from now on.
 pub(crate) fn heard(chat: &Chat, event: &str) -> Arc<Mutex<Vec<Value>>> {
     let heard: Arc<Mutex<Vec<Value>>> = Arc::default();

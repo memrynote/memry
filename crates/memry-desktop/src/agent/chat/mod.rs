@@ -21,6 +21,7 @@ use futures_util::Stream;
 use serde::{Deserialize, Serialize};
 use tokio_util::sync::CancellationToken;
 
+pub(crate) use sources::decorate_tool_result;
 pub use stream::{StreamSink, StreamTargets};
 pub use structured::complete_structured;
 pub use turn::{TurnInput, run_turn};
