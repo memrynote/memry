@@ -651,3 +651,51 @@ test('a held modifier reaches the page on the driver click that lacked it, once'
     [false, false]
   ])
 })
+
+// WebKitGTK's driver sends a typed key to a contenteditable as keydown and keyup only: the agent
+// composer and the note editor got every key and no text (#3545, PR #7276 key trace).
+test('a typed key that left no input in a contenteditable inserts its character once', () => {
+  const { dom, pw } = page(`
+    <div id="box" contenteditable="true"></div>
+    <input id="field">`)
+  const win = dom.window
+  const doc = win.document
+  // jsdom has neither; WebKit and Chromium have both.
+  Object.defineProperty(win.HTMLElement.prototype, 'isContentEditable', {
+    get() {
+      return this.getAttribute('contenteditable') === 'true'
+    }
+  })
+  const inserted = []
+  doc.execCommand = (command, _ui, value) => {
+    inserted.push(`${command}:${value}`)
+    return true
+  }
+  const box = doc.getElementById('box')
+  const key = (target, char, { prevent = false, input = false } = {}) => {
+    pw.typeKeyStart()
+    const down = new win.KeyboardEvent('keydown', { key: char, bubbles: true, cancelable: true })
+    if (prevent)
+      target.addEventListener('keydown', (event) => event.preventDefault(), { once: true })
+    target.dispatchEvent(down)
+    if (input)
+      target.dispatchEvent(new win.InputEvent('beforeinput', { bubbles: true, data: char }))
+    target.dispatchEvent(new win.KeyboardEvent('keyup', { key: char, bubbles: true }))
+    return pw.typeKeyEnd(char)
+  }
+
+  box.focus()
+  assert.equal(doc.activeElement, box)
+  assert.equal(key(box, 'r'), true)
+  // A driver that inserts the text itself fires `beforeinput`: nothing is added.
+  assert.equal(key(box, 'e', { input: true }), false)
+  // A key a handler took (a shortcut, the composer's Enter) inserts nothing, as in a browser.
+  assert.equal(key(box, 'x', { prevent: true }), false)
+  // An input element gets its text from the driver.
+  doc.getElementById('field').focus()
+  assert.equal(key(doc.getElementById('field'), 'p'), false)
+  // An end with no start inserts nothing.
+  assert.equal(pw.typeKeyEnd('q'), false)
+
+  assert.deepEqual(inserted, ['insertText:r'])
+})
