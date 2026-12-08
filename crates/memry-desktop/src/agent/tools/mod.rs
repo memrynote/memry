@@ -52,7 +52,7 @@ use crate::sync::ops::sync_eligible;
 
 pub use desktop_export::{
     ExportFormat, ExportReply, ExportRequest, FILE_EXPORTS, NoteExports, export_request,
-    file_export,
+    file_export, vault_roots,
 };
 pub use read_canvas::CANVAS_DISABLED;
 pub use view_file::FileViewer;

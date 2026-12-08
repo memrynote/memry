@@ -10,10 +10,12 @@ use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::sync::Arc;
 
+use same_file::Handle;
 use serde_json::Value;
 
 use super::{DesktopToolHost, not_available};
 use crate::agent::mcp::{ToolError, ToolErrorCode, ToolReply};
+use crate::registry::VaultRegistry;
 
 pub const TOOL: &str = "vault_desktop_write";
 
@@ -93,7 +95,8 @@ impl DesktopToolHost {
             return Err(not_available(TOOL));
         };
         let open = self.open_vault()?;
-        let request = export_request(&args, format, &open.path, &data_dir)?;
+        let roots = vault_roots(&open.path, self.session.registry());
+        let request = export_request(&args, format, &roots, &data_dir)?;
         let reply = exports
             .export(open.vault_id, format, request.input, request.target)
             .await?;
@@ -101,15 +104,23 @@ impl DesktopToolHost {
     }
 }
 
+/// The vault folders an export never writes into: the open vault and every registered one.
+pub fn vault_roots(open: &Path, registry: &VaultRegistry) -> Vec<PathBuf> {
+    std::iter::once(open.to_owned())
+        .chain(registry.stored().into_iter().map(|vault| vault.path.into()))
+        .collect()
+}
+
 /// The export's input and the file it creates. Tauri-only (#3551, #7292): Electron writes any
 /// `outputPath` it is given, and opens a save dialog for a call without one. Here `outputPath` is
 /// required, absolute, free of `.` and `..`, ends in the format's extension, and names a new file
-/// whose folder exists and lies outside `vault_root` (the agent writes the vault with its vault
-/// tools) and outside `data_dir` (the app's databases). The approval card shows the same target.
+/// whose folder exists and is not, nor lies under, any of `vault_roots` (the agent writes the vault
+/// with its vault tools) or `data_dir` (the app's databases), compared by path and by identity.
+/// The approval card shows the same target.
 pub fn export_request(
     args: &Value,
     format: ExportFormat,
-    vault_root: &Path,
+    vault_roots: &[PathBuf],
     data_dir: &Path,
 ) -> Result<ExportRequest, ToolError> {
     let operation = args["operation"].as_str().unwrap_or(TOOL);
@@ -157,14 +168,38 @@ pub fn export_request(
     let Ok(folder) = std::fs::canonicalize(parent) else {
         return Err(refuse("needs outputPath in a folder that exists"));
     };
+    let into_vault = "never writes into a vault; the vault tools write its notes";
+    let roots: Vec<(&Path, &str)> = vault_roots
+        .iter()
+        .map(|root| (root.as_path(), into_vault))
+        .chain([(data_dir, "never writes into the app's data folder")])
+        .collect();
     let canonical = |root: &Path| std::fs::canonicalize(root).unwrap_or_else(|_| root.to_owned());
-    if folder.starts_with(canonical(vault_root)) {
-        return Err(refuse(
-            "never writes into the vault; the vault tools write its notes",
-        ));
+    if let Some((_, why)) = roots
+        .iter()
+        .find(|(root, _)| folder.starts_with(canonical(root)))
+    {
+        return Err(refuse(why));
     }
-    if folder.starts_with(canonical(data_dir)) {
-        return Err(refuse("never writes into the app's data folder"));
+    // A second path to the same folder passes the prefix check: the `/System/Volumes/Data`
+    // firmlink, `\\localhost\C$`, a mapped drive, a bind mount. So every folder above the target
+    // is compared with each root by identity (device and inode, volume and file index).
+    let handles: Vec<(Handle, &str)> = roots
+        .iter()
+        .filter_map(|(root, why)| Handle::from_path(root).ok().map(|handle| (handle, *why)))
+        .collect();
+    for ancestor in folder.ancestors() {
+        let Ok(handle) = Handle::from_path(ancestor) else {
+            tracing::warn!(
+                scope = "AgentExport",
+                folder = %ancestor.display(),
+                "cannot open a folder above an export target to compare it with the vaults"
+            );
+            return Err(refuse("needs outputPath in a folder it can check"));
+        };
+        if let Some((_, why)) = handles.iter().find(|(root, _)| *root == handle) {
+            return Err(refuse(why));
+        }
     }
     let target = folder.join(name);
     if std::fs::symlink_metadata(&target).is_ok() {

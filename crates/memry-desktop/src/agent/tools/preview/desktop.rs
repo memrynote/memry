@@ -3,7 +3,7 @@
 //! (#3551): a file export also names the note and the file it creates, the target the export
 //! writes ([`export_request`]), so the user approves the file, not only the operation.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
@@ -15,10 +15,10 @@ use super::{
 use crate::agent::tools::{export_request, file_export};
 
 /// The card of a `vault_desktop_write` call. `title_of` names a note by id, `None` when no note
-/// has it; `vault_root` and `data_dir` confine an export's file as the write does.
+/// has it; `vault_roots` and `data_dir` confine an export's file as the write does.
 pub(super) fn desktop_write(
     args: &Value,
-    vault_root: &Path,
+    vault_roots: &[PathBuf],
     data_dir: &Path,
     title_of: impl Fn(&str) -> Result<Option<String>, PreviewError>,
 ) -> Result<ChangePreview, PreviewError> {
@@ -42,10 +42,10 @@ pub(super) fn desktop_write(
     };
     if let Some(format) = file_export(args) {
         let request =
-            export_request(args, format, vault_root, data_dir).map_err(PreviewError::Refused)?;
+            export_request(args, format, vault_roots, data_dir).map_err(PreviewError::Refused)?;
         let id = request.input["noteId"].as_str().unwrap_or_default();
         let title = title_of(id)?.ok_or_else(|| PreviewError::NoteNotFound(id.to_owned()))?;
-        let path = json!(request.target.to_string_lossy());
+        let path = json!(shown(&request.target));
         fields.extend(field("outputPath", None, Some(&path)));
         fields.extend(field("note", None, Some(&json!(title))));
         item.id = Some(id.to_owned());
@@ -54,4 +54,35 @@ pub(super) fn desktop_write(
     let mut preview = fields_preview(item, ChangePreviewIntent::Update, None);
     preview.fields = fields;
     Ok(preview)
+}
+
+/// `path` as the user reads it: a Windows path without the `\\?\` verbatim prefix `canonicalize`
+/// adds, a UNC share as `\\server\share`. Display only; the write keeps the verbatim path.
+fn shown(path: &Path) -> String {
+    let path = path.to_string_lossy();
+    if let Some(share) = path.strip_prefix(r"\\?\UNC\") {
+        format!(r"\\{share}")
+    } else if let Some(local) = path.strip_prefix(r"\\?\") {
+        local.to_owned()
+    } else {
+        path.into_owned()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use super::shown;
+
+    #[test]
+    fn the_card_shows_a_windows_path_without_its_verbatim_prefix() {
+        for (path, card) in [
+            (r"\\?\C:\Users\kaan\plan.pdf", r"C:\Users\kaan\plan.pdf"),
+            (r"\\?\UNC\nas\docs\plan.pdf", r"\\nas\docs\plan.pdf"),
+            ("/Users/kaan/plan.pdf", "/Users/kaan/plan.pdf"),
+        ] {
+            assert_eq!(shown(Path::new(path)), card);
+        }
+    }
 }

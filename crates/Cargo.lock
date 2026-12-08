@@ -4463,6 +4463,7 @@ dependencies = [
  "rustls-platform-verifier",
  "rustls-webpki",
  "rusty-leveldb",
+ "same-file",
  "secret-service",
  "security-framework",
  "serde",

@@ -1,10 +1,12 @@
 use std::path::Path;
+use std::sync::Arc;
 
 use serde_json::json;
 
-use super::{ExportFormat, ExportRequest, export_request};
+use super::{ExportFormat, ExportRequest, export_request, vault_roots};
 use crate::agent::mcp::{ToolError, ToolErrorCode};
 use crate::notes::export::ExportWrite;
+use crate::registry::{AppConfig, VaultRegistry};
 
 /// A vault, the app's data folder and a folder outside both, each its own temp dir.
 struct Dirs {
@@ -38,7 +40,7 @@ fn request(dirs: &Dirs, format: ExportFormat, path: &str) -> Result<ExportReques
     export_request(
         &call(operation, path),
         format,
-        dirs.vault.path(),
+        &[dirs.vault.path().to_owned()],
         dirs.data.path(),
     )
 }
@@ -81,7 +83,7 @@ fn a_missing_or_relative_output_path_runs_nothing() {
         refused(export_request(
             &call,
             ExportFormat::Html,
-            dirs.vault.path(),
+            &[dirs.vault.path().to_owned()],
             dirs.data.path(),
         ));
     }
@@ -140,6 +142,25 @@ fn the_vault_its_memry_folder_and_the_app_data_folder_are_refused() {
 }
 
 #[test]
+fn every_registered_vault_is_refused_not_only_the_open_one() {
+    let dirs = dirs();
+    let other = tempfile::tempdir().unwrap();
+    let config = tempfile::tempdir().unwrap();
+    let registry = VaultRegistry::new(Arc::new(AppConfig::load(
+        config.path().join("memry-config.json"),
+    )));
+    registry.record_open(&text(other.path()), 1, 0).unwrap();
+    let roots = vault_roots(dirs.vault.path(), &registry);
+    assert_eq!(roots, [dirs.vault.path(), other.path()]);
+    let export = |path: &Path| {
+        let call = call("notes.exportHtml", text(path));
+        export_request(&call, ExportFormat::Html, &roots, dirs.data.path())
+    };
+    refused(export(&other.path().join("Plan.html")));
+    export(&dirs.out.path().join("plan.html")).unwrap();
+}
+
+#[test]
 fn a_folder_that_does_not_exist_is_refused() {
     let dirs = dirs();
     let path = dirs.out.path().join("missing/plan.html");
@@ -186,4 +207,60 @@ fn a_symlink_never_leads_the_write_elsewhere() {
 
     assert_eq!(std::fs::read(&note).unwrap(), b"# Plan");
     assert!(!dirs.vault.path().join("new.html").exists());
+}
+
+/// `path` through the `/System/Volumes/Data` firmlink: the same folder, a path `canonicalize`
+/// keeps as written.
+#[cfg(target_os = "macos")]
+fn firmlinked(path: &Path) -> std::path::PathBuf {
+    let canonical = std::fs::canonicalize(path).unwrap();
+    Path::new("/System/Volumes/Data").join(canonical.strip_prefix("/").unwrap())
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn the_vault_and_the_data_folder_through_the_data_volume_firmlink_are_refused() {
+    let dirs = dirs();
+    for folder in [
+        firmlinked(dirs.vault.path()),
+        firmlinked(&dirs.vault.path().join(".memry")),
+        firmlinked(dirs.data.path()),
+    ] {
+        assert!(
+            folder.is_dir(),
+            "{} is not on the data volume",
+            folder.display()
+        );
+        assert_eq!(std::fs::canonicalize(&folder).unwrap(), folder);
+        refused(request(
+            &dirs,
+            ExportFormat::Html,
+            &text(&folder.join("new.html")),
+        ));
+    }
+    let out = firmlinked(dirs.out.path()).join("plan.html");
+    request(&dirs, ExportFormat::Html, &text(&out)).unwrap();
+}
+
+/// The vault through the `\\localhost\<drive>$` admin share: the same folder, which
+/// `canonicalize` returns as `\\?\UNC\localhost\C$\...`. Skipped where the share is off (it needs
+/// the Server service and an administrator), since only a share gives Windows a second path.
+#[cfg(windows)]
+#[test]
+fn the_vault_through_the_admin_share_is_refused() {
+    let dirs = dirs();
+    let vault = text(&std::fs::canonicalize(dirs.vault.path()).unwrap());
+    let local = vault.strip_prefix(r"\\?\").unwrap();
+    let (drive, rest) = local.split_once(r":\").unwrap();
+    let share = format!(r"\\localhost\{drive}$\{rest}");
+    let Ok(canonical) = std::fs::canonicalize(&share) else {
+        eprintln!("skipped: the admin share {share} is not reachable here");
+        return;
+    };
+    assert!(!canonical.starts_with(&vault), "{}", canonical.display());
+    refused(request(
+        &dirs,
+        ExportFormat::Html,
+        &format!(r"{share}\new.html"),
+    ));
 }
