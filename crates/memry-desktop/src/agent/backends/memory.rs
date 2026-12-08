@@ -110,7 +110,163 @@ fn retryable(error: &io::Error) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use super::*;
+    use crate::agent::mcp::{McpEndpoint, McpEndpoints};
+
+    const VAULT_A: &str = "35401a5e-46ce-49ce-a18f-88a6f58d2678";
+    const VAULT_B: &str = "0b7c2f4e-1d2a-4c3b-9e8f-7a6b5c4d3e2f";
+
+    struct NoMcp;
+
+    impl McpEndpoints for NoMcp {
+        fn endpoint(&self) -> Option<McpEndpoint> {
+            None
+        }
+    }
+
+    /// The backends of an app whose data folder is `user_data`, with Claude Code's config in
+    /// `claude`.
+    fn backends(user_data: &Path, claude: &Path) -> CliBackends {
+        let config = crate::agent::backends::CliConfig {
+            workdirs: user_data.join("agent-workdirs"),
+            path: None,
+            claude_config: Some(claude.to_path_buf()),
+            agy: None,
+        };
+        CliBackends::new(config, Arc::new(NoMcp))
+    }
+
+    /// `ensureAgentWorkdir`: the folder a turn's `prepare` creates.
+    fn ensure(user_data: &Path, vault_id: &str) -> PathBuf {
+        let dir = agent_workdir(&user_data.join("agent-workdirs"), vault_id);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn names(dir: &Path) -> Vec<String> {
+        let mut names: Vec<String> = std::fs::read_dir(dir)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .collect();
+        names.sort();
+        names
+    }
+
+    fn project_key(dir: &Path) -> String {
+        claude_project_key(&std::fs::canonicalize(dir).unwrap())
+    }
+
+    // workdir.test.ts:84
+    #[tokio::test]
+    async fn clear_deletes_one_vaults_folder_and_claude_project_memory_and_nothing_else() {
+        let root = tempfile::tempdir().unwrap();
+        let user_data = root.path().join("user-data");
+        let claude = root.path().join("claude");
+        let own = ensure(&user_data, VAULT_A);
+        let other = ensure(&user_data, VAULT_B);
+        assert_eq!(own, user_data.join("agent-workdirs").join(VAULT_A));
+        for dir in [&own, &other] {
+            std::fs::write(dir.join("CLAUDE.md"), "remembered").unwrap();
+            let memory = claude
+                .join("projects")
+                .join(project_key(dir))
+                .join("memory");
+            std::fs::create_dir_all(&memory).unwrap();
+            std::fs::write(memory.join("MEMORY.md"), "remembered").unwrap();
+        }
+        let other_key = project_key(&other);
+
+        backends(&user_data, &claude)
+            .clear_memory(VAULT_A)
+            .await
+            .unwrap();
+
+        assert_eq!(names(&user_data.join("agent-workdirs")), [VAULT_B]);
+        assert_eq!(names(&claude.join("projects")), [other_key]);
+    }
+
+    // workdir.test.ts:106
+    #[tokio::test]
+    async fn clear_leaves_claude_projects_alone_past_the_200_character_key_limit() {
+        let root = tempfile::tempdir().unwrap();
+        let user_data = root.path().join("a".repeat(120)).join("b".repeat(120));
+        let claude = root.path().join("claude");
+        let dir = ensure(&user_data, "vault-a");
+        let key = project_key(&dir);
+        assert!(key.len() > CLAUDE_PROJECT_KEY_MAX_LENGTH);
+        // Claude Code's own name for such a folder: the first 200 characters and a hash.
+        let hashed = format!("{}-1x2y3z", &key[..CLAUDE_PROJECT_KEY_MAX_LENGTH]);
+        std::fs::create_dir_all(claude.join("projects").join(&hashed)).unwrap();
+
+        backends(&user_data, &claude)
+            .clear_memory("vault-a")
+            .await
+            .unwrap();
+
+        assert_eq!(
+            names(&user_data.join("agent-workdirs")),
+            Vec::<String>::new()
+        );
+        assert_eq!(names(&claude.join("projects")), [hashed]);
+    }
+
+    // workdir.test.ts:121
+    #[tokio::test]
+    async fn a_hostile_vault_id_stays_inside_agent_workdirs_and_deletes_nothing_outside() {
+        for vault_id in ["..", "../..", "a/b", "/etc", "."] {
+            let root = tempfile::tempdir().unwrap();
+            let user_data = root.path().join("user-data");
+            let claude = root.path().join("claude");
+            std::fs::create_dir_all(&user_data).unwrap();
+            std::fs::write(user_data.join("memry-data.db"), "notes").unwrap();
+
+            let dir = ensure(&user_data, vault_id);
+            backends(&user_data, &claude)
+                .clear_memory(vault_id)
+                .await
+                .unwrap();
+
+            assert_eq!(
+                dir.parent(),
+                Some(user_data.join("agent-workdirs").as_path()),
+                "{vault_id:?}"
+            );
+            assert_eq!(
+                names(&user_data),
+                ["agent-workdirs", "memry-data.db"],
+                "{vault_id:?}"
+            );
+        }
+    }
+
+    // workdir.test.ts:138
+    #[test]
+    fn two_casings_of_one_vault_uuid_map_to_one_folder() {
+        let workdirs = Path::new("/user-data/agent-workdirs");
+        let folder = workdirs.join("35401a5e-46ce-49ce-a18f-88a6f58d2678");
+        assert_eq!(
+            agent_workdir(workdirs, "35401A5E-46CE-49CE-A18F-88A6F58D2678"),
+            folder
+        );
+        assert_eq!(
+            agent_workdir(workdirs, "35401a5e-46ce-49ce-a18f-88a6f58d2678"),
+            folder
+        );
+    }
+
+    // workdir.test.ts:149
+    #[tokio::test]
+    async fn clear_succeeds_when_the_vault_has_no_agent_memory_yet() {
+        let root = tempfile::tempdir().unwrap();
+        let user_data = root.path().join("user-data");
+        let claude = root.path().join("claude");
+        backends(&user_data, &claude)
+            .clear_memory("vault-a")
+            .await
+            .unwrap();
+    }
 
     #[test]
     fn the_project_key_dashes_every_non_alphanumeric_utf16_unit() {

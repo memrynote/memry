@@ -12,7 +12,10 @@ const mocks = vi.hoisted(() => ({
     agentGetMessage: vi.fn(),
     agentGetConversation: vi.fn(),
     agentGetToolCall: vi.fn(),
-    agentSetStreamTarget: vi.fn()
+    agentSetStreamTarget: vi.fn(),
+    agentEditTrustList: vi.fn(),
+    agentGetDisclosureState: vi.fn(),
+    agentAcceptDisclosure: vi.fn()
   },
   listeners: new Map<string, (event: { payload: unknown }) => void>()
 }))
@@ -42,7 +45,7 @@ vi.mock('../../../generated/bindings', () => {
   }
 })
 
-import { AgentCommandNotPortedError, agentService } from './agent-service'
+import { agentService } from './agent-service'
 
 const conversationView = {
   id: 'conversation-1',
@@ -161,14 +164,30 @@ describe('agentService', () => {
     expect(mocks.commands.agentGetBackendStatuses).toHaveBeenCalledTimes(1)
   })
 
-  it('rejects the calls that have no command yet with a named error', async () => {
-    for (const call of [
-      () => agentService.getDisclosureState(),
-      () => agentService.acceptDisclosure(),
-      () => agentService.editTrustList({ conversationId: 'conversation-1', add: ['tool'] })
-    ]) {
-      await expect(call()).rejects.toBeInstanceOf(AgentCommandNotPortedError)
-    }
+  it('reads and accepts the disclosure through the Rust commands', async () => {
+    mocks.commands.agentGetDisclosureState.mockResolvedValue({ accepted: false })
+    mocks.commands.agentAcceptDisclosure.mockResolvedValue({ accepted: true })
+
+    await expect(agentService.getDisclosureState()).resolves.toEqual({ accepted: false })
+    await expect(agentService.acceptDisclosure()).resolves.toEqual({ accepted: true })
+  })
+
+  it('edits a conversation trust list and answers the stored conversation', async () => {
+    mocks.commands.agentEditTrustList.mockResolvedValueOnce({
+      ...conversationView,
+      trustList: ['vault_create_task']
+    })
+    mocks.commands.agentEditTrustList.mockResolvedValueOnce(null)
+    const input = { conversationId: 'conversation-1', add: ['vault_create_task'] }
+
+    await expect(agentService.editTrustList(input)).resolves.toMatchObject({
+      id: 'conversation-1',
+      backend: 'codex_cli',
+      trustList: ['vault_create_task'],
+      vectorClock: {}
+    })
+    expect(mocks.commands.agentEditTrustList).toHaveBeenCalledWith(input)
+    await expect(agentService.editTrustList(input)).resolves.toBeNull()
   })
 
   it('reads back the message a notice names and holds later deltas until it is delivered', async () => {

@@ -64,8 +64,8 @@ pub(super) fn delete_note(args: &Value, note: Option<StoredNote>) -> ChangePrevi
         return loss_preview(note_item(Some(id.clone()), id, None), Vec::new());
     };
     let mut loss = vec![format!("words:{}", count_words(&note.body))];
-    if note.tags > 0 {
-        loss.push(format!("tags:{}", note.tags));
+    if !note.tags.is_empty() {
+        loss.push(format!("tags:{}", note.tags.len()));
     }
     if let Some(body) = excerpt(&note.body) {
         loss.push(format!("excerpt:{body}"));

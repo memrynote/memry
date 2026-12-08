@@ -746,10 +746,96 @@
           "statistic": "p95",
           "ratio": 1,
           "source": "#3558 Context, Kaan 18 Nov: not slower than the Electron baseline of the same row"
+        },
+        {
+          "kind": "invariant",
+          "invariant": "2,000 deltas in a turn produce at most 125 renderer updates per second per window (one commit per animation frame at 60 Hz and 120 Hz on per-token input, and at 60 to 240 Hz on the deltas main coalesces per 16 ms)",
+          "test": "apps/desktop-tauri/src/renderer/src/agent-chat/__tests__/agent-stream-rate.test.tsx::agent stream update rate",
+          "source": "#3545 Performance: 2000 deltas in a turn produce at most 125 renderer updates per second per window"
+        },
+        {
+          "kind": "invariant",
+          "invariant": "main sends a turn's 2,000 deltas at most once per 16 ms per conversation (at most 63 events a second of stream time), each event within 1 KiB, with nothing lost or reordered around tool calls, stop or the end",
+          "test": "crates/memry-desktop/tests/agent_stream_coalesce.rs::two_thousand_deltas_go_out_at_most_63_times_a_second_and_lose_nothing",
+          "source": "#3545 Events: Delta batches coalesce at most once per 16 ms per conversation"
         }
       ],
       "electronBaseline": null,
       "tauriResult": null
+    },
+    {
+      "id": "agent-mcp-requests",
+      "hotPath": "agent MCP request handling",
+      "parity": "inv05#34",
+      "ownerStep": 28,
+      "ownerIssue": 3545,
+      "corpus": "the 75-tool catalogue and a 4 KB vault_read_note reply from a fake host (crates/memry-desktop/benches/agent_perf.rs)",
+      "harness": "cargo bench -p memry-desktop --bench agent_perf",
+      "harnessGap": "the host is a fake that answers one fixed note, so the read row is the overhead outside the tool body; the real tool bodies are timed by their own rows",
+      "budgets": [
+        {
+          "kind": "absolute",
+          "metric": "tools/list round trip over the loopback",
+          "statistic": "p99",
+          "limitMs": 5,
+          "source": "#3545 Performance: tools/list answers in under 5 ms p99 over 1000 calls"
+        },
+        {
+          "kind": "absolute",
+          "metric": "vault_read_note overhead outside the tool body",
+          "statistic": "p99",
+          "limitMs": 2,
+          "source": "#3545 Performance: a read call overhead (outside the tool body) under 2 ms p99 over 1000 calls"
+        }
+      ],
+      "electronBaseline": null,
+      "tauriResult": {
+        "machine": "Mac17,9 (Apple M5 Pro, 15 cores), host load 20-45 from other lanes",
+        "source": "crates/memry-desktop/benches/agent_perf.rs, median of 7 release runs of 1,000 calls after 100 warm-up on one keep-alive client. The read overhead p99 ran 0.60 to 4.38 ms and is over its budget in 3 of 7 runs; each call costs 0.30 to 0.35 ms CPU (client and server), and the same registry call in process 0.005 ms (#3545 Performance)",
+        "values": [
+          {
+            "metric": "tools/list round trip over the loopback",
+            "statistic": "p99",
+            "ms": 2.353
+          },
+          {
+            "metric": "vault_read_note overhead outside the tool body",
+            "statistic": "p99",
+            "ms": 2.042
+          }
+        ]
+      }
+    },
+    {
+      "id": "agent-conversation-open",
+      "hotPath": "agent conversation open",
+      "parity": "inv05#2",
+      "ownerStep": 28,
+      "ownerIssue": 3545,
+      "corpus": "one conversation of 500 sealed messages, 388 KB of content JSON, in a real data.db under the vault key (crates/memry-desktop/benches/agent_perf.rs)",
+      "harness": "cargo bench -p memry-desktop --bench agent_perf",
+      "harnessGap": "times the store reads of agent_load_conversation; its MessageView mapping and the IPC answer are not timed",
+      "budgets": [
+        {
+          "kind": "absolute",
+          "metric": "open a conversation of 500 messages",
+          "statistic": "p99",
+          "limitMs": 50,
+          "source": "#3545 Performance: opening a conversation of 500 messages loads in under 50 ms"
+        }
+      ],
+      "electronBaseline": null,
+      "tauriResult": {
+        "machine": "Mac17,9 (Apple M5 Pro, 15 cores), host load 20-45 from other lanes",
+        "source": "crates/memry-desktop/benches/agent_perf.rs, median of 7 release runs of 200 opens; the first open after a reopen took 11.2 to 14.3 ms (#3545 Performance)",
+        "values": [
+          {
+            "metric": "open a conversation of 500 messages",
+            "statistic": "p99",
+            "ms": 17.778
+          }
+        ]
+      }
     },
     {
       "id": "memry-file-streaming",

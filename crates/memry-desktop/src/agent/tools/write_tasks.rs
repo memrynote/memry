@@ -1,6 +1,7 @@
 //! The task writes of the agent in Electron's `WRITE_TOOL_NAMES` (`tools/schemas.ts:684-694` and
 //! `vault_update_task`, `:717`): the handlers of `tools/write-tools.ts:166-300` and `:620-632`
-//! over `tasks` of `tools/handles-adapter.ts:410-539`.
+//! over `tasks` of `tools/handles-adapter.ts:410-539`, and `vault_add_tag` and `vault_remove_tag`
+//! on a task (`write-tools.ts:634-681` over `handles-adapter.ts:540-557`).
 //!
 //! The registry has validated the arguments and the write gate has approved the call. Every
 //! write is one call of [`TasksService`], the owner the app's `tasks_*` commands use, so its
@@ -12,6 +13,7 @@ use std::sync::Arc;
 
 use memry_core::api::errors::StorageError;
 use memry_core::api::task_store::NewDesktopTask;
+use memry_core::domain::tags::fold;
 use memry_core::seams::secure_store::SecureStore;
 use serde_json::{Value, json};
 
@@ -143,6 +145,11 @@ pub fn call(
             tasks.update(id, args)?;
             Ok(tasks.stored(id))
         }
+        "vault_add_tag" | "vault_remove_tag" => {
+            let tag = arg(args, "tag").unwrap_or_default();
+            tasks.tag(id, tag, tool == "vault_add_tag")?;
+            Ok(tasks.stored(id))
+        }
         _ => Err(internal(format!("{tool} is not a task write"))),
     }
 }
@@ -272,6 +279,31 @@ impl Tasks<'_> {
         };
         self.task(self.service.update(input), "Failed to update task")
             .map(drop)
+    }
+
+    /// `tasks.addTag` and `tasks.removeTag` (`handles-adapter.ts:540-557`) for `vault_add_tag`
+    /// and `vault_remove_tag` on a task: the tag appended unless the task holds that exact
+    /// spelling, or every tag that folds to it removed, written as the task's whole tag list.
+    fn tag(&self, id: &str, tag: &str, add: bool) -> Result<(), ToolError> {
+        let task = self.service.get(id).map_err(internal)?;
+        let task = task.ok_or_else(|| internal(format!("Task not found: {id}")))?;
+        let mut tags = task.task.tags;
+        if !add {
+            let folded = fold(tag);
+            tags.retain(|existing| fold(existing) != folded);
+        } else if !tags.iter().any(|existing| existing == tag) {
+            tags.push(tag.to_owned());
+        }
+        let input = TaskUpdateInput {
+            id: id.to_owned(),
+            tags: Some(tags),
+            ..TaskUpdateInput::default()
+        };
+        let fallback = match add {
+            true => "Failed to add task tag",
+            false => "Failed to remove task tag",
+        };
+        self.task(self.service.update(input), fallback).map(drop)
     }
 
     /// `storedTask`: the task as `vault_get_task` reads it after the write, `{ id }` when it is

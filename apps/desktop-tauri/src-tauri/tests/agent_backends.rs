@@ -480,3 +480,23 @@ fn running(token: &str) -> usize {
         .unwrap();
     String::from_utf8_lossy(&out.stdout).trim().parse().unwrap()
 }
+
+/// `workdir.test.ts:47`: the vault's agent folder outlives the turn, so what one Claude Code
+/// turn wrote there is there for the next.
+#[cfg(unix)]
+#[test]
+fn what_a_claude_turn_wrote_is_there_for_the_next_claude_turn() {
+    let cli = cli(Some(
+        r#"echo turn >> memory.txt
+n=$(wc -l < memory.txt | tr -d ' ')
+echo "{\"type\":\"result\",\"result\":\"$n\"}""#,
+    ));
+    let conversation = cli.chat.create();
+    let reply = || {
+        let end = cli.turn(&conversation);
+        assert_eq!(end["outcome"], "completed", "{end}");
+        cli.chat.messages(&conversation).pop().unwrap()["content"]["data"]["text"].clone()
+    };
+    assert_eq!(reply(), "1");
+    assert_eq!(reply(), "2");
+}
