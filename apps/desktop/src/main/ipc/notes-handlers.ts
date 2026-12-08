@@ -1039,20 +1039,15 @@ export function registerNotesHandlers(): void {
         return { success: false as const, error: t('error.noteNotFound') }
       }
 
-      let targetPath = input.outputPath
-      if (!targetPath) {
-        const defaultFilename = `${sanitizeFilename(note.title)}.pdf`
-        const result = await dialog.showSaveDialog({
-          title: t('dialog.exportPdf.title'),
-          defaultPath: defaultFilename,
-          filters: [{ name: t('dialog.exportPdf.filterName'), extensions: ['pdf'] }]
-        })
-
-        if (result.canceled || !result.filePath) {
-          return { success: false as const, error: t('dialog.exportCancelled') }
-        }
-        targetPath = result.filePath
+      const result = await dialog.showSaveDialog({
+        title: t('dialog.exportPdf.title'),
+        defaultPath: `${sanitizeFilename(note.title)}.pdf`,
+        filters: [{ name: t('dialog.exportPdf.filterName'), extensions: ['pdf'] }]
+      })
+      if (result.canceled || !result.filePath) {
+        return { success: false as const, error: t('dialog.exportCancelled') }
       }
+      const targetPath = result.filePath
 
       const html = await renderNoteForExport(note, input)
 
@@ -1127,20 +1122,15 @@ export function registerNotesHandlers(): void {
         return { success: false as const, error: t('error.noteNotFound') }
       }
 
-      let targetPath = input.outputPath
-      if (!targetPath) {
-        const defaultFilename = `${sanitizeFilename(note.title)}.html`
-        const result = await dialog.showSaveDialog({
-          title: t('dialog.exportHtml.title'),
-          defaultPath: defaultFilename,
-          filters: [{ name: t('dialog.exportHtml.filterName'), extensions: ['html', 'htm'] }]
-        })
-
-        if (result.canceled || !result.filePath) {
-          return { success: false as const, error: t('dialog.exportCancelled') }
-        }
-        targetPath = result.filePath
+      const result = await dialog.showSaveDialog({
+        title: t('dialog.exportHtml.title'),
+        defaultPath: `${sanitizeFilename(note.title)}.html`,
+        filters: [{ name: t('dialog.exportHtml.filterName'), extensions: ['html', 'htm'] }]
+      })
+      if (result.canceled || !result.filePath) {
+        return { success: false as const, error: t('dialog.exportCancelled') }
       }
+      const targetPath = result.filePath
 
       const html = await renderNoteForExport(note, input)
 
