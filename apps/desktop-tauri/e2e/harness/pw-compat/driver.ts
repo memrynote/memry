@@ -161,8 +161,20 @@ export class PageCore {
     return this.keys(pressActions(combo))
   }
 
-  typeText(text: string): Promise<void> {
-    return this.keys(typeActions(text))
+  /**
+   * Types `text` one key at a time. A key that left no text in a focused contenteditable gets its
+   * character from `typeKeyEnd` (`in-page.mjs`), as a browser inserts an unprevented key's.
+   */
+  async typeText(text: string): Promise<void> {
+    for (const char of text) {
+      if (char === '\n') {
+        await this.keys(typeActions(char))
+        continue
+      }
+      await this.pw('typeKeyStart')
+      await this.keys(typeActions(char))
+      await this.pw('typeKeyEnd', char)
+    }
   }
 
   /**
