@@ -56,7 +56,7 @@ export async function vaultTrustList(page: Page): Promise<string[]> {
 }
 
 export async function grantVaultTrust(page: Page, tools: string[]): Promise<void> {
-  await invoke(page, 'agent_edit_vault_trust_list', { edit: { add: tools } })
+  await invoke(page, 'agent_edit_trust_list', { request: { add: tools, scope: 'vault' } })
 }
 
 export function agentChat(page: Page): Locator {
