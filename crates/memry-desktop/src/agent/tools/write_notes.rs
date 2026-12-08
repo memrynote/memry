@@ -76,6 +76,9 @@ pub trait NoteWriteEvents: Send + Sync {
         rewrites_file: bool,
         saved: &DayUpdated,
     );
+    /// `journal:entryDeleted`, told as the app's `journal_delete_entry` tells it: `deleted` when
+    /// the day had an entry to delete.
+    fn day_deleted(&self, date: &str, deleted: bool);
 }
 
 /// The notes owner the app manages and the events of its writes.
@@ -347,13 +350,13 @@ pub(super) fn checklists_become_tasks(open: &OpenVault, identity: Arc<dyn Secure
 }
 
 /// `normalizeFolderPath`: a tool path without its leading and trailing slashes.
-fn tool_folder(path: &str) -> String {
+pub(super) fn tool_folder(path: &str) -> String {
     path.trim_matches('/').to_owned()
 }
 
 /// `foldersToCreate`: the folders, shallowest first, that a write into `folder` creates. Read
 /// before the write, since the write creates them.
-fn folders_to_create(root: &Path, folder: &str) -> Vec<String> {
+pub(super) fn folders_to_create(root: &Path, folder: &str) -> Vec<String> {
     let segments: Vec<&str> = folder.split('/').filter(|part| !part.is_empty()).collect();
     let mut missing = Vec::new();
     for depth in 1..=segments.len() {
@@ -375,7 +378,7 @@ pub(super) fn announce_followed(writes: &NoteWrites, root: &Path, before: &Vault
 
 /// `storedNoteReply`: the note as a read returns it after the write, or `{id}` when none reads
 /// back. The write landed, so a failed read is a warning, never an error an agent would retry.
-fn stored_note_reply(open: &OpenVault, id: &str) -> Value {
+pub(super) fn stored_note_reply(open: &OpenVault, id: &str) -> Value {
     match stored_note(open, id) {
         Ok(Some(note)) => note,
         Ok(None) => json!({ "id": id }),
@@ -390,7 +393,7 @@ fn stored_note_reply(open: &OpenVault, id: &str) -> Value {
 }
 
 /// `readStoredNote` (`tools/stored-records.ts:33`): `None` for a filed binary or no note.
-fn stored_note(open: &OpenVault, id: &str) -> Result<Option<Value>, ToolError> {
+pub(super) fn stored_note(open: &OpenVault, id: &str) -> Result<Option<Value>, ToolError> {
     let Some(note) = read::get(open, id, None).map_err(internal)? else {
         return Ok(None);
     };
@@ -424,7 +427,7 @@ fn stored_note(open: &OpenVault, id: &str) -> Result<Option<Value>, ToolError> {
 }
 
 /// `storedNoteBody`: the body a read returns now, `None` when it does not read.
-fn stored_body(open: &OpenVault, id: &str) -> Option<String> {
+pub(super) fn stored_body(open: &OpenVault, id: &str) -> Option<String> {
     match read::get(open, id, None) {
         Ok(Some(note)) if !note.content_omitted => Some(note.content),
         Ok(_) => None,

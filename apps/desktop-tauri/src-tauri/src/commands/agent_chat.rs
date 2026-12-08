@@ -100,7 +100,7 @@ pub struct AgentWindowId {
     pub window_id: Option<String>,
 }
 
-fn store_error(error: AgentError) -> CommandError {
+pub(super) fn store_error(error: AgentError) -> CommandError {
     CommandError::new(ErrorKind::Storage, "agent_store", error.to_string())
 }
 
@@ -128,7 +128,7 @@ async fn open_agent<R: Runtime>(
     .await
 }
 
-async fn required<R: Runtime>(
+pub(super) async fn required<R: Runtime>(
     app: &AppHandle<R>,
     command: &'static str,
 ) -> Result<(Arc<VaultAgent>, Arc<AgentStore>), CommandError> {
@@ -153,7 +153,7 @@ impl<R: Runtime> ChatSink for AppSink<R> {
     }
 }
 
-fn notify<R: Runtime>(app: &AppHandle<R>, notice: ChatNotice) {
+pub(super) fn notify<R: Runtime>(app: &AppHandle<R>, notice: ChatNotice) {
     match notice {
         ChatNotice::MessageUpserted {
             conversation_id,
@@ -263,7 +263,7 @@ pub async fn agent_load_conversation<R: Runtime>(
     .await
 }
 
-fn not_found(what: &str) -> CommandError {
+pub(super) fn not_found(what: &str) -> CommandError {
     CommandError::new(
         ErrorKind::NotFound,
         "agent_not_found",

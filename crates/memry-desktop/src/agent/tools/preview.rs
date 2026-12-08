@@ -1,14 +1,16 @@
 //! The preview an approval card draws for a pending write (`agent:previewDiff`): the port of
 //! Electron's `agent/preview/` (`buildPreviewDiffResponse`, `preview/index.ts:16`) for the write
 //! tools this build runs: the note, folder, task, project, status, inbox and canvas writes,
-//! `vault_insert_at_cursor` and `vault_update_journal_entry`. Each builder reads the item through
-//! the owner its write uses, so the "before" is what the write lands on. The other tools have no
-//! builder here yet and answer [`PreviewError::NotPorted`].
+//! `vault_insert_at_cursor`, the tag, bulk, copy and artifact writes, and the journal writes.
+//! Each builder reads the item through the owner its write uses, so the "before" is what the
+//! write lands on. The other tools have no builder here yet and answer
+//! [`PreviewError::NotPorted`].
 
 mod canvas;
 mod folders;
 mod format;
 mod inbox;
+mod note_actions;
 mod notes;
 mod projects;
 mod tasks;
@@ -132,9 +134,10 @@ pub enum PreviewError {
     Canvas(ToolError),
 }
 
-/// Whether `tool` is a task write, previewed by [`preview_task_diff`] over the vault's tasks.
-pub fn is_task_write(tool: &str) -> bool {
-    tasks::TOOLS.contains(&tool)
+/// Whether `tool` called with `args` is a task write, previewed by [`preview_task_diff`] over
+/// the vault's tasks: a task tool, or a tag edit on a task.
+pub fn is_task_write(tool: &str, args: &Value) -> bool {
+    tasks::TOOLS.contains(&tool) || super::is_task_tag(tool, args)
 }
 
 /// `buildPreviewDiffResponse` for a task write: the task read through `tasks`, the owner the
@@ -235,6 +238,9 @@ pub fn preview_diff(
             let entry = journal::entry(open, &day, arg(args, "date").unwrap_or_default())?;
             update_journal_entry(args, entry.map(|entry| (entry.id, entry.content)))
         }
+        _ if note_actions::TOOLS.contains(&tool) => {
+            note_actions::preview_of(open, notes, tool, args)?
+        }
         _ => return Err(PreviewError::NotPorted(tool.to_owned())),
     };
     Ok(response(preview))
@@ -255,8 +261,7 @@ struct StoredNote {
     title: String,
     context: Option<String>,
     body: String,
-    /// How many tags it carries.
-    tags: usize,
+    tags: Vec<String>,
 }
 
 /// `notes.read` (`handles-adapter.ts:141`): a filed binary reads as its row with no body and no
@@ -291,14 +296,14 @@ fn stored(open: &OpenVault, listed: ListedNote) -> Result<Option<StoredNote>, Pr
             context: folder_of(&listed.path),
             title: listed.title,
             body: String::new(),
-            tags: 0,
+            tags: Vec::new(),
         }));
     }
     Ok(read::get_entry(open, &listed.id)?.map(|note| StoredNote {
         context: folder_of(&note.path),
         title: note.title,
         body: note.content,
-        tags: note.tags.len(),
+        tags: note.tags,
     }))
 }
 

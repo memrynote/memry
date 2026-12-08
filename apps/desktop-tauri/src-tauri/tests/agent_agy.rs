@@ -372,3 +372,26 @@ fn the_app_binary_bridges_to_a_running_vault_server() {
         ]
     );
 }
+
+/// `workdir.test.ts:68`: the vault's agent folder outlives the turn, so what one Antigravity
+/// turn wrote there is there for the next.
+#[cfg(unix)]
+#[test]
+fn what_an_agy_turn_wrote_is_there_for_the_next_agy_turn() {
+    let agy = agy(
+        "1.2.7",
+        Some(
+            r#"echo turn >> memory.txt
+n=$(wc -l < memory.txt | tr -d ' ')
+echo "{\"event\":\"step_update\",\"step_update\":{\"step_index\":1,\"state\":\"ACTIVE\",\"step_type\":\"agent_response\",\"text_delta\":\"$n\"}}"
+echo "{\"event\":\"result\",\"result\":{\"status\":\"SUCCESS\",\"response\":\"$n\"}}""#,
+        ),
+    );
+    let reply = || {
+        let (conversation, end) = agy.turn("hi");
+        assert_eq!(end["outcome"], "completed", "{end}");
+        agy.chat.messages(&conversation).pop().unwrap()["content"]["data"]["text"].clone()
+    };
+    assert_eq!(reply(), "1");
+    assert_eq!(reply(), "2");
+}

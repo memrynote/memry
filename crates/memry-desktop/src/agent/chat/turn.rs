@@ -11,6 +11,7 @@ use futures_util::StreamExt as _;
 use serde_json::{Map, Value, json};
 use tokio_util::sync::CancellationToken;
 
+use super::coalesce::{Coalescer, json_char_len};
 use super::compaction::{COMPACTION_THRESHOLD, Compaction, compact, estimate_tokens};
 use super::prompt::{AssembleInput, PromptContext, assemble};
 use super::sources::{SourceRef, extract_source_refs};
@@ -79,21 +80,14 @@ pub async fn run_turn(
 
 /// `message` cut to [`MAX_END_MESSAGE_BYTES`] of JSON, with an ellipsis when cut.
 fn end_message(message: String) -> String {
-    // serde_json's escapes: two bytes for a quote, a backslash and the short control escapes,
-    // six for any other control character.
-    let json_len = |ch: char| match ch {
-        '"' | '\\' | '\n' | '\r' | '\t' | '\u{8}' | '\u{c}' => 2,
-        ch if ch < ' ' => 6,
-        ch => ch.len_utf8(),
-    };
-    if message.chars().map(json_len).sum::<usize>() <= MAX_END_MESSAGE_BYTES {
+    if message.chars().map(json_char_len).sum::<usize>() <= MAX_END_MESSAGE_BYTES {
         return message;
     }
     let mut used = '…'.len_utf8();
     let end = message
         .char_indices()
         .find(|&(_, ch)| {
-            used += json_len(ch);
+            used += json_char_len(ch);
             used > MAX_END_MESSAGE_BYTES
         })
         .map_or(message.len(), |(at, _)| at);
@@ -223,19 +217,38 @@ async fn drive(
     sink.notice(upserted(conversation_id, &assistant.id));
 
     let mut reply = Reply::new(conversation_id, &assistant.id);
+    let mut coalescer = Coalescer::default();
     loop {
+        let due = coalescer.due();
         let event = tokio::select! {
             biased;
             () = cancel.cancelled() => break,
+            () = async {
+                match due {
+                    Some(at) => tokio::time::sleep_until(at).await,
+                    None => std::future::pending().await,
+                }
+            } => {
+                coalescer.flush(&**sink);
+                continue;
+            }
             next = events.next() => match next {
                 Some(event) => event,
                 None => break,
             },
         };
+        let boundary = matches!(
+            event,
+            BackendEvent::MessageStop | BackendEvent::Error { .. }
+        );
         if let Some(event) = reply.apply(event, store) {
-            sink.stream(event);
+            coalescer.offer(event, &**sink);
+        }
+        if boundary {
+            coalescer.flush(&**sink);
         }
         if reply.display_changed {
+            coalescer.flush(&**sink);
             reply.display_changed = false;
             let content = assistant_content(&reply.text, reply.display());
             let edit = MessageEdit {
@@ -247,6 +260,7 @@ async fn drive(
         }
     }
     drop(events);
+    coalescer.flush(&**sink);
 
     let (status, outcome, text, message) = if cancel.is_cancelled() {
         (

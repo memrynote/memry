@@ -35,6 +35,15 @@ fn resolved_entries_come_first_each_once() {
     assert_eq!(merge("/usr/bin", ""), "/usr/bin");
 }
 
+/// `login-shell-path.test.ts:140,239`: a dev build starts no read, and with no read the CLIs
+/// get the app's PATH at once.
+#[tokio::test]
+async fn without_a_packaged_start_the_clis_get_the_apps_path() {
+    start(&tokio::runtime::Handle::current(), false);
+    assert!(AUGMENTATION.get().is_none());
+    assert_eq!(cli_path().await, app_path());
+}
+
 #[cfg(unix)]
 mod shell {
     use std::os::unix::fs::PermissionsExt as _;
@@ -77,19 +86,56 @@ eval "$2""#,
         );
     }
 
+    /// What this thread logs, as `login-shell-path.test.ts:99-125` reads the logger's warnings.
+    #[derive(Clone, Default)]
+    struct Log(std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
+
+    impl std::io::Write for Log {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().unwrap().extend_from_slice(bytes);
+            Ok(bytes.len())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    impl Log {
+        /// Takes what was logged so far.
+        fn take(&self) -> String {
+            String::from_utf8(std::mem::take(&mut *self.0.lock().unwrap())).unwrap()
+        }
+    }
+
     #[tokio::test]
     async fn a_shell_that_fails_or_prints_no_marker_leaves_the_apps_path() {
+        let log = Log::default();
+        let writer = log.clone();
+        let subscriber = tracing_subscriber::fmt()
+            .with_writer(move || writer.clone())
+            .with_max_level(tracing::Level::WARN)
+            .with_ansi(false)
+            .finish();
+        let _logging = tracing::subscriber::set_default(subscriber);
         let dir = tempfile::tempdir().unwrap();
-        for body in ["exit 3", "echo /opt/homebrew/bin:/usr/bin"] {
+        for (body, failure) in [
+            ("exit 3", "status_3"),
+            ("echo /opt/homebrew/bin:/usr/bin", "marker_missing"),
+        ] {
             let shell = shell(dir.path(), body);
             let path = augmented_path(&shell, OsString::from("/usr/bin")).await;
             assert_eq!(path, "/usr/bin", "{body}");
+            let logged = log.take();
+            assert!(logged.contains(&format!("failure={failure}")), "{logged}");
         }
         let missing = dir.path().join("no-such-shell");
         assert_eq!(
             augmented_path(&missing, OsString::from("/usr/bin")).await,
             "/usr/bin"
         );
+        let logged = log.take();
+        assert!(logged.contains("failure=spawn_error"), "{logged}");
     }
 
     #[tokio::test]

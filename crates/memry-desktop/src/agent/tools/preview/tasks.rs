@@ -1,11 +1,12 @@
 //! The task builders of `preview/build-change-preview.ts:249-426`: `createTask`, `updateTask`,
 //! `taskStateBuilder`, `moveTask`, `convertToSubtask`, `convertToTask`, `duplicateTask`,
-//! `deleteTask` and `reorderBuilder('task', 'task_ids')`. Each reads the task through
-//! [`TasksService::get`], the read its write lands on, as a camelCase record (`asRecord`): a task
-//! that is gone reads as no fields and is named by its id.
+//! `deleteTask`, `reorderBuilder('task', 'task_ids')` and `tagBuilder` on a task (`:709`). Each
+//! reads the task through [`TasksService::get`], the read its write lands on, as a camelCase
+//! record (`asRecord`): a task that is gone reads as no fields and is named by its id.
 
 use memry_core::api::errors::StorageError;
-use serde_json::Value;
+use memry_core::domain::tags::fold;
+use serde_json::{Value, json};
 
 use super::format::{display_value, excerpt, field, optional_field};
 use super::{
@@ -63,8 +64,31 @@ pub(super) fn task_preview(
             let row = field("parent", task.get("parentId"), None);
             fields(task_item(&id, &task, false), Intent::Move, [row])
         }
+        "vault_add_tag" | "vault_remove_tag" => tag(args, read("id")?, tool == "vault_add_tag"),
         _ => unreachable!("{tool} is not a task write"),
     })
+}
+
+/// `tagBuilder` on a task (`build-change-preview.ts:709`): the tags row, the task's list against
+/// it with the tag added, or every spelling that folds to it removed, as the write removes them
+/// (Electron's card removes the exact spelling only).
+fn tag(args: &Value, (id, task): (String, Value), add: bool) -> ChangePreview {
+    let before: Vec<&str> = task
+        .get("tags")
+        .and_then(Value::as_array)
+        .map(|tags| tags.iter().filter_map(Value::as_str).collect())
+        .unwrap_or_default();
+    let tag = text(args, "tag");
+    let after: Vec<&str> = match add {
+        true => before.iter().copied().chain([tag.as_str()]).collect(),
+        false => before
+            .iter()
+            .copied()
+            .filter(|entry| fold(entry) != fold(&tag))
+            .collect(),
+    };
+    let row = field("tags", Some(&json!(before)), Some(&json!(after)));
+    fields(task_item(&id, &task, false), Intent::Update, [row])
 }
 
 /// `taskTitle`: the title, or `fallback` when it has none.

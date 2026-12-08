@@ -76,7 +76,11 @@ pub(super) fn canvas_preview(
             let after = json!(items.unwrap_or(1).saturating_sub(1));
             let removed = field("removed", None, args.get("entity_id"));
             let rows = [field("items", Some(&before), Some(&after)), removed];
-            fields(item, Intent::Update, rows)
+            // A loss, as the write gate classifies it (Kaan, 7 Dec): the card's arrow bindings go.
+            ChangePreview {
+                fields: rows.into_iter().flatten().collect(),
+                ..loss_preview(item, Vec::new())
+            }
         }
         "vault_draw_on_canvas" => {
             let row = field("elements", None, Some(&json!(count("elements"))));

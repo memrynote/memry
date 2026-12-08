@@ -222,6 +222,10 @@ mod grants {
         let other = grants.mint("conversation-2");
         assert_ne!(first.secret(), second.secret());
         assert_eq!(grants.resolve(first.secret()), None);
+        assert_eq!(
+            grants.resolve(second.secret()).as_deref(),
+            Some("conversation-1")
+        );
         grants.revoke_for("conversation-1");
         assert_eq!(grants.resolve(second.secret()), None);
         assert_eq!(
@@ -313,18 +317,56 @@ mod order {
         );
     }
 
+    /// `permission-gate.test.ts:95`: a standing approval covers an update tool at either scope.
+    #[test]
+    fn a_standing_approval_covers_an_update_tool_at_either_scope() {
+        let tool = "vault_update_task";
+        assert_eq!(decide(tool, &[tool], &[], Ask), Gate::AutoApprove);
+        assert_eq!(decide(tool, &[], &[tool], Ask), Gate::AutoApprove);
+    }
+
+    /// `permission-gate.test.ts:156,171`: each write asks with Electron's preview kind, and
+    /// archiving is no loss.
+    #[test]
+    fn each_write_asks_with_electrons_preview_kind() {
+        let rows = [
+            ("vault_update_note", PreviewKind::Body),
+            ("vault_create_note", PreviewKind::Body),
+            ("vault_update_journal_entry", PreviewKind::Body),
+            ("vault_add_to_inbox", PreviewKind::Body),
+            ("vault_update_task", PreviewKind::Fields),
+            ("vault_complete_task", PreviewKind::Fields),
+            ("vault_snooze_inbox_item", PreviewKind::Fields),
+            ("vault_move_to_folder", PreviewKind::Fields),
+            ("vault_archive_task", PreviewKind::Fields),
+            ("vault_archive_project", PreviewKind::Fields),
+            ("vault_delete_note", PreviewKind::Loss),
+            ("vault_delete_task", PreviewKind::Loss),
+            ("vault_delete_journal_entry", PreviewKind::Loss),
+            ("vault_delete_inbox_item", PreviewKind::Loss),
+            ("vault_delete_folder", PreviewKind::Loss),
+        ];
+        for (tool, kind) in rows {
+            assert_eq!(decide(tool, &[], &[], Ask), asks(kind), "{tool}");
+        }
+    }
+
     #[test]
     fn a_delete_or_an_in_page_edit_asks_whatever_was_trusted() {
         let deletes: Vec<_> = previewed_tools()
             .filter(|tool| preview_kind_for_tool(tool) == PreviewKind::Loss)
             .collect();
-        assert_eq!(deletes.len(), 7);
+        assert_eq!(deletes.len(), 8);
         for tool in deletes
             .into_iter()
             .chain(["vault_update_note", "vault_update_journal_entry"])
         {
-            let gate = decide(tool, &[tool], &[tool], Ask);
-            assert!(matches!(gate, Gate::AwaitUser { .. }), "{tool} was trusted");
+            // `permission-gate.test.ts:122,201`: the exact card, trusted at both scopes.
+            assert_eq!(
+                decide(tool, &[tool], &[tool], Ask),
+                asks(preview_kind_for_tool(tool)),
+                "{tool} was trusted"
+            );
         }
         assert_eq!(
             decide("vault_delete_task", &[], &[], Ask),
@@ -416,6 +458,7 @@ mod order {
                 "vault_delete_project",
                 "vault_delete_status",
                 "vault_delete_task",
+                "vault_remove_canvas_item",
             ]
         );
     }
@@ -477,6 +520,10 @@ mod order {
         );
         assert_eq!(
             review_target_for_tool("vault_create_note", &json!({})),
+            None
+        );
+        assert_eq!(
+            review_target_for_tool("vault_update_task", &json!({ "id": "t1" })),
             None
         );
     }
