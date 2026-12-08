@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::agent::mcp::{ToolClass, catalog};
+use crate::agent::tools::file_export;
 
 /// `AgentToolApprovalModeSchema` (`ipc-agent.ts:201`).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
@@ -323,17 +324,21 @@ pub fn preview_kind_for_call(tool: &str, args: &Value) -> PreviewKind {
         .map_or(PreviewKind::Loss, |(_, kind)| *kind)
 }
 
-/// Desktop writes that write a file where the agent says. Tauri-only (#3551, Kaan 5 Dec): they
-/// ask every time, as a delete does, though their card shows fields.
-const FILE_EXPORTS: [&str; 2] = ["notes.exportPdf", "notes.exportHtml"];
-
-/// Whether no standing approval and no auto-accept covers this call: a delete or a file export.
+/// Whether no standing approval and no auto-accept covers this call: a delete, or a desktop
+/// write that writes a file where the agent says. Tauri-only (#3551, Kaan 5 Dec): an export asks
+/// every time, as a delete does, though its card shows fields. The exports are the ones the host
+/// dispatches ([`file_export`]).
 pub fn asks_every_time(tool: &str, args: &Value, preview_kind: PreviewKind) -> bool {
     preview_kind == PreviewKind::Loss
-        || (tool == "vault_desktop_write"
-            && args["operation"]
-                .as_str()
-                .is_some_and(|operation| FILE_EXPORTS.contains(&operation)))
+        || (tool == "vault_desktop_write" && file_export(args).is_some())
+}
+
+/// Whether a standing approval ("allow always", at either scope) can cover this call. A delete or
+/// an export is never trustable, and a rewrite of the user's own note or journal is reviewed in
+/// the page every time. The card offers "Allow always" only when this holds
+/// ([`super::PendingApproval::can_always_allow`]).
+pub fn standing_approval_covers(tool: &str, args: &Value, preview_kind: PreviewKind) -> bool {
+    !asks_every_time(tool, args, preview_kind) && !is_in_page_review_tool(tool)
 }
 
 /// Whether a `vault_edit_canvas_elements` call deletes an element.
@@ -388,9 +393,7 @@ pub fn decide_tool_gate(input: &GateInput<'_>) -> Gate {
         requires_diff: preview_kind != PreviewKind::None,
         preview_kind,
     };
-    // A delete or an export is never trustable, and a rewrite of the user's own note or journal
-    // is reviewed in the page every time.
-    if asks_always || is_in_page_review_tool(input.tool) {
+    if !standing_approval_covers(input.tool, input.args, preview_kind) {
         return await_user;
     }
     let trusted = |list: &[String]| list.iter().any(|tool| tool == input.tool);

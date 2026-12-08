@@ -768,7 +768,13 @@ export const AgentEventSchema = z.discriminatedUnion('kind', [
      * the agent pane. Optional so events from an older main still parse; absent
      * or null means the pane keeps showing the full approval card.
      */
-    reviewTarget: AgentReviewTargetSchema.nullable().optional()
+    reviewTarget: AgentReviewTargetSchema.nullable().optional(),
+    /**
+     * Tauri only (#3551): whether the card offers "Allow always", false for a
+     * call the gate never trusts (a delete, a file export, an in-page review).
+     * Electron's main never sets it and its renderer never reads it.
+     */
+    canAlwaysAllow: z.boolean().optional()
   }),
   z.object({
     kind: z.literal('tool_call_completed'),

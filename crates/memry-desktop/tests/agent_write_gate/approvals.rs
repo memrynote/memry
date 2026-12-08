@@ -78,6 +78,7 @@ async fn allow_always_trusts_the_tool_at_its_scope_but_never_an_in_page_edit() {
     let grant = vault.gate.mint_turn_write_grant("conversation-1");
     let mut call = vault.spawn(TASK, grant.secret());
     let card = vault.card(&mut call).await;
+    assert!(card.can_always_allow, "a create offers Allow always");
     let always = |scope| ApproveToolDecision::AllowAlways { scope };
     vault
         .gate
@@ -101,9 +102,11 @@ async fn allow_always_trusts_the_tool_at_its_scope_but_never_an_in_page_edit() {
     assert_eq!(refusal(&call.await.unwrap()), None);
     assert_eq!(vault.host.vault_trust_list(), ["vault_desktop_write"]);
 
-    // The gate never trusts a delete, so allowing one "always" records nothing.
+    // The gate never trusts a delete, so allowing one "always" records nothing, and its card
+    // never offers it.
     let mut call = vault.spawn(DELETE, grant.secret());
     let card = vault.card(&mut call).await;
+    assert!(!card.can_always_allow);
     vault
         .gate
         .resolve_approval(&card.tool_call_id, always(AlwaysAllowScope::Vault));
@@ -112,6 +115,10 @@ async fn allow_always_trusts_the_tool_at_its_scope_but_never_an_in_page_edit() {
 
     let mut call = vault.spawn(NOTE_EDIT, grant.secret());
     let card = vault.card(&mut call).await;
+    assert!(
+        !card.can_always_allow,
+        "an in-page review offered Allow always"
+    );
     vault
         .gate
         .resolve_approval(&card.tool_call_id, always(AlwaysAllowScope::Vault));
@@ -128,8 +135,9 @@ async fn allow_always_trusts_the_tool_at_its_scope_but_never_an_in_page_edit() {
     assert_eq!(refusal(&call.await.unwrap()), denied_with(DENIED));
 }
 
-/// Departure from Electron (#3551, Kaan 5 Dec): the gate never trusts an export, so allowing one
-/// "always" records nothing, and the next export shows its card again.
+/// Departure from Electron (#3551, Kaan 5 Dec): the gate never trusts an export, so its card never
+/// offers "Allow always", allowing one "always" records nothing, and the next export shows its
+/// card again.
 #[tokio::test]
 async fn allow_always_on_an_export_records_nothing() {
     for scope in [AlwaysAllowScope::Conversation, AlwaysAllowScope::Vault] {
@@ -138,6 +146,7 @@ async fn allow_always_on_an_export_records_nothing() {
         let mut call = vault.spawn(DESKTOP_EXPORT, grant.secret());
         let card = vault.card(&mut call).await;
         assert_eq!(card.preview_kind, PreviewKind::Fields);
+        assert!(!card.can_always_allow, "an export offered Allow always");
         vault.gate.resolve_approval(
             &card.tool_call_id,
             ApproveToolDecision::AllowAlways { scope },
@@ -166,6 +175,7 @@ async fn allow_always_on_desktop_writes_never_covers_a_delete() {
         let mut call = vault.spawn(DESKTOP_RENAME, grant.secret());
         let card = vault.card(&mut call).await;
         assert_eq!(card.preview_kind, PreviewKind::Fields);
+        assert!(card.can_always_allow, "a rename offers Allow always");
         vault.gate.resolve_approval(
             &card.tool_call_id,
             ApproveToolDecision::AllowAlways { scope },

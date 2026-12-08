@@ -17,6 +17,7 @@ use memry_desktop::canvas::service::Written;
 use memry_desktop::import::task_writes::ImportWriteEvent;
 use memry_desktop::journal::update::DayUpdated;
 use memry_desktop::notes::service::NotesService;
+use memry_desktop::paths::AppPaths;
 use memry_desktop::services::inbox_items::{InboxItems, Wrote};
 use memry_desktop::session::{OpenVault, Session};
 use memry_desktop::tasks::service::TaskEvent;
@@ -54,7 +55,7 @@ pub fn with_app_tools<R: Runtime>(
     });
     let tools = tools
         .with_file_view(viewer)
-        .with_note_exports(exports)
+        .with_note_exports(exports, app.state::<AppPaths>().data_dir.clone())
         .with_renderer(Arc::new(AppRpc(app.clone())))
         .with_task_writes(Arc::new(Announce(app.clone())))
         .with_inbox_writes(Arc::new(Announce(app.clone())))

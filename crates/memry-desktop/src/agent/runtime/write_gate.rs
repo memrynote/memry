@@ -12,8 +12,8 @@ use super::approvals::{
     AlwaysAllowScope, Approvals, ApproveToolDecision, Outcome, PendingApproval,
 };
 use super::gate::{
-    Gate, GateInput, PreviewKind, ToolApprovalMode, asks_every_time, decide_tool_gate,
-    is_in_page_review_tool, review_target_for_tool,
+    Gate, GateInput, PreviewKind, ToolApprovalMode, decide_tool_gate, review_target_for_tool,
+    standing_approval_covers,
 };
 use super::grants::{TurnGrant, TurnGrants};
 use crate::agent::mcp::{GateDecision, GateRequest, WriteGate};
@@ -170,7 +170,7 @@ impl AgentWriteGate {
         // The gate ignores a standing approval for a loss, an export and an in-page review, so
         // none is recorded. For `vault_desktop_write` one would also trust the tool's other
         // operations.
-        if asks_every_time(tool, args, preview_kind) || is_in_page_review_tool(tool) {
+        if !standing_approval_covers(tool, args, preview_kind) {
             return Ok(());
         }
         match scope {
@@ -229,6 +229,7 @@ impl WriteGate for AgentWriteGate {
             requires_diff,
             preview_kind,
             review_target: review_target_for_tool(request.tool, request.args),
+            can_always_allow: standing_approval_covers(request.tool, request.args, preview_kind),
         };
         let decision = match self.approvals.wait(approval, &*self.host).await {
             Outcome::Expired => {

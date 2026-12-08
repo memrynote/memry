@@ -28,15 +28,6 @@ import { ApprovalActions } from './approval-actions'
 import { ChangePreviewView } from './change-preview'
 import { InPageReviewPointer } from './in-page-review-pointer'
 
-/**
- * A standing approval is only offered for a write the gate is willing to trust.
- * Deletes are not: `decideToolGate` refuses them at either scope, so the menu
- * would be a control that quietly does nothing.
- */
-function canBeAlwaysAllowed(previewKind: PendingToolApproval['previewKind']): boolean {
-  return previewKind !== 'loss'
-}
-
 const descriptionKeys: Partial<Record<ChangePreviewIntent, string>> = {
   create: 'agentChat.diff.descriptionCreate',
   delete: 'agentChat.diff.descriptionDelete'
@@ -267,7 +258,9 @@ function InlineDiffApproval({
         onEdit={editableBody && !editing ? () => setEditing(true) : undefined}
         // Nothing is approved, once or for good, without a preview: a card whose
         // preview failed to load leaves only Deny.
-        onAllowAlways={preview && canBeAlwaysAllowed(pending.previewKind) ? allowAlways : undefined}
+        // A standing approval is offered only for a write the gate would trust: Rust
+        // says so per card (a delete, an export or an in-page review never is).
+        onAllowAlways={preview && pending.canAlwaysAllow === true ? allowAlways : undefined}
         toolLabel={toolLabel}
       />
     </Confirmation>
@@ -387,7 +380,7 @@ export function ToolCallMessage({ message }: { message: Message }): React.JSX.El
               editLabel={editing ? undefined : editLabel}
               onEdit={editing ? undefined : startEditing}
               onAllowAlways={
-                canBeAlwaysAllowed(pending.previewKind)
+                pending.canAlwaysAllow === true
                   ? (scope) => void respond({ kind: 'allow_always', scope })
                   : undefined
               }

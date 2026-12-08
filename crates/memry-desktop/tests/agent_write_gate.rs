@@ -677,5 +677,60 @@ mod capability {
     }
 }
 
+/// #3551: one list decides which desktop writes write a file. Every operation the host's
+/// `vault_desktop_write` runs (anything but "not available") asks every time, so a file export
+/// added to the dispatch is never auto-accepted or trusted.
+mod exports {
+    use std::path::PathBuf;
+
+    use memry_desktop::agent::runtime::asks_every_time;
+    use memry_desktop::agent::tools::{
+        DesktopToolHost, ExportFormat, ExportReply, FILE_EXPORTS, NoteExports,
+    };
+    use memry_desktop::registry::{AppConfig, VaultRegistry};
+    use memry_desktop::session::Session;
+
+    use super::*;
+
+    struct Unreached;
+
+    impl NoteExports for Unreached {
+        fn export(&self, _: String, _: ExportFormat, _: Value, _: PathBuf) -> ExportReply<'_> {
+            panic!("no vault is open, so nothing exports")
+        }
+    }
+
+    #[tokio::test]
+    async fn every_desktop_write_the_host_runs_asks_every_time() {
+        let dir = tempfile::tempdir().unwrap();
+        let config = AppConfig::load(dir.path().join("memry-config.json"));
+        let session = Session::new(VaultRegistry::new(Arc::new(config)));
+        let store = crate::device_key::with_device_key();
+        let host = DesktopToolHost::new(session, "vault".to_owned(), store)
+            .with_note_exports(Arc::new(Unreached), dir.path().to_owned());
+        let tool = "vault_desktop_write";
+        let not_available = format!("{tool} is not available in this build yet.");
+        let mut dispatched = Vec::new();
+        for operation in classified_desktop_writes() {
+            let args = json!({ "operation": operation, "args": [] });
+            let ctx = CallContext::default();
+            let error = host.call(tool, args.clone(), &ctx).await.unwrap_err();
+            if error.message == not_available {
+                continue;
+            }
+            let kind = preview_kind_for_call(tool, &args);
+            assert!(
+                asks_every_time(tool, &args, kind),
+                "{operation} runs without asking every time"
+            );
+            dispatched.push(operation);
+        }
+        let mut exports: Vec<&str> = FILE_EXPORTS.iter().map(|(name, _)| *name).collect();
+        dispatched.sort_unstable();
+        exports.sort_unstable();
+        assert_eq!(dispatched, exports);
+    }
+}
+
 #[path = "agent_write_gate/approvals.rs"]
 mod approvals;

@@ -283,7 +283,8 @@ describe('AgentProvider', () => {
         name: 'vault_create_task',
         args: { title: 'Task' },
         requiresDiff: false,
-        previewKind: 'none'
+        previewKind: 'none',
+        canAlwaysAllow: true
       })
     })
     expect(result.current.state.pendingApprovals).toHaveLength(1)

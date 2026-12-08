@@ -8,9 +8,10 @@ use memry_desktop::agent::mcp::ToolErrorCode;
 use memry_desktop::agent::runtime::AgentService;
 use memry_desktop::agent::tools::preview::{
     PreviewDiffResponse, PreviewError, is_canvas_write, is_inbox_write, is_project_write,
-    is_task_write, preview_canvas_diff, preview_diff, preview_inbox_diff, preview_project_diff,
-    preview_task_diff,
+    is_task_write, preview_canvas_diff, preview_desktop_write, preview_diff, preview_inbox_diff,
+    preview_project_diff, preview_task_diff,
 };
+use memry_desktop::paths::AppPaths;
 use memry_desktop::seams::secure_store::DeviceIdentityStore;
 use tauri::{AppHandle, Manager, Runtime};
 
@@ -64,6 +65,10 @@ pub async fn agent_preview_diff<R: Runtime>(
             let open = notes::open_vault(&app)?;
             let store = app.state::<Arc<DeviceIdentityStore>>().inner().clone();
             preview_canvas_diff(&open, store, &pending.name, &pending.args)
+        } else if pending.name == "vault_desktop_write" {
+            let open = notes::open_vault(&app)?;
+            let data_dir = &app.state::<AppPaths>().data_dir;
+            preview_desktop_write(&open, data_dir, &pending.args)
         } else {
             let open = notes::open_vault(&app)?;
             let service = notes::service(&app)?;
@@ -96,6 +101,11 @@ pub async fn agent_preview_diff<R: Runtime>(
                     _ => ErrorKind::Invalid,
                 },
                 "agent_preview_canvas_refused",
+                refused.message,
+            ),
+            PreviewError::Refused(refused) => CommandError::new(
+                ErrorKind::Invalid,
+                "agent_preview_export_refused",
                 refused.message,
             ),
             PreviewError::NotPorted(_) => CommandError::new(

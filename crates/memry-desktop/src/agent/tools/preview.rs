@@ -1,12 +1,14 @@
 //! The preview an approval card draws for a pending write (`agent:previewDiff`): the port of
 //! Electron's `agent/preview/` (`buildPreviewDiffResponse`, `preview/index.ts:16`) for the write
 //! tools this build runs: the note, folder, task, project, status, inbox and canvas writes,
-//! `vault_insert_at_cursor`, the tag, bulk, copy and artifact writes, and the journal writes.
+//! `vault_insert_at_cursor`, the tag, bulk, copy and artifact writes, the journal writes, and
+//! `vault_desktop_write` ([`preview_desktop_write`]).
 //! Each builder reads the item through the owner its write uses, so the "before" is what the
 //! write lands on. The other tools have no builder here yet and answer
 //! [`PreviewError::NotPorted`].
 
 mod canvas;
+mod desktop;
 mod folders;
 mod format;
 mod inbox;
@@ -15,6 +17,7 @@ mod notes;
 mod projects;
 mod tasks;
 
+use std::path::Path;
 use std::sync::Arc;
 
 use memry_core::api::errors::StorageError;
@@ -132,6 +135,10 @@ pub enum PreviewError {
     /// The canvas a canvas write's card names, refused as `vault_read_canvas` refuses it.
     #[error(transparent)]
     Canvas(ToolError),
+    /// A file export the write would refuse (`desktop_export::export_request`): its card offers
+    /// nothing to approve.
+    #[error("{}", .0.message)]
+    Refused(ToolError),
 }
 
 /// Whether `tool` called with `args` is a task write, previewed by [`preview_task_diff`] over
@@ -204,6 +211,18 @@ pub fn preview_canvas_diff(
 ) -> Result<PreviewDiffResponse, PreviewError> {
     let preview = canvas::canvas_preview(open, identity, tool, args);
     Ok(response(preview.map_err(PreviewError::Canvas)?))
+}
+
+/// `buildPreviewDiffResponse` for `vault_desktop_write`: the operation, and for a file export the
+/// note and the file it creates, confined to outside the vault and `data_dir` as the write is.
+pub fn preview_desktop_write(
+    open: &OpenVault,
+    data_dir: &Path,
+    args: &Value,
+) -> Result<PreviewDiffResponse, PreviewError> {
+    let title_of = |id: &str| Ok(read_note(open, id)?.map(|note| note.title));
+    let preview = desktop::desktop_write(args, &open.path, data_dir, title_of)?;
+    Ok(response(preview))
 }
 
 /// `buildPreviewDiffResponse`: the preview of `tool` called with `args` over the open vault.
