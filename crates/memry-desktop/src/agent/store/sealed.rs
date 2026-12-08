@@ -86,6 +86,21 @@ fn failed(error: rusqlite::Error) -> AgentError {
     })
 }
 
+/// Refuses a message write into a conversation that is not live (#7306). It reads on the writer,
+/// in the write's own call, so a tombstone sync applies lands wholly before the read or after
+/// the write: a turn whose conversation is deleted mid-reply queues nothing more.
+fn refuse_unless_live(w: &Write<'_>, conversation_id: &str) -> Result<(), AgentError> {
+    if agent_conversation::get(w.conn, w.key, conversation_id)?.is_some() {
+        return Ok(());
+    }
+    tracing::warn!(
+        scope = "AgentTurn",
+        conversation_id,
+        "the conversation is not live; the message write is refused"
+    );
+    Err(AgentError::ConversationGone(conversation_id.to_owned()))
+}
+
 fn flatten<T>(done: Result<Result<T, AgentError>, StorageError>) -> Result<T, AgentError> {
     done.map_err(AgentError::Storage)?
 }
@@ -122,6 +137,7 @@ impl ChatRecords for Sealed {
 
     fn append_message(&self, new: &NewMessage<'_>) -> Result<Message, AgentError> {
         self.write(|w| {
+            refuse_unless_live(&w, new.conversation_id)?;
             if is_terminal(new.status) {
                 agent_message::append(w.conn, w.key, new, w.queue, w.device, w.now)
             } else {
@@ -141,6 +157,9 @@ impl ChatRecords for Sealed {
         edit: &MessageEdit<'_>,
     ) -> Result<Message, AgentError> {
         self.write(|w| {
+            if let Some(message) = agent_message::get(w.conn, w.key, id)? {
+                refuse_unless_live(&w, &message.conversation_id)?;
+            }
             agent_message::finalize(w.conn, w.key, id, status, edit, w.queue, w.device, w.now)
         })
     }

@@ -416,7 +416,7 @@ pub async fn agent_send_turn<R: Runtime>(
                 Some("conversation_missing"),
             ));
         }
-        Err(error @ (TurnError::Closed | TurnError::Unreadable(_))) => {
+        Err(error @ (TurnError::Closed | TurnError::Unreadable)) => {
             return Ok(SendTurnResponse::refused(error.to_string(), None));
         }
     };

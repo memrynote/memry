@@ -40,6 +40,10 @@ pub enum AgentError {
     /// bytes, or a value that is not an envelope at all.
     #[error(transparent)]
     Envelope(SealError),
+    /// A message write names a conversation that is not live: never created,
+    /// or deleted here or by sync while a turn ran (#7306).
+    #[error("This conversation no longer exists. It may have been deleted on another device.")]
+    ConversationGone(String),
     #[error(transparent)]
     Storage(#[from] StorageError),
 }

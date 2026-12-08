@@ -107,10 +107,17 @@ impl VaultAgent {
         };
         match store.records().conversation(conversation_id) {
             Ok(Some(_)) => Ok(turn),
-            Ok(None) => Err(TurnError::Missing(conversation_id.to_owned())),
+            Ok(None) => {
+                tracing::warn!(
+                    scope = "AgentTurn",
+                    conversation_id,
+                    "the conversation is not live; the turn is refused"
+                );
+                Err(TurnError::Missing(conversation_id.to_owned()))
+            }
             Err(error) => {
                 tracing::warn!(scope = "AgentTurn", conversation_id, %error, "the conversation could not be read; the turn is refused");
-                Err(TurnError::Unreadable(error.to_string()))
+                Err(TurnError::Unreadable)
             }
         }
     }
