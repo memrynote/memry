@@ -1,4 +1,4 @@
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use serde_json::json;
 
@@ -176,7 +176,7 @@ fn a_symlink_never_leads_the_write_elsewhere() {
         .expect_err("followed the symlink");
 
     // A symlinked folder that points into the vault.
-    let into_vault: PathBuf = dirs.out.path().join("docs");
+    let into_vault = dirs.out.path().join("docs");
     std::os::unix::fs::symlink(dirs.vault.path(), &into_vault).unwrap();
     refused(request(
         &dirs,
