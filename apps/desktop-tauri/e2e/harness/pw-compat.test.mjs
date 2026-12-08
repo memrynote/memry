@@ -132,6 +132,22 @@ test('implicit roles and accessible names', () => {
   assert.equal(pw.nameOf(get('lb')), 'Named by')
 })
 
+test('a section is a region only when it has an accessible name, as in HTML-AAM', () => {
+  const { dom, pw, q } = page(`
+    <section id="named" aria-label="Agent chat"></section>
+    <span id="lb1">Queue</span><section id="labelled" aria-labelledby="lb1"></section>
+    <section id="bare"></section>`)
+  const get = (id) => dom.window.document.getElementById(id)
+
+  assert.equal(pw.roleOf(get('named')), 'region')
+  assert.equal(pw.roleOf(get('labelled')), 'region')
+  assert.equal(pw.roleOf(get('bare')), null)
+  assert.deepEqual(
+    q([{ kind: 'role', role: 'region', name: 'Agent chat' }]).map((el) => el.id),
+    ['named']
+  )
+})
+
 test('a name from content sets off a child that is not inline, as Playwright does', () => {
   // A flex item is blockified, so the project hub's tab reads "All 3" in Playwright, not "All3".
   const { dom, pw } = page(`
