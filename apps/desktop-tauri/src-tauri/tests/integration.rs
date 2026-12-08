@@ -22,6 +22,8 @@ mod agent_canvas_tools;
 mod agent_chat;
 #[path = "agent_chat_compaction.rs"]
 mod agent_chat_compaction;
+#[path = "agent_chat_missing.rs"]
+mod agent_chat_missing;
 #[path = "agent_chat_titles.rs"]
 mod agent_chat_titles;
 #[path = "agent_codex.rs"]
