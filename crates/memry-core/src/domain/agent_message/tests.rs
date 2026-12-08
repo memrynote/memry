@@ -7,7 +7,9 @@ use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::{Value, json};
 use zeroize::Zeroizing;
 
-use super::{ITEM_TYPE, NewMessage, append, delete, get_by_conversation};
+use super::{
+    ITEM_TYPE, NewMessage, append, delete, discard_streaming, get_by_conversation, write_local,
+};
 use crate::api::errors::StorageError;
 use crate::crypto::agent_envelope::{AtRestKey, Purpose};
 use crate::domain::agent_records::AgentError;
@@ -182,6 +184,46 @@ fn a_streaming_message_or_a_missing_key_is_refused() {
         Ok(())
     })
     .expect("refused");
+}
+
+#[test]
+fn a_streaming_message_is_discarded_unqueued_and_a_terminal_one_is_kept() {
+    let (db, _dir) = open("agent-message-discard");
+    db.call_blocking(|conn| {
+        let content = text("half");
+        let attachments = json!([]);
+        write_local(
+            conn,
+            &key(),
+            &new("m1", &content, &attachments, "streaming"),
+            DEVICE,
+            NOW,
+        )
+        .expect("streaming");
+        append(
+            conn,
+            &key(),
+            &new("m2", &content, &attachments, "completed"),
+            Queue::Outbox,
+            DEVICE,
+            NOW,
+        )
+        .expect("completed");
+        assert!(discard_streaming(conn, "m1").expect("discard"));
+        assert!(!discard_streaming(conn, "m2").expect("terminal kept"));
+        assert!(!discard_streaming(conn, "none").expect("absent"));
+        assert_eq!(stored_payload_or_none(conn, "m1"), None);
+        assert!(stored_payload_or_none(conn, "m2").is_some());
+        let ids: Vec<String> = get_by_conversation(conn, &key(), "conv-1")
+            .expect("list")
+            .into_iter()
+            .map(|message| message.id)
+            .collect();
+        assert_eq!(ids, ["m2"]);
+        assert_eq!(queued(conn, ITEM_TYPE, "m1"), 0);
+        Ok(())
+    })
+    .expect("discarded");
 }
 
 #[test]

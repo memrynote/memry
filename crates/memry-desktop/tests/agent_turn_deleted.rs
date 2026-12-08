@@ -24,7 +24,9 @@ use memry_desktop::agent::runtime::{
     ApprovalLabel, GateHost, PendingApproval, ToolApprovalMode, VaultAgent,
 };
 use memry_desktop::agent::store::gate::EntitlementGate;
-use memry_desktop::agent::store::{AgentStore, NewConversation, StoreParts};
+use memry_desktop::agent::store::{
+    AgentError, AgentStore, NewConversation, NewMessage, StoreParts,
+};
 use memry_desktop::session::at_rest_key::AtRestKeys;
 use serde_json::{Value, json};
 use tokio::sync::{broadcast, oneshot, watch};
@@ -157,9 +159,21 @@ fn pulled_delete(vault: &Vault, root: std::path::PathBuf, id: &str) {
         .unwrap();
 }
 
-/// Runs one paid turn to its end; `deleted` has a peer delete the conversation mid-reply.
-/// Returns the vault, the end notice, and the `agent_message` rows queued mid-reply.
-async fn turn(deleted: bool) -> (Arc<Vault>, ChatNotice, i64) {
+/// A paid vault's agent store with one live conversation.
+struct Opened {
+    dir: tempfile::TempDir,
+    vault: Arc<Vault>,
+    store: Arc<AgentStore>,
+    conversation: String,
+}
+
+impl Opened {
+    fn root(&self) -> std::path::PathBuf {
+        self.dir.path().join("vault")
+    }
+}
+
+fn open() -> Opened {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().join("vault");
     let core = root.join(".memry/core");
@@ -191,6 +205,23 @@ async fn turn(deleted: bool) -> (Arc<Vault>, ChatNotice, i64) {
         })
         .unwrap()
         .id;
+    Opened {
+        dir,
+        vault,
+        store,
+        conversation,
+    }
+}
+
+/// Runs one paid turn to its end; `deleted` has a peer delete the conversation mid-reply.
+/// Returns the vault, the end notice, and the `agent_message` rows queued mid-reply.
+async fn turn(deleted: bool) -> (Arc<Vault>, ChatNotice, i64) {
+    let opened = open();
+    let (vault, store, conversation) = (
+        Arc::clone(&opened.vault),
+        Arc::clone(&opened.store),
+        opened.conversation.clone(),
+    );
     let registry = Arc::new(ToolRegistry::new(Arc::new(NoTools)));
     let agent = Arc::new(
         VaultAgent::new(VAULT.to_owned(), registry, Arc::new(Host)).with_store(Arc::clone(&store)),
@@ -224,7 +255,7 @@ async fn turn(deleted: bool) -> (Arc<Vault>, ChatNotice, i64) {
     at_mid_reply.await.unwrap();
     let queued_mid_reply = queued_messages(&vault);
     if deleted {
-        pulled_delete(&vault, root, &conversation);
+        pulled_delete(&vault, opened.root(), &conversation);
     }
     release.send(()).unwrap();
     running.await.unwrap();
@@ -236,7 +267,7 @@ async fn turn(deleted: bool) -> (Arc<Vault>, ChatNotice, i64) {
         .find(|notice| matches!(notice, ChatNotice::TurnEnded { .. }))
         .cloned()
         .expect("the turn ended");
-    drop(dir);
+    drop(opened);
     (vault, end, queued_mid_reply)
 }
 
@@ -261,7 +292,41 @@ async fn a_reply_to_a_conversation_deleted_mid_turn_is_refused_and_not_queued() 
         1,
         "the reply to a deleted conversation is not queued"
     );
+    assert_eq!(
+        count(
+            &vault,
+            "SELECT COUNT(*) FROM agent_messages WHERE status = 'streaming'"
+        ),
+        0,
+        "the refused reply leaves no stranded streaming row"
+    );
     assert_eq!(ended(end), (TurnOutcome::Error, Some(GONE.to_owned())));
+}
+
+#[tokio::test]
+async fn a_message_appended_after_the_delete_is_refused_and_not_queued() {
+    let opened = open();
+    pulled_delete(&opened.vault, opened.root(), &opened.conversation);
+    for status in ["completed", "streaming"] {
+        let refused = opened.store.records().append_message(&NewMessage {
+            id: None,
+            conversation_id: &opened.conversation,
+            role: "user",
+            content: &json!({ "role": "user", "data": { "text": "late" } }),
+            attachments: &json!([]),
+            tool_call_id: None,
+            status,
+        });
+        assert!(
+            matches!(&refused, Err(AgentError::ConversationGone(id)) if *id == opened.conversation),
+            "{status}: {refused:?}"
+        );
+    }
+    assert_eq!(queued_messages(&opened.vault), 0);
+    assert_eq!(
+        count(&opened.vault, "SELECT COUNT(*) FROM agent_messages"),
+        0
+    );
 }
 
 #[tokio::test]

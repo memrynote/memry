@@ -20,7 +20,7 @@ use super::{
     AgentBackendOptions, AgentTurnPermissions, BackendEvent, BackendRun, ChatBackends, ChatNotice,
     ChatSink, MessageAttachment, OneShotRun, StreamEvent, TurnOutcome,
 };
-use crate::agent::runtime::{AgentEventError, Turn, VaultAgent};
+use crate::agent::runtime::{AgentEventError, Turn, TurnError, VaultAgent};
 use crate::agent::store::{AgentError, AgentStore, MessageEdit, NewMessage};
 use crate::ai::local_agent::ToolError;
 
@@ -61,6 +61,10 @@ pub async fn run_turn(
     let driven = drive(&agent, &store, &turn, &*backends, &sink, input, &mut title).await;
     let (outcome, message) = match driven {
         Ok(end) => end,
+        // The store logged the refusal; the pane gets the same sentence a refused send gets.
+        Err(AgentError::ConversationGone(id)) => {
+            (TurnOutcome::Error, Some(TurnError::Missing(id).to_string()))
+        }
         Err(error) => {
             tracing::error!(scope = SCOPE, %error, "the agent turn failed");
             (TurnOutcome::Error, Some(error.to_string()))

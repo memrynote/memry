@@ -157,8 +157,12 @@ impl ChatRecords for Sealed {
         edit: &MessageEdit<'_>,
     ) -> Result<Message, AgentError> {
         self.write(|w| {
-            if let Some(message) = agent_message::get(w.conn, w.key, id)? {
-                refuse_unless_live(&w, &message.conversation_id)?;
+            if let Some(message) = agent_message::get(w.conn, w.key, id)?
+                && let Err(gone) = refuse_unless_live(&w, &message.conversation_id)
+            {
+                // The refused reply was never queued: drop it so no stranded streaming row stays.
+                agent_message::discard_streaming(w.conn, id)?;
+                return Err(gone);
             }
             agent_message::finalize(w.conn, w.key, id, status, edit, w.queue, w.device, w.now)
         })
