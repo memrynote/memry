@@ -90,8 +90,9 @@ fn build(app: &AppHandle<Wry>) -> tauri::Result<WebviewWindow<Wry>> {
     blur_rule(app, BlurRule::opened);
     let window = builder.build()?;
     navigation_guard::install(app, &window);
-    // The page reads the clipboard as it opens. Without the handler WebView2 asks with its own
-    // prompt, which takes focus and so closes the window (Electron grants `clipboard-read`).
+    // The voice recorder asks for the microphone. Without the handler WebView2 asks with its own
+    // prompt, which takes focus and so closes the window. The clipboard prefill is read by the
+    // shell (`clipboard_read_image`, `shell_clipboard_read_text`), not by the page.
     permissions::install(&window, permissions::dev_origin(app));
     Ok(window)
 }

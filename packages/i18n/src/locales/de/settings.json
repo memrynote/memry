@@ -1354,6 +1354,7 @@
         "notDownloaded": "Nicht heruntergeladen"
       },
       "cacheHint": "Nicht mit der App gebündelt · Aus den Einstellungen heruntergeladen · Auf diesem Gerät zwischengespeichert",
+      "redownloadNotice": "Diese Version nutzt eine neue Sprach-Engine, daher muss Whisper Small erneut heruntergeladen werden (etwa 490 MB).",
       "preparing": "Whisper Small wird vorbereitet…",
       "download": "Whisper Small herunterladen",
       "apiKey": "OpenAI-API-Schlüssel",
@@ -2442,7 +2443,8 @@
         "entitlement": "Die Schlüssel dieses Geräts sind wiederhergestellt, aber die Synchronisierung benötigt einen aktiven Sync-Tarif.",
         "unavailable": "Die Schlüssel dieses Geräts sind wiederhergestellt, aber die Synchronisierung konnte nicht starten. Sie versucht es erneut; starte Memry neu, falls nicht.",
         "unavailable-restart": "Die Schlüssel dieses Geräts sind wiederhergestellt, aber die Synchronisierung konnte nicht starten. Starte Memry neu; falls die Synchronisierung dann immer noch nicht startet, melde dich ab und wieder an."
-      }
+      },
+      "statusLabel": "Sync-Status: {status}"
     },
     "pagesSettingsAiInlineSection": {
       "httpLocalhost11434V1": "http://localhost:11434/v1"

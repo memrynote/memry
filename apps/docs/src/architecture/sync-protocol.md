@@ -2,13 +2,14 @@
 
 Encrypted payloads move between devices through a Cloudflare Workers API backed by D1 and R2.
 
-The server behaviour and the wire format on this page hold for every client. Where a section names a
-client file or function, it is the Electron app's (`apps/desktop`) unless the section says
-otherwise. The Tauri app (`apps/desktop-tauri`) and the iPhone app run the client side in the Rust
-core (`crates/memry-core/src/sync/`), and `docs/protocol/` is the contract both clients follow.
-[Desktop Runtime (Tauri)](/architecture/desktop-runtime#where-sync-runs) names the Tauri app's sync
-owners, and [Sync Item Handlers](/architecture/sync-handlers#tauri-app) maps each apply rule to its
-Rust file.
+The server behaviour and the wire format on this page hold for every client. The desktop app
+(`apps/desktop-tauri`) and the iPhone app run the client side in the Rust core
+(`crates/memry-core/src/sync/`), and `docs/protocol/` is the contract both follow. A client path
+under `crates/` or `apps/desktop-tauri/` names the Rust owner. A section that names a TypeScript
+client file instead (a `src/main/` path or a bare `.ts` name) describes the TypeScript client the
+Rust core replaced. [Desktop Runtime (Tauri)](/architecture/desktop-runtime#where-sync-runs) names
+the desktop app's sync owners, and [Sync Item Handlers](/architecture/sync-handlers#tauri-app) maps
+each apply rule to its Rust file.
 
 ## Storage Split
 
@@ -676,7 +677,7 @@ Inside the encrypted blob, tasks, projects, and agent conversations carry per-fi
 - Concurrent edits to **the same field** resolve last-writer-wins by the sum of device ticks (`tickSum`). On a tie the incoming (remote) write wins, so which value survives depends on which device happens to merge.
 - A merged row is **re-queued and pushed back** under the union of both clocks, and a pulled row whose clock equals the local one is applied rather than skipped. Together these are what converge two devices that both merged the same concurrent pair: the first re-push is accepted, the second is refused as a replay, and the refused device takes the accepted row on its next pull.
 
-See `packages/sync-client/src/field-merge.ts` for the merge implementation and
+See `merge_fields` in `crates/memry-core/src/sync/field_merge.rs` for the merge implementation and
 `docs/protocol/06-vector-clocks-and-field-merge.md` for the normative rules.
 `TASK_SYNCABLE_FIELDS` is 15 fields; `PROJECT_SYNCABLE_FIELDS` is 8; agent conversations merge
 `title`, `backend`, `backendModel`, `trustList`, and `pinned`.
@@ -1259,10 +1260,11 @@ across devices:
 - **Downloads on open** — with attachment auto-download off
   (`sync.attachmentAutoDownload === false`), the pull and the re-drive ask for
   no file, so opening a note or a file asks instead: the note, journal and file
-  pages call `sync:download-note-files` with the note id
-  (`apps/desktop/src/main/ipc/sync-attachment-handlers.ts`; the Tauri app's attachment sync is
-  `crates/memry-desktop/src/sync/attachments/` over core's `crates/memry-core/src/sync/attachments/`). Main lists what
-  this device lacks from local state only (`owed-note-downloads.ts`): a binary
+  pages call `sync_download_note_files` with the note id
+  (`apps/desktop-tauri/src-tauri/src/commands/sync.rs`, over
+  `crates/memry-desktop/src/sync/attachments/note_files.rs` and core's
+  `crates/memry-core/src/sync/attachments/`). The command lists what
+  this device lacks from local state only (`owed_note_files` in `note_files.rs`): a binary
   note's own file when it is not on disk, and each referenced attachment with
   no recorded file on disk. A note from before the attachment record (#2651)
   has no record of its embeds. While sync runs, an attachment no record names
@@ -1483,8 +1485,8 @@ list.
 Sign-out keeps every vault on disk. Before bindings, the next account to sign in on the machine
 synced those vaults into its own account, and sign-in with a non-empty vault open silently adopted
 the account's largest vault. Each vault now records the account it syncs with, and
-`startSyncRuntime` checks it before any sync service is built
-(`apps/desktop/src/main/sync/vault-account-binding.ts`). In the Tauri app the rule is `decide` in
+`AccountService::apply_open_vault_binding` checks it and tells the sync gate
+(`crates/memry-desktop/src/sync/gate.rs`) before any sync starts. The rule is `decide` in
 `crates/memry-desktop/src/account/binding.rs`, and the binding is stored by
 `crates/memry-core/src/sync/account_binding.rs`.
 
@@ -1891,29 +1893,28 @@ missing, not the mechanism that shapes the traffic.
 
 ### Server base URL
 
-Every path above is appended to a single resolved base URL. `resolveSyncServerUrl()`
-(`src/main/sync/sync-server-url.ts`) is the only resolver — sync HTTP, OAuth sign-in, canvas assets
-and attachment transfers all call it, so one env var cannot end up with two policies.
+Every path above is appended to a single resolved base URL. `RuntimeConfig::resolve`
+(`crates/memry-desktop/src/config.rs`) is the only resolver, and `RuntimeConfig::sync_server_url` is
+the only place the app reads the result, so one env var cannot end up with two policies.
 
 Two properties of that resolver are load-bearing:
 
-- **Resolved per call, never at import time.** The main process applies `.env.<environment>` via
-  dotenv in `index.ts` _after_ the IPC handler modules are imported, so a module-level
-  `const URL = process.env.SYNC_SERVER_URL || …` freezes to the fallback before the env file lands.
-  In `dev` the fallback happens to equal the configured value, which hides the bug; in `dev:staging`
-  it silently pinned sync and OAuth to localhost.
-- **Trailing slashes are stripped.** Callers build paths as `` `${base}${path}` ``, so a
+- **Compiled in, overridable only outside production.** `apps/desktop-tauri/src-tauri/build.rs`
+  compiles the value in from the build's environment, else from
+  `apps/desktop-tauri/.env.<MEMRY_ENV>` (`apps/desktop-tauri/src-tauri/build_env.rs`); no env file
+  ships in the bundle. A `SYNC_SERVER_URL` set at launch overrides it only in a build whose
+  environment is not production, so a released app cannot be pointed at another server by its
+  environment.
+- **Trailing slashes are stripped.** Callers build paths as `{base}{path}`, so a
   slash-terminated `SYNC_SERVER_URL` yields `https://host//sync/push`. Cloudflare Workers routes the
   doubled slash as a different path, so the request 404s instead of reaching its handler. Only
   trailing slashes are normalized — scheme, host, port and any base path are left verbatim so a typo
   still fails loudly rather than being rewritten into something that "works".
 
-`SYNC_SERVER_URL` is required. The `http://localhost:8787` fallback applies only when `NODE_ENV` is
-`development` or `test` — the unpackaged dev server and the vitest/Playwright harnesses. A packaged
-build has `NODE_ENV` undefined and gets an explicit configuration error rather than a silent dial to
-a localhost port nothing is listening on. Packaging cannot legitimately omit the value:
-`scripts/build-packaged-app.js` refuses to build without `apps/desktop/.env.production` and asserts
-the value is a non-local HTTPS URL.
+A release build for `MEMRY_ENV=production` refuses to compile without `SYNC_SERVER_URL`, set in the
+build's environment or in `apps/desktop-tauri/.env.production`. A build without a value falls back
+to `http://localhost:8787` when its environment is development and to `https://sync.memrynote.com`
+otherwise.
 
 ## Bootstrap Sessions
 

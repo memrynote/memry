@@ -116,9 +116,14 @@ export class PageCore {
   async waitActionable(
     spec: LocatorSpec,
     describe: string,
-    { enabled = true, force = false, scroll = true, timeout = this.timeoutMs } = {}
+    {
+      enabled = true,
+      force = false,
+      scroll = true,
+      timeout = this.timeoutMs,
+      deadline = Date.now() + timeout
+    } = {}
   ): Promise<TargetState> {
-    const deadline = Date.now() + timeout
     let reason = 'not found'
     for (;;) {
       const state = await this.pwAsync<TargetState & { stable?: boolean }>('settle', spec, scroll)
@@ -205,32 +210,54 @@ export class PageCore {
     await this.pointer([{ type: 'pointerUp', button: BUTTON_INDEX[button] }])
   }
 
+  /**
+   * Clicks at (`x`, `y`). With `aim`, a press that lands outside that element is stopped before
+   * the page sees it, and the result is false (`in-page.mjs` `watch`).
+   */
   async clickAt(
     x: number,
     y: number,
-    { button = 'left', clickCount = 1, modifiers = [] as string[] } = {}
-  ): Promise<void> {
+    {
+      button = 'left',
+      clickCount = 1,
+      modifiers = [] as string[],
+      aim = undefined as LocatorSpec | undefined
+    } = {}
+  ): Promise<boolean> {
     this.mouseX = x
     this.mouseY = y
     const index = BUTTON_INDEX[button as MouseButton]
-    await this.pw('watch')
+    await this.pw('watch', aim ?? null)
     const presses = Array.from({ length: clickCount }, () => [
       { type: 'pointerDown', button: index },
       { type: 'pointerUp', button: index }
     ]).flat()
-    if (modifiers.length > 0) await this.pw('hold', heldFlags(modifiers))
+    let outcome: unknown
     try {
-      await this.pointer(
-        [
-          { type: 'pointerMove', x: Math.round(x), y: Math.round(y), origin: 'viewport' },
-          ...presses
-        ],
-        modifiers
-      )
+      if (modifiers.length > 0) await this.pw('hold', heldFlags(modifiers))
+      try {
+        await this.pointer(
+          [
+            { type: 'pointerMove', x: Math.round(x), y: Math.round(y), origin: 'viewport' },
+            ...presses
+          ],
+          modifiers
+        )
+      } finally {
+        if (modifiers.length > 0) await this.pw('hold', null)
+      }
+      outcome = await this.pw('fixup', Math.round(x), Math.round(y), index, clickCount)
     } finally {
-      if (modifiers.length > 0) await this.pw('hold', null)
+      // A click the driver failed leaves the check on, and it would stop or move the next press
+      // that comes without a `watch` (`page.mouse`, page script).
+      // The driver's own error is the one that propagates; a failed reset is only logged.
+      if (outcome === undefined) {
+        await this.pw('unwatch').catch((reset: unknown) =>
+          console.warn(`pw-compat: unwatch after a failed click: ${String(reset)}`)
+        )
+      }
     }
-    await this.pw('fixup', Math.round(x), Math.round(y), index, clickCount)
+    return outcome !== 'misdirected'
   }
 
   async wheel(deltaX: number, deltaY: number): Promise<void> {

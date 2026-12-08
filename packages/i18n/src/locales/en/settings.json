@@ -1354,6 +1354,7 @@
         "notDownloaded": "Not downloaded"
       },
       "cacheHint": "Not bundled with the app · Downloaded from Settings · Cached on this device",
+      "redownloadNotice": "This version uses a new voice engine, so Whisper Small needs to be downloaded again (about 490 MB).",
       "preparing": "Preparing Whisper Small...",
       "download": "Download Whisper Small",
       "apiKey": "OpenAI API Key",
@@ -2442,7 +2443,8 @@
         "entitlement": "This device's keys are restored, but sync needs an active Sync plan.",
         "unavailable": "This device's keys are restored, but sync couldn't start. It will retry; restart Memry if it doesn't.",
         "unavailable-restart": "This device's keys are restored, but sync couldn't start. Restart Memry; if sync still doesn't start, sign out and sign in again."
-      }
+      },
+      "statusLabel": "Sync status: {status}"
     },
     "pagesSettingsAiInlineSection": {
       "httpLocalhost11434V1": "http://localhost:11434/v1"

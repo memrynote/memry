@@ -218,6 +218,17 @@ pub struct ReminderWithTargetView {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional)]
     pub project_id: Option<String>,
+    /// Set for a task only: its due date (`YYYY-MM-DD`), due time (`HH:mm`) and
+    /// project name, for the due reminder's toast (#7200).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub target_due_date: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub target_due_time: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub project_name: Option<String>,
 }
 
 impl ReminderWithTargetView {
@@ -228,6 +239,9 @@ impl ReminderWithTargetView {
             target_title: target.title,
             target_exists: target.exists,
             project_id: target.project_id,
+            target_due_date: target.due_date,
+            target_due_time: target.due_time,
+            project_name: target.project_name,
         }
     }
 }

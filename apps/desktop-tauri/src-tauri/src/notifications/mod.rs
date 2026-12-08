@@ -152,7 +152,7 @@ impl NotificationService {
     }
 
     /// Registers what a click routed to `name` does. Steps 21 (#3538) and 27 (#3544) register
-    /// `reminder-clicked`, `inbox-review-open` and `inbox-open-item`.
+    /// `reminder-clicked`, `inbox-review-open`, `inbox-snooze` and `inbox-open-item`.
     pub fn on_click(&self, name: &str, handler: ClickHandler) {
         self.handlers
             .lock()

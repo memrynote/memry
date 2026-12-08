@@ -1,16 +1,27 @@
 import { type DragEvent, useRef, useState } from 'react'
 
+import { toast } from 'sonner'
+
 import { useT } from '@memry/i18n/renderer'
 
+import { dropSource } from '@/hooks/use-file-drop'
+import { dropErrorMessage, uriFileName, withStagedFiles } from '@/lib/drop-stage'
 import { FileText, Paperclip, X } from '@/lib/icons'
 import { formatBytes } from '@/lib/format'
+import { readBinary } from '@/lib/ipc-binary'
+import { createLogger } from '@/lib/logger'
 
+import { commands } from '../../../generated/bindings'
 import {
   PROMPT_FILE_EXTENSIONS,
+  PROMPT_FILES_MAX_BYTES,
   type PromptFile,
   type PromptFileRefusal,
+  isPromptFileName,
   readPromptFile
 } from './memry-file-block'
+
+const log = createLogger('AgentComposerFiles')
 
 const REFUSAL_KEYS = {
   unsupported_type: 'agentChat.composer.files.refused.unsupportedType',
@@ -38,8 +49,34 @@ export interface ComposerFiles {
   }
 }
 
-const hasFiles = (event: DragEvent): boolean =>
-  event.dataTransfer?.types?.includes('Files') ?? false
+// WebKitGTK offers an OS file drag as `text/uri-list` alone (`dropSource`).
+const mayCarryFiles = (event: DragEvent): boolean => {
+  const { types } = event.dataTransfer
+  return types.includes('Files') || types.includes('text/uri-list')
+}
+
+/**
+ * The files of an OS drop WebKitGTK hid from the page, as `File`s for `readPromptFile`. A name it
+ * refuses by type stays an empty `File` and is never staged. The rest are staged by the shell and
+ * read back cut one byte past the prompt budget, so an oversized file is still refused as too
+ * large. Staging, even of no file, uses the drop up.
+ */
+async function readOsDrop(): Promise<File[]> {
+  const dropped = (await commands.dropOsDragUris()).map((uri) => ({ uri, name: uriFileName(uri) }))
+  const typed = dropped.filter(({ name }) => isPromptFileName(name))
+  const contents = await withStagedFiles({ uris: typed.map(({ uri }) => uri) }, (paths) =>
+    Promise.all(
+      paths.map((path) =>
+        readBinary('drop_stage_read', { path, limit: PROMPT_FILES_MAX_BYTES + 1 })
+      )
+    )
+  )
+  const read = new Map(typed.map(({ uri }, index) => [uri, contents[index]]))
+  return dropped.map(({ uri, name }) => {
+    const bytes = read.get(uri)
+    return new File(bytes ? [bytes.slice()] : [], name)
+  })
+}
 
 export function useComposerFiles(disabled: boolean): ComposerFiles {
   const [files, setFiles] = useState<ComposerFile[]>([])
@@ -78,15 +115,35 @@ export function useComposerFiles(disabled: boolean): ComposerFiles {
     },
     dropHandlers: {
       onDragOver: (event) => {
-        if (disabled || !hasFiles(event)) return
+        if (disabled || !mayCarryFiles(event)) return
         event.preventDefault()
       },
-      // Capture phase, so the prompt editor never sees a dropped file.
+      // Capture phase, so the prompt editor never sees a dropped file. A dropped web link is
+      // left to the editor.
       onDropCapture: (event) => {
-        if (disabled || !event.dataTransfer?.files?.length) return
+        if (disabled || !event.dataTransfer) return
+        const source = dropSource(event.dataTransfer)
+        if (!source) return
         event.preventDefault()
         event.stopPropagation()
-        void add(Array.from(event.dataTransfer.files))
+        if (source !== 'os-drag') {
+          void add(source.files)
+          return
+        }
+        readOsDrop().then(
+          (dropped) => {
+            if (dropped.length > 0) {
+              void add(dropped)
+              return
+            }
+            log.warn('the OS drop holds no file')
+            toast.error(dropErrorMessage({ code: 'drop_not_dropped' }))
+          },
+          (error: unknown) => {
+            log.error('could not read the files of the OS drop', error)
+            toast.error(dropErrorMessage(error))
+          }
+        )
       }
     }
   }

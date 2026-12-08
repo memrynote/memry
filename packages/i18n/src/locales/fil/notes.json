@@ -574,6 +574,11 @@
     "upload": {
       "failed": "Hindi ma-attach ang file na iyon"
     },
+    "paste": {
+      "attachmentMissing": "Wala na sa vault na pinagkopyahan ang na-paste na attachment, kaya hindi isinama ang block nito",
+      "attachmentFailed": "Hindi maidala sa note na ito ang na-paste na attachment, kaya hindi isinama ang block nito",
+      "filesUnreadable": "Hindi mabasa ang mga kinopyang file. Kopyahin ulit ang mga ito sa iyong file manager."
+    },
     "checkboxTask": {
       "converted": "Ginawang gawain ang checkbox",
       "hint": "Nagiging gawain ang bagong checkbox. Pindutin ang {undo} para manatili itong checkbox.",
@@ -1300,7 +1305,12 @@
       "resizeHtml": "Baguhin ang laki ng HTML embed",
       "alignLeft": "Ihanay sa kaliwa",
       "alignCenter": "Ihanay sa gitna",
-      "alignRight": "Ihanay sa kanan"
+      "alignRight": "Ihanay sa kanan",
+      "uploadProgress": "Ina-upload {percent}%",
+      "downloadProgress": "Dina-download {percent}%",
+      "uploadDone": "Na-upload",
+      "downloadDone": "Na-download",
+      "transferFailed": "Nabigo"
     },
     "componentsNoteContentAreaTaskBlockTaskBlockRenderer": {
       "openInTaskPanel": "Buksan sa panel ng gawain",

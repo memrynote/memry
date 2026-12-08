@@ -104,7 +104,9 @@ pub fn exists(open: &OpenVault, title_or_path: &str) -> Result<bool, NotesError>
 }
 
 /// A note whose file is not markdown; `None` for a markdown note, no note, or a file that is
-/// gone (`getFileById`).
+/// gone (`getFileById`). A missing file whose note names its own attachment is not gone: a file
+/// note synced from another device waits for its bytes, and its file page downloads them
+/// (`main/vault/notes-crud.ts:596-607`).
 pub fn get_file(open: &OpenVault, note_id: &str) -> Result<Option<FileView>, NotesError> {
     let files = open.vault.note_files();
     let Some(listed) = files.listed_by_id(note_id)? else {
@@ -115,8 +117,8 @@ pub fn get_file(open: &OpenVault, note_id: &str) -> Result<Option<FileView>, Not
         return Ok(None);
     };
     match resolve_vault_file(&open.path, &listed.path)? {
-        Resolution::Inside(_) => {}
-        Resolution::Missing => return Ok(None),
+        Resolution::Missing if files.own_file(&listed.id)?.is_none() => return Ok(None),
+        Resolution::Inside(_) | Resolution::Missing => {}
         Resolution::Outside => return Err(NotesError::Outside),
     }
     let voice = match file_type {
@@ -147,7 +149,9 @@ pub fn get_file(open: &OpenVault, note_id: &str) -> Result<Option<FileView>, Not
 /// The live note `note_id` as the list shows it, `None` without a row (`notes:created`).
 pub fn list_item(open: &OpenVault, note_id: &str) -> Result<Option<NoteListItemView>, NotesError> {
     let listed = open.vault.note_files().listed_by_id(note_id)?;
-    Ok(listed.map(|note| NoteListItemView::of(note, false)))
+    let mut item = listed.map(|note| NoteListItemView::of(note, false));
+    fill_task_ids(open, item.as_mut_slice());
+    Ok(item)
 }
 
 pub fn list(open: &OpenVault, options: &NoteListOptions) -> Result<NoteListPageView, NotesError> {
@@ -162,15 +166,39 @@ pub fn list(open: &OpenVault, options: &NoteListOptions) -> Result<NoteListPageV
     };
     let page = open.vault.note_files().list_notes(query)?;
     let tree = options.fields == Some(NoteListFields::Tree);
+    let mut notes: Vec<_> = page
+        .notes
+        .into_iter()
+        .map(|note| NoteListItemView::of(note, tree))
+        .collect();
+    fill_task_ids(open, &mut notes);
     Ok(NoteListPageView {
-        notes: page
-            .notes
-            .into_iter()
-            .map(|note| NoteListItemView::of(note, tree))
-            .collect(),
+        notes,
         total: page.total,
         has_more: page.has_more,
     })
+}
+
+/// Each note's task ids as the note index last measured them (`listNotesFromCache` reads
+/// `note_cache.task_ids`). An index that cannot be read lists the notes without them, as not
+/// yet measured, rather than failing the list.
+fn fill_task_ids(open: &OpenVault, notes: &mut [NoteListItemView]) {
+    if notes.is_empty() {
+        return;
+    }
+    let ids = notes.iter().map(|note| note.id.clone()).collect();
+    match open.search.note_task_ids(ids) {
+        Ok(mut task_ids) => {
+            for note in notes {
+                note.task_ids = task_ids.remove(&note.id);
+            }
+        }
+        Err(error) => tracing::warn!(
+            scope = SCOPE,
+            notes = notes.len(),
+            "the listed notes' task ids do not read: {error}"
+        ),
+    }
 }
 
 /// The note's file on disk, for the OS to open or show; refused when it resolves outside

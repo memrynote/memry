@@ -21,7 +21,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
 
-use memry_core::api::editor::{Editor, ListenerId, Notice, Opened, Origin, ReadOnly};
+use memry_core::api::editor::{Editor, EditorError, ListenerId, Notice, Opened, Origin, ReadOnly};
 use memry_core::api::vault::Vault;
 use memry_core::seams::secure_store::SecureStore;
 
@@ -43,8 +43,9 @@ pub enum HostEvent {
     Reset,
     /// The vault at `vault_path` serves `open` again.
     Ready { vault_path: String },
-    /// A window's edit of `note_id` is stored: its file is written from the body once the note
-    /// is quiet (`VaultTier::schedule`, Electron's `scheduleWriteback` for an IPC origin).
+    /// A window's edit of `note_id` is stored, or dropped behind the merge of a forked body
+    /// stored ahead of it ([`EditorError::Dropped`]): its file is written from the body once the
+    /// note is quiet (`VaultTier::schedule`, Electron's `scheduleWriteback` for an IPC origin).
     Edited { note_id: String },
     /// A window opened `note_id` read-only because its server body has not landed
     /// ([`ReadOnly::BodyNotPulled`]): the shell asks for a sync pass, whose body step pulls the
@@ -230,15 +231,13 @@ impl EditorHost {
     ) -> Result<(), EditorHostError> {
         let live = self.live()?;
         live.require_open(note_id, window_label)?;
-        if live
-            .editor
-            .apply_update(note_id, update, window_label)?
-            .is_some()
-        {
+        let applied = live.editor.apply_update(note_id, update, window_label);
+        if matches!(applied, Ok(Some(_)) | Err(EditorError::Dropped { .. })) {
             (self.notify)(HostEvent::Edited {
                 note_id: note_id.to_owned(),
             });
         }
+        applied?;
         Ok(())
     }
 

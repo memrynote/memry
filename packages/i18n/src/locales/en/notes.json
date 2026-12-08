@@ -574,6 +574,11 @@
     "upload": {
       "failed": "Could not attach that file"
     },
+    "paste": {
+      "attachmentMissing": "A pasted attachment is no longer in the vault it was copied from, so its block was left out",
+      "attachmentFailed": "Could not bring a pasted attachment into this note, so its block was left out",
+      "filesUnreadable": "The copied files could not be read. Copy them again in your file manager."
+    },
     "checkboxTask": {
       "converted": "Checkbox turned into a task",
       "hint": "A new checkbox becomes a task. Press {undo} to keep it a checkbox.",
@@ -1300,7 +1305,12 @@
       "resizeHtml": "Resize HTML embed",
       "alignLeft": "Align left",
       "alignCenter": "Align center",
-      "alignRight": "Align right"
+      "alignRight": "Align right",
+      "uploadProgress": "Uploading... {percent}%",
+      "downloadProgress": "Downloading... {percent}%",
+      "uploadDone": "Uploaded",
+      "downloadDone": "Downloaded",
+      "transferFailed": "Failed"
     },
     "componentsNoteContentAreaTaskBlockTaskBlockRenderer": {
       "openInTaskPanel": "Open in task panel",

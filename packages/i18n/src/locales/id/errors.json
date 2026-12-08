@@ -132,6 +132,7 @@
     "noteTooLarge": "Catatan terlalu besar untuk disinkronkan. Pisahkan menjadi beberapa catatan yang lebih kecil untuk mengatasinya.",
     "noteTooLargeNamed": "“{title}” terlalu besar untuk disinkronkan. Pisahkan menjadi beberapa catatan yang lebih kecil untuk mengatasinya.",
     "attachmentUploadFailed": "Tidak dapat menyinkronkan lampiran “{filename}”. Lampiran tetap di perangkat ini.",
+    "attachmentDownloadFailed": "Tidak dapat mengunduh lampiran \"{filename}\" ke perangkat ini.",
     "paymentRequired": "Paket Sync berbayar diperlukan untuk menggunakan sinkronisasi terenkripsi yang dihosting.",
     "vaultLimitExceeded": "Paket Anda menyinkronkan lebih sedikit brankas daripada yang dimiliki akun ini, jadi brankas ini tetap di perangkat ini. Hapus brankas dari akun Anda di Pengaturan → Akun, atau tingkatkan paket Anda.",
     "certificatePinFailed": "Koneksi aman gagal. Periksa koneksi jaringan Anda.",

@@ -55,7 +55,8 @@
       "highlight": "Påminnelse om utheving",
       "task": "Oppgavepåminnelse",
       "fallback": "Påminnelse forfaller",
-      "default": "Påminnelse"
+      "default": "Påminnelse",
+      "due": "Forfaller {date}"
     }
   },
   "error": {

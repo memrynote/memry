@@ -3,8 +3,9 @@
 //! launch, every minute, at every vault open and at every wake first brings back the captures
 //! whose snooze has come (`Inbox::resurface_due`, one transaction), then asks the core whether the
 //! nudge is due at the local wall clock. `Inbox::review_due` owns the decision and the
-//! once-per-local-day guard, so ticks that land in the same minute cannot both fire. This module
-//! never depends on `tauri`: the shell's [`ReviewOutlet`] shows the notification and tells the
+//! once-per-local-day guard, so ticks that land in the same minute cannot both fire. A pass that
+//! brought captures back raises one snooze-due banner (`useInboxNotifications`). This module
+//! never depends on `tauri`: the shell's [`ReviewOutlet`] shows the notifications and tells the
 //! renderer.
 
 use std::future::Future;
@@ -31,6 +32,8 @@ use crate::shell::power::PowerEvent;
 pub const NOTIFICATION_KEY: &str = "inbox-review";
 /// The click handler that opens the inbox (`openInboxOnClick`).
 pub const OPEN_HANDLER: &str = "inbox-review-open";
+/// The click handler of the snooze-due banner. It opens the inbox too.
+pub const SNOOZE_HANDLER: &str = "inbox-snooze";
 /// The cadence of the scheduled tick (`MINUTE_TICK_INTERVAL_MS`).
 pub const TICK: Duration = Duration::from_secs(60);
 
@@ -57,9 +60,12 @@ impl LocalMinute {
     }
 }
 
-/// The text of a review notification.
+/// A notification: its key, the click handler it routes to, and its text.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReviewNotice {
+    /// A notification shown again under the same key replaces the earlier one.
+    pub key: String,
+    pub handler: &'static str,
     pub title: String,
     pub body: String,
 }
@@ -69,6 +75,8 @@ pub fn due_notice(locale: &str, count: i64) -> ReviewNotice {
     let mut args = Args::new();
     args.insert("count".to_owned(), count.into());
     ReviewNotice {
+        key: NOTIFICATION_KEY.to_owned(),
+        handler: OPEN_HANDLER,
         title: i18n::t(
             locale,
             "system:notification.inboxReview.title",
@@ -81,6 +89,8 @@ pub fn due_notice(locale: &str, count: i64) -> ReviewNotice {
 /// The on-demand test from Settings, under the real title (`sendTestReviewNotification`).
 pub fn test_notice(locale: &str) -> ReviewNotice {
     ReviewNotice {
+        key: NOTIFICATION_KEY.to_owned(),
+        handler: OPEN_HANDLER,
         title: i18n::t(
             locale,
             "system:notification.inboxReview.title",
@@ -91,6 +101,27 @@ pub fn test_notice(locale: &str) -> ReviewNotice {
             "system:notification.inboxReview.testBody",
             &Args::new(),
         ),
+    }
+}
+
+/// The banner of a snooze pass (`hooks/use-inbox-notifications.ts`): a lone capture names
+/// itself, more collapse into a count. Keyed by the sorted resurfaced ids, so the same resurface
+/// shown again replaces its banner while a different one, even under the same title, gets its own.
+pub fn snooze_notice(locale: &str, items: &[SnoozeDueItem]) -> ReviewNotice {
+    let mut args = Args::new();
+    let count = i64::try_from(items.len()).unwrap_or(i64::MAX);
+    args.insert("count".to_owned(), count.into());
+    let title = match items {
+        [only] => only.title.clone(),
+        _ => i18n::t(locale, "inbox:snoozeDue.notificationTitle", &args),
+    };
+    let mut ids: Vec<&str> = items.iter().map(|item| item.id.as_str()).collect();
+    ids.sort_unstable();
+    ReviewNotice {
+        key: format!("inbox-snooze-due:{}", ids.join(",")),
+        handler: SNOOZE_HANDLER,
+        title,
+        body: i18n::t(locale, "inbox:snoozeDue.notificationBody", &args),
     }
 }
 
@@ -162,12 +193,13 @@ pub trait ReviewOutlet: Send + Sync {
     fn locale(&self) -> String;
     /// Whether the platform can show a notification (`Notification.isSupported()`). May block.
     fn supported(&self) -> bool;
-    /// Shows the notification without waiting for it; a refusal is the outlet's to log.
+    /// Shows the notification under its key, a click routed to its handler, without waiting for
+    /// it; a refusal is the outlet's to log.
     fn show(&self, notice: ReviewNotice);
     /// The nudge fired (`inbox:review-due`): the renderer shows its toast.
     fn due(&self, count: i64);
     /// A snooze pass brought `items` back (`inbox:snooze-due`): the renderer refreshes the list
-    /// and shows its banner and toast. Never called with none.
+    /// and shows its toast. Never called with none.
     fn snooze_due(&self, items: Vec<SnoozeDueItem>);
 }
 
@@ -204,8 +236,9 @@ impl InboxReview {
     }
 
     /// One snooze pass (`processDueItems`): nothing without an open vault, else the core clears
-    /// every due snooze in one transaction and the renderer hears of all of them at once. The
-    /// cleared snoozes are queued, so the pass asks for a push. Returns how many came back.
+    /// every due snooze in one transaction, the renderer hears of all of them at once and one
+    /// banner names them. The cleared snoozes' outbox rows ask for a push once committed (#7126).
+    /// Returns how many came back.
     /// Blocking.
     pub fn resurface(&self) -> usize {
         let Some(vault) = self.session.current().map(|open| open.path.clone()) else {
@@ -222,15 +255,14 @@ impl InboxReview {
         if back.is_empty() {
             return 0;
         }
-        if let Some(supervisor) = self.session.sync_supervisor() {
-            supervisor.request_push();
-        }
         let count = back.len();
-        let items = back
+        let items: Vec<SnoozeDueItem> = back
             .into_iter()
             .map(|record| SnoozeDueItem::of(record, &vault))
             .collect();
+        let notice = snooze_notice(&self.outlet.locale(), &items);
         self.outlet.snooze_due(items);
+        self.notify(notice);
         tracing::info!(scope = "InboxReview", "Surfaced {count} snoozed item(s)");
         count
     }

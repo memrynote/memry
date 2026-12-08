@@ -10,7 +10,7 @@ use memry_core::api::vault::Vault;
 use memry_desktop::agent::mcp::ToolRegistry;
 use memry_desktop::agent::runtime::{
     APPROVAL_TIMEOUT, AgentEvent, AlwaysAllowScope, ApproveToolDecision, HostParts, VaultAgent,
-    VaultGateHost, edit_vault_trust_list,
+    VaultGateHost, edit_conversation_trust_list, edit_vault_trust_list,
 };
 use memry_desktop::agent::store::gate::EntitlementGate;
 use memry_desktop::agent::store::{AgentStore, NewConversation, StoreParts};
@@ -56,10 +56,12 @@ fn fixture() -> Fixture {
     let store = AgentStore::open(
         StoreParts {
             vault,
+            vault_id: VAULT.to_owned(),
             keys: AtRestKeys::new(device_key::with_device_key()),
             device_id: "device-a".to_owned(),
             gate: EntitlementGate::new(watch::Sender::new(false).subscribe()),
             keychain_recovered: broadcast::Sender::new(1).subscribe(),
+            vault_recovery: Arc::new(|_| {}),
         },
         &tokio::runtime::Handle::current(),
     );
@@ -191,7 +193,7 @@ async fn a_grant_revoked_in_settings_stops_auto_approval_at_the_next_call() {
     assert_eq!(refusal(&call().await.unwrap()), None);
     assert_eq!((f.written(), f.cards()), (2, 1));
 
-    // Settings revokes it (`agent_edit_vault_trust_list`): the next call asks again.
+    // Settings revokes it (`agent_edit_trust_list`, `scope: vault`): the next call asks again.
     let left = edit_vault_trust_list(&f.config, VAULT, &[], &["vault_create_task".to_owned()]);
     assert_eq!(left.unwrap(), Vec::<String>::new());
     let asked = call();
@@ -230,6 +232,98 @@ async fn a_conversation_grant_lands_in_the_stored_trust_list() {
     let again = spawn(&f.agent, ("vault_create_task", &task), turn.grant());
     assert_eq!(refusal(&again.await.unwrap()), None);
     assert_eq!((f.written(), f.cards()), (2, 1));
+}
+
+fn names(tools: &[&str]) -> Vec<String> {
+    tools.iter().map(|tool| (*tool).to_owned()).collect()
+}
+
+/// `agent:editTrustList` for one conversation: adds once, removes, and the gate reads the stored
+/// list, so a removed tool asks again at the next call.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_conversation_trust_edit_is_stored_and_read_by_the_gate() {
+    let f = fixture();
+    let add = names(&["vault_create_task", "vault_tag_note", "vault_create_task"]);
+    let edited = edit_conversation_trust_list(&f.store, &f.conversation, &add, &[])
+        .unwrap()
+        .expect("the conversation exists");
+    assert_eq!(edited.trust_list, ["vault_create_task", "vault_tag_note"]);
+    let stored = f.store.records().conversation(&f.conversation).unwrap();
+    assert_eq!(stored.unwrap().trust_list, edited.trust_list);
+    assert_eq!(f.saved_grants()["vault-uuid-a"], Value::Null);
+
+    let turn = f.agent.begin_turn(&f.conversation).unwrap();
+    let task = task();
+    let trusted = spawn(&f.agent, ("vault_create_task", &task), turn.grant());
+    assert_eq!(refusal(&trusted.await.unwrap()), None);
+    assert_eq!((f.written(), f.cards()), (1, 0));
+
+    let remove = names(&["vault_create_task"]);
+    let edited = edit_conversation_trust_list(&f.store, &f.conversation, &[], &remove)
+        .unwrap()
+        .expect("the conversation exists");
+    assert_eq!(edited.trust_list, ["vault_tag_note"]);
+    let asks = spawn(&f.agent, ("vault_create_task", &task), turn.grant());
+    let card = f.card(&asks).await;
+    f.agent
+        .gate()
+        .resolve_approval(&card, ApproveToolDecision::Deny);
+    assert!(refusal(&asks.await.unwrap()).is_some());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_trust_edit_that_changes_nothing_writes_nothing() {
+    let f = fixture();
+    let tools = names(&["vault_create_task"]);
+    let first = edit_conversation_trust_list(&f.store, &f.conversation, &tools, &[])
+        .unwrap()
+        .expect("the conversation exists");
+    tokio::time::sleep(Duration::from_millis(5)).await;
+    let again = edit_conversation_trust_list(&f.store, &f.conversation, &tools, &names(&["x"]))
+        .unwrap()
+        .expect("the conversation exists");
+    assert_eq!(again.trust_list, first.trust_list);
+    assert_eq!(again.updated_at, first.updated_at);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_trust_edit_of_a_gone_conversation_answers_none() {
+    let f = fixture();
+    let tools = names(&["vault_create_task"]);
+    assert!(
+        f.store
+            .records()
+            .delete_conversation(&f.conversation)
+            .unwrap()
+    );
+    let edited = edit_conversation_trust_list(&f.store, &f.conversation, &tools, &[]).unwrap();
+    assert!(edited.is_none());
+    assert!(
+        f.store
+            .records()
+            .conversation(&f.conversation)
+            .unwrap()
+            .is_none()
+    );
+}
+
+/// A gate grant and a chat edit can land together: every concurrent add stays in the list.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn concurrent_trust_edits_keep_every_tool() {
+    let f = fixture();
+    let start = std::sync::Barrier::new(16);
+    std::thread::scope(|scope| {
+        for index in 0..16 {
+            let (f, start) = (&f, &start);
+            scope.spawn(move || {
+                start.wait();
+                let tool = format!("tool_{index}");
+                edit_conversation_trust_list(&f.store, &f.conversation, &[tool], &[]).unwrap();
+            });
+        }
+    });
+    let stored = f.store.records().conversation(&f.conversation).unwrap();
+    assert_eq!(stored.unwrap().trust_list.len(), 16);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

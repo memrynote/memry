@@ -64,7 +64,7 @@
 
 use std::collections::HashSet;
 
-use rusqlite::{Connection, OptionalExtension as _, ToSql, params};
+use rusqlite::{Connection, OptionalExtension as _, params};
 
 use crate::api::errors::StorageError;
 use crate::domain::file_text::FileTextOwner;
@@ -86,6 +86,7 @@ mod names;
 #[cfg(feature = "markdown")]
 pub mod portal_reads;
 mod query;
+mod ranked;
 pub mod recents;
 mod reindex_pass;
 pub mod semantic;
@@ -259,14 +260,20 @@ pub(super) fn search_type(
         kept.as_ref().is_none_or(|kept| kept.contains(id))
             && only.is_none_or(|only| only.contains(id))
     };
-    let mut hits = body_hits(data, index, &query, kind, only, filter.fetch_limit(limit))?;
+    let mut hits = ranked::body_hits(data, index, &query, kind, only, filter.fetch_limit(limit))?;
     hits.retain(|hit| keeps(&hit.id));
     hits.truncate(limit);
     if query.explicit {
         return Ok(hits);
     }
-    if hits.len() < FUZZY_FALLBACK_BELOW {
-        let live = live_ids(data, item_type(kind))?;
+    // A type with no live items has no titles to match, and journals share
+    // `fts_notes` with every note: skip reading the whole table for nothing.
+    let live = if hits.len() < FUZZY_FALLBACK_BELOW {
+        live_ids(data, item_type(kind))?
+    } else {
+        HashSet::new()
+    };
+    if !live.is_empty() {
         let candidates: Vec<_> = titles(index, table(kind))?
             .into_iter()
             .filter(|(id, _)| live.contains(id) && keeps(id))
@@ -298,77 +305,6 @@ fn item_type(kind: SearchType) -> &'static str {
         SearchType::Task => "task",
         SearchType::Inbox => "inbox",
     }
-}
-
-/// The index's best `limit` hits of `kind` that `data.db` holds live, among
-/// `only` when it is set.
-fn body_hits(
-    data: &Connection,
-    index: &Connection,
-    query: &query::FtsQuery,
-    kind: SearchType,
-    only: Option<&HashSet<String>>,
-    limit: usize,
-) -> Result<Vec<SearchHit>, StorageError> {
-    let table = table(kind);
-    let rank = match kind {
-        SearchType::Note | SearchType::Journal => NOTES_RANK,
-        SearchType::Task => TASKS_RANK,
-        SearchType::Inbox => INBOX_RANK,
-    };
-    let limit = limit as i64;
-    let mut parameters: Vec<&dyn ToSql> = vec![&query.expression, &limit];
-    let journals;
-    let (mut narrow, mut phrase_first) = (String::new(), "");
-    if matches!(kind, SearchType::Note | SearchType::Journal) {
-        // `fts_notes` holds both, told apart by the live journal days.
-        journals = serde_json::to_string(&live_ids(data, "journal")?).map_err(|error| {
-            StorageError::Failed {
-                what: error.to_string(),
-            }
-        })?;
-        parameters.push(&journals);
-        let not = if kind == SearchType::Note { "NOT" } else { "" };
-        narrow = format!(" AND id {not} IN (SELECT value FROM json_each(?3))");
-        // Rows holding the words side by side first. This only reorders the
-        // matching rows; which rows match is the expression's alone.
-        if let Some(phrase) = &query.phrase {
-            parameters.push(phrase);
-            phrase_first = "id NOT IN (SELECT id FROM fts_notes WHERE fts_notes MATCH ?4),";
-        }
-    }
-    let eligible = only
-        .map(serde_json::to_string)
-        .transpose()
-        .map_err(|error| StorageError::Failed {
-            what: error.to_string(),
-        })?;
-    if let Some(eligible) = &eligible {
-        parameters.push(eligible);
-        let at = parameters.len();
-        narrow.push_str(&format!(" AND id IN (SELECT value FROM json_each(?{at}))"));
-    }
-    let sql = format!(
-        "SELECT id, title, {rank} AS score, {}
-         FROM {table} WHERE {table} MATCH ?1{narrow} ORDER BY {phrase_first} score LIMIT ?2",
-        snippet::snippet_sql(table, 2)
-    );
-    let mut hits = Vec::new();
-    for (id, title, score, snippet) in scored(index, &sql, &parameters)? {
-        let Some(kind) = hit_kind(data, kind, &id)? else {
-            continue;
-        };
-        hits.push(SearchHit {
-            id,
-            title,
-            kind,
-            score,
-            snippet,
-            match_kind: MatchKind::Body,
-            matched_name: None,
-        });
-    }
-    Ok(hits)
 }
 
 /// The hit's kind when `data.db` holds it live as a `kind`, else `None`.
@@ -502,34 +438,6 @@ fn is_live(data: &Connection, item_type: &str, item_id: &str) -> Result<bool, St
     .optional()
     .map_err(failed)
     .map(|row| row.is_some())
-}
-
-/// One ranked row: id, title, bm25 score, snippet.
-type Scored = (String, String, f64, Vec<SnippetSegment>);
-
-/// One ranked page from `sql` and its `parameters`. Every row is collected
-/// through `?`: a row that will not read stops the search rather than
-/// vanishing from the results.
-fn scored(
-    index: &Connection,
-    sql: &str,
-    parameters: &[&dyn ToSql],
-) -> Result<Vec<Scored>, StorageError> {
-    let mut statement = index.prepare(sql).map_err(failed)?;
-    let rows = statement
-        .query_map(parameters, |row| {
-            // The title is read null-tolerantly. Nothing this module inserts
-            // writes a NULL there, but an index written by another build might,
-            // and a NULL title is a hit with no label rather than a lost note.
-            Ok((
-                row.get::<_, String>(0)?,
-                row.get::<_, Option<String>>(1)?.unwrap_or_default(),
-                row.get::<_, f64>(2)?,
-                snippet::segments(&row.get::<_, Option<String>>(3)?.unwrap_or_default()),
-            ))
-        })
-        .map_err(failed)?;
-    rows.map(|row| row.map_err(failed)).collect()
 }
 
 /// The one `rusqlite::Error` conversion both halves of this module use.

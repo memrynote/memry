@@ -19,7 +19,9 @@ use zeroize::Zeroizing;
 use crate::protocol::attachment_manifest::{
     AttachmentChunkRef, AttachmentManifest, EncryptedAttachmentManifest,
 };
-use crate::protocol::attachment_upload::{DirectChunk, FramedChunk, MAX_CHUNKS_PER_SESSION};
+use crate::protocol::attachment_upload::{
+    CHUNK_TAG_LEN, DirectChunk, FramedChunk, MAX_CHUNKS_PER_SESSION,
+};
 use crate::protocol::attachments::{AttachmentError, hex_sha256};
 use crate::protocol::http::{ApiRequest, Auth, HttpClient, RetryPolicy, VAULT_ID_HEADER};
 
@@ -31,20 +33,39 @@ pub(crate) fn frame_one(
     file_key: &[u8],
     nonce: Vec<u8>,
 ) -> Result<FramedChunk, AttachmentError> {
-    let ciphertext = crate::crypto::sodium::aead_encrypt(plaintext, None, &nonce, file_key)
-        .map_err(|_| AttachmentError::Undecryptable)?;
+    let nonce_len = nonce.len();
     let mut framed = nonce;
-    framed.extend_from_slice(&ciphertext);
+    framed.reserve_exact(plaintext.len() + CHUNK_TAG_LEN);
+    framed.extend_from_slice(plaintext);
+    frame_in_place(index, framed, nonce_len, file_key)
+}
+
+/// [`frame_one`] of `nonce ‖ plaintext`, its first `nonce_len` bytes the
+/// nonce, encrypted in the same buffer: a chunk is one allocation, the size of
+/// what goes on the wire, so a 500 MiB upload holds no plaintext or ciphertext
+/// copy beside its PUT bodies (#3535). The buffer needs `CHUNK_TAG_LEN` bytes of
+/// spare capacity, or the tag reallocates it.
+pub(crate) fn frame_in_place(
+    index: u32,
+    mut framed: Vec<u8>,
+    nonce_len: usize,
+    file_key: &[u8],
+) -> Result<FramedChunk, AttachmentError> {
+    let (nonce, plaintext) = framed.split_at(nonce_len);
+    let (hash, size) = (hex_sha256(plaintext), plaintext.len() as u64);
+    let nonce = nonce.to_vec();
+    crate::crypto::sodium::aead_encrypt_in_place(&mut framed, nonce_len, &nonce, file_key)
+        .map_err(|_| AttachmentError::Undecryptable)?;
     Ok(FramedChunk {
         index,
         reference: AttachmentChunkRef {
             index,
             // The PLAINTEXT hash: the reader's integrity check after decrypt.
-            hash: hex_sha256(plaintext),
+            hash,
             // The FRAMED CIPHERTEXT hash: how R2 addresses it. Swapping these
             // two produces a file that uploads cleanly and fails every reader.
             encrypted_hash: hex_sha256(&framed),
-            size: plaintext.len() as u64,
+            size,
         },
         framed,
     })

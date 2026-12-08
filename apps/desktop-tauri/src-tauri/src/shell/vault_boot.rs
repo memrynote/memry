@@ -8,7 +8,6 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use memry_desktop::ai::proxy::AiProxy;
 use memry_desktop::ai::settings::InlineAiStore;
 use memry_desktop::attachments::Uploads;
-use memry_desktop::editor::{EditorHost, HostEvent};
 use memry_desktop::fold::agent::FoldAgents;
 use memry_desktop::fold::service::FoldService;
 use memry_desktop::large_file::LargeFiles;
@@ -36,12 +35,12 @@ use tokio::sync::broadcast::error::RecvError;
 use crate::commands::error::{CommandError, ErrorKind};
 use crate::commands::vault_index::{send_indexing_status, send_status};
 use crate::events::{
-    CanvasDeletedEvent, CrdtProviderReadyEvent, CrdtProviderResetEvent, CrdtWriteBackFailedEvent,
-    NoteFoldUpdatedEvent, NoteTagsChangedEvent, VaultActivityChangedEvent, VaultErrorEvent,
-    VaultIndexProgressEvent, VaultIndexRecoveredEvent, VaultListChangedEvent,
-    VaultNoticesChangedEvent, WriteBackFailureReason, announce_links, broadcast,
+    CanvasDeletedEvent, CrdtWriteBackFailedEvent, NoteFoldUpdatedEvent, NoteTagsChangedEvent,
+    VaultActivityChangedEvent, VaultErrorEvent, VaultIndexProgressEvent, VaultIndexRecoveredEvent,
+    VaultListChangedEvent, VaultNoticesChangedEvent, WriteBackFailureReason, announce_links,
+    broadcast,
 };
-use crate::shell::{dialogs, services};
+use crate::shell::{dialogs, editor_boot, services};
 use crate::shutdown::ShutdownService;
 use crate::startup::{self, Stage};
 
@@ -235,57 +234,6 @@ fn register_fold(
     app.manage(fold);
 }
 
-/// Serves each open vault's documents to the editor windows (`commands::editor`), tells the
-/// windows when a vault's editor goes and when the next one serves, has the vault tier write
-/// the file of each note a window edited, has it ask the windows for their typing before an
-/// outside edit of their note applies, and asks sync for a pass when a note opens waiting for
-/// its server body.
-fn register_editor_host(app: &AppHandle<Wry>, session: &Session) {
-    // Managed by the `Handlers` stage, which runs before this one.
-    let Some(store) = app.try_state::<Arc<DeviceIdentityStore>>() else {
-        tracing::error!(
-            scope = "editor",
-            "no device identity store: vaults open without their editor"
-        );
-        return;
-    };
-    let notifier = app.clone();
-    // Managed by `register_vault_watcher`, which runs before this one.
-    let tier = app
-        .try_state::<Arc<VaultTier>>()
-        .map(|tier| tier.inner().clone());
-    let synced = session.clone();
-    let host = EditorHost::new(store.inner().clone(), move |event| match event {
-        HostEvent::Reset => broadcast(&notifier, CrdtProviderResetEvent),
-        HostEvent::Ready { vault_path } => {
-            broadcast(&notifier, CrdtProviderReadyEvent { vault_path });
-        }
-        HostEvent::Edited { note_id } => match &tier {
-            Some(tier) => tier.schedule_edit(&note_id),
-            None => tracing::error!(
-                scope = "editor",
-                note_id,
-                "no vault tier: the edit reaches the file on the next open"
-            ),
-        },
-        // A pass's body step pulls the owed bodies. The push request starts one at once, or
-        // after its debounce, and waits out a failure's backoff.
-        HostEvent::BodyOwed { note_id } => match synced.sync_supervisor() {
-            Some(supervisor) => supervisor.request_push(),
-            None => tracing::info!(
-                scope = "editor",
-                note_id,
-                "a note waits for its server body until sync runs"
-            ),
-        },
-    });
-    host.register(session);
-    if let Some(tier) = app.try_state::<Arc<VaultTier>>() {
-        tier.set_editor_host(&host);
-    }
-    app.manage(host);
-}
-
 /// The large-file viewer's sessions, every one closed with the vault (Step 14g).
 fn register_large_files(app: &AppHandle<Wry>, session: &Session) {
     let files = LargeFiles::new();
@@ -441,7 +389,7 @@ fn open_last_vault(app: &AppHandle<Wry>) -> Result<(), CommandError> {
     // Locked files read-only on disk at each open, before the watcher starts (Step 14e-2b).
     memry_desktop::locks::register(&session);
     register_vault_watcher(app, &session);
-    register_editor_host(app, &session);
+    editor_boot::register_editor_host(app, &session);
     register_large_files(app, &session);
     register_uploads(app, &session);
     register_task_defaults(app, &session);

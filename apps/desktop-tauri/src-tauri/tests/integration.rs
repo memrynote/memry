@@ -10,20 +10,42 @@ mod support;
 
 #[path = "acl.rs"]
 mod acl;
+#[path = "agent_agy.rs"]
+mod agent_agy;
+#[path = "agent_backend_commands.rs"]
+mod agent_backend_commands;
 #[path = "agent_backends.rs"]
 mod agent_backends;
+#[path = "agent_canvas_tools.rs"]
+mod agent_canvas_tools;
 #[path = "agent_chat.rs"]
 mod agent_chat;
+#[path = "agent_chat_compaction.rs"]
+mod agent_chat_compaction;
+#[path = "agent_chat_titles.rs"]
+mod agent_chat_titles;
 #[path = "agent_codex.rs"]
 mod agent_codex;
+#[path = "agent_events.rs"]
+mod agent_events;
+#[path = "agent_inbox_tools.rs"]
+mod agent_inbox_tools;
 #[path = "agent_local_provider.rs"]
 mod agent_local_provider;
 #[path = "agent_mcp.rs"]
 mod agent_mcp;
+#[path = "agent_note_actions.rs"]
+mod agent_note_actions;
 #[path = "agent_preferences.rs"]
 mod agent_preferences;
 #[path = "agent_preview.rs"]
 mod agent_preview;
+#[path = "agent_project_tools.rs"]
+mod agent_project_tools;
+#[path = "agent_renderer_rpc.rs"]
+mod agent_renderer_rpc;
+#[path = "agent_task_tools.rs"]
+mod agent_task_tools;
 #[path = "agent_tools.rs"]
 mod agent_tools;
 #[path = "ai_inline.rs"]
@@ -34,6 +56,8 @@ mod ai_structured;
 mod app_data_dir;
 #[path = "attachment_errors.rs"]
 mod attachment_errors;
+#[path = "attachment_upload_perf.rs"]
+mod attachment_upload_perf;
 #[path = "binary.rs"]
 mod binary;
 #[path = "bindings.rs"]
@@ -89,6 +113,8 @@ mod inbox_capture_voice;
 mod inbox_convert;
 #[path = "inbox_crud.rs"]
 mod inbox_crud;
+#[path = "inbox_deleted_vectors.rs"]
+mod inbox_deleted_vectors;
 #[path = "inbox_file.rs"]
 mod inbox_file;
 #[path = "inbox_file_binary.rs"]
@@ -139,6 +165,8 @@ mod post_reveal;
 mod project_capture;
 #[path = "properties.rs"]
 mod properties;
+#[path = "push_on_enqueue.rs"]
+mod push_on_enqueue;
 #[path = "quick_capture.rs"]
 mod quick_capture;
 #[path = "readwise.rs"]

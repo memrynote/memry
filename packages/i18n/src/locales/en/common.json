@@ -784,7 +784,8 @@
       "searchIcons": "Search icons...",
       "all": "All",
       "clearIcon": "Clear Icon",
-      "noIconsFoundFor": "No icons found for \""
+      "noIconsFoundFor": "No icons found for \"",
+      "selectNamedIcon": "Select {icon} icon"
     },
     "componentsKeyboardShortcutsModal": {
       "keyboardShortcuts": "Keyboard Shortcuts",
@@ -835,7 +836,8 @@
       "unknownTabType": "Unknown tab type: "
     },
     "componentsTabsAccessibleTab": {
-      "unsavedChanges": "unsaved changes"
+      "unsavedChanges": "unsaved changes",
+      "closeTab": "Close {title} tab"
     },
     "componentsTabsNewTabMenu": {
       "newTab": "New Tab",

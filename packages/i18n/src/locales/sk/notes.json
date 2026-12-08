@@ -574,6 +574,11 @@
     "upload": {
       "failed": "Súbor sa nepodarilo priložiť"
     },
+    "paste": {
+      "attachmentMissing": "Vložená príloha už nie je v trezore, z ktorého bola skopírovaná, preto bol jej blok vynechaný",
+      "attachmentFailed": "Vloženú prílohu sa nepodarilo preniesť do tejto poznámky, preto bol jej blok vynechaný",
+      "filesUnreadable": "Skopírované súbory sa nepodarilo prečítať. Skopírujte ich znova v správcovi súborov."
+    },
     "checkboxTask": {
       "converted": "Začiarkavacie políčko sa zmenilo na úlohu",
       "hint": "Nové začiarkavacie políčko sa zmení na úlohu. Ak ho chcete ponechať ako políčko, stlačte {undo}.",
@@ -1300,7 +1305,12 @@
       "resizeHtml": "Zmeniť veľkosť vloženého HTML",
       "alignLeft": "Zarovnať doľava",
       "alignCenter": "Zarovnať na stred",
-      "alignRight": "Zarovnať doprava"
+      "alignRight": "Zarovnať doprava",
+      "uploadProgress": "Nahráva sa {percent} %",
+      "downloadProgress": "Sťahuje sa {percent} %",
+      "uploadDone": "Nahrané",
+      "downloadDone": "Stiahnuté",
+      "transferFailed": "Zlyhalo"
     },
     "componentsNoteContentAreaTaskBlockTaskBlockRenderer": {
       "openInTaskPanel": "Otvoriť v paneli úloh",

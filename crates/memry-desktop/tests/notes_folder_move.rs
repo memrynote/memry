@@ -421,13 +421,19 @@ fn a_folder_whose_notes_cannot_follow_goes_back() {
     } = work();
     let open = e.session.current().unwrap();
     let before = rows(&e);
+    // The watcher sees the moved folder before it goes back, as when Windows holds the folder a
+    // moment and its rollback goes entry by entry: the PDF, no hash to hold it for, is reported
+    // added at once, and reaches the rows only after the rollback forgot the move's records.
     let failed = notes.rename_folder_checked(
         &open,
         "Work",
         "Projects",
         |_| {},
         &mut |_| Ok(()),
-        &mut || Err(NotesError::Io(io::Error::other("injected"))),
+        &mut || {
+            std::thread::sleep(MID_MOVE);
+            Err(NotesError::Io(io::Error::other("injected")))
+        },
     );
     assert!(matches!(failed, Err(NotesError::Io(_))), "{failed:?}");
     assert!(e.vault.join("Work/Sub/Deep.md").exists());

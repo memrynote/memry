@@ -304,6 +304,8 @@ impl Loop {
                     self.push_at = Some(window.map_or(now, |end| end.max(now)));
                 }
             }
+            // Electron's note-body flush posts at once, with no pull (`note-body-outbox.ts:255`).
+            Command::PushBodies => self.request(Trigger::BodyPush),
             Command::SyncNow(reply) => self.sync_now(reply).await,
             Command::SetPaused(paused, reply) => self.pause_command(paused, reply).await,
             Command::Reachable(reachable) => {
@@ -407,18 +409,19 @@ impl Loop {
         if self.blocked().is_some() {
             return;
         }
-        // Edits, ticks and hints wait out a failure backoff; its end runs the pass they wanted.
-        // Starts, resumes and Sync Now do not. Inclusive: an edit due at the very instant the
-        // backoff ends would otherwise run beside the end's own pass.
+        // Edits, ticks and hints wait out a failure backoff, and a pending keychain retry; the
+        // backoff's end or the retry runs the pass they wanted, so a locked keychain sends no
+        // request per edit (#3536). Starts, resumes and Sync Now do not wait. Inclusive: an edit
+        // due at the very instant the backoff ends would otherwise run beside the end's own pass.
         let automatic = matches!(
             trigger,
-            Trigger::Push | Trigger::Tick | Trigger::Hint { .. }
+            Trigger::Push | Trigger::BodyPush | Trigger::Tick | Trigger::Hint { .. }
         );
-        if automatic
-            && self
-                .backoff_until
-                .is_some_and(|until| until >= Instant::now())
-        {
+        let waiting = self
+            .backoff_until
+            .is_some_and(|until| until >= Instant::now())
+            || self.keychain.is_some_and(|wait| wait.retry_at.is_some());
+        if automatic && waiting {
             return;
         }
         if self.running.is_some() {

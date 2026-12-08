@@ -36,5 +36,9 @@ export const writingToolsService = {
   },
   addWordToDictionary(word: string): Promise<boolean> {
     return commands.spellAddWord(word)
+  },
+  /** Paste into the focused editor as Ctrl/Cmd+V does, every clipboard format included. */
+  async paste(): Promise<void> {
+    await commands.shellPaste()
   }
 }

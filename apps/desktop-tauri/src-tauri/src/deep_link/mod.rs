@@ -2,7 +2,9 @@
 //! start on Windows and Linux, `CFBundleURLTypes` from `tauri.conf.json` on macOS) and hands the
 //! URL to [`DeepLinkRouter::handle`] from every source: a cold start, a warm start, a second
 //! launch. A link that arrives before the main window has painted is queued, never dropped
-//! (Electron dropped it). The URL table is `memry_desktop::shell::deep_link`.
+//! (Electron dropped it). The settings section a link opens is held until the main page takes it
+//! (`deep_link_take_pending_section`), because first paint comes before the page listens. The URL
+//! table is `memry_desktop::shell::deep_link`.
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -28,6 +30,8 @@ pub type DeepLinkHandler = Arc<dyn Fn(&AppHandle<Wry>, &DeepLink) + Send + Sync>
 #[derive(Default)]
 pub struct DeepLinkRouter {
     pending: Mutex<PendingLinks>,
+    /// The settings section the last link opened, until the main page takes it.
+    section: Mutex<Option<String>>,
     ready: AtomicBool,
     handlers: Mutex<HashMap<&'static str, DeepLinkHandler>>,
 }
@@ -56,17 +60,21 @@ fn register(app: &AppHandle<Wry>) -> Result<(), CommandError> {
                 "could not register the memry:// scheme: {error}"
             );
         }
-        // The URL of a cold start arrives as an argument.
-        match app.deep_link().get_current() {
-            Ok(Some(urls)) => {
-                for url in urls {
-                    app.state::<DeepLinkRouter>().handle(app, url.as_str());
-                }
+    }
+    // The URL of a cold start. Windows and Linux pass it as an argument. macOS sends it as an
+    // Apple Event (`RunEvent::Opened`), which can arrive before this setup stage runs: the
+    // plugin keeps it as the current URL, and its emit reaches no listener yet. Read on the
+    // main thread in the same turn as `on_open_url`, so an `Opened` after this point goes only
+    // to the listener and no URL is routed twice.
+    match app.deep_link().get_current() {
+        Ok(Some(urls)) => {
+            for url in urls {
+                app.state::<DeepLinkRouter>().handle(app, url.as_str());
             }
-            Ok(None) => {}
-            Err(error) => {
-                tracing::warn!(scope = "DeepLink", "could not read the launch URL: {error}")
-            }
+        }
+        Ok(None) => {}
+        Err(error) => {
+            tracing::warn!(scope = "DeepLink", "could not read the launch URL: {error}")
         }
     }
     Ok(())
@@ -152,12 +160,7 @@ impl DeepLinkRouter {
                 }
             }
             DeepLink::BillingStart | DeepLink::BillingComplete { .. } => {
-                broadcast(
-                    app,
-                    SettingsOpenSectionEvent {
-                        section: "account".to_owned(),
-                    },
-                );
+                self.open_settings(app, "account");
                 self.run_handler(app, link);
             }
             DeepLink::Pair => self.confirm_pair(app, link),
@@ -168,6 +171,31 @@ impl DeepLinkRouter {
             // The renderer resolves these itself (`lib/memry-links.ts`).
             DeepLink::InContent(_) | DeepLink::Billing | DeepLink::Unknown => {}
         }
+    }
+
+    /// Opens Settings at `section`. A cold-start link is delivered at first paint, before the
+    /// page's listener exists (it mounts once the vault has loaded), so the broadcast can reach
+    /// nobody: the section is also held until the page takes it on subscribing.
+    fn open_settings(&self, app: &AppHandle<Wry>, section: &str) {
+        self.hold_section(section);
+        broadcast(
+            app,
+            SettingsOpenSectionEvent {
+                section: section.to_owned(),
+            },
+        );
+    }
+
+    fn hold_section(&self, section: &str) {
+        *self.section.lock().unwrap_or_else(PoisonError::into_inner) = Some(section.to_owned());
+    }
+
+    /// The settings section a link opened that no page has taken yet; `None` once taken.
+    pub fn take_pending_section(&self) -> Option<String> {
+        self.section
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take()
     }
 
     fn run_handler(&self, app: &AppHandle<Wry>, link: &DeepLink) {
@@ -222,5 +250,28 @@ fn track(app: &AppHandle<Wry>, link: &DeepLink) {
 pub fn on_first_paint(app: &AppHandle<Wry>) {
     if let Some(router) = app.try_state::<DeepLinkRouter>() {
         router.on_first_paint(app);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::DeepLinkRouter;
+
+    #[test]
+    fn a_held_section_waits_until_taken_and_is_taken_once() {
+        let router = DeepLinkRouter::default();
+        assert_eq!(router.take_pending_section(), None);
+        router.hold_section("account");
+        assert_eq!(router.take_pending_section().as_deref(), Some("account"));
+        assert_eq!(router.take_pending_section(), None);
+    }
+
+    #[test]
+    fn a_later_link_replaces_the_held_section() {
+        let router = DeepLinkRouter::default();
+        router.hold_section("general");
+        router.hold_section("account");
+        assert_eq!(router.take_pending_section().as_deref(), Some("account"));
+        assert_eq!(router.take_pending_section(), None);
     }
 }

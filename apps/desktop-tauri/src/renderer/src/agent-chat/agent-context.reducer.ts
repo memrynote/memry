@@ -463,7 +463,8 @@ function retainHydratedTranscripts(
 
 /**
  * Main stores a failed reply with its error text before it reports
- * `turn_error`, so that error is already on screen in the transcript.
+ * `turn_error`, so that error is already on screen in the transcript. A long
+ * error reaches every window cut, ending in an ellipsis (#3545 Events).
  */
 function transcriptShowsError(
   state: AgentState,
@@ -475,7 +476,9 @@ function transcriptShowsError(
   return (
     reply?.status === 'error' &&
     reply.content.role === 'assistant' &&
-    reply.content.data.text === event.message
+    (reply.content.data.text === event.message ||
+      (event.message.endsWith('…') &&
+        reply.content.data.text.startsWith(event.message.slice(0, -1))))
   )
 }
 

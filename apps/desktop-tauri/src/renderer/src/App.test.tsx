@@ -42,7 +42,7 @@ const updateSelectedTaskIds = vi.fn()
 const reorderProjects = vi.fn()
 const createNote = vi.fn()
 
-let vaultState = {
+let vaultState: { status: { isOpen: boolean; path: string | null }; isLoading: boolean } = {
   status: { isOpen: true, path: '/vault/a' },
   isLoading: false
 }
@@ -159,7 +159,7 @@ vi.mock('@/services/tasks-service', () => ({
   tasksService: {
     reorderProjects: (...args: unknown[]) => reorderProjects(...args)
   },
-  queueTaskReorder: vi.fn()
+  onTaskChange: () => () => {}
 }))
 
 vi.mock('@/services/notes-service', () => ({
@@ -507,12 +507,11 @@ describe('App', () => {
         projects = typeof updater === 'function' ? updater(projects) : updater
       }
     )
-    ;(
-      window as Window & { api: { onSettingsOpenRequested?: unknown } }
-    ).api.onSettingsOpenRequested = vi.fn((callback: (section?: string) => void) => {
-      settingsOpenListener = callback
-      return vi.fn()
-    })
+    ;(window.api as unknown as { onSettingsOpenRequested?: unknown }).onSettingsOpenRequested =
+      vi.fn((callback: (section?: string) => void) => {
+        settingsOpenListener = callback
+        return vi.fn()
+      })
   })
 
   it('renders the vault loading state', () => {

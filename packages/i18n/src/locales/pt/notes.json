@@ -574,6 +574,11 @@
     "upload": {
       "failed": "Não foi possível anexar esse arquivo"
     },
+    "paste": {
+      "attachmentMissing": "Um anexo colado já não está no cofre de onde foi copiado, por isso o bloco foi omitido",
+      "attachmentFailed": "Não foi possível trazer um anexo colado para esta nota, por isso o bloco foi omitido",
+      "filesUnreadable": "Não foi possível ler os ficheiros copiados. Copie-os novamente no seu gestor de ficheiros."
+    },
     "checkboxTask": {
       "converted": "Caixa de seleção convertida em tarefa",
       "hint": "Uma nova caixa de seleção vira uma tarefa. Pressione {undo} para mantê-la como caixa de seleção.",
@@ -1300,7 +1305,12 @@
       "resizeHtml": "Redimensionar HTML incorporado",
       "alignLeft": "Alinhar à esquerda",
       "alignCenter": "Alinhar ao centro",
-      "alignRight": "Alinhar à direita"
+      "alignRight": "Alinhar à direita",
+      "uploadProgress": "Enviando {percent}%",
+      "downloadProgress": "Baixando {percent}%",
+      "uploadDone": "Enviado",
+      "downloadDone": "Baixado",
+      "transferFailed": "Falhou"
     },
     "componentsNoteContentAreaTaskBlockTaskBlockRenderer": {
       "openInTaskPanel": "Abrir no painel de tarefas",

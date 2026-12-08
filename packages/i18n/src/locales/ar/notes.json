@@ -574,6 +574,11 @@
     "upload": {
       "failed": "تعذّر إرفاق هذا الملف"
     },
+    "paste": {
+      "attachmentMissing": "لم يعد المرفق الملصق موجودًا في الخزنة التي نُسخ منها، لذا لم تتم إضافة كتلته",
+      "attachmentFailed": "تعذّر إحضار مرفق ملصق إلى هذه الملاحظة، لذا لم تتم إضافة كتلته",
+      "filesUnreadable": "تعذّرت قراءة الملفات المنسوخة. انسخها مرة أخرى في مدير الملفات."
+    },
     "checkboxTask": {
       "converted": "تم تحويل خانة الاختيار إلى مهمة",
       "hint": "تتحول خانة الاختيار الجديدة إلى مهمة. اضغط {undo} لإبقائها خانة اختيار.",
@@ -1300,7 +1305,12 @@
       "resizeHtml": "تغيير حجم ملف HTML المضمَّن",
       "alignLeft": "محاذاة لليسار",
       "alignCenter": "محاذاة للوسط",
-      "alignRight": "محاذاة لليمين"
+      "alignRight": "محاذاة لليمين",
+      "uploadProgress": "جارٍ الرفع {percent}%",
+      "downloadProgress": "جارٍ التنزيل {percent}%",
+      "uploadDone": "تم الرفع",
+      "downloadDone": "تم التنزيل",
+      "transferFailed": "فشل"
     },
     "componentsNoteContentAreaTaskBlockTaskBlockRenderer": {
       "openInTaskPanel": "فتح في لوحة المهام",

@@ -5,13 +5,17 @@ import type { AgentEvent } from '@memry/contracts/ipc-agent'
 const mocks = vi.hoisted(() => ({
   commands: {
     agentListConversations: vi.fn(),
+    agentGetBackendStatuses: vi.fn(),
     agentLoadConversation: vi.fn(),
     agentSendTurn: vi.fn(),
     agentApproveTool: vi.fn(),
     agentGetMessage: vi.fn(),
     agentGetConversation: vi.fn(),
     agentGetToolCall: vi.fn(),
-    agentSetStreamTarget: vi.fn()
+    agentSetStreamTarget: vi.fn(),
+    agentEditTrustList: vi.fn(),
+    agentGetDisclosureState: vi.fn(),
+    agentAcceptDisclosure: vi.fn()
   },
   listeners: new Map<string, (event: { payload: unknown }) => void>()
 }))
@@ -41,7 +45,7 @@ vi.mock('../../../generated/bindings', () => {
   }
 })
 
-import { AgentCommandNotPortedError, agentService } from './agent-service'
+import { agentService } from './agent-service'
 
 const conversationView = {
   id: 'conversation-1',
@@ -138,15 +142,52 @@ describe('agentService', () => {
     expect(mocks.commands.agentSendTurn).toHaveBeenCalledWith(request)
   })
 
-  it('rejects the calls that have no command yet with a named error', async () => {
-    for (const call of [
-      () => agentService.getBackendStatuses(),
-      () => agentService.getDisclosureState(),
-      () => agentService.acceptDisclosure(),
-      () => agentService.editTrustList({ conversationId: 'conversation-1', add: ['tool'] })
-    ]) {
-      await expect(call()).rejects.toBeInstanceOf(AgentCommandNotPortedError)
+  it('reads the backend statuses from Rust', async () => {
+    const unavailable = (backend: string) => ({
+      backend,
+      available: false,
+      reason: 'missing_binary',
+      detail: null,
+      version: null,
+      minimumRequired: null
+    })
+    const statuses = {
+      claude_cli: unavailable('claude_cli'),
+      codex_cli: unavailable('codex_cli'),
+      antigravity_cli: unavailable('antigravity_cli'),
+      local_openai_compatible: unavailable('local_openai_compatible'),
+      historyPersisted: true
     }
+    mocks.commands.agentGetBackendStatuses.mockResolvedValue(statuses)
+
+    await expect(agentService.getBackendStatuses()).resolves.toEqual(statuses)
+    expect(mocks.commands.agentGetBackendStatuses).toHaveBeenCalledTimes(1)
+  })
+
+  it('reads and accepts the disclosure through the Rust commands', async () => {
+    mocks.commands.agentGetDisclosureState.mockResolvedValue({ accepted: false })
+    mocks.commands.agentAcceptDisclosure.mockResolvedValue({ accepted: true })
+
+    await expect(agentService.getDisclosureState()).resolves.toEqual({ accepted: false })
+    await expect(agentService.acceptDisclosure()).resolves.toEqual({ accepted: true })
+  })
+
+  it('edits a conversation trust list and answers the stored conversation', async () => {
+    mocks.commands.agentEditTrustList.mockResolvedValueOnce({
+      ...conversationView,
+      trustList: ['vault_create_task']
+    })
+    mocks.commands.agentEditTrustList.mockResolvedValueOnce(null)
+    const input = { conversationId: 'conversation-1', add: ['vault_create_task'] }
+
+    await expect(agentService.editTrustList(input)).resolves.toMatchObject({
+      id: 'conversation-1',
+      backend: 'codex_cli',
+      trustList: ['vault_create_task'],
+      vectorClock: {}
+    })
+    expect(mocks.commands.agentEditTrustList).toHaveBeenCalledWith(input)
+    await expect(agentService.editTrustList(input)).resolves.toBeNull()
   })
 
   it('reads back the message a notice names and holds later deltas until it is delivered', async () => {

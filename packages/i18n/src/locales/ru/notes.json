@@ -574,6 +574,11 @@
     "upload": {
       "failed": "Не удалось прикрепить файл"
     },
+    "paste": {
+      "attachmentMissing": "Вставленного вложения больше нет в хранилище, из которого оно скопировано, поэтому его блок пропущен",
+      "attachmentFailed": "Не удалось перенести вставленное вложение в эту заметку, поэтому его блок пропущен",
+      "filesUnreadable": "Не удалось прочитать скопированные файлы. Скопируйте их ещё раз в файловом менеджере."
+    },
     "checkboxTask": {
       "converted": "Флажок превращён в задачу",
       "hint": "Новый флажок становится задачей. Нажмите {undo}, чтобы оставить его флажком.",
@@ -1300,7 +1305,12 @@
       "resizeHtml": "Изменить размер встроенного HTML",
       "alignLeft": "Выровнять по левому краю",
       "alignCenter": "Выровнять по центру",
-      "alignRight": "Выровнять по правому краю"
+      "alignRight": "Выровнять по правому краю",
+      "uploadProgress": "Загрузка: {percent}%",
+      "downloadProgress": "Скачивание: {percent}%",
+      "uploadDone": "Загружено",
+      "downloadDone": "Скачано",
+      "transferFailed": "Ошибка"
     },
     "componentsNoteContentAreaTaskBlockTaskBlockRenderer": {
       "openInTaskPanel": "Открыть в панели задачи",

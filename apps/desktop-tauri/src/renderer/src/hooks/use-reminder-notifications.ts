@@ -17,6 +17,7 @@ import { useTabs } from '@/contexts/tabs'
 import { useT } from '@memry/i18n/renderer'
 import { useDismissReminder } from '@/hooks/use-reminders'
 import { buildReminderTargetTab } from '@/lib/open-reminder-target'
+import { formatTaskDue } from '@/lib/format-task-due'
 import {
   onReminderClicked,
   onReminderDue,
@@ -97,20 +98,41 @@ export function useReminderNotifications(): void {
   // Show toast notification for a reminder
   const showReminderToast = useCallback(
     (reminder: ReminderWithTarget) => {
-      const title = reminder.title || reminder.targetTitle || 'Reminder'
+      // The item's own name leads, so the toast says which task or note it is
+      // about even when the reminder carries a title of its own (#7200).
+      const title = reminder.targetTitle || reminder.title || 'Reminder'
+      const reminderTitle = reminder.title && reminder.title !== title ? reminder.title : null
 
-      // Build description
-      let description = ''
+      let detail = ''
       if (reminder.targetType === 'highlight' && reminder.highlightText) {
-        description = `"${reminder.highlightText.slice(0, 80)}${reminder.highlightText.length > 80 ? '...' : ''}"`
+        detail = `"${reminder.highlightText.slice(0, 80)}${reminder.highlightText.length > 80 ? '...' : ''}"`
       } else if (reminder.note) {
-        description = reminder.note
-      } else {
+        detail = reminder.note
+      }
+
+      // A task adds its due date and project, so the toast says when it is due
+      // and where it lives (#7200).
+      let due = ''
+      if (reminder.targetDueDate) {
+        const formatted = formatTaskDue({
+          dueDate: reminder.targetDueDate,
+          dueTime: reminder.targetDueTime
+        })
+        due = formatted.isOverdue
+          ? formatted.label
+          : inboxT('reminder.due', { date: formatted.label })
+      }
+
+      let description = [due, reminder.projectName, reminderTitle, detail]
+        .filter(Boolean)
+        .join(' · ')
+      if (!description) {
         const typeLabels: Record<string, string> = {
           note: 'Note reminder',
           journal: 'Journal reminder',
           highlight: 'Highlight reminder',
-          note_date: 'Note reminder'
+          note_date: 'Note reminder',
+          task: 'Task reminder'
         }
         description = typeLabels[reminder.targetType] || 'Reminder due'
       }
@@ -129,7 +151,7 @@ export function useReminderNotifications(): void {
         }
       })
     },
-    [navigateToTarget, dismissMutation]
+    [navigateToTarget, dismissMutation, inboxT]
   )
 
   // The subscriptions read the latest callbacks through a ref, so a re-render (a new

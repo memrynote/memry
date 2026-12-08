@@ -389,6 +389,38 @@ fn electrons_marker_alone_is_not_a_download() {
     assert!(folder.join("whisper-small.json").is_file());
 }
 
+#[test]
+fn electrons_marker_asks_for_the_redownload_notice_until_the_model_is_downloaded() {
+    let data = tempfile::tempdir().unwrap();
+    let electron = tempfile::tempdir().unwrap();
+    let redownload = || {
+        model("http://127.0.0.1:9", data.path(), &sha256(BODY))
+            .with_electron_profile(electron.path())
+            .status(&idle_engine())
+            .redownload
+    };
+    assert!(!redownload(), "no Electron marker");
+
+    let electron_folder = model_dir(electron.path());
+    std::fs::create_dir_all(&electron_folder).unwrap();
+    std::fs::write(
+        electron_folder.join("whisper-small.json"),
+        r#"{"model":"Xenova/whisper-small","downloadedAt":"2026-01-01T00:00:00.000Z"}"#,
+    )
+    .unwrap();
+    assert!(redownload(), "Electron marker, model not downloaded");
+    // A launch that reads no Electron profile never asks.
+    let no_profile = model("http://127.0.0.1:9", data.path(), &sha256(BODY));
+    assert!(!no_profile.status(&idle_engine()).redownload);
+
+    let folder = model_dir(data.path());
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("ggml-small.json"), "{}").unwrap();
+    std::fs::write(folder.join(FILE), BODY).unwrap();
+    assert!(!redownload(), "model downloaded");
+    assert!(electron_folder.join("whisper-small.json").is_file());
+}
+
 #[tokio::test]
 async fn a_cut_download_is_not_downloaded_and_the_next_one_resumes_with_a_range() {
     let dir = tempfile::tempdir().unwrap();

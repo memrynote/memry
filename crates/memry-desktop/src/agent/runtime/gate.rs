@@ -93,7 +93,9 @@ const PREVIEW_KINDS: [(&str, PreviewKind); 53] = {
         ("vault_copy_notes", Fields),
         ("vault_insert_at_cursor", Fields),
         ("vault_add_canvas_item", Fields),
-        ("vault_remove_canvas_item", Fields),
+        // Tauri-only (Kaan, 7 Dec): removing a card cuts the bindings of the user's arrows, and
+        // adding it back does not restore them. Electron keeps it `fields`.
+        ("vault_remove_canvas_item", Loss),
         ("vault_create_canvas", Fields),
         ("vault_draw_on_canvas", Fields),
         ("vault_edit_canvas_elements", Fields),
@@ -306,6 +308,11 @@ const _: () = assert!(
 /// The preview kind of one call: a desktop write by its operation, any other tool by name. An
 /// operation the table does not know is a loss, so it can never be trusted.
 pub fn preview_kind_for_call(tool: &str, args: &Value) -> PreviewKind {
+    // Tauri-only (Kaan, #3545): an element edit with `delete: true` deletes that element, so it
+    // is a loss and always asks. Electron previews every canvas write as `fields`.
+    if tool == "vault_edit_canvas_elements" && deletes_canvas_elements(args) {
+        return PreviewKind::Loss;
+    }
     if tool != "vault_desktop_write" {
         return preview_kind_for_tool(tool);
     }
@@ -327,6 +334,13 @@ pub fn asks_every_time(tool: &str, args: &Value, preview_kind: PreviewKind) -> b
             && args["operation"]
                 .as_str()
                 .is_some_and(|operation| FILE_EXPORTS.contains(&operation)))
+}
+
+/// Whether a `vault_edit_canvas_elements` call deletes an element.
+pub fn deletes_canvas_elements(args: &Value) -> bool {
+    args["edits"]
+        .as_array()
+        .is_some_and(|edits| edits.iter().any(|edit| edit["delete"] == true))
 }
 
 /// The operations [`DESKTOP_WRITE_KINDS`] classifies, for the drift test against the vectors.

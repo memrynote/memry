@@ -248,6 +248,50 @@ pub fn aead_encrypt(
     Ok(out)
 }
 
+/// [`aead_encrypt`] of `buffer[from..]` in place, with the tag appended: the
+/// same bytes without a second buffer the size of the plaintext. Reserve 16
+/// bytes of spare capacity first, or the tag reallocates the buffer.
+pub fn aead_encrypt_in_place(
+    buffer: &mut Vec<u8>,
+    from: usize,
+    nonce: &[u8],
+    key: &[u8],
+) -> Result<(), CryptoError> {
+    init();
+    check_aead_lengths(nonce, key)?;
+    let message = buffer
+        .get_mut(from..)
+        .ok_or_else(|| CryptoError::InvalidParameter {
+            what: "in-place encryption starts past the buffer".into(),
+        })?;
+    let (at, len) = (message.as_mut_ptr(), message.len() as u64);
+    let mut tag = [0u8; 16];
+    let mut tag_len: u64 = 0;
+    // SAFETY: the stream cipher XORs each byte where it reads it, so the
+    // message may be its own ciphertext; the tag buffer holds the 16-byte
+    // `abytes`; nonce and key lengths were checked against libsodium's
+    // constants; a null AD pointer with length 0 means no associated data.
+    let rc = unsafe {
+        libsodium_sys::crypto_aead_xchacha20poly1305_ietf_encrypt_detached(
+            at,
+            tag.as_mut_ptr(),
+            &mut tag_len,
+            at,
+            len,
+            std::ptr::null(),
+            0,
+            std::ptr::null(),
+            nonce.as_ptr(),
+            key.as_ptr(),
+        )
+    };
+    if rc != 0 {
+        return Err(CryptoError::EncryptionFailed);
+    }
+    buffer.extend_from_slice(&tag[..tag_len as usize]);
+    Ok(())
+}
+
 /// XChaCha20-Poly1305-IETF decryption, chapter 04 §4.3.
 ///
 /// A failure here is authentication failure and carries no detail, because the

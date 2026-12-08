@@ -52,13 +52,13 @@ describe('LinkInput', () => {
       results: VAULT_HITS.filter((hit) => hit.title.toLowerCase().includes(text.toLowerCase())),
       queryTimeMs: 0
     }))
-    ;(window as Window & { api: unknown }).api = createMockApi()
+    window.api = createMockApi() as unknown as typeof window.api
   })
 
   it('finds a note outside the 50 most recently modified, and offers no duplicate create', async () => {
     // The recent-notes list is full of unrelated notes; only the vault-wide
     // search knows the old note.
-    window.api.notes.list = vi.fn().mockResolvedValue({
+    ;(window.api.notes as unknown as { list: unknown }).list = vi.fn().mockResolvedValue({
       notes: Array.from({ length: 50 }, (_, i) => ({ id: `recent-${i}`, title: `Recent ${i}` })),
       total: 51,
       hasMore: true
@@ -199,6 +199,25 @@ describe('LinkInput', () => {
     expect(onLinkedNotesChange).toHaveBeenCalledWith([
       { id: 'note-1', title: 'Project Alpha', type: 'note', emoji: 'A' }
     ])
+  })
+
+  it('offers no create row, and Enter stages nothing, until the typed title has been searched', async () => {
+    const { onLinkedNotesChange } = renderInput()
+    const input = screen.getByLabelText('detail.searchNotesAria')
+
+    // Inside the debounce the search has not run, so an existing note's title must not be
+    // offered for creation: a click there was lost when the row turned into the spinner, and
+    // Enter staged a duplicate of the note.
+    fireEvent.change(input, { target: { value: 'Project Alpha' } })
+    expect(screen.queryByTestId('link-input-create-note')).not.toBeInTheDocument()
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(onLinkedNotesChange).not.toHaveBeenCalled()
+
+    act(() => {
+      vi.advanceTimersByTime(200)
+    })
+    await screen.findByRole('option', { name: /Project Alpha/ })
+    expect(screen.queryByTestId('link-input-create-note')).not.toBeInTheDocument()
   })
 
   it('does not offer to create a note whose title already exists (#807)', async () => {

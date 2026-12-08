@@ -182,7 +182,7 @@ vi.mock('@/services/reminder-service', async (importOriginal) => ({
 }))
 
 function installWindowApi(overrides: Partial<typeof window.api> = {}) {
-  ;(window as Window & { api: unknown }).api = { ...overrides }
+  ;(window as Window & { api: unknown }).api = { ...overrides } as typeof window.api
 }
 
 describe('medium cold renderer surfaces', () => {
@@ -225,6 +225,7 @@ describe('medium cold renderer surfaces', () => {
         sessionId="session-1"
         verificationCode="123456"
         onComplete={onComplete}
+        onPickVaults={vi.fn()}
         onError={onError}
         onCancel={onCancel}
       />
@@ -248,7 +249,13 @@ describe('medium cold renderer surfaces', () => {
     vi.useRealTimers()
 
     const failing = render(
-      <LinkingPending sessionId="bad" onComplete={vi.fn()} onError={onError} onCancel={onCancel} />
+      <LinkingPending
+        sessionId="bad"
+        onComplete={vi.fn()}
+        onPickVaults={vi.fn()}
+        onError={onError}
+        onCancel={onCancel}
+      />
     )
     linking.completeLinkingQr = vi
       .fn()

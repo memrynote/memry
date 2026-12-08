@@ -35,6 +35,7 @@ use tokio::sync::Semaphore;
 use tokio::task::{JoinHandle, JoinSet};
 
 use self::pairing::Pairing;
+use crate::services::web_fetch::WebFetch;
 use crate::session::{OpenVault, Session};
 use crate::telemetry::service::Service;
 
@@ -51,6 +52,13 @@ pub type Consent = Arc<dyn Fn(&str) -> bool + Send + Sync>;
 /// Downloads a capture's hero image into `dir` and returns the file name (`downloadImage`).
 pub trait HeroDownload: Send + Sync {
     fn download<'a>(&'a self, url: &'a str, dir: &'a Path) -> BoxFuture<'a, Option<String>>;
+}
+
+/// The Inbox's web client, as Electron's `downloadHero` uses `downloadImage` (`ingest.ts:35-39`).
+impl HeroDownload for WebFetch {
+    fn download<'a>(&'a self, url: &'a str, dir: &'a Path) -> BoxFuture<'a, Option<String>> {
+        Box::pin(self.download_image(url, dir))
+    }
 }
 
 /// Tells the app's windows what a capture did to the Inbox, as `ingestArticleCapture` does
@@ -71,11 +79,11 @@ pub struct CaptureDeps {
     pub consent: Consent,
     /// `/ping`'s `version`.
     pub version: String,
-    /// `None` until the web fetch client (#5048) is wired: a capture then keeps its
-    /// `heroImage` URL in metadata and gets no thumbnail.
+    /// `None` without a web client: a capture then keeps its `heroImage` URL in metadata and
+    /// gets no thumbnail.
     pub hero: Option<Arc<dyn HeroDownload>>,
-    /// `None` until the inbox filing service lands (Step 27 stage 6): a capture sent to a
-    /// folder then stays in the Inbox (`filedTo: null`, reason `file-failed`).
+    /// `None` without inbox filing: a capture sent to a folder then stays in the Inbox
+    /// (`filedTo: null`, reason `file-failed`).
     pub filer: Option<Arc<dyn CaptureFiler>>,
     /// `None` where no window listens (the server's own tests).
     pub announce: Option<Announce>,

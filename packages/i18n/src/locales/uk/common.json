@@ -784,7 +784,8 @@
       "searchIcons": "Шукати значки…",
       "all": "Усі",
       "clearIcon": "Очистити значок",
-      "noIconsFoundFor": "Не знайдено значків за запитом \""
+      "noIconsFoundFor": "Не знайдено значків за запитом \"",
+      "selectNamedIcon": "Вибрати значок {icon}"
     },
     "componentsKeyboardShortcutsModal": {
       "keyboardShortcuts": "Комбінації клавіш",
@@ -835,7 +836,8 @@
       "unknownTabType": "Невідомий тип вкладки: "
     },
     "componentsTabsAccessibleTab": {
-      "unsavedChanges": "незбережені зміни"
+      "unsavedChanges": "незбережені зміни",
+      "closeTab": "Закрити вкладку {title}"
     },
     "componentsTabsNewTabMenu": {
       "newTab": "Нова вкладка",

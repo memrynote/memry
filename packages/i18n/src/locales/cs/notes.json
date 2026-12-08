@@ -574,6 +574,11 @@
     "upload": {
       "failed": "Soubor se nepodařilo připojit"
     },
+    "paste": {
+      "attachmentMissing": "Vložená příloha už není v trezoru, ze kterého byla zkopírována, proto byl její blok vynechán",
+      "attachmentFailed": "Vloženou přílohu se nepodařilo přenést do této poznámky, proto byl její blok vynechán",
+      "filesUnreadable": "Zkopírované soubory nebylo možné přečíst. Zkopírujte je znovu ve správci souborů."
+    },
     "checkboxTask": {
       "converted": "Zaškrtávací políčko převedeno na úkol",
       "hint": "Nové zaškrtávací políčko se stane úkolem. Stisknutím {undo} ho ponecháte jako zaškrtávací políčko.",
@@ -1300,7 +1305,12 @@
       "resizeHtml": "Změnit velikost vloženého HTML",
       "alignLeft": "Zarovnat doleva",
       "alignCenter": "Zarovnat na střed",
-      "alignRight": "Zarovnat doprava"
+      "alignRight": "Zarovnat doprava",
+      "uploadProgress": "Nahrávání {percent} %",
+      "downloadProgress": "Stahování {percent} %",
+      "uploadDone": "Nahráno",
+      "downloadDone": "Staženo",
+      "transferFailed": "Selhalo"
     },
     "componentsNoteContentAreaTaskBlockTaskBlockRenderer": {
       "openInTaskPanel": "Otevřít v panelu úkolu",

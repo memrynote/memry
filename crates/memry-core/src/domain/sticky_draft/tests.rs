@@ -311,3 +311,26 @@ fn a_remote_without_created_at_keeps_the_time_the_draft_first_projected() {
     })
     .expect("created at");
 }
+
+/// Chapter 13: desktop's schema refuses before the create rule, so a create with a `null`
+/// `content` is ledgered for a later build rather than skipped for good.
+#[test]
+fn a_create_the_schema_refuses_is_refused_before_the_create_rule() {
+    let (db, _dir) = open("sticky-draft-refused-create");
+    db.call_blocking(|conn| {
+        for body in [
+            json!({"content": null, "kind": "task", "clock": {"peer": 1}}),
+            json!({"kind": 5, "clock": {"peer": 1}}),
+        ] {
+            let totals = pull(conn, vec![remote(ITEM_TYPE, ID, &body)])?;
+            assert_eq!(
+                totals.refused,
+                [(ITEM_TYPE.to_owned(), ID.to_owned())],
+                "{body}"
+            );
+            assert!(sync_items::load(conn, ITEM_TYPE, ID)?.is_none());
+        }
+        Ok(())
+    })
+    .expect("refused create");
+}

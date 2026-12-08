@@ -2,13 +2,16 @@
 //! `agent:listLocalModels` channels of Electron's `ipc/agent-handlers.ts`. Each command is one
 //! call of `memry_desktop::ai::local_provider`; the key stays in Rust and the renderer learns
 //! only whether one is stored. Also the vault's standing tool approvals that Settings lists and
-//! revokes, the arguments of an approval card (Step 28d, #3545), and the access and approval
-//! preferences of `agent:getPreferences` / `agent:setPreferences` (`agent-handlers.ts:323-326`).
+//! revokes, the trust lists of `agent:editTrustList`, the arguments of an approval card (Step 28d,
+//! #3545), the access and approval preferences of `agent:getPreferences` / `agent:setPreferences`
+//! (`agent-handlers.ts:323-326`) and the chat disclosure (`disclosure-state.ts`).
 
 use std::sync::Arc;
 
+use memry_desktop::agent::chat::{ChatNotice, ConversationView};
 use memry_desktop::agent::runtime::{
-    AgentPreferences, AgentPreferencesUpdate, AgentService, ToolCall, agent_preferences,
+    AgentPreferences, AgentPreferencesUpdate, AgentService, AlwaysAllowScope, DisclosureState,
+    ToolCall, accept_disclosure, agent_preferences, disclosure_state, edit_conversation_trust_list,
     edit_vault_trust_list, set_agent_preferences, vault_trust_list,
 };
 use memry_desktop::ai::catalog::ProbeClient;
@@ -25,6 +28,9 @@ use memry_desktop::session::Session;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, Runtime};
 
+use super::agent_chat::{
+    not_found, notify, required, store_error as agent_store_error, unavailable,
+};
 use super::blocking;
 use super::error::{CommandError, ErrorKind, log_failure};
 
@@ -188,16 +194,22 @@ pub struct AgentToolGrants {
     pub tools: Vec<String>,
 }
 
-/// The vault branch of `EditTrustListRequestSchema`: grants `add`, then revokes `remove`.
+/// `EditTrustListRequestSchema`. `conversationId` is absent only for a vault-scoped edit.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
-pub struct AgentVaultTrustEdit {
+pub struct AgentEditTrustListRequest {
+    #[serde(default)]
+    #[specta(optional)]
+    pub conversation_id: Option<String>,
     #[serde(default)]
     #[specta(optional)]
     pub add: Vec<String>,
     #[serde(default)]
     #[specta(optional)]
     pub remove: Vec<String>,
+    #[serde(default)]
+    #[specta(optional)]
+    pub scope: AlwaysAllowScope,
 }
 
 /// `agent:getToolGrants`. No open vault has no grants, as Electron's unavailable handler answers.
@@ -214,25 +226,97 @@ pub async fn agent_get_tool_grants<R: Runtime>(
     Ok(AgentToolGrants { tools })
 }
 
-/// `agent:editTrustList` with `scope: 'vault'`, which Settings uses to revoke a standing
-/// approval. The gate reads the list at every write call, so the revoke holds from the next one.
+/// `agent:editTrustList` (`agent-handlers.ts:280-305`). `scope: 'vault'` grants `add`, then
+/// revokes `remove`, in the open vault's standing approvals (Settings revokes one this way, naming
+/// no conversation); the gate reads them at every write call, so a revoke holds from the next
+/// one. Otherwise the edit goes to the conversation's trust list and every window hears
+/// `AgentConversationsChangedEvent`. Answers the conversation named, `null` when none is.
 #[tauri::command]
 #[specta::specta]
-pub async fn agent_edit_vault_trust_list<R: Runtime>(
+pub async fn agent_edit_trust_list<R: Runtime>(
     app: AppHandle<R>,
-    edit: AgentVaultTrustEdit,
-) -> Result<AgentToolGrants, CommandError> {
-    blocking("agent_edit_vault_trust_list", move || {
-        let session = app.state::<Session>();
-        let open = session.current().ok_or_else(|| {
-            CommandError::new(ErrorKind::Invalid, "no_vault", "No vault is open.")
-        })?;
-        let config = session.registry().config();
-        edit_vault_trust_list(config, &open.vault_id, &edit.add, &edit.remove)
-            .map(|tools| AgentToolGrants { tools })
-            .map_err(|error| {
-                CommandError::new(ErrorKind::Storage, "agent_prefs_write", error.to_string())
+    request: AgentEditTrustListRequest,
+) -> Result<Option<ConversationView>, CommandError> {
+    let AgentEditTrustListRequest {
+        conversation_id,
+        add,
+        remove,
+        scope,
+    } = request;
+    if scope == AlwaysAllowScope::Vault {
+        let config_app = app.clone();
+        blocking("agent_edit_trust_list", move || {
+            let session = config_app.state::<Session>();
+            let open = session.current().ok_or_else(unavailable)?;
+            let config = session.registry().config();
+            edit_vault_trust_list(config, &open.vault_id, &add, &remove).map_err(|error| {
+                let error =
+                    CommandError::new(ErrorKind::Storage, "agent_prefs_write", error.to_string());
+                log_failure("agent_edit_trust_list", &error);
+                error
             })
+        })
+        .await?;
+        let Some(id) = conversation_id else {
+            return Ok(None);
+        };
+        let (_, store) = required(&app, "agent_edit_trust_list").await?;
+        return blocking("agent_edit_trust_list", move || {
+            let conversation = store
+                .records()
+                .conversation(&id)
+                .map_err(agent_store_error)?;
+            Ok(conversation.map(ConversationView::from))
+        })
+        .await;
+    }
+    let Some(id) = conversation_id else {
+        return Ok(None);
+    };
+    let (_, store) = required(&app, "agent_edit_trust_list").await?;
+    let edits = !add.is_empty() || !remove.is_empty();
+    let edited_id = id.clone();
+    let conversation = blocking("agent_edit_trust_list", move || {
+        let edited = edit_conversation_trust_list(&store, &edited_id, &add, &remove);
+        match edited.map_err(agent_store_error)? {
+            None if edits => Err(not_found("conversation")),
+            edited => Ok(edited),
+        }
+    })
+    .await?;
+    if conversation.is_some() {
+        notify(
+            &app,
+            ChatNotice::ConversationsChanged {
+                conversation_id: id,
+            },
+        );
+    }
+    Ok(conversation.map(ConversationView::from))
+}
+
+/// `agent:getDisclosureState`. App-wide, so it needs no open vault, as in Electron.
+#[tauri::command]
+#[specta::specta]
+pub async fn agent_get_disclosure_state<R: Runtime>(
+    app: AppHandle<R>,
+) -> Result<DisclosureState, CommandError> {
+    Ok(disclosure_state(app.state::<Session>().registry().config()))
+}
+
+/// `agent:acceptDisclosure`: stores `agent.disclosureAccepted = true` in the app config.
+#[tauri::command]
+#[specta::specta]
+pub async fn agent_accept_disclosure<R: Runtime>(
+    app: AppHandle<R>,
+) -> Result<DisclosureState, CommandError> {
+    blocking("agent_accept_disclosure", move || {
+        accept_disclosure(app.state::<Session>().registry().config()).map_err(|error| {
+            let error =
+                CommandError::new(ErrorKind::Storage, "agent_prefs_write", error.to_string());
+            log_failure("agent_accept_disclosure", &error);
+            error
+        })
     })
     .await
 }

@@ -32,8 +32,8 @@ use super::error::{CommandError, ErrorKind};
 use super::notes::open_vault;
 use crate::events::{
     NoteTagsChangedEvent, ProjectCreatedEvent, ProjectDeletedEvent, ProjectUpdatedEvent,
-    TaskCompletedEvent, TaskCreatedEvent, TaskDeletedEvent, TaskMovedEvent, TaskUpdatedEvent,
-    broadcast,
+    TaskCompletedEvent, TaskCreatedEvent, TaskDeletedEvent, TaskMovedEvent, TaskReorderedEvent,
+    TaskUpdatedEvent, broadcast,
 };
 
 pub(super) fn tasks_service<R: Runtime>(app: &AppHandle<R>) -> Result<TasksService, CommandError> {
@@ -61,29 +61,15 @@ where
     .await
 }
 
-/// The events of one task write, after it committed, in the order the service lists them, then
-/// one push request. A refusal has no events and requests nothing.
+/// The events of one task write, after it committed, in the order the service lists them. A
+/// refusal has none. The write's outbox rows ask sync for their push themselves (#7126).
 pub fn announce<R: Runtime, M>(app: &AppHandle<R>, written: &TaskWritten<M>) {
     for event in &written.events {
         announce_event(app, event);
     }
-    if !written.events.is_empty() {
-        request_push(app);
-    }
 }
 
-/// Asks sync to push the outbox rows a landed write queued (`setOnItemEnqueued`). With no
-/// session there is no sync to ask.
-pub(crate) fn request_push<R: Runtime>(app: &AppHandle<R>) {
-    if let Some(supervisor) = app
-        .try_state::<Session>()
-        .and_then(|session| session.sync_supervisor())
-    {
-        supervisor.request_push();
-    }
-}
-
-/// Runs one status write; a landed one rewrote its project's `statuses` and requests a push.
+/// Runs one status write; a landed one rewrote its project's `statuses`.
 async fn status_write<R, E, F>(
     app: AppHandle<R>,
     command: &'static str,
@@ -94,17 +80,10 @@ where
     E: CoreError,
     F: FnOnce(&TasksService) -> Result<StatusMutation, E> + Send + 'static,
 {
-    run(app, command, move |tasks, app| {
-        let mutation = work(tasks)?;
-        if mutation.success {
-            request_push(app);
-        }
-        Ok::<_, E>(mutation)
-    })
-    .await
+    run(app, command, move |tasks, _| work(tasks)).await
 }
 
-/// The renderer event of one task write's `event`; `taskReordered` sends no `tasks:*` event.
+/// The renderer event of one task write's `event`.
 pub fn announce_event<R: Runtime>(app: &AppHandle<R>, event: &TaskEvent) {
     match event {
         TaskEvent::Created(id) => broadcast(app, TaskCreatedEvent { id: id.clone() }),
@@ -116,7 +95,12 @@ pub fn announce_event<R: Runtime>(app: &AppHandle<R>, event: &TaskEvent) {
         TaskEvent::ProjectCreated(id) => broadcast(app, ProjectCreatedEvent { id: id.clone() }),
         TaskEvent::ProjectUpdated(id) => broadcast(app, ProjectUpdatedEvent { id: id.clone() }),
         TaskEvent::ProjectDeleted(id) => broadcast(app, ProjectDeletedEvent { id: id.clone() }),
-        TaskEvent::Reordered(_) => {}
+        TaskEvent::Reordered(ids) => broadcast(
+            app,
+            TaskReorderedEvent {
+                task_ids: ids.clone(),
+            },
+        ),
     }
 }
 

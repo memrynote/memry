@@ -7,6 +7,7 @@ export * from './queries.ts'
 export * from './commands-types.ts'
 export * from './commands.ts'
 export * from './tree.ts'
+export { upcomingDueDates } from './repeat-completion.ts'
 
 export function createTasksDomain(
   deps: CreateTasksCommandsDeps & {

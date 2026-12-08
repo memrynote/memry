@@ -45,3 +45,13 @@ pub struct AgentTurnEndedEvent {
     pub outcome: TurnOutcome,
     pub message: Option<String>,
 }
+
+/// A tool of the agent asks this window on `channel` (`agent_mcp:get_current_note`,
+/// `agent_mcp:insert_at_cursor`, ...): the window fetches the payload with
+/// `agent_mcp_get_request` and answers with `agent_mcp_respond`. Sent to the asked window only.
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type, tauri_specta::Event)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentMcpRequestedEvent {
+    pub request_id: String,
+    pub channel: String,
+}

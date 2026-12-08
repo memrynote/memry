@@ -238,6 +238,10 @@
     "voiceMemo": "Äänimuistio",
     "play": "Toista",
     "pause": "Keskeytä",
+    "mute": "Mykistä",
+    "unmute": "Poista mykistys",
+    "seek": "Siirry",
+    "volume": "Äänenvoimakkuus",
     "audioPosition": "Toistokohta",
     "transcription": "Litterointi",
     "processing": "käsitellään",
@@ -255,6 +259,7 @@
   },
   "reminder": {
     "dataUnavailable": "Muistutustiedot eivät ole saatavilla.",
+    "due": "Erääntyy {date}",
     "triggered": "Muistutus aktivoitu",
     "source": "Lähde",
     "journalTitle": "Päiväkirja – {date}",

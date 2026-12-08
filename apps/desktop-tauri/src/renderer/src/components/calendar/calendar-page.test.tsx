@@ -104,6 +104,7 @@ const SAMPLE_SOURCES: CalendarSourceRecord[] = [
     syncCursor: null,
     syncStatus: 'ok',
     lastSyncedAt: null,
+    lastError: null,
     metadata: null,
     archivedAt: null,
     syncedAt: null,
@@ -151,6 +152,7 @@ const SAMPLE_ITEMS: CalendarProjectionItem[] = [
       kind: null,
       isMemryManaged: true
     },
+    snoozeOffsetMinutes: null,
     binding: null
   },
   {
@@ -173,6 +175,7 @@ const SAMPLE_ITEMS: CalendarProjectionItem[] = [
       kind: null,
       isMemryManaged: true
     },
+    snoozeOffsetMinutes: null,
     binding: null
   },
   {
@@ -195,6 +198,7 @@ const SAMPLE_ITEMS: CalendarProjectionItem[] = [
       kind: null,
       isMemryManaged: true
     },
+    snoozeOffsetMinutes: null,
     binding: null
   },
   {
@@ -217,6 +221,7 @@ const SAMPLE_ITEMS: CalendarProjectionItem[] = [
       kind: null,
       isMemryManaged: true
     },
+    snoozeOffsetMinutes: null,
     binding: null
   },
   {
@@ -239,6 +244,7 @@ const SAMPLE_ITEMS: CalendarProjectionItem[] = [
       kind: 'calendar',
       isMemryManaged: false
     },
+    snoozeOffsetMinutes: null,
     binding: null
   },
   {
@@ -261,6 +267,7 @@ const SAMPLE_ITEMS: CalendarProjectionItem[] = [
       kind: 'calendar',
       isMemryManaged: true
     },
+    snoozeOffsetMinutes: null,
     binding: {
       provider: 'google',
       remoteCalendarId: 'remote-work',
@@ -297,7 +304,9 @@ describe('CalendarPage', () => {
     vi.mocked(window.api.settings.getCalendarGoogleSettings).mockResolvedValue({
       defaultTargetCalendarId: null,
       onboardingCompleted: true,
-      promoteConfirmDismissed: false
+      promoteConfirmDismissed: false,
+      pushEventsToGoogle: true,
+      agentReadEventsConsent: false
     })
     vi.mocked(window.api.settings.setCalendarGoogleSettings).mockResolvedValue({ success: true })
     mockListSources.mockResolvedValue({ sources: SAMPLE_SOURCES })
@@ -716,12 +725,12 @@ describe('CalendarPage', () => {
   // otherwise promotion would silently widen what the agent can read.
   it('promotes external events directly when the confirmation is dismissed', async () => {
     const user = userEvent.setup()
-    const api: {
+    const api = window.api as unknown as {
       settings: {
         getCalendarGoogleSettings: ReturnType<typeof vi.fn>
         setCalendarGoogleSettings: ReturnType<typeof vi.fn>
       }
-    } = window.api
+    }
     api.settings.getCalendarGoogleSettings.mockResolvedValue({
       promoteConfirmDismissed: true,
       agentReadEventsConsent: true
@@ -775,6 +784,7 @@ describe('CalendarPage', () => {
         kind: 'calendar',
         isMemryManaged: false
       },
+      snoozeOffsetMinutes: null,
       binding: null
     }
     mockListSources.mockResolvedValue({

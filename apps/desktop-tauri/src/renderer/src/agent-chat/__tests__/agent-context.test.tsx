@@ -837,5 +837,8 @@ describe('agentReducer', () => {
     expect(agentReducer(state, turnError('claude CLI is missing')).error).toBe(
       'claude CLI is missing'
     )
+    // Main cuts a long error to the start of the stored text and an ellipsis.
+    expect(agentReducer(state, turnError('model over…')).error).toBeNull()
+    expect(agentReducer(state, turnError('model under…')).error).toBe('model under…')
   })
 })

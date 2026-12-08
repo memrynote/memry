@@ -574,6 +574,11 @@
     "upload": {
       "failed": "Kan dat bestand niet bijvoegen"
     },
+    "paste": {
+      "attachmentMissing": "Een geplakte bijlage staat niet meer in de kluis waaruit hij is gekopieerd, dus het blok is weggelaten",
+      "attachmentFailed": "Een geplakte bijlage kon niet naar deze notitie worden gehaald, dus het blok is weggelaten",
+      "filesUnreadable": "De gekopieerde bestanden konden niet worden gelezen. Kopieer ze opnieuw in je bestandsbeheer."
+    },
     "checkboxTask": {
       "converted": "Selectievakje omgezet in taak",
       "hint": "Een nieuw selectievakje wordt een taak. Druk op {undo} om het als selectievakje te houden.",
@@ -1300,7 +1305,12 @@
       "resizeHtml": "Formaat van HTML-insluiting wijzigen",
       "alignLeft": "Links uitlijnen",
       "alignCenter": "Centreren",
-      "alignRight": "Rechts uitlijnen"
+      "alignRight": "Rechts uitlijnen",
+      "uploadProgress": "{percent}% geüpload",
+      "downloadProgress": "{percent}% gedownload",
+      "uploadDone": "Geüpload",
+      "downloadDone": "Gedownload",
+      "transferFailed": "Mislukt"
     },
     "componentsNoteContentAreaTaskBlockTaskBlockRenderer": {
       "openInTaskPanel": "Openen in taakpaneel",

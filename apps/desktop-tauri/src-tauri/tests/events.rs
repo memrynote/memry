@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex};
 use memry_desktop::locale::LocaleService;
 use memry_desktop::notes::index::LinkChanges;
 use memry_desktop::sync::events::{
-    ItemOperation, PulledItem, SyncEvent, TransferPhase, TransferStep,
+    AttachmentDirection, ItemOperation, PulledItem, SyncEvent, TransferPhase, TransferStep,
 };
 use memry_desktop::tasks::service::{TaskEvent, TaskWritten};
 use memry_tauri::commands::tasks::announce;
@@ -13,7 +13,8 @@ use memry_tauri::events::{
     ProjectDeletedEvent, ProjectUpdatedEvent, SyncAttachmentUploadFailedEvent,
     SyncDownloadProgressEvent, SyncItemSyncedEvent, SyncUploadProgressEvent,
     TaskActivityCreatedEvent, TaskCompletedEvent, TaskCreatedEvent, TaskDeletedEvent,
-    TaskMovedEvent, TaskUpdatedEvent, announce_links, broadcast, broadcast_sync_event, send_to,
+    TaskMovedEvent, TaskReorderedEvent, TaskUpdatedEvent, announce_links, broadcast,
+    broadcast_sync_event, send_to,
 };
 use serde::{Deserialize, Serialize};
 use tauri::test::{MockRuntime, mock_app};
@@ -146,7 +147,8 @@ fn a_pulled_page_reaches_the_renderer_as_one_item_synced_event() {
 }
 
 /// `sync-attachment-handlers.ts:242-258`: a transfer's step reaches the renderer in Electron's
-/// `UploadProgressEvent` and `DownloadProgressEvent`.
+/// `UploadProgressEvent` and `DownloadProgressEvent`, plus the file it moves as `diskPath`, which
+/// a file block matches (#3535); a step with no file sends none.
 #[test]
 fn a_transfer_step_reaches_the_renderer_in_electrons_progress_payload() {
     let app = mock_app();
@@ -157,6 +159,7 @@ fn a_transfer_step_reaches_the_renderer_in_electrons_progress_payload() {
     let heard = hear(app.handle(), &names);
     let step = |progress, status| TransferStep {
         attachment_id: "a1".into(),
+        disk_path: (progress < 100).then(|| "attachments/n1/report.pdf".into()),
         progress,
         status,
     };
@@ -173,6 +176,7 @@ fn a_transfer_step_reaches_the_renderer_in_electrons_progress_payload() {
     let progress = |progress, status| serde_json::json!({ "attachmentId": "a1", "progress": progress, "status": status });
     let mut upload = progress(33, "encrypting");
     upload["sessionId"] = "".into();
+    upload["diskPath"] = "attachments/n1/report.pdf".into();
     assert_eq!(
         *heard.lock().expect("lock"),
         [
@@ -184,38 +188,48 @@ fn a_transfer_step_reaches_the_renderer_in_electrons_progress_payload() {
 
 /// A refused upload's reason reaches the renderer in the app's language, as Electron's
 /// `reportRefusedUpload` sends `errors:attachment.textInMediaFile` localized
-/// (`sync-activity.ts:56-66`); any other failure sends no `reason`.
+/// (`sync-activity.ts:56-66`); any other failure sends no `reason`. Each says which way the file
+/// was going, so a failed download does not read as an upload (#3535).
 #[test]
 fn an_upload_refusal_tells_its_reason_in_the_apps_language() {
     let app = mock_app();
     app.manage(Arc::new(LocaleService::new("de")));
     let heard = hear(&app, &[SyncAttachmentUploadFailedEvent::NAME]);
-    let failed = |reason: Option<&str>| SyncEvent::AttachmentFailed {
+    let failed = |reason: Option<&str>, direction| SyncEvent::AttachmentFailed {
         note_id: "n1".into(),
         disk_path: "attachments/n1/photo.png".into(),
         error: "errors:attachment.textInMediaFile".into(),
+        direction,
         category: None,
         reason: reason.map(str::to_owned),
     };
 
     broadcast_sync_event(
         app.handle(),
-        &failed(Some("errors:attachment.textInMediaFile")),
+        &failed(
+            Some("errors:attachment.textInMediaFile"),
+            AttachmentDirection::Upload,
+        ),
     );
-    broadcast_sync_event(app.handle(), &failed(None));
+    broadcast_sync_event(app.handle(), &failed(None, AttachmentDirection::Upload));
+    broadcast_sync_event(app.handle(), &failed(None, AttachmentDirection::Download));
 
     let payload = serde_json::json!({
         "noteId": "n1",
         "diskPath": "attachments/n1/photo.png",
         "error": "errors:attachment.textInMediaFile",
+        "direction": "upload",
     });
     let mut refused = payload.clone();
     refused["reason"] = "Diese Datei enthält Text statt der Medien, die ihr Name angibt".into();
+    let mut download = payload.clone();
+    download["direction"] = "download".into();
     assert_eq!(
         *heard.lock().expect("lock"),
         [
             (SyncAttachmentUploadFailedEvent::NAME, refused),
             (SyncAttachmentUploadFailedEvent::NAME, payload),
+            (SyncAttachmentUploadFailedEvent::NAME, download),
         ]
     );
 }
@@ -455,6 +469,28 @@ fn a_task_write_reaches_the_renderer_as_the_publishers_events_in_order() {
             (TaskUpdatedEvent::NAME, serde_json::json!({ "id": "t5" })),
         ],
         "each event once, in the write's order; a refusal sends nothing"
+    );
+}
+
+#[test]
+fn a_task_reorder_reaches_the_renderer_as_one_event_naming_every_task() {
+    let app = mock_app();
+    let heard = hear(&app, &[TaskReorderedEvent::NAME, TaskUpdatedEvent::NAME]);
+    let written = TaskWritten {
+        mutation: (),
+        events: vec![TaskEvent::Reordered(vec!["t1".into(), "t2".into()])],
+    };
+
+    announce(app.handle(), &written);
+
+    let heard = heard.lock().expect("lock");
+    assert_eq!(
+        *heard,
+        [(
+            TaskReorderedEvent::NAME,
+            serde_json::json!({ "taskIds": ["t1", "t2"] })
+        )],
+        "one event for the whole reorder, not one per task"
     );
 }
 

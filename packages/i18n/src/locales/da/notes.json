@@ -574,6 +574,11 @@
     "upload": {
       "failed": "Kunne ikke vedhæfte filen"
     },
+    "paste": {
+      "attachmentMissing": "En indsat vedhæftning findes ikke længere i den boks, den blev kopieret fra, så dens blok blev udeladt",
+      "attachmentFailed": "En indsat vedhæftning kunne ikke hentes ind i denne note, så dens blok blev udeladt",
+      "filesUnreadable": "De kopierede filer kunne ikke læses. Kopiér dem igen i din filhåndtering."
+    },
     "checkboxTask": {
       "converted": "Afkrydsningsfelt omdannet til opgave",
       "hint": "Et nyt afkrydsningsfelt bliver til en opgave. Tryk på {undo} for at beholde det som afkrydsningsfelt.",
@@ -1300,7 +1305,12 @@
       "resizeHtml": "Ændr størrelse på HTML-indlejring",
       "alignLeft": "Justér til venstre",
       "alignCenter": "Justér til midten",
-      "alignRight": "Justér til højre"
+      "alignRight": "Justér til højre",
+      "uploadProgress": "Uploader {percent} %",
+      "downloadProgress": "Henter {percent} %",
+      "uploadDone": "Uploadet",
+      "downloadDone": "Hentet",
+      "transferFailed": "Mislykkedes"
     },
     "componentsNoteContentAreaTaskBlockTaskBlockRenderer": {
       "openInTaskPanel": "Åbn i opgavepanelet",

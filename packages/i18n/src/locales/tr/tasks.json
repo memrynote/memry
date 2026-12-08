@@ -740,11 +740,18 @@
       "exampleBuyMilkTomorrowHighPersonal": "Örnek: “Süt al !tomorrow !!high #kişisel”"
     },
     "componentsTasksQuickAddQuickOptionsBar": {
-      "quickOptions": "Hızlı seçenekler:"
+      "quickOptions": "Hızlı seçenekler:",
+      "insertOption": "{option} ekle: {description}",
+      "dueToday": "Bugün teslim",
+      "dueTomorrow": "Yarın teslim",
+      "highPriority": "Yüksek öncelik",
+      "lowPriority": "Düşük öncelik",
+      "setProject": "Proje belirle"
     },
     "componentsTasksRepeatIndicator": {
       "of": "/ ",
-      "completed": "tamamlandı"
+      "completed": "tamamlandı",
+      "ariaLabel": "Tekrarlanan: {rule}"
     },
     "componentsTasksRepeatPicker": {
       "selectRepeatFrequency": "Tekrar sıklığını seçin",
@@ -835,6 +842,14 @@
       "noUpcomingTasks": "Yaklaşan görev yok",
       "tasksDueInTheNext7DaysWillAppearHerePlanYourWeekByAdding": "Son tarihi önümüzdeki 7 gün içinde olan görevler burada görünür. Birkaç görev ekleyerek haftanızı planlayın.",
       "addTask2": "Görev ekle"
+    },
+    "componentsTasksTaskRow": {
+      "ariaLabel": "Görev: {title}",
+      "ariaLabelCompleted": "Görev: {title}, tamamlandı",
+      "selectTask": "{title} görevini seç"
+    },
+    "componentsTasksSectionDivider": {
+      "addTaskTo": "{section} bölümüne görev ekle"
     }
   },
   "phaseI": {

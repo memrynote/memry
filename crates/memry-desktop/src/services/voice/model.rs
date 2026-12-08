@@ -2,7 +2,9 @@
 //! through transformers.js (`voice-transcription-worker.ts`) and writes the marker
 //! `whisper-small.json` once it loads. This app runs whisper.cpp, which reads one ggml file, so
 //! it downloads `ggml-small.bin` at a pinned revision and writes its own marker `ggml-small.json`
-//! last. Electron's marker alone never counts as downloaded; it is ignored and never deleted.
+//! last. Electron's marker alone never counts as downloaded, and it is never deleted. While
+//! Electron's profile holds it and this model is not downloaded, the status asks Settings for a
+//! one-time notice that the model downloads again (`redownload`).
 //!
 //! The file is fetched by the embedding model's [`ModelSource`]: size and SHA-256 checked before
 //! use, the `.part` resumed with a `Range` request, a file that fails its hash removed.
@@ -32,6 +34,8 @@ pub const SIZE: u64 = 487_601_967;
 pub const SHA256: &str = "1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b";
 const MARKER: &str = "ggml-small.json";
 const MARKER_MODEL: &str = "ggml-small";
+/// Electron's marker, written once `Xenova/whisper-small` loaded (`voice-model.ts:40`).
+const ELECTRON_MARKER: &str = "whisper-small.json";
 /// A hang guard for the whole download (about 490 MB), not a speed bound.
 const DOWNLOAD_DEADLINE: Duration = Duration::from_secs(4 * 60 * 60);
 
@@ -44,6 +48,9 @@ pub struct VoiceModelStatus {
     pub loaded: bool,
     pub loading: bool,
     pub error: Option<String>,
+    /// Electron had downloaded its Whisper model and this one is not downloaded: Settings says
+    /// once that the model downloads again. New with this app.
+    pub redownload: bool,
 }
 
 pub struct VoiceModel {
@@ -55,6 +62,8 @@ pub struct VoiceModel {
     cancel: CancellationToken,
     /// The last download's failure, cleared when the next download starts or succeeds.
     error: Mutex<Option<String>>,
+    /// Electron's `whisper-small.json`, when this launch reads an Electron profile.
+    electron_marker: Option<PathBuf>,
 }
 
 impl VoiceModel {
@@ -76,7 +85,14 @@ impl VoiceModel {
             downloading: AtomicUsize::new(0),
             cancel: CancellationToken::new(),
             error: Mutex::new(None),
+            electron_marker: None,
         }
+    }
+
+    /// Reads Electron's marker from its profile `profile_dir` (Electron's `userData`).
+    pub fn with_electron_profile(mut self, profile_dir: &Path) -> Self {
+        self.electron_marker = Some(model_dir(profile_dir).join(ELECTRON_MARKER));
+        self
     }
 
     pub fn model_path(&self) -> PathBuf {
@@ -99,9 +115,10 @@ impl VoiceModel {
     /// earlier one when it starts, as each of Electron's progress phases rewrites its one
     /// `error` (`voice-model.ts:308-318`).
     pub fn status(&self, engine: &LocalEngine) -> VoiceModelStatus {
+        let downloaded = self.downloaded();
         VoiceModelStatus {
             name: MODEL_NAME.to_owned(),
-            downloaded: self.downloaded(),
+            downloaded,
             loaded: engine.loaded(),
             loading: self.downloading.load(Ordering::SeqCst) > 0 || engine.loading(),
             error: engine.error().or_else(|| {
@@ -110,6 +127,7 @@ impl VoiceModel {
                     .unwrap_or_else(PoisonError::into_inner)
                     .clone()
             }),
+            redownload: !downloaded && self.electron_marker.as_deref().is_some_and(Path::is_file),
         }
     }
 

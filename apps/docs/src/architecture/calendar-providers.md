@@ -59,15 +59,23 @@ so the format is unchanged, but the merge never adopts a remote one (`merge.rs`)
 seen from another device starts with no cursor and pulls in full. Taking another device's token
 would make the next pull incremental from a point this device never reached.
 
-Three more tables hold per-device state and never sync:
+Two more tables hold per-device state and never sync:
 
 - `calendar_source_states`: each feed's last fetch outcome, its `ETag` and `Last-Modified`
   validators, and its refresh interval and next refresh time.
 - `calendar_push_queue`: the changes this device still has to write to a provider. See
   [The push queue](#the-push-queue).
-- `calendar_device_calendars`: the ids of the macOS Calendar calendars an Electron install routed
-  events to. The Electron import fills it, and write routing reads it so that an event on one of
-  those calendars is never pushed to Google.
+
+<!-- legacy:start -->
+
+This part is for readers of data that the Electron version of memrynote, the desktop app released
+before this one, left behind.
+
+A third per-device table, `calendar_device_calendars`, holds the ids of the macOS Calendar
+calendars an Electron install routed events to and never syncs. The Electron import fills it, and
+write routing reads it so that an event on one of those calendars is never pushed to Google.
+
+<!-- legacy:end -->
 
 ### All-day dates
 
@@ -337,8 +345,7 @@ the Rust side ship in one build, so there are no permanent aliases. The renderer
 - **Credentials** are stored per provider in the OS keychain under the service
   `com.memrynote.memry.calendar.<providerId>`, with the account key `<kind>-<accountId>`
   (`credentials.rs`). The kinds are `access-token`, `refresh-token` and `password`. Credentials
-  never sync. The Electron app's `com.memry.calendar.<providerId>` entries are read only by the
-  import of Electron data (`electron_import/secrets/`).
+  never sync.
 - **Settings** live in one `calendar.<providerId>` group per provider
   (`crates/memry-core/src/domain/app_settings/groups.rs`). `calendar.google` keeps its shape,
   including `pushEventsToGoogle` and `defaultTargetCalendarId`. Other providers share a base
@@ -359,6 +366,16 @@ the Rust side ship in one build, so there are no permanent aliases. The renderer
   only from those. An ICS feed stays hidden from the agent until ICS itself is allowed, whatever
   the answer for Google was. See
   [AI access per calendar service](/user-guide/calendar#ai-access-is-asked-per-calendar-service).
+
+<!-- legacy:start -->
+
+This part is for readers of credentials that the Electron version of memrynote, the desktop app
+released before this one, left behind.
+
+The Electron app's `com.memry.calendar.<providerId>` keychain entries are read only by the import
+of Electron data (`electron_import/secrets/`).
+
+<!-- legacy:end -->
 
 ## Cross-version compatibility
 

@@ -38,6 +38,10 @@ pub struct ImportQueued {
     /// queued. Its `clock` and `fieldClocks` fill their columns.
     pub minted: Option<String>,
     pub enqueued_at: i64,
+    /// Whether the change also queues its calendar provider push, as every local edit does. A
+    /// never-synced row of a profile with no sync device does not: Electron queues it for the
+    /// memrynote push only (`seedUnclocked`) and writes to a provider only on a local edit.
+    pub provider_push: bool,
 }
 
 /// The `sync_items` tombstone of a queued delete. `payload` is the delete body Electron pushes,
@@ -87,7 +91,14 @@ impl ImportWriter {
                 item_id: item.item_id.clone(),
                 op: item.op,
             };
+            let held = match item.provider_push {
+                true => None,
+                false => Some(provider_pushes(&tx, &item.item_id)?),
+            };
             queued.push(outbox::enqueue(&tx, &change, item.enqueued_at)?.is_some());
+            if let Some(held) = held {
+                drop_provider_pushes(&tx, &item.item_id, &held)?;
+            }
         }
         tx.commit().map_err(failed)?;
         Ok(queued)
@@ -152,6 +163,36 @@ impl ImportWriter {
     pub fn is_local_only_note(&self, id: &str) -> Result<bool, StorageError> {
         crate::domain::note_files::is_local_only(&self.data, id)
     }
+}
+
+/// The `source_type` of each provider push queued for `source_id`.
+fn provider_pushes(tx: &Connection, source_id: &str) -> Result<Vec<String>, StorageError> {
+    let mut stmt = tx
+        .prepare("SELECT source_type FROM calendar_push_queue WHERE source_id = ?1")
+        .map_err(failed)?;
+    stmt.query_map([source_id], |row| row.get(0))
+        .map_err(failed)?
+        .collect::<Result<_, _>>()
+        .map_err(failed)
+}
+
+/// Drops the provider pushes [`outbox::enqueue`] just queued for `source_id`, keeping the ones
+/// `held` names, which were queued before.
+fn drop_provider_pushes(
+    tx: &Connection,
+    source_id: &str,
+    held: &[String],
+) -> Result<(), StorageError> {
+    for source_type in provider_pushes(tx, source_id)? {
+        if !held.contains(&source_type) {
+            tx.execute(
+                "DELETE FROM calendar_push_queue WHERE source_type = ?1 AND source_id = ?2",
+                params![source_type, source_id],
+            )
+            .map_err(failed)?;
+        }
+    }
+    Ok(())
 }
 
 /// Writes the minted payload over the live record, its clock and field clocks into their

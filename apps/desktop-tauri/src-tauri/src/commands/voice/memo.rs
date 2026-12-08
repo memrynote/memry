@@ -147,9 +147,6 @@ async fn announce_outcome<R: Runtime>(
                 item_id: item_id.to_owned(),
             },
         );
-        if let Some(supervisor) = session.sync_supervisor() {
-            supervisor.request_push();
-        }
     }
     if result.success {
         let transcription = result.transcription.clone().unwrap_or_default();

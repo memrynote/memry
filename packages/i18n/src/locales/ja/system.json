@@ -55,7 +55,8 @@
       "highlight": "ハイライトのリマインダー",
       "task": "タスクのリマインダー",
       "fallback": "リマインダーの時刻です",
-      "default": "リマインダー"
+      "default": "リマインダー",
+      "due": "期限：{date}"
     }
   },
   "error": {

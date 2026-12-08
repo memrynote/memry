@@ -574,6 +574,11 @@
     "upload": {
       "failed": "Не вдалося прикріпити цей файл"
     },
+    "paste": {
+      "attachmentMissing": "Вставленого вкладення більше немає в сховищі, з якого його скопійовано, тому його блок пропущено",
+      "attachmentFailed": "Не вдалося перенести вставлене вкладення в цю нотатку, тому його блок пропущено",
+      "filesUnreadable": "Не вдалося прочитати скопійовані файли. Скопіюйте їх ще раз у файловому менеджері."
+    },
     "checkboxTask": {
       "converted": "Прапорець перетворено на завдання",
       "hint": "Новий прапорець стає завданням. Натисніть {undo}, щоб залишити його прапорцем.",
@@ -1300,7 +1305,12 @@
       "resizeHtml": "Змінити розмір вбудованого HTML",
       "alignLeft": "Вирівняти ліворуч",
       "alignCenter": "Вирівняти по центру",
-      "alignRight": "Вирівняти праворуч"
+      "alignRight": "Вирівняти праворуч",
+      "uploadProgress": "Вивантаження {percent}%",
+      "downloadProgress": "Завантаження {percent}%",
+      "uploadDone": "Вивантажено",
+      "downloadDone": "Завантажено",
+      "transferFailed": "Помилка"
     },
     "componentsNoteContentAreaTaskBlockTaskBlockRenderer": {
       "openInTaskPanel": "Відкрити в панелі завдань",

@@ -109,15 +109,6 @@ export function unwrapIpcResult<T>(
 }
 
 /**
- * The fixed English lock refusal an error carries, or null. Agent replies use
- * this so the model reads the same text in every locale (#2606).
- */
-export function getVaultLockRefusal(error: unknown): string | null {
-  const message = stripKnownPrefixes(rawMessage(error))
-  return FIXED_MESSAGE_KEYS.has(message) ? message : null
-}
-
-/**
  * The rejection of a Tauri command: the serialized `CommandError` of the Rust side, a plain
  * object rather than an `Error`.
  */

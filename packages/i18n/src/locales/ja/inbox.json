@@ -238,6 +238,10 @@
     "voiceMemo": "ボイスメモ",
     "play": "再生",
     "pause": "一時停止",
+    "mute": "ミュート",
+    "unmute": "ミュート解除",
+    "seek": "シーク",
+    "volume": "音量",
     "audioPosition": "再生位置",
     "transcription": "文字起こし",
     "processing": "処理中",
@@ -255,6 +259,7 @@
   },
   "reminder": {
     "dataUnavailable": "リマインダーのデータを利用できません。",
+    "due": "期限：{date}",
     "triggered": "リマインダーを通知しました",
     "source": "ソース",
     "journalTitle": "ジャーナル — {date}",

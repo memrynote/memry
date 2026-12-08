@@ -102,6 +102,26 @@ pub fn read_local(settings: &AppSettings, key: &str) -> Result<Option<Value>, St
     Ok(read.value)
 }
 
+/// On vault open: the synced leaves an earlier build kept in a local group move into the synced
+/// item (see `AppSettings::promote_stranded`): every calendar group, and the `features` flags
+/// as Electron's `seedFeaturesSyncedSettings` seeds them (chapter 13, `features` compat). A
+/// failure leaves them where they were and never blocks the open.
+fn promote_stranded(settings: &AppSettings) {
+    for group in calendar::GROUPS.iter().chain(&["features"]) {
+        match settings.promote_stranded(group) {
+            Ok(0) => {}
+            Ok(promoted) => tracing::info!(
+                scope = "Settings",
+                "promoted {promoted} settings of `{group}` into settings sync"
+            ),
+            Err(error) => tracing::warn!(
+                scope = "Settings",
+                "could not promote the settings of `{group}`: {error}"
+            ),
+        }
+    }
+}
+
 fn object(value: Value) -> Map<String, Value> {
     match value {
         Value::Object(map) => map,
@@ -322,11 +342,11 @@ impl SettingsService {
     /// On vault open: seeds the vault's settings from the `config.json` preferences once, while
     /// every portable value is still the default, and gives a vault with no preferences the
     /// app-level language the user picked on the first-run screens. Refreshes the startup cache.
-    /// Promotes the calendar leaves an earlier build left in the local groups
-    /// ([`calendar::promote_stranded`]).
+    /// Promotes the synced leaves an earlier build left in the local groups
+    /// ([`promote_stranded`]).
     pub fn on_open(&self, vault: &OpenVault) -> Result<(), SettingsError> {
         let settings = self.settings(vault)?;
-        calendar::promote_stranded(&settings);
+        promote_stranded(&settings);
         let general_now = object(settings.get_group("general")?.value);
         let editor_now = object(settings.get_group("editor")?.value);
         let general_defaults = object(group_defaults("general").unwrap_or_default());

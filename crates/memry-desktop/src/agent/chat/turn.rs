@@ -11,10 +11,14 @@ use futures_util::StreamExt as _;
 use serde_json::{Map, Value, json};
 use tokio_util::sync::CancellationToken;
 
+use super::coalesce::{Coalescer, json_char_len};
+use super::compaction::{COMPACTION_THRESHOLD, Compaction, compact, estimate_tokens};
 use super::prompt::{AssembleInput, PromptContext, assemble};
+use super::sources::{SourceRef, extract_source_refs};
+use super::title::{TitleRun, should_title};
 use super::{
     AgentBackendOptions, AgentTurnPermissions, BackendEvent, BackendRun, ChatBackends, ChatNotice,
-    ChatSink, StreamEvent, TurnOutcome,
+    ChatSink, OneShotRun, StreamEvent, TurnOutcome,
 };
 use crate::agent::runtime::{AgentEventError, Turn, VaultAgent};
 use crate::agent::store::{AgentError, AgentStore, MessageEdit, NewMessage};
@@ -25,6 +29,9 @@ const SCOPE: &str = "AgentRuntime:Turn";
 const MAX_ARG_KEYS: usize = 12;
 const MAX_ARG_CHARS: usize = 200;
 const MAX_ERROR_CHARS: usize = 500;
+/// The JSON size of the error a turn's end carries. Every window hears the end, and the
+/// all-window events stay under 1 KiB (#3545 Events); the stored reply keeps the whole error.
+const MAX_END_MESSAGE_BYTES: usize = 768;
 
 pub struct TurnInput {
     pub conversation_id: String,
@@ -35,7 +42,9 @@ pub struct TurnInput {
     pub turn_id: String,
 }
 
-/// Runs the turn `turn` holds to its end, then releases it and announces the end.
+/// Runs the turn `turn` holds to its end, then releases it and announces the end, then waits for
+/// the title run a first turn starts. Electron waits for it before it releases the turn
+/// (`turn.ts:421`, `runtime.ts:300`), so a send right after `turn_completed` can be refused.
 pub async fn run_turn(
     agent: Arc<VaultAgent>,
     store: Arc<AgentStore>,
@@ -46,7 +55,9 @@ pub async fn run_turn(
 ) {
     let conversation_id = input.conversation_id.clone();
     let turn_id = input.turn_id.clone();
-    let (outcome, message) = match drive(&agent, &store, &turn, &*backends, &*sink, input).await {
+    let mut title = None;
+    let driven = drive(&agent, &store, &turn, &*backends, &sink, input, &mut title).await;
+    let (outcome, message) = match driven {
         Ok(end) => end,
         Err(error) => {
             tracing::error!(scope = SCOPE, %error, "the agent turn failed");
@@ -58,17 +69,39 @@ pub async fn run_turn(
         conversation_id,
         turn_id,
         outcome,
-        message,
+        message: message.map(end_message),
     });
+    if let Some(title) = title
+        && let Err(error) = title.await
+    {
+        tracing::error!(scope = SCOPE, %error, "the conversation title run failed");
+    }
+}
+
+/// `message` cut to [`MAX_END_MESSAGE_BYTES`] of JSON, with an ellipsis when cut.
+fn end_message(message: String) -> String {
+    if message.chars().map(json_char_len).sum::<usize>() <= MAX_END_MESSAGE_BYTES {
+        return message;
+    }
+    let mut used = '…'.len_utf8();
+    let end = message
+        .char_indices()
+        .find(|&(_, ch)| {
+            used += json_char_len(ch);
+            used > MAX_END_MESSAGE_BYTES
+        })
+        .map_or(message.len(), |(at, _)| at);
+    format!("{}…", &message[..end])
 }
 
 async fn drive(
-    agent: &VaultAgent,
-    store: &AgentStore,
+    agent: &Arc<VaultAgent>,
+    store: &Arc<AgentStore>,
     turn: &Turn,
     backends: &dyn ChatBackends,
-    sink: &dyn ChatSink,
+    sink: &Arc<dyn ChatSink>,
     input: TurnInput,
+    title: &mut Option<tokio::task::JoinHandle<()>>,
 ) -> Result<(TurnOutcome, Option<String>), AgentError> {
     let conversation_id = input.conversation_id.as_str();
     let Some(backend) = backends.get(input.options.backend) else {
@@ -79,6 +112,10 @@ async fn drive(
     // carries its own tool context inside a turn, so replaying them would feed them twice.
     let mut history = store.records().messages(conversation_id)?;
     history.retain(|message| message.role != "tool_call");
+    let titled = should_title(
+        store.records().conversation(conversation_id)?.as_ref(),
+        &history,
+    );
     let user = store.records().append_message(&NewMessage {
         id: None,
         conversation_id,
@@ -89,6 +126,17 @@ async fn drive(
         status: "completed",
     })?;
     sink.notice(upserted(conversation_id, &user.id));
+    if titled {
+        *title = Some(tokio::spawn(super::title::generate(TitleRun {
+            agent: Arc::clone(agent),
+            store: Arc::clone(store),
+            backend: Arc::clone(&backend),
+            sink: Arc::clone(sink),
+            conversation_id: input.conversation_id.clone(),
+            text: input.text.clone(),
+            options: input.options.clone(),
+        })));
+    }
 
     let cancel = CancellationToken::new();
     let kill = cancel.clone();
@@ -101,15 +149,40 @@ async fn drive(
         has = backend.turn_has_tools(&input.options) => has,
     };
     let permissions = input.permissions.effective(input.options.backend);
-    let prompt = assemble(&AssembleInput {
-        history: &history,
-        user_message: &input.text,
-        attachments: &[],
-        permissions,
-        backend: input.options.backend,
-        context: &PromptContext::now(),
-        tools_available,
-    });
+    let context = PromptContext::now();
+    let prompt_of = |history: &[_]| {
+        assemble(&AssembleInput {
+            history,
+            user_message: &input.text,
+            attachments: &[],
+            permissions,
+            backend: input.options.backend,
+            context: &context,
+            tools_available,
+        })
+    };
+    let mut prompt = prompt_of(&history);
+    // `turn.ts:141-181`: the summary weighs the whole transcript, this turn's message included;
+    // the prompt shows that message on its own, so only the marker joins `history`.
+    if estimate_tokens(&prompt) >= COMPACTION_THRESHOLD {
+        let mut weighed = history.clone();
+        weighed.push(user);
+        let compaction = Compaction {
+            store,
+            backend: &*backend,
+            conversation_id,
+            run: OneShotRun {
+                prompt: String::new(),
+                vault_id: agent.vault_id().to_owned(),
+                options: input.options.clone(),
+                cancel: cancel.clone(),
+            },
+        };
+        if let Some(marker) = compact(compaction, &weighed).await {
+            history.push(marker);
+            prompt = prompt_of(&history);
+        }
+    }
     drop(history);
     let run = BackendRun {
         prompt,
@@ -144,19 +217,38 @@ async fn drive(
     sink.notice(upserted(conversation_id, &assistant.id));
 
     let mut reply = Reply::new(conversation_id, &assistant.id);
+    let mut coalescer = Coalescer::default();
     loop {
+        let due = coalescer.due();
         let event = tokio::select! {
             biased;
             () = cancel.cancelled() => break,
+            () = async {
+                match due {
+                    Some(at) => tokio::time::sleep_until(at).await,
+                    None => std::future::pending().await,
+                }
+            } => {
+                coalescer.flush(&**sink);
+                continue;
+            }
             next = events.next() => match next {
                 Some(event) => event,
                 None => break,
             },
         };
+        let boundary = matches!(
+            event,
+            BackendEvent::MessageStop | BackendEvent::Error { .. }
+        );
         if let Some(event) = reply.apply(event, store) {
-            sink.stream(event);
+            coalescer.offer(event, &**sink);
+        }
+        if boundary {
+            coalescer.flush(&**sink);
         }
         if reply.display_changed {
+            coalescer.flush(&**sink);
             reply.display_changed = false;
             let content = assistant_content(&reply.text, reply.display());
             let edit = MessageEdit {
@@ -168,6 +260,7 @@ async fn drive(
         }
     }
     drop(events);
+    coalescer.flush(&**sink);
 
     let (status, outcome, text, message) = if cancel.is_cancelled() {
         (
@@ -186,7 +279,14 @@ async fn drive(
             None,
         )
     };
-    let content = assistant_content(&text, reply.display());
+    // `turn.ts:383-389`: only a completed reply keeps its sources, before the display fields.
+    let mut kept = Map::new();
+    if outcome == TurnOutcome::Completed && !reply.sources.is_empty() {
+        let sources = serde_json::to_value(&reply.sources).unwrap_or_default();
+        kept.insert("sources".into(), sources);
+    }
+    kept.extend(reply.display());
+    let content = assistant_content(&text, kept);
     let edit = MessageEdit {
         content: Some(&content),
         ..MessageEdit::default()
@@ -229,6 +329,9 @@ struct Reply {
     tool_calls: HashMap<String, (String, Value)>,
     /// A `tool_use` repeated after its result would reopen a finished row.
     settled: HashSet<String>,
+    /// The items the turn's tool results named, one per `href`; a later one replaces an earlier
+    /// one in its place, as `Map.set` does.
+    sources: Vec<SourceRef>,
 }
 
 impl Reply {
@@ -247,6 +350,7 @@ impl Reply {
             backend_error: None,
             tool_calls: HashMap::new(),
             settled: HashSet::new(),
+            sources: Vec::new(),
         }
     }
 
@@ -334,6 +438,20 @@ impl Reply {
                         args,
                         failure,
                     );
+                    if ok {
+                        let found =
+                            extract_source_refs(name, args, data.as_ref().unwrap_or(&Value::Null));
+                        for source in found {
+                            match self
+                                .sources
+                                .iter_mut()
+                                .find(|kept| kept.href == source.href)
+                            {
+                                Some(kept) => *kept = source,
+                                None => self.sources.push(source),
+                            }
+                        }
+                    }
                 }
                 Some(if ok {
                     StreamEvent::ToolCallCompleted {

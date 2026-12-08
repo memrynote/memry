@@ -784,7 +784,8 @@
       "searchIcons": "Simge ara…",
       "all": "Tümü",
       "clearIcon": "Simgeyi kaldır",
-      "noIconsFoundFor": "Simge bulunamadı: \""
+      "noIconsFoundFor": "Simge bulunamadı: \"",
+      "selectNamedIcon": "{icon} simgesini seç"
     },
     "componentsKeyboardShortcutsModal": {
       "keyboardShortcuts": "Klavye kısayolları",
@@ -835,7 +836,8 @@
       "unknownTabType": "Bilinmeyen sekme türü: "
     },
     "componentsTabsAccessibleTab": {
-      "unsavedChanges": "kaydedilmemiş değişiklikler"
+      "unsavedChanges": "kaydedilmemiş değişiklikler",
+      "closeTab": "{title} sekmesini kapat"
     },
     "componentsTabsNewTabMenu": {
       "newTab": "Yeni sekme",

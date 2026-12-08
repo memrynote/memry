@@ -12,6 +12,7 @@
 //! An opened note's files download on demand, ahead of the background downloads
 //! ([`download_note_files`], `ipc/sync-attachment-handlers.ts:566-591`).
 
+mod failures;
 mod inbox;
 mod note_files;
 mod own_file;
@@ -36,6 +37,7 @@ use memry_core::api::auth::AuthSession;
 use memry_core::api::sync::VaultSync;
 use memry_core::seams::reachability::{Reachability, ReachabilityObserver, Reachable};
 use memry_core::storage::Db;
+use memry_core::sync::attachments::backfill::queue_note_files;
 use memry_core::sync::attachments::queue::{DownloadFn, DownloadQueue, DownloadSource, VaultFiles};
 use memry_core::sync::attachments::revival;
 use memry_core::sync::attachments::store::download_failures;
@@ -45,9 +47,12 @@ use memry_core::sync::driver::{AppliedRecord, ApplyObserver, AttachmentDownload}
 use memry_core::sync::engine::PassReport;
 use memry_core::sync::state::SyncState;
 use tokio::sync::Notify;
+use tokio::sync::broadcast::{self, error::RecvError};
 use tokio::task::JoinHandle;
 
 use crate::sync::events::{OnSyncEvent, SyncEvent};
+use crate::vault::consumer::{Applied, ChangeSource};
+use crate::vault::file_types::{FileType, extension, file_type_of_extension};
 
 /// Whether background downloads run (`sync.attachmentAutoDownload`); on-demand downloads always
 /// do.
@@ -81,6 +86,8 @@ struct Inner {
     /// What the network is now, for the Inbox pass's download policy.
     reachable: Mutex<Reachable>,
     running: Mutex<Option<Running>>,
+    /// Queues the files each note write embeds ([`AttachmentSync::watch_notes`]).
+    notes_watch: Mutex<Option<JoinHandle<()>>>,
     /// Asked before a file note's own file is downloaded: a note pulled on a fresh device has
     /// no row naming its file, and the download needs one to land on (#6139).
     file_note_rows: OnceLock<FileNoteRows>,
@@ -140,6 +147,7 @@ impl AttachmentSync {
             reachable: Mutex::new(reachable),
             running: Mutex::new(None),
             file_note_rows: OnceLock::new(),
+            notes_watch: Mutex::new(None),
         });
         // Weak: the reachability source keeps its observers for good.
         reachability.observe(Arc::new(Network(Arc::downgrade(&inner))));
@@ -169,6 +177,77 @@ impl AttachmentSync {
         self
     }
 
+    /// Queues the files a note write embeds and wakes the upload re-drive, as Electron's note
+    /// commands and watcher call `queueEmbeddedVaultFiles` on each write (`notes/domain.ts:46,85`,
+    /// `vault/watcher.ts:1454`), so they upload with the write instead of at the next re-drive.
+    /// The open walk and a write-back's `Sync` change queue nothing here: the re-drive's backfill
+    /// covers what the walk found. A pulled body the write-back publishes as `App`
+    /// (`writeback/pass.rs:300`, `writeback/unfiled.rs`) does queue, as it cannot be told from
+    /// an app write; the plan dedupes against the note's records and skips download partials.
+    /// The rows wait while the drivers are stopped.
+    pub fn watch_notes(&self, mut facts: broadcast::Receiver<Applied>) {
+        let inner = Arc::downgrade(&self.inner);
+        let task = self.inner.runtime.spawn(async move {
+            loop {
+                let note_id = match facts.recv().await {
+                    Ok(
+                        Applied::Added {
+                            note_id, source, ..
+                        }
+                        | Applied::Changed {
+                            note_id, source, ..
+                        },
+                    ) if !matches!(source, ChangeSource::Walk | ChangeSource::Sync) => note_id,
+                    Ok(_) => continue,
+                    Err(RecvError::Lagged(missed)) => {
+                        tracing::warn!(
+                            missed,
+                            "note writes went unheard; the next upload re-drive queues their files"
+                        );
+                        continue;
+                    }
+                    Err(RecvError::Closed) => return,
+                };
+                let Some(inner) = inner.upgrade() else { return };
+                inner.note_written(&note_id).await;
+            }
+        });
+        if let Some(earlier) = lock(&self.inner.notes_watch).replace(task) {
+            earlier.abort();
+        }
+    }
+
+    /// Wakes the upload re-drive for each file note the vault tier adds from a file found on
+    /// disk (`applied`, the tier's facts), as Electron's watcher queues the new file's upload at
+    /// once (`attachmentEvents.emitSaved`, `vault/watcher.ts:1306`): the re-drive's backfill
+    /// offers the note's own file and drains it, rather than at its five-minute tick. A pulled
+    /// file note's row (`ChangeSource::App`) uploads nothing. Ends with the tier's facts or this
+    /// sync.
+    pub fn watch_file_notes(&self, mut applied: broadcast::Receiver<Applied>) {
+        let inner = Arc::downgrade(&self.inner);
+        self.inner.runtime.spawn(async move {
+            loop {
+                let due = match applied.recv().await {
+                    Ok(Applied::Added {
+                        path,
+                        created: true,
+                        source: ChangeSource::Watcher | ChangeSource::Walk,
+                        ..
+                    }) => file_type_of_extension(&extension(&path))
+                        .is_some_and(|kind| kind != FileType::Markdown),
+                    Ok(_) => false,
+                    // A missed fact may have been a file note's.
+                    Err(RecvError::Lagged(_)) => true,
+                    Err(RecvError::Closed) => return,
+                };
+                let Some(inner) = inner.upgrade() else { return };
+                if let (true, Some(live)) = (due, inner.live()) {
+                    live.uploads.notify_one();
+                }
+            }
+        });
+    }
+
     /// The pull observer, registered with the driver from its open on.
     pub fn observer(&self) -> Arc<dyn ApplyObserver> {
         Arc::new(Observer(Arc::downgrade(&self.inner)))
@@ -190,7 +269,12 @@ impl AttachmentSync {
         let on_event = &self.inner.on_event;
         // Only a download a user waits on is told, as Electron's on-demand command alone passes
         // its broadcaster (`sync-attachment-handlers.ts:527`).
-        let download_progress = progress_events(Arc::clone(on_event), SyncEvent::DownloadProgress);
+        let vault = &self.inner.vault;
+        let download_progress = progress_events(
+            Arc::clone(on_event),
+            SyncEvent::DownloadProgress,
+            Arc::clone(vault),
+        );
         let download: DownloadFn = {
             let (transfer, inner) = (Arc::clone(&transfer), Arc::downgrade(&self.inner));
             Arc::new(move |request| {
@@ -208,7 +292,11 @@ impl AttachmentSync {
             transfer,
             device_id: device_id.into(),
             session,
-            upload_progress: progress_events(Arc::clone(on_event), SyncEvent::UploadProgress),
+            upload_progress: progress_events(
+                Arc::clone(on_event),
+                SyncEvent::UploadProgress,
+                Arc::clone(vault),
+            ),
             queue: Arc::new(DownloadQueue::new(download)),
             uploads: Arc::default(),
             reconnect: Arc::default(),
@@ -288,6 +376,9 @@ impl AttachmentSync {
 
 impl Drop for Inner {
     fn drop(&mut self) {
+        if let Some(watch) = lock(&self.notes_watch).take() {
+            watch.abort();
+        }
         if let Some(running) = lock(&self.running).take() {
             running.task.abort();
             running.live.queue.clear();
@@ -300,6 +391,21 @@ impl Inner {
         self.caught_up.load(Ordering::SeqCst)
             && !self.paused.load(Ordering::SeqCst)
             && self.online.load(Ordering::SeqCst)
+    }
+
+    async fn note_written(&self, note_id: &str) {
+        match queue_note_files(&self.db, Arc::clone(&self.vault), note_id).await {
+            Ok(0) => {}
+            Ok(queued) => {
+                tracing::info!(note_id, queued, "a note write queued the files it embeds");
+                if let Some(live) = self.live() {
+                    live.uploads.notify_one();
+                }
+            }
+            Err(error) => {
+                tracing::warn!(note_id, %error, "could not queue the files a note write embeds");
+            }
+        }
     }
 
     fn live(&self) -> Option<Live> {

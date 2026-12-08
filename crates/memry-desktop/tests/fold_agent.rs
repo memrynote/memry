@@ -199,7 +199,10 @@ async fn a_run_asks_the_model_its_writer_was_detected_with() {
     assert_eq!(writer.model_id, format!("local_openai_compatible:{MODEL}"));
 
     source.0.lock().unwrap().model = "other-model".into();
-    agents.run(&writer, "Summarize").await.expect("a reply");
+    agents
+        .run(&writer, "vault", "Summarize")
+        .await
+        .expect("a reply");
     let run = fake
         .requests()
         .into_iter()
@@ -230,7 +233,7 @@ async fn a_run_detected_without_a_model_refuses_a_model_configured_since() {
     assert_eq!(writer.model_id, "local_openai_compatible:default");
 
     source.0.lock().unwrap().model = MODEL.into();
-    assert!(agents.run(&writer, "Summarize").await.is_err());
+    assert!(agents.run(&writer, "vault", "Summarize").await.is_err());
     assert!(fake.requests().iter().all(|r| r.method != Method::POST));
     // The detection was forgotten, so the next writer names the configured model.
     let next = agents
@@ -238,7 +241,10 @@ async fn a_run_detected_without_a_model_refuses_a_model_configured_since() {
         .await
         .expect("detected");
     assert_eq!(next.model_id, format!("local_openai_compatible:{MODEL}"));
-    agents.run(&next, "Summarize").await.expect("a reply");
+    agents
+        .run(&next, "vault", "Summarize")
+        .await
+        .expect("a reply");
 }
 
 #[test]

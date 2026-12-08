@@ -238,6 +238,10 @@
     "voiceMemo": "Mémo vocal",
     "play": "Lire",
     "pause": "Pause",
+    "mute": "Couper le son",
+    "unmute": "Réactiver le son",
+    "seek": "Position de lecture",
+    "volume": "Volume",
     "audioPosition": "Position audio",
     "transcription": "Transcription",
     "processing": "traitement en cours",
@@ -255,6 +259,7 @@
   },
   "reminder": {
     "dataUnavailable": "Données de rappel indisponibles.",
+    "due": "Échéance : {date}",
     "triggered": "Rappel déclenché",
     "source": "Source",
     "journalTitle": "Journal – {date}",

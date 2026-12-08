@@ -37,7 +37,7 @@ import { Toaster } from '@/components/ui/sonner'
 import { DragProvider, type DragState } from '@/contexts/drag-context'
 import { DroppedPriorityProvider } from '@/contexts/dropped-priority-context'
 import { AIInlineProvider } from '@/contexts/ai-inline-context'
-import { AISettingsProvider } from '@/contexts/ai-settings-context'
+import { AISettingsProvider, useAISettingsContext } from '@/contexts/ai-settings-context'
 import { DayPanelProvider } from '@/contexts/day-panel-context'
 import { CalendarViewProvider } from '@/contexts/calendar-view-context'
 import { SidebarDrillDownProvider } from '@/contexts/sidebar-drill-down'
@@ -96,7 +96,7 @@ import { useVaultLockRestoreNotice } from '@/hooks/use-vault-lock-restore-notice
 import { useCloseTabsOnEntityDelete } from '@/hooks/use-close-tabs-on-entity-delete'
 import { useFlushOnQuit } from '@/hooks/use-flush-on-quit'
 import { useStickyOpenTarget } from '@/hooks/use-sticky-open-target'
-import { tasksService, queueTaskReorder } from '@/services/tasks-service'
+import { tasksService } from '@/services/tasks-service'
 import { onInboxOpenItem } from '@/services/inbox-service'
 import { IncidentReportProvider } from '@/components/diagnostics/incident-report-provider'
 import { VaultSwitchingScreen } from '@/components/vault-switching-screen'
@@ -124,6 +124,9 @@ import { useTaskUiStore } from '@/features/tasks/use-task-ui-store'
 import { getTaskWorkspaceCounts } from '@/lib/task-utils'
 import { AgentFeatureProvider } from '@/agent-chat/agent-feature-provider'
 import { AgentTabTitleSync } from '@/agent-chat/agent-tab-title-sync'
+import { useAgentMcpCurrentNoteResponder } from '@/agent-mcp/current-note-handler'
+import { useAgentMcpInsertAtCursorResponder } from '@/agent-mcp/insert-at-cursor-handler'
+import { useAgentMcpCanvasWriteResponder } from '@/agent-mcp/canvas-write-handler'
 import { CanvasTabTitleSync } from '@/components/tabs/canvas-tab-title-sync'
 import { HomeTabTitleSync } from '@/components/tabs/home-tab-title-sync'
 
@@ -251,6 +254,10 @@ const AppContent = (): React.JSX.Element => {
   // Fire `page_viewed` whenever the active tab type changes. Only ever surface enums,
   // never tab titles, file paths, or note IDs.
   const activeTab = useActiveTab()
+  const { enabled: aiEnabled } = useAISettingsContext()
+  useAgentMcpCurrentNoteResponder({ enabled: aiEnabled })
+  useAgentMcpInsertAtCursorResponder({ enabled: aiEnabled })
+  useAgentMcpCanvasWriteResponder({ enabled: aiEnabled })
   useRecordRecentlyOpened()
   const lastTrackedTabTypeRef = useRef<TabType | null>(null)
   useEffect(() => {
@@ -498,25 +505,13 @@ function VaultWorkspace({ vaultPath }: { vaultPath: string }): React.JSX.Element
 
   const taskOrder = useTaskOrder({ persist: true })
 
-  const handleReorder = useCallback(
-    (updates: Record<string, string[] | null>) => {
-      taskOrder.applyOrderUpdates(updates)
-      for (const [, taskIds] of Object.entries(updates)) {
-        if (!taskIds) continue
-        const positions = taskIds.map((_, i) => i)
-        queueTaskReorder(taskIds, positions)
-      }
-    },
-    [taskOrder]
-  )
-
   // Use the comprehensive drag handlers hook
   const { handleDragEnd: taskDragEnd, droppedPriorities } = useDragHandlers({
     tasks,
     projects,
     onUpdateTask: (...args) => void handleUpdateTask(...args),
     onDeleteTask: (...args) => void handleDeleteTask(...args),
-    onReorder: handleReorder,
+    onReorder: taskOrder.applyOrderUpdates,
     getOrder: taskOrder.getOrder
   })
 
@@ -651,6 +646,18 @@ function VaultWorkspace({ vaultPath }: { vaultPath: string }): React.JSX.Element
 const MAX_KEPT_VAULTS = 2
 
 /**
+ * E2E builds only (production folds it to null): the reads the cache fence dropped and the note
+ * queries' actions, for the harness's note diagnostics.
+ */
+const e2eNoteLog =
+  import.meta.env.VITE_MEMRY_E2E === '1'
+    ? {
+        fenceResets: [] as Record<string, unknown>[],
+        noteQueryActions: [] as { id: string; action: string; data: string; at: number }[]
+      }
+    : null
+
+/**
  * Main opens one vault at a time, but the renderer does not have to forget the
  * others. Each visited vault keeps its workspace mounted inside a hidden
  * <Activity>, with its own QueryClient (query keys are not vault-scoped, so one
@@ -713,9 +720,38 @@ function VaultStack({ activePath }: { activePath: string | null }): React.JSX.El
         }
         // A read that got through (nothing cached to keep, or it outran the
         // cancel): drop it rather than serve another vault's rows.
+        if (import.meta.env.VITE_MEMRY_E2E === '1' && e2eNoteLog) {
+          e2eNoteLog.fenceResets.push({
+            key: JSON.stringify(query.queryKey),
+            path,
+            active: activePathRef.current,
+            switchTarget: switchTarget?.path ?? null,
+            at: Date.now()
+          })
+        }
         query.reset()
       })
       clientsRef.current.set(path, created)
+      if (import.meta.env.VITE_MEMRY_E2E === '1' && e2eNoteLog) {
+        const { fenceResets, noteQueryActions } = e2eNoteLog
+        // Each note query's actions (fetch, success, error), for the harness's note diagnostics.
+        created.getQueryCache().subscribe((event) => {
+          if (event.type !== 'updated' || event.query.queryKey[1] !== 'note') return
+          noteQueryActions.push({
+            id: String(event.query.queryKey[2]),
+            action: event.action.type,
+            data: event.query.state.data === null ? 'null' : typeof event.query.state.data,
+            at: Date.now()
+          })
+          if (noteQueryActions.length > 300)
+            noteQueryActions.splice(0, noteQueryActions.length - 300)
+        })
+        Object.assign(window, {
+          __memryE2eVaultClients: clientsRef.current,
+          __memryE2eFenceResets: fenceResets,
+          __memryE2eNoteQueryActions: noteQueryActions
+        })
+      }
       client = created
     }
     return client

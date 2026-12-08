@@ -132,6 +132,7 @@
     "noteTooLarge": "Egy jegyzet túl nagy a szinkronizáláshoz. Ha kisebb jegyzetekre bontja, a probléma megszűnik.",
     "noteTooLargeNamed": "A(z) „{title}” jegyzet túl nagy a szinkronizáláshoz. Ha kisebb jegyzetekre bontja, a probléma megszűnik.",
     "attachmentUploadFailed": "Nem sikerült szinkronizálni a(z) „{filename}” mellékletet. Ezen az eszközön marad.",
+    "attachmentDownloadFailed": "A(z) \"{filename}\" mellékletet nem sikerült letölteni erre az eszközre.",
     "paymentRequired": "A hosztolt, titkosított szinkronizáláshoz fizetős csomag szükséges.",
     "vaultLimitExceeded": "A csomagja kevesebb széf szinkronizálását teszi lehetővé, mint amennyi ebben a fiókban van, ezért ez a széf ezen az eszközön marad. Távolítson el egy széfet a fiókjából itt: Beállítások → Fiók, vagy váltson nagyobb csomagra.",
     "certificatePinFailed": "Nem sikerült biztonságos kapcsolatot létesíteni. Ellenőrizze a hálózati kapcsolatot.",

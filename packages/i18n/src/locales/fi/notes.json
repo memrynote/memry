@@ -574,6 +574,11 @@
     "upload": {
       "failed": "Tiedoston liittäminen epäonnistui"
     },
+    "paste": {
+      "attachmentMissing": "Liitettyä liitettä ei enää ole holvissa, josta se kopioitiin, joten sen lohko jätettiin pois",
+      "attachmentFailed": "Liitettyä liitettä ei voitu tuoda tähän muistiinpanoon, joten sen lohko jätettiin pois",
+      "filesUnreadable": "Kopioituja tiedostoja ei voitu lukea. Kopioi ne uudelleen tiedostonhallinnassa."
+    },
     "checkboxTask": {
       "converted": "Valintaruutu muutettu tehtäväksi",
       "hint": "Uusi valintaruutu muuttuu tehtäväksi. Paina {undo}, jos haluat pitää sen valintaruutuna.",
@@ -1300,7 +1305,12 @@
       "resizeHtml": "Muuta HTML-upotuksen kokoa",
       "alignLeft": "Tasaa vasemmalle",
       "alignCenter": "Keskitä",
-      "alignRight": "Tasaa oikealle"
+      "alignRight": "Tasaa oikealle",
+      "uploadProgress": "Lähetetään {percent} %",
+      "downloadProgress": "Ladataan {percent} %",
+      "uploadDone": "Lähetetty",
+      "downloadDone": "Ladattu",
+      "transferFailed": "Epäonnistui"
     },
     "componentsNoteContentAreaTaskBlockTaskBlockRenderer": {
       "openInTaskPanel": "Avaa tehtäväpaneelissa",

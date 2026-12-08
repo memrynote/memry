@@ -8,7 +8,8 @@ use std::sync::Arc;
 
 use memry_desktop::agent::chat::{
     AgentBackendId, AgentBackendOptions, AgentTurnPermissions, ChatBackends, ChatNotice, ChatSink,
-    ConversationView, MessageView, StreamEvent, StreamTargets, TurnInput, run_turn,
+    ConversationView, DEFAULT_CONVERSATION_TITLE, MessageView, StreamEvent, StreamTargets,
+    TurnInput, run_turn,
 };
 use memry_desktop::agent::runtime::{AgentService, ApproveToolDecision, TurnError, VaultAgent};
 use memry_desktop::agent::store::{
@@ -28,8 +29,7 @@ use crate::events::{
     AgentTurnEndedEvent, broadcast,
 };
 
-const UNAVAILABLE: &str = "Agent runtime unavailable: no vault is open.";
-const DEFAULT_TITLE: &str = "New conversation";
+pub(super) const UNAVAILABLE: &str = "Agent runtime unavailable: no vault is open.";
 
 /// `AttachmentInputSchema`.
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
@@ -100,11 +100,11 @@ pub struct AgentWindowId {
     pub window_id: Option<String>,
 }
 
-fn store_error(error: AgentError) -> CommandError {
+pub(super) fn store_error(error: AgentError) -> CommandError {
     CommandError::new(ErrorKind::Storage, "agent_store", error.to_string())
 }
 
-fn unavailable() -> CommandError {
+pub(super) fn unavailable() -> CommandError {
     CommandError::new(ErrorKind::Invalid, "agent_unavailable", UNAVAILABLE)
 }
 
@@ -128,7 +128,7 @@ async fn open_agent<R: Runtime>(
     .await
 }
 
-async fn required<R: Runtime>(
+pub(super) async fn required<R: Runtime>(
     app: &AppHandle<R>,
     command: &'static str,
 ) -> Result<(Arc<VaultAgent>, Arc<AgentStore>), CommandError> {
@@ -153,7 +153,7 @@ impl<R: Runtime> ChatSink for AppSink<R> {
     }
 }
 
-fn notify<R: Runtime>(app: &AppHandle<R>, notice: ChatNotice) {
+pub(super) fn notify<R: Runtime>(app: &AppHandle<R>, notice: ChatNotice) {
     match notice {
         ChatNotice::MessageUpserted {
             conversation_id,
@@ -223,7 +223,7 @@ pub async fn agent_create_conversation<R: Runtime>(
     let conversation = blocking("agent_create_conversation", move || {
         let created = store.records().create_conversation(&NewConversation {
             vault_id: &vault_id,
-            title: DEFAULT_TITLE,
+            title: DEFAULT_CONVERSATION_TITLE,
             backend: backend.as_str(),
             backend_model: backend_model.as_deref(),
         });
@@ -263,7 +263,7 @@ pub async fn agent_load_conversation<R: Runtime>(
     .await
 }
 
-fn not_found(what: &str) -> CommandError {
+pub(super) fn not_found(what: &str) -> CommandError {
     CommandError::new(
         ErrorKind::NotFound,
         "agent_not_found",

@@ -15,6 +15,8 @@ import { appReady } from '../../harness/app-ready'
 import { typeInEditor } from '../../harness/editor'
 import { invokeTest } from '../../harness/invoke-test'
 import { NOTE_EDITOR, NOTE_TITLE } from '../../harness/notes'
+import { pressActions } from '../../harness/pw-compat/keys'
+import type { Locator } from '../../harness/pw-compat/locator'
 import type { Page } from '../../harness/pw-compat/page'
 import { test, expect } from '../../harness/test'
 import { invoke, type SelectResponse, vaultStatus } from '../../harness/vault-commands'
@@ -117,6 +119,26 @@ async function blur(page: Page): Promise<void> {
   })
 }
 
+/**
+ * Opens search with ⌘K outside a field. Alone, ⌘K arms a 1 s pane chord (#6389) that a window blur
+ * abandons by design, and on Windows CI another worker's app takes the foreground at any time. A
+ * key that is no pane chord, in the same action list, settles the chord as soon as it lands
+ * (ArrowDown types no character, so the query stays empty). The driver spaces keys up to 0.2 s
+ * apart on a loaded runner, so a blur can still fall between them: then nothing opens, and this
+ * presses again, as a user would.
+ */
+async function openSearch(page: Page): Promise<void> {
+  for (let attempt = 1; ; attempt += 1) {
+    await page.core.keys([...pressActions(`${MOD}+k`), ...pressActions('ArrowDown')])
+    try {
+      await expect(palette(page)).toBeVisible({ timeout: 5000 })
+      return
+    } catch (error) {
+      if (attempt === 3) throw error
+    }
+  }
+}
+
 /** Runs `open`, waits for `shown`, then closes it with Escape. */
 async function opensAndCloses(
   page: Page,
@@ -157,7 +179,7 @@ test('a chord pressed in the page runs the same command', async ({ page }) => {
   await blur(page)
   const press = (chord: string) => () => page.keyboard.press(chord)
 
-  await opensAndCloses(page, press(`${MOD}+k`), palette(page))
+  await opensAndCloses(page, () => openSearch(page), palette(page))
   await opensAndCloses(page, press(`${MOD}+p`), palette(page))
   await opensAndCloses(page, press(`${MOD}+,`), settingsView(page))
   await opensAndCloses(page, press(`${MOD}+/`), helpDialog(page))
@@ -305,11 +327,11 @@ test.describe('Keyboard shortcuts', () => {
     await ready(page)
 
     // Search: ⌘K. The commands palette: ⌘P.
-    for (const [chord, placeholder] of [
-      [`${MOD}+k`, /search/i],
-      [`${MOD}+p`, /command/i]
+    for (const [open, placeholder] of [
+      [() => openSearch(page), /search/i],
+      [() => page.keyboard.press(`${MOD}+p`), /command/i]
     ] as const) {
-      await page.keyboard.press(chord)
+      await open()
       await expect(palette(page)).toBeVisible()
       await expect(palette(page)).toHaveAttribute('placeholder', placeholder)
       await page.keyboard.press('Escape')
@@ -439,9 +461,16 @@ test.describe('Keyboard shortcuts', () => {
   for (const surface of ['note editor', 'note title field'] as const) {
     test(`tab, pane and vault chords fire with the caret in the ${surface}`, async ({ page }) => {
       await ready(page)
+      // The field of the active pane, focused directly. Two panes show two title fields, and the
+      // pane a split remounts shows its field late, so `.first()` over the page named one pane at
+      // the click and the other at the check. A click also lands on whatever a late layout shift
+      // put there (the note's metadata, above the editor). The chords act on the active pane,
+      // and what this test needs is the focus in its field.
       const focusField = async (): Promise<void> => {
-        const field = surface === 'note editor' ? editor(page) : titleField(page)
-        await field.click()
+        const pane = page.locator('[data-testid="tab-pane"][data-pane-active="true"]')
+        const selector = surface === 'note editor' ? NOTE_EDITOR : NOTE_TITLE
+        const field = pane.locator(`${selector}:visible`).first()
+        await field.focus()
         await expect(field).toBeFocused()
       }
 
@@ -593,13 +622,25 @@ test.describe('Keyboard shortcuts', () => {
       .getByTestId('settings-nav')
       .getByRole('button', { name: 'Shortcuts', exact: true })
       .click()
-    const rebind = '[title="Click to rebind"]'
+    // Clicks a row's rebind button until the row records. The click is aimed at where the button
+    // was when it settled, and on a loaded runner the list can shift before it lands, so the row
+    // never records and its keys reach the app.
+    const record = async (row: Locator): Promise<void> => {
+      const recording = row.getByText('Press shortcut…')
+      await expect
+        .poll(async () => {
+          if ((await recording.count()) === 0)
+            await row.locator('[title="Click to rebind"]').click()
+          return recording.count()
+        })
+        .toBe(1)
+    }
 
     // While a row records, the app's own shortcuts stand down: ⌘K is reported as a conflict
     // instead of opening search, ⌘W instead of closing a tab.
     const tabsBefore = await tabs(page).count()
     const newNoteRow = settings.locator('.group').filter({ hasText: 'New Note' }).first()
-    await newNoteRow.locator(rebind).click()
+    await record(newNoteRow)
     await page.keyboard.press(`${MOD}+k`)
     await expect(newNoteRow.getByText('Conflicts with: Search')).toBeVisible()
     await expect(palette(page)).toHaveCount(0)
@@ -611,7 +652,7 @@ test.describe('Keyboard shortcuts', () => {
     await expect(settings).toBeVisible()
 
     const row = settings.locator('.group').filter({ hasText: 'Split Right' }).first()
-    await row.locator(rebind).click()
+    await record(row)
     await page.keyboard.press(`${MOD}+Alt+KeyY`)
     await expect(row.getByText('Y', { exact: true })).toBeVisible()
 

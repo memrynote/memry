@@ -88,6 +88,7 @@ import { useTasksLinkedToNote } from '@/hooks/use-tasks-linked-to-note'
 import {
   getNoteListItem,
   notesService,
+  onNoteCreated,
   onNoteDeleted,
   onNoteMoved,
   onNoteRenamed,
@@ -141,6 +142,7 @@ import { Picker } from '@/components/ui/picker'
 import { Switch } from '@/components/ui/switch'
 import { MoveToFolderDialog } from '@/components/folder-view/move-to-folder-dialog'
 import { WikiLinkCreateDialog } from '@/components/note/wiki-link-create-dialog'
+import { extractFolderFromPath } from '@/components/notes-tree-utils'
 import { MoveNoteTasksDialog } from '@/components/note/move-note-tasks-dialog'
 import {
   NoteAttachmentsDialog,
@@ -658,6 +660,16 @@ export function NotePage({ noteId }: NotePageProps) {
     }
     const stop = subscribeToEvents(
       [
+        // A note opened before it reached this device has no row yet, and the read below marks it
+        // deleted; its arrival takes that back (#3517).
+        (listening) =>
+          onNoteCreated((event) => {
+            if (event.note.id !== noteId) return
+            changes += 1
+            setIsDeleted(false)
+            setTabDeleted(noteId, false)
+            updateTabTitleByEntityId(noteId, event.note.title)
+          }, listening),
         (listening) =>
           onNoteDeleted((event) => {
             if (event.id !== noteId) return
@@ -1357,12 +1369,13 @@ export function NotePage({ noteId }: NotePageProps) {
     [openLinked, t, scrollToHeadingText, prefersReducedMotion]
   )
 
-  // The confirmed half of the dialog above: byte-identical to the old
-  // auto-create — default folder, open immediately.
+  // The confirmed half of the dialog above. The new note lands next to the
+  // linking note (#6759); a root-level source falls back to `defaultNoteFolder`.
+  const sourceFolder = note ? extractFolderFromPath(note.path) : ''
   const handleWikiLinkCreateConfirm = useCallback(
     async (title: string) => {
       try {
-        const result = await createNote.mutateAsync({ title })
+        const result = await createNote.mutateAsync({ title, folder: sourceFolder || undefined })
         if (!result.success || !result.note) {
           toast.error(t('page.toast.createLinkedFailed'))
           return
@@ -1383,7 +1396,7 @@ export function NotePage({ noteId }: NotePageProps) {
         toast.error(t('page.toast.createLinkedFailed'))
       }
     },
-    [createNote, openLinked, t]
+    [createNote, openLinked, sourceFolder, t]
   )
 
   const handleOpenMentionSource = useCallback(
@@ -1515,6 +1528,21 @@ export function NotePage({ noteId }: NotePageProps) {
   // ============================================================================
   // Render
   // ============================================================================
+
+  // E2E builds only: what the render gates below saw last, read by the harness when a spec
+  // waits in vain for the page (`e2e/harness/page-diagnostics.ts`).
+  useEffect(() => {
+    if (import.meta.env.VITE_MEMRY_E2E !== '1' || !noteId) return
+    Object.assign(window, {
+      __memryE2eNotePage: {
+        noteId,
+        fileProbe: fileProbeStatus,
+        isLoading,
+        hasNote: !!note,
+        error
+      }
+    })
+  })
 
   // No note ID - show empty state
   if (!noteId) {

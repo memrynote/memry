@@ -16,7 +16,7 @@ use memry_core::sync::attachments::store::upload_queue;
 use memry_core::sync::attachments::upload::MAX_ATTACHMENT_SIZE;
 use memry_desktop::sync::attachments::AttachmentSync;
 use memry_desktop::sync::error_category::SyncErrorCategory;
-use memry_desktop::sync::events::{OnSyncEvent, SyncEvent};
+use memry_desktop::sync::events::{AttachmentDirection, OnSyncEvent, SyncEvent};
 
 use memry_core::domain::notes;
 
@@ -85,6 +85,7 @@ async fn a_failed_download_tells_its_note_and_where_it_was_going() {
             note_id,
             disk_path,
             error,
+            direction: AttachmentDirection::Download,
             category: None,
             reason: None,
         } => Some((note_id.clone(), disk_path.clone(), error.clone())),
@@ -125,6 +126,7 @@ fn failures(told: &Told) -> Vec<(String, String, Option<SyncErrorCategory>)> {
             SyncEvent::AttachmentFailed {
                 note_id,
                 disk_path,
+                direction: AttachmentDirection::Upload,
                 category,
                 ..
             } => Some((note_id.clone(), disk_path.clone(), *category)),
@@ -234,6 +236,12 @@ async fn a_media_file_holding_text_is_told_with_its_reason_and_never_reaches_b()
     let [id] = id.as_slice() else {
         panic!("only the picture is referenced: {id:?}");
     };
+    // The queue settles inside the drain, and the re-drive tells its refusals only after the
+    // drain returns (`redrive_uploads`), so the event can trail the database.
+    heard(&told, |event| {
+        matches!(event, SyncEvent::AttachmentFailed { .. }).then_some(())
+    })
+    .await;
     let refused: Vec<_> = told
         .lock()
         .unwrap()

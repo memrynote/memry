@@ -574,6 +574,11 @@
     "upload": {
       "failed": "Det gick inte att bifoga filen"
     },
+    "paste": {
+      "attachmentMissing": "En inklistrad bilaga finns inte längre i valvet den kopierades från, så dess block utelämnades",
+      "attachmentFailed": "En inklistrad bilaga kunde inte hämtas till den här anteckningen, så dess block utelämnades",
+      "filesUnreadable": "De kopierade filerna kunde inte läsas. Kopiera dem igen i filhanteraren."
+    },
     "checkboxTask": {
       "converted": "Kryssrutan blev en uppgift",
       "hint": "En ny kryssruta blir en uppgift. Tryck på {undo} för att behålla den som kryssruta.",
@@ -1300,7 +1305,12 @@
       "resizeHtml": "Ändra storlek på HTML-inbäddning",
       "alignLeft": "Vänsterjustera",
       "alignCenter": "Centrera",
-      "alignRight": "Högerjustera"
+      "alignRight": "Högerjustera",
+      "uploadProgress": "Laddar upp {percent} %",
+      "downloadProgress": "Laddar ner {percent} %",
+      "uploadDone": "Uppladdad",
+      "downloadDone": "Nedladdad",
+      "transferFailed": "Misslyckades"
     },
     "componentsNoteContentAreaTaskBlockTaskBlockRenderer": {
       "openInTaskPanel": "Öppna i uppgiftspanel",

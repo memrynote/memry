@@ -3,13 +3,14 @@
 //! WebKitGTK hands the page no file at all; `drop_os_drag_uris` names the files of the OS drag and
 //! `drop_stage_os_files` stages them.
 
+use std::path::Path;
 use std::sync::Arc;
 use std::time::Instant;
 
 use memry_desktop::shell::drop_stage::DropStaging;
 use serde::{Deserialize, Serialize};
 use tauri::State;
-use tauri::ipc::Request;
+use tauri::ipc::{Request, Response};
 
 use super::blocking;
 use super::error::{CommandError, ErrorKind, log_failure};
@@ -97,6 +98,25 @@ pub async fn drop_stage_os_files(
                 path: path.to_string_lossy().into_owned(),
             })
             .collect())
+    })
+    .await
+}
+
+/// The first `limit` bytes of a finished staged copy at `path` (`DropStaging::read`), so the page
+/// can read a file it could not get as a `File` (the agent composer on WebKitGTK). Listed in
+/// `binary::COMMANDS`; not a specta command.
+#[tauri::command]
+pub async fn drop_stage_read(
+    staging: Staging<'_>,
+    path: String,
+    limit: u64,
+) -> Result<Response, CommandError> {
+    let staging = Arc::clone(&staging);
+    blocking("drop_stage_read", move || {
+        staging
+            .read(Path::new(&path), limit)
+            .map(binary::response)
+            .map_err(stage_error)
     })
     .await
 }

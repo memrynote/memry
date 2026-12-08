@@ -14,7 +14,7 @@ use memry_desktop::services::inbox_items::{
     self, CaptureLinkInput, CaptureResponse, InboxActionResponse, InboxItems, LinkPreviewView,
 };
 use memry_desktop::services::inbox_jobs::{InboxJobType, InboxJobs, InboxJobsError};
-use memry_desktop::session::{OpenVault, Session};
+use memry_desktop::session::OpenVault;
 use serde_json::Value;
 use tauri::{AppHandle, Manager, Runtime};
 
@@ -145,9 +145,6 @@ pub async fn inbox_retry_metadata<R: Runtime>(
         let open = open_vault(&app)?;
         jobs.requeue_link(&open, &item_id)
             .map_err(|e| jobs_error(&e))?;
-        if let Some(supervisor) = app.state::<Session>().sync_supervisor() {
-            supervisor.request_push();
-        }
         broadcast(
             &app,
             InboxUpdatedEvent {

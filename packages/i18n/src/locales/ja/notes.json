@@ -574,6 +574,11 @@
     "upload": {
       "failed": "ファイルを添付できませんでした"
     },
+    "paste": {
+      "attachmentMissing": "貼り付けた添付ファイルがコピー元の保管庫にもう存在しないため、そのブロックは除外されました",
+      "attachmentFailed": "貼り付けた添付ファイルをこのノートに取り込めなかったため、そのブロックは除外されました",
+      "filesUnreadable": "コピーしたファイルを読み取れませんでした。ファイルマネージャーでもう一度コピーしてください。"
+    },
     "checkboxTask": {
       "converted": "チェックボックスをタスクに変換しました",
       "hint": "新しいチェックボックスはタスクになります。チェックボックスのままにするには {undo} を押してください。",
@@ -1300,7 +1305,12 @@
       "resizeHtml": "HTML 埋め込みのサイズを変更",
       "alignLeft": "左揃え",
       "alignCenter": "中央揃え",
-      "alignRight": "右揃え"
+      "alignRight": "右揃え",
+      "uploadProgress": "アップロード中（{percent}%）",
+      "downloadProgress": "ダウンロード中（{percent}%）",
+      "uploadDone": "アップロード済み",
+      "downloadDone": "ダウンロード済み",
+      "transferFailed": "失敗"
     },
     "componentsNoteContentAreaTaskBlockTaskBlockRenderer": {
       "openInTaskPanel": "タスクパネルで開く",

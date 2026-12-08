@@ -309,6 +309,40 @@ fn a_moved_files_record_is_told_before_its_row_moves() {
     );
 }
 
+/// A move the watcher paired with a note whose row went meanwhile: a folder the app deleted,
+/// its going seen before its rows went, and put back from the trash inside the rename window.
+/// The file is no note's now, so it is a new one.
+#[test]
+fn a_move_paired_with_a_note_whose_row_went_makes_the_file_a_note() {
+    let mut f = fixture();
+    f.write("f/a.md", "x\n");
+    f.added("f/a.md");
+    let id = only_note(&f, "f/a.md");
+    std::fs::remove_file(f.root.join("f/a.md")).unwrap();
+    let removed = VaultEvent::Removed {
+        note_id: id.clone(),
+        path: "f/a.md".into(),
+    };
+    assert_eq!(f.applier.apply(removed), Step::Done);
+    assert!(f.row("f/a.md").is_none());
+    f.write("f/a.md", "x\n");
+    f.facts();
+
+    let renamed = VaultEvent::Renamed {
+        note_id: id,
+        old_path: "f/a.md".into(),
+        new_path: "f/a.md".into(),
+        content_hash: None,
+    };
+    assert_eq!(f.applier.apply(renamed), Step::Done);
+    assert!(f.row("f/a.md").is_some(), "the file has no row");
+    let facts = f.facts();
+    assert!(
+        matches!(facts.as_slice(), [Applied::Added { path, .. }] if path == "f/a.md"),
+        "{facts:?}"
+    );
+}
+
 #[test]
 fn a_file_whose_note_could_not_be_named_is_retried_and_then_gets_one_note() {
     let f = fixture();
@@ -361,6 +395,28 @@ fn a_new_file_missing_when_it_is_read_is_retried() {
     assert_eq!(step, Step::Retry("a.md".into()));
     assert!(f.adopted().is_empty());
     assert!(f.row("a.md").is_none());
+}
+
+/// A new file of another kind is looked at too: a fact about a file gone since it was reported
+/// (a folder moved and moved back while the lane was held) gives it no note.
+#[test]
+fn a_new_pdf_gone_when_it_is_applied_gets_no_note() {
+    let f = fixture();
+    let added = || {
+        f.applier.apply(VaultEvent::Added {
+            path: "Moved/doc.pdf".into(),
+            file_type: FileType::Pdf,
+            size: 3,
+            modified_ms: 0,
+            content_hash: None,
+        })
+    };
+    assert_eq!(added(), Step::Retry("Moved/doc.pdf".into()));
+    assert!(f.adopted().is_empty());
+    assert!(f.row("Moved/doc.pdf").is_none());
+    f.write("Moved/doc.pdf", "pdf");
+    assert_eq!(added(), Step::Done);
+    assert!(f.row("Moved/doc.pdf").is_some());
 }
 
 #[test]

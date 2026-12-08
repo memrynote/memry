@@ -2135,6 +2135,96 @@
       },
       {
         "type": "task",
+        "id": "task-daily",
+        "payload": {
+          "title": "Stretch",
+          "projectId": "inbox",
+          "priority": 0,
+          "position": 4,
+          "dueDate": "2026-10-30",
+          "dueTime": "07:00",
+          "repeatConfig": {
+            "frequency": "daily",
+            "interval": 1,
+            "endType": "never",
+            "completedCount": 0,
+            "createdAt": "2025-01-01T00:00:00.000Z"
+          },
+          "repeatFrom": "due",
+          "clock": {
+            "d": 1
+          }
+        }
+      },
+      {
+        "type": "task",
+        "id": "task-yearly",
+        "payload": {
+          "title": "Birthday",
+          "projectId": "inbox",
+          "priority": 0,
+          "position": 5,
+          "dueDate": "2025-11-03",
+          "repeatConfig": {
+            "frequency": "yearly",
+            "interval": 1,
+            "endType": "never",
+            "completedCount": 0,
+            "createdAt": "2025-01-01T00:00:00.000Z"
+          },
+          "repeatFrom": null,
+          "clock": {
+            "d": 1
+          }
+        }
+      },
+      {
+        "type": "task",
+        "id": "task-thrice",
+        "payload": {
+          "title": "Course",
+          "projectId": "inbox",
+          "priority": 0,
+          "position": 6,
+          "dueDate": "2026-11-03",
+          "repeatConfig": {
+            "frequency": "daily",
+            "interval": 1,
+            "endType": "count",
+            "completedCount": 0,
+            "createdAt": "2025-01-01T00:00:00.000Z",
+            "endCount": 3
+          },
+          "repeatFrom": "due",
+          "clock": {
+            "d": 1
+          }
+        }
+      },
+      {
+        "type": "task",
+        "id": "task-after-done",
+        "payload": {
+          "title": "Water plants",
+          "projectId": "inbox",
+          "priority": 0,
+          "position": 7,
+          "dueDate": "2026-11-01",
+          "repeatConfig": {
+            "frequency": "daily",
+            "interval": 1,
+            "endType": "never",
+            "completedCount": 0,
+            "createdAt": "2025-01-01T00:00:00.000Z"
+          },
+          "repeatFrom": "completion",
+          "clock": {
+            "d": 1
+          }
+        }
+      },
+      {
+        "type": "task",
         "id": "task-done",
         "payload": {
           "title": "Done task",
@@ -2278,6 +2368,8 @@
         "includeUnselectedSources": false,
         "enabledPropertyNames": [],
         "showNotesByCreated": false,
+        "includeTaskOccurrences": true,
+        "nowMs": 1793638800000,
         "expected": [
           {
             "projectionId": "event:evt-span",
@@ -2308,6 +2400,34 @@
             "snoozeOffsetMinutes": null,
             "color": null,
             "displayColor": "#4285f4"
+          },
+          {
+            "projectionId": "task:task-after-done",
+            "sourceType": "task",
+            "sourceId": "task-after-done",
+            "title": "Water plants",
+            "descriptionPreview": null,
+            "startAt": "2026-11-01T04:00:00.000Z",
+            "endAt": "2026-11-02T05:00:00.000Z",
+            "isAllDay": true,
+            "timezone": "America/New_York",
+            "visualType": "task",
+            "editability": {
+              "canMove": true,
+              "canResize": false,
+              "canEditText": true,
+              "canDelete": true
+            },
+            "source": {
+              "provider": null,
+              "calendarSourceId": null,
+              "title": "memrynote Tasks",
+              "color": null,
+              "kind": null,
+              "isMemryManaged": true
+            },
+            "binding": null,
+            "snoozeOffsetMinutes": null
           },
           {
             "projectionId": "task:task-timed",
@@ -2392,6 +2512,35 @@
             },
             "binding": null,
             "snoozeOffsetMinutes": 46
+          },
+          {
+            "projectionId": "task:task-daily:2026-11-02",
+            "sourceType": "task",
+            "sourceId": "task-daily",
+            "title": "Stretch",
+            "descriptionPreview": null,
+            "startAt": "2026-11-02T12:00:00.000Z",
+            "endAt": null,
+            "isAllDay": false,
+            "timezone": "America/New_York",
+            "visualType": "task",
+            "editability": {
+              "canMove": false,
+              "canResize": false,
+              "canEditText": false,
+              "canDelete": false
+            },
+            "source": {
+              "provider": null,
+              "calendarSourceId": null,
+              "title": "memrynote Tasks",
+              "color": null,
+              "kind": null,
+              "isMemryManaged": true
+            },
+            "binding": null,
+            "snoozeOffsetMinutes": null,
+            "isOccurrence": true
           },
           {
             "projectionId": "reminder:rem-pending",
@@ -2518,6 +2667,92 @@
             "displayColor": null
           },
           {
+            "projectionId": "task:task-thrice",
+            "sourceType": "task",
+            "sourceId": "task-thrice",
+            "title": "Course",
+            "descriptionPreview": null,
+            "startAt": "2026-11-03T05:00:00.000Z",
+            "endAt": "2026-11-04T05:00:00.000Z",
+            "isAllDay": true,
+            "timezone": "America/New_York",
+            "visualType": "task",
+            "editability": {
+              "canMove": true,
+              "canResize": false,
+              "canEditText": true,
+              "canDelete": true
+            },
+            "source": {
+              "provider": null,
+              "calendarSourceId": null,
+              "title": "memrynote Tasks",
+              "color": null,
+              "kind": null,
+              "isMemryManaged": true
+            },
+            "binding": null,
+            "snoozeOffsetMinutes": null
+          },
+          {
+            "projectionId": "task:task-yearly:2026-11-03",
+            "sourceType": "task",
+            "sourceId": "task-yearly",
+            "title": "Birthday",
+            "descriptionPreview": null,
+            "startAt": "2026-11-03T05:00:00.000Z",
+            "endAt": "2026-11-04T05:00:00.000Z",
+            "isAllDay": true,
+            "timezone": "America/New_York",
+            "visualType": "task",
+            "editability": {
+              "canMove": false,
+              "canResize": false,
+              "canEditText": false,
+              "canDelete": false
+            },
+            "source": {
+              "provider": null,
+              "calendarSourceId": null,
+              "title": "memrynote Tasks",
+              "color": null,
+              "kind": null,
+              "isMemryManaged": true
+            },
+            "binding": null,
+            "snoozeOffsetMinutes": null,
+            "isOccurrence": true
+          },
+          {
+            "projectionId": "task:task-daily:2026-11-03",
+            "sourceType": "task",
+            "sourceId": "task-daily",
+            "title": "Stretch",
+            "descriptionPreview": null,
+            "startAt": "2026-11-03T12:00:00.000Z",
+            "endAt": null,
+            "isAllDay": false,
+            "timezone": "America/New_York",
+            "visualType": "task",
+            "editability": {
+              "canMove": false,
+              "canResize": false,
+              "canEditText": false,
+              "canDelete": false
+            },
+            "source": {
+              "provider": null,
+              "calendarSourceId": null,
+              "title": "memrynote Tasks",
+              "color": null,
+              "kind": null,
+              "isMemryManaged": true
+            },
+            "binding": null,
+            "snoozeOffsetMinutes": null,
+            "isOccurrence": true
+          },
+          {
             "projectionId": "external_event:ext-work",
             "sourceType": "external_event",
             "sourceId": "ext-work",
@@ -2546,6 +2781,64 @@
             "snoozeOffsetMinutes": null,
             "color": null,
             "displayColor": "#4285f4"
+          },
+          {
+            "projectionId": "task:task-thrice:2026-11-04",
+            "sourceType": "task",
+            "sourceId": "task-thrice",
+            "title": "Course",
+            "descriptionPreview": null,
+            "startAt": "2026-11-04T05:00:00.000Z",
+            "endAt": "2026-11-05T05:00:00.000Z",
+            "isAllDay": true,
+            "timezone": "America/New_York",
+            "visualType": "task",
+            "editability": {
+              "canMove": false,
+              "canResize": false,
+              "canEditText": false,
+              "canDelete": false
+            },
+            "source": {
+              "provider": null,
+              "calendarSourceId": null,
+              "title": "memrynote Tasks",
+              "color": null,
+              "kind": null,
+              "isMemryManaged": true
+            },
+            "binding": null,
+            "snoozeOffsetMinutes": null,
+            "isOccurrence": true
+          },
+          {
+            "projectionId": "task:task-daily:2026-11-04",
+            "sourceType": "task",
+            "sourceId": "task-daily",
+            "title": "Stretch",
+            "descriptionPreview": null,
+            "startAt": "2026-11-04T12:00:00.000Z",
+            "endAt": null,
+            "isAllDay": false,
+            "timezone": "America/New_York",
+            "visualType": "task",
+            "editability": {
+              "canMove": false,
+              "canResize": false,
+              "canEditText": false,
+              "canDelete": false
+            },
+            "source": {
+              "provider": null,
+              "calendarSourceId": null,
+              "title": "memrynote Tasks",
+              "color": null,
+              "kind": null,
+              "isMemryManaged": true
+            },
+            "binding": null,
+            "snoozeOffsetMinutes": null,
+            "isOccurrence": true
           },
           {
             "projectionId": "note_date:rem-note-date",
@@ -2579,6 +2872,64 @@
             "isTriggered": true
           },
           {
+            "projectionId": "task:task-thrice:2026-11-05",
+            "sourceType": "task",
+            "sourceId": "task-thrice",
+            "title": "Course",
+            "descriptionPreview": null,
+            "startAt": "2026-11-05T05:00:00.000Z",
+            "endAt": "2026-11-06T05:00:00.000Z",
+            "isAllDay": true,
+            "timezone": "America/New_York",
+            "visualType": "task",
+            "editability": {
+              "canMove": false,
+              "canResize": false,
+              "canEditText": false,
+              "canDelete": false
+            },
+            "source": {
+              "provider": null,
+              "calendarSourceId": null,
+              "title": "memrynote Tasks",
+              "color": null,
+              "kind": null,
+              "isMemryManaged": true
+            },
+            "binding": null,
+            "snoozeOffsetMinutes": null,
+            "isOccurrence": true
+          },
+          {
+            "projectionId": "task:task-daily:2026-11-05",
+            "sourceType": "task",
+            "sourceId": "task-daily",
+            "title": "Stretch",
+            "descriptionPreview": null,
+            "startAt": "2026-11-05T12:00:00.000Z",
+            "endAt": null,
+            "isAllDay": false,
+            "timezone": "America/New_York",
+            "visualType": "task",
+            "editability": {
+              "canMove": false,
+              "canResize": false,
+              "canEditText": false,
+              "canDelete": false
+            },
+            "source": {
+              "provider": null,
+              "calendarSourceId": null,
+              "title": "memrynote Tasks",
+              "color": null,
+              "kind": null,
+              "isMemryManaged": true
+            },
+            "binding": null,
+            "snoozeOffsetMinutes": null,
+            "isOccurrence": true
+          },
+          {
             "projectionId": "inbox_snooze:inbox-snoozed",
             "sourceType": "inbox_snooze",
             "sourceId": "inbox-snoozed",
@@ -2605,6 +2956,64 @@
             },
             "binding": null,
             "snoozeOffsetMinutes": null
+          },
+          {
+            "projectionId": "task:task-daily:2026-11-06",
+            "sourceType": "task",
+            "sourceId": "task-daily",
+            "title": "Stretch",
+            "descriptionPreview": null,
+            "startAt": "2026-11-06T12:00:00.000Z",
+            "endAt": null,
+            "isAllDay": false,
+            "timezone": "America/New_York",
+            "visualType": "task",
+            "editability": {
+              "canMove": false,
+              "canResize": false,
+              "canEditText": false,
+              "canDelete": false
+            },
+            "source": {
+              "provider": null,
+              "calendarSourceId": null,
+              "title": "memrynote Tasks",
+              "color": null,
+              "kind": null,
+              "isMemryManaged": true
+            },
+            "binding": null,
+            "snoozeOffsetMinutes": null,
+            "isOccurrence": true
+          },
+          {
+            "projectionId": "task:task-daily:2026-11-07",
+            "sourceType": "task",
+            "sourceId": "task-daily",
+            "title": "Stretch",
+            "descriptionPreview": null,
+            "startAt": "2026-11-07T12:00:00.000Z",
+            "endAt": null,
+            "isAllDay": false,
+            "timezone": "America/New_York",
+            "visualType": "task",
+            "editability": {
+              "canMove": false,
+              "canResize": false,
+              "canEditText": false,
+              "canDelete": false
+            },
+            "source": {
+              "provider": null,
+              "calendarSourceId": null,
+              "title": "memrynote Tasks",
+              "color": null,
+              "kind": null,
+              "isMemryManaged": true
+            },
+            "binding": null,
+            "snoozeOffsetMinutes": null,
+            "isOccurrence": true
           }
         ]
       },
@@ -2618,6 +3027,8 @@
           "due"
         ],
         "showNotesByCreated": true,
+        "includeTaskOccurrences": true,
+        "nowMs": 1793638800000,
         "expected": [
           {
             "projectionId": "event:evt-span",
@@ -2648,6 +3059,34 @@
             "snoozeOffsetMinutes": null,
             "color": null,
             "displayColor": "#4285f4"
+          },
+          {
+            "projectionId": "task:task-after-done",
+            "sourceType": "task",
+            "sourceId": "task-after-done",
+            "title": "Water plants",
+            "descriptionPreview": null,
+            "startAt": "2026-11-01T04:00:00.000Z",
+            "endAt": "2026-11-02T05:00:00.000Z",
+            "isAllDay": true,
+            "timezone": "America/New_York",
+            "visualType": "task",
+            "editability": {
+              "canMove": true,
+              "canResize": false,
+              "canEditText": true,
+              "canDelete": true
+            },
+            "source": {
+              "provider": null,
+              "calendarSourceId": null,
+              "title": "memrynote Tasks",
+              "color": null,
+              "kind": null,
+              "isMemryManaged": true
+            },
+            "binding": null,
+            "snoozeOffsetMinutes": null
           },
           {
             "projectionId": "task:task-timed",
@@ -2732,6 +3171,35 @@
             },
             "binding": null,
             "snoozeOffsetMinutes": 46
+          },
+          {
+            "projectionId": "task:task-daily:2026-11-02",
+            "sourceType": "task",
+            "sourceId": "task-daily",
+            "title": "Stretch",
+            "descriptionPreview": null,
+            "startAt": "2026-11-02T12:00:00.000Z",
+            "endAt": null,
+            "isAllDay": false,
+            "timezone": "America/New_York",
+            "visualType": "task",
+            "editability": {
+              "canMove": false,
+              "canResize": false,
+              "canEditText": false,
+              "canDelete": false
+            },
+            "source": {
+              "provider": null,
+              "calendarSourceId": null,
+              "title": "memrynote Tasks",
+              "color": null,
+              "kind": null,
+              "isMemryManaged": true
+            },
+            "binding": null,
+            "snoozeOffsetMinutes": null,
+            "isOccurrence": true
           },
           {
             "projectionId": "reminder:rem-pending",
@@ -2914,6 +3382,92 @@
             "snoozeOffsetMinutes": null
           },
           {
+            "projectionId": "task:task-thrice",
+            "sourceType": "task",
+            "sourceId": "task-thrice",
+            "title": "Course",
+            "descriptionPreview": null,
+            "startAt": "2026-11-03T05:00:00.000Z",
+            "endAt": "2026-11-04T05:00:00.000Z",
+            "isAllDay": true,
+            "timezone": "America/New_York",
+            "visualType": "task",
+            "editability": {
+              "canMove": true,
+              "canResize": false,
+              "canEditText": true,
+              "canDelete": true
+            },
+            "source": {
+              "provider": null,
+              "calendarSourceId": null,
+              "title": "memrynote Tasks",
+              "color": null,
+              "kind": null,
+              "isMemryManaged": true
+            },
+            "binding": null,
+            "snoozeOffsetMinutes": null
+          },
+          {
+            "projectionId": "task:task-yearly:2026-11-03",
+            "sourceType": "task",
+            "sourceId": "task-yearly",
+            "title": "Birthday",
+            "descriptionPreview": null,
+            "startAt": "2026-11-03T05:00:00.000Z",
+            "endAt": "2026-11-04T05:00:00.000Z",
+            "isAllDay": true,
+            "timezone": "America/New_York",
+            "visualType": "task",
+            "editability": {
+              "canMove": false,
+              "canResize": false,
+              "canEditText": false,
+              "canDelete": false
+            },
+            "source": {
+              "provider": null,
+              "calendarSourceId": null,
+              "title": "memrynote Tasks",
+              "color": null,
+              "kind": null,
+              "isMemryManaged": true
+            },
+            "binding": null,
+            "snoozeOffsetMinutes": null,
+            "isOccurrence": true
+          },
+          {
+            "projectionId": "task:task-daily:2026-11-03",
+            "sourceType": "task",
+            "sourceId": "task-daily",
+            "title": "Stretch",
+            "descriptionPreview": null,
+            "startAt": "2026-11-03T12:00:00.000Z",
+            "endAt": null,
+            "isAllDay": false,
+            "timezone": "America/New_York",
+            "visualType": "task",
+            "editability": {
+              "canMove": false,
+              "canResize": false,
+              "canEditText": false,
+              "canDelete": false
+            },
+            "source": {
+              "provider": null,
+              "calendarSourceId": null,
+              "title": "memrynote Tasks",
+              "color": null,
+              "kind": null,
+              "isMemryManaged": true
+            },
+            "binding": null,
+            "snoozeOffsetMinutes": null,
+            "isOccurrence": true
+          },
+          {
             "projectionId": "external_event:ext-hidden",
             "sourceType": "external_event",
             "sourceId": "ext-hidden",
@@ -2974,6 +3528,64 @@
             "displayColor": "#4285f4"
           },
           {
+            "projectionId": "task:task-thrice:2026-11-04",
+            "sourceType": "task",
+            "sourceId": "task-thrice",
+            "title": "Course",
+            "descriptionPreview": null,
+            "startAt": "2026-11-04T05:00:00.000Z",
+            "endAt": "2026-11-05T05:00:00.000Z",
+            "isAllDay": true,
+            "timezone": "America/New_York",
+            "visualType": "task",
+            "editability": {
+              "canMove": false,
+              "canResize": false,
+              "canEditText": false,
+              "canDelete": false
+            },
+            "source": {
+              "provider": null,
+              "calendarSourceId": null,
+              "title": "memrynote Tasks",
+              "color": null,
+              "kind": null,
+              "isMemryManaged": true
+            },
+            "binding": null,
+            "snoozeOffsetMinutes": null,
+            "isOccurrence": true
+          },
+          {
+            "projectionId": "task:task-daily:2026-11-04",
+            "sourceType": "task",
+            "sourceId": "task-daily",
+            "title": "Stretch",
+            "descriptionPreview": null,
+            "startAt": "2026-11-04T12:00:00.000Z",
+            "endAt": null,
+            "isAllDay": false,
+            "timezone": "America/New_York",
+            "visualType": "task",
+            "editability": {
+              "canMove": false,
+              "canResize": false,
+              "canEditText": false,
+              "canDelete": false
+            },
+            "source": {
+              "provider": null,
+              "calendarSourceId": null,
+              "title": "memrynote Tasks",
+              "color": null,
+              "kind": null,
+              "isMemryManaged": true
+            },
+            "binding": null,
+            "snoozeOffsetMinutes": null,
+            "isOccurrence": true
+          },
+          {
             "projectionId": "note_date:rem-note-date",
             "sourceType": "note_date",
             "sourceId": "rem-note-date",
@@ -3003,6 +3615,64 @@
             "noteId": "note-plan",
             "anchorId": "blk-7",
             "isTriggered": true
+          },
+          {
+            "projectionId": "task:task-thrice:2026-11-05",
+            "sourceType": "task",
+            "sourceId": "task-thrice",
+            "title": "Course",
+            "descriptionPreview": null,
+            "startAt": "2026-11-05T05:00:00.000Z",
+            "endAt": "2026-11-06T05:00:00.000Z",
+            "isAllDay": true,
+            "timezone": "America/New_York",
+            "visualType": "task",
+            "editability": {
+              "canMove": false,
+              "canResize": false,
+              "canEditText": false,
+              "canDelete": false
+            },
+            "source": {
+              "provider": null,
+              "calendarSourceId": null,
+              "title": "memrynote Tasks",
+              "color": null,
+              "kind": null,
+              "isMemryManaged": true
+            },
+            "binding": null,
+            "snoozeOffsetMinutes": null,
+            "isOccurrence": true
+          },
+          {
+            "projectionId": "task:task-daily:2026-11-05",
+            "sourceType": "task",
+            "sourceId": "task-daily",
+            "title": "Stretch",
+            "descriptionPreview": null,
+            "startAt": "2026-11-05T12:00:00.000Z",
+            "endAt": null,
+            "isAllDay": false,
+            "timezone": "America/New_York",
+            "visualType": "task",
+            "editability": {
+              "canMove": false,
+              "canResize": false,
+              "canEditText": false,
+              "canDelete": false
+            },
+            "source": {
+              "provider": null,
+              "calendarSourceId": null,
+              "title": "memrynote Tasks",
+              "color": null,
+              "kind": null,
+              "isMemryManaged": true
+            },
+            "binding": null,
+            "snoozeOffsetMinutes": null,
+            "isOccurrence": true
           },
           {
             "projectionId": "inbox_snooze:inbox-snoozed",
@@ -3059,6 +3729,64 @@
             },
             "binding": null,
             "snoozeOffsetMinutes": null
+          },
+          {
+            "projectionId": "task:task-daily:2026-11-06",
+            "sourceType": "task",
+            "sourceId": "task-daily",
+            "title": "Stretch",
+            "descriptionPreview": null,
+            "startAt": "2026-11-06T12:00:00.000Z",
+            "endAt": null,
+            "isAllDay": false,
+            "timezone": "America/New_York",
+            "visualType": "task",
+            "editability": {
+              "canMove": false,
+              "canResize": false,
+              "canEditText": false,
+              "canDelete": false
+            },
+            "source": {
+              "provider": null,
+              "calendarSourceId": null,
+              "title": "memrynote Tasks",
+              "color": null,
+              "kind": null,
+              "isMemryManaged": true
+            },
+            "binding": null,
+            "snoozeOffsetMinutes": null,
+            "isOccurrence": true
+          },
+          {
+            "projectionId": "task:task-daily:2026-11-07",
+            "sourceType": "task",
+            "sourceId": "task-daily",
+            "title": "Stretch",
+            "descriptionPreview": null,
+            "startAt": "2026-11-07T12:00:00.000Z",
+            "endAt": null,
+            "isAllDay": false,
+            "timezone": "America/New_York",
+            "visualType": "task",
+            "editability": {
+              "canMove": false,
+              "canResize": false,
+              "canEditText": false,
+              "canDelete": false
+            },
+            "source": {
+              "provider": null,
+              "calendarSourceId": null,
+              "title": "memrynote Tasks",
+              "color": null,
+              "kind": null,
+              "isMemryManaged": true
+            },
+            "binding": null,
+            "snoozeOffsetMinutes": null,
+            "isOccurrence": true
           }
         ]
       },
@@ -3071,6 +3799,8 @@
           "deadline"
         ],
         "showNotesByCreated": true,
+        "includeTaskOccurrences": true,
+        "nowMs": 1793638800000,
         "expected": [
           {
             "projectionId": "event:evt-span",
@@ -3157,6 +3887,35 @@
             },
             "binding": null,
             "snoozeOffsetMinutes": 46
+          },
+          {
+            "projectionId": "task:task-daily:2026-11-02",
+            "sourceType": "task",
+            "sourceId": "task-daily",
+            "title": "Stretch",
+            "descriptionPreview": null,
+            "startAt": "2026-11-02T12:00:00.000Z",
+            "endAt": null,
+            "isAllDay": false,
+            "timezone": "America/New_York",
+            "visualType": "task",
+            "editability": {
+              "canMove": false,
+              "canResize": false,
+              "canEditText": false,
+              "canDelete": false
+            },
+            "source": {
+              "provider": null,
+              "calendarSourceId": null,
+              "title": "memrynote Tasks",
+              "color": null,
+              "kind": null,
+              "isMemryManaged": true
+            },
+            "binding": null,
+            "snoozeOffsetMinutes": null,
+            "isOccurrence": true
           },
           {
             "projectionId": "reminder:rem-pending",
@@ -3261,6 +4020,8 @@
         "includeUnselectedSources": false,
         "enabledPropertyNames": [],
         "showNotesByCreated": false,
+        "includeTaskOccurrences": true,
+        "nowMs": 1793638800000,
         "expected": []
       }
     ],
@@ -3274,7 +4035,9 @@
           "endAt": "2029-01-01T05:00:00.000Z",
           "includeUnselectedSources": true,
           "enabledPropertyNames": [],
-          "showNotesByCreated": false
+          "showNotesByCreated": false,
+          "includeTaskOccurrences": false,
+          "nowMs": 1793638800000
         },
         "expected": [
           "event:evtA"
@@ -3289,7 +4052,9 @@
           "endAt": "2029-01-01T05:00:00.000Z",
           "includeUnselectedSources": true,
           "enabledPropertyNames": [],
-          "showNotesByCreated": false
+          "showNotesByCreated": false,
+          "includeTaskOccurrences": false,
+          "nowMs": 1793638800000
         },
         "expected": [
           "reminder:rem-pending",
@@ -3305,7 +4070,9 @@
           "endAt": "2029-01-01T05:00:00.000Z",
           "includeUnselectedSources": true,
           "enabledPropertyNames": [],
-          "showNotesByCreated": false
+          "showNotesByCreated": false,
+          "includeTaskOccurrences": false,
+          "nowMs": 1793638800000
         },
         "expected": []
       }

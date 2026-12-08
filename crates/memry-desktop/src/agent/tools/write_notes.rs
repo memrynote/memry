@@ -66,9 +66,6 @@ pub trait NoteWriteEvents: Send + Sync {
     fn app_settings_changed(&self, group: &str, fields: Vec<String>);
     /// A task or reminder the body's checklist lines became (`commands/import.rs`).
     fn checklist_written(&self, event: ImportWriteEvent);
-    /// The call landed outbox rows (a created note, its checklist's task writes): sync pushes
-    /// them once.
-    fn rows_landed(&self);
     /// A day the agent saved or made, told as the app's `journal_update_entry` tells it:
     /// `before` is the vault settings before the write, `rewrites_file` whether the call named
     /// a body, tags or properties.
@@ -79,6 +76,9 @@ pub trait NoteWriteEvents: Send + Sync {
         rewrites_file: bool,
         saved: &DayUpdated,
     );
+    /// `journal:entryDeleted`, told as the app's `journal_delete_entry` tells it: `deleted` when
+    /// the day had an entry to delete.
+    fn day_deleted(&self, date: &str, deleted: bool);
 }
 
 /// The notes owner the app manages and the events of its writes.
@@ -199,10 +199,6 @@ fn create_note(
     let (created, sent, tasks) = if become_tasks {
         let task_writes = task_writes(open, writes, identity)?;
         let created = create_with_checklist_tasks(&writes.notes, open, &task_writes, note);
-        if created.is_err() {
-            // The rollback's task deletes.
-            push_landed(writes, &task_writes);
-        }
         created.map_err(refused)?
     } else {
         // What the write sends: the body with its checklist lines marked plain.
@@ -210,9 +206,6 @@ fn create_note(
         let note = writes.notes.create(open, note).map_err(refused)?;
         (note, sent, Vec::new())
     };
-    // One push for the note's record row and its checklist's task rows, as Electron's queue asks
-    // on each row it enqueues (`notes/runtime-effects.ts:52`, `runtime.ts:899`).
-    writes.events.rows_landed();
     if !created.tags.is_empty() {
         writes.events.tags_changed();
     }
@@ -286,7 +279,6 @@ fn update_note(
             .notes
             .update_by_agent(open, id, merge, planned.markdown)
             .inspect_err(|_| task_writes.delete_imported_tasks(id, &created));
-        push_landed(writes, &task_writes);
         (updated, created)
     } else {
         let plain = mark_added_checklist_lines_plain(markdown, &previous);
@@ -329,14 +321,6 @@ pub(super) fn task_writes(
     ))
 }
 
-/// One push for every task row the call's checklist wrote, its rollback deletes included, as
-/// Electron's queue asks on each row it enqueues (`runtime.ts:899`).
-pub(super) fn push_landed(writes: &NoteWrites, task_writes: &ImportTaskWrites) {
-    if task_writes.wrote_tasks() {
-        writes.events.rows_landed();
-    }
-}
-
 /// `createdTasksReply`: absent when the write created none.
 pub(super) fn insert_created_tasks(reply: &mut Map<String, Value>, tasks: &[CreatedChecklistTask]) {
     if tasks.is_empty() {
@@ -366,13 +350,13 @@ pub(super) fn checklists_become_tasks(open: &OpenVault, identity: Arc<dyn Secure
 }
 
 /// `normalizeFolderPath`: a tool path without its leading and trailing slashes.
-fn tool_folder(path: &str) -> String {
+pub(super) fn tool_folder(path: &str) -> String {
     path.trim_matches('/').to_owned()
 }
 
 /// `foldersToCreate`: the folders, shallowest first, that a write into `folder` creates. Read
 /// before the write, since the write creates them.
-fn folders_to_create(root: &Path, folder: &str) -> Vec<String> {
+pub(super) fn folders_to_create(root: &Path, folder: &str) -> Vec<String> {
     let segments: Vec<&str> = folder.split('/').filter(|part| !part.is_empty()).collect();
     let mut missing = Vec::new();
     for depth in 1..=segments.len() {
@@ -394,7 +378,7 @@ pub(super) fn announce_followed(writes: &NoteWrites, root: &Path, before: &Vault
 
 /// `storedNoteReply`: the note as a read returns it after the write, or `{id}` when none reads
 /// back. The write landed, so a failed read is a warning, never an error an agent would retry.
-fn stored_note_reply(open: &OpenVault, id: &str) -> Value {
+pub(super) fn stored_note_reply(open: &OpenVault, id: &str) -> Value {
     match stored_note(open, id) {
         Ok(Some(note)) => note,
         Ok(None) => json!({ "id": id }),
@@ -409,7 +393,7 @@ fn stored_note_reply(open: &OpenVault, id: &str) -> Value {
 }
 
 /// `readStoredNote` (`tools/stored-records.ts:33`): `None` for a filed binary or no note.
-fn stored_note(open: &OpenVault, id: &str) -> Result<Option<Value>, ToolError> {
+pub(super) fn stored_note(open: &OpenVault, id: &str) -> Result<Option<Value>, ToolError> {
     let Some(note) = read::get(open, id, None).map_err(internal)? else {
         return Ok(None);
     };
@@ -443,7 +427,7 @@ fn stored_note(open: &OpenVault, id: &str) -> Result<Option<Value>, ToolError> {
 }
 
 /// `storedNoteBody`: the body a read returns now, `None` when it does not read.
-fn stored_body(open: &OpenVault, id: &str) -> Option<String> {
+pub(super) fn stored_body(open: &OpenVault, id: &str) -> Option<String> {
     match read::get(open, id, None) {
         Ok(Some(note)) if !note.content_omitted => Some(note.content),
         Ok(_) => None,

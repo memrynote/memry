@@ -1354,6 +1354,7 @@
         "notDownloaded": "Ei ladattu"
       },
       "cacheHint": "Ei mukana sovelluksessa · Ladataan asetuksista · Välimuistissa tällä laitteella",
+      "redownloadNotice": "Tämä versio käyttää uutta puhemoottoria, joten Whisper Small on ladattava uudelleen (noin 490 Mt).",
       "preparing": "Valmistellaan Whisper Smallia…",
       "download": "Lataa Whisper Small",
       "apiKey": "OpenAI API -avain",
@@ -2442,7 +2443,8 @@
         "entitlement": "Tämän laitteen avaimet on palautettu, mutta synkronointi vaatii aktiivisen Sync-tilauksen.",
         "unavailable": "Tämän laitteen avaimet on palautettu, mutta synkronointia ei voitu käynnistää. Se yrittää uudelleen; käynnistä Memry uudelleen, jos se ei onnistu.",
         "unavailable-restart": "Tämän laitteen avaimet on palautettu, mutta synkronointia ei voitu käynnistää. Käynnistä Memry uudelleen; jos synkronointi ei vieläkään käynnisty, kirjaudu ulos ja takaisin sisään."
-      }
+      },
+      "statusLabel": "Synkronoinnin tila: {status}"
     },
     "pagesSettingsAiInlineSection": {
       "httpLocalhost11434V1": "http://localhost:11434/v1"

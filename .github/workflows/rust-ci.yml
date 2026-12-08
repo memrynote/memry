@@ -43,7 +43,6 @@ on:
       - '.github/actions/libsodium-dist/**'
       - '.github/actions/ort-static/**'
       - '.github/actions/paths-changed/**'
-      - '.github/actions/sccache/**'
       - '.github/actions/setup-pnpm/**'
       - '.github/actions/tesseract-sources/**'
   # The merge queue (feat/tauri-v2) runs the full matrix on the merge-group commit; `paths` do not apply.
@@ -164,9 +163,11 @@ jobs:
           POST_MERGE: ${{ github.event_name == 'workflow_dispatch' && inputs.warm && 'covered' || steps.tier.outputs.post_merge }}
           EVENT: ${{ github.event_name }}
           BASE: ${{ github.base_ref }}
+          REF: ${{ github.ref }}
+          BUDGET: ${{ steps.tier.outputs.rust_budget }}
           WARM: ${{ (github.event_name == 'schedule' && github.event.schedule == '27 3 * * *') || (github.event_name == 'workflow_dispatch' && inputs.warm) }}
         run: |
-          all=$(jq -cn --arg full "$FULL" --arg macos "$MACOS" --arg intel "$INTEL" --arg post_merge "$POST_MERGE" --arg win "$WINDOWS_LEGS" --arg mac "$MACOS_LEGS" --arg models "$MODELS" --arg event "$EVENT" --arg base "$BASE" --arg warm "$WARM" \
+          all=$(jq -cn --arg full "$FULL" --arg macos "$MACOS" --arg intel "$INTEL" --arg post_merge "$POST_MERGE" --arg win "$WINDOWS_LEGS" --arg mac "$MACOS_LEGS" --arg models "$MODELS" --arg event "$EVENT" --arg base "$BASE" --arg ref "$REF" --arg budget "$BUDGET" --arg warm "$WARM" \
             -f .github/actions/ci-tier/rust-legs.jq)
           legs=$(jq -c 'map(select(.partition | not))' <<<"$all")
           partitions=$(jq -c 'map(select(.partition))' <<<"$all")
@@ -194,7 +195,7 @@ jobs:
         uses: ./.github/actions/paths-changed
         with:
           token: ${{ github.token }}
-          include: '^(crates/|apps/desktop-tauri/(src-tauri|scripts)/|tests/sync-harness/scripts/serve\.ts$|tests/sync-harness/src/|apps/sync-server/|pnpm-lock\.yaml$|packages/swift/|packages/contracts/test-vectors/|packages/article-extract/|scripts/check-line-ceilings\.mjs$|scripts/(report-flaky-tests|check-quarantine)(\.test)?\.mjs$|scripts/check-test-timing(\.test)?\.mjs$|scripts/check-uniffi-not-gated\.mjs$|scripts/fetch-pdfium\.mjs$|scripts/fetch-tesseract-sources\.mjs$|\.github/workflows/rust-ci\.yml$|\.github/actions/(apt-install|ci-tier|free-disk|libsodium-dist|ort-static|paths-changed|sccache|setup-pnpm|tesseract-sources)/)'
+          include: '^(crates/|apps/desktop-tauri/(src-tauri|scripts)/|tests/sync-harness/scripts/serve\.ts$|tests/sync-harness/src/|apps/sync-server/|pnpm-lock\.yaml$|packages/swift/|packages/contracts/test-vectors/|packages/article-extract/|scripts/check-line-ceilings\.mjs$|scripts/(report-flaky-tests|check-quarantine)(\.test)?\.mjs$|scripts/check-test-timing(\.test)?\.mjs$|scripts/check-uniffi-not-gated\.mjs$|scripts/fetch-pdfium\.mjs$|scripts/fetch-tesseract-sources\.mjs$|\.github/workflows/rust-ci\.yml$|\.github/actions/(apt-install|ci-tier|free-disk|libsodium-dist|ort-static|paths-changed|setup-pnpm|tesseract-sources)/)'
 
   lint-and-test:
     name: Rust ${{ matrix.part }} (${{ matrix.os }})
@@ -233,7 +234,7 @@ jobs:
         # Built by the plan job (see "Build the OS matrix"). The fallback is the fast tier, for a plan
         # job that failed. macOS is the scarcest runner pool: no Mac in the merge queue, Apple
         # Silicon on a PR whose diff can break macOS, from `full-ci` up and on a push to feat/tauri-v2,
-        # Intel only on main and dispatch.
+        # Intel only on main and on a dispatch of another branch (Nightly proptest runs it on feat/tauri-v2).
         include: ${{ fromJSON(needs.plan.outputs.legs || '[{"os":"ubuntu-22.04","part":"lint","lint":true},{"os":"ubuntu-22.04","part":"seams","seams":true}]') }}
     defaults:
       run:
@@ -339,7 +340,7 @@ jobs:
         if: runner.os == 'Windows' && runner.arch == 'X64'
         uses: ilammy/setup-nasm@72793074d3c8cdda771dba85f6deafe00623038b # v1.5.2
 
-      # The repo's cache cap is 50 GB (cache/storage-limit) and an OS's entry is 3-5.5 GB, so each
+      # The repo's cache cap is 10 GB (cache/storage-limit) and an OS's entry is 3-5.5 GB, so each
       # merge-queue OS has one entry and only its `seams` leg saves it: lint restores it and writes
       # nothing (test-archive keeps an entry of its own, see there). macOS (every part, `seams` included) and windows-11-arm legs restore and never save: theirs would not
       # fit the cap beside the queue's. Only runs on refs/heads/feat/tauri-v2 save (the daily warm run,
@@ -377,12 +378,6 @@ jobs:
       - name: Drop a partial cargo cache
         if: steps.cargo-cache.outcome == 'failure'
         run: rm -rf target "$HOME/.cargo/registry/cache" "$HOME/.cargo/registry/index" "$HOME/.cargo/git/db"
-
-      - name: sccache
-        uses: ./.github/actions/sccache
-        with:
-          access-key-id: ${{ secrets.SCCACHE_R2_ACCESS_KEY_ID }}
-          secret-access-key: ${{ secrets.SCCACHE_R2_SECRET_ACCESS_KEY }}
 
       # libsodium-sys-stable downloads its MSVC archive without a retry on Windows (build.rs:405
       # "Peer disconnected"); this caches it, fetches it with retries and sets SODIUM_DIST_DIR.
@@ -685,14 +680,32 @@ jobs:
           MEMRY_PERF_FACTOR: '3'
         run: cargo test -p memry-core --release --features markdown --lib sync::apply::bench -- --ignored --nocapture
 
+      # Step 19 (#3536, B102): a recovery phrase to its master key (Argon2id, 64 MiB, three
+      # passes) within 2 s median, times the same factor. Same features as the step above, so the
+      # release dependencies are shared.
+      - name: Argon2id restore budget (memry-core, release)
+        if: matrix.perf
+        timeout-minutes: 15
+        env:
+          CARGO_PROFILE_RELEASE_LTO: 'false'
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+          MEMRY_PERF_ENFORCE: '1'
+          MEMRY_PERF_FACTOR: '3'
+        run: cargo test -p memry-core --release --features markdown --test argon_perf -- --ignored --nocapture
+
       # Step 29b (#3546): the calendar range read of one month (550 items) stays within 50 ms p95
       # through the command, times the same factor as the budgets above.
       # The cold release build is a step of its own, outside the run step's hang limit: as one step it
       # took 12.1 and 13.6 minutes on this leg (runs 44806511703 and 44806862681) of its 15.
       # Both steps run in the Linux `budget` leg, beside `seams` (rust-legs.jq).
+      # 30 minutes covers a cold build. With the leg's cargo entry restored, the build takes 10.5 to
+      # 12.5 minutes (runs 47684398182, 47684457085, 47694398177). The 10 GB cache cap evicts that
+      # entry within an hour, because the repo's entries total 13 to 14 GB. A cold build then takes
+      # 19 to 24 minutes, and 7 of 9 cold runs hit the old 20-minute limit (runs 47688444557,
+      # 47697409930, 47700232982, 47713975887, 47721684569).
       - name: Calendar range budget (memry-tauri, release), build
         if: matrix.budget
-        timeout-minutes: 20
+        timeout-minutes: 30
         env:
           CARGO_PROFILE_RELEASE_LTO: 'false'
           CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
@@ -838,7 +851,7 @@ jobs:
         timeout-minutes: 20
         env:
           MEMRY_ML_MODEL_DIR: ${{ runner.temp }}/models/onnx-community/embeddinggemma-2-ONNX
-        run: cargo test -p memry-ml-worker --test embed -- --ignored
+        run: cargo test -p memry-ml-worker --test embed -- --ignored --nocapture
 
       # The vision encoder (109 MB) has its own cache entry, holding only its two files, so the
       # text entry above stays as it is.
@@ -1054,10 +1067,6 @@ jobs:
         working-directory: .
         run: node scripts/check-uniffi-not-gated.mjs
 
-      - name: sccache stats
-        if: always() && env.RUSTC_WRAPPER == 'sccache'
-        run: sccache --show-stats
-
   # The nextest suite of each OS compiled once into a `cargo nextest archive`, with each OS in its
   # own archive -> partitions chain so Linux shards start as soon as the Linux archive finishes
   # instead of waiting for Windows or macOS to build.
@@ -1137,12 +1146,6 @@ jobs:
         if: steps.cargo-cache.outcome == 'failure'
         run: rm -rf target "$HOME/.cargo/registry/cache" "$HOME/.cargo/registry/index" "$HOME/.cargo/git/db"
 
-      - name: sccache
-        uses: ./.github/actions/sccache
-        with:
-          access-key-id: ${{ secrets.SCCACHE_R2_ACCESS_KEY_ID }}
-          secret-access-key: ${{ secrets.SCCACHE_R2_SECRET_ACCESS_KEY }}
-
       - name: libsodium archives
         uses: ./.github/actions/libsodium-dist
 
@@ -1170,10 +1173,6 @@ jobs:
           cargo nextest archive -p memry-core -p memry-desktop -p memry-media -p memry-tauri -p memry-test-kit -p xtask -p memrynote-cli --features memry-core/markdown --archive-file "$RUNNER_TEMP/nextest-archive.tar.zst"
           ls -l "$RUNNER_TEMP/nextest-archive.tar.zst"
           echo "$GITHUB_WORKSPACE" > "$RUNNER_TEMP/nextest-archive.workspace"
-
-      - name: sccache stats
-        if: env.RUSTC_WRAPPER == 'sccache'
-        run: sccache --show-stats
 
       # Already zstd: no second compression. A rerun of this job replaces the archive of the attempt
       # before it.
@@ -1642,20 +1641,26 @@ jobs:
   # the bindings job runs, on the XCFramework that job uploaded, so there is no second Rust build. A
   # push to feat/tauri-v2 starts the workflow only for the `paths` above (no apps/ios), so an iOS-only
   # change is covered on its PR, not after the merge.
-  ios-unit-tests:
-    name: iOS unit tests
+  # This job builds the app and MemryTests once, and ios-unit-tests runs them in shards. A build in
+  # each shard took 8 to 17 minutes with four building at once, longer than this build plus the
+  # download.
+  ios-unit-build:
+    name: iOS unit tests build
     needs: [plan, swift-bindings-fresh]
     if: ${{ !cancelled() && needs.swift-bindings-fresh.result == 'success' && needs.plan.outputs.macos != 'false' && (needs.plan.result == 'failure' || (needs.plan.outputs.swift == 'true' && (needs.plan.outputs.paths == 'true' || (github.event_name == 'pull_request' && github.base_ref != 'main')))) }}
     runs-on: macos-26
-    timeout-minutes: 45
+    timeout-minutes: 30
 
     steps:
       - name: Checkout
         uses: actions/checkout@v6
         with: *lean-checkout
 
+      - name: Every suite in one shard
+        run: node apps/ios/scripts/unit-shards.mjs check
+
       - name: Select Xcode 26
-        run: |
+        run: &select-xcode-26 |
           app=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
           if [ -z "$app" ]; then
             echo "::error::No Xcode 26 on this runner. Found: $(ls -d /Applications/Xcode*.app 2>/dev/null | tr '\n' ' ')"
@@ -1672,7 +1677,7 @@ jobs:
 
       # Prefers iPhone 17 and falls back to any iPhone on an iOS 26 runtime (the deployment target).
       - name: Pick an iPhone simulator
-        run: |
+        run: &pick-simulator |
           udid=$(xcrun simctl list devices available -j | jq -r '
             [.devices | to_entries[] | select(.key | test("SimRuntime\\.iOS-26")) | .value[] | select(.name | startswith("iPhone"))]
             | (map(select(.name == "iPhone 17")) + .)[0].udid // empty')
@@ -1684,28 +1689,148 @@ jobs:
           echo "Simulator: $udid"
           echo "SIM_UDID=$udid" >> "$GITHUB_ENV"
 
-      # The time allowances stop a hung XCTest. Swift Testing tests (most of the plan) take none of
-      # them, and the hang in #3967 stalls the whole test process, so the watchdog ends a run that
-      # prints nothing for 7 minutes (simulator boot is the longest quiet stretch, about 3) and names
-      # the tests that started and never finished.
-      - name: iOS unit tests
+      # A simulator destination, not a generic one, builds the runner's arch only. The shards run on
+      # the same runner image.
+      - name: Build for testing
         run: |
-          .github/scripts/xcodebuild-stall-watchdog.sh 420 "$RUNNER_TEMP/unit.xcresult" "$RUNNER_TEMP/ios-unit-hang" -- \
-            xcodebuild test \
+          xcodebuild build-for-testing \
             -project apps/ios/Memry.xcodeproj \
             -scheme Memry \
             -testPlan Unit \
             -destination "platform=iOS Simulator,id=$SIM_UDID" \
+            -derivedDataPath "$RUNNER_TEMP/dd"
+
+      # Only what the .xctestrun names: the app (MemryTests sits in its PlugIns) and the two
+      # extensions. Build/Products is 2.2 GB, mostly static libraries and dSYMs no test reads. A tar
+      # keeps the executable bits and symlinks that upload-artifact drops.
+      - name: Pack the test products
+        working-directory: ${{ runner.temp }}/dd/Build/Products
+        run: |
+          tar -cf "$RUNNER_TEMP/ios-unit-products.tar" --exclude '*.dSYM' Memry_Unit_*.xctestrun \
+            Debug-iphonesimulator/Memry.app Debug-iphonesimulator/MemryShare.appex Debug-iphonesimulator/MemryWidgets.appex
+          ls -l "$RUNNER_TEMP/ios-unit-products.tar"
+
+      - name: Upload the test products
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-unit-products
+          path: ${{ runner.temp }}/ios-unit-products.tar
+          retention-days: 1
+
+  # One run of the whole plan saturated the runner (load 260 to 670, no free memory, the disk-image
+  # I/O pool exhausted), so Swift Testing time limits fired 70 to 100 s late and the stall watchdog
+  # killed runs (#3517). apps/ios/TestPlans/UnitShards.json (apps/ios/scripts/unit-shards.mjs) splits
+  # the suites: shard 1 runs the Vision OCR suites one test at a time, the others share the rest,
+  # balanced, with Swift Testing's in-process parallelism capped at the runner's 3 cores so a shard
+  # does not saturate either. The last shard runs every suite the others do not list, so each suite
+  # runs once.
+  ios-unit-tests:
+    name: iOS unit tests (${{ matrix.shard }}/4)
+    # Not `needs: ios-unit-build`: a shard starts with the build and boots its simulator (3 to 5
+    # minutes) while the app builds, then waits for the products the build uploads.
+    needs: [plan, swift-bindings-fresh]
+    if: ${{ !cancelled() && needs.swift-bindings-fresh.result == 'success' && needs.plan.outputs.macos != 'false' && (needs.plan.result == 'failure' || (needs.plan.outputs.swift == 'true' && (needs.plan.outputs.paths == 'true' || (github.event_name == 'pull_request' && github.base_ref != 'main')))) }}
+    runs-on: macos-26
+    timeout-minutes: 40
+    permissions:
+      actions: read
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        # The count is the number of shards UnitShards.json plans; `args` fails on a mismatch.
+        shard: [1, 2, 3, 4]
+
+    steps:
+      - name: Select Xcode 26
+        run: *select-xcode-26
+
+      - name: Pick an iPhone simulator
+        run: *pick-simulator
+
+      # In the background, while the app builds. xcodebuild waits for a simulator still booting.
+      - name: Start booting the simulator
+        run: nohup xcrun simctl bootstatus "$SIM_UDID" -b >"$RUNNER_TEMP/simulator-boot.log" 2>&1 &
+
+      - name: Checkout
+        uses: actions/checkout@v6
+        with: *lean-checkout
+
+      # `filter=latest` also finds the build of an earlier attempt when only a shard is rerun.
+      - name: Wait for the test products
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          runs="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          while :; do
+            count=$(gh api "$runs/artifacts?name=ios-unit-products" --jq .total_count || echo 0)
+            [ "$count" -gt 0 ] && break
+            build=$(gh api --paginate "$runs/jobs?filter=latest&per_page=100" --jq '.jobs[] | select(.name == "iOS unit tests build") | .conclusion' || true)
+            if [ -n "$build" ] && [ "$build" != success ]; then
+              echo "::error::iOS unit tests build ended with $build."
+              exit 1
+            fi
+            sleep 15
+          done
+
+      - name: Download the test products
+        uses: actions/download-artifact@v4
+        with:
+          name: ios-unit-products
+          path: ${{ runner.temp }}
+
+      - name: Unpack the test products
+        run: |
+          mkdir "$RUNNER_TEMP/Products"
+          tar -xf "$RUNNER_TEMP/ios-unit-products.tar" -C "$RUNNER_TEMP/Products"
+          xctestrun=$(ls "$RUNNER_TEMP"/Products/Memry_Unit_*.xctestrun)
+          echo "XCTESTRUN=$xctestrun" >> "$GITHUB_ENV"
+
+      # The time allowances stop a hung XCTest. Swift Testing tests (most of the plan) take none of
+      # them, and the hang in #3967 stalls the whole test process, so the watchdog ends a run that
+      # prints nothing for 7 minutes (simulator boot is the longest quiet stretch, about 3) and names
+      # the tests that started and never finished. TEST_RUNNER_ variables reach the test host, where
+      # Swift Testing would otherwise start every test of the shard at once.
+      - name: iOS unit tests
+        run: |
+          args=$(node apps/ios/scripts/unit-shards.mjs args ${{ matrix.shard }} ${{ strategy.job-total }})
+          TEST_RUNNER_SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH=$(node apps/ios/scripts/unit-shards.mjs width ${{ matrix.shard }})
+          export TEST_RUNNER_SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH
+          # macOS bash may be 3.2, which has no mapfile.
+          selection=()
+          while IFS= read -r arg; do selection+=("$arg"); done <<<"$args"
+          .github/scripts/xcodebuild-stall-watchdog.sh 420 "$RUNNER_TEMP/unit.xcresult" "$RUNNER_TEMP/ios-unit-hang" -- \
+            xcodebuild test-without-building \
+            -xctestrun "$XCTESTRUN" \
+            -destination "platform=iOS Simulator,id=$SIM_UDID" \
+            "${selection[@]}" \
             -test-timeouts-enabled YES \
             -default-test-execution-time-allowance 120 \
             -maximum-test-execution-time-allowance 300 \
             -resultBundlePath "$RUNNER_TEMP/unit.xcresult"
 
+      # Per-test durations, the input of `unit-shards.mjs plan` when the shards drift out of balance.
+      - name: Export test durations
+        if: ${{ !cancelled() }}
+        run: |
+          if [ -d "$RUNNER_TEMP/unit.xcresult" ]; then
+            xcrun xcresulttool get test-results tests --path "$RUNNER_TEMP/unit.xcresult" > "$RUNNER_TEMP/ios-unit-durations.json"
+          fi
+
+      - name: Upload test durations
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-unit-durations-${{ matrix.shard }}
+          path: ${{ runner.temp }}/ios-unit-durations.json
+          if-no-files-found: ignore
+          retention-days: 30
+
       - name: Upload iOS unit test results
         if: ${{ failure() || cancelled() }}
         uses: actions/upload-artifact@v4
         with:
-          name: ios-unit-xcresult
+          name: ios-unit-xcresult-${{ matrix.shard }}
           path: |
             ${{ runner.temp }}/unit.xcresult
             ${{ runner.temp }}/ios-unit-hang
@@ -1833,8 +1958,8 @@ jobs:
   # to issues only, and no checkout, so nothing from the repo runs with it.
   report:
     name: Report a scheduled failure
-    # The gate does not need iOS unit tests, so they are listed here.
-    needs: [gate, ios-unit-tests]
+    # The gate does not need the iOS unit tests, so they are listed here.
+    needs: [gate, ios-unit-build, ios-unit-tests]
     if: ${{ always() && github.event_name == 'schedule' && contains(needs.*.result, 'failure') }}
     runs-on: ubuntu-22.04
     timeout-minutes: 5

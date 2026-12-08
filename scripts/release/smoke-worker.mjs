@@ -14,9 +14,13 @@ import { isMain } from './is-main.mjs'
 export const PDF_OPEN = 0x01
 export const PDF_PAGE_TEXT = 0x02
 export const SHUTDOWN = 0x0f
+export const EMBED_LOAD = 0x10
+export const EMBED_TEXT = 0x11
 export const READY = 0x80
 export const PDF_OPENED = 0x81
 export const TEXT = 0x82
+export const DONE = 0x84
+export const EMBEDDED = 0x85
 export const FAILED = 0xff
 /** The op code and the request id, after the 4-byte length. */
 export const HEADER_LEN = 5
@@ -37,7 +41,7 @@ export function u32s(...values) {
 export const str = (value) => Buffer.concat([u32s(Buffer.byteLength(value)), Buffer.from(value)])
 
 /** The worker's answers, in order: `{ op, id, payload }`. Each request is built from the answers so far. */
-async function exchange(worker, args, requests) {
+export async function exchange(worker, args, requests) {
   // A worker that never answers is killed, so the job fails here instead of at its timeout.
   const child = spawn(worker, args, { stdio: ['pipe', 'pipe', 'inherit'], timeout: 120_000 })
   const exited = new Promise((resolve, reject) => {
@@ -67,7 +71,7 @@ async function exchange(worker, args, requests) {
   return answers
 }
 
-function expectOp(answer, op, what) {
+export function expectOp(answer, op, what) {
   if (answer?.op === op) return answer.payload
   const reason =
     answer?.op === FAILED

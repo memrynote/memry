@@ -132,6 +132,7 @@
     "noteTooLarge": "Bir not eşitlenemeyecek kadar büyük. Notu daha küçük notlara bölmek sorunu çözer.",
     "noteTooLargeNamed": "“{title}” eşitlenemeyecek kadar büyük. Notu daha küçük notlara bölmek sorunu çözer.",
     "attachmentUploadFailed": "“{filename}” eki eşitlenemedi. Bu cihazda kalacak.",
+    "attachmentDownloadFailed": "\"{filename}\" eki bu cihaza indirilemedi.",
     "paymentRequired": "Barındırılan şifreli eşitleme için ücretli bir Sync planı gerekir.",
     "vaultLimitExceeded": "Planınız, bu hesaptaki kasa sayısından daha azını eşitliyor; bu nedenle bu kasa yalnızca bu cihazda kalıyor. Ayarlar → Hesap bölümünden hesabınızdan bir kasa kaldırın ya da planınızı yükseltin.",
     "certificatePinFailed": "Güvenli bağlantı kurulamadı. Ağ bağlantınızı kontrol edin.",

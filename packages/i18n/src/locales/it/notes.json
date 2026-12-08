@@ -574,6 +574,11 @@
     "upload": {
       "failed": "Impossibile allegare il file"
     },
+    "paste": {
+      "attachmentMissing": "Un allegato incollato non è più nel vault da cui è stato copiato, quindi il suo blocco è stato omesso",
+      "attachmentFailed": "Impossibile portare in questa nota un allegato incollato, quindi il suo blocco è stato omesso",
+      "filesUnreadable": "Impossibile leggere i file copiati. Copiali di nuovo nel tuo file manager."
+    },
     "checkboxTask": {
       "converted": "Casella di controllo trasformata in attività",
       "hint": "Una nuova casella di controllo diventa un'attività. Premi {undo} per mantenerla come casella di controllo.",
@@ -1300,7 +1305,12 @@
       "resizeHtml": "Ridimensiona il contenuto HTML incorporato",
       "alignLeft": "Allinea a sinistra",
       "alignCenter": "Allinea al centro",
-      "alignRight": "Allinea a destra"
+      "alignRight": "Allinea a destra",
+      "uploadProgress": "Caricamento {percent}%",
+      "downloadProgress": "Download {percent}%",
+      "uploadDone": "Caricato",
+      "downloadDone": "Scaricato",
+      "transferFailed": "Non riuscito"
     },
     "componentsNoteContentAreaTaskBlockTaskBlockRenderer": {
       "openInTaskPanel": "Apri nel pannello delle attività",

@@ -1354,6 +1354,7 @@
         "notDownloaded": "未下载"
       },
       "cacheHint": "未随应用捆绑 · 可在设置中下载 · 已缓存在此设备上",
+      "redownloadNotice": "此版本使用新的语音引擎，因此需要重新下载 Whisper Small（约 490 MB）。",
       "preparing": "正在准备 Whisper Small…",
       "download": "下载 Whisper Small",
       "apiKey": "OpenAI API 密钥",
@@ -2442,7 +2443,8 @@
         "entitlement": "此设备的密钥已恢复，但同步需要有效的同步方案。",
         "unavailable": "此设备的密钥已恢复，但同步无法启动。它会自动重试；如果没有，请重启 Memry。",
         "unavailable-restart": "此设备的密钥已恢复，但同步无法启动。请重启 Memry；如果同步仍未启动，请退出登录后重新登录。"
-      }
+      },
+      "statusLabel": "同步状态：{status}"
     },
     "pagesSettingsAiInlineSection": {
       "httpLocalhost11434V1": "http://localhost:11434/v1"

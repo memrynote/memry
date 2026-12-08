@@ -45,6 +45,20 @@ vi.mock('@/hooks/use-inbox', () => ({
   useUpdateInboxItem: () => ({ mutate: updateMutate })
 }))
 
+// The panel reads the image filing preference (#807) through the inbox settings hook.
+vi.mock('@/services/settings-service', () => ({
+  settingsService: {
+    getInboxSettings: vi.fn().mockResolvedValue({
+      reviewReminderEnabled: false,
+      reviewReminderTime: '18:00',
+      imageFilingMode: 'embed',
+      imageFilingModeRemembered: false
+    }),
+    setInboxSettings: vi.fn().mockResolvedValue({ success: true })
+  },
+  onSettingsChanged: vi.fn(() => () => {})
+}))
+
 vi.mock('@/hooks/use-keyboard-shortcuts', () => ({
   isMac: false,
   isInputFocused: () => isInputFocusedMock()
@@ -211,19 +225,7 @@ describe('InboxDetailPanel', () => {
       inbox: {
         getSuggestions: vi.fn().mockResolvedValue({ suggestions: [] }),
         trackSuggestion: vi.fn().mockResolvedValue(undefined)
-      },
-      // The panel reads the image filing preference (#807); without these the
-      // settings hook throws before anything renders.
-      settings: {
-        getInboxSettings: vi.fn().mockResolvedValue({
-          reviewReminderEnabled: false,
-          reviewReminderTime: '18:00',
-          imageFilingMode: 'embed',
-          imageFilingModeRemembered: false
-        }),
-        setInboxSettings: vi.fn().mockResolvedValue({ success: true })
-      },
-      onSettingsChanged: vi.fn(() => () => {})
+      }
     }
   })
 

@@ -219,6 +219,7 @@ pub(super) fn plan_dirty(
             fields: dirty.fields,
             field_clocks,
             op,
+            provider_push: true,
         };
         if mint.tick || rebind {
             // A create, or `enqueueRecoveredUpdate` with the rebound clocks, unticked.
@@ -243,6 +244,8 @@ pub(super) struct Mint {
     /// The source row's field clocks, as stored.
     pub(super) field_clocks: Option<BTreeMap<String, VectorClock>>,
     pub(super) op: RecordOp,
+    /// [`memry_core::storage::import::ImportQueued::provider_push`].
+    pub(super) provider_push: bool,
 }
 
 fn check_4(item_type: &str, what: impl std::fmt::Display) -> ImportError {
@@ -255,7 +258,8 @@ fn check_4(item_type: &str, what: impl std::fmt::Display) -> ImportError {
 /// The row's field clocks (each rebound), or every field seeded from `base` where the row has
 /// none (`initAllFieldClocks`), each field of `fields` ticked when `tick`. A `{_offline: 0}`
 /// entry, which a rebind leaves (`offline-clock.ts:51-59`), is removed as the core push removes
-/// it from the record clock (`seal.rs` `wire_clock`).
+/// it from the record clock (`seal.rs` `wire_clock`). Ticks minted under `_offline`
+/// ([`super::never_synced`]) stay for the core push to rebind.
 fn field_clocks(mint: &Mint, device_id: &str) -> BTreeMap<String, VectorClock> {
     let mut clocks: BTreeMap<String, VectorClock> = match &mint.field_clocks {
         None => init_all_field_clocks(&mint.base, mint.fields),
@@ -272,7 +276,9 @@ fn field_clocks(mint: &Mint, device_id: &str) -> BTreeMap<String, VectorClock> {
         }
     }
     for clock in clocks.values_mut() {
-        clock.remove(OFFLINE_CLOCK_DEVICE_ID);
+        if clock.get(OFFLINE_CLOCK_DEVICE_ID) == Some(&0) {
+            clock.remove(OFFLINE_CLOCK_DEVICE_ID);
+        }
     }
     clocks
 }
@@ -323,12 +329,14 @@ pub(super) fn push_minted(
         .and_modify(|clock| *clock = json!(minted))
         .or_insert_with(|| json!(minted));
     plan.minted.insert((item_type.to_owned(), id.clone()), text);
-    plan.queued.push(queued(
+    let mut item = queued(
         item_type,
         id,
         mint.op,
         Some(js_json::stringify(&Value::Object(placed))),
         now_ms,
-    ));
+    );
+    item.provider_push = mint.provider_push;
+    plan.queued.push(item);
     Ok(())
 }

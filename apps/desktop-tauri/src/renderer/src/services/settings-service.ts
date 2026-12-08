@@ -19,6 +19,7 @@ import type {
   CalendarGoogleSettings,
   CalendarProviderSettings,
   GlobalCaptureResult,
+  InboxSettings,
   StickyShortcutResult
 } from '@memry/contracts/settings-schemas'
 import {
@@ -147,7 +148,7 @@ const backup = group<BackupSettingsDTO>('backup')
 const calendar = group<Record<string, unknown>>('calendar')
 const calendarGoogle = group<CalendarGoogleSettings>('calendar.google')
 const features = group<Record<string, unknown>>('features')
-const inbox = group<Record<string, unknown>>('inbox')
+const inbox = group<InboxSettings>('inbox')
 const sticky = group<Record<string, unknown>>('sticky')
 const graph = group<GraphSettingsDTO>('graph')
 const journal = group<JournalSettings>('journal')
@@ -437,7 +438,38 @@ async function changesFor(key: string, fields: string[]): Promise<SettingsChange
   return changes
 }
 
-/** `settings:openSection`: the menu and deep links ask for a settings section. */
+/** The section a link opened that no page took yet (`deep_link_take_pending_section`). */
+async function takePendingSettingsSection(): Promise<string | null> {
+  try {
+    return await commands.deepLinkTakePendingSection()
+  } catch (error) {
+    log.warn('could not take the pending settings section', error)
+    return null
+  }
+}
+
+/**
+ * `settings:openSection`: the menu and deep links ask for a settings section. A cold-start link
+ * asks at first paint, before this listener exists (it mounts once the vault has loaded), so main
+ * holds the section a link opened until a page takes it: once the listener is live, and on every
+ * event, which clears it so a later mount does not open it again.
+ */
 export function onSettingsOpenRequested(callback: (section: string) => void): () => void {
-  return subscribeToEvent(events.settingsOpenSectionEvent, (event) => callback(event.section))
+  let active = true
+  const openPending = async (): Promise<void> => {
+    const section = await takePendingSettingsSection()
+    if (active && section) callback(section)
+  }
+  const stop = subscribeToEvent(
+    events.settingsOpenSectionEvent,
+    (event) => {
+      callback(event.section)
+      void takePendingSettingsSection()
+    },
+    () => void openPending()
+  )
+  return () => {
+    active = false
+    stop()
+  }
 }

@@ -1,13 +1,15 @@
 //! Sync test commands: the gate inputs Steps 19 and 20 will own, the network switch, so a spec or
 //! a live-app check can drive the status badge without an account server, and the sign-in against
-//! the harness's local test server. And the note body rows the outbox still holds.
+//! the harness's local test server. And the note body rows the outbox still holds, and the body
+//! pulls the vault still owes, and one pull on demand.
 
 use std::sync::Arc;
 
 use memry_desktop::account::AccountService;
 use memry_desktop::account::e2e_bootstrap::E2eDevice;
 use memry_desktop::account::vault_sync::{OpenVaultBinding, SyncWiring};
-use memry_desktop::e2e::crdt_body;
+use memry_desktop::e2e::crdt_body::{self, BodyDebt};
+use memry_desktop::e2e::sync_pull;
 use memry_desktop::launch_env::LaunchEnv;
 use memry_desktop::seams::reachability::DesktopReachability;
 use memry_desktop::session::{Session, StartupOutcome};
@@ -151,6 +153,20 @@ pub fn e2e_sync_completed_pulls(app: AppHandle<Wry>) -> Result<u64, CommandError
         })
 }
 
+/// Electron's `pullSyncForTests`: runs one pass of the open vault's supervisor and answers once it
+/// has ended, true when it pulled clean and applied what it pulled. False while paused or after a
+/// failed pass. Fails while no supervisor runs.
+#[tauri::command]
+pub async fn e2e_pull_sync(app: AppHandle<Wry>) -> Result<bool, CommandError> {
+    let supervisor = app.state::<Session>().sync_supervisor().ok_or_else(|| {
+        invalid(
+            "e2e_no_supervisor",
+            "sync is not running for the open vault",
+        )
+    })?;
+    Ok(sync_pull::pull_once(&supervisor).await)
+}
+
 /// Electron's `getCrdtPendingCount`: the open vault's note body rows not yet pushed, read from
 /// `data.db` with or without a supervisor. Fails when no vault is open.
 #[tauri::command]
@@ -163,4 +179,18 @@ pub async fn e2e_crdt_pending_count(app: AppHandle<Wry>) -> Result<usize, Comman
         .await
         .map_err(|e| invalid("e2e_crdt_pending_count", e))?
         .map_err(|e| invalid("e2e_crdt_pending_count", e))
+}
+
+/// Electron's `getCrdtBodyDebtsForTests` (`sync/sync-test-hooks.ts:177`): the open vault's owed
+/// body pulls, read from `data.db` with or without a supervisor. Fails when no vault is open.
+#[tauri::command]
+pub async fn e2e_crdt_body_debts(app: AppHandle<Wry>) -> Result<Vec<BodyDebt>, CommandError> {
+    let open = app
+        .state::<Session>()
+        .current()
+        .ok_or_else(|| invalid("e2e_no_vault", "no vault is open"))?;
+    tauri::async_runtime::spawn_blocking(move || crdt_body::body_debts(&open.vault))
+        .await
+        .map_err(|e| invalid("e2e_crdt_body_debts", e))?
+        .map_err(|e| invalid("e2e_crdt_body_debts", e))
 }

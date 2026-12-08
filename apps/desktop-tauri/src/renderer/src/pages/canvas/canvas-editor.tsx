@@ -38,6 +38,7 @@ import { useTabEntityViewState } from '@/hooks/use-tab-entity-view-state'
 import { parseMemryHref, tabFromMemryHref } from '@/lib/memry-links'
 import { notesService } from '@/services/notes-service'
 import { canvasService, onCanvasTooLarge } from '@/services/canvas-service'
+import { onSyncStatusChanged } from '@/services/sync-service'
 import { registerPendingSave, unregisterPendingSave } from '@/lib/save-registry'
 import { createLogger } from '@/lib/logger'
 import { trackRendererError } from '@/lib/telemetry-diagnostics'
@@ -347,7 +348,7 @@ export const CanvasEditor = ({
   // back, sync resumed — is what makes it worth trying again. Subscribed
   // directly rather than through useSync so a sync tick does not re-render
   // this editor.
-  useEffect(() => window.api.onSyncStatusChanged(() => retryCanvasAssetUploads()), [])
+  useEffect(() => onSyncStatusChanged(() => retryCanvasAssetUploads()), [])
 
   // §5.6: a save whose scene is too large to sync is kept locally but never
   // pushed; surface it so the divergence is never silent.

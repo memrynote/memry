@@ -5,9 +5,12 @@ use std::sync::Arc;
 
 use memry_desktop::i18n::{self, Args};
 use memry_desktop::locale::LocaleService;
+use memry_desktop::session::Session;
+use memry_desktop::session::projection::{ProjectionEvent, feed};
 use memry_desktop::sync::error_category::SyncErrorCategory;
 use memry_desktop::sync::events::{
-    InitialSyncPhase as Phase, ItemOperation, PulledItem, SyncEvent, TransferPhase, TransferStep,
+    AttachmentDirection, InitialSyncPhase as Phase, ItemOperation, PulledItem, SyncEvent,
+    TransferPhase, TransferStep,
 };
 use memry_desktop::sync::status::SyncStatus;
 use serde::{Deserialize, Serialize};
@@ -19,7 +22,6 @@ use super::{
 };
 use crate::commands::inbox::opened;
 use crate::commands::inbox_crud::calendar_effects;
-use crate::commands::tasks::request_push;
 
 /// Sends the typed event of one supervisor event.
 pub fn broadcast_sync_event<R: Runtime>(app: &AppHandle<R>, event: &SyncEvent) {
@@ -131,6 +133,7 @@ pub fn broadcast_sync_event<R: Runtime>(app: &AppHandle<R>, event: &SyncEvent) {
             note_id,
             disk_path,
             error,
+            direction,
             category,
             reason,
         } => broadcast(
@@ -139,6 +142,7 @@ pub fn broadcast_sync_event<R: Runtime>(app: &AppHandle<R>, event: &SyncEvent) {
                 note_id: note_id.clone(),
                 disk_path: disk_path.clone(),
                 error: error.clone(),
+                direction: *direction,
                 error_category: *category,
                 reason: reason.as_deref().map(|key| {
                     let locale = app
@@ -152,6 +156,7 @@ pub fn broadcast_sync_event<R: Runtime>(app: &AppHandle<R>, event: &SyncEvent) {
             app,
             SyncUploadProgressEvent {
                 attachment_id: step.attachment_id.clone(),
+                disk_path: step.disk_path.clone(),
                 session_id: String::new(),
                 progress: step.progress.into(),
                 status: transfer_status(step),
@@ -161,6 +166,7 @@ pub fn broadcast_sync_event<R: Runtime>(app: &AppHandle<R>, event: &SyncEvent) {
             app,
             SyncDownloadProgressEvent {
                 attachment_id: step.attachment_id.clone(),
+                disk_path: step.disk_path.clone(),
                 progress: step.progress.into(),
                 status: transfer_status(step),
             },
@@ -169,10 +175,9 @@ pub fn broadcast_sync_event<R: Runtime>(app: &AppHandle<R>, event: &SyncEvent) {
             uploaded,
             downloaded,
         } => {
-            // Each upload is a local edit naming it: `syncInboxUpdate` pushes it and tells the
-            // calendar, then `inbox:updated` (`inbox/attachment-sync.ts:153-154`).
+            // Each upload is a local edit naming it: `syncInboxUpdate` pushes it (its outbox row
+            // asks) and tells the calendar, then `inbox:updated` (`inbox/attachment-sync.ts:153-154`).
             if !uploaded.is_empty() {
-                request_push(app);
                 calendar_effects(app, uploaded);
             }
             for id in uploaded.iter().chain(downloaded) {
@@ -201,7 +206,8 @@ fn transfer_status(step: &TransferStep) -> AttachmentTransferStatus {
 
 /// Each pulled capture tells an open inbox, one event per record in the page's order, as
 /// `inbox-handler.ts` does from its apply: a new capture is `inbox:captured` with the item as the
-/// list shows it (:131), an edit `inbox:updated` (:97), a delete `inbox:archived` (:152).
+/// list shows it (:131), an edit `inbox:updated` (:97), a delete `inbox:archived` (:152). A delete
+/// also tells the projection lanes (:153), so the voice lane drops the capture's vectors.
 fn broadcast_inbox<R: Runtime>(app: &AppHandle<R>, items: &[PulledItem]) {
     let mut inbox = None;
     for item in items.iter().filter(|item| item.item_type == "inbox") {
@@ -230,7 +236,17 @@ fn broadcast_inbox<R: Runtime>(app: &AppHandle<R>, items: &[PulledItem]) {
                     changes: InboxItemChanges::default(),
                 },
             ),
-            ItemOperation::Delete => broadcast(app, InboxArchivedEvent { id }),
+            ItemOperation::Delete => {
+                if let Some(session) = app.try_state::<Session>() {
+                    feed::publish(
+                        &session,
+                        ProjectionEvent::InboxDeleted {
+                            item_id: id.clone(),
+                        },
+                    );
+                }
+                broadcast(app, InboxArchivedEvent { id });
+            }
         }
     }
 }
@@ -293,6 +309,9 @@ pub struct SyncAttachmentUploadFailedEvent {
     pub note_id: String,
     pub disk_path: String,
     pub error: String,
+    /// `download` for a file that did not land here, so the renderer does not say the upload
+    /// sentence; Electron sends no direction.
+    pub direction: AttachmentDirection,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional, type = SyncErrorCategory)]
     pub error_category: Option<SyncErrorCategory>,
@@ -315,11 +334,16 @@ pub enum AttachmentTransferStatus {
 }
 
 /// `sync:upload-progress`: an attachment upload moved on, once per phase and whole percent of
-/// its chunks. `sessionId` is empty, as Electron's broadcaster sends it.
+/// its chunks. `sessionId` is empty, as Electron's broadcaster sends it. `diskPath` (additive,
+/// optional; Electron sends none) is the vault-relative file the transfer moves, which a file
+/// block matches its own file against.
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type, tauri_specta::Event)]
 #[serde(rename_all = "camelCase")]
 pub struct SyncUploadProgressEvent {
     pub attachment_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional, type = String)]
+    pub disk_path: Option<String>,
     pub session_id: String,
     pub progress: u32,
     pub status: AttachmentTransferStatus,
@@ -330,6 +354,9 @@ pub struct SyncUploadProgressEvent {
 #[serde(rename_all = "camelCase")]
 pub struct SyncDownloadProgressEvent {
     pub attachment_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional, type = String)]
+    pub disk_path: Option<String>,
     pub progress: u32,
     pub status: AttachmentTransferStatus,
 }

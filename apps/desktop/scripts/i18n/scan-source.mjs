@@ -25,7 +25,9 @@ const DEFAULT_SCAN_PATHS = [
   'crates/memry-desktop/src/tags',
   // The Electron-import orchestrator's vault-open refusals and the session's, the same way.
   'crates/memry-desktop/src/electron_import/orchestrator/error.rs',
-  'crates/memry-desktop/src/session/error.rs'
+  'crates/memry-desktop/src/session/error.rs',
+  // The reminder scheduler's notification text (`notice_text`).
+  'crates/memry-desktop/src/tasks/reminders.rs'
 ]
 const USER_FACING_ATTRIBUTES = new Set(['aria-label', 'title', 'placeholder', 'alt'])
 const USER_FACING_PROPS = new Set(['label', 'description', 'emptyText', 'tooltip', 'message'])

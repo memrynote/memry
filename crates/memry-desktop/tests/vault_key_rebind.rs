@@ -136,6 +136,7 @@ fn wire(s: &Signed) {
         reachability: Arc::new(Online),
         power: None,
         keychain_recovered: broadcast::Sender::new(4),
+        keychain_unavailable: Arc::new(|| false),
         telemetry: None,
         on_status: Arc::new(|_| {}),
         on_event: Arc::new(|_| {}),
@@ -143,6 +144,7 @@ fn wire(s: &Signed) {
         on_binding: Arc::new(|_| {}),
         on_vault_list_changed: Arc::new(|| {}),
         on_canvas: Arc::new(|_| {}),
+        on_folder_prune: Arc::new(|_| {}),
         tier: None,
         on_gate: Arc::new(|_| {}),
     });
@@ -440,15 +442,18 @@ async fn a_logout_clears_the_integrity_mark() {
 /// launch, then asks for the key once more: whether the vault takes the keychain's key.
 async fn open_agent_store(account: &AccountService, s: &Signed) -> Result<(), String> {
     let (keys, vault) = (account.at_rest_keys(), s.open.vault.clone());
+    let vault_id = s.open.vault_id.clone();
     let runtime = tokio::runtime::Handle::current();
     tokio::task::spawn_blocking(move || {
         drop(AgentStore::open(
             StoreParts {
                 vault: Arc::clone(&vault),
+                vault_id,
                 keys: Arc::clone(&keys),
                 device_id: "device-a".to_owned(),
                 gate: EntitlementGate::new(watch::Sender::new(false).subscribe()),
                 keychain_recovered: broadcast::Sender::new(4).subscribe(),
+                vault_recovery: Arc::new(|_| {}),
             },
             &runtime,
         ));
@@ -509,4 +514,90 @@ async fn the_same_account_signs_back_in_and_the_agent_store_reopens_with_its_rec
         .await
         .expect("the account's key opens the vault");
     untouched(&s, account, &heard);
+}
+
+/// Opens the agent store on the open vault as the app does, asking for recovery through the
+/// account (`agent/bootstrap.ts:82-93`): whether its history is kept on disk.
+async fn open_agent_store_asking(s: &Signed) -> bool {
+    let (keys, vault, account) = (
+        s.account.at_rest_keys(),
+        s.open.vault.clone(),
+        s.account.clone(),
+    );
+    let vault_id = s.open.vault_id.clone();
+    let runtime = tokio::runtime::Handle::current();
+    tokio::task::spawn_blocking(move || {
+        AgentStore::open(
+            StoreParts {
+                vault,
+                vault_id,
+                keys,
+                device_id: "device-a".to_owned(),
+                gate: EntitlementGate::new(watch::Sender::new(false).subscribe()),
+                keychain_recovered: broadcast::Sender::new(4).subscribe(),
+                vault_recovery: Arc::new(move |error| {
+                    account.raise_vault_recovery_needed(error);
+                }),
+            },
+            &runtime,
+        )
+        .history_persisted()
+    })
+    .await
+    .unwrap()
+}
+
+/// Agent Chat can be the only part of a session that reads the vault key: a key the account does
+/// not confirm asks for recovery once, and the vault keeps its verifier and records.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_agent_store_asks_for_recovery_for_a_key_the_vault_refuses() {
+    let (s, heard) = holding_a_key_not_the_accounts(MASTER).await;
+    wire(&s);
+
+    assert!(
+        !open_agent_store_asking(&s).await,
+        "history stays in memory"
+    );
+
+    untouched(&s, MASTER, &heard);
+}
+
+/// No master key while the account's credentials remain: the phrase restores it, so the agent
+/// store asks for recovery once (`crypto/vault-key-state.ts:87-93`) and mints nothing.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_agent_store_asks_for_recovery_for_a_missing_master_key() {
+    let s = signed_in();
+    bound_to(&s, MASTER).await;
+    s.keychain.delete(SecureStoreKey::MasterKey).unwrap();
+    let heard = listen(&s);
+
+    assert!(
+        !open_agent_store_asking(&s).await,
+        "history stays in memory"
+    );
+
+    assert_eq!(
+        *heard.lock().unwrap(),
+        [VaultRecoveryReason::MasterKeyMissing]
+    );
+    assert!(!s.keychain.has(SecureStoreKey::MasterKey), "no key minted");
+    assert_eq!(stored_verifier(&s), vault_verifier(MASTER, &s));
+    assert_eq!(count(&s.open, "outbox"), 3);
+}
+
+/// A keychain that does not answer this run is no recovery case.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_agent_store_asks_nothing_for_an_unreadable_keychain() {
+    let s = signed_in();
+    bound_to(&s, MASTER).await;
+    s.keychain.master_unreadable.store(true, Ordering::SeqCst);
+    let heard = listen(&s);
+
+    assert!(
+        !open_agent_store_asking(&s).await,
+        "history stays in memory"
+    );
+
+    assert!(heard.lock().unwrap().is_empty());
+    assert_eq!(stored_verifier(&s), vault_verifier(MASTER, &s));
 }

@@ -55,7 +55,8 @@
       "highlight": "Recordatorio de texto resaltado",
       "task": "Recordatorio de tarea",
       "fallback": "Recordatorio pendiente",
-      "default": "Recordatorio"
+      "default": "Recordatorio",
+      "due": "Vence {date}"
     }
   },
   "error": {

@@ -20,9 +20,13 @@
 //! | a note create the server lost reaches a second device     | the manifest check asks, then re-uploads |
 //! | a deleted note stays deleted after a run from cursor 0    | a marker answered, nothing re-uploaded |
 //! | a deleted note stays deleted after a first sync           | a marker answered, nothing re-uploaded |
+//! | a folder deleted on A leaves B's disk while B is open     | `sync::disk` deletes, the folder prune |
+//! | a note from a socket frame gets its body and file on wake | the wake pass pulls owed bodies (§9.13) |
 
 #![cfg(feature = "harness")]
 
+#[path = "sync_disk_harness/deleted.rs"]
+mod deleted;
 #[path = "device_key/mod.rs"]
 mod device_key;
 #[path = "harness_server/mod.rs"]
@@ -31,6 +35,8 @@ mod harness_server;
 mod note_events;
 #[path = "sync_disk_harness/reupload.rs"]
 mod reupload;
+#[path = "sync_disk_harness/socket_wake.rs"]
+mod socket_wake;
 #[path = "sync_disk_harness/unfiled.rs"]
 mod unfiled;
 #[path = "vault_env/mod.rs"]
@@ -50,11 +56,13 @@ use memry_core::crdt::body_edit::BlockEdit;
 use memry_core::domain::vault_locks::TargetKind;
 use memry_core::protocol::auth::DevicePlatform;
 use memry_core::seams::secure_store::{SecureStore, SecureStoreKey};
+use memry_core::seams::transport::Transport;
 use memry_core::sync::body_debt;
 use memry_core::sync::driver::{ApplyObserver, DriverConfig, SyncDriver};
 use memry_core::sync::state::PassTrigger;
+use memry_desktop::notes::service::NotesService;
 use memry_desktop::seams::transport::app_transport;
-use memry_desktop::sync::disk::DiskObserver;
+use memry_desktop::sync::disk::{DiskObserver, FolderPrune};
 use memry_desktop::vault::consumer::Applied;
 use serde_json::Value;
 use vault_env::{Creates, Env, QUIET, WAIT, creates, edit_in_app, env, indexed};
@@ -66,6 +74,17 @@ const VAULT: &str = "harness-vault";
 const FILE: &str = "n.md";
 
 fn auth(server: &Server, at: usize, store: &Arc<dyn SecureStore>) -> Arc<AuthSession> {
+    let transport = app_transport(&["127.0.0.1".to_owned()], Arc::new(NoPins));
+    auth_over(server, at, store, transport)
+}
+
+/// [`auth`] whose session talks over `transport`.
+fn auth_over(
+    server: &Server,
+    at: usize,
+    store: &Arc<dyn SecureStore>,
+    transport: Arc<dyn Transport>,
+) -> Arc<AuthSession> {
     let boot: &Value = &server.devices[at];
     let secret = BASE64
         .decode(boot["signingSecretKey"].as_str().unwrap())
@@ -76,7 +95,6 @@ fn auth(server: &Server, at: usize, store: &Arc<dyn SecureStore>) -> Arc<AuthSes
     store
         .set(SecureStoreKey::MasterKey, MASTER_KEY.to_vec())
         .unwrap();
-    let transport = app_transport(&["127.0.0.1".to_owned()], Arc::new(NoPins));
     let descriptor = DeviceDescriptor {
         name: format!("harness-{at}"),
         platform: DevicePlatform::Macos,
@@ -141,8 +159,14 @@ impl Peer {
 
     /// A core vault with no files, registered as the server's device `at`.
     async fn at(server: &Server, at: usize) -> Self {
+        let transport = app_transport(&["127.0.0.1".to_owned()], Arc::new(NoPins));
+        Self::over(server, at, transport).await
+    }
+
+    /// [`Peer::at`] whose session talks over `transport`.
+    async fn over(server: &Server, at: usize, transport: Arc<dyn Transport>) -> Self {
         let store = device_key::with_device_key();
-        let auth = auth(server, at, &store);
+        let auth = auth_over(server, at, &store, transport);
         let dir = tempfile::tempdir().unwrap();
         let data = dir.path().join("vault/.memry/core");
         std::fs::create_dir_all(&data).unwrap();
@@ -224,7 +248,8 @@ impl Disk {
 
     async fn driver_over(env: &Env, auth: &Arc<AuthSession>) -> SyncDriver {
         let core = env.core();
-        let disk = DiskObserver::new(env.tier.clone(), env.vault.clone(), core.clone());
+        let disk = DiskObserver::new(env.tier.clone(), env.vault.clone(), core.clone())
+            .with_folders(prunes(env));
         driver(&core, auth, vec![Arc::new(disk)]).await
     }
 
@@ -259,6 +284,28 @@ impl Disk {
             .owes_file_body(&self.note)
             .unwrap()
     }
+}
+
+/// The folder prunes the shell runs for the disk observer (`memry_tauri::shell::folder_sync`),
+/// each on a thread of its own, since a prune waits for the folder to be left alone.
+fn prunes(env: &Env) -> memry_desktop::sync::disk::FolderPruneHook {
+    let (session, notes) = (
+        env.session.clone(),
+        NotesService::new(env.tier.clone(), env.tier.store()),
+    );
+    Arc::new(move |prune| {
+        let (session, notes) = (session.clone(), notes.clone());
+        std::thread::spawn(move || {
+            let Some(open) = session.current() else {
+                return;
+            };
+            let pruned = match prune {
+                FolderPrune::Deleted(path) => notes.apply_remote_folder_delete(&open, &path),
+                FolderPrune::Left(path) => notes.prune_deleted_folders(&open, &path, false),
+            };
+            pruned.expect("the prune");
+        });
+    })
 }
 
 /// Waits until the file at `rel` holds `text`.

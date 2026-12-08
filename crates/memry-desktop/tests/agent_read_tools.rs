@@ -139,6 +139,13 @@ async fn list_tasks_answers_open_tasks_and_filters_by_status_as_electron() {
             "due": "2026-03-12",
             "project": app.project,
             "tags": ["work"],
+            "href": format!("memry://task/{}", app.open_task),
+            "source_ref": {
+                "kind": "task",
+                "id": app.open_task,
+                "title": "Open",
+                "href": format!("memry://task/{}", app.open_task),
+            },
         })
     );
     assert_ne!(open[0]["status"], json!("completed"));
@@ -202,6 +209,13 @@ async fn list_projects_answers_electrons_project_summary() {
             "icon": null,
             "home_note_id": null,
             "linked_counts": { "notes": 0, "files": 0, "events": 0 },
+            "href": format!("memry://project/{}", app.project),
+            "source_ref": {
+                "kind": "project",
+                "id": app.project,
+                "title": "Work",
+                "href": format!("memry://project/{}", app.project),
+            },
         })
     );
     assert!(work["task_count"].as_i64().unwrap() >= 1);

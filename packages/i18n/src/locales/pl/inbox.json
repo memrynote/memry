@@ -238,6 +238,10 @@
     "voiceMemo": "Notatka głosowa",
     "play": "Odtwórz",
     "pause": "Pauza",
+    "mute": "Wycisz",
+    "unmute": "Wyłącz wyciszenie",
+    "seek": "Przewijanie",
+    "volume": "Głośność",
     "audioPosition": "Pozycja audio",
     "transcription": "Transkrypcja",
     "processing": "przetwarzanie",
@@ -255,6 +259,7 @@
   },
   "reminder": {
     "dataUnavailable": "Dane przypomnienia są niedostępne.",
+    "due": "Termin: {date}",
     "triggered": "Przypomnienie zostało uruchomione",
     "source": "Źródło",
     "journalTitle": "Dziennik – {date}",

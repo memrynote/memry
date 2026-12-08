@@ -238,6 +238,10 @@
     "voiceMemo": "Hlasová poznámka",
     "play": "Prehrať",
     "pause": "Pozastaviť",
+    "mute": "Stlmiť",
+    "unmute": "Zrušiť stlmenie",
+    "seek": "Posun",
+    "volume": "Hlasitosť",
     "audioPosition": "Pozícia zvuku",
     "transcription": "Prepis",
     "processing": "spracúva sa",
@@ -255,6 +259,7 @@
   },
   "reminder": {
     "dataUnavailable": "Údaje pripomienky nie sú k dispozícii.",
+    "due": "Termín: {date}",
     "triggered": "Pripomienka spustená",
     "source": "Zdroj",
     "journalTitle": "Denník – {date}",

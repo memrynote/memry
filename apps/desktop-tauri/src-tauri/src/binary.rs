@@ -16,6 +16,7 @@ pub const META_HEADER: &str = "x-memry-meta";
 /// Names of the binary commands, routed to [`handler`] by `registry::invoke_handler`.
 pub const COMMANDS: &[&str] = &[
     "ai_provider_request",
+    "clipboard_read_image",
     "clipboard_write_image",
     "crdt_apply_update",
     "crdt_open_doc",
@@ -23,6 +24,7 @@ pub const COMMANDS: &[&str] = &[
     "crdt_sync_step_2",
     "custom_icons_add",
     "drop_stage_chunk",
+    "drop_stage_read",
     "graph_get_graph_data",
     "graph_get_local_graph",
     "home_pages_set_cover_upload",
@@ -37,6 +39,7 @@ pub const COMMANDS: &[&str] = &[
 pub fn handler<R: Runtime>() -> impl Fn(Invoke<R>) -> bool + Send + Sync + 'static {
     tauri::generate_handler![
         crate::commands::ai::ai_provider_request,
+        crate::commands::clipboard::clipboard_read_image,
         crate::commands::clipboard::clipboard_write_image,
         crate::commands::editor::crdt_apply_update,
         crate::commands::editor::crdt_open_doc,
@@ -44,6 +47,7 @@ pub fn handler<R: Runtime>() -> impl Fn(Invoke<R>) -> bool + Send + Sync + 'stat
         crate::commands::editor::crdt_sync_step_2,
         crate::commands::custom_icons::custom_icons_add,
         crate::commands::drop_stage::drop_stage_chunk,
+        crate::commands::drop_stage::drop_stage_read,
         crate::commands::graph::graph_get_graph_data,
         crate::commands::graph::graph_get_local_graph,
         crate::commands::home_pages::home_pages_set_cover_upload,

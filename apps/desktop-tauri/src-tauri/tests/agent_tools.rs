@@ -29,59 +29,11 @@ use tauri_specta::Event as _;
 
 use crate::agent_chat::{Chat, Script, chat_on};
 use crate::inbox::counted_passes;
-use crate::task_push::one_push;
+use crate::task_push::pushed;
 
-/// Electron's tools that answer "not available in this build yet" here: the task, project,
-/// status, journal, inbox, tag, bulk note, cursor, canvas, artifact and desktop API writes, and
-/// the current-note and desktop API reads, each ported by a later stage of Step 28.
-const UNPORTED: [&str; 46] = [
-    "vault_get_current_note",
-    "vault_desktop_read",
-    "vault_create_task",
-    "vault_delete_task",
-    "vault_complete_task",
-    "vault_uncomplete_task",
-    "vault_archive_task",
-    "vault_unarchive_task",
-    "vault_move_task",
-    "vault_reorder_tasks",
-    "vault_duplicate_task",
-    "vault_convert_task_to_subtask",
-    "vault_convert_subtask_to_task",
-    "vault_create_project",
-    "vault_update_project",
-    "vault_delete_project",
-    "vault_archive_project",
-    "vault_reorder_projects",
-    "vault_create_status",
-    "vault_update_status",
-    "vault_delete_status",
-    "vault_reorder_statuses",
-    "vault_create_journal_entry",
-    "vault_delete_journal_entry",
-    "vault_add_to_inbox",
-    "vault_update_inbox_item",
-    "vault_snooze_inbox_item",
-    "vault_archive_inbox_item",
-    "vault_unarchive_inbox_item",
-    "vault_delete_inbox_item",
-    "vault_add_inbox_tag",
-    "vault_remove_inbox_tag",
-    "vault_add_html_artifact",
-    "vault_update_task",
-    "vault_add_tag",
-    "vault_remove_tag",
-    "vault_bulk_tag_notes",
-    "vault_bulk_move_notes",
-    "vault_copy_notes",
-    "vault_insert_at_cursor",
-    "vault_add_canvas_item",
-    "vault_remove_canvas_item",
-    "vault_create_canvas",
-    "vault_draw_on_canvas",
-    "vault_edit_canvas_elements",
-    "vault_desktop_write",
-];
+/// Electron's tools that answer "not available in this build yet" here: the desktop API write
+/// and read, ported by a later stage of Step 28.
+const UNPORTED: [&str; 2] = ["vault_desktop_read", "vault_desktop_write"];
 
 /// The host `shell::agent` builds for `open`, with no PDF worker and no PDF printer.
 fn tools(
@@ -135,6 +87,23 @@ pub(crate) fn write(chat: &Chat, conversation: &str, tool: &'static str, args: V
     let answer = chat.results().pop().unwrap();
     assert_ne!(answer["isError"], true, "{tool} failed: {answer}");
     answer["structuredContent"].clone()
+}
+
+/// `record`, a `kind` item, as Electron's MCP server answers it (`source-refs.ts:110-139`):
+/// with `href`, `source_ref` and `sources` naming it by its `id` and its `title` or `name`.
+pub(crate) fn with_source(mut record: Value, kind: &str) -> Value {
+    let id = record["id"].as_str().unwrap().to_owned();
+    let title = record["title"]
+        .as_str()
+        .or(record["name"].as_str())
+        .unwrap();
+    let href = format!("memry://{kind}/{id}");
+    let source = json!({ "kind": kind, "id": id, "title": title, "href": href });
+    let fields = record.as_object_mut().unwrap();
+    fields.insert("href".to_owned(), json!(href));
+    fields.insert("source_ref".to_owned(), source.clone());
+    fields.insert("sources".to_owned(), json!([source]));
+    record
 }
 
 /// The payloads of every `event` the app sends from now on.
@@ -355,11 +324,11 @@ fn a_folder_move_announces_the_folder_shortcuts_that_followed_it() {
     );
 }
 
-/// A note write whose checklist lines became tasks asks sync for one push after the call, as
-/// Electron's queue does for the rows the write enqueued (`runtime.ts:899`), so the tasks leave
-/// the device now instead of at the next 60 s tick (#6234).
+/// A note write whose checklist lines became tasks pushes, as Electron's queue does for the rows
+/// the write enqueued (`runtime.ts:899`), so the tasks leave the device now instead of at the next
+/// 60 s tick (#6234).
 #[test]
-fn a_write_whose_checklist_became_tasks_requests_one_push() {
+fn a_write_whose_checklist_became_tasks_pushes() {
     let chat = chat();
     checklists_become_tasks(&chat);
     let passes = counted_passes(&chat.mocked);
@@ -376,7 +345,7 @@ fn a_write_whose_checklist_became_tasks_requests_one_push() {
         Some(2),
         "{note}"
     );
-    one_push(&passes, 1, "the created note's tasks");
+    let created = pushed(&passes, 1, "the created note's tasks");
 
     let note = write(
         &chat,
@@ -389,13 +358,13 @@ fn a_write_whose_checklist_became_tasks_requests_one_push() {
         Some(1),
         "{note}"
     );
-    one_push(&passes, 2, "the updated note's tasks");
+    pushed(&passes, created, "the updated note's tasks");
 }
 
-/// A created note asks for one push even when no checklist became a task: its record is an
-/// outbox row Electron's queue pushes (`notes/runtime-effects.ts:52`, `runtime.ts:899`).
+/// A created note pushes even when no checklist became a task: its record is an outbox row
+/// Electron's queue pushes (`notes/runtime-effects.ts:52`, `runtime.ts:899`).
 #[test]
-fn a_created_note_without_checklists_requests_one_push() {
+fn a_created_note_without_checklists_pushes() {
     let chat = chat();
     let passes = counted_passes(&chat.mocked);
     let conversation = chat.create();
@@ -408,7 +377,7 @@ fn a_created_note_without_checklists_requests_one_push() {
     );
 
     assert!(note["created_tasks"].is_null(), "{note}");
-    one_push(&passes, 1, "the created note");
+    pushed(&passes, 1, "the created note");
 }
 
 /// #3551: `notes.exportHtml` through `vault_desktop_write` shows its card, then writes the note

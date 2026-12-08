@@ -574,6 +574,11 @@
     "upload": {
       "failed": "Nije moguće priložiti tu datoteku"
     },
+    "paste": {
+      "attachmentMissing": "Zalijepljeni privitak više nije u trezoru iz kojeg je kopiran, pa je njegov blok izostavljen",
+      "attachmentFailed": "Zalijepljeni privitak nije moguće prenijeti u ovu bilješku, pa je njegov blok izostavljen",
+      "filesUnreadable": "Kopirane datoteke nije moguće pročitati. Kopirajte ih ponovno u upravitelju datoteka."
+    },
     "checkboxTask": {
       "converted": "Potvrdni okvir pretvoren u zadatak",
       "hint": "Novi potvrdni okvir postaje zadatak. Pritisnite {undo} da ostane potvrdni okvir.",
@@ -1300,7 +1305,12 @@
       "resizeHtml": "Promijeni veličinu ugrađenog HTML-a",
       "alignLeft": "Poravnaj lijevo",
       "alignCenter": "Poravnaj po sredini",
-      "alignRight": "Poravnaj desno"
+      "alignRight": "Poravnaj desno",
+      "uploadProgress": "Prijenos {percent} %",
+      "downloadProgress": "Preuzimanje {percent} %",
+      "uploadDone": "Preneseno",
+      "downloadDone": "Preuzeto",
+      "transferFailed": "Neuspjelo"
     },
     "componentsNoteContentAreaTaskBlockTaskBlockRenderer": {
       "openInTaskPanel": "Otvori u panelu zadatka",

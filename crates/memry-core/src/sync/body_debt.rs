@@ -180,7 +180,43 @@ pub fn due(conn: &Connection) -> Result<Vec<String>, StorageError> {
 /// A debt's `(failures, passes to wait)`.
 type Backoff = (u32, u32);
 
+/// One stored debt as it stands.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Debt {
+    pub doc_id: String,
+    /// Failed pulls since the debt was last settled.
+    pub failures: u32,
+    /// Passes the document still waits before its next pull.
+    pub wait_passes: u32,
+}
+
+/// Every stored debt in id order, as it stands: a tombstoned document's debt
+/// included, nothing settled or counted down. The e2e build reads it
+/// (`e2e_crdt_body_debts`).
+pub fn debts(conn: &Connection) -> Result<Vec<Debt>, StorageError> {
+    Ok(stored(conn)?
+        .into_iter()
+        .map(|(doc_id, (failures, wait_passes))| Debt {
+            doc_id,
+            failures,
+            wait_passes,
+        })
+        .collect())
+}
+
 fn owed_with_state(conn: &Connection) -> Result<Vec<(String, Backoff)>, StorageError> {
+    let mut live = Vec::new();
+    for (doc_id, backoff) in stored(conn)? {
+        if is_deleted_document(conn, &doc_id)? {
+            settle(conn, &doc_id)?;
+        } else {
+            live.push((doc_id, backoff));
+        }
+    }
+    Ok(live)
+}
+
+fn stored(conn: &Connection) -> Result<Vec<(String, Backoff)>, StorageError> {
     let mut statement = conn
         .prepare(
             "SELECT substr(key, ?1), value FROM meta
@@ -199,15 +235,10 @@ fn owed_with_state(conn: &Connection) -> Result<Vec<(String, Backoff)>, StorageE
         .map_err(failed)?
         .collect::<Result<Vec<_>, _>>()
         .map_err(failed)?;
-    let mut live = Vec::with_capacity(rows.len());
-    for (doc_id, value) in rows {
-        if is_deleted_document(conn, &doc_id)? {
-            settle(conn, &doc_id)?;
-        } else {
-            live.push((doc_id, parse(&value)));
-        }
-    }
-    Ok(live)
+    Ok(rows
+        .into_iter()
+        .map(|(doc_id, value)| (doc_id, parse(&value)))
+        .collect())
 }
 
 /// A `note` or `journal` row deleted here, or a bare tombstone (§5.12.1):
@@ -308,6 +339,37 @@ mod tests {
             Ok(())
         })
         .expect("backoff");
+    }
+
+    #[test]
+    fn debts_lists_every_stored_debt_with_its_backoff_and_writes_nothing() {
+        let dir = temp_dir("body-debt-list");
+        let db = open_data(&dir.path().join("data.db")).expect("open data.db");
+        db.call_blocking(|conn| {
+            owe(conn, "note-b")?;
+            owe(conn, "note-a")?;
+            owe_after_failure(conn, "note-a")?;
+            owe_after_failure(conn, "note-a")?;
+            store::mark_deleted(conn, "note", "note-b", 5, None, 5)?;
+            let listed = vec![
+                Debt {
+                    doc_id: "note-a".to_owned(),
+                    failures: 2,
+                    wait_passes: 2,
+                },
+                Debt {
+                    doc_id: "note-b".to_owned(),
+                    failures: 0,
+                    wait_passes: 0,
+                },
+            ];
+            assert_eq!(debts(conn)?, listed);
+            // Reading again sees the same rows: no wait counted down, the
+            // tombstoned debt not settled.
+            assert_eq!(debts(conn)?, listed);
+            Ok(())
+        })
+        .expect("listed debts");
     }
 
     #[test]

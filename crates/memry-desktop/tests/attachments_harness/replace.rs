@@ -27,27 +27,34 @@ use memry_core::sync::state::PassTrigger;
 use memry_desktop::session::at_rest_key::AtRestKeys;
 use memry_desktop::sync::attachments::AttachmentSync;
 use memry_desktop::sync::backend::{SyncBackend, SyncPasses, VaultSyncBackend};
+use memry_desktop::sync::events::OnSyncEvent;
 use memry_desktop::vault::paths::sanitize_filename;
 use serde_json::{Value, json};
 
-use super::service::{Network, on, recorded, start, sync_on, until};
+use super::service::{Network, on, recorded, sync_telling, until};
 use super::{Device, MIB, Server, VAULT_ID, content};
 
 pub(super) const NOTE: &str = "pdf-1";
-const FILE: &str = "Scan.pdf";
+pub(super) const FILE: &str = "Scan.pdf";
 const SENTINEL: &str = "note-s";
 
 /// One device online: its attachment drivers started and its sync driver open.
 pub(super) struct Online {
-    sync: AttachmentSync,
+    pub(super) sync: AttachmentSync,
     driver: Arc<dyn SyncPasses>,
 }
 
 pub(super) async fn online(device: &Device) -> Online {
+    online_telling(device, Arc::new(|_| {})).await
+}
+
+/// [`online`], its drivers telling `on_event` what they did.
+pub(super) async fn online_telling(device: &Device, on_event: OnSyncEvent) -> Online {
     device.core.bind_server_vault(VAULT_ID).unwrap();
     let network = Arc::new(Network::default());
-    let sync = sync_on(device, &on(), &network);
-    start(device, &sync).await;
+    let sync = sync_telling(device, &on(), &network, on_event);
+    // The backend's open starts the drivers, once, as the app's does. A second start here would
+    // leave the first one's re-drive downloading beside the second's.
     let backend = VaultSyncBackend::new(
         Arc::clone(&device.core),
         Arc::clone(&device.session),
@@ -125,7 +132,7 @@ async fn create(device: &Device, id: &'static str) {
 }
 
 /// `device` makes `NOTE` a PDF note whose file is the attachment `id`, as Electron pushes one.
-async fn name_file(device: &Device, id: &str) {
+pub(super) async fn name_file(device: &Device, id: &str) {
     edit(
         device,
         NOTE,
@@ -154,7 +161,7 @@ fn asked_for(device: &Device, id: &str) -> bool {
 }
 
 /// The partial file a download of `id` onto `FILE` writes before it lands.
-fn partial_of(device: &Device, id: &str) -> PathBuf {
+pub(super) fn partial_of(device: &Device, id: &str) -> PathBuf {
     partial_paths(&device.vault.join(FILE), id, sanitize_filename).0
 }
 
@@ -175,7 +182,7 @@ fn file_recorded_except(
     }
 }
 
-fn is_chunk_get(request: &HttpRequest) -> bool {
+pub(super) fn is_chunk_get(request: &HttpRequest) -> bool {
     request.method == "GET" && request.url.contains("/sync/attachments/chunks/")
 }
 
@@ -209,7 +216,9 @@ async fn sentinel(b: &Device, seed: u64) -> String {
 
 /// B creates `NOTE` with `v1`; A, whose vault indexed the note's file at `FILE`, pulls and lands
 /// `v1` there. Returns the devices online and `v1`'s id.
-async fn a_holds_v1(server: &Server) -> (Device, Device, Online, Online, String, Vec<u8>) {
+pub(super) async fn a_holds_v1(
+    server: &Server,
+) -> (Device, Device, Online, Online, String, Vec<u8>) {
     let (a, b) = (Device::new(server, 0), Device::new(server, 1));
     let (online_a, online_b) = (online(&a).await, online(&b).await);
     let v1 = content(MIB, 81);

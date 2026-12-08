@@ -4,8 +4,9 @@
 //! command (`binary.rs`). A file over `MAX_UPLOAD_BODY` (16 MiB) goes in parts instead:
 //! `notes_upload_attachment_begin`, then `notes_upload_attachment_chunk` (binary, meta
 //! `{ id, offset }`) until the last part answers the saved file, or
-//! `notes_upload_attachment_abort`. A page that reloads or closes ends its uploads
-//! ([`release_page`]). A refused or failed upload rejects with the localized
+//! `notes_upload_attachment_abort`. `notes_paste_clipboard_files` uploads the files a Linux file
+//! manager copied, which WebKitGTK does not hand the page. A page that reloads or closes ends its
+//! uploads ([`release_page`]). A refused or failed upload rejects with the localized
 //! `errors:attachment.*` message; the renderer's service answers it as Electron's
 //! `{ success: false, error }`. `notes_attachment_rename` renames a block's file
 //! (`notes:attachment-rename`) and rejects as Electron's handler does. `notes_delete_attachment`
@@ -24,7 +25,7 @@ use memry_desktop::i18n::{self, Arg, Args};
 use memry_desktop::locale::LocaleService;
 use memry_desktop::vault::consumer::VaultTier;
 use memry_desktop::vault::trash::move_to_trash;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use tauri::ipc::Request;
 use tauri::{AppHandle, Manager, Runtime, Webview, Wry};
 
@@ -32,7 +33,7 @@ use super::blocking;
 use super::error::{CommandError, ErrorKind, log_failure};
 use super::notes::open_vault;
 use crate::binary;
-use crate::shell::external;
+use crate::shell::{clipboard, external};
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -200,6 +201,50 @@ pub async fn notes_upload_attachment_abort<R: Runtime>(
     blocking("notes_upload_attachment_abort", move || {
         uploads(&app)?.abort(&id);
         Ok(())
+    })
+    .await
+}
+
+/// The answer of `notes_paste_clipboard_files`: the files saved, and the message of each one that
+/// was not. Both empty when the clipboard names no file the app may read, or could not be read.
+#[derive(Debug, Serialize, specta::Type)]
+pub struct PastedFiles {
+    pub saved: Vec<SavedAttachment>,
+    pub failed: Vec<String>,
+}
+
+/// Uploads the files a file manager copied to the note, one after another, for the calling page.
+/// The shell reads their paths off the clipboard (`shell::clipboard::file_paths`); the page names
+/// none.
+#[tauri::command]
+#[specta::specta]
+pub async fn notes_paste_clipboard_files(
+    app: AppHandle<Wry>,
+    webview: Webview<Wry>,
+    note_id: String,
+) -> Result<PastedFiles, CommandError> {
+    let paths = clipboard::file_paths(&app)
+        .await
+        .inspect_err(|error| log_failure("notes_paste_clipboard_files", error))
+        .unwrap_or_default();
+    let owner = webview.label().to_owned();
+    blocking("notes_paste_clipboard_files", move || {
+        let (open, uploads) = (open_vault(&app)?, uploads(&app)?);
+        let mut pasted = PastedFiles {
+            saved: Vec::new(),
+            failed: Vec::new(),
+        };
+        for path in paths {
+            match uploads.upload_file(&open, &owner, &note_id, &path) {
+                Ok(saved) => pasted.saved.push(saved),
+                Err(error) => {
+                    let error = attachment_error(&app, "notes_paste_clipboard_files", &error);
+                    log_failure("notes_paste_clipboard_files", &error);
+                    pasted.failed.push(error.message);
+                }
+            }
+        }
+        Ok(pasted)
     })
     .await
 }

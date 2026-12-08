@@ -1,5 +1,6 @@
 /**
- * Renderer side of agent canvas item writes (#916).
+ * Renderer side of agent canvas item writes (#916): the window main asks on
+ * `AgentMcpCanvasWriteChannel` (`memry_desktop::agent::tools::write_canvas`).
  *
  * Two paths, chosen per request:
  *  - LIVE — this window has the target canvas mounted: apply to the live
@@ -26,6 +27,7 @@ import {
 import type { CanvasEntityRef } from '@memry/contracts/canvas-api'
 import { MAX_SCENE_ELEMENTS } from '@memry/contracts/canvas-draw'
 
+import type { Value } from '../../../generated/bindings'
 import { createLogger } from '@/lib/logger'
 import { extractErrorMessage } from '@/lib/ipc-error'
 import { applyDrawPlan, applyElementEdits, planDraw } from '@/pages/canvas/canvas-draw-plan'
@@ -36,6 +38,7 @@ import {
   writeCanvas,
   type CanvasMutation
 } from '@/pages/canvas/canvas-write'
+import { onAgentMcpRequest } from './agent-requests'
 
 const log = createLogger('AgentMcpCanvasWrite')
 
@@ -134,55 +137,69 @@ export function useAgentMcpCanvasWriteResponder({
   useEffect(() => {
     if (!enabled) return undefined
 
-    return window.api.onMainInvoke(async ({ requestId, channel, payload }) => {
-      if (channel !== AgentMcpCanvasWriteChannel) return
-
-      const parsed = AgentMcpCanvasWriteRequestSchema.safeParse(payload)
-      if (!parsed.success) {
-        window.api.respondToMainInvoke(requestId, {
-          ok: false,
-          error: { code: 'VALIDATION', message: 'Invalid canvas write request.' }
-        } satisfies AgentMcpCanvasWriteResponse)
-        return
-      }
-
-      const request = parsed.data
-      const { canvasId } = request
-      try {
-        // `writeCanvas` re-checks for a live editor at call time rather than
-        // trusting main's routing.
-        const { mutation, updatedAt, tooLarge, path } = await writeCanvas<Mutation>(
-          canvasId,
-          (source) => {
-            if (request.op === 'add') return applyAdd(source, request.items)
-            if (request.op === 'remove') return applyRemove(source, request.items)
-            if (request.op === 'draw') return applyDraw(source, request.elements)
-            return applyEdit(source, request.edits)
-          }
-        )
-
-        window.api.respondToMainInvoke(requestId, {
-          ok: true,
-          applied: mutation.applied,
-          skipped: mutation.skipped,
-          updatedAt,
-          tooLarge,
-          path,
-          ...(mutation.outcome ? { elements: mutation.outcome } : {})
-        } satisfies AgentMcpCanvasWriteResponse)
-      } catch (error) {
-        log.error('Canvas write failed', error)
-        window.api.respondToMainInvoke(requestId, {
-          ok: false,
-          error: {
-            code: 'CANVAS_WRITE_ERROR',
-            message: extractErrorMessage(
-              error,
-              getI18n().getFixedT(null, 'errors')('generic.operationFailed')
-            )
-          }
-        } satisfies AgentMcpCanvasWriteResponse)
-      }
-    })
+    return onAgentMcpRequest(AgentMcpCanvasWriteChannel, async (payload) =>
+      toValue(await answerCanvasWrite(payload))
+    )
   }, [enabled])
+}
+
+/** The response as the JSON main reads; its interfaces carry no index signature. */
+function toValue(response: AgentMcpCanvasWriteResponse): Value {
+  if (!response.ok) return { ok: false, error: { ...response.error } }
+  const { elements } = response
+  return {
+    ok: true,
+    applied: response.applied.map((ref) => ({ ...ref })),
+    skipped: response.skipped.map((skip) => ({ ref: { ...skip.ref }, reason: skip.reason })),
+    updatedAt: response.updatedAt,
+    tooLarge: response.tooLarge,
+    path: response.path,
+    ...(elements ? { elements: { ...elements, refs: { ...elements.refs } } } : {})
+  }
+}
+
+/** Applies one canvas write request and answers it as main reads it. */
+export async function answerCanvasWrite(payload: unknown): Promise<AgentMcpCanvasWriteResponse> {
+  const parsed = AgentMcpCanvasWriteRequestSchema.safeParse(payload)
+  if (!parsed.success) {
+    return { ok: false, error: { code: 'VALIDATION', message: 'Invalid canvas write request.' } }
+  }
+
+  const request = parsed.data
+  const { canvasId } = request
+  try {
+    // `writeCanvas` re-checks for a live editor at call time rather than
+    // trusting main's routing.
+    const { mutation, updatedAt, tooLarge, path } = await writeCanvas<Mutation>(
+      canvasId,
+      (source) => {
+        if (request.op === 'add') return applyAdd(source, request.items)
+        if (request.op === 'remove') return applyRemove(source, request.items)
+        if (request.op === 'draw') return applyDraw(source, request.elements)
+        return applyEdit(source, request.edits)
+      }
+    )
+
+    return {
+      ok: true,
+      applied: mutation.applied,
+      skipped: mutation.skipped,
+      updatedAt,
+      tooLarge,
+      path,
+      ...(mutation.outcome ? { elements: mutation.outcome } : {})
+    }
+  } catch (error) {
+    log.error('Canvas write failed', error)
+    return {
+      ok: false,
+      error: {
+        code: 'CANVAS_WRITE_ERROR',
+        message: extractErrorMessage(
+          error,
+          getI18n().getFixedT(null, 'errors')('generic.operationFailed')
+        )
+      }
+    }
+  }
 }

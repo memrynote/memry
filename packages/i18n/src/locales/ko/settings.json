@@ -1354,6 +1354,7 @@
         "notDownloaded": "다운로드되지 않음"
       },
       "cacheHint": "앱과 함께 번들로 제공되지 않음 · 설정에서 다운로드됨 · 이 기기에 캐시됨",
+      "redownloadNotice": "이 버전은 새 음성 엔진을 사용하므로 Whisper Small을 다시 다운로드해야 합니다(약 490MB).",
       "preparing": "Whisper Small 준비 중…",
       "download": "Whisper Small 다운로드",
       "apiKey": "OpenAI API 키",
@@ -2442,7 +2443,8 @@
         "entitlement": "이 기기의 키는 복원되었지만 동기화에는 활성 Sync 요금제가 필요합니다.",
         "unavailable": "이 기기의 키는 복원되었지만 동기화를 시작하지 못했습니다. 다시 시도하며, 그래도 안 되면 Memry를 다시 시작하세요.",
         "unavailable-restart": "이 기기의 키는 복원되었지만 동기화를 시작하지 못했습니다. Memry를 다시 시작하세요. 그래도 동기화가 시작되지 않으면 로그아웃한 후 다시 로그인하세요."
-      }
+      },
+      "statusLabel": "동기화 상태: {status}"
     },
     "pagesSettingsAiInlineSection": {
       "httpLocalhost11434V1": "http://localhost:11434/v1"

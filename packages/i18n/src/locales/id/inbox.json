@@ -238,6 +238,10 @@
     "voiceMemo": "Memo suara",
     "play": "Mainkan",
     "pause": "Jeda",
+    "mute": "Bisukan",
+    "unmute": "Bunyikan",
+    "seek": "Posisi pemutaran",
+    "volume": "Volume",
     "audioPosition": "Posisi audio",
     "transcription": "Transkripsi",
     "processing": "sedang diproses",
@@ -255,6 +259,7 @@
   },
   "reminder": {
     "dataUnavailable": "Data pengingat tidak tersedia.",
+    "due": "Tenggat {date}",
     "triggered": "Pengingat dipicu",
     "source": "Sumber",
     "journalTitle": "Jurnal — {date}",

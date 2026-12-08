@@ -238,6 +238,10 @@
     "voiceMemo": "Sprachmemo",
     "play": "Abspielen",
     "pause": "Pause",
+    "mute": "Stummschalten",
+    "unmute": "Stummschaltung aufheben",
+    "seek": "Spulen",
+    "volume": "Lautstärke",
     "audioPosition": "Audioposition",
     "transcription": "Transkription",
     "processing": "Wird verarbeitet",
@@ -255,6 +259,7 @@
   },
   "reminder": {
     "dataUnavailable": "Erinnerungsdaten nicht verfügbar.",
+    "due": "Fällig: {date}",
     "triggered": "Erinnerung ausgelöst",
     "source": "Quelle",
     "journalTitle": "Journal – {date}",

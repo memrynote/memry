@@ -90,8 +90,10 @@ minidumper = "0.11.0"
 tauri-plugin-wdio-webdriver = { version = "=1.5.0", optional = true }
 tauri-plugin-wdio = { version = "=1.5.0", optional = true }
 # Linux reads the clipboard text with arboard's own error kinds (`shell::clipboard`): an empty or
-# non-text clipboard is not a failure there. The clipboard plugin links the same crate.
-arboard = { version = "3.7.0", default-features = false }
+# non-text clipboard is not a failure there. Quick capture's image read (`shell::clipboard::read_png`)
+# tells an image-less clipboard from a failed read the same way. The clipboard plugin links the
+# same crate with `image-data` already on, so nothing new is compiled.
+arboard = { version = "3.7.0", default-features = false, features = ["image-data"] }
 
 # Caption hit testing (`windows/win32_caption/`) and the WebView2 accelerator keys.
 [target.'cfg(windows)'.dependencies]

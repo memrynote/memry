@@ -740,11 +740,18 @@
       "exampleBuyMilkTomorrowHighPersonal": "Exemplu: „Cumpără lapte !tomorrow !!high #personal”"
     },
     "componentsTasksQuickAddQuickOptionsBar": {
-      "quickOptions": "Opțiuni rapide:"
+      "quickOptions": "Opțiuni rapide:",
+      "insertOption": "Inserează {option}: {description}",
+      "dueToday": "Scadentă azi",
+      "dueTomorrow": "Scadentă mâine",
+      "highPriority": "Prioritate ridicată",
+      "lowPriority": "Prioritate scăzută",
+      "setProject": "Setează proiectul"
     },
     "componentsTasksRepeatIndicator": {
       "of": "din ",
-      "completed": "finalizate"
+      "completed": "finalizate",
+      "ariaLabel": "Recurentă: {rule}"
     },
     "componentsTasksRepeatPicker": {
       "selectRepeatFrequency": "Selectează frecvența de repetare",
@@ -835,6 +842,14 @@
       "noUpcomingTasks": "Nicio sarcină viitoare",
       "tasksDueInTheNext7DaysWillAppearHerePlanYourWeekByAdding": "Sarcinile cu termen în următoarele 7 zile vor apărea aici. Planificați-vă săptămâna adăugând câteva sarcini.",
       "addTask2": "Adaugă o sarcină"
+    },
+    "componentsTasksTaskRow": {
+      "ariaLabel": "Sarcină: {title}",
+      "ariaLabelCompleted": "Sarcină: {title}, finalizată",
+      "selectTask": "Selectează {title}"
+    },
+    "componentsTasksSectionDivider": {
+      "addTaskTo": "Adaugă o sarcină în {section}"
     }
   },
   "phaseI": {

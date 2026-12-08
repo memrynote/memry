@@ -574,6 +574,11 @@
     "upload": {
       "failed": "Tidak dapat melampirkan fail itu"
     },
+    "paste": {
+      "attachmentMissing": "Lampiran yang ditampal tiada lagi dalam bilik kebal asal salinannya, jadi bloknya tidak disertakan",
+      "attachmentFailed": "Lampiran yang ditampal tidak dapat dibawa ke nota ini, jadi bloknya tidak disertakan",
+      "filesUnreadable": "Fail yang disalin tidak dapat dibaca. Salin semula dalam pengurus fail anda."
+    },
     "checkboxTask": {
       "converted": "Kotak semak ditukar menjadi tugas",
       "hint": "Kotak semak baharu menjadi tugas. Tekan {undo} untuk mengekalkannya sebagai kotak semak.",
@@ -1300,7 +1305,12 @@
       "resizeHtml": "Ubah saiz benaman HTML",
       "alignLeft": "Jajarkan ke kiri",
       "alignCenter": "Jajarkan ke tengah",
-      "alignRight": "Jajarkan ke kanan"
+      "alignRight": "Jajarkan ke kanan",
+      "uploadProgress": "Memuat naik {percent}%",
+      "downloadProgress": "Memuat turun {percent}%",
+      "uploadDone": "Dimuat naik",
+      "downloadDone": "Dimuat turun",
+      "transferFailed": "Gagal"
     },
     "componentsNoteContentAreaTaskBlockTaskBlockRenderer": {
       "openInTaskPanel": "Buka dalam panel tugas",

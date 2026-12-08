@@ -238,6 +238,10 @@
     "voiceMemo": "語音備忘錄",
     "play": "播放",
     "pause": "暫停",
+    "mute": "靜音",
+    "unmute": "取消靜音",
+    "seek": "跳轉",
+    "volume": "音量",
     "audioPosition": "音訊位置",
     "transcription": "轉錄",
     "processing": "處理中",
@@ -255,6 +259,7 @@
   },
   "reminder": {
     "dataUnavailable": "提醒資料無法取得。",
+    "due": "{date} 到期",
     "triggered": "提醒已觸發",
     "source": "來源",
     "journalTitle": "日誌——{date}",

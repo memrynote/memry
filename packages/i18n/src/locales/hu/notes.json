@@ -574,6 +574,11 @@
     "upload": {
       "failed": "Nem sikerült csatolni a fájlt"
     },
+    "paste": {
+      "attachmentMissing": "A beillesztett melléklet már nincs abban a széfben, ahonnan másolták, ezért a blokkja kimaradt",
+      "attachmentFailed": "A beillesztett mellékletet nem sikerült áthozni ebbe a jegyzetbe, ezért a blokkja kimaradt",
+      "filesUnreadable": "A másolt fájlokat nem sikerült beolvasni. Másold ki őket újra a fájlkezelőben."
+    },
     "checkboxTask": {
       "converted": "Jelölőnégyzet feladattá alakítva",
       "hint": "Az új jelölőnégyzetből feladat lesz. Ha jelölőnégyzetként szeretné megtartani, nyomja meg a(z) {undo} billentyűparancsot.",
@@ -1300,7 +1305,12 @@
       "resizeHtml": "HTML-beágyazás átméretezése",
       "alignLeft": "Balra igazítás",
       "alignCenter": "Középre igazítás",
-      "alignRight": "Jobbra igazítás"
+      "alignRight": "Jobbra igazítás",
+      "uploadProgress": "Feltöltés: {percent}%",
+      "downloadProgress": "Letöltés: {percent}%",
+      "uploadDone": "Feltöltve",
+      "downloadDone": "Letöltve",
+      "transferFailed": "Sikertelen"
     },
     "componentsNoteContentAreaTaskBlockTaskBlockRenderer": {
       "openInTaskPanel": "Megnyitás a feladatpanelen",

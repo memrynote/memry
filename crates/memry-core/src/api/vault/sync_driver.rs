@@ -6,7 +6,9 @@ use std::sync::Arc;
 
 use crate::api::auth::AuthSession;
 use crate::api::errors::{StorageError, SyncError};
+use crate::api::sync::VaultSync;
 use crate::api::vault::Vault;
+use crate::protocol::types::Declaration;
 use crate::seams::reachability::Reachability;
 use crate::sync::driver::{ApplyObserver, DriverConfig, DriverParts, SyncDriver};
 use crate::sync::engine::PassSeed;
@@ -45,6 +47,32 @@ impl Vault {
     #[doc(hidden)]
     pub fn server_vault_id(&self) -> Result<Option<String>, StorageError> {
         self.db.call_blocking(|conn| server_vault::bound(conn))
+    }
+
+    /// [`Vault::sync_with_declaration`] over the bound server vault id, which every request of it
+    /// carries in `X-Memry-Vault-Id` as the driver's do (#7246): the local id differs on a device
+    /// that joined an existing vault. Refused while no server vault is bound, as
+    /// [`SyncDriver::open`] refuses.
+    #[doc(hidden)]
+    pub fn bound_sync(
+        &self,
+        session: Arc<AuthSession>,
+        declaration: Declaration,
+    ) -> Result<Arc<VaultSync>, SyncError> {
+        let server_vault = self
+            .db
+            .call_blocking(|conn| server_vault::bound(conn))?
+            .ok_or_else(|| StorageError::Failed {
+                what: "this vault is bound to no server vault; bind it before syncing".into(),
+            })?;
+        Ok(Arc::new(VaultSync::over(
+            server_vault,
+            self.db.clone(),
+            session,
+            self.directory.clone(),
+            declaration,
+            self.at_rest_key.clone(),
+        )))
     }
 
     /// The account binding as stored (`sync.account-binding.v1`, Electron's JSON), if any.

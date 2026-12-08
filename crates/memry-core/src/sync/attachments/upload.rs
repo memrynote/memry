@@ -10,6 +10,11 @@
 //! the upload stops before that chunk leaves the device, so no two different
 //! plaintexts are ever sent under one nonce.
 //!
+//! The second pass frames a chunk only when a PUT is free to take it, and a
+//! PUT's retry frames it again rather than keeping a copy ([`file_chunk`]):
+//! a 500 MiB upload holds about five chunks, four on the wire and one being
+//! framed (`tests/attachment_upload_memory.rs`, #3535).
+//!
 //! Only `nonce ‖ ciphertext` and the encrypted, signed manifest go on the wire.
 //! A crash before `complete` leaves a session the server expires and no
 //! reference: the caller's queue row (`store::upload_queue`) uploads the file
@@ -18,9 +23,9 @@
 use std::collections::HashSet;
 use std::fs::File;
 use std::io::{Read, Seek};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use tokio::sync::mpsc;
 use tokio::task::JoinSet;
 use zeroize::Zeroizing;
 
@@ -32,12 +37,14 @@ use crate::protocol::attachment_stream::{
     ChunkFramer, FramerSummary, build_manifest_from, complete_with_manifest,
 };
 use crate::protocol::attachment_upload::{
-    DEFAULT_CHUNK_SIZE, DirectChunk, FramedChunk, UploadSession, cancel, initiate, put_chunk,
+    DEFAULT_CHUNK_SIZE, DirectChunk, UploadSession, cancel, initiate, put_chunk,
     put_chunk_presigned, status,
 };
 use crate::protocol::attachments::{AttachmentError, fetch_manifest};
 use crate::protocol::http::{HttpClient, RetryPolicy};
+use file_chunk::{FileChunk, FileChunks};
 
+mod file_chunk;
 pub(crate) mod text_in_media;
 
 /// `MAX_ATTACHMENT_SIZE`.
@@ -50,6 +57,9 @@ const NONCE_LEN: usize = 24;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TransferProgress {
     pub attachment_id: String,
+    /// The file the transfer reads or lands at, when known: a download's landing path, a queued
+    /// upload's vault file (`outbox`). The renderer finds a file block's transfer by it.
+    pub path: Option<PathBuf>,
     pub phase: TransferPhase,
     pub chunks_completed: u32,
     pub total_chunks: u32,
@@ -294,9 +304,11 @@ impl AttachmentTransfer {
         Ok(None)
     }
 
-    /// The second pass: frames the file again and PUTs each chunk the session
-    /// does not hold, four at a time, presigned first and through the Worker
-    /// when that fails. Returns the chunks that went straight to R2.
+    /// The second pass: frames the file again, in order, and PUTs each chunk
+    /// the session does not hold, four at a time, presigned first and through
+    /// the Worker when that fails. A chunk is framed once a PUT is free for it,
+    /// and every chunk is checked against the first pass before any later one
+    /// is framed. Returns the chunks that went straight to R2.
     async fn put_chunks(
         &self,
         file: Arc<File>,
@@ -321,45 +333,59 @@ impl AttachmentTransfer {
             step.tell(TransferPhase::Uploading, sent.0, sent.1);
             direct
         };
-        // One framed chunk waits while four are on the wire.
-        let (sender, mut receiver) = mpsc::channel(1);
-        let expected = summary.clone();
-        let producer = tokio::task::spawn_blocking(move || {
-            reframe(&file, &file_key, nonces, &expected, &landed, &sender);
+        let chunks = Arc::new(FileChunks {
+            file,
+            file_key,
+            nonces,
+            expected: summary.clone(),
+            framing: Mutex::default(),
         });
-
+        // One thread frames every chunk of the pass. glibc gives each new
+        // thread its own malloc arena and keeps a freed chunk in the arena
+        // that made it, so frames spread over the blocking pool cache a chunk
+        // per thread on top of the four in flight (#3535). Dropping `ask`
+        // ends the thread.
+        let (ask, asked) = std::sync::mpsc::channel::<u32>();
+        let (give, mut framed) = tokio::sync::mpsc::channel(1);
+        tokio::task::spawn_blocking({
+            let chunks = Arc::clone(&chunks);
+            move || {
+                for index in asked {
+                    if give.blocking_send(chunks.frame(index)).is_err() {
+                        return;
+                    }
+                }
+            }
+        });
+        let framer_stopped =
+            || TransferError::Io(std::io::Error::other("the chunk framer stopped"));
         let mut puts = JoinSet::new();
         let mut direct = Vec::new();
-        loop {
+        for reference in &summary.chunks {
             while puts.len() >= MAX_CONCURRENT_CHUNKS {
                 direct.extend(joined(puts.join_next().await)?.and_then(&mut put));
             }
-            match receiver.recv().await {
-                Some(Ok(chunk)) => {
-                    let chunk: FramedChunk = chunk;
-                    let url = session
-                        .chunk_urls
-                        .get(&chunk.reference.encrypted_hash)
-                        .cloned();
-                    let size = chunk.reference.size;
-                    let one = put_one(
-                        Arc::clone(&self.http),
-                        self.vault_id.clone(),
-                        session.session_id.clone(),
-                        url,
-                        chunk,
-                    );
-                    puts.spawn(async move { Ok::<Put, TransferError>((one.await?, size)) });
-                }
-                Some(Err(error)) => return Err(error),
-                None => break,
+            let index = reference.index;
+            ask.send(index).map_err(|_| framer_stopped())?;
+            let framed = framed.recv().await.ok_or_else(framer_stopped)??;
+            if landed.contains(&index) {
+                continue;
             }
+            let url = session.chunk_urls.get(&reference.encrypted_hash).cloned();
+            let size = reference.size;
+            let one = put_one(
+                Arc::clone(&self.http),
+                self.vault_id.clone(),
+                session.session_id.clone(),
+                url,
+                FileChunk::new(Arc::clone(&chunks), framed),
+                DirectChunk::framed(reference),
+            );
+            puts.spawn(async move { Ok::<Put, TransferError>((one.await?, size)) });
         }
         while !puts.is_empty() {
             direct.extend(joined(puts.join_next().await)?.and_then(&mut put));
         }
-        // A producer that panicked closed the channel early: never a success.
-        producer.await.map_err(join_failed)?;
         Ok(direct)
     }
 }
@@ -377,6 +403,7 @@ impl Step {
     fn tell(&self, phase: TransferPhase, chunks_completed: u32, bytes_transferred: u64) {
         self.progress.tell(TransferProgress {
             attachment_id: self.attachment_id.clone(),
+            path: None,
             phase,
             chunks_completed,
             total_chunks: self.total_chunks,
@@ -429,75 +456,25 @@ fn hash_pass(
     Ok((summary, nonces))
 }
 
-/// Frames the file a second time and sends each chunk the session lacks.
-/// Stops at the first chunk that differs from the first pass, and when the
-/// receiver is gone.
-fn reframe(
-    file: &File,
-    file_key: &[u8],
-    nonces: Vec<Vec<u8>>,
-    expected: &FramerSummary,
-    landed: &HashSet<u32>,
-    sender: &mpsc::Sender<Result<FramedChunk, TransferError>>,
-) {
-    let send_err = |error: TransferError| {
-        let _ = sender.blocking_send(Err(error));
-    };
-    let mut reader = file;
-    if let Err(error) = reader.rewind() {
-        return send_err(error.into());
-    }
-    // A chunk past the first pass's count gets a fresh nonce and then fails
-    // the hash check below, so a nonce is reused only for the same bytes.
-    let mut framer = ChunkFramer::new(
-        reader.take(MAX_ATTACHMENT_SIZE + 1),
-        file_key,
-        DEFAULT_CHUNK_SIZE,
-        |index| {
-            nonces
-                .get(index as usize)
-                .cloned()
-                .unwrap_or_else(|| sodium::random_bytes(NONCE_LEN))
-        },
-    );
-    loop {
-        match framer.next_chunk() {
-            Ok(Some(chunk)) => {
-                let first = expected.chunks.get(chunk.index as usize);
-                if first.map(|r| &r.encrypted_hash) != Some(&chunk.reference.encrypted_hash) {
-                    return send_err(TransferError::FileChanged);
-                }
-                if landed.contains(&chunk.index) {
-                    continue;
-                }
-                if sender.blocking_send(Ok(chunk)).is_err() {
-                    return;
-                }
-            }
-            Ok(None) => break,
-            Err(error) => return send_err(error.into()),
-        }
-    }
-    let again = framer.into_summary();
-    if again.as_ref() != Some(expected) {
-        send_err(TransferError::FileChanged);
-    }
-}
-
 /// `putChunkToPresignedUrl` once, then the Worker (`uploadChunk`).
 async fn put_one(
     http: Arc<HttpClient>,
     vault_id: String,
     session_id: String,
     url: Option<String>,
-    chunk: FramedChunk,
+    chunk: FileChunk,
+    direct: DirectChunk,
 ) -> Result<Option<DirectChunk>, TransferError> {
     if let Some(url) = url
         && put_chunk_presigned(&http, &url, &chunk).await.is_ok()
     {
-        return Ok(Some(DirectChunk::of(&chunk)));
+        return Ok(Some(direct));
     }
-    put_chunk(&http, &vault_id, &session_id, &chunk).await?;
+    // A chunk that could not be framed again fails as itself, `FileChanged`
+    // above all, not as the request's stand-in error.
+    put_chunk(&http, &vault_id, &session_id, &chunk)
+        .await
+        .map_err(|error| chunk.failure().unwrap_or_else(|| error.into()))?;
     Ok(None)
 }
 

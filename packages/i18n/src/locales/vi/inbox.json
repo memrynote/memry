@@ -238,6 +238,10 @@
     "voiceMemo": "Bản ghi âm",
     "play": "Phát",
     "pause": "Tạm dừng",
+    "mute": "Tắt tiếng",
+    "unmute": "Bật tiếng",
+    "seek": "Tua",
+    "volume": "Âm lượng",
     "audioPosition": "Vị trí âm thanh",
     "transcription": "Bản phiên âm",
     "processing": "đang xử lý",
@@ -255,6 +259,7 @@
   },
   "reminder": {
     "dataUnavailable": "Không có dữ liệu lời nhắc.",
+    "due": "Đến hạn {date}",
     "triggered": "Đã đến giờ nhắc",
     "source": "Nguồn",
     "journalTitle": "Nhật ký — {date}",

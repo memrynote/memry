@@ -26,7 +26,10 @@ use memry_desktop::registry::{AppConfig, VaultRegistry};
 use memry_desktop::session::{OpenSource, Session};
 use yrs::updates::decoder::Decode as _;
 use yrs::updates::encoder::Encode as _;
-use yrs::{Doc, GetString as _, ReadTxn as _, StateVector, Text as _, Transact as _, Update};
+use yrs::{
+    Doc, GetString as _, ReadTxn as _, StateVector, Text as _, Transact as _, TransactionMut,
+    Update, XmlElementPrelim, XmlFragment as _, XmlFragmentRef, XmlTextPrelim,
+};
 
 use crate::device_key;
 use crate::on_warning::logged;
@@ -626,6 +629,49 @@ fn only_a_stored_window_edit_asks_for_its_file_to_be_written() {
     let refused = env.host.apply_update(&note, &main.type_text("x"), "main");
     assert!(refused.is_err());
     assert_eq!(edited().len(), 1, "a refused edit writes no file");
+}
+
+/// A window's edit that deletes the first root of a forked body is dropped behind the merge
+/// stored ahead of it, which holds the other root's text: the file is written from that merge,
+/// and the window opens the note again. Red while only a stored edit asked for the file.
+#[test]
+fn an_edit_dropped_behind_a_fork_merge_asks_for_the_merge_to_be_written() {
+    let env = env();
+    let note = env.note();
+    let (main, _) = env.open(&note, "main");
+    let body = main.0.get_or_insert_xml_fragment("prosemirror");
+    let write = |f: &dyn Fn(&mut TransactionMut<'_>, &XmlFragmentRef)| {
+        let before = main.0.transact().state_vector();
+        f(&mut main.0.transact_mut(), &body);
+        main.0.transact().encode_diff_v1(&before)
+    };
+    // Two devices' first writes into one empty body.
+    let roots = write(&|txn, body| {
+        for words in ["first root", "second root"] {
+            let group = body.push_back(txn, XmlElementPrelim::empty("blockGroup"));
+            let block = group.push_back(txn, XmlElementPrelim::empty("blockContainer"));
+            let paragraph = block.push_back(txn, XmlElementPrelim::empty("paragraph"));
+            paragraph.push_back(txn, XmlTextPrelim::new(words));
+        }
+    });
+    env.host.apply_update(&note, &roots, "main").unwrap();
+    let edited = || {
+        let events = env.events.lock().unwrap();
+        let edits = events
+            .iter()
+            .filter(|event| matches!(event, HostEvent::Edited { .. }));
+        edits.count()
+    };
+    assert_eq!(edited(), 1);
+
+    let delete_first = write(&|txn, body| body.remove_range(txn, 0, 1));
+    let dropped = env
+        .host
+        .apply_update(&note, &delete_first, "main")
+        .unwrap_err();
+
+    assert_eq!(map_core(&dropped).code, "document_purged");
+    assert_eq!(edited(), 2, "the merge is written to the file");
 }
 
 /// The kind byte and the barrier id of each barrier frame `frames` recorded, and the origin

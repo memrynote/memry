@@ -574,6 +574,11 @@
     "upload": {
       "failed": "无法附加该文件"
     },
+    "paste": {
+      "attachmentMissing": "粘贴的附件已不在复制来源的仓库中，因此未添加其块",
+      "attachmentFailed": "无法将粘贴的附件带入此笔记，因此未添加其块",
+      "filesUnreadable": "无法读取复制的文件。请在文件管理器中重新复制。"
+    },
     "checkboxTask": {
       "converted": "复选框已转换为任务",
       "hint": "新的复选框会成为任务。按 {undo} 可保留为复选框。",
@@ -1300,7 +1305,12 @@
       "resizeHtml": "调整 HTML 嵌入大小",
       "alignLeft": "左对齐",
       "alignCenter": "居中对齐",
-      "alignRight": "右对齐"
+      "alignRight": "右对齐",
+      "uploadProgress": "正在上传 {percent}%",
+      "downloadProgress": "正在下载 {percent}%",
+      "uploadDone": "已上传",
+      "downloadDone": "已下载",
+      "transferFailed": "失败"
     },
     "componentsNoteContentAreaTaskBlockTaskBlockRenderer": {
       "openInTaskPanel": "在任务面板中打开",

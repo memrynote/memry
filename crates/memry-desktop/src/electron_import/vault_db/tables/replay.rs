@@ -12,7 +12,9 @@
 //! ([`memry_core::domain::unclocked_seed`], [`memry_core::domain::tag_mint`], and
 //! `memry_core::domain::projects::seed_unclocked`). Tasks and task activity are the exception: the
 //! core seeds neither, so their unclocked rows get here the clock Electron's sweep or seed gives
-//! them. A later stage adds its types to [`delete_rule`] and [`sweep::KINDS`].
+//! them. The Inbox, calendar and bookmark rows of a vault that never signed in are the other
+//! exception ([`never_synced`]). A later stage adds its types to [`delete_rule`] and
+//! [`sweep::KINDS`].
 
 use std::collections::BTreeMap;
 
@@ -31,6 +33,7 @@ use super::{SourceDb, TableStats, js_json};
 use crate::electron_import::vault_db::source::source_error;
 use crate::electron_import::vault_db::{ImportError, TableCtx, read_source_id};
 
+pub(super) mod never_synced;
 mod sweep;
 
 use sweep::{KINDS, Mint, plan_dirty, push_minted};
@@ -193,6 +196,7 @@ pub fn plan_deletes(
             }),
             minted: None,
             enqueued_at: now_ms,
+            provider_push: true,
         });
     }
     Ok(plan)
@@ -243,6 +247,8 @@ pub struct RuntimeStart {
     pub minted: BTreeMap<(String, String), String>,
     pub dirty: u64,
     pub recreated: u64,
+    /// Rows of a vault that never signed in, queued for its first push ([`never_synced`]).
+    pub never_synced: u64,
 }
 
 /// What Electron's runtime start (`recoverDirtyItems`) queues. Without a device Electron's
@@ -263,8 +269,9 @@ pub fn plan_runtime_start(
     for dirty in KINDS {
         plan_dirty(&mut plan, dirty, source, writer, device_id, now_ms)?;
     }
-    if let Some(device_id) = device_id {
-        plan_recreates(&mut plan, source, writer, device_id, now_ms)?;
+    match device_id {
+        Some(device_id) => plan_recreates(&mut plan, source, writer, device_id, now_ms)?,
+        None => never_synced::plan(&mut plan, source, writer, now_ms)?,
     }
     Ok(plan)
 }
@@ -299,6 +306,7 @@ fn plan_recreates(
             fields: &[],
             field_clocks: None,
             op: RecordOp::Create,
+            provider_push: true,
         };
         push_minted(plan, &item_type, id, mint, device_id, writer, now_ms)?;
     }
@@ -344,6 +352,7 @@ fn queued(
         tombstone: None,
         minted,
         enqueued_at: now_ms,
+        provider_push: true,
     }
 }
 

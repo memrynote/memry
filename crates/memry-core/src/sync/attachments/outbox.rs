@@ -21,7 +21,7 @@ use super::revival::live_notes;
 use super::store::files;
 use super::store::upload_queue::{self, PendingUpload, STUCK_UPLOAD_ATTEMPTS};
 use super::transfer::{AttachmentTransfer, TransferError, now_ms};
-use super::upload::OnProgress;
+use super::upload::{OnProgress, TransferProgress};
 use crate::api::errors::{ApiError, StorageError};
 use crate::domain::notes::read_attachment_references;
 use crate::protocol::attachments::AttachmentError;
@@ -173,6 +173,15 @@ async fn upload_row(
         .await?;
     let name = rel.rsplit('/').next().unwrap_or(&rel).to_owned();
     let own = own_file.is_some();
+    let full = vault.root().join(&rel);
+    let on_progress = on_progress.map(|tell| -> OnProgress {
+        Arc::new(move |step: &TransferProgress| {
+            tell(&TransferProgress {
+                path: Some(full.clone()),
+                ..step.clone()
+            });
+        })
+    });
     let on_progress = on_progress.as_ref();
     let mut result = upload_once(
         transfer,

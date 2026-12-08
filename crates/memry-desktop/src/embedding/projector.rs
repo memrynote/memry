@@ -29,9 +29,15 @@
 //!   or image with text is embedded from that text alone (`readFileTextOpening`,
 //!   `embedFileText`, :126, 136-155, 360-370). The recorded hash names that text too, so a new
 //!   read leaves the note owed. A file whose text is gone loses its vectors (:363-366).
+//! - **A rebuild cuts the backfill short.** Electron's rebuild marks every note dirty before it
+//!   embeds (:354), which stops a reconcile in flight at its next revision check. Here the
+//!   rebuild waits for the lane's turn, so [`Projector::rebuild_asked`] tells the reconcile
+//!   holding it to stop at its next check, leaving its notes owed for the rebuild. Otherwise
+//!   the rebuild waits out a whole backfill whose `complete` ends the renderer's pass early,
+//!   and its own pass and answer come minutes later (#3540 LIVE-23).
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use memry_core::api::errors::StorageError;
@@ -84,12 +90,16 @@ pub struct NoteEmbeddingProjector {
     /// stored hashes are.
     revisions: Mutex<HashMap<String, u64>>,
     next_revision: AtomicU64,
+    /// A rebuild waits for the lane's turn: a reconcile holding it stops at its next check.
+    rebuild_waiting: AtomicBool,
 }
 
-/// One pass's view: the vault it started on and the close token of its runtime.
+/// One pass's view: the vault it started on, the close token of its runtime, and whether it
+/// stops for a rebuild waiting for the turn (a reconcile does).
 struct Work<'a> {
     open: OpenVault,
     cancel: &'a CancelToken,
+    yields: bool,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -116,17 +126,19 @@ impl NoteEmbeddingProjector {
             progress,
             revisions: Mutex::default(),
             next_revision: AtomicU64::new(1),
+            rebuild_waiting: AtomicBool::new(false),
         })
     }
 
     /// The open vault, unless the runtime this call came from has stopped.
-    fn work<'a>(&self, cancel: &'a CancelToken) -> Option<Work<'a>> {
+    fn work<'a>(&self, cancel: &'a CancelToken, yields: bool) -> Option<Work<'a>> {
         if cancel.is_cancelled() {
             return None;
         }
         Some(Work {
             open: self.session.current()?,
             cancel,
+            yields,
         })
     }
 
@@ -140,7 +152,9 @@ impl NoteEmbeddingProjector {
     }
 
     fn may_embed(&self, work: &Work<'_>) -> bool {
-        self.live(work) && (self.ai_enabled)(&work.open)
+        self.live(work)
+            && (self.ai_enabled)(&work.open)
+            && !(work.yields && self.rebuild_waiting.load(Ordering::SeqCst))
     }
 
     fn revision(&self, note_id: &str) -> Option<u64> {
@@ -358,7 +372,7 @@ impl Projector for NoteEmbeddingProjector {
     }
 
     fn project(&self, event: &ProjectionEvent, cancel: &CancelToken) -> Result<(), String> {
-        let Some(work) = self.work(cancel) else {
+        let Some(work) = self.work(cancel, false) else {
             return Ok(());
         };
         match event {
@@ -377,7 +391,8 @@ impl Projector for NoteEmbeddingProjector {
     /// note's new ones replace them. Refused while the index builds: `note_files` may be
     /// half filled, and the drain reconciles once it is done.
     fn rebuild(&self, cancel: &CancelToken) -> Result<Rebuilt, String> {
-        let Some(work) = self.work(cancel) else {
+        self.rebuild_waiting.store(false, Ordering::SeqCst);
+        let Some(work) = self.work(cancel, false) else {
             return Err("Projector database is no longer current".into());
         };
         if (self.indexing)() {
@@ -419,9 +434,13 @@ impl Projector for NoteEmbeddingProjector {
     /// vector, an older input version, a dirty mark, or another content hash or title. Left to
     /// [`drain_deferred`] while the index builds, the prune included: `note_files` may be half
     /// filled (Electron prunes after the walk, `vault/index.ts:586-599`). A failed model load
-    /// leaves the work owed.
+    /// leaves the work owed, as does a rebuild waiting for the turn (it embeds every note).
+    fn rebuild_asked(&self) {
+        self.rebuild_waiting.store(true, Ordering::SeqCst);
+    }
+
     fn reconcile(&self, cancel: &CancelToken) -> Result<(), String> {
-        let Some(work) = self.work(cancel) else {
+        let Some(work) = self.work(cancel, true) else {
             return Ok(());
         };
         if (self.indexing)() || !self.may_embed(&work) {

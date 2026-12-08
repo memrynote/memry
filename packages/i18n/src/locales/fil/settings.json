@@ -1354,6 +1354,7 @@
         "notDownloaded": "Hindi pa na-download"
       },
       "cacheHint": "Hindi kasama sa app · Dina-download mula sa Mga setting · Naka-cache sa device na ito",
+      "redownloadNotice": "Gumagamit ang bersyong ito ng bagong voice engine, kaya kailangang i-download muli ang Whisper Small (mga 490 MB).",
       "preparing": "Inihahanda ang Whisper Small…",
       "download": "I-download ang Whisper Small",
       "apiKey": "OpenAI API key",
@@ -2442,7 +2443,8 @@
         "entitlement": "Naibalik na ang mga key ng device na ito, pero kailangan ng sync ng aktibong Sync plan.",
         "unavailable": "Naibalik na ang mga key ng device na ito, pero hindi nagsimula ang sync. Susubukan itong ulitin; i-restart ang Memry kung hindi.",
         "unavailable-restart": "Naibalik na ang mga key ng device na ito, pero hindi nagsimula ang sync. I-restart ang Memry; kung hindi pa rin magsimula ang sync, mag-sign out at mag-sign in ulit."
-      }
+      },
+      "statusLabel": "Status ng pag-sync: {status}"
     },
     "pagesSettingsAiInlineSection": {
       "httpLocalhost11434V1": "http://localhost:11434/v1"

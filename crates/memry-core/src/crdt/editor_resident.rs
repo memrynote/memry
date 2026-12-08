@@ -196,6 +196,15 @@ impl Resident {
         news
     }
 
+    /// `holder`'s copy of `doc_id` is stale until it opens the document again: an edit of it
+    /// was dropped (a forked body's merge, `api/editor/fork.rs`).
+    pub fn fence(&mut self, doc_id: &str, holder: &str) {
+        self.stale
+            .entry(doc_id.to_owned())
+            .or_default()
+            .insert(holder.to_owned());
+    }
+
     /// Whether `holder`'s copy of `doc_id` is of a document since purged.
     pub fn is_stale(&self, doc_id: &str, holder: &str) -> bool {
         self.stale

@@ -1354,6 +1354,7 @@
         "notDownloaded": "未下載"
       },
       "cacheHint": "未隨附於應用程式 · 從設定下載 · 快取在這部裝置上",
+      "redownloadNotice": "此版本使用新的語音引擎，因此需要重新下載 Whisper Small（約 490 MB）。",
       "preparing": "正在準備 Whisper Small…",
       "download": "下載 Whisper Small",
       "apiKey": "OpenAI API 金鑰",
@@ -2442,7 +2443,8 @@
         "entitlement": "這部裝置的金鑰已還原，但同步需要有效的同步方案。",
         "unavailable": "這部裝置的金鑰已還原，但同步無法啟動。系統會自動重試；若仍未恢復，請重新啟動 Memry。",
         "unavailable-restart": "這部裝置的金鑰已還原，但同步無法啟動。請重新啟動 Memry；若同步仍未啟動，請登出後再重新登入。"
-      }
+      },
+      "statusLabel": "同步狀態：{status}"
     },
     "pagesSettingsAiInlineSection": {
       "httpLocalhost11434V1": "http://localhost:11434/v1"

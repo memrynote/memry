@@ -295,6 +295,8 @@ pub(crate) struct FakeBackend {
     pub(crate) stall_facts: AtomicBool,
     /// The keychain does not answer the master-key read.
     pub(crate) keychain_locked: AtomicBool,
+    /// `KeyringStore::health` says the keychain is not answering.
+    pub(crate) keychain_outage: AtomicBool,
     /// When each gate read ran.
     pub(crate) fact_reads: Mutex<Vec<Instant>>,
     /// `open` fails, as it does offline or on an unbound vault: with `open_error`, else `Locked`.
@@ -342,6 +344,9 @@ impl SyncBackend for FakeBackend {
     }
     fn refresh_refused(&self) -> bool {
         self.refresh_refused.load(Ordering::SeqCst)
+    }
+    fn keychain_unavailable(&self) -> bool {
+        self.keychain_outage.load(Ordering::SeqCst)
     }
     fn close(&self) {
         self.closes.fetch_add(1, Ordering::SeqCst);
@@ -411,6 +416,7 @@ impl Rig {
                 signed_in: AtomicBool::new(true),
                 stall_facts: AtomicBool::new(false),
                 keychain_locked: AtomicBool::new(false),
+                keychain_outage: AtomicBool::new(false),
                 fact_reads: Mutex::default(),
                 fail_open: AtomicBool::new(false),
                 open_error: Mutex::default(),

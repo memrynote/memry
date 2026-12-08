@@ -238,6 +238,10 @@
     "voiceMemo": "תזכיר קולי",
     "play": "הפעלה",
     "pause": "השהיה",
+    "mute": "השתק",
+    "unmute": "בטל השתקה",
+    "seek": "מיקום הניגון",
+    "volume": "עוצמת קול",
     "audioPosition": "מיקום אודיו",
     "transcription": "תמלול",
     "processing": "בעיבוד",
@@ -255,6 +259,7 @@
   },
   "reminder": {
     "dataUnavailable": "נתוני תזכורת אינם זמינים.",
+    "due": "יעד: {date}",
     "triggered": "התזכורת הופעלה",
     "source": "מקור",
     "journalTitle": "יומן — {date}",

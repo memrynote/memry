@@ -1,8 +1,13 @@
 //! `DesktopToolHost`: the vault tools behind the agent's [`ToolRegistry`], the Rust twin of
 //! Electron's `tools/read-tools.ts` and `tools/write-tools.ts` over `tools/handles-adapter.ts`
 //! (Step 28, #3545). The registry has already validated the arguments and, for a write tool,
-//! passed the write gate. The write tools run only on a host given the app's notes owner
-//! ([`DesktopToolHost::with_note_writes`]); without it they answer "not available".
+//! passed the write gate. The note write tools run only on a host given the app's notes owner
+//! ([`DesktopToolHost::with_note_writes`]), the task write tools only on one given the app's
+//! task events ([`DesktopToolHost::with_task_writes`]), the project and status writes only on
+//! one given both, the inbox write tools only on one given the app's inbox events
+//! ([`DesktopToolHost::with_inbox_writes`]), and the canvas writes only on one given the app's
+//! canvas routes ([`DesktopToolHost::with_canvas_writes`]); without them they answer "not
+//! available".
 //!
 //! The host belongs to one vault: every call reads the session's open vault and refuses when it
 //! is not the vault the agent was built for, so a tool never reads another vault's data after a
@@ -12,6 +17,7 @@
 
 mod desktop_describe;
 mod desktop_export;
+mod editor;
 mod note_sync;
 pub mod preview;
 mod read_canvas;
@@ -22,8 +28,13 @@ mod read_note;
 mod read_notes;
 mod read_tasks;
 mod view_file;
+mod write_canvas;
+mod write_inbox;
 mod write_journal;
+mod write_note_actions;
 mod write_notes;
+mod write_projects;
+mod write_tasks;
 
 use std::fmt::Display;
 use std::sync::Arc;
@@ -33,14 +44,19 @@ use async_trait::async_trait;
 use memry_core::seams::secure_store::SecureStore;
 use serde_json::Value;
 
-use crate::agent::mcp::{CallContext, ToolError, ToolErrorCode, ToolReply, VaultToolHost};
+use crate::agent::mcp::{
+    CallContext, RendererRpc, ToolError, ToolErrorCode, ToolReply, VaultToolHost,
+};
 use crate::session::{OpenVault, Session};
 use crate::sync::ops::sync_eligible;
 
 pub use desktop_export::{ExportFormat, ExportReply, NoteExports};
 pub use read_canvas::CANVAS_DISABLED;
 pub use view_file::FileViewer;
+pub use write_canvas::CanvasWriteApp;
+pub use write_inbox::InboxWriteEvents;
 pub use write_notes::{NoteWriteEvents, NoteWrites};
+pub use write_tasks::TaskWriteEvents;
 
 /// The refusal of a call that reaches the host after its vault closed.
 pub const VAULT_CLOSED: &str = "The vault this agent was opened for is no longer open.";
@@ -52,6 +68,10 @@ pub struct DesktopToolHost {
     viewer: Option<FileViewer>,
     note_writes: Option<NoteWrites>,
     exports: Option<Arc<dyn NoteExports>>,
+    renderer: Option<Arc<dyn RendererRpc>>,
+    task_events: Option<Arc<dyn TaskWriteEvents>>,
+    inbox_events: Option<Arc<dyn InboxWriteEvents>>,
+    canvas_app: Option<Arc<dyn CanvasWriteApp>>,
 }
 
 impl DesktopToolHost {
@@ -64,12 +84,43 @@ impl DesktopToolHost {
             viewer: None,
             note_writes: None,
             exports: None,
+            renderer: None,
+            task_events: None,
+            inbox_events: None,
+            canvas_app: None,
         }
+    }
+
+    /// The tools that ask the turn's window for its open editor, over `renderer`.
+    pub fn with_renderer(mut self, renderer: Arc<dyn RendererRpc>) -> Self {
+        self.renderer = Some(renderer);
+        self
     }
 
     /// The note and folder write tools, over the notes owner the app's commands use.
     pub fn with_note_writes(mut self, writes: NoteWrites) -> Self {
         self.note_writes = Some(writes);
+        self
+    }
+
+    /// The task write tools, over the vault's [`crate::tasks::service::TasksService`];
+    /// `events` hears what each landed write changed.
+    pub fn with_task_writes(mut self, events: Arc<dyn TaskWriteEvents>) -> Self {
+        self.task_events = Some(events);
+        self
+    }
+
+    /// The inbox write tools, over the vault's
+    /// [`crate::services::inbox_items::InboxItems`]; `events` hears what each landed write did.
+    pub fn with_inbox_writes(mut self, events: Arc<dyn InboxWriteEvents>) -> Self {
+        self.inbox_events = Some(events);
+        self
+    }
+
+    /// The canvas writes: a create over the vault's canvases, the card and element writes over
+    /// the windows of [`DesktopToolHost::with_renderer`]; `app` routes them and hears a create.
+    pub fn with_canvas_writes(mut self, app: Arc<dyn CanvasWriteApp>) -> Self {
+        self.canvas_app = Some(app);
         self
     }
 
@@ -83,8 +134,35 @@ impl DesktopToolHost {
 
 #[async_trait]
 impl VaultToolHost for DesktopToolHost {
-    async fn call(&self, tool: &str, args: Value, _: &CallContext) -> Result<ToolReply, ToolError> {
+    async fn call(
+        &self,
+        tool: &str,
+        args: Value,
+        ctx: &CallContext,
+    ) -> Result<ToolReply, ToolError> {
+        let window = ctx.window.as_deref();
         match tool {
+            editor::CURRENT_NOTE => {
+                let renderer = self
+                    .renderer
+                    .as_deref()
+                    .ok_or_else(|| not_available(tool))?;
+                Ok(ToolReply::new(editor::current_note(renderer, window).await))
+            }
+            editor::INSERT_AT_CURSOR => {
+                let renderer = self
+                    .renderer
+                    .as_deref()
+                    .ok_or_else(|| not_available(tool))?;
+                let open = self.open_vault()?;
+                let request =
+                    tokio::task::spawn_blocking(move || editor::insert_request(&args, &open))
+                        .await
+                        .map_err(internal)??;
+                editor::insert_at_cursor(renderer, window, request)
+                    .await
+                    .map(ToolReply::new)
+            }
             "memry_help_search" => Ok(ToolReply::new(read_help::search(&args))),
             "memry_help_read" => read_help::read(&args).map(ToolReply::new),
             desktop_describe::TOOL => desktop_describe::call(&args).map(ToolReply::new),
@@ -147,7 +225,15 @@ impl VaultToolHost for DesktopToolHost {
             }
             view_file::TOOL => self.view_file(args).await,
             desktop_export::TOOL => self.desktop_write(args).await,
-            _ if write_notes::TOOLS.contains(&tool) || tool == write_journal::TOOL => {
+            _ if write_notes::TOOLS.contains(&tool)
+                || (write_note_actions::TOOLS.contains(&tool) && !is_task_tag(tool, &args))
+                || [
+                    write_journal::TOOL,
+                    write_journal::CREATE,
+                    write_journal::DELETE,
+                ]
+                .contains(&tool) =>
+            {
                 let Some(writes) = self.note_writes.clone() else {
                     return Err(not_available(tool));
                 };
@@ -156,14 +242,102 @@ impl VaultToolHost for DesktopToolHost {
                 let tool = tool.to_owned();
                 tokio::task::spawn_blocking(move || match tool.as_str() {
                     write_journal::TOOL => write_journal::call(&args, &open, &writes, identity),
+                    write_journal::CREATE => write_journal::create(&args, &open, &writes, identity),
+                    write_journal::DELETE => write_journal::delete(&args, &open, &writes),
+                    tool if write_note_actions::TOOLS.contains(&tool) => {
+                        write_note_actions::call(tool, &args, &open, &writes)
+                    }
                     _ => write_notes::call(&tool, &args, &open, &writes, identity),
                 })
                 .await
                 .map_err(internal)?
                 .map(ToolReply::new)
             }
+            _ if write_tasks::TOOLS.contains(&tool) || is_task_tag(tool, &args) => {
+                let Some(events) = self.task_events.clone() else {
+                    return Err(not_available(tool));
+                };
+                let open = self.open_vault()?;
+                let identity = Arc::clone(&self.identity);
+                let tool = tool.to_owned();
+                tokio::task::spawn_blocking(move || {
+                    write_tasks::call(&tool, &args, &open, identity, &*events)
+                })
+                .await
+                .map_err(internal)?
+                .map(ToolReply::new)
+            }
+            _ if write_projects::TOOLS.contains(&tool) => {
+                let (Some(writes), Some(events)) =
+                    (self.note_writes.clone(), self.task_events.clone())
+                else {
+                    return Err(not_available(tool));
+                };
+                let open = self.open_vault()?;
+                let identity = Arc::clone(&self.identity);
+                let tool = tool.to_owned();
+                tokio::task::spawn_blocking(move || {
+                    let writes = write_projects::ProjectWrites {
+                        open: &open,
+                        notes: &writes.notes,
+                        events: &*events,
+                    };
+                    write_projects::call(&tool, &args, identity, &writes)
+                })
+                .await
+                .map_err(internal)?
+                .map(ToolReply::new)
+            }
+            _ if write_inbox::TOOLS.contains(&tool) => {
+                let Some(events) = self.inbox_events.clone() else {
+                    return Err(not_available(tool));
+                };
+                let open = self.open_vault()?;
+                let identity = Arc::clone(&self.identity);
+                let tool = tool.to_owned();
+                let now = now_ms();
+                tokio::task::spawn_blocking(move || {
+                    write_inbox::call(&tool, &args, &open, identity, &*events, now)
+                })
+                .await
+                .map_err(internal)?
+                .map(ToolReply::new)
+            }
+            _ if write_canvas::TOOLS.contains(&tool) => self.write_canvas(tool, args, window).await,
             _ => Err(not_available(tool)),
         }
+    }
+}
+
+impl DesktopToolHost {
+    async fn write_canvas(
+        &self,
+        tool: &str,
+        args: Value,
+        window: Option<&str>,
+    ) -> Result<ToolReply, ToolError> {
+        let Some(app) = self.canvas_app.clone() else {
+            return Err(not_available(tool));
+        };
+        let open = self.open_vault()?;
+        let identity = Arc::clone(&self.identity);
+        let (name, routes) = (tool.to_owned(), Arc::clone(&app));
+        let prepared = tokio::task::spawn_blocking(move || {
+            write_canvas::prepare(&name, &args, &open, identity, &*routes)
+        })
+        .await
+        .map_err(internal)??;
+        let answer = match prepared {
+            write_canvas::Prepared::Done(answer) => answer,
+            write_canvas::Prepared::Send(request) => {
+                let renderer = self
+                    .renderer
+                    .as_deref()
+                    .ok_or_else(|| not_available(tool))?;
+                write_canvas::send(renderer, &*app, tool, window, request).await?
+            }
+        };
+        Ok(ToolReply::new(answer))
     }
 }
 
@@ -188,6 +362,12 @@ fn note_reads(
         return Ok(items.pop().unwrap_or(Value::Null));
     }
     Ok(Value::Array(items))
+}
+
+/// `vault_add_tag` or `vault_remove_tag` on a task (`kind: "task"`): a task write, over the
+/// task owner; on a note it is a note write.
+fn is_task_tag(tool: &str, args: &Value) -> bool {
+    matches!(tool, "vault_add_tag" | "vault_remove_tag") && arg(args, "kind") == Some("task")
 }
 
 fn arg<'a>(args: &'a Value, key: &str) -> Option<&'a str> {

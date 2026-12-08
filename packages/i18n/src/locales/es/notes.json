@@ -574,6 +574,11 @@
     "upload": {
       "failed": "No se pudo adjuntar ese archivo"
     },
+    "paste": {
+      "attachmentMissing": "Un adjunto pegado ya no está en la bóveda de la que se copió, así que se omitió su bloque",
+      "attachmentFailed": "No se pudo traer un adjunto pegado a esta nota, así que se omitió su bloque",
+      "filesUnreadable": "No se pudieron leer los archivos copiados. Vuelve a copiarlos en tu gestor de archivos."
+    },
     "checkboxTask": {
       "converted": "Casilla convertida en tarea",
       "hint": "Una casilla nueva se convierte en tarea. Pulsa {undo} para mantenerla como casilla.",
@@ -1300,7 +1305,12 @@
       "resizeHtml": "Cambiar el tamaño del HTML insertado",
       "alignLeft": "Alinear a la izquierda",
       "alignCenter": "Alinear al centro",
-      "alignRight": "Alinear a la derecha"
+      "alignRight": "Alinear a la derecha",
+      "uploadProgress": "Subiendo {percent} %",
+      "downloadProgress": "Descargando {percent} %",
+      "uploadDone": "Subido",
+      "downloadDone": "Descargado",
+      "transferFailed": "Error"
     },
     "componentsNoteContentAreaTaskBlockTaskBlockRenderer": {
       "openInTaskPanel": "Abrir en el panel de tareas",

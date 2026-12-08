@@ -2,9 +2,9 @@
 //! `archive`, `unarchive`, `addTag`, `removeTag`, `markViewed`, `deletePermanent`, `undoFile`
 //! and `undoArchive`, each one call of `memry_desktop::services::inbox_items`. After a committed
 //! write the shell asks for a push and sends the event, as `syncInboxUpdate` /
-//! `syncInboxDelete` and `emitInboxEvent` do, then the calendar effects of
-//! `inbox/runtime-effects.ts:22-23`: `calendar:changed` for the capture's projection and the
-//! Google push of its `inbox_snooze` source.
+//! `syncInboxDelete` and `emitInboxEvent` do (a delete also tells the projection lanes), then the
+//! calendar effects of `inbox/runtime-effects.ts:22-23`: `calendar:changed` for the capture's
+//! projection and the Google push of its `inbox_snooze` source.
 
 use std::sync::Arc;
 
@@ -13,6 +13,7 @@ use memry_desktop::services::inbox_items::{
     CaptureResponse, InboxActionResponse, InboxUpdateInput, Written, Wrote,
 };
 use memry_desktop::session::Session;
+use memry_desktop::session::projection::{ProjectionEvent, feed};
 use memry_desktop::telemetry::Service;
 use tauri::{AppHandle, Manager, Runtime};
 
@@ -30,19 +31,14 @@ fn announce<R: Runtime, T>(app: &AppHandle<R>, written: Written<T>) -> T {
     written.response
 }
 
-/// Asks for one push when any write queued an outbox row, sends each write's event in order, then
-/// the calendar effects of the synced captures.
-pub(super) fn publish<R: Runtime>(app: &AppHandle<R>, wrote: impl IntoIterator<Item = Wrote>) {
+/// Sends each write's event in order, then the calendar effects of the synced captures. Their
+/// outbox rows ask for their own push.
+pub(crate) fn publish<R: Runtime>(app: &AppHandle<R>, wrote: impl IntoIterator<Item = Wrote>) {
     let wrote: Vec<Wrote> = wrote.into_iter().collect();
     let synced: Vec<String> = wrote
         .iter()
         .filter_map(|w| w.synced().map(str::to_owned))
         .collect();
-    if !synced.is_empty()
-        && let Some(supervisor) = app.state::<Session>().sync_supervisor()
-    {
-        supervisor.request_push();
-    }
     for wrote in wrote {
         match wrote {
             Wrote::Updated { id, changes } => broadcast(
@@ -81,7 +77,14 @@ pub(super) fn publish<R: Runtime>(app: &AppHandle<R>, wrote: impl IntoIterator<I
                 );
                 broadcast(app, NoteTagsChangedEvent);
             }
-            Wrote::Deleted { .. } | Wrote::Unsnoozed { .. } => {}
+            // `syncInboxDelete` (`inbox/runtime-effects.ts:28`): the voice lane drops the
+            // capture's vectors.
+            Wrote::Deleted { id } => {
+                if let Some(session) = app.try_state::<Session>() {
+                    feed::publish(&session, ProjectionEvent::InboxDeleted { item_id: id });
+                }
+            }
+            Wrote::Unsnoozed { .. } => {}
         }
     }
     calendar_effects(app, &synced);

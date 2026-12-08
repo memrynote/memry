@@ -296,6 +296,16 @@ fn domain_tasks_list_filters_and_totals_count_project_and_state_only() {
             page_ids(conn, &roots).0,
             ["a1", "b1", "a2", "a3", "a4", "a5"]
         );
+        let roots_window = ListQuery {
+            limit: 2,
+            offset: 3,
+            ..roots.clone()
+        };
+        assert_eq!(
+            page_ids(conn, &roots_window),
+            (vec!["a3".into(), "a4".into()], 7, true),
+            "the offset skips matching tasks only"
+        );
         let children = ListQuery {
             parent_id: Match::Is("a1".into()),
             include_completed: true,
@@ -334,6 +344,15 @@ fn domain_tasks_list_tags_match_every_tag_by_fold() {
             ["a1"]
         );
         assert_eq!(page_ids(conn, &tagged(&["urgent"], 100, 0)).0, ["a1", "b1"]);
+        let doing_work = ListQuery {
+            status_id: Match::Is("pa-doing".into()),
+            ..tagged(&["work"], 100, 0)
+        };
+        assert_eq!(
+            page_ids(conn, &doing_work),
+            (vec!["a2".into()], 7, true),
+            "tags and the other filters both hold"
+        );
         assert_eq!(
             page_ids(conn, &tagged(&["WORK"], 1, 1)).0,
             ["a2"],
@@ -478,6 +497,56 @@ fn domain_tasks_stats_and_dated_views() {
         let overdue = stats::overdue(conn, today()).expect("overdue");
         assert_eq!(ids(&overdue), ["a1"]);
         assert_eq!(overdue[0].subtask_count, 2);
+        Ok(())
+    })
+    .expect("db");
+}
+
+/// The Tasks view reads every task in pages of 1000 (#3538): 5,000 tasks, half
+/// of them tied on position and written in reverse id order, come back once
+/// each and in `position, id` order.
+#[test]
+fn domain_tasks_list_pages_of_1000_cover_5000_tasks_without_gaps_or_duplicates() {
+    let db = open("tl-pages");
+    db.call_blocking(|conn| {
+        seed_project(conn, "pa");
+        let ids: Vec<String> = (0..5000).map(|n| format!("t{n:04}")).collect();
+        for (n, id) in ids.iter().rev().enumerate() {
+            add(conn, Seed { id, ..BASE }, NOW + n as i64);
+        }
+        conn.execute("UPDATE tasks SET position = 7 WHERE id >= 't2500'", [])
+            .expect("tie half the positions");
+        let mut expected: Vec<(i64, String)> = ids
+            .iter()
+            .map(|id| {
+                conn.query_row("SELECT position FROM tasks WHERE id = ?1", [id], |row| {
+                    row.get(0)
+                })
+                .map(|p| (p, id.clone()))
+            })
+            .collect::<Result<_, _>>()
+            .expect("positions");
+        expected.sort();
+        let mut seen = Vec::new();
+        for offset in (0..).step_by(1000) {
+            let (page, total, has_more) = page_ids(
+                conn,
+                &ListQuery {
+                    include_completed: true,
+                    include_archived: true,
+                    limit: 1000,
+                    offset,
+                    ..ListQuery::default()
+                },
+            );
+            assert_eq!(total, 5000);
+            seen.extend(page);
+            if !has_more {
+                break;
+            }
+        }
+        let expected: Vec<String> = expected.into_iter().map(|(_, id)| id).collect();
+        assert_eq!(seen, expected);
         Ok(())
     })
     .expect("db");

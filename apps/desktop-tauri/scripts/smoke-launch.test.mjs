@@ -1,8 +1,19 @@
 import assert from 'node:assert/strict'
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import {
+  chmodSync,
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { after, before, describe, it } from 'node:test'
+import { fileURLToPath } from 'node:url'
 
 import { smokeLaunch } from './smoke-launch.mjs'
 
@@ -138,5 +149,34 @@ appendFileSync(join(logDir, 'main.log'), 'MemryNote 0.0.0 starting (dev)\\nrende
 
     assert.equal(result.ok, false)
     assert.equal(result.driver, true)
+  })
+})
+
+// The CI launch smoke started through a symlinked checkout used to exit 0 without launching
+// anything, because `process.argv[1]` was compared with the realpathed module URL. A missing binary
+// fails at once, so a non-zero exit and the failure line prove main ran.
+describe('smoke-launch.mjs as a program', () => {
+  it('runs when started through a symlinked path', () => {
+    const scripts = dirname(fileURLToPath(import.meta.url))
+    const real = join(dir, 'real')
+    const realScripts = join(real, 'apps', 'desktop-tauri', 'scripts')
+    mkdirSync(realScripts, { recursive: true })
+    mkdirSync(join(real, 'scripts', 'release'), { recursive: true })
+    copyFileSync(join(scripts, 'smoke-launch.mjs'), join(realScripts, 'smoke-launch.mjs'))
+    copyFileSync(
+      join(scripts, '..', '..', '..', 'scripts', 'release', 'is-main.mjs'),
+      join(real, 'scripts', 'release', 'is-main.mjs')
+    )
+    const link = join(dir, 'link')
+    symlinkSync(real, link, process.platform === 'win32' ? 'junction' : 'dir')
+
+    const child = spawnSync(
+      process.execPath,
+      [join(link, 'apps', 'desktop-tauri', 'scripts', 'smoke-launch.mjs'), join(dir, 'missing')],
+      { encoding: 'utf8', timeout: 60_000 }
+    )
+
+    assert.equal(child.status, 1, child.stderr)
+    assert.match(child.stderr, /smoke-launch: failed/)
   })
 })

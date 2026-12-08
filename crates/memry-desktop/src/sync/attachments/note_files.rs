@@ -165,10 +165,11 @@ async fn owing(
 }
 
 /// `owedNoteDownloads` (`main/sync/owed-note-downloads.ts:49-91`): a file note's own file when it
-/// is not on disk, and each attachment the note references with no recorded file on disk. A
-/// reference no record names (a note from before the record) is listed while sync runs; while it
-/// does not, nothing can download and the list only decides the notice, so such a reference is
-/// listed only while a file the body embeds is missing.
+/// is not on disk, and each attachment a markdown note references with no recorded file on disk
+/// ([`runners::references_take_folder`]). A reference no record names (a note from before the
+/// record) is listed while sync runs; while it does not, nothing can download and the list only
+/// decides the notice, so such a reference is listed only while a file the body embeds is
+/// missing.
 fn owed_note_files(
     conn: &Connection,
     root: &Path,
@@ -216,11 +217,12 @@ fn owed_note_files(
         }
     }
     let mut embeds_on_disk = None;
-    for id in notes::read_attachment_references(conn, note_id)? {
-        // A file note's own upload is among its references, and lands on its own file.
-        if file_note && own.as_deref() == Some(id.as_str()) {
-            continue;
-        }
+    let references = if runners::references_take_folder(conn, note_id)? {
+        notes::read_attachment_references(conn, note_id)?
+    } else {
+        Vec::new()
+    };
+    for id in references {
         let recorded = files::path_of(conn, note_id, &id)?;
         if recorded
             .as_deref()
@@ -363,8 +365,11 @@ async fn fetch(
         Err(error) => return Some(error.to_string()),
     };
     let (owner, id) = (note_id.to_owned(), attachment_id.to_owned());
-    let request = runners::request(owner, id, target, DownloadSource::Interactive).await?;
-    runners::download(inner, live, request).await
+    match runners::request(inner, owner, id, target, DownloadSource::Interactive).await {
+        Ok(Some(request)) => runners::download(inner, live, request).await,
+        Ok(None) => None,
+        Err(why) => Some(why),
+    }
 }
 
 /// An open's hold on one download, released however the wait ends.

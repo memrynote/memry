@@ -9,6 +9,7 @@ pub mod events;
 pub mod first_sync_running;
 mod frames;
 pub mod gate;
+pub mod note_body_flush;
 pub mod ops;
 pub mod realtime;
 pub mod result;

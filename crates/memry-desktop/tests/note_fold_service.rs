@@ -146,7 +146,12 @@ impl FoldBackend for Fake {
         })
     }
 
-    async fn run(&self, _writer: &FoldWriter, prompt: &str) -> Result<Value, String> {
+    async fn run(
+        &self,
+        _writer: &FoldWriter,
+        _vault_id: &str,
+        prompt: &str,
+    ) -> Result<Value, String> {
         self.prompts.lock().unwrap().push(prompt.to_owned());
         let now = self.running.fetch_add(1, Ordering::SeqCst) + 1;
         self.peak.fetch_max(now, Ordering::SeqCst);
@@ -451,7 +456,12 @@ impl FoldBackend for SlowDetection {
         None
     }
 
-    async fn run(&self, _writer: &FoldWriter, _prompt: &str) -> Result<Value, String> {
+    async fn run(
+        &self,
+        _writer: &FoldWriter,
+        _vault_id: &str,
+        _prompt: &str,
+    ) -> Result<Value, String> {
         Err("no agent runs".into())
     }
 

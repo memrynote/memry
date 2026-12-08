@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
 import { useCalendarRange } from '@/hooks/use-calendar-range'
 import { useToday } from '@/hooks/use-today'
@@ -10,6 +11,7 @@ import type { Priority } from '@/data/task-model'
 import type { Project } from '@/data/tasks-data'
 import { ChevronDown } from '@/lib/icons'
 import { createLogger } from '@/lib/logger'
+import { extractErrorMessage } from '@/lib/ipc-error'
 import { localDayRange } from '@/lib/local-day-range'
 import { useGeneralSettings } from '@/hooks/use-general-settings'
 import { useFeatureFlags } from '@/hooks/use-feature-flags'
@@ -29,6 +31,27 @@ const PRIORITY_REVERSE_MAP: Record<Priority, 0 | 1 | 2 | 3 | 4> = {
   urgent: 4
 }
 
+/**
+ * Runs one task write and tells the user when it did not land. A command answers a refusal
+ * as `{ success: false }` and rejects on a storage failure; the row already shows the change,
+ * so either outcome gets a toast.
+ */
+async function taskWrite(
+  write: () => Promise<{ success: boolean; error?: string }>,
+  fallback: string,
+  context: { action: string; id: string }
+): Promise<void> {
+  try {
+    const result = await write()
+    if (result.success) return
+    log.error('Task write refused', context, result.error)
+    toast.error(extractErrorMessage(result.error, fallback))
+  } catch (err) {
+    log.error('Task write failed', context, err)
+    toast.error(extractErrorMessage(err, fallback))
+  }
+}
+
 interface JournalDayPanelProps {
   date: string
   className?: string
@@ -37,6 +60,7 @@ interface JournalDayPanelProps {
 
 export function JournalDayPanel({ date, className, onHoverColor }: JournalDayPanelProps) {
   const { t, i18n } = useT('journal')
+  const { t: tErrors } = useT('errors')
   const { isEnabled } = useFeatureFlags()
   const [isCollapsed, setIsCollapsed] = useState(false)
   const { projects, tasks: workspaceTasks } = useTasksContext()
@@ -106,36 +130,38 @@ export function JournalDayPanel({ date, className, onHoverColor }: JournalDayPan
     return onTaskChange(['created', 'updated', 'deleted', 'completed'], refresh)
   }, [date, isToday, queryClient])
 
-  const handleToggleComplete = useCallback(async (id: string, isCompleted: boolean) => {
-    try {
-      if (isCompleted) {
-        await tasksService.uncomplete(id)
-      } else {
-        await tasksService.complete({ id })
-      }
-    } catch (err) {
-      log.error('Failed to toggle task completion', err)
-    }
-  }, [])
+  const handleToggleComplete = useCallback(
+    (id: string, isCompleted: boolean) =>
+      isCompleted
+        ? taskWrite(() => tasksService.uncomplete(id), tErrors('task.uncompleteFailed'), {
+            action: 'uncomplete',
+            id
+          })
+        : taskWrite(() => tasksService.complete({ id }), tErrors('task.completeFailed'), {
+            action: 'complete',
+            id
+          }),
+    [tErrors]
+  )
 
-  const handleStatusChange = useCallback(async (id: string, statusId: string) => {
-    try {
-      await tasksService.update({ id, statusId })
-    } catch (err) {
-      log.error('Failed to update task status', err)
-    }
-  }, [])
+  const handleStatusChange = useCallback(
+    (id: string, statusId: string) =>
+      taskWrite(() => tasksService.update({ id, statusId }), tErrors('task.updateFailed'), {
+        action: 'status',
+        id
+      }),
+    [tErrors]
+  )
 
-  const handlePriorityChange = useCallback(async (id: string, priority: Priority) => {
-    try {
-      await tasksService.update({
-        id,
-        priority: PRIORITY_REVERSE_MAP[priority]
-      })
-    } catch (err) {
-      log.error('Failed to update task priority', err)
-    }
-  }, [])
+  const handlePriorityChange = useCallback(
+    (id: string, priority: Priority) =>
+      taskWrite(
+        () => tasksService.update({ id, priority: PRIORITY_REVERSE_MAP[priority] }),
+        tErrors('task.updateFailed'),
+        { action: 'priority', id }
+      ),
+    [tErrors]
+  )
 
   const handleNavigateToOverdue = useCallback(() => {
     openTab({
@@ -183,34 +209,36 @@ export function JournalDayPanel({ date, className, onHoverColor }: JournalDayPan
     [handleToggleComplete]
   )
 
-  const handleResizeTask = useCallback(async (id: string, durationMinutes: number) => {
-    try {
-      await tasksService.update({ id, durationMinutes })
-    } catch (err) {
-      log.error('Failed to resize task', err)
-    }
-  }, [])
+  const handleResizeTask = useCallback(
+    (id: string, durationMinutes: number) =>
+      taskWrite(() => tasksService.update({ id, durationMinutes }), tErrors('task.updateFailed'), {
+        action: 'resize',
+        id
+      }),
+    [tErrors]
+  )
 
   const handleScheduleTask = useCallback(
-    async (id: string, dueTime: string | null) => {
-      try {
-        const task = await tasksService.get(id)
-        if (!task) {
-          log.warn('Dropped task not found', id)
-          return
-        }
-        const durationMinutes = droppedDuration(task.dueTime, dueTime, DEFAULT_BLOCK_MINUTES)
-        await tasksService.update({
-          id,
-          dueDate: date,
-          dueTime,
-          ...(durationMinutes ? { durationMinutes } : {})
-        })
-      } catch (err) {
-        log.error('Failed to schedule dropped task', err)
-      }
-    },
-    [date]
+    (id: string, dueTime: string | null) =>
+      taskWrite(
+        async () => {
+          const task = await tasksService.get(id)
+          if (!task) {
+            log.warn('Dropped task not found', id)
+            return { success: true }
+          }
+          const durationMinutes = droppedDuration(task.dueTime, dueTime, DEFAULT_BLOCK_MINUTES)
+          return tasksService.update({
+            id,
+            dueDate: date,
+            dueTime,
+            ...(durationMinutes ? { durationMinutes } : {})
+          })
+        },
+        tErrors('task.updateFailed'),
+        { action: 'schedule', id }
+      ),
+    [date, tErrors]
   )
 
   const showTimeline = isEnabled('calendar')

@@ -55,7 +55,8 @@
       "highlight": "Memento pentru evidențiere",
       "task": "Memento pentru sarcină",
       "fallback": "A sosit un memento",
-      "default": "Memento"
+      "default": "Memento",
+      "due": "Termen: {date}"
     }
   },
   "error": {

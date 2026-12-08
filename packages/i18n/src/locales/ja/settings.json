@@ -1354,6 +1354,7 @@
         "notDownloaded": "ダウンロードされていません"
       },
       "cacheHint": "アプリには含まれていません · 設定からダウンロード · このデバイスにキャッシュ",
+      "redownloadNotice": "このバージョンは新しい音声エンジンを使うため、Whisper Small をもう一度ダウンロードする必要があります（約 490 MB）。",
       "preparing": "Whisper Small を準備中…",
       "download": "Whisper Small をダウンロード",
       "apiKey": "OpenAI API キー",
@@ -2442,7 +2443,8 @@
         "entitlement": "このデバイスのキーは復元されましたが、同期には有効な Sync プランが必要です。",
         "unavailable": "このデバイスのキーは復元されましたが、同期を開始できませんでした。再試行されます。改善しない場合は Memry を再起動してください。",
         "unavailable-restart": "このデバイスのキーは復元されましたが、同期を開始できませんでした。Memry を再起動してください。それでも同期が始まらない場合は、サインアウトしてから再度サインインしてください。"
-      }
+      },
+      "statusLabel": "同期ステータス: {status}"
     },
     "pagesSettingsAiInlineSection": {
       "httpLocalhost11434V1": "http://localhost:11434/v1"

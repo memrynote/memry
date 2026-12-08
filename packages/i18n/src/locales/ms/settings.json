@@ -1354,6 +1354,7 @@
         "notDownloaded": "Tidak dimuat turun"
       },
       "cacheHint": "Tidak disertakan bersama apl · Dimuat turun daripada Tetapan · Dicache pada peranti ini",
+      "redownloadNotice": "Versi ini menggunakan enjin suara baharu, jadi Whisper Small perlu dimuat turun semula (kira-kira 490 MB).",
       "preparing": "Menyediakan Whisper Small…",
       "download": "Muat turun Whisper Small",
       "apiKey": "Kunci API OpenAI",
@@ -2442,7 +2443,8 @@
         "entitlement": "Kunci peranti ini telah dipulihkan, tetapi penyegerakan memerlukan pelan Sync yang aktif.",
         "unavailable": "Kunci peranti ini telah dipulihkan, tetapi penyegerakan tidak dapat dimulakan. Ia akan mencuba lagi; mulakan semula Memry jika tidak.",
         "unavailable-restart": "Kunci peranti ini telah dipulihkan, tetapi penyegerakan tidak dapat dimulakan. Mulakan semula Memry; jika penyegerakan masih tidak bermula, log keluar dan log masuk semula."
-      }
+      },
+      "statusLabel": "Status penyegerakan: {status}"
     },
     "pagesSettingsAiInlineSection": {
       "httpLocalhost11434V1": "http://localhost:11434/v1"

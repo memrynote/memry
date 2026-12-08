@@ -132,6 +132,7 @@
     "noteTooLarge": "O notiță este prea mare pentru sincronizare. Împărțirea ei în notițe mai mici va rezolva problema.",
     "noteTooLargeNamed": "„{title}” este prea mare pentru sincronizare. Împărțirea în notițe mai mici va rezolva problema.",
     "attachmentUploadFailed": "Nu s-a putut sincroniza atașamentul „{filename}”. Rămâne pe acest dispozitiv.",
+    "attachmentDownloadFailed": "Atașamentul \"{filename}\" nu a putut fi descărcat pe acest dispozitiv.",
     "paymentRequired": "Este necesar un plan Sync plătit pentru a folosi sincronizarea criptată găzduită.",
     "vaultLimitExceeded": "Planul dvs. sincronizează mai puține seifuri decât are acest cont, așa că acest seif rămâne pe acest dispozitiv. Eliminați un seif din cont în Setări → Cont sau treceți la un plan superior.",
     "certificatePinFailed": "Conexiunea securizată a eșuat. Verificați conexiunea la rețea.",
