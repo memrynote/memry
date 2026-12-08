@@ -40,6 +40,8 @@ mod account_vault_download;
 mod activity_log;
 #[path = "activity_scan.rs"]
 mod activity_scan;
+#[path = "agent_cli_shutdown.rs"]
+mod agent_cli_shutdown;
 #[path = "agent_desktop_describe.rs"]
 mod agent_desktop_describe;
 #[path = "agent_gate_wiring.rs"]

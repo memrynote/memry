@@ -2231,7 +2231,7 @@ export type AttachmentInfo = {
 	type: AttachmentKind,
 };
 
-/**  `AttachmentInputSchema`. */
+/**  `AttachmentInputSchema`: a reference the composer attaches. */
 export type AttachmentInput = {
 	kind: string,
 	ref_id: string,
@@ -7002,7 +7002,10 @@ export type SendTurnResponse = {
 	ok: boolean,
 	error?: string | null,
 	turnId?: string | null,
-	/**  `turn_in_flight` when another turn holds the conversation. */
+	/**
+	 *  `turn_in_flight` when another turn holds the conversation, `conversation_missing` when it
+	 *  is not live in the open vault.
+	 */
 	reason?: string | null,
 };
 

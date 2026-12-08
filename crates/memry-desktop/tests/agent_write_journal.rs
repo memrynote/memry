@@ -79,10 +79,15 @@ async fn an_approved_update_saves_the_body_its_card_previewed() {
                 "tags",
                 "properties",
                 "body_bytes",
-                "body_sha256"
+                "body_sha256",
+                "sources"
             ],
             "{reply}"
         );
+        // Electron's ref names the day; the reply's `id` is not the day, so only `sources`.
+        let href = format!("memry://journal/{date}");
+        let source = json!({ "kind": "journal", "id": date, "title": date, "href": href });
+        assert_eq!(reply["sources"], json!([source]));
         assert_eq!(reply["id"], json!(format!("j{date}")));
         assert_eq!(reply["body_bytes"], json!(body.len()));
     }

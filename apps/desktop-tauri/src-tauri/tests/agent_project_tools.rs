@@ -19,7 +19,7 @@ use tauri_specta::Event as _;
 use crate::agent_chat::{Chat, Script};
 use crate::agent_preview::{pending, preview};
 use crate::agent_task_tools::{manage_device_store, refused, tasks};
-use crate::agent_tools::{cards, chat, heard, write};
+use crate::agent_tools::{cards, chat, heard, with_source, write};
 
 fn project(tasks: &TasksService, id: &str) -> Value {
     serde_json::to_value(tasks.project(id).unwrap().expect("the project")).unwrap()
@@ -59,7 +59,7 @@ fn every_project_and_status_write_asks_lands_and_is_announced() {
         json!({ "name": "Garden", "description": "Beds and paths" }),
     );
     let id = id_of(&created);
-    assert_eq!(created, project(&tasks, &id));
+    assert_eq!(created, with_source(project(&tasks, &id), "project"));
     assert_eq!(created["name"], "Garden");
     assert_eq!(created["description"], "Beds and paths");
     // The schema's default colour, and the default statuses.
@@ -80,7 +80,7 @@ fn every_project_and_status_write_asks_lands_and_is_announced() {
     );
     assert_eq!(updated["name"], "Orchard");
     assert_eq!(updated["description"], Value::Null);
-    assert_eq!(updated, project(&tasks, &id));
+    assert_eq!(updated, with_source(project(&tasks, &id), "project"));
     chat.wait("the updated project", |_| {
         ids(&updated_heard).contains(&json!(id))
     });
@@ -157,7 +157,7 @@ fn every_project_and_status_write_asks_lands_and_is_announced() {
         json!({ "id": id }),
     );
     assert!(archived["archivedAt"].is_string(), "{archived}");
-    assert_eq!(archived, project(&tasks, &id));
+    assert_eq!(archived, with_source(project(&tasks, &id), "project"));
 
     let deleted = write(
         &chat,

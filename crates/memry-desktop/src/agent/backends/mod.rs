@@ -21,6 +21,8 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use tokio_util::sync::CancellationToken;
+
 pub use agy_bridge::run_mcp_bridge;
 pub use agy_config::{AGY_COMPUTER_PROJECT_ID, AGY_VAULT_PROJECT_ID, AgyPaths, MCP_BRIDGE_ARG};
 pub use detect::{AGY, BinaryStatus, CLAUDE, CODEX, Cli, probe};
@@ -29,7 +31,7 @@ pub use memory::{CLAUDE_PROJECT_KEY_MAX_LENGTH, claude_config_dir, claude_projec
 pub use models::{
     AgentBackendModelList, AgentBackendModelOption, AgentCliBackendId, cli_model_options,
 };
-pub use process::KILL_ESCALATION;
+pub use process::{KILL_ESCALATION, KILL_REAP};
 pub use status::{AgentBackendStatus, BackendStatuses};
 
 use self::agy::AgyBackend;
@@ -39,13 +41,14 @@ use self::claude::{
 pub use self::codex::ARGV_PROMPT_LIMIT;
 use self::codex::CodexBackend;
 use self::detect::Detector;
-use self::process::CliCommand;
+use self::process::{CliCommand, CliProcesses, LineParser};
 use crate::agent::chat::{
     AgentBackendId, AgentTurnPermissions, BackendEvents, BackendRun, ChatBackend, ChatBackends,
     OneShotRun,
 };
 use crate::agent::mcp::{McpEndpoint, McpEndpoints};
 use crate::electron_import::profile::vault_dir_name;
+use crate::shell::shutdown::StepFn;
 
 /// `getPublicStatus` without a URL or token (`bootstrap.ts:131-134`).
 pub const MCP_NOT_RUNNING: &str = "Agent MCP server not running";
@@ -67,6 +70,7 @@ pub struct CliConfig {
 struct CliEnv {
     config: CliConfig,
     mcp: Arc<dyn McpEndpoints>,
+    processes: CliProcesses,
 }
 
 /// A run ready to spawn its CLI.
@@ -111,6 +115,16 @@ impl CliEnv {
         })
     }
 
+    /// Spawns the CLI where quit's kill-all reaches it.
+    fn start(
+        &self,
+        cli: CliCommand,
+        parser: impl LineParser,
+        cancel: CancellationToken,
+    ) -> Result<BackendEvents, String> {
+        process::start(cli, parser, cancel, &self.processes)
+    }
+
     /// The vault MCP server a turn's CLI reaches.
     fn endpoint(&self) -> Result<McpEndpoint, String> {
         self.mcp
@@ -138,7 +152,11 @@ pub struct CliBackends {
 
 impl CliBackends {
     pub fn new(config: CliConfig, mcp: Arc<dyn McpEndpoints>) -> Self {
-        let env = Arc::new(CliEnv { config, mcp });
+        let env = Arc::new(CliEnv {
+            config,
+            mcp,
+            processes: CliProcesses::default(),
+        });
         Self {
             claude: Arc::new(ClaudeBackend {
                 env: Arc::clone(&env),
@@ -235,7 +253,7 @@ impl ChatBackend for ClaudeBackend {
             backend: AgentBackendId::ClaudeCli,
             scratch: Some(scratch),
         };
-        process::start(command, ClaudeParser::default(), run.cancel)
+        self.env.start(command, ClaudeParser::default(), run.cancel)
     }
 
     /// `generateTitle` and `summarize`: no MCP config, the default permissions, so no tool at
@@ -271,6 +289,27 @@ impl ChatBackend for ClaudeBackend {
             backend: AgentBackendId::ClaudeCli,
             scratch: None,
         };
-        process::start(command, ClaudeParser::default(), run.cancel)
+        self.env.start(command, ClaudeParser::default(), run.cancel)
     }
+}
+
+/// The agent CLI kill-all of quit's `stop-utility-processes`: every CLI `backends` started, the
+/// fold's included, is killed and reaped before the vault closes, so none outlives the app
+/// (`killAll`, `runtime.ts:338-361`). `stop-chat-server` has already stopped every turn, and
+/// killing a CLI twice changes nothing.
+pub fn stop_agent_clis(backends: Arc<CliBackends>) -> StepFn {
+    Arc::new(move |_, deadline| {
+        let backends = Arc::clone(&backends);
+        Box::pin(async move {
+            let processes = &backends.env.processes;
+            if !processes.kill_all(deadline.cap(KILL_REAP)).await {
+                tracing::warn!(
+                    scope = "AgentCli",
+                    alive = processes.alive(),
+                    "agent CLI still alive after kill at quit"
+                );
+            }
+            Ok(())
+        })
+    })
 }

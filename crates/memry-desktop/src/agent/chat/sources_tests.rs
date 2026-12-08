@@ -1,9 +1,8 @@
-//! The extraction cases of Electron's `agent/source-refs.test.ts`, with the same expectations.
-//! The `decorateToolResultWithAgentSources` cases belong to the MCP server and are not here.
+//! The cases of Electron's `agent/source-refs.test.ts`, with the same expectations.
 
 use serde_json::{Value, json};
 
-use super::extract_source_refs;
+use super::{decorate_tool_result, extract_source_refs};
 
 fn refs(tool: &str, args: Value, result: Value) -> Value {
     serde_json::to_value(extract_source_refs(tool, &args, &result)).unwrap()
@@ -281,4 +280,81 @@ fn a_text_part_nested_past_the_parse_limit_adds_nothing() {
     );
     let wrapped = json!({ "content": [{ "type": "text", "text": deep }] });
     assert_eq!(refs("vault_search_notes", json!({}), wrapped), json!([]));
+}
+
+/// `source-refs.test.ts:365`.
+#[test]
+fn decorates_object_results_nested_collections_and_existing_refs() {
+    let decorated = decorate_tool_result(
+        "vault_get_task",
+        &json!({}),
+        json!({
+            "id": "task-1",
+            "title": "One",
+            "items": [{ "id": "task-1", "title": "One" }],
+            "events": [{ "id": "task-1", "title": "One" }],
+            "event": { "id": "task-1", "title": "One" }
+        }),
+    );
+    let source_ref =
+        json!({ "kind": "task", "id": "task-1", "title": "One", "href": "memry://task/task-1" });
+    let item = json!({
+        "id": "task-1",
+        "title": "One",
+        "href": "memry://task/task-1",
+        "source_ref": source_ref
+    });
+    assert_eq!(
+        decorated,
+        json!({
+            "id": "task-1",
+            "title": "One",
+            "href": "memry://task/task-1",
+            "source_ref": source_ref,
+            "items": [item],
+            "events": [item],
+            "event": item,
+            "sources": [source_ref]
+        })
+    );
+    assert_eq!(
+        refs(
+            "vault_search_notes",
+            json!({}),
+            json!([
+                { "source_ref": {
+                    "kind": "unknown", "id": "ignored", "title": "Ignored",
+                    "href": "memry://unknown/ignored"
+                } },
+                { "source_ref": {
+                    "kind": "folder", "id": "Inbox", "title": "Inbox",
+                    "href": "memry://folder/Inbox"
+                } }
+            ])
+        ),
+        json!([{ "kind": "folder", "id": "Inbox", "title": "Inbox", "href": "memry://folder/Inbox" }])
+    );
+}
+
+/// `source-refs.test.ts:418`.
+#[test]
+fn decorates_mcp_tool_results_with_source_refs_without_wrapping_arrays() {
+    let decorated = decorate_tool_result(
+        "vault_search_notes",
+        &json!({}),
+        json!([{ "id": "note-1", "title": "Movies", "snippet": "A", "folder_path": null }]),
+    );
+    assert_eq!(
+        decorated,
+        json!([{
+            "id": "note-1",
+            "title": "Movies",
+            "snippet": "A",
+            "folder_path": null,
+            "href": "memry://note/note-1",
+            "source_ref": {
+                "kind": "note", "id": "note-1", "title": "Movies", "href": "memry://note/note-1"
+            }
+        }])
+    );
 }

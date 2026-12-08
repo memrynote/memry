@@ -68,6 +68,9 @@ export function memryPwInstall(win) {
     const tag = el.tagName.toLowerCase()
     if (tag === 'a' || tag === 'area') return el.hasAttribute('href') ? 'link' : null
     if (/^h[1-6]$/.test(tag)) return 'heading'
+    if (tag === 'section') {
+      return el.hasAttribute('aria-label') || el.hasAttribute('aria-labelledby') ? 'region' : null
+    }
     if (tag === 'img') return el.getAttribute('alt') === '' ? 'presentation' : 'img'
     if (tag === 'select') return el.multiple || el.size > 1 ? 'listbox' : 'combobox'
     if (tag === 'input') {
@@ -526,6 +529,50 @@ export function memryPwInstall(win) {
     return { count: 1, done: true }
   }
 
+  // ---- typing --------------------------------------------------------------------------------
+
+  /**
+   * WebKitGTK's driver sends a typed key to a contenteditable as keydown and keyup only, with no
+   * `beforeinput` and no text (#3545). A browser inserts the character of a keydown that no
+   * handler prevented, as Playwright's `keyboard.type` gets it to do. `typeKeyStart` records the
+   * next key's keydown and input events, and `typeKeyEnd` inserts the character when the key left
+   * none in a focused contenteditable. A driver that inserts the text itself fires `beforeinput`,
+   * and a prevented key (a shortcut, a submit on Enter) inserts nothing.
+   */
+  let typing = null
+
+  function typeKeyStart() {
+    typeKeyEnd(null)
+    const state = { keydown: null, input: false }
+    const onKeydown = (event) => {
+      if (!state.keydown) state.keydown = event
+    }
+    const onInput = () => {
+      state.input = true
+    }
+    win.addEventListener('keydown', onKeydown, true)
+    win.addEventListener('beforeinput', onInput, true)
+    win.addEventListener('input', onInput, true)
+    state.stop = () => {
+      win.removeEventListener('keydown', onKeydown, true)
+      win.removeEventListener('beforeinput', onInput, true)
+      win.removeEventListener('input', onInput, true)
+    }
+    typing = state
+  }
+
+  function typeKeyEnd(char) {
+    const state = typing
+    typing = null
+    if (!state) return false
+    state.stop()
+    // No keydown at all reads as prevented.
+    if (char === null || state.input || state.keydown?.defaultPrevented !== false) return false
+    if (!doc.activeElement?.isContentEditable) return false
+    doc.execCommand('insertText', false, char)
+    return true
+  }
+
   function scrollIntoView(spec) {
     const elements = queryAll(spec)
     if (elements.length !== 1) return { count: elements.length }
@@ -852,6 +899,8 @@ export function memryPwInstall(win) {
     fill,
     focus,
     blur,
+    typeKeyStart,
+    typeKeyEnd,
     scrollIntoView,
     roleOf,
     nameOf

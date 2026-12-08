@@ -202,6 +202,7 @@ impl Chat {
             conversation_id: self.conversation.clone(),
             window_id: WINDOW.to_owned(),
             text: ASK.to_owned(),
+            attachments: Vec::new(),
             options: AgentBackendOptions {
                 backend: AgentBackendId::LocalOpenaiCompatible,
                 model: None,

@@ -17,6 +17,10 @@ use serde_json::{Map, Value};
 
 use super::title::is_js_space;
 
+#[path = "sources_decorate.rs"]
+mod decorate;
+pub(crate) use decorate::decorate_tool_result;
+
 type Record = Map<String, Value>;
 
 /// What `encodeURIComponent` leaves as is: letters, digits and `-_.!~*'()`.

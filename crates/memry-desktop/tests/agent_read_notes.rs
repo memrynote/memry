@@ -123,7 +123,16 @@ async fn list_folder_lists_direct_children_or_everything_below() {
     let root = app.ok("vault_list_folder", json!({})).await;
     assert_eq!(
         *by_path(&root, "Work"),
-        json!({ "kind": "folder", "id": "Work", "name": "Work", "path": "Work" })
+        json!({
+            "kind": "folder",
+            "id": "Work",
+            "name": "Work",
+            "path": "Work",
+            "href": "memry://folder/Work",
+            "source_ref": {
+                "kind": "folder", "id": "Work", "title": "Work", "href": "memry://folder/Work"
+            },
+        })
     );
     let note = by_path(&root, "root.md");
     assert_eq!(note["kind"], json!("note"));

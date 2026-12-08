@@ -62,7 +62,7 @@ fn the_fallback_is_the_first_six_words_of_the_message() {
 #[test]
 fn the_prompt_is_electrons() {
     assert_eq!(
-        title_prompt("plan my week"),
+        title_prompt("plan my week", &[]),
         "Generate a short title for this memrynote Agent Chat conversation.\n\
          Rules:\n\
          - Use 2 to 6 words.\n\
