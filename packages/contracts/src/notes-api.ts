@@ -255,14 +255,16 @@ export const UpdatePropertyDefinitionSchema = z.object({
   color: z.string().optional()
 })
 
-export const ExportNoteSchema = z.object({
-  noteId: z.string().min(1),
-  includeMetadata: z.boolean().default(true),
-  pageSize: z.enum(['A4', 'Letter', 'Legal']).default('A4'),
-  includeTaskMarkers: z.boolean().default(false),
-  // Headless export target — when provided, skip the save dialog (Agent MCP).
-  outputPath: z.string().min(1).optional()
-})
+// Strict: the caller never names the file. Export always asks through the save
+// dialog, and a call that still carries the retired `outputPath` is refused (#7292).
+export const ExportNoteSchema = z
+  .object({
+    noteId: z.string().min(1),
+    includeMetadata: z.boolean().default(true),
+    pageSize: z.enum(['A4', 'Letter', 'Legal']).default('A4'),
+    includeTaskMarkers: z.boolean().default(false)
+  })
+  .strict()
 
 /** The option `notes:add-property-option` and `notes:add-status-option` add. */
 export const PropertyOptionInputSchema = z.object({

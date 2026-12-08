@@ -11,7 +11,7 @@ reach, with each argument's type, whether it is required, the values it takes, a
 with the reply a running Memry gave. It is written for agents and the people who set them up, so an
 agent never has to read the app's own files to find out how to call it.
 
-**Describes Memry `2026.1207.1`.** A version ending in `+main` means the reference
+**Describes Memry `2026.1207.1+main`.** A version ending in `+main` means the reference
 was regenerated from the source after that release, and the next release ships it. The reference
 is generated from the schemas Memry checks every call against, the same schemas behind
 `vault_desktop_describe` and the `VALIDATION` errors, and is regenerated for each release.
@@ -11644,7 +11644,7 @@ Reply:
 
 #### notes.exportPdf
 
-Export a note to a PDF file at outputPath; without outputPath the user picks the file.
+Export a note to a PDF file the user picks in a save dialog.
 
 `notes.exportPdf(input)` through `vault_desktop_write`; needs approval.
 
@@ -11655,7 +11655,6 @@ Export a note to a PDF file at outputPath; without outputPath the user picks the
 | `input.includeMetadata`    | `boolean`                     | no       | default `true`                                |
 | `input.pageSize`           | `"A4" \| "Letter" \| "Legal"` | no       | `"A4"`, `"Letter"`, `"Legal"`; default `"A4"` |
 | `input.includeTaskMarkers` | `boolean`                     | no       | default `false`                               |
-| `input.outputPath`         | `string`                      | no       | min length `1`                                |
 
 Example call:
 
@@ -11667,8 +11666,7 @@ Example call:
     "args": [
       {
         "noteId": "<noteId>",
-        "pageSize": "A4",
-        "outputPath": "/Users/me/Downloads/export/plan.pdf"
+        "pageSize": "A4"
       }
     ]
   }
@@ -11686,7 +11684,7 @@ Reply:
 
 #### notes.exportHtml
 
-Export a note to an HTML file at outputPath; without outputPath the user picks the file.
+Export a note to an HTML file the user picks in a save dialog.
 
 `notes.exportHtml(input)` through `vault_desktop_write`; needs approval.
 
@@ -11697,7 +11695,6 @@ Export a note to an HTML file at outputPath; without outputPath the user picks t
 | `input.includeMetadata`    | `boolean`                     | no       | default `true`                                |
 | `input.pageSize`           | `"A4" \| "Letter" \| "Legal"` | no       | `"A4"`, `"Letter"`, `"Legal"`; default `"A4"` |
 | `input.includeTaskMarkers` | `boolean`                     | no       | default `false`                               |
-| `input.outputPath`         | `string`                      | no       | min length `1`                                |
 
 Example call:
 
@@ -11708,8 +11705,7 @@ Example call:
     "operation": "notes.exportHtml",
     "args": [
       {
-        "noteId": "<noteId>",
-        "outputPath": "/Users/me/Downloads/export/plan.html"
+        "noteId": "<noteId>"
       }
     ]
   }

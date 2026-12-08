@@ -170,10 +170,8 @@ export const AGENT_DESKTOP_OPERATION_SUMMARIES = {
   'notes.setLocalOnly': 'Keep a note on this device only, or let it sync again.',
   'notes.setCalendarPropertyVisibility': 'Show or hide a date property on the calendar.',
   'notes.applyTemplate': 'Apply a template to an existing note.',
-  'notes.exportPdf':
-    'Export a note to a PDF file at outputPath; without outputPath the user picks the file.',
-  'notes.exportHtml':
-    'Export a note to an HTML file at outputPath; without outputPath the user picks the file.',
+  'notes.exportPdf': 'Export a note to a PDF file the user picks in a save dialog.',
+  'notes.exportHtml': 'Export a note to an HTML file the user picks in a save dialog.',
 
   'tasks.create': 'Create a task in a project.',
   'tasks.update': 'Change a task’s fields.',
