@@ -20,6 +20,8 @@ mod agent_backends;
 mod agent_canvas_tools;
 #[path = "agent_chat.rs"]
 mod agent_chat;
+#[path = "agent_chat_attachments.rs"]
+mod agent_chat_attachments;
 #[path = "agent_chat_compaction.rs"]
 mod agent_chat_compaction;
 #[path = "agent_chat_titles.rs"]

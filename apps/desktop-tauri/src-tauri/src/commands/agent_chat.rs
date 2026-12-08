@@ -7,9 +7,9 @@
 use std::sync::Arc;
 
 use memry_desktop::agent::chat::{
-    AgentBackendId, AgentBackendOptions, AgentTurnPermissions, ChatBackends, ChatNotice, ChatSink,
-    ConversationView, DEFAULT_CONVERSATION_TITLE, MessageView, StreamEvent, StreamTargets,
-    TurnInput, run_turn,
+    AgentBackendId, AgentBackendOptions, AgentTurnPermissions, AttachmentInput, ChatBackends,
+    ChatNotice, ChatSink, ConversationView, DEFAULT_CONVERSATION_TITLE, MessageView, StreamEvent,
+    StreamTargets, TurnInput, run_turn, snapshot_attachments,
 };
 use memry_desktop::agent::runtime::{AgentService, ApproveToolDecision, TurnError, VaultAgent};
 use memry_desktop::agent::store::{
@@ -30,14 +30,6 @@ use crate::events::{
 };
 
 pub(super) const UNAVAILABLE: &str = "Agent runtime unavailable: no vault is open.";
-
-/// `AttachmentInputSchema`.
-#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
-pub struct AttachmentInput {
-    pub kind: String,
-    pub ref_id: String,
-    pub label: String,
-}
 
 /// `SendTurnRequestSchema`.
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
@@ -393,12 +385,17 @@ pub async fn agent_send_turn<R: Runtime>(
         return Ok(SendTurnResponse::refused(UNAVAILABLE, None));
     };
     let backends = Arc::clone(&backends);
-    if !request.attachments.is_empty() {
-        return Ok(SendTurnResponse::refused(
-            "Attachments are not available in Agent Chat yet.",
-            None,
-        ));
-    }
+    let attachments = match snapshot_attachments(&request.attachments) {
+        Ok(attachments) => attachments,
+        Err(refusal) => {
+            tracing::warn!(
+                conversation_id = %request.conversation_id,
+                %refusal,
+                "agent turn refused: an attachment kind Agent Chat does not take"
+            );
+            return Ok(SendTurnResponse::refused(refusal, None));
+        }
+    };
     let turn = match agent.begin_turn(&request.conversation_id) {
         Ok(turn) => turn,
         Err(error @ TurnError::Busy(_)) => {
@@ -431,6 +428,7 @@ pub async fn agent_send_turn<R: Runtime>(
         conversation_id: request.conversation_id,
         window_id: request.source_window_id,
         text: request.text,
+        attachments,
         options,
         permissions: request.permissions.unwrap_or_default(),
         turn_id: turn_id.clone(),

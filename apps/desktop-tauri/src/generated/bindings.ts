@@ -2231,7 +2231,7 @@ export type AttachmentInfo = {
 	type: AttachmentKind,
 };
 
-/**  `AttachmentInputSchema`. */
+/**  `AttachmentInputSchema`: a reference the composer attaches. */
 export type AttachmentInput = {
 	kind: string,
 	ref_id: string,

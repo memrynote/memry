@@ -5,6 +5,7 @@
 //! through a [`ChatNotice`] that carries ids only; nothing here logs a message, a tool argument
 //! or a tool result.
 
+mod attachments;
 mod coalesce;
 mod compaction;
 mod prompt;
@@ -22,6 +23,8 @@ use futures_util::Stream;
 use serde::{Deserialize, Serialize};
 use tokio_util::sync::CancellationToken;
 
+pub use attachments::{AttachmentInput, snapshot_attachments};
+pub use prompt::MessageAttachment;
 pub(crate) use sources::decorate_tool_result;
 pub use stream::{StreamSink, StreamTargets};
 pub use structured::complete_structured;

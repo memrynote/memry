@@ -5,7 +5,7 @@
 
 use std::collections::HashSet;
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::{AgentAccessMode, AgentBackendId, AgentTurnPermissions};
@@ -106,17 +106,21 @@ impl PromptContext {
 }
 
 /// An attached reference as a message stores it (`MessageAttachmentSchema`).
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MessageAttachment {
     pub kind: String,
     pub ref_id: String,
     pub label: String,
+    /// When the snapshot was taken, in ms.
+    #[serde(default)]
+    pub snapshot_at: i64,
     pub snapshot: AttachmentSnapshot,
 }
 
-/// `AttachmentSnapshotSchema`: only the fields the prompt reads.
-#[derive(Debug, Clone, Deserialize)]
+/// `AttachmentSnapshotSchema`: only the fields the prompt reads. Agent Chat writes only
+/// `ReferenceOnly` (`attachment-snapshotter.ts`), whose fields are all here.
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(
     tag = "mode",
     rename_all = "snake_case",
@@ -144,7 +148,10 @@ pub enum AttachmentSnapshot {
         task_count: Option<u64>,
     },
     ReferenceOnly {
+        #[serde(skip_serializing_if = "Option::is_none")]
         path: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        id: Option<String>,
     },
 }
 
@@ -307,7 +314,7 @@ fn render_attachment(attachment: &MessageAttachment, tools_available: bool) -> V
                 .map_or(String::new(), |count| format!(" tasks={count}"));
             vec![format!("Attached project: {name} ({ref_id}){tasks}")]
         }
-        AttachmentSnapshot::ReferenceOnly { path } if attachment.kind == "folder" => {
+        AttachmentSnapshot::ReferenceOnly { path, .. } if attachment.kind == "folder" => {
             let path = path.as_deref().unwrap_or(ref_id);
             vec![if tools_available {
                 format!("Attached folder reference: {path} - use vault_list_folder to drill in")
