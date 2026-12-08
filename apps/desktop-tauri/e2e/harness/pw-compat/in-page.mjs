@@ -68,6 +68,9 @@ export function memryPwInstall(win) {
     const tag = el.tagName.toLowerCase()
     if (tag === 'a' || tag === 'area') return el.hasAttribute('href') ? 'link' : null
     if (/^h[1-6]$/.test(tag)) return 'heading'
+    if (tag === 'section') {
+      return el.hasAttribute('aria-label') || el.hasAttribute('aria-labelledby') ? 'region' : null
+    }
     if (tag === 'img') return el.getAttribute('alt') === '' ? 'presentation' : 'img'
     if (tag === 'select') return el.multiple || el.size > 1 ? 'listbox' : 'combobox'
     if (tag === 'input') {
