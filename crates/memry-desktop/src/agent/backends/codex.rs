@@ -158,7 +158,7 @@ impl ChatBackend for CodexBackend {
             backend: AgentBackendId::CodexCli,
             scratch: None,
         };
-        super::process::start(command, CodexParser, run.cancel)
+        self.env.start(command, CodexParser, run.cancel)
     }
 
     /// `generateTitle` and `summarize`: no MCP server, the default permissions (read-only
@@ -189,7 +189,7 @@ impl ChatBackend for CodexBackend {
             backend: AgentBackendId::CodexCli,
             scratch: None,
         };
-        super::process::start(command, CodexParser, run.cancel)
+        self.env.start(command, CodexParser, run.cancel)
     }
 }
 
