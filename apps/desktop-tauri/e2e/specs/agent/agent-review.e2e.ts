@@ -36,6 +36,7 @@ async function proposeEdit(page: Page): Promise<NoteView> {
   const note = await createNote(page, { title: 'Agent review note', content: ORIGINAL })
   await openFromSidebar(page, note)
   await openAgentChat(page)
+  await excludeCurrentNote(page)
   await runTurn(page, script, 'review', [
     {
       tool: 'vault_update_note',
@@ -49,6 +50,19 @@ async function proposeEdit(page: Page): Promise<NoteView> {
   await expect(agentChat(page)).toContainText('Waiting for your review in')
   await expect(agentChat(page).getByRole('button', { name: 'Accept', exact: true })).toHaveCount(0)
   return note
+}
+
+/**
+ * Turns off "Include current note": with it on, the open note rides along as an attachment, and
+ * `agent_send_turn` still refuses attachments (`src-tauri/src/commands/agent_chat.rs`, #3545).
+ */
+async function excludeCurrentNote(page: Page): Promise<void> {
+  await page.getByTestId('agent-model-trigger').click()
+  const item = page.getByRole('menuitem', { name: /Include current note/ })
+  await item.click()
+  await expect(item.getByRole('switch')).toHaveAttribute('aria-checked', 'false')
+  await item.press('Escape')
+  await expect(item).toHaveCount(0)
 }
 
 function reviewSurface(page: Page) {
