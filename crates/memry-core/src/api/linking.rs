@@ -232,13 +232,20 @@ impl DeviceLink {
     /// and `newDeviceConfirm` on the confirm channel under `memrymac` — and
     /// `scanProof` and `newDeviceConfirm` cover **identical** CBOR bytes.
     pub async fn scan(&self, qr_payload: String) -> Result<LinkingScan, LinkingError> {
-        if self
-            .pending
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .is_some()
         {
-            return Err(LinkingError::AlreadyScanned);
+            let mut pending = self.pending.lock().unwrap_or_else(|e| e.into_inner());
+            // A session whose window closed can never complete (§3.4), so a
+            // new code replaces it. Refusing here stranded a phone whose poll
+            // stopped before the window closed: nothing else ever cleared it,
+            // and every later code was refused without reaching the server.
+            if pending.as_ref().is_some_and(|p| {
+                linking::assert_not_expired(p.expires_at_s, now_epoch_s()).is_err()
+            }) {
+                *pending = None;
+            }
+            if pending.is_some() {
+                return Err(LinkingError::AlreadyScanned);
+            }
         }
 
         let invitation = linking::parse_invitation(&qr_payload)?;

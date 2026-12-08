@@ -218,6 +218,26 @@ struct DeviceLinkingTests {
         #expect(model.error == nil)
     }
 
+    /// The core keeps its session through a rate limit and a dropped
+    /// connection. A poll that ended there left that session pending behind a
+    /// scan screen, and the core refused every later code as already scanned.
+    @Test("a dropped connection or a rate limit keeps polling, and is not shown as a failure")
+    @MainActor
+    func aTransientPollFailureKeepsPolling() async {
+        let link = ScriptedDeviceLink(polls: [
+            .failure(.Api(source: .Transport(source: .Offline))),
+            .failure(.Api(source: .RateLimited(retryAfterS: 2, message: "")))
+        ])
+        let model = makeModel(link: link)
+        model.typedPayload = "payload"
+        await model.submitTypedPayload()
+
+        #expect(await model.pollTick() == .seconds(3))
+        #expect(await model.pollTick() == .seconds(3))
+        #expect(model.phase == .confirming)
+        #expect(model.error == nil)
+    }
+
     @Test("an approval ends the poll and hands the vault list on")
     @MainActor
     func anApprovalEndsTheFlow() async {

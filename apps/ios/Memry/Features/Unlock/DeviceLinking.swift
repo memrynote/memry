@@ -348,20 +348,20 @@ final class DeviceLinkingViewModel {
         }
     }
 
-    /// §3.4: the budget refusal costs no request, carries the wait the core
-    /// computed, and is not a failure of the link — so it is logged and waited
-    /// out rather than shown. Every other refusal ends the poll.
+    /// §3.4's budget refusal waits what the core computed. A rate limit or a
+    /// dropped connection keeps the core's session (`is_terminal`), so the poll
+    /// goes on: ending it left a session no screen showed, and the core refused
+    /// every later code. Not failures, so logged, not shown. The rest end it.
     private func waitAfter(_ raised: LinkingError) -> Duration? {
-        if case let .PollBudgetExhausted(retryInMs) = raised {
-            Log.auth.notice("device linking poll deferred", .code(ErrorMapping.userFacing(raised).code))
-            return .milliseconds(retryInMs)
+        let wait: Duration
+        switch raised {
+        case let .PollBudgetExhausted(retryInMs): wait = .milliseconds(retryInMs)
+        case .Api(.RateLimited), .Api(.Transport): wait = Self.pollInterval
+        case .SessionExpired: record(raised, phase: .expired); return nil
+        default: record(raised, phase: .failed); return nil
         }
-        if case .SessionExpired = raised {
-            record(raised, phase: .expired)
-            return nil
-        }
-        record(raised, phase: .failed)
-        return nil
+        Log.auth.notice("device linking poll deferred", .code(ErrorMapping.userFacing(raised).code))
+        return wait
     }
 
     // MARK: - Ending
