@@ -4,6 +4,7 @@
 //! that granted them, which is why Settings lists them and revokes them. The gate reads them at
 //! every write call, so a revoke holds from the next call on.
 
+use crate::agent::store::{AgentError, AgentStore, Conversation, ConversationPatch};
 use crate::registry::{AppConfig, ConfigError};
 
 /// The tools carrying a standing approval in `vault_uuid`.
@@ -31,4 +32,38 @@ pub fn edit_vault_trust_list(
         }
         tools.retain(|tool| !remove.contains(tool));
     })
+}
+
+/// Adds `add`, then removes `remove`, from a conversation's trust list, as the
+/// `agent:editTrustList` conversation branch does (`agent-handlers.ts:294-299`, over
+/// `addToTrustList` / `removeFromTrustList`). A tool already listed is not added twice, and an
+/// edit that changes nothing writes nothing. Returns the conversation as written; `None` when it
+/// is gone.
+pub fn edit_conversation_trust_list(
+    store: &AgentStore,
+    conversation_id: &str,
+    add: &[String],
+    remove: &[String],
+) -> Result<Option<Conversation>, AgentError> {
+    let records = store.records();
+    let Some(conversation) = records.conversation(conversation_id)? else {
+        return Ok(None);
+    };
+    let mut trust_list = conversation.trust_list.clone();
+    for tool in add {
+        if !trust_list.contains(tool) {
+            trust_list.push(tool.clone());
+        }
+    }
+    trust_list.retain(|tool| !remove.contains(tool));
+    if trust_list == conversation.trust_list {
+        return Ok(Some(conversation));
+    }
+    let patch = ConversationPatch {
+        trust_list: Some(&trust_list),
+        ..ConversationPatch::default()
+    };
+    records
+        .update_conversation(conversation_id, &patch)
+        .map(Some)
 }

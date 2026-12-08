@@ -18,7 +18,7 @@ const localProvider = vi.hoisted(() => ({
   agentListLocalModels: vi.fn(),
   agentTestLocalProvider: vi.fn(),
   agentGetToolGrants: vi.fn(),
-  agentEditVaultTrustList: vi.fn(),
+  agentEditTrustList: vi.fn(),
   agentGetPreferences: vi.fn(),
   agentSetPreferences: vi.fn(),
   agentGetBackendStatuses: vi.fn(),
@@ -1393,10 +1393,10 @@ describe('settings section coverage', () => {
   })
 
   it('lists and revokes always-allowed agent tools', async () => {
-    localProvider.agentGetToolGrants.mockResolvedValue({
-      tools: ['vault_create_task', 'vault_tag_note']
-    })
-    localProvider.agentEditVaultTrustList.mockResolvedValue({ tools: ['vault_tag_note'] })
+    localProvider.agentGetToolGrants
+      .mockResolvedValueOnce({ tools: ['vault_create_task', 'vault_tag_note'] })
+      .mockResolvedValueOnce({ tools: ['vault_tag_note'] })
+    localProvider.agentEditTrustList.mockResolvedValue(null)
     render(<AgentProvidersSection />)
 
     expect(await screen.findByText('vault_create_task')).toBeInTheDocument()
@@ -1407,8 +1407,9 @@ describe('settings section coverage', () => {
     )
 
     await waitFor(() => expect(screen.queryByText('vault_create_task')).not.toBeInTheDocument())
-    expect(localProvider.agentEditVaultTrustList).toHaveBeenCalledWith({
-      remove: ['vault_create_task']
+    expect(localProvider.agentEditTrustList).toHaveBeenCalledWith({
+      remove: ['vault_create_task'],
+      scope: 'vault'
     })
     expect(screen.getByText('vault_tag_note')).toBeInTheDocument()
   })

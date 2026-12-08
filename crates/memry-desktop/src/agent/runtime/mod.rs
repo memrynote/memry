@@ -3,6 +3,7 @@
 //! approvals and the per-vault agent the app builds on first use.
 
 mod approvals;
+mod disclosure;
 mod gate;
 mod grants;
 mod host;
@@ -17,6 +18,7 @@ pub use approvals::{
     APPROVAL_EXPIRED_MESSAGE, APPROVAL_TIMEOUT, AlwaysAllowScope, ApproveToolDecision,
     PendingApproval,
 };
+pub use disclosure::{DisclosureState, accept_disclosure, disclosure_state};
 pub use gate::{
     Gate, GateInput, IN_PAGE_REVIEW_TOOLS, PreviewKind, ReviewTarget, ToolApprovalMode,
     classified_desktop_writes, decide_tool_gate, deletes_canvas_elements, is_in_page_review_tool,
@@ -28,7 +30,7 @@ pub use preferences::{
     AgentPreferences, AgentPreferencesUpdate, agent_preferences, set_agent_preferences,
 };
 pub use service::{AgentFactory, AgentService, ToolCall, VaultAgent, stop_chat_server};
-pub use trust::{edit_vault_trust_list, vault_trust_list};
+pub use trust::{edit_conversation_trust_list, edit_vault_trust_list, vault_trust_list};
 pub use turns::{KillBackend, TrackedBackend, Turn, TurnError};
 pub use write_gate::{
     AgentWriteGate, ApprovalLabel, CANCELLED, DENIED, GateHost, NO_TURN, UNKNOWN_CONVERSATION,
