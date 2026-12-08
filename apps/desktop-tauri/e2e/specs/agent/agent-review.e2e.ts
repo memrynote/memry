@@ -45,7 +45,9 @@ async function proposeEdit(page: Page): Promise<NoteView> {
   ])
   const surface = reviewSurface(page)
   await expect(surface).toBeVisible({ timeout: AGENT_TURN_TIMEOUT_MS })
-  await expect(surface).toContainText(PROPOSED)
+  // The page draws a word diff of the line (`assets/base.css` `.memry-agent-diff` marks).
+  await expect(surface.locator(diffMark('add'))).toHaveText('agent')
+  await expect(surface.locator(diffMark('del'))).toHaveText('original')
   // The note is mounted, so the pane only points at it: no decision is offered there.
   await expect(agentChat(page)).toContainText('Waiting for your review in')
   await expect(agentChat(page).getByRole('button', { name: 'Accept', exact: true })).toHaveCount(0)
@@ -63,6 +65,10 @@ async function excludeCurrentNote(page: Page): Promise<void> {
   await expect(item.getByRole('switch')).toHaveAttribute('aria-checked', 'false')
   await item.press('Escape')
   await expect(item).toHaveCount(0)
+}
+
+function diffMark(kind: 'add' | 'del'): string {
+  return `[data-style-type="backgroundColor"][data-value="memry-diff-${kind}"]`
 }
 
 function reviewSurface(page: Page) {
