@@ -23,9 +23,9 @@ A `dropped` row names one of these reasons first:
 | Electron spec | Tauri spec | Reason |
 | --- | --- | --- |
 | `account-sync` | pending | revoke case skipped in the port (account-sync.e2e.ts:52): a revoked device reports idle, not device_revoked (OWNER-SYNC-REVOKE-STATUS) |
-| `agent-chat-codex-create-task` | pending | agent spec, blocked on J4 |
-| `agent-chat-create-task` | pending | agent spec, blocked on J4 |
-| `agent-chat-text-editing` | pending | agent spec, blocked on J4 |
+| `agent-chat-codex-create-task` | `specs/agent/agent-chat-codex-create-task.e2e.ts` | |
+| `agent-chat-create-task` | `specs/agent/agent-chat-create-task.e2e.ts` | |
+| `agent-chat-text-editing` | `specs/agent/agent-chat-text-editing.e2e.ts` | |
 | `agent-mcp-external-client` | `specs/agent/agent-mcp-external-client.e2e.ts` | |
 | `app-rail-order` | `specs/shell/app-rail-order.e2e.ts` | |
 | `apply-template-note-menu` | `specs/notes/apply-template-note-menu.e2e.ts` | |
