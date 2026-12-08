@@ -1,6 +1,7 @@
 //! The steps this step owns: `flush-windows`, `close-vault` and `flush-telemetry`, plus Step 17's
-//! `stop-sync-runtime` and Step 28's `stop-chat-server`. Every other step belongs to the owner of the thing it stops and registers
-//! in its own PR.
+//! `stop-sync-runtime` and Step 28's `stop-chat-server` and agent CLI kill-all in
+//! `stop-utility-processes`. Every other step belongs to the owner of the thing it stops and
+//! registers in its own PR.
 
 use std::sync::Arc;
 
@@ -48,6 +49,19 @@ pub fn register(app: &AppHandle<Wry>) -> Result<(), CommandError> {
                 match app.try_state::<Arc<memry_desktop::agent::runtime::AgentService>>() {
                     Some(agent) => memry_desktop::agent::runtime::stop_chat_server(
                         agent.inner().clone(),
+                    )(ctx, deadline),
+                    None => Box::pin(async { Ok(()) }),
+                }
+            }),
+        )
+        .map_err(to_error)?;
+    service
+        .register(
+            "stop-utility-processes",
+            step(app, |app, ctx, deadline| {
+                match app.try_state::<Arc<memry_desktop::agent::backends::CliBackends>>() {
+                    Some(backends) => memry_desktop::agent::backends::stop_agent_clis(
+                        backends.inner().clone(),
                     )(ctx, deadline),
                     None => Box::pin(async { Ok(()) }),
                 }

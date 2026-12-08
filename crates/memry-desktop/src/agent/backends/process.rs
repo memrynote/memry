@@ -19,11 +19,17 @@ use tokio::io::{
 use tokio::process::{Child, ChildStdin, Command};
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
+use tokio_util::task::TaskTracker;
+use tokio_util::task::task_tracker::TaskTrackerToken;
 
 use crate::agent::chat::{AgentBackendId, BackendEvent, BackendEvents};
 
 /// `KILL_ESCALATION_MS` (`kill.ts:21`): how long a CLI gets to honour SIGTERM.
 pub const KILL_ESCALATION: Duration = Duration::from_millis(900);
+
+/// `KILL_REAP_BUDGET_MS` (`runtime.ts:65`): how long quit waits for the killed CLIs to be gone,
+/// the [`KILL_ESCALATION`] and time for the SIGKILL to land.
+pub const KILL_REAP: Duration = Duration::from_millis(1200);
 
 /// `STDERR_TAIL_LIMIT` (`turn.ts:49`): the end of stderr a failed run reports.
 pub const STDERR_TAIL_LIMIT: usize = 8 * 1024;
@@ -55,13 +61,37 @@ pub struct CliCommand {
     pub scratch: Option<tempfile::TempDir>,
 }
 
+/// Every CLI one set of backends started and has not reaped yet: what quit's kill-all ends
+/// (`AgentRuntime.killAll`, `runtime.ts:338-361`).
+#[derive(Default)]
+pub(super) struct CliProcesses {
+    quit: CancellationToken,
+    live: TaskTracker,
+}
+
+impl CliProcesses {
+    /// Kills every CLI, and every one that starts from here on, then waits up to `within` until
+    /// each is reaped. False when one still runs then. Idempotent.
+    pub(super) async fn kill_all(&self, within: Duration) -> bool {
+        self.quit.cancel();
+        self.live.close();
+        tokio::time::timeout(within, self.live.wait()).await.is_ok()
+    }
+
+    pub(super) fn alive(&self) -> usize {
+        self.live.len()
+    }
+}
+
 /// Spawns the CLI. A failure to start is the turn's error (`spawn.ts:116-128`); every later
 /// failure arrives as a [`BackendEvent::Error`]. The run ends its stream when the CLI exits, and
-/// kills the CLI's process tree when `cancel` fires or the stream is dropped.
-pub fn start(
+/// kills the CLI's process tree when `cancel` fires, `processes` kills them all or the stream is
+/// dropped.
+pub(super) fn start(
     cli: CliCommand,
     parser: impl LineParser,
     cancel: CancellationToken,
+    processes: &CliProcesses,
 ) -> Result<BackendEvents, String> {
     let mut command = Command::new(&cli.program);
     command
@@ -92,8 +122,10 @@ pub fn start(
         child,
         events,
         cancel,
+        quit: processes.quit.clone(),
         backend: cli.backend,
         scratch: cli.scratch,
+        _live: processes.live.token(),
     };
     tokio::spawn(run.supervise(stdout, stderr, parser));
     Ok(Box::pin(futures_util::stream::unfold(
@@ -138,8 +170,11 @@ struct Run {
     child: Child,
     events: mpsc::UnboundedSender<BackendEvent>,
     cancel: CancellationToken,
+    quit: CancellationToken,
     backend: AgentBackendId,
     scratch: Option<tempfile::TempDir>,
+    /// Dropped with the run, after the CLI is reaped: quit's kill-all waits for it.
+    _live: TaskTrackerToken,
 }
 
 enum End {
@@ -165,6 +200,7 @@ impl Run {
             tokio::select! {
                 biased;
                 () = self.cancel.cancelled() => break End::Stopped,
+                () = self.quit.cancelled() => break End::Stopped,
                 () = self.events.closed() => break End::Stopped,
                 read = stdout.read_until(b'\n', &mut line) => match read {
                     Ok(0) => break End::Exited,
@@ -191,6 +227,7 @@ impl Run {
             End::Exited => tokio::select! {
                 biased;
                 () = self.cancel.cancelled() => None,
+                () = self.quit.cancelled() => None,
                 () = self.events.closed() => None,
                 status = self.child.wait() => Some(status.ok().and_then(|status| status.code())),
             },

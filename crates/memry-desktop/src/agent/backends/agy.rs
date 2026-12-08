@@ -152,7 +152,7 @@ impl AgyBackend {
             backend: AgentBackendId::AntigravityCli,
             scratch: None,
         };
-        super::process::start(command, AgyParser::default(), cancel)
+        self.env.start(command, AgyParser::default(), cancel)
     }
 }
 
