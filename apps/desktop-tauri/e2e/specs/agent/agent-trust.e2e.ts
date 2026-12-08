@@ -7,7 +7,8 @@
 // vault (`apps/desktop/src/main/agent/runtime/runtime.ts:216-219`); the gate skips the card for
 // a trusted tool and never for a delete (`apps/desktop/src/main/agent/runtime/permission-gate.ts:49-68`).
 // Tauri-only, per Kaan (#3545): a delete asks in auto-accept mode too (#5143), and a canvas
-// element edit with `delete: true` is a delete (`crates/memry-desktop/src/agent/runtime/gate.rs`).
+// element edit with `delete: true` and a card removal are deletes (Kaan, 7 Dec, #7274 and #7281;
+// `crates/memry-desktop/src/agent/runtime/gate.rs`).
 import {
   AGENT_TURN_TIMEOUT_MS,
   agentChat,
@@ -136,13 +137,13 @@ test.describe('Agent deletes always ask', () => {
     await expect.poll(() => taskTitle(page, taskId)).toBeNull()
   })
 
-  test('a canvas element delete asks even when the edit tool is trusted', async ({ page }) => {
+  test('a canvas element delete and a card removal ask even when trusted', async ({ page }) => {
     await ready(page)
     await setSpatialCanvasFlag(page, true)
     const canvas = await invoke<{ id: string }>(page, 'canvas_create', {
       input: { title: 'Agent trust canvas' }
     })
-    await grantVaultTrust(page, ['vault_edit_canvas_elements'])
+    await grantVaultTrust(page, ['vault_edit_canvas_elements', 'vault_remove_canvas_item'])
     await setToolApprovalMode(page, 'always_accept')
     await openAgentChat(page)
 
@@ -155,5 +156,15 @@ test.describe('Agent deletes always ask', () => {
     await expectDeleteCard(page)
     await cardButton(page, 'Reject').click()
     await expectDenied(page, 'canvas-1', 'vault_edit_canvas_elements')
+
+    await runTurn(page, script, 'canvas-2', [
+      {
+        tool: 'vault_remove_canvas_item',
+        args: { canvas_id: canvas.id, entity_type: 'note', entity_id: 'agent-card' }
+      }
+    ])
+    await expectDeleteCard(page)
+    await cardButton(page, 'Reject').click()
+    await expectDenied(page, 'canvas-2', 'vault_remove_canvas_item')
   })
 })
