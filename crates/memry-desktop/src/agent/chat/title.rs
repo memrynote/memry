@@ -7,7 +7,8 @@ use std::sync::Arc;
 
 use super::structured::complete_text;
 use super::{
-    AgentBackendOptions, ChatBackend, ChatNotice, ChatSink, DEFAULT_CONVERSATION_TITLE, OneShotRun,
+    AgentBackendOptions, ChatBackend, ChatNotice, ChatSink, DEFAULT_CONVERSATION_TITLE,
+    MessageAttachment, OneShotRun,
 };
 use crate::agent::runtime::VaultAgent;
 use crate::agent::store::{AgentStore, Conversation, ConversationPatch, Message};
@@ -34,6 +35,7 @@ pub(super) struct TitleRun {
     pub sink: Arc<dyn ChatSink>,
     pub conversation_id: String,
     pub text: String,
+    pub attachments: Vec<MessageAttachment>,
     pub options: AgentBackendOptions,
 }
 
@@ -47,6 +49,7 @@ pub(super) async fn generate(run: TitleRun) {
         sink,
         conversation_id,
         text,
+        attachments,
         options,
     } = run;
     let backend_id = options.backend.as_str();
@@ -54,7 +57,7 @@ pub(super) async fn generate(run: TitleRun) {
     let kill = cancel.clone();
     let _tracked = agent.track_backend(&conversation_id, Arc::new(move || kill.cancel()));
     let oneshot = OneShotRun {
-        prompt: title_prompt(&text),
+        prompt: title_prompt(&text, &attachments),
         vault_id: agent.vault_id().to_owned(),
         options,
         cancel,
@@ -95,10 +98,9 @@ pub(super) async fn generate(run: TitleRun) {
     }
 }
 
-/// `assembleTitlePrompt` (`turn.ts:575-595`). Agent Chat turns carry no attachments yet, so
-/// the attached-references lines are not written.
-pub(super) fn title_prompt(text: &str) -> String {
-    [
+/// `assembleTitlePrompt` (`turn.ts:575-595`).
+pub(super) fn title_prompt(text: &str, attachments: &[MessageAttachment]) -> String {
+    let mut lines: Vec<String> = [
         "Generate a short title for this memrynote Agent Chat conversation.",
         "Rules:",
         "- Use 2 to 6 words.",
@@ -106,9 +108,17 @@ pub(super) fn title_prompt(text: &str) -> String {
         "- Do not use quotes or trailing punctuation.",
         "- Return only the title.",
         "",
-        &format!("User message: {text}"),
     ]
-    .join("\n")
+    .map(str::to_owned)
+    .into();
+    lines.push(format!("User message: {text}"));
+    if !attachments.is_empty() {
+        lines.extend([String::new(), "Attached references:".to_owned()]);
+        for attachment in attachments {
+            lines.push(format!("- {}: {}", attachment.kind, attachment.label));
+        }
+    }
+    lines.join("\n")
 }
 
 /// `sanitizeGeneratedTitle` (`turn.ts:597-612`): the first non-blank line without surrounding

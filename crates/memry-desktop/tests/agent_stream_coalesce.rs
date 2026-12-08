@@ -173,6 +173,7 @@ fn start(script: Script, hang: bool) -> Turn {
         conversation_id: conversation.clone(),
         window_id: "window-1".to_owned(),
         text: "plan my week".to_owned(),
+        attachments: Vec::new(),
         options: AgentBackendOptions::default_backend(),
         permissions: AgentTurnPermissions::default(),
         turn_id: "turn-1".to_owned(),

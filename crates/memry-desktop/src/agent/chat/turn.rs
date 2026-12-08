@@ -18,7 +18,7 @@ use super::sources::{SourceRef, extract_source_refs};
 use super::title::{TitleRun, should_title};
 use super::{
     AgentBackendOptions, AgentTurnPermissions, BackendEvent, BackendRun, ChatBackends, ChatNotice,
-    ChatSink, OneShotRun, StreamEvent, TurnOutcome,
+    ChatSink, MessageAttachment, OneShotRun, StreamEvent, TurnOutcome,
 };
 use crate::agent::runtime::{AgentEventError, Turn, VaultAgent};
 use crate::agent::store::{AgentError, AgentStore, MessageEdit, NewMessage};
@@ -37,6 +37,8 @@ pub struct TurnInput {
     pub conversation_id: String,
     pub window_id: String,
     pub text: String,
+    /// The references the turn attaches, kept on its user message (`snapshot_attachments`).
+    pub attachments: Vec<MessageAttachment>,
     pub options: AgentBackendOptions,
     pub permissions: AgentTurnPermissions,
     pub turn_id: String,
@@ -121,7 +123,7 @@ async fn drive(
         conversation_id,
         role: "user",
         content: &json!({ "role": "user", "data": { "text": input.text } }),
-        attachments: &json!([]),
+        attachments: &json!(input.attachments),
         tool_call_id: None,
         status: "completed",
     })?;
@@ -134,6 +136,7 @@ async fn drive(
             sink: Arc::clone(sink),
             conversation_id: input.conversation_id.clone(),
             text: input.text.clone(),
+            attachments: input.attachments.clone(),
             options: input.options.clone(),
         })));
     }
@@ -154,7 +157,7 @@ async fn drive(
         assemble(&AssembleInput {
             history,
             user_message: &input.text,
-            attachments: &[],
+            attachments: &input.attachments,
             permissions,
             backend: input.options.backend,
             context: &context,
