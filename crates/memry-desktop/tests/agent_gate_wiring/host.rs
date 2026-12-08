@@ -307,6 +307,25 @@ async fn a_trust_edit_of_a_gone_conversation_answers_none() {
     );
 }
 
+/// A gate grant and a chat edit can land together: every concurrent add stays in the list.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn concurrent_trust_edits_keep_every_tool() {
+    let f = fixture();
+    let start = std::sync::Barrier::new(16);
+    std::thread::scope(|scope| {
+        for index in 0..16 {
+            let (f, start) = (&f, &start);
+            scope.spawn(move || {
+                start.wait();
+                let tool = format!("tool_{index}");
+                edit_conversation_trust_list(&f.store, &f.conversation, &[tool], &[]).unwrap();
+            });
+        }
+    });
+    let stored = f.store.records().conversation(&f.conversation).unwrap();
+    assert_eq!(stored.unwrap().trust_list.len(), 16);
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_card_events_have_the_contract_shape() {
     let f = fixture();

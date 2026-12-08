@@ -4,6 +4,8 @@
 //! that granted them, which is why Settings lists them and revokes them. The gate reads them at
 //! every write call, so a revoke holds from the next call on.
 
+use std::sync::Mutex;
+
 use crate::agent::store::{AgentError, AgentStore, Conversation, ConversationPatch};
 use crate::registry::{AppConfig, ConfigError};
 
@@ -39,12 +41,19 @@ pub fn edit_vault_trust_list(
 /// `addToTrustList` / `removeFromTrustList`). A tool already listed is not added twice, and an
 /// edit that changes nothing writes nothing. Returns the conversation as written; `None` when it
 /// is gone.
+///
+/// The read and the write hold one lock, so a gate grant and a chat edit landing together both
+/// stay in the list (Electron gets this from its single thread).
 pub fn edit_conversation_trust_list(
     store: &AgentStore,
     conversation_id: &str,
     add: &[String],
     remove: &[String],
 ) -> Result<Option<Conversation>, AgentError> {
+    static EDITS: Mutex<()> = Mutex::new(());
+    let _edit = EDITS
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     let records = store.records();
     let Some(conversation) = records.conversation(conversation_id)? else {
         return Ok(None);
