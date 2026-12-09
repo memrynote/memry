@@ -34,6 +34,18 @@ pub struct LinkScannedView {
     pub verification_code: String,
 }
 
+/// One account vault the new device can pull, as the vault picker shows it
+/// (`vault-picker-step.tsx:139-142`).
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct LinkVaultView {
+    pub vault_uuid: String,
+    /// `None` when the approver sent the id alone.
+    pub item_count: Option<i64>,
+    /// Epoch seconds.
+    pub created_at: Option<i64>,
+}
+
 /// One poll of the new device's link. `waiting`: not approved yet, poll again. `rateLimited`: the
 /// server refused the poll for its rate limit, poll again later. `linked`: approved; `vaults`
 /// lists the account's vaults when the user picks one (`sync_finalize_vault_choice`), otherwise
@@ -43,7 +55,7 @@ pub struct LinkScannedView {
 pub enum LinkPollView {
     Waiting,
     RateLimited,
-    Linked { vaults: Option<Vec<String>> },
+    Linked { vaults: Option<Vec<LinkVaultView>> },
 }
 
 fn account(app: &AppHandle<Wry>) -> Arc<AccountService> {
@@ -182,7 +194,17 @@ pub async fn sync_complete_linking_qr(
     Ok(match poll {
         LinkPoll::Waiting => LinkPollView::Waiting,
         LinkPoll::RateLimited => LinkPollView::RateLimited,
-        LinkPoll::Linked { vaults } => LinkPollView::Linked { vaults },
+        LinkPoll::Linked { vaults } => LinkPollView::Linked {
+            vaults: vaults.map(|rows| {
+                rows.into_iter()
+                    .map(|row| LinkVaultView {
+                        vault_uuid: row.summary.id,
+                        item_count: row.item_count,
+                        created_at: row.created_at,
+                    })
+                    .collect()
+            }),
+        },
     })
 }
 

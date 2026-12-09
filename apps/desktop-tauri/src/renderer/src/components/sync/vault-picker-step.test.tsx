@@ -51,6 +51,18 @@ describe('VaultPickerStep', () => {
     expect(screen.queryByText('setup.linking.vaultRow')).toBeNull()
   })
 
+  it('labels two vaults whose ids share their first 8 characters apart', () => {
+    const twins = [
+      { vaultUuid: 'fff6328b-1111-4000', itemCount: 0, createdAt: 1000 },
+      { vaultUuid: 'fff6328b-2222-4000', itemCount: 0, createdAt: 1000 },
+      { vaultUuid: '0b9f3c8e-5d4a' }
+    ]
+    render(<VaultPickerStep sessionId="sess-1" vaults={twins} onError={vi.fn()} />)
+    expect(screen.getByText('fff6328b-1')).toBeInTheDocument()
+    expect(screen.getByText('fff6328b-2')).toBeInTheDocument()
+    expect(screen.getByText('0b9f3c8e')).toBeInTheDocument()
+  })
+
   it('disables the confirm button until a folder is chosen', () => {
     render(<VaultPickerStep sessionId="sess-1" vaults={vaults} onError={vi.fn()} />)
     expect(screen.getByRole('button', { name: 'setup.linking.vaultPickerConfirm' })).toBeDisabled()

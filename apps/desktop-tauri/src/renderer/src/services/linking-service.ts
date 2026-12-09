@@ -31,7 +31,14 @@ export const linkingService = {
     if (answer.status === 'rateLimited') {
       return { success: false as const, error: 'Too many requests' }
     }
-    return { success: true as const, vaults: answer.vaults?.map((vaultUuid) => ({ vaultUuid })) }
+    return {
+      success: true as const,
+      vaults: answer.vaults?.map((vault) => ({
+        vaultUuid: vault.vaultUuid,
+        itemCount: vault.itemCount ?? undefined,
+        createdAt: vault.createdAt
+      }))
+    }
   },
 
   finalizeVaultChoice: (input: {

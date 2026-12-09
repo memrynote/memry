@@ -14,11 +14,12 @@ use std::time::Duration;
 
 use memry_core::api::auth::AuthState;
 use memry_core::api::errors::{ApiError, SecureStoreError};
-use memry_core::api::linking::{DeviceLink, LinkingPoll, ProviderAuthOutcome};
+use memry_core::api::linking::{DeviceLink, ProviderAuthOutcome};
 use memry_core::api::linking_approver::{ApproverStatus, DeviceApprover};
 use memry_core::api::vault::Vault;
 use memry_core::crypto::keys;
 use memry_core::protocol::linking::LinkingError;
+use memry_core::protocol::linking::transfer::TransferredVault;
 use memry_core::seams::secure_store::{SecureStore, SecureStoreKey};
 use zeroize::Zeroizing;
 
@@ -51,10 +52,11 @@ pub enum LinkPoll {
     Waiting,
     RateLimited,
     /// Approved. The finalize runs in the background and reports through the callback, unless
-    /// the account has two or more vaults: then `vaults` lists them and
-    /// [`AccountService::finalize_vault_choice`] finishes after the user picks.
+    /// the account has two or more vaults: then `vaults` lists them, with the item count and
+    /// creation time the picker shows, and [`AccountService::finalize_vault_choice`] finishes
+    /// after the user picks.
     Linked {
-        vaults: Option<Vec<String>>,
+        vaults: Option<Vec<TransferredVault>>,
     },
 }
 
@@ -346,9 +348,9 @@ impl AccountService {
         if let Some(done) = &pending.done {
             return Ok(done.clone());
         }
-        let vaults = match pending.link.poll_once().await {
-            Ok(LinkingPoll::AwaitingApproval) => return Ok(LinkPoll::Waiting),
-            Ok(LinkingPoll::Linked { vaults }) => vaults,
+        let vaults = match pending.link.poll_transfer().await {
+            Ok(None) => return Ok(LinkPoll::Waiting),
+            Ok(Some(vaults)) => vaults,
             // The poll cadence is the retry: never retried here (`linking-service.ts:349-354`).
             Err(
                 LinkingError::PollBudgetExhausted { .. }
@@ -369,7 +371,7 @@ impl AccountService {
         };
         let master = pending.key.take().ok_or(AccountError::Derive)?;
         let provider_auth = received_provider_auth(pending.link.take_provider_auth());
-        let ids: Vec<String> = vaults.into_iter().map(|v| v.id).collect();
+        let ids: Vec<String> = vaults.iter().map(|v| v.summary.id.clone()).collect();
         let open = session.current().map(|open| open.vault);
         // Before the choice: a wrong key must not provision, bind or open a vault.
         let checked = self.check_linked_key(&master).await;
@@ -380,16 +382,18 @@ impl AccountService {
                     session_id: session_id.to_owned(),
                     master,
                     provider_auth,
-                    vaults: ids.clone(),
+                    vaults: ids,
                     expires_at: pending.expires_at,
                 },
             );
             tracing::info!(
                 scope = "DeviceLinking",
-                count = ids.len(),
+                count = vaults.len(),
                 "several account vaults: waiting for the user's choice"
             );
-            LinkPoll::Linked { vaults: Some(ids) }
+            LinkPoll::Linked {
+                vaults: Some(vaults),
+            }
         } else {
             let adopt = open.zip(ids.into_iter().next());
             let service = self.clone();
