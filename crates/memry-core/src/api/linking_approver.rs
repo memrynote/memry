@@ -25,6 +25,7 @@ use crate::api::errors::ApiError;
 use crate::crypto::sodium;
 use crate::protocol::account;
 use crate::protocol::http::{ApiRequest, Auth, HttpClient};
+use crate::protocol::linking::provider_auth::seal_provider_auth;
 use crate::protocol::linking::transfer::{VAULT_TRANSFER_AAD_PREFIX, VAULT_TRANSFER_VERSION};
 use crate::protocol::linking::{
     self, LinkingError, LinkingSubkeys, confirm_mac, linking_proof_message,
@@ -88,12 +89,14 @@ pub(crate) fn verified_subkeys(
 }
 
 /// The `approve` body, sealed under [`verified_subkeys`], built offline so it can be tested
-/// without a server.
+/// without a server. `provider_auth` is the desktop's plaintext for §3.10's soft-fail block
+/// (`linking-service.ts:719-728`); none sends none of its four fields.
 pub(crate) fn approval_body(
     session_id: &str,
     subkeys: &LinkingSubkeys,
     master_key: &[u8],
     vault_ids: &[String],
+    provider_auth: Option<&[u8]>,
 ) -> Result<Json, LinkingError> {
     let nonce = sodium::random_bytes(NONCE_BYTES);
     let (block, key_confirm) = linking::send_master_key(session_id, master_key, subkeys, &nonce)?;
@@ -103,6 +106,14 @@ pub(crate) fn approval_body(
         "encryptedKeyNonce": block.encrypted_key_nonce_b64,
         "keyConfirm": B64.encode(key_confirm),
     });
+    if let Some(plaintext) = provider_auth {
+        let nonce = sodium::random_bytes(NONCE_BYTES);
+        let block = seal_provider_auth(session_id, plaintext, subkeys, &nonce)?;
+        body["encryptedProviderAuth"] = json!(block.sealed.ciphertext_b64);
+        body["encryptedProviderAuthNonce"] = json!(block.sealed.nonce_b64);
+        body["providerAuthConfirm"] = json!(block.sealed.confirm_b64);
+        body["providerAuthVersion"] = json!(block.version);
+    }
     if !vault_ids.is_empty() {
         let plaintext = json!({
             "version": VAULT_TRANSFER_VERSION,
@@ -233,7 +244,7 @@ impl DeviceApprover {
     /// vault list, and posts `POST /auth/linking/approve`. The invite is
     /// cleared either way.
     pub async fn approve(&self) -> Result<(), LinkingError> {
-        self.approve_with_fallback(Vec::new()).await
+        self.approve_with_fallback(Vec::new(), None).await
     }
 
     /// Drops the pending invite and its ephemeral secret. Blocking, no I/O.
@@ -245,8 +256,13 @@ impl DeviceApprover {
 impl DeviceApprover {
     /// [`Self::approve`], sending `fallback` as the vault list when the account lists none or
     /// the list cannot be read (Electron's `collectVaultTransfer`): the desktop sends its open
-    /// vault's server id. Not exported over UniFFI.
-    pub async fn approve_with_fallback(&self, fallback: Vec<String>) -> Result<(), LinkingError> {
+    /// vault's server id. `provider_auth` is the desktop's Google token plaintext, sealed into
+    /// §3.10's provider-auth block. Not exported over UniFFI: no token crosses the FFI.
+    pub async fn approve_with_fallback(
+        &self,
+        fallback: Vec<String>,
+        provider_auth: Option<Zeroizing<Vec<u8>>>,
+    ) -> Result<(), LinkingError> {
         let (session_id, secret) = self.current()?;
         let result = async {
             let session = self.session(&session_id).await?;
@@ -270,7 +286,13 @@ impl DeviceApprover {
                 .map(|rows| rows.into_iter().map(|v| v.id).collect())
                 .unwrap_or_default();
             let vaults = if listed.is_empty() { fallback } else { listed };
-            let body = approval_body(&session_id, &subkeys, &master_key, &vaults)?;
+            let body = approval_body(
+                &session_id,
+                &subkeys,
+                &master_key,
+                &vaults,
+                provider_auth.as_deref().map(Vec::as_slice),
+            )?;
             let _: Json = self
                 .http
                 .send_json(
@@ -355,6 +377,7 @@ mod tests {
         assert!(matches!(other, ApiError::Status { status: 429, .. }));
     }
     use crate::protocol::linking::MasterKeyBlock;
+    use crate::protocol::linking::provider_auth::{ProviderAuthBlock, open_provider_auth};
     use crate::protocol::linking::routes::EncryptedBlock;
     use crate::protocol::linking::transfer::open_vault_transfer;
 
@@ -381,7 +404,14 @@ mod tests {
             &device_confirm,
         )
         .expect("verified");
-        let body = approval_body(session, &subkeys, &master, &["vault-1".into()]).expect("body");
+        let body = approval_body(
+            session,
+            &subkeys,
+            &master,
+            &["vault-1".into()],
+            Some(br#"{"version":1,"providers":[]}"#),
+        )
+        .expect("body");
 
         let block = MasterKeyBlock {
             encrypted_master_key_b64: body["encryptedMasterKey"].as_str().expect("k").into(),
@@ -410,6 +440,43 @@ mod tests {
         )
         .expect("transfer");
         assert_eq!(vaults[0].id, "vault-1");
+
+        let tokens = open_provider_auth(
+            session,
+            &ProviderAuthBlock {
+                sealed: EncryptedBlock {
+                    ciphertext_b64: body["encryptedProviderAuth"].as_str().expect("p").into(),
+                    nonce_b64: body["encryptedProviderAuthNonce"]
+                        .as_str()
+                        .expect("p")
+                        .into(),
+                    confirm_b64: body["providerAuthConfirm"].as_str().expect("p").into(),
+                },
+                version: body["providerAuthVersion"].as_u64().expect("p"),
+            },
+            &device_keys,
+        )
+        .expect("provider auth");
+        assert_eq!(tokens.as_slice(), br#"{"version":1,"providers":[]}"#);
+    }
+
+    /// An approver with no Google account sends none of the block's four fields.
+    #[test]
+    fn no_provider_auth_sends_no_block() {
+        let keys = LinkingSubkeys {
+            encryption: Zeroizing::new(vec![1u8; 32]),
+            mac: Zeroizing::new(vec![2u8; 32]),
+            sas: Zeroizing::new(vec![3u8; 32]),
+        };
+        let body = approval_body("s", &keys, &[7u8; 32], &[], None).expect("body");
+        for field in [
+            "encryptedProviderAuth",
+            "encryptedProviderAuthNonce",
+            "providerAuthConfirm",
+            "providerAuthVersion",
+        ] {
+            assert!(body.get(field).is_none(), "{field} was sent");
+        }
     }
 
     #[test]

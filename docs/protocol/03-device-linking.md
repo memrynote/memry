@@ -295,12 +295,21 @@ optional blocks each carry one. All three rows MUST be implemented as written.
 **Consumption rules**, from the new device's receiver
 (`crates/memry-core/src/api/linking.rs:376-403`):
 
-- **Provider auth is soft-fail.** Present and undecryptable: warn and continue
-  in the Electron desktop. Absent: nothing happens. **A client MAY ignore the
-  block entirely**, and the Rust core does
-  (`crates/memry-core/src/api/linking.rs:389-392`); the only effect is that
-  Google Calendar is not pre-connected. The refresh tokens transited the server
-  as ciphertext either way, so ignoring them costs nothing.
+- **Provider auth is soft-fail.** Present and undecryptable (wrong version,
+  failed `providerAuthConfirm`, failed decrypt, or a plaintext that is not the
+  schema): warn and continue, in the Electron desktop and in the Tauri desktop
+  (`crates/memry-core/src/protocol/linking/provider_auth.rs`,
+  `crates/memry-desktop/src/account/linking.rs` `received_provider_auth`).
+  Absent: nothing happens. **A client MAY ignore the block entirely**, and the
+  Rust core does unless its shell opts in with the Rust-only
+  `DeviceLink::accept_provider_auth`, which only the desktop calls: iOS never
+  opens the block (`crates/memry-core/src/api/linking.rs` `adopt`). The only
+  effect is that Google Calendar is not pre-connected. The refresh tokens
+  transited the server as ciphertext either way, so ignoring them costs
+  nothing. A desktop that opens the block stores each refresh token under
+  `com.memrynote.memry.calendar.google` and forgets the access token, after
+  the device registers and before sync attaches
+  (`crates/memry-desktop/src/calendar_providers/provider_auth.rs` `import`).
 - **Vault transfer is hard-fail.** Present and failing its MAC or its decrypt:
   the link MUST fail and the session state MUST be cleared
   (`crates/memry-core/src/api/linking.rs:394`, `:352-353`). Absent: the client

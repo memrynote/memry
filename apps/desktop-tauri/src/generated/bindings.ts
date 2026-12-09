@@ -542,7 +542,10 @@ export const commands = {
 	 *  the synced `general.language`, and tells every window.
 	 */
 	localeSet: (locale: string) => __TAURI_INVOKE<null>("locale_set", { locale }),
-	/**  `sync:approve-linking`: sends the master key and the account's vault list to the device. */
+	/**
+	 *  `sync:approve-linking`: sends the master key, the account's vault list and this device's
+	 *  Google Calendar tokens to the device.
+	 */
 	syncApproveLinking: (sessionId: string) => __TAURI_INVOKE<null>("sync_approve_linking", { sessionId }),
 	/**  `sync:complete-linking-qr`, one poll (the renderer polls every 3 s). */
 	syncCompleteLinkingQr: (sessionId: string) => __TAURI_INVOKE<LinkPollView>("sync_complete_linking_qr", { sessionId }),
