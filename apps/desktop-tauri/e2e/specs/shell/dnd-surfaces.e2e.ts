@@ -62,31 +62,58 @@ async function seedTask(
   return result.task.id
 }
 
-/** Opens the day panel on today, with the timeline scrolled so 08:00 is its top row. */
+/** Opens the day panel on today. */
 async function openDayPanel(page: Page): Promise<void> {
   await waitForAppReady(page)
   await vaultOpen(page)
   await navigateTo(page, 'inbox')
   await ensureDayPanelOpen(page)
   await expect(page.locator(SCROLLER)).toBeVisible()
-  await page.evaluate(
-    ({ selector, top }: { selector: string; top: number }) => {
-      const scroller = document.querySelector(selector)
-      if (scroller) scroller.scrollTop = top
-    },
-    { selector: SCROLLER, top: 8 * HOUR_PX }
-  )
 }
 
-/** The middle of the element `selector` matches, in client pixels. */
-function centerOf(page: Page, selector: string, xFraction = 0.5): Promise<Point> {
-  return page.evaluate(
-    ({ sel, fx }: { sel: string; fx: number }) => {
-      const box = document.querySelector(sel)?.getBoundingClientRect()
-      if (!box) throw new Error(`no element for ${sel}`)
-      return { x: box.left + box.width * fx, y: box.top + box.height / 2 }
+/**
+ * Centers the timeline in the panel and scrolls it so `hour` is its top row, and answers its
+ * scroll offset. The timeline scrolls itself to the current hour when it mounts, which can leave
+ * a slot in the 32 px band where a drag auto-scrolls it.
+ */
+const scrollTimelineTo = (page: Page, hour: number): Promise<number> =>
+  page.evaluate(
+    ({ selector, top }: { selector: string; top: number }) => {
+      const scroller = document.querySelector(selector)
+      if (!scroller) throw new Error('no timeline')
+      // The panel scrolls too: on a short window the Unscheduled list starts below its fold.
+      scroller.scrollIntoView({ block: 'center' })
+      scroller.scrollTop = top
+      return scroller.scrollTop
     },
-    { sel: selector, fx: xFraction }
+    { selector: SCROLLER, top: hour * HOUR_PX }
+  )
+
+const timelineScrollTop = (page: Page): Promise<number> =>
+  page.evaluate((selector: string) => document.querySelector(selector)?.scrollTop ?? -1, SCROLLER)
+
+/** `HH:MM`, as tasks store a time. */
+const clock = (minutes: number): string =>
+  `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`
+
+/**
+ * A point of the element `selector` matches, in client pixels: `xFraction` across, and `yPx` down
+ * from its top (its middle when omitted). The element must be the one hit there: a point scrolled
+ * out of the panel would send the drag's events to whatever covers it.
+ */
+function pointIn(page: Page, selector: string, xFraction = 0.5, yPx?: number): Promise<Point> {
+  return page.evaluate(
+    ({ sel, fx, dy }: { sel: string; fx: number; dy: number | null }) => {
+      const element = document.querySelector(sel)
+      const box = element?.getBoundingClientRect()
+      if (!element || !box) throw new Error(`no element for ${sel}`)
+      const point = { x: box.left + box.width * fx, y: box.top + (dy ?? box.height / 2) }
+      if (!element.contains(document.elementFromPoint(point.x, point.y))) {
+        throw new Error(`${sel} is not hit at ${point.x},${point.y}`)
+      }
+      return point
+    },
+    { sel: selector, fx: xFraction, dy: yPx ?? null }
   )
 }
 
@@ -124,23 +151,36 @@ test.describe('day panel', () => {
     await expect(page.locator(listRow(taskId))).toBeVisible({ timeout: 15_000 })
     await expect(page.locator(block(taskId))).toHaveCount(0)
 
-    const grab = await centerOf(page, listRow(taskId), 0.75)
+    // 08:00 at the top puts 10:00 two hours (88 px) down the 264 px viewport, clear of both
+    // auto-scroll bands.
+    const scrollTop = await scrollTimelineTo(page, 8)
+    const target = 10 * 60
+    // Grabbed 2 px below its top edge. The timeline means to subtract the grab height from the
+    // pointer, but reads it from dnd-kit's `active.rect.current.initial`, which is still null in
+    // `onDragStart` (`use-timeline-drag.ts`), so the slot is the pointer's. Near the top edge both
+    // readings fall in the same 30-minute slot.
+    const grab = await pointIn(page, listRow(taskId), 0.75, 2)
     const offset = await grabOffset(page, listRow(taskId), grab)
     const drag = await PointerDrag.press(page, grab)
     // Out to the side first: crossing the timeline's bottom edge would auto-scroll it.
     const scroller = await page.locator(SCROLLER).boundingBox()
     if (!scroller) throw new Error('no timeline')
     await drag.glide({ x: scroller.x - 24, y: grab.y }, 6)
-    const outside = { x: scroller.x - 24, y: (await slotPoint(page, 10 * 60, offset)).y }
+    const outside = { x: scroller.x - 24, y: (await slotPoint(page, target, offset)).y }
     await drag.glide(outside, 8)
-    await drag.glide(await slotPoint(page, 10 * 60, offset), 8)
-    // Once more from fresh layout, in case anything scrolled during the last glide.
-    await drag.glide(await slotPoint(page, 10 * 60, offset), 1)
+    const slot = await slotPoint(page, target, offset)
+    await drag.glide(slot, 8)
     await expect(page.locator(`${PANEL} [data-testid="timeline-drop-preview"]`)).toBeVisible()
+    // The slot math holds only while nothing has scrolled under the pointer: neither the timeline
+    // (its own edge auto-scroll) nor the panel around it.
+    expect(await timelineScrollTop(page)).toBe(scrollTop)
+    expect(await slotPoint(page, target, offset)).toEqual(slot)
     await drag.release()
 
-    await expect.poll(() => taskTime(page, taskId)).toEqual({ dueDate: today, dueTime: '10:00' })
-    await expect(page.locator(block(taskId))).toHaveAttribute('data-start', '10:00')
+    await expect
+      .poll(() => taskTime(page, taskId))
+      .toEqual({ dueDate: today, dueTime: clock(target) })
+    await expect(page.locator(block(taskId))).toHaveAttribute('data-start', clock(target))
     await expect(page.locator(listRow(taskId))).toHaveCount(0)
   })
 
@@ -154,13 +194,14 @@ test.describe('day panel', () => {
       timeout: 15_000
     })
     await expect(page.locator(listRow(taskId))).toHaveCount(0)
+    await scrollTimelineTo(page, 8)
 
     // Grabbed right of the completion checkbox and above the bottom-edge resize handle.
-    const grab = await centerOf(page, block(taskId), 0.75)
+    const grab = await pointIn(page, block(taskId), 0.75)
     const list = `${PANEL} [data-testid="day-panel-task-list"]`
     const drag = await PointerDrag.press(page, grab)
     await drag.glide({ x: grab.x, y: grab.y + 12 }, 4)
-    await drag.glide(await centerOf(page, list), 12)
+    await drag.glide(await pointIn(page, list), 12)
     await drag.release()
 
     await expect.poll(() => taskTime(page, taskId)).toEqual({ dueDate: today, dueTime: null })
