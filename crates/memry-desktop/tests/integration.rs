@@ -323,6 +323,8 @@ mod importer_notion;
 mod importer_onenote_ink_math;
 #[path = "importer_onenote_page_html.rs"]
 mod importer_onenote_page_html;
+#[path = "importer_onenote_pages.rs"]
+mod importer_onenote_pages;
 #[path = "importer_raindrop.rs"]
 mod importer_raindrop;
 #[path = "importer_roam.rs"]

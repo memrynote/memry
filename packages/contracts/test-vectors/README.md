@@ -134,7 +134,10 @@ one-class change reviewable.
 | `importers/notion/expected.json`         |                                    3 | same                                                                                           | same                                                                                 |
 | `importers/messages.json`                |                                    1 | same                                                                                           | same                                                                                 |
 | `importers/obsidian-tasks.json`          |                                  139 | `apps/desktop/src/main/import/__vectors__/obsidian-task-import-vectors.test.ts`                | Rust `obsidian_task_import.rs`                                                       |
-| **Total**                                | **32525 cases plus 6 fuzz families** |                                                                                                |                                                                                      |
+| `importers/onenote-ink-math.json`        |                                  100 | `apps/desktop/src/main/import/__vectors__/onenote-ink-math-vectors.test.ts`                    | Rust `importer_onenote_ink_math.rs`                                                  |
+| `importers/onenote-page-html.json`       |                                   49 | `apps/desktop/src/main/import/__vectors__/onenote-page-html-vectors.test.ts`                   | Rust `importer_onenote_page_html.rs`                                                 |
+| `importers/onenote-pages.json`           |                                   32 | `apps/desktop/src/main/import/__vectors__/onenote-page-vectors.test.ts`                        | Rust `importer_onenote_pages.rs`                                                     |
+| **Total**                                | **32706 cases plus 6 fuzz families** |                                                                                                |                                                                                      |
 
 ### `importers/`: frozen at cutover
 
