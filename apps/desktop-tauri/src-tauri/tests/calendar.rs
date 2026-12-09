@@ -621,7 +621,7 @@ fn a_failed_google_account_read_lists_the_sources_unflagged_and_writes_no_keycha
 /// cargo test -p memry-tauri --release --test calendar calendar_get_range_month_perf -- --ignored --nocapture
 /// ```
 ///
-/// It prints p50 and p95 of 40 calls; `MEMRY_PERF_ENFORCE=1` turns a miss into a failure, and
+/// It prints p50 and p95 of 40 calls after 5 uncounted ones; `MEMRY_PERF_ENFORCE=1` turns a miss into a failure, and
 /// `MEMRY_PERF_FACTOR` scales the budget (a shared CI runner is slower).
 #[test]
 #[ignore = "a timing row; run it in release"]
@@ -689,6 +689,9 @@ fn calendar_get_range_month_perf() {
         .len();
     // 200 native, 200 imported and 150 tasks; the planning event is in September.
     assert_eq!(items, 550, "the month's items");
+    for _ in 0..5 {
+        cal.ok("calendar_get_range", args.clone());
+    }
     let mut samples: Vec<std::time::Duration> = (0..40)
         .map(|_| {
             let started = std::time::Instant::now();
