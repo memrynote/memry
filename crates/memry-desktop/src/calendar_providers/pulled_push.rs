@@ -1,8 +1,9 @@
 //! Pulled calendar merges reach their provider (#3546). A pulled `calendar_event` or
-//! `calendar_binding` that merged with this device's row holds a value neither device pushed, so
-//! its push is queued as a local change's is, and the push runner is told. A plain pulled create
-//! or update is left to the device that made it, as in Electron: this device pushing it too would
-//! create a second provider event for an item whose binding has not arrived yet.
+//! `calendar_binding` that merged (concurrent clocks) may hold a value no device pushed, so the
+//! item's push is queued as a local change's is, and the push runner is told. Only an item with a
+//! live binding is queued (`VaultCalendar::queue_merged_pushes`): a merge only updates a provider
+//! event. A create, and a plain pulled update, are left to the device that made them, as in
+//! Electron: a third device creating too would make a second provider event.
 
 use std::sync::Arc;
 

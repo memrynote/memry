@@ -1,8 +1,8 @@
 //! Pulled calendar merges queue their provider push (#3546, `calendar_providers::pulled_push`).
-//! Two pages through the core's real `PullLoop`, apply and SQLite, against a scripted server: the
-//! first creates an event, a binding and a second event; the second merges the first event and
-//! the binding with concurrent clocks and plainly updates the second event. Only the merged
-//! items reach `calendar_push_queue`, and the runner is told once per page that queued.
+//! Pages through the core's real `PullLoop`, apply and SQLite, against a scripted server: one
+//! creates events and bindings, the next merges with concurrent clocks. Only a merged item with a
+//! live binding reaches `calendar_push_queue`, so a pulled merge only ever updates a provider
+//! event, and the runner is told once per page that queued.
 
 #[allow(unused_imports)]
 use crate::device_key;
@@ -111,9 +111,9 @@ fn event(id: &str, title: &str, clock: Value, field_clocks: Value) -> Value {
     })
 }
 
-fn binding(version: &str, clock: Value) -> Value {
+fn binding(source_type: &str, source_id: &str, version: &str, clock: Value) -> Value {
     json!({
-        "sourceType": "task", "sourceId": "task-1", "provider": "google",
+        "sourceType": source_type, "sourceId": source_id, "provider": "google",
         "remoteCalendarId": "work@group.calendar.google.com", "remoteEventId": "g-1",
         "ownershipMode": "provider_managed", "writebackMode": "time_and_text",
         "remoteVersion": version, "lastLocalSnapshot": null, "archivedAt": null,
@@ -141,45 +141,87 @@ fn queued(vault: &Vault) -> Vec<(String, String)> {
         .unwrap()
 }
 
-#[test]
-fn a_pulled_merge_queues_its_push_and_a_plain_pull_does_not() {
-    let dir = tempfile::tempdir().unwrap();
-    let vault = Vault::open("vault-1".into(), dir.path().to_string_lossy().into_owned()).unwrap();
-    let server = Arc::new(Server::default());
-    let told = Arc::new(AtomicUsize::new(0));
-    let observers = Arc::new(Observers::default());
-    let counter = told.clone();
-    observers.register(Arc::new(PulledMergePush::new(
-        vault.calendar(with_device_key()).unwrap(),
-        Arc::new(move || {
-            counter.fetch_add(1, Ordering::SeqCst);
-        }),
-    )));
-    let http = HttpClient::new(
-        server.clone(),
-        "https://sync.example",
-        ClientIdentity::new("desktop", "1.2.3").unwrap(),
-    );
-    let pull = PullLoop::new(
-        Arc::new(http),
-        vault.db_handle(),
-        Declaration::subscribed(),
-        Arc::new(Cipher(server.clone())),
-    )
-    .with_observers(observers);
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .unwrap();
+/// A vault whose pulls the observer hears, the count of push kicks, and the scripted server.
+struct Pulled {
+    _dir: tempfile::TempDir,
+    vault: Vault,
+    server: Arc<Server>,
+    told: Arc<AtomicUsize>,
+    pull: PullLoop,
+    runtime: tokio::runtime::Runtime,
+}
 
+impl Pulled {
+    fn new() -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        let vault =
+            Vault::open("vault-1".into(), dir.path().to_string_lossy().into_owned()).unwrap();
+        let server = Arc::new(Server::default());
+        let told = Arc::new(AtomicUsize::new(0));
+        let observers = Arc::new(Observers::default());
+        let counter = told.clone();
+        observers.register(Arc::new(PulledMergePush::new(
+            vault.calendar(with_device_key()).unwrap(),
+            Arc::new(move || {
+                counter.fetch_add(1, Ordering::SeqCst);
+            }),
+        )));
+        let http = HttpClient::new(
+            server.clone(),
+            "https://sync.example",
+            ClientIdentity::new("desktop", "1.2.3").unwrap(),
+        );
+        let pull = PullLoop::new(
+            Arc::new(http),
+            vault.db_handle(),
+            Declaration::subscribed(),
+            Arc::new(Cipher(server.clone())),
+        )
+        .with_observers(observers);
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        Self {
+            _dir: dir,
+            vault,
+            server,
+            told,
+            pull,
+            runtime,
+        }
+    }
+
+    /// Pulls `page` as one page; what the queue holds then and the kicks so far.
+    fn pull(&self, page: Page) -> (Vec<(String, String)>, usize) {
+        self.server.pages.lock().unwrap().push_back(page);
+        self.runtime.block_on(self.pull.run(1)).unwrap();
+        (queued(&self.vault), self.told.load(Ordering::SeqCst))
+    }
+}
+
+/// `evt-1` as one device saw it, then as a second device that edited concurrently saw it.
+fn phone_edit() -> Value {
     let phone_fc = json!({"title": {"phone": 2}, "startAt": {"phone": 1}});
-    server.pages.lock().unwrap().extend([
-        vec![
-            (
-                "calendar_event",
-                "evt-1",
-                event("evt-1", "Phone", json!({"phone": 2}), phone_fc),
-            ),
+    event("evt-1", "Phone", json!({"phone": 2}), phone_fc)
+}
+
+fn laptop_edit() -> Value {
+    event(
+        "evt-1",
+        "Laptop",
+        json!({"phone": 1, "laptop": 1}),
+        json!({"title": {"phone": 1}, "startAt": {"phone": 1, "laptop": 1}}),
+    )
+}
+
+#[test]
+fn a_pulled_merge_of_a_bound_item_queues_its_update_and_a_plain_pull_does_not() {
+    let p = Pulled::new();
+    let none = Vec::<(String, String)>::new();
+    assert_eq!(
+        p.pull(vec![
+            ("calendar_event", "evt-1", phone_edit()),
             (
                 "calendar_event",
                 "evt-2",
@@ -187,21 +229,27 @@ fn a_pulled_merge_queues_its_push_and_a_plain_pull_does_not() {
             ),
             (
                 "calendar_binding",
-                "bind-1",
-                binding("\"etag-1\"", json!({"phone": 1})),
+                "bind-e1",
+                binding("event", "evt-1", "\"etag-1\"", json!({"phone": 1})),
             ),
-        ],
-        vec![
             (
-                "calendar_event",
-                "evt-1",
-                event(
-                    "evt-1",
-                    "Desktop",
-                    json!({"phone": 1, "desktop": 1}),
-                    json!({"title": {"phone": 1}, "startAt": {"phone": 1, "desktop": 1}}),
-                ),
+                "calendar_binding",
+                "bind-e2",
+                binding("event", "evt-2", "\"etag-1\"", json!({"phone": 1})),
             ),
+            (
+                "calendar_binding",
+                "bind-t1",
+                binding("task", "task-1", "\"etag-1\"", json!({"phone": 1})),
+            ),
+        ]),
+        (none, 0),
+        "pulled creates"
+    );
+
+    assert_eq!(
+        p.pull(vec![
+            ("calendar_event", "evt-1", laptop_edit()),
             (
                 "calendar_event",
                 "evt-2",
@@ -209,28 +257,34 @@ fn a_pulled_merge_queues_its_push_and_a_plain_pull_does_not() {
             ),
             (
                 "calendar_binding",
-                "bind-1",
-                binding("\"etag-2\"", json!({"desktop": 1})),
+                "bind-t1",
+                binding("task", "task-1", "\"etag-2\"", json!({"laptop": 1})),
             ),
-        ],
-    ]);
-
-    runtime.block_on(pull.run(1)).unwrap();
-    assert_eq!(
-        queued(&vault),
-        Vec::<(String, String)>::new(),
-        "pulled creates"
+        ]),
+        (
+            vec![
+                ("event".to_owned(), "evt-1".to_owned()),
+                ("task".to_owned(), "task-1".to_owned()),
+            ],
+            1
+        ),
+        "the merged bound event and the merged binding's item, one kick; not the plain update"
     );
-    assert_eq!(told.load(Ordering::SeqCst), 0);
+}
 
-    runtime.block_on(pull.run(1)).unwrap();
+/// Two other devices edit an event concurrently and neither has put it on Google yet: this
+/// device merging their edits must not create it, or two connected desktops make two events.
+#[test]
+fn a_pulled_merge_of_an_unbound_event_queues_nothing() {
+    let p = Pulled::new();
+    let none = Vec::<(String, String)>::new();
     assert_eq!(
-        queued(&vault),
-        vec![
-            ("event".to_owned(), "evt-1".to_owned()),
-            ("task".to_owned(), "task-1".to_owned()),
-        ],
-        "the merged event and the merged binding's item; not the plain update"
+        p.pull(vec![("calendar_event", "evt-1", phone_edit())]),
+        (none.clone(), 0)
     );
-    assert_eq!(told.load(Ordering::SeqCst), 1, "one push kick per page");
+    assert_eq!(
+        p.pull(vec![("calendar_event", "evt-1", laptop_edit())]),
+        (none, 0),
+        "no binding: no create"
+    );
 }
