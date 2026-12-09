@@ -294,4 +294,6 @@ fn number(position: f64) -> Result<Value, StorageError> {
 #[cfg(test)]
 mod board_tests;
 #[cfg(test)]
+mod golden_tests;
+#[cfg(test)]
 mod tests;
