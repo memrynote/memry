@@ -1238,7 +1238,7 @@
     },
     "thisDevice": "Dit apparaat",
     "lastSeen": "Laatst gezien {time} geleden",
-    "linked": "{time} geleden gekoppeld",
+    "notSyncedYet": "{time} geleden ingelogd, nog niet gesynchroniseerd",
     "renameAria": "Naam van {name} wijzigen",
     "rename": "Hernoemen",
     "revoke": "Intrekken",

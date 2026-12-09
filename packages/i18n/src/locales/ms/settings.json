@@ -1238,7 +1238,7 @@
     },
     "thisDevice": "Peranti ini",
     "lastSeen": "Kali terakhir dilihat {time} yang lalu",
-    "linked": "Dipautkan {time} yang lalu",
+    "notSyncedYet": "Log masuk {time} yang lalu, belum disegerakkan",
     "renameAria": "Namakan semula {name}",
     "rename": "Namakan semula",
     "revoke": "Batalkan akses",
