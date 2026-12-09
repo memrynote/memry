@@ -51,7 +51,7 @@ use crate::api::auth::{AuthSession, AuthState};
 use crate::api::errors::ApiError;
 use crate::api::errors::AuthError;
 use crate::protocol::account::VaultSummary;
-use crate::protocol::auth::DevicePlatform;
+use crate::protocol::auth::{DevicePlatform, TokenClaims};
 use crate::protocol::http::{Auth, ClientIdentity, HttpClient};
 use crate::protocol::linking::routes::{self, CompleteOutcome, ScanRequest};
 use crate::protocol::linking::{
@@ -406,12 +406,18 @@ impl DeviceLink {
         if session.state() != AuthState::SetupPending {
             return Ok((session.http(), Auth::Session));
         }
+        // A setup token that is expired (chapter 02 §2.10's margin included)
+        // or unreadable would turn a scan that links into a `401`. The scan
+        // goes unnamed instead, as before #6319, and the registration after
+        // the link meets the same token and reports it as `SetupExpired` or
+        // `MalformedToken`, which the shell already renews or re-signs-in on.
+        let live = |token: &str| {
+            TokenClaims::parse(token).is_ok_and(|claims| !claims.is_expired(now_epoch_s()))
+        };
         match session.tokens.setup_token() {
-            Ok(Some(token)) => Ok((self.http.clone(), Auth::Bearer(token))),
-            Ok(None) => Ok((self.http.clone(), Auth::None)),
+            Ok(Some(token)) if live(&token) => Ok((self.http.clone(), Auth::Bearer(token))),
+            Ok(_) => Ok((self.http.clone(), Auth::None)),
             Err(AuthError::SecureStore { source }) => Err(source.into()),
-            // A token that is not UTF-8 fails the registration after the
-            // link with its own error; the scan goes unnamed, as before #6319.
             Err(_) => Ok((self.http.clone(), Auth::None)),
         }
     }

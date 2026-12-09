@@ -340,23 +340,8 @@ async fn scan_carries_the_session_token_and_complete_does_not() {
     );
 }
 
-/// #6319: a desktop scans before it registers, so its sign-in holds only the
-/// setup token. That token names the account on `scan`; `complete` stays
-/// unauthenticated.
-#[tokio::test]
-async fn a_device_waiting_for_setup_scans_with_its_setup_token() {
-    let setup = http_fakes::jwt(serde_json::json!({
-        "sub": "user-1", "jti": "jti-1", "exp": 4_102_444_800u64, "type": "setup"
-    }));
-    let transport = FakeTransport::new(vec![
-        response(200, r#"{"success":true,"expiresIn":600}"#),
-        response(
-            200,
-            &format!(r#"{{"success":true,"setupToken":"{setup}"}}"#),
-        ),
-        response(200, r#"{"success":true}"#),
-        not_yet_approved(),
-    ]);
+/// A desktop's link: signed in by email code, not yet registered (#6319).
+async fn link_setup_pending(transport: Arc<FakeTransport>) -> DeviceLink {
     let store = FakeSecureStore::new();
     let session = Arc::new(
         AuthSession::new(
@@ -383,7 +368,7 @@ async fn a_device_waiting_for_setup_scans_with_its_setup_token() {
         .verify_email_code("123456".to_string())
         .await
         .expect("setup token");
-    let link = DeviceLink::new(
+    DeviceLink::new(
         transport.clone(),
         FakeSecureStore::new(),
         "https://sync.example".to_string(),
@@ -393,7 +378,27 @@ async fn a_device_waiting_for_setup_scans_with_its_setup_token() {
         DevicePlatform::Macos,
         Some(session),
     )
-    .expect("a device link");
+    .expect("a device link")
+}
+
+/// #6319: a desktop scans before it registers, so its sign-in holds only the
+/// setup token. That token names the account on `scan`; `complete` stays
+/// unauthenticated.
+#[tokio::test]
+async fn a_device_waiting_for_setup_scans_with_its_setup_token() {
+    let setup = http_fakes::jwt(serde_json::json!({
+        "sub": "user-1", "jti": "jti-1", "exp": 4_102_444_800u64, "type": "setup"
+    }));
+    let transport = FakeTransport::new(vec![
+        response(200, r#"{"success":true,"expiresIn":600}"#),
+        response(
+            200,
+            &format!(r#"{{"success":true,"setupToken":"{setup}"}}"#),
+        ),
+        response(200, r#"{"success":true}"#),
+        not_yet_approved(),
+    ]);
+    let link = link_setup_pending(transport.clone()).await;
 
     link.scan(Desktop::new().qr()).await.expect("scan");
     link.poll_once().await.expect("poll");
@@ -405,6 +410,29 @@ async fn a_device_waiting_for_setup_scans_with_its_setup_token() {
     );
     let complete = &transport.calls_to("/auth/linking/complete")[0];
     assert!(!complete.headers.contains_key("authorization"));
+}
+
+/// #6319: an expired setup token is not sent, so the scan links as it did
+/// before and the registration after it reports the expiry.
+#[tokio::test]
+async fn an_expired_setup_token_scans_unnamed() {
+    let setup = http_fakes::jwt(serde_json::json!({
+        "sub": "user-1", "jti": "jti-1", "exp": 1u64, "type": "setup"
+    }));
+    let transport = FakeTransport::new(vec![
+        response(200, r#"{"success":true,"expiresIn":600}"#),
+        response(
+            200,
+            &format!(r#"{{"success":true,"setupToken":"{setup}"}}"#),
+        ),
+        response(200, r#"{"success":true}"#),
+    ]);
+    let link = link_setup_pending(transport.clone()).await;
+
+    link.scan(Desktop::new().qr()).await.expect("scan");
+
+    let scan = &transport.calls_to("/auth/linking/scan")[0];
+    assert!(!scan.headers.contains_key("authorization"));
 }
 
 /// #6319: the account refusal ends the attempt with nothing pending, so the

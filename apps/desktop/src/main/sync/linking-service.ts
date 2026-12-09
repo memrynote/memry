@@ -294,7 +294,7 @@ export const linkViaQr = async (qrData: string, setupToken: string): Promise<Lin
     )
   } catch (err) {
     if (err instanceof SyncServerError && err.details?.code === 'LINKING_ACCOUNT_MISMATCH') {
-      secureCleanup(sharedSecret, newDeviceKeyPair.secretKey)
+      secureCleanup(sharedSecret, newDeviceKeyPair.secretKey, encKey, macKey)
       log.warn('QR from another account refused')
       return { success: false, error: getMainI18n().t('errors:auth.linkAccountMismatch') }
     }

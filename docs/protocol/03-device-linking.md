@@ -29,8 +29,9 @@ signed in SHOULD send a token that names its account: a registered phone its
 session's access token, and a desktop, which scans in `SetupPending` and
 registers only after the link, the setup token of its sign-in. The server picks
 the verifier from the token's unverified `type` claim and then verifies the
-token in full, exactly as on an authenticated or a setup route, so a bad one is
-a `401`. Once the `linkingSecret` and both scan-channel tags verify, it refuses a
+token in full, exactly as on an authenticated or a setup route
+(`apps/sync-server/src/middleware/setup-auth.ts:34-57`), so a bad one is a
+`401`. Once the `linkingSecret` and both scan-channel tags verify, it refuses a
 token whose account is not the session's with `403 LINKING_ACCOUNT_MISMATCH` and
 leaves the session `pending`
 (`apps/sync-server/src/services/linking.ts:210-219`). Checking after the secret

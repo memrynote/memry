@@ -606,6 +606,15 @@ describe('auth-device handlers', () => {
       })
     })
 
+    it('answers a scan whose setup token the server refused with the sign-in-again copy (#6319)', async () => {
+      registerAuthDeviceHandlers()
+      mockLinkViaQr.mockRejectedValueOnce(new SyncServerError('Setup token has expired', 401))
+
+      await expect(
+        invokeHandler(SYNC_CHANNELS.LINK_VIA_QR, { qrData: 'qr-lapsed' })
+      ).resolves.toMatchObject({ success: false, errorCode: 'setup-session-expired' })
+    })
+
     it('completes QR linking, approval, and SAS flows', async () => {
       registerAuthDeviceHandlers()
 
