@@ -12,9 +12,10 @@ import SwiftUI
 // note-only (a journal payload carries no icon or cover, and a day has no
 // folder).
 //
-// The label is a bare ellipsis at the 44pt floor: the Day page puts it in its
-// toolbar next to the bell, where the system draws the shared Liquid Glass
-// capsule J09 shows (and the solid fallback under Reduce Transparency).
+// The label is a bare ellipsis: the Day page puts it in its toolbar next to
+// the bell, where the system sizes and spaces it inside the shared Liquid
+// Glass capsule J09 shows (and the solid fallback under Reduce Transparency).
+// A fixed frame here adds to the toolbar's own item padding (#7289).
 struct JournalMoreMenu: View {
     let store: JournalStore
     let date: String
@@ -127,8 +128,6 @@ struct JournalMoreMenu: View {
         } label: {
             Label(JournalCopy.moreOptions, systemImage: "ellipsis")
                 .labelStyle(.iconOnly)
-                .frame(minWidth: Tokens.Size.minimumHitArea, minHeight: Tokens.Size.minimumHitArea)
-                .contentShape(.rect)
         }
         .accessibilityLabel(JournalCopy.moreOptions)
         .accessibilityIdentifier("journal.more")
