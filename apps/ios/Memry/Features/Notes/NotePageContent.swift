@@ -31,7 +31,6 @@ struct NotePageContent<EmptyBody: View>: View {
     /// Pushes another note. `nil` leaves links drawn but inert.
     let open: ((NoteRoute) -> Void)?
     let openTag: ((String) -> Void)?
-    @Binding var brokenLink: String?
     /// What the page says when it has no blocks to draw.
     @ViewBuilder let emptyBody: (NoteBodyPreview) -> EmptyBody
     /// The empty body stays, above the first blocks, until they are in the
@@ -46,6 +45,9 @@ struct NotePageContent<EmptyBody: View>: View {
 
     /// The keyboard toolbar's paperclip source being shown (N214's upload path).
     @State private var attaching: EditorAttachmentSource?
+    /// The title of a wiki link that resolved to nothing, for the Create
+    /// note? alert.
+    @State private var brokenLink: String?
     /// The attachments' Extract text and Copy text (Lens, #5979).
     @State private var textExtraction = AttachmentTextExtraction()
     /// The body's tags as last seen. `nil` until the note is first drawn:
@@ -62,8 +64,7 @@ struct NotePageContent<EmptyBody: View>: View {
 
     /// Opens a wiki link's note, for the read view and the editor alike.
     /// Resolved on the tap, then pushed onto the stack the browse list pushes
-    /// onto. A link naming no note says so rather than doing nothing; desktop
-    /// offers to create it.
+    /// onto. A link naming no note offers to create it, as desktop does.
     private var openTarget: ((String) -> Void)? {
         open.map { open in
             { title in
@@ -265,6 +266,36 @@ struct NotePageContent<EmptyBody: View>: View {
             open: open,
             openTask: taskBridge.open
         )
+        // On a view that is always present, like the inline tag sync above.
+        .alert(
+            editorModel.notes == nil ? "There is no note called \u{201c}\(brokenLink ?? "")\u{201d}" : "Create note?",
+            isPresented: Binding(get: { brokenLink != nil }, set: { if !$0 { brokenLink = nil } }),
+            presenting: brokenLink
+        ) { title in
+            if editorModel.notes == nil {
+                Button("OK", role: .cancel) {}
+            } else {
+                Button("Cancel", role: .cancel) {}
+                Button("Create") { Task { await createLinkedNote(title) } }
+            }
+        } message: { title in
+            if editorModel.notes == nil {
+                Text("The link points at a note this vault does not hold. You can create it on another device.")
+            } else {
+                Text("No note titled \u{201c}\(title)\u{201d}. Create it?")
+            }
+        }
+    }
+
+    /// Desktop's wiki-link Create (#1716, #7286): a note's link creates next
+    /// to it (#6759), a journal day's in the new-notes folder, as on desktop.
+    /// The page re-reads so the link draws as resolved, then opens the note.
+    private func createLinkedNote(_ title: String) async {
+        let folder = currentJournalDate == nil ? model.folderPath : nil
+        guard let id = await editorModel.createNote(titled: title, in: folder) else { return }
+        requestVaultSync?()
+        await model.reload()
+        open?(NoteRoute(id: id))
     }
 
     /// A `#tag` typed into the body becomes one of the note's tags, and one

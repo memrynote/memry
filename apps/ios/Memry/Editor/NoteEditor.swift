@@ -633,17 +633,20 @@ final class NoteEditorViewModel {
         for edit in [step.backward] + step.backwardAfter { await run(edit) }
     }
 
-    /// Creates the note titled `title` in the new-notes folder, for the `[[`
-    /// menu's Create row (#4154): a link to a note that exists is one a tap
-    /// can follow. A failure leaves the link broken and says so.
-    func createNote(titled title: String) async {
-        guard let notes else { return }
+    /// Creates the note titled `title` and returns its id, for the `[[`
+    /// menu's Create row (#4154) and an unresolved link's Create (#7286): a
+    /// link to a note that exists is one a tap can follow. `folderPath` `nil`
+    /// is the new-notes folder. A failure leaves the link broken and says so.
+    @discardableResult
+    func createNote(titled title: String, in folderPath: String? = nil) async -> String? {
+        guard let notes else { return nil }
         do {
-            _ = try await notes.create(title: title, folderPath: LocalSettings.shared.newNotesFolder)
+            return try await notes.create(title: title, folderPath: folderPath ?? LocalSettings.shared.newNotesFolder)
         } catch {
             let mapped = ErrorMapping.userFacing(error)
             Log.storage.error("a linked note could not be created", .code(mapped.code))
             status = .failed(mapped)
+            return nil
         }
     }
 
