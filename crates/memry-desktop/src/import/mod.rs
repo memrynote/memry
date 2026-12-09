@@ -30,6 +30,7 @@ pub mod messages;
 pub mod noteplan;
 pub mod notion;
 pub mod obsidian_tasks;
+pub mod onenote;
 pub mod raindrop;
 pub mod registry;
 pub mod remote;
