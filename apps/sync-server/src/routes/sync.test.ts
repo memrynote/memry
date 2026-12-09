@@ -110,6 +110,7 @@ vi.mock('../services/crdt-manifest', () => ({
 }))
 
 vi.mock('../services/device', () => ({
+  recordFirstSync: vi.fn().mockResolvedValue(undefined),
   updateDevice: vi.fn().mockResolvedValue(undefined)
 }))
 
@@ -192,7 +193,7 @@ import {
 import { getCrdtManifestPage } from '../services/crdt-manifest'
 import { bootstrapRateLimitElevation } from '../services/bootstrap-session'
 import { authMiddleware } from '../middleware/auth'
-import { updateDevice } from '../services/device'
+import { recordFirstSync, updateDevice } from '../services/device'
 import { getStorageBreakdown } from '../services/storage'
 import { listPacks } from '../services/pack-list'
 
@@ -913,12 +914,13 @@ describe('sync routes', () => {
       })
     })
 
-    it('should not update device last_sync_at when no changes', async () => {
+    it('records only a first sync when a pull has no changes (#6319)', async () => {
       // #when
       await app.request('/sync/changes', { method: 'GET' }, env, executionCtx)
 
       // #then
       expect(updateDevice).not.toHaveBeenCalled()
+      expect(recordFirstSync).toHaveBeenCalledWith(env.DB, 'device-1', 'user-1')
     })
   })
 

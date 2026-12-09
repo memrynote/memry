@@ -1238,7 +1238,6 @@
     },
     "thisDevice": "Tämä laite",
     "lastSeen": "Viimeksi nähty {time} sitten",
-    "linked": "Linkitetty {time} sitten",
     "notSyncedYet": "Kirjautunut {time} sitten, ei vielä synkronoitu",
     "renameAria": "Nimeä laite {name} uudelleen",
     "rename": "Nimeä uudelleen",

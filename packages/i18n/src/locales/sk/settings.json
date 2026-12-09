@@ -1238,7 +1238,6 @@
     },
     "thisDevice": "Toto zariadenie",
     "lastSeen": "Naposledy videné pred {time}",
-    "linked": "Prepojené pred {time}",
     "notSyncedYet": "Prihlásené pred {time}, zatiaľ nesynchronizované",
     "renameAria": "Premenovať {name}",
     "rename": "Premenovať",

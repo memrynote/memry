@@ -339,7 +339,7 @@ initiator's **current** vault as the first entry when the server list is empty
 
 The "scans while already linked" case is **not** here: it lives in
 `LINKING_CONCURRENT_ATTEMPT` on `complete`
-(`apps/sync-server/src/services/linking.ts:378-384`) and in `initiate`
+(`apps/sync-server/src/services/linking.ts:385-391`) and in `initiate`
 cancelling prior sessions (`:142-143`).
 
 **Disposition of Q03.4: answered** (this section).

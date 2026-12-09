@@ -1238,7 +1238,6 @@
     },
     "thisDevice": "Ovaj uređaj",
     "lastSeen": "Posljednja aktivnost prije {time}",
-    "linked": "Povezan prije {time}",
     "notSyncedYet": "Prijavljen prije {time}, još nije sinkroniziran",
     "renameAria": "Preimenuj uređaj „{name}”",
     "rename": "Preimenuj",

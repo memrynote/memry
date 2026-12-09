@@ -1238,7 +1238,6 @@
     },
     "thisDevice": "Denne enhed",
     "lastSeen": "Sidst set for {time} siden",
-    "linked": "Tilknyttet for {time} siden",
     "notSyncedYet": "Logget ind for {time} siden, ikke synkroniseret endnu",
     "renameAria": "Omdøb {name}",
     "rename": "Omdøb",

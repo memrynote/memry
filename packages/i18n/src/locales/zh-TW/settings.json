@@ -1238,7 +1238,6 @@
     },
     "thisDevice": "此裝置",
     "lastSeen": "上次上線：{time} 前",
-    "linked": "連結於 {time} 前",
     "notSyncedYet": "{time}前登入，尚未同步",
     "renameAria": "重新命名「{name}」",
     "rename": "重新命名",

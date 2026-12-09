@@ -132,7 +132,7 @@ linking.post('/initiate', authMiddleware, linkingRateLimit, async (c) => {
   return c.json({ sessionId, expiresAt, linkingSecret })
 })
 
-linking.post('/scan', linkingRateLimit, optionalAuthMiddleware, async (c) => {
+linking.post('/scan', optionalAuthMiddleware, linkingRateLimit, async (c) => {
   const body: unknown = await c.req.json()
   const parsed = ScanLinkingSchema.safeParse(body)
   if (!parsed.success) {

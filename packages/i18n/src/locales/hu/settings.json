@@ -1238,7 +1238,6 @@
     },
     "thisDevice": "Ez az eszköz",
     "lastSeen": "Utoljára aktív: {time} ezelőtt",
-    "linked": "Társítva: {time} ezelőtt",
     "notSyncedYet": "Bejelentkezve: {time} ezelőtt, még nincs szinkronizálva",
     "renameAria": "„{name}” átnevezése",
     "rename": "Átnevezés",
