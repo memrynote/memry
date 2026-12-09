@@ -307,6 +307,19 @@ pub async fn notes_get_all_positions<R: Runtime>(
     .await
 }
 
+/// `notes:get-positions`: the hand-ordered items directly in the folder (`""` is the root).
+#[tauri::command]
+#[specta::specta]
+pub async fn notes_get_positions<R: Runtime>(
+    app: AppHandle<R>,
+    folder_path: String,
+) -> Result<Vec<positions::FolderPosition>, CommandError> {
+    blocking("notes_get_positions", move || {
+        positions::in_folder(&open_vault(&app)?, &folder_path).map_err(|error| failed(&error))
+    })
+    .await
+}
+
 #[tauri::command]
 #[specta::specta]
 pub async fn notes_get(app: AppHandle<Wry>, id: String) -> Result<Option<NoteView>, CommandError> {

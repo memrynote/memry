@@ -40,6 +40,8 @@ const commands = vi.hoisted(() => ({
   notesMove: vi.fn(),
   notesReorder: vi.fn(),
   notesGetAllPositions: vi.fn(),
+  notesGetPositions: vi.fn(),
+  notesDeleteAttachment: vi.fn(),
   notesGetFolders: vi.fn(),
   notesCreateFolder: vi.fn(),
   notesRenameFolder: vi.fn(),
@@ -538,11 +540,27 @@ describe('notes-service', () => {
     expect(api.notes.addStatusOption).not.toHaveBeenCalled()
   })
 
-  it('forwards the methods later steps port to window.api.notes', async () => {
-    api.notes.getPositions = vi.fn().mockResolvedValue({ success: true, positions: {} })
+  it('deletes an attachment through the command and answers its refusal as Electron does', async () => {
+    api.notes.deleteAttachment = vi.fn()
+    commands.notesDeleteAttachment.mockResolvedValueOnce({ deleted: false, referencedBy: ['n2'] })
 
-    await notesService.getPositions('Work')
-    expect(api.notes.getPositions).toHaveBeenCalledWith('Work')
+    await expect(notesService.deleteAttachment('n1', 'a.png')).resolves.toEqual({
+      success: true,
+      deleted: false,
+      referencedBy: ['n2']
+    })
+    expect(commands.notesDeleteAttachment).toHaveBeenCalledWith('n1', 'a.png')
+
+    commands.notesDeleteAttachment.mockRejectedValueOnce({
+      kind: 'io',
+      code: 'attachment_delete_failed',
+      message: 'Failed to delete attachment'
+    })
+    await expect(notesService.deleteAttachment('n1', 'a.png')).resolves.toEqual({
+      success: false,
+      error: 'Failed to delete attachment'
+    })
+    expect(api.notes.deleteAttachment).not.toHaveBeenCalled()
   })
 
   it('asks the command which tasks a delete would leave behind, and rejects as it does', async () => {
@@ -1388,35 +1406,34 @@ describe('notes-service', () => {
   })
 
   describe('position operations', () => {
-    it('getPositions forwards folder path to api', async () => {
-      const positionsResponse = {
+    it('answers the folder rows getPositions reads, as Electron does', async () => {
+      api.notes.getPositions = vi.fn()
+      const rows = [
+        { path: 'projects/b.md', folderPath: 'projects', position: 0 },
+        { path: 'projects/a.md', folderPath: 'projects', position: 1 }
+      ]
+      commands.notesGetPositions.mockResolvedValueOnce(rows)
+
+      await expect(notesService.getPositions('projects')).resolves.toEqual({
         success: true,
-        positions: {
-          'projects/note1.md': 0,
-          'projects/note2.md': 1
-        }
-      }
-      api.notes.getPositions = vi.fn().mockResolvedValue(positionsResponse)
-
-      const result = await notesService.getPositions('projects')
-
-      expect(api.notes.getPositions).toHaveBeenCalledWith('projects')
-      expect(result).toEqual(positionsResponse)
+        positions: rows
+      })
+      expect(commands.notesGetPositions).toHaveBeenCalledWith('projects')
+      expect(api.notes.getPositions).not.toHaveBeenCalled()
     })
 
-    it('getPositions handles root folder', async () => {
-      const positionsResponse = {
-        success: true,
-        positions: {
-          'root-note.md': 0
-        }
-      }
-      api.notes.getPositions = vi.fn().mockResolvedValue(positionsResponse)
+    it('getPositions answers a refusal with no rows', async () => {
+      commands.notesGetPositions.mockRejectedValueOnce({
+        kind: 'not_found',
+        code: 'no_vault_open',
+        message: 'No vault is open'
+      })
 
-      const result = await notesService.getPositions('')
-
-      expect(api.notes.getPositions).toHaveBeenCalledWith('')
-      expect(result).toEqual(positionsResponse)
+      await expect(notesService.getPositions('')).resolves.toEqual({
+        success: false,
+        error: 'No vault is open',
+        positions: []
+      })
     })
 
     it('reads every slot and reorders through the commands', async () => {

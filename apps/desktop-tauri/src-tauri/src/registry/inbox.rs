@@ -28,6 +28,7 @@ macro_rules! inbox {
             crate::commands::inbox_file::inbox_bulk_file::<Wry>,
             crate::commands::inbox_file::inbox_file::<Wry>,
             crate::commands::inbox_file::inbox_file_all_stale::<Wry>,
+            crate::commands::inbox_file::inbox_link_to_note::<Wry>,
             crate::commands::inbox::inbox_get::<Wry>,
             crate::commands::inbox_query::inbox_get_filing_history::<Wry>,
             crate::commands::inbox_query::inbox_get_jobs::<Wry>,

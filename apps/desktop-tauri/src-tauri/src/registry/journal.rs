@@ -7,6 +7,7 @@ macro_rules! journal {
             crate::commands::journal::journal_create_entry::<Wry>,
             crate::commands::journal::journal_cross_into_notes::<Wry>,
             crate::commands::journal::journal_delete_entry::<Wry>,
+            crate::commands::journal::journal_get_all_tags::<Wry>,
             crate::commands::journal::journal_get_day_context::<Wry>,
             crate::commands::journal::journal_get_entry::<Wry>,
             crate::commands::journal::journal_get_heatmap::<Wry>,

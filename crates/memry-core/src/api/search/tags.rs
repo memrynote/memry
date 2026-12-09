@@ -22,6 +22,20 @@ impl Search {
             .read_blocking(move |data| tag_reads::counts(data, &files))
     }
 
+    /// Each tag of the filed notes and journal days with its count ([`tag_reads::note_counts`]).
+    pub fn note_tag_counts(&self) -> Result<Vec<(String, u32)>, StorageError> {
+        let files = self.index.read_blocking(note_stats::file_tags)?;
+        self.data
+            .read_blocking(move |data| tag_reads::note_counts(data, &files))
+    }
+
+    /// Every tag of the notes, tasks and captures ([`tag_reads::all_names`]).
+    pub fn all_tag_names(&self) -> Result<Vec<String>, StorageError> {
+        let files = self.index.read_blocking(note_stats::file_tags)?;
+        self.data
+            .read_blocking(move |data| tag_reads::all_names(data, &files))
+    }
+
     /// Every tag the filed notes and journal days carry, `only` those with these ids, in
     /// Electron's walk order ([`tag_reads::used`]).
     pub fn used_tags(&self, only: Option<Vec<String>>) -> Result<Vec<String>, StorageError> {
