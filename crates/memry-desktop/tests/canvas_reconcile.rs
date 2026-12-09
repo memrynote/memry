@@ -42,21 +42,21 @@ use memry_desktop::canvas::service::{CanvasUpdateInput, Update};
 use crate::canvas_service::{NOW, World, scene, world};
 
 impl World {
-    fn reconcile(&self) -> Reconciled {
+    pub(crate) fn reconcile(&self) -> Reconciled {
         self.canvases.reconcile(NOW + 100, &|| false).unwrap()
     }
 
-    fn put(&self, rel: &str, text: &str) {
+    pub(crate) fn put(&self, rel: &str, text: &str) {
         let path = self.vault.join(rel);
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(path, text).unwrap();
     }
 
-    fn sidecar_id(&self, rel: &str) -> String {
+    pub(crate) fn sidecar_id(&self, rel: &str) -> String {
         read_file_meta(&self.file(rel), 0).unwrap().id
     }
 
-    fn titles(&self) -> Vec<(String, Option<String>)> {
+    pub(crate) fn titles(&self) -> Vec<(String, Option<String>)> {
         let mut all: Vec<_> = self
             .canvases
             .list()
@@ -69,7 +69,7 @@ impl World {
     }
 
     /// Every live canvas as (vault-relative `/`-joined document path, id, folder), by path.
-    fn placements(&self) -> Vec<(String, String, Option<String>)> {
+    pub(crate) fn placements(&self) -> Vec<(String, String, Option<String>)> {
         let mut all: Vec<_> = self
             .canvases
             .list()
@@ -106,7 +106,7 @@ impl World {
         }
     }
 
-    fn folder_paths(&self) -> Vec<String> {
+    pub(crate) fn folder_paths(&self) -> Vec<String> {
         let mut all: Vec<_> = self
             .canvases
             .list_folders()
@@ -119,7 +119,7 @@ impl World {
     }
 }
 
-fn on_disk(id: &str, label: &str) -> String {
+pub(crate) fn on_disk(id: &str, label: &str) -> String {
     let meta = FileMeta {
         id: id.to_owned(),
         created_at: NOW,

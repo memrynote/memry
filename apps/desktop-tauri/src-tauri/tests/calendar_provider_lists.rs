@@ -14,6 +14,8 @@ use memry_desktop::calendar_providers::caldav_accounts::CaldavAccounts;
 use memry_desktop::calendar_providers::caldav_sync::AUTH_FAILURES_KEY;
 use memry_desktop::calendar_providers::caldav_transport::{CaldavHttp, TIMEOUT};
 use memry_desktop::calendar_providers::credentials::{ProviderCredentials, SecretKind};
+use memry_desktop::calendar_providers::eventkit::EventKit;
+use memry_desktop::calendar_providers::eventkit::apple::AppleCalendar;
 use memry_desktop::calendar_providers::google::auth::{GoogleAuth, GoogleClientConfig};
 use memry_desktop::calendar_providers::google_accounts::GoogleAccounts;
 use memry_desktop::registry::AppConfig;
@@ -153,6 +155,16 @@ fn lists() -> Lists {
         memry_desktop::http::client(),
         Arc::new(ProviderCredentials::new(secrets.clone(), None)),
     );
+    // macOS Calendar over a helper that is not there: status reads the saved rows only.
+    app.manage(AppleCalendar::new(
+        Arc::new(EventKit::new(
+            std::env::consts::OS,
+            dir.path().join("memry-eventkit"),
+        )),
+        store.clone(),
+        Arc::new(|_| {}),
+        tauri::async_runtime::handle().inner().clone(),
+    ));
     app.manage(Arc::new(GoogleAccounts::new(auth, store)));
     Lists {
         mocked,
@@ -290,6 +302,14 @@ fn each_provider_answers_its_status_with_capabilities_on_request() {
         })
     );
     let eventkit = status("apple-eventkit", true);
+    assert_eq!(
+        (
+            &eventkit["connected"],
+            &eventkit["hasLocalAuth"],
+            &eventkit["accounts"]
+        ),
+        (&json!(false), &json!(false), &json!([]))
+    );
     assert_eq!(
         eventkit.get("capabilities").is_some(),
         cfg!(target_os = "macos")

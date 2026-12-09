@@ -383,13 +383,11 @@ enum Adopted {
     Repointed,
 }
 
-/// Drops the row of a deleted canvas whose document is gone, so a document put back at its path
-/// is adopted as a new canvas (`releaseRemovedCanvasPaths`). A deleted canvas whose document is
-/// still there keeps its row: its removal failed, and adopting it would undo the delete.
+/// [`files::release_if_gone`] for every deleted canvas.
 fn release_removed_paths(conn: &Connection, vault: &std::path::Path) -> Result<(), CanvasError> {
     for (id, path, live) in files::all(conn)? {
-        if !live && matches!(read_canvas_file(vault, &path), Ok(None)) {
-            files::remove(conn, &id)?;
+        if !live {
+            files::release_if_gone(conn, vault, &id, &path)?;
         }
     }
     Ok(())

@@ -16,8 +16,10 @@ use memry_desktop::canvas::service::{CanvasCreateInput, CanvasUpdateInput};
 use memry_desktop::locale::LocaleService;
 use memry_desktop::registry::{AppConfig, VaultRegistry};
 use memry_desktop::seams::secure_store::{DeviceIdentityStore, KeyringStore, Store, StoreFactory};
+use memry_desktop::seams::transport::NativeTransport;
 use memry_desktop::session::{OpenSource, Session};
 use memry_desktop::shell::shutdown::{Deadline, ShutdownContext, ShutdownReason};
+use memry_desktop::telemetry::{Context, Sender, Service};
 use memry_tauri::commands::canvas::{
     canvas_can_upload_asset, canvas_create, canvas_duplicate, canvas_get, canvas_get_asset,
     canvas_list, canvas_list_assets, canvas_live_closed, canvas_live_opened, canvas_update,
@@ -204,6 +206,81 @@ fn a_save_over_the_sync_cap_announces_canvas_too_large() {
         json!(true)
     );
     assert_eq!(too_large(f.heard()), [json!({ "id": id })]);
+}
+
+/// `sync-bridge.test.ts:71,106` (#7328): an over-cap update or create sends
+/// `canvas_too_large` with `reportTooLarge`'s properties and the scene's byte count; a save at
+/// the cap sends nothing, and nothing is sent while the user has opted out.
+#[test]
+fn a_canvas_held_back_from_sync_is_tracked_as_canvas_too_large() {
+    use tauri::async_runtime::block_on as block;
+    let f = opened();
+    let app = || f.app.handle().clone();
+    let context = Context {
+        install_id: "i".into(),
+        session_id: "s".into(),
+        app_version: "1.0.0".into(),
+        build_channel: "production".into(),
+        platform: "linux".into(),
+        arch: "x64".into(),
+        locale: "en".into(),
+        timezone_offset_minutes: 0,
+    };
+    let sender = Sender::new("http://127.0.0.1:1/x", NativeTransport::loopback());
+    let telemetry = Arc::new(Service::start(f.dir.path(), context, sender, true));
+    f.app.manage(telemetry.clone());
+    let created = block(canvas_create(app(), CanvasCreateInput::default())).unwrap();
+    let id = created.summary.id;
+    // Each save is drawn over the last, so none keeps the scene before it as a copy.
+    let drawn_over = std::cell::RefCell::new(created.sha256);
+    let save = |len: usize| {
+        let input: CanvasUpdateInput = serde_json::from_value(json!({
+            "id": id, "scene": scene_of_len(len), "expectedSha256": *drawn_over.borrow(),
+        }))
+        .unwrap();
+        *drawn_over.borrow_mut() = block(canvas_update(app(), input)).unwrap().sha256;
+    };
+    let sent = || -> Vec<Value> {
+        let queued = telemetry.queued();
+        telemetry.set_enabled(false);
+        telemetry.set_enabled(true);
+        queued
+            .into_iter()
+            .filter(|event| event.name == "canvas_too_large")
+            .map(|event| {
+                json!([
+                    event.surface,
+                    event.action,
+                    event.object_type,
+                    event.result,
+                    event.metrics.and_then(|m| m.byte_count)
+                ])
+            })
+            .collect()
+    };
+    let event = |bytes: usize| json!(["sync", "push_blocked", "canvas", "skipped", bytes as f64]);
+
+    save(CANVAS_SCENE_SYNC_CAP_BYTES);
+    assert!(sent().is_empty());
+    save(CANVAS_SCENE_SYNC_CAP_BYTES + 1);
+    assert_eq!(sent(), [event(CANVAS_SCENE_SYNC_CAP_BYTES + 1)]);
+
+    let input = CanvasCreateInput {
+        scene: Some(scene_of_len(CANVAS_SCENE_SYNC_CAP_BYTES + 1)),
+        ..CanvasCreateInput::default()
+    };
+    let created = block(canvas_create(app(), input)).unwrap();
+    assert_eq!(sent(), [event(created.scene.len())]);
+    assert!(created.scene.len() > CANVAS_SCENE_SYNC_CAP_BYTES);
+
+    telemetry.set_enabled(false);
+    save(CANVAS_SCENE_SYNC_CAP_BYTES + 2);
+    assert!(telemetry.queued().is_empty(), "opted out");
+    let too_large = f
+        .heard()
+        .into_iter()
+        .filter(|(name, _)| name == CanvasTooLargeEvent::NAME);
+    assert_eq!(too_large.count(), 3, "the renderer is told either way");
 }
 
 fn scene(label: &str) -> String {

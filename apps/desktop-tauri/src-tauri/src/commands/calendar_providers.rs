@@ -1,7 +1,8 @@
 //! The calendar provider connect flow (#3546 29e): the commands of `ipc/calendar-handlers.ts:
 //! 462-575` that connect, disconnect, test ("discover") and writer-check a provider, each one call
 //! of `memry_desktop::calendar_providers::caldav_accounts::CaldavAccounts`. Google connects and
-//! disconnects through [`super::calendar_google`]; any other provider answers
+//! disconnects through [`super::calendar_google`], macOS Calendar (`apple-eventkit`) through
+//! [`super::calendar_eventkit`]; any other provider answers
 //! `Unsupported calendar provider: <id>`
 //! (`registry.ts:114`, byte-identical). A connect failure answers `success: false` with its
 //! `errorCode`; an input the schema refuses, or any other failure, throws.
@@ -33,6 +34,7 @@ use tauri::{AppHandle, Manager, Runtime, Wry};
 
 use super::blocking;
 use super::calendar::CalendarSourceMutationView;
+use super::calendar_eventkit::{self, EVENTKIT};
 use super::calendar_google;
 use super::error::{CommandError, ErrorKind, log_failure};
 use super::notes::open_vault;
@@ -285,6 +287,9 @@ pub async fn calendar_connect_provider(
     if provider == GOOGLE {
         return calendar_google::connect(&app, &open).await;
     }
+    if provider == EVENTKIT {
+        return calendar_eventkit::connect(&app, &open).await;
+    }
     let accounts = accounts(&app)?;
     if provider != CALDAV {
         return answer(
@@ -353,6 +358,9 @@ pub async fn calendar_refresh_provider(
     if provider == GOOGLE {
         return calendar_google::refresh(&app, &open).await;
     }
+    if provider == EVENTKIT {
+        return calendar_eventkit::refresh(&app, &open).await;
+    }
     let accounts = accounts(&app)?;
     if provider != CALDAV {
         return answer(
@@ -412,7 +420,7 @@ pub async fn calendar_retry_source_sync(
     if input.google_only == Some(true) && (source.provider != GOOGLE || !calendar) {
         return Ok(refused(text("errors:calendar.onlyGoogleSourcesRetryable")));
     }
-    if source.provider != GOOGLE && source.provider != CALDAV {
+    if ![GOOGLE, CALDAV, EVENTKIT].contains(&source.provider.as_str()) {
         return Ok(refused(unsupported(&source.provider)));
     }
     if !calendar {
@@ -422,6 +430,8 @@ pub async fn calendar_retry_source_sync(
     }
     let error = if source.provider == GOOGLE {
         calendar_google::retry(&app, &open, &source.id).await?
+    } else if source.provider == EVENTKIT {
+        calendar_eventkit::sync_source(&app, &open, &source.id).await?
     } else {
         // `retryCaldavSource`: the pull alone; its failure is answered as is.
         let outcome = accounts(&app)?.sync().sync_source(&open, &source.id).await;
@@ -466,6 +476,9 @@ pub async fn calendar_disconnect_provider(
     let open = open_vault(&app)?;
     if provider == GOOGLE {
         return calendar_google::disconnect(&app, &open, account_id.as_deref()).await;
+    }
+    if provider == EVENTKIT {
+        return calendar_eventkit::disconnect(&app, &open).await;
     }
     let accounts = accounts(&app)?;
     let failure = if provider == CALDAV {

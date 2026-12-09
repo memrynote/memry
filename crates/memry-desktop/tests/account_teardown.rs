@@ -467,6 +467,7 @@ async fn an_unknown_binding_is_checked_again_after_a_minute_and_reported_once() 
         on_folder_prune: Arc::new(|_| {}),
         tier: None,
         on_gate: Arc::new(|_| {}),
+        on_calendar_push: Arc::new(|| {}),
     });
     let start = tokio::time::Instant::now();
     let session = s.session.clone();

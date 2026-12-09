@@ -3317,7 +3317,7 @@ export type CommandError = {
 };
 
 /**  `CaldavConnectErrorCode`. */
-export type ConnectCode = "invalid_url" | "unauthorized" | "unreachable" | "not_caldav" | "no_calendars" | "outdated_devices" | "sync_failed";
+export type ConnectCode = "invalid_url" | "unauthorized" | "unreachable" | "not_caldav" | "no_calendars" | "outdated_devices" | "sync_failed" | "unsupported_platform" | "unavailable" | "permission_denied" | "permission_restricted" | "permission_write_only" | "permission_not_determined";
 
 /**  `ContentType`. */
 export type ContentType = "note" | "journal" | "task" | "inbox";

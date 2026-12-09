@@ -4,9 +4,7 @@
 use std::collections::HashSet;
 
 use memry_core::domain::canvas::file_format::{strip_file_meta, with_file_meta};
-use memry_core::domain::canvas::{
-    self, Canvas, CanvasEdit, NewCanvas, SyncHold, Updated, canonical_scene,
-};
+use memry_core::domain::canvas::{self, Canvas, CanvasEdit, NewCanvas, Updated, canonical_scene};
 use rusqlite::Connection;
 
 use super::assets;
@@ -16,8 +14,8 @@ use super::scene_file::{
     rename_canvas_file, write_canvas_file,
 };
 use super::service::{
-    CanvasError, CanvasService, CanvasUpdateInput, Found, Update, Written, file_stem, meta,
-    stored_folder, summary,
+    CanvasError, CanvasService, CanvasUpdateInput, Found, Update, Written, file_stem, held_bytes,
+    meta, stored_folder, summary,
 };
 use super::settle::Settled;
 
@@ -199,7 +197,7 @@ impl CanvasService {
                 files::put(conn, id, &row, now_ms)?;
             }
             let outcome = Update::Saved {
-                too_large: saved.sync != SyncHold::Queued,
+                too_large: held_bytes(saved.sync),
                 sha256: token,
                 summary: summary(saved.canvas),
                 conflict_copy,
