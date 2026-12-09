@@ -81,6 +81,8 @@ pub fn create_main(
         None => builder.center(),
     };
     let window = webview_profile(builder, app).build()?;
+    #[cfg(target_os = "linux")]
+    crate::shell::webview_locale::install(&window);
     navigation_guard::install(app, &window);
     load_failure::install(app, &window);
     zoom::apply_to(&window, state.zoom);

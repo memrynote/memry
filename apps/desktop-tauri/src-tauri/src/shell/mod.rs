@@ -29,3 +29,5 @@ pub mod services;
 pub mod terminal_shim;
 pub mod test_origin;
 pub mod vault_boot;
+#[cfg(target_os = "linux")]
+pub mod webview_locale;
