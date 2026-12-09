@@ -19,6 +19,8 @@
 mod desktop_api;
 mod desktop_describe;
 mod desktop_export;
+mod desktop_readback;
+mod desktop_write;
 mod editor;
 mod note_sync;
 pub mod preview;

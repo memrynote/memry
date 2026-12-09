@@ -25,7 +25,10 @@ use crate::error::{CoreError, FailureKind};
 use crate::notes::error::NotesError;
 use crate::notes::service::NotesService;
 use crate::session::OpenVault;
-use view::{NotesByTagInput, NotesByTagView, ReorderInput, TagCategoryView, TagWithCountView};
+use view::{
+    JournalTagCount, NotesByTagInput, NotesByTagView, ReorderInput, TagCategoryView,
+    TagWithCountView,
+};
 
 #[derive(Debug, thiserror::Error)]
 pub enum TagsError {
@@ -64,6 +67,26 @@ pub fn all_with_counts(open: &OpenVault) -> Result<Vec<TagWithCountView>, Storag
         .into_iter()
         .map(TagWithCountView::from)
         .collect())
+}
+
+/// `journal:getAllTags` (`journal-handlers.ts:314`): each tag of the notes and journal days with
+/// its count, most used first.
+pub fn note_counts(open: &OpenVault) -> Result<Vec<JournalTagCount>, StorageError> {
+    Ok(open
+        .search
+        .note_tag_counts()?
+        .into_iter()
+        .map(|(tag, count)| JournalTagCount { tag, count })
+        .collect())
+}
+
+/// `search:get-all-tags` (`search-handlers.ts:293`): every tag of the notes, tasks and captures,
+/// sorted. A failed read is logged and answers none, as Electron's handler does.
+pub fn all_names(open: &OpenVault) -> Vec<String> {
+    open.search.all_tag_names().unwrap_or_else(|error| {
+        tracing::error!(scope = "Search", "get all tags failed: {error}");
+        Vec::new()
+    })
 }
 
 /// Whether `tag` was renamed away or deleted, for a tag's tab that may have missed the event

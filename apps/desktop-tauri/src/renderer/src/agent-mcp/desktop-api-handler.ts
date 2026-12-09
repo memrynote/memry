@@ -126,7 +126,8 @@ export async function answerDesktopApiRequest(
   const { operation } = parsed.data
   try {
     const fn = desktopApiOperation(operation)
-    if (!fn) throw new Error(`Desktop API operation is unavailable: ${operation}`)
+    // Electron's text for a domain method that is not a function (`desktop-api-handler.ts:28`).
+    if (!fn) throw new Error(`Desktop API operation is not callable: ${operation}`)
     const args = await normalizeDesktopApiArgs(operation, parsed.data.args)
     return { ok: true, data: await fn(...args) }
   } catch (error) {

@@ -4,6 +4,7 @@ import type {
   JournalClientAPI,
   JournalEntry,
   JournalStreak,
+  JournalTagCount,
   MonthEntryPreview,
   MonthStats,
   JournalEntryCreatedEvent,
@@ -132,6 +133,9 @@ const ported = {
   /** The live days in `from..to` with their property values, and every property in use. */
   getPropertyRows: (from: string, to: string): Promise<GetPropertyRowsOutput> =>
     commands.journalGetPropertyRows(from, to),
+
+  /** Each tag of the notes and journal days with its count, most used first. */
+  getAllTags: (): Promise<JournalTagCount[]> => commands.journalGetAllTags(),
 
   /** The tasks due on the day and the count overdue before it. */
   getDayContext: (date: string): Promise<DayContext> => commands.journalGetDayContext(date)

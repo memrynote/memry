@@ -114,7 +114,7 @@ describe('answerDesktopApiRequest', () => {
       ok: false,
       error: {
         code: 'DESKTOP_API_ERROR',
-        message: 'Desktop API operation is unavailable: bookmarks.list'
+        message: 'Desktop API operation is not callable: bookmarks.list'
       }
     })
     expect(mocks.logError).toHaveBeenCalled()
