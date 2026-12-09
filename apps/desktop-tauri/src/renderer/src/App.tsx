@@ -126,6 +126,7 @@ import { AgentFeatureProvider } from '@/agent-chat/agent-feature-provider'
 import { AgentTabTitleSync } from '@/agent-chat/agent-tab-title-sync'
 import { useAgentMcpCurrentNoteResponder } from '@/agent-mcp/current-note-handler'
 import { useAgentMcpInsertAtCursorResponder } from '@/agent-mcp/insert-at-cursor-handler'
+import { useAgentMcpDesktopApiResponder } from '@/agent-mcp/desktop-api-handler'
 import { useAgentMcpCanvasWriteResponder } from '@/agent-mcp/canvas-write-handler'
 import { CanvasTabTitleSync } from '@/components/tabs/canvas-tab-title-sync'
 import { HomeTabTitleSync } from '@/components/tabs/home-tab-title-sync'
@@ -257,6 +258,7 @@ const AppContent = (): React.JSX.Element => {
   const { enabled: aiEnabled } = useAISettingsContext()
   useAgentMcpCurrentNoteResponder({ enabled: aiEnabled })
   useAgentMcpInsertAtCursorResponder({ enabled: aiEnabled })
+  useAgentMcpDesktopApiResponder({ enabled: aiEnabled })
   useAgentMcpCanvasWriteResponder({ enabled: aiEnabled })
   useRecordRecentlyOpened()
   const lastTrackedTabTypeRef = useRef<TabType | null>(null)

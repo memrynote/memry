@@ -31,9 +31,8 @@ use crate::agent_chat::{Chat, Script, chat_on};
 use crate::inbox::counted_passes;
 use crate::task_push::pushed;
 
-/// Electron's tools that answer "not available in this build yet" here: the desktop API write
-/// and read, ported by a later stage of Step 28.
-const UNPORTED: [&str; 2] = ["vault_desktop_read", "vault_desktop_write"];
+/// Electron's tools that answer "not available in this build yet" here: none.
+const UNPORTED: [&str; 0] = [];
 
 /// The host `shell::agent` builds for `open`, with no PDF worker and no PDF printer.
 fn tools(

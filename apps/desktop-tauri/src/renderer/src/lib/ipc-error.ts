@@ -130,6 +130,19 @@ export function commandErrorCode(error: unknown): string | undefined {
   return isCommandError(error) ? error.code : undefined
 }
 
+/**
+ * The fixed English text of a lock refusal, for callers that hand the message
+ * to an agent rather than to the user; null for any other failure. Agents use
+ * this so the model reads the same text in every locale (#2606).
+ */
+export function getVaultLockRefusal(error: unknown): string | null {
+  let raw = ''
+  if (error instanceof Error || isCommandError(error)) raw = error.message
+  else if (typeof error === 'string') raw = error
+  const message = stripKnownPrefixes(raw)
+  return FIXED_MESSAGE_KEYS.has(message) ? message : null
+}
+
 function rawMessage(error: unknown): string {
   if (error instanceof Error) return error.message
   if (typeof error === 'string') return error

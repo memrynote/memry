@@ -7,7 +7,8 @@
 //! one given both, the inbox write tools only on one given the app's inbox events
 //! ([`DesktopToolHost::with_inbox_writes`]), and the canvas writes only on one given the app's
 //! canvas routes ([`DesktopToolHost::with_canvas_writes`]); without them they answer "not
-//! available".
+//! available". The desktop API tools run in the turn's window over the renderer of
+//! [`DesktopToolHost::with_renderer`].
 //!
 //! The host belongs to one vault: every call reads the session's open vault and refuses when it
 //! is not the vault the agent was built for, so a tool never reads another vault's data after a
@@ -15,6 +16,7 @@
 //!
 //! [`ToolRegistry`]: crate::agent::mcp::ToolRegistry
 
+mod desktop_api;
 mod desktop_describe;
 mod desktop_export;
 mod editor;
@@ -228,7 +230,8 @@ impl VaultToolHost for DesktopToolHost {
                 .map(ToolReply::new)
             }
             view_file::TOOL => self.view_file(args).await,
-            desktop_export::TOOL => self.desktop_write(args).await,
+            desktop_api::READ => self.desktop_api(tool, args, window).await,
+            desktop_export::TOOL => self.desktop_write(args, window).await,
             _ if write_notes::TOOLS.contains(&tool)
                 || (write_note_actions::TOOLS.contains(&tool) && !is_task_tag(tool, &args))
                 || [
