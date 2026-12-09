@@ -284,3 +284,85 @@ async fn the_reply_names_the_folders_the_write_created() {
         .await;
     assert!(reply.get("created_folders").is_none(), "{reply}");
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_note_write_replies_with_the_body_the_save_stored() {
+    // The window "saves" a body it never writes, so the note keeps `- [ ] old\n`.
+    let plan = Arc::new(Mutex::new(String::new()));
+    let note_id = plan.clone();
+    let app = app(move |operation, args| match operation {
+        "notes.update" => json!({
+            "warnings": ["earlier"],
+            "success": true,
+            "note": { "id": args[0]["id"], "content": args[0]["content"] },
+        }),
+        "notes.create" => json!({
+            "success": true,
+            "note": { "id": *note_id.lock().unwrap(), "content": args[0]["content"] },
+        }),
+        _ => json!({ "success": true }),
+    });
+    let id = app.plan_id();
+    *plan.lock().unwrap() = id.clone();
+    let warning = |sent: usize| {
+        format!(
+            "The stored body is not the body this write sent. Sent {sent} bytes, stored 10 bytes. \
+             Read it back to see what was stored."
+        )
+    };
+
+    // The byte count is the body after the checkbox step: `- [ ] old\n- [ ] new {check}`.
+    let reply = app
+        .write(
+            "notes.update",
+            json!([{ "id": id, "content": "- [ ] old\n- [ ] new" }]),
+        )
+        .await;
+    assert_eq!(
+        reply,
+        json!({
+            "warnings": ["earlier", warning(27)],
+            "success": true,
+            "note": { "id": id, "content": "- [ ] old\n" },
+        })
+    );
+    assert_eq!(
+        reply.as_object().unwrap().keys().next().unwrap(),
+        "warnings"
+    );
+
+    let reply = app
+        .write(
+            "notes.create",
+            json!([{ "title": "T", "content": "Hello" }]),
+        )
+        .await;
+    assert_eq!(
+        reply,
+        json!({
+            "warnings": [warning(5)],
+            "success": true,
+            "note": { "id": id, "content": "- [ ] old\n" },
+        })
+    );
+    assert_eq!(
+        reply.as_object().unwrap().keys().next().unwrap(),
+        "warnings"
+    );
+
+    // A save that stored the body sent adds no warning.
+    let reply = app
+        .write(
+            "notes.update",
+            json!([{ "id": id, "content": "- [ ] old" }]),
+        )
+        .await;
+    assert_eq!(
+        reply,
+        json!({
+            "warnings": ["earlier"],
+            "success": true,
+            "note": { "id": id, "content": "- [ ] old\n" },
+        })
+    );
+}

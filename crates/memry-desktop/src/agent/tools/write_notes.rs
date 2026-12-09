@@ -362,11 +362,17 @@ pub(super) fn folders_to_create(root: &Path, folder: &str) -> Vec<String> {
     let mut missing = Vec::new();
     for depth in 1..=segments.len() {
         let relative = segments[..depth].join("/");
-        if !missing.is_empty() || !root.join(&relative).exists() {
+        if !missing.is_empty() || !folder_exists(&root.join(&relative)) {
             missing.push(relative);
         }
     }
     missing
+}
+
+/// `folderExists` (`tools/created-folders.ts:10-18`): only a path that is not there is missing;
+/// one that cannot be read counts as existing.
+pub(super) fn folder_exists(path: &Path) -> bool {
+    !matches!(std::fs::metadata(path), Err(error) if error.kind() == std::io::ErrorKind::NotFound)
 }
 
 /// Every window hears the settings when the journal folder changed from `before`.

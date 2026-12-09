@@ -179,3 +179,23 @@ fn a_failed_read_back_says_the_write_landed() {
          Read the record to see what was stored."
     );
 }
+
+/// `folderExists`: a folder that cannot be read is there, so it is neither predicted nor named.
+#[cfg(unix)]
+#[test]
+fn a_folder_that_cannot_be_read_counts_as_existing() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    std::fs::create_dir_all(root.join("Locked/Inner")).unwrap();
+    std::fs::set_permissions(root.join("Locked"), std::fs::Permissions::from_mode(0o000)).unwrap();
+    let predicted = desktop_write_folders_to_create(
+        root,
+        "notes.create",
+        &[json!({ "folder": "Locked/Inner" })],
+    );
+    let named = with_created_folders(json!({}), &["Locked/Inner".to_owned()], root);
+    std::fs::set_permissions(root.join("Locked"), std::fs::Permissions::from_mode(0o755)).unwrap();
+    assert_eq!(predicted, Vec::<String>::new());
+    assert_eq!(named, json!({ "created_folders": ["Locked/Inner"] }));
+}

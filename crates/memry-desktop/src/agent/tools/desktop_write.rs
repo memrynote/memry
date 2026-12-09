@@ -14,6 +14,9 @@
 //!    ([`desktop_write_readback`]), or a warning when that read fails.
 //! 4. `withCreatedFolders` (`:77-89`): `created_folders` names the predicted folders that now
 //!    exist. The approval card names the operation only, as Electron's (`preview/desktop.rs`).
+//! 5. `desktopNoteWrite` (`tools/write-tools.ts:806-809`): a `notes.create` or `notes.update`
+//!    that sent a body replies with the body as stored in `note.content`, and with a warning
+//!    when the save stored another body than the one sent after step 1.
 //!
 //! Electron runs step 1 again inside the write's invoke (`handles-adapter.ts:677`); a second
 //! pass changes nothing, so it runs once here.
@@ -28,7 +31,10 @@ use serde_json::{Map, Value, json};
 use super::desktop_api::{reply_cap, shaped_call};
 use super::desktop_export::TOOL;
 use super::desktop_readback::desktop_write_readback;
-use super::write_notes::{checklists_become_tasks, folders_to_create, tool_folder};
+use super::write_notes::{
+    body_warnings, checklists_become_tasks, folder_exists, folders_to_create, stored_body,
+    tool_folder, with_warnings,
+};
 use super::{DesktopToolHost, arg, internal, not_available};
 use crate::agent::mcp::{ToolError, ToolReply};
 use crate::journal::read_entry;
@@ -97,8 +103,19 @@ impl DesktopToolHost {
             }
             _ => data,
         };
+        let value = with_created_folders(value, &predicted, &open.path);
+        let value = match desktop_note_write(&operation, &call_args, &value) {
+            Some((id, sent)) => {
+                let read = open.clone();
+                let stored = tokio::task::spawn_blocking(move || stored_body(&read, &id))
+                    .await
+                    .map_err(internal)?;
+                with_stored_body(value, &sent, stored)
+            }
+            None => value,
+        };
         Ok(ToolReply {
-            value: with_created_folders(value, &predicted, &open.path),
+            value,
             image: None,
             cap: Some(reply_cap(&operation)),
         })
@@ -111,6 +128,35 @@ pub(super) fn read_back_failed_warning(reason: &str) -> String {
         "The write landed, but reading it back failed ({reason}). \
          Read the record to see what was stored."
     )
+}
+
+/// `desktopNoteWrite` (`tools/write-replies.ts:64-79`): the note and the body a note write sent.
+/// `notes.update` names the note in its input, `notes.create` in its reply.
+fn desktop_note_write(operation: &str, args: &[Value], reply: &Value) -> Option<(String, String)> {
+    let input = args.first()?.as_object()?;
+    let sent = input.get("content")?.as_str()?;
+    let id = match operation {
+        "notes.update" => input.get("id")?.as_str()?,
+        "notes.create" => reply.get("note")?.as_object()?.get("id")?.as_str()?,
+        _ => return None,
+    };
+    Some((id.to_owned(), sent.to_owned()))
+}
+
+/// `withStoredNoteContent` and `withWarnings(.., bodyWarnings(..))` (`write-replies.ts:82-104`):
+/// `note.content` is the body as stored, and a stored body other than the one sent adds a
+/// warning after any the reply holds.
+fn with_stored_body(mut reply: Value, sent: &str, stored: Option<String>) -> Value {
+    let warnings = body_warnings(sent, stored.as_deref());
+    if let (Some(stored), Some(note)) =
+        (stored, reply.get_mut("note").and_then(Value::as_object_mut))
+    {
+        note.insert("content".to_owned(), Value::String(stored));
+    }
+    if warnings.is_empty() {
+        return reply;
+    }
+    with_warnings(as_record(reply), warnings)
 }
 
 /// A reply as an object to add fields to; any other answer under `result`.
@@ -309,7 +355,7 @@ pub(super) fn with_created_folders(reply: Value, predicted: &[String], root: &Pa
     }
     let created: Vec<&String> = predicted
         .iter()
-        .filter(|folder| root.join(folder).exists())
+        .filter(|folder| folder_exists(&root.join(folder)))
         .collect();
     if created.is_empty() {
         return reply;
