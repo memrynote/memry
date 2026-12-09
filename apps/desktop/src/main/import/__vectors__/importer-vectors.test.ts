@@ -613,7 +613,7 @@ function setTimes(dir: string): void {
 }
 
 async function runCase(
-  source: string,
+  inputDir: string,
   importer: Importer,
   c: VectorCase,
   departures: Departure[],
@@ -622,7 +622,7 @@ async function runCase(
 ): Promise<unknown> {
   const work = fs.mkdtempSync(path.join(os.tmpdir(), 'memry-import-vectors-'))
   try {
-    fs.cpSync(path.join(VECTORS, source, 'input'), work, { recursive: true })
+    fs.cpSync(inputDir, work, { recursive: true })
     setTimes(work)
     const unroot = (text: string): string =>
       text
@@ -706,16 +706,35 @@ describe('importer vectors', () => {
 
   for (const { source, importer, run, preview, cases, departures = [], build } of SOURCES) {
     it(`${source}/expected.json matches the TypeScript importer`, async () => {
-      if (build && process.env.MEMRY_WRITE_VECTORS === '1')
-        build(path.join(VECTORS, source, 'input'))
-      const recorded: unknown[] = []
-      for (const c of cases)
-        recorded.push(
-          await runCase(source, importer, c, departures, run, preview ?? importer.preview)
-        )
+      const inputDir = path.join(VECTORS, source, 'input')
+      if (build && process.env.MEMRY_WRITE_VECTORS === '1') build(inputDir)
+      const record = async (dir: string): Promise<unknown[]> => {
+        const recorded: unknown[] = []
+        for (const c of cases)
+          recorded.push(
+            await runCase(dir, importer, c, departures, run, preview ?? importer.preview)
+          )
+        return recorded
+      }
+      const recorded = await record(inputDir)
       const file = path.join(VECTORS, source, 'expected.json')
       const text = vectorText(file, { source, cases: recorded })
       expect(fs.readFileSync(file, 'utf8'), STALE).toBe(text)
+      // A built input is compared by what the importer reads from it, not byte for byte: gzip
+      // output differs between zlib builds.
+      const rebuilt = async (write: (input: string) => void): Promise<unknown[]> => {
+        const fresh = fs.mkdtempSync(path.join(os.tmpdir(), 'memry-import-vectors-input-'))
+        try {
+          write(fresh)
+          return await record(fresh)
+        } finally {
+          fs.rmSync(fresh, { recursive: true, force: true })
+        }
+      }
+      expect(
+        build ? await rebuilt(build) : recorded,
+        `${source} input differs from its builder: run with MEMRY_WRITE_VECTORS=1`
+      ).toEqual(recorded)
       for (const fix of departures) {
         expect(departureHits.get(fix) ?? 0, `${fix.name} changed no note`).toBeGreaterThan(0)
       }
