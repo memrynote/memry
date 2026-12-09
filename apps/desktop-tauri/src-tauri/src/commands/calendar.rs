@@ -27,6 +27,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, Runtime};
 
 use super::blocking;
+use super::calendar_eventkit;
 use super::error::CommandError;
 use super::notes::open_vault;
 use crate::events::{CalendarChangeEntityType, CalendarChangedEvent, broadcast};
@@ -451,8 +452,8 @@ pub async fn calendar_update_source_selection<R: Runtime>(
             };
             match service.set_source_selected(open, input.id, input.is_selected) {
                 Ok(source) => Ok(CalendarSourceMutationView {
+                    source: Some(calendar_eventkit::on_selection(app, open, source)),
                     success: true,
-                    source: Some(source),
                     error: None,
                 }),
                 Err(CalendarError::NotFound(_)) => Ok(refused("errors:calendar.sourceNotFound")),

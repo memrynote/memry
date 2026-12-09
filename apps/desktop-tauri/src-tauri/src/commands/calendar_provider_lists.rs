@@ -19,6 +19,7 @@ use serde_json::Value;
 use tauri::{AppHandle, Manager, Runtime};
 
 use super::blocking;
+use super::calendar_eventkit;
 use super::calendar_google;
 use super::calendar_providers::{self, ProviderRequestInput};
 use super::error::{CommandError, log_failure};
@@ -84,6 +85,8 @@ pub async fn calendar_get_provider_status<R: Runtime>(
             .status(&open)
             .await
             .map_err(|e| thrown(COMMAND, &e))?
+    } else if provider == calendar_eventkit::EVENTKIT {
+        calendar_eventkit::status(&app, &open).await?
     } else {
         let accounts = calendar_providers::accounts(&app)?;
         accounts

@@ -414,3 +414,377 @@ fn the_helper_sits_beside_the_app_binary() {
         PathBuf::from("/Applications/MemryNote.app/Contents/MacOS/memry-eventkit")
     );
 }
+
+// The "This Mac" provider over a real vault (`eventkit-provider.test.ts`): the fake helper answers
+// from files the test rewrites, and every row lands in the core's device-local store.
+
+mod mirror {
+    use std::sync::Arc;
+
+    use memry_core::api::calendar::VaultCalendar;
+    use memry_core::domain::calendar_items::device_sources::DeviceSource;
+    use memry_core::seams::secure_store::SecureStore;
+    use memry_desktop::calendar_providers::caldav_discover::ConnectCode;
+    use memry_desktop::calendar_providers::eventkit::EventKit;
+    use memry_desktop::calendar_providers::eventkit::apple::AppleCalendar;
+    use memry_desktop::calendar_providers::eventkit::mirror::{ACCOUNT_SOURCE_ID, PROVIDER};
+    use memry_desktop::calendar_providers::provider_status::ReconnectReason;
+    use memry_desktop::registry::{AppConfig, VaultRegistry};
+    use memry_desktop::session::{OpenSource, OpenVault, Session};
+
+    use super::Fake;
+    use crate::device_key::with_device_key;
+
+    const CASES: &str = r#"    authorizationStatus) printf '{"id":%s,"result":"%s"}\n' "$id" "$(cat "$dir/status")" ;;
+    requestFullAccess) cat "$dir/grant" > "$dir/status"; printf '{"id":%s,"result":"%s"}\n' "$id" "$(cat "$dir/status")" ;;
+    listCalendars) printf '{"id":%s,"result":%s}\n' "$id" "$(cat "$dir/calendars")" ;;
+    listEvents) printf '{"id":%s,"result":%s}\n' "$id" "$(cat "$dir/events")" ;;
+"#;
+    const WORK: &str = "apple-eventkit:cal-work";
+    const HOME: &str = "apple-eventkit:cal-home";
+
+    struct Rig {
+        _dir: tempfile::TempDir,
+        fake: Fake,
+        open: OpenVault,
+        store: Arc<dyn SecureStore>,
+        apple: Arc<AppleCalendar>,
+    }
+
+    impl Rig {
+        async fn new(os: &'static str) -> Self {
+            let fake = Fake::new(CASES);
+            let rig_dir = tempfile::tempdir().unwrap();
+            std::fs::create_dir_all(rig_dir.path().join("app")).unwrap();
+            let vault = rig_dir.path().join("vault");
+            std::fs::create_dir_all(&vault).unwrap();
+            let config = AppConfig::load(rig_dir.path().join("app").join("memry-config.json"));
+            let session = Session::new(VaultRegistry::new(Arc::new(config)));
+            let open = tokio::task::spawn_blocking(move || {
+                session.open(&vault, OpenSource::Select).unwrap().vault
+            })
+            .await
+            .unwrap();
+            let store = with_device_key();
+            let apple = AppleCalendar::new(
+                Arc::new(EventKit::new(os, fake.helper.clone())),
+                store.clone(),
+                Arc::new(|_| {}),
+                tokio::runtime::Handle::current(),
+            );
+            let rig = Self {
+                _dir: rig_dir,
+                fake,
+                open,
+                store,
+                apple,
+            };
+            rig.set("status", "full_access");
+            rig.set("grant", "full_access");
+            rig.set(
+                "calendars",
+                r##"[{"id":"cal-work","title":"Work","color":"#ff0000","type":"caldav","sourceTitle":"iCloud"},{"id":"cal-home","title":"Home","type":"local"}]"##,
+            );
+            rig.set_events(&[("cal-work", "standup"), ("cal-home", "dinner")]);
+            rig
+        }
+
+        fn set(&self, name: &str, value: &str) {
+            std::fs::write(self.fake.dir.path().join(name), value).unwrap();
+        }
+
+        /// One timed event today per `(calendar, external id)`, plus a cancelled one.
+        fn set_events(&self, events: &[(&str, &str)]) {
+            let day = chrono::Utc::now().format("%Y-%m-%d");
+            let mut list: Vec<String> = events
+                .iter()
+                .map(|(calendar, id)| {
+                    format!(
+                        r#"{{"calendarId":"{calendar}","externalId":"{id}","title":"{id}","start":"{day}T09:00:00.000Z","end":"{day}T09:30:00.000Z","status":"confirmed","alarmMinutes":[10]}}"#
+                    )
+                })
+                .collect();
+            list.push(format!(
+                r#"{{"calendarId":"cal-work","externalId":"gone","title":"x","start":"{day}T10:00:00.000Z","status":"canceled"}}"#
+            ));
+            self.set("events", &format!("[{}]", list.join(",")));
+        }
+
+        fn calendar(&self) -> Arc<VaultCalendar> {
+            self.open.vault.calendar(self.store.clone()).unwrap()
+        }
+
+        async fn rows(&self) -> Vec<DeviceSource> {
+            let calendar = self.calendar();
+            tokio::task::spawn_blocking(move || {
+                calendar.device_sources(PROVIDER.to_owned()).unwrap()
+            })
+            .await
+            .unwrap()
+        }
+
+        async fn row(&self, id: &str) -> Option<DeviceSource> {
+            self.rows().await.into_iter().find(|row| row.id == id)
+        }
+
+        async fn count(&self, sql: &'static str) -> i64 {
+            let db = self.open.vault.db_handle();
+            tokio::task::spawn_blocking(move || {
+                db.call_blocking(move |conn| Ok(conn.query_row(sql, [], |r| r.get(0)).unwrap()))
+                    .unwrap()
+            })
+            .await
+            .unwrap()
+        }
+
+        async fn events(&self, source: &'static str) -> i64 {
+            let sql: &'static str = match source {
+                WORK => {
+                    "SELECT COUNT(*) FROM calendar_local_events WHERE source_id = 'apple-eventkit:cal-work'"
+                }
+                HOME => {
+                    "SELECT COUNT(*) FROM calendar_local_events WHERE source_id = 'apple-eventkit:cal-home'"
+                }
+                _ => "SELECT COUNT(*) FROM calendar_local_events",
+            };
+            self.count(sql).await
+        }
+
+        /// Rows queued for any device, or written to the synced store.
+        async fn shared(&self) -> (i64, i64) {
+            (
+                self.count("SELECT COUNT(*) FROM outbox").await,
+                self.count("SELECT COUNT(*) FROM sync_items").await,
+            )
+        }
+
+        async fn select(&self, id: &str, selected: bool) {
+            let (calendar, id) = (self.calendar(), id.to_owned());
+            tokio::task::spawn_blocking(move || {
+                calendar.set_source_selected(id, selected).unwrap()
+            })
+            .await
+            .unwrap();
+        }
+    }
+
+    #[tokio::test]
+    async fn connect_and_refresh_mirror_calendars_and_events_on_this_device_only() {
+        let rig = Rig::new("macos").await;
+        let before = rig.shared().await;
+
+        assert_eq!(rig.apple.connect(&rig.open).await.unwrap(), None);
+        let ids: Vec<String> = rig.rows().await.into_iter().map(|row| row.id).collect();
+        assert_eq!(ids, [ACCOUNT_SOURCE_ID, HOME, WORK]);
+        let work = rig.row(WORK).await.unwrap();
+        assert_eq!(
+            (work.title.as_str(), work.color.as_deref(), work.is_selected),
+            ("Work", Some("#ff0000"), true)
+        );
+        assert_eq!(work.sync_status, "ok", "the read is recorded");
+        assert_eq!(
+            (rig.events(WORK).await, rig.events(HOME).await),
+            (1, 1),
+            "the cancelled one is dropped"
+        );
+        let status = rig.apple.status(&rig.open).await.unwrap();
+        assert!(status.connected && status.has_local_auth);
+        assert_eq!((status.calendars.total, status.calendars.selected), (2, 2));
+        assert!(status.last_synced_at.is_some());
+
+        // Calendar.app drops Home and an event moves on: a refresh follows both.
+        rig.set(
+            "calendars",
+            r#"[{"id":"cal-work","title":"Work renamed","type":"caldav"}]"#,
+        );
+        rig.set_events(&[("cal-work", "retro"), ("cal-work", "planning")]);
+        assert_eq!(rig.apple.refresh(&rig.open).await.unwrap(), None);
+        assert!(
+            rig.row(HOME).await.is_none(),
+            "a calendar gone from Calendar.app leaves"
+        );
+        assert_eq!(rig.row(WORK).await.unwrap().title, "Work renamed");
+        assert_eq!((rig.events(WORK).await, rig.events("all").await), (2, 2));
+
+        assert_eq!(rig.shared().await, before, "nothing is queued or synced");
+    }
+
+    #[tokio::test]
+    async fn disconnect_removes_every_row_and_event_from_this_device() {
+        let rig = Rig::new("macos").await;
+        let before = rig.shared().await;
+        assert_eq!(rig.apple.connect(&rig.open).await.unwrap(), None);
+        assert_eq!(rig.events("all").await, 2);
+
+        rig.apple.disconnect(&rig.open).await.unwrap();
+        assert!(rig.rows().await.is_empty());
+        assert_eq!(rig.events("all").await, 0);
+        assert!(!rig.apple.status(&rig.open).await.unwrap().connected);
+        // A refresh after a disconnect has nothing to read and writes nothing.
+        assert_eq!(rig.apple.refresh(&rig.open).await.unwrap(), None);
+        assert!(rig.rows().await.is_empty());
+        assert_eq!(rig.shared().await, before);
+    }
+
+    #[tokio::test]
+    async fn a_first_connect_without_read_access_saves_nothing_and_answers_why() {
+        for (status, grant, code) in [
+            ("denied", "denied", ConnectCode::PermissionDenied),
+            (
+                "restricted",
+                "restricted",
+                ConnectCode::PermissionRestricted,
+            ),
+            ("write_only", "write_only", ConnectCode::PermissionWriteOnly),
+            // Never answered: the dialog shows, and its answer stands.
+            ("not_determined", "denied", ConnectCode::PermissionDenied),
+        ] {
+            let rig = Rig::new("macos").await;
+            rig.set("status", status);
+            rig.set("grant", grant);
+            let answer = rig.apple.connect(&rig.open).await.unwrap();
+            assert_eq!(answer.as_deref(), Some(code.as_str()), "{status}");
+            assert_eq!(ConnectCode::from_eventkit(code.as_str()), code);
+            assert!(rig.rows().await.is_empty(), "{status}");
+        }
+        let undecided = Rig::new("macos").await;
+        undecided.set("status", "not_determined");
+        assert_eq!(
+            undecided.apple.connect(&undecided.open).await.unwrap(),
+            None
+        );
+        assert_eq!(
+            undecided.events("all").await,
+            2,
+            "a granted dialog connects"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_revoke_purges_the_mirror_and_keeps_the_calendars_and_choices() {
+        let rig = Rig::new("macos").await;
+        let before = rig.shared().await;
+        rig.apple.connect(&rig.open).await.unwrap();
+        rig.select(HOME, false).await;
+
+        rig.set("status", "denied");
+        assert_eq!(
+            rig.apple.refresh(&rig.open).await.unwrap().as_deref(),
+            Some("permission_denied")
+        );
+        assert_eq!(rig.events("all").await, 0);
+        assert!(
+            !rig.row(HOME).await.unwrap().is_selected,
+            "the choice stays"
+        );
+        let account = rig.row(ACCOUNT_SOURCE_ID).await.unwrap();
+        assert_eq!(account.last_error.as_deref(), Some("permission_denied"));
+        let status = rig.apple.status(&rig.open).await.unwrap();
+        assert_eq!(
+            status.accounts[0].reconnect_reason,
+            Some(ReconnectReason::Rejected)
+        );
+        assert!(!status.has_local_auth);
+
+        // Access back in System Settings: the runner's check reads the window again.
+        rig.set("status", "full_access");
+        rig.apple.tick(&rig.open).await.unwrap();
+        assert_eq!((rig.events(WORK).await, rig.events(HOME).await), (1, 0));
+        assert_eq!(rig.row(ACCOUNT_SOURCE_ID).await.unwrap().last_error, None);
+
+        // A revoke the runner's check sees purges too.
+        rig.set("status", "write_only");
+        rig.apple.tick(&rig.open).await.unwrap();
+        assert_eq!(rig.events("all").await, 0);
+        assert_eq!(
+            rig.row(ACCOUNT_SOURCE_ID)
+                .await
+                .unwrap()
+                .last_error
+                .as_deref(),
+            Some("permission_write_only")
+        );
+        assert_eq!(rig.shared().await, before);
+    }
+
+    #[tokio::test]
+    async fn hide_drops_a_calendars_events_and_show_reads_them_again() {
+        let rig = Rig::new("macos").await;
+        let before = rig.shared().await;
+        rig.apple.connect(&rig.open).await.unwrap();
+
+        rig.select(WORK, false).await;
+        assert_eq!(rig.events(WORK).await, 0);
+        rig.apple.refresh(&rig.open).await.unwrap();
+        assert_eq!(
+            (rig.events(WORK).await, rig.events(HOME).await),
+            (0, 1),
+            "a hidden calendar is not read"
+        );
+        assert_eq!(
+            rig.apple
+                .status(&rig.open)
+                .await
+                .unwrap()
+                .calendars
+                .selected,
+            1
+        );
+
+        rig.select(WORK, true).await;
+        assert_eq!(rig.apple.sync_source(&rig.open, WORK).await, None);
+        assert_eq!(rig.events(WORK).await, 1);
+        assert_eq!(rig.shared().await, before);
+    }
+
+    #[tokio::test]
+    async fn a_calendar_of_a_directly_connected_account_starts_hidden() {
+        let rig = Rig::new("macos").await;
+        rig.set(
+            "calendars",
+            r#"[{"id":"cal-work","title":"Work","type":"caldav","sourceTitle":"iCloud"}]"#,
+        );
+        // An iCloud CalDAV account connected directly in Memry, as its synced source row.
+        let db = rig.open.vault.db_handle();
+        tokio::task::spawn_blocking(move || {
+            db.call_blocking(|conn| {
+                conn.execute(
+                    "INSERT INTO calendar_sources (id, provider, kind, account_id, remote_id, title,
+                       is_primary, is_selected, is_memry_managed, sync_status, metadata,
+                       created_at, modified_at)
+                     VALUES ('caldav-account:x', 'caldav', 'account', 'x', 'x', 'me@icloud.com',
+                       0, 1, 0, 'ok', '{\"preset\":\"icloud\"}', 0, 0)",
+                    [],
+                )
+                .unwrap();
+                Ok(())
+            })
+            .unwrap();
+        })
+        .await
+        .unwrap();
+        rig.apple.connect(&rig.open).await.unwrap();
+        let work = rig.row(WORK).await.unwrap();
+        assert!(!work.is_selected);
+        assert!(
+            work.metadata_json
+                .unwrap()
+                .contains(r#""connectedVia":"caldav""#)
+        );
+        assert_eq!(rig.events(WORK).await, 0);
+    }
+
+    #[tokio::test]
+    async fn off_macos_connect_refuses_and_nothing_is_spawned_or_saved() {
+        for os in ["windows", "linux"] {
+            let rig = Rig::new(os).await;
+            assert_eq!(
+                rig.apple.connect(&rig.open).await.unwrap().as_deref(),
+                Some(ConnectCode::UnsupportedPlatform.as_str())
+            );
+            assert_eq!(rig.apple.refresh(&rig.open).await.unwrap(), None);
+            assert!(rig.rows().await.is_empty());
+            assert_eq!(rig.fake.starts(), 0, "{os}");
+        }
+    }
+}
