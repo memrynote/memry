@@ -10,6 +10,7 @@ use std::sync::Arc;
 
 use memry_desktop::attachments::{MAX_FILE_SIZE, RemoteImages};
 use memry_desktop::error::CoreError;
+use memry_desktop::home::cover_bytes::sync_cover_bytes;
 use memry_desktop::home::covers::{CoverFailure, CoverImage, SetCoverOutcome};
 use memry_desktop::home::{
     CoverFramingInput, HomeBoards, HomePageCreateInput, HomePageUpdateInput, HomePageView,
@@ -63,6 +64,25 @@ fn updated<R: Runtime>(app: &AppHandle<R>, id: String) {
     broadcast(app, HomePageUpdatedEvent { id });
 }
 
+/// Moves the cover bytes the boards owe ([`sync_cover_bytes`]); a cover file that landed
+/// announces its board.
+async fn sync_covers<R: Runtime>(app: AppHandle<R>, board_id: Option<String>) {
+    let opened = blocking("home_pages_sync_covers", {
+        let app = app.clone();
+        move || boards(&app)
+    })
+    .await;
+    let Ok(boards) = opened else { return };
+    for id in sync_cover_bytes(Arc::new(boards), board_id).await {
+        updated(&app, id);
+    }
+}
+
+/// [`sync_covers`] off the call.
+fn spawn_sync_covers<R: Runtime>(app: &AppHandle<R>, board_id: Option<String>) {
+    tauri::async_runtime::spawn(sync_covers(app.clone(), board_id));
+}
+
 fn core<T, E: CoreError>(result: Result<T, E>) -> Result<T, CommandError> {
     result.map_err(|error| CommandError::from_core(&error))
 }
@@ -77,6 +97,7 @@ fn missing(what: &'static str) -> CommandError {
 pub async fn home_pages_list<R: Runtime>(
     app: AppHandle<R>,
 ) -> Result<Vec<HomePageView>, CommandError> {
+    spawn_sync_covers(&app, None);
     blocking("home_pages_list", move || core(boards(&app)?.list())).await
 }
 
@@ -158,6 +179,7 @@ pub async fn home_pages_reorder<R: Runtime>(
 fn announce<R: Runtime>(app: &AppHandle<R>, outcome: SetCoverOutcome) -> SetCoverOutcome {
     if let SetCoverOutcome::Saved { page } = &outcome {
         updated(app, page.id.clone());
+        spawn_sync_covers(app, Some(page.id.clone()));
     }
     outcome
 }
@@ -299,16 +321,19 @@ pub async fn home_pages_remove_cover<R: Runtime>(
     .await
 }
 
-/// Brings the board's cover files in line with its cover. Until Step 30f syncs cover bytes,
-/// this only prunes files the cover no longer names.
+/// Brings the board's cover files in line with its cover: prunes the files it no longer names,
+/// then uploads or downloads its bytes.
 #[tauri::command]
 #[specta::specta]
 pub async fn home_pages_materialize_cover<R: Runtime>(
     app: AppHandle<R>,
     id: String,
 ) -> Result<(), CommandError> {
-    blocking("home_pages_materialize_cover", move || {
-        core(boards(&app)?.reconcile(Some(&id)))
+    blocking("home_pages_materialize_cover", {
+        let (app, id) = (app.clone(), id.clone());
+        move || core(boards(&app)?.reconcile(Some(&id)))
     })
-    .await
+    .await?;
+    sync_covers(app, Some(id)).await;
+    Ok(())
 }

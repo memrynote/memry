@@ -29,6 +29,7 @@ use memry_core::domain::canvas_folder;
 use memry_core::sync::driver::{AppliedOutcome, AppliedRecord, ApplyObserver};
 use rusqlite::{Connection, OptionalExtension};
 
+use super::asset_sync::restore_assets;
 use super::dirs::remove_empty_canvas_folder_dirs;
 use super::files::{self, FileRow};
 use super::reconcile::now_ms;
@@ -57,7 +58,7 @@ pub type CanvasSyncedHook = Arc<dyn Fn(CanvasSynced) + Send + Sync>;
 
 /// The applied-record observer of one open vault's sync.
 pub struct CanvasMirror {
-    pub service: CanvasService,
+    pub service: Arc<CanvasService>,
     pub synced: CanvasSyncedHook,
 }
 
@@ -69,6 +70,31 @@ impl ApplyObserver for CanvasMirror {
     fn records_applied(&self, batch: &[AppliedRecord]) {
         for told in self.service.mirror_applied(batch, now_ms()) {
             (self.synced)(told);
+        }
+        self.restore_images(batch);
+    }
+}
+
+impl CanvasMirror {
+    /// Downloads the images a pulled canvas names and this device lacks (`restoreCanvasAssets`,
+    /// `canvas-handler.ts:107`), off the page: a slow or failed download never holds the apply.
+    /// A skipped record restores too (#2294, `canvas-handler.ts:341-349`): the re-pull of a page
+    /// is the only retry for an image whose download died with the process. A file already there
+    /// costs one existence check.
+    fn restore_images(&self, batch: &[AppliedRecord]) {
+        let pulled = batch
+            .iter()
+            .filter(|r| r.item_type == canvas::ITEM_TYPE && r.outcome != AppliedOutcome::Deleted);
+        for record in pulled {
+            let Ok(runtime) = tokio::runtime::Handle::try_current() else {
+                tracing::warn!(
+                    scope = SCOPE,
+                    "no runtime to restore a pulled canvas's images on"
+                );
+                return;
+            };
+            let service = Arc::clone(&self.service);
+            runtime.spawn(restore_assets(service, record.item_id.clone()));
         }
     }
 }

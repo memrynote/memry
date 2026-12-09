@@ -88,7 +88,7 @@ use super::push::PushCoordinator;
 use super::socket::{HintSink, RealtimeClient};
 use super::state::{PassTrigger, SyncState, WriteGate};
 use cipher::DirectoryCipher;
-pub use config::DriverConfig;
+pub use config::{DriverConfig, PrePushHooks};
 #[cfg(feature = "markdown")]
 use lock_seed::VaultLockSeed;
 pub use observer::{
@@ -268,6 +268,13 @@ impl SyncDriver {
         // A `SYNC_DELETE_WINS` answer is pulled by id with its markers, so
         // only a verified delete removes the local row (#5407).
         .with_pull(Arc::new(pull_loop().with_note_bodies(cipher.clone())));
+        let push = config
+            .pre_push_hooks
+            .0
+            .iter()
+            .fold(push, |push, (item_type, hook)| {
+                push.with_pre_push_hook(item_type, Arc::clone(hook))
+            });
         let bootstrap = Arc::new(BootstrapClient::new(Arc::clone(&http)).with_vault(&server_vault));
         let bodies = Arc::new(
             BodyPull::new(

@@ -14,10 +14,10 @@ use memry_core::seams::secure_store::{SecureStore, SecureStoreKey};
 use memry_core::sync::delete_keep::OwnWrites;
 use memry_core::sync::driver::progress::InitialSyncSink;
 use memry_core::sync::driver::socket_items::{SocketItemsOutcome, SocketSkip};
-use memry_core::sync::driver::{ApplyObserver, DriverConfig, SyncDriver};
+use memry_core::sync::driver::{ApplyObserver, DriverConfig, PrePushHooks, SyncDriver};
 use memry_core::sync::engine::{PassReport, PassSeed};
 use memry_core::sync::policy::ServerClock;
-use memry_core::sync::push::CrdtFlushPacing;
+use memry_core::sync::push::{CrdtFlushPacing, PrePushHook};
 use memry_core::sync::socket::HintSink;
 use memry_core::sync::socket_run::TerminalLatch;
 use memry_core::sync::state::PassTrigger;
@@ -212,6 +212,8 @@ pub struct VaultSyncBackend {
     own_writes: Option<Arc<dyn OwnWrites>>,
     first_sync: Option<FirstSyncRunning>,
     body_flush: Option<Arc<NoteBodyFlush>>,
+    /// Registered on the push coordinator of every driver this backend opens.
+    pre_push_hooks: PrePushHooks,
     keys: Arc<AtRestKeys>,
     /// Sync's hold on the at-rest key while a driver is open.
     guard: Arc<Mutex<Option<AtRestKeyGuard>>>,
@@ -250,6 +252,7 @@ impl VaultSyncBackend {
             own_writes: None,
             first_sync: None,
             body_flush: None,
+            pre_push_hooks: PrePushHooks::default(),
             keys,
             guard: Arc::default(),
             closes: Arc::default(),
@@ -301,6 +304,13 @@ impl VaultSyncBackend {
     /// The open vault's first-sync flag, held while a first sync runs (#5409).
     pub fn with_first_sync(mut self, running: FirstSyncRunning) -> Self {
         self.first_sync = Some(running);
+        self
+    }
+
+    /// Runs `hook` before each push of an `item_type` record by every driver this backend opens
+    /// (`canvas::holds`).
+    pub fn with_pre_push_hook(mut self, item_type: &str, hook: Arc<dyn PrePushHook>) -> Self {
+        self.pre_push_hooks.0.push((item_type.to_owned(), hook));
         self
     }
 
@@ -394,6 +404,7 @@ impl SyncBackend for VaultSyncBackend {
                         .body_flush
                         .clone()
                         .map(|flush| flush as Arc<dyn CrdtFlushPacing>),
+                    pre_push_hooks: self.pre_push_hooks.clone(),
                     ..DriverConfig::desktop()
                 },
                 self.seeds.clone(),

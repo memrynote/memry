@@ -395,7 +395,7 @@ fn the_asset_commands_answer_as_electron_does_with_no_sync() {
         .summary
         .id;
 
-    let can = tauri::async_runtime::block_on(canvas_can_upload_asset()).unwrap();
+    let can = tauri::async_runtime::block_on(canvas_can_upload_asset(app())).unwrap();
     assert_eq!(
         serde_json::to_value(can).unwrap(),
         json!({ "canUpload": false })

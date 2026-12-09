@@ -119,6 +119,13 @@ struct Live {
     inbox_due: Arc<Notify>,
 }
 
+/// [`AttachmentSync::owner_files`].
+#[derive(Clone)]
+pub struct OwnerFiles {
+    pub transfer: Arc<AttachmentTransfer>,
+    pub session: Arc<AuthSession>,
+}
+
 struct Running {
     live: Live,
     task: JoinHandle<()>,
@@ -246,6 +253,16 @@ impl AttachmentSync {
                 }
             }
         });
+    }
+
+    /// The running transfer and the session it signs in with, for the files a canvas or a board
+    /// owns: Electron's `getCanvasAssetIO` (`ipc/sync-attachment-handlers.ts:349-389`). `None`
+    /// while the drivers are stopped: signed out, or an open whose transfer was not built.
+    pub fn owner_files(&self) -> Option<OwnerFiles> {
+        self.inner.live().map(|live| OwnerFiles {
+            transfer: live.transfer,
+            session: live.session,
+        })
     }
 
     /// The pull observer, registered with the driver from its open on.

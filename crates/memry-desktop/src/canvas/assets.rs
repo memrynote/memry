@@ -3,12 +3,10 @@
 //! `attachments/canvas-assets/<sha256>.<ext>` and named in the scene by a `memry-file://` ref;
 //! `canvas_assets` (device-local) records which canvas shows which image under which attachment.
 //!
-//! Every byte transfer and every server call (upload, download, holds, dereference) is 30f's: it
-//! needs the Step 18 (#3535) attachment queue. Until then this device answers `canUpload: false`
-//! (Electron's signed-out answer), so the editor keeps new images inline; an upload that would
-//! need the server is refused ([`AssetError::UploadUnavailable`]) and writes nothing. Asset GC is
-//! not run either: Electron prunes a row and unlinks its file only after the server released the
-//! holds and dereferenced the chunks, so with no server call every row and file stays.
+//! The byte transfers and the holds are [`super::asset_sync`]'s. Here a dedup hit is served
+//! locally, and new bytes are refused ([`AssetError::UploadUnavailable`]) with nothing written.
+//! Asset GC is not run: Electron prunes a row and unlinks its file only after the server released
+//! the holds and dereferenced the chunks, so every row and file stays.
 //!
 //! A file is reached only through a row's `filename` of the form Electron writes,
 //! `<64 hex>.<ext>`, inside a store folder that is a real directory of the vault, never a link
@@ -21,6 +19,7 @@ use std::path::{Path, PathBuf};
 use memry_core::api::errors::StorageError;
 use memry_core::domain::canvas::canonical_scene;
 use memry_core::sync::attachments::plan::in_grace;
+use memry_core::sync::attachments::transfer::TransferError;
 use rusqlite::{Connection, Row, params};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -36,7 +35,7 @@ const STORE_MARKER: &str = "/canvas-assets/";
 const SIDECAR_KEY: &str = "memryAssets";
 
 /// `MemryAssetDescriptor`: one image a canvas shows, as the sidecar carries it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct MemryAssetDescriptor {
     pub file_id: String,
@@ -73,9 +72,12 @@ pub enum AssetError {
     Storage(#[from] StorageError),
     #[error(transparent)]
     Write(#[from] WriteError),
-    /// New bytes need the attachment upload, which this build does not have yet (30f).
+    /// New bytes need the attachment upload, and sync is not running.
     #[error("canvas image upload is not available")]
     UploadUnavailable,
+    /// The upload of new bytes failed; the editor keeps the image inline.
+    #[error(transparent)]
+    Upload(TransferError),
     /// The file named would sit outside the vault's canvas asset folder.
     #[error("a canvas image path leaves the canvas asset folder")]
     Escape,
@@ -199,7 +201,10 @@ fn shown_hashes(scene: &serde_json::Map<String, Value>) -> HashSet<String> {
         .collect()
 }
 
-fn rows(conn: &Connection, canvas_id: &str) -> Result<Vec<MemryAssetDescriptor>, StorageError> {
+pub(super) fn rows(
+    conn: &Connection,
+    canvas_id: &str,
+) -> Result<Vec<MemryAssetDescriptor>, StorageError> {
     let mut stmt = conn
         .prepare(
             "SELECT file_id, attachment_id, content_hash, chunk_hashes, mime_type, size_bytes,
@@ -248,7 +253,7 @@ fn dedup_source(
 }
 
 /// `recordAsset`: the (canvas, image) row; one already there is kept.
-fn record(
+pub(super) fn record(
     conn: &Connection,
     vault_id: &str,
     canvas_id: &str,
@@ -296,7 +301,7 @@ fn descriptor(row: &Row<'_>) -> rusqlite::Result<MemryAssetDescriptor> {
 
 /// The store path of `filename`, refused unless it is `<64 hex>.<ext>` (`assetFilename`) and
 /// neither the store folder nor its parent nor the file is a link.
-fn store_file(vault: &Path, filename: &str) -> Result<PathBuf, AssetError> {
+pub(super) fn store_file(vault: &Path, filename: &str) -> Result<PathBuf, AssetError> {
     let named = filename.split_once('.').is_some_and(|(hash, ext)| {
         hash.len() == 64
             && hash
@@ -319,7 +324,7 @@ fn store_file(vault: &Path, filename: &str) -> Result<PathBuf, AssetError> {
 }
 
 /// `toMemryFileUrl`: forward slashes, no leading `/`, nothing percent-encoded.
-fn memry_file_url(path: &Path) -> String {
+pub(super) fn memry_file_url(path: &Path) -> String {
     let path = path.to_string_lossy().replace('\\', "/");
     format!("memry-file://local/{}", path.trim_start_matches('/'))
 }

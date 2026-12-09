@@ -4,6 +4,7 @@
 //! cover framing and the legacy widget read. This module checks the input at
 //! the boundary, shapes the answers and owns the cover files ([`covers`]).
 
+pub mod cover_bytes;
 pub mod covers;
 
 use std::path::PathBuf;

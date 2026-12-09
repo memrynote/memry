@@ -9,9 +9,8 @@
 //! the same window: a reconcile between the file write and the row write would
 //! prune a file the row does not name yet.
 //!
-//! The bytes of an image cover stay on this device until Step 30f
-//! (`attachmentId`, upload and download); [`HomeBoards::reconcile`] only
-//! prunes.
+//! The bytes of an image cover sync in [`super::cover_bytes`];
+//! [`HomeBoards::reconcile`] only prunes.
 
 use std::fs;
 use std::io::{self, Read};
@@ -36,7 +35,7 @@ use crate::vault::paths::open_vault_file;
 
 static COVER_LOCK: Mutex<()> = Mutex::new(());
 
-fn cover_lock() -> std::sync::MutexGuard<'static, ()> {
+pub(super) fn cover_lock() -> std::sync::MutexGuard<'static, ()> {
     COVER_LOCK
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -135,7 +134,7 @@ fn saved(page: HomePageView) -> SetCoverOutcome {
 }
 
 impl HomeBoards {
-    fn save_cover(
+    pub(super) fn save_cover(
         &self,
         board_id: &str,
         cover: Option<Value>,
@@ -271,7 +270,7 @@ impl HomeBoards {
         })
     }
 
-    /// `reconcileHomeCovers` without the byte sync of Step 30f: deletes the
+    /// `reconcileHomeCovers` without the byte sync ([`super::cover_bytes`]): deletes the
     /// files a board's cover no longer names (a cover replaced or removed on
     /// another device), for one board or every board. A folder whose named file
     /// is not on this device is left as it is ([`prune_cover_files`]).

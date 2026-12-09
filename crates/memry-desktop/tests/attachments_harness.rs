@@ -25,11 +25,14 @@
 //! device.
 //! [`on_demand`]: with auto-download off, opening a note downloads its files.
 //! [`file_note_refs`]: a file note's own uploads, among its references, never land in its folder.
+//! [`canvas_sync`]: canvas images and board covers between two devices (Step 30f).
 //! [`echo`]: the pull of a device's own push, and a fresh device's first sync, download no file
 //! the device holds.
 
 #![cfg(feature = "harness")]
 
+#[path = "attachments_harness/canvas_sync.rs"]
+mod canvas_sync;
 #[path = "device_key/mod.rs"]
 mod device_key;
 #[path = "attachments_harness/echo.rs"]

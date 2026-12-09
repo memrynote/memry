@@ -252,7 +252,7 @@ impl CanvasService {
             let (scene, sha256, unreadable) = match self.locate(conn, id)? {
                 Found::File { document, .. } => {
                     let scene = strip_file_meta(&document.text);
-                    let token = files::scene_sha256(&scene);
+                    let token = files::scene_token(&scene);
                     (scene, Some(token), None)
                 }
                 Found::Outside => {
@@ -578,7 +578,7 @@ pub(super) fn summary(canvas: Canvas) -> CanvasSummaryView {
 
 /// `scene` is the document's text with its file meta stripped.
 pub(super) fn written(canvas: Canvas, scene: String, sync: SyncHold) -> Written {
-    let token = files::scene_sha256(&scene);
+    let token = files::scene_token(&scene);
     Written {
         canvas: CanvasView {
             summary: summary(canvas),
