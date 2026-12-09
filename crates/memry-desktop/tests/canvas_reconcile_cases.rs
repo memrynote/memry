@@ -11,6 +11,7 @@
 //! | a canvas deleted in the app is not a missing document              | `reconcile.test.ts:357`     |
 //! | a deleted canvas restored under another name is a new canvas       | `reconcile.test.ts:408`     |
 //! | a folder restored from the trash brings its canvases back          | `reconcile.test.ts:463`     |
+//! | an iCloud-evicted leftover keeps a deleted canvas deleted (#7327)  | `reconcile.test.ts:481`     |
 //! | live folder rows get their directories back, once, at every level  | `reconcile.test.ts:581,591,614` |
 //! | a deleted folder's empty tree is swept deepest first, not revived  | `reconcile.test.ts:668`     |
 //! | a directory holding only deleted canvases' documents stays as is   | `reconcile.test.ts:691`     |
@@ -163,6 +164,50 @@ fn a_deleted_canvas_restored_under_another_name_is_a_new_canvas() {
         )
         .unwrap();
     assert_eq!(owned, 0, "the deleted canvas no longer owns a path");
+}
+
+/// A trash that answers success and leaves the document where it was.
+fn keeping_trash(_: &std::path::Path) -> Result<(), String> {
+    Ok(())
+}
+
+/// A trash under which iCloud evicts the document: only its `.<name>.icloud` placeholder is left.
+fn evicting_trash(path: &std::path::Path) -> Result<(), String> {
+    let name = path.file_name().unwrap().to_string_lossy();
+    fs::rename(path, path.with_file_name(format!(".{name}.icloud"))).map_err(|e| e.to_string())
+}
+
+/// #7327: the open that sees only the placeholder keeps the deleted canvas's path, so the
+/// document downloaded back later is not adopted as a new canvas.
+#[test]
+fn an_icloud_evicted_leftover_keeps_a_deleted_canvas_deleted() {
+    let w = world_with(keeping_trash);
+    let id = w.create("Dropped", None, "d").canvas.summary.id;
+    assert!(w.canvases.delete(&id, NOW + 1).unwrap());
+    let abs = w.vault.join("canvases/Dropped.excalidraw");
+    let placeholder = w.vault.join("canvases/.Dropped.excalidraw.icloud");
+    fs::rename(&abs, &placeholder).unwrap();
+    w.reconcile();
+    fs::rename(&placeholder, &abs).unwrap();
+
+    assert_eq!(w.reconcile().adopted, 0);
+    assert!(w.titles().is_empty());
+}
+
+/// #7327, the delete's own release: a document evicted as it is trashed still owns its path.
+#[test]
+fn a_canvas_evicted_as_it_is_deleted_stays_deleted() {
+    let w = world_with(evicting_trash);
+    let id = w.create("Dropped", None, "d").canvas.summary.id;
+    assert!(w.canvases.delete(&id, NOW + 1).unwrap());
+    fs::rename(
+        w.vault.join("canvases/.Dropped.excalidraw.icloud"),
+        w.vault.join("canvases/Dropped.excalidraw"),
+    )
+    .unwrap();
+
+    assert_eq!(w.reconcile().adopted, 0);
+    assert!(w.titles().is_empty());
 }
 
 #[test]

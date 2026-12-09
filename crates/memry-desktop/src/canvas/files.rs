@@ -3,12 +3,16 @@
 //! last agreed: the sha256 of the document's bytes and of the record's scene then. Device-local,
 //! never synced; the services here are their only writer, and only at an agreement.
 
+use std::path::Path;
+
 use memry_core::api::errors::StorageError;
 use memry_core::domain::canvas::file_format::strip_file_meta;
 use rusqlite::{Connection, OptionalExtension, params};
 use sha2::{Digest as _, Sha256};
 
+use super::scene_file::resolve_canvas_file;
 use crate::vault::layout::CANVAS_DIR;
+use crate::vault::watch::gone::is_gone_from_disk;
 
 /// A canvas's document, and where it last agreed with the record.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -116,6 +120,25 @@ pub(crate) fn remove(conn: &Connection, canvas_id: &str) -> Result<(), StorageEr
     )
     .map(drop)
     .map_err(failed)
+}
+
+/// Drops the row of deleted canvas `canvas_id` once its document at `path` is gone from disk
+/// (`releaseRemovedCanvasPaths`), so a document put back there is adopted as a new canvas. A
+/// document still there, or evicted to an iCloud placeholder (#3004), keeps the row: adopting it
+/// would undo the delete. A path that escapes the vault holds no document and is dropped.
+pub(crate) fn release_if_gone(
+    conn: &Connection,
+    vault: &Path,
+    canvas_id: &str,
+    path: &str,
+) -> Result<(), StorageError> {
+    let gone = resolve_canvas_file(vault, path)
+        .map(|absolute| is_gone_from_disk(&absolute))
+        .unwrap_or(true);
+    if gone {
+        remove(conn, canvas_id)?;
+    }
+    Ok(())
 }
 
 /// Re-points a canvas's row at `folder` (`None` the root), keeping its file name: its folder's
