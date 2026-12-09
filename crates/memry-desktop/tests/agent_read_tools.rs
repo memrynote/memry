@@ -267,8 +267,9 @@ async fn help_tools_answer_from_the_bundled_guide() {
     assert_eq!(code, "NOT_FOUND");
 }
 
+/// The desktop API runs in the app's windows; a host built without them says so.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_read_tool_not_ported_yet_says_so() {
+async fn the_desktop_read_needs_the_apps_windows() {
     let app = app();
     let (code, message) = app
         .refused("vault_desktop_read", json!({ "operation": "notes.list" }))

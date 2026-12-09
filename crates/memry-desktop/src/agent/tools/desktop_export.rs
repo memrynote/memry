@@ -3,7 +3,8 @@
 //! (`ipc/notes-handlers.ts:997-1123`, reached through `tools/handles-adapter.ts:668`). The write
 //! gate has already shown the card, which an export always gets (`runtime::asks_every_time`
 //! reads [`FILE_EXPORTS`], the list this host dispatches). The shell runs the export, since the
-//! PDF prints through a webview. Every other desktop write operation is not ported yet.
+//! PDF prints through a webview. Every other desktop write operation runs in the turn's window
+//! (`desktop_api`).
 
 use std::future::Future;
 use std::path::{Path, PathBuf};
@@ -13,7 +14,7 @@ use std::sync::Arc;
 use same_file::Handle;
 use serde_json::Value;
 
-use super::{DesktopToolHost, not_available};
+use super::{DesktopToolHost, desktop_api, not_available};
 use crate::agent::mcp::{ToolError, ToolErrorCode, ToolReply};
 use crate::registry::VaultRegistry;
 
@@ -81,15 +82,20 @@ pub struct ExportRequest {
 
 impl DesktopToolHost {
     /// The note exports, over the app's export; `data_dir` is the app's data folder, which an
-    /// export never writes into. Without them `vault_desktop_write` is not available.
+    /// export never writes into. Without them the exports of `vault_desktop_write` are not
+    /// available.
     pub fn with_note_exports(mut self, exports: Arc<dyn NoteExports>, data_dir: PathBuf) -> Self {
         self.exports = Some((exports, data_dir));
         self
     }
 
-    pub(super) async fn desktop_write(&self, args: Value) -> Result<ToolReply, ToolError> {
+    pub(super) async fn desktop_write(
+        &self,
+        args: Value,
+        window: Option<&str>,
+    ) -> Result<ToolReply, ToolError> {
         let Some(format) = file_export(&args) else {
-            return Err(not_available(TOOL));
+            return self.desktop_api(TOOL, args, window).await;
         };
         let Some((exports, data_dir)) = self.exports.clone() else {
             return Err(not_available(TOOL));
@@ -100,7 +106,11 @@ impl DesktopToolHost {
         let reply = exports
             .export(open.vault_id, format, request.input, request.target)
             .await?;
-        Ok(ToolReply::new(reply))
+        let mut reply = ToolReply::new(reply);
+        reply.cap = Some(desktop_api::reply_cap(
+            args["operation"].as_str().unwrap_or(TOOL),
+        ));
+        Ok(reply)
     }
 }
 
