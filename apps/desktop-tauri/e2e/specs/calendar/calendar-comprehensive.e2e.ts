@@ -13,6 +13,7 @@ import { invokeTest } from '../../harness/invoke-test'
 import { vaultOpen } from '../../harness/notes'
 import { expect, test as base } from '../../harness/test'
 import { invoke } from '../../harness/vault-commands'
+import { createTaskInDb } from '../tasks/task-specs'
 
 function toIsoDay(date: Date): string {
   const year = date.getFullYear()
@@ -281,6 +282,27 @@ test.describe('Calendar comprehensive e2e', () => {
     await hideSource(page, 'Imported calendars')
 
     await expect(chip(page, /Imported customer call/i)).toHaveCount(0)
+  })
+
+  // #3546: a task write reaches the open view through `useCalendarChangeEvents` (task events and
+  // `calendar:changed`), with no reload and no view switch.
+  test('a task given a due date shows in the open Day view without a refresh', async ({ page }) => {
+    const title = `Dated ${Date.now()}`
+    await openCalendar(page)
+    await switchView(page, 'Day')
+    await expect(chip(page, /Due launch brief/i).first()).toBeVisible()
+    const id = await createTaskInDb(page, title)
+    await expect(chip(page, title)).toHaveCount(0)
+
+    const updated = await invoke<{ success: boolean; error?: string | null }>(
+      page,
+      'tasks_update',
+      { input: { id, dueDate: toIsoDay(new Date()) } }
+    )
+    if (!updated.success) throw new Error(`tasks_update failed: ${JSON.stringify(updated)}`)
+
+    await expect(chip(page, title).first()).toBeVisible()
+    await expect(view(page)).toHaveAttribute('data-view', 'day')
   })
 
   test('creates a timed event from the toolbar plus button', async ({ page }) => {
