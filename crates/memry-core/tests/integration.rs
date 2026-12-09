@@ -145,6 +145,8 @@ mod calendar_caldav_merge_export;
 mod calendar_cursor_device_local;
 #[path = "calendar_desktop_reads.rs"]
 mod calendar_desktop_reads;
+#[path = "calendar_device_sources.rs"]
+mod calendar_device_sources;
 #[path = "calendar_external_relation.rs"]
 mod calendar_external_relation;
 #[path = "calendar_feed_untrusted.rs"]
