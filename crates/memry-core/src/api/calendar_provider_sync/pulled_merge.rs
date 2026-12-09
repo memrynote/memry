@@ -6,6 +6,7 @@ use rusqlite::{OptionalExtension, params};
 use crate::api::calendar::VaultCalendar;
 use crate::api::errors::StorageError;
 use crate::domain::notes::failed;
+use crate::storage::nested_tx;
 use crate::sync::calendar_push::queue_source;
 
 impl VaultCalendar {
@@ -17,7 +18,7 @@ impl VaultCalendar {
         merged: Vec<(String, String)>,
     ) -> Result<usize, StorageError> {
         self.write(move |conn, _, now| {
-            let tx = conn.unchecked_transaction().map_err(failed)?;
+            let tx = nested_tx::begin(conn).map_err(failed)?;
             let mut queued = 0;
             for (item_type, item_id) in &merged {
                 let source = match item_type.as_str() {
