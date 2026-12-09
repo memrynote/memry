@@ -158,6 +158,7 @@
     "notAuthenticated": "Hindi naka-authenticate",
     "setupSessionExpired": "Nag-time out ang pag-sign in mo bago ito natapos. Mag-sign in ulit, pagkatapos ay ilagay ang recovery phrase mo.",
     "setupSessionExpiredLinking": "Nag-time out ang pag-sign in mo bago natapos ang pag-link ng device na ito. Mag-sign in ulit, pagkatapos ay i-scan ulit ang code.",
+    "linkAccountMismatch": "Naka-sign in ang device na ito sa ibang Memry account kaysa sa device na nagpapakita ng code. Mag-sign in dito gamit ang account ng device na iyon, o magpakita ng code sa device na naka-sign in sa account na ito.",
     "invalidRecoveryPhraseFormat": "Hindi wastong format ng recovery phrase",
     "recoveryPhraseMismatch": "Hindi tugma ang recovery phrase. Subukan ulit.",
     "cannotRemoveCurrentDevice": "Hindi maaaring alisin ang kasalukuyang device",

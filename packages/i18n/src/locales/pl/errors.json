@@ -158,6 +158,7 @@
     "notAuthenticated": "Brak uwierzytelnienia",
     "setupSessionExpired": "Sesja logowania wygasła, zanim ten proces się zakończył. Zaloguj się ponownie, a następnie wpisz frazę odzyskiwania.",
     "setupSessionExpiredLinking": "Sesja logowania wygasła, zanim to urządzenie zostało połączone. Zaloguj się ponownie, a następnie jeszcze raz zeskanuj kod.",
+    "linkAccountMismatch": "To urządzenie jest zalogowane na inne konto Memry niż urządzenie wyświetlające kod. Zaloguj się tutaj na konto tamtego urządzenia albo wyświetl kod na urządzeniu zalogowanym na to konto.",
     "invalidRecoveryPhraseFormat": "Nieprawidłowy format frazy odzyskiwania",
     "recoveryPhraseMismatch": "Fraza odzyskiwania nie pasuje. Spróbuj ponownie.",
     "cannotRemoveCurrentDevice": "Nie można usunąć bieżącego urządzenia",

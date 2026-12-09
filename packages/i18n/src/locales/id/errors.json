@@ -158,6 +158,7 @@
     "notAuthenticated": "Belum terautentikasi",
     "setupSessionExpired": "Sesi masuk Anda habis sebelum proses ini selesai. Masuk lagi, lalu masukkan frasa pemulihan Anda.",
     "setupSessionExpiredLinking": "Sesi masuk Anda habis sebelum perangkat ini selesai ditautkan. Masuk lagi, lalu pindai kodenya sekali lagi.",
+    "linkAccountMismatch": "Perangkat ini masuk ke akun Memry yang berbeda dari perangkat yang menampilkan kode. Masuk di sini dengan akun perangkat tersebut, atau tampilkan kode di perangkat yang masuk ke akun ini.",
     "invalidRecoveryPhraseFormat": "Format frasa pemulihan tidak valid",
     "recoveryPhraseMismatch": "Frasa pemulihan tidak cocok. Silakan coba lagi.",
     "cannotRemoveCurrentDevice": "Tidak dapat menghapus perangkat saat ini",

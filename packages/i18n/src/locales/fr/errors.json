@@ -158,6 +158,7 @@
     "notAuthenticated": "Non authentifié",
     "setupSessionExpired": "Votre connexion a expiré avant la fin de l'opération. Reconnectez-vous, puis saisissez votre phrase de récupération.",
     "setupSessionExpiredLinking": "Votre connexion a expiré avant la fin de l'association de cet appareil. Reconnectez-vous, puis scannez à nouveau le code.",
+    "linkAccountMismatch": "Cet appareil est connecté à un autre compte Memry que l'appareil qui affiche le code. Connectez-vous ici avec le compte de cet appareil, ou affichez un code sur un appareil connecté à ce compte.",
     "invalidRecoveryPhraseFormat": "Format de phrase de récupération non valide",
     "recoveryPhraseMismatch": "La phrase de récupération ne correspond pas. Réessayez.",
     "cannotRemoveCurrentDevice": "Impossible de retirer l'appareil actuel",

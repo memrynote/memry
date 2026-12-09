@@ -158,6 +158,7 @@
     "notAuthenticated": "Niste prijavljeni",
     "setupSessionExpired": "Prijava je istekla prije nego što je ovo dovršeno. Ponovno se prijavite, a zatim unesite frazu za oporavak.",
     "setupSessionExpiredLinking": "Prijava je istekla prije nego što je povezivanje ovog uređaja dovršeno. Ponovno se prijavite, a zatim još jednom skenirajte kod.",
+    "linkAccountMismatch": "Ovaj je uređaj prijavljen u drugi Memry račun od uređaja koji prikazuje kôd. Prijavite se ovdje računom tog uređaja ili prikažite kôd na uređaju prijavljenom u ovaj račun.",
     "invalidRecoveryPhraseFormat": "Neispravan format fraze za oporavak",
     "recoveryPhraseMismatch": "Fraza za oporavak se ne podudara. Pokušajte ponovno.",
     "cannotRemoveCurrentDevice": "Trenutni uređaj nije moguće ukloniti",

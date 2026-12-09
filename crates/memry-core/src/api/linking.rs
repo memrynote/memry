@@ -11,7 +11,7 @@
 //!
 //! **A separate object rather than methods on [`AuthSession`].** The two share
 //! no state machine: `complete` carries no `Authorization` header (§3.1), and
-//! `scan` borrows the session's client only to name the phone's account
+//! `scan` borrows the session's credential only to name the device's account
 //! (#6319), so the state linking needs — one
 //! ephemeral X25519 secret, three subkeys and a poll ledger — is the session's
 //! business in no way. `AuthSession`'s reason for refusing a sibling does not
@@ -47,11 +47,12 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64_STANDARD;
 use zeroize::Zeroizing;
 
-use crate::api::auth::AuthSession;
+use crate::api::auth::{AuthSession, AuthState};
 use crate::api::errors::ApiError;
+use crate::api::errors::AuthError;
 use crate::protocol::account::VaultSummary;
-use crate::protocol::auth::DevicePlatform;
-use crate::protocol::http::{ClientIdentity, HttpClient};
+use crate::protocol::auth::{DevicePlatform, TokenClaims};
+use crate::protocol::http::{Auth, ClientIdentity, HttpClient};
 use crate::protocol::linking::routes::{self, CompleteOutcome, ScanRequest};
 use crate::protocol::linking::{
     self, LinkingError, LinkingSubkeys, confirm_mac, linking_proof_message, scan_confirm_message,
@@ -161,9 +162,9 @@ impl Pending {
 #[derive(uniffi::Object)]
 pub struct DeviceLink {
     http: Arc<HttpClient>,
-    /// `scan`'s client: the session's when the phone has signed in, so the
-    /// server can refuse a code from another account (§3.1, #6319).
-    scan_http: Arc<HttpClient>,
+    /// The new device's sign-in, so `scan` can name its account and the
+    /// server can refuse a code from another one (§3.1, #6319).
+    session: Option<Arc<AuthSession>>,
     store: Arc<dyn SecureStore>,
     /// §3.1's `scan` body carries the label the approving desktop shows before
     /// a human presses Approve. See [`DeviceLink::new`] for why it is not the
@@ -201,11 +202,13 @@ impl DeviceLink {
     /// refused: it is a label a human reads, never an identifier, and refusing
     /// to link a computer with a long hostname would be the worse failure.
     ///
-    /// **`session` is the phone's signed-in session, when it has one** (#6319).
-    /// `scan` then sends its access token through the session's own client,
-    /// never a second token manager, and a code shown by another account is
-    /// refused with `403 LINKING_ACCOUNT_MISMATCH` instead of linking this
-    /// phone to a key its account cannot use. `complete` stays unauthenticated.
+    /// **`session` is the new device's sign-in, when it has one** (#6319).
+    /// `scan` then names its account: a registered phone sends its access
+    /// token through the session's own client, never a second token manager,
+    /// and a desktop that registers only after linking (`SetupPending`) sends
+    /// its setup token. A code shown by another account is refused with
+    /// `403 LINKING_ACCOUNT_MISMATCH` instead of linking this device to a key
+    /// its account cannot use. `complete` stays unauthenticated.
     #[allow(clippy::too_many_arguments)]
     #[uniffi::constructor]
     pub fn new(
@@ -226,7 +229,7 @@ impl DeviceLink {
         }
         let http = Arc::new(HttpClient::new(transport, &base_url, identity));
         Ok(Self {
-            scan_http: session.map_or_else(|| http.clone(), |s| s.http()),
+            session,
             http,
             store: secure_store,
             device_name: truncate_chars(&device_name, DEVICE_NAME_MAX_CHARS),
@@ -304,7 +307,8 @@ impl DeviceLink {
             device_name: self.device_name.clone(),
             device_platform: self.device_platform,
         };
-        routes::scan(&self.scan_http, &request).await?;
+        let (http, auth) = self.scan_auth()?;
+        routes::scan(&http, auth, &request).await?;
 
         let scanned = LinkingScan {
             session_id: invitation.session_id.clone(),
@@ -394,6 +398,30 @@ impl DeviceLink {
 }
 
 impl DeviceLink {
+    /// Which client and credential name this device's account on `scan`.
+    fn scan_auth(&self) -> Result<(Arc<HttpClient>, Auth), LinkingError> {
+        let Some(session) = &self.session else {
+            return Ok((self.http.clone(), Auth::None));
+        };
+        if session.state() != AuthState::SetupPending {
+            return Ok((session.http(), Auth::Session));
+        }
+        // A setup token that is expired (chapter 02 §2.10's margin included)
+        // or unreadable would turn a scan that links into a `401`. The scan
+        // goes unnamed instead, as before #6319, and the registration after
+        // the link meets the same token and reports it as `SetupExpired` or
+        // `MalformedToken`, which the shell already renews or re-signs-in on.
+        let live = |token: &str| {
+            TokenClaims::parse(token).is_ok_and(|claims| !claims.is_expired(now_epoch_s()))
+        };
+        match session.tokens.setup_token() {
+            Ok(Some(token)) if live(&token) => Ok((self.http.clone(), Auth::Bearer(token))),
+            Ok(_) => Ok((self.http.clone(), Auth::None)),
+            Err(AuthError::SecureStore { source }) => Err(source.into()),
+            Err(_) => Ok((self.http.clone(), Auth::None)),
+        }
+    }
+
     /// §3.9 and §3.10, in the one order that never touches unverified material.
     fn adopt(
         &self,

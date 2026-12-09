@@ -158,6 +158,7 @@
     "notAuthenticated": "尚未登录",
     "setupSessionExpired": "登录在此操作完成前已超时。请重新登录，然后输入恢复短语。",
     "setupSessionExpiredLinking": "登录在此设备完成关联前已超时。请重新登录，然后再次扫描二维码。",
+    "linkAccountMismatch": "此设备登录的 Memry 账户与显示代码的设备不同。请在此处登录那台设备的账户，或在登录此账户的设备上显示代码。",
     "invalidRecoveryPhraseFormat": "恢复短语格式无效",
     "recoveryPhraseMismatch": "恢复短语不匹配，请重试。",
     "cannotRemoveCurrentDevice": "无法移除当前设备",

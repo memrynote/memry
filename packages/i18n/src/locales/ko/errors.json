@@ -158,6 +158,7 @@
     "notAuthenticated": "인증되지 않았습니다.",
     "setupSessionExpired": "완료되기 전에 로그인 시간이 초과되었습니다. 다시 로그인한 후 복구 문구를 입력하세요.",
     "setupSessionExpiredLinking": "이 기기 연결이 완료되기 전에 로그인 시간이 초과되었습니다. 다시 로그인한 후 코드를 다시 스캔하세요.",
+    "linkAccountMismatch": "이 기기는 코드를 표시하는 기기와 다른 Memry 계정에 로그인되어 있습니다. 여기서 그 기기의 계정으로 로그인하거나, 이 계정에 로그인된 기기에서 코드를 표시하세요.",
     "invalidRecoveryPhraseFormat": "복구 문구 형식이 올바르지 않습니다.",
     "recoveryPhraseMismatch": "복구 문구가 일치하지 않습니다. 다시 시도하세요.",
     "cannotRemoveCurrentDevice": "현재 기기는 제거할 수 없습니다.",

@@ -158,6 +158,7 @@
     "notAuthenticated": "Chưa xác thực",
     "setupSessionExpired": "Phiên đăng nhập đã hết thời gian chờ trước khi quá trình này hoàn tất. Đăng nhập lại, rồi nhập cụm từ khôi phục.",
     "setupSessionExpiredLinking": "Phiên đăng nhập đã hết thời gian chờ trước khi thiết bị này liên kết xong. Đăng nhập lại, rồi quét mã thêm một lần nữa.",
+    "linkAccountMismatch": "Thiết bị này đăng nhập vào một tài khoản Memry khác với thiết bị đang hiển thị mã. Hãy đăng nhập ở đây bằng tài khoản của thiết bị đó, hoặc hiển thị mã trên thiết bị đã đăng nhập tài khoản này.",
     "invalidRecoveryPhraseFormat": "Định dạng cụm từ khôi phục không hợp lệ",
     "recoveryPhraseMismatch": "Cụm từ khôi phục không khớp. Vui lòng thử lại.",
     "cannotRemoveCurrentDevice": "Không thể gỡ thiết bị hiện tại",

@@ -158,6 +158,7 @@
     "notAuthenticated": "Ikke pålogget",
     "setupSessionExpired": "Påloggingen din ble tidsavbrutt før dette ble fullført. Logg på igjen, og skriv deretter inn gjenopprettingsfrasen.",
     "setupSessionExpiredLinking": "Påloggingen din ble tidsavbrutt før denne enheten var ferdig tilkoblet. Logg på igjen, og skann koden en gang til.",
+    "linkAccountMismatch": "Denne enheten er logget på en annen Memry-konto enn enheten som viser koden. Logg på her med kontoen til den enheten, eller vis en kode på en enhet som er logget på denne kontoen.",
     "invalidRecoveryPhraseFormat": "Ugyldig format på gjenopprettingsfrasen",
     "recoveryPhraseMismatch": "Gjenopprettingsfrasen stemmer ikke. Prøv igjen.",
     "cannotRemoveCurrentDevice": "Kan ikke fjerne enheten du bruker nå",

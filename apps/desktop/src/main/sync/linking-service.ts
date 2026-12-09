@@ -47,6 +47,7 @@ import {
   type VaultTransfer
 } from './vault-transfer'
 import { adoptVaultLocally } from './vault-adoption'
+import { getMainI18n } from '../lib/main-i18n'
 import { watchLinkingScan } from './linking-scan-watch'
 
 const log = createLogger('DeviceLinking')
@@ -274,16 +275,31 @@ export const linkViaQr = async (qrData: string, setupToken: string): Promise<Lin
     newDevicePublicKeyB64
   )
 
-  await postToServer('/auth/linking/scan', {
-    sessionId: parsed.sessionId,
-    newDevicePublicKey: newDevicePublicKeyB64,
-    newDeviceConfirm: proofB64,
-    linkingSecret: parsed.linkingSecret,
-    scanConfirm,
-    scanProof,
-    deviceName: os.hostname(),
-    devicePlatform: PLATFORM_MAP[process.platform] || 'linux'
-  })
+  try {
+    // #6319: the setup token names this sign-in's account, so the server
+    // refuses a code shown by another account instead of linking its key here.
+    await postToServer(
+      '/auth/linking/scan',
+      {
+        sessionId: parsed.sessionId,
+        newDevicePublicKey: newDevicePublicKeyB64,
+        newDeviceConfirm: proofB64,
+        linkingSecret: parsed.linkingSecret,
+        scanConfirm,
+        scanProof,
+        deviceName: os.hostname(),
+        devicePlatform: PLATFORM_MAP[process.platform] || 'linux'
+      },
+      setupToken
+    )
+  } catch (err) {
+    if (err instanceof SyncServerError && err.details?.code === 'LINKING_ACCOUNT_MISMATCH') {
+      secureCleanup(sharedSecret, newDeviceKeyPair.secretKey, encKey, macKey)
+      log.warn('QR from another account refused')
+      return { success: false, error: getMainI18n().t('errors:auth.linkAccountMismatch') }
+    }
+    throw err
+  }
 
   const verificationCode = await computeVerificationCode(sharedSecret)
 

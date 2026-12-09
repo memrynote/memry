@@ -158,6 +158,7 @@
     "notAuthenticated": "認証されていません",
     "setupSessionExpired": "処理が完了する前にサインインがタイムアウトしました。もう一度サインインしてから、リカバリーフレーズを入力してください。",
     "setupSessionExpiredLinking": "このデバイスのリンクが完了する前にサインインがタイムアウトしました。もう一度サインインしてから、コードをもう一度スキャンしてください。",
+    "linkAccountMismatch": "このデバイスは、コードを表示しているデバイスとは別の Memry アカウントにサインインしています。ここでそのデバイスのアカウントにサインインするか、このアカウントにサインインしているデバイスでコードを表示してください。",
     "invalidRecoveryPhraseFormat": "リカバリーフレーズの形式が正しくありません",
     "recoveryPhraseMismatch": "リカバリーフレーズが一致しません。もう一度お試しください。",
     "cannotRemoveCurrentDevice": "現在のデバイスは削除できません",

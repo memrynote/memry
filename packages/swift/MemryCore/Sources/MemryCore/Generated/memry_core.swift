@@ -3040,11 +3040,13 @@ open class DeviceLink: DeviceLinkProtocol, @unchecked Sendable {
      * refused: it is a label a human reads, never an identifier, and refusing
      * to link a computer with a long hostname would be the worse failure.
      *
-     * **`session` is the phone's signed-in session, when it has one** (#6319).
-     * `scan` then sends its access token through the session's own client,
-     * never a second token manager, and a code shown by another account is
-     * refused with `403 LINKING_ACCOUNT_MISMATCH` instead of linking this
-     * phone to a key its account cannot use. `complete` stays unauthenticated.
+     * **`session` is the new device's sign-in, when it has one** (#6319).
+     * `scan` then names its account: a registered phone sends its access
+     * token through the session's own client, never a second token manager,
+     * and a desktop that registers only after linking (`SetupPending`) sends
+     * its setup token. A code shown by another account is refused with
+     * `403 LINKING_ACCOUNT_MISMATCH` instead of linking this device to a key
+     * its account cannot use. `complete` stays unauthenticated.
      */
 public convenience init(transport: Transport, secureStore: SecureStore, baseUrl: String, clientPlatform: String, appVersion: String, deviceName: String, devicePlatform: DevicePlatform, session: AuthSession?)throws  {
     let handle =
@@ -41179,7 +41181,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_memry_core_checksum_constructor_authsession_new() != 3868) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_memry_core_checksum_constructor_devicelink_new() != 18933) {
+    if (uniffi_memry_core_checksum_constructor_devicelink_new() != 54366) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_constructor_runtimehost_new() != 10694) {

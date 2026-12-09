@@ -158,6 +158,7 @@
     "notAuthenticated": "Neautentificat",
     "setupSessionExpired": "Sesiunea de conectare a expirat înainte de finalizare. Conectați-vă din nou, apoi introduceți fraza de recuperare.",
     "setupSessionExpiredLinking": "Sesiunea de conectare a expirat înainte ca acest dispozitiv să finalizeze asocierea. Conectați-vă din nou, apoi scanați codul încă o dată.",
+    "linkAccountMismatch": "Acest dispozitiv este conectat la un alt cont Memry decât dispozitivul care afișează codul. Conectează-te aici cu contul acelui dispozitiv sau afișează un cod pe un dispozitiv conectat la acest cont.",
     "invalidRecoveryPhraseFormat": "Format nevalid al frazei de recuperare",
     "recoveryPhraseMismatch": "Fraza de recuperare nu se potrivește. Vă rugăm să încercați din nou.",
     "cannotRemoveCurrentDevice": "Dispozitivul curent nu poate fi eliminat",

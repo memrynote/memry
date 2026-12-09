@@ -158,6 +158,7 @@
     "notAuthenticated": "尚未驗證身分",
     "setupSessionExpired": "登入在完成前已逾時。請重新登入，然後輸入復原片語。",
     "setupSessionExpiredLinking": "登入在這部裝置完成連結前已逾時。請重新登入，然後再掃描一次 QR 碼。",
+    "linkAccountMismatch": "此裝置登入的 Memry 帳號與顯示代碼的裝置不同。請在此處登入那台裝置的帳號，或在登入此帳號的裝置上顯示代碼。",
     "invalidRecoveryPhraseFormat": "復原片語格式無效",
     "recoveryPhraseMismatch": "復原片語不相符，請再試一次。",
     "cannotRemoveCurrentDevice": "無法移除目前的裝置",

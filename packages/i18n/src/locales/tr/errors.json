@@ -158,6 +158,7 @@
     "notAuthenticated": "Kimlik doğrulanmadı",
     "setupSessionExpired": "Bu işlem bitmeden oturum açma süreniz doldu. Tekrar oturum açın, ardından kurtarma ifadenizi girin.",
     "setupSessionExpiredLinking": "Bu cihazın bağlanması tamamlanmadan oturum açma süreniz doldu. Tekrar oturum açın, ardından kodu yeniden tarayın.",
+    "linkAccountMismatch": "Bu cihaz, kodu gösteren cihazdan farklı bir Memry hesabında oturum açmış. Burada o cihazın hesabıyla oturum aç ya da bu hesapta oturum açmış bir cihazda kod göster.",
     "invalidRecoveryPhraseFormat": "Geçersiz kurtarma ifadesi biçimi",
     "recoveryPhraseMismatch": "Kurtarma ifadesi eşleşmiyor. Lütfen tekrar deneyin.",
     "cannotRemoveCurrentDevice": "Geçerli cihaz kaldırılamaz",
