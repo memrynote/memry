@@ -209,6 +209,8 @@ import {
 } from './agent/cli/login-shell-path'
 import { setAccountKeyChecker } from './crypto'
 import { checkLocalKeyAgainstAccount } from './sync/key-verification'
+// electron-builder leaves build/ out of the package, so the icon ships as a bundled asset.
+import appIconPath from '../../build/icon.png?asset'
 
 if (process.type === 'browser') {
   log.initialize()
@@ -794,7 +796,8 @@ function createWindow(): void {
       : {}),
     show: false,
     autoHideMenuBar: true,
-    icon: join(__dirname, '../../build/icon.png'),
+    // Windows and macOS take the icon from the executable or bundle.
+    ...(process.platform === 'linux' ? { icon: appIconPath } : {}),
     ...getMainWindowFrameOptions(process.platform),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
@@ -1667,8 +1670,7 @@ const appReady = app.whenReady().then(async () => {
   configureSessionPermissions()
 
   if (process.platform === 'darwin' && !app.isPackaged) {
-    const iconPath = join(__dirname, '../../build/icon.png')
-    app.dock?.setIcon(nativeImage.createFromPath(iconPath))
+    app.dock?.setIcon(nativeImage.createFromPath(appIconPath))
   }
 
   createWindow()
