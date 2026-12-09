@@ -120,16 +120,29 @@ one-class change reviewable.
 | `markdown-convert/replace-body.json`     |                                   44 | same                                                                                           | same + Rust `markdown_doc_edit_vectors.rs`                                           |
 | `importers/markdown/expected.json`       |                                    6 | `apps/desktop/src/main/import/__vectors__/importer-vectors.test.ts`                            | Rust `importer_vectors.rs`                                                           |
 | `importers/csv/expected.json`            |                                    2 | same                                                                                           | same                                                                                 |
+| `importers/bear/expected.json`           |                                    2 | same                                                                                           | same                                                                                 |
+| `importers/google-keep/expected.json`    |                                    3 | same                                                                                           | same                                                                                 |
+| `importers/noteplan/expected.json`       |                                    4 | same                                                                                           | same                                                                                 |
+| `importers/raindrop/expected.json`       |                                    3 | same                                                                                           | same                                                                                 |
+| `importers/todoist/expected.json`        |                                    2 | same                                                                                           | same                                                                                 |
+| `importers/ticktick/expected.json`       |                                    3 | same                                                                                           | same                                                                                 |
+| `importers/roam/expected.json`           |                                    2 | same                                                                                           | same                                                                                 |
+| `importers/html/expected.json`           |                                    2 | same                                                                                           | same                                                                                 |
+| `importers/evernote/expected.json`       |                                    1 | same                                                                                           | same                                                                                 |
+| `importers/apple-journal/expected.json`  |                                    1 | same                                                                                           | same                                                                                 |
+| `importers/notion/expected.json`         |                                    3 | same                                                                                           | same                                                                                 |
 | `importers/messages.json`                |                                    1 | same                                                                                           | same                                                                                 |
 | `importers/obsidian-tasks.json`          |                                  139 | `apps/desktop/src/main/import/__vectors__/obsidian-task-import-vectors.test.ts`                | Rust `obsidian_task_import.rs`                                                       |
-| **Total**                                | **32494 cases plus 6 fuzz families** |                                                                                                |                                                                                      |
+| **Total**                                | **32520 cases plus 6 fuzz families** |                                                                                                |                                                                                      |
 
 ### `importers/`: frozen at cutover
 
-The generator runs Electron's Markdown and CSV importers over the files in
+The generator runs Electron's importers (Bear, Markdown, CSV, Google Keep, NotePlan, Raindrop,
+Todoist, TickTick, Roam, HTML, Evernote, Apple Journal and Notion) over the files in
 `importers/<source>/input/`, copied to a temp folder with every file modified at one instant, and
-records each sink call (`saveAttachment`, `createImportedNote`) and progress
-snapshot in order, the summary and the CSV preview. `crates/memry-desktop/tests/importer_vectors.rs`
+records each sink call (notes, attachments, journal entries, bookmarks, projects, tasks,
+completions, archives and reminders) and progress snapshot in order, the summary and the
+preview. Todoist and TickTick run on a fixed clock. `crates/memry-desktop/tests/importer_vectors.rs`
 replays the same inputs through the Rust importers and compares the records as JSON. Without
 `MEMRY_WRITE_VECTORS=1` the generator fails on a stale file. These files are frozen at cutover:
 once the Electron importers are deleted, the files stay as committed and the Rust importers are

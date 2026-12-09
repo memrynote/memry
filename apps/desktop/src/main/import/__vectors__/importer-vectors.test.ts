@@ -57,6 +57,12 @@ import { htmlImporter } from '../html/html-importer'
 import { evernoteImporter } from '../evernote/evernote-importer'
 import { appleJournalImporter } from '../apple-journal/apple-journal-importer'
 import { notionImporter } from '../notion/notion-importer'
+import {
+  buildTickTickPreview,
+  runTickTickImport,
+  ticktickImporter
+} from '../ticktick/ticktick-importer'
+import type { ApplyDeps as TickTickDeps } from '../ticktick/apply-plan'
 
 interface StoredJournal {
   content: string
@@ -174,13 +180,15 @@ const VECTORS = path.resolve(
 const FIXED_TIME = new Date('2026-01-14T12:00:00.000Z')
 /** Todoist's clock for relative dates: noon of 2026-01-14 in the machine's own time zone. */
 const TODOIST_NOW = new Date(2026, 0, 14, 12)
+/** TickTick's clock: the plan's `now` and `applyPlan`'s `Date.now()` for past reminders. */
+const TICKTICK_NOW = '2026-06-15T00:00:00.000Z'
 
 interface VectorCase {
   name: string
   /** Picked paths, relative to the source's `input/` folder. */
   sources: string[]
   preview?: boolean
-  /** NotePlan: the Inbox project's id, `null` for none. Default `inbox`. */
+  /** NotePlan and TickTick: the Inbox project's id, `null` for none. Default `inbox`. */
   inboxProjectId?: string | null
   /** NotePlan: the `tasks.nestedSubtasks` setting. Default true. */
   nestedSubtasks?: boolean
@@ -232,6 +240,56 @@ const recordingProjects: ImportTasksDomain = {
   async createTask(input) {
     rec.timeline.push({ op: 'createTask', ...input })
     return { task: { id: `task-${++rec.taskCounter}` } }
+  }
+}
+
+/** The statuses `getStatusesByProject` returns for the Inbox. */
+const INBOX_STATUSES = [
+  { id: 'inbox-todo', isDefault: true, isDone: false },
+  { id: 'inbox-ip', isDefault: false, isDone: false },
+  { id: 'inbox-done', isDefault: false, isDone: true }
+]
+
+/** TickTick's apply deps, recorded: a created project's statuses are `<project>-st-<i>`. */
+const recordingTickTickDeps = (c: VectorCase): TickTickDeps => {
+  const statuses = new Map<string, typeof INBOX_STATUSES>([['inbox', INBOX_STATUSES]])
+  return {
+    async createProject(a) {
+      rec.timeline.push({ op: 'createProject', ...a })
+      const id = `project-${++rec.projectCounter}`
+      statuses.set(
+        id,
+        a.statuses.map((s, i) => ({
+          id: `${id}-st-${i}`,
+          isDefault: i === 0,
+          isDone: s.type === 'done'
+        }))
+      )
+      return { success: true, project: { id } }
+    },
+    async createTask(a) {
+      rec.timeline.push({ op: 'createTask', ...a })
+      return { success: true, task: { id: `task-${++rec.taskCounter}` } }
+    },
+    async completeTask(a) {
+      rec.timeline.push({
+        op: 'completeTask',
+        id: a.id,
+        completedAt: a.completedAt ?? null,
+        recordOnly: a.recordOnly ?? false
+      })
+      return {}
+    },
+    async archiveTask(id) {
+      rec.timeline.push({ op: 'archiveTask', id })
+      return {}
+    },
+    getInboxProjectId: () =>
+      c.inboxProjectId === undefined ? 'inbox' : (c.inboxProjectId ?? undefined),
+    getStatusesByProject: (id) => statuses.get(id) ?? [],
+    createReminder(a) {
+      rec.timeline.push({ op: 'createReminder', targetId: a.targetId, remindAt: a.remindAt })
+    }
   }
 }
 
@@ -364,6 +422,38 @@ const SOURCES: {
         name: 'many',
         sources: ['edge.csv', 'not-todoist.csv', 'empty.csv', 'Shout.CSV'],
         preview: true
+      }
+    ]
+  },
+  {
+    source: 'ticktick',
+    importer: ticktickImporter,
+    // `ticktickImporter.run` and its preview with the recording deps, on a fixed clock.
+    run: async (input, ctx, c) => {
+      ctx.setPhase('importing')
+      ctx.status(IMPORT_STATUS.ticktickImporting)
+      vi.useFakeTimers({ toFake: ['Date'], now: new Date(TICKTICK_NOW) })
+      try {
+        await runTickTickImport(input.sourcePaths, recordingTickTickDeps(c), ctx, TICKTICK_NOW)
+      } finally {
+        vi.useRealTimers()
+      }
+    },
+    preview: (input, signal) => buildTickTickPreview(input.sourcePaths, TICKTICK_NOW, signal),
+    // A time without a zone is read in the machine's zone: one with daylight saving.
+    cases: [
+      { name: 'backup', sources: ['TickTick.csv'], preview: true, timeZone: 'America/New_York' },
+      {
+        name: 'many',
+        sources: ['bad.csv', 'empty.csv', 'header-only.csv', 'second.csv', 'TickTick.csv'],
+        preview: true,
+        timeZone: 'America/New_York'
+      },
+      {
+        name: 'no-inbox',
+        sources: ['TickTick.csv'],
+        inboxProjectId: null,
+        timeZone: 'America/New_York'
       }
     ]
   },
@@ -503,11 +593,12 @@ async function runCase(
     rec.journals = c.journals ?? {}
     const controller = new AbortController()
     const input: ImportInput = { sourcePaths: c.sources.map((s) => path.join(work, s)) }
-    const preview = c.preview ? await previewCase?.(input, controller.signal) : undefined
     const ctx = createImportContext('vector', controller.signal)
     const previousZone = process.env.TZ
     if (c.timeZone) process.env.TZ = c.timeZone
+    let preview: unknown
     try {
+      preview = c.preview ? await previewCase?.(input, controller.signal) : undefined
       await (run ? run(input, ctx, c) : importer.run(input, ctx))
     } finally {
       if (previousZone === undefined) delete process.env.TZ
