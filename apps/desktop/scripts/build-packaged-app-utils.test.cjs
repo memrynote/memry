@@ -35,6 +35,38 @@ test('AppImage desktop launch preserves sandboxing and deep-link arguments', asy
   assert.match(desktopEntry, /^MimeType=.*x-scheme-handler\/memry;/m)
 })
 
+test('Linux desktop entry matches the window class and resolves in the hicolor theme', async (t) => {
+  const config = load(
+    fs.readFileSync(path.join(__dirname, '../config/electron-builder.yml'), 'utf8')
+  )
+  const metadata = require('../package.json')
+  const output = fs.mkdtempSync(path.join(os.tmpdir(), 'memry-linux-icons-'))
+  t.after(() => fs.rmSync(output, { recursive: true, force: true }))
+  const packager = new LinuxPackager({
+    config: { ...config, directories: { ...config.directories, output } },
+    metadata,
+    projectDir: path.join(__dirname, '..'),
+    buildResourcesDir: path.join(__dirname, '../build'),
+    framework: {}
+  })
+  let appImage
+  packager.createTargets(['appimage'], (_name, factory) => {
+    appImage = factory(os.tmpdir())
+  })
+
+  // Electron names every window (X11 WM_CLASS, Wayland app_id) after package.json desktopName;
+  // without it the class is derived from the package name and no launcher entry matches (#6313).
+  const windowClass = metadata.desktopName?.replace(/\.desktop$/, '')
+  assert.equal(windowClass, config.linux.executableName)
+  const desktopEntry = await appImage.desktopEntry.value
+  assert.match(desktopEntry, new RegExp(`^StartupWMClass=${windowClass}$`, 'm'))
+  assert.match(desktopEntry, new RegExp(`^Icon=${windowClass}$`, 'm'))
+
+  // The hicolor theme lists sizes up to 512; a 1024-only icon never resolves.
+  const sizes = new Set((await appImage.helper.icons).map((icon) => icon.size))
+  for (const size of [16, 32, 48, 64, 128, 256, 512]) assert.ok(sizes.has(size), `${size}px`)
+})
+
 test('resolveTargetArch uses the explicit electron-builder arch flag', () => {
   assert.equal(resolveTargetArch(['--mac', '--arm64', '--publish', 'never'], 'x64'), 'arm64')
   assert.equal(resolveTargetArch(['--mac', '--x64', '--publish', 'never'], 'arm64'), 'x64')

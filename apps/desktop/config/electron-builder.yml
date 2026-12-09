@@ -83,6 +83,10 @@ linux:
   # without an override Linux falls back to package.json name (@memry/desktop).
   # userData is unaffected (derives from app.name, not the binary name).
   executableName: memrynote
+  # The .icns holds 16-512 px renditions, which become the hicolor icon set;
+  # icon.png alone ships only a 1024x1024 size the hicolor theme does not list.
+  # Window association comes from package.json desktopName (#6313).
+  icon: icon.icns
   target:
     - AppImage
     - deb

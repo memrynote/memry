@@ -4,6 +4,7 @@
   "private": true,
   "license": "AGPL-3.0-only",
   "description": "memrynote desktop app",
+  "desktopName": "memrynote.desktop",
   "main": "./out/main/index.js",
   "engines": {
     "node": "24.x"
