@@ -3,7 +3,14 @@
 // "Start import" (`import_start`). Electron has no import e2e; the folder test asserts what
 // Electron's `markdown-importer.test.ts` asserts on its `sample` fixture (written here inline),
 // read from the vault on disk, plus the dialog's summary and the note in the index.
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 
@@ -54,6 +61,47 @@ function sourceFolder(files: Record<string, string | Buffer>): { parent: string;
   return { parent, folder }
 }
 
+interface Progress {
+  importId: string
+  phase: string
+  completed: number
+  total: number
+  done: boolean
+  summary?: { imported: number }
+}
+
+/** Records every `import-progress-event` the renderer receives from now on. */
+async function recordProgress(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const seen: unknown[] = []
+    ;(window as unknown as { __importProgress: unknown[] }).__importProgress = seen
+    return (
+      window as unknown as {
+        __TAURI__: {
+          event: { listen(name: string, cb: (e: { payload: unknown }) => void): Promise<unknown> }
+        }
+      }
+    ).__TAURI__.event
+      .listen('import-progress-event', (event) => seen.push(event.payload))
+      .then(() => true)
+  })
+}
+
+const progressEvents = (page: Page): Promise<Progress[]> =>
+  page.evaluate(() => (window as unknown as { __importProgress: Progress[] }).__importProgress)
+
+/** One run's events rise to a single final `done` snapshot that counts every file. */
+function expectRisingToDone(events: Progress[]): Progress {
+  expect(new Set(events.map((event) => event.importId)).size).toBe(1)
+  expect(events.some((event) => event.total > 0)).toBe(true)
+  const completed = events.map((event) => event.completed)
+  expect(completed).toEqual(completed.toSorted((a, b) => a - b))
+  expect(events.filter((event) => event.done)).toHaveLength(1)
+  const last = events.at(-1) as Progress
+  expect(last.done).toBe(true)
+  return last
+}
+
 /** Opens Settings › Import › Markdown and picks `folder` through "Choose folder…". */
 async function pickFolder(app: TauriApp, page: Page, folder: string): Promise<void> {
   await vaultOpen(page)
@@ -79,10 +127,15 @@ test('imports a markdown folder into Markdown/, with tags, properties and its at
   })
   try {
     await pickFolder(app, page, folder)
+    await recordProgress(page)
     const dialog = page.getByRole('dialog')
     await dialog.getByRole('button', { name: 'Start import', exact: true }).click()
 
     await expect(dialog.getByText('Import complete')).toBeVisible()
+    await expect.poll(async () => (await progressEvents(page)).some((e) => e.done)).toBe(true)
+    const last = expectRisingToDone(await progressEvents(page))
+    expect(last).toMatchObject({ phase: 'done', completed: 2, total: 2 })
+    expect(last.summary?.imported).toBe(2)
     await expect(dialog.getByText('2 items imported')).toBeVisible()
     await expect(dialog.getByText('1 attachment copied')).toBeVisible()
     await expect(dialog.getByText(/failed$/)).toHaveCount(0)
@@ -105,6 +158,50 @@ test('imports a markdown folder into Markdown/, with tags, properties and its at
 
     await dialog.getByRole('button', { name: 'Done', exact: true }).click()
     await expect(page.getByRole('dialog')).toHaveCount(0)
+  } finally {
+    removeDir(parent)
+  }
+})
+
+// Electron `runner.ts:66-147`: Cancel aborts the run, which returns what it imported so far
+// and still ends on `done`.
+test('shows the run’s progress and stops a large import on Cancel', async ({
+  app,
+  page,
+  testVaultPath
+}) => {
+  test.slow()
+  const TOTAL = 1500
+  const body = 'A paragraph of imported text that gives the note some weight.\n\n'.repeat(20)
+  const files: Record<string, string> = {}
+  for (let i = 0; i < TOTAL; i++) files[`note-${i}.md`] = `# Note ${i}\n\n${body}`
+  const { parent, folder } = sourceFolder(files)
+  try {
+    await pickFolder(app, page, folder)
+    await recordProgress(page)
+    const dialog = page.getByRole('dialog')
+    await dialog.getByRole('button', { name: 'Start import', exact: true }).click()
+
+    // The dialog's bar and count follow the run (`import-dialog.tsx:253-266`).
+    await expect(dialog.getByText(new RegExp(`^\\d+ of ${TOTAL}$`))).toBeVisible()
+    await expect(dialog.locator('.bg-muted > .rounded-full')).toHaveCount(1)
+    await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
+
+    await expect(dialog.getByText('Import complete')).toBeVisible({ timeout: 60_000 })
+    await expect.poll(async () => (await progressEvents(page)).some((e) => e.done)).toBe(true)
+    const last = expectRisingToDone(await progressEvents(page))
+    expect(last.total).toBe(TOTAL)
+    const imported = last.summary?.imported ?? -1
+    expect(imported).toBeGreaterThanOrEqual(0)
+    expect(imported).toBeLessThan(TOTAL)
+    await expect(
+      dialog.getByText(imported === 1 ? '1 item imported' : `${imported} items imported`)
+    ).toBeVisible()
+    const markdown = join(testVaultPath, 'Markdown')
+    const written = existsSync(markdown)
+      ? readdirSync(markdown).filter((name) => name.endsWith('.md')).length
+      : 0
+    expect(written).toBe(imported)
   } finally {
     removeDir(parent)
   }

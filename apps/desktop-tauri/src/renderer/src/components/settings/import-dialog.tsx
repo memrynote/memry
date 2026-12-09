@@ -12,6 +12,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import { useImportRun } from '@/hooks/use-import-run'
+import { importService } from '@/services/import-service'
 import { notesKeys } from '@/hooks/use-notes-query'
 import { formatImportMessage, formatSkippedReason } from '@/lib/import-message'
 import {
@@ -80,7 +81,7 @@ export function ImportDialog({ item, open, onOpenChange }: ImportDialogProps) {
 
   const choose = async (directory = false) => {
     if (!item) return
-    const result = await window.api.import.pickFiles({
+    const result = await importService.pickFiles({
       label: item.fileSpec.label,
       extensions: item.fileSpec.extensions,
       allowMultiple: item.fileSpec.allowMultiple,

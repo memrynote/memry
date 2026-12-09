@@ -4,6 +4,8 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { navigateTo } from '../../harness/app-helpers'
+import { appReady } from '../../harness/app-ready'
 import { appInfo } from '../../harness/tauri-lifecycle'
 import { test, expect } from '../../harness/test'
 import { invoke, vaultList, vaultStatus, type SelectResponse } from '../../harness/vault-commands'
@@ -15,6 +17,12 @@ test('the sandbox is generated in the app data folder, opened, and never listed'
 }) => {
   const { appDataDir, version } = await appInfo(app)
   const sandbox = join(appDataDir, 'Sandbox')
+  // The renderer's today, as the journal page picks it and the generator rebases to.
+  const today = await page.evaluate(() => {
+    const now = new Date()
+    const pad = (n: number) => String(n).padStart(2, '0')
+    return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
+  })
 
   const prepared = await invoke<{ path: string }>(page, 'vault_prepare_sandbox', { reset: null })
   expect(prepared.path).toBe(sandbox)
@@ -29,6 +37,25 @@ test('the sandbox is generated in the app data folder, opened, and never listed'
   const listed = await vaultList(page)
   expect(listed.vaults.map((vault) => vault.path)).not.toContain(sandbox)
   expect(listed.currentVault).toBe(testVaultPath)
+
+  // Home renders, and today's journal day is the template's `journal/2026-01-14.md` moved to
+  // today (`vault/sandbox.ts:62-87` generates on the current day).
+  expect(existsSync(join(sandbox, 'journal', `${today}.md`))).toBe(true)
+  await appReady(page)
+  await navigateTo(page, 'home')
+  await expect(page.locator('[data-testid="home-page"]')).toBeVisible({ timeout: 15_000 })
+  await expect
+    .poll(
+      async () =>
+        (await invoke<{ content: string } | null>(page, 'journal_get_entry', { date: today }))
+          ?.content ?? '',
+      { timeout: 30_000 }
+    )
+    .toContain('so today is for the contrast audit')
+  await navigateTo(page, 'journal')
+  await expect(
+    page.getByText('Woke up thinking about the essay ending again', { exact: false }).first()
+  ).toBeVisible({ timeout: 15_000 })
 
   // Inside the sandbox, a reset is refused and the folder is left as it is.
   const probe = join(sandbox, 'probe.md')
