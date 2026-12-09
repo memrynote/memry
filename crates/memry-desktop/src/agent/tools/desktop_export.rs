@@ -184,10 +184,26 @@ pub fn export_request(
     // A second path to the same folder passes the prefix check: the `/System/Volumes/Data`
     // firmlink, `\\localhost\C$`, a mapped drive, a bind mount. So every folder above the target
     // is compared with each root by identity (device and inode, volume and file index).
-    let handles: Vec<(Handle, &str)> = roots
-        .iter()
-        .filter_map(|(root, why)| Handle::from_path(root).ok().map(|handle| (handle, *why)))
-        .collect();
+    // A registered vault whose folder is gone holds nothing to protect; any other root that
+    // cannot be opened cannot be compared, so the export is refused.
+    let mut handles: Vec<(Handle, &str)> = Vec::with_capacity(roots.len());
+    for (root, why) in &roots {
+        match Handle::from_path(root) {
+            Ok(handle) => handles.push((handle, why)),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => {
+                tracing::warn!(
+                    scope = "AgentExport",
+                    root = %root.display(),
+                    %error,
+                    "cannot open a vault or the data folder to compare an export target with it"
+                );
+                return Err(refuse(
+                    "needs every vault and the data folder to be readable",
+                ));
+            }
+        }
+    }
     for ancestor in folder.ancestors() {
         let Ok(handle) = Handle::from_path(ancestor) else {
             tracing::warn!(

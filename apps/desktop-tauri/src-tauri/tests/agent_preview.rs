@@ -294,11 +294,14 @@ fn an_export_card_names_the_note_and_the_file_it_creates() {
     chat.wait("the export's card", |chat| cards(chat).len() > raised);
     let card = cards(&chat).pop().unwrap();
     let written = std::fs::canonicalize(out.path()).unwrap().join("plan.html");
+    // The card shows a Windows path without the `\\?\` prefix `canonicalize` adds.
+    let shown = written.to_str().unwrap();
+    let shown = shown.strip_prefix(r"\\?\").unwrap_or(shown);
     let item = json!({ "type": "note", "id": id, "title": "Plan", "context": null });
     let fields = json!([
         { "key": "operation", "before": null, "after": "notes.exportHtml" },
         { "key": "arguments", "before": null, "after": "1" },
-        { "key": "outputPath", "before": null, "after": written },
+        { "key": "outputPath", "before": null, "after": shown },
         { "key": "note", "before": null, "after": "Plan" },
     ]);
     assert_eq!(

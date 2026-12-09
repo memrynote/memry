@@ -161,6 +161,36 @@ fn every_registered_vault_is_refused_not_only_the_open_one() {
 }
 
 #[test]
+fn a_registered_vault_whose_folder_is_gone_does_not_block_an_export() {
+    let dirs = dirs();
+    let gone = dirs.out.path().join("moved-away");
+    let roots = [dirs.vault.path().to_owned(), gone];
+    let call = call("notes.exportHtml", text(&dirs.out.path().join("plan.html")));
+    export_request(&call, ExportFormat::Html, &roots, dirs.data.path()).unwrap();
+}
+
+/// A root that exists but cannot be opened cannot be compared by identity: the export is refused.
+#[cfg(unix)]
+#[test]
+fn a_vault_that_cannot_be_opened_refuses_the_export() {
+    use std::os::unix::fs::PermissionsExt;
+    let dirs = dirs();
+    let locked = tempfile::tempdir().unwrap();
+    std::fs::set_permissions(locked.path(), std::fs::Permissions::from_mode(0o000)).unwrap();
+    let opens = std::fs::File::open(locked.path()).is_ok();
+    let roots = [dirs.vault.path().to_owned(), locked.path().to_owned()];
+    let call = call("notes.exportHtml", text(&dirs.out.path().join("plan.html")));
+    let result = export_request(&call, ExportFormat::Html, &roots, dirs.data.path());
+    std::fs::set_permissions(locked.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
+    if opens {
+        eprintln!("skipped: this user opens a mode 000 folder (root)");
+        return;
+    }
+    let message = refused(result);
+    assert!(message.contains("readable"), "{message}");
+}
+
+#[test]
 fn a_folder_that_does_not_exist_is_refused() {
     let dirs = dirs();
     let path = dirs.out.path().join("missing/plan.html");
