@@ -13,6 +13,7 @@ interface WindowSwitcher {
 interface AppWindow {
   label: string
   visible: boolean
+  x: number
   width: number
   height: number
 }
@@ -113,6 +114,67 @@ test('the shown tab counts a draft saved after it appeared', async ({ app }) => 
 
   await saveDraft(app, 'Second')
   await count('2')
+})
+
+// Hovering the tab fans the list out; React reads a mouseover as the pointer entering. Sent again
+// until the window has grown, since a hover before the page mounted is lost.
+async function peekOpen(app: App): Promise<void> {
+  const windows = app.executor as unknown as WindowSwitcher
+  const grown = await pollUntil(
+    async () => {
+      await windows.switchToWindow('sticky-tab')
+      await app.executor.execute(
+        `document.querySelector('button')?.dispatchEvent(
+           new MouseEvent('mouseover', { bubbles: true, relatedTarget: null }))`
+      )
+      await windows.switchToWindow('main')
+      return (await window(app, 'sticky-tab'))?.width === 300 || undefined
+    },
+    { timeoutMs: 30_000, intervalMs: 250 }
+  )
+  expect(grown).toBe(true)
+}
+
+// A row of the peeked list unfolds the sticky on its own draft, not the newest one
+// (`sticky-edge-tab.tsx:86`; Electron's `sticky-edge-tab.tsx:85`).
+test('clicking a draft in the peeked list unfolds the sticky on that draft', async ({
+  app,
+  page
+}) => {
+  await saveDraft(app, 'First\nfrom the morning')
+  await saveDraft(app, 'Second')
+  await until(app, 'sticky-tab', shown)
+  await peekOpen(app)
+
+  const windows = app.executor as unknown as WindowSwitcher
+  await windows.switchToWindow('sticky-tab')
+  await page.getByText('First', { exact: true }).click()
+  await windows.switchToWindow('main')
+
+  await until(app, 'sticky', shown)
+  await until(app, 'sticky-tab', away)
+  await windows.switchToWindow('sticky')
+  await expect
+    .poll(() => page.getByLabel('Sticky text').inputValue())
+    .toBe('First\nfrom the morning')
+})
+
+// `sticky.tuckEdge` puts the tab on the work area's right or left edge (`edge-tab.ts:54-55`), and
+// a shown tab moves on the save (departure of #5075).
+test('the tab sits on the right edge and moves to the left one with tuckEdge left', async ({
+  app
+}) => {
+  await saveDraft(app, 'On the edge')
+  await until(app, 'sticky-tab', shown)
+  const area = (await app.executor.execute(
+    `return { left: screen.availLeft, right: screen.availLeft + screen.availWidth }`
+  )) as { left: number; right: number }
+  const near = (a: number, b: number): boolean => Math.abs(a - b) <= 2
+  await until(app, 'sticky-tab', (w) => w !== undefined && near(w.x + w.width, area.right))
+
+  await invokeApp(app, 'settings_set_group', { group: 'sticky', patch: { tuckEdge: 'left' } })
+
+  await until(app, 'sticky-tab', (w) => w?.visible === true && near(w.x, area.left))
 })
 
 test('deleting the last draft hides the tab', async ({ app }) => {
