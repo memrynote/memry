@@ -12,6 +12,7 @@ use memry_desktop::search::view::{
 use memry_desktop::search::{self, AddError, Invalid, SearchQueryInput, Searcher};
 use memry_desktop::session::{OpenVault, Session};
 use memry_desktop::settings::SettingsService;
+use memry_desktop::tags;
 use tauri::{AppHandle, Manager, Runtime};
 
 use super::blocking;
@@ -82,6 +83,21 @@ pub async fn search_get_stats<R: Runtime>(app: AppHandle<R>) -> Result<SearchSta
     blocking("search_get_stats", move || {
         Ok(current(&app)
             .map(|vault| search::stats(&vault))
+            .unwrap_or_default())
+    })
+    .await
+}
+
+/// `search:get-all-tags`: every tag of the notes, tasks and captures, sorted; none with no vault
+/// open or when the read fails.
+#[tauri::command]
+#[specta::specta]
+pub async fn search_get_all_tags<R: Runtime>(
+    app: AppHandle<R>,
+) -> Result<Vec<String>, CommandError> {
+    blocking("search_get_all_tags", move || {
+        Ok(current(&app)
+            .map(|vault| tags::all_names(&vault))
             .unwrap_or_default())
     })
     .await

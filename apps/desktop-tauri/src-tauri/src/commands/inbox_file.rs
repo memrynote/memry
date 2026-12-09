@@ -6,6 +6,7 @@
 
 use std::sync::Arc;
 
+use memry_desktop::notes::import_files::PlainChecklistsOption;
 use memry_desktop::services::inbox_items::{
     self, BulkFileInput, BulkResponse, DestinationKind, FileResponse, FileTarget, FilingTarget,
     ImageMode,
@@ -174,6 +175,35 @@ pub async fn inbox_file<R: Runtime>(
         let response = written.response;
         publish(&app, written.wrote);
         track(&app, "folder", response.success);
+        Ok(response)
+    })
+    .await
+}
+
+/// `inbox:link-to-note` (`inbox-handlers.ts:169`): `linkToNote`, which is `linkToNotes` with the
+/// one note, no folder and no image mode (`inbox/filing.ts:1135`), the filing `inbox:file` makes
+/// for a `note` destination. A tag refusal rejects; a refused filing answers `success: false`.
+/// Tracked as `filed_action: linked`, as desktop's handler does.
+#[tauri::command]
+#[specta::specta]
+pub async fn inbox_link_to_note<R: Runtime>(
+    app: AppHandle<R>,
+    item_id: String,
+    note_id: String,
+    tags: Option<Vec<String>>,
+    options: Option<PlainChecklistsOption>,
+) -> Result<FileResponse, CommandError> {
+    blocking("inbox_link_to_note", move || {
+        let tags = tags.unwrap_or_default();
+        inbox_items::check_tags(&tags).map_err(invalid)?;
+        let plain = options.and_then(|o| o.plain_checklists).unwrap_or(false);
+        let open = open_vault(&app)?;
+        let notes = service(&app)?;
+        let targets = vec![FilingTarget::Note { note_id }];
+        let written = opened(&app)?.link(&notes, &open, item_id, targets, "", &tags, plain, None);
+        let response = written.response;
+        publish(&app, written.wrote);
+        track(&app, "linked", response.success);
         Ok(response)
     })
     .await
