@@ -2,7 +2,7 @@
 // `name-asc` and `name-desc` sort modes (`compareFolders` and `compareNotes` in
 // `apps/desktop/src/renderer/src/components/notes-tree-sort.ts`), as the golden the
 // `crates/memry-core` `tree_order_*` tests in `task_filter/collation.rs` sort with
-// `locale_compare`. `latin` is held exactly; `emoji` is the known gap (#3547).
+// `locale_compare`. Both groups are held exactly (#3547).
 //
 // Run from the repo root:
 //   pnpm exec tsx scripts/dump-tree-order.ts           # writes the fixture
