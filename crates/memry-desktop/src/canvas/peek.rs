@@ -27,7 +27,7 @@ impl CanvasService {
         let (scene, sha256, unreadable) = match self.locate(conn, id)? {
             Found::File { document, .. } => {
                 let scene = strip_file_meta(&document.text);
-                let token = files::scene_sha256(&scene);
+                let token = files::scene_token(&scene);
                 (scene, Some(token), None)
             }
             Found::Outside => (String::new(), None, Some(true)),

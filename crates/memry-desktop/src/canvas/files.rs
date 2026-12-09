@@ -6,6 +6,7 @@
 use memry_core::api::errors::StorageError;
 use memry_core::domain::canvas::file_format::strip_file_meta;
 use rusqlite::{Connection, OptionalExtension, params};
+use serde_json::Value;
 use sha2::{Digest as _, Sha256};
 
 use crate::vault::layout::CANVAS_DIR;
@@ -37,11 +38,24 @@ pub(crate) fn scene_sha256(scene: &str) -> String {
     hex::encode(Sha256::digest(scene.as_bytes()))
 }
 
-/// A reader's token for document `text` (`CanvasView::sha256`): the sha256 of its scene, the
-/// file meta stripped. A move refreshes only the meta, so an editor open across a rename or a
+/// A reader's token for document `text` (`CanvasView::sha256`): [`scene_token`] of its scene,
+/// the file meta stripped. A move refreshes only the meta, so an editor open across a rename or a
 /// folder move still saves over the scene it read, with no conflict copy.
 pub(crate) fn read_token(text: &str) -> String {
-    scene_sha256(&strip_file_meta(text))
+    scene_token(&strip_file_meta(text))
+}
+
+/// A reader's token for a document scene: its sha256 with the `memryAssets` sidecar left out.
+/// Every save rebuilds the sidecar from this device's rows, so a rewrite of it alone (a re-upload
+/// before a push, `asset_sync`) never turns an open editor's next save into a conflict copy.
+pub(crate) fn scene_token(scene: &str) -> String {
+    match serde_json::from_str::<Value>(scene) {
+        Ok(Value::Object(mut parsed)) if parsed.contains_key("memryAssets") => {
+            parsed.remove("memryAssets");
+            scene_sha256(&Value::Object(parsed).to_string())
+        }
+        _ => scene_sha256(scene),
+    }
 }
 
 fn failed(error: rusqlite::Error) -> StorageError {

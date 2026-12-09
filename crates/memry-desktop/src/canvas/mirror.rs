@@ -78,11 +78,13 @@ impl ApplyObserver for CanvasMirror {
 impl CanvasMirror {
     /// Downloads the images a pulled canvas names and this device lacks (`restoreCanvasAssets`,
     /// `canvas-handler.ts:107`), off the page: a slow or failed download never holds the apply.
+    /// A skipped record restores too (#2294, `canvas-handler.ts:341-349`): the re-pull of a page
+    /// is the only retry for an image whose download died with the process. A file already there
+    /// costs one existence check.
     fn restore_images(&self, batch: &[AppliedRecord]) {
-        let pulled = batch.iter().filter(|r| {
-            r.item_type == canvas::ITEM_TYPE
-                && !matches!(r.outcome, AppliedOutcome::Skipped | AppliedOutcome::Deleted)
-        });
+        let pulled = batch
+            .iter()
+            .filter(|r| r.item_type == canvas::ITEM_TYPE && r.outcome != AppliedOutcome::Deleted);
         for record in pulled {
             let Ok(runtime) = tokio::runtime::Handle::try_current() else {
                 tracing::warn!(

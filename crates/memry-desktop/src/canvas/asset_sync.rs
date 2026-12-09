@@ -2,16 +2,16 @@
 //! Electron's `canvas/assets/asset-service.ts` (`uploadCanvasAsset`, `ensureAssetsPresent`,
 //! `holdCanvasAssetsForPush`) and `asset-service-context.ts` (`canUploadCanvasAssets`,
 //! `holdCanvasAssetsBeforePush`). The bytes move through the transfer the attachment sync runs
-//! ([`AttachmentSync::owner_files`]) with the canvas id as owner; nothing here runs while it is
-//! stopped.
+//! ([`AttachmentSync::owner_files`]); the canvas's `canvas_assets` row records which attachment
+//! holds each image. Nothing here runs while the transfer is stopped.
 //!
-//! Departures from Electron:
-//! - an upload goes straight through the transfer, not through the persisted upload queue: the
-//!   editor waits on it and keeps the image inline when it fails, so there is nothing to re-drive.
-//! - a re-upload before a push points this device's row at the new attachment, but the scene
-//!   pushed in that wave still names the old one; the canvas's next save rebuilds the sidecar from
-//!   the rows ([`super::assets::with_sidecar`]). Electron rewrites the sidecar as it pushes
-//!   (`sceneWithCurrentAssetRows`), which here would be a change inside the push.
+//! A re-upload before a push saves the canvas again ([`CanvasService::resave_sidecar`]), so the
+//! record the push then reads names the new attachment, as Electron's `sceneWithCurrentAssetRows`
+//! (`canvas-handler.ts:439`) does for its payload.
+//!
+//! Departure from Electron: an upload goes straight through the transfer, not through the
+//! persisted upload queue: the editor waits on it and keeps the image inline when it fails, so
+//! there is nothing to re-drive.
 
 use std::collections::BTreeMap;
 use std::fs::File;
@@ -32,7 +32,8 @@ use super::assets::{
     AssetError, CanvasUploadAssetInput, MemryAssetDescriptor, UploadedAsset, memry_file_url,
     record, rows, store_file,
 };
-use super::service::CanvasService;
+use super::reconcile::now_ms;
+use super::service::{CanvasError, CanvasService, CanvasUpdateInput};
 use crate::sync::attachments::{AttachmentSync, OwnerFiles};
 use crate::vault::fs_atomic::{WriteError, atomic_create};
 
@@ -121,8 +122,9 @@ pub async fn upload_asset(
     })
 }
 
-/// `ensureAssetsPresent`: downloads each recorded image of `canvas_id` whose store file is
-/// missing. One failed image is logged and the rest still run; the next pulled version retries.
+/// `ensureAssetsPresent`: downloads each image the canvas's synced scene names (its `memryAssets`
+/// sidecar) whose store file is missing. One failed image is logged and the rest still run; the
+/// next pull of the canvas retries, an unchanged re-pull included.
 pub async fn restore_assets(service: Arc<CanvasService>, canvas_id: String) {
     let Some(files) = service.owner_files() else {
         return;
@@ -130,7 +132,13 @@ pub async fn restore_assets(service: Arc<CanvasService>, canvas_id: String) {
     let id = canvas_id.clone();
     let listed = blocking({
         let service = Arc::clone(&service);
-        move || service.list_assets(&id).map_err(AssetError::from)
+        move || {
+            let scene = service
+                .canvases
+                .db()
+                .read_blocking(move |conn| canvas::get(conn, &id))?;
+            Ok(sidecar(&scene.map(|c| c.scene).unwrap_or_default()))
+        }
     })
     .await;
     let assets = match listed {
@@ -156,6 +164,10 @@ pub async fn restore_assets(service: Arc<CanvasService>, canvas_id: String) {
             && let Err(error) = std::fs::create_dir_all(folder)
         {
             tracing::warn!(scope = SCOPE, canvas_id, %error, "could not create the canvas asset folder");
+            return;
+        }
+        // The folder was created through whatever is on the path: check it again.
+        if store_file(&service.vault, &asset.filename).is_err() {
             return;
         }
         let target = DownloadTarget::Path(path);
@@ -403,11 +415,23 @@ impl Reupload<'_> {
         };
         let service = Arc::clone(self.service);
         let id = canvas_id.to_owned();
-        let repointed = blocking(move || service.repoint_asset(&id, &row)).await;
-        if let Err(error) = repointed {
-            tracing::warn!(scope = SCOPE, canvas_id, %error, "a re-uploaded canvas image was not recorded");
+        let repointed = tokio::task::spawn_blocking(move || {
+            service.repoint_asset(&id, &row)?;
+            service.resave_sidecar(&id)
+        })
+        .await;
+        match repointed {
+            Ok(Ok(())) => true,
+            // The record would still name the freed chunks: the push waits a wave.
+            Ok(Err(error)) => {
+                tracing::warn!(scope = SCOPE, canvas_id, %error, "a re-uploaded canvas image did not reach the scene; the push waits");
+                false
+            }
+            Err(error) => {
+                tracing::warn!(scope = SCOPE, canvas_id, %error, "the re-upload record task failed; the push waits");
+                false
+            }
         }
-        true
     }
 }
 
@@ -422,10 +446,36 @@ impl CanvasService {
         self.write::<_, AssetError>(|conn| Ok(record(conn, &vault_id, canvas_id, row, now_ms)?))
     }
 
+    /// Saves the canvas's document scene again, so the record's sidecar names this device's rows
+    /// as they are now (a re-upload's new attachment) before the push reads it. The save goes
+    /// through [`CanvasService::update`] with the token of the document it read; the reader
+    /// token leaves the sidecar out ([`super::files::scene_token`]), so an open editor's next save
+    /// is no conflict.
+    fn resave_sidecar(&self, canvas_id: &str) -> Result<(), CanvasError> {
+        let Some(view) = self.get(canvas_id)? else {
+            return Ok(());
+        };
+        if view.unreadable == Some(true) || view.scene.is_empty() {
+            return Ok(());
+        }
+        let input = CanvasUpdateInput {
+            id: canvas_id.to_owned(),
+            scene: Some(view.scene),
+            expected_sha256: view.sha256,
+            ..CanvasUpdateInput::default()
+        };
+        self.update(&input, now_ms())?;
+        Ok(())
+    }
+
     /// `repointAsset`: this canvas's row of the image names the re-uploaded attachment.
-    fn repoint_asset(&self, canvas_id: &str, row: &MemryAssetDescriptor) -> Result<(), AssetError> {
+    fn repoint_asset(
+        &self,
+        canvas_id: &str,
+        row: &MemryAssetDescriptor,
+    ) -> Result<(), CanvasError> {
         let chunk_hashes = serde_json::to_string(&row.chunk_hashes).unwrap_or_default();
-        self.write::<_, AssetError>(|conn| {
+        self.write::<_, CanvasError>(|conn| {
             conn.execute(
                 "UPDATE canvas_assets SET attachment_id = ?1, chunk_hashes = ?2
                  WHERE canvas_id = ?3 AND content_hash = ?4",

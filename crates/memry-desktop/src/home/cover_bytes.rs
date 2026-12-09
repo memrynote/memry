@@ -10,9 +10,10 @@
 //! Here it runs when the boards are listed, after a cover is set, and when the renderer finds a
 //! cover file missing (`home_pages_materialize_cover`), so the sync mechanism stays untouched.
 
+use std::collections::BTreeSet;
 use std::fs::File;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use memry_core::sync::attachments::download::DownloadTarget;
 use serde_json::Value;
@@ -62,6 +63,13 @@ pub async fn sync_cover_bytes(boards: Arc<HomeBoards>, board_id: Option<String>)
     };
     let mut landed = Vec::new();
     for item in due {
+        let file = match &item {
+            Due::Upload { file, .. } | Due::Download { file, .. } => file.clone(),
+        };
+        // Another call is moving this cover's bytes: it records them, nothing is owed twice.
+        let Some(_claim) = Claim::take(file) else {
+            continue;
+        };
         match item {
             Due::Upload {
                 board_id,
@@ -89,6 +97,15 @@ async fn upload(
     reference: String,
     file: PathBuf,
 ) {
+    // A call that held the claim before this one may have recorded the upload meanwhile.
+    let still_due = {
+        let (boards, board_id, reference) =
+            (Arc::clone(boards), board_id.clone(), reference.clone());
+        tokio::task::spawn_blocking(move || boards.uploaded(&board_id, &reference)).await
+    };
+    if !matches!(still_due, Ok(Ok(false))) {
+        return;
+    }
     let name = file
         .file_name()
         .map(|name| name.to_string_lossy().into_owned())
@@ -118,6 +135,10 @@ async fn upload(
 }
 
 async fn download(files: &OwnerFiles, board_id: &str, attachment_id: &str, file: PathBuf) -> bool {
+    // A call that held the claim before this one may have landed it meanwhile.
+    if file.exists() {
+        return false;
+    }
     if let Some(folder) = file.parent()
         && let Err(error) = std::fs::create_dir_all(folder)
     {
@@ -137,7 +158,52 @@ async fn download(files: &OwnerFiles, board_id: &str, attachment_id: &str, file:
     }
 }
 
+/// The cover files whose bytes are moving now, Electron's `inFlight` (`cover-service.ts:172`):
+/// a cover set, the list that follows it and a materialize start together, and each would
+/// otherwise upload the file again, leaving the earlier attachments on the server for good.
+static IN_FLIGHT: Mutex<BTreeSet<PathBuf>> = Mutex::new(BTreeSet::new());
+
+/// One cover file's place in [`IN_FLIGHT`], given back on drop.
+struct Claim(PathBuf);
+
+impl Claim {
+    fn take(file: PathBuf) -> Option<Self> {
+        let claimed = in_flight().insert(file.clone());
+        claimed.then(|| Self(file))
+    }
+}
+
+impl Drop for Claim {
+    fn drop(&mut self) {
+        in_flight().remove(&self.0);
+    }
+}
+
+fn in_flight() -> std::sync::MutexGuard<'static, BTreeSet<PathBuf>> {
+    IN_FLIGHT.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
 impl HomeBoards {
+    /// Whether the board's cover at `reference` already names an upload, or the board shows
+    /// another cover now: either way nothing is owed.
+    fn uploaded(
+        &self,
+        board_id: &str,
+        reference: &str,
+    ) -> Result<bool, memry_core::api::errors::StorageError> {
+        let cover = self
+            .boards
+            .get(board_id.to_owned())?
+            .and_then(|board| board.cover.as_deref().and_then(parse_cover));
+        Ok(match cover {
+            Some(cover) => {
+                cover.get("ref").and_then(Value::as_str) != Some(reference)
+                    || cover.get("attachmentId").is_some()
+            }
+            None => true,
+        })
+    }
+
     /// The covers whose bytes are on one side only.
     fn due(
         &self,
