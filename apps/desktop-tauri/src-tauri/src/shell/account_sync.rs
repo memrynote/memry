@@ -29,10 +29,12 @@ use crate::events::{
     SyncLinkingApprovedEvent, SyncLinkingRequestedEvent, SyncStatusChangedEvent,
     SyncVaultBindingChangedEvent, SyncVaultRecoveryNeededEvent, VaultListChangedEvent,
     announce_canvas_deleted, announce_canvas_updated, broadcast, broadcast_sync_event,
+    pulls_sticky_drafts,
 };
 use crate::power::PowerMonitor;
 use crate::shell::{billing, folder_sync, services};
 use crate::startup::{self, Stage};
+use crate::windows::edge_tab;
 
 pub fn register_stages() {
     startup::register(Stage::Schedulers, "start account sync", start);
@@ -132,6 +134,10 @@ fn start(app: &AppHandle<Wry>) -> Result<(), CommandError> {
                 file_text.sync_event(event);
             }
             broadcast_sync_event(&event_app, event);
+            // The windows heard `sticky:drafts-changed` above; the tab shows, updates or hides.
+            if pulls_sticky_drafts(event) {
+                edge_tab::refresh(&event_app);
+            }
         }),
         bindings: bindings.clone(),
         on_binding: Arc::new(move |state: &BindingState| {

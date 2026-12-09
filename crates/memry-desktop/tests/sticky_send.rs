@@ -10,6 +10,7 @@
 //! | an excluded Sticky folder refuses and keeps the draft       | REVIEW-5092 5                       |
 //! | a kind turned off refuses and keeps the draft               | `assertKindEnabled`                 |
 //! | a task send lands in the inbox and remembers the kind       | `sendToTask`, `rememberStickyKind`  |
+//! | a task send and its undo list the task events               | `publisher.ts` via `tasksDomain()`  |
 //! | a task send with no inbox project is refused                | `PROJECT_MISSING_ERROR`             |
 //! | a task send keeps a body longer than `tasks:create` takes    | `sendToTask` calls `createTask`     |
 //! | an undo restores the draft and deletes the task             | `undoStickySend`                    |
@@ -38,6 +39,7 @@ use memry_desktop::sticky::drafts::{self, StickyKind, StickyStore};
 use memry_desktop::sticky::send::{
     Landed, STICKY_FOLDER, SendError, SendInput, StickySend, UndoLedger,
 };
+use memry_desktop::tasks::service::TaskEvent;
 use serde_json::{Map, json};
 
 use crate::journal_folder::{daily, make_day};
@@ -129,6 +131,7 @@ fn a_note_send_makes_the_sticky_folder_and_deletes_the_draft() {
     assert_eq!(landed.sent.title, "Milk");
     assert!(landed.draft_deleted && !w.has_draft(&draft));
     assert!(landed.undo_token.is_some());
+    assert!(landed.tasks.is_empty());
     assert!(w.file("Sticky/Milk.md").contains("oat, 2 l"));
     // A second send reuses the folder.
     w.send("Bread", StickyKind::Note).1.unwrap();
@@ -241,6 +244,42 @@ fn a_task_send_lands_in_the_inbox_and_remembers_the_kind() {
     );
 }
 
+/// `send.ts:67,95,167`: Electron's sends go through `createTasksPublisher()`, so the task views
+/// hear the task come and go without a reload.
+#[test]
+fn a_task_send_and_its_undo_list_the_task_events() {
+    let w = world();
+    w.open
+        .vault
+        .tasks(w.store.clone())
+        .unwrap()
+        .ensure_inbox()
+        .unwrap();
+    let plain = w.send("Milk", StickyKind::Task).1.unwrap();
+    let id = plain.sent.target_id.clone();
+    assert_eq!(plain.tasks, vec![TaskEvent::Created(id.clone())]);
+    let undone = w
+        .flow()
+        .undo(plain.undo_token.as_deref().unwrap(), 2_000)
+        .unwrap();
+    assert_eq!(undone.tasks, vec![TaskEvent::Deleted(id)]);
+
+    let tagged = w.send("Bread #shop", StickyKind::Task).1.unwrap();
+    let id = tagged.sent.target_id.clone();
+    assert_eq!(
+        tagged.tasks,
+        vec![TaskEvent::Created(id.clone()), TaskEvent::TagsChanged]
+    );
+    let undone = w
+        .flow()
+        .undo(tagged.undo_token.as_deref().unwrap(), 2_000)
+        .unwrap();
+    assert_eq!(
+        undone.tasks,
+        vec![TaskEvent::Deleted(id), TaskEvent::TagsChanged]
+    );
+}
+
 #[test]
 fn a_task_send_with_no_inbox_project_is_refused() {
     let w = world();
@@ -278,7 +317,8 @@ fn an_undo_restores_the_draft_and_deletes_the_task() {
     let draft = w
         .flow()
         .undo(landed.undo_token.as_deref().unwrap(), 2_000)
-        .unwrap();
+        .unwrap()
+        .draft;
     assert_eq!(
         (draft.content.as_str(), draft.kind.as_str()),
         ("Milk", "task")
@@ -337,7 +377,9 @@ fn an_undo_whose_draft_cannot_be_saved_keeps_the_note_and_its_token() {
     assert!(w.drafts.list().unwrap().is_empty());
     // The failed undo kept its token, so Undo works once the draft can be saved.
     refuse_draft_saves(&w, false);
-    let draft = w.flow().undo(&token, 2_000).unwrap();
+    let undone = w.flow().undo(&token, 2_000).unwrap();
+    assert!(undone.tasks.is_empty());
+    let draft = undone.draft;
     assert_eq!(draft.content, "Milk");
     assert!(w.has_draft(&draft.id));
     assert!(!w.e.vault.join("Sticky/Milk.md").exists());

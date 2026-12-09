@@ -1,7 +1,8 @@
 //! The sticky's send, undo and open-target commands (`sticky:send`, `sticky:undo-send`,
 //! `sticky:open-target` of `ipc/sticky-handlers.ts`). The send and the undo are
-//! `memry_desktop::sticky::send::StickySend`; this adapter tells the windows what changed. A
-//! refusal rejects with its `sticky_*` code, which the renderer translates.
+//! `memry_desktop::sticky::send::StickySend`; this adapter tells the windows what changed, a
+//! task send's and undo's task events and their telemetry included (`send.ts:67`). A refusal
+//! rejects with its `sticky_*` code, which the renderer translates.
 
 use std::sync::Arc;
 
@@ -94,6 +95,8 @@ pub async fn sticky_send(
         if landed.draft_deleted {
             edge_tab::drafts_changed(&app);
         }
+        super::tasks::announce_events(&app, &landed.tasks);
+        super::task_writes::track_events(&app, &landed.tasks);
         if let Some(change) = landed.remembered
             && let Err(error) = super::settings::announce(&app, &change.group, change.fields)
         {
@@ -130,11 +133,13 @@ pub async fn sticky_undo_send(
             drafts: &drafts,
             ledger: &app.state::<Arc<UndoLedger>>(),
         };
-        let draft = flow
+        let undone = flow
             .undo(&undo_token, now_ms())
             .map_err(|error| failed(&error, "undo"))?;
         edge_tab::drafts_changed(&app);
-        Ok(draft.into())
+        super::tasks::announce_events(&app, &undone.tasks);
+        super::task_writes::track_events(&app, &undone.tasks);
+        Ok(undone.draft.into())
     })
     .await
 }

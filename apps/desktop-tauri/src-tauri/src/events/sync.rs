@@ -18,7 +18,7 @@ use tauri::{AppHandle, Manager, Runtime};
 
 use super::{
     InboxArchivedEvent, InboxCapturedEvent, InboxItemChanges, InboxUpdatedEvent,
-    TaskActivityCreatedEvent, broadcast,
+    StickyDraftsChangedEvent, TaskActivityCreatedEvent, broadcast,
 };
 use crate::commands::inbox::opened;
 use crate::commands::inbox_crud::calendar_effects;
@@ -46,6 +46,9 @@ pub fn broadcast_sync_event<R: Runtime>(app: &AppHandle<R>, event: &SyncEvent) {
                 },
             );
             broadcast_inbox(app, items);
+            if pulls_sticky_drafts(event) {
+                broadcast(app, StickyDraftsChangedEvent);
+            }
         }
         SyncEvent::TaskActivityCreated(task_ids) => {
             for task_id in task_ids {
@@ -208,6 +211,12 @@ fn transfer_status(step: &TransferStep) -> AttachmentTransferStatus {
 /// `inbox-handler.ts` does from its apply: a new capture is `inbox:captured` with the item as the
 /// list shows it (:131), an edit `inbox:updated` (:97), a delete `inbox:archived` (:152). A delete
 /// also tells the projection lanes (:153), so the voice lane drops the capture's vectors.
+/// A committed page changed a sticky draft: every window re-reads the list, and the shell
+/// refreshes the edge tab (`sticky-draft-handler.ts:94-98`).
+pub fn pulls_sticky_drafts(event: &SyncEvent) -> bool {
+    matches!(event, SyncEvent::Pulled(items) if items.iter().any(|item| item.item_type == "sticky_draft"))
+}
+
 fn broadcast_inbox<R: Runtime>(app: &AppHandle<R>, items: &[PulledItem]) {
     let mut inbox = None;
     for item in items.iter().filter(|item| item.item_type == "inbox") {

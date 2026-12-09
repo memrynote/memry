@@ -7,6 +7,7 @@
 //! `apps/desktop-tauri`.
 
 use memry_core::api::errors::{AuthError, StorageError};
+use memry_core::api::task_records::TaskChange;
 use memry_core::domain::calendar::LocalDateTime;
 use memry_core::domain::task_parse::quick_add::QuickAddProject;
 use serde_json::{Map, Value, json};
@@ -22,6 +23,7 @@ use crate::notes::folders::{Sibling, sibling_named};
 use crate::notes::service::NotesService;
 use crate::session::OpenVault;
 use crate::settings::SettingsService;
+use crate::tasks::service::TaskEvent;
 use memry_core::domain::app_settings::SettingsChange;
 
 /// Vault-relative folder for sticky notes. Not localized: two devices in different languages
@@ -115,6 +117,16 @@ pub struct Landed {
     pub draft_deleted: bool,
     /// `sticky.lastKind` was written.
     pub remembered: Option<SettingsChange>,
+    /// A task send's events, which `publisher.ts` sends for `createTask`.
+    pub tasks: Vec<TaskEvent>,
+}
+
+/// An undo that landed: the draft it restored, and a task undo's events, which `publisher.ts`
+/// sends for `deleteTask`.
+#[derive(Debug)]
+pub struct Undone {
+    pub draft: StickyDraft,
+    pub tasks: Vec<TaskEvent>,
 }
 
 /// The local wall clock the task grammar and "today" read.
@@ -150,12 +162,15 @@ impl StickySend<'_> {
         }
         let kind = input.kind;
         self.enabled(kind)?;
-        let (sent, day) = match kind {
-            StickyKind::Note => (self.note(content)?, None),
-            StickyKind::Task => (self.task(content, now)?, None),
+        let (sent, day, tasks) = match kind {
+            StickyKind::Note => (self.note(content)?, None, Vec::new()),
+            StickyKind::Task => {
+                let (sent, tasks) = self.task(content, now)?;
+                (sent, None, tasks)
+            }
             StickyKind::Journal => {
                 let (sent, day) = self.journal(content, now)?;
-                (sent, Some(day))
+                (sent, Some(day), Vec::new())
             }
         };
         // The text now lives in its target; only then does the draft go. A draft that stays is
@@ -176,6 +191,7 @@ impl StickySend<'_> {
             day,
             draft_deleted,
             remembered: self.remember(kind),
+            tasks,
         })
     }
 
@@ -183,7 +199,7 @@ impl StickySend<'_> {
     /// step never leaves the text in neither place. A target that cannot be deleted takes the
     /// restored draft away again, so the text is in one place. An undo that failed with the text
     /// still only in its target keeps its token for another try (Electron spends it first).
-    pub fn undo(&self, token: &str, now_ms: i64) -> Result<StickyDraft, SendError> {
+    pub fn undo(&self, token: &str, now_ms: i64) -> Result<Undone, SendError> {
         let undo = self
             .ledger
             .take(token, now_ms)
@@ -195,30 +211,34 @@ impl StickySend<'_> {
                 return Err(error.into());
             }
         };
-        let deleted = match undo.kind {
+        let removed = match undo.kind {
             StickyKind::Task => self
                 .open
                 .vault
                 .tasks(self.notes.store.clone())
                 .map_err(SendError::from)
                 .and_then(|tasks| Ok(tasks.delete(undo.target_id.clone(), false)?))
-                .map(drop),
+                .map(|change| deleted(&change)),
             _ => self
                 .notes
                 .delete(self.open, &undo.target_id, false)
+                .map(|()| Vec::new())
                 .map_err(SendError::from),
         };
-        if let Err(error) = deleted {
-            match self.drafts.delete(draft.id.clone()) {
-                Ok(_) => self.ledger.put_back(token.to_owned(), undo),
-                Err(cleanup) => tracing::error!(
-                    scope = "StickySend",
-                    "an undo's restored draft stayed after the undo failed: {cleanup}"
-                ),
+        let tasks = match removed {
+            Ok(tasks) => tasks,
+            Err(error) => {
+                match self.drafts.delete(draft.id.clone()) {
+                    Ok(_) => self.ledger.put_back(token.to_owned(), undo),
+                    Err(cleanup) => tracing::error!(
+                        scope = "StickySend",
+                        "an undo's restored draft stayed after the undo failed: {cleanup}"
+                    ),
+                }
+                return Err(error);
             }
-            return Err(error);
-        }
-        Ok(draft)
+        };
+        Ok(Undone { draft, tasks })
     }
 
     fn group(&self, name: &str) -> Map<String, Value> {
@@ -306,7 +326,7 @@ impl StickySend<'_> {
     /// `sendToTask`: the `+project` it names, else the user's default project while it is
     /// live, else the inbox; a project the vault does not hold refuses it, as
     /// `PROJECT_MISSING_ERROR` does.
-    fn task(&self, content: &str, now: LocalDateTime) -> Result<Sent, SendError> {
+    fn task(&self, content: &str, now: LocalDateTime) -> Result<(Sent, Vec<TaskEvent>), SendError> {
         let tasks = self.open.vault.tasks(self.notes.store.clone())?;
         let live = tasks.projects(false)?;
         let projects: Vec<QuickAddProject> = live
@@ -336,6 +356,7 @@ impl StickySend<'_> {
             return Err(SendError::ProjectMissing);
         }
         let title = input.title.clone();
+        let tagged = !input.tags.is_empty();
         // `sendToTask` calls the domain's `createTask`, not `tasks:create`, so no schema bound.
         let change = tasks.create_unchecked(input)?;
         let target_id = change
@@ -345,7 +366,11 @@ impl StickySend<'_> {
             .ok_or_else(|| StorageError::Failed {
                 what: "the task create answered no task id".to_owned(),
             })?;
-        Ok(Sent { target_id, title })
+        let mut events = vec![TaskEvent::Created(target_id.clone())];
+        if tagged {
+            events.push(TaskEvent::TagsChanged);
+        }
+        Ok((Sent { target_id, title }, events))
     }
 
     /// `sendToJournal`: a paragraph after today's text. The append runs the write-back of an
@@ -367,4 +392,25 @@ impl StickySend<'_> {
             day,
         ))
     }
+}
+
+/// `taskDeleted` for each task a delete took, then `tags-changed` after one that had tags
+/// (`publisher.ts`).
+fn deleted(change: &TaskChange) -> Vec<TaskEvent> {
+    let mut events = Vec::new();
+    for id in &change.deleted {
+        events.push(TaskEvent::Deleted(id.clone()));
+        let tagged = change.removed.iter().any(|removed| {
+            removed.task_id == *id
+                && serde_json::from_str::<Value>(&removed.json).is_ok_and(|task| {
+                    task.get("tags")
+                        .and_then(Value::as_array)
+                        .is_some_and(|tags| !tags.is_empty())
+                })
+        });
+        if tagged {
+            events.push(TaskEvent::TagsChanged);
+        }
+    }
+    events
 }
