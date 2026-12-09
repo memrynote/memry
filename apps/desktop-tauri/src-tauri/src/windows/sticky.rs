@@ -68,6 +68,8 @@ impl StickyWindow {
 /// Opens the sticky for `request`. Callable from any thread, the shortcut handler included: the
 /// draft list is read off the main thread and the window is built on it.
 pub fn open(app: &AppHandle<Wry>, request: OpenRequest) {
+    #[cfg(feature = "e2e")]
+    crate::e2e::sticky::stamp_requested(app);
     let app = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
         let latest = match request {
@@ -112,7 +114,7 @@ fn open_on_main(app: &AppHandle<Wry>, request: OpenRequest, latest: Option<Strin
             .request(request, latest.as_deref(), existing.is_some());
     let result = match (step, existing) {
         (Step::Defer, _) => Ok(()),
-        (Step::Focus, Some(window)) => window.show().and_then(|()| window.set_focus()),
+        (Step::Focus, Some(window)) => show(&window),
         // Its page shows and focuses it once loaded.
         (Step::Reload, Some(window)) => reload(app, &window),
         (Step::Replace, Some(window)) => {
@@ -239,7 +241,7 @@ fn build(app: &AppHandle<Wry>) -> tauri::Result<WebviewWindow<Wry>> {
         .on_page_load(|window, payload| {
             if matches!(payload.event(), PageLoadEvent::Finished)
                 && window.state::<StickyWindow>().lock().shows_on_load()
-                && let Err(error) = window.show().and_then(|()| window.set_focus())
+                && let Err(error) = show(&window)
             {
                 tracing::warn!(scope = "StickyWindow", "could not show the sticky: {error}");
             }
@@ -269,6 +271,14 @@ fn build(app: &AppHandle<Wry>) -> tauri::Result<WebviewWindow<Wry>> {
         }
     });
     Ok(window)
+}
+
+fn show(window: &WebviewWindow<Wry>) -> tauri::Result<()> {
+    window.show()?;
+    window.set_focus()?;
+    #[cfg(feature = "e2e")]
+    crate::e2e::sticky::stamp_shown(window.app_handle());
+    Ok(())
 }
 
 /// An open that waited for the old window: the runtime removes it after this `Destroyed`

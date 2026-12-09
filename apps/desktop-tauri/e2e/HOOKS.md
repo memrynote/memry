@@ -281,6 +281,10 @@ driver's. `specs/editor/two-window-typing.e2e.ts` types in one window and reads 
 (`unfold: false`) or as the edge tab unfolds a draft (`unfold: true`, `draftId` or null for blank).
 `e2e_tuck_and_open_sticky` tucks it and presses the shortcut in one step, the race between a tuck
 that starts the quit (Windows, Linux) and the next shortcut.
+`e2e_sticky_window_state` answers `{ requestedMs, shownMs }`: when the last open was asked for
+(`windows::sticky::open`) and when the sticky then first stood visible and focused, in ms on the
+app's monotonic clock, `null` until stamped. `specs/shell/sticky-open-perf.e2e.ts` reports the
+difference as the open latency of perf/hot-paths.json `sticky-open-latency`.
 
 ## Clipboard
 

@@ -174,6 +174,23 @@ impl NotesService {
         })
     }
 
+    /// [`Self::append_to_day`] for an import (NotePlan's calendar note): `update.content` below
+    /// the text the day holds in its write turn, and the day's tags and properties set when the
+    /// update names them, in the one save. A day with no entry is made with the content alone.
+    pub fn append_import_to_day(
+        &self,
+        open: &OpenVault,
+        update: DayUpdate,
+    ) -> Result<DayUpdated, NotesError> {
+        let date = valid_date(&update.date)?.to_owned();
+        if !self.tier.flush(APPEND_SETTLE) {
+            return Err(NotesError::DayBusy);
+        }
+        self.order.run(&order_key(&date), |_| {
+            self.update_day_now(open, &date, update, true, None)
+        })
+    }
+
     fn update_day_now(
         &self,
         open: &OpenVault,

@@ -33,7 +33,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use memry_desktop::import::core_sink::CoreSink;
+use memry_desktop::import::core_sink::{CoreSink, ImportInbox};
 use memry_desktop::import::markdown::MarkdownImporter;
 use memry_desktop::import::task_writes::ImportTaskWrites;
 use memry_desktop::import::{ImportContext, ImportInput, Importer};
@@ -181,7 +181,16 @@ fn core_import_once(source: &Path) -> Duration {
         ReminderService::open(&open, store.clone()),
         |_| {},
     );
-    let sink = CoreSink::new(NotesService::new(e.tier.clone(), store), open, writes);
+    let inbox = ImportInbox {
+        inbox: open.vault.inbox(store.clone()).unwrap(),
+        jobs: None,
+    };
+    let sink = CoreSink::new(
+        NotesService::new(e.tier.clone(), store),
+        open,
+        writes,
+        inbox,
+    );
     let input = ImportInput {
         source_paths: vec![source.to_string_lossy().into_owned()],
         options: None,
