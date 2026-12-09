@@ -437,8 +437,8 @@ mod mirror {
 
     const CASES: &str = r#"    authorizationStatus) printf '{"id":%s,"result":"%s"}\n' "$id" "$(cat "$dir/status")" ;;
     requestFullAccess) cat "$dir/grant" > "$dir/status"; printf '{"id":%s,"result":"%s"}\n' "$id" "$(cat "$dir/status")" ;;
-    listCalendars) printf '{"id":%s,"result":%s}\n' "$id" "$(cat "$dir/calendars")" ;;
-    listEvents) printf '{"id":%s,"result":%s}\n' "$id" "$(cat "$dir/events")" ;;
+    listCalendars) [ -f "$dir/slow" ] && sleep 2; printf '{"id":%s,"result":%s}\n' "$id" "$(cat "$dir/calendars")" ;;
+    listEvents) [ -f "$dir/crash" ] && exit 1; printf '{"id":%s,"result":%s}\n' "$id" "$(cat "$dir/events")" ;;
 "#;
     const WORK: &str = "apple-eventkit:cal-work";
     const HOME: &str = "apple-eventkit:cal-home";
@@ -453,7 +453,21 @@ mod mirror {
 
     impl Rig {
         async fn new(os: &'static str) -> Self {
+            Self::build(os, false).await
+        }
+
+        /// macOS, with no helper beside the app.
+        async fn missing_helper() -> Self {
+            Self::build("macos", true).await
+        }
+
+        async fn build(os: &'static str, missing: bool) -> Self {
             let fake = Fake::new(CASES);
+            let helper = if missing {
+                fake.dir.path().join("absent").join("memry-eventkit")
+            } else {
+                fake.helper.clone()
+            };
             let rig_dir = tempfile::tempdir().unwrap();
             std::fs::create_dir_all(rig_dir.path().join("app")).unwrap();
             let vault = rig_dir.path().join("vault");
@@ -467,7 +481,7 @@ mod mirror {
             .unwrap();
             let store = with_device_key();
             let apple = AppleCalendar::new(
-                Arc::new(EventKit::new(os, fake.helper.clone())),
+                Arc::new(EventKit::new(os, helper)),
                 store.clone(),
                 Arc::new(|_| {}),
                 tokio::runtime::Handle::current(),
@@ -786,5 +800,144 @@ mod mirror {
             assert!(rig.rows().await.is_empty());
             assert_eq!(rig.fake.starts(), 0, "{os}");
         }
+    }
+
+    fn calls(rig: &Rig, method: &str) -> usize {
+        rig.fake
+            .read("requests")
+            .iter()
+            .filter(|line| line.contains(&format!(r#""method":"{method}""#)))
+            .count()
+    }
+
+    #[tokio::test]
+    async fn a_vault_reopen_reads_the_window_at_once_instead_of_after_fifteen_minutes() {
+        let rig = Rig::new("macos").await;
+        rig.apple.connect(&rig.open).await.unwrap();
+        assert_eq!(rig.events(WORK).await, 1);
+
+        // The vault closes; Calendar.app changes while it is closed; it opens again.
+        rig.apple.stop();
+        rig.set_events(&[("cal-work", "retro"), ("cal-work", "planning")]);
+        rig.apple.tick(&rig.open).await.unwrap();
+        assert_eq!(
+            (rig.events(WORK).await, rig.events(HOME).await),
+            (2, 0),
+            "the reopened vault shows what Calendar.app has now"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_reconnect_without_access_drops_the_mirror_and_keeps_the_calendars() {
+        let rig = Rig::new("macos").await;
+        rig.apple.connect(&rig.open).await.unwrap();
+        rig.set("status", "denied");
+        assert_eq!(
+            rig.apple.connect(&rig.open).await.unwrap().as_deref(),
+            Some("permission_denied")
+        );
+        assert_eq!(rig.events("all").await, 0);
+        assert_eq!(rig.rows().await.len(), 3);
+        assert_eq!(
+            rig.row(ACCOUNT_SOURCE_ID)
+                .await
+                .unwrap()
+                .last_error
+                .as_deref(),
+            Some("permission_denied")
+        );
+    }
+
+    #[tokio::test]
+    async fn a_disconnect_during_a_pass_leaves_nothing_behind() {
+        let rig = Rig::new("macos").await;
+        let before = rig.shared().await;
+        rig.apple.connect(&rig.open).await.unwrap();
+        rig.set("slow", "1");
+        let (apple, open) = (rig.apple.clone(), rig.open.clone());
+        let pass = tokio::spawn(async move { apple.refresh(&open).await });
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while calls(&rig, "listCalendars") < 2 {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "the pass never reached the helper"
+            );
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+
+        rig.apple.disconnect(&rig.open).await.unwrap();
+        pass.await.unwrap().unwrap();
+        assert!(rig.rows().await.is_empty());
+        assert_eq!(rig.events("all").await, 0);
+        assert_eq!(rig.shared().await, before);
+    }
+
+    #[tokio::test]
+    async fn after_a_disconnect_nothing_touches_the_helper_again() {
+        let rig = Rig::new("macos").await;
+        rig.apple.connect(&rig.open).await.unwrap();
+        rig.apple.disconnect(&rig.open).await.unwrap();
+        let (starts, requests) = (rig.fake.starts(), rig.fake.read("requests").len());
+
+        rig.apple.tick(&rig.open).await.unwrap();
+        assert_eq!(rig.apple.refresh(&rig.open).await.unwrap(), None);
+        assert_eq!(rig.apple.sync_source(&rig.open, WORK).await, None);
+        assert_eq!(rig.fake.starts(), starts);
+        assert_eq!(rig.fake.read("requests").len(), requests);
+        assert!(rig.rows().await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn connect_with_the_helper_missing_answers_unavailable_and_saves_nothing() {
+        let rig = Rig::missing_helper().await;
+        assert_eq!(
+            rig.apple.connect(&rig.open).await.unwrap().as_deref(),
+            Some(ConnectCode::Unavailable.as_str())
+        );
+        assert!(rig.rows().await.is_empty());
+        assert_eq!(rig.fake.starts(), 0);
+    }
+
+    #[tokio::test]
+    async fn a_helper_crash_mid_pass_keeps_the_mirror_and_the_permission() {
+        let rig = Rig::new("macos").await;
+        let before = rig.shared().await;
+        rig.apple.connect(&rig.open).await.unwrap();
+        rig.set("crash", "1");
+        rig.set_events(&[("cal-work", "retro")]);
+
+        assert_eq!(
+            rig.apple.refresh(&rig.open).await.unwrap().as_deref(),
+            Some("unavailable")
+        );
+        let account = rig.row(ACCOUNT_SOURCE_ID).await.unwrap();
+        assert_eq!(
+            (account.sync_status.as_str(), account.last_error.as_deref()),
+            ("error", Some("unavailable"))
+        );
+        assert!(
+            account
+                .metadata_json
+                .unwrap()
+                .contains(r#""permission":"full_access""#)
+        );
+        assert_eq!(rig.rows().await.len(), 3, "the calendars stay");
+        assert_eq!(
+            (rig.events(WORK).await, rig.events(HOME).await),
+            (1, 1),
+            "the mirror stays"
+        );
+        let status = rig.apple.status(&rig.open).await.unwrap();
+        assert_eq!(
+            status.accounts[0].last_error.as_deref(),
+            Some("unavailable")
+        );
+
+        // The helper comes back: the next pass clears the error and reads the window.
+        std::fs::remove_file(rig.fake.dir.path().join("crash")).unwrap();
+        assert_eq!(rig.apple.refresh(&rig.open).await.unwrap(), None);
+        assert_eq!(rig.row(ACCOUNT_SOURCE_ID).await.unwrap().last_error, None);
+        assert_eq!((rig.events(WORK).await, rig.events(HOME).await), (1, 0));
+        assert_eq!(rig.shared().await, before);
     }
 }

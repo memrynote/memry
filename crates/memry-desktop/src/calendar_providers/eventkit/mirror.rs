@@ -321,3 +321,6 @@ pub(super) fn device_event(event: &Event) -> Option<DeviceEvent> {
         raw_payload_json: Some(raw.to_string()),
     })
 }
+
+#[cfg(test)]
+mod tests;

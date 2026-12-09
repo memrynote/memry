@@ -137,9 +137,12 @@ impl AppleCalendar {
         };
         let calendar = self.calendar(open).await?;
         if let Some(denied) = mirror::permission_error_code(permission) {
-            // An existing connection learns the new state; a first connect saves nothing.
-            sync::record_account(&calendar, sync::state(Some(permission)), &self.on_changed)
-                .await?;
+            // An existing connection learns the new state and drops its mirror, as a revoke the
+            // runner sees does (Electron only records it, so the events stayed until the next
+            // pass); a first connect saves nothing.
+            if Self::account(&calendar).await?.is_some() {
+                sync::permission_loss(&calendar, permission, &self.on_changed).await?;
+            }
             return Ok(Some(denied));
         }
         let create = AccountState {
@@ -278,16 +281,20 @@ impl AppleCalendar {
     /// `tickAppleCalendarRunner`: re-checks the permission; a loss purges the mirror, a grant or
     /// a stale read runs a pass.
     pub async fn tick(&self, open: &OpenVault) -> Result<(), PassError> {
+        let generation = self.generation.load(Ordering::SeqCst);
         let calendar = self.calendar(open).await?;
         let Some(account) = Self::account(&calendar).await? else {
             self.watch().bridge = None;
             return Ok(());
         };
-        let generation = self.generation.load(Ordering::SeqCst);
         let Load::Available(bridge) = self.eventkit.load().await else {
             self.record_unavailable(&calendar).await;
             return Ok(());
         };
+        // A disconnect since the account check: spawning the helper now would outlive it.
+        if generation != self.generation.load(Ordering::SeqCst) {
+            return Ok(());
+        }
         let permission = bridge.authorization_status().await;
         // Disconnected while this check waited: leave the new state alone.
         if generation != self.generation.load(Ordering::SeqCst) {
@@ -343,9 +350,26 @@ impl AppleCalendar {
         if let Some(token) = running {
             token.cancel();
         }
-        let eventkit = self.eventkit.clone();
         self.generation.fetch_add(1, Ordering::SeqCst);
-        self.runtime.spawn(async move { eventkit.dispose().await });
+        {
+            // `releaseAppleCalendarBridge`: the next vault starts unwatched and reads at once.
+            let mut watch = self.watch();
+            watch.bridge = None;
+            watch.last_full_read = None;
+        }
+        // Taken now, so a reopen's first check loads a new bridge instead of this one. A load in
+        // progress holds the lock: dispose whatever it loads once it lets go.
+        match self.eventkit.bridge.try_lock() {
+            Ok(mut loaded) => {
+                if let Some(bridge) = loaded.take() {
+                    self.runtime.spawn(async move { bridge.dispose().await });
+                }
+            }
+            Err(_) => {
+                let eventkit = self.eventkit.clone();
+                self.runtime.spawn(async move { eventkit.dispose().await });
+            }
+        }
     }
 
     fn start(self: &Arc<Self>, open: &OpenVault) {
