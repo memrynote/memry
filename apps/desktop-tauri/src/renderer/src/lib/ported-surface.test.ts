@@ -24,14 +24,7 @@ const modules = import.meta.glob<Record<string, unknown>>([
  * `renderer/src`) and read, each tagged with the open PR or lane that ports it. Delete a row in
  * the change that ports its read; the test fails on a row whose read is gone.
  */
-const KNOWN_UNPORTED: Record<string, Record<string, string>> = {
-  'components/settings/ics-calendar-subscriptions.tsx': {
-    'calendarService.updateIcsCalendar': 'lane calendar forwarder leftovers'
-  },
-  'components/settings/macos-calendar-provider-panel.tsx': {
-    'calendarService.openOsCalendarSettings': 'lane calendar forwarder leftovers'
-  }
-}
+const KNOWN_UNPORTED: Record<string, Record<string, string>> = {}
 
 type Read = { file: string; read: string; line: number; resolves: () => boolean }
 
@@ -266,7 +259,7 @@ describe('ported surface without the not-ported shim', () => {
 
   it('finds the window.api reads and the forwarder calls', () => {
     expect(reads.filter((read) => read.read.startsWith('window.api')).length).toBeGreaterThan(50)
-    expect(forwarders).toBeGreaterThanOrEqual(3)
+    expect(forwarders).toBeGreaterThanOrEqual(2)
   })
 
   it('serves every read with no shim, or KNOWN_UNPORTED lists it', () => {

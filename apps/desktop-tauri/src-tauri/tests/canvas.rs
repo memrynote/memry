@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use memry_core::crypto::sodium;
+use memry_core::domain::canvas::CANVAS_SCENE_SYNC_CAP_BYTES;
 use memry_core::seams::secure_store::{SecureStore, SecureStoreKey};
 use memry_desktop::canvas::live::LiveCanvases;
 use memry_desktop::canvas::service::{CanvasCreateInput, CanvasUpdateInput};
@@ -24,8 +25,8 @@ use memry_tauri::commands::canvas::{
 };
 use memry_tauri::commands::canvas_folders::{canvas_folder_create, canvas_folder_rename};
 use memry_tauri::events::{
-    CanvasCreatedEvent, CanvasDeletedEvent, CanvasFolderUpdatedEvent, CanvasUpdatedEvent,
-    CanvasUpdates, announce_canvas_deleted, watch_canvas_updates,
+    CanvasCreatedEvent, CanvasDeletedEvent, CanvasFolderUpdatedEvent, CanvasTooLargeEvent,
+    CanvasUpdatedEvent, CanvasUpdates, announce_canvas_deleted, watch_canvas_updates,
 };
 use memry_tauri::guards::process_gone::release_page_resources;
 use serde_json::{Value, json};
@@ -79,6 +80,7 @@ fn opened() -> Fixture {
         CanvasUpdatedEvent::NAME,
         CanvasDeletedEvent::NAME,
         CanvasFolderUpdatedEvent::NAME,
+        CanvasTooLargeEvent::NAME,
     ] {
         let sink = Arc::clone(&heard);
         app.listen_any(name, move |event| {
@@ -148,6 +150,60 @@ fn a_canvas_written_through_its_commands_is_announced_with_electrons_payloads() 
     let heard = f.heard();
     assert_eq!(heard[0].0, CanvasUpdatedEvent::NAME);
     assert_eq!(heard[0].1["canvas"]["id"], json!(id));
+}
+
+/// A scene the canvas stores at exactly `len` bytes: the canonical head, the asset sidecar the
+/// save adds (`memryAssets`), then padding.
+fn scene_of_len(len: usize) -> String {
+    let head = r#"{"type":"excalidraw","version":2,"source":"memry","elements":[],"appState":{},"files":{},"memryAssets":[],"pad":""#;
+    let tail = r#""}"#;
+    format!("{head}{}{tail}", "x".repeat(len - head.len() - tail.len()))
+}
+
+/// `canvas-handlers.ts:150-167`: a save over `CANVAS_SCENE_SYNC_CAP_BYTES` (3,000,000) is kept
+/// here, answers `tooLarge: true`, and announces `canvas:too-large` with Electron's `{ id }`.
+/// A save at the cap syncs and announces nothing.
+#[test]
+fn a_save_over_the_sync_cap_announces_canvas_too_large() {
+    use tauri::async_runtime::block_on as block;
+    let f = opened();
+    let app = || f.app.handle().clone();
+    let id = block(canvas_create(app(), CanvasCreateInput::default()))
+        .unwrap()
+        .summary
+        .id;
+    let save = |len: usize| {
+        let input: CanvasUpdateInput =
+            serde_json::from_value(json!({ "id": id, "scene": scene_of_len(len) })).unwrap();
+        let saved = block(canvas_update(app(), input)).unwrap();
+        let stored = block(canvas_get(app(), id.clone())).unwrap().unwrap();
+        assert_eq!(
+            stored.scene.len(),
+            len,
+            "the scene is saved here either way"
+        );
+        saved
+    };
+    let too_large = |heard: Vec<(String, Value)>| -> Vec<Value> {
+        heard
+            .into_iter()
+            .filter(|(name, _)| name == CanvasTooLargeEvent::NAME)
+            .map(|(_, payload)| payload)
+            .collect()
+    };
+    f.heard();
+
+    let at_cap = save(CANVAS_SCENE_SYNC_CAP_BYTES);
+    assert!(!at_cap.too_large);
+    assert!(too_large(f.heard()).is_empty());
+
+    let over = save(CANVAS_SCENE_SYNC_CAP_BYTES + 1);
+    assert_eq!(over.summary.id, id);
+    assert_eq!(
+        serde_json::to_value(&over).unwrap()["tooLarge"],
+        json!(true)
+    );
+    assert_eq!(too_large(f.heard()), [json!({ "id": id })]);
 }
 
 fn scene(label: &str) -> String {

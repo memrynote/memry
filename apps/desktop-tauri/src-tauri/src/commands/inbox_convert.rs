@@ -15,6 +15,7 @@ use memry_desktop::telemetry::Service;
 use tauri::{AppHandle, Manager, Runtime};
 
 use super::blocking;
+use super::calendar::{projection, source_changed};
 use super::error::CommandError;
 use super::inbox::opened;
 use super::inbox_crud::publish;
@@ -76,6 +77,7 @@ pub async fn inbox_convert_to_task<R: Runtime>(
         let response = written.response;
         publish(&app, written.wrote);
         if let Some(id) = response.task_id.clone() {
+            source_changed(&app, [projection(format!("task:{id}"))]);
             broadcast(&app, TaskCreatedEvent { id });
             track_created(&app, "task_created", "inbox", Some("task"));
         }

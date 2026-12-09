@@ -1,8 +1,8 @@
 //! The native calendar commands of `ipc/calendar-handlers.ts` (#3546 29b): the range, event
 //! search and CRUD, linked notes, an imported event's details and its promotion, and the
 //! source list and selection, each one call of `memry_desktop::calendar::service`. A create, an
-//! update and a delete send `CalendarChangedEvent` after the write and track their telemetry
-//! event, as the handlers did. The mutations answer the handlers' `{ success, ..., error? }`;
+//! update and a delete send `CalendarChangedEvent` after the write, ask for the provider push
+//! ([`source_changed`]) and track their telemetry event, as the handlers did. The mutations answer the handlers' `{ success, ..., error? }`;
 //! a missing event or source is `success: false` with the handlers' message, and any other
 //! failure throws, which the renderer turns into `success: false` as `withDb` did.
 
@@ -18,6 +18,7 @@ use memry_desktop::calendar::views::{
     CalendarLinkedNoteView, CalendarProjectionItemView, CalendarSourceView,
 };
 use memry_desktop::calendar_providers::google_accounts::GoogleAccounts;
+use memry_desktop::calendar_providers::google_sync::GoogleRunner;
 use memry_desktop::i18n::{self, Args};
 use memry_desktop::locale::LocaleService;
 use memry_desktop::session::OpenVault;
@@ -178,13 +179,42 @@ fn track<R: Runtime>(
 }
 
 fn changed<R: Runtime>(app: &AppHandle<R>, id: String) {
-    broadcast(
+    source_changed(
         app,
-        CalendarChangedEvent {
+        [CalendarChangedEvent {
             entity_type: CalendarChangeEntityType::CalendarEvent,
             id,
-        },
+        }],
     );
+}
+
+/// `emitCalendarProjectionChanged(id)`: a task (`task:<id>`), reminder or capture moved on the
+/// calendar.
+pub fn projection(id: String) -> CalendarChangedEvent {
+    CalendarChangedEvent {
+        entity_type: CalendarChangeEntityType::Projection,
+        id,
+    }
+}
+
+/// A committed local change to calendar sources (a native event, a task, a reminder, a capture):
+/// each of `changes`, then one `scheduleGoogleCalendarSourceSync` for them all
+/// (`calendar/runtime-effects.ts:8-22`, `tasks/runtime-effects.ts:6-20`,
+/// `lib/reminders.ts:185-188`). The write's transaction queued each source's push row (core
+/// `sync/calendar_push.rs`); the Google runner polling this vault pushes them now, and with none
+/// polling (no account connected here) they wait for its next pass.
+pub fn source_changed<R: Runtime>(
+    app: &AppHandle<R>,
+    changes: impl IntoIterator<Item = CalendarChangedEvent>,
+) {
+    let mut any = false;
+    for change in changes {
+        broadcast(app, change);
+        any = true;
+    }
+    if any && let Some(runner) = app.try_state::<Arc<GoogleRunner>>() {
+        runner.push_soon();
+    }
 }
 
 /// `calendar:get-range`.

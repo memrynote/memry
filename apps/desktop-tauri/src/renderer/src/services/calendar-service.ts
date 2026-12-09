@@ -1,65 +1,86 @@
-import type {
-  CalendarChangedEvent,
-  CalendarClientAPI,
-  CalendarDeleteResponse,
-  CalendarEventListResponse,
-  CalendarEventMutationResponse,
-  CalendarEventRecord,
-  CalendarProjectionItem,
-  CalendarProjectionVisualType,
-  CalendarProviderMutationResponse,
-  CalendarProviderRequest,
-  CalendarProviderStatus,
-  CalendarRangeResponse,
-  CalendarSourceListResponse,
-  CalendarSourceMutationResponse,
-  CalendarSourceRecord,
-  CheckProviderWriterCompatInput,
-  CreateCalendarEventInput,
-  DiscoverProviderCalendarsInput,
-  GetCalendarRangeInput,
-  IcsCalendarMutationResponse,
-  IcsCalendarSourceRequest,
-  ListCalendarEventsInput,
-  ListCalendarSourcesInput,
-  ListGoogleCalendarsInput,
-  ListGoogleCalendarsResponse,
-  ListProviderCalendarsInput,
-  PromoteExternalEventInput,
-  PromoteExternalEventResponse,
-  RetryCalendarSourceSyncInput,
-  RetryCalendarSourceSyncResponse,
-  SetDefaultGoogleCalendarInput,
-  SetDefaultGoogleCalendarResponse,
-  SetDefaultProviderCalendarInput,
-  SubscribeIcsCalendarInput,
-  UpdateCalendarSourceSelectionInput,
-  UpdateCalendarEventInput
-} from '@memry/rpc/calendar'
+import type { z } from 'zod'
 import {
   ICS_CALENDAR_PROVIDER,
-  type CalendarLinkedNotesResponse,
-  type CalendarWriterCompatResponse,
-  type DiscoverProviderCalendarsResponse,
-  type GetExternalEventResponse,
+  type CalendarChangedEvent,
+  type CalendarDeleteResponse,
+  type CalendarEventListResponse,
+  type CalendarEventMutationResponse,
+  type CalendarEventRecord,
   type CalendarEventSearchResponse,
-  type GetExternalEventInput,
+  type CalendarLinkedNotesResponse,
+  type CalendarProjectionItem,
+  type CalendarProjectionVisualType,
+  type CalendarProviderMutationResponse,
+  type CalendarProviderRequestSchema,
+  type CalendarProviderStatus,
+  type CalendarRangeResponse,
+  type CalendarSourceListResponse,
+  type CalendarSourceMutationResponse,
+  type CalendarSourceRecord,
+  type CalendarWriterCompatResponse,
+  type CheckProviderWriterCompatSchema,
+  type CreateCalendarEventSchema,
+  type DiscoverProviderCalendarsResponse,
+  type DiscoverProviderCalendarsSchema,
+  type GetCalendarRangeSchema,
+  type GetExternalEventResponse,
+  type GetExternalEventSchema,
+  type IcsCalendarMutationResponse,
+  type IcsCalendarSourceRequestSchema,
+  type ListCalendarEventsSchema,
   type ListCalendarProvidersResponse,
-  type ListLinkedNotesInput,
+  type ListCalendarSourcesSchema,
+  type ListGoogleCalendarsResponse,
+  type ListGoogleCalendarsSchema,
+  type ListLinkedNotesSchema,
   type ListProviderCalendarsResponse,
-  type SetDefaultProviderCalendarResponse
+  type ListProviderCalendarsSchema,
+  type PromoteExternalEventResponse,
+  type PromoteExternalEventSchema,
+  type RetryCalendarSourceSyncResponse,
+  type RetryCalendarSourceSyncSchema,
+  type SearchCalendarEventsSchema,
+  type SetDefaultGoogleCalendarResponse,
+  type SetDefaultGoogleCalendarSchema,
+  type SetDefaultProviderCalendarResponse,
+  type SetDefaultProviderCalendarSchema,
+  type SubscribeIcsCalendarSchema,
+  type UpdateCalendarEventSchema,
+  type UpdateCalendarSourceSelectionSchema,
+  type UpdateIcsCalendarSchema
 } from '@memry/contracts/calendar-api'
 import { commands, events, type IcsMutationView } from '../../../generated/bindings'
 import { extractErrorMessage } from '../lib/ipc-error'
 import { createLogger } from '../lib/logger'
 import { subscribeToEvent } from './tauri-event'
-import { createWindowApiForwarder } from './window-api-forwarder'
 
 const log = createLogger('CalendarService')
 
+/* The renderer's inputs: each contract schema before its defaults apply. */
+export type CreateCalendarEventInput = z.input<typeof CreateCalendarEventSchema>
+export type UpdateCalendarEventInput = z.input<typeof UpdateCalendarEventSchema>
+export type ListCalendarEventsInput = z.input<typeof ListCalendarEventsSchema>
+type SearchCalendarEventsInput = z.input<typeof SearchCalendarEventsSchema>
+export type GetCalendarRangeInput = z.input<typeof GetCalendarRangeSchema>
+export type ListCalendarSourcesInput = z.input<typeof ListCalendarSourcesSchema>
+export type UpdateCalendarSourceSelectionInput = z.input<typeof UpdateCalendarSourceSelectionSchema>
+export type CalendarProviderRequest = z.input<typeof CalendarProviderRequestSchema>
+export type ListGoogleCalendarsInput = z.input<typeof ListGoogleCalendarsSchema>
+export type PromoteExternalEventInput = z.input<typeof PromoteExternalEventSchema>
+type GetExternalEventInput = z.input<typeof GetExternalEventSchema>
+type ListLinkedNotesInput = z.input<typeof ListLinkedNotesSchema>
+export type SetDefaultGoogleCalendarInput = z.input<typeof SetDefaultGoogleCalendarSchema>
+export type RetryCalendarSourceSyncInput = z.input<typeof RetryCalendarSourceSyncSchema>
+type SubscribeIcsCalendarInput = z.input<typeof SubscribeIcsCalendarSchema>
+type IcsCalendarSourceRequest = z.input<typeof IcsCalendarSourceRequestSchema>
+type UpdateIcsCalendarInput = z.input<typeof UpdateIcsCalendarSchema>
+type ListProviderCalendarsInput = z.input<typeof ListProviderCalendarsSchema>
+type SetDefaultProviderCalendarInput = z.input<typeof SetDefaultProviderCalendarSchema>
+type CheckProviderWriterCompatInput = z.input<typeof CheckProviderWriterCompatSchema>
+type DiscoverProviderCalendarsInput = z.input<typeof DiscoverProviderCalendarsSchema>
+
 export type {
   CalendarChangedEvent,
-  CalendarClientAPI,
   CalendarDeleteResponse,
   CalendarEventListResponse,
   CalendarEventMutationResponse,
@@ -67,27 +88,16 @@ export type {
   CalendarProjectionItem,
   CalendarProjectionVisualType,
   CalendarProviderMutationResponse,
-  CalendarProviderRequest,
   CalendarProviderStatus,
   CalendarRangeResponse,
   CalendarSourceListResponse,
   CalendarSourceMutationResponse,
   CalendarSourceRecord,
-  CreateCalendarEventInput,
-  GetCalendarRangeInput,
   IcsCalendarMutationResponse,
-  ListCalendarEventsInput,
-  ListCalendarSourcesInput,
-  ListGoogleCalendarsInput,
   ListGoogleCalendarsResponse,
-  PromoteExternalEventInput,
   PromoteExternalEventResponse,
-  RetryCalendarSourceSyncInput,
   RetryCalendarSourceSyncResponse,
-  SetDefaultGoogleCalendarInput,
-  SetDefaultGoogleCalendarResponse,
-  UpdateCalendarSourceSelectionInput,
-  UpdateCalendarEventInput
+  SetDefaultGoogleCalendarResponse
 }
 
 /**
@@ -139,14 +149,12 @@ const icsRefused = (error: string): IcsCalendarMutationResponse => ({
   error
 })
 
-/** The native calendar methods served from Rust commands (`commands/calendar.rs`, #3546 29b). */
-const ported = {
+/** Electron's `window.api.calendar`, each method over its Rust command (#3546). */
+export const calendarService = {
   getRange: async (input: GetCalendarRangeInput): Promise<CalendarRangeResponse> =>
     (await commands.calendarGetRange(input)) as CalendarRangeResponse,
 
-  searchEvents: async (
-    input: Parameters<CalendarClientAPI['searchEvents']>[0]
-  ): Promise<CalendarEventSearchResponse> =>
+  searchEvents: async (input: SearchCalendarEventsInput): Promise<CalendarEventSearchResponse> =>
     (await commands.calendarSearchEvents(input)) as CalendarEventSearchResponse,
 
   createEvent: (input: CreateCalendarEventInput): Promise<CalendarEventMutationResponse> =>
@@ -304,15 +312,19 @@ const ported = {
     answered(
       async () => icsAnswer({ ...(await commands.calendarUnsubscribeIcs(input)), sourceId: null }),
       icsRefused
-    )
-} satisfies Partial<CalendarClientAPI>
+    ),
+
+  /** A rename or recolour; the answer echoes the updated row, as the handler's did. */
+  updateIcsCalendar: (input: UpdateIcsCalendarInput): Promise<IcsCalendarMutationResponse> =>
+    answered(async () => icsAnswer(await commands.calendarUpdateIcs(input)), icsRefused),
+
+  /** macOS's Calendars privacy pane; `success: false` elsewhere. */
+  openOsCalendarSettings: (): Promise<{ success: boolean }> => commands.calendarOpenOsSettings()
+}
 
 // oxlint-enable typescript/no-unsafe-type-assertion
 
-export const calendarService: CalendarClientAPI = createWindowApiForwarder<
-  CalendarClientAPI,
-  keyof typeof ported
->(() => window.api.calendar, ported)
+export type CalendarClientAPI = typeof calendarService
 
 export function onCalendarChanged(callback: (event: CalendarChangedEvent) => void): () => void {
   return subscribeToEvent(events.calendarChangedEvent, callback)
@@ -350,7 +362,7 @@ export function updateGoogleCalendarSourceSelection(
 }
 
 export function listGoogleCalendars(): Promise<ListGoogleCalendarsResponse> {
-  return calendarService.listGoogleCalendars({})
+  return calendarService.listGoogleCalendars()
 }
 
 export function setDefaultGoogleCalendar(

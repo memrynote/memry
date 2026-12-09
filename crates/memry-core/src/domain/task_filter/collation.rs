@@ -20,9 +20,13 @@
 //! returns `0` for them.
 //!
 //! The tables were read from Node 22's ICU 78 (`localeCompare` over each
-//! character class). Characters outside them fall back to a rule by class:
-//! whitespace sorts as a space variant, other letters after Latin in code point
-//! order, anything else among the symbols in code point order.
+//! character class). The regional indicators that spell a flag (U+1F1E6 to
+//! U+1F1FF) are in the symbol table, where ICU puts them: before currency and
+//! before most emoji. Characters outside the tables fall back to a rule by
+//! class: whitespace sorts as a space variant, other letters after Latin in
+//! code point order, anything else after currency in code point order. That
+//! last rule is approximate: ICU's order of the other symbols and emoji is not
+//! code point order.
 
 use std::cmp::Ordering;
 
@@ -68,7 +72,14 @@ const PUNCTUATION_ORDER: &[&str] = &[
     "\u{2037}", "\u{2038}", "\u{203b}", "\u{203f}", "\u{2054}", "\u{2040}", "\u{2050}",
     "\u{2041}", "\u{2042}", "`", "\u{b4}", "^", "\u{af}", "\u{a8}", "\u{b8}", "\u{b0}",
     "\u{a9}", "\u{ae}", "+", "\u{b1}", "\u{f7}", "\u{d7}", "<", "=", ">", "\u{ac}", "|",
-    "\u{a6}", "~", "\u{2052}", "\u{2044}", "\u{a4}", "\u{a2}", "$", "\u{a3}", "\u{a5}",
+    "\u{a6}", "~", "\u{2052}", "\u{2044}",
+    // Regional indicators (the halves of a flag): after every symbol above, before currency
+    // and before the emoji ICU sorts above them.
+    "\u{1f1e6}", "\u{1f1e7}", "\u{1f1e8}", "\u{1f1e9}", "\u{1f1ea}", "\u{1f1eb}", "\u{1f1ec}",
+    "\u{1f1ed}", "\u{1f1ee}", "\u{1f1ef}", "\u{1f1f0}", "\u{1f1f1}", "\u{1f1f2}", "\u{1f1f3}",
+    "\u{1f1f4}", "\u{1f1f5}", "\u{1f1f6}", "\u{1f1f7}", "\u{1f1f8}", "\u{1f1f9}", "\u{1f1fa}",
+    "\u{1f1fb}", "\u{1f1fc}", "\u{1f1fd}", "\u{1f1fe}", "\u{1f1ff}",
+    "\u{a4}", "\u{a2}", "$", "\u{a3}", "\u{a5}",
     "\u{20ac}",
 ];
 
@@ -399,51 +410,55 @@ mod tests {
         names
     }
 
-    /// The sidebar tree's name modes over Turkish and German names equal Electron's order.
+    /// The sidebar tree's name modes over Turkish, German and emoji names equal Electron's
+    /// order.
     #[test]
-    fn tree_order_golden_matches_electron_for_turkish_and_german_names() {
-        let latin = tree_order_group("latin");
-        assert_eq!(
-            sorted(&latin.names, locale_compare),
-            latin.ascending,
-            "name-asc"
-        );
-        assert_eq!(
-            sorted(&latin.names, |a, b| locale_compare(b, a)),
-            latin.descending,
-            "name-desc"
-        );
+    fn tree_order_golden_matches_electron_for_turkish_german_and_emoji_names() {
+        for name in ["latin", "emoji"] {
+            let group = tree_order_group(name);
+            assert_eq!(
+                sorted(&group.names, locale_compare),
+                group.ascending,
+                "{name} name-asc"
+            );
+            assert_eq!(
+                sorted(&group.names, |a, b| locale_compare(b, a)),
+                group.descending,
+                "{name} name-desc"
+            );
+        }
     }
 
-    /// Known gap, not the target: the model sorts emoji by code point, ICU by its symbol
-    /// table, so a flag lands after `✅` here and before it in Electron. The emoji names are
-    /// pinned to the model's current order and must differ from Electron's. A collation
-    /// change fails this test loudly; when the order matches Electron, move the emoji names
-    /// into the golden above. Fix (ICU collator or a narrower model rule) is undecided:
-    /// https://github.com/memrynote/memry/issues/3547#issuecomment-7544356246
+    /// Regional indicators (flag halves) against their neighbours in ICU's order, read from
+    /// Node 24 (ICU 78.3): after every punctuation and symbol of the table, before currency
+    /// and the emoji ICU sorts above them, in code point order among themselves.
     #[test]
-    fn tree_order_known_gap_emoji_names_sort_by_code_point_not_icu() {
-        let emoji = tree_order_group("emoji");
-        let current = sorted(&emoji.names, locale_compare);
-        assert_eq!(
-            current,
-            [
-                "✅ Done",
-                "⭐ Stars",
-                "🇹🇷 Türkiye",
-                "🍎 Apple",
-                "👨\u{200d}👩\u{200d}👧 Family",
-                "📁 Projects",
-                "😀 Smile",
-                "🚀",
-                "1\u{fe0f}\u{20e3} First",
-                "Apple 🍎",
-            ],
-            "emoji order moved: compare with Electron's and update the gap or the golden"
-        );
-        assert_ne!(
-            current, emoji.ascending,
-            "emoji now match Electron: move them into the golden"
-        );
+    fn regional_indicators_sort_like_icu() {
+        let cases: &[(&str, &str, Ordering)] = &[
+            ("🇦", "\u{2044}", Ordering::Greater),
+            ("🇿", "~", Ordering::Greater),
+            ("🇿", "\u{a4}", Ordering::Less),
+            ("🇹🇷", "$", Ordering::Less),
+            ("🇹🇷", "€", Ordering::Less),
+            ("🇹🇷", "✅", Ordering::Less),
+            ("🇹🇷", "™", Ordering::Less),
+            ("🇹🇷", "🍎", Ordering::Less),
+            ("🇹🇷", "0", Ordering::Less),
+            ("🇦", "🇿", Ordering::Less),
+            ("🇹🇷", "🇹🇸", Ordering::Less),
+            ("🇹", "🇹🇷", Ordering::Less),
+            ("🇹🇷 a", "🇹🇷 A", Ordering::Less),
+        ];
+        let mismatches: Vec<String> = cases
+            .iter()
+            .filter(|(a, b, expected)| locale_compare(a, b) != *expected)
+            .map(|(a, b, expected)| {
+                format!(
+                    "{a:?} vs {b:?}: expected {expected:?}, got {:?}",
+                    locale_compare(a, b)
+                )
+            })
+            .collect();
+        assert!(mismatches.is_empty(), "{}", mismatches.join("\n"));
     }
 }

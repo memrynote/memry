@@ -6,10 +6,12 @@ macro_rules! calendar_sources {
         chain!(commands [
             // calendar macOS (EventKit)
             crate::commands::calendar_eventkit::calendar_eventkit_request_access,
+            crate::commands::calendar_eventkit::calendar_open_os_settings,
             // calendar feeds
             crate::commands::calendar_ics::calendar_refresh_ics,
             crate::commands::calendar_ics::calendar_subscribe_ics,
             crate::commands::calendar_ics::calendar_unsubscribe_ics,
+            crate::commands::calendar_ics::calendar_update_ics,
             // calendar providers
             crate::commands::calendar_provider_lists::calendar_get_provider_status::<Wry>,
             crate::commands::calendar_provider_lists::calendar_list_provider_calendars::<Wry>,

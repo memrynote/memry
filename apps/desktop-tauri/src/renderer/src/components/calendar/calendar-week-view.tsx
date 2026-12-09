@@ -7,6 +7,7 @@ import { DraggableTaskChip } from './draggable-task-chip'
 import {
   dateFromDayIndex,
   dayIndexFromDate,
+  getWeekViewStart,
   isMultiDaySpan,
   isToday,
   isWeekend,
@@ -73,6 +74,7 @@ interface CalendarWeekViewProps {
   onQuickSave?: (draft: CalendarEventDraft) => void | Promise<void>
   onVisibleDayStartChange?: (dayIndex: number, startDate: string) => void
   todayRequestKey?: number
+  weekStartsOn?: 0 | 1
 }
 
 export function CalendarWeekView({
@@ -85,7 +87,8 @@ export function CalendarWeekView({
   onMoveEvent,
   onQuickSave,
   onVisibleDayStartChange,
-  todayRequestKey
+  todayRequestKey,
+  weekStartsOn = 1
 }: CalendarWeekViewProps): React.JSX.Element {
   const {
     settings: { clockFormat }
@@ -99,6 +102,8 @@ export function CalendarWeekView({
   const allDayScrollRef = useRef<HTMLDivElement>(null)
   const lastEmittedAnchorRef = useRef(anchorDate)
   const lastTodayRequestKeyRef = useRef(todayRequestKey)
+  const lastWeekStartsOnRef = useRef(weekStartsOn)
+  const weekStart = getWeekViewStart(anchorDate, weekStartsOn)
 
   const notifyVisibleStart = useCallback(
     (dayIndex: number) => {
@@ -111,25 +116,28 @@ export function CalendarWeekView({
 
   const { scrollContainerRef, virtualizer, visibleDayStart, scrollToDate, dateForDayIndex } =
     useWeekInfiniteScroll({
-      initialDate: anchorDate,
+      initialDate: weekStart,
       onVisibleDayStartChange: notifyVisibleStart
     })
   const getScrollEl = useCallback(() => scrollContainerRef.current, [scrollContainerRef])
 
+  // A new anchor (Next, Previous, a date picked elsewhere) or a new Week Starts On lands the view
+  // on a whole week. The anchor this view emitted while the user scrolls freely is left alone.
   useEffect(() => {
-    if (anchorDate === lastEmittedAnchorRef.current) return undefined
-    const anchorIndex = dayIndexFromDate(anchorDate)
-    if (anchorIndex >= visibleDayStart && anchorIndex < visibleDayStart + 7) return undefined
-    scrollToDate(anchorDate, { smooth: true })
+    const weekStartsOnChanged = weekStartsOn !== lastWeekStartsOnRef.current
+    lastWeekStartsOnRef.current = weekStartsOn
+    if (anchorDate === lastEmittedAnchorRef.current && !weekStartsOnChanged) return undefined
+    if (dayIndexFromDate(weekStart) === visibleDayStart) return undefined
+    scrollToDate(weekStart, { smooth: true })
     return () => {}
-  }, [anchorDate, visibleDayStart, scrollToDate])
+  }, [anchorDate, weekStart, weekStartsOn, visibleDayStart, scrollToDate])
 
   useEffect(() => {
     if (todayRequestKey === lastTodayRequestKeyRef.current) return undefined
     lastTodayRequestKeyRef.current = todayRequestKey
-    scrollToDate(anchorDate, { smooth: false })
+    scrollToDate(weekStart, { smooth: false })
     return () => {}
-  }, [anchorDate, scrollToDate, todayRequestKey])
+  }, [weekStart, scrollToDate, todayRequestKey])
 
   useEffect(() => {
     const body = scrollContainerRef.current
