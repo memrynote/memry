@@ -20,6 +20,7 @@ use memry_core::seams::secure_store::SecureStore;
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 
+use super::desktop_write::read_back_failed_warning;
 use super::read_note::file_spelled;
 use super::read_notes::folder_of;
 use super::{arg, internal};
@@ -384,10 +385,7 @@ pub(super) fn stored_note_reply(open: &OpenVault, id: &str) -> Value {
         Ok(None) => json!({ "id": id }),
         Err(error) => json!({
             "id": id,
-            "warnings": [format!(
-                "The write landed, but reading it back failed ({error}). \
-                 Read the record to see what was stored."
-            )],
+            "warnings": [read_back_failed_warning(&error.to_string())],
         }),
     }
 }
