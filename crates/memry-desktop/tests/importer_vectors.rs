@@ -16,6 +16,7 @@ use memry_desktop::import::messages::{
     onenote_downloading_attachment,
 };
 use memry_desktop::import::notion::NotionImporter;
+use memry_desktop::import::ticktick::TickTickImporter;
 use memry_desktop::import::todoist::TodoistImporter;
 use memry_desktop::import::{ImportContext, ImportInput, Importer, JournalEntry, Registry};
 use serde_json::{Map, Value, json};
@@ -244,6 +245,29 @@ fn todoist_importer_matches_the_typescript_importer() {
         ..TodoistImporter::default()
     };
     assert_importer("todoist", &importer);
+}
+
+#[test]
+fn ticktick_importer_matches_the_typescript_importer() {
+    // Every case's `timeZone`, and the generator's `TICKTICK_NOW` (2026-06-15T00:00:00.000Z).
+    let zones: Vec<Value> = load("ticktick/expected.json")["cases"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|case| case["timeZone"].clone())
+        .collect();
+    assert!(
+        zones.iter().all(|zone| zone == "America/New_York"),
+        "{zones:?}"
+    );
+    assert!(Registry::builtin().get("ticktick").is_some());
+    let zone = jiff::tz::TimeZoneDatabase::bundled().get("America/New_York");
+    let importer = TickTickImporter {
+        now: Some(1_781_481_600_000.0),
+        local: Some(zone.unwrap()),
+        ..TickTickImporter::default()
+    };
+    assert_importer("ticktick", &importer);
 }
 
 #[test]

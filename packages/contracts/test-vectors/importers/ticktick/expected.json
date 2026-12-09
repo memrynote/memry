@@ -1,0 +1,1800 @@
+{
+  "source": "ticktick",
+  "cases": [
+    {
+      "name": "backup",
+      "sources": [
+        "TickTick.csv"
+      ],
+      "preview": {
+        "groups": [
+          {
+            "label": "TickTick.csv",
+            "counts": [
+              {
+                "labelKey": "import.stats.projects",
+                "value": 3
+              },
+              {
+                "labelKey": "import.stats.tasks",
+                "value": 9
+              },
+              {
+                "labelKey": "import.stats.subtasks",
+                "value": 1
+              },
+              {
+                "labelKey": "import.stats.reminders",
+                "value": 5
+              }
+            ],
+            "sampleTitles": [
+              "Buy milk",
+              "Paid rent",
+              "Read Dune",
+              "Chapter 1",
+              "Finished one"
+            ],
+            "warnings": [
+              {
+                "code": "ticktick.foldersDropped",
+                "message": "TickTick folders have no Memry equivalent and were dropped"
+              },
+              {
+                "row": 2,
+                "code": "ticktick.reminderNoAnchor",
+                "message": "Reminder \"bogus\" skipped (no date anchor)",
+                "params": {
+                  "reminder": "bogus"
+                }
+              },
+              {
+                "row": 5,
+                "code": "ticktick.subtaskParentMissing",
+                "message": "Subtask \"Orphan\" parent not found; imported top-level",
+                "params": {
+                  "title": "Orphan"
+                }
+              },
+              {
+                "row": 5,
+                "code": "ticktick.unknownPriority",
+                "message": "Unknown TickTick priority 4 → none",
+                "params": {
+                  "priority": 4
+                }
+              },
+              {
+                "row": 6,
+                "code": "ticktick.unsupportedRepeat",
+                "message": "Unsupported repeat rule \"FREQ=HOURLY\" skipped",
+                "params": {
+                  "rule": "FREQ=HOURLY"
+                }
+              },
+              {
+                "row": 8,
+                "code": "ticktick.reminderNoAnchor",
+                "message": "Reminder \"PT0S\" skipped (no date anchor)",
+                "params": {
+                  "reminder": "PT0S"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "timeZone": "America/New_York",
+      "timeline": [
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": "",
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.ticktick.importing",
+            "message": "Importing TickTick tasks…"
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.ticktick.importing",
+            "message": "Importing TickTick tasks…"
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 9,
+          "done": false
+        },
+        {
+          "op": "createProject",
+          "name": "Books",
+          "statuses": [
+            {
+              "name": "To Read",
+              "color": "#6b7280",
+              "type": "todo",
+              "order": 0
+            },
+            {
+              "name": "Reading",
+              "color": "#6b7280",
+              "type": "in_progress",
+              "order": 1
+            },
+            {
+              "name": "Done",
+              "color": "#10b981",
+              "type": "done",
+              "order": 2
+            }
+          ]
+        },
+        {
+          "op": "createProject",
+          "name": "Work",
+          "statuses": [
+            {
+              "name": "To Do",
+              "color": "#6b7280",
+              "type": "todo",
+              "order": 0
+            },
+            {
+              "name": "In Progress",
+              "color": "#F59E0B",
+              "type": "in_progress",
+              "order": 1
+            },
+            {
+              "name": "Done",
+              "color": "#10b981",
+              "type": "done",
+              "order": 2
+            }
+          ]
+        },
+        {
+          "op": "createTask",
+          "projectId": "inbox",
+          "title": "Buy milk",
+          "description": null,
+          "priority": 3,
+          "statusId": "inbox-todo",
+          "parentId": null,
+          "position": 0,
+          "startDate": null,
+          "dueDate": "2026-07-01",
+          "dueTime": "11:00",
+          "repeatConfig": {
+            "frequency": "weekly",
+            "interval": 2,
+            "endType": "never",
+            "completedCount": 0,
+            "createdAt": "2026-06-15T00:00:00.000Z",
+            "daysOfWeek": [
+              1,
+              3
+            ]
+          },
+          "repeatFrom": "due",
+          "tags": [
+            "home",
+            "errands"
+          ]
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.ticktick.importing",
+            "message": "Importing TickTick tasks…"
+          },
+          "imported": 1,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 9,
+          "done": false
+        },
+        {
+          "op": "createReminder",
+          "targetId": "task-1",
+          "remindAt": "2026-06-30T08:00:00.000Z"
+        },
+        {
+          "op": "createTask",
+          "projectId": "inbox",
+          "title": "Paid rent",
+          "description": "line one, with a comma\nline two \"quoted\"",
+          "priority": 2,
+          "statusId": "inbox-done",
+          "parentId": null,
+          "position": 0,
+          "startDate": null,
+          "dueDate": "2020-05-07",
+          "dueTime": null,
+          "repeatConfig": null,
+          "repeatFrom": null,
+          "tags": []
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.ticktick.importing",
+            "message": "Importing TickTick tasks…"
+          },
+          "imported": 2,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 9,
+          "done": false
+        },
+        {
+          "op": "completeTask",
+          "id": "task-2",
+          "completedAt": "2020-04-22T10:00:00+0000",
+          "recordOnly": true
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.ticktick.importing",
+            "message": "Importing TickTick tasks…"
+          },
+          "imported": 2,
+          "attachments": 0,
+          "skipped": 1,
+          "failed": 0,
+          "completed": 0,
+          "total": 9,
+          "done": false
+        },
+        {
+          "op": "createTask",
+          "projectId": "project-1",
+          "title": "Read Dune",
+          "description": null,
+          "priority": 1,
+          "statusId": "project-1-st-0",
+          "parentId": null,
+          "position": 1,
+          "startDate": "2026-06-20",
+          "dueDate": "2026-08-02",
+          "dueTime": "00:30",
+          "repeatConfig": {
+            "frequency": "monthly",
+            "interval": 1,
+            "endType": "never",
+            "completedCount": 0,
+            "createdAt": "2026-06-15T00:00:00.000Z",
+            "monthlyType": "dayOfMonth",
+            "dayOfMonth": 15
+          },
+          "repeatFrom": "due",
+          "tags": []
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.ticktick.importing",
+            "message": "Importing TickTick tasks…"
+          },
+          "imported": 3,
+          "attachments": 0,
+          "skipped": 1,
+          "failed": 0,
+          "completed": 0,
+          "total": 9,
+          "done": false
+        },
+        {
+          "op": "createReminder",
+          "targetId": "task-3",
+          "remindAt": "2026-08-01T15:00:00.000Z"
+        },
+        {
+          "op": "createReminder",
+          "targetId": "task-3",
+          "remindAt": "2026-08-01T15:30:00.000Z"
+        },
+        {
+          "op": "createTask",
+          "projectId": "project-1",
+          "title": "Finished one",
+          "description": null,
+          "priority": 0,
+          "statusId": "project-1-st-2",
+          "parentId": null,
+          "position": 0,
+          "startDate": null,
+          "dueDate": null,
+          "dueTime": null,
+          "repeatConfig": null,
+          "repeatFrom": null,
+          "tags": []
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.ticktick.importing",
+            "message": "Importing TickTick tasks…"
+          },
+          "imported": 4,
+          "attachments": 0,
+          "skipped": 1,
+          "failed": 0,
+          "completed": 0,
+          "total": 9,
+          "done": false
+        },
+        {
+          "op": "completeTask",
+          "id": "task-4",
+          "completedAt": "2026-01-02T03:04:05+0000",
+          "recordOnly": true
+        },
+        {
+          "op": "createTask",
+          "projectId": "project-1",
+          "title": "Orphan",
+          "description": null,
+          "priority": 0,
+          "statusId": "project-1-st-0",
+          "parentId": null,
+          "position": 0,
+          "startDate": null,
+          "dueDate": null,
+          "dueTime": null,
+          "repeatConfig": null,
+          "repeatFrom": null,
+          "tags": []
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.ticktick.importing",
+            "message": "Importing TickTick tasks…"
+          },
+          "imported": 5,
+          "attachments": 0,
+          "skipped": 1,
+          "failed": 0,
+          "completed": 0,
+          "total": 9,
+          "done": false
+        },
+        {
+          "op": "createTask",
+          "projectId": "project-2",
+          "title": "Dropped",
+          "description": null,
+          "priority": 0,
+          "statusId": "project-2-st-0",
+          "parentId": null,
+          "position": 0,
+          "startDate": null,
+          "dueDate": "2026-03-02",
+          "dueTime": "14:00",
+          "repeatConfig": null,
+          "repeatFrom": null,
+          "tags": []
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.ticktick.importing",
+            "message": "Importing TickTick tasks…"
+          },
+          "imported": 6,
+          "attachments": 0,
+          "skipped": 1,
+          "failed": 0,
+          "completed": 0,
+          "total": 9,
+          "done": false
+        },
+        {
+          "op": "archiveTask",
+          "id": "task-6"
+        },
+        {
+          "op": "createTask",
+          "projectId": "project-2",
+          "title": "Local time",
+          "description": null,
+          "priority": 0,
+          "statusId": "project-2-st-0",
+          "parentId": null,
+          "position": 1,
+          "startDate": "2026-03-08",
+          "dueDate": "2026-11-01",
+          "dueTime": "05:30",
+          "repeatConfig": {
+            "frequency": "daily",
+            "interval": 1,
+            "endType": "never",
+            "completedCount": 0,
+            "createdAt": "2026-06-15T00:00:00.000Z"
+          },
+          "repeatFrom": "due",
+          "tags": []
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.ticktick.importing",
+            "message": "Importing TickTick tasks…"
+          },
+          "imported": 7,
+          "attachments": 0,
+          "skipped": 1,
+          "failed": 0,
+          "completed": 0,
+          "total": 9,
+          "done": false
+        },
+        {
+          "op": "createReminder",
+          "targetId": "task-7",
+          "remindAt": "2026-11-01T05:30:00.000Z"
+        },
+        {
+          "op": "createTask",
+          "projectId": "inbox",
+          "title": "Untitled",
+          "description": null,
+          "priority": 0,
+          "statusId": "inbox-todo",
+          "parentId": null,
+          "position": 1,
+          "startDate": null,
+          "dueDate": null,
+          "dueTime": null,
+          "repeatConfig": null,
+          "repeatFrom": null,
+          "tags": []
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.ticktick.importing",
+            "message": "Importing TickTick tasks…"
+          },
+          "imported": 8,
+          "attachments": 0,
+          "skipped": 1,
+          "failed": 0,
+          "completed": 0,
+          "total": 9,
+          "done": false
+        },
+        {
+          "op": "createTask",
+          "projectId": "project-1",
+          "title": "Chapter 1",
+          "description": null,
+          "priority": 0,
+          "statusId": "project-1-st-1",
+          "parentId": "task-3",
+          "position": 0,
+          "startDate": null,
+          "dueDate": null,
+          "dueTime": null,
+          "repeatConfig": null,
+          "repeatFrom": null,
+          "tags": []
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.ticktick.importing",
+            "message": "Importing TickTick tasks…"
+          },
+          "imported": 9,
+          "attachments": 0,
+          "skipped": 1,
+          "failed": 0,
+          "completed": 0,
+          "total": 9,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.ticktick.importing",
+            "message": "Importing TickTick tasks…"
+          },
+          "imported": 9,
+          "attachments": 0,
+          "skipped": 1,
+          "failed": 0,
+          "completed": 9,
+          "total": 9,
+          "done": false
+        }
+      ],
+      "summary": {
+        "imported": 9,
+        "attachments": 0,
+        "skipped": 1,
+        "failed": [],
+        "skippedReasons": [
+          {
+            "reason": "reminder in the past",
+            "count": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "many",
+      "sources": [
+        "bad.csv",
+        "empty.csv",
+        "header-only.csv",
+        "second.csv",
+        "TickTick.csv"
+      ],
+      "preview": {
+        "groups": [
+          {
+            "label": "bad.csv",
+            "counts": [],
+            "error": {
+              "code": "ticktick.headerNotFound",
+              "message": "TickTick CSV header row (\"Folder Name\") not found"
+            }
+          },
+          {
+            "label": "empty.csv",
+            "counts": [],
+            "error": {
+              "code": "ticktick.headerNotFound",
+              "message": "TickTick CSV header row (\"Folder Name\") not found"
+            }
+          },
+          {
+            "label": "header-only.csv",
+            "counts": [
+              {
+                "labelKey": "import.stats.projects",
+                "value": 0
+              },
+              {
+                "labelKey": "import.stats.tasks",
+                "value": 0
+              },
+              {
+                "labelKey": "import.stats.subtasks",
+                "value": 0
+              },
+              {
+                "labelKey": "import.stats.reminders",
+                "value": 0
+              }
+            ],
+            "sampleTitles": [],
+            "warnings": []
+          },
+          {
+            "label": "second.csv",
+            "counts": [
+              {
+                "labelKey": "import.stats.projects",
+                "value": 2
+              },
+              {
+                "labelKey": "import.stats.tasks",
+                "value": 2
+              },
+              {
+                "labelKey": "import.stats.subtasks",
+                "value": 0
+              },
+              {
+                "labelKey": "import.stats.reminders",
+                "value": 1
+              }
+            ],
+            "sampleTitles": [
+              "Second file",
+              "Groceries"
+            ],
+            "warnings": []
+          },
+          {
+            "label": "TickTick.csv",
+            "counts": [
+              {
+                "labelKey": "import.stats.projects",
+                "value": 3
+              },
+              {
+                "labelKey": "import.stats.tasks",
+                "value": 9
+              },
+              {
+                "labelKey": "import.stats.subtasks",
+                "value": 1
+              },
+              {
+                "labelKey": "import.stats.reminders",
+                "value": 5
+              }
+            ],
+            "sampleTitles": [
+              "Buy milk",
+              "Paid rent",
+              "Read Dune",
+              "Chapter 1",
+              "Finished one"
+            ],
+            "warnings": [
+              {
+                "code": "ticktick.foldersDropped",
+                "message": "TickTick folders have no Memry equivalent and were dropped"
+              },
+              {
+                "row": 2,
+                "code": "ticktick.reminderNoAnchor",
+                "message": "Reminder \"bogus\" skipped (no date anchor)",
+                "params": {
+                  "reminder": "bogus"
+                }
+              },
+              {
+                "row": 5,
+                "code": "ticktick.subtaskParentMissing",
+                "message": "Subtask \"Orphan\" parent not found; imported top-level",
+                "params": {
+                  "title": "Orphan"
+                }
+              },
+              {
+                "row": 5,
+                "code": "ticktick.unknownPriority",
+                "message": "Unknown TickTick priority 4 → none",
+                "params": {
+                  "priority": 4
+                }
+              },
+              {
+                "row": 6,
+                "code": "ticktick.unsupportedRepeat",
+                "message": "Unsupported repeat rule \"FREQ=HOURLY\" skipped",
+                "params": {
+                  "rule": "FREQ=HOURLY"
+                }
+              },
+              {
+                "row": 8,
+                "code": "ticktick.reminderNoAnchor",
+                "message": "Reminder \"PT0S\" skipped (no date anchor)",
+                "params": {
+                  "reminder": "PT0S"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "timeZone": "America/New_York",
+      "timeline": [
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": "",
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.ticktick.importing",
+            "message": "Importing TickTick tasks…"
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.ticktick.importing",
+            "message": "Importing TickTick tasks…"
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 11,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.ticktick.importing",
+            "message": "Importing TickTick tasks…"
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 1,
+          "completed": 0,
+          "total": 11,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.ticktick.importing",
+            "message": "Importing TickTick tasks…"
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 2,
+          "completed": 0,
+          "total": 11,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.ticktick.importing",
+            "message": "Importing TickTick tasks…"
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 2,
+          "completed": 0,
+          "total": 11,
+          "done": false
+        },
+        {
+          "op": "createProject",
+          "name": "Errands",
+          "statuses": [
+            {
+              "name": "To Do",
+              "color": "#6b7280",
+              "type": "todo",
+              "order": 0
+            },
+            {
+              "name": "In Progress",
+              "color": "#F59E0B",
+              "type": "in_progress",
+              "order": 1
+            },
+            {
+              "name": "Done",
+              "color": "#10b981",
+              "type": "done",
+              "order": 2
+            }
+          ]
+        },
+        {
+          "op": "createTask",
+          "projectId": "inbox",
+          "title": "Second file",
+          "description": null,
+          "priority": 0,
+          "statusId": "inbox-todo",
+          "parentId": null,
+          "position": 0,
+          "startDate": null,
+          "dueDate": null,
+          "dueTime": null,
+          "repeatConfig": null,
+          "repeatFrom": null,
+          "tags": []
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.ticktick.importing",
+            "message": "Importing TickTick tasks…"
+          },
+          "imported": 1,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 2,
+          "completed": 0,
+          "total": 11,
+          "done": false
+        },
+        {
+          "op": "createTask",
+          "projectId": "project-1",
+          "title": "Groceries",
+          "description": null,
+          "priority": 2,
+          "statusId": "project-1-st-0",
+          "parentId": null,
+          "position": 0,
+          "startDate": null,
+          "dueDate": "2026-06-16",
+          "dueTime": null,
+          "repeatConfig": null,
+          "repeatFrom": null,
+          "tags": []
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.ticktick.importing",
+            "message": "Importing TickTick tasks…"
+          },
+          "imported": 2,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 2,
+          "completed": 0,
+          "total": 11,
+          "done": false
+        },
+        {
+          "op": "createReminder",
+          "targetId": "task-2",
+          "remindAt": "2026-06-15T23:00:00.000Z"
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.ticktick.importing",
+            "message": "Importing TickTick tasks…"
+          },
+          "imported": 2,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 2,
+          "completed": 2,
+          "total": 11,
+          "done": false
+        },
+        {
+          "op": "createProject",
+          "name": "Books",
+          "statuses": [
+            {
+              "name": "To Read",
+              "color": "#6b7280",
+              "type": "todo",
+              "order": 0
+            },
+            {
+              "name": "Reading",
+              "color": "#6b7280",
+              "type": "in_progress",
+              "order": 1
+            },
+            {
+              "name": "Done",
+              "color": "#10b981",
+              "type": "done",
+              "order": 2
+            }
+          ]
+        },
+        {
+          "op": "createProject",
+          "name": "Work",
+          "statuses": [
+            {
+              "name": "To Do",
+              "color": "#6b7280",
+              "type": "todo",
+              "order": 0
+            },
+            {
+              "name": "In Progress",
+              "color": "#F59E0B",
+              "type": "in_progress",
+              "order": 1
+            },
+            {
+              "name": "Done",
+              "color": "#10b981",
+              "type": "done",
+              "order": 2
+            }
+          ]
+        },
+        {
+          "op": "createTask",
+          "projectId": "inbox",
+          "title": "Buy milk",
+          "description": null,
+          "priority": 3,
+          "statusId": "inbox-todo",
+          "parentId": null,
+          "position": 0,
+          "startDate": null,
+          "dueDate": "2026-07-01",
+          "dueTime": "11:00",
+          "repeatConfig": {
+            "frequency": "weekly",
+            "interval": 2,
+            "endType": "never",
+            "completedCount": 0,
+            "createdAt": "2026-06-15T00:00:00.000Z",
+            "daysOfWeek": [
+              1,
+              3
+            ]
+          },
+          "repeatFrom": "due",
+          "tags": [
+            "home",
+            "errands"
+          ]
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.ticktick.importing",
+            "message": "Importing TickTick tasks…"
+          },
+          "imported": 3,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 2,
+          "completed": 2,
+          "total": 11,
+          "done": false
+        },
+        {
+          "op": "createReminder",
+          "targetId": "task-3",
+          "remindAt": "2026-06-30T08:00:00.000Z"
+        },
+        {
+          "op": "createTask",
+          "projectId": "inbox",
+          "title": "Paid rent",
+          "description": "line one, with a comma\nline two \"quoted\"",
+          "priority": 2,
+          "statusId": "inbox-done",
+          "parentId": null,
+          "position": 0,
+          "startDate": null,
+          "dueDate": "2020-05-07",
+          "dueTime": null,
+          "repeatConfig": null,
+          "repeatFrom": null,
+          "tags": []
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.ticktick.importing",
+            "message": "Importing TickTick tasks…"
+          },
+          "imported": 4,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 2,
+          "completed": 2,
+          "total": 11,
+          "done": false
+        },
+        {
+          "op": "completeTask",
+          "id": "task-4",
+          "completedAt": "2020-04-22T10:00:00+0000",
+          "recordOnly": true
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.ticktick.importing",
+            "message": "Importing TickTick tasks…"
+          },
+          "imported": 4,
+          "attachments": 0,
+          "skipped": 1,
+          "failed": 2,
+          "completed": 2,
+          "total": 11,
+          "done": false
+        },
+        {
+          "op": "createTask",
+          "projectId": "project-2",
+          "title": "Read Dune",
+          "description": null,
+          "priority": 1,
+          "statusId": "project-2-st-0",
+          "parentId": null,
+          "position": 1,
+          "startDate": "2026-06-20",
+          "dueDate": "2026-08-02",
+          "dueTime": "00:30",
+          "repeatConfig": {
+            "frequency": "monthly",
+            "interval": 1,
+            "endType": "never",
+            "completedCount": 0,
+            "createdAt": "2026-06-15T00:00:00.000Z",
+            "monthlyType": "dayOfMonth",
+            "dayOfMonth": 15
+          },
+          "repeatFrom": "due",
+          "tags": []
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.ticktick.importing",
+            "message": "Importing TickTick tasks…"
+          },
+          "imported": 5,
+          "attachments": 0,
+          "skipped": 1,
+          "failed": 2,
+          "completed": 2,
+          "total": 11,
+          "done": false
+        },
+        {
+          "op": "createReminder",
+          "targetId": "task-5",
+          "remindAt": "2026-08-01T15:00:00.000Z"
+        },
+        {
+          "op": "createReminder",
+          "targetId": "task-5",
+          "remindAt": "2026-08-01T15:30:00.000Z"
+        },
+        {
+          "op": "createTask",
+          "projectId": "project-2",
+          "title": "Finished one",
+          "description": null,
+          "priority": 0,
+          "statusId": "project-2-st-2",
+          "parentId": null,
+          "position": 0,
+          "startDate": null,
+          "dueDate": null,
+          "dueTime": null,
+          "repeatConfig": null,
+          "repeatFrom": null,
+          "tags": []
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.ticktick.importing",
+            "message": "Importing TickTick tasks…"
+          },
+          "imported": 6,
+          "attachments": 0,
+          "skipped": 1,
+          "failed": 2,
+          "completed": 2,
+          "total": 11,
+          "done": false
+        },
+        {
+          "op": "completeTask",
+          "id": "task-6",
+          "completedAt": "2026-01-02T03:04:05+0000",
+          "recordOnly": true
+        },
+        {
+          "op": "createTask",
+          "projectId": "project-2",
+          "title": "Orphan",
+          "description": null,
+          "priority": 0,
+          "statusId": "project-2-st-0",
+          "parentId": null,
+          "position": 0,
+          "startDate": null,
+          "dueDate": null,
+          "dueTime": null,
+          "repeatConfig": null,
+          "repeatFrom": null,
+          "tags": []
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.ticktick.importing",
+            "message": "Importing TickTick tasks…"
+          },
+          "imported": 7,
+          "attachments": 0,
+          "skipped": 1,
+          "failed": 2,
+          "completed": 2,
+          "total": 11,
+          "done": false
+        },
+        {
+          "op": "createTask",
+          "projectId": "project-3",
+          "title": "Dropped",
+          "description": null,
+          "priority": 0,
+          "statusId": "project-3-st-0",
+          "parentId": null,
+          "position": 0,
+          "startDate": null,
+          "dueDate": "2026-03-02",
+          "dueTime": "14:00",
+          "repeatConfig": null,
+          "repeatFrom": null,
+          "tags": []
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.ticktick.importing",
+            "message": "Importing TickTick tasks…"
+          },
+          "imported": 8,
+          "attachments": 0,
+          "skipped": 1,
+          "failed": 2,
+          "completed": 2,
+          "total": 11,
+          "done": false
+        },
+        {
+          "op": "archiveTask",
+          "id": "task-8"
+        },
+        {
+          "op": "createTask",
+          "projectId": "project-3",
+          "title": "Local time",
+          "description": null,
+          "priority": 0,
+          "statusId": "project-3-st-0",
+          "parentId": null,
+          "position": 1,
+          "startDate": "2026-03-08",
+          "dueDate": "2026-11-01",
+          "dueTime": "05:30",
+          "repeatConfig": {
+            "frequency": "daily",
+            "interval": 1,
+            "endType": "never",
+            "completedCount": 0,
+            "createdAt": "2026-06-15T00:00:00.000Z"
+          },
+          "repeatFrom": "due",
+          "tags": []
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.ticktick.importing",
+            "message": "Importing TickTick tasks…"
+          },
+          "imported": 9,
+          "attachments": 0,
+          "skipped": 1,
+          "failed": 2,
+          "completed": 2,
+          "total": 11,
+          "done": false
+        },
+        {
+          "op": "createReminder",
+          "targetId": "task-9",
+          "remindAt": "2026-11-01T05:30:00.000Z"
+        },
+        {
+          "op": "createTask",
+          "projectId": "inbox",
+          "title": "Untitled",
+          "description": null,
+          "priority": 0,
+          "statusId": "inbox-todo",
+          "parentId": null,
+          "position": 1,
+          "startDate": null,
+          "dueDate": null,
+          "dueTime": null,
+          "repeatConfig": null,
+          "repeatFrom": null,
+          "tags": []
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.ticktick.importing",
+            "message": "Importing TickTick tasks…"
+          },
+          "imported": 10,
+          "attachments": 0,
+          "skipped": 1,
+          "failed": 2,
+          "completed": 2,
+          "total": 11,
+          "done": false
+        },
+        {
+          "op": "createTask",
+          "projectId": "project-2",
+          "title": "Chapter 1",
+          "description": null,
+          "priority": 0,
+          "statusId": "project-2-st-1",
+          "parentId": "task-5",
+          "position": 0,
+          "startDate": null,
+          "dueDate": null,
+          "dueTime": null,
+          "repeatConfig": null,
+          "repeatFrom": null,
+          "tags": []
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.ticktick.importing",
+            "message": "Importing TickTick tasks…"
+          },
+          "imported": 11,
+          "attachments": 0,
+          "skipped": 1,
+          "failed": 2,
+          "completed": 2,
+          "total": 11,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.ticktick.importing",
+            "message": "Importing TickTick tasks…"
+          },
+          "imported": 11,
+          "attachments": 0,
+          "skipped": 1,
+          "failed": 2,
+          "completed": 11,
+          "total": 11,
+          "done": false
+        }
+      ],
+      "summary": {
+        "imported": 11,
+        "attachments": 0,
+        "skipped": 1,
+        "failed": [
+          {
+            "item": "bad.csv",
+            "error": "TickTick CSV header row (\"Folder Name\") not found"
+          },
+          {
+            "item": "empty.csv",
+            "error": "TickTick CSV header row (\"Folder Name\") not found"
+          }
+        ],
+        "skippedReasons": [
+          {
+            "reason": "reminder in the past",
+            "count": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "no-inbox",
+      "sources": [
+        "TickTick.csv"
+      ],
+      "inboxProjectId": null,
+      "timeZone": "America/New_York",
+      "timeline": [
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": "",
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.ticktick.importing",
+            "message": "Importing TickTick tasks…"
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.ticktick.importing",
+            "message": "Importing TickTick tasks…"
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 9,
+          "done": false
+        },
+        {
+          "op": "createProject",
+          "name": "Books",
+          "statuses": [
+            {
+              "name": "To Read",
+              "color": "#6b7280",
+              "type": "todo",
+              "order": 0
+            },
+            {
+              "name": "Reading",
+              "color": "#6b7280",
+              "type": "in_progress",
+              "order": 1
+            },
+            {
+              "name": "Done",
+              "color": "#10b981",
+              "type": "done",
+              "order": 2
+            }
+          ]
+        },
+        {
+          "op": "createProject",
+          "name": "Work",
+          "statuses": [
+            {
+              "name": "To Do",
+              "color": "#6b7280",
+              "type": "todo",
+              "order": 0
+            },
+            {
+              "name": "In Progress",
+              "color": "#F59E0B",
+              "type": "in_progress",
+              "order": 1
+            },
+            {
+              "name": "Done",
+              "color": "#10b981",
+              "type": "done",
+              "order": 2
+            }
+          ]
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.ticktick.importing",
+            "message": "Importing TickTick tasks…"
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 1,
+          "failed": 0,
+          "completed": 0,
+          "total": 9,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.ticktick.importing",
+            "message": "Importing TickTick tasks…"
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 0,
+          "total": 9,
+          "done": false
+        },
+        {
+          "op": "createTask",
+          "projectId": "project-1",
+          "title": "Read Dune",
+          "description": null,
+          "priority": 1,
+          "statusId": "project-1-st-0",
+          "parentId": null,
+          "position": 1,
+          "startDate": "2026-06-20",
+          "dueDate": "2026-08-02",
+          "dueTime": "00:30",
+          "repeatConfig": {
+            "frequency": "monthly",
+            "interval": 1,
+            "endType": "never",
+            "completedCount": 0,
+            "createdAt": "2026-06-15T00:00:00.000Z",
+            "monthlyType": "dayOfMonth",
+            "dayOfMonth": 15
+          },
+          "repeatFrom": "due",
+          "tags": []
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.ticktick.importing",
+            "message": "Importing TickTick tasks…"
+          },
+          "imported": 1,
+          "attachments": 0,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 0,
+          "total": 9,
+          "done": false
+        },
+        {
+          "op": "createReminder",
+          "targetId": "task-1",
+          "remindAt": "2026-08-01T15:00:00.000Z"
+        },
+        {
+          "op": "createReminder",
+          "targetId": "task-1",
+          "remindAt": "2026-08-01T15:30:00.000Z"
+        },
+        {
+          "op": "createTask",
+          "projectId": "project-1",
+          "title": "Finished one",
+          "description": null,
+          "priority": 0,
+          "statusId": "project-1-st-2",
+          "parentId": null,
+          "position": 0,
+          "startDate": null,
+          "dueDate": null,
+          "dueTime": null,
+          "repeatConfig": null,
+          "repeatFrom": null,
+          "tags": []
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.ticktick.importing",
+            "message": "Importing TickTick tasks…"
+          },
+          "imported": 2,
+          "attachments": 0,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 0,
+          "total": 9,
+          "done": false
+        },
+        {
+          "op": "completeTask",
+          "id": "task-2",
+          "completedAt": "2026-01-02T03:04:05+0000",
+          "recordOnly": true
+        },
+        {
+          "op": "createTask",
+          "projectId": "project-1",
+          "title": "Orphan",
+          "description": null,
+          "priority": 0,
+          "statusId": "project-1-st-0",
+          "parentId": null,
+          "position": 0,
+          "startDate": null,
+          "dueDate": null,
+          "dueTime": null,
+          "repeatConfig": null,
+          "repeatFrom": null,
+          "tags": []
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.ticktick.importing",
+            "message": "Importing TickTick tasks…"
+          },
+          "imported": 3,
+          "attachments": 0,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 0,
+          "total": 9,
+          "done": false
+        },
+        {
+          "op": "createTask",
+          "projectId": "project-2",
+          "title": "Dropped",
+          "description": null,
+          "priority": 0,
+          "statusId": "project-2-st-0",
+          "parentId": null,
+          "position": 0,
+          "startDate": null,
+          "dueDate": "2026-03-02",
+          "dueTime": "14:00",
+          "repeatConfig": null,
+          "repeatFrom": null,
+          "tags": []
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.ticktick.importing",
+            "message": "Importing TickTick tasks…"
+          },
+          "imported": 4,
+          "attachments": 0,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 0,
+          "total": 9,
+          "done": false
+        },
+        {
+          "op": "archiveTask",
+          "id": "task-4"
+        },
+        {
+          "op": "createTask",
+          "projectId": "project-2",
+          "title": "Local time",
+          "description": null,
+          "priority": 0,
+          "statusId": "project-2-st-0",
+          "parentId": null,
+          "position": 1,
+          "startDate": "2026-03-08",
+          "dueDate": "2026-11-01",
+          "dueTime": "05:30",
+          "repeatConfig": {
+            "frequency": "daily",
+            "interval": 1,
+            "endType": "never",
+            "completedCount": 0,
+            "createdAt": "2026-06-15T00:00:00.000Z"
+          },
+          "repeatFrom": "due",
+          "tags": []
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.ticktick.importing",
+            "message": "Importing TickTick tasks…"
+          },
+          "imported": 5,
+          "attachments": 0,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 0,
+          "total": 9,
+          "done": false
+        },
+        {
+          "op": "createReminder",
+          "targetId": "task-5",
+          "remindAt": "2026-11-01T05:30:00.000Z"
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.ticktick.importing",
+            "message": "Importing TickTick tasks…"
+          },
+          "imported": 5,
+          "attachments": 0,
+          "skipped": 3,
+          "failed": 0,
+          "completed": 0,
+          "total": 9,
+          "done": false
+        },
+        {
+          "op": "createTask",
+          "projectId": "project-1",
+          "title": "Chapter 1",
+          "description": null,
+          "priority": 0,
+          "statusId": "project-1-st-1",
+          "parentId": "task-1",
+          "position": 0,
+          "startDate": null,
+          "dueDate": null,
+          "dueTime": null,
+          "repeatConfig": null,
+          "repeatFrom": null,
+          "tags": []
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.ticktick.importing",
+            "message": "Importing TickTick tasks…"
+          },
+          "imported": 6,
+          "attachments": 0,
+          "skipped": 3,
+          "failed": 0,
+          "completed": 0,
+          "total": 9,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.ticktick.importing",
+            "message": "Importing TickTick tasks…"
+          },
+          "imported": 6,
+          "attachments": 0,
+          "skipped": 3,
+          "failed": 0,
+          "completed": 9,
+          "total": 9,
+          "done": false
+        }
+      ],
+      "summary": {
+        "imported": 6,
+        "attachments": 0,
+        "skipped": 3,
+        "failed": [],
+        "skippedReasons": [
+          {
+            "reason": "no project",
+            "count": 3
+          }
+        ]
+      }
+    }
+  ]
+}

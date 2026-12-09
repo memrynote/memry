@@ -208,6 +208,7 @@ fn a_backup_skips_its_preamble_and_maps_a_row() {
                     "frequency": "yearly", "interval": 1, "endType": "never",
                     "completedCount": 0, "createdAt": NOW,
                 },
+                "repeatFrom": "due",
             }),
             json!({
                 "op": "completeTask", "id": "task-1",

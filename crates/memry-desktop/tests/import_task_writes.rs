@@ -21,6 +21,7 @@ use memry_desktop::import::{
 use memry_desktop::tasks::contract::TaskView;
 use memry_desktop::tasks::reminder_service::ReminderService;
 use memry_desktop::tasks::service::{TaskEvent, TasksService};
+use memry_desktop::tasks::write_contract::{TaskActivityEntryView, TaskActivityListInput};
 use serde_json::json;
 use tokio_util::sync::CancellationToken;
 
@@ -485,4 +486,134 @@ fn project_and_status_names_past_the_command_bounds_import_as_written() {
     ] {
         assert_eq!(env.fx.outbox(id), 1, "{id} is queued for sync once");
     }
+}
+
+impl Env {
+    /// The task's `created` activity rows, as `tasks:get-activity` reads them.
+    fn created_rows(&self, id: &str) -> Vec<TaskActivityEntryView> {
+        let page = self
+            .fx
+            .service
+            .activity(TaskActivityListInput {
+                task_id: id.to_owned(),
+                limit: Some(200),
+                ..TaskActivityListInput::default()
+            })
+            .unwrap();
+        page.entries
+            .into_iter()
+            .filter(|entry| entry.action == "created")
+            .collect()
+    }
+}
+
+/// Electron's import writes go through `createDesktopTasksDomain` with `createTasksPublisher`,
+/// whose `taskCreated` records one `created` row (`publisher.ts:43`) with the user as actor
+/// (`activity-log.ts:130`): completing or archiving it after the create adds no second one.
+#[test]
+fn every_imported_task_gets_one_created_activity_row_by_the_user() {
+    let env = Env::new();
+    let dir = tempfile::tempdir().unwrap();
+    let todoist_path = dir.path().join("Work.csv");
+    std::fs::write(
+        &todoist_path,
+        format!("{TODOIST_HEADER}\ntask,Plan,,4,1,,,\ntask,Book,,1,2,,,\n"),
+    )
+    .unwrap();
+    let todoist = TodoistImporter {
+        today: chrono::NaiveDate::from_ymd_opt(2026, 1, 14),
+        ..TodoistImporter::default()
+    };
+    let ticktick_path = write(
+        dir.path(),
+        "TickTick.csv",
+        &backup(&[
+            row(&[("Title", "Milk")]),
+            row(&[
+                ("List Name", "Books"),
+                ("Title", "Paid"),
+                ("Status", "2"),
+                ("Completed Time", "2020-04-22T10:00:00+0000"),
+            ]),
+            row(&[
+                ("List Name", "Books"),
+                ("Title", "Dropped"),
+                ("Status", "-1"),
+            ]),
+        ]),
+    );
+
+    assert_eq!(env.run(&todoist, &[todoist_path]).imported, 2);
+    assert_eq!(env.run(&ticktick(), &[ticktick_path]).imported, 3);
+    let writes = env.writes();
+    let now = chrono::DateTime::parse_from_rfc3339("2026-01-14T00:00:00Z")
+        .unwrap()
+        .with_timezone(&chrono::Utc);
+    let obsidian = build_obsidian_task_import("Pay rent \u{2705} 2026-02-02", now, &chrono::Utc)
+        .expect("plugin fields");
+    let checklist = writes
+        .create_checklist_task(ImportedChecklistTask {
+            project_id: env.fx.project.clone(),
+            parent_id: None,
+            title: obsidian.title.clone(),
+            tags: Vec::new(),
+            note_id: "note-1".into(),
+            obsidian: Some(obsidian.clone()),
+        })
+        .unwrap();
+    writes
+        .complete_task(&checklist, obsidian.completed_at.as_deref())
+        .unwrap();
+
+    let created = env.created();
+    let titles: Vec<&str> = created.iter().map(|task| task.title.as_str()).collect();
+    assert_eq!(
+        titles,
+        ["Plan", "Book", "Milk", "Paid", "Dropped", "Pay rent"]
+    );
+    for task in &created {
+        let rows = env.created_rows(&task.id);
+        assert_eq!(rows.len(), 1, "{}: {rows:?}", task.title);
+        assert_eq!(rows[0].actor, "user", "{}", task.title);
+        assert_eq!(
+            rows[0].new_value.as_deref(),
+            Some(&*format!("\"{}\"", task.title))
+        );
+    }
+}
+
+/// `mapRows` marks the `Inbox` list `useExistingInbox` (`map-rows.ts:73,118`) and `applyPlan`
+/// files its tasks under `getInboxProjectId()` (`apply-plan.ts:83-87`): no project is created.
+#[test]
+fn a_ticktick_inbox_list_lands_in_the_vault_inbox_and_creates_no_project() {
+    let env = Env::new();
+    let inbox = env.fx.service.inbox_project_id().unwrap().unwrap();
+    let projects_before = env.fx.service.projects().unwrap().projects.len();
+    let dir = tempfile::tempdir().unwrap();
+    let path = write(
+        dir.path(),
+        "TickTick.csv",
+        &backup(&[
+            row(&[("Title", "Milk")]),
+            row(&[("List Name", ""), ("Title", "Unfiled")]),
+        ]),
+    );
+
+    let summary = env.run(&ticktick(), &[path]);
+
+    assert_eq!((summary.imported, summary.failed.len()), (2, 0));
+    let created = env.created();
+    assert_eq!(created.len(), 2);
+    assert!(created.iter().all(|task| task.project_id == inbox));
+    assert_eq!(
+        env.fx.service.projects().unwrap().projects.len(),
+        projects_before
+    );
+    let events = env.events.lock().unwrap();
+    assert!(
+        !events
+            .iter()
+            .any(|event| matches!(event, ImportWriteEvent::Task(TaskEvent::ProjectCreated(_)))),
+        "{events:?}"
+    );
 }

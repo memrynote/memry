@@ -258,6 +258,7 @@ impl ImportSink for RecordingSink {
             "dueDate": task.due_date,
             "dueTime": task.due_time,
             "repeatConfig": task.repeat.as_ref().map(ImportedRepeat::to_repeat_config),
+            "repeatFrom": task.repeat.as_ref().map(|_| "due"),
             "tags": task.tags,
         }));
         Ok(format!(
