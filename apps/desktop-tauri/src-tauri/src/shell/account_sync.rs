@@ -24,10 +24,10 @@ use tokio::sync::broadcast::error::RecvError;
 
 use crate::commands::error::CommandError;
 use crate::events::{
-    AuthSessionExpiredEvent, CanvasCreatedEvent, CanvasDeletedEvent, CanvasUpdatedEvent,
-    SessionExpiredReason, SyncDeviceRemovedEvent, SyncLinkingApprovedEvent,
-    SyncLinkingRequestedEvent, SyncStatusChangedEvent, SyncVaultBindingChangedEvent,
-    SyncVaultRecoveryNeededEvent, VaultListChangedEvent, broadcast, broadcast_sync_event,
+    AuthSessionExpiredEvent, CanvasCreatedEvent, SessionExpiredReason, SyncDeviceRemovedEvent,
+    SyncLinkingApprovedEvent, SyncLinkingRequestedEvent, SyncStatusChangedEvent,
+    SyncVaultBindingChangedEvent, SyncVaultRecoveryNeededEvent, VaultListChangedEvent,
+    announce_canvas_deleted, announce_canvas_updated, broadcast, broadcast_sync_event,
 };
 use crate::power::PowerMonitor;
 use crate::shell::{billing, folder_sync, services};
@@ -139,8 +139,8 @@ fn start(app: &AppHandle<Wry>) -> Result<(), CommandError> {
         tier,
         on_canvas: Arc::new(move |synced| match synced {
             CanvasSynced::Created(canvas) => broadcast(&canvas_app, CanvasCreatedEvent { canvas }),
-            CanvasSynced::Updated(canvas) => broadcast(&canvas_app, CanvasUpdatedEvent { canvas }),
-            CanvasSynced::Deleted(id) => broadcast(&canvas_app, CanvasDeletedEvent { id }),
+            CanvasSynced::Updated(canvas) => announce_canvas_updated(&canvas_app, canvas),
+            CanvasSynced::Deleted(id) => announce_canvas_deleted(&canvas_app, id),
         }),
         // Spawned, never awaited: a prune waits for the folder to be left alone.
         on_folder_prune: Arc::new(move |prune| {

@@ -35,10 +35,10 @@ use tokio::sync::broadcast::error::RecvError;
 use crate::commands::error::{CommandError, ErrorKind};
 use crate::commands::vault_index::{send_indexing_status, send_status};
 use crate::events::{
-    CanvasDeletedEvent, CrdtWriteBackFailedEvent, NoteFoldUpdatedEvent, NoteTagsChangedEvent,
+    CrdtWriteBackFailedEvent, NoteFoldUpdatedEvent, NoteTagsChangedEvent,
     VaultActivityChangedEvent, VaultErrorEvent, VaultIndexProgressEvent, VaultIndexRecoveredEvent,
-    VaultListChangedEvent, VaultNoticesChangedEvent, WriteBackFailureReason, announce_links,
-    broadcast,
+    VaultListChangedEvent, VaultNoticesChangedEvent, WriteBackFailureReason,
+    announce_canvas_deleted, announce_links, broadcast,
 };
 use crate::shell::{dialogs, editor_boot, services};
 use crate::shutdown::ShutdownService;
@@ -278,7 +278,7 @@ fn register_canvas_reconcile(app: &AppHandle<Wry>, session: &Session) {
     let events = app.clone();
     tier.set_canvas_gone(memry_desktop::canvas::watch::gone_hook(
         store.inner().clone(),
-        Arc::new(move |id| broadcast(&events, CanvasDeletedEvent { id })),
+        Arc::new(move |id| announce_canvas_deleted(&events, id)),
     ));
 }
 
@@ -394,6 +394,13 @@ fn open_last_vault(app: &AppHandle<Wry>) -> Result<(), CommandError> {
     register_uploads(app, &session);
     register_task_defaults(app, &session);
     register_canvas_reconcile(app, &session);
+    let flush = crate::events::watch_canvas_updates(app, &session);
+    if let Err(error) = app
+        .state::<ShutdownService>()
+        .register("stop-schedulers", flush)
+    {
+        tracing::error!(scope = "CanvasEvents", "{error}");
+    }
     super::inbox_jobs::register(app, &session);
     crate::ml_worker::register(app, &session);
     crate::reminders::register(app, &session);

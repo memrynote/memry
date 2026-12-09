@@ -1,7 +1,8 @@
 //! The canvas commands (`canvas:*` of `ipc/canvas-handlers.ts`), each one call of
 //! `memry_desktop::canvas::service`, `canvas::assets` or `canvas::live`. Every write announces itself with
-//! Electron's payloads: [`CanvasCreatedEvent`], [`CanvasUpdatedEvent`], [`CanvasDeletedEvent`],
-//! and [`CanvasTooLargeEvent`] for a canvas saved here and held back from sync.
+//! Electron's payloads: [`CanvasCreatedEvent`], [`crate::events::CanvasUpdatedEvent`] (coalesced
+//! per canvas), [`crate::events::CanvasDeletedEvent`], and [`CanvasTooLargeEvent`] for a canvas
+//! saved here and held back from sync.
 
 use std::sync::Arc;
 
@@ -24,7 +25,8 @@ use super::blocking;
 use super::error::{CommandError, ErrorKind};
 use super::notes::open_vault;
 use crate::events::{
-    CanvasCreatedEvent, CanvasDeletedEvent, CanvasTooLargeEvent, CanvasUpdatedEvent, broadcast,
+    CanvasCreatedEvent, CanvasTooLargeEvent, announce_canvas_deleted, announce_canvas_updated,
+    broadcast,
 };
 use crate::shell::external;
 
@@ -184,12 +186,7 @@ pub async fn canvas_update<R: Runtime>(
         if let Some(copy) = &conflict_copy {
             announce_created(&app, copy);
         }
-        broadcast(
-            &app,
-            CanvasUpdatedEvent {
-                canvas: summary.clone(),
-            },
-        );
+        announce_canvas_updated(&app, summary.clone());
         if too_large {
             broadcast(
                 &app,
@@ -217,7 +214,7 @@ pub async fn canvas_delete<R: Runtime>(
     blocking("canvas_delete", move || {
         let success = canvases(&app)?.delete(&id, now_ms()).map_err(failed)?;
         if success {
-            broadcast(&app, CanvasDeletedEvent { id });
+            announce_canvas_deleted(&app, id);
         }
         Ok(CanvasDeleteResponse { success })
     })

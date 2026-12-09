@@ -16,13 +16,17 @@ use memry_desktop::locale::LocaleService;
 use memry_desktop::registry::{AppConfig, VaultRegistry};
 use memry_desktop::seams::secure_store::{DeviceIdentityStore, KeyringStore, Store, StoreFactory};
 use memry_desktop::session::{OpenSource, Session};
+use memry_desktop::shell::shutdown::{Deadline, ShutdownContext, ShutdownReason};
 use memry_tauri::commands::canvas::{
     canvas_can_upload_asset, canvas_create, canvas_duplicate, canvas_get, canvas_get_asset,
     canvas_list, canvas_list_assets, canvas_live_closed, canvas_live_opened, canvas_update,
     canvas_upload_asset,
 };
 use memry_tauri::commands::canvas_folders::{canvas_folder_create, canvas_folder_rename};
-use memry_tauri::events::{CanvasCreatedEvent, CanvasFolderUpdatedEvent, CanvasUpdatedEvent};
+use memry_tauri::events::{
+    CanvasCreatedEvent, CanvasDeletedEvent, CanvasFolderUpdatedEvent, CanvasUpdatedEvent,
+    CanvasUpdates, announce_canvas_deleted, watch_canvas_updates,
+};
 use memry_tauri::guards::process_gone::release_page_resources;
 use serde_json::{Value, json};
 use tauri::test::{MockRuntime, mock_app};
@@ -73,6 +77,7 @@ fn opened() -> Fixture {
     for name in [
         CanvasCreatedEvent::NAME,
         CanvasUpdatedEvent::NAME,
+        CanvasDeletedEvent::NAME,
         CanvasFolderUpdatedEvent::NAME,
     ] {
         let sink = Arc::clone(&heard);
@@ -333,4 +338,111 @@ fn a_window_that_goes_forgets_the_canvases_it_had_open() {
     assert_eq!(live.window_of("c1"), None);
     assert_eq!(live.window_of("c2"), None);
     assert_eq!(live.window_of("c3").as_deref(), Some("main"));
+}
+
+fn titled(id: &str, title: &str) -> CanvasUpdateInput {
+    serde_json::from_value(json!({ "id": id, "title": title })).unwrap()
+}
+
+fn titles(heard: &[(String, Value)]) -> Vec<Value> {
+    heard
+        .iter()
+        .filter(|(name, _)| name == CanvasUpdatedEvent::NAME)
+        .map(|(_, payload)| payload["canvas"]["title"].clone())
+        .collect()
+}
+
+/// #3547 Events: an editor saving 20 times a second sends one `canvas:updated` per window, and
+/// the window's end sends the newest save. An hour-long window holds every save after the first.
+#[test]
+fn saves_inside_one_window_announce_the_canvas_once() {
+    use tauri::async_runtime::block_on as block;
+    let f = opened();
+    f.app
+        .manage(CanvasUpdates::with_window(Duration::from_secs(3600)));
+    let app = || f.app.handle().clone();
+    let id = block(canvas_create(app(), CanvasCreateInput::default()))
+        .unwrap()
+        .summary
+        .id;
+    for n in 0..20 {
+        block(canvas_update(app(), titled(&id, &format!("t{n}")))).unwrap();
+    }
+    let updated: Vec<_> = f
+        .heard()
+        .into_iter()
+        .filter(|(name, _)| name == CanvasUpdatedEvent::NAME)
+        .collect();
+    assert_eq!(updated.len(), 1);
+    assert_eq!(updated[0].1["canvas"]["title"], json!("t0"));
+}
+
+/// The window's end delivers the newest save, and a delete drops a save still held, so no
+/// update follows the delete.
+#[test]
+fn the_last_save_arrives_and_none_follows_a_delete() {
+    use tauri::async_runtime::block_on as block;
+    let f = opened();
+    f.app
+        .manage(CanvasUpdates::with_window(Duration::from_millis(100)));
+    let app = || f.app.handle().clone();
+    let id = block(canvas_create(app(), CanvasCreateInput::default()))
+        .unwrap()
+        .summary
+        .id;
+    for n in 0..5 {
+        block(canvas_update(app(), titled(&id, &format!("t{n}")))).unwrap();
+    }
+    let mut heard = Vec::new();
+    let deadline = std::time::Instant::now() + WAIT;
+    while titles(&heard).last() != Some(&json!("t4")) {
+        assert!(std::time::Instant::now() < deadline, "t4 never arrived");
+        std::thread::sleep(Duration::from_millis(20));
+        heard.extend(f.heard());
+    }
+
+    block(canvas_update(app(), titled(&id, "kept"))).unwrap();
+    block(canvas_update(app(), titled(&id, "dropped"))).unwrap();
+    announce_canvas_deleted(&app(), id.clone());
+    std::thread::sleep(Duration::from_millis(500));
+    let after: Vec<_> = f.heard();
+    let deleted = after
+        .iter()
+        .position(|(name, _)| name == CanvasDeletedEvent::NAME)
+        .unwrap();
+    assert!(titles(&after[deleted..]).is_empty(), "{after:?}");
+}
+
+/// A held update is sent by the quit's `stop-schedulers` step and by the vault's close, so the
+/// last save is never lost to a quit and never reaches the next vault's windows.
+#[test]
+fn held_updates_are_sent_at_quit_and_at_vault_close() {
+    use tauri::async_runtime::block_on as block;
+    let f = opened();
+    f.app
+        .manage(CanvasUpdates::with_window(Duration::from_secs(3600)));
+    let app = || f.app.handle().clone();
+    let session = f.app.state::<Session>().inner().clone();
+    let quit = watch_canvas_updates(&app(), &session);
+    let id = block(canvas_create(app(), CanvasCreateInput::default()))
+        .unwrap()
+        .summary
+        .id;
+    let save = |title: &str| block(canvas_update(app(), titled(&id, title))).unwrap();
+
+    save("a");
+    save("held at quit");
+    f.heard();
+    let context = ShutdownContext {
+        installing_update: false,
+        reason: ShutdownReason::Quit,
+    };
+    block(quit(context, Deadline::after(WAIT))).unwrap();
+    assert_eq!(titles(&f.heard()), [json!("held at quit")]);
+
+    save("b");
+    save("held at close");
+    f.heard();
+    session.close();
+    assert_eq!(titles(&f.heard()), [json!("held at close")]);
 }
