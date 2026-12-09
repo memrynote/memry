@@ -132,6 +132,7 @@
     "noteTooLarge": "Nota terlalu besar untuk disegerakkan. Pisahkan nota itu kepada beberapa nota yang lebih kecil untuk menyelesaikannya.",
     "noteTooLargeNamed": "“{title}” terlalu besar untuk disegerakkan. Pisahkan nota itu kepada beberapa nota yang lebih kecil untuk menyelesaikannya.",
     "attachmentUploadFailed": "Lampiran “{filename}” tidak dapat disegerakkan. Ia kekal pada peranti ini.",
+    "attachmentDownloadFailed": "Tidak dapat memuat turun lampiran \"{filename}\" ke peranti ini.",
     "paymentRequired": "Pelan Sync berbayar diperlukan untuk menggunakan penyegerakan disulitkan terhos.",
     "vaultLimitExceeded": "Pelan anda menyegerakkan lebih sedikit bilik kebal daripada yang ada dalam akaun ini, jadi bilik kebal ini kekal pada peranti ini. Alih keluar bilik kebal daripada akaun anda dalam Tetapan → Akaun, atau naik taraf pelan anda.",
     "certificatePinFailed": "Sambungan selamat gagal. Semak sambungan rangkaian anda.",

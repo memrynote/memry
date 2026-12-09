@@ -82,7 +82,7 @@ const CONTENT_SKIP = [
   'docs/ideas/**',
   'packages/contracts/test-vectors/**',
   'apps/landing/src/lib/blog.ts',
-  // Guarded by `docs:terms`.
+  // Docs pages are not kept in step with the code.
   'apps/docs/src/**',
   // Applied patches stay as written.
   'docs/agents/skill-patches/**'

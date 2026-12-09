@@ -7,9 +7,10 @@
 // - socket connected: A's tunnel is open with a 101 answer (Electron's `ws.connected`);
 // - B's pause is the real `sync_pause`. Electron pushed the queued rows with `pushBatchSize`
 //   set per call (bulk at 100 rows, then the burst at 1). Here B queues both under the pause and
-//   one wave on resume sends the bulk at the core's own `PUSH_BATCH_SIZE`, 100, then the burst one
-//   row per request: six 500 answers to B's first burst request walk its batch ceiling down
-//   §5.6's ladder (100 -> 1). The spec checks B's requests match that split.
+//   one wave on resume sends the bulk at the core's own `PUSH_BATCH_SIZE`, 100, then the burst in
+//   small requests: 500 answers to B's first burst request walk its batch ceiling down §5.6's
+//   ladder to one row, and clean pushes raise it back (`memry-core/src/sync/push/ceiling.rs`,
+//   Electron's `push-coordinator.ts:400,689-698`). The spec checks B's requests match that split.
 import { expect, test as base } from '../../fixtures/sync-auth-fixtures'
 import { invokeTest } from '../../harness/invoke-test'
 import { readSyncStatus, triggerSync, waitForSyncOnline } from '../../harness/network-control'
@@ -25,8 +26,29 @@ const BURST_TASKS = 10
 const SETTLE_MS = 3_000
 // `memry-core/src/sync/push.rs` `PUSH_BATCH_SIZE`, Electron's BULK_ROWS_PER_REQUEST.
 const PUSH_BATCH_SIZE = 100
-// 100 -> 50 -> 25 -> 12 -> 6 -> 3 -> 1 (`memry-core/src/sync/push.rs` `halve`).
-const HALVINGS_TO_ONE_ROW = 6
+// `memry-core/src/sync/push.rs` `PUSH_CEILING_RAISE_AFTER_CLEAN_PUSHES`.
+const PUSH_CEILING_RAISE_AFTER_CLEAN_PUSHES = 3
+
+/**
+ * B's requests for `rows` burst rows sent after the bulk, under §5.6's ceiling
+ * (`memry-core/src/sync/push/ceiling.rs`): each 500 halves the batch from the size sent until it
+ * is one row (20 -> 10 -> 5 -> 2 -> 1), then every three answered full-size pushes double it.
+ */
+function burstLadder(rows: number): { halvings: number; requests: number } {
+  let size = Math.min(rows, PUSH_BATCH_SIZE)
+  let halvings = 0
+  for (; size > 1; halvings++) size = Math.floor(size / 2)
+  let requests = 0
+  let clean = 0
+  for (let left = rows; left > 0; requests++) {
+    const sent = Math.min(size, left)
+    left -= sent
+    if (sent < size || ++clean < PUSH_CEILING_RAISE_AFTER_CLEAN_PUSHES) continue
+    clean = 0
+    size = Math.min(size * 2, PUSH_BATCH_SIZE)
+  }
+  return { halvings, requests }
+}
 
 const test = base.extend<{ syncProxy: SyncProxy; syncServerUrl: string | null }>({
   syncProxy: async ({ syncBootstrap }, use) => {
@@ -158,15 +180,16 @@ test.describe('Sync wake coalescing (#2290)', () => {
 
     // B stays paused while it queues rows, so no push debounce decides how
     // they split into requests. The bulk goes up in normal-size requests and
-    // keeps A pulling; the burst follows one row per request, one wake each.
+    // keeps A pulling; the burst follows in requests of a few rows, one wake each.
     await setPaused(pageB, true)
     const bulkIds = await createTasks(pageB, projectId, 'Bulk', BULK_TASKS)
     const bulkRows = (await queueSize(pageB)).pending
     const burstIds = await createTasks(pageB, projectId, 'Burst', BURST_TASKS)
     const burstRows = (await queueSize(pageB)).pending - bulkRows
     // One wave sends the bulk in PUSH_BATCH_SIZE requests, then the burst: the first burst
-    // request and its five halved retries get a 500, which leaves the ceiling at one row.
+    // request and its halved retries get a 500 until the ceiling is one row.
     const bulkRequests = Math.ceil(bulkRows / PUSH_BATCH_SIZE)
+    const burst = burstLadder(burstRows)
     const isPush = (method: string, pathname: string): boolean =>
       method === 'POST' && pathname === '/sync/push'
     let pushesSeen = 0
@@ -175,7 +198,7 @@ test.describe('Sync wake coalescing (#2290)', () => {
       match: (method, pathname) => isPush(method, pathname) && ++pushesSeen > bulkRequests,
       deviceId: deviceB,
       status: 500,
-      maxHits: HALVINGS_TO_ONE_ROW
+      maxHits: burst.halvings
     })
     await setPaused(pageB, false)
     await waitForQueueEmpty(pageB)
@@ -187,11 +210,11 @@ test.describe('Sync wake coalescing (#2290)', () => {
           entry.deviceId === deviceB && isPush(entry.method, entry.path) && !entry.overridden
       ).length
     // The setup's own check of Electron's `pushQueuedSyncRowsForTests` contract: the bulk in
-    // full-size requests, then one request per burst row (a task create queues more than one row).
-    if (delivered !== bulkRequests + burstRows) {
+    // full-size requests, then the burst in small ones (a task create queues more than one row).
+    if (delivered !== bulkRequests + burst.requests) {
       throw new Error(
         `B pushed ${bulkRows} bulk + ${burstRows} burst rows in ${delivered} requests, ` +
-          `not ${bulkRequests} + ${burstRows}`
+          `not ${bulkRequests} + ${burst.requests}`
       )
     }
     const peerIds = [...bulkIds, ...burstIds]
@@ -214,7 +237,7 @@ test.describe('Sync wake coalescing (#2290)', () => {
         `A socket generation=${socket().connectionGeneration}`
     )
 
-    expect(wakes).toBeGreaterThanOrEqual(BURST_TASKS)
+    expect(wakes).toBeGreaterThanOrEqual(burst.requests)
     expect(pulls).toBeGreaterThanOrEqual(1)
     expect(pulls).toBeLessThan(wakes)
   })

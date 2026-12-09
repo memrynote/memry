@@ -1354,6 +1354,7 @@
         "notDownloaded": "Niet gedownload"
       },
       "cacheHint": "Niet gebundeld met de app · Gedownload via Instellingen · In cache opgeslagen op dit apparaat",
+      "redownloadNotice": "Deze versie gebruikt een nieuwe spraakengine, dus Whisper Small moet opnieuw worden gedownload (ongeveer 490 MB).",
       "preparing": "Whisper Small voorbereiden…",
       "download": "Whisper Small downloaden",
       "apiKey": "OpenAI API-sleutel",
@@ -2442,7 +2443,8 @@
         "entitlement": "De sleutels van dit apparaat zijn hersteld, maar synchroniseren vereist een actief Sync-abonnement.",
         "unavailable": "De sleutels van dit apparaat zijn hersteld, maar synchroniseren kon niet starten. Het wordt opnieuw geprobeerd; herstart Memry als dat niet lukt.",
         "unavailable-restart": "De sleutels van dit apparaat zijn hersteld, maar synchroniseren kon niet starten. Herstart Memry; als synchroniseren dan nog steeds niet start, meld je af en weer aan."
-      }
+      },
+      "statusLabel": "Synchronisatiestatus: {status}"
     },
     "pagesSettingsAiInlineSection": {
       "httpLocalhost11434V1": "http://localhost:11434/v1"

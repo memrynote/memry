@@ -19,6 +19,7 @@ import {
 import { createLogger } from '@/lib/logger'
 import { parseMarkdownPreservingBlanks } from './markdown-utils'
 import { normalizeNoteBlocks } from './normalize-note-blocks'
+import { adoptPastedAttachments, attachmentPasteSource } from './paste-attachments'
 
 const log = createLogger('PasteMarkdown')
 
@@ -47,19 +48,24 @@ type PasteTarget =
     }
 
 /**
- * A paste whose markdown is still being parsed, aimed at the selection it was
- * made in, so it lands there wherever the caret is by the time it lands.
+ * A paste still being prepared, aimed at the selection it was made in, so it
+ * lands there wherever the caret is by the time it lands.
  */
 interface PendingPaste {
   target: PasteTarget
 }
 
+/** Puts a prepared paste into the document at `target`. */
+type Landing = (target: Selection) => void
+
+type PasteKind = 'markdown' | 'blocks'
+
 /**
- * One editor's pastes, landing in the order they were made. Parsing is
- * asynchronous: the note parser is, and the host resolves the note's path and
- * any pasted `![[image]]` against the vault. Without the queue a callout pasted
- * before a sentence could land after it, because a callout takes longer to
- * parse.
+ * One editor's pastes, landing in the order they were made. Preparing one is
+ * asynchronous: the note parser is, and the host resolves the note's path, any
+ * pasted `![[image]]`, and the attachments of blocks pasted from another note
+ * against the vault. Without the queue a callout pasted before a sentence
+ * could land after it, because a callout takes longer to parse.
  */
 interface PasteQueue {
   last: Promise<void>
@@ -69,7 +75,9 @@ interface PasteQueue {
 const queues = new WeakMap<Editor, PasteQueue>()
 
 /**
- * Runs BlockNote's paste with Memry's markdown parser in place of BlockNote's.
+ * Runs BlockNote's paste with Memry's markdown parser in place of BlockNote's,
+ * and with the attachment refs of blocks copied from another note rewritten
+ * for this one (`paste-attachments.ts`).
  *
  * BlockNote decides which clipboard flavour a paste reads: `blocknote/html`
  * from another Memry editor, files, a code block's literal text, a web page's
@@ -81,58 +89,89 @@ const queues = new WeakMap<Editor, PasteQueue>()
  * embed. Pasted markdown goes through the parser the editor loads notes with
  * instead, so it builds the same blocks the note would after a save and reload.
  *
- * The flavour choice is captured by catching BlockNote's `pasteMarkdown` call
- * for the length of the default handler, since BlockNote does not export the
- * markdown sniffing it bases the choice on.
+ * The flavour choice is captured by catching BlockNote's `pasteMarkdown` and
+ * `pasteHTML` calls for the length of the default handler, since BlockNote
+ * does not export the markdown sniffing it bases the choice on.
  */
 export function pasteWithNoteMarkdown(
   editor: Editor,
   defaultPaste: () => boolean | undefined,
-  resolveNotePath?: () => Promise<string | undefined>
+  resolveNotePath?: () => Promise<string | undefined>,
+  clipboard?: DataTransfer | null,
+  noteId?: string
 ): boolean | undefined {
   let markdown: string | null = null
+  // A holder, not a `let`: TypeScript does not see the callback assign it.
+  const pasted: { html?: { html: string; raw: boolean } } = {}
   editor.pasteMarkdown = (text: string) => {
     markdown = text
+  }
+  editor.pasteHTML = (html: string, raw = false) => {
+    pasted.html = { html, raw }
   }
   let handled: boolean | undefined
   try {
     handled = defaultPaste()
   } finally {
-    // Uncovers BlockNote's own method on the prototype again.
+    // Uncovers BlockNote's own methods on the prototype again.
     Reflect.deleteProperty(editor, 'pasteMarkdown')
+    Reflect.deleteProperty(editor, 'pasteHTML')
   }
-  if (markdown !== null) queuePaste(editor, markdown, resolveNotePath)
+  if (markdown !== null) {
+    const text: string = markdown
+    queuePaste(editor, 'markdown', text.length, async () => {
+      const blocks = await parseNoteMarkdown(editor, text, resolveNotePath)
+      return blocks.length > 0 ? (target) => pasteBlocks(editor, blocks, target) : null
+    })
+  }
+  if (pasted.html) {
+    const { html, raw } = pasted.html
+    // `raw` is BlockNote's own `blocknote/html` flavour, which carries blocks
+    // as Memry wrote them, attachment refs included.
+    const source = raw ? attachmentPasteSource(clipboard, html, noteId) : null
+    if (source && noteId) {
+      queuePaste(editor, 'blocks', html.length, async () => {
+        const adopted = await adoptPastedAttachments(html, source, noteId)
+        return adopted === null ? null : (target) => pasteHTMLAt(editor, adopted, target)
+      })
+    } else {
+      editor.pasteHTML(html, raw)
+    }
+  }
   return handled
 }
 
 function queuePaste(
   editor: Editor,
-  markdown: string,
-  resolveNotePath?: () => Promise<string | undefined>
+  kind: PasteKind,
+  length: number,
+  prepare: () => Promise<Landing | null>
 ): void {
   const queue = queueFor(editor)
   const paste: PendingPaste = { target: captureTarget(editor.prosemirrorState) }
   queue.pending.push(paste)
-  queue.last = queue.last.then(() => landPaste(editor, queue, paste, markdown, resolveNotePath))
+  queue.last = queue.last.then(() => landPaste(editor, queue, paste, kind, length, prepare))
 }
 
 async function landPaste(
   editor: Editor,
   queue: PasteQueue,
   paste: PendingPaste,
-  markdown: string,
-  resolveNotePath?: () => Promise<string | undefined>
+  kind: PasteKind,
+  length: number,
+  prepare: () => Promise<Landing | null>
 ): Promise<void> {
   try {
-    const blocks = await parseNoteMarkdown(editor, markdown, resolveNotePath)
+    const land = await prepare()
     // Opening another note remounts the editor, so a note switch lands here too.
     if (editor._tiptapEditor.isDestroyed) {
-      log.warn('Dropped a markdown paste: its editor closed before the paste was parsed', {
-        length: markdown.length
+      log.warn('Dropped a paste: its editor closed before the paste was prepared', {
+        kind,
+        length
       })
       return
     }
-    if (blocks.length === 0) return
+    if (!land) return
     const state = editor.prosemirrorState
     const target = resolveTarget(state, paste.target)
     // A paste made before this one landed, at the same caret, follows it
@@ -140,16 +179,23 @@ async function landPaste(
     const followers = queue.pending.filter(
       (other) => other !== paste && resolveTarget(state, other.target).eq(target)
     )
-    pasteBlocks(editor, blocks, target)
+    land(target)
     // A typing hold refused the paste and replays it on release at `target`,
     // so the followers keep theirs and land after it.
     if (editor.prosemirrorState.doc === state.doc) return
     for (const follower of followers) follower.target = captureTarget(editor.prosemirrorState)
   } catch (error) {
-    log.error('Pasting markdown failed', { length: markdown.length, error })
+    log.error('Pasting failed', { kind, length, error })
   } finally {
     queue.pending.splice(queue.pending.indexOf(paste), 1)
   }
+}
+
+/** BlockNote's own `blocknote/html` paste, made at `target`. */
+function pasteHTMLAt(editor: Editor, html: string, target: Selection): void {
+  const view = editor.prosemirrorView
+  view.dispatch(view.state.tr.setSelection(target))
+  editor.pasteHTML(html, true)
 }
 
 function queueFor(editor: Editor): PasteQueue {

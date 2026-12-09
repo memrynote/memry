@@ -46,6 +46,7 @@ const pending = {
   args: { id: 'note-1', mode: 'append', content_markdown: 'Added' },
   requiresDiff: true,
   previewKind: 'body',
+  canAlwaysAllow: true,
   reviewTarget: target
 }
 

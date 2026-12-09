@@ -7,6 +7,7 @@ import type { Node as PMNode } from '@tiptap/pm/model'
 import { createLogger } from '@/lib/logger'
 import { claimKeysForBlockSelection } from '@/hooks/use-keyboard-shortcuts'
 import { hasSelectableTextAt, shouldStartMarquee } from '../marquee-hit-test'
+import { attachmentSourceOf, writeAttachmentSource } from '../paste-attachments'
 import {
   classifyBlocks,
   indentTaskBlock,
@@ -780,6 +781,7 @@ export function useBlockMarqueeSelection({
         event.clipboardData.setData('blocknote/html', clipboardHTML)
         event.clipboardData.setData('text/html', externalHTML)
         event.clipboardData.setData('text/plain', markdown)
+        writeAttachmentSource(event.clipboardData, attachmentSourceOf(editor))
       } catch (err) {
         log.warn('Failed to copy marquee-selected blocks', err)
         return

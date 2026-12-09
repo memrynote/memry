@@ -2,7 +2,7 @@
 //! `createTasksCommands` results (envelopes), camelCase.
 
 use memry_core::domain::task_activity::{ActivityEntry, ActivityPage};
-use memry_core::domain::tasks::{Patch, SubtaskDisposal, TaskPatch};
+use memry_core::domain::tasks::{Patch, Prior, SubtaskDisposal, TaskPatch, TaskWrite};
 use memry_core::storage::repositories::instants;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -217,9 +217,79 @@ pub struct TaskCompletion {
     pub success: bool,
     pub task: Option<TaskListItemView>,
     pub next_occurrence: Option<TaskListItemView>,
+    /// What the completion wrote, for `tasks_undo_completion`. Tauri-only: Electron's renderer
+    /// reverted a completion field by field and deleted the next occurrence itself.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub undo: Option<TaskCompletionUndo>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[specta(optional)]
     pub error: Option<String>,
+}
+
+/// A completion's write as `tasks_undo_completion` reverts it: each changed task's prior field
+/// values (newest change last) and the next occurrence it created.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct TaskCompletionUndo {
+    pub changed: Vec<TaskPriorView>,
+    pub created: Vec<String>,
+}
+
+/// One task's fields before a write, each with its prior value (`null` when it had none).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct TaskPriorView {
+    pub task_id: String,
+    pub fields: Vec<TaskFieldPrior>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+pub struct TaskFieldPrior {
+    pub field: String,
+    pub value: Value,
+}
+
+impl From<TaskWrite> for TaskCompletionUndo {
+    fn from(write: TaskWrite) -> Self {
+        Self {
+            changed: write
+                .changed
+                .into_iter()
+                .map(|prior| TaskPriorView {
+                    task_id: prior.task_id,
+                    fields: prior
+                        .fields
+                        .into_iter()
+                        .map(|(field, value)| TaskFieldPrior { field, value })
+                        .collect(),
+                })
+                .collect(),
+            created: write.created,
+        }
+    }
+}
+
+impl From<TaskCompletionUndo> for TaskWrite {
+    /// Never a delete to bring back: a completion deletes nothing.
+    fn from(undo: TaskCompletionUndo) -> Self {
+        Self {
+            changed: undo
+                .changed
+                .into_iter()
+                .map(|prior| Prior {
+                    task_id: prior.task_id,
+                    fields: prior
+                        .fields
+                        .into_iter()
+                        .map(|field| (field.field, field.value))
+                        .collect(),
+                })
+                .collect(),
+            created: undo.created,
+            ..Self::default()
+        }
+    }
 }
 
 /// A bulk write's envelope: `{ success, count }`, or `{ success: false, error }`.
@@ -230,6 +300,20 @@ pub struct BulkMutation {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[specta(optional)]
     pub error: Option<String>,
+}
+
+/// `tasks_bulk_delete`'s envelope: [`BulkMutation`]'s fields plus every id the delete took,
+/// subtasks included, which `tasks_restore` takes to undo it. Tauri-only: Electron's renderer
+/// re-created the tasks from snapshots under new ids.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct BulkDeletion {
+    pub success: bool,
+    pub count: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub error: Option<String>,
+    pub deleted_ids: Vec<String>,
 }
 
 /// `TaskActivityEntry`.

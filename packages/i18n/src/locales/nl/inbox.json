@@ -238,6 +238,10 @@
     "voiceMemo": "Spraakmemo",
     "play": "Afspelen",
     "pause": "Pauzeren",
+    "mute": "Dempen",
+    "unmute": "Dempen opheffen",
+    "seek": "Afspeelpositie",
+    "volume": "Volume",
     "audioPosition": "Audiopositie",
     "transcription": "Transcriptie",
     "processing": "wordt verwerkt",
@@ -255,6 +259,7 @@
   },
   "reminder": {
     "dataUnavailable": "Herinneringsgegevens niet beschikbaar.",
+    "due": "Vervalt {date}",
     "triggered": "Herinnering geactiveerd",
     "source": "Bron",
     "journalTitle": "Dagboek – {date}",

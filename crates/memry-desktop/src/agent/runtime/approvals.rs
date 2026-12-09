@@ -70,6 +70,9 @@ pub struct PendingApproval {
     pub requires_diff: bool,
     pub preview_kind: PreviewKind,
     pub review_target: Option<ReviewTarget>,
+    /// Whether the card offers "Allow always": false for a call no standing approval covers
+    /// (`gate::standing_approval_covers`), so the button never records nothing.
+    pub can_always_allow: bool,
 }
 
 /// What a pending approval settles as. `Expired` is never a user decision.
@@ -270,6 +273,7 @@ mod tests {
             requires_diff: false,
             preview_kind: PreviewKind::Fields,
             review_target: None,
+            can_always_allow: true,
         }
     }
 

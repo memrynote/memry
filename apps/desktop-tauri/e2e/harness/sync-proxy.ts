@@ -34,7 +34,10 @@ export interface ProxyRequestRecord {
   severed: boolean
   /** Milliseconds a fault rule held the request before forwarding it; 0 when none did. */
   delayedMs: number
-  /** True when a fault rule answered with its own status and the upstream never saw the call. */
+  /**
+   * True when a fault rule answered with its own status, or refused the connection, and the
+   * upstream never saw the call.
+   */
   overridden: boolean
   /**
    * `device_id` claim of the bearer token, or null for unauthenticated calls.
@@ -82,6 +85,11 @@ export interface FaultRule {
   afterBytes?: number
   /** Hold the request this long before forwarding it. */
   delayMs?: number
+  /**
+   * Destroy the connection without an answer, as a network that is down does. The upstream is
+   * not called; the request is still recorded, with status 0.
+   */
+  refuse?: boolean
   /** Answer with this status instead of the upstream; the upstream is not called. */
   status?: number
   /**
@@ -110,6 +118,28 @@ export interface SyncProxy {
   /** Number of responses severed since the last `clearFaults`. */
   faultHits(): number
   close(): Promise<void>
+}
+
+/**
+ * Electron's `rateLimitCrdtBodyPullsForTests` (`apps/desktop/src/main/sync/sync-test-hooks.ts:162`)
+ * as a fault rule: every CRDT body read of `deviceId` (the batch probe, the update pages, the
+ * snapshot and the manifest) answers 429 until `clearFaults`, so the client takes its real 429
+ * path and the notes it would pull stay owed (`e2e_crdt_body_debts`). Body pushes pass. The proxy
+ * sees no query string, so the change feed's own reads of a missing body ref are refused too;
+ * the feed owes those notes instead of landing them.
+ */
+export function crdtBodyPullRateLimit(deviceId: string): FaultRule {
+  return {
+    deviceId,
+    match: (method, path) =>
+      (method === 'POST' && path === '/sync/crdt/updates/batch') ||
+      (method === 'GET' &&
+        (path === '/sync/crdt/updates' ||
+          path === '/sync/crdt/manifest' ||
+          path.startsWith('/sync/crdt/snapshot/'))),
+    status: 429,
+    maxHits: Number.POSITIVE_INFINITY
+  }
 }
 
 /**
@@ -203,6 +233,12 @@ export async function startSyncProxy(
         : null
     if (rule) hits += 1
     const severing = rule?.afterBytes !== undefined
+
+    if (rule?.refuse) {
+      record.overridden = true
+      req.socket.destroy()
+      return
+    }
 
     if (rule?.status !== undefined) {
       record.status = rule.status

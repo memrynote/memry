@@ -238,6 +238,10 @@
     "voiceMemo": "Röstmemo",
     "play": "Spela upp",
     "pause": "Pausa",
+    "mute": "Stäng av ljud",
+    "unmute": "Slå på ljud",
+    "seek": "Spola",
+    "volume": "Volym",
     "audioPosition": "Ljudposition",
     "transcription": "Transkription",
     "processing": "bearbetas",
@@ -255,6 +259,7 @@
   },
   "reminder": {
     "dataUnavailable": "Påminnelsedata är inte tillgängliga.",
+    "due": "Förfaller {date}",
     "triggered": "Påminnelsen har utlösts",
     "source": "Källa",
     "journalTitle": "Dagbok – {date}",

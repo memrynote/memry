@@ -1,8 +1,8 @@
 //! `agent_preview_diff` through the IPC a renderer calls, on a mock app over a real vault, for a
 //! card the agent's real tools raise: a note body edit and a journal body edit preview the
 //! stored body against the one the write lands, in Electron's `PreviewDiffResponse` shape, and
-//! the approved write lands that body; a card of another conversation, and a tool with no
-//! builder yet, are refused.
+//! the approved write lands that body; a card of another conversation is refused. A desktop
+//! write's card names its operation, and an export's also the note and the file it creates.
 
 use std::sync::Arc;
 
@@ -20,7 +20,7 @@ use crate::agent_chat::{Chat, Script};
 use crate::agent_tools::{cards, chat, heard, write};
 
 /// Sends `tool` with `args` in a turn of `conversation` and leaves its card on screen.
-fn pending(chat: &Chat, conversation: &str, tool: &'static str, args: Value) -> String {
+pub(crate) fn pending(chat: &Chat, conversation: &str, tool: &'static str, args: Value) -> String {
     let raised = cards(chat).len();
     chat.send(conversation, "claude_cli", Some(Script::Write(tool, args)));
     chat.wait("the write's approval card", |chat| {
@@ -29,7 +29,7 @@ fn pending(chat: &Chat, conversation: &str, tool: &'static str, args: Value) -> 
     cards(chat).pop().unwrap()
 }
 
-fn preview(chat: &Chat, conversation: &str, card: &str) -> Result<Value, Value> {
+pub(crate) fn preview(chat: &Chat, conversation: &str, card: &str) -> Result<Value, Value> {
     chat.invoke(
         "agent_preview_diff",
         json!({ "conversationId": conversation, "toolCallId": card }),
@@ -240,20 +240,103 @@ fn loss_response(item: Value, loss: &[&str]) -> Value {
     })
 }
 
+/// Electron's `desktopWrite` card: the operation and how many arguments it takes.
 #[test]
-fn a_tool_with_no_builder_yet_is_refused_by_name() {
+fn a_desktop_write_card_names_its_operation() {
     let chat = chat();
     let conversation = chat.create();
     let card = pending(
         &chat,
         &conversation,
-        "vault_create_task",
-        json!({ "title": "Plan the week" }),
+        "vault_desktop_write",
+        json!({ "operation": "notes.ensurePropertyDefinition", "args": ["priority", "select"] }),
     );
-    let refused = preview(&chat, &conversation, &card).unwrap_err();
-    assert_eq!(refused["code"], "agent_preview_not_ported");
+    let item = json!({
+        "type": "note",
+        "id": null,
+        "title": "notes.ensurePropertyDefinition",
+        "context": null,
+    });
+    let fields = json!([
+        { "key": "operation", "before": null, "after": "notes.ensurePropertyDefinition" },
+        { "key": "arguments", "before": null, "after": "2" },
+    ]);
     assert_eq!(
-        refused["message"],
-        "No preview is available for vault_create_task in this build yet."
+        preview(&chat, &conversation, &card).unwrap(),
+        fields_response(item, fields)
     );
+}
+
+/// #3551: an export's card names the note and the file the export creates, the canonical path,
+/// and Allow writes that file. A path the export would refuse has no card to approve.
+#[test]
+fn an_export_card_names_the_note_and_the_file_it_creates() {
+    let chat = chat();
+    let conversation = chat.create();
+    let note = write(
+        &chat,
+        &conversation,
+        "vault_create_note",
+        json!({ "title": "Plan", "content_markdown": "Ship it\n" }),
+    );
+    let id = note["id"].as_str().unwrap();
+    let out = tempfile::tempdir().unwrap();
+    let export = |path: &std::path::Path| {
+        json!({
+            "operation": "notes.exportHtml",
+            "args": [{ "noteId": id, "outputPath": path }],
+        })
+    };
+    let target = out.path().join("plan.html");
+    let raised = cards(&chat).len();
+    let script = Script::Write("vault_desktop_write", export(&target));
+    let sent = chat.send(&conversation, "claude_cli", Some(script));
+    chat.wait("the export's card", |chat| cards(chat).len() > raised);
+    let card = cards(&chat).pop().unwrap();
+    let written = std::fs::canonicalize(out.path()).unwrap().join("plan.html");
+    // The card shows a Windows path without the `\\?\` prefix `canonicalize` adds.
+    let shown = written.to_str().unwrap();
+    let shown = shown.strip_prefix(r"\\?\").unwrap_or(shown);
+    let item = json!({ "type": "note", "id": id, "title": "Plan", "context": null });
+    let fields = json!([
+        { "key": "operation", "before": null, "after": "notes.exportHtml" },
+        { "key": "arguments", "before": null, "after": "1" },
+        { "key": "outputPath", "before": null, "after": shown },
+        { "key": "note", "before": null, "after": "Plan" },
+    ]);
+    assert_eq!(
+        preview(&chat, &conversation, &card).unwrap(),
+        fields_response(item, fields)
+    );
+    chat.approve(&conversation, &card);
+    let end = chat.ended(sent["turnId"].as_str().unwrap());
+    assert_eq!(end["outcome"], "completed");
+    let answer = chat.results().pop().unwrap();
+    assert_ne!(answer["isError"], true, "{answer}");
+    let html = std::fs::read_to_string(&written).unwrap();
+    assert!(html.contains("Ship it"), "{html}");
+
+    // The file exists now, so a second export to it is refused on the card already.
+    let again = pending(&chat, &conversation, "vault_desktop_write", export(&target));
+    let refused = preview(&chat, &conversation, &again).unwrap_err();
+    assert_eq!(refused["code"], "agent_preview_export_refused");
+    let message = refused["message"].as_str().unwrap();
+    assert!(message.ends_with("Nothing was run."), "{message}");
+}
+
+fn fields_response(item: Value, fields: Value) -> Value {
+    json!({
+        "title": item["title"],
+        "current": "",
+        "candidate": "",
+        "preview": {
+            "kind": "fields",
+            "item": item,
+            "intent": "update",
+            "fields": fields,
+            "body": null,
+            "loss": [],
+            "destructive": false,
+        },
+    })
 }

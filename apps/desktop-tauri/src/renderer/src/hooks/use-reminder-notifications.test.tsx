@@ -21,7 +21,18 @@ vi.mock('../../../generated/bindings', () => ({ commands, events }))
 const toast = vi.hoisted(() => Object.assign(vi.fn(), { info: vi.fn(), error: vi.fn() }))
 vi.mock('sonner', () => ({ toast }))
 vi.mock('@/contexts/tabs', () => ({ useTabs: () => ({ openTab: vi.fn() }) }))
-vi.mock('@memry/i18n/renderer', () => ({ useT: () => ({ t: (key: string) => key }) }))
+vi.mock('@memry/i18n/renderer', () => ({
+  useT: () => ({
+    t: (key: string, args?: { date?: string }) =>
+      key === 'reminder.due' ? `Due ${args?.date}` : key
+  })
+}))
+vi.mock('@/lib/format-task-due', () => ({
+  formatTaskDue: ({ dueDate, dueTime }: { dueDate: string; dueTime?: string }) => ({
+    label: `${dueDate} ${dueTime}`,
+    isOverdue: false
+  })
+}))
 // A new mutation object on every render, as TanStack's `useMutation` returns.
 vi.mock('@/hooks/use-reminders', () => ({ useDismissReminder: () => ({ mutate: vi.fn() }) }))
 
@@ -68,6 +79,40 @@ describe('useReminderNotifications', () => {
     rerender()
     answer(view)
 
-    await waitFor(() => expect(toast).toHaveBeenCalledWith('Call back', expect.anything()))
+    // The target's name leads; the reminder's own title moves to the description (#7200).
+    await waitFor(() =>
+      expect(toast).toHaveBeenCalledWith(
+        '2026-03-20',
+        expect.objectContaining({ description: 'Call back' })
+      )
+    )
+  })
+
+  it('names the task and says when it is due and in which project (#7200)', async () => {
+    commands.reminderGet.mockResolvedValue({
+      ...view,
+      id: 'rem_2',
+      targetType: 'task',
+      targetId: 'task-1',
+      title: 'Heads up',
+      targetTitle: 'Pay rent',
+      projectId: 'p1',
+      targetDueDate: '2026-12-08',
+      targetDueTime: '14:00',
+      projectName: 'Home'
+    })
+    renderHook(() => useReminderNotifications())
+    await waitFor(() => expect(handlers.has('due')).toBe(true))
+
+    handlers.get('due')?.({
+      payload: { reminders: [{ id: 'rem_2', targetType: 'task', targetId: 'task-1' }], count: 1 }
+    })
+
+    await waitFor(() =>
+      expect(toast).toHaveBeenCalledWith(
+        'Pay rent',
+        expect.objectContaining({ description: 'Due 2026-12-08 14:00 · Home · Heads up' })
+      )
+    )
   })
 })

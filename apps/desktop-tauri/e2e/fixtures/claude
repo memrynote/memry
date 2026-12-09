@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-const fs = require('node:fs')
+// An ES module: the nearest package.json (`apps/desktop-tauri`) is `"type": "module"`.
+import { readFileSync } from 'node:fs'
 
 if (process.argv.includes('--version')) {
   process.stdout.write('2.1.138 (Claude Code)\n')
@@ -42,7 +43,7 @@ function readMcpConfig() {
   if (index === -1 || !process.argv[index + 1]) {
     throw new Error('missing --mcp-config')
   }
-  const server = JSON.parse(fs.readFileSync(process.argv[index + 1], 'utf8')).mcpServers.memry
+  const server = JSON.parse(readFileSync(process.argv[index + 1], 'utf8')).mcpServers.memry
   return {
     url: getLoopbackUrl(server.url),
     agentAuth: getMemryAgentToken(server.headers),

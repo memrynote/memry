@@ -11,10 +11,11 @@ use memry_desktop::account::sync_attach::{AttachTrigger, SyncAttach};
 use memry_desktop::account::vault_sync::{OpenVaultBinding, SyncWiring};
 use memry_desktop::canvas::mirror::CanvasSynced;
 use memry_desktop::seams::reachability::DesktopReachability;
-use memry_desktop::seams::secure_store::{DeviceIdentityStore, KeyringStore};
+use memry_desktop::seams::secure_store::{DeviceIdentityStore, KeyringStore, SecureStoreHealth};
 use memry_desktop::services::file_text::service::FileText;
 use memry_desktop::session::Session;
 use memry_desktop::shell::power::PowerEvent;
+use memry_desktop::sync::disk::FolderPrune;
 use memry_desktop::sync::signals::SessionEndReason;
 use memry_desktop::vault::consumer::VaultTier;
 use tauri::{AppHandle, Manager, Wry};
@@ -29,7 +30,7 @@ use crate::events::{
     SyncVaultRecoveryNeededEvent, VaultListChangedEvent, broadcast, broadcast_sync_event,
 };
 use crate::power::PowerMonitor;
-use crate::shell::{billing, services};
+use crate::shell::{billing, folder_sync, services};
 use crate::startup::{self, Stage};
 
 pub fn register_stages() {
@@ -62,10 +63,10 @@ fn start(app: &AppHandle<Wry>) -> Result<(), CommandError> {
     }));
     let keychain_recovered = broadcast::Sender::new(4);
     let recovered = keychain_recovered.clone();
-    app.state::<Arc<KeyringStore>>()
-        .subscribe_recovered(move || {
-            let _ = recovered.send(());
-        });
+    let keyring = app.state::<Arc<KeyringStore>>().inner().clone();
+    keyring.subscribe_recovered(move || {
+        let _ = recovered.send(());
+    });
 
     // One owner of the open vault's at-rest key, shared by sync and the agent (#3545 D3). Its
     // close hook is registered before sync's and the agent's, so it runs after both let go.
@@ -95,11 +96,13 @@ fn start(app: &AppHandle<Wry>) -> Result<(), CommandError> {
     let event_app = app.clone();
     let list_app = app.clone();
     let canvas_app = app.clone();
+    let folder_app = app.clone();
     // Managed by the vault boot, a stage before this one.
     let tier = app
         .try_state::<Arc<VaultTier>>()
         .map(|tier| tier.inner().clone());
     let activity = tier.as_ref().map(|tier| tier.activity());
+    let event_activity = activity.clone();
     let wiring = Arc::new(SyncWiring {
         runtime,
         account,
@@ -108,6 +111,7 @@ fn start(app: &AppHandle<Wry>) -> Result<(), CommandError> {
         reachability,
         power: Some(power),
         keychain_recovered,
+        keychain_unavailable: Arc::new(move || keyring.health() == SecureStoreHealth::Unavailable),
         telemetry: services::telemetry(app),
         on_status: Arc::new(move |status| {
             // `runtime.ts:212`: the activity log keeps a note too large to sync.
@@ -117,6 +121,10 @@ fn start(app: &AppHandle<Wry>) -> Result<(), CommandError> {
             broadcast(&status_app, SyncStatusChangedEvent(status.clone()));
         }),
         on_event: Arc::new(move |event| {
+            // `sync-attachment-handlers.ts:997`: the activity log keeps a failed download.
+            if let Some(activity) = &event_activity {
+                activity.record_sync_event(event);
+            }
             // Read at each event: `ml_worker::register` manages it only when the PDF worker exists.
             if let Some(file_text) = event_app.try_state::<Arc<FileText>>() {
                 file_text.sync_event(event);
@@ -133,6 +141,18 @@ fn start(app: &AppHandle<Wry>) -> Result<(), CommandError> {
             CanvasSynced::Created(canvas) => broadcast(&canvas_app, CanvasCreatedEvent { canvas }),
             CanvasSynced::Updated(canvas) => broadcast(&canvas_app, CanvasUpdatedEvent { canvas }),
             CanvasSynced::Deleted(id) => broadcast(&canvas_app, CanvasDeletedEvent { id }),
+        }),
+        // Spawned, never awaited: a prune waits for the folder to be left alone.
+        on_folder_prune: Arc::new(move |prune| {
+            let app = folder_app.clone();
+            match prune {
+                FolderPrune::Deleted(path) => {
+                    tauri::async_runtime::spawn(folder_sync::remote_folder_deleted(app, path));
+                }
+                FolderPrune::Left(path) => {
+                    tauri::async_runtime::spawn(folder_sync::prune_deleted_folders(app, path));
+                }
+            }
         }),
         on_gate: Arc::new(move |gate| billing.attach_gate(gate)),
     });

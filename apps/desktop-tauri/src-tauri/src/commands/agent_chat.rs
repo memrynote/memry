@@ -7,8 +7,9 @@
 use std::sync::Arc;
 
 use memry_desktop::agent::chat::{
-    AgentBackendId, AgentBackendOptions, AgentTurnPermissions, ChatBackends, ChatNotice, ChatSink,
-    ConversationView, MessageView, StreamEvent, StreamTargets, TurnInput, run_turn,
+    AgentBackendId, AgentBackendOptions, AgentTurnPermissions, AttachmentInput, ChatBackends,
+    ChatNotice, ChatSink, ConversationView, DEFAULT_CONVERSATION_TITLE, MessageView, StreamEvent,
+    StreamTargets, TurnInput, run_turn, snapshot_attachments,
 };
 use memry_desktop::agent::runtime::{AgentService, ApproveToolDecision, TurnError, VaultAgent};
 use memry_desktop::agent::store::{
@@ -28,16 +29,7 @@ use crate::events::{
     AgentTurnEndedEvent, broadcast,
 };
 
-const UNAVAILABLE: &str = "Agent runtime unavailable: no vault is open.";
-const DEFAULT_TITLE: &str = "New conversation";
-
-/// `AttachmentInputSchema`.
-#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
-pub struct AttachmentInput {
-    pub kind: String,
-    pub ref_id: String,
-    pub label: String,
-}
+pub(super) const UNAVAILABLE: &str = "Agent runtime unavailable: no vault is open.";
 
 /// `SendTurnRequestSchema`.
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
@@ -66,7 +58,8 @@ pub struct SendTurnResponse {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[specta(optional)]
     pub turn_id: Option<String>,
-    /// `turn_in_flight` when another turn holds the conversation.
+    /// `turn_in_flight` when another turn holds the conversation, `conversation_missing` when it
+    /// is not live in the open vault.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[specta(optional)]
     pub reason: Option<String>,
@@ -100,11 +93,11 @@ pub struct AgentWindowId {
     pub window_id: Option<String>,
 }
 
-fn store_error(error: AgentError) -> CommandError {
+pub(super) fn store_error(error: AgentError) -> CommandError {
     CommandError::new(ErrorKind::Storage, "agent_store", error.to_string())
 }
 
-fn unavailable() -> CommandError {
+pub(super) fn unavailable() -> CommandError {
     CommandError::new(ErrorKind::Invalid, "agent_unavailable", UNAVAILABLE)
 }
 
@@ -128,7 +121,7 @@ async fn open_agent<R: Runtime>(
     .await
 }
 
-async fn required<R: Runtime>(
+pub(super) async fn required<R: Runtime>(
     app: &AppHandle<R>,
     command: &'static str,
 ) -> Result<(Arc<VaultAgent>, Arc<AgentStore>), CommandError> {
@@ -153,7 +146,7 @@ impl<R: Runtime> ChatSink for AppSink<R> {
     }
 }
 
-fn notify<R: Runtime>(app: &AppHandle<R>, notice: ChatNotice) {
+pub(super) fn notify<R: Runtime>(app: &AppHandle<R>, notice: ChatNotice) {
     match notice {
         ChatNotice::MessageUpserted {
             conversation_id,
@@ -223,7 +216,7 @@ pub async fn agent_create_conversation<R: Runtime>(
     let conversation = blocking("agent_create_conversation", move || {
         let created = store.records().create_conversation(&NewConversation {
             vault_id: &vault_id,
-            title: DEFAULT_TITLE,
+            title: DEFAULT_CONVERSATION_TITLE,
             backend: backend.as_str(),
             backend_model: backend_model.as_deref(),
         });
@@ -263,7 +256,7 @@ pub async fn agent_load_conversation<R: Runtime>(
     .await
 }
 
-fn not_found(what: &str) -> CommandError {
+pub(super) fn not_found(what: &str) -> CommandError {
     CommandError::new(
         ErrorKind::NotFound,
         "agent_not_found",
@@ -321,31 +314,35 @@ fn backend_model<R: Runtime>(app: &AppHandle<R>, options: &AgentBackendOptions) 
 }
 
 /// The conversation moves to the turn's backend; a conversation with history records the switch
-/// as a `backend_changed` system message.
+/// as a `backend_changed` system message. A conversation that is not live is not found.
 fn switch_backend<R: Runtime>(
     app: &AppHandle<R>,
     store: &AgentStore,
     conversation_id: &str,
     options: &AgentBackendOptions,
-) -> Result<(), AgentError> {
+) -> Result<(), CommandError> {
     let records = store.records();
-    let Some(conversation) = records.conversation(conversation_id)? else {
-        return Ok(());
+    let conversation = records.conversation(conversation_id).map_err(store_error)?;
+    let Some(conversation) = conversation else {
+        return Err(not_found("conversation"));
     };
     let model = backend_model(app, options);
     let backend = options.backend.as_str();
     if conversation.backend == backend && conversation.backend_model == model {
         return Ok(());
     }
-    let had_messages = !records.messages(conversation_id)?.is_empty();
-    records.update_conversation(
-        conversation_id,
-        &ConversationPatch {
-            backend: Some(backend),
-            backend_model: Some(model.as_deref()),
-            ..ConversationPatch::default()
-        },
-    )?;
+    let had_messages = !records
+        .messages(conversation_id)
+        .map_err(store_error)?
+        .is_empty();
+    let patch = ConversationPatch {
+        backend: Some(backend),
+        backend_model: Some(model.as_deref()),
+        ..ConversationPatch::default()
+    };
+    records
+        .update_conversation(conversation_id, &patch)
+        .map_err(store_error)?;
     if had_messages {
         let payload = json!({ "from": conversation.backend, "to": backend, "model": model });
         let content = json!({
@@ -360,7 +357,8 @@ fn switch_backend<R: Runtime>(
             attachments: &json!([]),
             tool_call_id: None,
             status: "completed",
-        })?;
+        });
+        let system = system.map_err(store_error)?;
         notify(
             app,
             ChatNotice::MessageUpserted {
@@ -393,12 +391,17 @@ pub async fn agent_send_turn<R: Runtime>(
         return Ok(SendTurnResponse::refused(UNAVAILABLE, None));
     };
     let backends = Arc::clone(&backends);
-    if !request.attachments.is_empty() {
-        return Ok(SendTurnResponse::refused(
-            "Attachments are not available in Agent Chat yet.",
-            None,
-        ));
-    }
+    let attachments = match snapshot_attachments(&request.attachments) {
+        Ok(attachments) => attachments,
+        Err(refusal) => {
+            tracing::warn!(
+                conversation_id = %request.conversation_id,
+                %refusal,
+                "agent turn refused: an attachment kind Agent Chat does not take"
+            );
+            return Ok(SendTurnResponse::refused(refusal, None));
+        }
+    };
     let turn = match agent.begin_turn(&request.conversation_id) {
         Ok(turn) => turn,
         Err(error @ TurnError::Busy(_)) => {
@@ -407,7 +410,13 @@ pub async fn agent_send_turn<R: Runtime>(
                 Some("turn_in_flight"),
             ));
         }
-        Err(error @ TurnError::Closed) => {
+        Err(error @ TurnError::Missing(_)) => {
+            return Ok(SendTurnResponse::refused(
+                error.to_string(),
+                Some("conversation_missing"),
+            ));
+        }
+        Err(error @ (TurnError::Closed | TurnError::Unreadable)) => {
             return Ok(SendTurnResponse::refused(error.to_string(), None));
         }
     };
@@ -418,7 +427,7 @@ pub async fn agent_send_turn<R: Runtime>(
         let (app, store, options) = (app.clone(), Arc::clone(&store), options.clone());
         let id = request.conversation_id.clone();
         blocking("agent_send_turn", move || {
-            switch_backend(&app, &store, &id, &options).map_err(store_error)
+            switch_backend(&app, &store, &id, &options)
         })
         .await
     };
@@ -431,6 +440,7 @@ pub async fn agent_send_turn<R: Runtime>(
         conversation_id: request.conversation_id,
         window_id: request.source_window_id,
         text: request.text,
+        attachments,
         options,
         permissions: request.permissions.unwrap_or_default(),
         turn_id: turn_id.clone(),

@@ -423,7 +423,8 @@ export function CalendarPage({ className: _className }: CalendarPageProps): Reac
     () => ({
       ...getRangeForView(view, anchorDate, weekStartsOn, timelineSettings.zoom),
       includeUnselectedSources: true,
-      includeCompletedTasks: true
+      includeCompletedTasks: true,
+      includeTaskOccurrences: true
     }),
     [view, anchorDate, weekStartsOn, timelineSettings.zoom]
   )

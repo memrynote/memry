@@ -1,12 +1,15 @@
-//! The files of deleted notes, moved to the OS trash by the open reconcile (the module
-//! invariants, "A deleted note's file goes to the OS trash"). Electron removes a note's file
-//! when the deletion is pulled (`handleSyncDeletion` of desktop `crdt-writeback.ts`); this
-//! catches the files such a removal never reached, and trashes instead of unlinking. A file
+//! The files of deleted notes, moved to the OS trash as a pulled delete commits (`sync::disk`)
+//! and by the open reconcile (the module invariants, "A deleted note's file goes to the OS
+//! trash"). Electron removes a note's file when the deletion is pulled (`deleteSyncedVaultFile`
+//! of desktop `note-handler.ts:975`); the reconcile catches the files such a removal never
+//! reached, and both trash instead of unlinking. A file
 //! whose frontmatter does not parse counts as read once its text was taken (#3750): it goes to
 //! the trash with its block, which the note never held.
 
 use std::collections::BTreeSet;
 use std::path::Path;
+
+use memry_core::domain::note_files::NoteFile;
 
 use super::Pass;
 use crate::vault::consumer::{Applied, ChangeSource};
@@ -45,6 +48,31 @@ impl Pass {
         trash: &dyn Fn(&Path) -> Result<(), String>,
         stopped: &dyn Fn() -> bool,
     ) -> Vec<(String, Leftover)> {
+        self.trash_rows(None, theirs, trash, stopped)
+            .into_iter()
+            .map(|(row, leftover)| (row.note_id, leftover))
+            .collect()
+    }
+
+    /// [`Self::trash_deleted`] for the notes a pulled page deleted (`note_ids`), as the page
+    /// commits (`sync::disk`, Electron's `deleteSyncedVaultFile` of `note-handler.ts:975`), by
+    /// the same rules: a note owed a move keeps its file for the next open. Each row with what
+    /// became of its file, for the caller to prune the folders the files left.
+    pub(crate) fn trash_pulled_deletes(
+        &self,
+        note_ids: &BTreeSet<String>,
+        trash: &dyn Fn(&Path) -> Result<(), String>,
+    ) -> Vec<(NoteFile, Leftover)> {
+        self.trash_rows(Some(note_ids), &BTreeSet::new(), trash, &|| false)
+    }
+
+    fn trash_rows(
+        &self,
+        only: Option<&BTreeSet<String>>,
+        theirs: &BTreeSet<String>,
+        trash: &dyn Fn(&Path) -> Result<(), String>,
+        stopped: &dyn Fn() -> bool,
+    ) -> Vec<(NoteFile, Leftover)> {
         let listed = match self.vault.note_files().rows_of_deleted_notes() {
             Ok(rows) => rows,
             Err(error) => {
@@ -57,6 +85,7 @@ impl Pass {
         };
         let (rows, unsettled): (Vec<_>, Vec<_>) = listed
             .into_iter()
+            .filter(|(row, _)| only.is_none_or(|ids| ids.contains(&row.note_id)))
             .partition(|(row, owed)| !owed || theirs.contains(&row.note_id));
         if !unsettled.is_empty() {
             let note_ids: Vec<&str> = unsettled
@@ -143,7 +172,7 @@ impl Pass {
                     "a deleted note's file stays for the next open: {reason}"
                 ),
             }
-            done.push((row.note_id, leftover));
+            done.push((row, leftover));
         }
         // Each refusal waited out the OS trash's retries under the rows' lane, and does again on
         // every open while the trash refuses it: one line per reconcile says what that cost.

@@ -37,6 +37,7 @@
 mod attachments;
 mod bodies;
 mod cipher;
+mod config;
 #[cfg(feature = "markdown")]
 mod lock_seed;
 pub mod observer;
@@ -47,7 +48,6 @@ mod repairs;
 mod snapshots;
 pub mod socket_items;
 
-use std::path::PathBuf;
 use std::sync::{Arc, RwLock};
 
 use zeroize::Zeroizing;
@@ -66,11 +66,10 @@ use crate::domain::unclocked_seed::UnclockedSeed;
 use crate::protocol::account::{AccountSealer, DeviceSigner, device_directory};
 use crate::protocol::auth::TokenManager;
 use crate::protocol::http::{HttpClient, TokenProvider};
-use crate::protocol::types::Declaration;
 use crate::seams::reachability::{Reachability, ReachabilityObserver};
 use crate::seams::transport::Transport;
 use crate::storage::Db;
-use crate::sync::delete_keep::{OwnWrites, VaultFiles};
+use crate::sync::delete_keep::VaultFiles;
 use pause::PauseSwitch;
 
 use super::admission::CrdtAdmission;
@@ -89,6 +88,7 @@ use super::push::PushCoordinator;
 use super::socket::{HintSink, RealtimeClient};
 use super::state::{PassTrigger, SyncState, WriteGate};
 use cipher::DirectoryCipher;
+pub use config::DriverConfig;
 #[cfg(feature = "markdown")]
 use lock_seed::VaultLockSeed;
 pub use observer::{
@@ -97,37 +97,6 @@ pub use observer::{
 };
 use progress::{InitialSyncPhase, InitialSyncSink, Phases, TasksPhase};
 pub use snapshots::SnapshotRound;
-
-/// How a driver syncs.
-#[derive(Debug, Clone)]
-pub struct DriverConfig {
-    /// `X-Memry-Sync-Types` (chapter 13 §13.1).
-    pub declaration: Declaration,
-    /// The first sync's bodies window and cap.
-    pub first_sync: FirstSyncLimits,
-    /// Pages one pass walks before it yields the gate.
-    pub max_pages_per_pass: u32,
-    /// The vault folder a delete reads a note's file in when its body log
-    /// does not replay ([`PullLoop::with_vault_root`]).
-    pub vault_root: Option<PathBuf>,
-    /// The bytes this device writes to that folder's files itself
-    /// ([`PullLoop::with_vault_files`]).
-    pub own_writes: Option<Arc<dyn OwnWrites>>,
-}
-
-impl DriverConfig {
-    /// Desktop: its declaration and every body (Electron's first sync).
-    #[cfg(feature = "markdown")]
-    pub fn desktop() -> Self {
-        Self {
-            declaration: Declaration::desktop(),
-            first_sync: FirstSyncLimits::ALL,
-            max_pages_per_pass: super::engine::MAX_PAGES_PER_PASS,
-            vault_root: None,
-            own_writes: None,
-        }
-    }
-}
 
 /// What the driver is doing, for the status a shell shows.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -294,6 +263,7 @@ impl SyncDriver {
         .with_vault(&server_vault)
         .with_snapshot_fallback(Arc::clone(&snapshots) as _)
         .with_crdt_pacing(Arc::clone(&admission), Arc::clone(&snapshot_requests))
+        .with_crdt_flush(config.crdt_flush.clone())
         .with_observers(Arc::clone(&observers))
         // A `SYNC_DELETE_WINS` answer is pulled by id with its markers, so
         // only a verified delete removes the local row (#5407).
@@ -376,6 +346,10 @@ impl SyncDriver {
         if self.is_paused() {
             return None;
         }
+        // A body flush is the push alone: no pull, no body pull, no repair, no history row.
+        if trigger == PassTrigger::BodyFlush {
+            return Some(self.engine.run_pass(trigger).await);
+        }
         self.settle_misses().await;
         if let Err(error) = self.retry_refusals(true).await {
             eprintln!("memry-core: re-pulling records of an unknown signer failed: {error}");
@@ -389,15 +363,17 @@ impl SyncDriver {
         Some(pass)
     }
 
-    /// A socket hint ([`SyncEngine::wake`]); `None` while paused or dropped.
+    /// A socket hint ([`SyncEngine::wake`]); `None` while paused or dropped. A pass that ran pulls
+    /// the bodies owed, as [`Self::run_pass`] does: a note a frame applied owes its body.
     pub async fn wake(&self, cursor: Option<i64>) -> Option<PassReport> {
         if self.is_paused() {
             return None;
         }
         self.settle_misses().await;
         let started = super::pull::now_ms();
-        let pass = self.engine.wake(cursor).await;
-        if let Some(pass) = &pass {
+        let mut pass = self.engine.wake(cursor).await;
+        if let Some(pass) = &mut pass {
+            pass.bodies_left = self.pull_bodies(pass).await;
             self.record_history(pass, started).await;
         }
         self.settle_misses().await;

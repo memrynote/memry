@@ -118,8 +118,9 @@ type SyncAction =
     }
   | { type: 'SET_ERROR'; error: string }
   | { type: 'CLEAR_ERROR' }
-  | { type: 'UPLOAD_PROGRESS'; attachmentId: string; progress: number; status: string }
-  | { type: 'DOWNLOAD_PROGRESS'; attachmentId: string; progress: number; status: string }
+  // `key` is the transfer's vault-relative file when main names it, else its attachment id.
+  | { type: 'UPLOAD_PROGRESS'; key: string; progress: number; status: string }
+  | { type: 'DOWNLOAD_PROGRESS'; key: string; progress: number; status: string }
   | { type: 'SESSION_EXPIRED'; error: string }
   | { type: 'DEVICE_REVOKED'; unsyncedCount: number; error: string }
   | { type: 'PRUNE_STALE'; now: number }
@@ -147,7 +148,7 @@ export const initialState: SyncState = {
 
 function recordProgress(
   current: Record<string, ProgressEntry> | null,
-  attachmentId: string,
+  key: string,
   progress: number,
   status: string
 ): Record<string, ProgressEntry> {
@@ -155,7 +156,7 @@ function recordProgress(
   const entry: ProgressEntry = finished
     ? { progress, status, completedAt: Date.now() }
     : { progress, status }
-  return { ...current, [attachmentId]: entry }
+  return { ...current, [key]: entry }
 }
 
 /** Returns the same reference when nothing expired, so the reducer can bail out. */
@@ -215,7 +216,7 @@ export function syncReducer(state: SyncState, action: SyncAction): SyncState {
         ...state,
         uploadProgress: recordProgress(
           state.uploadProgress,
-          action.attachmentId,
+          action.key,
           action.progress,
           action.status
         )
@@ -225,7 +226,7 @@ export function syncReducer(state: SyncState, action: SyncAction): SyncState {
         ...state,
         downloadProgress: recordProgress(
           state.downloadProgress,
-          action.attachmentId,
+          action.key,
           action.progress,
           action.status
         )
@@ -456,7 +457,13 @@ export function SyncProvider({ children }: SyncProviderProps): React.JSX.Element
           return
         }
         const filename = event.diskPath.split(/[\\/]/).pop() ?? event.diskPath
-        toast.error(t('sync.attachmentUploadFailed', { filename }), {
+        // A failed download leaves this device without the file, so the upload sentence
+        // ("It stays on this device") would be false.
+        const message =
+          event.direction === 'download'
+            ? t('sync.attachmentDownloadFailed', { filename })
+            : t('sync.attachmentUploadFailed', { filename })
+        toast.error(message, {
           duration: 10000,
           action: activityAction(),
           ...(event.reason ? { description: event.reason } : {})
@@ -469,7 +476,7 @@ export function SyncProvider({ children }: SyncProviderProps): React.JSX.Element
         if (cancelled) return
         dispatch({
           type: 'UPLOAD_PROGRESS',
-          attachmentId: event.attachmentId,
+          key: event.diskPath ?? event.attachmentId,
           progress: event.progress,
           status: event.status
         })
@@ -481,7 +488,7 @@ export function SyncProvider({ children }: SyncProviderProps): React.JSX.Element
         if (cancelled) return
         dispatch({
           type: 'DOWNLOAD_PROGRESS',
-          attachmentId: event.attachmentId,
+          key: event.diskPath ?? event.attachmentId,
           progress: event.progress,
           status: event.status
         })

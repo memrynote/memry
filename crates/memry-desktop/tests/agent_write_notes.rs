@@ -88,9 +88,11 @@ impl NoteWriteEvents for Events {
     fn checklist_written(&self, _: ImportWriteEvent) {
         *self.checklist.lock().unwrap() += 1;
     }
-    fn rows_landed(&self) {}
     fn day_saved(&self, _: &OpenVault, _: &VaultConfig, _: bool, saved: &DayUpdated) {
         self.days.lock().unwrap().push(saved.entry.date.clone());
+    }
+    fn day_deleted(&self, date: &str, _: bool) {
+        self.days.lock().unwrap().push(date.to_owned());
     }
 }
 
@@ -269,7 +271,18 @@ async fn each_write_asks_then_lands_through_the_notes_owner_with_electrons_reply
         .approved("vault_create_folder", json!({ "path": "/Ideas/" }))
         .await;
     assert_eq!(kind, PreviewKind::Fields);
-    assert_eq!(folder, json!({ "path": "Ideas" }));
+    let source = json!({
+        "kind": "folder", "id": "Ideas", "title": "/Ideas/", "href": "memry://folder/Ideas"
+    });
+    assert_eq!(
+        folder,
+        json!({
+            "path": "Ideas",
+            "href": "memry://folder/Ideas",
+            "source_ref": source,
+            "sources": [source],
+        })
+    );
     assert!(app.e.vault.join("Ideas").is_dir());
 
     let (kind, note) = app
@@ -294,7 +307,10 @@ async fn each_write_asks_then_lands_through_the_notes_owner_with_electrons_reply
             "properties",
             "body_bytes",
             "body_sha256",
-            "created_folders"
+            "created_folders",
+            "href",
+            "source_ref",
+            "sources"
         ],
         "{note}"
     );
@@ -326,7 +342,18 @@ async fn each_write_asks_then_lands_through_the_notes_owner_with_electrons_reply
         )
         .await;
     assert_eq!(kind, PreviewKind::Fields);
-    assert_eq!(moved, json!({ "path": "Archive" }));
+    let source = json!({
+        "kind": "folder", "id": "Archive", "title": "Archive", "href": "memry://folder/Archive"
+    });
+    assert_eq!(
+        moved,
+        json!({
+            "path": "Archive",
+            "href": "memry://folder/Archive",
+            "source_ref": source,
+            "sources": [source],
+        })
+    );
     assert!(app.exists("Archive/Next/Plan B.md"));
     assert_eq!(app.id_of("Archive/Next/Plan B.md"), id);
 
@@ -459,7 +486,16 @@ async fn a_delete_asks_even_when_the_tool_is_trusted() {
         )
         .await
         .unwrap();
-    assert_eq!(outcome(&created), Ok(json!({ "path": "Trusted" })));
+    let source = json!({
+        "kind": "folder", "id": "Trusted", "title": "Trusted", "href": "memry://folder/Trusted"
+    });
+    let trusted = json!({
+        "path": "Trusted",
+        "href": "memry://folder/Trusted",
+        "source_ref": source,
+        "sources": [source],
+    });
+    assert_eq!(outcome(&created), Ok(trusted));
     assert!(app.requested.try_recv().is_err());
     drop(grant);
 
@@ -689,7 +725,10 @@ async fn an_update_appends_prepends_and_replaces_with_electrons_reply() {
             "body_bytes",
             "body_sha256",
             "tags_added",
-            "tags_removed"
+            "tags_removed",
+            "href",
+            "source_ref",
+            "sources"
         ],
         "{reply}"
     );

@@ -574,6 +574,11 @@
     "upload": {
       "failed": "Không thể đính kèm tệp đó"
     },
+    "paste": {
+      "attachmentMissing": "Tệp đính kèm đã dán không còn trong kho mà nó được sao chép từ đó, nên khối của nó đã bị bỏ qua",
+      "attachmentFailed": "Không thể đưa tệp đính kèm đã dán vào ghi chú này, nên khối của nó đã bị bỏ qua",
+      "filesUnreadable": "Không thể đọc các tệp đã sao chép. Hãy sao chép lại trong trình quản lý tệp."
+    },
     "checkboxTask": {
       "converted": "Đã chuyển hộp kiểm thành công việc",
       "hint": "Hộp kiểm mới sẽ trở thành công việc. Nhấn {undo} để giữ ở dạng hộp kiểm.",
@@ -1300,7 +1305,12 @@
       "resizeHtml": "Đổi kích thước nội dung nhúng HTML",
       "alignLeft": "Căn trái",
       "alignCenter": "Căn giữa",
-      "alignRight": "Căn phải"
+      "alignRight": "Căn phải",
+      "uploadProgress": "Đang tải lên {percent}%",
+      "downloadProgress": "Đang tải xuống {percent}%",
+      "uploadDone": "Đã tải lên",
+      "downloadDone": "Đã tải xuống",
+      "transferFailed": "Thất bại"
     },
     "componentsNoteContentAreaTaskBlockTaskBlockRenderer": {
       "openInTaskPanel": "Mở trong bảng công việc",

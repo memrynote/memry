@@ -2,24 +2,29 @@
 //! over a real vault (Electron's `ingestArticleCapture`, `inbox/ingest.ts:72,160`): each new
 //! capture, whatever its kind, sends `inbox:captured` once with the item as the inbox list shows
 //! it, then `syncInboxCreate`'s `calendar:changed` and Google push request; a repeat URL that
-//! enriched a live capture sends `inbox:updated` with its new body and nothing else.
+//! enriched a live capture sends `inbox:updated` with its new body and nothing else. A capture
+//! sent to a folder of the open vault is filed there (`routeCaptureToFolder`), and its hero image
+//! becomes its thumbnail (`downloadHero`).
 
 use std::io::{Read, Write};
-use std::net::TcpStream;
+use std::net::{TcpListener, TcpStream};
 use std::sync::Arc;
 use std::time::Duration;
 
 use memry_desktop::registry::AppConfig;
 use memry_desktop::seams::secure_store::DeviceIdentityStore;
+use memry_desktop::services::capture::folders::vault_id;
 use memry_desktop::services::capture::pairing::Pairing;
 use memry_desktop::services::capture::{self, CaptureDeps, CaptureServer, Limits};
-use memry_tauri::events::{CalendarChangedEvent, InboxUpdatedEvent};
+use memry_desktop::services::web_fetch::{self, WebFetch};
+use memry_tauri::events::{CalendarChangedEvent, InboxFiledEvent, InboxUpdatedEvent};
+use memry_tauri::shell::capture::{announcer, filer, hero};
 use serde_json::{Value, json};
 use tauri::Manager;
 use tauri_specta::Event;
 
-use crate::inbox::{Fixture, counted_sync, opened};
-use crate::inbox_batch::{db, listen, take};
+use crate::inbox::{Fixture, counted_sync, opened, opened_with};
+use crate::inbox_batch::{db, get, listen, take};
 use crate::inbox_calendar::{polling_google, until};
 use crate::sync_account::Secrets;
 use crate::task_push::one_push;
@@ -37,9 +42,11 @@ struct Server {
 }
 
 /// The capture server the shell starts (`shell/capture.rs`), on an ephemeral port, with
-/// `ORIGIN` paired.
+/// `ORIGIN` paired and the shell's hero download and filing.
 fn serve(f: &Fixture) -> Server {
     let app = f.mocked.webview.app_handle().clone();
+    // The web client `commands::project_capture::init` manages, without the system proxy.
+    app.manage(WebFetch::for_tests(web_fetch::Limits::default(), &[]).unwrap());
     let config = tempfile::tempdir().unwrap();
     let pairing = Arc::new(Pairing::new(
         Arc::new(Secrets::default()),
@@ -53,9 +60,9 @@ fn serve(f: &Fixture) -> Server {
         pairing,
         consent: Arc::new(|_: &str| false),
         version: "1.2.3".to_owned(),
-        hero: None,
-        filer: None,
-        announce: Some(memry_tauri::shell::capture::announcer(&app)),
+        hero: hero(&app),
+        filer: Some(filer(&app)),
+        announce: Some(announcer(&app)),
         telemetry: None,
     };
     let server =
@@ -71,6 +78,11 @@ fn serve(f: &Fixture) -> Server {
 impl Server {
     /// `POST /capture` as the extension's `capture-client.ts` sends it; the item id it answers.
     fn capture(&self, body: &Value) -> String {
+        self.answer(body)["itemId"].as_str().unwrap().to_owned()
+    }
+
+    /// `POST /capture`'s `200` body.
+    fn answer(&self, body: &Value) -> Value {
         let body = body.to_string();
         let request = format!(
             "POST /capture HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nOrigin: {ORIGIN}\r\n\
@@ -86,8 +98,7 @@ impl Server {
         stream.read_to_string(&mut answer).unwrap();
         let (head, body) = answer.split_once("\r\n\r\n").expect("a full answer");
         assert!(head.starts_with("HTTP/1.1 200"), "{answer}");
-        let body: Value = serde_json::from_str(body).unwrap();
-        body["itemId"].as_str().unwrap().to_owned()
+        serde_json::from_str(body).unwrap()
     }
 }
 
@@ -234,4 +245,96 @@ fn each_extension_capture_requests_one_push_for_the_row_it_queued() {
     assert_eq!(server.capture(&repeat), id);
     assert_eq!(queued(&f, &id), 1);
     one_push(&passes, 2, "the repeat URL");
+}
+
+/// The hero's bytes: the download checks only the answer's status and size.
+const HERO: &[u8] = b"\x89PNG\r\n\x1a\nhero";
+
+/// Serves `HERO` as `image/png` to every request on an ephemeral loopback port; its URL.
+fn hero_image() -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!(
+        "http://127.0.0.1:{}/hero.png",
+        listener.local_addr().unwrap().port()
+    );
+    std::thread::spawn(move || {
+        for mut stream in listener.incoming().flatten() {
+            let mut head = [0u8; 4096];
+            let _ = stream.read(&mut head);
+            let answer = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: {}\r\n\
+                 Connection: close\r\n\r\n",
+                HERO.len()
+            );
+            let _ = stream.write_all(answer.as_bytes());
+            let _ = stream.write_all(HERO);
+        }
+    });
+    url
+}
+
+/// Electron answers `{ itemId, filedTo: 'Reading' }` for a capture routed to `Reading` of the
+/// open vault (`capture/server.ts:204-216`, `server.test.ts:125`): the capture is filed there as
+/// `inbox:file` files it, and the hero it named is downloaded as its thumbnail first.
+#[test]
+fn a_capture_sent_to_a_folder_of_the_open_vault_is_filed_there_with_its_hero_as_thumbnail() {
+    let f = opened_with(&[("Reading/Seed.md", "# Seed\n")]);
+    let filed = listen(&f, InboxFiledEvent::NAME);
+    let server = serve(&f);
+    let vault = f.mocked.session().current().unwrap().path.clone();
+
+    let mut body = clip("article");
+    body["heroImage"] = json!(hero_image());
+    body["folder"] = json!("Reading");
+    body["vaultId"] = json!(vault_id(&vault.to_string_lossy()));
+    let answer = server.answer(&body);
+
+    let id = answer["itemId"].as_str().unwrap().to_owned();
+    assert_eq!(answer, json!({ "itemId": id, "filedTo": "Reading" }));
+    let item = get(&f, &id);
+    let thumbnail = format!("attachments/inbox/{id}/thumbnail.png");
+    assert_eq!(item["thumbnailPath"], thumbnail, "{item}");
+    assert_eq!(std::fs::read(vault.join(&thumbnail)).unwrap(), HERO);
+    let note = item["filedTo"].as_str().expect("filed").to_owned();
+    assert!(note.starts_with("Reading/"), "{note}");
+    assert!(vault.join(&note).is_file(), "{note}");
+    assert_eq!(
+        take(&filed),
+        [json!({ "id": id, "filedTo": note, "filedAction": "folder" })]
+    );
+
+    // Another vault's id leaves the capture in the Inbox, as Electron answers it.
+    body["force"] = json!(true);
+    body["vaultId"] = json!("0".repeat(32));
+    let answer = server.answer(&body);
+    assert_eq!(answer["filedTo"], Value::Null, "{answer}");
+    assert!(take(&filed).is_empty());
+}
+
+/// A repeat URL enriches the live capture with that id, which may have synced in from a peer
+/// unchecked: an id that is not a plain name downloads no hero, so nothing is written outside
+/// `attachments/inbox/`, and the capture still lands.
+#[test]
+fn a_repeat_url_on_a_capture_whose_id_is_not_a_plain_name_writes_no_hero() {
+    let f = opened();
+    let server = serve(&f);
+    let vault = f.mocked.session().current().unwrap().path.clone();
+    let id = server.capture(&clip("article"));
+    // `inbox_view` joins the row to its sync payload by id.
+    db(&f, move |conn| {
+        conn.execute(
+            "UPDATE inbox_items SET id = '../escape' WHERE id = ?1",
+            [&id],
+        )?;
+        conn.execute(
+            "UPDATE sync_items SET item_id = '../escape' WHERE item_type = 'inbox' AND item_id = ?1",
+            [&id],
+        )
+        .map(drop)
+    });
+
+    let mut repeat = clip("article");
+    repeat["heroImage"] = json!(hero_image());
+    assert_eq!(server.capture(&repeat), "../escape");
+    assert!(!vault.join("attachments/escape").exists());
 }

@@ -1354,6 +1354,7 @@
         "notDownloaded": "Nestiahnuté"
       },
       "cacheHint": "Nie je súčasťou aplikácie · Stiahnuté z Nastavení · Uložené v tomto zariadení",
+      "redownloadNotice": "Táto verzia používa nový hlasový engine, preto treba Whisper Small stiahnuť znova (asi 490 MB).",
       "preparing": "Pripravuje sa Whisper Small…",
       "download": "Stiahnuť Whisper Small",
       "apiKey": "Kľúč API OpenAI",
@@ -2442,7 +2443,8 @@
         "entitlement": "Kľúče tohto zariadenia sú obnovené, ale synchronizácia vyžaduje aktívny plán Sync.",
         "unavailable": "Kľúče tohto zariadenia sú obnovené, ale synchronizáciu sa nepodarilo spustiť. Skúsi to znova; ak nie, reštartujte Memry.",
         "unavailable-restart": "Kľúče tohto zariadenia sú obnovené, ale synchronizáciu sa nepodarilo spustiť. Reštartujte Memry; ak sa synchronizácia ani potom nespustí, odhláste sa a znova sa prihláste."
-      }
+      },
+      "statusLabel": "Stav synchronizácie: {status}"
     },
     "pagesSettingsAiInlineSection": {
       "httpLocalhost11434V1": "http://localhost:11434/v1"

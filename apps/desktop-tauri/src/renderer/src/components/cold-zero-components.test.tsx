@@ -153,7 +153,7 @@ function tab(overrides: Partial<Tab> = {}): Tab {
     isPreview: false,
     isModified: false,
     isDeleted: false,
-    createdAt: Date.now(),
+    openedAt: Date.now(),
     lastAccessedAt: Date.now(),
     ...overrides
   }
@@ -285,7 +285,7 @@ describe('cold renderer component smoke coverage', () => {
 
   it('bridges note tree icon, reveal, and folder reveal helpers', async () => {
     vi.useFakeTimers()
-    render(<TreeFolderIcon nodeId="folder-work" hasChildren />)
+    render(<TreeFolderIcon nodeId="folder-work" hasChildren icon={null} onIconChange={vi.fn()} />)
     fireEvent.click(screen.getByRole('button', { name: /folder true true/ }))
     expect(mocks.toggleExpanded).toHaveBeenCalledWith('folder-work')
 

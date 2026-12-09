@@ -323,7 +323,8 @@ describe('SidebarTabs', () => {
             name: 'vault_create_task',
             args: {},
             requiresDiff: false,
-            previewKind: 'none'
+            previewKind: 'none',
+            canAlwaysAllow: true
           }
         ],
         messagesByConversation: {},

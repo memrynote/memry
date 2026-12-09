@@ -26,6 +26,10 @@ interface FakeSigmaLike {
   refreshCount: number
   cameraState: { x: number; y: number; ratio: number; angle: number }
   getGraph: () => Graph
+  getCamera: () => {
+    getState: () => FakeSigmaLike['cameraState']
+    setState: (state: FakeSigmaLike['cameraState']) => void
+  }
 }
 
 vi.mock('sigma', () => {
@@ -110,6 +114,7 @@ function node(
     wordCount: 5,
     connectionCount: 1,
     emoji: null,
+    color: '#3b82f6',
     isOrphan: false,
     isUnresolved: false,
     ...overrides
@@ -119,7 +124,7 @@ function node(
 /** note-a (the centre) linked to note-b, plus an unconnected note-c. */
 const baseData: GraphDataResponse = {
   nodes: [node('note-a', 'Alpha'), node('note-b', 'Beta'), node('note-c', 'Gamma')],
-  edges: [{ source: 'note-a', target: 'note-b', type: 'wikilink', weight: 1 }]
+  edges: [{ id: 'edge-a-b', source: 'note-a', target: 'note-b', type: 'wikilink', weight: 1 }]
 }
 
 function liveContextCount(): number {
@@ -240,7 +245,7 @@ describe('LocalGraphPanel Sigma lifecycle', () => {
         node('note-b', 'Beta renamed'),
         node('note-d', 'Delta', { tags: ['ideas'] })
       ],
-      edges: [{ source: 'note-a', target: 'note-d', type: 'wikilink', weight: 1 }]
+      edges: [{ id: 'edge-a-d', source: 'note-a', target: 'note-d', type: 'wikilink', weight: 1 }]
     })
 
     const graph = currentSigma().getGraph()
@@ -262,7 +267,7 @@ describe('LocalGraphPanel Sigma lifecycle', () => {
 
     refetch(view, {
       nodes: [node('note-a', 'Alpha'), node('note-b', 'Beta'), node('note-c', 'Gamma')],
-      edges: [{ source: 'note-a', target: 'note-b', type: 'wikilink', weight: 1 }]
+      edges: [{ id: 'edge-a-b', source: 'note-a', target: 'note-b', type: 'wikilink', weight: 1 }]
     })
 
     expect(currentSigma().getGraph().getNodeAttribute('note-a', 'x')).toBe(settled.x)
@@ -343,8 +348,8 @@ describe('LocalGraphPanel Sigma lifecycle', () => {
         simulationWasRebuilt(view, {
           nodes: baseData.nodes,
           edges: [
-            { source: 'note-a', target: 'note-b', type: 'wikilink', weight: 1 },
-            { source: 'note-a', target: 'note-c', type: 'wikilink', weight: 1 }
+            { id: 'edge-a-b', source: 'note-a', target: 'note-b', type: 'wikilink', weight: 1 },
+            { id: 'edge-a-c', source: 'note-a', target: 'note-c', type: 'wikilink', weight: 1 }
           ]
         })
       ).toBe(true)

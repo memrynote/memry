@@ -2,12 +2,15 @@
 //! detected agent in [`FoldAgentChoice::DETECTION_ORDER`]; a chosen agent that is not detected
 //! resolves to none (`no_agent`), never to another one.
 //!
-//! This build detects the local provider only, through the local agent engine
-//! ([`LocalAgent::status`], `getStatus` of `local-openai-compatible-backend.ts`). The CLI agents
-//! keep their choices, so a vault that picked one reads it back, and resolve to none until the
-//! desktop runs them.
+//! The CLIs count when their backend's own detection finds them new enough
+//! ([`CliBackends::cli_status`], `getStatus` of the CLI backends) and run a one-shot structured
+//! completion with no vault tools and no write grant ([`complete_structured`]). The local
+//! provider counts when its server lists the model ([`LocalAgent::status`]) and runs through the
+//! local agent engine. The CLIs join once the agent runtime attaches them
+//! ([`FoldAgents::attach_cli`]); until then only the local provider is found.
 
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -15,8 +18,13 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tokio::sync::Mutex;
 use tokio::time::Instant;
+use tokio_util::sync::CancellationToken;
 
 use super::queue::{FoldBackend, FoldWriter};
+use crate::agent::backends::{AgentCliBackendId, CliBackends};
+use crate::agent::chat::{
+    AgentBackendId, AgentBackendOptions, ChatBackends as _, OneShotRun, complete_structured,
+};
 use crate::ai::local_agent::LocalAgent;
 
 /// How long a detected agent holds (`DETECTED_TTL_MS`).
@@ -65,6 +73,16 @@ impl FoldAgentChoice {
             .unwrap_or(Self::Auto)
     }
 
+    /// The CLI backend of a CLI choice.
+    fn cli(self) -> Option<AgentCliBackendId> {
+        match self {
+            Self::ClaudeCli => Some(AgentCliBackendId::ClaudeCli),
+            Self::CodexCli => Some(AgentCliBackendId::CodexCli),
+            Self::AntigravityCli => Some(AgentCliBackendId::AntigravityCli),
+            Self::Auto | Self::LocalOpenaiCompatible => None,
+        }
+    }
+
     /// The product name the settings row and "Written by" show; not translated.
     pub fn label(self) -> &'static str {
         match self {
@@ -111,6 +129,7 @@ struct Detection {
 /// share its answer.
 pub struct FoldAgents {
     local: LocalAgent,
+    cli: OnceLock<Arc<CliBackends>>,
     detection: Mutex<Option<Detection>>,
     /// Bumped by [`Self::reset`]; a detection that started before it is not kept.
     generation: AtomicU64,
@@ -120,9 +139,18 @@ impl FoldAgents {
     pub fn new(local: LocalAgent) -> Self {
         Self {
             local,
+            cli: OnceLock::new(),
             detection: Mutex::new(None),
             generation: AtomicU64::new(0),
         }
+    }
+
+    /// The agent CLIs, built with the agent runtime after this; the next ask detects them.
+    pub fn attach_cli(&self, backends: Arc<CliBackends>) {
+        if self.cli.set(backends).is_err() {
+            tracing::warn!(scope = "NoteFold", "the agent CLIs were attached twice");
+        }
+        self.reset();
     }
 
     /// `resetFoldAgentDetection`: the settings or the vault changed, so the next ask detects.
@@ -167,15 +195,33 @@ impl FoldAgents {
                 return cached.found.clone();
             }
         }
-        let status = self.local.status().await;
-        let found: Vec<DetectedAgent> = status
-            .available
-            .then(|| DetectedAgent {
+        let cli = |choice: FoldAgentChoice| async move {
+            let (Some(backends), Some(id)) = (self.cli.get(), choice.cli()) else {
+                return None;
+            };
+            backends
+                .cli_status(id)
+                .await
+                .available
+                .then_some(DetectedAgent {
+                    id: choice,
+                    model: None,
+                })
+        };
+        let local = async {
+            let status = self.local.status().await;
+            status.available.then(|| DetectedAgent {
                 id: FoldAgentChoice::LocalOpenaiCompatible,
                 model: (!status.model.is_empty()).then_some(status.model),
             })
-            .into_iter()
-            .collect();
+        };
+        let (claude, codex, agy, local) = tokio::join!(
+            cli(FoldAgentChoice::ClaudeCli),
+            cli(FoldAgentChoice::CodexCli),
+            cli(FoldAgentChoice::AntigravityCli),
+            local,
+        );
+        let found: Vec<DetectedAgent> = [claude, codex, agy, local].into_iter().flatten().collect();
         *detection = Some(Detection {
             at: Instant::now(),
             generation,
@@ -183,6 +229,23 @@ impl FoldAgents {
         });
         found
     }
+}
+
+/// `CANDIDATES`' options of a CLI: the CLI's default model, at low effort where it has one.
+fn cli_options(choice: FoldAgentChoice) -> Option<AgentBackendOptions> {
+    let (backend, claude_effort, reasoning_effort) = match choice {
+        FoldAgentChoice::ClaudeCli => (AgentBackendId::ClaudeCli, Some("low"), None),
+        FoldAgentChoice::CodexCli => (AgentBackendId::CodexCli, None, Some("low")),
+        FoldAgentChoice::AntigravityCli => (AgentBackendId::AntigravityCli, None, None),
+        FoldAgentChoice::Auto | FoldAgentChoice::LocalOpenaiCompatible => return None,
+    };
+    Some(AgentBackendOptions {
+        backend,
+        model: None,
+        claude_effort: claude_effort.map(str::to_owned),
+        reasoning_effort: reasoning_effort.map(str::to_owned),
+        tools_enabled: None,
+    })
 }
 
 fn pick(found: &[DetectedAgent], choice: FoldAgentChoice) -> Option<&DetectedAgent> {
@@ -210,7 +273,12 @@ impl FoldBackend for FoldAgents {
         })
     }
 
-    async fn run(&self, writer: &FoldWriter, prompt: &str) -> Result<Value, String> {
+    async fn run(
+        &self,
+        writer: &FoldWriter,
+        vault_id: &str,
+        prompt: &str,
+    ) -> Result<Value, String> {
         match writer.id {
             FoldAgentChoice::LocalOpenaiCompatible => {
                 // Detected with no model, the cache key says `default`: a model configured since
@@ -227,8 +295,26 @@ impl FoldBackend for FoldAgents {
                     Err(error) => Err(self.local.redact(error.to_string()).await),
                 }
             }
-            // Detection finds the local provider only, so no other agent resolves.
-            other => Err(format!("{} does not run in this build", other.label())),
+            choice => {
+                let backend =
+                    cli_options(choice)
+                        .zip(self.cli.get())
+                        .and_then(|(options, backends)| {
+                            Some((backends.get(options.backend)?, options))
+                        });
+                let Some((backend, options)) = backend else {
+                    return Err(format!("{} does not run in this build", choice.label()));
+                };
+                let run = OneShotRun {
+                    prompt: prompt.to_owned(),
+                    vault_id: vault_id.to_owned(),
+                    options,
+                    // A vault close aborts the fold's run, which drops its stream and so ends
+                    // the CLI's process tree.
+                    cancel: CancellationToken::new(),
+                };
+                complete_structured::<Value>(backend.as_ref(), run).await
+            }
         }
     }
 

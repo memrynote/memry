@@ -61,7 +61,7 @@ function stopDragStart(event: React.SyntheticEvent): void {
 export function CalendarItemChip({
   item,
   clockFormat = '12h',
-  isSelected = false,
+  isSelected: isSourceSelected = false,
   layout = 'inline',
   now,
   onClick,
@@ -69,6 +69,9 @@ export function CalendarItemChip({
   onAddToProject
 }: CalendarItemChipProps): React.JSX.Element {
   const { t } = useT('calendar')
+  // Selection follows the source task, so a repeating task's previews would
+  // all light up; only the editable task itself shows as selected (#6760).
+  const isSelected = isSourceSelected && !item.isOccurrence
   const isDone = item.task?.isCompleted ?? false
   const deleteLabel = t('delete-dialog.context-menu-delete-label')
   const addToProjectLabel = t('delete-dialog.context-menu-add-to-project')
@@ -94,8 +97,12 @@ export function CalendarItemChip({
     return `${startLabel} – ${endLabel} · ${formatDurationShort(durationMinutes, t)}`
   }, [isBlock, item.endAt, durationMinutes, startLabel, clockFormat, t])
 
-  // oxlint-disable-next-line react/purity -- now prop defaults to the wall clock on each render so ended items fade on time
-  const faded = item.isTriggered || isDone || (!isSelected && hasEnded(item, now ?? new Date()))
+  const faded =
+    item.isTriggered ||
+    item.isOccurrence ||
+    isDone ||
+    // oxlint-disable-next-line react/purity -- now prop defaults to the wall clock on each render so ended items fade on time
+    (!isSelected && hasEnded(item, now ?? new Date()))
   const chipVars = useMemo(
     () => (displayColor ? calendarColorChipVars(displayColor) : eventTypeChipVars(item.visualType)),
     [displayColor, item.visualType]

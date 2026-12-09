@@ -105,6 +105,20 @@ pub fn entry(
     Ok(read_entry(open, journal, date)?.map(|(view, _)| view))
 }
 
+/// The id of the day a create must leave as it is: a live record, with or without its file (a
+/// day another device made waits for its write-back to write it), or a file at the day's path.
+/// `None` when the day has neither.
+pub fn existing_day(
+    open: &OpenVault,
+    journal: &Journal,
+    date: &str,
+) -> Result<Option<String>, NotesError> {
+    if let Some(stamp) = journal.stamp(valid_date(date)?)? {
+        return Ok(Some(stamp.id));
+    }
+    Ok(entry(open, journal, date)?.map(|entry| entry.id))
+}
+
 /// [`entry`], and the file's text it was read from.
 pub(crate) fn read_entry(
     open: &OpenVault,

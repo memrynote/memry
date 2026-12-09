@@ -4,12 +4,15 @@
 //! URL, so the command reads no file. `memry_desktop::shell::clipboard_image` checks the header
 //! before anything is decoded.
 //!
+//! `clipboard_read_image`: quick capture's clipboard image, as PNG bytes
+//! (`shell::clipboard::read_png`).
+//!
 //! `clipboard_write_sensitive` and `clipboard_clear_sensitive`: the recovery phrase's copy, cleared 30 s
 //! later or when the phrase screen closes, only while the clipboard still holds it
 //! (`memry_desktop::shell::secret_clipboard`).
 
 use memry_desktop::shell::clipboard_image::{self, ImageRefusal};
-use tauri::ipc::Request;
+use tauri::ipc::{Request, Response};
 use tauri::{AppHandle, Runtime, Wry};
 
 use super::blocking;
@@ -45,6 +48,16 @@ pub async fn clipboard_write_image<R: Runtime>(
     let body = body.to_vec();
     blocking("clipboard_write_image", move || {
         crate::shell::clipboard::write_png(&app, &body)
+    })
+    .await
+}
+
+/// The clipboard image as PNG bytes, empty when the clipboard holds none. Listed in
+/// `binary::COMMANDS`; not a specta command.
+#[tauri::command]
+pub async fn clipboard_read_image() -> Result<Response, CommandError> {
+    blocking("clipboard_read_image", || {
+        crate::shell::clipboard::read_png().map(|png| binary::response(png.unwrap_or_default()))
     })
     .await
 }

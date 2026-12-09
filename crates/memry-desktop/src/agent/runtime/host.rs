@@ -12,9 +12,9 @@ use serde::{Deserialize, Serialize};
 use super::approvals::PendingApproval;
 use super::gate::{PreviewKind, ReviewTarget, ToolApprovalMode};
 use super::preferences::agent_preferences;
-use super::trust::{edit_vault_trust_list, vault_trust_list};
+use super::trust::{edit_conversation_trust_list, edit_vault_trust_list, vault_trust_list};
 use super::write_gate::{ApprovalLabel, GateHost};
-use crate::agent::store::{AgentStore, ConversationPatch};
+use crate::agent::store::AgentStore;
 use crate::registry::AppConfig;
 use crate::telemetry::events::{TelemetryEvent, to_safe_token};
 use crate::telemetry::service::Service;
@@ -33,6 +33,8 @@ pub enum AgentEvent {
         requires_diff: bool,
         preview_kind: PreviewKind,
         review_target: Option<ReviewTarget>,
+        // Whether the card offers "Allow always" (`PendingApproval::can_always_allow`).
+        can_always_allow: bool,
     },
     #[serde(rename_all = "camelCase")]
     ToolCallFailed {
@@ -90,24 +92,12 @@ impl GateHost for VaultGateHost {
 
     /// `addToTrustList`: a tool already listed is not added twice.
     fn add_to_trust_list(&self, conversation_id: &str, tool: &str) -> Result<(), String> {
-        let records = self.0.store.records();
-        let mut trust_list = records
-            .conversation(conversation_id)
-            .map_err(|error| error.to_string())?
-            .ok_or_else(|| "the conversation is gone".to_owned())?
-            .trust_list;
-        if trust_list.iter().any(|known| known == tool) {
-            return Ok(());
+        match edit_conversation_trust_list(&self.0.store, conversation_id, &[tool.to_owned()], &[])
+        {
+            Ok(Some(_)) => Ok(()),
+            Ok(None) => Err("the conversation is gone".to_owned()),
+            Err(error) => Err(error.to_string()),
         }
-        trust_list.push(tool.to_owned());
-        let patch = ConversationPatch {
-            trust_list: Some(&trust_list),
-            ..ConversationPatch::default()
-        };
-        records
-            .update_conversation(conversation_id, &patch)
-            .map(drop)
-            .map_err(|error| error.to_string())
     }
 
     fn vault_trust_list(&self) -> Vec<String> {
@@ -132,6 +122,7 @@ impl GateHost for VaultGateHost {
             requires_diff: approval.requires_diff,
             preview_kind: approval.preview_kind,
             review_target: approval.review_target.clone(),
+            can_always_allow: approval.can_always_allow,
         });
         self.track(
             "tool_approval_requested",

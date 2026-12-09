@@ -238,6 +238,10 @@
     "voiceMemo": "Glasovni zapis",
     "play": "Reproduciraj",
     "pause": "Pauziraj",
+    "mute": "Isključi zvuk",
+    "unmute": "Uključi zvuk",
+    "seek": "Premotavanje",
+    "volume": "Glasnoća",
     "audioPosition": "Položaj reprodukcije",
     "transcription": "Transkripcija",
     "processing": "obrada",
@@ -255,6 +259,7 @@
   },
   "reminder": {
     "dataUnavailable": "Podaci podsjetnika nisu dostupni.",
+    "due": "Rok: {date}",
     "triggered": "Podsjetnik aktiviran",
     "source": "Izvor",
     "journalTitle": "Dnevnik – {date}",

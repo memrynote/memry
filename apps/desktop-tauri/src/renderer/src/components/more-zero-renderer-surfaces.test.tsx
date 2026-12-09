@@ -221,8 +221,8 @@ describe('more zero-covered renderer surfaces', () => {
         selectedIndex={1}
         onSelect={onSelect}
         suggestions={[
-          { label: 'title', type: 'variable' },
-          { label: 'sum', type: 'function', signature: '(a, b)' }
+          { label: 'title', type: 'variable', insertText: 'title' },
+          { label: 'sum', type: 'function', signature: '(a, b)', insertText: 'sum(' }
         ]}
       />
     )

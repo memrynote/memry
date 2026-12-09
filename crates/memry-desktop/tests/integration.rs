@@ -40,10 +40,14 @@ mod account_vault_download;
 mod activity_log;
 #[path = "activity_scan.rs"]
 mod activity_scan;
+#[path = "agent_cli_shutdown.rs"]
+mod agent_cli_shutdown;
 #[path = "agent_desktop_describe.rs"]
 mod agent_desktop_describe;
 #[path = "agent_gate_wiring.rs"]
 mod agent_gate_wiring;
+#[path = "agent_local_backend.rs"]
+mod agent_local_backend;
 #[path = "agent_mcp.rs"]
 mod agent_mcp;
 #[path = "agent_mcp_http.rs"]
@@ -60,6 +64,10 @@ mod agent_read_notes;
 mod agent_read_tools;
 #[path = "agent_store.rs"]
 mod agent_store;
+#[path = "agent_stream_coalesce.rs"]
+mod agent_stream_coalesce;
+#[path = "agent_turn_deleted.rs"]
+mod agent_turn_deleted;
 #[path = "agent_view_file.rs"]
 mod agent_view_file;
 #[path = "agent_write_gate.rs"]
@@ -130,6 +138,8 @@ mod attachment_delete_healed;
 mod attachment_delete_names;
 #[path = "attachment_locks.rs"]
 mod attachment_locks;
+#[path = "attachment_paste.rs"]
+mod attachment_paste;
 #[path = "attachment_refs.rs"]
 mod attachment_refs;
 #[path = "attachment_rename.rs"]
@@ -241,6 +251,8 @@ mod file_text_ocr;
 mod file_text_runner;
 #[path = "fold_agent.rs"]
 mod fold_agent;
+#[path = "fold_agent_cli.rs"]
+mod fold_agent_cli;
 #[path = "fold_untrusted.rs"]
 mod fold_untrusted;
 #[path = "folder_file.rs"]
@@ -459,6 +471,8 @@ mod notes_kept;
 mod notes_link_rewrite;
 #[path = "notes_link_rewrite_files.rs"]
 mod notes_link_rewrite_files;
+#[path = "notes_list_task_ids.rs"]
+mod notes_list_task_ids;
 #[path = "notes_local_only.rs"]
 mod notes_local_only;
 #[path = "notes_mixed_order.rs"]

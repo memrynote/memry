@@ -13,6 +13,8 @@
 //! | the desktop driver records it                     | the driver registers the observer       |
 //! | the driver announces a written row                | `task-activity:created` after the write |
 //! | a peer's activity row alone on a page             | `task-activity-handler.ts:76`           |
+//! | an undone bulk delete after the peer applied it   | ch. 05 §5.8: same ids, the restore wins |
+//! | an undone bulk delete before it was pushed        | the queued delete collapses into it     |
 
 use std::sync::{Arc, Mutex};
 
@@ -21,7 +23,7 @@ use crate::driver_fakes::Desktop;
 
 use memry_core::domain::task_activity;
 use memry_core::domain::task_activity::superseded::{SupersededObserver, superseded_id};
-use memry_core::domain::tasks::{self, NewTask};
+use memry_core::domain::tasks::{self, NewTask, TaskDetails};
 use memry_core::protocol::types::Declaration;
 use memry_core::storage::Db;
 use memry_core::sync::driver::observer::{ApplyObserver, Observers};
@@ -29,6 +31,7 @@ use rusqlite::Connection;
 use serde_json::{Value as Json, json};
 
 const TASK: &str = "task-1";
+const CHILD: &str = "task-2";
 
 fn new_task() -> NewTask<'static> {
     NewTask {
@@ -459,4 +462,128 @@ async fn a_peer_activity_row_alone_on_a_page_tells_its_task_once_it_landed() {
         "the refetch saw {:?}, not {written:?}",
         heard[0].1
     );
+}
+
+/// A subtask of [`TASK`] at position 7, linked to a note.
+fn create_child(device: &Device) {
+    let who = device.id;
+    device
+        .db()
+        .call_blocking(move |conn| {
+            let links = ["note-1".to_owned()];
+            let child = NewTask {
+                id: CHILD,
+                title: "Step",
+                ..new_task()
+            };
+            let details = TaskDetails {
+                parent_id: Some(TASK),
+                linked_note_ids: &links,
+                position: Some(7),
+                ..TaskDetails::default()
+            };
+            tasks::create_detailed(conn, &child, &details, who, NOW)
+                .map(drop)
+                .map_err(failed)
+        })
+        .expect("create the subtask");
+}
+
+fn bulk_delete(device: &Device) -> Vec<String> {
+    let who = device.id;
+    device
+        .db()
+        .call_blocking(move |conn| {
+            tasks::bulk_delete(conn, &[TASK.to_owned()], who, NOW + 2).map_err(failed)
+        })
+        .expect("bulk delete")
+        .deleted
+}
+
+fn restore(device: &Device, ids: Vec<String>) -> Vec<String> {
+    let who = device.id;
+    device
+        .db()
+        .call_blocking(move |conn| tasks::restore(conn, &ids, who, NOW + 3).map_err(failed))
+        .expect("restore")
+        .created
+}
+
+/// What an undo must bring back unchanged, for each task.
+fn kept(device: &Device) -> Vec<Json> {
+    [TASK, CHILD]
+        .into_iter()
+        .map(|id| {
+            let payload: Json = serde_json::from_str(&device.stored("task", id)).expect("json");
+            json!([
+                id,
+                payload["title"],
+                payload["projectId"],
+                payload["parentId"],
+                payload["position"],
+                payload["linkedNoteIds"],
+                payload["statusId"]
+            ])
+        })
+        .collect()
+}
+
+const LIVE_TASKS: &str =
+    "SELECT COUNT(*) FROM sync_items WHERE item_type = 'task' AND deleted_at IS NULL";
+
+/// Both devices start from [`TASK`] and its subtask, synced.
+async fn shared_with_child(relay: &Relay) -> (Device, Device, Vec<Json>) {
+    let (a, b) = shared(relay).await;
+    create_child(&a);
+    sync(relay, &a).await;
+    sync(relay, &b).await;
+    assert_eq!(b.count(LIVE_TASKS), 2, "B holds both tasks");
+    let before = kept(&a);
+    (a, b, before)
+}
+
+/// #3538: undoing a bulk delete brings the same tasks back. The restore is an
+/// upsert of the same ids whose clock is strictly after the delete's, so the
+/// server takes it over its tombstone (§5.8) and the peer that applied the
+/// delete brings both tasks back with their parent, position and links.
+#[tokio::test]
+async fn an_undone_bulk_delete_comes_back_under_the_same_ids_on_the_peer() {
+    let relay = Relay::default();
+    let (a, b, before) = shared_with_child(&relay).await;
+    let deleted = bulk_delete(&a);
+    assert_eq!(deleted, [CHILD, TASK], "the subtask goes with its parent");
+    sync(&relay, &a).await;
+    sync(&relay, &b).await;
+    assert_eq!(b.count(LIVE_TASKS), 0, "B applied the delete");
+
+    assert_eq!(restore(&a, deleted), [CHILD, TASK]);
+    let sent = relay.push(&a).await;
+    assert!(
+        sent.iter().all(|item| item.rejected.is_none()),
+        "the server takes the restore: {sent:?}"
+    );
+    sync(&relay, &b).await;
+
+    assert_eq!((a.count(LIVE_TASKS), b.count(LIVE_TASKS)), (2, 2));
+    assert_eq!(
+        kept(&a),
+        before,
+        "same ids, parent, position and links on A"
+    );
+    assert_eq!(kept(&b), before, "and on B");
+}
+
+/// Undone before the delete was pushed: the queued delete and the restore
+/// collapse to one upsert, and the peer never loses the tasks.
+#[tokio::test]
+async fn an_undone_bulk_delete_before_its_push_leaves_the_peer_live() {
+    let relay = Relay::default();
+    let (a, b, before) = shared_with_child(&relay).await;
+    let deleted = bulk_delete(&a);
+    restore(&a, deleted);
+    sync(&relay, &a).await;
+    sync(&relay, &b).await;
+
+    assert_eq!((a.count(LIVE_TASKS), b.count(LIVE_TASKS)), (2, 2));
+    assert_eq!(kept(&b), before);
 }

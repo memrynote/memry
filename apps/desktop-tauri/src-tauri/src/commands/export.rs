@@ -10,7 +10,7 @@ use std::sync::Arc;
 use memry_desktop::export::export_file_name;
 use memry_desktop::i18n::{self, Args};
 use memry_desktop::locale::LocaleService;
-use memry_desktop::notes::export::HtmlExport;
+use memry_desktop::notes::export::{ExportWrite, HtmlExport};
 use memry_desktop::notes::print::print_document;
 use memry_desktop::notes::read;
 use memry_desktop::paths::AppPaths;
@@ -111,7 +111,8 @@ pub async fn notes_export_html<R: Runtime>(
     input: ExportNoteInput,
 ) -> Result<ExportResult, CommandError> {
     blocking("notes_export_html", move || {
-        Ok(resolve(export_html(&app, input, |title| {
+        let replace = ExportWrite::Replace;
+        Ok(resolve(export_html(&app, input, replace, |title| {
             dialogs::save_file(
                 &app,
                 &text(&app, "system:dialog.exportHtml.title"),
@@ -127,13 +128,17 @@ pub async fn notes_export_html<R: Runtime>(
 }
 
 /// The headless export: the note at `target`, with no dialog. In-process only (tests and the
-/// agent API's future port); it is not a command, so no webview reaches it.
+/// agent API, `shell::agent_tools`); it is not a command, so no webview reaches it. Nothing asked
+/// the user about replacing, so `target` is created only, never replaced (#3551).
 pub fn export_html_to<R: Runtime>(
     app: &AppHandle<R>,
     input: ExportNoteInput,
     target: &Path,
 ) -> ExportResult {
-    resolve(export_html(app, input, |_| Some(target.to_path_buf())))
+    let create = ExportWrite::CreateNew;
+    resolve(export_html(app, input, create, |_| {
+        Some(target.to_path_buf())
+    }))
 }
 
 fn resolve(outcome: Result<ExportResult, CommandError>) -> ExportResult {
@@ -143,10 +148,12 @@ fn resolve(outcome: Result<ExportResult, CommandError>) -> ExportResult {
     })
 }
 
-/// `choose` names the file from the note's title, or `None` for a cancel.
+/// `choose` names the file from the note's title, or `None` for a cancel; `write` says how it
+/// lands.
 fn export_html<R: Runtime>(
     app: &AppHandle<R>,
     input: ExportNoteInput,
+    write: ExportWrite,
     choose: impl FnOnce(&str) -> Option<PathBuf>,
 ) -> Result<ExportResult, CommandError> {
     // The open vault is not held across the save dialog: a reopen of the same vault meanwhile
@@ -183,7 +190,7 @@ fn export_html<R: Runtime>(
     }
     let paths = app.state::<AppPaths>();
     service(app)?
-        .export_html(&open, &note, export, &paths.data_dir, &target)
+        .export_html(&open, &note, export, &paths.data_dir, &target, write)
         .map_err(|error| {
             CommandError::new(ErrorKind::Internal, "export_failed", error.to_string())
         })?;
@@ -214,18 +221,21 @@ pub async fn notes_export_pdf(
             ),
         )
     };
-    Ok(resolve_pdf(export_pdf(&app, input, choose).await))
+    Ok(resolve_pdf(
+        export_pdf(&app, input, ExportWrite::Replace, choose).await,
+    ))
 }
 
-/// The headless PDF export: the note printed to `target`, with no dialog. In-process only, as
-/// [`export_html_to`] is.
+/// The headless PDF export: the note printed to `target`, with no dialog. In-process only and
+/// created only, as [`export_html_to`] is.
 pub async fn export_pdf_to(
     app: &AppHandle<Wry>,
     input: ExportNoteInput,
     target: &Path,
 ) -> ExportResult {
     let target = target.to_path_buf();
-    resolve_pdf(export_pdf(app, input, move |_| Some(target)).await)
+    let create = ExportWrite::CreateNew;
+    resolve_pdf(export_pdf(app, input, create, move |_| Some(target)).await)
 }
 
 fn resolve_pdf(outcome: Result<ExportResult, CommandError>) -> ExportResult {
@@ -235,10 +245,12 @@ fn resolve_pdf(outcome: Result<ExportResult, CommandError>) -> ExportResult {
     })
 }
 
-/// `choose` names the file from the note's title, or `None` for a cancel.
+/// `choose` names the file from the note's title, or `None` for a cancel; `write` says how it
+/// lands.
 async fn export_pdf(
     app: &AppHandle<Wry>,
     input: ExportNoteInput,
+    write: ExportWrite,
     choose: impl FnOnce(&str) -> Option<PathBuf> + Send + 'static,
 ) -> Result<ExportResult, CommandError> {
     let paper = match input.page_size.unwrap_or(PageSize::A4) {
@@ -270,7 +282,7 @@ async fn export_pdf(
     };
     let written = target.clone();
     off_thread(move || {
-        std::fs::write(&written, bytes).map_err(|error| {
+        write.write(&written, &bytes).map_err(|error| {
             CommandError::new(ErrorKind::Internal, "export_failed", error.to_string())
         })
     })

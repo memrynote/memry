@@ -8,8 +8,10 @@
 
 pub(crate) mod memo;
 
+use std::path::PathBuf;
 use std::sync::Arc;
 
+use memry_desktop::electron_import::profile::locate_profile;
 use memry_desktop::embedding::voice_projector::notify_voice;
 use memry_desktop::http;
 use memry_desktop::launch_env::LaunchEnv;
@@ -50,7 +52,10 @@ pub fn register_stages() {
 fn manage(app: &AppHandle<Wry>) -> Result<(), CommandError> {
     let device = app.state::<LaunchEnv>().get(DEVICE_VAR).map(str::to_owned);
     let keychain = app.state::<Arc<KeyringStore>>().inner().clone();
-    let model = VoiceModel::new(&app.state::<AppPaths>().data_dir);
+    let mut model = VoiceModel::new(&app.state::<AppPaths>().data_dir);
+    if let Some(profile) = electron_profile_dir(&app.state::<LaunchEnv>()) {
+        model = model.with_electron_profile(&profile);
+    }
     // As `manage ml worker`, a path that cannot be resolved does not fail the launch: the engine
     // then fails each transcription with the reason and never spawns a worker.
     let engine = match crate::ml_worker::worker_paths(app) {
@@ -100,6 +105,22 @@ fn manage(app: &AppHandle<Wry>) -> Result<(), CommandError> {
         })?;
     app.manage(voice);
     Ok(())
+}
+
+/// The Electron profile the first-launch import reads, whose Whisper marker asks Settings for
+/// the re-download notice. A test launch reads none unless it names one.
+fn electron_profile_dir(launch: &LaunchEnv) -> Option<PathBuf> {
+    let env = crate::migration::electron::launch_profile(launch)?;
+    match locate_profile(&env) {
+        Ok(profile) => profile.map(|profile| profile.dir),
+        Err(error) => {
+            tracing::warn!(
+                scope = "Voice",
+                "the Electron profile was not read, so no re-download notice: {error}"
+            );
+            None
+        }
+    }
 }
 
 fn voice<R: Runtime>(app: &AppHandle<R>) -> Arc<Voice> {

@@ -16,7 +16,7 @@ use crate::vault::embeds::Resolved;
 use crate::vault::file_types::FileType;
 use crate::vault::hash::content_hash;
 use crate::vault::note_file::NoteFile;
-use crate::vault::writeback::output_over;
+use crate::vault::writeback::{Over, output_over};
 
 const SCOPE: &str = "vault_consumer";
 
@@ -215,7 +215,7 @@ impl Applier {
             // row named.
             Ok(None) => {
                 let made = (&*self.vault, self.settings.as_ref(), self.root.as_path());
-                !output_over(made, note_id, path, file, None)
+                !output_over(made, note_id, path, file, Over::OnDisk, None)
                     .is_ok_and(|output| content_hash(&output) == previous)
             }
             Err(error) => {

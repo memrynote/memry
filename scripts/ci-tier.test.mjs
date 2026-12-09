@@ -185,10 +185,11 @@ function tier({
       .map((line) => line.split('='))
       .map(([key, value]) => [key, value === 'true' ? true : value === 'false' ? false : value])
   )
-  // Not tier outputs: rust-legs.jq reads the event and the base from the workflow (`--arg event`,
-  // `--arg base`, github.base_ref, empty outside pull requests).
+  // Not tier outputs: rust-legs.jq reads the event, the base and the ref from the workflow
+  // (`--arg event`, `--arg base`, github.base_ref, empty outside pull requests, `--arg ref`).
   Object.defineProperty(out, 'event', { value: event })
   Object.defineProperty(out, 'base', { value: event === 'pull_request' ? base : '' })
+  Object.defineProperty(out, 'ref', { value: ref })
   return out
 }
 
@@ -233,7 +234,8 @@ describe('ci tier for a PR into feat/tauri-v2', () => {
       rust_models: false,
       e2e_only: false,
       post_merge: false,
-      e2e_models: false
+      e2e_models: false,
+      rust_budget: false
     })
   })
 
@@ -451,6 +453,7 @@ describe('ci tier e2e model leg', () => {
     '.github/actions/libsodium-dist/action.yml',
     '.github/actions/sccache/action.yml',
     '.github/actions/setup-pnpm/action.yml',
+    '.github/actions/tesseract-sources/action.yml',
     '.github/workflows/desktop-tauri-ci.yml'
   ]
   const unrelated = [
@@ -885,6 +888,12 @@ function rustLegEntries(out, warm = false) {
       '--arg',
       'base',
       out.base,
+      '--arg',
+      'ref',
+      out.ref ?? '',
+      '--arg',
+      'budget',
+      String(out.rust_budget),
       ...(warm ? ['--arg', 'warm', 'true'] : []),
       '-f',
       join(tierDir, 'rust-legs.jq')
@@ -943,7 +952,8 @@ function tauriMatrix(out, queue = false) {
 
 const tauriBuilds = (out, queue = false) =>
   JSON.parse(tauriMatrix(out, queue)).include.map(
-    (b) => `${b.platform} ${b.variant}${b.multi ? ' multi' : b.shard ? ` ${b.shard}` : ''}`
+    (b) =>
+      `${b.platform} ${b.variant}${b.multi ? ` multi ${b.multi}` : b.shard ? ` ${b.shard}` : ''}`
   )
 
 // Desktop Tauri CI's build, e2e_build and e2e matrices (tauri-split.jq).
@@ -967,6 +977,8 @@ const linuxRust = [
   'ubuntu-22.04 tests 5/6',
   'ubuntu-22.04 tests 6/6'
 ]
+// A fast-tier PR whose diff does not touch what the calendar range budget times (tier.sh rust_budget).
+const fastLinuxRust = linuxRust.filter((leg) => leg !== 'ubuntu-22.04 budget')
 // windows-2022 splits its suite in ten partitions, every other OS in six (rust-legs.jq).
 const windowsRust = [
   'windows-2022 lint',
@@ -995,11 +1007,11 @@ const armRust = [
   'windows-11-arm tests 6/6',
   'windows-11-arm models'
 ]
-// linux-x64 and windows-x64 run their e2e specs in eight LPT-balanced shards, macos-arm64 in four, windows-arm64 in two,
-// each platform plus a parallel multi leg.
-const e2eShards = (platform, shards = 8) => [
+// linux-x64 and windows-x64 run their e2e specs in eight LPT-balanced shards, macos-arm64 in four, windows-arm64 in three,
+// each platform plus parallel multi legs: two, and one on windows-arm64.
+const e2eShards = (platform, shards = 8, multis = 2) => [
   ...Array.from({ length: shards }, (_, i) => `${platform} e2e ${i + 1}`),
-  `${platform} e2e multi`
+  ...Array.from({ length: multis }, (_, i) => `${platform} e2e multi ${i + 1}`)
 ]
 const macE2e = e2eShards('macos-arm64', 4)
 const linuxTauri = ['linux-x64 debug', ...e2eShards('linux-x64')]
@@ -1029,14 +1041,14 @@ describe('ci matrices', () => {
 
   it('builds Linux only for a fast-tier PR without OS changes', () => {
     const out = pr('+    let b = 2;')
-    assert.deepEqual(rustLegs(out), linuxRust)
+    assert.deepEqual(rustLegs(out), fastLinuxRust)
     assert.deepEqual(tauriBuilds(out), ['linux-x64 debug'])
   })
 
   it('adds the Windows and Apple Silicon checks and debug builds for an OS cfg', () => {
     const out = pr('+#[cfg(windows)]')
     assert.deepEqual(rustLegs(out), [
-      ...linuxRust,
+      ...fastLinuxRust,
       'windows-2022 lint',
       'windows-2022 seams',
       'macos-15 checks'
@@ -1050,7 +1062,7 @@ describe('ci matrices', () => {
 
   it('adds the whole Windows and Apple Silicon legs for OS-specific tests', () => {
     const out = pr('+#[cfg(windows)]', '+#[test]')
-    assert.deepEqual(rustLegs(out), [...linuxRust, ...windowsRust, ...macRust])
+    assert.deepEqual(rustLegs(out), [...fastLinuxRust, ...windowsRust, ...macRust])
     assert.deepEqual(tauriBuilds(out), [
       'macos-arm64 debug',
       ...macE2e,
@@ -1126,7 +1138,7 @@ describe('ci matrices', () => {
     'windows-x64 debug',
     ...e2eShards('windows-x64'),
     'windows-arm64 debug',
-    ...e2eShards('windows-arm64', 2),
+    ...e2eShards('windows-arm64', 3, 1),
     ...linuxTauri,
     'linux-arm64 debug',
     'linux-arm64 e2e'
@@ -1221,6 +1233,83 @@ describe('ci matrices', () => {
       'macos-x64 debug',
       ...fullTauri.slice(1 + macE2e.length)
     ])
+  })
+
+  // feat-ci.sh dispatches the full run on feat/tauri-v2. As one job each, Apple Silicon ran 77 minutes
+  // and Intel 75 while every other leg ended by 37 (run 47541696952). Nightly proptest runs the Intel
+  // suite on feat/tauri-v2; the Tauri macos-x64 build stays.
+  it('splits Apple Silicon and leaves Intel to the nightly on a dispatch of feat/tauri-v2', () => {
+    const dispatch = (ref) =>
+      tier({ event: 'workflow_dispatch', ref, base: '', listed: false, files: [] })
+    const feat = dispatch('refs/heads/feat/tauri-v2')
+    assert.equal(feat.intel, true)
+    assert.deepEqual(rustLegs(feat), [
+      ...linuxRust,
+      'ubuntu-22.04 models',
+      ...macRust,
+      ...windowsRust,
+      'windows-2022 models',
+      ...armRust,
+      ...perfRust
+    ])
+    assert.ok(tauriBuilds(feat).includes('macos-x64 debug'))
+    const mac = rustLegEntries(feat).filter((l) => l.os === 'macos-15')
+    assert.deepEqual(mac.filter((l) => l.models).map(legName), ['macos-15 seams'])
+    assert.ok(mac.filter((l) => l.tests).every((l) => l.partition && !l.lint && !l.seams))
+    // A dispatch of any other branch keeps its Intel leg.
+    assert.deepEqual(
+      rustLegs(dispatch('refs/heads/main')).filter((l) => l.startsWith('macos-15-intel')),
+      ['macos-15-intel all']
+    )
+  })
+
+  // The budget leg times calendar_get_range in release. A fast-tier PR runs it only for a diff that
+  // can change that time; the merge queue and every other full run keep it before the merge.
+  it('runs the calendar range budget on a fast-tier PR only for a diff it times', () => {
+    const budget = (out) => rustLegs(out).includes('ubuntu-22.04 budget')
+    for (const file of [
+      'apps/desktop-tauri/src-tauri/src/commands/calendar.rs',
+      'apps/desktop-tauri/src-tauri/tests/calendar.rs',
+      'crates/memry-desktop/src/calendar/service.rs',
+      'crates/memry-desktop/src/settings.rs',
+      'crates/memry-core/src/domain/calendar_items/projection.rs',
+      'crates/memry-core/src/storage/pragmas.rs',
+      'crates/Cargo.lock',
+      '.github/workflows/rust-ci.yml'
+    ]) {
+      assert.equal(budget(tier({ files: [file], patches: {} })), true, file)
+    }
+    for (const file of [shell, 'crates/memry-core/src/sync/pull.rs', 'apps/docs/x.md']) {
+      assert.equal(budget(tier({ files: [file], patches: {} })), false, file)
+    }
+    assert.equal(budget(tier({ labels: 'full-ci', files: [shell], patches: {} })), true)
+    assert.equal(budget(tier({ event: 'merge_group', base: '', files: [shell] })), true)
+    assert.equal(budget(tier({ base: 'main', files: [shell], patches: {} })), true)
+  })
+})
+
+// CodeQL is not a required check anywhere. It skips the merge queue and PRs into any base but main
+// (feat/tauri-v2 and PRs stacked on it); the weekly schedule and a dispatch analyse feat/tauri-v2.
+describe('ci CodeQL triggers', () => {
+  it('analyses PRs into main, pushes, the schedule and dispatch only', () => {
+    const text = readFileSync(join(repo, '.github/workflows/security-ci.yml'), 'utf8')
+    const expression = text
+      .match(/^ {2}codeql:\n {4}name: CodeQL\n {4}if: \$\{\{(.+)\}\}$/m)[1]
+      .replaceAll("'", '"')
+    const runs = (event_name, base_ref = '') =>
+      runInNewContext(expression, { github: { event_name, base_ref } })
+    assert.deepEqual(
+      [
+        runs('pull_request', 'main'),
+        runs('pull_request', 'feat/tauri-v2'),
+        runs('pull_request', 'feat/1-stacked'),
+        runs('merge_group'),
+        runs('push'),
+        runs('schedule'),
+        runs('workflow_dispatch')
+      ],
+      [true, false, false, false, true, true, true]
+    )
   })
 })
 
@@ -1464,7 +1553,8 @@ describe('ci tier outside PRs into feat/tauri-v2', () => {
       rust_models: true,
       e2e_only: false,
       post_merge: false,
-      e2e_models: true
+      e2e_models: true,
+      rust_budget: true
     })
   })
 })
@@ -1520,7 +1610,7 @@ describe('ci tier after a merge into feat/tauri-v2', () => {
       'macos-arm64 debug',
       ...macE2e,
       'windows-arm64 debug',
-      ...e2eShards('windows-arm64', 2)
+      ...e2eShards('windows-arm64', 3, 1)
     ])
     const again = scheduled(true)
     assert.equal(again.post_merge, 'covered')
@@ -2023,12 +2113,19 @@ describe('tauri e2e split', () => {
         assert.equal(b.shard, undefined)
         const platformLegs = e2eRuns.filter((e) => e.platform === b.platform)
         const shards = platformLegs.filter((e) => e.shard !== undefined)
-        const multis = platformLegs.filter((e) => e.multi === true)
+        const multis = platformLegs.filter((e) => e.multi !== undefined)
         assert.deepEqual(
           shards.map((e) => e.shard),
           Array.from({ length: b.shards }, (_, i) => i + 1)
         )
-        assert.equal(multis.length, 1)
+        assert.ok(multis.length >= 1)
+        assert.deepEqual(
+          multis.map((e) => e.multi),
+          Array.from({ length: multis.length }, (_, i) => i + 1)
+        )
+        assert.ok(multis.every((e) => e.multis === multis.length))
+        assert.ok(shards.every((e) => e.multis === undefined))
+        assert.equal(b.multis, undefined)
         assert.ok(platformLegs.every((e) => e.shards === b.shards && e.variant === 'e2e'))
       }
     })
@@ -2047,7 +2144,8 @@ describe('tauri e2e split', () => {
       os: 'ubuntu-22.04',
       variant: 'e2e',
       shards: 1,
-      multi: true
+      multis: 1,
+      multi: 1
     }
     const split = tauriSplit(
       JSON.stringify({
@@ -2078,7 +2176,7 @@ describe('tauri e2e split', () => {
     assert.deepEqual(split.e2e_build_macos.include, [{ ...mac, variant: 'e2e', shards: 4 }])
     assert.deepEqual(split.e2e_macos.include, [
       ...[1, 2, 3, 4].map((shard) => ({ ...mac, variant: 'e2e', shards: 4, shard })),
-      { ...mac, variant: 'e2e', shards: 4, multi: true }
+      ...[1, 2].map((multi) => ({ ...mac, variant: 'e2e', shards: 4, multis: 2, multi }))
     ])
     assert.equal(split.e2e_macos_any, true)
     assert.deepEqual(
@@ -2087,7 +2185,7 @@ describe('tauri e2e split', () => {
     )
   })
 
-  it('builds the windows-arm64 e2e app once in e2e_build_windows_arm64 and runs its 2 shards in e2e_windows_arm64', () => {
+  it('builds the windows-arm64 e2e app once in e2e_build_windows_arm64 and runs its 3 shards in e2e_windows_arm64', () => {
     const out = tier({ labels: 'full-ci', files: [shell], patches: {} })
     const split = tauriSplit(tauriMatrix(out))
     const arm = {
@@ -2095,10 +2193,10 @@ describe('tauri e2e split', () => {
       os: 'windows-11-arm',
       triple: 'aarch64-pc-windows-msvc'
     }
-    assert.deepEqual(split.e2e_build_windows_arm64.include, [{ ...arm, variant: 'e2e', shards: 2 }])
+    assert.deepEqual(split.e2e_build_windows_arm64.include, [{ ...arm, variant: 'e2e', shards: 3 }])
     assert.deepEqual(split.e2e_windows_arm64.include, [
-      ...[1, 2].map((shard) => ({ ...arm, variant: 'e2e', shards: 2, shard })),
-      { ...arm, variant: 'e2e', shards: 2, multi: true }
+      ...[1, 2, 3].map((shard) => ({ ...arm, variant: 'e2e', shards: 3, shard })),
+      { ...arm, variant: 'e2e', shards: 3, multis: 1, multi: 1 }
     ])
     assert.equal(split.e2e_windows_arm64_any, true)
     assert.deepEqual(

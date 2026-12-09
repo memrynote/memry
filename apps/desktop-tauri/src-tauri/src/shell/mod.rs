@@ -3,6 +3,7 @@
 
 pub mod account_sync;
 pub mod agent;
+pub mod agent_rpc;
 pub mod agent_tools;
 pub mod billing;
 pub mod calendar_push;
@@ -10,6 +11,7 @@ pub mod capture;
 pub mod clipboard;
 pub mod dialogs;
 pub mod drop_stage;
+pub mod editor_boot;
 pub mod external;
 pub mod folder_sync;
 pub mod inbox_jobs;

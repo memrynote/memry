@@ -11,9 +11,9 @@ use memry_desktop::error::CoreError;
 use memry_desktop::tasks::contract::TaskMutation;
 use memry_desktop::tasks::service::{TaskEvent, TaskWritten, TasksService};
 use memry_desktop::tasks::write_contract::{
-    BulkIdsInput, BulkMoveInput, BulkMutation, ConvertToSubtaskInput, TaskAck,
+    BulkDeletion, BulkIdsInput, BulkMoveInput, BulkMutation, ConvertToSubtaskInput, TaskAck,
     TaskActivityListInput, TaskActivityPageView, TaskCompleteInput, TaskCompletion,
-    TaskCreateInput, TaskMoveInput, TaskReorderInput, TaskSubtasks,
+    TaskCompletionUndo, TaskCreateInput, TaskMoveInput, TaskReorderInput, TaskSubtasks,
 };
 use memry_desktop::telemetry::task_events::{for_task_event, task_reopened};
 use memry_desktop::telemetry::{Service, TelemetryEvent};
@@ -30,7 +30,7 @@ pub(super) fn track<R: Runtime>(app: &AppHandle<R>, event: TelemetryEvent) {
 }
 
 /// The telemetry of a committed write's events, as `publisher.ts:50-135` tracks each one.
-pub(super) fn track_events<R: Runtime>(app: &AppHandle<R>, events: &[TaskEvent]) {
+pub(crate) fn track_events<R: Runtime>(app: &AppHandle<R>, events: &[TaskEvent]) {
     for event in events.iter().filter_map(for_task_event) {
         track(app, event);
     }
@@ -106,6 +106,19 @@ pub async fn tasks_uncomplete<R: Runtime>(
 ) -> Result<TaskMutation, CommandError> {
     tracked(app, "tasks_uncomplete", Some(task_reopened), move |tasks| {
         tasks.uncomplete(&id)
+    })
+    .await
+}
+
+/// Tauri-only: reverts what `tasks_complete` answered in `undo`, next occurrence included.
+#[tauri::command]
+#[specta::specta]
+pub async fn tasks_undo_completion<R: Runtime>(
+    app: AppHandle<R>,
+    undo: TaskCompletionUndo,
+) -> Result<TaskAck, CommandError> {
+    tracked(app, "tasks_undo_completion", None, move |tasks| {
+        tasks.undo_completion(undo)
     })
     .await
 }
@@ -208,9 +221,22 @@ pub async fn tasks_bulk_complete<R: Runtime>(
 pub async fn tasks_bulk_delete<R: Runtime>(
     app: AppHandle<R>,
     input: BulkIdsInput,
-) -> Result<BulkMutation, CommandError> {
+) -> Result<BulkDeletion, CommandError> {
     tracked(app, "tasks_bulk_delete", None, move |tasks| {
         tasks.bulk_delete(input)
+    })
+    .await
+}
+
+/// Tauri-only: undoes a bulk delete under the same ids, from the `deletedIds` it answered.
+#[tauri::command]
+#[specta::specta]
+pub async fn tasks_restore<R: Runtime>(
+    app: AppHandle<R>,
+    input: BulkIdsInput,
+) -> Result<BulkMutation, CommandError> {
+    tracked(app, "tasks_restore", None, move |tasks| {
+        tasks.restore(input)
     })
     .await
 }

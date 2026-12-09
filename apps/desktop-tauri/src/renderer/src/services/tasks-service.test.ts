@@ -48,6 +48,7 @@ const events = vi.hoisted(() => {
     taskDeletedEvent: event('taskDeleted'),
     taskCompletedEvent: event('taskCompleted'),
     taskMovedEvent: event('taskMoved'),
+    taskReorderedEvent: event('taskReordered'),
     taskActivityCreatedEvent: event('taskActivityCreated'),
     projectCreatedEvent: event('projectCreated'),
     projectUpdatedEvent: event('projectUpdated'),
@@ -310,6 +311,20 @@ describe('tasks-service', () => {
       'could not read back the record of an event',
       failure
     )
+  })
+
+  it('tells change watchers of a reorder once per reorder, without reading any task back', async () => {
+    let invalidations = 0
+    subscribe(onTaskChange(['reordered'], () => (invalidations += 1)))
+    await flush()
+
+    for (const handler of handlers.get('taskReordered') ?? []) {
+      handler({ payload: { taskIds: ['task-1', 'task-2'] } })
+    }
+    await flush()
+
+    expect(invalidations).toBe(1)
+    expect(commands.tasksGet).not.toHaveBeenCalled()
   })
 
   it('drops a read-back that a delete or a newer event of the same record overtook', async () => {

@@ -61,6 +61,8 @@ pub struct AgentStore {
     records: RwLock<Records>,
     /// The task that waits for the keychain; it ends with the store.
     retry: OnceLock<tokio::task::AbortHandle>,
+    /// [`gate::run_backfill`] over this vault; it ends with the store.
+    backfill: tokio::task::AbortHandle,
 }
 
 enum Records {
@@ -83,10 +85,11 @@ impl Deref for RecordsGuard<'_> {
 }
 
 impl AgentStore {
-    fn over(records: Records) -> Self {
+    fn over(records: Records, backfill: tokio::task::AbortHandle) -> Self {
         Self {
             records: RwLock::new(records),
             retry: OnceLock::new(),
+            backfill,
         }
     }
 
@@ -126,6 +129,7 @@ impl Drop for AgentStore {
         if let Some(retry) = self.retry.get() {
             retry.abort();
         }
+        self.backfill.abort();
     }
 }
 

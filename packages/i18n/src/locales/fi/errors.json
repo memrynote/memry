@@ -132,6 +132,7 @@
     "noteTooLarge": "Muistiinpano on liian suuri synkronoitavaksi. Jaa se pienempiin muistiinpanoihin, niin ongelma korjaantuu.",
     "noteTooLargeNamed": "”{title}” on liian suuri synkronoitavaksi. Jaa se pienempiin muistiinpanoihin, niin ongelma korjaantuu.",
     "attachmentUploadFailed": "Liitteen ”{filename}” synkronoiminen epäonnistui. Se säilyy tällä laitteella.",
+    "attachmentDownloadFailed": "Liitettä \"{filename}\" ei voitu ladata tälle laitteelle.",
     "paymentRequired": "Maksullinen Sync-tilaus vaaditaan isännöidyn salatun synkronoinnin käyttöön.",
     "vaultLimitExceeded": "Tilauksesi sallii vähemmän synkronoitavia holveja kuin tililläsi on, joten tämä holvi pysyy tällä laitteella. Poista holvi tililtäsi kohdassa Asetukset → Tili tai päivitä tilauksesi.",
     "certificatePinFailed": "Suojattu yhteys epäonnistui. Tarkista verkkoyhteytesi.",

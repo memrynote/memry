@@ -109,15 +109,6 @@ export function unwrapIpcResult<T>(
 }
 
 /**
- * The fixed English lock refusal an error carries, or null. Agent replies use
- * this so the model reads the same text in every locale (#2606).
- */
-export function getVaultLockRefusal(error: unknown): string | null {
-  const message = stripKnownPrefixes(rawMessage(error))
-  return FIXED_MESSAGE_KEYS.has(message) ? message : null
-}
-
-/**
  * The rejection of a Tauri command: the serialized `CommandError` of the Rust side, a plain
  * object rather than an `Error`.
  */
@@ -137,6 +128,19 @@ function isCommandError(error: unknown): error is { kind: string; code: string; 
 /** The `code` of a rejected Tauri command, or undefined for any other failure. */
 export function commandErrorCode(error: unknown): string | undefined {
   return isCommandError(error) ? error.code : undefined
+}
+
+/**
+ * The fixed English text of a lock refusal, for callers that hand the message
+ * to an agent rather than to the user; null for any other failure. Agents use
+ * this so the model reads the same text in every locale (#2606).
+ */
+export function getVaultLockRefusal(error: unknown): string | null {
+  let raw = ''
+  if (error instanceof Error || isCommandError(error)) raw = error.message
+  else if (typeof error === 'string') raw = error
+  const message = stripKnownPrefixes(raw)
+  return FIXED_MESSAGE_KEYS.has(message) ? message : null
 }
 
 function rawMessage(error: unknown): string {

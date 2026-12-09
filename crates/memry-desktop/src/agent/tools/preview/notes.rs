@@ -1,13 +1,14 @@
 //! The note builders of `preview/build-change-preview.ts`: `createNote` (`:109`), `renameNote`
-//! (`:159`), `moveNote` (`:173`) and `deleteNote` (`:187`). Each takes the note as `notes.read`
-//! hands it over ([`StoredNote`]), `None` when it is gone; only the update refuses a missing one.
+//! (`:159`), `moveNote` (`:173`) and `deleteNote` (`:187`), and `insertAtCursor` of
+//! `note-action-previews.ts`. Each takes the note as `notes.read` hands it over ([`StoredNote`]),
+//! `None` when it is gone; only the update refuses a missing one.
 
 use serde_json::Value;
 
 use super::format::{count_words, display_value, excerpt, field};
 use super::{
     ChangePreview, ChangePreviewIntent as Intent, ChangePreviewItem, ChangePreviewItemType,
-    StoredNote, body_preview, fields_preview, loss_preview, text,
+    PreviewError, StoredNote, body_preview, fields_preview, loss_preview, text,
 };
 
 fn note_item(id: Option<String>, title: String, context: Option<String>) -> ChangePreviewItem {
@@ -63,11 +64,38 @@ pub(super) fn delete_note(args: &Value, note: Option<StoredNote>) -> ChangePrevi
         return loss_preview(note_item(Some(id.clone()), id, None), Vec::new());
     };
     let mut loss = vec![format!("words:{}", count_words(&note.body))];
-    if note.tags > 0 {
-        loss.push(format!("tags:{}", note.tags));
+    if !note.tags.is_empty() {
+        loss.push(format!("tags:{}", note.tags.len()));
     }
     if let Some(body) = excerpt(&note.body) {
         loss.push(format!("excerpt:{body}"));
     }
     loss_preview(note_item(Some(id), note.title, note.context), loss)
+}
+
+/// `insertAtCursor` (`note-action-previews.ts:84-106`): the text the insert adds, each note link
+/// as `[[title]]`; `title_of` names a note, `None` when it is gone, which shows its id instead.
+pub(super) fn insert_at_cursor(
+    args: &Value,
+    title_of: impl Fn(&str) -> Result<Option<String>, PreviewError>,
+) -> Result<ChangePreview, PreviewError> {
+    let items = args.get("items").and_then(Value::as_array);
+    let mut parts = Vec::new();
+    for item in items.into_iter().flatten() {
+        if item.get("type").and_then(Value::as_str) == Some("text") {
+            parts.push(text(item, "text"));
+            continue;
+        }
+        let note_id = text(item, "note_id");
+        let title = title_of(&note_id)?.unwrap_or(note_id);
+        parts.push(format!("[[{title}]]"));
+    }
+    let id = text(args, "id");
+    let title = title_of(&id)?.unwrap_or_else(|| id.clone());
+    let row = field("insert", None, Some(&Value::String(parts.join(" "))));
+    Ok(fields_preview(
+        note_item(Some(id), title, None),
+        Intent::Update,
+        row,
+    ))
 }

@@ -13,7 +13,9 @@ use memry_core::domain::embedding_input::UNCAPPED_EMBEDDING_INPUT_VERSION;
 use memry_core::seams::secure_store::SecureStore;
 use memry_desktop::embedding::PROJECTORS;
 use memry_desktop::embedding::download::Abort;
-use memry_desktop::embedding::projector::{NoteEmbeddingProjector, drain_deferred};
+use memry_desktop::embedding::projector::{
+    EmbeddingProgress, NoteEmbeddingProjector, drain_deferred,
+};
 use memry_desktop::embedding::service::{
     EMBEDDING_DIMENSION, EmbedError, EmbeddingService, Engine, ModelLoader, ModelProgress, Timing,
 };
@@ -113,6 +115,8 @@ pub struct Lane {
     pub ai: Arc<AtomicBool>,
     /// Indexing as the projector sees it, on top of the note index's own.
     pub indexing: Arc<AtomicBool>,
+    /// Every progress report of the lane, as the renderer receives them.
+    pub progress: Arc<Mutex<Vec<EmbeddingProgress>>>,
     store: Arc<dyn SecureStore>,
 }
 
@@ -152,6 +156,7 @@ pub fn lane() -> Lane {
     );
     let ai = Arc::new(AtomicBool::new(true));
     let indexing = Arc::new(AtomicBool::new(false));
+    let progress: Arc<Mutex<Vec<EmbeddingProgress>>> = Arc::default();
     let projector = NoteEmbeddingProjector::new(
         &e.session,
         service.clone(),
@@ -168,7 +173,10 @@ pub fn lane() -> Lane {
                         .is_some_and(|index| index.indexing().is_some())
             })
         },
-        Arc::new(|_| {}),
+        {
+            let progress = progress.clone();
+            Arc::new(move |step| progress.lock().unwrap().push(step))
+        },
     );
     e.session.register_projector(projector.clone());
     service.register(&e.session);
@@ -184,6 +192,7 @@ pub fn lane() -> Lane {
         index,
         ai,
         indexing,
+        progress,
         store,
     };
     l.settled();

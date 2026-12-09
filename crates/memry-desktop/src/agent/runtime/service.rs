@@ -97,8 +97,29 @@ impl VaultAgent {
         &self.gate
     }
 
+    /// Takes the conversation's turn lock. With records, a conversation that is not live (never
+    /// created, or a tombstone sync applied) is refused before the turn writes or queues a
+    /// message (#3545 Design). Electron appends regardless (`turn.ts:79-96`).
     pub fn begin_turn(&self, conversation_id: &str) -> Result<Turn, TurnError> {
-        self.turns.begin(conversation_id)
+        let turn = self.turns.begin(conversation_id)?;
+        let Some(store) = &self.store else {
+            return Ok(turn);
+        };
+        match store.records().conversation(conversation_id) {
+            Ok(Some(_)) => Ok(turn),
+            Ok(None) => {
+                tracing::warn!(
+                    scope = "AgentTurn",
+                    conversation_id,
+                    "the conversation is not live; the turn is refused"
+                );
+                Err(TurnError::Missing(conversation_id.to_owned()))
+            }
+            Err(error) => {
+                tracing::warn!(scope = "AgentTurn", conversation_id, %error, "the conversation could not be read; the turn is refused");
+                Err(TurnError::Unreadable)
+            }
+        }
     }
 
     pub fn track_backend(&self, conversation_id: &str, kill: KillBackend) -> TrackedBackend {

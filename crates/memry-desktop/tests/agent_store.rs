@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use memry_core::api::errors::SecureStoreError;
 use memry_core::api::vault::Vault;
 use memry_core::seams::secure_store::{SecureStore, SecureStoreKey};
-use memry_desktop::agent::store::gate::{EntitlementGate, run_backfill};
+use memry_desktop::agent::store::gate::EntitlementGate;
 use memry_desktop::agent::store::{
     AgentStore, MessageEdit, NewConversation, NewMessage, StoreParts,
 };
@@ -82,10 +82,12 @@ impl Fixture {
         AgentStore::open(
             StoreParts {
                 vault: Arc::clone(vault),
+                vault_id: "v1".to_owned(),
                 keys: Arc::clone(&self.keys),
                 device_id: "device-a".to_owned(),
                 gate: EntitlementGate::new(self.paid.subscribe()),
                 keychain_recovered: self.recovered.subscribe(),
+                vault_recovery: Arc::new(|_| {}),
             },
             &tokio::runtime::Handle::current(),
         )
@@ -487,8 +489,9 @@ async fn content_keys_this_build_does_not_name_round_trip() {
     );
 }
 
-/// Unpaid writes stay on this device; the turn to paid queues each record once, the deleted
-/// conversation as a delete (#3545 D2), and no streaming row.
+/// Unpaid writes stay on this device; the store's backfill queues each record once when the
+/// account turns paid, the deleted conversation as a delete (#3545 D2), and no streaming row. A
+/// repeated paid verdict queues nothing again; the next turn from unpaid to paid does.
 #[tokio::test(flavor = "multi_thread")]
 async fn unpaid_writes_stay_local_until_the_account_turns_paid() {
     let f = Fixture::new(false);
@@ -517,11 +520,6 @@ async fn unpaid_writes_stay_local_until_the_account_turns_paid() {
     };
     assert_eq!(queued(&f.plain()), 0);
 
-    let backfill = tokio::spawn(run_backfill(
-        f.paid.subscribe(),
-        vault.db_handle(),
-        "v1".into(),
-    ));
     f.paid.send(true).unwrap();
     eventually("the backfill queues", || queued(&f.plain()) == 3).await;
     let conn = f.plain();
@@ -540,7 +538,22 @@ async fn unpaid_writes_stay_local_until_the_account_turns_paid() {
         .create_conversation(&new_conversation("Paid"))
         .unwrap();
     assert_eq!(queued(&conn), 4, "a paid write is queued at once");
-    drop(f.paid);
-    backfill.await.unwrap();
-    assert_eq!(queued(&conn), 4);
+
+    // The rows are pushed; a second paid answer does not queue them again.
+    conn.execute("DELETE FROM outbox WHERE item_type LIKE 'agent_%'", [])
+        .unwrap();
+    f.paid.send(true).unwrap();
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    assert_eq!(queued(&conn), 0, "the backfill ran once for this turn");
+
+    f.paid.send(false).unwrap();
+    let marked = || {
+        count(
+            &conn,
+            "SELECT COUNT(*) FROM meta WHERE key = 'agent.backfill_done'",
+        )
+    };
+    eventually("the downgrade marks the backfill pending", || marked() == 0).await;
+    f.paid.send(true).unwrap();
+    eventually("the next upgrade queues again", || queued(&conn) == 4).await;
 }

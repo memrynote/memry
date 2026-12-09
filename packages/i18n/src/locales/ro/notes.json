@@ -574,6 +574,11 @@
     "upload": {
       "failed": "Nu s-a putut atașa fișierul"
     },
+    "paste": {
+      "attachmentMissing": "Un atașament lipit nu mai este în seiful din care a fost copiat, așa că blocul său a fost omis",
+      "attachmentFailed": "Un atașament lipit nu a putut fi adus în această notă, așa că blocul său a fost omis",
+      "filesUnreadable": "Fișierele copiate nu au putut fi citite. Copiază-le din nou în managerul de fișiere."
+    },
     "checkboxTask": {
       "converted": "Casetă de selectare transformată în sarcină",
       "hint": "O casetă de selectare nouă devine sarcină. Apăsați {undo} pentru a o păstra ca casetă de selectare.",
@@ -1300,7 +1305,12 @@
       "resizeHtml": "Redimensionează conținutul HTML încorporat",
       "alignLeft": "Aliniază la stânga",
       "alignCenter": "Aliniază la centru",
-      "alignRight": "Aliniază la dreapta"
+      "alignRight": "Aliniază la dreapta",
+      "uploadProgress": "Se încarcă {percent}%",
+      "downloadProgress": "Se descarcă {percent}%",
+      "uploadDone": "Încărcat",
+      "downloadDone": "Descărcat",
+      "transferFailed": "Eșuat"
     },
     "componentsNoteContentAreaTaskBlockTaskBlockRenderer": {
       "openInTaskPanel": "Deschide în panoul sarcinii",

@@ -373,6 +373,34 @@ pub fn delete(
     Ok(true)
 }
 
+/// Removes a message that is still streaming, which lives on this device only
+/// and was never queued, and queues nothing. `false` when there is no such
+/// message; a terminal one is never touched.
+pub fn discard_streaming(conn: &Connection, id: &str) -> Result<bool, StorageError> {
+    agent_queue::commit_streaming(conn, |tx| {
+        let removed = tx
+            .execute(
+                "DELETE FROM agent_messages WHERE id = ?1 AND status NOT IN (?2, ?3, ?4)",
+                params![
+                    id,
+                    TERMINAL_STATUSES[0],
+                    TERMINAL_STATUSES[1],
+                    TERMINAL_STATUSES[2]
+                ],
+            )
+            .map_err(failed)?;
+        if removed == 0 {
+            return Ok(false);
+        }
+        tx.execute(
+            "DELETE FROM sync_items WHERE item_type = ?1 AND item_id = ?2",
+            params![ITEM_TYPE, id],
+        )
+        .map_err(failed)?;
+        Ok(true)
+    })
+}
+
 fn from_payload(id: &str, payload: &Object) -> Message {
     let text = |key: &str| payload.get(key).and_then(Value::as_str).map(str::to_owned);
     let number = |key: &str| payload.get(key).and_then(Value::as_i64).unwrap_or(0);

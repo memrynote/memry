@@ -35,7 +35,7 @@ use super::blocking;
 use super::error::{CommandError, ErrorKind};
 use super::notes::{open_vault, service};
 use super::notes_import::grants;
-use super::tasks::{announce_event, request_push};
+use super::tasks::announce_event;
 use crate::events::{ImportProgressEvent, ReminderCreatedEvent, ReminderHint, broadcast};
 use crate::shell::{dialogs, services};
 use crate::startup::{self, Stage};
@@ -134,9 +134,8 @@ pub(crate) fn announce_import_write<R: Runtime>(app: &AppHandle<R>, event: Impor
 }
 
 /// The open vault's sink and activity log. Every task write and reminder is announced as the
-/// `tasks:*` and `reminder:*` commands announce theirs ([`announce_import_write`]). The sink is
-/// also returned so the run's caller can ask it whether a row landed.
-fn target<R: Runtime>(app: &AppHandle<R>) -> Result<(RunTarget, Arc<CoreSink>), CommandError> {
+/// `tasks:*` and `reminder:*` commands announce theirs ([`announce_import_write`]).
+fn target<R: Runtime>(app: &AppHandle<R>) -> Result<RunTarget, CommandError> {
     let open = open_vault(app)?;
     let notes = service(app)?;
     let store = app
@@ -158,15 +157,14 @@ fn target<R: Runtime>(app: &AppHandle<R>) -> Result<(RunTarget, Arc<CoreSink>), 
         announce_import_write(&announcer, event);
     });
     let vault_root = open.path.clone();
-    let sink = Arc::new(CoreSink::new(notes, open, writes));
     let target = RunTarget {
         vault_root,
         activity: app
             .try_state::<Arc<ActivityLog>>()
             .map(|log| log.inner().clone()),
-        sink: sink.clone(),
+        sink: Arc::new(CoreSink::new(notes, open, writes)),
     };
-    Ok((target, sink))
+    Ok(target)
 }
 
 /// `trackImportCompleted`.
@@ -273,7 +271,7 @@ pub async fn import_start<R: Runtime>(
         return Err(invalid("sourcePaths"));
     }
     let runner = runner(&app)?;
-    let (target, sink) = blocking("import_start", {
+    let target = blocking("import_start", {
         let app = app.clone();
         move || target(&app)
     })
@@ -313,11 +311,6 @@ pub async fn import_start<R: Runtime>(
         broadcast(&emitter, ImportProgressEvent(snapshot));
     };
     let outcome = runner.run(request, target, progress).await;
-    // One push for the run's note and task rows, a cancelled or failed run's included, as
-    // Electron's queue asks on each row it enqueues (`runtime.ts:899`).
-    if sink.wrote_rows() {
-        request_push(&app);
-    }
     // A run refused before it registered owns no cancel: the flag is another run's of this id.
     let cancelled = !matches!(
         outcome,

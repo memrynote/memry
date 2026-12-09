@@ -238,6 +238,10 @@
     "voiceMemo": "Înregistrare vocală",
     "play": "Redă",
     "pause": "Pauză",
+    "mute": "Dezactivează sunetul",
+    "unmute": "Activează sunetul",
+    "seek": "Derulare",
+    "volume": "Volum",
     "audioPosition": "Poziția audio",
     "transcription": "Transcriere",
     "processing": "se procesează",
@@ -255,6 +259,7 @@
   },
   "reminder": {
     "dataUnavailable": "Datele de memento nu sunt disponibile.",
+    "due": "Termen: {date}",
     "triggered": "Memento declanșat",
     "source": "Sursa",
     "journalTitle": "Jurnal – {date}",

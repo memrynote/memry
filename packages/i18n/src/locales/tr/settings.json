@@ -1354,6 +1354,7 @@
         "notDownloaded": "İndirilmedi"
       },
       "cacheHint": "Uygulamayla birlikte gelmez · Ayarlar bölümünden indirilir · Bu cihazda önbelleğe alınır",
+      "redownloadNotice": "Bu sürüm yeni bir ses motoru kullanıyor, bu yüzden Whisper Small yeniden indirilmeli (yaklaşık 490 MB).",
       "preparing": "Whisper Small hazırlanıyor…",
       "download": "Whisper Small modelini indir",
       "apiKey": "OpenAI API anahtarı",
@@ -2442,7 +2443,8 @@
         "entitlement": "Bu cihazın anahtarları geri yüklendi ama eşitleme için etkin bir Eşitleme planı gerekiyor.",
         "unavailable": "Bu cihazın anahtarları geri yüklendi ama eşitleme başlatılamadı. Yeniden denenecek; denemezse Memry'yi yeniden başlatın.",
         "unavailable-restart": "Bu cihazın anahtarları geri yüklendi ama eşitleme başlatılamadı. Memry'yi yeniden başlatın; eşitleme yine başlamazsa çıkış yapıp tekrar giriş yapın."
-      }
+      },
+      "statusLabel": "Eşitleme durumu: {status}"
     },
     "pagesSettingsAiInlineSection": {
       "httpLocalhost11434V1": "http://localhost:11434/v1"

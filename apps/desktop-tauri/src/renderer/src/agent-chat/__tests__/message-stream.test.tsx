@@ -73,7 +73,7 @@ describe('MessageStream', () => {
     mockGetNote.mockResolvedValue(null)
     // No `window.api.agent`: the approval cards preview over the Tauri command alone.
     Reflect.deleteProperty(window.api, 'agent')
-    window.api.notes = {
+    ;(window.api as unknown as { notes: unknown }).notes = {
       get: mockGetNote
     }
   })
@@ -298,7 +298,8 @@ describe('MessageStream', () => {
                 kind: 'note',
                 refId: 'note-1',
                 label: 'Planning note',
-                snapshot: { mode: 'reference_only', refId: 'note-1' }
+                snapshotAt: 1_700_000_000_000,
+                snapshot: { mode: 'reference_only', id: 'note-1' }
               }
             ]
           })
@@ -1002,7 +1003,8 @@ describe('MessageStream', () => {
       name: 'vault_create_task',
       args: { title: 'Buy milk' },
       requiresDiff: false,
-      previewKind: 'none'
+      previewKind: 'none',
+      canAlwaysAllow: true
     }
     mockUseAgentOptional.mockReturnValue({
       state: { pendingApprovals: [pendingApproval] },
@@ -1062,7 +1064,8 @@ describe('MessageStream', () => {
             name: 'vault_create_task',
             args: { title: 'Buy milk' },
             requiresDiff: false,
-            previewKind: 'none'
+            previewKind: 'none',
+            canAlwaysAllow: true
           }
         ]
       },
@@ -1117,7 +1120,8 @@ describe('MessageStream', () => {
             name: 'vault_delete_task',
             args: { id: 'task-1' },
             requiresDiff: false,
-            previewKind: 'loss'
+            previewKind: 'loss',
+            canAlwaysAllow: false
           }
         ]
       },
@@ -1154,7 +1158,8 @@ describe('MessageStream', () => {
             name: 'vault_create_task',
             args: { title: 'Buy milk' },
             requiresDiff: false,
-            previewKind: 'none'
+            previewKind: 'none',
+            canAlwaysAllow: true
           }
         ]
       },
@@ -1207,7 +1212,8 @@ describe('MessageStream', () => {
             name: 'vault_create_task',
             args: { title: 'Buy milk' },
             requiresDiff: false,
-            previewKind: 'none'
+            previewKind: 'none',
+            canAlwaysAllow: true
           }
         ]
       },
@@ -1262,7 +1268,8 @@ describe('MessageStream', () => {
               content_markdown: 'new'
             },
             requiresDiff: true,
-            previewKind: 'body'
+            previewKind: 'body',
+            canAlwaysAllow: true
           }
         ]
       },
@@ -1329,7 +1336,8 @@ describe('MessageStream', () => {
             name: 'vault_rename_note',
             args: { id: 'note-1', title: 'Renamed' },
             requiresDiff: true,
-            previewKind: 'fields'
+            previewKind: 'fields',
+            canAlwaysAllow: true
           }
         ]
       },
@@ -1369,6 +1377,77 @@ describe('MessageStream', () => {
     })
   })
 
+  it('names the file an export creates and never offers Always allow for it', async () => {
+    const outputPath = '/Users/me/Documents/plan.html'
+    mockPreviewDiff.mockResolvedValue({
+      title: 'Plan',
+      current: '',
+      candidate: '',
+      preview: {
+        kind: 'fields',
+        item: { type: 'note', id: 'note-1', title: 'Plan', context: null },
+        intent: 'update',
+        fields: [
+          { key: 'operation', before: null, after: 'notes.exportHtml' },
+          { key: 'arguments', before: null, after: '1' },
+          { key: 'outputPath', before: null, after: outputPath },
+          { key: 'note', before: null, after: 'Plan' }
+        ],
+        body: null,
+        loss: [],
+        destructive: false
+      }
+    })
+    const args = {
+      operation: 'notes.exportHtml',
+      args: [{ noteId: 'note-1', outputPath }]
+    }
+    mockUseAgentOptional.mockReturnValue({
+      state: {
+        pendingApprovals: [
+          {
+            kind: 'tool_call_pending_approval',
+            conversationId: 'conversation-1',
+            toolCallId: 'tool-1',
+            name: 'vault_desktop_write',
+            args,
+            requiresDiff: true,
+            previewKind: 'fields',
+            canAlwaysAllow: false
+          }
+        ]
+      },
+      approveTool: mockApproveTool
+    })
+
+    render(
+      <MessageStream
+        messages={[
+          message({
+            id: 'tool-call-1',
+            role: 'tool_call',
+            toolCallId: 'tool-1',
+            content: {
+              role: 'tool_call',
+              data: { tool: 'vault_desktop_write', args, status: 'pending' }
+            }
+          })
+        ]}
+      />
+    )
+
+    expect(await screen.findByText(outputPath)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Always allow/i })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }))
+    await waitFor(() => {
+      expect(mockApproveTool).toHaveBeenCalledWith({
+        conversationId: 'conversation-1',
+        toolCallId: 'tool-1',
+        decision: { kind: 'allow' }
+      })
+    })
+  })
+
   it('offers no accept on an in-page review pointer whose preview did not load', async () => {
     mockPreviewDiff.mockRejectedValue(new Error('Note not found: note-1'))
     mockUseAgentOptional.mockReturnValue({
@@ -1382,6 +1461,7 @@ describe('MessageStream', () => {
             args: { id: 'note-1', mode: 'append', content_markdown: 'new' },
             requiresDiff: true,
             previewKind: 'body',
+            canAlwaysAllow: true,
             reviewTarget: { kind: 'note', id: 'note-1' }
           }
         ]
@@ -1449,7 +1529,8 @@ describe('MessageStream', () => {
             name: tool,
             args: { title: 'Planning note' },
             requiresDiff: true,
-            previewKind: intent === 'delete' ? 'loss' : 'body'
+            previewKind: intent === 'delete' ? 'loss' : 'body',
+            canAlwaysAllow: intent !== 'delete'
           }
         ]
       },
@@ -1487,6 +1568,7 @@ describe('MessageStream', () => {
             args: { id: 'note-1', mode: 'append', content_markdown: 'new' },
             requiresDiff: true,
             previewKind: 'body',
+            canAlwaysAllow: true,
             reviewTarget: { kind: 'note', id: 'note-1' }
           }
         ]

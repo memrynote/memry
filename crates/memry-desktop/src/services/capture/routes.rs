@@ -283,10 +283,20 @@ async fn capture(shared: &Shared, asked: &Asked, body: Body, deadline: Instant) 
         Some(folder) => {
             let filer = shared.deps.filer.clone();
             let id = item_id.clone();
+            // The capture is stored: a filer that panics keeps it in the Inbox, as Electron's
+            // `routeCaptureToFolder` catches a throw (`capture/folders.ts:52-54`).
             let routed = blocking(move || {
                 folders::route(&open, filer.as_deref(), &id, &folder, vault_id.as_deref())
             })
-            .await?;
+            .await
+            .unwrap_or_else(|error| {
+                tracing::warn!(
+                    scope = "Capture",
+                    item_id,
+                    "filing capture panicked: {error}"
+                );
+                folders::Routed::kept("file-failed")
+            });
             if let Some(reason) = routed.reason {
                 tracing::info!(scope = "Capture", item_id, reason, "capture kept in inbox");
             }
@@ -294,9 +304,6 @@ async fn capture(shared: &Shared, asked: &Asked, body: Body, deadline: Instant) 
         }
         None => None,
     };
-    if let Some(supervisor) = shared.deps.session.sync_supervisor() {
-        supervisor.request_push();
-    }
     // The extension bypasses the inbox commands, where `inbox_captured` is normally sent.
     if let Some(telemetry) = &shared.deps.telemetry {
         let mut event = Service::event("inbox_captured", "inbox", "captured");

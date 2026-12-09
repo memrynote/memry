@@ -192,6 +192,12 @@ impl TaskStore {
             .read_blocking(|conn| projects::statuses(conn, project_id))
     }
 
+    /// `getStatusById`: one live status of a live project, `None` when none holds the id.
+    pub fn status(&self, id: &str) -> Result<Option<Status>, StorageError> {
+        self.db
+            .read_blocking(|conn| projects::status_by_id(conn, id))
+    }
+
     /// `tasks:status-create` ([`projects::create_status`]).
     pub fn create_status(&self, status: NewStatus<'_>) -> Result<Status, StorageError> {
         let device_id = self.device_id.clone();

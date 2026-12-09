@@ -307,3 +307,27 @@ async fn derive(phrase: String, salt: Vec<u8>) -> Result<Zeroizing<Vec<u8>>, Acc
     .await
     .map_err(|_| AccountError::Derive)?
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// #3536 Acceptance (B102): the Argon2id pass never holds an async worker. On a one-thread
+    /// runtime another task runs while the derivation is in flight; a derivation on the worker
+    /// itself would finish inside its first poll, before the other task could start.
+    #[tokio::test(flavor = "current_thread")]
+    async fn derive_leaves_the_async_worker_free() {
+        let derivation = derive(
+            recovery::generate_phrase().to_string(),
+            keys::generate_kdf_salt(),
+        );
+        tokio::pin!(derivation);
+        let other_task = tokio::spawn(async {});
+        tokio::select! {
+            biased;
+            _ = &mut derivation => panic!("the derivation finished before another task ran"),
+            ran = other_task => ran.expect("the other task"),
+        }
+        assert_eq!(derivation.await.expect("derived").len(), 32);
+    }
+}

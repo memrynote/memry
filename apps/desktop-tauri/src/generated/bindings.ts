@@ -40,11 +40,18 @@ export const commands = {
 	syncSetupFirstDevice: (provider: string, oauthToken: string, state: string) => __TAURI_INVOKE<AuthFirstDevice>("sync_setup_first_device", { provider, oauthToken, state }),
 	/**  `sync:setup-new-account`. The phrase waits for `sync_get_recovery_phrase`. */
 	syncSetupNewAccount: () => __TAURI_INVOKE<AccountDevice>("sync_setup_new_account"),
+	/**  `agent:acceptDisclosure`: stores `agent.disclosureAccepted = true` in the app config. */
+	agentAcceptDisclosure: () => __TAURI_INVOKE<DisclosureState>("agent_accept_disclosure"),
 	/**
-	 *  `agent:editTrustList` with `scope: 'vault'`, which Settings uses to revoke a standing
-	 *  approval. The gate reads the list at every write call, so the revoke holds from the next one.
+	 *  `agent:editTrustList` (`agent-handlers.ts:280-305`). `scope: 'vault'` grants `add`, then
+	 *  revokes `remove`, in the open vault's standing approvals (Settings revokes one this way, naming
+	 *  no conversation); the gate reads them at every write call, so a revoke holds from the next
+	 *  one. Otherwise the edit goes to the conversation's trust list and every window hears
+	 *  `AgentConversationsChangedEvent`. Answers the conversation named, `null` when none is.
 	 */
-	agentEditVaultTrustList: (edit: AgentVaultTrustEdit) => __TAURI_INVOKE<AgentToolGrants>("agent_edit_vault_trust_list", { edit }),
+	agentEditTrustList: (request: AgentEditTrustListRequest) => __TAURI_INVOKE<ConversationView | null>("agent_edit_trust_list", { request }),
+	/**  `agent:getDisclosureState`. App-wide, so it needs no open vault, as in Electron. */
+	agentGetDisclosureState: () => __TAURI_INVOKE<DisclosureState>("agent_get_disclosure_state"),
 	/**  `agent:getLocalProviderSettings`. A locked keychain still opens the screen. */
 	agentGetLocalProviderSettings: () => __TAURI_INVOKE<AgentLocalProviderSettings>("agent_get_local_provider_settings"),
 	/**  `agent:getPreferences`. Needs no open vault: the preferences are app-wide, as in Electron. */
@@ -76,6 +83,15 @@ export const commands = {
 	agentSetPreferences: (input: AgentPreferencesUpdate) => __TAURI_INVOKE<AgentPreferences>("agent_set_preferences", { input }),
 	/**  `agent:testLocalProvider`: the server answers `GET /models` and lists the model. */
 	agentTestLocalProvider: () => __TAURI_INVOKE<AgentLocalProviderProbeResult>("agent_test_local_provider"),
+	/**  `agent:clearMemory`: deletes what the agent CLIs remember about the open vault. */
+	agentClearMemory: () => __TAURI_INVOKE<AgentOk>("agent_clear_memory"),
+	/**
+	 *  `agent:getBackendStatuses`: each backend checked now (a usable CLI from the cache its turns
+	 *  share), and whether this vault's transcript is kept on disk.
+	 */
+	agentGetBackendStatuses: () => __TAURI_INVOKE<BackendStatuses>("agent_get_backend_statuses"),
+	/**  `agent:listBackendModels`: the CLI's model picker, answered with or without a vault. */
+	agentListBackendModels: (input: AgentBackendModelListRequest) => __TAURI_INVOKE<AgentBackendModelList>("agent_list_backend_models", { input }),
 	/**
 	 *  `agent:approveTool`: the answer to an approval card. A card that already settled, or that
 	 *  belongs to another conversation, is left alone.
@@ -112,10 +128,21 @@ export const commands = {
 	 */
 	agentSetStreamTarget: (conversationId: string | null, channel: Channel<StreamEvent>) => __TAURI_INVOKE<AgentOk>("agent_set_stream_target", { conversationId, channel }),
 	/**
+	 *  The payload of the agent request `request_id` (`AgentMcpRequestedEvent`), for the window it
+	 *  was sent to only; `null` for a request that is gone, settled or meant for another window.
+	 */
+	agentMcpGetRequest: (requestId: string) => __TAURI_INVOKE<Value | null>("agent_mcp_get_request", { requestId }),
+	/**
 	 *  `agent_mcp:get_status`: the running server's URL, bearer and tool count, empty without a
 	 *  vault.
 	 */
 	agentMcpGetStatus: () => __TAURI_INVOKE<AgentMcpStatus>("agent_mcp_get_status"),
+	/**
+	 *  The window's answer to the agent request `request_id` (Electron's `respondToMainInvoke`).
+	 *  Counts only from the window that was asked (`window-rpc.ts:54-60`); any other reply is
+	 *  dropped.
+	 */
+	agentMcpRespond: (requestId: string, payload: Value) => __TAURI_INVOKE<null>("agent_mcp_respond", { requestId, payload }),
 	/**
 	 *  `agent_mcp:rotate_token`: mints a new bearer and returns the status with it. Fails as
 	 *  Electron's does without a vault (`No vault is open`) or without a running server.
@@ -528,6 +555,11 @@ export const commands = {
 	syncLinkViaQr: (qrData: string) => __TAURI_INVOKE<LinkScannedView>("sync_link_via_qr", { qrData }),
 	/**  `sync:pick-vault-folder`: the parent folder for a linked vault, `None` when cancelled. */
 	syncPickVaultFolder: () => __TAURI_INVOKE<string | null>("sync_pick_vault_folder"),
+	/**
+	 *  Points a block pasted into `note_id` at its attachment: the same file in the source vault, or
+	 *  a copy in the note's own attachments folder when it came from another vault.
+	 */
+	notesAdoptPastedAttachment: (noteId: string, reference: string, source: PastedAttachmentSource) => __TAURI_INVOKE<PastedAdoption>("notes_adopt_pasted_attachment", { noteId, reference, source }),
 	/**  Copies the image at `url` into the note's attachments folder. */
 	notesDownloadAttachmentFromUrl: (noteId: string, url: string) => __TAURI_INVOKE<UrlDownload>("notes_download_attachment_from_url", { noteId, url }),
 	/**
@@ -555,6 +587,12 @@ export const commands = {
 	notesDeleteAttachment: (noteId: string, filename: string) => __TAURI_INVOKE<DeletedAttachment>("notes_delete_attachment", { noteId, filename }),
 	/**  `notes:list-attachments`: the files of the note's attachments folder. */
 	notesListAttachments: (noteId: string) => __TAURI_INVOKE<AttachmentInfo[]>("notes_list_attachments", { noteId }),
+	/**
+	 *  Uploads the files a file manager copied to the note, one after another, for the calling page.
+	 *  The shell reads their paths off the clipboard (`shell::clipboard::file_paths`); the page names
+	 *  none.
+	 */
+	notesPasteClipboardFiles: (noteId: string) => __TAURI_INVOKE<PastedFiles>("notes_paste_clipboard_files", { noteId }),
 	/**  Cancels a chunked upload; its part file is deleted. */
 	notesUploadAttachmentAbort: (id: string) => __TAURI_INVOKE<null>("notes_upload_attachment_abort", { id }),
 	/**
@@ -935,6 +973,11 @@ export const commands = {
 	 *  copied something else.
 	 */
 	clipboardWriteSensitive: (text: string) => __TAURI_INVOKE<null>("clipboard_write_sensitive", { text }),
+	/**
+	 *  The settings section a `memry://` link opened before the main page listened (a cold start
+	 *  delivers it at first paint); `None` once taken. The page calls it when its listener goes live.
+	 */
+	deepLinkTakePendingSection: () => __TAURI_INVOKE<string | null>("deep_link_take_pending_section"),
 	/**  The clipboard text, `""` when it holds none. Quick capture (Step 27) prefills from it. */
 	shellClipboardReadText: () => __TAURI_INVOKE<string>("shell_clipboard_read_text"),
 	/**  The renderer painted its first frame: reveals the main window once. */
@@ -955,6 +998,11 @@ export const commands = {
 	shellOpenLink: (url: string) => __TAURI_INVOKE<null>("shell_open_link", { url }),
 	/**  Opens a file of the open vault or the app data directory in the OS. */
 	shellOpenPath: (path: string) => __TAURI_INVOKE<null>("shell_open_path", { path }),
+	/**
+	 *  Pastes into the calling window's focused element as Cmd/Ctrl+V does: the note editor menu's
+	 *  Paste (`shell::clipboard::paste`).
+	 */
+	shellPaste: () => __TAURI_INVOKE<null>("shell_paste"),
 	/**  Shows a file of the open vault or the app data directory in the file manager. */
 	shellRevealPath: (path: string) => __TAURI_INVOKE<null>("shell_reveal_path", { path }),
 	/**
@@ -1399,7 +1447,7 @@ export const commands = {
 	tasksArchive: (id: string) => __TAURI_INVOKE<TaskAck>("tasks_archive", { id }),
 	tasksBulkArchive: (input: BulkIdsInput) => __TAURI_INVOKE<BulkMutation>("tasks_bulk_archive", { input }),
 	tasksBulkComplete: (input: BulkIdsInput) => __TAURI_INVOKE<BulkMutation>("tasks_bulk_complete", { input }),
-	tasksBulkDelete: (input: BulkIdsInput) => __TAURI_INVOKE<BulkMutation>("tasks_bulk_delete", { input }),
+	tasksBulkDelete: (input: BulkIdsInput) => __TAURI_INVOKE<BulkDeletion>("tasks_bulk_delete", { input }),
 	tasksBulkMove: (input: BulkMoveInput) => __TAURI_INVOKE<BulkMutation>("tasks_bulk_move", { input }),
 	tasksComplete: (input: TaskCompleteInput) => __TAURI_INVOKE<TaskCompletion>("tasks_complete", { input }),
 	tasksConvertToSubtask: (input: ConvertToSubtaskInput) => __TAURI_INVOKE<TaskMutation>("tasks_convert_to_subtask", { input }),
@@ -1419,6 +1467,8 @@ export const commands = {
 	tasksList: (input: TaskListInput) => __TAURI_INVOKE<TaskPageView>("tasks_list", { input }),
 	tasksMove: (input: TaskMoveInput) => __TAURI_INVOKE<TaskMutation>("tasks_move", { input }),
 	tasksReorder: (input: TaskReorderInput) => __TAURI_INVOKE<TaskAck>("tasks_reorder", { input }),
+	/**  Tauri-only: undoes a bulk delete under the same ids, from the `deletedIds` it answered. */
+	tasksRestore: (input: BulkIdsInput) => __TAURI_INVOKE<BulkMutation>("tasks_restore", { input }),
 	tasksStatusCreate: (input: StatusCreateInput) => __TAURI_INVOKE<StatusMutation>("tasks_status_create", { input }),
 	tasksStatusDelete: (id: string) => __TAURI_INVOKE<StatusMutation>("tasks_status_delete", { id }),
 	tasksStatusList: (projectId: string) => __TAURI_INVOKE<StatusView[]>("tasks_status_list", { projectId }),
@@ -1426,6 +1476,8 @@ export const commands = {
 	tasksStatusUpdate: (input: StatusUpdateInput) => __TAURI_INVOKE<StatusMutation>("tasks_status_update", { input }),
 	tasksUnarchive: (id: string) => __TAURI_INVOKE<TaskAck>("tasks_unarchive", { id }),
 	tasksUncomplete: (id: string) => __TAURI_INVOKE<TaskMutation>("tasks_uncomplete", { id }),
+	/**  Tauri-only: reverts what `tasks_complete` answered in `undo`, next occurrence included. */
+	tasksUndoCompletion: (undo: TaskCompletionUndo) => __TAURI_INVOKE<TaskAck>("tasks_undo_completion", { undo }),
 	tasksUpdate: (input: TaskUpdateInput) => __TAURI_INVOKE<TaskMutation>("tasks_update", { input }),
 	/**  `tasks:project-capture-url`. */
 	tasksProjectCaptureUrl: (input: ProjectCaptureUrlInput) => __TAURI_INVOKE<CaptureUrlResult>("tasks_project_capture_url", { input }),
@@ -1579,6 +1631,7 @@ export const events = {
 	agentConversationUpdatedEvent: makeEvent<AgentConversationUpdatedEvent, AgentConversationUpdatedEvent>("agent-conversation-updated-event"),
 	agentConversationsChangedEvent: makeEvent<AgentConversationsChangedEvent, AgentConversationsChangedEvent>("agent-conversations-changed-event"),
 	agentEventEmittedEvent: makeEvent<AgentEventEmittedEvent, AgentEventEmittedEvent>("agent-event-emitted-event"),
+	agentMcpRequestedEvent: makeEvent<AgentMcpRequestedEvent, AgentMcpRequestedEvent>("agent-mcp-requested-event"),
 	agentMessageUpsertedEvent: makeEvent<AgentMessageUpsertedEvent, AgentMessageUpsertedEvent>("agent-message-upserted-event"),
 	agentTurnEndedEvent: makeEvent<AgentTurnEndedEvent, AgentTurnEndedEvent>("agent-turn-ended-event"),
 	aiEmbeddingProgressEvent: makeEvent<AiEmbeddingProgressEvent, AiEmbeddingProgressEvent>("ai-embedding-progress-event"),
@@ -1589,6 +1642,7 @@ export const events = {
 	authOtpDetectedEvent: makeEvent<AuthOtpDetectedEvent, AuthOtpDetectedEvent>("auth-otp-detected-event"),
 	authSessionExpiredEvent: makeEvent<AuthSessionExpiredEvent, AuthSessionExpiredEvent>("auth-session-expired-event"),
 	authSessionRefreshedEvent: makeEvent<AuthSessionRefreshedEvent, AuthSessionRefreshedEvent>("auth-session-refreshed-event"),
+	billingStatusChangedEvent: makeEvent<BillingStatusChangedEvent, BillingStatusChangedEvent>("billing-status-changed-event"),
 	bookmarkCreatedEvent: makeEvent<BookmarkCreatedEvent, BookmarkCreatedEvent>("bookmark-created-event"),
 	bookmarkDeletedEvent: makeEvent<BookmarkDeletedEvent, BookmarkDeletedEvent>("bookmark-deleted-event"),
 	bookmarksReorderedEvent: makeEvent<BookmarksReorderedEvent, BookmarksReorderedEvent>("bookmarks-reordered-event"),
@@ -1691,6 +1745,7 @@ export const events = {
 	taskCreatedEvent: makeEvent<TaskCreatedEvent, TaskCreatedEvent>("task-created-event"),
 	taskDeletedEvent: makeEvent<TaskDeletedEvent, TaskDeletedEvent>("task-deleted-event"),
 	taskMovedEvent: makeEvent<TaskMovedEvent, TaskMovedEvent>("task-moved-event"),
+	taskReorderedEvent: makeEvent<TaskReorderedEvent, TaskReorderedEvent>("task-reordered-event"),
 	taskUpdatedEvent: makeEvent<TaskUpdatedEvent, TaskUpdatedEvent>("task-updated-event"),
 	templateCreatedEvent: makeEvent<TemplateCreatedEvent, TemplateCreatedEvent>("template-created-event"),
 	templateDeletedEvent: makeEvent<TemplateDeletedEvent, TemplateDeletedEvent>("template-deleted-event"),
@@ -1766,6 +1821,24 @@ export type AgentAccessMode = "vault_only" | "computer_access";
 /**  `AgentBackendIdSchema`. */
 export type AgentBackendId = "claude_cli" | "codex_cli" | "antigravity_cli" | "local_openai_compatible";
 
+/**  `AgentBackendModelListSchema`. */
+export type AgentBackendModelList = {
+	backend: AgentCliBackendId,
+	supportsCustomModel: boolean,
+	models: AgentBackendModelOption[],
+};
+
+/**  `AgentBackendModelListRequestSchema`. */
+export type AgentBackendModelListRequest = {
+	backend: AgentCliBackendId,
+};
+
+/**  `AgentBackendModelOptionSchema`. */
+export type AgentBackendModelOption = {
+	id: string,
+	label: string,
+};
+
 /**
  *  `AgentBackendOptionsSchema`: the backend and the knobs of the one chosen. The backend reads
  *  the knobs that are its own.
@@ -1778,6 +1851,19 @@ export type AgentBackendOptions = {
 	toolsEnabled?: boolean | null,
 };
 
+/**  `AgentBackendStatusSchema`. */
+export type AgentBackendStatus = {
+	backend: AgentBackendId,
+	available: boolean,
+	reason: string | null,
+	detail: string | null,
+	version: string | null,
+	minimumRequired: string | null,
+};
+
+/**  `AgentCliBackendIdSchema`. */
+export type AgentCliBackendId = "claude_cli" | "codex_cli" | "antigravity_cli";
+
 /**  `conversation_updated`: the conversation's row changed during a turn (backend, title). */
 export type AgentConversationUpdatedEvent = {
 	conversationId: string,
@@ -1788,12 +1874,20 @@ export type AgentConversationsChangedEvent = {
 	conversationId: string,
 };
 
+/**  `EditTrustListRequestSchema`. `conversationId` is absent only for a vault-scoped edit. */
+export type AgentEditTrustListRequest = {
+	conversationId?: string | null,
+	add?: string[],
+	remove?: string[],
+	scope?: AlwaysAllowScope,
+};
+
 /**
  *  The approval-card events, which reach every window. They carry ids and small hints only,
  *  never the tool arguments: a card fetches those through `agent_get_tool_call`, served from
  *  `AgentWriteGate::pending_approval`.
  */
-export type AgentEvent = { kind: "tool_call_pending_approval"; conversationId: string; toolCallId: string; name: string; requiresDiff: boolean; previewKind: PreviewKind; reviewTarget: ReviewTarget | null } | { kind: "tool_call_failed"; conversationId: string; toolCallId: string; error: AgentEventError };
+export type AgentEvent = { kind: "tool_call_pending_approval"; conversationId: string; toolCallId: string; name: string; requiresDiff: boolean; previewKind: PreviewKind; reviewTarget: ReviewTarget | null; canAlwaysAllow: boolean } | { kind: "tool_call_failed"; conversationId: string; toolCallId: string; error: AgentEventError };
 
 /**
  *  The approval cards: `tool_call_pending_approval` and the `tool_call_failed` of a card nobody
@@ -1857,6 +1951,16 @@ export type AgentLocalProviderSettingsUpdate = {
 export type AgentLocalThinking = "default" | "off";
 
 /**
+ *  A tool of the agent asks this window on `channel` (`agent_mcp:get_current_note`,
+ *  `agent_mcp:insert_at_cursor`, ...): the window fetches the payload with
+ *  `agent_mcp_get_request` and answers with `agent_mcp_respond`. Sent to the asked window only.
+ */
+export type AgentMcpRequestedEvent = {
+	requestId: string,
+	channel: string,
+};
+
+/**
  *  Electron's `AgentMcpStatus` (`@memry/contracts/agent-mcp-channels`): the base URL (clients
  *  post to `<url>/mcp`), the bearer, and the number of tools the server lists. All empty while
  *  no server runs.
@@ -1906,12 +2010,6 @@ export type AgentTurnEndedEvent = {
 export type AgentTurnPermissions = {
 	accessMode?: AgentAccessMode,
 	webSearchEnabled?: boolean,
-};
-
-/**  The vault branch of `EditTrustListRequestSchema`: grants `add`, then revokes `remove`. */
-export type AgentVaultTrustEdit = {
-	add?: string[],
-	remove?: string[],
 };
 
 export type AgentWindowId = {
@@ -2114,6 +2212,9 @@ export type ApproveToolDecision = { kind: "allow" } | { kind: "allow_always"; sc
 /**  The kinds of a note whose file is not markdown. */
 export type AttachedFileType = "pdf" | "image" | "audio" | "video";
 
+/**  Which way an attachment that did not move was going. */
+export type AttachmentDirection = "upload" | "download";
+
 /**  One file of a note's attachments folder: `AttachmentInfo` of `vault/attachments.ts`. */
 export type AttachmentInfo = {
 	/**  The stored name, `k3f9x2-report.pdf`. */
@@ -2130,7 +2231,7 @@ export type AttachmentInfo = {
 	type: AttachmentKind,
 };
 
-/**  `AttachmentInputSchema`. */
+/**  `AttachmentInputSchema`: a reference the composer attaches. */
 export type AttachmentInput = {
 	kind: string,
 	ref_id: string,
@@ -2240,6 +2341,19 @@ export type AvailablePropertyView = {
 	usageCount: number,
 };
 
+/**  `BackendStatusesResponseSchema`. */
+export type BackendStatuses = {
+	claude_cli: AgentBackendStatus,
+	codex_cli: AgentBackendStatus,
+	antigravity_cli: AgentBackendStatus,
+	local_openai_compatible: AgentBackendStatus,
+	/**
+	 *  False when this device cannot produce the vault key, so the transcript lives in memory
+	 *  only.
+	 */
+	historyPersisted: boolean,
+};
+
 /**  A link's text in the linking note (`BacklinkContext`); offsets are UTF-16 units. */
 export type BacklinkContextView = {
 	snippet: string,
@@ -2297,6 +2411,13 @@ export type BillingLimits = {
 	maxVaults: number | null,
 	versionHistoryDays: number,
 };
+
+/**
+ *  A `memry://billing/complete` reconcile read the account paid. The status is what
+ *  `account_get_billing_status` would answer now, so an open Account pane shows the plan without
+ *  a remount (#7155; Electron has no such event and keeps the Free card until the pane remounts).
+ */
+export type BillingStatusChangedEvent = BillingStatusDto;
 
 /**
  *  `BillingStatus` of `paddle-billing.ts`. `plan`, `cadence` and `status` stay as the server
@@ -2420,6 +2541,18 @@ export type BuiltInColumnView = {
 /**  `BulkArchiveSchema`. */
 export type BulkArchiveInput = {
 	itemIds: string[],
+};
+
+/**
+ *  `tasks_bulk_delete`'s envelope: [`BulkMutation`]'s fields plus every id the delete took,
+ *  subtasks included, which `tasks_restore` takes to undo it. Tauri-only: Electron's renderer
+ *  re-created the tasks from snapshots under new ids.
+ */
+export type BulkDeletion = {
+	success: boolean,
+	count: number,
+	error?: string | null,
+	deletedIds: string[],
 };
 
 /**  `BulkFileSchema.destination`; `type` is `folder`, `note` or `new-note`. */
@@ -2701,6 +2834,7 @@ export type CalendarProjectionItemView = {
 	noteId?: string | null,
 	anchorId?: string | null,
 	isTriggered?: boolean | null,
+	isOccurrence?: boolean | null,
 	color?: CalendarEventColor | null,
 	displayColor?: string | null,
 	task?: CalendarTaskMetaView | null,
@@ -2725,6 +2859,7 @@ export type CalendarRangeInput = {
 	endAt: string,
 	includeUnselectedSources?: boolean | null,
 	includeCompletedTasks?: boolean | null,
+	includeTaskOccurrences?: boolean | null,
 	includeExternal?: boolean | null,
 	externalProviders?: string[] | null,
 };
@@ -3442,6 +3577,11 @@ export type DiagnosticTrigger = {
 	source: string,
 	errorCode?: string | null,
 	stack?: string | null,
+};
+
+/**  `{ accepted }`, the reply of `agent:getDisclosureState` and `agent:acceptDisclosure`. */
+export type DisclosureState = {
+	accepted: boolean,
 };
 
 /**  `DiscoverProviderCalendarsSchema`. */
@@ -5260,6 +5400,11 @@ export type NoteListItemView = {
 	tags: string[],
 	wordCount: number | null,
 	emoji: string | null,
+	/**
+	 *  The ids of the note's task lines in body order, from the note index; absent until the
+	 *  index measured the file (`note_cache.task_ids`, `listNotesFromCache`).
+	 */
+	taskIds?: string[],
 	localOnly: boolean,
 	/**  `None` for a type a newer build stored. */
 	fileType?: FileType,
@@ -5567,6 +5712,34 @@ export type OptionInput = {
 };
 
 export type PageSize = "A4" | "Letter" | "Legal";
+
+/**
+ *  Why a pasted block's attachment could not be brought over. `SourceMissing`: the file is gone,
+ *  or its vault is not a known vault.
+ */
+export type PasteFailure = "source-missing" | "failed";
+
+/**  What a pasted block's attachment came to: the ref to embed it with, or why there is none. */
+export type PastedAdoption = { status: "adopted"; ref: string } | { status: "failed"; reason: PasteFailure };
+
+/**
+ *  Where the copied blocks' refs were written: `PastedAttachmentSource` of the clipboard's
+ *  `memry/attachment-source` flavour.
+ */
+export type PastedAttachmentSource = {
+	vaultPath: string,
+	notePath: string,
+	noteId: string,
+};
+
+/**
+ *  The answer of `notes_paste_clipboard_files`: the files saved, and the message of each one that
+ *  was not. Both empty when the clipboard names no file the app may read, or could not be read.
+ */
+export type PastedFiles = {
+	saved: SavedAttachment[],
+	failed: string[],
+};
 
 /**  `PauseSyncResult`. */
 export type PauseSyncResult = {
@@ -6414,6 +6587,13 @@ export type ReminderWithTargetView = {
 	highlightExists?: boolean | null,
 	/**  Set for a task only: the project it belongs to. */
 	projectId?: string | null,
+	/**
+	 *  Set for a task only: its due date (`YYYY-MM-DD`), due time (`HH:mm`) and
+	 *  project name, for the due reminder's toast (#7200).
+	 */
+	targetDueDate?: string | null,
+	targetDueTime?: string | null,
+	projectName?: string | null,
 } & ReminderView;
 
 /**  Why a link produced no attachment: `DownloadAttachmentFromUrlFailure`. */
@@ -6595,6 +6775,17 @@ export type SameDayEntryView = {
 export type SandboxInfo = {
 	path: string,
 	exists: boolean,
+};
+
+/**  A saved attachment: `AttachmentResult` of `@memry/rpc/notes` without its envelope. */
+export type SavedAttachment = {
+	/**  The ref the note carries: note-relative, or a `memry-file:` URL. */
+	path: string,
+	/**  The name the file was uploaded under. */
+	name: string,
+	size: number,
+	mimeType: string,
+	type: AttachmentKind,
 };
 
 /**  `SavedFilterCreateSchema`. */
@@ -6811,7 +7002,10 @@ export type SendTurnResponse = {
 	ok: boolean,
 	error?: string | null,
 	turnId?: string | null,
-	/**  `turn_in_flight` when another turn holds the conversation. */
+	/**
+	 *  `turn_in_flight` when another turn holds the conversation, `conversation_missing` when it
+	 *  is not live in the open vault.
+	 */
 	reason?: string | null,
 };
 
@@ -7173,6 +7367,11 @@ export type SyncAttachmentUploadFailedEvent = {
 	noteId: string,
 	diskPath: string,
 	error: string,
+	/**
+	 *  `download` for a file that did not land here, so the renderer does not say the upload
+	 *  sentence; Electron sends no direction.
+	 */
+	direction: AttachmentDirection,
 	errorCategory?: SyncErrorCategory,
 	reason?: string,
 };
@@ -7213,6 +7412,7 @@ export type SyncDirection = "push" | "pull";
 /**  `sync:download-progress`: a download a user waits on moved on, as [`SyncUploadProgressEvent`]. */
 export type SyncDownloadProgressEvent = {
 	attachmentId: string,
+	diskPath?: string,
 	progress: number,
 	status: AttachmentTransferStatus,
 };
@@ -7338,10 +7538,13 @@ export type SyncStatusValue = "idle" | "syncing" | "offline" | "error" | "local_
 
 /**
  *  `sync:upload-progress`: an attachment upload moved on, once per phase and whole percent of
- *  its chunks. `sessionId` is empty, as Electron's broadcaster sends it.
+ *  its chunks. `sessionId` is empty, as Electron's broadcaster sends it. `diskPath` (additive,
+ *  optional; Electron sends none) is the vault-relative file the transfer moves, which a file
+ *  block matches its own file against.
  */
 export type SyncUploadProgressEvent = {
 	attachmentId: string,
+	diskPath?: string,
 	sessionId: string,
 	progress: number,
 	status: AttachmentTransferStatus,
@@ -7550,7 +7753,21 @@ export type TaskCompletion = {
 	success: boolean,
 	task: TaskListItemView | null,
 	nextOccurrence: TaskListItemView | null,
+	/**
+	 *  What the completion wrote, for `tasks_undo_completion`. Tauri-only: Electron's renderer
+	 *  reverted a completion field by field and deleted the next occurrence itself.
+	 */
+	undo?: TaskCompletionUndo | null,
 	error?: string | null,
+};
+
+/**
+ *  A completion's write as `tasks_undo_completion` reverts it: each changed task's prior field
+ *  values (newest change last) and the next occurrence it created.
+ */
+export type TaskCompletionUndo = {
+	changed: TaskPriorView[],
+	created: string[],
 };
 
 /**  `TaskCreateSchema`. Nullish fields are `None` for both absent and `null`. */
@@ -7588,6 +7805,11 @@ export type TaskCreatedEvent = {
 /**  A task was deleted (`tasks:deleted`). */
 export type TaskDeletedEvent = {
 	id: string,
+};
+
+export type TaskFieldPrior = {
+	field: string,
+	value: Value,
 };
 
 /**  `TaskListSchema`. Absent `statusId`/`parentId` match any value, `null` matches none. */
@@ -7643,10 +7865,24 @@ export type TaskPageView = {
 	hasMore: boolean,
 };
 
+/**  One task's fields before a write, each with its prior value (`null` when it had none). */
+export type TaskPriorView = {
+	taskId: string,
+	fields: TaskFieldPrior[],
+};
+
 /**  `TaskReorderSchema`. */
 export type TaskReorderInput = {
 	taskIds: string[],
 	positions: number[],
+};
+
+/**
+ *  Tasks were put in a new order by one reorder call. Electron sends the renderer nothing here, so
+ *  its task list kept the stale order until another event refetched it.
+ */
+export type TaskReorderedEvent = {
+	taskIds: string[],
 };
 
 /**  `TaskResultMetadata`. */
@@ -8408,6 +8644,11 @@ export type VoiceModelStatus = {
 	loaded: boolean,
 	loading: boolean,
 	error: string | null,
+	/**
+	 *  Electron had downloaded its Whisper model and this one is not downloaded: Settings says
+	 *  once that the model downloads again. New with this app.
+	 */
+	redownload: boolean,
 };
 
 /**  Why a recording cannot start (`VoiceRecordingReadiness.reason`). */

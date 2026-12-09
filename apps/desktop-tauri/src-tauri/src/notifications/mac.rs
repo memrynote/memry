@@ -158,8 +158,13 @@ pub async fn post(
     add(&platform_identifier(launch(), id), title, body, silent).await
 }
 
-/// Takes notifications out of Notification Center, also those macOS has not shown yet.
+/// Takes notifications out of Notification Center, also those macOS has not shown yet. An
+/// unbundled build posted none, so there is nothing to take out.
 pub(super) fn withdraw(ids: &[i32]) {
+    if !is_bundled() {
+        tracing::debug!(scope = "Notifications", "withdraw skipped: {UNBUNDLED}");
+        return;
+    }
     let identifiers: Vec<Retained<NSString>> = ids
         .iter()
         .map(|id| NSString::from_str(&platform_identifier(launch(), *id)))
@@ -266,5 +271,18 @@ async fn add(identifier: &str, title: &str, body: &str, silent: bool) -> Result<
     match answer_soon(receiver).await? {
         None => Ok(()),
         Some(error) => Err(error),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The test binary runs unbundled, where touching the center raises an uncaught
+    /// NSException that aborts the process (#7181).
+    #[test]
+    fn withdraw_in_an_unbundled_process_returns() {
+        assert!(!is_bundled());
+        withdraw(&[1, 2]);
     }
 }

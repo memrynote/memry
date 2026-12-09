@@ -174,6 +174,7 @@ import { PasteLinkMenu } from './paste-link-menu'
 import { PdfDisplayMenu } from './pdf-display-menu'
 import { newFileDisplayProps } from './file-block-markers'
 import { handleEditorPaste, isSelectionInTableCell } from './table-cell-paste'
+import { useAttachmentClipboardSource } from './hooks/use-attachment-clipboard-source'
 import { extractYouTubeVideoId } from '@/lib/youtube-utils'
 import { extractDomain, fetchLinkPreview } from '@/lib/url-metadata'
 import { createLinkMentionContent } from './link-mention'
@@ -221,7 +222,6 @@ import {
   isStashableRange,
   type EditorMenuAction
 } from '../writing-tools'
-import { pasteClipboardIntoEditor } from '../writing-tools/editor-clipboard'
 import { editorMenuSelection } from '../writing-tools/editor-menu-selection'
 import { writingToolsService } from '@/services/writing-tools-service'
 
@@ -526,27 +526,34 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
     noteIdRef.current = noteId
   }, [noteId])
 
-  // BlockNote resolves an image block's URL once, while building the block's
-  // DOM, and keeps whatever came back — so unlike Memry's own file block there
-  // is no React state a fresh request can be re-rendered out of. When an
-  // attachment for this note lands, re-point the editor's vault-served images
-  // at the revisioned URL so they ask for the file again; a note that was open
-  // while its images synced in otherwise showed nothing until the app was
-  // restarted. This only ever touches the DOM: block props, and therefore the
-  // note's markdown on disk, are left exactly as they were.
+  // BlockNote resolves an image, video or audio block's URL once, while building
+  // the block's DOM, and keeps whatever came back — so unlike Memry's own file
+  // block there is no React state a fresh request can be re-rendered out of.
+  // When an attachment for this note lands, re-point the editor's vault-served
+  // media at the revisioned URL so they ask for the file again; a note that was
+  // open while its media synced in otherwise showed nothing until the app was
+  // restarted, and a video kept its MediaError (a changed `src` reruns the media
+  // load algorithm, which clears it). This only ever touches the DOM: block
+  // props, and therefore the note's markdown on disk, are left exactly as they
+  // were.
   useEffect(() => {
     return subscribeToAttachmentRevisions(() => {
       const revision = getAttachmentRevision(noteId)
       if (revision <= 0) return
       const root = containerRef.current
       if (!root) return
-      for (const img of root.querySelectorAll<HTMLImageElement>(
-        'img[src^="memry-file:"], img[src^="https://memry-file.localhost/"]'
+      for (const media of root.querySelectorAll<HTMLImageElement | HTMLMediaElement>(
+        ['img', 'video', 'audio']
+          .flatMap((tag) => [
+            `${tag}[src^="memry-file:"]`,
+            `${tag}[src^="https://memry-file.localhost/"]`
+          ])
+          .join(', ')
       )) {
         try {
-          const next = new URL(img.src)
+          const next = new URL(media.src)
           next.searchParams.set('v', String(revision))
-          img.src = next.toString()
+          media.src = next.toString()
         } catch {
           // An unparseable src is not ours to rewrite.
         }
@@ -567,6 +574,9 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
   // creation-time problem: the default and the menu opener come in by ref.
   const pdfDisplayModeRef = useRef(editorSettings.pdfDisplayMode)
   const openPdfDisplayMenuRef = useRef<(blockId: string) => void>(() => {})
+  // The paste handler is handed to BlockNote at creation too; it reaches the file upload's paste
+  // of a Linux file manager's copy, which needs the editor, through this ref.
+  const pasteOsFilesRef = useRef<() => Promise<void>>(async () => {})
   useEffect(() => {
     pdfDisplayModeRef.current = editorSettings.pdfDisplayMode
   }, [editorSettings.pdfDisplayMode])
@@ -744,7 +754,13 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
       // side by side, the way Notion does; anywhere else is BlockNote's own
       // drop cursor.
       dropCursor: multiColumnDropCursor,
-      pasteHandler: (context) => handleEditorPaste({ ...context, resolveNotePath: fetchNotePath })
+      pasteHandler: (context) =>
+        handleEditorPaste({
+          ...context,
+          resolveNotePath: fetchNotePath,
+          getNoteId: () => noteIdRef.current,
+          pasteOsFiles: () => void pasteOsFilesRef.current()
+        })
     })
   )
 
@@ -753,6 +769,8 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
   useEffect(() => {
     editorRef.current = editor
   }, [editor])
+
+  useAttachmentClipboardSource({ editor, containerRef, noteId, notePath, fetchNotePath })
 
   // Hook #1: Editor setup (AI extension, spellcheck, links, highlight scroll)
   const { aiReady } = useBlockNoteSetup({
@@ -921,7 +939,7 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
   useEffect(() => {
     openPdfDisplayMenuRef.current = openPdfDisplayMenu
   }, [openPdfDisplayMenu])
-  useEditorFileUpload({
+  const { pasteClipboardFiles } = useEditorFileUpload({
     editor,
     noteId,
     editable,
@@ -933,6 +951,9 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
     pdfDisplay: editorSettings.pdfDisplayMode,
     onPdfInserted: openPdfDisplayMenu
   })
+  useEffect(() => {
+    pasteOsFilesRef.current = pasteClipboardFiles
+  }, [pasteClipboardFiles])
 
   // Hook #6b: `/image`, paste and drop inside a table cell → inline image (#1640)
   const { pickImageForCell } = useTableCellImage({ editor, editable, containerRef, noteIdRef })
@@ -2582,9 +2603,11 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
           return
         case 'paste':
           restoreSelection()
-          pasteClipboardIntoEditor(view, editor).catch((err: unknown) =>
-            toast.error(extractErrorMessage(err, t('writingTools.menu.clipboardFailed')))
-          )
+          writingToolsService
+            .paste()
+            .catch((err: unknown) =>
+              toast.error(extractErrorMessage(err, t('writingTools.menu.clipboardFailed')))
+            )
           return
         case 'comment':
           restoreSelection()

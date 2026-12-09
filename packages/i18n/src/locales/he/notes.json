@@ -574,6 +574,11 @@
     "upload": {
       "failed": "צירוף הקובץ נכשל"
     },
+    "paste": {
+      "attachmentMissing": "קובץ מצורף שהודבק כבר לא נמצא בכספת שממנה הועתק, ולכן הבלוק שלו הושמט",
+      "attachmentFailed": "לא ניתן היה להביא קובץ מצורף שהודבק לפתק הזה, ולכן הבלוק שלו הושמט",
+      "filesUnreadable": "לא ניתן היה לקרוא את הקבצים שהועתקו. העתיקו אותם שוב במנהל הקבצים."
+    },
     "checkboxTask": {
       "converted": "תיבת הסימון הפכה למשימה",
       "hint": "תיבת סימון חדשה הופכת למשימה. כדי להשאיר אותה כתיבת סימון, יש להקיש {undo}.",
@@ -1300,7 +1305,12 @@
       "resizeHtml": "שינוי גודל ה-HTML המוטמע",
       "alignLeft": "יישור לשמאל",
       "alignCenter": "יישור למרכז",
-      "alignRight": "יישור לימין"
+      "alignRight": "יישור לימין",
+      "uploadProgress": "מעלה {percent}%",
+      "downloadProgress": "מוריד {percent}%",
+      "uploadDone": "הועלה",
+      "downloadDone": "הורד",
+      "transferFailed": "נכשל"
     },
     "componentsNoteContentAreaTaskBlockTaskBlockRenderer": {
       "openInTaskPanel": "פתיחה בחלונית המשימות",

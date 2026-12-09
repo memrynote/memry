@@ -1,6 +1,10 @@
 import type { TasksCommandRepository, TasksDomainEvent } from './commands-types.ts'
 import type { RepeatConfig, Task } from './types.ts'
-import { completeRepeatingTask, parseRepeatEndDate } from './parsing/recurrence.ts'
+import {
+  calculateNextOccurrence,
+  completeRepeatingTask,
+  parseRepeatEndDate
+} from './parsing/recurrence.ts'
 import { addDays, formatDateKey, parseDateKey } from './parsing/dates.ts'
 import type { RepeatConfig as RecurrenceConfig } from './parsing/types.ts'
 
@@ -42,6 +46,46 @@ function shiftStartDate(startDate: string | null, previousDue: Date, nextDue: Da
   // Rounded because a DST change makes a local day 23 or 25 hours long.
   const shift = Math.round((nextDue.getTime() - previousDue.getTime()) / MS_PER_DAY)
   return formatDateKey(addDays(start, shift))
+}
+
+// Ends a walk over a malformed series. A daily series across a year is 366 steps.
+const MAX_SERIES_STEPS = 5000
+
+/**
+ * The due dates an open repeating series rolls to after its current `dueDate`,
+ * as `YYYY-MM-DD` keys within `[from, to]`. Each step is one completion of
+ * `rollRepeatingSeries`, so a count-limited series stops where completing would
+ * stop creating. `repeatFrom: 'completion'` has no fixed future dates.
+ */
+export function upcomingDueDates(
+  task: { dueDate: string | null; repeatConfig: RepeatConfig | null; repeatFrom: string | null },
+  from: string,
+  to: string
+): string[] {
+  if (!task.repeatConfig || !task.dueDate || task.repeatFrom === 'completion') return []
+  const config = toRecurrenceConfig(task.repeatConfig)
+  // `findNthWeekdayOfMonth` never returns for a weekday outside 0-6, and a
+  // synced config is not validated; the Rust core reads one as no occurrence.
+  const weekday = config.dayOfWeekForMonth
+  if (
+    config.monthlyType === 'weekPattern' &&
+    weekday !== undefined &&
+    !(Number.isInteger(weekday) && weekday >= 0 && weekday <= 6)
+  )
+    return []
+  let current = parseDateKey(task.dueDate.slice(0, 10))
+  if (Number.isNaN(current.getTime())) return []
+  const dates: string[] = []
+  for (let count = config.completedCount, step = 0; step < MAX_SERIES_STEPS; count++, step++) {
+    if (config.endType === 'count' && config.endCount && count + 1 >= config.endCount) break
+    const next = calculateNextOccurrence(current, { ...config, completedCount: count })
+    if (!next || next <= current) break
+    const key = formatDateKey(next)
+    if (key > to) break
+    if (key >= from) dates.push(key)
+    current = next
+  }
+  return dates
 }
 
 function defaultOpenStatusId(repository: TasksCommandRepository, task: Task): string | null {

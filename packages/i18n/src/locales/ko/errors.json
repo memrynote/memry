@@ -132,6 +132,7 @@
     "noteTooLarge": "노트가 너무 커서 동기화할 수 없습니다. 더 작은 노트로 나누면 해결됩니다.",
     "noteTooLargeNamed": "“{title}” 노트가 너무 커서 동기화할 수 없습니다. 더 작은 노트로 나누면 해결됩니다.",
     "attachmentUploadFailed": "“{filename}” 첨부 파일을 동기화하지 못했습니다. 이 기기에만 남아 있습니다.",
+    "attachmentDownloadFailed": "첨부 파일 \"{filename}\"을(를) 이 기기에 다운로드하지 못했습니다.",
     "paymentRequired": "호스팅 암호화 동기화를 사용하려면 유료 동기화 요금제가 필요합니다.",
     "vaultLimitExceeded": "현재 요금제에서 동기화할 수 있는 볼트 수가 이 계정의 볼트 수보다 적어 이 볼트는 이 기기에만 저장됩니다. 설정 → 계정에서 계정의 볼트를 제거하거나 요금제를 업그레이드하세요.",
     "certificatePinFailed": "보안 연결에 실패했습니다. 네트워크 연결을 확인하세요.",

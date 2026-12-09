@@ -25,7 +25,7 @@
 //! the rows of anything else are dropped ([`super::reindex_pass`]). `fts_inbox` is [`super::inbox`]'s, called
 //! from here with its own watermark.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::BTreeSet;
 
 use rusqlite::{Connection, OptionalExtension as _, params};
 
@@ -386,6 +386,7 @@ pub(super) fn index_task(
 }
 
 /// The `fts_tasks` columns of one task.
+#[derive(PartialEq)]
 struct TaskRow {
     title: String,
     description: String,
@@ -445,10 +446,13 @@ fn task_row(
 /// transaction. Leaves the watermark alone, so the next reindex reads them
 /// again and writes the same bytes.
 ///
-/// `fts_tasks.id` is unindexed, so one scan finds the rows of every id. A row
-/// is rewritten in place, keeping its rowid: a reindex pass planned before this
-/// write replaces that rowid, where a delete and insert would leave it a second
-/// row beside the one it writes.
+/// Each id's rows are found through [`task_rows`], so a refresh costs the same
+/// in a vault of any size. A row is rewritten in place, keeping its rowid: a
+/// reindex pass planned before this write replaces that rowid, where a delete
+/// and insert would leave it a second row beside the one it writes. A row that
+/// already holds the task's text is left alone, so a write that changes no
+/// indexed field (a reorder, a status) writes nothing to `index.db`: a 200-task
+/// reorder rewrote 200 FTS5 rows per drag (#3538).
 pub fn refresh_tasks(
     data: &Connection,
     index: &Connection,
@@ -456,33 +460,17 @@ pub fn refresh_tasks(
 ) -> Result<(), StorageError> {
     let wanted: BTreeSet<&str> = ids.iter().map(String::as_str).collect();
     let tx = nested_tx::begin(index).map_err(failed)?;
-    let mut rows: HashMap<String, Vec<i64>> = HashMap::new();
-    {
-        let mut statement = tx
-            .prepare("SELECT id, c0 FROM fts_tasks_content")
-            .map_err(failed)?;
-        let found = statement
-            .query_map([], |row| {
-                Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?))
-            })
-            .map_err(failed)?;
-        for row in found {
-            let (rowid, id) = row.map_err(failed)?;
-            if wanted.contains(id.as_str()) {
-                rows.entry(id).or_default().push(rowid);
-            }
-        }
-    }
     let mut done = Reindexed::default();
     for id in wanted {
-        let mut rowids = rows.remove(id).unwrap_or_default().into_iter();
-        let kept = rowids.next();
-        for rowid in rowids {
+        let mut rows = task_rows(&tx, id)?.into_iter();
+        let kept = rows.next();
+        for (rowid, _) in rows {
             tx.execute("DELETE FROM fts_tasks WHERE rowid = ?1", params![rowid])
                 .map_err(failed)?;
         }
         match (task_row(data, id, &mut done)?, kept) {
-            (Some(row), Some(rowid)) => tx.execute(
+            (Some(row), Some((_, Some(indexed)))) if indexed == row => Ok(0),
+            (Some(row), Some((rowid, _))) => tx.execute(
                 "UPDATE fts_tasks SET title = ?2, description = ?3, tags = ?4 WHERE rowid = ?1",
                 params![rowid, row.title, row.description, row.tags],
             ),
@@ -490,7 +478,7 @@ pub fn refresh_tasks(
                 "INSERT INTO fts_tasks (id, title, description, tags) VALUES (?1, ?2, ?3, ?4)",
                 params![id, row.title, row.description, row.tags],
             ),
-            (None, Some(rowid)) => {
+            (None, Some((rowid, _))) => {
                 tx.execute("DELETE FROM fts_tasks WHERE rowid = ?1", params![rowid])
             }
             (None, None) => Ok(0),
@@ -498,6 +486,30 @@ pub fn refresh_tasks(
         .map_err(failed)?;
     }
     tx.commit().map_err(failed)
+}
+
+/// The `fts_tasks` rows of one task, lowest rowid first, each with the text it holds
+/// (`None` when a column is NULL). `fts_tasks.id` is UNINDEXED, so the lookup reads the
+/// FTS5 content table through its id index (index migration 0014); a lookup through
+/// `fts_tasks` itself scans every indexed task (#3538).
+fn task_rows(index: &Connection, id: &str) -> Result<Vec<(i64, Option<TaskRow>)>, StorageError> {
+    let mut statement = index
+        .prepare_cached("SELECT id, c1, c2, c3 FROM fts_tasks_content WHERE c0 = ?1 ORDER BY id")
+        .map_err(failed)?;
+    let rows = statement
+        .query_map(params![id], |row| {
+            let held = match (row.get(1)?, row.get(2)?, row.get(3)?) {
+                (Some(title), Some(description), Some(tags)) => Some(TaskRow {
+                    title,
+                    description,
+                    tags,
+                }),
+                _ => None,
+            };
+            Ok((row.get(0)?, held))
+        })
+        .map_err(failed)?;
+    rows.collect::<Result<_, _>>().map_err(failed)
 }
 
 /// The title `fts_notes` holds for a note or journal day. A journal's title is

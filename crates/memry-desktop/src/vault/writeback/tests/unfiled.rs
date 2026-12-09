@@ -9,12 +9,12 @@ use crate::vault::config::config_path;
 use crate::vault::writeback::{Keep, Outcome};
 
 /// The consumer's open walk ended: every file on disk has a row.
-fn walked(f: &Fixture) {
+pub(super) fn walked(f: &Fixture) {
     f.rows.lane_of(f.pass.session).unwrap().set_walked(true);
 }
 
 /// A note with other names and a cover, made in no folder.
-fn pulled_note(f: &Fixture) -> String {
+pub(super) fn pulled_note(f: &Fixture) -> String {
     let id = f.writer.create("Plan".into(), None).unwrap();
     let aliases = vec!["PM".to_owned(), "Roadmap".to_owned()];
     f.writer.set_aliases(id.clone(), aliases).unwrap();

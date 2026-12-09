@@ -196,6 +196,11 @@ fn shown(part: &Value) -> (String, u32, u32) {
     )
 }
 
+/// The source ref Electron's MCP server adds to a `vault_view_file` reply.
+fn note_ref(id: &str, title: &str) -> Value {
+    json!({ "kind": "note", "id": id, "title": title, "href": format!("memry://note/{id}") })
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_filed_image_is_downscaled_to_the_long_edge() {
     let app = app();
@@ -214,6 +219,9 @@ async fn a_filed_image_is_downscaled_to_the_long_edge() {
             "source_width": 3000,
             "source_height": 1500,
             "message": "The image follows as image content at 1568 x 784 px, downscaled from 3000 x 1500 px.",
+            "href": format!("memry://note/{id}"),
+            "source_ref": note_ref(&id, "chart"),
+            "sources": [note_ref(&id, "chart")],
         })
     );
     assert_eq!(shown(&part), ("image/png".to_owned(), 1568, 784));
@@ -259,6 +267,9 @@ async fn a_pdf_page_is_rendered_at_the_long_edge_and_the_file_closed() {
             "width": 1211,
             "height": 1568,
             "message": "Page 2 of 2 follows as image content at 1211 x 1568 px.",
+            "href": format!("memry://note/{id}"),
+            "source_ref": note_ref(&id, "report"),
+            "sources": [note_ref(&id, "report")],
         })
     );
     assert_eq!(shown(&part), ("image/png".to_owned(), 1211, 1568));

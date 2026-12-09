@@ -132,6 +132,7 @@
     "noteTooLarge": "Une note est trop volumineuse pour être synchronisée. Divisez-la en notes plus petites pour résoudre le problème.",
     "noteTooLargeNamed": "La note « {title} » est trop volumineuse pour être synchronisée. Divisez-la en notes plus petites pour résoudre le problème.",
     "attachmentUploadFailed": "Impossible de synchroniser la pièce jointe « {filename} ». Elle reste sur cet appareil.",
+    "attachmentDownloadFailed": "Impossible de télécharger la pièce jointe \"{filename}\" sur cet appareil.",
     "paymentRequired": "Un forfait Sync payant est requis pour utiliser la synchronisation chiffrée hébergée.",
     "vaultLimitExceeded": "Votre forfait synchronise moins de coffres que n'en contient ce compte : ce coffre reste donc sur cet appareil. Supprimez un coffre de votre compte dans Paramètres → Compte, ou passez à un forfait supérieur.",
     "certificatePinFailed": "La connexion sécurisée a échoué. Vérifiez votre connexion réseau.",

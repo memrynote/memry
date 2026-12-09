@@ -29,11 +29,12 @@ use crate::session::{OpenVault, SupervisorFactory, lock};
 use crate::shell::power::PowerEvent;
 use crate::sync::attachments::AttachmentSync;
 use crate::sync::attachments::vault_files::DesktopVaultFiles;
-use crate::sync::backend::{SyncBackend, VaultSyncBackend, read_auth_facts};
-use crate::sync::disk::DiskObserver;
+use crate::sync::backend::{KeychainUnavailable, SyncBackend, VaultSyncBackend, read_auth_facts};
+use crate::sync::disk::{DiskObserver, FolderPruneHook};
 use crate::sync::events::OnSyncEvent;
 use crate::sync::first_sync_running::FirstSyncRunning;
 use crate::sync::gate::{self, GateDecision, SyncNotStartedReason, SyncStartGate};
+use crate::sync::note_body_flush::NoteBodyFlush;
 use crate::sync::signals::AuthSignals;
 use crate::sync::status::SyncStatus;
 use crate::sync::supervisor::{SupervisorParts, SyncSupervisor};
@@ -132,6 +133,8 @@ pub struct SyncWiring {
     pub power: Option<broadcast::Sender<PowerEvent>>,
     /// Fired by `KeyringStore::subscribe_recovered`.
     pub keychain_recovered: broadcast::Sender<()>,
+    /// `KeyringStore::health` is `Unavailable`.
+    pub keychain_unavailable: KeychainUnavailable,
     pub telemetry: Option<Arc<Service>>,
     pub on_status: Arc<dyn Fn(&SyncStatus) + Send + Sync>,
     pub on_event: OnSyncEvent,
@@ -146,6 +149,8 @@ pub struct SyncWiring {
     /// Each canvas a sync pull created, changed or deleted (`canvas:created`, `canvas:updated`,
     /// `canvas:deleted`).
     pub on_canvas: CanvasSyncedHook,
+    /// Each folder a pulled delete may have emptied, for the shell to prune (`sync::disk`).
+    pub on_folder_prune: FolderPruneHook,
     /// Each new gate, before its supervisor starts: billing tells it the plan
     /// (`BillingService::attach_gate`).
     pub on_gate: GateHook,
@@ -244,6 +249,7 @@ impl SyncWiring {
         (self.on_gate)(&gate);
         let account = Arc::clone(&self.account);
         let attachments = self.attachments(open);
+        let body_flush = NoteBodyFlush::new(self.runtime.clone());
         let backend = VaultSyncBackend::new(
             Arc::clone(&open.vault),
             account.shared_session(),
@@ -255,7 +261,9 @@ impl SyncWiring {
         )
         .with_vault_root(open.path.clone())
         .with_first_sync(open.first_sync.clone())
+        .with_body_flush(Arc::clone(&body_flush))
         .with_attachments(attachments)
+        .with_keychain_health(Arc::clone(&self.keychain_unavailable))
         .with_vault_recovery({
             let account = Arc::clone(&self.account);
             Arc::new(move |error| {
@@ -265,11 +273,10 @@ impl SyncWiring {
         let backend = match &self.tier {
             Some(tier) => backend
                 .with_own_writes(tier.own_files())
-                .with_observer(Arc::new(DiskObserver::new(
-                    Arc::clone(tier),
-                    open.path.clone(),
-                    Arc::clone(&open.vault),
-                ))),
+                .with_observer(Arc::new(
+                    DiskObserver::new(Arc::clone(tier), open.path.clone(), Arc::clone(&open.vault))
+                        .with_folders(Arc::clone(&self.on_folder_prune)),
+                )),
             None => backend,
         };
         let backend = match canvas_mirror(open, &self.store, &self.on_canvas) {
@@ -290,7 +297,8 @@ impl SyncWiring {
                 on_status: Arc::clone(&self.on_status),
                 on_event: Arc::clone(&self.on_event),
             },
-        );
+        )
+        .with_body_flush(body_flush);
         self.runtime
             .spawn(Arc::clone(self).bind(HeldOpen::new(open), Arc::downgrade(&gate)));
         supervisor
@@ -329,6 +337,8 @@ impl SyncWiring {
         );
         match &self.tier {
             Some(tier) => {
+                sync.watch_notes(tier.subscribe());
+                sync.watch_file_notes(tier.subscribe());
                 let (tier, vault) = (Arc::clone(tier), Arc::clone(&open.vault));
                 sync.with_file_note_rows(Arc::new(move |note_id| {
                     tier.place_file_note(&vault, note_id);

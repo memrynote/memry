@@ -9,7 +9,7 @@ use crate::api::errors::StorageError;
 use crate::storage::repositories::Change;
 use crate::sync::outbox::{self, Durable};
 
-use super::jobs::{self, InboxJobType};
+use super::jobs::{self, InboxJobStatus, InboxJobType};
 use super::write::{edit, edit_in, read_back, require_live};
 use super::{ITEM_TYPE, InboxItem, urls};
 
@@ -288,6 +288,57 @@ pub fn fail_transcription(
         ("processingError", Change::set(error)),
     ];
     edit(conn, item_id, changes, device_id, now_ms)
+}
+
+/// What [`fail_stalled_transcriptions`] did with the voice memos still `pending` or `processing`.
+#[derive(Debug, Default)]
+pub struct StalledTranscriptions {
+    /// Marked failed: nothing will finish them.
+    pub failed: Vec<String>,
+    /// Left as they are: a live job here will run, or another device wrote them.
+    pub left: Vec<String>,
+    /// Not failed because the write failed, with why.
+    pub errors: Vec<(String, StorageError)>,
+}
+
+/// At vault open, after interrupted jobs are pending again: a voice memo still `pending` or
+/// `processing` that nothing will finish is marked failed with `error`, so it offers Retry instead
+/// of a spinner that never ends. That is a memo with no live transcription job here (none, or one
+/// that ended without writing the memo) that only this device ever wrote. Any other device on its
+/// clock may have captured or retried it and may still be transcribing it, so it is left to that
+/// device. Each memo is decided and written in the caller's one writer turn.
+pub fn fail_stalled_transcriptions(
+    conn: &Connection,
+    error: &str,
+    device_id: &str,
+    now_ms: i64,
+) -> Result<StalledTranscriptions, StorageError> {
+    let mut sweep = StalledTranscriptions::default();
+    for item in super::queries::list_active(conn, true)? {
+        let unfinished = matches!(
+            item.transcription_status.as_deref(),
+            Some("pending" | "processing")
+        );
+        if item.item_type != "voice" || !unfinished {
+            continue;
+        }
+        let live = [InboxJobStatus::Pending, InboxJobStatus::Running];
+        let queued = jobs::list(conn, std::slice::from_ref(&item.id), &live)?
+            .iter()
+            .any(|job| job.job_type == InboxJobType::Transcription);
+        if queued || !super::queries::written_only_by(conn, &item.id, device_id)? {
+            sweep.left.push(item.id);
+            continue;
+        }
+        match fail_transcription(conn, &item.id, error, device_id, now_ms) {
+            Ok(failed) => {
+                failed.acknowledge();
+                sweep.failed.push(item.id);
+            }
+            Err(error) => sweep.errors.push((item.id, error)),
+        }
+    }
+    Ok(sweep)
 }
 
 /// Desktop's `transcribeAudio` success: the transcript, `complete`, no failure, and the title

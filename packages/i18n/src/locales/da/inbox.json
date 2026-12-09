@@ -238,6 +238,10 @@
     "voiceMemo": "Stemmememo",
     "play": "Afspil",
     "pause": "Pause",
+    "mute": "Slå lyd fra",
+    "unmute": "Slå lyd til",
+    "seek": "Spol",
+    "volume": "Lydstyrke",
     "audioPosition": "Afspilningsposition",
     "transcription": "Transskription",
     "processing": "behandles",
@@ -255,6 +259,7 @@
   },
   "reminder": {
     "dataUnavailable": "Påmindelsesdata er ikke tilgængelige.",
+    "due": "Forfalder {date}",
     "triggered": "Påmindelse udløst",
     "source": "Kilde",
     "journalTitle": "Dagbog – {date}",

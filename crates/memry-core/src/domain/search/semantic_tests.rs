@@ -216,3 +216,12 @@ fn scan_bench_ten_thousand_windows() {
         ranking / runs
     );
 }
+
+/// The note leg and the palette apply one floor: the palette's f64 owner, narrowed to
+/// the same f32 the note leg always compared against.
+#[test]
+fn the_note_leg_floor_is_the_palette_floor() {
+    let palette = crate::domain::search::grouped::semantic::QUERY_SIMILARITY_FLOOR;
+    assert_eq!(QUERY_FLOOR.to_bits(), (palette as f32).to_bits());
+    assert_eq!(QUERY_FLOOR.to_bits(), 0.725_f32.to_bits());
+}

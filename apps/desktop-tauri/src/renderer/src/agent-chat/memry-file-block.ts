@@ -93,14 +93,16 @@ function readBytes(file: File): Promise<ArrayBuffer> {
   })
 }
 
+export function isPromptFileName(name: string): boolean {
+  const lower = name.toLowerCase()
+  return PROMPT_FILE_EXTENSIONS.some((extension) => lower.endsWith(extension))
+}
+
 export async function readPromptFile(
   file: File,
   usedBytes: number
 ): Promise<{ ok: true; file: PromptFile } | { ok: false; reason: PromptFileRefusal }> {
-  const name = file.name.toLowerCase()
-  if (!PROMPT_FILE_EXTENSIONS.some((extension) => name.endsWith(extension))) {
-    return { ok: false, reason: 'unsupported_type' }
-  }
+  if (!isPromptFileName(file.name)) return { ok: false, reason: 'unsupported_type' }
   if (usedBytes + file.size > PROMPT_FILES_MAX_BYTES) return { ok: false, reason: 'too_large' }
   let bytes: ArrayBuffer
   try {

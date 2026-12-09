@@ -18,6 +18,9 @@ const serviceMocks = vi.hoisted(() => ({
   },
   setupService: {
     confirmRecoveryPhrase: vi.fn()
+  },
+  deviceService: {
+    getDevices: vi.fn()
   }
 }))
 
@@ -30,13 +33,23 @@ vi.mock('@/services/auth-service', () => ({
 }))
 
 vi.mock('@/services/device-service', () => ({
-  setupService: serviceMocks.setupService
+  setupService: serviceMocks.setupService,
+  deviceService: serviceMocks.deviceService
 }))
 
 vi.mock('@/services/sync-account-service', () => ({
   onSessionExpired: vi.fn((cb: EventCallback<{ reason: string }>) => {
     sessionExpiredCallback = cb
     return vi.fn()
+  })
+}))
+
+vi.mock('@/services/sync-service', () => ({
+  onSyncStatusChanged: vi.fn((cb: EventCallback<{ status: string; lastSyncAt?: number }>) => {
+    syncStatusCallback = cb
+    return () => {
+      if (syncStatusCallback === cb) syncStatusCallback = null
+    }
   })
 }))
 
@@ -117,16 +130,6 @@ function wrapper({ children }: { children: ReactNode }) {
   return <AuthProvider>{children}</AuthProvider>
 }
 
-function installApiHandlers(): void {
-  const api = window.api as any
-  api.onSyncStatusChanged = vi.fn((cb: EventCallback<{ status: string; lastSyncAt?: number }>) => {
-    syncStatusCallback = cb
-    return () => {
-      if (syncStatusCallback === cb) syncStatusCallback = null
-    }
-  })
-}
-
 describe('AuthProvider', () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -136,7 +139,8 @@ describe('AuthProvider', () => {
     oauthErrorCallback = null
     linkingFinalizedCallback = null
     oauthCallback = null
-    installApiHandlers()
+    // No preload shim: sync status reaches the provider through the sync service only.
+    Object.assign(window, { api: {} })
     serviceMocks.authService.getAccountInfo.mockResolvedValue(signedOut)
     serviceMocks.authService.linkViaRecovery.mockResolvedValue({
       success: true,
@@ -227,6 +231,35 @@ describe('AuthProvider', () => {
 
     expect(result.current.state.status).toBe('unauthenticated')
     expect(toastWarning).toHaveBeenCalledWith('Failed to remove: master-key, refresh-token')
+  })
+
+  it('fills in the address main fetches for a session restored without one', async () => {
+    serviceMocks.authService.getAccountInfo.mockResolvedValue({ ...signedIn, email: null })
+    serviceMocks.deviceService.getDevices.mockResolvedValue({
+      devices: [],
+      email: 'kaan@example.com',
+      needsRecoveryConfirmation: false
+    })
+
+    const { result } = renderHook(() => useAuth(), { wrapper })
+
+    await waitFor(() => expect(result.current.state.email).toBe('kaan@example.com'))
+    expect(result.current.state.status).toBe('authenticated')
+  })
+
+  it('stays signed in with no address while main cannot fetch it', async () => {
+    serviceMocks.authService.getAccountInfo.mockResolvedValue({ ...signedIn, email: null })
+    serviceMocks.deviceService.getDevices.mockResolvedValue({
+      devices: [],
+      email: undefined,
+      needsRecoveryConfirmation: false
+    })
+
+    const { result } = renderHook(() => useAuth(), { wrapper })
+
+    await waitFor(() => expect(serviceMocks.deviceService.getDevices).toHaveBeenCalledTimes(1))
+    expect(result.current.state.status).toBe('authenticated')
+    expect(result.current.state.email).toBeNull()
   })
 
   it('checks existing auth and responds to session, OAuth, and linking events', async () => {

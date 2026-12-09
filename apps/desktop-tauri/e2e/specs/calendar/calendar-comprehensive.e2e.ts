@@ -1,0 +1,246 @@
+// The Calendar cases of Electron's `tests/e2e/calendar-comprehensive.e2e.ts` that
+// `calendar.e2e.ts`, `calendar-marquee.e2e.ts` and `calendar-week-scroll.e2e.ts` do not cover: the
+// year view's double-click drill-down, period navigation, the source filters, the toolbar "+"
+// editor (timed and all-day events, the empty-title guard, closing without saving) and renaming a
+// saved event. Each case starts on the projection `e2e_seed_calendar_projection` seeds for today:
+// a due task, a journal reminder, a snoozed capture and an imported Google event.
+import type { Page } from '../../harness/pw-compat/page'
+import { waitForAppReady } from '../../harness/app-helpers'
+import { TEST_TIMEOUT_MS } from '../../harness/budgets'
+import { waitForRoomInDay } from '../../harness/day-room'
+import { invokeTest } from '../../harness/invoke-test'
+import { vaultOpen } from '../../harness/notes'
+import { expect, test as base } from '../../harness/test'
+
+function toIsoDay(date: Date): string {
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
+}
+
+const SEED = {
+  importedTitle: 'Imported customer call',
+  taskTitle: 'Due launch brief',
+  reminderTitle: 'Medication reminder',
+  snoozeTitle: 'Review investor email'
+}
+
+/** Each case starts on a ready vault holding today's seed, as Electron's `beforeEach` did. */
+const test = base.extend<{ page: Page }>({
+  page: async ({ app, page }, use) => {
+    await vaultOpen(page)
+    await waitForAppReady(page)
+    await invokeTest(app, 'e2e_seed_calendar_projection', {
+      input: { day: toIsoDay(new Date()), ...SEED }
+    })
+    await use(page)
+  }
+})
+
+/** Room for one case plus the seed before midnight, as in `calendar.e2e.ts`. */
+const DAY_ROOM_MS = TEST_TIMEOUT_MS + 2 * 60_000
+
+const root = (page: Page) => page.getByTestId('calendar-page')
+const view = (page: Page) => page.getByTestId('calendar-view')
+const popover = (page: Page) => page.getByTestId('event-edit-popover')
+const titleInput = (page: Page) => popover(page).getByPlaceholder('New Event')
+const chip = (page: Page, title: string | RegExp) =>
+  root(page).getByRole('button', { name: typeof title === 'string' ? new RegExp(title) : title })
+
+/**
+ * The Google refresh button renders once the seed's imported calendar is read, and its width moves
+ * the view switcher left: a click aimed at a view before then lands on its right-hand neighbour
+ * (Windows runs ended on "timeline" after Year and "year" after Month), as `calendar-marquee`'s
+ * `openCalendar` found for the "Connect Google" pill. The seeded account is connected, so that pill
+ * never shows here.
+ */
+async function openCalendar(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Calendar' }).click()
+  await expect(root(page)).toBeVisible()
+  await expect(
+    root(page).getByRole('button', { name: 'Refresh Google calendars', exact: true })
+  ).toBeVisible()
+}
+
+interface ViewClickProbe {
+  before: string
+  clicks: string[]
+  events: string[]
+}
+
+/**
+ * A failed switch logs what the click reached: the window's focus and visibility before it, the
+ * button each click event hit, and the window's blur, focus and visibility changes meanwhile.
+ */
+async function switchView(page: Page, name: 'Day' | 'Week' | 'Month' | 'Year'): Promise<void> {
+  await page.evaluate(() => {
+    const state = (): string =>
+      `focus=${document.hasFocus()} visibility=${document.visibilityState}`
+    const slot = window as unknown as { __viewProbe?: { probe: ViewClickProbe; stop: () => void } }
+    slot.__viewProbe?.stop()
+    const probe: ViewClickProbe = { before: state(), clicks: [], events: [] }
+    const stop = new AbortController()
+    const onClick = (event: Event): void => {
+      const target = event.target instanceof Element ? event.target.closest('button') : null
+      probe.clicks.push(`${target?.textContent?.trim() ?? '(no button)'} ${state()}`)
+    }
+    const onChange = (event: Event): void => {
+      probe.events.push(`${event.type} ${state()}`)
+    }
+    document.addEventListener('click', onClick, { capture: true, signal: stop.signal })
+    document.addEventListener('visibilitychange', onChange, { signal: stop.signal })
+    window.addEventListener('blur', onChange, { signal: stop.signal })
+    window.addEventListener('focus', onChange, { signal: stop.signal })
+    slot.__viewProbe = { probe, stop: () => stop.abort() }
+  })
+  await root(page).getByRole('button', { name, exact: true }).click()
+  try {
+    await expect(view(page)).toHaveAttribute('data-view', name.toLowerCase())
+  } catch (error) {
+    const probe = await page
+      .evaluate(
+        () => (window as unknown as { __viewProbe?: { probe: ViewClickProbe } }).__viewProbe?.probe
+      )
+      .catch((probeError: unknown) => `probe unreadable: ${String(probeError)}`)
+    console.error(`[calendar switchView ${name}] probe: ${JSON.stringify(probe)}`)
+    throw error
+  }
+}
+
+async function openCreateDrawer(page: Page): Promise<void> {
+  await root(page).getByRole('button', { name: 'Create event' }).click()
+  await expect(popover(page)).toBeVisible()
+}
+
+async function createEvent(
+  page: Page,
+  opts: { title: string; description?: string; allDay?: boolean }
+): Promise<void> {
+  await openCreateDrawer(page)
+  await titleInput(page).fill(opts.title)
+  if (opts.description) {
+    await popover(page).getByPlaceholder('Add notes or URL').fill(opts.description)
+  }
+  if (opts.allDay) await popover(page).getByLabel('All day').check()
+  await popover(page).getByTestId('event-edit-save').click()
+  await expect(popover(page)).toBeHidden()
+}
+
+/** Unchecks one source in the toolbar's filter popover, then closes the popover. */
+async function hideSource(page: Page, source: 'memrynote items' | 'Imported calendars') {
+  await root(page).getByRole('button', { name: 'Filter calendars' }).click()
+  await page.getByRole('checkbox', { name: source }).uncheck()
+  await page.keyboard.press('Escape')
+}
+
+test.describe('Calendar comprehensive e2e', () => {
+  test.beforeEach(async function (this: Mocha.Context) {
+    await waitForRoomInDay(DAY_ROOM_MS, (ms) => this.timeout(ms))
+  })
+
+  test('year view drill-down navigates to month on double-click', async ({ page }) => {
+    await openCalendar(page)
+    await switchView(page, 'Year')
+
+    await view(page).getByRole('button').first().dblclick()
+    await expect(view(page)).toHaveAttribute('data-view', 'month')
+  })
+
+  test('prev/next/today move the anchor and Today returns to current date', async ({ page }) => {
+    await openCalendar(page)
+    await switchView(page, 'Month')
+
+    const heading = root(page).getByRole('heading').first()
+    const initial = (await heading.textContent()) ?? ''
+
+    await root(page).getByRole('button', { name: 'Next period' }).click()
+    await expect(heading).not.toHaveText(initial)
+
+    await root(page).getByRole('button', { name: 'Today', exact: true }).click()
+    await expect(heading).toHaveText(initial)
+
+    await root(page).getByRole('button', { name: 'Previous period' }).click()
+    await expect(heading).not.toHaveText(initial)
+  })
+
+  test('toggling memrynote items hides projected items', async ({ page }) => {
+    await openCalendar(page)
+    await switchView(page, 'Day')
+    await expect(chip(page, /Due launch brief/i).first()).toBeVisible()
+
+    await hideSource(page, 'memrynote items')
+
+    await expect(chip(page, /Due launch brief/i)).toHaveCount(0)
+  })
+
+  test('toggling Imported calendars hides Google-sourced events', async ({ page }) => {
+    await openCalendar(page)
+    await switchView(page, 'Day')
+    await expect(chip(page, /Imported customer call/i).first()).toBeVisible()
+
+    await hideSource(page, 'Imported calendars')
+
+    await expect(chip(page, /Imported customer call/i)).toHaveCount(0)
+  })
+
+  test('creates a timed event from the toolbar plus button', async ({ page }) => {
+    const title = `Timed ${Date.now()}`
+    await openCalendar(page)
+    await switchView(page, 'Day')
+
+    await createEvent(page, { title, description: 'Discuss roadmap' })
+
+    await expect(chip(page, title).first()).toBeVisible()
+  })
+
+  test('creates an all-day event', async ({ page }) => {
+    const title = `AllDay ${Date.now()}`
+    await openCalendar(page)
+    await switchView(page, 'Day')
+
+    await createEvent(page, { title, allDay: true })
+
+    await expect(chip(page, title).first()).toBeVisible()
+  })
+
+  test('discards the draft when the drawer is closed', async ({ page }) => {
+    const title = `Discarded ${Date.now()}`
+    await openCalendar(page)
+    await openCreateDrawer(page)
+
+    await titleInput(page).fill(title)
+    await page.keyboard.press('Escape')
+
+    await expect(popover(page)).toHaveCount(0)
+    await expect(chip(page, title)).toHaveCount(0)
+  })
+
+  test('Create is disabled while the title is empty', async ({ page }) => {
+    await openCalendar(page)
+    await openCreateDrawer(page)
+
+    await expect(popover(page).getByTestId('event-edit-save')).toBeDisabled()
+
+    await titleInput(page).fill('Now valid')
+    await expect(popover(page).getByTestId('event-edit-save')).toBeEnabled()
+  })
+
+  test('opens an existing Memry event in edit mode and renames it', async ({ page }) => {
+    const stamp = Date.now()
+    const original = `OriginalE2E-${stamp}`
+    const renamed = `RenamedE2E-${stamp}`
+    await openCalendar(page)
+    await switchView(page, 'Day')
+    await createEvent(page, { title: original })
+
+    await chip(page, original).first().click()
+    await expect(popover(page)).toHaveAttribute('aria-label', 'Edit calendar event')
+
+    await titleInput(page).fill(renamed)
+    await popover(page).getByTestId('event-edit-save').click()
+
+    await expect(chip(page, renamed).first()).toBeVisible()
+    await expect(chip(page, original)).toHaveCount(0)
+  })
+})

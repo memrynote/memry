@@ -132,6 +132,7 @@
     "noteTooLarge": "Una nota es demasiado grande para sincronizarla. Divídela en notas más pequeñas para solucionarlo.",
     "noteTooLargeNamed": "«{title}» es demasiado grande para sincronizarla. Divídela en notas más pequeñas para solucionarlo.",
     "attachmentUploadFailed": "No se pudo sincronizar el archivo adjunto «{filename}». Se queda en este dispositivo.",
+    "attachmentDownloadFailed": "No se pudo descargar el archivo adjunto \"{filename}\" en este dispositivo.",
     "paymentRequired": "Se necesita un plan de pago con sincronización para usar la sincronización cifrada alojada.",
     "vaultLimitExceeded": "Tu plan sincroniza menos bóvedas de las que tiene esta cuenta, así que esta bóveda se queda en este dispositivo. Quita una bóveda de tu cuenta en Ajustes → Cuenta o mejora tu plan.",
     "certificatePinFailed": "No se pudo establecer una conexión segura. Comprueba tu conexión de red.",

@@ -3,6 +3,8 @@
 //! (`apps/desktop/src/main/sync/item-handlers/sticky-draft-handler.ts:23-79`),
 //! rule for rule.
 //!
+//! - **Desktop's schema refuses first** (chapter 13): a live remote it
+//!   rejects is [`Inbound::Refused`] before the create rule below.
 //! - **A create needs `content`** (`:54-60`): every payload field is optional,
 //!   so `{}` parses, and an empty draft under an empty clock would lose every
 //!   later version.
@@ -46,6 +48,9 @@ pub fn apply_remote(
         Ok(_) => return task_merge::wholesale(conn, record, now_ms),
         Err(_) => return desktop_records::unreadable(conn, record, now_ms),
     };
+    if desktop_records::fails_desktop_schema(ITEM_TYPE, remote.object(), KEPT.not_null) {
+        return Ok(Inbound::Refused);
+    }
     let local = desktop_records::stored(conn, ITEM_TYPE, &record.item_id, true)?;
     if local.is_none() && !can_create(remote.object()) {
         return Ok(Inbound::Skipped);

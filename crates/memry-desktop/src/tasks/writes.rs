@@ -12,9 +12,9 @@ use serde_json::Value;
 
 use super::service::{TaskEvent, TaskWritten, TasksService, invalid, refused};
 use super::write_contract::{
-    BulkIdsInput, BulkMoveInput, BulkMutation, ConvertToSubtaskInput, TaskAck,
+    BulkDeletion, BulkIdsInput, BulkMoveInput, BulkMutation, ConvertToSubtaskInput, TaskAck,
     TaskActivityListInput, TaskActivityPageView, TaskCompleteInput, TaskCompletion,
-    TaskCreateInput, TaskMoveInput, TaskReorderInput, TaskSubtasks,
+    TaskCompletionUndo, TaskCreateInput, TaskMoveInput, TaskReorderInput, TaskSubtasks,
 };
 
 /// `Task not found`, the refusal of a write on a task no vault holds.
@@ -138,6 +138,7 @@ impl TasksService {
                 success: false,
                 task: None,
                 next_occurrence: None,
+                undo: None,
                 error: Some(TASK_NOT_FOUND.to_owned()),
             }));
         };
@@ -157,8 +158,30 @@ impl TasksService {
                 success: true,
                 task: self.get(&input.id)?,
                 next_occurrence: next,
+                undo: Some(done.write.into()),
                 error: None,
             },
+            events,
+        })
+    }
+
+    /// `tasks_undo_completion`: the completion's fields back to their priors and its next
+    /// occurrence deleted, in one transaction ([`memry_core::domain::tasks::undo`]). A task
+    /// deleted since is skipped. Announced as the `tasks:updated` and `tasks:deleted` of the
+    /// `updateTask` and `deleteTask` calls Electron's renderer undo made.
+    pub fn undo_completion(
+        &self,
+        undo: TaskCompletionUndo,
+    ) -> Result<TaskWritten<TaskAck>, StorageError> {
+        let write = self.store.undo(undo.into())?;
+        let mut events: Vec<TaskEvent> = write
+            .changed_ids()
+            .into_iter()
+            .map(TaskEvent::Updated)
+            .collect();
+        events.extend(deleted(&write, &[]));
+        Ok(TaskWritten {
+            mutation: TaskAck::ok(),
             events,
         })
     }
@@ -197,29 +220,29 @@ impl TasksService {
             Err(refusal) => return Ok(TaskWritten::quiet(refused(refusal))),
         };
         let mut events = vec![TaskEvent::Moved(id.clone())];
-        events.extend(
-            update
-                .next_occurrence
-                .map(|next| TaskEvent::Created(next.id)),
-        );
+        let next = match &update.next_occurrence {
+            Some(next) => self.get(&next.id)?,
+            None => None,
+        };
+        if let Some(next) = next {
+            events.push(TaskEvent::Created(next.task.id));
+            if !next.task.tags.is_empty() {
+                events.push(TaskEvent::TagsChanged);
+            }
+        }
         Ok(TaskWritten {
             mutation: self.landed(&id)?,
             events,
         })
     }
 
-    /// `tasks:reorder`: a `taskReordered` for each id, as `reorderTasks` publishes them. Lists
-    /// of different lengths write nothing and answer Electron's fallback key.
+    /// `tasks:reorder`: one `taskReordered` naming every id. Lists of different lengths write
+    /// nothing and answer Electron's fallback key.
     pub fn reorder(&self, input: TaskReorderInput) -> Result<TaskWritten<TaskAck>, StorageError> {
         if input.task_ids.len() != input.positions.len() {
             return Ok(TaskWritten::quiet(TaskAck::refused(REORDER_FAILED)));
         }
-        let events = input
-            .task_ids
-            .iter()
-            .cloned()
-            .map(TaskEvent::Reordered)
-            .collect();
+        let events = vec![TaskEvent::Reordered(input.task_ids.clone())];
         self.store.reorder(input.task_ids, input.positions)?;
         Ok(TaskWritten {
             mutation: TaskAck::ok(),
@@ -286,20 +309,52 @@ impl TasksService {
         self.bulk(&input.ids, &write, TaskEvent::Completed)
     }
 
-    /// `tasks:bulk-delete`: each task and its subtasks, in one transaction.
+    /// `tasks:bulk-delete`: each task and its subtasks, in one transaction. `deletedIds` names
+    /// every task it took, for [`Self::restore`].
     pub fn bulk_delete(
         &self,
         input: BulkIdsInput,
-    ) -> Result<TaskWritten<BulkMutation>, StorageError> {
+    ) -> Result<TaskWritten<BulkDeletion>, StorageError> {
         let write = self.store.bulk_delete(input.ids.clone())?;
         let count = input
             .ids
             .iter()
             .filter(|id| write.deleted.contains(id))
             .count();
+        let BulkMutation {
+            success,
+            count,
+            error,
+        } = bulk_ok(count);
         Ok(TaskWritten {
-            mutation: bulk_ok(count),
+            mutation: BulkDeletion {
+                success,
+                count,
+                error,
+                deleted_ids: write.deleted.clone(),
+            },
             events: deleted(&write, &input.ids),
+        })
+    }
+
+    /// Tauri-only `tasks_restore`, the undo of a bulk delete: each tombstoned id comes back under
+    /// the same id, position, parent and links, in one transaction
+    /// ([`memry_core::domain::tasks::restore`]). Announced as `tasks:created` each, as the
+    /// `createTask` calls of Electron's renderer undo were.
+    pub fn restore(&self, input: BulkIdsInput) -> Result<TaskWritten<BulkMutation>, StorageError> {
+        let write = self.store.restore(input.ids)?;
+        let mut events: Vec<TaskEvent> = Vec::new();
+        let mut tagged = false;
+        for id in &write.created {
+            events.push(TaskEvent::Created(id.clone()));
+            tagged |= self.get(id)?.is_some_and(|view| !view.task.tags.is_empty());
+        }
+        if tagged {
+            events.push(TaskEvent::TagsChanged);
+        }
+        Ok(TaskWritten {
+            mutation: bulk_ok(write.created.len()),
+            events,
         })
     }
 

@@ -24,7 +24,8 @@ const { toastInfo, notificationShow, notificationPermission, listen } = vi.hoist
   listen: vi.fn()
 }))
 
-// The Rust snooze pass's event, as the generated bindings deliver it.
+// The Rust snooze pass's event, as the generated bindings deliver it, and the
+// notification commands the hook must leave alone.
 vi.mock('../../../generated/bindings', () => ({
   commands: { notificationShow, notificationPermission },
   events: { inboxSnoozeDueEvent: { listen } }
@@ -45,15 +46,11 @@ vi.mock('sonner', () => ({
   Toaster: () => null
 }))
 
-// German copy for the same three keys. It only exists in this test: the repo
-// convention is to land new keys in `en` and bulk-translate later, so shipping
-// a hand-rolled `de` string would jump that queue.
+// German copy for the toast. It only exists in this test: the repo convention
+// is to land new keys in `en` and bulk-translate later, so shipping a
+// hand-rolled `de` string would jump that queue.
 const GERMAN_SNOOZE_DUE = {
   snoozeDue: {
-    notificationTitle:
-      '{count, plural, one {# zurückgestellter Eintrag} other {# zurückgestellte Einträge}}',
-    notificationBody:
-      '{count, plural, one {Dein zurückgestellter Eintrag ist bereit} other {Deine zurückgestellten Einträge sind bereit}}',
     toast:
       '{count, plural, =1 {„{itemTitle}“ ist zurück aus dem Schlummer} other {# zurückgestellte Einträge sind zurück}}'
   }
@@ -109,79 +106,34 @@ beforeEach(() => {
   )
 })
 
-/** The banner request the hook sent, once the permission answer has come back. */
-async function shown(): Promise<{ key: string; title: string; body: string; route: unknown }> {
-  await vi.waitFor(() => expect(notificationShow).toHaveBeenCalled())
-  const [request] = notificationShow.mock.lastCall ?? []
-  return request
-}
-
 describe('useInboxNotifications', () => {
-  it('names the single resurfaced item and pluralizes its body from the catalogue', async () => {
+  it('names the single resurfaced item in its toast and raises no banner of its own', async () => {
     mountWith(i18nEn)
     snoozeDue?.(due([item('a', 'Quarterly review')]))
 
-    const request = await shown()
-    expect(notificationShow).toHaveBeenCalledTimes(1)
-    expect(request.title).toBe('Quarterly review')
-    expect(request.body).toBe('Your snoozed item is ready for review')
-    expect(request.route).toEqual({ kind: 'focus' })
     expect(toastInfo).toHaveBeenCalledWith('"Quarterly review" is back from snooze')
+    // The Rust snooze pass raises the one OS banner; a mounted page must not add another.
+    await Promise.resolve()
+    expect(notificationPermission).not.toHaveBeenCalled()
+    expect(notificationShow).not.toHaveBeenCalled()
   })
 
-  it('summarizes several resurfaced items through the ICU plural forms', async () => {
+  it('summarizes several resurfaced items through the ICU plural forms', () => {
     mountWith(i18nEn)
     snoozeDue?.(due([item('a', 'One'), item('b', 'Two'), item('c', 'Three')]))
 
-    const request = await shown()
-    expect(request.title).toBe('3 snoozed items')
-    expect(request.body).toBe('Your snoozed items are ready')
     expect(toastInfo).toHaveBeenCalledWith('3 snoozed items are back')
+    expect(notificationShow).not.toHaveBeenCalled()
   })
 
-  it('renders the active locale, not English, when the catalogue has a translation', async () => {
+  it('renders the active locale, not English, when the catalogue has a translation', () => {
     mountWith(i18nDe)
     snoozeDue?.(due([item('a', 'Quartalsbericht')]))
-
-    let request = await shown()
-    expect(request.title).toBe('Quartalsbericht')
-    expect(request.body).toBe('Dein zurückgestellter Eintrag ist bereit')
     expect(toastInfo).toHaveBeenCalledWith('„Quartalsbericht“ ist zurück aus dem Schlummer')
 
     toastInfo.mockClear()
-    notificationShow.mockClear()
     snoozeDue?.(due([item('a', 'Eins'), item('b', 'Zwei')]))
-
-    request = await shown()
-    expect(request.title).toBe('2 zurückgestellte Einträge')
-    expect(request.body).toBe('Deine zurückgestellten Einträge sind bereit')
     expect(toastInfo).toHaveBeenCalledWith('2 zurückgestellte Einträge sind zurück')
-  })
-
-  it('still collapses duplicate banners by resurfaced-id key', async () => {
-    mountWith(i18nEn)
-    snoozeDue?.(due([item('b', 'Two'), item('a', 'One')]))
-
-    expect((await shown()).key).toBe('inbox-snooze-due:a,b')
-  })
-
-  it('raises no banner when the platform denies notifications, but still toasts', async () => {
-    notificationPermission.mockResolvedValue('denied')
-    mountWith(i18nEn)
-    snoozeDue?.(due([item('a', 'Quarterly review')]))
-
-    await vi.waitFor(() => expect(notificationPermission).toHaveBeenCalled())
-    await Promise.resolve()
-    expect(notificationShow).not.toHaveBeenCalled()
-    expect(toastInfo).toHaveBeenCalledTimes(1)
-  })
-
-  it('shows the banner while macOS has not asked yet, since the show asks', async () => {
-    notificationPermission.mockResolvedValue('prompt')
-    mountWith(i18nEn)
-    snoozeDue?.(due([item('a', 'Quarterly review')]))
-
-    expect((await shown()).title).toBe('Quarterly review')
   })
 
   it('resubscribes on a language change', async () => {

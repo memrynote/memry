@@ -398,6 +398,13 @@ export function useNote(id: string | null, options: UseNoteOptions = {}): UseNot
     const invalidate = (): void => void queryClient.invalidateQueries({ queryKey: key })
     return subscribeToEvents(
       [
+        // A note read as absent may arrive later: a peer's note opened by its title while sync
+        // still writes its file (#3517). Its arrival sends `notes:created` only. A read already
+        // out folds a plain invalidation in, and may answer from before the arrival.
+        (live) =>
+          onNoteCreated((event) => {
+            if (event.note.id === id) rereadQueries(queryClient, key)
+          }, live),
         (live) =>
           onNoteUpdated((event) => {
             if (event.id === id) invalidate()
@@ -428,6 +435,9 @@ export function useNote(id: string | null, options: UseNoteOptions = {}): UseNot
       // mount's listeners. The note page reads again itself (`useNoteBody`, `startup-gap`): a
       // second read here would race it and count another `note_opened`.
       () => {
+        // Absent at a read that answered before these listeners went live: its `notes:created`
+        // may have gone to nobody.
+        if (queryClient.getQueryState(key)?.data === null) return invalidate()
         if (readOnMount || !readsAtMount) return
         const state = queryClient.getQueryState(key)
         const fetching = state?.fetchStatus === 'fetching'

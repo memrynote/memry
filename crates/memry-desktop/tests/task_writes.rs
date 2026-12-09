@@ -5,7 +5,8 @@
 use memry_desktop::tasks::service::TaskEvent;
 use memry_desktop::tasks::write_contract::{
     BulkIdsInput, BulkMoveInput, ConvertToSubtaskInput, TaskActivityListInput, TaskCompleteInput,
-    TaskCompletion, TaskCreateInput, TaskMoveInput, TaskReorderInput, TaskSubtasks,
+    TaskCompletion, TaskCompletionUndo, TaskCreateInput, TaskMoveInput, TaskReorderInput,
+    TaskSubtasks,
 };
 use memry_desktop::tasks::{MOVE_MANY_FAILED, REORDER_FAILED, TASK_NOT_FOUND};
 use serde_json::json;
@@ -181,6 +182,110 @@ fn tasks_complete_rolls_a_repeating_task_and_leaves_its_subtasks_open() {
         None,
         "tasks:complete does not cascade"
     );
+}
+
+#[test]
+fn tasks_undo_completion_restores_the_occurrence_and_deletes_the_next_one() {
+    let f = Fixture::new();
+    let id = f.daily("Water plants");
+    let doing = f.status(&f.project, false);
+    let before = f.view(&id);
+    assert_eq!(before.status_id.as_deref(), Some(doing.as_str()));
+
+    let completion = f
+        .service
+        .complete(TaskCompleteInput {
+            id: id.clone(),
+            ..TaskCompleteInput::default()
+        })
+        .unwrap()
+        .mutation;
+    let next = completion
+        .next_occurrence
+        .expect("the next occurrence")
+        .task
+        .id;
+    let undo = completion
+        .undo
+        .expect("a landed completion answers its undo");
+    assert_eq!(undo.created, std::slice::from_ref(&next));
+
+    let undone = f.service.undo_completion(undo).unwrap();
+
+    assert!(undone.mutation.success);
+    assert_eq!(
+        undone.events,
+        [
+            TaskEvent::Updated(id.clone()),
+            TaskEvent::Deleted(next.clone())
+        ]
+    );
+    let after = f.view(&id);
+    assert_eq!(after.status_id, before.status_id);
+    assert_eq!(after.completed_at, None);
+    assert_eq!(
+        after.repeat_config, before.repeat_config,
+        "the series is back"
+    );
+    assert!(
+        f.service.get(&next).unwrap().is_none(),
+        "the next occurrence is gone"
+    );
+}
+
+/// The next occurrence goes with its subtasks, as Electron's `deleteTask(nextOccurrenceId)`
+/// takes the branch (`packages/domain-tasks/src/commands.ts:431-452`): none stays live with a
+/// `parentId` naming a tombstone.
+#[test]
+fn tasks_undo_completion_deletes_the_next_occurrences_subtasks() {
+    let f = Fixture::new();
+    let id = f.daily("Water plants");
+    let completion = f
+        .service
+        .complete(TaskCompleteInput {
+            id: id.clone(),
+            ..TaskCompleteInput::default()
+        })
+        .unwrap()
+        .mutation;
+    let next = completion
+        .next_occurrence
+        .expect("the next occurrence")
+        .task
+        .id;
+    let step = f.subtask(&next);
+
+    let undone = f
+        .service
+        .undo_completion(completion.undo.expect("an undo"))
+        .unwrap();
+
+    assert_eq!(
+        undone.events,
+        [
+            TaskEvent::Updated(id),
+            TaskEvent::Deleted(step.clone()),
+            TaskEvent::Deleted(next)
+        ]
+    );
+    assert!(
+        f.service.get(&step).unwrap().is_none(),
+        "the subtask is gone"
+    );
+}
+
+#[test]
+fn tasks_undo_completion_refuses_a_field_no_undo_restores() {
+    let f = Fixture::new();
+    let id = f.daily("Water plants");
+    let undo: TaskCompletionUndo = serde_json::from_value(json!({
+        "changed": [{ "taskId": id, "fields": [{ "field": "id", "value": "other" }] }],
+        "created": []
+    }))
+    .unwrap();
+
+    assert!(f.service.undo_completion(undo).is_err());
+    assert_eq!(f.view(&id).id, id);
 }
 
 #[test]
@@ -507,6 +612,34 @@ fn tasks_move_into_a_done_status_rolls_a_repeating_task() {
 }
 
 #[test]
+fn tasks_move_into_a_done_status_announces_tags_changed_for_a_tagged_roll() {
+    let f = Fixture::new();
+    let id = daily_with(&f, json!({ "title": "Review", "tags": ["work"] }));
+    let done = f.status(&f.project, true);
+
+    let written = f
+        .service
+        .move_task(moved(
+            json!({ "taskId": id, "targetStatusId": done, "position": 0 }),
+        ))
+        .unwrap();
+
+    let [
+        TaskEvent::Moved(moved_id),
+        TaskEvent::Created(next),
+        TaskEvent::TagsChanged,
+    ] = written.events.as_slice()
+    else {
+        panic!(
+            "moved, the next occurrence, then its tags: {:?}",
+            written.events
+        );
+    };
+    assert_eq!(moved_id, &id);
+    assert_eq!(f.view(next).tags, ["work"]);
+}
+
+#[test]
 fn tasks_reorder_refuses_lists_of_different_lengths_and_lists_each_reordered_id() {
     let f = Fixture::new();
     let a = f.task("A", None, &[]);
@@ -532,12 +665,80 @@ fn tasks_reorder_refuses_lists_of_different_lengths_and_lists_each_reordered_id(
     assert!(written.mutation.success);
     assert_eq!(
         written.events,
-        [
-            TaskEvent::Reordered(a.clone()),
-            TaskEvent::Reordered("missing".to_owned())
-        ]
+        [TaskEvent::Reordered(vec![a.clone(), "missing".to_owned()])],
+        "one event for the whole reorder"
     );
     assert_eq!(f.view(&a).position, 7);
+}
+
+/// A reorder changes no text `fts_tasks` holds, so it writes no row of `index.db`. Each
+/// reordered task's row was rewritten before, and a 200-task reorder spent its tail in that
+/// commit (#3538). A rename after it still reaches the index.
+#[test]
+fn a_reorder_writes_nothing_to_the_search_index_and_a_rename_still_does() {
+    let f = Fixture::new();
+    let (search, _) = f.vault.search_reporting().unwrap();
+    let ids: Vec<String> = (0..20)
+        .map(|i| f.task(&format!("Plan {i}"), None, &[]))
+        .collect();
+    let index = search.index_handle();
+    let changes = || {
+        index
+            .call_blocking(|conn| Ok(conn.total_changes()))
+            .unwrap()
+    };
+
+    let before = changes();
+    let written = f
+        .service
+        .reorder(TaskReorderInput {
+            task_ids: ids.clone(),
+            positions: (0..20).rev().collect(),
+        })
+        .unwrap();
+    assert!(written.mutation.success);
+    assert_eq!(f.view(&ids[0]).position, 19);
+    assert_eq!(changes() - before, 0, "index.db rows a reorder wrote");
+
+    f.tasks
+        .set_title(ids[3].clone(), "Prune the quince".to_owned())
+        .unwrap();
+    let found = search.search("quince".to_owned(), None, 10).unwrap();
+    let titles: Vec<_> = found.tasks.into_iter().map(|task| task.title).collect();
+    assert_eq!(titles, ["Prune the quince"]);
+}
+
+/// `fts_tasks` holds a task's title, description and tags, and the refresh skips a row only
+/// when all three match: a description edit and a tag change each reach search, the old word
+/// gone and the new one found. A deleted task its undo restores is found again (#7178).
+#[test]
+fn a_description_or_tag_edit_and_a_restore_each_reach_the_search_index() {
+    let f = Fixture::new();
+    let (search, _) = f.vault.search_reporting().unwrap();
+    let id = f.task("Plan", None, &[]);
+    let found = |query: &str| -> Vec<String> {
+        let groups = search.search(query.to_owned(), None, 10).unwrap();
+        groups.tasks.into_iter().map(|task| task.id).collect()
+    };
+
+    for (patch, word) in [
+        (json!({ "description": "Prune the quince" }), "quince"),
+        (json!({ "description": "Water the medlar" }), "medlar"),
+        (json!({ "tags": ["orchard"] }), "orchard"),
+        (json!({ "tags": ["meadow"] }), "meadow"),
+    ] {
+        let written = f.service.update(f.update(&id, patch)).unwrap();
+        assert!(written.mutation.success);
+        assert_eq!(found(word), [id.as_str()], "{word} after its edit");
+    }
+    assert!(found("quince").is_empty(), "the replaced description");
+    assert!(found("orchard").is_empty(), "the replaced tag");
+
+    f.service.delete(&id, TaskSubtasks::Delete).unwrap();
+    assert!(found("medlar").is_empty(), "a deleted task");
+    let restored = f.service.restore(ids(&[&id])).unwrap();
+    assert_eq!(restored.mutation.count, 1);
+    assert_eq!(found("medlar"), [id.as_str()], "the restored task");
 }
 
 #[test]
@@ -625,6 +826,62 @@ fn bulk_writes_answer_their_count_and_announce_each_selected_task() {
         deleted.events,
         [TaskEvent::Deleted(a), TaskEvent::Deleted(b)]
     );
+}
+
+/// #3538: the undo of a bulk delete restores the same tasks, subtasks included, from the
+/// `deletedIds` the delete answered, queues one upsert each, and announces each as created.
+#[test]
+fn tasks_restore_brings_a_bulk_delete_back_under_the_same_ids() {
+    let f = Fixture::new();
+    let a = f.task("A", None, &["note-1"]);
+    let tagged = create(&f.project, json!({ "title": "B", "tags": ["home"] }));
+    let b = f
+        .service
+        .create(tagged)
+        .unwrap()
+        .mutation
+        .task
+        .unwrap()
+        .task
+        .id;
+    let step = f.subtask(&a);
+    let before = [f.view(&a), f.view(&b), f.view(&step)];
+    f.pushed();
+
+    let deleted = f.service.bulk_delete(ids(&[&a, &b])).unwrap().mutation;
+    assert_eq!(deleted.count, 2);
+    assert_eq!(deleted.deleted_ids, [step.clone(), a.clone(), b.clone()]);
+    f.pushed();
+
+    let restored = f
+        .service
+        .restore(BulkIdsInput {
+            ids: deleted.deleted_ids,
+        })
+        .unwrap();
+
+    assert_eq!(restored.mutation.count, 3);
+    assert_eq!(
+        restored.events,
+        [
+            TaskEvent::Created(step.clone()),
+            TaskEvent::Created(a.clone()),
+            TaskEvent::Created(b.clone()),
+            TaskEvent::TagsChanged
+        ]
+    );
+    let after = [f.view(&a), f.view(&b), f.view(&step)];
+    for (was, now) in before.iter().zip(&after) {
+        assert_eq!(
+            (&now.id, &now.parent_id, &now.project_id, now.position),
+            (&was.id, &was.parent_id, &was.project_id, was.position)
+        );
+        assert_eq!(
+            (&now.tags, &now.linked_note_ids),
+            (&was.tags, &was.linked_note_ids)
+        );
+    }
+    assert_eq!((f.outbox(&a), f.outbox(&b), f.outbox(&step)), (1, 1, 1));
 }
 
 #[test]

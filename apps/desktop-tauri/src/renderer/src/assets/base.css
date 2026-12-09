@@ -702,9 +702,10 @@
   margin-top: 0;
 }
 
-/* ===== CHECKBOX ALIGNMENT ===== */
+/* ===== CHECKBOX ALIGNMENT =====
+   The box sits on the first line, so a wrapped item reads from where it starts. */
 :root .bn-block-content[data-content-type='checkListItem'] {
-  align-items: center;
+  align-items: flex-start;
 }
 
 /* ===== CANCELED CHECKLIST ITEM =====

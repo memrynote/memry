@@ -23,6 +23,13 @@ pub enum TurnError {
     /// The vault closed; its agent starts no turn.
     #[error("The agent of this vault has stopped.")]
     Closed,
+    /// The conversation is not live in the open vault: never created, or deleted here or by sync.
+    #[error("This conversation no longer exists. It may have been deleted on another device.")]
+    Missing(String),
+    /// The vault's records could not say whether the conversation is live; no turn starts. The
+    /// storage error goes to the log only.
+    #[error("This conversation could not be read. Try again in a moment.")]
+    Unreadable,
 }
 
 #[derive(Default)]

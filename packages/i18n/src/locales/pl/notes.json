@@ -574,6 +574,11 @@
     "upload": {
       "failed": "Nie udało się załączyć tego pliku"
     },
+    "paste": {
+      "attachmentMissing": "Wklejonego załącznika nie ma już w sejfie, z którego został skopiowany, więc jego blok pominięto",
+      "attachmentFailed": "Nie udało się przenieść wklejonego załącznika do tej notatki, więc jego blok pominięto",
+      "filesUnreadable": "Nie udało się odczytać skopiowanych plików. Skopiuj je ponownie w menedżerze plików."
+    },
     "checkboxTask": {
       "converted": "Zamieniono pole wyboru na zadanie",
       "hint": "Nowe pole wyboru staje się zadaniem. Naciśnij {undo}, aby zostawić pole wyboru.",
@@ -1300,7 +1305,12 @@
       "resizeHtml": "Zmień rozmiar osadzonego pliku HTML",
       "alignLeft": "Wyrównaj do lewej",
       "alignCenter": "Wyrównaj do środka",
-      "alignRight": "Wyrównaj do prawej"
+      "alignRight": "Wyrównaj do prawej",
+      "uploadProgress": "Przesyłanie {percent}%",
+      "downloadProgress": "Pobieranie {percent}%",
+      "uploadDone": "Przesłano",
+      "downloadDone": "Pobrano",
+      "transferFailed": "Niepowodzenie"
     },
     "componentsNoteContentAreaTaskBlockTaskBlockRenderer": {
       "openInTaskPanel": "Otwórz w panelu zadań",

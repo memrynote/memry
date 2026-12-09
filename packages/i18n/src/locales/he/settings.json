@@ -1354,6 +1354,7 @@
         "notDownloaded": "לא הורד"
       },
       "cacheHint": "לא כלול באפליקציה · הורדה דרך ההגדרות · נשמר במכשיר הזה",
+      "redownloadNotice": "גרסה זו משתמשת במנוע קול חדש, ולכן יש להוריד שוב את Whisper Small (כ-490 MB).",
       "preparing": "מכין את Whisper Small…",
       "download": "הורדת Whisper Small",
       "apiKey": "מפתח API של OpenAI",
@@ -2442,7 +2443,8 @@
         "entitlement": "מפתחות המכשיר הזה שוחזרו, אבל הסנכרון דורש תוכנית Sync פעילה.",
         "unavailable": "מפתחות המכשיר הזה שוחזרו, אבל הסנכרון לא הצליח להתחיל. הוא ינסה שוב; אם זה לא קורה, יש להפעיל מחדש את Memry.",
         "unavailable-restart": "מפתחות המכשיר הזה שוחזרו, אבל הסנכרון לא הצליח להתחיל. יש להפעיל מחדש את Memry; אם הסנכרון עדיין לא מתחיל, יש להתנתק ולהתחבר שוב."
-      }
+      },
+      "statusLabel": "מצב סנכרון: {status}"
     },
     "pagesSettingsAiInlineSection": {
       "httpLocalhost11434V1": "http://localhost:11434/v1"

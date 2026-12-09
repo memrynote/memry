@@ -108,7 +108,10 @@ impl CoreError for EditorHostError {
             Self::Editor(EditorError::Unreadable { .. }) => {
                 (FailureKind::Crdt, "document_unreadable")
             }
-            Self::Editor(EditorError::Purged { .. }) => (FailureKind::Crdt, "document_purged"),
+            // The renderer opens the document again on either.
+            Self::Editor(EditorError::Purged { .. } | EditorError::Dropped { .. }) => {
+                (FailureKind::Crdt, "document_purged")
+            }
             Self::Editor(EditorError::Locked { .. }) => (FailureKind::Locked, "note_locked"),
             Self::Editor(EditorError::Excluded { .. }) => (FailureKind::Locked, "note_excluded"),
             Self::Editor(EditorError::LargeFile { .. }) => {

@@ -1,6 +1,7 @@
 /* oxlint-disable typescript/no-explicit-any */
 
 import type { BlockNoteEditor } from '@blocknote/core'
+import { hidesOsFiles } from '@/lib/drop-stage'
 import { pasteWithNoteMarkdown } from './paste-markdown'
 import { insertUrlAsLink, readBareUrl } from './paste-url-link'
 
@@ -49,6 +50,10 @@ interface PasteContext {
   }) => boolean | undefined
   /** The open note's vault path, so a pasted `![[image]]` resolves relative to it. */
   resolveNotePath?: () => Promise<string | undefined>
+  /** The open note's id, so blocks pasted from another note bring their attachments. */
+  getNoteId?: () => string | undefined
+  /** Pastes the files a Linux file manager copied, which WebKitGTK hides from the page. */
+  pasteOsFiles?: () => void
 }
 
 /**
@@ -69,14 +74,59 @@ function readTextWithUnixLineEndings(clipboard: DataTransfer): void {
   }
 }
 
+/** Zero-width joiners and BOMs survive `trim()`; Google Docs emits both. */
+const INVISIBLE = new RegExp('[\\s\\u200B-\\u200D\\uFEFF]', 'g')
+
+/**
+ * The `<img>` elements of a clipboard or drag HTML fragment that holds images
+ * and no text, or null when it holds text or no image.
+ */
+export function imagesInImageOnlyHtml(html: string): HTMLImageElement[] | null {
+  if (!html.trim()) return null
+  const doc = new DOMParser().parseFromString(html, 'text/html')
+  // Word and Google Docs ship a stylesheet inside the fragment; its rules are
+  // `textContent` and would read as "there is text here" forever.
+  doc.querySelectorAll('style, script, title').forEach((element) => element.remove())
+  const images = Array.from(doc.querySelectorAll('img'))
+  if (images.length === 0) return null
+  return (doc.body.textContent ?? '').replace(INVISIBLE, '') === '' ? images : null
+}
+
+/**
+ * A browser's Copy Image puts the picture on the clipboard twice: as an image
+ * file, and as `text/html` holding an `<img>` that points back at the web.
+ * BlockNote reads `text/html` ahead of files, so the note got a link to the
+ * page's URL instead of the picture, and a `blob:`, expired or cookie-bound URL
+ * showed nothing at all (#7199). When the HTML holds one image and no text, the
+ * paste reads the file. HTML with text (a page section, an Excel range, which
+ * also carries a picture of itself) still pastes as HTML, and so does HTML
+ * with several images.
+ */
+function readImageFileOverImageOnlyHtml(clipboard: DataTransfer): void {
+  if (!Array.from(clipboard.files).some((file) => file.type.startsWith('image/'))) return
+  if (imagesInImageOnlyHtml(clipboard.getData('text/html'))?.length !== 1) return
+  // BlockNote picks the flavour from `types`, so only the file is left to pick.
+  Object.defineProperty(clipboard, 'types', { value: ['Files'] })
+}
+
 export function handleEditorPaste({
   editor,
   event,
   defaultPasteHandler,
-  resolveNotePath
+  resolveNotePath,
+  getNoteId,
+  pasteOsFiles
 }: PasteContext): boolean | undefined {
   const clipboard = event?.clipboardData
-  if (clipboard) readTextWithUnixLineEndings(clipboard)
+  if (clipboard && pasteOsFiles && hidesOsFiles(clipboard)) {
+    event.preventDefault()
+    pasteOsFiles()
+    return true
+  }
+  if (clipboard) {
+    readTextWithUnixLineEndings(clipboard)
+    readImageFileOverImageOnlyHtml(clipboard)
+  }
 
   // A clipboard holding nothing but a URL becomes an inline link, wherever the
   // cursor is. The default handler would read it as markdown and replace the
@@ -90,7 +140,13 @@ export function handleEditorPaste({
   }
 
   if (!isSelectionInTableCell(editor)) {
-    return pasteWithNoteMarkdown(editor, defaultPasteHandler, resolveNotePath)
+    return pasteWithNoteMarkdown(
+      editor,
+      defaultPasteHandler,
+      resolveNotePath,
+      clipboard,
+      getNoteId?.()
+    )
   }
 
   // Both flags gate a markdown reading of `text/plain`: the first sniffs the

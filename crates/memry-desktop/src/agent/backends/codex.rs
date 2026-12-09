@@ -9,8 +9,8 @@ use serde_json::{Map, Value, json};
 use super::process::{CliCommand, LineParser};
 use super::{CODEX, CliEnv, Detector};
 use crate::agent::chat::{
-    AgentAccessMode, AgentBackendId, AgentTurnPermissions, BackendEvent, BackendEvents, BackendRun,
-    ChatBackend,
+    AgentAccessMode, AgentBackendId, AgentBackendOptions, AgentTurnPermissions, BackendEvent,
+    BackendEvents, BackendRun, ChatBackend, OneShotRun,
 };
 use crate::ai::local_agent::ToolError;
 
@@ -128,25 +128,19 @@ pub(super) struct CodexBackend {
 #[async_trait::async_trait]
 impl ChatBackend for CodexBackend {
     async fn run_turn(&self, run: BackendRun) -> Result<BackendEvents, String> {
-        let effort = run
-            .options
-            .reasoning_effort
-            .as_deref()
-            .unwrap_or(DEFAULT_CODEX_EFFORT);
-        if !EFFORTS.contains(&effort) {
-            return Err(format!("Unknown Codex reasoning effort: {effort}"));
-        }
+        let effort = effort(&run.options)?;
         let turn = self
             .env
             .prepare(&self.detector, CODEX, &run.vault_id)
             .await?;
+        let endpoint = self.env.endpoint()?;
         let on_argv = prompt_on_argv(&run.prompt, &turn.program);
         let args = codex_args(
             &turn.cwd,
             effort,
             run.options.model.as_deref(),
             run.permissions,
-            Some(&format!("{}/mcp", turn.endpoint.url)),
+            Some(&format!("{}/mcp", endpoint.url)),
             on_argv.then_some(run.prompt.as_str()),
         );
         tracing::info!(
@@ -156,7 +150,7 @@ impl ChatBackend for CodexBackend {
         let command = CliCommand {
             program: turn.program,
             args,
-            env: codex_env(&turn.endpoint.token, &run.write_grant, &run.window_id),
+            env: codex_env(&endpoint.token, &run.write_grant, &run.window_id),
             path_var: turn.path_var,
             cwd: turn.cwd,
             stdin: (!on_argv).then(|| run.prompt.into_bytes()),
@@ -164,7 +158,51 @@ impl ChatBackend for CodexBackend {
             backend: AgentBackendId::CodexCli,
             scratch: None,
         };
-        super::process::start(command, CodexParser, run.cancel)
+        self.env.start(command, CodexParser, run.cancel)
+    }
+
+    /// `generateTitle` and `summarize`: no MCP server, the default permissions (read-only
+    /// sandbox, no shell).
+    async fn run_oneshot(&self, run: OneShotRun) -> Result<BackendEvents, String> {
+        let effort = effort(&run.options)?;
+        let prepared = self
+            .env
+            .prepare(&self.detector, CODEX, &run.vault_id)
+            .await?;
+        let on_argv = prompt_on_argv(&run.prompt, &prepared.program);
+        let args = codex_args(
+            &prepared.cwd,
+            effort,
+            run.options.model.as_deref(),
+            AgentTurnPermissions::default(),
+            None,
+            on_argv.then_some(run.prompt.as_str()),
+        );
+        let command = CliCommand {
+            program: prepared.program,
+            args,
+            env: Vec::new(),
+            path_var: prepared.path_var,
+            cwd: prepared.cwd,
+            stdin: (!on_argv).then(|| run.prompt.into_bytes()),
+            label: CODEX.label,
+            backend: AgentBackendId::CodexCli,
+            scratch: None,
+        };
+        self.env.start(command, CodexParser, run.cancel)
+    }
+}
+
+/// The run's reasoning effort, the default when it names none.
+fn effort(options: &AgentBackendOptions) -> Result<&str, String> {
+    let effort = options
+        .reasoning_effort
+        .as_deref()
+        .unwrap_or(DEFAULT_CODEX_EFFORT);
+    if EFFORTS.contains(&effort) {
+        Ok(effort)
+    } else {
+        Err(format!("Unknown Codex reasoning effort: {effort}"))
     }
 }
 

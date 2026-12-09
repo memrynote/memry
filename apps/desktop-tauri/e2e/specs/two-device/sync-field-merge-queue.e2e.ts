@@ -133,8 +133,7 @@ async function openAccountSettings(page: Page): Promise<void> {
 }
 
 test.describe('Sync field merge and queue retry E2E', () => {
-  // TODO(#3517): OWNER-OFFLINE-PENDING-COUNT unskips this when the offline pending count is fixed.
-  test.skip('merges offline project fields and flushes queued task work after reconnect', async ({
+  test('merges offline project fields and flushes queued task work after reconnect', async ({
     app,
     appB,
     page: pageA,
@@ -253,8 +252,7 @@ test.describe('Sync field merge and queue retry E2E', () => {
     await waitForPendingCount(pageA, 0, SYNC_TIMEOUT)
   })
 
-  // TODO(#3517): OWNER-OFFLINE-PENDING-COUNT unskips this when the offline pending count is fixed.
-  test.skip('tombstones a deleted note and keeps the tombstone over an offline device update', async ({
+  test('tombstones a deleted note and keeps the tombstone over an offline device update', async ({
     appB,
     page: pageA,
     pageB,

@@ -238,6 +238,10 @@
     "voiceMemo": "Memo suara",
     "play": "Main",
     "pause": "Jeda",
+    "mute": "Senyapkan",
+    "unmute": "Nyahsenyap",
+    "seek": "Kedudukan main balik",
+    "volume": "Kelantangan",
     "audioPosition": "Kedudukan audio",
     "transcription": "Transkripsi",
     "processing": "sedang diproses",
@@ -255,6 +259,7 @@
   },
   "reminder": {
     "dataUnavailable": "Data peringatan tidak tersedia.",
+    "due": "Tarikh akhir {date}",
     "triggered": "Peringatan dicetuskan",
     "source": "Sumber",
     "journalTitle": "Jurnal — {date}",

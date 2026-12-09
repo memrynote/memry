@@ -40,6 +40,13 @@ on:
   # The merge queue (feat/tauri-v2) runs the full matrix on the merge-group commit; `paths` do not apply.
   merge_group:
   workflow_dispatch:
+    inputs:
+      # The Windows, Ubuntu and macOS checks of #3540 load the embedding model from the arm64 e2e
+      # artifacts. Off by default, so PR, queue and scheduled runs keep their time.
+      embed_worker:
+        description: Build the arm64 e2e memry-ml-worker with `embed` and check it embeds one string
+        type: boolean
+        default: false
   # Every 6 hours: the legs the merge queue skips (Apple Silicon, the windows-arm64 e2e specs) on the
   # head of feat/tauri-v2, the default branch, where schedules fire (#5035). A push the queue passed runs
   # none of them; a SHA a scheduled run already finished is skipped.
@@ -254,9 +261,6 @@ jobs:
 
       - name: sccache
         uses: ./.github/actions/sccache
-        with:
-          access-key-id: ${{ secrets.SCCACHE_R2_ACCESS_KEY_ID }}
-          secret-access-key: ${{ secrets.SCCACHE_R2_SECRET_ACCESS_KEY }}
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile --ignore-scripts
@@ -268,23 +272,9 @@ jobs:
           pnpm --filter @memry/extension exec wxt prepare
           pnpm lint
 
-      # A cache hit skips a typecheck, so every file a cached typecheck loads must be in its hash.
-      - name: Turbo typecheck inputs are complete
-        run: node tools/turbo-cache/check-task-inputs.mjs
-
       - name: Typecheck
-        # Turbo remote cache (tools/turbo-cache), read-only: a hit replays a typecheck the push-to-feat
-        # writer ran on the same inputs. No remote cache when TURBO_API or the signature key is unset,
-        # and none for a fork's pull request.
         # This step is also the IPC bindings check: desktop and desktop-tauri run `pnpm ipc:check` in
-        # pretypecheck, and their typecheck hash covers every file it reads (crates/**, the toolchain,
-        # contracts, i18n). A hit means ipc:check passed on identical inputs; a miss runs it here.
-        env:
-          TURBO_API: ${{ vars.TURBO_API }}
-          TURBO_TEAM: ${{ vars.TURBO_TEAM }}
-          TURBO_TOKEN: ${{ vars.TURBO_API != '' && secrets.TURBO_REMOTE_CACHE_SIGNATURE_KEY != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && secrets.TURBO_READ_TOKEN || '' }}
-          TURBO_REMOTE_CACHE_SIGNATURE_KEY: ${{ secrets.TURBO_REMOTE_CACHE_SIGNATURE_KEY }}
-          TURBO_CACHE: local:rw,remote:r
+        # pretypecheck.
         run: pnpm typecheck
 
       - name: sccache stats
@@ -470,11 +460,11 @@ jobs:
       - name: libsodium archives
         uses: ./.github/actions/libsodium-dist
 
+      # Linux x64 only: the repo's 10 GB Actions cache has room beside rust-cache's entries for one
+      # platform's sccache entries, and Linux x64 is the leg every pull request and merge group runs.
       - name: sccache
+        if: runner.os == 'Linux' && runner.arch == 'X64'
         uses: ./.github/actions/sccache
-        with:
-          access-key-id: ${{ secrets.SCCACHE_R2_ACCESS_KEY_ID }}
-          secret-access-key: ${{ secrets.SCCACHE_R2_SECRET_ACCESS_KEY }}
 
       # Only the Tauri app and the workspace packages it depends on: this job never runs the
       # Electron app, the extension or the sites, and their dependencies were a quarter of the
@@ -482,6 +472,21 @@ jobs:
       - &install
         name: Install dependencies
         run: pnpm install --frozen-lockfile --ignore-scripts --filter "@memry/desktop-tauri..."
+
+      # An e2e build reports the version a release published today would get, from the resolver
+      # publish-release.yml uses, instead of tauri.conf.json's 0.0.0: the sync socket refuses a
+      # version below the server's MIN_APP_VERSION, so a 0.0.0 e2e build run against staging gets no
+      # realtime pushes (#3537). The identifier and data dirs stay the e2e build's own.
+      - name: Release version for the e2e build
+        id: e2e-version
+        if: matrix.variant != 'debug'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --json tagName,isDraft,createdAt > "$RUNNER_TEMP/releases.json"
+          node scripts/resolve-release-version.mjs --releases-file "$RUNNER_TEMP/releases.json"
+          node scripts/release/version-config.mjs "$(sed -n 's/^app_version=//p' "$GITHUB_OUTPUT")" "$RUNNER_TEMP/version.conf.json"
 
       - name: Build (debug)
         if: matrix.variant == 'debug'
@@ -491,24 +496,38 @@ jobs:
         if: matrix.variant == 'e2e'
         env:
           VITE_MEMRY_E2E: '1'
-        run: pnpm --filter @memry/desktop-tauri exec tauri build --debug --no-bundle --features e2e --config src-tauri/tauri.e2e.conf.json --target ${{ matrix.triple }}
+        run: pnpm --filter @memry/desktop-tauri exec tauri build --debug --no-bundle --features e2e --config src-tauri/tauri.e2e.conf.json --config "$RUNNER_TEMP/version.conf.json" --target ${{ matrix.triple }}
 
       # File text (#3542 Step 25): the arm64 e2e legs also build the `memry-ml-worker` sidecar (pdf
-      # and ocr, without the embedding model, so no ONNX Runtime), fetch pdfium and ship both with
-      # the app, so the Windows and Ubuntu VMs run PDF and OCR and the windows-arm64 specs read
-      # attachments. The Tesseract cmake build is cached under the key rust-ci.yml shares.
+      # and ocr; `embed` too, linking ONNX Runtime, only in a dispatch with `embed_worker`), fetch
+      # pdfium and ship both with the app, so the Windows and Ubuntu VMs run PDF and OCR and the
+      # windows-arm64 specs read attachments. The Tesseract cmake build is cached under the key
+      # rust-ci.yml shares. macos-arm64 builds the worker (pdf and embed, no ocr) only in that dispatch.
+      # windows-arm64 adds `transcribe`, as its release worker (`native`) has: whisper.cpp is left out
+      # on that target, so the worker fails transcription with the #4888 reason the app shows, and
+      # memry-ml links ONNX Runtime for it in every windows-arm64 e2e build.
       - name: Tesseract sources
         if: matrix.variant == 'e2e' && contains(fromJSON('["windows-arm64","linux-arm64"]'), matrix.platform)
         uses: ./.github/actions/tesseract-sources
         with:
           save: ${{ github.ref == 'refs/heads/feat/tauri-v2' }}
 
+      # After the app build, so ORT_LIB_LOCATION reaches only the worker's.
+      - name: ONNX Runtime static library (embed or transcribe worker)
+        if: matrix.variant == 'e2e' && (matrix.platform == 'windows-arm64' || (contains(fromJSON('["linux-arm64","macos-arm64"]'), matrix.platform) && github.event_name == 'workflow_dispatch' && inputs.embed_worker))
+        uses: ./.github/actions/ort-static
+        with:
+          token: ${{ github.token }}
+
       - name: Build memry-ml-worker and fetch pdfium
-        if: matrix.variant == 'e2e' && contains(fromJSON('["windows-arm64","linux-arm64"]'), matrix.platform)
+        if: matrix.variant == 'e2e' && (contains(fromJSON('["windows-arm64","linux-arm64"]'), matrix.platform) || (matrix.platform == 'macos-arm64' && github.event_name == 'workflow_dispatch' && inputs.embed_worker))
+        env:
+          FEATURES: ${{ matrix.platform == 'macos-arm64' && 'pdf,embed' || format('pdf,ocr{0}{1}', (github.event_name == 'workflow_dispatch' && inputs.embed_worker) && ',embed' || '', matrix.platform == 'windows-arm64' && ',transcribe' || '') }}
         run: |
-          (cd crates && cargo build -p memry-ml-worker --bin memry-ml-worker --no-default-features --features pdf,ocr --target ${{ matrix.triple }})
+          (cd crates && cargo build -p memry-ml-worker --bin memry-ml-worker --no-default-features --features "$FEATURES" --target ${{ matrix.triple }})
           case "${{ matrix.platform }}" in
             windows-arm64) target=win32-arm64 ;;
+            macos-arm64) target=darwin-arm64 ;;
             *) target=linux-arm64 ;;
           esac
           node scripts/fetch-pdfium.mjs --target "$target"
@@ -528,6 +547,13 @@ jobs:
           esac
           bin="crates/target/${{ matrix.triple }}/debug/$name"
           echo "path=$bin" >> "$GITHUB_OUTPUT"
+
+      # `package_info().version` (the log header, X-App-Version, About) is this string literal.
+      - name: The e2e build carries the release version
+        if: matrix.variant == 'e2e'
+        env:
+          APP_VERSION: ${{ steps.e2e-version.outputs.app_version }}
+        run: grep -q -F -- "${APP_VERSION:?}" "${{ steps.binary.outputs.path }}" && echo "the e2e build reports $APP_VERSION"
 
       - name: Launch smoke
         timeout-minutes: 5
@@ -558,7 +584,7 @@ jobs:
       # (`debug_resource_dir`, ml_worker.rs).
       - name: Stage the app with its file text files
         id: stage
-        if: matrix.variant == 'e2e' && contains(fromJSON('["windows-arm64","linux-arm64"]'), matrix.platform)
+        if: matrix.variant == 'e2e' && (contains(fromJSON('["windows-arm64","linux-arm64"]'), matrix.platform) || (matrix.platform == 'macos-arm64' && github.event_name == 'workflow_dispatch' && inputs.embed_worker))
         run: |
           dir="$RUNNER_TEMP/app-artifact"
           bin="${{ steps.binary.outputs.path }}"
@@ -567,7 +593,8 @@ jobs:
           worker=memry-ml-worker
           if [ "${{ runner.os }}" = Windows ]; then worker=memry-ml-worker.exe; fi
           cp "$(dirname "$bin")/$worker" "$dir/"
-          cp -R apps/desktop-tauri/src-tauri/resources/pdfium apps/desktop-tauri/src-tauri/resources/tessdata "$dir/resources/"
+          cp -R apps/desktop-tauri/src-tauri/resources/pdfium "$dir/resources/"
+          if [ "${{ runner.os }}" != macOS ]; then cp -R apps/desktop-tauri/src-tauri/resources/tessdata "$dir/resources/"; fi
           ls -R "$dir" | head -30
           echo "dir=$dir" >> "$GITHUB_OUTPUT"
 
@@ -577,6 +604,27 @@ jobs:
           name: memry-tauri-${{ matrix.variant }}-${{ matrix.platform }}
           path: ${{ steps.stage.outputs.dir || steps.binary.outputs.path }}
           retention-days: 14
+
+      # The uploaded worker loads the embedding model's text files (pinned in e2e/models.lock, the
+      # layout `--model-cache` reads) and embeds one string.
+      - name: The worker embeds (embed worker)
+        if: matrix.variant == 'e2e' && contains(fromJSON('["windows-arm64","linux-arm64","macos-arm64"]'), matrix.platform) && github.event_name == 'workflow_dispatch' && inputs.embed_worker
+        timeout-minutes: 10
+        run: |
+          temp="$RUNNER_TEMP"
+          if [ "$RUNNER_OS" = Windows ]; then temp=$(cygpath -m "$temp"); fi
+          grep -v '^#' apps/desktop-tauri/e2e/models.lock | grep ' onnx-community/embeddinggemma-2-ONNX ' | while read -r sum size repo revision file; do
+            dest="$temp/e2e-models/$repo/$file"
+            mkdir -p "$(dirname "$dest")"
+            curl -fsSL --retry 3 -o "$dest" "https://huggingface.co/$repo/resolve/$revision/$file"
+            if [ "$(wc -c < "$dest" | tr -d ' ')" != "$size" ] || [ "$(cmake -E sha256sum "$dest" | cut -d' ' -f1)" != "$sum" ]; then
+              echo "::error::$repo/$file does not match its pin in e2e/models.lock"
+              exit 1
+            fi
+          done
+          worker="$(dirname "${{ steps.binary.outputs.path }}")/memry-ml-worker"
+          if [ "$RUNNER_OS" = Windows ]; then worker="$worker.exe"; fi
+          node scripts/release/smoke-embed.mjs "$worker" apps/desktop-tauri/src-tauri/resources/pdfium "$temp/e2e-models"
 
       # The spec steps below run in a build leg without `shards` (an unsharded e2e platform) and in
       # each e2e leg; e2e-build-* (these steps with `shards` and no `shard`/`multi`) only builds and uploads.
@@ -612,7 +660,7 @@ jobs:
           MEMRY_E2E_FILE_TEXT: ${{ matrix.platform == 'windows-arm64' && '1' || '' }}
           # One app per vCPU: 4 on the Windows runners, 2 on the 3-vCPU macOS runner.
           MEMRY_E2E_WORKERS: ${{ runner.os == 'Windows' && '4' || '2' }}
-          MEMRY_E2E_SHARD: ${{ matrix.shard && format('{0}/{1}', matrix.shard, matrix.shards) || '' }}
+          MEMRY_E2E_SHARD: ${{ matrix.shard && format('{0}/{1}', matrix.shard, matrix.shards) || matrix.multi && format('{0}/{1}', matrix.multi, matrix.multis) || '' }}
           MULTI_ONLY: ${{ matrix.multi && '1' || '' }}
         run: |
           if [ -n "$MULTI_ONLY" ]; then
@@ -635,7 +683,7 @@ jobs:
           # On the shared display no window is focused and `document.hasFocus()` is false, and
           # WebKitGTK then collapses a contenteditable selection (#3967).
           MEMRY_E2E_DISPLAY_PER_APP: '1'
-          MEMRY_E2E_SHARD: ${{ matrix.shard && format('{0}/{1}', matrix.shard, matrix.shards) || '' }}
+          MEMRY_E2E_SHARD: ${{ matrix.shard && format('{0}/{1}', matrix.shard, matrix.shards) || matrix.multi && format('{0}/{1}', matrix.multi, matrix.multis) || '' }}
           MULTI_ONLY: ${{ matrix.multi && '1' || '' }}
         run: |
           if [ -n "$MULTI_ONLY" ]; then
@@ -663,7 +711,7 @@ jobs:
         if: always() && matrix.variant == 'e2e' && matrix.platform != 'linux-arm64' && (!matrix.shards || matrix.shard || matrix.multi)
         uses: actions/upload-artifact@v4
         with:
-          name: e2e-results-${{ matrix.platform }}${{ matrix.multi && '-multi' || (matrix.shard && format('-{0}', matrix.shard) || '') }}
+          name: e2e-results-${{ matrix.platform }}${{ matrix.multi && format('-multi-{0}', matrix.multi) || (matrix.shard && format('-{0}', matrix.shard) || '') }}
           path: apps/desktop-tauri/test-results/e2e
           if-no-files-found: ignore
           retention-days: 7
@@ -689,14 +737,14 @@ jobs:
     steps: *build-steps
 
   e2e-linux:
-    name: E2E ${{ matrix.multi && 'multi' || format('specs {0}/{1}', matrix.shard, matrix.shards) }} (${{ matrix.platform }})
+    name: E2E ${{ matrix.multi && (matrix.multis > 1 && format('multi {0}/{1}', matrix.multi, matrix.multis) || 'multi') || format('specs {0}/{1}', matrix.shard, matrix.shards) }} (${{ matrix.platform }})
     needs: [plan, e2e-build-linux]
     if: ${{ !cancelled() && needs.e2e-build-linux.result == 'success' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     strategy:
       fail-fast: false
-      matrix: ${{ fromJSON(needs.plan.outputs.e2e_linux || '{"include":[{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"shard":1},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"shard":2},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"shard":3},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"shard":4},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"shard":5},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"shard":6},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"shard":7},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"shard":8},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"multi":true}]}') }}
+      matrix: ${{ fromJSON(needs.plan.outputs.e2e_linux || '{"include":[{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"shard":1},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"shard":2},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"shard":3},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"shard":4},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"shard":5},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"shard":6},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"shard":7},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"shard":8},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"multis":2,"multi":1},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"multis":2,"multi":2}]}') }}
     defaults:
       run:
         shell: bash
@@ -758,7 +806,7 @@ jobs:
     steps: *build-steps
 
   e2e-windows:
-    name: E2E ${{ matrix.multi && 'multi' || format('specs {0}/{1}', matrix.shard, matrix.shards) }} (${{ matrix.platform }})
+    name: E2E ${{ matrix.multi && (matrix.multis > 1 && format('multi {0}/{1}', matrix.multi, matrix.multis) || 'multi') || format('specs {0}/{1}', matrix.shard, matrix.shards) }} (${{ matrix.platform }})
     needs: [plan, e2e-build-windows]
     if: ${{ !cancelled() && needs.e2e-build-windows.result == 'success' }}
     runs-on: ${{ matrix.os }}
@@ -791,9 +839,9 @@ jobs:
         shell: bash
     steps: *build-steps
 
-  # Half the specs per shard on the slower arm64 runner, after a ~7-min dependency install.
+  # A third of the specs per shard on the slower arm64 runner, after a ~7-min dependency install.
   e2e-windows-arm64:
-    name: E2E ${{ matrix.multi && 'multi' || format('specs {0}/{1}', matrix.shard, matrix.shards) }} (${{ matrix.platform }})
+    name: E2E ${{ matrix.multi && (matrix.multis > 1 && format('multi {0}/{1}', matrix.multi, matrix.multis) || 'multi') || format('specs {0}/{1}', matrix.shard, matrix.shards) }} (${{ matrix.platform }})
     needs: [plan, e2e-build-windows-arm64]
     if: ${{ !cancelled() && needs.e2e-build-windows-arm64.result == 'success' }}
     runs-on: ${{ matrix.os }}
@@ -827,7 +875,7 @@ jobs:
     steps: *build-steps
 
   e2e-macos:
-    name: E2E ${{ matrix.multi && 'multi' || format('specs {0}/{1}', matrix.shard, matrix.shards) }} (${{ matrix.platform }})
+    name: E2E ${{ matrix.multi && (matrix.multis > 1 && format('multi {0}/{1}', matrix.multi, matrix.multis) || 'multi') || format('specs {0}/{1}', matrix.shard, matrix.shards) }} (${{ matrix.platform }})
     needs: [plan, e2e-build-macos]
     if: ${{ !cancelled() && needs.e2e-build-macos.result == 'success' }}
     runs-on: ${{ matrix.os }}
@@ -844,8 +892,9 @@ jobs:
   # embedding model, and local transcription on Whisper. Its own job, so the 8 Linux shards keep
   # their time: it builds the e2e app and a memry-ml-worker with `embed` and `transcribe` beside it,
   # and seeds the models from e2e/models.lock (pinned revisions, sha256 checked; cached under the
-  # lock's hash). The tier runs it for a diff that can change search, embeddings or voice (tier.sh
-  # `e2e_models`), and on the 6-hourly schedule of feat/tauri-v2.
+  # lock's hash). It also runs the ignored real-model test of tests/transcribe.rs on that model. The
+  # tier runs it for a diff that can change search, embeddings or voice (tier.sh `e2e_models`), and
+  # on the 6-hourly schedule of feat/tauri-v2.
   e2e-models:
     name: E2E model specs (linux-x64)
     needs: plan
@@ -925,22 +974,35 @@ jobs:
 
       - name: sccache
         uses: ./.github/actions/sccache
-        with:
-          access-key-id: ${{ secrets.SCCACHE_R2_ACCESS_KEY_ID }}
-          secret-access-key: ${{ secrets.SCCACHE_R2_SECRET_ACCESS_KEY }}
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile --ignore-scripts --filter "@memry/desktop-tauri..."
 
+      # As in the build legs (`e2e-version`): the release version, not 0.0.0.
+      - name: Release version for the e2e build
+        id: e2e-version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --json tagName,isDraft,createdAt > "$RUNNER_TEMP/releases.json"
+          node scripts/resolve-release-version.mjs --releases-file "$RUNNER_TEMP/releases.json"
+          node scripts/release/version-config.mjs "$(sed -n 's/^app_version=//p' "$GITHUB_OUTPUT")" "$RUNNER_TEMP/version.conf.json"
+
       - name: Build (e2e)
         env:
           VITE_MEMRY_E2E: '1'
-        run: pnpm --filter @memry/desktop-tauri exec tauri build --debug --no-bundle --features e2e --config src-tauri/tauri.e2e.conf.json
+        run: pnpm --filter @memry/desktop-tauri exec tauri build --debug --no-bundle --features e2e --config src-tauri/tauri.e2e.conf.json --config "$RUNNER_TEMP/version.conf.json"
 
       # The other half of `No e2e command in the binary`: the string that step must not find is in
       # an e2e build, so that step would see it if the override leaked into a build without `e2e`.
       - name: The e2e build carries the model host override
         run: grep -q MEMRY_MODEL_BASE_URL crates/target/debug/memrynote
+
+      - name: The e2e build carries the release version
+        env:
+          APP_VERSION: ${{ steps.e2e-version.outputs.app_version }}
+        run: grep -q -F -- "${APP_VERSION:?}" crates/target/debug/memrynote && echo "the e2e build reports $APP_VERSION"
 
       # Built from crates/ so its .cargo/config.toml (whisper.cpp's `[env]`) applies; it lands beside
       # the app in crates/target/debug, where a dev build looks for it. pdfium for the `pdf` feature
@@ -979,6 +1041,29 @@ jobs:
         with:
           path: ${{ runner.temp }}/e2e-models
           key: e2e-models-${{ hashFiles('apps/desktop-tauri/e2e/models.lock') }}
+
+      # tests/transcribe.rs requires the worker's `native` feature, so the test build links
+      # Tesseract: the cmake build is restored from the key rust-ci.yml saves.
+      - name: Tesseract sources
+        uses: ./.github/actions/tesseract-sources
+        with:
+          save: 'false'
+
+      # The pinned Whisper model through the real worker binary, again after a kill (#3541). Selected
+      # by its exact name, so the other ignored tests (transcribe_60s_perf_report among them) stay
+      # off; a renamed test fails the step instead of running nothing.
+      - name: memry-ml-worker real transcription
+        working-directory: crates
+        timeout-minutes: 30
+        env:
+          MEMRY_WHISPER_MODEL: ${{ runner.temp }}/e2e-models/ggerganov/whisper.cpp/ggml-small.bin
+        run: |
+          test=the_pinned_model_hears_the_fixture_and_again_after_a_kill
+          cargo test -p memry-ml-worker --test transcribe -- --ignored --exact "$test" 2>&1 | tee "$RUNNER_TEMP/transcribe.log"
+          if ! grep -qxF "test $test ... ok" "$RUNNER_TEMP/transcribe.log"; then
+            echo "::error::$test did not run and pass"
+            exit 1
+          fi
 
       - name: E2E model specs
         env:

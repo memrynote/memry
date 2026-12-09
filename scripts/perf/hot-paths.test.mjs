@@ -199,7 +199,12 @@ describe('perf/hot-paths.json', () => {
         ...HOT_PATHS,
         // Owner budgets #3558 Context lists for a path its list does not name.
         'inbox list search over 5,000 items',
-        'markdown import of the 1,000-note bench folder'
+        'markdown import of the 1,000-note bench folder',
+        // #3538 Performance budgets for task commands other than `tasks:list`.
+        'task commands over 5,000 tasks',
+        // #3545 Performance budgets for the MCP server and the transcript load.
+        'agent MCP request handling',
+        'agent conversation open'
       ])
     )
   })

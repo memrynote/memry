@@ -1354,6 +1354,7 @@
         "notDownloaded": "Nie pobrano"
       },
       "cacheHint": "Nie jest dołączony do aplikacji · Pobierany z Ustawień · Przechowywany na tym urządzeniu",
+      "redownloadNotice": "Ta wersja używa nowego silnika mowy, więc Whisper Small trzeba pobrać ponownie (około 490 MB).",
       "preparing": "Przygotowywanie Whisper Small…",
       "download": "Pobierz Whisper Small",
       "apiKey": "Klucz API OpenAI",
@@ -2442,7 +2443,8 @@
         "entitlement": "Klucze tego urządzenia zostały przywrócone, ale synchronizacja wymaga aktywnego planu Sync.",
         "unavailable": "Klucze tego urządzenia zostały przywrócone, ale nie udało się uruchomić synchronizacji. Zostanie ponowiona; jeśli nie ruszy, uruchom Memry ponownie.",
         "unavailable-restart": "Klucze tego urządzenia zostały przywrócone, ale nie udało się uruchomić synchronizacji. Uruchom Memry ponownie; jeśli synchronizacja nadal się nie uruchomi, wyloguj się i zaloguj ponownie."
-      }
+      },
+      "statusLabel": "Stan synchronizacji: {status}"
     },
     "pagesSettingsAiInlineSection": {
       "httpLocalhost11434V1": "http://localhost:11434/v1"

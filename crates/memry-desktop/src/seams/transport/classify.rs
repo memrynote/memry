@@ -9,13 +9,15 @@ use tokio_tungstenite::tungstenite::Error as WsError;
 /// RFC 6455 §7.4.1: 1006 is "closed abnormally".
 pub const ABNORMAL_CLOSURE: u16 = 1006;
 
-pub fn http_failure(error: &reqwest::Error, timeout_ms: u64) -> TransportError {
+/// The URL is dropped first: a presigned URL's query is a credential, and `reqwest` prints it.
+pub fn http_failure(error: reqwest::Error, timeout_ms: u64) -> TransportError {
+    let error = error.without_url();
     if error.is_timeout() {
         return TransportError::Timeout {
             elapsed_ms: timeout_ms,
         };
     }
-    if let Some(what) = tls_failure(error) {
+    if let Some(what) = tls_failure(&error) {
         return TransportError::Tls { what };
     }
     TransportError::Failed {

@@ -64,7 +64,7 @@ fn failed(error: CanvasError) -> CommandError {
 }
 
 /// Announces a created canvas, and that it is held back from sync when it is.
-fn announce_created<R: Runtime>(app: &AppHandle<R>, written: &Written) {
+pub(crate) fn announce_created<R: Runtime>(app: &AppHandle<R>, written: &Written) {
     broadcast(
         app,
         CanvasCreatedEvent {
@@ -439,7 +439,7 @@ pub async fn canvas_list_assets<R: Runtime>(
     .await
 }
 
-fn live<R: Runtime>(app: &AppHandle<R>) -> tauri::State<'_, LiveCanvases> {
+pub(crate) fn live<R: Runtime>(app: &AppHandle<R>) -> tauri::State<'_, LiveCanvases> {
     app.manage(LiveCanvases::default());
     app.state::<LiveCanvases>()
 }

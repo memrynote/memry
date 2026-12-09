@@ -1,14 +1,28 @@
 //! The preview an approval card draws for a pending write (`agent:previewDiff`): the port of
 //! Electron's `agent/preview/` (`buildPreviewDiffResponse`, `preview/index.ts:16`) for the write
-//! tools this build runs: the note and folder writes and `vault_update_journal_entry`. Each
-//! builder reads the item through the owner its write uses, so the "before" is what the write
-//! lands on. The other tools have no builder here yet and answer [`PreviewError::NotPorted`].
+//! tools this build runs: the note, folder, task, project, status, inbox and canvas writes,
+//! `vault_insert_at_cursor`, the tag, bulk, copy and artifact writes, the journal writes, and
+//! `vault_desktop_write` ([`preview_desktop_write`]).
+//! Each builder reads the item through the owner its write uses, so the "before" is what the
+//! write lands on. The other tools have no builder here yet and answer
+//! [`PreviewError::NotPorted`].
 
+mod canvas;
+mod desktop;
 mod folders;
 mod format;
+mod inbox;
+mod note_actions;
 mod notes;
+mod projects;
+mod tasks;
 
+use std::path::Path;
+use std::sync::Arc;
+
+use memry_core::api::errors::StorageError;
 use memry_core::domain::note_list::ListedNote;
+use memry_core::seams::secure_store::SecureStore;
 use serde::Serialize;
 use serde_json::Value;
 use thiserror::Error;
@@ -16,6 +30,7 @@ use thiserror::Error;
 use self::format::optional_field;
 use super::arg;
 use super::read_notes::{self, folder_of};
+use super::{now_ms, read_inbox, vault_roots};
 use crate::agent::mcp::ToolError;
 use crate::agent::runtime::PreviewKind;
 use crate::journal;
@@ -23,7 +38,9 @@ use crate::notes::agent_update::BodyMerge;
 use crate::notes::error::NotesError;
 use crate::notes::read;
 use crate::notes::service::NotesService;
+use crate::registry::VaultRegistry;
 use crate::session::OpenVault;
+use crate::tasks::service::TasksService;
 
 /// `PreviewDiffResponseSchema` (`ipc-agent.ts:676`). `title`, `current` and `candidate` are the
 /// legacy note-body triple, filled from `preview`.
@@ -110,6 +127,106 @@ pub enum PreviewError {
     /// The folder listing a folder delete counts, refused as `vault_list_folder` refuses it.
     #[error(transparent)]
     Listing(#[from] ToolError),
+    /// The task a task write's card names could not be read.
+    #[error(transparent)]
+    TaskRead(#[from] StorageError),
+    /// The inbox item an inbox write's card names could not be read.
+    #[error("{}", .0.message)]
+    InboxRead(ToolError),
+    /// The canvas a canvas write's card names, refused as `vault_read_canvas` refuses it.
+    #[error(transparent)]
+    Canvas(ToolError),
+    /// A file export the write would refuse (`desktop_export::export_request`): its card offers
+    /// nothing to approve.
+    #[error("{}", .0.message)]
+    Refused(ToolError),
+}
+
+/// Whether `tool` called with `args` is a task write, previewed by [`preview_task_diff`] over
+/// the vault's tasks: a task tool, or a tag edit on a task.
+pub fn is_task_write(tool: &str, args: &Value) -> bool {
+    tasks::TOOLS.contains(&tool) || super::is_task_tag(tool, args)
+}
+
+/// `buildPreviewDiffResponse` for a task write: the task read through `tasks`, the owner the
+/// write lands through.
+pub fn preview_task_diff(
+    tasks: &TasksService,
+    tool: &str,
+    args: &Value,
+) -> Result<PreviewDiffResponse, PreviewError> {
+    Ok(response(tasks::task_preview(tasks, tool, args)?))
+}
+
+/// Whether `tool` is a project or status write, previewed by [`preview_project_diff`].
+pub fn is_project_write(tool: &str) -> bool {
+    projects::TOOLS.contains(&tool)
+}
+
+/// `buildPreviewDiffResponse` for a project or status write, read through `tasks`, the owner
+/// the write lands through; a project delete counts its linked items in `open`.
+pub fn preview_project_diff(
+    tasks: &TasksService,
+    open: &OpenVault,
+    tool: &str,
+    args: &Value,
+) -> Result<PreviewDiffResponse, PreviewError> {
+    Ok(response(projects::project_preview(
+        tasks, open, tool, args,
+    )?))
+}
+
+/// Whether `tool` is an inbox write, previewed by [`preview_inbox_diff`].
+pub fn is_inbox_write(tool: &str) -> bool {
+    inbox::TOOLS.contains(&tool)
+}
+
+/// `buildPreviewDiffResponse` for an inbox write: the item read as `vault_get_inbox_item` reads
+/// it, through the inbox the write lands in; `identity` opens it, as for the write.
+pub fn preview_inbox_diff(
+    open: &OpenVault,
+    identity: Arc<dyn SecureStore>,
+    tool: &str,
+    args: &Value,
+) -> Result<PreviewDiffResponse, PreviewError> {
+    let read = |id: &str| {
+        let args = serde_json::json!({ "id": id });
+        read_inbox::call("vault_get_inbox_item", &args, open, identity, now_ms())
+    };
+    let preview = inbox::inbox_preview(tool, args, read).map_err(PreviewError::InboxRead)?;
+    Ok(response(preview))
+}
+
+/// Whether `tool` is a canvas write, previewed by [`preview_canvas_diff`] over the canvases.
+pub fn is_canvas_write(tool: &str) -> bool {
+    canvas::TOOLS.contains(&tool)
+}
+
+/// `buildPreviewDiffResponse` for a canvas write: the canvas read as `vault_read_canvas` reads
+/// it, `identity` opening the vault's settings and canvases.
+pub fn preview_canvas_diff(
+    open: &OpenVault,
+    identity: Arc<dyn SecureStore>,
+    tool: &str,
+    args: &Value,
+) -> Result<PreviewDiffResponse, PreviewError> {
+    let preview = canvas::canvas_preview(open, identity, tool, args);
+    Ok(response(preview.map_err(PreviewError::Canvas)?))
+}
+
+/// `buildPreviewDiffResponse` for `vault_desktop_write`: the operation, and for a file export the
+/// note and the file it creates, kept out of every vault of `registry` and out of `data_dir` as the
+/// write is.
+pub fn preview_desktop_write(
+    open: &OpenVault,
+    registry: &VaultRegistry,
+    data_dir: &Path,
+    args: &Value,
+) -> Result<PreviewDiffResponse, PreviewError> {
+    let title_of = |id: &str| Ok(read_note(open, id)?.map(|note| note.title));
+    let roots = vault_roots(&open.path, registry);
+    let preview = desktop::desktop_write(args, &roots, data_dir, title_of)?;
+    Ok(response(preview))
 }
 
 /// `buildPreviewDiffResponse`: the preview of `tool` called with `args` over the open vault.
@@ -129,6 +246,9 @@ pub fn preview_diff(
             let id = arg(args, "id").unwrap_or_default();
             notes::delete_note(args, delete_target(open, id)?)
         }
+        "vault_insert_at_cursor" => {
+            notes::insert_at_cursor(args, |id| Ok(read_note(open, id)?.map(|note| note.title)))?
+        }
         "vault_create_folder" => folders::create_folder(args),
         "vault_rename_folder" => folders::rename_folder(args),
         "vault_delete_folder" => {
@@ -140,6 +260,9 @@ pub fn preview_diff(
             let day = notes.journal(open)?;
             let entry = journal::entry(open, &day, arg(args, "date").unwrap_or_default())?;
             update_journal_entry(args, entry.map(|entry| (entry.id, entry.content)))
+        }
+        _ if note_actions::TOOLS.contains(&tool) => {
+            note_actions::preview_of(open, notes, tool, args)?
         }
         _ => return Err(PreviewError::NotPorted(tool.to_owned())),
     };
@@ -161,8 +284,7 @@ struct StoredNote {
     title: String,
     context: Option<String>,
     body: String,
-    /// How many tags it carries.
-    tags: usize,
+    tags: Vec<String>,
 }
 
 /// `notes.read` (`handles-adapter.ts:141`): a filed binary reads as its row with no body and no
@@ -197,14 +319,14 @@ fn stored(open: &OpenVault, listed: ListedNote) -> Result<Option<StoredNote>, Pr
             context: folder_of(&listed.path),
             title: listed.title,
             body: String::new(),
-            tags: 0,
+            tags: Vec::new(),
         }));
     }
     Ok(read::get_entry(open, &listed.id)?.map(|note| StoredNote {
         context: folder_of(&note.path),
         title: note.title,
         body: note.content,
-        tags: note.tags.len(),
+        tags: note.tags,
     }))
 }
 

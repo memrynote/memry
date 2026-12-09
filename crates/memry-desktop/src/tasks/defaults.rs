@@ -16,10 +16,41 @@ use memry_core::seams::secure_store::SecureStore;
 
 use crate::session::{OpenStage, Session};
 
-/// Seeds the Inbox at every open, before sync starts (as Electron seeds before its sync).
-/// A failure (no device identity, a locked keychain) is logged by the session and leaves the
-/// vault open without one; the next open tries again.
+/// Seeds the Inbox at every open, before sync starts (as Electron seeds before its sync), and
+/// merges the tag definitions that are one tag, as Electron's `convergeTagIdentity` does at every
+/// open (chapter 13 §13.7.7). A failure (no device identity, a locked keychain) is logged by the
+/// session and leaves the vault open; the next open tries again.
 pub fn register(session: &Session, store: Arc<dyn SecureStore>) {
+    let tags_store = store.clone();
+    session.on_open(
+        "tag-identity",
+        OpenStage::Defaults,
+        Arc::new(move |view| {
+            let not_merged =
+                |error: &dyn std::fmt::Display| format!("tag definitions were not merged: {error}");
+            ensure_device_identity(tags_store.clone()).map_err(|error| not_merged(&error))?;
+            let merged = view
+                .vault
+                .tasks(tags_store.clone())
+                .map_err(|error| not_merged(&error))?
+                .merge_duplicate_tag_definitions()
+                .map_err(|error| not_merged(&error))?;
+            if merged.deleted > 0 {
+                tracing::info!(
+                    scope = "TagIdentity",
+                    "merged {} tag definitions that are one tag",
+                    merged.deleted
+                );
+            }
+            for (survivor, error) in merged.failed {
+                tracing::warn!(
+                    scope = "TagIdentity",
+                    "could not merge the definitions of tag `{survivor}`: {error}"
+                );
+            }
+            Ok(())
+        }),
+    );
     session.on_open(
         "default-task-project",
         OpenStage::Defaults,

@@ -15,7 +15,7 @@
 
 use std::collections::HashMap;
 use std::fs::{self, File, OpenOptions};
-use std::io::{self, Write};
+use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
@@ -222,6 +222,51 @@ impl Uploads {
         upload.discard();
         drop(upload);
         lock(&self.open).remove(id);
+    }
+
+    /// Uploads the local file at `path` to a note in parts, through the checks of [`Self::begin`]
+    /// and [`Self::write_chunk`]. Anything but a regular file (a folder, a pipe, a device) is
+    /// refused as a type the vault does not take, before it is opened: opening a pipe waits for a
+    /// writer. A file that grows or shrinks while it is read ends the upload with nothing.
+    pub fn upload_file(
+        &self,
+        open: &OpenVault,
+        owner: &str,
+        note_id: &str,
+        path: &Path,
+    ) -> Result<SavedAttachment, AttachmentError> {
+        let file_name = path
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let not_found = |error: io::Error| match error.kind() {
+            io::ErrorKind::NotFound => AttachmentError::FileNotFound,
+            _ => AttachmentError::Io(error),
+        };
+        if !fs::metadata(path).map_err(not_found)?.is_file() {
+            return Err(AttachmentError::UnsupportedType(
+                super::extension(&file_name).to_ascii_lowercase(),
+            ));
+        }
+        let mut file = File::open(path).map_err(not_found)?;
+        let id = self.begin(open, owner, note_id, &file_name, file.metadata()?.len())?;
+        let mut chunk = Vec::with_capacity(CHUNK_BYTES);
+        let mut offset = 0;
+        loop {
+            chunk.clear();
+            if let Err(error) = (&mut file).take(CHUNK_BYTES as u64).read_to_end(&mut chunk) {
+                self.abort(&id);
+                return Err(error.into());
+            }
+            if let Some(saved) = self.write_chunk(open, &id, offset, &chunk)? {
+                return Ok(saved);
+            }
+            if chunk.is_empty() {
+                self.abort(&id);
+                return Err(AttachmentError::BadChunk);
+            }
+            offset += chunk.len() as u64;
+        }
     }
 
     /// Cancels an upload. An id that is not in flight has ended already.

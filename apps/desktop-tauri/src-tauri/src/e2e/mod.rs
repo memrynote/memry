@@ -12,6 +12,7 @@ mod crash;
 mod debug;
 mod dialog;
 mod editor;
+mod inbox;
 pub mod migration;
 mod os_drag;
 mod reveal;

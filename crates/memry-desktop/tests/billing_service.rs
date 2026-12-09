@@ -5,15 +5,16 @@
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use memry_core::domain::agent_queue::Queue;
 use memry_core::seams::secure_store::{SecureStore, SecureStoreKey};
 use memry_desktop::account::{AccountService, KeyRepair, device};
+use memry_desktop::agent::store::gate::EntitlementGate;
 use memry_desktop::billing::dto::{
     BillingStatusResult, CheckoutCadence, CheckoutPlan, PlanChangePeriod, PlanChangePlan,
     PlanChangePreviewResult, PlanChangeTarget, PortalFailureReason, StartCheckoutInput,
 };
 use memry_desktop::billing::service::{RECONCILE_ATTEMPTS, RECONCILE_SPACING};
-use memry_desktop::billing::{BillingService, OpenFailed, UrlOpener};
-use memry_desktop::launch_env::LaunchEnv;
+use memry_desktop::billing::{BillingService, CheckoutPage, OpenFailed, UrlOpener};
 use memry_desktop::registry::VaultRegistry;
 use memry_desktop::registry::config::AppConfig;
 use memry_desktop::session::Session;
@@ -90,7 +91,7 @@ fn fixture_with(signed_in: bool, browser: Browser) -> Fixture {
         session.clone(),
         None,
         tokio::runtime::Handle::current(),
-        &LaunchEnv::default(),
+        CheckoutPage::default(),
     ));
     Fixture {
         _dir: dir,
@@ -215,6 +216,55 @@ async fn a_status_is_cached_and_reaches_the_open_vaults_gate() {
     f.billing.invalidate_file_limit();
     assert_eq!(f.billing.max_file_size(), None);
     assert_eq!(f.entitlement()["isPaid"], json!(true));
+}
+
+/// The agent chat's sync gate reads the plan live (#3545 28g): unpaid with no verdict, then each
+/// answer that changes it, from a status, a refresh or a plan change.
+#[tokio::test]
+async fn the_agent_chat_gate_follows_each_plan_answer() {
+    let f = fixture(true);
+    let gate = EntitlementGate::new(f.billing.subscribe_entitlement());
+    assert_eq!(gate.queue(), Queue::LocalOnly, "no verdict reads unpaid");
+
+    f.script.answer(200, status("plus", "active"));
+    f.billing.status().await.unwrap();
+    assert_eq!(gate.queue(), Queue::Outbox);
+
+    let paid = f.billing.subscribe_entitlement();
+    f.script.answer(200, status("plus", "active"));
+    f.billing.refresh(None).await.unwrap();
+    assert!(
+        !paid.has_changed().unwrap(),
+        "the same verdict wakes no one"
+    );
+
+    f.script.answer(200, status("free", "inactive"));
+    let target = PlanChangeTarget {
+        plan: PlanChangePlan::Plus,
+        cadence: PlanChangePeriod::Monthly,
+    };
+    f.billing.change_plan(target).await.unwrap();
+    assert!(paid.has_changed().unwrap());
+    assert_eq!(gate.queue(), Queue::LocalOnly);
+}
+
+/// A launch starts the agent chat's gate on the cached verdict, before the server answers.
+#[tokio::test]
+async fn the_agent_chat_gate_starts_on_the_cached_verdict() {
+    let f = fixture(true);
+    f.cache(json!({ "isPaid": true, "plan": "plus", "status": "active", "cachedAt": now_ms() }));
+    let billing = BillingService::new(
+        f.account.clone(),
+        f.config.clone(),
+        f.browser.clone(),
+        f.session.clone(),
+        None,
+        tokio::runtime::Handle::current(),
+        CheckoutPage::default(),
+    );
+    let gate = EntitlementGate::new(billing.subscribe_entitlement());
+    assert_eq!(gate.queue(), Queue::Outbox);
+    assert!(f.billing_requests().is_empty());
 }
 
 #[tokio::test]
@@ -421,7 +471,11 @@ async fn reconcile_billing_and_sync_tries_five_times_two_seconds_apart() {
         settle().await;
         assert_eq!(f.script.count(RECONCILE), attempt);
     }
-    run.await.unwrap();
+    assert_eq!(
+        run.await.unwrap(),
+        None,
+        "no paid status to tell the renderer"
+    );
     assert_eq!(f.script.count(RECONCILE), RECONCILE_ATTEMPTS as usize);
     assert!(
         f.billing_requests()
@@ -443,11 +497,16 @@ async fn reconcile_billing_and_sync_stops_on_the_first_paid_answer() {
 
     f.script.answer(200, status("free", "inactive"));
     f.script.answer(200, status("plus", "active"));
-    f.billing.reconcile_and_start(None).await;
+    let applied = f.billing.reconcile_and_start(None).await;
 
     assert_eq!(f.script.count(RECONCILE), 2);
     assert_eq!(gate.entitlement(), Entitlement::Entitled);
     assert_eq!(f.entitlement()["isPaid"], json!(true));
+    let applied = applied.expect("the paid status, for the open Account pane (#7155)");
+    assert_eq!(
+        (applied.plan.as_str(), applied.status.as_str()),
+        ("plus", "active")
+    );
 }
 
 #[tokio::test(start_paused = true)]
@@ -455,7 +514,7 @@ async fn a_reconcile_failure_ends_the_loop_and_keeps_the_session() {
     let f = fixture(true);
     f.script
         .answer(400, json!({ "error": { "code": "BAD", "message": "bad" } }));
-    f.billing.reconcile_and_start(None).await;
+    assert_eq!(f.billing.reconcile_and_start(None).await, None);
     assert_eq!(f.script.count(RECONCILE), 1);
     f.script.answer(200, status("plus", "active"));
     assert!(matches!(

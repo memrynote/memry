@@ -17,49 +17,49 @@ Electron suite.
 
 ## Hooks
 
-| Hook                                        | Command                                 | Added by        |
-| ------------------------------------------- | --------------------------------------- | --------------- |
-| `bootstrapSyncDevice`                       | `e2e_bootstrap_sync_device`             | Step 17 (#3534) |
-| `setNetworkOnlineForTests`                  | `e2e_set_network_online`                | Step 17 (#3534) |
-| `resetVaultDirectoryThrottle`               | none: spec polls past the throttle      | Step 17 (#3534) |
-| `getCrdtPendingCount`                       | `e2e_crdt_pending_count`                | Step 17 (#3534) |
-| `seedCalendarProjection`                    | `e2e_seed_calendar_projection`          | Step 29 (#3546) |
-| `getCrdtDocMarkdown`                        | `e2e_get_crdt_doc_body`                 | Step 17 (#3534) |
-| `hasNoteOnDevice`                           | `e2e_has_note_on_device`                | Step 14 (#3531) |
-| `getWritebackDebugState`                    | `e2e_writeback_debug_state`             | Step 14 (#3531) |
-| `getCrdtMarkdownSourceState`                | `e2e_get_crdt_markdown_source`          | Step 17 (#3534) |
-| `simulateCrdtTeardownForTests`              | `sync_logout` (the real teardown)       | Step 19 (#3536) |
-| `seedGoogleCalendarTokens`                  | none: fake Google issues the tokens     | #3517 (e2e)     |
-| `getGooglePushChannelProbe`                 | `e2e_google_push_channel_probe`         | Step 29 (#3546) |
-| `connectGoogleCalendarForE2E`               | `calendar_connect_provider`             | #3517 (e2e)     |
-| `syncGoogleCalendarSourceForE2E`            | `calendar_refresh_provider`             | #3517 (e2e)     |
-| `listCalendarExternalEventsForE2E`          | `calendar_get_range`                    | #3517 (e2e)     |
-| `createGoogleCalendarEventForE2E`           | none: `FakeGoogle.addEvent`             | #3517 (e2e)     |
-| `deleteGoogleCalendarEventForE2E`           | none: fake Google per spec file         | #3517 (e2e)     |
-| `createMemryEventForWriteBackE2E`           | `calendar_create_event`                 | #3517 (e2e)     |
-| `pushMemryEventToGoogleForE2E`              | `calendar_refresh_provider` push drain  | #3517 (e2e)     |
-| `fetchGoogleEventForE2E`                    | none: `FakeGoogle.events`               | #3517 (e2e)     |
-| `translateInMain`                           | `e2e_translate_in_main`                 | Step 09 (#3526) |
-| `createSecondaryWindowForE2E`               | `e2e_create_secondary_window`           | Step 10 (#3527) |
-| `seedInboxItemForE2E`                       | `e2e_seed_inbox_item`                   | Step 27 (#3544) |
-| `setInboxReviewSettingsForE2E`              | `e2e_set_inbox_review_settings`         | Step 27 (#3544) |
-| `forceInboxReviewTickForE2E`                | `e2e_force_inbox_review_tick`           | Step 27 (#3544) |
-| `deleteAllTaskProjectsForE2E`               | `e2e_delete_all_task_projects`          | Step 21 (#3538) |
-| `triggerQuickCaptureShortcutForE2E`         | `e2e_fire_global_capture`               | Step 11 (#3528) |
-| `getQuickCaptureShortcutRegistrationForE2E` | `e2e_global_shortcut_state`             | Step 11 (#3528) |
-| `disconnectSyncSocketForTests`              | `e2e_disconnect_sync_socket`            | Step 17 (#3534) |
-| `getSyncStateValueForTests`                 | `e2e_debug_query` over `meta`           | Step 17 (#3534) |
-| `pauseSyncForTests`                         | `sync_pause` (the real pause)           | Step 17 (#3534) |
-| `pushQueuedSyncRowsForTests`                | none: `sync_resume`; see Wake probe     | Step 17 (#3534) |
-| `startSyncWakeProbeForTests`                | none: the spec marks; see Wake probe    | Step 17 (#3534) |
-| `getSyncSocketStateForTests`                | none: `SyncProxy.openSockets`           | Step 17 (#3534) |
-| `disableCrdtBodyPullsForTests`              | `e2e_disable_crdt_body_pulls`           | Step 14 (#3531) |
-| `rateLimitCrdtBodyPullsForTests`            | `e2e_rate_limit_crdt_body_pulls`        | Step 14 (#3531) |
-| `getCrdtBodyDebtsForTests`                  | `e2e_crdt_body_debts`                   | Step 14 (#3531) |
-| `pullSyncForTests`                          | `e2e_pull_sync`                         | Step 17 (#3534) |
-| `getSyncWakeProbeForTests`                  | `e2e_sync_completed_pulls` (Wake probe) | Step 17 (#3534) |
-| `listCrdtStoreDirsForTests`                 | none: the store is `data.db`; see below | Step 17 (#3534) |
-| `restartSyncRuntimeForTests`                | `e2e_restart_sync_runtime`              | Step 17 (#3534) |
+| Hook                                        | Command                                     | Added by        |
+| ------------------------------------------- | ------------------------------------------- | --------------- |
+| `bootstrapSyncDevice`                       | `e2e_bootstrap_sync_device`                 | Step 17 (#3534) |
+| `setNetworkOnlineForTests`                  | `e2e_set_network_online`                    | Step 17 (#3534) |
+| `resetVaultDirectoryThrottle`               | none: spec polls past the throttle          | Step 17 (#3534) |
+| `getCrdtPendingCount`                       | `e2e_crdt_pending_count`                    | Step 17 (#3534) |
+| `seedCalendarProjection`                    | `e2e_seed_calendar_projection`              | Step 29 (#3546) |
+| `getCrdtDocMarkdown`                        | `e2e_get_crdt_doc_body`                     | Step 17 (#3534) |
+| `hasNoteOnDevice`                           | none: `notes_get` + `e2e_get_crdt_doc_body` | Step 14 (#3531) |
+| `getWritebackDebugState`                    | `e2e_writeback_debug_state`                 | Step 14 (#3531) |
+| `getCrdtMarkdownSourceState`                | `e2e_get_crdt_markdown_source`              | Step 17 (#3534) |
+| `simulateCrdtTeardownForTests`              | `sync_logout` (the real teardown)           | Step 19 (#3536) |
+| `seedGoogleCalendarTokens`                  | none: fake Google issues the tokens         | #3517 (e2e)     |
+| `getGooglePushChannelProbe`                 | `e2e_google_push_channel_probe`             | Step 29 (#3546) |
+| `connectGoogleCalendarForE2E`               | `calendar_connect_provider`                 | #3517 (e2e)     |
+| `syncGoogleCalendarSourceForE2E`            | `calendar_retry_source_sync`                | #3517 (e2e)     |
+| `listCalendarExternalEventsForE2E`          | `calendar_get_range`                        | #3517 (e2e)     |
+| `createGoogleCalendarEventForE2E`           | none: `FakeGoogle.addEvent`                 | #3517 (e2e)     |
+| `deleteGoogleCalendarEventForE2E`           | none: fake Google per spec file             | #3517 (e2e)     |
+| `createMemryEventForWriteBackE2E`           | `calendar_create_event`                     | #3517 (e2e)     |
+| `pushMemryEventToGoogleForE2E`              | `calendar_refresh_provider` push drain      | #3517 (e2e)     |
+| `fetchGoogleEventForE2E`                    | none: `FakeGoogle.events`                   | #3517 (e2e)     |
+| `translateInMain`                           | `e2e_translate_in_main`                     | Step 09 (#3526) |
+| `createSecondaryWindowForE2E`               | `e2e_create_secondary_window`               | Step 10 (#3527) |
+| `seedInboxItemForE2E`                       | none: `inbox_capture_text`                  | Step 27 (#3544) |
+| `setInboxReviewSettingsForE2E`              | none: `settings_set_group` `inbox`          | Step 27 (#3544) |
+| `forceInboxReviewTickForE2E`                | `e2e_force_inbox_review_tick`               | Step 27 (#3544) |
+| `deleteAllTaskProjectsForE2E`               | `e2e_delete_all_task_projects`              | Step 21 (#3538) |
+| `triggerQuickCaptureShortcutForE2E`         | `e2e_fire_global_capture`                   | Step 11 (#3528) |
+| `getQuickCaptureShortcutRegistrationForE2E` | `e2e_global_shortcut_state`                 | Step 11 (#3528) |
+| `disconnectSyncSocketForTests`              | `e2e_disconnect_sync_socket`                | Step 17 (#3534) |
+| `getSyncStateValueForTests`                 | `e2e_debug_query` over `meta`               | Step 17 (#3534) |
+| `pauseSyncForTests`                         | `sync_pause` (the real pause)               | Step 17 (#3534) |
+| `pushQueuedSyncRowsForTests`                | none: `sync_resume`; see Wake probe         | Step 17 (#3534) |
+| `startSyncWakeProbeForTests`                | none: the spec marks; see Wake probe        | Step 17 (#3534) |
+| `getSyncSocketStateForTests`                | none: `SyncProxy.openSockets`               | Step 17 (#3534) |
+| `disableCrdtBodyPullsForTests`              | none: a proxy fault; see Body debts         | Step 17 (#3534) |
+| `rateLimitCrdtBodyPullsForTests`            | none: a proxy fault; see Body debts         | Step 17 (#3534) |
+| `getCrdtBodyDebtsForTests`                  | `e2e_crdt_body_debts`                       | Step 17 (#3534) |
+| `pullSyncForTests`                          | `e2e_pull_sync`                             | Step 17 (#3534) |
+| `getSyncWakeProbeForTests`                  | `e2e_sync_completed_pulls` (Wake probe)     | Step 17 (#3534) |
+| `listCrdtStoreDirsForTests`                 | none: the store is `data.db`; see below     | Step 17 (#3534) |
+| `restartSyncRuntimeForTests`                | `e2e_restart_sync_runtime`                  | Step 17 (#3534) |
 
 ## Wake probe
 
@@ -79,6 +79,23 @@ sync engine. Both apps reach the server through `harness/sync-proxy.ts` with `fo
   next six `POST /sync/push` with 500 (`FaultRule.deviceId`), which walks B's batch ceiling down
   the halving ladder to 1 inside one wave, and checks that the burst went up in one request per
   row.
+
+## Body debts
+
+The `body-crdt-debt-restart` and `body-crdt-feed-delivery` ports need B's body pulls refused,
+and the debt port reads B's owed pulls, without a hook in the sync engine:
+
+- Refusal: the spec routes both apps through `harness/sync-proxy.ts` and installs
+  `crdtBodyPullRateLimit(deviceIdB)`. Every CRDT body read of B answers 429 through the client's
+  real 429 path, so the body step ends and the owed notes keep their debts with no failure
+  counted. Electron's hook lasted until the runtime restarted. The debt spec keeps the fault on
+  across `e2e_restart_sync_runtime`, checks that the debt is still there after the restart, then
+  calls `clearFaults()` and checks that the next pass pays it. The feed spec keeps the fault on
+  in place of Electron's `disableCrdtBodyPullsForTests`: every other body path of B reads one of
+  those routes, so the change feed's `noteBodies` is the only carrier left.
+- Debts: `e2e_crdt_body_debts` (`src-tauri/src/e2e/sync.rs`) answers the open vault's debts in
+  note id order as `{ noteId, failures, waitPasses }`, read without writing. Core keeps no
+  `reason`, `generation` or `lastFailedAt`, so a spec asserts on the note ids and `failures`.
 
 ## Open document reads
 

@@ -125,6 +125,10 @@ const DESKTOP_RENAME: (&str, &str) = (
     "vault_desktop_write",
     r#"{"operation":"notes.rename","args":["note-1","Renamed"]}"#,
 );
+const DESKTOP_EXPORT: (&str, &str) = (
+    "vault_desktop_write",
+    r#"{"operation":"notes.exportHtml","args":[{"noteId":"note-1","outputPath":"/tmp/n.html"}]}"#,
+);
 const DESKTOP_DELETE: (&str, &str) = (
     "vault_desktop_write",
     r#"{"operation":"notes.delete","args":["note-1"]}"#,
@@ -222,6 +226,10 @@ mod grants {
         let other = grants.mint("conversation-2");
         assert_ne!(first.secret(), second.secret());
         assert_eq!(grants.resolve(first.secret()), None);
+        assert_eq!(
+            grants.resolve(second.secret()).as_deref(),
+            Some("conversation-1")
+        );
         grants.revoke_for("conversation-1");
         assert_eq!(grants.resolve(second.secret()), None);
         assert_eq!(
@@ -313,18 +321,56 @@ mod order {
         );
     }
 
+    /// `permission-gate.test.ts:95`: a standing approval covers an update tool at either scope.
+    #[test]
+    fn a_standing_approval_covers_an_update_tool_at_either_scope() {
+        let tool = "vault_update_task";
+        assert_eq!(decide(tool, &[tool], &[], Ask), Gate::AutoApprove);
+        assert_eq!(decide(tool, &[], &[tool], Ask), Gate::AutoApprove);
+    }
+
+    /// `permission-gate.test.ts:156,171`: each write asks with Electron's preview kind, and
+    /// archiving is no loss.
+    #[test]
+    fn each_write_asks_with_electrons_preview_kind() {
+        let rows = [
+            ("vault_update_note", PreviewKind::Body),
+            ("vault_create_note", PreviewKind::Body),
+            ("vault_update_journal_entry", PreviewKind::Body),
+            ("vault_add_to_inbox", PreviewKind::Body),
+            ("vault_update_task", PreviewKind::Fields),
+            ("vault_complete_task", PreviewKind::Fields),
+            ("vault_snooze_inbox_item", PreviewKind::Fields),
+            ("vault_move_to_folder", PreviewKind::Fields),
+            ("vault_archive_task", PreviewKind::Fields),
+            ("vault_archive_project", PreviewKind::Fields),
+            ("vault_delete_note", PreviewKind::Loss),
+            ("vault_delete_task", PreviewKind::Loss),
+            ("vault_delete_journal_entry", PreviewKind::Loss),
+            ("vault_delete_inbox_item", PreviewKind::Loss),
+            ("vault_delete_folder", PreviewKind::Loss),
+        ];
+        for (tool, kind) in rows {
+            assert_eq!(decide(tool, &[], &[], Ask), asks(kind), "{tool}");
+        }
+    }
+
     #[test]
     fn a_delete_or_an_in_page_edit_asks_whatever_was_trusted() {
         let deletes: Vec<_> = previewed_tools()
             .filter(|tool| preview_kind_for_tool(tool) == PreviewKind::Loss)
             .collect();
-        assert_eq!(deletes.len(), 7);
+        assert_eq!(deletes.len(), 8);
         for tool in deletes
             .into_iter()
             .chain(["vault_update_note", "vault_update_journal_entry"])
         {
-            let gate = decide(tool, &[tool], &[tool], Ask);
-            assert!(matches!(gate, Gate::AwaitUser { .. }), "{tool} was trusted");
+            // `permission-gate.test.ts:122,201`: the exact card, trusted at both scopes.
+            assert_eq!(
+                decide(tool, &[tool], &[tool], Ask),
+                asks(preview_kind_for_tool(tool)),
+                "{tool} was trusted"
+            );
         }
         assert_eq!(
             decide("vault_delete_task", &[], &[], Ask),
@@ -333,7 +379,7 @@ mod order {
     }
 
     /// Departure from Electron (#5143): neither "always allow" on `vault_desktop_write`, at either
-    /// scope, nor auto-accept covers a delete through it. Exports and settings writes are no
+    /// scope, nor auto-accept covers a delete through it. Renames and settings writes are no
     /// deletes.
     #[test]
     fn a_desktop_delete_asks_whatever_was_trusted() {
@@ -361,7 +407,7 @@ mod order {
                 "{operation} was auto-accepted"
             );
         }
-        for operation in ["notes.rename", "notes.exportPdf", "settings.set"] {
+        for operation in ["notes.rename", "settings.set"] {
             let fields = call(operation);
             assert_eq!(
                 decide_call(tool, &fields, &[], &[], Ask),
@@ -384,6 +430,28 @@ mod order {
             decide("vault_delete_note", &[], &[], AlwaysAccept),
             asks(PreviewKind::Loss)
         );
+    }
+
+    /// Departure from Electron (#3551, Kaan 5 Dec): an export writes a file where the agent says,
+    /// so it asks every time, as a delete does, with its fields preview.
+    #[test]
+    fn a_desktop_export_asks_whatever_was_trusted() {
+        let tool = "vault_desktop_write";
+        for operation in ["notes.exportPdf", "notes.exportHtml"] {
+            let export = json!({ "operation": operation, "args": [] });
+            for (trust, vault, mode) in [
+                (&[][..], &[][..], Ask),
+                (&[tool][..], &[][..], Ask),
+                (&[][..], &[tool][..], Ask),
+                (&[][..], &[][..], AlwaysAccept),
+            ] {
+                assert_eq!(
+                    decide_call(tool, &export, trust, vault, mode),
+                    asks(PreviewKind::Fields),
+                    "{operation} skipped its card"
+                );
+            }
+        }
     }
 
     /// Departure from Electron (#3545, Kaan 30 Nov): auto-accept covers every write except a
@@ -416,6 +484,7 @@ mod order {
                 "vault_delete_project",
                 "vault_delete_status",
                 "vault_delete_task",
+                "vault_remove_canvas_item",
             ]
         );
     }
@@ -477,6 +546,10 @@ mod order {
         );
         assert_eq!(
             review_target_for_tool("vault_create_note", &json!({})),
+            None
+        );
+        assert_eq!(
+            review_target_for_tool("vault_update_task", &json!({ "id": "t1" })),
             None
         );
     }
@@ -601,6 +674,61 @@ mod capability {
         let result = vault.call(TASK, grant.secret()).await;
         assert_eq!(refusal(&result), denied_with(UNKNOWN_CONVERSATION));
         assert_eq!(vault.written(), []);
+    }
+}
+
+/// #3551: one list decides which desktop writes write a file. Every operation the host's
+/// `vault_desktop_write` runs (anything but "not available") asks every time, so a file export
+/// added to the dispatch is never auto-accepted or trusted.
+mod exports {
+    use std::path::PathBuf;
+
+    use memry_desktop::agent::runtime::asks_every_time;
+    use memry_desktop::agent::tools::{
+        DesktopToolHost, ExportFormat, ExportReply, FILE_EXPORTS, NoteExports,
+    };
+    use memry_desktop::registry::{AppConfig, VaultRegistry};
+    use memry_desktop::session::Session;
+
+    use super::*;
+
+    struct Unreached;
+
+    impl NoteExports for Unreached {
+        fn export(&self, _: String, _: ExportFormat, _: Value, _: PathBuf) -> ExportReply<'_> {
+            panic!("no vault is open, so nothing exports")
+        }
+    }
+
+    #[tokio::test]
+    async fn every_desktop_write_the_host_runs_asks_every_time() {
+        let dir = tempfile::tempdir().unwrap();
+        let config = AppConfig::load(dir.path().join("memry-config.json"));
+        let session = Session::new(VaultRegistry::new(Arc::new(config)));
+        let store = crate::device_key::with_device_key();
+        let host = DesktopToolHost::new(session, "vault".to_owned(), store)
+            .with_note_exports(Arc::new(Unreached), dir.path().to_owned());
+        let tool = "vault_desktop_write";
+        let not_available = format!("{tool} is not available in this build yet.");
+        let mut dispatched = Vec::new();
+        for operation in classified_desktop_writes() {
+            let args = json!({ "operation": operation, "args": [] });
+            let ctx = CallContext::default();
+            let error = host.call(tool, args.clone(), &ctx).await.unwrap_err();
+            if error.message == not_available {
+                continue;
+            }
+            let kind = preview_kind_for_call(tool, &args);
+            assert!(
+                asks_every_time(tool, &args, kind),
+                "{operation} runs without asking every time"
+            );
+            dispatched.push(operation);
+        }
+        let mut exports: Vec<&str> = FILE_EXPORTS.iter().map(|(name, _)| *name).collect();
+        dispatched.sort_unstable();
+        exports.sort_unstable();
+        assert_eq!(dispatched, exports);
     }
 }
 

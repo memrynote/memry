@@ -40,6 +40,7 @@ use crate::vault::paths::{is_js_space, sanitize_filename};
 
 mod actions;
 mod delete;
+mod pasted;
 mod reconcile;
 mod references;
 mod remote;
@@ -52,6 +53,7 @@ pub use actions::{AttachmentInfo, AttachmentLocation, existing, list, locate};
 #[cfg(feature = "test-hooks")]
 pub use delete::delete_checked;
 pub use delete::{DeletedAttachment, delete, discard_unwritten};
+pub use pasted::{PasteFailure, PastedAttachmentSource, adopt_pasted};
 pub use reconcile::{PlannedRename, plan_renames, reconcile_downloaded_name, reconcile_renames};
 pub use references::{
     Incomplete, ReferenceScan, filenames, find_references, names_file, scan_steps,
@@ -159,7 +161,7 @@ pub enum AttachmentKind {
 }
 
 /// A saved attachment: `AttachmentResult` of `@memry/rpc/notes` without its envelope.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct SavedAttachment {
     /// The ref the note carries: note-relative, or a `memry-file:` URL.

@@ -11,7 +11,7 @@ fn plan() -> Option<StoredNote> {
         title: "Plan".into(),
         context: Some("Work".into()),
         body: "Old line\nsecond\n".into(),
-        tags: 2,
+        tags: vec!["a".into(), "b".into()],
     })
 }
 
@@ -20,7 +20,7 @@ fn note(title: &str, context: Option<&str>, body: &str, tags: usize) -> Option<S
         title: title.into(),
         context: context.map(str::to_owned),
         body: body.into(),
-        tags,
+        tags: (0..tags).map(|tag| format!("t{tag}")).collect(),
     })
 }
 

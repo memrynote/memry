@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::agent::mcp::{ToolClass, catalog};
+use crate::agent::tools::file_export;
 
 /// `AgentToolApprovalModeSchema` (`ipc-agent.ts:201`).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
@@ -93,7 +94,9 @@ const PREVIEW_KINDS: [(&str, PreviewKind); 53] = {
         ("vault_copy_notes", Fields),
         ("vault_insert_at_cursor", Fields),
         ("vault_add_canvas_item", Fields),
-        ("vault_remove_canvas_item", Fields),
+        // Tauri-only (Kaan, 7 Dec): removing a card cuts the bindings of the user's arrows, and
+        // adding it back does not restore them. Electron keeps it `fields`.
+        ("vault_remove_canvas_item", Loss),
         ("vault_create_canvas", Fields),
         ("vault_draw_on_canvas", Fields),
         ("vault_edit_canvas_elements", Fields),
@@ -306,6 +309,11 @@ const _: () = assert!(
 /// The preview kind of one call: a desktop write by its operation, any other tool by name. An
 /// operation the table does not know is a loss, so it can never be trusted.
 pub fn preview_kind_for_call(tool: &str, args: &Value) -> PreviewKind {
+    // Tauri-only (Kaan, #3545): an element edit with `delete: true` deletes that element, so it
+    // is a loss and always asks. Electron previews every canvas write as `fields`.
+    if tool == "vault_edit_canvas_elements" && deletes_canvas_elements(args) {
+        return PreviewKind::Loss;
+    }
     if tool != "vault_desktop_write" {
         return preview_kind_for_tool(tool);
     }
@@ -314,6 +322,30 @@ pub fn preview_kind_for_call(tool: &str, args: &Value) -> PreviewKind {
         .iter()
         .find(|(name, _)| Some(*name) == operation)
         .map_or(PreviewKind::Loss, |(_, kind)| *kind)
+}
+
+/// Whether no standing approval and no auto-accept covers this call: a delete, or a desktop
+/// write that writes a file where the agent says. Tauri-only (#3551, Kaan 5 Dec): an export asks
+/// every time, as a delete does, though its card shows fields. The exports are the ones the host
+/// dispatches ([`file_export`]).
+pub fn asks_every_time(tool: &str, args: &Value, preview_kind: PreviewKind) -> bool {
+    preview_kind == PreviewKind::Loss
+        || (tool == "vault_desktop_write" && file_export(args).is_some())
+}
+
+/// Whether a standing approval ("allow always", at either scope) can cover this call. A delete or
+/// an export is never trustable, and a rewrite of the user's own note or journal is reviewed in
+/// the page every time. The card offers "Allow always" only when this holds
+/// ([`super::PendingApproval::can_always_allow`]).
+pub fn standing_approval_covers(tool: &str, args: &Value, preview_kind: PreviewKind) -> bool {
+    !asks_every_time(tool, args, preview_kind) && !is_in_page_review_tool(tool)
+}
+
+/// Whether a `vault_edit_canvas_elements` call deletes an element.
+pub fn deletes_canvas_elements(args: &Value) -> bool {
+    args["edits"]
+        .as_array()
+        .is_some_and(|edits| edits.iter().any(|edit| edit["delete"] == true))
 }
 
 /// The operations [`DESKTOP_WRITE_KINDS`] classifies, for the drift test against the vectors.
@@ -348,9 +380,10 @@ pub enum Gate {
 /// `decideToolGate` without `pendingDecision`, which Electron's gate always passes as null.
 pub fn decide_tool_gate(input: &GateInput<'_>) -> Gate {
     let preview_kind = preview_kind_for_call(input.tool, input.args);
-    // Tauri-only (#5143, #3545): a delete asks even in auto-accept mode, whether a dedicated
-    // delete tool or a desktop API operation. Electron auto-accepts every call.
-    if input.mode == ToolApprovalMode::AlwaysAccept && preview_kind != PreviewKind::Loss {
+    let asks_always = asks_every_time(input.tool, input.args, preview_kind);
+    // Tauri-only (#5143, #3545, #3551): a delete or an export asks even in auto-accept mode,
+    // whether a dedicated tool or a desktop API operation. Electron auto-accepts every call.
+    if input.mode == ToolApprovalMode::AlwaysAccept && !asks_always {
         return Gate::AutoApprove;
     }
     if catalog().get(input.tool).map(|spec| spec.class) == Some(ToolClass::Read) {
@@ -360,9 +393,7 @@ pub fn decide_tool_gate(input: &GateInput<'_>) -> Gate {
         requires_diff: preview_kind != PreviewKind::None,
         preview_kind,
     };
-    // A delete is never trustable, and a rewrite of the user's own note or journal is reviewed
-    // in the page every time.
-    if preview_kind == PreviewKind::Loss || is_in_page_review_tool(input.tool) {
+    if !standing_approval_covers(input.tool, input.args, preview_kind) {
         return await_user;
     }
     let trusted = |list: &[String]| list.iter().any(|tool| tool == input.tool);

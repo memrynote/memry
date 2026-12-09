@@ -1,5 +1,7 @@
+import { settingsService } from '@/services/settings-service'
+
 export type VoiceRecordingReadiness = Awaited<
-  ReturnType<typeof window.api.settings.getVoiceRecordingReadiness>
+  ReturnType<typeof settingsService.getVoiceRecordingReadiness>
 >
 
 export function getVoiceRecordingSettingsTarget(
@@ -11,7 +13,7 @@ export function getVoiceRecordingSettingsTarget(
 export async function ensureVoiceRecordingReady(
   onBlocked: (readiness: VoiceRecordingReadiness) => void | Promise<void>
 ): Promise<boolean> {
-  const readiness = await window.api.settings.getVoiceRecordingReadiness()
+  const readiness = await settingsService.getVoiceRecordingReadiness()
 
   if (readiness.ready) {
     return true

@@ -18,6 +18,11 @@ impl EntitlementGate {
         Self(paid)
     }
 
+    /// The verdict feed, for [`run_backfill`].
+    pub fn subscribe(&self) -> watch::Receiver<bool> {
+        self.0.clone()
+    }
+
     /// The queue of a write made now.
     pub fn queue(&self) -> Queue {
         if *self.0.borrow() {
@@ -29,7 +34,7 @@ impl EntitlementGate {
 }
 
 /// Queues the vault's agent records each time `paid` turns true, the current value included, and
-/// returns when the sender is gone. The backfill runs on the database's single writer after the
+/// returns when the sender is gone. [`super::AgentStore::open`] runs it for the store's life. The backfill runs on the database's single writer after the
 /// turn, so every write that read the earlier verdict has committed and is found.
 pub async fn run_backfill(mut paid: watch::Receiver<bool>, db: Db, vault_id: String) {
     loop {

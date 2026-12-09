@@ -1,7 +1,8 @@
 //! The write-back side of [`VaultTier`]: what reaches the open vault's write-back from outside
 //! (schedules, flushes, the quit steps) and the reconcile that ends each walk.
 
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
+use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -14,7 +15,7 @@ use crate::editor::versions::close_step;
 use crate::session::Session;
 use crate::shell::shutdown::{StepFn, writeback_flush_timeout};
 use crate::vault::consumer::AfterWalk;
-use crate::vault::writeback::{Pass, WriteBack, WriteBackFailed, reconcile};
+use crate::vault::writeback::{Leftover, Pass, WriteBack, WriteBackFailed, reconcile};
 
 impl VaultTier {
     /// Writes the note's body to its vault file, on the write-back thread
@@ -63,6 +64,31 @@ impl VaultTier {
         {
             open.pass.place_file_note(note_id);
         }
+    }
+
+    /// Moves the files of the notes a pulled page deleted (`note_ids`) to the trash through
+    /// `trash` and removes their rows, when `vault` is the open one ([`Pass::trash_pulled_deletes`]):
+    /// the folder of each file that left the disk, for the caller to prune. With no open vault
+    /// the next open's reconcile trashes them.
+    pub fn trash_pulled_deletes(
+        &self,
+        vault: &Arc<Vault>,
+        note_ids: &BTreeSet<String>,
+        trash: &dyn Fn(&Path) -> Result<(), String>,
+    ) -> BTreeSet<String> {
+        let Some(open) = self
+            .current()
+            .filter(|open| Arc::ptr_eq(&open.view.vault, vault))
+        else {
+            return BTreeSet::new();
+        };
+        (open.pass.trash_pulled_deletes(note_ids, trash).into_iter())
+            .filter(|(_, leftover)| matches!(leftover, Leftover::Trashed | Leftover::Gone))
+            .filter_map(|(row, _)| {
+                let (folder, _) = row.path.rsplit_once('/')?;
+                Some(folder.to_owned())
+            })
+            .collect()
     }
 
     /// Schedules again, when `vault` is the open one, every note whose write-back kept its file

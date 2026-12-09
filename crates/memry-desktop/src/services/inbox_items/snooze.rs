@@ -1,6 +1,7 @@
 //! The snooze edits of `ipc/inbox-handlers.ts` (`inbox/snooze.ts`): `snoozeItem`,
 //! `unsnoozeItem` and `getSnoozedItems`. Each edit answers `{ success, item?, error? }` as desktop
-//! does and says what it wrote, so the shell asks for a push after the commit (`syncInboxUpdate`).
+//! does and says what it wrote; its outbox row asks for a push once committed (#7126,
+//! `syncInboxUpdate`).
 //! The resurface pass that brings a due snooze back is `shell::inbox_review`.
 
 use memry_core::api::errors::StorageError;

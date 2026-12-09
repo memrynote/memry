@@ -7,7 +7,7 @@ import { useT } from '@memry/i18n/renderer'
 
 interface QuickOption {
   label: string
-  description: string
+  descriptionKey: 'dueToday' | 'dueTomorrow' | 'highPriority' | 'lowPriority' | 'setProject'
 }
 
 interface QuickOptionsBarProps {
@@ -20,11 +20,11 @@ interface QuickOptionsBarProps {
 // ============================================================================
 
 const quickOptions: QuickOption[] = [
-  { label: '!today', description: 'Due today' },
-  { label: '!tomorrow', description: 'Due tomorrow' },
-  { label: '!!high', description: 'High priority' },
-  { label: '!!low', description: 'Low priority' },
-  { label: '#', description: 'Set project' }
+  { label: '!today', descriptionKey: 'dueToday' },
+  { label: '!tomorrow', descriptionKey: 'dueTomorrow' },
+  { label: '!!high', descriptionKey: 'highPriority' },
+  { label: '!!low', descriptionKey: 'lowPriority' },
+  { label: '#', descriptionKey: 'setProject' }
 ]
 
 // ============================================================================
@@ -53,26 +53,34 @@ export const QuickOptionsBar = ({
         {tPhaseF('phaseF.componentsTasksQuickAddQuickOptionsBar.quickOptions')}
       </span>
       <div className="flex items-center gap-1.5 flex-wrap">
-        {quickOptions.map((option) => (
-          <button
-            key={option.label}
-            type="button"
-            onClick={() => handleClick(option.label)}
-            onKeyDown={(e) => handleKeyDown(e, option.label)}
-            onMouseDown={(e) => e.preventDefault()} // Prevent input blur
-            className={cn(
-              'px-2 py-0.5 rounded-full',
-              'bg-muted text-muted-foreground hover:bg-muted/80 hover:text-foreground',
-              'transition-colors duration-150',
-              'font-mono text-[11px]'
-            )}
-            title={option.description}
-            aria-label={`Insert ${option.label}: ${option.description}`}
-            tabIndex={-1}
-          >
-            {option.label}
-          </button>
-        ))}
+        {quickOptions.map((option) => {
+          const description = tPhaseF(
+            `phaseF.componentsTasksQuickAddQuickOptionsBar.${option.descriptionKey}`
+          )
+          return (
+            <button
+              key={option.label}
+              type="button"
+              onClick={() => handleClick(option.label)}
+              onKeyDown={(e) => handleKeyDown(e, option.label)}
+              onMouseDown={(e) => e.preventDefault()} // Prevent input blur
+              className={cn(
+                'px-2 py-0.5 rounded-full',
+                'bg-muted text-muted-foreground hover:bg-muted/80 hover:text-foreground',
+                'transition-colors duration-150',
+                'font-mono text-[11px]'
+              )}
+              title={description}
+              aria-label={tPhaseF('phaseF.componentsTasksQuickAddQuickOptionsBar.insertOption', {
+                option: option.label,
+                description
+              })}
+              tabIndex={-1}
+            >
+              {option.label}
+            </button>
+          )
+        })}
       </div>
     </div>
   )

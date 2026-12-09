@@ -22,15 +22,14 @@ import {
   syncNow,
   uploadQueue
 } from '../../harness/attachment-sync'
-import { goOffline, goOnline } from '../../harness/network-control'
+import { goOffline, goOnline, waitForSyncOffline } from '../../harness/network-control'
 import { createNote } from '../../harness/notes'
 import { invoke } from '../../harness/vault-commands'
 
 const compareStrings = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)
 
 test.describe('Attachments linked outside the note folder', () => {
-  // TODO(#3517): OWNER-EMBEDDED-FILES-UPLOAD-ON-WRITE unskips this when linked-path attachments sync.
-  test.skip('land at the linked path on a fresh device and are not uploaded twice', async ({
+  test('land at the linked path on a fresh device and are not uploaded twice', async ({
     app,
     appB,
     page,
@@ -78,6 +77,11 @@ test.describe('Attachments linked outside the note folder', () => {
       )
       .toEqual({ linkedPath: linkedBytes, noteFolder: null })
 
+    // B must hold the second file before it learns of the attachment. Online, B can pull A's
+    // reference and land the download at the still-free linked path before the file below is
+    // written, and the note folder then stays empty. Offline, nothing reaches B until it is.
+    await goOffline(appB)
+    await waitForSyncOffline(pageB)
     await invoke(page, 'notes_update', {
       input: {
         id: noteId,
@@ -94,6 +98,7 @@ test.describe('Attachments linked outside the note folder', () => {
     const chunksAfterA = await serverChunks(syncBootstrap)
 
     writeFileSync(join(vaultPathB, 'sources', 'shared.txt'), sharedBytes)
+    await goOnline(appB)
     // A taken linked path keeps the download in the note folder.
     await expect
       .poll(

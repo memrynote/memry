@@ -44,6 +44,9 @@ pub enum Trigger {
     Tick,
     /// A requested push's 300 ms window ended.
     Push,
+    /// A note body's flush came due (`sync::note_body_flush`): the queued CRDT rows alone, with no
+    /// pull, so typing never spends the per-user `/sync/changes` budget.
+    BodyPush,
     /// A socket hint (chapter 09): the engine's wake, which drops a hint at or below the applied
     /// cursor. `None` pulls whatever the feed holds.
     Hint {
@@ -61,6 +64,7 @@ impl Trigger {
             Self::Explicit | Self::Push => PassTrigger::Explicit,
             Self::Tick => PassTrigger::Timer,
             Self::Hint { .. } => PassTrigger::SocketHint,
+            Self::BodyPush => PassTrigger::BodyFlush,
         }
     }
 
@@ -74,11 +78,13 @@ impl Trigger {
             };
         }
         let rank = |trigger: Self| match trigger.pass_trigger() {
-            PassTrigger::Foreground => 3,
-            PassTrigger::Explicit => 2,
-            PassTrigger::Timer => 1,
+            PassTrigger::Foreground => 4,
+            PassTrigger::Explicit => 3,
+            PassTrigger::Timer => 2,
             // A plain pass pulls everything a hint would; a hint may be dropped by its cursor.
-            PassTrigger::SocketHint => 0,
+            PassTrigger::SocketHint => 1,
+            // Every other pass pushes the bodies too.
+            PassTrigger::BodyFlush => 0,
         };
         if rank(other) > rank(self) {
             other
@@ -121,6 +127,8 @@ mod tests {
         assert_eq!(hint(Some(3)).stronger(Trigger::Push), Trigger::Push);
         assert_eq!(Trigger::Explicit.stronger(hint(None)), Trigger::Explicit);
         assert_eq!(hint(None).stronger(Trigger::Tick), Trigger::Tick);
+        assert_eq!(Trigger::BodyPush.stronger(hint(None)), hint(None));
+        assert_eq!(Trigger::Tick.stronger(Trigger::BodyPush), Trigger::Tick);
     }
 
     #[test]

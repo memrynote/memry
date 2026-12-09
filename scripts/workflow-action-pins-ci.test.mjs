@@ -11,7 +11,6 @@ const repo = new URL('..', import.meta.url).pathname
 const files = [
   '.github/workflows/nightly-proptest.yml',
   '.github/workflows/sync-server-ci.yml',
-  '.github/workflows/turbo-cache.yml',
   '.github/workflows/landing-ci.yml',
   '.github/workflows/react-doctor.yml',
   '.github/actions/sccache/action.yml'

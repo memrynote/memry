@@ -4,7 +4,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { CalendarEventPopover } from './calendar-event-popover'
 import type { CalendarEventDraft } from './types'
 
-const mocks = vi.hoisted(() => ({
+interface GoogleCalendarsMock {
+  data: { calendars: { id: string; title: string }[]; currentDefaultId: string | null } | undefined
+  isLoading: boolean
+}
+
+const mocks = vi.hoisted((): { googleCalendars: GoogleCalendarsMock } => ({
   googleCalendars: {
     data: {
       calendars: [
@@ -103,7 +108,8 @@ const baseDraft: CalendarEventDraft = {
   endAt: '2026-05-10T10:00',
   isAllDay: false,
   targetCalendarId: null,
-  projectId: null
+  projectId: null,
+  color: null
 }
 
 describe('CalendarEventPopover', () => {

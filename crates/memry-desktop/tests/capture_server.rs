@@ -8,6 +8,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use memry_desktop::services::capture::{self, BODY_LIMIT, auth, folders, ingest, schema};
+use memry_desktop::session::OpenVault;
 use memry_test_kit::{on_small_stack, proptest_config};
 use proptest::prelude::*;
 use serde_json::{Value, json};
@@ -504,26 +505,45 @@ fn folders_name_the_vault_by_hash_and_route_only_to_a_listed_folder() {
     });
 }
 
+/// Files nothing: it panics, as a filing bug would, after the capture is stored.
+struct Panics;
+
+impl capture::CaptureFiler for Panics {
+    fn file(&self, _: &OpenVault, _: &str, _: &str) -> Result<(), String> {
+        panic!("filing bug")
+    }
+}
+
+/// Without a filer, or with one that panics, the stored capture answers `filedTo: null`
+/// (`routeCaptureToFolder` catches a throw, `capture/folders.ts:52-54`), never a 500 the
+/// extension would re-queue.
 #[test]
-fn without_a_filer_a_folder_capture_stays_in_the_inbox() {
+fn without_a_working_filer_a_folder_capture_stays_in_the_inbox() {
     let e = env();
     std::fs::create_dir_all(e.vault.join("Reading")).unwrap();
-    runtime().block_on(async {
-        let server = e.start().await;
-        let token = e.paired(CHROME);
-        let mut body = article("https://example.com/kept");
-        body["folder"] = json!("Reading");
-        body["vaultId"] = json!(folders::vault_id(&e.vault.to_string_lossy()));
-        let resp = req("POST", "/capture")
-            .authed(CHROME, &token)
-            .json(&body)
-            .send(server.port())
-            .await;
-        assert_eq!(resp.status, 200);
-        assert_eq!(resp.body["filedTo"], Value::Null);
-        let item = inbox_item(&e, resp.body["itemId"].as_str().unwrap());
-        assert_eq!(item.filed_to, None);
-    });
+    for filer in [
+        None,
+        Some(Arc::new(Panics) as Arc<dyn capture::CaptureFiler>),
+    ] {
+        runtime().block_on(async {
+            let server = capture::start_in(e.deps(filer), Default::default(), 0, 1)
+                .await
+                .unwrap();
+            let token = e.paired(CHROME);
+            let mut body = article("https://example.com/kept");
+            body["folder"] = json!("Reading");
+            body["vaultId"] = json!(folders::vault_id(&e.vault.to_string_lossy()));
+            let resp = req("POST", "/capture")
+                .authed(CHROME, &token)
+                .json(&body)
+                .send(server.port())
+                .await;
+            assert_eq!(resp.status, 200);
+            assert_eq!(resp.body["filedTo"], Value::Null);
+            let item = inbox_item(&e, resp.body["itemId"].as_str().unwrap());
+            assert_eq!(item.filed_to, None);
+        });
+    }
 }
 
 #[test]

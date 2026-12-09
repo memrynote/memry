@@ -1354,6 +1354,7 @@
         "notDownloaded": "Ikke lastet ned"
       },
       "cacheHint": "Ikke inkludert i appen · Lastes ned fra Innstillinger · Bufret på denne enheten",
+      "redownloadNotice": "Denne versjonen bruker en ny talemotor, så Whisper Small må lastes ned på nytt (omtrent 490 MB).",
       "preparing": "Forbereder Whisper Small …",
       "download": "Last ned Whisper Small",
       "apiKey": "OpenAI API-nøkkel",
@@ -2442,7 +2443,8 @@
         "entitlement": "Nøklene til denne enheten er gjenopprettet, men synkronisering krever en aktiv Sync-plan.",
         "unavailable": "Nøklene til denne enheten er gjenopprettet, men synkroniseringen kunne ikke starte. Den prøver igjen; start Memry på nytt hvis det ikke skjer.",
         "unavailable-restart": "Nøklene til denne enheten er gjenopprettet, men synkroniseringen kunne ikke starte. Start Memry på nytt; hvis synkroniseringen fortsatt ikke starter, logg ut og logg inn igjen."
-      }
+      },
+      "statusLabel": "Synkroniseringsstatus: {status}"
     },
     "pagesSettingsAiInlineSection": {
       "httpLocalhost11434V1": "http://localhost:11434/v1"

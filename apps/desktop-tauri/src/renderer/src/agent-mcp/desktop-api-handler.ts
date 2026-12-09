@@ -6,46 +6,18 @@ import {
   type AgentMcpDesktopApiResponse
 } from '@memry/contracts/agent-mcp-channels'
 
-import type { ListCalendarEventsInput } from '@memry/rpc/calendar'
-
+import type { Value } from '../../../generated/bindings'
 import { createLogger } from '@/lib/logger'
 import { extractErrorMessage, getVaultLockRefusal } from '@/lib/ipc-error'
 import { calendarService } from '@/services/calendar-service'
+import { settingsService } from '@/services/settings-service'
+import { onAgentMcpRequest } from './agent-requests'
+import { desktopApiOperation } from './desktop-api-registry'
 
 const log = createLogger('AgentMcpDesktopApi')
 const isoDateOnlyPattern = /^\d{4}-\d{2}-\d{2}$/
 
 type JsonRecord = Record<string, unknown>
-
-/** Operations a Rust command serves; every other one still resolves on `window.api`. */
-const portedOperations = new Map<string, (...args: unknown[]) => unknown>([
-  [
-    'calendar.listEvents',
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the command checks the input, as Electron's handler schema did
-    (input) => calendarService.listEvents(input as ListCalendarEventsInput)
-  ]
-])
-
-function resolveDesktopApiOperation(operation: string): (...args: unknown[]) => unknown {
-  const ported = portedOperations.get(operation)
-  if (ported) return ported
-
-  let target: unknown = window.api
-  for (const segment of operation.split('.')) {
-    if (!target || typeof target !== 'object') {
-      throw new Error(`Desktop API operation is unavailable: ${operation}`)
-    }
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- target is a non-null object here; segment is looked up dynamically by design
-    target = (target as Record<string, unknown>)[segment]
-  }
-
-  if (typeof target !== 'function') {
-    throw new Error(`Desktop API operation is not callable: ${operation}`)
-  }
-
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- typeof check above proves callable; signature is unknown by design
-  return target as (...args: unknown[]) => unknown
-}
 
 async function normalizeDesktopApiArgs(operation: string, args: unknown[]): Promise<unknown[]> {
   switch (operation) {
@@ -66,10 +38,10 @@ async function normalizeDesktopApiArgs(operation: string, args: unknown[]): Prom
 // provider's events out.
 async function agentConsentedCalendarProviders(): Promise<string[]> {
   try {
-    const { providers } = await window.api.calendar.listProviders()
+    const { providers } = await calendarService.listProviders()
     const consented: string[] = []
     for (const { id } of providers) {
-      const settings = await window.api.settings.getCalendarProviderSettings({ provider: id })
+      const settings = await settingsService.getCalendarProviderSettings({ provider: id })
       if (settings?.agentReadEventsConsent === true) consented.push(id)
     }
     return consented
@@ -96,8 +68,6 @@ async function normalizeCalendarRangeInput(args: unknown[]): Promise<JsonRecord>
     endAt: end ? normalizeCalendarRangeBound(end, 'end') : end,
     // Resolved from stored consent, never from the caller: an agent that asks
     // for external events cannot talk its way past the user's answer.
-    // `includeExternal` stays for an older main process that predates the
-    // per-provider allow-list.
     includeExternal: externalProviders.length > 0,
     externalProviders
   }
@@ -144,42 +114,39 @@ function pad(value: number): string {
   return String(value).padStart(2, '0')
 }
 
+/** One `agent_mcp:desktop_api` request: Electron's responder body, resolved through the registry. */
+export async function answerDesktopApiRequest(
+  payload: unknown
+): Promise<AgentMcpDesktopApiResponse> {
+  const parsed = AgentMcpDesktopApiRequestSchema.safeParse(payload)
+  if (!parsed.success) {
+    return { ok: false, error: { code: 'VALIDATION', message: 'Invalid desktop API request.' } }
+  }
+
+  const { operation } = parsed.data
+  try {
+    const fn = desktopApiOperation(operation)
+    if (!fn) throw new Error(`Desktop API operation is unavailable: ${operation}`)
+    const args = await normalizeDesktopApiArgs(operation, parsed.data.args)
+    return { ok: true, data: await fn(...args) }
+  } catch (error) {
+    const message =
+      getVaultLockRefusal(error) ??
+      extractErrorMessage(error, getI18n().getFixedT(null, 'errors')('generic.operationFailed'))
+    log.error('Desktop API operation failed', error)
+    return { ok: false, error: { code: 'DESKTOP_API_ERROR', message } }
+  }
+}
+
+/** `vault_desktop_read` and `vault_desktop_write`: runs the operation main asks this window for. */
 export function useAgentMcpDesktopApiResponder({
   enabled = true
 }: { enabled?: boolean } = {}): void {
   useEffect(() => {
     if (!enabled) return undefined
-
-    return window.api.onMainInvoke(async ({ requestId, channel, payload }) => {
-      if (channel !== AgentMcpDesktopApiChannel) return
-
-      const parsed = AgentMcpDesktopApiRequestSchema.safeParse(payload)
-      if (!parsed.success) {
-        const response: AgentMcpDesktopApiResponse = {
-          ok: false,
-          error: { code: 'VALIDATION', message: 'Invalid desktop API request.' }
-        }
-        window.api.respondToMainInvoke(requestId, response)
-        return
-      }
-
-      try {
-        const fn = resolveDesktopApiOperation(parsed.data.operation)
-        const args = await normalizeDesktopApiArgs(parsed.data.operation, parsed.data.args)
-        const data = await fn(...args)
-        const response: AgentMcpDesktopApiResponse = { ok: true, data }
-        window.api.respondToMainInvoke(requestId, response)
-      } catch (error) {
-        const message =
-          getVaultLockRefusal(error) ??
-          extractErrorMessage(error, getI18n().getFixedT(null, 'errors')('generic.operationFailed'))
-        log.error('Desktop API operation failed', error)
-        const response: AgentMcpDesktopApiResponse = {
-          ok: false,
-          error: { code: 'DESKTOP_API_ERROR', message }
-        }
-        window.api.respondToMainInvoke(requestId, response)
-      }
+    return onAgentMcpRequest(AgentMcpDesktopApiChannel, async (payload) => {
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the response is plain JSON data the IPC carries as a Value
+      return (await answerDesktopApiRequest(payload)) as Value
     })
   }, [enabled])
 }

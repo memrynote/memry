@@ -2,7 +2,13 @@ import { useState, useCallback, useRef } from 'react'
 import { isSupported, getExtension, getAllSupportedExtensions } from '@memry/shared/file-types'
 import { createLogger } from '@/lib/logger'
 import { toast } from 'sonner'
-import { dropErrorMessage, droppedNames, uriFileName, type DroppedFiles } from '@/lib/drop-stage'
+import {
+  dropErrorMessage,
+  droppedNames,
+  hidesOsFiles,
+  uriFileName,
+  type DroppedFiles
+} from '@/lib/drop-stage'
 import { commands } from '../../../generated/bindings'
 
 const log = createLogger('Hook:useFileDrop')
@@ -55,8 +61,7 @@ function mayCarryFiles(e: React.DragEvent): boolean {
 export function dropSource(data: DataTransfer): { files: File[] } | 'os-drag' | null {
   const files = Array.from(data.files)
   if (files.length > 0) return { files }
-  const hidden = data.types.includes('text/uri-list') && data.getData('text/uri-list').trim() === ''
-  return hidden ? 'os-drag' : null
+  return hidesOsFiles(data) ? 'os-drag' : null
 }
 
 /**

@@ -18,11 +18,13 @@ const localProvider = vi.hoisted(() => ({
   agentListLocalModels: vi.fn(),
   agentGetPreferences: vi.fn(),
   agentSetPreferences: vi.fn(),
+  agentListBackendModels: vi.fn(),
   searchQuery: vi.fn()
 }))
 const mockConnectProvider = vi.hoisted(() => vi.fn())
 const mockCalendarListEvents = vi.hoisted(() => vi.fn())
 const mockGetProviderStatus = vi.hoisted(() => vi.fn())
+const mockGetVoiceRecordingReadiness = vi.hoisted(() => vi.fn())
 
 vi.mock('../agent-context', () => ({
   useAgentOptional: mockUseAgentOptional
@@ -44,7 +46,8 @@ vi.mock('../../../../generated/bindings', async (importOriginal) => {
       ...localProvider,
       calendarConnectProvider: mockConnectProvider,
       calendarListEvents: mockCalendarListEvents,
-      calendarGetProviderStatus: mockGetProviderStatus
+      calendarGetProviderStatus: mockGetProviderStatus,
+      settingsGetVoiceRecordingReadiness: mockGetVoiceRecordingReadiness
     }
   }
 })
@@ -160,7 +163,7 @@ describe('Composer', () => {
       format: 'wav',
       waveform: []
     })
-    vi.mocked(window.api.settings.getVoiceRecordingReadiness).mockResolvedValue({
+    mockGetVoiceRecordingReadiness.mockResolvedValue({
       ready: true,
       provider: 'local'
     })
@@ -193,7 +196,7 @@ describe('Composer', () => {
     mockGetProviderStatus.mockResolvedValue({ provider: 'google', connected: true })
     mockConnectProvider.mockReset()
     mockConnectProvider.mockResolvedValue({ success: true })
-    vi.mocked(window.api.agent.listBackendModels).mockImplementation(async ({ backend }) => ({
+    localProvider.agentListBackendModels.mockImplementation(async ({ backend }) => ({
       backend,
       supportsCustomModel: true,
       models:
@@ -676,7 +679,7 @@ describe('Composer', () => {
       sendTurn: mockSendTurn,
       cancelTurn: mockCancelTurn
     })
-    vi.mocked(window.api.agent.listBackendModels).mockImplementation(async ({ backend }) => ({
+    localProvider.agentListBackendModels.mockImplementation(async ({ backend }) => ({
       backend,
       supportsCustomModel: true,
       models:
@@ -716,7 +719,7 @@ describe('Composer', () => {
       'memry:agent-model-preference',
       JSON.stringify({ provider: 'codex_cli', models: {} })
     )
-    vi.mocked(window.api.agent.listBackendModels).mockImplementation(async ({ backend }) => ({
+    localProvider.agentListBackendModels.mockImplementation(async ({ backend }) => ({
       backend,
       supportsCustomModel: true,
       models:

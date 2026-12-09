@@ -31,7 +31,7 @@
 //! When the rows or the commit then fail, the resident document is dropped and
 //! the next access replays it from the log. The bytes are stored exactly as
 //! received (chapter 12 §12.5.0), and a local-only note gets its log row and no
-//! outbox row ([`outbox::enqueue`] decides that).
+//! outbox row ([`crate::sync::outbox::enqueue`] decides that).
 //!
 //! **A read-only note takes no window edit.** [`Opened::read_only`] says why: its
 //! file is large-file class as its last read measured it (the app shows it in
@@ -47,10 +47,10 @@
 //! waited forever in the document's pending set. Holding the lock through the
 //! commit also keeps a reader from seeing an edit whose commit then fails.
 //!
-//! A resident document authors one write of its own, under the writer right
-//! after its replay, so it holds every committed update: the repair of blocks
-//! without an id (`repairEmptyBlockIds`), stored with its outbox row
-//! (`Editor::load`).
+//! A resident document authors its own writes only under the writer right after
+//! its replay, so they follow every committed update: the deletion of exact-copy
+//! roots (#5375, `exact_copies.rs`), then the repair of blocks without an id
+//! (`repairEmptyBlockIds`), each stored with its outbox row (`Editor::load`).
 //!
 //! The host has no threads and no clock of its own: the shell calls
 //! [`Editor::sweep`] on its timer, and [`Editor::compact`] for each document
@@ -82,7 +82,7 @@ use crate::crdt::editor_resident::{EDITOR_LIFECYCLE, Resident};
 use crate::crdt::errors::CrdtError;
 use crate::crdt::markdown_seed::body_is_empty;
 use crate::crdt::registry::{Document, UpdateSink};
-use crate::crdt::{BODY_FRAGMENT, epoch, update_log};
+use crate::crdt::{BODY_FRAGMENT, epoch};
 use crate::crypto::keys;
 use crate::domain::body_write::append_in;
 use crate::domain::notes::journal_day::body_owner;
@@ -91,7 +91,7 @@ use crate::markdown::schema::callout_types::CalloutTypes;
 use crate::seams::secure_store::{SecureStore, SecureStoreKey};
 use crate::storage::Db;
 use crate::storage::nested_tx;
-use crate::sync::{body_debt, outbox};
+use crate::sync::body_debt;
 
 use crate::crdt::body_writes::BodyWrite;
 pub use crate::crdt::body_writes::Origin;
@@ -100,11 +100,15 @@ pub use compaction::COMPACTION_GROWTH_BYTES;
 pub use listeners::{Listener, ListenerId, Notice};
 pub use read_only::ReadOnly;
 
+use edit::{Edit, Landed};
 use listeners::Listeners;
 use read_only::{body_not_pulled, read_only};
 
 mod catch_up;
 mod compaction;
+mod edit;
+mod exact_copies;
+mod fork;
 mod holders;
 mod listeners;
 mod read_only;
@@ -177,6 +181,10 @@ pub enum EditorError {
     /// opens the document again before it edits. Nothing was written.
     #[error("{note_id} was deleted since this window opened it")]
     Purged { note_id: String },
+    /// The edit deleted the first root of a fork, and was dropped behind the merge stored ahead
+    /// of it (`fork.rs`): the window opens the document again before it edits.
+    #[error("{note_id} merged its forked roots and dropped this window's edit")]
+    Dropped { note_id: String },
     #[error(transparent)]
     Crdt(#[from] CrdtError),
 }
@@ -239,7 +247,7 @@ impl Editor {
     /// document once however often it opens it.
     pub fn open(&self, note_id: &str, holder: &str) -> Result<Opened, EditorError> {
         let now = now_ms();
-        let mut repaired = None;
+        let mut repaired = Vec::new();
         let mut resident = self.resident();
         let opened = self.on_writer(|conn| {
             if body_owner(conn, note_id)?.is_none() {
@@ -288,14 +296,16 @@ impl Editor {
     /// nothing was stored or sent. A note that opens read-only refuses it
     /// ([`EditorError::LargeFile`], [`EditorError::DatabaseReadOnly`], [`EditorError::Locked`],
     /// [`EditorError::Excluded`], [`EditorError::BodyNotPulled`]) before anything is written or
-    /// applied. See the module doc for the order.
+    /// applied. The edit of a forked body lands behind its merge (`fork.rs`), which the
+    /// listeners hear first as [`Origin::System`]; an edit the merge drops fences `holder`
+    /// ([`EditorError::Dropped`]). See the module doc for the order.
     pub fn apply_update(
         &self,
         note_id: &str,
         update: &[u8],
         holder: &str,
     ) -> Result<Option<Applied>, EditorError> {
-        let mut repaired = None;
+        let mut repaired = Vec::new();
         let mut caught = Vec::new();
         let applied = {
             let mut resident = self.resident();
@@ -335,33 +345,21 @@ impl Editor {
                 caught = self
                     .catch_up_committed(conn, &document, note_id)
                     .inspect_err(|_| resident.invalidate(note_id))?;
-                // After the catch-up: a pulled body that committed meanwhile lifts the wait.
-                if body_not_pulled(conn, note_id, &document)? {
+                // After the catch-up: a pulled body that committed meanwhile lifts the wait. A
+                // forked body waits for all of its log, which its merge copies (`fork.rs`).
+                if body_not_pulled(conn, note_id, &document)?
+                    || fork::incomplete(conn, note_id, &document)?
+                {
                     return Err(EditorError::BodyNotPulled {
                         note_id: note_id.to_owned(),
                     });
                 }
-                // Durable origin: the rows below hold these bytes, so the
-                // document's own sink must not report them a second time.
-                let changed = document
-                    .apply_durable_update_changed(update)
+                let landed = edit::land(conn, &document, owner.item_type, note_id, update, now)
                     .inspect_err(|_| resident.invalidate(note_id))?;
-                if !changed {
-                    return Ok(None);
+                if landed.edit == Edit::Dropped {
+                    resident.fence(note_id, holder);
                 }
-                let stored = (|| {
-                    let tx = nested_tx::begin(conn).map_err(storage)?;
-                    let seq = update_log::append_local_update_in(&tx, note_id, update, now)?;
-                    let change =
-                        outbox::Change::crdt_update(owner.item_type, note_id, update.to_vec());
-                    let outbox_id = outbox::enqueue(&tx, &change, now)?;
-                    tx.commit().map_err(storage)?;
-                    Ok(Applied { seq, outbox_id })
-                })();
-                if stored.is_err() {
-                    resident.invalidate(note_id);
-                }
-                stored.map(Some)
+                Ok(landed)
             });
             // Before the documents are let go: the writer of the rows caught up returns only
             // once its own catch-up got them, and a shell takes that return to mean the windows
@@ -370,14 +368,32 @@ impl Editor {
             for (row, origin) in &caught {
                 self.fan_out(note_id, Notice::Update(row, origin));
             }
+            if let Ok(Landed {
+                merge: Some((merge, _)),
+                edit,
+            }) = &applied
+            {
+                // The window whose edit was dropped is fenced and opens the document again.
+                let origin = match edit {
+                    Edit::Dropped => Origin::Local(holder.to_owned()),
+                    _ => Origin::System,
+                };
+                self.fan_out(note_id, Notice::Update(merge, &origin));
+            }
             applied
         };
-        let applied = applied?;
-        if applied.is_some() {
-            let origin = Origin::Local(holder.to_owned());
-            self.fan_out(note_id, Notice::Update(update, &origin));
+        let Landed { merge, edit } = applied?;
+        match edit {
+            Edit::Stored(applied) => {
+                let origin = Origin::Local(holder.to_owned());
+                self.fan_out(note_id, Notice::Update(update, &origin));
+                Ok(Some(applied))
+            }
+            Edit::Unchanged => Ok(merge.map(|(_, applied)| applied)),
+            Edit::Dropped => Err(EditorError::Dropped {
+                note_id: note_id.to_owned(),
+            }),
         }
-        Ok(applied)
     }
 
     /// `note_id`'s body was purged (a delete applied, chapter 07 §7.15): the
@@ -436,7 +452,7 @@ impl Editor {
         read: impl FnOnce(&Document) -> Result<T, CrdtError>,
     ) -> Result<T, EditorError> {
         let now = now_ms();
-        let mut repaired = None;
+        let mut repaired = Vec::new();
         let mut resident = self.resident();
         let document = self.on_writer(|conn| {
             resident
@@ -450,10 +466,17 @@ impl Editor {
         read
     }
 
-    /// `note_id` replayed from its log, its blocks without an id repaired
-    /// (`repairEmptyBlockIds`: the editor crashes on mount without one). The
+    /// `note_id` replayed from its log, its exact-copy roots deleted
+    /// (`exact_copies.rs`) and its blocks without an id repaired
+    /// (`repairEmptyBlockIds`: the editor crashes on mount without one). Each
     /// repair is stored with its outbox row before the document is kept, and
-    /// handed back in `repaired` for the listeners. It runs under the writer
+    /// handed back in `repaired`, in order, for the listeners. A read-only
+    /// database keeps its block-id repair in memory only, unstored and untold, as
+    /// Electron's does when its store fails (`crdt-provider.ts:1436-1449`), so the
+    /// note still opens (#7173). It skips the root deletion, which it could not
+    /// store, and so does an owed body ([`body_debt`]): its log may hold only the first rows of the
+    /// server's, two seeds whose later edits have not landed, and the deletion
+    /// would take those edits with the root, on every device. They run under the writer
     /// right after the replay, so its clock follows every committed update of
     /// this device. Nothing else authors through a resident document.
     ///
@@ -467,7 +490,7 @@ impl Editor {
         &self,
         conn: &Connection,
         note_id: &str,
-        repaired: &mut Option<Vec<u8>>,
+        repaired: &mut Vec<Vec<u8>>,
     ) -> Result<Arc<Document>, CrdtError> {
         // One-shot: taken after the repair, so a later authored write would
         // be reported, never collected and silently left unstored.
@@ -490,30 +513,46 @@ impl Editor {
         let tx = nested_tx::begin(conn).map_err(storage_crdt)?;
         let document = epoch::open_for_write(&tx, &self.device_id, note_id, sink)?;
         self.count_loaded(&tx, note_id)?;
+        let read_only = tx.is_readonly(rusqlite::MAIN_DB).map_err(storage_crdt)?;
+        if !read_only && !body_debt::is_owed(&tx, note_id)? {
+            let copies = exact_copies::collapse(&document);
+            if copies > 0 {
+                eprintln!("memry editor: {note_id} deleted {copies} exact-copy root(s) on load");
+            }
+        }
         Converter::new(CalloutTypes::default()).repair_empty_block_ids(&document, BODY_FRAGMENT);
-        let taken = authored
+        let updates = authored
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .take();
-        let Some(update) = taken.and_then(|mut updates| updates.pop()) else {
+            .take()
+            .unwrap_or_default();
+        if updates.is_empty() || read_only {
+            if !updates.is_empty() {
+                eprintln!(
+                    "memry editor: {note_id} repaired its block ids in memory only: the database is read-only"
+                );
+            }
             tx.commit().map_err(storage_crdt)?;
             return Ok(document);
-        };
+        }
         let owner = body_owner(&tx, note_id)?.ok_or_else(|| CrdtError::Storage {
             source: StorageError::Failed {
                 what: format!("no live note or journal day {note_id} to repair"),
             },
         })?;
-        append_in(&tx, owner.item_type, note_id, &update, now_ms())?;
+        let now = now_ms();
+        for update in &updates {
+            append_in(&tx, owner.item_type, note_id, update, now)?;
+        }
         tx.commit().map_err(storage_crdt)?;
-        *repaired = Some(update);
+        *repaired = updates;
         Ok(document)
     }
 
-    /// Hands a repair made while loading `note_id` to its listeners.
-    fn tell_repair(&self, note_id: &str, repaired: Option<Vec<u8>>) {
-        if let Some(update) = repaired {
-            self.fan_out(note_id, Notice::Update(&update, &Origin::System));
+    /// Hands the repairs made while loading `note_id` to its listeners, in order.
+    fn tell_repair(&self, note_id: &str, repaired: Vec<Vec<u8>>) {
+        for update in &repaired {
+            self.fan_out(note_id, Notice::Update(update, &Origin::System));
         }
     }
 

@@ -179,6 +179,11 @@ pub struct NoteListItemView {
     pub tags: Vec<String>,
     pub word_count: Option<u32>,
     pub emoji: Option<String>,
+    /// The ids of the note's task lines in body order, from the note index; absent until the
+    /// index measured the file (`note_cache.task_ids`, `listNotesFromCache`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional, type = Vec<String>)]
+    pub task_ids: Option<Vec<String>>,
     pub local_only: bool,
     /// `None` for a type a newer build stored.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -212,6 +217,7 @@ impl NoteListItemView {
             tags: note.tags,
             word_count: None,
             emoji: note.emoji,
+            task_ids: None,
             local_only: note.local_only,
             file_type: FileType::of_stored(&note.file_type),
             aliases: (!tree).then_some(note.aliases),

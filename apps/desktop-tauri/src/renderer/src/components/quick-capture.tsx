@@ -159,20 +159,15 @@ export function QuickCapture(): React.JSX.Element {
   useEffect(() => {
     const checkClipboard = async (): Promise<void> => {
       try {
-        const items = await navigator.clipboard.read()
-        for (const item of items) {
-          const imageType = item.types.find((t) => t.startsWith('image/'))
-          if (imageType) {
-            const blob = await item.getType(imageType)
-            const imageUrl = URL.createObjectURL(blob)
-            setClipboardImage(blob)
-            setClipboardImageUrl(imageUrl)
-            setValue(clipboardImageName())
-            return
-          }
+        const blob = await quickCaptureService.readClipboardImage()
+        if (blob) {
+          setClipboardImage(blob)
+          setClipboardImageUrl(URL.createObjectURL(blob))
+          setValue(clipboardImageName())
+          return
         }
-      } catch {
-        // Clipboard API may not be available or permission denied
+      } catch (err) {
+        log.warn('Failed to read the clipboard image', err)
       }
 
       try {

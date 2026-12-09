@@ -267,7 +267,7 @@ takes the tilde fence as it takes any other.
   once, with no backtracking
   (`packages/shared/src/stale-mask-tokens.ts:106`,
   `crates/memry-core/src/markdown/shared/stale_mask_tokens.rs:117`,
-  `crates/memry-core/src/markdown/convert/canonical.rs:151`,
+  `crates/memry-core/src/markdown/convert/canonical.rs:163`,
   `crates/memry-core/tests/markdown_stale_mask_tokens.rs`,
   `packages/editor-schema/src/stale-mask-tokens.test.ts`).
 - **A `((date:…))` or `((mention:…))` token is its node, as desktop's seed makes it (§12.1.1.1,
@@ -590,11 +590,11 @@ markdown parse and export.
   which writes the blocks and those side channels, then `recordMarkdownSourceInYDoc` (`:82`).
   The core's seed promotes the same tokens, except those §12.1.0 keeps as literal text.
 - **Outbound**, the vault write-back calls `serializeNoteBody`
-  (`crates/memry-core/src/domain/write_back.rs:112`,
+  (`crates/memry-core/src/domain/write_back.rs:200`,
   `crates/memry-core/src/markdown/convert/api.rs:186`,
   `crates/memry-core/src/markdown/convert/note_body.rs:98`). It runs `yDocToMarkdown`
   (`crates/memry-core/src/markdown/convert/restore.rs:136`), which serialises with
-  `blocksToMarkdownPreserving` and `restoreLinkReferences` (`crates/memry-core/src/markdown/convert/canonical.rs:161-163`) and then runs
+  `blocksToMarkdownPreserving` and `restoreLinkReferences` (`crates/memry-core/src/markdown/convert/canonical.rs:173-175`) and then runs
   `restoreMarkdownSource` (`crates/memry-core/src/markdown/convert/restore.rs:167`), and it applies `serializeCriticMarkup` last
   (`crates/memry-core/src/markdown/convert/note_body.rs:136`). Before it does, it carries each
   `criticMarkupMarks` element through the edits made since the file was written: it diffs the
@@ -964,13 +964,13 @@ The classes are `block-style-color-*` (`block-style-color-every-name` pins all t
 
 **The structural argument.** A non-desktop client never writes a vault file;
 desktop is the only writer; and desktop writes from the Y.Doc
-(`crates/memry-core/src/domain/write_back.rs:97-112`, `crates/memry-desktop/src/vault/writeback/pass.rs:582-583`).
+(`crates/memry-core/src/domain/write_back.rs:93-127`, `:182-200`, `crates/memry-desktop/src/vault/writeback/output.rs:159`).
 `restoreMarkdownSource` returns the source untouched when `ours === base`
 (`packages/shared/src/markdown-source.ts:75`),
 `serializeParsedMarkdownNote` re-emits the raw frontmatter block and the body
 verbatim when unedited (`crates/memry-core/src/markdown/frontmatter/note.rs:285-292`), and
 `writebackExisting` skips the write entirely when the bytes match
-(`crates/memry-desktop/src/vault/writeback/pass.rs:302-326`).
+(`crates/memry-desktop/src/vault/writeback/pass.rs:294-318`).
 
 **Three carve-outs a client MUST know:**
 
@@ -985,9 +985,9 @@ verbatim when unedited (`crates/memry-core/src/markdown/frontmatter/note.rs:285-
   `content` for a note it already holds, and MAY use it as a best-effort initial body for a note
   it does not hold. The CRDT doc is authoritative.** The Electron desktop writes a new remote
   note's file from `content`. **The core never writes a file from `content`**: it builds a new
-  file from the record's frontmatter (`crates/memry-desktop/src/vault/writeback/unfiled.rs:172-185`)
+  file from the record's frontmatter (`crates/memry-desktop/src/vault/writeback/unfiled.rs:179-192`)
   and the document's body, and writes nothing until the body is pulled
-  (`crates/memry-desktop/src/vault/writeback/pass.rs:472-505`). **So "a client that cannot serialise markdown cannot write a vault file" is
+  (`crates/memry-core/src/domain/write_back.rs:174-176`, `crates/memry-desktop/src/vault/writeback/output.rs:82`). **So "a client that cannot serialise markdown cannot write a vault file" is
   false as stated for the Electron desktop: the invariant is scoped to _existing_ notes, and the
   create-time `content` path is the exception.** A duplicate is not part of it. The core sends
   `content: ''` and copies the document
@@ -1065,7 +1065,7 @@ else `\n` — and `hadTrailingNewline`, and **never trims the body**
   so such a file with no body stays as it is. The `block-at-eof-*` serialize
   cases of `markdown-convert/frontmatter.json` pin it. A writer that edits a
   block in place joins it to the body through the same function, as a journal
-  save does (`crates/memry-desktop/src/vault/writeback/pass.rs:572-583`).
+  save does (`crates/memry-desktop/src/vault/writeback/output.rs:148-159`).
 
 Builds before this rule wrote the body against the fence (`---\nmood: ok\n---added`,
 #3800). Such a file has no closing fence, so by §12.4.1 it is all body and its
@@ -1099,10 +1099,10 @@ Per path:
 
 | Path              | Behaviour                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| CRDT write-back   | `{ ...existing }`, and `merged.tags = yjsTags` only when there is no file yet (`crates/memry-desktop/src/vault/writeback/pass.rs:550-563`, `crates/memry-desktop/src/vault/writeback/unfiled.rs:172`) — existing keys hold position and an existing file keeps its own `tags:`. Journal `{ ...existing, date }` (`crates/memry-desktop/src/vault/writeback/pass.rs:552-559`) still takes a non-empty array                     |
+| CRDT write-back   | `{ ...existing }`, and `merged.tags = yjsTags` only when there is no file yet (`crates/memry-desktop/src/vault/writeback/output.rs:127-143`, `crates/memry-desktop/src/vault/writeback/unfiled.rs:179`) — existing keys hold position and an existing file keeps its own `tags:`. Journal `{ ...existing, date }` (`crates/memry-desktop/src/vault/writeback/output.rs:134-136`) still takes a non-empty array                 |
 | remote tags       | assignment or `delete` in place (`crates/memry-desktop/src/vault/writeback/place.rs:332-335`, `:378-385`)                                                                                                                                                                                                                                                                                                                      |
 | remote properties | the core patches the block in place: a changed or new property is set, so an existing key keeps its position and a new one is appended, and a property the record no longer has is removed (`crates/memry-desktop/src/vault/writeback/place.rs:325`, `:353-374`). The Electron desktop deletes every property key and re-adds them in the record's order, so editing one property moves every property to the end of its block |
-| new file          | `tags`, then the properties in the record's order, then `aliases` (`crates/memry-desktop/src/notes/frontmatter.rs:68-83`, `crates/memry-desktop/src/vault/writeback/unfiled.rs:172-176`, `:195-200`), written by `writeMarkdownNote` (`crates/memry-core/src/markdown/frontmatter/note.rs:355-370`). The Electron desktop's remote create writes tags, aliases, properties                                                     |
+| new file          | `tags`, then the properties in the record's order, then `aliases` (`crates/memry-desktop/src/notes/frontmatter.rs:68-83`, `crates/memry-desktop/src/vault/writeback/unfiled.rs:179-183`, `:202-207`), written by `writeMarkdownNote` (`crates/memry-core/src/markdown/frontmatter/note.rs:355-370`). The Electron desktop's remote create writes tags, aliases, properties                                                     |
 
 **Key order is a property of the local file only.** It is in no synced payload
 and no hash: a note record carries `tags`, `properties` and `aliases` as values
@@ -1185,6 +1185,112 @@ have produced, which is the only statement of the rule that a test can check;
 a writer held to its own idea of the shape cannot catch a node its peer will
 delete. Its expectations are compared through the canonical rendering below
 rather than through update bytes.
+
+**A body with more than one top-level child is a fork, and write-back writes
+it to a vault file only when no file stands for the note.** Two writers that
+each make the first content of an empty body merge into a fragment with two
+roots. The reader shows the first root (`crates/memry-core/src/markdown/convert/canonical.rs:106-108`),
+and the editor deletes the rest. Desktop's write-back:
+
+- **MUST NOT write over an existing file** while the body holds more than one
+  live root (`crates/memry-core/src/domain/write_back.rs:105-108`), nor write a body with no text
+  over a file with text when the body's root is not the one it held when the
+  file's row was stamped (`:120-124`). The file stays as it is.
+- **MAY write a note's first file from the first root** when no file stands
+  for the note (`crates/memry-core/src/domain/write_back.rs:129-160`,
+  `crates/memry-desktop/src/vault/writeback/output.rs:63-77`), and only when the read loses
+  nothing in any root (`crates/memry-core/src/markdown/convert/canonical.rs:88-93`). It writes that file
+  by exclusive create, so a file that appeared since the walk is never written
+  over: the write is refused and the note keeps no row
+  (`crates/memry-desktop/src/vault/writeback/unfiled.rs:87-97`,
+  `crates/memry-desktop/src/vault/note_file.rs:340-356`). The document keeps
+  every root, so every later write-back to that file refuses as above.
+
+**Desktop's editor deletes exact-copy roots when it loads a body** (the port
+of Electron's #5375 repair). When every live top-level child is a `blockGroup`
+and each after the first is the same tree as the first, `id` attributes aside,
+the others are deleted in one update
+(`crates/memry-core/src/api/editor/exact_copies.rs:30-56`, `:59-75`). The load
+stores that update and queues it like any local update, before the block-id
+repair, under the same write lock (`crates/memry-core/src/api/editor.rs:513-523`,
+`:543-547`). The reader and the editor already show only the first root, so no
+user sees a change, and two devices that delete the same items converge.
+
+The deletion needs the whole body. A body this device is owed is left as it is
+(`crates/memry-core/src/api/editor.rs:517`): its log does not wholly hold
+the server body (`crates/memry-core/src/sync/body_debt.rs:16-19`), a body pull
+stores that body page by page
+(`crates/memry-core/src/sync/body_pull.rs:28-32`), the seeds are its oldest
+rows, and two roots that are equal in the rows held so far may differ once the
+rest lands. Deleting one would lose the edits made in it, on every device. A
+body with an update it cannot apply yet, a fragment nested too deep
+(`crates/memry-core/src/api/editor/exact_copies.rs:37-42`), or a database opened
+read-only is left as it is too.
+
+A root that differs from the first is never deleted here. The comparison reads
+tags, attributes, text with its marks and every child, and it fails closed on
+what it cannot read: an element or a body holding a child that is not an XML
+node (`crates/memry-core/src/api/editor/exact_copies.rs:68`, `:94-105`), and a
+shared type held as an attribute, `id` included (`:112-123`), never compare
+equal. Electron also requires both roots to have null origins; `yrs` does not
+expose an item's origins, so this port does not check them.
+
+**Desktop's editor merges a fork ahead of a window's edit.** y-prosemirror
+deletes every root after the first on the window's first write after it mounts
+the note, and their text with them, on every device that applies that write.
+Before an edit of a body whose live top-level children are two or more block
+groups applies, the editor copies the blocks of each later root to the end of
+the first, after a blank paragraph, and deletes the later roots, in one update
+(`crates/memry-core/src/api/editor/fork.rs:97-115`, `:164-216`). A later root
+that is an exact copy of the first is only deleted (`:180-183`). That update is
+stored and queued ahead of the edit, in one transaction
+(`crates/memry-core/src/api/editor/edit.rs:31-76`), and the listeners hear it
+before the edit (`crates/memry-core/src/api/editor.rs:371-382`). The window's
+delete of a later root then deletes what the merge already deleted.
+
+Two devices that merge one fork MUST write the same items. The merge writes
+under a client id hashed from what decides its items: a tag, the encoded probe
+insert at the end of the first root (its clock and origins), the roots' item
+ids, and each copied tree in canonical form
+(`crates/memry-core/src/api/editor/fork.rs:218-241`,
+`crates/memry-core/src/api/editor/fork/tree.rs:291-322`). The block ids a copy
+mints derive from the same inputs (`tree.rs:190-258`). Each element's
+attributes are written in name order, and each mark as a format call of one key
+(`crates/memry-core/src/api/editor/fork/author.rs:45-67`): a call with several
+keys writes them in a map's order, which differs between devices. Equal inputs
+give equal items under one id, which Yjs integrates once; different inputs give
+another client, and the text is copied twice, never lost. A build that changes
+what a merge writes for the same inputs MUST change the tag
+(`crates/memry-core/src/api/editor/fork.rs:51-56`), which a test pins by the
+merge's bytes.
+
+An edit that deletes the first root is dropped: the merge is stored, and the
+window that sent the edit takes no edit until it opens the note again
+(`crates/memry-core/src/api/editor.rs:359-361`, `:393-395`). The merge is not
+made, and the edit applies as it would without it, when the body nests deeper
+than the converter's limit (`crates/memry-core/src/api/editor/fork.rs:169-172`),
+when a later root holds what a copy cannot carry (a child that is not an XML
+node, a nested fragment, a shared type held as an attribute, a text node with
+attributes, an embed, a value nesting more than 32 levels, more than 512 marks
+in one text; `crates/memry-core/src/api/editor/fork/tree.rs:52-168`), or when
+the merge's client already writes in the document (`fork.rs:190-198`). Each is
+logged.
+
+While the body is forked and owed its server body, or holds an update it
+cannot apply yet, the window's edit is refused as `BodyNotPulled`
+(`crates/memry-core/src/api/editor/fork.rs:82-93`,
+`crates/memry-core/src/api/editor.rs:348-356`): the log may hold a later root's
+first rows only, or an edit of a later root parked behind a row this device
+lacks, and a merge would copy that root without the rows still to come, which
+would land in a deleted root. The first edit after those rows land merges the
+whole root. A row that never lands (one the server skipped for good) refuses
+the window's first edit after each mount, as an owed body does until its pull
+lands.
+
+An edit made in a later root that a device did not hold when it merged is lost
+when it arrives: Yjs deletes an item it integrates under a deleted parent. The
+merge narrows this to edits concurrent with it; closing it would need an editor
+that shows every root.
 
 A range in an operation (`setMark`, `insertInline`) counts UTF-8 bytes of the
 block's text, the offset kind of the core's documents
@@ -1292,7 +1398,7 @@ and cleared.
 | `meta`                     | Map (`title`, `date`)                                                  | Electron builds' seed and title edits                                                                                                                                                                                                                                                                  | Electron builds' write-back                                                                                                                                                                 | a remotely created note materialises as `Untitled` with the wrong `createdAt`                                                                                     |
 | `tags`                     | Array\<string\>                                                        | Electron builds' seed and tag edits                                                                                                                                                                                                                                                                    | Electron builds' write-back, for a note file it creates                                                                                                                                     | a new file has no `tags:` until the record push brings them; an existing file's `tags:` is owned by the file and the note record, never by this array             |
 | `markdownSource`           | Map (`record: {source, htmlComments?, losslessBlocks?, literalHtml?}`) | `packages/shared/src/markdown-source.ts:194-210` via `crates/memry-core/src/markdown/convert/api.rs:116`, `crates/memry-core/src/markdown/convert/apply.rs:226`; the core: `crates/memry-core/src/markdown/convert/roots.rs:93` via `crates/memry-core/src/markdown/convert/apply.rs:93`               | `crates/memry-core/src/markdown/convert/restore.rs:143`, `:167`; the core: `crates/memry-core/src/markdown/convert/roots.rs:87` via `crates/memry-core/src/markdown/convert/restore.rs:143` | foreign-vault bytes are re-spelled to house style on the next write-back: a `git diff` across the user's file, violating FR-041's "change only the edited region" |
-| `linkReferenceDefinitions` | Array                                                                  | `packages/shared/src/link-references.ts:220` via `crates/memry-core/src/markdown/convert/apply.rs:69`                                                                                                                                                                                                  | `packages/shared/src/link-references.ts:229`, `crates/memry-core/src/markdown/convert/canonical.rs:162-163`                                                                                 | reference-link definitions are deleted and `[docs][d]` is inlined                                                                                                 |
+| `linkReferenceDefinitions` | Array                                                                  | `packages/shared/src/link-references.ts:220` via `crates/memry-core/src/markdown/convert/apply.rs:69`                                                                                                                                                                                                  | `packages/shared/src/link-references.ts:229`, `crates/memry-core/src/markdown/convert/canonical.rs:174-175`                                                                                 | reference-link definitions are deleted and `[docs][d]` is inlined                                                                                                 |
 | `linkReferenceUsages`      | Array                                                                  | same (`packages/shared/src/link-references.ts:221`)                                                                                                                                                                                                                                                    | same (`:233`)                                                                                                                                                                               | same                                                                                                                                                              |
 | `criticMarkupMarks`        | Array                                                                  | `packages/shared/src/critic-markup/yjs.ts:80` via `crates/memry-core/src/markdown/convert/apply.rs:67`; renderer comment actions `apps/desktop-tauri/src/renderer/src/components/note/content-area/ContentArea.tsx:871-880`; write-back `crates/memry-core/src/markdown/convert/note_body.rs:104-136`  | `crates/memry-core/src/markdown/convert/note_body.rs:104`; carve-out C (§12.2)                                                                                                              | **every suggestion and comment is deleted from the file on the next write-back, and source restoration flips back on, so the body is additionally re-spelled**    |
 

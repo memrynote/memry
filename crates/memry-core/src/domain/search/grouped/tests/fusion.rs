@@ -69,7 +69,7 @@ fn a_semantic_only_score_stays_under_a_keyword_match() {
     };
     assert!(score("sem") <= 0.5);
     assert!(score("kw") > score("sem"));
-    assert!((score("sem") - (0.9 - 0.65) / 0.35 * 0.5).abs() < 1e-12);
+    assert!((score("sem") - (0.9 - 0.725) / 0.275 * 0.5).abs() < 1e-12);
 }
 
 /// "files journal hits under the journal group and honours the type filter".

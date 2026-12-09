@@ -286,6 +286,8 @@ fn the_apps_own_write_read_as_a_change_holds_no_typing() {
     s.e.write("n.md", "reported words\n");
     s.changed_by_the_watcher();
     answers.join().unwrap();
+    // The change's release follows its fact and its edit's frame: it is cleared once it came.
+    assert_eq!(main.kinds_once_released(), [BARRIER, 2, RELEASE]);
     main.frames.lock().unwrap().clear();
     let indexed_at = || {
         let row = s.e.core().note_files().by_id(&s.id).unwrap().unwrap();

@@ -170,6 +170,11 @@ impl TaskStore {
         self.write_found(move |conn, device, now| tasks::uncomplete(conn, &id, device, now))
     }
 
+    /// Reverts a write this store reported ([`tasks::undo`]): desktop's undo of a completion.
+    pub fn undo(&self, write: TaskWrite) -> Result<TaskWrite, StorageError> {
+        self.write_all(move |conn, device, now| tasks::undo(conn, &write, device, now))
+    }
+
     /// Desktop's `archiveTask`, or `unarchiveTask` with `false`.
     pub fn set_archived(
         &self,
@@ -218,6 +223,11 @@ impl TaskStore {
     /// Desktop's `bulkDelete` ([`tasks::bulk_delete`]).
     pub fn bulk_delete(&self, ids: Vec<String>) -> Result<TaskWrite, StorageError> {
         self.write_all(move |conn, device, now| tasks::bulk_delete(conn, &ids, device, now))
+    }
+
+    /// Undoes a delete under the same ids ([`tasks::restore`]).
+    pub fn restore(&self, ids: Vec<String>) -> Result<TaskWrite, StorageError> {
+        self.write_all(move |conn, device, now| tasks::restore(conn, &ids, device, now))
     }
 
     /// Desktop's `bulkMove` ([`tasks::bulk_move`]); a project no vault holds is `NotFound`.

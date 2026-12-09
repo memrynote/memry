@@ -15,7 +15,7 @@ use futures_util::StreamExt as _;
 use memry_core::seams::secure_store::SecureStore;
 use memry_desktop::agent::chat::{
     AgentBackendId, AgentBackendOptions, BackendEvent, BackendEvents, BackendRun, ChatBackend,
-    ChatBackends, StreamTargets,
+    ChatBackends, OneShotRun, StreamTargets,
 };
 use memry_desktop::agent::mcp::{CallContext, ToolError, ToolRegistry, ToolReply, VaultToolHost};
 use memry_desktop::agent::runtime::{
@@ -25,6 +25,7 @@ use memry_desktop::agent::store::gate::EntitlementGate;
 use memry_desktop::agent::store::{AgentStore, StoreParts};
 use memry_desktop::session::at_rest_key::AtRestKeys;
 use memry_desktop::session::{OpenSource, OpenVault, Session};
+use memry_tauri::commands::agent_backends::*;
 use memry_tauri::commands::agent_chat::*;
 use memry_tauri::commands::agent_mcp::*;
 use memry_tauri::commands::agent_preview::*;
@@ -75,6 +76,9 @@ struct Fake {
     results: Arc<Mutex<Vec<Value>>>,
     /// The model takes no tools this turn, as a local model that failed its probe.
     tools_off: AtomicBool,
+    /// What the model does on its next one-shot run; none queued fails the run.
+    oneshot_scripts: Mutex<VecDeque<Script>>,
+    oneshot_runs: Mutex<Vec<OneShotRun>>,
 }
 
 #[async_trait]
@@ -110,13 +114,30 @@ impl ChatBackend for Fake {
                     })
                 }))
             }
-            Script::Events(events) => Box::pin(futures_util::stream::iter(events)),
-            Script::Hang => Box::pin(
-                futures_util::stream::iter([delta("partial")])
-                    .chain(futures_util::stream::pending()),
-            ),
+            Script::Events(events) => events_of(events),
+            Script::Hang => hang(),
         })
     }
+
+    async fn run_oneshot(&self, run: OneShotRun) -> Result<BackendEvents, String> {
+        let script = self.oneshot_scripts.lock().unwrap().pop_front();
+        self.oneshot_runs.lock().unwrap().push(run);
+        match script {
+            Some(Script::Events(events)) => Ok(events_of(events)),
+            Some(Script::Hang) => Ok(hang()),
+            Some(Script::Write(..)) => unreachable!("a one-shot run has no tools"),
+            None => Err("Claude Code is not installed".into()),
+        }
+    }
+}
+
+fn events_of(events: Vec<BackendEvent>) -> BackendEvents {
+    Box::pin(futures_util::stream::iter(events))
+}
+
+/// One delta, then nothing until the run is stopped.
+fn hang() -> BackendEvents {
+    Box::pin(futures_util::stream::iter([delta("partial")]).chain(futures_util::stream::pending()))
 }
 
 /// Runs Claude Code only: any other backend is unknown.
@@ -128,7 +149,7 @@ impl ChatBackends for Backends {
     }
 }
 
-fn delta(text: &str) -> BackendEvent {
+pub(crate) fn delta(text: &str) -> BackendEvent {
     BackendEvent::AssistantDelta { text: text.into() }
 }
 
@@ -141,9 +162,11 @@ pub(crate) struct Chat {
     pub(crate) streams: Log,
     pub(crate) cards: Arc<Mutex<Vec<AgentEvent>>>,
     writes: Arc<Writes>,
+    /// The account's paid verdict; while set, final agent records are queued for sync.
+    pub(crate) paid: Arc<watch::Sender<bool>>,
 }
 
-fn chat() -> Chat {
+pub(crate) fn chat() -> Chat {
     chat_with(|_, _| None)
 }
 
@@ -172,6 +195,9 @@ pub(crate) fn chat_on(
         .error_handling(ErrorHandlingMode::Throw)
         .commands(collect_commands![
             agent_approve_tool::<MockRuntime>,
+            agent_clear_memory::<MockRuntime>,
+            agent_get_backend_statuses::<MockRuntime>,
+            agent_list_backend_models,
             agent_cancel_turn::<MockRuntime>,
             agent_create_conversation::<MockRuntime>,
             agent_get_conversation::<MockRuntime>,
@@ -180,7 +206,9 @@ pub(crate) fn chat_on(
             agent_load_conversation::<MockRuntime>,
             agent_send_turn::<MockRuntime>,
             agent_set_stream_target::<MockRuntime>,
+            agent_mcp_get_request::<MockRuntime>,
             agent_mcp_get_status::<MockRuntime>,
+            agent_mcp_respond::<MockRuntime>,
             agent_mcp_rotate_token::<MockRuntime>,
             agent_preview_diff::<MockRuntime>,
         ]);
@@ -192,6 +220,8 @@ pub(crate) fn chat_on(
     let fake = Arc::new(Fake::default());
     let cards: Arc<Mutex<Vec<AgentEvent>>> = Arc::default();
     let writes = Arc::new(Writes::default());
+    let paid = Arc::new(watch::Sender::new(false));
+    let agent_paid = Arc::clone(&paid);
     let (agent_fake, agent_cards, agent_writes) =
         (Arc::clone(&fake), Arc::clone(&cards), Arc::clone(&writes));
     let (tools_app, tools_store) = (app.clone(), mocked.store.clone());
@@ -199,10 +229,12 @@ pub(crate) fn chat_on(
         let store = AgentStore::open(
             StoreParts {
                 vault: open.vault.clone(),
+                vault_id: open.vault_id.clone(),
                 keys: keys.clone(),
                 device_id: "device-a".into(),
-                gate: EntitlementGate::new(watch::Sender::new(false).subscribe()),
+                gate: EntitlementGate::new(agent_paid.subscribe()),
                 keychain_recovered: broadcast::Sender::new(1).subscribe(),
+                vault_recovery: Arc::new(|_| {}),
             },
             &runtime,
         );
@@ -264,6 +296,7 @@ pub(crate) fn chat_on(
         streams,
         cards,
         writes,
+        paid,
     }
 }
 
@@ -400,6 +433,45 @@ impl Chat {
     /// What each [`Script::Write`] call answered, oldest first.
     pub(crate) fn results(&self) -> Vec<Value> {
         self.fake.results.lock().unwrap().clone()
+    }
+
+    /// Queues what the fake model does on its next turn.
+    pub(crate) fn queue(&self, script: Script) {
+        self.fake.scripts.lock().unwrap().push_back(script);
+    }
+
+    /// Queues what the fake model does on its next one-shot run.
+    pub(crate) fn oneshot(&self, script: Script) {
+        self.fake.oneshot_scripts.lock().unwrap().push_back(script);
+    }
+
+    /// The prompt and the cancel state of every one-shot run so far.
+    pub(crate) fn oneshot_runs(&self) -> Vec<(String, AgentBackendId, bool)> {
+        let runs = self.fake.oneshot_runs.lock().unwrap();
+        let runs = runs.iter();
+        runs.map(|run| {
+            (
+                run.prompt.clone(),
+                run.options.backend,
+                run.cancel.is_cancelled(),
+            )
+        })
+        .collect()
+    }
+
+    /// The prompt of every turn run so far.
+    pub(crate) fn turn_prompts(&self) -> Vec<String> {
+        let runs = self.fake.runs.lock().unwrap();
+        runs.iter().map(|run| run.prompt.clone()).collect()
+    }
+
+    /// The conversation's title as a window reads it.
+    pub(crate) fn title(&self, conversation: &str) -> String {
+        let fetched = self.invoke(
+            "agent_get_conversation",
+            json!({ "conversationId": conversation }),
+        );
+        fetched.unwrap()["title"].as_str().unwrap().to_owned()
     }
 
     pub(crate) fn messages(&self, conversation: &str) -> Vec<Value> {
@@ -734,20 +806,26 @@ fn a_windows_stream_channel_takes_its_conversation_until_the_page_goes() {
         json!({ "conversationId": conversation, "channel": "__CHANNEL__:7" }),
     );
     assert_eq!(reported.unwrap(), json!({ "ok": true }));
-    // A delta this large is queued for the page to fetch, so the test can read what the
-    // channel sent; a small one is evaluated into the page, which a mock webview drops.
+    // An event this large is queued for the page to fetch, so the test can read what the
+    // channel sent; a small one is evaluated into the page, which a mock webview drops. A tool
+    // result, since deltas go out in pieces of at most 1 KiB.
     let long = "x".repeat(9000);
     let run = |chat: &Chat| {
-        let script = Script::Events(vec![delta(&long)]);
+        let script = Script::Events(vec![BackendEvent::ToolResult {
+            tool_use_id: "t1".into(),
+            ok: true,
+            data: Some(json!({ "text": long })),
+            error: None,
+        }]);
         let sent = chat.send(&conversation, "claude_cli", Some(script));
         chat.ended(sent["turnId"].as_str().unwrap());
     };
 
     run(&chat);
     let streamed = chat.fetch_channel_data(0).unwrap();
-    assert_eq!(streamed["kind"], "assistant_text_delta");
+    assert_eq!(streamed["kind"], "tool_call_completed");
     assert_eq!(streamed["conversationId"], conversation);
-    assert_eq!(streamed["text"], long);
+    assert_eq!(streamed["result"]["text"], long);
 
     // The page reloads or its window closes: its channel takes no more of the stream.
     release_page_resources(chat.mocked.webview.app_handle(), "main");

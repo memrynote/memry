@@ -10,11 +10,12 @@ import {
 } from 'react'
 import { SETUP_CONFLICT, authService } from '@/services/auth-service'
 import { onSessionExpired } from '@/services/sync-account-service'
+import { onSyncStatusChanged } from '@/services/sync-service'
 import { useOAuthSignIn } from '@/hooks/use-oauth-sign-in'
 import type { InitOAuthResult } from '@memry/contracts/ipc-auth'
 import { extractErrorMessage, getIpcErrorCode, IpcFailureError } from '@/lib/ipc-error'
 import { trackRendererError } from '@/lib/telemetry-diagnostics'
-import { setupService } from '@/services/device-service'
+import { deviceService, setupService } from '@/services/device-service'
 import { subscribeToEvent } from '@/services/tauri-event'
 import { events } from '../../../generated/bindings'
 import { getI18n } from 'react-i18next'
@@ -80,6 +81,7 @@ type AuthAction =
   | { type: 'CHECK_AUTHENTICATED'; deviceId: string; email?: string }
   | { type: 'CHECK_RECOVERY_PENDING'; deviceId: string; email?: string }
   | { type: 'CHECK_UNAUTHENTICATED' }
+  | { type: 'EMAIL_RESTORED'; email: string }
   | { type: 'OTP_REQUESTED'; email: string }
   | {
       type: 'OTP_VERIFIED'
@@ -141,6 +143,10 @@ const authReducer = (state: AuthState, action: AuthAction): AuthState => {
       }
     case 'CHECK_UNAUTHENTICATED':
       return { ...state, status: 'unauthenticated', wizardStep: 'sign-in', error: null }
+    case 'EMAIL_RESTORED':
+      return state.status === 'authenticated' && !state.email
+        ? { ...state, email: action.email }
+        : state
     case 'SET_AUTHENTICATING':
       return { ...state, status: 'authenticating', error: null }
     case 'OTP_REQUESTED':
@@ -332,6 +338,13 @@ export const AuthProvider = ({ children }: AuthProviderProps): React.JSX.Element
           if (!refreshResult.success && refreshResult.sessionEnded) {
             sessionEndedRef.current = true
             dispatch({ type: 'RESET_AUTH' })
+            return
+          }
+          // A keychain session whose config lost the address (a profile reset): main fetches
+          // it with the device list and keeps it unknown while offline.
+          if (!email) {
+            const devices = await deviceService.getDevices().catch(() => null)
+            if (devices?.email) dispatch({ type: 'EMAIL_RESTORED', email: devices.email })
           }
         } else {
           dispatch({ type: 'CHECK_UNAUTHENTICATED' })
@@ -373,7 +386,7 @@ export const AuthProvider = ({ children }: AuthProviderProps): React.JSX.Element
         .catch(() => {})
     }
     const unsubscribeToken = subscribeToEvent(events.authSessionRefreshedEvent, recheck)
-    const unsubscribeStatus = window.api.onSyncStatusChanged(({ status, lastSyncAt }) => {
+    const unsubscribeStatus = onSyncStatusChanged(({ status, lastSyncAt }) => {
       if (sessionEndedRef.current) return
       if (status === 'idle' && lastSyncAt !== undefined && lastSyncAt >= signedOutAt) recheck()
     })

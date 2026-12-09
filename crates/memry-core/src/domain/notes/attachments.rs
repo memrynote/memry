@@ -69,17 +69,7 @@ pub fn record_own_file(
     now_ms: i64,
 ) -> Result<Option<Durable<String>>, StorageError> {
     let mut references = read_attachment_references(conn, note_id)?;
-    let named: Option<String> = conn
-        .query_row(
-            "SELECT attachment_id FROM notes WHERE id = ?1 AND deleted_at IS NULL",
-            params![note_id],
-            |row| row.get(0),
-        )
-        .optional()
-        .map_err(|error| StorageError::Failed {
-            what: error.to_string(),
-        })?
-        .flatten();
+    let named = own_file(conn, note_id)?;
     let referenced = references.iter().any(|id| id == attachment_id);
     if referenced && named.as_deref() == Some(attachment_id) {
         return Ok(None);
@@ -96,6 +86,22 @@ pub fn record_own_file(
         now_ms,
     )
     .map(Some)
+}
+
+/// The attachment the live note `note_id` names as its own file ([`record_own_file`]); `None`
+/// when it names none or no live note has that id.
+pub fn own_file(conn: &Connection, note_id: &str) -> Result<Option<String>, StorageError> {
+    Ok(conn
+        .query_row(
+            "SELECT attachment_id FROM notes WHERE id = ?1 AND deleted_at IS NULL",
+            params![note_id],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(|error| StorageError::Failed {
+            what: error.to_string(),
+        })?
+        .flatten())
 }
 
 /// Removes an attachment id from a note's `attachmentReferences`.

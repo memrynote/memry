@@ -311,7 +311,8 @@ describe('agentReducer', () => {
       name: 'vault_create_task',
       args: { title: 'Buy milk' },
       requiresDiff: false,
-      previewKind: 'none'
+      previewKind: 'none',
+      canAlwaysAllow: true
     }
 
     const queued = agentReducer(initialAgentState, { type: 'event', event })
@@ -349,7 +350,8 @@ describe('agentReducer', () => {
       name: 'vault_create_task',
       args: { title: 'Buy milk' },
       requiresDiff: false,
-      previewKind: 'none'
+      previewKind: 'none',
+      canAlwaysAllow: true
     }
 
     const next = agentReducer(state, { type: 'event', event })
@@ -382,7 +384,8 @@ describe('agentReducer', () => {
       name: 'vault_create_task',
       args: { title: 'Buy milk' },
       requiresDiff: false,
-      previewKind: 'none'
+      previewKind: 'none',
+      canAlwaysAllow: true
     }
     const queued = agentReducer(
       {
@@ -771,7 +774,8 @@ describe('agentReducer', () => {
           name: 'vault_create_task',
           args: { title: 'Buy milk' },
           requiresDiff: false,
-          previewKind: 'none'
+          previewKind: 'none',
+          canAlwaysAllow: true
         }
       }
     )
@@ -837,5 +841,8 @@ describe('agentReducer', () => {
     expect(agentReducer(state, turnError('claude CLI is missing')).error).toBe(
       'claude CLI is missing'
     )
+    // Main cuts a long error to the start of the stored text and an ellipsis.
+    expect(agentReducer(state, turnError('model over…')).error).toBeNull()
+    expect(agentReducer(state, turnError('model under…')).error).toBe('model under…')
   })
 })

@@ -574,6 +574,11 @@
     "upload": {
       "failed": "Kunne ikke legge ved filen"
     },
+    "paste": {
+      "attachmentMissing": "Et innlimt vedlegg finnes ikke lenger i hvelvet det ble kopiert fra, så blokken ble utelatt",
+      "attachmentFailed": "Et innlimt vedlegg kunne ikke hentes inn i dette notatet, så blokken ble utelatt",
+      "filesUnreadable": "De kopierte filene kunne ikke leses. Kopier dem på nytt i filbehandleren."
+    },
     "checkboxTask": {
       "converted": "Avmerkingsboksen er gjort om til en oppgave",
       "hint": "En ny avmerkingsboks blir en oppgave. Trykk {undo} for å beholde den som avmerkingsboks.",
@@ -1300,7 +1305,12 @@
       "resizeHtml": "Endre størrelse på HTML-innebygging",
       "alignLeft": "Venstrejuster",
       "alignCenter": "Midtstill",
-      "alignRight": "Høyrejuster"
+      "alignRight": "Høyrejuster",
+      "uploadProgress": "Laster opp {percent} %",
+      "downloadProgress": "Laster ned {percent} %",
+      "uploadDone": "Lastet opp",
+      "downloadDone": "Lastet ned",
+      "transferFailed": "Mislyktes"
     },
     "componentsNoteContentAreaTaskBlockTaskBlockRenderer": {
       "openInTaskPanel": "Åpne i oppgavepanelet",

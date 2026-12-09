@@ -574,6 +574,11 @@
     "upload": {
       "failed": "แนบไฟล์นี้ไม่สำเร็จ"
     },
+    "paste": {
+      "attachmentMissing": "ไฟล์แนบที่วางไม่อยู่ในคลังข้อมูลที่คัดลอกมาแล้ว จึงไม่ได้ใส่บล็อกของไฟล์นั้น",
+      "attachmentFailed": "ไม่สามารถนำไฟล์แนบที่วางเข้ามาในโน้ตนี้ได้ จึงไม่ได้ใส่บล็อกของไฟล์นั้น",
+      "filesUnreadable": "ไม่สามารถอ่านไฟล์ที่คัดลอกได้ คัดลอกไฟล์อีกครั้งในตัวจัดการไฟล์"
+    },
     "checkboxTask": {
       "converted": "เปลี่ยนช่องทำเครื่องหมายเป็นงานแล้ว",
       "hint": "ช่องทำเครื่องหมายใหม่จะกลายเป็นงาน กด {undo} เพื่อคงเป็นช่องทำเครื่องหมาย",
@@ -1300,7 +1305,12 @@
       "resizeHtml": "ปรับขนาด HTML ที่ฝัง",
       "alignLeft": "จัดชิดซ้าย",
       "alignCenter": "จัดกึ่งกลาง",
-      "alignRight": "จัดชิดขวา"
+      "alignRight": "จัดชิดขวา",
+      "uploadProgress": "กำลังอัปโหลด {percent}%",
+      "downloadProgress": "กำลังดาวน์โหลด {percent}%",
+      "uploadDone": "อัปโหลดแล้ว",
+      "downloadDone": "ดาวน์โหลดแล้ว",
+      "transferFailed": "ล้มเหลว"
     },
     "componentsNoteContentAreaTaskBlockTaskBlockRenderer": {
       "openInTaskPanel": "เปิดในแผงงาน",
