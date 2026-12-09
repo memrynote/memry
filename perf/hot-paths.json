@@ -584,8 +584,8 @@
       "ownerStep": 31,
       "ownerIssue": 3548,
       "corpus": "bench vault (pnpm seed1k, 1,000 notes)",
-      "harness": null,
-      "harnessGap": "Step 31 measures this row with the e2e_sticky_window_state timestamps, not on feat/tauri-v2; this file records its results (#3558 Context, Kaan 18 Nov)",
+      "harness": "pnpm --filter @memry/desktop-tauri build:e2e, then in apps/desktop-tauri: pnpm exec wdio run e2e/wdio.conf.ts --spec e2e/specs/shell/sticky-open-perf.e2e.ts",
+      "harnessGap": null,
       "budgets": [
         {
           "kind": "absolute",
@@ -596,7 +596,13 @@
         }
       ],
       "electronBaseline": null,
-      "tauriResult": null
+      "tauriResult": {
+        "machine": "Mac17,9 (Apple M5 Pro), macOS, the debug e2e build; host load 9-12 from other lanes",
+        "source": "apps/desktop-tauri/e2e/specs/shell/sticky-open-perf.e2e.ts on feat/tauri-v2 d311772f43 plus S31-PERF: median of 3 runs of 30 opens after a tuck, each from windows::sticky::open to show and focus (e2e_sticky_window_state), on the harness's fresh e2e vault, not the seed1k corpus; p50 48.0-50.9 ms, p95 286-466 ms, the first (cold) open 171-228 ms (#3548 Acceptance)",
+        "values": [
+          { "metric": "shortcut to sticky visible and focused", "statistic": "p50", "ms": 48.9 }
+        ]
+      }
     },
     {
       "id": "sticky-draft-save",
@@ -617,7 +623,11 @@
         }
       ],
       "electronBaseline": null,
-      "tauriResult": null
+      "tauriResult": {
+        "machine": "Mac17,9 (Apple M5 Pro), macOS, release build; host load 13-16 from other lanes",
+        "source": "crates/memry-desktop/tests/sticky_perf/mod.rs on feat/tauri-v2 d311772f43: median of 5 release runs of 200 saves (p50 0.137-0.261 ms; p95 0.26-35.4 ms, median 0.77 ms, the tail varies run to run under that load) (#3548 Acceptance)",
+        "values": [{ "metric": "sticky_save_draft, 10 KB draft", "statistic": "p50", "ms": 0.182 }]
+      }
     },
     {
       "id": "config-writes",

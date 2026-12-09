@@ -126,6 +126,7 @@ one-class change reviewable.
 | `importers/raindrop/expected.json`       |                                    3 | same                                                                                           | same                                                                                 |
 | `importers/todoist/expected.json`        |                                    2 | same                                                                                           | same                                                                                 |
 | `importers/ticktick/expected.json`       |                                    3 | same                                                                                           | same                                                                                 |
+| `importers/apple-notes/expected.json`    |                                    5 | same                                                                                           | same (macOS only)                                                                    |
 | `importers/roam/expected.json`           |                                    2 | same                                                                                           | same                                                                                 |
 | `importers/html/expected.json`           |                                    2 | same                                                                                           | same                                                                                 |
 | `importers/evernote/expected.json`       |                                    1 | same                                                                                           | same                                                                                 |
@@ -133,16 +134,18 @@ one-class change reviewable.
 | `importers/notion/expected.json`         |                                    3 | same                                                                                           | same                                                                                 |
 | `importers/messages.json`                |                                    1 | same                                                                                           | same                                                                                 |
 | `importers/obsidian-tasks.json`          |                                  139 | `apps/desktop/src/main/import/__vectors__/obsidian-task-import-vectors.test.ts`                | Rust `obsidian_task_import.rs`                                                       |
-| **Total**                                | **32520 cases plus 6 fuzz families** |                                                                                                |                                                                                      |
+| **Total**                                | **32525 cases plus 6 fuzz families** |                                                                                                |                                                                                      |
 
 ### `importers/`: frozen at cutover
 
 The generator runs Electron's importers (Bear, Markdown, CSV, Google Keep, NotePlan, Raindrop,
-Todoist, TickTick, Roam, HTML, Evernote, Apple Journal and Notion) over the files in
+Todoist, TickTick, Apple Notes, Roam, HTML, Evernote, Apple Journal and Notion) over the files in
 `importers/<source>/input/`, copied to a temp folder with every file modified at one instant, and
 records each sink call (notes, attachments, journal entries, bookmarks, projects, tasks,
 completions, archives and reminders) and progress snapshot in order, the summary and the
-preview. Todoist and TickTick run on a fixed clock. `crates/memry-desktop/tests/importer_vectors.rs`
+preview. Todoist and TickTick run on a fixed clock. The Apple Notes library
+(`NoteStore.sqlite`, media and one locked note) is written by
+`__vectors__/apple-notes-library.ts` under the same flag. `crates/memry-desktop/tests/importer_vectors.rs`
 replays the same inputs through the Rust importers and compares the records as JSON. Without
 `MEMRY_WRITE_VECTORS=1` the generator fails on a stale file. These files are frozen at cutover:
 once the Electron importers are deleted, the files stay as committed and the Rust importers are

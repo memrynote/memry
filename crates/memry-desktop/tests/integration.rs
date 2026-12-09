@@ -297,6 +297,8 @@ mod import_checklist;
 mod import_context;
 #[path = "import_copy.rs"]
 mod import_copy;
+#[path = "import_core_sink.rs"]
+mod import_core_sink;
 #[path = "import_imported_note.rs"]
 mod import_imported_note;
 #[path = "import_runner.rs"]
@@ -319,6 +321,8 @@ mod importer_noteplan;
 mod importer_notion;
 #[path = "importer_onenote_ink_math.rs"]
 mod importer_onenote_ink_math;
+#[path = "importer_onenote_page_html.rs"]
+mod importer_onenote_page_html;
 #[path = "importer_raindrop.rs"]
 mod importer_raindrop;
 #[path = "importer_roam.rs"]

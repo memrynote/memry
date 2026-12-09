@@ -7,6 +7,7 @@ import { getTelemetryApi } from '@/hooks/use-telemetry-settings'
 import { createLogger } from '@/lib/logger'
 import { trackTelemetry } from '@/lib/telemetry'
 import { importService } from '@/services/import-service'
+import { settingsService } from '@/services/settings-service'
 import { vaultService } from '@/services/vault-service'
 import { finishFirstRunWizard } from './first-run-store'
 import {
@@ -97,10 +98,10 @@ export async function applyNewUser(
     await Promise.all([
       settle(
         'appearance',
-        window.api.settings.setGeneralSettings(themeSettingsFor(draft.theme, draft.editorTheme))
+        settingsService.setGeneralSettings(themeSettingsFor(draft.theme, draft.editorTheme))
       ),
-      settle('modules', window.api.settings.setFeaturesSettings(draft.features)),
-      settle('AI setting', window.api.settings.setAISettings({ enabled: draft.aiEnabled }))
+      settle('modules', settingsService.setFeaturesSettings(draft.features)),
+      settle('AI setting', settingsService.setAISettings({ enabled: draft.aiEnabled }))
     ])
     for (const choice of activeImports(draft)) startImport(choice, t)
   }

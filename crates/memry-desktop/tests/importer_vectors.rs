@@ -88,7 +88,7 @@ fn run_case(source: &str, importer: &dyn Importer, case: &Value) -> Value {
                 path.to_string_lossy().into_owned()
             })
             .collect(),
-        options: None,
+        options: case["options"].as_object().cloned(),
     };
     let cancel = CancellationToken::new();
     let timeline = Timeline::default();
@@ -268,6 +268,13 @@ fn ticktick_importer_matches_the_typescript_importer() {
         ..TickTickImporter::default()
     };
     assert_importer("ticktick", &importer);
+}
+
+/// The importer runs on macOS only; the generator stubs Electron's platform guard.
+#[cfg(target_os = "macos")]
+#[test]
+fn apple_notes_importer_matches_the_typescript_importer() {
+    assert_source("apple-notes");
 }
 
 #[test]

@@ -6,15 +6,16 @@ use memry_desktop::sync::events::{
     AttachmentDirection, ItemOperation, PulledItem, SyncEvent, TransferPhase, TransferStep,
 };
 use memry_desktop::tasks::service::{TaskEvent, TaskWritten};
+use memry_tauri::commands::sticky_send;
 use memry_tauri::commands::tasks::announce;
 use memry_tauri::events::{
     CalendarChangedEvent, InboxArchivedEvent, InboxCapturedEvent, InboxUpdatedEvent,
     NoteLinksChangedEvent, NoteTagsChangedEvent, PortalsUsageChangedEvent, ProjectCreatedEvent,
-    ProjectDeletedEvent, ProjectUpdatedEvent, SyncAttachmentUploadFailedEvent,
-    SyncDownloadProgressEvent, SyncItemSyncedEvent, SyncUploadProgressEvent,
-    TaskActivityCreatedEvent, TaskCompletedEvent, TaskCreatedEvent, TaskDeletedEvent,
-    TaskMovedEvent, TaskReorderedEvent, TaskUpdatedEvent, announce_links, broadcast,
-    broadcast_sync_event, send_to,
+    ProjectDeletedEvent, ProjectUpdatedEvent, StickyDraftsChangedEvent,
+    SyncAttachmentUploadFailedEvent, SyncDownloadProgressEvent, SyncItemSyncedEvent,
+    SyncUploadProgressEvent, TaskActivityCreatedEvent, TaskCompletedEvent, TaskCreatedEvent,
+    TaskDeletedEvent, TaskMovedEvent, TaskReorderedEvent, TaskUpdatedEvent, announce_links,
+    broadcast, broadcast_sync_event, send_to,
 };
 use serde::{Deserialize, Serialize};
 use tauri::test::{MockRuntime, mock_app};
@@ -248,6 +249,79 @@ fn hear(
         });
     }
     heard
+}
+
+/// `sticky-draft-handler.ts:94-98`: a page that changed a sticky draft tells every window once,
+/// so the sticky's list and the edge tab follow a draft written on another device; a page with
+/// none tells nothing.
+#[test]
+fn a_pulled_sticky_draft_page_tells_the_windows_drafts_changed_once() {
+    let app = mock_app();
+    let heard = hear(app.handle(), &[StickyDraftsChangedEvent::NAME]);
+    let item = |item_type: &str, item_id: &str, operation| PulledItem {
+        item_type: item_type.into(),
+        item_id: item_id.into(),
+        operation,
+    };
+
+    broadcast_sync_event(
+        app.handle(),
+        &SyncEvent::Pulled(vec![item("task", "t1", ItemOperation::Update)]),
+    );
+    assert!(heard.lock().expect("lock").is_empty());
+
+    broadcast_sync_event(
+        app.handle(),
+        &SyncEvent::Pulled(vec![
+            item("sticky_draft", "d1", ItemOperation::Create),
+            item("task", "t1", ItemOperation::Update),
+            item("sticky_draft", "d2", ItemOperation::Delete),
+        ]),
+    );
+    assert_eq!(heard.lock().expect("lock").len(), 1);
+}
+
+/// `send.ts:130,134` and `:167,169`: a sticky task send and its undo tell the task views before
+/// the draft list, so a drafts-changed listener reads the task as it is now.
+#[test]
+fn a_sticky_task_send_and_undo_tell_the_task_before_the_drafts() {
+    let app = mock_app();
+    let names = [
+        TaskCreatedEvent::NAME,
+        TaskDeletedEvent::NAME,
+        NoteTagsChangedEvent::NAME,
+        StickyDraftsChangedEvent::NAME,
+    ];
+    let heard = hear(app.handle(), &names);
+    let told = || -> Vec<&'static str> {
+        heard
+            .lock()
+            .expect("lock")
+            .drain(..)
+            .map(|(name, _)| name)
+            .collect()
+    };
+
+    let created = [TaskEvent::Created("t1".into()), TaskEvent::TagsChanged];
+    sticky_send::announce(app.handle(), &created, true);
+    assert_eq!(
+        told(),
+        [
+            TaskCreatedEvent::NAME,
+            NoteTagsChangedEvent::NAME,
+            StickyDraftsChangedEvent::NAME
+        ]
+    );
+
+    sticky_send::announce(app.handle(), &[TaskEvent::Deleted("t1".into())], true);
+    assert_eq!(
+        told(),
+        [TaskDeletedEvent::NAME, StickyDraftsChangedEvent::NAME]
+    );
+
+    // A send whose draft stayed tells only the task.
+    sticky_send::announce(app.handle(), &[TaskEvent::Created("t2".into())], false);
+    assert_eq!(told(), [TaskCreatedEvent::NAME]);
 }
 
 #[test]

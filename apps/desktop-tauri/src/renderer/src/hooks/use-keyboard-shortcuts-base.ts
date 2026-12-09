@@ -82,10 +82,14 @@ const PUNCTUATION_BY_CODE: Record<string, string> = {
   Period: '.',
   Semicolon: ';',
   Quote: "'",
-  Backquote: '`'
+  Backquote: '`',
+  Tab: 'Tab'
 }
 
-/** The US-layout character printed on a physical key, e.g. `KeyW` -> `w`. */
+/**
+ * The US-layout character printed on a physical key, e.g. `KeyW` -> `w`, or
+ * the named key (`Tab`).
+ */
 export const physicalKey = (code: string): string | null => {
   if (/^Key[A-Z]$/.test(code)) return code.slice(3).toLowerCase()
   if (/^Digit\d$/.test(code)) return code.slice(5)
@@ -94,10 +98,11 @@ export const physicalKey = (code: string): string | null => {
 
 /**
  * `e.key` that no chord could name: an Option-composed character on macOS
- * (⌥⌘W reports `∑`), a dead key, or a letter from a non-Latin layout.
+ * (⌥⌘W reports `∑`), a dead key, a letter from a non-Latin layout, or a key
+ * the engine left unnamed (WebKitGTK reports Shift+Tab as `Unidentified`).
  */
 export const isComposedKey = (key: string): boolean =>
-  key === 'Dead' || (key.length === 1 && (key < ' ' || key > '~'))
+  key === 'Dead' || key === 'Unidentified' || (key.length === 1 && (key < ' ' || key > '~'))
 
 /**
  * The key a recorded chord should store: `e.key`, unless the layout composed
@@ -126,7 +131,7 @@ const keyMatches = (e: KeyboardEvent, key: string, modifiers: ShortcutModifiers)
   const wanted = key.toLowerCase()
   if (e.key.toLowerCase() === wanted) return true
   const physical = physicalKey(e.code)
-  if (physical !== wanted) return false
+  if (physical?.toLowerCase() !== wanted) return false
   // Fall back to the physical key only where `e.key` cannot carry the chord's
   // key: a composed character, or a Shift-ed punctuation key (⌘⇧\ reports `|`).
   // A plain ASCII letter always wins, so ⌘Z on AZERTY (physical W) stays undo.

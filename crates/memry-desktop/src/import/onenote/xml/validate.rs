@@ -77,8 +77,7 @@ fn valid_attributes(s: &[char]) -> bool {
             i = k + len + 2;
         }
         PROBES.set(PROBES.get() + 1);
-        if leading == 0 || (equals && !quoted) || !equals || !is_name(name) || seen.contains(name)
-        {
+        if leading == 0 || (equals && !quoted) || !equals || !is_name(name) || seen.contains(name) {
             return false;
         }
         // `attrNames.__proto__ = 1` sets the prototype, so that name is never seen twice.

@@ -10,7 +10,7 @@ use memry_core::api::notes_write::NotesWriter;
 use memry_core::api::tasks::Tasks;
 use memry_core::seams::secure_store::SecureStore;
 use memry_desktop::attachments::SavedAttachment;
-use memry_desktop::import::core_sink::CoreSink;
+use memry_desktop::import::core_sink::{CoreSink, ImportInbox};
 use memry_desktop::import::imported_note::create_imported_note;
 use memry_desktop::import::markdown::MarkdownImporter;
 use memry_desktop::import::runner::{ImportRunner, RunRequest, RunTarget};
@@ -179,7 +179,11 @@ impl Run {
     fn core_sink(&self) -> Arc<CoreSink> {
         let open = self.sink.open.clone();
         let writes = task_writes(&open, &self.store);
-        Arc::new(CoreSink::new(self.sink.notes.clone(), open, writes))
+        let inbox = ImportInbox {
+            inbox: open.vault.inbox(self.store.clone()).unwrap(),
+            jobs: None,
+        };
+        Arc::new(CoreSink::new(self.sink.notes.clone(), open, writes, inbox))
     }
 
     fn source_file(&self, name: &str, text: &str) {

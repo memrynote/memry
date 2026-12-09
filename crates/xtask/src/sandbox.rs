@@ -87,24 +87,34 @@ fn is_missing_or_empty(dir: &Path) -> Result<bool, String> {
     }
 }
 
-/// The generator's count table (`apps/cli/src/sandbox/generate.ts:38`), for what the replay writes.
-fn rows(counts: &SeedCounts) -> [(&'static str, usize); 9] {
+/// The generator's count table (`apps/cli/src/sandbox/generate.ts:38-55,72`), in its order, for
+/// what the replay writes.
+fn rows(counts: &SeedCounts) -> [(&'static str, usize); 17] {
     [
         ("notes", counts.notes),
         ("journal entries", counts.journal_entries),
         ("files", counts.files),
-        ("canvases", counts.canvases),
         ("projects", counts.projects),
         ("tasks", counts.tasks),
         ("inbox items", counts.inbox_items),
         ("calendar events", counts.calendar_events),
+        ("reminders", counts.reminders),
+        ("bookmarks", counts.bookmarks),
+        ("templates", counts.templates),
+        ("saved filters", counts.saved_filters),
+        ("tags", counts.tags),
+        ("tags with fields", counts.tags_with_fields),
+        ("tasks with fields", counts.tasks_with_fields),
         ("task activity", counts.task_activity),
+        ("versions", counts.versions),
+        ("canvases", counts.canvases),
     ]
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use memry_desktop::sandbox::TemplateInfo;
 
     fn args(list: &[&str]) -> Vec<String> {
         list.iter().map(|arg| (*arg).to_owned()).collect()
@@ -154,6 +164,20 @@ mod tests {
             .map(|e| e.unwrap().file_name())
             .collect();
         assert_eq!(names, ["Mine.md"]);
+    }
+
+    /// The table prints every count of the template's `manifest.json`, in its order.
+    #[test]
+    fn the_table_is_the_manifests() {
+        let manifest = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../memry-desktop/resources/sandbox/manifest.json");
+        let info = TemplateInfo::parse(&fs::read(manifest).unwrap()).unwrap();
+        let names: Vec<&str> = rows(&SeedCounts::default())
+            .iter()
+            .map(|(name, _)| *name)
+            .collect();
+        let expected: Vec<&str> = info.counts.keys().map(String::as_str).collect();
+        assert_eq!(names, expected);
     }
 
     #[test]

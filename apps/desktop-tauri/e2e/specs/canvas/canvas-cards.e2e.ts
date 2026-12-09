@@ -57,6 +57,41 @@ async function dropNote(page: Page, noteId: string, dx = 0, dy = 0): Promise<voi
   )
 }
 
+/**
+ * Drags a sidebar note row's payload (tab data plus the canvas MIME, as
+ * `virtualized-notes-tree.tsx` sets it) over the window, then drops it on whatever element sits at
+ * the canvas centre. Unlike `dropNote`, the drop goes through the pane's native split zones,
+ * which mount over the pane during a sidebar drag (#7354).
+ */
+async function dragSidebarNoteToCanvasCentre(page: Page, noteId: string, title: string) {
+  const payload = {
+    tab: JSON.stringify({ type: 'note', title, path: `/notes/${noteId}`, entityId: noteId }),
+    item: JSON.stringify({ entityType: 'note', entityId: noteId })
+  }
+  await page.evaluate((p: typeof payload) => {
+    const dt = new DataTransfer()
+    dt.setData('application/x-memry-tab', p.tab)
+    dt.setData('application/x-memry-canvas-item', p.item)
+    ;(window as unknown as { __sidebarDrag: DataTransfer }).__sidebarDrag = dt
+    const ev = new DragEvent('dragenter', { bubbles: true, cancelable: true })
+    Object.defineProperty(ev, 'dataTransfer', { value: dt })
+    document.querySelector('[data-canvas-editor]')!.dispatchEvent(ev)
+  }, payload)
+  await expect(page.getByTestId('native-drop-zones')).toHaveCount(1, { timeout: 10_000 })
+  await page.evaluate(() => {
+    const dt = (window as unknown as { __sidebarDrag: DataTransfer }).__sidebarDrag
+    const r = document.querySelector('[data-canvas-editor]')!.getBoundingClientRect()
+    const x = r.left + r.width / 2
+    const y = r.top + r.height / 2
+    const target = document.elementFromPoint(x, y)!
+    for (const type of ['dragover', 'drop', 'dragend']) {
+      const ev = new DragEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y })
+      Object.defineProperty(ev, 'dataTransfer', { value: dt })
+      target.dispatchEvent(ev)
+    }
+  })
+}
+
 async function sceneOf(page: Page, canvasId: string): Promise<{ scene: string; parsed: Scene }> {
   const scene = (await canvasSceneJson(page, canvasId)) ?? ''
   return { scene, parsed: scene ? (JSON.parse(scene) as Scene) : { elements: [] } }
@@ -103,6 +138,34 @@ test.describe('Spatial canvas — item cards (M2)', () => {
     // ↗ redirect opens the note in its own tab.
     await card.getByRole('button', { name: 'Open in tab' }).click()
     await expect(page.getByRole('tab', { name: title })).toBeVisible({ timeout: 20_000 })
+  })
+
+  test('a sidebar note dropped on the canvas centre makes a card, not a tab (#7354)', async ({
+    page
+  }) => {
+    test.setTimeout(TIMEOUT_MS)
+    await openVault(page)
+    await setSpatialCanvasFlag(page, true)
+    const canvasId = await createCanvasFromSidebar(page)
+
+    const title = `Sidebar Drop ${Date.now()}`
+    const noteId = await seedNote(page, title, 'body')
+
+    await dragSidebarNoteToCanvasCentre(page, noteId, title)
+
+    await expect(page.locator(`[data-canvas-card-entity="note:${noteId}"]`)).toBeVisible({
+      timeout: 20_000
+    })
+    await expect
+      .poll(
+        async () =>
+          cardRects((await sceneOf(page, canvasId)).parsed).some(
+            (r) => r.customData?.entityId === noteId
+          ),
+        { timeout: 15_000 }
+      )
+      .toBe(true)
+    await expect(page.getByRole('tab', { name: title })).toHaveCount(0)
   })
 
   test('card reflects a title edit made elsewhere, then goes dangling on delete', async ({

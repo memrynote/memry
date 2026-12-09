@@ -109,6 +109,7 @@ fn write_inbox_file(db: &Db, id: &str, title: &str, item_type: &str, attachment_
             transcription_status: None,
             capture_source: Some("mobile".to_owned()),
             tags: Vec::new(),
+            created_at: None,
         };
         create_inbox(conn, &capture, DEVICE, NOW)?.acknowledge();
         Ok(())

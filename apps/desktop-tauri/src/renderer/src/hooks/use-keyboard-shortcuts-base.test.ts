@@ -606,6 +606,17 @@ describe('matchesShortcut key resolution', () => {
     expect(matchesShortcut(event, 'z', { meta: true })).toBe(true)
   })
 
+  it('matches Ctrl+Shift+Tab that WebKitGTK reports as an unidentified key (#7355)', () => {
+    const event = createKeyboardEvent('Unidentified', {
+      code: 'Tab',
+      ctrlKey: true,
+      shiftKey: true
+    })
+
+    expect(matchesShortcut(event, 'Tab', { ctrl: true, shift: true }, false)).toBe(true)
+    expect(matchesShortcut(event, 'Tab', { ctrl: true }, false)).toBe(false)
+  })
+
   it('never matches an empty chord', () => {
     expect(matchesShortcut(createKeyboardEvent('a'), '', {})).toBe(false)
   })
@@ -625,6 +636,12 @@ describe('bindingFromKeyboardEvent', () => {
     const event = createKeyboardEvent('∑', { code: 'KeyW', altKey: true, ...cmd })
 
     expect(bindingFromKeyboardEvent(event).key).toBe('w')
+  })
+
+  it('records Tab for the unidentified key WebKitGTK reports for Shift+Tab', () => {
+    const event = createKeyboardEvent('Unidentified', { code: 'Tab', shiftKey: true, ...cmd })
+
+    expect(bindingFromKeyboardEvent(event).key).toBe('Tab')
   })
 
   it('keeps named keys as reported', () => {

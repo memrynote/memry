@@ -1,5 +1,6 @@
-//! The template's project, task, task activity, calendar event and Inbox rows, written into the
-//! staged vault's core through the import writer, as the Electron import writes a vault's rows.
+//! The template's project, task, task activity, calendar event and Inbox rows, and the rows
+//! [`extra`] builds, written into the staged vault's core through the import writer, as the
+//! Electron import writes a vault's rows.
 //!
 //! The public create APIs stamp the current time and a fresh history, so a completed task
 //! would lose `completedAt` and a filed capture its filed state. The import writer stores each
@@ -15,6 +16,8 @@
 //! The Inbox project and its statuses keep their ids, which every desktop vault shares
 //! (`projects::ensure_inbox`).
 
+mod extra;
+
 use std::borrow::Cow;
 use std::collections::HashMap;
 use std::path::Path;
@@ -23,7 +26,7 @@ use memry_core::domain::inbox::write::mint_id;
 use memry_core::domain::journal_rules::day_identity::canonical_journal_id;
 use memry_core::domain::projects::INBOX_ID;
 use memry_core::domain::tasks::model::new_task_id;
-use memry_core::storage::import::{ImportInboxTag, ImportRecord, ImportWriter};
+use memry_core::storage::import::{ImportInboxTag, ImportNoteSnapshot, ImportRecord, ImportWriter};
 use memry_core::storage::repositories::instants::to_epoch_ms;
 use serde_json::{Map, Value};
 
@@ -38,8 +41,10 @@ const BOOL_COLUMNS: &[&str] = &[
     "is_done",
     "is_all_day",
     "local_only",
+    "color_authored",
 ];
-/// Drizzle `mode: 'json'` columns, sent parsed.
+/// Drizzle `mode: 'json'` columns, sent parsed, and the two a tag's handler parses
+/// (`views`, `schema`).
 const JSON_COLUMNS: &[&str] = &[
     "repeat_config",
     "fields",
@@ -49,11 +54,19 @@ const JSON_COLUMNS: &[&str] = &[
     "attendees",
     "reminders",
     "conference_data",
+    "tags",
+    "properties",
+    "config",
+    "expression",
+    "cover",
+    "views",
+    "schema",
 ];
 
 pub(super) struct Rows {
     records: Vec<ImportRecord>,
     tags: Vec<ImportInboxTag>,
+    snapshots: Vec<ImportNoteSnapshot>,
 }
 
 /// A new id for each row of `manifest` (already rebased), and each journal day note's
@@ -81,6 +94,7 @@ pub(super) fn mint_ids(manifest: &Manifest) -> HashMap<String, String> {
     mint("task_activity", mint_id, |_| false);
     mint("calendar_events", mint_id, |_| false);
     mint("inbox_items", mint_id, |_| false);
+    extra::mint_ids(manifest, &mut ids);
     ids
 }
 
@@ -180,7 +194,13 @@ pub(super) fn plan(
     counts.task_activity = table("task_activity").len();
     counts.calendar_events = table("calendar_events").len();
     counts.inbox_items = table("inbox_items").len();
-    Ok(Rows { records, tags })
+    let (extra, snapshots) = extra::plan(manifest, ids, counts)?;
+    records.extend(extra);
+    Ok(Rows {
+        records,
+        tags,
+        snapshots,
+    })
 }
 
 impl Rows {
@@ -194,6 +214,9 @@ impl Rows {
             .map_err(|error| core_error(&error))?;
         writer
             .put_inbox_tags(&self.tags)
+            .map_err(|error| core_error(&error))?;
+        writer
+            .put_note_snapshots(&self.snapshots)
             .map_err(|error| core_error(&error))?;
         Ok(())
     }

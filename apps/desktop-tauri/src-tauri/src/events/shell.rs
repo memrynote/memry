@@ -26,7 +26,8 @@ pub struct WindowCaptionPressedChangedEvent {
     pub button: Option<String>,
 }
 
-/// Back or forward from a trackpad swipe or a browser key (`back` or `forward`).
+/// Back or forward from a trackpad swipe, a browser key or a mouse side button (`back` or
+/// `forward`).
 #[derive(Debug, Clone, Serialize, serde::Deserialize, specta::Type, tauri_specta::Event)]
 #[serde(rename_all = "camelCase")]
 pub struct AppNavigationRequestedEvent {
