@@ -1,8 +1,9 @@
-//! Pulled calendar merges queue their provider push (#3546, `calendar_providers::pulled_push`).
-//! Pages through the core's real `PullLoop`, apply and SQLite, against a scripted server: one
-//! creates events and bindings, the next merges with concurrent clocks. Only a merged item with a
-//! live binding reaches `calendar_push_queue`, so a pulled merge only ever updates a provider
-//! event, and the runner is told once per page that queued.
+//! Pulled calendar changes queue their provider push (#3546, #7340,
+//! `calendar_providers::pulled_push`). Pages through the core's real `PullLoop`, apply and SQLite,
+//! against a scripted server: one creates events and bindings, the next edits them plainly or
+//! merges with concurrent clocks. Only an item with a live binding reaches `calendar_push_queue`,
+//! so a pulled change only ever updates a provider event, and the runner is told once per page
+//! that queued. The push each device then plans is the drain's own (`google_push_plan`).
 
 #[allow(unused_imports)]
 use crate::device_key;
@@ -12,6 +13,10 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use device_key::with_device_key;
+use memry_core::api::calendar::VaultCalendar;
+use memry_core::api::calendar_provider_sync::CalendarPushPlan;
+use memry_core::api::calendar_providers::CalendarFeedZones;
+use memry_core::api::calendar_records::CalendarZone;
 use memry_core::api::errors::TransportError;
 use memry_core::api::vault::Vault;
 use memry_core::protocol::envelope::{EnvelopeError, RecordEnvelope};
@@ -216,7 +221,7 @@ fn laptop_edit() -> Value {
 }
 
 #[test]
-fn a_pulled_merge_of_a_bound_item_queues_its_update_and_a_plain_pull_does_not() {
+fn pulled_merges_and_plain_updates_of_bound_items_queue_their_update() {
     let p = Pulled::new();
     let none = Vec::<(String, String)>::new();
     assert_eq!(
@@ -264,11 +269,13 @@ fn a_pulled_merge_of_a_bound_item_queues_its_update_and_a_plain_pull_does_not() 
         (
             vec![
                 ("event".to_owned(), "evt-1".to_owned()),
+                ("event".to_owned(), "evt-2".to_owned()),
                 ("task".to_owned(), "task-1".to_owned()),
             ],
             1
         ),
-        "the merged bound event and the merged binding's item, one kick; not the plain update"
+        "the merged bound event, the plain update of a bound event and the merged binding's \
+         item, one kick"
     );
 }
 
@@ -286,5 +293,197 @@ fn a_pulled_merge_of_an_unbound_event_queues_nothing() {
         p.pull(vec![("calendar_event", "evt-1", laptop_edit())]),
         (none, 0),
         "no binding: no create"
+    );
+}
+
+fn utc() -> CalendarFeedZones {
+    CalendarFeedZones {
+        named: vec![],
+        local: CalendarZone {
+            identifier: "UTC".into(),
+            base_offset_ms: 0,
+            transitions: vec![],
+        },
+    }
+}
+
+impl Pulled {
+    fn calendar(&self) -> Arc<VaultCalendar> {
+        self.vault.calendar(with_device_key()).unwrap()
+    }
+
+    /// What this device's Google drain would send for `evt-1` now.
+    fn plan(&self) -> CalendarPushPlan {
+        self.calendar()
+            .google_push_plan("event".into(), "evt-1".into(), utc(), true)
+            .unwrap()
+    }
+
+    /// This device's Google drain sent `evt-1` and Google answered `etag`: the binding the push
+    /// wrote, as the next device pulls it.
+    fn push_lands(&self, etag: &str) -> Value {
+        let calendar = self.calendar();
+        let item = calendar.push_queue().unwrap().remove(0);
+        let (t, id) = (item.source_type, item.source_id);
+        let (cal, remote) = (
+            "work@group.calendar.google.com".to_owned(),
+            "g-1".to_owned(),
+        );
+        calendar
+            .push_done(
+                t,
+                id,
+                item.queued_at,
+                "google".into(),
+                cal,
+                remote,
+                Some(etag.into()),
+                None,
+                utc(),
+            )
+            .unwrap();
+        assert!(
+            queued(&self.vault).is_empty(),
+            "the landed push left the queue"
+        );
+        self.vault
+            .db_handle()
+            .read_blocking(|conn| {
+                let payload: String = conn
+                    .query_row(
+                        "SELECT payload FROM sync_items
+                          WHERE item_type = 'calendar_binding' AND item_id = 'bind-e1'",
+                        [],
+                        |row| row.get(0),
+                    )
+                    .unwrap();
+                Ok(serde_json::from_str(&payload).unwrap())
+            })
+            .unwrap()
+    }
+}
+
+/// `evt-1` on Google as `g-1` (ETag `etag-1`), then edited plainly on a device with no Google
+/// account (the phone): the edit dominates every clock this device holds.
+fn bound_then_phone_edit(p: &Pulled) -> (Vec<(String, String)>, usize) {
+    p.pull(vec![
+        (
+            "calendar_event",
+            "evt-1",
+            event("evt-1", "Standup", json!({"phone": 1}), Value::Null),
+        ),
+        (
+            "calendar_binding",
+            "bind-e1",
+            binding("event", "evt-1", "\"etag-1\"", json!({"phone": 1})),
+        ),
+    ]);
+    p.pull(vec![(
+        "calendar_event",
+        "evt-1",
+        event("evt-1", "Standup moved", json!({"phone": 2}), Value::Null),
+    )])
+}
+
+/// (a) #7340: the phone's edit reaches Google through this device as one update of the bound
+/// event, never a create.
+#[test]
+fn a_pulled_plain_update_of_a_bound_event_queues_one_update() {
+    let p = Pulled::new();
+    assert_eq!(
+        bound_then_phone_edit(&p),
+        (vec![("event".to_owned(), "evt-1".to_owned())], 1)
+    );
+    let plan = p.plan();
+    assert_eq!(
+        (plan.action.as_str(), plan.remote_event_id.as_deref()),
+        ("upsert", Some("g-1")),
+        "an update of the bound event"
+    );
+    assert_eq!(plan.if_match.as_deref(), Some("\"etag-1\""));
+    let body: Value = serde_json::from_str(plan.body.as_deref().unwrap()).unwrap();
+    assert_eq!(body["summary"], "Standup moved");
+}
+
+/// (b) An event no provider holds yet: its create belongs to the device that made it.
+#[test]
+fn a_pulled_plain_update_of_an_unbound_event_queues_nothing() {
+    let p = Pulled::new();
+    let none = Vec::<(String, String)>::new();
+    let created = event("evt-1", "Standup", json!({"phone": 1}), Value::Null);
+    assert_eq!(
+        p.pull(vec![("calendar_event", "evt-1", created)]),
+        (none.clone(), 0)
+    );
+    let edited = event("evt-1", "Standup moved", json!({"phone": 2}), Value::Null);
+    assert_eq!(
+        p.pull(vec![("calendar_event", "evt-1", edited)]),
+        (none, 0),
+        "no binding: no create"
+    );
+}
+
+/// (c) Two desktops hold the binding and pull the same phone edit: both plan the same update of
+/// the same event. The first push lands (`etag-2`); the second desktop, once it pulls that push's
+/// binding, sends nothing. Had it sent first, Google's 412 merges an equal copy and the resend
+/// carries the same body (`calendar_google_push.rs`).
+#[test]
+fn two_bound_devices_pulling_one_update_push_it_once() {
+    let (laptop, desk) = (Pulled::new(), Pulled::new());
+    bound_then_phone_edit(&laptop);
+    bound_then_phone_edit(&desk);
+    let (first, second) = (laptop.plan(), desk.plan());
+    assert_eq!(
+        (
+            &first.action,
+            &first.remote_event_id,
+            &first.if_match,
+            &first.body
+        ),
+        (
+            &second.action,
+            &second.remote_event_id,
+            &second.if_match,
+            &second.body
+        ),
+        "one update, one remote state"
+    );
+    let pushed = laptop.push_lands("\"etag-2\"");
+    assert_eq!(
+        desk.pull(vec![("calendar_binding", "bind-e1", pushed)]),
+        (vec![("event".to_owned(), "evt-1".to_owned())], 1),
+        "the laptop's binding queues nothing more"
+    );
+    assert_eq!(desk.plan().action, "none", "Google already holds the edit");
+}
+
+/// (d) A landed push rewrites its binding; the device that pulls it must not push again, or two
+/// bound devices would answer each other's pushes for ever.
+#[test]
+fn a_pulled_binding_a_push_wrote_queues_nothing() {
+    let (laptop, desk) = (Pulled::new(), Pulled::new());
+    bound_then_phone_edit(&laptop);
+    let pushed = laptop.push_lands("\"etag-2\"");
+    desk.pull(vec![
+        (
+            "calendar_event",
+            "evt-1",
+            event("evt-1", "Standup moved", json!({"phone": 2}), Value::Null),
+        ),
+        (
+            "calendar_binding",
+            "bind-e1",
+            binding("event", "evt-1", "\"etag-1\"", json!({"phone": 1})),
+        ),
+    ]);
+    assert_eq!(
+        desk.pull(vec![("calendar_binding", "bind-e1", pushed.clone())]),
+        (Vec::new(), 0),
+        "a push's binding queues no answering push"
+    );
+    assert_eq!(
+        laptop.pull(vec![("calendar_binding", "bind-e1", pushed)]),
+        (Vec::new(), 1),
+        "nor does its own binding coming back"
     );
 }

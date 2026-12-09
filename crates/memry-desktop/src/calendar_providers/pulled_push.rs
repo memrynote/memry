@@ -1,9 +1,17 @@
-//! Pulled calendar merges reach their provider (#3546). A pulled `calendar_event` or
-//! `calendar_binding` that merged (concurrent clocks) may hold a value no device pushed, so the
-//! item's push is queued as a local change's is, and the push runner is told. Only an item with a
-//! live binding is queued (`VaultCalendar::queue_merged_pushes`): a merge only updates a provider
-//! event. A create, and a plain pulled update, are left to the device that made them, as in
-//! Electron: a third device creating too would make a second provider event.
+//! Pulled calendar changes reach their provider (#3546, #7340). A pulled merge (concurrent clocks)
+//! may hold a value no device pushed, and a plain pulled update may come from a device that holds
+//! no account for the item (iOS, an unlinked desktop, the one-way mode), so the item's push is
+//! queued as a local change's is, and the push runner is told. Only an item with a live binding
+//! is queued (`VaultCalendar::queue_pulled_pushes`), so the push only updates its provider event:
+//! a create is left to the device that made it, as in Electron, since a third device creating too
+//! would make a second provider event. Whether this device holds the binding's account is the
+//! drain's call, as for a local change: another device's account waits, the one-way mode skips.
+//!
+//! A plain update of a `calendar_binding` queues nothing: every landed push rewrites its binding
+//! (ETag, snapshot), so pushing on it would answer each device's push with another. A device
+//! that pulls an update another device already pushed plans nothing once that push's binding
+//! lands (`same_as_snapshot`), and one that pushes first meets a 412 that merges Google's equal
+//! copy and resends the same body.
 
 use std::sync::Arc;
 
@@ -29,29 +37,39 @@ impl PulledMergePush {
     }
 }
 
+/// A pulled outcome that may leave the item's provider event behind.
+fn pushes(record: &AppliedRecord) -> bool {
+    match (record.item_type.as_str(), record.outcome) {
+        ("calendar_binding", outcome) => outcome == AppliedOutcome::Merged,
+        ("calendar_event" | "task" | "reminder" | "inbox", outcome) => {
+            matches!(outcome, AppliedOutcome::Merged | AppliedOutcome::Updated)
+        }
+        _ => false,
+    }
+}
+
 impl ApplyObserver for PulledMergePush {
     fn name(&self) -> &str {
         SCOPE
     }
 
     fn records_applied(&self, batch: &[AppliedRecord]) {
-        let merged: Vec<(String, String)> = batch
+        let pulled: Vec<(String, String)> = batch
             .iter()
-            .filter(|r| r.outcome == AppliedOutcome::Merged)
-            .filter(|r| matches!(r.item_type.as_str(), "calendar_event" | "calendar_binding"))
+            .filter(|r| pushes(r))
             .map(|r| (r.item_type.clone(), r.item_id.clone()))
             .collect();
-        if merged.is_empty() {
+        if pulled.is_empty() {
             return;
         }
-        let count = merged.len();
-        match self.calendar.queue_merged_pushes(merged) {
+        let count = pulled.len();
+        match self.calendar.queue_pulled_pushes(pulled) {
             Ok(0) => {}
             Ok(_) => (self.push_soon)(),
             Err(error) => tracing::warn!(
                 scope = SCOPE,
                 count,
-                "merged calendar items were not queued for their provider: {error}"
+                "pulled calendar items were not queued for their provider: {error}"
             ),
         }
     }
