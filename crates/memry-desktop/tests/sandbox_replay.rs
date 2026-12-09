@@ -20,6 +20,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use chrono::{DateTime, Utc};
 use memry_core::api::errors::SecureStoreError;
+use memry_core::domain::content_hash::content_hash;
 use memry_core::seams::secure_store::{SecureStore, SecureStoreKey};
 use memry_desktop::notes::identity::NotesIdentity;
 use memry_desktop::registry::vault_icon;
@@ -239,6 +240,135 @@ fn replayed_rows_hold_together(vault: &Path, template: &Template, counts: &SeedC
     );
 }
 
+/// The reminders, bookmarks, templates, saved filters, tags, folder icons, Home page and
+/// note versions are in the core's tables under minted ids, and each names a row that exists.
+fn organizing_rows_hold_together(vault: &Path, template: &Template, counts: &SeedCounts) {
+    let db = data_db(vault);
+    let count = |sql: &str| -> usize {
+        let n: i64 = db.query_row(sql, [], |row| row.get(0)).unwrap();
+        usize::try_from(n).unwrap()
+    };
+    let data = &template.manifest.data;
+    for (table, expected) in [
+        ("reminders", counts.reminders),
+        ("bookmarks", counts.bookmarks),
+        ("templates", counts.templates),
+        ("saved_filters", counts.saved_filters),
+        ("tag_definitions", counts.tags),
+        ("note_snapshots", counts.versions),
+        ("tag_categories", data["tag_categories"].len()),
+        ("property_definitions", data["property_definitions"].len()),
+        ("home_pages", data["home_pages"].len()),
+    ] {
+        assert_eq!(
+            count(&format!("SELECT count(*) FROM {table}")),
+            expected,
+            "{table}"
+        );
+    }
+    // A folder's icon is its `folders` row's; the open adds a row for every other folder.
+    assert_eq!(
+        count("SELECT count(*) FROM folders WHERE icon IS NOT NULL"),
+        data["folder_configs"].len()
+    );
+    // A tag's fields live in its payload, which the core reads them from.
+    let tag_schema = "(SELECT item_id AS name, json_extract(payload, '$.schema') AS schema \
+                      FROM sync_items WHERE item_type = 'tag_definition')";
+    assert_eq!(
+        count(&format!(
+            "SELECT count(*) FROM {tag_schema} WHERE json_type(schema) = 'object'"
+        )),
+        counts.tags_with_fields
+    );
+    assert_eq!(
+        count(
+            "SELECT count(*) FROM sync_items WHERE item_type = 'task' \
+             AND json_type(payload, '$.fields') = 'object'"
+        ),
+        counts.tasks_with_fields
+    );
+    assert_eq!(
+        count(
+            "SELECT count(*) FROM reminders WHERE status = 'snoozed' AND snoozed_until IS NOT NULL"
+        ),
+        1
+    );
+    let note = "(SELECT id FROM notes UNION SELECT id FROM journal_entries)";
+    let dangling = [
+        format!(
+            "SELECT count(*) FROM reminders r WHERE r.target_type IN ('note', 'highlight') \
+             AND r.target_id NOT IN {note}"
+        ),
+        "SELECT count(*) FROM reminders r WHERE r.target_type = 'task' AND NOT EXISTS \
+         (SELECT 1 FROM tasks t WHERE t.id = r.target_id)"
+            .to_owned(),
+        // `noteReminderSyncId` (`packages/contracts/src/reminder-types.ts:52`).
+        "SELECT count(*) FROM reminders WHERE target_type = 'note' \
+         AND id != 'rem_note_' || target_id"
+            .to_owned(),
+        format!(
+            "SELECT count(*) FROM bookmarks b WHERE b.item_type IN ('note', 'journal') \
+             AND b.item_id NOT IN {note}"
+        ),
+        "SELECT count(*) FROM bookmarks b WHERE b.item_type = 'task' AND NOT EXISTS \
+         (SELECT 1 FROM tasks t WHERE t.id = b.item_id)"
+            .to_owned(),
+        // `bookmarkSyncId` (`packages/contracts/src/bookmark-types.ts:31`).
+        "SELECT count(*) FROM bookmarks WHERE id != 'bmk_' || item_type || '_' || item_id"
+            .to_owned(),
+        format!("SELECT count(*) FROM note_snapshots s WHERE s.note_id NOT IN {note}"),
+        "SELECT count(*) FROM tag_definitions d WHERE d.category_id IS NOT NULL AND NOT EXISTS \
+         (SELECT 1 FROM tag_categories c WHERE c.id = d.category_id)"
+            .to_owned(),
+        // A tag's template, as its schema names it.
+        format!(
+            "SELECT count(*) FROM {tag_schema} d WHERE json_extract(d.schema, '$.template.id') \
+             IS NOT NULL AND NOT EXISTS (SELECT 1 FROM templates t \
+             WHERE t.id = json_extract(d.schema, '$.template.id'))"
+        ),
+    ];
+    for sql in &dangling {
+        assert_eq!(count(sql), 0, "{sql}");
+    }
+    // The minted ids leave no template id in a payload or a vault file (a folder's template).
+    let template_ids: BTreeSet<&str> = ["templates", "saved_filters", "home_pages"]
+        .into_iter()
+        .flat_map(|table| data[table].iter())
+        .chain(template.manifest.index["note_snapshots"].iter())
+        .chain(data["reminders"].iter())
+        .map(|row| row["id"].as_str().unwrap())
+        .collect();
+    let mut stmt = db.prepare("SELECT payload FROM sync_items").unwrap();
+    let payloads: Vec<String> = stmt
+        .query_map([], |row| row.get(0))
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap();
+    let mut texts: Vec<String> = files(vault)
+        .iter()
+        .filter(|rel| rel.ends_with(".md"))
+        .map(|rel| fs::read_to_string(vault.join(rel)).unwrap())
+        .collect();
+    texts.extend(payloads);
+    for text in &texts {
+        for id in &template_ids {
+            assert!(!text.contains(id), "{id} is a template id: {text}");
+        }
+    }
+    // A version's hash is its replayed text's, as the core compares it with the next.
+    let mut stmt = db
+        .prepare("SELECT content, content_hash FROM note_snapshots")
+        .unwrap();
+    let versions: Vec<(String, String)> = stmt
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap();
+    for (content, hash) in versions {
+        assert_eq!(content_hash(&content), hash);
+    }
+}
+
 fn siblings(dir: &Path) -> Vec<String> {
     let mut names: Vec<String> = fs::read_dir(dir)
         .unwrap()
@@ -276,6 +406,14 @@ fn replayed_notes_keep_their_core_ids_through_the_first_open() {
             task_activity: count("task activity"),
             calendar_events: count("calendar events"),
             inbox_items: count("inbox items"),
+            reminders: count("reminders"),
+            bookmarks: count("bookmarks"),
+            templates: count("templates"),
+            saved_filters: count("saved filters"),
+            tags: count("tags"),
+            tags_with_fields: count("tags with fields"),
+            tasks_with_fields: count("tasks with fields"),
+            versions: count("versions"),
         }
     );
     let created = core_notes(&e.vault);
@@ -285,7 +423,9 @@ fn replayed_notes_keep_their_core_ids_through_the_first_open() {
     let queued: i64 = data_db(&e.vault)
         .query_row(
             "SELECT count(*) FROM outbox WHERE item_type IN \
-             ('project', 'task', 'task_activity', 'calendar_event', 'inbox')",
+             ('project', 'task', 'task_activity', 'calendar_event', 'inbox', 'reminder', \
+              'bookmark', 'template', 'filter', 'home_page', 'tag_category', \
+              'tag_definition', 'property_definition', 'folder_config')",
             [],
             |row| row.get(0),
         )
@@ -319,6 +459,7 @@ fn replayed_notes_keep_their_core_ids_through_the_first_open() {
         "a replayed note has no file: the open made a second one"
     );
     replayed_rows_hold_together(&e.vault, &template, &counts);
+    organizing_rows_hold_together(&e.vault, &template, &counts);
 
     // Every note link in the vault names a note the open kept; no template note id is left.
     let row_ids: BTreeSet<&str> = rows.iter().map(|(id, _)| id.as_str()).collect();
