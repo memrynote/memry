@@ -1,7 +1,8 @@
 // Dumps the order Electron's sidebar tree gives Turkish, German and emoji names under the
 // `name-asc` and `name-desc` sort modes (`compareFolders` and `compareNotes` in
 // `apps/desktop/src/renderer/src/components/notes-tree-sort.ts`), as the golden the
-// `crates/memry-core` `tree_order_golden` test sorts with `locale_compare`.
+// `crates/memry-core` `tree_order_*` tests in `task_filter/collation.rs` sort with
+// `locale_compare`. `latin` is held exactly; `emoji` is the known gap (#3547).
 //
 // Run from the repo root:
 //   pnpm exec tsx scripts/dump-tree-order.ts           # writes the fixture
@@ -18,7 +19,7 @@ import {
 const OUT = resolve(__dirname, '../crates/memry-core/src/domain/task_filter/tree_order.json')
 
 /** Seed order is deliberately unsorted: the sort, not the input, decides the golden. */
-const NAMES = [
+const LATIN_NAMES = [
   // Turkish: dotted and dotless i, cedillas, breve, umlauts, case pairs.
   'İstanbul',
   'ılık',
@@ -62,7 +63,15 @@ const NAMES = [
   'Müller',
   'Mueller',
   'Muller',
-  // Emoji: leading, trailing, alone, ZWJ sequence, flag, keycap.
+  // Plain anchors around the classes above.
+  'Zebra',
+  'a',
+  '10 Things',
+  '2 Things'
+]
+
+/** Emoji leading, trailing, alone, a ZWJ sequence, a flag and a keycap. */
+const EMOJI_NAMES = [
   '🍎 Apple',
   'Apple 🍎',
   '📁 Projects',
@@ -72,12 +81,7 @@ const NAMES = [
   '⭐ Stars',
   '👨‍👩‍👧 Family',
   '🇹🇷 Türkiye',
-  '1️⃣ First',
-  // Plain anchors around the classes above.
-  'Zebra',
-  'a',
-  '10 Things',
-  '2 Things'
+  '1️⃣ First'
 ]
 
 const MODES: SidebarSortMode[] = ['name-asc', 'name-desc']
@@ -95,11 +99,13 @@ function note(title: string, index: number): NoteListItem {
   }
 }
 
-function order(mode: SidebarSortMode): string[] {
-  const folders = NAMES.map((name) => ({ path: `folders/${name}`, name }))
+function order(names: string[], mode: SidebarSortMode): string[] {
+  const folders = names
+    .map((name) => ({ path: `folders/${name}`, name }))
     .toSorted(compareFolders(mode, {}))
     .map((folder) => folder.name)
-  const notes = NAMES.map(note)
+  const notes = names
+    .map(note)
     .toSorted(compareNotes(mode, {}))
     .map((item) => item.title)
   if (JSON.stringify(folders) !== JSON.stringify(notes)) {
@@ -111,8 +117,12 @@ function order(mode: SidebarSortMode): string[] {
 const fixture = {
   generator: 'scripts/dump-tree-order.ts',
   icu: process.versions.icu,
-  names: NAMES,
-  order: Object.fromEntries(MODES.map((mode) => [mode, order(mode)]))
+  groups: Object.fromEntries(
+    Object.entries({ latin: LATIN_NAMES, emoji: EMOJI_NAMES }).map(([group, names]) => [
+      group,
+      { names, order: Object.fromEntries(MODES.map((mode) => [mode, order(names, mode)])) }
+    ])
+  )
 }
 const text = `${JSON.stringify(fixture, null, 2)}\n`
 
