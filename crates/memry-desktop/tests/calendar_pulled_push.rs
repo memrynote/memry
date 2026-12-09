@@ -561,3 +561,75 @@ fn bound_devices_in_different_zones_push_an_event_once_and_a_task_never() {
         "a queued task would answer the laptop's push with its own (the loop the guard prevents)"
     );
 }
+
+/// An all-day `id` from `start` to `end`, as the phone last saved it.
+fn all_day(id: &str, title: &str, start: &str, end: &str, clock: Value) -> Value {
+    let mut event = event(id, title, clock, Value::Null);
+    event["isAllDay"] = json!(true);
+    event["startAt"] = json!(start);
+    event["endAt"] = json!(end);
+    event
+}
+
+/// REVIEW-7344-R2. An all-day event made in Istanbul on 24 Sep is stored at Istanbul midnight
+/// (`2026-09-23T21:00Z`), and its Google `date` is read in the pushing device's zone: a desk in
+/// New York would send 23 Sep and move it on every device, so its pulled edit queues nothing. A
+/// UTC-midnight all-day event reads the same day everywhere and still queues.
+#[test]
+fn a_pulled_edit_of_a_local_midnight_all_day_event_queues_nothing() {
+    let desk = Pulled::new();
+    let (local, utc_day) = (
+        ("2026-09-23T21:00:00.000Z", "2026-09-24T21:00:00.000Z"),
+        ("2026-09-24T00:00:00.000Z", "2026-09-25T00:00:00.000Z"),
+    );
+    let page = |title: &str, clock: u32| -> Page {
+        vec![
+            (
+                "calendar_event",
+                "evt-1",
+                all_day("evt-1", title, local.0, local.1, json!({"phone": clock})),
+            ),
+            (
+                "calendar_event",
+                "evt-3",
+                all_day(
+                    "evt-3",
+                    title,
+                    utc_day.0,
+                    utc_day.1,
+                    json!({"phone": clock}),
+                ),
+            ),
+        ]
+    };
+    desk.pull(page("Offsite", 1));
+    desk.pull(vec![
+        (
+            "calendar_binding",
+            "bind-e1",
+            binding("event", "evt-1", "\"etag-1\"", json!({"phone": 1})),
+        ),
+        ("calendar_binding", "bind-e3", {
+            let mut bound = binding("event", "evt-3", "\"etag-1\"", json!({"phone": 1}));
+            bound["remoteEventId"] = json!("g-3");
+            bound
+        }),
+    ]);
+    assert_eq!(
+        desk.pull(page("Offsite (moved room)", 2)),
+        (vec![("event".to_owned(), "evt-3".to_owned())], 1),
+        "only the zone-independent all-day event"
+    );
+    let date = |zones| -> Value {
+        let body = desk.plan_in(("event", "evt-1"), zones).body.unwrap();
+        serde_json::from_str::<Value>(&body).unwrap()["start"]["date"].clone()
+    };
+    assert_eq!(
+        (
+            date(zone("Europe/Istanbul", 3)),
+            date(zone("America/New_York", -5))
+        ),
+        (json!("2026-09-24"), json!("2026-09-23")),
+        "the shift a New York push would make"
+    );
+}
