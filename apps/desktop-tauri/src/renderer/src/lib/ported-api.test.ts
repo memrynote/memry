@@ -77,7 +77,8 @@ describe('installPortedApi', () => {
     }).not.toThrow()
     await expect(pending).rejects.toMatchObject({ name: 'NotPortedError' })
     expect(typeof api.import.preview).toBe('function')
-    expect(api.import.pickFiles).toBe(importService.pickFiles)
+    // The pickers import `importService`; `window.api` no longer carries `pickFiles`.
+    expect(api.import.pickFiles).not.toBe(importService.pickFiles)
   })
 
   it('sends ported sync names to the Rust commands and rejects the unported ones', async () => {

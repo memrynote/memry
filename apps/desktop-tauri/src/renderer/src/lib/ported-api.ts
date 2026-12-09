@@ -6,7 +6,6 @@ import {
   onLocaleChanged,
   telemetryService
 } from '../services/app-services'
-import { importService } from '../services/import-service'
 import { onReadwiseStatusChanged, readwiseService } from '../services/readwise-service'
 import {
   onSettingsChanged,
@@ -37,7 +36,7 @@ const ported: Record<string, unknown> = {
   feedback: feedbackService,
   diagnostics: diagnosticsApi,
   syncOps: syncService,
-  import: { readwise: readwiseService, pickFiles: importService.pickFiles },
+  import: { readwise: readwiseService },
   onReadwiseStatusChanged,
   onSettingsChanged,
   onSettingsOpenRequested,

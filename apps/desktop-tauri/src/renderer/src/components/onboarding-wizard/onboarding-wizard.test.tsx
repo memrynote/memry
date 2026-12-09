@@ -1,7 +1,35 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import type * as ImportServiceModule from '@/services/import-service'
+import type * as SettingsServiceModule from '@/services/settings-service'
+
 vi.mock('@/lib/telemetry', () => ({ trackTelemetry: vi.fn() }))
+
+/** The picker and the wizard's settings writes go through the services, never `window.api`. */
+const services = vi.hoisted(() => ({
+  pickFiles: vi.fn(),
+  setGeneralSettings: vi.fn(),
+  setFeaturesSettings: vi.fn(),
+  setAISettings: vi.fn()
+}))
+vi.mock('@/services/import-service', async (importOriginal) => {
+  const real = await importOriginal<typeof ImportServiceModule>()
+  return { ...real, importService: { ...real.importService, pickFiles: services.pickFiles } }
+})
+vi.mock('@/services/settings-service', async (importOriginal) => {
+  const real = await importOriginal<typeof SettingsServiceModule>()
+  const { setGeneralSettings, setFeaturesSettings, setAISettings } = services
+  return {
+    ...real,
+    settingsService: {
+      ...real.settingsService,
+      setGeneralSettings,
+      setFeaturesSettings,
+      setAISettings
+    }
+  }
+})
 
 vi.mock('@memry/i18n/renderer', () => ({
   useT: () => ({
@@ -84,13 +112,16 @@ describe('first-run wizard', () => {
     api.vault.getAll = vi.fn().mockResolvedValue({ vaults: [], currentVault: null })
     api.vault.getDefaultParent = vi.fn().mockResolvedValue('/Users/k/Documents/Memry')
     api.vault.create = vi.fn().mockResolvedValue({ success: true, vault: { path: '/x' } })
-    // The import list, the import runs and agent detection go through the bindings, never the
-    // not-ported `window.api`: a call there would throw and crash the onboarding boundary.
-    api.import = { pickFiles: vi.fn() }
+    // The import list, the picker, the import runs and agent detection go through the services and
+    // bindings, never the not-ported `window.api`: a call there would throw and crash the boundary.
+    delete api.import
     delete api.onboarding
+    services.pickFiles.mockResolvedValue({ canceled: true, filePaths: [] })
+    services.setGeneralSettings.mockResolvedValue({ success: true })
+    services.setFeaturesSettings.mockResolvedValue({ success: true })
+    services.setAISettings.mockResolvedValue({ success: true })
+    // `recordOnboarded` (onboarding-record.ts) still writes the completion flag through `window.api`.
     api.settings.setGeneralSettings = vi.fn().mockResolvedValue({ success: true })
-    api.settings.setFeaturesSettings = vi.fn().mockResolvedValue({ success: true })
-    api.settings.setAISettings = vi.fn().mockResolvedValue({ success: true })
   })
 
   it.each(['rejected', 'unsuccessful'])(
@@ -192,6 +223,36 @@ describe('first-run wizard', () => {
     // Installed apps are featured; the rest wait under "Other apps".
     expect(screen.getByRole('checkbox', { name: /Bear/ })).toBeInTheDocument()
     expect(screen.queryByRole('checkbox', { name: /Evernote/ })).not.toBeInTheDocument()
+  })
+
+  it('picks an app export through the import service and imports it once the vault opens', async () => {
+    vi.mocked(commands.onboardingDetectSources).mockResolvedValue({
+      obsidianVaults: [],
+      installedApps: ['bear']
+    })
+    vi.mocked(commands.importList).mockResolvedValue([importer('bear', 'Bear', 'Bear export')])
+    services.pickFiles.mockResolvedValue({ canceled: false, filePaths: ['/Users/k/bear.zip'] })
+    render(<FirstRunGate />)
+    await press(/welcome\.getStarted/)
+    await press(/keys\.continue/) // theme
+    await press(/keys\.continue/) // modules
+    await act(async () => {
+      fireEvent.click(await screen.findByRole('checkbox', { name: /Bear/ }))
+    })
+
+    expect(services.pickFiles).toHaveBeenCalledWith(
+      expect.objectContaining({ label: 'Bear export', extensions: [], allowMultiple: true })
+    )
+    await press(/keys\.continue/) // import
+    await press(/keys\.continue/) // agent
+    await press(/keys\.continue/) // storage
+    await press(/ready\.open/)
+
+    await waitFor(() =>
+      expect(commands.importStart).toHaveBeenCalledWith(
+        expect.objectContaining({ importerId: 'bear', sourcePaths: ['/Users/k/bear.zip'] })
+      )
+    )
   })
 
   it('preselects the agent the bindings found ready', async () => {
@@ -330,11 +391,14 @@ describe('first-run wizard', () => {
       'onboardingWizard.preview.notesName'
     )
     await waitFor(() =>
-      expect(api.settings.setFeaturesSettings).toHaveBeenCalledWith(
+      expect(services.setFeaturesSettings).toHaveBeenCalledWith(
         expect.objectContaining({ tasks: false, journal: true })
       )
     )
-    expect(api.settings.setAISettings).toHaveBeenCalledWith({ enabled: false })
+    expect(services.setAISettings).toHaveBeenCalledWith({ enabled: false })
+    expect(services.setGeneralSettings).toHaveBeenCalledWith(
+      expect.objectContaining({ theme: expect.anything() })
+    )
     expect(commands.aiLoadModel).not.toHaveBeenCalled()
     // The wizard replaces the sidebar tour.
     expect(localStorage.getItem('memry:onboarding:tour:v1')).toBe('1')
@@ -396,7 +460,9 @@ describe('first-run wizard', () => {
 
     await waitFor(() => expect(api.vault.select).toHaveBeenCalledWith('/Users/k/Old'))
     expect(commands.onboardingIsMemryVault).toHaveBeenCalledWith('/Users/k/Old')
-    expect(api.settings.setFeaturesSettings).not.toHaveBeenCalled()
+    expect(services.setFeaturesSettings).not.toHaveBeenCalled()
+    expect(services.setAISettings).not.toHaveBeenCalled()
+    expect(services.setGeneralSettings).not.toHaveBeenCalled()
     expect(api.settings.setGeneralSettings).not.toHaveBeenCalledWith(
       expect.objectContaining({ theme: expect.anything() })
     )

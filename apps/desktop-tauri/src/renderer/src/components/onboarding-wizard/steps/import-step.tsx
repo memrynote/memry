@@ -102,7 +102,7 @@ export function ImportStep({ state, dispatch }: StepProps): React.JSX.Element {
       return
     }
     try {
-      const result = await window.api.import.pickFiles({
+      const result = await importService.pickFiles({
         label: meta.fileSpec.label,
         extensions: meta.fileSpec.extensions,
         allowMultiple: meta.fileSpec.allowMultiple,
