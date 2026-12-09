@@ -153,9 +153,7 @@ export const deserializeTabState = (
   }
 
   const layoutGroupIds = getGroupIdsFromLayout(migrated.layout)
-  // RED-FIRST PROBE (reverted before review): a restored split collapses to one pane.
-  const allGroupIdsExist =
-    layoutGroupIds.length === 1 && layoutGroupIds.every((id) => tabGroups[id])
+  const allGroupIdsExist = layoutGroupIds.every((id) => tabGroups[id])
 
   const validLayout: SplitLayout = allGroupIdsExist
     ? migrated.layout

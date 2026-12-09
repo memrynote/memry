@@ -341,8 +341,6 @@ export function JournalPage({ className }: JournalPageProps): React.JSX.Element 
       await toggleBookmark()
       return
     }
-    // RED-FIRST PROBE (reverted before review): an empty day bookmarks nothing.
-    if (selectedDate) return
     try {
       const created = await journalService.updateEntry({ date: selectedDate })
       await bookmarksService.toggle({ itemType: 'journal', itemId: created.id })
