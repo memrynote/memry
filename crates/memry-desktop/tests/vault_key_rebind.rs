@@ -147,6 +147,7 @@ fn wire(s: &Signed) {
         on_folder_prune: Arc::new(|_| {}),
         tier: None,
         on_gate: Arc::new(|_| {}),
+        on_calendar_push: Arc::new(|| {}),
     });
     drop(wiring.factory());
 }

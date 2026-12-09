@@ -9,6 +9,7 @@ use memry_desktop::account::binding::BindingState;
 use memry_desktop::account::session_events::{self, AccountEvent};
 use memry_desktop::account::sync_attach::{AttachTrigger, SyncAttach};
 use memry_desktop::account::vault_sync::{OpenVaultBinding, SyncWiring};
+use memry_desktop::calendar_providers::google_sync::GoogleRunner;
 use memry_desktop::canvas::mirror::CanvasSynced;
 use memry_desktop::seams::reachability::DesktopReachability;
 use memry_desktop::seams::secure_store::{DeviceIdentityStore, KeyringStore, SecureStoreHealth};
@@ -97,6 +98,7 @@ fn start(app: &AppHandle<Wry>) -> Result<(), CommandError> {
     let list_app = app.clone();
     let canvas_app = app.clone();
     let folder_app = app.clone();
+    let calendar_app = app.clone();
     // Managed by the vault boot, a stage before this one.
     let tier = app
         .try_state::<Arc<VaultTier>>()
@@ -155,6 +157,12 @@ fn start(app: &AppHandle<Wry>) -> Result<(), CommandError> {
             }
         }),
         on_gate: Arc::new(move |gate| billing.attach_gate(gate)),
+        // Read at each page: `calendar_google::register` manages the runner.
+        on_calendar_push: Arc::new(move || {
+            if let Some(runner) = calendar_app.try_state::<Arc<GoogleRunner>>() {
+                runner.push_soon();
+            }
+        }),
     });
     app.manage(bindings);
     app.manage(wiring);

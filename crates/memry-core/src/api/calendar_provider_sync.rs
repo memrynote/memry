@@ -18,6 +18,7 @@ use crate::storage::repositories::instants;
 mod caldav_pull;
 mod google_discover;
 mod google_pull;
+mod pulled_merge;
 mod source_error;
 
 /// One item waiting to be written out.

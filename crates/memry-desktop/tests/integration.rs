@@ -186,6 +186,8 @@ mod calendar_google_sync;
 mod calendar_ics_fetch;
 #[path = "calendar_provider_auth.rs"]
 mod calendar_provider_auth;
+#[path = "calendar_pulled_push.rs"]
+mod calendar_pulled_push;
 #[path = "calendar_settings.rs"]
 mod calendar_settings;
 #[path = "canvas_assets.rs"]
