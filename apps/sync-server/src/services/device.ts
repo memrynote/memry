@@ -93,11 +93,12 @@ export const recordFirstSync = async (
   deviceId: string,
   userId: string
 ): Promise<void> => {
+  const now = Math.floor(Date.now() / 1000)
   await db
     .prepare(
-      'UPDATE devices SET last_sync_at = ?1, updated_at = ?1 WHERE id = ?2 AND user_id = ?3 AND last_sync_at IS NULL'
+      'UPDATE devices SET last_sync_at = ?, updated_at = ? WHERE id = ? AND user_id = ? AND last_sync_at IS NULL'
     )
-    .bind(Math.floor(Date.now() / 1000), deviceId, userId)
+    .bind(now, now, deviceId, userId)
     .run()
 }
 
