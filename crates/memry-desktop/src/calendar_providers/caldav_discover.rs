@@ -52,6 +52,14 @@ pub enum ConnectCode {
     // A refresh that failed (`refreshCaldav`'s `sync_failed`); a plain comment, because a doc
     // comment on a variant breaks the generated union across lines.
     SyncFailed,
+    // macOS Calendar (`connectApple`, `eventkit-provider.ts:54-82`): not this OS, the helper is
+    // missing or down, and each permission state that cannot read (`permission_<status>`).
+    UnsupportedPlatform,
+    Unavailable,
+    PermissionDenied,
+    PermissionRestricted,
+    PermissionWriteOnly,
+    PermissionNotDetermined,
 }
 
 impl ConnectCode {
@@ -64,7 +72,28 @@ impl ConnectCode {
             Self::NoCalendars => "no_calendars",
             Self::OutdatedDevices => "outdated_devices",
             Self::SyncFailed => "sync_failed",
+            Self::UnsupportedPlatform => "unsupported_platform",
+            Self::Unavailable => "unavailable",
+            Self::PermissionDenied => "permission_denied",
+            Self::PermissionRestricted => "permission_restricted",
+            Self::PermissionWriteOnly => "permission_write_only",
+            Self::PermissionNotDetermined => "permission_not_determined",
         }
+    }
+
+    /// The code of a macOS Calendar answer; one this build does not know reads `sync_failed`.
+    pub fn from_eventkit(code: &str) -> Self {
+        [
+            Self::UnsupportedPlatform,
+            Self::Unavailable,
+            Self::PermissionDenied,
+            Self::PermissionRestricted,
+            Self::PermissionWriteOnly,
+            Self::PermissionNotDetermined,
+        ]
+        .into_iter()
+        .find(|known| known.as_str() == code)
+        .unwrap_or(Self::SyncFailed)
     }
 }
 
