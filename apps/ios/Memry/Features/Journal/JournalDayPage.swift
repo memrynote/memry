@@ -23,7 +23,6 @@ struct JournalDayPage: View {
 
     @Environment(TasksRouter.self) private var tasksRouter: TasksRouter?
     @Environment(\.requestVaultSync) private var requestVaultSync
-    @State private var brokenLink: String?
     @State private var headerFrame: CGRect = .zero
     @State private var scrollY: CGFloat = 0
 
@@ -130,22 +129,12 @@ struct JournalDayPage: View {
                     // section (Paper J01, J10); `nil` hides the backlinks.
                     open: store.cachedDay(date) == nil ? nil : open,
                     openTag: nil,
-                    brokenLink: $brokenLink,
                     emptyBody: { preview in emptyBody(preview, model: model) },
                     keepsEmptyBody: model.handingOff,
                     currentJournalDate: date
                 )
             }
             .modifier(NotePageEnvironment(model: model.read, taskBridge: taskBridge))
-            // The note page's own copy for a link naming no note.
-            .alert(
-                "There is no note called \u{201c}\(brokenLink ?? "")\u{201d}",
-                isPresented: Binding(get: { brokenLink != nil }, set: { if !$0 { brokenLink = nil } })
-            ) {
-                Button("OK", role: .cancel) { brokenLink = nil }
-            } message: {
-                Text("The link points at a note this vault does not hold. You can create it on another device.")
-            }
         } else {
             switch model.read.phase {
             case let .unreadable(error):

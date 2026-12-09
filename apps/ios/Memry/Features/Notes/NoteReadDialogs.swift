@@ -2,8 +2,8 @@ import MemryCore
 import SwiftUI
 
 // The note screen's dialogs, split from `NoteReadView.swift` (line ceiling):
-// N808's rename / delete / move and their failure, the broken wiki link
-// notice, and TP054's failed task write.
+// N808's rename / delete / move and their failure, and TP054's failed task
+// write.
 
 /// Every alert and sheet the note screen raises, as one modifier.
 struct NoteReadDialogs: ViewModifier {
@@ -14,7 +14,6 @@ struct NoteReadDialogs: ViewModifier {
     @Binding var renameDraft: String
     @Binding var moving: Bool
     @Binding var confirmingDelete: Bool
-    @Binding var brokenLink: String?
     @State private var moveFolders: [FolderSummary] = []
     /// The rename dialog's edit of the title. Rename with no change writes
     /// nothing: opening the dialog ends a title edit on the page, and its
@@ -68,17 +67,6 @@ struct NoteReadDialogs: ViewModifier {
                 .task { moveFolders = await model.moveDestinations() }
             }
             .notePageFailureAlert(actions)
-            .alert(
-                "There is no note called \u{201c}\(brokenLink ?? "")\u{201d}",
-                isPresented: Binding(
-                    get: { brokenLink != nil },
-                    set: { if !$0 { brokenLink = nil } }
-                )
-            ) {
-                Button("OK", role: .cancel) { brokenLink = nil }
-            } message: {
-                Text("The link points at a note this vault does not hold. You can create it on another device.")
-            }
             // TP054: a tick or a conversion that did not land. The line keeps
             // what the document says, which is the truth after a failure.
             .alert(

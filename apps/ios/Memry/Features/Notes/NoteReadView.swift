@@ -154,9 +154,6 @@ struct NoteReadView: View {
     /// Adds and removes this note's attachments.
     @State private var composer: NoteAttachmentComposer
 
-    /// The title of a wiki link that resolved to nothing, for the notice.
-    @State private var brokenLink: String?
-
     /// This session's undo history (N509).
     @State private var history = EditorUndoStack()
 
@@ -300,7 +297,6 @@ struct NoteReadView: View {
                         taskBridge: taskBridge,
                         open: openRoute,
                         openTag: openTag,
-                        brokenLink: $brokenLink,
                         emptyBody: { preview in
                             // An empty body on an editable page is the
                             // editor's space, not a notice.
@@ -386,8 +382,7 @@ struct NoteReadView: View {
                 renaming: $renaming,
                 renameDraft: $renameDraft,
                 moving: $moving,
-                confirmingDelete: $confirmingDelete,
-                brokenLink: $brokenLink
+                confirmingDelete: $confirmingDelete
             )
         )
         .modifier(NotePageSync(actions: actions, metadata: metadataModel, reminders: reminders))
