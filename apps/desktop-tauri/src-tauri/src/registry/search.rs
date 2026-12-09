@@ -5,6 +5,7 @@ macro_rules! search {
         chain!(commands [
             crate::commands::search::search_add_reason::<Wry>,
             crate::commands::search::search_clear_reasons::<Wry>,
+            crate::commands::search::search_get_all_tags::<Wry>,
             crate::commands::search::search_get_reasons::<Wry>,
             crate::commands::search::search_get_stats::<Wry>,
             crate::commands::search::search_query::<Wry>,

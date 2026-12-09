@@ -12,7 +12,8 @@ const commands = vi.hoisted(() => ({
   journalGetYearStats: vi.fn(),
   journalGetStreak: vi.fn(),
   journalGetPropertyRows: vi.fn(),
-  journalGetDayContext: vi.fn()
+  journalGetDayContext: vi.fn(),
+  journalGetAllTags: vi.fn()
 }))
 
 // Each Rust event's last listener, for a test to send a payload through.
@@ -181,6 +182,16 @@ describe('journal-service', () => {
     commands.journalGetDayContext.mockResolvedValue(context)
     expect(await journalService.getDayContext('2025-01-02')).toEqual(context)
     expect(commands.journalGetDayContext).toHaveBeenCalledWith('2025-01-02')
+  })
+
+  it('reads every tag with its count through the command', async () => {
+    const tags = [
+      { tag: 'x', count: 3 },
+      { tag: 'Work', count: 2 }
+    ]
+    commands.journalGetAllTags.mockResolvedValue(tags)
+    await expect(journalService.getAllTags()).resolves.toEqual(tags)
+    expect(commands.journalGetAllTags).toHaveBeenCalledTimes(1)
   })
 
   it('takes every journal event from Rust', async () => {

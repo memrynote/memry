@@ -20,6 +20,7 @@ use memry_desktop::journal::update::{DayUpdate, DayUpdated, InlineTags};
 use memry_desktop::journal::write::NewDay;
 use memry_desktop::notes::error::NotesError;
 use memry_desktop::session::OpenVault;
+use memry_desktop::tags::{self, view::JournalTagCount};
 use memry_desktop::telemetry::Service;
 use memry_desktop::telemetry::time::now_ms;
 use memry_desktop::vault::config::VaultConfig;
@@ -401,6 +402,20 @@ pub async fn journal_get_streak<R: Runtime>(app: AppHandle<R>) -> Result<StreakV
             .journal(&open)
             .map_err(|error| failed(&error))?;
         calendar::streak(&journal, now_ms()).map_err(|error| failed(&error))
+    })
+    .await
+}
+
+/// Each tag of the notes and journal days with its count, most used first
+/// (`journal:getAllTags`).
+#[tauri::command]
+#[specta::specta]
+pub async fn journal_get_all_tags<R: Runtime>(
+    app: AppHandle<R>,
+) -> Result<Vec<JournalTagCount>, CommandError> {
+    blocking("journal_get_all_tags", move || {
+        tags::note_counts(&notes::open_vault(&app)?)
+            .map_err(|error| CommandError::from_core(&error))
     })
     .await
 }

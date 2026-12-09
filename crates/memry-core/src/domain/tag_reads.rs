@@ -409,6 +409,52 @@ pub fn counts(
     Ok(used)
 }
 
+/// Every tag the filed notes and journal days carry, with how many carry it, most carried first;
+/// a fold's smallest spelling names it (Electron's `getAllTags`, `tag-queries.ts:133`, which
+/// `journal:getAllTags` answers). Ties keep the fold order, so they read alike on every call.
+pub fn note_counts(
+    data: &Connection,
+    files: &HashMap<String, FileTags>,
+) -> Result<Vec<(String, u32)>, StorageError> {
+    let mut tallies: BTreeMap<String, (Option<String>, u32)> = BTreeMap::new();
+    for (note, _) in &filed(data, files, None)? {
+        for tag in &note.tags {
+            let (name, count) = tallies.entry(tag_key(tag)).or_default();
+            *count += 1;
+            smallest(name, tag);
+        }
+    }
+    let mut counts: Vec<(String, u32)> = tallies
+        .into_values()
+        .map(|(name, count)| (name.unwrap_or_default(), count))
+        .collect();
+    counts.sort_by_key(|(_, count)| std::cmp::Reverse(*count));
+    Ok(counts)
+}
+
+/// Every tag a filed note or journal day, a live task or a live capture carries, in UTF-16
+/// order as JavaScript sorts strings (Electron's `search:get-all-tags`,
+/// `search-handlers.ts:293`): the notes' as [`note_counts`] names them, each task's spellings,
+/// and the captures' smallest spelling of each fold.
+pub fn all_names(
+    data: &Connection,
+    files: &HashMap<String, FileTags>,
+) -> Result<Vec<String>, StorageError> {
+    let mut names: BTreeSet<String> = note_counts(data, files)?
+        .into_iter()
+        .map(|(name, _)| name)
+        .collect();
+    names.extend(task_tags(data)?.into_iter().flatten());
+    names.extend(
+        crate::domain::inbox::all_tags(data)?
+            .into_iter()
+            .map(|(name, _)| name),
+    );
+    let mut names: Vec<String> = names.into_iter().collect();
+    names.sort_by(|a, b| a.encode_utf16().cmp(b.encode_utf16()));
+    Ok(names)
+}
+
 /// A tag's colour and its notes (`GetNotesByTagResponse`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TagNotes {
