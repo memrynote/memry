@@ -15,11 +15,13 @@ files:
   - '!src/*'
   - '!config/*'
   - '!electron.vite.config.{js,ts,mjs,cjs}'
-  - '!electron-builder.env'
-  - '!{oxlint.config.mts,.oxfmtrc.jsonc,CHANGELOG.md,README.md}'
+  - '!electron-builder.env*'
+  # Build-time scripts (afterPack, beforeBuild) run from the project dir, never from app.asar.
+  - '!scripts/**'
+  - '!{oxlint.config.mts,.oxfmtrc.jsonc,AGENTS.md,CHANGELOG.md,README.md,components.json}'
   - '!{.env,.env.*,.npmrc,pnpm-lock.yaml}'
   - '!app-config'
-  - '!{tsconfig.json,tsconfig.node.json,tsconfig.web.json}'
+  - '!tsconfig*.json'
   - '!**/*.tsbuildinfo'
   # The macOS Calendar bridge (#1405) never goes into app.asar on any
   # platform; macOS gets the built helper through mac.extraFiles below.
@@ -27,7 +29,6 @@ files:
   - '!node_modules/**/*.map'
   - '!node_modules/**/{coverage,doc,docs,example,examples,test,tests,__tests__}/**'
 asarUnpack:
-  - resources/**
   # OCR language data: Tesseract's worker thread reads it with plain fs.
   - out/main/tessdata/**
   # Sandbox vault assets: the generator copies them into the vault with plain fs.
