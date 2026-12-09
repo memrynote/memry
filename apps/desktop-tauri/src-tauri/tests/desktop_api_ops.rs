@@ -169,6 +169,65 @@ fn settings_get_and_set_read_and_write_a_flat_keys_text_and_announce_it() {
     assert!(take(&heard).is_empty());
 }
 
+/// Electron's flat rows that another owner holds in Tauri: `settings_set` of one would answer
+/// success and change nothing the app reads, and `settings_get` would read an empty or stale row.
+/// Both refuse, and nothing is announced.
+fn refused_both_ways(keys: &[&str]) {
+    let f = opened(&[]);
+    let heard = listen(&f, SettingsChangedEvent::NAME);
+    for key in keys {
+        let set = f.invoke("settings_set", json!({ "key": key, "value": "false" }));
+        assert_eq!(
+            set.unwrap_err()["code"],
+            "settings_invalid_value",
+            "set {key}"
+        );
+        let got = f.invoke("settings_get", json!({ "key": key }));
+        assert_eq!(
+            got.unwrap_err()["code"],
+            "settings_invalid_value",
+            "get {key}"
+        );
+    }
+    assert!(take(&heard).is_empty());
+}
+
+#[test]
+fn settings_get_and_set_refuse_a_field_of_a_group() {
+    refused_both_ways(&[
+        "journal.showSchedule",
+        "journal.allYearsView",
+        "tabs.tabCloseButton",
+        "noteEditor.toolbarMode",
+        "sidebar.showFiles",
+        "sidebar.railOrder",
+    ]);
+}
+
+#[test]
+fn settings_get_and_set_refuse_a_path_of_the_synced_record() {
+    refused_both_ways(&[
+        "journal.defaultTemplate",
+        "journal.weekdayTemplates",
+        "calendar.defaultWriteTarget",
+        "editor.calloutTypes",
+    ]);
+}
+
+#[test]
+fn settings_get_and_set_refuse_a_key_the_config_file_holds() {
+    refused_both_ways(&["captureAllowedOrigins"]);
+}
+
+#[test]
+fn settings_get_and_set_refuse_a_key_the_meta_table_holds() {
+    refused_both_ways(&[
+        "vault.crypto.verifier.v1",
+        "sync.account-binding.v1",
+        "tags.fieldRenameJob",
+    ]);
+}
+
 #[test]
 fn link_to_note_files_the_capture_as_a_link_into_the_note() {
     let f = opened(&[("Alpha.md", ALPHA)]);

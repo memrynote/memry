@@ -13,7 +13,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use memry_core::api::auth::ensure_device_identity;
 use memry_core::api::errors::{AuthError, StorageError};
-use memry_core::domain::app_settings::{AppSettings, SettingsChange, group_defaults};
+use memry_core::domain::app_settings::{AppSettings, SettingsChange, group_defaults, group_names};
 use memry_core::seams::secure_store::SecureStore;
 use serde_json::{Map, Value};
 
@@ -83,6 +83,19 @@ fn open_group(group: &str) -> Result<(), SettingsError> {
         )));
     }
     Ok(())
+}
+
+/// Whether `key` names a field of a group, or an entry of one (`sidebar.showFiles`,
+/// `journal.weekdayTemplates.1`): the group's row or the synced record holds it, never a flat
+/// local row of that name.
+pub fn is_group_field(key: &str) -> bool {
+    group_names().into_iter().any(|group| {
+        key.strip_prefix(group)
+            .and_then(|path| path.strip_prefix('.'))
+            .and_then(|path| path.split('.').next())
+            .zip(group_defaults(group))
+            .is_some_and(|(field, defaults)| defaults.get(field).is_some())
+    })
 }
 
 /// A flat local JSON key's value. A row that will not parse reads as absent and stays until the

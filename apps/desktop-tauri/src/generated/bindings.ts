@@ -942,8 +942,9 @@ export const commands = {
 	/**
 	 *  `settings:get` (`settings-handlers.ts:572`): a flat key's stored text, as Electron's
 	 *  `getSetting` reads its `settings` row; Electron's flat rows live in `local_settings`, where
-	 *  the import put them. `None` when never written or with no vault open. A group's name or a
-	 *  key the local store does not hold is refused: a group is read through its own commands.
+	 *  the import put them. `None` when never written or with no vault open. A group's name, a key
+	 *  another owner holds ([`require_flat_key`]) or a key the local store does not hold is refused:
+	 *  a group is read through its own commands.
 	 */
 	settingsGet: (key: string) => __TAURI_INVOKE<string | null>("settings_get", { key }),
 	/**  `settings:getAISettings`: the AI switches of the open vault, or their defaults. */

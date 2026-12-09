@@ -6,13 +6,15 @@
 use std::sync::Arc;
 
 use memry_desktop::ai::features::{self, AiSettings, AiSettingsPatch};
+use memry_desktop::electron_import::vault_db::tables::settings::{SettingRule, rule};
 use memry_desktop::embedding::PROJECTORS as EMBEDDING_PROJECTORS;
 use memry_desktop::embedding::service::EmbeddingService;
 use memry_desktop::fold::agent::FoldAgents;
 use memry_desktop::fold::service::FoldService;
 use memry_desktop::registry::AppConfig;
+use memry_desktop::services::capture::pairing::ALLOWLIST_KEY;
 use memry_desktop::session::{OpenVault, Session};
-use memry_desktop::settings::{SettingsError, SettingsService};
+use memry_desktop::settings::{SettingsError, SettingsService, is_group_field};
 use memry_desktop::shell::inbox_review::InboxReview;
 use memry_desktop::startup_values;
 use memry_desktop::telemetry::lifecycle::setting_changed;
@@ -229,10 +231,37 @@ pub async fn settings_set_local(
     announce(&app, &change.group, change.fields)
 }
 
+/// Electron flat keys the import copies into `local_settings` verbatim that Tauri reads from
+/// another owner: the synced settings record (`calendar_items/providers/mod.rs` `default_target`,
+/// the renderer's `settingsGetPath('editor.calloutTypes')`) and `memry-config.json`
+/// (`capture/pairing.rs`).
+const READ_ELSEWHERE: [&str; 3] = [
+    "calendar.defaultWriteTarget",
+    "editor.calloutTypes",
+    ALLOWLIST_KEY,
+];
+
+/// Refuses a key whose owner in Tauri is not `local_settings`, so `settings_set` never answers
+/// success for a write nothing reads and `settings_get` never answers a stale row: a key the
+/// import moves out of `local_settings` ([`rule`]: group fields, synced paths, `meta`, staged
+/// state), a field of a core group (`sidebar.showFiles`), and [`READ_ELSEWHERE`].
+fn require_flat_key(key: &str) -> Result<(), CommandError> {
+    let local = matches!(rule(key), SettingRule::Local { .. });
+    if local && !is_group_field(key) && !READ_ELSEWHERE.contains(&key) {
+        return Ok(());
+    }
+    Err(CommandError::new(
+        ErrorKind::Invalid,
+        "settings_invalid_value",
+        format!("`{key}` is kept by another setting, not as a flat key"),
+    ))
+}
+
 /// `settings:get` (`settings-handlers.ts:572`): a flat key's stored text, as Electron's
 /// `getSetting` reads its `settings` row; Electron's flat rows live in `local_settings`, where
-/// the import put them. `None` when never written or with no vault open. A group's name or a
-/// key the local store does not hold is refused: a group is read through its own commands.
+/// the import put them. `None` when never written or with no vault open. A group's name, a key
+/// another owner holds ([`require_flat_key`]) or a key the local store does not hold is refused:
+/// a group is read through its own commands.
 #[tauri::command]
 #[specta::specta]
 pub async fn settings_get<R: Runtime>(
@@ -241,6 +270,7 @@ pub async fn settings_get<R: Runtime>(
 ) -> Result<Option<String>, CommandError> {
     let service = app.state::<SettingsService>().inner().clone();
     let vault = app.state::<Session>().current();
+    require_flat_key(&key)?;
     blocking("settings_get", move || {
         service
             .get_local_text(vault.as_ref(), &key)
@@ -261,6 +291,7 @@ pub async fn settings_set<R: Runtime>(
 ) -> Result<(), CommandError> {
     let service = app.state::<SettingsService>().inner().clone();
     let vault = app.state::<Session>().current();
+    require_flat_key(&key)?;
     let change = blocking("settings_set", move || {
         service
             .set_local_text(vault.as_ref(), &key, &value)
@@ -433,4 +464,20 @@ pub async fn settings_send_test_inbox_review_notification(
         })
     })
     .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Each [`READ_ELSEWHERE`] key is one the import still copies verbatim as a known local
+    /// row, and one neither [`rule`] nor the group table already refuses: once the import routes
+    /// it, or a group takes it as a field, its entry here is dead and this fails.
+    #[test]
+    fn read_elsewhere_holds_only_keys_the_import_copies_and_no_group_owns() {
+        for key in READ_ELSEWHERE {
+            assert_eq!(rule(key), SettingRule::Local { known: true }, "{key}");
+            assert!(!is_group_field(key), "{key}");
+        }
+    }
 }
