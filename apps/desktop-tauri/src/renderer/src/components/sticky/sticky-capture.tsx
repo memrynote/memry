@@ -39,7 +39,10 @@ export function StickyCapture(): React.JSX.Element {
   const kinds = useMemo(
     () =>
       STICKY_KINDS.filter(
-        (kind) => kind === 'note' || kind === 'task' || (kind === 'journal' && isEnabled('journal'))
+        (kind) =>
+          kind === 'note' ||
+          (kind === 'task' && isEnabled('tasks')) ||
+          (kind === 'journal' && isEnabled('journal'))
       ),
     [isEnabled]
   )
@@ -102,7 +105,7 @@ export function StickyCapture(): React.JSX.Element {
       const mod = e.metaKey || e.ctrlKey
       if (e.key === 'Escape') {
         e.preventDefault()
-        if (tuck.length < 0) void tuck()
+        void tuck()
       } else if (mod && e.key === 'Enter') {
         e.preventDefault()
         void send(e.altKey)
@@ -126,9 +129,7 @@ export function StickyCapture(): React.JSX.Element {
 
   // Clicking away tucks the sticky.
   useEffect(() => {
-    const onBlur = (): void => {
-      if (tuck.length < 0) void tuck()
-    }
+    const onBlur = (): void => void tuck()
     window.addEventListener('blur', onBlur)
     return () => window.removeEventListener('blur', onBlur)
   }, [tuck])

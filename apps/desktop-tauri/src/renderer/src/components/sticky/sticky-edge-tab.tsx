@@ -83,7 +83,7 @@ export function StickyEdgeTab(): React.JSX.Element {
               <li key={draft.id}>
                 <button
                   type="button"
-                  onClick={() => unfold(null)}
+                  onClick={() => unfold(draft.id)}
                   className="flex h-[52px] w-full flex-col justify-center px-3 text-start hover:bg-foreground/[0.06]"
                 >
                   <span className="truncate text-[13px]/5 font-medium">
