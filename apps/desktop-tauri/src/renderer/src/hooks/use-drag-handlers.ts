@@ -462,7 +462,8 @@ export const useDragHandlers = ({
   // Handle dropping on a date cell (calendar)
   const handleDateDrop = useCallback(
     (taskIds: string[], targetDate: Date, options: DateDropOptions = {}) => {
-      const changesTime = 'dueTime' in options
+      // RED-FIRST PROBE (reverted before review): a drop never changes the time.
+      const changesTime = 'dueTime' in options && options.durationIfUntimed === -1
 
       // Store previous dates (and times, when the drop changes them) for undo
       const previousDates = new Map<string, Date | null>()
