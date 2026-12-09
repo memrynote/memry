@@ -14,6 +14,7 @@ use crate::domain::reminders::{self, Reminder};
 use crate::storage::repositories::instants;
 
 use super::colors::display_hex;
+use super::device_sources::ALL_SOURCES;
 use super::projection::{
     Editability, ProjectionItem, RangeInput, SourceMeta, bindings_by_source, description_preview,
     event_colors, iso, local_all_day_end, local_all_day_span, local_day_of, local_instant,
@@ -278,7 +279,8 @@ pub(crate) fn external_events(
     input: &RangeInput,
 ) -> Result<Vec<ProjectionItem>, StorageError> {
     let mut items = Vec::new();
-    // Synced mirrors, then the device-local ones (ICS), same rules.
+    // Synced mirrors, then the device-local ones (ICS, and macOS Calendar on its device-local
+    // sources), same rules.
     for table in ["calendar_external_events", "calendar_local_events"] {
         let synced = table == "calendar_external_events";
         let sql =
@@ -287,12 +289,13 @@ pub(crate) fn external_events(
                     {color}, s.id, s.provider, s.title, s.color, s.kind, s.is_memry_managed,
                     s.timezone
                FROM {table} e
-               JOIN calendar_sources s ON s.id = e.source_id
+               JOIN {sources} s ON s.id = e.source_id
               WHERE {live} s.deleted_at IS NULL AND s.archived_at IS NULL
                 AND e.start_at < ?1 AND coalesce(e.end_at, e.start_at) >= ?2
                 {selected}
               ORDER BY e.start_at",
             color = if synced { "e.color_id" } else { "NULL" },
+            sources = if synced { "calendar_sources" } else { ALL_SOURCES },
             live = if synced { "e.deleted_at IS NULL AND e.archived_at IS NULL AND" } else { "" },
             selected = if input.include_unselected_sources { "" } else { "AND s.is_selected = 1" },
         );

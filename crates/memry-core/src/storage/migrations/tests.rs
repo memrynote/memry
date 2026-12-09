@@ -42,7 +42,7 @@ fn a_fresh_data_database_reaches_the_latest_version() {
     let version = db
         .call_blocking(|conn| user_version(conn))
         .expect("user_version");
-    assert_eq!(version, 52);
+    assert_eq!(version, 53);
 
     let names = table_names(&db);
     // Source of record, §A.2.
@@ -73,6 +73,7 @@ fn a_fresh_data_database_reaches_the_latest_version() {
     for expected in [
         "calendar_bindings",
         "calendar_device_calendars",
+        "calendar_device_sources",
         "calendar_events",
         "calendar_external_events",
         "calendar_local_events",
@@ -439,6 +440,26 @@ fn a_database_at_0049_gains_the_inbox_processing_error_at_0050() {
     let columns = view_columns(&db);
     assert!(columns.iter().any(|n| n == "processing_error"));
     assert!(columns.iter().any(|n| n == "attachment_id"), "{columns:?}");
+}
+
+#[test]
+fn a_database_at_0052_gains_calendar_device_sources_at_0053() {
+    let db = Db::open_in_memory().expect("open");
+    db.call_blocking(|conn| run(conn, &DATA_MIGRATIONS[..52]))
+        .expect("migrate to 52");
+    let has = |db: &Db| {
+        table_names(db)
+            .iter()
+            .any(|n| n == "calendar_device_sources")
+    };
+    assert!(!has(&db));
+
+    let version = db
+        .call_blocking(|conn| run(conn, &DATA_MIGRATIONS[..53]))
+        .expect("step forward");
+
+    assert_eq!(version, 53);
+    assert!(has(&db));
 }
 
 #[test]
