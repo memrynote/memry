@@ -28,6 +28,7 @@ use memry_desktop::tasks::service::{TaskEvent, TaskWritten, TasksService};
 use tauri::{AppHandle, Manager, Runtime};
 
 use super::blocking;
+use super::calendar::{projection, source_changed};
 use super::error::{CommandError, ErrorKind};
 use super::notes::open_vault;
 use crate::events::{
@@ -61,12 +62,26 @@ where
     .await
 }
 
-/// The events of one task write, after it committed, in the order the service lists them. A
+/// The events of one task write, after it committed, in the order the service lists them, then
+/// the calendar effects of each task it touched (`publishTaskChanged` / `publishTaskRemoved`). A
 /// refusal has none. The write's outbox rows ask sync for their push themselves (#7126).
 pub fn announce<R: Runtime, M>(app: &AppHandle<R>, written: &TaskWritten<M>) {
     for event in &written.events {
         announce_event(app, event);
     }
+    let tasks = written.events.iter().flat_map(|event| match event {
+        TaskEvent::Created(id)
+        | TaskEvent::Updated(id)
+        | TaskEvent::Deleted(id)
+        | TaskEvent::Completed(id)
+        | TaskEvent::Moved(id) => std::slice::from_ref(id),
+        TaskEvent::Reordered(ids) => ids.as_slice(),
+        TaskEvent::TagsChanged
+        | TaskEvent::ProjectCreated(_)
+        | TaskEvent::ProjectUpdated(_)
+        | TaskEvent::ProjectDeleted(_) => &[],
+    });
+    source_changed(app, tasks.map(|id| projection(format!("task:{id}"))));
 }
 
 /// Runs one status write; a landed one rewrote its project's `statuses`.

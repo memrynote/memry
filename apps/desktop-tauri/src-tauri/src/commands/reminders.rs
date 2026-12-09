@@ -1,7 +1,8 @@
 //! The reminder commands (`reminder:*` of `ipc/reminder-handlers.ts`), each one call of
 //! `memry_desktop::tasks::reminder_service`. After a write commits: its event, the badge
 //! (`updateAppBadge`), and for a dismiss, snooze or delete the reminder's banner withdrawn
-//! (`removeDeliveredNotification`).
+//! (`removeDeliveredNotification`), and the reminder's calendar effects
+//! (`syncReminderCalendarState`, `lib/reminders.ts:185-188`).
 
 use std::sync::Arc;
 
@@ -17,6 +18,7 @@ use memry_desktop::tasks::reminder_service::{ReminderError, ReminderService};
 use tauri::{AppHandle, Manager, Wry};
 
 use super::blocking;
+use super::calendar::{projection, source_changed};
 use super::error::{CommandError, ErrorKind, log_failure};
 use crate::badge::BadgeService;
 use crate::events::{
@@ -72,6 +74,15 @@ fn hint(view: &ReminderView) -> ReminderHint {
     ReminderHint::new(&view.id, &view.target_type, &view.target_id)
 }
 
+/// `syncReminderCalendarState` of each written reminder: `calendar:changed` for its projection
+/// and the provider push.
+fn on_calendar<'a>(app: &AppHandle<Wry>, written: impl IntoIterator<Item = &'a ReminderView>) {
+    let changes = written
+        .into_iter()
+        .map(|view| projection(format!("reminder:{}", view.id)));
+    source_changed(app, changes);
+}
+
 /// The badge after a write, and the banners of `withdrawn` taken down.
 fn settle(app: &AppHandle<Wry>, pending: u32, withdrawn: Vec<String>) {
     app.state::<BadgeService>().set(app, pending);
@@ -108,6 +119,7 @@ pub async fn reminder_create(
             reminder: hint(&written.value),
         },
     );
+    on_calendar(&app, [&written.value]);
     settle(&app, written.pending, Vec::new());
     Ok(written.value)
 }
@@ -133,6 +145,7 @@ pub async fn reminder_update(
             reminder: hint(&written.value),
         },
     );
+    on_calendar(&app, [&written.value]);
     settle(&app, written.pending, Vec::new());
     Ok(written.value)
 }
@@ -155,6 +168,7 @@ pub async fn reminder_delete(app: AppHandle<Wry>, id: String) -> Result<(), Comm
             reminder: hint(&written.value),
         },
     );
+    on_calendar(&app, [&written.value]);
     settle(&app, written.pending, vec![written.value.id]);
     Ok(())
 }
@@ -180,6 +194,7 @@ pub async fn reminder_dismiss(
             reminder: hint(&written.value),
         },
     );
+    on_calendar(&app, [&written.value]);
     settle(&app, written.pending, vec![written.value.id.clone()]);
     Ok(written.value)
 }
@@ -205,6 +220,7 @@ pub async fn reminder_snooze(
             reminder: hint(&written.value),
         },
     );
+    on_calendar(&app, [&written.value]);
     settle(&app, written.pending, vec![written.value.id.clone()]);
     Ok(written.value)
 }
@@ -230,6 +246,7 @@ pub async fn reminder_bulk_dismiss(
             },
         );
     }
+    on_calendar(&app, &done.dismissed);
     let ids = done.dismissed.iter().map(|view| view.id.clone()).collect();
     settle(&app, done.pending, ids);
     if let Some(error) = done.failure {

@@ -76,6 +76,8 @@ mod build_env;
 mod calendar_google_events;
 #[path = "calendar_provider_lists.rs"]
 mod calendar_provider_lists;
+#[path = "calendar_source_changed.rs"]
+mod calendar_source_changed;
 #[path = "canvas.rs"]
 mod canvas;
 #[path = "capture_events.rs"]
