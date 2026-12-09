@@ -42,6 +42,11 @@ const ID_PREFIXES: &[&str] = &[
     "activity_",
     "calendar_",
     "inbox_",
+    "reminder_",
+    "template_",
+    "filter_",
+    "home_",
+    "snapshot_",
 ];
 const ID_TAIL: usize = 12;
 

@@ -8,8 +8,9 @@
 //!    every note and row id the template minted replaced by one the core minted. Two template
 //!    files that land on one path (two past-year journal days on Feb 28) keep the later note
 //!    row's file, as the generator's later write won.
-//! 2. The project, task, task activity, calendar event and Inbox rows are written into a new
-//!    core pair through the import writer, under minted ids ([`rows`]).
+//! 2. The project, task, task activity, calendar event, Inbox, reminder, bookmark, template,
+//!    saved filter, tag, property, folder icon, Home page and note version rows are written
+//!    into a new core pair through the import writer, under minted ids ([`rows`]).
 //! 3. Each markdown note that is not a journal day is created in the core under its new id,
 //!    with the body its file gives it ([`notes`]). The open walk claims each note for its file
 //!    by folder, title and body (`identity::adopt`), so the ids in other notes' links hold. The
@@ -103,6 +104,17 @@ pub struct SeedCounts {
     pub task_activity: usize,
     pub calendar_events: usize,
     pub inbox_items: usize,
+    pub reminders: usize,
+    pub bookmarks: usize,
+    pub templates: usize,
+    pub saved_filters: usize,
+    /// Tag definitions.
+    pub tags: usize,
+    /// Tag definitions with a field schema.
+    pub tags_with_fields: usize,
+    pub tasks_with_fields: usize,
+    /// Note version history entries (`note_snapshots`).
+    pub versions: usize,
 }
 
 /// Replays `template` into `target`, which is created or (with `replace`) replaced. The
