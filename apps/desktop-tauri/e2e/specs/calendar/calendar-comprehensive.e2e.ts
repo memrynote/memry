@@ -2,7 +2,8 @@
 // `calendar.e2e.ts`, `calendar-marquee.e2e.ts` and `calendar-week-scroll.e2e.ts` do not cover: the
 // year view's double-click drill-down, period navigation, the source filters, the toolbar "+"
 // editor (timed and all-day events, the empty-title guard, closing without saving) and renaming a
-// saved event. Each case starts on the projection `e2e_seed_calendar_projection` seeds for today:
+// saved event. It adds the week start set in Settings (#3546), which Electron's spec has no case
+// for. Each case starts on the projection `e2e_seed_calendar_projection` seeds for today:
 // a due task, a journal reminder, a snoozed capture and an imported Google event.
 import type { Page } from '../../harness/pw-compat/page'
 import { waitForAppReady } from '../../harness/app-helpers'
@@ -11,6 +12,7 @@ import { waitForRoomInDay } from '../../harness/day-room'
 import { invokeTest } from '../../harness/invoke-test'
 import { vaultOpen } from '../../harness/notes'
 import { expect, test as base } from '../../harness/test'
+import { invoke } from '../../harness/vault-commands'
 
 function toIsoDay(date: Date): string {
   const year = date.getFullYear()
@@ -134,6 +136,39 @@ async function hideSource(page: Page, source: 'memrynote items' | 'Imported cale
   await page.keyboard.press('Escape')
 }
 
+/** Settings > Modules > Configure Calendar > Week Starts On, then back to the open Calendar tab. */
+async function setWeekStart(page: Page, day: 'Sunday' | 'Monday'): Promise<void> {
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  await page
+    .getByTestId('settings-nav')
+    .getByRole('button', { name: 'Modules', exact: true })
+    .click()
+  await page.getByRole('button', { name: 'Configure Calendar', exact: true }).click()
+  const option = page.getByRole('radio', { name: day, exact: true })
+  await option.click()
+  await expect(option).toHaveAttribute('aria-checked', 'true')
+  await expect
+    .poll(async () => {
+      const calendar = await invoke<{ weekStartDay: string }>(page, 'settings_get_group', {
+        group: 'calendar'
+      })
+      return calendar.weekStartDay
+    })
+    .toBe(day.toLowerCase())
+  await page.getByRole('button', { name: 'Back to app', exact: true }).click()
+}
+
+/** The weekday (0 = Sunday) of the Month grid's first cell, read from its `data-date`. */
+const firstMonthWeekday = (page: Page): Promise<number | null> =>
+  page.evaluate(() => {
+    const date = document
+      .querySelector('[data-testid="calendar-view"][data-view="month"] [data-date]')
+      ?.getAttribute('data-date')
+    if (!date) return null
+    const [year, month, day] = date.split('-').map(Number)
+    return new Date(year, month - 1, day).getDay()
+  })
+
 test.describe('Calendar comprehensive e2e', () => {
   test.beforeEach(async function (this: Mocha.Context) {
     await waitForRoomInDay(DAY_ROOM_MS, (ms) => this.timeout(ms))
@@ -145,6 +180,25 @@ test.describe('Calendar comprehensive e2e', () => {
 
     await view(page).getByRole('button').first().dblclick()
     await expect(view(page)).toHaveAttribute('data-view', 'month')
+  })
+
+  test('the week start set in Settings is the first column of the Month view', async ({ page }) => {
+    // The seed connects Google without a default calendar, so Settings > Calendar would open the
+    // "Pick your default Google calendar" dialog over the section; that flow is not this case's.
+    await invoke(page, 'settings_set_group', {
+      group: 'calendar.google',
+      patch: { onboardingCompleted: true }
+    })
+    await openCalendar(page)
+    await switchView(page, 'Month')
+    await expect.poll(() => firstMonthWeekday(page)).toBe(1)
+
+    await setWeekStart(page, 'Sunday')
+    await expect(view(page)).toHaveAttribute('data-view', 'month')
+    await expect.poll(() => firstMonthWeekday(page)).toBe(0)
+
+    await setWeekStart(page, 'Monday')
+    await expect.poll(() => firstMonthWeekday(page)).toBe(1)
   })
 
   test('prev/next/today move the anchor and Today returns to current date', async ({ page }) => {

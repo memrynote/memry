@@ -13,11 +13,13 @@ use crate::api::errors::StorageError;
 use crate::domain::notes::failed;
 
 use super::colors::{display_hex, event_color_from_id};
+use super::device_sources::{self, ALL_SOURCES};
 use super::locale_compare;
 use super::projection::provider_supports_write;
 use super::providers::bindings;
 
-/// Every live source (`includeArchived` false), accounts first, then by title.
+/// Every live source (`includeArchived` false), synced and device-local, accounts first, then by
+/// title.
 pub fn sources(conn: &Connection) -> Result<Vec<CalendarSourceRecord>, StorageError> {
     let mut stmt = conn
         .prepare(
@@ -55,6 +57,32 @@ pub fn sources(conn: &Connection) -> Result<Vec<CalendarSourceRecord>, StorageEr
         .map_err(failed)?
         .collect::<Result<_, _>>()
         .map_err(failed)?;
+    for provider in device_sources::DEVICE_PROVIDERS {
+        for source in device_sources::list(conn, provider)? {
+            if source.archived_at.is_some() || rows.iter().any(|row| row.id == source.id) {
+                continue;
+            }
+            rows.push(CalendarSourceRecord {
+                color: display_hex(source.color.as_deref()),
+                id: source.id,
+                provider: source.provider,
+                kind: source.kind,
+                account_id: source.account_id,
+                remote_id: source.remote_id,
+                title: source.title,
+                timezone: source.timezone,
+                is_primary: source.is_primary,
+                is_selected: source.is_selected,
+                is_memry_managed: source.is_memry_managed,
+                sync_status: source.sync_status,
+                last_synced_at: source.last_synced_at,
+                last_error: source.last_error,
+                metadata_json: source.metadata_json,
+                archived_at: None,
+                sync_cursor: None,
+            });
+        }
+    }
     rows.sort_by(|a, b| {
         let rank = |s: &CalendarSourceRecord| u8::from(s.kind != "account");
         rank(a)
@@ -245,17 +273,17 @@ pub fn external_event(
         ("calendar_external_events", true),
         ("calendar_local_events", false),
     ] {
-        let live = if synced {
-            "AND e.deleted_at IS NULL"
+        let (live, sources) = if synced {
+            ("AND e.deleted_at IS NULL", "calendar_sources")
         } else {
-            ""
+            ("", ALL_SOURCES)
         };
         let sql = format!(
             "SELECT e.id, e.title, e.description, e.location, e.start_at, e.end_at, e.timezone,
                     e.is_all_day, e.status, e.recurrence_rule, e.attendees, e.reminders,
                     e.conference_data, s.id, s.provider, s.title, s.color, s.metadata
                FROM {table} e
-               LEFT JOIN calendar_sources s ON s.id = e.source_id AND s.deleted_at IS NULL
+               LEFT JOIN {sources} s ON s.id = e.source_id AND s.deleted_at IS NULL
               WHERE e.id = ?1 {live}"
         );
         let found = conn
