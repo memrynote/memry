@@ -158,6 +158,7 @@
     "notAuthenticated": "Tidak disahkan",
     "setupSessionExpired": "Log masuk anda tamat masa sebelum proses ini selesai. Log masuk semula, kemudian masukkan frasa pemulihan anda.",
     "setupSessionExpiredLinking": "Log masuk anda tamat masa sebelum peranti ini selesai dipautkan. Log masuk semula, kemudian imbas kod sekali lagi.",
+    "linkAccountMismatch": "Peranti ini log masuk ke akaun Memry yang berbeza daripada peranti yang memaparkan kod. Log masuk di sini dengan akaun peranti itu, atau paparkan kod pada peranti yang log masuk ke akaun ini.",
     "invalidRecoveryPhraseFormat": "Format frasa pemulihan tidak sah",
     "recoveryPhraseMismatch": "Frasa pemulihan tidak sepadan. Sila cuba lagi.",
     "cannotRemoveCurrentDevice": "Peranti semasa tidak boleh dialih keluar",

@@ -23,12 +23,15 @@ account's master key. It is the path FR-020 and FR-021 depend on.
 have no session yet; the `linkingSecret` carried in the QR code is what authorises
 them.
 
-**`scan` accepts an optional access token** (#6319,
-`apps/sync-server/src/middleware/auth.ts:59-62`). A new device that has already
-signed in SHOULD send its session's access token. The server verifies a token
-that is sent exactly as on an authenticated route, so a bad one is a `401`, and,
-once the `linkingSecret` and both scan-channel tags verify, refuses a token
-whose account is not the session's with `403 LINKING_ACCOUNT_MISMATCH` and
+**`scan` accepts an optional access token or setup token** (#6319,
+`apps/sync-server/src/middleware/auth.ts:75-80`). A new device that has already
+signed in SHOULD send a token that names its account: a registered phone its
+session's access token, and a desktop, which scans in `SetupPending` and
+registers only after the link, the setup token of its sign-in. The server picks
+the verifier from the token's unverified `type` claim and then verifies the
+token in full, exactly as on an authenticated or a setup route, so a bad one is
+a `401`. Once the `linkingSecret` and both scan-channel tags verify, it refuses a
+token whose account is not the session's with `403 LINKING_ACCOUNT_MISMATCH` and
 leaves the session `pending`
 (`apps/sync-server/src/services/linking.ts:210-219`). Checking after the secret
 means the refusal tells nothing about a session to a caller without its QR. A

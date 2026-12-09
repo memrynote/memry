@@ -158,6 +158,7 @@
     "notAuthenticated": "Nicht angemeldet",
     "setupSessionExpired": "Deine Anmeldung ist abgelaufen, bevor der Vorgang abgeschlossen war. Melde dich erneut an und gib dann deine Wiederherstellungsphrase ein.",
     "setupSessionExpiredLinking": "Deine Anmeldung ist abgelaufen, bevor die Kopplung dieses Geräts abgeschlossen war. Melde dich erneut an und scanne den Code dann noch einmal.",
+    "linkAccountMismatch": "Dieses Gerät ist bei einem anderen Memry-Konto angemeldet als das Gerät, das den Code anzeigt. Melde dich hier mit dem Konto jenes Geräts an oder zeige einen Code auf einem Gerät an, das bei diesem Konto angemeldet ist.",
     "invalidRecoveryPhraseFormat": "Ungültiges Format der Wiederherstellungsphrase",
     "recoveryPhraseMismatch": "Die Wiederherstellungsphrase stimmt nicht überein. Bitte versuch es erneut.",
     "cannotRemoveCurrentDevice": "Das aktuelle Gerät kann nicht entfernt werden",

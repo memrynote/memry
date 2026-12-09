@@ -158,6 +158,7 @@
     "notAuthenticated": "Niet ingelogd",
     "setupSessionExpired": "Je inlogsessie is verlopen voordat dit klaar was. Log opnieuw in en voer daarna je herstelzin in.",
     "setupSessionExpiredLinking": "Je inlogsessie is verlopen voordat dit apparaat klaar was met koppelen. Log opnieuw in en scan de code nog een keer.",
+    "linkAccountMismatch": "Dit apparaat is ingelogd op een ander Memry-account dan het apparaat dat de code toont. Log hier in met het account van dat apparaat, of toon een code op een apparaat dat op dit account is ingelogd.",
     "invalidRecoveryPhraseFormat": "Ongeldige indeling van de herstelzin",
     "recoveryPhraseMismatch": "De herstelzin komt niet overeen. Probeer het opnieuw.",
     "cannotRemoveCurrentDevice": "Kan het huidige apparaat niet verwijderen",

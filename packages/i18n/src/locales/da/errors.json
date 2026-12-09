@@ -158,6 +158,7 @@
     "notAuthenticated": "Ikke logget ind",
     "setupSessionExpired": "Dit login udløb, før dette blev færdigt. Log ind igen, og indtast derefter din gendannelsessætning.",
     "setupSessionExpiredLinking": "Dit login udløb, før denne enhed blev tilknyttet. Log ind igen, og scan derefter koden en gang til.",
+    "linkAccountMismatch": "Denne enhed er logget ind på en anden Memry-konto end enheden, der viser koden. Log ind her med den enheds konto, eller vis en kode på en enhed, der er logget ind på denne konto.",
     "invalidRecoveryPhraseFormat": "Ugyldigt format på gendannelsessætningen",
     "recoveryPhraseMismatch": "Gendannelsessætningen stemmer ikke. Prøv igen.",
     "cannotRemoveCurrentDevice": "Den aktuelle enhed kan ikke fjernes",

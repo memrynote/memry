@@ -158,6 +158,7 @@
     "notAuthenticated": "Non autenticato",
     "setupSessionExpired": "L'accesso è scaduto prima del completamento. Accedi di nuovo, poi inserisci la frase di recupero.",
     "setupSessionExpiredLinking": "L'accesso è scaduto prima che il collegamento di questo dispositivo fosse completato. Accedi di nuovo, poi scansiona di nuovo il codice.",
+    "linkAccountMismatch": "Questo dispositivo ha effettuato l'accesso a un account Memry diverso da quello del dispositivo che mostra il codice. Accedi qui con l'account di quel dispositivo, oppure mostra un codice su un dispositivo collegato a questo account.",
     "invalidRecoveryPhraseFormat": "Formato della frase di recupero non valido",
     "recoveryPhraseMismatch": "La frase di recupero non corrisponde. Riprova.",
     "cannotRemoveCurrentDevice": "Impossibile rimuovere il dispositivo corrente",

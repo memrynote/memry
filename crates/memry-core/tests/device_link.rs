@@ -340,6 +340,73 @@ async fn scan_carries_the_session_token_and_complete_does_not() {
     );
 }
 
+/// #6319: a desktop scans before it registers, so its sign-in holds only the
+/// setup token. That token names the account on `scan`; `complete` stays
+/// unauthenticated.
+#[tokio::test]
+async fn a_device_waiting_for_setup_scans_with_its_setup_token() {
+    let setup = http_fakes::jwt(serde_json::json!({
+        "sub": "user-1", "jti": "jti-1", "exp": 4_102_444_800u64, "type": "setup"
+    }));
+    let transport = FakeTransport::new(vec![
+        response(200, r#"{"success":true,"expiresIn":600}"#),
+        response(
+            200,
+            &format!(r#"{{"success":true,"setupToken":"{setup}"}}"#),
+        ),
+        response(200, r#"{"success":true}"#),
+        not_yet_approved(),
+    ]);
+    let store = FakeSecureStore::new();
+    let session = Arc::new(
+        AuthSession::new(
+            transport.clone(),
+            store.clone(),
+            "https://sync.example".to_string(),
+            "desktop".to_string(),
+            DeviceDescriptor {
+                name: "Mac".to_string(),
+                platform: DevicePlatform::Macos,
+                form_factor: None,
+                os_version: None,
+                app_version: "1.0.0".to_string(),
+                vault_id: None,
+            },
+        )
+        .expect("a session"),
+    );
+    session
+        .request_email_code("kaan@example.com".to_string())
+        .await
+        .expect("code");
+    session
+        .verify_email_code("123456".to_string())
+        .await
+        .expect("setup token");
+    let link = DeviceLink::new(
+        transport.clone(),
+        FakeSecureStore::new(),
+        "https://sync.example".to_string(),
+        "desktop".to_string(),
+        "1.0.0".to_string(),
+        "Mac".to_string(),
+        DevicePlatform::Macos,
+        Some(session),
+    )
+    .expect("a device link");
+
+    link.scan(Desktop::new().qr()).await.expect("scan");
+    link.poll_once().await.expect("poll");
+
+    let scan = &transport.calls_to("/auth/linking/scan")[0];
+    assert_eq!(
+        scan.headers.get("authorization").map(String::as_str),
+        Some(format!("Bearer {setup}").as_str())
+    );
+    let complete = &transport.calls_to("/auth/linking/complete")[0];
+    assert!(!complete.headers.contains_key("authorization"));
+}
+
 /// #6319: the account refusal ends the attempt with nothing pending, so the
 /// next code from the right account scans at once.
 #[tokio::test]

@@ -158,6 +158,7 @@
     "notAuthenticated": "Nie je prihlásený žiadny účet",
     "setupSessionExpired": "Prihlásenie vypršalo skôr, ako sa to dokončilo. Prihláste sa znova a potom zadajte obnovovaciu frázu.",
     "setupSessionExpiredLinking": "Prihlásenie vypršalo skôr, ako sa dokončilo prepojenie tohto zariadenia. Prihláste sa znova a potom znova naskenujte kód.",
+    "linkAccountMismatch": "Toto zariadenie je prihlásené do iného účtu Memry ako zariadenie, ktoré zobrazuje kód. Prihláste sa tu účtom toho zariadenia alebo zobrazte kód na zariadení prihlásenom do tohto účtu.",
     "invalidRecoveryPhraseFormat": "Neplatný formát obnovovacej frázy",
     "recoveryPhraseMismatch": "Obnovovacia fráza sa nezhoduje. Skúste to znova.",
     "cannotRemoveCurrentDevice": "Aktuálne zariadenie sa nedá odstrániť",

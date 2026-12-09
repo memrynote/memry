@@ -4,6 +4,7 @@ import { AppError, ErrorCodes } from '../lib/errors'
 import { isJwtExpiredError } from '../lib/jwt-errors'
 import { JwtKeyError, verifyAccessToken } from '../lib/jwt-verify'
 import type { AppContext } from '../types'
+import { setupAuthMiddleware } from './setup-auth'
 
 export const authMiddleware: MiddlewareHandler<AppContext> = async (c, next) => {
   const authHeader = c.req.header('Authorization')
@@ -54,9 +55,26 @@ export const authMiddleware: MiddlewareHandler<AppContext> = async (c, next) => 
   await next()
 }
 
+// The `type` claim, read without verifying, only to pick the verifier. The
+// chosen middleware then verifies the token in full.
+const unverifiedTokenType = (authHeader: string): unknown => {
+  try {
+    const payload = authHeader.slice(7).split('.')[1] ?? ''
+    const json = atob(payload.replace(/-/g, '+').replace(/_/g, '/'))
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- untrusted claims, read only to pick a verifier that checks them
+    return (JSON.parse(json) as { type?: unknown }).type
+  } catch {
+    return undefined
+  }
+}
+
 // For routes that work signed out but check more when a session is present
-// (#6319: `/auth/linking/scan`). A header that is sent must still verify.
+// (#6319: `/auth/linking/scan`). A header that is sent must still verify. A
+// desktop scans before it registers, so it holds a setup token, not an access
+// token; both name the account.
 export const optionalAuthMiddleware: MiddlewareHandler<AppContext> = async (c, next) => {
-  if (c.req.header('Authorization') === undefined) return next()
+  const authHeader = c.req.header('Authorization')
+  if (authHeader === undefined) return next()
+  if (unverifiedTokenType(authHeader) === 'setup') return setupAuthMiddleware(c, next)
   return authMiddleware(c, next)
 }

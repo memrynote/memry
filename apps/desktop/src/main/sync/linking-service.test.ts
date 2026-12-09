@@ -64,7 +64,9 @@ vi.mock('./http-client', () => {
   class SyncServerError extends Error {
     constructor(
       message: string,
-      public readonly statusCode: number
+      public readonly statusCode: number,
+      public readonly serverError?: string,
+      public readonly details?: Record<string, unknown>
     ) {
       super(message)
     }
@@ -536,6 +538,44 @@ describe('linking-service provider auth transfer', () => {
       error: 'No pending linking session found for this session ID'
     })
     expect(await getLinkingVerificationCode('missing', 'access-token')).toEqual({
+      error: 'No pending linking session found'
+    })
+  })
+
+  it('names its account on scan and says so when the code is from another account (#6319)', async () => {
+    const { SyncServerError } = await import('./http-client')
+    const qrData = JSON.stringify({
+      sessionId: 'session-1',
+      // oxlint-disable-next-line import/no-named-as-default-member -- default import required: tests vi.mock libsodium-wrappers-sumo with only a default export
+      ephemeralPublicKey: sodium.to_base64(
+        new Uint8Array(32).fill(71),
+        // oxlint-disable-next-line import/no-named-as-default-member -- default import required: tests vi.mock libsodium-wrappers-sumo with only a default export
+        sodium.base64_variants.ORIGINAL
+      ),
+      // oxlint-disable-next-line import/no-named-as-default-member -- default import required: tests vi.mock libsodium-wrappers-sumo with only a default export
+      linkingSecret: sodium.to_base64(new Uint8Array(32).fill(4), sodium.base64_variants.ORIGINAL),
+      expiresAt: Math.floor(Date.now() / 1000) + 300
+    })
+    mockPostToServer.mockImplementation(async (urlPath: string) => {
+      if (urlPath === '/auth/linking/scan') {
+        throw new SyncServerError('different account', 403, undefined, {
+          code: 'LINKING_ACCOUNT_MISMATCH'
+        })
+      }
+      return { success: true }
+    })
+
+    const result = await linkViaQr(qrData, 'setup-token')
+
+    expect(mockPostToServer).toHaveBeenCalledWith(
+      '/auth/linking/scan',
+      expect.anything(),
+      'setup-token'
+    )
+    expect(result.success).toBe(false)
+    expect(result.error).toContain('different Memry account')
+    expect(await completeLinkingQr('session-1')).toEqual({
+      success: false,
       error: 'No pending linking session found'
     })
   })

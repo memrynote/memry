@@ -158,6 +158,7 @@
     "notAuthenticated": "Inte inloggad",
     "setupSessionExpired": "Din inloggning gick ut innan det här blev klart. Logga in igen och ange sedan din återställningsfras.",
     "setupSessionExpiredLinking": "Din inloggning gick ut innan den här enheten hann kopplas. Logga in igen och skanna sedan koden en gång till.",
+    "linkAccountMismatch": "Den här enheten är inloggad på ett annat Memry-konto än enheten som visar koden. Logga in här med den enhetens konto, eller visa en kod på en enhet som är inloggad på det här kontot.",
     "invalidRecoveryPhraseFormat": "Ogiltigt format på återställningsfrasen",
     "recoveryPhraseMismatch": "Återställningsfrasen stämmer inte. Försök igen.",
     "cannotRemoveCurrentDevice": "Den aktuella enheten kan inte tas bort",

@@ -158,6 +158,7 @@
     "notAuthenticated": "Not authenticated",
     "setupSessionExpired": "Your sign-in timed out before this finished. Sign in again, then enter your recovery phrase.",
     "setupSessionExpiredLinking": "Your sign-in timed out before this device finished linking. Sign in again, then scan the code once more.",
+    "linkAccountMismatch": "This device is signed in to a different Memry account than the device showing the code. Sign in here with that device's account, or show a code on a device signed in to this account.",
     "invalidRecoveryPhraseFormat": "Invalid recovery phrase format",
     "recoveryPhraseMismatch": "Recovery phrase does not match. Please try again.",
     "cannotRemoveCurrentDevice": "Cannot remove the current device",

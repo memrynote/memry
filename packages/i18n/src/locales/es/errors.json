@@ -158,6 +158,7 @@
     "notAuthenticated": "No has iniciado sesión",
     "setupSessionExpired": "Tu inicio de sesión caducó antes de que esto terminara. Vuelve a iniciar sesión y después introduce tu frase de recuperación.",
     "setupSessionExpiredLinking": "Tu inicio de sesión caducó antes de que este dispositivo terminara de vincularse. Vuelve a iniciar sesión y escanea el código otra vez.",
+    "linkAccountMismatch": "Este dispositivo ha iniciado sesión en una cuenta de Memry distinta a la del dispositivo que muestra el código. Inicia sesión aquí con la cuenta de ese dispositivo o muestra un código en un dispositivo con esta cuenta.",
     "invalidRecoveryPhraseFormat": "El formato de la frase de recuperación no es válido",
     "recoveryPhraseMismatch": "La frase de recuperación no coincide. Inténtalo de nuevo.",
     "cannotRemoveCurrentDevice": "No se puede quitar el dispositivo actual",

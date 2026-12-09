@@ -158,6 +158,7 @@
     "notAuthenticated": "Et ole kirjautunut sisään",
     "setupSessionExpired": "Kirjautumisesi aikakatkaistiin ennen kuin tämä valmistui. Kirjaudu uudelleen sisään ja anna sitten palautuslauseesi.",
     "setupSessionExpiredLinking": "Kirjautumisesi aikakatkaistiin ennen kuin tämän laitteen linkitys valmistui. Kirjaudu uudelleen sisään ja skannaa koodi uudelleen.",
+    "linkAccountMismatch": "Tämä laite on kirjautunut eri Memry-tilille kuin koodia näyttävä laite. Kirjaudu tässä sen laitteen tilillä tai näytä koodi laitteella, joka on kirjautunut tälle tilille.",
     "invalidRecoveryPhraseFormat": "Palautuslauseen muoto on virheellinen",
     "recoveryPhraseMismatch": "Palautuslause ei täsmää. Yritä uudelleen.",
     "cannotRemoveCurrentDevice": "Nykyistä laitetta ei voi poistaa",

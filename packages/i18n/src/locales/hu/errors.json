@@ -158,6 +158,7 @@
     "notAuthenticated": "Nincs bejelentkezve",
     "setupSessionExpired": "A bejelentkezés lejárt, mielőtt ez befejeződött volna. Jelentkezzen be újra, majd adja meg a helyreállítási kifejezését.",
     "setupSessionExpiredLinking": "A bejelentkezés lejárt, mielőtt az eszköz társítása befejeződött volna. Jelentkezzen be újra, majd olvassa be ismét a kódot.",
+    "linkAccountMismatch": "Ez az eszköz egy másik Memry-fiókba van bejelentkezve, mint a kódot megjelenítő eszköz. Jelentkezz be itt annak az eszköznek a fiókjával, vagy jeleníts meg kódot egy ebbe a fiókba bejelentkezett eszközön.",
     "invalidRecoveryPhraseFormat": "A helyreállítási kifejezés formátuma érvénytelen",
     "recoveryPhraseMismatch": "A helyreállítási kifejezés nem egyezik. Próbálja újra.",
     "cannotRemoveCurrentDevice": "A jelenlegi eszköz nem távolítható el",

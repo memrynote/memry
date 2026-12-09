@@ -158,6 +158,7 @@
     "notAuthenticated": "Não autenticado",
     "setupSessionExpired": "Sua sessão expirou antes da conclusão. Entre novamente e digite sua frase de recuperação.",
     "setupSessionExpiredLinking": "Sua sessão expirou antes de este dispositivo concluir a vinculação. Entre novamente e escaneie o código outra vez.",
+    "linkAccountMismatch": "Este dispositivo tem sessão iniciada numa conta Memry diferente da do dispositivo que mostra o código. Inicie sessão aqui com a conta desse dispositivo ou mostre um código num dispositivo com sessão nesta conta.",
     "invalidRecoveryPhraseFormat": "Formato de frase de recuperação inválido",
     "recoveryPhraseMismatch": "A frase de recuperação não corresponde. Tente novamente.",
     "cannotRemoveCurrentDevice": "Não é possível remover o dispositivo atual",

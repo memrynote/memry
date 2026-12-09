@@ -202,4 +202,34 @@ describe('optional auth middleware (#6319)', () => {
 
     expect(setMap.get('userId')).toBe('user-1')
   })
+
+  it("verifies a desktop's setup token as a setup token and names its account", async () => {
+    const claims = btoa(JSON.stringify({ type: 'setup' })).replace(/=+$/, '')
+    hoisted.jwtVerifyMock.mockResolvedValue({
+      payload: { sub: 'user-9', type: 'setup', jti: 'jti-1' }
+    } as never)
+    const { context, setMap, prepare } = createContext({ authHeader: `Bearer h.${claims}.s` })
+
+    await optionalAuthMiddleware(
+      context as never,
+      vi.fn(async () => undefined)
+    )
+
+    expect(setMap.get('userId')).toBe('user-9')
+    // A setup token has no registered device to look up.
+    expect(prepare).not.toHaveBeenCalled()
+  })
+
+  it('refuses a setup-typed header whose signature does not verify', async () => {
+    const claims = btoa(JSON.stringify({ type: 'setup' })).replace(/=+$/, '')
+    hoisted.jwtVerifyMock.mockRejectedValue(new Error('signature verification failed'))
+    const { context } = createContext({ authHeader: `Bearer h.${claims}.s` })
+
+    await expect(
+      optionalAuthMiddleware(
+        context as never,
+        vi.fn(async () => undefined)
+      )
+    ).rejects.toMatchObject({ code: ErrorCodes.AUTH_INVALID_TOKEN, statusCode: 401 })
+  })
 })
