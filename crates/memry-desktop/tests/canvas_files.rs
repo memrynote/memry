@@ -6,11 +6,12 @@
 //! | a new document is written whole and read back             | `scene-file.test.ts:160,330`      |
 //! | a missing document or a folder in its place reads as none | `scene-file.test.ts:170,349`      |
 //! | a write never replaces a file changed since it was read   | departure: Electron overwrites    |
-//! | listing finds documents at any depth up to the cap        | `scene-file.test.ts:180-189,380-390,468` |
+//! | listing finds documents at any depth up to the cap        | `scene-file.test.ts:180-189,380-390` |
+//! | a canvas past the depth cap is skipped with a warning     | `scene-file.test.ts:468`          |
 //! | a path is allocated per folder, case-insensitively        | `scene-file.test.ts:194-218,295-315,358-372` |
 //! | a name the file system folds onto a document is numbered past | `existsSync` of `allocateCanvasPath` |
-//! | titles and folders get portable names                     | `scene-file.test.ts:281,290,402-458` |
-//! | a stored path cannot leave the vault                      | `scene-file.test.ts:274`          |
+//! | titles and folders get portable names                     | `scene-file.test.ts:281,290,402-426,458` |
+//! | a stored path cannot leave the vault                      | `scene-file.test.ts:263-274`      |
 //! | a rename keeps the old path when it cannot move           | `scene-file.test.ts:226-237`      |
 //! | the library is Electron's file, written only on change    | `library-file.ts:48-91`           |
 
@@ -27,6 +28,8 @@ use memry_desktop::canvas::scene_file::{
     write_canvas_file,
 };
 use serde_json::json;
+
+use crate::on_warning::logged;
 
 fn vault() -> tempfile::TempDir {
     tempfile::Builder::new()
@@ -172,8 +175,17 @@ fn listing_finds_documents_at_any_depth_up_to_the_cap() {
     let nine = "canvases/1/2/3/4/5/6/7/8/9/deeper.excalidraw";
     put(dir.path(), eight, "");
     put(dir.path(), nine, "");
+    let (listed, warnings) = logged("memry_desktop::canvas::scene_file", || {
+        list_canvas_files(dir.path())
+    });
+    assert!(
+        warnings
+            .iter()
+            .any(|line| line.starts_with("WARN") && line.contains("deeper than 8 folders")),
+        "{warnings:?}"
+    );
     assert_eq!(
-        list_canvas_files(dir.path()),
+        listed,
         [
             eight,
             "canvases/A.EXCALIDRAW",
@@ -268,6 +280,12 @@ fn titles_and_folders_get_portable_names() {
         allocate(v, Some("lpt\u{b9}"), None),
         "canvases/lpt\u{b9} canvas.excalidraw"
     );
+    for reserved in ["nul", "com1", "LPT9"] {
+        assert_eq!(
+            allocate(v, Some(reserved), None),
+            format!("canvases/{reserved} canvas.excalidraw")
+        );
+    }
     assert_eq!(
         allocate(v, Some("Plan. . "), None),
         "canvases/Plan.excalidraw"
@@ -301,6 +319,10 @@ fn titles_and_folders_get_portable_names() {
         Some("Work/Q3")
     );
     assert_eq!(folder_of_canvas_path("canvases/Plan.excalidraw"), None);
+    assert_eq!(
+        allocate(v, Some("Plan"), Some("1/2/3/4/5/6/7/8")),
+        "canvases/1/2/3/4/5/6/7/8/Plan.excalidraw"
+    );
     let nine = Some("1/2/3/4/5/6/7/8/9");
     let deep = allocate_canvas_path(v, Some("Plan"), &HashSet::new(), None, nine);
     assert!(matches!(deep, Err(CanvasFolderError::Depth)), "{deep:?}");
@@ -310,6 +332,7 @@ fn titles_and_folders_get_portable_names() {
 fn a_stored_path_cannot_leave_the_vault() {
     let dir = vault();
     assert!(resolve_canvas_file(dir.path(), "canvases/../../etc/passwd").is_err());
+    assert!(resolve_canvas_file(dir.path(), "../../etc/passwd").is_err());
     assert!(
         resolve_canvas_file(dir.path(), "/etc/passwd").is_ok_and(|p| p.starts_with(dir.path()))
     );

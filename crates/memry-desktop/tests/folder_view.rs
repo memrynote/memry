@@ -27,13 +27,13 @@ use memry_desktop::tags::schema::view::{FieldType, NewFieldSpec, TagSchemaComman
 use serde_json::{Value, json};
 use vault_env::{Env, env, indexed};
 
-struct Fixture {
-    e: Env,
-    store: Arc<dyn SecureStore>,
+pub(crate) struct Fixture {
+    pub(crate) e: Env,
+    pub(crate) store: Arc<dyn SecureStore>,
     _index: Arc<NoteIndex>,
 }
 
-fn opened(files: &[(&str, &str)]) -> Fixture {
+pub(crate) fn opened(files: &[(&str, &str)]) -> Fixture {
     let mut kept: Option<Arc<dyn SecureStore>> = None;
     let mut e = env(|store| {
         kept = Some(store.clone());
@@ -55,13 +55,13 @@ fn opened(files: &[(&str, &str)]) -> Fixture {
     f
 }
 
-fn folder(path: &str) -> ViewScope {
+pub(crate) fn folder(path: &str) -> ViewScope {
     ViewScope::Folder {
         path: path.to_owned(),
     }
 }
 
-fn tag(name: &str, and_tags: &[&str]) -> ViewScope {
+pub(crate) fn tag(name: &str, and_tags: &[&str]) -> ViewScope {
     ViewScope::Tag {
         tag: name.to_owned(),
         and_tags: (!and_tags.is_empty())
@@ -70,16 +70,16 @@ fn tag(name: &str, and_tags: &[&str]) -> ViewScope {
 }
 
 impl Fixture {
-    fn open(&self) -> OpenVault {
+    pub(crate) fn open(&self) -> OpenVault {
         self.e.session.current().expect("open")
     }
 
-    fn schemas(&self) -> Schemas {
+    pub(crate) fn schemas(&self) -> Schemas {
         let notes = NotesService::new(self.e.tier.clone(), self.store.clone());
         Schemas::open(&self.open(), &notes, "en").expect("schemas")
     }
 
-    fn rows(&self, scope: ViewScope) -> Value {
+    pub(crate) fn rows(&self, scope: ViewScope) -> Value {
         let resolved = self.schemas().resolved_tags().unwrap();
         let input = ListInput {
             scope,
@@ -92,13 +92,13 @@ impl Fixture {
             .unwrap()
     }
 
-    fn views(&self, scope: &ViewScope) -> Value {
+    pub(crate) fn views(&self, scope: &ViewScope) -> Value {
         let resolved = self.schemas().resolved_tags().unwrap();
         serde_json::to_value(folder_view::views(&self.open(), scope, Some(&resolved)).unwrap())
             .unwrap()
     }
 
-    fn set_view(
+    pub(crate) fn set_view(
         &self,
         scope: &ViewScope,
         view: Value,
@@ -109,7 +109,7 @@ impl Fixture {
         })
     }
 
-    fn delete_view(&self, scope: &ViewScope, name: &str) {
+    pub(crate) fn delete_view(&self, scope: &ViewScope, name: &str) {
         folder_view::edit_views(&self.open(), scope, self.store.clone(), |views| {
             Ok(folder_view::without_view(views, name))
         })
@@ -117,7 +117,7 @@ impl Fixture {
     }
 }
 
-fn titles(rows: &Value) -> Vec<String> {
+pub(crate) fn titles(rows: &Value) -> Vec<String> {
     let mut titles: Vec<String> = rows["notes"]
         .as_array()
         .unwrap()
@@ -128,7 +128,7 @@ fn titles(rows: &Value) -> Vec<String> {
     titles
 }
 
-fn view_names(views: &Value) -> Vec<(String, bool)> {
+pub(crate) fn view_names(views: &Value) -> Vec<(String, bool)> {
     views["views"]
         .as_array()
         .map(|views| {
