@@ -4,7 +4,8 @@
 //! turn came from, on `agent_mcp:desktop_api`: the renderer's `desktop-api-handler.ts` calls the
 //! operation's service function and answers `{ok, data}` or `{ok: false, error}`. The reply is
 //! then shaped as `agentDesktopReply` shapes it ([`agent_reply`]) and held to the 100 KiB cut of
-//! `DESKTOP_API_REPLY_CAP` (`tools/desktop-api-reply.ts:46-62`).
+//! `DESKTOP_API_REPLY_CAP` (`tools/desktop-api-reply.ts:46-62`). A write adds Electron's
+//! checkbox step, read-back and created folders around the same call (`desktop_write`).
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -15,7 +16,10 @@ use serde_json::{Map, Value, json};
 
 use super::{DesktopToolHost, arg, internal, not_available, read_canvas};
 use crate::agent::mcp::{RendererRpc, ReplyCap, ToolError, ToolErrorCode, ToolReply, WindowReply};
+use crate::attachments::AttachmentError;
 use crate::locks::Refused;
+use crate::notes::error::NotesError;
+use crate::session::OpenVault;
 
 pub const READ: &str = "vault_desktop_read";
 
@@ -25,18 +29,13 @@ pub const CHANNEL: &str = "agent_mcp:desktop_api";
 /// `invokeDesktopApiFromWindow`'s deadline (`tools/desktop-api.ts:43`).
 pub const TIMEOUT: Duration = Duration::from_secs(10);
 
-/// `OUTSIDE_VAULT_MESSAGE_SUFFIX` (`apps/desktop/src/main/lib/errors.ts:90`).
-const OUTSIDE_VAULT_SUFFIX: &str =
-    " points outside the vault. Memry reads only files inside the vault.";
-
 const DEFAULT_CUT_ADVICE: &str = "Call an operation that returns less, such as a list with a \
                                   smaller limit, or vault_read_note for a note body.";
 
 impl DesktopToolHost {
-    /// One desktop API operation in `window`: the canvas flag first, as the dedicated canvas
-    /// tools check it (`handles-adapter.ts:663`), then the window, then the reply shaping.
-    /// The write path reaches this after the write gate; lane 28-DESKTOP-API-WRITES adds its
-    /// checkbox step and read-back around [`desktop_api_call`].
+    /// One desktop API read in `window`: the canvas flag first, as the dedicated canvas tools
+    /// check it (`handles-adapter.ts:663`), then the window, then the reply shaping. The writes
+    /// add their own steps around the same call (`desktop_write`).
     pub(super) async fn desktop_api(
         &self,
         tool: &str,
@@ -46,27 +45,50 @@ impl DesktopToolHost {
         let renderer = self.renderer.clone().ok_or_else(|| not_available(tool))?;
         let open = self.open_vault()?;
         let operation = arg(&args, "operation").unwrap_or_default().to_owned();
-        if operation.starts_with("canvas.") {
-            let (open, identity) = (open.clone(), Arc::clone(&self.identity));
-            tokio::task::spawn_blocking(move || read_canvas::assert_enabled(&open, identity))
-                .await
-                .map_err(internal)??;
-        }
-        let cap = reply_cap(&operation);
-        let data = desktop_api_call(&*renderer, window, &operation, args).await?;
-        let value = tokio::task::spawn_blocking(move || {
-            agent_reply(&operation, data, |id| {
-                open.vault.note_files().listed_by_id(id).map_err(internal)
-            })
-        })
-        .await
-        .map_err(internal)??;
+        self.assert_canvas_enabled(&open, &operation).await?;
+        let value = shaped_call(&*renderer, &open, window, &operation, args).await?;
         Ok(ToolReply {
             value,
             image: None,
-            cap: Some(cap),
+            cap: Some(reply_cap(&operation)),
         })
     }
+
+    /// `isCanvasOperation` then `assertSpatialCanvasEnabled`: the desktop API honours the flag
+    /// the dedicated canvas tools do.
+    pub(super) async fn assert_canvas_enabled(
+        &self,
+        open: &OpenVault,
+        operation: &str,
+    ) -> Result<(), ToolError> {
+        if !operation.starts_with("canvas.") {
+            return Ok(());
+        }
+        let (open, identity) = (open.clone(), Arc::clone(&self.identity));
+        tokio::task::spawn_blocking(move || read_canvas::assert_enabled(&open, identity))
+            .await
+            .map_err(internal)?
+    }
+}
+
+/// [`desktop_api_call`] then [`agent_reply`]: the operation's data as the agent reads it. `args`
+/// is the tool's arguments, the operation's under `args`.
+pub(super) async fn shaped_call(
+    rpc: &dyn RendererRpc,
+    open: &OpenVault,
+    window: Option<&str>,
+    operation: &str,
+    args: Value,
+) -> Result<Value, ToolError> {
+    let data = desktop_api_call(rpc, window, operation, args).await?;
+    let (open, operation) = (open.clone(), operation.to_owned());
+    tokio::task::spawn_blocking(move || {
+        agent_reply(&operation, data, |id| {
+            open.vault.note_files().listed_by_id(id).map_err(internal)
+        })
+    })
+    .await
+    .map_err(internal)?
 }
 
 /// `DESKTOP_API_REPLY_CAP`: 100 KiB, with the advice for the operations that take no limit.
@@ -159,11 +181,15 @@ pub async fn desktop_api_call(
     Ok(data)
 }
 
-/// `isVaultRefusalMessage` (`agent/mcp/errors.ts:31-37`).
+/// `isVaultRefusalMessage` (`agent/mcp/errors.ts:31-37`): a lock refusal, or a path outside the
+/// vault. Electron's outside-vault text (`OutsideVaultError`, `lib/errors.ts:90`) is never sent
+/// here; the commands refuse such a path with these errors' texts, which the window passes on
+/// unchanged (`ipc-error.ts` `rawMessage`).
 fn is_vault_refusal(message: &str) -> bool {
     message == Refused::Note.message()
         || message == Refused::Folder.message()
-        || message.ends_with(OUTSIDE_VAULT_SUFFIX)
+        || message == AttachmentError::OutsideVault.to_string()
+        || message == NotesError::Outside.to_string()
 }
 
 /// `agentDesktopReply`: a filed file's body becomes its metadata, and `properties.get` answers

@@ -125,7 +125,9 @@ fn a_vault_refusal_is_a_permission_error_thrown_or_in_the_success_envelope() {
     let refusals = [
         "The owner made this note read-only.",
         "The owner made this folder read-only.",
-        "../x.md points outside the vault. Memry reads only files inside the vault.",
+        // The texts the commands refuse a path outside the vault with (review L1 of #7308).
+        "Attachment path is outside the vault",
+        "the note's file is outside the vault",
     ];
     for message in refusals {
         let denied = json!({
