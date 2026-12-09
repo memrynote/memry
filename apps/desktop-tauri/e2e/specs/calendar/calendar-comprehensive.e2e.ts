@@ -2,8 +2,8 @@
 // `calendar.e2e.ts`, `calendar-marquee.e2e.ts` and `calendar-week-scroll.e2e.ts` do not cover: the
 // year view's double-click drill-down, period navigation, the source filters, the toolbar "+"
 // editor (timed and all-day events, the empty-title guard, closing without saving) and renaming a
-// saved event. It adds the week start set in Settings (#3546), which Electron's spec has no case
-// for. Each case starts on the projection `e2e_seed_calendar_projection` seeds for today:
+// saved event. It adds the week start set in Settings for the Month and Week views (#3546), which
+// Electron's spec has no case for: Electron's Week view scrolls day by day from today. Each case starts on the projection `e2e_seed_calendar_projection` seeds for today:
 // a due task, a journal reminder, a snoozed capture and an imported Google event.
 import type { Page } from '../../harness/pw-compat/page'
 import { waitForAppReady } from '../../harness/app-helpers'
@@ -169,6 +169,29 @@ const firstMonthWeekday = (page: Page): Promise<number | null> =>
     return new Date(year, month - 1, day).getDay()
   })
 
+/**
+ * The Week view's first column as "<weekday, 0 = Sunday> <whether its seven days hold today>",
+ * read from the column at `data-visible-day-start`.
+ */
+const firstWeekColumn = (page: Page): Promise<string | null> =>
+  page.evaluate(() => {
+    const week = document.querySelector('[data-testid="calendar-view"][data-view="week"]')
+    const start = week?.getAttribute('data-visible-day-start')
+    const date = week
+      ?.querySelector(`[data-testid="calendar-week-scroll"] [data-day-index="${start}"]`)
+      ?.getAttribute('data-date')
+    if (!date) return null
+    const [year, month, day] = date.split('-').map(Number)
+    const first = new Date(year, month - 1, day)
+    const today = new Date()
+    const offset = Math.round(
+      (new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime() -
+        first.getTime()) /
+        86_400_000
+    )
+    return `${first.getDay()} ${offset >= 0 && offset < 7}`
+  })
+
 test.describe('Calendar comprehensive e2e', () => {
   test.beforeEach(async function (this: Mocha.Context) {
     await waitForRoomInDay(DAY_ROOM_MS, (ms) => this.timeout(ms))
@@ -199,6 +222,28 @@ test.describe('Calendar comprehensive e2e', () => {
 
     await setWeekStart(page, 'Monday')
     await expect.poll(() => firstMonthWeekday(page)).toBe(1)
+  })
+
+  test('the week start set in Settings is the first column of the Week view', async ({ page }) => {
+    await invoke(page, 'settings_set_group', {
+      group: 'calendar.google',
+      patch: { onboardingCompleted: true }
+    })
+    await openCalendar(page)
+    await switchView(page, 'Week')
+    await expect.poll(() => firstWeekColumn(page)).toBe('1 true')
+
+    await setWeekStart(page, 'Sunday')
+    await expect(view(page)).toHaveAttribute('data-view', 'week')
+    await expect.poll(() => firstWeekColumn(page)).toBe('0 true')
+
+    await setWeekStart(page, 'Monday')
+    await expect.poll(() => firstWeekColumn(page)).toBe('1 true')
+
+    await root(page).getByRole('button', { name: 'Next period' }).click()
+    await expect.poll(() => firstWeekColumn(page)).toBe('1 false')
+    await root(page).getByRole('button', { name: 'Today', exact: true }).click()
+    await expect.poll(() => firstWeekColumn(page)).toBe('1 true')
   })
 
   test('prev/next/today move the anchor and Today returns to current date', async ({ page }) => {
