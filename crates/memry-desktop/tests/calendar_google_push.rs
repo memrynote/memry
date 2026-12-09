@@ -2,7 +2,8 @@
 //! `push-conflict-retry.ts`), drained at the head of each pass: a local edit reaches Google once
 //! and the pull after it sends nothing back; a create whose answer was lost is found by its own
 //! id, not created twice, even after the app died mid-`POST` and the vault was reopened, and an
-//! edit made after it still goes out; a 412 merges Google's copy
+//! edit made after it still goes out; a push still queued at quit outlives the `stop-schedulers`
+//! step and the next launch sends it once; a 412 merges Google's copy
 //! (each field Google changed wins, the rest keep the local edit) and retries with its ETag; a
 //! write Google refuses for good takes Google's copy, deletes only an event Google shows cancelled
 //! or gone (410) and keeps one it answers 404 for, still bound; a failed push stays queued and
@@ -12,6 +13,7 @@
 use std::collections::{BTreeMap, VecDeque};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use memry_core::api::calendar::VaultCalendar;
 use memry_core::api::calendar_records::{
@@ -20,9 +22,12 @@ use memry_core::api::calendar_records::{
 };
 use memry_desktop::calendar_providers::google_accounts::GoogleAccounts;
 use memry_desktop::calendar_providers::google_push::PENDING_CREATES_KEY;
-use memry_desktop::calendar_providers::google_sync::{CalendarChange, GoogleSync};
+use memry_desktop::calendar_providers::google_sync::{CalendarChange, GoogleRunner, GoogleSync};
 use memry_desktop::registry::{AppConfig, VaultRegistry};
 use memry_desktop::session::{OpenSource, OpenVault, Session};
+use memry_desktop::shell::shutdown::{
+    ShutdownContext, ShutdownReason, ShutdownRegistry, run_shutdown_sequence,
+};
 use serde_json::{Value, json};
 use tokio::sync::Notify;
 
@@ -274,6 +279,19 @@ impl Rig {
         cal.stamp(event)
     }
 
+    /// A launch's Google runner, registered on the session as the app does; it polls hourly, so
+    /// only an open or an explicit trigger runs a pass.
+    fn runner(&self) -> Arc<GoogleRunner> {
+        let runner = GoogleRunner::new(
+            self.sync.clone(),
+            self.session.clone(),
+            tokio::runtime::Handle::current(),
+            Duration::from_secs(3600),
+        );
+        runner.register();
+        runner
+    }
+
     fn event_changed(&self, id: &str) -> bool {
         self.changes
             .lock()
@@ -491,6 +509,64 @@ async fn a_pass_cut_off_after_its_post_lands_one_event_after_a_restart() {
     );
     assert_eq!(rig.remote().len(), 1);
     assert_eq!(rig.remote()[0]["summary"], json!("Plan B"));
+}
+
+/// Waits for `done` on the runner's own schedule; fails after many short sleeps.
+async fn eventually(what: &str, done: impl Fn() -> bool) {
+    for _ in 0..400 {
+        if done() {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    panic!("never happened: {what}");
+}
+
+/// Quit with a push queued: the `stop-schedulers` step stops the runner and leaves the row in
+/// `calendar_push_queue`, and the next launch's runner sends it once.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_push_queued_at_quit_survives_stop_schedulers_and_goes_out_once_after_relaunch() {
+    let rig = Rig::new().await;
+    let open = rig.connected().await;
+    let runner = rig.runner();
+    runner.start(&open);
+    eventually("the first pass ended", || runner.is_idle()).await;
+    let id = new_event(&open, "Plan");
+    assert_eq!(queued(&open), vec![(id.clone(), 0)]);
+
+    let steps = ShutdownRegistry::default();
+    steps
+        .register("stop-schedulers", runner.shutdown_step())
+        .unwrap();
+    let ctx = ShutdownContext {
+        installing_update: false,
+        reason: ShutdownReason::Quit,
+    };
+    run_shutdown_sequence(&steps.steps(), ctx, Duration::from_secs(8), &|_| {})
+        .await
+        .expect("the sequence runs");
+    assert!(!runner.is_running());
+    assert!(rig.writes("POST").is_empty(), "nothing went out at quit");
+    assert_eq!(
+        queued(&open),
+        vec![(id.clone(), 0)],
+        "stop-schedulers keeps the queued push"
+    );
+
+    // The next launch: a new runner, started by the vault's open.
+    let relaunched = rig.runner();
+    let open = rig.reopen(open).await;
+    eventually("the relaunch pushed", || {
+        rig.writes("POST").len() == 1 && relaunched.is_idle()
+    })
+    .await;
+    assert!(queued(&open).is_empty());
+    assert!(!runner.is_running(), "the halted runner stays down");
+
+    rig.sync.sync_now(&open).await.unwrap();
+    assert_eq!(rig.writes("POST").len(), 1, "sent once");
+    assert_eq!(rig.remote().len(), 1);
+    assert_eq!(rig.remote()[0]["summary"], json!("Plan"));
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
