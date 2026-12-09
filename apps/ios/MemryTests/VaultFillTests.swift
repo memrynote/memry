@@ -380,6 +380,24 @@ struct VaultFillTests {
         #expect(retried.contains("try those again"))
     }
 
+    /// #7287: an item that is never pulled again kept the notice up for the
+    /// screen's whole life, with nothing to do about it. It says what the user
+    /// can do, and closing it ends it.
+    @Test("the unopened-items notice offers feedback and closes")
+    func theUnopenedNoticeCloses() async throws {
+        let filler = StoreFiller(store: VaultStore(), fills: 2, summary: .applied(2, corrupt: 1))
+        let fill = VaultFillViewModel(filler: filler)
+        await fill.begin()
+        let sentence = try #require(fill.incomplete)
+        #expect(sentence.contains("send feedback"))
+        #expect(fill.banner == .incomplete(sentence))
+
+        fill.dismissIncomplete()
+        #expect(fill.banner == .none)
+        await fill.sceneChanged(active: true)
+        #expect(fill.banner == .none, "a foreground brings the closed notice back")
+    }
+
     /// The incident this exists for: a first sync that ran for a day showed a
     /// bar and never the notes already on the phone. While the run is still
     /// going, the screen holds a strip rather than a replacement, and the

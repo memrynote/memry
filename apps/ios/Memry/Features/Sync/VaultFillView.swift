@@ -89,11 +89,7 @@ struct VaultFillView<Content: View>: View {
                 .padding(.horizontal, Tokens.Space.screenInline)
                 .padding(.vertical, Tokens.Space.inset)
         case let .incomplete(sentence):
-            Text(sentence)
-                .font(Tokens.Typography.supporting.font)
-                .foregroundStyle(Tokens.Text.secondary.color)
-                .multilineTextAlignment(.leading)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            IncompleteNotice(sentence: sentence) { model.dismissIncomplete() }
                 .padding(.horizontal, Tokens.Space.screenInline)
                 .padding(.vertical, Tokens.Space.inset)
         }
@@ -157,6 +153,31 @@ struct FirstSyncStrip: View {
         case (.bodies, nil): return Text("Downloading note content · \(done)")
         case let (_, total?): return Text("Downloading notes · \(done) of \(total)")
         case (_, nil): return Text("Downloading notes · \(done)")
+        }
+    }
+}
+
+/// A first sync that finished with items this device could not open. It
+/// closes, because nothing else ends it (#7287), and offers feedback.
+struct IncompleteNotice: View {
+    let sentence: String
+    let dismiss: () -> Void
+
+    var body: some View {
+        HStack(alignment: .top, spacing: Tokens.Space.small) {
+            VStack(alignment: .leading, spacing: Tokens.Space.small) {
+                Text(sentence)
+                    .font(Tokens.Typography.supporting.font)
+                    .foregroundStyle(Tokens.Text.secondary.color)
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                FeedbackSheetButton()
+            }
+            Button("Dismiss", systemImage: "xmark", action: dismiss)
+                .labelStyle(.iconOnly)
+                .foregroundStyle(Tokens.Text.secondary.color)
+                .frame(minWidth: Tokens.Size.minimumHitArea, minHeight: Tokens.Size.minimumHitArea)
+                .accessibilityIdentifier("vaultFill.incomplete.dismiss")
         }
     }
 }

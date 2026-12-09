@@ -67,14 +67,6 @@ final class VaultFillViewModel {
         case failed(UserFacingError)
     }
 
-    /// What sits above the vault's contents. Never instead of them.
-    enum Banner: Equatable {
-        case none
-        case failure(UserFacingError)
-        /// The run finished, and some of it could not be opened.
-        case incomplete(String)
-    }
-
     private(set) var phase: Phase = .checking
 
     /// Bumped each time the run has landed rows a list shows, so a list on
@@ -85,6 +77,9 @@ final class VaultFillViewModel {
 
     /// What the run did, or `nil` when no run happened on this screen.
     private(set) var summary: FirstSyncSummary?
+    /// The user closed the incomplete notice. Until then it stays for the
+    /// screen's life, since the items it counts may never be pulled again.
+    private(set) var incompleteDismissed = false
 
     /// The filler in use. Internal so the wiring suite can assert that the
     /// production graph holds the **core** filler rather than something that
@@ -173,34 +168,6 @@ final class VaultFillViewModel {
         }
     }
 
-    /// `.checking`, `.filling` and `.draining` show no banner: the run
-    /// continues in the background and the vault's contents fill in as it
-    /// lands.
-    var banner: Banner {
-        switch phase {
-        case .checking, .filling, .draining: .none
-        case .filled: incomplete.map(Banner.incomplete) ?? .none
-        case let .failed(error): .failure(error)
-        }
-    }
-
-    /// Whether the pull left anything behind it.
-    ///
-    /// `nil` when it did not. One sentence rather than two numbers: a count of
-    /// unreadable items is not something a user can act on, and `DESIGN.md`
-    /// rejects rendering a figure the reader cannot use.
-    var incomplete: String? {
-        guard let summary, summary.metadataCorrupt > 0 || summary.bodiesStopped > 0 else {
-            return nil
-        }
-        // A corrupt item may be a stale row the reconcile kept, which no later
-        // sync pulls again, so only stopped bodies are promised a retry (#5247).
-        guard summary.metadataCorrupt == 0 else {
-            return "Some of this vault could not be opened on this \(ThisDevice.noun)."
-        }
-        return "Some of this vault could not be opened on this \(ThisDevice.noun). Memry will try those again next time it syncs."
-    }
-
     /// The entry gate, and the reason `isFirstSyncComplete()` exists.
     ///
     /// It is one row of the local `meta` table and makes **no request**, so a
@@ -251,6 +218,11 @@ final class VaultFillViewModel {
         }
         guard hasRun else { return }
         await drain(showing: nil)
+    }
+
+    /// The incomplete notice's close button.
+    func dismissIncomplete() {
+        incompleteDismissed = true
     }
 
     /// The vault screen went away: the drain asks for no further round. The
