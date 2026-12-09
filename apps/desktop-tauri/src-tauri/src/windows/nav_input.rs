@@ -1,6 +1,7 @@
-//! Back and forward from the trackpad. Windows browser keys arrive as `WM_APPCOMMAND` in
-//! `win32_caption`; Linux relies on the renderer's mouse buttons 3 and 4 (WebKitGTK reports
-//! buttons 8 and 9 as those).
+//! Back and forward from the trackpad. On Windows the page hands its mouse buttons 3 and 4 and
+//! browser keys to `window_request_navigation`, because WebView2 keeps them from the window, and a
+//! `WM_APPCOMMAND` that does reach it arrives in `win32_caption`. Linux relies on the renderer's
+//! mouse buttons 3 and 4 (WebKitGTK reports buttons 8 and 9 as those).
 
 use memry_desktop::shell::nav_input::swipe_direction;
 use tauri::{AppHandle, Runtime, Wry};

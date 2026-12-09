@@ -1,6 +1,8 @@
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { windowApi } from '@/services/window-service'
+
 import { useMouseNavButtons } from './use-mouse-nav-buttons'
 
 const mockTabs = vi.hoisted(() => ({
@@ -129,22 +131,54 @@ describe('useMouseNavButtons', () => {
     await vi.waitFor(() => expect(unsubscribe).toHaveBeenCalledTimes(1))
   })
 
-  it('suppresses duplicate native and mouse fallback commands for the same click', () => {
+  it('steps once for a press whose mouseup arrives 120 ms after its mousedown (#7356)', () => {
     vi.useFakeTimers()
     renderHook(() => useMouseNavButtons())
 
-    act(() => {
-      appNavigationHandler.current?.({ direction: 'back' })
-    })
-    dispatchMouseButton('mousedown', 3)
+    const press = (): void => {
+      dispatchMouseButton('mousedown', 3)
+      act(() => {
+        vi.advanceTimersByTime(120)
+      })
+      dispatchMouseButton('mouseup', 3)
+      dispatchMouseButton('auxclick', 3)
+    }
 
+    press()
     expect(mockTabs.navBack).toHaveBeenCalledTimes(1)
 
-    act(() => {
-      vi.advanceTimersByTime(100)
-    })
-    dispatchMouseButton('mousedown', 3)
-
+    press()
     expect(mockTabs.navBack).toHaveBeenCalledTimes(2)
+  })
+
+  describe('on Windows', () => {
+    beforeEach(() => {
+      Object.defineProperty(navigator, 'platform', { value: 'Win32', configurable: true })
+    })
+
+    afterEach(() => {
+      Reflect.deleteProperty(navigator, 'platform')
+    })
+
+    it('hands side buttons and browser keys to the shell event instead of navigating (#7358)', () => {
+      const requestNavigation = vi
+        .spyOn(windowApi, 'requestNavigation')
+        .mockImplementation(() => undefined)
+      renderHook(() => useMouseNavButtons())
+
+      dispatchMouseButton('mousedown', 3)
+      dispatchMouseButton('mouseup', 3)
+      dispatchMouseButton('auxclick', 3)
+      dispatchBrowserKey('BrowserForward')
+
+      expect(requestNavigation.mock.calls).toEqual([['back'], ['forward']])
+      expect(mockTabs.navBack).not.toHaveBeenCalled()
+      expect(mockTabs.navForward).not.toHaveBeenCalled()
+
+      act(() => {
+        appNavigationHandler.current?.({ direction: 'back' })
+      })
+      expect(mockTabs.navBack).toHaveBeenCalledWith('group-a')
+    })
   })
 })

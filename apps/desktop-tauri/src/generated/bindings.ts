@@ -1325,6 +1325,13 @@ export const commands = {
 	/**  Minimizes the calling window. */
 	windowMinimize: () => __TAURI_INVOKE<null>("window_minimize"),
 	/**
+	 *  A mouse side button or browser key the calling page saw. Windows only routes them here:
+	 *  WebView2 keeps them from the window, so its `WM_APPCOMMAND` handler (`win32_caption`) never
+	 *  runs (#7358). Raises the event Electron's `app-command` sends
+	 *  (`apps/desktop/src/main/index.ts:976`).
+	 */
+	windowRequestNavigation: (direction: NavigationDirection) => __TAURI_INVOKE<null>("window_request_navigation", { direction }),
+	/**
 	 *  The renderer's measured caption buttons, for native hit testing (Windows; a no-op
 	 *  elsewhere).
 	 */
@@ -2144,7 +2151,10 @@ export type AppInfo = {
 	e2e: boolean,
 };
 
-/**  Back or forward from a trackpad swipe or a browser key (`back` or `forward`). */
+/**
+ *  Back or forward from a trackpad swipe, a browser key or a mouse side button (`back` or
+ *  `forward`).
+ */
 export type AppNavigationRequestedEvent = {
 	direction: string,
 };
@@ -5326,6 +5336,9 @@ export type MovesRecovered = {
 	 */
 	shownFolders: number,
 };
+
+/**  Back or forward, as the page asks for it. */
+export type NavigationDirection = "back" | "forward";
 
 /**  `NewFieldSpec`. */
 export type NewFieldSpec = {
