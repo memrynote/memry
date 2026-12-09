@@ -232,6 +232,13 @@ fn a_deleted_canvas_past_its_grace_is_no_dedup_source() {
     assert!(w.canvases.delete(&source, NOW + 5).unwrap());
 
     // A delete with no release record of this device is a peer's: never a source.
+    // This device's delete recorded one, so drop it to stand for a peer's.
+    w.data_db()
+        .execute(
+            "DELETE FROM deleted_asset_releases WHERE item_type = 'canvas' AND item_id = ?1",
+            params![source],
+        )
+        .unwrap();
     assert!(matches!(
         w.upload(&target, "f9", PNG),
         Err(AssetError::UploadUnavailable)

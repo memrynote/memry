@@ -23,6 +23,7 @@ use crate::domain::saved_filters::mint_id;
 use crate::storage::nested_tx;
 use crate::storage::repositories::schema::Object;
 use crate::storage::repositories::{Change, StoredPayload, sync_items};
+use crate::sync::attachments::store::releases::{self, ItemType};
 use crate::sync::outbox;
 use crate::sync::server_vault::RecordVault;
 
@@ -339,7 +340,7 @@ pub(crate) fn set_folder_in(
 }
 
 /// [`delete`] of a canvas known to be live, inside a transaction the caller
-/// holds, with its outbox row.
+/// holds, with its outbox row and its asset release record.
 pub(crate) fn tombstone_in(
     tx: &Connection,
     canvas_id: &str,
@@ -354,7 +355,26 @@ pub(crate) fn tombstone_in(
     tombstone(
         tx, ITEM_TYPE, canvas_id, &stored, changes, device_id, now_ms,
     )?;
+    record_asset_release(tx, canvas_id, now_ms)?;
     outbox::enqueue(tx, &outbox::Change::delete(ITEM_TYPE, canvas_id), now_ms)?;
+    Ok(())
+}
+
+/// Starts the grace period of a canvas delete this device raised when the
+/// canvas holds asset rows (`recordDeletedItemAssets`,
+/// `apps/desktop/src/main/sync/deleted-asset-release.ts:84-97`). The rows stay
+/// after the tombstone and say what it holds, so the record names no ids.
+fn record_asset_release(tx: &Connection, canvas_id: &str, now_ms: i64) -> Result<(), StorageError> {
+    let holds_assets: bool = tx
+        .query_row(
+            "SELECT EXISTS (SELECT 1 FROM canvas_assets WHERE canvas_id = ?1)",
+            params![canvas_id],
+            |row| row.get(0),
+        )
+        .map_err(failed)?;
+    if holds_assets {
+        releases::record(tx, ItemType::Canvas, canvas_id, None, now_ms)?;
+    }
     Ok(())
 }
 
@@ -427,3 +447,6 @@ mod tests;
 
 #[cfg(test)]
 mod shell_tests;
+
+#[cfg(test)]
+mod release_tests;
