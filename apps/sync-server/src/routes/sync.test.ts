@@ -912,6 +912,7 @@ describe('sync routes', () => {
       expect(updateDevice).toHaveBeenCalledWith(env.DB, 'device-1', 'user-1', {
         last_sync_at: expect.any(Number)
       })
+      expect(recordFirstSync).not.toHaveBeenCalled()
     })
 
     it('records only a first sync when a pull has no changes (#6319)', async () => {
