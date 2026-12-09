@@ -32,10 +32,11 @@ use serde_json::{Map, Value};
 use tauri::{AppHandle, Manager, Runtime, Wry};
 
 use super::blocking;
+use super::calendar::{projection, source_changed};
 use super::error::{CommandError, ErrorKind};
 use super::notes::{open_vault, service};
 use super::notes_import::grants;
-use super::tasks::announce_event;
+use super::tasks::announce_events;
 use crate::events::{ImportProgressEvent, ReminderCreatedEvent, ReminderHint, broadcast};
 use crate::shell::{dialogs, services};
 use crate::startup::{self, Stage};
@@ -115,21 +116,26 @@ fn invalid(field: &str) -> CommandError {
     )
 }
 
-/// A task write or reminder a note's checklist lines became, announced as the `tasks:*` and
-/// `reminder:*` commands announce theirs.
+/// A task write or reminder a note's checklist lines became, announced with its calendar
+/// effects as the `tasks:*` and `reminder:*` commands announce theirs (Electron's imported note
+/// uses `createTasksPublisher` and `createReminder`, `import/_shared/imported-note.ts:128,207`,
+/// `lib/reminders.ts:486`). Each event is one committed write; the provider push coalesces.
 pub(crate) fn announce_import_write<R: Runtime>(app: &AppHandle<R>, event: ImportWriteEvent) {
     match event {
-        ImportWriteEvent::Task(event) => announce_event(app, &event),
-        ImportWriteEvent::ReminderCreated { reminder, .. } => broadcast(
-            app,
-            ReminderCreatedEvent {
-                reminder: ReminderHint::new(
-                    &reminder.id,
-                    &reminder.target_type,
-                    &reminder.target_id,
-                ),
-            },
-        ),
+        ImportWriteEvent::Task(event) => announce_events(app, std::slice::from_ref(&event)),
+        ImportWriteEvent::ReminderCreated { reminder, .. } => {
+            broadcast(
+                app,
+                ReminderCreatedEvent {
+                    reminder: ReminderHint::new(
+                        &reminder.id,
+                        &reminder.target_type,
+                        &reminder.target_id,
+                    ),
+                },
+            );
+            source_changed(app, [projection(format!("reminder:{}", reminder.id))]);
+        }
     }
 }
 
