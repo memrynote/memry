@@ -51,15 +51,15 @@ impl SecureStore for MemoryStore {
     }
 }
 
-struct Env {
+pub(crate) struct Env {
     _dir: tempfile::TempDir,
-    vault: PathBuf,
+    pub(crate) vault: PathBuf,
     /// The core's own handle, for what only a peer or an older build writes.
     core: HomePages,
-    boards: HomeBoards,
+    pub(crate) boards: HomeBoards,
 }
 
-fn env() -> Env {
+pub(crate) fn env() -> Env {
     let dir = tempfile::Builder::new()
         .prefix("memry-home-boards-")
         .tempdir()
@@ -82,7 +82,7 @@ fn env() -> Env {
     }
 }
 
-fn create(env: &Env, name: &str) -> HomePageView {
+pub(crate) fn create(env: &Env, name: &str) -> HomePageView {
     env.boards
         .create(HomePageCreateInput {
             name: name.into(),
@@ -93,7 +93,7 @@ fn create(env: &Env, name: &str) -> HomePageView {
         .expect("create")
 }
 
-fn png(name: &str) -> CoverImage {
+pub(crate) fn png(name: &str) -> CoverImage {
     CoverImage {
         filename: name.into(),
         bytes: vec![0x89, 0x50, 0x4e, 0x47, 1, 2, 3],
@@ -101,18 +101,18 @@ fn png(name: &str) -> CoverImage {
     }
 }
 
-fn saved(outcome: SetCoverOutcome) -> HomePageView {
+pub(crate) fn saved(outcome: SetCoverOutcome) -> HomePageView {
     match outcome {
         SetCoverOutcome::Saved { page } => *page,
         SetCoverOutcome::Failed { reason } => panic!("not saved: {reason:?}"),
     }
 }
 
-fn folder(env: &Env, board: &str) -> PathBuf {
+pub(crate) fn folder(env: &Env, board: &str) -> PathBuf {
     env.vault.join(".memry").join("home-covers").join(board)
 }
 
-fn names(dir: &Path) -> Vec<String> {
+pub(crate) fn names(dir: &Path) -> Vec<String> {
     let mut names: Vec<String> = fs::read_dir(dir)
         .map(|entries| {
             entries
@@ -128,7 +128,7 @@ fn stored_widgets(env: &Env, id: &str) -> String {
     env.core.get(id.into()).unwrap().expect("live").widgets
 }
 
-fn set_ref(env: &Env, id: &str, cover: Value) {
+pub(crate) fn set_ref(env: &Env, id: &str, cover: Value) {
     let changes = BoardChanges {
         cover: Some(Some(cover)),
         ..BoardChanges::default()
