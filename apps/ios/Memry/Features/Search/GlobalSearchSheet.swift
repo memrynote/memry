@@ -96,6 +96,9 @@ struct GlobalSearchSheet: View {
                     ForEach(SearchScope.allCases, id: \.self) { Text($0.title).tag($0) }
                 }
                 .searchFocused($isFocused)
+                // The sheet focuses the field as it opens. Hiding the bar on
+                // that activation moved the field up past the title (#7288).
+                .searchPresentationToolbarBehavior(.avoidHidingContent)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
                         Button(role: .close) { dismiss() }
