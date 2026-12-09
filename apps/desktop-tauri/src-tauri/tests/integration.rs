@@ -30,6 +30,8 @@ mod agent_chat_missing;
 mod agent_chat_titles;
 #[path = "agent_codex.rs"]
 mod agent_codex;
+#[path = "agent_desktop_api.rs"]
+mod agent_desktop_api;
 #[path = "agent_events.rs"]
 mod agent_events;
 #[path = "agent_inbox_tools.rs"]
