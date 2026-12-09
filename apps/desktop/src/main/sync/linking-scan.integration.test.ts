@@ -24,7 +24,7 @@ vi.mock('electron', () => ({
   BrowserWindow: { getAllWindows: () => [{ isDestroyed: () => false, webContents: { send } }] }
 }))
 vi.mock('../lib/main-i18n', () => ({
-  getMainI18n: () => ({ getFixedT: () => (key: string) => key })
+  getMainI18n: () => ({ getFixedT: () => (key: string) => key, t: (key: string) => key })
 }))
 // The keychain is the only thing standing in: the session poll reads the
 // signed-in device's access token from it.
@@ -40,6 +40,7 @@ type Harness = {
   getD1(): Promise<D1Database>
   getDirectUrl(): Promise<URL>
   createAccessToken(userId: string, deviceId: string): Promise<string>
+  createSetupToken(userId: string): Promise<string>
 }
 
 let server: Harness
@@ -60,7 +61,7 @@ afterAll(async () => {
   await server?.stop()
 })
 
-async function seedPaidAccount(): Promise<string> {
+async function seedPaidAccount(): Promise<{ userId: string; token: string }> {
   const db = await server.getD1()
   const userId = randomUUID()
   const deviceId = randomUUID()
@@ -87,15 +88,16 @@ async function seedPaidAccount(): Promise<string> {
     )
     .bind(deviceId, userId, now, now)
     .run()
-  return server.createAccessToken(userId, deviceId)
+  return { userId, token: await server.createAccessToken(userId, deviceId) }
 }
 
 describe('device linking on a desktop with no sync socket', () => {
   it('announces the scan to the renderer, naming the scanning device', async () => {
-    accessToken.value = await seedPaidAccount()
+    const account = await seedPaidAccount()
+    accessToken.value = account.token
 
     const qr = await initiateDeviceLinking(accessToken.value)
-    const scanned = await linkViaQr(qr.qrData, 'unused-setup-token')
+    const scanned = await linkViaQr(qr.qrData, await server.createSetupToken(account.userId))
     expect(scanned.success).toBe(true)
 
     await vi.waitFor(
@@ -108,5 +110,20 @@ describe('device linking on a desktop with no sync socket', () => {
         }),
       { timeout: 10_000, interval: 250 }
     )
+  }, 30_000)
+
+  // #6319: a desktop signed in to another account is refused at the scan,
+  // before the approver sees it, and the session stays open for the right one.
+  it('refuses a scan from a desktop signed in to another account', async () => {
+    const account = await seedPaidAccount()
+    const other = await seedPaidAccount()
+    accessToken.value = account.token
+
+    const qr = await initiateDeviceLinking(accessToken.value)
+    const refused = await linkViaQr(qr.qrData, await server.createSetupToken(other.userId))
+
+    expect(refused).toEqual({ success: false, error: 'errors:auth.linkAccountMismatch' })
+    const scanned = await linkViaQr(qr.qrData, await server.createSetupToken(account.userId))
+    expect(scanned.success).toBe(true)
   }, 30_000)
 })
