@@ -18,7 +18,6 @@ use super::oauth::{optional_bool, optional_text};
 use super::shape;
 use crate::http::read_capped;
 
-pub(super) const API_BASE: &str = "https://www.googleapis.com/calendar/v3";
 /// `GOOGLE_EVENTS_PAGE_SIZE`: `events.list`'s default, pinned.
 pub const EVENTS_PAGE_SIZE: u32 = 250;
 /// `GOOGLE_EVENTS_MAX_PAGES`: a remote that keeps handing back a page token stops here.
@@ -154,7 +153,7 @@ impl GoogleCalendarClient {
         };
         let mut retried = false;
         loop {
-            let mut url = format!("{API_BASE}{}", call.path);
+            let mut url = format!("{}{}", self.auth.endpoints.api, call.path);
             let query: Vec<&(&str, String)> =
                 call.query.iter().filter(|(_, v)| !v.is_empty()).collect();
             if !query.is_empty() {

@@ -24,14 +24,11 @@ use tokio::sync::oneshot;
 use url::Url;
 use zeroize::Zeroizing;
 
-use super::auth::{GoogleAuth, TOKEN_URL, TokenAnswer, oauth_error, post_form};
-use super::client::{API_BASE, read_api};
+use super::auth::{GoogleAuth, TokenAnswer, oauth_error, post_form};
+use super::client::read_api;
 use super::errors::{GoogleError, GoogleMessage};
 use crate::oauth::loopback::{CallbackOutcome, OneShotCallback, Pages};
 
-const AUTH_URL: &str = "https://accounts.google.com/o/oauth2/v2/auth";
-const REVOKE_URL: &str = "https://oauth2.googleapis.com/revoke";
-const USERINFO_URL: &str = "https://www.googleapis.com/oauth2/v2/userinfo";
 /// `OAUTH_TIMEOUT_MS`.
 pub const OAUTH_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 
@@ -84,9 +81,9 @@ pub struct AuthRequest<'a> {
     pub code_challenge: &'a str,
 }
 
-/// `buildGoogleCalendarAuthUrl`.
-pub fn auth_url(request: &AuthRequest<'_>) -> String {
-    let mut url = Url::parse(AUTH_URL).expect("the Google consent URL parses");
+/// `buildGoogleCalendarAuthUrl`, on the `consent` endpoint.
+pub fn auth_url(consent: &Url, request: &AuthRequest<'_>) -> String {
+    let mut url = consent.clone();
     url.query_pairs_mut()
         .append_pair("client_id", request.client_id)
         .append_pair("redirect_uri", request.redirect_uri)
@@ -201,12 +198,15 @@ impl GoogleOAuth {
         let state = new_state();
         let verifier = code_verifier();
         callback.expect_state(&state);
-        let url = auth_url(&AuthRequest {
-            client_id,
-            redirect_uri: &redirect_uri,
-            state: &state,
-            code_challenge: &code_challenge(&verifier),
-        });
+        let url = auth_url(
+            &self.auth.endpoints.consent,
+            &AuthRequest {
+                client_id,
+                redirect_uri: &redirect_uri,
+                state: &state,
+                code_challenge: &code_challenge(&verifier),
+            },
+        );
         tracing::info!(scope = SCOPE, "Opening Google OAuth consent screen");
         open(&url).map_err(GoogleError::Browser)?;
         let outcome = tokio::select! {
@@ -229,7 +229,7 @@ impl GoogleOAuth {
         if let Some(secret) = client_secret {
             form.push(("client_secret", secret));
         }
-        let (status, body) = post_form(&self.auth, TOKEN_URL, &form).await?;
+        let (status, body) = post_form(&self.auth, &self.auth.endpoints.grant_url, &form).await?;
         if !(200..300).contains(&status) {
             let (code, description) = oauth_error(&body);
             tracing::error!(
@@ -261,7 +261,11 @@ impl GoogleOAuth {
         }
 
         let user = self
-            .get_json(USERINFO_URL, &tokens.access, "fetch Google userinfo")
+            .get_json(
+                &self.auth.endpoints.userinfo,
+                &tokens.access,
+                "fetch Google userinfo",
+            )
             .await?;
         let email = user["email"]
             .as_str()
@@ -279,7 +283,7 @@ impl GoogleOAuth {
             .ok_or(GoogleError::NoRefreshToken)?;
         self.auth.store(&email, &tokens.access, &refresh).await?;
 
-        let primary_url = format!("{API_BASE}/users/me/calendarList/primary");
+        let primary_url = format!("{}/users/me/calendarList/primary", self.auth.endpoints.api);
         let primary = self
             .get_json(
                 &primary_url,
@@ -335,7 +339,12 @@ impl GoogleOAuth {
     /// ignored), then forgets both tokens on this device.
     pub async fn disconnect(&self, account_id: &str) -> Result<(), GoogleError> {
         if let Some(refresh) = self.auth.tokens(account_id).await?.refresh {
-            let revoked = post_form(&self.auth, REVOKE_URL, &[("token", refresh.as_str())]).await;
+            let revoked = post_form(
+                &self.auth,
+                &self.auth.endpoints.revoke,
+                &[("token", refresh.as_str())],
+            )
+            .await;
             if let Err(error) = revoked {
                 tracing::warn!(
                     scope = SCOPE,
@@ -375,12 +384,15 @@ mod tests {
 
     #[test]
     fn the_consent_url_carries_every_electron_parameter() {
-        let url = auth_url(&AuthRequest {
-            client_id: "id.apps",
-            redirect_uri: "http://127.0.0.1:5000/callback",
-            state: "st",
-            code_challenge: "ch",
-        });
+        let url = auth_url(
+            &crate::calendar_providers::google::auth::GoogleEndpoints::google().consent,
+            &AuthRequest {
+                client_id: "id.apps",
+                redirect_uri: "http://127.0.0.1:5000/callback",
+                state: "st",
+                code_challenge: "ch",
+            },
+        );
         let parsed = Url::parse(&url).unwrap();
         assert_eq!(
             parsed.as_str().split('?').next(),

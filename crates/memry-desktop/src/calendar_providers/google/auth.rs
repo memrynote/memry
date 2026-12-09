@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use serde_json::Value;
+use url::Url;
 use zeroize::Zeroizing;
 
 use super::errors::{GoogleError, GoogleMessage};
@@ -18,7 +19,6 @@ use crate::config::RuntimeConfig;
 use crate::http::read_capped;
 
 pub const PROVIDER: &str = "google";
-pub(super) const TOKEN_URL: &str = "https://oauth2.googleapis.com/token";
 /// One request, its body included. Electron's `fetch` had no deadline; CalDAV's is 30 s.
 pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 /// A token answer is a few hundred bytes.
@@ -58,6 +58,49 @@ impl GoogleClientConfig {
     }
 }
 
+/// Where Google answers: its own hosts, or one e2e fake server.
+pub(super) struct GoogleEndpoints {
+    pub(super) consent: Url,
+    /// The OAuth token endpoint.
+    pub(super) grant_url: String,
+    pub(super) revoke: String,
+    pub(super) userinfo: String,
+    /// The Calendar API v3 base; a call appends its path.
+    pub(super) api: String,
+}
+
+impl GoogleEndpoints {
+    pub(super) fn google() -> Self {
+        Self {
+            consent: Url::parse("https://accounts.google.com/o/oauth2/v2/auth")
+                .expect("the Google consent URL parses"),
+            grant_url: "https://oauth2.googleapis.com/token".to_owned(),
+            revoke: "https://oauth2.googleapis.com/revoke".to_owned(),
+            userinfo: "https://www.googleapis.com/oauth2/v2/userinfo".to_owned(),
+            api: "https://www.googleapis.com/calendar/v3".to_owned(),
+        }
+    }
+
+    /// Every endpoint at `origin` (its path is dropped), on Google's paths, which never collide.
+    fn at_origin(origin: &Url) -> Self {
+        let mut consent = origin.clone();
+        consent.set_path("/o/oauth2/v2/auth");
+        consent.set_query(None);
+        consent.set_fragment(None);
+        let origin = origin.origin().ascii_serialization();
+        Self {
+            consent,
+            grant_url: format!("{origin}/token"),
+            revoke: format!("{origin}/revoke"),
+            userinfo: format!("{origin}/oauth2/v2/userinfo"),
+            api: format!("{origin}/calendar/v3"),
+        }
+    }
+}
+
+/// The OAuth client of a fake Google: the build's client id and secret never leave for it.
+pub const TEST_CLIENT_ID: &str = "memry-e2e.apps.googleusercontent.com";
+
 /// An access and refresh token pair as stored.
 pub struct StoredTokens {
     pub access: Option<Zeroizing<String>>,
@@ -69,6 +112,7 @@ pub struct GoogleAuth {
     pub(super) http: reqwest::Client,
     /// [`REQUEST_TIMEOUT`] outside tests.
     pub(super) timeout: Duration,
+    pub(super) endpoints: GoogleEndpoints,
     credentials: Arc<ProviderCredentials>,
     /// One refresh at a time per account (`pendingRefreshes`).
     refreshing: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
@@ -92,6 +136,31 @@ impl GoogleAuth {
         )
     }
 
+    /// The app's in an e2e run: [`Self::at_origin`] over [`crate::http::client`].
+    pub fn for_test_origin(origin: &Url, credentials: Arc<ProviderCredentials>) -> Arc<Self> {
+        Self::at_origin(origin, crate::http::client(), credentials)
+    }
+
+    /// A fake Google at `origin` (the e2e suite's `MEMRY_TEST_GOOGLE_ORIGIN`) with the
+    /// [`TEST_CLIENT_ID`] client and no secret.
+    pub fn at_origin(
+        origin: &Url,
+        http: reqwest::Client,
+        credentials: Arc<ProviderCredentials>,
+    ) -> Arc<Self> {
+        let config = GoogleClientConfig {
+            client_id: Some(TEST_CLIENT_ID.to_owned()),
+            client_secret: None,
+        };
+        Self::build(
+            config,
+            http,
+            credentials,
+            REQUEST_TIMEOUT,
+            GoogleEndpoints::at_origin(origin),
+        )
+    }
+
     /// [`Self::new`] with another request deadline, for tests.
     #[doc(hidden)]
     pub fn with_timeout(
@@ -100,10 +169,27 @@ impl GoogleAuth {
         credentials: Arc<ProviderCredentials>,
         timeout: Duration,
     ) -> Arc<Self> {
+        Self::build(
+            config,
+            http,
+            credentials,
+            timeout,
+            GoogleEndpoints::google(),
+        )
+    }
+
+    fn build(
+        config: GoogleClientConfig,
+        http: reqwest::Client,
+        credentials: Arc<ProviderCredentials>,
+        timeout: Duration,
+        endpoints: GoogleEndpoints,
+    ) -> Arc<Self> {
         Arc::new(Self {
             config,
             http,
             timeout,
+            endpoints,
             credentials,
             refreshing: Mutex::new(HashMap::new()),
         })
@@ -221,7 +307,7 @@ impl GoogleAuth {
         if let Some(secret) = client_secret {
             form.push(("client_secret", secret));
         }
-        let (status, body) = post_form(self, TOKEN_URL, &form).await?;
+        let (status, body) = post_form(self, &self.endpoints.grant_url, &form).await?;
         if !(200..300).contains(&status) {
             let (code, description) = oauth_error(&body);
             tracing::error!(
