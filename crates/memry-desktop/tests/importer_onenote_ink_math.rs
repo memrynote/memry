@@ -2,11 +2,12 @@
 //! `packages/contracts/test-vectors/importers/onenote-ink-math.json`, which the TypeScript mappers
 //! recorded (`apps/desktop/src/main/import/__vectors__/onenote-ink-math-vectors.test.ts`), and
 //! their guards: nesting past fast-xml-parser's cap fails the ink or formula instead of the
-//! stack, and the ink's SVG stays within a multiple of the InkML.
+//! stack, the ink's SVG stays within a multiple of the InkML, and a formula tag with many
+//! attributes validates in linear time.
 
 use memry_desktop::import::onenote::inkml::{MAX_OUTPUT_RATIO, OUTPUT_SLACK, inkml_to_svg};
-use memry_desktop::import::onenote::mathml::mathml_to_latex;
-use memry_test_kit::on_small_stack;
+use memry_desktop::import::onenote::mathml::{attribute_probes, mathml_to_latex};
+use memry_test_kit::{assert_steps_at_most, on_small_stack};
 use std::fs;
 
 use serde_json::{Value, json};
@@ -112,4 +113,15 @@ fn ink_svg_stays_within_its_output_bound() {
         svg.len(),
         ink.len()
     );
+}
+
+#[test]
+fn a_formula_tag_with_many_attributes_validates_in_linear_lookups() {
+    let attributes: String = (0..20_000).map(|i| format!(" a{i}=\"\"")).collect();
+    let math = format!("<math><mi{attributes}>x</mi></math>");
+    assert_steps_at_most("attribute lookups", attribute_probes, 40_000, || {
+        assert_eq!(mathml_to_latex(&math).as_deref(), Some("x"));
+    });
+    let duplicate = format!("<math><mi{attributes} a7=\"\">x</mi></math>");
+    assert_eq!(mathml_to_latex(&duplicate), None);
 }

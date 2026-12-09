@@ -4,6 +4,7 @@
 //! fences, accents and simple tables. Unknown elements give their content, so a partly
 //! understood formula still reads.
 
+pub use super::xml::attribute_probes;
 use super::xml::{self, XElement, XNode};
 use crate::web::extract::utils::js::{is_js_whitespace, trim};
 
@@ -214,7 +215,8 @@ fn convert(node: &XNode) -> String {
             let separator = trim(el.attr("separators").unwrap_or(","))
                 .chars()
                 .next()
-                .unwrap_or(',')
+                // `charAt(0)` of an astral character is its lone high surrogate, saved as U+FFFD.
+                .map_or(',', |c| if c.len_utf16() > 1 { '\u{FFFD}' } else { c })
                 .to_string();
             let open = if open == "{" { "\\{" } else { open };
             let close = if close == "}" { "\\}" } else { close };

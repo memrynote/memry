@@ -199,6 +199,26 @@
     {
       "input": "<math><mfenced open=\"\" close=\"\" separators=\"|\"><mi>a</mi><mi>b</mi></mfenced></math>",
       "output": "\\lefta|b\\right"
+    },
+    {
+      "input": "<math><mfenced separators=\"𝑥;\"><mi>a</mi><mi>b</mi></mfenced></math>",
+      "output": "\\left(a�b\\right)"
+    },
+    {
+      "input": "<math><mi><![x[a]]>y</mi></math>",
+      "output": "]]>y"
+    },
+    {
+      "input": "<math><mi><![CDATA[]]>y</mi></math>",
+      "output": "y"
+    },
+    {
+      "input": "<math><mi><![𝑥[]]>y</mi></math>",
+      "output": "]]>y"
+    },
+    {
+      "input": "<math><mi><![abcdefgh[ij]]>y</mi></math>",
+      "output": "gh[ijy"
     }
   ],
   "inkml": [
@@ -377,6 +397,10 @@
     {
       "input": "<ink><trace>1 1, 2 2</trace><![CDATA[x</ink>",
       "output": null
+    },
+    {
+      "input": "<ink><trace><![x[]]>1 1, 2 2</trace></ink>",
+      "output": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"20\" height=\"20\" viewBox=\"0 0 20 20\"><circle cx=\"10\" cy=\"10\" r=\"35\" fill=\"#000000\"/></svg>"
     }
   ]
 }

@@ -75,7 +75,14 @@ const MATHML = [
   '<math><mi>x</mi></math><!-- after -->',
   '<math><__proto__>x</__proto__></math>',
   '<math><mi>&#;</mi><mi>&abcdefghijklmnopqrstuvwxyz;</mi></math>',
-  '<math><mfenced open="" close="" separators="|"><mi>a</mi><mi>b</mi></mfenced></math>'
+  '<math><mfenced open="" close="" separators="|"><mi>a</mi><mi>b</mi></mfenced></math>',
+  // An astral separator: `charAt(0)` takes its high surrogate, which the saved note holds as U+FFFD.
+  '<math><mfenced separators="\u{1D465};"><mi>a</mi><mi>b</mi></mfenced></math>',
+  // A `<![` section that is not CDATA: `substring` swaps its ends when it is shorter than `<![CDATA[`.
+  '<math><mi><![x[a]]>y</mi></math>',
+  '<math><mi><![CDATA[]]>y</mi></math>',
+  '<math><mi><![\u{1D465}[]]>y</mi></math>',
+  '<math><mi><![abcdefgh[ij]]>y</mi></math>'
 ]
 
 const INK = `<?xml version="1.0" encoding="UTF-8"?>
@@ -135,12 +142,17 @@ const INKML = [
   '<ink><trace>1 1, 2 2</trace',
   '<ink><trace>1 1, 2 2</trace><!-- open',
   '<ink><trace a="1>1 1, 2 2</trace></ink>',
-  '<ink><trace>1 1, 2 2</trace><![CDATA[x</ink>'
+  '<ink><trace>1 1, 2 2</trace><![CDATA[x</ink>',
+  '<ink><trace><![x[]]>1 1, 2 2</trace></ink>'
 ]
 
 function buildVectors() {
   return {
-    mathml: MATHML.map((input) => ({ input, output: mathmlToLatex(input) })),
+    // `toWellFormed`: the note on disk holds U+FFFD where the LaTeX has a lone surrogate.
+    mathml: MATHML.map((input) => ({
+      input,
+      output: mathmlToLatex(input)?.toWellFormed() ?? null
+    })),
     inkml: INKML.map((input) => ({ input, output: inkmlToSvg(input) }))
   }
 }
