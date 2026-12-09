@@ -7,9 +7,45 @@
 use std::sync::Arc;
 
 use memry_desktop::calendar_providers::eventkit::{AccessError, AuthorizationStatus, EventKit};
+use serde::Serialize;
 use tauri::{AppHandle, Manager, Wry};
+use tauri_plugin_opener::OpenerExt;
 
 use super::error::{CommandError, ErrorKind, log_failure};
+
+/// The macOS Calendars privacy pane: a fixed deep link, never user input, so it bypasses the
+/// web-link allowlist as Electron's does (`ipc/calendar-handlers.ts:567`).
+const CALENDAR_PRIVACY_PANE: &str =
+    "x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars";
+
+#[derive(Debug, Clone, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct OpenCalendarSettingsResult {
+    pub success: bool,
+}
+
+/// `calendar:open-os-calendar-settings`: `success: false` off macOS, where no pane exists.
+#[tauri::command]
+#[specta::specta]
+pub async fn calendar_open_os_settings(
+    app: AppHandle<Wry>,
+) -> Result<OpenCalendarSettingsResult, CommandError> {
+    if !cfg!(target_os = "macos") {
+        return Ok(OpenCalendarSettingsResult { success: false });
+    }
+    #[cfg(feature = "e2e")]
+    if crate::e2e::record_os_open(&app, &format!("url {CALENDAR_PRIVACY_PANE}")) {
+        return Ok(OpenCalendarSettingsResult { success: true });
+    }
+    app.opener()
+        .open_url(CALENDAR_PRIVACY_PANE, None::<&str>)
+        .map_err(|error| {
+            let error = CommandError::new(ErrorKind::Internal, "open_failed", error.to_string());
+            log_failure("calendar_open_os_settings", &error);
+            error
+        })?;
+    Ok(OpenCalendarSettingsResult { success: true })
+}
 
 /// `calendar_eventkit_request_access`: the status after the request; a failure throws its code
 /// (`unsupported_platform`, `unavailable`, `permission_denied`, `sync_failed`).
