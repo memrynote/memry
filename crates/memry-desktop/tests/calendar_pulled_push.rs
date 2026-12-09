@@ -296,15 +296,20 @@ fn a_pulled_merge_of_an_unbound_event_queues_nothing() {
     );
 }
 
-fn utc() -> CalendarFeedZones {
+/// A device zone with one fixed offset.
+fn zone(identifier: &str, offset_hours: i64) -> CalendarFeedZones {
     CalendarFeedZones {
         named: vec![],
         local: CalendarZone {
-            identifier: "UTC".into(),
-            base_offset_ms: 0,
+            identifier: identifier.into(),
+            base_offset_ms: offset_hours * 3_600_000,
             transitions: vec![],
         },
     }
+}
+
+fn utc() -> CalendarFeedZones {
+    zone("UTC", 0)
 }
 
 impl Pulled {
@@ -312,34 +317,44 @@ impl Pulled {
         self.vault.calendar(with_device_key()).unwrap()
     }
 
-    /// What this device's Google drain would send for `evt-1` now.
-    fn plan(&self) -> CalendarPushPlan {
+    /// What this device's Google drain, in `zones`, would send for `(source_type, source_id)`.
+    fn plan_in(&self, source: (&str, &str), zones: CalendarFeedZones) -> CalendarPushPlan {
         self.calendar()
-            .google_push_plan("event".into(), "evt-1".into(), utc(), true)
+            .google_push_plan(source.0.into(), source.1.into(), zones, true)
             .unwrap()
     }
 
-    /// This device's Google drain sent `evt-1` and Google answered `etag`: the binding the push
-    /// wrote, as the next device pulls it.
-    fn push_lands(&self, etag: &str) -> Value {
+    fn plan(&self) -> CalendarPushPlan {
+        self.plan_in(("event", "evt-1"), utc())
+    }
+
+    /// This device's Google drain, in `zones`, sent `source` and Google answered `etag`: the
+    /// binding `binding_id` the push wrote, as the next device pulls it.
+    fn push_lands_in(
+        &self,
+        source: (&str, &str),
+        binding_id: &'static str,
+        zones: CalendarFeedZones,
+        etag: &str,
+    ) -> Value {
         let calendar = self.calendar();
-        let item = calendar.push_queue().unwrap().remove(0);
-        let (t, id) = (item.source_type, item.source_id);
-        let (cal, remote) = (
-            "work@group.calendar.google.com".to_owned(),
-            "g-1".to_owned(),
-        );
+        let queued_at = calendar
+            .push_queue()
+            .unwrap()
+            .into_iter()
+            .find(|q| (q.source_type.as_str(), q.source_id.as_str()) == source)
+            .map_or(0, |q| q.queued_at);
         calendar
             .push_done(
-                t,
-                id,
-                item.queued_at,
+                source.0.into(),
+                source.1.into(),
+                queued_at,
                 "google".into(),
-                cal,
-                remote,
+                "work@group.calendar.google.com".into(),
+                "g-1".into(),
                 Some(etag.into()),
                 None,
-                utc(),
+                zones,
             )
             .unwrap();
         assert!(
@@ -348,18 +363,22 @@ impl Pulled {
         );
         self.vault
             .db_handle()
-            .read_blocking(|conn| {
+            .read_blocking(move |conn| {
                 let payload: String = conn
                     .query_row(
                         "SELECT payload FROM sync_items
-                          WHERE item_type = 'calendar_binding' AND item_id = 'bind-e1'",
-                        [],
+                          WHERE item_type = 'calendar_binding' AND item_id = ?1",
+                        [binding_id],
                         |row| row.get(0),
                     )
                     .unwrap();
                 Ok(serde_json::from_str(&payload).unwrap())
             })
             .unwrap()
+    }
+
+    fn push_lands(&self, etag: &str) -> Value {
+        self.push_lands_in(("event", "evt-1"), "bind-e1", utc(), etag)
     }
 }
 
@@ -485,5 +504,60 @@ fn a_pulled_binding_a_push_wrote_queues_nothing() {
         laptop.pull(vec![("calendar_binding", "bind-e1", pushed)]),
         (Vec::new(), 1),
         "nor does its own binding coming back"
+    );
+}
+
+fn task(due_time: &str, clock: Value) -> Value {
+    json!({
+        "id": "task-1", "title": "Ship", "description": null, "projectId": null,
+        "dueDate": "2026-09-24", "dueTime": due_time, "completedAt": null, "archivedAt": null,
+        "clock": clock, "createdAt": "2026-09-20T08:00:00.000Z",
+        "modifiedAt": "2026-09-20T08:00:00.000Z",
+    })
+}
+
+/// REVIEW-7344 finding 1. Two Google-linked desktops in different zones (Istanbul, New York)
+/// pull the phone's plain edits. The event's provider input reads its own zone, so once the
+/// laptop's push lands the desk plans nothing. A task's input carries the device's zone: the desk
+/// would plan a PATCH even after the laptop's push of the same edit, and each Google write-back
+/// moves the due time, so a pulled task update must queue nothing.
+#[test]
+fn bound_devices_in_different_zones_push_an_event_once_and_a_task_never() {
+    let (istanbul, new_york) = (
+        || zone("Europe/Istanbul", 3),
+        || zone("America/New_York", -5),
+    );
+    let (laptop, desk) = (Pulled::new(), Pulled::new());
+    for device in [&laptop, &desk] {
+        bound_then_phone_edit(device);
+        device.pull(vec![
+            ("task", "task-1", task("09:00", json!({"phone": 1}))),
+            (
+                "calendar_binding",
+                "bind-t1",
+                binding("task", "task-1", "\"etag-1\"", json!({"phone": 1})),
+            ),
+        ]);
+        assert_eq!(
+            device.pull(vec![("task", "task-1", task("10:00", json!({"phone": 2})))]),
+            (vec![("event".to_owned(), "evt-1".to_owned())], 1),
+            "the pulled task edit queues nothing"
+        );
+    }
+
+    let pushed = laptop.push_lands_in(("event", "evt-1"), "bind-e1", istanbul(), "\"etag-2\"");
+    desk.pull(vec![("calendar_binding", "bind-e1", pushed)]);
+    assert_eq!(
+        desk.plan_in(("event", "evt-1"), new_york()).action,
+        "none",
+        "the event converges across zones"
+    );
+
+    let pushed = laptop.push_lands_in(("task", "task-1"), "bind-t1", istanbul(), "\"etag-2\"");
+    desk.pull(vec![("calendar_binding", "bind-t1", pushed)]);
+    assert_eq!(
+        desk.plan_in(("task", "task-1"), new_york()).action,
+        "upsert",
+        "a queued task would answer the laptop's push with its own (the loop the guard prevents)"
     );
 }
