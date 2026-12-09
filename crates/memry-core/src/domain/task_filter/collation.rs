@@ -365,4 +365,35 @@ mod tests {
             .collect();
         assert!(mismatches.is_empty(), "{}", mismatches.join("\n"));
     }
+
+    /// The sidebar tree's name modes over Turkish, German and emoji names, against the order
+    /// Electron's `compareFolders`/`compareNotes` give them (`scripts/dump-tree-order.ts`).
+    #[test]
+    fn tree_order_golden_matches_electron_for_turkish_german_and_emoji_names() {
+        let fixture: serde_json::Value =
+            serde_json::from_str(include_str!("tree_order.json")).expect("fixture json");
+        let strings = |value: &serde_json::Value| -> Vec<String> {
+            value
+                .as_array()
+                .expect("array")
+                .iter()
+                .map(|name| name.as_str().expect("name").to_owned())
+                .collect()
+        };
+        let names = strings(&fixture["names"]);
+        let mut ascending = names.clone();
+        ascending.sort_by(|a, b| locale_compare(a, b));
+        let mut descending = names;
+        descending.sort_by(|a, b| locale_compare(b, a));
+        assert_eq!(
+            ascending,
+            strings(&fixture["order"]["name-asc"]),
+            "name-asc"
+        );
+        assert_eq!(
+            descending,
+            strings(&fixture["order"]["name-desc"]),
+            "name-desc"
+        );
+    }
 }
