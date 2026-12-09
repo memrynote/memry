@@ -136,6 +136,11 @@ impl GoogleAuth {
         )
     }
 
+    /// The app's in an e2e run: [`Self::at_origin`] over [`crate::http::client`].
+    pub fn for_test_origin(origin: &Url, credentials: Arc<ProviderCredentials>) -> Arc<Self> {
+        Self::at_origin(origin, crate::http::client(), credentials)
+    }
+
     /// A fake Google at `origin` (the e2e suite's `MEMRY_TEST_GOOGLE_ORIGIN`) with the
     /// [`TEST_CLIENT_ID`] client and no secret.
     pub fn at_origin(

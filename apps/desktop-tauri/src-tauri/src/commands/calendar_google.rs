@@ -76,7 +76,7 @@ pub(super) fn accounts<R: Runtime>(
     let device = env.get(DEVICE_VAR).map(str::to_owned);
     let credentials = Arc::new(ProviderCredentials::new(keychain, device));
     let auth = match test_origin::read(&env, TEST_ORIGIN_VAR) {
-        Some(origin) => GoogleAuth::at_origin(&origin, memry_desktop::http::client(), credentials),
+        Some(origin) => GoogleAuth::for_test_origin(&origin, credentials),
         None => GoogleAuth::for_app(&config, credentials),
     };
     app.manage(Arc::new(GoogleAccounts::new(auth, identity)));
