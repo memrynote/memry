@@ -30,7 +30,7 @@ export function useCalendarChangeEvents(): void {
       void queryClient.invalidateQueries({ queryKey: calendarRangeKeys.all() })
     }
 
-    const unsubscribeCalendar = onCalendarChanged(invalidate)
+    const unsubscribeCalendar = onCalendarChanged(() => {})
 
     // Electron's item handlers sent `calendar:changed` for every applied calendar record;
     // main here sends only the pulled page. A page sent before the listener went live
@@ -46,7 +46,7 @@ export function useCalendarChangeEvents(): void {
     // (`tasks/runtime-effects.ts`); Tauri's task commands send only task events.
     const unsubscribeTasks = onTaskChange(
       ['created', 'updated', 'deleted', 'completed', 'moved'],
-      invalidate
+      () => {}
     )
 
     // Calendar settings (e.g. "show notes on calendar") change what the projection
