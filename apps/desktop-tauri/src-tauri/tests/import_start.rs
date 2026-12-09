@@ -30,7 +30,7 @@ use memry_desktop::tasks::reminder_service::ReminderService;
 use memry_desktop::tasks::service::TasksService;
 use memry_desktop::telemetry::Service;
 use memry_desktop::telemetry::service::{Context, Sender};
-use memry_tauri::events::{ImportProgressEvent, TaskCreatedEvent};
+use memry_tauri::events::{CalendarChangedEvent, ImportProgressEvent, TaskCreatedEvent};
 use serde_json::{Value, json};
 use tauri::test::MockRuntime;
 use tauri::{Listener, Manager};
@@ -581,6 +581,30 @@ fn an_import_that_wrote_tasks_pushes() {
     assert_eq!(summary["imported"], 2, "{summary}");
     assert_eq!(f.task_ids(false).len(), 3);
     pushed(&passes, 1, "the import");
+}
+
+/// Each imported checklist task sends its calendar projection, as Electron's imported note
+/// does through `createTasksPublisher` (`import/_shared/imported-note.ts:128`,
+/// `tasks/runtime-effects.ts:6-20`).
+#[test]
+fn an_imported_checklist_task_sends_its_calendar_projection() {
+    let f = opened(&[]);
+    f.source_file("a.md", "- [ ] one\n- [ ] two\n");
+    let heard = f.heard(CalendarChangedEvent::NAME);
+
+    let summary = f.start().expect("the run");
+
+    assert_eq!(summary["imported"], 1, "{summary}");
+    let mut projections: Vec<Value> = heard.lock().unwrap().clone();
+    projections.sort_by_key(ToString::to_string);
+    let mut expected: Vec<Value> = f
+        .task_ids(false)
+        .iter()
+        .map(|id| json!({ "entityType": "projection", "id": format!("task:{id}") }))
+        .collect();
+    expected.sort_by_key(ToString::to_string);
+    assert_eq!(expected.len(), 2);
+    assert_eq!(projections, expected);
 }
 
 /// An import of notes alone pushes: each note create queues an outbox row (`notes/create.rs`),

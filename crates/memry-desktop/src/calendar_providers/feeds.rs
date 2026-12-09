@@ -193,21 +193,62 @@ impl IcsFeeds {
     /// `unsubscribeIcsCalendar`: the synced tombstone, and this device's mirror dropped.
     pub async fn unsubscribe(&self, open: &OpenVault, source_id: &str) -> Result<(), FeedsError> {
         let calendar = self.calendar(open)?;
-        let id = source_id.to_owned();
-        let reader = calendar.clone();
-        let live = blocking(move || reader.sources())
-            .await??
-            .into_iter()
-            .any(|s| s.id == id && s.provider == ics::PROVIDER);
-        if !live {
-            return Err(FeedsError::NotFound(source_id.to_owned()));
-        }
+        self.require_live(&calendar, source_id).await?;
         let id = source_id.to_owned();
         blocking(move || calendar.feed_unsubscribe(id))
             .await?
             .map_err(refused)?;
         self.changed(source_id, true);
         Ok(())
+    }
+
+    /// `updateIcsCalendar`: a synced rename or recolour (a colour name) of a live subscription.
+    /// The title is trimmed and 1 to [`MAX_TITLE`] long, as `UpdateIcsCalendarSchema` has it.
+    pub async fn update(
+        &self,
+        open: &OpenVault,
+        source_id: &str,
+        title: Option<&str>,
+        color: Option<&str>,
+    ) -> Result<(), FeedsError> {
+        let title = title.map(str::trim);
+        if title.is_some_and(|t| t.is_empty() || utf16_len(t) > MAX_TITLE) {
+            return Err(FeedsError::Invalid(format!(
+                "the title must be 1 to {MAX_TITLE} characters"
+            )));
+        }
+        let calendar = self.calendar(open)?;
+        self.require_live(&calendar, source_id).await?;
+        let (id, title, color) = (
+            source_id.to_owned(),
+            title.map(str::to_owned),
+            color.map(str::to_owned),
+        );
+        blocking(move || calendar.feed_update(id, title, color))
+            .await?
+            .map_err(refused)?;
+        // The name labels each event and the colour paints it.
+        self.changed(source_id, true);
+        Ok(())
+    }
+
+    /// A subscription that is neither removed nor another provider's: `requireIcsSource` and its
+    /// `archivedAt` check.
+    async fn require_live(
+        &self,
+        calendar: &Arc<VaultCalendar>,
+        source_id: &str,
+    ) -> Result<(), FeedsError> {
+        let (reader, id) = (calendar.clone(), source_id.to_owned());
+        let live = blocking(move || reader.sources())
+            .await??
+            .into_iter()
+            .any(|s| s.id == id && s.provider == ics::PROVIDER);
+        if live {
+            Ok(())
+        } else {
+            Err(FeedsError::NotFound(source_id.to_owned()))
+        }
     }
 
     /// `refreshIcsCalendarSource`: re-reads one visible feed now. The outcome is recorded on the

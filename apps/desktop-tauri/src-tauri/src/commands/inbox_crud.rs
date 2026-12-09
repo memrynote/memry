@@ -8,7 +8,6 @@
 
 use std::sync::Arc;
 
-use memry_desktop::calendar_providers::google_sync::GoogleRunner;
 use memry_desktop::services::inbox_items::{
     CaptureResponse, InboxActionResponse, InboxUpdateInput, Written, Wrote,
 };
@@ -18,11 +17,12 @@ use memry_desktop::telemetry::Service;
 use tauri::{AppHandle, Manager, Runtime};
 
 use super::blocking;
+use super::calendar::{projection, source_changed};
 use super::error::CommandError;
 use super::inbox::opened;
 use crate::events::{
-    CalendarChangeEntityType, CalendarChangedEvent, InboxArchivedEvent, InboxFiledEvent,
-    InboxItemChanges, InboxSnoozedEvent, InboxUpdatedEvent, NoteTagsChangedEvent, broadcast,
+    InboxArchivedEvent, InboxFiledEvent, InboxItemChanges, InboxSnoozedEvent, InboxUpdatedEvent,
+    NoteTagsChangedEvent, broadcast,
 };
 
 /// Sends what a committed edit wrote: a push request, then its event.
@@ -91,24 +91,9 @@ pub(crate) fn publish<R: Runtime>(app: &AppHandle<R>, wrote: impl IntoIterator<I
 }
 
 /// `emitCalendarProjectionChanged` (`entityType: projection`, `id: inbox:<id>`) for each synced
-/// capture, then one
-/// `scheduleGoogleCalendarSourceSync` for them all: the Google runner pushes their queued
-/// `inbox_snooze` sources, and with no Google account connected here schedules nothing.
+/// capture, then one `scheduleGoogleCalendarSourceSync` for them all ([`source_changed`]).
 pub fn calendar_effects<R: Runtime>(app: &AppHandle<R>, ids: &[String]) {
-    for id in ids {
-        broadcast(
-            app,
-            CalendarChangedEvent {
-                entity_type: CalendarChangeEntityType::Projection,
-                id: format!("inbox:{id}"),
-            },
-        );
-    }
-    if !ids.is_empty()
-        && let Some(runner) = app.try_state::<Arc<GoogleRunner>>()
-    {
-        runner.push_soon();
-    }
+    source_changed(app, ids.iter().map(|id| projection(format!("inbox:{id}"))));
 }
 
 /// `inbox:update`: title and/or body; a refusal answers `success: false`.

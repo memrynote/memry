@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use memry_core::crypto::sodium;
+use memry_core::domain::canvas::CANVAS_SCENE_SYNC_CAP_BYTES;
 use memry_core::seams::secure_store::{SecureStore, SecureStoreKey};
 use memry_desktop::canvas::live::LiveCanvases;
 use memry_desktop::canvas::service::{CanvasCreateInput, CanvasUpdateInput};
@@ -16,13 +17,17 @@ use memry_desktop::locale::LocaleService;
 use memry_desktop::registry::{AppConfig, VaultRegistry};
 use memry_desktop::seams::secure_store::{DeviceIdentityStore, KeyringStore, Store, StoreFactory};
 use memry_desktop::session::{OpenSource, Session};
+use memry_desktop::shell::shutdown::{Deadline, ShutdownContext, ShutdownReason};
 use memry_tauri::commands::canvas::{
     canvas_can_upload_asset, canvas_create, canvas_duplicate, canvas_get, canvas_get_asset,
     canvas_list, canvas_list_assets, canvas_live_closed, canvas_live_opened, canvas_update,
     canvas_upload_asset,
 };
 use memry_tauri::commands::canvas_folders::{canvas_folder_create, canvas_folder_rename};
-use memry_tauri::events::{CanvasCreatedEvent, CanvasFolderUpdatedEvent, CanvasUpdatedEvent};
+use memry_tauri::events::{
+    CanvasCreatedEvent, CanvasDeletedEvent, CanvasFolderUpdatedEvent, CanvasTooLargeEvent,
+    CanvasUpdatedEvent, CanvasUpdates, announce_canvas_deleted, watch_canvas_updates,
+};
 use memry_tauri::guards::process_gone::release_page_resources;
 use serde_json::{Value, json};
 use tauri::test::{MockRuntime, mock_app};
@@ -73,7 +78,9 @@ fn opened() -> Fixture {
     for name in [
         CanvasCreatedEvent::NAME,
         CanvasUpdatedEvent::NAME,
+        CanvasDeletedEvent::NAME,
         CanvasFolderUpdatedEvent::NAME,
+        CanvasTooLargeEvent::NAME,
     ] {
         let sink = Arc::clone(&heard);
         app.listen_any(name, move |event| {
@@ -143,6 +150,60 @@ fn a_canvas_written_through_its_commands_is_announced_with_electrons_payloads() 
     let heard = f.heard();
     assert_eq!(heard[0].0, CanvasUpdatedEvent::NAME);
     assert_eq!(heard[0].1["canvas"]["id"], json!(id));
+}
+
+/// A scene the canvas stores at exactly `len` bytes: the canonical head, the asset sidecar the
+/// save adds (`memryAssets`), then padding.
+fn scene_of_len(len: usize) -> String {
+    let head = r#"{"type":"excalidraw","version":2,"source":"memry","elements":[],"appState":{},"files":{},"memryAssets":[],"pad":""#;
+    let tail = r#""}"#;
+    format!("{head}{}{tail}", "x".repeat(len - head.len() - tail.len()))
+}
+
+/// `canvas-handlers.ts:150-167`: a save over `CANVAS_SCENE_SYNC_CAP_BYTES` (3,000,000) is kept
+/// here, answers `tooLarge: true`, and announces `canvas:too-large` with Electron's `{ id }`.
+/// A save at the cap syncs and announces nothing.
+#[test]
+fn a_save_over_the_sync_cap_announces_canvas_too_large() {
+    use tauri::async_runtime::block_on as block;
+    let f = opened();
+    let app = || f.app.handle().clone();
+    let id = block(canvas_create(app(), CanvasCreateInput::default()))
+        .unwrap()
+        .summary
+        .id;
+    let save = |len: usize| {
+        let input: CanvasUpdateInput =
+            serde_json::from_value(json!({ "id": id, "scene": scene_of_len(len) })).unwrap();
+        let saved = block(canvas_update(app(), input)).unwrap();
+        let stored = block(canvas_get(app(), id.clone())).unwrap().unwrap();
+        assert_eq!(
+            stored.scene.len(),
+            len,
+            "the scene is saved here either way"
+        );
+        saved
+    };
+    let too_large = |heard: Vec<(String, Value)>| -> Vec<Value> {
+        heard
+            .into_iter()
+            .filter(|(name, _)| name == CanvasTooLargeEvent::NAME)
+            .map(|(_, payload)| payload)
+            .collect()
+    };
+    f.heard();
+
+    let at_cap = save(CANVAS_SCENE_SYNC_CAP_BYTES);
+    assert!(!at_cap.too_large);
+    assert!(too_large(f.heard()).is_empty());
+
+    let over = save(CANVAS_SCENE_SYNC_CAP_BYTES + 1);
+    assert_eq!(over.summary.id, id);
+    assert_eq!(
+        serde_json::to_value(&over).unwrap()["tooLarge"],
+        json!(true)
+    );
+    assert_eq!(too_large(f.heard()), [json!({ "id": id })]);
 }
 
 fn scene(label: &str) -> String {
@@ -333,4 +394,111 @@ fn a_window_that_goes_forgets_the_canvases_it_had_open() {
     assert_eq!(live.window_of("c1"), None);
     assert_eq!(live.window_of("c2"), None);
     assert_eq!(live.window_of("c3").as_deref(), Some("main"));
+}
+
+fn titled(id: &str, title: &str) -> CanvasUpdateInput {
+    serde_json::from_value(json!({ "id": id, "title": title })).unwrap()
+}
+
+fn titles(heard: &[(String, Value)]) -> Vec<Value> {
+    heard
+        .iter()
+        .filter(|(name, _)| name == CanvasUpdatedEvent::NAME)
+        .map(|(_, payload)| payload["canvas"]["title"].clone())
+        .collect()
+}
+
+/// #3547 Events: an editor saving 20 times a second sends one `canvas:updated` per window, and
+/// the window's end sends the newest save. An hour-long window holds every save after the first.
+#[test]
+fn saves_inside_one_window_announce_the_canvas_once() {
+    use tauri::async_runtime::block_on as block;
+    let f = opened();
+    f.app
+        .manage(CanvasUpdates::with_window(Duration::from_secs(3600)));
+    let app = || f.app.handle().clone();
+    let id = block(canvas_create(app(), CanvasCreateInput::default()))
+        .unwrap()
+        .summary
+        .id;
+    for n in 0..20 {
+        block(canvas_update(app(), titled(&id, &format!("t{n}")))).unwrap();
+    }
+    let updated: Vec<_> = f
+        .heard()
+        .into_iter()
+        .filter(|(name, _)| name == CanvasUpdatedEvent::NAME)
+        .collect();
+    assert_eq!(updated.len(), 1);
+    assert_eq!(updated[0].1["canvas"]["title"], json!("t0"));
+}
+
+/// The window's end delivers the newest save, and a delete drops a save still held, so no
+/// update follows the delete.
+#[test]
+fn the_last_save_arrives_and_none_follows_a_delete() {
+    use tauri::async_runtime::block_on as block;
+    let f = opened();
+    f.app
+        .manage(CanvasUpdates::with_window(Duration::from_millis(100)));
+    let app = || f.app.handle().clone();
+    let id = block(canvas_create(app(), CanvasCreateInput::default()))
+        .unwrap()
+        .summary
+        .id;
+    for n in 0..5 {
+        block(canvas_update(app(), titled(&id, &format!("t{n}")))).unwrap();
+    }
+    let mut heard = Vec::new();
+    let deadline = std::time::Instant::now() + WAIT;
+    while titles(&heard).last() != Some(&json!("t4")) {
+        assert!(std::time::Instant::now() < deadline, "t4 never arrived");
+        std::thread::sleep(Duration::from_millis(20));
+        heard.extend(f.heard());
+    }
+
+    block(canvas_update(app(), titled(&id, "kept"))).unwrap();
+    block(canvas_update(app(), titled(&id, "dropped"))).unwrap();
+    announce_canvas_deleted(&app(), id.clone());
+    std::thread::sleep(Duration::from_millis(500));
+    let after: Vec<_> = f.heard();
+    let deleted = after
+        .iter()
+        .position(|(name, _)| name == CanvasDeletedEvent::NAME)
+        .unwrap();
+    assert!(titles(&after[deleted..]).is_empty(), "{after:?}");
+}
+
+/// A held update is sent by the quit's `stop-schedulers` step and by the vault's close, so the
+/// last save is never lost to a quit and never reaches the next vault's windows.
+#[test]
+fn held_updates_are_sent_at_quit_and_at_vault_close() {
+    use tauri::async_runtime::block_on as block;
+    let f = opened();
+    f.app
+        .manage(CanvasUpdates::with_window(Duration::from_secs(3600)));
+    let app = || f.app.handle().clone();
+    let session = f.app.state::<Session>().inner().clone();
+    let quit = watch_canvas_updates(&app(), &session);
+    let id = block(canvas_create(app(), CanvasCreateInput::default()))
+        .unwrap()
+        .summary
+        .id;
+    let save = |title: &str| block(canvas_update(app(), titled(&id, title))).unwrap();
+
+    save("a");
+    save("held at quit");
+    f.heard();
+    let context = ShutdownContext {
+        installing_update: false,
+        reason: ShutdownReason::Quit,
+    };
+    block(quit(context, Deadline::after(WAIT))).unwrap();
+    assert_eq!(titles(&f.heard()), [json!("held at quit")]);
+
+    save("b");
+    save("held at close");
+    f.heard();
+    session.close();
+    assert_eq!(titles(&f.heard()), [json!("held at close")]);
 }

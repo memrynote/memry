@@ -322,6 +322,87 @@ async fn unsubscribe_drops_the_source_and_its_mirror() {
     ));
 }
 
+/// `updateIcsCalendar` (`ics-subscriptions.test.ts` rename / recolour): the synced row takes the
+/// new name and colour; a blank title, an unknown colour, a removed feed and another provider's
+/// source are refused and leave the row as it was.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn update_renames_and_recolours_a_live_subscription_only() {
+    let rig = Rig::new().await;
+    let open = rig.open().await;
+    let id = rig
+        .feeds
+        .subscribe(&rig.session, &open, URL, None)
+        .await
+        .unwrap()
+        .source_id;
+    let source = |open: &OpenVault| {
+        open.vault
+            .calendar(with_device_key())
+            .unwrap()
+            .sources()
+            .unwrap()
+            .into_iter()
+            .find(|s| s.id == id)
+            .unwrap()
+    };
+    let before = source(&open);
+    rig.take_changes();
+
+    rig.feeds
+        .update(&open, &id, Some("  Family  "), Some("tomato"))
+        .await
+        .unwrap();
+    let renamed = source(&open);
+    assert_eq!(renamed.title, "Family");
+    assert!(renamed.color.is_some() && renamed.color != before.color);
+    assert_eq!(
+        rig.take_changes(),
+        [
+            FeedChange::Projection(id.clone()),
+            FeedChange::Source(id.clone())
+        ]
+    );
+
+    rig.feeds
+        .update(&open, &id, None, Some("basil"))
+        .await
+        .unwrap();
+    assert_eq!(source(&open).title, "Family", "an absent title is kept");
+
+    let recoloured = source(&open);
+    assert!(matches!(
+        rig.feeds.update(&open, &id, Some("   "), None).await,
+        Err(FeedsError::Invalid(_))
+    ));
+    assert!(matches!(
+        rig.feeds
+            .update(&open, &id, Some(&"x".repeat(201)), None)
+            .await,
+        Err(FeedsError::Invalid(_))
+    ));
+    assert!(matches!(
+        rig.feeds.update(&open, &id, None, Some("chartreuse")).await,
+        Err(FeedsError::Invalid(_))
+    ));
+    let kept = source(&open);
+    assert_eq!(
+        (kept.title, kept.color),
+        (recoloured.title, recoloured.color)
+    );
+
+    assert!(matches!(
+        rig.feeds
+            .update(&open, "google-calendar:work", Some("X"), None)
+            .await,
+        Err(FeedsError::NotFound(_))
+    ));
+    rig.feeds.unsubscribe(&open, &id).await.unwrap();
+    assert!(matches!(
+        rig.feeds.update(&open, &id, Some("X"), None).await,
+        Err(FeedsError::NotFound(_))
+    ));
+}
+
 /// Subscribes in a first open, then forgets the fetch state, so the feed is due.
 async fn due_feed(rig: &Rig) -> String {
     let open = rig.open().await;

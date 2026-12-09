@@ -218,12 +218,19 @@ export const commands = {
 	 *  (`unsupported_platform`, `unavailable`, `permission_denied`, `sync_failed`).
 	 */
 	calendarEventkitRequestAccess: () => __TAURI_INVOKE<EventKitAuthorizationStatus>("calendar_eventkit_request_access"),
+	/**  `calendar:open-os-calendar-settings`: `success: false` off macOS, where no pane exists. */
+	calendarOpenOsSettings: () => __TAURI_INVOKE<OpenCalendarSettingsResult>("calendar_open_os_settings"),
 	/**  `calendar:refresh-ics`: a feed failure is already recorded on the source, which shows it. */
 	calendarRefreshIcs: (input: IcsSourceInput) => __TAURI_INVOKE<IcsMutationView>("calendar_refresh_ics", { input }),
 	/**  `calendar:subscribe-ics`. */
 	calendarSubscribeIcs: (input: IcsSubscribeInput) => __TAURI_INVOKE<IcsMutationView>("calendar_subscribe_ics", { input }),
 	/**  `calendar:unsubscribe-ics`. */
 	calendarUnsubscribeIcs: (input: IcsSourceInput) => __TAURI_INVOKE<IcsMutationView>("calendar_unsubscribe_ics", { input }),
+	/**
+	 *  `calendar:update-ics`: a rename or recolour. Any refusal throws, as the handler's `withDb`
+	 *  answered `success: false` with its message.
+	 */
+	calendarUpdateIcs: (input: IcsUpdateInput) => __TAURI_INVOKE<IcsMutationView>("calendar_update_ics", { input }),
 	/**
 	 *  `calendar:get-provider-status` (`buildProviderStatus`), with the provider's capabilities when
 	 *  `includeCapabilities` asks and this OS offers it.
@@ -542,7 +549,10 @@ export const commands = {
 	 *  the synced `general.language`, and tells every window.
 	 */
 	localeSet: (locale: string) => __TAURI_INVOKE<null>("locale_set", { locale }),
-	/**  `sync:approve-linking`: sends the master key and the account's vault list to the device. */
+	/**
+	 *  `sync:approve-linking`: sends the master key, the account's vault list and this device's
+	 *  Google Calendar tokens to the device.
+	 */
 	syncApproveLinking: (sessionId: string) => __TAURI_INVOKE<null>("sync_approve_linking", { sessionId }),
 	/**  `sync:complete-linking-qr`, one poll (the renderer polls every 3 s). */
 	syncCompleteLinkingQr: (sessionId: string) => __TAURI_INVOKE<LinkPollView>("sync_complete_linking_qr", { sessionId }),
@@ -4258,6 +4268,13 @@ export type IcsSubscribeInput = {
 	title?: string | null,
 };
 
+/**  `UpdateIcsCalendarSchema`: `color` is a palette name (`CalendarEventColorSchema`). */
+export type IcsUpdateInput = {
+	sourceId: string,
+	title?: string | null,
+	color?: string | null,
+};
+
 /**
  *  `imageMode`: how a filing into notes takes an image capture. Electron's `undefined` is
  *  `link`.
@@ -5745,6 +5762,10 @@ export type OneNoteAuthStatus = {
 	configured: boolean,
 	connected: boolean,
 	account: OneNoteAccountInfo | null,
+};
+
+export type OpenCalendarSettingsResult = {
+	success: boolean,
 };
 
 export type OpenSettingsResult = {

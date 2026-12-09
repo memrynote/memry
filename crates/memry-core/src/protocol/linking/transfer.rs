@@ -2,7 +2,8 @@
 //!
 //! **Hard-fail, and that is the whole reason this file exists.** §3.10 makes
 //! provider auth soft-fail — present and undecryptable is a warning, and a
-//! client MAY ignore the block entirely, so this core does — while a vault
+//! client MAY ignore the block entirely, as this core does unless a desktop
+//! shell opts in ([`super::provider_auth`]) — while a vault
 //! transfer that is present and fails its MAC or its decrypt MUST fail the link
 //! and clear the session. Absent is not a failure: the client proceeds with an
 //! empty vault list.

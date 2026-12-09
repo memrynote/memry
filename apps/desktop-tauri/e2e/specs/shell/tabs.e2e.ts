@@ -23,7 +23,7 @@ import { createNote, openFromSidebar } from '../../harness/notes'
 import type { Locator } from '../../harness/pw-compat/locator'
 import type { Page } from '../../harness/pw-compat/page'
 import { test as base, expect } from '../../harness/test'
-import type { TauriApp } from '../../harness/tauri-lifecycle'
+import { restart, type TauriApp } from '../../harness/tauri-lifecycle'
 
 const MOD = process.platform === 'darwin' ? 'Meta' : 'Control'
 
@@ -407,6 +407,37 @@ test.describe('Session Persistence', () => {
   test('should have a tab on fresh launch (default Inbox)', async ({ page }) => {
     expect(await tabs(page).count()).toBeGreaterThanOrEqual(1)
     expect((await activeTab(page).textContent())?.trim()).toBeTruthy()
+  })
+
+  // #3547: a graceful quit and a relaunch on the same app-data dir bring back the panes, their
+  // tabs and the active tab. Electron's spec has no relaunch case; `tab-session-restore` covers a
+  // single note tab and the quit kinds.
+  test('should restore split panes and their tabs after a graceful quit and relaunch', async ({
+    app,
+    page
+  }) => {
+    const panes = page.locator(SELECTORS.tabPane)
+    const paneTab = (pane: Locator, title: string) =>
+      pane.locator(`${SELECTORS.tab}:has-text("${title}")`)
+    const activePaneTab = () =>
+      page.locator(`${SELECTORS.tabPane}[data-pane-active="true"] ${SELECTORS.activeTab}`)
+
+    await openPage(page, 'journal')
+    await splitTasksRight(app, page)
+    await expect(activePaneTab()).toHaveCount(1)
+    await expect(activePaneTab()).toContainText('Tasks')
+
+    await restart(app)
+    await appReady(page)
+    await waitForAppReady(page)
+
+    await expect(panes).toHaveCount(2, { timeout: 30_000 })
+    for (const title of ['Journal', 'Inbox']) {
+      await expect(paneTab(panes.nth(0), title)).toHaveCount(1)
+    }
+    await expect(paneTab(panes.nth(0), 'Tasks')).toHaveCount(0)
+    await expect(paneTab(panes.nth(1), 'Tasks')).toHaveCount(1)
+    await expect(activePaneTab()).toContainText('Tasks')
   })
 })
 

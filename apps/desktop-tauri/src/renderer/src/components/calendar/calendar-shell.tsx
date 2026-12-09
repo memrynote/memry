@@ -338,6 +338,7 @@ export function CalendarShell({
         {...chipViewProps}
         onMoveEvent={onMoveEvent}
         todayRequestKey={todayRequestKey}
+        weekStartsOn={weekStartsOn}
         onQuickSave={onQuickSave}
         onVisibleDayStartChange={(_, startDate) => onWeekVisibleRangeChange?.(startDate)}
       />
