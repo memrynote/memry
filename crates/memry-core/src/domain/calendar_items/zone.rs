@@ -63,6 +63,15 @@ pub fn local_date(zone: &dyn LocalZone, utc_ms: i64) -> CivilDate {
 /// midnight of the day, memrynote's own events local midnight. The two agree
 /// only at a zero offset, so the shape tells which reading to use.
 pub fn all_day_date(zone: &dyn LocalZone, value: &str) -> Option<CivilDate> {
+    if !day_reads_in_zone(value) {
+        return CivilDate::parse_key(value.get(..10)?);
+    }
+    Some(local_date(zone, instants::to_epoch_ms(value)?))
+}
+
+/// A stored all-day value whose day depends on the reader's zone: memrynote's own local
+/// midnight, not a date or a provider's UTC midnight ([`all_day_date`]).
+pub fn day_reads_in_zone(value: &str) -> bool {
     let utc_midnight = value
         .get(10..)
         .and_then(|rest| rest.strip_prefix("T00:00:00")?.strip_suffix('Z'))
@@ -72,10 +81,7 @@ pub fn all_day_date(zone: &dyn LocalZone, value: &str) -> Option<CivilDate> {
                     .strip_prefix('.')
                     .is_some_and(|z| !z.is_empty() && z.bytes().all(|b| b == b'0'))
         });
-    if value.len() == 10 || utc_midnight {
-        return CivilDate::parse_key(value.get(..10)?);
-    }
-    Some(local_date(zone, instants::to_epoch_ms(value)?))
+    value.len() != 10 && !utc_midnight
 }
 
 /// `allDayDateRange`: the first day and the exclusive end day a provider
