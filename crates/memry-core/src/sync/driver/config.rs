@@ -6,7 +6,7 @@ use std::sync::Arc;
 use crate::protocol::types::Declaration;
 use crate::sync::delete_keep::OwnWrites;
 use crate::sync::first_sync::FirstSyncLimits;
-use crate::sync::push::CrdtFlushPacing;
+use crate::sync::push::{CrdtFlushPacing, PrePushHook};
 
 /// How a driver syncs.
 #[derive(Debug, Clone)]
@@ -26,6 +26,21 @@ pub struct DriverConfig {
     /// Paces each document's body flush, which then merges its rows
     /// ([`crate::sync::push::PushCoordinator::with_crdt_flush`]). `None` pushes each row alone.
     pub crdt_flush: Option<Arc<dyn CrdtFlushPacing>>,
+    /// Work an item type needs done before it pushes, registered on the driver's push
+    /// coordinator ([`crate::sync::push::PushCoordinator::with_pre_push_hook`]).
+    pub pre_push_hooks: PrePushHooks,
+}
+
+/// `(item type, hook)` pairs; a later pair for a type replaces the earlier one.
+#[derive(Clone, Default)]
+pub struct PrePushHooks(pub Vec<(String, Arc<dyn PrePushHook>)>);
+
+impl std::fmt::Debug for PrePushHooks {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_list()
+            .entries(self.0.iter().map(|(item_type, _)| item_type))
+            .finish()
+    }
 }
 
 impl DriverConfig {
@@ -39,6 +54,7 @@ impl DriverConfig {
             vault_root: None,
             own_writes: None,
             crdt_flush: None,
+            pre_push_hooks: PrePushHooks::default(),
         }
     }
 }

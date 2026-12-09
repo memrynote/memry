@@ -3,6 +3,7 @@
 //! and `canvas/library-file.ts`). The record and its sync live in
 //! [`memry_core::domain::canvas`]; the file text in its `file_format`.
 
+pub mod asset_sync;
 pub mod assets;
 pub mod dirs;
 mod files;

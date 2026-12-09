@@ -15,13 +15,14 @@ use std::time::Duration;
 use futures_util::future::BoxFuture;
 use memry_core::api::search::Search;
 use memry_core::api::vault::Vault;
+use memry_core::domain::canvas;
 use memry_core::seams::reachability::Reachability;
 use memry_core::seams::secure_store::SecureStore;
-use memry_core::sync::driver::ApplyObserver;
 use tokio::sync::broadcast;
 
 use super::binding::{Applied, BindingChoice, BindingState};
 use super::{AccountError, AccountKeyCheck, AccountService};
+use crate::canvas::asset_sync::CanvasHolds;
 use crate::canvas::mirror::{CanvasMirror, CanvasSyncedHook};
 use crate::canvas::service::CanvasService;
 use crate::registry::VaultRegistry;
@@ -158,19 +159,29 @@ pub struct SyncWiring {
 
 /// The canvas documents follow what sync applies; with no canvas store they do not, and the
 /// next open's reconcile catches them up.
-fn canvas_mirror(
+/// Synced canvases reach their documents and images ([`CanvasMirror`]), and a canvas holds the
+/// chunks of its images before it pushes ([`CanvasHolds`]).
+fn with_canvases(
+    backend: VaultSyncBackend,
     open: &OpenVault,
     store: &Arc<dyn SecureStore>,
     synced: &CanvasSyncedHook,
-) -> Option<Arc<dyn ApplyObserver>> {
+) -> VaultSyncBackend {
     match CanvasService::open(open, Arc::clone(store)) {
-        Ok(service) => Some(Arc::new(CanvasMirror {
-            service,
-            synced: Arc::clone(synced),
-        })),
+        Ok(service) => {
+            let service = Arc::new(service);
+            let mirror = CanvasMirror {
+                service: Arc::clone(&service),
+                synced: Arc::clone(synced),
+            };
+            let holds = CanvasHolds::new(service, Arc::clone(store));
+            backend
+                .with_observer(Arc::new(mirror))
+                .with_pre_push_hook(canvas::ITEM_TYPE, Arc::new(holds))
+        }
         Err(error) => {
             tracing::error!(scope = "CanvasMirror", %error, "synced canvases will not reach their documents");
-            None
+            backend
         }
     }
 }
@@ -279,10 +290,7 @@ impl SyncWiring {
                 )),
             None => backend,
         };
-        let backend = match canvas_mirror(open, &self.store, &self.on_canvas) {
-            Some(mirror) => backend.with_observer(mirror),
-            None => backend,
-        };
+        let backend = with_canvases(backend, open, &self.store, &self.on_canvas);
         let supervisor = SyncSupervisor::start(
             &self.runtime,
             SupervisorParts {

@@ -368,8 +368,8 @@ export const commands = {
 	/**  Every live board in the order every device agrees on. */
 	homePagesList: () => __TAURI_INVOKE<HomePageView[]>("home_pages_list"),
 	/**
-	 *  Brings the board's cover files in line with its cover. Until Step 30f syncs cover bytes,
-	 *  this only prunes files the cover no longer names.
+	 *  Brings the board's cover files in line with its cover: prunes the files it no longer names,
+	 *  then uploads or downloads its bytes.
 	 */
 	homePagesMaterializeCover: (id: string) => __TAURI_INVOKE<null>("home_pages_materialize_cover", { id }),
 	homePagesRemoveCover: (id: string) => __TAURI_INVOKE<HomePageView>("home_pages_remove_cover", { id }),
@@ -1623,8 +1623,8 @@ export const commands = {
 	/**  What the migration view shows now; `idle` on a launch that migrates nothing. */
 	migrationStatus: () => __TAURI_INVOKE<MigrationStatus>("migration_status"),
 	/**
-	 *  `canvas:can-upload-asset`: `false` until the attachment upload lands (30f), Electron's answer
-	 *  with no sync. The editor then keeps new images inline in the scene.
+	 *  `canvas:can-upload-asset`: `true` while the vault's attachment sync runs. With no vault or
+	 *  no sync (signed out) the editor keeps new images inline in the scene, Electron's answer.
 	 */
 	canvasCanUploadAsset: () => __TAURI_INVOKE<CanvasCanUploadAssetResponse>("canvas_can_upload_asset"),
 	/**  `canvas:create`. */
@@ -1655,10 +1655,7 @@ export const commands = {
 	canvasRevealInFinder: (id: string) => __TAURI_INVOKE<null>("canvas_reveal_in_finder", { id }),
 	/**  `canvas:update`. A conflict or a missing canvas fails with Electron's message. */
 	canvasUpdate: (input: CanvasUpdateInput) => __TAURI_INVOKE<CanvasUpdateResponse>("canvas_update", { input }),
-	/**
-	 *  `canvas:upload-asset`: only bytes this vault already stores (a dedup hit); the upload of new
-	 *  bytes is 30f's.
-	 */
+	/**  `canvas:upload-asset`: a dedup hit is served locally; new bytes upload under the canvas. */
 	canvasUploadAsset: (input: CanvasUploadAssetInput) => __TAURI_INVOKE<UploadedAsset>("canvas_upload_asset", { input }),
 };
 

@@ -20,7 +20,7 @@ macro_rules! canvas_folders {
 macro_rules! canvas {
     (commands $($chain:tt)*) => {
         chain!(commands [
-            crate::commands::canvas::canvas_can_upload_asset,
+            crate::commands::canvas::canvas_can_upload_asset::<Wry>,
             crate::commands::canvas::canvas_create::<Wry>,
             crate::commands::canvas::canvas_delete::<Wry>,
             crate::commands::canvas::canvas_duplicate::<Wry>,

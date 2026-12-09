@@ -6,6 +6,7 @@
 
 use std::sync::Arc;
 
+use memry_desktop::canvas::asset_sync;
 use memry_desktop::canvas::assets::{
     AssetError, CanvasUploadAssetInput, MemryAssetDescriptor, UploadedAsset,
 };
@@ -376,31 +377,36 @@ fn asset_failed(error: AssetError) -> CommandError {
             "canvas_asset_refused",
             error.to_string(),
         ),
+        AssetError::Upload(_) => CommandError::new(
+            ErrorKind::Sync,
+            "canvas_asset_upload_failed",
+            error.to_string(),
+        ),
     }
 }
 
-/// `canvas:upload-asset`: only bytes this vault already stores (a dedup hit); the upload of new
-/// bytes is 30f's.
+/// `canvas:upload-asset`: a dedup hit is served locally; new bytes upload under the canvas.
 #[tauri::command]
 #[specta::specta]
 pub async fn canvas_upload_asset<R: Runtime>(
     app: AppHandle<R>,
     input: CanvasUploadAssetInput,
 ) -> Result<UploadedAsset, CommandError> {
-    blocking("canvas_upload_asset", move || {
-        canvases(&app)?
-            .upload_asset(&input, now_ms())
-            .map_err(asset_failed)
-    })
-    .await
+    let service = Arc::new(canvases(&app)?);
+    asset_sync::upload_asset(service, input, now_ms())
+        .await
+        .map_err(asset_failed)
 }
 
-/// `canvas:can-upload-asset`: `false` until the attachment upload lands (30f), Electron's answer
-/// with no sync. The editor then keeps new images inline in the scene.
+/// `canvas:can-upload-asset`: `true` while the vault's attachment sync runs. With no vault or
+/// no sync (signed out) the editor keeps new images inline in the scene, Electron's answer.
 #[tauri::command]
 #[specta::specta]
-pub async fn canvas_can_upload_asset() -> Result<CanvasCanUploadAssetResponse, CommandError> {
-    Ok(CanvasCanUploadAssetResponse { can_upload: false })
+pub async fn canvas_can_upload_asset<R: Runtime>(
+    app: AppHandle<R>,
+) -> Result<CanvasCanUploadAssetResponse, CommandError> {
+    let can_upload = canvases(&app).is_ok_and(|service| service.can_upload_assets());
+    Ok(CanvasCanUploadAssetResponse { can_upload })
 }
 
 /// `canvas:get-asset`.

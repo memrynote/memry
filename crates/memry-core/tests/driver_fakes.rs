@@ -641,6 +641,7 @@ impl Desktop {
                 vault_root: None,
                 own_writes: None,
                 crdt_flush: None,
+                pre_push_hooks: Default::default(),
             },
             seeds: Vec::new(),
             pass_gate: Arc::default(),
