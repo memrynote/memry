@@ -18,7 +18,7 @@ mod os_drag;
 mod reveal;
 mod shell;
 mod shell_integrations;
-mod sticky;
+pub mod sticky;
 mod sync;
 mod updater;
 pub mod vault_writeback;
@@ -140,6 +140,7 @@ fn manage_dialog_queue(app: &AppHandle<Wry>) -> Result<(), CommandError> {
     app.manage(reveal::RevealLog::default());
     app.manage(reveal::OsOpenLog::default());
     app.manage(shell::ContextMenuProbe::default());
+    app.manage(sticky::OpenTimes::new(std::time::Instant::now()));
     Ok(())
 }
 
