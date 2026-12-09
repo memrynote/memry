@@ -1,11 +1,12 @@
 // The sandbox vault (Step 32j2, #3549; Electron `prepareSandboxVault` and `ensureSandboxVault`):
 // generated in the app's own data folder from the bundled template, opened like any vault, and
 // kept out of the vault list and out of "last vault", so a relaunch lands on the user's vault.
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { navigateTo } from '../../harness/app-helpers'
 import { appReady } from '../../harness/app-ready'
+import { DIAGNOSTICS_DIR } from '../../harness/page-diagnostics'
 import { appInfo } from '../../harness/tauri-lifecycle'
 import type { Page } from '../../harness/pw-compat/page'
 import { test, expect } from '../../harness/test'
@@ -79,7 +80,16 @@ test('the sandbox opens from the vault switcher on Home, with today\u2019s journ
   await page.keyboard.press(`${process.platform === 'darwin' ? 'Meta' : 'Control'}+Shift+O`)
   await page.locator('[data-slot="picker-content"] [data-sandbox-vault]').first().click()
   await expect.poll(async () => (await vaultStatus(page)).path, { timeout: 45_000 }).toBe(sandbox)
-  await appReady(page)
+  // TEMP diagnostics (S32): what the renderer shows if the shell never mounts in the sandbox.
+  await appReady(page).catch(async (error: unknown) => {
+    mkdirSync(DIAGNOSTICS_DIR, { recursive: true })
+    await page.screenshot({ path: join(DIAGNOSTICS_DIR, 'sandbox-shell.png') }).catch(() => {})
+    const shown = await page
+      .evaluate(() => document.body.innerText.slice(0, 1500))
+      .catch((e: unknown) => String(e))
+    console.log('[sandbox-diag] body text:', JSON.stringify(shown))
+    throw error
+  })
 
   await navigateTo(page, 'home')
   await expect(page.locator('[data-testid="home-page"]')).toBeVisible({ timeout: 15_000 })
