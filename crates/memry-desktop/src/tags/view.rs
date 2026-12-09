@@ -9,6 +9,14 @@ use serde::{Deserialize, Serialize};
 
 use crate::notes::view::SortOrder;
 
+/// `JournalTagCount`: a tag's smallest spelling and how many notes carry it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct JournalTagCount {
+    pub tag: String,
+    pub count: u32,
+}
+
 /// `TagWithCount`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]

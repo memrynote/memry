@@ -6,7 +6,9 @@ const commands = vi.hoisted(() => ({
   searchGetStats: vi.fn(),
   searchGetReasons: vi.fn(),
   searchAddReason: vi.fn(),
-  searchClearReasons: vi.fn()
+  searchClearReasons: vi.fn(),
+  searchGetAllTags: vi.fn(),
+  vaultReindex: vi.fn()
 }))
 
 vi.mock('../../../generated/bindings', () => ({ commands }))
@@ -29,6 +31,27 @@ describe('searchService', () => {
   it('answers a cleared list as the palette expects it', async () => {
     commands.searchClearReasons.mockResolvedValue(null)
     await expect(searchService.clearReasons()).resolves.toEqual({ cleared: true })
+  })
+
+  it('reads every tag through the command', async () => {
+    commands.searchGetAllTags.mockResolvedValue(['Errand', 'Work', 'later'])
+    await expect(searchService.getAllTags()).resolves.toEqual(['Errand', 'Work', 'later'])
+  })
+
+  it('starts a rebuild over the vault reindex and answers as Electron does', async () => {
+    commands.vaultReindex.mockResolvedValue(null)
+    await expect(searchService.rebuildIndex()).resolves.toEqual({ started: true })
+    expect(commands.vaultReindex).toHaveBeenCalledTimes(1)
+
+    commands.vaultReindex.mockRejectedValue({
+      kind: 'not_found',
+      code: 'no_vault_open',
+      message: 'No vault is open'
+    })
+    await expect(searchService.rebuildIndex()).resolves.toEqual({
+      started: false,
+      error: 'Rebuild failed'
+    })
   })
 
   it('lets a refused command reach the caller', async () => {

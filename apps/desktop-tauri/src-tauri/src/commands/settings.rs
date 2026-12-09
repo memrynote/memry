@@ -229,6 +229,48 @@ pub async fn settings_set_local(
     announce(&app, &change.group, change.fields)
 }
 
+/// `settings:get` (`settings-handlers.ts:572`): a flat key's stored text, as Electron's
+/// `getSetting` reads its `settings` row; Electron's flat rows live in `local_settings`, where
+/// the import put them. `None` when never written or with no vault open. A group's name or a
+/// key the local store does not hold is refused: a group is read through its own commands.
+#[tauri::command]
+#[specta::specta]
+pub async fn settings_get<R: Runtime>(
+    app: AppHandle<R>,
+    key: String,
+) -> Result<Option<String>, CommandError> {
+    let service = app.state::<SettingsService>().inner().clone();
+    let vault = app.state::<Session>().current();
+    blocking("settings_get", move || {
+        service
+            .get_local_text(vault.as_ref(), &key)
+            .map_err(map_error)
+    })
+    .await
+}
+
+/// `settings:set` (`settings-handlers.ts:582`): replaces a flat key's stored text, then
+/// `settings-changed` names the key and `setting_changed` is tracked for it. Refuses with no
+/// vault open, and refuses a group's name as [`settings_get`] does.
+#[tauri::command]
+#[specta::specta]
+pub async fn settings_set<R: Runtime>(
+    app: AppHandle<R>,
+    key: String,
+    value: String,
+) -> Result<(), CommandError> {
+    let service = app.state::<SettingsService>().inner().clone();
+    let vault = app.state::<Session>().current();
+    let change = blocking("settings_set", move || {
+        service
+            .set_local_text(vault.as_ref(), &key, &value)
+            .map_err(map_error)
+    })
+    .await?;
+    notify(&app, &change.group, change.fields);
+    Ok(())
+}
+
 /// `settings:getAISettings`: the AI switches of the open vault, or their defaults.
 #[tauri::command]
 #[specta::specta]

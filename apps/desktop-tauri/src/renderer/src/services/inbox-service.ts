@@ -51,6 +51,7 @@ import {
   type InboxUpdatedEvent,
   type TrackSuggestionInput
 } from '../../../generated/bindings'
+import type { PlainChecklistsOption } from '@memry/contracts/plain-checklists'
 import { invokeBinary } from '../lib/ipc-binary'
 import {
   toActionResponse,
@@ -149,6 +150,14 @@ function withError<T extends { error?: string | null }>({
  * Electron's `FileResponse`: absent `noteId` and `error` stay absent; `fellBackToLink` (an image
  * filed as a link after an embed was asked) comes through as the command answers it.
  */
+/** `linkToNotes`' answer (`inbox/filing.ts:1456`): on success the notes linked into. */
+type LinkToNoteResponse = {
+  success: boolean
+  error?: string
+  linkedCount?: number
+  noteIds?: string[]
+}
+
 function toFileResponse(view: FileResponseView): FileResponse {
   const { noteId, fellBackToLink, ...answer } = withError(view)
   return {
@@ -172,10 +181,10 @@ function toFileResponse(view: FileResponseView): FileResponse {
  * dates as `Date`, each optional input sent as `options ?? {}`. Text capture, get, list, update,
  * archive, tags, viewed, filing and the undo calls (Step 27, #3541): Electron's
  * `inbox-crud-handlers.ts`, `inbox-query-handlers.ts` and `inbox-handlers.ts` answers. A pasted or
- * dropped file capture (#6143) sends the file as a raw body, as a voice memo does. `linkToNote`
- * is left out: no renderer calls it and no Rust command serves it.
+ * dropped file capture (#6143) sends the file as a raw body, as a voice memo does. Link to note
+ * (Step 28, #3545): Electron's `linkToNotes` answer for the one note.
  */
-export const inboxService: Omit<InboxClientAPI, 'linkToNote'> = {
+export const inboxService: InboxClientAPI = {
   captureText: async (input: CaptureTextInput): Promise<CaptureResponse> =>
     toCaptureResponse(await commands.inboxCaptureText(input)),
   get: async (id: string): Promise<InboxItem | null> => {
@@ -200,6 +209,19 @@ export const inboxService: Omit<InboxClientAPI, 'linkToNote'> = {
   file: async (input: FileItemInput): Promise<FileResponse> =>
     toFileResponse(await commands.inboxFile(input)),
   fileAllStale: (): Promise<BulkResponse> => commands.inboxFileAllStale(),
+  linkToNote: async (
+    itemId: string,
+    noteId: string,
+    tags?: string[],
+    options?: PlainChecklistsOption
+  ): Promise<LinkToNoteResponse> => {
+    const { success, error } = toFileResponse(
+      await commands.inboxLinkToNote(itemId, noteId, tags ?? [], options ?? null)
+    )
+    return success
+      ? { success, linkedCount: 1, noteIds: [noteId] }
+      : { success, ...(error ? { error } : {}) }
+  },
   convertToNote: async (
     itemId: string,
     options?: Parameters<InboxClientAPI['convertToNote']>[1]
