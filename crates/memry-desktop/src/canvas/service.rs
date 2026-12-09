@@ -147,11 +147,12 @@ pub struct CanvasUpdateInput {
     pub expected_sha256: Option<String>,
 }
 
-/// A canvas written: `too_large` when it is saved here and held back from sync.
+/// A canvas written: `too_large` is its scene's byte count when it is saved here and held back
+/// from sync.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Written {
     pub canvas: CanvasView,
-    pub too_large: bool,
+    pub too_large: Option<usize>,
 }
 
 /// The outcome of [`CanvasService::update`].
@@ -159,7 +160,8 @@ pub struct Written {
 pub enum Update {
     Saved {
         summary: CanvasSummaryView,
-        too_large: bool,
+        /// As [`Written::too_large`].
+        too_large: Option<usize>,
         /// The [`files::read_token`] of the document now on disk, the saver's next `expected_sha256`.
         sha256: Option<String>,
         /// The drawing found edited on disk, filed as a new canvas before the save.
@@ -457,19 +459,12 @@ impl CanvasService {
         }
     }
 
-    /// Drops the `canvas_files` row of each deleted canvas whose document is gone. One whose
-    /// removal failed keeps its row, so the document is not adopted back as a new canvas.
+    /// [`files::release_if_gone`] for each of these deleted canvases.
     pub(super) fn release_removed(&self, ids: &[String]) -> Result<(), StorageError> {
         self.write::<_, StorageError>(|conn| {
             for id in ids {
-                let Some(row) = files::get(conn, id)? else {
-                    continue;
-                };
-                let gone = resolve_canvas_file(&self.vault, &row.path)
-                    .map(|absolute| std::fs::symlink_metadata(absolute).is_err())
-                    .unwrap_or(true);
-                if gone {
-                    files::remove(conn, id)?;
+                if let Some(row) = files::get(conn, id)? {
+                    files::release_if_gone(conn, &self.vault, id, &row.path)?;
                 }
             }
             Ok(())
@@ -591,6 +586,14 @@ pub(super) fn written(canvas: Canvas, scene: String, sync: SyncHold) -> Written 
             sha256: Some(token),
             unreadable: None,
         },
-        too_large: sync != SyncHold::Queued,
+        too_large: held_bytes(sync),
+    }
+}
+
+/// The scene's byte count of a canvas held back from sync.
+pub(super) fn held_bytes(sync: SyncHold) -> Option<usize> {
+    match sync {
+        SyncHold::Queued => None,
+        SyncHold::TooLarge { bytes } => Some(bytes),
     }
 }

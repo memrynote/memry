@@ -69,6 +69,7 @@ pub(super) fn wiring_with_tier(
         on_folder_prune: Arc::new(|_| {}),
         tier,
         on_gate: Arc::new(|_| {}),
+        on_calendar_push: Arc::new(|| {}),
     });
     (wiring, changes)
 }

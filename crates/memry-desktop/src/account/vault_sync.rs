@@ -22,6 +22,7 @@ use tokio::sync::broadcast;
 
 use super::binding::{Applied, BindingChoice, BindingState};
 use super::{AccountError, AccountKeyCheck, AccountService};
+use crate::calendar_providers::pulled_push::{PulledMergePush, PushSoon};
 use crate::canvas::mirror::{CanvasMirror, CanvasSyncedHook};
 use crate::canvas::service::CanvasService;
 use crate::registry::VaultRegistry;
@@ -154,6 +155,8 @@ pub struct SyncWiring {
     /// Each new gate, before its supervisor starts: billing tells it the plan
     /// (`BillingService::attach_gate`).
     pub on_gate: GateHook,
+    /// A pulled page queued calendar pushes (`GoogleRunner::push_soon`).
+    pub on_calendar_push: PushSoon,
 }
 
 /// The canvas documents follow what sync applies; with no canvas store they do not, and the
@@ -170,6 +173,25 @@ fn canvas_mirror(
         })),
         Err(error) => {
             tracing::error!(scope = "CanvasMirror", %error, "synced canvases will not reach their documents");
+            None
+        }
+    }
+}
+
+/// Pulled calendar merges queue their provider push; with no calendar store they wait for the
+/// item's next local change.
+fn calendar_push(
+    open: &OpenVault,
+    store: &Arc<dyn SecureStore>,
+    push_soon: &PushSoon,
+) -> Option<Arc<dyn ApplyObserver>> {
+    match open.vault.calendar(Arc::clone(store)) {
+        Ok(calendar) => Some(Arc::new(PulledMergePush::new(
+            calendar,
+            Arc::clone(push_soon),
+        ))),
+        Err(error) => {
+            tracing::error!(scope = "PulledMergePush", %error, "pulled calendar merges will not queue a push");
             None
         }
     }
@@ -281,6 +303,10 @@ impl SyncWiring {
         };
         let backend = match canvas_mirror(open, &self.store, &self.on_canvas) {
             Some(mirror) => backend.with_observer(mirror),
+            None => backend,
+        };
+        let backend = match calendar_push(open, &self.store, &self.on_calendar_push) {
+            Some(push) => backend.with_observer(push),
             None => backend,
         };
         let supervisor = SyncSupervisor::start(
