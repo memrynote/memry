@@ -7,11 +7,14 @@ import * as http from 'node:http'
 import { invokeTest } from './invoke-test'
 import type { Page } from './pw-compat/page'
 import { expect } from './test'
+import { invoke } from './vault-commands'
 import { pollUntil } from './wait'
 
 type App = Parameters<typeof invokeTest>[0]
 
 export const FAKE_GOOGLE_EMAIL = 'calendar-e2e@example.com'
+/** The primary calendar's source row (`google-calendar:<calendar id>`). */
+export const FAKE_GOOGLE_SOURCE_ID = `google-calendar:${FAKE_GOOGLE_EMAIL}`
 const GRANTED =
   'openid https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/calendar'
 const REFRESH_TOKEN = 'fake-google-refresh'
@@ -250,6 +253,10 @@ declare global {
  * (`e2e_os_opens`), so the call is started in the page, the consent URL is read from the record,
  * and this side plays the browser: it loads the consent page, which sends it back to the app's
  * loopback with the code.
+ *
+ * The connect starts a sync pass and answers before it ends. A `calendar_refresh_provider` during
+ * that pass returns at once without syncing (`GoogleSync::sync_now` skips while a pass runs), so
+ * this waits until the pass has stamped the primary calendar's `lastSyncedAt`.
  */
 export async function connectFakeGoogle(app: App, page: Page, fake: FakeGoogle): Promise<void> {
   await page.evaluate(() => {
@@ -275,4 +282,18 @@ export async function connectFakeGoogle(app: App, page: Page, fake: FakeGoogle):
   const outcome = await page.evaluate(() => window.__memryGoogleConnect)
   expect(outcome).toMatchObject({ ok: true, value: { success: true } })
   expect((outcome?.value as ConnectAnswer | undefined)?.error).toBeUndefined()
+  const synced = await pollUntil(
+    async () => {
+      const { sources } = await invoke<{ sources: { id: string; lastSyncedAt: string | null }[] }>(
+        page,
+        'calendar_list_sources',
+        { input: { provider: 'google' } }
+      )
+      return (
+        sources.find((source) => source.id === FAKE_GOOGLE_SOURCE_ID)?.lastSyncedAt ?? undefined
+      )
+    },
+    { timeoutMs: 30_000 }
+  )
+  if (!synced) throw new Error('the connect pass never synced the primary calendar')
 }

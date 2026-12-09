@@ -4,10 +4,16 @@
 // side effects and called Google directly. Here a local fake Google (`harness/google-calendar.ts`,
 // `MEMRY_TEST_GOOGLE_ORIGIN`) stands in for the account, so the case always runs and drives the
 // real entry points: `calendar_connect_provider` through the OAuth loopback,
-// `calendar_refresh_provider` for the pull (Electron's `syncGoogleCalendarSource`) and
+// `calendar_retry_source_sync` on the primary calendar for the pull (Electron's
+// `syncGoogleCalendarSourceForE2E`, one source) and
 // `calendar_get_range` for what the vault holds.
 import { appReady } from '../../harness/app-ready'
-import { type FakeGoogle, connectFakeGoogle, startFakeGoogle } from '../../harness/google-calendar'
+import {
+  FAKE_GOOGLE_SOURCE_ID,
+  type FakeGoogle,
+  connectFakeGoogle,
+  startFakeGoogle
+} from '../../harness/google-calendar'
 import { vaultOpen } from '../../harness/notes'
 import type { Page } from '../../harness/pw-compat/page'
 import { expect, test as base } from '../../harness/test'
@@ -57,13 +63,13 @@ test.describe('Google Calendar two-way sync (direct-pull verification)', () => {
     })
     expect(remoteId).toBeTruthy()
 
-    // #when the desktop pulls from Google
-    const refreshed = await invoke<{ success: boolean; error?: string }>(
+    // #when the desktop pulls the calendar from Google
+    const pulled = await invoke<{ success: boolean; error?: string | null }>(
       page,
-      'calendar_refresh_provider',
-      { input: { provider: 'google' } }
+      'calendar_retry_source_sync',
+      { input: { sourceId: FAKE_GOOGLE_SOURCE_ID } }
     )
-    expect(refreshed).toMatchObject({ success: true })
+    expect(pulled).toMatchObject({ success: true })
 
     // #then the event is in the vault's calendar with its title and times
     const range = await invoke<{ items: RangeItem[] }>(page, 'calendar_get_range', {
