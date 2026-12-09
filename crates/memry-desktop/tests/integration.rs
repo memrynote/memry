@@ -277,6 +277,8 @@ mod folder_view_cases;
 mod fs_atomic;
 #[path = "home_boards.rs"]
 mod home_boards;
+#[path = "home_cover_links.rs"]
+mod home_cover_links;
 #[path = "home_covers.rs"]
 mod home_covers;
 #[path = "http.rs"]
