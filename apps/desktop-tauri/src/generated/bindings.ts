@@ -497,6 +497,11 @@ export const commands = {
 	 *  deletes again with `permanent` (#4140).
 	 */
 	journalDeleteEntry: (date: string, permanent: boolean | null) => __TAURI_INVOKE<JournalDeleteOutput>("journal_delete_entry", { date, permanent }),
+	/**
+	 *  Each tag of the notes and journal days with its count, most used first
+	 *  (`journal:getAllTags`).
+	 */
+	journalGetAllTags: () => __TAURI_INVOKE<JournalTagCount[]>("journal_get_all_tags"),
 	/**  The tasks due on `date` and the count overdue before it (`journal:getDayContext`). */
 	journalGetDayContext: (date: string) => __TAURI_INVOKE<DayContextView>("journal_get_day_context", { date }),
 	/**  The day's entry, `null` when it has no file. Browsing never makes a day. */
@@ -665,6 +670,8 @@ export const commands = {
 	notesGet: (id: string) => __TAURI_INVOKE<NoteView | null>("notes_get", { id }),
 	/**  `notes:get-all-positions`: every hand-ordered item's slot, by path. */
 	notesGetAllPositions: () => __TAURI_INVOKE<{ [key in string]: number }>("notes_get_all_positions"),
+	/**  `notes:get-positions`: the hand-ordered items directly in the folder (`""` is the root). */
+	notesGetPositions: (folderPath: string) => __TAURI_INVOKE<FolderPosition[]>("notes_get_positions", { folderPath }),
 	notesGetByPath: (path: string) => __TAURI_INVOKE<NoteView | null>("notes_get_by_path", { path }),
 	/**
 	 *  `notes:get-carried-tasks`: the tasks a delete of these notes and folders would leave behind
@@ -915,6 +922,11 @@ export const commands = {
 	/**  `search:clear-reasons`. */
 	searchClearReasons: () => __TAURI_INVOKE<null>("search_clear_reasons"),
 	/**
+	 *  `search:get-all-tags`: every tag of the notes, tasks and captures, sorted; none with no vault
+	 *  open or when the read fails.
+	 */
+	searchGetAllTags: () => __TAURI_INVOKE<string[]>("search_get_all_tags"),
+	/**
 	 *  `search:get-reasons`: the recently opened results, newest first. A failed read answers none,
 	 *  as Electron does.
 	 */
@@ -930,6 +942,14 @@ export const commands = {
 	searchQuick: (text: string, noteFileTypes: string[] | null) => __TAURI_INVOKE<QuickSearchResponse>("search_quick", { text, noteFileTypes }),
 	/**  Stores the zoom factor for the next launch's first paint (`startupValues`). */
 	appSetZoomFactor: (factor: number | null) => __TAURI_INVOKE<null>("app_set_zoom_factor", { factor }),
+	/**
+	 *  `settings:get` (`settings-handlers.ts:572`): a flat key's stored text, as Electron's
+	 *  `getSetting` reads its `settings` row; Electron's flat rows live in `local_settings`, where
+	 *  the import put them. `None` when never written or with no vault open. A group's name, a key
+	 *  another owner holds ([`require_flat_key`]) or a key the local store does not hold is refused:
+	 *  a group is read through its own commands.
+	 */
+	settingsGet: (key: string) => __TAURI_INVOKE<string | null>("settings_get", { key }),
 	/**  `settings:getAISettings`: the AI switches of the open vault, or their defaults. */
 	settingsGetAi: () => __TAURI_INVOKE<AiSettings>("settings_get_ai"),
 	/**
@@ -948,6 +968,12 @@ export const commands = {
 	 *  departures from a default, so they stay.
 	 */
 	settingsResetKeyboard: () => __TAURI_INVOKE<null>("settings_reset_keyboard"),
+	/**
+	 *  `settings:set` (`settings-handlers.ts:582`): replaces a flat key's stored text, then
+	 *  `settings-changed` names the key and `setting_changed` is tracked for it. Refuses with no
+	 *  vault open, and refuses a group's name as [`settings_get`] does.
+	 */
+	settingsSet: (key: string, value: string) => __TAURI_INVOKE<null>("settings_set", { key, value }),
 	/**
 	 *  `settings:setAISettings` (`writeAISettings`): writes the switches, forgets the fold's
 	 *  agent detection when a switch the fold reads changed (`refreshNoteFold`), and announces
@@ -1409,6 +1435,13 @@ export const commands = {
 	inboxFile: (input: FileItemInput) => __TAURI_INVOKE<FileResponse>("inbox_file", { input }),
 	/**  `inbox:fileAllStale`: every stale capture into `Unsorted`. */
 	inboxFileAllStale: () => __TAURI_INVOKE<BulkResponse>("inbox_file_all_stale"),
+	/**
+	 *  `inbox:link-to-note` (`inbox-handlers.ts:169`): `linkToNote`, which is `linkToNotes` with the
+	 *  one note, no folder and no image mode (`inbox/filing.ts:1135`), the filing `inbox:file` makes
+	 *  for a `note` destination. A tag refusal rejects; a refused filing answers `success: false`.
+	 *  Tracked as `filed_action: linked`, as desktop's handler does.
+	 */
+	inboxLinkToNote: (itemId: string, noteId: string, tags: string[] | null, options: PlainChecklistsOption | null) => __TAURI_INVOKE<FileResponse>("inbox_link_to_note", { itemId, noteId, tags, options }),
 	/**  `inbox:get`: one live capture, or `null`. */
 	inboxGet: (id: string) => __TAURI_INVOKE<InboxItemView | null>("inbox_get", { id }),
 	/**  `inbox:getFilingHistory`. */
@@ -4026,6 +4059,13 @@ export type FolderConfigView = {
 	summaries?: Value | null,
 };
 
+/**  One `note_positions` row as Electron's `getNotesInFolder` answers it (`NotePosition`). */
+export type FolderPosition = {
+	path: string,
+	folderPath: string,
+	position: number,
+};
+
 /**  `FolderSuggestion` of `folder-view:get-folder-suggestions`. */
 export type FolderSuggestionView = {
 	/**  Folder path, `""` for the vault root. */
@@ -4867,6 +4907,12 @@ export type JournalResultMetadata = {
 	tags: string[],
 	wordCount: number | null,
 	matchedName?: string | null,
+};
+
+/**  `JournalTagCount`: a tag's smallest spelling and how many notes carry it. */
+export type JournalTagCount = {
+	tag: string,
+	count: number,
 };
 
 /**  `UpdateEntryInputSchema`. */

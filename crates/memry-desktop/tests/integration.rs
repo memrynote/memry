@@ -44,6 +44,8 @@ mod activity_scan;
 mod agent_cli_shutdown;
 #[path = "agent_desktop_describe.rs"]
 mod agent_desktop_describe;
+#[path = "agent_desktop_write.rs"]
+mod agent_desktop_write;
 #[path = "agent_gate_wiring.rs"]
 mod agent_gate_wiring;
 #[path = "agent_local_backend.rs"]

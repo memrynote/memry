@@ -36,6 +36,7 @@ macro_rules! notes {
             crate::commands::notes::notes_exists,
             crate::commands::notes::notes_get,
             crate::commands::notes::notes_get_all_positions::<Wry>,
+            crate::commands::notes::notes_get_positions::<Wry>,
             crate::commands::notes::notes_get_by_path,
             crate::commands::tasks::notes_get_carried_tasks::<Wry>,
             crate::commands::notes::notes_get_file,

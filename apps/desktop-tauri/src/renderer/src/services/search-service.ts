@@ -6,7 +6,14 @@ import type {
   SearchReason,
   AddReasonInput
 } from '@memry/contracts/search-api'
+import { getI18n } from 'react-i18next'
 import { commands, type SearchQueryInput } from '../../../generated/bindings'
+import { createLogger } from '../lib/logger'
+
+const log = createLogger('SearchService')
+
+/** `search:rebuild-index`'s answer (`search-handlers.ts:171`). */
+export type RebuildIndexResponse = { started: true } | { started: false; error: string }
 
 /**
  * The palette's search over the `search_*` commands (#3540). The commands answer the contract
@@ -39,6 +46,26 @@ export const searchService = {
   async clearReasons(): Promise<{ cleared: true }> {
     await commands.searchClearReasons()
     return { cleared: true }
+  },
+
+  /** Every tag of the notes, tasks and captures, sorted. */
+  getAllTags(): Promise<string[]> {
+    return commands.searchGetAllTags()
+  },
+
+  /**
+   * Measures every note again, as Electron's rebuild of the search index does: the index the
+   * search reads is the note index's. Answers once the rebuild started, without Electron's
+   * counts, which are known only when it ends; progress goes out as the vault's reindex events.
+   */
+  async rebuildIndex(): Promise<RebuildIndexResponse> {
+    try {
+      await commands.vaultReindex()
+      return { started: true }
+    } catch (error) {
+      log.error('search rebuild did not start', error)
+      return { started: false, error: getI18n().t('errors:search.rebuildFailed') }
+    }
   }
 }
 
