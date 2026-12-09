@@ -17,6 +17,8 @@ use memry_desktop::canvas::service::{
     CanvasView, Update, Written,
 };
 use memry_desktop::seams::secure_store::DeviceIdentityStore;
+use memry_desktop::telemetry::Service;
+use memry_desktop::telemetry::events::Metrics;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tauri::{AppHandle, Manager, Runtime, Window, Wry};
@@ -73,14 +75,28 @@ pub(crate) fn announce_created<R: Runtime>(app: &AppHandle<R>, written: &Written
             canvas: written.canvas.summary.clone(),
         },
     );
-    if written.too_large {
-        broadcast(
-            app,
-            CanvasTooLargeEvent {
-                id: written.canvas.summary.id.clone(),
-            },
-        );
+    if let Some(bytes) = written.too_large {
+        announce_too_large(app, &written.canvas.summary.id, bytes);
     }
+}
+
+/// A canvas saved here and held back from sync: `canvas:too-large` for the renderer and
+/// `reportTooLarge`'s `canvas_too_large` event (`sync-bridge.ts:52-63`), which the telemetry
+/// service drops while the user has opted out.
+fn announce_too_large<R: Runtime>(app: &AppHandle<R>, id: &str, bytes: usize) {
+    tracing::warn!(scope = "CanvasSync", %id, bytes, "canvas too large to sync; skipping push");
+    broadcast(app, CanvasTooLargeEvent { id: id.to_owned() });
+    let Some(telemetry) = app.try_state::<Arc<Service>>() else {
+        return;
+    };
+    let mut event = Service::event("canvas_too_large", "sync", "push_blocked");
+    event.object_type = Some("canvas".to_owned());
+    event.result = Some("skipped".to_owned());
+    event.metrics = Some(Metrics {
+        byte_count: Some(bytes as f64),
+        ..Metrics::default()
+    });
+    telemetry.track_main_event(event);
 }
 
 /// `CanvasUpdateResponse`.
@@ -187,17 +203,12 @@ pub async fn canvas_update<R: Runtime>(
             announce_created(&app, copy);
         }
         announce_canvas_updated(&app, summary.clone());
-        if too_large {
-            broadcast(
-                &app,
-                CanvasTooLargeEvent {
-                    id: summary.id.clone(),
-                },
-            );
+        if let Some(bytes) = too_large {
+            announce_too_large(&app, &summary.id, bytes);
         }
         Ok(CanvasUpdateResponse {
             summary,
-            too_large,
+            too_large: too_large.is_some(),
             sha256,
         })
     })
