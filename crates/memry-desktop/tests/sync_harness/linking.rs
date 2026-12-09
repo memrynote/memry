@@ -3,19 +3,28 @@
 //! master key reaches the new device's keychain only after the key is proven to be the account's,
 //! the account's vaults arrive with it, and a removed device is refused by the server.
 
+use std::collections::HashMap;
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use memry_core::api::errors::{ApiError, AuthError};
+use memry_core::api::auth::ensure_device_identity;
+use memry_core::api::calendar_provider_sync::CalendarGoogleCalendar;
+use memry_core::api::errors::{ApiError, AuthError, SecureStoreError};
 use memry_core::seams::secure_store::{SecureStore, SecureStoreKey};
 use memry_desktop::account::{
     AccountError, AccountService, LinkPoll, VaultChoice, dormant_vault_folder_name,
 };
+use memry_desktop::calendar_providers::credentials::ProviderCredentials;
+use memry_desktop::calendar_providers::google::auth::{GoogleAuth, GoogleClientConfig};
+use memry_desktop::calendar_providers::google_accounts::GoogleAccounts;
+use memry_desktop::calendar_providers::provider_auth;
 use memry_desktop::registry::config::AppConfig;
 use memry_desktop::registry::vaults::VaultRegistry;
+use memry_desktop::seams::secure_store::GenericSecrets;
 use memry_desktop::session::{OpenVault, Session};
 use tokio::sync::oneshot;
+use zeroize::Zeroizing;
 
 use super::account::{EMAIL, install, sign_in};
 use super::{Server, device_key};
@@ -81,6 +90,22 @@ async fn link(
     LinkPoll,
     oneshot::Receiver<Result<String, AccountError>>,
 ) {
+    link_with(approver, approver_open, None, device, session, None).await
+}
+
+/// [`link`], with the approver's Google tokens and the new device's Google keychain.
+async fn link_with(
+    approver: &AccountService,
+    approver_open: Option<&OpenVault>,
+    tokens: Option<Zeroizing<Vec<u8>>>,
+    device: &Arc<AccountService>,
+    session: &Session,
+    google: Option<Arc<GoogleAuth>>,
+) -> (
+    String,
+    LinkPoll,
+    oneshot::Receiver<Result<String, AccountError>>,
+) {
     let qr = approver.generate_linking_qr().await.expect("a code");
     let scan = device.link_via_qr(qr.qr_data).await.expect("the scan");
     assert_eq!(scan.session_id, qr.session_id);
@@ -90,14 +115,14 @@ async fn link(
         .expect("the approver's code");
     assert_eq!(sas, scan.verification_code, "both sides show one code");
     approver
-        .approve_linking(&qr.session_id, approver_open)
+        .approve_linking(&qr.session_id, approver_open, tokens)
         .await
         .expect("the approval");
 
     for _ in 0..40 {
         let (sender, finalized) = oneshot::channel();
         let poll = device
-            .complete_linking_qr(session, &qr.session_id, move |outcome| {
+            .complete_linking_qr(session, &qr.session_id, google.clone(), move |outcome| {
                 let _ = sender.send(outcome);
             })
             .await
@@ -223,6 +248,163 @@ async fn an_account_with_no_vault_listed_sends_the_approvers_open_vault() {
     assert_eq!(bound(&session).as_deref(), Some(WORK));
 }
 
+/// A keychain in memory, for the Google tokens of one instance.
+#[derive(Default)]
+struct Keychain(Mutex<HashMap<(String, String), Vec<u8>>>);
+
+impl GenericSecrets for Keychain {
+    fn get_secret(
+        &self,
+        service: &str,
+        account: &str,
+    ) -> Result<Option<Vec<u8>>, SecureStoreError> {
+        let entries = self.0.lock().unwrap();
+        Ok(entries
+            .get(&(service.to_owned(), account.to_owned()))
+            .cloned())
+    }
+
+    fn set_secret(
+        &self,
+        service: &str,
+        account: &str,
+        value: &[u8],
+    ) -> Result<(), SecureStoreError> {
+        let mut entries = self.0.lock().unwrap();
+        entries.insert((service.to_owned(), account.to_owned()), value.to_vec());
+        Ok(())
+    }
+
+    fn delete_secret(&self, service: &str, account: &str) -> Result<(), SecureStoreError> {
+        self.0
+            .lock()
+            .unwrap()
+            .remove(&(service.to_owned(), account.to_owned()));
+        Ok(())
+    }
+}
+
+/// One instance's Google auth over its own keychain. Nothing here talks to Google: a token the
+/// new device holds after the link came through the link, not a consent.
+fn google_auth() -> Arc<GoogleAuth> {
+    let config = GoogleClientConfig {
+        client_id: Some("cid.apps.googleusercontent.com".into()),
+        client_secret: None,
+    };
+    let credentials = Arc::new(ProviderCredentials::new(
+        Arc::new(Keychain::default()),
+        None,
+    ));
+    GoogleAuth::new(config, memry_desktop::http::client(), credentials)
+}
+
+const GOOGLE: &str = "calendar-owner@example.com";
+
+/// Device linking moves the approver's Google Calendar refresh token to the new device
+/// (`provider-auth-transfer.ts`, `linking-service.ts:537`): the second instance holds it, and no
+/// access token, once the finalize reports, with no consent of its own.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_linked_device_holds_the_approvers_google_account_without_a_consent() {
+    let mut server = Server::start();
+    let (a_dir, a, a_store) = approver(&mut server, &[HOME]).await;
+    let a_session = Session::new(VaultRegistry::new(Arc::new(AppConfig::load(
+        a_dir.path().join("vaults.json"),
+    ))));
+    a_session.create(a_dir.path(), "Approver").expect("a vault");
+    let a_open = a_session.current().unwrap();
+    ensure_device_identity(a_store.clone()).expect("an identity");
+    a_open
+        .vault
+        .calendar(a_store.clone())
+        .expect("the calendar")
+        .google_connect(
+            GOOGLE.to_owned(),
+            Some("Owner".to_owned()),
+            CalendarGoogleCalendar {
+                id: GOOGLE.to_owned(),
+                title: "Owner".to_owned(),
+                timezone: Some("Europe/Istanbul".to_owned()),
+                color: None,
+                is_primary: true,
+            },
+            Vec::new(),
+            "Europe/Istanbul".to_owned(),
+        )
+        .expect("a connected Google account");
+    let a_auth = google_auth();
+    a_auth
+        .store(GOOGLE, "approver-access", " 1//approver-refresh ")
+        .await
+        .unwrap();
+    let a_google = GoogleAccounts::new(a_auth, a_store.clone());
+    let tokens = provider_auth::export(&a_google, &a_open).await;
+    assert!(
+        tokens.is_some(),
+        "the approver has a Google account to send"
+    );
+
+    let (_b_dir, b, _b_store, session) = new_device(&mut server, true).await;
+    let b_auth = google_auth();
+    assert!(!b_auth.has_local_auth(GOOGLE).await.unwrap());
+
+    let (_, poll, finalized) = link_with(
+        &a,
+        Some(&a_open),
+        tokens,
+        &b,
+        &session,
+        Some(b_auth.clone()),
+    )
+    .await;
+
+    assert_eq!(poll, LinkPoll::Linked { vaults: None });
+    tokio::time::timeout(Duration::from_secs(30), finalized)
+        .await
+        .expect("the finalize ends")
+        .expect("it reports")
+        .expect("the device registers");
+    let held = b_auth.tokens(GOOGLE).await.unwrap();
+    assert_eq!(
+        held.refresh.as_deref().map(String::as_str),
+        Some("1//approver-refresh"),
+        "the approver's refresh token, trimmed"
+    );
+    assert!(held.access.is_none(), "no access token crosses the link");
+}
+
+/// An approver with no Google account sends no block, and the new device stores nothing.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_approver_without_google_sends_no_tokens() {
+    let mut server = Server::start();
+    let (a_dir, a, a_store) = approver(&mut server, &[HOME]).await;
+    let a_session = Session::new(VaultRegistry::new(Arc::new(AppConfig::load(
+        a_dir.path().join("vaults.json"),
+    ))));
+    a_session.create(a_dir.path(), "Approver").expect("a vault");
+    let a_open = a_session.current().unwrap();
+    let a_google = GoogleAccounts::new(google_auth(), a_store.clone());
+    let tokens = provider_auth::export(&a_google, &a_open).await;
+    assert!(tokens.is_none(), "nothing to send");
+
+    let (_b_dir, b, _b_store, session) = new_device(&mut server, true).await;
+    let b_auth = google_auth();
+    let (_, _, finalized) = link_with(
+        &a,
+        Some(&a_open),
+        tokens,
+        &b,
+        &session,
+        Some(b_auth.clone()),
+    )
+    .await;
+    tokio::time::timeout(Duration::from_secs(30), finalized)
+        .await
+        .expect("the finalize ends")
+        .expect("it reports")
+        .expect("the device registers");
+    assert!(!b_auth.has_local_auth(GOOGLE).await.unwrap());
+}
+
 /// Two account vaults: the key waits for the user's pick. A pick whose primary is not among the
 /// selected keeps the choice; the next pick provisions the primary beside the open vault, opens
 /// it bound to the account's vault, and registers the device.
@@ -255,7 +437,7 @@ async fn a_vault_choice_waits_for_a_valid_pick_and_opens_the_primary_bound() {
     };
 
     let refused = b
-        .finalize_vault_choice(&session, choice(&[HOME], WORK))
+        .finalize_vault_choice(&session, choice(&[HOME], WORK), None)
         .await
         .unwrap_err();
     assert!(
@@ -265,7 +447,7 @@ async fn a_vault_choice_waits_for_a_valid_pick_and_opens_the_primary_bound() {
     assert!(!parent.exists(), "nothing provisioned");
 
     let device_id = b
-        .finalize_vault_choice(&session, choice(&[WORK, HOME], WORK))
+        .finalize_vault_choice(&session, choice(&[WORK, HOME], WORK), None)
         .await
         .expect("the kept choice")
         .expect("the device registers");
@@ -315,6 +497,7 @@ async fn a_wrong_key_never_reaches_the_vault_choice() {
                 selected: vec![HOME.to_owned()],
                 primary: HOME.to_owned(),
             },
+            None,
         )
         .await
         .unwrap_err();
@@ -353,7 +536,7 @@ async fn a_vault_id_that_leaves_the_picked_folder_is_refused() {
         primary: primary.to_owned(),
     };
     let refused = b
-        .finalize_vault_choice(&session, choice(CLIMB))
+        .finalize_vault_choice(&session, choice(CLIMB), None)
         .await
         .unwrap_err();
     assert!(
@@ -367,7 +550,7 @@ async fn a_vault_id_that_leaves_the_picked_folder_is_refused() {
     );
     assert_eq!(session.current().expect("still open").path, mine);
 
-    b.finalize_vault_choice(&session, choice(HOME))
+    b.finalize_vault_choice(&session, choice(HOME), None)
         .await
         .expect("the kept choice")
         .expect("the device registers");

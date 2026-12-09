@@ -14,7 +14,7 @@ use std::time::Duration;
 
 use memry_core::api::auth::AuthState;
 use memry_core::api::errors::{ApiError, SecureStoreError};
-use memry_core::api::linking::{DeviceLink, LinkingPoll};
+use memry_core::api::linking::{DeviceLink, LinkingPoll, ProviderAuthOutcome};
 use memry_core::api::linking_approver::{ApproverStatus, DeviceApprover};
 use memry_core::api::vault::Vault;
 use memry_core::crypto::keys;
@@ -24,6 +24,8 @@ use zeroize::Zeroizing;
 
 use super::recovery::setup_expired;
 use super::{AccountError, AccountService};
+use crate::calendar_providers::google::auth::GoogleAuth;
+use crate::calendar_providers::provider_auth;
 use crate::session::{OpenVault, Session};
 
 /// The approver's code, as the QR screen shows it.
@@ -116,6 +118,8 @@ struct NewDevice {
 struct PendingChoice {
     session_id: String,
     master: Zeroizing<Vec<u8>>,
+    /// The approver's Google tokens, imported with the finalize and dropped with the choice.
+    provider_auth: Option<Zeroizing<Vec<u8>>>,
     vaults: Vec<String>,
     expires_at: i64,
 }
@@ -246,11 +250,13 @@ impl AccountService {
     /// confirm tag before it reads the master key, then seals the key and the account's vault
     /// list for it. An account that lists no vault sends the open vault's id instead, its server
     /// id when bound and its own id otherwise (`collectVaultTransfer`, `vault-transfer.ts:43-47`).
-    /// The pending code is gone either way.
+    /// `provider_auth` is this device's Google tokens ([`provider_auth::export`]), sealed for the
+    /// new device (`linking-service.ts:719-728`). The pending code is gone either way.
     pub async fn approve_linking(
         &self,
         session_id: &str,
         open: Option<&OpenVault>,
+        provider_auth: Option<Zeroizing<Vec<u8>>>,
     ) -> Result<(), AccountError> {
         self.pending_invite(session_id)?;
         let fallback = match open.map(|open| open.vault.clone()) {
@@ -264,7 +270,11 @@ impl AccountService {
             }
             None => Vec::new(),
         };
-        let approved = self.linking.approver.approve_with_fallback(fallback).await;
+        let approved = self
+            .linking
+            .approver
+            .approve_with_fallback(fallback, provider_auth)
+            .await;
         *lock(&self.linking.invite) = None;
         approved?;
         tracing::info!(scope = "DeviceLinking", "device linking approved");
@@ -300,6 +310,7 @@ impl AccountService {
             self.device.name.clone(),
             self.device.platform,
         )?;
+        link.accept_provider_auth();
         let scan = link.scan(qr_data).await?;
         tracing::info!(scope = "DeviceLinking", "code scanned, awaiting approval");
         *pending = Some(NewDevice {
@@ -317,12 +328,14 @@ impl AccountService {
 
     /// `COMPLETE_LINKING_QR` (`linking-service.ts:309-552`), one poll. With no vault open the
     /// device registers on its own; with one account vault the open vault is bound to it first;
-    /// with two or more the key waits in memory for the user's pick. `on_finalized` gets the
-    /// background finalize's device id or error (`sync:linking-finalized`).
+    /// with two or more the key waits in memory for the user's pick. The approver's Google tokens
+    /// are imported through `google` once the device is registered, before `on_finalized`, which
+    /// gets the background finalize's device id or error (`sync:linking-finalized`).
     pub async fn complete_linking_qr(
         self: &Arc<Self>,
         session: &Session,
         session_id: &str,
+        google: Option<Arc<GoogleAuth>>,
         on_finalized: impl FnOnce(Result<String, AccountError>) + Send + 'static,
     ) -> Result<LinkPoll, AccountError> {
         let mut guard = self.linking.new_device.lock().await;
@@ -355,6 +368,7 @@ impl AccountService {
             }
         };
         let master = pending.key.take().ok_or(AccountError::Derive)?;
+        let provider_auth = received_provider_auth(pending.link.take_provider_auth());
         let ids: Vec<String> = vaults.into_iter().map(|v| v.id).collect();
         let open = session.current().map(|open| open.vault);
         // Before the choice: a wrong key must not provision, bind or open a vault.
@@ -365,6 +379,7 @@ impl AccountService {
                 PendingChoice {
                     session_id: session_id.to_owned(),
                     master,
+                    provider_auth,
                     vaults: ids.clone(),
                     expires_at: pending.expires_at,
                 },
@@ -380,7 +395,11 @@ impl AccountService {
             let service = self.clone();
             tokio::spawn(async move {
                 let outcome = match checked {
-                    Ok(_) => service.finalize_link(master, adopt).await,
+                    Ok(_) => {
+                        service
+                            .finalize_link(master, adopt, provider_auth, google)
+                            .await
+                    }
                     Err(error) => {
                         tracing::error!(
                             scope = "DeviceLinking",
@@ -406,6 +425,7 @@ impl AccountService {
         &self,
         session: &Session,
         choice: VaultChoice,
+        google: Option<Arc<GoogleAuth>>,
     ) -> Result<Result<String, AccountError>, AccountError> {
         let pending = {
             let mut slot = lock(&self.linking.choice);
@@ -454,20 +474,33 @@ impl AccountService {
                 return Err(AccountError::VaultChoice(error));
             }
         };
-        let PendingChoice { master, .. } = pending;
+        let PendingChoice {
+            master,
+            provider_auth,
+            ..
+        } = pending;
         Ok(self
-            .finalize_link(master, Some((opened.vault.vault, choice.primary)))
+            .finalize_link(
+                master,
+                Some((opened.vault.vault, choice.primary)),
+                provider_auth,
+                google,
+            )
             .await)
     }
 
     /// `finalizeLinking` (`linking-service.ts:494-552`): the key is checked against the account's
     /// verifier before anything is registered (Electron trusts the SAS alone; a key of another
     /// account fails here instead of being stored under this one), the open vault is bound to the
-    /// account's vault, the device registered, and the key stored last.
+    /// account's vault, the device registered, and the key stored. Then the approver's Google
+    /// tokens go into the keychain (`linking-service.ts:537-546`), before the caller attaches sync
+    /// and so before the first Google sync; a failed finalize imports none.
     async fn finalize_link(
         &self,
         master: Zeroizing<Vec<u8>>,
         adopt: Option<(Arc<Vault>, String)>,
+        provider_auth: Option<Zeroizing<Vec<u8>>>,
+        google: Option<Arc<GoogleAuth>>,
     ) -> Result<String, AccountError> {
         let result = async {
             let _key_op = self.key_op.lock().await;
@@ -477,6 +510,16 @@ impl AccountService {
             }
             let device_id = self.register().await?;
             self.keep_master_key(&master, &verifier, &device_id)?;
+            match (provider_auth, google) {
+                (Some(plaintext), Some(google)) => {
+                    provider_auth::import(&google, &plaintext).await;
+                }
+                (Some(_), None) => tracing::warn!(
+                    scope = "DeviceLinking",
+                    "Google Calendar auth arrived with no calendar providers to keep it; dropped"
+                ),
+                (None, _) => {}
+            }
             Ok(device_id)
         }
         .await;
@@ -513,6 +556,21 @@ async fn bind(vault: Arc<Vault>, server_id: String) {
             "the open vault was not bound to the account's vault: {error}"
         ),
         Err(error) => tracing::warn!(scope = "DeviceLinking", "vault bind task failed: {error}"),
+    }
+}
+
+/// The provider-auth block the approval carried: a block the core could not open is dropped with
+/// a warning, and the link goes on (§3.10, `linking-service.ts:384-404`).
+fn received_provider_auth(outcome: Option<ProviderAuthOutcome>) -> Option<Zeroizing<Vec<u8>>> {
+    match outcome? {
+        Ok(plaintext) => Some(plaintext),
+        Err(error) => {
+            tracing::warn!(
+                scope = "DeviceLinking",
+                "Google Calendar auth transfer could not be restored during linking: {error}"
+            );
+            None
+        }
     }
 }
 

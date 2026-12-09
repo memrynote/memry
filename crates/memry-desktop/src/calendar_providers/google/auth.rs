@@ -150,6 +150,19 @@ impl GoogleAuth {
         .await
     }
 
+    /// `storeGoogleCalendarRefreshToken` (`keychain.ts:81-87`): a refresh token another device
+    /// sent on linking; the access token is forgotten first, so the next call refreshes.
+    pub async fn store_refresh(&self, account_id: &str, refresh: &str) -> Result<(), GoogleError> {
+        let account = account_id.to_owned();
+        let refresh = Zeroizing::new(refresh.to_owned());
+        self.keychain(move |creds| {
+            creds.set(PROVIDER, &account, SecretKind::AccessToken, None)?;
+            creds.set(PROVIDER, &account, SecretKind::RefreshToken, Some(&refresh))?;
+            Ok(())
+        })
+        .await
+    }
+
     /// `clearGoogleCalendarTokens`.
     pub async fn clear(&self, account_id: &str) -> Result<(), GoogleError> {
         let account = account_id.to_owned();

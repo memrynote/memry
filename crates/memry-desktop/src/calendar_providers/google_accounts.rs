@@ -308,6 +308,15 @@ impl GoogleAccounts {
         Ok(local.len())
     }
 
+    /// `listGoogleAccountIds` of the open vault: each live Google account row's id.
+    pub(super) async fn live_account_ids(
+        &self,
+        open: &OpenVault,
+    ) -> Result<Vec<String>, GoogleAccountError> {
+        let calendar = self.calendar(open).await?;
+        self.account_ids(&calendar).await
+    }
+
     /// The device identity the push's local journal is read with.
     pub(super) fn store(&self) -> Arc<dyn SecureStore> {
         self.store.clone()
