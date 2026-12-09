@@ -32,7 +32,7 @@ use crate::commands::inbox::announce_and_sync;
 use crate::commands::inbox_crud::publish;
 use crate::commands::journal::{Landed, announce, told};
 use crate::commands::task_writes::track_events;
-use crate::commands::tasks::announce_event;
+use crate::commands::tasks::announce_events;
 use crate::events::{NoteTagsChangedEvent, VaultConfigChangedEvent, broadcast};
 use crate::shell::agent_rpc::AppRpc;
 use crate::windows::MAIN_LABEL;
@@ -180,9 +180,7 @@ impl<R: Runtime> NoteWriteEvents for Announce<R> {
 impl<R: Runtime> TaskWriteEvents for Announce<R> {
     /// What `commands::task_writes::tracked` sends after the same service call.
     fn task_written(&self, events: &[TaskEvent]) {
-        for event in events {
-            announce_event(&self.0, event);
-        }
+        announce_events(&self.0, events);
         track_events(&self.0, events);
     }
 }

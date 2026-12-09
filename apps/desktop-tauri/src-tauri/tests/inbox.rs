@@ -53,6 +53,9 @@ pub(crate) fn commands() -> tauri_specta::Builder<MockRuntime> {
     tauri_specta::Builder::<MockRuntime>::new()
         .error_handling(tauri_specta::ErrorHandlingMode::Throw)
         .commands(collect_commands![
+            memry_tauri::commands::calendar::calendar_create_event::<MockRuntime>,
+            memry_tauri::commands::calendar::calendar_delete_event::<MockRuntime>,
+            memry_tauri::commands::calendar::calendar_update_event::<MockRuntime>,
             memry_tauri::commands::inbox::inbox_capture_text::<MockRuntime>,
             memry_tauri::commands::inbox::inbox_get::<MockRuntime>,
             memry_tauri::commands::inbox::inbox_list::<MockRuntime>,
@@ -95,7 +98,11 @@ pub(crate) fn commands() -> tauri_specta::Builder<MockRuntime> {
             memry_tauri::commands::inbox_suggest::inbox_track_suggestion::<MockRuntime>,
             memry_tauri::commands::inbox_suggest::folder_view_get_folder_suggestions::<MockRuntime>,
             memry_tauri::commands::search::search_query::<MockRuntime>,
+            memry_tauri::commands::task_writes::tasks_complete::<MockRuntime>,
+            memry_tauri::commands::task_writes::tasks_create::<MockRuntime>,
+            memry_tauri::commands::task_writes::tasks_delete::<MockRuntime>,
             memry_tauri::commands::tasks::notes_get_carried_tasks::<MockRuntime>,
+            memry_tauri::commands::tasks::tasks_update::<MockRuntime>,
         ])
 }
 

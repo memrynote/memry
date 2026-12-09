@@ -7,6 +7,7 @@
 //! memry-desktop's `calendar_google_sync.rs`; which job writes carry the effects in its
 //! `inbox_jobs.rs`.
 
+use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -27,6 +28,7 @@ use crate::inbox::opened;
 use crate::inbox_batch::{Heard, captures, db, listen, take};
 use crate::inbox_capture_voice::{WAV, capture as capture_voice, with_jobs};
 use crate::inbox_snooze::{come_due, review};
+use crate::support::Mocked;
 use crate::sync_account::{EMAIL, GOOGLE_SERVICE, Secrets};
 
 const LATER: &str = "2999-01-01T00:00:00.000Z";
@@ -124,9 +126,18 @@ fn each_synced_inbox_write_sends_calendar_changed_once_and_queues_its_google_pus
             json!({ "input": { "itemIds": [a, c] } }),
         )
     });
-    effects(&f, &heard, &[b], |f| {
-        f.ok("inbox_convert_to_task", json!({ "itemId": b }))
-    });
+    // The new task's projection too (`inbox/filing.ts:967` `publishTaskChanged`).
+    clear_push_queue(&f);
+    take(&heard);
+    let converted = f.ok("inbox_convert_to_task", json!({ "itemId": b }));
+    let task = converted["taskId"].as_str().unwrap();
+    let task_projection = json!({ "entityType": "projection", "id": format!("task:{task}") });
+    assert_eq!(
+        take(&heard),
+        [projection(b), task_projection],
+        "{converted}"
+    );
+    assert_eq!(push_queued(&f), [("inbox_snooze".to_owned(), b.to_owned())]);
     effects(&f, &heard, &[b], |f| {
         f.ok("inbox_undo_file", json!({ "id": b }))
     });
@@ -306,6 +317,11 @@ pub(crate) fn polling_google(f: &Fixture) -> Arc<GoogleRunner> {
         .unwrap()
         .local_addr()
         .unwrap();
+    polling_google_at(&f.mocked, unreachable)
+}
+
+/// [`polling_google`] over `mocked`, with Google's hosts resolved to `google`.
+pub(crate) fn polling_google_at(mocked: &Mocked, google: SocketAddr) -> Arc<GoogleRunner> {
     let secrets = Arc::new(Secrets::default());
     for token in ["access-token", "refresh-token"] {
         let key = format!("{token}-{EMAIL}");
@@ -313,8 +329,8 @@ pub(crate) fn polling_google(f: &Fixture) -> Arc<GoogleRunner> {
     }
     let client = memry_desktop::http::builder()
         .no_proxy()
-        .resolve("www.googleapis.com", unreachable)
-        .resolve("oauth2.googleapis.com", unreachable)
+        .resolve("www.googleapis.com", google)
+        .resolve("oauth2.googleapis.com", google)
         .build()
         .unwrap();
     let auth = GoogleAuth::new(
@@ -325,9 +341,9 @@ pub(crate) fn polling_google(f: &Fixture) -> Arc<GoogleRunner> {
         client,
         Arc::new(ProviderCredentials::new(secrets, None)),
     );
-    let session = f.mocked.session().inner().clone();
+    let session = mocked.session().inner().clone();
     let open = session.current().unwrap();
-    let calendar = open.vault.calendar(f.mocked.store.clone()).unwrap();
+    let calendar = open.vault.calendar(mocked.store.clone()).unwrap();
     calendar
         .set_setting(
             "calendar.defaultWriteTarget".into(),
@@ -349,14 +365,14 @@ pub(crate) fn polling_google(f: &Fixture) -> Arc<GoogleRunner> {
             "UTC".into(),
         )
         .unwrap();
-    let accounts = Arc::new(GoogleAccounts::new(auth, f.mocked.store.clone()));
+    let accounts = Arc::new(GoogleAccounts::new(auth, mocked.store.clone()));
     let runner = GoogleRunner::new(
         GoogleSync::new(accounts, Arc::new(|_| {})),
         session,
         tauri::async_runtime::handle().inner().clone(),
         Duration::from_secs(3600),
     );
-    f.mocked.webview.manage(runner.clone());
+    mocked.webview.manage(runner.clone());
     runner.start(&open);
     until(|| runner.is_idle());
     runner
