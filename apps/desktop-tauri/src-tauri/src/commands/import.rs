@@ -1,6 +1,7 @@
 //! `import:start` and `import:cancel` of `ipc/import-handlers.ts` (Step 32, #3549): one import
 //! run through `memry_desktop::import::runner::ImportRunner` into the open vault, its writes
-//! made by the production sink (`memry_desktop::import::core_sink::CoreSink`). Progress goes to
+//! made by the production sink (`memry_desktop::import::core_sink::CoreSink`), each announced as
+//! the command that makes it alone announces it ([`announce_import_write`]). Progress goes to
 //! every window as `ImportProgressEvent` (`import:progress`), the last one `done` with the
 //! summary, which is also the answer. A cancel stops the importer between items; what it wrote
 //! stays, and the answer is the summary so far. A run that wrote a note, task or project row
@@ -15,13 +16,14 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use memry_desktop::import::core_sink::CoreSink;
+use memry_desktop::import::core_sink::{CoreSink, ImportInbox};
 use memry_desktop::import::runner::{ImportRunner, RunRequest, RunTarget};
 use memry_desktop::import::task_writes::{ImportTaskWrites, ImportWriteEvent};
 use memry_desktop::import::{
     ImportError, ImportInput, ImportProgress, ImportSummary, ImporterMeta, Registry,
 };
 use memry_desktop::seams::secure_store::DeviceIdentityStore;
+use memry_desktop::services::inbox_jobs::InboxJobs;
 use memry_desktop::tasks::reminder_service::ReminderService;
 use memry_desktop::tasks::service::TasksService;
 use memry_desktop::telemetry::Service;
@@ -34,11 +36,13 @@ use tauri::{AppHandle, Manager, Runtime, Wry};
 use super::blocking;
 use super::calendar::{projection, source_changed};
 use super::error::{CommandError, ErrorKind};
+use super::inbox::{announce_and_sync, opened};
+use super::journal::{Landed, announce};
 use super::notes::{open_vault, service};
 use super::notes_import::grants;
 use super::tasks::announce_events;
 use crate::events::{ImportProgressEvent, ReminderCreatedEvent, ReminderHint, broadcast};
-use crate::shell::{dialogs, services};
+use crate::shell::{dialogs, journal_events, services};
 use crate::startup::{self, Stage};
 
 /// `ImportStartSchema`.
@@ -119,7 +123,9 @@ fn invalid(field: &str) -> CommandError {
 /// A task write or reminder a note's checklist lines became, announced with its calendar
 /// effects as the `tasks:*` and `reminder:*` commands announce theirs (Electron's imported note
 /// uses `createTasksPublisher` and `createReminder`, `import/_shared/imported-note.ts:128,207`,
-/// `lib/reminders.ts:486`). Each event is one committed write; the provider push coalesces.
+/// `lib/reminders.ts:486`). Each event is one committed write; the provider push coalesces. A
+/// journal day is measured and announced as `journal:updateEntry` announces it, and an Inbox
+/// link as `emitCapturedAndSync` (`inbox/domain.ts:218-226`).
 pub(crate) fn announce_import_write<R: Runtime>(app: &AppHandle<R>, event: ImportWriteEvent) {
     match event {
         ImportWriteEvent::Task(event) => announce_events(app, std::slice::from_ref(&event)),
@@ -136,6 +142,21 @@ pub(crate) fn announce_import_write<R: Runtime>(app: &AppHandle<R>, event: Impor
             );
             source_changed(app, [projection(format!("reminder:{}", reminder.id))]);
         }
+        ImportWriteEvent::JournalDay(updated) => {
+            journal_events::measure(app, &updated.entry.id, &updated.entry.date);
+            announce(app, Landed::Saved(&updated));
+        }
+        ImportWriteEvent::InboxCaptured { item_id } => match opened(app) {
+            Ok(items) => announce_and_sync(app, &items, &item_id),
+            Err(error) => {
+                tracing::warn!(
+                    scope = "import",
+                    item_id,
+                    ?error,
+                    "an imported link was not announced"
+                );
+            }
+        },
     }
 }
 
@@ -157,6 +178,15 @@ fn target<R: Runtime>(app: &AppHandle<R>) -> Result<RunTarget, CommandError> {
         .clone();
     let tasks = TasksService::open(&open, store.clone())
         .map_err(|error| CommandError::from_core(&error))?;
+    let inbox = ImportInbox {
+        inbox: open
+            .vault
+            .inbox(store.clone())
+            .map_err(|error| CommandError::from_core(&error))?,
+        jobs: app
+            .try_state::<Arc<InboxJobs>>()
+            .map(|jobs| jobs.inner().clone()),
+    };
     let reminders = ReminderService::open(&open, store);
     let announcer = app.clone();
     let writes = ImportTaskWrites::new(tasks, reminders, move |event| {
@@ -168,7 +198,7 @@ fn target<R: Runtime>(app: &AppHandle<R>) -> Result<RunTarget, CommandError> {
         activity: app
             .try_state::<Arc<ActivityLog>>()
             .map(|log| log.inner().clone()),
-        sink: Arc::new(CoreSink::new(notes, open, writes)),
+        sink: Arc::new(CoreSink::new(notes, open, writes, inbox)),
     };
     Ok(target)
 }

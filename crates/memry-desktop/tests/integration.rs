@@ -297,6 +297,8 @@ mod import_checklist;
 mod import_context;
 #[path = "import_copy.rs"]
 mod import_copy;
+#[path = "import_core_sink.rs"]
+mod import_core_sink;
 #[path = "import_imported_note.rs"]
 mod import_imported_note;
 #[path = "import_runner.rs"]

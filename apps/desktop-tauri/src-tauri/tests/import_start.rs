@@ -30,7 +30,10 @@ use memry_desktop::tasks::reminder_service::ReminderService;
 use memry_desktop::tasks::service::TasksService;
 use memry_desktop::telemetry::Service;
 use memry_desktop::telemetry::service::{Context, Sender};
-use memry_tauri::events::{CalendarChangedEvent, ImportProgressEvent, TaskCreatedEvent};
+use memry_tauri::events::{
+    CalendarChangedEvent, ImportProgressEvent, InboxCapturedEvent, JournalEntryCreatedEvent,
+    TaskCreatedEvent,
+};
 use serde_json::{Value, json};
 use tauri::test::MockRuntime;
 use tauri::{Listener, Manager};
@@ -581,6 +584,51 @@ fn an_import_that_wrote_tasks_pushes() {
     assert_eq!(summary["imported"], 2, "{summary}");
     assert_eq!(f.task_ids(false).len(), 3);
     pushed(&passes, 1, "the import");
+}
+
+/// A NotePlan calendar note and a Raindrop bookmark reach their owners through `import_start`
+/// and are announced as their own commands announce them: the day is made
+/// (`journal:entryCreated`, `noteplan-importer.ts:439-490`) and the link captured
+/// (`inbox:captured`, `raindrop-importer.ts:40-71`).
+#[test]
+fn a_noteplan_day_and_a_raindrop_link_land_and_are_announced() {
+    let f = opened(&[]);
+    fs::create_dir_all(f.source.path().join("Calendar")).unwrap();
+    f.source_file("Calendar/20240115.md", "Did things\n");
+    f.source_file(
+        "raindrop.csv",
+        "id,title,note,excerpt,url,folder,tags,created,cover,highlights,favorite\n\
+         1,Secure,,,https://a.example/post,Unsorted,rust,,,,false\n",
+    );
+    let days = f.heard(JournalEntryCreatedEvent::NAME);
+    let links = f.heard(InboxCapturedEvent::NAME);
+    let start = |importer: &str, path: &Path| {
+        f.pick_source();
+        invoke_on(
+            &f.mocked.webview,
+            "import_start",
+            json!({ "input": {
+                "importId": format!("run-{importer}"),
+                "importerId": importer,
+                "sourcePaths": [path.to_string_lossy()],
+            } }),
+        )
+        .expect("the run")
+    };
+
+    let journal = start("noteplan", f.source.path());
+    let inbox = start("raindrop", &f.source.path().join("raindrop.csv"));
+
+    assert_eq!(journal["imported"], 1, "{journal}");
+    assert_eq!(inbox["imported"], 1, "{inbox}");
+    let days = days.lock().unwrap();
+    assert_eq!(days.len(), 1);
+    assert_eq!(days[0]["date"], "2024-01-15");
+    assert_eq!(days[0]["entry"]["content"], "Did things");
+    let links = links.lock().unwrap();
+    assert_eq!(links.len(), 1);
+    assert_eq!(links[0]["item"]["title"], "Secure");
+    assert_eq!(links[0]["item"]["type"], "link");
 }
 
 /// Each imported checklist task sends its calendar projection, as Electron's imported note
