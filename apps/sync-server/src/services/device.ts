@@ -85,6 +85,23 @@ export const getDevice = async (
   return result
 }
 
+// #6319: a device that pulled with nothing new (one filled by a bootstrap
+// snapshot, or an idle account) has still synced. Writes only while the column
+// is NULL, so every later empty pull changes no row.
+export const recordFirstSync = async (
+  db: D1Database,
+  deviceId: string,
+  userId: string
+): Promise<void> => {
+  const now = Math.floor(Date.now() / 1000)
+  await db
+    .prepare(
+      'UPDATE devices SET last_sync_at = ?, updated_at = ? WHERE id = ? AND user_id = ? AND last_sync_at IS NULL'
+    )
+    .bind(now, now, deviceId, userId)
+    .run()
+}
+
 export const updateDevice = async (
   db: D1Database,
   deviceId: string,

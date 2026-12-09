@@ -19,6 +19,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64_STANDARD;
 use http_fakes::{FakeSecureStore, FakeTransport, body_json, error_response, response};
+use memry_core::api::auth::{AuthSession, DeviceDescriptor};
 use memry_core::api::errors::ApiError;
 use memry_core::api::linking::{DeviceLink, LinkingPoll, POLL_BUDGET_REQUESTS};
 use memry_core::crypto::sodium;
@@ -103,6 +104,41 @@ fn link_named(
             // Chapter 02 §2.12's registration enum. A different list that
             // happens to read the same on a phone.
             DevicePlatform::Ios,
+            None,
+        )
+        .expect("a device link"),
+    )
+}
+
+/// A link built beside a signed-in session, as the phone builds it (#6319).
+fn link_signed_in(transport: Arc<FakeTransport>) -> Arc<DeviceLink> {
+    let store = FakeSecureStore::new();
+    store.put_text(SecureStoreKey::AccessToken, "access-1");
+    let session = AuthSession::new(
+        transport.clone(),
+        store.clone(),
+        "https://sync.example".to_string(),
+        "ios".to_string(),
+        DeviceDescriptor {
+            name: DEVICE_NAME.to_string(),
+            platform: DevicePlatform::Ios,
+            form_factor: None,
+            os_version: None,
+            app_version: "1.0.0".to_string(),
+            vault_id: None,
+        },
+    )
+    .expect("a session");
+    Arc::new(
+        DeviceLink::new(
+            transport,
+            store,
+            "https://sync.example".to_string(),
+            "ios".to_string(),
+            "1.0.0".to_string(),
+            DEVICE_NAME.to_string(),
+            DevicePlatform::Ios,
+            Some(Arc::new(session)),
         )
         .expect("a device link"),
     )
@@ -269,6 +305,62 @@ async fn the_scan_body_carries_exactly_the_keys_the_route_requires() {
     assert_eq!(text(&body, "devicePlatform"), "ios");
 }
 
+/// #6319: a signed-in phone names its account on `scan`, so the server can
+/// refuse a code shown by another account. `complete` stays unauthenticated,
+/// and a phone with no session sends no header at all.
+#[tokio::test]
+async fn scan_carries_the_session_token_and_complete_does_not() {
+    let desktop = Desktop::new();
+    let transport = FakeTransport::new(vec![
+        response(200, r#"{"success":true}"#),
+        not_yet_approved(),
+    ]);
+    let link = link_signed_in(transport.clone());
+
+    link.scan(desktop.qr()).await.expect("scan");
+    link.poll_once().await.expect("poll");
+
+    let scan = &transport.calls_to("/auth/linking/scan")[0];
+    assert_eq!(
+        scan.headers.get("authorization").map(String::as_str),
+        Some("Bearer access-1")
+    );
+    let complete = &transport.calls_to("/auth/linking/complete")[0];
+    assert!(!complete.headers.contains_key("authorization"));
+
+    let signed_out = FakeTransport::new(vec![response(200, r#"{"success":true}"#)]);
+    link_over(signed_out.clone(), FakeSecureStore::new())
+        .scan(Desktop::new().qr())
+        .await
+        .expect("scan");
+    assert!(
+        !signed_out.calls_to("/auth/linking/scan")[0]
+            .headers
+            .contains_key("authorization")
+    );
+}
+
+/// #6319: the account refusal ends the attempt with nothing pending, so the
+/// next code from the right account scans at once.
+#[tokio::test]
+async fn an_account_mismatch_leaves_no_session_pending() {
+    let transport = FakeTransport::new(vec![error_response(
+        403,
+        "LINKING_ACCOUNT_MISMATCH",
+        "different account",
+    )]);
+    let link = link_signed_in(transport);
+
+    let refused = link.scan(Desktop::new().qr()).await;
+
+    assert!(matches!(
+        refused,
+        Err(LinkingError::Api { source: ApiError::Status { status: 403, ref code, .. } })
+            if code.as_deref() == Some("LINKING_ACCOUNT_MISMATCH")
+    ));
+    assert!(!link.is_pending());
+}
+
 /// The route's `min(1)`/`max(100)` on `deviceName`, honoured by the client
 /// rather than discovered as a `400`.
 ///
@@ -289,6 +381,7 @@ async fn the_device_name_is_refused_when_empty_and_truncated_when_too_long() {
         "1.0.0".to_string(),
         String::new(),
         DevicePlatform::Ios,
+        None,
     );
     let refused = refused.err();
     assert!(

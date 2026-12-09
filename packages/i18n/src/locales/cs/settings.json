@@ -1238,7 +1238,7 @@
     },
     "thisDevice": "Toto zařízení",
     "lastSeen": "Naposledy aktivní před {time}",
-    "linked": "Propojeno před {time}",
+    "notSyncedYet": "Přihlášeno před {time}, zatím nesynchronizováno",
     "renameAria": "Přejmenovat zařízení {name}",
     "rename": "Přejmenovat",
     "revoke": "Zrušit přístup",

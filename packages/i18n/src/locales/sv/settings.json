@@ -1238,7 +1238,7 @@
     },
     "thisDevice": "Den här enheten",
     "lastSeen": "Senast sedd för {time} sedan",
-    "linked": "Kopplad för {time} sedan",
+    "notSyncedYet": "Inloggad för {time} sedan, inte synkroniserad än",
     "renameAria": "Byt namn på {name}",
     "rename": "Byt namn",
     "revoke": "Återkalla",

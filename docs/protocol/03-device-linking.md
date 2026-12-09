@@ -14,14 +14,26 @@ account's master key. It is the path FR-020 and FR-021 depend on.
 | Method | Path                               | Auth         | Caller                      | Line   |
 | ------ | ---------------------------------- | ------------ | --------------------------- | ------ |
 | POST   | `/auth/linking/initiate`           | access token | the already-unlocked device | `:82`  |
-| POST   | `/auth/linking/scan`               | **none**     | the new device              | `:117` |
+| POST   | `/auth/linking/scan`               | optional     | the new device              | `:135` |
 | GET    | `/auth/linking/session/:sessionId` | access token | the already-unlocked device | `:172` |
 | POST   | `/auth/linking/approve`            | access token | the already-unlocked device | `:190` |
 | POST   | `/auth/linking/complete`           | **none**     | the new device              | `:276` |
 
-`scan` and `complete` are deliberately unauthenticated because the new device has
-no session yet; the `linkingSecret` carried in the QR code is what authorises
+`scan` and `complete` are deliberately unauthenticated because the new device may
+have no session yet; the `linkingSecret` carried in the QR code is what authorises
 them.
+
+**`scan` accepts an optional access token** (#6319,
+`apps/sync-server/src/middleware/auth.ts:59-62`). A new device that has already
+signed in SHOULD send its session's access token. The server verifies a token
+that is sent exactly as on an authenticated route, so a bad one is a `401`, and,
+once the `linkingSecret` and both scan-channel tags verify, refuses a token
+whose account is not the session's with `403 LINKING_ACCOUNT_MISMATCH` and
+leaves the session `pending`
+(`apps/sync-server/src/services/linking.ts:210-219`). Checking after the secret
+means the refusal tells nothing about a session to a caller without its QR. A
+scan with no `Authorization` header is not checked, which is how clients built
+before #6319 still link, and a server built before #6319 ignores the header.
 
 `sessionId` is validated as a **UUID** on the server
 (`apps/sync-server/src/routes/linking.ts:51`, `:62`, `:77`) while the contract
@@ -46,7 +58,7 @@ affect the budget.
 newDeviceConfirm, newDeviceName, newDevicePlatform, expiresAt }`
 (`apps/sync-server/src/routes/linking.ts:200-208`). `newDeviceName` and
 `newDevicePlatform` echo the `deviceName` and `devicePlatform` the scanner
-posted on `scan` (`apps/sync-server/src/services/linking.ts:211-223`), the same
+posted on `scan` (`apps/sync-server/src/services/linking.ts:223-235`), the same
 values the `linking_request` frame carries (chapter 09 §9.5.1). They are `null`
 before the scan, and for a session scanned by a Worker deployed before
 migration `0028_linking_new_device_label.sql`; a client shows that device as
@@ -327,7 +339,7 @@ initiator's **current** vault as the first entry when the server list is empty
 
 The "scans while already linked" case is **not** here: it lives in
 `LINKING_CONCURRENT_ATTEMPT` on `complete`
-(`apps/sync-server/src/services/linking.ts:366-372`) and in `initiate`
+(`apps/sync-server/src/services/linking.ts:385-391`) and in `initiate`
 cancelling prior sessions (`:142-143`).
 
 **Disposition of Q03.4: answered** (this section).
@@ -338,7 +350,7 @@ cancelling prior sessions (`:142-143`).
 
 The scanner's IP is still recorded on `POST /auth/linking/scan` from
 `cf-connecting-ip` (`apps/sync-server/src/routes/linking.ts:126`,
-`apps/sync-server/src/services/linking.ts:209`), and it is now recorded for audit
+`apps/sync-server/src/services/linking.ts:221`), and it is now recorded for audit
 only. Servers before #2184 also enforced it on `POST /auth/linking/complete`:
 reject `403 LINKING_IP_MISMATCH` when
 `scanner_ip && callerIp && scanner_ip !== callerIp`. `initiate`,
@@ -389,7 +401,7 @@ prompt the user to rescan rather than burning polls.
 
 ## 3.12 Linking error codes
 
-**Normative** (`apps/sync-server/src/lib/errors.ts:22-28`; statuses from chapter
+**Normative** (`apps/sync-server/src/lib/errors.ts:27-34`; statuses from chapter
 00 §0.5):
 
 | Code                         | Status | Meaning to the user                                    |
@@ -401,3 +413,4 @@ prompt the user to rescan rather than burning polls.
 | `LINKING_CONCURRENT_ATTEMPT` | 409    | another device is mid-link on this account             |
 | `LINKING_SECRET_INVALID`     | 403    | wrong `linkingSecret`, or a scan-channel MAC failed    |
 | `LINKING_IP_MISMATCH`        | 403    | no throw site since #2184; see §3.11                   |
+| `LINKING_ACCOUNT_MISMATCH`   | 403    | the scanner is signed in to another account; see §3.1  |

@@ -1238,7 +1238,7 @@
     },
     "thisDevice": "이 기기",
     "lastSeen": "{time} 전에 마지막으로 확인됨",
-    "linked": "{time} 전에 연결됨",
+    "notSyncedYet": "{time} 전에 로그인함, 아직 동기화되지 않음",
     "renameAria": "{name} 이름 바꾸기",
     "rename": "이름 바꾸기",
     "revoke": "권한 해제",

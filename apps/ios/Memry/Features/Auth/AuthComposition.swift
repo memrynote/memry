@@ -121,7 +121,10 @@ enum AuthComposition {
             clientPlatform: clientPlatform,
             appVersion: device.appVersion,
             deviceName: device.name,
-            devicePlatform: device.platform
+            devicePlatform: device.platform,
+            // #6319: `scan` names this phone's account, so a code from another
+            // account is refused by name instead of linking the wrong key.
+            session: session
         )
         return AuthGraph(session: session, transport: transport, deviceLink: deviceLink)
     }

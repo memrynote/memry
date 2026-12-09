@@ -108,10 +108,15 @@ pub enum CompleteOutcome {
     Approved(Box<ApprovedLink>),
 }
 
-/// `POST /auth/linking/scan`, §3.1.
+/// `POST /auth/linking/scan`, §3.1. `Auth::Session` sends the access token
+/// when `http` has a session and no header when it has none (#6319).
 pub async fn scan(http: &HttpClient, request: &ScanRequest) -> Result<(), LinkingError> {
     let _: Json = http
-        .send_json(ApiRequest::post(SCAN_PATH).json(request).auth(Auth::None))
+        .send_json(
+            ApiRequest::post(SCAN_PATH)
+                .json(request)
+                .auth(Auth::Session),
+        )
         .await?;
     Ok(())
 }

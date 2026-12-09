@@ -1238,7 +1238,7 @@
     },
     "thisDevice": "Denne enheten",
     "lastSeen": "Sist sett for {time} siden",
-    "linked": "Koblet til for {time} siden",
+    "notSyncedYet": "Logget på for {time} siden, ikke synkronisert ennå",
     "renameAria": "Gi nytt navn til {name}",
     "rename": "Gi nytt navn",
     "revoke": "Fjern tilgang",

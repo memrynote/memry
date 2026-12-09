@@ -10,8 +10,9 @@
 //! desktop already implements all three.
 //!
 //! **A separate object rather than methods on [`AuthSession`].** The two share
-//! neither an authenticated client nor a state machine: linking's calls carry
-//! no `Authorization` header at all (§3.1), and the state they need — one
+//! no state machine: `complete` carries no `Authorization` header (§3.1), and
+//! `scan` borrows the session's client only to name the phone's account
+//! (#6319), so the state linking needs — one
 //! ephemeral X25519 secret, three subkeys and a poll ledger — is the session's
 //! business in no way. `AuthSession`'s reason for refusing a sibling does not
 //! reach here either: that reason is that a second `TokenManager` over the same
@@ -46,6 +47,7 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64_STANDARD;
 use zeroize::Zeroizing;
 
+use crate::api::auth::AuthSession;
 use crate::api::errors::ApiError;
 use crate::protocol::account::VaultSummary;
 use crate::protocol::auth::DevicePlatform;
@@ -159,6 +161,9 @@ impl Pending {
 #[derive(uniffi::Object)]
 pub struct DeviceLink {
     http: Arc<HttpClient>,
+    /// `scan`'s client: the session's when the phone has signed in, so the
+    /// server can refuse a code from another account (§3.1, #6319).
+    scan_http: Arc<HttpClient>,
     store: Arc<dyn SecureStore>,
     /// §3.1's `scan` body carries the label the approving desktop shows before
     /// a human presses Approve. See [`DeviceLink::new`] for why it is not the
@@ -195,6 +200,13 @@ impl DeviceLink {
     /// route's 100 characters is **truncated on a character boundary**, not
     /// refused: it is a label a human reads, never an identifier, and refusing
     /// to link a computer with a long hostname would be the worse failure.
+    ///
+    /// **`session` is the phone's signed-in session, when it has one** (#6319).
+    /// `scan` then sends its access token through the session's own client,
+    /// never a second token manager, and a code shown by another account is
+    /// refused with `403 LINKING_ACCOUNT_MISMATCH` instead of linking this
+    /// phone to a key its account cannot use. `complete` stays unauthenticated.
+    #[allow(clippy::too_many_arguments)]
     #[uniffi::constructor]
     pub fn new(
         transport: Arc<dyn Transport>,
@@ -204,6 +216,7 @@ impl DeviceLink {
         app_version: String,
         device_name: String,
         device_platform: DevicePlatform,
+        session: Option<Arc<AuthSession>>,
     ) -> Result<Self, ApiError> {
         let identity = ClientIdentity::new(&client_platform, &app_version)?;
         if device_name.is_empty() {
@@ -211,8 +224,10 @@ impl DeviceLink {
                 what: "deviceName must be 1 to 100 characters, got an empty string".to_string(),
             });
         }
+        let http = Arc::new(HttpClient::new(transport, &base_url, identity));
         Ok(Self {
-            http: Arc::new(HttpClient::new(transport, &base_url, identity)),
+            scan_http: session.map_or_else(|| http.clone(), |s| s.http()),
+            http,
             store: secure_store,
             device_name: truncate_chars(&device_name, DEVICE_NAME_MAX_CHARS),
             device_platform,
@@ -289,7 +304,7 @@ impl DeviceLink {
             device_name: self.device_name.clone(),
             device_platform: self.device_platform,
         };
-        routes::scan(&self.http, &request).await?;
+        routes::scan(&self.scan_http, &request).await?;
 
         let scanned = LinkingScan {
             session_id: invitation.session_id.clone(),
