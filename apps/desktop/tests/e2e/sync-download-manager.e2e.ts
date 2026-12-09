@@ -263,18 +263,23 @@ async function stageDevices(args: {
   )
   expect(syncSettings.success, syncSettings.error ?? 'could not disable auto-download').toBe(true)
 
+  // The note's body lands after its record, so wait for both: the first test snapshots the
+  // note next and asserts the download leaves it unchanged.
   await expect
     .poll(
       async () => {
         await pageB.evaluate(() => window.api.syncOps.triggerSync())
         return pageB.evaluate(
-          (id) => window.api.notes.get(id).then((n) => n?.title ?? null),
+          (id) =>
+            window.api.notes
+              .get(id)
+              .then((n) => ({ title: n?.title ?? null, content: n?.content ?? null })),
           seeded.noteId
         )
       },
       { timeout: 240_000, intervals: [2_000] }
     )
-    .toBe(seeded.title)
+    .toEqual({ title: seeded.title, content: 'holds one large attachment' })
 
   // The download IPC refuses any destination outside `<vault>/attachments`.
   const targetPath = path.join(vaultPathB, 'attachments', 'e2e-download', 'large-fixture.txt')

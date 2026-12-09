@@ -44,11 +44,18 @@ async function makeWorld() {
 
 /** Every entry under `world` except the vault's databases, which any command opens. */
 async function snapshot(world: string): Promise<string[]> {
-  const entries = await fs.readdir(world, { recursive: true })
-  return entries
-    .map((entry) => entry.replaceAll('\\', '/'))
-    .filter((entry) => !entry.startsWith('vault/.memry/'))
-    .toSorted()
+  // Walk by hand: `fs.readdir`'s recursive mode follows links, and `vault/zz -> ..` loops it
+  // until Linux throws ELOOP.
+  const entries: string[] = []
+  async function walk(dir: string) {
+    for (const entry of await fs.readdir(path.join(world, dir), { withFileTypes: true })) {
+      const relative = dir ? `${dir}/${entry.name}` : entry.name
+      entries.push(relative)
+      if (entry.isDirectory()) await walk(relative)
+    }
+  }
+  await walk('')
+  return entries.filter((entry) => !entry.startsWith('vault/.memry/')).toSorted()
 }
 
 type World = Awaited<ReturnType<typeof makeWorld>>
