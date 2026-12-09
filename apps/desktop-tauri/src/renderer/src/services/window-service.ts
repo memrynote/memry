@@ -33,6 +33,10 @@ export const windowApi = {
     commands.shellShowContextMenu(items),
   onMenuCommand: (callback: (event: { command: string }) => void): (() => void) =>
     subscribeToEvent(events.menuCommandInvokedEvent, callback),
+  /** Asks the shell to raise `AppNavigationRequestedEvent` on this window. */
+  requestNavigation: (direction: NavigationCommand['direction']): void => {
+    commands.windowRequestNavigation(direction).catch(report('window_request_navigation'))
+  },
   onAppNavigationCommand: (callback: (command: NavigationCommand) => void): (() => void) =>
     subscribeToEvent(events.appNavigationRequestedEvent, ({ direction }) => {
       if (direction === 'back' || direction === 'forward') callback({ direction })

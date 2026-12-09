@@ -616,6 +616,7 @@
           "vault_update_config",
           "window_close",
           "window_minimize",
+          "window_request_navigation",
           "window_set_caption_rects",
           "window_toggle_maximize",
           "writing_generate_assist"

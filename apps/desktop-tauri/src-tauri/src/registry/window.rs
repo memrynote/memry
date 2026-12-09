@@ -7,6 +7,7 @@ macro_rules! window {
             crate::commands::quick_capture::quick_capture_resize,
             crate::commands::shell::window_close,
             crate::commands::shell::window_minimize,
+            crate::commands::shell::window_request_navigation,
             crate::commands::shell::window_set_caption_rects,
             crate::commands::shell::window_toggle_maximize,
         ] $($chain)*)

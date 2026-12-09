@@ -1,9 +1,11 @@
 use memry_desktop::shell::menu_spec::Action;
+use memry_desktop::shell::nav_input::NavDirection;
 use serde::Deserialize;
 use tauri::{AppHandle, Manager, WebviewWindow, Wry};
 
 use super::error::{CommandError, ErrorKind, log_failure};
 use crate::deep_link::DeepLinkRouter;
+use crate::events::{AppNavigationRequestedEvent, send_to};
 use crate::windows::reveal;
 
 /// The renderer painted its first frame: reveals the main window once.
@@ -69,6 +71,39 @@ pub fn window_toggle_maximize(window: WebviewWindow<Wry>) -> Result<(), CommandE
 #[specta::specta]
 pub fn window_close(window: WebviewWindow<Wry>) -> Result<(), CommandError> {
     window.close().map_err(window_error)
+}
+
+/// Back or forward, as the page asks for it.
+#[derive(Debug, Clone, Copy, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum NavigationDirection {
+    Back,
+    Forward,
+}
+
+/// A mouse side button or browser key the calling page saw. Windows only routes them here:
+/// WebView2 keeps them from the window, so its `WM_APPCOMMAND` handler (`win32_caption`) never
+/// runs (#7358). Raises the event Electron's `app-command` sends
+/// (`apps/desktop/src/main/index.ts:976`).
+#[tauri::command]
+#[specta::specta]
+pub fn window_request_navigation(
+    app: AppHandle<Wry>,
+    window: WebviewWindow<Wry>,
+    direction: NavigationDirection,
+) -> Result<(), CommandError> {
+    let direction = match direction {
+        NavigationDirection::Back => NavDirection::Back,
+        NavigationDirection::Forward => NavDirection::Forward,
+    };
+    send_to(
+        &app,
+        window.label(),
+        AppNavigationRequestedEvent {
+            direction: direction.name().to_owned(),
+        },
+    );
+    Ok(())
 }
 
 /// A caption button's rectangle in client coordinates, physical pixels.
