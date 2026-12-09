@@ -32,6 +32,7 @@ use memry_core::domain::canvas::file_format::{
     FileMeta, read_file_meta, strip_file_meta, with_file_meta,
 };
 use memry_core::seams::secure_store::{SecureStore, SecureStoreKey};
+use memry_core::storage::Db;
 use memry_desktop::canvas::assets;
 use memry_desktop::canvas::scene_file::{Expect, read_canvas_file, write_canvas_file};
 use memry_desktop::canvas::service::{
@@ -67,6 +68,8 @@ pub(crate) struct World {
     pub canvases: CanvasService,
     /// The record side, written as another device's apply would.
     pub core: Arc<Canvases>,
+    /// The note index the service writes canvas refs and edges into.
+    pub index: Db,
 }
 
 /// A stand-in OS trash: `<vault>/.trash`, which no canvas listing walks.
@@ -97,12 +100,13 @@ pub(crate) fn world_with(trash: Trash) -> World {
     let opened = Vault::open("vault".into(), core.to_string_lossy().into_owned()).unwrap();
     let index = opened.search(None).unwrap().index_handle();
     let core = opened.canvases(store).unwrap();
-    let canvases = CanvasService::new(vault.clone(), core.clone(), index, trash);
+    let canvases = CanvasService::new(vault.clone(), core.clone(), index.clone(), trash);
     World {
         _dir: dir,
         vault,
         canvases,
         core,
+        index,
     }
 }
 

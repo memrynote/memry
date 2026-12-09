@@ -196,8 +196,12 @@ mod canvas_files;
 mod canvas_folders;
 #[path = "canvas_mirror.rs"]
 mod canvas_mirror;
+#[path = "canvas_outside_links.rs"]
+mod canvas_outside_links;
 #[path = "canvas_reconcile.rs"]
 mod canvas_reconcile;
+#[path = "canvas_reconcile_cases.rs"]
+mod canvas_reconcile_cases;
 #[path = "canvas_service.rs"]
 mod canvas_service;
 #[path = "canvas_vault_id.rs"]
@@ -265,6 +269,8 @@ mod folder_file;
 mod folder_prune;
 #[path = "folder_view.rs"]
 mod folder_view;
+#[path = "folder_view_cases.rs"]
+mod folder_view_cases;
 #[path = "fs_atomic.rs"]
 mod fs_atomic;
 #[path = "home_boards.rs"]
