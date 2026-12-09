@@ -6,6 +6,7 @@ use memry_desktop::sync::events::{
     AttachmentDirection, ItemOperation, PulledItem, SyncEvent, TransferPhase, TransferStep,
 };
 use memry_desktop::tasks::service::{TaskEvent, TaskWritten};
+use memry_tauri::commands::sticky_send;
 use memry_tauri::commands::tasks::announce;
 use memry_tauri::events::{
     CalendarChangedEvent, InboxArchivedEvent, InboxCapturedEvent, InboxUpdatedEvent,
@@ -278,6 +279,49 @@ fn a_pulled_sticky_draft_page_tells_the_windows_drafts_changed_once() {
         ]),
     );
     assert_eq!(heard.lock().expect("lock").len(), 1);
+}
+
+/// `send.ts:130,134` and `:167,169`: a sticky task send and its undo tell the task views before
+/// the draft list, so a drafts-changed listener reads the task as it is now.
+#[test]
+fn a_sticky_task_send_and_undo_tell_the_task_before_the_drafts() {
+    let app = mock_app();
+    let names = [
+        TaskCreatedEvent::NAME,
+        TaskDeletedEvent::NAME,
+        NoteTagsChangedEvent::NAME,
+        StickyDraftsChangedEvent::NAME,
+    ];
+    let heard = hear(app.handle(), &names);
+    let told = || -> Vec<&'static str> {
+        heard
+            .lock()
+            .expect("lock")
+            .drain(..)
+            .map(|(name, _)| name)
+            .collect()
+    };
+
+    let created = [TaskEvent::Created("t1".into()), TaskEvent::TagsChanged];
+    sticky_send::announce(app.handle(), &created, true);
+    assert_eq!(
+        told(),
+        [
+            TaskCreatedEvent::NAME,
+            NoteTagsChangedEvent::NAME,
+            StickyDraftsChangedEvent::NAME
+        ]
+    );
+
+    sticky_send::announce(app.handle(), &[TaskEvent::Deleted("t1".into())], true);
+    assert_eq!(
+        told(),
+        [TaskDeletedEvent::NAME, StickyDraftsChangedEvent::NAME]
+    );
+
+    // A send whose draft stayed tells only the task.
+    sticky_send::announce(app.handle(), &[TaskEvent::Created("t2".into())], false);
+    assert_eq!(told(), [TaskCreatedEvent::NAME]);
 }
 
 #[test]

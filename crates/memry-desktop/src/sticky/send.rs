@@ -7,7 +7,6 @@
 //! `apps/desktop-tauri`.
 
 use memry_core::api::errors::{AuthError, StorageError};
-use memry_core::api::task_records::TaskChange;
 use memry_core::domain::calendar::LocalDateTime;
 use memry_core::domain::task_parse::quick_add::QuickAddProject;
 use serde_json::{Map, Value, json};
@@ -23,7 +22,8 @@ use crate::notes::folders::{Sibling, sibling_named};
 use crate::notes::service::NotesService;
 use crate::session::OpenVault;
 use crate::settings::SettingsService;
-use crate::tasks::service::TaskEvent;
+use crate::tasks::service::{TaskEvent, TasksService};
+use crate::tasks::write_contract::TaskSubtasks;
 use memry_core::domain::app_settings::SettingsChange;
 
 /// Vault-relative folder for sticky notes. Not localized: two devices in different languages
@@ -212,13 +212,11 @@ impl StickySend<'_> {
             }
         };
         let removed = match undo.kind {
-            StickyKind::Task => self
-                .open
-                .vault
-                .tasks(self.notes.store.clone())
+            // `tasks:delete`'s own write: a task already gone still answers `tasks:deleted`.
+            StickyKind::Task => TasksService::open(self.open, self.notes.store.clone())
                 .map_err(SendError::from)
-                .and_then(|tasks| Ok(tasks.delete(undo.target_id.clone(), false)?))
-                .map(|change| deleted(&change)),
+                .and_then(|tasks| Ok(tasks.delete(&undo.target_id, TaskSubtasks::Delete)?))
+                .map(|written| written.events),
             _ => self
                 .notes
                 .delete(self.open, &undo.target_id, false)
@@ -392,25 +390,4 @@ impl StickySend<'_> {
             day,
         ))
     }
-}
-
-/// `taskDeleted` for each task a delete took, then `tags-changed` after one that had tags
-/// (`publisher.ts`).
-fn deleted(change: &TaskChange) -> Vec<TaskEvent> {
-    let mut events = Vec::new();
-    for id in &change.deleted {
-        events.push(TaskEvent::Deleted(id.clone()));
-        let tagged = change.removed.iter().any(|removed| {
-            removed.task_id == *id
-                && serde_json::from_str::<Value>(&removed.json).is_ok_and(|task| {
-                    task.get("tags")
-                        .and_then(Value::as_array)
-                        .is_some_and(|tags| !tags.is_empty())
-                })
-        });
-        if tagged {
-            events.push(TaskEvent::TagsChanged);
-        }
-    }
-    events
 }

@@ -8,15 +8,16 @@ use std::sync::Arc;
 
 use memry_desktop::settings::SettingsService;
 use memry_desktop::sticky::send::{SendError, SendInput, StickySend, UndoLedger, local_now};
+use memry_desktop::tasks::service::TaskEvent;
 use memry_desktop::vault::config::settings::vault_settings;
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Manager, Wry};
+use tauri::{AppHandle, Manager, Runtime, Wry};
 
 use super::blocking;
 use super::error::{CommandError, ErrorKind};
 use super::notes::{self, open_vault};
 use super::stickies::{StickyDraftView, kind, non_empty, store};
-use crate::events::{StickyOpenTargetRequestedEvent, send_to};
+use crate::events::{StickyDraftsChangedEvent, StickyOpenTargetRequestedEvent, broadcast, send_to};
 use crate::windows::registry::WindowRegistry;
 use crate::windows::{edge_tab, sticky};
 
@@ -59,6 +60,18 @@ fn failed(error: &SendError, what: &str) -> CommandError {
     }
 }
 
+/// What a landed send or undo tells the windows, in Electron's order: the task write's events
+/// and telemetry, then `sticky:drafts-changed` (`send.ts:130,134` and `:167,169`), so a
+/// drafts-changed listener reads the task as it is now. The command then refreshes the edge tab,
+/// the rest of [`edge_tab::drafts_changed`].
+pub fn announce<R: Runtime>(app: &AppHandle<R>, tasks: &[TaskEvent], drafts_changed: bool) {
+    super::tasks::announce_events(app, tasks);
+    super::task_writes::track_events(app, tasks);
+    if drafts_changed {
+        broadcast(app, StickyDraftsChangedEvent);
+    }
+}
+
 /// Sends the text to a note, a task or today's journal entry, and deletes its draft.
 #[tauri::command]
 #[specta::specta]
@@ -92,11 +105,10 @@ pub async fn sticky_send(
         if let Some(day) = &landed.day {
             super::journal::told(&app, &open, &before, true, day);
         }
+        announce(&app, &landed.tasks, landed.draft_deleted);
         if landed.draft_deleted {
-            edge_tab::drafts_changed(&app);
+            edge_tab::refresh(&app);
         }
-        super::tasks::announce_events(&app, &landed.tasks);
-        super::task_writes::track_events(&app, &landed.tasks);
         if let Some(change) = landed.remembered
             && let Err(error) = super::settings::announce(&app, &change.group, change.fields)
         {
@@ -136,9 +148,8 @@ pub async fn sticky_undo_send(
         let undone = flow
             .undo(&undo_token, now_ms())
             .map_err(|error| failed(&error, "undo"))?;
-        edge_tab::drafts_changed(&app);
-        super::tasks::announce_events(&app, &undone.tasks);
-        super::task_writes::track_events(&app, &undone.tasks);
+        announce(&app, &undone.tasks, true);
+        edge_tab::refresh(&app);
         Ok(undone.draft.into())
     })
     .await

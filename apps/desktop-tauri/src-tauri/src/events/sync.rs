@@ -207,16 +207,16 @@ fn transfer_status(step: &TransferStep) -> AttachmentTransferStatus {
     }
 }
 
-/// Each pulled capture tells an open inbox, one event per record in the page's order, as
-/// `inbox-handler.ts` does from its apply: a new capture is `inbox:captured` with the item as the
-/// list shows it (:131), an edit `inbox:updated` (:97), a delete `inbox:archived` (:152). A delete
-/// also tells the projection lanes (:153), so the voice lane drops the capture's vectors.
 /// A committed page changed a sticky draft: every window re-reads the list, and the shell
 /// refreshes the edge tab (`sticky-draft-handler.ts:94-98`).
 pub fn pulls_sticky_drafts(event: &SyncEvent) -> bool {
     matches!(event, SyncEvent::Pulled(items) if items.iter().any(|item| item.item_type == "sticky_draft"))
 }
 
+/// Each pulled capture tells an open inbox, one event per record in the page's order, as
+/// `inbox-handler.ts` does from its apply: a new capture is `inbox:captured` with the item as the
+/// list shows it (:131), an edit `inbox:updated` (:97), a delete `inbox:archived` (:152). A delete
+/// also tells the projection lanes (:153), so the voice lane drops the capture's vectors.
 fn broadcast_inbox<R: Runtime>(app: &AppHandle<R>, items: &[PulledItem]) {
     let mut inbox = None;
     for item in items.iter().filter(|item| item.item_type == "inbox") {

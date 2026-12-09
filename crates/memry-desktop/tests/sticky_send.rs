@@ -11,6 +11,7 @@
 //! | a kind turned off refuses and keeps the draft               | `assertKindEnabled`                 |
 //! | a task send lands in the inbox and remembers the kind       | `sendToTask`, `rememberStickyKind`  |
 //! | a task send and its undo list the task events               | `publisher.ts` via `tasksDomain()`  |
+//! | an undo whose task is gone restores the draft and tells it  | `deleteTask` on a missing task      |
 //! | a task send with no inbox project is refused                | `PROJECT_MISSING_ERROR`             |
 //! | a task send keeps a body longer than `tasks:create` takes    | `sendToTask` calls `createTask`     |
 //! | an undo restores the draft and deletes the task             | `undoStickySend`                    |
@@ -278,6 +279,24 @@ fn a_task_send_and_its_undo_list_the_task_events() {
         undone.tasks,
         vec![TaskEvent::Deleted(id), TaskEvent::TagsChanged]
     );
+}
+
+/// `commands.ts:431-450`: Electron's `deleteTask` succeeds on a task deleted elsewhere and still
+/// publishes `taskDeleted`, so the undo brings the draft back.
+#[test]
+fn an_undo_whose_task_is_gone_restores_the_draft_and_tells_it() {
+    let w = world();
+    let tasks = w.open.vault.tasks(w.store.clone()).unwrap();
+    tasks.ensure_inbox().unwrap();
+    let landed = w.send("Milk", StickyKind::Task).1.unwrap();
+    let id = landed.sent.target_id.clone();
+    tasks.delete(id.clone(), false).unwrap();
+    let undone = w
+        .flow()
+        .undo(landed.undo_token.as_deref().unwrap(), 2_000)
+        .unwrap();
+    assert_eq!(undone.tasks, vec![TaskEvent::Deleted(id)]);
+    assert!(w.has_draft(&undone.draft.id));
 }
 
 #[test]
