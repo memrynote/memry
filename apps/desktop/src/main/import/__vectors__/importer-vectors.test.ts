@@ -63,6 +63,8 @@ import {
   ticktickImporter
 } from '../ticktick/ticktick-importer'
 import type { ApplyDeps as TickTickDeps } from '../ticktick/apply-plan'
+import { appleNotesImporter } from '../apple-notes/apple-notes-importer'
+import { APPLE_NOTES_PASSWORD, writeAppleNotesLibrary } from './apple-notes-library'
 
 interface StoredJournal {
   content: string
@@ -198,6 +200,8 @@ interface VectorCase {
   exactCreated?: boolean
   /** The process time zone the case runs in (`new Date(text)` reads a zone-less time in it). */
   timeZone?: string
+  /** `ImportInput.options`: the Apple Notes dialog's folder pick and Notes password. */
+  options?: Record<string, unknown>
 }
 
 /** NotePlan's task side, recorded: ids come from a counter. */
@@ -324,6 +328,8 @@ const SOURCES: {
   preview?: Preview
   cases: VectorCase[]
   departures?: Departure[]
+  /** Writes the source's `input/` folder under `MEMRY_WRITE_VECTORS=1`. */
+  build?: (input: string) => void
 }[] = [
   {
     source: 'bear',
@@ -454,6 +460,47 @@ const SOURCES: {
         sources: ['TickTick.csv'],
         inboxProjectId: null,
         timeZone: 'America/New_York'
+      }
+    ]
+  },
+  {
+    source: 'apple-notes',
+    importer: appleNotesImporter,
+    build: (input) => writeAppleNotesLibrary(path.join(input, 'group.com.apple.notes')),
+    // The importer's macOS guard reads `process.platform`; the Rust case runs on macOS only.
+    run: async (input, ctx) => {
+      const platform = vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
+      try {
+        await appleNotesImporter.run(input, ctx)
+      } finally {
+        platform.mockRestore()
+      }
+    },
+    cases: [
+      { name: 'library', sources: ['group.com.apple.notes'], exactCreated: true },
+      {
+        name: 'picked',
+        sources: ['group.com.apple.notes'],
+        exactCreated: true,
+        options: { folderIds: ['FOLDER-CLIENTS', 'FOLDER-HOME', 7], includeUnfiledNotes: true }
+      },
+      {
+        name: 'unfiled-only',
+        sources: ['group.com.apple.notes'],
+        exactCreated: true,
+        options: { folderIds: 'FOLDER-WORK', includeUnfiledNotes: true }
+      },
+      {
+        name: 'unlocked',
+        sources: ['group.com.apple.notes/NoteStore.sqlite'],
+        exactCreated: true,
+        options: { folderIds: ['FOLDER-WORK'], notesPassword: APPLE_NOTES_PASSWORD }
+      },
+      {
+        name: 'wrong-password',
+        sources: ['group.com.apple.notes'],
+        exactCreated: true,
+        options: { folderIds: ['FOLDER-WORK'], notesPassword: 'not it' }
       }
     ]
   },
@@ -592,7 +639,10 @@ async function runCase(
     rec.projectCounter = 0
     rec.journals = c.journals ?? {}
     const controller = new AbortController()
-    const input: ImportInput = { sourcePaths: c.sources.map((s) => path.join(work, s)) }
+    const input: ImportInput = {
+      sourcePaths: c.sources.map((s) => path.join(work, s)),
+      ...(c.options ? { options: c.options } : {})
+    }
     const ctx = createImportContext('vector', controller.signal)
     const previousZone = process.env.TZ
     if (c.timeZone) process.env.TZ = c.timeZone
@@ -654,8 +704,10 @@ describe('importer vectors', () => {
     expect(fs.readFileSync(file, 'utf8'), STALE).toBe(text)
   })
 
-  for (const { source, importer, run, preview, cases, departures = [] } of SOURCES) {
+  for (const { source, importer, run, preview, cases, departures = [], build } of SOURCES) {
     it(`${source}/expected.json matches the TypeScript importer`, async () => {
+      if (build && process.env.MEMRY_WRITE_VECTORS === '1')
+        build(path.join(VECTORS, source, 'input'))
       const recorded: unknown[] = []
       for (const c of cases)
         recorded.push(
