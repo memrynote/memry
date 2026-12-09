@@ -17,6 +17,9 @@ use crate::api::calendar_records::{
     CalendarItem, CalendarLinkedProject, CalendarRangeRequest, CalendarSourceRecord, CalendarZone,
 };
 use crate::api::errors::{AuthError, StorageError};
+use crate::domain::calendar_items::device_sources::{
+    self, AccountState, DeviceEvent, DeviceSource,
+};
 use crate::domain::calendar_items::event_search::{self, EventSearchHit};
 use crate::domain::calendar_items::projection::{self, ProjectionItem, RangeInput};
 use crate::domain::calendar_items::providers;
@@ -159,6 +162,61 @@ impl VaultCalendar {
                 .ok_or_else(|| invalid("the event could not be read back"))?;
             Ok((record, changed))
         })
+    }
+
+    /// The device-local sources of `provider` ([`device_sources`]): macOS Calendar's rows,
+    /// never synced.
+    pub fn device_sources(&self, provider: String) -> Result<Vec<DeviceSource>, StorageError> {
+        self.db
+            .read_blocking(move |conn| device_sources::list(conn, &provider))
+    }
+
+    /// Writes one device-local source whole; nothing is enqueued.
+    pub fn device_source_upsert(&self, source: DeviceSource) -> Result<(), StorageError> {
+        self.write(move |conn, _, _| device_sources::upsert(conn, &source))
+    }
+
+    /// Deletes device-local sources with their events; returns how many went.
+    pub fn device_source_remove(&self, ids: Vec<String>) -> Result<usize, StorageError> {
+        self.write(move |conn, _, _| device_sources::remove(conn, &ids))
+    }
+
+    /// One device calendar's read outcome, `Ok(at)` or `Err(code)`; whether the row exists.
+    pub fn device_source_record_read(
+        &self,
+        id: String,
+        outcome: Result<String, String>,
+    ) -> Result<bool, StorageError> {
+        self.write(move |conn, _, now| {
+            device_sources::record_read(conn, &id, outcome.as_deref().map_err(String::as_str), now)
+        })
+    }
+
+    /// A device account's permission and read state ([`device_sources::record_account_state`]).
+    pub fn device_source_record_account_state(
+        &self,
+        id: String,
+        state: AccountState,
+    ) -> Result<Option<(DeviceSource, bool)>, StorageError> {
+        self.write(move |conn, _, now| device_sources::record_account_state(conn, &id, state, now))
+    }
+
+    /// A device calendar's mirror made equal to `events` from `window_start` on; `None` when
+    /// `source_id` is not a device source.
+    pub fn device_events_apply(
+        &self,
+        source_id: String,
+        events: Vec<DeviceEvent>,
+        window_start: String,
+    ) -> Result<Option<usize>, StorageError> {
+        self.write(move |conn, _, now| {
+            device_sources::apply_events(conn, &source_id, &events, &window_start, now)
+        })
+    }
+
+    /// Drops the mirrored events of device sources; returns how many went.
+    pub fn device_events_purge(&self, source_ids: Vec<String>) -> Result<usize, StorageError> {
+        self.write(move |conn, _, _| device_sources::purge_events(conn, &source_ids))
     }
 }
 
