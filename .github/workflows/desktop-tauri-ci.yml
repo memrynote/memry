@@ -579,6 +579,13 @@ jobs:
         if: matrix.variant == 'debug' && contains(fromJSON('["macos-arm64","windows-x64","linux-x64"]'), matrix.platform)
         run: node apps/desktop-tauri/scripts/smoke-launch.mjs "${{ steps.binary.outputs.path }}" --expect-no-driver
 
+      # The Calendar helper keeps answering after EventKit posts a store change from its main
+      # queue (#7342). The Linux test:scripts run skips it: swiftc and EventKit are macOS only.
+      - name: EventKit helper answers after a store change
+        timeout-minutes: 10
+        if: matrix.variant == 'debug' && runner.os == 'macOS'
+        run: node --test apps/desktop-tauri/scripts/eventkit-helper.test.mjs
+
       # The artifact stays flat: the app and the worker at the top, `resources/pdfium` and
       # `resources/tessdata` under it, where a debug build copied off the runner reads them
       # (`debug_resource_dir`, ml_worker.rs).

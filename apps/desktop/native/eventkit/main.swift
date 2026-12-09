@@ -55,12 +55,17 @@ final class Bridge {
   private var changeObserver: NSObjectProtocol?
 
   func start() {
+    // `queue: nil` runs the block on the posting thread, and the block only hops to the main
+    // queue. With `queue: .main`, NotificationCenter waits for OperationQueue.main to run it, but
+    // EventKit posts this from the main queue itself (`-[EKEventStore _accessStatusChanged]`
+    // after the first Allow), and under `dispatchMain()` that queue is the one waiting: the
+    // helper deadlocked (#7342).
     changeObserver = NotificationCenter.default.addObserver(
       forName: .EKEventStoreChanged,
       object: nil,
-      queue: .main
+      queue: nil
     ) { [weak self] _ in
-      self?.emit(["event": "changed"])
+      DispatchQueue.main.async { self?.emit(["event": "changed"]) }
     }
     emit(["event": "ready", "protocol": protocolVersion])
   }
