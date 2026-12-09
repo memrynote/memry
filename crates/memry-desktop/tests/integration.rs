@@ -319,6 +319,8 @@ mod importer_html_fetch;
 mod importer_noteplan;
 #[path = "importer_notion.rs"]
 mod importer_notion;
+#[path = "importer_onenote_page_html.rs"]
+mod importer_onenote_page_html;
 #[path = "importer_raindrop.rs"]
 mod importer_raindrop;
 #[path = "importer_roam.rs"]
