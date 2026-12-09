@@ -6,6 +6,8 @@
 use std::sync::Arc;
 
 use memry_desktop::account::{AccountError, AccountService, LinkPoll, VaultChoice};
+use memry_desktop::calendar_providers::google::auth::GoogleAuth;
+use memry_desktop::calendar_providers::provider_auth;
 use memry_desktop::i18n::{self, Args};
 use memry_desktop::locale::LocaleService;
 use memry_desktop::session::Session;
@@ -46,6 +48,22 @@ pub enum LinkPollView {
 
 fn account(app: &AppHandle<Wry>) -> Arc<AccountService> {
     app.state::<Arc<AccountService>>().inner().clone()
+}
+
+/// The keychain the approver's Google tokens go into. Without calendar providers the link still
+/// completes, with Google to reconnect.
+fn google(app: &AppHandle<Wry>) -> Option<Arc<GoogleAuth>> {
+    match super::calendar_google::accounts(app) {
+        Ok(accounts) => Some(accounts.auth()),
+        Err(error) => {
+            tracing::warn!(
+                scope = "DeviceLinking",
+                "no Google Calendar keychain for the link: {}",
+                error.code
+            );
+            None
+        }
+    }
 }
 
 /// The core mapping; an expired setup gets Electron's translated sentence
@@ -110,7 +128,8 @@ pub async fn sync_get_linking_sas(
         .map_err(|e| map_error(&app, "sync_get_linking_sas", &e))
 }
 
-/// `sync:approve-linking`: sends the master key and the account's vault list to the device.
+/// `sync:approve-linking`: sends the master key, the account's vault list and this device's
+/// Google Calendar tokens to the device.
 #[tauri::command]
 #[specta::specta]
 pub async fn sync_approve_linking(
@@ -118,8 +137,12 @@ pub async fn sync_approve_linking(
     session_id: String,
 ) -> Result<(), CommandError> {
     let open = app.state::<Session>().current();
+    let tokens = match (&open, super::calendar_google::accounts(&app)) {
+        (Some(open), Ok(accounts)) => provider_auth::export(&accounts, open).await,
+        _ => None,
+    };
     account(&app)
-        .approve_linking(&session_id, open.as_ref())
+        .approve_linking(&session_id, open.as_ref(), tokens)
         .await
         .map_err(|e| map_error(&app, "sync_approve_linking", &e))
 }
@@ -151,7 +174,7 @@ pub async fn sync_complete_linking_qr(
     let session = app.state::<Session>().inner().clone();
     let reporter = app.clone();
     let poll = account(&app)
-        .complete_linking_qr(&session, &session_id, move |outcome| {
+        .complete_linking_qr(&session, &session_id, google(&app), move |outcome| {
             report_finalized(&reporter, outcome);
         })
         .await
@@ -183,7 +206,7 @@ pub async fn sync_finalize_vault_choice(
         primary: primary_vault_uuid,
     };
     let outcome = account(&app)
-        .finalize_vault_choice(&session, choice)
+        .finalize_vault_choice(&session, choice, google(&app))
         .await
         .map_err(|e| map_error(&app, "sync_finalize_vault_choice", &e))?;
     report_finalized(&app, outcome);

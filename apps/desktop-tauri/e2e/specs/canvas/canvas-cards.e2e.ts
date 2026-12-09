@@ -74,11 +74,6 @@ test.describe('Spatial canvas — item cards (M2)', () => {
   test('drop a note → referencing card (no content copied) + ↗ opens the note tab', async ({
     page
   }) => {
-    // Defect on Windows: the ↗ click reaches the card's handler (the click is default-prevented)
-    // and no tab opens; Linux and macOS open it. The tab comes from parsing the card's
-    // `memry://note/<id>` href by its URL host (`lib/memry-links.ts` `parseMemryHref`), the
-    // likely place WebView2 differs.
-    test.skip(process.platform === 'win32', 'memry:// card redirect opens no tab on WebView2')
     test.setTimeout(TIMEOUT_MS)
     await openVault(page)
     await setSpatialCanvasFlag(page, true)
@@ -151,11 +146,7 @@ test.describe('Spatial canvas — item cards (M2)', () => {
       .toBe(1)
   })
 
-  // Defect: a task made in the session never reaches quick search on Tauri. Electron's
-  // `fts_tasks` triggers index it on insert (`database/fts-tasks.ts`); the core search index
-  // takes tasks in only on a reindex, owed at open and after an index pass that wrote a note row
-  // (`crates/memry-desktop/src/notes/index/mod.rs`), so the picker never lists the task.
-  test.fixme('the Add card picker places an existing task card on the canvas', async ({ page }) => {
+  test('the Add card picker places an existing task card on the canvas', async ({ page }) => {
     test.setTimeout(TIMEOUT_MS)
     await openVault(page)
     await setSpatialCanvasFlag(page, true)

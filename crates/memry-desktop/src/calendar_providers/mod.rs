@@ -32,6 +32,7 @@ mod google_pull;
 pub mod google_push;
 pub mod google_sync;
 pub mod ics_fetch;
+pub mod provider_auth;
 pub mod provider_calendars;
 pub mod provider_status;
 pub mod runner;

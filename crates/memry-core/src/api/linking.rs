@@ -39,6 +39,7 @@
 //! it is a 19.93-bit fingerprint of a shared secret that is itself discarded.
 
 use std::collections::VecDeque;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
@@ -50,6 +51,7 @@ use crate::api::errors::ApiError;
 use crate::protocol::account::VaultSummary;
 use crate::protocol::auth::DevicePlatform;
 use crate::protocol::http::{ClientIdentity, HttpClient};
+use crate::protocol::linking::provider_auth::{ProviderAuthRefused, open_provider_auth};
 use crate::protocol::linking::routes::{self, CompleteOutcome, ScanRequest};
 use crate::protocol::linking::{
     self, LinkingError, LinkingSubkeys, confirm_mac, linking_proof_message, scan_confirm_message,
@@ -166,7 +168,16 @@ pub struct DeviceLink {
     device_name: String,
     device_platform: DevicePlatform,
     pending: Mutex<Option<Pending>>,
+    /// Whether the shell can use §3.10's provider-auth block: only a desktop can, because the
+    /// tokens are bound to its OAuth client. Off unless [`DeviceLink::accept_provider_auth`].
+    accepts_provider_auth: AtomicBool,
+    /// The opened block of the last link, or why it was refused, until
+    /// [`DeviceLink::take_provider_auth`].
+    provider_auth: Mutex<Option<ProviderAuthOutcome>>,
 }
+
+/// §3.10's provider-auth block as the link left it: the plaintext, or why it was dropped.
+pub type ProviderAuthOutcome = Result<Zeroizing<Vec<u8>>, ProviderAuthRefused>;
 
 #[uniffi::export(async_runtime = "tokio")]
 impl DeviceLink {
@@ -217,6 +228,8 @@ impl DeviceLink {
             device_name: truncate_chars(&device_name, DEVICE_NAME_MAX_CHARS),
             device_platform,
             pending: Mutex::new(None),
+            accepts_provider_auth: AtomicBool::new(false),
+            provider_auth: Mutex::new(None),
         })
     }
 
@@ -241,6 +254,8 @@ impl DeviceLink {
             return Err(LinkingError::AlreadyScanned);
         }
 
+        // A block an earlier link left behind is not this link's.
+        self.take_provider_auth();
         let invitation = linking::parse_invitation(&qr_payload)?;
         linking::assert_not_expired(invitation.expires_at_s, now_epoch_s())?;
 
@@ -372,6 +387,21 @@ impl DeviceLink {
 }
 
 impl DeviceLink {
+    /// Opens §3.10's provider-auth block on the next approval. Rust-only: the desktop shell uses
+    /// the Google tokens, and no token crosses the FFI.
+    pub fn accept_provider_auth(&self) {
+        self.accepts_provider_auth.store(true, Ordering::Relaxed);
+    }
+
+    /// The provider-auth block the last approval carried: its plaintext, or why it was dropped.
+    /// `None` when there was none or the shell never accepted it. Rust-only.
+    pub fn take_provider_auth(&self) -> Option<ProviderAuthOutcome> {
+        self.provider_auth
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .take()
+    }
+
     /// §3.9 and §3.10, in the one order that never touches unverified material.
     fn adopt(
         &self,
@@ -386,14 +416,21 @@ impl DeviceLink {
             subkeys,
         )?;
 
-        // §3.10: vault transfer is **hard-fail**; provider auth is soft and is
-        // ignored entirely, which that section explicitly permits — the refresh
-        // tokens transited the server as ciphertext either way, so the only
-        // effect is that Google Calendar is not pre-connected.
+        // §3.10: vault transfer is **hard-fail**; provider auth is soft. A shell
+        // that cannot use the tokens (iOS) never opens the block, which that
+        // section permits — the refresh tokens transited the server as
+        // ciphertext either way, so the only effect is that Google Calendar is
+        // not pre-connected. A block that fails to open never fails the link.
         let vaults = match &link.vault_transfer {
             Some(block) => linking::open_vault_transfer(session_id, block, subkeys)?,
             None => Vec::new(),
         };
+        if self.accepts_provider_auth.load(Ordering::Relaxed)
+            && let Some(block) = &link.provider_auth
+        {
+            *self.provider_auth.lock().unwrap_or_else(|e| e.into_inner()) =
+                Some(open_provider_auth(session_id, block, subkeys));
+        }
 
         // The last step, and the only one that leaves a trace: a key stored
         // before the transfer was checked would survive a link that failed.

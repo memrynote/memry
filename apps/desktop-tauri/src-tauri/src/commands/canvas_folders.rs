@@ -12,8 +12,8 @@ use super::blocking;
 use super::canvas::{canvases, now_ms};
 use super::error::{CommandError, ErrorKind};
 use crate::events::{
-    CanvasDeletedEvent, CanvasFolderCreatedEvent, CanvasFolderDeletedEvent,
-    CanvasFolderUpdatedEvent, broadcast,
+    CanvasFolderCreatedEvent, CanvasFolderDeletedEvent, CanvasFolderUpdatedEvent,
+    announce_canvas_deleted, broadcast,
 };
 
 fn failed(error: FolderError) -> CommandError {
@@ -164,7 +164,7 @@ pub async fn canvas_folder_delete<R: Runtime>(
             .delete_folder(&path, now_ms())
             .map_err(failed)?;
         for id in &deleted_canvas_ids {
-            broadcast(&app, CanvasDeletedEvent { id: id.clone() });
+            announce_canvas_deleted(&app, id.clone());
         }
         broadcast(&app, CanvasFolderDeletedEvent { path });
         Ok(CanvasFolderDeleteResponse {

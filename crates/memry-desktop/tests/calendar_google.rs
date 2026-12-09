@@ -11,7 +11,7 @@ use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use memry_desktop::calendar_providers::credentials::ProviderCredentials;
 use memry_desktop::calendar_providers::google::auth::{
-    GoogleAuth, GoogleClientConfig, REQUEST_TIMEOUT,
+    GoogleAuth, GoogleClientConfig, REQUEST_TIMEOUT, TEST_CLIENT_ID,
 };
 use memry_desktop::calendar_providers::google::client::{
     GoogleCalendarClient, ListEvents, MAX_BODY,
@@ -733,4 +733,62 @@ async fn a_network_error_never_shows_the_calendar_id_or_cursor() {
     for secret in ["example.com", "syncToken", "secretSyncCursor"] {
         assert!(!text.contains(secret), "{secret} leaked: {text}");
     }
+}
+
+/// The e2e suite's fake Google (`MEMRY_TEST_GOOGLE_ORIGIN`): the consent, the token exchange,
+/// the identity, the API and the revoke all go to the one origin, on Google's paths, with the
+/// e2e client and never the build's id or secret.
+#[tokio::test]
+async fn a_test_origin_takes_every_google_endpoint_and_the_e2e_client() {
+    const FAKE_HOST: &[&str] = &["google.test"];
+    let harness = serve_for(FAKE_HOST, google(tokens("acc-1", Some("ref-1"), GRANTED))).await;
+    let origin = format!("https://google.test:{}", harness.port());
+    let credentials = Arc::new(ProviderCredentials::new(Arc::new(Secrets::default()), None));
+    let auth = GoogleAuth::at_origin(
+        &Url::parse(&format!("{origin}/a/path?q=1")).unwrap(),
+        harness.builder().build().unwrap(),
+        credentials,
+    );
+    let oauth = GoogleOAuth::new(auth);
+    let opened = Opened::default();
+
+    let connection = oauth
+        .connect(&*browser(&opened, Some("code=the-code")))
+        .await
+        .unwrap();
+    oauth.disconnect(EMAIL).await.unwrap();
+
+    assert_eq!(connection.account_id, EMAIL);
+    assert_eq!(connection.primary_calendar.title, "Mine");
+    let consent = Url::parse(&opened.lock().unwrap()[0]).unwrap();
+    assert_eq!(
+        consent.as_str().split('?').next(),
+        Some(format!("{origin}/o/oauth2/v2/auth").as_str())
+    );
+    let consent: Vec<(String, String)> = consent.query_pairs().into_owned().collect();
+    assert_eq!(
+        field(&consent, "client_id").as_deref(),
+        Some(TEST_CLIENT_ID)
+    );
+    let seen = harness.seen();
+    let paths: Vec<(String, String)> = seen
+        .iter()
+        .map(|s| (s.host.clone(), url_of(s).path().to_owned()))
+        .collect();
+    let at_fake = |path: &str| ("google.test".to_owned(), path.to_owned());
+    assert_eq!(
+        paths,
+        vec![
+            at_fake("/token"),
+            at_fake("/oauth2/v2/userinfo"),
+            at_fake("/calendar/v3/users/me/calendarList/primary"),
+            at_fake("/revoke"),
+        ]
+    );
+    let exchange = form(&seen[0]);
+    assert_eq!(
+        field(&exchange, "client_id").as_deref(),
+        Some(TEST_CLIENT_ID)
+    );
+    assert_eq!(field(&exchange, "client_secret"), None);
 }
