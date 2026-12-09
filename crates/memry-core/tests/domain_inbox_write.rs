@@ -5,6 +5,7 @@
 //! | a text capture writes desktop's full row and queues it | `captureTextItem`, full-row push    |
 //! | a duplicate text or link comes back unless forced      | `findDuplicateBy*`, `force`         |
 //! | a tagged text capture writes its tags in the capture   | `insertItemWithTags`                |
+//! | an imported link keeps the export's fields and instant | Raindrop's `insertItemWithTags`     |
 //! | a link capture awaits enrichment; x.com is social      | `captureLink`, `storeSocialMetadata`|
 //! | snooze, unsnooze, archive, unarchive push explicit null| `snooze.ts`, `crud.ts`              |
 //! | a resurface pass that cannot clear one clears none     | `processDueItems`, one transaction  |
@@ -170,6 +171,43 @@ fn a_duplicate_text_or_link_comes_back_unless_forced() {
         Ok(())
     })
     .expect("dup");
+}
+
+/// Raindrop's `insertItemWithTags`: the export's fields as given, `complete`, no URL duplicate
+/// check; a creation instant that does not parse is now.
+#[test]
+fn an_imported_link_keeps_the_exports_fields_and_instant() {
+    let db = open("import");
+    db.call_blocking(|conn| {
+        let link = |created_at: &str| write::ImportedLink {
+            title: "Saved".to_owned(),
+            content: Some("a note".to_owned()),
+            source_url: "https://example.com/saved".to_owned(),
+            created_at: Some(created_at.to_owned()),
+            metadata: json!({ "folder": "Reading" }),
+            tags: vec!["rust".to_owned()],
+            capture_source: "api".to_owned(),
+        };
+        let first =
+            write::import_link(conn, &link("2023-05-01T10:00:00Z"), DEVICE, NOW)?.acknowledge();
+        let second = write::import_link(conn, &link("yesterday"), DEVICE, NOW)?.acknowledge();
+        assert_ne!(first.id, second.id);
+        let row = payload(conn, &first.id);
+        assert_eq!(row["createdAt"], json!("2023-05-01T10:00:00Z"));
+        assert_eq!(row["type"], json!("link"));
+        assert_eq!(row["processingStatus"], json!("complete"));
+        assert_eq!(row["captureSource"], json!("api"));
+        assert_eq!(row["content"], json!("a note"));
+        assert_eq!(row["metadata"], json!({ "folder": "Reading" }));
+        assert_ne!(row["modifiedAt"], row["createdAt"]);
+        let later = payload(conn, &second.id);
+        assert_eq!(later["createdAt"], later["modifiedAt"]);
+        assert_eq!(first.tags, ["rust"]);
+        let queued: Vec<String> = outbox(conn).into_iter().map(|(_, id, _)| id).collect();
+        assert_eq!(queued, [first.id, second.id]);
+        Ok(())
+    })
+    .expect("import");
 }
 
 #[test]

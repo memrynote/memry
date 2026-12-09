@@ -10,11 +10,14 @@
 //! kept in their type for the file ([`NewNoteFile::file_values`]) and their JSON form for the
 //! record, and the source file's `created` and `modified` instants as the note's dates.
 //!
-//! Journal entries and inbox bookmarks are not written yet: those calls fail their item with
-//! [`NOT_SUPPORTED`], so an Apple Journal, NotePlan calendar or Raindrop import reports what it
-//! could not write instead of losing it.
+//! A journal day goes through the journal owner ([`journal`]), and a bookmark into the Inbox
+//! through core's import write ([`bookmark`]). Apple Journal writes notes, not days.
 
-use std::sync::Arc;
+mod bookmark;
+mod journal;
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
 
 use chrono::DateTime;
 use memry_core::api::notes_write::NotesWriter;
@@ -32,27 +35,33 @@ use crate::notes::create::NewNoteFile;
 use crate::notes::service::NotesService;
 use crate::session::OpenVault;
 
-/// The failure of a write this sink does not make yet.
-pub const NOT_SUPPORTED: &str = "This import is not supported yet";
+pub use bookmark::ImportInbox;
 
 pub struct CoreSink {
     notes: Arc<NotesService>,
     open: OpenVault,
     writes: ImportTaskWrites,
+    inbox: ImportInbox,
+    /// The text of each day [`ImportSink::read_journal_entry`] answered, until that day is
+    /// written: what the entry an importer builds over it starts with ([`journal`]).
+    days_read: Mutex<HashMap<String, String>>,
 }
 
 impl CoreSink {
-    pub fn new(notes: Arc<NotesService>, open: OpenVault, writes: ImportTaskWrites) -> Self {
+    pub fn new(
+        notes: Arc<NotesService>,
+        open: OpenVault,
+        writes: ImportTaskWrites,
+        inbox: ImportInbox,
+    ) -> Self {
         Self {
             notes,
             open,
             writes,
+            inbox,
+            days_read: Mutex::new(HashMap::new()),
         }
     }
-}
-
-fn not_supported<T>() -> Result<T, SinkError> {
-    Err(SinkError(NOT_SUPPORTED.to_owned()))
 }
 
 /// `NoteCreateInput` of an imported note (module doc).
@@ -164,20 +173,20 @@ impl ImportSink for CoreSink {
         self.writes.archive_task(id)
     }
 
-    fn journal_entry_id(&self, _date: &str) -> Result<String, SinkError> {
-        not_supported()
+    fn journal_entry_id(&self, date: &str) -> Result<String, SinkError> {
+        self.day_id(date)
     }
 
-    fn read_journal_entry(&self, _date: &str) -> Result<Option<JournalEntry>, SinkError> {
-        not_supported()
+    fn read_journal_entry(&self, date: &str) -> Result<Option<JournalEntry>, SinkError> {
+        self.read_day(date)
     }
 
-    fn create_journal_entry(&self, _entry: ImportedJournalEntry) -> Result<(), SinkError> {
-        not_supported()
+    fn create_journal_entry(&self, entry: ImportedJournalEntry) -> Result<(), SinkError> {
+        self.write_day(entry)
     }
 
-    fn save_bookmark(&self, _bookmark: ImportedBookmark) -> Result<(), SinkError> {
-        not_supported()
+    fn save_bookmark(&self, bookmark: ImportedBookmark) -> Result<(), SinkError> {
+        self.bookmark(bookmark)
     }
 
     fn create_project(&self, name: &str) -> Result<String, SinkError> {

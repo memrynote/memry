@@ -18,6 +18,7 @@ use super::sink::{
     ImportedProjectTask, ImportedStatus, ImportedTask, ImportedTickTickTask, ProjectStatus,
     SinkError, StatusKind,
 };
+use crate::journal::update::DayUpdated;
 use crate::tasks::contract::TaskMutation;
 use crate::tasks::project_contract::{ProjectCreateInput, ProjectStatusInput};
 use crate::tasks::reminder_contract::{ReminderCreateInput, ReminderTargetType, ReminderView};
@@ -25,7 +26,8 @@ use crate::tasks::reminder_service::{ReminderError, ReminderService};
 use crate::tasks::service::{TaskEvent, TaskWritten, TasksService};
 use crate::tasks::write_contract::{TaskCompleteInput, TaskSubtasks};
 
-/// A committed write the shell announces, as Electron's publisher and `remindersService` did.
+/// A committed write the shell announces, as Electron's publisher, `remindersService`,
+/// `createJournalEntry` and `emitCapturedAndSync` did.
 #[derive(Debug, Clone, PartialEq)]
 pub enum ImportWriteEvent {
     Task(TaskEvent),
@@ -33,6 +35,12 @@ pub enum ImportWriteEvent {
     ReminderCreated {
         reminder: Box<ReminderView>,
         pending: u32,
+    },
+    /// A journal day an import made or wrote below its text.
+    JournalDay(Box<DayUpdated>),
+    /// `inbox:captured`: an Inbox item an import brought in.
+    InboxCaptured {
+        item_id: String,
     },
 }
 
@@ -78,6 +86,11 @@ impl ImportTaskWrites {
     /// The same writes on another clock for the reminders' "later than now" check (tests).
     pub fn with_clock(self, now_ms: fn() -> i64) -> Self {
         Self { now_ms, ..self }
+    }
+
+    /// Runs the announce of this run's writes for a write the sink made elsewhere.
+    pub fn announce(&self, event: ImportWriteEvent) {
+        (self.announce)(event);
     }
 
     fn publish<M>(&self, written: TaskWritten<M>) -> M {

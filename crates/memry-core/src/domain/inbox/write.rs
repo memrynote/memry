@@ -20,7 +20,7 @@ use crate::api::errors::StorageError;
 use crate::crypto::sodium;
 use crate::domain::notes::{insert_local, iso, next_clock, object, require_payload};
 use crate::storage::repositories::schema::Object;
-use crate::storage::repositories::{Change, sync_items};
+use crate::storage::repositories::{Change, instants, sync_items};
 use crate::sync::outbox::{self, Durable};
 
 use super::{ITEM_TYPE, InboxItem, attachments, queries, urls};
@@ -106,6 +106,8 @@ pub struct NewCapture {
     pub thumbnail_path: Option<String>,
     pub transcription_status: Option<String>,
     pub tags: Vec<String>,
+    /// The capture's `createdAt` as given; `None` is now.
+    pub created_at: Option<String>,
 }
 
 /// A capture, or the live one it duplicates.
@@ -170,7 +172,7 @@ fn insert_capture(
         "type": capture.item_type,
         "title": capture.title,
         "content": capture.content,
-        "createdAt": at,
+        "createdAt": capture.created_at.as_deref().unwrap_or(&at),
         "modifiedAt": at,
         "filedAt": null,
         "filedTo": null,
@@ -348,6 +350,53 @@ pub fn capture_link_tagged(
     )?
     .acknowledge();
     Ok(Captured::Created(item))
+}
+
+/// A link an import brings in (`insertItemWithTags` of Raindrop's `saveBookmark`,
+/// `raindrop-importer.ts:42-56`).
+#[derive(Debug, Clone, Default)]
+pub struct ImportedLink {
+    pub title: String,
+    pub content: Option<String>,
+    pub source_url: String,
+    /// The source's ISO 8601 instant, stored as given; `None`, or one that does not parse, is
+    /// now.
+    pub created_at: Option<String>,
+    pub metadata: Value,
+    pub tags: Vec<String>,
+    pub capture_source: String,
+}
+
+/// An imported link with its tags, in one transaction with its outbox row: `complete`, since
+/// the import holds its title and text, and never checked against the live links' URLs, as
+/// `insertItemWithTags` checks none.
+pub fn import_link(
+    conn: &Connection,
+    link: &ImportedLink,
+    device_id: &str,
+    now_ms: i64,
+) -> Result<Durable<InboxItem>, StorageError> {
+    let created_at = link
+        .created_at
+        .as_deref()
+        .filter(|at| instants::to_epoch_ms(at).is_some());
+    capture(
+        conn,
+        &NewCapture {
+            item_type: "link".to_owned(),
+            title: link.title.clone(),
+            content: link.content.clone(),
+            metadata: Some(link.metadata.clone()),
+            source_url: Some(link.source_url.clone()),
+            capture_source: Some(link.capture_source.clone()),
+            processing_status: "complete".to_owned(),
+            tags: link.tags.clone(),
+            created_at: created_at.map(str::to_owned),
+            ..NewCapture::default()
+        },
+        device_id,
+        now_ms,
+    )
 }
 
 /// Checks a file against desktop's limits before the shell stores it.
