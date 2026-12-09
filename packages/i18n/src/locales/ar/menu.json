@@ -90,6 +90,7 @@
     "label": "مساعدة",
     "documentation": "التوثيق",
     "shortcuts": "اختصارات لوحة المفاتيح",
+    "showLogs": "عرض السجلات",
     "about": "حول MemryNote",
     "aboutVersion": "الإصدار {version}",
     "joinDiscord": "انضم إلى Discord",

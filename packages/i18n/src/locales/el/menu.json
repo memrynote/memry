@@ -90,6 +90,7 @@
     "label": "Βοήθεια",
     "documentation": "Τεκμηρίωση",
     "shortcuts": "Συντομεύσεις πληκτρολογίου",
+    "showLogs": "Εμφάνιση αρχείων καταγραφής",
     "about": "Σχετικά με το MemryNote",
     "aboutVersion": "Έκδοση {version}",
     "joinDiscord": "Συμμετοχή στο Discord",

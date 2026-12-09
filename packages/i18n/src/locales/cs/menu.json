@@ -90,6 +90,7 @@
     "label": "Nápověda",
     "documentation": "Dokumentace",
     "shortcuts": "Klávesové zkratky",
+    "showLogs": "Zobrazit protokoly",
     "about": "O aplikaci MemryNote",
     "aboutVersion": "Verze {version}",
     "joinDiscord": "Připojit se na Discord",

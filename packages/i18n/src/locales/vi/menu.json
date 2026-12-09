@@ -90,6 +90,7 @@
     "label": "Trợ giúp",
     "documentation": "Tài liệu",
     "shortcuts": "Phím tắt",
+    "showLogs": "Hiển thị nhật ký",
     "about": "Giới thiệu về MemryNote",
     "aboutVersion": "Phiên bản {version}",
     "joinDiscord": "Tham gia Discord",

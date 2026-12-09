@@ -90,6 +90,7 @@
     "label": "Довідка",
     "documentation": "Документація",
     "shortcuts": "Комбінації клавіш",
+    "showLogs": "Показати журнали",
     "about": "Про MemryNote",
     "aboutVersion": "Версія {version}",
     "joinDiscord": "Приєднатися до Discord",

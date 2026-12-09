@@ -90,6 +90,7 @@
     "label": "Tulong",
     "documentation": "Dokumentasyon",
     "shortcuts": "Mga keyboard shortcut",
+    "showLogs": "Ipakita ang mga Log",
     "about": "Tungkol sa MemryNote",
     "aboutVersion": "Bersyon {version}",
     "joinDiscord": "Sumali sa Discord",

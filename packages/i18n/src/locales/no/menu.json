@@ -90,6 +90,7 @@
     "label": "Hjelp",
     "documentation": "Dokumentasjon",
     "shortcuts": "Hurtigtaster",
+    "showLogs": "Vis logger",
     "about": "Om MemryNote",
     "aboutVersion": "Versjon {version}",
     "joinDiscord": "Bli med på Discord",

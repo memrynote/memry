@@ -90,6 +90,7 @@
     "label": "Hilfe",
     "documentation": "Dokumentation",
     "shortcuts": "Tastenkürzel",
+    "showLogs": "Protokolle anzeigen",
     "about": "Über MemryNote",
     "aboutVersion": "Version {version}",
     "joinDiscord": "Discord beitreten",

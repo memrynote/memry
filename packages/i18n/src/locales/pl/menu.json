@@ -90,6 +90,7 @@
     "label": "Pomoc",
     "documentation": "Dokumentacja",
     "shortcuts": "Skróty klawiszowe",
+    "showLogs": "Pokaż dzienniki",
     "about": "O aplikacji MemryNote",
     "aboutVersion": "Wersja {version}",
     "joinDiscord": "Dołącz do Discorda",

@@ -90,6 +90,7 @@
     "label": "Súgó",
     "documentation": "Dokumentáció",
     "shortcuts": "Billentyűparancsok",
+    "showLogs": "Naplók megjelenítése",
     "about": "A MemryNote névjegye",
     "aboutVersion": "{version} verzió",
     "joinDiscord": "Csatlakozz a Discordhoz",

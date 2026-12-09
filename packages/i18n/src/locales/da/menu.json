@@ -90,6 +90,7 @@
     "label": "Hjælp",
     "documentation": "Dokumentation",
     "shortcuts": "Tastaturgenveje",
+    "showLogs": "Vis logfiler",
     "about": "Om MemryNote",
     "aboutVersion": "Version {version}",
     "joinDiscord": "Tilmeld dig Discord",

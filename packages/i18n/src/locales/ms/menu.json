@@ -90,6 +90,7 @@
     "label": "Bantuan",
     "documentation": "Dokumentasi",
     "shortcuts": "Pintasan papan kekunci",
+    "showLogs": "Tunjukkan Log",
     "about": "Perihal MemryNote",
     "aboutVersion": "Versi {version}",
     "joinDiscord": "Sertai Discord",

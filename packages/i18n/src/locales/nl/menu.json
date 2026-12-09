@@ -90,6 +90,7 @@
     "label": "Help",
     "documentation": "Documentatie",
     "shortcuts": "Sneltoetsen",
+    "showLogs": "Logboeken weergeven",
     "about": "Over MemryNote",
     "aboutVersion": "Versie {version}",
     "joinDiscord": "Word lid van Discord",

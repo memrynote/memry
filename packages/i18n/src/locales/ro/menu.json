@@ -90,6 +90,7 @@
     "label": "Ajutor",
     "documentation": "Documentație",
     "shortcuts": "Comenzi rapide de la tastatură",
+    "showLogs": "Afișează jurnalele",
     "about": "Despre MemryNote",
     "aboutVersion": "Versiunea {version}",
     "joinDiscord": "Alătură-te pe Discord",

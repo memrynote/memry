@@ -90,6 +90,7 @@
     "label": "Yardım",
     "documentation": "Belgeler",
     "shortcuts": "Klavye Kısayolları",
+    "showLogs": "Günlükleri Göster",
     "about": "MemryNote Hakkında",
     "aboutVersion": "Sürüm {version}",
     "joinDiscord": "Discord'a katıl",

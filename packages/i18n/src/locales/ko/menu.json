@@ -90,6 +90,7 @@
     "label": "도움말",
     "documentation": "문서",
     "shortcuts": "키보드 단축키",
+    "showLogs": "로그 보기",
     "about": "MemryNote 정보",
     "aboutVersion": "버전 {version}",
     "joinDiscord": "Discord 참여하기",
