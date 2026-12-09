@@ -308,6 +308,11 @@ path = "tests/perf_tasks.rs"
 name = "perf_sync"
 path = "tests/perf_sync.rs"
 
+# Sandbox generation time (#3549); its own binary because the command names it with `--test`.
+[[test]]
+name = "sandbox_perf"
+path = "tests/sandbox_perf.rs"
+
 [[test]]
 name = "editor_flush_quit"
 path = "tests/editor_flush_quit.rs"
