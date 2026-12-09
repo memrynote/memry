@@ -53,7 +53,7 @@ A `dropped` row names one of these reasons first:
 | `calendar-marquee` | `specs/calendar/calendar-marquee.e2e.ts` | |
 | `calendar-overlap` | pending | needs e2e hook: e2e_seed_calendar_projection |
 | `calendar-promote-external` | pending | needs e2e hook: e2e_seed_calendar_projection |
-| `calendar-push-channels` | pending | needs e2e hook: e2e_google_push_channel_probe |
+| `calendar-push-channels` | `specs/calendar/calendar-push-channels.e2e.ts` | |
 | `calendar-week-scroll` | `specs/calendar/calendar-week-scroll.e2e.ts` | |
 | `canvas-cards` | pending | Add card picker task case is `test.fixme` in the port (canvas-cards.e2e.ts:158): a task made in the session never reaches quick search |
 | `canvas-editing` | `specs/canvas/canvas-editing.e2e.ts` | |

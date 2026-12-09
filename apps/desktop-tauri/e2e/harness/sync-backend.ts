@@ -8,7 +8,7 @@ const KEY_VERIFIER_ID = 4
 const MASTER_KEY_LENGTH = 32
 
 interface TestSyncServer {
-  start(): Promise<void>
+  start(options?: { bindings?: Record<string, string> }): Promise<void>
   stop(): Promise<void>
   getD1(): Promise<D1Database>
   getDirectUrl(): Promise<URL>
@@ -97,14 +97,17 @@ async function createSharedUser(server: TestSyncServer, email: string): Promise<
   return userId
 }
 
-export async function startSharedSyncBootstrap(): Promise<SharedSyncBootstrap> {
+/** `bindings` add to the Worker's, such as the `WEBHOOK_HMAC_KEY` the calendar webhook needs. */
+export async function startSharedSyncBootstrap(
+  options: { bindings?: Record<string, string> } = {}
+): Promise<SharedSyncBootstrap> {
   // oxlint-disable-next-line import/no-named-as-default-member -- see toBase64: API exists only on the default export
   await sodium.ready
 
   const { SimulatedServer } = await import('../../../../tests/sync-harness/src/simulated-server.ts')
 
   const server = new SimulatedServer()
-  await server.start()
+  await server.start(options)
 
   const serverUrl = (await server.getDirectUrl()).toString().replace(/\/$/, '')
   const email = `e2e-${crypto.randomUUID()}@memry.local`
