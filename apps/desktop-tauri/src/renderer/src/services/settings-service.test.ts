@@ -10,6 +10,9 @@ const mocks = vi.hoisted(() => ({
     settingsResetKeyboard: vi.fn(),
     settingsGetAi: vi.fn(),
     settingsSetAi: vi.fn(),
+    settingsGet: vi.fn(),
+    settingsSet: vi.fn(),
+    aiGetModelStatus: vi.fn(),
     settingsGetCalendarProvider: vi.fn(),
     settingsSetCalendarProvider: vi.fn(),
     settingsDownloadVoiceModel: vi.fn(),
@@ -120,6 +123,38 @@ describe('settingsService', () => {
     expect(mocks.commands.settingsSetGroup).toHaveBeenCalledWith('calendar.google', {
       pushEventsToGoogle: false
     })
+  })
+
+  it('reads and writes a flat key as settings.get and settings.set do in Electron', async () => {
+    mocks.commands.settingsGet.mockResolvedValueOnce('codex_cli')
+    await expect(settingsService.get('ai.summarizeAgent')).resolves.toBe('codex_cli')
+    expect(mocks.commands.settingsGet).toHaveBeenCalledWith('ai.summarizeAgent')
+
+    mocks.commands.settingsSet.mockResolvedValueOnce(null)
+    await expect(settingsService.set('ai.summarizeAgent', 'claude_code')).resolves.toEqual({
+      success: true
+    })
+    expect(mocks.commands.settingsSet).toHaveBeenCalledWith('ai.summarizeAgent', 'claude_code')
+
+    mocks.commands.settingsSet.mockRejectedValueOnce({ message: 'No vault is open' })
+    await expect(settingsService.set('ai.summarizeAgent', 'x')).resolves.toEqual({
+      success: false,
+      error: 'No vault is open'
+    })
+  })
+
+  it('reads the embedding model status through its command', async () => {
+    const status = {
+      name: 'm',
+      dimension: 384,
+      loaded: true,
+      downloaded: true,
+      loading: false,
+      error: null,
+      embeddingCount: 3
+    }
+    mocks.commands.aiGetModelStatus.mockResolvedValueOnce(status)
+    await expect(settingsService.getAIModelStatus()).resolves.toEqual(status)
   })
 
   it('reads and writes the AI switches through their own commands', async () => {

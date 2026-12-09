@@ -62,6 +62,7 @@ import {
   type DefinitionInput,
   type ExportFailure,
   type FileView,
+  type FolderPosition,
   type FolderConfigUpdatedEvent,
   type NoteEventSource,
   type NoteListItemView,
@@ -429,6 +430,15 @@ const ported = {
       return failure(error)
     }
   },
+  // Electron's handler answers the folder's rows (`getNotesInFolder`, `notes-handlers.ts:1176`),
+  // not the `Record` its client type names.
+  getPositions: async (folderPath: string): Promise<FolderPositionsResponse> => {
+    try {
+      return { success: true, positions: await commands.notesGetPositions(folderPath) }
+    } catch (error) {
+      return { ...failure(error), positions: [] }
+    }
+  },
   getAllPositions: async () => {
     try {
       return { success: true, positions: await commands.notesGetAllPositions() }
@@ -682,6 +692,14 @@ const ported = {
   listVaultAttachments: () => commands.notesListVaultAttachments(),
   // These four reject on failure, as Electron's handlers do.
   listAttachments: (noteId: string) => commands.notesListAttachments(noteId),
+  // Answers the refusal, as Electron's `notes:delete-attachment` (`registerCommand`) does.
+  deleteAttachment: async (noteId: string, filename: string): Promise<DeleteAttachmentResponse> => {
+    try {
+      return { success: true, ...(await commands.notesDeleteAttachment(noteId, filename)) }
+    } catch (error) {
+      return failure(error)
+    }
+  },
   resolveAttachment: (noteId: string, url: string) => commands.notesAttachmentResolve(noteId, url),
   revealAttachmentInFinder: async (noteId: string, url: string): Promise<void> => {
     await commands.notesAttachmentRevealInFinder(noteId, url)
@@ -706,7 +724,7 @@ const ported = {
     const { success, path, code, error } = await commands.notesExportPdf(input)
     return { success, path: path ?? undefined, code: code ?? undefined, error: error ?? undefined }
   }
-} satisfies Partial<NotesClientAPI>
+} satisfies Partial<Omit<NotesClientAPI, 'getPositions'>> & Pick<NotesServiceApi, 'getPositions'>
 
 /** The note methods served from Rust; `window.api.notes` is typed without them. */
 export type PortedNoteMethod = keyof typeof ported
@@ -751,6 +769,13 @@ export type AppendBlocksSaveResponse = AppendBlocksResponse & { errorCode?: 'tar
  */
 export type ExportNoteResult = ExportNoteResponse & { code?: ExportFailure }
 
+/** `notes:get-positions`' answer: the folder's `note_positions` rows, in order. */
+export type FolderPositionsResponse = {
+  success: boolean
+  positions: FolderPosition[]
+  error?: string
+}
+
 // Similar notes, tag suggestions and grouping go through `similarity-service.ts`.
 type NotesServiceApi = Omit<
   NotesClientAPI,
@@ -762,7 +787,9 @@ type NotesServiceApi = Omit<
   | 'getSimilar'
   | 'getTagSuggestions'
   | 'cluster'
+  | 'getPositions'
 > & {
+  getPositions: (folderPath: string) => Promise<FolderPositionsResponse>
   update: (input: NoteSaveInput) => Promise<NoteSaveResponse>
   appendBlocks: (input: AppendBlocksInput) => Promise<AppendBlocksSaveResponse>
   exportHtml: (input: ExportNoteInput) => Promise<ExportNoteResult>

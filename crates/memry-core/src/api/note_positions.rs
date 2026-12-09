@@ -43,6 +43,13 @@ impl NotePositions {
         self.db.call_blocking(|conn| note_positions::all(conn))
     }
 
+    /// [`note_positions::for_folder`]: the ordered items directly in `folder`, in order.
+    pub fn in_folder(&self, folder: &str) -> Result<Vec<NotePosition>, StorageError> {
+        let folder = folder.to_owned();
+        self.db
+            .call_blocking(move |conn| note_positions::for_folder(conn, &folder))
+    }
+
     /// [`note_positions::remove`]. True when the path had a slot.
     pub fn remove(&self, path: &str) -> Result<bool, StorageError> {
         let path = path.to_owned();

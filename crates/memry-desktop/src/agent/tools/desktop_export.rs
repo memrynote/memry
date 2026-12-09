@@ -4,7 +4,7 @@
 //! gate has already shown the card, which an export always gets (`runtime::asks_every_time`
 //! reads [`FILE_EXPORTS`], the list this host dispatches). The shell runs the export, since the
 //! PDF prints through a webview. Every other desktop write operation runs in the turn's window
-//! (`desktop_api`).
+//! (`desktop_write`).
 
 use std::future::Future;
 use std::path::{Path, PathBuf};
@@ -95,7 +95,7 @@ impl DesktopToolHost {
         window: Option<&str>,
     ) -> Result<ToolReply, ToolError> {
         let Some(format) = file_export(&args) else {
-            return self.desktop_api(TOOL, args, window).await;
+            return self.desktop_api_write(args, window).await;
         };
         let Some((exports, data_dir)) = self.exports.clone() else {
             return Err(not_available(TOOL));

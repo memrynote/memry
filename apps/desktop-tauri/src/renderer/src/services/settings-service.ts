@@ -36,6 +36,7 @@ import {
 import {
   commands,
   events,
+  type AiModelStatus,
   type Value,
   type VoiceModelStatus,
   type VoiceOpenAiKeyStatus,
@@ -233,6 +234,17 @@ export const settingsService = {
     commands.shortcutSetSticky(binding),
   sendTestInboxReviewNotification: (): Promise<{ supported: boolean }> =>
     commands.settingsSendTestInboxReviewNotification(),
+  // Electron's `settings:get` and `settings:set`: one flat key's stored text (Step 28, #3545).
+  get: (key: string): Promise<string | null> => commands.settingsGet(key),
+  set: async (key: string, value: string): Promise<Result> => {
+    try {
+      await commands.settingsSet(key, value)
+      return { success: true }
+    } catch (error) {
+      return failure(error)
+    }
+  },
+  getAIModelStatus: (): Promise<AiModelStatus> => commands.aiGetModelStatus(),
   getAISettings: (): Promise<AISettings> => commands.settingsGetAi(),
   setAISettings: async (patch: Partial<AISettings>): Promise<Result> => {
     try {

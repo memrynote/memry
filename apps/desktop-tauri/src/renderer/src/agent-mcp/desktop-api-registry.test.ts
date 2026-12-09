@@ -14,23 +14,6 @@ import {
   type PendingDesktopOperation
 } from './desktop-api-registry'
 
-/**
- * The operations lane OWNER-28-DESKTOP-API-OPS (#3545, running beside this one) gives a Rust
- * command and a service function. Until it merges they have neither; they are not pending,
- * since Step 28 owns them. Delete this list when that lane's PR is on the branch.
- */
-const OPS_LANE_OPERATIONS = new Set<AgentMcpDesktopOperation>([
-  'notes.getPositions',
-  'notes.deleteAttachment',
-  'journal.getAllTags',
-  'search.getAllTags',
-  'search.rebuildIndex',
-  'settings.get',
-  'settings.set',
-  'settings.getAIModelStatus',
-  'inbox.linkToNote'
-])
-
 /** The step that ports each operation still pending; anything else is Step 28's to implement. */
 function laterStep(operation: AgentMcpDesktopOperation): number | null {
   const [domain] = operation.split('.')
@@ -69,13 +52,11 @@ describe('desktop API registry', () => {
   it.runIf(Boolean(process.env.MEMRY_WRITE_DESKTOP_API_PENDING))(
     'writes desktop-api-pending.json when the generator asks',
     () => {
-      const entries: PendingDesktopOperation[] = unimplemented()
-        .filter((operation) => !OPS_LANE_OPERATIONS.has(operation))
-        .map((operation) => {
-          const step = laterStep(operation)
-          if (step === null) throw new Error(`${operation} is Step 28's; implement it`)
-          return { operation, step }
-        })
+      const entries: PendingDesktopOperation[] = unimplemented().map((operation) => {
+        const step = laterStep(operation)
+        if (step === null) throw new Error(`${operation} is Step 28's; implement it`)
+        return { operation, step }
+      })
       const text = `${JSON.stringify(entries, null, 2)}\n`
       writeFileSync(PENDING_FILE, text)
       expect(readFileSync(PENDING_FILE, 'utf8')).toBe(text)
@@ -84,9 +65,7 @@ describe('desktop API registry', () => {
 
   it('implements every operation, or lists it as pending', () => {
     const pending = new Set<string>(PENDING_DESKTOP_OPERATIONS.map((entry) => entry.operation))
-    const missing = unimplemented().filter(
-      (operation) => !pending.has(operation) && !OPS_LANE_OPERATIONS.has(operation)
-    )
+    const missing = unimplemented().filter((operation) => !pending.has(operation))
     expect(missing).toEqual([])
   })
 
@@ -103,15 +82,8 @@ describe('desktop API registry', () => {
     }
   })
 
-  it('keeps the operations lane list to operations that still have no function', () => {
-    const unported = new Set<string>(unimplemented())
-    for (const operation of OPS_LANE_OPERATIONS) {
-      expect(unported.has(operation), `${operation} is implemented; drop the list`).toBe(true)
-    }
-  })
-
-  it('resolves an operation to its service function, and one without a function to null', () => {
+  it('resolves an operation to its service function', () => {
     expect(desktopApiOperation('templates.list')).toBeTypeOf('function')
-    expect(desktopApiOperation('inbox.linkToNote')).toBeNull()
+    expect(desktopApiOperation('inbox.linkToNote')).toBeTypeOf('function')
   })
 })
