@@ -18,7 +18,7 @@ use tauri::{AppHandle, Manager, Runtime};
 
 use super::{
     InboxArchivedEvent, InboxCapturedEvent, InboxItemChanges, InboxUpdatedEvent,
-    TaskActivityCreatedEvent, broadcast,
+    StickyDraftsChangedEvent, TaskActivityCreatedEvent, broadcast,
 };
 use crate::commands::inbox::opened;
 use crate::commands::inbox_crud::calendar_effects;
@@ -46,6 +46,9 @@ pub fn broadcast_sync_event<R: Runtime>(app: &AppHandle<R>, event: &SyncEvent) {
                 },
             );
             broadcast_inbox(app, items);
+            if pulls_sticky_drafts(event) {
+                broadcast(app, StickyDraftsChangedEvent);
+            }
         }
         SyncEvent::TaskActivityCreated(task_ids) => {
             for task_id in task_ids {
@@ -202,6 +205,12 @@ fn transfer_status(step: &TransferStep) -> AttachmentTransferStatus {
         TransferPhase::Completed => AttachmentTransferStatus::Completed,
         TransferPhase::Failed => AttachmentTransferStatus::Failed,
     }
+}
+
+/// A committed page changed a sticky draft: every window re-reads the list, and the shell
+/// refreshes the edge tab (`sticky-draft-handler.ts:94-98`).
+pub fn pulls_sticky_drafts(event: &SyncEvent) -> bool {
+    matches!(event, SyncEvent::Pulled(items) if items.iter().any(|item| item.item_type == "sticky_draft"))
 }
 
 /// Each pulled capture tells an open inbox, one event per record in the page's order, as
