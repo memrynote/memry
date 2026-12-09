@@ -23,7 +23,7 @@ import { invokeTest } from '../../harness/invoke-test'
 import { listedNotes } from '../../harness/notes'
 import type { Locator } from '../../harness/pw-compat/locator'
 import type { Page } from '../../harness/pw-compat/page'
-import type { TauriApp } from '../../harness/tauri-lifecycle'
+import { restart, type TauriApp } from '../../harness/tauri-lifecycle'
 import { invoke } from '../../harness/vault-commands'
 
 const MOD = process.platform === 'darwin' ? 'Meta' : 'Control'
@@ -126,7 +126,7 @@ async function getFolderPaths(page: Page): Promise<string[]> {
 const createFolder = (page: Page, path: string) => invoke(page, 'notes_create_folder', { path })
 
 test.describe('Session, context menu, settings, shortcuts, and state E2E', () => {
-  test('restores tab session after reload and supports a second app window', async ({
+  test('restores tab session after reload and relaunch and supports a second app window', async ({
     app,
     page
   }) => {
@@ -138,6 +138,13 @@ test.describe('Session, context menu, settings, shortcuts, and state E2E', () =>
 
     await waitForSavedTabs(page, titles)
     await page.reload()
+    await ready(page)
+
+    await expect.poll(() => tabsContainAll(page, titles)).toBe(true)
+
+    // #3547: a graceful quit and a relaunch on the same app-data dir bring the tabs back too.
+    // Electron's spec stops at the reload.
+    await restart(app)
     await ready(page)
 
     await expect.poll(() => tabsContainAll(page, titles)).toBe(true)
