@@ -2,6 +2,8 @@
 //! write of `notes:export-html` (`apps/desktop/src/main/ipc/notes-handlers.ts:174-203`,
 //! `:1096`). The document itself comes from [`crate::export`].
 
+use std::fs::OpenOptions;
+use std::io::Write as _;
 use std::path::Path;
 
 use chrono::{DateTime, Local, NaiveDate};
@@ -20,6 +22,45 @@ pub struct HtmlExport {
     pub include_metadata: bool,
     /// Keep each task's `{task:<id>}` suffix.
     pub include_task_markers: bool,
+}
+
+/// How an export lands at its target.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ExportWrite {
+    /// Created or replaced, as `fs.writeFile` does: the save dialog asked before replacing.
+    Replace,
+    /// Created only. Tauri-only (#3551, #7292): the agent names its file with no dialog, so an
+    /// existing file, or a symlink as the final component, is refused (`O_EXCL`), never
+    /// replaced or followed.
+    CreateNew,
+}
+
+impl ExportWrite {
+    /// Writes `bytes` to `target`. A refused or failed create leaves no file of its own behind.
+    pub fn write(self, target: &Path, bytes: &[u8]) -> std::io::Result<()> {
+        match self {
+            Self::Replace => std::fs::write(target, bytes),
+            Self::CreateNew => {
+                let mut file = OpenOptions::new()
+                    .write(true)
+                    .create_new(true)
+                    .open(target)?;
+                let written = file.write_all(bytes);
+                drop(file);
+                if let Err(error) = &written
+                    && let Err(removed) = std::fs::remove_file(target)
+                {
+                    tracing::warn!(
+                        scope = "export",
+                        %error,
+                        %removed,
+                        "could not remove the export it failed to write"
+                    );
+                }
+                written
+            }
+        }
+    }
 }
 
 /// The local calendar date of an epoch-millisecond time, as `toLocaleDateString` prints it.
@@ -81,7 +122,7 @@ impl NotesService {
         )
     }
 
-    /// Writes the note's HTML to `target`, as `fs.writeFile` does: created or replaced.
+    /// Writes the note's HTML to `target` as `write` says.
     pub fn export_html(
         &self,
         open: &OpenVault,
@@ -89,7 +130,11 @@ impl NotesService {
         export: HtmlExport,
         app_data: &Path,
         target: &Path,
+        write: ExportWrite,
     ) -> std::io::Result<()> {
-        std::fs::write(target, self.note_html(open, note, export, app_data))
+        write.write(
+            target,
+            self.note_html(open, note, export, app_data).as_bytes(),
+        )
     }
 }

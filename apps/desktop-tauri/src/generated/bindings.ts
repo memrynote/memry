@@ -1887,7 +1887,7 @@ export type AgentEditTrustListRequest = {
  *  never the tool arguments: a card fetches those through `agent_get_tool_call`, served from
  *  `AgentWriteGate::pending_approval`.
  */
-export type AgentEvent = { kind: "tool_call_pending_approval"; conversationId: string; toolCallId: string; name: string; requiresDiff: boolean; previewKind: PreviewKind; reviewTarget: ReviewTarget | null } | { kind: "tool_call_failed"; conversationId: string; toolCallId: string; error: AgentEventError };
+export type AgentEvent = { kind: "tool_call_pending_approval"; conversationId: string; toolCallId: string; name: string; requiresDiff: boolean; previewKind: PreviewKind; reviewTarget: ReviewTarget | null; canAlwaysAllow: boolean } | { kind: "tool_call_failed"; conversationId: string; toolCallId: string; error: AgentEventError };
 
 /**
  *  The approval cards: `tool_call_pending_approval` and the `tool_call_failed` of a card nobody

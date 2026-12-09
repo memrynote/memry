@@ -125,6 +125,10 @@ const DESKTOP_RENAME: (&str, &str) = (
     "vault_desktop_write",
     r#"{"operation":"notes.rename","args":["note-1","Renamed"]}"#,
 );
+const DESKTOP_EXPORT: (&str, &str) = (
+    "vault_desktop_write",
+    r#"{"operation":"notes.exportHtml","args":[{"noteId":"note-1","outputPath":"/tmp/n.html"}]}"#,
+);
 const DESKTOP_DELETE: (&str, &str) = (
     "vault_desktop_write",
     r#"{"operation":"notes.delete","args":["note-1"]}"#,
@@ -375,7 +379,7 @@ mod order {
     }
 
     /// Departure from Electron (#5143): neither "always allow" on `vault_desktop_write`, at either
-    /// scope, nor auto-accept covers a delete through it. Exports and settings writes are no
+    /// scope, nor auto-accept covers a delete through it. Renames and settings writes are no
     /// deletes.
     #[test]
     fn a_desktop_delete_asks_whatever_was_trusted() {
@@ -403,7 +407,7 @@ mod order {
                 "{operation} was auto-accepted"
             );
         }
-        for operation in ["notes.rename", "notes.exportPdf", "settings.set"] {
+        for operation in ["notes.rename", "settings.set"] {
             let fields = call(operation);
             assert_eq!(
                 decide_call(tool, &fields, &[], &[], Ask),
@@ -426,6 +430,28 @@ mod order {
             decide("vault_delete_note", &[], &[], AlwaysAccept),
             asks(PreviewKind::Loss)
         );
+    }
+
+    /// Departure from Electron (#3551, Kaan 5 Dec): an export writes a file where the agent says,
+    /// so it asks every time, as a delete does, with its fields preview.
+    #[test]
+    fn a_desktop_export_asks_whatever_was_trusted() {
+        let tool = "vault_desktop_write";
+        for operation in ["notes.exportPdf", "notes.exportHtml"] {
+            let export = json!({ "operation": operation, "args": [] });
+            for (trust, vault, mode) in [
+                (&[][..], &[][..], Ask),
+                (&[tool][..], &[][..], Ask),
+                (&[][..], &[tool][..], Ask),
+                (&[][..], &[][..], AlwaysAccept),
+            ] {
+                assert_eq!(
+                    decide_call(tool, &export, trust, vault, mode),
+                    asks(PreviewKind::Fields),
+                    "{operation} skipped its card"
+                );
+            }
+        }
     }
 
     /// Departure from Electron (#3545, Kaan 30 Nov): auto-accept covers every write except a
@@ -648,6 +674,61 @@ mod capability {
         let result = vault.call(TASK, grant.secret()).await;
         assert_eq!(refusal(&result), denied_with(UNKNOWN_CONVERSATION));
         assert_eq!(vault.written(), []);
+    }
+}
+
+/// #3551: one list decides which desktop writes write a file. Every operation the host's
+/// `vault_desktop_write` runs (anything but "not available") asks every time, so a file export
+/// added to the dispatch is never auto-accepted or trusted.
+mod exports {
+    use std::path::PathBuf;
+
+    use memry_desktop::agent::runtime::asks_every_time;
+    use memry_desktop::agent::tools::{
+        DesktopToolHost, ExportFormat, ExportReply, FILE_EXPORTS, NoteExports,
+    };
+    use memry_desktop::registry::{AppConfig, VaultRegistry};
+    use memry_desktop::session::Session;
+
+    use super::*;
+
+    struct Unreached;
+
+    impl NoteExports for Unreached {
+        fn export(&self, _: String, _: ExportFormat, _: Value, _: PathBuf) -> ExportReply<'_> {
+            panic!("no vault is open, so nothing exports")
+        }
+    }
+
+    #[tokio::test]
+    async fn every_desktop_write_the_host_runs_asks_every_time() {
+        let dir = tempfile::tempdir().unwrap();
+        let config = AppConfig::load(dir.path().join("memry-config.json"));
+        let session = Session::new(VaultRegistry::new(Arc::new(config)));
+        let store = crate::device_key::with_device_key();
+        let host = DesktopToolHost::new(session, "vault".to_owned(), store)
+            .with_note_exports(Arc::new(Unreached), dir.path().to_owned());
+        let tool = "vault_desktop_write";
+        let not_available = format!("{tool} is not available in this build yet.");
+        let mut dispatched = Vec::new();
+        for operation in classified_desktop_writes() {
+            let args = json!({ "operation": operation, "args": [] });
+            let ctx = CallContext::default();
+            let error = host.call(tool, args.clone(), &ctx).await.unwrap_err();
+            if error.message == not_available {
+                continue;
+            }
+            let kind = preview_kind_for_call(tool, &args);
+            assert!(
+                asks_every_time(tool, &args, kind),
+                "{operation} runs without asking every time"
+            );
+            dispatched.push(operation);
+        }
+        let mut exports: Vec<&str> = FILE_EXPORTS.iter().map(|(name, _)| *name).collect();
+        dispatched.sort_unstable();
+        exports.sort_unstable();
+        assert_eq!(dispatched, exports);
     }
 }
 

@@ -146,7 +146,8 @@ describe('agentReducer transcript retention', () => {
       name: 'vault_create_task',
       args: { title: 'Buy milk' },
       requiresDiff: false,
-      previewKind: 'none'
+      previewKind: 'none',
+      canAlwaysAllow: true
     }
     state = agentReducer(state, { type: 'event', event: approval })
     state = { ...state, activeConversationId: null }

@@ -353,6 +353,7 @@ async fn the_card_events_have_the_contract_shape() {
                 "requiresDiff": true,
                 "previewKind": "fields",
                 "reviewTarget": null,
+                "canAlwaysAllow": true,
             }),
             json!({
                 "kind": "tool_call_failed",

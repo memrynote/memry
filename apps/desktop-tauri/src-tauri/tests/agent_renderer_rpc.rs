@@ -74,7 +74,7 @@ fn host(chat: &Chat) -> DesktopToolHost {
     };
     let session = app.state::<Session>().inner().clone();
     let tools = DesktopToolHost::new(session, open.vault_id.clone(), chat.mocked.store.clone());
-    with_app_tools(app, tools, viewer)
+    with_app_tools(app, tools, viewer, None)
 }
 
 fn call(host: &DesktopToolHost, tool: &str, args: Value, window: &str) -> Result<Value, ToolError> {

@@ -29,6 +29,9 @@ sha2 = { workspace = true }
 # The platform data folder of `paths::default_data_dir`: the crate and version Tauri's path
 # resolver uses, so the command line and the app agree on the app data folder.
 dirs = "7.0.0"
+# The agent's file export compares a target's folders with the vaults by identity (dev/inode,
+# volume serial/file index), not only by path; already in the lockfile at 1.0.6 through walkdir.
+same-file = "1.0.6"
 # `e2e::debug` runs read-only statements on a pooled reader of the core databases.
 rusqlite = { workspace = true }
 hex = { workspace = true }

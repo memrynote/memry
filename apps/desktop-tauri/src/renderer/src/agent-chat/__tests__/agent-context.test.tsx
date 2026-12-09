@@ -311,7 +311,8 @@ describe('agentReducer', () => {
       name: 'vault_create_task',
       args: { title: 'Buy milk' },
       requiresDiff: false,
-      previewKind: 'none'
+      previewKind: 'none',
+      canAlwaysAllow: true
     }
 
     const queued = agentReducer(initialAgentState, { type: 'event', event })
@@ -349,7 +350,8 @@ describe('agentReducer', () => {
       name: 'vault_create_task',
       args: { title: 'Buy milk' },
       requiresDiff: false,
-      previewKind: 'none'
+      previewKind: 'none',
+      canAlwaysAllow: true
     }
 
     const next = agentReducer(state, { type: 'event', event })
@@ -382,7 +384,8 @@ describe('agentReducer', () => {
       name: 'vault_create_task',
       args: { title: 'Buy milk' },
       requiresDiff: false,
-      previewKind: 'none'
+      previewKind: 'none',
+      canAlwaysAllow: true
     }
     const queued = agentReducer(
       {
@@ -771,7 +774,8 @@ describe('agentReducer', () => {
           name: 'vault_create_task',
           args: { title: 'Buy milk' },
           requiresDiff: false,
-          previewKind: 'none'
+          previewKind: 'none',
+          canAlwaysAllow: true
         }
       }
     )

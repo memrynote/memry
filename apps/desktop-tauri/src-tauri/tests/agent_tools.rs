@@ -35,7 +35,7 @@ use crate::task_push::pushed;
 /// and read, ported by a later stage of Step 28.
 const UNPORTED: [&str; 2] = ["vault_desktop_read", "vault_desktop_write"];
 
-/// The host `shell::agent` builds for `open`, with no PDF worker.
+/// The host `shell::agent` builds for `open`, with no PDF worker and no PDF printer.
 fn tools(
     app: &AppHandle<MockRuntime>,
     session: Session,
@@ -47,7 +47,7 @@ fn tools(
         pdf: None,
     };
     let tools = DesktopToolHost::new(session, open.vault_id.clone(), store);
-    with_app_tools(app, tools, viewer)
+    with_app_tools(app, tools, viewer, None)
 }
 
 /// A chat whose agent calls the tools the app builds.
@@ -378,6 +378,80 @@ fn a_created_note_without_checklists_pushes() {
 
     assert!(note["created_tasks"].is_null(), "{note}");
     pushed(&passes, 1, "the created note");
+}
+
+/// #3551: `notes.exportHtml` through `vault_desktop_write` shows its card, then writes the note
+/// where the agent named.
+#[test]
+fn an_export_asks_and_writes_the_file_the_agent_named() {
+    let chat = chat();
+    let conversation = chat.create();
+    let note = write(
+        &chat,
+        &conversation,
+        "vault_create_note",
+        json!({ "title": "Plan", "content_markdown": "Ship the export\n" }),
+    );
+    let out = tempfile::tempdir().unwrap();
+    let target = out.path().join("plan.html");
+
+    let reply = write(
+        &chat,
+        &conversation,
+        "vault_desktop_write",
+        json!({
+            "operation": "notes.exportHtml",
+            "args": [{ "noteId": note["id"], "outputPath": target }],
+        }),
+    );
+    // The path written is the canonical folder's, as the card shows it.
+    let written = std::fs::canonicalize(out.path()).unwrap().join("plan.html");
+    assert_eq!(reply, json!({ "success": true, "path": written }));
+    let html = std::fs::read_to_string(&target).unwrap();
+    assert!(html.contains("Ship the export"), "{html}");
+}
+
+/// #3551, #7292: an approved export never writes into the vault and never replaces a file. The
+/// note and the existing file stay byte-identical, and the agent hears why nothing ran.
+#[test]
+fn an_approved_export_never_replaces_a_note_or_a_file() {
+    let chat = chat();
+    let conversation = chat.create();
+    let note = write(
+        &chat,
+        &conversation,
+        "vault_create_note",
+        json!({ "title": "Plan", "content_markdown": "Keep me\n" }),
+    );
+    let stored = chat.mocked.vault.join("Plan.md");
+    let note_bytes = std::fs::read(&stored).unwrap();
+    let out = tempfile::tempdir().unwrap();
+    let existing = out.path().join("plan.html");
+    std::fs::write(&existing, b"keep").unwrap();
+
+    for target in [chat.mocked.vault.join("Plan.html"), existing.clone()] {
+        let raised = cards(&chat).len();
+        let export = json!({
+            "operation": "notes.exportHtml",
+            "args": [{ "noteId": note["id"], "outputPath": target }],
+        });
+        let script = Script::Write("vault_desktop_write", export);
+        let sent = chat.send(&conversation, "claude_cli", Some(script));
+        chat.wait("the export's card", |chat| cards(chat).len() > raised);
+        let card = cards(&chat).pop().unwrap();
+        chat.approve(&conversation, &card);
+        chat.ended(sent["turnId"].as_str().unwrap());
+        let answer = chat.results().pop().unwrap();
+        assert_eq!(answer["isError"], true, "{answer}");
+        let error: Value =
+            serde_json::from_str(answer["content"][0]["text"].as_str().unwrap()).unwrap();
+        assert_eq!(error["code"], "VALIDATION", "{error}");
+        let message = error["message"].as_str().unwrap();
+        assert!(message.ends_with("Nothing was run."), "{message}");
+    }
+    assert_eq!(std::fs::read(&stored).unwrap(), note_bytes);
+    assert!(!chat.mocked.vault.join("Plan.html").exists());
+    assert_eq!(std::fs::read(&existing).unwrap(), b"keep");
 }
 
 #[test]

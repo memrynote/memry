@@ -33,6 +33,8 @@ pub enum AgentEvent {
         requires_diff: bool,
         preview_kind: PreviewKind,
         review_target: Option<ReviewTarget>,
+        // Whether the card offers "Allow always" (`PendingApproval::can_always_allow`).
+        can_always_allow: bool,
     },
     #[serde(rename_all = "camelCase")]
     ToolCallFailed {
@@ -120,6 +122,7 @@ impl GateHost for VaultGateHost {
             requires_diff: approval.requires_diff,
             preview_kind: approval.preview_kind,
             review_target: approval.review_target.clone(),
+            can_always_allow: approval.can_always_allow,
         });
         self.track(
             "tool_approval_requested",

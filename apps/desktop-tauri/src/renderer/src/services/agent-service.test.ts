@@ -230,6 +230,7 @@ describe('agentService', () => {
       name: 'vault_create_task',
       requiresDiff: false,
       previewKind: 'none',
+      canAlwaysAllow: true,
       reviewTarget: null
     }
 

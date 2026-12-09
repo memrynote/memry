@@ -16,6 +16,7 @@
 //! [`ToolRegistry`]: crate::agent::mcp::ToolRegistry
 
 mod desktop_describe;
+mod desktop_export;
 mod editor;
 mod note_sync;
 pub mod preview;
@@ -49,6 +50,10 @@ use crate::agent::mcp::{
 use crate::session::{OpenVault, Session};
 use crate::sync::ops::sync_eligible;
 
+pub use desktop_export::{
+    ExportFormat, ExportReply, ExportRequest, FILE_EXPORTS, NoteExports, export_request,
+    file_export, vault_roots,
+};
 pub use read_canvas::CANVAS_DISABLED;
 pub use view_file::FileViewer;
 pub use write_canvas::CanvasWriteApp;
@@ -65,6 +70,8 @@ pub struct DesktopToolHost {
     identity: Arc<dyn SecureStore>,
     viewer: Option<FileViewer>,
     note_writes: Option<NoteWrites>,
+    /// The note exports and the app's data folder they never write into.
+    exports: Option<(Arc<dyn NoteExports>, std::path::PathBuf)>,
     renderer: Option<Arc<dyn RendererRpc>>,
     task_events: Option<Arc<dyn TaskWriteEvents>>,
     inbox_events: Option<Arc<dyn InboxWriteEvents>>,
@@ -80,6 +87,7 @@ impl DesktopToolHost {
             identity,
             viewer: None,
             note_writes: None,
+            exports: None,
             renderer: None,
             task_events: None,
             inbox_events: None,
@@ -220,6 +228,7 @@ impl VaultToolHost for DesktopToolHost {
                 .map(ToolReply::new)
             }
             view_file::TOOL => self.view_file(args).await,
+            desktop_export::TOOL => self.desktop_write(args).await,
             _ if write_notes::TOOLS.contains(&tool)
                 || (write_note_actions::TOOLS.contains(&tool) && !is_task_tag(tool, &args))
                 || [
