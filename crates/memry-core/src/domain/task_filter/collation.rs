@@ -365,4 +365,85 @@ mod tests {
             .collect();
         assert!(mismatches.is_empty(), "{}", mismatches.join("\n"));
     }
+
+    /// One group of `tree_order.json` (`scripts/dump-tree-order.ts`): its names and the order
+    /// Electron's `compareFolders`/`compareNotes` give them under `name-asc` and `name-desc`.
+    struct TreeOrderGroup {
+        names: Vec<String>,
+        ascending: Vec<String>,
+        descending: Vec<String>,
+    }
+
+    fn tree_order_group(group: &str) -> TreeOrderGroup {
+        let fixture: serde_json::Value =
+            serde_json::from_str(include_str!("tree_order.json")).expect("fixture json");
+        let group = &fixture["groups"][group];
+        let strings = |value: &serde_json::Value| -> Vec<String> {
+            value
+                .as_array()
+                .expect("array")
+                .iter()
+                .map(|name| name.as_str().expect("name").to_owned())
+                .collect()
+        };
+        TreeOrderGroup {
+            names: strings(&group["names"]),
+            ascending: strings(&group["order"]["name-asc"]),
+            descending: strings(&group["order"]["name-desc"]),
+        }
+    }
+
+    fn sorted(names: &[String], compare: impl Fn(&str, &str) -> Ordering) -> Vec<String> {
+        let mut names = names.to_vec();
+        names.sort_by(|a, b| compare(a, b));
+        names
+    }
+
+    /// The sidebar tree's name modes over Turkish and German names equal Electron's order.
+    #[test]
+    fn tree_order_golden_matches_electron_for_turkish_and_german_names() {
+        let latin = tree_order_group("latin");
+        assert_eq!(
+            sorted(&latin.names, locale_compare),
+            latin.ascending,
+            "name-asc"
+        );
+        assert_eq!(
+            sorted(&latin.names, |a, b| locale_compare(b, a)),
+            latin.descending,
+            "name-desc"
+        );
+    }
+
+    /// Known gap, not the target: the model sorts emoji by code point, ICU by its symbol
+    /// table, so a flag lands after `✅` here and before it in Electron. The emoji names are
+    /// pinned to the model's current order and must differ from Electron's. A collation
+    /// change fails this test loudly; when the order matches Electron, move the emoji names
+    /// into the golden above. Fix (ICU collator or a narrower model rule) is undecided:
+    /// https://github.com/memrynote/memry/issues/3547#issuecomment-7544356246
+    #[test]
+    fn tree_order_known_gap_emoji_names_sort_by_code_point_not_icu() {
+        let emoji = tree_order_group("emoji");
+        let current = sorted(&emoji.names, locale_compare);
+        assert_eq!(
+            current,
+            [
+                "✅ Done",
+                "⭐ Stars",
+                "🇹🇷 Türkiye",
+                "🍎 Apple",
+                "👨\u{200d}👩\u{200d}👧 Family",
+                "📁 Projects",
+                "😀 Smile",
+                "🚀",
+                "1\u{fe0f}\u{20e3} First",
+                "Apple 🍎",
+            ],
+            "emoji order moved: compare with Electron's and update the gap or the golden"
+        );
+        assert_ne!(
+            current, emoji.ascending,
+            "emoji now match Electron: move them into the golden"
+        );
+    }
 }
