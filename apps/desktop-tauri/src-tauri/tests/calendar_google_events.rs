@@ -37,3 +37,33 @@ fn a_changed_calendar_and_event_are_broadcast_with_their_entity_types() {
         ]
     );
 }
+
+/// The e2e switch that shortens a push channel's lifetime: honoured only by an e2e build under an
+/// open gate, so a release build (no `e2e` feature, as CI's test run) keeps Google's week.
+#[test]
+fn only_an_e2e_build_under_an_open_gate_shortens_the_push_channel_lifetime() {
+    use memry_tauri::shell::calendar_push::{TEST_CHANNEL_TTL_VAR, test_channel_ttl};
+    use std::time::Duration;
+
+    let env = |gate: &str, seconds: Option<&str>| {
+        let mut env = memry_desktop::launch_env::LaunchEnv::default();
+        env.set("MEMRY_E2E", gate);
+        if let Some(seconds) = seconds {
+            env.set(TEST_CHANNEL_TTL_VAR, seconds);
+        }
+        env
+    };
+    assert_eq!(
+        test_channel_ttl(&env("1", Some("3600"))),
+        cfg!(feature = "e2e").then_some(Duration::from_secs(3600)),
+    );
+    assert_eq!(
+        test_channel_ttl(&env("0", Some("3600"))),
+        None,
+        "closed gate"
+    );
+    assert_eq!(test_channel_ttl(&env("1", None)), None, "no switch");
+    for bad in ["0", "-5", "soon"] {
+        assert_eq!(test_channel_ttl(&env("1", Some(bad))), None, "{bad}");
+    }
+}

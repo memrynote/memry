@@ -1,7 +1,7 @@
 // A local fake Google for the calendar-google specs, reached through `MEMRY_TEST_GOOGLE_ORIGIN`
 // (HOOKS.md): the e2e build sends the OAuth consent, token exchange, identity, revoke and every
 // Calendar API v3 call to this one origin on Google's paths, so no real account is used. It
-// keeps one account with one primary calendar, and its events, in memory.
+// keeps one account with one primary calendar, its events and its push channels, in memory.
 import * as http from 'node:http'
 
 import { invokeTest } from './invoke-test'
@@ -36,6 +36,18 @@ export interface GoogleEvent {
   [field: string]: unknown
 }
 
+/** A push channel `events.watch` opened (`calendar-push-channels.e2e.ts`). */
+export interface WatchChannel {
+  id: string
+  resourceId: string
+  /** The webhook the app asked Google to call. */
+  address: string
+  /** The plaintext token Google echoes in `X-Goog-Channel-Token`. */
+  token: string
+  /** Milliseconds since the epoch, as the app sent it. */
+  expiration: string
+}
+
 export interface FakeGoogle {
   /** The origin to hand the app as `MEMRY_TEST_GOOGLE_ORIGIN`. */
   origin: string
@@ -45,6 +57,17 @@ export interface FakeGoogle {
   events(): GoogleEvent[]
   /** `METHOD path` of every request, in order. */
   requests(): string[]
+  /** The push channels open now, in the order they were watched. */
+  channels(): WatchChannel[]
+  /** Every channel `channels.stop` closed, in order. */
+  stoppedChannels(): WatchChannel[]
+  /**
+   * Google's change notification (`X-Goog-Resource-State: exists`) to every open channel, as
+   * Google sends it when the calendar changes. It goes to `deliverTo` on the webhook's path, since
+   * the app names an `https` webhook and the spec's sync server listens on local `http`. Answers
+   * each delivery's HTTP status.
+   */
+  notify(deliverTo: string): Promise<number[]>
   close(): Promise<void>
 }
 
@@ -60,6 +83,9 @@ export async function startFakeGoogle(): Promise<FakeGoogle> {
   const events = new Map<string, GoogleEvent & { version: number }>()
   const requests: string[] = []
   const accessTokens = new Set<string>()
+  const channels = new Map<string, WatchChannel>()
+  const stopped: WatchChannel[] = []
+  let messages = 0
   let version = 0
   let issued = 0
 
@@ -157,6 +183,50 @@ export async function startFakeGoogle(): Promise<FakeGoogle> {
         return
       }
 
+      // `events.watch`: Google answers the channel with the resource it watches.
+      const watch = /^\/calendar\/v3\/calendars\/([^/]+)\/events\/watch$/.exec(url.pathname)
+      if (request.method === 'POST' && watch && decodeURIComponent(watch[1]) === PRIMARY.id) {
+        const input = JSON.parse(body) as Partial<WatchChannel> & { type?: string }
+        if (!input.id || !input.token || !input.address || input.type !== 'web_hook') {
+          json(400, { error: { code: 400, status: 'INVALID_ARGUMENT', message: 'bad channel' } })
+          return
+        }
+        if (channels.has(input.id)) {
+          json(400, { error: { code: 400, status: 'INVALID_ARGUMENT', message: 'id in use' } })
+          return
+        }
+        const channel: WatchChannel = {
+          id: input.id,
+          resourceId: `fake-resource-${channels.size + stopped.length + 1}`,
+          address: input.address,
+          token: input.token,
+          expiration: input.expiration ?? ''
+        }
+        channels.set(channel.id, channel)
+        json(200, {
+          kind: 'api#channel',
+          id: channel.id,
+          resourceId: channel.resourceId,
+          resourceUri: `${PRIMARY.id}/events`,
+          token: channel.token,
+          expiration: channel.expiration
+        })
+        return
+      }
+      // `channels.stop` names the channel and its resource; Google answers 404 to an unknown one.
+      if (request.method === 'POST' && url.pathname === '/calendar/v3/channels/stop') {
+        const input = JSON.parse(body) as { id?: string; resourceId?: string }
+        const channel = input.id === undefined ? undefined : channels.get(input.id)
+        if (!channel || channel.resourceId !== input.resourceId) {
+          json(404, { error: { code: 404, status: 'NOT_FOUND', message: 'Channel not found' } })
+          return
+        }
+        channels.delete(channel.id)
+        stopped.push(channel)
+        response.writeHead(204).end()
+        return
+      }
+
       const match = /^\/calendar\/v3\/calendars\/([^/]+)\/events(?:\/([^/]+))?$/.exec(url.pathname)
       if (!match || decodeURIComponent(match[1]) !== PRIMARY.id) {
         json(404, { error: { code: 404, status: 'NOT_FOUND', message: 'Not Found' } })
@@ -220,6 +290,29 @@ export async function startFakeGoogle(): Promise<FakeGoogle> {
     },
     events: () => [...events.values()].map(withoutVersion),
     requests: () => [...requests],
+    channels: () => [...channels.values()],
+    stoppedChannels: () => [...stopped],
+    async notify(deliverTo) {
+      const statuses: number[] = []
+      for (const channel of channels.values()) {
+        messages += 1
+        const target = new URL(new URL(channel.address).pathname, deliverTo)
+        const delivered = await fetch(target, {
+          method: 'POST',
+          headers: {
+            'X-Goog-Channel-ID': channel.id,
+            'X-Goog-Channel-Token': channel.token,
+            'X-Goog-Channel-Expiration': new Date(Number(channel.expiration)).toUTCString(),
+            'X-Goog-Resource-ID': channel.resourceId,
+            'X-Goog-Resource-URI': `https://www.googleapis.com/calendar/v3/calendars/${PRIMARY.id}/events`,
+            'X-Goog-Resource-State': 'exists',
+            'X-Goog-Message-Number': String(messages)
+          }
+        })
+        statuses.push(delivered.status)
+      }
+      return statuses
+    },
     async close() {
       server.closeAllConnections()
       await new Promise<void>((resolve) => server.close(() => resolve()))
