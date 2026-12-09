@@ -82,6 +82,8 @@ mod canvas;
 mod capture_events;
 #[path = "crash_monitor.rs"]
 mod crash_monitor;
+#[path = "desktop_api_ops.rs"]
+mod desktop_api_ops;
 #[cfg(feature = "e2e")]
 #[path = "e2e.rs"]
 mod e2e;

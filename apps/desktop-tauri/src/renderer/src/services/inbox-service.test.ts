@@ -39,7 +39,8 @@ const commands = vi.hoisted(() => ({
   inboxRemoveTag: vi.fn(),
   inboxGetTags: vi.fn(),
   inboxFile: vi.fn(),
-  inboxFileAllStale: vi.fn()
+  inboxFileAllStale: vi.fn(),
+  inboxLinkToNote: vi.fn()
 }))
 const events = vi.hoisted(() => ({
   inboxUpdatedEvent: { listen: vi.fn() },
@@ -194,16 +195,41 @@ describe('inbox-service', () => {
     expect(api.inbox.retryTranscription).not.toHaveBeenCalled()
   })
 
-  it('serves every inbox client name but linkToNote without reading window.api.inbox', () => {
+  it('serves every inbox client name without reading window.api.inbox', () => {
     Object.defineProperty(api, 'inbox', {
       get: () => {
         throw new Error('window.api.inbox was read')
       }
     })
-    const expected = Object.keys(inboxRpc.methods).filter((name) => name !== 'linkToNote')
 
-    expect('linkToNote' in inboxService).toBe(false)
-    expect(Object.keys(inboxService).toSorted()).toEqual(expected.toSorted())
+    expect(Object.keys(inboxService).toSorted()).toEqual(Object.keys(inboxRpc.methods).toSorted())
+  })
+
+  it('links a capture into one note and answers as linkToNotes does', async () => {
+    commands.inboxLinkToNote.mockResolvedValue({
+      success: true,
+      filedTo: 'n1',
+      noteId: 'n1',
+      error: null
+    })
+
+    await expect(
+      inboxService.linkToNote('i1', 'n1', ['money'], { plainChecklists: true })
+    ).resolves.toEqual({ success: true, linkedCount: 1, noteIds: ['n1'] })
+    expect(commands.inboxLinkToNote).toHaveBeenCalledWith('i1', 'n1', ['money'], {
+      plainChecklists: true
+    })
+
+    commands.inboxLinkToNote.mockResolvedValue({
+      success: false,
+      filedTo: null,
+      error: 'Item has already been filed'
+    })
+    await expect(inboxService.linkToNote('i1', 'n1')).resolves.toEqual({
+      success: false,
+      error: 'Item has already been filed'
+    })
+    expect(commands.inboxLinkToNote).toHaveBeenLastCalledWith('i1', 'n1', [], null)
   })
 
   it('sends a pasted image as the raw body of inbox_capture_image', async () => {
