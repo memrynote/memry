@@ -119,3 +119,70 @@ fn the_controller_registers_every_command_it_names() {
     // `handler()` is built from the same tokens as `NAMES`; building it must not panic.
     let _handler = commands::handler();
 }
+
+mod sticky_open_times {
+    use std::time::{Duration, Instant};
+
+    use memry_tauri::e2e::sticky::{OpenTimes, StickyWindowState, e2e_sticky_window_state};
+    use tauri::Manager;
+    use tauri::test::{mock_builder, mock_context, noop_assets};
+
+    fn at(base: Instant, ms: u64) -> Instant {
+        base + Duration::from_millis(ms)
+    }
+
+    fn state(requested: Option<f64>, shown: Option<f64>) -> StickyWindowState {
+        StickyWindowState {
+            requested_ms: requested,
+            shown_ms: shown,
+        }
+    }
+
+    #[test]
+    fn the_first_show_after_a_request_is_the_open() {
+        let base = Instant::now();
+        let times = OpenTimes::new(base);
+        times.requested(at(base, 10));
+        times.shown(at(base, 50));
+        times.shown(at(base, 90));
+
+        assert_eq!(times.state(), state(Some(10.0), Some(50.0)));
+    }
+
+    #[test]
+    fn a_show_without_a_request_is_not_an_open() {
+        let base = Instant::now();
+        let times = OpenTimes::new(base);
+        times.shown(at(base, 5));
+
+        assert_eq!(times.state(), state(None, None));
+    }
+
+    #[test]
+    fn a_new_request_starts_a_new_measurement() {
+        let base = Instant::now();
+        let times = OpenTimes::new(base);
+        times.requested(at(base, 10));
+        times.shown(at(base, 20));
+        times.requested(at(base, 30));
+        assert_eq!(times.state(), state(Some(30.0), None));
+
+        times.shown(at(base, 45));
+        assert_eq!(times.state(), state(Some(30.0), Some(45.0)));
+    }
+
+    #[test]
+    fn the_hook_answers_only_with_an_open_gate() {
+        let app = mock_builder()
+            .build(mock_context(noop_assets()))
+            .expect("mock app");
+
+        // A closed gate manages no `OpenTimes` (`e2e::manage_dialog_queue`).
+        let refused = e2e_sticky_window_state(app.handle().clone()).expect_err("closed gate");
+        assert_eq!(refused.code, "e2e_disabled");
+
+        app.manage(OpenTimes::new(Instant::now()));
+        let answered = e2e_sticky_window_state(app.handle().clone()).expect("open gate");
+        assert_eq!(answered, state(None, None));
+    }
+}
