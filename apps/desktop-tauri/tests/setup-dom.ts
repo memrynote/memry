@@ -98,9 +98,13 @@ vi.mock('../src/generated/bindings', () => {
   // `window.api.journal` is typed without the ported journal methods; component tests still set them.
   const journal = () =>
     window.api.journal as unknown as Record<string, (...args: unknown[]) => Promise<unknown>>
-  // `window.api.calendar` is typed without the ported calendar methods; component tests still set them.
+  // `window.api.calendar` is off `window.api`'s type; component tests still set it.
   const calendar = () =>
-    window.api.calendar as unknown as Record<string, (...args: unknown[]) => Promise<unknown>>
+    (
+      window.api as unknown as {
+        calendar: Record<string, (...args: unknown[]) => Promise<unknown>>
+      }
+    ).calendar
   // The locks are off `window.api`'s type; component tests still set `window.api.vaultLocks`.
   const vaultLocks = () =>
     (window.api as unknown as { vaultLocks: Record<string, (...args: unknown[]) => unknown> })

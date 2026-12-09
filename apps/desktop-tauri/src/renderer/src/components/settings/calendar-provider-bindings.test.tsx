@@ -145,18 +145,21 @@ describe('calendar providers over the generated bindings', () => {
         }
       }
     )
-    window.api = {
-      ...window.api,
-      calendar: shim as typeof window.api.calendar,
-      settings: {
-        ...window.api.settings,
-        getCalendarProviderSettings: vi.fn(async () => ({
-          agentReadEventsConsent: null,
-          pushEventsToProvider: true
-        })),
-        setCalendarProviderSettings: vi.fn(async () => ({ success: true }))
-      }
-    }
+    // `window.api.calendar` is gone from the type; the shim stands in for an old build's.
+    window.api = Object.assign(
+      {
+        ...window.api,
+        settings: {
+          ...window.api.settings,
+          getCalendarProviderSettings: vi.fn(async () => ({
+            agentReadEventsConsent: null,
+            pushEventsToProvider: true
+          })),
+          setCalendarProviderSettings: vi.fn(async () => ({ success: true }))
+        }
+      },
+      { calendar: shim }
+    )
   })
 
   it('Settings → Calendar lists the providers and sets a CalDAV calendar as the default', async () => {

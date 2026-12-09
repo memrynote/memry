@@ -1,3 +1,4 @@
+import { calendarRpc } from '@memry/rpc/calendar'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const commands = vi.hoisted(() => ({
@@ -20,6 +21,8 @@ const commands = vi.hoisted(() => ({
   calendarSubscribeIcs: vi.fn(),
   calendarRefreshIcs: vi.fn(),
   calendarUnsubscribeIcs: vi.fn(),
+  calendarUpdateIcs: vi.fn(),
+  calendarOpenOsSettings: vi.fn(),
   calendarRetrySourceSync: vi.fn(),
   calendarListProviders: vi.fn(),
   calendarGetProviderStatus: vi.fn(),
@@ -501,10 +504,26 @@ describe('calendar-service', () => {
       expect(commands.calendarListSources).not.toHaveBeenCalled()
     })
 
+    it('renames and recolours through calendar_update_ics and answers with the updated row', async () => {
+      const renamed = { ...SOURCE, title: 'Family', color: '#f83a22' }
+      commands.calendarUpdateIcs.mockResolvedValue({ success: true, sourceId: SOURCE.id })
+      commands.calendarListSources.mockResolvedValue({ sources: [renamed] })
+
+      await expect(
+        calendarService.updateIcsCalendar({ sourceId: SOURCE.id, title: 'Family', color: 'tomato' })
+      ).resolves.toEqual({ success: true, source: renamed })
+      expect(commands.calendarUpdateIcs).toHaveBeenCalledWith({
+        sourceId: SOURCE.id,
+        title: 'Family',
+        color: 'tomato'
+      })
+    })
+
     it('answers a feed action that failed in Rust with success false and the reason', async () => {
       commands.calendarSubscribeIcs.mockRejectedValue(refusal)
       commands.calendarRefreshIcs.mockRejectedValue(refusal)
       commands.calendarUnsubscribeIcs.mockRejectedValue(refusal)
+      commands.calendarUpdateIcs.mockRejectedValue(refusal)
       const failed = { success: false, source: null, error: 'disk is full' }
 
       await expect(
@@ -516,7 +535,22 @@ describe('calendar-service', () => {
       await expect(
         calendarService.unsubscribeIcsCalendar({ sourceId: SOURCE.id })
       ).resolves.toEqual(failed)
+      await expect(
+        calendarService.updateIcsCalendar({ sourceId: SOURCE.id, title: 'X' })
+      ).resolves.toEqual(failed)
     })
+  })
+
+  it('opens the OS calendar privacy pane through calendar_open_os_settings', async () => {
+    commands.calendarOpenOsSettings.mockResolvedValue({ success: false })
+
+    await expect(calendarService.openOsCalendarSettings()).resolves.toEqual({ success: false })
+    expect(commands.calendarOpenOsSettings).toHaveBeenCalledTimes(1)
+  })
+
+  it('serves every Electron calendar method without window.api', () => {
+    const electronMethods = Object.keys(calendarRpc.methods).toSorted()
+    expect(Object.keys(calendarService).toSorted()).toEqual(electronMethods)
   })
 
   it('delivers each calendar change until unsubscribed', async () => {

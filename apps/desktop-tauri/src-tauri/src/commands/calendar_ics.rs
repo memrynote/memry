@@ -37,6 +37,17 @@ pub struct IcsSourceInput {
     pub source_id: String,
 }
 
+/// `UpdateIcsCalendarSchema`: `color` is a palette name (`CalendarEventColorSchema`).
+#[derive(Debug, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct IcsUpdateInput {
+    pub source_id: String,
+    #[serde(default)]
+    pub title: Option<String>,
+    #[serde(default)]
+    pub color: Option<String>,
+}
+
 /// `IcsCalendarMutationResponse`, with the source's id where the handlers send the whole row.
 #[derive(Debug, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
@@ -185,6 +196,27 @@ pub async fn calendar_unsubscribe_ics(
         .unsubscribe(&open, &input.source_id)
         .await
         .map_err(|error| thrown("calendar_unsubscribe_ics", &error))?;
+    Ok(IcsMutationView::done(input.source_id))
+}
+
+/// `calendar:update-ics`: a rename or recolour. Any refusal throws, as the handler's `withDb`
+/// answered `success: false` with its message.
+#[tauri::command]
+#[specta::specta]
+pub async fn calendar_update_ics(
+    app: AppHandle<Wry>,
+    input: IcsUpdateInput,
+) -> Result<IcsMutationView, CommandError> {
+    let open = open_vault(&app)?;
+    feeds(&app)?
+        .update(
+            &open,
+            &input.source_id,
+            input.title.as_deref(),
+            input.color.as_deref(),
+        )
+        .await
+        .map_err(|error| thrown("calendar_update_ics", &error))?;
     Ok(IcsMutationView::done(input.source_id))
 }
 
