@@ -548,6 +548,18 @@ jobs:
           bin="crates/target/${{ matrix.triple }}/debug/$name"
           echo "path=$bin" >> "$GITHUB_OUTPUT"
 
+      # Neither Windows binary the app ships from this crate graph may need the VC++ redistributable
+      # (#7382). A debug build links the C runtime as a release does: the same target feature
+      # (.cargo/config.toml) and the same `static_vcruntime` arguments.
+      - name: The app and the CLI need no VC++ redistributable
+        if: matrix.variant == 'debug' && runner.os == 'Windows'
+        run: |
+          (cd crates && cargo build -p memrynote-cli --bin memrynote-cli --target ${{ matrix.triple }})
+          status=0
+          node scripts/release/pe-imports.mjs "${{ steps.binary.outputs.path }}" || status=1
+          node scripts/release/pe-imports.mjs crates/target/${{ matrix.triple }}/debug/memrynote-cli.exe || status=1
+          exit $status
+
       # `package_info().version` (the log header, X-App-Version, About) is this string literal.
       - name: The e2e build carries the release version
         if: matrix.variant == 'e2e'
