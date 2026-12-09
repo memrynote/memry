@@ -165,6 +165,12 @@ jobs:
       - name: Test Electron binary installer concurrency
         run: node --test apps/desktop/scripts/install-electron-binary.test.cjs
 
+      # Guards the packaged Linux desktop entry (window class, StartupWMClass, hicolor
+      # icon sizes, #6313) through electron-builder's own LinuxPackager. Building the
+      # icon set downloads electron-builder's icons toolset, as a release build does.
+      - name: Test desktop packaging config
+        run: node --test apps/desktop/scripts/build-packaged-app-utils.test.cjs
+
       # Globbed rather than listed by name. A script test nobody remembers to wire up
       # is silent non-coverage. Every scripts/*.test.mjs is node:test and
       # hermetic, so the next one is covered without anyone knowing this step exists.
