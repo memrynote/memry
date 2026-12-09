@@ -1239,6 +1239,7 @@
     "thisDevice": "このデバイス",
     "lastSeen": "最終アクセス：{time} 前",
     "linked": "{time} 前にリンク済み",
+    "notSyncedYet": "{time} 前にサインイン、まだ同期されていません",
     "renameAria": "{name} の名前を変更",
     "rename": "名前を変更",
     "revoke": "取り消し",

@@ -1239,6 +1239,7 @@
     "thisDevice": "Acest dispozitiv",
     "lastSeen": "Văzut ultima dată acum {time}",
     "linked": "Asociat acum {time}",
+    "notSyncedYet": "Conectat acum {time}, încă nesincronizat",
     "renameAria": "Redenumește {name}",
     "rename": "Redenumește",
     "revoke": "Revocă",

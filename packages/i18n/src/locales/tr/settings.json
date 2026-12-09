@@ -1239,6 +1239,7 @@
     "thisDevice": "Bu cihaz",
     "lastSeen": "Son görülme: {time} önce",
     "linked": "{time} önce bağlandı",
+    "notSyncedYet": "{time} önce oturum açıldı, henüz eşitlenmedi",
     "renameAria": "{name} cihazını yeniden adlandır",
     "rename": "Yeniden adlandır",
     "revoke": "Erişimi kaldır",

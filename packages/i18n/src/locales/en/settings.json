@@ -1239,6 +1239,7 @@
     "thisDevice": "This device",
     "lastSeen": "Last seen {time} ago",
     "linked": "Linked {time} ago",
+    "notSyncedYet": "Signed in {time} ago, not synced yet",
     "renameAria": "Rename {name}",
     "rename": "Rename",
     "revoke": "Revoke",

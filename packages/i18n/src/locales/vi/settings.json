@@ -1239,6 +1239,7 @@
     "thisDevice": "Thiết bị này",
     "lastSeen": "Hoạt động lần cuối {time} trước",
     "linked": "Đã liên kết {time} trước",
+    "notSyncedYet": "Đã đăng nhập {time} trước, chưa đồng bộ",
     "renameAria": "Đổi tên {name}",
     "rename": "Đổi tên",
     "revoke": "Thu hồi",

@@ -641,9 +641,36 @@ extension ErrorMapping {
         case let .Cbor(source):
             userFacing(source)
         case let .Api(source):
-            userFacing(source)
+            linkingRefusal(source) ?? userFacing(source)
         case let .SecureStore(source):
             userFacing(source)
+        }
+    }
+
+    /// #6319: the server's §3.12 refusals on `scan` and `complete`, each with
+    /// its next step. Without this they all read as "the server refused that
+    /// request", and a user retried the same dead code. `nil` falls through to
+    /// the generic `ApiError` copy.
+    private static func linkingRefusal(_ error: ApiError) -> UserFacingError? {
+        guard case let .Status(_, code, _) = error else { return nil }
+        switch code {
+        case "LINKING_ACCOUNT_MISMATCH":
+            return copy("linking.accountMismatch", "This \(ThisDevice.noun) is signed in to a different Memry account.",
+                        "The code came from a device on another account. Sign in here with that device's account, " +
+                        "or show a code on a device signed in to this account.")
+        case "LINKING_SESSION_EXPIRED":
+            return userFacing(LinkingError.SessionExpired)
+        case "LINKING_SECRET_INVALID":
+            return userFacing(LinkingError.ScanMacInvalid)
+        case "LINKING_CONCURRENT_ATTEMPT":
+            return copy("linking.codeTaken", "Another device already used that linking code.",
+                        "Show a new code on your other device and scan it.", .retry)
+        case "LINKING_SESSION_NOT_FOUND", "LINKING_INVALID_TRANSITION":
+            return copy("linking.codeInactive", "That linking code is no longer active.",
+                        "It was used, cancelled, or replaced by a newer one. " +
+                        "Show a new code on your other device and scan it.", .retry)
+        default:
+            return nil
         }
     }
 }

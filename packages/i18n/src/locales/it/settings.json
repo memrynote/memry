@@ -1239,6 +1239,7 @@
     "thisDevice": "Questo dispositivo",
     "lastSeen": "Visto l'ultima volta {time} fa",
     "linked": "Collegato {time} fa",
+    "notSyncedYet": "Accesso effettuato {time} fa, non ancora sincronizzato",
     "renameAria": "Rinomina {name}",
     "rename": "Rinomina",
     "revoke": "Revoca",

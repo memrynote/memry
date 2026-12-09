@@ -17,6 +17,13 @@ vi.mock('../middleware/auth', () => ({
     c.set('userId', 'user-1')
     c.set('deviceId', 'device-1')
     await next()
+  }),
+  optionalAuthMiddleware: vi.fn().mockImplementation(async (c: any, next: any) => {
+    if (c.req.header('Authorization')) {
+      c.set('userId', 'phone-user')
+      c.set('deviceId', 'phone-device')
+    }
+    await next()
   })
 }))
 
@@ -227,9 +234,67 @@ describe('linking routes', () => {
       'scan-confirm',
       'scan-proof',
       '1.2.3.4',
-      { name: 'iPhone', platform: 'ios' }
+      { name: 'iPhone', platform: 'ios' },
+      undefined
     )
     expect(executionCtx.waitUntil).toHaveBeenCalledWith(expect.any(Promise))
+  })
+
+  it("passes a signed-in scanner's account to the account check (#6319)", async () => {
+    const res = await app.request(
+      'http://localhost/linking/scan',
+      {
+        ...jsonPost({
+          sessionId: SESSION_ID,
+          newDevicePublicKey: 'new-pk',
+          newDeviceConfirm: 'new-confirm',
+          linkingSecret: 'secret',
+          scanConfirm: 'scan-confirm',
+          scanProof: 'scan-proof',
+          deviceName: 'iPhone',
+          devicePlatform: 'ios'
+        }),
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer phone-token' }
+      },
+      env,
+      executionCtx
+    )
+
+    expect(res.status).toBe(200)
+    expect(vi.mocked(transitionToScanned).mock.calls[0]?.[9]).toBe('phone-user')
+  })
+
+  it('answers a scan from another account with LINKING_ACCOUNT_MISMATCH (#6319)', async () => {
+    vi.mocked(transitionToScanned).mockRejectedValueOnce(
+      new AppError(ErrorCodes.LINKING_ACCOUNT_MISMATCH, 'different account', 403)
+    )
+
+    const res = await app.request(
+      'http://localhost/linking/scan',
+      {
+        ...jsonPost({
+          sessionId: SESSION_ID,
+          newDevicePublicKey: 'new-pk',
+          newDeviceConfirm: 'new-confirm',
+          linkingSecret: 'secret',
+          scanConfirm: 'scan-confirm',
+          scanProof: 'scan-proof',
+          deviceName: 'iPhone',
+          devicePlatform: 'ios'
+        }),
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer phone-token' }
+      },
+      env,
+      executionCtx
+    )
+
+    expect(res.status).toBe(403)
+    // oxlint-disable-next-line typescript/no-unnecessary-type-assertion -- rule false positive: the awaited value is unknown, removing the cast fails typecheck
+    expect(((await res.json()) as { error: { code: string } }).error.code).toBe(
+      ErrorCodes.LINKING_ACCOUNT_MISMATCH
+    )
+    expect(linkingStub.fetch).not.toHaveBeenCalled()
+    expect(userSyncStub.fetch).not.toHaveBeenCalled()
   })
 
   it('returns 404 for a missing or foreign session lookup', async () => {

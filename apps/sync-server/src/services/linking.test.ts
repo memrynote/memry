@@ -930,6 +930,61 @@ describe('transitionToScanned — linkingSecret', () => {
 })
 
 // ============================================================================
+// Tests: transitionToScanned — scanner account (#6319)
+// ============================================================================
+
+describe('transitionToScanned — scanner account', () => {
+  const scan = (db: ReturnType<typeof createMockDb>, secret: string, scannerUserId?: string) =>
+    transitionToScanned(
+      db as unknown as D1Database,
+      'session-1',
+      'new-pk',
+      'confirm',
+      secret,
+      testScanConfirm,
+      testScanProof,
+      null,
+      NEW_DEVICE,
+      scannerUserId
+    )
+
+  const dbWith = (session: LinkingSessionRow) => {
+    const selectStmt = createMockStatement()
+    selectStmt.first.mockResolvedValue(session)
+    const updateStmt = createMockStatement()
+    const db = createMockDb()
+    db.prepare.mockReturnValueOnce(selectStmt).mockReturnValueOnce(updateStmt)
+    return { db, updateStmt }
+  }
+
+  it('refuses a scanner signed in to another account and leaves the session pending', async () => {
+    const { db, updateStmt } = dbWith(makeSession({ status: 'pending' }))
+
+    await expect(scan(db, TEST_LINKING_SECRET, 'user-2')).rejects.toThrow(
+      expect.objectContaining({ code: ErrorCodes.LINKING_ACCOUNT_MISMATCH, statusCode: 403 })
+    )
+    expect(updateStmt.run).not.toHaveBeenCalled()
+  })
+
+  it('says nothing about the account to a scanner without the secret', async () => {
+    const { db } = dbWith(makeSession({ status: 'pending' }))
+
+    await expect(scan(db, 'wrong-secret', 'user-2')).rejects.toThrow(
+      expect.objectContaining({ code: ErrorCodes.LINKING_SECRET_INVALID })
+    )
+  })
+
+  it('accepts a scanner signed in to the same account', async () => {
+    const { db } = dbWith(makeSession({ status: 'pending' }))
+
+    await expect(scan(db, TEST_LINKING_SECRET, 'user-1')).resolves.toEqual({
+      userId: 'user-1',
+      initiatorDeviceId: 'dev-1'
+    })
+  })
+})
+
+// ============================================================================
 // Tests: transitionToCompleted is not IP-bound (#2184)
 // ============================================================================
 

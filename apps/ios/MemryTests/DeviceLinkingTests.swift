@@ -281,6 +281,33 @@ struct DeviceLinkingTests {
         #expect(refused.recourse == .blocked)
     }
 
+    /// #6319: every server refusal on `scan` names what happened and what to
+    /// do next, instead of the generic "the server refused that request".
+    @Test("each server refusal of a scan has its own sentence")
+    @MainActor
+    func serverRefusalsAreSpecific() async {
+        func server(_ status: UInt16, _ code: String) async -> Refusal {
+            await refusal(.Api(source: .Status(status: status, code: code, message: "")))
+        }
+        let mismatch = await server(403, "LINKING_ACCOUNT_MISMATCH")
+        let expired = await server(410, "LINKING_SESSION_EXPIRED")
+        let wrongCode = await server(403, "LINKING_SECRET_INVALID")
+        let taken = await server(409, "LINKING_CONCURRENT_ATTEMPT")
+        let used = await server(409, "LINKING_INVALID_TRANSITION")
+        let gone = await server(404, "LINKING_SESSION_NOT_FOUND")
+
+        #expect(mismatch.code == "linking.accountMismatch")
+        #expect(expired.code == "linking.sessionExpired")
+        #expect(wrongCode.code == "linking.scanMacInvalid")
+        #expect(taken.code == "linking.codeTaken")
+        #expect(used.code == "linking.codeInactive")
+        #expect(gone.code == "linking.codeInactive")
+        // Signing in again is the fix, so a new code alone is not offered.
+        #expect(mismatch.recourse == .blocked)
+        #expect(ErrorMapping.userFacing(LinkingError.Api(source: .Status(status: 403, code: "LINKING_ACCOUNT_MISMATCH", message: "")))
+            .title.contains("different Memry account"))
+    }
+
     /// An expiry reported by the poll rather than by the scan: still its own
     /// state, and still not a failure of the user's eyesight.
     @Test("a session that expires while waiting reaches its own state")

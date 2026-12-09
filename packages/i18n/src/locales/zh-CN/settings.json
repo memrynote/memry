@@ -1239,6 +1239,7 @@
     "thisDevice": "此设备",
     "lastSeen": "{time}前在线",
     "linked": "{time}前关联",
+    "notSyncedYet": "{time}前登录，尚未同步",
     "renameAria": "重命名 {name}",
     "rename": "重命名",
     "revoke": "撤销授权",

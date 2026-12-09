@@ -1239,6 +1239,7 @@
     "thisDevice": "هذا الجهاز",
     "lastSeen": "شوهد آخر مرة منذ {time}",
     "linked": "تم ربطه منذ {time}",
+    "notSyncedYet": "سجّل الدخول منذ {time}، ولم تتم المزامنة بعد",
     "renameAria": "إعادة تسمية {name}",
     "rename": "إعادة تسمية",
     "revoke": "إبطال",

@@ -3039,8 +3039,14 @@ open class DeviceLink: DeviceLinkProtocol, @unchecked Sendable {
      * route's 100 characters is **truncated on a character boundary**, not
      * refused: it is a label a human reads, never an identifier, and refusing
      * to link a computer with a long hostname would be the worse failure.
+     *
+     * **`session` is the phone's signed-in session, when it has one** (#6319).
+     * `scan` then sends its access token through the session's own client,
+     * never a second token manager, and a code shown by another account is
+     * refused with `403 LINKING_ACCOUNT_MISMATCH` instead of linking this
+     * phone to a key its account cannot use. `complete` stays unauthenticated.
      */
-public convenience init(transport: Transport, secureStore: SecureStore, baseUrl: String, clientPlatform: String, appVersion: String, deviceName: String, devicePlatform: DevicePlatform)throws  {
+public convenience init(transport: Transport, secureStore: SecureStore, baseUrl: String, clientPlatform: String, appVersion: String, deviceName: String, devicePlatform: DevicePlatform, session: AuthSession?)throws  {
     let handle =
         try rustCallWithError(FfiConverterTypeApiError_lift) {
         uniffiCallStatus in
@@ -3051,7 +3057,8 @@ public convenience init(transport: Transport, secureStore: SecureStore, baseUrl:
         FfiConverterString.lower(clientPlatform),
         FfiConverterString.lower(appVersion),
         FfiConverterString.lower(deviceName),
-        FfiConverterTypeDevicePlatform_lower(devicePlatform),uniffiCallStatus
+        FfiConverterTypeDevicePlatform_lower(devicePlatform),
+        FfiConverterOptionTypeAuthSession.lower(session),uniffiCallStatus
     )
 }
     self.init(unsafeFromHandle: handle)
@@ -36071,6 +36078,30 @@ fileprivate struct FfiConverterOptionData: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeAuthSession: FfiConverterRustBuffer {
+    typealias SwiftType = AuthSession?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeAuthSession.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeAuthSession.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeSemanticSearch: FfiConverterRustBuffer {
     typealias SwiftType = SemanticSearch?
 
@@ -41148,7 +41179,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_memry_core_checksum_constructor_authsession_new() != 3868) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_memry_core_checksum_constructor_devicelink_new() != 32802) {
+    if (uniffi_memry_core_checksum_constructor_devicelink_new() != 18933) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_constructor_runtimehost_new() != 10694) {
