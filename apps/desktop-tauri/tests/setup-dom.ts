@@ -658,6 +658,8 @@ vi.mock('../src/generated/bindings', () => {
       bookmarkDeletedEvent: event(() => api().onBookmarkDeleted ?? (() => () => {})),
       bookmarksReorderedEvent: event(() => api().onBookmarksReordered ?? (() => () => {})),
       vaultListChangedEvent: event(() => window.api.onVaultListChanged),
+      // The onboarding vault list reloads on it; a test drives it through `onLinkingFinalized`.
+      syncLinkingFinalizedEvent: event(() => api().onLinkingFinalized ?? (() => () => {})),
       vaultConfigChangedEvent: event(() => window.api.onVaultConfigChanged),
       vaultErrorEvent: event(
         () => window.api.onVaultError,

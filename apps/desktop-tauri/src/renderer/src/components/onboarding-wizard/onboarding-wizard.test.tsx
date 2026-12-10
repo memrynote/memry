@@ -205,6 +205,56 @@ describe('first-run wizard', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(diagnostic)
   })
 
+  it('lists the account vaults once a QR link finalizes, after an empty first read', async () => {
+    authState.status = 'authenticated'
+    authState.email = 'user@example.test'
+    // The link answers before its finalize stores the device's keys: the first read is the
+    // empty cache, and the list exists only after `sync:linking-finalized` (#7420).
+    let finalized: ((payload?: unknown) => void) | null = null
+    const events = window.api as unknown as Record<string, unknown>
+    events.onLinkingFinalized = (handler: (payload?: unknown) => void) => {
+      finalized = handler
+      return () => undefined
+    }
+    const cloud = (vaultUuid: string, name: string) => ({
+      vaultUuid,
+      name,
+      itemCount: 3,
+      createdAt: 1,
+      localPath: null,
+      suggestedPath: `/home/user/Memry/${name}`
+    })
+    api.vault.listAccount = vi
+      .fn()
+      .mockResolvedValueOnce([])
+      .mockResolvedValue([cloud('cloud-a', 'Alpha'), cloud('cloud-b', 'Beta')])
+    render(<FirstRunGate />)
+    await press(/welcome\.signIn/)
+    expect(await screen.findByText(/vault\.noVaults/)).toBeInTheDocument()
+
+    await act(async () => {
+      finalized?.({ deviceId: 'device-b' })
+    })
+
+    expect(await screen.findByText('Alpha')).toBeInTheDocument()
+    expect(screen.getByText('Beta')).toBeInTheDocument()
+    expect(screen.queryByText(/vault\.noVaults/)).not.toBeInTheDocument()
+    delete events.onLinkingFinalized
+  })
+
+  it('reads the account vaults again from the empty state', async () => {
+    authState.status = 'authenticated'
+    authState.email = 'user@example.test'
+    api.vault.listAccount = vi.fn().mockResolvedValue([])
+    render(<FirstRunGate />)
+    await press(/welcome\.signIn/)
+    expect(await screen.findByText(/vault\.noVaults/)).toBeInTheDocument()
+
+    await press(/vault\.retry/)
+
+    expect(api.vault.listAccount).toHaveBeenCalledTimes(2)
+  })
+
   it('offers the Obsidian vaults and installed apps this computer has', async () => {
     vi.mocked(commands.onboardingDetectSources).mockResolvedValue({
       obsidianVaults: [{ name: 'Research', path: '/Users/k/Research' }],
