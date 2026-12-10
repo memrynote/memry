@@ -388,6 +388,15 @@ jobs:
           name: rehearsal-linux-x64
           path: out/
           if-no-files-found: error
+      # The Linux installer budget (scripts/perf/check-installer-size.mjs, 180 MiB), here where the
+      # AppImage is built: publish-release.yml checks it only after a real build. After the upload,
+      # so an oversized AppImage stays downloadable for inspection; the job still fails.
+      - name: Check the installer size
+        run: |
+          mkdir -p sized
+          ln -f out/MemryNote.AppImage "sized/MemryNote-$VERSION-x86_64.AppImage"
+          ln -f "out/MemryNote-$VERSION-linux-full.nupkg" sized/
+          node scripts/perf/check-installer-size.mjs sized --version "$VERSION" --set linux
 
   build-electron-rehearsal:
     needs: validate

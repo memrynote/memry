@@ -116,13 +116,15 @@ describe('buildPackArgs', () => {
     })
   }
 
-  it('packs Linux x64 on the linux channel', () => {
+  it('packs Linux x64 on the linux channel with a zstd AppImage', () => {
     assert.deepEqual(buildPackArgs('linux-x64', base), [
       ...common('linux', 'memrynote', 'linux-x64', 'linux'),
       '--delta',
       'BestSpeed',
       '--releaseNotes',
-      'notes.md'
+      'notes.md',
+      '--compression',
+      'zstd'
     ])
   })
 
@@ -282,7 +284,7 @@ describe('vpk-pack cli', () => {
     assert.equal(target, 'linux-x64')
     assert.equal(options.releaseNotes, releaseNotesPath('2099.101.1'))
     assert.match(options.releaseNotes, /release-notes[\\/]2099\.101\.1\.md$/)
-    assert.deepEqual(buildPackArgs(target, options).slice(-4), [
+    assert.deepEqual(buildPackArgs(target, options).slice(-6, -2), [
       '--delta',
       'None',
       '--releaseNotes',

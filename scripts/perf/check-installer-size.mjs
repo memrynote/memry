@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 // The installer size budget (Step 41, #3558): every macOS and Windows installer of a release is at
-// most 100 MiB, every Linux installer at most 150 MiB.
-// Usage: node scripts/perf/check-installer-size.mjs <asset-dir> --version V [--set ci|release]
+// most 100 MiB, every Linux installer at most 180 MiB.
+// Usage: node scripts/perf/check-installer-size.mjs <asset-dir> --version V [--set ci|release|linux]
 //   --set ci       the macOS and Linux installers the CI build jobs stage (default)
 //   --set release  ci plus the Windows Setups the Mac packs and signs
+//   --set linux    the AppImage and the Linux full package alone (the update bridge rehearsal)
 // The Velopack full packages are update downloads, not installers: reported with no limit.
 // Prints a Markdown table and exits 1 naming every installer over the limit and every missing file.
 import { statSync } from 'node:fs'
@@ -12,19 +13,28 @@ import { parseArgs } from 'node:util'
 
 import { isMain } from '../release/is-main.mjs'
 import { ciAssets, releaseAssets } from '../release/required-assets.mjs'
+import { assetNames } from '../release/vpk-args.mjs'
 
 // #3558 Design, budgets: "installer at most 100 MB per platform with ML models downloaded on demand",
 // measured as 104,857,600 bytes (#3558 Design, installer size).
 export const INSTALLER_LIMIT_BYTES = 104_857_600
-// Kaan, 5 Dec: Linux gets 150 MiB, a departure from #3558. The AppImage measured 139,614,712
-// bytes (133 MiB) in the 4 Nov rehearsal; 150 MiB keeps it passing with about 17 MiB of headroom.
-export const LINUX_INSTALLER_LIMIT_BYTES = 157_286_400
+// Kaan, 5 Dec: Linux gets its own budget, a departure from #3558. Kaan, 10 Dec (#7415): 180 MiB,
+// up from 150. The AppImage bundles WebKitGTK (about 60 MB compressed) and, since #4849, the
+// worker, the CLI, pdfium and the sandbox assets: 197.8 MiB in the 9 Dec rehearsal, about 168 MiB
+// projected with zstd and opt-level "s" (#7414). Electron's AppImage is 253 MiB.
+export const LINUX_INSTALLER_LIMIT_BYTES = 188_743_680
 
 const INSTALLER_PATTERN = /\.(?:dmg|exe|AppImage|deb)$/
 const LINUX_INSTALLER_PATTERN = /\.(?:AppImage|deb)$/
 const UPDATE_PACKAGE_PATTERN = /-full\.nupkg$/
-const SETS = { ci: ciAssets, release: releaseAssets }
-const USAGE = 'usage: check-installer-size.mjs <asset-dir> --version V [--set ci|release]'
+/** The Linux installer and full package under their published names: the rehearsal's set. */
+function linuxAssets(version) {
+  const linux = assetNames('linux-x64', version)
+  return { required: [linux.appImage, linux.full], optional: [] }
+}
+
+const SETS = { ci: ciAssets, release: releaseAssets, linux: linuxAssets }
+const USAGE = 'usage: check-installer-size.mjs <asset-dir> --version V [--set ci|release|linux]'
 
 function installerLimit(name) {
   if (LINUX_INSTALLER_PATTERN.test(name)) return LINUX_INSTALLER_LIMIT_BYTES

@@ -145,6 +145,13 @@ export function buildPackArgs(name, options) {
     }
   }
 
+  // zstd, not vpk's default gzip: 182.8 MiB against 197.8 MiB for the same AppDir (#7415). vpk
+  // 1.2.161's AppImage runtime is squashfuse 0.5.2 built with zstd. vpk passes xz with 16 KiB blocks
+  // (192.5 MiB), so xz gains less.
+  if (t.os === 'linux') {
+    args.push('--compression', 'zstd')
+  }
+
   if (t.os === 'osx') {
     for (const key of ['identity', 'entitlements', 'notaryProfile', 'keychain']) {
       require(options[key], key)

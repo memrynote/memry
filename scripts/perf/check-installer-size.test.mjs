@@ -60,7 +60,7 @@ const runCli = (dir, ...args) =>
   spawnSync(process.execPath, [script, dir, '--version', v, ...args], { encoding: 'utf8' })
 
 describe('check-installer-size', () => {
-  it('limits macOS and Windows installers to 100 MiB, Linux to 150 MiB, and only reports fulls', () => {
+  it('limits macOS and Windows installers to 100 MiB, Linux to 180 MiB, and only reports fulls', () => {
     const withLimit = (set, limit) =>
       sizedAssets(v, set)
         .filter((asset) => asset.limit === limit)
@@ -75,7 +75,7 @@ describe('check-installer-size', () => {
     assert.deepEqual(withLimit('release', LINUX_INSTALLER_LIMIT_BYTES), LINUX_INSTALLERS.toSorted())
     assert.deepEqual(withLimit('release', null), [...CI_FULLS, ...WINDOWS_FULLS].toSorted())
     assert.equal(INSTALLER_LIMIT_BYTES, 100 * 1024 * 1024)
-    assert.equal(LINUX_INSTALLER_LIMIT_BYTES, 150 * 1024 * 1024)
+    assert.equal(LINUX_INSTALLER_LIMIT_BYTES, 180 * 1024 * 1024)
   })
 
   it('passes every installer at exactly its limit', () => {
@@ -88,11 +88,11 @@ describe('check-installer-size', () => {
     )
     assert.match(
       result.stdout,
-      /\| MemryNote-2026\.1101\.1-x86_64\.AppImage \| 157286400 \| 150\.0 \| 150\.0 \| pass \|/
+      /\| MemryNote-2026\.1101\.1-x86_64\.AppImage \| 188743680 \| 180\.0 \| 180\.0 \| pass \|/
     )
   })
 
-  it('fails a Linux installer one byte over 150 MiB, naming it', () => {
+  it('fails a Linux installer one byte over 180 MiB, naming it', () => {
     const names = [...CI_INSTALLERS, ...CI_FULLS]
     const over = 'MemryNote-2026.1101.1-amd64.deb'
     const result = runCli(assetDir(names, { [over]: LINUX_INSTALLER_LIMIT_BYTES + 1 }))
@@ -145,6 +145,26 @@ describe('check-installer-size', () => {
     assert.equal(release.status, 1)
     for (const name of WINDOWS_INSTALLERS)
       assert.match(release.stderr, new RegExp(`missing: ${name}`))
+  })
+
+  it('sizes only the AppImage and the Linux full package in the linux set', () => {
+    const appImage = 'MemryNote-2026.1101.1-x86_64.AppImage'
+    const full = 'MemryNote-2026.1101.1-linux-full.nupkg'
+    assert.deepEqual(sizedAssets(v, 'linux'), [
+      { name: appImage, limit: LINUX_INSTALLER_LIMIT_BYTES },
+      { name: full, limit: null }
+    ])
+    assert.equal(runCli(assetDir([appImage, full]), '--set', 'linux').status, 0)
+    const over = runCli(
+      assetDir([appImage, full], { [appImage]: LINUX_INSTALLER_LIMIT_BYTES + 1 }),
+      '--set',
+      'linux'
+    )
+    assert.equal(over.status, 1)
+    assert.match(over.stderr, new RegExp(`over: ${appImage.replaceAll('.', '\\.')} is`))
+    const missing = runCli(assetDir([full]), '--set', 'linux')
+    assert.equal(missing.status, 1)
+    assert.match(missing.stderr, /missing: MemryNote-2026\.1101\.1-x86_64\.AppImage/)
   })
 
   it('rejects an unknown set', () => {
