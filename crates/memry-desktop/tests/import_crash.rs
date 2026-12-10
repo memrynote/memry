@@ -20,12 +20,12 @@ use memry_desktop::registry::{AppConfig, VaultRegistry};
 use memry_desktop::session::{OpenSource, OpenVault, Session};
 use memry_desktop::tasks::reminder_service::ReminderService;
 use memry_desktop::tasks::service::TasksService;
-use memry_desktop::vault::consumer::{Applied, EMPTIED_SETTLE, VaultTier};
+use memry_desktop::vault::consumer::{Applied, VaultTier};
 use memry_desktop::vault::hash::content_hash;
 use tokio_util::sync::CancellationToken;
 
 use crate::device_key;
-use crate::vault_env::{Env, QUIET, WAIT, env, indexed};
+use crate::vault_env::{WAIT, env, indexed};
 
 const VAULT: &str = "MEMRY_IMPORT_CRASH_VAULT";
 const APP: &str = "MEMRY_IMPORT_CRASH_APP";
@@ -190,32 +190,31 @@ fn import(sink: &CoreSink, source: &Path, done: impl Fn(usize) + Send + Sync + '
     MarkdownImporter.run(&input, &mut ctx, sink).unwrap();
 }
 
-/// The queued pushes of `id`, as `op` per row.
-fn queued(e: &Env, id: &str) -> Vec<String> {
-    let id = id.to_owned();
-    e.core()
-        .db_handle()
-        .call_blocking(move |conn| {
-            let mut ops = conn
-                .prepare("SELECT op FROM outbox WHERE item_id = ?1 ORDER BY id")
-                .unwrap();
-            Ok(ops
-                .query_map([id], |row| row.get(0))
-                .unwrap()
-                .collect::<Result<Vec<String>, _>>()
-                .unwrap())
-        })
-        .unwrap()
-}
-
 /// A power cut before an import's batch was synced: the database kept every row and the files
 /// did not all reach the disk. Simulated by removing one new file and emptying another before
 /// the flush and never letting the import finish. The next open keeps both notes and their
-/// bodies, and queues no delete and no body update for either. Once a batch is flushed, its
-/// rows name their files. Unix only: Windows syncs each new file at once and defers nothing.
+/// bodies, and queues no delete and no body update for either. Unix only: Windows syncs each
+/// new file at once and defers nothing.
 #[cfg(unix)]
 #[test]
 fn a_new_file_lost_before_its_batch_synced_deletes_and_erases_nothing() {
+    /// The queued pushes of `id`, as `op` per row.
+    fn queued(e: &crate::vault_env::Env, id: &str) -> Vec<String> {
+        let id = id.to_owned();
+        e.core()
+            .db_handle()
+            .call_blocking(move |conn| {
+                let mut ops = conn
+                    .prepare("SELECT op FROM outbox WHERE item_id = ?1 ORDER BY id")
+                    .unwrap();
+                Ok(ops
+                    .query_map([id], |row| row.get(0))
+                    .unwrap()
+                    .collect::<Result<Vec<String>, _>>()
+                    .unwrap())
+            })
+            .unwrap()
+    }
     let mut kept: Option<Arc<dyn SecureStore>> = None;
     let mut e = env(|store| {
         kept = Some(store.clone());
@@ -257,7 +256,7 @@ fn a_new_file_lost_before_its_batch_synced_deletes_and_erases_nothing() {
 
     e.open();
     e.facts_until(indexed);
-    std::thread::sleep(EMPTIED_SETTLE + QUIET);
+    std::thread::sleep(memry_desktop::vault::consumer::EMPTIED_SETTLE + crate::vault_env::QUIET);
     e.after_reconcile();
     assert_eq!(
         queued(&e, &lost),
