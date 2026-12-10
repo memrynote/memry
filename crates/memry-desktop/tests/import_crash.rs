@@ -212,7 +212,8 @@ fn queued(e: &Env, id: &str) -> Vec<String> {
 /// did not all reach the disk. Simulated by removing one new file and emptying another before
 /// the flush and never letting the import finish. The next open keeps both notes and their
 /// bodies, and queues no delete and no body update for either. Once a batch is flushed, its
-/// rows name their files.
+/// rows name their files. Unix only: Windows syncs each new file at once and defers nothing.
+#[cfg(unix)]
 #[test]
 fn a_new_file_lost_before_its_batch_synced_deletes_and_erases_nothing() {
     let mut kept: Option<Arc<dyn SecureStore>> = None;
