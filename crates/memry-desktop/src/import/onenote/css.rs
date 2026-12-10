@@ -1,9 +1,11 @@
 //! `element.style.fontFamily` as jsdom's cssstyle 5.3 reads an inline `style`, for the Consolas
-//! test of `page-dom.ts`: the last valid `font-family`, or the family of the last valid `font`
-//! shorthand. A declaration cssstyle rejects (a family list with an empty or numeric name, a
-//! shorthand without a size, or with `small-caps`, which cssstyle compares to `small-cap`)
-//! leaves the earlier one in place. cssstyle's full CSS grammar check is not ported: values
-//! OneNote never writes (functions, `calc()`, `var()`) can read differently.
+//! test of `page-dom.ts`. cssstyle keeps one declaration per property name as written: the first
+//! `!important` one, else the last one its grammar accepts. A `font` shorthand its parser then
+//! rejects (`small-caps`, which it compares to `small-cap`) is kept but sets no family. The kept
+//! declarations apply in order of first appearance, and a lower-case `font` places its
+//! `font-family` before itself, so it overrides any `font-family`. cssstyle's full CSS grammar
+//! is not ported: malformed shorthands (repeated prefix words, `!important` inside a list) and
+//! values OneNote never writes (functions, `calc()`, `var()`) can read differently.
 
 use crate::web::extract::utils::js::{is_js_whitespace, trim};
 
@@ -92,63 +94,132 @@ fn is_line_height(token: &str) -> bool {
     token.eq_ignore_ascii_case("normal") || token.parse::<f64>().is_ok() || is_size(token)
 }
 
-/// The family of a `font` shorthand: style, variant and weight words, a size with an optional
+/// A numeric `font-weight`: a CSS number from 1 to 1000.
+fn is_weight(token: &str) -> bool {
+    token
+        .chars()
+        .all(|c| c.is_ascii_digit() || matches!(c, '.' | 'e' | 'E' | '+' | '-'))
+        && token
+            .parse::<f64>()
+            .is_ok_and(|n| (1.0..=1000.0).contains(&n))
+}
+
+/// What cssstyle makes of a `font` shorthand.
+enum Shorthand<'a> {
+    /// The grammar rejects it: the declaration is dropped.
+    Invalid,
+    /// The grammar accepts it but cssstyle's parser does not: kept, sets no family.
+    Unparsed,
+    Family(&'a str),
+}
+
+/// A `font` shorthand: style, variant and weight words, a size with an optional
 /// `/line-height`, then the family list.
-fn shorthand_family(value: &str) -> Option<&str> {
+fn shorthand(value: &str) -> Shorthand<'_> {
     const PREFIX: [&str; 6] = ["normal", "italic", "oblique", "bold", "bolder", "lighter"];
     let mut rest = trim(value);
+    let mut small_caps = false;
     loop {
         let end = rest.find(is_js_whitespace).unwrap_or(rest.len());
         let token = &rest[..end];
         let after = trim(&rest[end..]);
         let lower = token.to_ascii_lowercase();
-        let weight = lower.len() == 3
-            && lower.ends_with("00")
-            && lower.starts_with(|c: char| ('1'..='9').contains(&c));
-        if PREFIX.contains(&lower.as_str()) || weight {
+        if PREFIX.contains(&lower.as_str()) || lower == "small-caps" || is_weight(token) {
+            small_caps |= lower == "small-caps";
             rest = after;
             continue;
         }
         let (size, line_height) = token.split_once('/').unwrap_or((token, ""));
         if !is_size(size) || (token.contains('/') && !is_line_height(line_height)) {
-            return None;
+            return Shorthand::Invalid;
         }
         let family = match after.strip_prefix('/') {
             Some(lh) => {
                 let lh = trim(lh);
                 let end = lh.find(is_js_whitespace).unwrap_or(lh.len());
                 if !is_line_height(&lh[..end]) {
-                    return None;
+                    return Shorthand::Invalid;
                 }
                 trim(&lh[end..])
             }
             None => after,
         };
-        return valid_family(family).then_some(family);
+        return match (valid_family(family), small_caps) {
+            (false, _) => Shorthand::Invalid,
+            (true, true) => Shorthand::Unparsed,
+            (true, false) => Shorthand::Family(family),
+        };
     }
+}
+
+/// A declaration's value without a trailing `!important` (`! important` and any case too), and
+/// whether it had one.
+fn split_important(value: &str) -> (&str, bool) {
+    let value = trim(value);
+    let lower = value.to_ascii_lowercase();
+    if let Some(head) = lower.strip_suffix("important")
+        && let Some(head) = head.trim_end_matches(is_js_whitespace).strip_suffix('!')
+    {
+        return (trim(&value[..head.len()]), true);
+    }
+    (value, false)
+}
+
+/// The declaration cssstyle keeps for one property name: the first important one, else the
+/// last. `Some(family)` sets the family, `None` sets nothing.
+struct Kept<'a> {
+    name: &'a str,
+    family: Option<&'a str>,
+    important: bool,
 }
 
 /// `element.style.fontFamily` for a `style` attribute value (`""` when none is set).
 pub fn font_family(style: &str) -> String {
     let style = strip_comments(style);
-    let mut family = String::new();
+    let mut kept: Vec<Kept> = Vec::new();
     for declaration in split_top(&style, |c| c == ';') {
         let Some((name, value)) = declaration.split_once(':') else {
             continue;
         };
-        let mut value = trim(value);
-        if let Some(at) = value.to_ascii_lowercase().rfind("!important") {
-            value = trim(&value[..at]);
-        }
-        match trim(name).to_ascii_lowercase().as_str() {
-            "font-family" if valid_family(value) => family = value.to_owned(),
-            "font" => {
-                if let Some(f) = shorthand_family(value) {
-                    family = f.to_owned();
-                }
-            }
-            _ => {}
+        let name = trim(name);
+        let (value, important) = split_important(value);
+        let family = match name.to_ascii_lowercase().as_str() {
+            "font-family" if valid_family(value) => Some(value),
+            "font" => match shorthand(value) {
+                Shorthand::Invalid => continue,
+                Shorthand::Unparsed => None,
+                Shorthand::Family(f) => Some(f),
+            },
+            _ => continue,
+        };
+        match kept.iter_mut().find(|k| k.name == name) {
+            Some(k) if k.important => {}
+            Some(k) => (k.family, k.important) = (family, important),
+            None => kept.push(Kept {
+                name,
+                family,
+                important,
+            }),
         }
     }
-    family
+    // cssstyle then applies the kept declarations in order of first appearance, a `font`
+    // shorthand (named in lower case) after placing its longhands, `font-family` among them,
+    // at its own position. The last one applied that sets a family wins.
+    let mut applied: Vec<(&str, Option<&str>)> = Vec::new();
+    let mut place = |name, family| match applied.iter_mut().find(|(n, _)| *n == name) {
+        Some(slot) => slot.1 = family,
+        None => applied.push((name, family)),
+    };
+    for k in &kept {
+        if k.name == "font" && k.family.is_some() {
+            place("font-family", k.family);
+        }
+        place(k.name, k.family);
+    }
+    applied
+        .into_iter()
+        .rev()
+        .find_map(|(_, family)| family)
+        .unwrap_or_default()
+        .to_owned()
 }

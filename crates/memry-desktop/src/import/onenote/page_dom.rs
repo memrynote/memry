@@ -14,6 +14,7 @@ mod serialize;
 
 use std::cell::Cell;
 use std::collections::HashSet;
+use std::hash::{Hash, Hasher};
 
 pub use attachments::{FileRef, ImageRef, is_graph_resource_url, sanitize_ocr_text};
 use serialize::outer_html;
@@ -36,6 +37,25 @@ thread_local! {
 pub fn steps_taken() -> usize {
     STEPS.with(Cell::get)
 }
+
+/// A tag name whose every equality comparison counts in [`steps_taken`], so the guard sees a
+/// quadratic dedup.
+struct Tag(String);
+
+impl Hash for Tag {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.0.hash(state);
+    }
+}
+
+impl PartialEq for Tag {
+    fn eq(&self, other: &Self) -> bool {
+        STEPS.with(|count| count.set(count.get().saturating_add(1)));
+        self.0 == other.0
+    }
+}
+
+impl Eq for Tag {}
 
 /// The hooks `importPage` gives the converter: saved attachments keep their encoded URL.
 pub struct OneNoteHooks;
@@ -191,16 +211,19 @@ impl PageDom {
     /// `convertOneNoteTags`: to-dos become task prefixes (a checkbox in a list item); the other
     /// tags are returned with `:` as `-`.
     fn convert_tags(&mut self) -> Result<Vec<String>, HtmlMdError> {
+        // `new Set()`: first-seen order, linear dedup.
         let mut tags: Vec<String> = Vec::new();
+        let mut seen: HashSet<Tag> = HashSet::new();
         for el in self.select_with("data-tag")? {
             let Some(value) = self.attr(el, "data-tag").filter(|v| !v.is_empty()) else {
                 continue;
             };
             self.doc.remove_attribute(el, "data-tag");
             for part in value.split(',').map(trim).filter(|p| !p.is_empty()) {
+                self.charge(1)?;
                 if !part.starts_with("to-do") {
                     let tag = part.replace(':', "-");
-                    if !tags.contains(&tag) {
+                    if seen.insert(Tag(tag.clone())) {
                         tags.push(tag);
                     }
                     continue;

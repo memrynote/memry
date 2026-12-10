@@ -1,8 +1,9 @@
 //! `import::onenote::page_dom` against `packages/contracts/test-vectors/importers/onenote-pages.json`,
 //! which the TypeScript DOM pass recorded
 //! (`apps/desktop/src/main/import/__vectors__/onenote-page-vectors.test.ts`): each page through
-//! `importPage`'s steps with the same fixed download answers. And the pass's guards: code
-//! paragraphs merge in linear steps, and a page whose DOM pass outgrows its budget fails.
+//! `importPage`'s steps with the same fixed download answers. And the pass's guards: tags dedup,
+//! code paragraph merges and data image lookups take linear steps, and a page whose DOM pass
+//! outgrows its budget fails.
 
 use std::fs;
 
@@ -93,9 +94,11 @@ fn convert_page(raw: &str) -> Value {
         page.doc.set_attribute(image.el, "alt", alt);
         images.push(json!({ "url": image.url, "mime": image.mime, "alt": image.alt }));
     }
+    let placeholders: Vec<String> = data_images.iter().map(|i| i.placeholder.clone()).collect();
+    let found = page.placeholder_images(&placeholders).unwrap();
     let mut placed = Vec::new();
-    for image in &data_images {
-        let Some(el) = page.placeholder_image(&image.placeholder).unwrap() else {
+    for (image, el) in data_images.iter().zip(found) {
+        let Some(el) = el else {
             placed.push(false);
             continue;
         };
@@ -170,5 +173,28 @@ fn nested_formulas_fail_the_page_instead_of_serializing_each_level() {
                 assert_eq!(page.transform(), Err(HtmlMdError::TooComplex));
             },
         );
+    });
+}
+
+#[test]
+fn distinct_tags_dedup_in_linear_comparisons() {
+    let tags: Vec<String> = (0..20_000).map(|i| format!("t{i}")).collect();
+    let html = format!("<p data-tag=\"{},t7\">x</p>", tags.join(","));
+    assert_steps_at_most("page DOM pass", steps_taken, 8 * html.len(), || {
+        let mut page = PageDom::parse(&html).unwrap();
+        assert_eq!(page.transform().unwrap(), tags);
+    });
+}
+
+#[test]
+fn a_page_of_many_data_images_finds_each_in_linear_steps() {
+    let html = "<p><img src=\"data:image/png;base64,QUJD\" alt=\"pasted\"></p>".repeat(10_000);
+    let (html, data_images) = extract_data_images(&prepare_page_html(&html));
+    let placeholders: Vec<String> = data_images.into_iter().map(|i| i.placeholder).collect();
+    assert_steps_at_most("page DOM pass", steps_taken, 8 * html.len(), || {
+        let mut page = PageDom::parse(&html).unwrap();
+        page.transform().unwrap();
+        let found = page.placeholder_images(&placeholders).unwrap();
+        assert!(found.iter().all(Option::is_some));
     });
 }

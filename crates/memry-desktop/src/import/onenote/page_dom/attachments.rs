@@ -1,6 +1,7 @@
 //! The attachment half of `page-dom.ts`: the files and Graph images a page references, and the
 //! paragraph a saved file's marker goes into. The downloads are the importer's.
 
+use std::collections::HashMap;
 use std::sync::LazyLock;
 
 use regex::Regex;
@@ -141,12 +142,22 @@ impl PageDom {
         Ok(refs)
     }
 
-    /// `body.querySelector('img[src="<placeholder>"]')`.
-    pub fn placeholder_image(&mut self, placeholder: &str) -> Result<Option<NodeId>, HtmlMdError> {
-        Ok(self
-            .select("img")?
-            .into_iter()
-            .find(|&img| self.attr(img, "src").as_deref() == Some(placeholder)))
+    /// `body.querySelector('img[src="<placeholder>"]')` for each placeholder, from one walk: the
+    /// first `<img>` whose `src` is it, or `None`.
+    pub fn placeholder_images(
+        &mut self,
+        placeholders: &[String],
+    ) -> Result<Vec<Option<NodeId>>, HtmlMdError> {
+        let mut by_src: HashMap<String, NodeId> = HashMap::new();
+        for img in self.select("img")? {
+            if let Some(src) = self.attr(img, "src") {
+                by_src.entry(src).or_insert(img);
+            }
+        }
+        Ok(placeholders
+            .iter()
+            .map(|p| by_src.get(p).copied())
+            .collect())
     }
 
     /// `replaceWithParagraphText`: `text` in its own paragraph after the outermost inline

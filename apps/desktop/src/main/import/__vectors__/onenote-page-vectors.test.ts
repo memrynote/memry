@@ -126,7 +126,26 @@ const PAGES = [
     'font-family:/*c*/Consolas',
     'FONT-FAMILY: "Consolas", monospace',
     'font:italic small-caps 700 12px Consolas',
-    'font:12px / 2 Consolas'
+    'font:12px / 2 Consolas',
+    // The shorthand wins over any longhand; the first `!important` wins per property.
+    'font:12px Arial;font-family:Consolas',
+    'font:12px consolas;font-family:Consolas',
+    'font-family:Consolas !important;font:12px Arial',
+    'font-family:Consolas !important;font-family:Arial',
+    'font-family:Arial !important;font-family:Consolas !important',
+    'font-family:Arial;font-family:Consolas ! IMPORTANT;font-family:Mono',
+    'font:12px Consolas !important;font:12px Arial',
+    'font-family:Consolas !important, monospace',
+    'font-family:Consolas;font:italic small-caps 12px Arial',
+    'font:12px Consolas;font:normal small-caps 12px Arial',
+    'Font:12px Consolas;font-family:Arial',
+    // Numeric weights are any number from 1 to 1000.
+    'font:950 11pt Consolas',
+    'font:1 11pt Consolas',
+    'font:450.5 11pt Consolas',
+    'font:1e3 11pt Consolas',
+    'font:1001 11pt Consolas',
+    'font:.5 11pt Consolas'
   ]
     .map((style) => `<p><span style="${style}">${style}</span></p>`)
     .join(''),
@@ -142,6 +161,9 @@ const PAGES = [
   `<img src="${G}/8/$value" data-fullres-src="https://other.com/f.png"><img src="${G}/9/$value" data-src-type="">` +
     '<iframe src="https://YOUTU.BE/x"></iframe>',
   // Code paragraphs across a data image placeholder and an internal link.
+  // Data images: two placed, one whose placeholder the page also uses as a plain src first.
+  '<p><img src="data:image/png;base64,QUJD" alt="one"></p><p>t</p><img alt="b" src="data:image/jpeg;base64,/9j/">',
+  '<img src="onenote-img-0" alt="first"><img src="data:image/png;base64,QUJD" alt="real">',
   '<p><a href="onenote:x"><img src="data:image/gif;base64,R0lG"></a></p>' +
     '<p><span style="font-family:Consolas">line1\nline2</span></p>',
   ''

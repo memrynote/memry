@@ -9,7 +9,8 @@ const VOID: [&str; 18] = [
 ];
 
 /// `outerHTML` as jsdom writes it (the HTML fragment serialization): the input of
-/// [`crate::import::onenote::mathml::mathml_to_latex`].
+/// [`crate::import::onenote::mathml::mathml_to_latex`]. A `<template>`'s content is not written
+/// (jsdom writes it); only a hostile page puts one inside a formula.
 pub(super) fn outer_html(doc: &Document, root: NodeId) -> String {
     enum Step {
         /// A node, and whether its parent writes text raw.
