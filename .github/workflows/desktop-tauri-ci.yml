@@ -677,6 +677,21 @@ jobs:
           New-ItemProperty -Path $key -Name DumpType -PropertyType DWord -Value 1 -Force | Out-Null
           New-ItemProperty -Path $key -Name DumpCount -PropertyType DWord -Value 50 -Force | Out-Null
 
+      # TEMPORARY (#3517 settings-properties flake proof): 2 shards x 10 runs, no retries. Removed before merge.
+      - name: Loop settings-properties spec
+        if: matrix.variant == 'e2e' && matrix.platform == 'macos-arm64' && (matrix.shard == 1 || matrix.shard == 2)
+        env:
+          MEMRY_E2E_BINARY: ${{ github.workspace }}/${{ steps.binary.outputs.path }}
+          MEMRY_E2E_WORKERS: '2'
+        run: |
+          pnpm --filter @memry/desktop-tauri test:e2e --spec e2e/specs/settings/settings-properties.e2e.ts --repeat 10 --specFileRetries 0 2>&1 | tee "$RUNNER_TEMP/loop.log"
+          status=${PIPESTATUS[0]}
+          passed=$(grep -c 'testcase classname="e2e" name="Settings renames' apps/desktop-tauri/test-results/e2e/results-*settings-properties*.xml | awk -F: '{s+=$2} END {print s}')
+          failed=$(grep -l '<failure' apps/desktop-tauri/test-results/e2e/results-*settings-properties*.xml | wc -l)
+          echo "loop: exit=$status runs=$passed failed_files=$failed"
+          if grep -q 'Retrying' "$RUNNER_TEMP/loop.log"; then echo '::error::a run was retried'; exit 1; fi
+          if [ "$status" != 0 ] || [ "$failed" != 0 ] || [ "$passed" -lt 10 ]; then exit 1; fi
+
       # `dbus-run-session` gives libsecret a session bus; the keyring is unlocked with an empty
       # password. Every other OS has its keychain already.
       - &e2e-specs
