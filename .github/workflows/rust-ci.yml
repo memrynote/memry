@@ -1310,6 +1310,12 @@ jobs:
           if [ "$NEXTEST_PROFILE" = merge-queue ]; then FILTER=$(node ../scripts/check-quarantine.mjs --filter); fi
           cargo nextest run --archive-file "$RUNNER_TEMP/nextest-archive/nextest-archive.tar.zst" --workspace-remap . --extract-to . --extract-overwrite --no-fail-fast --partition "slice:$PARTITION" ${FILTER:+-E "$FILTER"}
 
+      # TEMPORARY (FLAKE-PUSHCH-NOTESMOVES, #3517): removed before the PR is ready.
+      - name: Loop the two flakes
+        if: ${{ strategy.job-index == 0 }}
+        run: |
+          cargo nextest run --archive-file "$RUNNER_TEMP/nextest-archive/nextest-archive.tar.zst" --workspace-remap . --extract-to . --extract-overwrite --no-fail-fast --stress-count 25 -E 'test(=calendar_google_sync::push_channels::a_pass_returns_before_its_channel_registers_and_a_stop_still_catches_it) | test(=notes_moves::a_file_note_is_renamed_and_moved_like_a_markdown_note)'
+
       - name: Upload the JUnit report (merge queue)
         if: ${{ !cancelled() && github.event_name == 'merge_group' }}
         continue-on-error: true
