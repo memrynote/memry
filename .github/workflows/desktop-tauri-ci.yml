@@ -678,7 +678,8 @@ jobs:
           New-ItemProperty -Path $key -Name DumpCount -PropertyType DWord -Value 50 -Force | Out-Null
 
       # TEMPORARY (#3517 settings-properties flake proof): 2 shards x 10 runs, no retries. Removed before merge.
-      - name: Loop settings-properties spec
+      - &loop-spec
+        name: Loop settings-properties spec
         if: matrix.variant == 'e2e' && matrix.platform == 'macos-arm64' && (matrix.shard == 1 || matrix.shard == 2)
         env:
           MEMRY_E2E_BINARY: ${{ github.workspace }}/${{ steps.binary.outputs.path }}
@@ -829,6 +830,7 @@ jobs:
 
       - *harness-tests
       - *wer-dumps
+      - *loop-spec
       - *e2e-specs
       - *e2e-specs-linux
       - *purge-keychain
