@@ -1603,6 +1603,11 @@ export const commands = {
 	stickyListDrafts: () => __TAURI_INVOKE<StickyDraftView[]>("sticky_list_drafts"),
 	/**  The pointer entered (`true`) or left the edge tab: it fans the draft list out or folds it. */
 	stickyPeek: (open: boolean) => __TAURI_INVOKE<null>("sticky_peek", { open }),
+	/**
+	 *  Whether the edge tab's list is fanned out, read by its page once it hears peek changes: a peek
+	 *  made while the page loaded is not lost.
+	 */
+	stickyPeekState: () => __TAURI_INVOKE<boolean>("sticky_peek_state"),
 	/**  The card's measured height in logical pixels; the shell clamps it to 140 to 560. */
 	stickyResize: (height: number | null) => __TAURI_INVOKE<null>("sticky_resize", { height }),
 	stickySaveDraft: (input: StickySaveDraftInput) => __TAURI_INVOKE<StickyDraftView>("sticky_save_draft", { input }),
@@ -1765,6 +1770,7 @@ export const events = {
 	settingsOpenSectionEvent: makeEvent<SettingsOpenSectionEvent, SettingsOpenSectionEvent>("settings-open-section-event"),
 	stickyDraftsChangedEvent: makeEvent<StickyDraftsChangedEvent, StickyDraftsChangedEvent>("sticky-drafts-changed-event"),
 	stickyOpenTargetRequestedEvent: makeEvent<StickyOpenTargetRequestedEvent, StickyOpenTargetRequestedEvent>("sticky-open-target-requested-event"),
+	stickyTabPeekChangedEvent: makeEvent<StickyTabPeekChangedEvent, StickyTabPeekChangedEvent>("sticky-tab-peek-changed-event"),
 	syncAttachmentMaterializedEvent: makeEvent<SyncAttachmentMaterializedEvent, SyncAttachmentMaterializedEvent>("sync-attachment-materialized-event"),
 	syncAttachmentUploadFailedEvent: makeEvent<SyncAttachmentUploadFailedEvent, SyncAttachmentUploadFailedEvent>("sync-attachment-upload-failed-event"),
 	syncCertificatePinFailedEvent: makeEvent<SyncCertificatePinFailedEvent, SyncCertificatePinFailedEvent>("sync-certificate-pin-failed-event"),
@@ -7398,6 +7404,14 @@ export type StickySent = {
 /**  `StickyShortcutResult` of `@memry/contracts/settings-schemas`. */
 export type StickyShortcutResult = {
 	status: ShortcutStatus,
+};
+
+/**
+ *  The edge tab fanned its draft list out (`open`) or folded it, sent to the tab: it draws the
+ *  list. On macOS its page never sees the pointer arrive, so the window hears the hover.
+ */
+export type StickyTabPeekChangedEvent = {
+	open: boolean,
 };
 
 /**  `StickyWindowSession`: the draft the open sticky shows, none for a blank one. */

@@ -21,7 +21,7 @@ use tauri::{AppHandle, LogicalSize, Manager, PhysicalPosition, WebviewWindow, Wi
 
 use super::registry::is_app_label;
 use super::sticky::{self, APP_OUTLIVES_WINDOWS, StickyWindow};
-use crate::events::{StickyDraftsChangedEvent, broadcast, send_to};
+use crate::events::{StickyDraftsChangedEvent, StickyTabPeekChangedEvent, broadcast, send_to};
 use crate::shell::{navigation_guard, permissions};
 use crate::startup;
 
@@ -262,7 +262,7 @@ fn build(app: &AppHandle<Wry>) -> tauri::Result<()> {
     #[cfg(target_os = "macos")]
     {
         super::mac_window::float_on_every_space(&window);
-        super::mac_window::track_pointer_unfocused(&window);
+        super::mac_window::track_hover(app, &window);
     }
     {
         let tab = app.state::<EdgeTab>();
@@ -297,7 +297,8 @@ fn show_inactive(window: &WebviewWindow<Wry>) {
     }
 }
 
-/// Fans the draft list out on hover, and folds it back (`setEdgeTabPeek`).
+/// Fans the draft list out on hover, and folds it back (`setEdgeTabPeek`). The tab's page draws
+/// the list from the event, since on macOS the hover is heard here, not by the page.
 pub fn peek(app: &AppHandle<Wry>, open: bool) -> tauri::Result<()> {
     let tab = app.state::<EdgeTab>();
     let mut state = tab.lock();
@@ -305,9 +306,25 @@ pub fn peek(app: &AppHandle<Wry>, open: bool) -> tauri::Result<()> {
         return Ok(());
     }
     state.peeking = open;
-    match app.get_webview_window(LABEL) {
+    let placed = match app.get_webview_window(LABEL) {
         Some(window) if state.shown => place(&window, &state),
         _ => Ok(()),
+    };
+    drop(state);
+    send_to(app, LABEL, StickyTabPeekChangedEvent { open });
+    placed
+}
+
+/// Whether the draft list is fanned out.
+pub fn peeking(app: &AppHandle<Wry>) -> bool {
+    app.state::<EdgeTab>().lock().peeking
+}
+
+/// The pointer entered or left the tab's window (`mac_window::track_hover`).
+#[cfg(target_os = "macos")]
+pub(super) fn hovered(app: &AppHandle<Wry>, open: bool) {
+    if let Err(error) = peek(app, open) {
+        tracing::warn!(scope = "StickyEdgeTab", "edge tab peek failed: {error}");
     }
 }
 

@@ -9,6 +9,7 @@
           "settings_get_path",
           "sticky_list_drafts",
           "sticky_peek",
+          "sticky_peek_state",
           "sticky_unfold"
         ]
       }

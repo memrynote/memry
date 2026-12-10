@@ -49,6 +49,18 @@ export const stickyService = {
   unfold: (draftId: string | null): Promise<null> => commands.stickyUnfold(draftId),
   /** The edge tab: fan the draft list out, or fold it back. */
   peek: (open: boolean): Promise<null> => commands.stickyPeek(open),
+  /**
+   * The edge tab: its list was fanned out or folded, by the page's hover or, on macOS, where the
+   * page never sees the pointer, by the window's. Listened on this webview only.
+   */
+  onPeekChanged: (callback: (open: boolean) => void, onListening: () => void): (() => void) =>
+    subscribeToEvent(
+      events.stickyTabPeekChangedEvent(getCurrentWebviewWindow()),
+      ({ open }) => callback(open),
+      onListening
+    ),
+  /** The edge tab: whether its list is fanned out now. */
+  peekState: (): Promise<boolean> => commands.stickyPeekState(),
   /** Sends the text where its kind says; a refusal resolves as `{ success: false }`, as in Electron. */
   send: async (input: StickySendInput): Promise<StickySendResult> => {
     try {

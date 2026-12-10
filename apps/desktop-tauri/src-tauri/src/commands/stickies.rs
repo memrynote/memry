@@ -178,3 +178,11 @@ pub fn sticky_peek(app: AppHandle<Wry>, open: bool) -> Result<(), CommandError> 
     edge_tab::peek(&app, open)
         .map_err(|error| CommandError::new(ErrorKind::Internal, "window_failed", error.to_string()))
 }
+
+/// Whether the edge tab's list is fanned out, read by its page once it hears peek changes: a peek
+/// made while the page loaded is not lost.
+#[tauri::command]
+#[specta::specta]
+pub fn sticky_peek_state(app: AppHandle<Wry>) -> bool {
+    edge_tab::peeking(&app)
+}
