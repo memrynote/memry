@@ -110,13 +110,11 @@ pub struct NewNoteFile {
 }
 
 impl NewNoteFile {
-    /// `createNote`'s reading of its input: a title, and a body of whitespace alone made empty.
-    /// A title past 200 units and tags past 50 x 50 units are kept, as `createNote` keeps an
-    /// importer's; only `notes:create` refuses them (`NoteCreateInput::into_new_note`).
-    fn checked(mut self) -> Result<Self, NotesError> {
-        if self.title.is_empty() {
-            return Err(NotesError::InvalidTitle);
-        }
+    /// `createNote`'s reading of its input: a body of whitespace alone made empty. An empty
+    /// title, a title past 200 units and tags past 50 x 50 units are kept, as `createNote`
+    /// keeps an importer's (an empty title's file is `untitled`, `sanitize_new_filename`); only
+    /// `notes:create` refuses them (`NoteCreateInput::into_new_note`).
+    fn checked(mut self) -> Self {
         // `String.prototype.trim` also strips the byte order mark.
         if self
             .content
@@ -125,7 +123,7 @@ impl NewNoteFile {
         {
             self.content.clear();
         }
-        Ok(self)
+        self
     }
 
     /// `createNote`'s merge of `applyTemplate`: the template's body with `{{title}}` filled when
@@ -197,7 +195,7 @@ impl NotesService {
         before_file: &mut dyn FnMut(),
         after_file: &mut dyn FnMut() -> Result<(), NotesError>,
     ) -> Result<NoteView, NotesError> {
-        let note = note.checked()?;
+        let note = note.checked();
         let templates = Templates::new(
             open.path.clone(),
             self.tier.device().templates(&open.vault)?,
