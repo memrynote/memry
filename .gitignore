@@ -121,3 +121,4 @@ buildServer.json
 
 # Built by apps/desktop/scripts/build-eventkit-helper.mjs on macOS only (#1405).
 apps/desktop/native/eventkit/bin/
+.reddit
