@@ -74,10 +74,14 @@ image = { version = "0.25", default-features = false, features = ["png", "jpeg",
 # Pinned with `vpk` (same version): the pack format and the client must agree.
 velopack = "=1.2.161"
 
+# `strip = "symbols"`: the symbol table was 19.7 MB of the 162.8 MB Linux app binary, over the
+# 150 MiB per-file payload cap (scripts/release/payload-manifest.json, #7383). Without it 143.0 MB.
+# Panic backtraces in release logs lose their function names (Windows, which ships no PDB, never had
+# them); the panic message keeps its file and line.
 [profile.release]
 lto = true
 codegen-units = 1
-strip = "debuginfo"
+strip = "symbols"
 
 # libsodium compiles from C source with the package's opt-level (`cc` reads
 # `OPT_LEVEL`), so the dev profile built it at -O0. A first sync verifies an

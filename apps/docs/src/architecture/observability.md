@@ -33,7 +33,8 @@ How the file behaves:
 - Lines go through a background writer thread. The writer's guard is dropped at exit
   (`shutdown::flush_log`), so the lines still queued reach the disk.
 - A panic is logged at `error` under the `Panic` scope with its backtrace, then the default panic
-  hook runs.
+  hook runs. Release builds carry no symbol table (`strip = "symbols"`, `crates/Cargo.toml`), so
+  their frames have no function names; the panic message still names the file and line.
 - If `main.log` cannot be opened, logging goes to stderr and the first line says why.
 - Debug builds write `debug` and up to the file and print `info` and up to stderr. Release builds
   write `info` (file) and print `warn` (stderr). `RUST_LOG` replaces the file level. The `rmcp`
