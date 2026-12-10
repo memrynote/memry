@@ -5,12 +5,15 @@
 use std::cell::RefCell;
 use std::ptr::NonNull;
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use block2::RcBlock;
+use objc2::ffi::{class_addMethod, method_getTypeEncoding};
 use objc2::rc::Retained;
-use objc2::runtime::{AnyClass, AnyObject, ClassBuilder, Sel};
+use objc2::runtime::{AnyClass, Imp, NSObjectProtocol, Sel};
 use objc2::{
-    AnyThread, DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send, sel,
+    AnyThread, ClassType, DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class,
+    msg_send, sel,
 };
 use objc2_app_kit::{
     NSApplication, NSApplicationDidBecomeActiveNotification, NSEvent, NSFloatingWindowLevel,
@@ -28,49 +31,58 @@ fn ns_window(window: &WebviewWindow<Wry>) -> Option<&NSWindow> {
     unsafe { pointer.cast::<NSWindow>().as_ref() }
 }
 
-/// The class the edge tab's window takes: tao's window class, reporting the non-activating panel
-/// style as well.
-static PANEL: OnceLock<Option<&'static AnyClass>> = OnceLock::new();
+/// The edge tab's NSWindow, which [`panel_style_mask`] reports as a non-activating panel.
+static PANEL_WINDOW: AtomicUsize = AtomicUsize::new(0);
 
-/// `styleMask` of [`PANEL`]: tao's mask plus `NonactivatingPanel`, which AppKit reserves for
-/// NSPanel and which lets a window of a regular app float over another app's full-screen Space.
+/// `styleMask` added to tao's window class: NSWindow's mask, plus `NonactivatingPanel` for the
+/// edge tab. AppKit reserves that bit for NSPanel; it lets a window of a regular app float over
+/// another app's full-screen Space.
 unsafe extern "C-unwind" fn panel_style_mask(this: &NSWindow, _cmd: Sel) -> NSWindowStyleMask {
-    let Some(tao) = PANEL
-        .get()
-        .copied()
-        .flatten()
-        .and_then(AnyClass::superclass)
-    else {
-        return NSWindowStyleMask::NonactivatingPanel;
-    };
-    // SAFETY: `this` is an instance of PANEL, whose superclass implements `styleMask`.
-    let own: NSWindowStyleMask = unsafe { msg_send![super(this, tao), styleMask] };
-    own | NSWindowStyleMask::NonactivatingPanel
+    // SAFETY: `this` is a TaoWindow, an NSWindow subclass, and NSWindow implements `styleMask`.
+    let own: NSWindowStyleMask = unsafe { msg_send![super(this, NSWindow::class()), styleMask] };
+    if std::ptr::from_ref(this) as usize == PANEL_WINDOW.load(Ordering::Relaxed) {
+        own | NSWindowStyleMask::NonactivatingPanel
+    } else {
+        own
+    }
 }
 
-/// Electron's `type: 'panel'` (`shell/browser/ui/cocoa/electron_ns_panel.mm`): the window class
-/// gains a `styleMask` that also reports `NonactivatingPanel`. The class adds no ivars, so tao's
-/// window state stays where tao reads it. `false` when the window is not tao's plain window class
-/// (a KVO subclass, say), which a subclass swap would break.
+/// Electron's `type: 'panel'` (`shell/browser/ui/cocoa/electron_ns_panel.mm`): the window's
+/// `styleMask` also reports `NonactivatingPanel`. Electron builds its panel from a subclass; here
+/// the window already exists and WebKit observes it through a KVO subclass, which a class swap
+/// would break (its frame went to zero), so tao's `TaoWindow` gains the getter and it answers for
+/// the tab's window only. `false` when the window is not a TaoWindow or the getter could not be
+/// added.
 fn report_panel(ns_window: &NSWindow) -> bool {
-    let current = ns_window.class();
-    let panel = *PANEL.get_or_init(|| {
-        let mut builder = ClassBuilder::new(c"MemryEdgeTabPanel", current)?;
-        // SAFETY: same selector and signature as NSWindow's `styleMask`.
-        unsafe {
-            builder.add_method(
-                sel!(styleMask),
-                panel_style_mask as unsafe extern "C-unwind" fn(_, _) -> _,
-            );
-        }
-        Some(builder.register())
-    });
-    let Some(panel) = panel.filter(|panel| panel.superclass() == Some(current)) else {
+    static ADDED: OnceLock<bool> = OnceLock::new();
+    let Some(tao) = AnyClass::get(c"TaoWindow") else {
         return false;
     };
-    // SAFETY: PANEL subclasses the window's current class, adds no ivars, and overrides one method
-    // with the same signature; done on the main thread before the window is first shown.
-    unsafe { AnyObject::set_class(ns_window, panel) };
+    let added = *ADDED.get_or_init(|| {
+        let Some(method) = NSWindow::class().instance_method(sel!(styleMask)) else {
+            return false;
+        };
+        let getter: unsafe extern "C-unwind" fn(&NSWindow, Sel) -> NSWindowStyleMask =
+            panel_style_mask;
+        // SAFETY: an IMP is any method function pointer; the runtime calls it with the
+        // signature of NSWindow's `styleMask`, whose type encoding it is registered under.
+        // TaoWindow does not implement `styleMask` itself, so this adds an override and replaces
+        // nothing.
+        unsafe {
+            let imp: Imp = std::mem::transmute(getter);
+            class_addMethod(
+                std::ptr::from_ref(tao).cast_mut(),
+                sel!(styleMask),
+                imp,
+                method_getTypeEncoding(method),
+            )
+            .as_bool()
+        }
+    });
+    if !added || !ns_window.isKindOfClass(tao) {
+        return false;
+    }
+    PANEL_WINDOW.store(std::ptr::from_ref(ns_window) as usize, Ordering::Relaxed);
     true
 }
 
@@ -93,7 +105,7 @@ pub fn float_on_every_space(window: &WebviewWindow<Wry>) {
     if !report_panel(ns_window) {
         tracing::warn!(
             scope = "StickyEdgeTab",
-            "the edge tab's window is not tao's window class: it stays off full-screen Spaces"
+            "the edge tab's window cannot report the panel style: it stays off full-screen Spaces"
         );
     }
     ns_window.setLevel(NSFloatingWindowLevel);
