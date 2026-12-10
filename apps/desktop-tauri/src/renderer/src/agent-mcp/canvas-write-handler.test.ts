@@ -106,6 +106,27 @@ describe('answerCanvasWrite', () => {
     expect(result).toMatchObject({ ok: true, path: 'live' })
   })
 
+  it('reaches the canvas tab after an editing board of the same canvas unmounts', async () => {
+    const tab = { getElements: () => [], updateScene: vi.fn(), flush: vi.fn(async () => {}) }
+    const board = { getElements: () => [], updateScene: vi.fn(), flush: vi.fn(async () => {}) }
+    registerLiveCanvas('c1', tab)
+    registerLiveCanvas('c1', board)
+    unregisterLiveCanvas('c1', board)
+
+    const result = await answerCanvasWrite(addNote)
+
+    expect(tab.updateScene).toHaveBeenCalledOnce()
+    expect(board.updateScene).not.toHaveBeenCalled()
+    expect(mocks.canvasUpdate).not.toHaveBeenCalled()
+    expect(result).toMatchObject({ ok: true, path: 'live' })
+
+    // Every mount gone: the write goes to the file.
+    unregisterLiveCanvas('c1', tab)
+    mocks.canvasGet.mockResolvedValue(stored(42))
+    mocks.canvasUpdate.mockResolvedValue({ id: 'c1', updatedAt: 43, tooLarge: false })
+    await expect(answerCanvasWrite(addNote)).resolves.toMatchObject({ path: 'headless' })
+  })
+
   it('falls back to the headless path, guarded by the read it changed', async () => {
     mocks.canvasGet.mockResolvedValue(stored(42))
     mocks.canvasUpdate.mockResolvedValue({ id: 'c1', updatedAt: 43, tooLarge: true })

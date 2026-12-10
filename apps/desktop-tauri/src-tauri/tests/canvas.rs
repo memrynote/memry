@@ -473,6 +473,31 @@ fn a_window_that_goes_forgets_the_canvases_it_had_open() {
     assert_eq!(live.window_of("c3").as_deref(), Some("main"));
 }
 
+#[test]
+fn a_window_keeps_a_canvas_while_another_of_its_editors_has_it_mounted() {
+    let f = opened();
+    let app = || f.app.handle().clone();
+    let main = WebviewWindowBuilder::new(&f.app, "main", WebviewUrl::default())
+        .build()
+        .unwrap();
+    let window = || main.as_ref().window();
+    let owner = || f.app.state::<LiveCanvases>().window_of("c1");
+    // Its tab and an editing board in a split pane; the pane closes.
+    for _ in 0..2 {
+        tauri::async_runtime::block_on(canvas_live_opened(app(), window(), "c1".into())).unwrap();
+    }
+    tauri::async_runtime::block_on(canvas_live_closed(app(), window(), "c1".into())).unwrap();
+    assert_eq!(owner().as_deref(), Some("main"));
+
+    // A reload forgets both mounts; the reloaded editor mounts the canvas again.
+    release_page_resources(&app(), "main");
+    assert_eq!(owner(), None);
+    tauri::async_runtime::block_on(canvas_live_opened(app(), window(), "c1".into())).unwrap();
+    assert_eq!(owner().as_deref(), Some("main"));
+    tauri::async_runtime::block_on(canvas_live_closed(app(), window(), "c1".into())).unwrap();
+    assert_eq!(owner(), None);
+}
+
 fn titled(id: &str, title: &str) -> CanvasUpdateInput {
     serde_json::from_value(json!({ "id": id, "title": title })).unwrap()
 }

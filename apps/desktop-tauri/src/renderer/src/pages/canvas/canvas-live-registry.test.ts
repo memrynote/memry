@@ -34,4 +34,21 @@ describe('renderer live canvas registry', () => {
     expect(getLiveCanvas('c2')).toBe(second)
     unregisterLiveCanvas('c2', second)
   })
+
+  it('keeps every other mount live when one of several unmounts, in either order', () => {
+    // Its tab, an editing board in a note, and a split pane: three mounts of one canvas.
+    const tab = makeHandle()
+    const board = makeHandle()
+    const pane = makeHandle()
+    registerLiveCanvas('c3', tab)
+    registerLiveCanvas('c3', board)
+    registerLiveCanvas('c3', pane)
+
+    unregisterLiveCanvas('c3', board)
+    expect(getLiveCanvas('c3')).toBe(pane)
+    unregisterLiveCanvas('c3', pane)
+    expect(getLiveCanvas('c3')).toBe(tab)
+    unregisterLiveCanvas('c3', tab)
+    expect(getLiveCanvas('c3')).toBeNull()
+  })
 })
