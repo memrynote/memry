@@ -116,12 +116,17 @@ fn ink_svg_stays_within_its_output_bound() {
 }
 
 #[test]
-fn a_formula_tag_with_many_attributes_validates_in_linear_lookups() {
+fn a_formula_tag_with_many_attributes_validates_in_linear_comparisons() {
     let attributes: String = (0..20_000).map(|i| format!(" a{i}=\"\"")).collect();
     let math = format!("<math><mi{attributes}>x</mi></math>");
-    assert_steps_at_most("attribute lookups", attribute_probes, 40_000, || {
-        assert_eq!(mathml_to_latex(&math).as_deref(), Some("x"));
-    });
+    assert_steps_at_most(
+        "attribute name comparisons",
+        attribute_probes,
+        40_000,
+        || {
+            assert_eq!(mathml_to_latex(&math).as_deref(), Some("x"));
+        },
+    );
     let duplicate = format!("<math><mi{attributes} a7=\"\">x</mi></math>");
     assert_eq!(mathml_to_latex(&duplicate), None);
 }

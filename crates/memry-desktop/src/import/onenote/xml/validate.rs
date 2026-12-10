@@ -9,11 +9,24 @@ thread_local! {
     static PROBES: Cell<usize> = const { Cell::new(0) };
 }
 
-/// Attribute-name lookups this thread's validations have made, for the guard that a tag with
-/// many attributes validates in linear time.
+/// Attribute-name comparisons this thread's validations have made, for the guard that a tag
+/// with many attributes validates in linear time.
 pub fn attribute_probes() -> usize {
     PROBES.get()
 }
+
+/// An attribute name whose every equality comparison counts in [`attribute_probes`].
+#[derive(Hash)]
+struct Name<'a>(&'a [char]);
+
+impl PartialEq for Name<'_> {
+    fn eq(&self, other: &Self) -> bool {
+        PROBES.set(PROBES.get() + 1);
+        self.0 == other.0
+    }
+}
+
+impl Eq for Name<'_> {}
 
 /// `isName`: fast-xml-parser's XML name pattern over UTF-16 units, so an astral character never
 /// matches.
@@ -37,7 +50,7 @@ fn xml_space(c: char) -> bool {
 
 /// `validateAttributeString` over `scanAttributeTokens`.
 fn valid_attributes(s: &[char]) -> bool {
-    let mut seen: HashSet<&[char]> = HashSet::new();
+    let mut seen: HashSet<Name> = HashSet::new();
     let mut i = 0;
     while i < s.len() {
         let token_start = i;
@@ -76,13 +89,17 @@ fn valid_attributes(s: &[char]) -> bool {
             quoted = true;
             i = k + len + 2;
         }
-        PROBES.set(PROBES.get() + 1);
-        if leading == 0 || (equals && !quoted) || !equals || !is_name(name) || seen.contains(name) {
+        if leading == 0
+            || (equals && !quoted)
+            || !equals
+            || !is_name(name)
+            || seen.contains(&Name(name))
+        {
             return false;
         }
         // `attrNames.__proto__ = 1` sets the prototype, so that name is never seen twice.
         if name != ['_', '_', 'p', 'r', 'o', 't', 'o', '_', '_'] {
-            seen.insert(name);
+            seen.insert(Name(name));
         }
     }
     true
