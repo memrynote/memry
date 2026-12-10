@@ -7,13 +7,15 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
+use base64::Engine;
 use memry_core::seams::secure_store::SecureStore;
+use memry_desktop::attachments::MAX_FILE_SIZE;
 use memry_desktop::import::core_sink::{CoreSink, ImportInbox};
 use memry_desktop::import::onenote::importer::{OneNoteImportOptions, OneNoteImporter, SignIn};
 use memry_desktop::import::onenote::state::ImportState;
 use memry_desktop::import::runner::{ImportRunner, RunRequest, RunTarget};
 use memry_desktop::import::task_writes::ImportTaskWrites;
-use memry_desktop::import::{ImportInput, ImportProgress, ImportSummary, Registry};
+use memry_desktop::import::{ImportError, ImportInput, ImportProgress, ImportSummary, Registry};
 use memry_desktop::notes::identity::NotesIdentity;
 use memry_desktop::notes::service::NotesService;
 use memry_desktop::session::OpenVault;
@@ -126,6 +128,14 @@ impl Vault {
         runner: &ImportRunner,
         options: Value,
     ) -> (ImportSummary, Vec<ImportProgress>) {
+        self.try_import_with(runner, options).await.unwrap()
+    }
+
+    async fn try_import_with(
+        &self,
+        runner: &ImportRunner,
+        options: Value,
+    ) -> Result<(ImportSummary, Vec<ImportProgress>), ImportError> {
         let request = RunRequest {
             import_id: "import-1".to_owned(),
             importer_id: "onenote".to_owned(),
@@ -143,10 +153,9 @@ impl Vault {
         let heard = progress.clone();
         let summary = runner
             .run(request, target, move |p| heard.lock().unwrap().push(p))
-            .await
-            .unwrap();
+            .await?;
         let progress = progress.lock().unwrap().clone();
-        (summary, progress)
+        Ok((summary, progress))
     }
 
     /// The Markdown files under the vault's `OneNote` folder, by vault-relative path.
@@ -314,6 +323,110 @@ async fn a_page_cancelled_after_saving_a_file_leaves_no_file_behind() {
     assert!(vault.notes().is_empty());
 }
 
+/// `safeRead` throws on anything but a missing file: an import record that cannot be read
+/// fails the run before any page, and is left as it was rather than replaced by this run's pages.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn an_unreadable_import_record_fails_the_run_and_stays_as_it_was() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let fake = Fake::new(microsoft).await;
+    fake.seed("refresh-token", "ref");
+    let vault = Vault::new();
+    let dir = vault.open.path.join(".memry/import");
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("onenote.json");
+    let before = br#"{"version":1,"importedPageIds":{"p0":"2024-01-01T00:00:00.000Z"}}"#;
+    std::fs::write(&file, before).unwrap();
+    std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o000)).unwrap();
+    if std::fs::read(&file).is_ok() {
+        // Root reads any file; there is no read error to see.
+        return;
+    }
+
+    let outcome = vault
+        .try_import_with(&runner(signed_in(&fake)), json!({ "sectionIds": ["s1"] }))
+        .await;
+
+    std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o644)).unwrap();
+    let error = outcome.unwrap_err().to_string();
+    assert!(
+        error.contains("Could not read the OneNote import record"),
+        "{error}"
+    );
+    assert_eq!(std::fs::read(&file).unwrap(), before);
+    assert!(vault.notes().is_empty());
+    assert!(fake.seen("/v1.0/me/onenote/pages/p1/content").is_empty());
+}
+
+/// `Buffer.from(payload, 'base64')`: an inline image keeps its bytes when its base64 is
+/// unpadded and line-wrapped, or URL-safe.
+#[tokio::test(flavor = "multi_thread")]
+async fn inline_images_decode_as_node_reads_base64() {
+    let wrapped = format!(
+        "{}\n{}",
+        &DATA_PNG[..40],
+        DATA_PNG[40..].trim_end_matches('=')
+    );
+    let page = format!(
+        "<p><img src=\"data:image/png;base64,{wrapped}\"></p>\
+         <p><img src=\"data:image/gif;base64,-_-_\"></p>"
+    );
+    let fake = Fake::new(move |seen: &Seen| match url_of(seen).path() {
+        "/v1.0/me/onenote/pages/p1/content" => bytes(200, page.as_bytes()),
+        _ => microsoft(seen),
+    })
+    .await;
+    fake.seed("refresh-token", "ref");
+    let vault = Vault::new();
+
+    let (summary, _) = vault
+        .import(signed_in(&fake), json!({ "sectionIds": ["s1"] }))
+        .await;
+
+    assert_eq!(skipped(&summary), Vec::new());
+    assert_eq!(summary.attachments, 2);
+    let mut saved: Vec<Vec<u8>> = files_under(&vault.open.path.join("attachments"))
+        .iter()
+        .map(|path| std::fs::read(path).unwrap())
+        .collect();
+    saved.sort();
+    let png = base64::engine::general_purpose::STANDARD
+        .decode(DATA_PNG)
+        .unwrap();
+    let mut expected = vec![png, vec![0xfb, 0xff, 0xbf]];
+    expected.sort();
+    assert_eq!(saved, expected);
+}
+
+/// An attachment that announces more than the vault's limit is refused by its length, before
+/// its body is read.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_attachment_over_the_limit_is_refused_before_it_downloads() {
+    let fake = Fake::new(|seen: &Seen| match url_of(seen).path() {
+        "/v1.0/res/pptx" => {
+            bytes(200, b"short").with_header("content-length", &(MAX_FILE_SIZE + 1).to_string())
+        }
+        _ => microsoft(seen),
+    })
+    .await;
+    fake.seed("refresh-token", "ref");
+    let vault = Vault::new();
+    let options = json!({ "sectionIds": ["s1"], "includeIncompatibleAttachments": true });
+
+    let (summary, _) = vault.import(signed_in(&fake), options).await;
+
+    assert_eq!(summary.imported, 2);
+    assert_eq!(
+        skipped(&summary),
+        vec![
+            (1, "attachment is over the 100.0 MB limit".to_owned()),
+            (1, "attachment type \".exe\" is not supported".to_owned()),
+        ]
+    );
+    assert!(!vault.notes()[1].1.contains("slides.pptx"));
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn without_the_option_an_incompatible_file_is_skipped_with_the_hint() {
     let fake = Fake::new(microsoft).await;
@@ -459,13 +572,13 @@ fn the_state_merges_with_the_file_and_reads_a_bad_one_as_empty() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("onenote.json");
 
-    assert!(!ImportState::load(dir.path()).was_imported("p1"));
+    assert!(!ImportState::load(dir.path()).unwrap().was_imported("p1"));
     std::fs::write(&file, b"{not json").unwrap();
-    assert!(!ImportState::load(dir.path()).was_imported("p1"));
+    assert!(!ImportState::load(dir.path()).unwrap().was_imported("p1"));
 
     // Another window recorded `p0` after this run loaded the record.
-    let mut mine = ImportState::load(dir.path());
-    let mut theirs = ImportState::load(dir.path());
+    let mut mine = ImportState::load(dir.path()).unwrap();
+    let mut theirs = ImportState::load(dir.path()).unwrap();
     theirs.record("p0", "2024-01-01T00:00:00.000Z").unwrap();
     mine.record("p1", "2024-01-02T00:00:00.000Z").unwrap();
 
@@ -485,7 +598,30 @@ fn the_state_merges_with_the_file_and_reads_a_bad_one_as_empty() {
         br#"{"version":2,"importedPageIds":{"p2":"","p3":true}}"#,
     )
     .unwrap();
-    let state = ImportState::load(dir.path());
+    let state = ImportState::load(dir.path()).unwrap();
     assert!(!state.was_imported("p2"));
     assert!(state.was_imported("p3"));
+}
+
+/// A record that becomes unreadable after the run loaded it is not overwritten by the next save.
+#[cfg(unix)]
+#[test]
+fn a_save_over_an_unreadable_record_writes_nothing() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("onenote.json");
+    let before = br#"{"version":1,"importedPageIds":{"p0":"x"}}"#;
+    std::fs::write(&file, before).unwrap();
+    let mut state = ImportState::load(dir.path()).unwrap();
+    std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o000)).unwrap();
+    if std::fs::read(&file).is_ok() {
+        return;
+    }
+
+    let saved = state.record("p1", "2024-01-02T00:00:00.000Z");
+
+    std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o644)).unwrap();
+    assert!(saved.is_err());
+    assert_eq!(std::fs::read(&file).unwrap(), before);
 }

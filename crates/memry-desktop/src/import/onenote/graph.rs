@@ -40,8 +40,9 @@ pub const MAX_LIST_PAGES: usize = 1000;
 pub const MAX_LIST_BODY: usize = 16 * 1024 * 1024;
 /// A page's HTML and InkML.
 pub const MAX_PAGE_BODY: usize = 64 * 1024 * 1024;
-/// One image or file attachment.
-pub const MAX_BINARY_BODY: usize = 512 * 1024 * 1024;
+/// One image or file attachment: the vault's attachment limit, so a larger one is refused by
+/// its `Content-Length`, or as soon as its body passes the limit, instead of downloaded.
+pub const MAX_BINARY_BODY: usize = crate::attachments::MAX_FILE_SIZE;
 /// Each request, its body included: a listing, a page, an attachment. Electron's `fetch` had none.
 const LIST_DEADLINE: Duration = Duration::from_secs(60);
 const PAGE_DEADLINE: Duration = Duration::from_secs(120);

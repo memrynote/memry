@@ -214,10 +214,16 @@ impl Run<'_> {
             }
         }
         let plans = map_tree(&notebooks, &sections, &pages);
-        let mut state = self
-            .sink
-            .import_state_dir()
-            .map(|dir| ImportState::load(&dir));
+        // An unreadable record fails the run before anything is written (`safeRead`).
+        let mut state = match self.sink.import_state_dir() {
+            Some(dir) => Some(ImportState::load(&dir).map_err(|error| {
+                io::Error::new(
+                    error.kind(),
+                    format!("Could not read the OneNote import record: {error}"),
+                )
+            })?),
+            None => None,
+        };
 
         // ---- Phase 2: each page ----
         self.ctx.set_phase(ImportPhase::Importing);
