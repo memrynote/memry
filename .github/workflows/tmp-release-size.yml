@@ -1,4 +1,4 @@
-# TEMPORARY measurement for #7383 (removed before review): what makes the Linux release binary large.
+# TEMPORARY measurement for #7383 (removed before review): what makes the Linux release binary large. Run 2: with the fix.
 name: tmp release size measure
 
 on:
