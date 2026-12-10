@@ -67,6 +67,11 @@ pub struct StickyDraft {
 /// is gone (sent or discarded on another device meanwhile), so the text is
 /// never dropped; otherwise the draft `id` names. Saving the text and kind a
 /// draft already has writes and queues nothing.
+///
+/// The stored `kind` is written only when `kind` differs from the kind it reads
+/// as. A kind a newer build wrote and this one reads as `note` survives a save
+/// as `note` unchanged on disk and on the wire (`STICKY_KINDS` only grows,
+/// `packages/contracts/src/sticky-api.ts:10-11`).
 pub fn upsert(
     conn: &Connection,
     id: Option<&str>,
@@ -83,11 +88,14 @@ pub fn upsert(
         }
         return outbox::commit(conn, &outbox::Change::upsert(ITEM_TYPE, id), now_ms, |tx| {
             let stored = live(tx, ITEM_TYPE, id, "sticky draft")?;
-            let changes = vec![
+            let mut changes = vec![
                 ("content", Change::set(content)),
-                ("kind", Change::set(kind.as_str())),
                 ("modifiedAt", Change::set(iso(now_ms)?)),
             ];
+            let stored_kind = stored.object().get("kind").and_then(Value::as_str);
+            if StickyKind::parse(stored_kind.unwrap_or_default()) != kind {
+                changes.push(("kind", Change::set(kind.as_str())));
+            }
             desktop_records::edit(tx, ITEM_TYPE, id, &stored, changes, device_id, now_ms)?;
             read_back(tx, id)
         })

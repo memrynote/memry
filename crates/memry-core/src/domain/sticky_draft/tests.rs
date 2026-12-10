@@ -129,6 +129,52 @@ fn drafts_list_most_recently_edited_first_and_an_unknown_kind_reads_as_note() {
     .expect("list");
 }
 
+/// #7405: a draft a newer build gave a kind this build reads as `note`. Saving new text as
+/// `note` keeps that kind on disk, in the table and in the pushed payload; choosing another
+/// kind replaces it.
+#[test]
+fn saving_a_draft_of_an_unknown_kind_as_note_keeps_the_stored_kind() {
+    let (db, _dir) = open("sticky-draft-unknown-kind-save");
+    db.call_blocking(|conn| {
+        let body = json!({"content": "c", "kind": "video", "clock": {"peer": 1}});
+        assert_eq!(pull(conn, vec![remote(ITEM_TYPE, ID, &body)])?.applied, 1);
+        let stored_kind = |conn: &Connection| -> String {
+            conn.query_row(
+                "SELECT kind FROM sticky_drafts WHERE id = ?1",
+                params![ID],
+                |row| row.get(0),
+            )
+            .expect("row")
+        };
+
+        let saved = upsert(conn, Some(ID), "c edited", StickyKind::Note, DEVICE, NOW)?;
+        assert_eq!(
+            (saved.content.as_str(), saved.kind),
+            ("c edited", StickyKind::Note)
+        );
+        assert_eq!(queued(conn, ITEM_TYPE, ID), 1, "the edit is queued");
+        assert_eq!(payload(conn, ITEM_TYPE, ID)["kind"], json!("video"));
+        assert_eq!(stored_kind(conn), "video");
+        let pushed = sync_items::push_payload(conn, ITEM_TYPE, ID)?.expect("the push payload");
+        let pushed: serde_json::Value = serde_json::from_str(&pushed).expect("json");
+        assert_eq!(pushed["kind"], json!("video"));
+        assert_eq!(pushed["content"], json!("c edited"));
+
+        upsert(
+            conn,
+            Some(ID),
+            "c edited",
+            StickyKind::Task,
+            DEVICE,
+            NOW + 1,
+        )?;
+        assert_eq!(payload(conn, ITEM_TYPE, ID)["kind"], json!("task"));
+        assert_eq!(stored_kind(conn), "task");
+        Ok(())
+    })
+    .expect("unknown kind save");
+}
+
 #[test]
 fn a_remote_create_needs_content_and_keeps_every_key_it_carried() {
     let (db, _dir) = open("sticky-draft-remote-create");
