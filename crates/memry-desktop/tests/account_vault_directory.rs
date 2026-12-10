@@ -8,7 +8,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use memry_core::api::crypto::{decrypt_vault_icon, encrypt_vault_icon, encrypt_vault_name};
+use memry_core::api::crypto::{
+    decrypt_vault_icon, decrypt_vault_name, encrypt_vault_icon, encrypt_vault_name,
+};
 use memry_core::seams::secure_store::{SecureStore, SecureStoreKey};
 use memry_desktop::account::vault_directory::{REFRESH_THROTTLE, suggest_vault_folder};
 use memry_desktop::account::{AccountError, AccountService, device};
@@ -96,6 +98,34 @@ impl Fixture {
         path
     }
 
+    /// Sets the entry's `accountName`, the account name its `name` last agreed with.
+    fn agreed(&self, path: &Path, account_name: &str) {
+        self.config
+            .update(|c| {
+                let entry = c["vaults"]
+                    .as_array_mut()
+                    .unwrap()
+                    .iter_mut()
+                    .find(|v| v["path"] == json!(path.to_string_lossy()))
+                    .unwrap();
+                entry["accountName"] = json!(account_name);
+                Ok::<_, ConfigError>(())
+            })
+            .unwrap();
+    }
+
+    fn entry(&self, path: &Path) -> Value {
+        self.config.read(|c| {
+            c["vaults"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|v| v["path"] == json!(path.to_string_lossy()))
+                .cloned()
+                .unwrap()
+        })
+    }
+
     fn cache(&self) -> Value {
         self.config.read(|c| {
             c.get("sync")
@@ -125,7 +155,7 @@ impl Fixture {
     }
 }
 
-fn server_vault(uuid: &str, name: Option<&str>, item_count: i64) -> Value {
+pub(crate) fn server_vault(uuid: &str, name: Option<&str>, item_count: i64) -> Value {
     let mut row = json!({ "vaultUuid": uuid, "itemCount": item_count, "createdAt": 1000 });
     if let Some(name) = name {
         let sealed = encrypt_vault_name(&MASTER, uuid, name).unwrap();
@@ -189,7 +219,9 @@ async fn fetches_the_list_decrypts_names_and_caches_it() {
 async fn registers_bound_vaults_the_server_lacks_or_names_differently() {
     let f = fixture();
     f.local("Alpha", Some("uuid-a"), Some(("u", "sync")));
-    f.local("New Name", Some("uuid-b"), Some(("u", "sync")));
+    // Renamed here: the entry last agreed with the account's "Old Name".
+    let renamed = f.local("New Name", Some("uuid-b"), Some(("u", "sync")));
+    f.agreed(&renamed, "Old Name");
     f.local("Same", Some("uuid-c"), Some(("u", "sync")));
     f.local("NoUuid", None, Some(("u", "sync")));
     f.script.answer(
@@ -207,8 +239,89 @@ async fn registers_bound_vaults_the_server_lacks_or_names_differently() {
         .map(|b| b["vaultUuid"].as_str().unwrap().to_owned())
         .collect();
     assert_eq!(posted, ["uuid-a", "uuid-b"]);
-    let body = &f.posts()[0];
-    assert!(body["encryptedName"].is_string() && body["nameNonce"].is_string());
+    let body = &f.posts()[1];
+    let sealed = (body["encryptedName"].as_str(), body["nameNonce"].as_str());
+    let (Some(sealed), Some(nonce)) = sealed else {
+        panic!("{body}")
+    };
+    assert_eq!(
+        decrypt_vault_name(
+            MASTER.to_vec(),
+            "uuid-b".into(),
+            sealed.into(),
+            nonce.into()
+        )
+        .as_deref(),
+        Some("New Name")
+    );
+    assert_eq!(
+        f.entry(&renamed)["accountName"],
+        "New Name",
+        "agreed after the push"
+    );
+}
+
+/// Another device renamed the vault: the entry still agrees with the old account name, so the
+/// new one is adopted and nothing is pushed back, on this refresh or the next.
+#[tokio::test]
+async fn adopts_a_rename_made_on_another_device_and_pushes_nothing() {
+    let f = fixture();
+    let local = f.local("Old Name", Some("uuid-b"), Some(("u", "sync")));
+    f.agreed(&local, "Old Name");
+    let listed = json!({ "vaults": [server_vault("uuid-b", Some("New Name"), 3)] });
+    // No registration is answered: a POST fails the test.
+    f.script.answer(200, listed.clone());
+
+    assert!(f.refresh().await, "the vault list changed");
+    let entry = f.entry(&local);
+    assert_eq!(
+        (&entry["name"], &entry["accountName"]),
+        (&json!("New Name"), &json!("New Name"))
+    );
+
+    f.script.answer(200, listed);
+    assert!(!f.refresh().await);
+    assert!(f.posts().is_empty(), "{:?}", f.posts());
+}
+
+/// An entry from an older build has no `accountName` and counts its name as agreed: an
+/// Electron-style folder name that differs from the account's adopts the account's name
+/// instead of fighting over it.
+#[tokio::test]
+async fn an_entry_without_an_agreed_name_adopts_the_account_name() {
+    let f = fixture();
+    let local = f.local("iphone", Some("uuid-p"), Some(("u", "sync")));
+    f.script.answer(
+        200,
+        json!({ "vaults": [server_vault("uuid-p", Some("iPhone"), 3)] }),
+    );
+    f.script.answer(200, json!({ "success": true }));
+
+    f.refresh().await;
+
+    assert!(f.posts().is_empty(), "{:?}", f.posts());
+    let entry = f.entry(&local);
+    assert_eq!(
+        (&entry["name"], &entry["accountName"]),
+        (&json!("iPhone"), &json!("iPhone"))
+    );
+}
+
+/// An older entry that matches the account records the agreement and pushes nothing.
+#[tokio::test]
+async fn an_entry_without_an_agreed_name_that_matches_records_it() {
+    let f = fixture();
+    let local = f.local("Same", Some("uuid-c"), Some(("u", "sync")));
+    f.script.answer(
+        200,
+        json!({ "vaults": [server_vault("uuid-c", Some("Same"), 3)] }),
+    );
+    f.script.answer(200, json!({ "success": true }));
+
+    assert!(!f.refresh().await);
+
+    assert!(f.posts().is_empty(), "{:?}", f.posts());
+    assert_eq!(f.entry(&local)["accountName"], "Same");
 }
 
 #[tokio::test]

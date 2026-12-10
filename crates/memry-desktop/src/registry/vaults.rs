@@ -49,6 +49,10 @@ pub struct StoredVault {
     pub is_default: bool,
     pub vault_uuid: Option<String>,
     pub account_binding: Option<AccountBinding>,
+    /// `accountName`: the account's name for the vault that `name` last agreed with, which tells
+    /// a rename here from one on another device. Additive key: Electron and older builds ignore
+    /// it, and an entry without it counts `name` as agreed.
+    pub account_name: Option<String>,
 }
 
 /// The `VaultInfo` of `packages/contracts/src/vault-api.ts`.
@@ -211,6 +215,23 @@ impl VaultRegistry {
         })
     }
 
+    /// Sets the entry's `name` and `accountName` to `name`, the account's name it now agrees
+    /// with. Leaves the rest of the entry, and a missing entry, alone.
+    pub fn set_account_name(&self, path: &str, name: &str) -> Result<(), RegistryError> {
+        self.config.update(|map| {
+            if let Some(entry) = vaults_mut(map)?
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_object_mut)
+                .find(|o| path_of(o) == Some(path))
+            {
+                entry.insert("name".into(), Value::String(name.to_owned()));
+                entry.insert("accountName".into(), Value::String(name.to_owned()));
+            }
+            Ok::<_, RegistryError>(())
+        })
+    }
+
     /// A vault was opened: registers it when new (first vault becomes the default), stamps
     /// `lastOpened`, and makes it the current vault. Returns the stored entry.
     pub fn record_open(
@@ -234,6 +255,7 @@ impl VaultRegistry {
                 last_opened: iso_millis(now_ms),
                 is_default: existing.as_ref().map_or(first, |e| e.is_default),
                 vault_uuid: existing.as_ref().and_then(|e| e.vault_uuid.clone()),
+                account_name: existing.as_ref().and_then(|e| e.account_name.clone()),
                 account_binding: existing.and_then(|e| e.account_binding),
             };
             upsert_in(map, &stored)?;
@@ -326,6 +348,7 @@ fn to_stored(entry: &Map<String, Value>) -> Option<StoredVault> {
         account_binding: entry
             .get("accountBinding")
             .and_then(|v| serde_json::from_value(v.clone()).ok()),
+        account_name: text("accountName"),
         path,
     })
 }
@@ -387,6 +410,9 @@ fn upsert_in(map: &mut Map<String, Value>, stored: &StoredVault) -> Result<(), R
         && let Ok(value) = serde_json::to_value(binding)
     {
         fields.insert("accountBinding".into(), value);
+    }
+    if let Some(account_name) = &stored.account_name {
+        fields.insert("accountName".into(), Value::String(account_name.clone()));
     }
     Ok(())
 }

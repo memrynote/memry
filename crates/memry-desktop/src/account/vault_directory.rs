@@ -62,12 +62,13 @@ struct CachedVault {
 
 impl AccountService {
     /// `refreshVaultDirectory`: reads the account's vaults, caches them with their names, and
-    /// registers each local vault this account syncs that the server lacks or knows by another
-    /// name, then reconciles its icon. Signed out, without the master key, or within
+    /// reconciles the name and icon of each local vault this account syncs. A name the account
+    /// changed since the entry's `accountName` is adopted; a name changed here, or a vault the
+    /// server lacks, is registered. Signed out, without the master key, or within
     /// [`REFRESH_THROTTLE`] of the last read (unless `force`), it does nothing; after a sign-out
     /// that overtook it, it stops before the cache. Failures are
-    /// logged and retried on the next refresh. Returns whether a vault's icon changed here, for
-    /// the caller's `VaultListChangedEvent`.
+    /// logged and retried on the next refresh. Returns whether a vault's name or icon changed
+    /// here, for the caller's `VaultListChangedEvent`.
     pub async fn refresh_vault_directory(&self, registry: &VaultRegistry, force: bool) -> bool {
         let mut last = self.directory.lock().await;
         if !force && last.is_some_and(|at| at.elapsed() < REFRESH_THROTTLE) {
@@ -119,7 +120,7 @@ impl AccountService {
         let Some(user_id) = self.session.account_user_id() else {
             return false;
         };
-        let mut icons_changed = false;
+        let mut changed = false;
         for local in registry.stored() {
             // A sign-out since the list arrived: nothing more goes to the server for this account.
             if self.epoch.current() != epoch {
@@ -138,29 +139,47 @@ impl AccountService {
             {
                 continue;
             }
-            let known = remote.iter().find(|v| v.vault_uuid == uuid);
-            if known.is_none_or(|v| v.name.as_deref() != Some(local.name.as_str()))
-                && let Err(error) = self
+            let remote_name = remote
+                .iter()
+                .find(|v| v.vault_uuid == uuid)
+                .and_then(|v| v.name.as_deref());
+            let agreed = local.account_name.as_deref().unwrap_or(&local.name);
+            match remote_name {
+                Some(name) if name == local.name => {
+                    if local.account_name.as_deref() != Some(name) {
+                        agree(registry, &local.path, name);
+                    }
+                }
+                // Renamed on another device (or by a build that pushes its folder name): adopt
+                // it rather than push the old name back, so no two devices fight over it.
+                Some(name) if local.name == agreed => {
+                    agree(registry, &local.path, name);
+                    changed = true;
+                }
+                // Renamed here, unknown to the account, or a name this build cannot read.
+                _ => match self
                     .session
                     .register_vault(uuid.to_owned(), local.name.clone())
                     .await
-            {
-                // A 402 (no plan, or the vault limit) is expected: registration retries on the
-                // next refresh once the entitlement changes.
-                tracing::info!(
-                    scope = "VaultDirectory",
-                    "vault self-registration skipped: {error}"
-                );
+                {
+                    Ok(()) => agree(registry, &local.path, &local.name),
+                    // A 402 (no plan, or the vault limit) is expected: registration retries on
+                    // the next refresh once the entitlement changes.
+                    Err(error) => tracing::info!(
+                        scope = "VaultDirectory",
+                        "vault self-registration skipped: {error}"
+                    ),
+                },
             }
             let server = rows.iter().map(|r| &r.summary).find(|s| s.id == uuid);
             if self
                 .sync_vault_icon(Path::new(&local.path), uuid, server, &master, epoch)
                 .await
             {
-                icons_changed = true;
+                changed = true;
             }
         }
-        icons_changed
+        changed
     }
 
     /// `syncVaultIcon`: last writer wins on the change time. A local change the account lacks is
@@ -297,7 +316,8 @@ impl AccountService {
     /// The folder half of `downloadRemoteVault` (`vault-directory.ts:266-318`): the registered
     /// copy of `vault_uuid` when there is one, else a new folder under `parent`, named after the
     /// cached name as [`suggest_vault_folder`] names it, made into a vault bound to `vault_uuid`
-    /// and registered under it ([`Session::provision_new_dormant`]). Each name is tried by making
+    /// and registered under it with the cached name ([`Session::provision_new_dormant`]), so the
+    /// next refresh finds the account's name and leaves it alone. Each name is tried by making
     /// its folder, so a folder or link that holds the name is left alone and the next name is
     /// tried; so is a name the open vault or a held vault still has after its folder was deleted.
     /// Holds `downloads` throughout. The open vault stays open; the caller switches to the folder.
@@ -331,7 +351,7 @@ impl AccountService {
             // Endless: each refused name is an entry of `parent`, the open vault or a held vault,
             // and those run out.
             let folder = names.next().expect("folder names never run out");
-            match session.provision_new_dormant(&folder, vault_uuid) {
+            match session.provision_new_dormant(&folder, vault_uuid, name.as_deref()) {
                 Ok(()) => break folder,
                 Err(SessionError::FolderExists(_)) => {}
                 Err(e) => return Err(AccountError::VaultDownload(e.to_string())),
@@ -379,6 +399,17 @@ impl AccountService {
             "vault deleted from account"
         );
         Ok(())
+    }
+}
+
+/// Records that the entry at `path` agrees with the account's `name`. A failed write is logged;
+/// the next refresh reconciles again.
+fn agree(registry: &VaultRegistry, path: &str, name: &str) {
+    if let Err(error) = registry.set_account_name(path, name) {
+        tracing::warn!(
+            scope = "VaultDirectory",
+            "the account's vault name was not recorded: {error}"
+        );
     }
 }
 

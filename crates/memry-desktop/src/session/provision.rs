@@ -23,18 +23,20 @@ impl Session {
         folder: &Path,
         server_vault_id: &str,
     ) -> Result<(), SessionError> {
-        self.provision(folder, server_vault_id, false)
+        self.provision(folder, server_vault_id, false, None)
     }
 
     /// [`Self::provision_dormant`] into a folder this call makes with `create_dir`: a folder that
     /// exists already, because it appeared after the caller picked the name, is refused with
-    /// [`SessionError::FolderExists`] and never bound, registered or cleaned up.
+    /// [`SessionError::FolderExists`] and never bound, registered or cleaned up. Registered under
+    /// the account's `name`, else the folder name.
     pub fn provision_new_dormant(
         &self,
         folder: &Path,
         server_vault_id: &str,
+        name: Option<&str>,
     ) -> Result<(), SessionError> {
-        self.provision(folder, server_vault_id, true)
+        self.provision(folder, server_vault_id, true, name)
     }
 
     fn provision(
@@ -42,6 +44,7 @@ impl Session {
         folder: &Path,
         server_vault_id: &str,
         new_folder: bool,
+        name: Option<&str>,
     ) -> Result<(), SessionError> {
         let server_vault_id = server_vault_id.trim();
         if server_vault_id.is_empty() {
@@ -69,7 +72,7 @@ impl Session {
             self.ensure_not_held(folder)?;
             std::fs::create_dir_all(folder).map_err(|e| not_created(folder, &e))
         };
-        let provisioned = made.and_then(|()| self.provision_in(folder, server_vault_id));
+        let provisioned = made.and_then(|()| self.provision_in(folder, server_vault_id, name));
         if let (Err(error), Some(first)) = (&provisioned, created)
             && !matches!(error, SessionError::FolderExists(_))
         {
@@ -79,7 +82,12 @@ impl Session {
         provisioned
     }
 
-    fn provision_in(&self, folder: &Path, server_vault_id: &str) -> Result<(), SessionError> {
+    fn provision_in(
+        &self,
+        folder: &Path,
+        server_vault_id: &str,
+        name: Option<&str>,
+    ) -> Result<(), SessionError> {
         let core = super::open::prepare_core_dir(folder, self.vault_migrator().as_ref())?;
         let vault = Vault::open_with(
             core.to_string_lossy().into_owned(),
@@ -94,7 +102,7 @@ impl Session {
             .duration_since(UNIX_EPOCH)
             .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX));
         self.inner.registry.upsert(&StoredVault {
-            name: basename(&path),
+            name: name.map_or_else(|| basename(&path), str::to_owned),
             path,
             note_count: 0,
             task_count: 0,
@@ -102,6 +110,7 @@ impl Session {
             is_default: false,
             vault_uuid: Some(server_vault_id.to_owned()),
             account_binding: None,
+            account_name: name.map(str::to_owned),
         })?;
         tracing::info!("provisioned a dormant vault");
         Ok(())
@@ -293,7 +302,7 @@ mod tests {
 
         let error = f
             .session
-            .provision_new_dormant(&taken, "server-vault-uuid")
+            .provision_new_dormant(&taken, "server-vault-uuid", None)
             .unwrap_err();
 
         assert!(matches!(error, SessionError::FolderExists(_)), "{error:?}");
@@ -317,7 +326,7 @@ mod tests {
 
         let error = f
             .session
-            .provision_new_dormant(&taken, "server-vault-uuid")
+            .provision_new_dormant(&taken, "server-vault-uuid", None)
             .unwrap_err();
 
         assert!(matches!(error, SessionError::FolderExists(_)), "{error:?}");
@@ -339,7 +348,7 @@ mod tests {
 
         let error = f
             .session
-            .provision_new_dormant(&path, "server-vault-uuid")
+            .provision_new_dormant(&path, "server-vault-uuid", None)
             .unwrap_err();
 
         assert!(matches!(error, SessionError::FolderExists(_)), "{error:?}");
@@ -356,7 +365,7 @@ mod tests {
 
         let download = f
             .session
-            .provision_new_dormant(&sandbox, "server-vault-uuid");
+            .provision_new_dormant(&sandbox, "server-vault-uuid", None);
         let linked = f.session.provision_dormant(&sandbox, "server-vault-uuid");
 
         assert!(
