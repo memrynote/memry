@@ -244,14 +244,16 @@ async fn the_token_never_leaves_graph() {
     .await;
     let error = client.notebooks().await.unwrap_err();
     assert!(matches!(error, OneNoteError::InvalidResponse), "{error:?}");
-    let refused = client
-        .binary("https://evil.example/file")
-        .await
-        .unwrap_err();
-    assert!(
-        matches!(refused, OneNoteError::InvalidResponse),
-        "{refused:?}"
-    );
+    for off in [
+        "https://evil.example/file",
+        "https://graph.microsoft.com:8443/v1.0/x",
+    ] {
+        let refused = client.binary(off).await.unwrap_err();
+        assert!(
+            matches!(refused, OneNoteError::InvalidResponse),
+            "{off}: {refused:?}"
+        );
+    }
     assert!(fake.harness.seen().iter().all(|s| s.host != "evil.example"));
 }
 

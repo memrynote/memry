@@ -410,6 +410,80 @@ async fn disconnect_forgets_tokens_and_profile() {
     );
 }
 
+/// A Microsoft whose refresh-grant answer waits for `gate` (minting `acc-old`, rotating to
+/// `ref-old-2`), and whose code exchange answers at once (`acc-new`, `ref-new`).
+fn held_refresh(gate: Arc<tokio::sync::Notify>) -> impl Fn(&Seen) -> Reply + Send + Sync + 'static {
+    move |seen| match url_of(seen).path() {
+        EXCHANGE_PATH if seen.body.contains("grant_type=refresh_token") => Reply::Gated {
+            gate: gate.clone(),
+            then: Box::new(reply(
+                200,
+                json!({"access_token": "acc-old", "refresh_token": "ref-old-2", "expires_in": 3600}),
+            )),
+        },
+        EXCHANGE_PATH => reply(200, granted(Some("ref-new"), 3600)),
+        "/v1.0/me" => me(),
+        _ => reply(404, json!({})),
+    }
+}
+
+/// Waits until the fake has seen `n` requests to the token endpoint.
+async fn token_requests(fake: &Fake, n: usize) {
+    while fake.seen(EXCHANGE_PATH).len() < n {
+        tokio::task::yield_now().await;
+    }
+}
+
+#[tokio::test]
+async fn a_disconnect_during_a_refresh_leaves_no_token_behind() {
+    let gate = Arc::new(tokio::sync::Notify::new());
+    let fake = Fake::new(held_refresh(gate.clone())).await;
+    fake.seed("refresh-token", "ref-old");
+    let auth = fake.auth.clone();
+    let refresh = tokio::spawn(async move { auth.access_token(None).await });
+    token_requests(&fake, 1).await;
+
+    let auth = fake.auth.clone();
+    let disconnect = tokio::spawn(async move { auth.disconnect().await });
+    // Let the disconnect reach its deletes (without the lock) before the refresh answers.
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    gate.notify_one();
+    refresh.await.unwrap().unwrap();
+    disconnect.await.unwrap().unwrap();
+
+    assert_eq!(fake.secrets.len(), 0);
+    assert!(!fake.auth.status().await.unwrap().connected);
+}
+
+#[tokio::test]
+async fn a_sign_in_during_a_refresh_keeps_the_new_accounts_tokens() {
+    let gate = Arc::new(tokio::sync::Notify::new());
+    let fake = Fake::new(held_refresh(gate.clone())).await;
+    fake.seed("refresh-token", "ref-old");
+    let auth = fake.auth.clone();
+    let refresh = tokio::spawn(async move { auth.access_token(None).await });
+    token_requests(&fake, 1).await;
+
+    let auth = fake.auth.clone();
+    let connect = tokio::spawn(async move {
+        auth.connect(&*browser(&Opened::default(), Some("code=c")))
+            .await
+    });
+    token_requests(&fake, 2).await;
+    // Let the sign-in reach its store (without the lock) before the refresh answers.
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    gate.notify_one();
+    refresh.await.unwrap().unwrap();
+    connect.await.unwrap().unwrap();
+
+    assert_eq!(fake.secret("refresh-token").as_deref(), Some("ref-new"));
+    assert_eq!(fake.secret("access-token").as_deref(), Some("acc-1"));
+    assert_eq!(
+        fake.auth.access_token(None).await.unwrap().as_str(),
+        "acc-1"
+    );
+}
+
 /// A keychain that answers every read with `Locked`.
 struct LockedKeychain;
 

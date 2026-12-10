@@ -179,7 +179,18 @@ impl OneNoteAuth {
             .await
             .map_err(|_| OneNoteError::Keychain(task_failed()))?;
         match read {
-            Ok(Some(bytes)) => Ok(String::from_utf8(bytes).ok().map(Zeroizing::new)),
+            Ok(Some(bytes)) => match String::from_utf8(bytes) {
+                Ok(text) => Ok(Some(Zeroizing::new(text))),
+                Err(error) => {
+                    drop(Zeroizing::new(error.into_bytes()));
+                    tracing::warn!(
+                        scope = SCOPE,
+                        kind = kind.as_str(),
+                        "a OneNote secret is not text; treating it as absent"
+                    );
+                    Ok(None)
+                }
+            },
             Ok(None) => Ok(None),
             Err(error @ (SecureStoreError::Locked | SecureStoreError::Failed { .. })) => {
                 tracing::warn!(
@@ -239,6 +250,8 @@ impl OneNoteAuth {
     /// `disconnectOneNote`: forgets the tokens and the profile here. Microsoft has no revoke for
     /// public clients; the grant stays at account.microsoft.com until the user removes it.
     pub async fn disconnect(&self) -> Result<(), OneNoteError> {
+        // A refresh in flight finishes first, so its tokens are deleted too, never written back.
+        let _one_at_a_time = self.refreshing.lock().await;
         self.cache
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -414,13 +427,23 @@ impl OneNoteAuth {
             ])
             .await?;
         let refresh = tokens.refresh.clone().ok_or(OneNoteError::NoRefreshToken)?;
-        self.store(&tokens, &refresh).await?;
+        {
+            // A refresh of the previous account in flight finishes first, so it never writes
+            // its tokens over this account's.
+            let _one_at_a_time = self.refreshing.lock().await;
+            self.store(&tokens, &refresh).await?;
+        }
 
         // Connected once the tokens are stored: a failed profile read is cosmetic.
         let account = match self.profile(&tokens.access).await {
             Ok(account) => {
                 let json = serde_json::to_string(&account).unwrap_or_default();
-                self.write(Kind::Profile, Some(&json)).await?;
+                if let Err(error) = self.write(Kind::Profile, Some(&json)).await {
+                    tracing::warn!(
+                        scope = SCOPE,
+                        "Connected, but the profile was not stored: {error}"
+                    );
+                }
                 account
             }
             Err(error) => {

@@ -130,10 +130,13 @@ impl GraphClient {
         url: &str,
         deadline: Duration,
     ) -> Result<reqwest::Response, OneNoteError> {
-        if !is_graph_resource_url(url) {
+        // Graph's host on its default port only: the page mapper's check (a vector contract)
+        // admits any port.
+        let default_port = url::Url::parse(url).is_ok_and(|u| u.port().is_none());
+        if !is_graph_resource_url(url) || !default_port {
             tracing::warn!(
                 scope = SCOPE,
-                "refused a Graph request off graph.microsoft.com"
+                "refused a Graph request off graph.microsoft.com:443"
             );
             return Err(OneNoteError::InvalidResponse);
         }
