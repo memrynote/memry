@@ -86,7 +86,8 @@ strip = "symbols"
 # the same 150 MiB cap. On Linux x64 it shrank `.text` from 76.1 to 50.2 MiB. Most of that came
 # from inlining in the app's glue (tokio and std code inlined into the app crates went from 19.9
 # to 2.7 MiB). The crates below stay at 3. Each one runs a hot path whose time `perf/hot-paths.json`
-# budgets, or builds native code with the opt-level of its package.
+# budgets, or builds native code with the opt-level of its package. The worker sidecar builds
+# entirely at 3 (`apps/desktop-tauri/scripts/build-sidecars.mjs`).
 opt-level = "s"
 
 # Crypto, storage and the CRDT: every sync record and every keystroke goes through them. The C
@@ -116,9 +117,7 @@ opt-level = 3
 opt-level = 3
 [profile.release.package.memchr]
 opt-level = 3
-# Per-pixel image work: decoders, custom icons, the ML preprocessing.
-[profile.release.package.memry-ml]
-opt-level = 3
+# Per-pixel image work: decoders and custom icons.
 [profile.release.package.memry-media]
 opt-level = 3
 [profile.release.package.image]
@@ -133,12 +132,7 @@ opt-level = 3
 opt-level = 3
 [profile.release.package.moxcms]
 opt-level = 3
-# The worker: its build script builds Tesseract and Leptonica with cmake, whisper-rs-sys builds
-# whisper.cpp, and tokenizers runs before every embedding.
-[profile.release.package.memry-ml-worker]
-opt-level = 3
-[profile.release.package.whisper-rs-sys]
-opt-level = 3
+# iOS's semantic search (memry-core `semantic`) tokenizes every query.
 [profile.release.package.tokenizers]
 opt-level = 3
 

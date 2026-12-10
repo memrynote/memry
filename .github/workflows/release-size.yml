@@ -178,7 +178,7 @@ jobs:
           repository: memrynote/memry
       - uses: ./.github/actions/tesseract-sources
         with:
-          save: false
+          save: 'false'
       - name: Build the sidecars and fetch pdfium
         timeout-minutes: 60
         run: node apps/desktop-tauri/scripts/build-sidecars.mjs --target x86_64-unknown-linux-gnu

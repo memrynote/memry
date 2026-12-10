@@ -21,7 +21,7 @@ export const INSTALLER_LIMIT_BYTES = 104_857_600
 // Kaan, 5 Dec: Linux gets its own budget, a departure from #3558. Kaan, 10 Dec (#7415): 180 MiB,
 // up from 150. The AppImage bundles WebKitGTK (about 60 MB compressed) and, since #4849, the
 // worker, the CLI, pdfium and the sandbox assets: 197.8 MiB in the 9 Dec rehearsal, about 168 MiB
-// projected with zstd and opt-level "s" (#7414). Electron's AppImage is 253 MiB.
+// projected with the zstd squashfs (`vpk-pack.mjs`) and opt-level "s" (#7414). Electron's AppImage is 253 MiB.
 export const LINUX_INSTALLER_LIMIT_BYTES = 188_743_680
 
 const INSTALLER_PATTERN = /\.(?:dmg|exe|AppImage|deb)$/

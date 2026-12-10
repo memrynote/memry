@@ -68,10 +68,12 @@ export function bundledPackSha256(ocrSource) {
  * `[env]` entries keep whisper.cpp `/MT` even when a `RUSTFLAGS` variable replaces the flag.
  */
 export function sidecarBuild(crate, bin, triple) {
-  return {
-    cwd: join(ROOT, 'crates'),
-    args: ['build', '-p', crate, '--bin', bin, '--release', '--target', triple]
-  }
+  const args = ['build', '-p', crate, '--bin', bin, '--release', '--target', triple]
+  // The release profile is `opt-level = "s"` for the app's size (#7414). OCR, transcription and
+  // embeddings are CPU-bound, so the worker builds at 3. At "s" it was also larger: 45.0 MB
+  // against 36.8 MB on Linux x64.
+  if (crate === 'memry-ml-worker') args.push('--config', 'profile.release.opt-level=3')
+  return { cwd: join(ROOT, 'crates'), args }
 }
 
 /** Where `sidecarBuild`'s cargo leaves the binary: `CARGO_TARGET_DIR` (relative to `crates/`) or `crates/target`. */
