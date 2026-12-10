@@ -3,6 +3,7 @@
 //! one timeline with the progress snapshots.
 
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -46,6 +47,8 @@ pub struct RecordingSink {
     statuses: Mutex<HashMap<String, Vec<ProjectStatus>>>,
     /// Record `created` as written instead of only its presence (the case's `exactCreated`).
     pub exact_created: bool,
+    /// The vault's `.memry/import`, where OneNote keeps its import record.
+    pub state_dir: Option<PathBuf>,
 }
 
 /// The TickTick tests' `INBOX_STATUSES`.
@@ -83,6 +86,7 @@ impl RecordingSink {
             fail_reminder: false,
             statuses: Mutex::new(HashMap::from([("inbox".to_owned(), inbox_statuses())])),
             exact_created: false,
+            state_dir: None,
         }
     }
 
@@ -112,8 +116,20 @@ impl ImportSink for RecordingSink {
         file_name: &str,
         bytes: &[u8],
     ) -> Result<SavedAttachment, SinkError> {
+        self.save_attachment_allowing(note_id, file_name, bytes, &[])
+    }
+
+    /// The generator's `saveAttachment` with `extraAllowedExtensions`.
+    fn save_attachment_allowing(
+        &self,
+        note_id: &str,
+        file_name: &str,
+        bytes: &[u8],
+        extra: &[&str],
+    ) -> Result<SavedAttachment, SinkError> {
         let ext = attachments::extension(file_name);
-        if !attachments::is_allowed_extension(ext) {
+        let extra_ok = extra.contains(&ext.to_lowercase().as_str());
+        if !attachments::is_allowed_extension(ext) && !extra_ok {
             self.push(
                 json!({ "op": "saveAttachment", "noteId": note_id, "name": file_name, "refused": true }),
             );
@@ -137,6 +153,10 @@ impl ImportSink for RecordingSink {
             kind: attachments::kind_of(file_name),
             disk_path: Default::default(),
         })
+    }
+
+    fn import_state_dir(&self) -> Option<PathBuf> {
+        self.state_dir.clone()
     }
 
     fn discard_attachments(&self, note_id: &str, saved: &[SavedAttachment]) {

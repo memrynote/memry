@@ -1,0 +1,3422 @@
+{
+  "source": "onenote",
+  "cases": [
+    {
+      "name": "everything",
+      "sources": [
+        "graph.json"
+      ],
+      "exactCreated": true,
+      "timeline": [
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "scanning",
+          "status": "",
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "scanning",
+          "status": {
+            "code": "status.onenote.loadingNotebooks",
+            "message": "Loading OneNote notebooks…"
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "graph",
+          "target": "/v1.0/me/onenote/notebooks?$select=id,displayName"
+        },
+        {
+          "op": "graph",
+          "target": "/v1.0/me/onenote/notebooks/nb-work/sections?$select=id,displayName"
+        },
+        {
+          "op": "graph",
+          "target": "/v1.0/me/onenote/notebooks/nb-work/sectionGroups?$select=id,displayName"
+        },
+        {
+          "op": "graph",
+          "target": "/v1.0/me/onenote/sectionGroups/g-archive/sections?$select=id,displayName"
+        },
+        {
+          "op": "graph",
+          "target": "/v1.0/me/onenote/sectionGroups/g-archive/sectionGroups?$select=id,displayName"
+        },
+        {
+          "op": "graph",
+          "target": "/v1.0/me/onenote/sectionGroups/g-old/sections?$select=id,displayName"
+        },
+        {
+          "op": "graph",
+          "target": "/v1.0/me/onenote/sectionGroups/g-old/sectionGroups?$select=id,displayName"
+        },
+        {
+          "op": "graph",
+          "target": "/v1.0/me/onenote/notebooks/nb-home/sections?$select=id,displayName"
+        },
+        {
+          "op": "graph",
+          "target": "/v1.0/me/onenote/notebooks/nb-home/sectionGroups?$select=id,displayName"
+        },
+        {
+          "op": "graph",
+          "target": "/v1.0/me/onenote/sections/s-plans/pages?%24select=id%2Ctitle%2CcreatedDateTime%2ClastModifiedDateTime%2Clevel&%24orderby=order&pagelevel=true"
+        },
+        {
+          "op": "graph",
+          "target": "/v1.0/me/onenote/sections/s-plans/pages?$skip=2"
+        },
+        {
+          "op": "graph",
+          "target": "/v1.0/me/onenote/sections/s-2024/pages?%24select=id%2Ctitle%2CcreatedDateTime%2ClastModifiedDateTime%2Clevel&%24orderby=order&pagelevel=true"
+        },
+        {
+          "op": "graph",
+          "target": "/v1.0/me/onenote/sections/s-2023/pages?%24select=id%2Ctitle%2CcreatedDateTime%2ClastModifiedDateTime%2Clevel&%24orderby=order&pagelevel=true"
+        },
+        {
+          "op": "graph",
+          "target": "/v1.0/me/onenote/sections/s-recipes/pages?%24select=id%2Ctitle%2CcreatedDateTime%2ClastModifiedDateTime%2Clevel&%24orderby=order&pagelevel=true"
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.onenote.loadingNotebooks",
+            "message": "Loading OneNote notebooks…"
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.onenote.loadingNotebooks",
+            "message": "Loading OneNote notebooks…"
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 6,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Kickoff",
+            "params": {
+              "title": "Kickoff"
+            }
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 6,
+          "done": false
+        },
+        {
+          "op": "graph",
+          "target": "/v1.0/me/onenote/pages/0-kick!1-off/content?includeInkML=true"
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.onenote.downloadingAttachment",
+            "message": "Downloading attachment Agenda.pdf",
+            "params": {
+              "name": "Agenda.pdf"
+            }
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 6,
+          "done": false
+        },
+        {
+          "op": "graph",
+          "target": "/v1.0/me/onenote/resources/r-agenda/$value"
+        },
+        {
+          "op": "saveAttachment",
+          "noteId": "note-1",
+          "name": "Agenda.pdf",
+          "size": 24,
+          "sha256": "7cd55f8beca1ebc2ae8f0b6235ad4c5f1df9126838a8a5077a279e95cd393030"
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.onenote.downloadingAttachment",
+            "message": "Downloading attachment Kickoff image 1.png",
+            "params": {
+              "name": "Kickoff image 1.png"
+            }
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 6,
+          "done": false
+        },
+        {
+          "op": "graph",
+          "target": "/v1.0/me/onenote/resources/r-photo/$value"
+        },
+        {
+          "op": "saveAttachment",
+          "noteId": "note-1",
+          "name": "Kickoff image 1.png",
+          "size": 70,
+          "sha256": "c414cd0e204de974f73753c7e28d7638e7b3691bb8b1a2bab6b25bb7fed7ce77"
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.onenote.downloadingAttachment",
+            "message": "Downloading attachment Kickoff image 2.jpg",
+            "params": {
+              "name": "Kickoff image 2.jpg"
+            }
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 6,
+          "done": false
+        },
+        {
+          "op": "graph",
+          "target": "/v1.0/me/onenote/resources/r-missing/$value"
+        },
+        {
+          "op": "saveAttachment",
+          "noteId": "note-1",
+          "name": "onenote-img-0.gif",
+          "size": 43,
+          "sha256": "b1442e85b03bdcaf66dc58c7abb98745dd2687d86350be9a298a1d9382ac849b"
+        },
+        {
+          "op": "saveAttachment",
+          "noteId": "note-1",
+          "name": "Kickoff - Ink.svg",
+          "size": 361,
+          "sha256": "4606c84a7b1ed4366e0e5df64f7485c7f09a3926918fdcb08002bb966409fd2b"
+        },
+        {
+          "op": "createNote",
+          "id": "note-1",
+          "title": "Kickoff",
+          "folder": "OneNote/Work/Plans/Kickoff",
+          "tags": [
+            "important"
+          ],
+          "properties": [],
+          "created": "2025-03-04T09:15:00Z",
+          "modified": "2025-03-05T17:40:12Z",
+          "content": "# Kickoff\n\n- [ ] Book the room\n\n- [x] Send the agenda\n\nBudget is fixed\n\nRun `pnpm test` and **ship** *~~later~~*\n\nMeeting notes and [the brief](https://example.com/brief)\n\nArea: ${r}^{2}\\cdot \\pi$\n\n![Whiteboard](attachments/note-1/Kickoff image 1.png)\n\n![Pasted chart](attachments/note-1/onenote-img-0.gif)\n\n<!-- file:{\"url\":\"attachments/note-1/Agenda.pdf\",\"name\":\"Agenda.pdf\",\"size\":24,\"mimeType\":\"application/pdf\"} -->\n\n[Embedded video](https://www.youtube.com/embed/abc123)\n\n![Kickoff - Ink.svg](attachments/note-1/Kickoff%20-%20Ink.svg)"
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.onenote.downloadingAttachment",
+            "message": "Downloading attachment Kickoff image 2.jpg",
+            "params": {
+              "name": "Kickoff image 2.jpg"
+            }
+          },
+          "imported": 0,
+          "attachments": 1,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 6,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.onenote.downloadingAttachment",
+            "message": "Downloading attachment Kickoff image 2.jpg",
+            "params": {
+              "name": "Kickoff image 2.jpg"
+            }
+          },
+          "imported": 0,
+          "attachments": 2,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 6,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.onenote.downloadingAttachment",
+            "message": "Downloading attachment Kickoff image 2.jpg",
+            "params": {
+              "name": "Kickoff image 2.jpg"
+            }
+          },
+          "imported": 0,
+          "attachments": 3,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 6,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.onenote.downloadingAttachment",
+            "message": "Downloading attachment Kickoff image 2.jpg",
+            "params": {
+              "name": "Kickoff image 2.jpg"
+            }
+          },
+          "imported": 0,
+          "attachments": 4,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 6,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.onenote.downloadingAttachment",
+            "message": "Downloading attachment Kickoff image 2.jpg",
+            "params": {
+              "name": "Kickoff image 2.jpg"
+            }
+          },
+          "imported": 0,
+          "attachments": 4,
+          "skipped": 1,
+          "failed": 0,
+          "completed": 0,
+          "total": 6,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.onenote.downloadingAttachment",
+            "message": "Downloading attachment Kickoff image 2.jpg",
+            "params": {
+              "name": "Kickoff image 2.jpg"
+            }
+          },
+          "imported": 0,
+          "attachments": 4,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 0,
+          "total": 6,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.onenote.downloadingAttachment",
+            "message": "Downloading attachment Kickoff image 2.jpg",
+            "params": {
+              "name": "Kickoff image 2.jpg"
+            }
+          },
+          "imported": 0,
+          "attachments": 4,
+          "skipped": 3,
+          "failed": 0,
+          "completed": 0,
+          "total": 6,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.onenote.downloadingAttachment",
+            "message": "Downloading attachment Kickoff image 2.jpg",
+            "params": {
+              "name": "Kickoff image 2.jpg"
+            }
+          },
+          "imported": 1,
+          "attachments": 4,
+          "skipped": 3,
+          "failed": 0,
+          "completed": 0,
+          "total": 6,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.onenote.downloadingAttachment",
+            "message": "Downloading attachment Kickoff image 2.jpg",
+            "params": {
+              "name": "Kickoff image 2.jpg"
+            }
+          },
+          "imported": 1,
+          "attachments": 4,
+          "skipped": 3,
+          "failed": 0,
+          "completed": 1,
+          "total": 6,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Meeting notes",
+            "params": {
+              "title": "Meeting notes"
+            }
+          },
+          "imported": 1,
+          "attachments": 4,
+          "skipped": 3,
+          "failed": 0,
+          "completed": 1,
+          "total": 6,
+          "done": false
+        },
+        {
+          "op": "graph",
+          "target": "/v1.0/me/onenote/pages/p-notes/content?includeInkML=true"
+        },
+        {
+          "op": "createNote",
+          "id": "note-2",
+          "title": "Meeting notes",
+          "folder": "OneNote/Work/Plans/Kickoff",
+          "tags": [],
+          "properties": [],
+          "created": "2025-03-04T10:00:00Z",
+          "modified": "2025-03-04T11:00:00Z",
+          "content": "Attendees:\n\n- Ada\n- Grace\n  - remote\n\n1. Scope\n2. Dates"
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Meeting notes",
+            "params": {
+              "title": "Meeting notes"
+            }
+          },
+          "imported": 2,
+          "attachments": 4,
+          "skipped": 3,
+          "failed": 0,
+          "completed": 1,
+          "total": 6,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Meeting notes",
+            "params": {
+              "title": "Meeting notes"
+            }
+          },
+          "imported": 2,
+          "attachments": 4,
+          "skipped": 3,
+          "failed": 0,
+          "completed": 2,
+          "total": 6,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Formulas",
+            "params": {
+              "title": "Formulas"
+            }
+          },
+          "imported": 2,
+          "attachments": 4,
+          "skipped": 3,
+          "failed": 0,
+          "completed": 2,
+          "total": 6,
+          "done": false
+        },
+        {
+          "op": "graph",
+          "target": "/v1.0/me/onenote/pages/p-formulas/content?includeInkML=true"
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.onenote.downloadingAttachment",
+            "message": "Downloading attachment Formulas image 1.emf",
+            "params": {
+              "name": "Formulas image 1.emf"
+            }
+          },
+          "imported": 2,
+          "attachments": 4,
+          "skipped": 3,
+          "failed": 0,
+          "completed": 2,
+          "total": 6,
+          "done": false
+        },
+        {
+          "op": "graph",
+          "target": "/v1.0/me/onenote/resources/r-clip/$value"
+        },
+        {
+          "op": "saveAttachment",
+          "noteId": "note-3",
+          "name": "Formulas image 1.emf",
+          "refused": true
+        },
+        {
+          "op": "createNote",
+          "id": "note-3",
+          "title": "Formulas",
+          "folder": "OneNote/Work/Plans",
+          "tags": [],
+          "properties": [],
+          "created": "2025-03-06T08:00:00Z",
+          "modified": null,
+          "content": "Quadratic:\n\n$x=\\frac{-b\\pm \\sqrt{{b}^{2}-4ac}}{2a}$\n\n```\nfn main() {\n    println!(\"hi\");\n}\n```\n\n| a | b |\n| --- | --- |\n| 1 | 2 |"
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.onenote.downloadingAttachment",
+            "message": "Downloading attachment Formulas image 1.emf",
+            "params": {
+              "name": "Formulas image 1.emf"
+            }
+          },
+          "imported": 2,
+          "attachments": 4,
+          "skipped": 4,
+          "failed": 0,
+          "completed": 2,
+          "total": 6,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.onenote.downloadingAttachment",
+            "message": "Downloading attachment Formulas image 1.emf",
+            "params": {
+              "name": "Formulas image 1.emf"
+            }
+          },
+          "imported": 3,
+          "attachments": 4,
+          "skipped": 4,
+          "failed": 0,
+          "completed": 2,
+          "total": 6,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.onenote.downloadingAttachment",
+            "message": "Downloading attachment Formulas image 1.emf",
+            "params": {
+              "name": "Formulas image 1.emf"
+            }
+          },
+          "imported": 3,
+          "attachments": 4,
+          "skipped": 4,
+          "failed": 0,
+          "completed": 3,
+          "total": 6,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Review",
+            "params": {
+              "title": "Review"
+            }
+          },
+          "imported": 3,
+          "attachments": 4,
+          "skipped": 4,
+          "failed": 0,
+          "completed": 3,
+          "total": 6,
+          "done": false
+        },
+        {
+          "op": "graph",
+          "target": "/v1.0/me/onenote/pages/p-review/content?includeInkML=true"
+        },
+        {
+          "op": "createNote",
+          "id": "note-4",
+          "title": "Review",
+          "folder": "OneNote/Work/Archive/2024",
+          "tags": [
+            "idea"
+          ],
+          "properties": [],
+          "created": null,
+          "modified": "2024-12-20T16:00:00Z",
+          "content": "Q4 ==review== done\n\nHire two"
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Review",
+            "params": {
+              "title": "Review"
+            }
+          },
+          "imported": 4,
+          "attachments": 4,
+          "skipped": 4,
+          "failed": 0,
+          "completed": 3,
+          "total": 6,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Review",
+            "params": {
+              "title": "Review"
+            }
+          },
+          "imported": 4,
+          "attachments": 4,
+          "skipped": 4,
+          "failed": 0,
+          "completed": 4,
+          "total": 6,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Untitled",
+            "params": {
+              "title": "Untitled"
+            }
+          },
+          "imported": 4,
+          "attachments": 4,
+          "skipped": 4,
+          "failed": 0,
+          "completed": 4,
+          "total": 6,
+          "done": false
+        },
+        {
+          "op": "graph",
+          "target": "/v1.0/me/onenote/pages/p-old/content?includeInkML=true"
+        },
+        {
+          "op": "createNote",
+          "id": "note-5",
+          "title": "Untitled",
+          "folder": "OneNote/Work/Archive/Old/2023",
+          "tags": [],
+          "properties": [],
+          "created": null,
+          "modified": null,
+          "content": "Untitled old page"
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Untitled",
+            "params": {
+              "title": "Untitled"
+            }
+          },
+          "imported": 5,
+          "attachments": 4,
+          "skipped": 4,
+          "failed": 0,
+          "completed": 4,
+          "total": 6,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Untitled",
+            "params": {
+              "title": "Untitled"
+            }
+          },
+          "imported": 5,
+          "attachments": 4,
+          "skipped": 4,
+          "failed": 0,
+          "completed": 5,
+          "total": 6,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Bread",
+            "params": {
+              "title": "Bread"
+            }
+          },
+          "imported": 5,
+          "attachments": 4,
+          "skipped": 4,
+          "failed": 0,
+          "completed": 5,
+          "total": 6,
+          "done": false
+        },
+        {
+          "op": "graph",
+          "target": "/v1.0/me/onenote/pages/p-bread/content?includeInkML=true"
+        },
+        {
+          "op": "saveAttachment",
+          "noteId": "note-6",
+          "name": "onenote-img-0.png",
+          "size": 70,
+          "sha256": "c414cd0e204de974f73753c7e28d7638e7b3691bb8b1a2bab6b25bb7fed7ce77"
+        },
+        {
+          "op": "createNote",
+          "id": "note-6",
+          "title": "Bread",
+          "folder": "OneNote/Home/Untitled Section",
+          "tags": [
+            "critical",
+            "question"
+          ],
+          "properties": [],
+          "created": "2023-05-01T07:30:00Z",
+          "modified": null,
+          "content": "- [ ] Buy flour\n\nOven at 230?\n\n![image](attachments/note-6/onenote-img-0.png)"
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Bread",
+            "params": {
+              "title": "Bread"
+            }
+          },
+          "imported": 5,
+          "attachments": 5,
+          "skipped": 4,
+          "failed": 0,
+          "completed": 5,
+          "total": 6,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Bread",
+            "params": {
+              "title": "Bread"
+            }
+          },
+          "imported": 6,
+          "attachments": 5,
+          "skipped": 4,
+          "failed": 0,
+          "completed": 5,
+          "total": 6,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Bread",
+            "params": {
+              "title": "Bread"
+            }
+          },
+          "imported": 6,
+          "attachments": 5,
+          "skipped": 4,
+          "failed": 0,
+          "completed": 6,
+          "total": 6,
+          "done": false
+        },
+        {
+          "op": "importState",
+          "importedPageIds": [
+            "0-kick!1-off",
+            "p-bread",
+            "p-formulas",
+            "p-notes",
+            "p-old",
+            "p-review"
+          ]
+        }
+      ],
+      "summary": {
+        "imported": 6,
+        "attachments": 5,
+        "skipped": 4,
+        "failed": [],
+        "skippedReasons": [
+          {
+            "reason": "attachment type \".pptx\" needs \"include incompatible attachments\"",
+            "count": 1
+          },
+          {
+            "reason": "attachment type \".exe\" needs \"include incompatible attachments\"",
+            "count": 1
+          },
+          {
+            "reason": "download failed",
+            "count": 1
+          },
+          {
+            "reason": "unsupported attachment type .emf",
+            "count": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "picked-with-incompatible",
+      "sources": [
+        "graph.json"
+      ],
+      "exactCreated": true,
+      "options": {
+        "sectionIds": [
+          "s-plans",
+          "s-2023",
+          7
+        ],
+        "includeIncompatibleAttachments": true
+      },
+      "timeline": [
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "scanning",
+          "status": "",
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "scanning",
+          "status": {
+            "code": "status.onenote.loadingNotebooks",
+            "message": "Loading OneNote notebooks…"
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "graph",
+          "target": "/v1.0/me/onenote/notebooks?$select=id,displayName"
+        },
+        {
+          "op": "graph",
+          "target": "/v1.0/me/onenote/notebooks/nb-work/sections?$select=id,displayName"
+        },
+        {
+          "op": "graph",
+          "target": "/v1.0/me/onenote/notebooks/nb-work/sectionGroups?$select=id,displayName"
+        },
+        {
+          "op": "graph",
+          "target": "/v1.0/me/onenote/sectionGroups/g-archive/sections?$select=id,displayName"
+        },
+        {
+          "op": "graph",
+          "target": "/v1.0/me/onenote/sectionGroups/g-archive/sectionGroups?$select=id,displayName"
+        },
+        {
+          "op": "graph",
+          "target": "/v1.0/me/onenote/sectionGroups/g-old/sections?$select=id,displayName"
+        },
+        {
+          "op": "graph",
+          "target": "/v1.0/me/onenote/sectionGroups/g-old/sectionGroups?$select=id,displayName"
+        },
+        {
+          "op": "graph",
+          "target": "/v1.0/me/onenote/notebooks/nb-home/sections?$select=id,displayName"
+        },
+        {
+          "op": "graph",
+          "target": "/v1.0/me/onenote/notebooks/nb-home/sectionGroups?$select=id,displayName"
+        },
+        {
+          "op": "graph",
+          "target": "/v1.0/me/onenote/sections/s-plans/pages?%24select=id%2Ctitle%2CcreatedDateTime%2ClastModifiedDateTime%2Clevel&%24orderby=order&pagelevel=true"
+        },
+        {
+          "op": "graph",
+          "target": "/v1.0/me/onenote/sections/s-plans/pages?$skip=2"
+        },
+        {
+          "op": "graph",
+          "target": "/v1.0/me/onenote/sections/s-2023/pages?%24select=id%2Ctitle%2CcreatedDateTime%2ClastModifiedDateTime%2Clevel&%24orderby=order&pagelevel=true"
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.onenote.loadingNotebooks",
+            "message": "Loading OneNote notebooks…"
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.onenote.loadingNotebooks",
+            "message": "Loading OneNote notebooks…"
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 4,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Kickoff",
+            "params": {
+              "title": "Kickoff"
+            }
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 4,
+          "done": false
+        },
+        {
+          "op": "graph",
+          "target": "/v1.0/me/onenote/pages/0-kick!1-off/content?includeInkML=true"
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.onenote.downloadingAttachment",
+            "message": "Downloading attachment Agenda.pdf",
+            "params": {
+              "name": "Agenda.pdf"
+            }
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 4,
+          "done": false
+        },
+        {
+          "op": "graph",
+          "target": "/v1.0/me/onenote/resources/r-agenda/$value"
+        },
+        {
+          "op": "saveAttachment",
+          "noteId": "note-1",
+          "name": "Agenda.pdf",
+          "size": 24,
+          "sha256": "7cd55f8beca1ebc2ae8f0b6235ad4c5f1df9126838a8a5077a279e95cd393030"
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.onenote.downloadingAttachment",
+            "message": "Downloading attachment Deck.pptx",
+            "params": {
+              "name": "Deck.pptx"
+            }
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 4,
+          "done": false
+        },
+        {
+          "op": "graph",
+          "target": "/v1.0/me/onenote/resources/r-deck/$value"
+        },
+        {
+          "op": "saveAttachment",
+          "noteId": "note-1",
+          "name": "Deck.pptx",
+          "size": 8,
+          "sha256": "b2e6554574b050aee96f261c7faf80e6d6cf92976ff0445d95ade53d230f2d38"
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.onenote.downloadingAttachment",
+            "message": "Downloading attachment Kickoff image 1.png",
+            "params": {
+              "name": "Kickoff image 1.png"
+            }
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 4,
+          "done": false
+        },
+        {
+          "op": "graph",
+          "target": "/v1.0/me/onenote/resources/r-photo/$value"
+        },
+        {
+          "op": "saveAttachment",
+          "noteId": "note-1",
+          "name": "Kickoff image 1.png",
+          "size": 70,
+          "sha256": "c414cd0e204de974f73753c7e28d7638e7b3691bb8b1a2bab6b25bb7fed7ce77"
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.onenote.downloadingAttachment",
+            "message": "Downloading attachment Kickoff image 2.jpg",
+            "params": {
+              "name": "Kickoff image 2.jpg"
+            }
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 4,
+          "done": false
+        },
+        {
+          "op": "graph",
+          "target": "/v1.0/me/onenote/resources/r-missing/$value"
+        },
+        {
+          "op": "saveAttachment",
+          "noteId": "note-1",
+          "name": "onenote-img-0.gif",
+          "size": 43,
+          "sha256": "b1442e85b03bdcaf66dc58c7abb98745dd2687d86350be9a298a1d9382ac849b"
+        },
+        {
+          "op": "saveAttachment",
+          "noteId": "note-1",
+          "name": "Kickoff - Ink.svg",
+          "size": 361,
+          "sha256": "4606c84a7b1ed4366e0e5df64f7485c7f09a3926918fdcb08002bb966409fd2b"
+        },
+        {
+          "op": "createNote",
+          "id": "note-1",
+          "title": "Kickoff",
+          "folder": "OneNote/Work/Plans/Kickoff",
+          "tags": [
+            "important"
+          ],
+          "properties": [],
+          "created": "2025-03-04T09:15:00Z",
+          "modified": "2025-03-05T17:40:12Z",
+          "content": "# Kickoff\n\n- [ ] Book the room\n\n- [x] Send the agenda\n\nBudget is fixed\n\nRun `pnpm test` and **ship** *~~later~~*\n\nMeeting notes and [the brief](https://example.com/brief)\n\nArea: ${r}^{2}\\cdot \\pi$\n\n![Whiteboard](attachments/note-1/Kickoff image 1.png)\n\n![Pasted chart](attachments/note-1/onenote-img-0.gif)\n\n<!-- file:{\"url\":\"attachments/note-1/Agenda.pdf\",\"name\":\"Agenda.pdf\",\"size\":24,\"mimeType\":\"application/pdf\"} -->\n\n<!-- file:{\"url\":\"attachments/note-1/Deck.pptx\",\"name\":\"Deck.pptx\",\"size\":8,\"mimeType\":\"application/octet-stream\"} -->\n\n[Embedded video](https://www.youtube.com/embed/abc123)\n\n![Kickoff - Ink.svg](attachments/note-1/Kickoff%20-%20Ink.svg)"
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.onenote.downloadingAttachment",
+            "message": "Downloading attachment Kickoff image 2.jpg",
+            "params": {
+              "name": "Kickoff image 2.jpg"
+            }
+          },
+          "imported": 0,
+          "attachments": 1,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 4,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.onenote.downloadingAttachment",
+            "message": "Downloading attachment Kickoff image 2.jpg",
+            "params": {
+              "name": "Kickoff image 2.jpg"
+            }
+          },
+          "imported": 0,
+          "attachments": 2,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 4,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.onenote.downloadingAttachment",
+            "message": "Downloading attachment Kickoff image 2.jpg",
+            "params": {
+              "name": "Kickoff image 2.jpg"
+            }
+          },
+          "imported": 0,
+          "attachments": 3,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 4,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.onenote.downloadingAttachment",
+            "message": "Downloading attachment Kickoff image 2.jpg",
+            "params": {
+              "name": "Kickoff image 2.jpg"
+            }
+          },
+          "imported": 0,
+          "attachments": 4,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 4,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.onenote.downloadingAttachment",
+            "message": "Downloading attachment Kickoff image 2.jpg",
+            "params": {
+              "name": "Kickoff image 2.jpg"
+            }
+          },
+          "imported": 0,
+          "attachments": 5,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 4,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.onenote.downloadingAttachment",
+            "message": "Downloading attachment Kickoff image 2.jpg",
+            "params": {
+              "name": "Kickoff image 2.jpg"
+            }
+          },
+          "imported": 0,
+          "attachments": 5,
+          "skipped": 1,
+          "failed": 0,
+          "completed": 0,
+          "total": 4,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.onenote.downloadingAttachment",
+            "message": "Downloading attachment Kickoff image 2.jpg",
+            "params": {
+              "name": "Kickoff image 2.jpg"
+            }
+          },
+          "imported": 0,
+          "attachments": 5,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 0,
+          "total": 4,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.onenote.downloadingAttachment",
+            "message": "Downloading attachment Kickoff image 2.jpg",
+            "params": {
+              "name": "Kickoff image 2.jpg"
+            }
+          },
+          "imported": 1,
+          "attachments": 5,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 0,
+          "total": 4,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.onenote.downloadingAttachment",
+            "message": "Downloading attachment Kickoff image 2.jpg",
+            "params": {
+              "name": "Kickoff image 2.jpg"
+            }
+          },
+          "imported": 1,
+          "attachments": 5,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 1,
+          "total": 4,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Meeting notes",
+            "params": {
+              "title": "Meeting notes"
+            }
+          },
+          "imported": 1,
+          "attachments": 5,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 1,
+          "total": 4,
+          "done": false
+        },
+        {
+          "op": "graph",
+          "target": "/v1.0/me/onenote/pages/p-notes/content?includeInkML=true"
+        },
+        {
+          "op": "createNote",
+          "id": "note-2",
+          "title": "Meeting notes",
+          "folder": "OneNote/Work/Plans/Kickoff",
+          "tags": [],
+          "properties": [],
+          "created": "2025-03-04T10:00:00Z",
+          "modified": "2025-03-04T11:00:00Z",
+          "content": "Attendees:\n\n- Ada\n- Grace\n  - remote\n\n1. Scope\n2. Dates"
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Meeting notes",
+            "params": {
+              "title": "Meeting notes"
+            }
+          },
+          "imported": 2,
+          "attachments": 5,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 1,
+          "total": 4,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Meeting notes",
+            "params": {
+              "title": "Meeting notes"
+            }
+          },
+          "imported": 2,
+          "attachments": 5,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 2,
+          "total": 4,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Formulas",
+            "params": {
+              "title": "Formulas"
+            }
+          },
+          "imported": 2,
+          "attachments": 5,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 2,
+          "total": 4,
+          "done": false
+        },
+        {
+          "op": "graph",
+          "target": "/v1.0/me/onenote/pages/p-formulas/content?includeInkML=true"
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.onenote.downloadingAttachment",
+            "message": "Downloading attachment Formulas image 1.emf",
+            "params": {
+              "name": "Formulas image 1.emf"
+            }
+          },
+          "imported": 2,
+          "attachments": 5,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 2,
+          "total": 4,
+          "done": false
+        },
+        {
+          "op": "graph",
+          "target": "/v1.0/me/onenote/resources/r-clip/$value"
+        },
+        {
+          "op": "saveAttachment",
+          "noteId": "note-3",
+          "name": "Formulas image 1.emf",
+          "size": 7,
+          "sha256": "88ef93660c649494fbbe960b223ad4036de4717f9ef9bb83b0bb6007caa54428"
+        },
+        {
+          "op": "createNote",
+          "id": "note-3",
+          "title": "Formulas",
+          "folder": "OneNote/Work/Plans",
+          "tags": [],
+          "properties": [],
+          "created": "2025-03-06T08:00:00Z",
+          "modified": null,
+          "content": "Quadratic:\n\n$x=\\frac{-b\\pm \\sqrt{{b}^{2}-4ac}}{2a}$\n\n```\nfn main() {\n    println!(\"hi\");\n}\n```\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n\n<!-- file:{\"url\":\"attachments/note-3/Formulas image 1.emf\",\"name\":\"Formulas image 1.emf\",\"size\":7,\"mimeType\":\"application/octet-stream\"} -->"
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.onenote.downloadingAttachment",
+            "message": "Downloading attachment Formulas image 1.emf",
+            "params": {
+              "name": "Formulas image 1.emf"
+            }
+          },
+          "imported": 2,
+          "attachments": 6,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 2,
+          "total": 4,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.onenote.downloadingAttachment",
+            "message": "Downloading attachment Formulas image 1.emf",
+            "params": {
+              "name": "Formulas image 1.emf"
+            }
+          },
+          "imported": 3,
+          "attachments": 6,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 2,
+          "total": 4,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.onenote.downloadingAttachment",
+            "message": "Downloading attachment Formulas image 1.emf",
+            "params": {
+              "name": "Formulas image 1.emf"
+            }
+          },
+          "imported": 3,
+          "attachments": 6,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 3,
+          "total": 4,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Untitled",
+            "params": {
+              "title": "Untitled"
+            }
+          },
+          "imported": 3,
+          "attachments": 6,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 3,
+          "total": 4,
+          "done": false
+        },
+        {
+          "op": "graph",
+          "target": "/v1.0/me/onenote/pages/p-old/content?includeInkML=true"
+        },
+        {
+          "op": "createNote",
+          "id": "note-4",
+          "title": "Untitled",
+          "folder": "OneNote/Work/Archive/Old/2023",
+          "tags": [],
+          "properties": [],
+          "created": null,
+          "modified": null,
+          "content": "Untitled old page"
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Untitled",
+            "params": {
+              "title": "Untitled"
+            }
+          },
+          "imported": 4,
+          "attachments": 6,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 3,
+          "total": 4,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Untitled",
+            "params": {
+              "title": "Untitled"
+            }
+          },
+          "imported": 4,
+          "attachments": 6,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 4,
+          "total": 4,
+          "done": false
+        },
+        {
+          "op": "importState",
+          "importedPageIds": [
+            "0-kick!1-off",
+            "p-formulas",
+            "p-notes",
+            "p-old"
+          ]
+        }
+      ],
+      "summary": {
+        "imported": 4,
+        "attachments": 6,
+        "skipped": 2,
+        "failed": [],
+        "skippedReasons": [
+          {
+            "reason": "attachment type \".exe\" is not supported",
+            "count": 1
+          },
+          {
+            "reason": "download failed",
+            "count": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "previously-imported",
+      "sources": [
+        "graph.json"
+      ],
+      "exactCreated": true,
+      "options": {
+        "sectionIds": [
+          "s-plans"
+        ]
+      },
+      "importState": {
+        "p-notes": "2025-03-07T08:00:00.000Z",
+        "p-elsewhere": "2025-01-01T00:00:00.000Z"
+      },
+      "timeline": [
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "scanning",
+          "status": "",
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "scanning",
+          "status": {
+            "code": "status.onenote.loadingNotebooks",
+            "message": "Loading OneNote notebooks…"
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "graph",
+          "target": "/v1.0/me/onenote/notebooks?$select=id,displayName"
+        },
+        {
+          "op": "graph",
+          "target": "/v1.0/me/onenote/notebooks/nb-work/sections?$select=id,displayName"
+        },
+        {
+          "op": "graph",
+          "target": "/v1.0/me/onenote/notebooks/nb-work/sectionGroups?$select=id,displayName"
+        },
+        {
+          "op": "graph",
+          "target": "/v1.0/me/onenote/sectionGroups/g-archive/sections?$select=id,displayName"
+        },
+        {
+          "op": "graph",
+          "target": "/v1.0/me/onenote/sectionGroups/g-archive/sectionGroups?$select=id,displayName"
+        },
+        {
+          "op": "graph",
+          "target": "/v1.0/me/onenote/sectionGroups/g-old/sections?$select=id,displayName"
+        },
+        {
+          "op": "graph",
+          "target": "/v1.0/me/onenote/sectionGroups/g-old/sectionGroups?$select=id,displayName"
+        },
+        {
+          "op": "graph",
+          "target": "/v1.0/me/onenote/notebooks/nb-home/sections?$select=id,displayName"
+        },
+        {
+          "op": "graph",
+          "target": "/v1.0/me/onenote/notebooks/nb-home/sectionGroups?$select=id,displayName"
+        },
+        {
+          "op": "graph",
+          "target": "/v1.0/me/onenote/sections/s-plans/pages?%24select=id%2Ctitle%2CcreatedDateTime%2ClastModifiedDateTime%2Clevel&%24orderby=order&pagelevel=true"
+        },
+        {
+          "op": "graph",
+          "target": "/v1.0/me/onenote/sections/s-plans/pages?$skip=2"
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.onenote.loadingNotebooks",
+            "message": "Loading OneNote notebooks…"
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.onenote.loadingNotebooks",
+            "message": "Loading OneNote notebooks…"
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 3,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Kickoff",
+            "params": {
+              "title": "Kickoff"
+            }
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 3,
+          "done": false
+        },
+        {
+          "op": "graph",
+          "target": "/v1.0/me/onenote/pages/0-kick!1-off/content?includeInkML=true"
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.onenote.downloadingAttachment",
+            "message": "Downloading attachment Agenda.pdf",
+            "params": {
+              "name": "Agenda.pdf"
+            }
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 3,
+          "done": false
+        },
+        {
+          "op": "graph",
+          "target": "/v1.0/me/onenote/resources/r-agenda/$value"
+        },
+        {
+          "op": "saveAttachment",
+          "noteId": "note-1",
+          "name": "Agenda.pdf",
+          "size": 24,
+          "sha256": "7cd55f8beca1ebc2ae8f0b6235ad4c5f1df9126838a8a5077a279e95cd393030"
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.onenote.downloadingAttachment",
+            "message": "Downloading attachment Kickoff image 1.png",
+            "params": {
+              "name": "Kickoff image 1.png"
+            }
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 3,
+          "done": false
+        },
+        {
+          "op": "graph",
+          "target": "/v1.0/me/onenote/resources/r-photo/$value"
+        },
+        {
+          "op": "saveAttachment",
+          "noteId": "note-1",
+          "name": "Kickoff image 1.png",
+          "size": 70,
+          "sha256": "c414cd0e204de974f73753c7e28d7638e7b3691bb8b1a2bab6b25bb7fed7ce77"
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.onenote.downloadingAttachment",
+            "message": "Downloading attachment Kickoff image 2.jpg",
+            "params": {
+              "name": "Kickoff image 2.jpg"
+            }
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 3,
+          "done": false
+        },
+        {
+          "op": "graph",
+          "target": "/v1.0/me/onenote/resources/r-missing/$value"
+        },
+        {
+          "op": "saveAttachment",
+          "noteId": "note-1",
+          "name": "onenote-img-0.gif",
+          "size": 43,
+          "sha256": "b1442e85b03bdcaf66dc58c7abb98745dd2687d86350be9a298a1d9382ac849b"
+        },
+        {
+          "op": "saveAttachment",
+          "noteId": "note-1",
+          "name": "Kickoff - Ink.svg",
+          "size": 361,
+          "sha256": "4606c84a7b1ed4366e0e5df64f7485c7f09a3926918fdcb08002bb966409fd2b"
+        },
+        {
+          "op": "createNote",
+          "id": "note-1",
+          "title": "Kickoff",
+          "folder": "OneNote/Work/Plans/Kickoff",
+          "tags": [
+            "important"
+          ],
+          "properties": [],
+          "created": "2025-03-04T09:15:00Z",
+          "modified": "2025-03-05T17:40:12Z",
+          "content": "# Kickoff\n\n- [ ] Book the room\n\n- [x] Send the agenda\n\nBudget is fixed\n\nRun `pnpm test` and **ship** *~~later~~*\n\nMeeting notes and [the brief](https://example.com/brief)\n\nArea: ${r}^{2}\\cdot \\pi$\n\n![Whiteboard](attachments/note-1/Kickoff image 1.png)\n\n![Pasted chart](attachments/note-1/onenote-img-0.gif)\n\n<!-- file:{\"url\":\"attachments/note-1/Agenda.pdf\",\"name\":\"Agenda.pdf\",\"size\":24,\"mimeType\":\"application/pdf\"} -->\n\n[Embedded video](https://www.youtube.com/embed/abc123)\n\n![Kickoff - Ink.svg](attachments/note-1/Kickoff%20-%20Ink.svg)"
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.onenote.downloadingAttachment",
+            "message": "Downloading attachment Kickoff image 2.jpg",
+            "params": {
+              "name": "Kickoff image 2.jpg"
+            }
+          },
+          "imported": 0,
+          "attachments": 1,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 3,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.onenote.downloadingAttachment",
+            "message": "Downloading attachment Kickoff image 2.jpg",
+            "params": {
+              "name": "Kickoff image 2.jpg"
+            }
+          },
+          "imported": 0,
+          "attachments": 2,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 3,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.onenote.downloadingAttachment",
+            "message": "Downloading attachment Kickoff image 2.jpg",
+            "params": {
+              "name": "Kickoff image 2.jpg"
+            }
+          },
+          "imported": 0,
+          "attachments": 3,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 3,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.onenote.downloadingAttachment",
+            "message": "Downloading attachment Kickoff image 2.jpg",
+            "params": {
+              "name": "Kickoff image 2.jpg"
+            }
+          },
+          "imported": 0,
+          "attachments": 4,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 3,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.onenote.downloadingAttachment",
+            "message": "Downloading attachment Kickoff image 2.jpg",
+            "params": {
+              "name": "Kickoff image 2.jpg"
+            }
+          },
+          "imported": 0,
+          "attachments": 4,
+          "skipped": 1,
+          "failed": 0,
+          "completed": 0,
+          "total": 3,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.onenote.downloadingAttachment",
+            "message": "Downloading attachment Kickoff image 2.jpg",
+            "params": {
+              "name": "Kickoff image 2.jpg"
+            }
+          },
+          "imported": 0,
+          "attachments": 4,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 0,
+          "total": 3,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.onenote.downloadingAttachment",
+            "message": "Downloading attachment Kickoff image 2.jpg",
+            "params": {
+              "name": "Kickoff image 2.jpg"
+            }
+          },
+          "imported": 0,
+          "attachments": 4,
+          "skipped": 3,
+          "failed": 0,
+          "completed": 0,
+          "total": 3,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.onenote.downloadingAttachment",
+            "message": "Downloading attachment Kickoff image 2.jpg",
+            "params": {
+              "name": "Kickoff image 2.jpg"
+            }
+          },
+          "imported": 1,
+          "attachments": 4,
+          "skipped": 3,
+          "failed": 0,
+          "completed": 0,
+          "total": 3,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.onenote.downloadingAttachment",
+            "message": "Downloading attachment Kickoff image 2.jpg",
+            "params": {
+              "name": "Kickoff image 2.jpg"
+            }
+          },
+          "imported": 1,
+          "attachments": 4,
+          "skipped": 3,
+          "failed": 0,
+          "completed": 1,
+          "total": 3,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.onenote.downloadingAttachment",
+            "message": "Downloading attachment Kickoff image 2.jpg",
+            "params": {
+              "name": "Kickoff image 2.jpg"
+            }
+          },
+          "imported": 1,
+          "attachments": 4,
+          "skipped": 4,
+          "failed": 0,
+          "completed": 1,
+          "total": 3,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.onenote.downloadingAttachment",
+            "message": "Downloading attachment Kickoff image 2.jpg",
+            "params": {
+              "name": "Kickoff image 2.jpg"
+            }
+          },
+          "imported": 1,
+          "attachments": 4,
+          "skipped": 4,
+          "failed": 0,
+          "completed": 2,
+          "total": 3,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Formulas",
+            "params": {
+              "title": "Formulas"
+            }
+          },
+          "imported": 1,
+          "attachments": 4,
+          "skipped": 4,
+          "failed": 0,
+          "completed": 2,
+          "total": 3,
+          "done": false
+        },
+        {
+          "op": "graph",
+          "target": "/v1.0/me/onenote/pages/p-formulas/content?includeInkML=true"
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.onenote.downloadingAttachment",
+            "message": "Downloading attachment Formulas image 1.emf",
+            "params": {
+              "name": "Formulas image 1.emf"
+            }
+          },
+          "imported": 1,
+          "attachments": 4,
+          "skipped": 4,
+          "failed": 0,
+          "completed": 2,
+          "total": 3,
+          "done": false
+        },
+        {
+          "op": "graph",
+          "target": "/v1.0/me/onenote/resources/r-clip/$value"
+        },
+        {
+          "op": "saveAttachment",
+          "noteId": "note-2",
+          "name": "Formulas image 1.emf",
+          "refused": true
+        },
+        {
+          "op": "createNote",
+          "id": "note-2",
+          "title": "Formulas",
+          "folder": "OneNote/Work/Plans",
+          "tags": [],
+          "properties": [],
+          "created": "2025-03-06T08:00:00Z",
+          "modified": null,
+          "content": "Quadratic:\n\n$x=\\frac{-b\\pm \\sqrt{{b}^{2}-4ac}}{2a}$\n\n```\nfn main() {\n    println!(\"hi\");\n}\n```\n\n| a | b |\n| --- | --- |\n| 1 | 2 |"
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.onenote.downloadingAttachment",
+            "message": "Downloading attachment Formulas image 1.emf",
+            "params": {
+              "name": "Formulas image 1.emf"
+            }
+          },
+          "imported": 1,
+          "attachments": 4,
+          "skipped": 5,
+          "failed": 0,
+          "completed": 2,
+          "total": 3,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.onenote.downloadingAttachment",
+            "message": "Downloading attachment Formulas image 1.emf",
+            "params": {
+              "name": "Formulas image 1.emf"
+            }
+          },
+          "imported": 2,
+          "attachments": 4,
+          "skipped": 5,
+          "failed": 0,
+          "completed": 2,
+          "total": 3,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.onenote.downloadingAttachment",
+            "message": "Downloading attachment Formulas image 1.emf",
+            "params": {
+              "name": "Formulas image 1.emf"
+            }
+          },
+          "imported": 2,
+          "attachments": 4,
+          "skipped": 5,
+          "failed": 0,
+          "completed": 3,
+          "total": 3,
+          "done": false
+        },
+        {
+          "op": "importState",
+          "importedPageIds": [
+            "0-kick!1-off",
+            "p-elsewhere",
+            "p-formulas",
+            "p-notes"
+          ]
+        }
+      ],
+      "summary": {
+        "imported": 2,
+        "attachments": 4,
+        "skipped": 5,
+        "failed": [],
+        "skippedReasons": [
+          {
+            "reason": "attachment type \".pptx\" needs \"include incompatible attachments\"",
+            "count": 1
+          },
+          {
+            "reason": "attachment type \".exe\" needs \"include incompatible attachments\"",
+            "count": 1
+          },
+          {
+            "reason": "download failed",
+            "count": 1
+          },
+          {
+            "reason": "previously imported",
+            "count": 1
+          },
+          {
+            "reason": "unsupported attachment type .emf",
+            "count": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "reimport",
+      "sources": [
+        "graph.json"
+      ],
+      "exactCreated": true,
+      "options": {
+        "sectionIds": [
+          "s-plans"
+        ],
+        "skipPreviouslyImported": false
+      },
+      "importState": {
+        "p-notes": "2025-03-07T08:00:00.000Z"
+      },
+      "timeline": [
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "scanning",
+          "status": "",
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "scanning",
+          "status": {
+            "code": "status.onenote.loadingNotebooks",
+            "message": "Loading OneNote notebooks…"
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "graph",
+          "target": "/v1.0/me/onenote/notebooks?$select=id,displayName"
+        },
+        {
+          "op": "graph",
+          "target": "/v1.0/me/onenote/notebooks/nb-work/sections?$select=id,displayName"
+        },
+        {
+          "op": "graph",
+          "target": "/v1.0/me/onenote/notebooks/nb-work/sectionGroups?$select=id,displayName"
+        },
+        {
+          "op": "graph",
+          "target": "/v1.0/me/onenote/sectionGroups/g-archive/sections?$select=id,displayName"
+        },
+        {
+          "op": "graph",
+          "target": "/v1.0/me/onenote/sectionGroups/g-archive/sectionGroups?$select=id,displayName"
+        },
+        {
+          "op": "graph",
+          "target": "/v1.0/me/onenote/sectionGroups/g-old/sections?$select=id,displayName"
+        },
+        {
+          "op": "graph",
+          "target": "/v1.0/me/onenote/sectionGroups/g-old/sectionGroups?$select=id,displayName"
+        },
+        {
+          "op": "graph",
+          "target": "/v1.0/me/onenote/notebooks/nb-home/sections?$select=id,displayName"
+        },
+        {
+          "op": "graph",
+          "target": "/v1.0/me/onenote/notebooks/nb-home/sectionGroups?$select=id,displayName"
+        },
+        {
+          "op": "graph",
+          "target": "/v1.0/me/onenote/sections/s-plans/pages?%24select=id%2Ctitle%2CcreatedDateTime%2ClastModifiedDateTime%2Clevel&%24orderby=order&pagelevel=true"
+        },
+        {
+          "op": "graph",
+          "target": "/v1.0/me/onenote/sections/s-plans/pages?$skip=2"
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.onenote.loadingNotebooks",
+            "message": "Loading OneNote notebooks…"
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.onenote.loadingNotebooks",
+            "message": "Loading OneNote notebooks…"
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 3,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Kickoff",
+            "params": {
+              "title": "Kickoff"
+            }
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 3,
+          "done": false
+        },
+        {
+          "op": "graph",
+          "target": "/v1.0/me/onenote/pages/0-kick!1-off/content?includeInkML=true"
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.onenote.downloadingAttachment",
+            "message": "Downloading attachment Agenda.pdf",
+            "params": {
+              "name": "Agenda.pdf"
+            }
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 3,
+          "done": false
+        },
+        {
+          "op": "graph",
+          "target": "/v1.0/me/onenote/resources/r-agenda/$value"
+        },
+        {
+          "op": "saveAttachment",
+          "noteId": "note-1",
+          "name": "Agenda.pdf",
+          "size": 24,
+          "sha256": "7cd55f8beca1ebc2ae8f0b6235ad4c5f1df9126838a8a5077a279e95cd393030"
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.onenote.downloadingAttachment",
+            "message": "Downloading attachment Kickoff image 1.png",
+            "params": {
+              "name": "Kickoff image 1.png"
+            }
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 3,
+          "done": false
+        },
+        {
+          "op": "graph",
+          "target": "/v1.0/me/onenote/resources/r-photo/$value"
+        },
+        {
+          "op": "saveAttachment",
+          "noteId": "note-1",
+          "name": "Kickoff image 1.png",
+          "size": 70,
+          "sha256": "c414cd0e204de974f73753c7e28d7638e7b3691bb8b1a2bab6b25bb7fed7ce77"
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.onenote.downloadingAttachment",
+            "message": "Downloading attachment Kickoff image 2.jpg",
+            "params": {
+              "name": "Kickoff image 2.jpg"
+            }
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 3,
+          "done": false
+        },
+        {
+          "op": "graph",
+          "target": "/v1.0/me/onenote/resources/r-missing/$value"
+        },
+        {
+          "op": "saveAttachment",
+          "noteId": "note-1",
+          "name": "onenote-img-0.gif",
+          "size": 43,
+          "sha256": "b1442e85b03bdcaf66dc58c7abb98745dd2687d86350be9a298a1d9382ac849b"
+        },
+        {
+          "op": "saveAttachment",
+          "noteId": "note-1",
+          "name": "Kickoff - Ink.svg",
+          "size": 361,
+          "sha256": "4606c84a7b1ed4366e0e5df64f7485c7f09a3926918fdcb08002bb966409fd2b"
+        },
+        {
+          "op": "createNote",
+          "id": "note-1",
+          "title": "Kickoff",
+          "folder": "OneNote/Work/Plans/Kickoff",
+          "tags": [
+            "important"
+          ],
+          "properties": [],
+          "created": "2025-03-04T09:15:00Z",
+          "modified": "2025-03-05T17:40:12Z",
+          "content": "# Kickoff\n\n- [ ] Book the room\n\n- [x] Send the agenda\n\nBudget is fixed\n\nRun `pnpm test` and **ship** *~~later~~*\n\nMeeting notes and [the brief](https://example.com/brief)\n\nArea: ${r}^{2}\\cdot \\pi$\n\n![Whiteboard](attachments/note-1/Kickoff image 1.png)\n\n![Pasted chart](attachments/note-1/onenote-img-0.gif)\n\n<!-- file:{\"url\":\"attachments/note-1/Agenda.pdf\",\"name\":\"Agenda.pdf\",\"size\":24,\"mimeType\":\"application/pdf\"} -->\n\n[Embedded video](https://www.youtube.com/embed/abc123)\n\n![Kickoff - Ink.svg](attachments/note-1/Kickoff%20-%20Ink.svg)"
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.onenote.downloadingAttachment",
+            "message": "Downloading attachment Kickoff image 2.jpg",
+            "params": {
+              "name": "Kickoff image 2.jpg"
+            }
+          },
+          "imported": 0,
+          "attachments": 1,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 3,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.onenote.downloadingAttachment",
+            "message": "Downloading attachment Kickoff image 2.jpg",
+            "params": {
+              "name": "Kickoff image 2.jpg"
+            }
+          },
+          "imported": 0,
+          "attachments": 2,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 3,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.onenote.downloadingAttachment",
+            "message": "Downloading attachment Kickoff image 2.jpg",
+            "params": {
+              "name": "Kickoff image 2.jpg"
+            }
+          },
+          "imported": 0,
+          "attachments": 3,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 3,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.onenote.downloadingAttachment",
+            "message": "Downloading attachment Kickoff image 2.jpg",
+            "params": {
+              "name": "Kickoff image 2.jpg"
+            }
+          },
+          "imported": 0,
+          "attachments": 4,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 3,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.onenote.downloadingAttachment",
+            "message": "Downloading attachment Kickoff image 2.jpg",
+            "params": {
+              "name": "Kickoff image 2.jpg"
+            }
+          },
+          "imported": 0,
+          "attachments": 4,
+          "skipped": 1,
+          "failed": 0,
+          "completed": 0,
+          "total": 3,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.onenote.downloadingAttachment",
+            "message": "Downloading attachment Kickoff image 2.jpg",
+            "params": {
+              "name": "Kickoff image 2.jpg"
+            }
+          },
+          "imported": 0,
+          "attachments": 4,
+          "skipped": 2,
+          "failed": 0,
+          "completed": 0,
+          "total": 3,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.onenote.downloadingAttachment",
+            "message": "Downloading attachment Kickoff image 2.jpg",
+            "params": {
+              "name": "Kickoff image 2.jpg"
+            }
+          },
+          "imported": 0,
+          "attachments": 4,
+          "skipped": 3,
+          "failed": 0,
+          "completed": 0,
+          "total": 3,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.onenote.downloadingAttachment",
+            "message": "Downloading attachment Kickoff image 2.jpg",
+            "params": {
+              "name": "Kickoff image 2.jpg"
+            }
+          },
+          "imported": 1,
+          "attachments": 4,
+          "skipped": 3,
+          "failed": 0,
+          "completed": 0,
+          "total": 3,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.onenote.downloadingAttachment",
+            "message": "Downloading attachment Kickoff image 2.jpg",
+            "params": {
+              "name": "Kickoff image 2.jpg"
+            }
+          },
+          "imported": 1,
+          "attachments": 4,
+          "skipped": 3,
+          "failed": 0,
+          "completed": 1,
+          "total": 3,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Meeting notes",
+            "params": {
+              "title": "Meeting notes"
+            }
+          },
+          "imported": 1,
+          "attachments": 4,
+          "skipped": 3,
+          "failed": 0,
+          "completed": 1,
+          "total": 3,
+          "done": false
+        },
+        {
+          "op": "graph",
+          "target": "/v1.0/me/onenote/pages/p-notes/content?includeInkML=true"
+        },
+        {
+          "op": "createNote",
+          "id": "note-2",
+          "title": "Meeting notes",
+          "folder": "OneNote/Work/Plans/Kickoff",
+          "tags": [],
+          "properties": [],
+          "created": "2025-03-04T10:00:00Z",
+          "modified": "2025-03-04T11:00:00Z",
+          "content": "Attendees:\n\n- Ada\n- Grace\n  - remote\n\n1. Scope\n2. Dates"
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Meeting notes",
+            "params": {
+              "title": "Meeting notes"
+            }
+          },
+          "imported": 2,
+          "attachments": 4,
+          "skipped": 3,
+          "failed": 0,
+          "completed": 1,
+          "total": 3,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Meeting notes",
+            "params": {
+              "title": "Meeting notes"
+            }
+          },
+          "imported": 2,
+          "attachments": 4,
+          "skipped": 3,
+          "failed": 0,
+          "completed": 2,
+          "total": 3,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Formulas",
+            "params": {
+              "title": "Formulas"
+            }
+          },
+          "imported": 2,
+          "attachments": 4,
+          "skipped": 3,
+          "failed": 0,
+          "completed": 2,
+          "total": 3,
+          "done": false
+        },
+        {
+          "op": "graph",
+          "target": "/v1.0/me/onenote/pages/p-formulas/content?includeInkML=true"
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.onenote.downloadingAttachment",
+            "message": "Downloading attachment Formulas image 1.emf",
+            "params": {
+              "name": "Formulas image 1.emf"
+            }
+          },
+          "imported": 2,
+          "attachments": 4,
+          "skipped": 3,
+          "failed": 0,
+          "completed": 2,
+          "total": 3,
+          "done": false
+        },
+        {
+          "op": "graph",
+          "target": "/v1.0/me/onenote/resources/r-clip/$value"
+        },
+        {
+          "op": "saveAttachment",
+          "noteId": "note-3",
+          "name": "Formulas image 1.emf",
+          "refused": true
+        },
+        {
+          "op": "createNote",
+          "id": "note-3",
+          "title": "Formulas",
+          "folder": "OneNote/Work/Plans",
+          "tags": [],
+          "properties": [],
+          "created": "2025-03-06T08:00:00Z",
+          "modified": null,
+          "content": "Quadratic:\n\n$x=\\frac{-b\\pm \\sqrt{{b}^{2}-4ac}}{2a}$\n\n```\nfn main() {\n    println!(\"hi\");\n}\n```\n\n| a | b |\n| --- | --- |\n| 1 | 2 |"
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.onenote.downloadingAttachment",
+            "message": "Downloading attachment Formulas image 1.emf",
+            "params": {
+              "name": "Formulas image 1.emf"
+            }
+          },
+          "imported": 2,
+          "attachments": 4,
+          "skipped": 4,
+          "failed": 0,
+          "completed": 2,
+          "total": 3,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.onenote.downloadingAttachment",
+            "message": "Downloading attachment Formulas image 1.emf",
+            "params": {
+              "name": "Formulas image 1.emf"
+            }
+          },
+          "imported": 3,
+          "attachments": 4,
+          "skipped": 4,
+          "failed": 0,
+          "completed": 2,
+          "total": 3,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.onenote.downloadingAttachment",
+            "message": "Downloading attachment Formulas image 1.emf",
+            "params": {
+              "name": "Formulas image 1.emf"
+            }
+          },
+          "imported": 3,
+          "attachments": 4,
+          "skipped": 4,
+          "failed": 0,
+          "completed": 3,
+          "total": 3,
+          "done": false
+        },
+        {
+          "op": "importState",
+          "importedPageIds": [
+            "0-kick!1-off",
+            "p-formulas",
+            "p-notes"
+          ]
+        }
+      ],
+      "summary": {
+        "imported": 3,
+        "attachments": 4,
+        "skipped": 4,
+        "failed": [],
+        "skippedReasons": [
+          {
+            "reason": "attachment type \".pptx\" needs \"include incompatible attachments\"",
+            "count": 1
+          },
+          {
+            "reason": "attachment type \".exe\" needs \"include incompatible attachments\"",
+            "count": 1
+          },
+          {
+            "reason": "download failed",
+            "count": 1
+          },
+          {
+            "reason": "unsupported attachment type .emf",
+            "count": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "five-failures",
+      "sources": [
+        "failing.json"
+      ],
+      "exactCreated": true,
+      "timeline": [
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "scanning",
+          "status": "",
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "scanning",
+          "status": {
+            "code": "status.onenote.loadingNotebooks",
+            "message": "Loading OneNote notebooks…"
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 0,
+          "completed": 0,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "graph",
+          "target": "/v1.0/me/onenote/notebooks?$select=id,displayName"
+        },
+        {
+          "op": "graph",
+          "target": "/v1.0/me/onenote/notebooks/nb-broken/sections?$select=id,displayName"
+        },
+        {
+          "op": "graph",
+          "target": "/v1.0/me/onenote/notebooks/nb-broken/sectionGroups?$select=id,displayName"
+        },
+        {
+          "op": "graph",
+          "target": "/v1.0/me/onenote/sections/s-locked/pages?%24select=id%2Ctitle%2CcreatedDateTime%2ClastModifiedDateTime%2Clevel&%24orderby=order&pagelevel=true"
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "scanning",
+          "status": {
+            "code": "status.onenote.loadingNotebooks",
+            "message": "Loading OneNote notebooks…"
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 1,
+          "completed": 0,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "graph",
+          "target": "/v1.0/me/onenote/sections/s-gone/pages?%24select=id%2Ctitle%2CcreatedDateTime%2ClastModifiedDateTime%2Clevel&%24orderby=order&pagelevel=true"
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.onenote.loadingNotebooks",
+            "message": "Loading OneNote notebooks…"
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 1,
+          "completed": 0,
+          "total": 0,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.onenote.loadingNotebooks",
+            "message": "Loading OneNote notebooks…"
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 1,
+          "completed": 0,
+          "total": 7,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Page 1",
+            "params": {
+              "title": "Page 1"
+            }
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 1,
+          "completed": 0,
+          "total": 7,
+          "done": false
+        },
+        {
+          "op": "graph",
+          "target": "/v1.0/me/onenote/pages/f-1/content?includeInkML=true"
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Page 1",
+            "params": {
+              "title": "Page 1"
+            }
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 2,
+          "completed": 0,
+          "total": 7,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Page 1",
+            "params": {
+              "title": "Page 1"
+            }
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 2,
+          "completed": 1,
+          "total": 7,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Page 2",
+            "params": {
+              "title": "Page 2"
+            }
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 2,
+          "completed": 1,
+          "total": 7,
+          "done": false
+        },
+        {
+          "op": "graph",
+          "target": "/v1.0/me/onenote/pages/f-2/content?includeInkML=true"
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Page 2",
+            "params": {
+              "title": "Page 2"
+            }
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 3,
+          "completed": 1,
+          "total": 7,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Page 2",
+            "params": {
+              "title": "Page 2"
+            }
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 3,
+          "completed": 2,
+          "total": 7,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Page 3",
+            "params": {
+              "title": "Page 3"
+            }
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 3,
+          "completed": 2,
+          "total": 7,
+          "done": false
+        },
+        {
+          "op": "graph",
+          "target": "/v1.0/me/onenote/pages/f-3/content?includeInkML=true"
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Page 3",
+            "params": {
+              "title": "Page 3"
+            }
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 4,
+          "completed": 2,
+          "total": 7,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Page 3",
+            "params": {
+              "title": "Page 3"
+            }
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 4,
+          "completed": 3,
+          "total": 7,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Page 4",
+            "params": {
+              "title": "Page 4"
+            }
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 4,
+          "completed": 3,
+          "total": 7,
+          "done": false
+        },
+        {
+          "op": "graph",
+          "target": "/v1.0/me/onenote/pages/f-4/content?includeInkML=true"
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Page 4",
+            "params": {
+              "title": "Page 4"
+            }
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 5,
+          "completed": 3,
+          "total": 7,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Page 4",
+            "params": {
+              "title": "Page 4"
+            }
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 5,
+          "completed": 4,
+          "total": 7,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Page 5",
+            "params": {
+              "title": "Page 5"
+            }
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 5,
+          "completed": 4,
+          "total": 7,
+          "done": false
+        },
+        {
+          "op": "graph",
+          "target": "/v1.0/me/onenote/pages/f-5/content?includeInkML=true"
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Page 5",
+            "params": {
+              "title": "Page 5"
+            }
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 0,
+          "failed": 6,
+          "completed": 4,
+          "total": 7,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Page 5",
+            "params": {
+              "title": "Page 5"
+            }
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 1,
+          "failed": 6,
+          "completed": 4,
+          "total": 7,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Page 5",
+            "params": {
+              "title": "Page 5"
+            }
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 2,
+          "failed": 6,
+          "completed": 4,
+          "total": 7,
+          "done": false
+        },
+        {
+          "op": "progress",
+          "importId": "vector",
+          "phase": "importing",
+          "status": {
+            "code": "status.importingItem",
+            "message": "Importing Page 5",
+            "params": {
+              "title": "Page 5"
+            }
+          },
+          "imported": 0,
+          "attachments": 0,
+          "skipped": 2,
+          "failed": 6,
+          "completed": 7,
+          "total": 7,
+          "done": false
+        },
+        {
+          "op": "importState",
+          "importedPageIds": []
+        }
+      ],
+      "summary": {
+        "imported": 0,
+        "attachments": 0,
+        "skipped": 2,
+        "failed": [
+          {
+            "item": "Locked",
+            "error": "Graph request failed (403): {\"error\":{\"code\":\"40004\",\"message\":\"The user does not have permission.\"}}"
+          },
+          {
+            "item": "Page 1",
+            "error": "Fetching page content failed (404): gone"
+          },
+          {
+            "item": "Page 2",
+            "error": "Fetching page content failed (404): gone"
+          },
+          {
+            "item": "Page 3",
+            "error": "Fetching page content failed (404): gone"
+          },
+          {
+            "item": "Page 4",
+            "error": "Fetching page content failed (404): gone"
+          },
+          {
+            "item": "Page 5",
+            "error": "Fetching page content failed (404): gone"
+          }
+        ],
+        "skippedReasons": [
+          {
+            "reason": "skipped after repeated failures",
+            "count": 2
+          }
+        ]
+      }
+    }
+  ]
+}

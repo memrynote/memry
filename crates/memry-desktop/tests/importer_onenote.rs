@@ -200,7 +200,8 @@ fn runner(sign_in: SignIn) -> ImportRunner {
     ImportRunner::new(Arc::new(registry))
 }
 
-fn signed_in(fake: &Fake) -> SignIn {
+/// A OneNote sign-in to `fake`'s Microsoft.
+pub fn signed_in(fake: &Fake) -> SignIn {
     let auth = fake.auth.clone();
     Arc::new(move || Some(auth.clone()))
 }

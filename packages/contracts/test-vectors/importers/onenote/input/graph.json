@@ -1,0 +1,184 @@
+{
+  "/v1.0/me/onenote/notebooks?$select=id,displayName": {
+    "json": {
+      "value": [
+        {
+          "id": "nb-work",
+          "displayName": "Work"
+        },
+        {
+          "id": "nb-home",
+          "displayName": "Home"
+        }
+      ]
+    }
+  },
+  "/v1.0/me/onenote/notebooks/nb-work/sections?$select=id,displayName": {
+    "json": {
+      "value": [
+        {
+          "id": "s-plans",
+          "displayName": "Plans"
+        }
+      ]
+    }
+  },
+  "/v1.0/me/onenote/notebooks/nb-work/sectionGroups?$select=id,displayName": {
+    "json": {
+      "value": [
+        {
+          "id": "g-archive",
+          "displayName": "Archive"
+        }
+      ]
+    }
+  },
+  "/v1.0/me/onenote/sectionGroups/g-archive/sections?$select=id,displayName": {
+    "json": {
+      "value": [
+        {
+          "id": "s-2024",
+          "displayName": "2024"
+        }
+      ]
+    }
+  },
+  "/v1.0/me/onenote/sectionGroups/g-archive/sectionGroups?$select=id,displayName": {
+    "json": {
+      "value": [
+        {
+          "id": "g-old",
+          "displayName": "Old"
+        }
+      ]
+    }
+  },
+  "/v1.0/me/onenote/sectionGroups/g-old/sections?$select=id,displayName": {
+    "json": {
+      "value": [
+        {
+          "id": "s-2023",
+          "displayName": "2023"
+        }
+      ]
+    }
+  },
+  "/v1.0/me/onenote/sectionGroups/g-old/sectionGroups?$select=id,displayName": {
+    "json": {
+      "value": []
+    }
+  },
+  "/v1.0/me/onenote/notebooks/nb-home/sections?$select=id,displayName": {
+    "json": {
+      "value": [
+        {
+          "id": "s-recipes"
+        }
+      ]
+    }
+  },
+  "/v1.0/me/onenote/notebooks/nb-home/sectionGroups?$select=id,displayName": {
+    "json": {
+      "value": []
+    }
+  },
+  "/v1.0/me/onenote/sections/s-plans/pages?%24select=id%2Ctitle%2CcreatedDateTime%2ClastModifiedDateTime%2Clevel&%24orderby=order&pagelevel=true": {
+    "json": {
+      "value": [
+        {
+          "id": "0-kick!1-off",
+          "title": "Kickoff",
+          "level": 0,
+          "createdDateTime": "2025-03-04T09:15:00Z",
+          "lastModifiedDateTime": "2025-03-05T17:40:12Z"
+        },
+        {
+          "id": "p-notes",
+          "title": "Meeting notes",
+          "level": 1,
+          "createdDateTime": "2025-03-04T10:00:00Z",
+          "lastModifiedDateTime": "2025-03-04T11:00:00Z"
+        }
+      ],
+      "@odata.nextLink": "https://graph.microsoft.com/v1.0/me/onenote/sections/s-plans/pages?$skip=2"
+    }
+  },
+  "/v1.0/me/onenote/sections/s-plans/pages?$skip=2": {
+    "json": {
+      "value": [
+        {
+          "id": "p-formulas",
+          "title": "Formulas",
+          "level": 0,
+          "createdDateTime": "2025-03-06T08:00:00Z"
+        }
+      ]
+    }
+  },
+  "/v1.0/me/onenote/sections/s-2024/pages?%24select=id%2Ctitle%2CcreatedDateTime%2ClastModifiedDateTime%2Clevel&%24orderby=order&pagelevel=true": {
+    "json": {
+      "value": [
+        {
+          "id": "p-review",
+          "title": "Review",
+          "lastModifiedDateTime": "2024-12-20T16:00:00Z"
+        }
+      ]
+    }
+  },
+  "/v1.0/me/onenote/sections/s-2023/pages?%24select=id%2Ctitle%2CcreatedDateTime%2ClastModifiedDateTime%2Clevel&%24orderby=order&pagelevel=true": {
+    "json": {
+      "value": [
+        {
+          "id": "p-old"
+        }
+      ]
+    }
+  },
+  "/v1.0/me/onenote/sections/s-recipes/pages?%24select=id%2Ctitle%2CcreatedDateTime%2ClastModifiedDateTime%2Clevel&%24orderby=order&pagelevel=true": {
+    "json": {
+      "value": [
+        {
+          "id": "p-bread",
+          "title": "Bread",
+          "level": 0,
+          "createdDateTime": "2023-05-01T07:30:00Z"
+        }
+      ]
+    }
+  },
+  "/v1.0/me/onenote/pages/0-kick!1-off/content?includeInkML=true": {
+    "file": "content/kickoff.txt"
+  },
+  "/v1.0/me/onenote/pages/p-notes/content?includeInkML=true": {
+    "file": "content/meeting-notes.html"
+  },
+  "/v1.0/me/onenote/pages/p-formulas/content?includeInkML=true": {
+    "file": "content/formulas.html"
+  },
+  "/v1.0/me/onenote/pages/p-review/content?includeInkML=true": {
+    "file": "content/review.html"
+  },
+  "/v1.0/me/onenote/pages/p-old/content?includeInkML=true": {
+    "file": "content/old.html"
+  },
+  "/v1.0/me/onenote/pages/p-bread/content?includeInkML=true": {
+    "file": "content/bread.html"
+  },
+  "/v1.0/me/onenote/resources/r-photo/$value": {
+    "file": "resources/photo.png"
+  },
+  "/v1.0/me/onenote/resources/r-agenda/$value": {
+    "file": "resources/agenda.pdf"
+  },
+  "/v1.0/me/onenote/resources/r-deck/$value": {
+    "file": "resources/deck.pptx"
+  },
+  "/v1.0/me/onenote/resources/r-clip/$value": {
+    "file": "resources/clip.emf"
+  },
+  "/v1.0/me/onenote/resources/r-missing/$value": {
+    "status": 404,
+    "text": "{\"error\":{\"code\":\"20102\",\"message\":\"The specified resource ID does not exist.\"}}"
+  }
+}

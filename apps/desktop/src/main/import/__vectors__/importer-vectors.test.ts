@@ -8,7 +8,8 @@
  * `saveAttachment` and `generateNoteId` are mocked, note ids come from a counter, and every
  * progress snapshot the real import context broadcasts is recorded in the same timeline.
  * `readdir` lists a folder by name, because Node returns the file system's order and the
- * Rust importer sorts.
+ * Rust importer sorts. OneNote reads Microsoft Graph from a fixture in its `input/` folder and
+ * keeps its import record in a temp vault.
  *
  * `MEMRY_WRITE_VECTORS=1` rewrites the committed files; without it the test fails when they
  * differ. The vectors freeze when the TypeScript importers are deleted: fix the Rust, not the
@@ -29,12 +30,13 @@ import {
   onenoteDownloadingAttachmentStatus
 } from '@memry/importers/messages'
 import type { NoteCreateInput } from '../../vault/notes-crud'
-import type { AttachmentResult } from '../../vault/attachments'
+import type { AttachmentResult, SaveAttachmentOptions } from '../../vault/attachments'
 import type * as IdModule from '../../lib/id'
 import type * as AttachmentsModule from '../../vault/attachments'
 import type * as FsPromises from 'fs/promises'
 import type * as NotesCrudModule from '../../vault/notes-crud'
 import type * as JournalModule from '../../vault/journal'
+import type * as VaultStatusModule from '../../vault/status'
 import type { Importer, ImportContext, ImportInput, ImportSummary } from '../types'
 import { createImportContext } from '../import-context'
 import { attachmentMarkdown } from '../_shared/attachment-markdown'
@@ -65,6 +67,8 @@ import {
 import type { ApplyDeps as TickTickDeps } from '../ticktick/apply-plan'
 import { appleNotesImporter } from '../apple-notes/apple-notes-importer'
 import { APPLE_NOTES_PASSWORD, writeAppleNotesLibrary } from './apple-notes-library'
+import { onenoteImporter, runOneNoteImportWithDeps } from '../onenote/onenote-importer'
+import type { GraphFetch } from '../onenote/onenote-graph'
 
 interface StoredJournal {
   content: string
@@ -79,8 +83,19 @@ const rec = vi.hoisted(() => ({
   projectCounter: 0,
   journals: {} as Record<string, StoredJournal>,
   /** Each saved file's result by the MD5 of its bytes, which is an Evernote resource's hash. */
-  savedByMd5: new Map<string, AttachmentResult>()
+  savedByMd5: new Map<string, AttachmentResult>(),
+  /** The open vault's path while a OneNote case runs: its import record lives there. */
+  vaultPath: undefined as string | undefined
 }))
+
+vi.mock('../../vault/status', async (importOriginal) => {
+  const actual = await importOriginal<typeof VaultStatusModule>()
+  return {
+    ...actual,
+    getStatus: () =>
+      rec.vaultPath ? { ...actual.getStatus(), path: rec.vaultPath } : actual.getStatus()
+  }
+})
 
 vi.mock('../../lib/window-broadcast', () => ({
   broadcastToAllWindows: (_channel: string, payload: unknown) => {
@@ -139,8 +154,14 @@ vi.mock('../../vault/attachments', async (importOriginal) => {
   const actual = await importOriginal<typeof AttachmentsModule>()
   return {
     ...actual,
-    saveAttachment: async (noteId: string, data: Buffer, name: string) => {
-      if (!actual.isAllowedFileType(name)) {
+    saveAttachment: async (
+      noteId: string,
+      data: Buffer,
+      name: string,
+      options?: SaveAttachmentOptions
+    ) => {
+      const extra = options?.extraAllowedExtensions ?? []
+      if (!actual.isAllowedFileType(name) && !extra.includes(actual.getFileExtension(name))) {
         rec.timeline.push({ op: 'saveAttachment', noteId, name, refused: true })
         return {
           success: false,
@@ -202,6 +223,69 @@ interface VectorCase {
   timeZone?: string
   /** `ImportInput.options`: the Apple Notes dialog's folder pick and Notes password. */
   options?: Record<string, unknown>
+  /** OneNote: the vault's import record before the run (`importedPageIds`, version 1). */
+  importState?: Record<string, string>
+}
+
+/** A response of a OneNote Graph fixture, keyed by request path and query. */
+interface GraphRoute {
+  status?: number
+  json?: unknown
+  text?: string
+  /** A file next to the fixture, sent as is. */
+  file?: string
+}
+
+/**
+ * Microsoft Graph served from the fixture file `fixture`. Each request is recorded, so the
+ * Rust importer must ask for the same things in the same order.
+ */
+function graphFixture(fixture: string): GraphFetch {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the committed fixture's shape
+  const routes = JSON.parse(fs.readFileSync(fixture, 'utf8')) as Record<string, GraphRoute>
+  return async (url) => {
+    const { pathname, search } = new URL(url)
+    const target = pathname + search
+    rec.timeline.push({ op: 'graph', target })
+    const route = routes[target]
+    if (!route) return new Response('not in the fixture', { status: 404 })
+    const body =
+      route.file === undefined
+        ? (route.text ?? JSON.stringify(route.json))
+        : fs.readFileSync(path.join(path.dirname(fixture), route.file))
+    return new Response(body, { status: route.status ?? 200 })
+  }
+}
+
+/**
+ * `onenoteImporter.run` signed in, against the Graph fixture the case picks, in a temp vault
+ * that holds the case's import record. The pages the record holds afterwards are recorded.
+ */
+async function runOneNoteCase(input: ImportInput, ctx: ImportContext, c: VectorCase) {
+  const vault = fs.mkdtempSync(path.join(os.tmpdir(), 'memry-import-vectors-vault-'))
+  const record = path.join(vault, '.memry', 'import', 'onenote.json')
+  rec.vaultPath = vault
+  try {
+    if (c.importState) {
+      fs.mkdirSync(path.dirname(record), { recursive: true })
+      fs.writeFileSync(record, JSON.stringify({ version: 1, importedPageIds: c.importState }))
+    }
+    await runOneNoteImportWithDeps(input, ctx, {
+      clientId: 'vector',
+      getAccessToken: async () => 'token',
+      fetch: graphFixture(input.sourcePaths[0])
+    })
+    const state: { importedPageIds: Record<string, string> } = fs.existsSync(record)
+      ? JSON.parse(fs.readFileSync(record, 'utf8'))
+      : { importedPageIds: {} }
+    rec.timeline.push({
+      op: 'importState',
+      importedPageIds: Object.keys(state.importedPageIds).toSorted()
+    })
+  } finally {
+    rec.vaultPath = undefined
+    fs.rmSync(vault, { recursive: true, force: true })
+  }
 }
 
 /** NotePlan's task side, recorded: ids come from a counter. */
@@ -562,6 +646,39 @@ const SOURCES: {
         exactCreated: true,
         timeZone: 'America/New_York'
       }
+    ]
+  },
+  {
+    source: 'onenote',
+    importer: onenoteImporter,
+    // The picked path is the Graph fixture; the importer itself reads no file.
+    run: runOneNoteCase,
+    cases: [
+      { name: 'everything', sources: ['graph.json'], exactCreated: true },
+      {
+        name: 'picked-with-incompatible',
+        sources: ['graph.json'],
+        exactCreated: true,
+        options: { sectionIds: ['s-plans', 's-2023', 7], includeIncompatibleAttachments: true }
+      },
+      {
+        name: 'previously-imported',
+        sources: ['graph.json'],
+        exactCreated: true,
+        options: { sectionIds: ['s-plans'] },
+        importState: {
+          'p-notes': '2025-03-07T08:00:00.000Z',
+          'p-elsewhere': '2025-01-01T00:00:00.000Z'
+        }
+      },
+      {
+        name: 'reimport',
+        sources: ['graph.json'],
+        exactCreated: true,
+        options: { sectionIds: ['s-plans'], skipPreviouslyImported: false },
+        importState: { 'p-notes': '2025-03-07T08:00:00.000Z' }
+      },
+      { name: 'five-failures', sources: ['failing.json'], exactCreated: true }
     ]
   }
 ]
