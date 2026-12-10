@@ -1,0 +1,213 @@
+# Release sizes (#7414, #7415): builds what a release ships, prints the sizes, and fails on the
+# limits the release checks:
+# - Windows and macOS: the release build of the main binary against the payload manifest's per-file
+#   cap (`scripts/release/payload-manifest.json`, `assert-payload.mjs`). The sidecars sit far under
+#   it and are left out to keep the job short.
+# - Linux: the AppImage as the rehearsal and the release pack it (sidecars, pdfium, vpk), against
+#   the Linux installer budget (`scripts/perf/check-installer-size.mjs --set linux`).
+# These are release builds of the whole app, an hour or more each, so this runs only when a change
+# can move the sizes by itself: the release profile, the Rust flags, the Tauri configs, the packing
+# scripts and the limits. Code growth shows up in the rehearsal, which runs the same checks.
+name: Release sizes
+
+on:
+  pull_request:
+    paths:
+      - 'crates/Cargo.toml'
+      - '.cargo/config.toml'
+      - 'crates/.cargo/config.toml'
+      - 'apps/desktop-tauri/src-tauri/tauri*.json'
+      - 'apps/desktop-tauri/scripts/build-sidecars.mjs'
+      - 'scripts/release/payload-manifest.json'
+      - 'scripts/release/vpk-args.mjs'
+      - 'scripts/release/vpk-pack.mjs'
+      - 'scripts/perf/check-installer-size.mjs'
+      - '.github/workflows/release-size.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-size-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CI: true
+  HUSKY: 0
+  NODE_OPTIONS: --max-old-space-size=4096
+  CARGO_TERM_COLOR: always
+  VPK_VERSION: 1.2.161
+  MACOSX_DEPLOYMENT_TARGET: '13.0'
+  # Not a production build: without this a release build requires the production sync and
+  # calendar values (`apps/desktop-tauri/src-tauri/build_env.rs`). They do not change the size.
+  MEMRY_ENV: staging
+  VERSION: 2099.1.1
+
+jobs:
+  # Job ids and cache keys match update-bridge-rehearsal.yml, so these restore its caches.
+  windows:
+    name: Main binary size (${{ matrix.target }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: win-x64, os: windows-2022, triple: x86_64-pc-windows-msvc }
+          - { target: win-arm64, os: windows-11-arm, triple: aarch64-pc-windows-msvc }
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ./.github/actions/setup-pnpm
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: '1.98.1'
+          targets: ${{ matrix.triple }}
+      # BoringSSL (btls-sys) assembles its x86 code with NASM on Windows x64.
+      - if: runner.os == 'Windows' && runner.arch == 'X64'
+        uses: ilammy/setup-nasm@72793074d3c8cdda771dba85f6deafe00623038b # v1.5.2
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: crates
+          key: ${{ matrix.os }}
+          save-if: false
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Build
+        timeout-minutes: 150
+        shell: bash
+        run: |
+          node scripts/release/version-config.mjs "$VERSION" "$RUNNER_TEMP/version.conf.json"
+          pnpm --filter @memry/desktop-tauri exec tauri build --no-bundle --target ${{ matrix.triple }} --config "$RUNNER_TEMP/version.conf.json"
+      - name: Size against the per-file cap
+        shell: bash
+        run: |
+          dir=crates/target/${{ matrix.triple }}/release
+          case "${{ matrix.target }}" in win-*) bin=$dir/Memrynote.exe ;; *) bin=$dir/MemryNote ;; esac
+          node -e '
+            const { statSync, readFileSync } = require("node:fs")
+            const cap = JSON.parse(readFileSync("scripts/release/payload-manifest.json", "utf8")).maxFileBytes
+            const bytes = statSync(process.argv[1]).size
+            const mib = (n) => (n / 1048576).toFixed(1)
+            console.log(`${process.argv[2]} main binary: ${bytes} bytes (${mib(bytes)} MiB), cap ${cap} (${mib(cap)} MiB), headroom ${mib(cap - bytes)} MiB`)
+            if (bytes > cap) { console.log(`::error::${process.argv[1]} is ${bytes} bytes, over the cap of ${cap}`); process.exit(1) }
+          ' "$bin" "${{ matrix.target }}"
+
+  macos:
+    name: Main binary size (${{ matrix.target }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: osx-arm64, os: macos-15, triple: aarch64-apple-darwin }
+          - { target: osx-x64, os: macos-15-intel, triple: x86_64-apple-darwin }
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ./.github/actions/setup-pnpm
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: '1.98.1'
+          targets: ${{ matrix.triple }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: crates
+          key: ${{ matrix.os }}
+          save-if: false
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Build
+        timeout-minutes: 150
+        shell: bash
+        run: |
+          node scripts/release/version-config.mjs "$VERSION" "$RUNNER_TEMP/version.conf.json"
+          pnpm --filter @memry/desktop-tauri exec tauri build --no-bundle --target ${{ matrix.triple }} --config "$RUNNER_TEMP/version.conf.json"
+      - name: Size against the per-file cap
+        shell: bash
+        run: |
+          dir=crates/target/${{ matrix.triple }}/release
+          case "${{ matrix.target }}" in win-*) bin=$dir/Memrynote.exe ;; *) bin=$dir/MemryNote ;; esac
+          node -e '
+            const { statSync, readFileSync } = require("node:fs")
+            const cap = JSON.parse(readFileSync("scripts/release/payload-manifest.json", "utf8")).maxFileBytes
+            const bytes = statSync(process.argv[1]).size
+            const mib = (n) => (n / 1048576).toFixed(1)
+            console.log(`${process.argv[2]} main binary: ${bytes} bytes (${mib(bytes)} MiB), cap ${cap} (${mib(cap)} MiB), headroom ${mib(cap - bytes)} MiB`)
+            if (bytes > cap) { console.log(`::error::${process.argv[1]} is ${bytes} bytes, over the cap of ${cap}`); process.exit(1) }
+          ' "$bin" "${{ matrix.target }}"
+
+  linux:
+    name: AppImage size (linux-x64)
+    runs-on: ubuntu-22.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ./.github/actions/setup-pnpm
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: '1.98.1'
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: crates
+          key: ubuntu-22.04
+          save-if: false
+      - name: Install system libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev squashfs-tools libfuse2
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 9.0.x
+      - name: Install vpk
+        run: |
+          dotnet tool update -g vpk --version "$VPK_VERSION"
+          echo "$HOME/.dotnet/tools" >> "$GITHUB_PATH"
+          "$HOME/.dotnet/tools/vpk" -h | head -3 | grep -F "Velopack CLI $VPK_VERSION"
+      - uses: ./.github/actions/ort-static
+        with:
+          token: ${{ github.token }}
+          repository: memrynote/memry
+      - uses: ./.github/actions/tesseract-sources
+        with:
+          save: false
+      - name: Build the sidecars and fetch pdfium
+        timeout-minutes: 60
+        run: node apps/desktop-tauri/scripts/build-sidecars.mjs --target x86_64-unknown-linux-gnu
+      - name: Build AppImage
+        timeout-minutes: 90
+        run: |
+          node scripts/release/version-config.mjs "$VERSION" "$RUNNER_TEMP/version.conf.json"
+          pnpm --filter @memry/desktop-tauri exec tauri build --bundles appimage --config src-tauri/tauri.release.conf.json --config "$RUNNER_TEMP/version.conf.json"
+      - name: Extract AppDir
+        run: |
+          appimage="$(ls crates/target/release/bundle/appimage/*.AppImage)"
+          chmod +x "$appimage"
+          "$appimage" --appimage-extract >/dev/null
+          rm -rf MemryNote.AppDir && mv squashfs-root MemryNote.AppDir
+          ls -l MemryNote.AppDir/usr/bin
+      - name: Check the payload
+        run: node scripts/release/assert-payload.mjs MemryNote.AppDir linux
+      - name: Pack
+        run: |
+          mkdir -p out
+          printf 'Size check build.\n' > "$RUNNER_TEMP/notes.md"
+          node scripts/release/vpk-pack.mjs linux-x64 --version "$VERSION" \
+            --pack-dir MemryNote.AppDir --output-dir out --delta None \
+            --release-notes "$RUNNER_TEMP/notes.md"
+          ls -l out
+      # The same step as the rehearsal's Linux pack job.
+      - name: Check the installer size
+        run: |
+          mkdir -p sized
+          ln -f out/MemryNote.AppImage "sized/MemryNote-$VERSION-x86_64.AppImage"
+          ln -f "out/MemryNote-$VERSION-linux-full.nupkg" sized/
+          node scripts/perf/check-installer-size.mjs sized --version "$VERSION" --set linux
