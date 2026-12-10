@@ -27,7 +27,10 @@ use tauri::{AppHandle, WebviewWindow, Wry};
 fn ns_window(window: &WebviewWindow<Wry>) -> Option<&NSWindow> {
     let pointer = window
         .ns_window()
-        .map_err(|error| tracing::warn!(scope = "StickyEdgeTab", "no NSWindow: {error}"))
+        .map_err(|error| {
+            let label = window.label();
+            tracing::warn!(scope = "MacWindow", "no NSWindow for {label}: {error}");
+        })
         .ok()?;
     // SAFETY: tao's NSWindow, alive while `window` is; used on the main thread only.
     unsafe { pointer.cast::<NSWindow>().as_ref() }
