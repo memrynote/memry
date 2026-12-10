@@ -28,8 +28,9 @@ pub(super) const MAX_FOLDER_DEPTH: usize = 32;
 /// folder surfaces at its account's top level, as a folder of a ZPARENT cycle does.
 pub(super) const MAX_TREE_DEPTH: usize = 64;
 
-/// `ACCESS_DENIED_HINT`.
-pub const ACCESS_DENIED_HINT: &str = "Memry could not read the Apple Notes data. Click \u{201c}Select Apple Notes folder\u{201d} and choose the \u{201c}group.com.apple.notes\u{201d} folder when the picker opens \u{2014} that grants access without Full Disk Access. If it still fails, grant Full Disk Access to Memry (or \u{201c}Electron\u{201d} in development) in System Settings \u{2192} Privacy & Security, then reopen the app.";
+/// `ACCESS_DENIED_HINT`, without Electron's `(or "Electron" in development)`: no Tauri build runs
+/// as an app named Electron.
+pub const ACCESS_DENIED_HINT: &str = "Memry could not read the Apple Notes data. Click \u{201c}Select Apple Notes folder\u{201d} and choose the \u{201c}group.com.apple.notes\u{201d} folder when the picker opens \u{2014} that grants access without Full Disk Access. If it still fails, grant Full Disk Access to Memry in System Settings \u{2192} Privacy & Security, then reopen the app.";
 
 /// `LOCKED_NOTES_FROM_WHERE` (`nd` the note data, `zcso` the note row); bind ICNote.
 pub(super) const LOCKED_NOTES_FROM_WHERE: &str = "FROM zicnotedata AS nd JOIN ziccloudsyncingobject AS zcso ON zcso.z_pk = nd.znote WHERE zcso.z_ent = ? AND zcso.ztitle1 IS NOT NULL AND zcso.zispasswordprotected = 1";

@@ -19,6 +19,7 @@ use memry_desktop::journal::JournalEntryView;
 use memry_desktop::journal::update::DayUpdate;
 use memry_desktop::journal::write::NewDay;
 use memry_desktop::notes::identity::NotesIdentity;
+use memry_desktop::notes::read;
 use memry_desktop::notes::service::NotesService;
 use memry_desktop::services::inbox_jobs::InboxJobs;
 use memry_desktop::services::web_fetch::{Limits, WebFetch};
@@ -312,4 +313,51 @@ async fn a_raindrop_row_lands_as_a_complete_link_and_only_a_web_link_fetches_its
         .filter(|event| matches!(event, ImportWriteEvent::InboxCaptured { .. }))
         .count();
     assert_eq!(captured, 3);
+}
+
+/// #7424: an Evernote note with an empty title is written as Electron's `createNote` writes
+/// it (`notes-crud.ts:296` checks no title; `sanitizeFilename`, `file-ops.ts:506-509`, names
+/// the file `untitled`, and `generateUniquePath` numbers the next one), its title kept empty.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_evernote_note_with_an_empty_title_lands_as_untitled() {
+    let run = Run::new();
+    let note = |title: &str| {
+        format!(
+            "<note><title>{title}</title><content><![CDATA[<en-note><div>body</div></en-note>]]></content></note>"
+        )
+    };
+    run.source_file(
+        "Notes.enex",
+        &format!(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?><en-export>{}{}{}</en-export>",
+            note(""),
+            note("   "),
+            note("Kept"),
+        ),
+    );
+
+    let summary = run
+        .import(
+            "evernote",
+            run.source.path().join("Notes.enex").display().to_string(),
+        )
+        .await;
+
+    assert_eq!(summary.imported, 3, "{summary:?}");
+    assert!(summary.failed.is_empty(), "{summary:?}");
+    let rows = run._e.rows();
+    let paths: Vec<&str> = rows.iter().map(|(_, path)| path.as_str()).collect();
+    assert_eq!(
+        paths,
+        [
+            "Evernote/Notes/Kept.md",
+            "Evernote/Notes/untitled 1.md",
+            "Evernote/Notes/untitled.md",
+        ]
+    );
+    let titles: Vec<String> = (rows.iter())
+        .map(|(id, _)| read::title(&run.open, id).unwrap().unwrap())
+        .collect();
+    assert_eq!(titles, ["Kept", "", ""]);
+    assert_eq!(run._e.read("Evernote/Notes/untitled.md"), "body\n");
 }

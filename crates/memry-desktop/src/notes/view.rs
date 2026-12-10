@@ -45,11 +45,12 @@ pub struct NoteCreateInput {
 impl NoteCreateInput {
     /// The note `notes:create` makes. The title and tag limits are this command's alone:
     /// Electron checks `NoteCreateSchema` at its IPC handler (`notes-handlers.ts`) and never in
-    /// `createNote`, so an importer's longer title is kept, its file name cut to 200 units
-    /// (`sanitize_filename`, #6292), and so are its tags (#6294).
+    /// `createNote`, so an importer's empty title is kept, its file `untitled` (#7424), a longer
+    /// one too, its file name cut to 200 units (`sanitize_filename`, #6292), and so are its
+    /// tags (#6294).
     pub fn into_new_note(self) -> Result<NewNoteFile, NotesError> {
         let units = |text: &str| text.encode_utf16().count();
-        if units(&self.title) > MAX_TITLE_UNITS {
+        if self.title.is_empty() || units(&self.title) > MAX_TITLE_UNITS {
             return Err(NotesError::InvalidTitle);
         }
         let tags = self.tags.unwrap_or_default();
