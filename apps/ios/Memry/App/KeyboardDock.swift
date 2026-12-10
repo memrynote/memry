@@ -23,14 +23,24 @@ final class KeyboardDock {
         // Every show, hide and move of the keys, docked or floating, comes
         // with a frame change carrying where they end. Before SwiftUI lays the
         // move out, and once more after it, for a sheet or a page that came
-        // up with the caret.
-        for name in [UIResponder.keyboardWillChangeFrameNotification, UIResponder.keyboardDidChangeFrameNotification] {
+        // up with the caret. A show comes only with keys that dock: the
+        // floating keyboard and the editor's toolbar over it change frames
+        // without one.
+        let names = [
+            UIResponder.keyboardWillShowNotification,
+            UIResponder.keyboardWillChangeFrameNotification,
+            UIResponder.keyboardDidChangeFrameNotification
+        ]
+        for name in names {
             _ = NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { note in
                 let end = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect
                 let screen = note.object as? UIScreen
+                let shows = name == UIResponder.keyboardWillShowNotification
                 MainActor.assumeIsolated {
                     let dock = KeyboardDock.shared
-                    if let end, let screen, let floats = Self.floats(end, on: screen.bounds) { dock.floats = floats }
+                    if let end, let screen, let floats = Self.floats(end, on: screen.bounds, shows: shows) {
+                        dock.floats = floats
+                    }
                     dock.applyRegions()
                 }
             }
@@ -39,17 +49,16 @@ final class KeyboardDock {
 
     /// Whether `keys`, the frame the keys end at, float, or `nil` when the
     /// frame says nothing about it. Keys that end above the screen's bottom
-    /// edge float: the floating keyboard, or a split one. Keys at that edge
-    /// taller than a bar are docked, and a frame running past it is a
-    /// hardware keyboard's: both keep SwiftUI's own keyboard avoidance.
-    /// Says nothing: keys with no height, as undocking ends with a hide to
-    /// the bottom edge after the frame that floats; and a bar alone at that
-    /// edge, which is the editor's toolbar over floating keys.
-    private nonisolated static func floats(_ keys: CGRect, on screen: CGRect) -> Bool? {
+    /// edge float: the floating keyboard, or a split one. Keys that `shows`
+    /// at that edge or past it dock: the docked keyboard, or a hardware
+    /// keyboard's bar. Anything else says nothing: a hide, as undocking ends
+    /// with one to the bottom edge after the frame that floats; and the
+    /// editor's toolbar alone at the edge over floating keys, however tall a
+    /// suggestion menu makes it.
+    private nonisolated static func floats(_ keys: CGRect, on screen: CGRect, shows: Bool) -> Bool? {
         guard keys.height > 0 else { return nil }
         if keys.maxY < screen.maxY - 0.5 { return true }
-        if keys.maxY > screen.maxY + 0.5 { return false }
-        return keys.height > 200 ? false : nil
+        return shows ? false : nil
     }
 
     private func applyRegions() {
