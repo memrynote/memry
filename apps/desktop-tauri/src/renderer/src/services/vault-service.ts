@@ -16,6 +16,7 @@ import {
   type VaultNoticeList
 } from '../../../generated/bindings'
 import { createLogger } from '../lib/logger'
+import { subscribeToEvent } from './tauri-event'
 
 const log = createLogger('VaultService')
 
@@ -293,9 +294,15 @@ export function onVaultNotices(callback: (list: VaultNoticeList) => void): () =>
  * Subscribe to reindex progress, as the percentage Electron's `vault:index-progress` carried.
  * Returns unsubscribe function.
  */
-export function onVaultIndexProgress(callback: (progress: number) => void): () => void {
-  return subscribe(events.vaultIndexProgressEvent, ({ indexBuilt, indexTotal }) =>
-    callback(indexTotal === 0 ? 100 : Math.round((indexBuilt * 100) / indexTotal))
+export function onVaultIndexProgress(
+  callback: (progress: number) => void,
+  onListening?: () => void
+): () => void {
+  return subscribeToEvent(
+    events.vaultIndexProgressEvent,
+    ({ indexBuilt, indexTotal }) =>
+      callback(indexTotal === 0 ? 100 : Math.round((indexBuilt * 100) / indexTotal)),
+    onListening
   )
 }
 
