@@ -272,9 +272,7 @@ impl Applier {
             file_type,
             size,
             content_hash,
-            file_hash: file
-                .map(|file| file.hash)
-                .or_else(|| self.coarse_baseline(path, file_type, modified_ms)),
+            file_hash: file.map(|file| file.hash),
         };
         if let Err(error) = lane.put(&note_id, path, stat) {
             tracing::error!(scope = SCOPE, note_id, "the row was not recorded: {error}");
@@ -418,7 +416,8 @@ impl Applier {
                 }
             }
         } else {
-            let baseline = self.coarse_baseline(path, file_type, modified_ms);
+            let baseline =
+                self.coarse_baseline(path, file_type, (size, modified_ms), row.file_size);
             if row.file_size == i64::try_from(size).ok()
                 && modified_ms <= row.indexed_at
                 && (!coarse_mtime(modified_ms) || baseline.is_some() && baseline == row.file_hash)

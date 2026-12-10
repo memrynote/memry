@@ -8,6 +8,10 @@ use crate::vault::note_file::{NoteFile, NoteFileError, hash_file, read_note};
 use crate::vault::paths::resolve_vault_file;
 use crate::vault::watch::reconcile::coarse_mtime;
 
+/// The largest file whose bytes [`Applier::coarse_baseline`] reads under the rows' lane: a
+/// document or an image, not a video.
+pub(super) const BASELINE_MAX_BYTES: u64 = 16 * 1024 * 1024;
+
 /// Why [`Applier::read`] has no note file.
 pub(super) enum Unread {
     /// No file was there when it was read: gone, or missing for a moment mid-save. Retried
@@ -71,20 +75,32 @@ impl Applier {
     /// The bytes' hash of a file that is not markdown and whose mtime is whole seconds, where
     /// only the bytes tell a same-size edit inside the tick from none (`coarse_mtime`). Its row
     /// keeps it as the baseline the watcher compares with (`watch::home`), so it follows the
-    /// note through an app move, which leaves the watcher's report at the old path. `None` for
-    /// any other file, and for one that did not hash.
+    /// note through an app move, which leaves the watcher's report at the old path. Read under
+    /// the rows' lane, so only when the size the row names is kept, as the watcher reads only a
+    /// kept stat (a copy in progress grows at every fact), and only up to
+    /// [`BASELINE_MAX_BYTES`]. `None` otherwise, and for a file that did not hash: the file
+    /// then counts as changed whenever its stat looks kept, as it did before it had a baseline.
     pub(super) fn coarse_baseline(
         &self,
         path: &str,
         file_type: FileType,
-        modified_ms: i64,
+        (size, modified_ms): (u64, i64),
+        row_size: Option<i64>,
     ) -> Option<String> {
-        if file_type == FileType::Markdown || !coarse_mtime(modified_ms) {
+        if file_type == FileType::Markdown
+            || !coarse_mtime(modified_ms)
+            || size > BASELINE_MAX_BYTES
+            || row_size != i64::try_from(size).ok()
+        {
             return None;
         }
         hash_file(&self.root, path)
             .inspect_err(|error| {
-                tracing::warn!(scope = SCOPE, "a whole-second file did not hash: {error}");
+                tracing::warn!(
+                    scope = SCOPE,
+                    path,
+                    "a whole-second file did not hash: {error}"
+                );
             })
             .ok()
             .flatten()
