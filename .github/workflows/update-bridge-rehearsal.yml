@@ -140,6 +140,7 @@ jobs:
           node scripts/release/pe-imports.mjs pack/Memrynote.exe
           node scripts/release/pe-imports.mjs pack/memry-ml-worker.exe
           node scripts/release/pe-imports.mjs pack/memrynote-cli.exe
+          node scripts/release/pe-imports.mjs pack/pdfium/pdfium.dll
       - name: Check the payload
         run: node scripts/release/assert-payload.mjs pack windows
       - name: The bundled worker opens a PDF with the bundled pdfium

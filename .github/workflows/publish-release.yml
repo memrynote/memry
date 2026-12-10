@@ -515,7 +515,11 @@ jobs:
         run: node scripts/release/stage-payload.mjs win ${{ matrix.triple }} pack
 
       - name: Check the exe needs no VC++ redistributable
-        run: node scripts/release/pe-imports.mjs pack/Memrynote.exe
+        run: |
+          node scripts/release/pe-imports.mjs pack/Memrynote.exe
+          node scripts/release/pe-imports.mjs pack/memry-ml-worker.exe
+          node scripts/release/pe-imports.mjs pack/memrynote-cli.exe
+          node scripts/release/pe-imports.mjs pack/pdfium/pdfium.dll
 
       - name: Check the payload
         run: node scripts/release/assert-payload.mjs pack windows

@@ -63,8 +63,9 @@ export function bundledPackSha256(ocrSource) {
 
 /**
  * A sidecar's release cargo build. It runs from `crates/` so `crates/.cargo/config.toml` applies:
- * its `[env]` gives whisper.cpp the static VC runtime (`/MT`) the worker links, and a build from
- * the repo root fails to link on Windows x64 with LNK2038 and LNK2005 (crates/AGENTS.md, whisper.cpp).
+ * its `[env]` turns off whisper.cpp's `-march=native`. The static VC runtime (`/MT`) comes from the
+ * repo-root `.cargo/config.toml` (`+crt-static`), which cargo reads from here too; that file's
+ * `[env]` entries keep whisper.cpp `/MT` even when a `RUSTFLAGS` variable replaces the flag.
  */
 export function sidecarBuild(crate, bin, triple) {
   return {
