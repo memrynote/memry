@@ -76,9 +76,10 @@ impl SyncBatch {
     }
 
     /// Syncs every file recorded and its folder, then flushes the drive's cache once (module
-    /// doc). A file gone since (an attachment its note discarded) needs nothing. A sync that
-    /// fails is logged: the files are in place either way.
-    pub fn flush(&mut self) {
+    /// doc), and answers whether every sync succeeded. A file or folder gone since (an
+    /// attachment its note discarded) needs nothing. A sync that fails is logged: the files are
+    /// in place either way, but not known to be on disk.
+    pub fn flush(&mut self) -> bool {
         let files = mem::take(&mut self.files);
         let folders: BTreeSet<&Path> = files.iter().filter_map(|file| file.parent()).collect();
         let mut failed = 0_usize;
@@ -97,7 +98,8 @@ impl SyncBatch {
         for folder in folders {
             match File::open(folder).and_then(|dir| fsync(&dir).map(|()| (dir, folder))) {
                 Ok(dir) => last = Some(dir),
-                Err(error) => fail(folder, error),
+                Err(error) if error.kind() != io::ErrorKind::NotFound => fail(folder, error),
+                Err(_) => {}
             }
         }
         // `F_FULLFSYNC` on macOS: the drive writes out its whole cache, every file's bytes above.
@@ -116,6 +118,7 @@ impl SyncBatch {
                 "a batch of new files did not all sync"
             );
         }
+        first.is_none()
     }
 }
 

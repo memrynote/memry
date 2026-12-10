@@ -238,38 +238,77 @@ fn a_new_file_lost_before_its_batch_synced_deletes_and_erases_nothing() {
     };
     let ((lost, lost_path), (emptied, emptied_path)) = (id_of(0), id_of(1));
     let unsettled = e.core().note_files().by_id(&lost).unwrap().unwrap();
-    assert_eq!(
-        (unsettled.content_hash, unsettled.file_hash),
-        (None, None),
-        "a row names its file before the file was synced"
-    );
+    let unsettled = (unsettled.content_hash, unsettled.file_hash);
     let body = e.body(&emptied);
     assert!(body.contains("The last line of 1."), "{body:?}");
-    // The power cut: the rows and the queue stay, these two files do not, and nothing after
-    // it ran.
-    std::fs::remove_file(e.vault.join(&lost_path)).unwrap();
-    std::fs::write(e.vault.join(&emptied_path), "").unwrap();
-    let (before_lost, before_emptied) = (queued(&e, &lost), queued(&e, &emptied));
-    // A drop syncs the files left; only `finish` or a full batch settles the rows.
+    let before = (queued(&e, &lost), queued(&e, &emptied), body);
+    // The power cut: the app stops with its rows and queue as they are. A drop syncs the
+    // files left, and nothing settles the rows.
     drop(sink);
     e.close();
+    // What the disk kept of two files the batch had not synced, seen first by the next open.
+    std::fs::remove_file(e.vault.join(&lost_path)).unwrap();
+    std::fs::write(e.vault.join(&emptied_path), "").unwrap();
 
     e.open();
     e.facts_until(indexed);
     std::thread::sleep(memry_desktop::vault::consumer::EMPTIED_SETTLE + crate::vault_env::QUIET);
     e.after_reconcile();
-    assert_eq!(
-        queued(&e, &lost),
-        before_lost,
-        "the lost file's note was pushed"
+    let after = (queued(&e, &lost), queued(&e, &emptied), e.body(&emptied));
+    assert_eq!(after, before, "the next open pushed a delete or an erase");
+    assert!(
+        e.core().note_files().by_id(&lost).unwrap().is_some(),
+        "the lost file's note is gone"
     );
+    // The walk names the files the disk kept.
+    for (id, path) in e.rows() {
+        if id == lost || id == emptied {
+            continue;
+        }
+        let row = e.core().note_files().by_id(&id).unwrap().unwrap();
+        let hash = Some(content_hash(&e.read(&path)));
+        assert_eq!(
+            (row.content_hash, row.file_hash),
+            (hash.clone(), hash),
+            "{path}"
+        );
+    }
     assert_eq!(
-        queued(&e, &emptied),
-        before_emptied,
-        "the emptied file's note was pushed"
+        unsettled,
+        (None, None),
+        "a row named its file before the file was synced"
     );
-    assert!(e.core().note_files().by_id(&lost).unwrap().is_some());
-    assert_eq!(e.body(&emptied), body, "the emptied file's body changed");
+}
+
+/// A batch whose flush could not sync a file writes no hashes: its files are not known to be
+/// on disk. Here one file cannot be opened for its sync.
+#[cfg(unix)]
+#[test]
+fn a_batch_that_did_not_sync_names_no_files() {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let mut kept: Option<Arc<dyn SecureStore>> = None;
+    let mut e = env(|store| {
+        kept = Some(store.clone());
+        Some(NotesIdentity::new(store))
+    });
+    let store = kept.unwrap();
+    e.open();
+    e.facts_until(indexed);
+    let source = tempfile::tempdir().unwrap();
+    write_source(source.path());
+    let sink = core_sink(e.session.current().unwrap(), &e.tier, store);
+    import(&sink, source.path(), |_| {});
+    let rows = e.rows();
+    let unreadable = e.vault.join(&rows[0].1);
+    std::fs::set_permissions(&unreadable, std::fs::Permissions::from_mode(0o000)).unwrap();
+    sink.finish();
+
+    for (id, path) in rows {
+        let row = e.core().note_files().by_id(&id).unwrap().unwrap();
+        assert_eq!((row.content_hash, row.file_hash), (None, None), "{path}");
+    }
+    std::fs::set_permissions(&unreadable, std::fs::Permissions::from_mode(0o644)).unwrap();
 }
 
 #[test]

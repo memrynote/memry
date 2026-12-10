@@ -186,6 +186,25 @@ async fn a_noteplan_calendar_note_makes_its_day_or_goes_below_the_days_own_text(
     );
 }
 
+/// Two calendar files of one date in one run: the second goes below the day the first made,
+/// though that day's row waits for its batch's sync.
+#[tokio::test(flavor = "multi_thread")]
+async fn two_noteplan_calendar_files_of_one_date_both_reach_the_day() {
+    let run = Run::new();
+    run.source_file("Calendar/20240116.md", "From the markdown file\n");
+    run.source_file("Calendar/20240116.txt", "From the text file\n");
+
+    let summary = run
+        .import("noteplan", run.source.path().display().to_string())
+        .await;
+
+    assert_eq!(summary.imported, 2, "{summary:?}");
+    assert!(summary.failed.is_empty(), "{summary:?}");
+    let day = run.day("2024-01-16").expect("the day").content;
+    assert!(day.contains("From the markdown file"), "{day:?}");
+    assert!(day.contains("From the text file"), "{day:?}");
+}
+
 /// The importer reads the day, a save lands, then the importer writes the entry it built over
 /// the text it read: the save stays, the import below it.
 #[tokio::test(flavor = "multi_thread")]

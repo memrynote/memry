@@ -80,10 +80,16 @@ impl CoreSink {
         let mut syncs = self.syncs.lock().unwrap_or_else(PoisonError::into_inner);
         let written = syncs.defer(write);
         if syncs.len() >= FLUSH_AFTER {
-            syncs.flush();
-            self.notes.settle_held_rows(&self.open);
+            self.settle(&mut syncs);
         }
         written
+    }
+
+    /// Flushes the batch, then writes the rows held for its files: only when every sync
+    /// succeeded, else they stay without hashes ([`crate::notes::held_rows`]).
+    fn settle(&self, syncs: &mut SyncBatch) {
+        let synced = syncs.flush();
+        self.notes.settle_held_rows(&self.open, synced);
     }
 }
 
@@ -207,6 +213,11 @@ impl ImportSink for CoreSink {
     }
 
     fn create_journal_entry(&self, entry: ImportedJournalEntry) -> Result<(), SinkError> {
+        // A day this batch made has no hashes until the batch settles, and a write to it would
+        // read that row as a file the app never read: a second calendar file of one date.
+        if self.notes.holds_row(&self.day_id(&entry.date)?) {
+            self.settle(&mut self.syncs.lock().unwrap_or_else(PoisonError::into_inner));
+        }
         self.batched(|| self.write_day(entry))
     }
 
@@ -243,8 +254,6 @@ impl ImportSink for CoreSink {
     }
 
     fn finish(&self) {
-        let mut syncs = self.syncs.lock().unwrap_or_else(PoisonError::into_inner);
-        syncs.flush();
-        self.notes.settle_held_rows(&self.open);
+        self.settle(&mut self.syncs.lock().unwrap_or_else(PoisonError::into_inner));
     }
 }

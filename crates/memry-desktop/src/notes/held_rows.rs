@@ -80,26 +80,51 @@ impl NotesService {
         Ok(())
     }
 
-    /// Writes the rows held for `open`'s vault, once their files were synced
-    /// ([`SyncBatch::flush`](crate::vault::fs_atomic::SyncBatch::flush)). A row that changed
-    /// since, or whose file is not the size written, is left to the watcher.
-    pub fn settle_held_rows(&self, open: &OpenVault) {
+    /// Whether a row of `note_id` is held, its row without hashes until the batch settles.
+    pub(crate) fn holds_row(&self, note_id: &str) -> bool {
+        (self
+            .held_rows
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner))
+        .iter()
+        .any(|row| row.note_id == note_id)
+    }
+
+    /// Writes the rows held for `open`'s vault once their batch's flush `synced` every file
+    /// ([`SyncBatch::flush`](crate::vault::fs_atomic::SyncBatch::flush)). After a sync that
+    /// failed, no held row is written: their files are not known to be on disk, and the next
+    /// open's walk records the hashes of the files it finds. A row that changed since, or whose
+    /// file is not the size written, is left to the watcher. Rows held for a vault no longer
+    /// open are dropped.
+    pub fn settle_held_rows(&self, open: &OpenVault, synced: bool) {
         let rows = self.tier.rows();
-        let Ok(session) = rows.session_for(&open.vault) else {
-            return;
-        };
+        let session = rows.session_for(&open.vault).ok();
         let held: Vec<HeldRow> = {
             let mut all = self
                 .held_rows
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner);
-            let (mine, others) = std::mem::take(&mut *all)
+            let (mine, stale): (Vec<HeldRow>, Vec<HeldRow>) = std::mem::take(&mut *all)
                 .into_iter()
-                .partition(|row| row.session == session);
-            *all = others;
+                .partition(|row| Some(row.session) == session);
+            if !stale.is_empty() {
+                tracing::info!(
+                    scope = SCOPE,
+                    rows = stale.len(),
+                    "rows held for a closed vault are dropped; its next open reads their files"
+                );
+            }
             mine
         };
-        if held.is_empty() {
+        let Some(session) = session.filter(|_| !held.is_empty()) else {
+            return;
+        };
+        if !synced {
+            tracing::warn!(
+                scope = SCOPE,
+                rows = held.len(),
+                "new notes' files did not all sync; their rows wait for the next open"
+            );
             return;
         }
         let mut lane = match rows.lane_of(session) {
@@ -109,9 +134,18 @@ impl NotesService {
                 return;
             }
         };
-        let settled: Vec<_> = held
+        let (settled, left): (Vec<HeldRow>, Vec<HeldRow>) = held
             .into_iter()
-            .filter(|row| unchanged(&lane, open, row))
+            .partition(|row| unchanged(&lane, open, row));
+        for row in &left {
+            tracing::info!(
+                scope = SCOPE,
+                note_id = row.note_id,
+                "a new note's row changed before its batch synced; the watcher records it"
+            );
+        }
+        let settled: Vec<_> = settled
+            .into_iter()
             .map(|row| {
                 let mark = (row.at, StampMark::At(row.mark));
                 (row.note_id, row.path, row.stat, mark)
