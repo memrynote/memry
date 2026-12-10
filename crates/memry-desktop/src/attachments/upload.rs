@@ -114,7 +114,7 @@ impl Uploads {
     ) -> Result<String, AttachmentError> {
         check(
             note_id,
-            file_name,
+            Name::Fresh(file_name),
             usize::try_from(size).unwrap_or(usize::MAX),
         )?;
         writable_note(open, note_id)?;

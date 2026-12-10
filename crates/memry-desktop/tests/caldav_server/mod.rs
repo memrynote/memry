@@ -216,11 +216,19 @@ async fn answer<S: AsyncRead + AsyncWrite + Unpin>(
             headers,
             body,
         } => {
+            // A `content-length` header of the reply's own declares a length the body does not
+            // have: a server announcing a body too large to send.
+            let declared = headers
+                .iter()
+                .find(|(name, _)| name.eq_ignore_ascii_case("content-length"))
+                .map_or_else(|| body.len().to_string(), |(_, value)| value.clone());
             let mut out = format!(
-                "HTTP/1.1 {status} X\r\ncontent-length: {}\r\nconnection: close\r\n",
-                body.len()
+                "HTTP/1.1 {status} X\r\ncontent-length: {declared}\r\nconnection: close\r\n"
             );
-            for (name, value) in headers {
+            for (name, value) in headers
+                .iter()
+                .filter(|(name, _)| !name.eq_ignore_ascii_case("content-length"))
+            {
                 out.push_str(&format!("{name}: {value}\r\n"));
             }
             out.push_str("\r\n");

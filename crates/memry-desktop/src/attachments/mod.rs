@@ -40,6 +40,7 @@ use crate::vault::paths::{is_js_space, sanitize_filename};
 
 mod actions;
 mod delete;
+mod naming;
 mod pasted;
 mod reconcile;
 mod references;
@@ -53,14 +54,15 @@ pub use actions::{AttachmentInfo, AttachmentLocation, existing, list, locate};
 #[cfg(feature = "test-hooks")]
 pub use delete::delete_checked;
 pub use delete::{DeletedAttachment, delete, discard_unwritten};
+use naming::{Name, check};
 pub use pasted::{PasteFailure, PastedAttachmentSource, adopt_pasted};
 pub use reconcile::{PlannedRename, plan_renames, reconcile_downloaded_name, reconcile_renames};
 pub use references::{
     Incomplete, ReferenceScan, filenames, find_references, names_file, scan_steps,
 };
 pub use remote::{
-    FetchedImage, MAX_REMOTE_BYTES, RemoteFailure, RemoteImages, image_file_name, save_exact,
-    save_fetched,
+    FetchedImage, MAX_REMOTE_BYTES, RemoteFailure, RemoteImages, image_file_name, save_allowing,
+    save_exact, save_fetched,
 };
 #[cfg(feature = "test-hooks")]
 pub use rename::rename_checked;
@@ -435,14 +437,6 @@ pub fn save_checked(
     )
 }
 
-/// The name a stored file takes: the given one behind a fresh random prefix, or exactly the
-/// given one ([`save_exact`]), never replacing a file there.
-#[derive(Clone, Copy)]
-enum Name<'a> {
-    Fresh(&'a str),
-    Exact(&'a str),
-}
-
 fn save_with(
     vault: &Path,
     note_id: &str,
@@ -466,24 +460,6 @@ fn save_with(
     )
 }
 
-/// The refusals of a note id, a type or a size, before anything is written.
-fn check(note_id: &str, file_name: &str, size: usize) -> Result<(), AttachmentError> {
-    if !is_note_id(note_id) {
-        return Err(AttachmentError::InvalidNote);
-    }
-    let ext = extension(file_name);
-    if !is_allowed_extension(ext) {
-        return Err(AttachmentError::UnsupportedType(ext.to_ascii_lowercase()));
-    }
-    if size > MAX_FILE_SIZE {
-        return Err(AttachmentError::TooLarge {
-            size,
-            limit: MAX_FILE_SIZE,
-        });
-    }
-    Ok(())
-}
-
 /// Places a file of `size` bytes in the note's attachments folder under a fresh stored name:
 /// `place` creates it at the target it is given, never replacing a file, and calls the recheck
 /// right before the file takes its name. The bytes come from memory ([`save`]) or from a
@@ -497,8 +473,8 @@ fn store(
     before_recheck: &mut dyn FnMut(&Path),
     place: &mut dyn FnMut(&Path, BeforeCommit<'_>) -> Result<(), WriteError>,
 ) -> Result<SavedAttachment, AttachmentError> {
-    let (Name::Fresh(file_name) | Name::Exact(file_name)) = name;
-    check(note_id, file_name, size)?;
+    let file_name = name.file_name();
+    check(note_id, name, size)?;
     // One level at a time, each checked before the next is made through it.
     create_dir(&vault.join(ATTACHMENTS_DIR))?;
     inside_vault(vault, ATTACHMENTS_DIR)?;
@@ -510,7 +486,7 @@ fn store(
     let stored = loop {
         let stored = match name {
             Name::Exact(_) => file_name.to_owned(),
-            Name::Fresh(_) => stored_name(&random_prefix(), file_name),
+            Name::Fresh(_) | Name::FreshAllowing(..) => stored_name(&random_prefix(), file_name),
         };
         let target = folder.join(&stored);
         let mut recheck = || {
@@ -524,7 +500,7 @@ fn store(
             Ok(()) => break stored,
             Err(error)
                 if error.already_exists()
-                    && matches!(name, Name::Fresh(_))
+                    && !matches!(name, Name::Exact(_))
                     && attempt + 1 < NAME_ATTEMPTS =>
             {
                 attempt += 1

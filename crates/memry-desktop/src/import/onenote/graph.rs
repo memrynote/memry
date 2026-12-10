@@ -15,11 +15,12 @@ use std::time::Duration;
 
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
+use tokio::sync::mpsc::UnboundedSender;
 use tokio_util::sync::CancellationToken;
 
 use super::auth::OneNoteAuth;
 use super::error::OneNoteError;
-use super::map_tree::{OneNoteNotebook, OneNotePage};
+use super::map_tree::{OneNoteNotebook, OneNotePage, OneNoteSection};
 use super::page_dom::is_graph_resource_url;
 use crate::http::{ReadError, read_capped};
 use crate::uri::encode_uri_component;
@@ -39,8 +40,9 @@ pub const MAX_LIST_PAGES: usize = 1000;
 pub const MAX_LIST_BODY: usize = 16 * 1024 * 1024;
 /// A page's HTML and InkML.
 pub const MAX_PAGE_BODY: usize = 64 * 1024 * 1024;
-/// One image or file attachment.
-pub const MAX_BINARY_BODY: usize = 512 * 1024 * 1024;
+/// One image or file attachment: the vault's attachment limit, so a larger one is refused by
+/// its `Content-Length`, or as soon as its body passes the limit, instead of downloaded.
+pub const MAX_BINARY_BODY: usize = crate::attachments::MAX_FILE_SIZE;
 /// Each request, its body included: a listing, a page, an attachment. Electron's `fetch` had none.
 const LIST_DEADLINE: Duration = Duration::from_secs(60);
 const PAGE_DEADLINE: Duration = Duration::from_secs(120);
@@ -77,6 +79,47 @@ pub struct OneNoteNotebookDto {
     pub section_groups: Vec<OneNoteSectionGroupDto>,
 }
 
+impl OneNoteNotebookDto {
+    /// `flattenNotebookSections`: every section of the notebook, each with the names of the
+    /// section groups above it.
+    pub fn sections(&self) -> Vec<OneNoteSection> {
+        fn visit(
+            notebook_id: &str,
+            groups: &[OneNoteSectionGroupDto],
+            own: &[OneNoteSectionSummaryDto],
+            path: &[String],
+            out: &mut Vec<OneNoteSection>,
+        ) {
+            out.extend(own.iter().map(|section| OneNoteSection {
+                id: section.id.clone(),
+                display_name: section.display_name.clone(),
+                notebook_id: notebook_id.to_owned(),
+                group_path: path.to_vec(),
+            }));
+            for group in groups {
+                let mut path = path.to_vec();
+                path.push(group.display_name.clone());
+                visit(
+                    notebook_id,
+                    &group.section_groups,
+                    &group.sections,
+                    &path,
+                    out,
+                );
+            }
+        }
+        let mut out = Vec::new();
+        visit(
+            &self.id,
+            &self.section_groups,
+            &self.sections,
+            &[],
+            &mut out,
+        );
+        out
+    }
+}
+
 #[derive(Deserialize)]
 struct ListAnswer<T> {
     value: Option<Vec<T>>,
@@ -106,15 +149,27 @@ enum Parent<'a> {
     Group(&'a str),
 }
 
+#[derive(Clone)]
 pub struct GraphClient {
     auth: Arc<OneNoteAuth>,
     cancel: CancellationToken,
+    rate_limited: Option<UnboundedSender<()>>,
 }
 
 impl GraphClient {
     /// Every request stops with [`OneNoteError::Cancelled`] once `cancel` fires.
     pub fn new(auth: Arc<OneNoteAuth>, cancel: CancellationToken) -> Self {
-        Self { auth, cancel }
+        Self {
+            auth,
+            cancel,
+            rate_limited: None,
+        }
+    }
+
+    /// `onRateLimited`: `notice` gets a message each time a request starts waiting out a 429.
+    pub fn with_rate_limit_notice(mut self, notice: UnboundedSender<()>) -> Self {
+        self.rate_limited = Some(notice);
+        self
     }
 
     async fn pause(&self, wait: Duration) -> Result<(), OneNoteError> {
@@ -174,6 +229,10 @@ impl GraphClient {
                     return Err(OneNoteError::RateLimited);
                 }
                 let wait = retry_after(response.headers().get(reqwest::header::RETRY_AFTER));
+                if let Some(notice) = &self.rate_limited {
+                    // A run that has stopped listening has nothing to show it on.
+                    let _ = notice.send(());
+                }
                 tracing::warn!(
                     scope = SCOPE,
                     wait_ms = wait.as_millis() as u64,

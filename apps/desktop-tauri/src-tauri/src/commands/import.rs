@@ -16,7 +16,9 @@
 use std::path::Path;
 use std::sync::Arc;
 
+use memry_desktop::config::RuntimeConfig;
 use memry_desktop::import::core_sink::{CoreSink, ImportInbox};
+use memry_desktop::import::onenote::importer::SignIn;
 use memry_desktop::import::runner::{ImportRunner, RunRequest, RunTarget};
 use memry_desktop::import::task_writes::{ImportTaskWrites, ImportWriteEvent};
 use memry_desktop::import::{
@@ -36,6 +38,7 @@ use tauri::{AppHandle, Manager, Runtime, Wry};
 use super::blocking;
 use super::calendar::{projection, source_changed};
 use super::error::{CommandError, ErrorKind};
+use super::import_sources::onenote_auth;
 use super::inbox::{announce_and_sync, opened};
 use super::journal::{Landed, announce};
 use super::notes::{open_vault, service};
@@ -92,9 +95,29 @@ pub fn register_stages() {
     startup::register(Stage::Handlers, "import runner", init);
 }
 
-/// Manages the runner over the importers of this build (`registerBuiltinImporters`).
+/// Manages the runner over the importers of this build (`registerBuiltinImporters`). OneNote's
+/// runs look up the sign-in when they start, since the keychain may come later than this stage.
 pub fn init(app: &AppHandle<Wry>) -> Result<(), CommandError> {
-    app.manage(Arc::new(ImportRunner::new(Arc::new(Registry::builtin()))));
+    let handle = app.clone();
+    let sign_in: SignIn = Arc::new(move || match onenote_auth(&handle) {
+        Ok(auth) => auth,
+        Err(error) => {
+            tracing::warn!(
+                scope = "import",
+                "OneNote sign-in unavailable: {}",
+                error.message
+            );
+            None
+        }
+    });
+    let registry = match app.try_state::<RuntimeConfig>() {
+        Some(config) => Registry::builtin_for(&config, sign_in),
+        None => {
+            tracing::warn!(scope = "import", "no runtime config; OneNote is not listed");
+            Registry::builtin()
+        }
+    };
+    app.manage(Arc::new(ImportRunner::new(Arc::new(registry))));
     Ok(())
 }
 
