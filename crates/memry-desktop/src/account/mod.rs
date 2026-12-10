@@ -15,6 +15,7 @@ mod devices;
 pub mod e2e_bootstrap;
 mod keys;
 mod linking;
+mod linking_refusal;
 mod oauth;
 pub mod otp_clipboard;
 mod recovery;
@@ -140,7 +141,9 @@ impl CoreError for AccountError {
             Self::PhraseMismatch => (FailureKind::Auth, "recovery_phrase_mismatch"),
             Self::SetupConflict => (FailureKind::Auth, "account_setup_conflict"),
             Self::Derive => (FailureKind::Crypto, "key_derivation_failed"),
-            Self::Linking(LinkingError::Api { source }) => source.kind_and_code(),
+            Self::Linking(LinkingError::Api { source }) => {
+                linking_refusal::code(source).unwrap_or_else(|| source.kind_and_code())
+            }
             Self::Linking(LinkingError::SecureStore { source }) => source.kind_and_code(),
             Self::Linking(LinkingError::SessionExpired) | Self::LinkSessionExpired => {
                 (FailureKind::Auth, "linking_session_expired")

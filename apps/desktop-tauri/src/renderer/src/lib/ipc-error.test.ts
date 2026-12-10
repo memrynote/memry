@@ -132,6 +132,28 @@ describe('extractErrorMessage', () => {
     )
   })
 
+  // #6319: each refusal of a linking code names its next step.
+  it('says why a linking code was refused', async () => {
+    await createRendererI18n({ locale: 'en' })
+    const refused = (code: string) => ({ kind: 'invalid', code, message: 'server returned 403' })
+
+    expect(extractErrorMessage(refused('linking_account_mismatch'), 'fallback')).toMatch(
+      /^This device is signed in to a different Memry account/
+    )
+    expect(extractErrorMessage(refused('linking_session_expired'), 'fallback')).toMatch(
+      /^That linking code has expired\./
+    )
+    expect(extractErrorMessage(refused('linking_secret_invalid'), 'fallback')).toMatch(
+      /^That code is not the one your other device is showing\./
+    )
+    expect(extractErrorMessage(refused('linking_code_taken'), 'fallback')).toMatch(
+      /^Another device already used that linking code\./
+    )
+    expect(extractErrorMessage(refused('linking_code_inactive'), 'fallback')).toMatch(
+      /^That linking code is no longer active\./
+    )
+  })
+
   it('says a refused canvas write in the words of the canvas actions', async () => {
     await createRendererI18n({ locale: 'en' })
 
