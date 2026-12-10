@@ -1,16 +1,29 @@
 // Sticky open latency (Step 31, #3548 Acceptance; perf/hot-paths.json `sticky-open-latency`):
 // the shortcut's open request to the sticky visible and focused, read from the app's own stamps
 // (`e2e_sticky_window_state`), so the driver's polling adds nothing. Report only: the budget
-// (p50 under 400 ms) is judged on a quiet host, not on a shared CI runner.
+// (p50 under 400 ms) is judged on a quiet host, not on a shared CI runner; the spec asserts only
+// that every open shows the sticky.
+//
+// Each open is tucked only once its page has booted (it answers flushes), as a person can tuck it
+// only through the booted page (Escape, a click away, Send). Tucked sooner, every reload aborted
+// the page's boot ("Renderer boot failed: Importing a module script failed") and on Linux one open
+// in about thirty never showed (#7374, run 48421592767). The booted page tucks itself on a blur
+// (`sticky-capture.tsx`), and hiding it on the spec's tuck can blur it: a capture-phase listener
+// stops that, as in `sticky.e2e.ts`, so a late tuck from the page cannot land on the next open.
 
 import { invokeTest } from '../../harness/invoke-test'
 import type { TauriApp as App } from '../../harness/tauri-lifecycle'
 import { test, expect } from '../../harness/test'
 import { pollUntil } from '../../harness/wait'
 
+interface WindowSwitcher {
+  switchToWindow(handle: string): Promise<void>
+}
+
 interface AppWindow {
   label: string
   visible: boolean
+  answersFlush: boolean
 }
 
 interface OpenTimes {
@@ -26,9 +39,9 @@ function percentile(values: number[], p: number): number {
   return sorted[Math.min(sorted.length - 1, Math.ceil((p / 100) * sorted.length) - 1)]
 }
 
-async function stickyVisible(app: App): Promise<boolean> {
+async function sticky(app: App): Promise<AppWindow | undefined> {
   const windows = await invokeTest<AppWindow[]>(app, 'e2e_windows')
-  return windows.find((w) => w.label === 'sticky')?.visible === true
+  return windows.find((w) => w.label === 'sticky')
 }
 
 /** Presses the sticky's shortcut and answers the ms from the request to visible and focused. */
@@ -41,8 +54,19 @@ async function open(app: App): Promise<number> {
     },
     { timeoutMs: 30_000, intervalMs: 20 }
   )
-  if (!times) throw new Error('the sticky was not shown and focused within 30 s')
-  return (times.shownMs as number) - (times.requestedMs as number)
+  expect(times, 'the sticky is shown and focused').toBeDefined()
+  const booted = await pollUntil(async () => (await sticky(app))?.answersFlush || undefined, {
+    timeoutMs: 30_000,
+    intervalMs: 50
+  })
+  expect(booted, 'the sticky page boots').toBe(true)
+  const switcher = app.executor as unknown as WindowSwitcher
+  await switcher.switchToWindow('sticky')
+  await app.executor.execute(
+    `window.addEventListener('blur', (event) => event.stopImmediatePropagation(), true)`
+  )
+  await switcher.switchToWindow('main')
+  return (times!.shownMs as number) - (times!.requestedMs as number)
 }
 
 // A product command, called from the main window's page as the renderer calls it.
@@ -51,7 +75,7 @@ async function tuck(app: App): Promise<void> {
     `const done = arguments[arguments.length - 1];
      window.__TAURI__.core.invoke('sticky_tuck').then(() => done(true), () => done(false))`
   )
-  const away = await pollUntil(async () => !(await stickyVisible(app)) || undefined, {
+  const away = await pollUntil(async () => (await sticky(app))?.visible !== true || undefined, {
     timeoutMs: 30_000,
     intervalMs: 50
   })
