@@ -274,8 +274,13 @@ fn build(app: &AppHandle<Wry>) -> tauri::Result<WebviewWindow<Wry>> {
 }
 
 fn show(window: &WebviewWindow<Wry>) -> tauri::Result<()> {
-    window.show()?;
-    window.set_focus()?;
+    #[cfg(target_os = "macos")]
+    super::mac_window::show_focused(window)?;
+    #[cfg(not(target_os = "macos"))]
+    {
+        window.show()?;
+        window.set_focus()?;
+    }
     #[cfg(feature = "e2e")]
     crate::e2e::sticky::stamp_shown(window.app_handle());
     Ok(())

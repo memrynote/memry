@@ -20,6 +20,7 @@ macro_rules! stickies {
         chain!(events [
             crate::events::StickyDraftsChangedEvent,
             crate::events::StickyOpenTargetRequestedEvent,
+            crate::events::StickyTabPeekChangedEvent,
         ] $($chain)*)
     };
 }

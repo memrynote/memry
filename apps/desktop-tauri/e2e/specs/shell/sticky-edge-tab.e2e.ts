@@ -92,6 +92,38 @@ test('hovering fans the draft list out and leaving folds it', async ({ app }) =>
   await until(app, 'sticky-tab', (w) => w?.width === 44 && w.height === 84)
 })
 
+// Main holds the peek and the page draws it: on macOS only the window hears the pointer, since
+// WebKit runs no hover handler in a window that is not key (#7403). Peeked again until the list
+// shows, since a peek before the page subscribed is lost.
+test('a peek main starts fans the list out in the tab page and folds it', async ({ app, page }) => {
+  await saveDraft(app, 'First')
+  await until(app, 'sticky-tab', shown)
+  const windows = app.executor as unknown as WindowSwitcher
+  const listed = async (): Promise<boolean> => {
+    await windows.switchToWindow('sticky-tab')
+    const rows = await page.getByText('First', { exact: true }).count()
+    await windows.switchToWindow('main')
+    return rows > 0
+  }
+
+  const drawn = await pollUntil(
+    async () => {
+      await invokeApp(app, 'sticky_peek', { open: false })
+      await invokeApp(app, 'sticky_peek', { open: true })
+      return pollUntil(listed, { timeoutMs: 2_000 })
+    },
+    { timeoutMs: 30_000, intervalMs: 250 }
+  )
+  expect(drawn).toBe(true)
+
+  await invokeApp(app, 'sticky_peek', { open: false })
+  const folded = await pollUntil(async () => !(await listed()), {
+    timeoutMs: 30_000,
+    intervalMs: 100
+  })
+  expect(folded).toBe(true)
+})
+
 // The tab's page hears drafts-changed only when its capability is enabled (tauri.conf.json).
 test('the shown tab counts a draft saved after it appeared', async ({ app }) => {
   const windows = app.executor as unknown as WindowSwitcher

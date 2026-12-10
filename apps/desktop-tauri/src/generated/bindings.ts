@@ -1762,6 +1762,7 @@ export const events = {
 	settingsOpenSectionEvent: makeEvent<SettingsOpenSectionEvent, SettingsOpenSectionEvent>("settings-open-section-event"),
 	stickyDraftsChangedEvent: makeEvent<StickyDraftsChangedEvent, StickyDraftsChangedEvent>("sticky-drafts-changed-event"),
 	stickyOpenTargetRequestedEvent: makeEvent<StickyOpenTargetRequestedEvent, StickyOpenTargetRequestedEvent>("sticky-open-target-requested-event"),
+	stickyTabPeekChangedEvent: makeEvent<StickyTabPeekChangedEvent, StickyTabPeekChangedEvent>("sticky-tab-peek-changed-event"),
 	syncAttachmentMaterializedEvent: makeEvent<SyncAttachmentMaterializedEvent, SyncAttachmentMaterializedEvent>("sync-attachment-materialized-event"),
 	syncAttachmentUploadFailedEvent: makeEvent<SyncAttachmentUploadFailedEvent, SyncAttachmentUploadFailedEvent>("sync-attachment-upload-failed-event"),
 	syncCertificatePinFailedEvent: makeEvent<SyncCertificatePinFailedEvent, SyncCertificatePinFailedEvent>("sync-certificate-pin-failed-event"),
@@ -7395,6 +7396,14 @@ export type StickySent = {
 /**  `StickyShortcutResult` of `@memry/contracts/settings-schemas`. */
 export type StickyShortcutResult = {
 	status: ShortcutStatus,
+};
+
+/**
+ *  The edge tab fanned its draft list out (`open`) or folded it, sent to the tab: it draws the
+ *  list. On macOS its page never sees the pointer arrive, so the window hears the hover.
+ */
+export type StickyTabPeekChangedEvent = {
+	open: boolean,
 };
 
 /**  `StickyWindowSession`: the draft the open sticky shows, none for a blank one. */
