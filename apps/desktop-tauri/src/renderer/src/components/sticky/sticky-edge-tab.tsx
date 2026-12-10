@@ -44,8 +44,18 @@ export function StickyEdgeTab(): React.JSX.Element {
     return stickyService.onDraftsChanged(() => void load())
   }, [load])
 
-  // Main holds the peek: on macOS it hears the hover, which this page never sees.
-  useEffect(() => stickyService.onPeekChanged(setPeeking), [])
+  // Main holds the peek: on macOS it hears the hover, which this page never sees. A peek made
+  // before this page listened is read once it listens.
+  useEffect(
+    () =>
+      stickyService.onPeekChanged(setPeeking, () => {
+        stickyService
+          .peekState()
+          .then(setPeeking)
+          .catch((err: unknown) => log.error('Failed to read the edge tab peek', err))
+      }),
+    []
+  )
 
   const tab = (
     <button

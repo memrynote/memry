@@ -6,6 +6,7 @@ use std::cell::RefCell;
 use std::ptr::NonNull;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::{Duration, Instant};
 
 use block2::RcBlock;
 use objc2::ffi::{class_addMethod, method_getTypeEncoding};
@@ -186,9 +187,38 @@ pub fn track_hover(app: &AppHandle<Wry>, window: &WebviewWindow<Wry>) {
     std::mem::forget(hover);
 }
 
+/// How long after `show_focused` asked for it an activation still counts as the one it asked for.
+/// Since macOS 14 the system may decline an activation; a later one is the user's, onto whatever
+/// window they clicked.
+const ACTIVATION_GRACE: Duration = Duration::from_secs(1);
+
+/// The sticky's claim on the key window once the activation `show_focused` asked for lands.
+struct KeyOnActivation<W> {
+    pending: Option<(W, Instant)>,
+}
+
+impl<W> KeyOnActivation<W> {
+    /// The sticky was shown: it is owed the key window only when the app was not active yet.
+    fn shown(&mut self, window: W, app_active: bool, now: Instant) {
+        self.pending = (!app_active).then(|| (window, now + ACTIVATION_GRACE));
+    }
+
+    /// The sticky went away: nothing is owed to it.
+    fn forget(&mut self) {
+        self.pending = None;
+    }
+
+    /// The app became active: the sticky to make key, if this is the activation it asked for.
+    fn activated(&mut self, now: Instant) -> Option<W> {
+        self.pending
+            .take()
+            .and_then(|(window, deadline)| (now <= deadline).then_some(window))
+    }
+}
+
 thread_local! {
-    /// The sticky shown while another app was active, made key once the app is.
-    static KEY_ON_ACTIVATION: RefCell<Option<Retained<NSWindow>>> = const { RefCell::new(None) };
+    static KEY_ON_ACTIVATION: RefCell<KeyOnActivation<Retained<NSWindow>>> =
+        const { RefCell::new(KeyOnActivation { pending: None }) };
     static OBSERVING_ACTIVATION: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
@@ -196,17 +226,21 @@ thread_local! {
 /// activate, then `makeKeyAndOrderFront`). The activation lands later ("you shouldn't assume the
 /// app will be active immediately", `NSApplication.activate`), and on another display than the
 /// main window's, macOS then made the main window key: typed text went there. A sticky shown
-/// while another app was active is made key again when the activation lands.
+/// while another app was active is made key again when that activation lands, within
+/// [`ACTIVATION_GRACE`].
 pub fn show_focused(window: &WebviewWindow<Wry>) -> tauri::Result<()> {
     let (Some(mtm), Some(ns_window)) = (MainThreadMarker::new(), ns_window(window)) else {
         window.show()?;
         return window.set_focus();
     };
     let app = NSApplication::sharedApplication(mtm);
-    if !app.isActive() {
+    let active = app.isActive();
+    if !active {
         observe_activation();
-        KEY_ON_ACTIVATION.with_borrow_mut(|pending| *pending = Some(ns_window.retain()));
     }
+    KEY_ON_ACTIVATION.with_borrow_mut(|key| {
+        key.shown(ns_window.retain(), active, Instant::now());
+    });
     // `activate` yields to the active app, and the sticky's shortcut is pressed in another app.
     #[expect(deprecated)]
     app.activateIgnoringOtherApps(true);
@@ -214,12 +248,18 @@ pub fn show_focused(window: &WebviewWindow<Wry>) -> tauri::Result<()> {
     Ok(())
 }
 
+/// The sticky was tucked or closed: a later activation leaves the key window to the user.
+pub fn sticky_gone() {
+    KEY_ON_ACTIVATION.with_borrow_mut(KeyOnActivation::forget);
+}
+
 fn observe_activation() {
     if OBSERVING_ACTIVATION.replace(true) {
         return;
     }
     let block = RcBlock::new(|_: NonNull<NSNotification>| {
-        if let Some(window) = KEY_ON_ACTIVATION.take()
+        let owed = KEY_ON_ACTIVATION.with_borrow_mut(|key| key.activated(Instant::now()));
+        if let Some(window) = owed
             && window.isVisible()
         {
             window.makeKeyAndOrderFront(None);
@@ -237,4 +277,50 @@ fn observe_activation() {
     };
     // Observed for the life of the process.
     std::mem::forget(observer);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn shown(app_active: bool, at: Instant) -> KeyOnActivation<&'static str> {
+        let mut key = KeyOnActivation { pending: None };
+        key.shown("sticky", app_active, at);
+        key
+    }
+
+    #[test]
+    fn the_activation_the_sticky_asked_for_makes_it_key_once() {
+        let at = Instant::now();
+        let mut key = shown(false, at);
+        assert_eq!(key.activated(at + ACTIVATION_GRACE), Some("sticky"));
+        assert_eq!(key.activated(at + ACTIVATION_GRACE), None);
+    }
+
+    #[test]
+    fn a_later_activation_is_the_users() {
+        let at = Instant::now();
+        let mut key = shown(false, at);
+        assert_eq!(
+            key.activated(at + ACTIVATION_GRACE + Duration::from_millis(1)),
+            None
+        );
+        assert_eq!(key.activated(at), None);
+    }
+
+    #[test]
+    fn a_sticky_shown_in_the_active_app_is_owed_nothing() {
+        let at = Instant::now();
+        let mut key = shown(false, at);
+        key.shown("sticky", true, at);
+        assert_eq!(key.activated(at), None);
+    }
+
+    #[test]
+    fn a_tucked_sticky_is_owed_nothing() {
+        let at = Instant::now();
+        let mut key = shown(false, at);
+        key.forget();
+        assert_eq!(key.activated(at), None);
+    }
 }

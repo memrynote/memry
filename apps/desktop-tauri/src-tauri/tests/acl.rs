@@ -268,11 +268,12 @@ const STICKY: [&str; 13] = [
 ];
 
 /// The `sticky-tab` permission: what the edge tab renderer calls besides `boot`.
-const STICKY_TAB: [&str; 5] = [
+const STICKY_TAB: [&str; 6] = [
     "settings_get_ai",
     "settings_get_path",
     "sticky_list_drafts",
     "sticky_peek",
+    "sticky_peek_state",
     "sticky_unfold",
 ];
 

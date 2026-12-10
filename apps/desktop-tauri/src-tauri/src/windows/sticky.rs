@@ -308,6 +308,8 @@ fn other_app_window(app: &AppHandle<Wry>, except: &str) -> bool {
 }
 
 fn destroy(app: &AppHandle<Wry>, window: &WebviewWindow<Wry>) {
+    #[cfg(target_os = "macos")]
+    super::mac_window::sticky_gone();
     if let Err(error) = window.destroy() {
         tracing::error!(
             scope = "StickyWindow",
@@ -341,6 +343,8 @@ fn near_cursor(app: &AppHandle<Wry>) -> Option<PhysicalPosition<i32>> {
 /// as Electron's `window-all-closed` does. It is forgotten first, so a shortcut in between opens
 /// it again instead of focusing it.
 pub fn tuck(app: &AppHandle<Wry>) {
+    #[cfg(target_os = "macos")]
+    super::mac_window::sticky_gone();
     let others = other_app_window(app, LABEL);
     let tuck = app
         .state::<StickyWindow>()

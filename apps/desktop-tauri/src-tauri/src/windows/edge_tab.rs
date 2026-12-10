@@ -315,6 +315,11 @@ pub fn peek(app: &AppHandle<Wry>, open: bool) -> tauri::Result<()> {
     placed
 }
 
+/// Whether the draft list is fanned out.
+pub fn peeking(app: &AppHandle<Wry>) -> bool {
+    app.state::<EdgeTab>().lock().peeking
+}
+
 /// The pointer entered or left the tab's window (`mac_window::track_hover`).
 #[cfg(target_os = "macos")]
 pub(super) fn hovered(app: &AppHandle<Wry>, open: bool) {

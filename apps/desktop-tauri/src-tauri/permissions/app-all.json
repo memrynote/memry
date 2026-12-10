@@ -451,6 +451,7 @@
           "sticky_list_drafts",
           "sticky_open_target",
           "sticky_peek",
+          "sticky_peek_state",
           "sticky_resize",
           "sticky_save_draft",
           "sticky_send",

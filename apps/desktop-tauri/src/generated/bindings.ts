@@ -1603,6 +1603,11 @@ export const commands = {
 	stickyListDrafts: () => __TAURI_INVOKE<StickyDraftView[]>("sticky_list_drafts"),
 	/**  The pointer entered (`true`) or left the edge tab: it fans the draft list out or folds it. */
 	stickyPeek: (open: boolean) => __TAURI_INVOKE<null>("sticky_peek", { open }),
+	/**
+	 *  Whether the edge tab's list is fanned out, read by its page once it hears peek changes: a peek
+	 *  made while the page loaded is not lost.
+	 */
+	stickyPeekState: () => __TAURI_INVOKE<boolean>("sticky_peek_state"),
 	/**  The card's measured height in logical pixels; the shell clamps it to 140 to 560. */
 	stickyResize: (height: number | null) => __TAURI_INVOKE<null>("sticky_resize", { height }),
 	stickySaveDraft: (input: StickySaveDraftInput) => __TAURI_INVOKE<StickyDraftView>("sticky_save_draft", { input }),

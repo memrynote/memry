@@ -7,6 +7,7 @@ macro_rules! stickies {
             crate::commands::stickies::sticky_get_session,
             crate::commands::stickies::sticky_list_drafts,
             crate::commands::stickies::sticky_peek,
+            crate::commands::stickies::sticky_peek_state,
             crate::commands::stickies::sticky_resize,
             crate::commands::stickies::sticky_save_draft,
             crate::commands::stickies::sticky_tuck,

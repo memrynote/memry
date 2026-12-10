@@ -53,10 +53,14 @@ export const stickyService = {
    * The edge tab: its list was fanned out or folded, by the page's hover or, on macOS, where the
    * page never sees the pointer, by the window's. Listened on this webview only.
    */
-  onPeekChanged: (callback: (open: boolean) => void): (() => void) =>
-    subscribeToEvent(events.stickyTabPeekChangedEvent(getCurrentWebviewWindow()), ({ open }) =>
-      callback(open)
+  onPeekChanged: (callback: (open: boolean) => void, onListening: () => void): (() => void) =>
+    subscribeToEvent(
+      events.stickyTabPeekChangedEvent(getCurrentWebviewWindow()),
+      ({ open }) => callback(open),
+      onListening
     ),
+  /** The edge tab: whether its list is fanned out now. */
+  peekState: (): Promise<boolean> => commands.stickyPeekState(),
   /** Sends the text where its kind says; a refusal resolves as `{ success: false }`, as in Electron. */
   send: async (input: StickySendInput): Promise<StickySendResult> => {
     try {
