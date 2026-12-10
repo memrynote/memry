@@ -117,13 +117,12 @@ async function openNoteInUi(page: Page, note: NoteHandle): Promise<void> {
 
   // findNoteHandle succeeds via pure IPC, so the note can exist before the
   // renderer has mounted the 'memry:test-open-note' listener: that listener
-  // lives in AppContent, which only mounts once the vault is open. A CustomEvent
-  // has no queue, so a single dispatch that lands before the listener mounts (or
-  // is clobbered by a late RESTORE_SESSION) is lost silently and the tab never
-  // opens. Re-dispatch until the tab renders and takes the click. OPEN_TAB
-  // dedupes by entityId, so repeated dispatches are safe — they just focus the
-  // already-open tab. The click is in the loop too: after a reload the restore
-  // can replace the tabs between the tab showing and the click (#3517).
+  // (TestTabOpeners) mounts only once the vault is open and its session restore
+  // has settled, so RESTORE_SESSION cannot wipe the tab it opens (#3517). A
+  // CustomEvent has no queue, so a dispatch that lands before the listener
+  // mounts is lost silently. Re-dispatch until the tab renders and takes the
+  // click. OPEN_TAB dedupes by entityId, so repeated dispatches are safe — they
+  // just focus the already-open tab.
   const tab = page.locator(SELECTORS.tab).filter({ hasText: note.title }).first()
   await expect
     .poll(

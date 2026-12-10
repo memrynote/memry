@@ -10,6 +10,7 @@ import { isNewNoteTitlePending } from '@/lib/new-note-title'
 import { isMac } from '@/hooks/use-keyboard-shortcuts-base'
 import { beginVaultSwitch, endVaultSwitch, resetVaultSwitchState } from '@/lib/vault-switch-state'
 import { useVaultScope } from '@/contexts/vault-scope'
+import { useTabSessionPersistence } from '@/contexts/tabs/persistence'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 
 /** Every QueryClient VaultStack created, in creation order. */
@@ -762,6 +763,27 @@ describe('App', () => {
         title: 'Test note'
       })
     )
+  })
+
+  it('drops test-open-note while the session restore is in flight', () => {
+    // RESTORE_SESSION replaces every tab, so a tab opened before it would vanish (#3517).
+    const restoring = {
+      isRestoring: true,
+      restoreError: null,
+      restore: vi.fn(),
+      clearStoredState: vi.fn()
+    }
+    vi.mocked(useTabSessionPersistence).mockReturnValue(restoring)
+    try {
+      render(<App />)
+
+      window.dispatchEvent(
+        new CustomEvent('memry:test-open-note', { detail: { id: 'note-test', title: 'Test note' } })
+      )
+      expect(openTab).not.toHaveBeenCalledWith(expect.objectContaining({ entityId: 'note-test' }))
+    } finally {
+      vi.mocked(useTabSessionPersistence).mockReturnValue({ ...restoring, isRestoring: false })
+    }
   })
 
   it('creates a note from ⌘N in the selected folder, titled for typing, and reveals it', async () => {
