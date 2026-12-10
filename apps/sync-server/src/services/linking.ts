@@ -340,17 +340,21 @@ const transitionToCompleted = async (
   const session = await requireSession(db, sessionId)
   assertNotExpired(session)
 
+  // The key block comes from the row this CAS completed, never from the read above: an approve
+  // landing between that read and the CAS would hand the new device the pre-approval row, an
+  // empty key block, on a session now spent (#7426).
   const now = Math.floor(Date.now() / 1000)
-  const result = await db
+  const completed = await db
     .prepare(
       `UPDATE linking_sessions
        SET status = 'completed', completed_at = ?
-       WHERE id = ? AND status = 'approved'`
+       WHERE id = ? AND status = 'approved'
+       RETURNING *`
     )
     .bind(now, sessionId)
-    .run()
+    .first<LinkingSessionRow>()
 
-  if (!result.meta.changes) {
+  if (!completed) {
     const current = await getSession(db, sessionId)
     if (!current) {
       throw new AppError(
@@ -374,17 +378,17 @@ const transitionToCompleted = async (
   }
 
   return {
-    encryptedMasterKey: session.encrypted_master_key!,
-    encryptedKeyNonce: session.encrypted_key_nonce!,
-    keyConfirm: session.key_confirm!,
-    encryptedProviderAuth: session.encrypted_provider_auth ?? undefined,
-    encryptedProviderAuthNonce: session.encrypted_provider_auth_nonce ?? undefined,
-    providerAuthConfirm: session.provider_auth_confirm ?? undefined,
-    providerAuthVersion: session.provider_auth_version ?? undefined,
-    encryptedVaultTransfer: session.encrypted_vault_transfer ?? undefined,
-    encryptedVaultTransferNonce: session.encrypted_vault_transfer_nonce ?? undefined,
-    vaultTransferConfirm: session.vault_transfer_confirm ?? undefined,
-    vaultTransferVersion: session.vault_transfer_version ?? undefined
+    encryptedMasterKey: completed.encrypted_master_key!,
+    encryptedKeyNonce: completed.encrypted_key_nonce!,
+    keyConfirm: completed.key_confirm!,
+    encryptedProviderAuth: completed.encrypted_provider_auth ?? undefined,
+    encryptedProviderAuthNonce: completed.encrypted_provider_auth_nonce ?? undefined,
+    providerAuthConfirm: completed.provider_auth_confirm ?? undefined,
+    providerAuthVersion: completed.provider_auth_version ?? undefined,
+    encryptedVaultTransfer: completed.encrypted_vault_transfer ?? undefined,
+    encryptedVaultTransferNonce: completed.encrypted_vault_transfer_nonce ?? undefined,
+    vaultTransferConfirm: completed.vault_transfer_confirm ?? undefined,
+    vaultTransferVersion: completed.vault_transfer_version ?? undefined
   }
 }
 
