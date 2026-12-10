@@ -299,6 +299,8 @@ mod import_context;
 mod import_copy;
 #[path = "import_core_sink.rs"]
 mod import_core_sink;
+#[path = "import_crash.rs"]
+mod import_crash;
 #[path = "import_imported_note.rs"]
 mod import_imported_note;
 #[path = "import_runner.rs"]

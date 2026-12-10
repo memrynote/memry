@@ -12,12 +12,16 @@
 //!
 //! A journal day goes through the journal owner ([`journal`]), and a bookmark into the Inbox
 //! through core's import write ([`bookmark`]). Apple Journal writes notes, not days.
+//!
+//! The new files of notes, days and attachments sync in batches ([`SyncBatch`]): once
+//! [`FLUSH_AFTER`] wait, and at [`ImportSink::finish`]. Electron's `atomicWrite` never synced
+//! (`vault/file-ops.ts:115`); one sync per file was most of a 1000-note import's time (#7373).
 
 mod bookmark;
 mod journal;
 
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use chrono::DateTime;
 use memry_core::api::notes_write::NotesWriter;
@@ -34,8 +38,13 @@ use crate::attachments::{self, SavedAttachment};
 use crate::notes::create::NewNoteFile;
 use crate::notes::service::NotesService;
 use crate::session::OpenVault;
+use crate::vault::fs_atomic::SyncBatch;
 
 pub use bookmark::ImportInbox;
+
+/// New files whose syncs may wait: about 128 notes with an image each, and what a power cut
+/// can lose of an import (`vault::fs_atomic::deferred`).
+const FLUSH_AFTER: usize = 256;
 
 pub struct CoreSink {
     notes: Arc<NotesService>,
@@ -45,6 +54,7 @@ pub struct CoreSink {
     /// The text of each day [`ImportSink::read_journal_entry`] answered, until that day is
     /// written: what the entry an importer builds over it starts with ([`journal`]).
     days_read: Mutex<HashMap<String, String>>,
+    syncs: Mutex<SyncBatch>,
 }
 
 impl CoreSink {
@@ -60,7 +70,18 @@ impl CoreSink {
             writes,
             inbox,
             days_read: Mutex::new(HashMap::new()),
+            syncs: Mutex::new(SyncBatch::default()),
         }
+    }
+
+    /// `write` with its new files' syncs left to the batch, flushed once [`FLUSH_AFTER`] wait.
+    fn batched<T>(&self, write: impl FnOnce() -> T) -> T {
+        let mut syncs = self.syncs.lock().unwrap_or_else(PoisonError::into_inner);
+        let written = syncs.defer(write);
+        if syncs.len() >= FLUSH_AFTER {
+            syncs.flush();
+        }
+        written
     }
 }
 
@@ -131,7 +152,8 @@ impl ImportSink for CoreSink {
         file_name: &str,
         bytes: &[u8],
     ) -> Result<SavedAttachment, SinkError> {
-        attachments::save(&self.open.path, note_id, None, file_name, bytes).map_err(failed)
+        self.batched(|| attachments::save(&self.open.path, note_id, None, file_name, bytes))
+            .map_err(failed)
     }
 
     fn discard_attachments(&self, note_id: &str, saved: &[SavedAttachment]) {
@@ -141,14 +163,15 @@ impl ImportSink for CoreSink {
     }
 
     fn create_note(&self, note: ImportedNote) -> Result<(), SinkError> {
-        create_imported_note(&self.notes, &self.open, &self.writes, new_note_file(note))
-            .map(drop)
-            .map_err(failed)
+        self.batched(|| {
+            create_imported_note(&self.notes, &self.open, &self.writes, new_note_file(note))
+        })
+        .map(drop)
+        .map_err(failed)
     }
 
     fn create_note_as_written(&self, note: ImportedNote) -> Result<(), SinkError> {
-        self.notes
-            .create(&self.open, new_note_file(note))
+        self.batched(|| self.notes.create(&self.open, new_note_file(note)))
             .map(drop)
             .map_err(failed)
     }
@@ -182,7 +205,7 @@ impl ImportSink for CoreSink {
     }
 
     fn create_journal_entry(&self, entry: ImportedJournalEntry) -> Result<(), SinkError> {
-        self.write_day(entry)
+        self.batched(|| self.write_day(entry))
     }
 
     fn save_bookmark(&self, bookmark: ImportedBookmark) -> Result<(), SinkError> {
@@ -215,5 +238,12 @@ impl ImportSink for CoreSink {
 
     fn create_reminder(&self, task_id: &str, remind_at: &str) -> Result<(), SinkError> {
         self.writes.create_reminder(task_id, remind_at)
+    }
+
+    fn finish(&self) {
+        self.syncs
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .flush();
     }
 }
