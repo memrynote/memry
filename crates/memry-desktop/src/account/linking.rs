@@ -19,14 +19,13 @@ use memry_core::api::linking_approver::{ApproverStatus, DeviceApprover};
 use memry_core::api::vault::Vault;
 use memry_core::crypto::keys;
 use memry_core::protocol::linking::LinkingError;
-use memry_core::protocol::linking::transfer::TransferredVault;
+use memry_core::protocol::linking::transfer::{self, TransferredVault};
 use memry_core::seams::secure_store::{SecureStore, SecureStoreKey};
 use zeroize::Zeroizing;
 
 use super::recovery::setup_expired;
 use super::{AccountError, AccountService};
-use crate::calendar_providers::google::auth::GoogleAuth;
-use crate::calendar_providers::provider_auth;
+use crate::calendar_providers::google_sync::GoogleRunner;
 use crate::session::{OpenVault, Session};
 
 /// The approver's code, as the QR screen shows it.
@@ -252,8 +251,9 @@ impl AccountService {
     /// confirm tag before it reads the master key, then seals the key and the account's vault
     /// list for it. An account that lists no vault sends the open vault's id instead, its server
     /// id when bound and its own id otherwise (`collectVaultTransfer`, `vault-transfer.ts:43-47`).
-    /// `provider_auth` is this device's Google tokens ([`provider_auth::export`]), sealed for the
-    /// new device (`linking-service.ts:719-728`). The pending code is gone either way.
+    /// `provider_auth` is this device's Google tokens
+    /// ([`crate::calendar_providers::provider_auth::export`]), sealed for the new device
+    /// (`linking-service.ts:719-728`). The pending code is gone either way.
     pub async fn approve_linking(
         &self,
         session_id: &str,
@@ -331,13 +331,14 @@ impl AccountService {
     /// `COMPLETE_LINKING_QR` (`linking-service.ts:309-552`), one poll. With no vault open the
     /// device registers on its own; with one account vault the open vault is bound to it first;
     /// with two or more the key waits in memory for the user's pick. The approver's Google tokens
-    /// are imported through `google` once the device is registered, before `on_finalized`, which
-    /// gets the background finalize's device id or error (`sync:linking-finalized`).
+    /// are imported through `google`'s keychain once the device is registered, and its runner
+    /// starts on them, before `on_finalized`, which gets the background finalize's device id or
+    /// error (`sync:linking-finalized`).
     pub async fn complete_linking_qr(
         self: &Arc<Self>,
         session: &Session,
         session_id: &str,
-        google: Option<Arc<GoogleAuth>>,
+        google: Option<Arc<GoogleRunner>>,
         on_finalized: impl FnOnce(Result<String, AccountError>) + Send + 'static,
     ) -> Result<LinkPoll, AccountError> {
         let mut guard = self.linking.new_device.lock().await;
@@ -348,7 +349,7 @@ impl AccountService {
         if let Some(done) = &pending.done {
             return Ok(done.clone());
         }
-        let vaults = match pending.link.poll_transfer().await {
+        let mut vaults = match pending.link.poll_transfer().await {
             Ok(None) => return Ok(LinkPoll::Waiting),
             Ok(Some(vaults)) => vaults,
             // The poll cadence is the retry: never retried here (`linking-service.ts:349-354`).
@@ -376,6 +377,15 @@ impl AccountService {
         // Before the choice: a wrong key must not provision, bind or open a vault.
         let checked = self.check_linked_key(&master).await;
         let outcome = if checked.is_ok() && open.is_some() && ids.len() >= 2 {
+            // The approver's sealed names, opened with the checked key (§3.10).
+            let unreadable = transfer::open_names(&mut vaults, &master);
+            if !unreadable.is_empty() {
+                tracing::warn!(
+                    scope = "DeviceLinking",
+                    ?unreadable,
+                    "vault names did not open"
+                );
+            }
             hold_choice(
                 &self.linking.choice,
                 PendingChoice {
@@ -429,7 +439,7 @@ impl AccountService {
         &self,
         session: &Session,
         choice: VaultChoice,
-        google: Option<Arc<GoogleAuth>>,
+        google: Option<Arc<GoogleRunner>>,
     ) -> Result<Result<String, AccountError>, AccountError> {
         let pending = {
             let mut slot = lock(&self.linking.choice);
@@ -497,14 +507,15 @@ impl AccountService {
     /// verifier before anything is registered (Electron trusts the SAS alone; a key of another
     /// account fails here instead of being stored under this one), the open vault is bound to the
     /// account's vault, the device registered, and the key stored. Then the approver's Google
-    /// tokens go into the keychain (`linking-service.ts:537-546`), before the caller attaches sync
-    /// and so before the first Google sync; a failed finalize imports none.
+    /// tokens go into the keychain (`linking-service.ts:537-546`), before the caller attaches sync,
+    /// and the Google runner starts on them (`device-registration.ts:272`); a failed finalize
+    /// imports none.
     async fn finalize_link(
         &self,
         master: Zeroizing<Vec<u8>>,
         adopt: Option<(Arc<Vault>, String)>,
         provider_auth: Option<Zeroizing<Vec<u8>>>,
-        google: Option<Arc<GoogleAuth>>,
+        google: Option<Arc<GoogleRunner>>,
     ) -> Result<String, AccountError> {
         let result = async {
             let _key_op = self.key_op.lock().await;
@@ -516,7 +527,7 @@ impl AccountService {
             self.keep_master_key(&master, &verifier, &device_id)?;
             match (provider_auth, google) {
                 (Some(plaintext), Some(google)) => {
-                    provider_auth::import(&google, &plaintext).await;
+                    google.import_linked(&plaintext).await;
                 }
                 (Some(_), None) => tracing::warn!(
                     scope = "DeviceLinking",

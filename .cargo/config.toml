@@ -1,0 +1,12 @@
+# Every Windows binary links the VC runtime statically, so none needs the VC++ redistributable
+# (scripts/release/pe-imports.mjs, #7382). `static_vcruntime` (tauri-build's `staticVCRuntime`, the
+# worker's and the CLI's build.rs) only swaps the libraries Rust links. C and C++ dependencies pick
+# their runtime from this target feature: cc-rs and cmake build `/MT` with it and `/MD` without, and
+# btls-sys builds BoringSSL `MultiThreadedDLL` without it, whose C++ then imported msvcp140.dll.
+# `static_vcruntime` then keeps the UCRT dynamic, from Windows itself.
+#
+# Here, not in `crates/.cargo/config.toml`: `tauri build` runs cargo from `apps/desktop-tauri/src-tauri`,
+# which never reads that file, and the sidecars build from `crates/`. Cargo reads this one from both.
+# A `RUSTFLAGS` variable replaces it (rust-ci sets one for its tests); the release builds set none.
+[target.'cfg(all(windows, target_env = "msvc"))']
+rustflags = ["-C", "target-feature=+crt-static"]

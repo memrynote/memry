@@ -283,11 +283,11 @@ server stores them only when all four of that block's fields are present
 fields are `z.literal(1)` (`packages/contracts/src/linking-api.ts:3`, `:36`,
 `:40`).
 
-| Block                    | Plaintext                                                                                                                                                                                     | AAD                                                                                              | MAC                                                                                                                                                                 |
-| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| master key               | the 32-byte master key                                                                                                                                                                        | **none** (`crates/memry-core/src/protocol/linking.rs:298`)                                       | `KEY_CONFIRM`                                                                                                                                                       |
-| `encryptedProviderAuth`  | `{version:1, providers:[{provider:'google', accountId, refreshToken}]}`, as the Electron desktop seals it                                                                                     | `google-provider-auth-transfer-v1:<sessionId>`, as the Electron desktop seals it                 | `PROVIDER_AUTH_CONFIRM` over `(sessionId, base64 ciphertext)` (`crates/memry-core/src/protocol/linking/mac.rs:73-85`, `packages/contracts/src/cbor-ordering.ts:18`) |
-| `encryptedVaultTransfer` | `{version:1, vaults:[{vaultUuid, itemCount?, createdAt?}]}` (`crates/memry-core/src/api/linking_approver.rs:119-123`, `crates/memry-core/src/protocol/linking/transfer.rs:28-73`, `:109-147`) | `vault-transfer-v1:<sessionId>` (`crates/memry-core/src/protocol/linking/transfer.rs:26`, `:98`) | `VAULT_TRANSFER_CONFIRM` (`crates/memry-core/src/protocol/linking/transfer.rs:93-94`)                                                                               |
+| Block                    | Plaintext                                                                                                                                                                                                                                                                                 | AAD                                                                                               | MAC                                                                                                                                                                 |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| master key               | the 32-byte master key                                                                                                                                                                                                                                                                    | **none** (`crates/memry-core/src/protocol/linking.rs:298`)                                        | `KEY_CONFIRM`                                                                                                                                                       |
+| `encryptedProviderAuth`  | `{version:1, providers:[{provider:'google', accountId, refreshToken}]}`, as the Electron desktop seals it                                                                                                                                                                                 | `google-provider-auth-transfer-v1:<sessionId>`, as the Electron desktop seals it                  | `PROVIDER_AUTH_CONFIRM` over `(sessionId, base64 ciphertext)` (`crates/memry-core/src/protocol/linking/mac.rs:73-85`, `packages/contracts/src/cbor-ordering.ts:18`) |
+| `encryptedVaultTransfer` | `{version:1, vaults:[{vaultUuid, itemCount?, createdAt?, encryptedName?, nameNonce?}]}` (`crates/memry-core/src/api/linking_approver.rs:119-123`, `crates/memry-core/src/protocol/linking/transfer.rs:31-87`, `:145-195`, `apps/desktop/src/main/sync/vault-transfer.ts:21-30`, `:74-85`) | `vault-transfer-v1:<sessionId>` (`crates/memry-core/src/protocol/linking/transfer.rs:26`, `:134`) | `VAULT_TRANSFER_CONFIRM` (`crates/memry-core/src/protocol/linking/transfer.rs:129-130`)                                                                             |
 
 **The AAD asymmetry is real**: the master key block carries **no** AAD; the two
 optional blocks each carry one. All three rows MUST be implemented as written.
@@ -316,6 +316,23 @@ optional blocks each carry one. All three rows MUST be implemented as written.
   proceeds with an empty vault list (`:395`). Desktop auto-adopts a single vault
   and shows a picker for two or more
   (`crates/memry-desktop/src/account/linking.rs:356-373`).
+- **A row's name is optional and soft.** An approver copies each row's
+  `encryptedName` and `nameNonce` from `GET /sync/vaults` unchanged, as the
+  server holds them: sealed under the vault key with
+  `vault-name-v1:<vaultUuid>` as AAD (chapter 04 §4.15), so the server and the
+  linking channel see only that ciphertext
+  (`crates/memry-core/src/protocol/linking/transfer.rs:71-87`,
+  `apps/desktop/src/main/sync/vault-transfer.ts:74-85`). The new device opens
+  it with the master key it received in the same approval
+  (`crates/memry-core/src/protocol/linking/transfer.rs:93-109`,
+  `apps/desktop/src/main/sync/vault-transfer.ts:87-105`). A pair that is
+  absent, not two strings within the server's caps (2048 and 128 characters,
+  `apps/sync-server/src/routes/sync.ts:104-105`), or that does not open is no
+  name: the row stays in the list and the link MUST NOT fail
+  (`crates/memry-core/src/protocol/linking/transfer.rs:35-36`, `:177-187`,
+  `apps/desktop/src/main/sync/vault-transfer.ts:28-29`). A client MUST NOT
+  log or send the opened name. A reader from before this rule ignores both
+  keys, and an approver from before it sends neither.
 
 **Core obligation.** Implement vault-transfer verify-and-decrypt; it is what
 FR-021's first-vault default is built on. Provider auth is optional. Note the

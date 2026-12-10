@@ -63,6 +63,20 @@ describe('VaultPickerStep', () => {
     expect(screen.getByText('0b9f3c8e')).toBeInTheDocument()
   })
 
+  it('leads each row with the vault name when the approver sent one', () => {
+    const named = [
+      { vaultUuid: 'fff6328b-1111-4000', name: 'Work', itemCount: 12, createdAt: 1000 },
+      { vaultUuid: 'fff6328b-2222-4000', name: null, itemCount: 3, createdAt: 2000 }
+    ]
+    render(<VaultPickerStep sessionId="sess-1" vaults={named} onError={vi.fn()} />)
+    const rows = screen.getAllByRole('listitem')
+    expect(rows[0].textContent?.startsWith('Work')).toBe(true)
+    expect(rows[0]).toHaveTextContent('fff6328b-1')
+    // An unnamed row (an older approver, or a name that did not open) keeps its count and id.
+    expect(rows[1].textContent?.startsWith('setup.linking.vaultRow')).toBe(true)
+    expect(rows[1]).toHaveTextContent('fff6328b-2')
+  })
+
   it('disables the confirm button until a folder is chosen', () => {
     render(<VaultPickerStep sessionId="sess-1" vaults={vaults} onError={vi.fn()} />)
     expect(screen.getByRole('button', { name: 'setup.linking.vaultPickerConfirm' })).toBeDisabled()

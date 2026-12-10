@@ -4630,6 +4630,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "memry-tauri-bindings"
+version = "0.0.0"
+dependencies = [
+ "memry-tauri",
+ "specta-typescript",
+]
+
+[[package]]
 name = "memry-test-kit"
 version = "0.1.0"
 dependencies = [
@@ -4649,6 +4657,7 @@ dependencies = [
  "regex",
  "rusqlite",
  "serde_json",
+ "static_vcruntime",
  "tempfile",
  "tokio",
  "windows-sys 0.61.2",

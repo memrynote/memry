@@ -35,6 +35,7 @@ export const linkingService = {
       success: true as const,
       vaults: answer.vaults?.map((vault) => ({
         vaultUuid: vault.vaultUuid,
+        name: vault.name,
         itemCount: vault.itemCount ?? undefined,
         createdAt: vault.createdAt
       }))

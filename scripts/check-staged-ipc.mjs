@@ -18,7 +18,7 @@ const TABLES_INPUT =
 
 // The command lists, the exporter, and the generated outputs change the bindings whatever they hold.
 const BINDINGS_INPUT =
-  /^apps\/desktop-tauri\/(src-tauri\/src\/registry(\.rs$|\/)|src-tauri\/src\/bin\/export_bindings\.rs$|src-tauri\/permissions\/app-all\.json$|src\/generated\/bindings\.ts$)/
+  /^apps\/desktop-tauri\/(src-tauri\/src\/registry(\.rs$|\/)|src-tauri\/export-bindings\/src\/main\.rs$|src-tauri\/permissions\/app-all\.json$|src\/generated\/bindings\.ts$)/
 
 // Every type and command in the bindings names specta in the file that defines it
 // (`specta::Type`, `#[specta::specta]`, `tauri_specta::Event`), so a Rust file that mentions

@@ -18,6 +18,7 @@ use memry_desktop::account::{
 use memry_desktop::calendar_providers::credentials::ProviderCredentials;
 use memry_desktop::calendar_providers::google::auth::{GoogleAuth, GoogleClientConfig};
 use memry_desktop::calendar_providers::google_accounts::GoogleAccounts;
+use memry_desktop::calendar_providers::google_sync::{GoogleRunner, GoogleSync};
 use memry_desktop::calendar_providers::provider_auth;
 use memry_desktop::registry::config::AppConfig;
 use memry_desktop::registry::vaults::VaultRegistry;
@@ -93,14 +94,14 @@ async fn link(
     link_with(approver, approver_open, None, device, session, None).await
 }
 
-/// [`link`], with the approver's Google tokens and the new device's Google keychain.
+/// [`link`], with the approver's Google tokens and the new device's Google runner.
 async fn link_with(
     approver: &AccountService,
     approver_open: Option<&OpenVault>,
     tokens: Option<Zeroizing<Vec<u8>>>,
     device: &Arc<AccountService>,
     session: &Session,
-    google: Option<Arc<GoogleAuth>>,
+    google: Option<Arc<GoogleRunner>>,
 ) -> (
     String,
     LinkPoll,
@@ -291,31 +292,52 @@ fn google_auth() -> Arc<GoogleAuth> {
         client_id: Some("cid.apps.googleusercontent.com".into()),
         client_secret: None,
     };
-    let credentials = Arc::new(ProviderCredentials::new(
+    GoogleAuth::new(config, memry_desktop::http::client(), credentials())
+}
+
+fn credentials() -> Arc<ProviderCredentials> {
+    Arc::new(ProviderCredentials::new(
         Arc::new(Keychain::default()),
         None,
-    ));
-    GoogleAuth::new(config, memry_desktop::http::client(), credentials)
+    ))
+}
+
+/// The new device's Google runner on `session`, as `calendar_google::register` builds it. Its
+/// Google is a closed local port, so a pass fails at once and never leaves the machine.
+fn google_runner(
+    session: &Session,
+    store: Arc<dyn SecureStore>,
+) -> (Arc<GoogleAuth>, Arc<GoogleRunner>) {
+    let closed = url::Url::parse("http://127.0.0.1:9/").unwrap();
+    let auth = GoogleAuth::for_test_origin(&closed, credentials());
+    let accounts = Arc::new(GoogleAccounts::new(auth.clone(), store));
+    let runner = GoogleRunner::new(
+        GoogleSync::new(accounts, Arc::new(|_| {})),
+        session.clone(),
+        tokio::runtime::Handle::current(),
+        Duration::from_secs(3600),
+    );
+    (auth, runner)
+}
+
+/// Waits for `done`; fails after many short sleeps.
+async fn eventually(mut done: impl FnMut() -> bool) {
+    for _ in 0..400 {
+        if done() {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    panic!("never got there");
 }
 
 const GOOGLE: &str = "calendar-owner@example.com";
 
-/// Device linking moves the approver's Google Calendar refresh token to the new device
-/// (`provider-auth-transfer.ts`, `linking-service.ts:537`): the second instance holds it, and no
-/// access token, once the finalize reports, with no consent of its own.
-#[tokio::test(flavor = "multi_thread")]
-async fn a_linked_device_holds_the_approvers_google_account_without_a_consent() {
-    let mut server = Server::start();
-    let (a_dir, a, a_store) = approver(&mut server, &[HOME]).await;
-    let a_session = Session::new(VaultRegistry::new(Arc::new(AppConfig::load(
-        a_dir.path().join("vaults.json"),
-    ))));
-    a_session.create(a_dir.path(), "Approver").expect("a vault");
-    let a_open = a_session.current().unwrap();
-    ensure_device_identity(a_store.clone()).expect("an identity");
-    a_open
-        .vault
-        .calendar(a_store.clone())
+/// The Google account rows the approver wrote, in `open`'s vault.
+fn write_google_account(open: &OpenVault, store: Arc<dyn SecureStore>) {
+    ensure_device_identity(store.clone()).expect("an identity");
+    open.vault
+        .calendar(store)
         .expect("the calendar")
         .google_connect(
             GOOGLE.to_owned(),
@@ -331,6 +353,23 @@ async fn a_linked_device_holds_the_approvers_google_account_without_a_consent() 
             "Europe/Istanbul".to_owned(),
         )
         .expect("a connected Google account");
+}
+
+/// Device linking moves the approver's Google Calendar refresh token to the new device
+/// (`provider-auth-transfer.ts`, `linking-service.ts:537`): the second instance holds it, and no
+/// access token, once the finalize reports, with no consent of its own. Its Google runner, which
+/// found no token at the vault's open and ended, starts on the imported one without a restart
+/// (#7378).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_linked_device_holds_the_approvers_google_account_without_a_consent() {
+    let mut server = Server::start();
+    let (a_dir, a, a_store) = approver(&mut server, &[HOME]).await;
+    let a_session = Session::new(VaultRegistry::new(Arc::new(AppConfig::load(
+        a_dir.path().join("vaults.json"),
+    ))));
+    a_session.create(a_dir.path(), "Approver").expect("a vault");
+    let a_open = a_session.current().unwrap();
+    write_google_account(&a_open, a_store.clone());
     let a_auth = google_auth();
     a_auth
         .store(GOOGLE, "approver-access", " 1//approver-refresh ")
@@ -343,9 +382,15 @@ async fn a_linked_device_holds_the_approvers_google_account_without_a_consent() 
         "the approver has a Google account to send"
     );
 
-    let (_b_dir, b, _b_store, session) = new_device(&mut server, true).await;
-    let b_auth = google_auth();
+    let (_b_dir, b, b_store, session) = new_device(&mut server, true).await;
+    // The account's rows are in the new device's vault (synced, or written by an earlier link).
+    let b_open = session.current().unwrap();
+    write_google_account(&b_open, b_store.clone());
+    let (b_auth, b_runner) = google_runner(&session, b_store);
     assert!(!b_auth.has_local_auth(GOOGLE).await.unwrap());
+    // The vault's open hook: no token here, so the task ends at once.
+    b_runner.start(&b_open);
+    eventually(|| !b_runner.is_running()).await;
 
     let (_, poll, finalized) = link_with(
         &a,
@@ -353,7 +398,7 @@ async fn a_linked_device_holds_the_approvers_google_account_without_a_consent() 
         tokens,
         &b,
         &session,
-        Some(b_auth.clone()),
+        Some(b_runner.clone()),
     )
     .await;
 
@@ -370,6 +415,8 @@ async fn a_linked_device_holds_the_approvers_google_account_without_a_consent() 
         "the approver's refresh token, trimmed"
     );
     assert!(held.access.is_none(), "no access token crosses the link");
+    // A whole pass ran (against the closed port) and the task waits for the next one.
+    eventually(|| b_runner.is_idle()).await;
 }
 
 /// An approver with no Google account sends no block, and the new device stores nothing.
@@ -386,17 +433,10 @@ async fn an_approver_without_google_sends_no_tokens() {
     let tokens = provider_auth::export(&a_google, &a_open).await;
     assert!(tokens.is_none(), "nothing to send");
 
-    let (_b_dir, b, _b_store, session) = new_device(&mut server, true).await;
-    let b_auth = google_auth();
-    let (_, _, finalized) = link_with(
-        &a,
-        Some(&a_open),
-        tokens,
-        &b,
-        &session,
-        Some(b_auth.clone()),
-    )
-    .await;
+    let (_b_dir, b, b_store, session) = new_device(&mut server, true).await;
+    let (b_auth, b_runner) = google_runner(&session, b_store);
+    let (_, _, finalized) =
+        link_with(&a, Some(&a_open), tokens, &b, &session, Some(b_runner)).await;
     tokio::time::timeout(Duration::from_secs(30), finalized)
         .await
         .expect("the finalize ends")
@@ -427,6 +467,19 @@ async fn a_vault_choice_waits_for_a_valid_pick_and_opens_the_primary_bound() {
             "{row:?} carries its item count and creation time"
         );
     }
+    // The names the approver registered (`Vault <n>`, sealed under the vault key) open on the
+    // new device (§3.10).
+    let mut names: Vec<(String, Option<String>)> = rows
+        .iter()
+        .map(|row| (row.summary.id.clone(), row.summary.name.clone()))
+        .collect();
+    names.sort();
+    let mut expected_names = vec![
+        (HOME.to_owned(), Some("Vault 0".to_owned())),
+        (WORK.to_owned(), Some("Vault 1".to_owned())),
+    ];
+    expected_names.sort();
+    assert_eq!(names, expected_names);
     let mut vaults: Vec<String> = rows.into_iter().map(|row| row.summary.id).collect();
     vaults.sort();
     let mut expected = vec![HOME.to_owned(), WORK.to_owned()];

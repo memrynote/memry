@@ -31,6 +31,7 @@ windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Syste
 
 [build-dependencies]
 serde_json = { workspace = true }
+static_vcruntime = "3.0.0"
 
 [dev-dependencies]
 rusqlite = { workspace = true }

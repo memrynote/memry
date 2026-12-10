@@ -19,7 +19,8 @@ use super::routes::EncryptedBlock;
 use super::{
     LinkingError, LinkingSubkeys, decode_b64, vault_transfer_confirm_message, verify_confirm_mac,
 };
-use crate::crypto::sodium;
+use crate::crypto::vault_name::{self, VaultText};
+use crate::crypto::{keys, sodium};
 use crate::protocol::account::VaultSummary;
 
 /// §3.10, `apps/desktop/src/main/sync/vault-transfer.ts:9`.
@@ -28,10 +29,17 @@ pub const VAULT_TRANSFER_AAD_PREFIX: &str = "vault-transfer-v1:";
 /// The block's `version` field, `z.literal(1)`.
 pub const VAULT_TRANSFER_VERSION: u64 = 1;
 
-/// One row of the block, `{vaultUuid, itemCount?, createdAt?}`
-/// (`apps/desktop/src/main/sync/vault-transfer.ts:11-15`): what the vault picker shows
-/// (`vault-picker-step.tsx:139-142`). An approver that has no server list sends the id alone
-/// (`collectVaultTransfer`, `vault-transfer.ts:43-47`). Not part of the FFI surface.
+/// The longest `encryptedName` and `nameNonce` a row may carry: the server's own caps on
+/// `POST /sync/vaults` (`apps/sync-server/src/routes/sync.ts:104-105`). A longer one reads as
+/// no name.
+const MAX_ENCRYPTED_NAME_CHARS: usize = 2048;
+const MAX_NAME_NONCE_CHARS: usize = 128;
+
+/// One row of the block, `{vaultUuid, itemCount?, createdAt?, encryptedName?, nameNonce?}`
+/// (`apps/desktop/src/main/sync/vault-transfer.ts`): what the vault picker shows. The name
+/// travels as the server holds it, sealed under the vault key (chapter 04 §4.15), and
+/// [`open_names`] opens it on the new device. An approver that has no server list sends the id
+/// alone (`collectVaultTransfer`). Not part of the FFI surface.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TransferredVault {
     pub summary: VaultSummary,
@@ -68,8 +76,36 @@ impl TransferredVault {
         if let Some(created_at) = self.created_at {
             row["createdAt"] = created_at.into();
         }
+        if let (Some(sealed), Some(nonce)) =
+            (&self.summary.encrypted_name, &self.summary.name_nonce)
+        {
+            row["encryptedName"] = sealed.as_str().into();
+            row["nameNonce"] = nonce.as_str().into();
+        }
         row
     }
+}
+
+/// Opens each row's sealed name with the account's master key, which the new device holds once
+/// §3.9 is done, into `summary.name`. A name that does not open stays `None`, the row keeps its
+/// count and id label, and the link goes on. Returns the ids of the rows whose name did not
+/// open, for the caller's log; a name itself never reaches a log.
+pub fn open_names(rows: &mut [TransferredVault], master_key: &[u8]) -> Vec<String> {
+    let vault_key = keys::derive_vault_key(master_key).ok();
+    let mut unreadable = Vec::new();
+    for row in rows {
+        let summary = &mut row.summary;
+        let (Some(sealed), Some(nonce)) = (&summary.encrypted_name, &summary.name_nonce) else {
+            continue;
+        };
+        summary.name = vault_key
+            .as_ref()
+            .and_then(|key| vault_name::open(VaultText::Name, key, &summary.id, sealed, nonce));
+        if summary.name.is_none() {
+            unreadable.push(summary.id.clone());
+        }
+    }
+    unreadable
 }
 
 /// Verifies `vaultTransferConfirm` and decrypts the block, §3.9's ordering.
@@ -83,8 +119,8 @@ impl TransferredVault {
 /// so a shell's vault picker should not have to switch on which of the two
 /// paths produced its list; the one thing the transfer adds is the initiator's
 /// current vault when the server list is still empty, which is exactly
-/// FR-021's first-vault default. `name` is `None` because the transfer carries
-/// `vaultUuid`, `itemCount` and `createdAt` and no name at all.
+/// FR-021's first-vault default. `name` is `None`: the row carries the name
+/// sealed, and [`open_names`] opens it.
 pub fn open_vault_transfer(
     session_id: &str,
     block: &EncryptedBlock,
@@ -137,11 +173,23 @@ fn read_vault_transfer(plaintext: &[u8]) -> Result<Vec<TransferredVault>, Linkin
             // non-negative integer (`vault-transfer.ts:13-14`) reads as absent
             // and never fails the link.
             let count = |key: &str| row.get(key).and_then(Json::as_i64).filter(|n| *n >= 0);
-            Ok(TransferredVault {
+            // The sealed name is optional too: an older approver sends none, and
+            // one that is not a string within the server's caps reads as absent.
+            let text = |key: &str, max: usize| {
+                row.get(key)
+                    .and_then(Json::as_str)
+                    .filter(|s| !s.is_empty() && s.len() <= max)
+                    .map(str::to_owned)
+            };
+            let sealed = text("encryptedName", MAX_ENCRYPTED_NAME_CHARS)
+                .zip(text("nameNonce", MAX_NAME_NONCE_CHARS));
+            let mut vault = TransferredVault {
                 item_count: count("itemCount"),
                 created_at: count("createdAt"),
                 ..TransferredVault::id_only(id.to_string())
-            })
+            };
+            (vault.summary.encrypted_name, vault.summary.name_nonce) = sealed.unzip();
+            Ok(vault)
         })
         .collect()
 }
@@ -183,6 +231,92 @@ mod tests {
                 TransferredVault::id_only("v1".into()),
                 TransferredVault::id_only("v2".into()),
             ]
+        );
+    }
+
+    const MASTER: [u8; 32] = [9u8; 32];
+
+    /// A row whose name the approver sealed for `id` under [`MASTER`].
+    fn named(id: &str, name: &str) -> TransferredVault {
+        let sealed = crate::api::crypto::encrypt_vault_name(&MASTER, id, name).expect("seal");
+        let mut row = TransferredVault::id_only(id.into());
+        row.summary.encrypted_name = Some(sealed.ciphertext);
+        row.summary.name_nonce = Some(sealed.nonce);
+        row
+    }
+
+    fn sealed_block(rows: &[TransferredVault]) -> String {
+        serde_json::json!({
+            "version": VAULT_TRANSFER_VERSION,
+            "vaults": rows.iter().map(TransferredVault::to_json).collect::<Vec<_>>(),
+        })
+        .to_string()
+    }
+
+    /// The names the approver sealed open on the new device under the account's key.
+    #[test]
+    fn a_sealed_name_crosses_and_opens_with_the_master_key() {
+        let block = sealed_block(&[named("v1", "Work"), named("v2", "Ev 🏠")]);
+        let mut rows = read_vault_transfer(block.as_bytes()).expect("rows");
+        assert!(
+            rows.iter().all(|r| r.summary.name.is_none()),
+            "sealed until opened"
+        );
+        assert!(open_names(&mut rows, &MASTER).is_empty());
+        let names: Vec<_> = rows.iter().map(|r| r.summary.name.as_deref()).collect();
+        assert_eq!(names, [Some("Work"), Some("Ev 🏠")]);
+    }
+
+    /// An approver from before names sends none: the rows read and stay unnamed.
+    #[test]
+    fn an_approver_that_sends_no_names_leaves_the_rows_unnamed() {
+        let plaintext = br#"{"version":1,"vaults":[
+            {"vaultUuid":"v1","itemCount":3,"createdAt":1700000000},
+            {"vaultUuid":"v2"}
+        ]}"#;
+        let mut rows = read_vault_transfer(plaintext).expect("rows");
+        assert!(open_names(&mut rows, &MASTER).is_empty());
+        assert!(rows.iter().all(|r| r.summary.name.is_none()));
+        assert_eq!(rows[0].item_count, Some(3));
+    }
+
+    /// A name sealed for another vault, under another key, or not a name at all
+    /// reads as no name; the block still reads and the other rows keep theirs.
+    #[test]
+    fn a_name_that_does_not_open_falls_back_without_failing_the_block() {
+        let mut swapped = named("v1", "Work");
+        swapped.summary.id = "v2".into();
+        let mut garbage = TransferredVault::id_only("v3".into());
+        garbage.summary.encrypted_name = Some("not base64!".into());
+        garbage.summary.name_nonce = Some("AAAA".into());
+        let block = sealed_block(&[swapped, garbage, named("v4", "Home")]);
+        let mut rows = read_vault_transfer(block.as_bytes()).expect("the block reads");
+        assert_eq!(open_names(&mut rows, &MASTER), ["v2", "v3"]);
+        let names: Vec<_> = rows.iter().map(|r| r.summary.name.as_deref()).collect();
+        assert_eq!(names, [None, None, Some("Home")]);
+
+        let mut rows = read_vault_transfer(block.as_bytes()).expect("the block reads");
+        assert_eq!(
+            open_names(&mut rows, &[1u8; 32]).len(),
+            3,
+            "another account's key"
+        );
+    }
+
+    /// A sealed name past the server's caps, or half of a pair, is no name.
+    #[test]
+    fn a_sealed_name_over_the_caps_or_without_its_nonce_is_dropped() {
+        let long = "A".repeat(MAX_ENCRYPTED_NAME_CHARS + 1);
+        let plaintext = serde_json::json!({"version": 1, "vaults": [
+            {"vaultUuid": "v1", "encryptedName": long, "nameNonce": "AAAA"},
+            {"vaultUuid": "v2", "encryptedName": "AAAA"},
+            {"vaultUuid": "v3", "encryptedName": 7, "nameNonce": "AAAA"},
+        ]})
+        .to_string();
+        let rows = read_vault_transfer(plaintext.as_bytes()).expect("rows");
+        assert!(
+            rows.iter()
+                .all(|r| r.summary.encrypted_name.is_none() && r.summary.name_nonce.is_none())
         );
     }
 

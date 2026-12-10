@@ -11,7 +11,7 @@ use specta_typescript::Typescript;
 
 const REGENERATE: &str = "pnpm ipc:generate";
 
-const APP_ALL: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/permissions/app-all.json");
+const APP_ALL: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../permissions/app-all.json");
 
 /// LF newlines and exactly one trailing newline, so the committed file passes `git diff --check`.
 fn normalize(bytes: &[u8]) -> Vec<u8> {

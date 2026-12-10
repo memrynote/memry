@@ -6,7 +6,7 @@
 use std::sync::Arc;
 
 use memry_desktop::account::{AccountError, AccountService, LinkPoll, VaultChoice};
-use memry_desktop::calendar_providers::google::auth::GoogleAuth;
+use memry_desktop::calendar_providers::google_sync::GoogleRunner;
 use memry_desktop::calendar_providers::provider_auth;
 use memry_desktop::i18n::{self, Args};
 use memry_desktop::locale::LocaleService;
@@ -40,6 +40,9 @@ pub struct LinkScannedView {
 #[serde(rename_all = "camelCase")]
 pub struct LinkVaultView {
     pub vault_uuid: String,
+    /// The vault's name, opened on this device; `None` when the approver sent none or it did not
+    /// open.
+    pub name: Option<String>,
     /// `None` when the approver sent the id alone.
     pub item_count: Option<i64>,
     /// Epoch seconds.
@@ -62,20 +65,20 @@ fn account(app: &AppHandle<Wry>) -> Arc<AccountService> {
     app.state::<Arc<AccountService>>().inner().clone()
 }
 
-/// The keychain the approver's Google tokens go into. Without calendar providers the link still
-/// completes, with Google to reconnect.
-fn google(app: &AppHandle<Wry>) -> Option<Arc<GoogleAuth>> {
-    match super::calendar_google::accounts(app) {
-        Ok(accounts) => Some(accounts.auth()),
-        Err(error) => {
-            tracing::warn!(
-                scope = "DeviceLinking",
-                "no Google Calendar keychain for the link: {}",
-                error.code
-            );
-            None
-        }
+/// The Google runner the approver's tokens go to: its keychain stores them and it starts on them.
+/// Without calendar providers (`calendar_google::register` logged why) the link still completes,
+/// with Google to reconnect.
+fn google(app: &AppHandle<Wry>) -> Option<Arc<GoogleRunner>> {
+    let runner = app
+        .try_state::<Arc<GoogleRunner>>()
+        .map(|r| r.inner().clone());
+    if runner.is_none() {
+        tracing::warn!(
+            scope = "DeviceLinking",
+            "no Google Calendar runner for the link"
+        );
     }
+    runner
 }
 
 /// The core mapping; an expired setup gets Electron's translated sentence
@@ -198,6 +201,7 @@ pub async fn sync_complete_linking_qr(
             vaults: vaults.map(|rows| {
                 rows.into_iter()
                     .map(|row| LinkVaultView {
+                        name: row.summary.name,
                         vault_uuid: row.summary.id,
                         item_count: row.item_count,
                         created_at: row.created_at,

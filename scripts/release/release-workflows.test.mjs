@@ -105,14 +105,15 @@ describe('the packed-bundle check', { skip }, () => {
   }
 })
 
-it('the rehearsal checks every Windows executable for a VC++ redistributable import', () => {
-  const script = stepRun(
-    workflow('update-bridge-rehearsal.yml'),
-    'Check the exe needs no VC++ redistributable'
-  )
-  const checked = [...script.matchAll(/pe-imports\.mjs pack\/(\S+)/g)].map((match) => match[1])
-  assert.deepEqual(new Set(checked), new Set(manifest.platforms.windows.executables))
-})
+for (const file of ['update-bridge-rehearsal.yml', 'publish-release.yml']) {
+  it(`${file} checks every Windows executable and DLL for a VC++ redistributable import`, () => {
+    const script = stepRun(workflow(file), 'Check the exe needs no VC++ redistributable')
+    const checked = [...script.matchAll(/pe-imports\.mjs pack\/(\S+)/g)].map((match) => match[1])
+    const { executables, resources } = manifest.platforms.windows
+    const dlls = resources.filter((name) => name.endsWith('.dll'))
+    assert.deepEqual(new Set(checked), new Set([...executables, ...dlls]))
+  })
+}
 
 describe('velopack-smoke.yml', { skip }, () => {
   const text = workflow('velopack-smoke.yml')

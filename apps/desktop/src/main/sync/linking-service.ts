@@ -43,6 +43,7 @@ import {
   collectVaultTransfer,
   decryptVaultTransfer,
   encryptVaultTransfer,
+  openTransferredNames,
   type ServerVaultSummary,
   type VaultTransfer
 } from './vault-transfer'
@@ -465,10 +466,18 @@ export const completeLinkingQr = async (sessionId: string): Promise<CompleteLink
         sessionId,
         count: vaults.length
       })
+      const names = await openTransferredNames(vaults, masterKey)
+      const unreadable = vaults.filter((v, i) => v.encryptedName && names[i] === null)
+      if (unreadable.length > 0) {
+        log.warn('Vault names did not open; the picker shows their ids', {
+          vaultUuids: unreadable.map((v) => v.vaultUuid)
+        })
+      }
       return {
         success: true,
-        vaults: vaults.map((v) => ({
+        vaults: vaults.map((v, i) => ({
           vaultUuid: v.vaultUuid,
+          name: names[i],
           itemCount: v.itemCount,
           createdAt: v.createdAt
         }))

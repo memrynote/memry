@@ -27,6 +27,12 @@ export const RULES = [
   { dir: 'crates/memry-core/src', extension: '.rs', max: 600, recursive: true },
   { dir: 'crates/memry-cli/src', extension: '.rs', max: 600, recursive: true },
   { dir: 'apps/desktop-tauri/src-tauri/src', extension: '.rs', max: 600, recursive: true },
+  {
+    dir: 'apps/desktop-tauri/src-tauri/export-bindings/src',
+    extension: '.rs',
+    max: 600,
+    recursive: true
+  },
   { dir: 'crates/memry-desktop/src', extension: '.rs', max: 600, recursive: true },
   { dir: 'crates/memry-media/src', extension: '.rs', max: 600, recursive: true },
   { dir: 'crates/memry-ml/src', extension: '.rs', max: 600, recursive: true },

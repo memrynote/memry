@@ -16,12 +16,14 @@
 //! consumer's open walk, not the watcher's). Idle CPU is this process's user and
 //! system time over 60 s with nothing changing, which is the watcher's worker alone.
 //!
-//! `import_md_perf_report` holds the Markdown importer's row (#3549), described in
-//! [`import_perf`].
+//! `import_md_perf_report` and `import_md_core_perf_report` hold the Markdown importer's rows
+//! (#3549), described in [`import_perf`].
 
 #![cfg(unix)]
 
+mod device_key;
 mod import_perf;
+mod vault_env;
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};

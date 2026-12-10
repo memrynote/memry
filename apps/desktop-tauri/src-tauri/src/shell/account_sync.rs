@@ -133,6 +133,10 @@ fn start(app: &AppHandle<Wry>) -> Result<(), CommandError> {
             if let Some(file_text) = event_app.try_state::<Arc<FileText>>() {
                 file_text.sync_event(event);
             }
+            // A pulled Google account starts its runner (#7378).
+            if let Some(runner) = event_app.try_state::<Arc<GoogleRunner>>() {
+                runner.sync_applied(event);
+            }
             broadcast_sync_event(&event_app, event);
             // The windows heard `sticky:drafts-changed` above; the tab shows, updates or hides.
             if pulls_sticky_drafts(event) {

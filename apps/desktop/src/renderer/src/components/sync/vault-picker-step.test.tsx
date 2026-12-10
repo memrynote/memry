@@ -23,6 +23,17 @@ describe('VaultPickerStep', () => {
     }
   })
 
+  it('leads a row with its vault name, and an unnamed row with its count', () => {
+    const named = [
+      { vaultUuid: 'v-a', name: 'Work', itemCount: 367, createdAt: 1000 },
+      { vaultUuid: 'v-b', itemCount: 4, createdAt: 2000 }
+    ]
+    render(<VaultPickerStep sessionId="sess-1" vaults={named} onError={vi.fn()} />)
+    const rows = screen.getAllByRole('listitem')
+    expect(rows[0].textContent?.startsWith('Work')).toBe(true)
+    expect(rows[1].textContent?.startsWith('setup.linking.vaultRow')).toBe(true)
+  })
+
   it('disables the confirm button until a folder is chosen', () => {
     render(<VaultPickerStep sessionId="sess-1" vaults={vaults} onError={vi.fn()} />)
     expect(screen.getByRole('button', { name: 'setup.linking.vaultPickerConfirm' })).toBeDisabled()

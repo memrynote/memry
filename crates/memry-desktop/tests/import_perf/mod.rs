@@ -14,6 +14,16 @@
 //! is the whole `run`. A note's time is the gap between two `completed` progress snapshots,
 //! which the importer sends after each note it imports (the first gap starts at the snapshot
 //! that announces the total).
+//!
+//! `import_md_core_perf_report` is the same folder through the app's sink (`import_start`'s
+//! `CoreSink`) into a vault opened as the app opens it, with the vault tier and its watcher:
+//! each note is created in the core and written to its file, each image saved beside it. It
+//! times the whole `run` over 30 new vaults, after one warm-up run that is left out.
+//!
+//! ```text
+//! cargo test -p memry-desktop --release --test watch_perf import_md_core_perf_report \
+//!   -- --ignored --nocapture
+//! ```
 
 #[allow(dead_code)] // The shared sink carries every importer's seams; this row uses two.
 #[path = "../import_support.rs"]
@@ -23,13 +33,21 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use memry_desktop::import::core_sink::{CoreSink, ImportInbox};
 use memry_desktop::import::markdown::MarkdownImporter;
+use memry_desktop::import::task_writes::ImportTaskWrites;
 use memry_desktop::import::{ImportContext, ImportInput, Importer};
+use memry_desktop::notes::identity::NotesIdentity;
+use memry_desktop::notes::service::NotesService;
+use memry_desktop::tasks::reminder_service::ReminderService;
+use memry_desktop::tasks::service::TasksService;
 use tokio_util::sync::CancellationToken;
 
+use crate::vault_env::{env, indexed};
 use import_support::{RecordingSink, Timeline};
 
 const NOTES: usize = 1000;
+const SAMPLES: usize = 30;
 /// The issue's budget, printed next to the number and never enforced.
 const BUDGET: Duration = Duration::from_secs(20);
 /// A 1x1 PNG.
@@ -128,5 +146,90 @@ fn import_md_perf_report() {
         "import_md_perf: {NOTES} notes, {} attachments in {elapsed:?} (budget {BUDGET:?}); \
          per note p50 {p50:?}, p95 {p95:?}, max {max:?}",
         summary.attachments
+    );
+}
+
+/// The `.md` files under `dir`, outside dot folders.
+fn markdown_files(dir: &Path) -> usize {
+    std::fs::read_dir(dir)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .map(|path| {
+            let hidden = path.file_name().unwrap().to_string_lossy().starts_with('.');
+            if path.is_dir() && !hidden {
+                markdown_files(&path)
+            } else {
+                usize::from(path.extension().is_some_and(|x| x == "md"))
+            }
+        })
+        .sum()
+}
+
+/// One import of `source` into a new vault through `CoreSink`; the vault's setup is not timed.
+fn core_import_once(source: &Path) -> Duration {
+    let mut store = None;
+    let mut e = env(|kept| {
+        store = Some(kept.clone());
+        Some(NotesIdentity::new(kept))
+    });
+    e.open();
+    e.facts_until(indexed);
+    let store = store.unwrap();
+    let open = e.session.current().unwrap();
+    let writes = ImportTaskWrites::new(
+        TasksService::open(&open, store.clone()).unwrap(),
+        ReminderService::open(&open, store.clone()),
+        |_| {},
+    );
+    let inbox = ImportInbox {
+        inbox: open.vault.inbox(store.clone()).unwrap(),
+        jobs: None,
+    };
+    let sink = CoreSink::new(
+        NotesService::new(e.tier.clone(), store),
+        open,
+        writes,
+        inbox,
+    );
+    let input = ImportInput {
+        source_paths: vec![source.to_string_lossy().into_owned()],
+        options: None,
+    };
+    let mut ctx = ImportContext::new(
+        "import-md-core-perf",
+        CancellationToken::new(),
+        Box::new(|_| {}),
+    );
+
+    let started = Instant::now();
+    MarkdownImporter.run(&input, &mut ctx, &sink).unwrap();
+    let elapsed = started.elapsed();
+
+    let summary = ctx.summary();
+    assert_eq!(summary.imported, NOTES, "{:?}", summary.failed);
+    assert_eq!(summary.attachments, NOTES, "every note's image is saved");
+    assert_eq!(
+        markdown_files(&e.vault),
+        NOTES,
+        "every note has its file in the vault"
+    );
+    e.close();
+    elapsed
+}
+
+#[test]
+#[ignore = "a measurement of the markdown import's vault writes; see the module doc"]
+fn import_md_core_perf_report() {
+    let dir = tempfile::tempdir().unwrap();
+    write_folder(dir.path());
+    let warm_up = core_import_once(dir.path());
+    let mut samples: Vec<Duration> = (0..SAMPLES).map(|_| core_import_once(dir.path())).collect();
+    eprintln!(
+        "import_md_core_perf: {NOTES} notes, {NOTES} attachments, {SAMPLES} imports \
+         (warm-up {warm_up:?} excluded, budget {BUDGET:?}); min {:?}, p50 {:?}, p95 {:?}, max {:?}",
+        percentile(&mut samples, 1),
+        percentile(&mut samples, 50),
+        percentile(&mut samples, 95),
+        percentile(&mut samples, 100),
     );
 }
