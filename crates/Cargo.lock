@@ -4630,6 +4630,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "memry-tauri-bindings"
+version = "0.0.0"
+dependencies = [
+ "memry-tauri",
+ "specta-typescript",
+]
+
+[[package]]
 name = "memry-test-kit"
 version = "0.1.0"
 dependencies = [

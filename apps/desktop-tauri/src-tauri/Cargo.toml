@@ -17,10 +17,6 @@ name = "memry_tauri"
 name = "memry-tauri"
 path = "src/main.rs"
 
-[[bin]]
-name = "export-bindings"
-path = "src/bin/export_bindings.rs"
-
 [features]
 # The WDIO driver plugins and the `e2e_*` test commands. Never part of a release build. `tokio/rt`
 # is the runtime of the flush probe `e2e_flush_after_browser_exit`.
@@ -46,7 +42,6 @@ tauri = { version = "2.12", features = ["specta", "tray-icon", "image-png", "mac
 # tauri-specta rc.26 requires exactly these versions.
 tauri-specta = { version = "=2.0.0-rc.26", features = ["derive", "typescript"] }
 specta = { version = "=2.0.0-rc.26", features = ["derive", "serde_json"] }
-specta-typescript = "=0.0.13"
 serde = { workspace = true }
 serde_json = { workspace = true }
 # The OS language of a first launch (`locale::resolve_startup`).
@@ -169,6 +164,8 @@ objc2-user-notifications = { version = "0.3.2", default-features = false, featur
 objc2-web-kit = { version = "0.3.2", default-features = false, features = ["std", "block2", "objc2-app-kit", "objc2-core-foundation", "WKWebView", "WKNavigationAction", "WKFrameInfo", "WKNavigationDelegate"] }
 
 [dev-dependencies]
+# `tests/bindings.rs` and `tests/acl.rs` export the bindings as `export-bindings` does.
+specta-typescript = "=0.0.13"
 # `tests/agent_chat.rs` streams a fake model backend's events.
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 # `tests/sync_commands.rs` implements the supervisor's `SyncBackend` seam.

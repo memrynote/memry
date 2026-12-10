@@ -12,6 +12,7 @@ members = [
     "uniffi-bindgen-swift",
     "xtask",
     "../apps/desktop-tauri/src-tauri",
+    "../apps/desktop-tauri/src-tauri/export-bindings",
 ]
 # cargo-fuzz targets: nightly only, built on their own (`memry-core/fuzz`).
 exclude = ["memry-core/fuzz"]

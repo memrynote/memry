@@ -96,15 +96,13 @@ describe('check-glibc.sh', () => {
 })
 
 describe('repack-deb.sh', { skip: !has('dpkg-deb') && 'needs dpkg-deb' }, () => {
-  it('renames the package, sets Depends and Homepage, keeps the payload and drops export-bindings', () =>
+  it('renames the package, sets Depends and Homepage and keeps the payload', () =>
     inTemp((dir) => {
       const root = path.join(dir, 'root')
       mkdirSync(path.join(root, 'DEBIAN'), { recursive: true })
       mkdirSync(path.join(root, 'usr/bin'), { recursive: true })
-      for (const bin of ['memrynote', 'export-bindings']) {
-        writeFileSync(path.join(root, 'usr/bin', bin), '#!/bin/sh\n')
-        chmodSync(path.join(root, 'usr/bin', bin), 0o755)
-      }
+      writeFileSync(path.join(root, 'usr/bin/memrynote'), '#!/bin/sh\n')
+      chmodSync(path.join(root, 'usr/bin/memrynote'), 0o755)
       // The control file tauri-bundler 2 writes.
       writeFileSync(
         path.join(root, 'DEBIAN/control'),
@@ -139,7 +137,6 @@ describe('repack-deb.sh', { skip: !has('dpkg-deb') && 'needs dpkg-deb' }, () => 
       assert.equal(field('Description'), 'MemryNote\n A local-first notes app.')
       const listing = spawnSync('dpkg-deb', ['-c', out], { encoding: 'utf8' }).stdout
       assert.match(listing, /-rwxr-xr-x root\/root .* \.\/usr\/bin\/memrynote/)
-      assert.doesNotMatch(listing, /export-bindings/)
     }))
 })
 
