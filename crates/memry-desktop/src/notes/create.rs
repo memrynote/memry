@@ -298,8 +298,8 @@ impl NotesService {
             content_hash: holds_text.then(|| hash.clone()),
             file_hash: self.seeded_file_hash(&hash),
         };
-        if let Err(error) = lane.put(&id, &rel, stat) {
-            return take_back(&mut lane, error.into());
+        if let Err(error) = self.put_seeded_row(&mut lane, (open, session), (&id, &rel), stat) {
+            return take_back(&mut lane, error);
         }
         // The watcher skips this write's echo, so no read of it records the class.
         record_large_file(lane.files(), &id, large_file_class(&output).is_some());

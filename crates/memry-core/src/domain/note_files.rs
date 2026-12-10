@@ -184,7 +184,7 @@ pub fn upsert_stats(conn: &mut Connection, stats: &[NoteFileStat]) -> Result<(),
 
 /// [`upsert_stats`] with the mark each row's stamp records ([`StampMark`]).
 pub fn upsert_stats_as(
-    conn: &mut Connection,
+    conn: &Connection,
     stats: &[NoteFileStat],
     mark: StampMark,
 ) -> Result<(), StorageError> {

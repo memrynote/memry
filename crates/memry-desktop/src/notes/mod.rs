@@ -13,6 +13,7 @@ pub mod folder_move;
 pub mod folder_sync;
 pub mod folders;
 pub mod frontmatter;
+pub(crate) mod held_rows;
 pub mod icons;
 pub mod identity;
 pub mod import_files;

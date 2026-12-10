@@ -28,6 +28,10 @@
 //! power cut, not only the file's bytes. Windows has no directory sync; a create there is a
 //! `MOVEFILE_WRITE_THROUGH` move, a replace relies on the file's own `sync_all`.
 //!
+//! A create inside [`SyncBatch::defer`] (Unix) leaves both syncs to the batch's
+//! [`SyncBatch::flush`], which syncs every file and folder it holds together ([`deferred`]). A
+//! volume without hard links still syncs the copy it makes in place.
+//!
 //! Cloud-sync clients and antivirus scanners lock files for a moment, so a sharing violation
 //! is retried after 50, 150 and 450 ms and then tried once more. The lock guard (`locks`) wraps
 //! the writers that call in here, not this module.
@@ -36,6 +40,11 @@ use std::fs::{self, OpenOptions};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
+
+mod deferred;
+
+pub use deferred::SyncBatch;
+pub(crate) use deferred::active as syncs_deferred;
 
 /// Waits between attempts of a transient failure (`TRANSIENT_FS_RETRY_DELAYS_MS`).
 pub const RETRY_DELAYS_MS: [u64; 3] = [50, 150, 450];
@@ -118,7 +127,12 @@ fn write_once(
     let result = (|| {
         let mut file = open_temp(&temp)?;
         file.write_all(bytes)?;
-        file.sync_all()?;
+        // Only a new file's syncs wait for a batch: a replace that lost its bytes to a power
+        // cut would lose the file's old text with them.
+        let deferred = commit == Commit::Create && deferred::active();
+        if !deferred {
+            file.sync_all()?;
+        }
         drop(file);
         if commit == Commit::Replace {
             carry_over_attributes(target, &temp);
@@ -128,7 +142,11 @@ fn write_once(
             Commit::Replace => replace_file(&temp, target)?,
             Commit::Create => create_file(&temp, target)?,
         }
-        sync_dir(dir);
+        if deferred {
+            deferred::record(target);
+        } else {
+            sync_dir(dir);
+        }
         Ok(())
     })();
     if result.is_err() || commit == Commit::Create {
@@ -576,25 +594,4 @@ pub fn create_unique(base: &Path, bytes: &[u8]) -> Result<PathBuf, WriteError> {
 }
 
 #[cfg(all(test, unix))]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_create_falls_back_on_every_rename_error_but_a_file_there_or_a_signal() {
-        let of = |errno| rename_failure(&io::Error::from_raw_os_error(errno));
-        assert_eq!(of(libc::EEXIST), RenameFailure::Exists);
-        assert_eq!(of(libc::EINTR), RenameFailure::Interrupted);
-        for errno in [
-            libc::EOPNOTSUPP,
-            libc::ENOTSUP,
-            libc::EINVAL,
-            libc::ENOSYS,
-            libc::EXDEV,
-            libc::EACCES,
-            libc::EPERM,
-            libc::EBUSY,
-        ] {
-            assert_eq!(of(errno), RenameFailure::Fallback, "errno {errno}");
-        }
-    }
-}
+mod tests;

@@ -20,7 +20,7 @@ use crate::domain::notes;
 use crate::domain::notes::local_only::{self, LocalOnlyChange};
 use crate::domain::properties;
 use crate::domain::{owed_file_aliases, owed_file_body};
-use crate::storage::Db;
+use crate::storage::{Db, nested_tx};
 
 pub struct NoteFiles {
     db: Db,
@@ -72,6 +72,24 @@ impl NoteFiles {
     pub fn upsert_stat_as(&self, stat: NoteFileStat, mark: StampMark) -> Result<(), StorageError> {
         self.db.call_blocking(move |conn| {
             note_files::upsert_stats_as(conn, std::slice::from_ref(&stat), mark)
+        })
+    }
+
+    /// [`note_files::upsert_stats_as`] of rows each stamped with its own mark: every row or
+    /// none, in one transaction.
+    pub fn upsert_stats_marked(
+        &self,
+        rows: &[(NoteFileStat, StampMark)],
+    ) -> Result<(), StorageError> {
+        self.db.call_blocking(move |conn| {
+            let failed = |error: rusqlite::Error| StorageError::Failed {
+                what: format!("could not write the rows: {error}"),
+            };
+            let tx = nested_tx::begin(conn).map_err(failed)?;
+            for (stat, mark) in rows {
+                note_files::upsert_stats_as(&tx, std::slice::from_ref(stat), *mark)?;
+            }
+            tx.commit().map_err(failed)
         })
     }
 
