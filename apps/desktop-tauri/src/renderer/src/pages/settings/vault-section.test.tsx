@@ -74,6 +74,35 @@ describe('VaultSettings account vaults', () => {
     expect(screen.getByText('Old')).toBeInTheDocument()
   })
 
+  it('tells account vaults with one name apart by their short ids, in the list and the download dialog', async () => {
+    const cloud = (vaultUuid: string, name: string) => ({
+      vaultUuid,
+      name,
+      itemCount: 1,
+      localPath: null,
+      createdAt: null,
+      suggestedPath: `/Users/k/Memry/${name}`
+    })
+    // The ids share their first 8 characters, so a fixed cut would label both rows alike.
+    mocks.accountVaults = [
+      cloud('5f0c2a91-aaaa-4000-8000-000000000001', 'iPhone'),
+      cloud('5f0c2a91-bbbb-4000-8000-000000000002', 'iPhone'),
+      cloud('77d1e0f3-cccc-4000-8000-000000000003', 'Work')
+    ] as typeof mocks.accountVaults
+    window.api.vault.getAll = vi.fn().mockResolvedValue({
+      vaults: [{ path: '/vaults/Unregistered', vaultUuid: 'uuid-unregistered' }],
+      currentVault: '/vaults/Unregistered'
+    })
+
+    render(<VaultSettings />)
+
+    fireEvent.click(await screen.findByText('vault.accountVaults.unsyncedDownload'))
+    expect(screen.getByText('iPhone · 5f0c2a91-a')).toBeInTheDocument()
+    expect(screen.getByText('iPhone · 5f0c2a91-b')).toBeInTheDocument()
+    expect(screen.getByText('Work')).toBeInTheDocument()
+    expect(await screen.findByRole('alertdialog')).toHaveTextContent('5f0c2a91-a')
+  })
+
   it('deletes a non-active vault after confirmation', async () => {
     render(<VaultSettings />)
     fireEvent.click(await screen.findByLabelText('Delete Old from account'))

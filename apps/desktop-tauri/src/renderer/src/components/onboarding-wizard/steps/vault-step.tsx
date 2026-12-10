@@ -6,6 +6,7 @@ import { FolderField } from '@/components/onboarding/folder-field'
 import { useAccountVaults, useOpenAccountVault } from '@/components/onboarding/use-account-vaults'
 import { useAuth } from '@/contexts/auth-context'
 import { Loader2 } from '@/lib/icons'
+import { sharedNameVaultIds } from '@/lib/vault-short-ids'
 import { applyReturningUser } from '../apply-onboarding'
 import { ContinueButton, OptionCard, OptionList, StepHeading, useDeviceLabel } from '../wizard-ui'
 import type { StepProps } from './basic-steps'
@@ -26,6 +27,7 @@ export function VaultStep({ dispatch }: StepProps): React.JSX.Element {
 
   const vaults = load.kind === 'ready' ? load.vaults : []
   const defaultParent = load.kind === 'ready' ? load.defaultParent : null
+  const sharedIds = sharedNameVaultIds(vaults)
   const selectedVault: AccountVaultInfo | undefined =
     vaults.find((vault) => vault.vaultUuid === selected) ?? vaults[0]
 
@@ -105,6 +107,11 @@ export function VaultStep({ dispatch }: StepProps): React.JSX.Element {
             onSelect={() => setSelected(vault.vaultUuid)}
             title={vault.name ?? vault.vaultUuid.slice(0, 8)}
             description={t(`${K}.items`, { count: vault.itemCount })}
+            trailing={
+              sharedIds.has(vault.vaultUuid) && (
+                <span className="font-mono">{sharedIds.get(vault.vaultUuid)}</span>
+              )
+            }
           />
         ))}
       </OptionList>

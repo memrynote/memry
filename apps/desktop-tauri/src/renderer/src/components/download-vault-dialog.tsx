@@ -20,10 +20,12 @@ import { useT } from '@memry/i18n/renderer'
 
 interface DownloadVaultDialogProps {
   vault: AccountVaultInfo | null
+  /** The vault's id from `sharedNameVaultIds` when another listed vault shares its name. */
+  shortId?: string
   onClose: () => void
 }
 
-export function DownloadVaultDialog({ vault, onClose }: DownloadVaultDialogProps) {
+export function DownloadVaultDialog({ vault, shortId, onClose }: DownloadVaultDialogProps) {
   const { t } = useT('common')
   const { downloadVault } = useVault()
   const [parentPath, setParentPath] = useState<string | null>(null)
@@ -74,6 +76,11 @@ export function DownloadVaultDialog({ vault, onClose }: DownloadVaultDialogProps
             {t('phaseF.componentsVaultSwitcher.downloadVaultTitle', {
               name: vault.name ?? t('phaseF.componentsVaultSwitcher.untitledVault')
             })}
+            {shortId && (
+              <span className="ms-2 font-mono text-xs font-normal text-muted-foreground">
+                {shortId}
+              </span>
+            )}
           </AlertDialogTitle>
           <AlertDialogDescription>
             {t('phaseF.componentsVaultSwitcher.itemsCount', { count: vault.itemCount })}

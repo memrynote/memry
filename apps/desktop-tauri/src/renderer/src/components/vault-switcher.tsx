@@ -43,7 +43,7 @@ import { extractErrorMessage } from '@/lib/ipc-error'
 import { vaultService } from '@/services/vault-service'
 import { useVaultSwitcherOpenRequest } from '@/lib/vault-switcher-open'
 import { getVaultSwitchState } from '@/lib/vault-switch-state'
-import { shortVaultIds } from '@/lib/vault-short-ids'
+import { sharedNameVaultIds } from '@/lib/vault-short-ids'
 import { resolveVaultAccent } from '@/components/sidebar/vault-title-row'
 import { VaultGlyph } from '@/components/sidebar/vault-glyph'
 import { SANDBOX_VAULT_ICON } from '@memry/contracts/vault-api'
@@ -85,10 +85,7 @@ export function VaultSwitcher({ renderTrigger, placement }: VaultSwitcherProps =
   const remoteOnlyVaults = accountVaults.filter((vault) => !vault.localPath)
   // Two account vaults can share a name ("iPhone" from two phones); those rows add the short id
   // the linking picker shows, so the user can tell them apart (#7418).
-  const remoteNames = remoteOnlyVaults.map((vault) => vault.name)
-  const sharedName = (vault: AccountVaultInfo): boolean =>
-    remoteNames.indexOf(vault.name) !== remoteNames.lastIndexOf(vault.name)
-  const remoteIds = shortVaultIds(remoteOnlyVaults.map((vault) => vault.vaultUuid))
+  const remoteIds = sharedNameVaultIds(remoteOnlyVaults)
 
   // The known-vaults list changes outside this component: a delete from the
   // account in Settings prunes it, and folders can vanish from disk. Reload on
@@ -400,7 +397,7 @@ export function VaultSwitcher({ renderTrigger, placement }: VaultSwitcherProps =
                       <span className="flex-1 truncate text-start text-muted-foreground">
                         {vault.name ?? tPhaseF('phaseF.componentsVaultSwitcher.untitledVault')}
                       </span>
-                      {sharedName(vault) && (
+                      {remoteIds.has(vault.vaultUuid) && (
                         <span className="shrink-0 font-mono text-[10px] text-muted-foreground/60">
                           {remoteIds.get(vault.vaultUuid)}
                         </span>
@@ -522,7 +519,11 @@ export function VaultSwitcher({ renderTrigger, placement }: VaultSwitcherProps =
         </Picker>
       </SidebarMenuItem>
 
-      <DownloadVaultDialog vault={vaultToDownload} onClose={() => setVaultToDownload(null)} />
+      <DownloadVaultDialog
+        vault={vaultToDownload}
+        shortId={vaultToDownload ? remoteIds.get(vaultToDownload.vaultUuid) : undefined}
+        onClose={() => setVaultToDownload(null)}
+      />
 
       <Dialog open={creatingVault} onOpenChange={setCreatingVault}>
         <DialogContent
