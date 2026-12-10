@@ -26,7 +26,9 @@ use crate::crypto::sodium;
 use crate::protocol::account;
 use crate::protocol::http::{ApiRequest, Auth, HttpClient};
 use crate::protocol::linking::provider_auth::seal_provider_auth;
-use crate::protocol::linking::transfer::{VAULT_TRANSFER_AAD_PREFIX, VAULT_TRANSFER_VERSION};
+use crate::protocol::linking::transfer::{
+    TransferredVault, VAULT_TRANSFER_AAD_PREFIX, VAULT_TRANSFER_VERSION,
+};
 use crate::protocol::linking::{
     self, LinkingError, LinkingSubkeys, confirm_mac, linking_proof_message,
     vault_transfer_confirm_message, verify_confirm_mac,
@@ -95,7 +97,7 @@ pub(crate) fn approval_body(
     session_id: &str,
     subkeys: &LinkingSubkeys,
     master_key: &[u8],
-    vault_ids: &[String],
+    vaults: &[TransferredVault],
     provider_auth: Option<&[u8]>,
 ) -> Result<Json, LinkingError> {
     let nonce = sodium::random_bytes(NONCE_BYTES);
@@ -114,10 +116,10 @@ pub(crate) fn approval_body(
         body["providerAuthConfirm"] = json!(block.sealed.confirm_b64);
         body["providerAuthVersion"] = json!(block.version);
     }
-    if !vault_ids.is_empty() {
+    if !vaults.is_empty() {
         let plaintext = json!({
             "version": VAULT_TRANSFER_VERSION,
-            "vaults": vault_ids.iter().map(|id| json!({"vaultUuid": id})).collect::<Vec<_>>(),
+            "vaults": vaults.iter().map(TransferredVault::to_json).collect::<Vec<_>>(),
         })
         .to_string();
         let nonce = sodium::random_bytes(NONCE_BYTES);
@@ -281,11 +283,28 @@ impl DeviceApprover {
                     actual: 0,
                 },
             )?);
-            let listed: Vec<String> = account::vaults(&self.http)
+            // Each row with its item count and creation time (`buildVaultTransfer`,
+            // `vault-transfer.ts:57-66`), which the new device's picker shows.
+            let listed: Vec<TransferredVault> = account::vault_directory(&self.http)
                 .await
-                .map(|rows| rows.into_iter().map(|v| v.id).collect())
+                .map(|rows| {
+                    rows.into_iter()
+                        .map(|row| TransferredVault {
+                            summary: row.summary,
+                            item_count: Some(row.item_count),
+                            created_at: row.created_at,
+                        })
+                        .collect()
+                })
                 .unwrap_or_default();
-            let vaults = if listed.is_empty() { fallback } else { listed };
+            let vaults = if listed.is_empty() {
+                fallback
+                    .into_iter()
+                    .map(TransferredVault::id_only)
+                    .collect()
+            } else {
+                listed
+            };
             let body = approval_body(
                 &session_id,
                 &subkeys,
@@ -408,7 +427,11 @@ mod tests {
             session,
             &subkeys,
             &master,
-            &["vault-1".into()],
+            &[TransferredVault {
+                item_count: Some(12),
+                created_at: Some(1_700_000_000),
+                ..TransferredVault::id_only("vault-1".into())
+            }],
             Some(br#"{"version":1,"providers":[]}"#),
         )
         .expect("body");
@@ -439,7 +462,14 @@ mod tests {
             &device_keys,
         )
         .expect("transfer");
-        assert_eq!(vaults[0].id, "vault-1");
+        assert_eq!(
+            (
+                vaults[0].summary.id.as_str(),
+                vaults[0].item_count,
+                vaults[0].created_at
+            ),
+            ("vault-1", Some(12), Some(1_700_000_000))
+        );
 
         let tokens = open_provider_auth(
             session,

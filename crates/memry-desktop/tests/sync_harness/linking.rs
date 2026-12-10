@@ -417,12 +417,17 @@ async fn a_vault_choice_waits_for_a_valid_pick_and_opens_the_primary_bound() {
 
     let (session_id, poll, _finalized) = link(&a, None, &b, &session).await;
 
-    let LinkPoll::Linked {
-        vaults: Some(mut vaults),
-    } = poll
-    else {
+    let LinkPoll::Linked { vaults: Some(rows) } = poll else {
         panic!("a choice: {poll:?}");
     };
+    // The picker's "N items · date" (`vault-picker-step.tsx:139-142`) reaches the new device.
+    for row in &rows {
+        assert!(
+            row.item_count.is_some() && row.created_at.is_some(),
+            "{row:?} carries its item count and creation time"
+        );
+    }
+    let mut vaults: Vec<String> = rows.into_iter().map(|row| row.summary.id).collect();
     vaults.sort();
     let mut expected = vec![HOME.to_owned(), WORK.to_owned()];
     expected.sort();

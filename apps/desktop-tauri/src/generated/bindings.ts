@@ -5056,7 +5056,7 @@ export type LevelWords = {
  *  lists the account's vaults when the user picks one (`sync_finalize_vault_choice`), otherwise
  *  the finalize reports through `SyncLinkingFinalizedEvent`.
  */
-export type LinkPollView = { status: "waiting" } | { status: "rateLimited" } | { status: "linked"; vaults: string[] | null };
+export type LinkPollView = { status: "waiting" } | { status: "rateLimited" } | { status: "linked"; vaults: LinkVaultView[] | null };
 
 /**  The answer of `inbox:preview-link`: a field the page did not give is absent. */
 export type LinkPreviewView = {
@@ -5093,6 +5093,18 @@ export type LinkTargetView = {
 	fileType: FileType,
 	/**  The heading to scroll to, `None` when the link names none. */
 	heading: string | null,
+};
+
+/**
+ *  One account vault the new device can pull, as the vault picker shows it
+ *  (`vault-picker-step.tsx:139-142`).
+ */
+export type LinkVaultView = {
+	vaultUuid: string,
+	/**  `None` when the approver sent the id alone. */
+	itemCount: number | null,
+	/**  Epoch seconds. */
+	createdAt: number | null,
 };
 
 /**

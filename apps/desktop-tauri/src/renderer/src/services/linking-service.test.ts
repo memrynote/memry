@@ -26,7 +26,13 @@ describe('linking-service', () => {
       .mockResolvedValueOnce({ status: 'waiting' })
       .mockResolvedValueOnce({ status: 'rateLimited' })
       .mockResolvedValueOnce({ status: 'linked', vaults: null })
-      .mockResolvedValueOnce({ status: 'linked', vaults: ['v-1', 'v-2'] })
+      .mockResolvedValueOnce({
+        status: 'linked',
+        vaults: [
+          { vaultUuid: 'v-1', itemCount: 12, createdAt: 1700000000 },
+          { vaultUuid: 'v-2', itemCount: null, createdAt: null }
+        ]
+      })
       .mockRejectedValueOnce(rejected('linking_no_session', 'No pending linking session found'))
 
     const poll = () => linkingService.completeLinkingQr({ sessionId: 's-1' })
@@ -35,7 +41,10 @@ describe('linking-service', () => {
     await expect(poll()).resolves.toEqual({ success: true, vaults: undefined })
     await expect(poll()).resolves.toEqual({
       success: true,
-      vaults: [{ vaultUuid: 'v-1' }, { vaultUuid: 'v-2' }]
+      vaults: [
+        { vaultUuid: 'v-1', itemCount: 12, createdAt: 1700000000 },
+        { vaultUuid: 'v-2', itemCount: undefined, createdAt: null }
+      ]
     })
     await expect(poll()).resolves.toEqual({
       success: false,

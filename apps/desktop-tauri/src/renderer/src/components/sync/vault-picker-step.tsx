@@ -18,6 +18,25 @@ const formatDate = (createdAt?: number | null): string =>
   createdAt ? new Date(createdAt * 1000).toLocaleDateString(getActiveLocale()) : ''
 
 /**
+ * Each id cut to the shortest prefix that no other row's id shares, at least 8 characters (the
+ * folder name `memry-vault-<id>`). Two vaults can share both their count and their date, and
+ * their first 8 characters, so a fixed cut can label two rows alike.
+ */
+const shortIds = (ids: string[]): Map<string, string> =>
+  new Map(
+    ids.map((id) => {
+      let length = 8
+      while (
+        length < id.length &&
+        ids.some((other) => other !== id && other.startsWith(id.slice(0, length)))
+      ) {
+        length++
+      }
+      return [id, id.slice(0, length)]
+    })
+  )
+
+/**
  * Multi-vault linking picker (shown when the linked account has 2+ vaults).
  * The user picks a parent folder and checks which server vault(s) to pull;
  * the first checked vault opens + syncs now, the rest are created dormant.
@@ -43,6 +62,7 @@ export function VaultPickerStep({
   const orderedSelection = vaults
     .map((vault) => vault.vaultUuid)
     .filter((vaultUuid) => selected.includes(vaultUuid))
+  const labels = shortIds(vaults.map((vault) => vault.vaultUuid))
 
   const toggle = useCallback((vaultUuid: string) => {
     setSelected((prev) =>
@@ -137,17 +157,25 @@ export function VaultPickerStep({
                   onCheckedChange={() => toggle(vault.vaultUuid)}
                   aria-label={vault.vaultUuid}
                 />
-                <span className="flex-1 text-start text-sm">
-                  {/* The new device's rows carry only ids (core's vault transfer), so the
-                      short id tells them apart, as the folder name `memry-vault-<id>` does. */}
-                  {vault.itemCount === undefined ? (
-                    <span className="font-mono">{vault.vaultUuid.slice(0, 8)}</span>
-                  ) : (
-                    t('setup.linking.vaultRow', {
-                      count: vault.itemCount,
-                      date: formatDate(vault.createdAt)
-                    })
+                <span className="flex flex-1 flex-col text-start text-sm">
+                  {/* An approver that sent the id alone leaves the short id as the label. */}
+                  {vault.itemCount !== undefined && (
+                    <span>
+                      {t('setup.linking.vaultRow', {
+                        count: vault.itemCount,
+                        date: formatDate(vault.createdAt)
+                      })}
+                    </span>
                   )}
+                  <span
+                    className={
+                      vault.itemCount === undefined
+                        ? 'font-mono'
+                        : 'font-mono text-xs text-muted-foreground'
+                    }
+                  >
+                    {labels.get(vault.vaultUuid)}
+                  </span>
                 </span>
                 {isChecked && (
                   <span className="text-xs text-muted-foreground">

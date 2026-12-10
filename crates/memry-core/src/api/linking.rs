@@ -53,6 +53,7 @@ use crate::protocol::auth::DevicePlatform;
 use crate::protocol::http::{ClientIdentity, HttpClient};
 use crate::protocol::linking::provider_auth::{ProviderAuthRefused, open_provider_auth};
 use crate::protocol::linking::routes::{self, CompleteOutcome, ScanRequest};
+use crate::protocol::linking::transfer::TransferredVault;
 use crate::protocol::linking::{
     self, LinkingError, LinkingSubkeys, confirm_mac, linking_proof_message, scan_confirm_message,
     scan_mac,
@@ -328,6 +329,36 @@ impl DeviceLink {
     /// session, so the next poll says [`LinkingError::NotScanned`] rather than
     /// retrying against a secret that did not agree.
     pub async fn poll_once(&self) -> Result<LinkingPoll, LinkingError> {
+        Ok(match self.poll_transfer().await? {
+            None => LinkingPoll::AwaitingApproval,
+            Some(rows) => LinkingPoll::Linked {
+                vaults: rows.into_iter().map(|row| row.summary).collect(),
+            },
+        })
+    }
+
+    /// Abandons a pending link, zeroing the shared secret's three subkeys.
+    ///
+    /// Blocking, and safe to call with nothing pending: a user who backs out of
+    /// the screen is not an error.
+    pub fn cancel(&self) {
+        *self.pending.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    }
+
+    /// Whether a scanned session is still pending. Blocking.
+    pub fn is_pending(&self) -> bool {
+        self.pending
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .is_some()
+    }
+}
+
+impl DeviceLink {
+    /// [`Self::poll_once`] with §3.10's rows whole, their item count and creation time included,
+    /// for the desktop's vault picker: `None` until the approval. Rust-only, so the FFI record
+    /// stays as iOS reads it.
+    pub async fn poll_transfer(&self) -> Result<Option<Vec<TransferredVault>>, LinkingError> {
         let (session_id, subkeys) = {
             let mut guard = self.pending.lock().unwrap_or_else(|e| e.into_inner());
             let pending = guard.as_mut().ok_or(LinkingError::NotScanned)?;
@@ -359,34 +390,16 @@ impl DeviceLink {
         };
 
         let CompleteOutcome::Approved(link) = outcome else {
-            return Ok(LinkingPoll::AwaitingApproval);
+            return Ok(None);
         };
 
         // Everything below fails the link rather than half-completing it, so
         // the session is cleared on the way out either way.
-        let result = self.adopt(&session_id, &link, &subkeys);
+        let result = self.adopt(&session_id, &link, &subkeys).map(Some);
         *self.pending.lock().unwrap_or_else(|e| e.into_inner()) = None;
         result
     }
 
-    /// Abandons a pending link, zeroing the shared secret's three subkeys.
-    ///
-    /// Blocking, and safe to call with nothing pending: a user who backs out of
-    /// the screen is not an error.
-    pub fn cancel(&self) {
-        *self.pending.lock().unwrap_or_else(|e| e.into_inner()) = None;
-    }
-
-    /// Whether a scanned session is still pending. Blocking.
-    pub fn is_pending(&self) -> bool {
-        self.pending
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .is_some()
-    }
-}
-
-impl DeviceLink {
     /// Opens §3.10's provider-auth block on the next approval. Rust-only: the desktop shell uses
     /// the Google tokens, and no token crosses the FFI.
     pub fn accept_provider_auth(&self) {
@@ -408,7 +421,7 @@ impl DeviceLink {
         session_id: &str,
         link: &routes::ApprovedLink,
         subkeys: &LinkingSubkeys,
-    ) -> Result<LinkingPoll, LinkingError> {
+    ) -> Result<Vec<TransferredVault>, LinkingError> {
         let master_key = linking::receive_master_key(
             session_id,
             &link.master_key,
@@ -436,7 +449,7 @@ impl DeviceLink {
         // before the transfer was checked would survive a link that failed.
         self.store
             .set(SecureStoreKey::MasterKey, master_key.to_vec())?;
-        Ok(LinkingPoll::Linked { vaults })
+        Ok(vaults)
     }
 }
 
