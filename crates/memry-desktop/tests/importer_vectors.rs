@@ -24,7 +24,8 @@ use serde_json::{Map, Value, json};
 use tokio_util::sync::CancellationToken;
 
 use crate::caldav_server::{Reply, Seen};
-use crate::import_support::{RecordingSink, Timeline, record_progress, signed_in};
+use crate::import_support::{RecordingSink, Timeline, record_progress};
+use crate::importer_onenote::signed_in;
 use crate::onenote_auth::{Fake, reply, url_of};
 
 const VECTORS: &str = concat!(
