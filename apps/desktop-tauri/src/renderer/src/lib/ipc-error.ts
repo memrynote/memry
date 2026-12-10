@@ -22,6 +22,11 @@ const FIXED_MESSAGE_KEYS = new Map<string, string>([
 const COMMAND_CODE_KEYS = new Map<string, string>([
   ['canvas_write_refused', 'common:canvas.actionFailed'],
   ['frontmatter_failed', 'errors:note.invalidFrontmatter'],
+  ['linking_account_mismatch', 'errors:auth.linkAccountMismatch'],
+  ['linking_code_inactive', 'errors:auth.linkCodeInactive'],
+  ['linking_code_taken', 'errors:auth.linkCodeTaken'],
+  ['linking_secret_invalid', 'errors:auth.linkSecretInvalid'],
+  ['linking_session_expired', 'errors:auth.linkCodeExpired'],
   ['invalid_title', 'errors:note.invalidTitle'],
   ['note_body_not_pulled', 'errors:property.noteNotPulled'],
   ['note_excluded', 'errors:note.excluded'],
