@@ -6,31 +6,39 @@
 //! (`scanAppleNotesFolders`) and how many locked notes a Notes password opens
 //! (`checkNotesUnlock`), on every platform as Electron's handlers did. A path the picker did not
 //! return is refused (`ImportGrants::admits_preview`), and the pick stays for the run. OneNote
-//! has no importer in this build: Electron leaves it out of `import:list` without an Azure
-//! client id, so it reports itself not configured and its sign-in and notebook list refuse
-//! with Electron's sentence.
+//! signs in to Microsoft and lists the account's notebooks over
+//! `memry_desktop::import::onenote::{auth, graph}`. A build without an Azure client id reports
+//! itself not configured, and its sign-in and notebook list refuse with Electron's sentence.
 
+use memry_desktop::config::RuntimeConfig;
 use memry_desktop::import::apple_notes::locked::{AppleNotesUnlockCheck, check_notes_unlock};
 use memry_desktop::import::apple_notes::store::{AppleNotesFolders, StoreError, scan_folders};
+use memry_desktop::import::onenote::auth::{OneNoteAuth, OneNoteAuthStatus};
+use memry_desktop::import::onenote::error::OneNoteError;
+use memry_desktop::import::onenote::graph::{GraphClient, OneNoteNotebookDto};
+use memry_desktop::launch_env::LaunchEnv;
+use memry_desktop::paths::DEVICE_VAR;
+use memry_desktop::seams::secure_store::KeyringStore;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Runtime};
+use tauri::{AppHandle, Manager, Runtime};
 
 use super::blocking;
-use super::error::{CommandError, ErrorKind};
+use super::error::{CommandError, ErrorKind, log_failure};
 use super::notes_import::grants;
+use crate::shell::external;
 
 /// `onenote-import-handlers.ts:63`, and `connectOneNote` (`onenote-auth.ts:382`) without a
 /// client id.
 pub const ONENOTE_NOT_CONFIGURED: &str =
     "OneNote import is not configured (missing ONENOTE_CLIENT_ID).";
 
-/// What a command of an importer this build lacks answers besides its refusal: nothing, so the
-/// binding's answer is `never`.
-#[derive(Debug, Serialize, specta::Type)]
-pub enum Refused {}
+/// `NOTEBOOK_SCAN_TIMEOUT_MS`: the picker answers or fails, never hangs behind minutes of
+/// rate-limit backoff.
+const NOTEBOOK_SCAN_TIMEOUT: Duration = Duration::from_secs(90);
 
 /// `AppleNotesFoldersSchema`.
 #[derive(Debug, Clone, Deserialize, specta::Type)]
@@ -47,19 +55,10 @@ pub struct AppleNotesCheckUnlockInput {
     pub password: String,
 }
 
-/// `OneNoteAccountInfo`.
+/// `OneNoteNotebooksResult`.
 #[derive(Debug, Clone, Serialize, specta::Type)]
-pub struct OneNoteAccountInfo {
-    pub name: String,
-    pub email: String,
-}
-
-/// `OneNoteAuthStatusResult`: `account` is `null` when no account is signed in.
-#[derive(Debug, Clone, Serialize, specta::Type)]
-pub struct OneNoteAuthStatus {
-    pub configured: bool,
-    pub connected: bool,
-    pub account: Option<OneNoteAccountInfo>,
+pub struct OneNoteNotebooksResult {
+    pub notebooks: Vec<OneNoteNotebookDto>,
 }
 
 fn invalid(field: &str) -> CommandError {
@@ -108,12 +107,64 @@ impl Drop for CancelOnDrop {
     }
 }
 
-fn onenote_not_configured() -> CommandError {
-    CommandError::new(
-        ErrorKind::Invalid,
-        "onenote_not_configured",
-        ONENOTE_NOT_CONFIGURED,
-    )
+/// A OneNote failure with its sentence, which the panel shows.
+fn onenote_failed(command: &str, error: &OneNoteError) -> CommandError {
+    let kind = match error {
+        OneNoteError::NotConfigured => ErrorKind::Invalid,
+        OneNoteError::NotConnected => ErrorKind::Auth,
+        OneNoteError::Keychain(_) => ErrorKind::SecureStore,
+        OneNoteError::Network(_) => ErrorKind::Transport,
+        OneNoteError::Loopback | OneNoteError::Browser => ErrorKind::Internal,
+        _ => ErrorKind::Api,
+    };
+    let error = CommandError::new(kind, error.code(), error.to_string());
+    if kind != ErrorKind::Invalid {
+        log_failure(command, &error);
+    }
+    error
+}
+
+/// The importer's Microsoft sign-in, built on first use from the build's client id, the keychain
+/// and `MEMRY_DEVICE`; `None` when the build has no OneNote client id.
+pub(crate) fn onenote_auth<R: Runtime>(
+    app: &AppHandle<R>,
+) -> Result<Option<Arc<OneNoteAuth>>, CommandError> {
+    if let Some(auth) = app.try_state::<Arc<OneNoteAuth>>() {
+        return Ok(Some(auth.inner().clone()));
+    }
+    let Some(config) = app.try_state::<RuntimeConfig>() else {
+        return Ok(None);
+    };
+    if config
+        .onenote_client_id
+        .as_deref()
+        .is_none_or(|id| id.trim().is_empty())
+    {
+        return Ok(None);
+    }
+    let keychain = app.try_state::<Arc<KeyringStore>>().ok_or_else(|| {
+        CommandError::new(
+            ErrorKind::Internal,
+            "onenote_unavailable",
+            "OneNote cannot run: no keychain",
+        )
+    })?;
+    let device = app
+        .try_state::<LaunchEnv>()
+        .and_then(|env| env.get(DEVICE_VAR).map(str::to_owned));
+    let Some(auth) = OneNoteAuth::for_app(&config, keychain.inner().clone(), device) else {
+        return Ok(None);
+    };
+    app.manage(auth);
+    // A concurrent first call may have managed its own first; both use the one that won.
+    Ok(Some(app.state::<Arc<OneNoteAuth>>().inner().clone()))
+}
+
+fn configured<R: Runtime>(
+    app: &AppHandle<R>,
+    command: &str,
+) -> Result<Arc<OneNoteAuth>, CommandError> {
+    onenote_auth(app)?.ok_or_else(|| onenote_failed(command, &OneNoteError::NotConfigured))
 }
 
 /// `import:apple-notes:folders`: the account, folder and subfolder tree of the picked library,
@@ -162,33 +213,68 @@ pub async fn import_apple_notes_check_unlock<R: Runtime>(
     .await
 }
 
-/// `import:onenote:status`: `getOneNoteAuthStatus` without a client id.
+/// `import:onenote:status`: `getOneNoteAuthStatus`.
 #[tauri::command]
 #[specta::specta]
-pub fn import_onenote_status() -> OneNoteAuthStatus {
-    OneNoteAuthStatus {
-        configured: false,
-        connected: false,
-        account: None,
-    }
+pub async fn import_onenote_status<R: Runtime>(
+    app: AppHandle<R>,
+) -> Result<OneNoteAuthStatus, CommandError> {
+    let Some(auth) = onenote_auth(&app)? else {
+        return Ok(OneNoteAuthStatus::NOT_CONFIGURED);
+    };
+    auth.status()
+        .await
+        .map_err(|error| onenote_failed("import_onenote_status", &error))
 }
 
-/// `import:onenote:connect`: `connectOneNote` without a client id refuses before any sign-in.
+/// `import:onenote:connect`: `connectOneNote`, the consent in the system browser.
 #[tauri::command]
 #[specta::specta]
-pub fn import_onenote_connect() -> Result<Refused, CommandError> {
-    Err(onenote_not_configured())
+pub async fn import_onenote_connect<R: Runtime>(
+    app: AppHandle<R>,
+) -> Result<OneNoteAuthStatus, CommandError> {
+    const COMMAND: &str = "import_onenote_connect";
+    let auth = configured(&app, COMMAND)?;
+    let opener = app.clone();
+    let browser =
+        move |url: &str| external::open_url(&opener, url).map_err(|error| error.code.to_string());
+    let account = auth
+        .connect(&browser)
+        .await
+        .map_err(|error| onenote_failed(COMMAND, &error))?;
+    Ok(OneNoteAuthStatus {
+        configured: true,
+        connected: true,
+        account: Some(account),
+    })
 }
 
-/// `import:onenote:disconnect`: this build never signed in to Microsoft, so no token is held
-/// and nothing is left to forget.
+/// `import:onenote:disconnect`: `disconnectOneNote`. A build without a client id holds no
+/// token, so nothing is left to forget.
 #[tauri::command]
 #[specta::specta]
-pub fn import_onenote_disconnect() {}
+pub async fn import_onenote_disconnect<R: Runtime>(app: AppHandle<R>) -> Result<(), CommandError> {
+    let Some(auth) = onenote_auth(&app)? else {
+        return Ok(());
+    };
+    auth.disconnect()
+        .await
+        .map_err(|error| onenote_failed("import_onenote_disconnect", &error))
+}
 
-/// `import:onenote:notebooks`: refused without a client id, before any request.
+/// `import:onenote:notebooks`: the notebook tree for the section picker, or a refusal after 90
+/// seconds (`NOTEBOOK_SCAN_TIMEOUT_MS`).
 #[tauri::command]
 #[specta::specta]
-pub fn import_onenote_notebooks() -> Result<Refused, CommandError> {
-    Err(onenote_not_configured())
+pub async fn import_onenote_notebooks<R: Runtime>(
+    app: AppHandle<R>,
+) -> Result<OneNoteNotebooksResult, CommandError> {
+    const COMMAND: &str = "import_onenote_notebooks";
+    let auth = configured(&app, COMMAND)?;
+    let graph = GraphClient::new(auth, Default::default());
+    let notebooks = tokio::time::timeout(NOTEBOOK_SCAN_TIMEOUT, graph.notebook_trees())
+        .await
+        .unwrap_or(Err(OneNoteError::NotebooksTimedOut))
+        .map_err(|error| onenote_failed(COMMAND, &error))?;
+    Ok(OneNoteNotebooksResult { notebooks })
 }

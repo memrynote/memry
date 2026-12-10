@@ -98,6 +98,18 @@ const ALLOWED: &[(&str, &str)] = &[
         "the Google Calendar error type; only the reqwest error type, no request",
     ),
     (
+        "crates/memry-desktop/src/import/onenote/auth.rs",
+        "Microsoft sign-in (login.microsoftonline.com token, graph.microsoft.com/v1.0/me)",
+    ),
+    (
+        "crates/memry-desktop/src/import/onenote/graph.rs",
+        "Microsoft Graph OneNote API (graph.microsoft.com only)",
+    ),
+    (
+        "crates/memry-desktop/src/import/onenote/error.rs",
+        "the OneNote error type; only the reqwest error type, no request",
+    ),
+    (
         "crates/memry-desktop/src/ai/catalog.rs",
         "the inline AI provider the person picked (OpenAI, Anthropic, Google, OpenRouter) or their local Ollama",
     ),

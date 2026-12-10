@@ -431,16 +431,19 @@ export const commands = {
 	 *  with note counts (`scanAppleNotesFolders`).
 	 */
 	importAppleNotesFolders: (input: AppleNotesFoldersInput) => __TAURI_INVOKE<AppleNotesFolders>("import_apple_notes_folders", { input }),
-	/**  `import:onenote:connect`: `connectOneNote` without a client id refuses before any sign-in. */
-	importOnenoteConnect: () => __TAURI_INVOKE<Refused>("import_onenote_connect"),
+	/**  `import:onenote:connect`: `connectOneNote`, the consent in the system browser. */
+	importOnenoteConnect: () => __TAURI_INVOKE<OneNoteAuthStatus>("import_onenote_connect"),
 	/**
-	 *  `import:onenote:disconnect`: this build never signed in to Microsoft, so no token is held
-	 *  and nothing is left to forget.
+	 *  `import:onenote:disconnect`: `disconnectOneNote`. A build without a client id holds no
+	 *  token, so nothing is left to forget.
 	 */
-	importOnenoteDisconnect: () => __TAURI_INVOKE<void>("import_onenote_disconnect"),
-	/**  `import:onenote:notebooks`: refused without a client id, before any request. */
-	importOnenoteNotebooks: () => __TAURI_INVOKE<Refused>("import_onenote_notebooks"),
-	/**  `import:onenote:status`: `getOneNoteAuthStatus` without a client id. */
+	importOnenoteDisconnect: () => __TAURI_INVOKE<null>("import_onenote_disconnect"),
+	/**
+	 *  `import:onenote:notebooks`: the notebook tree for the section picker, or a refusal after 90
+	 *  seconds (`NOTEBOOK_SCAN_TIMEOUT_MS`).
+	 */
+	importOnenoteNotebooks: () => __TAURI_INVOKE<OneNoteNotebooksResult>("import_onenote_notebooks"),
+	/**  `import:onenote:status`: `getOneNoteAuthStatus`. */
 	importOnenoteStatus: () => __TAURI_INVOKE<OneNoteAuthStatus>("import_onenote_status"),
 	/**  `import:readwise:ack-error-toast`: `first` once per parked episode. */
 	importReadwiseAckErrorToast: () => __TAURI_INVOKE<boolean>("import_readwise_ack_error_toast"),
@@ -5793,11 +5796,41 @@ export type OneNoteAccountInfo = {
 	email: string,
 };
 
-/**  `OneNoteAuthStatusResult`: `account` is `null` when no account is signed in. */
+/**
+ *  `OneNoteAuthStatusResult`: `account` is `null` when no account is signed in or its profile
+ *  could not be read.
+ */
 export type OneNoteAuthStatus = {
 	configured: boolean,
 	connected: boolean,
 	account: OneNoteAccountInfo | null,
+};
+
+/**  `OneNoteNotebookDto`. */
+export type OneNoteNotebookDto = {
+	id: string,
+	displayName: string,
+	sections: OneNoteSectionSummaryDto[],
+	sectionGroups: OneNoteSectionGroupDto[],
+};
+
+/**  `OneNoteNotebooksResult`. */
+export type OneNoteNotebooksResult = {
+	notebooks: OneNoteNotebookDto[],
+};
+
+/**  `OneNoteSectionGroupDto`. */
+export type OneNoteSectionGroupDto = {
+	id: string,
+	displayName: string,
+	sections: OneNoteSectionSummaryDto[],
+	sectionGroups: OneNoteSectionGroupDto[],
+};
+
+/**  `OneNoteSectionSummaryDto`. */
+export type OneNoteSectionSummaryDto = {
+	id: string,
+	displayName: string,
 };
 
 export type OpenCalendarSettingsResult = {
@@ -6515,12 +6548,6 @@ export type RefreshBillingInput = {
  *  the file (a frontmatter that does not parse, a document a markdown file cannot hold).
  */
 export type RefsKept = "changing" | "unreadable";
-
-/**
- *  What a command of an importer this build lacks answers besides its refusal: nothing, so the
- *  binding's answer is `never`.
- */
-export type Refused = never;
 
 /**  `reindexEmbeddings`'s answer. `error` is the lane's English reason, as Electron answers it. */
 export type ReindexResult = {

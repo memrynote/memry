@@ -8,6 +8,9 @@
 //! the user's sign-in. The first callback for the state, a code or the provider's `error`, is the
 //! answer; the server then closes, and a later request finds nothing listening. With no answer
 //! within the time to live the wait ends as [`CallbackOutcome::Expired`] and the server closes.
+//!
+//! The OneNote sign-in (`onenote-auth.ts:394-396`) returns to `http://localhost:<port>` with no
+//! path, the redirect its Azure registration allows ([`OneShotCallback::bind_localhost_root`]).
 
 use std::io;
 use std::net::{Ipv4Addr, SocketAddr};
@@ -76,9 +79,11 @@ pub const SIGN_IN_PAGES: Pages = Pages {
 
 struct Shared {
     pages: Pages,
-    /// `127.0.0.1:<port>`, the only `Host` served: a page that rebinds a name to the loopback
-    /// sends its own.
+    /// `127.0.0.1:<port>` (or `localhost:<port>`), the only `Host` served: a page that rebinds
+    /// a name to the loopback sends its own.
     host: String,
+    /// The one path a callback arrives on.
+    path: &'static str,
     expected: Mutex<Option<String>>,
     answer: Mutex<Option<oneshot::Sender<CallbackOutcome>>>,
     answered: Notify,
@@ -87,6 +92,8 @@ struct Shared {
 /// A bound loopback waiting for one browser callback. Dropping it closes the server.
 pub struct OneShotCallback {
     port: u16,
+    /// `127.0.0.1` or `localhost`, as the provider's registration names the redirect.
+    redirect_host: &'static str,
     shared: Arc<Shared>,
     outcome: oneshot::Receiver<CallbackOutcome>,
     task: JoinHandle<()>,
@@ -101,13 +108,29 @@ impl OneShotCallback {
 
     /// [`Self::bind`] answering with `pages`.
     pub async fn bind_with_pages(ttl: Duration, pages: Pages) -> io::Result<Self> {
+        Self::bind_at(ttl, pages, "127.0.0.1", CALLBACK_PATH).await
+    }
+
+    /// [`Self::bind_with_pages`] answering at `http://localhost:<port>` with no path. The socket
+    /// is still `127.0.0.1`, as Electron's (`onenote-auth.ts:204-207`).
+    pub async fn bind_localhost_root(ttl: Duration, pages: Pages) -> io::Result<Self> {
+        Self::bind_at(ttl, pages, "localhost", "/").await
+    }
+
+    async fn bind_at(
+        ttl: Duration,
+        pages: Pages,
+        redirect_host: &'static str,
+        path: &'static str,
+    ) -> io::Result<Self> {
         let listener = TcpListener::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, 0))).await?;
         let port = listener.local_addr()?.port();
         let deadline = tokio::time::Instant::now() + ttl;
         let (sender, outcome) = oneshot::channel();
         let shared = Arc::new(Shared {
             pages,
-            host: format!("{}:{port}", Ipv4Addr::LOCALHOST),
+            host: format!("{redirect_host}:{port}"),
+            path,
             expected: Mutex::new(None),
             answer: Mutex::new(Some(sender)),
             answered: Notify::new(),
@@ -131,15 +154,18 @@ impl OneShotCallback {
         });
         Ok(Self {
             port,
+            redirect_host,
             shared,
             outcome,
             task,
         })
     }
 
-    /// `http://127.0.0.1:<port>/callback`, the `redirect_uri` the provider sends the user back to.
+    /// `http://127.0.0.1:<port>/callback` (or `http://localhost:<port>`), the `redirect_uri` the
+    /// provider sends the user back to.
     pub fn redirect_uri(&self) -> String {
-        format!("http://127.0.0.1:{}{CALLBACK_PATH}", self.port)
+        let path = self.shared.path.trim_end_matches('/');
+        format!("http://{}:{}{path}", self.redirect_host, self.port)
     }
 
     /// The `state` the attempt opened with; until it is set every callback is refused.
@@ -202,7 +228,7 @@ async fn handle(State(shared): State<Arc<Shared>>, request: Request<Body>) -> Re
     if host.is_none_or(|host| host.as_bytes() != shared.host.as_bytes()) {
         return page(StatusCode::BAD_REQUEST, None);
     }
-    if request.uri().path() != CALLBACK_PATH {
+    if request.uri().path() != shared.path {
         return page(StatusCode::NOT_FOUND, None);
     }
     let mut code = None;

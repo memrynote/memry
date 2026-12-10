@@ -541,6 +541,10 @@ mod oauth_loopback;
 mod obsidian_task_import;
 #[path = "ocr_languages.rs"]
 mod ocr_languages;
+#[path = "onenote_auth.rs"]
+mod onenote_auth;
+#[path = "onenote_graph.rs"]
+mod onenote_graph;
 #[path = "owed_take.rs"]
 mod owed_take;
 #[path = "path_collision.rs"]
