@@ -56,7 +56,7 @@ fn open_on_main(app: &AppHandle<Wry>) {
         return;
     }
     let result = match app.get_webview_window(LABEL) {
-        Some(window) => window.set_focus(),
+        Some(window) => super::show_focused(&window),
         None => build(app).map(drop),
     };
     if let Err(error) = result {
@@ -77,7 +77,7 @@ fn build(app: &AppHandle<Wry>) -> tauri::Result<WebviewWindow<Wry>> {
                 return;
             }
             blur_rule(window.app_handle(), BlurRule::shown);
-            if let Err(error) = window.show().and_then(|()| window.set_focus()) {
+            if let Err(error) = super::show_focused(&window) {
                 tracing::warn!(
                     scope = "QuickCapture",
                     "could not show quick capture: {error}"

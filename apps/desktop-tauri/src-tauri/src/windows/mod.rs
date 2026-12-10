@@ -26,4 +26,18 @@ pub mod zoom;
 
 pub use main_window::create_main;
 
+use tauri::{WebviewWindow, Wry};
+
 pub const MAIN_LABEL: &str = "main";
+
+/// Shows `window` and gives it the keyboard, also when a global shortcut opened it from another
+/// app: on macOS through [`mac_window::show_focused`], elsewhere `show` then `focus` as Electron.
+pub fn show_focused(window: &WebviewWindow<Wry>) -> tauri::Result<()> {
+    #[cfg(target_os = "macos")]
+    return mac_window::show_focused(window);
+    #[cfg(not(target_os = "macos"))]
+    {
+        window.show()?;
+        window.set_focus()
+    }
+}

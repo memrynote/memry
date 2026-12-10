@@ -274,13 +274,7 @@ fn build(app: &AppHandle<Wry>) -> tauri::Result<WebviewWindow<Wry>> {
 }
 
 fn show(window: &WebviewWindow<Wry>) -> tauri::Result<()> {
-    #[cfg(target_os = "macos")]
-    super::mac_window::show_focused(window)?;
-    #[cfg(not(target_os = "macos"))]
-    {
-        window.show()?;
-        window.set_focus()?;
-    }
+    super::show_focused(window)?;
     #[cfg(feature = "e2e")]
     crate::e2e::sticky::stamp_shown(window.app_handle());
     Ok(())
@@ -309,7 +303,7 @@ fn other_app_window(app: &AppHandle<Wry>, except: &str) -> bool {
 
 fn destroy(app: &AppHandle<Wry>, window: &WebviewWindow<Wry>) {
     #[cfg(target_os = "macos")]
-    super::mac_window::sticky_gone();
+    super::mac_window::window_gone(window);
     if let Err(error) = window.destroy() {
         tracing::error!(
             scope = "StickyWindow",
@@ -344,7 +338,9 @@ fn near_cursor(app: &AppHandle<Wry>) -> Option<PhysicalPosition<i32>> {
 /// it again instead of focusing it.
 pub fn tuck(app: &AppHandle<Wry>) {
     #[cfg(target_os = "macos")]
-    super::mac_window::sticky_gone();
+    if let Some(window) = app.get_webview_window(LABEL) {
+        super::mac_window::window_gone(&window);
+    }
     let others = other_app_window(app, LABEL);
     let tuck = app
         .state::<StickyWindow>()
