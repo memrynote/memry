@@ -32,6 +32,8 @@ type AuthStatus =
 
 export interface WizardVaultSummary {
   vaultUuid: string
+  /** Opened on this device from the approver's sealed name; absent when none opened. */
+  name?: string | null
   itemCount?: number
   createdAt?: number | null
 }

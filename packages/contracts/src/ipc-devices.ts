@@ -75,6 +75,8 @@ export interface CompleteLinkingQrInput {
 
 export interface LinkingVaultSummary {
   vaultUuid: string
+  /** Opened on the new device from the approver's sealed name; null when none opened. */
+  name?: string | null
   itemCount?: number
   createdAt?: number | null
 }

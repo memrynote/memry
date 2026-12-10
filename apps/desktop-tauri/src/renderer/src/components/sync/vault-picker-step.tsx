@@ -158,9 +158,15 @@ export function VaultPickerStep({
                   aria-label={vault.vaultUuid}
                 />
                 <span className="flex flex-1 flex-col text-start text-sm">
-                  {/* An approver that sent the id alone leaves the short id as the label. */}
+                  {/* The name, then the count and date, then the short id; an older approver
+                      sends no name, or the id alone, and the next line leads. */}
+                  {vault.name && (
+                    <span dir="auto" className="font-medium break-words">
+                      {vault.name}
+                    </span>
+                  )}
                   {vault.itemCount !== undefined && (
-                    <span>
+                    <span className={vault.name ? 'text-xs text-muted-foreground' : undefined}>
                       {t('setup.linking.vaultRow', {
                         count: vault.itemCount,
                         date: formatDate(vault.createdAt)
@@ -169,9 +175,9 @@ export function VaultPickerStep({
                   )}
                   <span
                     className={
-                      vault.itemCount === undefined
-                        ? 'font-mono'
-                        : 'font-mono text-xs text-muted-foreground'
+                      vault.name || vault.itemCount !== undefined
+                        ? 'font-mono text-xs text-muted-foreground'
+                        : 'font-mono'
                     }
                   >
                     {labels.get(vault.vaultUuid)}

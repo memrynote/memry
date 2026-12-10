@@ -5101,6 +5101,11 @@ export type LinkTargetView = {
  */
 export type LinkVaultView = {
 	vaultUuid: string,
+	/**
+	 *  The vault's name, opened on this device; `None` when the approver sent none or it did not
+	 *  open.
+	 */
+	name: string | null,
 	/**  `None` when the approver sent the id alone. */
 	itemCount: number | null,
 	/**  Epoch seconds. */

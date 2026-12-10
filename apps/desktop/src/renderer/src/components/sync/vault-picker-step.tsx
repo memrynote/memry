@@ -135,11 +135,19 @@ export function VaultPickerStep({
                   onCheckedChange={() => toggle(vault.vaultUuid)}
                   aria-label={vault.vaultUuid}
                 />
-                <span className="flex-1 text-start text-sm">
-                  {t('setup.linking.vaultRow', {
-                    count: vault.itemCount ?? 0,
-                    date: formatDate(vault.createdAt)
-                  })}
+                <span className="flex flex-1 flex-col text-start text-sm">
+                  {/* An approver from before names sends none: the count line leads. */}
+                  {vault.name && (
+                    <span dir="auto" className="font-medium break-words">
+                      {vault.name}
+                    </span>
+                  )}
+                  <span className={vault.name ? 'text-xs text-muted-foreground' : undefined}>
+                    {t('setup.linking.vaultRow', {
+                      count: vault.itemCount ?? 0,
+                      date: formatDate(vault.createdAt)
+                    })}
+                  </span>
                 </span>
                 {isChecked && (
                   <span className="text-xs text-muted-foreground">

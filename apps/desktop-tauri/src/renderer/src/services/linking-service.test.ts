@@ -29,8 +29,8 @@ describe('linking-service', () => {
       .mockResolvedValueOnce({
         status: 'linked',
         vaults: [
-          { vaultUuid: 'v-1', itemCount: 12, createdAt: 1700000000 },
-          { vaultUuid: 'v-2', itemCount: null, createdAt: null }
+          { vaultUuid: 'v-1', name: 'Work', itemCount: 12, createdAt: 1700000000 },
+          { vaultUuid: 'v-2', name: null, itemCount: null, createdAt: null }
         ]
       })
       .mockRejectedValueOnce(rejected('linking_no_session', 'No pending linking session found'))
@@ -42,8 +42,8 @@ describe('linking-service', () => {
     await expect(poll()).resolves.toEqual({
       success: true,
       vaults: [
-        { vaultUuid: 'v-1', itemCount: 12, createdAt: 1700000000 },
-        { vaultUuid: 'v-2', itemCount: undefined, createdAt: null }
+        { vaultUuid: 'v-1', name: 'Work', itemCount: 12, createdAt: 1700000000 },
+        { vaultUuid: 'v-2', name: null, itemCount: undefined, createdAt: null }
       ]
     })
     await expect(poll()).resolves.toEqual({
