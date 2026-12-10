@@ -40,6 +40,7 @@ use crate::notes::create::NewNoteFile;
 use crate::notes::service::NotesService;
 use crate::session::OpenVault;
 use crate::vault::fs_atomic::SyncBatch;
+use crate::vault::layout::MEMRY_DIR;
 
 pub use bookmark::ImportInbox;
 
@@ -162,6 +163,23 @@ impl ImportSink for CoreSink {
     ) -> Result<SavedAttachment, SinkError> {
         self.batched(|| attachments::save(&self.open.path, note_id, None, file_name, bytes))
             .map_err(failed)
+    }
+
+    fn save_attachment_allowing(
+        &self,
+        note_id: &str,
+        file_name: &str,
+        bytes: &[u8],
+        extra: &[&str],
+    ) -> Result<SavedAttachment, SinkError> {
+        self.batched(|| {
+            attachments::save_allowing(&self.open.path, note_id, file_name, bytes, extra)
+        })
+        .map_err(failed)
+    }
+
+    fn import_state_dir(&self) -> Option<std::path::PathBuf> {
+        Some(self.open.path.join(MEMRY_DIR).join("import"))
     }
 
     fn discard_attachments(&self, note_id: &str, saved: &[SavedAttachment]) {

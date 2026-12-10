@@ -3,7 +3,9 @@
 use std::cmp::Ordering;
 use std::sync::Arc;
 
+use super::onenote::importer::{OneNoteImporter, SignIn};
 use super::{FileSpec, ImportError, Importer, ImporterMeta};
+use crate::config::RuntimeConfig;
 
 #[derive(Default)]
 pub struct Registry {
@@ -18,8 +20,7 @@ impl Registry {
         Self::default()
     }
 
-    /// Every importer ported so far, with Electron's gates: Apple Notes only on macOS. OneNote,
-    /// when ported, only when the build has a OneNote client id.
+    /// Every importer but OneNote, with Electron's gate: Apple Notes only on macOS.
     pub fn builtin() -> Self {
         let mut registry = Self::new();
         for importer in [
@@ -47,6 +48,18 @@ impl Registry {
             .register(Arc::new(super::apple_notes::AppleNotesImporter))
             .expect("built-in importer ids are distinct");
         registry.own_commands.push(readwise_meta());
+        registry
+    }
+
+    /// [`Self::builtin`] and, in a build with a OneNote client id (`isOneNoteConfigured`), the
+    /// OneNote importer, whose runs look up `sign_in` when they start.
+    pub fn builtin_for(config: &RuntimeConfig, sign_in: SignIn) -> Self {
+        let mut registry = Self::builtin();
+        if config.onenote_client_id.is_some() {
+            registry
+                .register(Arc::new(OneNoteImporter::new(sign_in)))
+                .expect("built-in importer ids are distinct");
+        }
         registry
     }
 
@@ -99,9 +112,12 @@ fn by_name(a: &str, b: &str) -> Ordering {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use serde_json::{Value, json};
 
-    use super::Registry;
+    use super::{Registry, RuntimeConfig, SignIn};
+    use crate::config::MemryEnv;
 
     fn row(id: &str, name: &str, file_spec: Value, preview: bool, account: bool) -> Value {
         json!({
@@ -119,8 +135,7 @@ mod tests {
     }
 
     /// Electron's `listImporterMeta()` on this OS (`register-builtins.ts` and each importer's
-    /// fields), less the importer this build has not ported: OneNote (a build with a OneNote
-    /// client id).
+    /// fields) in a build without a OneNote client id.
     #[test]
     fn the_catalog_is_electrons_list_of_the_ported_importers() {
         let mut noteplan = json!({
@@ -251,6 +266,42 @@ mod tests {
         let listed = serde_json::to_value(Registry::builtin().list_meta()).unwrap();
 
         assert_eq!(listed, expected);
+    }
+
+    /// `register-builtins.ts`: OneNote is listed only when the build has a client id, as an
+    /// account to connect (`onenote-importer.ts:470-480`).
+    #[test]
+    fn onenote_is_listed_only_with_a_client_id() {
+        let config = |client: Option<&str>| RuntimeConfig {
+            env: MemryEnv::Development,
+            sync_server_url: String::new(),
+            telemetry_endpoint_override: None,
+            google_calendar_client_id: None,
+            google_calendar_client_secret: None,
+            onenote_client_id: client.map(str::to_owned),
+            unsplash_access_key: None,
+        };
+        let sign_in: SignIn = Arc::new(|| None);
+        let without = Registry::builtin_for(&config(None), sign_in.clone());
+        assert!(without.get("onenote").is_none());
+        assert_eq!(without.list_meta(), Registry::builtin().list_meta());
+
+        let with = Registry::builtin_for(&config(Some("client")), sign_in);
+        let listed = with.list_meta();
+        let onenote = listed.iter().find(|meta| meta.id == "onenote").unwrap();
+        assert_eq!(
+            serde_json::to_value(onenote).unwrap(),
+            row(
+                "onenote",
+                "OneNote",
+                json!({ "label": "Microsoft OneNote", "extensions": [], "allowMultiple": false }),
+                false,
+                true
+            )
+        );
+        let at = listed.iter().position(|meta| meta.id == "onenote").unwrap();
+        assert_eq!(listed[at - 1].id, "notion");
+        assert!(with.get("onenote").is_some());
     }
 
     /// Readwise runs through its own commands (`import_readwise_*`): it is listed, never run.

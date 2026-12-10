@@ -321,6 +321,8 @@ mod importer_html_fetch;
 mod importer_noteplan;
 #[path = "importer_notion.rs"]
 mod importer_notion;
+#[path = "importer_onenote.rs"]
+mod importer_onenote;
 #[path = "importer_onenote_ink_math.rs"]
 mod importer_onenote_ink_math;
 #[path = "importer_onenote_page_html.rs"]

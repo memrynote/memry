@@ -307,6 +307,25 @@ pub trait ImportSink: Send + Sync {
         bytes: &[u8],
     ) -> Result<SavedAttachment, SinkError>;
 
+    /// [`Self::save_attachment`] that also takes the extensions in `extra`
+    /// (`extraAllowedExtensions`, OneNote's curated list). A sink with no type list of its own
+    /// keeps this default.
+    fn save_attachment_allowing(
+        &self,
+        note_id: &str,
+        file_name: &str,
+        bytes: &[u8],
+        _extra: &[&str],
+    ) -> Result<SavedAttachment, SinkError> {
+        self.save_attachment(note_id, file_name, bytes)
+    }
+
+    /// The folder an importer keeps its own state in across runs: the vault's `.memry/import`
+    /// (OneNote's `onenote.json`). `None` has no place for it.
+    fn import_state_dir(&self) -> Option<std::path::PathBuf> {
+        None
+    }
+
     /// Removes the attachments saved under `note_id` for a note that will not be written (an
     /// Apple Notes note past its size cap), so no file stays that no note names. A failure is
     /// logged: the note has already failed.

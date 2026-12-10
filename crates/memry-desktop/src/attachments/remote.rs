@@ -195,6 +195,26 @@ pub fn save_fetched(
     save(&open.path, note_id, Some(&note_path), file_name, bytes)
 }
 
+/// `saveAttachment(..., { extraAllowedExtensions })`: [`save`] that also takes a file whose
+/// lowercase extension is in `extra`, an importer's curated list (never executables). The note
+/// and size checks still apply.
+pub fn save_allowing(
+    vault: &Path,
+    note_id: &str,
+    file_name: &str,
+    bytes: &[u8],
+    extra: &[&str],
+) -> Result<SavedAttachment, AttachmentError> {
+    save_with(
+        vault,
+        note_id,
+        None,
+        Name::FreshAllowing(file_name, extra),
+        bytes,
+        &mut |_| {},
+    )
+}
+
 /// `saveAttachment(..., { exactFilename: true })`: stores the file under `file_name` itself, so
 /// a caller finds it again by name (Readwise's `rw-<hash>.<ext>` images). Refuses a name that
 /// is not `[A-Za-z0-9_-][A-Za-z0-9_.-]*`, and a name already taken.
