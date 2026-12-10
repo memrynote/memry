@@ -599,7 +599,7 @@ async fn each_refused_scan_has_its_own_code() {
     .to_string();
     let cases = [
         (403, "LINKING_ACCOUNT_MISMATCH", "linking_account_mismatch"),
-        (400, "LINKING_SESSION_EXPIRED", "linking_session_expired"),
+        (410, "LINKING_SESSION_EXPIRED", "linking_session_expired"),
         (403, "LINKING_SECRET_INVALID", "linking_secret_invalid"),
         (409, "LINKING_CONCURRENT_ATTEMPT", "linking_code_taken"),
         (404, "LINKING_SESSION_NOT_FOUND", "linking_code_inactive"),
@@ -615,6 +615,34 @@ async fn each_refused_scan_has_its_own_code() {
         let error = f.service.link_via_qr(qr.clone()).await.unwrap_err();
         assert_eq!(map_core(&error).code, code, "{server_code}: {error:?}");
     }
+}
+
+/// The scan's refusal copy tells the user to show a new code on the other device, so the device
+/// that showed the code keeps the plain refusal.
+#[tokio::test]
+async fn a_refused_approval_keeps_the_plain_refusal() {
+    let s = crate::account_teardown::signed_in();
+    s.script.answer(
+        200,
+        json!({
+            "sessionId": "2b2ad7c7-c177-4c89-bae7-8d01ec853224",
+            "expiresAt": 4_102_444_800u64,
+            "linkingSecret": BASE64.encode([5u8; 32]),
+        }),
+    );
+    let qr = s.account.generate_linking_qr().await.unwrap();
+    s.script.answer(
+        410,
+        json!({ "error": { "code": "LINKING_SESSION_EXPIRED", "message": "expired" } }),
+    );
+
+    let error = s
+        .account
+        .approve_linking(&qr.session_id, None, None)
+        .await
+        .unwrap_err();
+
+    assert_eq!(map_core(&error).code, "api_error", "{error:?}");
 }
 
 /// A phrase another device set up the account with, and the account's key material for it.

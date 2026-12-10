@@ -1,7 +1,9 @@
 //! #6319: the server's linking refusals as the codes the renderer has copy for.
 
 use memry_core::api::errors::ApiError;
+use memry_core::protocol::linking::LinkingError;
 
+use super::AccountError;
 use crate::error::FailureKind;
 
 /// #6319: the server's §3.12 refusals of a scan or a completion, each with the copy that names
@@ -24,4 +26,13 @@ pub(super) fn code(error: &ApiError) -> Option<(FailureKind, &'static str)> {
         }
         _ => return None,
     })
+}
+
+/// A refusal on the device that showed the code stays a plain API error: [`code`]'s copy tells
+/// the scanning device to show a new code on its other device, which points the wrong way here.
+pub(super) fn on_approver(error: LinkingError) -> AccountError {
+    match error {
+        LinkingError::Api { source } => AccountError::Api(source),
+        other => AccountError::Linking(other),
+    }
 }

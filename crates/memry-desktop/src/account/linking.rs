@@ -278,7 +278,7 @@ impl AccountService {
             .approve_with_fallback(fallback, provider_auth)
             .await;
         *lock(&self.linking.invite) = None;
-        approved?;
+        approved.map_err(super::linking_refusal::on_approver)?;
         tracing::info!(scope = "DeviceLinking", "device linking approved");
         Ok(())
     }
