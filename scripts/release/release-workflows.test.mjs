@@ -145,6 +145,18 @@ describe('the rehearsal installer size check', { skip }, () => {
   })
 })
 
+it('update-bridge-rehearsal.yml builds the app with the OneNote client id, as the release does', () => {
+  const text = workflow('update-bridge-rehearsal.yml')
+  const line = 'ONENOTE_CLIENT_ID: ${{ secrets.ONENOTE_CLIENT_ID }}'
+  for (const step of ['Build', 'Build bundle (unsigned)', 'Build AppImage']) {
+    assert.ok(
+      block(text, `- name: ${step}`).some((l) => l.trim() === line),
+      `${step} lacks ${line}`
+    )
+  }
+  assert.ok(workflow('publish-release.yml').includes(line))
+})
+
 describe('velopack-smoke.yml', { skip }, () => {
   const text = workflow('velopack-smoke.yml')
   const guard = stepRun(text, 'from_version and to_version differ')
