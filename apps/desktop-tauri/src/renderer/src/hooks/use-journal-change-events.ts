@@ -8,6 +8,7 @@ import {
   onJournalEventsDropped
 } from '@/services/journal-service'
 import { subscribeToEvents } from '@/services/tauri-event'
+import { onVaultIndexProgress } from '@/services/vault-service'
 import { isSameDayInOtherYear } from '@memry/domain-notes/journal'
 import { journalKeys } from './journal-query-keys'
 
@@ -33,6 +34,11 @@ const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
  * Mounted once in `App.tsx`, this listener outlives every tab switch: an unmounted
  * board's queries are marked invalidated when the change happens and refetch the
  * moment it is shown again. Same shape as `useCalendarChangeEvents`.
+ *
+ * The days an open's walk finds send no journal event (`shell/journal_events.rs`): the index
+ * pass after the walk measures them and reports its progress, which ends at 100. A board that
+ * read the journal before that pass, such as Home on a vault opened for the first time, read no
+ * days, so every journal read is refetched once the pass is done (#7425).
  */
 export function useJournalChangeEvents(): void {
   const queryClient = useQueryClient()
@@ -68,7 +74,11 @@ export function useJournalChangeEvents(): void {
         (live) => onJournalEntryUpdated((event) => invalidate(event.date), live),
         (live) => onJournalEntryDeleted((event) => invalidate(event.date), live),
         (live) => onJournalExternalChange((event) => invalidate(event.date), live),
-        (live) => onJournalEventsDropped(invalidateAll, live)
+        (live) => onJournalEventsDropped(invalidateAll, live),
+        (live) =>
+          onVaultIndexProgress((progress) => {
+            if (progress === 100) invalidateAll()
+          }, live)
       ],
       invalidateAll
     )
