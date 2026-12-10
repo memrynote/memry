@@ -4,7 +4,7 @@
 use std::sync::{Arc, Mutex};
 
 use memry_tauri::events::SettingsOpenSectionEvent;
-use memry_tauri::windows::quick_capture::{self, BlurRule, LABEL, clamp_height};
+use memry_tauri::windows::quick_capture::{self, BlurRule, LABEL, Press, clamp_height};
 use serde_json::{Value, json};
 use tauri::test::{MockRuntime, mock_app};
 use tauri::{App, Listener, WebviewUrl, WebviewWindowBuilder};
@@ -22,6 +22,14 @@ fn a_measured_height_is_rounded_and_held_to_120_to_400() {
     ] {
         assert_eq!(clamp_height(measured), height, "{measured}");
     }
+}
+
+#[test]
+fn a_press_focuses_a_shown_window_and_leaves_a_loading_one_hidden() {
+    assert_eq!(Press::of(None), Press::Build);
+    assert_eq!(Press::of(Some(true)), Press::Focus);
+    // Shown early, the window would be an empty frame until its page loads.
+    assert_eq!(Press::of(Some(false)), Press::WaitForLoad);
 }
 
 /// Whether a blur after the `before` events closes the window: its close is still due once the

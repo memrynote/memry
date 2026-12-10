@@ -1,7 +1,7 @@
 //! The quick capture window (`showQuickCaptureWindow` and the `quick-capture:*` handlers of
 //! `apps/desktop/src/main/index.ts`): a frameless, always-on-top page centred on the primary
-//! display, opened by the global capture shortcut. An open window is only focused; a closed one
-//! is gone, so the next press builds a fresh page. It closes on Escape, after a capture, and
+//! display, opened by the global capture shortcut. An open window is only focused ([`Press`]); a
+//! closed one is gone, so the next press builds a fresh page. It closes on Escape, after a capture, and
 //! 100 ms after it loses focus once shown ([`BlurRule`]).
 
 use std::sync::{Mutex, PoisonError};
@@ -31,6 +31,26 @@ pub fn clamp_height(height: f64) -> f64 {
     height.round().clamp(MIN_HEIGHT, MAX_HEIGHT)
 }
 
+/// What a press of the shortcut does, from whether the window exists and is visible. A window
+/// still loading its page stays hidden: its page-load handler shows it, and Electron's `focus()`
+/// does nothing for a hidden window (`native_window_views.cc`, `native_window_mac.mm` `Focus`).
+#[derive(Debug, PartialEq, Eq)]
+pub enum Press {
+    Build,
+    Focus,
+    WaitForLoad,
+}
+
+impl Press {
+    pub fn of(window_visible: Option<bool>) -> Self {
+        match window_visible {
+            None => Self::Build,
+            Some(true) => Self::Focus,
+            Some(false) => Self::WaitForLoad,
+        }
+    }
+}
+
 /// Opens the window, or focuses it when it is open. Callable from any thread, the shortcut
 /// handler included: the window is built on the main thread from a runtime task, because a
 /// window built inside an event-loop callback deadlocks on Windows.
@@ -55,10 +75,16 @@ fn open_on_main(app: &AppHandle<Wry>) {
         );
         return;
     }
-    let result = match app.get_webview_window(LABEL) {
-        Some(window) => window.set_focus(),
-        None => build(app).map(drop),
-    };
+    let window = app.get_webview_window(LABEL);
+    let result = window
+        .as_ref()
+        .map(WebviewWindow::is_visible)
+        .transpose()
+        .and_then(|visible| match (Press::of(visible), &window) {
+            (Press::Focus, Some(window)) => super::show_focused(window),
+            (Press::WaitForLoad, _) => Ok(()),
+            _ => build(app).map(drop),
+        });
     if let Err(error) = result {
         tracing::warn!(
             scope = "QuickCapture",
@@ -77,7 +103,7 @@ fn build(app: &AppHandle<Wry>) -> tauri::Result<WebviewWindow<Wry>> {
                 return;
             }
             blur_rule(window.app_handle(), BlurRule::shown);
-            if let Err(error) = window.show().and_then(|()| window.set_focus()) {
+            if let Err(error) = super::show_focused(&window) {
                 tracing::warn!(
                     scope = "QuickCapture",
                     "could not show quick capture: {error}"

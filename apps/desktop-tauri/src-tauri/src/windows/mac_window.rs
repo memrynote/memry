@@ -1,6 +1,7 @@
 //! AppKit calls tao has no API for: the edge tab floats on every Space, full-screen ones included,
 //! comes to the front without activating the app, and hears the pointer while it is not the key
-//! window; the sticky takes the keyboard on any display, whatever app was in front.
+//! window; the sticky and quick capture take the keyboard on any display, whatever app was in
+//! front.
 
 use std::cell::RefCell;
 use std::ptr::NonNull;
@@ -26,7 +27,10 @@ use tauri::{AppHandle, WebviewWindow, Wry};
 fn ns_window(window: &WebviewWindow<Wry>) -> Option<&NSWindow> {
     let pointer = window
         .ns_window()
-        .map_err(|error| tracing::warn!(scope = "StickyEdgeTab", "no NSWindow: {error}"))
+        .map_err(|error| {
+            let label = window.label();
+            tracing::warn!(scope = "MacWindow", "no NSWindow for {label}: {error}");
+        })
         .ok()?;
     // SAFETY: tao's NSWindow, alive while `window` is; used on the main thread only.
     unsafe { pointer.cast::<NSWindow>().as_ref() }
@@ -192,23 +196,30 @@ pub fn track_hover(app: &AppHandle<Wry>, window: &WebviewWindow<Wry>) {
 /// window they clicked.
 const ACTIVATION_GRACE: Duration = Duration::from_secs(1);
 
-/// The sticky's claim on the key window once the activation `show_focused` asked for lands.
+/// The claim of the window `show_focused` last showed on the key window once the activation it
+/// asked for lands.
 struct KeyOnActivation<W> {
     pending: Option<(W, Instant)>,
 }
 
-impl<W> KeyOnActivation<W> {
-    /// The sticky was shown: it is owed the key window only when the app was not active yet.
+impl<W: PartialEq> KeyOnActivation<W> {
+    /// `window` was shown: it is owed the key window only when the app was not active yet.
     fn shown(&mut self, window: W, app_active: bool, now: Instant) {
         self.pending = (!app_active).then(|| (window, now + ACTIVATION_GRACE));
     }
 
-    /// The sticky went away: nothing is owed to it.
-    fn forget(&mut self) {
-        self.pending = None;
+    /// `window` went away: nothing is owed to it. A claim another window made since stays.
+    fn forget(&mut self, window: &W) {
+        if self
+            .pending
+            .as_ref()
+            .is_some_and(|(owed, _)| owed == window)
+        {
+            self.pending = None;
+        }
     }
 
-    /// The app became active: the sticky to make key, if this is the activation it asked for.
+    /// The app became active: the window to make key, if this is the activation it asked for.
     fn activated(&mut self, now: Instant) -> Option<W> {
         self.pending
             .take()
@@ -222,12 +233,12 @@ thread_local! {
     static OBSERVING_ACTIVATION: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
-/// Electron's `show` then `focus` (`sticky-window.ts:106-107`; `native_window_mac.mm` `Show`:
-/// activate, then `makeKeyAndOrderFront`). The activation lands later ("you shouldn't assume the
-/// app will be active immediately", `NSApplication.activate`), and on another display than the
-/// main window's, macOS then made the main window key: typed text went there. A sticky shown
-/// while another app was active is made key again when that activation lands, within
-/// [`ACTIVATION_GRACE`].
+/// Electron's `show` then `focus` (`sticky-window.ts:106-107`, `index.ts:1889-1890` for quick
+/// capture; `native_window_mac.mm` `Show`: activate, then `makeKeyAndOrderFront`). The activation
+/// lands later ("you shouldn't assume the app will be active immediately",
+/// `NSApplication.activate`), and on another display than the main window's, macOS then made the
+/// main window key: typed text went there. A window shown while another app was active is made
+/// key again when that activation lands, within [`ACTIVATION_GRACE`].
 pub fn show_focused(window: &WebviewWindow<Wry>) -> tauri::Result<()> {
     let (Some(mtm), Some(ns_window)) = (MainThreadMarker::new(), ns_window(window)) else {
         window.show()?;
@@ -241,16 +252,19 @@ pub fn show_focused(window: &WebviewWindow<Wry>) -> tauri::Result<()> {
     KEY_ON_ACTIVATION.with_borrow_mut(|key| {
         key.shown(ns_window.retain(), active, Instant::now());
     });
-    // `activate` yields to the active app, and the sticky's shortcut is pressed in another app.
+    // `activate` yields to the active app, and the global shortcuts are pressed in another app.
     #[expect(deprecated)]
     app.activateIgnoringOtherApps(true);
     ns_window.makeKeyAndOrderFront(None);
     Ok(())
 }
 
-/// The sticky was tucked or closed: a later activation leaves the key window to the user.
-pub fn sticky_gone() {
-    KEY_ON_ACTIVATION.with_borrow_mut(KeyOnActivation::forget);
+/// `window` was tucked or closed: a later activation leaves the key window to the user.
+pub fn window_gone(window: &WebviewWindow<Wry>) {
+    let Some(ns_window) = ns_window(window) else {
+        return;
+    };
+    KEY_ON_ACTIVATION.with_borrow_mut(|key| key.forget(&ns_window.retain()));
 }
 
 fn observe_activation() {
@@ -320,7 +334,16 @@ mod tests {
     fn a_tucked_sticky_is_owed_nothing() {
         let at = Instant::now();
         let mut key = shown(false, at);
-        key.forget();
+        key.forget(&"sticky");
         assert_eq!(key.activated(at), None);
+    }
+
+    #[test]
+    fn a_tucked_sticky_leaves_the_claim_quick_capture_made_since() {
+        let at = Instant::now();
+        let mut key = shown(false, at);
+        key.shown("quick-capture", false, at);
+        key.forget(&"sticky");
+        assert_eq!(key.activated(at), Some("quick-capture"));
     }
 }
