@@ -36,7 +36,7 @@ use vault_env::{Env, QUIET, indexed};
 
 use crate::journal_change::folder;
 use crate::journal_folder::{DAY, daily, outbox, reopen, row, settles, try_day};
-use crate::journal_folder_outside::{journal, moved_outside, opened_after};
+use crate::journal_folder_outside::{followed_outside, journal, moved_outside, opened_after};
 use crate::vault_settings::{opened_keeping, stored, update};
 
 /// A journal setting change record of another build's, which this one cannot read.
@@ -114,8 +114,7 @@ fn a_folder_the_days_cannot_live_in_holds_them_until_renamed() {
     let (mut e, notes, _, note) = journal();
     moved_outside(&mut e, "journal", "canvases");
     held_through_reopens(&mut e, &notes, "canvases");
-    moved_outside(&mut e, "canvases", "Diary");
-    assert_eq!(stored(&e.vault)["journalFolder"], "Diary");
+    followed_outside(&mut e, "canvases", "Diary");
     settles(&mut e, &notes, &note, "Diary");
 }
 

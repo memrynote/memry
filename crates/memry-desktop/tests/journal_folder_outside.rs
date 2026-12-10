@@ -29,12 +29,14 @@ use crate::vault_env;
 
 use std::fs;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use memry_core::seams::secure_store::SecureStore;
 use memry_desktop::notes::error::NotesError;
 use memry_desktop::notes::service::NotesService;
 use memry_desktop::vault::config::config_path;
-use vault_env::{Env, QUIET, indexed};
+use memry_desktop::vault::consumer::Applied;
+use vault_env::{Env, QUIET, WAIT, indexed};
 
 use crate::journal_change::folder;
 use crate::journal_folder::{
@@ -50,14 +52,34 @@ pub(crate) fn journal() -> (Env, Arc<NotesService>, Arc<dyn SecureStore>, String
     (e, notes, store, note)
 }
 
-/// `from` renamed to `to` outside the app while it runs: the watcher holds the day, makes and
-/// removes no note, and the day's row follows its file.
-pub(crate) fn moved_outside(e: &mut Env, from: &str, to: &str) {
+/// `from` renamed to `to` outside the app while it runs: the day's row follows its file, then
+/// the watcher goes quiet having made and removed no note. Answers the facts it saw. The row is
+/// waited for, not assumed after `QUIET`: a loaded runner applies the move later than that.
+pub(crate) fn moved_outside(e: &mut Env, from: &str, to: &str) -> Vec<Applied> {
     fs::rename(e.vault.join(from), e.vault.join(to)).unwrap();
+    let day = row(DAY, &format!("{to}/2025-01-02.md"));
+    let deadline = Instant::now() + WAIT;
+    let mut facts = Vec::new();
+    while !e.rows().contains(&day) {
+        assert!(Instant::now() < deadline, "{:?} after {facts:?}", e.rows());
+        std::thread::sleep(Duration::from_millis(20));
+        facts.extend(e.drain());
+    }
     std::thread::sleep(QUIET);
-    let facts = e.drain();
+    facts.extend(e.drain());
     assert!(!crossed(&facts), "{facts:?}");
-    assert!(e.rows().contains(&row(DAY, &format!("{to}/2025-01-02.md"))));
+    facts
+}
+
+/// [`moved_outside`], and the setting followed to `to`. The consumer follows only once its queue
+/// went quiet after the batch that held the day, so this waits for that follow's fact
+/// (`Applied::JournalFollowed`) instead of reading the setting after a fixed wait.
+pub(crate) fn followed_outside(e: &mut Env, from: &str, to: &str) {
+    let followed = |fact: &Applied| matches!(fact, Applied::JournalFollowed);
+    if !moved_outside(e, from, to).iter().any(followed) {
+        e.facts_until(followed);
+    }
+    assert_eq!(stored(&e.vault)["journalFolder"], to);
 }
 
 /// Opens after a change made while the app was closed: the open makes and removes no note.
@@ -72,8 +94,7 @@ pub(crate) fn opened_after(e: &mut Env) {
 #[test]
 fn a_journal_folder_moved_outside_is_followed_right_after_the_move() {
     let (mut e, notes, _, note) = journal();
-    moved_outside(&mut e, "journal", "Diary");
-    assert_eq!(stored(&e.vault)["journalFolder"], "Diary");
+    followed_outside(&mut e, "journal", "Diary");
     settles(&mut e, &notes, &note, "Diary");
 }
 
@@ -96,9 +117,8 @@ fn a_journal_folder_moved_while_closed_is_followed_by_that_open() {
 #[test]
 fn the_moved_folder_renamed_again_is_followed_again() {
     let (mut e, notes, _, note) = journal();
-    moved_outside(&mut e, "journal", "Diary");
-    moved_outside(&mut e, "Diary", "Diary2");
-    assert_eq!(stored(&e.vault)["journalFolder"], "Diary2");
+    followed_outside(&mut e, "journal", "Diary");
+    followed_outside(&mut e, "Diary", "Diary2");
     settles(&mut e, &notes, &note, "Diary2");
 }
 

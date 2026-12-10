@@ -34,7 +34,7 @@ use vault_env::{Env, QUIET, indexed};
 use crate::journal_change::folder;
 use crate::journal_folder::{DAY, daily, make_day, outbox, quiet, reopen, row, settles, try_day};
 use crate::journal_folder_held::recorded_elsewhere;
-use crate::journal_folder_outside::{journal, moved_outside};
+use crate::journal_folder_outside::{followed_outside, journal, moved_outside};
 use crate::vault_settings::{opened_keeping, stored, update};
 
 /// The day stays the held day in `held` through two opens: never crossed, no delete synced, and
@@ -188,7 +188,6 @@ fn a_folder_moved_while_unread_and_renamed_again_is_followed() {
     fs::write(config_path(&e.vault), "{").unwrap();
     moved_outside(&mut e, "journal", "Diary");
     fs::write(config_path(&e.vault), daily("journal").to_string()).unwrap();
-    moved_outside(&mut e, "Diary", "Diary2");
-    assert_eq!(stored(&e.vault)["journalFolder"], "Diary2");
+    followed_outside(&mut e, "Diary", "Diary2");
     settles(&mut e, &notes, &note, "Diary2");
 }
