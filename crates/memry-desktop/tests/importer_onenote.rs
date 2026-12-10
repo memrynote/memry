@@ -24,6 +24,7 @@ use memry_desktop::tasks::service::TasksService;
 use serde_json::{Map, Value, json};
 
 use crate::caldav_server::{Reply, Seen};
+use crate::import_support::signed_in;
 use crate::onenote_auth::{Fake, reply, url_of};
 use crate::vault_env::{Env, env, indexed};
 
@@ -198,11 +199,6 @@ fn runner(sign_in: SignIn) -> ImportRunner {
         .register(Arc::new(OneNoteImporter::new(sign_in)))
         .unwrap();
     ImportRunner::new(Arc::new(registry))
-}
-
-fn signed_in(fake: &Fake) -> SignIn {
-    let auth = fake.auth.clone();
-    Arc::new(move || Some(auth.clone()))
 }
 
 fn skipped(summary: &ImportSummary) -> Vec<(i64, String)> {

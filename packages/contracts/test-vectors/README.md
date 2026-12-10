@@ -132,23 +132,27 @@ one-class change reviewable.
 | `importers/evernote/expected.json`       |                                    1 | same                                                                                           | same                                                                                 |
 | `importers/apple-journal/expected.json`  |                                    1 | same                                                                                           | same                                                                                 |
 | `importers/notion/expected.json`         |                                    3 | same                                                                                           | same                                                                                 |
+| `importers/onenote/expected.json`        |                                    5 | same                                                                                           | same                                                                                 |
 | `importers/messages.json`                |                                    1 | same                                                                                           | same                                                                                 |
 | `importers/obsidian-tasks.json`          |                                  139 | `apps/desktop/src/main/import/__vectors__/obsidian-task-import-vectors.test.ts`                | Rust `obsidian_task_import.rs`                                                       |
 | `importers/onenote-ink-math.json`        |                                  100 | `apps/desktop/src/main/import/__vectors__/onenote-ink-math-vectors.test.ts`                    | Rust `importer_onenote_ink_math.rs`                                                  |
 | `importers/onenote-page-html.json`       |                                   49 | `apps/desktop/src/main/import/__vectors__/onenote-page-html-vectors.test.ts`                   | Rust `importer_onenote_page_html.rs`                                                 |
 | `importers/onenote-pages.json`           |                                   34 | `apps/desktop/src/main/import/__vectors__/onenote-page-vectors.test.ts`                        | Rust `importer_onenote_pages.rs`                                                     |
-| **Total**                                | **32708 cases plus 6 fuzz families** |                                                                                                |                                                                                      |
+| **Total**                                | **32713 cases plus 6 fuzz families** |                                                                                                |                                                                                      |
 
 ### `importers/`: frozen at cutover
 
 The generator runs Electron's importers (Bear, Markdown, CSV, Google Keep, NotePlan, Raindrop,
-Todoist, TickTick, Apple Notes, Roam, HTML, Evernote, Apple Journal and Notion) over the files in
+Todoist, TickTick, Apple Notes, Roam, HTML, Evernote, Apple Journal, Notion and OneNote) over the files in
 `importers/<source>/input/`, copied to a temp folder with every file modified at one instant, and
 records each sink call (notes, attachments, journal entries, bookmarks, projects, tasks,
 completions, archives and reminders) and progress snapshot in order, the summary and the
 preview. Todoist and TickTick run on a fixed clock. The Apple Notes library
 (`NoteStore.sqlite`, media and one locked note) is written by
-`__vectors__/apple-notes-library.ts` under the same flag. `crates/memry-desktop/tests/importer_vectors.rs`
+`__vectors__/apple-notes-library.ts` under the same flag. OneNote's picked file is a Microsoft
+Graph fixture (`onenote/input/graph.json`, `failing.json`): request path and query to a status and
+a JSON, text or file body. Each Graph request joins the record, and so do the page ids the vault's
+import record holds after the run. `crates/memry-desktop/tests/importer_vectors.rs`
 replays the same inputs through the Rust importers and compares the records as JSON. Without
 `MEMRY_WRITE_VECTORS=1` the generator fails on a stale file. These files are frozen at cutover:
 once the Electron importers are deleted, the files stay as committed and the Rust importers are

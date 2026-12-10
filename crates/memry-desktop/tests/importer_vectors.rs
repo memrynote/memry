@@ -16,13 +16,16 @@ use memry_desktop::import::messages::{
     onenote_downloading_attachment,
 };
 use memry_desktop::import::notion::NotionImporter;
+use memry_desktop::import::onenote::importer::OneNoteImporter;
 use memry_desktop::import::ticktick::TickTickImporter;
 use memry_desktop::import::todoist::TodoistImporter;
 use memry_desktop::import::{ImportContext, ImportInput, Importer, JournalEntry, Registry};
 use serde_json::{Map, Value, json};
 use tokio_util::sync::CancellationToken;
 
-use crate::import_support::{RecordingSink, Timeline, record_progress};
+use crate::caldav_server::{Reply, Seen};
+use crate::import_support::{RecordingSink, Timeline, record_progress, signed_in};
+use crate::onenote_auth::{Fake, reply, url_of};
 
 const VECTORS: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
@@ -65,8 +68,15 @@ fn unroot(text: &str, roots: &[PathBuf]) -> String {
     text.replace('\\', "/")
 }
 
-/// `runCase`: the record the generator writes for one case.
-fn run_case(source: &str, importer: &dyn Importer, case: &Value) -> Value {
+/// `runCase`: the record the generator writes for one case, recorded into `timeline`.
+/// `state_dir` is the vault's `.memry/import` for an importer that keeps a record there.
+fn run_case(
+    source: &str,
+    importer: &dyn Importer,
+    case: &Value,
+    timeline: Timeline,
+    state_dir: Option<PathBuf>,
+) -> Value {
     let work = tempfile::Builder::new()
         .prefix("memry-import-vectors-")
         .tempdir()
@@ -91,7 +101,6 @@ fn run_case(source: &str, importer: &dyn Importer, case: &Value) -> Value {
         options: case["options"].as_object().cloned(),
     };
     let cancel = CancellationToken::new();
-    let timeline = Timeline::default();
     let preview = case["preview"]
         .as_bool()
         .unwrap_or(false)
@@ -105,6 +114,7 @@ fn run_case(source: &str, importer: &dyn Importer, case: &Value) -> Value {
     let mut sink = RecordingSink::new(Arc::clone(&timeline));
     configure_tasks(&mut sink, case);
     sink.exact_created = case["exactCreated"].as_bool().unwrap_or(false);
+    sink.state_dir = state_dir;
     importer.run(&input, &mut ctx, &sink).unwrap();
 
     let unroot_summary = |summary: &mut Value| {
@@ -171,6 +181,13 @@ fn drop_warning_rows(preview: &mut Value) {
 }
 
 fn assert_importer(source: &str, importer: &dyn Importer) {
+    assert_cases(source, |inputs| {
+        run_case(source, importer, inputs, Timeline::default(), None)
+    });
+}
+
+/// Each case of `<source>/expected.json` against what `run` records for its inputs.
+fn assert_cases(source: &str, mut run: impl FnMut(&Value) -> Value) {
     let mut expected = load(&format!("{source}/expected.json"));
     for case in expected["cases"].as_array_mut().unwrap() {
         if let Some(preview) = case.get_mut("preview") {
@@ -187,7 +204,7 @@ fn assert_importer(source: &str, importer: &dyn Importer) {
         if inputs.remove("preview").is_some() {
             inputs.insert("preview".to_owned(), json!(true));
         }
-        let actual = run_case(source, importer, &Value::Object(inputs));
+        let actual = run(&Value::Object(inputs));
         for key in ["timeline", "summary", "preview"] {
             let (want, got) = (&case[key], &actual[key]);
             if key == "timeline" {
@@ -311,6 +328,87 @@ fn notion_importer_matches_the_typescript_importer() {
         local: Some(zone.unwrap()),
     };
     assert_importer("notion", &importer);
+}
+
+/// Microsoft Graph served from a OneNote fixture (`onenote/input/<fixture>`), each Graph request
+/// recorded as the generator's `graphFixture` records it. The sign-in's token request is not.
+fn graph_fixture(
+    fixture: &str,
+    timeline: Timeline,
+) -> impl Fn(&Seen) -> Reply + Send + Sync + use<> {
+    let dir = Path::new(VECTORS).join("onenote/input");
+    let routes: Map<String, Value> =
+        serde_json::from_str(&fs::read_to_string(dir.join(fixture)).unwrap()).unwrap();
+    move |seen| {
+        if url_of(seen).host_str() != Some("graph.microsoft.com") {
+            return reply(200, json!({ "access_token": "acc", "expires_in": 3600 }));
+        }
+        timeline
+            .lock()
+            .unwrap()
+            .push(json!({ "op": "graph", "target": seen.target }));
+        let Some(route) = routes.get(&seen.target) else {
+            return Reply::Ok {
+                status: 404,
+                headers: Vec::new(),
+                body: b"not in the fixture".to_vec(),
+            };
+        };
+        let body = match (route.get("file"), route.get("text")) {
+            (Some(file), _) => fs::read(dir.join(file.as_str().unwrap())).unwrap(),
+            (None, Some(text)) => text.as_str().unwrap().as_bytes().to_vec(),
+            (None, None) => route["json"].to_string().into_bytes(),
+        };
+        Reply::Ok {
+            status: route["status"].as_u64().unwrap_or(200) as u16,
+            headers: vec![("content-type", "application/octet-stream".to_owned())],
+            body,
+        }
+    }
+}
+
+/// The generator's `runOneNoteCase`: signed in to a fake Microsoft serving the picked fixture,
+/// with the case's import record in a temp vault, and the pages the record holds afterwards.
+#[test]
+fn onenote_importer_matches_the_typescript_importer() {
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    // The importer waits on Graph through the runtime of the thread it runs on.
+    let _entered = runtime.enter();
+    assert_cases("onenote", |case| {
+        let timeline = Timeline::default();
+        let fixture = case["sources"][0].as_str().unwrap();
+        let fake = runtime.block_on(Fake::new(graph_fixture(fixture, Arc::clone(&timeline))));
+        fake.seed("refresh-token", "ref");
+        let vault = tempfile::tempdir().unwrap();
+        let state_dir = vault.path().join(".memry").join("import");
+        let record = state_dir.join("onenote.json");
+        if let Some(seeded) = case.get("importState") {
+            fs::create_dir_all(&state_dir).unwrap();
+            let state = json!({ "version": 1, "importedPageIds": seeded });
+            fs::write(&record, state.to_string()).unwrap();
+        }
+        let importer = OneNoteImporter::new(signed_in(&fake));
+        let mut actual = run_case("onenote", &importer, case, timeline, Some(state_dir));
+        let mut pages: Vec<String> = match fs::read(&record) {
+            Ok(bytes) => {
+                let state: Value = serde_json::from_slice(&bytes).unwrap();
+                state["importedPageIds"]
+                    .as_object()
+                    .unwrap()
+                    .keys()
+                    .cloned()
+                    .collect()
+            }
+            Err(_) => Vec::new(),
+        };
+        pages.sort();
+        let entry = json!({ "op": "importState", "importedPageIds": pages });
+        actual["timeline"].as_array_mut().unwrap().push(entry);
+        actual
+    });
 }
 
 #[test]
