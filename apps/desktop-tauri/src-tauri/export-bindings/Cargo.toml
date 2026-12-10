@@ -1,0 +1,20 @@
+[package]
+name = "memry-tauri-bindings"
+version = "0.0.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+workspace = "../../../../crates"
+description = "Writes and checks the desktop app's TypeScript bindings (pnpm ipc:generate, ipc:check)"
+
+# A package of its own, not a [[bin]] of memry-tauri: `tauri build` builds and bundles every bin of
+# the app's package, so each release build paid a second fat-LTO link of the whole app for this
+# development tool (#7384).
+[[bin]]
+name = "export-bindings"
+path = "src/main.rs"
+
+[dependencies]
+memry-tauri = { path = ".." }
+specta-typescript = "=0.0.13"

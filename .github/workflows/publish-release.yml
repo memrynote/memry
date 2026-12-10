@@ -298,9 +298,6 @@ jobs:
         run: |
           set -euo pipefail
           app="$(ls -d crates/target/${{ matrix.triple }}/release/bundle/macos/*.app)"
-          # Tauri bundles every [[bin]] of the package; export-bindings is a dev tool (assert-payload
-          # fails on any executable the manifest does not list).
-          rm -f "$app/Contents/MacOS/export-bindings"
           scripts/release/sign-macos-bundle.sh "$app" "$IDENTITY" apps/desktop-tauri/src-tauri/entitlements.mac.plist "$KEYCHAIN"
           mkdir -p pack && rm -rf pack/MemryNote.app && cp -R "$app" pack/MemryNote.app
 
@@ -642,8 +639,6 @@ jobs:
           rm -rf squashfs-root MemryNote.AppDir
           "$appimage" --appimage-extract >/dev/null
           mv squashfs-root MemryNote.AppDir
-          # Tauri bundles every [[bin]] of the package; export-bindings is a dev tool.
-          rm -f MemryNote.AppDir/usr/bin/export-bindings
           find MemryNote.AppDir -name '*.desktop' -exec grep -H '^Categories=' {} +
 
       - name: Repack the deb as Electron's package
