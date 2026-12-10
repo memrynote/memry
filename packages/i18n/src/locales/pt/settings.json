@@ -1238,7 +1238,7 @@
     },
     "thisDevice": "Este dispositivo",
     "lastSeen": "Visto pela última vez há {time}",
-    "linked": "Vinculado há {time}",
+    "notSyncedYet": "Sessão iniciada há {time}, ainda não sincronizado",
     "renameAria": "Renomear {name}",
     "rename": "Renomear",
     "revoke": "Revogar",

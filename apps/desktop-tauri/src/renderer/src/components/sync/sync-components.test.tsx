@@ -395,7 +395,16 @@ describe('sync components coverage', () => {
       screen.getByText(
         `devices.platformMeta${JSON.stringify({
           platform: 'macOS',
-          detail: `devices.linked${JSON.stringify({ time: 'less than a minute' })}`
+          detail: `devices.notSyncedYet${JSON.stringify({ time: 'less than a minute' })}`
+        })}`
+      )
+    ).toBeInTheDocument()
+    // #6319: only a device that has synced reads as in use.
+    expect(
+      screen.getByText(
+        `devices.platformMeta${JSON.stringify({
+          platform: 'iOS',
+          detail: `devices.lastSeen${JSON.stringify({ time: 'less than a minute' })}`
         })}`
       )
     ).toBeInTheDocument()

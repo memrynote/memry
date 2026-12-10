@@ -1238,7 +1238,7 @@
     },
     "thisDevice": "Ang device na ito",
     "lastSeen": "Huling nakita {time} ang nakalipas",
-    "linked": "Na-link {time} ang nakalipas",
+    "notSyncedYet": "Nag-sign in {time} ang nakalipas, hindi pa naka-sync",
     "renameAria": "Palitan ang pangalan ng {name}",
     "rename": "Palitan ang pangalan",
     "revoke": "Bawiin",

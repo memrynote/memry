@@ -1238,7 +1238,7 @@
     },
     "thisDevice": "המכשיר הזה",
     "lastSeen": "נראה לאחרונה לפני {time}",
-    "linked": "קושר לפני {time}",
+    "notSyncedYet": "התחבר לפני {time}, עדיין לא סונכרן",
     "renameAria": "שינוי השם של {name}",
     "rename": "שינוי שם",
     "revoke": "ביטול גישה",

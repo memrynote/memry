@@ -210,7 +210,9 @@ export function DeviceList({ onLinkDevice }: DeviceListProps): React.JSX.Element
             ? t('devices.lastSeen', {
                 time: formatDistanceToNow(device.lastSyncAt, { addSuffix: false })
               })
-            : t('devices.linked', {
+            : // #6319: a device registers when it signs in, before it holds
+              // the key, so one that never synced must not read as linked.
+              t('devices.notSyncedYet', {
                 time: formatDistanceToNow(device.linkedAt, { addSuffix: false })
               })
 
