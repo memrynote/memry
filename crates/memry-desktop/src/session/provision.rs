@@ -28,10 +28,8 @@ impl Session {
 
     /// [`Self::provision_dormant`] into a folder this call makes with `create_dir`: a folder that
     /// exists already, because it appeared after the caller picked the name, is refused with
-    /// [`SessionError::FolderExists`] and never bound, registered or cleaned up. The vault is
-    /// registered under `name`, the account's name for it, else its folder's name: the account
-    /// directory refresh registers a local name that differs from the account's with the account,
-    /// so a folder name (`iphone` for `iPhone`) would rename the vault on every device (#7432).
+    /// [`SessionError::FolderExists`] and never bound, registered or cleaned up. Registered under
+    /// the account's `name`, else the folder name.
     pub fn provision_new_dormant(
         &self,
         folder: &Path,
@@ -112,6 +110,7 @@ impl Session {
             is_default: false,
             vault_uuid: Some(server_vault_id.to_owned()),
             account_binding: None,
+            account_name: name.map(str::to_owned),
         })?;
         tracing::info!("provisioned a dormant vault");
         Ok(())

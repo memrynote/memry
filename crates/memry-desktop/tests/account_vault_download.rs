@@ -93,8 +93,7 @@ async fn a_downloaded_vault_keeps_its_account_name_when_its_folder_name_differs(
         .set_account_binding(&path, &binding, Some("uuid-phone"))
         .unwrap();
     f.script.answer(200, listed);
-    // Answers a registration, so one shows in the assertion below.
-    f.script.answer(200, json!({ "success": true }));
+    // No registration is answered: a POST fails the test.
     f.account.refresh_vault_directory(&f.registry, true).await;
 
     assert_eq!(f.registry.get(&path).unwrap().name, "iPhone");
@@ -105,6 +104,18 @@ async fn a_downloaded_vault_keeps_its_account_name_when_its_folder_name_differs(
         .filter(|(method, path, _)| method == "POST" && path == "/sync/vaults")
         .collect();
     assert!(registrations.is_empty(), "{registrations:?}");
+
+    // Renamed on another device: arrives here instead of being pushed back.
+    f.script.answer(
+        200,
+        json!({ "vaults": [server_vault("uuid-phone", Some("Phone"), 1)] }),
+    );
+    f.account.refresh_vault_directory(&f.registry, true).await;
+    assert_eq!(f.registry.get(&path).unwrap().name, "Phone");
+    assert_eq!(
+        f.registry.get(&path).unwrap().account_name.as_deref(),
+        Some("Phone")
+    );
 }
 
 #[test]

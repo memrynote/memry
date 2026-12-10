@@ -133,7 +133,7 @@ pub struct OpenVault {
 /// What [`Session::open_startup`] did. `Failed` carries the error so the shell can offer
 /// recovery for [`SessionError::Corrupt`]; the picker shows either way.
 pub enum StartupOutcome {
-    Opened(VaultOpened),
+    Opened(Box<VaultOpened>),
     Picker,
     Failed { path: PathBuf, error: SessionError },
 }
@@ -419,7 +419,7 @@ impl Session {
             return StartupOutcome::Picker;
         };
         match self.open(&path, OpenSource::Startup) {
-            Ok(opened) => StartupOutcome::Opened(opened),
+            Ok(opened) => StartupOutcome::Opened(Box::new(opened)),
             Err(error) => {
                 tracing::error!(path = %path.display(), %error, "the last vault did not open");
                 // Only a vault that cannot be opened at all stops being the current one. A
