@@ -56,6 +56,10 @@ struct NotesSplitView: View {
                 rootList
                     .navigationDestination(for: NotesScope.self) { list(for: $0) }
             }
+            // Under the keyboard too: the list's own background stops at the
+            // keys, and beside a note the editor's toolbar strip is clear,
+            // so the band above the keys showed the sidebar's grey.
+            .background(Tokens.Canvas.background.color.ignoresSafeArea())
         } detail: {
             NotesDetailColumn(model: model, router: router)
         }

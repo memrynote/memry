@@ -37,15 +37,19 @@ final class KeyboardDock {
         }
     }
 
-    /// Keys that end above the screen's bottom edge float: the floating
-    /// keyboard, or a split one. A docked keyboard and a hardware keyboard's
-    /// bar reach that edge or run past it, and keep SwiftUI's own keyboard
-    /// avoidance. `nil` for keys with no height: undocking ends with a hide to
-    /// the bottom edge after the frame that floats, so a hide says nothing
-    /// about docking.
+    /// Whether `keys`, the frame the keys end at, float, or `nil` when the
+    /// frame says nothing about it. Keys that end above the screen's bottom
+    /// edge float: the floating keyboard, or a split one. Keys at that edge
+    /// taller than a bar are docked, and a frame running past it is a
+    /// hardware keyboard's: both keep SwiftUI's own keyboard avoidance.
+    /// Says nothing: keys with no height, as undocking ends with a hide to
+    /// the bottom edge after the frame that floats; and a bar alone at that
+    /// edge, which is the editor's toolbar over floating keys.
     private nonisolated static func floats(_ keys: CGRect, on screen: CGRect) -> Bool? {
         guard keys.height > 0 else { return nil }
-        return keys.maxY < screen.maxY - 0.5
+        if keys.maxY < screen.maxY - 0.5 { return true }
+        if keys.maxY > screen.maxY + 0.5 { return false }
+        return keys.height > 200 ? false : nil
     }
 
     private func applyRegions() {
