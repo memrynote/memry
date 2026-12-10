@@ -113,7 +113,9 @@ const SAMPLE_SOURCES: CalendarSourceRecord[] = [
   }
 ]
 
-const SAMPLE_DAY = new Date()
+// The items sit on this day and the page opens on today, so the clock is pinned to it: a run
+// that crosses midnight would otherwise open on the next day, without the items.
+const SAMPLE_DAY = new Date(2026, 11, 10, 12)
 
 function isoAtLocalTime(hour: number, minute = 0, dayOffset = 0): string {
   const date = new Date(SAMPLE_DAY)
@@ -318,6 +320,12 @@ describe('CalendarPage', () => {
       error: null
     })
     mockUseActiveTab.mockReturnValue(null)
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(SAMPLE_DAY)
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
   })
 
   describe('AI access consent prompt', () => {

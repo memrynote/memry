@@ -429,7 +429,11 @@ export function CalendarPage({ className: _className }: CalendarPageProps): Reac
     [view, anchorDate, weekStartsOn, timelineSettings.zoom]
   )
 
-  const rangeQuery = useCalendarRange(rangeInput, { keepPrevious: view === 'timeline' })
+  // Week and timeline scroll continuously and move the range as they go. Showing the loading
+  // state instead would unmount the grid, and a remounted week lands back on its week start.
+  const rangeQuery = useCalendarRange(rangeInput, {
+    keepPrevious: view === 'timeline' || view === 'week'
+  })
 
   const { data: sourcesData, isLoading: sourcesIsLoading } = useQuery({
     queryKey: ['calendar', 'sources'],
