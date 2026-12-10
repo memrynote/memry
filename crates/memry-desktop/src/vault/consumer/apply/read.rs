@@ -6,6 +6,7 @@ use crate::vault::activity::failure_key;
 use crate::vault::file_types::FileType;
 use crate::vault::note_file::{NoteFile, NoteFileError, hash_file, read_note};
 use crate::vault::paths::resolve_vault_file;
+use crate::vault::watch::reconcile::coarse_mtime;
 
 /// Why [`Applier::read`] has no note file.
 pub(super) enum Unread {
@@ -65,5 +66,27 @@ impl Applier {
                 Err(Unread::Failed { file_hash, failure })
             }
         }
+    }
+
+    /// The bytes' hash of a file that is not markdown and whose mtime is whole seconds, where
+    /// only the bytes tell a same-size edit inside the tick from none (`coarse_mtime`). Its row
+    /// keeps it as the baseline the watcher compares with (`watch::home`), so it follows the
+    /// note through an app move, which leaves the watcher's report at the old path. `None` for
+    /// any other file, and for one that did not hash.
+    pub(super) fn coarse_baseline(
+        &self,
+        path: &str,
+        file_type: FileType,
+        modified_ms: i64,
+    ) -> Option<String> {
+        if file_type == FileType::Markdown || !coarse_mtime(modified_ms) {
+            return None;
+        }
+        hash_file(&self.root, path)
+            .inspect_err(|error| {
+                tracing::warn!(scope = SCOPE, "a whole-second file did not hash: {error}");
+            })
+            .ok()
+            .flatten()
     }
 }

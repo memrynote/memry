@@ -1266,15 +1266,14 @@ mod push_channels {
         gate.notify_one();
         rig.sync.push_settled().await;
 
+        // The runner's stop runs behind it (`stop_push_soon`): the check stops the channel when
+        // the stop came first, and the stop takes it when the check kept it first.
         let channel = watched_id(&rig, 0);
+        let delete = format!("DELETE /calendar/channels/{channel}");
+        eventually(|| calls(&server).contains(&delete)).await;
         let stopped = rig.fake.seen(STOP);
-        assert_eq!(
-            stopped.len(),
-            1,
-            "registered after the stop, stopped at once"
-        );
+        assert_eq!(stopped.len(), 1, "registered after the stop, stopped once");
         assert_eq!(body(&stopped[0])["id"], channel.as_str());
-        assert!(calls(&server).contains(&format!("DELETE /calendar/channels/{channel}")));
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
