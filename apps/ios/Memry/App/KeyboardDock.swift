@@ -1,0 +1,78 @@
+import SwiftUI
+import UIKit
+
+// #7371. iPad's floating keyboard sits over the window, not along its bottom
+// edge, and UIKit treats it as hidden. SwiftUI still gave each column it
+// crossed a bottom keyboard inset as tall as the floating keys: the Inbox
+// composer, the detail's action bar, the Tasks composer and every "+" hung in
+// the middle of their column, and a list's background ended above the inset.
+// Every column, pushed page and sheet is its own hosting controller that works
+// out its own inset, so no modifier on a shared ancestor reaches them all.
+// Here the app's hosting controllers leave the keyboard out of their safe
+// area while the keys float, and take it back as the keys dock.
+
+/// Whether the keyboard floats, and the keyboard part of every hosting
+/// controller's safe area that follows from it.
+@MainActor
+final class KeyboardDock {
+    static let shared = KeyboardDock()
+
+    private var floats = false
+
+    private init() {
+        // Every show, hide and move of the keys, docked or floating, comes
+        // with a frame change carrying where they end. Before SwiftUI lays the
+        // move out, and once more after it, for a sheet or a page that came
+        // up with the caret.
+        for name in [UIResponder.keyboardWillChangeFrameNotification, UIResponder.keyboardDidChangeFrameNotification] {
+            _ = NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { note in
+                let end = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect
+                let screen = note.object as? UIScreen
+                MainActor.assumeIsolated {
+                    let dock = KeyboardDock.shared
+                    if let end, let screen, let floats = Self.floats(end, on: screen.bounds) { dock.floats = floats }
+                    dock.applyRegions()
+                }
+            }
+        }
+    }
+
+    /// Keys that end above the screen's bottom edge float: the floating
+    /// keyboard, or a split one. A docked keyboard and a hardware keyboard's
+    /// bar reach that edge or run past it, and keep SwiftUI's own keyboard
+    /// avoidance. `nil` for keys with no height: undocking ends with a hide to
+    /// the bottom edge after the frame that floats, so a hide says nothing
+    /// about docking.
+    private nonisolated static func floats(_ keys: CGRect, on screen: CGRect) -> Bool? {
+        guard keys.height > 0 else { return nil }
+        return keys.maxY < screen.maxY - 0.5
+    }
+
+    private func applyRegions() {
+        let regions: SafeAreaRegions = floats ? .container : .all
+        for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+            for window in scene.windows {
+                if let root = window.rootViewController { Self.set(regions, from: root) }
+            }
+        }
+    }
+
+    private static func set(_ regions: SafeAreaRegions, from controller: UIViewController) {
+        if let host = controller as? SafeAreaRegionsHost, host.safeAreaRegions != regions {
+            host.safeAreaRegions = regions
+        }
+        for child in controller.children { set(regions, from: child) }
+        if let presented = controller.presentedViewController, presented.presentingViewController === controller {
+            set(regions, from: presented)
+        }
+    }
+}
+
+/// Reaches `safeAreaRegions` on the hosting controllers SwiftUI makes for
+/// tabs, columns, pages and sheets, whatever their root view's type.
+@MainActor
+private protocol SafeAreaRegionsHost: AnyObject {
+    var safeAreaRegions: SafeAreaRegions { get set }
+}
+
+extension UIHostingController: SafeAreaRegionsHost {}

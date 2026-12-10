@@ -49,6 +49,8 @@ final class MemryAppDelegate: NSObject, UIApplicationDelegate {
         DiagnosticLog.shared.markLaunch(.current())
         CoreDiagnostics.register()
         UNUserNotificationCenter.current().delegate = ReminderNotificationDelegate.shared
+        // Before any window: the keys may already float as the app opens (#7371).
+        _ = KeyboardDock.shared
         CalendarBackgroundRefresh.register()
         SemanticBackgroundTask.register()
         #if DEBUG
