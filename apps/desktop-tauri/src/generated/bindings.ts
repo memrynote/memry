@@ -1659,9 +1659,12 @@ export const commands = {
 	canvasList: () => __TAURI_INVOKE<CanvasListResponse>("canvas_list"),
 	/**  `canvas:list-assets`. */
 	canvasListAssets: (canvasId: string) => __TAURI_INVOKE<CanvasListAssetsResponse>("canvas_list_assets", { canvasId }),
-	/**  `canvas:live-closed`: only the window that owns the canvas releases it. */
+	/**
+	 *  `canvas:live-closed`: one editor of the calling window unmounted the canvas; the canvas
+	 *  stays live while any other editor still has it mounted.
+	 */
 	canvasLiveClosed: (canvasId: string) => __TAURI_INVOKE<CanvasLiveAck>("canvas_live_closed", { canvasId }),
-	/**  `canvas:live-opened`: the calling window now has the canvas in its editor. */
+	/**  `canvas:live-opened`: one more editor of the calling window has the canvas mounted. */
 	canvasLiveOpened: (canvasId: string) => __TAURI_INVOKE<CanvasLiveAck>("canvas_live_opened", { canvasId }),
 	/**  `canvas:open-external`: the document in the OS default app. */
 	canvasOpenExternal: (id: string) => __TAURI_INVOKE<null>("canvas_open_external", { id }),

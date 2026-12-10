@@ -465,7 +465,7 @@ pub fn release_page<R: Runtime>(app: &AppHandle<R>, label: &str) {
     live(app).forget_window(label);
 }
 
-/// `canvas:live-opened`: the calling window now has the canvas in its editor.
+/// `canvas:live-opened`: one more editor of the calling window has the canvas mounted.
 #[tauri::command]
 #[specta::specta]
 pub async fn canvas_live_opened<R: Runtime>(
@@ -480,7 +480,8 @@ pub async fn canvas_live_opened<R: Runtime>(
     Ok(CanvasLiveAck { ok: true })
 }
 
-/// `canvas:live-closed`: only the window that owns the canvas releases it.
+/// `canvas:live-closed`: one editor of the calling window unmounted the canvas; the canvas
+/// stays live while any other editor still has it mounted.
 #[tauri::command]
 #[specta::specta]
 pub async fn canvas_live_closed<R: Runtime>(

@@ -16,22 +16,31 @@ export interface LiveCanvasHandle {
   flush(): Promise<void>
 }
 
-const live = new Map<string, LiveCanvasHandle>()
+/**
+ * Every mounted editor of a canvas, latest last. The same canvas can be mounted
+ * more than once in this window (its tab plus an editing board in a note, or a
+ * split pane), so unmounting one editor leaves the others live (#7399).
+ */
+const live = new Map<string, LiveCanvasHandle[]>()
 
 export function registerLiveCanvas(canvasId: string, handle: LiveCanvasHandle): void {
-  live.set(canvasId, handle)
+  const handles = (live.get(canvasId) ?? []).filter((h) => h !== handle)
+  live.set(canvasId, [...handles, handle])
 }
 
 /**
- * Pass `handle` so a StrictMode double-mount — where the FIRST mount's cleanup
- * runs after the second has already registered — cannot unregister the live
- * editor out from under itself.
+ * Pass `handle` to remove only that editor: a StrictMode double-mount, where the
+ * first mount's cleanup runs after the second registered, or one of several
+ * mounts closing, leaves the other editors live. Without it every editor of the
+ * canvas goes.
  */
 export function unregisterLiveCanvas(canvasId: string, handle?: LiveCanvasHandle): void {
-  if (handle && live.get(canvasId) !== handle) return
-  live.delete(canvasId)
+  const handles = handle ? (live.get(canvasId) ?? []).filter((h) => h !== handle) : []
+  if (handles.length === 0) live.delete(canvasId)
+  else live.set(canvasId, handles)
 }
 
+/** The most recently mounted editor of the canvas still open. */
 export function getLiveCanvas(canvasId: string): LiveCanvasHandle | null {
-  return live.get(canvasId) ?? null
+  return live.get(canvasId)?.at(-1) ?? null
 }

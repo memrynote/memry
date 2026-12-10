@@ -246,6 +246,44 @@ fn a_write_reaches_the_window_that_has_the_canvas_open() {
 }
 
 #[test]
+fn a_write_reaches_the_other_window_after_one_closes_the_canvas() {
+    let chat = chat();
+    let app = chat.mocked.webview.app_handle().clone();
+    let at_main = page(&chat.mocked.webview, |_, request| {
+        Some(renderer_answer(request))
+    });
+    let aux = window(&app, "aux");
+    let at_aux = page(&aux, |_, request| Some(renderer_answer(request)));
+    let w2 = window(&app, "w2");
+    let at_w2 = page(&w2, |_, request| Some(renderer_answer(request)));
+    let id = board(&chat, "Board");
+    app.manage(LiveCanvases::default());
+    let live = app.state::<LiveCanvases>();
+    live.open(&id, "aux");
+    live.open(&id, "w2");
+    live.close(&id, "w2");
+    let conversation = chat.create();
+
+    let edits = json!([{ "elementId": "e-1", "x": 10 }]);
+    let args = json!({ "canvas_id": id, "edits": edits });
+    write(
+        &chat,
+        &conversation,
+        "vault_edit_canvas_elements",
+        args.clone(),
+    );
+    assert_eq!(at_aux.lock().unwrap().len(), 1);
+    assert!(at_w2.lock().unwrap().is_empty());
+    assert!(at_main.lock().unwrap().is_empty());
+
+    // No editor has it: the turn's window writes the file headless.
+    live.close(&id, "aux");
+    write(&chat, &conversation, "vault_edit_canvas_elements", args);
+    assert_eq!(at_aux.lock().unwrap().len(), 1);
+    assert_eq!(at_main.lock().unwrap().len(), 1);
+}
+
+#[test]
 fn a_refused_canvas_write_reaches_no_window() {
     let chat = chat();
     let requests = page(&chat.mocked.webview, |_, request| {
