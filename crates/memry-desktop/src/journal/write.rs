@@ -264,8 +264,10 @@ impl NotesService {
             content_hash: holds_text.then(|| hash.clone()),
             file_hash: self.seeded_file_hash(&hash),
         };
-        if let Err(error) = lane.put(&opened.id, &rel, stat) {
-            return take_back(&mut lane, error.into());
+        if let Err(error) =
+            self.put_seeded_row(&mut lane, (open, session), (&opened.id, &rel), stat)
+        {
+            return take_back(&mut lane, error);
         }
         // The watcher skips this write's echo, so no read of it records the class. A day's id
         // repeats, so a note-class file records too.

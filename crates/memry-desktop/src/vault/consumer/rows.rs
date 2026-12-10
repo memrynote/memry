@@ -464,6 +464,25 @@ impl Lane<'_> {
         Ok(())
     }
 
+    /// [`Lane::put_as_of`] of many notes' rows, each with its own stamp, all or none in one
+    /// transaction.
+    pub(crate) fn put_all_as_of(
+        &mut self,
+        rows: Vec<(String, String, RowStat, (i64, StampMark))>,
+    ) -> Result<(), RowError> {
+        let state = self.state_mut();
+        let mut stats = Vec::with_capacity(rows.len());
+        for (note_id, path, stat, (at, mark)) in rows {
+            state.index.check(&note_id, &path)?;
+            stats.push((file_stat(&note_id, &path, stat, at), mark));
+        }
+        state.files.upsert_stats_marked(&stats)?;
+        for (stat, _) in &stats {
+            state.index.insert(&stat.note_id, &stat.path);
+        }
+        Ok(())
+    }
+
     /// The file was read again and is the bytes its row names, which says nothing of the body:
     /// the stamp moves to now only while the body has not moved since it
     /// (`memry_core::domain::note_files::refresh_stat`), so a note behind its body stays so.

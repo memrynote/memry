@@ -9,9 +9,10 @@
 //!
 //! Between two flushes a process crash keeps every file whole: each took its name only once
 //! its bytes were written, and the kernel holds them. A power cut can lose a new file since the
-//! last flush, or leave it empty, as Electron's `atomicWrite` (`vault/file-ops.ts:115`), which
-//! never syncs, could for any write. A replace is never deferred, so no file the vault held
-//! before can lose its text that way. Windows keeps its write-through moves and defers nothing.
+//! last flush, or leave it empty. A note's row names no hash of such a file until the flush
+//! ([`crate::notes::held_rows`]), so the next open keeps the note and its body. A replace is
+//! never deferred, so no file the vault held before can lose its text that way. Windows keeps
+//! its write-through moves and defers nothing.
 
 use std::cell::RefCell;
 use std::collections::BTreeSet;
@@ -26,7 +27,7 @@ thread_local! {
 }
 
 /// A create on this thread leaves its syncs to a batch.
-pub(super) fn active() -> bool {
+pub(crate) fn active() -> bool {
     cfg!(unix) && DEFERRED.with(|deferred| deferred.borrow().is_some())
 }
 
@@ -81,28 +82,37 @@ impl SyncBatch {
         let files = mem::take(&mut self.files);
         let folders: BTreeSet<&Path> = files.iter().filter_map(|file| file.parent()).collect();
         let mut failed = 0_usize;
+        let mut first: Option<(&Path, io::ErrorKind)> = None;
+        let mut fail = |path, error: io::Error| {
+            failed += 1;
+            first.get_or_insert((path, error.kind()));
+        };
         for file in &files {
             match File::open(file).and_then(|file| fsync(&file)) {
-                Err(error) if error.kind() != io::ErrorKind::NotFound => failed += 1,
+                Err(error) if error.kind() != io::ErrorKind::NotFound => fail(file, error),
                 _ => {}
             }
         }
         let mut last = None;
         for folder in folders {
-            match File::open(folder).and_then(|dir| fsync(&dir).map(|()| dir)) {
+            match File::open(folder).and_then(|dir| fsync(&dir).map(|()| (dir, folder))) {
                 Ok(dir) => last = Some(dir),
-                Err(_) => failed += 1,
+                Err(error) => fail(folder, error),
             }
         }
         // `F_FULLFSYNC` on macOS: the drive writes out its whole cache, every file's bytes above.
-        if let Some(Err(_)) = last.map(|dir| dir.sync_all()) {
-            failed += 1;
+        if let Some((dir, folder)) = last
+            && let Err(error) = dir.sync_all()
+        {
+            fail(folder, error);
         }
-        if failed > 0 {
+        if let Some((path, kind)) = first {
             tracing::warn!(
                 scope = "fs_atomic",
                 failed,
                 files = files.len(),
+                first = %path.display(),
+                ?kind,
                 "a batch of new files did not all sync"
             );
         }

@@ -9,22 +9,23 @@ use std::process::Command;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use memry_core::seams::secure_store::SecureStore;
 use memry_desktop::import::core_sink::{CoreSink, ImportInbox};
 use memry_desktop::import::markdown::MarkdownImporter;
 use memry_desktop::import::task_writes::ImportTaskWrites;
-use memry_desktop::import::{ImportContext, ImportInput, Importer};
+use memry_desktop::import::{ImportContext, ImportInput, ImportSink as _, Importer};
 use memry_desktop::notes::identity::NotesIdentity;
 use memry_desktop::notes::service::NotesService;
 use memry_desktop::registry::{AppConfig, VaultRegistry};
-use memry_desktop::session::{OpenSource, Session};
+use memry_desktop::session::{OpenSource, OpenVault, Session};
 use memry_desktop::tasks::reminder_service::ReminderService;
 use memry_desktop::tasks::service::TasksService;
-use memry_desktop::vault::consumer::{Applied, VaultTier};
+use memry_desktop::vault::consumer::{Applied, EMPTIED_SETTLE, VaultTier};
 use memry_desktop::vault::hash::content_hash;
 use tokio_util::sync::CancellationToken;
 
 use crate::device_key;
-use crate::vault_env::{WAIT, env, indexed};
+use crate::vault_env::{Env, QUIET, WAIT, env, indexed};
 
 const VAULT: &str = "MEMRY_IMPORT_CRASH_VAULT";
 const APP: &str = "MEMRY_IMPORT_CRASH_APP";
@@ -147,7 +148,21 @@ fn the_child_imports_and_aborts_mid_batch() {
         assert!(Instant::now() < deadline, "the vault never indexed");
         std::thread::sleep(Duration::from_millis(20));
     }
-    let open = session.current().unwrap();
+    let sink = core_sink(session.current().unwrap(), &tier, store);
+    import(
+        &sink,
+        Path::new(&std::env::var(SOURCE).unwrap()),
+        |completed| {
+            if completed == DONE {
+                std::process::abort();
+            }
+        },
+    );
+    panic!("the import finished before the abort");
+}
+
+/// The production sink of `open`, as `import_start` builds it.
+fn core_sink(open: OpenVault, tier: &Arc<VaultTier>, store: Arc<dyn SecureStore>) -> CoreSink {
     let writes = ImportTaskWrites::new(
         TasksService::open(&open, store.clone()).unwrap(),
         ReminderService::open(&open, store.clone()),
@@ -157,20 +172,132 @@ fn the_child_imports_and_aborts_mid_batch() {
         inbox: open.vault.inbox(store.clone()).unwrap(),
         jobs: None,
     };
-    let sink = CoreSink::new(NotesService::new(tier.clone(), store), open, writes, inbox);
+    CoreSink::new(NotesService::new(tier.clone(), store), open, writes, inbox)
+}
+
+/// Imports the Markdown folder `source` through `sink`, telling `done` each count of notes
+/// completed. The sink's `finish` is the caller's.
+fn import(sink: &CoreSink, source: &Path, done: impl Fn(usize) + Send + Sync + 'static) {
     let input = ImportInput {
-        source_paths: vec![std::env::var(SOURCE).unwrap()],
+        source_paths: vec![source.to_string_lossy().into_owned()],
         options: None,
     };
     let mut ctx = ImportContext::new(
         "import-crash",
         CancellationToken::new(),
-        Box::new(|snapshot| {
-            if snapshot.completed == DONE {
-                std::process::abort();
-            }
-        }),
+        Box::new(move |snapshot| done(snapshot.completed)),
     );
-    MarkdownImporter.run(&input, &mut ctx, &sink).unwrap();
-    panic!("the import finished before the abort");
+    MarkdownImporter.run(&input, &mut ctx, sink).unwrap();
+}
+
+/// The queued pushes of `id`, as `op` per row.
+fn queued(e: &Env, id: &str) -> Vec<String> {
+    let id = id.to_owned();
+    e.core()
+        .db_handle()
+        .call_blocking(move |conn| {
+            let mut ops = conn
+                .prepare("SELECT op FROM outbox WHERE item_id = ?1 ORDER BY id")
+                .unwrap();
+            Ok(ops
+                .query_map([id], |row| row.get(0))
+                .unwrap()
+                .collect::<Result<Vec<String>, _>>()
+                .unwrap())
+        })
+        .unwrap()
+}
+
+/// A power cut before an import's batch was synced: the database kept every row and the files
+/// did not all reach the disk. Simulated by removing one new file and emptying another before
+/// the flush and never letting the import finish. The next open keeps both notes and their
+/// bodies, and queues no delete and no body update for either. Once a batch is flushed, its
+/// rows name their files.
+#[test]
+fn a_new_file_lost_before_its_batch_synced_deletes_and_erases_nothing() {
+    let mut kept: Option<Arc<dyn SecureStore>> = None;
+    let mut e = env(|store| {
+        kept = Some(store.clone());
+        Some(NotesIdentity::new(store))
+    });
+    let store = kept.unwrap();
+    e.open();
+    e.facts_until(indexed);
+    let source = tempfile::tempdir().unwrap();
+    write_source(source.path());
+    let sink = core_sink(e.session.current().unwrap(), &e.tier, store.clone());
+    import(&sink, source.path(), |_| {});
+
+    let rows = e.rows();
+    let id_of = |n: usize| {
+        let (id, path) = rows
+            .iter()
+            .find(|(_, path)| e.read(path).contains(&format!("# Note {n}\n")))
+            .unwrap();
+        (id.clone(), path.clone())
+    };
+    let ((lost, lost_path), (emptied, emptied_path)) = (id_of(0), id_of(1));
+    let unsettled = e.core().note_files().by_id(&lost).unwrap().unwrap();
+    assert_eq!(
+        (unsettled.content_hash, unsettled.file_hash),
+        (None, None),
+        "a row names its file before the file was synced"
+    );
+    let body = e.body(&emptied);
+    assert!(body.contains("The last line of 1."), "{body:?}");
+    // The power cut: the rows and the queue stay, these two files do not, and nothing after
+    // it ran.
+    std::fs::remove_file(e.vault.join(&lost_path)).unwrap();
+    std::fs::write(e.vault.join(&emptied_path), "").unwrap();
+    let (before_lost, before_emptied) = (queued(&e, &lost), queued(&e, &emptied));
+    // A drop syncs the files left; only `finish` or a full batch settles the rows.
+    drop(sink);
+    e.close();
+
+    e.open();
+    e.facts_until(indexed);
+    std::thread::sleep(EMPTIED_SETTLE + QUIET);
+    e.after_reconcile();
+    assert_eq!(
+        queued(&e, &lost),
+        before_lost,
+        "the lost file's note was pushed"
+    );
+    assert_eq!(
+        queued(&e, &emptied),
+        before_emptied,
+        "the emptied file's note was pushed"
+    );
+    assert!(e.core().note_files().by_id(&lost).unwrap().is_some());
+    assert_eq!(e.body(&emptied), body, "the emptied file's body changed");
+}
+
+#[test]
+fn a_flushed_batch_names_its_files() {
+    let mut kept: Option<Arc<dyn SecureStore>> = None;
+    let mut e = env(|store| {
+        kept = Some(store.clone());
+        Some(NotesIdentity::new(store))
+    });
+    let store = kept.unwrap();
+    e.open();
+    e.facts_until(indexed);
+    let source = tempfile::tempdir().unwrap();
+    write_source(source.path());
+    let sink = core_sink(e.session.current().unwrap(), &e.tier, store);
+    import(&sink, source.path(), |_| {});
+    sink.finish();
+
+    let core = e.core();
+    let rows = e.rows();
+    assert_eq!(rows.len(), NOTES);
+    for (id, path) in rows {
+        let row = core.note_files().by_id(&id).unwrap().unwrap();
+        let hash = Some(content_hash(&e.read(&path)));
+        assert_eq!(
+            (row.content_hash, row.file_hash),
+            (hash.clone(), hash),
+            "{path}"
+        );
+    }
 }

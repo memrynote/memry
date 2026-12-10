@@ -14,8 +14,9 @@
 //! through core's import write ([`bookmark`]). Apple Journal writes notes, not days.
 //!
 //! The new files of notes, days and attachments sync in batches ([`SyncBatch`]): once
-//! [`FLUSH_AFTER`] wait, and at [`ImportSink::finish`]. Electron's `atomicWrite` never synced
-//! (`vault/file-ops.ts:115`); one sync per file was most of a 1000-note import's time (#7373).
+//! [`FLUSH_AFTER`] wait, and at [`ImportSink::finish`]. One sync per file was most of a
+//! 1000-note import's time (#7373). Their rows name their files only after the flush
+//! ([`crate::notes::held_rows`]), so a power cut never turns a lost file into a synced delete.
 
 mod bookmark;
 mod journal;
@@ -80,6 +81,7 @@ impl CoreSink {
         let written = syncs.defer(write);
         if syncs.len() >= FLUSH_AFTER {
             syncs.flush();
+            self.notes.settle_held_rows(&self.open);
         }
         written
     }
@@ -241,9 +243,8 @@ impl ImportSink for CoreSink {
     }
 
     fn finish(&self) {
-        self.syncs
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .flush();
+        let mut syncs = self.syncs.lock().unwrap_or_else(PoisonError::into_inner);
+        syncs.flush();
+        self.notes.settle_held_rows(&self.open);
     }
 }

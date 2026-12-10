@@ -66,6 +66,8 @@ pub struct NotesService {
     /// Test hook: runs once inside the next journal save, after the day's new file is written
     /// aside and before it lands ([`Self::before_next_day_file_lands`]).
     pub(crate) day_file_lands: Mutex<Option<Box<dyn FnOnce() + Send>>>,
+    /// The rows of new files whose syncs wait for a batch ([`super::held_rows`]).
+    pub(crate) held_rows: Mutex<Vec<super::held_rows::HeldRow>>,
     /// Test hook: runs once inside the next tag rename's edit of a file, after its new text is
     /// written aside and before it lands ([`Self::before_next_rename_lands`]).
     #[cfg(feature = "test-hooks")]
@@ -124,6 +126,7 @@ impl NotesService {
             option_rename_unfinished: OnceLock::new(),
             task_status: StatusQueue::default(),
             day_file_lands: Mutex::new(None),
+            held_rows: Mutex::new(Vec::new()),
             #[cfg(feature = "test-hooks")]
             rename_lands: Mutex::new(None),
             #[cfg(feature = "test-hooks")]

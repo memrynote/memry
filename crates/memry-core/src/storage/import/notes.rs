@@ -57,7 +57,7 @@ impl ImportWriter {
                 indexed_at: now_ms,
             })
             .collect();
-        note_files::upsert_stats_as(&mut self.data, &stats, StampMark::Now)?;
+        note_files::upsert_stats_as(&self.data, &stats, StampMark::Now)?;
         let tx = nested_tx::begin(&self.data).map_err(failed)?;
         for file in files.iter().filter(|file| file.local_only) {
             note_files::set_local_only(&tx, &file.note_id, true)?;

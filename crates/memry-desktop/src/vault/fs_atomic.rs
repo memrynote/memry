@@ -29,7 +29,8 @@
 //! `MOVEFILE_WRITE_THROUGH` move, a replace relies on the file's own `sync_all`.
 //!
 //! A create inside [`SyncBatch::defer`] (Unix) leaves both syncs to the batch's
-//! [`SyncBatch::flush`], which syncs every file and folder it holds together ([`deferred`]).
+//! [`SyncBatch::flush`], which syncs every file and folder it holds together ([`deferred`]). A
+//! volume without hard links still syncs the copy it makes in place.
 //!
 //! Cloud-sync clients and antivirus scanners lock files for a moment, so a sharing violation
 //! is retried after 50, 150 and 450 ms and then tried once more. The lock guard (`locks`) wraps
@@ -43,6 +44,7 @@ use std::time::Duration;
 mod deferred;
 
 pub use deferred::SyncBatch;
+pub(crate) use deferred::active as syncs_deferred;
 
 /// Waits between attempts of a transient failure (`TRANSIENT_FS_RETRY_DELAYS_MS`).
 pub const RETRY_DELAYS_MS: [u64; 3] = [50, 150, 450];

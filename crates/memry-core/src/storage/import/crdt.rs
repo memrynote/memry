@@ -145,7 +145,7 @@ impl ImportWriter {
             } else {
                 StampMark::Now
             };
-            note_files::upsert_stats_as(&mut self.data, &stats, mark)?;
+            note_files::upsert_stats_as(&self.data, &stats, mark)?;
             if ahead {
                 // The note_metadata import marked the row at `now_ms`: a later write that put
                 // the stamp back there would make that mark count again.
