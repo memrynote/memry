@@ -311,8 +311,17 @@ enum BlockText {
                 ],
                 range: match.range
             )
+            if !known { text.addAttributes(brokenWikiLink, range: match.range) }
         }
     }
+
+    /// Desktop's `.wiki-link-broken`: a link whose title names no note here
+    /// is muted with a dashed underline, so it reads as a link that leads
+    /// nowhere rather than as plain text.
+    static let brokenWikiLink: [NSAttributedString.Key: Any] = [
+        .underlineStyle: NSUnderlineStyle.single.union(.patternDash).rawValue,
+        .underlineColor: UIColor(Tokens.Text.secondary.color),
+    ]
 
     /// The room on each side of a typed `#tag`'s fill.
     nonisolated static let tagPillPadding: CGFloat = 6
@@ -372,10 +381,12 @@ enum BlockText {
         let label = NoteInlineLabel.text(of: run)
         var ink = UIColor(Tokens.Text.tint.color)
         var font = style.font
+        var broken = false
         if run.marks.contains("wikiLink") {
             let target = run.markAttrs["wikiLink.target"] ?? run.target
             if let target, style.titleExists?(target) == false {
                 ink = UIColor(Tokens.Text.secondary.color)
+                broken = true
             } else if let bold = font.fontDescriptor.withSymbolicTraits(.traitBold) {
                 font = UIFont(descriptor: bold, size: font.pointSize)
             }
@@ -387,7 +398,10 @@ enum BlockText {
             ink = UIColor(Tokens.Text.secondary.color)
         }
         let shown = run.marks.contains("dateMention") ? "@" + label : (label.isEmpty ? "\u{25A1}" : label)
-        let text = NSAttributedString(string: shown, attributes: [.font: font, .foregroundColor: ink])
+        let text = NSAttributedString(
+            string: shown,
+            attributes: [.font: font, .foregroundColor: ink].merging(broken ? brokenWikiLink : [:]) { $1 }
+        )
         let size = text.size()
         let image = UIGraphicsImageRenderer(size: CGSize(width: ceil(size.width), height: ceil(size.height)))
             .image { _ in text.draw(at: .zero) }

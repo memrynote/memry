@@ -38,6 +38,18 @@ struct LiteralWikiLinkTests {
         #expect(targets(text) == ["[[Dune]]": "Dune", "[[Work/Plan|the plan]]": "Work/Plan"])
     }
 
+    @Test func a_link_to_no_note_is_dashed_underlined_like_desktop() {
+        let style = BlockText.Style(font: .systemFont(ofSize: 17), ink: .label, titleExists: { $0 == "Dune" })
+        let text = NSMutableAttributedString(attributedString: BlockText.attributed([run("[[Dune]] [[Missing]]")], style: style))
+
+        BlockText.markWikiLinks(in: text, titleExists: style.titleExists)
+
+        let dashed = NSUnderlineStyle.single.union(.patternDash).rawValue
+        let underline = { (at: Int) in text.attribute(.underlineStyle, at: at, effectiveRange: nil) as? Int }
+        #expect(underline(0) == nil)
+        #expect(underline(9) == dashed)
+    }
+
     @Test func a_table_cells_escaped_alias_pipe_is_not_part_of_the_target() {
         #expect(WikiTarget.literals(in: #"[[Dune\|book]]"#).map(\.target) == ["Dune"])
         #expect(WikiTarget.literals(in: "[[]] [[a|]] [[ok]]").map(\.target) == ["ok"])
