@@ -70,6 +70,41 @@ fn valid_family(value: &str) -> bool {
     })
 }
 
+/// A CSS `<number>` at the start of `s` (sign, digits, fraction, exponent): its value and
+/// length.
+fn css_number(s: &str) -> Option<(f64, usize)> {
+    let b = s.as_bytes();
+    let digits = |from: usize| b[from..].iter().take_while(|c| c.is_ascii_digit()).count();
+    let mut at = usize::from(matches!(b.first(), Some(b'+' | b'-')));
+    let int = digits(at);
+    at += int;
+    let mut frac = 0;
+    if b.get(at) == Some(&b'.') {
+        frac = digits(at + 1);
+        if frac > 0 {
+            at += 1 + frac;
+        }
+    }
+    if int + frac == 0 {
+        return None;
+    }
+    if matches!(b.get(at), Some(b'e' | b'E')) {
+        let sign = usize::from(matches!(b.get(at + 1), Some(b'+' | b'-')));
+        let exp = digits(at + 1 + sign);
+        if exp > 0 {
+            at += 1 + sign + exp;
+        }
+    }
+    Some((s[..at].parse().ok()?, at))
+}
+
+/// A whole token that is a CSS number.
+fn number(token: &str) -> Option<f64> {
+    css_number(token)
+        .filter(|&(_, len)| len == token.len())
+        .map(|(n, _)| n)
+}
+
 fn is_size(token: &str) -> bool {
     const KEYWORDS: [&str; 9] = [
         "xx-small", "x-small", "small", "medium", "large", "x-large", "xx-large", "larger",
@@ -78,30 +113,26 @@ fn is_size(token: &str) -> bool {
     if KEYWORDS.contains(&token.to_ascii_lowercase().as_str()) {
         return true;
     }
-    let digits = token
-        .find(|c: char| !(c.is_ascii_digit() || c == '.'))
-        .unwrap_or(token.len());
-    let (number, unit) = token.split_at(digits);
-    !number.is_empty()
-        && number.parse::<f64>().is_ok()
-        && (unit.is_empty() && number.parse::<f64>() == Ok(0.0)
+    let Some((n, len)) = css_number(token) else {
+        return false;
+    };
+    let unit = &token[len..];
+    n >= 0.0
+        && (token == "0"
             || unit == "%"
-            || unit.chars().all(|c| c.is_ascii_alphabetic()) && !unit.is_empty())
+            || !unit.is_empty() && unit.chars().all(|c| c.is_ascii_alphabetic()))
 }
 
-/// `normal`, a number, or a size.
+/// `normal`, a non-negative number, or a size.
 fn is_line_height(token: &str) -> bool {
-    token.eq_ignore_ascii_case("normal") || token.parse::<f64>().is_ok() || is_size(token)
+    token.eq_ignore_ascii_case("normal")
+        || number(token).is_some_and(|n| n >= 0.0)
+        || is_size(token)
 }
 
 /// A numeric `font-weight`: a CSS number from 1 to 1000.
 fn is_weight(token: &str) -> bool {
-    token
-        .chars()
-        .all(|c| c.is_ascii_digit() || matches!(c, '.' | 'e' | 'E' | '+' | '-'))
-        && token
-            .parse::<f64>()
-            .is_ok_and(|n| (1.0..=1000.0).contains(&n))
+    number(token).is_some_and(|n| (1.0..=1000.0).contains(&n))
 }
 
 /// What cssstyle makes of a `font` shorthand.
@@ -117,7 +148,25 @@ enum Shorthand<'a> {
 /// `/line-height`, then the family list.
 fn shorthand(value: &str) -> Shorthand<'_> {
     const PREFIX: [&str; 6] = ["normal", "italic", "oblique", "bold", "bolder", "lighter"];
+    const CSS_WIDE: [&str; 5] = ["inherit", "initial", "unset", "revert", "revert-layer"];
+    const SYSTEM: [&str; 6] = [
+        "caption",
+        "icon",
+        "menu",
+        "message-box",
+        "small-caption",
+        "status-bar",
+    ];
     let mut rest = trim(value);
+    // A lone CSS-wide keyword sets every longhand, the family included, to itself; a system
+    // font is valid CSS that cssstyle's parser rejects.
+    let whole = rest.to_ascii_lowercase();
+    if CSS_WIDE.contains(&whole.as_str()) {
+        return Shorthand::Family(rest);
+    }
+    if SYSTEM.contains(&whole.as_str()) {
+        return Shorthand::Unparsed;
+    }
     let mut small_caps = false;
     loop {
         let end = rest.find(is_js_whitespace).unwrap_or(rest.len());
@@ -129,11 +178,13 @@ fn shorthand(value: &str) -> Shorthand<'_> {
             rest = after;
             continue;
         }
-        let (size, line_height) = token.split_once('/').unwrap_or((token, ""));
-        if !is_size(size) || (token.contains('/') && !is_line_height(line_height)) {
+        // `size`, then `/line-height` with white space on either side of the slash or none.
+        let size_end = token.find('/').unwrap_or(token.len());
+        if !is_size(&token[..size_end]) {
             return Shorthand::Invalid;
         }
-        let family = match after.strip_prefix('/') {
+        let after_size = trim(&rest[size_end..]);
+        let family = match after_size.strip_prefix('/') {
             Some(lh) => {
                 let lh = trim(lh);
                 let end = lh.find(is_js_whitespace).unwrap_or(lh.len());
@@ -142,7 +193,7 @@ fn shorthand(value: &str) -> Shorthand<'_> {
                 }
                 trim(&lh[end..])
             }
-            None => after,
+            None => after_size,
         };
         return match (valid_family(family), small_caps) {
             (false, _) => Shorthand::Invalid,

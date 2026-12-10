@@ -38,8 +38,8 @@ pub fn steps_taken() -> usize {
     STEPS.with(Cell::get)
 }
 
-/// A tag name whose every equality comparison counts in [`steps_taken`], so the guard sees a
-/// quadratic dedup.
+/// A tag name whose every equality comparison counts in [`steps_taken`] (not in the page budget:
+/// the count exists for the guard test, which a quadratic dedup over the tag list fails).
 struct Tag(String);
 
 impl Hash for Tag {
@@ -212,7 +212,7 @@ impl PageDom {
     /// tags are returned with `:` as `-`.
     fn convert_tags(&mut self) -> Result<Vec<String>, HtmlMdError> {
         // `new Set()`: first-seen order, linear dedup.
-        let mut tags: Vec<String> = Vec::new();
+        let mut tags: Vec<Tag> = Vec::new();
         let mut seen: HashSet<Tag> = HashSet::new();
         for el in self.select_with("data-tag")? {
             let Some(value) = self.attr(el, "data-tag").filter(|v| !v.is_empty()) else {
@@ -224,7 +224,7 @@ impl PageDom {
                 if !part.starts_with("to-do") {
                     let tag = part.replace(':', "-");
                     if seen.insert(Tag(tag.clone())) {
-                        tags.push(tag);
+                        tags.push(Tag(tag));
                     }
                     continue;
                 }
@@ -244,7 +244,7 @@ impl PageDom {
                 self.insert(el, &[marker], first);
             }
         }
-        Ok(tags)
+        Ok(tags.into_iter().map(|tag| tag.0).collect())
     }
 
     /// `convertInternalLinks`: `onenote:` links point into a local OneNote install; keep their

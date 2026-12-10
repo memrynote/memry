@@ -145,7 +145,23 @@ const PAGES = [
     'font:450.5 11pt Consolas',
     'font:1e3 11pt Consolas',
     'font:1001 11pt Consolas',
-    'font:.5 11pt Consolas'
+    'font:.5 11pt Consolas',
+    // White space after the slash only; CSS-wide and system-font keywords; exponent sizes.
+    'font:12px/ 2 Consolas',
+    'font:12px/ normal Consolas',
+    'font:12px Consolas;font:12px/ 2 Arial',
+    'font:12px Consolas;font:inherit',
+    'font:12px Consolas;font:UNSET',
+    'font:12px Consolas;font:revert',
+    'font-family:Consolas;font:inherit',
+    'font:12px Consolas;font:caption',
+    'font-family:Consolas;font:status-bar',
+    'font:1e1px Consolas',
+    'font:1.2E1px Consolas',
+    'font:12px/1e1 Consolas',
+    'font:12px/-2 Consolas',
+    'font:0e1 Consolas',
+    'font:5.px Consolas'
   ]
     .map((style) => `<p><span style="${style}">${style}</span></p>`)
     .join(''),
