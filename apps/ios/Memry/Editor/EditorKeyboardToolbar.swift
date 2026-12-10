@@ -12,7 +12,7 @@ import SwiftUI
 /// The toolbar's items. `pinned` stay in view at the row's leading edge;
 /// `scrolling(for:)` is the rest, in the order the scrolling row draws them.
 enum EditorToolbarItem: String, CaseIterable, Identifiable {
-    case insert, format, mention, tag, attach, turnInto, undo, redo
+    case insert, format, mention, tag, wikiLink, attach, turnInto, undo, redo
     case indent, outdent, moveDown, moveUp, more
 
     var id: String { rawValue }
@@ -164,6 +164,8 @@ private struct EditorMainRow: View {
             ToolbarText(text: "@", label: "Mention a date or note") { session.startTrigger("@") }
         case .tag:
             ToolbarText(text: "#", label: "Add a tag") { session.startTrigger("#") }
+        case .wikiLink:
+            ToolbarText(text: "[[", label: "Link to note") { session.startWikiLink() }
         case .attach:
             if session.attach != nil {
                 AttachmentMenu(attach: session.openAttachment, scansText: session.scansText)

@@ -257,6 +257,24 @@ struct AttachmentBlockTests {
         #expect(session.history.popUndo()?.backward == .setMark(blockId: "a", start: 0, end: 2, mark: "bold", value: nil))
     }
 
+    /// The toolbar's `[[`: `[[]]` at the caret, the caret between the
+    /// brackets, and the note menu open.
+    @MainActor
+    @Test func theWikiLinkButtonOpensAnEmptyLinkAtTheCaret() {
+        let model = NoteEditorViewModel(noteId: "n1", editor: ScriptedToolbarEditor())
+        let session = model.session
+        session.model = model
+        let target = block("a", inline: [InlineRun(text: "see ", marks: [], markAttrs: [:], target: nil)])
+        let field = focused(target, in: [target], session: session)
+        field.textView.selectedRange = NSRange(location: 4, length: 0)
+
+        session.startWikiLink()
+
+        #expect(field.textView.text == "see [[]]")
+        #expect(field.textView.selectedRange == NSRange(location: 6, length: 0))
+        #expect(session.trigger == .wiki(range: NSRange(location: 4, length: 4), query: ""))
+    }
+
     @MainActor
     @Test func aValuedMarkIsRestoredWithItsValue() {
         let runs = [
@@ -297,7 +315,7 @@ struct EditorToolbarOrderTests {
 
     @Test func aParagraphKeepsTheSpecOrderForTheScrollingRow() {
         #expect(EditorToolbarItem.scrolling(for: "paragraph") == [
-            .insert, .format, .mention, .tag, .attach, .turnInto, .undo, .redo,
+            .insert, .format, .mention, .tag, .wikiLink, .attach, .turnInto, .undo, .redo,
             .moveDown, .moveUp, .more,
         ])
         #expect(EditorToolbarItem.scrolling(for: nil) == EditorToolbarItem.scrolling(for: "paragraph"))
@@ -308,7 +326,7 @@ struct EditorToolbarOrderTests {
         for kind in ["bulletListItem", "numberedListItem", "checkListItem", "toggleListItem"] {
             #expect(EditorToolbarItem.scrolling(for: kind) == [
                 .moveDown, .moveUp,
-                .insert, .format, .mention, .tag, .attach, .turnInto, .undo, .redo, .more,
+                .insert, .format, .mention, .tag, .wikiLink, .attach, .turnInto, .undo, .redo, .more,
             ])
         }
     }
