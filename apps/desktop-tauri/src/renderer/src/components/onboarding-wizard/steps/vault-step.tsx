@@ -73,11 +73,15 @@ export function VaultStep({ dispatch }: StepProps): React.JSX.Element {
         <p className="max-w-[440px] pt-6 text-center text-[13px] leading-[19px] text-text-secondary">
           {t(`${K}.noVaults`, { device })}
         </p>
-        <div className="pt-6">
+        {/* A list read before the account answered is empty too; offer a fresh read (#7420). */}
+        <div className="flex flex-col items-center gap-3 pt-6">
           <ContinueButton
             label={t(`${K}.startNew`)}
             onClick={() => dispatch({ type: 'switch-to-new' })}
           />
+          <Button variant="outline" size="sm" onClick={reload}>
+            {t(`${K}.retry`)}
+          </Button>
         </div>
       </>
     )

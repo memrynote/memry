@@ -2,12 +2,21 @@ import { act, fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
 import { resetVaultSwitchState } from '@/lib/vault-switch-state'
+import type * as TauriEventModule from '@/services/tauri-event'
 
-// The window's own Tauri event channels (quit flush, vault events); this test drives none.
-vi.mock('@/services/tauri-event', async (importOriginal) => ({
-  ...(await importOriginal<Record<string, unknown>>()),
-  subscribeToEvent: () => () => undefined
-}))
+// The window's own Tauri event channels (quit flush, vault events); this test drives none. The
+// onboarding vault list reads once `sync:linking-finalized` is live, so that one stays real.
+vi.mock('@/services/tauri-event', async (importOriginal) => {
+  const real = await importOriginal<typeof TauriEventModule>()
+  const { events } = await import('../../generated/bindings')
+  return {
+    ...real,
+    subscribeToEvent: ((event, callback, onListening) =>
+      (event as unknown) === events.syncLinkingFinalizedEvent
+        ? real.subscribeToEvent(event, callback, onListening)
+        : () => undefined) as typeof real.subscribeToEvent
+  }
+})
 
 vi.mock('@/contexts/auth-context', () => ({
   useAuth: () => ({ state: { status: 'authenticated', email: 'kaan@example.com' } })
