@@ -1310,12 +1310,6 @@ jobs:
           if [ "$NEXTEST_PROFILE" = merge-queue ]; then FILTER=$(node ../scripts/check-quarantine.mjs --filter); fi
           cargo nextest run --archive-file "$RUNNER_TEMP/nextest-archive/nextest-archive.tar.zst" --workspace-remap . --extract-to . --extract-overwrite --no-fail-fast --partition "slice:$PARTITION" ${FILTER:+-E "$FILTER"}
 
-      # TEMP (#3517 FLAKE-JOURNAL-FOLDER-HELD): removed before the PR is ready.
-      - name: Stress the journal folder follow tests (TEMP)
-        if: matrix.os == 'windows-11-arm'
-        run: |
-          cargo nextest run --archive-file "$RUNNER_TEMP/nextest-archive/nextest-archive.tar.zst" --workspace-remap . --extract-to . --extract-overwrite --stress-count 4 -E 'package(memry-desktop) & binary(integration) & (test(/^journal_folder_(kept_held|held|outside)::/) | test(/^journal_cross_renamed::/) | test(/^vault_notices_journal::/))'
-
       - name: Upload the JUnit report (merge queue)
         if: ${{ !cancelled() && github.event_name == 'merge_group' }}
         continue-on-error: true
