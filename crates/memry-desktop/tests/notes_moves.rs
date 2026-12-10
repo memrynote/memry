@@ -11,6 +11,7 @@ use crate::vault_env;
 
 use std::fs;
 use std::sync::Arc;
+use std::time::{Duration, UNIX_EPOCH};
 
 use memry_core::domain::note_files::NoteFileStat;
 use memry_core::domain::notes::app_move::{AppMoved, BeginError, PendingMove, Recorded};
@@ -50,7 +51,9 @@ pub(crate) fn note(title: &str, folder: &str) -> NewNoteFile {
 }
 
 /// A file note (no step makes one yet; attachments will): `bytes` at `rel`, a record and a
-/// row with no hash, as a PDF's row is. The vault opens again so the tier knows the row.
+/// row with no hash, as a PDF's row is. The vault opens again so the tier knows the row. The
+/// file's mtime is whole seconds, as HFS+, FAT and exFAT stamp every file and any disk stamps
+/// one now and then: only its bytes then tell an edit from none (`coarse_mtime`).
 pub(crate) fn file_note(
     e: &mut Env,
     store: &Arc<dyn SecureStore>,
@@ -59,6 +62,9 @@ pub(crate) fn file_note(
 ) -> String {
     let title = rel.trim_end_matches(".pdf");
     fs::write(e.vault.join(rel), bytes).unwrap();
+    let file = fs::File::options().write(true).open(e.vault.join(rel));
+    let whole_second = UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+    file.unwrap().set_modified(whole_second).unwrap();
     let core = e.core();
     let id = core
         .notes_writer(store.clone())

@@ -545,6 +545,7 @@ pub(super) fn only_note(f: &Fixture, rel: &str) -> String {
 
 mod activity;
 mod batch;
+mod coarse_baseline;
 mod cross_process;
 mod embeds;
 mod emptied;
