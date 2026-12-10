@@ -73,6 +73,30 @@ pub fn stored(config: &AppConfig) -> Option<&'static str> {
     })
 }
 
+/// The language the app's WebKitGTK pages get in place of the session's, or `None` to keep it.
+///
+/// A page's `localeCompare`, `Intl` and `navigator.language` default to the web process's
+/// `LC_CTYPE`. WebKit reads plain `C` and `POSIX` as `en-US`, but `C.UTF-8`, the default of
+/// Ubuntu images and containers, comes through as `C`, which ICU runs as `en-US-u-va-posix`: code
+/// point order, so the sidebar sorts `Zebra` before `apfel` (#7357). Electron falls back to
+/// `en-US`, ICU root order, when no candidate locale has resources (Chromium
+/// `ui/base/l10n/l10n_util.cc` `GetApplicationLocaleInternal`). Arguments are the `LC_ALL`,
+/// `LC_CTYPE` and `LANG` variables, the first set one deciding as in glibc.
+pub fn webkit_language_override(
+    lc_all: Option<&str>,
+    lc_ctype: Option<&str>,
+    lang: Option<&str>,
+) -> Option<&'static str> {
+    let locale = [lc_all, lc_ctype, lang]
+        .into_iter()
+        .flatten()
+        .find(|value| !value.is_empty())
+        .unwrap_or("C");
+    let language = locale.split(['.', '@']).next().unwrap_or("");
+    (language.eq_ignore_ascii_case("C") || language.eq_ignore_ascii_case("POSIX"))
+        .then_some("en-US")
+}
+
 /// Persists the app-level locale. A failed write is logged: the choice is not lost for this
 /// run, and the next launch falls back to the vault preference or English.
 pub fn store(config: &AppConfig, locale: &str) {
@@ -178,6 +202,30 @@ mod tests {
             assert_eq!(resolve_os_locale(Some(tag)), want, "{tag}");
         }
         assert_eq!(resolve_os_locale(None), "en");
+    }
+
+    #[test]
+    fn webkit_gets_en_us_only_under_the_c_and_posix_locales() {
+        for (lc_all, lc_ctype, lang, want) in [
+            (None, None, Some("C.UTF-8"), Some("en-US")),
+            (None, None, Some("C.utf8"), Some("en-US")),
+            (None, None, Some("POSIX"), Some("en-US")),
+            (None, None, Some("C"), Some("en-US")),
+            (None, None, None, Some("en-US")),
+            (Some(""), Some(""), Some("C.UTF-8"), Some("en-US")),
+            (Some("C.UTF-8"), None, Some("tr_TR.UTF-8"), Some("en-US")),
+            (None, None, Some("tr_TR.UTF-8"), None),
+            (None, None, Some("en_US.UTF-8"), None),
+            (None, Some("de_DE.UTF-8"), Some("C.UTF-8"), None),
+            (Some("sv_SE.UTF-8"), None, Some("C.UTF-8"), None),
+            (None, None, Some("ca_ES@valencia"), None),
+        ] {
+            assert_eq!(
+                webkit_language_override(lc_all, lc_ctype, lang),
+                want,
+                "LC_ALL={lc_all:?} LC_CTYPE={lc_ctype:?} LANG={lang:?}"
+            );
+        }
     }
 
     #[test]

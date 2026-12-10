@@ -690,6 +690,9 @@ jobs:
           # On the shared display no window is focused and `document.hasFocus()` is false, and
           # WebKitGTK then collapses a contenteditable selection (#3967).
           MEMRY_E2E_DISPLAY_PER_APP: '1'
+          # The session locale of Ubuntu images and containers, under which WebKitGTK collated in
+          # code point order (#7357, `specs/shell/page-collation.e2e.ts`).
+          LANG: C.UTF-8
           MEMRY_E2E_SHARD: ${{ matrix.shard && format('{0}/{1}', matrix.shard, matrix.shards) || matrix.multi && format('{0}/{1}', matrix.multi, matrix.multis) || '' }}
           MULTI_ONLY: ${{ matrix.multi && '1' || '' }}
         run: |
