@@ -108,6 +108,15 @@ function downloadArtifact(zipUrl, zipPath) {
 }
 
 function extractArtifact(zipPath, distDir) {
+  if (process.platform === 'win32') {
+    // Windows ships no `unzip`: CI found one only through the runner image, and the
+    // windows-2022 20261207 image lost it. The OS's own bsdtar reads zip archives. Named by
+    // absolute path so Git Bash's GNU tar, which cannot, never shadows it.
+    const tar = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe')
+    fs.mkdirSync(distDir, { recursive: true })
+    childProcess.execFileSync(tar, ['-xf', zipPath, '-C', distDir], { stdio: 'inherit' })
+    return
+  }
   childProcess.execFileSync('unzip', ['-q', zipPath, '-d', distDir], { stdio: 'inherit' })
 }
 
