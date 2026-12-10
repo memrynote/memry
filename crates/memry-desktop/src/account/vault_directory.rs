@@ -297,7 +297,8 @@ impl AccountService {
     /// The folder half of `downloadRemoteVault` (`vault-directory.ts:266-318`): the registered
     /// copy of `vault_uuid` when there is one, else a new folder under `parent`, named after the
     /// cached name as [`suggest_vault_folder`] names it, made into a vault bound to `vault_uuid`
-    /// and registered under it ([`Session::provision_new_dormant`]). Each name is tried by making
+    /// and registered under it with the cached name ([`Session::provision_new_dormant`]), so the
+    /// next refresh finds the account's name and leaves it alone. Each name is tried by making
     /// its folder, so a folder or link that holds the name is left alone and the next name is
     /// tried; so is a name the open vault or a held vault still has after its folder was deleted.
     /// Holds `downloads` throughout. The open vault stays open; the caller switches to the folder.
@@ -331,7 +332,7 @@ impl AccountService {
             // Endless: each refused name is an entry of `parent`, the open vault or a held vault,
             // and those run out.
             let folder = names.next().expect("folder names never run out");
-            match session.provision_new_dormant(&folder, vault_uuid) {
+            match session.provision_new_dormant(&folder, vault_uuid, name.as_deref()) {
                 Ok(()) => break folder,
                 Err(SessionError::FolderExists(_)) => {}
                 Err(e) => return Err(AccountError::VaultDownload(e.to_string())),

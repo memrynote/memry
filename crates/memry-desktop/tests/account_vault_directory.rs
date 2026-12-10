@@ -125,7 +125,7 @@ impl Fixture {
     }
 }
 
-fn server_vault(uuid: &str, name: Option<&str>, item_count: i64) -> Value {
+pub(crate) fn server_vault(uuid: &str, name: Option<&str>, item_count: i64) -> Value {
     let mut row = json!({ "vaultUuid": uuid, "itemCount": item_count, "createdAt": 1000 });
     if let Some(name) = name {
         let sealed = encrypt_vault_name(&MASTER, uuid, name).unwrap();

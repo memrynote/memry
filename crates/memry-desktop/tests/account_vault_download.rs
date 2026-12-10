@@ -6,10 +6,11 @@
 use memry_desktop::account::AccountError;
 use memry_desktop::account::vault_directory::{DownloadTarget, suggest_vault_folder};
 use memry_desktop::registry::config::ConfigError;
+use memry_desktop::registry::vaults::AccountBinding;
 use memry_desktop::session::OpenSource;
 use serde_json::json;
 
-use crate::account_vault_directory::{fixture, with_session};
+use crate::account_vault_directory::{fixture, server_vault, with_session};
 
 fn cache(f: &crate::account_vault_directory::Fixture, vaults: serde_json::Value) {
     f.config
@@ -63,6 +64,47 @@ fn a_download_makes_a_named_vault_bound_to_the_account_and_keeps_the_open_vault(
     );
     let row = f.registry.get(&folder.to_string_lossy()).unwrap();
     assert_eq!(row.vault_uuid.as_deref(), Some("uuid-work"), "kept at open");
+}
+
+/// #7432: the folder of `iPhone` is `iphone`. Opening the download, binding it to the account
+/// and refreshing the directory keeps the account's name: no registration goes to the server.
+#[tokio::test]
+async fn a_downloaded_vault_keeps_its_account_name_when_its_folder_name_differs() {
+    let f = fixture();
+    let listed = json!({ "vaults": [server_vault("uuid-phone", Some("iPhone"), 1)] });
+    f.script.answer(200, listed.clone());
+    f.account.refresh_vault_directory(&f.registry, true).await;
+    let session = with_session(&f);
+    let parent = f.dir.path().join("Memry");
+
+    let target = f
+        .account
+        .prepare_vault_download(&session, "uuid-phone", &parent)
+        .unwrap();
+    let folder = parent.join("iphone");
+    assert_eq!(target, DownloadTarget::Provisioned(folder.clone()));
+    session.switch(&folder).unwrap();
+    let path = folder.to_string_lossy();
+    let binding = AccountBinding {
+        user_id: "u".into(),
+        mode: "sync".into(),
+    };
+    f.registry
+        .set_account_binding(&path, &binding, Some("uuid-phone"))
+        .unwrap();
+    f.script.answer(200, listed);
+    // Answers a registration, so one shows in the assertion below.
+    f.script.answer(200, json!({ "success": true }));
+    f.account.refresh_vault_directory(&f.registry, true).await;
+
+    assert_eq!(f.registry.get(&path).unwrap().name, "iPhone");
+    let registrations: Vec<_> = f
+        .script
+        .requests()
+        .into_iter()
+        .filter(|(method, path, _)| method == "POST" && path == "/sync/vaults")
+        .collect();
+    assert!(registrations.is_empty(), "{registrations:?}");
 }
 
 #[test]
