@@ -3,6 +3,7 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { getActiveLocale } from '@/lib/active-locale'
 import { extractErrorMessage } from '@/lib/ipc-error'
+import { shortVaultIds } from '@/lib/vault-short-ids'
 import { linkingService } from '@/services/linking-service'
 import { Loader2 } from '@/lib/icons'
 import { useT } from '@memry/i18n/renderer'
@@ -16,25 +17,6 @@ interface VaultPickerStepProps {
 
 const formatDate = (createdAt?: number | null): string =>
   createdAt ? new Date(createdAt * 1000).toLocaleDateString(getActiveLocale()) : ''
-
-/**
- * Each id cut to the shortest prefix that no other row's id shares, at least 8 characters (the
- * folder name `memry-vault-<id>`). Two vaults can share both their count and their date, and
- * their first 8 characters, so a fixed cut can label two rows alike.
- */
-const shortIds = (ids: string[]): Map<string, string> =>
-  new Map(
-    ids.map((id) => {
-      let length = 8
-      while (
-        length < id.length &&
-        ids.some((other) => other !== id && other.startsWith(id.slice(0, length)))
-      ) {
-        length++
-      }
-      return [id, id.slice(0, length)]
-    })
-  )
 
 /**
  * Multi-vault linking picker (shown when the linked account has 2+ vaults).
@@ -62,7 +44,7 @@ export function VaultPickerStep({
   const orderedSelection = vaults
     .map((vault) => vault.vaultUuid)
     .filter((vaultUuid) => selected.includes(vaultUuid))
-  const labels = shortIds(vaults.map((vault) => vault.vaultUuid))
+  const labels = shortVaultIds(vaults.map((vault) => vault.vaultUuid))
 
   const toggle = useCallback((vaultUuid: string) => {
     setSelected((prev) =>
