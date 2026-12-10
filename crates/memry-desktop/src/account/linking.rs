@@ -19,7 +19,7 @@ use memry_core::api::linking_approver::{ApproverStatus, DeviceApprover};
 use memry_core::api::vault::Vault;
 use memry_core::crypto::keys;
 use memry_core::protocol::linking::LinkingError;
-use memry_core::protocol::linking::transfer::TransferredVault;
+use memry_core::protocol::linking::transfer::{self, TransferredVault};
 use memry_core::seams::secure_store::{SecureStore, SecureStoreKey};
 use zeroize::Zeroizing;
 
@@ -348,7 +348,7 @@ impl AccountService {
         if let Some(done) = &pending.done {
             return Ok(done.clone());
         }
-        let vaults = match pending.link.poll_transfer().await {
+        let mut vaults = match pending.link.poll_transfer().await {
             Ok(None) => return Ok(LinkPoll::Waiting),
             Ok(Some(vaults)) => vaults,
             // The poll cadence is the retry: never retried here (`linking-service.ts:349-354`).
@@ -376,6 +376,15 @@ impl AccountService {
         // Before the choice: a wrong key must not provision, bind or open a vault.
         let checked = self.check_linked_key(&master).await;
         let outcome = if checked.is_ok() && open.is_some() && ids.len() >= 2 {
+            // The approver's sealed names, opened with the checked key (§3.10).
+            let unreadable = transfer::open_names(&mut vaults, &master);
+            if !unreadable.is_empty() {
+                tracing::warn!(
+                    scope = "DeviceLinking",
+                    ?unreadable,
+                    "vault names did not open"
+                );
+            }
             hold_choice(
                 &self.linking.choice,
                 PendingChoice {

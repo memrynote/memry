@@ -427,6 +427,19 @@ async fn a_vault_choice_waits_for_a_valid_pick_and_opens_the_primary_bound() {
             "{row:?} carries its item count and creation time"
         );
     }
+    // The names the approver registered (`Vault <n>`, sealed under the vault key) open on the
+    // new device (§3.10).
+    let mut names: Vec<(String, Option<String>)> = rows
+        .iter()
+        .map(|row| (row.summary.id.clone(), row.summary.name.clone()))
+        .collect();
+    names.sort();
+    let mut expected_names = vec![
+        (HOME.to_owned(), Some("Vault 0".to_owned())),
+        (WORK.to_owned(), Some("Vault 1".to_owned())),
+    ];
+    expected_names.sort();
+    assert_eq!(names, expected_names);
     let mut vaults: Vec<String> = rows.into_iter().map(|row| row.summary.id).collect();
     vaults.sort();
     let mut expected = vec![HOME.to_owned(), WORK.to_owned()];

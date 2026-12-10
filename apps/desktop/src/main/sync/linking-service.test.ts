@@ -20,6 +20,7 @@ const {
   mockCollectVaultTransfer,
   mockEncryptVaultTransfer,
   mockDecryptVaultTransfer,
+  mockOpenTransferredNames,
   mockAdoptVaultLocally,
   mockCreateDormantVault,
   mockSelectVault,
@@ -45,6 +46,7 @@ const {
   mockCollectVaultTransfer: vi.fn(),
   mockEncryptVaultTransfer: vi.fn(),
   mockDecryptVaultTransfer: vi.fn(),
+  mockOpenTransferredNames: vi.fn(),
   mockAdoptVaultLocally: vi.fn(),
   mockCreateDormantVault: vi.fn(),
   mockSelectVault: vi.fn(),
@@ -105,7 +107,8 @@ vi.mock('../calendar/google/provider-auth-transfer', () => ({
 vi.mock('./vault-transfer', () => ({
   collectVaultTransfer: mockCollectVaultTransfer,
   encryptVaultTransfer: mockEncryptVaultTransfer,
-  decryptVaultTransfer: mockDecryptVaultTransfer
+  decryptVaultTransfer: mockDecryptVaultTransfer,
+  openTransferredNames: mockOpenTransferredNames
 }))
 
 vi.mock('./vault-adoption', () => ({
@@ -814,10 +817,11 @@ describe('linking-service multi-vault choice', () => {
     mockDecryptVaultTransfer.mockReturnValue({
       version: 1,
       vaults: [
-        { vaultUuid: 'v-a', itemCount: 367 },
+        { vaultUuid: 'v-a', itemCount: 367, encryptedName: 'sealed-a', nameNonce: 'n-a' },
         { vaultUuid: 'v-b', itemCount: 4 }
       ]
     })
+    mockOpenTransferredNames.mockResolvedValue(['Work', null])
   })
 
   afterEach(() => {
@@ -832,8 +836,8 @@ describe('linking-service multi-vault choice', () => {
 
     expect(res.success).toBe(true)
     expect(res.vaults).toEqual([
-      { vaultUuid: 'v-a', itemCount: 367, createdAt: undefined },
-      { vaultUuid: 'v-b', itemCount: 4, createdAt: undefined }
+      { vaultUuid: 'v-a', name: 'Work', itemCount: 367, createdAt: undefined },
+      { vaultUuid: 'v-b', name: null, itemCount: 4, createdAt: undefined }
     ])
     expect(mockPersistKeysAndRegisterDevice).not.toHaveBeenCalled()
   })

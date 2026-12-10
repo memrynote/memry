@@ -40,6 +40,9 @@ pub struct LinkScannedView {
 #[serde(rename_all = "camelCase")]
 pub struct LinkVaultView {
     pub vault_uuid: String,
+    /// The vault's name, opened on this device; `None` when the approver sent none or it did not
+    /// open.
+    pub name: Option<String>,
     /// `None` when the approver sent the id alone.
     pub item_count: Option<i64>,
     /// Epoch seconds.
@@ -198,6 +201,7 @@ pub async fn sync_complete_linking_qr(
             vaults: vaults.map(|rows| {
                 rows.into_iter()
                     .map(|row| LinkVaultView {
+                        name: row.summary.name,
                         vault_uuid: row.summary.id,
                         item_count: row.item_count,
                         created_at: row.created_at,
