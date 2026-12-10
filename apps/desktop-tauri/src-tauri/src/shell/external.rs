@@ -23,7 +23,7 @@ fn refused(message: &str) -> CommandError {
 
 /// Opens an `https:`, `http:` or `mailto:` URL in the OS, as the parsed URL: the opener never
 /// sees the caller's string.
-pub fn open_url(app: &AppHandle<Wry>, url: &str) -> Result<(), CommandError> {
+pub fn open_url<R: Runtime>(app: &AppHandle<R>, url: &str) -> Result<(), CommandError> {
     let Some(url) = external_url_to_open(url) else {
         tracing::warn!(
             scope = "External",

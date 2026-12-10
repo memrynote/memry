@@ -1,16 +1,21 @@
 //! The import dialog's commands that are not a run, over IPC on an app with no vault open, in
 //! Electron's shapes: `import_preview` (`import:preview`), the Apple Notes panel's folder scan
-//! and password check, and the OneNote panel's commands of a build without OneNote. A preview or
+//! and password check, and the OneNote panel's commands with and without a client id. A preview or
 //! a scan reads only what the import picker returned and leaves the pick for the run it comes
 //! before.
 
+use std::collections::HashMap;
 use std::fs;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use crate::support::invoke_on;
+use memry_core::api::errors::SecureStoreError;
 use memry_desktop::import::Registry;
+use memry_desktop::import::onenote::auth::{OneNoteAuth, SERVICE};
 use memry_desktop::import::runner::ImportRunner;
 use memry_desktop::import::source_paths::ImportGrants;
+use memry_desktop::seams::secure_store::GenericSecrets;
 use memry_tauri::commands::import_sources::ONENOTE_NOT_CONFIGURED;
 use serde_json::{Value, json};
 use tauri::test::{MockRuntime, mock_builder, mock_context, noop_assets};
@@ -18,6 +23,7 @@ use tauri::{Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use tauri_specta::collect_commands;
 
 struct App {
+    app: tauri::AppHandle<MockRuntime>,
     window: WebviewWindow<MockRuntime>,
     grants: Arc<ImportGrants>,
     source: tempfile::TempDir,
@@ -30,10 +36,10 @@ fn app() -> App {
             memry_tauri::commands::import::import_preview::<MockRuntime>,
             memry_tauri::commands::import_sources::import_apple_notes_folders::<MockRuntime>,
             memry_tauri::commands::import_sources::import_apple_notes_check_unlock::<MockRuntime>,
-            memry_tauri::commands::import_sources::import_onenote_status,
-            memry_tauri::commands::import_sources::import_onenote_connect,
-            memry_tauri::commands::import_sources::import_onenote_disconnect,
-            memry_tauri::commands::import_sources::import_onenote_notebooks,
+            memry_tauri::commands::import_sources::import_onenote_status::<MockRuntime>,
+            memry_tauri::commands::import_sources::import_onenote_connect::<MockRuntime>,
+            memry_tauri::commands::import_sources::import_onenote_disconnect::<MockRuntime>,
+            memry_tauri::commands::import_sources::import_onenote_notebooks::<MockRuntime>,
         ]);
     let app = mock_builder()
         .invoke_handler(commands.invoke_handler())
@@ -45,8 +51,10 @@ fn app() -> App {
     let window = WebviewWindowBuilder::new(&app, "main", WebviewUrl::default())
         .build()
         .expect("window");
+    let handle = app.handle().clone();
     std::mem::forget(app);
     App {
+        app: handle,
         window,
         grants,
         source: tempfile::tempdir().unwrap(),
@@ -142,6 +150,86 @@ fn onenote_answers_as_electron_without_a_client_id() {
     assert_eq!(connect["message"], ONENOTE_NOT_CONFIGURED, "{connect}");
     assert_eq!(notebooks["message"], ONENOTE_NOT_CONFIGURED, "{notebooks}");
     assert_eq!(disconnect, Value::Null);
+}
+
+/// The OS keychain's stand-in.
+#[derive(Default)]
+struct Keychain(Mutex<HashMap<(String, String), Vec<u8>>>);
+
+impl GenericSecrets for Keychain {
+    fn get_secret(
+        &self,
+        service: &str,
+        account: &str,
+    ) -> Result<Option<Vec<u8>>, SecureStoreError> {
+        Ok(self
+            .0
+            .lock()
+            .unwrap()
+            .get(&(service.to_owned(), account.to_owned()))
+            .cloned())
+    }
+    fn set_secret(
+        &self,
+        service: &str,
+        account: &str,
+        value: &[u8],
+    ) -> Result<(), SecureStoreError> {
+        self.0
+            .lock()
+            .unwrap()
+            .insert((service.to_owned(), account.to_owned()), value.to_vec());
+        Ok(())
+    }
+    fn delete_secret(&self, service: &str, account: &str) -> Result<(), SecureStoreError> {
+        self.0
+            .lock()
+            .unwrap()
+            .remove(&(service.to_owned(), account.to_owned()));
+        Ok(())
+    }
+}
+
+#[test]
+fn onenote_reports_the_stored_account_and_disconnect_forgets_it() {
+    let app = app();
+    let keychain = Arc::new(Keychain::default());
+    for (account, value) in [
+        ("refresh-token-__memry_onenote__", "ref"),
+        ("access-token-__memry_onenote__", "acc"),
+        (
+            "profile-__memry_onenote__",
+            r#"{"name":"Ada","email":"ada@example.com"}"#,
+        ),
+    ] {
+        keychain
+            .set_secret(SERVICE, account, value.as_bytes())
+            .unwrap();
+    }
+    let http = memry_desktop::http::builder().no_proxy().build().unwrap();
+    app.app.manage(OneNoteAuth::new(
+        "cid",
+        http,
+        keychain.clone(),
+        None,
+        Duration::from_secs(1),
+    ));
+
+    let status = app.call("import_onenote_status", json!({})).unwrap();
+    assert_eq!(
+        status,
+        json!({ "configured": true, "connected": true,
+                "account": { "name": "Ada", "email": "ada@example.com" } })
+    );
+    assert_eq!(
+        app.call("import_onenote_disconnect", json!({})).unwrap(),
+        Value::Null
+    );
+    assert!(keychain.0.lock().unwrap().is_empty());
+    assert_eq!(
+        app.call("import_onenote_status", json!({})).unwrap(),
+        json!({ "configured": true, "connected": false, "account": null })
+    );
 }
 
 /// A `group.com.apple.notes` folder holding a `NoteStore.sqlite` with the columns Electron's
