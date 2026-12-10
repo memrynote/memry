@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import React from 'react'
@@ -200,6 +200,44 @@ describe('VaultSwitcher delete from account', () => {
     fireEvent.click(await screen.findByLabelText('Delete Old from account'))
     fireEvent.click(screen.getByText('phaseF.componentsVaultSwitcher.cancel'))
     expect(deleteFromAccount).not.toHaveBeenCalled()
+  })
+})
+
+describe('VaultSwitcher account vaults with one name', () => {
+  const cloud = (vaultUuid: string, name: string) => ({
+    vaultUuid,
+    name,
+    itemCount: 2,
+    localPath: null,
+    createdAt: null
+  })
+  const saved = [...mocks.accountVaults]
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    serveVaults([ACTIVE])
+  })
+
+  afterEach(() => {
+    mocks.accountVaults.splice(0, mocks.accountVaults.length, ...saved)
+  })
+
+  it('tells two cloud vaults with one name apart by their short ids, and leaves the rest alone', async () => {
+    // The ids share their first 8 characters, so a fixed cut would label both rows alike (#7418).
+    mocks.accountVaults.splice(
+      0,
+      mocks.accountVaults.length,
+      cloud('5f0c2a91-aaaa-4000-8000-000000000001', 'iPhone'),
+      cloud('5f0c2a91-bbbb-4000-8000-000000000002', 'iPhone'),
+      cloud('77d1e0f3-cccc-4000-8000-000000000003', 'Work')
+    )
+    render(<VaultSwitcher />)
+
+    const rows = (await screen.findAllByText('iPhone')).map((name) => name.closest('button')!)
+    expect(rows).toHaveLength(2)
+    expect(rows[0]).toHaveTextContent('5f0c2a91-a')
+    expect(rows[1]).toHaveTextContent('5f0c2a91-b')
+    expect(screen.getByText('Work').closest('button')).not.toHaveTextContent('77d1e0f3')
   })
 })
 
