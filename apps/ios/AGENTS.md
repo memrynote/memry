@@ -110,6 +110,7 @@ The app is one Universal build. iPad layouts adapt the iPhone app, not replace i
 - Compact width keeps the iPhone layout and behavior exactly. Every layout change shows an iPhone screenshot proving it.
 - `userInterfaceIdiom` picks only copy and symbols, such as "iPhone" versus "iPad" in a sentence.
 - The app has a single scene (`UIApplicationSupportsMultipleScenes = false`). The `static let shared` singletons assume one window.
+- `safeAreaRegions` on every hosting controller belongs to `KeyboardDock` (`Memry/App/KeyboardDock.swift`), which drops the keyboard from it while the keyboard floats or is split (#7371). A view that must ignore the keyboard uses `.ignoresSafeArea(.keyboard)`.
 - A layout change attaches screenshots of: iPhone portrait (plus landscape where relevant), iPad 13" portrait and landscape, iPad 13" at about half width (Split View or Stage Manager, set by hand), iPad mini portrait, one at the largest Dynamic Type size, and one in dark mode. Inspect each one.
 
 ## Data
