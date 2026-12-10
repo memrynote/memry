@@ -18,7 +18,8 @@
 //! `import_md_core_perf_report` is the same folder through the app's sink (`import_start`'s
 //! `CoreSink`) into a vault opened as the app opens it, with the vault tier and its watcher:
 //! each note is created in the core and written to its file, each image saved beside it. It
-//! times the whole `run` over 30 new vaults, after one warm-up run that is left out.
+//! times the whole `run` and the sink's `finish` (the last batch of file syncs, as the runner
+//! calls it) over 30 new vaults, after one warm-up run that is left out.
 //!
 //! ```text
 //! cargo test -p memry-desktop --release --test watch_perf import_md_core_perf_report \
@@ -36,7 +37,7 @@ use std::time::{Duration, Instant};
 use memry_desktop::import::core_sink::{CoreSink, ImportInbox};
 use memry_desktop::import::markdown::MarkdownImporter;
 use memry_desktop::import::task_writes::ImportTaskWrites;
-use memry_desktop::import::{ImportContext, ImportInput, Importer};
+use memry_desktop::import::{ImportContext, ImportInput, ImportSink as _, Importer};
 use memry_desktop::notes::identity::NotesIdentity;
 use memry_desktop::notes::service::NotesService;
 use memry_desktop::tasks::reminder_service::ReminderService;
@@ -203,6 +204,7 @@ fn core_import_once(source: &Path) -> Duration {
 
     let started = Instant::now();
     MarkdownImporter.run(&input, &mut ctx, &sink).unwrap();
+    sink.finish();
     let elapsed = started.elapsed();
 
     let summary = ctx.summary();
