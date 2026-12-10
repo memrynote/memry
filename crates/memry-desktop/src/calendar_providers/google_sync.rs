@@ -257,7 +257,7 @@ struct State {
 pub struct GoogleRunner {
     sync: Arc<GoogleSync>,
     /// A start polls only the vault open now.
-    session: Session,
+    pub(super) session: Session,
     runtime: Handle,
     tick: Duration,
     state: Mutex<State>,
