@@ -82,6 +82,59 @@ velopack = "=1.2.161"
 lto = true
 codegen-units = 1
 strip = "symbols"
+# `opt-level = "s"` (Kaan, 10 Dec, #7414): the Windows x64 `Memrynote.exe` was 166.8 MB, over
+# the same 150 MiB cap. On Linux x64 it shrank `.text` from 76.1 to 50.2 MiB. Most of that came
+# from inlining in the app's glue (tokio and std code inlined into the app crates went from 19.9
+# to 2.7 MiB). The crates below stay at 3. Each one runs a hot path whose time `perf/hot-paths.json`
+# budgets, or builds native code with the opt-level of its package. The worker sidecar builds
+# entirely at 3 (`apps/desktop-tauri/scripts/build-sidecars.mjs`).
+opt-level = "s"
+
+# Crypto, storage and the CRDT: every sync record and every keystroke goes through them. The C
+# libraries build with their package's opt-level (`cc` and `cmake` read `OPT_LEVEL`).
+[profile.release.package.libsodium-sys-stable]
+opt-level = 3
+[profile.release.package.libsqlite3-sys]
+opt-level = 3
+[profile.release.package.sqlite-vec]
+opt-level = 3
+[profile.release.package.libz-sys]
+opt-level = 3
+[profile.release.package.sha2]
+opt-level = 3
+[profile.release.package.yrs]
+opt-level = 3
+[profile.release.package.memry-core]
+opt-level = 3
+# Search, the markdown converter and the large-file viewer.
+[profile.release.package.regex]
+opt-level = 3
+[profile.release.package.regex-automata]
+opt-level = 3
+[profile.release.package.regex-syntax]
+opt-level = 3
+[profile.release.package.aho-corasick]
+opt-level = 3
+[profile.release.package.memchr]
+opt-level = 3
+# Per-pixel image work: decoders and custom icons.
+[profile.release.package.memry-media]
+opt-level = 3
+[profile.release.package.image]
+opt-level = 3
+[profile.release.package.zune-jpeg]
+opt-level = 3
+[profile.release.package.png]
+opt-level = 3
+[profile.release.package.image-webp]
+opt-level = 3
+[profile.release.package.fdeflate]
+opt-level = 3
+[profile.release.package.moxcms]
+opt-level = 3
+# iOS's semantic search (memry-core `semantic`) tokenizes every query.
+[profile.release.package.tokenizers]
+opt-level = 3
 
 # libsodium compiles from C source with the package's opt-level (`cc` reads
 # `OPT_LEVEL`), so the dev profile built it at -O0. A first sync verifies an

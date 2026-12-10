@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
@@ -13,7 +14,13 @@ import {
   buildPackArgs,
   shouldPackDelta
 } from './vpk-args.mjs'
-import { releaseNotesPath, renameToPublished } from './vpk-pack.mjs'
+import {
+  SQUASHFS_ZSTD_ARGS,
+  appImageCompression,
+  releaseNotesPath,
+  renameToPublished,
+  zstdSquashfsShim
+} from './vpk-pack.mjs'
 
 const base = { version: '2099.101.1', packDir: 'pack', outputDir: 'out', releaseNotes: 'notes.md' }
 const common = (os, exe, runtime, channel) => [
@@ -291,4 +298,86 @@ describe('vpk-pack cli', () => {
     const flagged = parsePackCli(['linux-x64', '--version', 'v', '--release-notes', 'r.md'])
     assert.equal(flagged.options.releaseNotes, 'r.md')
   })
+})
+
+describe('the zstd AppImage', () => {
+  const dirs = []
+  const scratch = () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'vpk-zstd-'))
+    dirs.push(dir)
+    return dir
+  }
+  const cleanup = () => {
+    for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true })
+  }
+
+  /** An AppImage stand-in: an ELF64 header whose section table ends at 64, then a superblock. */
+  const appImage = (dir, compression) => {
+    const elf = Buffer.alloc(64)
+    elf.writeUInt32BE(0x7f454c46, 0)
+    elf[4] = 2
+    elf.writeBigUInt64LE(64n, 0x28)
+    const superblock = Buffer.alloc(96)
+    superblock.write('hsqs', 0, 'latin1')
+    superblock.writeUInt16LE(compression, 20)
+    const file = path.join(dir, 'MemryNote.AppImage')
+    writeFileSync(file, Buffer.concat([elf, superblock]))
+    return file
+  }
+
+  it('reads the squashfs compression after the runtime', () => {
+    try {
+      const dir = scratch()
+      assert.equal(appImageCompression(appImage(dir, 6)), 6)
+      assert.equal(appImageCompression(appImage(dir, 1)), 1)
+      writeFileSync(path.join(dir, 'bad'), Buffer.alloc(200))
+      assert.throws(() => appImageCompression(path.join(dir, 'bad')), /no ELF64/)
+    } finally {
+      cleanup()
+    }
+  })
+
+  it(
+    "swaps vpk's gzip for zstd and refuses another compressor",
+    { skip: process.platform === 'win32' },
+    () => {
+      try {
+        const dir = scratch()
+        const real = path.join(dir, "real mksquashfs's")
+        writeFileSync(real, '#!/bin/sh\nprintf "%s|" "$@"\n')
+        chmodSync(real, 0o755)
+        const shim = path.join(dir, 'mksquashfs')
+        writeFileSync(shim, zstdSquashfsShim(real))
+        chmodSync(shim, 0o755)
+        // vpk 1.2.161's call (AppImageTool.cs), with a path holding a space.
+        const ok = spawnSync(
+          shim,
+          ['/app dir', 'out.tmpfs', '-comp', 'gzip', '-root-owned', '-noappend'],
+          {
+            encoding: 'utf8'
+          }
+        )
+        assert.equal(ok.status, 0, ok.stderr)
+        assert.equal(
+          ok.stdout,
+          [
+            '/app dir',
+            'out.tmpfs',
+            '-comp',
+            'zstd',
+            '-root-owned',
+            '-noappend',
+            ...SQUASHFS_ZSTD_ARGS
+          ]
+            .map((a) => `${a}|`)
+            .join('')
+        )
+        const xz = spawnSync(shim, ['a', 'b', '-comp', 'xz'], { encoding: 'utf8' })
+        assert.equal(xz.status, 2)
+        assert.match(xz.stderr, /expected -comp gzip, got xz/)
+      } finally {
+        cleanup()
+      }
+    }
+  )
 })

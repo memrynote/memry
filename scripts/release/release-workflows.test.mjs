@@ -115,6 +115,48 @@ for (const file of ['update-bridge-rehearsal.yml', 'publish-release.yml']) {
   })
 }
 
+describe('the rehearsal installer size check', { skip }, () => {
+  const version = '2099.101.1'
+  const limit = 180 * 1024 * 1024
+  const script = stepRun(
+    workflow('update-bridge-rehearsal.yml'),
+    'Check the installer size'
+  ).replaceAll('scripts/perf/', `${path.join(repo, 'scripts/perf')}/`)
+  // `out/` as vpk leaves it: the unversioned AppImage and the versioned full package.
+  const run = (appImageBytes) =>
+    bash(
+      `mkdir out && truncate -s ${appImageBytes} out/MemryNote.AppImage && truncate -s ${3 * limit} out/MemryNote-${version}-linux-full.nupkg\n${script}`,
+      { env: { VERSION: version } }
+    )
+
+  it('passes an AppImage at the Linux budget and prints its size', () => {
+    const result = run(limit)
+    assert.equal(result.status, 0, result.stdout + result.stderr)
+    assert.match(
+      result.stdout,
+      new RegExp(`MemryNote-${version}-x86_64\\.AppImage \\| ${limit} \\|`)
+    )
+  })
+
+  it('fails an AppImage one byte over the Linux budget', () => {
+    const result = run(limit + 1)
+    assert.equal(result.status, 1)
+    assert.match(result.stderr, /over: MemryNote-2099\.101\.1-x86_64\.AppImage/)
+  })
+})
+
+it('update-bridge-rehearsal.yml builds the app with the OneNote client id, as the release does', () => {
+  const text = workflow('update-bridge-rehearsal.yml')
+  const line = 'ONENOTE_CLIENT_ID: ${{ secrets.ONENOTE_CLIENT_ID }}'
+  for (const step of ['Build', 'Build bundle (unsigned)', 'Build AppImage']) {
+    assert.ok(
+      block(text, `- name: ${step}`).some((l) => l.trim() === line),
+      `${step} lacks ${line}`
+    )
+  }
+  assert.ok(workflow('publish-release.yml').includes(line))
+})
+
 describe('velopack-smoke.yml', { skip }, () => {
   const text = workflow('velopack-smoke.yml')
   const guard = stepRun(text, 'from_version and to_version differ')

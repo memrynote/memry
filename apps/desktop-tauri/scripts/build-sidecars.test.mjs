@@ -53,6 +53,12 @@ describe('build-sidecars', () => {
     )
   })
 
+  it("builds the worker at opt-level 3 and the CLI at the release profile's", () => {
+    const level = (crate) => sidecarBuild(crate, crate, 'x86_64-unknown-linux-gnu').args.join(' ')
+    assert.match(level('memry-ml-worker'), /--release .* --config profile\.release\.opt-level=3$/)
+    assert.doesNotMatch(level('memrynote-cli'), /opt-level/)
+  })
+
   it('copies the sidecar from CARGO_TARGET_DIR when set, relative to the crates/ cargo runs in', () => {
     const crates = fileURLToPath(new URL('../../../crates', import.meta.url))
     assert.equal(
