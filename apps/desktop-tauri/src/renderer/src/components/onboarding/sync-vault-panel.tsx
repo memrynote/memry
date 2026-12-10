@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { useAuth } from '@/contexts/auth-context'
 import { SetupWizard } from '@/pages/settings/setup-wizard'
 import { cn } from '@/lib/utils'
+import { sharedNameVaultIds } from '@/lib/vault-short-ids'
 import { useT } from '@memry/i18n/renderer'
 import { FolderField } from './folder-field'
 import { OnboardingStep } from './onboarding-step'
@@ -142,6 +143,7 @@ function AccountVaultChooser({
   const [parent, setParent] = useState(defaultParent)
   const { opening, openError, setOpenError, open } = useOpenAccountVault(onOpened)
   const selectedVault = vaults.find((vault) => vault.vaultUuid === selected) ?? null
+  const sharedIds = sharedNameVaultIds(vaults)
 
   return (
     <OnboardingStep
@@ -173,6 +175,7 @@ function AccountVaultChooser({
           <AccountVaultRow
             key={vault.vaultUuid}
             vault={vault}
+            shortId={sharedIds.get(vault.vaultUuid)}
             checked={vault.vaultUuid === selected}
             disabled={opening}
             onSelect={() => setSelected(vault.vaultUuid)}
@@ -199,11 +202,13 @@ function AccountVaultChooser({
 
 function AccountVaultRow({
   vault,
+  shortId,
   checked,
   disabled,
   onSelect
 }: {
   vault: AccountVaultInfo
+  shortId: string | undefined
   checked: boolean
   disabled: boolean
   onSelect: () => void
@@ -233,8 +238,15 @@ function AccountVaultRow({
         )}
       />
       <span className="flex flex-col grow shrink basis-0 min-w-0 gap-0.5">
-        <span className="font-heading font-medium text-[13px] leading-4 text-foreground truncate">
-          {name}
+        <span className="flex min-w-0 items-baseline gap-2">
+          <span className="font-heading font-medium text-[13px] leading-4 text-foreground truncate">
+            {name}
+          </span>
+          {shortId && (
+            <span className="shrink-0 font-mono text-[11px] leading-4 text-text-tertiary">
+              {shortId}
+            </span>
+          )}
         </span>
         <span className="text-xs leading-4 text-text-tertiary">
           {t('phaseF.componentsVaultOnboarding.flow.items', { count: vault.itemCount })}

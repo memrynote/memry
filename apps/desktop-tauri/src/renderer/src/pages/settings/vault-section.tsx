@@ -7,6 +7,7 @@ import { useVault } from '@/hooks/use-vault'
 import { vaultService } from '@/services/vault-service'
 import { extractErrorMessage } from '@/lib/ipc-error'
 import { formatBytes } from '@/lib/format'
+import { sharedNameVaultIds } from '@/lib/vault-short-ids'
 import {
   SettingsHeader,
   SettingsGroup,
@@ -139,6 +140,7 @@ export function VaultSettings({ focusTarget, focusRequestId }: VaultSettingsProp
     ? (accountVaults.find((vault) => vault.localPath !== null) ?? accountVaults[0])
     : null
   const suggestedLocalPath = suggestedVault?.localPath ?? null
+  const sharedIds = sharedNameVaultIds(accountVaults)
 
   return (
     <div className="flex flex-col text-xs/4">
@@ -303,7 +305,13 @@ export function VaultSettings({ focusTarget, focusRequestId }: VaultSettingsProp
             const isActive = currentVaultUuid
               ? vault.vaultUuid === currentVaultUuid
               : !!vault.localPath && vault.localPath === vaultPath
-            const name = vault.name ?? vault.vaultUuid
+            const shortId = sharedIds.get(vault.vaultUuid)
+            const name =
+              vault.name === null
+                ? vault.vaultUuid
+                : shortId
+                  ? `${vault.name} · ${shortId}`
+                  : vault.name
             return (
               <SettingRow
                 key={vault.vaultUuid}
@@ -337,6 +345,7 @@ export function VaultSettings({ focusTarget, focusRequestId }: VaultSettingsProp
 
       <DownloadVaultDialog
         vault={vaultToDownload}
+        shortId={vaultToDownload ? sharedIds.get(vaultToDownload.vaultUuid) : undefined}
         onClose={() => {
           setVaultToDownload(null)
           void refreshAccountVaults()
