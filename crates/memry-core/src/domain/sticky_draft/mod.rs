@@ -92,7 +92,8 @@ pub fn upsert(
                 ("content", Change::set(content)),
                 ("modifiedAt", Change::set(iso(now_ms)?)),
             ];
-            if existing.kind != kind {
+            let stored_kind = stored.object().get("kind").and_then(Value::as_str);
+            if StickyKind::parse(stored_kind.unwrap_or_default()) != kind {
                 changes.push(("kind", Change::set(kind.as_str())));
             }
             desktop_records::edit(tx, ITEM_TYPE, id, &stored, changes, device_id, now_ms)?;
