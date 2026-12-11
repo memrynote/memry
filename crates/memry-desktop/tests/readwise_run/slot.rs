@@ -10,6 +10,8 @@
 //! | a close leaves the slot empty                                         | `stop()`                 |
 //! | a quit holds no build that reaches the slot after it                  | `stopReadwiseScheduler`  |
 //! | a quit mid image download leaves the sync stop its turn               | `runtime-effects.ts:94-97` |
+//! | a quit mid book re-import image download cancels it, exits clean      | `book-commands.ts` (departure) |
+//! | a vault close waits for a book command and it writes nothing          | `book-commands.ts` (departure) |
 
 use std::fs;
 use std::sync::Condvar;
@@ -20,6 +22,7 @@ use memry_desktop::shell::shutdown::{
 };
 use memry_desktop::telemetry::crash::ShutdownFailure;
 
+use memry_desktop::readwise::connection::Sentence;
 use memry_desktop::readwise::scheduler::{ReadwiseRuns, SyncNowError};
 use memry_desktop::readwise::slot::ReadwiseSlot;
 use memry_desktop::session::{OpenSource, OpenVault, SessionError};
@@ -232,12 +235,27 @@ fn a_quit_mid_image_download_leaves_the_sync_stop_its_turn() {
         .recv_timeout(Duration::from_secs(60))
         .expect("the run reached the image");
 
+    let (exits, order) = quit_through_sync_stop(&l, &gate);
+    assert_eq!(exits, ["exit_clean"]);
+    assert_eq!(order, ["stop-sync-runtime", "close-vault"]);
+    let result = run
+        .recv_timeout(Duration::from_secs(60))
+        .expect("the run ended")
+        .expect("the run ends cancelled");
+    assert!(result.cancelled, "{result:?}");
+    assert!(!runs.is_running(), "the vault closed under a run");
+    assert_eq!(l.r.v.state().cursor().unwrap(), None);
+}
+
+/// The quit as the shell orders it: `stop-schedulers`, then `stop-sync-runtime`, which opens
+/// `gate`, then `close-vault`. Answers the exits taken and the order of the last two steps.
+fn quit_through_sync_stop(l: &Lane, gate: &Arc<Gate>) -> (Vec<&'static str>, Vec<&'static str>) {
     let order: Arc<Mutex<Vec<&'static str>>> = Arc::default();
     let core = Arc::new(ShutdownCore::default());
     core.registry
         .register("stop-schedulers", l.slot.quit_step())
         .unwrap();
-    let (sync_order, sync_gate) = (Arc::clone(&order), Arc::clone(&gate));
+    let (sync_order, sync_gate) = (Arc::clone(&order), Arc::clone(gate));
     let sync: StepFn = Arc::new(move |_, _| {
         sync_order.lock().unwrap().push("stop-sync-runtime");
         // The download ends only now, so a step before this one that waits for it never ends.
@@ -270,14 +288,113 @@ fn a_quit_mid_image_download_leaves_the_sync_stop_its_turn() {
     if ended_in_time.is_err() {
         quit_ended.recv().unwrap();
     }
+    let exits = exits.0.lock().unwrap().clone();
+    let order = order.lock().unwrap().clone();
+    (exits, order)
+}
 
-    assert_eq!(*exits.0.lock().unwrap(), ["exit_clean"]);
-    assert_eq!(*order.lock().unwrap(), ["stop-sync-runtime", "close-vault"]);
-    let result = run
+/// The rig's library imported by a Sync now of held runs, then book 1 given an image highlight
+/// whose download waits at the gate. Answers the runs, book 1's note, and the download's
+/// arrival at the gate.
+fn imported_with_held_image(
+    l: &Lane,
+    gate: &Arc<Gate>,
+) -> (Arc<ReadwiseRuns>, NoteView, mpsc::Receiver<()>) {
+    let runs = l.r.service();
+    l.slot
+        .settle(&l.r.v.e.session, &l.open(), Some(Arc::clone(&runs)));
+    runs.sync_now().expect("the import");
+    let image = format!("![]({}/img/a.png)", l.r.v.server_url);
+    l.r.v.add_highlight(13, &image, "2026-10-23T09:00:00.000Z");
+    let (reached, downloading) = mpsc::channel();
+    let (hook_gate, reached) = (Arc::clone(gate), Mutex::new(reached));
+    *l.r.v.image.lock().unwrap() = Some(Box::new(move || {
+        let _ = reached.lock().unwrap().send(());
+        hook_gate.wait();
+    }));
+    (runs, l.r.v.note(1), downloading)
+}
+
+/// A re-import from the book menu, run as the command runs it, on a thread of its own.
+fn reimport(runs: &Arc<ReadwiseRuns>, note: &NoteView) -> mpsc::Receiver<Result<(), Sentence>> {
+    let (ended, outcome) = mpsc::channel();
+    let (runs, id) = (Arc::clone(runs), note.id.clone());
+    std::thread::spawn(move || ended.send(runs.reimport_book(&id)));
+    outcome
+}
+
+/// Cancelled with an empty sentence: the command answers its own failure sentence.
+fn ended_cancelled(outcome: &mpsc::Receiver<Result<(), Sentence>>) {
+    let ended = outcome
         .recv_timeout(Duration::from_secs(60))
-        .expect("the run ended")
-        .expect("the run ends cancelled");
-    assert!(result.cancelled, "{result:?}");
-    assert!(!runs.is_running(), "the vault closed under a run");
-    assert_eq!(l.r.v.state().cursor().unwrap(), None);
+        .expect("the re-import ended");
+    assert!(
+        matches!(&ended, Err(Sentence::Raw(text)) if text.is_empty()),
+        "{ended:?}"
+    );
+}
+
+/// A book command joins the run's stop path (#7457): the quit's `stop-schedulers` step cancels
+/// a re-import held in its image download without waiting for it, the download ends only in
+/// `stop-sync-runtime`, and the re-import then writes nothing.
+#[test]
+fn a_quit_mid_book_reimport_image_download_cancels_it_and_exits_clean() {
+    let l = lane();
+    let gate = Arc::new(Gate::default());
+    let (runs, note, downloading) = imported_with_held_image(&l, &gate);
+    let before = l.r.v.file(&note);
+    let outcome = reimport(&runs, &note);
+    downloading
+        .recv_timeout(Duration::from_secs(60))
+        .expect("the re-import reached the image");
+
+    let (exits, order) = quit_through_sync_stop(&l, &gate);
+    assert_eq!(exits, ["exit_clean"]);
+    assert_eq!(order, ["stop-sync-runtime", "close-vault"]);
+    ended_cancelled(&outcome);
+    assert_eq!(
+        l.r.v.file(&note),
+        before,
+        "the cancelled re-import wrote the note"
+    );
+    assert!(
+        matches!(runs.reimport_book("no-such-note"), Err(Sentence::Raw(text)) if text.is_empty()),
+        "a book command started after the quit"
+    );
+}
+
+/// The vault close waits for a book command as it waits for a run, and the command it
+/// cancelled writes nothing.
+#[test]
+fn a_vault_close_waits_for_a_book_command_that_then_writes_nothing() {
+    let l = lane();
+    let gate = Arc::new(Gate::default());
+    let (runs, note, downloading) = imported_with_held_image(&l, &gate);
+    let before = l.r.v.file(&note);
+    let outcome = reimport(&runs, &note);
+    downloading
+        .recv_timeout(Duration::from_secs(60))
+        .expect("the re-import reached the image");
+
+    let (closed, close_ended) = mpsc::channel();
+    let session = l.r.v.e.session.clone();
+    std::thread::spawn(move || {
+        session.close();
+        let _ = closed.send(());
+    });
+    // A lower bound only: the close cannot end while the download it waits for is held.
+    assert!(
+        close_ended.recv_timeout(Duration::from_secs(2)).is_err(),
+        "the vault closed under a book command"
+    );
+    gate.open();
+    close_ended
+        .recv_timeout(Duration::from_secs(60))
+        .expect("the close ended");
+    ended_cancelled(&outcome);
+    assert_eq!(
+        l.r.v.file(&note),
+        before,
+        "the cancelled re-import wrote the note"
+    );
 }
