@@ -56,9 +56,8 @@
 //! a folder that is locked, sits in a locked folder or holds a lock, and a target inside a locked
 //! folder (`folder_locked`, `assertFolderTreeWritable`, `assertParentFolderWritable`).
 //! The folder shortcuts that name the folder or one below it follow it once it moved
-//! ([`shortcuts`]), and the caller announces that keyboard settings write. Not here yet: the
-//! Readwise targets that name the folder (`followFolderRenameInReadwise`), which have no Tauri
-//! port yet.
+//! ([`shortcuts`]), and the caller announces that keyboard settings write. So does the synced
+//! Readwise root folder ([`readwise`]), which nothing announces, as in Electron.
 
 use std::fs;
 use std::io::{self, ErrorKind};
@@ -94,6 +93,7 @@ use crate::vault::path_key::folded_key;
 use crate::vault::watch::filter::WatchFilter;
 
 mod echo;
+mod readwise;
 mod shortcuts;
 
 use echo::TreeRecord;
@@ -243,6 +243,7 @@ impl NotesService {
         drop(settings);
         let carried = carried?;
         let shortcuts = self.follow_shortcuts(open, &from, &to);
+        self.follow_readwise(open, &from, &to);
         for note in carried.iter().filter(|note| note.keeps_kind) {
             let names = |path: &str| Named::at(path, &note.title, note.markdown);
             let moved = Relocated {

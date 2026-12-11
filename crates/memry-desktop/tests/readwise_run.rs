@@ -62,6 +62,8 @@ mod connect;
 mod full_text;
 #[path = "readwise_run/gate.rs"]
 mod gate;
+#[path = "readwise_run/root_follow.rs"]
+mod root_follow;
 #[path = "readwise_run/schedule.rs"]
 mod schedule;
 #[path = "readwise_run/slot.rs"]

@@ -24,6 +24,8 @@
 //! | a move that panics leaves no record of the folder's going         | the removal record is withdrawn       |
 //! | a folder move carries the shortcuts of it and the folders below   | `followFolderRenameInShortcuts`       |
 //! | a folder move no shortcut names writes no keyboard settings       | `followFolderRenameInShortcuts`       |
+//! | a folder move carries the Readwise root of it and folders above   | `followFolderRenameInReadwise`        |
+//! | a folder move that does not hold the Readwise root leaves it      | `followFolderRenameInReadwise`        |
 
 #[allow(unused_imports)]
 use crate::device_key;
@@ -919,4 +921,73 @@ fn a_folder_move_no_shortcut_names_writes_no_keyboard_settings() {
         "{refused:?}"
     );
     assert_eq!(folder_shortcuts(&e, &store), before);
+}
+
+/// The synced `readwise.rootFolder` leaf of the open vault, `None` while unset.
+fn readwise_root(e: &Env) -> Option<Value> {
+    let open = e.session.current().unwrap();
+    let group = open.vault.readwise().settings_group().unwrap();
+    group.get("rootFolder").cloned()
+}
+
+fn set_readwise_root(e: &Env, store: &Arc<dyn SecureStore>, root: &str) {
+    let open = e.session.current().unwrap();
+    let settings = open.vault.settings(store.clone()).unwrap();
+    settings
+        .set("readwise.rootFolder".into(), json!(root).to_string())
+        .unwrap();
+}
+
+/// Electron's `followFolderRenameInReadwise` (`readwise/settings.ts:188-198`): the root, the
+/// default `Readwise` while unset, follows a rename of its folder, a move of it into another
+/// folder, and a rename of a folder above it.
+#[test]
+fn a_folder_move_carries_the_readwise_root_of_it_and_the_folders_above() {
+    let (e, notes, _store) = opened();
+    let open = e.session.current().unwrap();
+    notes.create_folder(&open, "Readwise").unwrap();
+    notes.create_folder(&open, "Archive").unwrap();
+    assert_eq!(readwise_root(&e), None);
+
+    notes
+        .rename_folder(&open, "Readwise", "Highlights", |_| {})
+        .unwrap();
+    assert_eq!(readwise_root(&e), Some(json!("Highlights")));
+
+    notes
+        .rename_folder(&open, "Highlights", "Archive/Highlights", |_| {})
+        .unwrap();
+    assert_eq!(readwise_root(&e), Some(json!("Archive/Highlights")));
+
+    notes
+        .rename_folder(&open, "Archive", "Old", |_| {})
+        .unwrap();
+    assert_eq!(readwise_root(&e), Some(json!("Old/Highlights")));
+}
+
+/// A folder that only shares the root's start (`Readwise` for the root `Readwise2`), one beside
+/// it, one below it, and a refused move leave the root as it was.
+#[test]
+fn a_folder_move_that_does_not_hold_the_readwise_root_leaves_it() {
+    let (e, notes, store) = opened();
+    let open = e.session.current().unwrap();
+    for folder in ["Readwise", "Readwise2", "Readwise2/Books", "Home", "Taken"] {
+        notes.create_folder(&open, folder).unwrap();
+    }
+    set_readwise_root(&e, &store, "Readwise2");
+
+    notes
+        .rename_folder(&open, "Readwise", "Highlights", |_| {})
+        .unwrap();
+    notes.rename_folder(&open, "Home", "House", |_| {}).unwrap();
+    notes
+        .rename_folder(&open, "Readwise2/Books", "Readwise2/Library", |_| {})
+        .unwrap();
+    let refused = notes.rename_folder(&open, "Readwise2", "Taken", |_| {});
+    assert!(
+        matches!(refused, Err(NotesError::NameConflict)),
+        "{refused:?}"
+    );
+
+    assert_eq!(readwise_root(&e), Some(json!("Readwise2")));
 }
