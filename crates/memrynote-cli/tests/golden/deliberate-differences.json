@@ -96,5 +96,40 @@
     "rust": "Sets the template, as the app's tag settings do (templates::Templates::get answers the built-ins); an unknown id still exits 1 with `Template not found: <id>`.",
     "approval": "Electron bug fixed Tauri-side (Kaan, 9 Nov rule L123): the app offers built-in templates for a tag. Proposed in the OWNER-35-TAGS2A PR (#3552); pending Kaan's review, conservative default meanwhile.",
     "test": "crates/memrynote-cli/tests/tags_schema.rs a_built_in_template_can_be_a_tags_template"
+  },
+  {
+    "case": "every `canvas` command (`list`, `get`, `create`, `duplicate`, `delete`, `export`) when the app's data folder holds no `device-id.pub` (or a damaged one)",
+    "typescript": "Ran on Electron's data.db with no device: the reads read the `canvases` row and the document, the writes wrote rows with no clock (apps/cli/src/app-core/canvas.ts:393-450).",
+    "rust": "Every canvas command opens through the app's canvas owner (memry_desktop::canvas::service::CanvasService) on the domain open, which reads the device first, so it exits 1 before the vault is opened or created with the messages of the note writes (`Open MemryNote once, then run this command again.`). A read is a write there: `get` and `export` settle an edit made on disk into the record before they serve it.",
+    "approval": "#3552 design comment 7262880155 section 3 (\"No key yet\"), as for the note writes; proposed in the OWNER-35-CANVAS PR, pending Kaan's review.",
+    "test": "crates/memrynote-cli/tests/canvas.rs canvas_commands_need_device_id_pub_and_create_nothing_without_it"
+  },
+  {
+    "case": "`canvas get|export|duplicate` of a canvas whose `.excalidraw` document is gone",
+    "typescript": "`get` printed the summary with `\"scene\":\"\"` and `\"unreadable\":true`; `export` exited 1 with `Canvas <id> has no readable document`; `duplicate` exited 1 with `Canvas not found or its document is unreadable: <id>` (apps/cli/src/app-core/canvas.ts:516-520, 529-532, 573-575).",
+    "rust": "The app's owner looks for the document by the id inside it anywhere under `canvases/`, and with none serves the canvas's synced scene (memry_desktop::canvas::service, departure \"a canvas whose row names no document\"): `get` prints that scene with no `unreadable` key, `export` exports it, `duplicate` copies it. `list` still prints `\"unreadable\":true` for it. `unreadable` and the export and duplicate refusals remain for a document that links out of the vault; an export of a document that is not JSON exits 1 with `Canvas <id> has no readable document`, where the TypeScript printed Node's `SyntaxError`.",
+    "approval": "The Electron desktop departure of Step 30 (memry_desktop::canvas::service module doc: a user's drawing is never lost); proposed in the OWNER-35-CANVAS PR, pending Kaan's review.",
+    "test": "crates/memrynote-cli/tests/canvas.rs a_canvas_whose_document_is_gone_serves_its_synced_scene"
+  },
+  {
+    "case": "`canvas delete <id> --yes`",
+    "typescript": "A canvas that had never synced was tombstoned in data.db and its document unlinked; a synced one only had its document unlinked, printed `\"syncPending\":true` and stayed listed as unreadable until the running app turned the missing file into a synced delete (apps/cli/src/app-core/canvas.ts:538-560).",
+    "rust": "The app's own delete (CanvasService::delete): the record is tombstoned under the device of `device-id.pub` and queued for peers, its entity refs and edges are cleared, and the document goes to the OS trash (unlinked only when the trash refuses it). It prints `{\"deleted\":true,\"syncPending\":false}` for every canvas, since nothing is left for the app to send.",
+    "approval": "One owner per responsibility (AGENTS.md): the app's canvas owner; the OS trash as the app's delete and the CLI's note delete; proposed in the OWNER-35-CANVAS PR, pending Kaan's review.",
+    "test": "crates/memrynote-cli/tests/canvas.rs a_delete_is_a_synced_delete_and_the_document_leaves_the_vault"
+  },
+  {
+    "case": "`canvas create --scene-file <file>` with a scene that is JSON but not an object, or a file larger than a canvas document the app opens",
+    "typescript": "A JSON array, string or number was written as a board (`canonicalize` spread over it); any file size was read whole (apps/cli/src/commands/canvas.ts:39, apps/cli/src/app-core/canvas.ts:188-203).",
+    "rust": "A scene that is not a JSON object exits 1 with `Canvas scene is not a JSON object` and writes nothing (memry_core::domain::canvas::canonical_scene refuses it). A file over MAX_CANVAS_FILE_BYTES (536870888) exits 1 with `scene file is larger than 536870888 bytes, which MemryNote does not open, open '<file>'` before it is read. Paths, names and folders of a new canvas follow the app's rules (scene_file::allocate_canvas_path).",
+    "approval": "Untrusted input bounded at the boundary, and the owner's refusal of a non-object scene (Step 30); proposed in the OWNER-35-CANVAS PR, pending Kaan's review.",
+    "test": "crates/memrynote-cli/tests/canvas.rs a_scene_that_is_not_a_json_object_is_refused, a_scene_file_over_the_document_cap_is_refused_before_it_is_read"
+  },
+  {
+    "case": "`canvas export <id> --out <path>` when something appears at the path, or the path is a link",
+    "typescript": "Checked `existsSync` (which follows links, so a dangling link passed), then wrote a temp file and renamed it over the path: a file made between the check and the rename was replaced (apps/cli/src/app-core/canvas.ts:578-584).",
+    "rust": "Refuses any entry at the path, a dangling link included, and creates the file with create-new, so nothing that appears meanwhile is replaced; a failed write removes the partial file. The file is written in place rather than renamed into place.",
+    "approval": "Electron race fixed Tauri-side (Kaan, 9 Nov rule L123); proposed in the OWNER-35-CANVAS PR, pending Kaan's review.",
+    "test": "crates/memrynote-cli/tests/canvas.rs an_export_never_replaces_what_is_at_the_path"
   }
 ]

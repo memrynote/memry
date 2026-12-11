@@ -27,6 +27,15 @@
     "output": "{\"id\":\"<id1>\"} \"<id2>\" <id1> x0123456789abcdef0123456789abcdef"
   },
   {
+    "input": "{\"id\":\"canvas_V1St-GXR8_Z5\"} canvas_V1St-GXR8_Z5 xcanvas_V1St-GXR8_Z5 canvas_short",
+    "dirs": {
+      "tmp": "/tmp/x",
+      "vault": "/tmp/x/vault",
+      "home": "/tmp/x/home"
+    },
+    "output": "{\"id\":\"<id1>\"} <id1> xcanvas_V1St-GXR8_Z5 canvas_short"
+  },
+  {
     "input": "2026-01-02T03:04:05.678Z 2026-01-02T03:04:05Z 2026-01-02T03:04:05.678+03:00 2026-01-02",
     "dirs": {
       "tmp": "/tmp/x",

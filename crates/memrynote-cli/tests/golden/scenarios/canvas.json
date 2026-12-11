@@ -1,0 +1,130 @@
+{
+  "name": "canvas",
+  "registry": {
+    "vaults": [
+      {
+        "path": "{vault}",
+        "name": "Vault",
+        "noteCount": 0,
+        "taskCount": 0,
+        "lastOpened": "2026-01-02T03:04:05.678Z",
+        "isDefault": true
+      }
+    ]
+  },
+  "files": {
+    "appdata/device-id.pub": "11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=\n",
+    "scene.json": "{\"type\": \"excalidraw\", \"version\": 2, \"source\": \"https://excalidraw.com\", \"memry\": {\"id\": \"stale\", \"createdAt\": 1, \"updatedAt\": 2}, \"zeta\": {\"b\": 1, \"a\": [1.5, -0.25]}, \"elements\": [{\"id\": \"card-a\", \"type\": \"rectangle\", \"x\": 10.5, \"y\": 20, \"width\": 200, \"height\": 80, \"isDeleted\": false, \"customData\": {\"entityType\": \"note\", \"entityId\": \"note-one\"}}, {\"id\": \"card-b\", \"type\": \"rectangle\", \"x\": 300, \"y\": 20.75, \"width\": 200, \"height\": 80, \"isDeleted\": false, \"customData\": {\"entityType\": \"task\", \"entityId\": \"task-two\"}}, {\"id\": \"arrow-1\", \"type\": \"arrow\", \"x\": 210, \"y\": 60, \"startBinding\": {\"elementId\": \"card-a\"}, \"endBinding\": {\"elementId\": \"card-b\"}, \"startArrowhead\": null, \"endArrowhead\": \"arrow\"}, {\"id\": \"text-1\", \"type\": \"text\", \"x\": 0, \"y\": 0, \"text\": \"Plan \\\"Q3\\\" — ünïcode\"}], \"appState\": {\"viewBackgroundColor\": \"#ffffff\", \"gridSize\": null}, \"alpha\": true}",
+    "blank.json": "  \n",
+    "bad.json": "{not json"
+  },
+  "steps": [
+    {
+      "argv": ["--json", "canvas", "list"]
+    },
+    {
+      "argv": [
+        "--json",
+        "canvas",
+        "create",
+        "--title",
+        "Plan",
+        "--folder",
+        "Work",
+        "--icon",
+        "star",
+        "--scene-file",
+        "{tmp}/scene.json"
+      ],
+      "capture": {
+        "a": "id"
+      },
+      "sleepMs": 20
+    },
+    {
+      "argv": ["--json", "canvas", "create"],
+      "capture": {
+        "b": "id"
+      },
+      "sleepMs": 20
+    },
+    {
+      "argv": ["--json", "canvas", "create", "--title", "Empty", "--scene-file", "{tmp}/blank.json"]
+    },
+    {
+      "argv": ["--json", "canvas", "create", "--scene-file", "{tmp}/bad.json"]
+    },
+    {
+      "argv": ["--json", "canvas", "create", "--scene-file", "{tmp}/missing.json"]
+    },
+    {
+      "argv": ["--json", "canvas", "create", "--folder", "a/b/c/d/e/f/g/h/i"]
+    },
+    {
+      "argv": ["--json", "canvas", "list"]
+    },
+    {
+      "argv": ["canvas", "list", "--folder", "Work"]
+    },
+    {
+      "argv": ["--json", "canvas", "list", "--folder", "Nope"]
+    },
+    {
+      "argv": ["--json", "canvas", "get", "{a}"]
+    },
+    {
+      "argv": ["canvas", "get", "{a}", "--no-scene"]
+    },
+    {
+      "argv": ["--json", "canvas", "get", "missing-id"]
+    },
+    {
+      "argv": ["--json", "canvas", "get"]
+    },
+    {
+      "argv": ["--json", "canvas", "duplicate", "{a}"],
+      "capture": {
+        "c": "id"
+      }
+    },
+    {
+      "argv": ["canvas", "get", "{c}", "--no-scene"]
+    },
+    {
+      "argv": ["--json", "canvas", "duplicate", "missing-id"]
+    },
+    {
+      "argv": ["canvas", "export", "{a}"]
+    },
+    {
+      "argv": ["--json", "canvas", "export", "{b}"]
+    },
+    {
+      "argv": ["--json", "canvas", "export", "{a}", "--out", "{tmp}/out/plan.excalidraw"]
+    },
+    {
+      "argv": ["canvas", "export", "{a}", "--out", "{tmp}/out/plan.excalidraw"]
+    },
+    {
+      "argv": ["--json", "canvas", "export", "missing-id"]
+    },
+    {
+      "argv": ["--json", "canvas", "delete", "{b}"]
+    },
+    {
+      "argv": ["--json", "canvas", "delete", "{b}", "--yes"]
+    },
+    {
+      "argv": ["canvas", "delete", "{b}", "--yes"]
+    },
+    {
+      "argv": ["--json", "canvas", "get", "{b}"]
+    },
+    {
+      "argv": ["--json", "canvas", "bogus"]
+    },
+    {
+      "argv": ["--json", "canvas", "list"]
+    }
+  ]
+}
