@@ -18,15 +18,24 @@
  * Revived notes wait in memory until a check settles them. A check that cannot
  * reach the server stays for the next upload re-drive. A restart before the
  * check settles loses it.
+ *
+ * A vault bound to a new account key gets the same check for every note with
+ * attachments (`ATTACHMENT_RECHECK_PENDING`): a sync reset deleted the server
+ * copies this device uploaded under the old key. The key stays until a pass
+ * settles them all, so a restart checks them again.
  */
 
 import path from 'node:path'
+import { eq } from 'drizzle-orm'
 import { getNoteMetadataById, updateNoteMetadata } from '@memry/storage-data'
+import { noteMetadata } from '@memry/db-schema/data-schema'
+import { syncState } from '@memry/db-schema/schema/sync-state'
 import type { DrizzleDb } from '@memry/sync-client/item-handlers/types'
 import type { AttachmentChunks, HoldOutcome } from '../canvas/assets/chunk-holds'
 import { createLogger } from '../lib/logger'
 import { filesOfAttachments } from './attachment-files'
 import { queueUploadIfAbsent } from './attachment-outbox'
+import { SYNC_STATE_KEYS } from './engine/sync-context'
 
 const log = createLogger('NoteAttachmentRevival')
 
@@ -41,6 +50,7 @@ export interface RevivalDeps {
 
 const revived = new Set<string>()
 let wake: (() => void) | null = null
+let keyChangeRecheckQueued = false
 
 /** The upload re-drive registers itself so a revival is checked at once. */
 export function onNoteRevived(listener: (() => void) | null): void {
@@ -55,6 +65,7 @@ export function noteRevived(noteId: string): void {
 
 /** Check every revived note once. A note whose check fails stays for the next pass. */
 export async function settleRevivedNotes(deps: RevivalDeps): Promise<void> {
+  const recheck = queueKeyChangeRecheck(deps.db)
   for (const noteId of Array.from(revived)) {
     try {
       if (await reuploadFreedAttachments(deps, noteId)) revived.delete(noteId)
@@ -62,6 +73,41 @@ export async function settleRevivedNotes(deps: RevivalDeps): Promise<void> {
       log.warn("Could not check a revived note's attachments; retrying later", { noteId, error })
     }
   }
+  if (recheck && revived.size === 0) {
+    deps.db
+      .delete(syncState)
+      .where(eq(syncState.key, SYNC_STATE_KEYS.ATTACHMENT_RECHECK_PENDING))
+      .run()
+    keyChangeRecheckQueued = false
+    log.info('Checked every note with attachments after the account key changed')
+  }
+}
+
+/** True while a key change owes the check; queues its notes once per process. */
+function queueKeyChangeRecheck(db: DrizzleDb): boolean {
+  const pending = db
+    .select({ value: syncState.value })
+    .from(syncState)
+    .where(eq(syncState.key, SYNC_STATE_KEYS.ATTACHMENT_RECHECK_PENDING))
+    .get()
+  if (pending?.value !== '1') return false
+  if (keyChangeRecheckQueued) return true
+  const notes = db
+    .select({
+      id: noteMetadata.id,
+      attachmentId: noteMetadata.attachmentId,
+      attachmentReferences: noteMetadata.attachmentReferences
+    })
+    .from(noteMetadata)
+    .all()
+  for (const note of notes) {
+    if (note.attachmentId || (note.attachmentReferences ?? []).length > 0) revived.add(note.id)
+  }
+  keyChangeRecheckQueued = true
+  log.info('Checking every note with attachments after the account key changed', {
+    notes: revived.size
+  })
+  return true
 }
 
 /** False when the server could not answer. */

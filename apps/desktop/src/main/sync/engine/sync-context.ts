@@ -270,7 +270,22 @@ export const SYNC_STATE_KEYS = {
    * the copy still holds them (VERIFY-5602, VERIFY-5602R2). Missing reads as
    * empty.
    */
-  CASE_TWIN_KEPT_COPIES: 'caseTwinKeptCopies'
+  CASE_TWIN_KEPT_COPIES: 'caseTwinKeptCopies',
+  /**
+   * `'1'` from the moment this vault was bound to a different account key
+   * (`bindLocalVaultToMasterKey`) until a manifest check re-uploaded what the
+   * server lacks. The server copy under the old key may be gone (a sync
+   * reset), and a row pushed as an update in that window would reach it
+   * without a body, so every note and journal push carries its snapshot.
+   */
+  BODY_REPUBLISH_PENDING: 'bodyRepublishPending',
+  /**
+   * `'1'` from the same key change until every note with attachments has been
+   * checked on the server (`note-attachment-revival.ts`). Attachments this
+   * device uploaded under the old key may be gone, and `attachment_files` still
+   * records them as up, so the backfill alone never offers them again.
+   */
+  ATTACHMENT_RECHECK_PENDING: 'attachmentRecheckPending'
 } as const
 
 /** The schema-invalid ledger type of a refused change-feed body, keyed by note id (#2297). */

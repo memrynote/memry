@@ -21,6 +21,9 @@ import { AttachmentSyncService } from './attachments'
 import { generateFileKey } from '../crypto/keys'
 import { recordAttachmentFile, recordedFileOf, referencedVaultFiles } from './attachment-files'
 import type { DrizzleDb } from '@memry/sync-client/item-handlers/types'
+import { eq } from 'drizzle-orm'
+import { syncState } from '@memry/db-schema/schema/sync-state'
+import { SYNC_STATE_KEYS } from './engine/sync-context'
 
 describe('attachment backfill', () => {
   let tempDir: string
@@ -235,6 +238,42 @@ describe('attachment backfill', () => {
 
       expect(backfillUnsyncedAttachmentsWith({ db, vaultPath }).queued).toBe(1)
       expect(queuedPaths()).toEqual([added])
+    })
+
+    // A sync reset deleted every copy this device uploaded under the old key;
+    // the record still says they are up, so only the key-change check offers
+    // them again, and only the ones the server lost.
+    it('after an account key change, queues the recorded files the server no longer has', async () => {
+      addNote('note-gone', { attachmentReferences: ['att-gone'] })
+      const gone = addFile('note-gone', 'cccccc-gone.png')
+      recordAttachmentFile(db, vaultPath, 'note-gone', gone, 'att-gone')
+      addNote('note-live', { attachmentReferences: ['att-live'] })
+      const live = addFile('note-live', 'dddddd-live.png')
+      recordAttachmentFile(db, vaultPath, 'note-live', live, 'att-live')
+      db.insert(syncState)
+        .values({
+          key: SYNC_STATE_KEYS.ATTACHMENT_RECHECK_PENDING,
+          value: '1',
+          updatedAt: new Date()
+        })
+        .run()
+
+      expect(backfillUnsyncedAttachmentsWith({ db, vaultPath }).queued).toBe(0)
+      await settleRevivedNotes({
+        db,
+        vaultPath,
+        chunkHashesOf: async (attachmentId) => (attachmentId === 'att-gone' ? [] : ['chunk-1']),
+        probe: async () => ({ status: 'ok', missing: new Set() })
+      })
+
+      expect(queuedPaths()).toEqual([gone])
+      expect(
+        db
+          .select()
+          .from(syncState)
+          .where(eq(syncState.key, SYNC_STATE_KEYS.ATTACHMENT_RECHECK_PENDING))
+          .get()
+      ).toBeUndefined()
     })
 
     it('counts the files of a note from before the record and queues what comes after', () => {

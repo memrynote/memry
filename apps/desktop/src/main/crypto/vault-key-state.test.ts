@@ -16,6 +16,7 @@ import {
   getOrInitializeLocalVaultKey
 } from './vault-key-state'
 import { resetAccountKeyCheckerForTests, setAccountKeyChecker } from './vault-key-policy'
+import { SYNC_STATE_KEYS } from '../sync/engine/sync-context'
 
 // Default import kept: tests mock this module with a default-only factory.
 const sodium = sodiumModule
@@ -396,6 +397,9 @@ describe('vault key state', () => {
     expect(keys).not.toContain('quarantinedItems')
     // Unrelated sync state survives.
     expect(keys).toContain('initialSeedDone')
+    // What this device pushed under the old key may be gone from the server.
+    expect(keys).toContain(SYNC_STATE_KEYS.BODY_REPUBLISH_PENDING)
+    expect(keys).toContain(SYNC_STATE_KEYS.ATTACHMENT_RECHECK_PENDING)
   })
 
   it('does NOT purge sync state on a fresh bind (no previous verifier)', async () => {
@@ -413,5 +417,7 @@ describe('vault key state', () => {
       .all()
       .map((r) => r.key)
     expect(keys).toContain('lastCursor')
+    expect(keys).not.toContain(SYNC_STATE_KEYS.BODY_REPUBLISH_PENDING)
+    expect(keys).not.toContain(SYNC_STATE_KEYS.ATTACHMENT_RECHECK_PENDING)
   })
 })

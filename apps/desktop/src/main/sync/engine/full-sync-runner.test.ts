@@ -492,6 +492,21 @@ describe('FullSyncRunner', () => {
       expect(arg.lastCheckAt).toBeLessThanOrEqual(Date.now())
     })
 
+    // Signing out and back in under a new key keeps the runner: its in-memory
+    // throttle from the old key's check held the re-upload for 30 minutes.
+    it('#then a key change pending republish ignores this session’s earlier check', async () => {
+      const h = createHarness()
+      h.runner.lastManifestCheckAt = Date.now()
+      h.getStateValue.mockImplementation((key: string) =>
+        key === SYNC_STATE_KEYS.BODY_REPUBLISH_PENDING ? '1' : String(Date.now())
+      )
+
+      await h.runner.run()
+
+      const arg = mocks.checkManifestIntegrity.mock.calls[0][0] as { lastCheckAt: number }
+      expect(arg.lastCheckAt).toBe(0)
+    })
+
     it('#then a non-numeric persisted value falls back to zero', async () => {
       const h = createHarness()
       h.getStateValue.mockReturnValue('not-a-number')
