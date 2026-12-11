@@ -498,14 +498,17 @@ jobs:
           VITE_MEMRY_E2E: '1'
         run: pnpm --filter @memry/desktop-tauri exec tauri build --debug --no-bundle --features e2e --config src-tauri/tauri.e2e.conf.json --config "$RUNNER_TEMP/version.conf.json" --target ${{ matrix.triple }}
 
-      # File text (#3542 Step 25): the arm64 e2e legs also build the `memry-ml-worker` sidecar (pdf
-      # and ocr; `embed` too, linking ONNX Runtime, only in a dispatch with `embed_worker`), fetch
-      # pdfium and ship both with the app, so the Windows and Ubuntu VMs run PDF and OCR and the
-      # windows-arm64 specs read attachments. The Tesseract cmake build is cached under the key
-      # rust-ci.yml shares. macos-arm64 builds the worker (pdf and embed, no ocr) only in that dispatch.
-      # windows-arm64 adds `transcribe`, as its release worker (`native`) has: whisper.cpp is left out
-      # on that target, so the worker fails transcription with the #4888 reason the app shows, and
-      # memry-ml links ONNX Runtime for it in every windows-arm64 e2e build.
+      # File text (#3542 Step 25): every e2e leg also builds the `memry-ml-worker` sidecar, fetches
+      # pdfium and ships both with the app. windows-arm64 and linux-arm64 build `pdf,ocr`, so the
+      # Windows and Ubuntu VMs run PDF and OCR and the windows-arm64 specs read attachments
+      # (`MEMRY_E2E_FILE_TEXT=1`); the Tesseract cmake build is cached under the key rust-ci.yml
+      # shares. linux-x64, windows-x64 and macos-arm64 build `pdf` only (no Tesseract, no ONNX
+      # Runtime), so their specs read PDFs (the export specs, #3551) and skip OCR
+      # (`MEMRY_E2E_PDF_WORKER=1`, e2e/harness/file-text.ts). The arm64 legs add `embed`, linking
+      # ONNX Runtime, only in a dispatch with `embed_worker`. windows-arm64 adds `transcribe`, as its
+      # release worker (`native`) has: whisper.cpp is left out on that target, so the worker fails
+      # transcription with the #4888 reason the app shows, and memry-ml links ONNX Runtime for it in
+      # every windows-arm64 e2e build.
       - name: Tesseract sources
         if: (matrix.variant == 'e2e' && contains(fromJSON('["windows-arm64","linux-arm64"]'), matrix.platform)) || (matrix.variant == 'debug' && matrix.platform == 'windows-x64')
         uses: ./.github/actions/tesseract-sources
@@ -520,20 +523,24 @@ jobs:
           token: ${{ github.token }}
 
       - name: Build memry-ml-worker and fetch pdfium
-        if: matrix.variant == 'e2e' && (contains(fromJSON('["windows-arm64","linux-arm64"]'), matrix.platform) || (matrix.platform == 'macos-arm64' && github.event_name == 'workflow_dispatch' && inputs.embed_worker))
+        if: matrix.variant == 'e2e'
         env:
-          FEATURES: ${{ matrix.platform == 'macos-arm64' && 'pdf,embed' || format('pdf,ocr{0}{1}', (github.event_name == 'workflow_dispatch' && inputs.embed_worker) && ',embed' || '', matrix.platform == 'windows-arm64' && ',transcribe' || '') }}
+          EMBED: ${{ github.event_name == 'workflow_dispatch' && inputs.embed_worker && '1' || '' }}
         run: |
-          (cd crates && cargo build -p memry-ml-worker --bin memry-ml-worker --no-default-features --features "$FEATURES" --target ${{ matrix.triple }})
+          case "${{ matrix.platform }}" in
+            windows-arm64) features=pdf,ocr,transcribe target=win32-arm64 ;;
+            linux-arm64) features=pdf,ocr target=linux-arm64 ;;
+            macos-arm64) features=pdf target=darwin-arm64 ;;
+            windows-x64) features=pdf target=win32-x64 ;;
+            linux-x64) features=pdf target=linux-x64 ;;
+            *) echo "::error::no worker features for ${{ matrix.platform }}"; exit 1 ;;
+          esac
+          case "${{ matrix.platform }}" in *-arm64) if [ -n "$EMBED" ]; then features="$features,embed"; fi ;; esac
+          (cd crates && cargo build -p memry-ml-worker --bin memry-ml-worker --no-default-features --features "$features" --target ${{ matrix.triple }})
           # The worker ships beside the app and needs no VC++ redistributable either (#7382).
           if [ "${{ matrix.platform }}" = windows-arm64 ]; then
             node scripts/release/pe-imports.mjs crates/target/${{ matrix.triple }}/debug/memry-ml-worker.exe
           fi
-          case "${{ matrix.platform }}" in
-            windows-arm64) target=win32-arm64 ;;
-            macos-arm64) target=darwin-arm64 ;;
-            *) target=linux-arm64 ;;
-          esac
           node scripts/fetch-pdfium.mjs --target "$target"
 
       - name: sccache stats
@@ -613,7 +620,7 @@ jobs:
       # (`debug_resource_dir`, ml_worker.rs).
       - name: Stage the app with its file text files
         id: stage
-        if: matrix.variant == 'e2e' && (contains(fromJSON('["windows-arm64","linux-arm64"]'), matrix.platform) || (matrix.platform == 'macos-arm64' && github.event_name == 'workflow_dispatch' && inputs.embed_worker))
+        if: matrix.variant == 'e2e'
         run: |
           dir="$RUNNER_TEMP/app-artifact"
           bin="${{ steps.binary.outputs.path }}"
@@ -685,7 +692,9 @@ jobs:
         env:
           MEMRY_E2E_BINARY: ${{ github.workspace }}/${{ steps.binary.outputs.path }}
           MEMRY_E2E_WER_DUMPS: ${{ runner.os == 'Windows' && format('{0}\wer-dumps', runner.temp) || '' }}
-          # This leg builds the worker and pdfium: a missing one fails the attachment-text specs.
+          # Every e2e leg builds the worker and pdfium: a missing one fails the PDF specs. Only the
+          # windows-arm64 worker has `ocr`, so only that leg runs the OCR specs.
+          MEMRY_E2E_PDF_WORKER: '1'
           MEMRY_E2E_FILE_TEXT: ${{ matrix.platform == 'windows-arm64' && '1' || '' }}
           # One app per vCPU: 4 on the Windows runners, 2 on the 3-vCPU macOS runner.
           MEMRY_E2E_WORKERS: ${{ runner.os == 'Windows' && '4' || '2' }}
@@ -712,6 +721,8 @@ jobs:
           # On the shared display no window is focused and `document.hasFocus()` is false, and
           # WebKitGTK then collapses a contenteditable selection (#3967).
           MEMRY_E2E_DISPLAY_PER_APP: '1'
+          # The build ships a pdf-only worker and pdfium: a missing one fails the PDF specs.
+          MEMRY_E2E_PDF_WORKER: '1'
           # The session locale of Ubuntu images and containers, under which WebKitGTK collated in
           # code point order (#7357, `specs/shell/page-collation.e2e.ts`).
           LANG: C.UTF-8
@@ -797,7 +808,6 @@ jobs:
       # (`debug_resource_dir`, ml_worker.rs), and the harness checks pdfium there too
       # (e2e/harness/file-text.ts). pdfium is gitignored, so the shard puts the build's copy there.
       - name: Place pdfium in the checkout
-        if: matrix.platform == 'windows-arm64'
         run: cp -R e2e-app/resources/pdfium apps/desktop-tauri/src-tauri/resources/
 
       # The artifact zip drops the executable bit.
@@ -810,6 +820,7 @@ jobs:
             *) name=memrynote ;;
           esac
           chmod +x "e2e-app/$name"
+          if [ "${{ runner.os }}" != Windows ]; then chmod +x e2e-app/memry-ml-worker; fi
           echo "path=e2e-app/$name" >> "$GITHUB_OUTPUT"
 
       - *harness-tests

@@ -668,6 +668,24 @@ jobs:
           MEMRY_PERF_FACTOR: '3'
         run: cargo test -p memry-desktop --release --test editor_perf editor_perf -- --ignored --nocapture
 
+      # The note export's HTML row (#3551, Design "Performance": under 150 ms for a 5000-word note
+      # with 3 images), from the binary the build step above made. Report only: the test asserts no
+      # time, so MEMRY_PERF_ENFORCE stays off, and its p50 and p95 go to the run summary. Selected by
+      # its exact name, so a renamed test fails the step instead of running nothing.
+      - name: Note export HTML report (memry-desktop, release)
+        if: matrix.perf
+        timeout-minutes: 10
+        env:
+          CARGO_PROFILE_RELEASE_LTO: 'false'
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+        run: |
+          cargo test -p memry-desktop --release --test editor_perf -- --ignored --exact export_perf::export_html_perf_report --nocapture 2>&1 | tee "$RUNNER_TEMP/export-perf.log"
+          if ! grep -q 'test result: ok. 1 passed' "$RUNNER_TEMP/export-perf.log"; then
+            echo "::error::export_perf::export_html_perf_report did not run and pass"
+            exit 1
+          fi
+          grep -F 'notes_export_html' "$RUNNER_TEMP/export-perf.log" >> "$GITHUB_STEP_SUMMARY"
+
       # Step 16 (#3533): a 500-row page of the six desktop-only types applies within 1.2x a page
       # of notes, times the same factor (decision 3533#issuecomment-6833047247).
       - name: Desktop record apply budget (memry-core, release)

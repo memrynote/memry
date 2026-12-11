@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url'
 
 import { appReady } from '../../harness/app-ready'
 import { uploadAttachment } from '../../harness/attachments'
-import { fileTextSkipReason } from '../../harness/file-text'
+import { fileTextSkipReason, pdfWorkerSkipReason } from '../../harness/file-text'
 import { pressActions } from '../../harness/pw-compat/keys'
 import type { Locator } from '../../harness/pw-compat/locator'
 import type { Page } from '../../harness/pw-compat/page'
@@ -259,7 +259,7 @@ async function expectPaletteFinds(page: Page, text: string, title: string): Prom
 }
 
 test('a note is found by the text layer of a PDF attached to it', async ({ page }) => {
-  const unavailable = fileTextSkipReason()
+  const unavailable = pdfWorkerSkipReason()
   test.skip(unavailable !== null, unavailable ?? '')
   test.slow()
   await appReady(page)
