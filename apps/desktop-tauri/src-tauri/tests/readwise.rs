@@ -388,12 +388,14 @@ fn hanging_readwise(reached: std::sync::mpsc::Sender<()>) -> url::Url {
     url::Url::parse(&url).unwrap()
 }
 
-/// RW-QUIT: the quit's `stop-schedulers` step (Electron `index.ts:2243-2244`,
-/// `stopReadwiseScheduler`, `runtime-effects.ts:223-226`) ends the run in flight, ahead of
-/// `stop-sync-runtime` and `close-vault`, keeps the cursor, and holds no run built after it.
+/// RW-QUIT: the quit's `stop-schedulers` step, as the shell registers it (Electron
+/// `index.ts:2243-2244`, `stopReadwiseScheduler`, `runtime-effects.ts:94-97`), cancels the run
+/// in flight, keeps the cursor and refuses a new run. The late-build and non-cancellable cases
+/// are memry-desktop's `readwise_run/slot.rs`.
 #[test]
-fn a_quit_stops_the_run_in_flight_keeps_the_cursor_and_starts_no_run_after() {
+fn a_quit_cancels_the_run_in_flight_keeps_the_cursor_and_refuses_a_new_run() {
     use memry_desktop::readwise::run_state::RunState;
+    use memry_desktop::readwise::scheduler::SyncNowError;
     use memry_desktop::shell::shutdown::{Deadline, ShutdownContext, ShutdownReason};
     use std::time::Duration;
 
@@ -409,7 +411,6 @@ fn a_quit_stops_the_run_in_flight_keeps_the_cursor_and_starts_no_run_after() {
     in_flight
         .recv_timeout(Duration::from_secs(60))
         .expect("the run reached Readwise");
-    assert!(f.runs.is_running());
 
     let slot = f
         .mocked
@@ -417,31 +418,22 @@ fn a_quit_stops_the_run_in_flight_keeps_the_cursor_and_starts_no_run_after() {
         .state::<Arc<ReadwiseSlot>>()
         .inner()
         .clone();
-    let quit = memry_tauri::shell::readwise::quit_step(&slot);
     let context = ShutdownContext {
         installing_update: false,
         reason: ShutdownReason::Quit,
     };
-    tauri::async_runtime::block_on(quit(context, Deadline::after(Duration::from_secs(60))))
-        .expect("the step");
+    tauri::async_runtime::block_on(slot.quit_step()(
+        context,
+        Deadline::after(Duration::from_secs(60)),
+    ))
+    .expect("the step");
 
     let result = run
         .recv_timeout(Duration::from_secs(60))
         .expect("the run is still in flight after the step")
         .expect("the run ends cancelled");
     assert!(result.cancelled, "{result:?}");
-    assert!(!f.runs.is_running());
-    assert!(slot.current().is_none());
     assert_eq!(state.cursor().unwrap().as_deref(), Some(CURSOR));
-    // The launch build, finishing after the step while the vault is still open.
-    let open = f
-        .mocked
-        .session()
-        .current()
-        .expect("the vault closes after this step");
-    slot.settle(&f.mocked.session(), &open, Some(Arc::clone(&f.runs)));
-    assert!(
-        slot.current().is_none(),
-        "a run service started in the quit"
-    );
+    assert!(matches!(f.runs.sync_now(), Err(SyncNowError::Closing)));
+    f.runs.stop();
 }

@@ -8,8 +8,17 @@
 //! | a late launch build, built or failed, leaves the new vault's runs     | -                        |
 //! | a late launch build after a close holds nothing; the reopen waits     | -                        |
 //! | a close leaves the slot empty                                         | `stop()`                 |
+//! | a quit holds no build that reaches the slot after it                  | `stopReadwiseScheduler`  |
+//! | a quit mid image download leaves the sync stop its turn               | `runtime-effects.ts:94-97` |
 
 use std::fs;
+use std::sync::Condvar;
+use std::sync::mpsc;
+
+use memry_desktop::shell::shutdown::{
+    Deadline, ShutdownContext, ShutdownCore, ShutdownEffects, ShutdownReason, StepFn,
+};
+use memry_desktop::telemetry::crash::ShutdownFailure;
 
 use memry_desktop::readwise::scheduler::{ReadwiseRuns, SyncNowError};
 use memry_desktop::readwise::slot::ReadwiseSlot;
@@ -130,4 +139,145 @@ fn a_close_leaves_the_slot_empty() {
     l.r.v.e.close();
     assert!(l.slot.current().is_none());
     assert!(stopped(&a));
+}
+
+/// The shell's async runtime, apart from the rig's, which serves the fake Readwise.
+fn shell_runtime() -> tokio::runtime::Runtime {
+    tokio::runtime::Runtime::new().unwrap()
+}
+
+fn quit() -> (ShutdownContext, Deadline) {
+    let context = ShutdownContext {
+        installing_update: false,
+        reason: ShutdownReason::Quit,
+    };
+    (context, Deadline::after(ShutdownReason::Quit.budget()))
+}
+
+/// The launch build finishing after the quit step, while the vault is still open, is stopped
+/// instead of started; the runs the step cancelled stay held for the vault close to wait on.
+#[test]
+fn a_quit_holds_no_build_that_reaches_the_slot_after_it() {
+    let l = lane();
+    let a = l.r.service();
+    l.slot
+        .settle(&l.r.v.e.session, &l.open(), Some(Arc::clone(&a)));
+    let (context, deadline) = quit();
+    shell_runtime()
+        .block_on(l.slot.quit_step()(context, deadline))
+        .unwrap();
+    assert!(stopped(&a), "the step cancelled A's runs");
+
+    let late = l.r.service();
+    l.slot
+        .settle(&l.r.v.e.session, &l.open(), Some(Arc::clone(&late)));
+    assert!(l.holds(&a), "the late build replaced the cancelled runs");
+    assert!(stopped(&late), "the late build was not stopped");
+}
+
+/// Logs each exit the sequence takes.
+#[derive(Default)]
+struct Exits(Mutex<Vec<&'static str>>);
+
+impl ShutdownEffects for Exits {
+    fn step_started(&self, _: &str) {}
+    fn mark_failure(&self, _: ShutdownFailure, _: Option<&str>) {}
+    fn clear_marker(&self) {}
+    fn exit_clean(&self) {
+        self.0.lock().unwrap().push("exit_clean");
+    }
+    fn terminate(&self) {
+        self.0.lock().unwrap().push("terminate");
+    }
+}
+
+/// A gate the image download waits at until it opens.
+#[derive(Default)]
+struct Gate(Mutex<bool>, Condvar);
+
+impl Gate {
+    fn wait(&self) {
+        let open = self.0.lock().unwrap();
+        drop(self.1.wait_while(open, |open| !*open).unwrap());
+    }
+
+    fn open(&self) {
+        *self.0.lock().unwrap() = true;
+        self.1.notify_all();
+    }
+}
+
+/// A book write is not cancellable: its image download (up to 90 s each) runs to its end. The
+/// quit's `stop-schedulers` step must not wait for it, or the quit's budget runs out before
+/// `stop-sync-runtime` pushes the last changes. The vault close behind it waits for the run.
+#[test]
+fn a_quit_mid_image_download_leaves_the_sync_stop_its_turn() {
+    let l = lane();
+    let image = format!("![]({}/img/a.png)", l.r.v.server_url);
+    l.r.v.add_highlight(13, &image, "2026-10-23T09:00:00.000Z");
+    let gate = Arc::new(Gate::default());
+    let (reached, downloading) = mpsc::channel();
+    let (hook_gate, reached) = (Arc::clone(&gate), Mutex::new(reached));
+    *l.r.v.image.lock().unwrap() = Some(Box::new(move || {
+        let _ = reached.lock().unwrap().send(());
+        hook_gate.wait();
+    }));
+    let runs = l.r.service();
+    l.slot
+        .settle(&l.r.v.e.session, &l.open(), Some(Arc::clone(&runs)));
+    let (ended, run) = mpsc::channel();
+    let running = Arc::clone(&runs);
+    std::thread::spawn(move || ended.send(running.sync_now()));
+    downloading
+        .recv_timeout(Duration::from_secs(60))
+        .expect("the run reached the image");
+
+    let order: Arc<Mutex<Vec<&'static str>>> = Arc::default();
+    let core = Arc::new(ShutdownCore::default());
+    core.registry
+        .register("stop-schedulers", l.slot.quit_step())
+        .unwrap();
+    let (sync_order, sync_gate) = (Arc::clone(&order), Arc::clone(&gate));
+    let sync: StepFn = Arc::new(move |_, _| {
+        sync_order.lock().unwrap().push("stop-sync-runtime");
+        // The download ends only now, so a step before this one that waits for it never ends.
+        sync_gate.open();
+        Box::pin(async { Ok(()) })
+    });
+    core.registry.register("stop-sync-runtime", sync).unwrap();
+    let (close_order, session) = (Arc::clone(&order), l.r.v.e.session.clone());
+    let close: StepFn = Arc::new(move |_, _| {
+        let (order, session) = (Arc::clone(&close_order), session.clone());
+        Box::pin(async move {
+            tokio::task::spawn_blocking(move || session.close())
+                .await
+                .map_err(|e| e.to_string())?;
+            order.lock().unwrap().push("close-vault");
+            Ok(())
+        })
+    });
+    core.registry.register("close-vault", close).unwrap();
+    let exits = Arc::new(Exits::default());
+    let effects: Arc<dyn ShutdownEffects> = exits.clone();
+    let (quitted, quit_ended) = mpsc::channel();
+    std::thread::spawn(move || {
+        shell_runtime().block_on(core.run(ShutdownReason::Quit, &effects));
+        let _ = quitted.send(());
+    });
+    // A step that waits for the download holds the vault close too, until the gate opens.
+    let ended_in_time = quit_ended.recv_timeout(Duration::from_secs(30));
+    gate.open();
+    if ended_in_time.is_err() {
+        quit_ended.recv().unwrap();
+    }
+
+    assert_eq!(*exits.0.lock().unwrap(), ["exit_clean"]);
+    assert_eq!(*order.lock().unwrap(), ["stop-sync-runtime", "close-vault"]);
+    let result = run
+        .recv_timeout(Duration::from_secs(60))
+        .expect("the run ended")
+        .expect("the run ends cancelled");
+    assert!(result.cancelled, "{result:?}");
+    assert!(!runs.is_running(), "the vault closed under a run");
+    assert_eq!(l.r.v.state().cursor().unwrap(), None);
 }
