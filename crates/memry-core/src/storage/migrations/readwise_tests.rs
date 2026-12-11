@@ -390,3 +390,31 @@ fn an_empty_pending_list_deletes_its_key() {
         .unwrap();
     assert_eq!(state(&db, "journalPending"), None);
 }
+
+/// A library past `LOOKUP_CHUNK` (500): the known ids and the deleted books are looked up in
+/// chunks, and every chunk counts, as `highlights-index.ts:56-72` slices them.
+#[test]
+fn the_highlight_index_reads_every_chunk_of_known_ids_and_deleted_books() {
+    const AT: &str = "2026-01-02T10:00:00.000Z";
+    let db = migrated();
+    // Highlight `id` is the only one of book `id`.
+    let rows = |ids: std::ops::RangeInclusive<i64>| -> Vec<IndexRow> {
+        ids.map(|id| row(id, id, Some(AT), None, false)).collect()
+    };
+    assert_eq!(record(&db, &rows(1..=1200), false, &[]), Vec::<i64>::new());
+
+    let known = record(&db, &rows(101..=1300), false, &[]);
+    assert_eq!(known, (101..=1200).collect::<Vec<_>>(), "1,100 known");
+
+    let deleted: Vec<i64> = (1..=1100).collect();
+    record(&db, &[], false, &deleted);
+    let left: Vec<i64> = live(&db, "2026-01-02T00:00:00.000Z", "2026-01-03T00:00:00.000Z")
+        .into_iter()
+        .map(|(id, _, _)| id)
+        .collect();
+    assert_eq!(
+        left,
+        (1101..=1300).collect::<Vec<_>>(),
+        "1,100 books hidden"
+    );
+}

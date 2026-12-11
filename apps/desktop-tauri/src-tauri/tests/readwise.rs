@@ -358,3 +358,90 @@ fn only_an_e2e_build_under_an_open_gate_points_readwise_at_the_test_origin() {
         "an unreadable origin never reaches the client"
     );
 }
+
+/// Readwise: the token check passes; every other request reaches `reached` and never answers,
+/// so the run that sent it stays in flight until it is cancelled.
+fn hanging_readwise(reached: std::sync::mpsc::Sender<()>) -> url::Url {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else { return };
+            let reached = reached.clone();
+            std::thread::spawn(move || {
+                let mut reader = BufReader::new(stream.try_clone().unwrap());
+                let mut target = String::new();
+                let _ = reader.read_line(&mut target);
+                if target.contains("/api/v2/auth/") {
+                    let _ = stream.write_all(
+                        b"HTTP/1.1 204 No Content\r\ncontent-length: 0\r\nconnection: close\r\n\r\n",
+                    );
+                    return;
+                }
+                let _ = reached.send(());
+                // Held open until the client drops the request.
+                let mut rest = String::new();
+                while reader.read_line(&mut rest).unwrap_or(0) > 0 {}
+            });
+        }
+    });
+    url::Url::parse(&url).unwrap()
+}
+
+/// RW-QUIT: the quit's `stop-schedulers` step (Electron `index.ts:2243-2244`,
+/// `stopReadwiseScheduler`, `runtime-effects.ts:223-226`) ends the run in flight, ahead of
+/// `stop-sync-runtime` and `close-vault`, keeps the cursor, and holds no run built after it.
+#[test]
+fn a_quit_stops_the_run_in_flight_keeps_the_cursor_and_starts_no_run_after() {
+    use memry_desktop::readwise::run_state::RunState;
+    use memry_desktop::shell::shutdown::{Deadline, ShutdownContext, ShutdownReason};
+    use std::time::Duration;
+
+    const CURSOR: &str = "2026-10-22T00:00:00.000Z";
+    let (reached, in_flight) = std::sync::mpsc::channel();
+    let f = fixture_at(hanging_readwise(reached));
+    f.store_token(TOKEN);
+    let state = RunState::new(f.runs.library().store());
+    state.set_cursor(CURSOR).unwrap();
+    let runs = Arc::clone(&f.runs);
+    let (ended, run) = std::sync::mpsc::channel();
+    std::thread::spawn(move || ended.send(runs.sync_now()));
+    in_flight
+        .recv_timeout(Duration::from_secs(60))
+        .expect("the run reached Readwise");
+    assert!(f.runs.is_running());
+
+    let slot = f
+        .mocked
+        .webview
+        .state::<Arc<ReadwiseSlot>>()
+        .inner()
+        .clone();
+    let quit = memry_tauri::shell::readwise::quit_step(&slot);
+    let context = ShutdownContext {
+        installing_update: false,
+        reason: ShutdownReason::Quit,
+    };
+    tauri::async_runtime::block_on(quit(context, Deadline::after(Duration::from_secs(60))))
+        .expect("the step");
+
+    let result = run
+        .recv_timeout(Duration::from_secs(60))
+        .expect("the run is still in flight after the step")
+        .expect("the run ends cancelled");
+    assert!(result.cancelled, "{result:?}");
+    assert!(!f.runs.is_running());
+    assert!(slot.current().is_none());
+    assert_eq!(state.cursor().unwrap().as_deref(), Some(CURSOR));
+    // The launch build, finishing after the step while the vault is still open.
+    let open = f
+        .mocked
+        .session()
+        .current()
+        .expect("the vault closes after this step");
+    slot.settle(&f.mocked.session(), &open, Some(Arc::clone(&f.runs)));
+    assert!(
+        slot.current().is_none(),
+        "a run service started in the quit"
+    );
+}

@@ -2,7 +2,8 @@
 //! vault open and for the vault open at launch, stopped with every close, so a vault switch
 //! rebuilds it over the new vault's token and run state. A sign-out cancels the run in flight;
 //! the schedule goes on and the next run pulls with no claim, as a signed-out install does.
-//! The run status reaches the renderer as `ImportReadwiseStatusChangedEvent`.
+//! The run status reaches the renderer as `ImportReadwiseStatusChangedEvent`. A quit stops the
+//! runs at its `stop-schedulers` step, before sync stops (Electron `index.ts:2243-2244`).
 
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -26,6 +27,7 @@ use memry_desktop::readwise::token::ReadwiseToken;
 use memry_desktop::seams::reachability::DesktopReachability;
 use memry_desktop::seams::secure_store::{DeviceIdentityStore, GenericSecrets, KeyringStore};
 use memry_desktop::session::{OpenVault, Session};
+use memry_desktop::shell::shutdown::StepFn;
 use memry_desktop::vault::activity::ActivityLog;
 use tauri::{AppHandle, Manager, Runtime, Wry};
 use url::Url;
@@ -33,6 +35,7 @@ use url::Url;
 use crate::commands::error::CommandError;
 use crate::events::{ImportReadwiseStatusChangedEvent, broadcast};
 use crate::shell::services;
+use crate::shutdown::ShutdownService;
 use crate::startup::{self, Stage};
 
 const SCOPE: &str = "Readwise:Shell";
@@ -51,6 +54,17 @@ fn start(app: &AppHandle<Wry>) -> Result<(), CommandError> {
     let builder = app.clone();
     slot.attach(&session, Arc::new(move |open| runs_for(&builder, open)));
     app.manage(Arc::clone(&slot));
+    match app.try_state::<ShutdownService>() {
+        Some(shutdown) => {
+            if let Err(error) = shutdown.register("stop-schedulers", quit_step(&slot)) {
+                tracing::error!(scope = SCOPE, %error, "a quit does not stop Readwise");
+            }
+        }
+        None => tracing::error!(
+            scope = SCOPE,
+            "no shutdown service: a quit does not stop Readwise"
+        ),
+    }
     // The launch vault opened before the hooks existed. Off the setup thread: a build reads
     // the keychain.
     let launch = app.clone();
@@ -60,6 +74,20 @@ fn start(app: &AppHandle<Wry>) -> Result<(), CommandError> {
         }
     });
     Ok(())
+}
+
+/// The quit's `stop-schedulers` step: cancels the run in flight, waits for it off the async
+/// runtime, and starts no run after. The cursor keeps the last committed book.
+pub fn quit_step(slot: &Arc<ReadwiseSlot>) -> StepFn {
+    let slot = Arc::clone(slot);
+    Arc::new(move |_, _| {
+        let slot = Arc::clone(&slot);
+        Box::pin(async move {
+            tauri::async_runtime::spawn_blocking(move || slot.shut_down())
+                .await
+                .map_err(|error| error.to_string())
+        })
+    })
 }
 
 /// A sign-out stops the run in flight; the next tick runs signed out.
