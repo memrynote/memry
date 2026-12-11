@@ -40,3 +40,6 @@ tempfile = "3"
 # own test helpers (`tests/vault_env`), which hear its facts on a tokio channel.
 tokio = { workspace = true }
 base64 = { workspace = true }
+# `tests/golden.rs` holds a file a step writes to the SHA-256 the TypeScript run recorded.
+hex = { workspace = true }
+sha2 = { workspace = true }

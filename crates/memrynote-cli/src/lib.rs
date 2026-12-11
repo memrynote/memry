@@ -8,6 +8,8 @@
 
 pub mod console;
 mod context;
+mod export;
+mod export_pdf;
 mod folders;
 mod locale;
 mod migrate_installer;
@@ -202,7 +204,7 @@ fn run(parsed: &ParsedCli, io: &mut dyn CliIo, deps: &CliDeps) -> CliResult {
     } else {
         context::open(&vault, deps)?
     };
-    route(parsed, io, &vault)
+    route(parsed, io, &vault, deps)
 }
 
 /// The commands that write notes, folders or tags, which open the vault through the headless writer.
@@ -216,11 +218,16 @@ fn writes(parsed: &ParsedCli) -> bool {
     }
 }
 
-fn route(parsed: &ParsedCli, io: &mut dyn CliIo, vault: &context::VaultContext) -> CliResult {
+fn route(
+    parsed: &ParsedCli,
+    io: &mut dyn CliIo,
+    vault: &context::VaultContext,
+    deps: &CliDeps,
+) -> CliResult {
     match parsed.command.as_deref() {
         Some("vault") => vault::run(parsed, io, vault),
         Some("locale") => locale::run(parsed, io),
-        Some("notes") => notes::run(parsed, io, vault),
+        Some("notes") => notes::run(parsed, io, vault, &deps.cwd),
         Some("folders") => folders::run(parsed, io, vault),
         Some("tags") => tags::run(parsed, io, vault),
         Some(command) if NOT_PORTED.contains(&command) => Err(not_ported(parsed)),

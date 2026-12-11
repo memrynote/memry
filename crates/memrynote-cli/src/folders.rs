@@ -212,6 +212,7 @@ pub fn node_error(error: &std::io::Error, call: &str, path: &Path) -> CliError {
         ErrorKind::PermissionDenied if eperm => Some(("EPERM", "operation not permitted")),
         ErrorKind::PermissionDenied => Some(("EACCES", "permission denied")),
         ErrorKind::NotFound => Some(("ENOENT", "no such file or directory")),
+        ErrorKind::AlreadyExists => Some(("EEXIST", "file already exists")),
         ErrorKind::NotADirectory => Some(("ENOTDIR", "not a directory")),
         ErrorKind::IsADirectory => Some(("EISDIR", "illegal operation on a directory")),
         _ => None,

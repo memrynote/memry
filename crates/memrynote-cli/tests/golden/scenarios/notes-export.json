@@ -1,0 +1,286 @@
+{
+  "name": "notes-export",
+  "registry": {
+    "vaults": [
+      {
+        "path": "{vault}",
+        "name": "Vault",
+        "noteCount": 0,
+        "taskCount": 0,
+        "lastOpened": "2026-01-02T03:04:05.678Z",
+        "isDefault": true
+      }
+    ]
+  },
+  "files": {
+    "appdata/device-id.pub": "11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=\n",
+    "vault/notes/blocker": "a file, not a folder"
+  },
+  "steps": [
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "create",
+        "Rich",
+        "--tag",
+        "alpha",
+        "--tag",
+        "Beta",
+        "--content",
+        "# Heading <one> & \"two\"\n\nParagraph with **bold**, *em*, ~~strike~~, `code 'q' <b>` and a [link](https://example.com/a b?x=1&y=\"2\") and ![img](pic.png \"Title\").\nSoft line break here\nand [[Target]], [[Target|Alias]], [[Note#Section]], [[#Only heading]], [[ spaced | ]].\n\n- item one\n- [ ] open task {task:abc123}\n- [x] done task {task:def456}\n  - nested *deep*\n* star item\n\n3. third\n4. fourth\n\n> quote line\n> more [[Quoted]]\n\n| a | b |\n|---|:-:|\n| 1 | it's |\n\n```js\nconst x = '<tag>' && \"q\"; // [[NotALink]]\n```\n\n    indented code\n\n<div class=\"raw\">raw *html*</div>\n\n<script>alert(1)</script>\n\n<!-- a comment -->\nText <!-- file:{\"id\":\"f1\"} --> after.\n\nAutolink www.example.com and https://example.org/path.\nFootnote[^1] and hard  \nbreak and back\\\nslash.\n\n[^1]: The note.\n\n***\n\nSetext\n======\n\nEmoji 😀 café — “quotes” &amp; &lt;x&gt; &quot; <b>inline</b> <img src=x onerror=alert(1)> <kbd>K</kbd>\n#NoSpace heading and 1.no list\n+ plus item\n- - nested dash\n\n## Trailing #\nLine separator and tab\there.\n"
+      ],
+      "capture": {
+        "rich": "id"
+      },
+      "sleepMs": 20
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "create",
+        "Tom & Jerry's",
+        "--tag",
+        "solo",
+        "--content",
+        "Body of [[Tom]].\n"
+      ],
+      "capture": {
+        "tom": "id"
+      },
+      "sleepMs": 20
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "create",
+        "Long",
+        "--content",
+        "# Long\n\nLine 0 word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word café 😀 (paren) back\\slash\nLine 1 word word word \nLine 2 word word word \nLine 3 word word word \nLine 4 word word word \nLine 5 word word word café 😀 (paren) back\\slash\nLine 6 word word word \nLine 7 word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word \nLine 8 word word word \nLine 9 word word word \nLine 10 word word word café 😀 (paren) back\\slash\nLine 11 word word word \nLine 12 word word word \nLine 13 word word word \nLine 14 word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word \nLine 15 word word word café 😀 (paren) back\\slash\nLine 16 word word word \nLine 17 word word word \nLine 18 word word word \nLine 19 word word word \nLine 20 word word word café 😀 (paren) back\\slash\nLine 21 word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word \nLine 22 word word word \nLine 23 word word word \nLine 24 word word word \nLine 25 word word word café 😀 (paren) back\\slash\nLine 26 word word word \nLine 27 word word word \nLine 28 word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word \nLine 29 word word word \nLine 30 word word word café 😀 (paren) back\\slash\nLine 31 word word word \nLine 32 word word word \nLine 33 word word word \nLine 34 word word word \nLine 35 word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word café 😀 (paren) back\\slash\nLine 36 word word word \nLine 37 word word word \nLine 38 word word word \nLine 39 word word word \nLine 40 word word word café 😀 (paren) back\\slash\nLine 41 word word word \nLine 42 word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word \nLine 43 word word word \nLine 44 word word word \nLine 45 word word word café 😀 (paren) back\\slash\nLine 46 word word word \nLine 47 word word word \nLine 48 word word word \nLine 49 word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word \nLine 50 word word word café 😀 (paren) back\\slash\nLine 51 word word word \nLine 52 word word word \nLine 53 word word word \nLine 54 word word word \nLine 55 word word word café 😀 (paren) back\\slash\nLine 56 word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word \nLine 57 word word word \nLine 58 word word word \nLine 59 word word word \nAveryveryveryveryveryveryveryveryveryveryveryveryveryveryveryveryveryveryveryveryveryverylongword next"
+      ],
+      "capture": {
+        "long": "id"
+      },
+      "sleepMs": 20
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "create",
+        "Crlf",
+        "--content",
+        "# CRLF\r\n\r\n- one\r\n- [ ] two {task:t1}\r\n\r\n```\r\ncode\r\n```\r\n> q\r\n1. x\r\n"
+      ],
+      "capture": {
+        "crlf": "id"
+      },
+      "sleepMs": 20
+    },
+    {
+      "argv": ["--json", "notes", "create", "Empty"],
+      "capture": {
+        "empty": "id"
+      },
+      "sleepMs": 20
+    },
+    {
+      "argv": ["notes", "export-html"]
+    },
+    {
+      "argv": ["notes", "export-html", "missing", "{tmp}/out/missing"],
+      "outputs": ["{tmp}/out/missing"]
+    },
+    {
+      "argv": ["--json", "notes", "export-html", "missing", "{tmp}/out/missing"]
+    },
+    {
+      "argv": ["notes", "export-html", "{empty}"]
+    },
+    {
+      "argv": ["notes", "export-html", "{rich}", "{tmp}/home"]
+    },
+    {
+      "argv": ["notes", "export-html", "{rich}", "{vault}/notes/blocker/x"]
+    },
+    {
+      "argv": ["notes", "export-pdf"]
+    },
+    {
+      "argv": ["notes", "export-pdf", "missing", "{tmp}/out/missing"],
+      "outputs": ["{tmp}/out/missing"]
+    },
+    {
+      "argv": ["--json", "notes", "export-pdf", "missing", "{tmp}/out/missing"]
+    },
+    {
+      "argv": ["notes", "export-pdf", "{empty}"]
+    },
+    {
+      "argv": ["notes", "export-pdf", "{rich}", "{tmp}/home"]
+    },
+    {
+      "argv": ["notes", "export-pdf", "{rich}", "{vault}/notes/blocker/x"]
+    },
+    {
+      "argv": ["notes", "export-markdown"]
+    },
+    {
+      "argv": ["notes", "export-markdown", "missing", "{tmp}/out/missing"],
+      "outputs": ["{tmp}/out/missing"]
+    },
+    {
+      "argv": ["--json", "notes", "export-markdown", "missing", "{tmp}/out/missing"]
+    },
+    {
+      "argv": ["notes", "export-markdown", "{empty}"]
+    },
+    {
+      "argv": ["notes", "export-markdown", "{rich}", "{tmp}/home"]
+    },
+    {
+      "argv": ["notes", "export-markdown", "{rich}", "{vault}/notes/blocker/x"]
+    },
+    {
+      "argv": ["notes", "export-html", "{rich}", "{tmp}/out/rich.html"],
+      "outputs": ["{tmp}/out/rich.html"]
+    },
+    {
+      "argv": ["--json", "notes", "export-html", "{rich}", "{tmp}/out/rich-json.html"],
+      "outputs": ["{tmp}/out/rich-json.html"]
+    },
+    {
+      "argv": ["notes", "export-html", "{rich}", "{tmp}/out/rich-nometa.html", "--no-metadata"],
+      "outputs": ["{tmp}/out/rich-nometa.html"]
+    },
+    {
+      "argv": [
+        "notes",
+        "export-html",
+        "{rich}",
+        "{tmp}/out/rich-meta-false.html",
+        "--include-metadata",
+        "false"
+      ],
+      "outputs": ["{tmp}/out/rich-meta-false.html"]
+    },
+    {
+      "argv": [
+        "notes",
+        "export-html",
+        "{rich}",
+        "{tmp}/out/rich-meta-true.html",
+        "--include-metadata"
+      ],
+      "outputs": ["{tmp}/out/rich-meta-true.html"]
+    },
+    {
+      "argv": [
+        "notes",
+        "export-html",
+        "{rich}",
+        "{tmp}/out/bad.html",
+        "--include-metadata",
+        "maybe"
+      ],
+      "outputs": ["{tmp}/out/bad.html"]
+    },
+    {
+      "argv": [
+        "notes",
+        "export-html",
+        "{rich}",
+        "{tmp}/out/rich-markers.html",
+        "--include-task-markers"
+      ],
+      "outputs": ["{tmp}/out/rich-markers.html"]
+    },
+    {
+      "argv": ["notes", "export-html", "{tom}", "rel/deep/tom.html"],
+      "outputs": ["{tmp}/rel/deep/tom.html"]
+    },
+    {
+      "argv": ["notes", "export-html", "{crlf}", "{tmp}/out/crlf.html"],
+      "outputs": ["{tmp}/out/crlf.html"]
+    },
+    {
+      "argv": ["notes", "export-html", "{empty}", "{tmp}/out/empty.html"],
+      "outputs": ["{tmp}/out/empty.html"]
+    },
+    {
+      "argv": ["notes", "export-pdf", "{rich}", "{tmp}/out/rich.pdf"],
+      "outputs": ["{tmp}/out/rich.pdf"]
+    },
+    {
+      "argv": ["notes", "export-pdf", "{rich}", "{tmp}/out/rich-nometa.pdf", "--no-metadata"],
+      "outputs": ["{tmp}/out/rich-nometa.pdf"]
+    },
+    {
+      "argv": [
+        "notes",
+        "export-pdf",
+        "{rich}",
+        "{tmp}/out/rich-markers.pdf",
+        "--include-task-markers"
+      ],
+      "outputs": ["{tmp}/out/rich-markers.pdf"]
+    },
+    {
+      "argv": ["notes", "export-pdf", "{long}", "{tmp}/out/long-a4.pdf", "--page-size", "A4"],
+      "outputs": ["{tmp}/out/long-a4.pdf"]
+    },
+    {
+      "argv": [
+        "notes",
+        "export-pdf",
+        "{long}",
+        "{tmp}/out/long-letter.pdf",
+        "--page-size",
+        "Letter"
+      ],
+      "outputs": ["{tmp}/out/long-letter.pdf"]
+    },
+    {
+      "argv": ["notes", "export-pdf", "{long}", "{tmp}/out/long-legal.pdf", "--page-size", "Legal"],
+      "outputs": ["{tmp}/out/long-legal.pdf"]
+    },
+    {
+      "argv": ["notes", "export-pdf", "{tom}", "{tmp}/out/tom.pdf"],
+      "outputs": ["{tmp}/out/tom.pdf"]
+    },
+    {
+      "argv": ["notes", "export-pdf", "{crlf}", "{tmp}/out/crlf.pdf"],
+      "outputs": ["{tmp}/out/crlf.pdf"]
+    },
+    {
+      "argv": ["notes", "export-pdf", "{empty}", "{tmp}/out/empty.pdf"],
+      "outputs": ["{tmp}/out/empty.pdf"]
+    },
+    {
+      "argv": ["--json", "notes", "export-pdf", "{rich}", "rel/r.pdf"],
+      "outputs": ["{tmp}/rel/r.pdf"]
+    },
+    {
+      "argv": ["--json", "notes", "export-markdown", "Rich.md", "{tmp}/out/by-path.md"],
+      "outputs": ["{tmp}/out/by-path.md"]
+    },
+    {
+      "argv": ["notes", "export-markdown", "{rich}", "{tmp}/out/rich.md"],
+      "outputs": ["{tmp}/out/rich.md"]
+    },
+    {
+      "argv": ["notes", "export-markdown", "{crlf}", "{tmp}/out/crlf.md"],
+      "outputs": ["{tmp}/out/crlf.md"]
+    },
+    {
+      "argv": ["notes", "export-markdown", "{tom}", "rel/tom.md"],
+      "outputs": ["{tmp}/rel/tom.md"]
+    },
+    {
+      "argv": ["--json", "notes", "export-markdown", "{empty}", "{tmp}/out/empty.md"],
+      "outputs": ["{tmp}/out/empty.md"]
+    }
+  ]
+}

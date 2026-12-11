@@ -4652,12 +4652,14 @@ name = "memrynote-cli"
 version = "0.0.0"
 dependencies = [
  "base64 0.22.1",
+ "hex",
  "libc",
  "memry-core",
  "memry-desktop",
  "regex",
  "rusqlite",
  "serde_json",
+ "sha2 0.11.0",
  "static_vcruntime",
  "tempfile",
  "tokio",
