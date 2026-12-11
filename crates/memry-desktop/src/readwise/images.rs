@@ -2,10 +2,12 @@
 //! download that stores it.
 
 use sha2::{Digest, Sha256};
+use tokio_util::sync::CancellationToken;
 
+use super::client::cancellable;
 use super::library::Library;
 use super::types::SavedImages;
-use crate::attachments::{self, relative_ref};
+use crate::attachments::{self, FetchedImage, relative_ref};
 use crate::vault::layout::ATTACHMENTS_DIR;
 
 const SCOPE: &str = "ReadwiseImages";
@@ -20,16 +22,18 @@ pub fn image_file_stem(url: &str) -> String {
 /// `rw-<hash>.<ext>` (D14), reusing a file already there, so an unchanged book downloads
 /// nothing and a takeover finds the files that synced with the notes. Only `http(s)` URLs are
 /// fetched, at most `MAX_REMOTE_BYTES` each. A failed download leaves the URL out of the map
-/// and the planners leave it out of the note.
+/// and the planners leave it out of the note. `None` once `cancel` fires: the download in
+/// flight is dropped, its bytes never left memory, and nothing more is saved.
 pub(crate) fn resolve_images(
     library: &Library,
     note_id: &str,
     note_path: &str,
     urls: &[String],
-) -> SavedImages {
+    cancel: &CancellationToken,
+) -> Option<SavedImages> {
     let mut resolved = SavedImages::new();
     if urls.is_empty() {
-        return resolved;
+        return Some(resolved);
     }
     let existing = attachments::list(&library.open, note_id).unwrap_or_else(|error| {
         tracing::warn!(
@@ -59,7 +63,14 @@ pub(crate) fn resolve_images(
             );
             continue;
         }
-        match save_image(library, note_id, url, &stem) {
+        let download = cancellable(cancel, library.images.fetch(url));
+        let Ok(fetched) = library.runtime.block_on(download) else {
+            return None;
+        };
+        match fetched
+            .map_err(|failure| format!("{failure:?}"))
+            .and_then(|fetched| save_image(library, note_id, &stem, &fetched))
+        {
             Ok(path) => {
                 resolved.insert(url.clone(), path);
             }
@@ -70,14 +81,15 @@ pub(crate) fn resolve_images(
             ),
         }
     }
-    resolved
+    Some(resolved)
 }
 
-fn save_image(library: &Library, note_id: &str, url: &str, stem: &str) -> Result<String, String> {
-    let fetched = library
-        .runtime
-        .block_on(library.images.fetch(url))
-        .map_err(|failure| format!("{failure:?}"))?;
+fn save_image(
+    library: &Library,
+    note_id: &str,
+    stem: &str,
+    fetched: &FetchedImage,
+) -> Result<String, String> {
     let name = format!("{stem}.{}", attachments::extension(&fetched.filename));
     let note_path = attachments::writable_note(&library.open, note_id)
         .map_err(|error| error.to_string())?

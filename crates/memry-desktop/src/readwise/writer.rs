@@ -95,7 +95,8 @@ pub enum Outcome {
     Failed(String),
     /// `incremental` only: the write needs the book's full highlight list. Nothing was written.
     NeedsFull,
-    /// [`Writer::cancel`] fired before the write. Nothing was written.
+    /// [`Writer::cancel`] fired during the image downloads or before the write. Nothing more was
+    /// written; a new note stays as created, without its images.
     Cancelled,
 }
 
@@ -114,11 +115,10 @@ pub struct Writer<'a> {
     pub library: &'a Library,
     pub state: &'a RunState,
     pub base: &'a PlanBase,
-    /// A book command's stop, checked right before an existing note is written, so a command
-    /// cancelled during its image downloads leaves the note as it was. A run passes `None`: it
-    /// stops between books, and its cursor moves after the last one, so a write skipped there
-    /// would lose the book.
-    pub cancel: Option<&'a CancellationToken>,
+    /// The run's or the book command's stop. It ends the image downloads and is checked right
+    /// before an existing note is written, so a cancelled write leaves the note as it was. The
+    /// run stops on it before its cursor moves, so the book is read again next run.
+    pub cancel: &'a CancellationToken,
 }
 
 impl Writer<'_> {
@@ -243,7 +243,9 @@ impl Writer<'_> {
             ..
         } = &section
         {
-            let images = self.images(&note, &plan.image_urls);
+            let Some(images) = self.images(&note, &plan.image_urls) else {
+                return Ok(Outcome::Cancelled);
+            };
             let next = self.replan(book, plan, &images)?;
             let content = splice(&note.content, range.clone(), &next.section);
             if content == note.content {
@@ -277,8 +279,9 @@ impl Writer<'_> {
         }
     }
 
-    fn images(&self, note: &NoteView, urls: &[String]) -> SavedImages {
-        resolve_images(self.library, &note.id, &note.path, urls)
+    /// `None` once [`Self::cancel`] fires.
+    fn images(&self, note: &NoteView, urls: &[String]) -> Option<SavedImages> {
+        resolve_images(self.library, &note.id, &note.path, urls, self.cancel)
     }
 
     fn replan(
@@ -305,7 +308,7 @@ impl Writer<'_> {
         options: UpsertOptions,
         done: fn(String) -> Outcome,
     ) -> Result<Outcome, String> {
-        if self.cancel.is_some_and(CancellationToken::is_cancelled) {
+        if self.cancel.is_cancelled() {
             return Ok(Outcome::Cancelled);
         }
         let latest = self.library.note(&note.id)?;
@@ -355,7 +358,9 @@ impl Writer<'_> {
             .map_err(text)?;
         // Images need the note to exist (D14): write the section again with them, and an
         // article's cover through `frontmatter`, the key the cover band owns.
-        let images = self.images(&created, &plan.image_urls);
+        let Some(images) = self.images(&created, &plan.image_urls) else {
+            return Ok(Outcome::Cancelled);
+        };
         if images.is_empty() {
             return Ok(Outcome::Created(created.id));
         }
@@ -388,7 +393,9 @@ impl Writer<'_> {
         note: &NoteView,
         options: UpsertOptions,
     ) -> Result<Outcome, String> {
-        let images = self.images(note, &plan.image_urls);
+        let Some(images) = self.images(note, &plan.image_urls) else {
+            return Ok(Outcome::Cancelled);
+        };
         let next = self.replan(book, plan, &images)?;
         let content = match read_section(&note.content) {
             SectionRead::Found { range, .. } => splice(&note.content, range, &next.section),
@@ -439,7 +446,9 @@ impl Writer<'_> {
                 wanted.push(url);
             }
         }
-        let images = self.images(note, &wanted);
+        let Some(images) = self.images(note, &wanted) else {
+            return Ok(Outcome::Cancelled);
+        };
         let created = iso_string(Some(note.created as f64)).map_err(text)?;
         let append = plan_append(
             highlights,

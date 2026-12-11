@@ -110,7 +110,7 @@ pub fn run_reader_pass(
                 return Ok(result);
             }
             seen.push(document.updated_at.clone());
-            let outcome = write_reader_note(pass.library, document, &options);
+            let outcome = write_reader_note(pass.library, document, &options, pass.signal);
             match outcome {
                 ReaderOutcome::Created(_) => result.created += 1,
                 ReaderOutcome::Failed(_) => result.failed += 1,

@@ -7,6 +7,7 @@
 use std::collections::HashSet;
 
 use memry_core::domain::readwise::{LinkKey, LinkState, parse_readwise_url};
+use tokio_util::sync::CancellationToken;
 
 use super::images::resolve_images;
 use super::library::Library;
@@ -54,14 +55,16 @@ fn text(error: impl std::fmt::Display) -> String {
     error.to_string()
 }
 
-/// `writeReaderNote`. One write at a time, with the book writer.
+/// `writeReaderNote`. One write at a time, with the book writer. Once `cancel` fires during
+/// the image downloads, a new note stays as created, without its images.
 pub fn write_reader_note(
     library: &Library,
     document: &ReaderDocument,
     options: &ReaderNoteOptions<'_>,
+    cancel: &CancellationToken,
 ) -> ReaderOutcome {
     let _one = (library.writes.lock()).unwrap_or_else(std::sync::PoisonError::into_inner);
-    match write(library, document, options) {
+    match write(library, document, options, cancel) {
         Ok(outcome) => outcome,
         Err(reason) => {
             tracing::warn!(
@@ -78,6 +81,7 @@ fn write(
     library: &Library,
     document: &ReaderDocument,
     options: &ReaderNoteOptions<'_>,
+    cancel: &CancellationToken,
 ) -> Result<ReaderOutcome, String> {
     let store = library.store();
     let link = store.link_by_reader_document(&document.id).map_err(text)?;
@@ -168,10 +172,10 @@ fn write(
             .iter()
             .flat_map(|article| article.image_urls.iter().cloned()),
     );
-    let images = resolve_images(library, &created.id, &created.path, &urls);
-    if images.is_empty() {
+    let images = resolve_images(library, &created.id, &created.path, &urls, cancel);
+    let Some(images) = images.filter(|images| !images.is_empty()) else {
         return Ok(ReaderOutcome::Created(created.id));
-    }
+    };
     // The refs make the text longer, so the converter's budget can end the second render: the
     // article then stays as created, without its images, and the cover is still written.
     let rendered = article.as_ref().map(|a| a.render(&images)).transpose();
