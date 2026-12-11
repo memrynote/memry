@@ -1324,11 +1324,21 @@ jobs:
         env:
           PARTITION: ${{ matrix.partition }}
         run: |
-          # SCRATCH (flake repeat): Windows partition 1 only, two tests, repeated under CPU burners.
+          # SCRATCH (flake repeat): Windows partition 1 only, the editor test repeated under CPU and fsync burners.
           if [ "$RUNNER_OS" != Windows ] || [ "${PARTITION%%/*}" != 1 ]; then echo "scratch: skipped"; exit 0; fi
-          BURNERS=${SCRATCH_BURNERS:-4}
-          for _ in $(seq "$BURNERS"); do (while :; do :; done) & done
-          cargo nextest run --archive-file "$RUNNER_TEMP/nextest-archive/nextest-archive.tar.zst" --workspace-remap . --extract-to . --extract-overwrite --no-fail-fast --no-tests=pass --stress-count "${SCRATCH_COUNT:-60}" -E 'package(memry-desktop) & (binary(editor_flush_quit) | (binary(integration) & test(lock_outside_edits::a_tool_rewriting_a_locked_note)))' && status=0 || status=$?
+          cat > "$RUNNER_TEMP/fsync-burn.js" <<'JS'
+          const fs = require('fs'), path = require('path');
+          const dir = fs.mkdtempSync(path.join(process.env.RUNNER_TEMP, 'burn-'));
+          const buf = Buffer.alloc(65536, 1);
+          for (let i = 0; ; i++) {
+            const f = path.join(dir, 'f' + (i % 50));
+            const fd = fs.openSync(f, 'w'); fs.writeSync(fd, buf); fs.fsyncSync(fd); fs.closeSync(fd);
+            if (i % 50 === 49) for (let k = 0; k < 50; k++) fs.unlinkSync(path.join(dir, 'f' + k));
+          }
+          JS
+          for _ in $(seq "${SCRATCH_BURNERS:-4}"); do (while :; do :; done) & done
+          for _ in $(seq "${SCRATCH_FSYNC:-6}"); do node "$RUNNER_TEMP/fsync-burn.js" & done
+          cargo nextest run --archive-file "$RUNNER_TEMP/nextest-archive/nextest-archive.tar.zst" --workspace-remap . --extract-to . --extract-overwrite --no-fail-fast --no-tests=pass --stress-count "${SCRATCH_COUNT:-40}" --success-output immediate -E 'package(memry-desktop) & binary(editor_flush_quit)' && status=0 || status=$?
           kill $(jobs -p) 2>/dev/null || true
           exit $status
 
