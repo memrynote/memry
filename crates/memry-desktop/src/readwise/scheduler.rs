@@ -13,6 +13,8 @@
 //!   here too, and the status shows no error for it (`run_status::classify`).
 //! - While no run is in flight, each tick drops the token once another device holds the claim
 //!   (`releaseTokenIfClaimedElsewhere`).
+//! - Each tick and each run start flag a full read for a category or the Reader switch that a
+//!   pull turned on (`options_write`).
 //!
 //! Blocking: every call reads the data DB or the keychain, and a run lives on the calling
 //! thread. [`ReadwiseRuns::start`] runs the minute tick on a thread of its own.
@@ -21,7 +23,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-use memry_core::api::errors::SecureStoreError;
+use memry_core::api::errors::{SecureStoreError, StorageError};
 use serde_json::Value;
 use tokio_util::sync::CancellationToken;
 
@@ -29,6 +31,7 @@ use super::claim::Claim;
 use super::client::ReadwiseClient;
 use super::engine::Engine;
 use super::library::Library;
+use super::options_write::SeenOptions;
 use super::pull_gate::{Authority, PullGate, SyncView, authority};
 use super::run_state::RunState;
 use super::run_status::RunStatus;
@@ -146,6 +149,7 @@ struct Schedule {
 pub struct ReadwiseRuns {
     parts: RunsParts,
     schedule: Mutex<Schedule>,
+    seen: SeenOptions,
     /// Cancelled when the vault closes: stops the tick and the run in flight.
     closing: CancellationToken,
     tick: Duration,
@@ -157,14 +161,18 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 impl ReadwiseRuns {
+    /// Reads the options a pull may later switch on: build it before the vault's sync starts.
     pub fn new(parts: RunsParts) -> Self {
-        Self {
+        let runs = Self {
             parts,
             schedule: Mutex::default(),
+            seen: SeenOptions::default(),
             closing: CancellationToken::new(),
             tick: TICK,
             ticker: Mutex::new(None),
-        }
+        };
+        runs.flag_switched_on_logged();
+        runs
     }
 
     /// Tests tick faster.
@@ -251,6 +259,17 @@ impl ReadwiseRuns {
         }
     }
 
+    /// Flags a full read for a switch turned on since the options were last looked at.
+    pub(super) fn flag_switched_on(&self) -> Result<(), StorageError> {
+        self.seen.check(self.parts.library.store())
+    }
+
+    fn flag_switched_on_logged(&self) {
+        if let Err(error) = self.flag_switched_on() {
+            tracing::warn!(scope = SCOPE, %error, "the Readwise options could not be checked");
+        }
+    }
+
     fn token(&self) -> Result<Option<String>, SecureStoreError> {
         self.parts.token.read()
     }
@@ -314,9 +333,10 @@ impl ReadwiseRuns {
         }
     }
 
-    /// One scheduler decision: drop the token if the claim moved, then start a run if one is
-    /// due. Never fails.
+    /// One scheduler decision: flag a pulled switch, drop the token if the claim moved, then
+    /// start a run if one is due. Never fails.
     pub fn tick(&self) {
+        self.flag_switched_on_logged();
         if !self.is_running() {
             match self.parts.gate.claim_gate().release_if_claimed_elsewhere() {
                 Ok(true) => tracing::info!(scope = SCOPE, "another device pulls Readwise now"),
@@ -385,6 +405,7 @@ impl ReadwiseRuns {
             schedule.last_attempt_at = Some(started);
             slot
         };
+        self.flag_switched_on_logged();
         let p = &self.parts;
         // A panic must still free the slot, or a joining Sync now and the close wait forever.
         let run = || p.engine.run(&p.library, token, &Unobserved, &self.closing);
