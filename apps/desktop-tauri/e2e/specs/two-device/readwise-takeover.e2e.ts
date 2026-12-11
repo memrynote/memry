@@ -2,8 +2,9 @@
 // each main process. Here one local fake Readwise server stands in for readwise.io, reached
 // through `MEMRY_TEST_READWISE_ORIGIN` (HOOKS.md). The harness hands both instances one
 // `extraEnv`, so the server keeps each device's library and request log by the token it is sent
-// (`TOKEN_A`, `TOKEN_B`), as the two Electron stubs did per process. Electron's
-// `import.start({ importerId: 'readwise' })` is `import_readwise_sync_now` here.
+// (`TOKEN_A`, `TOKEN_B`), as the two Electron stubs did per process. A's first import goes
+// through the Import dialog (#7460); Electron's later `import.start({ importerId: 'readwise' })`
+// calls are `import_readwise_sync_now` here.
 import * as fs from 'node:fs'
 import * as http from 'node:http'
 import * as path from 'node:path'
@@ -182,6 +183,18 @@ async function startImport(page: Page): Promise<void> {
   expect(res).toBeTruthy()
 }
 
+/** Settings › Import › Readwise, then the first-import preview's confirm (#7460). */
+async function importFromDialog(page: Page, count: number): Promise<void> {
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  await page.getByRole('button', { name: 'Import', exact: true }).click()
+  await page.getByTestId('import-source-readwise').click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('button', { name: new RegExp(`^Import ${count} (books|notes)$`) }).click()
+  await expect(dialog.getByText('Import complete')).toBeVisible({ timeout: SYNC_TIMEOUT })
+  await expect(dialog.getByText(`${count} items imported`)).toBeVisible()
+  await dialog.getByRole('button', { name: 'Done', exact: true }).click()
+}
+
 async function syncBoth(pageA: Page, pageB: Page): Promise<void> {
   for (const page of [pageA, pageB]) {
     const result = await triggerSync(page)
@@ -209,8 +222,8 @@ test.describe('Readwise: one pulling device (#1417)', () => {
     const connected = await settle(pageA, 'import_readwise_connect', { token: TOKEN_A })
     expect(connected).toMatchObject({ connected: true, thisDevicePulls: true })
 
-    await startImport(pageA)
-    await expect.poll(() => noteFiles(vaultPathA).length, { timeout: SYNC_TIMEOUT }).toBe(3)
+    await importFromDialog(pageA, 3)
+    expect(noteFiles(vaultPathA)).toHaveLength(3)
 
     // Memry sync delivers A's notes and A's claim to B.
     await expect

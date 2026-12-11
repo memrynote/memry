@@ -183,6 +183,8 @@ mod quick_capture;
 mod readwise;
 #[path = "readwise_books.rs"]
 mod readwise_books;
+#[path = "readwise_import.rs"]
+mod readwise_import;
 #[path = "readwise_preview.rs"]
 mod readwise_preview;
 #[path = "registration_layout.rs"]

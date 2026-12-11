@@ -44,6 +44,7 @@ pub mod cursor;
 pub mod engine;
 pub mod highlights;
 pub mod images;
+pub mod importer;
 pub mod journal;
 pub mod journal_sync;
 pub mod library;
