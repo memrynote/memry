@@ -200,7 +200,7 @@ pub(super) async fn connect(
     let accounts = accounts(app)?;
     let opener = app.clone();
     let browser = move |url: &str| {
-        external::open_url_confirmed(&opener, url).map_err(|error| error.code.to_string())
+        external::open_url_or_offer(&opener, url).map_err(|error| error.code.to_string())
     };
     let outcome = accounts
         .connect(&app.state::<Session>(), open, &browser)

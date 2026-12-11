@@ -94,10 +94,11 @@ fn expand(value: &Value, dirs: &Dirs, aliases: &[(String, String)]) -> Value {
     }
 }
 
-/// A uuid, a TypeScript note id or a Rust note id (`normalize.mjs`).
+/// A uuid, a TypeScript note id, a Rust note id or a Rust record id, which is a whole run of 21
+/// nanoid characters (group 1) (`normalize.mjs`).
 static UUID: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
-        r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|(?-u:\b)note_[A-Za-z0-9_-]{12}|(?-u:\b)[0-9a-f]{32}(?-u:\b)",
+        r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|(?-u:\b)note_[A-Za-z0-9_-]{12}|(?-u:\b)[0-9a-f]{32}(?-u:\b)|([A-Za-z0-9_-]+)",
     )
     .expect("regex")
 });
@@ -132,6 +133,9 @@ fn normalize(text: &str, dirs: &Dirs, ids: &mut HashMap<String, String>) -> Stri
         .into_owned();
     out = UUID
         .replace_all(&out, |caps: &regex::Captures<'_>| {
+            if caps.get(1).is_some_and(|run| run.len() != 21) {
+                return caps[0].to_owned();
+            }
             let next = format!("<id{}>", ids.len() + 1);
             ids.entry(caps[0].to_owned()).or_insert(next).clone()
         })

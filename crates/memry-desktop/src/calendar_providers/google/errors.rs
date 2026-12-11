@@ -95,8 +95,6 @@ pub enum GoogleError {
     },
     #[error("Failed to bind Google Calendar OAuth callback server")]
     Loopback,
-    #[error("could not open the browser: {0}")]
-    Browser(String),
     #[error("Google Calendar OAuth timed out")]
     TimedOut,
     #[error("Google Calendar OAuth failed: the consent was declined")]

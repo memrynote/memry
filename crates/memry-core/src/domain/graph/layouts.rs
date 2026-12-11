@@ -83,10 +83,22 @@ pub fn save(
     let json = serde_json::to_string(layout).map_err(|error| StorageError::Failed {
         what: format!("graph layout will not serialise: {error}"),
     })?;
+    put_stored(data, view_key, &json, now_ms)
+}
+
+/// Replaces the stored JSON of `view_key` as given, whether or not it reads as a layout: the
+/// Electron import copies `positions` this way, and [`get`] reads an unreadable value as none.
+pub fn put_stored(
+    data: &Connection,
+    view_key: &str,
+    layout_json: &str,
+    updated_at: i64,
+) -> Result<(), StorageError> {
+    check_view_key(view_key)?;
     data.execute(
         "INSERT INTO graph_layouts (view_key, layout_json, updated_at) VALUES (?1, ?2, ?3) \
          ON CONFLICT (view_key) DO UPDATE SET layout_json = ?2, updated_at = ?3",
-        params![view_key, json, now_ms],
+        params![view_key, layout_json, updated_at],
     )
     .map_err(failed)?;
     Ok(())

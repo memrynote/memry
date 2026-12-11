@@ -1,8 +1,9 @@
 //! `tags` (`runTags`, `apps/cli/src/cli-commands-work.ts:669-730`; the service is
 //! `createTagsService` of `packages/app-core/src/tags.ts`): `list` and `notes` read the vault,
 //! the [`WRITES`] go through the app's own tag operations on the headless writer
-//! ([`crate::context::open_writer`]). The tag fields of `runTagFields` (`schema`, `impact`, ...)
-//! are not ported yet.
+//! ([`crate::context::open_writer`]). Of the tag fields of `runTagFields`, `schema` is
+//! [`crate::tag_schema`]'s and `categories` [`crate::tag_categories`]'s; the rest (`impact`,
+//! `objects`, ...) are not ported yet.
 
 use std::collections::HashMap;
 
@@ -24,8 +25,20 @@ use crate::{CliError, CliIo, CliResult, not_ported};
 /// it and of `runTagFields`.
 const USAGE: &str = "Usage: memrynote [--vault <path>] tags list|notes|color|rename|remove-from-note|merge|delete|schema|impact|objects|linked-here|categories|set-icon|pin|unpin|reorder|fill-status|fill-fields";
 
+/// The subcommands that open the vault through the headless writer: the [`WRITES`], every
+/// `schema` verb (its reads type the tags through the app's schema owner, which the writer
+/// holds), and the `categories` that write.
+pub fn writes(parsed: &ParsedCli) -> bool {
+    let action = parsed.positionals.first().map_or("", String::as_str);
+    match parsed.subcommand.as_deref().unwrap_or_default() {
+        "schema" => true,
+        "categories" => crate::tag_categories::WRITES.contains(&action),
+        subcommand => WRITES.contains(&subcommand),
+    }
+}
+
 /// The subcommands that write, so the vault opens through the headless writer for them.
-pub const WRITES: [&str; 6] = [
+const WRITES: [&str; 6] = [
     "color",
     "set-color",
     "rename",
@@ -74,6 +87,8 @@ pub fn run(parsed: &ParsedCli, io: &mut dyn CliIo, vault: &VaultContext) -> CliR
             kept(name, deleted.failed.iter().map(|note| note.title.as_str()))?;
             json!({ "success": true })
         }
+        Some("schema") => return crate::tag_schema::run(parsed, io, vault),
+        Some("categories") => return crate::tag_categories::run(parsed, io, vault),
         Some(subcommand) if usage_names(USAGE, subcommand) => return Err(not_ported(parsed)),
         _ => return Err(USAGE.into()),
     };

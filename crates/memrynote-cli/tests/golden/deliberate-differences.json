@@ -63,6 +63,41 @@
     "test": "crates/memrynote-cli/tests/tags_write.rs tag_changes_run_the_apps_tag_operations_under_the_public_device, an_empty_colour_is_refused_and_nothing_is_defined"
   },
   {
+    "case": "`tags schema` and `tags categories create|rename|delete|reorder`: what a write leaves in the vault",
+    "typescript": "Wrote the Electron tables directly (tag_definitions.schema, property_definitions, tag_categories) and one sync_intents row per write for the app to replay (apps/cli/src/app-core/tag-schema.ts:113-121); a tag a schema edit created took the palette colour by definition count (`TAG_COLOR_PALETTE[count % 24]`); a category's tagCount counted every definition in it.",
+    "rust": "Runs the app's own schema commands and tag hub on the headless writer (tags::schema::Schemas::edit, tags::Hub): each record's clock ticks under the device `device-id.pub` names and goes to the outbox; a new field's property definition is written by the app's PropertyDefinitions (`.memry/properties.md` and its record); a tag a schema edit creates takes the app's default colour for its key (domain::tag_admin::default_color); a category's tagCount counts live definitions only; a tag name past 50 characters or a field name past 200 exits 1, as the app's TagName and FieldName refuse them.",
+    "approval": "Brief OWNER-35-TAGS2A (#3552 audit comment 7632370563): the owner is memry-desktop tags/schema, routed through Device as #6306 did for the tag hub. Proposed in the OWNER-35-TAGS2A PR (#3552); pending Kaan's review, conservative default meanwhile.",
+    "test": "crates/memrynote-cli/tests/tags_schema.rs schema_and_category_writes_tick_under_the_public_device, snapshot_order_new_definition_colour_and_name_limit"
+  },
+  {
+    "case": "`tags schema` reads (the snapshot, `show`, `tags schema <tag>`) when the app's data folder holds no `device-id.pub`",
+    "typescript": "Read the tables with no device and printed the schema.",
+    "rust": "Every `tags schema` verb opens the vault through the headless writer, because the app's schema owner reads the property definitions through it; without `device-id.pub` it exits 1 with `Open MemryNote once, then run this command again.` `tags categories` and `tags categories list` read without it.",
+    "approval": "Proposed in the OWNER-35-TAGS2A PR (#3552); pending Kaan's review, conservative default meanwhile.",
+    "test": "crates/memrynote-cli/tests/tags_schema.rs schema_reads_need_device_id_pub"
+  },
+  {
+    "case": "`tags schema` (the snapshot): the order of the `tags` keys",
+    "typescript": "The tag_definitions rows in table order (first defined first).",
+    "rust": "By tag key, the order the app's resolver returns (domain::tag_schema::resolve).",
+    "approval": "Proposed in the OWNER-35-TAGS2A PR (#3552); pending Kaan's review, conservative default meanwhile.",
+    "test": "crates/memrynote-cli/tests/tags_schema.rs snapshot_order_new_definition_colour_and_name_limit"
+  },
+  {
+    "case": "`tags schema remove-field` without `--yes`: the filled count in the refusal",
+    "typescript": "Counted the values in the note files' frontmatter and the tasks' fields (apps/cli/src/app-core/tag-schema.ts:340-351).",
+    "rust": "The app's count (tags::schema::Schemas::preview_impact): the values the note index holds and the tasks' fields. The command line indexes nothing, so a value in a note it wrote counts once the app has indexed that note. The command still refuses without `--yes`, and writes nothing.",
+    "approval": "Proposed in the OWNER-35-TAGS2A PR (#3552); pending Kaan's review, conservative default meanwhile.",
+    "test": "crates/memrynote-cli/tests/tags_schema.rs the_remove_field_count_is_the_note_index_count"
+  },
+  {
+    "case": "`tags schema set-template <tag> <id>` with a built-in template id (`blank`, `meeting-notes`, ...)",
+    "typescript": "`Template not found: <id>`: the CLI's template store held no built-ins (apps/cli/src/app-core/templates.ts:26).",
+    "rust": "Sets the template, as the app's tag settings do (templates::Templates::get answers the built-ins); an unknown id still exits 1 with `Template not found: <id>`.",
+    "approval": "Electron bug fixed Tauri-side (Kaan, 9 Nov rule L123): the app offers built-in templates for a tag. Proposed in the OWNER-35-TAGS2A PR (#3552); pending Kaan's review, conservative default meanwhile.",
+    "test": "crates/memrynote-cli/tests/tags_schema.rs a_built_in_template_can_be_a_tags_template"
+  },
+  {
     "case": "`notes export-html` on a note that spells a character reference other than `&amp;`, `&lt;`, `&gt;` and `&quot;` (`&copy;`, `&#169;`, `&#x00A9;`)",
     "typescript": "`marked` wrote the reference as spelled (`&copy;`).",
     "rust": "The body renders through Step 34's `marked` writer over comrak's tree (memry_desktop::export::render_markdown), where comrak has decoded the reference, so the file holds the character (`\u00a9`). The page shows the same text.",

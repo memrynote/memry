@@ -328,7 +328,7 @@ pub fn stats(vault: &OpenVault) -> SearchStats {
 }
 
 /// How many search reasons a vault keeps (`search-handlers.ts:242`). iOS keeps 10 in the same table.
-const REASONS_CAP: u32 = 20;
+pub(crate) const REASONS_CAP: u32 = 20;
 
 /// `search:get-reasons`: the recently opened results whose items still exist, newest first.
 pub fn reasons(vault: &OpenVault) -> Result<Vec<SearchReason>, StorageError> {

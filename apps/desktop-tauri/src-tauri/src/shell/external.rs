@@ -16,6 +16,7 @@ use tauri::{AppHandle, Runtime, Wry};
 use tauri_plugin_opener::OpenerExt;
 
 use crate::commands::error::{CommandError, ErrorKind};
+use crate::events::{ExternalLinkOfferedEvent, broadcast};
 use crate::protocols;
 
 const WINDOWS: bool = cfg!(windows);
@@ -35,10 +36,27 @@ pub fn open_url<R: Runtime>(app: &AppHandle<R>, url: &str) -> Result<(), Command
     start_url(app, url).map(|_| ())
 }
 
-/// [`open_url`] for a sign-in, which shows the URL or an error when no browser opened: waits for
+/// [`open_url`] for a caller that must know whether a browser opened: waits for
 /// the launcher's verdict, handing the async runtime worker's other tasks on while it does.
 pub fn open_url_confirmed<R: Runtime>(app: &AppHandle<R>, url: &str) -> Result<(), CommandError> {
     start_url(app, url)?.confirm()
+}
+
+/// [`open_url_confirmed`] for a page the user waits on: a sign-in, the checkout, the billing
+/// portal. When no browser opened, the windows offer `url` to copy and open by hand
+/// ([`ExternalLinkOfferedEvent`]), and the caller still gets the error. A refused URL is never
+/// offered.
+pub fn open_url_or_offer<R: Runtime>(app: &AppHandle<R>, url: &str) -> Result<(), CommandError> {
+    open_url_confirmed(app, url).inspect_err(|error| {
+        if error.code == "open_failed" {
+            broadcast(
+                app,
+                ExternalLinkOfferedEvent {
+                    url: url.to_owned(),
+                },
+            );
+        }
+    })
 }
 
 fn start_url<R: Runtime>(app: &AppHandle<R>, url: &str) -> Result<Opening, CommandError> {
