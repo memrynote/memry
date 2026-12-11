@@ -35,9 +35,9 @@
             "widthPt": 595.92,
             "heightPt": 842.88,
             "ink": {
-              "right": 35,
-              "top": 41,
               "left": 36,
+              "top": 41,
+              "right": 35,
               "bottom": 88
             },
             "tintedRatio": 0.0207,
@@ -47,10 +47,10 @@
             "widthPt": 595.92,
             "heightPt": 842.88,
             "ink": {
-              "bottom": 245,
-              "top": 38,
               "left": 36,
-              "right": 35
+              "top": 38,
+              "right": 35,
+              "bottom": 245
             },
             "tintedRatio": 0.0173,
             "saturatedRatio": 0
@@ -77,10 +77,10 @@
             "widthPt": 612,
             "heightPt": 792,
             "ink": {
-              "bottom": 78,
+              "left": 36,
               "top": 41,
               "right": 36,
-              "left": 36
+              "bottom": 78
             },
             "tintedRatio": 0.0194,
             "saturatedRatio": 0
@@ -89,9 +89,9 @@
             "widthPt": 612,
             "heightPt": 792,
             "ink": {
-              "right": 36,
-              "top": 41,
               "left": 36,
+              "top": 41,
+              "right": 36,
               "bottom": 129
             },
             "tintedRatio": 0.0189,
@@ -119,10 +119,10 @@
             "widthPt": 612,
             "heightPt": 1008,
             "ink": {
-              "bottom": 99,
+              "left": 36,
               "top": 41,
               "right": 36,
-              "left": 36
+              "bottom": 99
             },
             "tintedRatio": 0.0196,
             "saturatedRatio": 0
@@ -163,10 +163,10 @@
             "widthPt": 595.92,
             "heightPt": 842.88,
             "ink": {
-              "bottom": 82,
-              "top": 42,
               "left": 36,
-              "right": 35
+              "top": 42,
+              "right": 35,
+              "bottom": 82
             },
             "tintedRatio": 0.2063,
             "saturatedRatio": 0
@@ -205,9 +205,9 @@
             "widthPt": 612,
             "heightPt": 792,
             "ink": {
-              "right": 36,
-              "top": 42,
               "left": 36,
+              "top": 42,
+              "right": 36,
               "bottom": 42
             },
             "tintedRatio": 0.2117,
@@ -247,9 +247,9 @@
             "widthPt": 612,
             "heightPt": 1008,
             "ink": {
-              "right": 36,
-              "top": 42,
               "left": 36,
+              "top": 42,
+              "right": 36,
               "bottom": 139
             },
             "tintedRatio": 0.2033,
@@ -279,9 +279,9 @@
             "widthPt": 595.92,
             "heightPt": 842.88,
             "ink": {
-              "right": 35,
-              "top": 40,
               "left": 67,
+              "top": 40,
+              "right": 35,
               "bottom": 157
             },
             "tintedRatio": 0.2478,
@@ -309,10 +309,10 @@
             "widthPt": 612,
             "heightPt": 792,
             "ink": {
-              "bottom": 87,
+              "left": 68,
               "top": 41,
               "right": 36,
-              "left": 68
+              "bottom": 87
             },
             "tintedRatio": 0.2741,
             "saturatedRatio": 0
@@ -339,10 +339,10 @@
             "widthPt": 612,
             "heightPt": 1008,
             "ink": {
-              "bottom": 303,
-              "top": 41,
               "left": 68,
-              "right": 36
+              "top": 41,
+              "right": 36,
+              "bottom": 303
             },
             "tintedRatio": 0.2153,
             "saturatedRatio": 0
@@ -371,10 +371,10 @@
             "widthPt": 595.92,
             "heightPt": 842.88,
             "ink": {
-              "bottom": 319,
-              "top": 41,
               "left": 36,
-              "right": 35
+              "top": 41,
+              "right": 35,
+              "bottom": 319
             },
             "tintedRatio": 0.0056,
             "saturatedRatio": 0.1449
@@ -401,9 +401,9 @@
             "widthPt": 612,
             "heightPt": 792,
             "ink": {
-              "right": 36,
-              "top": 41,
               "left": 36,
+              "top": 41,
+              "right": 36,
               "bottom": 268
             },
             "tintedRatio": 0.0052,
@@ -431,10 +431,10 @@
             "widthPt": 612,
             "heightPt": 1008,
             "ink": {
-              "bottom": 484,
+              "left": 36,
               "top": 41,
               "right": 36,
-              "left": 36
+              "bottom": 484
             },
             "tintedRatio": 0.0041,
             "saturatedRatio": 0.1178
@@ -463,10 +463,10 @@
             "widthPt": 595.92,
             "heightPt": 842.88,
             "ink": {
-              "bottom": 46,
+              "left": 36,
               "top": 42,
               "right": 35,
-              "left": 36
+              "bottom": 46
             },
             "tintedRatio": 0.0284,
             "saturatedRatio": 0
@@ -475,10 +475,10 @@
             "widthPt": 595.92,
             "heightPt": 842.88,
             "ink": {
-              "bottom": 46,
-              "top": 41,
               "left": 36,
-              "right": 35
+              "top": 41,
+              "right": 35,
+              "bottom": 46
             },
             "tintedRatio": 0.031,
             "saturatedRatio": 0
@@ -487,9 +487,9 @@
             "widthPt": 595.92,
             "heightPt": 842.88,
             "ink": {
-              "right": 35,
-              "top": 40,
               "left": 36,
+              "top": 40,
+              "right": 35,
               "bottom": 44
             },
             "tintedRatio": 0.0308,
@@ -499,10 +499,10 @@
             "widthPt": 595.92,
             "heightPt": 842.88,
             "ink": {
-              "bottom": 41,
+              "left": 36,
               "top": 41,
               "right": 35,
-              "left": 36
+              "bottom": 41
             },
             "tintedRatio": 0.0289,
             "saturatedRatio": 0
@@ -511,9 +511,9 @@
             "widthPt": 595.92,
             "heightPt": 842.88,
             "ink": {
-              "right": 35,
-              "top": 41,
               "left": 36,
+              "top": 41,
+              "right": 35,
               "bottom": 46
             },
             "tintedRatio": 0.0304,
@@ -523,9 +523,9 @@
             "widthPt": 595.92,
             "heightPt": 842.88,
             "ink": {
-              "right": 35,
-              "top": 40,
               "left": 36,
+              "top": 40,
+              "right": 35,
               "bottom": 44
             },
             "tintedRatio": 0.0305,
@@ -559,9 +559,9 @@
             "widthPt": 595.92,
             "heightPt": 842.88,
             "ink": {
-              "right": 35,
-              "top": 40,
               "left": 36,
+              "top": 40,
+              "right": 35,
               "bottom": 44
             },
             "tintedRatio": 0.0304,
@@ -583,10 +583,10 @@
             "widthPt": 595.92,
             "heightPt": 842.88,
             "ink": {
-              "bottom": 46,
-              "top": 41,
               "left": 36,
-              "right": 35
+              "top": 41,
+              "right": 35,
+              "bottom": 46
             },
             "tintedRatio": 0.0309,
             "saturatedRatio": 0
@@ -595,10 +595,10 @@
             "widthPt": 595.92,
             "heightPt": 842.88,
             "ink": {
-              "bottom": 44,
+              "left": 36,
               "top": 40,
               "right": 35,
-              "left": 36
+              "bottom": 44
             },
             "tintedRatio": 0.0305,
             "saturatedRatio": 0
@@ -607,9 +607,9 @@
             "widthPt": 595.92,
             "heightPt": 842.88,
             "ink": {
-              "right": 35,
-              "top": 41,
               "left": 36,
+              "top": 41,
+              "right": 35,
               "bottom": 41
             },
             "tintedRatio": 0.0292,
@@ -619,9 +619,9 @@
             "widthPt": 595.92,
             "heightPt": 842.88,
             "ink": {
-              "right": 35,
-              "top": 41,
               "left": 36,
+              "top": 41,
+              "right": 35,
               "bottom": 304
             },
             "tintedRatio": 0.0194,
@@ -673,9 +673,9 @@
             "widthPt": 612,
             "heightPt": 792,
             "ink": {
-              "right": 36,
-              "top": 41,
               "left": 36,
+              "top": 41,
+              "right": 36,
               "bottom": 77
             },
             "tintedRatio": 0.0284,
@@ -685,9 +685,9 @@
             "widthPt": 612,
             "heightPt": 792,
             "ink": {
-              "right": 36,
-              "top": 41,
               "left": 36,
+              "top": 41,
+              "right": 36,
               "bottom": 140
             },
             "tintedRatio": 0.0243,
@@ -697,10 +697,10 @@
             "widthPt": 612,
             "heightPt": 792,
             "ink": {
-              "bottom": 55,
-              "top": 40,
               "left": 36,
-              "right": 36
+              "top": 40,
+              "right": 36,
+              "bottom": 55
             },
             "tintedRatio": 0.0281,
             "saturatedRatio": 0
@@ -745,9 +745,9 @@
             "widthPt": 612,
             "heightPt": 792,
             "ink": {
-              "right": 36,
-              "top": 41,
               "left": 36,
+              "top": 41,
+              "right": 36,
               "bottom": 77
             },
             "tintedRatio": 0.0276,
@@ -769,9 +769,9 @@
             "widthPt": 612,
             "heightPt": 792,
             "ink": {
-              "right": 36,
-              "top": 40,
               "left": 36,
+              "top": 40,
+              "right": 36,
               "bottom": 55
             },
             "tintedRatio": 0.0297,
@@ -805,10 +805,10 @@
             "widthPt": 612,
             "heightPt": 792,
             "ink": {
-              "bottom": 77,
-              "top": 41,
               "left": 36,
-              "right": 36
+              "top": 41,
+              "right": 36,
+              "bottom": 77
             },
             "tintedRatio": 0.0279,
             "saturatedRatio": 0
@@ -859,10 +859,10 @@
             "widthPt": 612,
             "heightPt": 1008,
             "ink": {
-              "bottom": 69,
+              "left": 36,
               "top": 42,
               "right": 36,
-              "left": 36
+              "bottom": 69
             },
             "tintedRatio": 0.0287,
             "saturatedRatio": 0
@@ -871,9 +871,9 @@
             "widthPt": 612,
             "heightPt": 1008,
             "ink": {
-              "right": 36,
-              "top": 41,
               "left": 36,
+              "top": 41,
+              "right": 36,
               "bottom": 63
             },
             "tintedRatio": 0.0283,
@@ -895,9 +895,9 @@
             "widthPt": 612,
             "heightPt": 1008,
             "ink": {
-              "right": 36,
-              "top": 40,
               "left": 36,
+              "top": 40,
+              "right": 36,
               "bottom": 130
             },
             "tintedRatio": 0.0268,
@@ -931,10 +931,10 @@
             "widthPt": 612,
             "heightPt": 1008,
             "ink": {
-              "bottom": 128,
-              "top": 40,
               "left": 36,
-              "right": 36
+              "top": 40,
+              "right": 36,
+              "bottom": 128
             },
             "tintedRatio": 0.027,
             "saturatedRatio": 0
@@ -943,9 +943,9 @@
             "widthPt": 612,
             "heightPt": 1008,
             "ink": {
-              "right": 36,
-              "top": 40,
               "left": 36,
+              "top": 40,
+              "right": 36,
               "bottom": 128
             },
             "tintedRatio": 0.0272,
@@ -955,10 +955,10 @@
             "widthPt": 612,
             "heightPt": 1008,
             "ink": {
-              "bottom": 42,
+              "left": 36,
               "top": 40,
               "right": 36,
-              "left": 36
+              "bottom": 42
             },
             "tintedRatio": 0.0296,
             "saturatedRatio": 0
@@ -967,10 +967,10 @@
             "widthPt": 612,
             "heightPt": 1008,
             "ink": {
-              "bottom": 43,
+              "left": 36,
               "top": 41,
               "right": 36,
-              "left": 36
+              "bottom": 43
             },
             "tintedRatio": 0.0296,
             "saturatedRatio": 0

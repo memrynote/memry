@@ -244,10 +244,16 @@ function measure({ pages }) {
     pages: pages.map((p) => ({
       widthPt: round(p.widthPt, 2),
       heightPt: round(p.heightPt, 2),
+      // A fixed side order: the inspection's keys arrive in no stable order.
       ink:
         p.ink === null
           ? null
-          : Object.fromEntries(Object.entries(p.ink).map(([side, pt]) => [side, round(pt, 1)])),
+          : {
+              left: round(p.ink.left, 1),
+              top: round(p.ink.top, 1),
+              right: round(p.ink.right, 1),
+              bottom: round(p.ink.bottom, 1)
+            },
       tintedRatio: round(p.tintedRatio, 4),
       saturatedRatio: round(p.saturatedRatio, 4)
     }))
