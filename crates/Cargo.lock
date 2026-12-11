@@ -4589,6 +4589,7 @@ dependencies = [
  "objc2-service-management",
  "objc2-user-notifications",
  "objc2-web-kit",
+ "open",
  "rusqlite",
  "rust-ini",
  "rustls",

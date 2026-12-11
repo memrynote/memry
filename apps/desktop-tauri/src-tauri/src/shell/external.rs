@@ -1,6 +1,7 @@
 //! Handing a URL or a file to the OS: links, `memry-file:` files, and the three commands the
 //! renderer calls. Every entry applies the same allowlist, so a note's link cannot launch a
-//! protocol handler and a path cannot name a file outside the app's own directories.
+//! protocol handler and a path cannot name a file outside the app's own directories. Every program
+//! the app starts to open a URL or a file starts here.
 
 use std::path::{Path, PathBuf};
 
@@ -9,6 +10,8 @@ use memry_desktop::shell::file_open::Resolution;
 use memry_desktop::shell::local_scheme::{
     LocalScheme, locate, normalize_absolute, resolve_local_scheme_path,
 };
+#[cfg(target_os = "linux")]
+use memry_desktop::shell::os_open;
 use tauri::{AppHandle, Runtime, Wry};
 use tauri_plugin_opener::OpenerExt;
 
@@ -35,9 +38,34 @@ pub fn open_url<R: Runtime>(app: &AppHandle<R>, url: &str) -> Result<(), Command
     if crate::e2e::record_os_open(app, &format!("url {url}")) {
         return Ok(());
     }
-    app.opener()
+    #[cfg(target_os = "linux")]
+    let opened = {
+        // The launch reads no state: `app` is only the e2e recorder's.
+        let _ = app;
+        launch_on_linux(url.as_ref())
+    };
+    #[cfg(not(target_os = "linux"))]
+    let opened = app
+        .opener()
         .open_url(&url, None::<&str>)
-        .map_err(|error| CommandError::new(ErrorKind::Internal, "open_failed", error.to_string()))
+        .map_err(|error| error.to_string());
+    opened.map_err(|message| CommandError::new(ErrorKind::Internal, "open_failed", message))
+}
+
+/// `xdg-open` and its fallbacks (`open::commands`), started without the AppImage's environment
+/// and given [`os_open::LAUNCH_WINDOW`] to report that nothing handles the target (#7445). The
+/// opener plugin runs the same launchers with this process's environment and a 250 ms window.
+#[cfg(target_os = "linux")]
+fn launch_on_linux(target: &std::ffi::OsStr) -> Result<(), String> {
+    let env: Vec<(String, String)> = std::env::vars_os()
+        .filter_map(|(key, value)| Some((key.into_string().ok()?, value.into_string().ok()?)))
+        .collect();
+    os_open::launch(
+        open::commands(target),
+        &os_open::host_env(&env),
+        os_open::LAUNCH_WINDOW,
+    )
+    .map_err(|error| error.to_string())
 }
 
 /// A path the OS may be handed: canonical, inside one of the app's directories.
@@ -120,9 +148,12 @@ pub fn open_path(app: &AppHandle<Wry>, path: &str) -> Result<(), CommandError> {
                 return Ok(());
             }
             // A `Path`, not a string: a name that is not UTF-8 reaches the OS unchanged.
-            tauri_plugin_opener::open_path(target, None::<&str>).map_err(|error| {
-                CommandError::new(ErrorKind::Internal, "open_failed", error.to_string())
-            })
+            #[cfg(target_os = "linux")]
+            let opened = launch_on_linux(target.as_os_str());
+            #[cfg(not(target_os = "linux"))]
+            let opened = tauri_plugin_opener::open_path(target, None::<&str>)
+                .map_err(|error| error.to_string());
+            opened.map_err(|message| CommandError::new(ErrorKind::Internal, "open_failed", message))
         }
     }
 }

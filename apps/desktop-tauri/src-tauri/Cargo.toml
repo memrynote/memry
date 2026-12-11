@@ -138,6 +138,9 @@ rust-ini = "=0.21.1"
 # `guards/crash_dump.rs`: the e2e crash hook turns off the OS core dump before it aborts. Already
 # built for crash-handler and memry-desktop.
 libc = "0.2"
+# `shell/external.rs` runs the opener's launchers itself, with the AppImage's variables taken out.
+# Already built for tauri-plugin-opener.
+open = "5.4.5"
 
 # Linux and the BSDs only: on macOS it posts through the deprecated `NSUserNotificationCenter`,
 # which macOS refuses for a bundle id that used the modern center (`notifications/mac.rs`), and on
