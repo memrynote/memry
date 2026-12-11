@@ -34,6 +34,7 @@
 mod defaults;
 mod groups;
 mod local;
+mod reader;
 mod syncable;
 
 #[cfg(test)]
@@ -62,6 +63,7 @@ use crate::storage::repositories::Change;
 use groups::Group;
 pub use local::LocalRead;
 pub(crate) use local::{drop_local_in, local_text_in, put_local_text_in};
+pub use reader::{LocalRow, SettingsReader};
 
 /// What a write touched: the group and every field of the patch, in patch
 /// order. A map field appears once, whatever number of entries the patch held.
@@ -173,9 +175,7 @@ impl AppSettings {
     /// blob reads as the defaults and stays. Electron's `getFeaturesSettings`,
     /// a flag lookup that never mutates settings.
     pub fn peek_group(&self, group: &str) -> Result<Value, StorageError> {
-        let spec = group_of(group)?;
-        let (map, _) = self.db.read_blocking(|conn| read_group(conn, spec))?;
-        Ok(visible(spec, map))
+        SettingsReader::over(self.db.clone()).group(group)
     }
 
     /// Writes a patch of one group. See the module docs for the split.
