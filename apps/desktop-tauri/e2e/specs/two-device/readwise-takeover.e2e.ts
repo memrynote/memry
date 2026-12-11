@@ -193,6 +193,9 @@ async function importFromDialog(page: Page, count: number): Promise<void> {
   await expect(dialog.getByText('Import complete')).toBeVisible({ timeout: SYNC_TIMEOUT })
   await expect(dialog.getByText(`${count} items imported`)).toBeVisible()
   await dialog.getByRole('button', { name: 'Done', exact: true }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  // Leave Settings, as the rest of the test drives the app through IPC only.
+  await page.keyboard.press('Escape')
 }
 
 async function syncBoth(pageA: Page, pageB: Page): Promise<void> {
