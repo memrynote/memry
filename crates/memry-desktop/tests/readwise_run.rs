@@ -573,6 +573,7 @@ fn a_server_update_defers_a_user_started_write_for_two_seconds() {
         library: &v.library,
         state: &state,
         base: &base,
+        cancel: None,
     };
     let reset = UpsertOptions {
         reset: true,
@@ -784,6 +785,7 @@ fn a_reimport_over_stray_markers_leaves_one_readable_section() {
         library: &v.library,
         state: &state,
         base: &base,
+        cancel: None,
     };
     let reset = UpsertOptions {
         reset: true,

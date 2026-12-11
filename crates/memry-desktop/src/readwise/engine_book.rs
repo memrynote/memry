@@ -105,7 +105,7 @@ fn to_result(outcome: Outcome) -> BookResult {
         } => BookResult::CategoryOff,
         Outcome::Skipped { reason, .. } => BookResult::Skipped(reason),
         Outcome::Failed(reason) => BookResult::Failed(reason),
-        Outcome::NeedsFull => BookResult::Unchanged,
+        Outcome::NeedsFull | Outcome::Cancelled => BookResult::Unchanged,
     }
 }
 
