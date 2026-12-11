@@ -1,0 +1,131 @@
+{
+  "name": "sync",
+  "registry": {
+    "vaults": [
+      {
+        "path": "{vault}",
+        "name": "Vault",
+        "noteCount": 0,
+        "taskCount": 0,
+        "lastOpened": "2026-01-02T03:04:05.678Z",
+        "isDefault": true
+      }
+    ]
+  },
+  "files": {
+    "appdata/device-id.pub": "11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=\n"
+  },
+  "steps": [
+    {
+      "argv": ["sync"]
+    },
+    {
+      "argv": ["sync", "bogus"]
+    },
+    {
+      "argv": ["sync", "status"]
+    },
+    {
+      "argv": ["--json", "sync", "status"]
+    },
+    {
+      "argv": ["sync", "queue-size"]
+    },
+    {
+      "argv": ["--json", "sync", "queue-size"]
+    },
+    {
+      "argv": ["sync", "history"]
+    },
+    {
+      "argv": ["--json", "sync", "history", "--limit", "5", "--offset", "2"]
+    },
+    {
+      "argv": ["sync", "history", "--limit", "abc"]
+    },
+    {
+      "argv": ["sync", "quarantine"]
+    },
+    {
+      "argv": ["--json", "sync", "quarantine"]
+    },
+    {
+      "argv": ["sync", "check-device"]
+    },
+    {
+      "argv": ["--json", "sync", "pause"]
+    },
+    {
+      "argv": ["--json", "sync", "status"]
+    },
+    {
+      "argv": ["--json", "sync", "pause"]
+    },
+    {
+      "argv": ["--json", "sync", "resume"]
+    },
+    {
+      "argv": ["--json", "sync", "status"]
+    },
+    {
+      "argv": ["sync", "update-setting"]
+    },
+    {
+      "argv": ["sync", "trigger"]
+    },
+    {
+      "argv": ["sync", "progress"]
+    },
+    {
+      "argv": ["sync", "binding"]
+    },
+    {
+      "argv": ["--json", "sync", "binding"]
+    },
+    {
+      "argv": ["sync", "large-notes"]
+    },
+    {
+      "argv": ["--json", "sync", "large-notes"]
+    },
+    {
+      "argv": ["sync", "unsent-notes"]
+    },
+    {
+      "argv": ["--json", "sync", "unsent-notes"]
+    },
+    {
+      "argv": ["sync", "note-state"]
+    },
+    {
+      "argv": ["sync", "note-state", "missing"]
+    },
+    {
+      "argv": ["sync", "rename-device"]
+    },
+    {
+      "argv": ["sync", "rename-device", "d1"]
+    },
+    {
+      "argv": ["sync", "rename-device", "d1", "Laptop"]
+    },
+    {
+      "argv": ["sync", "remove-device", "d1"]
+    },
+    {
+      "argv": ["sync", "remove-device", "--yes"]
+    },
+    {
+      "argv": ["sync", "remove-device", "d1", "--yes"]
+    },
+    {
+      "argv": ["--vault", "{tmp}/appdata/memry-config.json", "sync", "devices"]
+    },
+    {
+      "argv": ["--vault", "{tmp}/appdata/memry-config.json", "sync", "storage"]
+    },
+    {
+      "argv": ["--vault", "{tmp}/appdata/memry-config.json", "sync", "settings"]
+    }
+  ]
+}

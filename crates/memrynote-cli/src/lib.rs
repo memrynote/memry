@@ -18,6 +18,7 @@ pub mod output;
 pub mod parse;
 mod registry;
 pub mod shim;
+mod sync;
 mod tag_categories;
 mod tag_schema;
 mod tags;
@@ -61,7 +62,6 @@ const NOT_PORTED: &[&str] = &[
     "bookmarks",
     "saved-filters",
     "calendar",
-    "sync",
     "agent",
     "graph",
     "search",
@@ -80,10 +80,6 @@ enum Opener {
     /// [`context::open_writer`]: the app's note, folder and tag operations.
     Writer(fn(&ParsedCli, &mut dyn CliIo, &VaultContext, &HeadlessWriter) -> CliResult),
     /// [`context::open_domain`]: the app's domain owners (tasks, inbox, calendar, ...).
-    #[expect(
-        dead_code,
-        reason = "the first group a domain owner serves opens with it (#3552 Wave 1)"
-    )]
     Domain(fn(&ParsedCli, &mut dyn CliIo, &VaultContext, &HeadlessDomain) -> CliResult),
 }
 
@@ -101,6 +97,7 @@ const GROUPS: &[(&str, Opens)] = &[
     ("notes", notes::opener),
     ("folders", folders::opener),
     ("tags", tags::opener),
+    ("sync", sync::opener),
 ];
 
 /// Where the output lines go. Each call is one line without its newline.
