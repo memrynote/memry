@@ -2,7 +2,8 @@
 // copied into the vault as Electron's baseline run copied them (the note title is the file name),
 // are exported at A4, Letter and Legal with the header on (the Export dialog's default) and read
 // back through `e2e_pdf_inspect`. Each export is held to what Electron's `printToPDF` made of the
-// same note (`fixtures/export-pdf-baselines.json`):
+// same note on the same OS, or on macOS where no baseline of the OS exists
+// (`fixtures/export-pdf-baselines.json`):
 //
 // - page count within 1 of Electron's;
 // - page size the ISO or US size within 1 pt (Electron's Chromium rounds A4 to 595.92 x 842.88,
@@ -57,12 +58,24 @@ interface Baseline {
   pages: Array<{ ink: PdfInk | null; tintedRatio: number; saturatedRatio: number }>
 }
 
-const BASELINES = JSON.parse(
-  readFileSync(
-    fileURLToPath(new URL('../../fixtures/export-pdf-baselines.json', import.meta.url)),
-    'utf8'
-  )
-) as { notes: Record<ExportFixtureNote, Record<PageSize, Baseline>> }
+interface Baselines {
+  notes: Record<ExportFixtureNote, Record<PageSize, Baseline>>
+}
+
+/**
+ * Electron's export on this OS, else on the default OS. The export's font stack resolves to each
+ * OS's own fonts (SF on macOS, Liberation Sans for Arial on Linux), which wrap lines and break
+ * pages differently, so Tauri is held to Electron on the same OS.
+ */
+const BASELINES = (() => {
+  const file = JSON.parse(
+    readFileSync(
+      fileURLToPath(new URL('../../fixtures/export-pdf-baselines.json', import.meta.url)),
+      'utf8'
+    )
+  ) as { default: string; platforms: Record<string, Baselines> }
+  return file.platforms[platform()] ?? file.platforms[file.default]
+})()
 
 /** The page margin of the export (`marginsIn` 0.5), in points. */
 const MARGIN_PT = 36
