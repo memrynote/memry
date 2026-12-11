@@ -120,7 +120,7 @@
         "notes",
         "export-html",
         "{rich}",
-        "{tmp}/home"
+        "{home}"
       ],
       "exit": 1,
       "stdout": "",
@@ -187,7 +187,7 @@
         "notes",
         "export-pdf",
         "{rich}",
-        "{tmp}/home"
+        "{home}"
       ],
       "exit": 1,
       "stdout": "",
@@ -254,7 +254,7 @@
         "notes",
         "export-markdown",
         "{rich}",
-        "{tmp}/home"
+        "{home}"
       ],
       "exit": 1,
       "stdout": "",
