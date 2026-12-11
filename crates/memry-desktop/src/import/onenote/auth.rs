@@ -79,7 +79,8 @@ impl OneNoteAuthStatus {
     };
 }
 
-/// Opens the consent page in the system browser (`shell.openExternal`).
+/// Opens the consent page in the system browser (`shell.openExternal`). An error means no
+/// browser opened and the caller offered the URL to open by hand: the sign-in still waits.
 pub type OpenBrowser = dyn Fn(&str) -> Result<(), String> + Send + Sync;
 
 #[derive(Clone, Copy)]
@@ -403,10 +404,10 @@ impl OneNoteAuth {
             &code_challenge(&verifier),
         );
         tracing::info!(scope = SCOPE, "Opening Microsoft consent screen");
-        open(&url).map_err(|error| {
+        // The caller offered the URL to open by hand, so the loopback keeps waiting.
+        if let Err(error) = open(&url) {
             tracing::warn!(scope = SCOPE, "the consent page did not open: {error}");
-            OneNoteError::Browser
-        })?;
+        }
         let outcome = tokio::select! {
             outcome = callback.outcome() => outcome,
             _ = superseded => return Err(OneNoteError::Superseded),

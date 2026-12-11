@@ -40,6 +40,8 @@ mod electron_full;
 mod electron_rows;
 #[path = "electron_vault_import/embeddings.rs"]
 mod embeddings;
+#[path = "electron_vault_import/feedback.rs"]
+mod feedback;
 #[path = "electron_vault_import/first_open.rs"]
 mod first_open;
 #[path = "electron_vault_import/fixture.rs"]

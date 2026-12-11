@@ -16,6 +16,8 @@ use memry_core::api::journal::Journal;
 use memry_core::api::notes_write::NotesWriter;
 use memry_core::api::settings::Settings;
 use memry_core::api::tag_hub::TagHub;
+use memry_core::api::tag_schemas::TagSchemas;
+use memry_core::api::tasks::Tasks;
 use memry_core::api::vault::Vault;
 use memry_core::domain::app_settings::AppSettings;
 use memry_core::domain::property_admin::records::DefinitionRecords;
@@ -77,6 +79,20 @@ impl Device {
         match self {
             Self::Store(store) => vault.tag_hub(store.clone()),
             Self::Public(device) => Ok(vault.tag_hub_for(device)),
+        }
+    }
+
+    pub fn tag_schemas(&self, vault: &Vault) -> Result<TagSchemas, AuthError> {
+        match self {
+            Self::Store(store) => vault.tag_schemas(store.clone()),
+            Self::Public(device) => Ok(vault.tag_schemas_for(device)),
+        }
+    }
+
+    pub fn tasks(&self, vault: &Vault) -> Result<Arc<Tasks>, AuthError> {
+        match self {
+            Self::Store(store) => vault.tasks(store.clone()),
+            Self::Public(device) => Ok(vault.tasks_for(device)),
         }
     }
 

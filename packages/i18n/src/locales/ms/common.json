@@ -1735,5 +1735,13 @@
     "entryJoin": "Sertai beta",
     "entrySent": "Jemputan dihantar ke {email}",
     "sendAgain": "Hantar semula"
+  },
+  "externalLink": {
+    "title": "Tidak dapat membuka pelayar anda.",
+    "body": "Salin pautan dan buka dalam pelayar pada komputer ini. Biarkan memrynote terbuka sehingga anda selesai.",
+    "label": "Pautan",
+    "copy": "Salin pautan",
+    "copied": "Pautan disalin.",
+    "copyFailed": "Tidak dapat menyalin pautan. Pilih dan salin daripada medan di atas."
   }
 }

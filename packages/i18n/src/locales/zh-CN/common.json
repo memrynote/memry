@@ -1735,5 +1735,13 @@
     "entryJoin": "加入测试",
     "entrySent": "邀请已发送至 {email}",
     "sendAgain": "重新发送"
+  },
+  "externalLink": {
+    "title": "无法打开你的浏览器。",
+    "body": "复制链接，并在这台电脑的浏览器中打开。完成之前请保持 memrynote 处于打开状态。",
+    "label": "链接",
+    "copy": "复制链接",
+    "copied": "链接已复制。",
+    "copyFailed": "无法复制链接。请从上方字段中选中并复制。"
   }
 }

@@ -344,6 +344,27 @@ async fn an_unanswered_attempt_times_out_and_a_newer_one_replaces_it() {
     assert!(matches!(first, GoogleError::Superseded), "{first:?}");
 }
 
+/// No browser opened (#7445): the app offers the consent URL to copy, the loopback keeps
+/// waiting, and the connect completes when the user opens the URL by hand.
+#[tokio::test]
+async fn a_browser_that_does_not_open_leaves_the_attempt_waiting_for_the_copied_url() {
+    let fake = Fake::new(None, google(tokens("acc-1", Some("ref-1"), GRANTED))).await;
+    let offered = Opened::default();
+    let by_hand = browser(&offered, Some("code=the-code"));
+    let no_browser = move |consent: &str| {
+        by_hand(consent).unwrap();
+        Err("open_failed".to_owned())
+    };
+    let connection = GoogleOAuth::new(fake.auth.clone())
+        .connect(&no_browser)
+        .await
+        .unwrap();
+    assert_eq!(connection.account_id, EMAIL);
+    assert_eq!(offered.lock().unwrap().len(), 1);
+    assert_eq!(fake.seen("/token").len(), 1);
+    assert_eq!(fake.secret("refresh-token").as_deref(), Some("ref-1"));
+}
+
 #[tokio::test]
 async fn disconnect_revokes_and_forgets_even_when_revoke_fails() {
     for status in [200, 500] {

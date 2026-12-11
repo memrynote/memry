@@ -1735,5 +1735,13 @@
     "entryJoin": "Deltag i betaen",
     "entrySent": "Invitation sendt til {email}",
     "sendAgain": "Send igen"
+  },
+  "externalLink": {
+    "title": "Kunne ikke åbne din browser.",
+    "body": "Kopiér linket, og åbn det i en browser på denne computer. Lad memrynote være åben, indtil du er færdig.",
+    "label": "Link",
+    "copy": "Kopiér link",
+    "copied": "Link kopieret.",
+    "copyFailed": "Kunne ikke kopiere linket. Markér og kopiér det fra feltet ovenfor."
   }
 }

@@ -12,19 +12,20 @@ use memry_desktop::launch_env::LaunchEnv;
 use memry_desktop::registry::config::AppConfig;
 use memry_desktop::session::Session;
 use memry_desktop::shell::deep_link::DeepLink;
-use tauri::{AppHandle, Manager, Wry};
+use tauri::{AppHandle, Manager, Runtime, Wry};
 
 use crate::commands::error::ErrorKind;
 use crate::deep_link::DeepLinkRouter;
 use crate::events::{BillingStatusChangedEvent, broadcast};
 use crate::shell::{external, services};
 
-struct Browser(AppHandle<Wry>);
+/// The checkout and the portal in the system browser, offered to copy when no browser opened.
+pub struct Browser<R: Runtime>(pub AppHandle<R>);
 
-impl UrlOpener for Browser {
+impl<R: Runtime> UrlOpener for Browser<R> {
     /// The opener's message names the URL, which carries the checkout token: only its kind leaves.
     fn open(&self, url: &str) -> Result<(), OpenFailed> {
-        external::open_url(&self.0, url).map_err(|error| match error.kind {
+        external::open_url_or_offer(&self.0, url).map_err(|error| match error.kind {
             ErrorKind::Invalid => OpenFailed::Refused,
             _ => OpenFailed::Failed,
         })

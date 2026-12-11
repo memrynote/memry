@@ -290,7 +290,7 @@ const INSTANTS: &[(&str, &str, &str, Kept)] = &[
     ("data.db", "sticky_drafts", "created_at", IsoAndMs),
     ("data.db", "sticky_drafts", "modified_at", IsoAndMs),
     ("data.db", "sticky_drafts", "synced_at", IsoAndMs),
-    ("data.db", "suggestion_feedback", "created_at", Pending),
+    ("data.db", "suggestion_feedback", "created_at", Ms),
     ("data.db", "sync_history", "created_at", Ms),
     ("data.db", "sync_intents", "created_at", Pending),
     ("data.db", "sync_pending_deletes", "created_at", Ms),

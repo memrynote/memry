@@ -1735,5 +1735,13 @@
     "entryJoin": "Bli med i betaen",
     "entrySent": "Invitasjon sendt til {email}",
     "sendAgain": "Send på nytt"
+  },
+  "externalLink": {
+    "title": "Kunne ikke åpne nettleseren din.",
+    "body": "Kopier lenken og åpne den i en nettleser på denne datamaskinen. La memrynote stå åpen til du er ferdig.",
+    "label": "Lenke",
+    "copy": "Kopier lenke",
+    "copied": "Lenken er kopiert.",
+    "copyFailed": "Kunne ikke kopiere lenken. Merk og kopier den fra feltet ovenfor."
   }
 }
