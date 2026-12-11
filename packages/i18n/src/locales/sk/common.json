@@ -1735,5 +1735,13 @@
     "entryJoin": "Pridať sa k beta verzii",
     "entrySent": "Pozvánka odoslaná na {email}",
     "sendAgain": "Odoslať znova"
+  },
+  "externalLink": {
+    "title": "Prehliadač sa nepodarilo otvoriť.",
+    "body": "Skopírujte odkaz a otvorte ho v prehliadači v tomto počítači. Kým neskončíte, nechajte memrynote otvorené.",
+    "label": "Odkaz",
+    "copy": "Kopírovať odkaz",
+    "copied": "Odkaz bol skopírovaný.",
+    "copyFailed": "Odkaz sa nepodarilo skopírovať. Označte ho v poli vyššie a skopírujte."
   }
 }

@@ -1735,5 +1735,13 @@
     "entryJoin": "Participar do beta",
     "entrySent": "Convite enviado para {email}",
     "sendAgain": "Enviar novamente"
+  },
+  "externalLink": {
+    "title": "Não foi possível abrir o navegador.",
+    "body": "Copie o link e abra-o em um navegador neste computador. Mantenha o memrynote aberto até terminar.",
+    "label": "Link",
+    "copy": "Copiar link",
+    "copied": "Link copiado.",
+    "copyFailed": "Não foi possível copiar o link. Selecione e copie do campo acima."
   }
 }

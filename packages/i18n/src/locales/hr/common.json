@@ -1735,5 +1735,13 @@
     "entryJoin": "Pridruži se betai",
     "entrySent": "Pozivnica poslana na {email}",
     "sendAgain": "Pošalji ponovno"
+  },
+  "externalLink": {
+    "title": "Nije moguće otvoriti vaš preglednik.",
+    "body": "Kopirajte poveznicu i otvorite je u pregledniku na ovom računalu. Neka memrynote ostane otvoren dok ne završite.",
+    "label": "Poveznica",
+    "copy": "Kopiraj poveznicu",
+    "copied": "Poveznica je kopirana.",
+    "copyFailed": "Kopiranje poveznice nije uspjelo. Odaberite je u polju iznad i kopirajte."
   }
 }

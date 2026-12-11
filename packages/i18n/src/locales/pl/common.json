@@ -1735,5 +1735,13 @@
     "entryJoin": "Dołącz do bety",
     "entrySent": "Zaproszenie wysłano na {email}",
     "sendAgain": "Wyślij ponownie"
+  },
+  "externalLink": {
+    "title": "Nie udało się otworzyć przeglądarki.",
+    "body": "Skopiuj link i otwórz go w przeglądarce na tym komputerze. Nie zamykaj memrynote, dopóki nie skończysz.",
+    "label": "Link",
+    "copy": "Kopiuj link",
+    "copied": "Skopiowano link.",
+    "copyFailed": "Nie udało się skopiować linku. Zaznacz go i skopiuj z pola powyżej."
   }
 }

@@ -1735,5 +1735,13 @@
     "entryJoin": "Rejoindre la bêta",
     "entrySent": "Invitation envoyée à {email}",
     "sendAgain": "Renvoyer"
+  },
+  "externalLink": {
+    "title": "Impossible d'ouvrir votre navigateur.",
+    "body": "Copiez le lien et ouvrez-le dans un navigateur sur cet ordinateur. Gardez memrynote ouvert jusqu'à la fin.",
+    "label": "Lien",
+    "copy": "Copier le lien",
+    "copied": "Lien copié.",
+    "copyFailed": "Impossible de copier le lien. Sélectionnez-le dans le champ ci-dessus et copiez-le."
   }
 }
