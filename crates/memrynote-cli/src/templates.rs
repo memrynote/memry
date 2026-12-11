@@ -97,10 +97,7 @@ fn write(
             let id = require_first(&parsed.positionals, "template id")?;
             require_custom(vault, id)?;
             let name = named(parsed.positionals.get(1).map_or("", String::as_str))?;
-            templates
-                .duplicate(id, name, now)
-                .map_err(write_error)?
-                .id
+            templates.duplicate(id, name, now).map_err(write_error)?.id
         }
         Some("delete") => {
             if !flags.has("yes") {

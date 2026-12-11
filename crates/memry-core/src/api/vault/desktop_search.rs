@@ -20,6 +20,17 @@ impl Vault {
         )?))
     }
 
+    /// [`Vault::search_keeping_index`] that also keeps `fts_tasks` in step with every task write
+    /// on this vault while it lives, as [`Vault::search_reporting`] does for the app: a task the
+    /// command line writes is findable in the app's search with no reindex. Not on the FFI
+    /// surface.
+    #[doc(hidden)]
+    pub fn search_keeping_index_following_tasks(&self) -> Result<Arc<Search>, StorageError> {
+        let search = self.search_keeping_index()?;
+        self.follow_tasks(&search)?;
+        Ok(search)
+    }
+
     /// [`Vault::search`] that also says why `index.db` was rebuilt (`None` when the file
     /// was reused or migrated in place), and keeps `fts_tasks` in step with every task write
     /// on this vault while it lives ([`crate::storage::task_writes`]). Not on the FFI surface.
@@ -29,12 +40,19 @@ impl Vault {
         let (search, reason) =
             Search::over_reporting(self.db.clone(), pass, &self.directory, None)?;
         let search = Arc::new(search);
+        self.follow_tasks(&search)?;
+        Ok((search, reason))
+    }
+
+    /// Registers `search` as the observer that keeps `fts_tasks` in step with this vault's task
+    /// writes ([`crate::storage::task_writes`]). A vault has one.
+    fn follow_tasks(&self, search: &Arc<Search>) -> Result<(), StorageError> {
         let observer: Arc<dyn TaskObserver> = search.clone();
         if !self.db.observe_tasks(Arc::downgrade(&observer)) {
             return Err(StorageError::Failed {
                 what: "the vault's task writes already have a search".to_owned(),
             });
         }
-        Ok((search, reason))
+        Ok(())
     }
 }

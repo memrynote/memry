@@ -6,6 +6,7 @@
 //! `notes list` records ([`crate::notes::list`]).
 
 use std::cmp::Ordering;
+use std::io::Write as _;
 
 use memry_core::domain::task_filter::locale_compare;
 use memry_core::markdown::frontmatter::js_trim;
@@ -110,10 +111,20 @@ fn default_view() -> Value {
 }
 
 /// `readConfig`: the folder's file, checked as `folderConfigFile` checks it; a file that is
-/// missing or cannot be read is none, as its `catch` reads it.
+/// missing or cannot be read is none, as its `catch` reads it. One that cannot be read is
+/// named on stderr, past the command's output, as `ensureVaultLayout`'s warnings are.
 fn read(vault: &VaultContext, folder: &str) -> Result<Option<FolderFile>, CliError> {
     let folder = vault_folder(&vault.root, folder, ACTION)?;
-    Ok(folder_file::read(&vault.root, &folder).ok().flatten())
+    match folder_file::read(&vault.root, &folder) {
+        Ok(file) => Ok(file),
+        Err(error) => {
+            let _ = writeln!(
+                std::io::stderr().lock(),
+                "Warning: {error}; read as a folder with no settings, and left as it is."
+            );
+            Ok(None)
+        }
+    }
 }
 
 /// `normalizeConfig`: the modelled keys a file holds, `path` first. `inherit` is shown only when
@@ -151,13 +162,15 @@ fn saved_views(file: Option<&FolderFile>) -> Option<Vec<Value>> {
 /// `getConfig`.
 fn config(vault: &VaultContext, folder: &str) -> Result<Value, CliError> {
     let file = read(vault, folder)?;
-    Ok(match file.as_ref().filter(|f| saved_views(Some(f)).is_some()) {
-        Some(file) => json!({ "config": normalized(folder, file), "isDefault": false }),
-        None => json!({
-            "config": { "path": folder, "views": [default_view()] },
-            "isDefault": true,
-        }),
-    })
+    Ok(
+        match file.as_ref().filter(|f| saved_views(Some(f)).is_some()) {
+            Some(file) => json!({ "config": normalized(folder, file), "isDefault": false }),
+            None => json!({
+                "config": { "path": folder, "views": [default_view()] },
+                "isDefault": true,
+            }),
+        },
+    )
 }
 
 /// `getViews`: the saved views, else the default one, and the first marked `default`.
@@ -181,8 +194,8 @@ fn set_view(vault: &VaultContext, folder: &str, view: Value) -> CliResult {
     }
     let folder = vault_folder(&vault.root, folder, ACTION)?;
     folder_file::try_update(&vault.root, &folder, |file| {
-        let views = with_view(file.view_list(), view, None)
-            .map_err(|error| CliError(error.to_string()))?;
+        let views =
+            with_view(file.view_list(), view, None).map_err(|error| CliError(error.to_string()))?;
         file.set_views(&views);
         Ok::<_, CliError>(())
     })?;
@@ -204,7 +217,10 @@ fn truthy(value: &Value) -> bool {
 /// one more read to tell whether more follow.
 fn list(vault: &VaultContext, folder: &str, limit: f64, offset: f64) -> Result<Value, CliError> {
     let rows = notes::list(vault, Some(folder), offset + limit + 1.0)?;
-    let (start, end) = (js_index(offset, rows.len()), js_index(offset + limit, rows.len()));
+    let (start, end) = (
+        js_index(offset, rows.len()),
+        js_index(offset + limit, rows.len()),
+    );
     let selected: Vec<Value> = rows
         .get(start..end.max(start))
         .unwrap_or_default()
@@ -315,7 +331,7 @@ fn properties(vault: &VaultContext, folder: &str) -> Result<Value, CliError> {
             }
         }
     }
-    counts.sort_by(|a, b| b.1.cmp(&a.1));
+    counts.sort_by_key(|count| std::cmp::Reverse(count.1));
     let formulas = match read(vault, folder)?.and_then(|file| file.config().formulas) {
         Some(Value::Object(map)) => map.into_iter().collect(),
         Some(Value::Array(items)) => items

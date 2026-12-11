@@ -65,7 +65,11 @@ fn a_folder_view_edit_keeps_what_the_file_holds_and_never_replaces_an_unreadable
     let (_tmp, app_data, vault) = setup();
     let file = vault.join("projects/.folder.md");
     std::fs::create_dir_all(file.parent().unwrap()).unwrap();
-    std::fs::write(&file, "---\nicon: icon:Folder\nfuture: kept\n---\nA note to self.\n").unwrap();
+    std::fs::write(
+        &file,
+        "---\nicon: icon:Folder\nfuture: kept\n---\nA note to self.\n",
+    )
+    .unwrap();
 
     let set = [
         "folder-view",
@@ -76,7 +80,10 @@ fn a_folder_view_edit_keeps_what_the_file_holds_and_never_replaces_an_unreadable
     assert_eq!(cli(&app_data, &vault, &set), json!({ "success": true }));
     let config = cli(&app_data, &vault, &["folder-view", "config", "projects"]);
     let written = std::fs::read_to_string(&file).unwrap();
-    assert!(written.contains("icon:Folder") && !written.contains("Archive"), "{written}");
+    assert!(
+        written.contains("icon:Folder") && !written.contains("Archive"),
+        "{written}"
+    );
     assert!(written.contains("future: kept") && written.contains("A note to self."));
     // The file holds no view yet, so the default one is shown, as the TypeScript shows it.
     assert_eq!(config["isDefault"], json!(true));
@@ -93,6 +100,13 @@ fn a_folder_view_edit_keeps_what_the_file_holds_and_never_replaces_an_unreadable
     let message = refused(&app_data, &vault, &view);
     assert!(message.contains("cannot be read"), "{message}");
     assert_eq!(std::fs::read_to_string(&file).unwrap(), unreadable);
+    let shown = run(&app_data, &vault, &["folder-view", "views", "projects"]);
+    assert!(shown.status.success());
+    let warning = String::from_utf8_lossy(&shown.stderr);
+    assert!(
+        warning.starts_with("Warning: the folder's settings file"),
+        "{warning}"
+    );
     let delete = ["folder-view", "delete-view", "projects", "Board"];
     refused(&app_data, &vault, &delete);
     assert_eq!(std::fs::read_to_string(&file).unwrap(), unreadable);
@@ -132,7 +146,10 @@ fn templates_keep_names_unique_and_write_under_the_public_device() {
     let made = cli(&app_data, &vault, &["templates", "create", "b"]);
     cli(&app_data, &vault, &["templates", "create", "C"]);
     let id = made["id"].as_str().unwrap();
-    assert_eq!(clock_devices(&vault, id), vec![device.device_id().to_owned()]);
+    assert_eq!(
+        clock_devices(&vault, id),
+        vec![device.device_id().to_owned()]
+    );
 
     let taken = refused(&app_data, &vault, &["templates", "create", " B "]);
     assert_eq!(taken, "a template named `B` already exists");

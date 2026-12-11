@@ -6,6 +6,7 @@
 use std::path::Path;
 
 use memry_desktop::notes::error::NotesError;
+use memry_desktop::session::HeadlessWriter;
 use memry_desktop::vault::config::{self, ConfigRead};
 use memry_desktop::vault::layout::{ATTACHMENTS_DIR, CANVAS_DIR};
 use serde_json::{Map, Value, json};
@@ -15,15 +16,24 @@ use crate::notes::usage_names;
 use crate::output::print;
 use crate::parse::ParsedCli;
 use crate::values::require_first;
-use crate::{CliError, CliIo, CliResult, not_ported, vault};
+use crate::{CliError, CliIo, CliResult, Opener, not_ported, vault};
 
-/// The subcommands that write, so the vault opens through the headless writer for them.
-pub const WRITES: [&str; 3] = ["create", "rename", "delete"];
+/// The subcommands that write, which open the vault through the headless writer.
+const WRITES: [&str; 3] = ["create", "rename", "delete"];
 
 /// The usage error of `runFolders` (`cli-commands-vault.ts:371-374`).
 const USAGE: &str = "Usage: memrynote [--vault <path>] folders list|create|rename|delete|template";
 
-pub fn run(parsed: &ParsedCli, io: &mut dyn CliIo, vault: &VaultContext) -> CliResult {
+/// The [`WRITES`] run on the headless writer ([`write`]), the rest on a read open.
+pub(crate) fn opener(parsed: &ParsedCli) -> Opener {
+    if WRITES.contains(&parsed.subcommand.as_deref().unwrap_or_default()) {
+        Opener::Writer(write)
+    } else {
+        Opener::Read(run)
+    }
+}
+
+fn run(parsed: &ParsedCli, io: &mut dyn CliIo, vault: &VaultContext) -> CliResult {
     match parsed.subcommand.as_deref() {
         Some("list") => {
             let listed = tree_folders(vault)?
@@ -33,7 +43,6 @@ pub fn run(parsed: &ParsedCli, io: &mut dyn CliIo, vault: &VaultContext) -> CliR
             print(io, parsed.json, Some(&Value::Array(listed)));
             Ok(())
         }
-        Some(subcommand) if WRITES.contains(&subcommand) => write(parsed, io, vault),
         Some(subcommand) if usage_names(USAGE, subcommand) => Err(not_ported(parsed)),
         _ => Err(USAGE.into()),
     }
@@ -42,11 +51,12 @@ pub fn run(parsed: &ParsedCli, io: &mut dyn CliIo, vault: &VaultContext) -> CliR
 /// `create`, `rename` and `delete` (`folders.ts:110-140`): each reads its folders through
 /// [`normalize_path`], as `vaultFolder` does (`paths.ts:71`), and prints the folder so
 /// normalized, or `{ success: true }`.
-fn write(parsed: &ParsedCli, io: &mut dyn CliIo, vault: &VaultContext) -> CliResult {
-    let writer = vault
-        .writer
-        .as_ref()
-        .expect("a write command opens the vault through the headless writer");
+fn write(
+    parsed: &ParsedCli,
+    io: &mut dyn CliIo,
+    vault: &VaultContext,
+    writer: &HeadlessWriter,
+) -> CliResult {
     let (notes, open) = (&writer.notes, &writer.open);
     let printed = match parsed.subcommand.as_deref() {
         Some("create") => {
@@ -84,7 +94,7 @@ fn write(parsed: &ParsedCli, io: &mut dyn CliIo, vault: &VaultContext) -> CliRes
             }
             json!({ "success": true })
         }
-        _ => unreachable!("folders::run routes only the WRITES here"),
+        _ => unreachable!("folders::opener routes only the WRITES here"),
     };
     print(io, parsed.json, Some(&printed));
     Ok(())

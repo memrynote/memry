@@ -7,8 +7,9 @@
 use std::collections::HashSet;
 
 use memry_core::domain::readwise::{LinkKey, LinkState, parse_readwise_url};
+use tokio_util::sync::CancellationToken;
 
-use super::images::resolve_images;
+use super::images::{save_staged, stage_images};
 use super::library::Library;
 use super::reader::{PlanReaderNoteOptions, ReaderNotePlan, plan_reader_note, reader_document_url};
 use super::reader_full_text::ReaderFullText;
@@ -28,6 +29,9 @@ pub enum ReaderOutcome {
     Unchanged(String),
     Skipped(SkipReason),
     Failed(String),
+    /// The stop fired during the image downloads, before the note was created. Nothing was
+    /// written; the next pass writes the document whole.
+    Cancelled,
 }
 
 /// `ReaderNoteOptions`.
@@ -54,14 +58,17 @@ fn text(error: impl std::fmt::Display) -> String {
     error.to_string()
 }
 
-/// `writeReaderNote`. One write at a time, with the book writer.
+/// `writeReaderNote`. One write at a time, with the book writer. The images download before
+/// the note is created, so a `cancel` during them writes nothing (D11 never writes the note
+/// again, so a note created first would keep its section without them).
 pub fn write_reader_note(
     library: &Library,
     document: &ReaderDocument,
     options: &ReaderNoteOptions<'_>,
+    cancel: &CancellationToken,
 ) -> ReaderOutcome {
     let _one = (library.writes.lock()).unwrap_or_else(std::sync::PoisonError::into_inner);
-    match write(library, document, options) {
+    match write(library, document, options, cancel) {
         Ok(outcome) => outcome,
         Err(reason) => {
             tracing::warn!(
@@ -78,6 +85,7 @@ fn write(
     library: &Library,
     document: &ReaderDocument,
     options: &ReaderNoteOptions<'_>,
+    cancel: &CancellationToken,
 ) -> Result<ReaderOutcome, String> {
     let store = library.store();
     let link = store.link_by_reader_document(&document.id).map_err(text)?;
@@ -144,6 +152,15 @@ fn write(
     let Some(first) = plan(&SavedImages::new(), first_text.as_deref())? else {
         return Ok(ReaderOutcome::Skipped(SkipReason::HasBook));
     };
+    let mut urls = first.note.image_urls.clone();
+    urls.extend(
+        article
+            .iter()
+            .flat_map(|article| article.image_urls.iter().cloned()),
+    );
+    let Some(staged) = stage_images(library, &urls, cancel, &document.id) else {
+        return Ok(ReaderOutcome::Cancelled);
+    };
     let (tags, properties) = split_frontmatter(&first.note.frontmatter);
     let new = NewNoteFile {
         title: first.note.title.clone(),
@@ -161,14 +178,9 @@ fn write(
     // The note as written, read back as `latest` is below: `create` answers the text without
     // the newline the file ends with.
     let before = read::get(&library.open, &created.id, None).map_err(text)?;
-    // Images need the note to exist (D14): download them, then plan again with the refs.
-    let mut urls = first.note.image_urls.clone();
-    urls.extend(
-        article
-            .iter()
-            .flat_map(|article| article.image_urls.iter().cloned()),
-    );
-    let images = resolve_images(library, &created.id, &created.path, &urls);
+    // Images are saved into the note's folder once it exists (D14), then planned again with
+    // the refs.
+    let images = save_staged(library, &created.id, staged);
     if images.is_empty() {
         return Ok(ReaderOutcome::Created(created.id));
     }
