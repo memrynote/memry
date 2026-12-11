@@ -9,7 +9,6 @@ use memry_core::api::task_store::NewDesktopTask;
 use memry_core::domain::projects::NewProject;
 use memry_desktop::seams::secure_store::read_device_public;
 use memry_desktop::session::{HeadlessDomainOpen, HeadlessOpen, open_headless_domain};
-use memry_desktop::vault::device::Device;
 
 use super::{app_device, document_rows, ids, opened, profile_of, run_child};
 
@@ -23,9 +22,7 @@ pub(super) fn child(root: &Path) {
         HeadlessDomainOpen::Opened(domain) => domain,
         HeadlessDomainOpen::Refused(_) => panic!("the open was refused"),
     };
-    let Device::Public(device) = &domain.device else {
-        panic!("the process holds a key");
-    };
+    let device = &domain.local_device;
     let vault = &domain.open.vault;
     let tasks = vault.task_store_for(device);
     let project = NewProject {
@@ -74,7 +71,8 @@ fn clock_devices(root: &Path, ids: &[String]) -> BTreeSet<String> {
 }
 
 /// Beside the running app, the domain open writes a project, a task and a custom icon under the device
-/// `device-id.pub` names and nothing else: no Yjs row, no editor, and the app reads both.
+/// `device-id.pub` names and nothing else: no Yjs row, no editor. The app reads both, and its
+/// search finds the task with no reindex.
 #[test]
 fn beside_the_running_app_a_domain_write_ticks_the_published_device_only() {
     let e = opened();
@@ -97,6 +95,9 @@ fn beside_the_running_app_a_domain_write_ticks_the_published_device_only() {
     );
     let icons = open.vault.custom_icons(store).unwrap().list().unwrap();
     assert!(format!("{icons:?}").contains(&ids[1]), "{icons:?}");
+    // In the app's search at once, with no reindex: the domain open keeps `fts_tasks` in step.
+    let found = open.search.search("command".into(), None, 20).unwrap();
+    assert!(format!("{found:?}").contains(&ids[0]), "{found:?}");
 }
 
 /// A vault the headless open refuses is refused here too, and nothing is created: Electron's

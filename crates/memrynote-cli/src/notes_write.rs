@@ -21,11 +21,12 @@ use crate::parse::ParsedCli;
 use crate::values::{js_number, parse_object_value, require_first};
 use crate::{CliError, CliIo, CliResult};
 
-pub fn run(parsed: &ParsedCli, io: &mut dyn CliIo, vault: &VaultContext) -> CliResult {
-    let writer = vault
-        .writer
-        .as_ref()
-        .expect("a write command opens the vault through the headless writer");
+pub fn run(
+    parsed: &ParsedCli,
+    io: &mut dyn CliIo,
+    vault: &VaultContext,
+    writer: &HeadlessWriter,
+) -> CliResult {
     let note = match parsed.subcommand.as_deref() {
         Some("create") => create(parsed, vault, writer)?,
         Some("update") => {
@@ -113,7 +114,7 @@ pub fn run(parsed: &ParsedCli, io: &mut dyn CliIo, vault: &VaultContext) -> CliR
             };
             json!({ "success": success })
         }
-        _ => unreachable!("notes::run routes only the WRITES here"),
+        _ => unreachable!("notes::opener routes only the WRITES here"),
     };
     print(io, parsed.json, Some(&note));
     Ok(())

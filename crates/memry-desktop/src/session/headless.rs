@@ -86,11 +86,19 @@ pub fn open_headless(path: &Path) -> Result<HeadlessOpen, SessionError> {
 
 /// A vault the command line opened for the app's domain owners (tasks, inbox, calendar, ...):
 /// the [`OpenVault`] they take, and the device their writes tick clocks under, the public half
-/// of the app's device key read from `device-id.pub` ([`Device::Public`]). The process holds
-/// no key, so no path can sign and no document editor can be built.
+/// of the app's device key read from `device-id.pub`. An owner that takes a
+/// [`crate::vault::device::Device`] gets [`HeadlessDomain::device`]. The process holds no key,
+/// so no path can sign and no document editor can be built.
 pub struct HeadlessDomain {
     pub open: OpenVault,
-    pub device: Device,
+    pub local_device: LocalDevice,
+}
+
+impl HeadlessDomain {
+    /// The device as the owners that route through [`Device`] take it.
+    pub fn device(&self) -> Device {
+        Device::Public(self.local_device.clone())
+    }
 }
 
 /// What [`open_headless_domain`] found.
@@ -103,8 +111,9 @@ pub enum HeadlessDomainOpen {
 /// [`open_headless`] as an [`OpenVault`] under `device`, with no tier: no watcher, no consumer,
 /// no write-back and no row lane, so it serves the owners that never touch a note's rows or
 /// file. A note or folder write goes through [`super::open_headless_writer`], which builds its
-/// tier on this open. The search index is opened keeping its file
-/// ([`memry_core::api::vault::Vault::search_keeping_index`]): the app may hold it open.
+/// tier on this open. The search index is opened keeping its file, since the app may hold it
+/// open, and keeps `fts_tasks` in step with this process's task writes as the app's search does
+/// ([`memry_core::api::vault::Vault::search_keeping_index_following_tasks`]).
 pub fn open_headless_domain(
     path: &Path,
     device: LocalDevice,
@@ -113,7 +122,7 @@ pub fn open_headless_domain(
         HeadlessOpen::Opened(vault) => Arc::new(vault),
         refused => return Ok(HeadlessDomainOpen::Refused(refused)),
     };
-    let search = vault.search_keeping_index()?;
+    let search = vault.search_keeping_index_following_tasks()?;
     let open = OpenVault {
         path: path.to_path_buf(),
         vault_id: vault.id(),
@@ -127,7 +136,7 @@ pub fn open_headless_domain(
     };
     Ok(HeadlessDomainOpen::Opened(HeadlessDomain {
         open,
-        device: Device::Public(device),
+        local_device: device,
     }))
 }
 

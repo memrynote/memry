@@ -33,6 +33,9 @@ use memry_desktop::launch_env::LaunchEnv;
 use memry_desktop::paths::{AppPaths, default_data_dir, profile_identifier};
 use memry_desktop::registry::{AppConfig, CONFIG_FILE, VaultRegistry};
 
+use memry_desktop::session::{HeadlessDomain, HeadlessWriter};
+
+use crate::context::VaultContext;
 use crate::parse::ParsedCli;
 
 /// The `identifier` of `apps/desktop-tauri/src-tauri/tauri.conf.json` (`build.rs`).
@@ -67,32 +70,34 @@ const NOT_PORTED: &[&str] = &[
     "readwise",
 ];
 
-/// How a group's command opens the vault.
-enum Opens {
-    /// [`context::open`]: read commands.
-    Read,
-    /// [`context::open_writer`] for the listed subcommands, which write notes, folders or tags
-    /// through the headless writer; [`context::open`] for the rest.
-    Writes(&'static [&'static str]),
-    /// [`context::open_domain`]: every command of a group the app's domain owners serve.
+/// How one command opens the vault, with the runner that takes what that open gives, so a
+/// runner never meets an open it did not ask for.
+enum Opener {
+    /// [`context::open`]: no device, nothing but core reads and the open's own records.
+    Read(fn(&ParsedCli, &mut dyn CliIo, &VaultContext) -> CliResult),
+    /// [`context::open_writer`]: the app's note, folder and tag operations.
+    Writer(fn(&ParsedCli, &mut dyn CliIo, &VaultContext, &HeadlessWriter) -> CliResult),
+    /// [`context::open_domain`]: the app's domain owners (tasks, inbox, calendar, ...).
     #[expect(
         dead_code,
         reason = "the first group a domain owner serves opens with it (#3552 Wave 1)"
     )]
-    Domain,
+    Domain(fn(&ParsedCli, &mut dyn CliIo, &VaultContext, &HeadlessDomain) -> CliResult),
 }
 
-type Run = fn(&ParsedCli, &mut dyn CliIo, &context::VaultContext) -> CliResult;
+/// A group's [`Opener`] for one of its subcommands.
+type Opens = fn(&str) -> Opener;
 
-/// The ported command groups of `route`: the group, how it opens the vault, and its runner.
-const GROUPS: &[(&str, Opens, Run)] = &[
-    ("vault", Opens::Read, vault::run),
-    ("locale", Opens::Read, |parsed, io, _| {
-        locale::run(parsed, io)
+/// The ported command groups of `route`: each group's name and the [`Opener`] of each of its
+/// subcommands.
+const GROUPS: &[(&str, Opens)] = &[
+    ("vault", |_| Opener::Read(vault::run)),
+    ("locale", |_| {
+        Opener::Read(|parsed, io, _| locale::run(parsed, io))
     }),
-    ("notes", Opens::Writes(&notes::WRITES), notes::run),
-    ("folders", Opens::Writes(&folders::WRITES), folders::run),
-    ("tags", Opens::Writes(&tags::WRITES), tags::run),
+    ("notes", notes::opener),
+    ("folders", folders::opener),
+    ("tags", tags::opener),
 ];
 
 /// Where the output lines go. Each call is one line without its newline.
@@ -224,22 +229,33 @@ fn run(parsed: &ParsedCli, io: &mut dyn CliIo, deps: &CliDeps) -> CliResult {
         None => registry::resolve_default_vault_path(&deps.registry()?)?,
     };
     vault::check_path(&vault, &deps.cwd)?;
-    let group = GROUPS
-        .iter()
-        .find(|(name, ..)| parsed.command.as_deref() == Some(*name));
-    let subcommand = parsed.subcommand.as_deref().unwrap_or_default();
-    let vault = match group.map(|(_, opens, _)| opens) {
-        Some(Opens::Writes(writes)) if writes.contains(&subcommand) => {
-            context::open_writer(&vault, deps)?
+    let command = parsed.command.as_deref().unwrap_or_default();
+    let Some(opener) = opener(command, parsed.subcommand.as_deref().unwrap_or_default()) else {
+        context::open(&vault, deps)?;
+        if NOT_PORTED.contains(&command) {
+            return Err(not_ported(parsed));
         }
-        Some(Opens::Domain) => context::open_domain(&vault, deps)?,
-        _ => context::open(&vault, deps)?,
+        return Err(USAGE.into());
     };
-    match (group, parsed.command.as_deref()) {
-        (Some((_, _, run)), _) => run(parsed, io, &vault),
-        (None, Some(command)) if NOT_PORTED.contains(&command) => Err(not_ported(parsed)),
-        _ => Err(USAGE.into()),
+    match opener {
+        Opener::Read(run) => run(parsed, io, &context::open(&vault, deps)?),
+        Opener::Writer(run) => {
+            let (vault, writer) = context::open_writer(&vault, deps)?;
+            run(parsed, io, &vault, &writer)
+        }
+        Opener::Domain(run) => {
+            let (vault, domain) = context::open_domain(&vault, deps)?;
+            run(parsed, io, &vault, &domain)
+        }
     }
+}
+
+/// The [`Opener`] of `command subcommand`, `None` for a group with no port.
+fn opener(command: &str, subcommand: &str) -> Option<Opener> {
+    GROUPS
+        .iter()
+        .find(|(name, _)| *name == command)
+        .map(|(_, opener)| opener(subcommand))
 }
 
 /// The error of a command that has no Rust port yet. Only builds of feat/tauri-v2 reach it:
@@ -265,5 +281,43 @@ impl CliIo for ProcessIo {
 
     fn err(&mut self, line: &str) {
         let _ = writeln!(std::io::stderr().lock(), "{line}");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// One row per group, and no group both ported and not: a second row, or a `NOT_PORTED`
+    /// entry, would never be reached.
+    #[test]
+    fn every_group_has_one_row_and_is_not_also_unported() {
+        let names: Vec<&str> = GROUPS.iter().map(|(name, _)| *name).collect();
+        let mut unique = names.clone();
+        unique.sort_unstable();
+        unique.dedup();
+        assert_eq!(unique.len(), names.len(), "{names:?}");
+        for name in names {
+            assert!(!NOT_PORTED.contains(&name), "{name} is in NOT_PORTED");
+        }
+    }
+
+    /// A group picks its open per subcommand: reads need no device, writes get the writer.
+    #[test]
+    fn reads_open_to_read_and_writes_through_the_writer() {
+        for (command, subcommand) in [("notes", "list"), ("folders", "list"), ("tags", "list")] {
+            assert!(matches!(opener(command, subcommand), Some(Opener::Read(_))));
+        }
+        for (command, subcommand) in [
+            ("notes", "create"),
+            ("folders", "rename"),
+            ("tags", "merge"),
+        ] {
+            assert!(matches!(
+                opener(command, subcommand),
+                Some(Opener::Writer(_))
+            ));
+        }
+        assert!(opener("tasks", "list").is_none());
     }
 }
