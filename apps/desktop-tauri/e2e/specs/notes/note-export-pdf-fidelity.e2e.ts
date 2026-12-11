@@ -10,13 +10,11 @@
 // - no blank page, page 1 included;
 // - every side of every page clear of the 36 pt (0.5 in) margin, within 4 pt; the left and top
 //   ink within 4 pt of the range Electron's pages span. The right and bottom ink follow where lines
-//   and pages break, so only the margin holds them. Electron shrinks a page whose content is wider
-//   than the paper, and the 800 px body then sits centred, so the table page's left ink is 67 pt
-//   there: the left ink is what shows a table printed at full size and cut at the margin;
+//   and pages break, so only the margin holds them;
 // - the code and table notes at least half Electron's light-grey background, the image note at
 //   least half Electron's colour, and no colour on the notes without an image;
 // - every cell of the table's last column in the text (pdfium on macOS also reads glyphs cut off
-//   at the page edge, so there the left ink above carries the clipping check);
+//   at the page edge, so there only the render shows a clipped table, #7470);
 // - the title on page 1 and Electron's last line on the last page.
 //
 // Every mismatch of a note is collected before the test fails, and each leg's measurements are
