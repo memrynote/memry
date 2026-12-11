@@ -106,7 +106,7 @@ impl GoogleAccounts {
             // Forget only a token this consent added: tokens are per device, so another vault
             // may use one this device held before.
             if !connected.had_token
-                && let Err(error) = self.oauth.disconnect(&connected.account_id).await
+                && let Err(error) = self.auth.clear(&connected.account_id).await
             {
                 tracing::warn!(
                     scope = SCOPE,
@@ -200,9 +200,13 @@ impl GoogleAccounts {
         Ok(blocking(move || calendar.google_memry_provision(email, row, device_zone())).await??)
     }
 
-    /// `disconnectGoogle`: one account, or every live one. Each account's refresh token is
-    /// revoked and forgotten (a failure is logged), then its mirrors go and its rows are
-    /// tombstoned (synced). Returns how many accounts it touched.
+    /// `disconnectGoogle`: one account, or every live one. Each account's tokens are forgotten
+    /// on this device (a failure is logged), then its mirrors go and its rows are tombstoned
+    /// (synced). Returns how many accounts it touched.
+    ///
+    /// The grant is never revoked at Google: linked devices share one refresh token, so a revoke
+    /// would end every other device's Google auth and leave its push channel unstoppable
+    /// (#7458). The caller stops this device's channels first ([`super::google_sync`]).
     pub async fn disconnect(
         &self,
         open: &OpenVault,
@@ -215,7 +219,7 @@ impl GoogleAccounts {
             None => self.account_ids(&calendar).await?,
         };
         for id in &ids {
-            if let Err(error) = self.oauth.disconnect(id).await {
+            if let Err(error) = self.auth.clear(id).await {
                 tracing::warn!(scope = SCOPE, "Google Calendar disconnect failed: {error}");
             }
             let (writer, key) = (calendar.clone(), id.clone());
@@ -290,15 +294,16 @@ impl GoogleAccounts {
         }
     }
 
-    /// Sign-out (`session-teardown.ts` logout): every live account of the vault is revoked and
-    /// both its tokens forgotten, whatever its refresh token reads as
-    /// (`listGoogleAccountIds`); the synced rows stay, so another device keeps syncing them. A
-    /// failure is logged. Returns how many it went through.
+    /// Sign-out (`session-teardown.ts` logout): both tokens of every live account of the vault
+    /// are forgotten on this device, whatever its refresh token reads as
+    /// (`listGoogleAccountIds`), with no revoke, as [`Self::disconnect`]; the synced rows stay,
+    /// so another device keeps syncing them. A failure is logged. Returns how many it went
+    /// through.
     pub async fn forget_local(&self, open: &OpenVault) -> Result<usize, GoogleAccountError> {
         let calendar = self.calendar(open).await?;
         let local = self.account_ids(&calendar).await?;
         for id in &local {
-            if let Err(error) = self.oauth.disconnect(id).await {
+            if let Err(error) = self.auth.clear(id).await {
                 tracing::warn!(
                     scope = SCOPE,
                     "Google Calendar disconnect failed during logout: {error}"

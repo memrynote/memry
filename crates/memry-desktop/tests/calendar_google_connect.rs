@@ -1,7 +1,8 @@
 //! The Google connect flow over a real vault (`google-provider.ts` `connectGoogle`,
 //! `disconnectGoogle`, `status.ts`): connect writes the account row and one row per calendar
-//! (the primary shown), a failed calendar list still connects the primary, disconnect revokes,
-//! forgets and archives, and a vault closed during the consent takes no write. Google is the
+//! (the primary shown), a failed calendar list still connects the primary, disconnect forgets
+//! and archives but never revokes the grant other devices share, and a vault closed during the
+//! consent takes no write. Google is the
 //! local fake of `calendar_google.rs`; the keychain is a fake. No real account is used.
 
 use std::path::PathBuf;
@@ -198,15 +199,16 @@ async fn a_failed_calendar_list_still_connects_the_primary() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn disconnect_revokes_forgets_and_archives_every_account() {
+async fn disconnect_forgets_and_archives_every_account_and_never_revokes() {
     let rig = Rig::new(Ok(two_calendars())).await;
     let open = rig.open("vault").await;
     rig.connect(&open).await.unwrap();
     assert_eq!(rig.accounts.disconnect(&open, None).await.unwrap(), 1);
 
-    let revoked = rig.fake.seen("/revoke");
-    assert_eq!(revoked.len(), 1);
-    assert!(revoked[0].body.contains("token=ref-1"));
+    assert!(
+        rig.fake.seen("/revoke").is_empty(),
+        "the shared grant stays"
+    );
     assert_eq!(rig.fake.secret("refresh-token"), None);
     assert_eq!(rig.fake.secret("access-token"), None);
     assert!(google_sources(&open).is_empty());
@@ -282,7 +284,7 @@ async fn a_vault_closed_during_the_consent_takes_no_write() {
         None,
         "no orphan token stays"
     );
-    assert_eq!(rig.fake.seen("/revoke").len(), 1);
+    assert!(rig.fake.seen("/revoke").is_empty(), "the grant stays");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -308,7 +310,7 @@ async fn a_closed_vault_keeps_the_token_of_an_account_connected_before() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn sign_out_revokes_and_forgets_the_tokens_and_keeps_the_rows() {
+async fn sign_out_forgets_the_tokens_keeps_the_rows_and_never_revokes() {
     let rig = Rig::new(Ok(two_calendars())).await;
     let open = rig.open("vault").await;
     rig.connect(&open).await.unwrap();
@@ -316,7 +318,10 @@ async fn sign_out_revokes_and_forgets_the_tokens_and_keeps_the_rows() {
     assert_eq!(rig.accounts.forget_local(&open).await.unwrap(), 1);
     assert_eq!(rig.fake.secret("refresh-token"), None);
     assert_eq!(rig.fake.secret("access-token"), None);
-    assert_eq!(rig.fake.seen("/revoke").len(), 1);
+    assert!(
+        rig.fake.seen("/revoke").is_empty(),
+        "the shared grant stays"
+    );
     assert!(
         google_sources(&open)
             .iter()

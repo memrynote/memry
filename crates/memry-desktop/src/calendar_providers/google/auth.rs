@@ -63,7 +63,6 @@ pub(super) struct GoogleEndpoints {
     pub(super) consent: Url,
     /// The OAuth token endpoint.
     pub(super) grant_url: String,
-    pub(super) revoke: String,
     pub(super) userinfo: String,
     /// The Calendar API v3 base; a call appends its path.
     pub(super) api: String,
@@ -75,7 +74,6 @@ impl GoogleEndpoints {
             consent: Url::parse("https://accounts.google.com/o/oauth2/v2/auth")
                 .expect("the Google consent URL parses"),
             grant_url: "https://oauth2.googleapis.com/token".to_owned(),
-            revoke: "https://oauth2.googleapis.com/revoke".to_owned(),
             userinfo: "https://www.googleapis.com/oauth2/v2/userinfo".to_owned(),
             api: "https://www.googleapis.com/calendar/v3".to_owned(),
         }
@@ -91,7 +89,6 @@ impl GoogleEndpoints {
         Self {
             consent,
             grant_url: format!("{origin}/token"),
-            revoke: format!("{origin}/revoke"),
             userinfo: format!("{origin}/oauth2/v2/userinfo"),
             api: format!("{origin}/calendar/v3"),
         }

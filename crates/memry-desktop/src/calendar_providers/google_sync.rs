@@ -540,7 +540,7 @@ impl GoogleRunner {
     }
 
     /// Sign-out (`session-teardown.ts:61-75`): the runner stops, every Google account of the open
-    /// vault is revoked and forgotten (its rows stay), then the runner starts again, which ends
+    /// vault is forgotten here (its rows stay), then the runner starts again, which ends
     /// at once with no token left. Nothing to forget with no vault open.
     pub async fn sign_out(self: &Arc<Self>) {
         let runner = self.clone();

@@ -70,7 +70,6 @@ pub const GRANTED: &str = "openid https://www.googleapis.com/auth/userinfo.email
 pub fn google(exchange: Value) -> impl Fn(&Seen) -> Reply + Send + Sync + 'static {
     move |seen| match (seen.method.as_str(), url_of(seen).path()) {
         ("POST", "/token") => reply(200, exchange.clone()),
-        ("POST", "/revoke") => reply(200, json!({})),
         ("GET", "/oauth2/v2/userinfo") => reply(
             200,
             json!({"email": EMAIL, "verified_email": true, "name": "Me"}),
@@ -342,21 +341,6 @@ async fn an_unanswered_attempt_times_out_and_a_newer_one_replaces_it() {
     assert!(second.is_ok(), "{second:?}");
     let first = first.await.unwrap().unwrap_err();
     assert!(matches!(first, GoogleError::Superseded), "{first:?}");
-}
-
-#[tokio::test]
-async fn disconnect_revokes_and_forgets_even_when_revoke_fails() {
-    for status in [200, 500] {
-        let fake = Fake::new(None, move |_: &Seen| reply(status, json!({}))).await;
-        fake.seed(Some("a"), Some("r"));
-        GoogleOAuth::new(fake.auth.clone())
-            .disconnect(EMAIL)
-            .await
-            .unwrap();
-        let revoke = form(&fake.seen("/revoke")[0]);
-        assert_eq!(field(&revoke, "token").as_deref(), Some("r"));
-        assert_eq!(fake.secrets.len(), 0, "{status}");
-    }
 }
 
 /// A Google whose API takes only `Bearer new` and whose token endpoint hands out `new`.
@@ -736,8 +720,8 @@ async fn a_network_error_never_shows_the_calendar_id_or_cursor() {
 }
 
 /// The e2e suite's fake Google (`MEMRY_TEST_GOOGLE_ORIGIN`): the consent, the token exchange,
-/// the identity, the API and the revoke all go to the one origin, on Google's paths, with the
-/// e2e client and never the build's id or secret.
+/// the identity and the API all go to the one origin, on Google's paths, with the e2e client and
+/// never the build's id or secret.
 #[tokio::test]
 async fn a_test_origin_takes_every_google_endpoint_and_the_e2e_client() {
     const FAKE_HOST: &[&str] = &["google.test"];
@@ -756,7 +740,6 @@ async fn a_test_origin_takes_every_google_endpoint_and_the_e2e_client() {
         .connect(&*browser(&opened, Some("code=the-code")))
         .await
         .unwrap();
-    oauth.disconnect(EMAIL).await.unwrap();
 
     assert_eq!(connection.account_id, EMAIL);
     assert_eq!(connection.primary_calendar.title, "Mine");
@@ -782,7 +765,6 @@ async fn a_test_origin_takes_every_google_endpoint_and_the_e2e_client() {
             at_fake("/token"),
             at_fake("/oauth2/v2/userinfo"),
             at_fake("/calendar/v3/users/me/calendarList/primary"),
-            at_fake("/revoke"),
         ]
     );
     let exchange = form(&seen[0]);

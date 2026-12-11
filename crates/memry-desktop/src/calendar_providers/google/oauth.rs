@@ -335,26 +335,6 @@ impl GoogleOAuth {
         read_api(response, operation).await
     }
 
-    /// `disconnectGoogleCalendar`: revokes the refresh token at Google (a failure is logged and
-    /// ignored), then forgets both tokens on this device.
-    pub async fn disconnect(&self, account_id: &str) -> Result<(), GoogleError> {
-        if let Some(refresh) = self.auth.tokens(account_id).await?.refresh {
-            let revoked = post_form(
-                &self.auth,
-                &self.auth.endpoints.revoke,
-                &[("token", refresh.as_str())],
-            )
-            .await;
-            if let Err(error) = revoked {
-                tracing::warn!(
-                    scope = SCOPE,
-                    "Failed to revoke Google Calendar token (non-blocking): {error}"
-                );
-            }
-        }
-        self.auth.clear(account_id).await
-    }
-
     /// `hasGoogleCalendarLocalAuth`.
     pub async fn has_local_auth(&self, account_id: &str) -> Result<bool, GoogleError> {
         self.auth.has_local_auth(account_id).await
