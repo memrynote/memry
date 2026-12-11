@@ -39,7 +39,7 @@
         "tabs"
       ],
       "exit": 0,
-      "stdout": "{\"restoreSessionOnStart\":true,\"tabCloseButton\":\"hover\"}\n",
+      "stdout": "{\"<id1>\":true,\"tabCloseButton\":\"hover\"}\n",
       "stderr": ""
     },
     {
@@ -72,7 +72,7 @@
         "inbox"
       ],
       "exit": 0,
-      "stdout": "{\"reviewReminderEnabled\":false,\"reviewReminderTime\":\"18:00\",\"imageFilingMode\":\"embed\",\"imageFilingModeRemembered\":false}\n",
+      "stdout": "{\"<id2>\":false,\"reviewReminderTime\":\"18:00\",\"imageFilingMode\":\"embed\",\"imageFilingModeRemembered\":false}\n",
       "stderr": ""
     },
     {

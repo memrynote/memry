@@ -1,5 +1,6 @@
 //! Device-local rows of the import that are no sync records: an Inbox capture's tags, its
-//! pending file upload and its background jobs (Step 27), and the events of a calendar feed
+//! pending file upload, its background jobs and the feedback on filing suggestions (Step 27),
+//! and the events of a calendar feed
 //! each device fetches itself (spec 007 §5 F1), and the calendars of a device-only provider.
 //! Nothing here reaches `sync_items` or the outbox.
 //! Also Electron's local settings rows into `local_settings` and the two `meta` keys Electron
@@ -41,6 +42,22 @@ pub struct ImportInboxJob {
     pub completed_at: Option<i64>,
     pub created_at: i64,
     pub updated_at: i64,
+}
+
+/// One `inbox_suggestion_feedback` row (`domain::inbox::feedback`): `accepted` 0 or 1, the tag
+/// columns JSON text, `created_at` epoch ms.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ImportSuggestionFeedback {
+    pub id: String,
+    pub item_id: String,
+    pub item_type: String,
+    pub suggested_to: String,
+    pub actual_to: String,
+    pub accepted: bool,
+    pub confidence: i64,
+    pub suggested_tags: String,
+    pub actual_tags: String,
+    pub created_at: i64,
 }
 
 /// One `calendar_local_events` row: an event of a device-local mirror. Time columns are the
@@ -129,6 +146,34 @@ impl ImportWriter {
                     job.completed_at,
                     job.created_at,
                     job.updated_at,
+                ],
+            )
+            .map_err(failed)?;
+        }
+        tx.commit().map_err(failed)
+    }
+
+    pub fn put_suggestion_feedback(
+        &mut self,
+        rows: &[ImportSuggestionFeedback],
+    ) -> Result<(), StorageError> {
+        let tx = nested_tx::begin(&self.data).map_err(failed)?;
+        for f in rows {
+            tx.execute(
+                "INSERT INTO inbox_suggestion_feedback (id, item_id, item_type, suggested_to,
+                   actual_to, accepted, confidence, suggested_tags, actual_tags, created_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+                params![
+                    f.id,
+                    f.item_id,
+                    f.item_type,
+                    f.suggested_to,
+                    f.actual_to,
+                    f.accepted,
+                    f.confidence,
+                    f.suggested_tags,
+                    f.actual_tags,
+                    f.created_at,
                 ],
             )
             .map_err(failed)?;

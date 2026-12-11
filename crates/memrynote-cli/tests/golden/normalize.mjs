@@ -20,10 +20,11 @@ export function expandTokens(value, dirs, aliases) {
   return value
 }
 
-// A uuid, a TypeScript note id (`createId`: the prefix and 12 nanoid characters) or a Rust
-// note id (`NotesWriter::new_note_id`: 32 lowercase hex digits).
+// A uuid, a TypeScript note id (`createId`: the prefix and 12 nanoid characters), a Rust note id
+// (`NotesWriter::new_note_id`: 32 lowercase hex digits), or a Rust record id (`new_task_id`: a
+// nanoid, 21 characters of `A-Za-z0-9_-`), which is a whole run of those characters (group 1).
 const UUID =
-  /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\bnote_[A-Za-z0-9_-]{12}|\b[0-9a-f]{32}\b/g
+  /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\bnote_[A-Za-z0-9_-]{12}|\b[0-9a-f]{32}\b|([A-Za-z0-9_-]+)/g
 const ISO = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})/g
 const MS = /\b\d{13}\b/g
 // A measured run time (`vault reindex`): it differs between any two runs.
@@ -46,7 +47,8 @@ export function normalize(text, dirs, ids = new Map()) {
     out = out.split(dir).join(token)
   }
   out = out.replace(BELOW_TOKEN, (run) => run.replace(/\\\\|\\/g, '/'))
-  out = out.replace(UUID, (id) => {
+  out = out.replace(UUID, (id, run) => {
+    if (run !== undefined && run.length !== 21) return run
     if (!ids.has(id)) ids.set(id, `<id${ids.size + 1}>`)
     return ids.get(id)
   })
@@ -63,6 +65,7 @@ export const NORMALIZE_CASES = [
   '2026-01-02T03:04:05.678Z 2026-01-02T03:04:05Z 2026-01-02T03:04:05.678+03:00 2026-01-02',
   '1767225600000 12345678901234 123456789012 a1767225600000',
   'undefined\n\n',
+  '{"id":"V1StGXR8_Z5jdHi6B-myT"} -IBCDGZTMsdH8qraIPTOT,kGc49Erge1Pf3m17iBVfu-x V1StGXR8_Z5jdHi6B-myT_ short-run',
   '{"durationMs":12} {\n  "durationMs": 3,\n  "notes": 0\n}',
   String.raw`mkdir '/tmp/x\appdata\f\.memry' "/tmp/x/vault\\a\\b" "/tmp/x/home\""`
 ]

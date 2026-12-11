@@ -19,6 +19,8 @@ pub mod parse;
 mod registry;
 mod settings;
 pub mod shim;
+mod tag_categories;
+mod tag_schema;
 mod tags;
 mod values;
 mod vault;
@@ -43,8 +45,8 @@ pub const BASE_IDENTIFIER: &str = env!("MEMRYNOTE_BASE_IDENTIFIER");
 const USAGE: &str = "Usage: memrynote [--vault <path>] <vault|notes|folders|properties|folder-view|tasks|projects|inbox|journal|tags|settings|locale|reminders|templates|bookmarks|saved-filters|calendar|sync|agent|graph|search|canvas|home-pages|icons|import|readwise>";
 
 /// The command groups of `route` that have no Rust port yet. Each stage of #3552 removes the
-/// groups it ports; `vault`, `locale`, `settings`, `notes`, `folders` and `tags` dispatch inside their
-/// modules.
+/// groups it ports; `vault`, `locale`, `settings`, `notes`, `folders` and `tags` dispatch inside
+/// their modules.
 const NOT_PORTED: [&str; 20] = [
     "properties",
     "folder-view",
@@ -211,7 +213,7 @@ fn writes(parsed: &ParsedCli) -> bool {
     match parsed.command.as_deref() {
         Some("notes") => notes::WRITES.contains(&subcommand),
         Some("folders") => folders::WRITES.contains(&subcommand),
-        Some("tags") => tags::WRITES.contains(&subcommand),
+        Some("tags") => tags::writes(parsed),
         _ => false,
     }
 }

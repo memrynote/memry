@@ -1735,5 +1735,13 @@
     "entryJoin": "加入測試",
     "entrySent": "邀請已寄送至 {email}",
     "sendAgain": "重新寄送"
+  },
+  "externalLink": {
+    "title": "無法開啟你的瀏覽器。",
+    "body": "複製連結，並在這台電腦的瀏覽器中開啟。完成之前請保持 memrynote 開啟。",
+    "label": "連結",
+    "copy": "複製連結",
+    "copied": "已複製連結。",
+    "copyFailed": "無法複製連結。請從上方欄位選取並複製。"
   }
 }
