@@ -85,17 +85,33 @@ async function sceneElements(page: Page, canvasId: string): Promise<SceneElement
   return parsed.elements ?? []
 }
 
-/** Dispatches a canvas-item drop at a client point offset from the canvas center. */
+/**
+ * Dispatches a canvas-item drop at a client point offset from the center of the `editor`th
+ * mounted canvas editor.
+ */
 async function dropItem(
   page: Page,
   entityType: string,
   entityId: string,
   dx = 0,
-  dy = 0
+  dy = 0,
+  editor = 0
 ): Promise<void> {
   await page.evaluate(
-    ({ type, id, ddx, ddy }: { type: string; id: string; ddx: number; ddy: number }) => {
-      const wrapper = document.querySelector('[data-canvas-editor]') as HTMLElement
+    ({
+      type,
+      id,
+      ddx,
+      ddy,
+      nth
+    }: {
+      type: string
+      id: string
+      ddx: number
+      ddy: number
+      nth: number
+    }) => {
+      const wrapper = document.querySelectorAll('[data-canvas-editor]')[nth] as HTMLElement
       const r = wrapper.getBoundingClientRect()
       const dt = new DataTransfer()
       dt.setData(
@@ -111,7 +127,7 @@ async function dropItem(
       Object.defineProperty(ev, 'dataTransfer', { value: dt })
       wrapper.dispatchEvent(ev)
     },
-    { type: entityType, id: entityId, ddx: dx, ddy: dy }
+    { type: entityType, id: entityId, ddx: dx, ddy: dy, nth: editor }
   )
 }
 
@@ -314,6 +330,40 @@ test.describe('Spatial canvas — in-place editing (M6)', () => {
         { timeout: 20000 }
       )
       .toBe(1)
+  })
+
+  // Two live editors of one canvas (#7409): ⌘\ / Ctrl+\ clones the canvas tab into a second
+  // pane, so both panes mount an editor. A card dropped in one shows in the other, and a card then
+  // dropped in the other saves over the first one instead of keeping it as a conflict copy.
+  test("a canvas open in two panes shows each pane the other's edits, without a conflict copy", async ({
+    page
+  }) => {
+    test.setTimeout(TIMEOUT_MS)
+    await openVault(page)
+    await setSpatialCanvasFlag(page, true)
+    const canvasId = await createCanvasFromSidebar(page)
+    const first = await seedNote(page, `Left ${Date.now()}`, 'left')
+    const second = await seedNote(page, `Right ${Date.now()}`, 'right')
+
+    await page.keyboard.press(`${MOD}+\\`)
+    await expect(page.locator('[data-canvas-editor]')).toHaveCount(2, { timeout: 20000 })
+    await expect(page.locator('.excalidraw')).toHaveCount(2, { timeout: 20000 })
+
+    await dropItem(page, 'note', first, 0, 0, 0)
+    await expect.poll(() => cardRectCount(page, canvasId, first), { timeout: 20000 }).toBe(1)
+    // The other pane took the save in: the card is drawn in both.
+    await expect(page.locator(`[data-canvas-card-entity="note:${first}"]`)).toHaveCount(2, {
+      timeout: 20000
+    })
+
+    await dropItem(page, 'note', second, 0, 0, 1)
+    await expect.poll(() => cardRectCount(page, canvasId, second), { timeout: 20000 }).toBe(1)
+    expect(await cardRectCount(page, canvasId, first)).toBe(1)
+    await expect(page.locator(`[data-canvas-card-entity="note:${second}"]`)).toHaveCount(2, {
+      timeout: 20000
+    })
+    const list = await invoke<{ canvases: { id: string }[] }>(page, 'canvas_list')
+    expect(list.canvases.map((c) => c.id)).toEqual([canvasId])
   })
 
   test('↗ redirect and double-click do not cross-fire (matrix #20)', async ({ page }) => {

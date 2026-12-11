@@ -1,4 +1,18 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+
+const mocks = vi.hoisted(() => ({
+  get: vi.fn(),
+  listeners: new Set<(event: { canvas: { id: string; updatedAt: number } }) => void>()
+}))
+
+vi.mock('@/services/canvas-service', () => ({
+  canvasService: { get: (id: string) => mocks.get(id) },
+  onCanvasUpdated: (listener: (event: { canvas: { id: string; updatedAt: number } }) => void) => {
+    mocks.listeners.add(listener)
+    return () => mocks.listeners.delete(listener)
+  }
+}))
+
 import {
   getLiveCanvas,
   registerLiveCanvas,
@@ -9,8 +23,13 @@ import {
 const makeHandle = (): LiveCanvasHandle => ({
   getElements: () => [],
   updateScene: () => {},
-  flush: async () => {}
+  flush: async () => {},
+  catchUp: vi.fn(async () => {})
 })
+
+const announce = (id: string, updatedAt: number): void => {
+  for (const listener of mocks.listeners) listener({ canvas: { id, updatedAt } })
+}
 
 describe('renderer live canvas registry', () => {
   it('returns a registered handle and null after unregister', () => {
@@ -50,5 +69,37 @@ describe('renderer live canvas registry', () => {
     expect(getLiveCanvas('c3')).toBe(tab)
     unregisterLiveCanvas('c3', tab)
     expect(getLiveCanvas('c3')).toBeNull()
+  })
+
+  it('hands every editor of a saved canvas one read, and stops listening with none mounted', async () => {
+    const stored = { id: 'c4', updatedAt: 7 }
+    mocks.get.mockResolvedValue(stored)
+    const tab = makeHandle()
+    const pane = makeHandle()
+    const other = makeHandle()
+    // Each editor asks for the read; the window reads the canvas once.
+    const reading = (handle: LiveCanvasHandle): void => {
+      vi.mocked(handle.catchUp).mockImplementation(async (_at, read) => {
+        expect(await read()).toBe(stored)
+      })
+    }
+    reading(tab)
+    reading(pane)
+    registerLiveCanvas('c4', tab)
+    registerLiveCanvas('c4', pane)
+    registerLiveCanvas('c5', other)
+    expect(mocks.listeners.size).toBe(1)
+
+    announce('c4', 7)
+    await vi.waitFor(() => expect(pane.catchUp).toHaveBeenCalledOnce())
+    expect(tab.catchUp).toHaveBeenCalledWith(7, expect.any(Function))
+    expect(other.catchUp).not.toHaveBeenCalled()
+    await vi.waitFor(() => expect(mocks.get).toHaveBeenCalledOnce())
+
+    unregisterLiveCanvas('c4', tab)
+    unregisterLiveCanvas('c4', pane)
+    expect(mocks.listeners.size).toBe(1)
+    unregisterLiveCanvas('c5', other)
+    expect(mocks.listeners.size).toBe(0)
   })
 })
