@@ -16,7 +16,9 @@
 //! the core there.
 
 use std::path::Path;
+use std::sync::Arc;
 
+use memry_core::api::auth::LocalDevice;
 use memry_core::api::errors::StorageError;
 use memry_core::api::vault::Vault;
 use memry_core::domain::notes::identity::{VAULT_ORIGIN_META_KEY, mints_beside_electron};
@@ -24,8 +26,10 @@ use memry_core::storage::OpenOptions;
 use memry_core::storage::recovery::marker_path;
 use rusqlite::{Connection, OpenFlags, OptionalExtension as _};
 
-use super::SessionError;
 use super::open::{core_dir, prepare_core_dir, record_origin};
+use super::{OpenVault, SessionError};
+use crate::sync::first_sync_running::FirstSyncRunning;
+use crate::vault::device::Device;
 
 /// What [`open_headless`] found. Every variant but `Opened` created and changed nothing.
 pub enum HeadlessOpen {
@@ -78,6 +82,53 @@ pub fn open_headless(path: &Path) -> Result<HeadlessOpen, SessionError> {
     // the Electron import could take it for one no app opened and replace it.
     record_origin(path, &vault)?;
     Ok(HeadlessOpen::Opened(vault))
+}
+
+/// A vault the command line opened for the app's domain owners (tasks, inbox, calendar, ...):
+/// the [`OpenVault`] they take, and the device their writes tick clocks under, the public half
+/// of the app's device key read from `device-id.pub` ([`Device::Public`]). The process holds
+/// no key, so no path can sign and no document editor can be built.
+pub struct HeadlessDomain {
+    pub open: OpenVault,
+    pub device: Device,
+}
+
+/// What [`open_headless_domain`] found.
+pub enum HeadlessDomainOpen {
+    Opened(HeadlessDomain),
+    /// [`open_headless`]'s answer when it opened nothing; nothing was created or changed.
+    Refused(HeadlessOpen),
+}
+
+/// [`open_headless`] as an [`OpenVault`] under `device`, with no tier: no watcher, no consumer,
+/// no write-back and no row lane, so it serves the owners that never touch a note's rows or
+/// file. A note or folder write goes through [`super::open_headless_writer`], which builds its
+/// tier on this open. The search index is opened keeping its file
+/// ([`memry_core::api::vault::Vault::search_keeping_index`]): the app may hold it open.
+pub fn open_headless_domain(
+    path: &Path,
+    device: LocalDevice,
+) -> Result<HeadlessDomainOpen, SessionError> {
+    let vault = match open_headless(path)? {
+        HeadlessOpen::Opened(vault) => Arc::new(vault),
+        refused => return Ok(HeadlessDomainOpen::Refused(refused)),
+    };
+    let search = vault.search_keeping_index()?;
+    let open = OpenVault {
+        path: path.to_path_buf(),
+        vault_id: vault.id(),
+        name: path
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default(),
+        vault,
+        search,
+        first_sync: FirstSyncRunning::default(),
+    };
+    Ok(HeadlessDomainOpen::Opened(HeadlessDomain {
+        open,
+        device: Device::Public(device),
+    }))
 }
 
 /// Electron's `.memry/data.db` with no core beside it: no import has brought the vault over.

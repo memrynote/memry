@@ -47,7 +47,9 @@ use memry_core::api::vault::Vault;
 
 pub use error::SessionError;
 pub(crate) use headless::unimported_electron;
-pub use headless::{HeadlessOpen, open_headless};
+pub use headless::{
+    HeadlessDomain, HeadlessDomainOpen, HeadlessOpen, open_headless, open_headless_domain,
+};
 pub use headless_writer::{
     HeadlessWriter, HeadlessWriterError, HeadlessWriterOpen, ROWS_WAIT, open_headless_writer,
     open_headless_writer_with_trash,

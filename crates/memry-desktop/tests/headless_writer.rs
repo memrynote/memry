@@ -1,9 +1,10 @@
 //! The command line's writer (`session::open_headless_writer`, #3552 Q3 design PR 2) in a real
 //! second process: this test binary run again as [`child_process`], writing the vault with the
 //! app closed, beside the running app, or killed in the middle of a create. Its own target: it
-//! re-runs its binary.
+//! re-runs its binary. [`headless_domain`] runs the domain open the same way.
 
 mod device_key;
+mod headless_domain;
 mod vault_env;
 
 use std::collections::BTreeSet;
@@ -108,6 +109,9 @@ fn child_process() {
     let spec = spec.into_string().expect("utf-8 spec");
     let (root, mode) = spec.split_once('|').expect("spec");
     let root = PathBuf::from(root);
+    if mode == "domain" {
+        return headless_domain::child(&root);
+    }
     let w = writer(&root);
     let args: Vec<&str> = mode.split(':').collect();
     match args.as_slice() {

@@ -42,9 +42,8 @@ pub const BASE_IDENTIFIER: &str = env!("MEMRYNOTE_BASE_IDENTIFIER");
 const USAGE: &str = "Usage: memrynote [--vault <path>] <vault|notes|folders|properties|folder-view|tasks|projects|inbox|journal|tags|settings|locale|reminders|templates|bookmarks|saved-filters|calendar|sync|agent|graph|search|canvas|home-pages|icons|import|readwise>";
 
 /// The command groups of `route` that have no Rust port yet. Each stage of #3552 removes the
-/// groups it ports; `vault`, `locale`, `notes`, `folders` and `tags` dispatch inside their
-/// modules.
-const NOT_PORTED: [&str; 21] = [
+/// groups it ports and adds them to [`GROUPS`].
+const NOT_PORTED: &[&str] = &[
     "properties",
     "folder-view",
     "tasks",
@@ -66,6 +65,34 @@ const NOT_PORTED: [&str; 21] = [
     "icons",
     "import",
     "readwise",
+];
+
+/// How a group's command opens the vault.
+enum Opens {
+    /// [`context::open`]: read commands.
+    Read,
+    /// [`context::open_writer`] for the listed subcommands, which write notes, folders or tags
+    /// through the headless writer; [`context::open`] for the rest.
+    Writes(&'static [&'static str]),
+    /// [`context::open_domain`]: every command of a group the app's domain owners serve.
+    #[expect(
+        dead_code,
+        reason = "the first group a domain owner serves opens with it (#3552 Wave 1)"
+    )]
+    Domain,
+}
+
+type Run = fn(&ParsedCli, &mut dyn CliIo, &context::VaultContext) -> CliResult;
+
+/// The ported command groups of `route`: the group, how it opens the vault, and its runner.
+const GROUPS: &[(&str, Opens, Run)] = &[
+    ("vault", Opens::Read, vault::run),
+    ("locale", Opens::Read, |parsed, io, _| {
+        locale::run(parsed, io)
+    }),
+    ("notes", Opens::Writes(&notes::WRITES), notes::run),
+    ("folders", Opens::Writes(&folders::WRITES), folders::run),
+    ("tags", Opens::Writes(&tags::WRITES), tags::run),
 ];
 
 /// Where the output lines go. Each call is one line without its newline.
@@ -197,33 +224,20 @@ fn run(parsed: &ParsedCli, io: &mut dyn CliIo, deps: &CliDeps) -> CliResult {
         None => registry::resolve_default_vault_path(&deps.registry()?)?,
     };
     vault::check_path(&vault, &deps.cwd)?;
-    let vault = if writes(parsed) {
-        context::open_writer(&vault, deps)?
-    } else {
-        context::open(&vault, deps)?
-    };
-    route(parsed, io, &vault)
-}
-
-/// The commands that write notes, folders or tags, which open the vault through the headless writer.
-fn writes(parsed: &ParsedCli) -> bool {
+    let group = GROUPS
+        .iter()
+        .find(|(name, ..)| parsed.command.as_deref() == Some(*name));
     let subcommand = parsed.subcommand.as_deref().unwrap_or_default();
-    match parsed.command.as_deref() {
-        Some("notes") => notes::WRITES.contains(&subcommand),
-        Some("folders") => folders::WRITES.contains(&subcommand),
-        Some("tags") => tags::WRITES.contains(&subcommand),
-        _ => false,
-    }
-}
-
-fn route(parsed: &ParsedCli, io: &mut dyn CliIo, vault: &context::VaultContext) -> CliResult {
-    match parsed.command.as_deref() {
-        Some("vault") => vault::run(parsed, io, vault),
-        Some("locale") => locale::run(parsed, io),
-        Some("notes") => notes::run(parsed, io, vault),
-        Some("folders") => folders::run(parsed, io, vault),
-        Some("tags") => tags::run(parsed, io, vault),
-        Some(command) if NOT_PORTED.contains(&command) => Err(not_ported(parsed)),
+    let vault = match group.map(|(_, opens, _)| opens) {
+        Some(Opens::Writes(writes)) if writes.contains(&subcommand) => {
+            context::open_writer(&vault, deps)?
+        }
+        Some(Opens::Domain) => context::open_domain(&vault, deps)?,
+        _ => context::open(&vault, deps)?,
+    };
+    match (group, parsed.command.as_deref()) {
+        (Some((_, _, run)), _) => run(parsed, io, &vault),
+        (None, Some(command)) if NOT_PORTED.contains(&command) => Err(not_ported(parsed)),
         _ => Err(USAGE.into()),
     }
 }

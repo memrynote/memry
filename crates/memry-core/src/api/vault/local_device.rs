@@ -13,9 +13,11 @@ use crate::api::journal::Journal;
 use crate::api::notes_write::NotesWriter;
 use crate::api::settings::Settings;
 use crate::api::tag_hub::TagHub;
+use crate::api::task_store::TaskStore;
 use crate::api::tasks::Tasks;
 use crate::api::vault::Vault;
 use crate::domain::app_settings::AppSettings;
+use crate::domain::custom_icons::CustomIconStore;
 use crate::domain::property_admin::records::DefinitionRecords;
 use crate::domain::template_store::TemplateStore;
 
@@ -28,6 +30,19 @@ impl Vault {
     /// [`Vault::tasks`] under `device`.
     pub fn tasks_for(&self, device: &LocalDevice) -> Arc<Tasks> {
         Arc::new(Tasks::for_device(self.db.clone(), device))
+    }
+
+    /// [`Vault::task_store`] under `device`. Its writes reach the vault's
+    /// [`Vault::follow_task_status`] follower as the store-taking one's do.
+    #[doc(hidden)]
+    pub fn task_store_for(&self, device: &LocalDevice) -> TaskStore {
+        TaskStore::for_device(self.db.clone(), device, self.task_status.clone())
+    }
+
+    /// [`Vault::custom_icons`] under `device`.
+    #[doc(hidden)]
+    pub fn custom_icons_for(&self, device: &LocalDevice) -> CustomIconStore {
+        CustomIconStore::for_device(self.db.clone(), device)
     }
 
     /// [`Vault::journal`] under `device`.

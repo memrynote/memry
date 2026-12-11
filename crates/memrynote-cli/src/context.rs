@@ -17,8 +17,8 @@ use memry_desktop::electron_import::profile::locate_profile;
 use memry_desktop::notes::error::NotesError;
 use memry_desktop::seams::secure_store::{DevicePublicError, read_device_public};
 use memry_desktop::session::{
-    HeadlessOpen, HeadlessWriter, HeadlessWriterError, HeadlessWriterOpen, open_headless,
-    open_headless_writer,
+    HeadlessDomain, HeadlessDomainOpen, HeadlessOpen, HeadlessWriter, HeadlessWriterError,
+    HeadlessWriterOpen, open_headless, open_headless_domain, open_headless_writer,
 };
 use memry_desktop::vault::config::{self, ConfigRead};
 
@@ -42,12 +42,18 @@ pub const IMPORT_MARKER: &str = "electron-import.json";
 
 /// An open vault. `path` is the vault as the command line named it (`vaultPath`), `root` the
 /// folder it resolves to. `writer` is set for a command that writes notes or folders
-/// ([`open_writer`]); `vault` is then the writer's.
+/// ([`open_writer`]), `domain` for a command of a group the app's domain owners serve
+/// ([`open_domain`]); `vault` is then theirs.
 pub struct VaultContext {
     pub path: String,
     pub root: PathBuf,
     pub vault: Arc<Vault>,
     pub writer: Option<HeadlessWriter>,
+    #[expect(
+        dead_code,
+        reason = "the first group a domain owner serves reads it (#3552 Wave 1)"
+    )]
+    pub domain: Option<HeadlessDomain>,
 }
 
 /// The app-level guard. A profile search that fails blocks: the data it could not look at may
@@ -78,6 +84,7 @@ pub fn open(vault: &str, deps: &CliDeps) -> Result<VaultContext, CliError> {
             root,
             vault: Arc::new(opened),
             writer: None,
+            domain: None,
         }),
         refused => Err(refusal(refused)),
     }
@@ -97,10 +104,31 @@ pub fn open_writer(vault: &str, deps: &CliDeps) -> Result<VaultContext, CliError
             root,
             vault: writer.open.vault.clone(),
             writer: Some(writer),
+            domain: None,
         }),
         Ok(HeadlessWriterOpen::Refused(refused)) => Err(refusal(refused)),
         Err(HeadlessWriterError::Notes(error)) => Err(notes_error(error)),
         Err(HeadlessWriterError::Session(error)) => Err(CliError(error.to_string())),
+    }
+}
+
+/// [`open`] for a command of a group the app's domain owners serve (tasks, inbox, calendar,
+/// ...): the device is read from `device-id.pub` before anything is created, then the vault
+/// opens as an `OpenVault` under it, with no tier and no key.
+pub fn open_domain(vault: &str, deps: &CliDeps) -> Result<VaultContext, CliError> {
+    let device = local_device(deps)?;
+    let root = normalize(&deps.cwd.join(vault));
+    create_dir(&root)?;
+    warn_config(&root);
+    match open_headless_domain(&root, device).map_err(|error| CliError(error.to_string()))? {
+        HeadlessDomainOpen::Opened(domain) => Ok(VaultContext {
+            path: vault.to_owned(),
+            root,
+            vault: domain.open.vault.clone(),
+            writer: None,
+            domain: Some(domain),
+        }),
+        HeadlessDomainOpen::Refused(refused) => Err(refusal(refused)),
     }
 }
 
