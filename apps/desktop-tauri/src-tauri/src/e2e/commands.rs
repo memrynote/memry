@@ -80,6 +80,7 @@ e2e_commands! {
         e2e_set_network_online,
         e2e_sync_completed_pulls
     ],
+    terminal_command => [e2e_terminal_command_dirs, e2e_terminal_command_refresh],
     updater => [e2e_updater_script, e2e_updater_hook_calls],
     vault_writeback => [
         e2e_app_terminate,

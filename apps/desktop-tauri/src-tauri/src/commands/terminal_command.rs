@@ -68,13 +68,10 @@ pub async fn settings_get_terminal_command_status(
     app: AppHandle<Wry>,
 ) -> Result<TerminalCommandStatus, CommandError> {
     let session = app.state::<Session>().inner().clone();
+    let options = shim_options(&app);
     blocking("settings_get_terminal_command_status", move || {
-        terminal_status(&session).map_err(|error| {
-            CommandError::new(
-                ErrorKind::Storage,
-                "terminal_command_status",
-                error.to_string(),
-            )
+        terminal_status(&session, &options).map_err(|error| {
+            CommandError::new(ErrorKind::Storage, "terminal_command_status", error)
         })
     })
     .await
@@ -103,6 +100,7 @@ pub async fn settings_set_terminal_command_default_vault(
     vault_path: String,
 ) -> Result<TerminalCommandMutationResult, CommandError> {
     let session = app.state::<Session>().inner().clone();
+    let options = shim_options(&app);
     let unknown_vault = i18n::t(
         app.state::<Arc<LocaleService>>().get(),
         "errors:settings.unknownVault",
@@ -111,8 +109,9 @@ pub async fn settings_set_terminal_command_default_vault(
     blocking(
         "settings_set_terminal_command_default_vault",
         move || match session.registry().set_default(&vault_path) {
-            Ok(()) => Ok(succeeded(&session).unwrap_or_else(|error| failed(&session, error))),
-            Err(RegistryError::NotRegistered(_)) => Ok(failed(&session, unknown_vault)),
+            Ok(()) => Ok(succeeded(&session, &options)
+                .unwrap_or_else(|error| failed(&session, &options, error))),
+            Err(RegistryError::NotRegistered(_)) => Ok(failed(&session, &options, unknown_vault)),
             Err(error) => Err(CommandError::new(
                 ErrorKind::Storage,
                 "terminal_command_default_vault",
@@ -129,15 +128,16 @@ async fn mutate(
     operation: fn(&ShimOptions) -> Result<ShimStatus, ShimError>,
 ) -> Result<TerminalCommandMutationResult, CommandError> {
     let session = app.state::<Session>().inner().clone();
+    let options = shim_options(&app);
     let outcome = blocking(action, move || {
-        let attempt = ShimOptions::current()
-            .map_err(ShimError::Io)
-            .and_then(|options| operation(&options));
+        let attempt = options
+            .clone()
+            .and_then(|options| operation(&options).map_err(|error| error.to_string()));
         Ok(match attempt {
-            Ok(_) => succeeded(&session),
-            Err(error) => Err(error.to_string()),
+            Ok(_) => succeeded(&session, &options),
+            Err(error) => Err(error),
         }
-        .unwrap_or_else(|error| failed(&session, error)))
+        .unwrap_or_else(|error| failed(&session, &options, error)))
     })
     .await?;
     if let (Some(error), Some(telemetry)) = (&outcome.error, telemetry(&app)) {
@@ -146,8 +146,28 @@ async fn mutate(
     Ok(outcome)
 }
 
-fn succeeded(session: &Session) -> Result<TerminalCommandMutationResult, String> {
-    let status = terminal_status(session).map_err(|error| error.to_string())?;
+/// The shim's directories and launcher, or why they could not be read.
+type Options = Result<ShimOptions, String>;
+
+/// `ShimOptions::current`, except under an open e2e gate, where only the directories a spec set
+/// count (`e2e/terminal_command.rs`).
+#[cfg(feature = "e2e")]
+fn shim_options(app: &AppHandle<Wry>) -> Options {
+    crate::e2e::terminal_command::options(app)
+        .unwrap_or_else(ShimOptions::current)
+        .map_err(|error| error.to_string())
+}
+
+#[cfg(not(feature = "e2e"))]
+fn shim_options(_app: &AppHandle<Wry>) -> Options {
+    ShimOptions::current().map_err(|error| error.to_string())
+}
+
+fn succeeded(
+    session: &Session,
+    options: &Options,
+) -> Result<TerminalCommandMutationResult, String> {
+    let status = terminal_status(session, options)?;
     Ok(TerminalCommandMutationResult {
         success: true,
         error: None,
@@ -156,8 +176,8 @@ fn succeeded(session: &Session) -> Result<TerminalCommandMutationResult, String>
 }
 
 /// A failure carries the status when it can still be read (`getTerminalStatusSafely`).
-fn failed(session: &Session, error: String) -> TerminalCommandMutationResult {
-    let status = terminal_status(session)
+fn failed(session: &Session, options: &Options, error: String) -> TerminalCommandMutationResult {
+    let status = terminal_status(session, options)
         .inspect_err(|probe| tracing::warn!("terminal status probe failed: {probe}"))
         .ok();
     TerminalCommandMutationResult {
@@ -169,8 +189,9 @@ fn failed(session: &Session, error: String) -> TerminalCommandMutationResult {
 
 /// `getTerminalStatus`: the shim's state plus the registered vaults and the default one (the
 /// only vault when none is marked).
-fn terminal_status(session: &Session) -> Result<TerminalCommandStatus, ShimError> {
-    let shim = shim::status(&ShimOptions::current()?)?;
+fn terminal_status(session: &Session, options: &Options) -> Result<TerminalCommandStatus, String> {
+    let options = options.as_ref().map_err(Clone::clone)?;
+    let shim = shim::status(options).map_err(|error| error.to_string())?;
     let vaults: Vec<TerminalCommandVault> = session
         .registry()
         .stored()
