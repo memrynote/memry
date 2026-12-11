@@ -306,6 +306,18 @@ describe('note info property editors', () => {
     expect(onChange).not.toHaveBeenCalled()
   })
 
+  it('lets the Shift+Tab WebKitGTK reports as an unidentified key move focus out of a number field (#7379)', () => {
+    render(<NumberEditor value={3} onChange={vi.fn()} autoFocus={false} />)
+
+    const notPrevented = fireEvent.keyDown(screen.getByLabelText('properties.types.number'), {
+      key: 'Unidentified',
+      code: 'Tab',
+      shiftKey: true
+    })
+
+    expect(notPrevented).toBe(true)
+  })
+
   it('toggles checkbox and rating values with mouse and keyboard', () => {
     const onCheck = vi.fn()
     const onRating = vi.fn()

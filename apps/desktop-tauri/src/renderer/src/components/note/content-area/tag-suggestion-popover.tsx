@@ -4,6 +4,7 @@ import { getTagColors } from '@/components/note/tags-row/tag-colors'
 import { notesService } from '@/services/notes-service'
 import { createLogger } from '@/lib/logger'
 import { useT } from '@memry/i18n/renderer'
+import { isTabKey } from '@/lib/keyboard-event-key'
 
 const log = createLogger('TagSuggestion')
 
@@ -159,7 +160,7 @@ export function TagSuggestionPopover({
       } else if (e.key === 'ArrowUp') {
         e.preventDefault()
         setSelectedIndex((i) => (i - 1 + suggestions.length) % suggestions.length)
-      } else if ((e.key === 'Enter' || e.key === 'Tab') && suggestions.length > 0) {
+      } else if ((e.key === 'Enter' || isTabKey(e)) && suggestions.length > 0) {
         e.preventDefault()
         e.stopPropagation()
         const item = suggestions[selectedIndex]

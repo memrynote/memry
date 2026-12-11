@@ -32,6 +32,7 @@ import { TaskTitleText } from '@/components/tasks/task-title-text'
 import { replaceWikiLinks } from '@memry/shared/wiki-target'
 import type { RelatedRef } from '@/components/tasks/use-related-item-info'
 import { useT } from '@memry/i18n/renderer'
+import { isTabKey } from '@/lib/keyboard-event-key'
 
 export interface TaskBlockProps {
   taskId: string
@@ -472,7 +473,7 @@ export const TaskBlockRenderer: FC<TaskBlockRendererProps> = ({ block, editor: e
       // input owned by this React component. Without this branch the browser
       // moves focus to the next focusable element, which is exactly the bug
       // the user reported as "Tab switches to another section".
-      if (e.key === 'Tab') {
+      if (isTabKey(e)) {
         e.preventDefault()
         const edit = parseQuickAddEdit(editTitle, task?.title ?? '', displayTask, projects)
         const trimmedTitle = edit ? edit.title : editTitle.trim()

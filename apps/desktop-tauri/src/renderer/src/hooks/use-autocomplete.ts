@@ -8,6 +8,7 @@
  */
 
 import { useState, useCallback, useMemo } from 'react'
+import { isTabKey } from '@/lib/keyboard-event-key'
 
 // ============================================================================
 // Types
@@ -251,7 +252,7 @@ export function useAutocomplete({
         return false
       }
 
-      switch (e.key) {
+      switch (isTabKey(e) ? 'Tab' : e.key) {
         case 'ArrowDown':
           setSelectedIndex((i) => Math.min(i + 1, filteredSuggestions.length - 1))
           return true

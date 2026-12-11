@@ -15,6 +15,7 @@ import { cn } from '@/lib/utils'
 import { getTagColors, tagLabelColor, withAlpha } from '@/components/note/tags-row/tag-colors'
 import { rankTagSuggestions, type TagSuggestion } from '@/lib/tag-suggestions'
 import { useT } from '@memry/i18n/renderer'
+import { isTabKey } from '@/lib/keyboard-event-key'
 
 /** Most-used tags offered on focus, before anything is typed. */
 const FOCUS_LIMIT = 5
@@ -100,7 +101,7 @@ export function TagValueInput({
         return
       }
 
-      if (event.key === 'Tab') setIsOpen(false)
+      if (isTabKey(event)) setIsOpen(false)
     },
     [activeIndex, commit, isOpen, items, showList]
   )

@@ -34,6 +34,7 @@ import { createLogger } from '@/lib/logger'
 import { toast } from 'sonner'
 import { extractErrorMessage } from '@/lib/ipc-error'
 import { useT } from '@memry/i18n/renderer'
+import { isTabKey } from '@/lib/keyboard-event-key'
 
 const log = createLogger('Component:FormulaEditorModal')
 
@@ -435,7 +436,7 @@ export function FormulaEditorModal({
                   if (handleAutocompleteKeyDown(e)) {
                     e.preventDefault()
                     // If Tab or Enter was pressed and we have suggestions, accept it
-                    if ((e.key === 'Tab' || e.key === 'Enter') && filteredSuggestions.length > 0) {
+                    if ((isTabKey(e) || e.key === 'Enter') && filteredSuggestions.length > 0) {
                       const newValue = acceptSelected(expression)
                       if (newValue !== null) {
                         setExpression(newValue)

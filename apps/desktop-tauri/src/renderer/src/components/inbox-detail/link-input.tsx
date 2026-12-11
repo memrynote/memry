@@ -16,6 +16,7 @@ import type { LinkedNote } from '@/types'
 
 import { useDebouncedValue } from '@/hooks/use-task-filters'
 import { searchService } from '@/services/search-service'
+import { isTabKey } from '@/lib/keyboard-event-key'
 
 // =============================================================================
 // LinkedNoteRow Component
@@ -265,7 +266,7 @@ export const LinkInput = ({
       return
     }
 
-    switch (e.key) {
+    switch (isTabKey(e) ? 'Tab' : e.key) {
       case 'ArrowDown':
         e.preventDefault()
         setHighlightedIndex((prev) => (prev < options.length - 1 ? prev + 1 : 0))
