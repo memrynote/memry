@@ -13,8 +13,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use rusqlite::Connection;
 
+use crate::api::auth::LocalDevice;
 use crate::api::errors::{AuthError, StorageError};
-use crate::api::tasks::Tasks;
 use crate::api::tasks_write::{after, now_ms, source_notes};
 use crate::domain::calendar::LocalDateTime;
 use crate::domain::projects::{
@@ -85,12 +85,20 @@ impl TaskStore {
         store: &Arc<dyn SecureStore>,
         follow: StatusFollow,
     ) -> Result<Self, AuthError> {
-        let Tasks { db, device_id } = Tasks::over(db, store)?;
-        Ok(Self {
+        Ok(Self::for_device(
             db,
-            device_id,
+            &LocalDevice::from_store(store.as_ref())?,
             follow,
-        })
+        ))
+    }
+
+    /// [`Self::over`] under `device`, the public half of a device key (#3552).
+    pub(crate) fn for_device(db: Db, device: &LocalDevice, follow: StatusFollow) -> Self {
+        Self {
+            db,
+            device_id: device.device_id().to_owned(),
+            follow,
+        }
     }
 
     /// [`after`]'s bookkeeping for a write that committed. The notes whose header status it

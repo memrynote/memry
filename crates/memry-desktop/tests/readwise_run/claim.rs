@@ -13,7 +13,7 @@
 
 use std::collections::HashMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::sync::atomic::AtomicI64;
+use std::sync::atomic::{AtomicI64, AtomicUsize};
 
 use memry_core::api::errors::SecureStoreError;
 use memry_core::api::settings::Settings;
@@ -31,9 +31,12 @@ const DAY_MS: i64 = 24 * 60 * 60 * 1000;
 /// One install's keychain.
 #[derive(Default)]
 pub(super) struct Keychain(
-    Mutex<HashMap<(String, String), Vec<u8>>>,
+    /// Held by a test, every read and write waits.
+    pub(super) Mutex<HashMap<(String, String), Vec<u8>>>,
     /// Every write fails, as a keychain that is locked or gone does.
     pub(super) AtomicBool,
+    /// Reads begun, counted before they wait.
+    pub(super) AtomicUsize,
 );
 
 impl GenericSecrets for Keychain {
@@ -42,6 +45,7 @@ impl GenericSecrets for Keychain {
         service: &str,
         account: &str,
     ) -> Result<Option<Vec<u8>>, SecureStoreError> {
+        self.2.fetch_add(1, Ordering::SeqCst);
         let key = (service.to_owned(), account.to_owned());
         Ok(self.0.lock().unwrap().get(&key).cloned())
     }

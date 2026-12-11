@@ -278,6 +278,17 @@ impl StorageError {
             _ => false,
         }
     }
+
+    /// Whether another connection held the database past the busy timeout: `SQLITE_BUSY`
+    /// (`database is locked`) or `SQLITE_LOCKED` (`database table is locked`), read from the
+    /// text as [`Self::is_corrupt`] reads its signal. Retrying later can succeed.
+    pub fn is_busy(&self) -> bool {
+        const SIGNALS: [&str; 2] = ["database is locked", "database table is locked"];
+        match self {
+            Self::Failed { what } => SIGNALS.iter().any(|signal| what.contains(signal)),
+            _ => false,
+        }
+    }
 }
 
 /// Failures of the `Notifications` seam.

@@ -24,7 +24,7 @@ use crate::output::print;
 use crate::parse::{Flags, ParsedCli};
 use crate::property_options;
 use crate::values::{js_number, parse_object_value, require_first};
-use crate::{CliError, CliIo, CliResult};
+use crate::{CliError, CliIo, CliResult, Opener};
 
 const USAGE: &str = "Usage: memrynote [--vault <path>] properties get|set|rename|definitions|define|update-definition|delete-definition|ensure|option-add|option-remove|option-rename|option-color|merge|resolve-refs|calendar-names|calendar-visibility";
 
@@ -61,53 +61,61 @@ const KNOWN_TYPES: [&str; 10] = [
     "project",
 ];
 
-pub fn writes(parsed: &ParsedCli) -> bool {
-    WRITES.contains(&parsed.subcommand.as_deref().unwrap_or_default())
+/// The [`WRITES`] run on the headless writer ([`write`]); `get`, and a verb `runProperties` does
+/// not know, on a read open ([`read`]).
+pub(crate) fn opener(parsed: &ParsedCli) -> Opener {
+    if WRITES.contains(&parsed.subcommand.as_deref().unwrap_or_default()) {
+        Opener::Writer(write)
+    } else {
+        Opener::Read(read)
+    }
 }
 
-pub fn run(parsed: &ParsedCli, io: &mut dyn CliIo, vault: &VaultContext) -> CliResult {
+fn read(parsed: &ParsedCli, io: &mut dyn CliIo, vault: &VaultContext) -> CliResult {
+    if parsed.subcommand.as_deref() != Some("get") {
+        return Err(USAGE.into());
+    }
+    let properties = properties_of(vault, entity(parsed)?)?;
+    print(io, parsed.json, Some(&Value::Object(properties)));
+    Ok(())
+}
+
+fn write(
+    parsed: &ParsedCli,
+    io: &mut dyn CliIo,
+    vault: &VaultContext,
+    writer: &HeadlessWriter,
+) -> CliResult {
     let positional = |index: usize| parsed.positionals.get(index).map_or("", String::as_str);
+    let definitions = writer
+        .notes
+        .property_definitions(&writer.open)
+        .map_err(|error| CliError(error.to_string()))?;
+    let command = Command {
+        vault,
+        writer,
+        definitions,
+    };
     let value = match parsed.subcommand.as_deref().unwrap_or_default() {
-        "get" => Value::Object(properties_of(vault, entity(parsed)?)?),
-        verb if WRITES.contains(&verb) => {
-            let writer = vault
-                .writer
-                .as_ref()
-                .expect("a `properties` write opens the vault through the headless writer");
-            let definitions = writer
-                .notes
-                .property_definitions(&writer.open)
-                .map_err(|error| CliError(error.to_string()))?;
-            let command = Command {
-                vault,
-                writer,
-                definitions,
-            };
-            match verb {
-                "set" => {
-                    let id = entity(parsed)?;
-                    let wanted = parse_object_value(
-                        parsed.positionals.get(1).map(String::as_str),
-                        "properties",
-                    )?;
-                    command.write_values(id, wanted)?
-                }
-                "rename" => command.rename(entity(parsed)?, positional(1), positional(2))?,
-                "merge" => {
-                    let id = entity(parsed)?;
-                    command.merge(id, parse_json_object(positional(1), "values")?)?
-                }
-                "resolve-refs" => {
-                    if parsed.positionals.is_empty() {
-                        return Err("Missing relation URIs (memry://<kind>/<id>)".into());
-                    }
-                    let refs = writer.notes.resolve_refs(&writer.open, &parsed.positionals);
-                    serde_json::to_value(refs).expect("relation refs serialize")
-                }
-                verb => command.definition_verb(verb, parsed)?,
-            }
+        "set" => {
+            let id = entity(parsed)?;
+            let wanted =
+                parse_object_value(parsed.positionals.get(1).map(String::as_str), "properties")?;
+            command.write_values(id, wanted)?
         }
-        _ => return Err(USAGE.into()),
+        "rename" => command.rename(entity(parsed)?, positional(1), positional(2))?,
+        "merge" => {
+            let id = entity(parsed)?;
+            command.merge(id, parse_json_object(positional(1), "values")?)?
+        }
+        "resolve-refs" => {
+            if parsed.positionals.is_empty() {
+                return Err("Missing relation URIs (memry://<kind>/<id>)".into());
+            }
+            let refs = writer.notes.resolve_refs(&writer.open, &parsed.positionals);
+            serde_json::to_value(refs).expect("relation refs serialize")
+        }
+        verb => command.definition_verb(verb, parsed)?,
     };
     print(io, parsed.json, Some(&value));
     Ok(())
