@@ -8,10 +8,13 @@
 //! Each arrival starts the runner on the open vault (`activateSyncAfterSignIn` starts it after a
 //! link, `device-registration.ts:253,272`). A start is a no-op while a task polls that vault, and
 //! with either half still missing its task ends at once, as at open.
+//!
+//! A Memry session that arrives after the open (#7393) is the third arrival: a task polling
+//! signed out registers no push channel, and only its next pass, up to a tick later, would.
 
 use memry_core::domain::calendar_items::SOURCE_TYPE;
 
-use super::google_sync::GoogleRunner;
+use super::google_sync::{GoogleRunner, Triggered};
 use super::provider_auth::{self, ImportReport};
 use crate::sync::events::{ItemOperation, SyncEvent};
 
@@ -33,6 +36,16 @@ impl GoogleRunner {
                 item.item_type == SOURCE_TYPE && item.operation != ItemOperation::Delete
             })
         {
+            self.start_on_open();
+        }
+    }
+
+    /// A sign-in with the master key here (`activateSyncAfterSignIn`, `device-registration.ts:272`;
+    /// the phrase's confirm, `auth-oauth-handlers.ts:295`): a polling task runs a whole pass now,
+    /// whose channel check registers with the new session (`armPushIfSignedIn`); with none
+    /// polling the runner starts on the open vault.
+    pub fn signed_in(&self) {
+        if self.pull_soon() == Triggered::NotPolling {
             self.start_on_open();
         }
     }

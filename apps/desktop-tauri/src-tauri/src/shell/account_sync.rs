@@ -184,7 +184,11 @@ fn start(app: &AppHandle<Wry>) -> Result<(), CommandError> {
 /// with the master key in the keychain. A supervisor already running is rebuilt, so it reads the
 /// new account. The account check runs first (`SyncAttach`): a master key confirmed not the
 /// account's never syncs, and one that cannot be checked now holds the attach until it can.
+/// The Google runner hears the sign-in at once, so its push channels register now (#7393).
 pub fn attach_if_signed_in(app: AppHandle<Wry>) {
+    if let Some(runner) = app.try_state::<Arc<GoogleRunner>>() {
+        runner.signed_in();
+    }
     attach(app, AttachTrigger::Flow);
 }
 

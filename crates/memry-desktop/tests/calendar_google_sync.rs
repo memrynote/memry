@@ -1242,6 +1242,48 @@ mod push_channels {
         assert!(server.seen().is_empty());
     }
 
+    /// A Memry session that a sign-in brings while the runner polls.
+    struct SignsIn(Arc<AtomicBool>);
+
+    #[async_trait::async_trait]
+    impl MemrySession for SignsIn {
+        async fn access_token(&self) -> Option<String> {
+            self.0
+                .load(Ordering::SeqCst)
+                .then(|| "memry-session".to_owned())
+        }
+    }
+
+    /// A sign-in that is not a device link (#7393, `device-registration.ts:272`): the runner
+    /// polling signed out registers its channels now, not at the next tick; one that ended
+    /// starts again.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_sign_in_registers_the_channels_at_once() {
+        let rig = Rig::new().await;
+        let open = rig.connected().await;
+        let server = sync_server().await;
+        let signed = Arc::new(AtomicBool::new(false));
+        let relay = Arc::new(Relay(server.builder().build().unwrap()));
+        let session = Arc::new(SignsIn(signed.clone()));
+        let channel_server = ChannelServer::new(relay, "https://sync.example", session);
+        rig.sync
+            .enable_push(GoogleChannels::new(channel_server, WEBHOOK.into()));
+        let runner = idle_runner(&rig, &open).await;
+        rig.sync.push_settled().await;
+        assert!(rig.fake.seen(PRIMARY_WATCH).is_empty(), "signed out");
+
+        signed.store(true, Ordering::SeqCst);
+        runner.signed_in();
+        eventually(|| rig.fake.seen(PRIMARY_WATCH).len() == 1).await;
+        eventually(|| calls(&server).iter().any(|c| c.starts_with("PATCH"))).await;
+
+        // No task polls: the sign-in starts one, whose first pass reaches Google.
+        assert!(runner.stop(Duration::from_secs(5)));
+        let pulls = rig.fake.seen(PRIMARY).len();
+        runner.signed_in();
+        eventually(|| rig.fake.seen(PRIMARY).len() == pulls + 1 && runner.is_idle()).await;
+    }
+
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn a_pass_returns_before_its_channel_registers_and_a_stop_still_catches_it() {
         let rig = Rig::new().await;
