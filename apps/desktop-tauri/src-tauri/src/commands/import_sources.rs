@@ -236,8 +236,9 @@ pub async fn import_onenote_connect<R: Runtime>(
     const COMMAND: &str = "import_onenote_connect";
     let auth = configured(&app, COMMAND)?;
     let opener = app.clone();
-    let browser =
-        move |url: &str| external::open_url(&opener, url).map_err(|error| error.code.to_string());
+    let browser = move |url: &str| {
+        external::open_url_confirmed(&opener, url).map_err(|error| error.code.to_string())
+    };
     let account = auth
         .connect(&browser)
         .await

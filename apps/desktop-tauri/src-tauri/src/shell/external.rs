@@ -24,9 +24,24 @@ fn refused(message: &str) -> CommandError {
     CommandError::new(ErrorKind::Invalid, "not_allowed", message)
 }
 
+fn open_failed(message: String) -> CommandError {
+    CommandError::new(ErrorKind::Internal, "open_failed", message)
+}
+
 /// Opens an `https:`, `http:` or `mailto:` URL in the OS, as the parsed URL: the opener never
-/// sees the caller's string.
+/// sees the caller's string. Returns once the opener started: on Linux a launcher that fails
+/// later is only logged, so a link click or menu item never waits on it.
 pub fn open_url<R: Runtime>(app: &AppHandle<R>, url: &str) -> Result<(), CommandError> {
+    start_url(app, url).map(|_| ())
+}
+
+/// [`open_url`] for a sign-in, which shows the URL or an error when no browser opened: waits for
+/// the launcher's verdict, handing the async runtime worker's other tasks on while it does.
+pub fn open_url_confirmed<R: Runtime>(app: &AppHandle<R>, url: &str) -> Result<(), CommandError> {
+    start_url(app, url)?.confirm()
+}
+
+fn start_url<R: Runtime>(app: &AppHandle<R>, url: &str) -> Result<Opening, CommandError> {
     let Some(url) = external_url_to_open(url) else {
         tracing::warn!(
             scope = "External",
@@ -36,36 +51,82 @@ pub fn open_url<R: Runtime>(app: &AppHandle<R>, url: &str) -> Result<(), Command
     };
     #[cfg(feature = "e2e")]
     if crate::e2e::record_os_open(app, &format!("url {url}")) {
-        return Ok(());
+        return Ok(Opening::done());
     }
     #[cfg(target_os = "linux")]
-    let opened = {
+    let opening = {
         // The launch reads no state: `app` is only the e2e recorder's.
         let _ = app;
         launch_on_linux(url.as_ref())
     };
     #[cfg(not(target_os = "linux"))]
-    let opened = app
+    let opening = app
         .opener()
         .open_url(&url, None::<&str>)
+        .map(|()| Opening::done())
         .map_err(|error| error.to_string());
-    opened.map_err(|message| CommandError::new(ErrorKind::Internal, "open_failed", message))
+    opening.map_err(open_failed)
+}
+
+/// An open the OS opener took. On Linux the launcher is still being watched on its own thread
+/// (`os_open::launch`), and `verdict` gets the outcome; elsewhere the opener has answered.
+struct Opening {
+    #[cfg(target_os = "linux")]
+    verdict: Option<std::sync::mpsc::Receiver<std::io::Result<()>>>,
+}
+
+impl Opening {
+    fn done() -> Self {
+        Self {
+            #[cfg(target_os = "linux")]
+            verdict: None,
+        }
+    }
+
+    fn confirm(self) -> Result<(), CommandError> {
+        #[cfg(target_os = "linux")]
+        if let Some(verdict) = self.verdict {
+            let wait = move || match verdict.recv() {
+                Ok(outcome) => outcome.map_err(|error| error.to_string()),
+                Err(error) => Err(error.to_string()),
+            };
+            // Sign-ins call this from a runtime worker: `block_in_place` moves the worker's other
+            // tasks to another thread while this one waits (it panics on a current-thread runtime).
+            let multi_thread = tokio::runtime::Handle::try_current().is_ok_and(|handle| {
+                handle.runtime_flavor() == tokio::runtime::RuntimeFlavor::MultiThread
+            });
+            let outcome = if multi_thread {
+                tokio::task::block_in_place(wait)
+            } else {
+                wait()
+            };
+            return outcome.map_err(open_failed);
+        }
+        Ok(())
+    }
 }
 
 /// `xdg-open` and its fallbacks (`open::commands`), started without the AppImage's environment
-/// and given [`os_open::LAUNCH_WINDOW`] to report that nothing handles the target (#7445). The
-/// opener plugin runs the same launchers with this process's environment and a 250 ms window.
+/// and outside its mount, and watched on a thread of their own for [`os_open::LAUNCH_WINDOW`] to
+/// report that nothing handles the target (#7445). The opener plugin runs the same launchers on
+/// the caller's thread, with this process's environment and a 250 ms window.
 #[cfg(target_os = "linux")]
-fn launch_on_linux(target: &std::ffi::OsStr) -> Result<(), String> {
+fn launch_on_linux(target: &std::ffi::OsStr) -> Result<Opening, String> {
     let env: Vec<(String, String)> = std::env::vars_os()
         .filter_map(|(key, value)| Some((key.into_string().ok()?, value.into_string().ok()?)))
         .collect();
-    os_open::launch(
-        open::commands(target),
-        &os_open::host_env(&env),
-        os_open::LAUNCH_WINDOW,
-    )
-    .map_err(|error| error.to_string())
+    let mut launchers = open::commands(target);
+    let cwd = std::env::current_dir().ok();
+    if let Some(dir) = cwd.and_then(|cwd| os_open::host_cwd(&env, &cwd)) {
+        for launcher in &mut launchers {
+            launcher.current_dir(&dir);
+        }
+    }
+    os_open::launch(launchers, os_open::host_env(&env), os_open::LAUNCH_WINDOW)
+        .map(|verdict| Opening {
+            verdict: Some(verdict),
+        })
+        .map_err(|error| error.to_string())
 }
 
 /// A path the OS may be handed: canonical, inside one of the app's directories.
@@ -149,11 +210,11 @@ pub fn open_path(app: &AppHandle<Wry>, path: &str) -> Result<(), CommandError> {
             }
             // A `Path`, not a string: a name that is not UTF-8 reaches the OS unchanged.
             #[cfg(target_os = "linux")]
-            let opened = launch_on_linux(target.as_os_str());
+            let opened = launch_on_linux(target.as_os_str()).map(|_| ());
             #[cfg(not(target_os = "linux"))]
             let opened = tauri_plugin_opener::open_path(target, None::<&str>)
                 .map_err(|error| error.to_string());
-            opened.map_err(|message| CommandError::new(ErrorKind::Internal, "open_failed", message))
+            opened.map_err(open_failed)
         }
     }
 }

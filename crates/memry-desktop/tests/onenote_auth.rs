@@ -345,7 +345,7 @@ async fn a_declined_consent_a_silent_browser_and_a_newer_sign_in_end_the_attempt
 #[cfg(unix)]
 #[tokio::test]
 async fn a_launcher_that_finds_no_browser_ends_the_sign_in() {
-    use memry_desktop::shell::os_open::{LAUNCH_WINDOW, launch};
+    use memry_desktop::shell::os_open::launch;
     // A launch reported as opened leaves the attempt waiting, which ends as `TimedOut`.
     let fake = Fake::with_ttl(
         Duration::from_secs(10),
@@ -355,7 +355,12 @@ async fn a_launcher_that_finds_no_browser_ends_the_sign_in() {
     let no_browser = |_: &str| {
         let mut xdg_open = std::process::Command::new("sh");
         xdg_open.args(["-c", "sleep 0.4; exit 4"]);
-        launch(vec![xdg_open], &[], LAUNCH_WINDOW).map_err(|error| error.to_string())
+        let verdict = launch(vec![xdg_open], vec![], Duration::from_secs(600))
+            .map_err(|error| error.to_string())?;
+        verdict
+            .recv()
+            .map_err(|error| error.to_string())?
+            .map_err(|error| error.to_string())
     };
     let error = fake.auth.connect(&no_browser).await.unwrap_err();
     assert!(matches!(error, OneNoteError::Browser), "{error:?}");
