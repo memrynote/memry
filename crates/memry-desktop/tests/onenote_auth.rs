@@ -10,7 +10,7 @@ use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use memry_core::api::errors::SecureStoreError;
 use memry_desktop::import::onenote::auth::{
-    AUTHORIZE_URL, OneNoteAccountInfo, OneNoteAuth, OneNoteAuthStatus, OpenBrowser, SERVICE,
+    OneNoteAccountInfo, OneNoteAuth, OneNoteAuthStatus, OpenBrowser, SERVICE,
 };
 use memry_desktop::import::onenote::error::OneNoteError;
 use memry_desktop::seams::secure_store::GenericSecrets;
@@ -346,6 +346,7 @@ async fn a_declined_consent_a_silent_browser_and_a_newer_sign_in_end_the_attempt
 #[cfg(unix)]
 #[tokio::test]
 async fn a_launcher_that_finds_no_browser_offers_the_url_and_the_sign_in_still_completes() {
+    use memry_desktop::import::onenote::auth::AUTHORIZE_URL;
     use memry_desktop::shell::os_open::launch;
     let fake = Fake::new(microsoft(granted(Some("ref-1"), 3600), me())).await;
     let offered = Opened::default();
