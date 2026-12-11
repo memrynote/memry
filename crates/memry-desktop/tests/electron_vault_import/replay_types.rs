@@ -91,6 +91,54 @@ fn a_pending_delete_of_each_record_type_replays_its_snapshot() {
     );
 }
 
+/// `folder-store.ts:697-712`: Electron deletes a canvas folder by setting `deleted_at` on its row,
+/// then records the pending delete. That row is no re-create (`LIVE_LOCAL_ROW.canvas_folder`,
+/// `pending-deletes.ts:243-249`), so the delete is replayed, not dropped as stale.
+#[test]
+fn a_pending_delete_of_a_soft_deleted_canvas_folder_is_replayed() {
+    let vault = Vault::new();
+    let data = vault.data_conn();
+    electron_db::seed(
+        &data,
+        "canvas_folders",
+        &[
+            ("id", text("f-1")),
+            ("vault_id", text("vault-1")),
+            ("path", text("Boards")),
+            ("created_at", int(5)),
+            ("updated_at", int(20)),
+            ("deleted_at", int(20)),
+            ("clock", text(r#"{"dev-A":3}"#)),
+            ("synced_at", int(10)),
+        ],
+    );
+    pending(
+        &data,
+        "canvas_folder",
+        "f-1",
+        r#"{"id":"f-1","clock":{"dev-A":3}}"#,
+        100,
+    );
+    drop(data);
+
+    let report = import(&vault);
+    assert_eq!(report.checks_passed, vec![1, 2, 4, 5, 6]);
+    assert!(report.dropped.is_empty(), "{:?}", report.dropped);
+    let core = core(&vault);
+    assert_eq!(outbox(&core), owned(&[("canvas_folder", "f-1", "delete")]));
+    let ticked = r#"{"dev-A":3,"device-electron":1}"#;
+    let (_, clock, deleted_at) = item(&core, "canvas_folder", "f-1");
+    assert_eq!(
+        (clock.as_deref(), deleted_at),
+        (Some(ticked), Some(100_000))
+    );
+    let clocks: Vec<(String, String, String)> = rows(
+        &core,
+        "SELECT item_type, item_id, clock FROM sync_tombstone_clocks",
+    );
+    assert_eq!(clocks, owned(&[("canvas_folder", "f-1", ticked)]));
+}
+
 /// Imports `vault` and asserts its one pending delete stayed on the device: no outbox row, no
 /// tombstone, counted as `localOnlyPendingDeletes`.
 fn assert_stays_local(vault: &Vault, item_type: &str, id: &str) {
@@ -198,8 +246,8 @@ fn an_external_event_delete_of_a_mirrored_row_stays_on_the_device() {
     assert_stays_local(&vault, "calendar_external_event", "e-1");
 }
 
-/// `settings` and `vault_lock` deletes are no-ops in Electron, the agent types have no local
-/// adapter, and a canvas delete with no `canvases` row builds no payload: Electron pushes none
+/// `settings`, `vault_lock` and `task_activity` deletes are no-ops in Electron, the agent types
+/// have no local adapter, and a canvas delete with no `canvases` row builds no payload: Electron pushes none
 /// of them, and the import counts each.
 #[test]
 fn deletes_electron_never_pushes_are_counted_not_queued() {
@@ -208,6 +256,7 @@ fn deletes_electron_never_pushes_are_counted_not_queued() {
     for item_type in [
         "settings",
         "vault_lock",
+        "task_activity",
         "agent_conversation",
         "agent_message",
     ] {
@@ -217,20 +266,24 @@ fn deletes_electron_never_pushes_are_counted_not_queued() {
 
     let report = import(&vault);
     assert_eq!(report.checks_passed, vec![1, 2, 4, 5, 6]);
-    assert_eq!(report.dropped.get("unpushedPendingDeletes"), Some(&4));
+    assert_eq!(report.dropped.get("unpushedPendingDeletes"), Some(&5));
     assert_eq!(outbox(&core(&vault)), owned(&[]));
 }
 
-/// `canvas-sync.ts:71-72`: with no row there is nothing to rebuild the tombstone from.
+/// `canvas-sync.ts:71-72`: with no row there is nothing to rebuild the tombstone from, with a
+/// device or without one.
 #[test]
 fn a_canvas_delete_without_its_row_is_counted_not_queued() {
-    let vault = Vault::new();
-    pending(&vault.data_conn(), "canvas", "c-1", r#"{"id":"c-1"}"#, 100);
+    for device_id in [Some(super::ELECTRON_DEVICE), None] {
+        let mut vault = Vault::new();
+        vault.device_id = device_id;
+        pending(&vault.data_conn(), "canvas", "c-1", r#"{"id":"c-1"}"#, 100);
 
-    let report = import(&vault);
-    assert_eq!(report.checks_passed, vec![1, 2, 4, 5, 6]);
-    assert_eq!(report.dropped.get("unpushedPendingDeletes"), Some(&1));
-    assert_eq!(outbox(&core(&vault)), owned(&[]));
+        let report = import(&vault);
+        assert_eq!(report.checks_passed, vec![1, 2, 4, 5, 6]);
+        assert_eq!(report.dropped.get("unpushedPendingDeletes"), Some(&1));
+        assert_eq!(outbox(&core(&vault)), owned(&[]));
+    }
 }
 
 /// Electron's `callLocalMutation` has no adapter for an unknown type; the import refuses the

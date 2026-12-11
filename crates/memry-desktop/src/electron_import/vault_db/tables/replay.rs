@@ -52,8 +52,9 @@ pub enum DeleteRule {
     /// `canvas-sync.ts:71-84`: the tombstone is rebuilt from the `canvases` row, its clock ticked
     /// once; with no row Electron pushes nothing ([`canvas_delete`]).
     CanvasRow,
-    /// Electron's replay pushes nothing: `settings` and `vault_lock` deletes are no-ops
-    /// (`local-mutations.ts:491-493,764-768`), and the agent types have no local adapter
+    /// Electron's replay pushes nothing: `task_activity`, `vault_lock` and `settings` deletes are
+    /// no-ops (`local-mutations.ts:444-446,491-493,764-768`), and the agent types have no local
+    /// adapter
     /// (`callLocalMutation`, `:883-905`).
     NotPushed,
 }
@@ -70,7 +71,6 @@ pub fn delete_rule(item_type: &str) -> Option<DeleteRule> {
         | "custom_icon"
         | "task"
         | "project"
-        | "task_activity"
         | "sticky_draft"
         | "canvas_folder"
         | "home_page"
@@ -83,7 +83,9 @@ pub fn delete_rule(item_type: &str) -> Option<DeleteRule> {
         | "filter"
         | "reminder" => DeleteRule::Snapshot,
         "canvas" => DeleteRule::CanvasRow,
-        "settings" | "vault_lock" | "agent_conversation" | "agent_message" => DeleteRule::NotPushed,
+        "settings" | "vault_lock" | "task_activity" | "agent_conversation" | "agent_message" => {
+            DeleteRule::NotPushed
+        }
         _ => return None,
     })
 }
@@ -147,6 +149,7 @@ pub fn plan_deletes(
         };
         if RECREATABLE_AFTER_PURGE_ITEM_TYPES.contains(&item_type.as_str())
             && writer.live_record_type(&item_id, &family)?.is_some()
+            && !soft_deleted_folder(source, &item_type, &item_id)?
         {
             plan.stale += 1;
             continue;
@@ -157,16 +160,13 @@ pub fn plan_deletes(
                 plan.not_pushed += 1;
                 continue;
             }
-            DeleteRule::CanvasRow => {
-                let device_id = device_id.ok_or(ImportError::DeleteWithoutDevice)?;
-                match canvas_delete(source, &item_id, device_id)? {
-                    Some(body) => body,
-                    None => {
-                        plan.not_pushed += 1;
-                        continue;
-                    }
+            DeleteRule::CanvasRow => match canvas_delete(source, &item_id, device_id)? {
+                Some(body) => body,
+                None => {
+                    plan.not_pushed += 1;
+                    continue;
                 }
-            }
+            },
             DeleteRule::Snapshot => {
                 if stays_on_device(source, &item_type, &item_id, &payload)? {
                     plan.local_only += 1;
@@ -268,12 +268,33 @@ fn stays_on_device(
         .map_err(|e| source_error(SourceDb::Data, e))
 }
 
+/// `LIVE_LOCAL_ROW.canvas_folder` (`pending-deletes.ts:243-249`): a folder delete keeps its row
+/// with `deleted_at` set, which the import stages as a live record (`records::canvas_folders`),
+/// so that row says nothing about a re-create.
+fn soft_deleted_folder(
+    source: &Connection,
+    item_type: &str,
+    item_id: &str,
+) -> Result<bool, ImportError> {
+    if item_type != "canvas_folder" {
+        return Ok(false);
+    }
+    source
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM canvas_folders WHERE id = ?1 AND deleted_at IS NOT NULL)",
+            [item_id],
+            |row| row.get(0),
+        )
+        .map_err(|e| source_error(SourceDb::Data, e))
+}
+
 /// `CanvasSyncService.buildDeletePayload` (`canvas-sync.ts:71-84`) over the `canvases` row:
-/// `{id, vaultId, clock, deletedAt}` with the row's clock ticked once. `None` without a row.
+/// `{id, vaultId, clock, deletedAt}` with the row's clock ticked once. `None` without a row,
+/// device or not.
 fn canvas_delete(
     source: &Connection,
     item_id: &str,
-    device_id: &str,
+    device_id: Option<&str>,
 ) -> Result<Option<String>, ImportError> {
     const TABLE: &str = "canvases";
     let mut stmt = source
@@ -285,6 +306,7 @@ fn canvas_delete(
     let Some(row) = rows.next().map_err(|e| source_error(SourceDb::Data, e))? else {
         return Ok(None);
     };
+    let device_id = device_id.ok_or(ImportError::DeleteWithoutDevice)?;
     let rowid: i64 = row
         .get("rowid")
         .map_err(|e| source_error(SourceDb::Data, e))?;
