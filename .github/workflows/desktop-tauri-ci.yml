@@ -820,6 +820,7 @@ jobs:
             *) name=memrynote ;;
           esac
           chmod +x "e2e-app/$name"
+          if [ "${{ runner.os }}" != Windows ]; then chmod +x e2e-app/memry-ml-worker; fi
           echo "path=e2e-app/$name" >> "$GITHUB_OUTPUT"
 
       - *harness-tests
