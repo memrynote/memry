@@ -12,6 +12,7 @@ use memry_core::api::auth::ensure_device_identity;
 use memry_core::api::calendar_provider_sync::CalendarGoogleCalendar;
 use memry_core::api::errors::{ApiError, AuthError, SecureStoreError};
 use memry_core::seams::secure_store::{SecureStore, SecureStoreKey};
+use memry_desktop::account::binding::BindingState;
 use memry_desktop::account::{
     AccountError, AccountService, LinkPoll, VaultChoice, dormant_vault_folder_name,
 };
@@ -28,7 +29,7 @@ use tokio::sync::oneshot;
 use zeroize::Zeroizing;
 
 use super::account::{EMAIL, install, sign_in};
-use super::{Server, device_key};
+use super::{Server, binding, device_key};
 
 const HOME: &str = "0b9f3c8e-5d4a-4c1e-9a7b-2f6e8d1c3a50";
 const WORK: &str = "7e2d1a6c-9b3f-4e8a-8c5d-4a1f0e9b7d21";
@@ -519,6 +520,57 @@ async fn a_vault_choice_waits_for_a_valid_pick_and_opens_the_primary_bound() {
     );
     assert_eq!(master(&b_store), master(&a_store));
     assert_eq!(b.info().device_id.as_deref(), Some(device_id.as_str()));
+}
+
+/// #7435: linking makes the primary vault's folder `memry-vault-<id>` and registers it locally
+/// under that folder name. Opening it, binding it and refreshing the directory adopts the account
+/// name "iPhone" (an entry with no agreed name, #7434) and never pushes the folder name.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_linked_vault_keeps_its_account_name_when_its_folder_name_differs() {
+    let mut server = Server::start();
+    let (_a_dir, a, _a_store) = approver(&mut server, &[HOME, WORK]).await;
+    a.session()
+        .register_vault(WORK.to_owned(), "iPhone".to_owned())
+        .await
+        .expect("named on the account");
+    let (b_dir, b, b_store, session) = new_device(&mut server, true).await;
+    let (session_id, _poll, _finalized) = link(&a, None, &b, &session).await;
+    let parent = b_dir.path().join("linked");
+    b.finalize_vault_choice(
+        &session,
+        VaultChoice {
+            session_id,
+            parent_folder: parent.to_string_lossy().into_owned(),
+            selected: vec![WORK.to_owned()],
+            primary: WORK.to_owned(),
+        },
+        None,
+    )
+    .await
+    .expect("the choice")
+    .expect("the device registers");
+    let folder = dormant_vault_folder_name(WORK);
+    let path = parent.join(&folder).to_string_lossy().into_owned();
+    let registered = session.registry().get(&path).expect("registered");
+    assert_eq!(registered.name, folder, "registered under its folder name");
+
+    let (wiring, changes) = binding::wiring(&b, &b_store, &session);
+    binding::attach(&session, &wiring).await;
+    binding::wait_for_binding(&changes, &BindingState::Bound).await;
+    binding::detach(&session).await;
+    b.refresh_vault_directory(session.registry(), true).await;
+
+    let entry = session.registry().get(&path).unwrap();
+    assert_eq!(entry.name, "iPhone");
+    assert_eq!(entry.account_name.as_deref(), Some("iPhone"));
+    // The account kept its name: the next list still reads "iPhone", not the folder name.
+    b.refresh_vault_directory(session.registry(), true).await;
+    let listed = b.list_account_vaults(session.registry(), &parent);
+    let work = listed
+        .iter()
+        .find(|v| v.vault_uuid == WORK)
+        .expect("listed");
+    assert_eq!(work.name.as_deref(), Some("iPhone"));
 }
 
 /// A key that is not the account's, with a vault open and two account vaults: the key is checked
