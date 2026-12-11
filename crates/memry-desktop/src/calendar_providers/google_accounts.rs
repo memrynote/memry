@@ -207,7 +207,9 @@ impl GoogleAccounts {
     /// share one refresh token, so a revoke would end every other device's Google auth and leave
     /// its push channel unstoppable. The synced rows and mirrors stay, so another device keeps
     /// the account connected; here it reads reconnect-required and no pass touches it. The
-    /// caller stops this device's channels first ([`super::google_sync`]).
+    /// caller stops this device's channels first ([`super::google_sync`]). Called with no
+    /// runner (`commands::calendar_google::disconnect`), there are no channels to stop: they
+    /// live on the runner's [`super::google_sync::GoogleSync`].
     pub async fn disconnect(
         &self,
         open: &OpenVault,
