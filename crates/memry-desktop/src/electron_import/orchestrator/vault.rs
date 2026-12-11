@@ -52,7 +52,7 @@ pub(super) struct VaultPhase<'a> {
 }
 
 /// The key Electron sealed `canvas_library_items` under (`getOrInitializeLocalVaultKey`,
-/// `crypto/vault-key-state.ts:78-112`): derived from the master key in `keychain`, where the
+/// `crypto/vault-key-state.ts:78-113`): derived from the master key in `keychain`, where the
 /// secrets phase put Electron's. `None` without one, and the import counts those rows instead of
 /// opening them. A keychain that does not answer is logged and read as having none.
 pub(super) fn local_vault_key(keychain: Option<&dyn SecureStore>) -> Option<VaultKey> {

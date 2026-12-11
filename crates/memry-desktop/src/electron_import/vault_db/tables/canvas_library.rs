@@ -1,5 +1,5 @@
 //! `canvas_library_items` into `canvases/library.excalidrawlib`, as Electron's one-way migration
-//! moves them (`canvas/reconcile.ts:441-478`): each live row is opened with the vault key
+//! moves them (`canvas/reconcile.ts:445-478`): each live row is opened with the vault key
 //! (`canvas/encryption.ts:7-60`), and an item whose id the file does not hold yet is appended to
 //! it. Electron tombstones the rows once it has run, so the live rows left are the ones it could
 //! not open. Library items never sync, so the file is their only store in the core.
@@ -96,7 +96,7 @@ pub fn canvas_library_items(ctx: &mut TableCtx<'_>) -> Result<TableStats, Import
 }
 
 /// One row's item: `decryptCanvasLibraryItemForVault` then `JSON.parse`, holding an id
-/// (`reconcile.ts:463`). `None` for a row that is not one.
+/// (`reconcile.ts:466-467`). `None` for a row that is not one.
 fn open_item(ciphertext: &SqlValue, key: &VaultKey) -> Option<Value> {
     let SqlValue::Text(envelope) = ciphertext else {
         return None;
@@ -132,7 +132,7 @@ fn truthy(id: &Value) -> bool {
 /// id is already there is not added again. Returns the items the file holds afterwards and those
 /// dropped because the file is kept as it is: a link out of the vault, which Electron never
 /// writes either, or a file that is not JSON, which Electron replaces with the new items
-/// (`library-file.ts:47-59`), losing whatever it held.
+/// (`library-file.ts:46-62`), losing whatever it held.
 fn plan(ctx: &mut TableCtx<'_>, items: Vec<Value>) -> Result<(u64, u64), ImportError> {
     let count = items.len() as u64;
     if items.is_empty() {
