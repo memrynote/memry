@@ -107,7 +107,8 @@ fn positions_list_by_path_and_a_folder_by_slot() {
     assert_eq!(keys(&folder), ["B.md", "A.md"]);
 }
 
-/// The app's apply reads its built-in templates too; the TypeScript CLI refused them.
+/// The app's apply reads its built-in templates too; the TypeScript CLI refused them, and said
+/// so in its not-found message.
 #[test]
 fn apply_template_applies_a_built_in_template() {
     let rig = rig(true);
@@ -127,6 +128,8 @@ fn apply_template_applies_a_built_in_template() {
         !content.contains("old body") && !content.is_empty(),
         "{content}"
     );
+    let (code, _, stderr) = run(&rig, &["notes", "apply-template", &id, "nope"]);
+    assert_eq!((code, stderr.trim()), (1, "Template not found: nope"));
 }
 
 /// Reading aliases needs no device; editing them is a write, refused without `device-id.pub`
@@ -162,7 +165,8 @@ fn large_file_reads_bound_their_output() {
     assert_eq!(found["limited"], true);
 }
 
-/// A line over 32 MiB fails the read instead of filling memory; one byte less is read.
+/// A line over 32 MiB fails the read instead of filling memory; one byte less is read, and a
+/// line after the ones `read-lines` returns is never read.
 #[test]
 fn a_line_over_the_byte_bound_fails_the_read() {
     const MAX: usize = 32 * 1024 * 1024;
@@ -180,6 +184,13 @@ fn a_line_over_the_byte_bound_fails_the_read() {
         stderr.trim(),
         format!("Line 0 is longer than {MAX} bytes, which the command line does not read.")
     );
+    // Lines past the ones asked for are not read: only whether one follows.
+    let mut after = b"first\n".to_vec();
+    after.extend_from_slice(&text);
+    std::fs::write(rig.vault.join("after.log"), &after).unwrap();
+    let lines = json(&rig, &["notes", "read-lines", "after.log", "--count", "1"]);
+    assert_eq!(lines["lines"], serde_json::json!(["first"]));
+    assert_eq!(lines["endOfFile"], false);
 }
 
 /// A vault file is opened as the app opens one: a link that stays in the vault is followed, one

@@ -20,6 +20,7 @@ use memry_desktop::session::{
     HeadlessOpen, HeadlessWriter, HeadlessWriterError, HeadlessWriterOpen, open_headless,
     open_headless_writer,
 };
+use memry_desktop::vault::app_edit::Kept;
 use memry_desktop::vault::config::{self, ConfigRead};
 
 use crate::registry::normalize;
@@ -35,6 +36,9 @@ pub const NO_DEVICE: &str = "Open MemryNote once, then run this command again.";
 /// The app held the vault's rows past [`memry_desktop::session::ROWS_WAIT`] (design section 2).
 pub const BUSY: &str = "MemryNote is busy writing this vault. Try again in a moment.";
 /// The vault's volume has no file locks, so the app beside this process could not see a write.
+/// The note's file holds a change the app has not taken yet (an earlier write of this process
+/// with the app closed, or an outside edit), or its document holds one the file lacks.
+pub const NOT_TAKEN: &str = "MemryNote has not taken an earlier change to this note yet. Open MemryNote and let it load the note, then run this command again.";
 pub const UNLOCKABLE: &str = "This vault is on a drive that cannot lock files, so the command line cannot write its notes. Edit this vault's notes in MemryNote.";
 
 /// Written last by the app's Electron import (Step 37, #3554) into its data folder.
@@ -120,12 +124,16 @@ fn local_device(deps: &CliDeps) -> Result<LocalDevice, CliError> {
     })
 }
 
-/// The message of a note or folder operation's error: the lane's two refusals in the command
-/// line's words, the rest as the app words them.
+/// The message of a note or folder operation's error: the lane's two refusals, and a note whose
+/// file or document holds a change the app has not taken, in the command line's words; the rest
+/// as the app words them.
 pub fn notes_error(error: NotesError) -> CliError {
     match error {
         NotesError::Busy => BUSY.into(),
         NotesError::Unlockable => UNLOCKABLE.into(),
+        NotesError::EditKept(
+            Kept::FileChanged | Kept::NotRead | Kept::BodyAhead | Kept::FileAhead,
+        ) => NOT_TAKEN.into(),
         error => CliError(error.to_string()),
     }
 }

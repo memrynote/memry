@@ -12,11 +12,9 @@ use std::sync::LazyLock;
 
 use memry_core::domain::link_reads::LinkTarget;
 use memry_core::domain::note_list::{ListedNote, NoteListQuery, NoteSort};
-use memry_core::domain::notes::names::normalize_aliases;
 use memry_core::domain::task_filter::locale_compare;
-use memry_core::markdown::frontmatter::{YamlValue, is_js_whitespace, parse_markdown_note};
+use memry_core::markdown::frontmatter::{is_js_whitespace, parse_markdown_note};
 use memry_core::markdown::shared::mention_mask::find_unlinked_mentions;
-use memry_desktop::notes::frontmatter::aliases;
 use regex::Regex;
 use serde_json::{Value, json};
 
@@ -69,17 +67,14 @@ pub fn links(vault: &VaultContext, id_or_path: &str) -> Result<Value, CliError> 
 }
 
 /// `unlinkedMentions`: the other notes and days whose body spells the note's title or one of its
-/// aliases without linking to it, by title (`localeCompare`), each with a snippet per mention.
+/// aliases (as its record holds them, `Search::mention_names`) without linking to it, by title (`localeCompare`), each with a snippet per mention.
 pub fn unlinked_mentions(vault: &VaultContext, id_or_path: &str) -> Result<Value, CliError> {
     let target = existing(vault, id_or_path)?;
     let all = load_all(vault)?;
-    let mut names = vec![target.title.clone()];
-    if let Ok(raw) = read_raw(&vault.root, &target.path)
-        && let Ok(parsed) = parse_markdown_note(&raw)
-        && let YamlValue::Map(map) = &parsed.frontmatter
-    {
-        names.extend(normalize_aliases(&target.title, &aliases(map)));
-    }
+    // The names `link-mention` counts mentions of, so an ordinal listed here names the same one.
+    let names = search(vault)?
+        .mention_names(&target.id)
+        .map_err(|error| CliError(error.to_string()))?;
     let titles: Vec<String> = all.iter().flat_map(|loaded| loaded.links.clone()).collect();
     let targets = resolve(vault, &all, &titles)?;
     let mut out: Vec<(String, Value)> = Vec::new();

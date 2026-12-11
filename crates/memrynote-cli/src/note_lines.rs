@@ -39,15 +39,17 @@ pub fn read_lines(
     let (from, count) = (from as usize, count as usize);
     let mut lines = Vec::new();
     let mut truncated = Vec::new();
-    let mut end_of_file = true;
-    for (line, text) in each_line(open(vault, id_or_path, "read lines")?).enumerate() {
+    let mut file = Lines::new(open(vault, id_or_path, "read lines")?);
+    for line in 0.. {
+        if line >= from && lines.len() == count {
+            break;
+        }
+        let Some(text) = file.next() else {
+            break;
+        };
         let text = text?;
         if line < from {
             continue;
-        }
-        if lines.len() == count {
-            end_of_file = false;
-            break;
         }
         match cut(&text) {
             Some(head) => {
@@ -57,6 +59,8 @@ pub fn read_lines(
             None => lines.push(text),
         }
     }
+    // Whether a line follows the last one returned, without reading it.
+    let end_of_file = file.at_end()?;
     Ok(json!({
         "startLine": from,
         "lines": lines,
@@ -77,7 +81,7 @@ pub fn grep(vault: &VaultContext, id_or_path: &str, query: &str) -> Result<Value
     let needle = query.to_ascii_lowercase();
     let mut hits = Vec::new();
     let mut total = 0usize;
-    for (line, text) in each_line(open(vault, id_or_path, "search file")?).enumerate() {
+    for (line, text) in Lines::new(open(vault, id_or_path, "search file")?).enumerate() {
         let haystack = text?.to_ascii_lowercase();
         for (ordinal, _) in haystack.match_indices(&needle).enumerate() {
             total += 1;
@@ -145,19 +149,41 @@ fn outside(action: &str, requested: &str) -> CliError {
 /// `iterateFileLines`: the file split on `\n` alone, a trailing `\r` dropped from each line, no
 /// empty line after a final newline; invalid UTF-8 reads as U+FFFD, as Node decodes it. A line
 /// over [`MAX_LINE_BYTES`] is an error.
-fn each_line(file: File) -> impl Iterator<Item = Result<String, CliError>> {
-    let mut reader = BufReader::new(file);
-    let mut line = 0usize;
-    std::iter::from_fn(move || {
+struct Lines {
+    reader: BufReader<File>,
+    line: usize,
+}
+
+impl Lines {
+    fn new(file: File) -> Self {
+        Self {
+            reader: BufReader::new(file),
+            line: 0,
+        }
+    }
+
+    /// Whether no line is left.
+    fn at_end(&mut self) -> Result<bool, CliError> {
+        let left = self.reader.fill_buf();
+        Ok(left
+            .map_err(|error| CliError(error.to_string()))?
+            .is_empty())
+    }
+}
+
+impl Iterator for Lines {
+    type Item = Result<String, CliError>;
+
+    fn next(&mut self) -> Option<Self::Item> {
         let mut bytes = Vec::new();
-        let mut bounded = (&mut reader).take(MAX_LINE_BYTES as u64 + 1);
-        line += 1;
+        let mut bounded = (&mut self.reader).take(MAX_LINE_BYTES as u64 + 1);
+        let line = self.line;
+        self.line += 1;
         match bounded.read_until(b'\n', &mut bytes) {
             Ok(0) => None,
             Ok(read) if read > MAX_LINE_BYTES && bytes.last() != Some(&b'\n') => {
                 Some(Err(CliError(format!(
-                    "Line {} is longer than {MAX_LINE_BYTES} bytes, which the command line does not read.",
-                    line - 1
+                    "Line {line} is longer than {MAX_LINE_BYTES} bytes, which the command line does not read."
                 ))))
             }
             Ok(_) => {
@@ -171,7 +197,7 @@ fn each_line(file: File) -> impl Iterator<Item = Result<String, CliError>> {
             }
             Err(error) => Some(Err(CliError(error.to_string()))),
         }
-    })
+    }
 }
 
 /// The first [`MAX_LINE_UNITS`] UTF-16 units of `text`, `None` when it is no longer than that. A

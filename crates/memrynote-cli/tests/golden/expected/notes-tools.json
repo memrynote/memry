@@ -460,18 +460,6 @@
     },
     {
       "argv": [
-        "--json",
-        "notes",
-        "apply-template",
-        "{a}",
-        "nope"
-      ],
-      "exit": 1,
-      "stdout": "",
-      "stderr": "Template not found: nope. Built-in templates are only available in the desktop app.\n"
-    },
-    {
-      "argv": [
         "notes",
         "similar",
         "{a}"

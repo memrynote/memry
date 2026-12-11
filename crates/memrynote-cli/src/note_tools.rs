@@ -262,7 +262,8 @@ fn preview(vault: &VaultContext, title: &str) -> Result<Value, CliError> {
     }))
 }
 
-/// `applyTemplate` (`note-tools.ts:257-283`) through the app's apply: the note after it.
+/// `applyTemplate` (`note-tools.ts:257-283`) through the app's apply, built-in templates
+/// included: the note after it.
 fn apply_template(
     vault: &VaultContext,
     id_or_path: &str,
@@ -281,16 +282,15 @@ fn apply_template(
         .notes
         .apply_template(&writer.open, input)
         .map_err(|error| match error {
-            NotesError::TemplateNotFound(id) => CliError(format!(
-                "Template not found: {id}. Built-in templates are only available in the desktop app."
-            )),
+            NotesError::TemplateNotFound(id) => CliError(format!("Template not found: {id}")),
             error => notes_error(error),
         })?;
     record(&vault.root, &existing(vault, &note.id)?)
 }
 
 /// `linkMention` (`note-tools.ts:320-336`) through the app's: the source's `ordinal`-th unlinked
-/// mention of the target becomes a link to it. An ordinal that names no mention links nothing.
+/// mention of the target becomes a link to it. An ordinal that names no mention links nothing; a
+/// source the app holds (an edit it has not taken yet) is refused with the reason.
 fn link_mention(
     vault: &VaultContext,
     source: &str,
@@ -305,7 +305,7 @@ fn link_mention(
     let writer = writer(vault);
     let linked = writer
         .notes
-        .link_mention(&writer.open, &source.id, &target.id, ordinal as usize)
+        .link_mention_checked(&writer.open, &source.id, &target.id, ordinal as usize)
         .map_err(notes_error)?;
     Ok(json!({ "linked": linked }))
 }
