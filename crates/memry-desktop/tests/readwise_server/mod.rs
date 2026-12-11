@@ -49,6 +49,9 @@ pub enum Reply {
     Declared(usize),
     /// Reads the request and never answers, holding the connection.
     Stall,
+    /// Answers `200` with this content type and a large body, one byte a second: a slow
+    /// download no read timeout ends.
+    Drip(&'static str),
 }
 
 impl Reply {
@@ -133,6 +136,17 @@ impl Server {
                         Reply::Hangup => return,
                         Reply::Stall => {
                             tokio::time::sleep(Duration::from_secs(3600)).await;
+                            return;
+                        }
+                        Reply::Drip(content_type) => {
+                            let head = format!(
+                                "HTTP/1.1 200 OK\r\ncontent-type: {content_type}\r\ncontent-length: 1000000\r\nconnection: close\r\n\r\n"
+                            );
+                            let mut out = head.into_bytes();
+                            while socket.write_all(&out).await.is_ok() {
+                                out = vec![0];
+                                tokio::time::sleep(Duration::from_secs(1)).await;
+                            }
                             return;
                         }
                         Reply::Declared(len) => format!(
