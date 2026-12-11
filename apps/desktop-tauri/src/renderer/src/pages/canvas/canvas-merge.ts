@@ -25,7 +25,11 @@ export function sceneVersions(elements: readonly MergeElement[]): Map<string, nu
   return new Map(elements.filter((e) => !e.isDeleted).map((e) => [e.id, e.version]))
 }
 
-/** Excalidraw's rule (`reconcile.ts` shouldDiscardRemoteElement), so every editor picks the same edit. */
+/**
+ * Excalidraw's rule (`reconcile.ts` shouldDiscardRemoteElement), so every editor picks the same
+ * edit: the copy with the higher `version` (more recorded changes to that element) wins, and a tie
+ * goes to the lower `versionNonce`.
+ */
 const localWins = (local: MergeElement, stored: MergeElement): boolean =>
   local.version > stored.version ||
   (local.version === stored.version && local.versionNonce < stored.versionNonce)
@@ -34,26 +38,31 @@ const localWins = (local: MergeElement, stored: MergeElement): boolean =>
  * The scene an editor shows after another editor's save.
  *
  * `local` is what this editor shows, deleted elements included; `stored` is the
- * saved scene; `base` is what this editor last knew to be on disk. Per element
- * the newer edit wins. An element on one side only is a deletion when the other
+ * saved scene; `base` is what this editor last knew to be on disk; `pinned`
+ * holds the elements the user is drawing, dragging, resizing or typing in here,
+ * which always stay as they are (Excalidraw's reconcile does the same). Per
+ * element the copy with more recorded changes wins (see `localWins`). An element on one side only is a deletion when the other
  * side had it at `base` and has not edited it since (an agent write drops a
  * card from the scene outright), else it was drawn or edited there and stays.
  * `keptLocal` is set when the result differs from `stored`, so the editor still
- * has something of its own to save.
+ * has something of its own to save; `heldPinned` when a pinned element stays
+ * over a copy that would have won.
  */
 export function mergeStoredScene<E extends MergeElement>(
   local: readonly E[],
   stored: readonly E[],
-  base: SceneVersions
-): { elements: E[]; keptLocal: boolean } {
+  base: SceneVersions,
+  pinned: ReadonlySet<string> = new Set()
+): { elements: E[]; keptLocal: boolean; heldPinned: boolean } {
   const localById = new Map(local.map((e) => [e.id, e]))
   const storedIds = new Set(stored.map((e) => e.id))
   /** On disk at `base` and not edited since: gone from the other side means deleted there. */
   const unchangedSinceBase = (e: E): boolean => {
     const seen = base.get(e.id)
-    return seen !== undefined && e.version <= seen
+    return seen !== undefined && e.version <= seen && !pinned.has(e.id)
   }
   let keptLocal = false
+  let heldPinned = false
   const merged: E[] = []
   for (const theirs of stored) {
     const ours = localById.get(theirs.id)
@@ -63,6 +72,10 @@ export function mergeStoredScene<E extends MergeElement>(
     } else if (localWins(ours, theirs)) {
       merged.push(ours)
       keptLocal = true
+    } else if (pinned.has(ours.id)) {
+      // Stays under the user's hand, and is not saved over the newer copy for it.
+      merged.push(ours)
+      heldPinned = true
     } else {
       merged.push(theirs)
     }
@@ -78,5 +91,31 @@ export function mergeStoredScene<E extends MergeElement>(
         (a.index ?? '') < (b.index ?? '') ? -1 : a.index === b.index ? 0 : 1
       )
     : merged
-  return { elements: ordered, keptLocal }
+  return { elements: ordered, keptLocal, heldPinned }
+}
+
+const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b)
+
+/** A scene's exported appState: the background and grid keys `serializeAsJSON` keeps. */
+export type DocumentAppState = Readonly<Record<string, unknown>>
+
+/**
+ * The document appState an editor shows after another editor's save. A key this editor changed
+ * since `base` (a background or grid not saved yet) keeps its value here; every other key takes
+ * the saved one; so does a key `base` lacks (nothing saved since this editor opened an empty
+ * canvas). `keptLocal` is set when the result differs from `stored`.
+ */
+export function mergeStoredAppState(
+  local: DocumentAppState,
+  stored: DocumentAppState,
+  base: DocumentAppState
+): { appState: Record<string, unknown>; keptLocal: boolean } {
+  const appState: Record<string, unknown> = { ...stored }
+  let keptLocal = false
+  for (const key of Object.keys(local)) {
+    if (!(key in base) || same(local[key], base[key]) || same(local[key], stored[key])) continue
+    appState[key] = local[key]
+    keptLocal = true
+  }
+  return { appState, keptLocal }
 }

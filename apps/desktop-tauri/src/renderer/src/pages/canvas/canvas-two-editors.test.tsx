@@ -25,10 +25,19 @@ interface Element {
   version: number
   versionNonce: number
   isDeleted?: boolean
+  fileId?: string
+}
+
+interface FakeAppState {
+  isLoading: boolean
+  viewBackgroundColor: string
+  editingTextElement: { id: string } | null
 }
 
 interface Surface {
   elements: Element[]
+  appState: FakeAppState
+  files: Record<string, { id: string; dataURL: string }>
   onChange: () => void
 }
 
@@ -55,7 +64,9 @@ const mocks = vi.hoisted(() => {
     copies: [] as string[],
     /** Held back instead of delivered, to race a save against the event. */
     holdEvents: false,
-    held: [] as (() => void)[]
+    held: [] as (() => void)[],
+    /** While set, `canvas_update` waits on it before it decides. */
+    gate: null as Promise<void> | null
   }
   const listeners = new Set<Announce>()
   const announce = (): void => {
@@ -77,6 +88,7 @@ const mocks = vi.hoisted(() => {
     sha256: disk.sha256
   })
   const canvasUpdate = async (input: CanvasUpdate) => {
+    if (disk.gate) await disk.gate
     if (input.expectedUpdatedAt != null && input.expectedUpdatedAt !== disk.updatedAt) {
       // oxlint-disable-next-line typescript/only-throw-error -- a Tauri command rejects with its CommandError object, not an Error
       throw {
@@ -129,7 +141,6 @@ vi.mock('../../../../generated/bindings', () => mocks.bindings)
 vi.mock('@excalidraw/excalidraw', async () => {
   const { useEffect, useRef } = await import('react')
   const visible = (elements: Element[]): Element[] => elements.filter((e) => !e.isDeleted)
-  const appState = { isLoading: false, scrollX: 0, scrollY: 0, zoom: { value: 1 } }
   return {
     Excalidraw: (props: {
       initialData: () => { elements?: Element[] } | null
@@ -141,20 +152,25 @@ vi.mock('@excalidraw/excalidraw', async () => {
       useEffect(() => {
         const surface: Surface = {
           elements: [...(props.initialData()?.elements ?? [])],
+          appState: { isLoading: false, viewBackgroundColor: '#ffffff', editingTextElement: null },
+          files: {},
           onChange: () =>
-            propsRef.current.onChange(visible(surface.elements), { ...appState, editing: true }, {})
+            propsRef.current.onChange(visible(surface.elements), surface.appState, surface.files)
         }
         mocks.surfaces.push(surface)
         props.excalidrawAPI({
           getSceneElements: () => visible(surface.elements),
           getSceneElementsIncludingDeleted: () => surface.elements,
-          getAppState: () => appState,
-          getFiles: () => ({}),
-          addFiles: () => {},
+          getAppState: () => surface.appState,
+          getFiles: () => surface.files,
+          addFiles: (files: { id: string; dataURL: string }[]) => {
+            for (const file of files) surface.files[file.id] = file
+          },
           onChange: () => () => {},
           scrollToContent: () => {},
-          updateScene: (scene: { elements?: Element[] }) => {
+          updateScene: (scene: { elements?: Element[]; appState?: Partial<FakeAppState> }) => {
             if (scene.elements) surface.elements = [...scene.elements]
+            if (scene.appState) Object.assign(surface.appState, scene.appState)
             surface.onChange()
           }
         })
@@ -162,7 +178,17 @@ vi.mock('@excalidraw/excalidraw', async () => {
       }, [])
       return null
     },
-    serializeAsJSON: (elements: Element[]) => JSON.stringify({ elements }, null, 2),
+    // The real one keeps a few appState keys and the files; the background stands for them.
+    serializeAsJSON: (
+      elements: Element[],
+      appState: FakeAppState,
+      files: Record<string, unknown>
+    ) =>
+      JSON.stringify(
+        { elements, appState: { viewBackgroundColor: appState.viewBackgroundColor }, files },
+        null,
+        2
+      ),
     viewportCoordsToSceneCoords: (point: { clientX: number; clientY: number }) => ({
       x: point.clientX,
       y: point.clientY
@@ -223,6 +249,16 @@ function erase(surface: Surface, id: string): void {
   surface.onChange()
 }
 
+/** `times` changes to `id` on `surface`, which Excalidraw has not reported yet (a gesture). */
+function touch(surface: Surface, id: string, times: number): void {
+  surface.elements = surface.elements.map((e) =>
+    e.id === id ? { ...e, version: e.version + times, versionNonce: ++nonce } : e
+  )
+}
+
+const ids = (scene: string): string[] =>
+  (JSON.parse(scene) as { elements: Element[] }).elements.map((e) => e.id).toSorted()
+
 const shown = (surface: Surface): string[] =>
   surface.elements
     .filter((e) => !e.isDeleted)
@@ -277,7 +313,8 @@ describe('two live editors of one canvas', () => {
       reads: 0,
       copies: [],
       holdEvents: false,
-      held: []
+      held: [],
+      gate: null
     })
     mocks.surfaces.length = 0
     unmountTab = render(<CanvasEditor {...props()} />).unmount
@@ -377,6 +414,69 @@ describe('two live editors of one canvas', () => {
     await settle()
     expect(onDisk()).toEqual(['r1', 'r2', 'r9'])
     expect(mocks.disk.copies).toEqual([])
+  })
+
+  it('keeps the strokes of an editor that closes while its save is refused', async () => {
+    // The board saves; the tab has not heard of it when its own save goes out, and the tab
+    // closes before main answers.
+    mocks.disk.holdEvents = true
+    draw(board, 'r2')
+    await settle()
+    let release = (): void => {}
+    mocks.disk.gate = new Promise((resolve) => {
+      release = resolve
+    })
+    draw(tab, 'r1')
+    await settle()
+    unmountTab()
+    mocks.disk.gate = null
+    release()
+    await settle()
+
+    // As before #7409: the tab's strokes are the canvas, the board's scene is a copy.
+    expect(onDisk()).toEqual(['r1'])
+    expect(mocks.disk.copies.map(ids)).toEqual([['r2']])
+  })
+
+  it('leaves the element the user is typing in as it is', async () => {
+    draw(tab, 't1')
+    await settle()
+    board.appState.editingTextElement = { id: 't1' }
+    touch(board, 't1', 1)
+    const typing = board.elements.find((e) => e.id === 't1')
+    touch(tab, 't1', 3)
+    tab.onChange()
+    await settle()
+
+    expect(board.elements.find((e) => e.id === 't1')).toBe(typing)
+    // Nor saved over the tab's newer copy because of the take-in.
+    expect(mocks.disk.saves).toBe(2)
+  })
+
+  it('keeps a background changed here and not saved yet', async () => {
+    draw(tab, 'r0')
+    await settle()
+    board.appState.viewBackgroundColor = '#000000'
+    draw(tab, 'r1')
+    await settle()
+
+    expect(shown(board)).toEqual(['r0', 'r1'])
+    expect(board.appState.viewBackgroundColor).toBe('#000000')
+    expect(tab.appState.viewBackgroundColor).toBe('#000000')
+    expect(JSON.parse(mocks.disk.scene).appState.viewBackgroundColor).toBe('#000000')
+    expect(mocks.disk.copies).toEqual([])
+  })
+
+  it('carries an image across, without saving it back', async () => {
+    tab.files.f1 = { id: 'f1', dataURL: 'data:image/png;base64,iVBORw0KGgo=' }
+    tab.elements = [...tab.elements, { ...rect('img1'), type: 'image', fileId: 'f1' }]
+    tab.onChange()
+    await settle()
+
+    expect(board.files.f1).toEqual(tab.files.f1)
+    expect(other.files.f1).toEqual(tab.files.f1)
+    expect(shown(board)).toEqual(['img1'])
+    expect(mocks.disk.saves).toBe(1)
   })
 
   it.each([
