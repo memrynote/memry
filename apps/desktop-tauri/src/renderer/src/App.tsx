@@ -110,6 +110,7 @@ import {
 import { UpdatingScreen } from '@/components/updating-screen'
 import { UpdateInstallFailedDialog } from '@/components/updater/update-install-failed-dialog'
 import { KeptRemovalsDialog } from '@/components/kept-removals-dialog'
+import { ExternalLinkOfferDialog } from '@/components/external-link-offer-dialog'
 import { PermanentDeleteConfirm } from '@/components/note/permanent-delete-confirm'
 import { ReleaseNotesDevTrigger } from '@/components/updater/release-notes-dev-trigger'
 import { IosBetaLaunchPrompt } from '@/components/ios-beta/ios-beta-entry-points'
@@ -930,6 +931,7 @@ function AppScreen(): React.JSX.Element {
           </TabErrorBoundary>
         </IncidentReportProvider>
         <UpdateInstallFailedDialog />
+        <ExternalLinkOfferDialog />
         <Toaster />
       </ThemeProvider>
     )
@@ -947,6 +949,7 @@ function AppScreen(): React.JSX.Element {
       <KeptRemovalsDialog />
       <PermanentDeleteConfirm />
       <UpdateInstallFailedDialog />
+      <ExternalLinkOfferDialog />
       <Toaster />
       {/* Beside the open vault's Toaster: a toast sent before it mounts is lost (#4190). */}
       <CrdtPersistenceNotice />

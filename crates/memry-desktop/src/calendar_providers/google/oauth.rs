@@ -115,7 +115,8 @@ fn new_state() -> String {
     URL_SAFE_NO_PAD.encode(random_bytes(24))
 }
 
-/// Opens the consent page in the system browser (`shell.openExternal`).
+/// Opens the consent page in the system browser (`shell.openExternal`). An error means no
+/// browser opened and the caller offered the URL to open by hand: the attempt still waits.
 pub type OpenBrowser = dyn Fn(&str) -> Result<(), String> + Send + Sync;
 
 pub struct GoogleOAuth {
@@ -208,7 +209,10 @@ impl GoogleOAuth {
             },
         );
         tracing::info!(scope = SCOPE, "Opening Google OAuth consent screen");
-        open(&url).map_err(GoogleError::Browser)?;
+        // The caller offered the URL to open by hand, so the loopback keeps waiting.
+        if let Err(error) = open(&url) {
+            tracing::warn!(scope = SCOPE, "the consent screen did not open: {error}");
+        }
         let outcome = tokio::select! {
             outcome = callback.outcome() => outcome,
             _ = superseded => return Err(GoogleError::Superseded),

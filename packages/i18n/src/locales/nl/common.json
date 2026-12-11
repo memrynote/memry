@@ -1735,5 +1735,13 @@
     "entryJoin": "Doe mee met de bèta",
     "entrySent": "Uitnodiging verstuurd naar {email}",
     "sendAgain": "Opnieuw versturen"
+  },
+  "externalLink": {
+    "title": "Kan je browser niet openen.",
+    "body": "Kopieer de link en open hem in een browser op deze computer. Houd memrynote open tot je klaar bent.",
+    "label": "Link",
+    "copy": "Link kopiëren",
+    "copied": "Link gekopieerd.",
+    "copyFailed": "Kan de link niet kopiëren. Selecteer en kopieer hem uit het veld hierboven."
   }
 }

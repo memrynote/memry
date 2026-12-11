@@ -340,6 +340,41 @@ async fn a_declined_consent_a_silent_browser_and_a_newer_sign_in_end_the_attempt
     assert_eq!(quick.seen(EXCHANGE_PATH).len(), 0);
 }
 
+/// No browser (#7445): the desktop's launcher finds no handler after the `open` crate's 250 ms
+/// check, so the app offers the URL to copy. The loopback keeps waiting, and the sign-in ends
+/// normally when the user opens the copied URL in a browser by hand.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_launcher_that_finds_no_browser_offers_the_url_and_the_sign_in_still_completes() {
+    use memry_desktop::import::onenote::auth::AUTHORIZE_URL;
+    use memry_desktop::shell::os_open::launch;
+    let fake = Fake::new(microsoft(granted(Some("ref-1"), 3600), me())).await;
+    let offered = Opened::default();
+    let by_hand = browser(&Opened::default(), Some("code=c"));
+    let no_browser = {
+        let offered = offered.clone();
+        move |consent: &str| {
+            let mut xdg_open = std::process::Command::new("sh");
+            xdg_open.args(["-c", "sleep 0.4; exit 4"]);
+            let verdict = launch(vec![xdg_open], vec![], Duration::from_secs(600))
+                .map_err(|error| error.to_string())?;
+            let launched = verdict.recv().map_err(|error| error.to_string())?;
+            launched.map_err(|error| {
+                offered.lock().unwrap().push(consent.to_owned());
+                by_hand(consent).unwrap();
+                error.to_string()
+            })
+        }
+    };
+    let account = fake.auth.connect(&no_browser).await.unwrap();
+    assert_eq!(account.email, "ada@example.com");
+    let offered = offered.lock().unwrap().clone();
+    assert_eq!(offered.len(), 1);
+    assert!(offered[0].starts_with(AUTHORIZE_URL));
+    assert_eq!(fake.seen(EXCHANGE_PATH).len(), 1);
+    assert_eq!(fake.secret("refresh-token").as_deref(), Some("ref-1"));
+}
+
 #[tokio::test]
 async fn the_access_token_refreshes_near_expiry_and_keeps_an_unrotated_refresh_token() {
     let answers = Mutex::new(vec![

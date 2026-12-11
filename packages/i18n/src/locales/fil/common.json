@@ -1735,5 +1735,13 @@
     "entryJoin": "Sumali sa beta",
     "entrySent": "Naipadala ang invite sa {email}",
     "sendAgain": "Ipadala ulit"
+  },
+  "externalLink": {
+    "title": "Hindi mabuksan ang browser mo.",
+    "body": "Kopyahin ang link at buksan ito sa browser sa computer na ito. Panatilihing bukas ang memrynote hanggang matapos ka.",
+    "label": "Link",
+    "copy": "Kopyahin ang link",
+    "copied": "Nakopya ang link.",
+    "copyFailed": "Hindi nakopya ang link. Piliin at kopyahin ito mula sa field sa itaas."
   }
 }

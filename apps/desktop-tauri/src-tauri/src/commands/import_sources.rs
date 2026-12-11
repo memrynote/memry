@@ -114,7 +114,7 @@ fn onenote_failed(command: &str, error: &OneNoteError) -> CommandError {
         OneNoteError::NotConnected => ErrorKind::Auth,
         OneNoteError::Keychain(_) => ErrorKind::SecureStore,
         OneNoteError::Network(_) => ErrorKind::Transport,
-        OneNoteError::Loopback | OneNoteError::Browser => ErrorKind::Internal,
+        OneNoteError::Loopback => ErrorKind::Internal,
         _ => ErrorKind::Api,
     };
     let error = CommandError::new(kind, error.code(), error.to_string());
@@ -236,8 +236,9 @@ pub async fn import_onenote_connect<R: Runtime>(
     const COMMAND: &str = "import_onenote_connect";
     let auth = configured(&app, COMMAND)?;
     let opener = app.clone();
-    let browser =
-        move |url: &str| external::open_url(&opener, url).map_err(|error| error.code.to_string());
+    let browser = move |url: &str| {
+        external::open_url_or_offer(&opener, url).map_err(|error| error.code.to_string())
+    };
     let account = auth
         .connect(&browser)
         .await

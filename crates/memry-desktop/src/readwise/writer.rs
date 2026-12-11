@@ -6,6 +6,7 @@
 use chrono_tz::Tz;
 use memry_core::domain::readwise::{LinkKey, LinkState, ReadwiseItem, parse_readwise_url};
 use serde_json::Map;
+use tokio_util::sync::CancellationToken;
 
 use super::highlights::{image_highlight_url, linked_highlight_ids};
 use super::images::resolve_images;
@@ -94,6 +95,8 @@ pub enum Outcome {
     Failed(String),
     /// `incremental` only: the write needs the book's full highlight list. Nothing was written.
     NeedsFull,
+    /// [`Writer::cancel`] fired before the write. Nothing was written.
+    Cancelled,
 }
 
 fn busy(note_id: &str) -> Outcome {
@@ -111,6 +114,11 @@ pub struct Writer<'a> {
     pub library: &'a Library,
     pub state: &'a RunState,
     pub base: &'a PlanBase,
+    /// A book command's stop, checked right before an existing note is written, so a command
+    /// cancelled during its image downloads leaves the note as it was. A run passes `None`: it
+    /// stops between books, and its cursor moves after the last one, so a write skipped there
+    /// would lose the book.
+    pub cancel: Option<&'a CancellationToken>,
 }
 
 impl Writer<'_> {
@@ -124,7 +132,7 @@ impl Writer<'_> {
         let id = book.user_book_id;
         let outcome = self.upsert_now(book, plan, options);
         let kept = match &outcome {
-            Ok(Outcome::NeedsFull) => Ok(()),
+            Ok(Outcome::NeedsFull | Outcome::Cancelled) => Ok(()),
             Ok(Outcome::Skipped {
                 reason: SkipReason::Busy,
                 ..
@@ -297,6 +305,9 @@ impl Writer<'_> {
         options: UpsertOptions,
         done: fn(String) -> Outcome,
     ) -> Result<Outcome, String> {
+        if self.cancel.is_some_and(CancellationToken::is_cancelled) {
+            return Ok(Outcome::Cancelled);
+        }
         let latest = self.library.note(&note.id)?;
         if latest.is_none_or(|latest| latest.content != note.content) {
             return Ok(busy(&note.id));

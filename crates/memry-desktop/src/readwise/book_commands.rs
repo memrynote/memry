@@ -2,7 +2,8 @@
 //! info, the Deleted books list and Restore. Each needs the token, so each runs on the pulling
 //! device only (D8, `assertThisDevicePulls`), and each writes through the run's own writer and
 //! note owner. Every call blocks: the command runs it on a blocking thread, and Readwise is
-//! reached through the library's runtime.
+//! reached through the library's runtime. Each joins the run service's stop: the quit cancels
+//! its Readwise reads and its write, and the vault close waits for it.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Mutex;
@@ -11,7 +12,6 @@ use memry_core::domain::readwise::{LinkState, ReadwiseItem, parse_readwise_url};
 use memry_core::domain::tags::fold;
 use serde::Serialize;
 use serde_json::{Map, Value};
-use tokio_util::sync::CancellationToken;
 
 use super::connection::Sentence;
 use super::cursor::iso;
@@ -70,6 +70,11 @@ fn raw(error: impl std::fmt::Display) -> Sentence {
     Sentence::Raw(error.to_string())
 }
 
+/// The vault is closing. Empty, so the command answers with its own failure sentence.
+fn cancelled() -> Sentence {
+    Sentence::Raw(String::new())
+}
+
 /// `(text || '').trim() || 'Untitled'`.
 fn or_untitled(text: &str) -> String {
     match js_trim(text) {
@@ -88,6 +93,7 @@ fn failure_of(outcome: Outcome) -> Result<(), Sentence> {
     match outcome {
         Outcome::Failed(reason) => Err(Sentence::Raw(reason)),
         Outcome::Skipped { .. } => Err(Sentence::Key(BOOK_BUSY)),
+        Outcome::Cancelled => Err(cancelled()),
         _ => Ok(()),
     }
 }
@@ -111,6 +117,21 @@ fn text_field<'a>(plan: &'a NotePlan, key: &str) -> Option<&'a FrontmatterValue>
 }
 
 impl ReadwiseRuns {
+    /// A Readwise read's failure, or the stop that ended it.
+    fn read_failed(&self, error: impl std::fmt::Display) -> Sentence {
+        match self.closing().is_cancelled() {
+            true => cancelled(),
+            false => raw(error),
+        }
+    }
+
+    fn check_closing(&self) -> Result<(), Sentence> {
+        match self.closing().is_cancelled() {
+            true => Err(cancelled()),
+            false => Ok(()),
+        }
+    }
+
     /// `requireToken`: the gate (`assertThisDevicePulls`: refused while another device holds
     /// the claim) and the token every command starts with.
     fn require_token(&self) -> Result<String, Sentence> {
@@ -147,12 +168,11 @@ impl ReadwiseRuns {
         ids: &[i64],
     ) -> Result<HashMap<i64, ReadwiseBook>, Sentence> {
         let library = self.library();
-        let cancel = CancellationToken::new();
         let mut pages = self.parts().client.export_books(token, ids);
         let mut books = HashMap::new();
         while let Some(page) = (library.runtime)
-            .block_on(pages.next(&cancel))
-            .map_err(raw)?
+            .block_on(pages.next(self.closing()))
+            .map_err(|error| self.read_failed(error))?
         {
             books.extend(page.into_iter().map(|book| (book.user_book_id, book)));
         }
@@ -194,12 +214,14 @@ impl ReadwiseRuns {
         book: &ReadwiseBook,
         options: UpsertOptions,
     ) -> Result<(), Sentence> {
+        self.check_closing()?;
         let plan = full_plan(base, book, &SavedImages::new())?;
         let state = RunState::new(self.library().store());
         let writer = Writer {
             library: self.library(),
             state: &state,
             base,
+            cancel: Some(self.closing()),
         };
         failure_of(writer.upsert(book, &plan, options))
     }
@@ -207,6 +229,7 @@ impl ReadwiseRuns {
     /// `reimportBook`: the section is written again from the full book, touched or not. The
     /// text outside the section and the frontmatter stay.
     pub fn reimport_book(&self, note_id: &str) -> Result<(), Sentence> {
+        let _command = self.enter_command().ok_or_else(cancelled)?;
         let token = self.require_token()?;
         let (book_id, _) = self.linked_book(note_id)?;
         let base = self.plan_base()?;
@@ -223,6 +246,7 @@ impl ReadwiseRuns {
     /// and the Readwise tags the note lacks are added. No tag is removed, the body, title and
     /// path stay, and a field Readwise has no value for stays as it is.
     pub fn refresh_book(&self, note_id: &str) -> Result<(), Sentence> {
+        let _command = self.enter_command().ok_or_else(cancelled)?;
         let token = self.require_token()?;
         let (book_id, note) = self.linked_book(note_id)?;
         let base = self.plan_base()?;
@@ -244,6 +268,8 @@ impl ReadwiseRuns {
             plan = full_plan(&base, &book, &images)?;
         }
 
+        // The cover may have taken a while: a closing vault gets no write.
+        self.check_closing()?;
         let mut frontmatter = Map::new();
         for field in FRONTMATTER_FIELDS {
             if let Some(value) = text_field(&plan, field) {
@@ -280,6 +306,7 @@ impl ReadwiseRuns {
     /// named by one `ids=` read and a Reader document that has no book by one v3 read each; an
     /// item gone from Readwise cannot be restored and is left out. Writes nothing.
     pub fn list_deleted_books(&self) -> Result<Vec<ReadwiseDeletedBook>, Sentence> {
+        let _command = self.enter_command().ok_or_else(cancelled)?;
         let token = self.require_token()?;
         let rows = self
             .library()
@@ -315,8 +342,8 @@ impl ReadwiseRuns {
             });
         }
         let documents = rows.iter().filter(|row| row.readwise_book_id.is_none());
-        let cancel = CancellationToken::new();
         for row in documents {
+            self.check_closing()?;
             let Some(id) = row
                 .reader_document_id
                 .as_deref()
@@ -329,7 +356,7 @@ impl ReadwiseRuns {
                 id,
                 false,
                 RequestLimiter::reader(),
-                &cancel,
+                self.closing(),
             );
             let document = match self.library().runtime.block_on(read) {
                 Ok(Some(document)) => document,
@@ -355,6 +382,7 @@ impl ReadwiseRuns {
     /// `restoreBook`: the note is created the way a new book gets one, or a note that names the
     /// book is adopted, and the link is `linked` again.
     pub fn restore_book(&self, book_id: i64) -> Result<(), Sentence> {
+        let _command = self.enter_command().ok_or_else(cancelled)?;
         let token = self.require_token()?;
         let link = self
             .library()
@@ -376,6 +404,7 @@ impl ReadwiseRuns {
     /// `restoreReaderDocument`: a Reader document that has no v2 book comes back the way a new
     /// document gets its note.
     pub fn restore_reader_document(&self, document_id: &str) -> Result<(), Sentence> {
+        let _command = self.enter_command().ok_or_else(cancelled)?;
         let token = self.require_token()?;
         if !restoring().insert(document_id.to_owned()) {
             return Err(Sentence::Key(BOOK_BUSY));
@@ -399,15 +428,15 @@ impl ReadwiseRuns {
             return Err(Sentence::Key(NOT_DELETED));
         }
         let options = ReadwiseOptions::from_group(&store.settings_group().map_err(raw)?);
-        let cancel = CancellationToken::new();
         let read = self.parts().client.reader_document(
             token,
             document_id,
             options.reader_full_text,
             RequestLimiter::reader(),
-            &cancel,
+            self.closing(),
         );
-        let document = library.runtime.block_on(read).map_err(raw)?;
+        let document = library.runtime.block_on(read);
+        let document = document.map_err(|error| self.read_failed(error))?;
         let document = document.ok_or(Sentence::Key(BOOK_GONE))?;
         let no_books = HashSet::new();
         let options = ReaderNoteOptions {
@@ -417,6 +446,7 @@ impl ReadwiseRuns {
             full_text: options.reader_full_text,
             restore: true,
         };
+        self.check_closing()?;
         match write_reader_note(library, &document, &options) {
             ReaderOutcome::Failed(reason) => Err(Sentence::Raw(reason)),
             ReaderOutcome::Skipped(_) => Err(Sentence::Key(BOOK_BUSY)),

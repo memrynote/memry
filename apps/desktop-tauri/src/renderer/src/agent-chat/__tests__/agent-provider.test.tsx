@@ -178,6 +178,51 @@ describe('AgentProvider', () => {
     )
   })
 
+  it('reports a new conversation before its creator can send the first turn', async () => {
+    const { result } = renderHook(() => useAgent(), { wrapper })
+    await waitFor(() => expect(result.current.state.sourceWindowId).toBe('window-1'))
+
+    let accept: (value: { ok: boolean }) => void = () => {}
+    const report = new Promise<{ ok: boolean }>((resolve) => {
+      accept = resolve
+    })
+    agentApi.setStreamTarget.mockReturnValueOnce(report)
+
+    let created = false
+    const creating = (async () => {
+      await result.current.createConversation({ backend: 'codex_cli' })
+      created = true
+    })()
+    await waitFor(() =>
+      expect(agentApi.setStreamTarget).toHaveBeenCalledWith(
+        { conversationId: 'conversation-2' },
+        expect.any(Function)
+      )
+    )
+    expect(created).toBe(false)
+
+    await act(async () => {
+      accept({ ok: true })
+      await creating
+    })
+    expect(created).toBe(true)
+  })
+
+  it('creates the conversation even when its stream-target report fails', async () => {
+    const { result } = renderHook(() => useAgent(), { wrapper })
+    await waitFor(() => expect(result.current.state.sourceWindowId).toBe('window-1'))
+    agentApi.setStreamTarget.mockRejectedValue(new Error('stream target unavailable'))
+
+    let created: Conversation | undefined
+    await act(async () => {
+      created = await result.current.createConversation({ backend: 'codex_cli' })
+    })
+
+    expect(created?.id).toBe('conversation-2')
+    await waitFor(() => expect(result.current.state.activeConversationId).toBe('conversation-2'))
+    expect(result.current.state.error).toBeNull()
+  })
+
   it('keeps bootstrapping when the stream-target report fails', async () => {
     agentApi.setStreamTarget.mockRejectedValue(new Error('stream target unavailable'))
 

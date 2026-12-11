@@ -1735,5 +1735,13 @@
     "entryJoin": "Csatlakozás a bétához",
     "entrySent": "Meghívó elküldve ide: {email}",
     "sendAgain": "Küldés újra"
+  },
+  "externalLink": {
+    "title": "Nem sikerült megnyitni a böngészőt.",
+    "body": "Másolja ki a hivatkozást, és nyissa meg egy böngészőben ezen a számítógépen. Hagyja nyitva a memrynote-ot, amíg végez.",
+    "label": "Hivatkozás",
+    "copy": "Hivatkozás másolása",
+    "copied": "A hivatkozás kimásolva.",
+    "copyFailed": "Nem sikerült kimásolni a hivatkozást. Jelölje ki a fenti mezőben, és másolja ki."
   }
 }

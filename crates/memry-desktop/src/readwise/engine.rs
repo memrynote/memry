@@ -367,6 +367,7 @@ impl Run<'_> {
             library: self.library,
             state: self.state,
             base: &base,
+            cancel: None,
         };
         for book in &retry_books {
             self.check()?;

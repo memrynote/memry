@@ -4,7 +4,6 @@ use std::collections::HashMap;
 
 use memry_desktop::shell::menu_spec::{Action, EditCommand, MenuNode};
 use tauri::{AppHandle, Manager, WebviewWindow, Wry};
-use tauri_plugin_opener::OpenerExt;
 
 use super::target_window;
 use crate::events::{AppNavigationRequestedEvent, send_to};
@@ -50,8 +49,8 @@ pub fn run(app: &AppHandle<Wry>, action: &Action) {
         Action::ZoomWindow => zoom_window(app),
         Action::AboutDialog => about_dialog(app),
         Action::OpenUrl(url) => {
-            if let Err(error) = app.opener().open_url(url, None::<&str>) {
-                tracing::warn!(scope = "Menu", "the link did not open: {error}");
+            if let Err(error) = crate::shell::external::open_url(app, url) {
+                tracing::warn!(scope = "Menu", "the link did not open: {}", error.message);
             }
         }
         // `exit` asks the event loop to exit, which runs the quit sequence (`shutdown`), as the

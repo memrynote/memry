@@ -153,6 +153,7 @@ impl Fixture {
             library,
             state: &state,
             base: &base,
+            cancel: None,
         };
         match writer.upsert(&book, &plan, UpsertOptions::default()) {
             Outcome::Created(id) => id,

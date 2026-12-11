@@ -199,6 +199,13 @@ export function AgentProvider({
     async (input?: { backend?: AgentBackendId; backendModel?: string | null }) => {
       try {
         const conversation = await agentService.createConversation(input)
+        // The composer sends the first turn as soon as this resolves, before the effect below
+        // reports the new conversation. Main streams to a window that reported its conversation,
+        // so a provider's first chunk could then reach no window, and a reply held open after
+        // that chunk showed nothing at all.
+        await agentService
+          .setStreamTarget({ conversationId: conversation.id }, applyAgentEvent)
+          .catch((error: unknown) => trackRendererError('agent_set_stream_target', error))
         dispatch({ type: 'set_active_conversation', conversation, messages: [] })
         return conversation
       } catch (error) {
@@ -208,7 +215,7 @@ export function AgentProvider({
         throw new Error(message, { cause: error })
       }
     },
-    [t]
+    [t, applyAgentEvent]
   )
 
   const sendTurn = useCallback(
