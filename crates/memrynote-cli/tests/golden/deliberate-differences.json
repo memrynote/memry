@@ -99,7 +99,7 @@
   },
   {
     "case": "`sync status`: `lastSyncAt`",
-    "typescript": "Added `lastSyncAt` from Electron's `sync_state` row `lastSyncAt` when the row existed (apps/cli/src/app-core/sync.ts:198-205).",
+    "typescript": "Added `lastSyncAt` from Electron's `sync_state` row `lastSyncAt` when the row existed (apps/cli/src/app-core/sync.ts:210-218).",
     "rust": "Never prints `lastSyncAt`: the app holds its last sync time in memory only (crates/memry-desktop/src/sync/run_loop.rs:119, run_loop_pass.rs:392), and persisting it is a sync-mechanism change. `status` is `paused` or `idle` from the app's persisted pause (core meta `sync.paused`) and `pendingCount` the app's waiting record rows; the bytes are the TypeScript's otherwise (golden scenario sync).",
     "approval": "#3552 Step 35 audit (comment 7632370563) K3 and BLOCKED-KAAN default: omit the field.",
     "test": "crates/memrynote-cli/tests/sync.rs a_pause_is_the_one_the_app_reads_at_its_next_start"
@@ -113,7 +113,7 @@
   },
   {
     "case": "`sync queue-size`: `deadLetter` and `total`",
-    "typescript": "Counted Electron's `sync_queue`: `failed` 1 to 4 attempts, `deadLetter` 5 or more, `total` every row, note bodies included (apps/cli/src/app-core/sync.ts:208-218).",
+    "typescript": "Counted Electron's `sync_queue`: `failed` 1 to 4 attempts, `deadLetter` 5 or more, `total` every row, note bodies included (apps/cli/src/app-core/sync.ts:220-230).",
     "rust": "The app's counts (memry_desktop::sync::ops::queue_size): `pending` record rows never tried, `failed` record rows tried at least once; `deadLetter` is always 0 because the core retries without a cap, and `total` is `pending + failed`. Note body rows are left out, as the app leaves them out. Same keys and order.",
     "approval": "Proposed in the OWNER-35-SYNC PR (#3552): one queue owner; pending Kaan's review, conservative default meanwhile.",
     "test": "crates/memrynote-cli/tests/sync.rs the_queue_counts_the_apps_record_rows"
@@ -134,14 +134,14 @@
   },
   {
     "case": "`sync update-setting <path> <value>`",
-    "typescript": "Wrote the field into Electron's `synced_settings` row with no clock and no validation (apps/cli/src/app-core/sync.ts:280-296).",
+    "typescript": "Wrote the field into Electron's `synced_settings` row with no clock and no validation (apps/cli/src/app-core/sync.ts:297-311).",
     "rust": "Exits 1 after the `Missing synced setting path` check with `Changing settings needs the desktop app: it checks each value and syncs it to your other devices. Change it in Memry's Settings.` and writes nothing: the app's settings owner validates, mirrors and signs the write with the device key, which this process does not hold. The words of `settings set`.",
     "approval": "#3552 Step 35 audit (comment 7632370563) K2, Kaan Q1 (b) 19 Nov (#3552 comment 6998768961).",
     "test": "crates/memrynote-cli/tests/sync.rs synced_settings_are_read_and_never_written"
   },
   {
     "case": "`sync devices` and `sync storage`",
-    "typescript": "`devices` listed Electron's local `sync_devices` table (`email` undefined); `storage` summed folder sizes with `limit` 0, and with the default note folder `''` counted the whole vault twice (apps/cli/src/app-core/sync.ts:261-276, 298-316).",
+    "typescript": "`devices` listed Electron's local `sync_devices` table (`email` undefined); `storage` summed folder sizes with `limit` 0, and with the default note folder `''` counted the whole vault twice (apps/cli/src/app-core/sync.ts:256-273, 313-330).",
     "rust": "Both exit 1 after the vault opens: `Listing devices needs the Memry desktop app: it holds the sync session and keys.` and `Storage usage needs the Memry desktop app: it holds the sync session and keys.` The app has no local device table; its device list and storage usage are the server's, read through the sync session (memry_desktop::account::devices, account::storage).",
     "approval": "Proposed in the OWNER-35-SYNC PR (#3552); pending Kaan's review, conservative default meanwhile.",
     "test": "crates/memrynote-cli/tests/sync.rs devices_and_storage_need_the_app"
@@ -155,7 +155,7 @@
   },
   {
     "case": "`sync note-state` and `sync unsent-notes`: whether the vault syncs",
-    "typescript": "A note had a sync state when Electron's `sync_devices` held a current device row (`syncEligible`, apps/cli/src/app-core/sync-extras.ts:121-127); otherwise `not_syncing`.",
+    "typescript": "A note had a sync state when Electron's `sync_devices` held a current device row (`syncEligible`, apps/cli/src/app-core/sync-extras.ts:127-133); otherwise `not_syncing`.",
     "rust": "A note has a sync state when the vault is bound to an account for sync (the app's binding, core meta `sync.account-binding.v1` mode `sync`); unbound or kept on this device it is `not_syncing`. The states are the app's (memry_desktop::sync::ops::note_sync_state, unsent_notes); `note-state` takes a note id or its stored vault path, as the TypeScript did. A note the command line wrote shows the app's queue: its `waitingSince` is the write's queue time, where the TypeScript's writes queued nothing and printed `null`.",
     "approval": "Proposed in the OWNER-35-SYNC PR (#3552): the app has no device table; pending Kaan's review.",
     "test": "crates/memrynote-cli/tests/sync.rs a_vault_bound_for_sync_shows_its_notes_waiting"

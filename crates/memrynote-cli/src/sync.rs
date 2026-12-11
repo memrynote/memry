@@ -36,7 +36,7 @@ const DOMAIN: [&str; 11] = [
     "binding",
 ];
 
-/// `needsDesktop` of `apps/cli/src/app-core/sync-extras.ts:110-111`.
+/// `needsDesktop` of `apps/cli/src/app-core/sync-extras.ts:115-116`.
 fn needs_desktop(what: &str) -> CliError {
     CliError(format!(
         "{what} needs the Memry desktop app: it holds the sync session and keys."
@@ -57,7 +57,7 @@ pub(crate) fn opener(parsed: &ParsedCli) -> Opener {
 
 fn run(parsed: &ParsedCli, io: &mut dyn CliIo, _: &VaultContext) -> CliResult {
     match parsed.subcommand.as_deref() {
-        // `checkDeviceStatus` (`app-core/sync.ts:335-337`): the server answers it, never here.
+        // `checkDeviceStatus` (`app-core/sync.ts:336-338`): the server answers it, never here.
         Some("check-device") => {
             print(io, parsed.json, Some(&json!({ "status": "unknown" })));
             Ok(())
@@ -181,7 +181,7 @@ fn pending_count(domain: &HeadlessDomain) -> Result<u64, CliError> {
     Ok(u64::from(queue.pending) + u64::from(queue.failed))
 }
 
-/// `history --limit --offset` (`app-core/sync.ts:234-258`) through the app's reader, which takes
+/// `history --limit --offset` (`app-core/sync.ts:232-254`) through the app's reader, which takes
 /// a page of 1 to 1000 entries. An entry keeps the TypeScript's keys: an absent direction,
 /// details or duration prints `null`.
 fn history(parsed: &ParsedCli, domain: &HeadlessDomain) -> Result<Value, CliError> {
@@ -224,7 +224,7 @@ fn history(parsed: &ParsedCli, domain: &HeadlessDomain) -> Result<Value, CliErro
 }
 
 /// The id of the live note or journal day `id_or_path` names: its id, or its vault path as
-/// stored (`noteState`'s `id = ? OR path = ?`, `app-core/sync-extras.ts:204-209`).
+/// stored (`noteState`'s `id = ? OR path = ?`, `app-core/sync-extras.ts:213-218`).
 fn note_id(vault: &VaultContext, id_or_path: &str) -> Result<Option<String>, CliError> {
     let files = vault.vault.note_files();
     let found = match files.entry_by_id(id_or_path).map_err(storage_error)? {
@@ -236,7 +236,7 @@ fn note_id(vault: &VaultContext, id_or_path: &str) -> Result<Option<String>, Cli
 
 /// Whether the vault syncs, as far as a process without the app's sync runtime can tell: the
 /// vault is bound to an account for sync. The TypeScript read the same kind of durable fact, a
-/// linked current device (`syncEligible`, `app-core/sync-extras.ts:121-127`).
+/// linked current device (`syncEligible`, `app-core/sync-extras.ts:127-133`).
 fn sync_eligible(vault: &VaultContext) -> Result<bool, CliError> {
     let binding = read_binding(&vault.vault).map_err(|error| CliError(error.to_string()))?;
     Ok(binding.is_some_and(|binding| binding.mode == BindingMode::Sync))
