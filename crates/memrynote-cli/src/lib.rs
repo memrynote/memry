@@ -11,7 +11,10 @@ mod context;
 mod folders;
 mod locale;
 mod migrate_installer;
+mod note_lines;
+mod note_links;
 mod note_record;
+mod note_tools;
 mod notes;
 mod notes_write;
 pub mod output;
@@ -209,7 +212,7 @@ fn run(parsed: &ParsedCli, io: &mut dyn CliIo, deps: &CliDeps) -> CliResult {
 fn writes(parsed: &ParsedCli) -> bool {
     let subcommand = parsed.subcommand.as_deref().unwrap_or_default();
     match parsed.command.as_deref() {
-        Some("notes") => notes::WRITES.contains(&subcommand),
+        Some("notes") => notes::writes(parsed),
         Some("folders") => folders::WRITES.contains(&subcommand),
         Some("tags") => tags::WRITES.contains(&subcommand),
         _ => false,

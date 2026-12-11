@@ -1,7 +1,8 @@
 //! `notes` (`runNotes`, `apps/cli/src/cli-commands-vault.ts:93-340`;
 //! `apps/cli/src/app-core/notes.ts`): `exists`, `local-only-count`, `get` and `list` read the
-//! vault; the [`WRITES`] go through the headless writer ([`crate::notes_write`]). The note tools
-//! of `runNoteTools` are not ported yet; anything else prints `runNotes`' usage.
+//! vault; the [`WRITES`] go through the headless writer ([`crate::notes_write`]); the note tools go
+//! to [`crate::note_tools`]. The rest of `runNoteTools` is not ported yet; anything else prints
+//! `runNotes`' usage.
 
 use memry_core::api::vault::Vault;
 use memry_core::domain::note_list::{ListedNote, NoteListQuery, NoteSort};
@@ -13,7 +14,7 @@ use crate::note_record::record;
 use crate::output::print;
 use crate::parse::ParsedCli;
 use crate::values::{parse_number, require_first};
-use crate::{CliError, CliIo, CliResult, not_ported, notes_write};
+use crate::{CliError, CliIo, CliResult, not_ported, note_tools, notes_write};
 
 /// The usage error of `runNotes` (`cli-commands-vault.ts:335-338`); it names every subcommand of it and of `runNoteTools`.
 const USAGE: &str = "Usage: memrynote [--vault <path>] notes create|list|get|exists|preview|resolve|links|update|rename|move|set-local-only|local-only-count|delete|attach|attachments|delete-attachment|import-files|export-html|export-pdf|export-markdown|snapshot|versions|version|restore-version|delete-version|aliases|apply-template|unlinked-mentions|link-mention|carried-tasks|similar|suggest-tags|positions|reorder|read-lines|grep|attachment-rename";
@@ -27,6 +28,12 @@ pub const WRITES: [&str; 6] = [
     "delete",
     "set-local-only",
 ];
+
+/// Whether the command writes, so the vault opens through the headless writer.
+pub fn writes(parsed: &ParsedCli) -> bool {
+    let subcommand = parsed.subcommand.as_deref().unwrap_or_default();
+    WRITES.contains(&subcommand) || note_tools::writes(parsed)
+}
 
 pub fn run(parsed: &ParsedCli, io: &mut dyn CliIo, vault: &VaultContext) -> CliResult {
     match parsed.subcommand.as_deref() {
@@ -61,6 +68,9 @@ pub fn run(parsed: &ParsedCli, io: &mut dyn CliIo, vault: &VaultContext) -> CliR
             Ok(())
         }
         Some(subcommand) if WRITES.contains(&subcommand) => notes_write::run(parsed, io, vault),
+        Some(subcommand) if note_tools::TOOLS.contains(&subcommand) => {
+            note_tools::run(parsed, io, vault)
+        }
         Some(subcommand) if usage_names(USAGE, subcommand) => Err(not_ported(parsed)),
         _ => Err(USAGE.into()),
     }

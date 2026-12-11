@@ -1,0 +1,772 @@
+{
+  "name": "notes-tools",
+  "steps": [
+    {
+      "argv": [
+        "notes",
+        "aliases"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing note id or path\n"
+    },
+    {
+      "argv": [
+        "notes",
+        "aliases",
+        "nope"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Note not found: nope\n"
+    },
+    {
+      "argv": [
+        "notes",
+        "links",
+        "nope"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Note not found: nope\n"
+    },
+    {
+      "argv": [
+        "notes",
+        "unlinked-mentions",
+        "nope"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Note not found: nope\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "positions"
+      ],
+      "exit": 0,
+      "stdout": "{\"positions\":{}}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "create",
+        "Alpha",
+        "--content",
+        "Alpha links [[Beta]] and [[Gamma#Top]].\nA second line"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id1>\",\"path\":\"Alpha.md\",\"title\":\"Alpha\",\"content\":\"Alpha links [[Beta]] and [[Gamma#Top]].\\nA second line\\n\",\"tags\":[],\"properties\":{},\"emoji\":null,\"localOnly\":false,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"journalDate\":null,\"wordCount\":8,\"snippet\":\"Alpha links Beta and Gamma. A second line\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "create",
+        "Beta",
+        "--content",
+        "Beta talks about alpha, then Alpha again.\nNothing else."
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id2>\",\"path\":\"Beta.md\",\"title\":\"Beta\",\"content\":\"Beta talks about alpha, then Alpha again.\\nNothing else.\\n\",\"tags\":[],\"properties\":{},\"emoji\":null,\"localOnly\":false,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"journalDate\":null,\"wordCount\":9,\"snippet\":\"Beta talks about alpha, then Alpha again. Nothing else.\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "create",
+        "Gamma",
+        "--content",
+        "# Top\nGamma says Bee and beta.",
+        "--tag",
+        "Work"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id3>\",\"path\":\"Gamma.md\",\"title\":\"Gamma\",\"content\":\"# Top\\nGamma says Bee and beta.\\n\",\"tags\":[\"Work\"],\"properties\":{},\"emoji\":null,\"localOnly\":false,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"journalDate\":null,\"wordCount\":7,\"snippet\":\"Top Gamma says Bee and beta.\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "aliases",
+        "{b}"
+      ],
+      "exit": 0,
+      "stdout": "{\"aliases\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "aliases",
+        "{b}",
+        "--add",
+        "Bee",
+        "--add",
+        "B2"
+      ],
+      "exit": 0,
+      "stdout": "{\"aliases\":[\"Bee\",\"B2\"]}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "notes",
+        "aliases",
+        "Beta.md"
+      ],
+      "exit": 0,
+      "stdout": "{\n  \"aliases\": [\n    \"Bee\",\n    \"B2\"\n  ]\n}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "aliases",
+        "{b}",
+        "--set",
+        "Bee",
+        "--add",
+        "X"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Use --set on its own, or --add/--remove\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "aliases",
+        "{b}",
+        "--remove",
+        "B2"
+      ],
+      "exit": 0,
+      "stdout": "{\"aliases\":[\"Bee\"]}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "aliases",
+        "{b}",
+        "--add",
+        "Bee"
+      ],
+      "exit": 0,
+      "stdout": "{\"aliases\":[\"Bee\"]}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "resolve",
+        "Beta"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id2>\",\"path\":\"Beta.md\",\"title\":\"Beta\",\"fileType\":\"markdown\",\"heading\":null}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "notes",
+        "resolve",
+        "Gamma#Top"
+      ],
+      "exit": 0,
+      "stdout": "{\n  \"id\": \"<id3>\",\n  \"path\": \"Gamma.md\",\n  \"title\": \"Gamma\",\n  \"fileType\": \"markdown\",\n  \"heading\": \"Top\"\n}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "resolve",
+        "bee"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id2>\",\"path\":\"Beta.md\",\"title\":\"Beta\",\"fileType\":\"markdown\",\"heading\":null}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "resolve",
+        "nope"
+      ],
+      "exit": 0,
+      "stdout": "null\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "resolve",
+        "Beta",
+        "Bee",
+        "nope"
+      ],
+      "exit": 0,
+      "stdout": "{\"Beta\":{\"id\":\"<id2>\",\"path\":\"Beta.md\"},\"Bee\":{\"id\":\"<id2>\",\"path\":\"Beta.md\"},\"nope\":null}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "notes",
+        "resolve"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing note title\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "preview",
+        "Gamma"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id3>\",\"title\":\"Gamma\",\"emoji\":null,\"snippet\":\"Top Gamma says Bee and beta.\",\"tags\":[{\"name\":\"Work\",\"color\":\"#6b7280\"}],\"createdAt\":\"<iso>\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "preview",
+        "Bee"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id2>\",\"title\":\"Beta\",\"emoji\":null,\"snippet\":\"Beta talks about alpha, then Alpha again. Nothing else.\",\"tags\":[],\"createdAt\":\"<iso>\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "preview",
+        "nope"
+      ],
+      "exit": 0,
+      "stdout": "null\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "notes",
+        "preview"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing note title\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "links",
+        "{a}"
+      ],
+      "exit": 0,
+      "stdout": "{\"outgoing\":[{\"title\":\"Beta\",\"noteId\":\"<id2>\",\"path\":\"Beta.md\"},{\"title\":\"Gamma\",\"noteId\":\"<id3>\",\"path\":\"Gamma.md\"}],\"backlinks\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "notes",
+        "links",
+        "Beta"
+      ],
+      "exit": 0,
+      "stdout": "{\n  \"outgoing\": [],\n  \"backlinks\": [\n    {\n      \"id\": \"<id1>\",\n      \"title\": \"Alpha\",\n      \"path\": \"Alpha.md\"\n    }\n  ]\n}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "links",
+        "{g}"
+      ],
+      "exit": 0,
+      "stdout": "{\"outgoing\":[],\"backlinks\":[{\"id\":\"<id1>\",\"title\":\"Alpha\",\"path\":\"Alpha.md\"}]}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "unlinked-mentions",
+        "{a}"
+      ],
+      "exit": 0,
+      "stdout": "[{\"sourceId\":\"<id2>\",\"sourcePath\":\"Beta.md\",\"sourceTitle\":\"Beta\",\"contexts\":[{\"snippet\":\"Beta talks about alpha, then Alpha again. Nothing else. \",\"linkStart\":17,\"linkEnd\":22},{\"snippet\":\"Beta talks about alpha, then Alpha again. Nothing else. \",\"linkStart\":29,\"linkEnd\":34}]}]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "unlinked-mentions",
+        "{b}"
+      ],
+      "exit": 0,
+      "stdout": "[{\"sourceId\":\"<id3>\",\"sourcePath\":\"Gamma.md\",\"sourceTitle\":\"Gamma\",\"contexts\":[{\"snippet\":\"# Top Gamma says Bee and beta. \",\"linkStart\":17,\"linkEnd\":20},{\"snippet\":\"# Top Gamma says Bee and beta. \",\"linkStart\":25,\"linkEnd\":29}]}]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "notes",
+        "unlinked-mentions"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing note id or path\n"
+    },
+    {
+      "argv": [
+        "notes",
+        "link-mention"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing source note id\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "link-mention",
+        "{b}",
+        "nope"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Note not found: nope\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "link-mention",
+        "{b}",
+        "{a}",
+        "--ordinal",
+        "5"
+      ],
+      "exit": 0,
+      "stdout": "{\"linked\":false}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "link-mention",
+        "{b}",
+        "{a}",
+        "--ordinal",
+        "-1"
+      ],
+      "exit": 0,
+      "stdout": "{\"linked\":false}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "link-mention",
+        "{b}",
+        "{a}",
+        "--ordinal",
+        "x"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Invalid number: x\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "link-mention",
+        "{b}",
+        "{a}",
+        "--ordinal",
+        "1"
+      ],
+      "exit": 0,
+      "stdout": "{\"linked\":true}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "get",
+        "{b}"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id2>\",\"path\":\"Beta.md\",\"title\":\"Beta\",\"content\":\"Beta talks about alpha, then [[Alpha]] again.\\nNothing else.\\n\",\"tags\":[],\"properties\":{},\"emoji\":null,\"localOnly\":false,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"journalDate\":null,\"wordCount\":9,\"snippet\":\"Beta talks about alpha, then Alpha again. Nothing else.\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "unlinked-mentions",
+        "{a}"
+      ],
+      "exit": 0,
+      "stdout": "[]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "notes",
+        "apply-template"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing note id or path\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "apply-template",
+        "nope",
+        "t"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Note not found: nope\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "apply-template",
+        "{a}",
+        "nope"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Template not found: nope. Built-in templates are only available in the desktop app.\n"
+    },
+    {
+      "argv": [
+        "notes",
+        "similar",
+        "{a}"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Similar notes are not available from the CLI. It reads the on-device embeddings index, which only the Memry desktop app builds and queries.\n"
+    },
+    {
+      "argv": [
+        "notes",
+        "suggest-tags",
+        "{a}"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Tag suggestions are not available from the CLI. It reads the on-device embeddings index, which only the Memry desktop app builds and queries.\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "reorder",
+        "--folder",
+        ".",
+        "Alpha.md",
+        "Beta.md",
+        "Gamma.md"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":true}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "positions"
+      ],
+      "exit": 0,
+      "stdout": "{\"positions\":{\"Alpha.md\":0,\"Beta.md\":1,\"Gamma.md\":2}}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "notes",
+        "positions",
+        "--folder",
+        "/"
+      ],
+      "exit": 0,
+      "stdout": "{\n  \"positions\": {\n    \"Alpha.md\": 0,\n    \"Beta.md\": 1,\n    \"Gamma.md\": 2\n  }\n}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "positions",
+        "--folder",
+        "sub"
+      ],
+      "exit": 0,
+      "stdout": "{\"positions\":{}}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "reorder",
+        "--folder",
+        "sub",
+        "Alpha.md"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Note is not in folder \"sub\": Alpha.md\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "reorder",
+        "nope.md"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Note not found: nope.md\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "read-lines",
+        "logs/app.log"
+      ],
+      "exit": 0,
+      "stdout": "{\"startLine\":0,\"lines\":[\"one\",\"Two two\",\"twoé TWO two\",\"\",\"last\"],\"truncated\":[],\"endOfFile\":true}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "read-lines",
+        "logs/app.log",
+        "--from",
+        "1",
+        "--count",
+        "2"
+      ],
+      "exit": 0,
+      "stdout": "{\"startLine\":1,\"lines\":[\"Two two\",\"twoé TWO two\"],\"truncated\":[],\"endOfFile\":false}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "notes",
+        "read-lines",
+        "{a}",
+        "--count",
+        "1"
+      ],
+      "exit": 0,
+      "stdout": "{\n  \"startLine\": 0,\n  \"lines\": [\n    \"Alpha links [[Beta]] and [[Gamma#Top]].\"\n  ],\n  \"truncated\": [],\n  \"endOfFile\": false\n}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "read-lines",
+        "logs/app.log",
+        "--from",
+        "9"
+      ],
+      "exit": 0,
+      "stdout": "{\"startLine\":9,\"lines\":[],\"truncated\":[],\"endOfFile\":true}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "notes",
+        "read-lines",
+        "nope"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Note not found: nope\n"
+    },
+    {
+      "argv": [
+        "notes",
+        "read-lines",
+        "logs/app.log",
+        "--from",
+        "-1"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "--from must be 0 or more\n"
+    },
+    {
+      "argv": [
+        "notes",
+        "read-lines",
+        "logs/app.log",
+        "--count",
+        "0"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "--count must be between 1 and 2000\n"
+    },
+    {
+      "argv": [
+        "notes",
+        "read-lines",
+        "logs/app.log",
+        "--count",
+        "2001"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "--count must be between 1 and 2000\n"
+    },
+    {
+      "argv": [
+        "notes",
+        "read-lines",
+        "logs/app.log",
+        "--from",
+        "1.5"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "--from must be 0 or more\n"
+    },
+    {
+      "argv": [
+        "notes",
+        "read-lines",
+        "logs/app.log",
+        "--count",
+        "abc"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Invalid number: abc\n"
+    },
+    {
+      "argv": [
+        "notes",
+        "read-lines"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing note id or path\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "grep",
+        "logs/app.log",
+        "two"
+      ],
+      "exit": 0,
+      "stdout": "{\"status\":\"complete\",\"query\":\"two\",\"hits\":[{\"line\":1,\"ordinal\":0},{\"line\":1,\"ordinal\":1},{\"line\":2,\"ordinal\":0},{\"line\":2,\"ordinal\":1},{\"line\":2,\"ordinal\":2}],\"total\":5,\"limited\":false}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "notes",
+        "grep",
+        "Beta",
+        "alpha"
+      ],
+      "exit": 0,
+      "stdout": "{\n  \"status\": \"complete\",\n  \"query\": \"alpha\",\n  \"hits\": [\n    {\n      \"line\": 4,\n      \"ordinal\": 0\n    },\n    {\n      \"line\": 4,\n      \"ordinal\": 1\n    }\n  ],\n  \"total\": 2,\n  \"limited\": false\n}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "grep",
+        "logs/app.log",
+        "nothing"
+      ],
+      "exit": 0,
+      "stdout": "{\"status\":\"complete\",\"query\":\"nothing\",\"hits\":[],\"total\":0,\"limited\":false}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "notes",
+        "grep",
+        "logs/app.log"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Query must be 1 to 200 characters\n"
+    },
+    {
+      "argv": [
+        "notes",
+        "grep",
+        "logs/app.log",
+        "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Query must be 1 to 200 characters\n"
+    },
+    {
+      "argv": [
+        "notes",
+        "grep",
+        "nope",
+        "x"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Note not found: nope\n"
+    },
+    {
+      "argv": [
+        "notes",
+        "grep"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing note id or path\n"
+    }
+  ]
+}
