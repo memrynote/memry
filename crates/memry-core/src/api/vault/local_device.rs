@@ -11,6 +11,7 @@ use crate::api::home_pages::HomePages;
 use crate::api::inbox::Inbox;
 use crate::api::journal::Journal;
 use crate::api::notes_write::NotesWriter;
+use crate::api::settings::Settings;
 use crate::api::tag_hub::TagHub;
 use crate::api::tasks::Tasks;
 use crate::api::vault::Vault;
@@ -62,6 +63,12 @@ impl Vault {
     #[doc(hidden)]
     pub fn app_settings_for(&self, device: &LocalDevice) -> AppSettings {
         AppSettings::for_device(self.db.clone(), device)
+    }
+
+    /// [`Vault::settings`] under `device`.
+    #[doc(hidden)]
+    pub fn settings_for(&self, device: &LocalDevice) -> Arc<Settings> {
+        Arc::new(Settings::for_device(self.db.clone(), device))
     }
 
     /// [`Vault::templates`] under `device`.

@@ -14,6 +14,7 @@ use memry_core::api::errors::{AuthError, SecureStoreError};
 use memry_core::api::external_feed::ExternalFeed;
 use memry_core::api::journal::Journal;
 use memry_core::api::notes_write::NotesWriter;
+use memry_core::api::settings::Settings;
 use memry_core::api::tag_hub::TagHub;
 use memry_core::api::vault::Vault;
 use memry_core::domain::app_settings::AppSettings;
@@ -55,6 +56,13 @@ impl Device {
         match self {
             Self::Store(store) => vault.app_settings(store.clone()),
             Self::Public(device) => Ok(vault.app_settings_for(device)),
+        }
+    }
+
+    pub fn settings(&self, vault: &Vault) -> Result<Arc<Settings>, AuthError> {
+        match self {
+            Self::Store(store) => vault.settings(store.clone()),
+            Self::Public(device) => Ok(vault.settings_for(device)),
         }
     }
 

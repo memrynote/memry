@@ -21,6 +21,13 @@ pub struct ReadwiseOptions {
     pub journal_highlights: bool,
 }
 
+/// `followFolderRenameInReadwise`: the root once the folder `from` moved to `to`, when `root` is
+/// `from` or below it. `Readwise2` is not below `Readwise`.
+pub fn followed_root(root: &str, from: &str, to: &str) -> Option<String> {
+    let rest = root.strip_prefix(from)?;
+    (rest.is_empty() || rest.starts_with('/')).then(|| format!("{to}{rest}"))
+}
+
 impl ReadwiseOptions {
     /// `group` is the stored `readwise` object; any other value reads as `{}`.
     pub fn from_group(group: &Value) -> Self {
