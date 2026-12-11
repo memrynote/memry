@@ -36,6 +36,7 @@ pub use super::ImportError;
 use super::ProfileLock;
 pub use source::read_source_id;
 use tables::Importer;
+use tables::canvas_library::LibraryWrite;
 
 /// The staging directory, beside `core/` under `<vault>/.memry/` so the install renames stay
 /// on one file system. The vault watcher ignores it with every dot folder
@@ -58,6 +59,7 @@ pub struct VaultImportInput<'a> {
     pub electron_index_db: PathBuf,
     pub docs: Vec<FoldedDoc>,
     pub extra_owed_docs: Vec<String>,
+    /// Opens the `canvas_library_items` rows; without it they are dropped and counted.
     pub vault_key: Option<VaultKey>,
     /// `memry-config.json` `sync.deviceId` ([`crate::electron_import::ElectronConfig::device_id`]).
     /// A queued delete without a clock is stamped with it, as Electron's push does
@@ -91,6 +93,8 @@ pub enum StageOutcome {
 pub struct StagedVault {
     paths: Paths,
     report: VaultStageReport,
+    vault_dir: PathBuf,
+    library: Option<LibraryWrite>,
 }
 
 impl StagedVault {
@@ -149,6 +153,10 @@ pub struct TableCtx<'a> {
     pub electron_device_id: Option<&'a str>,
     /// [`VaultImportInput::docs`].
     pub docs: &'a [FoldedDoc],
+    /// [`VaultImportInput::vault_key`].
+    pub vault_key: Option<&'a VaultKey>,
+    /// The library file install writes ([`tables::canvas_library`]).
+    pub library: &'a mut Option<LibraryWrite>,
 }
 
 #[derive(Debug, Clone)]
@@ -184,9 +192,11 @@ pub fn stage_vault_import(input: VaultImportInput<'_>) -> Result<StageOutcome, I
     // A failure discards the staging directory here, explicitly and not on drop, so a crash
     // point (a panic) leaves it behind the way a real crash would.
     match stage(&input, &paths) {
-        Ok(report) => Ok(StageOutcome::Staged(Box::new(StagedVault {
+        Ok((report, library)) => Ok(StageOutcome::Staged(Box::new(StagedVault {
             paths,
             report,
+            vault_dir: input.vault_dir,
+            library,
         }))),
         Err(error) => {
             if let Err(cleanup) = remove_staging(&paths) {
@@ -230,7 +240,10 @@ fn existing_core(paths: &Paths) -> Result<Option<StageOutcome>, ImportError> {
     Ok(None)
 }
 
-fn stage(input: &VaultImportInput<'_>, paths: &Paths) -> Result<VaultStageReport, ImportError> {
+fn stage(
+    input: &VaultImportInput<'_>,
+    paths: &Paths,
+) -> Result<(VaultStageReport, Option<LibraryWrite>), ImportError> {
     memry_core::storage::vec::register()?;
     input.electron_closed.recheck()?;
     let sources = source::copy_sources(
@@ -250,6 +263,7 @@ fn stage(input: &VaultImportInput<'_>, paths: &Paths) -> Result<VaultStageReport
     let mut report = VaultStageReport {
         ..VaultStageReport::default()
     };
+    let mut library = None;
     let total = preflight.tables.len();
     for (done, (mapping, source_count)) in preflight.tables.into_iter().enumerate() {
         let mut table = TableReport {
@@ -276,6 +290,8 @@ fn stage(input: &VaultImportInput<'_>, paths: &Paths) -> Result<VaultStageReport
                     now_ms: input.now_ms,
                     electron_device_id: input.electron_device_id.as_deref(),
                     docs: &input.docs,
+                    vault_key: input.vault_key.as_ref(),
+                    library: &mut library,
                 };
                 let stats = import(&mut ctx)?;
                 table.target_count = stats.written;
@@ -305,6 +321,8 @@ fn stage(input: &VaultImportInput<'_>, paths: &Paths) -> Result<VaultStageReport
         now_ms: input.now_ms,
         electron_device_id: input.electron_device_id.as_deref(),
         docs: &input.docs,
+        vault_key: input.vault_key.as_ref(),
+        library: &mut library,
     })?;
     for (rule, count) in [
         ("dirtyRecordsQueued", replayed.dirty),
@@ -336,7 +354,7 @@ fn stage(input: &VaultImportInput<'_>, paths: &Paths) -> Result<VaultStageReport
     // fingerprint; Electron holds its locks while it runs, so this probe sees it.
     input.electron_closed.recheck()?;
     crash::point("stage:staged");
-    Ok(report)
+    Ok((report, library))
 }
 
 /// The `electron_import.v1` value: `{version, importedAt, tables, pending}`. `pending` lists

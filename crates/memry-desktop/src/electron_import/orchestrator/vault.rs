@@ -9,17 +9,21 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use memry_core::crdt::{DocumentRegistry, canonical_fragment};
+use memry_core::crypto::keys::derive_vault_key;
 use memry_core::domain::notes::identity::VAULT_ORIGIN_META_KEY;
+use memry_core::seams::secure_store::{SecureStore, SecureStoreKey};
 use memry_core::storage::import::{DATA_FILE, DocumentState, INDEX_FILE, read_marker};
 use rusqlite::{Connection, OpenFlags};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
+use zeroize::Zeroizing;
 
 use super::{Run, RunError};
 use crate::electron_import::journal_replay::BulkApplyJournal;
 use crate::electron_import::report::{VaultSection, VaultStatus};
 use crate::electron_import::vault_db::{
-    CORE_DIR, STAGING_DIR, StageOutcome, StagedVault, VaultImportInput, stage_vault_import,
+    CORE_DIR, STAGING_DIR, StageOutcome, StagedVault, VaultImportInput, VaultKey,
+    stage_vault_import,
 };
 use crate::electron_import::vault_prep::{
     DeferReason, Disposition, PlannedVault, PreparedVault, VaultId, VaultPlan, prepare_vault,
@@ -43,6 +47,26 @@ pub(super) struct VaultPhase<'a> {
     pub legacy_read_by: Option<&'a str>,
     pub lock: &'a ProfileLock,
     pub now_ms: i64,
+    /// [`local_vault_key`].
+    pub vault_key: Option<&'a VaultKey>,
+}
+
+/// The key Electron sealed `canvas_library_items` under (`getOrInitializeLocalVaultKey`,
+/// `crypto/vault-key-state.ts:78-112`): derived from the master key in `keychain`, where the
+/// secrets phase put Electron's. `None` without one, and the import counts those rows instead of
+/// opening them. A keychain that does not answer is logged and read as having none.
+pub(super) fn local_vault_key(keychain: Option<&dyn SecureStore>) -> Option<VaultKey> {
+    let master = match keychain?.get(SecureStoreKey::MasterKey) {
+        Ok(master) => Zeroizing::new(master?),
+        Err(error) => {
+            tracing::warn!(%error, "could not read the master key; canvas library rows stay closed");
+            return None;
+        }
+    };
+    let key = derive_vault_key(&master)
+        .inspect_err(|error| tracing::warn!(%error, "the master key derives no vault key"))
+        .ok()?;
+    key.as_slice().try_into().ok().map(Zeroizing::new)
 }
 
 /// The section of a vault that needs no import, or `None` for an importable one.
@@ -186,7 +210,7 @@ pub(super) fn stage(
         electron_index_db: memry.join("index.db"),
         docs: std::mem::take(&mut prepared.fold.docs),
         extra_owed_docs: owed,
-        vault_key: None,
+        vault_key: phase.vault_key.cloned(),
         electron_device_id: phase
             .config
             .and_then(ElectronConfig::device_id)

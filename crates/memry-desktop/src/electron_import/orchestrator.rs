@@ -51,6 +51,7 @@ use super::{ElectronConfig, ElectronProfile, ImportError, ProfileEnv, ProfileLoc
 use crate::launch_env::LaunchEnv;
 use crate::registry::AppConfig;
 use crate::seams::secure_store::{DeviceIdentityStore, KeyringStore};
+use memry_core::seams::secure_store::SecureStore;
 
 /// Names the phase after which a test build panics, read through [`LaunchEnv`]: a phase
 /// (`app-state`, `secrets`, `vault`, `finish`) or a Step 36 install point
@@ -108,6 +109,9 @@ pub struct ImportContext<'a> {
     pub crash_after: Option<String>,
     pub now_ms: fn() -> i64,
     pub volume_of: preflight::VolumeOf,
+    /// The app's keychain, whose master key opens a deferred or re-imported vault's canvas
+    /// library rows; the first-launch run reads [`FirstLaunchInput::keyring`].
+    pub keychain: Option<&'a dyn SecureStore>,
 }
 
 impl ImportContext<'_> {
@@ -347,6 +351,7 @@ fn phases(
     ctx.crash_after("secrets");
 
     ctx.arm_install_point();
+    let vault_key = vault::local_vault_key(Some(input.keyring));
     let journal = BulkApplyJournal::read(profile)?;
     let pending_notes = vault::pending_notes(profile)?;
     let phase = VaultPhase {
@@ -359,6 +364,7 @@ fn phases(
         legacy_read_by: None,
         lock: &lock,
         now_ms: (ctx.now_ms)(),
+        vault_key: vault_key.as_ref(),
     };
     // Every vault is staged and checked before the first install, so a failed run leaves no
     // core behind (Q3).

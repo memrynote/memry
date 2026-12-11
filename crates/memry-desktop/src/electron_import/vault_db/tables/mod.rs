@@ -11,6 +11,7 @@ use super::TableCtx;
 mod agent;
 mod attachments;
 mod calendar;
+pub mod canvas_library;
 mod derived;
 mod inbox;
 pub mod js_json;
@@ -171,7 +172,7 @@ pub const TABLE_MAP: &[TableMapping] = &[
     map!(Data Migration "canvas_entity_edges" [29, Rebuild]: "derived from the canvas scene by the Step 30 projector"),
     map!(Data Migration "canvas_entity_refs" [29, Rebuild]: "derived from the canvas scene by the Step 30 projector"),
     map!(Data Migration "canvas_folders" [16, Convert => records::canvas_folders]: "canvas_folder records as Electron pushes them; created_at and updated_at are not in the payload and are dropped"),
-    map!(Data Migration "canvas_library_items" [29, Convert, "36f"]: "decrypted with the vault key into canvases/library.excalidrawlib when that file is absent"),
+    map!(Data Migration "canvas_library_items" [29, Convert => canvas_library::canvas_library_items]: "live rows decrypted with the vault key and merged by item id into canvases/library.excalidrawlib at install, as Electron's reconcile migrates them; tombstones and rows that do not open dropped and counted"),
     map!(Data Migration "canvases" [29, Convert, "36f"]: "Step 30 canvas rows; canvases/*.excalidraw files stay canonical"),
     map!(Data Migration "crdt_body_debts" [17, Convert => super::docs::crdt_body_debts]: "core body debt meta rows sync.body_owed:<docId> through Step 17"),
     map!(Data Migration "crdt_body_withheld" [17, Convert => super::docs::crdt_body_withheld]: "each row becomes a core body debt sync.body_owed:<docId>"),

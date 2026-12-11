@@ -24,6 +24,8 @@ use sha2::{Digest, Sha256};
 mod attachments;
 #[path = "electron_vault_import/calendar_push.rs"]
 mod calendar_push;
+#[path = "electron_vault_import/canvas_library.rs"]
+mod canvas_library;
 #[path = "electron_vault_import/derived.rs"]
 mod derived;
 #[path = "electron_vault_import/desktop_records.rs"]
@@ -32,6 +34,8 @@ mod desktop_records;
 mod device_key;
 #[path = "electron_vault_import/docs.rs"]
 mod docs;
+#[path = "support/electron_canvas_library.rs"]
+mod electron_canvas_library;
 #[path = "support/electron_db.rs"]
 mod electron_db;
 #[path = "electron_vault_import/first_open.rs"]
