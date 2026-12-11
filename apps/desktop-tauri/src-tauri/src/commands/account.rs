@@ -20,7 +20,7 @@ use crate::events::{
     broadcast,
 };
 use crate::shell::account_sync::{after_sign_in, attach_if_signed_in};
-use crate::shell::external::open_url;
+use crate::shell::external::open_url_confirmed;
 
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
@@ -134,7 +134,7 @@ fn translated(app: &AppHandle<Wry>, key: &str) -> String {
 /// Electron's `openOAuthBrowser`: the platform error may carry the URL and its state, so only
 /// the fact is logged.
 fn open_browser(app: &AppHandle<Wry>, url: &str) -> bool {
-    let opened = open_url(app, url).is_ok();
+    let opened = open_url_confirmed(app, url).is_ok();
     if !opened {
         tracing::warn!(scope = "Account", "could not open the sign-in browser");
     }

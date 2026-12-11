@@ -340,6 +340,37 @@ async fn a_declined_consent_a_silent_browser_and_a_newer_sign_in_end_the_attempt
     assert_eq!(quick.seen(EXCHANGE_PATH).len(), 0);
 }
 
+/// No browser (#7445): the desktop's launcher finds no handler after the `open` crate's 250 ms
+/// check. The sign-in ends with the browser error at once instead of waiting out its window.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_launcher_that_finds_no_browser_ends_the_sign_in() {
+    use memry_desktop::shell::os_open::launch;
+    // A launch reported as opened leaves the attempt waiting, which ends as `TimedOut`.
+    let fake = Fake::with_ttl(
+        Duration::from_secs(10),
+        microsoft(granted(Some("r"), 3600), me()),
+    )
+    .await;
+    let no_browser = |_: &str| {
+        let mut xdg_open = std::process::Command::new("sh");
+        xdg_open.args(["-c", "sleep 0.4; exit 4"]);
+        let verdict = launch(vec![xdg_open], vec![], Duration::from_secs(600))
+            .map_err(|error| error.to_string())?;
+        verdict
+            .recv()
+            .map_err(|error| error.to_string())?
+            .map_err(|error| error.to_string())
+    };
+    let error = fake.auth.connect(&no_browser).await.unwrap_err();
+    assert!(matches!(error, OneNoteError::Browser), "{error:?}");
+    assert_eq!(
+        error.to_string(),
+        "Could not open the Microsoft sign-in page"
+    );
+    assert_eq!(fake.seen(EXCHANGE_PATH).len(), 0);
+}
+
 #[tokio::test]
 async fn the_access_token_refreshes_near_expiry_and_keeps_an_unrotated_refresh_token() {
     let answers = Mutex::new(vec![
