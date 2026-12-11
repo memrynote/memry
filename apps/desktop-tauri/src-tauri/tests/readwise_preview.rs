@@ -23,8 +23,8 @@ const BROKEN: &str = "broken-token";
 /// gets no answer until the sender is dropped.
 pub(crate) struct Readwise {
     pub(crate) origin: url::Url,
-    requests: Arc<Mutex<Vec<String>>>,
-    release: Option<mpsc::Sender<()>>,
+    pub(crate) requests: Arc<Mutex<Vec<String>>>,
+    pub(crate) release: Option<mpsc::Sender<()>>,
 }
 
 pub(crate) fn readwise(books: Value, documents: Value, held: bool) -> Readwise {
@@ -85,7 +85,7 @@ pub(crate) fn readwise(books: Value, documents: Value, held: bool) -> Readwise {
 }
 
 impl Readwise {
-    fn asked(&self, path: &str) -> bool {
+    pub(crate) fn asked(&self, path: &str) -> bool {
         self.requests
             .lock()
             .unwrap()

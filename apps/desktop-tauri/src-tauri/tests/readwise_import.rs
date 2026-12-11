@@ -171,3 +171,95 @@ fn the_dialogs_cancel_stops_the_readwise_run() {
     assert_eq!(state.cursor().unwrap(), None);
     f.runs.stop();
 }
+
+/// #7464 H1: "Import now" while the scheduler's run is in flight joins that run instead of
+/// starting another, waits without holding the schedule the run needs to end, and answers the
+/// joined run's counts. The books are fetched and written once.
+#[test]
+fn the_dialogs_import_joins_the_scheduled_run_and_both_end_after_one_run() {
+    let mut server = readwise(
+        json!([
+            book(1, "books", "Dune", json!([live(1)])),
+            book(2, "articles", "Essay", json!([live(2)])),
+        ]),
+        json!([]),
+        true,
+    );
+    let f = fixture_at(server.origin.clone());
+    let keys = tempfile::tempdir().unwrap();
+    import_target(&f, keys.path());
+    f.store_token(TOKEN);
+    // A first import ran before: the schedule is due.
+    RunState::new(f.runs.library().store())
+        .set_cursor("2026-10-22T00:00:00.000Z")
+        .unwrap();
+    let ticking = Arc::clone(&f.runs);
+    let tick = std::thread::spawn(move || ticking.tick());
+    let deadline = std::time::Instant::now() + crate::support::WAIT;
+    while !server.asked("/api/v2/export/") {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the scheduled run never started"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert!(f.runs.is_running());
+
+    let webview = f.mocked.webview.clone();
+    let (answered, answer) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = answered.send(crate::support::invoke_on(
+            &webview,
+            "import_start",
+            json!({ "input": { "importId": "import-now", "importerId": "readwise", "sourcePaths": [] } }),
+        ));
+    });
+    // Time for the dialog's run to join; joined or not, the run must be able to end.
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    drop(server.release.take());
+
+    let summary = answer
+        .recv_timeout(crate::support::WAIT)
+        .expect("the dialog's import never returned")
+        .expect("the joined run's summary");
+    tick.join().unwrap();
+    assert_eq!(summary["imported"], 2, "{summary}");
+    assert_eq!(notes(&f).len(), 2, "{:?}", notes(&f));
+    let scans = server
+        .requests
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|target| target.contains("/api/v2/export/") && !target.contains("ids="))
+        .count();
+    assert_eq!(scans, 1, "a second run read the export");
+    f.runs.stop();
+}
+
+/// The dialog on a device that does not pull Readwise: Electron's "Readwise syncs on <device>",
+/// nothing written, the claim where it was.
+#[test]
+fn the_dialogs_import_on_a_device_that_does_not_pull_names_the_one_that_does() {
+    let server = readwise(
+        json!([book(1, "books", "Dune", json!([live(1)]))]),
+        json!([]),
+        false,
+    );
+    let f = fixture_at(server.origin.clone());
+    let keys = tempfile::tempdir().unwrap();
+    import_target(&f, keys.path());
+    f.store_token(TOKEN);
+    f.claim(Some(("dev-a", Some("Desk Mac"))));
+
+    let refused = import(&f, "first-import").unwrap_err();
+
+    let args = Args::from([("device".to_owned(), i18n::Arg::from("Desk Mac"))]);
+    assert_eq!(
+        refused["message"],
+        i18n::t("en", "errors:importer.readwiseSyncsOnDevice", &args)
+    );
+    assert!(notes(&f).is_empty());
+    assert_eq!(f.holder().as_deref(), Some("dev-a"));
+    assert!(!server.asked("/api/v2/export/"));
+    f.runs.stop();
+}

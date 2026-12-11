@@ -363,8 +363,9 @@ impl ReadwiseRuns {
     }
 
     /// The Import dialog's run (`readwiseImporter.run`): Sync now with the dialog's progress,
-    /// stopped by `cancel` too. A first import starts here. Joining a run already in flight
-    /// reports no progress. The import runner tracks the run, so no `readwise_sync` event.
+    /// stopped by `cancel` too. A first import starts here. A run already in flight is joined,
+    /// as Sync now joins it: `observer` then hears nothing and `cancel` does not reach it. The
+    /// import runner tracks the run, so no `readwise_sync` event.
     pub fn import(
         &self,
         observer: &dyn RunObserver,
@@ -379,7 +380,10 @@ impl ReadwiseRuns {
         observer: &dyn RunObserver,
         cancel: Option<&CancellationToken>,
     ) -> Result<RunResult, SyncNowError> {
-        if let Some(slot) = lock(&self.schedule).current.clone() {
+        // Its own statement: a guard in the `if let` would be held through the wait, and the run
+        // takes the schedule lock to end.
+        let current = lock(&self.schedule).current.clone();
+        if let Some(slot) = current {
             return slot.wait().map_err(SyncNowError::Run);
         }
         if self.is_running() {
@@ -415,8 +419,8 @@ impl ReadwiseRuns {
 
     /// Takes the run slot, or joins the run that holds it. `None` once the vault is closing:
     /// checked under the slot's lock, so a run either holds the slot `stop()` waits on or never
-    /// starts. `origin` is the `readwise_sync` event's, `None` for none; `cancel` stops the run
-    /// as the vault close does.
+    /// starts. `origin` is the `readwise_sync` event's; `None` sends no event (the import runner
+    /// tracks the run). `cancel` stops the run as the vault close does.
     fn begin(
         &self,
         token: &str,

@@ -81,10 +81,22 @@ impl Importer for ReadwiseImporter {
             total: Cell::new(0),
             completed: Cell::new(0),
         };
-        match runs.import(&progress, &cancel) {
+        let outcome = runs.import(&progress, &cancel);
+        let heard = progress.completed.get() > 0;
+        match outcome {
             // Another device took Readwise over mid-run: the dialog says so instead of a
             // summary that looks like a finished import.
             Ok(result) if result.claim_lost => Err(self.elsewhere(&runs)),
+            // A joined run reported to its own caller: its counts stand in for the books.
+            Ok(result) if !heard => {
+                let ctx = progress.ctx.into_inner();
+                let counts = result.counts;
+                let written = counts.added + counts.updated + counts.appended + result.documents;
+                for _ in 0..written {
+                    ctx.report_imported();
+                }
+                Ok(())
+            }
             Ok(_) => Ok(()),
             Err(SyncNowError::OtherDevice) => Err(self.elsewhere(&runs)),
             Err(error) => Err(self.refused(sync_now_sentence(&error))),
