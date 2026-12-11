@@ -9,7 +9,7 @@ use memry_core::domain::tag_schema::{
 };
 use memry_core::domain::tags::tag_key;
 
-use super::rename::{FieldRenameJob, Progress};
+use super::rename::{FieldRenameJob, FieldRenameView, Progress};
 use super::view::{
     FieldType, NewFieldSpec, RelationView, TagSchemaCommand, TagSchemaCommandResultView,
     TemplateChoice,
@@ -109,12 +109,45 @@ impl Schemas {
         let mut effects = Effects::default();
         let mut tag = None;
         let mut rename = None;
-        let tags_changed = match command {
+        let tags_changed = self.apply(command, progress, &mut effects, &mut tag, &mut rename)?;
+        Ok(Ran {
+            result: TagSchemaCommandResultView {
+                snapshot: self.snapshot()?,
+                tag,
+                rename,
+            },
+            tags_changed,
+            effects,
+        })
+    }
+
+    /// One schema command, without the snapshot after it: `true` when a schema may have
+    /// changed (the stored schema, for every edit of one tag). The command line's `tags schema`
+    /// (#3552).
+    pub fn edit(&self, command: TagSchemaCommand) -> Result<bool, SchemaError> {
+        self.apply(
+            command,
+            &mut |_, _, _| {},
+            &mut Effects::default(),
+            &mut None,
+            &mut None,
+        )
+    }
+
+    fn apply(
+        &self,
+        command: TagSchemaCommand,
+        progress: Progress<'_>,
+        effects: &mut Effects,
+        tag: &mut Option<String>,
+        rename: &mut Option<FieldRenameView>,
+    ) -> Result<bool, SchemaError> {
+        Ok(match command {
             TagSchemaCommand::AddField {
                 tag: name,
                 field,
                 index,
-            } => self.add_field(&tag_name(&name)?, field, index, &mut effects)?,
+            } => self.add_field(&tag_name(&name)?, field, index, effects)?,
             TagSchemaCommand::SetRelation {
                 tag: name,
                 name: field,
@@ -162,29 +195,20 @@ impl Schemas {
             TagSchemaCommand::AddPreset { preset, tag: name } => {
                 let name = name.as_deref().map(tag_name).transpose()?;
                 let mut adding = Vec::new();
-                tag = Some(self.add_preset(preset, name.as_deref(), &mut adding, &mut effects)?);
+                *tag = Some(self.add_preset(preset, name.as_deref(), &mut adding, effects)?);
                 true
             }
             TagSchemaCommand::RenameField { from, to, run_id } => {
                 let job = FieldRenameJob { from, to, run_id };
                 // The definition went to the new name, unless a pull or a newer build held it.
                 effects.definitions = vec![job.from.trim().to_owned(), job.to.trim().to_owned()];
-                rename = Some(self.rename_field(job, progress)?);
+                *rename = Some(self.rename_field(job, progress)?);
                 true
             }
             TagSchemaCommand::DismissPresetOffer => {
                 self.schemas.dismiss_preset_offer()?;
                 true
             }
-        };
-        Ok(Ran {
-            result: TagSchemaCommandResultView {
-                snapshot: self.snapshot()?,
-                tag,
-                rename,
-            },
-            tags_changed,
-            effects,
         })
     }
 

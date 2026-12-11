@@ -24,6 +24,7 @@ use std::sync::Arc;
 #[cfg(feature = "test-hooks")]
 use std::sync::Mutex;
 
+use memry_core::api::auth::ensure_device_identity;
 use memry_core::api::errors::{AuthError, StorageError};
 use memry_core::api::tag_hub::TagHub;
 use memry_core::api::tag_schemas::TagSchemas;
@@ -41,6 +42,7 @@ use crate::notes::property_definitions::{
 use crate::notes::service::NotesService;
 use crate::session::OpenVault;
 use crate::templates::Templates;
+use crate::vault::device::Device;
 pub use edit::{Effects, Ran};
 use view::{ResolvedTagView, TagSchemaSnapshotView};
 
@@ -96,19 +98,29 @@ pub struct Schemas {
 type FailingNote = (String, fn() -> NotesError);
 
 impl Schemas {
-    /// Written under the device identity `notes` holds.
+    /// Written under the device `notes` writes under: the app's identity (minted on a
+    /// profile's first synced write), or the public half of it the command line read from
+    /// `device-id.pub` ([`Device::Public`]).
     pub fn open(
         open: &OpenVault,
         notes: &Arc<NotesService>,
         locale: &str,
     ) -> Result<Self, SchemaError> {
-        let store = notes.store.clone();
+        let device = notes.tier.device();
+        if let Device::Store(store) = device {
+            ensure_device_identity(store.clone())?;
+        }
+        let records = device.property_definition_records(&open.vault)?;
         Ok(Self {
-            schemas: open.vault.tag_schemas(store.clone())?,
-            hub: open.vault.tag_hub(store.clone())?,
-            tasks: open.vault.tasks(store.clone())?,
-            definitions: PropertyDefinitions::open(open, store.clone())?,
-            templates: Templates::open(open, store)?,
+            schemas: device.tag_schemas(&open.vault)?,
+            hub: device.tag_hub(&open.vault)?,
+            tasks: device.tasks(&open.vault)?,
+            definitions: PropertyDefinitions::new(
+                open.path.clone(),
+                records,
+                Some(open.search.clone()),
+            ),
+            templates: Templates::new(open.path.clone(), device.templates(&open.vault)?),
             open: open.clone(),
             notes: notes.clone(),
             locale: locale.to_owned(),
@@ -162,6 +174,18 @@ impl Schemas {
         Ok(tag_schema::resolve(&definitions, &|name| {
             types.get(name).cloned()
         }))
+    }
+
+    /// Each property definition's type, options and calendar flag by name, as the resolved tags
+    /// are typed, a pulled definition settled into the file first. The command line types its
+    /// tags from it (#3552).
+    pub fn property_types(&self) -> Result<HashMap<String, PropertyInfo>, SchemaError> {
+        Ok(self.types(self.definitions.list()?))
+    }
+
+    /// Whether `id` names a built-in or a live template of the vault.
+    pub fn has_template(&self, id: &str) -> Result<bool, SchemaError> {
+        Ok(self.templates.get(id)?.is_some())
     }
 
     /// `tags:get-schema-snapshot`.
