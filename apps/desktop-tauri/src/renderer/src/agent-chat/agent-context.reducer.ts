@@ -9,6 +9,8 @@ import type {
   ToolCallStatus
 } from '@memry/contracts/ipc-agent'
 
+import { createLogger } from '../lib/logger'
+
 export type PendingToolApproval = Extract<AgentEvent, { kind: 'tool_call_pending_approval' }>
 
 /**
@@ -226,7 +228,10 @@ function appendAssistantDelta(messages: Message[], event: AgentEvent): Message[]
   // The delta can arrive before the message it belongs to (or for a transcript
   // this window never loaded). Returning the same reference keeps the array
   // identity stable so the stream does not re-render for nothing.
-  if (index === -1) return messages
+  if (index === -1) {
+    createLogger('Flake3967').info('reducer dropped delta: message unknown', event.messageId)
+    return messages
+  }
 
   const target = messages[index]
   if (target.content.role !== 'assistant') return messages

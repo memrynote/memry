@@ -98,6 +98,7 @@ async function readThenDeliver(
   let event: AgentEvent
   try {
     event = await read()
+    log.info('flake3967 lane read done', event.kind)
   } catch (error) {
     log.warn('agent event dropped: its record could not be read', error)
     return
@@ -143,7 +144,9 @@ export const agentService = {
   },
 
   sendTurn: async (input: SendTurnRequest): Promise<SendTurnResponse> => {
+    log.info('flake3967 sendTurn invoke', input.conversationId)
     const { ok, error, turnId, reason } = await commands.agentSendTurn(input)
+    log.info('flake3967 sendTurn resolved', ok)
     return {
       ok,
       ...(error ? { error } : {}),
@@ -188,8 +191,14 @@ export const agentService = {
     input: { conversationId: string | null },
     onEvent: (event: AgentEvent) => void
   ): Promise<{ ok: boolean }> => {
-    const channel = new Channel<StreamEvent>((event) => deliverInOrder(() => event, onEvent))
-    return commands.agentSetStreamTarget(input.conversationId, channel)
+    const channel = new Channel<StreamEvent>((event) => {
+      log.info('flake3967 channel event', event.kind)
+      deliverInOrder(() => event, onEvent)
+    })
+    log.info('flake3967 setStreamTarget invoke', input.conversationId)
+    const done = await commands.agentSetStreamTarget(input.conversationId, channel)
+    log.info('flake3967 setStreamTarget resolved', input.conversationId)
+    return done
   },
 
   /** Messages, conversation rows, approval cards and turn ends, in the order they arrive. */
@@ -201,6 +210,7 @@ export const agentService = {
     const stops = [
       subscribeToEvent(events.agentMessageUpsertedEvent, ({ conversationId, messageId }) =>
         deliverInOrder(async () => {
+          log.info('flake3967 broadcast message_upserted', messageId)
           const message = await commands.agentGetMessage(conversationId, messageId)
           return { kind: 'message_upserted', message: toMessage(message) }
         }, deliver)

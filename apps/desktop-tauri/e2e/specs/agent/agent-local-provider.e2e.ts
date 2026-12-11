@@ -88,42 +88,45 @@ test.describe('Agent chat on the local provider', () => {
     local = null
   })
 
-  test('queues a message behind a running turn, and Stop drops the provider request', async ({
-    page
-  }) => {
-    test.slow()
-    local = await startFakeLocalProvider()
-    const server = local
-    await openLocalChat(page, server)
-    const chat = agentChat(page)
+  for (let run = 1; run <= 12; run += 1)
+    test(`queues a message behind a running turn, and Stop drops the provider request #${run}`, async ({
+      page
+    }) => {
+      test.slow()
+      local = await startFakeLocalProvider()
+      const server = local
+      await openLocalChat(page, server)
+      const chat = agentChat(page)
 
-    await send(page, 'HOLD first')
-    await expect.poll(() => server.isHeld('first'), { timeout: AGENT_TIMEOUT_MS }).toBe(true)
-    await expect(chat.getByText('Holding first.')).toBeVisible({ timeout: AGENT_TIMEOUT_MS })
-    await expect(stopButton(page)).toBeVisible()
+      await send(page, 'HOLD first')
+      await expect.poll(() => server.isHeld('first'), { timeout: AGENT_TIMEOUT_MS }).toBe(true)
+      await expect(chat.getByText('Holding first.')).toBeVisible({ timeout: AGENT_TIMEOUT_MS })
+      await expect(stopButton(page)).toBeVisible()
 
-    await send(page, 'Queued second')
-    const queue = page.getByRole('region', { name: 'Queued messages' })
-    await expect(queue.getByText('Queued second')).toBeVisible()
-    expect(server.steps.map((step) => step.text)).not.toContain('Queued second')
+      await send(page, 'Queued second')
+      const queue = page.getByRole('region', { name: 'Queued messages' })
+      await expect(queue.getByText('Queued second')).toBeVisible()
+      expect(server.steps.map((step) => step.text)).not.toContain('Queued second')
 
-    server.release('first')
-    await expect(chat.getByText('Reply to: Queued second')).toBeVisible({
-      timeout: AGENT_TIMEOUT_MS
+      server.release('first')
+      await expect(chat.getByText('Reply to: Queued second')).toBeVisible({
+        timeout: AGENT_TIMEOUT_MS
+      })
+      await expect(queue).toBeHidden()
+      expect(server.steps.map((step) => step.text)).toEqual(['HOLD first', 'Queued second'])
+
+      await send(page, 'HOLD third')
+      await expect.poll(() => server.isHeld('third'), { timeout: AGENT_TIMEOUT_MS }).toBe(true)
+      await expect(chat.getByText('Holding third.')).toBeVisible({ timeout: AGENT_TIMEOUT_MS })
+      await stopButton(page).click()
+      await expect.poll(() => server.wasDropped('third'), { timeout: AGENT_TIMEOUT_MS }).toBe(true)
+      await expect(stopButton(page)).toBeHidden()
+
+      await send(page, 'After stop')
+      await expect(chat.getByText('Reply to: After stop')).toBeVisible({
+        timeout: AGENT_TIMEOUT_MS
+      })
     })
-    await expect(queue).toBeHidden()
-    expect(server.steps.map((step) => step.text)).toEqual(['HOLD first', 'Queued second'])
-
-    await send(page, 'HOLD third')
-    await expect.poll(() => server.isHeld('third'), { timeout: AGENT_TIMEOUT_MS }).toBe(true)
-    await expect(chat.getByText('Holding third.')).toBeVisible({ timeout: AGENT_TIMEOUT_MS })
-    await stopButton(page).click()
-    await expect.poll(() => server.wasDropped('third'), { timeout: AGENT_TIMEOUT_MS }).toBe(true)
-    await expect(stopButton(page)).toBeHidden()
-
-    await send(page, 'After stop')
-    await expect(chat.getByText('Reply to: After stop')).toBeVisible({ timeout: AGENT_TIMEOUT_MS })
-  })
 
   test('stops at the step limit with a handoff and continues on Continue', async ({ page }) => {
     test.slow()

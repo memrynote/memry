@@ -27,6 +27,8 @@ import { registerVaultLeaveFlush } from '@/lib/vault-workspace-lifecycle'
 import { agentService } from '@/services/agent-service'
 
 import { invokeWhenAgentReady } from './agent-runtime-ready'
+import { createLogger } from '../lib/logger'
+
 import {
   agentReducer,
   initialAgentState,
@@ -34,6 +36,8 @@ import {
   type AgentState,
   type QueuedTurn
 } from './agent-context.reducer'
+
+const flakeLog = createLogger('Flake3967')
 
 interface AgentContextValue {
   state: AgentState
@@ -141,8 +145,10 @@ export function AgentProvider({
     (event: AgentEvent) => {
       if (event.kind === 'assistant_text_delta' || event.kind === 'assistant_reasoning_delta') {
         bufferAssistantDelta(pendingDeltasRef.current, event)
+        flakeLog.info('delta buffered', event.messageId, document.visibilityState)
         if (deltaFrameRef.current === null) {
           deltaFrameRef.current = requestAnimationFrame(() => {
+            flakeLog.info('raf fired')
             deltaFrameRef.current = null
             flushAssistantDeltas()
           })
