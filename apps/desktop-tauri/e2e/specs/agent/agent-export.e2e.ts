@@ -93,10 +93,9 @@ test.describe('Agent note export', () => {
       ] as const) {
         const written = join(out.real, file)
         await runTurn(page, script, label, [exportCall(operation, note.id, join(out.asked, file))])
-        const card = awaitingCall(page)
-        await expect(card).toBeVisible({ timeout: AGENT_TURN_TIMEOUT_MS })
-        await expect(card).toContainText(`The agent wants to update ${title}`)
-        await expect(card).toContainText(written)
+        await expect(awaitingCall(page)).toBeVisible({ timeout: AGENT_TURN_TIMEOUT_MS })
+        await expect(agentChat(page)).toContainText(`The agent wants to update ${title}`)
+        await expect(agentChat(page)).toContainText(written)
         await expect(cardButton(page, 'Apply')).toBeEnabled()
         await expect(cardButton(page, 'Always allow')).toHaveCount(0)
         expect(existsSync(written)).toBe(false)
@@ -138,9 +137,8 @@ test.describe('Agent note export', () => {
         ['dotdot', dotted, 'with no . or .. in it']
       ] as const) {
         await runTurn(page, script, label, [exportCall('notes.exportHtml', note.id, target)])
-        const card = awaitingCall(page)
-        await expect(card).toBeVisible({ timeout: AGENT_TURN_TIMEOUT_MS })
-        await expect(card).toContainText(why)
+        await expect(awaitingCall(page)).toBeVisible({ timeout: AGENT_TURN_TIMEOUT_MS })
+        await expect(agentChat(page)).toContainText(why)
         await expect(cardButton(page, 'Apply')).toBeDisabled()
         await expect(cardButton(page, 'Always allow')).toHaveCount(0)
         await cardButton(page, 'Reject').click()
