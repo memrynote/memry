@@ -68,7 +68,11 @@ pub fn run(parsed: &ParsedCli, io: &mut dyn CliIo, vault: &VaultContext) -> CliR
 
 /// `list` (`notes.ts:340-352`, `listNoteMetadata`): the notes, last modified first, under
 /// `folder` when one is given (as given, normalized), at most `limit`; no journal days.
-fn list(vault: &VaultContext, folder: Option<&str>, limit: f64) -> Result<Vec<Value>, CliError> {
+pub(crate) fn list(
+    vault: &VaultContext,
+    folder: Option<&str>,
+    limit: f64,
+) -> Result<Vec<Value>, CliError> {
     let query = NoteListQuery {
         folder: folder
             .map(normalize_path)

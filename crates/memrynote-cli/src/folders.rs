@@ -95,6 +95,11 @@ fn write(parsed: &ParsedCli, io: &mut dyn CliIo, vault: &VaultContext) -> CliRes
 /// file system's order on Windows, the order `read_dir` gives there.
 fn tree_folders(vault: &VaultContext) -> Result<Vec<String>, CliError> {
     known_exclude_patterns(vault)?;
+    walk_tree(vault)
+}
+
+/// [`tree_folders`] without its check of `config.json`, as `listTreeFolders` itself walks.
+pub(crate) fn walk_tree(vault: &VaultContext) -> Result<Vec<String>, CliError> {
     let listed = tree_filter(&vault::held_config(vault));
     let mut found = Vec::new();
     walk(&vault.root, Path::new(""), &listed, &mut found)?;

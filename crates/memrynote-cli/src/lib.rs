@@ -8,6 +8,7 @@
 
 pub mod console;
 mod context;
+mod folder_view;
 mod folders;
 mod locale;
 mod migrate_installer;
@@ -46,9 +47,8 @@ const USAGE: &str = "Usage: memrynote [--vault <path>] <vault|notes|folders|prop
 /// The command groups of `route` that have no Rust port yet. Each stage of #3552 removes the
 /// groups it ports; `vault`, `locale`, `notes`, `folders` and `tags` dispatch inside their
 /// modules.
-const NOT_PORTED: [&str; 21] = [
+const NOT_PORTED: [&str; 20] = [
     "properties",
-    "folder-view",
     "tasks",
     "projects",
     "inbox",
@@ -224,6 +224,7 @@ fn route(parsed: &ParsedCli, io: &mut dyn CliIo, vault: &context::VaultContext) 
         Some("locale") => locale::run(parsed, io),
         Some("notes") => notes::run(parsed, io, vault),
         Some("folders") => folders::run(parsed, io, vault),
+        Some("folder-view") => folder_view::run(parsed, io, vault),
         Some("tags") => tags::run(parsed, io, vault),
         Some(command) if NOT_PORTED.contains(&command) => Err(not_ported(parsed)),
         _ => Err(USAGE.into()),

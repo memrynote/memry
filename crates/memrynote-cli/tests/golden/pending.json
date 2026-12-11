@@ -52,15 +52,6 @@
   "canvas export",
   "canvas get",
   "canvas list",
-  "folder-view config",
-  "folder-view delete-view",
-  "folder-view exists",
-  "folder-view list",
-  "folder-view properties",
-  "folder-view set-config",
-  "folder-view set-view",
-  "folder-view suggestions",
-  "folder-view views",
   "graph data",
   "graph local",
   "home-pages get",
@@ -286,11 +277,5 @@
   "tasks today",
   "tasks unarchive",
   "tasks upcoming",
-  "tasks update",
-  "templates create",
-  "templates delete",
-  "templates duplicate",
-  "templates get",
-  "templates list",
-  "templates update"
+  "tasks update"
 ]

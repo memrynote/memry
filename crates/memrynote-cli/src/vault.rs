@@ -169,7 +169,11 @@ fn update_config(
 /// `vaultFolder(vaultPath, requested, action, { allowRoot: true })` (`apps/cli/src/app-core/paths.ts`):
 /// refuses what `parseVaultFolder` reads as outside the vault, a name Windows trims, and a path
 /// through a link (#5678, #5723). The links are found by `lstat` of each existing segment.
-fn vault_folder(root: &Path, requested: &str, action: &str) -> CliResult {
+pub(crate) fn vault_folder(
+    root: &Path,
+    requested: &str,
+    action: &str,
+) -> Result<String, CliError> {
     let slashed = requested.replace('\\', "/");
     let mut parts: Vec<&str> = Vec::new();
     let mut climbs_out = false;
@@ -215,7 +219,7 @@ fn vault_folder(root: &Path, requested: &str, action: &str) -> CliResult {
             Err(error) => return Err(CliError(format!("{walked}: {error}"))),
         }
     }
-    Ok(())
+    Ok(folder)
 }
 
 /// `ensureVaultFolders` (`paths.ts:128-134`). A folder that would land outside the vault is not
