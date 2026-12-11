@@ -8,6 +8,7 @@
 //! | the status after an import; a disconnect frees this device's claim  | `getReadwiseStatus`, `disconnectReadwise` |
 //! | another device's claim: shown, kept on disconnect, connect refused  | `connection.ts:93-97`, `:168` |
 //! | options write leaves; a manual cadence has no next run              | `writeReadwiseOptions`, `nextRunAt` |
+//! | a category switched on: the next run reads the whole export, once    | `settings.ts:97-110,156`, `sync-service.ts:315-324` |
 //! | the error toast is claimed once per parked episode                  | `claimErrorToast`             |
 
 use memry_desktop::readwise::claim::{Claim, write_claim};
@@ -18,7 +19,7 @@ use memry_desktop::readwise::connection::{
 use memry_desktop::readwise::run_state::{LastRun, RunState};
 
 use super::gate::settings;
-use super::schedule::{HOUR_MS, T0, rig};
+use super::schedule::{HOUR_MS, T0, last_export_read_all, rig, tweet_book};
 use super::*;
 
 /// VERIFY-5252: a run blocks on the library runtime, so Sync now called on a runtime worker
@@ -134,6 +135,39 @@ fn options_write_one_leaf_each_and_a_manual_cadence_has_no_next_run() {
         status.options.root_folder, "Library/Readwise",
         "nothing written"
     );
+}
+
+#[test]
+fn switching_a_category_on_after_an_import_reads_the_whole_export_once() {
+    let r = rig("dev-a", Box::new(|| false));
+    r.v.books.lock().unwrap().push(tweet_book());
+    let runs = r.service();
+    let state = RunState::new(runs.library().store());
+    let tweets = |on| ReadwiseOptionsInput {
+        categories: Some(ReadwiseCategoriesInput {
+            tweets: Some(on),
+            ..ReadwiseCategoriesInput::default()
+        }),
+        ..ReadwiseOptionsInput::default()
+    };
+    runs.set_options(&tweets(false)).unwrap();
+    assert!(!state.full_pass_pending().unwrap(), "on to off");
+    runs.sync_now().expect("the first import");
+    assert_eq!(r.files(), 2, "no tweet while tweets are off");
+    runs.set_options(&tweets(false)).unwrap();
+    assert!(!state.full_pass_pending().unwrap(), "off to off");
+
+    runs.set_options(&tweets(true)).unwrap();
+    assert!(state.full_pass_pending().unwrap(), "off to on");
+    runs.sync_now().unwrap();
+    assert!(last_export_read_all(&r), "no updatedAfter");
+    assert_eq!(r.files(), 3, "the old tweet is written");
+    assert!(!state.full_pass_pending().unwrap(), "read once");
+
+    runs.set_options(&tweets(true)).unwrap();
+    assert!(!state.full_pass_pending().unwrap(), "on to on");
+    runs.sync_now().unwrap();
+    assert!(!last_export_read_all(&r), "back to the cursor");
 }
 
 #[test]

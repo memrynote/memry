@@ -26,13 +26,12 @@ use super::journal_sync::{RecordOptions, journal_switch};
 use super::library::Library;
 use super::limiter::RequestLimiter;
 use super::options::ReadwiseOptions;
-use super::plan_note::default_category_switch;
 use super::run_end::{Running, end_run};
 use super::run_state::{Attention, LastRun, RunState};
 use super::run_status::{RunProgress, RunStatus, Stage};
 use super::run_types::{BookEvent, BookResult, RunError, RunGate, RunObserver, RunResult, failed};
 use super::text::parse_ms;
-use super::types::{ReadwiseBook, ReadwiseCategory};
+use super::types::ReadwiseBook;
 use super::writer::{PlanBase, SkipReason, Writer};
 
 const SCOPE: &str = "Readwise:Sync";
@@ -47,14 +46,6 @@ use book::book_title;
 /// A run reads the whole export once a day: a book-level edit (a new `document_note`) does not
 /// move `updatedAfter`. Untouched sections come out identical and cost no write (D5).
 pub const FULL_READ_INTERVAL_MS: i64 = 24 * 60 * 60 * 1000;
-
-const CATEGORIES: [ReadwiseCategory; 5] = [
-    ReadwiseCategory::Books,
-    ReadwiseCategory::Articles,
-    ReadwiseCategory::Tweets,
-    ReadwiseCategory::Podcasts,
-    ReadwiseCategory::Supplementals,
-];
 
 /// The process's run engine. Runs never overlap.
 pub struct Engine {
@@ -479,14 +470,7 @@ impl Run<'_> {
                 .map_err(failed)?;
             // A category switched on while this run was reading keeps its flag.
             let now = ReadwiseOptions::from_group(&store.settings_group().map_err(failed)?);
-            let on = |options: &ReadwiseOptions, category: ReadwiseCategory| {
-                (options.categories.get(category)).unwrap_or(default_category_switch(category))
-            };
-            let gained = (now.reader_documents && !options.reader_documents)
-                || CATEGORIES
-                    .iter()
-                    .any(|category| on(&now, *category) && !on(&options, *category));
-            if !gained {
+            if !now.switched_on_since(&options) {
                 self.state.set_full_pass_pending(false).map_err(failed)?;
             }
         }

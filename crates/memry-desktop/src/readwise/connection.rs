@@ -1,7 +1,7 @@
-//! The Readwise page's operations on the open vault's run service (`connection.ts`, and the
-//! option write of `settings.ts`): the status, connect, disconnect, Sync now from an async
-//! caller, the synced options and the error toast's once-per-episode claim. Shapes are the
-//! contract's (`ReadwiseStatusResult`, `ReadwiseSetOptionsSchema` in `import-channels.ts`).
+//! The Readwise page's operations on the open vault's run service (`connection.ts`): the
+//! status, connect, disconnect, Sync now from an async caller, the synced options (written in
+//! `options_write`) and the error toast's once-per-episode claim. Shapes are the contract's
+//! (`ReadwiseStatusResult`, `ReadwiseSetOptionsSchema` in `import-channels.ts`).
 //!
 //! Blocking, except [`ReadwiseRuns::connect`] and [`ReadwiseRuns::sync_now_async`]: every other
 //! call reads the data DB or the keychain, so callers on the async runtime use a blocking task.
@@ -327,19 +327,6 @@ fn counts_view(c: RunCounts) -> ReadwiseRunCounts {
     }
 }
 
-/// `ReadwiseRootFolderSchema`: trimmed, outer slashes dropped, no empty, `.` or `..` segment.
-fn root_folder(raw: &str) -> Result<String, OptionsError> {
-    let root = raw.trim().trim_matches('/');
-    let valid = !root.is_empty() && root.split('/').all(|part| !matches!(part, "" | "." | ".."));
-    valid
-        .then(|| root.to_owned())
-        .ok_or(OptionsError::InvalidRoot)
-}
-
-fn kebab<T: Serialize>(value: T) -> Value {
-    serde_json::to_value(value).unwrap_or(Value::Null)
-}
-
 impl ReadwiseRuns {
     pub(super) fn authority_now(&self) -> Result<Authority, String> {
         let claim = Claim::read(&self.library().store()).map_err(failed)?;
@@ -492,55 +479,6 @@ impl ReadwiseRuns {
                 let error = RunError::Failed(format!("the Readwise run did not finish: {error}"));
                 Err(SyncNowError::Run(Arc::new(error)))
             })
-    }
-
-    /// `writeReadwiseOptions`: one synced leaf per given option, so another device's change
-    /// to a different option merges (§13.4).
-    pub fn set_options(&self, input: &ReadwiseOptionsInput) -> Result<(), OptionsError> {
-        let mut leaves: Vec<(String, Value)> = Vec::new();
-        if let Some(root) = &input.root_folder {
-            leaves.push(("rootFolder".into(), Value::String(root_folder(root)?)));
-        }
-        if let Some(layout) = input.folder_layout {
-            leaves.push(("folderLayout".into(), kebab(layout)));
-        }
-        if let Some(cadence) = input.cadence {
-            leaves.push(("cadence".into(), kebab(cadence)));
-        }
-        let flags = [
-            ("readerDocuments", input.reader_documents),
-            ("readerFullText", input.reader_full_text),
-            ("journalHighlights", input.journal_highlights),
-        ];
-        for (name, value) in flags {
-            if let Some(value) = value {
-                leaves.push((name.into(), Value::Bool(value)));
-            }
-        }
-        if let Some(c) = input.categories {
-            let categories = [
-                ("books", c.books),
-                ("articles", c.articles),
-                ("tweets", c.tweets),
-                ("podcasts", c.podcasts),
-                ("supplementals", c.supplementals),
-            ];
-            for (name, value) in categories {
-                if let Some(value) = value {
-                    leaves.push((format!("categories.{name}"), Value::Bool(value)));
-                }
-            }
-        }
-        let library = self.library();
-        let settings = (library.open.vault)
-            .settings(library.notes.store.clone())
-            .map_err(|e| OptionsError::Failed(e.to_string()))?;
-        for (leaf, value) in leaves {
-            settings
-                .set(format!("readwise.{leaf}"), value.to_string())
-                .map_err(|e| OptionsError::Failed(e.to_string()))?;
-        }
-        Ok(())
     }
 
     /// `claimErrorToast`: true once per parked episode, for the one toast of the error.

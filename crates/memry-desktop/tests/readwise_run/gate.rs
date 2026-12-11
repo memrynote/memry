@@ -124,7 +124,7 @@ impl FakeSync {
             .unwrap();
     }
 
-    fn pull(&self) {
+    pub(super) fn pull(&self) {
         let row = self.cloud.lock().unwrap().clone();
         if let Some((version, payload)) = row
             && version > self.pulled_version.load(Ordering::SeqCst)
