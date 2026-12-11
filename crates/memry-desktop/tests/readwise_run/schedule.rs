@@ -9,6 +9,7 @@
 //! | a restart takes one launch run that writes nothing new       | `lastAttemptAt` null at launch    |
 //! | a vault close or a sign-out cancel stops the run and the tick | `stop()`, `cancel()`             |
 //! | a Sync now that loses the race with the close writes nothing  | `stop()`                         |
+//! | a category a pull switches on: the next run reads it all      | `settings.ts:165-181`            |
 
 use std::sync::atomic::AtomicI64;
 
@@ -113,6 +114,59 @@ impl Rig {
     pub(super) fn files(&self) -> usize {
         vault_files(&self.v)
     }
+}
+
+/// A tweet older than any cursor a run of [`rig`] sets: only a full read finds it.
+pub(super) fn tweet_book() -> Value {
+    let mut tweet = book(
+        3,
+        vec![highlight(31, "A tweet", "2026-10-01T00:00:00.000Z")],
+    );
+    tweet["category"] = json!("tweets");
+    tweet
+}
+
+/// The last library export read the whole of it: no `updatedAfter`.
+pub(super) fn last_export_read_all(r: &Rig) -> bool {
+    let seen = r.v._server.seen();
+    let export = (seen.iter().rev())
+        .find(|s| s.path() == "/api/v2/export/" && s.param("ids").is_none())
+        .expect("an export");
+    export.param("updatedAfter").is_none()
+}
+
+#[test]
+fn a_category_a_pull_switches_on_is_read_in_full_by_the_next_run() {
+    let r = rig("dev-a", Box::new(|| false));
+    r.v.books.lock().unwrap().push(tweet_book());
+    let peer = vault(&[], Vec::new());
+    let peer_sync = fake_sync(&peer, "dev-b", "Laptop", &r.sync.cloud, Box::new(|| false));
+    // Another device switches `category` and this one pulls its leaf through the settings merge.
+    let pulled = |category: &str, on: bool| {
+        (settings(&peer).set(format!("readwise.categories.{category}"), on.to_string())).unwrap();
+        peer_sync.push();
+        r.sync.pull();
+    };
+    pulled("tweets", false);
+    let runs = r.service();
+    runs.sync_now().expect("the first import");
+    assert_eq!(r.files(), 2, "no tweet while tweets are off");
+
+    // Pulled just before a run: the run's own look flags it.
+    pulled("tweets", true);
+    runs.sync_now().unwrap();
+    assert!(last_export_read_all(&r), "no updatedAfter");
+    assert_eq!(r.files(), 3, "the old tweet is written");
+
+    // Pulled between runs: the next tick flags it, and runs nothing before the cadence.
+    let state = r.v.state();
+    pulled("podcasts", false);
+    runs.tick();
+    assert!(!state.full_pass_pending().unwrap(), "on to off");
+    pulled("podcasts", true);
+    runs.tick();
+    assert!(state.full_pass_pending().unwrap(), "off to on");
+    assert_eq!(r.runs().len(), 2, "no run is due yet");
 }
 
 #[test]

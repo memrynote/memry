@@ -20,7 +20,6 @@ function laterStep(operation: AgentMcpDesktopOperation): number | null {
   if (domain === 'calendar') return 29
   if (domain === 'homePages' || domain === 'canvas') return 30
   if (operation === 'notes.importFiles' || operation === 'tasks.importFilesToProject') return 32
-  if (operation === 'notes.exportPdf' || operation === 'notes.exportHtml') return 34
   return null
 }
 
