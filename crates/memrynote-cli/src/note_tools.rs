@@ -144,7 +144,7 @@ fn writer(vault: &VaultContext) -> &HeadlessWriter {
         .expect("a write command opens the vault through the headless writer")
 }
 
-/// `aliases` (`note-tools.ts:194-233`): the note's other names as its file holds them, after
+/// `aliases` (`note-tools.ts:200-238`): the note's other names as its file holds them, after
 /// `--add`, `--remove`, or `--set` (`--clear` sets none) when one is given.
 fn edit_aliases(parsed: &ParsedCli, vault: &VaultContext) -> Result<Value, CliError> {
     let note = existing(
@@ -195,7 +195,7 @@ fn edit_aliases(parsed: &ParsedCli, vault: &VaultContext) -> Result<Value, CliEr
     Ok(json!({ "aliases": after.aliases }))
 }
 
-/// `resolveTitles` (`note-tools.ts:235-249`): each title, in the order given, with the note or
+/// `resolveTitles` (`note-tools.ts:240-255`): each title, in the order given, with the note or
 /// day it names, or null.
 fn resolve_titles(vault: &VaultContext, titles: &[String]) -> Result<Value, CliError> {
     let found = search(vault)?
@@ -262,7 +262,7 @@ fn preview(vault: &VaultContext, title: &str) -> Result<Value, CliError> {
     }))
 }
 
-/// `applyTemplate` (`note-tools.ts:251-284`) through the app's apply: the note after it.
+/// `applyTemplate` (`note-tools.ts:257-283`) through the app's apply: the note after it.
 fn apply_template(
     vault: &VaultContext,
     id_or_path: &str,
@@ -289,7 +289,7 @@ fn apply_template(
     record(&vault.root, &existing(vault, &note.id)?)
 }
 
-/// `linkMention` (`note-tools.ts:322-338`) through the app's: the source's `ordinal`-th unlinked
+/// `linkMention` (`note-tools.ts:320-336`) through the app's: the source's `ordinal`-th unlinked
 /// mention of the target becomes a link to it. An ordinal that names no mention links nothing.
 fn link_mention(
     vault: &VaultContext,
@@ -318,7 +318,7 @@ fn folder_arg(folder: &str) -> String {
     }
 }
 
-/// `positions` (`note-tools.ts:388-398`): the sidebar slots by path, of one folder's items with
+/// `positions` (`note-tools.ts:392-402`): the sidebar slots by path, of one folder's items with
 /// `--folder`.
 fn note_positions(vault: &VaultContext, folder: Option<&str>) -> Result<Value, CliError> {
     let fail = |error: memry_core::api::errors::StorageError| CliError(error.to_string());
@@ -337,7 +337,7 @@ fn note_positions(vault: &VaultContext, folder: Option<&str>) -> Result<Value, C
     Ok(json!({ "positions": positions }))
 }
 
-/// `reorder` (`note-tools.ts:400-425`): the notes, each directly in `folder`, take slots 0, 1, ...
+/// `reorder` (`note-tools.ts:404-434`): the notes, each directly in `folder`, take slots 0, 1, ...
 fn reorder(vault: &VaultContext, folder: &str, paths: &[String]) -> Result<Value, CliError> {
     let folder = folder_arg(folder);
     let paths: Vec<String> = paths.iter().map(|path| normalize_path(path)).collect();

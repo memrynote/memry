@@ -1,5 +1,5 @@
 //! `notes links` and `notes unlinked-mentions` (`getLinks`, `apps/cli/src/app-core/notes.ts:497-518`;
-//! `unlinkedMentions`, `note-tools.ts:286-320`), read from the notes' files as the TypeScript read
+//! `unlinkedMentions`, `note-tools.ts:285-318`), read from the notes' files as the TypeScript read
 //! them. The app's own readers (`memry_desktop::notes::links`, `notes::mentions`) answer from the
 //! link index its note index fills, which the command line never runs: right after a command line
 //! write they would miss every link. A link names the note the app resolves it to

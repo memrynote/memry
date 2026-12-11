@@ -1,5 +1,5 @@
 //! `notes read-lines` and `notes grep` (`readLines` and `grep` of
-//! `apps/cli/src/app-core/note-tools.ts:452-519`): a vault file of any size, read a line at a time.
+//! `apps/cli/src/app-core/note-tools.ts:472-532`): a vault file of any size, read a line at a time.
 //! They make no domain decision, so they stay in the command line (#3552 audit K8). The file is
 //! the note an id or path names, else the vault file at that path, opened as the app opens a vault
 //! file ([`open_vault_file`]).

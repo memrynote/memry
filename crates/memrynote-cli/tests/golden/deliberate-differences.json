@@ -71,14 +71,14 @@
   },
   {
     "case": "`notes positions`: the order of the keys",
-    "typescript": "Object.fromEntries of the note_positions rows in the order SQLite returned them, the order they were first written (apps/cli/src/app-core/note-tools.ts:388-398).",
+    "typescript": "Object.fromEntries of the note_positions rows in the order SQLite returned them, the order they were first written (apps/cli/src/app-core/note-tools.ts:392-402).",
     "rust": "Every slot by path (core NotePositions::all, ORDER BY path); with `--folder`, that folder's by slot then path (NotePositions::in_folder). The values are the same.",
     "approval": "Pending Kaan's review on the Step 35 NOTES-A PR (#3552); the core reader's order is stable; the TypeScript's followed row history.",
     "test": "crates/memrynote-cli/tests/note_tools.rs positions_list_by_path_and_a_folder_by_slot"
   },
   {
     "case": "`notes apply-template`: what the apply writes, and the built-in templates",
-    "typescript": "Its own notes.update with the template's body, tags joined by fold and `{...template, ...note}` properties; a built-in template id failed with `Template not found: <id>. Built-in templates are only available in the desktop app.` (apps/cli/src/app-core/note-tools.ts:251-284).",
+    "typescript": "Its own notes.update with the template's body, tags joined by fold and `{...template, ...note}` properties; a built-in template id failed with `Template not found: <id>. Built-in templates are only available in the desktop app.` (apps/cli/src/app-core/note-tools.ts:257-283).",
     "rust": "The app's own apply on the headless writer (NotesService::apply_template): the same body, tags and property rule, plus the template's icon on a note without one and the new body's `#tags` in the header; the built-in templates apply too; a note whose file the app has not finished writing, or a locked note, is refused as the app refuses it. A template that is neither stored nor built in fails with the TypeScript's message.",
     "approval": "Pending Kaan's review on the Step 35 NOTES-A PR (#3552); one owner per operation (root AGENTS.md); built-in templates are the app's, and the command line now holds them.",
     "test": "crates/memrynote-cli/tests/note_tools.rs apply_template_applies_a_built_in_template"
