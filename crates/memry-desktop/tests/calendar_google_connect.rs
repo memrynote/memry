@@ -1,8 +1,8 @@
 //! The Google connect flow over a real vault (`google-provider.ts` `connectGoogle`,
 //! `disconnectGoogle`, `status.ts`): connect writes the account row and one row per calendar
 //! (the primary shown), a failed calendar list still connects the primary, disconnect forgets
-//! and archives but never revokes the grant other devices share, and a vault closed during the
-//! consent takes no write. Google is the
+//! this device's tokens but keeps the synced rows and never revokes the grant other devices
+//! share, and a vault closed during the consent takes no write. Google is the
 //! local fake of `calendar_google.rs`; the keychain is a fake. No real account is used.
 
 use std::path::PathBuf;
@@ -198,11 +198,14 @@ async fn a_failed_calendar_list_still_connects_the_primary() {
     );
 }
 
+/// Disconnect and sign-out (#7458): only this device lets go. Its tokens go; the synced rows
+/// stay for the other devices, and here the account reads reconnect-required.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn disconnect_forgets_and_archives_every_account_and_never_revokes() {
+async fn disconnect_forgets_this_devices_tokens_keeps_the_rows_and_never_revokes() {
     let rig = Rig::new(Ok(two_calendars())).await;
     let open = rig.open("vault").await;
     rig.connect(&open).await.unwrap();
+    let rows = google_sources(&open);
     assert_eq!(rig.accounts.disconnect(&open, None).await.unwrap(), 1);
 
     assert!(
@@ -211,13 +214,21 @@ async fn disconnect_forgets_and_archives_every_account_and_never_revokes() {
     );
     assert_eq!(rig.fake.secret("refresh-token"), None);
     assert_eq!(rig.fake.secret("access-token"), None);
-    assert!(google_sources(&open).is_empty());
+    assert_eq!(
+        google_sources(&open),
+        rows,
+        "the synced rows stay as they were for the other devices"
+    );
     let status = rig.accounts.status(&open).await.unwrap();
-    assert!(!status.connected && !status.has_local_auth);
+    assert!(status.connected && !status.has_local_auth);
+    assert_eq!(
+        status.accounts[0].status,
+        AccountConnection::ReconnectRequired
+    );
+    // `listGoogleAccountIds`: every live account is gone through, token or not.
+    assert_eq!(rig.accounts.disconnect(&open, None).await.unwrap(), 1);
 
-    // Reconnecting revives the archived rows and shows the primary again.
     rig.connect(&open).await.unwrap();
-    assert_eq!(google_sources(&open).len(), 3);
     let status = rig.accounts.status(&open).await.unwrap();
     assert_eq!(status.accounts[0].status, AccountConnection::Connected);
 }
@@ -310,30 +321,7 @@ async fn a_closed_vault_keeps_the_token_of_an_account_connected_before() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn sign_out_forgets_the_tokens_keeps_the_rows_and_never_revokes() {
-    let rig = Rig::new(Ok(two_calendars())).await;
-    let open = rig.open("vault").await;
-    rig.connect(&open).await.unwrap();
-
-    assert_eq!(rig.accounts.forget_local(&open).await.unwrap(), 1);
-    assert_eq!(rig.fake.secret("refresh-token"), None);
-    assert_eq!(rig.fake.secret("access-token"), None);
-    assert!(
-        rig.fake.seen("/revoke").is_empty(),
-        "the shared grant stays"
-    );
-    assert!(
-        google_sources(&open)
-            .iter()
-            .all(|s| s.archived_at.is_none()),
-        "the synced rows stay for the other devices"
-    );
-    // `listGoogleAccountIds`: every live account is gone through, token or not.
-    assert_eq!(rig.accounts.forget_local(&open).await.unwrap(), 1);
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn sign_out_forgets_an_access_token_left_without_its_refresh_token() {
+async fn disconnect_forgets_an_access_token_left_without_its_refresh_token() {
     use memry_desktop::seams::secure_store::GenericSecrets;
     let rig = Rig::new(Ok(two_calendars())).await;
     let open = rig.open("vault").await;
@@ -343,7 +331,7 @@ async fn sign_out_forgets_an_access_token_left_without_its_refresh_token() {
         .delete_secret(SERVICE, &format!("refresh-token-{EMAIL}"))
         .unwrap();
 
-    assert_eq!(rig.accounts.forget_local(&open).await.unwrap(), 1);
+    assert_eq!(rig.accounts.disconnect(&open, None).await.unwrap(), 1);
     assert_eq!(rig.fake.secret("access-token"), None);
 }
 

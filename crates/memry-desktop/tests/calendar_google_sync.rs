@@ -1405,27 +1405,58 @@ mod push_channels {
         }
     }
 
-    /// #7458: B is linked from A, so both hold the account's one grant. B's disconnect ends only
-    /// B's auth: A still pulls, and A's own disconnect stops its channel at Google.
+    /// #7458: B is linked from A, so both hold the account's one grant and see the same synced
+    /// rows (one vault stands for both after sync). B's disconnect ends only B's part: A still
+    /// lists the account as connected, pulls, and stops its own channel at Google; B reads
+    /// reconnect-required and sends Google nothing, however often it is asked.
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-    async fn one_devices_disconnect_leaves_the_other_pulling_and_able_to_stop_its_channel() {
+    async fn one_devices_disconnect_leaves_the_other_connected_pulling_and_able_to_stop_its_channel()
+     {
+        use memry_desktop::calendar_providers::provider_status::AccountConnection;
+        use memry_desktop::seams::secure_store::GenericSecrets;
         let a = Rig::new().await;
         let b = Rig::sharing_grant(a.revoked.clone()).await;
         let server = sync_server().await;
-        let (a_open, a_channel) = watching(&a, &server).await;
-        let b_open = b.connected().await;
+        let (open, a_channel) = watching(&a, &server).await;
+        for (key, value) in [("access-token", "acc-1"), ("refresh-token", "ref-1")] {
+            let account = format!("{key}-{EMAIL}");
+            b.fake
+                .secrets
+                .set_secret(SERVICE, &account, value.as_bytes())
+                .unwrap();
+        }
+        assert!(
+            b.sync.connected(&open).await.unwrap(),
+            "B imported A's token"
+        );
 
         let disconnected = b.runner(Duration::from_secs(3600));
-        disconnected.disconnect(&b_open, Some(EMAIL)).await.unwrap();
+        disconnected.disconnect(&open, Some(EMAIL)).await.unwrap();
         assert_eq!(b.fake.secret("refresh-token"), None);
 
+        let status = a.accounts.status(&open).await.unwrap();
+        assert_eq!(status.accounts[0].status, AccountConnection::Connected);
         let pulls = a.fake.seen(PRIMARY).len();
-        a.sync.sync_now(&a_open).await.unwrap();
+        a.sync.sync_now(&open).await.unwrap();
         assert_eq!(a.fake.seen(PRIMARY).len(), pulls + 1);
         assert_eq!(a.fake.secret("refresh-token").as_deref(), Some("ref-1"));
 
+        let status = b.accounts.status(&open).await.unwrap();
+        assert!(status.connected && !status.has_local_auth);
+        assert_eq!(
+            status.accounts[0].status,
+            AccountConnection::ReconnectRequired
+        );
+        assert!(!b.sync.connected(&open).await.unwrap());
+        let asked = b.fake.harness.seen().len();
+        for _ in 0..3 {
+            b.sync.sync_now(&open).await.unwrap();
+            b.sync.push_now(&open).await.unwrap();
+        }
+        assert_eq!(b.fake.harness.seen().len(), asked, "B sends Google nothing");
+
         let runner = a.runner(Duration::from_secs(3600));
-        runner.disconnect(&a_open, Some(EMAIL)).await.unwrap();
+        runner.disconnect(&open, Some(EMAIL)).await.unwrap();
         let stopped = a.fake.seen(STOP);
         assert_eq!(stopped.len(), 1);
         assert_eq!(body(&stopped[0])["id"], a_channel.as_str());
@@ -1439,8 +1470,8 @@ mod push_channels {
         );
     }
 
-    /// A channel stop Google refuses is logged, and the disconnect still forgets the auth and
-    /// archives the account.
+    /// A channel stop Google refuses is logged, and the disconnect still forgets the auth; the
+    /// synced rows stay.
     #[test]
     fn a_failed_channel_stop_is_logged_and_the_disconnect_goes_on() {
         let runtime = tokio::runtime::Builder::new_current_thread()
@@ -1476,8 +1507,8 @@ mod push_channels {
         assert_eq!(rig.fake.secret("access-token"), None);
         let sources = open.vault.calendar(with_device_key()).unwrap().sources();
         assert!(
-            !sources.unwrap().iter().any(|s| s.provider == "google"),
-            "the account is archived"
+            sources.unwrap().iter().any(|s| s.provider == "google"),
+            "the synced rows stay"
         );
     }
 
