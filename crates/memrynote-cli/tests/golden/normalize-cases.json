@@ -54,6 +54,15 @@
     "output": "undefined\n\n"
   },
   {
+    "input": "{\"id\":\"V1StGXR8_Z5jdHi6B-myT\"} -IBCDGZTMsdH8qraIPTOT,kGc49Erge1Pf3m17iBVfu-x V1StGXR8_Z5jdHi6B-myT_ short-run",
+    "dirs": {
+      "tmp": "/tmp/x",
+      "vault": "/tmp/x/vault",
+      "home": "/tmp/x/home"
+    },
+    "output": "{\"id\":\"<id1>\"} <id2>,kGc49Erge1Pf3m17iBVfu-x V1StGXR8_Z5jdHi6B-myT_ short-run"
+  },
+  {
     "input": "{\"durationMs\":12} {\n  \"durationMs\": 3,\n  \"notes\": 0\n}",
     "dirs": {
       "tmp": "/tmp/x",
