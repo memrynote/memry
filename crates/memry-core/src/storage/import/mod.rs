@@ -25,6 +25,7 @@ mod local;
 // Desktop's read-only locks (`domain::vault_locks`) build with `markdown` only.
 #[cfg(feature = "markdown")]
 mod locks;
+mod nav;
 mod notes;
 mod outbox;
 mod records;
@@ -44,6 +45,7 @@ pub use local::{
 };
 #[cfg(feature = "markdown")]
 pub use locks::{ImportFileMode, ImportLockBaseline};
+pub use nav::{ImportGraphLayout, ImportOpened, ImportSearchRecent};
 pub use notes::{ImportNoteFile, ImportNoteSnapshot};
 pub use outbox::{ImportDeleted, ImportQueued, ImportTombstoneClock};
 pub use records::ImportRecord;
