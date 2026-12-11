@@ -10,11 +10,14 @@
 // - no blank page, page 1 included;
 // - every side of every page clear of the 36 pt (0.5 in) margin, within 4 pt; the left and top
 //   ink within 4 pt of the range Electron's pages span. The right and bottom ink follow where lines
-//   and pages break, so only the margin holds them;
+//   and pages break, so only the margin holds them. The table page's left ink is held to the
+//   margin instead of Electron's 67 pt: Electron shrinks the overflowing page, centres the capped
+//   body in it and cuts the table's last column off at the right margin (#7470); Tauri prints the
+//   table whole (`shell/pdf::print_styles`), so a cut table shows here as a left ink far in;
 // - the code and table notes at least half Electron's light-grey background, the image note at
 //   least half Electron's colour, and no colour on the notes without an image;
 // - every cell of the table's last column in the text (pdfium on macOS also reads glyphs cut off
-//   at the page edge, so there only the render shows a clipped table, #7470);
+//   at the page edge, so there the left ink above is what catches a cut table);
 // - the title on page 1 and Electron's last line on the last page.
 //
 // Every mismatch of a note is collected before the test fails, and each leg's measurements are
@@ -112,13 +115,16 @@ function mismatches(
       }
     }
     for (const side of ['left', 'top'] as const) {
-      const electron = baseline.pages.flatMap((p) => (p.ink === null ? [] : [p.ink[side]]))
+      const electron =
+        note === 'table' && side === 'left'
+          ? [MARGIN_PT]
+          : baseline.pages.flatMap((p) => (p.ink === null ? [] : [p.ink[side]]))
       const [low, high] = [Math.min(...electron), Math.max(...electron)]
       if (
         page.ink[side] < low - MARGIN_TOLERANCE_PT ||
         page.ink[side] > high + MARGIN_TOLERANCE_PT
       ) {
-        out.push(`${where}: ${side} ink ${page.ink[side]} pt, Electron ${low}..${high}`)
+        out.push(`${where}: ${side} ink ${page.ink[side]} pt, expected ${low}..${high}`)
       }
     }
   }
