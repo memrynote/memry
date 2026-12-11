@@ -5,6 +5,7 @@
 
 use std::sync::Arc;
 
+use crate::api::auth::LocalDevice;
 use crate::api::errors::{AuthError, StorageError};
 use crate::api::tasks::Tasks;
 use crate::api::tasks_write::now_ms;
@@ -25,6 +26,14 @@ impl TagSchemas {
             db: tasks.db,
             device_id: tasks.device_id,
         })
+    }
+
+    /// [`Self::over`] under `device`, the public half of a device key (#3552).
+    pub(crate) fn for_device(db: Db, device: &LocalDevice) -> Self {
+        Self {
+            db,
+            device_id: device.device_id().to_owned(),
+        }
     }
 
     /// Hides the tag hub's ready-made tags on this device ([`tag_schema::dismiss_preset_offer`]).

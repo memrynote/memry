@@ -38,14 +38,26 @@ mod docs;
 mod electron_canvas_library;
 #[path = "support/electron_db.rs"]
 mod electron_db;
+#[path = "support/electron_full.rs"]
+mod electron_full;
+#[path = "support/electron_rows.rs"]
+mod electron_rows;
+#[path = "electron_vault_import/embeddings.rs"]
+mod embeddings;
+#[path = "electron_vault_import/feedback.rs"]
+mod feedback;
 #[path = "electron_vault_import/first_open.rs"]
 mod first_open;
+#[path = "electron_vault_import/fixture.rs"]
+mod fixture;
 #[path = "electron_vault_import/inbox_calendar.rs"]
 mod inbox_calendar;
 #[path = "electron_vault_import/journal_templates.rs"]
 mod journal_templates;
 #[path = "electron_vault_import/ledger_ends.rs"]
 mod ledger_ends;
+#[path = "electron_vault_import/nav.rs"]
+mod nav;
 #[path = "electron_vault_import/notes.rs"]
 mod notes;
 #[path = "electron_vault_import/owed_work.rs"]
@@ -62,6 +74,8 @@ mod records;
 mod reimport;
 #[path = "electron_vault_import/replay.rs"]
 mod replay;
+#[path = "electron_vault_import/replay_types.rs"]
+mod replay_types;
 #[path = "electron_vault_import/seed_after_pull.rs"]
 mod seed_after_pull;
 #[path = "electron_vault_import/settings.rs"]

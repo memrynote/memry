@@ -228,22 +228,28 @@ fn a_locked_note_stays_locked_with_its_baseline_and_file_modes() {
     let report = import(&vault);
     assert_eq!(report.checks_passed, vec![1, 2, 4, 5, 6]);
     let core = installed(&vault);
+    // Clocked and never synced: `recoverDirtyVaultLocks` creates it, its clock ticked.
+    let minted = r#"{"dev":2,"device-electron":1}"#;
     let (payload, clock) = staged(&core, "vault_lock", "note:n-1");
     assert_eq!(
         payload,
         format!(
-            r#"{{"targetKind":"note","target":"n-1","locked":true,"clock":{{"dev":2}},"createdAt":"{CREATED}","updatedAt":"{UPDATED}"}}"#
+            r#"{{"targetKind":"note","target":"n-1","locked":true,"clock":{minted},"createdAt":"{CREATED}","updatedAt":"{UPDATED}"}}"#
         )
     );
-    assert_eq!(clock.as_deref(), Some(r#"{"dev":2}"#));
+    assert_eq!(clock.as_deref(), Some(minted));
     // Unclocked as in Electron, with no outbox row: seeded after the first pull.
     let (payload, clock) = staged(&core, "vault_lock", "folder:Work");
     assert!(!payload.contains("clock"));
     assert_eq!(clock, None);
-    let queued: i64 = core
-        .query_row("SELECT count(*) FROM outbox", [], |row| row.get(0))
+    let queued: Vec<String> = core
+        .prepare("SELECT item_id FROM outbox")
+        .unwrap()
+        .query_map([], |row| row.get(0))
+        .unwrap()
+        .collect::<Result<_, _>>()
         .unwrap();
-    assert_eq!(queued, 0);
+    assert_eq!(queued, vec!["note:n-1".to_owned()]);
 
     assert!(vault_locks::is_note_locked(&core, "n-1", None).unwrap());
     assert!(vault_locks::is_note_locked(&core, "x", Some("Work/x.md")).unwrap());

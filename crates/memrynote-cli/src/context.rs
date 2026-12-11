@@ -12,13 +12,14 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use memry_core::api::auth::LocalDevice;
+use memry_core::api::errors::StorageError;
 use memry_core::api::vault::Vault;
 use memry_desktop::electron_import::profile::locate_profile;
 use memry_desktop::notes::error::NotesError;
 use memry_desktop::seams::secure_store::{DevicePublicError, read_device_public};
 use memry_desktop::session::{
-    HeadlessOpen, HeadlessWriter, HeadlessWriterError, HeadlessWriterOpen, open_headless,
-    open_headless_writer,
+    HeadlessDomain, HeadlessDomainOpen, HeadlessOpen, HeadlessWriter, HeadlessWriterError,
+    HeadlessWriterOpen, open_headless, open_headless_domain, open_headless_writer,
 };
 use memry_desktop::vault::config::{self, ConfigRead};
 
@@ -41,13 +42,12 @@ pub const UNLOCKABLE: &str = "This vault is on a drive that cannot lock files, s
 pub const IMPORT_MARKER: &str = "electron-import.json";
 
 /// An open vault. `path` is the vault as the command line named it (`vaultPath`), `root` the
-/// folder it resolves to. `writer` is set for a command that writes notes or folders
-/// ([`open_writer`]); `vault` is then the writer's.
+/// folder it resolves to. A command that writes gets the open's handle beside it: the headless
+/// writer ([`open_writer`]) or the domain open ([`open_domain`]), whose vault `vault` is.
 pub struct VaultContext {
     pub path: String,
     pub root: PathBuf,
     pub vault: Arc<Vault>,
-    pub writer: Option<HeadlessWriter>,
 }
 
 /// The app-level guard. A profile search that fails blocks: the data it could not look at may
@@ -77,7 +77,6 @@ pub fn open(vault: &str, deps: &CliDeps) -> Result<VaultContext, CliError> {
             path: vault.to_owned(),
             root,
             vault: Arc::new(opened),
-            writer: None,
         }),
         refused => Err(refusal(refused)),
     }
@@ -86,21 +85,50 @@ pub fn open(vault: &str, deps: &CliDeps) -> Result<VaultContext, CliError> {
 /// [`open`] for a command that writes: the device is read from `device-id.pub` in the app's
 /// data folder before anything is created, then the vault opens through the headless writer,
 /// which holds no key and builds no document editor.
-pub fn open_writer(vault: &str, deps: &CliDeps) -> Result<VaultContext, CliError> {
+pub fn open_writer(
+    vault: &str,
+    deps: &CliDeps,
+) -> Result<(VaultContext, HeadlessWriter), CliError> {
     let device = local_device(deps)?;
     let root = normalize(&deps.cwd.join(vault));
     create_dir(&root)?;
     warn_config(&root);
     match open_headless_writer(&root, device) {
-        Ok(HeadlessWriterOpen::Opened(writer)) => Ok(VaultContext {
-            path: vault.to_owned(),
-            root,
-            vault: writer.open.vault.clone(),
-            writer: Some(writer),
-        }),
+        Ok(HeadlessWriterOpen::Opened(writer)) => Ok((
+            VaultContext {
+                path: vault.to_owned(),
+                root,
+                vault: writer.open.vault.clone(),
+            },
+            writer,
+        )),
         Ok(HeadlessWriterOpen::Refused(refused)) => Err(refusal(refused)),
         Err(HeadlessWriterError::Notes(error)) => Err(notes_error(error)),
         Err(HeadlessWriterError::Session(error)) => Err(CliError(error.to_string())),
+    }
+}
+
+/// [`open`] for a command of a group the app's domain owners serve (tasks, inbox, calendar,
+/// ...): the device is read from `device-id.pub` before anything is created, then the vault
+/// opens as an `OpenVault` under it, with no tier and no key.
+pub fn open_domain(
+    vault: &str,
+    deps: &CliDeps,
+) -> Result<(VaultContext, HeadlessDomain), CliError> {
+    let device = local_device(deps)?;
+    let root = normalize(&deps.cwd.join(vault));
+    create_dir(&root)?;
+    warn_config(&root);
+    match open_headless_domain(&root, device).map_err(|error| CliError(error.to_string()))? {
+        HeadlessDomainOpen::Opened(domain) => Ok((
+            VaultContext {
+                path: vault.to_owned(),
+                root,
+                vault: domain.open.vault.clone(),
+            },
+            domain,
+        )),
+        HeadlessDomainOpen::Refused(refused) => Err(refusal(refused)),
     }
 }
 
@@ -126,7 +154,18 @@ pub fn notes_error(error: NotesError) -> CliError {
     match error {
         NotesError::Busy => BUSY.into(),
         NotesError::Unlockable => UNLOCKABLE.into(),
+        NotesError::Storage(error) => storage_error(error),
         error => CliError(error.to_string()),
+    }
+}
+
+/// The message of a core write's error: [`BUSY`] when the app held the database past its busy
+/// timeout (a sync apply, a reindex batch), the rest as core words it.
+pub fn storage_error(error: StorageError) -> CliError {
+    if error.is_busy() {
+        BUSY.into()
+    } else {
+        CliError(error.to_string())
     }
 }
 
@@ -164,4 +203,75 @@ fn warn_config(root: &Path) {
 
 fn create_dir(root: &Path) -> Result<(), CliError> {
     std::fs::create_dir_all(root).map_err(|error| CliError(format!("{}: {error}", root.display())))
+}
+
+#[cfg(test)]
+mod tests {
+    use base64::Engine as _;
+    use base64::engine::general_purpose::STANDARD;
+    use memry_core::crypto::sodium;
+    use memry_desktop::seams::secure_store::DEVICE_PUBLIC_FILE;
+
+    use super::*;
+
+    fn deps(dir: &Path) -> CliDeps {
+        CliDeps {
+            data_dir: Some(dir.join("appdata")),
+            cwd: dir.to_path_buf(),
+            home: None,
+            electron_profile: None,
+        }
+    }
+
+    fn publish_device(dir: &Path) {
+        let (public, _) = sodium::sign_seed_keypair(&[7u8; 32]).unwrap();
+        std::fs::create_dir_all(dir.join("appdata")).unwrap();
+        let text = format!("{}\n", STANDARD.encode(public));
+        std::fs::write(dir.join("appdata").join(DEVICE_PUBLIC_FILE), text).unwrap();
+    }
+
+    /// The domain open reads the device before it creates anything, and never makes one.
+    #[test]
+    fn a_domain_open_without_device_id_pub_creates_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+
+        let refused = open_domain("vault", &deps(dir.path())).err();
+
+        assert_eq!(refused, Some(NO_DEVICE.into()));
+        assert!(!dir.path().join("vault").exists());
+    }
+
+    /// A domain open runs under the device `device-id.pub` names.
+    #[test]
+    fn a_domain_open_writes_under_the_published_device() {
+        let dir = tempfile::tempdir().unwrap();
+        publish_device(dir.path());
+
+        let (vault, domain) = open_domain("vault", &deps(dir.path())).unwrap();
+
+        let published = read_device_public(&dir.path().join("appdata")).unwrap();
+        assert_eq!(domain.local_device.device_id(), published.device_id());
+        assert!(Arc::ptr_eq(&vault.vault, &domain.open.vault));
+        assert!(!vault.vault.has_editor());
+    }
+
+    /// A domain write the app holds the database against past the busy timeout says the vault
+    /// is busy, not SQLite's "database is locked".
+    #[test]
+    fn a_domain_write_held_past_the_busy_timeout_says_the_vault_is_busy() {
+        let dir = tempfile::tempdir().unwrap();
+        publish_device(dir.path());
+        let (_, domain) = open_domain("vault", &deps(dir.path())).unwrap();
+        let app = rusqlite::Connection::open(dir.path().join("vault/.memry/core/data.db")).unwrap();
+        app.execute_batch("BEGIN IMMEDIATE").unwrap();
+
+        let held = domain
+            .open
+            .vault
+            .custom_icons_for(&domain.local_device)
+            .create("cli", "svg", "PHN2Zz48L3N2Zz4=", 1)
+            .unwrap_err();
+
+        assert_eq!(storage_error(held), CliError(BUSY.to_owned()));
+    }
 }

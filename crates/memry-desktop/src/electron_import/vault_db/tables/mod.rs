@@ -16,6 +16,7 @@ mod derived;
 mod inbox;
 pub mod js_json;
 mod locks;
+mod nav;
 pub(super) mod note_file;
 mod notes;
 pub mod queue;
@@ -195,14 +196,14 @@ pub const TABLE_MAP: &[TableMapping] = &[
     map!(Data Migration "property_definitions" [13, Convert => records::property_definitions]: "core property_definitions table"),
     map!(Data Migration "readwise_highlights" [32, Convert, "36f"]: "Step 33 Readwise highlight rows"),
     map!(Data Migration "readwise_links" [32, Convert, "36f"]: "Step 33 Readwise link rows"),
-    map!(Data Migration "recently_opened" [29, Convert, "36f"]: "Step 30 recently_opened (device-local, cap 50 kept)"),
+    map!(Data Migration "recently_opened" [29, Convert => nav::recently_opened]: "Step 30 recently_opened (device-local) through domain::recently_opened::record, oldest first: ISO time to ms, the newest 50 kept"),
     map!(Data Migration "reminders" [21, Convert, "36d2"]: "core reminders; triggered becomes pending plus a reminder_fires row"),
     map!(Data Migration "saved_filters" [21, Convert, "36d2"]: "core saved_filters (data 0003) and saved_filter_expressions (data 0015)"),
-    map!(Data Migration "search_reasons" [29, Convert, "36f"]: "Step 30 search_reasons (device-local, cap 20 kept)"),
+    map!(Data Migration "search_reasons" [29, Convert => nav::search_reasons]: "core search_recents and search_recent_icons (device-local) through domain::search::recents::record, oldest first: ISO time to ms, the newest 20 kept"),
     map!(Data Migration "settings" [9, Convert => settings::settings]: "per-key rules in tables/settings.rs: synced record, meta, local_settings, skipped config caches"),
     map!(Data Migration "statuses" [21, Convert => tasks::statuses]: "statuses of the project record's payload, projected into core project_statuses"),
     map!(Data Migration "sticky_drafts" [16, Convert => row_dumps::sticky_drafts]: "sticky_draft records, the drizzle row Electron pushes"),
-    map!(Data Migration "suggestion_feedback" [26, Convert, "36d1"]: "Step 27 inbox_suggestion_feedback (device-local)"),
+    map!(Data Migration "suggestion_feedback" [26, Convert => inbox::suggestion_feedback]: "Step 27 inbox_suggestion_feedback (data 0044, device-local), every row; accepted to 0/1, created_at to ms, tag JSON text kept"),
     map!(Data Migration "sync_devices" [19, Skip]: "device list comes from the server, device id from memry-config.json; the key check is Step 37"),
     map!(Data Migration "sync_history" [17, Convert => sync_history::import]: "Step 17 sync_history: type becomes kind, epoch seconds to ms, newest 500 rows"),
     map!(Data Migration "sync_intents" [17, Convert, "36d2"]: "only task and project writes record intents (their field clocks come from changedFields); a delete intent repeats its sync_pending_deletes row"),
@@ -223,7 +224,7 @@ pub const TABLE_MAP: &[TableMapping] = &[
     map!(Index Migration "block_link_refs" [13, Rebuild]: "derived link table; rebuilt from vault files"),
     map!(Index Migration "extracted_text" [25, Copy => derived::extracted_text]: "Step 25 extracted_text, rows unchanged; the file text runner reads a file again when its signature or OCR languages moved"),
     map!(Index Migration "file_text_jobs" [25, Copy => derived::file_text_jobs]: "Step 25 file_text_jobs, rows unchanged; the runner resets a moved signature and retries failed jobs, as Electron's does"),
-    map!(Index Migration "graph_layouts" [29, Copy, "36f"]: "Step 30 graph_layouts in data.db, time to ms, so pinned nodes survive"),
+    map!(Index Migration "graph_layouts" [29, Copy => nav::graph_layouts]: "Step 30 graph_layouts in data.db through domain::graph::layouts::put_stored: positions as stored, time to ms, so pinned nodes survive"),
     map!(Index Migration "image_embedding_state" [23, Copy => derived::image_embedding_state]: "copied with vec_images; dropped with it when vec_images has another width; the image lane re-embeds another signature or input_version"),
     map!(Index Migration "note_cache" [13, Rebuild]: "derived note cache rebuilt from vault files and core notes"),
     map!(Index Migration "note_embedding_state" [23, Copy => derived::note_embedding_state]: "copied; current rows also record what their vectors were built from (note_embedding_hashes) so unchanged notes are not embedded again"),
@@ -259,12 +260,11 @@ pub const TABLE_MAP: &[TableMapping] = &[
 /// is no stage (the coverage test holds every pending entry to a known one).
 pub fn pending_area(stage: &str) -> Option<&'static str> {
     Some(match stage {
-        "36b" => "settings, vault locks, AI chats or canvas folders",
         "36c3" => "sync progress",
         "36c4" => "note edit history",
         "36d1" => "inbox items, calendars or bookmarks",
         "36d2" => "reminders, saved filters or unsent task changes",
-        "36f" => "whiteboards, recent items or Readwise highlights",
+        "36f" => "whiteboards or Readwise highlights",
         // `settings.rs` `TAG_RENAME_JOB`: the previous app finishes it at its next start.
         "tagRename" => "tag rename that has not finished",
         _ => return None,

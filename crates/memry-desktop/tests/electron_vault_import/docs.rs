@@ -154,6 +154,30 @@ fn a_document_imports_as_local_update_one_with_its_cursor() {
     assert_eq!(outbox(&core), Vec::new());
 }
 
+/// A document Electron never pulled a watermark for gets no `crdt:<doc>` cursor, so the core's
+/// first pull of it starts from the beginning; its neighbour keeps its own.
+#[test]
+fn a_document_without_a_watermark_gets_no_cursor() {
+    let vault = Vault::new();
+    seed_note(&vault, NOTE, PATH, None, false);
+    seed_note(&vault, "Fresh-note01", "Fresh.md", None, false);
+    import_docs(
+        &vault,
+        vec![
+            folded(NOTE, "Today.\n", Some(42)),
+            folded("Fresh-note01", "Today.\n", None),
+        ],
+    );
+    let cursors: Vec<(String, String)> = installed(&vault)
+        .prepare("SELECT scope, cursor FROM sync_cursors WHERE scope LIKE 'crdt:%' ORDER BY scope")
+        .unwrap()
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap();
+    assert_eq!(cursors, [(format!("crdt:{NOTE}"), "42".to_owned())]);
+}
+
 /// The body serializes to the file: the row holds the file, stamped after the document, so no
 /// write-back is owed.
 #[test]

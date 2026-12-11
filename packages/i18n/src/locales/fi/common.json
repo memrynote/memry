@@ -1735,5 +1735,13 @@
     "entryJoin": "Liity betaan",
     "entrySent": "Kutsu lähetetty osoitteeseen {email}",
     "sendAgain": "Lähetä uudelleen"
+  },
+  "externalLink": {
+    "title": "Selaimen avaaminen epäonnistui.",
+    "body": "Kopioi linkki ja avaa se selaimessa tällä tietokoneella. Pidä memrynote auki, kunnes olet valmis.",
+    "label": "Linkki",
+    "copy": "Kopioi linkki",
+    "copied": "Linkki kopioitu.",
+    "copyFailed": "Linkin kopioiminen epäonnistui. Valitse se yllä olevasta kentästä ja kopioi."
   }
 }
