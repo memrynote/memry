@@ -42,8 +42,16 @@ pub(crate) fn edit_outside(e: &Env, rel: &str, text: &str) {
     let mut permissions = fs::metadata(&path).unwrap().permissions();
     #[allow(clippy::permissions_set_readonly_false)]
     permissions.set_readonly(false);
+    eprintln!("SCRATCH {:?} edit_outside chmod", std::time::SystemTime::now());
     fs::set_permissions(&path, permissions).unwrap();
-    fs::write(path, text).unwrap();
+    eprintln!("SCRATCH {:?} edit_outside write", std::time::SystemTime::now());
+    if let Err(error) = fs::write(&path, text) {
+        let readonly = fs::metadata(&path).map(|m| m.permissions().readonly());
+        panic!(
+            "SCRATCH {:?} write failed {error:?}; readonly now {readonly:?}",
+            std::time::SystemTime::now()
+        );
+    }
 }
 
 fn kept_outside_text(e: &Env, id: &str) -> usize {
@@ -420,6 +428,10 @@ fn a_change_that_cannot_be_kept_stays_on_disk_and_is_not_fed() {
 /// one kept as the app quit.
 #[test]
 fn a_tool_rewriting_a_locked_note_pushes_out_none_of_the_users_versions() {
+    let _ = tracing_subscriber::fmt()
+        .with_writer(std::io::stderr)
+        .with_max_level(tracing::Level::WARN)
+        .try_init();
     let (e, id) = locked(&[("Plan.md", NOTE)], "Plan.md", TargetKind::Note);
     let note = id.clone();
     e.core()

@@ -142,6 +142,14 @@ impl Locks<'_> {
         let Some(next) = self.next_mode(rel, &found, read_only, as_found)? else {
             return Ok(());
         };
+        tracing::warn!(
+            read_only,
+            as_found,
+            found = found.mode,
+            next,
+            "SCRATCH set_mode {:?}",
+            std::time::SystemTime::now()
+        );
         set_mode(self.root, rel, &file, next)
     }
 

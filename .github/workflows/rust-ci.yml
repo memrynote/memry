@@ -1324,9 +1324,13 @@ jobs:
         env:
           PARTITION: ${{ matrix.partition }}
         run: |
-          FILTER=
-          if [ "$NEXTEST_PROFILE" = merge-queue ]; then FILTER=$(node ../scripts/check-quarantine.mjs --filter); fi
-          cargo nextest run --archive-file "$RUNNER_TEMP/nextest-archive/nextest-archive.tar.zst" --workspace-remap . --extract-to . --extract-overwrite --no-fail-fast --partition "slice:$PARTITION" ${FILTER:+-E "$FILTER"}
+          # SCRATCH (flake repeat): Windows partition 1 only, two tests, repeated under CPU burners.
+          if [ "$RUNNER_OS" != Windows ] || [ "${PARTITION%%/*}" != 1 ]; then echo "scratch: skipped"; exit 0; fi
+          BURNERS=${SCRATCH_BURNERS:-4}
+          for _ in $(seq "$BURNERS"); do (while :; do :; done) & done
+          cargo nextest run --archive-file "$RUNNER_TEMP/nextest-archive/nextest-archive.tar.zst" --workspace-remap . --extract-to . --extract-overwrite --no-fail-fast --no-tests=pass --stress-count "${SCRATCH_COUNT:-60}" -E 'package(memry-desktop) & (binary(editor_flush_quit) | (binary(integration) & test(lock_outside_edits::a_tool_rewriting_a_locked_note)))' && status=0 || status=$?
+          kill $(jobs -p) 2>/dev/null || true
+          exit $status
 
       - name: Upload the JUnit report (merge queue)
         if: ${{ !cancelled() && github.event_name == 'merge_group' }}

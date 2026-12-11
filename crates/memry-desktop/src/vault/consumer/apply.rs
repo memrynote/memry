@@ -95,6 +95,7 @@ impl Applier {
             Err(step) => return step,
         };
         let outside = outside_file(&event);
+        tracing::warn!("SCRATCH apply {} {:?}", event.kind(), std::time::SystemTime::now());
         let step = match event {
             VaultEvent::Added {
                 path,
