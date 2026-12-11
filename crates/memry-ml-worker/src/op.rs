@@ -66,6 +66,8 @@ const OCR: u8 = 0x17;
 /// Past the OCR op (#3541). Answered with `DONE` and `TEXT`, so they add no answer code.
 const TRANSCRIBE_LOAD: u8 = 0x18;
 const TRANSCRIBE: u8 = 0x19;
+/// A page's size in points, for the e2e PDF inspection (#3551).
+const PDF_PAGE_SIZE: u8 = 0x1a;
 
 const READY: u8 = 0x80;
 const PDF_OPENED: u8 = 0x81;
@@ -75,6 +77,7 @@ const DONE: u8 = 0x84;
 const EMBEDDED: u8 = 0x85;
 const MANIFEST: u8 = 0x86;
 const AUDIO_OPENED: u8 = 0x87;
+const PAGE_SIZE: u8 = 0x88;
 const REJECTED: u8 = 0xfe;
 const FAILED: u8 = 0xff;
 
@@ -139,6 +142,11 @@ pub enum Request {
     },
     PdfClose {
         doc: u32,
+    },
+    /// Answered with [`Response::PageSize`].
+    PdfPageSize {
+        doc: u32,
+        page: u32,
     },
     /// The text Tesseract reads in a PNG, with the models of `languages` (Tesseract codes such as
     /// `eng` and `chi_sim`) from the plain `.traineddata` files in `datapath`. Answered with
@@ -209,6 +217,11 @@ pub enum Response {
         png: Vec<u8>,
     },
     Done,
+    /// A page's width and height in points, finite and above zero.
+    PageSize {
+        width: f32,
+        height: f32,
+    },
     /// The open recording and its window count, at most [`MAX_AUDIO_WINDOWS`]: none for a
     /// recording under one second.
     AudioOpened {
@@ -257,6 +270,10 @@ impl Request {
             Self::PdfClose { doc } => {
                 put_u32s(&mut out, &[*doc]);
                 PDF_CLOSE
+            }
+            Self::PdfPageSize { doc, page } => {
+                put_u32s(&mut out, &[*doc, *page]);
+                PDF_PAGE_SIZE
             }
             Self::Ocr {
                 datapath,
@@ -348,6 +365,10 @@ impl Request {
                 max_edge: r.u32()?,
             },
             PDF_CLOSE => Self::PdfClose { doc: r.u32()? },
+            PDF_PAGE_SIZE => Self::PdfPageSize {
+                doc: r.u32()?,
+                page: r.u32()?,
+            },
             OCR => {
                 let datapath = r.string()?;
                 let count = r.u32()?;
@@ -409,6 +430,7 @@ impl Request {
             Self::PdfPageText { .. } => "pdf-page-text",
             Self::PdfRenderPage { .. } => "pdf-render-page",
             Self::PdfClose { .. } => "pdf-close",
+            Self::PdfPageSize { .. } => "pdf-page-size",
             Self::Ocr { .. } => "ocr",
             Self::Shutdown => "shutdown",
             Self::EmbedLoad => "embed-load",
@@ -433,6 +455,7 @@ impl Response {
             Self::Text(_) => "text",
             Self::Rendered { .. } => "rendered",
             Self::Done => "done",
+            Self::PageSize { .. } => "page-size",
             Self::AudioOpened { .. } => "audio-opened",
             Self::Embedded(_) => "embedded",
             Self::Manifest(_) => "manifest",
@@ -459,6 +482,10 @@ impl Response {
                 RENDERED
             }
             Self::Done => DONE,
+            Self::PageSize { width, height } => {
+                put_u32s(&mut out, &[width.to_bits(), height.to_bits()]);
+                PAGE_SIZE
+            }
             Self::AudioOpened { recording, windows } => {
                 put_u32s(&mut out, &[*recording, *windows]);
                 AUDIO_OPENED
@@ -515,6 +542,17 @@ impl Response {
                 png: r.rest(),
             },
             DONE => Self::Done,
+            PAGE_SIZE => {
+                let mut side = || {
+                    Some(f32::from_bits(r.u32()?))
+                        .filter(|side| side.is_finite() && *side > 0.0)
+                        .ok_or(OpError::Malformed(op))
+                };
+                Self::PageSize {
+                    width: side()?,
+                    height: side()?,
+                }
+            }
             AUDIO_OPENED => Self::AudioOpened {
                 recording: r.u32()?,
                 windows: Some(r.u32()?)

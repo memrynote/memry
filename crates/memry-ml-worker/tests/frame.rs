@@ -253,6 +253,40 @@ fn embedding_answers_of_the_wrong_shape_are_refused() {
     );
 }
 
+/// A page size the app could not measure against (zero, negative, infinite, NaN) is refused, as
+/// is one side short.
+#[test]
+fn a_page_size_that_is_not_a_size_is_refused() {
+    let size = |width: f32, height: f32| {
+        let mut payload = width.to_bits().to_be_bytes().to_vec();
+        payload.extend_from_slice(&height.to_bits().to_be_bytes());
+        Response::from_frame(&frame(0x88, payload))
+    };
+    assert_eq!(
+        size(612.0, 792.0),
+        Ok(Response::PageSize {
+            width: 612.0,
+            height: 792.0
+        })
+    );
+    for (width, height) in [
+        (0.0, 792.0),
+        (612.0, -1.0),
+        (f32::INFINITY, 792.0),
+        (612.0, f32::NAN),
+    ] {
+        assert_eq!(
+            size(width, height),
+            Err(OpError::Malformed(0x88)),
+            "{width} x {height}"
+        );
+    }
+    assert_eq!(
+        Response::from_frame(&frame(0x88, 612f32.to_bits().to_be_bytes().to_vec())),
+        Err(OpError::Malformed(0x88))
+    );
+}
+
 /// A recording's samples stay in the worker, so the only audio answer that grows with the file is
 /// its window count, which the app refuses past the windows memry-ml embeds (60 min).
 #[test]
@@ -308,6 +342,7 @@ fn request() -> impl Strategy<Value = Request> {
             }
         }),
         any::<u32>().prop_map(|doc| Request::PdfClose { doc }),
+        (any::<u32>(), any::<u32>()).prop_map(|(doc, page)| Request::PdfPageSize { doc, page }),
         (
             ".{0,64}",
             proptest::collection::vec("[a-z_]{0,8}", 0..=MAX_OCR_LANGUAGES as usize),
@@ -368,6 +403,8 @@ fn response() -> impl Strategy<Value = Response> {
         )
             .prop_map(|(width, height, png)| Response::Rendered { width, height, png }),
         Just(Response::Done),
+        (0.01f32..20_000.0, 0.01f32..20_000.0)
+            .prop_map(|(width, height)| Response::PageSize { width, height }),
         (any::<u32>(), 0..=MAX_AUDIO_WINDOWS)
             .prop_map(|(recording, windows)| Response::AudioOpened { recording, windows }),
         proptest::collection::vec(-1.0f32..1.0, EMBEDDING_DIMENSION).prop_map(Response::Embedded),

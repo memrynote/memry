@@ -57,6 +57,20 @@ impl PdfDocument<'_> {
         }
     }
 
+    /// The page's width and height in points, as pdfium reads them (rotation applied).
+    pub fn page_size(&self, page: u32) -> Result<(f32, f32), WorkerError> {
+        match self.worker.call_on(
+            &self.lease,
+            &Request::PdfPageSize {
+                doc: self.doc,
+                page,
+            },
+        )? {
+            Response::PageSize { width, height } => Ok((width, height)),
+            other => Err(unexpected(&other)),
+        }
+    }
+
     /// The page as PNG, its long edge at most `max_edge` px and never past 300 DPI.
     pub fn render_page(&self, page: u32, max_edge: u32) -> Result<RenderedPage, WorkerError> {
         match self.worker.call_on(

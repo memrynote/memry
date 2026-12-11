@@ -42,6 +42,7 @@ impl Pdfs {
                 page,
                 max_edge,
             } => self.render_page(doc, page, max_edge),
+            Request::PdfPageSize { doc, page } => self.page_size(doc, page),
             Request::PdfClose { doc } => {
                 self.docs.remove(&doc);
                 Ok(Response::Done)
@@ -95,6 +96,19 @@ impl Pdfs {
             .map_err(|e| e.to_string())?;
         let text = page.text().map_err(|e| e.to_string())?.all();
         Ok(Response::Text(text.replace("\r\n", "\n")))
+    }
+
+    fn page_size(&self, doc: u32, page: u32) -> Result<Response, String> {
+        let document = self.document(doc)?;
+        let page = document
+            .pages()
+            .get(page_index(document, page)?)
+            .map_err(|e| e.to_string())?;
+        let (width, height) = (page.width().value, page.height().value);
+        if !(width.is_finite() && height.is_finite() && width > 0.0 && height > 0.0) {
+            return Err("the page has no size".into());
+        }
+        Ok(Response::PageSize { width, height })
     }
 
     fn render_page(&self, doc: u32, page: u32, max_edge: u32) -> Result<Response, String> {
