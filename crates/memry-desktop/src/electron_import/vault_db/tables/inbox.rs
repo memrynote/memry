@@ -1,10 +1,10 @@
 //! Stage 36d1, the Inbox: `inbox_items` as `inbox-handler.ts:161-169` pushes it (the drizzle
 //! row itself, `JSON.stringify(item)`), and the device-local rows of a capture: its tags, its
-//! pending file upload and its background jobs. Also the column map the record payloads of this
+//! pending file upload, its background jobs and the feedback on filing suggestions. Also the column map the record payloads of this
 //! stage share ([`payload`]).
 
 use memry_core::storage::import::{
-    ImportInboxJob, ImportInboxTag, ImportInboxUpload, ImportRecord,
+    ImportInboxJob, ImportInboxTag, ImportInboxUpload, ImportRecord, ImportSuggestionFeedback,
 };
 use memry_core::storage::repositories::instants::to_epoch_ms;
 use rusqlite::Row;
@@ -395,6 +395,63 @@ pub fn inbox_jobs(ctx: &mut TableCtx<'_>) -> Result<TableStats, ImportError> {
         stats.written + without_item + unknown + duplicate + url_lost,
         total
     );
+    Ok(stats)
+}
+
+/// `suggestion_feedback` (`packages/db-schema/src/schema/inbox.ts:472-512`, written by
+/// `trackSuggestionFeedback`, `suggestions.ts:840-875`) into `inbox_suggestion_feedback`, every
+/// row: Electron keeps feedback on a capture after the capture is gone, and its only reader,
+/// `getSuggestionStats`, counts them all. `accepted` reads as drizzle's boolean, the tag columns
+/// keep their JSON text (a NULL, which no writer stores, is the empty list the core column
+/// defaults to), `created_at` becomes epoch ms. A row the schema would not hold (no ISO time, a
+/// non-integer confidence) is dropped, logged and counted rather than refusing the vault.
+pub fn suggestion_feedback(ctx: &mut TableCtx<'_>) -> Result<TableStats, ImportError> {
+    const TABLE: &str = "suggestion_feedback";
+    let required = |row: &Row<'_>, name: &str, rowid: i64| {
+        text(row, name, TABLE, rowid)?
+            .ok_or_else(|| malformed(TABLE, rowid, "a required text column is empty"))
+    };
+    let tags = |row: &Row<'_>, name: &str, rowid: i64| {
+        Ok::<_, ImportError>(text(row, name, TABLE, rowid)?.unwrap_or_else(|| "[]".into()))
+    };
+    let read = |row: &Row<'_>, rowid: i64| {
+        Ok::<_, ImportError>(ImportSuggestionFeedback {
+            id: read_source_id(row, SourceDb::Data, TABLE, "id")?,
+            item_id: required(row, "item_id", rowid)?,
+            item_type: required(row, "item_type", rowid)?,
+            suggested_to: required(row, "suggested_to", rowid)?,
+            actual_to: required(row, "actual_to", rowid)?,
+            accepted: drizzle_bool(column(row, "accepted", TABLE, rowid)?) == Value::Bool(true),
+            confidence: integer(row, "confidence", TABLE, rowid)?,
+            suggested_tags: tags(row, "suggested_tags", rowid)?,
+            actual_tags: tags(row, "actual_tags", rowid)?,
+            created_at: required_instant(row, "created_at", TABLE, rowid)?,
+        })
+    };
+    let (mut rows, mut unreadable) = (Vec::new(), 0);
+    each_row(
+        ctx,
+        "SELECT rowid, id, item_id, item_type, suggested_to, actual_to, accepted, confidence,
+                suggested_tags, actual_tags, created_at
+           FROM suggestion_feedback ORDER BY rowid",
+        |row, rowid| {
+            match read(row, rowid) {
+                Ok(feedback) => rows.push(feedback),
+                Err(error @ ImportError::MalformedRow { .. }) => {
+                    tracing::warn!(%error, "dropping an unreadable suggestion_feedback row");
+                    unreadable += 1;
+                }
+                Err(error) => return Err(error),
+            }
+            Ok(())
+        },
+    )?;
+    ctx.writer.put_suggestion_feedback(&rows)?;
+    let mut stats = TableStats {
+        written: rows.len() as u64,
+        ..TableStats::default()
+    };
+    push_dropped(&mut stats, "unreadableSuggestionFeedback", unreadable);
     Ok(stats)
 }
 

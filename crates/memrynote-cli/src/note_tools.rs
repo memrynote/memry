@@ -28,7 +28,7 @@ use crate::notes::find;
 use crate::output::print;
 use crate::parse::ParsedCli;
 use crate::values::{parse_number, require_first};
-use crate::{CliError, CliIo, CliResult, note_lines, note_links};
+use crate::{CliError, CliIo, CliResult, Opener, note_lines, note_links};
 
 /// The subcommands this module answers. `carried-tasks` waits for a task store the command line
 /// can open (#3552 OWNER-35-OPEN).
@@ -50,9 +50,16 @@ pub const TOOLS: [&str; 13] = [
 
 const NEEDS_EMBEDDINGS: &str = " It reads the on-device embeddings index, which only the Memry desktop app builds and queries.";
 
-/// Whether the command writes, so the vault opens through the headless writer: `aliases` only
-/// with an edit.
-pub fn writes(parsed: &ParsedCli) -> bool {
+/// The headless writer for a command that writes (`aliases` only with an edit), else a read
+/// open.
+pub(crate) fn opener(parsed: &ParsedCli) -> Opener {
+    match writes(parsed) {
+        true => Opener::Writer(|parsed, io, vault, writer| run(parsed, io, vault, Some(writer))),
+        false => Opener::Read(|parsed, io, vault| run(parsed, io, vault, None)),
+    }
+}
+
+fn writes(parsed: &ParsedCli) -> bool {
     match parsed.subcommand.as_deref() {
         Some("apply-template" | "link-mention" | "reorder") => true,
         Some("aliases") => ["add", "remove", "set", "clear"]
@@ -62,60 +69,68 @@ pub fn writes(parsed: &ParsedCli) -> bool {
     }
 }
 
-pub fn run(parsed: &ParsedCli, io: &mut dyn CliIo, vault: &VaultContext) -> CliResult {
+fn run(
+    parsed: &ParsedCli,
+    io: &mut dyn CliIo,
+    vault: &VaultContext,
+    writer: Option<&HeadlessWriter>,
+) -> CliResult {
     let positionals = &parsed.positionals;
     let second = || positionals.get(1).map_or("", String::as_str);
-    let value = match parsed.subcommand.as_deref() {
-        Some("aliases") => edit_aliases(parsed, vault)?,
-        Some("resolve") if positionals.len() >= 2 => resolve_titles(vault, positionals)?,
-        Some("resolve") => resolve(vault, require_first(positionals, "note title")?)?,
-        Some("preview") => preview(vault, require_first(positionals, "note title")?)?,
-        Some("links") => note_links::links(vault, require_first(positionals, "note id or path")?)?,
-        Some("apply-template") => {
+    let value = match (parsed.subcommand.as_deref(), writer) {
+        (Some("aliases"), writer) => edit_aliases(parsed, vault, writer)?,
+        (Some("apply-template"), Some(writer)) => {
             let id = require_first(positionals, "note id or path")?;
             let mode = match parsed.flags.has("body-only") {
                 true => TemplateMode::Body,
                 false => TemplateMode::Full,
             };
-            apply_template(vault, id, second(), mode)?
+            apply_template(vault, writer, id, second(), mode)?
         }
-        Some("unlinked-mentions") => {
-            note_links::unlinked_mentions(vault, require_first(positionals, "note id or path")?)?
-        }
-        Some("link-mention") => {
+        (Some("link-mention"), Some(writer)) => {
             let source = require_first(positionals, "source note id")?;
             let ordinal = parse_number(parsed.flags.get("ordinal"), 0.0)?;
-            link_mention(vault, source, second(), ordinal)?
+            link_mention(vault, writer, source, second(), ordinal)?
         }
-        Some("similar") => {
+        (Some("reorder"), Some(writer)) => reorder(
+            vault,
+            writer,
+            parsed.flags.get("folder").unwrap_or_default(),
+            positionals,
+        )?,
+        (Some("resolve"), _) if positionals.len() >= 2 => resolve_titles(vault, positionals)?,
+        (Some("resolve"), _) => resolve(vault, require_first(positionals, "note title")?)?,
+        (Some("preview"), _) => preview(vault, require_first(positionals, "note title")?)?,
+        (Some("links"), _) => {
+            note_links::links(vault, require_first(positionals, "note id or path")?)?
+        }
+        (Some("unlinked-mentions"), _) => {
+            note_links::unlinked_mentions(vault, require_first(positionals, "note id or path")?)?
+        }
+        (Some("similar"), _) => {
             return Err(
                 format!("Similar notes are not available from the CLI.{NEEDS_EMBEDDINGS}").into(),
             );
         }
-        Some("suggest-tags") => {
+        (Some("suggest-tags"), _) => {
             return Err(format!(
                 "Tag suggestions are not available from the CLI.{NEEDS_EMBEDDINGS}"
             )
             .into());
         }
-        Some("positions") => note_positions(vault, parsed.flags.get("folder"))?,
-        Some("reorder") => reorder(
-            vault,
-            parsed.flags.get("folder").unwrap_or_default(),
-            positionals,
-        )?,
-        Some("read-lines") => {
+        (Some("positions"), _) => note_positions(vault, parsed.flags.get("folder"))?,
+        (Some("read-lines"), _) => {
             let id = require_first(positionals, "note id or path")?;
             let from = parse_number(parsed.flags.get("from"), 0.0)?;
             let count = parse_number(parsed.flags.get("count"), 200.0)?;
             note_lines::read_lines(vault, id, from, count)?
         }
-        Some("grep") => note_lines::grep(
+        (Some("grep"), _) => note_lines::grep(
             vault,
             require_first(positionals, "note id or path")?,
             second(),
         )?,
-        _ => unreachable!("notes::run routes only the TOOLS here"),
+        _ => unreachable!("`opener` opens the writer for every write of the TOOLS"),
     };
     print(io, parsed.json, Some(&value));
     Ok(())
@@ -126,27 +141,21 @@ pub fn existing(vault: &VaultContext, id_or_path: &str) -> Result<ListedNote, Cl
     find(&vault.vault, id_or_path)?.ok_or_else(|| CliError(format!("Note not found: {id_or_path}")))
 }
 
-/// The vault's search, the writer's when it holds one; its index file is kept as it is.
+/// The vault's search; its index file is kept as it is.
 pub fn search(vault: &VaultContext) -> Result<Arc<Search>, CliError> {
-    match &vault.writer {
-        Some(writer) => Ok(writer.open.search.clone()),
-        None => vault
-            .vault
-            .search_keeping_index()
-            .map_err(|error| CliError(error.to_string())),
-    }
-}
-
-fn writer(vault: &VaultContext) -> &HeadlessWriter {
     vault
-        .writer
-        .as_ref()
-        .expect("a write command opens the vault through the headless writer")
+        .vault
+        .search_keeping_index()
+        .map_err(|error| CliError(error.to_string()))
 }
 
 /// `aliases` (`note-tools.ts:200-238`): the note's other names as its file holds them, after
 /// `--add`, `--remove`, or `--set` (`--clear` sets none) when one is given.
-fn edit_aliases(parsed: &ParsedCli, vault: &VaultContext) -> Result<Value, CliError> {
+fn edit_aliases(
+    parsed: &ParsedCli,
+    vault: &VaultContext,
+    writer: Option<&HeadlessWriter>,
+) -> Result<Value, CliError> {
     let note = existing(
         vault,
         require_first(&parsed.positionals, "note id or path")?,
@@ -182,7 +191,7 @@ fn edit_aliases(parsed: &ParsedCli, vault: &VaultContext) -> Result<Value, CliEr
     if add.len() > MAX_NOTE_ALIASES || remove.len() > MAX_NOTE_ALIASES {
         return Err(format!("A note holds at most {MAX_NOTE_ALIASES} aliases").into());
     }
-    let writer = writer(vault);
+    let writer = writer.expect("`opener` opens the writer for an alias edit");
     let input = NoteAliasEditInput {
         id: note.id,
         add: add.to_vec(),
@@ -266,12 +275,12 @@ fn preview(vault: &VaultContext, title: &str) -> Result<Value, CliError> {
 /// included: the note after it.
 fn apply_template(
     vault: &VaultContext,
+    writer: &HeadlessWriter,
     id_or_path: &str,
     template_id: &str,
     mode: TemplateMode,
 ) -> Result<Value, CliError> {
     let note = existing(vault, id_or_path)?;
-    let writer = writer(vault);
     let input = ApplyTemplateInput {
         note_id: note.id.clone(),
         template_id: template_id.to_owned(),
@@ -293,6 +302,7 @@ fn apply_template(
 /// source the app holds (an edit it has not taken yet) is refused with the reason.
 fn link_mention(
     vault: &VaultContext,
+    writer: &HeadlessWriter,
     source: &str,
     target: &str,
     ordinal: f64,
@@ -302,7 +312,6 @@ fn link_mention(
     if ordinal < 0.0 || ordinal.fract() != 0.0 {
         return Ok(json!({ "linked": false }));
     }
-    let writer = writer(vault);
     let linked = writer
         .notes
         .link_mention_checked(&writer.open, &source.id, &target.id, ordinal as usize)
@@ -338,7 +347,12 @@ fn note_positions(vault: &VaultContext, folder: Option<&str>) -> Result<Value, C
 }
 
 /// `reorder` (`note-tools.ts:404-434`): the notes, each directly in `folder`, take slots 0, 1, ...
-fn reorder(vault: &VaultContext, folder: &str, paths: &[String]) -> Result<Value, CliError> {
+fn reorder(
+    vault: &VaultContext,
+    writer: &HeadlessWriter,
+    folder: &str,
+    paths: &[String],
+) -> Result<Value, CliError> {
     let folder = folder_arg(folder);
     let paths: Vec<String> = paths.iter().map(|path| normalize_path(path)).collect();
     for path in &paths {
@@ -354,6 +368,6 @@ fn reorder(vault: &VaultContext, folder: &str, paths: &[String]) -> Result<Value
             return Err(format!("Note is not in folder \"{folder}\": {path}").into());
         }
     }
-    positions::reorder(&writer(vault).open, &folder, paths).map_err(notes_error)?;
+    positions::reorder(&writer.open, &folder, paths).map_err(notes_error)?;
     Ok(json!({ "success": true }))
 }

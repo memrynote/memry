@@ -14,13 +14,13 @@ use crate::note_record::record;
 use crate::output::print;
 use crate::parse::ParsedCli;
 use crate::values::{parse_number, require_first};
-use crate::{CliError, CliIo, CliResult, not_ported, note_tools, notes_write};
+use crate::{CliError, CliIo, CliResult, Opener, not_ported, note_tools, notes_write};
 
 /// The usage error of `runNotes` (`cli-commands-vault.ts:335-338`); it names every subcommand of it and of `runNoteTools`.
 const USAGE: &str = "Usage: memrynote [--vault <path>] notes create|list|get|exists|preview|resolve|links|update|rename|move|set-local-only|local-only-count|delete|attach|attachments|delete-attachment|import-files|export-html|export-pdf|export-markdown|snapshot|versions|version|restore-version|delete-version|aliases|apply-template|unlinked-mentions|link-mention|carried-tasks|similar|suggest-tags|positions|reorder|read-lines|grep|attachment-rename";
 
-/// The subcommands that write, so the vault opens through the headless writer for them.
-pub const WRITES: [&str; 6] = [
+/// The subcommands that write, which open the vault through the headless writer.
+const WRITES: [&str; 6] = [
     "create",
     "update",
     "rename",
@@ -29,13 +29,20 @@ pub const WRITES: [&str; 6] = [
     "set-local-only",
 ];
 
-/// Whether the command writes, so the vault opens through the headless writer.
-pub fn writes(parsed: &ParsedCli) -> bool {
+/// The [`WRITES`] run on the headless writer ([`notes_write::run`]), the note tools as
+/// [`note_tools::opener`] decides, the rest on a read open.
+pub(crate) fn opener(parsed: &ParsedCli) -> Opener {
     let subcommand = parsed.subcommand.as_deref().unwrap_or_default();
-    WRITES.contains(&subcommand) || note_tools::writes(parsed)
+    if WRITES.contains(&subcommand) {
+        Opener::Writer(notes_write::run)
+    } else if note_tools::TOOLS.contains(&subcommand) {
+        note_tools::opener(parsed)
+    } else {
+        Opener::Read(run)
+    }
 }
 
-pub fn run(parsed: &ParsedCli, io: &mut dyn CliIo, vault: &VaultContext) -> CliResult {
+fn run(parsed: &ParsedCli, io: &mut dyn CliIo, vault: &VaultContext) -> CliResult {
     match parsed.subcommand.as_deref() {
         Some("get") => {
             let id_or_path = require_first(&parsed.positionals, "note id or path")?;
@@ -66,10 +73,6 @@ pub fn run(parsed: &ParsedCli, io: &mut dyn CliIo, vault: &VaultContext) -> CliR
                 .map_err(|error| CliError(error.to_string()))?;
             print(io, parsed.json, Some(&json!({ "count": count })));
             Ok(())
-        }
-        Some(subcommand) if WRITES.contains(&subcommand) => notes_write::run(parsed, io, vault),
-        Some(subcommand) if note_tools::TOOLS.contains(&subcommand) => {
-            note_tools::run(parsed, io, vault)
         }
         Some(subcommand) if usage_names(USAGE, subcommand) => Err(not_ported(parsed)),
         _ => Err(USAGE.into()),
