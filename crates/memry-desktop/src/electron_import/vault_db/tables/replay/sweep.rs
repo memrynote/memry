@@ -122,6 +122,55 @@ pub(super) const KINDS: &[Dirty] = &[
         fields: &[],
         retention: false,
     },
+    // `recoverDirtyVaultLocks`, `dirty-recovery.ts:427-437`.
+    Dirty {
+        item_type: "vault_lock",
+        table: "vault_locks",
+        id: "id",
+        rows: "1",
+        modified: "updated_at",
+        create_never_synced: true,
+        unclocked: false,
+        fields: &[],
+        retention: false,
+    },
+    // `recoverDirtyStickyDrafts`, `:439-450`.
+    Dirty {
+        item_type: "sticky_draft",
+        table: "sticky_drafts",
+        id: "id",
+        rows: "1",
+        modified: "modified_at",
+        create_never_synced: true,
+        unclocked: false,
+        fields: &[],
+        retention: false,
+    },
+    // `recoverDirtyCanvasFolders`, `:471-490`: a soft-deleted folder re-pushed would resurrect
+    // it; its delete is replayed from `sync_pending_deletes`.
+    Dirty {
+        item_type: "canvas_folder",
+        table: "canvas_folders",
+        id: "id",
+        rows: "deleted_at IS NULL",
+        modified: "updated_at",
+        create_never_synced: true,
+        unclocked: false,
+        fields: &[],
+        retention: false,
+    },
+    // `recoverDirtyHomePages`, `:401-411`.
+    Dirty {
+        item_type: "home_page",
+        table: "home_pages",
+        id: "id",
+        rows: "1",
+        modified: "updated_at",
+        create_never_synced: true,
+        unclocked: false,
+        fields: &[],
+        retention: false,
+    },
 ];
 
 pub(super) fn plan_dirty(

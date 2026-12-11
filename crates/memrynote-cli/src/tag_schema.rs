@@ -8,6 +8,7 @@ use std::collections::{BTreeMap, HashMap};
 
 use memry_core::domain::tag_schema::{self, PropertyInfo, ResolvedTag};
 use memry_core::domain::tags::tag_key;
+use memry_desktop::session::HeadlessWriter;
 use memry_desktop::tags::schema::impact::{ImpactQuery, ImpactView};
 use memry_desktop::tags::schema::view::{
     FieldOptionInput, FieldType, NewFieldSpec, RelationView, ResolvedTagView, TagSchemaCommand,
@@ -57,11 +58,12 @@ const VERBS: [&str; 9] = [
     "add-preset",
 ];
 
-pub fn run(parsed: &ParsedCli, io: &mut dyn CliIo, vault: &VaultContext) -> CliResult {
-    let writer = vault
-        .writer
-        .as_ref()
-        .expect("`tags schema` opens the vault through the headless writer");
+pub fn run(
+    parsed: &ParsedCli,
+    io: &mut dyn CliIo,
+    vault: &VaultContext,
+    writer: &HeadlessWriter,
+) -> CliResult {
     let schemas = Schemas::open(&writer.open, &writer.notes, "en").map_err(schema_error)?;
     let schema = Schema { vault, schemas };
     let (verb, args) = match parsed.positionals.split_first() {
