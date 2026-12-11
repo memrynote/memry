@@ -32,7 +32,8 @@ use crate::storage::repositories::{Change, sync_items};
 use crate::sync::outbox;
 
 use super::notes::{edit_in, failed, insert_local, iso, next_clock, object, tombstone_local};
-use super::tag_admin::upsert_definition_in;
+use super::tag_admin::{definitions, upsert_definition_in};
+use super::tags::tag_key;
 use super::tasks::model::new_task_id;
 
 /// The `(type, _)` half of every key this module writes.
@@ -287,4 +288,43 @@ pub fn arrange(
         outbox::enqueue(&tx, &outbox::Change::upsert(ITEM_TYPE, id), now_ms)?;
     }
     tx.commit().map_err(failed)
+}
+
+/// The command line's `tags reorder` (`apps/cli/src/app-core/tag-schema.ts:592-622`): each of
+/// `tags` takes its index as its slot and goes into `category` (`Some(None)` is uncategorised),
+/// or keeps the category it has when `category` is `None`, all in one transaction, so a
+/// category the app changes meanwhile is neither lost nor half applied. Answers the category
+/// each tag ended in.
+pub fn place(
+    conn: &Connection,
+    tags: &[String],
+    category: Option<Option<&str>>,
+    device_id: &str,
+    now_ms: i64,
+) -> Result<Vec<Option<String>>, StorageError> {
+    let tx = nested_tx::begin(conn).map_err(failed)?;
+    if let Some(Some(id)) = category {
+        require_live(&tx, id)?;
+    }
+    for (sort_order, tag) in (0_i64..).zip(tags) {
+        let tag = tag.trim();
+        if tag.is_empty() {
+            return Err(invalid("a tag assignment needs a tag"));
+        }
+        let mut changes = vec![("sortOrder", Change::Set(json!(sort_order)))];
+        if let Some(category) = category {
+            changes.push(("categoryId", Change::Set(json!(category))));
+        }
+        upsert_definition_in(&tx, tag, None, changes, device_id, now_ms)?;
+    }
+    let placed = definitions(&tx)?;
+    tx.commit().map_err(failed)?;
+    Ok(tags
+        .iter()
+        .map(|tag| {
+            placed
+                .get(&tag_key(tag))
+                .and_then(|d| d.category_id.clone())
+        })
+        .collect())
 }

@@ -19,6 +19,7 @@ pub mod parse;
 mod registry;
 pub mod shim;
 mod tag_categories;
+mod tag_fields;
 mod tag_schema;
 mod tags;
 mod values;

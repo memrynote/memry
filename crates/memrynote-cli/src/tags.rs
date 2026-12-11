@@ -2,8 +2,8 @@
 //! `createTagsService` of `packages/app-core/src/tags.ts`): `list` and `notes` read the vault,
 //! the [`WRITES`] go through the app's own tag operations on the headless writer
 //! ([`crate::context::open_writer`]). Of the tag fields of `runTagFields`, `schema` is
-//! [`crate::tag_schema`]'s and `categories` [`crate::tag_categories`]'s; the rest (`impact`,
-//! `objects`, ...) are not ported yet.
+//! [`crate::tag_schema`]'s, `categories` [`crate::tag_categories`]'s, and the rest (`impact`,
+//! `objects`, ...) [`crate::tag_fields`]'s.
 
 use std::collections::HashMap;
 
@@ -16,10 +16,10 @@ use serde_json::{Value, json};
 
 use crate::context::{VaultContext, notes_error};
 use crate::note_record::record;
-use crate::notes::{find, usage_names};
+use crate::notes::find;
 use crate::output::print;
 use crate::parse::ParsedCli;
-use crate::{CliError, CliIo, CliResult, not_ported};
+use crate::{CliError, CliIo, CliResult};
 
 /// The usage error of `runTags` (`cli-commands-work.ts:726-728`); it names every subcommand of
 /// it and of `runTagFields`.
@@ -33,6 +33,7 @@ pub fn writes(parsed: &ParsedCli) -> bool {
     match parsed.subcommand.as_deref().unwrap_or_default() {
         "schema" => true,
         "categories" => crate::tag_categories::WRITES.contains(&action),
+        subcommand if crate::tag_fields::WRITER.contains(&subcommand) => true,
         subcommand => WRITES.contains(&subcommand),
     }
 }
@@ -89,7 +90,12 @@ pub fn run(parsed: &ParsedCli, io: &mut dyn CliIo, vault: &VaultContext) -> CliR
         }
         Some("schema") => return crate::tag_schema::run(parsed, io, vault),
         Some("categories") => return crate::tag_categories::run(parsed, io, vault),
-        Some(subcommand) if usage_names(USAGE, subcommand) => return Err(not_ported(parsed)),
+        Some(subcommand) if crate::tag_fields::WRITER.contains(&subcommand) => {
+            return crate::tag_fields::run(parsed, io, vault, writer(vault));
+        }
+        Some(subcommand) if crate::tag_fields::FILL.contains(&subcommand) => {
+            return crate::tag_fields::fill();
+        }
         _ => return Err(USAGE.into()),
     };
     print(io, parsed.json, Some(&value));

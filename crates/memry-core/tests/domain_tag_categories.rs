@@ -11,6 +11,7 @@
 //! | a drag creates the definition of a tag that has none        | stated divergence from desktop            |
 //! | a drag that fails halfway writes nothing                    | all or nothing                            |
 //! | what the writers emit reads back through the §13.7.8 reader | the shipped payload shape                 |
+//! | a placement keeps each tag's category unless one is given   | the command line's `tags reorder`         |
 
 use memry_core::api::errors::StorageError;
 use memry_core::domain::tag_admin;
@@ -389,4 +390,63 @@ fn what_the_writers_emit_reads_back_through_the_shipped_reader() {
         ],
         "exactly the §13.7.8 fields"
     );
+}
+
+/// The command line's `tags reorder`: without a category each tag keeps the one it sits in and
+/// takes its slot; with one, every tag moves; uncategorised clears it; a category that is not
+/// live writes nothing.
+#[test]
+fn a_placement_keeps_each_tags_category_unless_one_is_given() {
+    let db = open("place");
+    let topics = create(&db, "Topics");
+    define(&db, "beta");
+    let id = topics.id.clone();
+    run(&db, move |conn| {
+        categories::arrange(conn, &[assign_to("alpha", Some(&id), 7)], &[], DEVICE, NOW)
+    });
+    let place = |tags: &[&str], category: Option<Option<String>>| {
+        let tags: Vec<String> = tags.iter().map(|tag| (*tag).to_owned()).collect();
+        db.call_blocking(move |conn| {
+            let category = category.as_ref().map(Option::as_deref);
+            categories::place(conn, &tags, category, DEVICE, NOW + 1)
+        })
+    };
+
+    let kept = place(&["Alpha", "beta"], None).expect("placed");
+    assert_eq!(kept, [Some(topics.id.clone()), None]);
+    assert_eq!(
+        category_of(&db, "alpha"),
+        json!(topics.id),
+        "kept its category"
+    );
+    let alpha = payload(&db, "tag_definition", "alpha".to_owned());
+    assert_eq!(alpha["sortOrder"], 0);
+    assert_eq!(
+        payload(&db, "tag_definition", "beta".to_owned())["sortOrder"],
+        1
+    );
+
+    let moved = place(&["beta"], Some(Some(topics.id.clone()))).expect("placed");
+    assert_eq!(moved, [Some(topics.id.clone())]);
+    let cleared = place(&["alpha"], Some(None)).expect("placed");
+    assert_eq!(cleared, [None]);
+    assert_eq!(category_of(&db, "alpha"), Value::Null);
+
+    clear_outbox(&db);
+    let refused = place(&["beta", "gamma"], Some(Some("gone".to_owned()))).unwrap_err();
+    assert!(
+        matches!(refused, StorageError::NotFound { .. }),
+        "{refused:?}"
+    );
+    let halfway = place(&["beta", " "], Some(None)).unwrap_err();
+    assert!(
+        matches!(halfway, StorageError::Invalid { .. }),
+        "{halfway:?}"
+    );
+    assert_eq!(
+        category_of(&db, "beta"),
+        json!(topics.id),
+        "nothing written"
+    );
+    assert!(queued(&db).is_empty());
 }
