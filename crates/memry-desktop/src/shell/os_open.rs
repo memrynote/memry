@@ -364,9 +364,9 @@ mod tests {
     #[test]
     fn a_working_directory_inside_the_image_moves_out() {
         let appimage = env(&[("APPDIR", APPDIR), ("OWD", "/home/ada")]);
-        let inner = Path::new(APPDIR).join("usr");
+        let inner = format!("{APPDIR}/usr");
         assert_eq!(
-            host_cwd(&appimage, &inner),
+            host_cwd(&appimage, Path::new(&inner)),
             Some(PathBuf::from("/home/ada"))
         );
         assert_eq!(host_cwd(&appimage, Path::new("/home/ada/notes")), None);
