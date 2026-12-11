@@ -159,19 +159,19 @@ fn properties_flag(parsed: &ParsedCli) -> Result<Option<Map<String, Value>>, Cli
 }
 
 #[derive(Default)]
-struct Edit<'a> {
-    title: Option<&'a str>,
-    content: Option<&'a str>,
-    append: Option<&'a str>,
-    tags: Option<&'a [String]>,
-    properties: Option<Map<String, Value>>,
+pub struct Edit<'a> {
+    pub title: Option<&'a str>,
+    pub content: Option<&'a str>,
+    pub append: Option<&'a str>,
+    pub tags: Option<&'a [String]>,
+    pub properties: Option<Map<String, Value>>,
 }
 
 /// `update` (`notes.ts:354-431`): a new title renames the note (a journal day keeps its file),
 /// then the body, the `tags` list and the user properties are written as asked: `--content`
 /// replaces the body, `--append` adds a line to it, `--tag` replaces the tags and
 /// `--properties` the properties.
-fn update(
+pub fn update(
     vault: &VaultContext,
     writer: &HeadlessWriter,
     id: &str,
