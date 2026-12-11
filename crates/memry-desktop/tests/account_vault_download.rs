@@ -3,13 +3,22 @@
 //! else a folder named after the vault is made, bound to the account's vault id and registered
 //! without closing the open vault. Real `memry-config.json`, real vault folders, a real session.
 
+use std::path::Path;
+use std::sync::Arc;
+
+use memry_core::storage::repositories::sync_items::InboundRecord;
+use memry_core::sync::apply::apply_inbound;
 use memry_desktop::account::AccountError;
 use memry_desktop::account::vault_directory::{DownloadTarget, suggest_vault_folder};
+use memry_desktop::locale;
 use memry_desktop::registry::config::ConfigError;
 use memry_desktop::registry::vaults::AccountBinding;
-use memry_desktop::session::OpenSource;
+use memry_desktop::session::{OpenSource, OpenStage, Session};
+use memry_desktop::settings::SettingsService;
+use memry_desktop::vault::config;
 use serde_json::json;
 
+use crate::account_service::Keychain;
 use crate::account_vault_directory::{fixture, server_vault, with_session};
 
 fn cache(f: &crate::account_vault_directory::Fixture, vaults: serde_json::Value) {
@@ -116,6 +125,95 @@ async fn a_downloaded_vault_keeps_its_account_name_when_its_folder_name_differs(
         f.registry.get(&path).unwrap().account_name.as_deref(),
         Some("Phone")
     );
+}
+
+/// The settings items this device has queued for the server.
+fn queued_settings(session: &Session) -> i64 {
+    session
+        .current()
+        .unwrap()
+        .vault
+        .db_handle()
+        .call_blocking(|conn| {
+            Ok(conn
+                .query_row(
+                    "SELECT COUNT(*) FROM outbox WHERE item_type = 'settings'",
+                    [],
+                    |row| row.get(0),
+                )
+                .unwrap())
+        })
+        .unwrap()
+}
+
+fn language(settings: &SettingsService, session: &Session) -> String {
+    let open = session.current().unwrap();
+    let general = settings.read_group(Some(&open), "general").unwrap().value;
+    general["language"].as_str().unwrap().to_owned()
+}
+
+fn reopen(session: &Session, folder: &Path) {
+    session.close();
+    session.switch(folder).unwrap();
+}
+
+/// #7438: the app language picked on this device stays local, as in Electron's
+/// `migrateSettingsToConfig` (`vault/settings-cache.ts:60-65`): it goes to the vault's
+/// `config.json`, never into the synced settings, so opening a download queues no settings
+/// item and the language the account holds arrives with the pull and stays.
+#[test]
+fn opening_a_downloaded_vault_keeps_the_app_language_out_of_its_synced_settings() {
+    let f = fixture();
+    cache(&f, json!([{ "vaultUuid": "uuid-work", "name": "Work" }]));
+    locale::store(&f.config, "tr");
+    let session = with_session(&f);
+    let settings = SettingsService::new(Arc::new(Keychain::holding_keys(None)), f.config.clone());
+    let hook = settings.clone();
+    session.on_open(
+        "settings",
+        OpenStage::Settings,
+        Arc::new(move |vault| hook.on_open(vault).map_err(|e| e.to_string())),
+    );
+    let parent = f.dir.path().join("Memry");
+    let DownloadTarget::Provisioned(folder) = f
+        .account
+        .prepare_vault_download(&session, "uuid-work", &parent)
+        .unwrap()
+    else {
+        panic!("provisioned");
+    };
+
+    session.switch(&folder).unwrap();
+    assert_eq!(queued_settings(&session), 0, "the first open");
+    assert_eq!(config::preferences_language(&folder).as_deref(), Some("tr"));
+    // The second open reads that `config.json` back.
+    reopen(&session, &folder);
+    assert_eq!(queued_settings(&session), 0, "a later open");
+
+    let record = InboundRecord {
+        item_type: "settings".into(),
+        item_id: "synced_settings".into(),
+        payload_json: json!({
+            "settings": { "general": { "language": "de" } },
+            "fieldClocks": { "general.language": { "phone": 1 } },
+        })
+        .to_string(),
+        server_cursor: Some(1),
+        signer_device_id: Some("phone".into()),
+        updated_at: 1,
+        deleted_at: None,
+    };
+    let db = session.current().unwrap().vault.db_handle();
+    db.call_blocking(move |conn| apply_inbound(conn, &record, 2).map(drop))
+        .unwrap();
+    assert_eq!(language(&settings, &session), "de");
+    reopen(&session, &folder);
+    assert_eq!(
+        language(&settings, &session),
+        "de",
+        "the account's language"
+    );
+    assert_eq!(queued_settings(&session), 0);
 }
 
 #[test]

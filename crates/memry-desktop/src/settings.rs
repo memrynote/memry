@@ -357,6 +357,11 @@ impl SettingsService {
     /// app-level language the user picked on the first-run screens. Refreshes the startup cache.
     /// Promotes the synced leaves an earlier build left in the local groups
     /// ([`promote_stranded`]).
+    ///
+    /// The language stays in `config.json` and is never seeded into the synced settings, as
+    /// Electron's `migrateSettingsToConfig` (`vault/settings-cache.ts:60-65`) keeps it local: an
+    /// open runs before the first pull, so a seed would tick `general.language` against the
+    /// account's own value and push this device's language to every device (#7438).
     pub fn on_open(&self, vault: &OpenVault) -> Result<(), SettingsError> {
         let settings = self.settings(vault)?;
         promote_stranded(&settings);
@@ -377,7 +382,7 @@ impl SettingsService {
             if untouched {
                 let general: Map<String, Value> = general
                     .into_iter()
-                    .filter(|(f, v)| general_defaults.get(f) != Some(v))
+                    .filter(|(f, v)| f != "language" && general_defaults.get(f) != Some(v))
                     .collect();
                 let editor: Map<String, Value> = editor
                     .into_iter()
@@ -404,7 +409,6 @@ impl SettingsService {
                     "could not seed the vault language: {error}"
                 );
             }
-            settings.set_group("general", patch)?;
         }
         startup_values::cache(&self.config, &object(settings.get_group("general")?.value));
         Ok(())
