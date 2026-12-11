@@ -76,6 +76,8 @@ struct Opening {
 }
 
 impl Opening {
+    /// An open with nothing left to watch: the opener plugin answered, or the e2e recorder took it.
+    #[cfg(any(feature = "e2e", not(target_os = "linux")))]
     fn done() -> Self {
         Self {
             #[cfg(target_os = "linux")]
