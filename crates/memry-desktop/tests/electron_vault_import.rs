@@ -42,6 +42,8 @@ mod inbox_calendar;
 mod journal_templates;
 #[path = "electron_vault_import/ledger_ends.rs"]
 mod ledger_ends;
+#[path = "electron_vault_import/nav.rs"]
+mod nav;
 #[path = "electron_vault_import/notes.rs"]
 mod notes;
 #[path = "electron_vault_import/owed_work.rs"]
