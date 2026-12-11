@@ -8,7 +8,9 @@ use std::time::Instant;
 
 use memry_core::seams::secure_store::SecureStore;
 use memry_desktop::electron_import::ProfileLock;
-use memry_desktop::electron_import::vault_db::{VaultImportInput, stage_vault_import};
+use memry_desktop::electron_import::vault_db::{
+    VaultImportInput, VaultKeySource, stage_vault_import,
+};
 use memry_desktop::locks::{self, TargetKind};
 use memry_desktop::notes::identity::NotesIdentity;
 use memry_desktop::notes::index::NoteIndex;
@@ -96,7 +98,7 @@ fn import_and_open(files: &[(&str, &str)], seed_data: impl FnOnce(&Connection, &
         electron_index_db: pair.index.clone(),
         docs: Vec::new(),
         extra_owed_docs: Vec::new(),
-        vault_key: None,
+        vault_key: VaultKeySource::Unavailable,
         electron_device_id: Some(ELECTRON_DEVICE.into()),
         now_ms: NOW_MS,
         progress: None,

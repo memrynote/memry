@@ -40,12 +40,30 @@ fn first_launch_opens_the_library_rows_with_the_keychains_master_key() {
     );
 }
 
+/// A keychain that does not answer fails the deferred import, which the next open retries.
 #[test]
 fn a_deferred_vault_opens_its_library_rows_with_the_app_keychain() {
     let w = World::new(&[("Work", None), ("Away", Some(AWAY_UUID))]);
     w.electron_vault("Work", Some(WORK_UUID));
     w.run().unwrap();
     library::seed_rows(&w.electron_vault("Away", None));
+    let broken = library::Keychain::broken();
+    let ctx = ImportContext {
+        keychain: Some(&broken),
+        ..w.ctx(None)
+    };
+    let error = migrate_vault(&ctx, Path::new(&w.vault("Away"))).unwrap_err();
+    assert_eq!(error.check(), "library-key-unavailable");
+    assert!(!w.core_data("Away").exists());
+    let away = w.vault("Away");
+    let marker = w.marker().unwrap();
+    let entry = marker.vaults.iter().find(|v| v.path == away).unwrap();
+    assert_eq!(
+        entry.status,
+        VaultStatus::Deferred,
+        "the next open imports it"
+    );
+
     store_master_key(&w);
     let ctx = ImportContext {
         keychain: Some(&*w.rig.store),

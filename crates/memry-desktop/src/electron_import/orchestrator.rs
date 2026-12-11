@@ -351,7 +351,6 @@ fn phases(
     ctx.crash_after("secrets");
 
     ctx.arm_install_point();
-    let vault_key = vault::local_vault_key(Some(input.keyring));
     let journal = BulkApplyJournal::read(profile)?;
     let pending_notes = vault::pending_notes(profile)?;
     let phase = VaultPhase {
@@ -364,7 +363,7 @@ fn phases(
         legacy_read_by: None,
         lock: &lock,
         now_ms: (ctx.now_ms)(),
-        vault_key: vault_key.as_ref(),
+        keychain: Some(input.keyring),
     };
     // Every vault is staged and checked before the first install, so a failed run leaves no
     // core behind (Q3).

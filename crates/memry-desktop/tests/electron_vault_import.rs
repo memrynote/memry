@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 
 use memry_core::storage::import::{DATA_FILE, INDEX_FILE, read_marker};
 use memry_desktop::electron_import::vault_db::{
-    CORE_DIR, STAGING_DIR, StageOutcome, VaultImportInput, VaultStageReport, crash,
+    CORE_DIR, STAGING_DIR, StageOutcome, VaultImportInput, VaultKeySource, VaultStageReport, crash,
     stage_vault_import,
 };
 use memry_desktop::electron_import::{
@@ -137,7 +137,7 @@ impl Vault {
             electron_index_db: self.pair.index.clone(),
             docs: Vec::new(),
             extra_owed_docs: Vec::new(),
-            vault_key: None,
+            vault_key: VaultKeySource::Unavailable,
             electron_device_id: self.device_id.map(str::to_owned),
             now_ms: NOW_MS,
             progress: None,

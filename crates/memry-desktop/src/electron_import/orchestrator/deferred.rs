@@ -281,7 +281,6 @@ fn deferred_import(
     let scratch = Scratch::new(ctx.tauri_data_dir.join(SCRATCH_DIR))?;
     // Planned from its folder even when the config no longer names it.
     let plan = plan_folder(&profile, config.as_ref(), &scratch, path);
-    let vault_key = vault::local_vault_key(ctx.keychain);
     let planned = plan
         .vaults
         .iter()
@@ -297,7 +296,7 @@ fn deferred_import(
         legacy_read_by: None,
         lock: &lock,
         now_ms: (ctx.now_ms)(),
-        vault_key: vault_key.as_ref(),
+        keychain: ctx.keychain,
     };
     let section = match &planned.disposition {
         Disposition::Import(id) => {

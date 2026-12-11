@@ -9,13 +9,15 @@ use std::path::PathBuf;
 use memry_core::crypto::keys::{base64_encode, derive_vault_key};
 use memry_core::crypto::sodium;
 use memry_core::storage::import::DATA_FILE;
+use memry_desktop::electron_import::ImportError;
 use memry_desktop::electron_import::vault_db::{
-    VaultImportInput, VaultKey, VaultStageReport, crash, stage_vault_import,
+    VaultImportInput, VaultKey, VaultKeySource, VaultStageReport, crash, stage_vault_import,
 };
 use zeroize::Zeroizing;
 
 use super::electron_canvas_library::{
-    EXISTING_FILE, FRESH_FILE, MASTER_KEY, MERGED_FILE, ROWS, VAULT_KEY_HEX, seed_row, seed_rows,
+    EXISTING_FILE, FRESH_FILE, Keychain, MASTER_KEY, MERGED_FILE, ROWS, VAULT_KEY_HEX, seed_row,
+    seed_rows,
 };
 use super::{Vault, staged};
 
@@ -30,7 +32,7 @@ fn key() -> VaultKey {
 
 fn keyed(vault: &Vault) -> VaultImportInput<'_> {
     let mut input = vault.input();
-    input.vault_key = Some(key());
+    input.vault_key = VaultKeySource::Key(key());
     input
 }
 
@@ -105,9 +107,13 @@ fn live_rows_become_the_library_file_electron_writes() {
         counts(&report),
         (
             (6, 3, 3),
-            vec![("libraryRows", 2), ("libraryRowsDeleted", 1)]
+            vec![
+                ("libraryRows", 1),
+                ("libraryRowsDeleted", 1),
+                ("libraryRowsUndecryptable", 1)
+            ]
         ),
-        "the id-less item and the tampered row are counted, as is the tombstone"
+        "the id-less item, the tampered row and the tombstone are each counted"
     );
 }
 
@@ -137,14 +143,18 @@ fn an_existing_library_keeps_its_items_and_a_rerun_adds_none_twice() {
     assert_eq!(counts(&report), ((4, 3, 1), vec![("libraryRows", 1)]));
 }
 
+/// A keychain that answers with no master key: nothing can open the rows, so they are counted.
 #[test]
-fn without_the_vault_key_the_rows_are_counted_and_no_file_is_written() {
+fn a_keychain_without_a_master_key_counts_the_rows_and_writes_no_file() {
     let vault = Vault::new();
     let conn = vault.data_conn();
     seed_rows(&conn);
     seed_row(&conn, "row-deleted", ROWS[0], Some(3));
     drop(conn);
-    let report = import(vault.input());
+    let keychain = Keychain::empty();
+    let mut input = vault.input();
+    input.vault_key = VaultKeySource::Keychain(&keychain);
+    let report = import(input);
     assert!(!library(&vault).exists());
     assert_eq!(
         counts(&report),
@@ -153,6 +163,66 @@ fn without_the_vault_key_the_rows_are_counted_and_no_file_is_written() {
             vec![("libraryRowsDeleted", 1), ("libraryRowsWithoutKey", 4)]
         )
     );
+}
+
+/// A keychain that does not answer, or none at all, fails the stage while live rows wait: no
+/// core, no library file, and the next run (a working keychain) imports the rows. Electron
+/// keeps them and retries at its next start (`reconcile.ts:371-377`).
+#[test]
+fn a_keychain_that_does_not_answer_fails_the_stage_and_the_rerun_imports_the_rows() {
+    let vault = Vault::new();
+    seed_rows(&vault.data_conn());
+    let broken = Keychain::broken();
+    for source in [
+        VaultKeySource::Keychain(&broken),
+        VaultKeySource::Unavailable,
+    ] {
+        let mut input = vault.input();
+        input.vault_key = source;
+        let error = match stage_vault_import(input) {
+            Err(error) => error,
+            Ok(_) => panic!("staged without the key"),
+        };
+        assert!(
+            matches!(error, ImportError::LibraryKeyUnavailable { .. }),
+            "{error}"
+        );
+        assert!(
+            error.to_string().contains("start MemryNote again"),
+            "{error}"
+        );
+        assert!(!vault.core().join(DATA_FILE).exists());
+        assert!(!vault.staging().exists());
+        assert!(!library(&vault).exists());
+    }
+    let working = Keychain::master();
+    let mut input = vault.input();
+    input.vault_key = VaultKeySource::Keychain(&working);
+    import(input);
+    assert_eq!(
+        std::fs::read_to_string(library(&vault)).unwrap(),
+        FRESH_FILE
+    );
+}
+
+/// A vault with no live rows never reads the keychain, so a broken or missing one never stops it.
+#[test]
+fn a_vault_without_live_rows_never_reads_the_keychain() {
+    let vault = Vault::new();
+    seed_row(&vault.data_conn(), "row-deleted", ROWS[0], Some(3));
+    let broken = Keychain::broken();
+    let mut input = vault.input();
+    input.vault_key = VaultKeySource::Keychain(&broken);
+    let report = import(input);
+    assert_eq!(broken.reads(), 0);
+    assert_eq!(
+        counts(&report),
+        ((1, 0, 1), vec![("libraryRowsDeleted", 1)])
+    );
+
+    let vault = Vault::new();
+    import(vault.input());
+    assert!(!library(&vault).exists());
 }
 
 /// A file that is not JSON is the user's to fix: Electron would replace it with the rows' items

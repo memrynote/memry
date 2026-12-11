@@ -36,7 +36,7 @@ use rusqlite::{Connection, OpenFlags, OptionalExtension as _};
 use super::vault::create_core_dir;
 use super::{IMPORT_LOCK, RunError, electron_profile, probe};
 use crate::electron_import::vault_db::{
-    CORE_DIR, StageOutcome, VaultImportInput, stage_vault_import,
+    CORE_DIR, StageOutcome, VaultImportInput, VaultKeySource, stage_vault_import,
 };
 use crate::electron_import::vault_evidence::electron_vault_uuid;
 use crate::electron_import::{ImportError, ProfileEnv, ProfileLock, read_vault_evidence};
@@ -163,7 +163,8 @@ fn held_rows(conn: &Connection) -> Result<Vec<(String, u64)>, ImportError> {
 /// nothing: the notice was raised at the open, and the core may have changed since.
 /// On a failure the empty core is put back. `env` is the launch's profile env: an Electron
 /// profile there is only probed, so a running Electron is not read under. `keychain`'s master
-/// key opens the vault's canvas library rows ([`super::vault::local_vault_key`]).
+/// key opens the vault's canvas library rows ([`VaultKeySource`]); without one a vault holding
+/// such rows is not re-imported.
 pub fn reimport_vault(
     env: Option<&ProfileEnv>,
     keychain: Option<&dyn SecureStore>,
@@ -336,7 +337,7 @@ fn import(
         electron_index_db: memry.join("index.db"),
         docs: Vec::new(),
         extra_owed_docs: Vec::new(),
-        vault_key: super::vault::local_vault_key(keychain),
+        vault_key: keychain.map_or(VaultKeySource::Unavailable, VaultKeySource::Keychain),
         // In `memry-config.json`, in the profile of the machine that ran Electron.
         electron_device_id: None,
         now_ms,

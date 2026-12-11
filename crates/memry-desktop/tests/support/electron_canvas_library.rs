@@ -6,6 +6,10 @@
 //! and the `electron_vault_import` integration test.
 #![allow(dead_code)]
 
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+use memry_core::api::errors::SecureStoreError;
+use memry_core::seams::secure_store::{SecureStore, SecureStoreKey};
 use rusqlite::Connection;
 use rusqlite::types::Value;
 
@@ -57,5 +61,73 @@ pub fn seed_row(conn: &Connection, id: &str, ciphertext: &str, deleted_at: Optio
 pub fn seed_rows(conn: &Connection) {
     for (index, row) in ROWS.iter().enumerate() {
         seed_row(conn, &format!("row-{index}"), row, None);
+    }
+}
+
+/// A keychain the import only reads: it holds [`MASTER_KEY`], holds nothing, or does not answer
+/// (a locked keychain, a denied prompt). Counts its reads.
+pub struct Keychain {
+    answer: Answer,
+    pub reads: AtomicUsize,
+}
+
+enum Answer {
+    Master,
+    Empty,
+    Broken,
+}
+
+impl Keychain {
+    fn new(answer: Answer) -> Self {
+        Self {
+            answer,
+            reads: AtomicUsize::new(0),
+        }
+    }
+
+    pub fn master() -> Self {
+        Self::new(Answer::Master)
+    }
+
+    pub fn empty() -> Self {
+        Self::new(Answer::Empty)
+    }
+
+    pub fn broken() -> Self {
+        Self::new(Answer::Broken)
+    }
+
+    pub fn reads(&self) -> usize {
+        self.reads.load(Ordering::Relaxed)
+    }
+}
+
+impl SecureStore for Keychain {
+    fn get(&self, key: SecureStoreKey) -> Result<Option<Vec<u8>>, SecureStoreError> {
+        assert_eq!(
+            key,
+            SecureStoreKey::MasterKey,
+            "the import reads only the master key"
+        );
+        self.reads.fetch_add(1, Ordering::Relaxed);
+        match self.answer {
+            Answer::Master => Ok(Some(MASTER_KEY.to_vec())),
+            Answer::Empty => Ok(None),
+            Answer::Broken => Err(SecureStoreError::Failed {
+                what: "the keychain is locked".into(),
+            }),
+        }
+    }
+
+    fn set(&self, _: SecureStoreKey, _: Vec<u8>) -> Result<(), SecureStoreError> {
+        unreachable!("the import only reads the master key")
+    }
+
+    fn delete(&self, _: SecureStoreKey) -> Result<(), SecureStoreError> {
+        unreachable!("the import only reads the master key")
+    }
+
+    fn clear(&self) -> Result<(), SecureStoreError> {
+        unreachable!("the import only reads the master key")
     }
 }

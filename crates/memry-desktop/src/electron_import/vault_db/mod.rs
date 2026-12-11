@@ -37,6 +37,7 @@ use super::ProfileLock;
 pub use source::read_source_id;
 use tables::Importer;
 use tables::canvas_library::LibraryWrite;
+pub use tables::canvas_library::VaultKeySource;
 
 /// The staging directory, beside `core/` under `<vault>/.memry/` so the install renames stay
 /// on one file system. The vault watcher ignores it with every dot folder
@@ -44,7 +45,7 @@ use tables::canvas_library::LibraryWrite;
 pub const STAGING_DIR: &str = "core-import-tmp";
 pub const CORE_DIR: &str = "core";
 
-/// The local vault key Step 37 derives from the migrated master key.
+/// The local vault key, derived from the migrated master key ([`VaultKeySource`]).
 pub type VaultKey = Zeroizing<[u8; 32]>;
 
 pub struct VaultImportInput<'a> {
@@ -59,8 +60,8 @@ pub struct VaultImportInput<'a> {
     pub electron_index_db: PathBuf,
     pub docs: Vec<FoldedDoc>,
     pub extra_owed_docs: Vec<String>,
-    /// Opens the `canvas_library_items` rows; without it they are dropped and counted.
-    pub vault_key: Option<VaultKey>,
+    /// Opens the `canvas_library_items` rows, read only when the vault has live ones.
+    pub vault_key: VaultKeySource<'a>,
     /// `memry-config.json` `sync.deviceId` ([`crate::electron_import::ElectronConfig::device_id`]).
     /// A queued delete without a clock is stamped with it, as Electron's push does
     /// (`ensureRequiredClock`); without it such a delete fails
@@ -154,7 +155,7 @@ pub struct TableCtx<'a> {
     /// [`VaultImportInput::docs`].
     pub docs: &'a [FoldedDoc],
     /// [`VaultImportInput::vault_key`].
-    pub vault_key: Option<&'a VaultKey>,
+    pub vault_key: &'a VaultKeySource<'a>,
     /// The library file install writes ([`tables::canvas_library`]).
     pub library: &'a mut Option<LibraryWrite>,
 }
@@ -290,7 +291,7 @@ fn stage(
                     now_ms: input.now_ms,
                     electron_device_id: input.electron_device_id.as_deref(),
                     docs: &input.docs,
-                    vault_key: input.vault_key.as_ref(),
+                    vault_key: &input.vault_key,
                     library: &mut library,
                 };
                 let stats = import(&mut ctx)?;
@@ -321,7 +322,7 @@ fn stage(
         now_ms: input.now_ms,
         electron_device_id: input.electron_device_id.as_deref(),
         docs: &input.docs,
-        vault_key: input.vault_key.as_ref(),
+        vault_key: &input.vault_key,
         library: &mut library,
     })?;
     for (rule, count) in [
