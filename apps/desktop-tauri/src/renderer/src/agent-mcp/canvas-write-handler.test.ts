@@ -30,6 +30,7 @@ vi.mock('../../../generated/bindings', () => ({
     agentMcpRespond: mocks.agentMcpRespond
   },
   events: {
+    canvasUpdatedEvent: { listen: () => Promise.resolve(() => undefined) },
     agentMcpRequestedEvent: () => ({
       listen: (handler: (event: Requested) => void) => {
         mocks.listeners.push(handler)
@@ -96,7 +97,7 @@ describe('answerCanvasWrite', () => {
   it('applies to the live editor when this window has the canvas open', async () => {
     const updateScene = vi.fn()
     const flush = vi.fn(async () => {})
-    registerLiveCanvas('c1', { getElements: () => [], updateScene, flush })
+    registerLiveCanvas('c1', { getElements: () => [], updateScene, flush, catchUp: vi.fn() })
 
     const result = await answerCanvasWrite(addNote)
 
@@ -107,8 +108,18 @@ describe('answerCanvasWrite', () => {
   })
 
   it('reaches the canvas tab after an editing board of the same canvas unmounts', async () => {
-    const tab = { getElements: () => [], updateScene: vi.fn(), flush: vi.fn(async () => {}) }
-    const board = { getElements: () => [], updateScene: vi.fn(), flush: vi.fn(async () => {}) }
+    const tab = {
+      getElements: () => [],
+      updateScene: vi.fn(),
+      flush: vi.fn(async () => {}),
+      catchUp: vi.fn(async () => {})
+    }
+    const board = {
+      getElements: () => [],
+      updateScene: vi.fn(),
+      flush: vi.fn(async () => {}),
+      catchUp: vi.fn(async () => {})
+    }
     registerLiveCanvas('c1', tab)
     registerLiveCanvas('c1', board)
     unregisterLiveCanvas('c1', board)
@@ -151,7 +162,8 @@ describe('answerCanvasWrite', () => {
     registerLiveCanvas('c1', {
       getElements: () => [cardElement('n1')] as never,
       updateScene,
-      flush: vi.fn(async () => {})
+      flush: vi.fn(async () => {}),
+      catchUp: vi.fn(async () => {})
     })
 
     const result = await answerCanvasWrite(addNote)
@@ -169,7 +181,8 @@ describe('answerCanvasWrite', () => {
     registerLiveCanvas('c1', {
       getElements: () => [cardElement('n1'), cardElement('n2')] as never,
       updateScene,
-      flush: vi.fn(async () => {})
+      flush: vi.fn(async () => {}),
+      catchUp: vi.fn(async () => {})
     })
 
     const result = await answerCanvasWrite({

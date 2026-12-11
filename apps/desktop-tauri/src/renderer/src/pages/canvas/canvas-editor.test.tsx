@@ -179,6 +179,8 @@ vi.mock('@/services/canvas-service', () => ({
     liveOpened: (...args: unknown[]) => mocks.liveOpened(...args),
     liveClosed: (...args: unknown[]) => mocks.liveClosed(...args)
   },
+  // Keeping two editors of one canvas in step has its own suite (canvas-two-editors.test.tsx).
+  onCanvasUpdated: () => () => {},
   onCanvasTooLarge: (callback: (event: { id: string }) => void) => {
     mocks.tooLargeListeners.add(callback)
     return () => mocks.tooLargeListeners.delete(callback)
@@ -292,7 +294,12 @@ describe('CanvasEditor persistence safety', () => {
     // fake scene is still in its pre-init state ([] + isLoading).
     render(
       <React.StrictMode>
-        <CanvasEditor canvasId="c1" initialSha256={null} initialScene={STORED_SCENE} />
+        <CanvasEditor
+          canvasId="c1"
+          initialSha256={null}
+          initialUpdatedAt={1}
+          initialScene={STORED_SCENE}
+        />
       </React.StrictMode>
     )
     await act(async () => {
@@ -302,7 +309,7 @@ describe('CanvasEditor persistence safety', () => {
   })
 
   it('persists a changed scene after init completes', async () => {
-    render(<CanvasEditor canvasId="c1" initialSha256={null} initialScene="" />)
+    render(<CanvasEditor canvasId="c1" initialSha256={null} initialUpdatedAt={1} initialScene="" />)
     finishInit()
     act(() => mocks.onChange?.())
     await act(async () => {
@@ -324,7 +331,12 @@ describe('CanvasEditor persistence safety', () => {
     // stored string, "found" a change, and rewrote + re-synced the scene on
     // every canvas tab visit.
     render(
-      <CanvasEditor canvasId="c1" initialSha256={null} initialScene={STORED_SCENE_WITH_SIDECAR} />
+      <CanvasEditor
+        canvasId="c1"
+        initialSha256={null}
+        initialUpdatedAt={1}
+        initialScene={STORED_SCENE_WITH_SIDECAR}
+      />
     )
     finishInit()
     act(() => mocks.onChange?.())
@@ -337,7 +349,7 @@ describe('CanvasEditor persistence safety', () => {
 
   it('Cmd+S flushes to the vault and never reaches Excalidraw', async () => {
     const { container } = render(
-      <CanvasEditor canvasId="c1" initialSha256={null} initialScene="" />
+      <CanvasEditor canvasId="c1" initialSha256={null} initialUpdatedAt={1} initialScene="" />
     )
     finishInit()
     act(() => mocks.onChange?.())
@@ -364,7 +376,7 @@ describe('CanvasEditor persistence safety', () => {
   })
 
   it('does not re-serialize the scene when only the viewport moved (pan/zoom)', async () => {
-    render(<CanvasEditor canvasId="c1" initialSha256={null} initialScene="" />)
+    render(<CanvasEditor canvasId="c1" initialSha256={null} initialUpdatedAt={1} initialScene="" />)
     finishInit()
 
     // A real edit: serialized once and written.
@@ -398,7 +410,9 @@ describe('CanvasEditor persistence safety', () => {
 
   it('saves over the bytes it read, then over the bytes it wrote', async () => {
     mocks.update.mockReset().mockResolvedValue({ id: 'c1', tooLarge: false, sha256: 'sha-b' })
-    render(<CanvasEditor canvasId="c1" initialScene="" initialSha256="sha-a" />)
+    render(
+      <CanvasEditor canvasId="c1" initialScene="" initialSha256="sha-a" initialUpdatedAt={1} />
+    )
     finishInit()
     act(() => mocks.onChange?.())
     await act(async () => {
@@ -424,7 +438,7 @@ describe('CanvasEditor persistence safety', () => {
   it('tells the user when a save fails', async () => {
     mocks.update.mockReset().mockRejectedValue({ kind: 'invalid', code: 'x', message: 'x' })
     mocks.toastError.mockReset()
-    render(<CanvasEditor canvasId="c1" initialScene="" initialSha256={null} />)
+    render(<CanvasEditor canvasId="c1" initialScene="" initialSha256={null} initialUpdatedAt={1} />)
     finishInit()
     act(() => mocks.onChange?.())
     await act(async () => {
@@ -437,7 +451,7 @@ describe('CanvasEditor persistence safety', () => {
   })
 
   it('persists an edit made right after the previous save (flush is never gated)', async () => {
-    render(<CanvasEditor canvasId="c1" initialSha256={null} initialScene="" />)
+    render(<CanvasEditor canvasId="c1" initialSha256={null} initialUpdatedAt={1} initialScene="" />)
     finishInit()
     act(() => mocks.onChange?.())
     await act(async () => {
@@ -465,7 +479,14 @@ describe('CanvasEditor persistence safety', () => {
   })
 
   it('parses the stored scene lazily and keeps no copy of it', () => {
-    render(<CanvasEditor canvasId="c1" initialSha256={null} initialScene={STORED_SCENE} />)
+    render(
+      <CanvasEditor
+        canvasId="c1"
+        initialSha256={null}
+        initialUpdatedAt={1}
+        initialScene={STORED_SCENE}
+      />
+    )
 
     // initialData is a function so the parsed scene lives only for the length
     // of Excalidraw's componentDidMount, instead of being retained for the
@@ -482,7 +503,12 @@ describe('CanvasEditor persistence safety', () => {
 
   it('refuses to mount the editor on an unparseable stored scene', () => {
     const { container } = render(
-      <CanvasEditor canvasId="c1" initialSha256={null} initialScene="{not json" />
+      <CanvasEditor
+        canvasId="c1"
+        initialSha256={null}
+        initialUpdatedAt={1}
+        initialScene="{not json"
+      />
     )
 
     expect(container.querySelector('[data-canvas-editor="c1"]')).toBeNull()
@@ -490,7 +516,7 @@ describe('CanvasEditor persistence safety', () => {
   })
 
   it('disables Excalidraw file actions (open / save to disk) via UIOptions', () => {
-    render(<CanvasEditor canvasId="c1" initialSha256={null} initialScene="" />)
+    render(<CanvasEditor canvasId="c1" initialSha256={null} initialUpdatedAt={1} initialScene="" />)
     expect(mocks.excalidrawProps.UIOptions).toEqual({
       canvasActions: { export: false, loadScene: false, saveToActiveFile: false }
     })
@@ -551,7 +577,7 @@ describe('CanvasEditor too-large-to-sync notice', () => {
   }
 
   it('announces an oversized scene once across repeated autosaves', async () => {
-    render(<CanvasEditor canvasId="c1" initialSha256={null} initialScene="" />)
+    render(<CanvasEditor canvasId="c1" initialSha256={null} initialUpdatedAt={1} initialScene="" />)
 
     await saveOnce([{ id: 'a' }])
     await saveOnce([{ id: 'a' }, { id: 'b' }])
@@ -565,7 +591,7 @@ describe('CanvasEditor too-large-to-sync notice', () => {
   })
 
   it('collapses repeated too-large events into the one notice', () => {
-    render(<CanvasEditor canvasId="c1" initialSha256={null} initialScene="" />)
+    render(<CanvasEditor canvasId="c1" initialSha256={null} initialUpdatedAt={1} initialScene="" />)
 
     emitTooLarge('c1')
     emitTooLarge('c1')
@@ -575,7 +601,7 @@ describe('CanvasEditor too-large-to-sync notice', () => {
   })
 
   it('ignores a too-large event for a different canvas', () => {
-    render(<CanvasEditor canvasId="c1" initialSha256={null} initialScene="" />)
+    render(<CanvasEditor canvasId="c1" initialSha256={null} initialUpdatedAt={1} initialScene="" />)
 
     emitTooLarge('other')
 
@@ -583,7 +609,7 @@ describe('CanvasEditor too-large-to-sync notice', () => {
   })
 
   it('re-announces after a save syncs again', async () => {
-    render(<CanvasEditor canvasId="c1" initialSha256={null} initialScene="" />)
+    render(<CanvasEditor canvasId="c1" initialSha256={null} initialUpdatedAt={1} initialScene="" />)
 
     emitTooLarge('c1')
     mocks.update.mockResolvedValue({ id: 'c1', tooLarge: false })
@@ -599,13 +625,15 @@ describe('CanvasEditor too-large-to-sync notice', () => {
    * with it — the user meets the same warning again on every tab switch.
    */
   it('stays quiet when the canvas is left and reopened in the same session', async () => {
-    const first = render(<CanvasEditor canvasId="c1" initialSha256={null} initialScene="" />)
+    const first = render(
+      <CanvasEditor canvasId="c1" initialSha256={null} initialUpdatedAt={1} initialScene="" />
+    )
     await saveOnce([{ id: 'a' }])
     expect(mocks.toastError).toHaveBeenCalledTimes(1)
 
     first.unmount()
 
-    render(<CanvasEditor canvasId="c1" initialSha256={null} initialScene="" />)
+    render(<CanvasEditor canvasId="c1" initialSha256={null} initialUpdatedAt={1} initialScene="" />)
     await saveOnce([{ id: 'a' }, { id: 'b' }])
 
     expect(mocks.update).toHaveBeenCalled()
@@ -630,7 +658,12 @@ describe('CanvasEditor too-large-to-sync notice', () => {
     // serialized back.
     const openCanvas = async (): Promise<{ unmount: () => void }> => {
       const view = render(
-        <CanvasEditor canvasId="c1" initialSha256={null} initialScene={storedScene} />
+        <CanvasEditor
+          canvasId="c1"
+          initialSha256={null}
+          initialUpdatedAt={1}
+          initialScene={storedScene}
+        />
       )
       await saveOnce([{ id: 'img-1' }])
       return view
@@ -649,12 +682,14 @@ describe('CanvasEditor too-large-to-sync notice', () => {
   })
 
   it('still warns for a different canvas opened in the same session', async () => {
-    const first = render(<CanvasEditor canvasId="c1" initialSha256={null} initialScene="" />)
+    const first = render(
+      <CanvasEditor canvasId="c1" initialSha256={null} initialUpdatedAt={1} initialScene="" />
+    )
     await saveOnce([{ id: 'a' }])
     first.unmount()
 
     mocks.update.mockResolvedValue({ id: 'c2', tooLarge: true })
-    render(<CanvasEditor canvasId="c2" initialSha256={null} initialScene="" />)
+    render(<CanvasEditor canvasId="c2" initialSha256={null} initialUpdatedAt={1} initialScene="" />)
     await saveOnce([{ id: 'a' }, { id: 'b' }])
 
     expect(mocks.toastError).toHaveBeenCalledTimes(2)
@@ -664,14 +699,16 @@ describe('CanvasEditor too-large-to-sync notice', () => {
   })
 
   it('warns again after the canvas shrinks under the ceiling and grows past it', async () => {
-    const first = render(<CanvasEditor canvasId="c1" initialSha256={null} initialScene="" />)
+    const first = render(
+      <CanvasEditor canvasId="c1" initialSha256={null} initialUpdatedAt={1} initialScene="" />
+    )
     await saveOnce([{ id: 'a' }])
     mocks.update.mockResolvedValue({ id: 'c1', tooLarge: false })
     await saveOnce([{ id: 'a' }, { id: 'b' }])
     first.unmount()
 
     mocks.update.mockResolvedValue({ id: 'c1', tooLarge: true })
-    render(<CanvasEditor canvasId="c1" initialSha256={null} initialScene="" />)
+    render(<CanvasEditor canvasId="c1" initialSha256={null} initialUpdatedAt={1} initialScene="" />)
     await saveOnce([{ id: 'a' }, { id: 'b' }, { id: 'c' }])
 
     expect(mocks.toastError).toHaveBeenCalledTimes(2)
@@ -721,7 +758,7 @@ describe('CanvasEditor link opening', () => {
   })
 
   it('opens a linked note in a tab instead of letting Excalidraw navigate', async () => {
-    render(<CanvasEditor canvasId="c1" initialSha256={null} initialScene="" />)
+    render(<CanvasEditor canvasId="c1" initialSha256={null} initialUpdatedAt={1} initialScene="" />)
 
     const event = clickLink('memry://note/n1')
     await act(async () => {})
@@ -797,7 +834,7 @@ describe('CanvasEditor link opening', () => {
     expect(listBox.customData?.memryHref).toBe('memry://note/n1#Risks')
     mocks.api.elements = elements
 
-    render(<CanvasEditor canvasId="c1" initialSha256={null} initialScene="" />)
+    render(<CanvasEditor canvasId="c1" initialSha256={null} initialUpdatedAt={1} initialScene="" />)
     hover(listBox)
     fireEvent.click(screen.getByTestId('canvas-node-link-card'))
     await act(async () => {})
@@ -834,7 +871,7 @@ describe('CanvasEditor link opening', () => {
     )!
     mocks.api.elements = elements
 
-    render(<CanvasEditor canvasId="c1" initialSha256={null} initialScene="" />)
+    render(<CanvasEditor canvasId="c1" initialSha256={null} initialUpdatedAt={1} initialScene="" />)
     hover(headingBox)
 
     // The name the save froze into the href, read back out of it — never
@@ -845,14 +882,14 @@ describe('CanvasEditor link opening', () => {
   it('shows nothing over a shape that carries no map link', () => {
     mocks.api.elements = [{ id: 'plain', type: 'rectangle', x: 0, y: 0, width: 50, height: 50 }]
 
-    render(<CanvasEditor canvasId="c1" initialSha256={null} initialScene="" />)
+    render(<CanvasEditor canvasId="c1" initialSha256={null} initialUpdatedAt={1} initialScene="" />)
     fireEvent.pointerMove(screen.getByTestId('excalidraw'), { clientX: 10, clientY: 10 })
 
     expect(screen.queryByTestId('canvas-node-link-card')).toBeNull()
   })
 
   it('opens at the top when the link names a block, which this device never minted', async () => {
-    render(<CanvasEditor canvasId="c1" initialSha256={null} initialScene="" />)
+    render(<CanvasEditor canvasId="c1" initialSha256={null} initialUpdatedAt={1} initialScene="" />)
 
     clickLink('memry://note/n1#^b-h')
     await act(async () => {})
@@ -863,7 +900,7 @@ describe('CanvasEditor link opening', () => {
 
   it('reports a deleted target rather than opening a blank tab', async () => {
     mocks.noteGet.mockResolvedValue(null)
-    render(<CanvasEditor canvasId="c1" initialSha256={null} initialScene="" />)
+    render(<CanvasEditor canvasId="c1" initialSha256={null} initialUpdatedAt={1} initialScene="" />)
 
     clickLink('memry://note/gone')
     await act(async () => {})
@@ -873,7 +910,7 @@ describe('CanvasEditor link opening', () => {
   })
 
   it('moves the viewport to an element link instead of reloading the app', () => {
-    render(<CanvasEditor canvasId="c1" initialSha256={null} initialScene="" />)
+    render(<CanvasEditor canvasId="c1" initialSha256={null} initialUpdatedAt={1} initialScene="" />)
 
     const event = clickLink(`${PROD_DOC}?element=shape-1`)
 
@@ -889,7 +926,7 @@ describe('CanvasEditor link opening', () => {
   })
 
   it('reports an element link whose target has since been deleted', () => {
-    render(<CanvasEditor canvasId="c1" initialSha256={null} initialScene="" />)
+    render(<CanvasEditor canvasId="c1" initialSha256={null} initialUpdatedAt={1} initialScene="" />)
 
     clickLink(`${PROD_DOC}?element=deleted-shape`)
 
@@ -898,7 +935,7 @@ describe('CanvasEditor link opening', () => {
   })
 
   it('hands a web link to the shell, whose allowlist decides what leaves the app', () => {
-    render(<CanvasEditor canvasId="c1" initialSha256={null} initialScene="" />)
+    render(<CanvasEditor canvasId="c1" initialSha256={null} initialUpdatedAt={1} initialScene="" />)
 
     const event = clickLink('https://example.com/docs')
 
@@ -907,7 +944,7 @@ describe('CanvasEditor link opening', () => {
   })
 
   it('still blocks Excalidraw entirely when there is nothing to act on', () => {
-    render(<CanvasEditor canvasId="c1" initialSha256={null} initialScene="" />)
+    render(<CanvasEditor canvasId="c1" initialSha256={null} initialUpdatedAt={1} initialScene="" />)
 
     const event = clickLink('   ')
 
@@ -946,7 +983,7 @@ describe('CanvasEditor link picker', () => {
     mocks.api.elements = [{ id: 'shape-1', type: 'rectangle' }]
     mocks.api.selectedElementIds = { 'shape-1': true }
     const { container } = render(
-      <CanvasEditor canvasId="c1" initialSha256={null} initialScene="" />
+      <CanvasEditor canvasId="c1" initialSha256={null} initialUpdatedAt={1} initialScene="" />
     )
 
     pressShortcut(container)
@@ -962,7 +999,7 @@ describe('CanvasEditor link picker', () => {
     ]
     mocks.api.selectedElementIds = { 'shape-1': true, 'shape-2': true }
     const { container } = render(
-      <CanvasEditor canvasId="c1" initialSha256={null} initialScene="" />
+      <CanvasEditor canvasId="c1" initialSha256={null} initialUpdatedAt={1} initialScene="" />
     )
 
     pressShortcut(container)
@@ -975,7 +1012,7 @@ describe('CanvasEditor link picker', () => {
     mocks.api.elements = [{ id: 'shape-1', type: 'rectangle' }]
     mocks.api.selectedElementIds = {}
     const { container } = render(
-      <CanvasEditor canvasId="c1" initialSha256={null} initialScene="" />
+      <CanvasEditor canvasId="c1" initialSha256={null} initialUpdatedAt={1} initialScene="" />
     )
 
     pressShortcut(container)
@@ -989,7 +1026,7 @@ describe('CanvasEditor link picker', () => {
     ]
     mocks.api.selectedElementIds = { 'card-1': true }
     const { container } = render(
-      <CanvasEditor canvasId="c1" initialSha256={null} initialScene="" />
+      <CanvasEditor canvasId="c1" initialSha256={null} initialUpdatedAt={1} initialScene="" />
     )
 
     pressShortcut(container)
@@ -1005,7 +1042,7 @@ describe('CanvasEditor link picker', () => {
     ]
     mocks.api.selectedElementIds = { 'shape-1': true }
     const { container } = render(
-      <CanvasEditor canvasId="c1" initialSha256={null} initialScene="" />
+      <CanvasEditor canvasId="c1" initialSha256={null} initialUpdatedAt={1} initialScene="" />
     )
     pressShortcut(container)
 
@@ -1025,7 +1062,7 @@ describe('CanvasEditor link picker', () => {
     mocks.api.elements = [{ id: 'shape-1', type: 'rectangle' }]
     mocks.api.selectedElementIds = { 'shape-1': true }
     const { container } = render(
-      <CanvasEditor canvasId="c1" initialSha256={null} initialScene="" />
+      <CanvasEditor canvasId="c1" initialSha256={null} initialUpdatedAt={1} initialScene="" />
     )
     pressShortcut(container)
 
@@ -1058,7 +1095,7 @@ describe('CanvasEditor native link action', () => {
   })
 
   it('answers the built-in link button with the item picker, and closes its URL box', () => {
-    render(<CanvasEditor canvasId="c1" initialSha256={null} initialScene="" />)
+    render(<CanvasEditor canvasId="c1" initialSha256={null} initialUpdatedAt={1} initialScene="" />)
 
     mocks.api.showHyperlinkPopup = 'editor'
     act(() => mocks.onChange?.())
@@ -1070,7 +1107,7 @@ describe('CanvasEditor native link action', () => {
   })
 
   it('acts once per opening, not on every change while the popup is up', () => {
-    render(<CanvasEditor canvasId="c1" initialSha256={null} initialScene="" />)
+    render(<CanvasEditor canvasId="c1" initialSha256={null} initialUpdatedAt={1} initialScene="" />)
 
     mocks.api.showHyperlinkPopup = 'editor'
     act(() => mocks.onChange?.())
@@ -1081,7 +1118,7 @@ describe('CanvasEditor native link action', () => {
   })
 
   it('re-arms after the popup closes, so the next click opens the picker again', () => {
-    render(<CanvasEditor canvasId="c1" initialSha256={null} initialScene="" />)
+    render(<CanvasEditor canvasId="c1" initialSha256={null} initialUpdatedAt={1} initialScene="" />)
 
     mocks.api.showHyperlinkPopup = 'editor'
     act(() => mocks.onChange?.())
@@ -1094,7 +1131,7 @@ describe('CanvasEditor native link action', () => {
   })
 
   it("leaves the 'info' popup alone, where the remove-link button lives", () => {
-    render(<CanvasEditor canvasId="c1" initialSha256={null} initialScene="" />)
+    render(<CanvasEditor canvasId="c1" initialSha256={null} initialUpdatedAt={1} initialScene="" />)
 
     mocks.api.showHyperlinkPopup = 'info'
     act(() => mocks.onChange?.())
@@ -1131,7 +1168,7 @@ describe('CanvasEditor link bubble label', () => {
 
   it("shows the linked item's name instead of its id", async () => {
     const { container } = render(
-      <CanvasEditor canvasId="c1" initialSha256={null} initialScene="" />
+      <CanvasEditor canvasId="c1" initialSha256={null} initialUpdatedAt={1} initialScene="" />
     )
 
     const anchor = await mountAnchor(
@@ -1144,7 +1181,7 @@ describe('CanvasEditor link bubble label', () => {
 
   it('leaves a web address as written, where the URL is the honest label', async () => {
     const { container } = render(
-      <CanvasEditor canvasId="c1" initialSha256={null} initialScene="" />
+      <CanvasEditor canvasId="c1" initialSha256={null} initialUpdatedAt={1} initialScene="" />
     )
 
     const anchor = await mountAnchor(container, 'https://example.com/docs')
@@ -1154,7 +1191,7 @@ describe('CanvasEditor link bubble label', () => {
 
   it('leaves a link written before labels existed as written', async () => {
     const { container } = render(
-      <CanvasEditor canvasId="c1" initialSha256={null} initialScene="" />
+      <CanvasEditor canvasId="c1" initialSha256={null} initialUpdatedAt={1} initialScene="" />
     )
 
     const anchor = await mountAnchor(container, 'memry://note/n1')
@@ -1202,7 +1239,7 @@ describe('CanvasEditor element link label', () => {
       { id: 'card-1', type: 'rectangle', customData: { entityType: 'note', entityId: 'n1' } }
     ]
     const { container } = render(
-      <CanvasEditor canvasId="c1" initialSha256={null} initialScene="" />
+      <CanvasEditor canvasId="c1" initialSha256={null} initialUpdatedAt={1} initialScene="" />
     )
 
     const anchor = await mountAnchor(container, `${PROD_DOC}?element=card-1`)
@@ -1223,7 +1260,7 @@ describe('CanvasEditor element link label', () => {
       { id: 'card-1', type: 'rectangle', customData: { entityType: 'note', entityId: 'n1' } }
     ]
     const { container } = render(
-      <CanvasEditor canvasId="c1" initialSha256={null} initialScene="" />
+      <CanvasEditor canvasId="c1" initialSha256={null} initialUpdatedAt={1} initialScene="" />
     )
     const wrapper = container.querySelector('[data-canvas-editor]') as HTMLElement
 
@@ -1251,7 +1288,7 @@ describe('CanvasEditor element link label', () => {
       { id: 't-1', type: 'text', text: 'Phase two', containerId: 'r-1' }
     ]
     const { container } = render(
-      <CanvasEditor canvasId="c1" initialSha256={null} initialScene="" />
+      <CanvasEditor canvasId="c1" initialSha256={null} initialUpdatedAt={1} initialScene="" />
     )
 
     const anchor = await mountAnchor(container, `${PROD_DOC}?element=r-1`)
@@ -1262,7 +1299,7 @@ describe('CanvasEditor element link label', () => {
   it('falls back to a generic name for a shape carrying no text', async () => {
     mocks.api.elements = [{ id: 'r-1', type: 'ellipse' }]
     const { container } = render(
-      <CanvasEditor canvasId="c1" initialSha256={null} initialScene="" />
+      <CanvasEditor canvasId="c1" initialSha256={null} initialUpdatedAt={1} initialScene="" />
     )
 
     const anchor = await mountAnchor(container, `${PROD_DOC}?element=r-1`)
@@ -1273,7 +1310,7 @@ describe('CanvasEditor element link label', () => {
   it('says so when the linked shape is gone', async () => {
     mocks.api.elements = [{ id: 'other', type: 'rectangle' }]
     const { container } = render(
-      <CanvasEditor canvasId="c1" initialSha256={null} initialScene="" />
+      <CanvasEditor canvasId="c1" initialSha256={null} initialUpdatedAt={1} initialScene="" />
     )
 
     const anchor = await mountAnchor(container, `${PROD_DOC}?element=r-1`)
@@ -1339,7 +1376,14 @@ describe('CanvasEditor viewport restore', () => {
 
   it('hands the tab camera to initialData and stands scrollToContent down', () => {
     storedCamera('c1', CAMERA)
-    render(<CanvasEditor canvasId="c1" initialSha256={null} initialScene={STORED_SCENE} />)
+    render(
+      <CanvasEditor
+        canvasId="c1"
+        initialSha256={null}
+        initialUpdatedAt={1}
+        initialScene={STORED_SCENE}
+      />
+    )
 
     const data = readInitialData()
 
@@ -1355,7 +1399,14 @@ describe('CanvasEditor viewport restore', () => {
   })
 
   it('centres on the drawing when the tab has no camera yet', () => {
-    render(<CanvasEditor canvasId="c1" initialSha256={null} initialScene={STORED_SCENE} />)
+    render(
+      <CanvasEditor
+        canvasId="c1"
+        initialSha256={null}
+        initialUpdatedAt={1}
+        initialScene={STORED_SCENE}
+      />
+    )
 
     const data = readInitialData()
 
@@ -1365,7 +1416,7 @@ describe('CanvasEditor viewport restore', () => {
 
   it('restores the camera on a canvas that was never drawn on', () => {
     storedCamera('c1', CAMERA)
-    render(<CanvasEditor canvasId="c1" initialSha256={null} initialScene="" />)
+    render(<CanvasEditor canvasId="c1" initialSha256={null} initialUpdatedAt={1} initialScene="" />)
 
     const data = readInitialData()
 
@@ -1376,7 +1427,7 @@ describe('CanvasEditor viewport restore', () => {
   })
 
   it('still hands Excalidraw nothing for an untouched empty canvas', () => {
-    render(<CanvasEditor canvasId="c1" initialSha256={null} initialScene="" />)
+    render(<CanvasEditor canvasId="c1" initialSha256={null} initialUpdatedAt={1} initialScene="" />)
 
     expect(readInitialData()).toBeNull()
   })
@@ -1385,20 +1436,41 @@ describe('CanvasEditor viewport restore', () => {
     // A preview tab is reused for the next item the user clicks, so the tab
     // outlives the entity its camera was measured against.
     storedCamera('another-canvas', CAMERA)
-    render(<CanvasEditor canvasId="c1" initialSha256={null} initialScene={STORED_SCENE} />)
+    render(
+      <CanvasEditor
+        canvasId="c1"
+        initialSha256={null}
+        initialUpdatedAt={1}
+        initialScene={STORED_SCENE}
+      />
+    )
 
     expect(readInitialData()?.scrollToContent).toBe(true)
   })
 
   it('ignores a stored camera an older build could have written badly', () => {
     storedCamera('c1', { scrollX: 10, scrollY: 10, zoom: 900 })
-    render(<CanvasEditor canvasId="c1" initialSha256={null} initialScene={STORED_SCENE} />)
+    render(
+      <CanvasEditor
+        canvasId="c1"
+        initialSha256={null}
+        initialUpdatedAt={1}
+        initialScene={STORED_SCENE}
+      />
+    )
 
     expect(readInitialData()?.scrollToContent).toBe(true)
   })
 
   it('records a pan/zoom once per throttle window, not once per frame', () => {
-    render(<CanvasEditor canvasId="c1" initialSha256={null} initialScene={STORED_SCENE} />)
+    render(
+      <CanvasEditor
+        canvasId="c1"
+        initialSha256={null}
+        initialUpdatedAt={1}
+        initialScene={STORED_SCENE}
+      />
+    )
     finishInit()
     mocks.api.viewport = { scrollX: -10, scrollY: -20, zoom: { value: 1.5 } }
 
@@ -1422,7 +1494,14 @@ describe('CanvasEditor viewport restore', () => {
   })
 
   it('ignores the camera Excalidraw reports before initialData is applied', () => {
-    render(<CanvasEditor canvasId="c1" initialSha256={null} initialScene={STORED_SCENE} />)
+    render(
+      <CanvasEditor
+        canvasId="c1"
+        initialSha256={null}
+        initialUpdatedAt={1}
+        initialScene={STORED_SCENE}
+      />
+    )
     // Still initialising: appState is Excalidraw's default (origin, 100%), and
     // recording it would overwrite the stored camera with the origin.
     mocks.api.viewport = { scrollX: 0, scrollY: 0, zoom: { value: 1 } }
@@ -1440,7 +1519,12 @@ describe('CanvasEditor viewport restore', () => {
     // have come from the ref — which is the point: on a tab switch React
     // destroys the Excalidraw child before this cleanup runs.
     const { unmount } = render(
-      <CanvasEditor canvasId="c1" initialSha256={null} initialScene={STORED_SCENE} />
+      <CanvasEditor
+        canvasId="c1"
+        initialSha256={null}
+        initialUpdatedAt={1}
+        initialScene={STORED_SCENE}
+      />
     )
     finishInit()
     mocks.api.viewport = {
@@ -1464,7 +1548,12 @@ describe('CanvasEditor viewport restore', () => {
   it('does not rewrite a camera that has not moved', () => {
     storedCamera('c1', CAMERA)
     const { unmount } = render(
-      <CanvasEditor canvasId="c1" initialSha256={null} initialScene={STORED_SCENE} />
+      <CanvasEditor
+        canvasId="c1"
+        initialSha256={null}
+        initialUpdatedAt={1}
+        initialScene={STORED_SCENE}
+      />
     )
     finishInit()
     mocks.api.viewport = {
@@ -1507,10 +1596,14 @@ describe('CanvasEditor Excalidraw prop identity', () => {
   })
 
   it('hands the surface the same excalidrawAPI and onChange across a re-render', () => {
-    const { rerender } = render(<CanvasEditor canvasId="c1" initialSha256={null} initialScene="" />)
+    const { rerender } = render(
+      <CanvasEditor canvasId="c1" initialSha256={null} initialUpdatedAt={1} initialScene="" />
+    )
     const first = { ...mocks.excalidrawProps }
 
-    rerender(<CanvasEditor canvasId="c1" initialSha256={null} initialScene="" />)
+    rerender(
+      <CanvasEditor canvasId="c1" initialSha256={null} initialUpdatedAt={1} initialScene="" />
+    )
 
     expect(mocks.excalidrawProps.excalidrawAPI).toBe(first.excalidrawAPI)
     expect(mocks.excalidrawProps.onChange).toBe(first.onChange)
@@ -1518,7 +1611,7 @@ describe('CanvasEditor Excalidraw prop identity', () => {
 
   it('keeps them stable when the editor re-renders on its own state', () => {
     const { container } = render(
-      <CanvasEditor canvasId="c1" initialSha256={null} initialScene="" />
+      <CanvasEditor canvasId="c1" initialSha256={null} initialUpdatedAt={1} initialScene="" />
     )
     const first = { ...mocks.excalidrawProps }
 
@@ -1563,7 +1656,9 @@ describe('CanvasEditor image URLs on Windows', () => {
       elements: [{ id: 'img-1', type: 'image' }],
       files: { f1: { id: 'f1', mimeType: 'image/png', dataURL: CANONICAL } }
     })
-    render(<CanvasEditor canvasId="c1" initialSha256={null} initialScene={stored} />)
+    render(
+      <CanvasEditor canvasId="c1" initialSha256={null} initialUpdatedAt={1} initialScene={stored} />
+    )
 
     const initialData = (mocks.excalidrawProps.initialData as () => { files: unknown })()
     expect(initialData.files).toEqual({
@@ -1583,7 +1678,9 @@ describe('CanvasEditor image URLs on Windows', () => {
         2
       )
     )
-    render(<CanvasEditor canvasId="c1" initialSha256={null} initialScene={stored} />)
+    render(
+      <CanvasEditor canvasId="c1" initialSha256={null} initialUpdatedAt={1} initialScene={stored} />
+    )
     mocks.api.elements = [
       { id: 'img-1', type: 'image' },
       { id: 'stroke-2', type: 'freedraw' }

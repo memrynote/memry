@@ -121,6 +121,7 @@ export const CanvasPage = ({ canvasId }: CanvasPageProps): React.JSX.Element => 
           canvasId={canvas.id}
           initialScene={canvas.scene}
           initialSha256={canvas.sha256}
+          initialUpdatedAt={canvas.updatedAt}
         />
       </React.Suspense>
     </div>

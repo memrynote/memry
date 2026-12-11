@@ -24,6 +24,7 @@ import {
   useHandleLibrary,
   CaptureUpdateAction
 } from '@excalidraw/excalidraw'
+import type { ExcalidrawElement } from '@excalidraw/excalidraw/element/types'
 import type {
   ExcalidrawImperativeAPI,
   ExcalidrawInitialDataState
@@ -37,7 +38,7 @@ import { useTabActions } from '@/contexts/tabs'
 import { useTabEntityViewState } from '@/hooks/use-tab-entity-view-state'
 import { parseMemryHref, tabFromMemryHref } from '@/lib/memry-links'
 import { notesService } from '@/services/notes-service'
-import { canvasService, onCanvasTooLarge } from '@/services/canvas-service'
+import { canvasService, onCanvasTooLarge, type Canvas } from '@/services/canvas-service'
 import { onSyncStatusChanged } from '@/services/sync-service'
 import { registerPendingSave, unregisterPendingSave } from '@/lib/save-registry'
 import { createLogger } from '@/lib/logger'
@@ -60,6 +61,7 @@ import {
   normalizeStoredScene
 } from './canvas-persistence'
 import { canonicalSceneJson, sceneFilesForWebview } from './canvas-file-urls'
+import { applySavedScene, diskBase, documentAppState, type DiskBase } from './canvas-take-in'
 import { externalizeSceneAssets, retryCanvasAssetUploads } from './canvas-externalize'
 import { pickExcalidrawLangCode } from './excalidraw-lang'
 import { CanvasCardLayer } from './canvas-card-overlay'
@@ -68,7 +70,7 @@ import { CanvasFrameLayer } from './canvas-frame-layer'
 import { CanvasCommandOwner } from './canvas-command-owner'
 import { LayoutGrid } from '@/lib/icons'
 import { createVaultLibraryAdapter } from './canvas-library-adapter'
-import { extractEntityRefs, type CardElement } from './canvas-cards'
+import { extractEntityRefs } from './canvas-cards'
 import {
   registerLiveCanvas,
   unregisterLiveCanvas,
@@ -97,6 +99,12 @@ const SCENE_SAVE_DEBOUNCE_MS = 800
  * tab-system state object and re-renders every `useTabGroup` consumer.
  */
 const VIEWPORT_SAVE_THROTTLE_MS = 500
+/** Saves refused because another editor saved first, before the last try goes unguarded. */
+const SAVE_ATTEMPTS = 3
+
+/** `canvas_update`'s refusal of a save whose `expectedUpdatedAt` is stale. */
+const isCanvasConflict = (err: unknown): boolean =>
+  typeof err === 'object' && err !== null && 'code' in err && err.code === 'canvas_conflict'
 
 /**
  * The appState slice that positions the camera.
@@ -132,6 +140,11 @@ interface CanvasEditorProps {
    */
   initialSha256: string | null
   /**
+   * The `updatedAt` of that same read. Every save sends it too, so a save by another editor of
+   * this canvas since is taken in and saved over rather than kept as a copy (#7409).
+   */
+  initialUpdatedAt: number
+  /**
    * Set when the canvas is drawn inside a note (a whiteboard block) rather than
    * in a canvas tab of its own.
    *
@@ -151,6 +164,7 @@ export const CanvasEditor = ({
   canvasId,
   initialScene,
   initialSha256,
+  initialUpdatedAt,
   embed,
   ref
 }: CanvasEditorProps): React.JSX.Element => {
@@ -291,6 +305,9 @@ export const CanvasEditor = ({
     }
   }, [commitViewport])
 
+  /** What this editor last knew to be on disk; see `mergeStoredScene`. */
+  const diskBaseRef = useRef<DiskBase>(diskBase([], {}))
+
   const loadInitialData = useCallback((): ExcalidrawInitialDataState | null => {
     const viewport = restoredViewportRef.current
     if (!initialScene) {
@@ -312,6 +329,7 @@ export const CanvasEditor = ({
     // rather than mounting a silently empty scene.
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- untyped JSON or persisted data narrowed at its boundary; fields are read defensively after
     const parsed = JSON.parse(initialScene) as ExcalidrawInitialDataState
+    diskBaseRef.current = diskBase(parsed.elements ?? [], parsed.appState)
     return {
       elements: parsed.elements ?? [],
       appState: { ...parsed.appState, ...(viewport ? viewportAppState(viewport) : {}) },
@@ -404,6 +422,8 @@ export const CanvasEditor = ({
   }, [canvasId])
 
   const persisterRef = useRef<{ notifyChange: () => void; flush: () => Promise<void> } | null>(null)
+  /** What the live-canvas registry asks of this editor's document; see `LiveCanvasHandle`. */
+  const documentRef = useRef<Pick<LiveCanvasHandle, 'catchUp'> | null>(null)
 
   useEffect(() => {
     if (corrupt) {
@@ -443,8 +463,130 @@ export const CanvasEditor = ({
       return current
     }
 
-    // The document bytes this editor last read or wrote, sent with each save.
+    // The document bytes this editor last read or wrote, and that record's `updatedAt`, sent
+    // with each save.
     let drawnOver = initialSha256
+    let readAt = initialUpdatedAt
+
+    /**
+     * Takes in a save this editor did not make (#7409): the saved scene merged with what is
+     * drawn here, which becomes what this editor saves over. Runs between saves only, on a read
+     * newer than this editor's last save. False when it could not: the editor is gone or the
+     * saved scene does not parse.
+     */
+    const takeIn = (stored: Canvas): boolean => {
+      const liveApi = readableApi()
+      if (!liveApi) return false
+      if (stored.sha256 !== drawnOver) {
+        let merged: ReturnType<typeof applySavedScene>
+        try {
+          merged = applySavedScene(liveApi, stored.scene, diskBaseRef.current)
+        } catch (err) {
+          log.error('Failed to take in a saved canvas scene; keeping this editor as it is', err)
+          return false
+        }
+        drawnOver = stored.sha256
+        diskBaseRef.current = merged.base
+        // An element held under the user's hand differs from the save but is not this editor's
+        // to save over it: the surface as it is now is the baseline, or the two editors would
+        // save over each other until the gesture ends.
+        const held = merged.heldPinned && !merged.keptLocal ? serializeScene() : null
+        persister.rebase(held ?? normalizeStoredScene(stored.scene))
+        // What this editor drew that the save does not have yet.
+        if (merged.keptLocal) persister.notifyChange()
+      }
+      // Else a rename or a move: the scene this editor drew over is still the one on disk.
+      readAt = stored.updatedAt
+      return true
+    }
+
+    const serializeScene = (): string | null => {
+      const liveApi = readableApi()
+      if (!liveApi) {
+        return null
+      }
+      try {
+        return canonicalSceneJson(
+          serializeAsJSON(
+            liveApi.getSceneElements(),
+            liveApi.getAppState(),
+            liveApi.getFiles(),
+            'local'
+          )
+        )
+      } catch (err) {
+        log.error('Failed to serialize canvas scene', err)
+        trackRendererError('canvas_scene_serialize', err)
+        return null
+      }
+    }
+
+    const externalize = async (scene: string): Promise<string> => {
+      try {
+        return await externalizeSceneAssets(
+          scene,
+          canvasId,
+          (input) => canvasService.uploadAsset(input),
+          // One cheap question per save, ahead of any image bytes: a
+          // signed-out or sync-less device keeps its images inline instead
+          // of failing an upload per image per save (#1581).
+          { canUpload: async () => (await canvasService.canUploadAsset()).canUpload }
+        )
+      } catch (err) {
+        log.error('Failed to externalize canvas assets; saving scene as-is', err)
+        trackRendererError('canvas_asset_externalize', err)
+        // Fall back to the original scene — the pre-push size guard surfaces oversize saves.
+        return scene
+      }
+    }
+
+    /**
+     * Saves `first`. A save refused because another editor saved since this one read takes that
+     * save in and saves the merge (#7409). `written` is the serialized scene that was saved.
+     */
+    const saveOverReads = async (
+      first: string
+    ): Promise<{
+      saved: Awaited<ReturnType<typeof canvasService.update>>
+      written: string
+      elements: readonly ExcalidrawElement[]
+      appState: ReturnType<typeof documentAppState> | null
+    }> => {
+      let written = first
+      for (let attempt = 1; ; attempt++) {
+        const elements = apiRef.current?.getSceneElements() ?? []
+        const appState = apiRef.current ? documentAppState(apiRef.current) : null
+        try {
+          const saved = await canvasService.update({
+            id: canvasId,
+            scene: await externalize(written),
+            // Advisory entity refs are derived from the same scene, so the dedupe
+            // key (scene string) still governs whether a save runs.
+            entityRefs: extractEntityRefs(elements),
+            expectedSha256: drawnOver,
+            // The last try goes without it: a save that races every try is kept as a copy.
+            expectedUpdatedAt: attempt < SAVE_ATTEMPTS ? readAt : undefined
+          })
+          return { saved, written, elements, appState }
+        } catch (err) {
+          if (attempt >= SAVE_ATTEMPTS || !isCanvasConflict(err)) throw err
+          const stored = await canvasService.get(canvasId)
+          if (!stored || stored.unreadable) throw err
+          const tookIn = takeIn(stored)
+          const merged = tookIn ? serializeScene() : null
+          if (merged === null) {
+            if (tookIn) throw err
+            // Nothing to merge into: the editor is closing, or the saved scene does not parse.
+            // The last try goes unguarded over the scene this editor read, so main keeps the
+            // other save as a conflict copy and writes these strokes, as before #7409.
+            attempt = SAVE_ATTEMPTS - 1
+            continue
+          }
+          written = merged
+        }
+      }
+    }
+
     const persister = createScenePersister({
       // Cheap gate in front of the serialize below: onChange fires for pan and
       // zoom too, and without this every 800 ms of idle panning paid a full
@@ -469,58 +611,17 @@ export const CanvasEditor = ({
           return null
         }
       },
-      serialize: () => {
-        const liveApi = readableApi()
-        if (!liveApi) {
-          return null
-        }
-        try {
-          return canonicalSceneJson(
-            serializeAsJSON(
-              liveApi.getSceneElements(),
-              liveApi.getAppState(),
-              liveApi.getFiles(),
-              'local'
-            )
-          )
-        } catch (err) {
-          log.error('Failed to serialize canvas scene', err)
-          trackRendererError('canvas_scene_serialize', err)
-          return null
-        }
-      },
+      serialize: serializeScene,
       save: async (scene) => {
-        // Advisory entity refs are derived from the same scene, so the dedupe
-        // key (scene string) still governs whether a save runs.
-        // oxlint-disable-next-line anti-slop/no-chained-type-assertions, typescript/no-unsafe-type-assertion -- Excalidraw's element/appState types are wider than the structural subset this module reads, narrowed at the library boundary
-        const elements = (apiRef.current?.getSceneElements() ?? []) as unknown as CardElement[]
-        let sceneToSave = scene
-        try {
-          sceneToSave = await externalizeSceneAssets(
-            scene,
-            canvasId,
-            (input) => canvasService.uploadAsset(input),
-            // One cheap question per save, ahead of any image bytes: a
-            // signed-out or sync-less device keeps its images inline instead
-            // of failing an upload per image per save (#1581).
-            { canUpload: async () => (await canvasService.canUploadAsset()).canUpload }
-          )
-        } catch (err) {
-          log.error('Failed to externalize canvas assets; saving scene as-is', err)
-          trackRendererError('canvas_asset_externalize', err)
-          // Fall back to the original scene — the pre-push size guard surfaces oversize saves.
-        }
-        const saved = await canvasService.update({
-          id: canvasId,
-          scene: sceneToSave,
-          entityRefs: extractEntityRefs(elements),
-          expectedSha256: drawnOver
-        })
+        const { saved, written, elements, appState } = await saveOverReads(scene)
         drawnOver = saved.sha256
+        readAt = saved.updatedAt
+        diskBaseRef.current = diskBase(elements, appState)
         // The only signal that carries BOTH edges: the too-large event fires
         // for oversized saves only, so a save that syncs again is what re-arms
         // the announcement above.
         announceSyncabilityRef.current(saved.tooLarge)
+        return written
       },
       debounceMs: SCENE_SAVE_DEBOUNCE_MS,
       // The stored scene, restated as this renderer would have serialized it.
@@ -548,12 +649,28 @@ export const CanvasEditor = ({
       : `canvas:${canvasId}`
     registerPendingSave(registryKey, () => persister.flush())
     persisterRef.current = persister
+    documentRef.current = {
+      catchUp: (updatedAt, read) =>
+        persister.exclusive(async () => {
+          // This editor's own save, or one it already took in.
+          if (updatedAt <= readAt) return
+          const stored = await read()
+          if (!stored || stored.unreadable) {
+            log.warn(`Canvas ${canvasId} could not be read to take in a save; keeping this editor`)
+            return
+          }
+          // The window's one read can predate a save this editor made since. A save from a
+          // device whose clock is behind is taken in when this editor's own save is refused.
+          if (stored.updatedAt > readAt) takeIn(stored)
+        })
+    }
     return () => {
       unregisterPendingSave(registryKey)
       void persister.flush()
       persisterRef.current = null
+      documentRef.current = null
     }
-  }, [canvasId, initialScene, initialSha256, corrupt, embedded, embedInstanceId])
+  }, [canvasId, initialScene, initialSha256, initialUpdatedAt, corrupt, embedded, embedInstanceId])
 
   /**
    * Excalidraw's link bubble prints `element.link` verbatim, so a link to a note
@@ -651,6 +768,10 @@ export const CanvasEditor = ({
       },
       flush: async () => {
         await persisterRef.current?.flush()
+      },
+      // Through the ref: the document is rebuilt when the editor is handed a new read.
+      catchUp: async (updatedAt, read) => {
+        await documentRef.current?.catchUp(updatedAt, read)
       }
     }
     registerLiveCanvas(canvasId, handle)
