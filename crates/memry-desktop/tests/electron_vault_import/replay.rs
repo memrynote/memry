@@ -17,25 +17,29 @@ const CREATED: &str = "2026-01-05T08:00:00.000Z";
 const MODIFIED: &str = "2026-01-05T09:00:00.000Z";
 const CORE_DEVICE: &str = "device-core";
 
-fn core(vault: &Vault) -> Connection {
+pub(super) fn core(vault: &Vault) -> Connection {
     Connection::open(vault.core().join(DATA_FILE)).unwrap()
 }
 
 /// The staged outbox, sorted.
-fn outbox(core: &Connection) -> Vec<(String, String, String)> {
+pub(super) fn outbox(core: &Connection) -> Vec<(String, String, String)> {
     let mut rows = rows(core, "SELECT item_type, item_id, op FROM outbox");
     rows.sort();
     rows
 }
 
-fn owned(rows: &[(&str, &str, &str)]) -> Vec<(String, String, String)> {
+pub(super) fn owned(rows: &[(&str, &str, &str)]) -> Vec<(String, String, String)> {
     rows.iter()
         .map(|(a, b, c)| ((*a).to_owned(), (*b).to_owned(), (*c).to_owned()))
         .collect()
 }
 
 /// `(payload, clock, deleted_at)` of one `sync_items` row.
-fn item(core: &Connection, item_type: &str, id: &str) -> (String, Option<String>, Option<i64>) {
+pub(super) fn item(
+    core: &Connection,
+    item_type: &str,
+    id: &str,
+) -> (String, Option<String>, Option<i64>) {
     core.query_row(
         "SELECT payload, clock, deleted_at FROM sync_items WHERE item_type = ?1 AND item_id = ?2",
         [item_type, id],
@@ -49,7 +53,7 @@ fn opt(value: Option<&str>) -> Value {
 }
 
 /// One `sync_pending_deletes` row, `created_at` in epoch seconds.
-fn pending(conn: &Connection, item_type: &str, id: &str, payload: &str, at: i64) {
+pub(super) fn pending(conn: &Connection, item_type: &str, id: &str, payload: &str, at: i64) {
     electron_db::seed(
         conn,
         "sync_pending_deletes",
@@ -314,34 +318,6 @@ fn a_pending_snapshot_delete_without_an_electron_device_is_refused() {
         300,
     );
     assert_refused(&vault, |e| matches!(e, ImportError::DeleteWithoutDevice));
-}
-
-#[test]
-fn a_pending_delete_of_a_later_stage_type_is_not_ready() {
-    let vault = Vault::new();
-    pending(
-        &vault.data_conn(),
-        "reminder",
-        "r-1",
-        r#"{"id":"r-1"}"#,
-        300,
-    );
-    assert_refused(&vault, |e| {
-        matches!(e, ImportError::NotReady { area: "reminders, saved filters or unsent task changes", detail }
-            if detail.contains("sync_pending_deletes reminder"))
-    });
-
-    let vault = Vault::new();
-    pending(&vault.data_conn(), "widget", "w-1", "{}", 300);
-    assert_refused(&vault, |e| {
-        matches!(
-            e,
-            ImportError::MalformedRow {
-                table: "sync_pending_deletes",
-                ..
-            }
-        )
-    });
 }
 
 /// `recoverDirtyNotes` and `recoverDirtyJournals`: clocked rows never pushed or modified since,

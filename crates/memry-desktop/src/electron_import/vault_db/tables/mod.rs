@@ -258,7 +258,6 @@ pub const TABLE_MAP: &[TableMapping] = &[
 /// is no stage (the coverage test holds every pending entry to a known one).
 pub fn pending_area(stage: &str) -> Option<&'static str> {
     Some(match stage {
-        "36b" => "settings, vault locks, AI chats or canvas folders",
         "36c3" => "sync progress",
         "36c4" => "note edit history",
         "36d1" => "inbox items, calendars or bookmarks",
