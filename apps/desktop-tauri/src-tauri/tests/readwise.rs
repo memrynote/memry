@@ -358,3 +358,82 @@ fn only_an_e2e_build_under_an_open_gate_points_readwise_at_the_test_origin() {
         "an unreadable origin never reaches the client"
     );
 }
+
+/// Readwise: the token check passes; every other request reaches `reached` and never answers,
+/// so the run that sent it stays in flight until it is cancelled.
+fn hanging_readwise(reached: std::sync::mpsc::Sender<()>) -> url::Url {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else { return };
+            let reached = reached.clone();
+            std::thread::spawn(move || {
+                let mut reader = BufReader::new(stream.try_clone().unwrap());
+                let mut target = String::new();
+                let _ = reader.read_line(&mut target);
+                if target.contains("/api/v2/auth/") {
+                    let _ = stream.write_all(
+                        b"HTTP/1.1 204 No Content\r\ncontent-length: 0\r\nconnection: close\r\n\r\n",
+                    );
+                    return;
+                }
+                let _ = reached.send(());
+                // Held open until the client drops the request.
+                let mut rest = String::new();
+                while reader.read_line(&mut rest).unwrap_or(0) > 0 {}
+            });
+        }
+    });
+    url::Url::parse(&url).unwrap()
+}
+
+/// RW-QUIT: the quit's `stop-schedulers` step, as the shell registers it (Electron
+/// `index.ts:2243-2244`, `stopReadwiseScheduler`, `runtime-effects.ts:94-97`), cancels the run
+/// in flight, keeps the cursor and refuses a new run. The late-build and non-cancellable cases
+/// are memry-desktop's `readwise_run/slot.rs`.
+#[test]
+fn a_quit_cancels_the_run_in_flight_keeps_the_cursor_and_refuses_a_new_run() {
+    use memry_desktop::readwise::run_state::RunState;
+    use memry_desktop::readwise::scheduler::SyncNowError;
+    use memry_desktop::shell::shutdown::{Deadline, ShutdownContext, ShutdownReason};
+    use std::time::Duration;
+
+    const CURSOR: &str = "2026-10-22T00:00:00.000Z";
+    let (reached, in_flight) = std::sync::mpsc::channel();
+    let f = fixture_at(hanging_readwise(reached));
+    f.store_token(TOKEN);
+    let state = RunState::new(f.runs.library().store());
+    state.set_cursor(CURSOR).unwrap();
+    let runs = Arc::clone(&f.runs);
+    let (ended, run) = std::sync::mpsc::channel();
+    std::thread::spawn(move || ended.send(runs.sync_now()));
+    in_flight
+        .recv_timeout(Duration::from_secs(60))
+        .expect("the run reached Readwise");
+
+    let slot = f
+        .mocked
+        .webview
+        .state::<Arc<ReadwiseSlot>>()
+        .inner()
+        .clone();
+    let context = ShutdownContext {
+        installing_update: false,
+        reason: ShutdownReason::Quit,
+    };
+    tauri::async_runtime::block_on(slot.quit_step()(
+        context,
+        Deadline::after(Duration::from_secs(60)),
+    ))
+    .expect("the step");
+
+    let result = run
+        .recv_timeout(Duration::from_secs(60))
+        .expect("the run is still in flight after the step")
+        .expect("the run ends cancelled");
+    assert!(result.cancelled, "{result:?}");
+    assert_eq!(state.cursor().unwrap().as_deref(), Some(CURSOR));
+    assert!(matches!(f.runs.sync_now(), Err(SyncNowError::Closing)));
+    f.runs.stop();
+}

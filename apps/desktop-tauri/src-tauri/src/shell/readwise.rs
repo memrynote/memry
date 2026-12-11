@@ -2,7 +2,8 @@
 //! vault open and for the vault open at launch, stopped with every close, so a vault switch
 //! rebuilds it over the new vault's token and run state. A sign-out cancels the run in flight;
 //! the schedule goes on and the next run pulls with no claim, as a signed-out install does.
-//! The run status reaches the renderer as `ImportReadwiseStatusChangedEvent`.
+//! The run status reaches the renderer as `ImportReadwiseStatusChangedEvent`. A quit cancels the
+//! runs at its `stop-schedulers` step, before sync stops (Electron `index.ts:2243-2244`).
 
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -33,6 +34,7 @@ use url::Url;
 use crate::commands::error::CommandError;
 use crate::events::{ImportReadwiseStatusChangedEvent, broadcast};
 use crate::shell::services;
+use crate::shutdown::ShutdownService;
 use crate::startup::{self, Stage};
 
 const SCOPE: &str = "Readwise:Shell";
@@ -51,6 +53,17 @@ fn start(app: &AppHandle<Wry>) -> Result<(), CommandError> {
     let builder = app.clone();
     slot.attach(&session, Arc::new(move |open| runs_for(&builder, open)));
     app.manage(Arc::clone(&slot));
+    match app.try_state::<ShutdownService>() {
+        Some(shutdown) => {
+            if let Err(error) = shutdown.register("stop-schedulers", slot.quit_step()) {
+                tracing::error!(scope = SCOPE, %error, "a quit does not stop Readwise");
+            }
+        }
+        None => tracing::error!(
+            scope = SCOPE,
+            "no shutdown service: a quit does not stop Readwise"
+        ),
+    }
     // The launch vault opened before the hooks existed. Off the setup thread: a build reads
     // the keychain.
     let launch = app.clone();

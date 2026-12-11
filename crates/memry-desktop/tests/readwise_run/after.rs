@@ -47,7 +47,7 @@ impl Vault {
         entry(&self.library.open, &journal, date).unwrap()
     }
 
-    fn add_highlight(&self, id: i64, text: &str, at: &str) {
+    pub(super) fn add_highlight(&self, id: i64, text: &str, at: &str) {
         self.with_book(1, |book| {
             book["highlights"]
                 .as_array_mut()

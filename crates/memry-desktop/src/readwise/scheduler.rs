@@ -230,6 +230,13 @@ impl ReadwiseRuns {
         }
     }
 
+    /// The quit: tells the tick and the run in flight to stop at their next check, and refuses
+    /// a new run, without waiting (Electron's `stop()`, `runtime-effects.ts:94-97`). The vault
+    /// close's [`Self::stop`] waits for them.
+    pub fn begin_stop(&self) {
+        self.closing.cancel();
+    }
+
     /// The vault is closing: stops the tick and the run in flight, and waits for both.
     pub fn stop(&self) {
         self.closing.cancel();
