@@ -12,8 +12,6 @@ pub enum OneNoteError {
     NotConnected,
     #[error("Failed to bind Microsoft OAuth callback server")]
     Loopback,
-    #[error("Could not open the Microsoft sign-in page")]
-    Browser,
     #[error("Microsoft sign-in was restarted")]
     Superseded,
     #[error("Microsoft sign-in timed out")]
@@ -58,9 +56,7 @@ impl OneNoteError {
         match self {
             Self::NotConfigured => "onenote_not_configured",
             Self::NotConnected => "onenote_not_connected",
-            Self::Loopback | Self::Browser | Self::Superseded | Self::Denied => {
-                "onenote_sign_in_failed"
-            }
+            Self::Loopback | Self::Superseded | Self::Denied => "onenote_sign_in_failed",
             Self::TimedOut => "onenote_sign_in_timed_out",
             Self::TokenRefused(_) | Self::InvalidTokenResponse | Self::NoRefreshToken => {
                 "onenote_token_failed"

@@ -1735,5 +1735,13 @@
     "entryJoin": "Gå med i betan",
     "entrySent": "Inbjudan skickad till {email}",
     "sendAgain": "Skicka igen"
+  },
+  "externalLink": {
+    "title": "Det gick inte att öppna webbläsaren.",
+    "body": "Kopiera länken och öppna den i en webbläsare på den här datorn. Låt memrynote vara öppet tills du är klar.",
+    "label": "Länk",
+    "copy": "Kopiera länk",
+    "copied": "Länken kopierades.",
+    "copyFailed": "Det gick inte att kopiera länken. Markera och kopiera den från fältet ovan."
   }
 }

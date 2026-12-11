@@ -1735,5 +1735,13 @@
     "entryJoin": "Alăturați-vă betei",
     "entrySent": "Invitație trimisă la {email}",
     "sendAgain": "Trimite din nou"
+  },
+  "externalLink": {
+    "title": "Nu s-a putut deschide browserul.",
+    "body": "Copiați linkul și deschideți-l într-un browser de pe acest computer. Lăsați memrynote deschis până terminați.",
+    "label": "Link",
+    "copy": "Copiază linkul",
+    "copied": "Linkul a fost copiat.",
+    "copyFailed": "Nu s-a putut copia linkul. Selectați-l și copiați-l din câmpul de mai sus."
   }
 }

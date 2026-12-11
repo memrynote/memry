@@ -675,6 +675,8 @@ vi.mock('../src/generated/bindings', () => {
       ),
       // The icon library (lib/custom-icons-store.ts) refetches on it; its tests mock the service.
       customIconsUpdatedEvent: { listen: async () => () => undefined },
+      // The offered-link dialog is mounted app-wide; its own test mocks the bindings.
+      externalLinkOfferedEvent: { listen: async () => () => undefined },
       // Pulled pages (services/sync-service.ts); the domain services compose it with their events.
       syncItemSyncedEvent: { listen: async () => () => undefined },
       syncUploadProgressEvent: event(() => api().onUploadProgress ?? (() => () => {})),
