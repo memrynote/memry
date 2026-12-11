@@ -42,9 +42,15 @@ pub(crate) fn edit_outside(e: &Env, rel: &str, text: &str) {
     let mut permissions = fs::metadata(&path).unwrap().permissions();
     #[allow(clippy::permissions_set_readonly_false)]
     permissions.set_readonly(false);
-    eprintln!("SCRATCH {:?} edit_outside chmod", std::time::SystemTime::now());
+    eprintln!(
+        "SCRATCH {:?} edit_outside chmod",
+        std::time::SystemTime::now()
+    );
     fs::set_permissions(&path, permissions).unwrap();
-    eprintln!("SCRATCH {:?} edit_outside write", std::time::SystemTime::now());
+    eprintln!(
+        "SCRATCH {:?} edit_outside write",
+        std::time::SystemTime::now()
+    );
     if let Err(error) = fs::write(&path, text) {
         let readonly = fs::metadata(&path).map(|m| m.permissions().readonly());
         panic!(
