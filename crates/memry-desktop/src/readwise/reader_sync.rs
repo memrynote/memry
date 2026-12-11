@@ -64,9 +64,9 @@ fn event_of(document: &ReaderDocument, outcome: &ReaderOutcome) -> BookEvent {
     };
     let result = match outcome {
         ReaderOutcome::Created(_) => BookResult::Created,
-        ReaderOutcome::Unchanged(_) | ReaderOutcome::Skipped(SkipReason::HasBook) => {
-            BookResult::Unchanged
-        }
+        ReaderOutcome::Unchanged(_)
+        | ReaderOutcome::Skipped(SkipReason::HasBook)
+        | ReaderOutcome::Cancelled => BookResult::Unchanged,
         ReaderOutcome::Skipped(reason) => BookResult::Skipped(reason.clone()),
         ReaderOutcome::Failed(reason) => BookResult::Failed(reason.clone()),
     };
@@ -111,6 +111,10 @@ pub fn run_reader_pass(
             }
             seen.push(document.updated_at.clone());
             let outcome = write_reader_note(pass.library, document, &options, pass.signal);
+            if outcome == ReaderOutcome::Cancelled {
+                result.cancelled = true;
+                return Ok(result);
+            }
             match outcome {
                 ReaderOutcome::Created(_) => result.created += 1,
                 ReaderOutcome::Failed(_) => result.failed += 1,

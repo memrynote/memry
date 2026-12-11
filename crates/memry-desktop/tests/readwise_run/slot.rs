@@ -12,6 +12,7 @@
 //! | a quit mid image download leaves the sync stop its turn               | `runtime-effects.ts:94-97` |
 //! | a quit mid book re-import image download cancels it, exits clean      | `book-commands.ts` (departure) |
 //! | a vault close ends a book command's slow image download, no write     | `book-commands.ts` (departure) |
+//! | a vault close waits for a book command it cannot interrupt            | `book-commands.ts` (departure) |
 
 use std::fs;
 use std::sync::Condvar;
@@ -362,6 +363,12 @@ fn a_quit_mid_book_reimport_image_download_cancels_it_and_exits_clean() {
         Vec::<String>::new(),
         "the image answered after the quit was saved"
     );
+    let retry = l.r.v.state().retry_list().unwrap();
+    assert_eq!(
+        retry.iter().map(|e| e.readwise_book_id).collect::<Vec<_>>(),
+        [1],
+        "the next run finishes the cancelled book"
+    );
     assert!(
         matches!(runs.reimport_book("no-such-note"), Err(Sentence::Raw(text)) if text.is_empty()),
         "a book command started after the quit"
@@ -408,4 +415,43 @@ fn a_vault_close_ends_a_book_commands_slow_image_download_and_it_writes_nothing(
         "the cancelled re-import wrote the note"
     );
     assert_eq!(l.r.v.attachment_files(&note.id), Vec::<String>::new());
+}
+
+/// The vault close waits for a book command in flight even where the stop cannot reach it, here
+/// its keychain read, so the command never writes into a closed vault.
+#[test]
+fn a_vault_close_waits_for_a_book_command_it_cannot_interrupt() {
+    let l = lane();
+    let runs = l.r.service();
+    l.slot
+        .settle(&l.r.v.e.session, &l.open(), Some(Arc::clone(&runs)));
+    runs.sync_now().expect("the import");
+    let note = l.r.v.note(1);
+    let before = l.r.v.file(&note);
+    let reads = l.r.keychain.2.load(Ordering::SeqCst);
+    let held = l.r.keychain.0.lock().unwrap();
+    let outcome = reimport(&runs, &note);
+    super::schedule::wait_until(|| l.r.keychain.2.load(Ordering::SeqCst) > reads);
+
+    let (closed, close_ended) = mpsc::channel();
+    let session = l.r.v.e.session.clone();
+    std::thread::spawn(move || {
+        session.close();
+        let _ = closed.send(());
+    });
+    // A lower bound only: the close cannot end while the command it waits for is held.
+    assert!(
+        close_ended.recv_timeout(Duration::from_secs(2)).is_err(),
+        "the vault closed under a book command"
+    );
+    drop(held);
+    close_ended
+        .recv_timeout(Duration::from_secs(60))
+        .expect("the close ended");
+    ended_cancelled(&outcome);
+    assert_eq!(
+        l.r.v.file(&note),
+        before,
+        "the cancelled re-import wrote the note"
+    );
 }

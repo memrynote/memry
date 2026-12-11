@@ -452,6 +452,7 @@ impl ReadwiseRuns {
         match write_reader_note(library, &document, &options, self.closing()) {
             ReaderOutcome::Failed(reason) => Err(Sentence::Raw(reason)),
             ReaderOutcome::Skipped(_) => Err(Sentence::Key(BOOK_BUSY)),
+            ReaderOutcome::Cancelled => Err(cancelled()),
             ReaderOutcome::Created(_) | ReaderOutcome::Unchanged(_) => Ok(()),
         }
     }

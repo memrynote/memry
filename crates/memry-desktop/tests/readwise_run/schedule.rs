@@ -302,18 +302,18 @@ fn a_sync_now_that_joins_the_scheduled_run_lets_it_end() {
     let (ended, joined) = std::sync::mpsc::channel();
     let joining = Arc::clone(&runs);
     std::thread::spawn(move || ended.send(joining.sync_now()));
-    // Time for Sync now to join. Joined or not, it returns once the run can end.
-    std::thread::sleep(Duration::from_millis(200));
+    // Time for Sync now to join. One that has not joined by the stop answers `Closing`, and
+    // the test fails: it proves nothing about the join.
+    std::thread::sleep(QUIET);
     runs.begin_stop();
     let joined = joined
         .recv_timeout(Duration::from_secs(30))
         .expect("Sync now never returned");
     assert!(
-        matches!(&joined, Ok(run) if run.cancelled)
-            || matches!(&joined, Err(SyncNowError::Closing)),
-        "{joined:?}"
+        matches!(&joined, Ok(run) if run.cancelled),
+        "Sync now did not join the run: {joined:?}"
     );
-    assert_eq!(r.runs(), ["canceled"], "the one scheduled run");
+    assert_eq!(r.runs(), ["canceled"], "the one scheduled run, joined");
     stop_within(&runs);
 }
 
@@ -341,7 +341,7 @@ impl FastTick for Arc<ReadwiseRuns> {
     }
 }
 
-fn wait_until(done: impl Fn() -> bool) {
+pub(super) fn wait_until(done: impl Fn() -> bool) {
     for _ in 0..15_000 {
         if done() {
             return;
