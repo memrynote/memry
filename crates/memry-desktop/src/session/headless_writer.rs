@@ -19,8 +19,8 @@
 //! - **The open settles what a crash left**: the app moves a cut-short step left are finished
 //!   under the lane, as the app's open finishes them.
 //!
-//! The search index is opened keeping its file ([`Vault::search_keeping_index`]): the app may
-//! hold it open.
+//! The vault is [`open_headless_domain`]'s, whose search index keeps its file: the app may hold
+//! it open.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -28,11 +28,12 @@ use std::time::Duration;
 
 use memry_core::api::auth::LocalDevice;
 
-use super::{HeadlessOpen, OpenVault, SessionError, open_headless};
+#[cfg(doc)]
+use super::open_headless;
+use super::{HeadlessDomainOpen, HeadlessOpen, OpenVault, SessionError, open_headless_domain};
 use crate::notes::error::NotesError;
 use crate::notes::identity::NotesIdentity;
 use crate::notes::service::{NotesService, Trash};
-use crate::sync::first_sync_running::FirstSyncRunning;
 use crate::vault::consumer::VaultTier;
 #[cfg(doc)]
 use crate::vault::device::Device;
@@ -79,21 +80,9 @@ pub fn open_headless_writer_with_trash(
     device: LocalDevice,
     trash: Trash,
 ) -> Result<HeadlessWriterOpen, HeadlessWriterError> {
-    let vault = match open_headless(path)? {
-        HeadlessOpen::Opened(vault) => Arc::new(vault),
-        refused => return Ok(HeadlessWriterOpen::Refused(refused)),
-    };
-    let search = vault.search_keeping_index().map_err(NotesError::from)?;
-    let open = OpenVault {
-        path: path.to_path_buf(),
-        vault_id: vault.id(),
-        name: path
-            .file_name()
-            .map(|name| name.to_string_lossy().into_owned())
-            .unwrap_or_default(),
-        vault,
-        search,
-        first_sync: FirstSyncRunning::default(),
+    let open = match open_headless_domain(path, device.clone())? {
+        HeadlessDomainOpen::Opened(domain) => domain.open,
+        HeadlessDomainOpen::Refused(refused) => return Ok(HeadlessWriterOpen::Refused(refused)),
     };
     let tier = VaultTier::headless(device.clone());
     tier.set_identity(NotesIdentity::public(device));

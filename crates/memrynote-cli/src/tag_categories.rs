@@ -4,6 +4,7 @@
 //! ([`crate::context::open_writer`]).
 
 use memry_core::domain::tag_categories::TagCategory;
+use memry_desktop::session::HeadlessWriter;
 use memry_desktop::tags::Hub;
 use memry_desktop::tags::view::{CategoryOrderInput, ReorderInput};
 use serde_json::{Value, json};
@@ -12,24 +13,57 @@ use crate::context::{VaultContext, notes_error};
 use crate::output::print;
 use crate::parse::ParsedCli;
 use crate::tag_schema::require_arg;
-use crate::{CliError, CliIo, CliResult};
+use crate::{CliError, CliIo, CliResult, Opener};
 
-/// The actions that write, so the vault opens through the headless writer for them.
-pub const WRITES: [&str; 4] = ["create", "rename", "delete", "reorder"];
+/// The actions that write, which open the vault through the headless writer.
+const WRITES: [&str; 4] = ["create", "rename", "delete", "reorder"];
 
 const NAME_REQUIRED: &str = "Category name is required";
 
-pub fn run(parsed: &ParsedCli, io: &mut dyn CliIo, vault: &VaultContext) -> CliResult {
-    let (action, args) = match parsed.positionals.split_first() {
+const USAGE: &str = "Usage: memrynote tags categories list|create|rename|delete|reorder";
+
+/// The [`WRITES`] run on the headless writer ([`write`]); `list`, and an action that is none,
+/// on a read open ([`read`]).
+pub(crate) fn opener(parsed: &ParsedCli) -> Opener {
+    if WRITES.contains(&action(parsed).0) {
+        Opener::Writer(write)
+    } else {
+        Opener::Read(read)
+    }
+}
+
+/// The action and its arguments; no action is `list`.
+fn action(parsed: &ParsedCli) -> (&str, &[String]) {
+    match parsed.positionals.split_first() {
         Some((action, args)) => (action.as_str(), args),
         None => ("list", &[][..]),
-    };
+    }
+}
+
+fn read(parsed: &ParsedCli, io: &mut dyn CliIo, vault: &VaultContext) -> CliResult {
+    match action(parsed).0 {
+        "list" => {
+            let listed = Value::Array(live(vault)?.into_iter().map(category).collect());
+            print(io, parsed.json, Some(&listed));
+            Ok(())
+        }
+        _ => Err(USAGE.into()),
+    }
+}
+
+fn write(
+    parsed: &ParsedCli,
+    io: &mut dyn CliIo,
+    vault: &VaultContext,
+    writer: &HeadlessWriter,
+) -> CliResult {
+    let (action, args) = action(parsed);
+    let hub = || Hub::of_notes(&writer.open, &writer.notes).map_err(notes_error);
     let success = json!({ "success": true });
     let value = match action {
-        "list" => Value::Array(live(vault)?.into_iter().map(category).collect()),
         "create" => {
             let name = named(require_arg(args, 0, "category name")?)?;
-            let made = hub(vault)?.create_category(name).map_err(tags_error)?;
+            let made = hub()?.create_category(name).map_err(tags_error)?;
             json!({
                 "id": made.id,
                 "name": made.name,
@@ -41,7 +75,7 @@ pub fn run(parsed: &ParsedCli, io: &mut dyn CliIo, vault: &VaultContext) -> CliR
             let id = require_arg(args, 0, "category id")?;
             let name = named(require_arg(args, 1, "new name")?)?;
             require_live(vault, id)?;
-            hub(vault)?.rename_category(id, name).map_err(tags_error)?;
+            hub()?.rename_category(id, name).map_err(tags_error)?;
             success
         }
         "delete" => {
@@ -52,7 +86,7 @@ pub fn run(parsed: &ParsedCli, io: &mut dyn CliIo, vault: &VaultContext) -> CliR
             }
             let id = require_arg(args, 0, "category id")?;
             require_live(vault, id)?;
-            hub(vault)?.delete_category(id).map_err(tags_error)?;
+            hub()?.delete_category(id).map_err(tags_error)?;
             success
         }
         "reorder" => {
@@ -73,25 +107,13 @@ pub fn run(parsed: &ParsedCli, io: &mut dyn CliIo, vault: &VaultContext) -> CliR
                 tags: None,
                 categories: Some(categories),
             };
-            hub(vault)?.reorder(&order).map_err(tags_error)?;
+            hub()?.reorder(&order).map_err(tags_error)?;
             success
         }
-        _ => {
-            return Err(
-                "Usage: memrynote tags categories list|create|rename|delete|reorder".into(),
-            );
-        }
+        _ => unreachable!("tag_categories::opener routes only the WRITES here"),
     };
     print(io, parsed.json, Some(&value));
     Ok(())
-}
-
-fn hub(vault: &VaultContext) -> Result<Hub, CliError> {
-    let writer = vault
-        .writer
-        .as_ref()
-        .expect("a category write opens the vault through the headless writer");
-    Hub::of_notes(&writer.open, &writer.notes).map_err(notes_error)
 }
 
 fn tags_error(error: memry_desktop::tags::TagsError) -> CliError {
