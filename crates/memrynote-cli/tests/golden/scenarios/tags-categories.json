@@ -1,0 +1,110 @@
+{
+  "name": "tags-categories",
+  "registry": {
+    "vaults": [
+      {
+        "path": "{vault}",
+        "name": "Vault",
+        "noteCount": 0,
+        "taskCount": 0,
+        "lastOpened": "2026-01-02T03:04:05.678Z",
+        "isDefault": true
+      }
+    ]
+  },
+  "files": {
+    "appdata/device-id.pub": "11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=\n"
+  },
+  "steps": [
+    {
+      "argv": ["--json", "tags", "categories"]
+    },
+    {
+      "argv": ["--json", "tags", "categories", "list"]
+    },
+    {
+      "argv": ["--json", "tags", "categories", "create", "  Work  "],
+      "capture": {
+        "jobs": "id"
+      }
+    },
+    {
+      "argv": ["--json", "tags", "categories", "create", "Home"],
+      "capture": {
+        "house": "id"
+      }
+    },
+    {
+      "argv": ["--json", "tags", "categories", "create", "Archive"],
+      "capture": {
+        "attic": "id"
+      }
+    },
+    {
+      "argv": ["tags", "categories", "create", "   "]
+    },
+    {
+      "argv": ["tags", "categories", "create"]
+    },
+    {
+      "argv": ["--json", "tags", "categories", "list"]
+    },
+    {
+      "argv": ["tags", "categories", "list"]
+    },
+    {
+      "argv": ["--json", "tags", "categories", "rename", "{jobs}", " Jobs "]
+    },
+    {
+      "argv": ["tags", "categories", "rename", "{jobs}", "  "]
+    },
+    {
+      "argv": ["tags", "categories", "rename", "missing-category", "Name"]
+    },
+    {
+      "argv": ["tags", "categories", "rename", "{jobs}"]
+    },
+    {
+      "argv": ["tags", "categories", "rename"]
+    },
+    {
+      "argv": ["--json", "tags", "categories", "reorder", "{attic}", "{jobs}", "{house}"]
+    },
+    {
+      "argv": ["--json", "tags", "categories", "list"]
+    },
+    {
+      "argv": ["tags", "categories", "reorder", "{house}", "missing-category"]
+    },
+    {
+      "argv": ["tags", "categories", "reorder"]
+    },
+    {
+      "argv": ["--json", "tags", "categories", "list"]
+    },
+    {
+      "argv": ["tags", "categories", "delete", "{house}"]
+    },
+    {
+      "argv": ["--json", "tags", "categories", "delete", "{house}", "--yes"]
+    },
+    {
+      "argv": ["tags", "categories", "delete", "{house}", "--yes"]
+    },
+    {
+      "argv": ["tags", "categories", "delete", "--yes"]
+    },
+    {
+      "argv": ["tags", "categories", "rename", "{house}", "Back"]
+    },
+    {
+      "argv": ["--json", "tags", "categories", "create", "Later"]
+    },
+    {
+      "argv": ["--json", "tags", "categories", "list"]
+    },
+    {
+      "argv": ["tags", "categories", "bogus"]
+    }
+  ]
+}

@@ -21,6 +21,8 @@ pub mod output;
 pub mod parse;
 mod registry;
 pub mod shim;
+mod tag_categories;
+mod tag_schema;
 mod tags;
 mod values;
 mod vault;
@@ -214,7 +216,7 @@ fn writes(parsed: &ParsedCli) -> bool {
     match parsed.command.as_deref() {
         Some("notes") => notes::writes(parsed),
         Some("folders") => folders::WRITES.contains(&subcommand),
-        Some("tags") => tags::WRITES.contains(&subcommand),
+        Some("tags") => tags::writes(parsed),
         _ => false,
     }
 }

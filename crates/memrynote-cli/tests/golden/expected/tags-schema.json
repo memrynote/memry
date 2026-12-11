@@ -1,0 +1,688 @@
+{
+  "name": "tags-schema",
+  "steps": [
+    {
+      "argv": [
+        "--json",
+        "tags",
+        "schema"
+      ],
+      "exit": 0,
+      "stdout": "{\"tags\":{},\"objects\":{}}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tags",
+        "schema",
+        "show",
+        "Person"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Tag has no fields: Person\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "tags",
+        "schema",
+        "Person"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Tag has no fields: Person\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "tags",
+        "color",
+        "Employee",
+        "--color",
+        "#222222"
+      ],
+      "exit": 0,
+      "stdout": "{\"name\":\"Employee\",\"color\":\"#222222\",\"noteCount\":0,\"taskCount\":0,\"inboxCount\":0,\"totalCount\":0}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tags",
+        "color",
+        "Person",
+        "--color",
+        "#111111"
+      ],
+      "exit": 0,
+      "stdout": "{\"name\":\"Person\",\"color\":\"#111111\",\"noteCount\":0,\"taskCount\":0,\"inboxCount\":0,\"totalCount\":0}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "create",
+        "Ada",
+        "--tag",
+        "Person",
+        "--content",
+        "ada body"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id1>\",\"path\":\"Ada.md\",\"title\":\"Ada\",\"content\":\"ada body\\n\",\"tags\":[\"Person\"],\"properties\":{},\"emoji\":null,\"localOnly\":false,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"journalDate\":null,\"wordCount\":2,\"snippet\":\"ada body\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "create",
+        "Grace",
+        "--tag",
+        "person",
+        "--content",
+        "grace body"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id2>\",\"path\":\"Grace.md\",\"title\":\"Grace\",\"content\":\"grace body\\n\",\"tags\":[\"person\"],\"properties\":{},\"emoji\":null,\"localOnly\":false,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"journalDate\":null,\"wordCount\":2,\"snippet\":\"grace body\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tags",
+        "schema",
+        "add-field",
+        "Person",
+        "Role",
+        "--type",
+        "text"
+      ],
+      "exit": 0,
+      "stdout": "{\"tag\":\"person\",\"changed\":true,\"schema\":{\"name\":\"Person\",\"key\":\"person\",\"color\":\"#111111\",\"icon\":null,\"editable\":true,\"ownFields\":[{\"name\":\"Role\",\"type\":\"text\",\"options\":[],\"relation\":null,\"definedBy\":\"person\"}],\"inherited\":[],\"effectiveFields\":[{\"name\":\"Role\",\"type\":\"text\",\"options\":[],\"relation\":null,\"definedBy\":\"person\"}],\"hasFields\":true,\"extends\":null,\"ancestors\":[],\"template\":null,\"preset\":null,\"ownPreset\":null}}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tags",
+        "schema",
+        "add-field",
+        "Person",
+        "Shelf",
+        "--type",
+        "select",
+        "--options",
+        "Reading, Done,,Later "
+      ],
+      "exit": 0,
+      "stdout": "{\"tag\":\"person\",\"changed\":true,\"schema\":{\"name\":\"Person\",\"key\":\"person\",\"color\":\"#111111\",\"icon\":null,\"editable\":true,\"ownFields\":[{\"name\":\"Role\",\"type\":\"text\",\"options\":[],\"relation\":null,\"definedBy\":\"person\"},{\"name\":\"Shelf\",\"type\":\"select\",\"options\":[{\"value\":\"Reading\",\"color\":\"gray\"},{\"value\":\"Done\",\"color\":\"gray\"},{\"value\":\"Later\",\"color\":\"gray\"}],\"relation\":null,\"definedBy\":\"person\"}],\"inherited\":[],\"effectiveFields\":[{\"name\":\"Role\",\"type\":\"text\",\"options\":[],\"relation\":null,\"definedBy\":\"person\"},{\"name\":\"Shelf\",\"type\":\"select\",\"options\":[{\"value\":\"Reading\",\"color\":\"gray\"},{\"value\":\"Done\",\"color\":\"gray\"},{\"value\":\"Later\",\"color\":\"gray\"}],\"relation\":null,\"definedBy\":\"person\"}],\"hasFields\":true,\"extends\":null,\"ancestors\":[],\"template\":null,\"preset\":null,\"ownPreset\":null}}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tags",
+        "schema",
+        "add-field",
+        "Person",
+        "Employer",
+        "--type",
+        "relation",
+        "--target",
+        "Company",
+        "--many",
+        "--inverse",
+        "Staff"
+      ],
+      "exit": 0,
+      "stdout": "{\"tag\":\"person\",\"changed\":true,\"schema\":{\"name\":\"Person\",\"key\":\"person\",\"color\":\"#111111\",\"icon\":null,\"editable\":true,\"ownFields\":[{\"name\":\"Role\",\"type\":\"text\",\"options\":[],\"relation\":null,\"definedBy\":\"person\"},{\"name\":\"Shelf\",\"type\":\"select\",\"options\":[{\"value\":\"Reading\",\"color\":\"gray\"},{\"value\":\"Done\",\"color\":\"gray\"},{\"value\":\"Later\",\"color\":\"gray\"}],\"relation\":null,\"definedBy\":\"person\"},{\"name\":\"Employer\",\"type\":\"relation\",\"relation\":{\"target\":\"company\",\"many\":true,\"inverse\":\"Staff\"},\"definedBy\":\"person\"}],\"inherited\":[],\"effectiveFields\":[{\"name\":\"Role\",\"type\":\"text\",\"options\":[],\"relation\":null,\"definedBy\":\"person\"},{\"name\":\"Shelf\",\"type\":\"select\",\"options\":[{\"value\":\"Reading\",\"color\":\"gray\"},{\"value\":\"Done\",\"color\":\"gray\"},{\"value\":\"Later\",\"color\":\"gray\"}],\"relation\":null,\"definedBy\":\"person\"},{\"name\":\"Employer\",\"type\":\"relation\",\"relation\":{\"target\":\"company\",\"many\":true,\"inverse\":\"Staff\"},\"definedBy\":\"person\"}],\"hasFields\":true,\"extends\":null,\"ancestors\":[],\"template\":null,\"preset\":null,\"ownPreset\":null}}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tags",
+        "schema",
+        "add-field",
+        "Person",
+        "Born",
+        "--type",
+        "date",
+        "--index",
+        "0"
+      ],
+      "exit": 0,
+      "stdout": "{\"tag\":\"person\",\"changed\":true,\"schema\":{\"name\":\"Person\",\"key\":\"person\",\"color\":\"#111111\",\"icon\":null,\"editable\":true,\"ownFields\":[{\"name\":\"Born\",\"type\":\"date\",\"showOnCalendar\":false,\"relation\":null,\"definedBy\":\"person\"},{\"name\":\"Role\",\"type\":\"text\",\"options\":[],\"relation\":null,\"definedBy\":\"person\"},{\"name\":\"Shelf\",\"type\":\"select\",\"options\":[{\"value\":\"Reading\",\"color\":\"gray\"},{\"value\":\"Done\",\"color\":\"gray\"},{\"value\":\"Later\",\"color\":\"gray\"}],\"relation\":null,\"definedBy\":\"person\"},{\"name\":\"Employer\",\"type\":\"relation\",\"relation\":{\"target\":\"company\",\"many\":true,\"inverse\":\"Staff\"},\"definedBy\":\"person\"}],\"inherited\":[],\"effectiveFields\":[{\"name\":\"Born\",\"type\":\"date\",\"showOnCalendar\":false,\"relation\":null,\"definedBy\":\"person\"},{\"name\":\"Role\",\"type\":\"text\",\"options\":[],\"relation\":null,\"definedBy\":\"person\"},{\"name\":\"Shelf\",\"type\":\"select\",\"options\":[{\"value\":\"Reading\",\"color\":\"gray\"},{\"value\":\"Done\",\"color\":\"gray\"},{\"value\":\"Later\",\"color\":\"gray\"}],\"relation\":null,\"definedBy\":\"person\"},{\"name\":\"Employer\",\"type\":\"relation\",\"relation\":{\"target\":\"company\",\"many\":true,\"inverse\":\"Staff\"},\"definedBy\":\"person\"}],\"hasFields\":true,\"extends\":null,\"ancestors\":[],\"template\":null,\"preset\":null,\"ownPreset\":null}}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "tags",
+        "schema",
+        "add-field",
+        "Person",
+        "role",
+        "--type",
+        "text"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "#person already has a field named \"Role\"\n"
+    },
+    {
+      "argv": [
+        "tags",
+        "schema",
+        "add-field",
+        "Person",
+        "Tags",
+        "--type",
+        "text"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\"Tags\" is reserved and cannot be a field name\n"
+    },
+    {
+      "argv": [
+        "tags",
+        "schema",
+        "add-field",
+        "Person",
+        "Size"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Pass --type <text|number|checkbox|date|url|status|select|multiselect|relation>\n"
+    },
+    {
+      "argv": [
+        "tags",
+        "schema",
+        "add-field",
+        "Person",
+        "Size",
+        "--type",
+        "colour"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Unknown field type: colour. Allowed: text, number, checkbox, date, url, status, select, multiselect, relation\n"
+    },
+    {
+      "argv": [
+        "tags",
+        "schema",
+        "add-field",
+        "Person",
+        "Size",
+        "--type",
+        "number",
+        "--index",
+        "-1"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "--index must be a whole number\n"
+    },
+    {
+      "argv": [
+        "tags",
+        "schema",
+        "add-field",
+        "Person",
+        "Boss",
+        "--type",
+        "relation"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Pass --target <tag> for a relation field\n"
+    },
+    {
+      "argv": [
+        "tags",
+        "schema",
+        "add-field",
+        "Person"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing field name\n"
+    },
+    {
+      "argv": [
+        "tags",
+        "schema",
+        "add-field"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing tag name\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "tags",
+        "schema",
+        "show",
+        "person"
+      ],
+      "exit": 0,
+      "stdout": "{\"name\":\"Person\",\"key\":\"person\",\"color\":\"#111111\",\"icon\":null,\"editable\":true,\"ownFields\":[{\"name\":\"Born\",\"type\":\"date\",\"showOnCalendar\":false,\"relation\":null,\"definedBy\":\"person\"},{\"name\":\"Role\",\"type\":\"text\",\"options\":[],\"relation\":null,\"definedBy\":\"person\"},{\"name\":\"Shelf\",\"type\":\"select\",\"options\":[{\"value\":\"Reading\",\"color\":\"gray\"},{\"value\":\"Done\",\"color\":\"gray\"},{\"value\":\"Later\",\"color\":\"gray\"}],\"relation\":null,\"definedBy\":\"person\"},{\"name\":\"Employer\",\"type\":\"relation\",\"relation\":{\"target\":\"company\",\"many\":true,\"inverse\":\"Staff\"},\"definedBy\":\"person\"}],\"inherited\":[],\"effectiveFields\":[{\"name\":\"Born\",\"type\":\"date\",\"showOnCalendar\":false,\"relation\":null,\"definedBy\":\"person\"},{\"name\":\"Role\",\"type\":\"text\",\"options\":[],\"relation\":null,\"definedBy\":\"person\"},{\"name\":\"Shelf\",\"type\":\"select\",\"options\":[{\"value\":\"Reading\",\"color\":\"gray\"},{\"value\":\"Done\",\"color\":\"gray\"},{\"value\":\"Later\",\"color\":\"gray\"}],\"relation\":null,\"definedBy\":\"person\"},{\"name\":\"Employer\",\"type\":\"relation\",\"relation\":{\"target\":\"company\",\"many\":true,\"inverse\":\"Staff\"},\"definedBy\":\"person\"}],\"hasFields\":true,\"extends\":null,\"ancestors\":[],\"template\":null,\"preset\":null,\"ownPreset\":null}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "tags",
+        "schema",
+        "show",
+        "Person"
+      ],
+      "exit": 0,
+      "stdout": "{\n  \"name\": \"Person\",\n  \"key\": \"person\",\n  \"color\": \"#111111\",\n  \"icon\": null,\n  \"editable\": true,\n  \"ownFields\": [\n    {\n      \"name\": \"Born\",\n      \"type\": \"date\",\n      \"showOnCalendar\": false,\n      \"relation\": null,\n      \"definedBy\": \"person\"\n    },\n    {\n      \"name\": \"Role\",\n      \"type\": \"text\",\n      \"options\": [],\n      \"relation\": null,\n      \"definedBy\": \"person\"\n    },\n    {\n      \"name\": \"Shelf\",\n      \"type\": \"select\",\n      \"options\": [\n        {\n          \"value\": \"Reading\",\n          \"color\": \"gray\"\n        },\n        {\n          \"value\": \"Done\",\n          \"color\": \"gray\"\n        },\n        {\n          \"value\": \"Later\",\n          \"color\": \"gray\"\n        }\n      ],\n      \"relation\": null,\n      \"definedBy\": \"person\"\n    },\n    {\n      \"name\": \"Employer\",\n      \"type\": \"relation\",\n      \"relation\": {\n        \"target\": \"company\",\n        \"many\": true,\n        \"inverse\": \"Staff\"\n      },\n      \"definedBy\": \"person\"\n    }\n  ],\n  \"inherited\": [],\n  \"effectiveFields\": [\n    {\n      \"name\": \"Born\",\n      \"type\": \"date\",\n      \"showOnCalendar\": false,\n      \"relation\": null,\n      \"definedBy\": \"person\"\n    },\n    {\n      \"name\": \"Role\",\n      \"type\": \"text\",\n      \"options\": [],\n      \"relation\": null,\n      \"definedBy\": \"person\"\n    },\n    {\n      \"name\": \"Shelf\",\n      \"type\": \"select\",\n      \"options\": [\n        {\n          \"value\": \"Reading\",\n          \"color\": \"gray\"\n        },\n        {\n          \"value\": \"Done\",\n          \"color\": \"gray\"\n        },\n        {\n          \"value\": \"Later\",\n          \"color\": \"gray\"\n        }\n      ],\n      \"relation\": null,\n      \"definedBy\": \"person\"\n    },\n    {\n      \"name\": \"Employer\",\n      \"type\": \"relation\",\n      \"relation\": {\n        \"target\": \"company\",\n        \"many\": true,\n        \"inverse\": \"Staff\"\n      },\n      \"definedBy\": \"person\"\n    }\n  ],\n  \"hasFields\": true,\n  \"extends\": null,\n  \"ancestors\": [],\n  \"template\": null,\n  \"preset\": null,\n  \"ownPreset\": null\n}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "tags",
+        "schema",
+        "show",
+        "Nobody"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Tag has no fields: Nobody\n"
+    },
+    {
+      "argv": [
+        "tags",
+        "schema",
+        "show"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing tag name\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "tags",
+        "schema",
+        "move-field",
+        "Person",
+        "Shelf",
+        "0"
+      ],
+      "exit": 0,
+      "stdout": "{\"tag\":\"person\",\"changed\":true,\"schema\":{\"name\":\"Person\",\"key\":\"person\",\"color\":\"#111111\",\"icon\":null,\"editable\":true,\"ownFields\":[{\"name\":\"Shelf\",\"type\":\"select\",\"options\":[{\"value\":\"Reading\",\"color\":\"gray\"},{\"value\":\"Done\",\"color\":\"gray\"},{\"value\":\"Later\",\"color\":\"gray\"}],\"relation\":null,\"definedBy\":\"person\"},{\"name\":\"Born\",\"type\":\"date\",\"showOnCalendar\":false,\"relation\":null,\"definedBy\":\"person\"},{\"name\":\"Role\",\"type\":\"text\",\"options\":[],\"relation\":null,\"definedBy\":\"person\"},{\"name\":\"Employer\",\"type\":\"relation\",\"relation\":{\"target\":\"company\",\"many\":true,\"inverse\":\"Staff\"},\"definedBy\":\"person\"}],\"inherited\":[],\"effectiveFields\":[{\"name\":\"Shelf\",\"type\":\"select\",\"options\":[{\"value\":\"Reading\",\"color\":\"gray\"},{\"value\":\"Done\",\"color\":\"gray\"},{\"value\":\"Later\",\"color\":\"gray\"}],\"relation\":null,\"definedBy\":\"person\"},{\"name\":\"Born\",\"type\":\"date\",\"showOnCalendar\":false,\"relation\":null,\"definedBy\":\"person\"},{\"name\":\"Role\",\"type\":\"text\",\"options\":[],\"relation\":null,\"definedBy\":\"person\"},{\"name\":\"Employer\",\"type\":\"relation\",\"relation\":{\"target\":\"company\",\"many\":true,\"inverse\":\"Staff\"},\"definedBy\":\"person\"}],\"hasFields\":true,\"extends\":null,\"ancestors\":[],\"template\":null,\"preset\":null,\"ownPreset\":null}}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tags",
+        "schema",
+        "move-field",
+        "Person",
+        "Shelf",
+        "0"
+      ],
+      "exit": 0,
+      "stdout": "{\"tag\":\"person\",\"changed\":false,\"schema\":{\"name\":\"Person\",\"key\":\"person\",\"color\":\"#111111\",\"icon\":null,\"editable\":true,\"ownFields\":[{\"name\":\"Shelf\",\"type\":\"select\",\"options\":[{\"value\":\"Reading\",\"color\":\"gray\"},{\"value\":\"Done\",\"color\":\"gray\"},{\"value\":\"Later\",\"color\":\"gray\"}],\"relation\":null,\"definedBy\":\"person\"},{\"name\":\"Born\",\"type\":\"date\",\"showOnCalendar\":false,\"relation\":null,\"definedBy\":\"person\"},{\"name\":\"Role\",\"type\":\"text\",\"options\":[],\"relation\":null,\"definedBy\":\"person\"},{\"name\":\"Employer\",\"type\":\"relation\",\"relation\":{\"target\":\"company\",\"many\":true,\"inverse\":\"Staff\"},\"definedBy\":\"person\"}],\"inherited\":[],\"effectiveFields\":[{\"name\":\"Shelf\",\"type\":\"select\",\"options\":[{\"value\":\"Reading\",\"color\":\"gray\"},{\"value\":\"Done\",\"color\":\"gray\"},{\"value\":\"Later\",\"color\":\"gray\"}],\"relation\":null,\"definedBy\":\"person\"},{\"name\":\"Born\",\"type\":\"date\",\"showOnCalendar\":false,\"relation\":null,\"definedBy\":\"person\"},{\"name\":\"Role\",\"type\":\"text\",\"options\":[],\"relation\":null,\"definedBy\":\"person\"},{\"name\":\"Employer\",\"type\":\"relation\",\"relation\":{\"target\":\"company\",\"many\":true,\"inverse\":\"Staff\"},\"definedBy\":\"person\"}],\"hasFields\":true,\"extends\":null,\"ancestors\":[],\"template\":null,\"preset\":null,\"ownPreset\":null}}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "tags",
+        "schema",
+        "move-field",
+        "Person",
+        "Missing",
+        "0"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "This tag has no field named \"Missing\"\n"
+    },
+    {
+      "argv": [
+        "tags",
+        "schema",
+        "move-field",
+        "Person",
+        "Shelf",
+        "first"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "index must be a whole number\n"
+    },
+    {
+      "argv": [
+        "tags",
+        "schema",
+        "move-field",
+        "Person",
+        "Shelf"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing index\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "tags",
+        "schema",
+        "set-relation",
+        "Person",
+        "Employer",
+        "--target",
+        "Org"
+      ],
+      "exit": 0,
+      "stdout": "{\"tag\":\"person\",\"changed\":true,\"schema\":{\"name\":\"Person\",\"key\":\"person\",\"color\":\"#111111\",\"icon\":null,\"editable\":true,\"ownFields\":[{\"name\":\"Shelf\",\"type\":\"select\",\"options\":[{\"value\":\"Reading\",\"color\":\"gray\"},{\"value\":\"Done\",\"color\":\"gray\"},{\"value\":\"Later\",\"color\":\"gray\"}],\"relation\":null,\"definedBy\":\"person\"},{\"name\":\"Born\",\"type\":\"date\",\"showOnCalendar\":false,\"relation\":null,\"definedBy\":\"person\"},{\"name\":\"Role\",\"type\":\"text\",\"options\":[],\"relation\":null,\"definedBy\":\"person\"},{\"name\":\"Employer\",\"type\":\"relation\",\"relation\":{\"target\":\"org\",\"many\":false,\"inverse\":null},\"definedBy\":\"person\"}],\"inherited\":[],\"effectiveFields\":[{\"name\":\"Shelf\",\"type\":\"select\",\"options\":[{\"value\":\"Reading\",\"color\":\"gray\"},{\"value\":\"Done\",\"color\":\"gray\"},{\"value\":\"Later\",\"color\":\"gray\"}],\"relation\":null,\"definedBy\":\"person\"},{\"name\":\"Born\",\"type\":\"date\",\"showOnCalendar\":false,\"relation\":null,\"definedBy\":\"person\"},{\"name\":\"Role\",\"type\":\"text\",\"options\":[],\"relation\":null,\"definedBy\":\"person\"},{\"name\":\"Employer\",\"type\":\"relation\",\"relation\":{\"target\":\"org\",\"many\":false,\"inverse\":null},\"definedBy\":\"person\"}],\"hasFields\":true,\"extends\":null,\"ancestors\":[],\"template\":null,\"preset\":null,\"ownPreset\":null}}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "tags",
+        "schema",
+        "set-relation",
+        "Person",
+        "Employer"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Pass --target <tag> for a relation field\n"
+    },
+    {
+      "argv": [
+        "tags",
+        "schema",
+        "set-relation",
+        "Person",
+        "Nope",
+        "--target",
+        "Org"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "This tag has no field named \"Nope\"\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "tags",
+        "schema",
+        "set-template",
+        "Person",
+        "none"
+      ],
+      "exit": 0,
+      "stdout": "{\"tag\":\"person\",\"changed\":false,\"schema\":{\"name\":\"Person\",\"key\":\"person\",\"color\":\"#111111\",\"icon\":null,\"editable\":true,\"ownFields\":[{\"name\":\"Shelf\",\"type\":\"select\",\"options\":[{\"value\":\"Reading\",\"color\":\"gray\"},{\"value\":\"Done\",\"color\":\"gray\"},{\"value\":\"Later\",\"color\":\"gray\"}],\"relation\":null,\"definedBy\":\"person\"},{\"name\":\"Born\",\"type\":\"date\",\"showOnCalendar\":false,\"relation\":null,\"definedBy\":\"person\"},{\"name\":\"Role\",\"type\":\"text\",\"options\":[],\"relation\":null,\"definedBy\":\"person\"},{\"name\":\"Employer\",\"type\":\"relation\",\"relation\":{\"target\":\"org\",\"many\":false,\"inverse\":null},\"definedBy\":\"person\"}],\"inherited\":[],\"effectiveFields\":[{\"name\":\"Shelf\",\"type\":\"select\",\"options\":[{\"value\":\"Reading\",\"color\":\"gray\"},{\"value\":\"Done\",\"color\":\"gray\"},{\"value\":\"Later\",\"color\":\"gray\"}],\"relation\":null,\"definedBy\":\"person\"},{\"name\":\"Born\",\"type\":\"date\",\"showOnCalendar\":false,\"relation\":null,\"definedBy\":\"person\"},{\"name\":\"Role\",\"type\":\"text\",\"options\":[],\"relation\":null,\"definedBy\":\"person\"},{\"name\":\"Employer\",\"type\":\"relation\",\"relation\":{\"target\":\"org\",\"many\":false,\"inverse\":null},\"definedBy\":\"person\"}],\"hasFields\":true,\"extends\":null,\"ancestors\":[],\"template\":null,\"preset\":null,\"ownPreset\":null}}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "tags",
+        "schema",
+        "set-template",
+        "Person",
+        "missing-template",
+        "--autofill"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Template not found: missing-template\n"
+    },
+    {
+      "argv": [
+        "tags",
+        "schema",
+        "set-template",
+        "Person"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing template id (or \"none\")\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "tags",
+        "schema",
+        "add-field",
+        "Employee",
+        "Badge",
+        "--type",
+        "number"
+      ],
+      "exit": 0,
+      "stdout": "{\"tag\":\"employee\",\"changed\":true,\"schema\":{\"name\":\"Employee\",\"key\":\"employee\",\"color\":\"#222222\",\"icon\":null,\"editable\":true,\"ownFields\":[{\"name\":\"Badge\",\"type\":\"number\",\"options\":[],\"relation\":null,\"definedBy\":\"employee\"}],\"inherited\":[],\"effectiveFields\":[{\"name\":\"Badge\",\"type\":\"number\",\"options\":[],\"relation\":null,\"definedBy\":\"employee\"}],\"hasFields\":true,\"extends\":null,\"ancestors\":[],\"template\":null,\"preset\":null,\"ownPreset\":null}}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tags",
+        "schema",
+        "set-extends",
+        "Employee",
+        "Person"
+      ],
+      "exit": 0,
+      "stdout": "{\"tag\":\"employee\",\"changed\":true,\"schema\":{\"name\":\"Employee\",\"key\":\"employee\",\"color\":\"#222222\",\"icon\":null,\"editable\":true,\"ownFields\":[{\"name\":\"Badge\",\"type\":\"number\",\"options\":[],\"relation\":null,\"definedBy\":\"employee\"}],\"inherited\":[{\"from\":\"person\",\"fields\":[{\"name\":\"Shelf\",\"type\":\"select\",\"options\":[{\"value\":\"Reading\",\"color\":\"gray\"},{\"value\":\"Done\",\"color\":\"gray\"},{\"value\":\"Later\",\"color\":\"gray\"}],\"relation\":null,\"definedBy\":\"person\"},{\"name\":\"Born\",\"type\":\"date\",\"showOnCalendar\":false,\"relation\":null,\"definedBy\":\"person\"},{\"name\":\"Role\",\"type\":\"text\",\"options\":[],\"relation\":null,\"definedBy\":\"person\"},{\"name\":\"Employer\",\"type\":\"relation\",\"relation\":{\"target\":\"org\",\"many\":false,\"inverse\":null},\"definedBy\":\"person\"}]}],\"effectiveFields\":[{\"name\":\"Shelf\",\"type\":\"select\",\"options\":[{\"value\":\"Reading\",\"color\":\"gray\"},{\"value\":\"Done\",\"color\":\"gray\"},{\"value\":\"Later\",\"color\":\"gray\"}],\"relation\":null,\"definedBy\":\"person\"},{\"name\":\"Born\",\"type\":\"date\",\"showOnCalendar\":false,\"relation\":null,\"definedBy\":\"person\"},{\"name\":\"Role\",\"type\":\"text\",\"options\":[],\"relation\":null,\"definedBy\":\"person\"},{\"name\":\"Employer\",\"type\":\"relation\",\"relation\":{\"target\":\"org\",\"many\":false,\"inverse\":null},\"definedBy\":\"person\"},{\"name\":\"Badge\",\"type\":\"number\",\"options\":[],\"relation\":null,\"definedBy\":\"employee\"}],\"hasFields\":true,\"extends\":\"person\",\"ancestors\":[\"person\"],\"template\":null,\"preset\":null,\"ownPreset\":null}}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "tags",
+        "schema",
+        "set-extends",
+        "Person",
+        "Employee"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "#employee already takes its fields from this tag\n"
+    },
+    {
+      "argv": [
+        "tags",
+        "schema",
+        "set-extends",
+        "Employee",
+        "none"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "This stops #Employee inheriting: Shelf, Born, Role, Employer. Pass --yes to continue\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "tags",
+        "schema",
+        "set-extends",
+        "Employee",
+        "none",
+        "--yes"
+      ],
+      "exit": 0,
+      "stdout": "{\"tag\":\"employee\",\"changed\":true,\"schema\":{\"name\":\"Employee\",\"key\":\"employee\",\"color\":\"#222222\",\"icon\":null,\"editable\":true,\"ownFields\":[{\"name\":\"Badge\",\"type\":\"number\",\"options\":[],\"relation\":null,\"definedBy\":\"employee\"}],\"inherited\":[],\"effectiveFields\":[{\"name\":\"Badge\",\"type\":\"number\",\"options\":[],\"relation\":null,\"definedBy\":\"employee\"}],\"hasFields\":true,\"extends\":null,\"ancestors\":[],\"template\":null,\"preset\":null,\"ownPreset\":null}}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tags",
+        "schema",
+        "set-extends",
+        "Employee",
+        "Person"
+      ],
+      "exit": 0,
+      "stdout": "{\"tag\":\"employee\",\"changed\":true,\"schema\":{\"name\":\"Employee\",\"key\":\"employee\",\"color\":\"#222222\",\"icon\":null,\"editable\":true,\"ownFields\":[{\"name\":\"Badge\",\"type\":\"number\",\"options\":[],\"relation\":null,\"definedBy\":\"employee\"}],\"inherited\":[{\"from\":\"person\",\"fields\":[{\"name\":\"Shelf\",\"type\":\"select\",\"options\":[{\"value\":\"Reading\",\"color\":\"gray\"},{\"value\":\"Done\",\"color\":\"gray\"},{\"value\":\"Later\",\"color\":\"gray\"}],\"relation\":null,\"definedBy\":\"person\"},{\"name\":\"Born\",\"type\":\"date\",\"showOnCalendar\":false,\"relation\":null,\"definedBy\":\"person\"},{\"name\":\"Role\",\"type\":\"text\",\"options\":[],\"relation\":null,\"definedBy\":\"person\"},{\"name\":\"Employer\",\"type\":\"relation\",\"relation\":{\"target\":\"org\",\"many\":false,\"inverse\":null},\"definedBy\":\"person\"}]}],\"effectiveFields\":[{\"name\":\"Shelf\",\"type\":\"select\",\"options\":[{\"value\":\"Reading\",\"color\":\"gray\"},{\"value\":\"Done\",\"color\":\"gray\"},{\"value\":\"Later\",\"color\":\"gray\"}],\"relation\":null,\"definedBy\":\"person\"},{\"name\":\"Born\",\"type\":\"date\",\"showOnCalendar\":false,\"relation\":null,\"definedBy\":\"person\"},{\"name\":\"Role\",\"type\":\"text\",\"options\":[],\"relation\":null,\"definedBy\":\"person\"},{\"name\":\"Employer\",\"type\":\"relation\",\"relation\":{\"target\":\"org\",\"many\":false,\"inverse\":null},\"definedBy\":\"person\"},{\"name\":\"Badge\",\"type\":\"number\",\"options\":[],\"relation\":null,\"definedBy\":\"employee\"}],\"hasFields\":true,\"extends\":\"person\",\"ancestors\":[\"person\"],\"template\":null,\"preset\":null,\"ownPreset\":null}}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "tags",
+        "schema",
+        "set-extends",
+        "Employee",
+        "Nobody"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "This stops #Employee inheriting: Shelf, Born, Role, Employer. Pass --yes to continue\n"
+    },
+    {
+      "argv": [
+        "tags",
+        "schema",
+        "set-extends",
+        "Employee"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing parent tag (or \"none\")\n"
+    },
+    {
+      "argv": [
+        "tags",
+        "schema",
+        "add-field",
+        "Employee",
+        "Role",
+        "--type",
+        "text"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "#person already has a field named \"Role\"\n"
+    },
+    {
+      "argv": [
+        "tags",
+        "schema",
+        "remove-field",
+        "Employee",
+        "Role"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Removing \"Role\" from #Employee leaves 0 filled value(s) in place but hides them. Pass --yes to remove the field\n"
+    },
+    {
+      "argv": [
+        "tags",
+        "schema",
+        "remove-field",
+        "Person",
+        "Role"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Removing \"Role\" from #Person leaves 0 filled value(s) in place but hides them. Pass --yes to remove the field\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "tags",
+        "schema",
+        "remove-field",
+        "Person",
+        "Role",
+        "--yes"
+      ],
+      "exit": 0,
+      "stdout": "{\"tag\":\"person\",\"changed\":true,\"schema\":{\"name\":\"Person\",\"key\":\"person\",\"color\":\"#111111\",\"icon\":null,\"editable\":true,\"ownFields\":[{\"name\":\"Shelf\",\"type\":\"select\",\"options\":[{\"value\":\"Reading\",\"color\":\"gray\"},{\"value\":\"Done\",\"color\":\"gray\"},{\"value\":\"Later\",\"color\":\"gray\"}],\"relation\":null,\"definedBy\":\"person\"},{\"name\":\"Born\",\"type\":\"date\",\"showOnCalendar\":false,\"relation\":null,\"definedBy\":\"person\"},{\"name\":\"Employer\",\"type\":\"relation\",\"relation\":{\"target\":\"org\",\"many\":false,\"inverse\":null},\"definedBy\":\"person\"}],\"inherited\":[],\"effectiveFields\":[{\"name\":\"Shelf\",\"type\":\"select\",\"options\":[{\"value\":\"Reading\",\"color\":\"gray\"},{\"value\":\"Done\",\"color\":\"gray\"},{\"value\":\"Later\",\"color\":\"gray\"}],\"relation\":null,\"definedBy\":\"person\"},{\"name\":\"Born\",\"type\":\"date\",\"showOnCalendar\":false,\"relation\":null,\"definedBy\":\"person\"},{\"name\":\"Employer\",\"type\":\"relation\",\"relation\":{\"target\":\"org\",\"many\":false,\"inverse\":null},\"definedBy\":\"person\"}],\"hasFields\":true,\"extends\":null,\"ancestors\":[],\"template\":null,\"preset\":null,\"ownPreset\":null}}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tags",
+        "schema",
+        "remove-field",
+        "Person",
+        "Missing",
+        "--yes"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "This tag has no field named \"Missing\"\n"
+    },
+    {
+      "argv": [
+        "tags",
+        "schema",
+        "remove-field",
+        "Person"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing field name\n"
+    },
+    {
+      "argv": [
+        "tags",
+        "schema",
+        "rename-field",
+        "Person",
+        "Shelf",
+        "Rack"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Renaming a field rewrites the property in every note and task, with progress and resume. It needs the Memry desktop app.\n"
+    },
+    {
+      "argv": [
+        "tags",
+        "schema",
+        "add-preset",
+        "person"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Presets create a localized tag and template. It needs the Memry desktop app.\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "tags",
+        "schema"
+      ],
+      "exit": 0,
+      "stdout": "{\"tags\":{\"employee\":{\"name\":\"Employee\",\"key\":\"employee\",\"color\":\"#222222\",\"icon\":null,\"editable\":true,\"ownFields\":[{\"name\":\"Badge\",\"type\":\"number\",\"options\":[],\"relation\":null,\"definedBy\":\"employee\"}],\"inherited\":[{\"from\":\"person\",\"fields\":[{\"name\":\"Shelf\",\"type\":\"select\",\"options\":[{\"value\":\"Reading\",\"color\":\"gray\"},{\"value\":\"Done\",\"color\":\"gray\"},{\"value\":\"Later\",\"color\":\"gray\"}],\"relation\":null,\"definedBy\":\"person\"},{\"name\":\"Born\",\"type\":\"date\",\"showOnCalendar\":false,\"relation\":null,\"definedBy\":\"person\"},{\"name\":\"Employer\",\"type\":\"relation\",\"relation\":{\"target\":\"org\",\"many\":false,\"inverse\":null},\"definedBy\":\"person\"}]}],\"effectiveFields\":[{\"name\":\"Shelf\",\"type\":\"select\",\"options\":[{\"value\":\"Reading\",\"color\":\"gray\"},{\"value\":\"Done\",\"color\":\"gray\"},{\"value\":\"Later\",\"color\":\"gray\"}],\"relation\":null,\"definedBy\":\"person\"},{\"name\":\"Born\",\"type\":\"date\",\"showOnCalendar\":false,\"relation\":null,\"definedBy\":\"person\"},{\"name\":\"Employer\",\"type\":\"relation\",\"relation\":{\"target\":\"org\",\"many\":false,\"inverse\":null},\"definedBy\":\"person\"},{\"name\":\"Badge\",\"type\":\"number\",\"options\":[],\"relation\":null,\"definedBy\":\"employee\"}],\"hasFields\":true,\"extends\":\"person\",\"ancestors\":[\"person\"],\"template\":null,\"preset\":null,\"ownPreset\":null},\"person\":{\"name\":\"Person\",\"key\":\"person\",\"color\":\"#111111\",\"icon\":null,\"editable\":true,\"ownFields\":[{\"name\":\"Shelf\",\"type\":\"select\",\"options\":[{\"value\":\"Reading\",\"color\":\"gray\"},{\"value\":\"Done\",\"color\":\"gray\"},{\"value\":\"Later\",\"color\":\"gray\"}],\"relation\":null,\"definedBy\":\"person\"},{\"name\":\"Born\",\"type\":\"date\",\"showOnCalendar\":false,\"relation\":null,\"definedBy\":\"person\"},{\"name\":\"Employer\",\"type\":\"relation\",\"relation\":{\"target\":\"org\",\"many\":false,\"inverse\":null},\"definedBy\":\"person\"}],\"inherited\":[],\"effectiveFields\":[{\"name\":\"Shelf\",\"type\":\"select\",\"options\":[{\"value\":\"Reading\",\"color\":\"gray\"},{\"value\":\"Done\",\"color\":\"gray\"},{\"value\":\"Later\",\"color\":\"gray\"}],\"relation\":null,\"definedBy\":\"person\"},{\"name\":\"Born\",\"type\":\"date\",\"showOnCalendar\":false,\"relation\":null,\"definedBy\":\"person\"},{\"name\":\"Employer\",\"type\":\"relation\",\"relation\":{\"target\":\"org\",\"many\":false,\"inverse\":null},\"definedBy\":\"person\"}],\"hasFields\":true,\"extends\":null,\"ancestors\":[],\"template\":null,\"preset\":null,\"ownPreset\":null}},\"objects\":{\"<id2>\":\"person\",\"<id1>\":\"person\"}}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "tags",
+        "schema"
+      ],
+      "exit": 0,
+      "stdout": "{\n  \"tags\": {\n    \"employee\": {\n      \"name\": \"Employee\",\n      \"key\": \"employee\",\n      \"color\": \"#222222\",\n      \"icon\": null,\n      \"editable\": true,\n      \"ownFields\": [\n        {\n          \"name\": \"Badge\",\n          \"type\": \"number\",\n          \"options\": [],\n          \"relation\": null,\n          \"definedBy\": \"employee\"\n        }\n      ],\n      \"inherited\": [\n        {\n          \"from\": \"person\",\n          \"fields\": [\n            {\n              \"name\": \"Shelf\",\n              \"type\": \"select\",\n              \"options\": [\n                {\n                  \"value\": \"Reading\",\n                  \"color\": \"gray\"\n                },\n                {\n                  \"value\": \"Done\",\n                  \"color\": \"gray\"\n                },\n                {\n                  \"value\": \"Later\",\n                  \"color\": \"gray\"\n                }\n              ],\n              \"relation\": null,\n              \"definedBy\": \"person\"\n            },\n            {\n              \"name\": \"Born\",\n              \"type\": \"date\",\n              \"showOnCalendar\": false,\n              \"relation\": null,\n              \"definedBy\": \"person\"\n            },\n            {\n              \"name\": \"Employer\",\n              \"type\": \"relation\",\n              \"relation\": {\n                \"target\": \"org\",\n                \"many\": false,\n                \"inverse\": null\n              },\n              \"definedBy\": \"person\"\n            }\n          ]\n        }\n      ],\n      \"effectiveFields\": [\n        {\n          \"name\": \"Shelf\",\n          \"type\": \"select\",\n          \"options\": [\n            {\n              \"value\": \"Reading\",\n              \"color\": \"gray\"\n            },\n            {\n              \"value\": \"Done\",\n              \"color\": \"gray\"\n            },\n            {\n              \"value\": \"Later\",\n              \"color\": \"gray\"\n            }\n          ],\n          \"relation\": null,\n          \"definedBy\": \"person\"\n        },\n        {\n          \"name\": \"Born\",\n          \"type\": \"date\",\n          \"showOnCalendar\": false,\n          \"relation\": null,\n          \"definedBy\": \"person\"\n        },\n        {\n          \"name\": \"Employer\",\n          \"type\": \"relation\",\n          \"relation\": {\n            \"target\": \"org\",\n            \"many\": false,\n            \"inverse\": null\n          },\n          \"definedBy\": \"person\"\n        },\n        {\n          \"name\": \"Badge\",\n          \"type\": \"number\",\n          \"options\": [],\n          \"relation\": null,\n          \"definedBy\": \"employee\"\n        }\n      ],\n      \"hasFields\": true,\n      \"extends\": \"person\",\n      \"ancestors\": [\n        \"person\"\n      ],\n      \"template\": null,\n      \"preset\": null,\n      \"ownPreset\": null\n    },\n    \"person\": {\n      \"name\": \"Person\",\n      \"key\": \"person\",\n      \"color\": \"#111111\",\n      \"icon\": null,\n      \"editable\": true,\n      \"ownFields\": [\n        {\n          \"name\": \"Shelf\",\n          \"type\": \"select\",\n          \"options\": [\n            {\n              \"value\": \"Reading\",\n              \"color\": \"gray\"\n            },\n            {\n              \"value\": \"Done\",\n              \"color\": \"gray\"\n            },\n            {\n              \"value\": \"Later\",\n              \"color\": \"gray\"\n            }\n          ],\n          \"relation\": null,\n          \"definedBy\": \"person\"\n        },\n        {\n          \"name\": \"Born\",\n          \"type\": \"date\",\n          \"showOnCalendar\": false,\n          \"relation\": null,\n          \"definedBy\": \"person\"\n        },\n        {\n          \"name\": \"Employer\",\n          \"type\": \"relation\",\n          \"relation\": {\n            \"target\": \"org\",\n            \"many\": false,\n            \"inverse\": null\n          },\n          \"definedBy\": \"person\"\n        }\n      ],\n      \"inherited\": [],\n      \"effectiveFields\": [\n        {\n          \"name\": \"Shelf\",\n          \"type\": \"select\",\n          \"options\": [\n            {\n              \"value\": \"Reading\",\n              \"color\": \"gray\"\n            },\n            {\n              \"value\": \"Done\",\n              \"color\": \"gray\"\n            },\n            {\n              \"value\": \"Later\",\n              \"color\": \"gray\"\n            }\n          ],\n          \"relation\": null,\n          \"definedBy\": \"person\"\n        },\n        {\n          \"name\": \"Born\",\n          \"type\": \"date\",\n          \"showOnCalendar\": false,\n          \"relation\": null,\n          \"definedBy\": \"person\"\n        },\n        {\n          \"name\": \"Employer\",\n          \"type\": \"relation\",\n          \"relation\": {\n            \"target\": \"org\",\n            \"many\": false,\n            \"inverse\": null\n          },\n          \"definedBy\": \"person\"\n        }\n      ],\n      \"hasFields\": true,\n      \"extends\": null,\n      \"ancestors\": [],\n      \"template\": null,\n      \"preset\": null,\n      \"ownPreset\": null\n    }\n  },\n  \"objects\": {\n    \"<id2>\": \"person\",\n    \"<id1>\": \"person\"\n  }\n}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tags",
+        "list"
+      ],
+      "exit": 0,
+      "stdout": "[{\"name\":\"Employee\",\"color\":\"#222222\",\"noteCount\":0,\"taskCount\":0,\"inboxCount\":0,\"totalCount\":0},{\"name\":\"person\",\"color\":\"#111111\",\"noteCount\":2,\"taskCount\":0,\"inboxCount\":0,\"totalCount\":2}]\n",
+      "stderr": ""
+    }
+  ]
+}

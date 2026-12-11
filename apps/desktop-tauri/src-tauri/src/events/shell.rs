@@ -49,3 +49,12 @@ pub struct FlushRequestedEvent {
 pub struct MenuCommandInvokedEvent {
     pub command: String,
 }
+
+/// No browser opened for a page the user waits on (a sign-in, the checkout, the billing portal):
+/// the main window shows `url` to copy and open by hand (`shell::external::open_url_or_offer`).
+/// The sign-in loopback keeps waiting meanwhile.
+#[derive(Debug, Clone, Serialize, serde::Deserialize, specta::Type, tauri_specta::Event)]
+#[serde(rename_all = "camelCase")]
+pub struct ExternalLinkOfferedEvent {
+    pub url: String,
+}

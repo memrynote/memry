@@ -1735,5 +1735,13 @@
     "entryJoin": "Tham gia bản beta",
     "entrySent": "Đã gửi lời mời đến {email}",
     "sendAgain": "Gửi lại"
+  },
+  "externalLink": {
+    "title": "Không thể mở trình duyệt của bạn.",
+    "body": "Sao chép liên kết và mở trong trình duyệt trên máy tính này. Hãy để memrynote mở cho đến khi bạn hoàn tất.",
+    "label": "Liên kết",
+    "copy": "Sao chép liên kết",
+    "copied": "Đã sao chép liên kết.",
+    "copyFailed": "Không thể sao chép liên kết. Hãy chọn và sao chép từ trường ở trên."
   }
 }
