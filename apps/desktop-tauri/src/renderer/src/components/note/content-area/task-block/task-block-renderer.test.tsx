@@ -384,6 +384,25 @@ describe('TaskBlockRenderer', () => {
     expect(mocks.update).toHaveBeenCalledWith({ id: 'child', parentId: null })
   })
 
+  it('promotes a nested task on the Shift+Tab WebKitGTK reports as an unidentified key (#7379)', () => {
+    const parent = makeBlock({ taskId: 'parent', title: 'Parent' })
+    const child = makeBlock({ taskId: 'child', title: 'Child' })
+    child.id = 'child-block'
+    const nestedChild = { ...child, props: { ...child.props, parentTaskId: 'parent' } }
+    const nestedParent = { ...parent, children: [nestedChild] }
+    const editor = makeEditor([nestedParent])
+
+    render(<TaskBlockRenderer block={nestedChild} editor={editor} />)
+    fireEvent.click(screen.getByText('Loaded task'))
+    fireEvent.keyDown(screen.getByDisplayValue('Child'), {
+      key: 'Unidentified',
+      code: 'Tab',
+      shiftKey: true
+    })
+
+    expect(mocks.update).toHaveBeenCalledWith({ id: 'child', parentId: null })
+  })
+
   it('syncs loaded service data back into block props', async () => {
     const editor = makeEditor()
     const block = makeBlock({ title: 'Stale title', checked: false })

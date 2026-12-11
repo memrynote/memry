@@ -36,6 +36,7 @@ import {
 } from './comment-body'
 import { CommentFormatToolbar } from './comment-format-toolbar'
 import type { SubmitCommentInput } from './use-critic-markup-review'
+import { isTabKey } from '@/lib/keyboard-event-key'
 
 interface CommentComposerProps {
   targetId?: string
@@ -114,7 +115,7 @@ export function CommentComposer({
         return true
       }
 
-      if ((event.key === 'Enter' || event.key === 'Tab') && selectedMentionIndex >= 0) {
+      if ((event.key === 'Enter' || isTabKey(event)) && selectedMentionIndex >= 0) {
         const item = mentionItems[selectedMentionIndex]
         if (!item) return false
         event.preventDefault()

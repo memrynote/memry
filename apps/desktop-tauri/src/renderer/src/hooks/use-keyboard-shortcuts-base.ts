@@ -7,6 +7,7 @@ import { useEffect, useRef } from 'react'
 import { hintModeActiveRef } from '@/contexts/hint-mode'
 import { getVaultSwitchState } from '@/lib/vault-switch-state'
 import { isInputFocused } from '@/hooks/use-keyboard-shortcuts'
+import { chordKeyFromEvent, isComposedKey, physicalKey } from '@/lib/keyboard-event-key'
 import type { ShortcutBinding } from '@memry/contracts/settings-schemas'
 
 // =============================================================================
@@ -70,46 +71,6 @@ export const getModifierSymbol = (modifier: 'meta' | 'ctrl' | 'shift' | 'alt'): 
 // =============================================================================
 // MATCHING
 // =============================================================================
-
-const PUNCTUATION_BY_CODE: Record<string, string> = {
-  Backslash: '\\',
-  BracketLeft: '[',
-  BracketRight: ']',
-  Minus: '-',
-  Equal: '=',
-  Slash: '/',
-  Comma: ',',
-  Period: '.',
-  Semicolon: ';',
-  Quote: "'",
-  Backquote: '`',
-  Tab: 'Tab'
-}
-
-/**
- * The US-layout character printed on a physical key, e.g. `KeyW` -> `w`, or
- * the named key (`Tab`).
- */
-export const physicalKey = (code: string): string | null => {
-  if (/^Key[A-Z]$/.test(code)) return code.slice(3).toLowerCase()
-  if (/^Digit\d$/.test(code)) return code.slice(5)
-  return PUNCTUATION_BY_CODE[code] ?? null
-}
-
-/**
- * `e.key` that no chord could name: an Option-composed character on macOS
- * (⌥⌘W reports `∑`), a dead key, a letter from a non-Latin layout, or a key
- * the engine left unnamed (WebKitGTK reports Shift+Tab as `Unidentified`).
- */
-export const isComposedKey = (key: string): boolean =>
-  key === 'Dead' || key === 'Unidentified' || (key.length === 1 && (key < ' ' || key > '~'))
-
-/**
- * The key a recorded chord should store: `e.key`, unless the layout composed
- * it into a character that would only ever match on the same layout.
- */
-export const chordKeyFromEvent = (e: KeyboardEvent): string =>
-  isComposedKey(e.key) ? (physicalKey(e.code) ?? e.key) : e.key
 
 /**
  * The chord a keystroke records in Settings → Shortcuts. `meta` is the

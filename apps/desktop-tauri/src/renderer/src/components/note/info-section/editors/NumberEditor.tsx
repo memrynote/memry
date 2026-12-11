@@ -2,6 +2,7 @@ import { useState, useRef, useEffect, useCallback } from 'react'
 import { cn } from '@/lib/utils'
 import { useT } from '@memry/i18n/renderer'
 import { isWindowBlur } from '@/lib/inline-rename-focus'
+import { isTabKey } from '@/lib/keyboard-event-key'
 
 interface NumberEditorProps {
   value: number | null
@@ -78,7 +79,6 @@ export function NumberEditor({
       const allowedKeys = [
         'Backspace',
         'Delete',
-        'Tab',
         'ArrowLeft',
         'ArrowRight',
         'ArrowUp',
@@ -86,7 +86,7 @@ export function NumberEditor({
         'Home',
         'End'
       ]
-      if (allowedKeys.includes(e.key)) return
+      if (isTabKey(e) || allowedKeys.includes(e.key)) return
 
       // Allow Ctrl/Cmd shortcuts (copy, paste, select all, cut)
       if ((e.ctrlKey || e.metaKey) && ['a', 'c', 'v', 'x'].includes(e.key.toLowerCase())) return

@@ -44,6 +44,7 @@ import {
 import type { QuickAddSpanKind } from '@/lib/quick-add-parser'
 import type { Priority, RepeatConfig } from '@/data/task-model'
 import type { Project } from '@/data/tasks-data'
+import { isTabKey } from '@/lib/keyboard-event-key'
 
 /** Focus accent when a surface does not supply its own (Inbox's amber). */
 export const CAPTURE_ACCENT_DEFAULT = '#f59e0b'
@@ -515,7 +516,7 @@ export const CaptureBar = ({
           setPickerIndex((prev) => Math.max(prev - 1, 0))
           return
         }
-        if (e.key === 'Enter' || e.key === 'Tab') {
+        if (e.key === 'Enter' || isTabKey(e)) {
           e.preventDefault()
           selectNote(noteOptions[pickerIndex].value)
           return
@@ -535,7 +536,7 @@ export const CaptureBar = ({
       // never captured by accident.
       if (
         ghost &&
-        (e.key === 'Tab' ||
+        (isTabKey(e) ||
           e.key ===
             (getComputedStyle(e.currentTarget).direction === 'rtl' ? 'ArrowLeft' : 'ArrowRight'))
       ) {

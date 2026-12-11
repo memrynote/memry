@@ -5,6 +5,7 @@ import { cn } from '@/lib/utils'
 import type { Task } from '@/data/task-model'
 import { useSubtaskTree } from './subtask-tree-context'
 import { useTaskExpansion } from './task-expansion-context'
+import { isTabKey } from '@/lib/keyboard-event-key'
 
 interface SubtaskDraftRowProps {
   parent: Task
@@ -53,7 +54,7 @@ export const SubtaskDraftRow = ({
       setTitle('')
       return
     }
-    if (e.key === 'Tab' && !e.shiftKey) {
+    if (isTabKey(e) && !e.shiftKey) {
       e.preventDefault()
       if (rowAbove && tree.canAddUnder(rowAbove.id)) {
         expansion?.expand(rowAbove.id)
@@ -61,7 +62,7 @@ export const SubtaskDraftRow = ({
       }
       return
     }
-    if (e.key === 'Tab' && e.shiftKey) {
+    if (isTabKey(e) && e.shiftKey) {
       e.preventDefault()
       if (grandparent) tree.openDraft(grandparent.id)
       return

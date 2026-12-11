@@ -34,6 +34,7 @@ import {
   type PortalExitDetail
 } from './portal-boundary-plugin'
 import { registerEditorPlugin } from '../register-editor-plugin'
+import { isTabKey } from '@/lib/keyboard-event-key'
 
 export const portalKeysPluginKey = new PluginKey('portalKeys')
 
@@ -216,7 +217,7 @@ export function createPortalKeysPlugin(editor: PortalKeysEditor): Plugin {
       handleKeyDown(view: EditorView, event: KeyboardEvent) {
         if (event.metaKey || event.ctrlKey || event.altKey) return false
         const { state } = view
-        if (event.key === 'Tab') {
+        if (isTabKey(event)) {
           const { selection } = state
           if (!(selection instanceof NodeSelection) || !isPortalContainer(selection.node)) {
             return false

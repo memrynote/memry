@@ -21,6 +21,7 @@ import {
 } from '../mention-menu'
 import { blockHasContent } from './use-wiki-link-suggestions'
 import { createLogger } from '@/lib/logger'
+import { isTabKey } from '@/lib/keyboard-event-key'
 
 const log = createLogger('Hook:MentionSuggestions')
 
@@ -305,7 +306,7 @@ export function useMentionSuggestions(
         return
       }
 
-      if (e.key === 'Enter' || e.key === 'Tab' || e.key === 'Escape') {
+      if (e.key === 'Enter' || isTabKey(e) || e.key === 'Escape') {
         e.preventDefault()
         e.stopImmediatePropagation()
         selectCanvasChoice(

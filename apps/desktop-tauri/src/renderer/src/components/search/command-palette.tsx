@@ -40,6 +40,7 @@ import { CONTENT_TYPES, TYPE_ICONS, TYPE_LABEL_KEYS, TYPE_SHORTCUTS } from './se
 import { useOpenSearchItem } from './use-open-search-item'
 import { takeSearchPaletteSeed } from './search-palette-seed'
 import { primaryActionKey } from './search-primary-action'
+import { isTabKey } from '@/lib/keyboard-event-key'
 
 interface CommandPaletteProps {
   open: boolean
@@ -362,7 +363,7 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps): Rea
         toggleType(TYPE_BY_SHORTCUT[e.key])
         return
       }
-      if (e.key === 'Tab' && !e.metaKey && !e.ctrlKey) {
+      if (isTabKey(e) && !e.metaKey && !e.ctrlKey) {
         e.preventDefault()
         if (view === 'results') nextSection(e.shiftKey ? -1 : 1)
       }

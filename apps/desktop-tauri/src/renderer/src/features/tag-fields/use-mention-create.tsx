@@ -16,6 +16,7 @@ import { tagDisplayName } from './tag-display-name'
 import { ObjectAvatar, type ObjectLook } from './object-avatar'
 import { QuickFieldsCard, quickFields, type QuickFieldsTarget } from './quick-fields-card'
 import { tagSchemaQueryKey, useEditTagSchema, useTagSchemas } from './use-tag-schemas'
+import { isTabKey } from '@/lib/keyboard-event-key'
 
 interface CreateMenuState {
   title: string
@@ -105,7 +106,8 @@ export function useMentionCreate(editor: any, containerRef: RefObject<HTMLDivEle
     const onKeyDown = (event: KeyboardEvent): void => {
       const state = menuRef.current
       if (!state || MODIFIERS.has(event.key)) return
-      const handled = ['ArrowDown', 'ArrowUp', 'Enter', 'Tab', 'Escape'].includes(event.key)
+      const handled =
+        isTabKey(event) || ['ArrowDown', 'ArrowUp', 'Enter', 'Escape'].includes(event.key)
       if (handled) {
         event.preventDefault()
         event.stopImmediatePropagation()
@@ -114,7 +116,7 @@ export function useMentionCreate(editor: any, containerRef: RefObject<HTMLDivEle
         const count = state.options.length
         const step = event.key === 'ArrowDown' ? 1 : -1
         setMenuState({ ...state, selectedIndex: (state.selectedIndex + step + count) % count })
-      } else if (event.key === 'Enter' || event.key === 'Tab') {
+      } else if (event.key === 'Enter' || isTabKey(event)) {
         void commit(state.options[state.selectedIndex] ?? null)
       } else {
         editor.insertInlineContent(state.title)

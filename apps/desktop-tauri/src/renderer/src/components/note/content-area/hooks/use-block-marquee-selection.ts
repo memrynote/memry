@@ -14,6 +14,7 @@ import {
   outdentTaskBlock,
   type TaskParents
 } from './task-block-marquee-indent'
+import { isTabKey } from '@/lib/keyboard-event-key'
 
 const log = createLogger('Hook:Marquee')
 
@@ -718,7 +719,7 @@ export function useBlockMarqueeSelection({
       // selection is preserved across the operation so repeated Tab
       // "walks" the group deeper/shallower. Capture-phase + preventDefault
       // beats both PM's own Tab handler and the browser's focus cycling.
-      if (event.key === 'Tab') {
+      if (isTabKey(event)) {
         if (selectedRef.current.size === 0) return
         event.preventDefault()
         event.stopPropagation()

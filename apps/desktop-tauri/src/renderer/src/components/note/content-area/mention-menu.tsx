@@ -28,6 +28,7 @@ import { useT } from '@memry/i18n/renderer'
 import type { DateMentionValue } from './date-mention-popover'
 import { InlineChoiceMenu } from './inline-choice-menu'
 import { NoteMenuIcon } from './note-menu-icon'
+import { isTabKey } from '@/lib/keyboard-event-key'
 
 export type MentionSuggestionItem =
   // Carries no value: the time is read when it is picked, not when the menu opens.
@@ -90,7 +91,7 @@ export function MentionMenu({
   // its two-stage fill (e.g. "@nex" → "next Monday") still works.
   useEffect(() => {
     const handler = (event: KeyboardEvent): void => {
-      if (event.key !== 'Tab') return
+      if (!isTabKey(event)) return
       if (event.shiftKey || event.metaKey || event.ctrlKey || event.altKey) return
       const item = items[selectedIndex ?? 0]
       if (!item || item.kind === 'date-hint') return

@@ -2,6 +2,7 @@ import { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react
 import { useT } from '@memry/i18n/renderer'
 import { Calendar, FileText, Flag, Folder } from '@/lib/icons'
 import { cn } from '@/lib/utils'
+import { isTabKey } from '@/lib/keyboard-event-key'
 
 // ============================================================================
 // TYPES
@@ -152,7 +153,7 @@ export const AutocompleteDropdown = ({
     (e: KeyboardEvent) => {
       if (options.length === 0) return
 
-      switch (e.key) {
+      switch (isTabKey(e) ? 'Tab' : e.key) {
         case 'ArrowDown':
           e.preventDefault()
           setInternalIndex((prev) => Math.min(prev + 1, options.length - 1))
