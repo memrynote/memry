@@ -38,6 +38,7 @@ e2e_commands! {
     ],
     inbox => [e2e_force_inbox_review_tick],
     os_drag => [e2e_os_drag],
+    pdf_inspect => [e2e_pdf_inspect],
     dialog => [e2e_dialog_queue_push, e2e_dialog_queue_clear],
     reveal => [e2e_revealed_paths, e2e_os_opens],
     sticky => [

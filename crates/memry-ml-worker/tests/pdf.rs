@@ -88,6 +88,14 @@ fn a_two_page_pdf_gives_its_text_and_renders() {
 }
 
 #[test]
+fn a_page_size_is_its_media_box_in_points() {
+    let worker = worker();
+    let doc = open(&worker, "two-pages.pdf").expect("open");
+    assert_eq!(doc.page_size(1).expect("page 1"), (612.0, 792.0));
+    assert_eq!(doc.page_size(2).expect("page 2"), (792.0, 612.0));
+}
+
+#[test]
 fn bad_page_numbers_and_edges_fail_the_op_only() {
     let worker = worker();
     let doc = open(&worker, "two-pages.pdf").expect("open");
@@ -95,6 +103,10 @@ fn bad_page_numbers_and_edges_fail_the_op_only() {
     for page in [0, 3, u32::MAX] {
         assert!(
             matches!(doc.page_text(page), Err(WorkerError::Failed(_))),
+            "page {page}"
+        );
+        assert!(
+            matches!(doc.page_size(page), Err(WorkerError::Failed(_))),
             "page {page}"
         );
     }
