@@ -1735,5 +1735,13 @@
     "entryJoin": "Připojit se k betě",
     "entrySent": "Pozvánka odeslána na {email}",
     "sendAgain": "Odeslat znovu"
+  },
+  "externalLink": {
+    "title": "Prohlížeč se nepodařilo otevřít.",
+    "body": "Zkopírujte odkaz a otevřete ho v prohlížeči na tomto počítači. Dokud neskončíte, nechte memrynote otevřený.",
+    "label": "Odkaz",
+    "copy": "Zkopírovat odkaz",
+    "copied": "Odkaz zkopírován.",
+    "copyFailed": "Odkaz se nepodařilo zkopírovat. Vyberte ho a zkopírujte z pole výše."
   }
 }
