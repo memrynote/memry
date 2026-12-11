@@ -40,6 +40,7 @@ pub use crdt::{
 pub use embeddings::{DerivedTable, ImportEmbeddedNote};
 pub use local::{
     ImportInboxJob, ImportInboxTag, ImportInboxUpload, ImportLocalEvent, ImportLocalSetting,
+    ImportSuggestionFeedback,
 };
 #[cfg(feature = "markdown")]
 pub use locks::{ImportFileMode, ImportLockBaseline};
