@@ -62,6 +62,8 @@ mod records;
 mod reimport;
 #[path = "electron_vault_import/replay.rs"]
 mod replay;
+#[path = "electron_vault_import/replay_types.rs"]
+mod replay_types;
 #[path = "electron_vault_import/seed_after_pull.rs"]
 mod seed_after_pull;
 #[path = "electron_vault_import/settings.rs"]
