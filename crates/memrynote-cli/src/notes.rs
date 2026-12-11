@@ -29,8 +29,8 @@ const WRITES: [&str; 6] = [
 ];
 
 /// The [`WRITES`] run on the headless writer ([`notes_write::run`]), the rest on a read open.
-pub(crate) fn opener(subcommand: &str) -> Opener {
-    if WRITES.contains(&subcommand) {
+pub(crate) fn opener(parsed: &ParsedCli) -> Opener {
+    if WRITES.contains(&parsed.subcommand.as_deref().unwrap_or_default()) {
         Opener::Writer(notes_write::run)
     } else {
         Opener::Read(run)

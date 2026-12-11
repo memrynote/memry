@@ -13,6 +13,7 @@ use crate::api::journal::Journal;
 use crate::api::notes_write::NotesWriter;
 use crate::api::settings::Settings;
 use crate::api::tag_hub::TagHub;
+use crate::api::tag_schemas::TagSchemas;
 use crate::api::task_store::TaskStore;
 use crate::api::tasks::Tasks;
 use crate::api::vault::Vault;
@@ -98,6 +99,12 @@ impl Vault {
     #[doc(hidden)]
     pub fn tag_hub_for(&self, device: &LocalDevice) -> TagHub {
         TagHub::for_device(self.db.clone(), device)
+    }
+
+    /// [`Vault::tag_schemas`] under `device`.
+    #[doc(hidden)]
+    pub fn tag_schemas_for(&self, device: &LocalDevice) -> TagSchemas {
+        TagSchemas::for_device(self.db.clone(), device)
     }
 
     /// [`Vault::property_definition_records`] under `device`.

@@ -1,8 +1,9 @@
 //! `tags` (`runTags`, `apps/cli/src/cli-commands-work.ts:669-730`; the service is
 //! `createTagsService` of `packages/app-core/src/tags.ts`): `list` and `notes` read the vault,
 //! the [`WRITES`] go through the app's own tag operations on the headless writer
-//! ([`crate::context::open_writer`]). The tag fields of `runTagFields` (`schema`, `impact`, ...)
-//! are not ported yet.
+//! ([`crate::context::open_writer`]). Of the tag fields of `runTagFields`, `schema` is
+//! [`crate::tag_schema`]'s and `categories` [`crate::tag_categories`]'s; the rest (`impact`,
+//! `objects`, ...) are not ported yet.
 
 use std::collections::HashMap;
 
@@ -39,12 +40,15 @@ const DEFAULT_COLOR: &str = "#6b7280";
 
 const NAMES_REQUIRED: &str = "Both source and target tag names are required";
 
-/// The [`WRITES`] run on the headless writer ([`write`]), the rest on a read open.
-pub(crate) fn opener(subcommand: &str) -> Opener {
-    if WRITES.contains(&subcommand) {
-        Opener::Writer(write)
-    } else {
-        Opener::Read(run)
+/// The [`WRITES`] and every `schema` verb run on the headless writer (`schema`'s reads type the
+/// tags through the app's schema owner, which the writer holds); `categories` picks by its
+/// action ([`crate::tag_categories::opener`]); the rest run on a read open.
+pub(crate) fn opener(parsed: &ParsedCli) -> Opener {
+    match parsed.subcommand.as_deref().unwrap_or_default() {
+        "schema" => Opener::Writer(crate::tag_schema::run),
+        "categories" => crate::tag_categories::opener(parsed),
+        subcommand if WRITES.contains(&subcommand) => Opener::Writer(write),
+        _ => Opener::Read(run),
     }
 }
 

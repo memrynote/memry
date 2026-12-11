@@ -18,6 +18,8 @@ pub mod output;
 pub mod parse;
 mod registry;
 pub mod shim;
+mod tag_categories;
+mod tag_schema;
 mod tags;
 mod values;
 mod vault;
@@ -85,11 +87,12 @@ enum Opener {
     Domain(fn(&ParsedCli, &mut dyn CliIo, &VaultContext, &HeadlessDomain) -> CliResult),
 }
 
-/// A group's [`Opener`] for one of its subcommands.
-type Opens = fn(&str) -> Opener;
+/// A group's [`Opener`] for one command line: its subcommand, and the action a subcommand such
+/// as `tags categories` takes.
+type Opens = fn(&ParsedCli) -> Opener;
 
-/// The ported command groups of `route`: each group's name and the [`Opener`] of each of its
-/// subcommands.
+/// The ported command groups of `route`: each group's name and how a command line of it opens
+/// the vault.
 const GROUPS: &[(&str, Opens)] = &[
     ("vault", |_| Opener::Read(vault::run)),
     ("locale", |_| {
@@ -230,7 +233,7 @@ fn run(parsed: &ParsedCli, io: &mut dyn CliIo, deps: &CliDeps) -> CliResult {
     };
     vault::check_path(&vault, &deps.cwd)?;
     let command = parsed.command.as_deref().unwrap_or_default();
-    let Some(opener) = opener(command, parsed.subcommand.as_deref().unwrap_or_default()) else {
+    let Some(opener) = opener(parsed) else {
         context::open(&vault, deps)?;
         if NOT_PORTED.contains(&command) {
             return Err(not_ported(parsed));
@@ -250,12 +253,13 @@ fn run(parsed: &ParsedCli, io: &mut dyn CliIo, deps: &CliDeps) -> CliResult {
     }
 }
 
-/// The [`Opener`] of `command subcommand`, `None` for a group with no port.
-fn opener(command: &str, subcommand: &str) -> Option<Opener> {
+/// The [`Opener`] of a command line, `None` for a group with no port.
+fn opener(parsed: &ParsedCli) -> Option<Opener> {
+    let command = parsed.command.as_deref().unwrap_or_default();
     GROUPS
         .iter()
         .find(|(name, _)| *name == command)
-        .map(|(_, opener)| opener(subcommand))
+        .map(|(_, opener)| opener(parsed))
 }
 
 /// The error of a command that has no Rust port yet. Only builds of feat/tauri-v2 reach it:
@@ -302,22 +306,34 @@ mod tests {
         }
     }
 
-    /// A group picks its open per subcommand: reads need no device, writes get the writer.
+    fn opener_of(line: &str) -> Option<Opener> {
+        let args: Vec<String> = line.split(' ').map(str::to_owned).collect();
+        opener(&parse::parse_cli(&args))
+    }
+
+    /// A group picks its open per command line: reads need no device, writes get the writer,
+    /// and `tags categories` picks by its action.
     #[test]
     fn reads_open_to_read_and_writes_through_the_writer() {
-        for (command, subcommand) in [("notes", "list"), ("folders", "list"), ("tags", "list")] {
-            assert!(matches!(opener(command, subcommand), Some(Opener::Read(_))));
-        }
-        for (command, subcommand) in [
-            ("notes", "create"),
-            ("folders", "rename"),
-            ("tags", "merge"),
+        for line in [
+            "notes list",
+            "folders list",
+            "tags list",
+            "tags categories",
+            "tags categories list",
         ] {
-            assert!(matches!(
-                opener(command, subcommand),
-                Some(Opener::Writer(_))
-            ));
+            assert!(matches!(opener_of(line), Some(Opener::Read(_))), "{line}");
         }
-        assert!(opener("tasks", "list").is_none());
+        for line in [
+            "notes create",
+            "folders rename",
+            "tags merge",
+            "tags schema",
+            "tags categories create Work",
+            "tags categories reorder a b",
+        ] {
+            assert!(matches!(opener_of(line), Some(Opener::Writer(_))), "{line}");
+        }
+        assert!(opener_of("tasks list").is_none());
     }
 }

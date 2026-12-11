@@ -25,8 +25,8 @@ const WRITES: [&str; 3] = ["create", "rename", "delete"];
 const USAGE: &str = "Usage: memrynote [--vault <path>] folders list|create|rename|delete|template";
 
 /// The [`WRITES`] run on the headless writer ([`write`]), the rest on a read open.
-pub(crate) fn opener(subcommand: &str) -> Opener {
-    if WRITES.contains(&subcommand) {
+pub(crate) fn opener(parsed: &ParsedCli) -> Opener {
+    if WRITES.contains(&parsed.subcommand.as_deref().unwrap_or_default()) {
         Opener::Writer(write)
     } else {
         Opener::Read(run)
