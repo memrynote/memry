@@ -274,7 +274,7 @@ const INSTANTS: &[(&str, &str, &str, Kept)] = &[
     ("data.db", "readwise_highlights", "highlighted_at", Pending),
     ("data.db", "readwise_highlights", "created_at", Pending),
     ("data.db", "readwise_links", "updated_at", Pending),
-    ("data.db", "recently_opened", "opened_at", Pending),
+    ("data.db", "recently_opened", "opened_at", Ms),
     ("data.db", "reminders", "remind_at", Pending),
     ("data.db", "reminders", "triggered_at", Pending),
     ("data.db", "reminders", "dismissed_at", Pending),
@@ -284,7 +284,7 @@ const INSTANTS: &[(&str, &str, &str, Kept)] = &[
     ("data.db", "reminders", "synced_at", Pending),
     ("data.db", "saved_filters", "created_at", Pending),
     ("data.db", "saved_filters", "synced_at", Pending),
-    ("data.db", "search_reasons", "visited_at", Pending),
+    ("data.db", "search_reasons", "visited_at", Ms),
     ("data.db", "settings", "modified_at", Ms),
     ("data.db", "statuses", "created_at", IsoAndMs),
     ("data.db", "sticky_drafts", "created_at", IsoAndMs),
@@ -321,7 +321,7 @@ const INSTANTS: &[(&str, &str, &str, Kept)] = &[
     ("data.db", "vault_metadata", "created_at", Dropped("Electron reads only vault_uuid (vault-id.ts:39-48, vault-adoption.ts:23-29)")),
     ("data.db", "vault_metadata", "updated_at", Dropped("Electron reads only vault_uuid (vault-id.ts:39-48, vault-adoption.ts:23-29)")),
     ("index.db", "file_text_jobs", "updated_at", Iso),
-    ("index.db", "graph_layouts", "updated_at", Pending),
+    ("index.db", "graph_layouts", "updated_at", Ms),
     ("index.db", "note_snapshots", "created_at", Iso),
 ];
 
