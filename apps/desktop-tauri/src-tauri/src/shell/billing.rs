@@ -25,7 +25,7 @@ pub struct Browser<R: Runtime>(pub AppHandle<R>);
 impl<R: Runtime> UrlOpener for Browser<R> {
     /// The opener's message names the URL, which carries the checkout token: only its kind leaves.
     fn open(&self, url: &str) -> Result<(), OpenFailed> {
-        external::open_url(&self.0, url).map_err(|error| match error.kind {
+        external::open_url_or_offer(&self.0, url).map_err(|error| match error.kind {
             ErrorKind::Invalid => OpenFailed::Refused,
             _ => OpenFailed::Failed,
         })
