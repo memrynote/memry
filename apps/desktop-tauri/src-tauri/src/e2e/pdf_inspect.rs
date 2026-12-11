@@ -35,8 +35,12 @@ pub async fn e2e_pdf_inspect<R: Runtime>(
         let doc = worker
             .open_pdf(&path)
             .map_err(|error| failed(error.to_string()))?;
-        let inspection = pdf_inspect::inspect(&doc, render_dir.as_deref()).map_err(failed)?;
-        doc.close().map_err(|error| failed(error.to_string()))?;
+        // Closed on every path, so a failed inspection leaves no document open in the shared
+        // worker; the inspection's error wins over the close's.
+        let inspection = pdf_inspect::inspect(&doc, render_dir.as_deref()).map_err(failed);
+        let closed = doc.close().map_err(|error| failed(error.to_string()));
+        let inspection = inspection?;
+        closed?;
         Ok(inspection)
     })
     .await

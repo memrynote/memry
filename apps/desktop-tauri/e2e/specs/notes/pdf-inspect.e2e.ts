@@ -1,13 +1,13 @@
 // `e2e_pdf_inspect` round trip (Step 34, #3551): the app's own PDF worker (the `memry-ml-worker`
 // sidecar, pdfium) reads a known PDF back as page sizes, text, ink margins and 72 DPI renders, the
-// measurements the export fidelity specs assert on. Runs where the e2e build has the worker and
-// pdfium (`fileTextSkipReason`).
+// measurements the export fidelity specs assert on. Runs on every CI e2e leg, which builds the
+// worker and pdfium (`pdfWorkerSkipReason`).
 import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { appReady } from '../../harness/app-ready'
-import { fileTextSkipReason } from '../../harness/file-text'
+import { pdfWorkerSkipReason } from '../../harness/file-text'
 import { PDF_RENDER_ROOT, pdfInspect } from '../../harness/pdf-inspect'
 import { test, expect } from '../../harness/test'
 
@@ -23,7 +23,7 @@ function pngSize(path: string): [number, number] {
 }
 
 test('a PDF reads back as page sizes, text, ink margins and renders', async ({ app, page }) => {
-  const unavailable = fileTextSkipReason()
+  const unavailable = pdfWorkerSkipReason()
   test.skip(unavailable !== null, unavailable ?? '')
   await appReady(page)
   const renders = join(PDF_RENDER_ROOT, 'pdf-inspect-two-pages')
@@ -46,8 +46,10 @@ test('a PDF reads back as page sizes, text, ink margins and renders', async ({ a
     }
     expect(ink.left + ink.right).toBeLessThan(inspected.widthPt)
     expect(ink.top + ink.bottom).toBeLessThan(inspected.heightPt)
-    expect(inspected.tintedRatio).toBeGreaterThanOrEqual(0)
-    expect(inspected.saturatedRatio).toBeLessThan(1)
+    // Black text on white: only anti-aliased glyph edges can read as light grey, and nothing is
+    // coloured. A code block or an image would be far above these.
+    expect(inspected.tintedRatio).toBeLessThan(0.01)
+    expect(inspected.saturatedRatio).toBeLessThan(0.001)
     const render = join(renders, `page-${index + 1}.png`)
     expect(existsSync(render)).toBe(true)
     expect(pngSize(render)).toEqual([inspected.widthPt, inspected.heightPt])
@@ -55,7 +57,7 @@ test('a PDF reads back as page sizes, text, ink margins and renders', async ({ a
 })
 
 test('a file that is not a PDF fails the inspection', async ({ app, page }) => {
-  const unavailable = fileTextSkipReason()
+  const unavailable = pdfWorkerSkipReason()
   test.skip(unavailable !== null, unavailable ?? '')
   await appReady(page)
   const outcome = await pdfInspect(app, fixture('corrupt.pdf')).then(

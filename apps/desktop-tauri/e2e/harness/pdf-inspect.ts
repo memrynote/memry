@@ -37,7 +37,7 @@ export const PDF_RENDER_ROOT = fileURLToPath(
  * Reads the PDF at `path` through the app's own PDF worker (`e2e_pdf_inspect`): each page's size,
  * text, ink margins and pixel ratios, measured on a 72 DPI render. With `renderName`, the renders
  * are kept as `test-results/e2e/pdf-renders/<renderName>/page-<n>.png`. Gate the spec on
- * `fileTextSkipReason()`: the app needs the worker and pdfium.
+ * `pdfWorkerSkipReason()`: the app needs the worker and pdfium, not OCR.
  */
 export function pdfInspect(
   app: { executor: Executor },
