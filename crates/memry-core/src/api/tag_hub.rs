@@ -211,6 +211,17 @@ impl TagHub {
             tag_categories::arrange(conn, assignments, order, &self.device_id, now_ms())
         })
     }
+
+    /// The command line's reorder ([`tag_categories::place`]): the category each tag ended in.
+    pub fn place(
+        &self,
+        tags: &[String],
+        category: Option<Option<&str>>,
+    ) -> Result<Vec<Option<String>>, StorageError> {
+        self.db.call_blocking(|conn| {
+            tag_categories::place(conn, tags, category, &self.device_id, now_ms())
+        })
+    }
 }
 
 /// The minted definitions seeded by a sync pass ([`tag_mint::seed`]), as Electron's full sync

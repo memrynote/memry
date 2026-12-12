@@ -2,8 +2,8 @@
 //! `createTagsService` of `packages/app-core/src/tags.ts`): `list` and `notes` read the vault,
 //! the [`WRITES`] go through the app's own tag operations on the headless writer
 //! ([`crate::context::open_writer`]). Of the tag fields of `runTagFields`, `schema` is
-//! [`crate::tag_schema`]'s and `categories` [`crate::tag_categories`]'s; the rest (`impact`,
-//! `objects`, ...) are not ported yet.
+//! [`crate::tag_schema`]'s, `categories` [`crate::tag_categories`]'s, and the rest (`impact`,
+//! `objects`, ...) [`crate::tag_fields`]'s.
 
 use std::collections::HashMap;
 
@@ -16,10 +16,10 @@ use serde_json::{Value, json};
 
 use crate::context::{VaultContext, notes_error};
 use crate::note_record::record;
-use crate::notes::{find, usage_names};
+use crate::notes::find;
 use crate::output::print;
 use crate::parse::ParsedCli;
-use crate::{CliError, CliIo, CliResult, Opener, not_ported};
+use crate::{CliError, CliIo, CliResult, Opener};
 
 /// The usage error of `runTags` (`cli-commands-work.ts:726-728`); it names every subcommand of
 /// it and of `runTagFields`.
@@ -40,14 +40,18 @@ const DEFAULT_COLOR: &str = "#6b7280";
 
 const NAMES_REQUIRED: &str = "Both source and target tag names are required";
 
-/// The [`WRITES`] and every `schema` verb run on the headless writer (`schema`'s reads type the
-/// tags through the app's schema owner, which the writer holds); `categories` picks by its
-/// action ([`crate::tag_categories::opener`]); the rest run on a read open.
+/// The [`WRITES`], every `schema` verb and the tag fields of [`crate::tag_fields::WRITER`] run on
+/// the headless writer (the reads among them go through the app's schema owner, which the writer
+/// holds); `categories` picks by its action ([`crate::tag_categories::opener`]); the rest run on
+/// a read open.
 pub(crate) fn opener(parsed: &ParsedCli) -> Opener {
     match parsed.subcommand.as_deref().unwrap_or_default() {
         "schema" => Opener::Writer(crate::tag_schema::run),
         "categories" => crate::tag_categories::opener(parsed),
         subcommand if WRITES.contains(&subcommand) => Opener::Writer(write),
+        subcommand if crate::tag_fields::WRITER.contains(&subcommand) => {
+            Opener::Writer(crate::tag_fields::run)
+        }
         _ => Opener::Read(run),
     }
 }
@@ -56,7 +60,9 @@ fn run(parsed: &ParsedCli, io: &mut dyn CliIo, vault: &VaultContext) -> CliResul
     let value = match parsed.subcommand.as_deref() {
         Some("list") => Value::Array(list(vault)?.into_iter().map(TagRecord::json).collect()),
         Some("notes") => notes(vault, require_first(parsed, "tag name")?)?,
-        Some(subcommand) if usage_names(USAGE, subcommand) => return Err(not_ported(parsed)),
+        Some(subcommand) if crate::tag_fields::FILL.contains(&subcommand) => {
+            return crate::tag_fields::fill();
+        }
         _ => return Err(USAGE.into()),
     };
     print(io, parsed.json, Some(&value));

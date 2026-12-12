@@ -86,6 +86,7 @@ mod settings;
 
 // tags
 mod tag_categories;
+mod tag_fields;
 mod tag_schema;
 mod tags;
 
