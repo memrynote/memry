@@ -20,7 +20,10 @@ path = "src/main.rs"
 memry-core = { path = "../memry-core", default-features = false, features = ["markdown", "vec"] }
 memry-desktop = { path = "../memry-desktop" }
 regex = "1"
+serde = { workspace = true }
 serde_json = { workspace = true }
+# `agent backends|local-models|test-local` run the app's async probes on a runtime of their own.
+tokio = { workspace = true }
 
 [target.'cfg(unix)'.dependencies]
 # `O_NOFOLLOW` and `access(W_OK)` for the terminal command shim.
@@ -36,7 +39,6 @@ static_vcruntime = "3.0.0"
 [dev-dependencies]
 rusqlite = { workspace = true }
 tempfile = "3"
-# `tests/notes_write.rs` opens the app's session after the command line wrote, with memry-desktop's
-# own test helpers (`tests/vault_env`), which hear its facts on a tokio channel.
-tokio = { workspace = true }
+# `tests/agent.rs` writes agent conversations the way the app does, under a vault key.
+zeroize = { workspace = true }
 base64 = { workspace = true }

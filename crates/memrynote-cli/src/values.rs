@@ -59,8 +59,8 @@ pub fn parse_cli_value(value: &str) -> Value {
     serde_json::from_str(value).unwrap_or_else(|_| Value::String(value.to_owned()))
 }
 
-/// `parseBooleanFlag`: `None` without the flag, else its last value (`true` when bare) as
-/// `parseCliValue` reads it, which must be a boolean.
+/// `parseBooleanFlag`: `None` without the flag; a bare flag is `true`; a value that
+/// [`parse_cli_value`] does not read as a boolean is an error.
 pub fn parse_boolean_flag(flags: &Flags, key: &str) -> Result<Option<bool>, CliError> {
     if !flags.has(key) {
         return Ok(None);
