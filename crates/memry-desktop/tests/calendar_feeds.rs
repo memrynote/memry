@@ -323,6 +323,47 @@ async fn refresh_is_conditional_and_records_a_failure_on_the_source() {
     ));
 }
 
+/// Settings keeps Refresh on a hidden feed, and Electron's `refreshIcsCalendarSource` re-reads it
+/// (`requireIcsSource` checks no selection); the runner's pass still skips it and drops its mirror
+/// (`refreshDueIcsCalendars`, `ics-subscriptions.ts:439`).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn refresh_reads_a_hidden_feed_and_the_runner_pass_skips_it() {
+    let rig = Rig::new().await;
+    let open = rig.open().await;
+    let id = rig
+        .feeds
+        .subscribe(&|| still_open(&rig.session, &open), &open, URL, None)
+        .await
+        .unwrap()
+        .source_id;
+    open.vault
+        .calendar(with_device_key())
+        .unwrap()
+        .set_source_selected(id.clone(), false)
+        .unwrap();
+
+    rig.feeds
+        .refresh(&|| still_open(&rig.session, &open), &open, &id)
+        .await
+        .unwrap();
+    assert_eq!(rig.feed_requests(), 2);
+    let refreshed = state(&open, &id).unwrap();
+    assert_eq!(refreshed.sync_status, "ok");
+    assert_eq!(refreshed.event_count, 1);
+
+    rig.forget_fetch_state();
+    rig.feeds
+        .refresh_due(&open, &CancellationToken::new())
+        .await
+        .unwrap();
+    assert_eq!(
+        rig.feed_requests(),
+        2,
+        "the runner pass skips a hidden feed"
+    );
+    assert_eq!(state(&open, &id).unwrap().event_count, 0);
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn unsubscribe_drops_the_source_and_its_mirror() {
     let rig = Rig::new().await;

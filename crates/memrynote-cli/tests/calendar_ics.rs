@@ -187,6 +187,11 @@ fn ics_subscriptions_run_the_apps_feed_owner() {
 
     rig.written(&["calendar", "ics", "refresh", &id]);
     assert_eq!(feed.hits.load(Ordering::SeqCst), 2);
+    // A hidden subscription refreshes too, as the app's Settings and Electron refresh it.
+    let (code, _, _) = rig.run(&["calendar", "select-source", &id, "--selected", "false"]);
+    assert_eq!(code, 0);
+    rig.written(&["calendar", "ics", "refresh", &id]);
+    assert_eq!(feed.hits.load(Ordering::SeqCst), 3);
 
     let removed = rig.written(&["calendar", "ics", "unsubscribe", &id, "--yes"]);
     assert!(removed["archivedAt"].is_string(), "{removed}");
