@@ -192,8 +192,14 @@ fn ics_subscriptions_run_the_apps_feed_owner() {
     assert!(removed["archivedAt"].is_string(), "{removed}");
     let (_, sources, _) = rig.run(&["calendar", "sources"]);
     assert!(!sources.contains(&id), "{sources}");
+    // A removed subscription unsubscribes again and prints the same row, as the TypeScript did.
     assert_eq!(
-        rig.refused(&["calendar", "ics", "unsubscribe", &id, "--yes"]),
+        rig.written(&["calendar", "ics", "unsubscribe", &id, "--yes"]),
+        removed
+    );
+    // Refresh refuses a removed subscription (a deliberate difference).
+    assert_eq!(
+        rig.refused(&["calendar", "ics", "refresh", &id]),
         format!("Subscribed calendar not found: {id}\n")
     );
 }

@@ -198,10 +198,18 @@ impl IcsFeeds {
         })
     }
 
-    /// `unsubscribeIcsCalendar`: the synced tombstone, and this device's mirror dropped.
+    /// `unsubscribeIcsCalendar`: the synced tombstone, and this device's mirror dropped. A
+    /// subscription already removed is accepted, as `requireIcsSource` accepts it; the core
+    /// leaves its tombstone and clock as they are.
     pub async fn unsubscribe(&self, open: &OpenVault, source_id: &str) -> Result<(), FeedsError> {
         let calendar = self.calendar(open)?;
-        self.require_live(&calendar, source_id).await?;
+        let (reader, id) = (calendar.clone(), source_id.to_owned());
+        let exists = blocking(move || reader.source(id))
+            .await??
+            .is_some_and(|s| s.provider == ics::PROVIDER);
+        if !exists {
+            return Err(FeedsError::NotFound(source_id.to_owned()));
+        }
         let id = source_id.to_owned();
         blocking(move || calendar.feed_unsubscribe(id))
             .await?

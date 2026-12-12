@@ -58,14 +58,14 @@
   {
     "case": "`calendar ics refresh <id>` of a subscription",
     "typescript": "Exited 1 with `Refreshing a subscribed calendar needs the Memry desktop app: ...` (calendar-extras.ts:520-523).",
-    "rust": "Fetches the feed now through the app's refresh (IcsFeeds::refresh, Electron's refreshIcsCalendarSource, ics-subscriptions.ts:385) and prints `{\"success\":true,\"source\":...}`. A failed fetch is recorded on this device and exits 1 with its code. A hidden subscription (`select-source --selected false`) exits 1 with `Subscribed calendar not found: <id>`, as the app refreshes only visible feeds.",
-    "approval": "Brief OWNER-35-CALENDAR-ICS (#3552, split out of #7495): run the app's feed owner from the command line. Proposed in the OWNER-35-CALENDAR-ICS PR (#3552); pending Kaan's review, the app's owner meanwhile.",
+    "rust": "Fetches the feed now through the app's refresh (IcsFeeds::refresh, Electron's refreshIcsCalendarSource, ics-subscriptions.ts:385) and prints `{\"success\":true,\"source\":...}`. A failed fetch is recorded on this device and exits 1 with its code. A hidden subscription (`select-source --selected false`) or a removed one (`ics unsubscribe`) exits 1 with `Subscribed calendar not found: <id>`, as the app refreshes only visible feeds (IcsFeeds::refresh through VaultCalendar::feeds_due, which drops the mirror of a hidden or removed feed). Electron's refreshIcsCalendarSource checks neither (requireIcsSource, ics-subscriptions.ts:92), so it fetched a removed feed and mirrored events no calendar shows until its runner pass purged them (ics-subscriptions.ts:439).",
+    "approval": "Brief OWNER-35-CALENDAR-ICS (#3552, split out of #7495): run the app's feed owner from the command line. Proposed in the OWNER-35-CALENDAR-ICS PR (#3552); pending Kaan's review, the app's owner meanwhile. The hidden or removed refusal is recorded, not matched, in #7534 (REVIEW-7531 L1).",
     "test": "crates/memrynote-cli/tests/calendar_ics.rs ics_subscriptions_run_the_apps_feed_owner, a_failing_feed_refuses_with_its_code"
   },
   {
-    "case": "`calendar ics unsubscribe|update` writes, and `unsubscribe` of a subscription already removed",
-    "typescript": "Set `archivedAt` (or the title and colour) on Electron's row with no clock and deleted the mirror; `unsubscribe` of a removed subscription printed it again with `success: true` (calendar-extras.ts:473-516).",
-    "rust": "The app's writes (IcsFeeds::unsubscribe, IcsFeeds::update): a synced record whose clock ticks under the device of `device-id.pub`; the printed source is the same shape, its link as its host. `unsubscribe` of a removed subscription exits 1 with `Subscribed calendar not found: <id>`, as the app's owner refuses it (crates/memry-desktop/tests/calendar_feeds.rs unsubscribe_drops_the_source_and_its_mirror).",
+    "case": "`calendar ics unsubscribe|update` writes",
+    "typescript": "Set `archivedAt` (or the title and colour) on Electron's row with no clock and deleted the mirror (calendar-extras.ts:473-516).",
+    "rust": "The app's writes (IcsFeeds::unsubscribe, IcsFeeds::update): a synced record whose clock ticks under the device of `device-id.pub`; the printed source is the same shape, its link as its host. `unsubscribe` of a removed subscription prints it again with `success: true` and ticks no clock, as in the TypeScript.",
     "approval": "Brief OWNER-35-CALENDAR-ICS (#3552, split out of #7495): run the app's feed owner from the command line. Proposed in the OWNER-35-CALENDAR-ICS PR (#3552); pending Kaan's review, the app's owner meanwhile.",
     "test": "crates/memrynote-cli/tests/calendar_ics.rs ics_subscriptions_run_the_apps_feed_owner"
   },

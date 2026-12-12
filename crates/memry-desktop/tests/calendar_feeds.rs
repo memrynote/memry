@@ -337,10 +337,42 @@ async fn unsubscribe_drops_the_source_and_its_mirror() {
     assert!(state(&open, &id).is_none());
     let calendar = open.vault.calendar(with_device_key()).unwrap();
     assert!(calendar.sources().unwrap().iter().all(|s| s.id != id));
-    assert!(matches!(
-        rig.feeds.unsubscribe(&open, &id).await,
-        Err(FeedsError::NotFound(_))
-    ));
+
+    // A removed subscription unsubscribes again, as `requireIcsSource` accepts it, and its
+    // tombstone keeps its clock and queues nothing.
+    let db = rusqlite::Connection::open(rig.vault.join(".memry/core/data.db")).unwrap();
+    let record = || -> (String, String) {
+        let payload = db
+            .query_row(
+                "SELECT payload FROM sync_items WHERE item_type = 'calendar_source' AND item_id = ?1",
+                [&id],
+                |row| row.get(0),
+            )
+            .unwrap();
+        let queued = db
+            .query_row(
+                "SELECT COALESCE(group_concat(quote(rowid) || quote(op) || quote(enqueued_at)), '') FROM outbox",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        (payload, queued)
+    };
+    let removed = record();
+    rig.take_changes();
+    rig.feeds.unsubscribe(&open, &id).await.unwrap();
+    assert_eq!(record(), removed);
+    assert_eq!(
+        rig.take_changes(),
+        [FeedChange::Projection(id.clone()), FeedChange::Source(id)]
+    );
+
+    for unknown in ["ics-calendar:nope", "google-calendar:work"] {
+        assert!(matches!(
+            rig.feeds.unsubscribe(&open, unknown).await,
+            Err(FeedsError::NotFound(_))
+        ));
+    }
 }
 
 /// `updateIcsCalendar` (`ics-subscriptions.test.ts` rename / recolour): the synced row takes the
