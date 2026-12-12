@@ -34,6 +34,7 @@ pub mod shim;
 mod tag_categories;
 mod tag_schema;
 mod tags;
+mod tasks;
 mod values;
 mod vault;
 mod vault_admin;
@@ -63,7 +64,6 @@ const USAGE: &str = "Usage: memrynote [--vault <path>] <vault|notes|folders|prop
 /// groups it ports and adds them to [`GROUPS`].
 const NOT_PORTED: &[&str] = &[
     "folder-view",
-    "tasks",
     "projects",
     "settings",
     "templates",
@@ -104,6 +104,7 @@ const GROUPS: &[(&str, Opens)] = &[
     ("folders", folders::opener),
     ("tags", tags::opener),
     ("properties", properties::opener),
+    ("tasks", tasks::opener),
     ("inbox", inbox::opener),
     ("journal", journal::opener),
     ("reminders", reminders::opener),
@@ -359,6 +360,15 @@ mod tests {
         for line in ["reminders due", "saved-filters list"] {
             assert!(matches!(opener_of(line), Some(Opener::Read(_))), "{line}");
         }
-        assert!(opener_of("tasks list").is_none());
+        assert!(matches!(opener_of("tasks list"), Some(Opener::Domain(_))));
+        assert!(matches!(
+            opener_of("tasks complete x"),
+            Some(Opener::Writer(_))
+        ));
+        assert!(matches!(
+            opener_of("tasks archive x"),
+            Some(Opener::Read(_))
+        ));
+        assert!(opener_of("projects list").is_none());
     }
 }

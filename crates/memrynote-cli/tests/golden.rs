@@ -101,11 +101,11 @@ static UUID: LazyLock<Regex> = LazyLock::new(|| {
     )
     .expect("regex")
 });
-/// A Rust record id, a TypeScript note, inbox or saved-filter id, or a Rust reminder id, as a whole
+/// A Rust record id, a TypeScript note, inbox, saved-filter or task id, or a Rust reminder id, as a whole
 /// run.
 static ID_RUN: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
-        r"^(?:[A-Za-z0-9_-]{21}|(?:note|inbox|filter)_[A-Za-z0-9_-]{12}|rem_[A-Za-z0-9_-]{21})$",
+        r"^(?:[A-Za-z0-9_-]{21}|(?:note|inbox|filter|task)_[A-Za-z0-9_-]{12}|rem_[A-Za-z0-9_-]{21})$",
     )
     .expect("regex")
 });
