@@ -225,27 +225,41 @@ fn a_capture_into_a_missing_project_answers_the_note_it_left() {
 }
 
 #[test]
-fn picked_files_are_copied_in_and_linked_to_the_project() {
+fn picked_files_are_copied_in_and_linked_a_markdown_note_through_its_file() {
+    // #7535: Electron's `linkProjectItem` decides by the item's type, so the copied note's file
+    // names the project and the hub holds it as a note; a PDF stays a file.
     let fixture = opened(&[]);
     let outside = tempfile::tempdir().unwrap();
-    let picked = outside.path().join("brief.md");
-    fs::write(&picked, "# Brief\n").unwrap();
-    fixture.grants.grant(std::slice::from_ref(&picked));
+    let note = outside.path().join("brief.md");
+    let pdf = outside.path().join("scan.pdf");
+    fs::write(&note, "# Brief\n").unwrap();
+    fs::write(&pdf, "%PDF-1.4\n").unwrap();
+    fixture.grants.grant(&[note.clone(), pdf.clone()]);
 
-    let result = fixture.import(&[&picked]).expect("the import");
+    let result = fixture.import(&[&note, &pdf]).expect("the import");
 
     assert_eq!(result["success"], true, "{result}");
     assert_eq!(result["failed"], json!([]));
-    let linked = result["linked"].as_array().unwrap();
-    assert_eq!(linked.len(), 1, "{result}");
+    let text = fs::read_to_string(fixture.mocked.vault.join("brief.md")).unwrap();
+    assert_eq!(text, "---\nproject:\n  - Research\n---\n# Brief\n");
     assert_eq!(
-        fs::read_to_string(fixture.mocked.vault.join("brief.md")).unwrap(),
-        "# Brief\n"
+        fs::read_to_string(fixture.mocked.vault.join("scan.pdf")).unwrap(),
+        "%PDF-1.4\n"
     );
-    let links = fixture.links();
-    assert_eq!(links.len(), 1, "{links:?}");
-    assert_eq!(links[0]["itemType"], "file");
-    assert_eq!(links[0]["itemId"], linked[0]);
+    let mut kinds: Vec<(String, String)> = fixture
+        .links()
+        .iter()
+        .map(|link| {
+            let kind = link["itemType"].as_str().unwrap().to_owned();
+            (kind, link["itemId"].as_str().unwrap().to_owned())
+        })
+        .collect();
+    kinds.sort();
+    let linked = result["linked"].as_array().unwrap();
+    assert_eq!(kinds.len(), 2, "{kinds:?}");
+    assert_eq!(kinds[0].0, "file");
+    assert_eq!(kinds[1].0, "note");
+    assert!(kinds.iter().all(|(_, id)| linked.contains(&json!(id))));
 }
 
 #[test]

@@ -13,6 +13,7 @@ use crate::vault_env;
 use std::sync::Arc;
 
 use index_support::until;
+use memry_core::domain::projects::{self, LinkItemType};
 use memry_core::seams::secure_store::SecureStore;
 use memry_desktop::notes::error::NotesError;
 use memry_desktop::notes::identity::NotesIdentity;
@@ -228,11 +229,20 @@ fn a_link_of_a_note_whose_file_already_names_the_project_links_it() {
 
 #[test]
 fn an_unlink_of_a_note_whose_file_no_longer_names_the_project_drops_the_link() {
-    // A hub import may hold a markdown note as `file`; its file never names the project.
+    // A hub import before #7535 held a markdown note as `file`; its file never names the project.
     let f = opened("Plan.md", PLAN);
     let garden = f.project("Garden");
-    let file = input(json!({ "projectId": garden, "itemType": "file", "itemId": f.id }));
-    f.finish(f.tasks.link_project_item(file).unwrap());
+    let (project, note) = (garden.clone(), f.id.clone());
+    f.open
+        .vault
+        .db_handle()
+        .call_blocking(move |conn| {
+            projects::link(conn, &project, LinkItemType::File, &note, "legacy", 1)?
+                .expect("a new link")
+                .acknowledge();
+            Ok(())
+        })
+        .unwrap();
     assert_eq!(f.links(&garden), 1);
     f.drain_outbox();
 
