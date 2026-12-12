@@ -17,6 +17,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use memry_core::api::errors::StorageError;
+use memry_core::api::vault::Vault;
 use memry_core::domain::embedding_input::build_query_embedding_input;
 use memry_core::domain::search::grouped::{self, GroupedQuery, GroupedResponse, SemanticHit};
 use memry_core::domain::search::{ModifiedRange, SearchFilter};
@@ -331,9 +332,8 @@ pub fn stats(vault: &OpenVault) -> SearchStats {
 pub(crate) const REASONS_CAP: u32 = 20;
 
 /// `search:get-reasons`: the recently opened results whose items still exist, newest first.
-pub fn reasons(vault: &OpenVault) -> Result<Vec<SearchReason>, StorageError> {
+pub fn reasons(vault: &Vault) -> Result<Vec<SearchReason>, StorageError> {
     Ok(vault
-        .vault
         .search_recents(REASONS_CAP)
         .list()?
         .into_iter()

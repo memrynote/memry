@@ -69,7 +69,7 @@ fn a_tasks_icon_comes_back_with_its_reason() {
     .unwrap();
     assert_eq!(added.item_icon.as_deref(), Some("✅"));
 
-    let listed: Vec<_> = reasons(&open)
+    let listed: Vec<_> = reasons(&open.vault)
         .unwrap()
         .into_iter()
         .map(|reason| (reason.item_id, reason.item_type, reason.item_icon))
