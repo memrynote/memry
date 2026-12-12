@@ -3,7 +3,7 @@
 //! `apps/cli/src/app-core/inbox.ts` and `createInboxFilingService` of `inbox-filing.ts`). The
 //! [`PORTED`] subcommands run on the domain open: every write goes through the app's inbox owner
 //! ([`InboxItems`]), and the reads [`crate::inbox_reads`] shapes come from the core's rows. The
-//! rest (`capture-link`, `file`, `convert-*`, `bulk-*`, ...) are not ported yet.
+//! filings, conversions, bulk edits, other captures and undos are [`crate::inbox_filing`]'s.
 
 use memry_core::api::errors::StorageError;
 use memry_core::api::inbox::Inbox;
@@ -17,12 +17,10 @@ use memry_desktop::session::HeadlessDomain;
 use serde_json::{Value, json};
 
 use crate::context::{VaultContext, storage_error};
-use crate::inbox_reads;
-use crate::notes::usage_names;
 use crate::output::print;
 use crate::parse::ParsedCli;
 use crate::values::{parse_number, require_first};
-use crate::{CliError, CliIo, CliResult, Opener, not_ported};
+use crate::{CliError, CliIo, CliResult, Opener, inbox_filing, inbox_reads};
 
 /// The usage error of `runInbox` (`cli-commands-work.ts:565-567`); it names every subcommand of
 /// it and of `runInboxExtras`.
@@ -54,25 +52,21 @@ const PORTED: [&str; 22] = [
     "jobs",
 ];
 
-const ID: &str = "inbox item id";
+pub(crate) const ID: &str = "inbox item id";
 
 /// A filing journal names the capture ([`Opened::not_filing`]).
-const FILING: &str = "MemryNote is filing this inbox item, or a filing of it did not finish. Open MemryNote and file, archive or delete it there.";
+pub(crate) const FILING: &str = "MemryNote is filing this inbox item, or a filing of it did not finish. Open MemryNote and file, archive or delete it there.";
 
-/// The [`PORTED`] subcommands run on the domain open, the rest on a read open, which fails them
-/// as the group's other unported or unknown commands fail.
+/// The filings that make a note run on the headless writer, the other subcommands on the domain
+/// open; an unknown one opens to read and fails with the usage line.
 pub(crate) fn opener(parsed: &ParsedCli) -> Opener {
-    if PORTED.contains(&parsed.subcommand.as_deref().unwrap_or_default()) {
+    let subcommand = parsed.subcommand.as_deref().unwrap_or_default();
+    if PORTED.contains(&subcommand) || inbox_filing::DOMAIN.contains(&subcommand) {
         Opener::Domain(run)
+    } else if inbox_filing::WRITER.contains(&subcommand) {
+        Opener::Writer(inbox_filing::writer)
     } else {
-        Opener::Read(unported)
-    }
-}
-
-fn unported(parsed: &ParsedCli, _: &mut dyn CliIo, _: &VaultContext) -> CliResult {
-    match parsed.subcommand.as_deref() {
-        Some(subcommand) if usage_names(USAGE, subcommand) => Err(not_ported(parsed)),
-        _ => Err(USAGE.into()),
+        Opener::Read(|_, _, _| Err(USAGE.into()))
     }
 }
 
@@ -84,7 +78,7 @@ pub(crate) struct Opened {
 
 impl Opened {
     /// The capture `id` as the commands print it, or `Inbox item not found: <id>`.
-    fn found(&self, id: &str) -> Result<InboxItemRecord, CliError> {
+    pub(crate) fn found(&self, id: &str) -> Result<InboxItemRecord, CliError> {
         self.core
             .get(id.to_owned())
             .map_err(storage_error)?
@@ -94,7 +88,7 @@ impl Opened {
     /// Refuses while a filing journal names capture `id`: the app's filing lock is per process,
     /// so an archive or delete here could cut into a filing the app is running, or one a crash
     /// left for the app's next open to finish.
-    fn not_filing(&self, id: &str) -> CliResult {
+    pub(crate) fn not_filing(&self, id: &str) -> CliResult {
         if self.items.filing_pending(id) {
             return Err(FILING.into());
         }
@@ -209,6 +203,9 @@ fn run(
             )
         }
         "jobs" => jobs(&inbox, parsed)?,
+        sub if inbox_filing::DOMAIN.contains(&sub) => {
+            inbox_filing::domain(&inbox, vault, domain, parsed)?
+        }
         _ => inbox_reads::run(&inbox.core, parsed)?,
     };
     print(io, parsed.json, Some(&value));
@@ -228,7 +225,7 @@ pub(crate) fn refused(error: StorageError) -> CliError {
 }
 
 /// The owner's `{ success: false, error }` as the command's failure.
-fn answered(error: Option<String>) -> CliResult {
+pub(crate) fn answered(error: Option<String>) -> CliResult {
     error.map_or(Ok(()), |error| Err(CliError(error)))
 }
 
@@ -324,15 +321,11 @@ fn update(
 /// `snooze`: until an instant in the future. `--until` is RFC 3339, or a date, which
 /// JavaScript's `Date` reads as UTC midnight.
 fn snooze(inbox: &Opened, id: &str, until: &str, reason: Option<&str>) -> Result<Value, CliError> {
-    let date_only = until.len() == 10 && until.as_bytes()[4] == b'-' && until.as_bytes()[7] == b'-';
-    let until = if date_only {
-        format!("{until}T00:00:00.000Z")
-    } else {
-        until.to_owned()
-    };
-    let written = inbox
-        .items
-        .snooze(id.to_owned(), &until, reason.map(str::to_owned));
+    let written = inbox.items.snooze(
+        id.to_owned(),
+        &snooze_until(until),
+        reason.map(str::to_owned),
+    );
     match written.response.error.as_deref() {
         None => Ok(record(inbox.found(id)?)),
         Some("Invalid snooze date format") => Err("Invalid snooze date".into()),
@@ -341,6 +334,16 @@ fn snooze(inbox: &Opened, id: &str, until: &str, reason: Option<&str>) -> Result
         }
         Some("Item not found") => Err(not_found(id)),
         Some(error) => Err(error.into()),
+    }
+}
+
+/// `--until` as the app takes it: a date is UTC midnight, as JavaScript's `Date` reads it.
+pub(crate) fn snooze_until(until: &str) -> String {
+    let date_only = until.len() == 10 && until.as_bytes()[4] == b'-' && until.as_bytes()[7] == b'-';
+    if date_only {
+        format!("{until}T00:00:00.000Z")
+    } else {
+        until.to_owned()
     }
 }
 

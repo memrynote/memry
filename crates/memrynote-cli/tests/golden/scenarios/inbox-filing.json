@@ -1,0 +1,287 @@
+{
+  "name": "inbox-filing",
+  "registry": {
+    "vaults": [
+      {
+        "path": "{vault}",
+        "name": "Vault",
+        "noteCount": 0,
+        "taskCount": 0,
+        "lastOpened": "2026-01-02T03:04:05.678Z",
+        "isDefault": true
+      }
+    ]
+  },
+  "files": {
+    "appdata/device-id.pub": "11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=\n",
+    "home/photo.png": "not really a png",
+    "home/paper.pdf": "%PDF-1.4 not really a pdf",
+    "home/memo.wav": "not really audio",
+    "home/readme.txt": "plain text"
+  },
+  "steps": [
+    {
+      "argv": ["--json", "notes", "create", "Target", "--content", "Body of the target"],
+      "capture": {
+        "target": "id"
+      }
+    },
+    {
+      "argv": ["--json", "inbox", "capture", "Filed thought", "--tag", "work"],
+      "capture": {
+        "a": "id"
+      },
+      "sleepMs": 20
+    },
+    {
+      "argv": ["--json", "inbox", "capture", "Becomes a note"],
+      "capture": {
+        "b": "id"
+      },
+      "sleepMs": 20
+    },
+    {
+      "argv": ["--json", "inbox", "capture", "Becomes a task"],
+      "capture": {
+        "c": "id"
+      },
+      "sleepMs": 20
+    },
+    {
+      "argv": ["--json", "inbox", "capture", "Becomes an event"],
+      "capture": {
+        "d": "id"
+      },
+      "sleepMs": 20
+    },
+    {
+      "argv": ["--json", "inbox", "capture", "Becomes a reminder"],
+      "capture": {
+        "e": "id"
+      },
+      "sleepMs": 20
+    },
+    {
+      "argv": ["--json", "inbox", "capture", "Linked into the target"],
+      "capture": {
+        "f": "id"
+      },
+      "sleepMs": 20
+    },
+    {
+      "argv": ["--json", "inbox", "capture", "Bulk one"],
+      "capture": {
+        "g": "id"
+      },
+      "sleepMs": 20
+    },
+    {
+      "argv": ["--json", "inbox", "capture", "Bulk two"],
+      "capture": {
+        "h": "id"
+      },
+      "sleepMs": 20
+    },
+    {
+      "argv": ["inbox", "capture-link"]
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "capture-link",
+        "https://example.com/blog/some-great-article",
+        "--tag",
+        "read"
+      ],
+      "capture": {
+        "link": "id"
+      },
+      "sleepMs": 20
+    },
+    {
+      "argv": ["inbox", "capture-file"]
+    },
+    {
+      "argv": ["inbox", "capture-file", "{home}/readme.txt"]
+    },
+    {
+      "argv": ["inbox", "capture-image"]
+    },
+    {
+      "argv": ["inbox", "capture-image", "{home}/readme.txt"]
+    },
+    {
+      "argv": ["inbox", "capture-pdf", "{home}/photo.png"]
+    },
+    {
+      "argv": ["inbox", "capture-voice", "{home}/paper.pdf"]
+    },
+    {
+      "argv": ["inbox", "file"]
+    },
+    {
+      "argv": ["inbox", "file", "{a}"]
+    },
+    {
+      "argv": ["inbox", "file", "nope", "--folder", "Projects"]
+    },
+    {
+      "argv": ["--json", "inbox", "file", "{a}", "--folder", "Projects", "--tag", "filed"]
+    },
+    {
+      "argv": ["inbox", "file", "{a}", "--folder", "Projects"]
+    },
+    {
+      "argv": ["--json", "inbox", "convert-note", "nope"]
+    },
+    {
+      "argv": ["--json", "inbox", "convert-note", "{b}"]
+    },
+    {
+      "argv": ["--json", "inbox", "convert-note", "{b}"]
+    },
+    {
+      "argv": ["--json", "inbox", "convert-task", "nope"]
+    },
+    {
+      "argv": ["--json", "inbox", "convert-task", "{c}"]
+    },
+    {
+      "argv": ["--json", "inbox", "convert-task", "{c}"]
+    },
+    {
+      "argv": ["inbox", "convert-event", "{d}"]
+    },
+    {
+      "argv": ["inbox", "convert-event", "nope", "--start", "2999-01-01T10:00:00.000Z"]
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "convert-event",
+        "{d}",
+        "--start",
+        "2999-01-01T10:00:00.000Z",
+        "--end",
+        "2999-01-01T11:00:00.000Z",
+        "--location",
+        "Room 1"
+      ]
+    },
+    {
+      "argv": ["inbox", "convert-event", "{d}", "--start", "2999-01-01T10:00:00.000Z"]
+    },
+    {
+      "argv": ["inbox", "convert-reminder", "{e}"]
+    },
+    {
+      "argv": ["inbox", "convert-reminder", "nope", "--at", "2999-01-01T09:00:00.000Z"]
+    },
+    {
+      "argv": ["inbox", "convert-reminder", "{e}", "--at", "2000-01-01T09:00:00.000Z"]
+    },
+    {
+      "argv": ["--json", "inbox", "convert-reminder", "{e}", "--at", "2999-01-01T09:00:00.000Z"]
+    },
+    {
+      "argv": ["--json", "inbox", "link-note", "nope", "{target}"]
+    },
+    {
+      "argv": ["--json", "inbox", "link-note", "{f}", "{target}", "--tag", "linked"]
+    },
+    {
+      "argv": ["--json", "inbox", "link-note", "{f}", "{target}"]
+    },
+    {
+      "argv": ["--json", "inbox", "bulk-tag", "{g}", "{h}", "--tag", "batch"]
+    },
+    {
+      "argv": ["--json", "inbox", "bulk-tag", "{g}", "nope", "--tag", "batch"]
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "bulk-snooze",
+        "{g}",
+        "--until",
+        "2999-01-01T00:00:00.000Z",
+        "--reason",
+        "later"
+      ]
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "bulk-snooze",
+        "{h}",
+        "nope",
+        "--until",
+        "2999-01-01T00:00:00.000Z"
+      ]
+    },
+    {
+      "argv": ["--json", "inbox", "bulk-archive", "{g}"]
+    },
+    {
+      "argv": ["--json", "inbox", "bulk-archive", "nope"]
+    },
+    {
+      "argv": ["inbox", "bulk-file", "--folder", "Projects"]
+    },
+    {
+      "argv": ["inbox", "bulk-file", "{h}"]
+    },
+    {
+      "argv": ["--json", "inbox", "bulk-file", "{h}", "nope", "--folder", "Projects"]
+    },
+    {
+      "argv": ["inbox", "file-all-stale"]
+    },
+    {
+      "argv": ["--json", "inbox", "file-all-stale", "--yes"]
+    },
+    {
+      "argv": ["inbox", "undo"]
+    },
+    {
+      "argv": ["inbox", "undo", "archive"]
+    },
+    {
+      "argv": ["inbox", "undo", "redo", "{g}"]
+    },
+    {
+      "argv": ["inbox", "undo", "archive", "nope"]
+    },
+    {
+      "argv": ["inbox", "undo", "archive", "{c}"]
+    },
+    {
+      "argv": ["--json", "inbox", "undo", "archive", "{g}"]
+    },
+    {
+      "argv": ["inbox", "undo", "file", "{g}"]
+    },
+    {
+      "argv": ["--json", "inbox", "undo", "file", "{c}"]
+    },
+    {
+      "argv": ["inbox", "retry"]
+    },
+    {
+      "argv": ["inbox", "retry", "nope"]
+    },
+    {
+      "argv": ["inbox", "retry", "{g}"]
+    },
+    {
+      "argv": ["--json", "inbox", "retry", "{link}"]
+    },
+    {
+      "argv": ["--json", "inbox", "list"]
+    }
+  ]
+}

@@ -1,0 +1,719 @@
+{
+  "name": "inbox-filing",
+  "steps": [
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "create",
+        "Target",
+        "--content",
+        "Body of the target"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id1>\",\"path\":\"Target.md\",\"title\":\"Target\",\"content\":\"Body of the target\\n\",\"tags\":[],\"properties\":{},\"emoji\":null,\"localOnly\":false,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"journalDate\":null,\"wordCount\":4,\"snippet\":\"Body of the target\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "capture",
+        "Filed thought",
+        "--tag",
+        "work"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id2>\",\"type\":\"note\",\"title\":\"Filed thought\",\"content\":\"Filed thought\",\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"filedAt\":null,\"filedTo\":null,\"filedAction\":null,\"archivedAt\":null,\"viewedAt\":null,\"snoozedUntil\":null,\"snoozeReason\":null,\"processingStatus\":\"complete\",\"sourceUrl\":null,\"sourceTitle\":null,\"metadata\":null,\"attachmentPath\":null,\"thumbnailPath\":null,\"tags\":[\"work\"]}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "capture",
+        "Becomes a note"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id3>\",\"type\":\"note\",\"title\":\"Becomes a note\",\"content\":\"Becomes a note\",\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"filedAt\":null,\"filedTo\":null,\"filedAction\":null,\"archivedAt\":null,\"viewedAt\":null,\"snoozedUntil\":null,\"snoozeReason\":null,\"processingStatus\":\"complete\",\"sourceUrl\":null,\"sourceTitle\":null,\"metadata\":null,\"attachmentPath\":null,\"thumbnailPath\":null,\"tags\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "capture",
+        "Becomes a task"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id4>\",\"type\":\"note\",\"title\":\"Becomes a task\",\"content\":\"Becomes a task\",\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"filedAt\":null,\"filedTo\":null,\"filedAction\":null,\"archivedAt\":null,\"viewedAt\":null,\"snoozedUntil\":null,\"snoozeReason\":null,\"processingStatus\":\"complete\",\"sourceUrl\":null,\"sourceTitle\":null,\"metadata\":null,\"attachmentPath\":null,\"thumbnailPath\":null,\"tags\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "capture",
+        "Becomes an event"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id5>\",\"type\":\"note\",\"title\":\"Becomes an event\",\"content\":\"Becomes an event\",\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"filedAt\":null,\"filedTo\":null,\"filedAction\":null,\"archivedAt\":null,\"viewedAt\":null,\"snoozedUntil\":null,\"snoozeReason\":null,\"processingStatus\":\"complete\",\"sourceUrl\":null,\"sourceTitle\":null,\"metadata\":null,\"attachmentPath\":null,\"thumbnailPath\":null,\"tags\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "capture",
+        "Becomes a reminder"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id6>\",\"type\":\"note\",\"title\":\"Becomes a reminder\",\"content\":\"Becomes a reminder\",\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"filedAt\":null,\"filedTo\":null,\"filedAction\":null,\"archivedAt\":null,\"viewedAt\":null,\"snoozedUntil\":null,\"snoozeReason\":null,\"processingStatus\":\"complete\",\"sourceUrl\":null,\"sourceTitle\":null,\"metadata\":null,\"attachmentPath\":null,\"thumbnailPath\":null,\"tags\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "capture",
+        "Linked into the target"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id7>\",\"type\":\"note\",\"title\":\"Linked into the target\",\"content\":\"Linked into the target\",\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"filedAt\":null,\"filedTo\":null,\"filedAction\":null,\"archivedAt\":null,\"viewedAt\":null,\"snoozedUntil\":null,\"snoozeReason\":null,\"processingStatus\":\"complete\",\"sourceUrl\":null,\"sourceTitle\":null,\"metadata\":null,\"attachmentPath\":null,\"thumbnailPath\":null,\"tags\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "capture",
+        "Bulk one"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id8>\",\"type\":\"note\",\"title\":\"Bulk one\",\"content\":\"Bulk one\",\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"filedAt\":null,\"filedTo\":null,\"filedAction\":null,\"archivedAt\":null,\"viewedAt\":null,\"snoozedUntil\":null,\"snoozeReason\":null,\"processingStatus\":\"complete\",\"sourceUrl\":null,\"sourceTitle\":null,\"metadata\":null,\"attachmentPath\":null,\"thumbnailPath\":null,\"tags\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "capture",
+        "Bulk two"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id9>\",\"type\":\"note\",\"title\":\"Bulk two\",\"content\":\"Bulk two\",\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"filedAt\":null,\"filedTo\":null,\"filedAction\":null,\"archivedAt\":null,\"viewedAt\":null,\"snoozedUntil\":null,\"snoozeReason\":null,\"processingStatus\":\"complete\",\"sourceUrl\":null,\"sourceTitle\":null,\"metadata\":null,\"attachmentPath\":null,\"thumbnailPath\":null,\"tags\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "inbox",
+        "capture-link"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing inbox URL\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "capture-link",
+        "https://example.com/blog/some-great-article",
+        "--tag",
+        "read"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id10>\",\"type\":\"link\",\"title\":\"Some Great Article\",\"content\":null,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"filedAt\":null,\"filedTo\":null,\"filedAction\":null,\"archivedAt\":null,\"viewedAt\":null,\"snoozedUntil\":null,\"snoozeReason\":null,\"processingStatus\":\"pending\",\"sourceUrl\":\"https://example.com/blog/some-great-article\",\"sourceTitle\":null,\"metadata\":{\"url\":\"https://example.com/blog/some-great-article\",\"fetchStatus\":\"pending\"},\"attachmentPath\":null,\"thumbnailPath\":null,\"tags\":[\"read\"]}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "inbox",
+        "capture-file"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing inbox file path\n"
+    },
+    {
+      "argv": [
+        "inbox",
+        "capture-file",
+        "{home}/readme.txt"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Cannot infer MIME type for inbox file: <home>/readme.txt\n"
+    },
+    {
+      "argv": [
+        "inbox",
+        "capture-image"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing inbox image file path\n"
+    },
+    {
+      "argv": [
+        "inbox",
+        "capture-image",
+        "{home}/readme.txt"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Unsupported image file: <home>/readme.txt (expected .png, .jpg, .jpeg, .gif, .webp, .svg)\n"
+    },
+    {
+      "argv": [
+        "inbox",
+        "capture-pdf",
+        "{home}/photo.png"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Unsupported pdf file: <home>/photo.png (expected .pdf)\n"
+    },
+    {
+      "argv": [
+        "inbox",
+        "capture-voice",
+        "{home}/paper.pdf"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Unsupported voice file: <home>/paper.pdf (expected .mp3, .wav, .webm, .m4a, .ogg, .flac, .aac)\n"
+    },
+    {
+      "argv": [
+        "inbox",
+        "file"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing inbox item id\n"
+    },
+    {
+      "argv": [
+        "inbox",
+        "file",
+        "{a}"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing --folder\n"
+    },
+    {
+      "argv": [
+        "inbox",
+        "file",
+        "nope",
+        "--folder",
+        "Projects"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Inbox item not found\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "file",
+        "{a}",
+        "--folder",
+        "Projects",
+        "--tag",
+        "filed"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":true,\"filedTo\":\"Projects/Filed thought.md\",\"noteId\":\"<id11>\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "inbox",
+        "file",
+        "{a}",
+        "--folder",
+        "Projects"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Item has already been filed\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "convert-note",
+        "nope"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":false,\"filedTo\":null,\"error\":\"Inbox item not found\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "convert-note",
+        "{b}"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":true,\"filedTo\":\"Becomes a note.md\",\"noteId\":\"<id12>\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "convert-note",
+        "{b}"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":false,\"filedTo\":null,\"error\":\"Item has already been filed\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "convert-task",
+        "nope"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":false,\"filedTo\":null,\"error\":\"Inbox item not found\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "convert-task",
+        "{c}"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":true,\"filedTo\":\"task:<id13>\",\"taskId\":\"<id13>\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "convert-task",
+        "{c}"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":false,\"filedTo\":null,\"error\":\"Item has already been filed\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "inbox",
+        "convert-event",
+        "{d}"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing --start\n"
+    },
+    {
+      "argv": [
+        "inbox",
+        "convert-event",
+        "nope",
+        "--start",
+        "2999-01-01T10:00:00.000Z"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Inbox item not found\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "convert-event",
+        "{d}",
+        "--start",
+        "2999-01-01T10:00:00.000Z",
+        "--end",
+        "2999-01-01T11:00:00.000Z",
+        "--location",
+        "Room 1"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":true,\"eventId\":\"<id14>\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "inbox",
+        "convert-event",
+        "{d}",
+        "--start",
+        "2999-01-01T10:00:00.000Z"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Item has already been filed\n"
+    },
+    {
+      "argv": [
+        "inbox",
+        "convert-reminder",
+        "{e}"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing --at\n"
+    },
+    {
+      "argv": [
+        "inbox",
+        "convert-reminder",
+        "nope",
+        "--at",
+        "2999-01-01T09:00:00.000Z"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Inbox item not found\n"
+    },
+    {
+      "argv": [
+        "inbox",
+        "convert-reminder",
+        "{e}",
+        "--at",
+        "2000-01-01T09:00:00.000Z"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Reminder time must be in the future\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "convert-reminder",
+        "{e}",
+        "--at",
+        "2999-01-01T09:00:00.000Z"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":true,\"noteId\":\"<id15>\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "link-note",
+        "nope",
+        "{target}"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":false,\"error\":\"Inbox item not found\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "link-note",
+        "{f}",
+        "{target}",
+        "--tag",
+        "linked"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":true}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "link-note",
+        "{f}",
+        "{target}"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":false,\"error\":\"Item has already been filed\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "bulk-tag",
+        "{g}",
+        "{h}",
+        "--tag",
+        "batch"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":true,\"processedCount\":2,\"errors\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "bulk-tag",
+        "{g}",
+        "nope",
+        "--tag",
+        "batch"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":false,\"processedCount\":1,\"errors\":[{\"itemId\":\"nope\",\"error\":\"Inbox item not found\"}]}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "bulk-snooze",
+        "{g}",
+        "--until",
+        "2999-01-01T00:00:00.000Z",
+        "--reason",
+        "later"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":true,\"processedCount\":1,\"errors\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "bulk-snooze",
+        "{h}",
+        "nope",
+        "--until",
+        "2999-01-01T00:00:00.000Z"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":false,\"processedCount\":1,\"errors\":[{\"itemId\":\"nope\",\"error\":\"Inbox item not found: nope\"}]}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "bulk-archive",
+        "{g}"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":true,\"processedCount\":1,\"errors\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "bulk-archive",
+        "nope"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":false,\"processedCount\":0,\"errors\":[{\"itemId\":\"nope\",\"error\":\"Inbox item not found: nope\"}]}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "inbox",
+        "bulk-file",
+        "--folder",
+        "Projects"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing inbox item ids\n"
+    },
+    {
+      "argv": [
+        "inbox",
+        "bulk-file",
+        "{h}"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing --folder\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "bulk-file",
+        "{h}",
+        "nope",
+        "--folder",
+        "Projects"
+      ],
+      "exit": 1,
+      "stdout": "{\"success\":false,\"processedCount\":1,\"errors\":[{\"itemId\":\"nope\",\"error\":\"Inbox item not found\"}]}\n",
+      "stderr": "1 inbox item(s) failed: Inbox item not found\n"
+    },
+    {
+      "argv": [
+        "inbox",
+        "file-all-stale"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Pass --yes to file every stale inbox item into the Unsorted folder\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "file-all-stale",
+        "--yes"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":true,\"processedCount\":0,\"errors\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "inbox",
+        "undo"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing undo action (archive|file)\n"
+    },
+    {
+      "argv": [
+        "inbox",
+        "undo",
+        "archive"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing inbox item id\n"
+    },
+    {
+      "argv": [
+        "inbox",
+        "undo",
+        "redo",
+        "{g}"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Usage: memrynote inbox undo archive|file <inbox item id>\n"
+    },
+    {
+      "argv": [
+        "inbox",
+        "undo",
+        "archive",
+        "nope"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Item not found\n"
+    },
+    {
+      "argv": [
+        "inbox",
+        "undo",
+        "archive",
+        "{c}"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Item is not archived\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "undo",
+        "archive",
+        "{g}"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":true}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "inbox",
+        "undo",
+        "file",
+        "{g}"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Item is not filed\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "undo",
+        "file",
+        "{c}"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":true}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "inbox",
+        "retry"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing inbox item id\n"
+    },
+    {
+      "argv": [
+        "inbox",
+        "retry",
+        "nope"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Item not found\n"
+    },
+    {
+      "argv": [
+        "inbox",
+        "retry",
+        "{g}"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Only link and voice items can be retried\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "retry",
+        "{link}"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":true}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "list"
+      ],
+      "exit": 0,
+      "stdout": "{\"items\":[{\"id\":\"<id2>\",\"type\":\"note\",\"title\":\"Filed thought\",\"content\":\"Filed thought\",\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"filedAt\":\"<iso>\",\"filedTo\":\"Projects/Filed thought.md\",\"filedAction\":\"folder\",\"archivedAt\":null,\"viewedAt\":null,\"snoozedUntil\":null,\"snoozeReason\":null,\"processingStatus\":\"complete\",\"sourceUrl\":null,\"sourceTitle\":null,\"metadata\":null,\"attachmentPath\":null,\"thumbnailPath\":null,\"tags\":[\"work\"]},{\"id\":\"<id3>\",\"type\":\"note\",\"title\":\"Becomes a note\",\"content\":\"Becomes a note\",\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"filedAt\":\"<iso>\",\"filedTo\":\"Becomes a note.md\",\"filedAction\":\"note\",\"archivedAt\":null,\"viewedAt\":null,\"snoozedUntil\":null,\"snoozeReason\":null,\"processingStatus\":\"complete\",\"sourceUrl\":null,\"sourceTitle\":null,\"metadata\":null,\"attachmentPath\":null,\"thumbnailPath\":null,\"tags\":[]},{\"id\":\"<id4>\",\"type\":\"note\",\"title\":\"Becomes a task\",\"content\":\"Becomes a task\",\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"filedAt\":null,\"filedTo\":null,\"filedAction\":null,\"archivedAt\":null,\"viewedAt\":null,\"snoozedUntil\":null,\"snoozeReason\":null,\"processingStatus\":\"complete\",\"sourceUrl\":null,\"sourceTitle\":null,\"metadata\":null,\"attachmentPath\":null,\"thumbnailPath\":null,\"tags\":[]},{\"id\":\"<id5>\",\"type\":\"note\",\"title\":\"Becomes an event\",\"content\":\"Becomes an event\",\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"filedAt\":\"<iso>\",\"filedTo\":\"<id14>\",\"filedAction\":\"event\",\"archivedAt\":null,\"viewedAt\":null,\"snoozedUntil\":null,\"snoozeReason\":null,\"processingStatus\":\"complete\",\"sourceUrl\":null,\"sourceTitle\":null,\"metadata\":null,\"attachmentPath\":null,\"thumbnailPath\":null,\"tags\":[]},{\"id\":\"<id6>\",\"type\":\"note\",\"title\":\"Becomes a reminder\",\"content\":\"Becomes a reminder\",\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"filedAt\":\"<iso>\",\"filedTo\":\"Becomes a reminder.md\",\"filedAction\":\"reminder\",\"archivedAt\":null,\"viewedAt\":null,\"snoozedUntil\":null,\"snoozeReason\":null,\"processingStatus\":\"complete\",\"sourceUrl\":null,\"sourceTitle\":null,\"metadata\":null,\"attachmentPath\":null,\"thumbnailPath\":null,\"tags\":[]},{\"id\":\"<id7>\",\"type\":\"note\",\"title\":\"Linked into the target\",\"content\":\"Linked into the target\",\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"filedAt\":\"<iso>\",\"filedTo\":\"Target.md\",\"filedAction\":\"linked\",\"archivedAt\":null,\"viewedAt\":null,\"snoozedUntil\":null,\"snoozeReason\":null,\"processingStatus\":\"complete\",\"sourceUrl\":null,\"sourceTitle\":null,\"metadata\":null,\"attachmentPath\":null,\"thumbnailPath\":null,\"tags\":[]},{\"id\":\"<id9>\",\"type\":\"note\",\"title\":\"Bulk two\",\"content\":\"Bulk two\",\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"filedAt\":\"<iso>\",\"filedTo\":\"Projects/Bulk two.md\",\"filedAction\":\"folder\",\"archivedAt\":null,\"viewedAt\":null,\"snoozedUntil\":null,\"snoozeReason\":null,\"processingStatus\":\"complete\",\"sourceUrl\":null,\"sourceTitle\":null,\"metadata\":null,\"attachmentPath\":null,\"thumbnailPath\":null,\"tags\":[\"batch\"]},{\"id\":\"<id10>\",\"type\":\"link\",\"title\":\"Some Great Article\",\"content\":null,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"filedAt\":null,\"filedTo\":null,\"filedAction\":null,\"archivedAt\":null,\"viewedAt\":null,\"snoozedUntil\":null,\"snoozeReason\":null,\"processingStatus\":\"pending\",\"sourceUrl\":\"https://example.com/blog/some-great-article\",\"sourceTitle\":null,\"metadata\":{\"url\":\"https://example.com/blog/some-great-article\",\"fetchStatus\":\"pending\"},\"attachmentPath\":null,\"thumbnailPath\":null,\"tags\":[\"read\"]}],\"total\":8}\n",
+      "stderr": ""
+    }
+  ]
+}

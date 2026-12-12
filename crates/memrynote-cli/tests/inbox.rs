@@ -66,8 +66,7 @@ fn capture(app_data: &Path, vault: &Path, args: &[&str]) -> String {
         .to_owned()
 }
 
-/// Files capture `id` into `folder` as the app's filing marks it, the step the command line has
-/// no port of yet (OWNER-35-INBOX-2).
+/// Marks capture `id` filed to `note` as the app's filing does, without the note.
 fn mark_filed(app_data: &Path, vault: &Path, id: &str, note: &str) {
     let device = read_device_public(app_data).unwrap();
     let HeadlessDomainOpen::Opened(domain) = open_headless_domain(vault, device).unwrap() else {
@@ -81,21 +80,21 @@ fn mark_filed(app_data: &Path, vault: &Path, id: &str, note: &str) {
         .unwrap();
 }
 
-/// Every inbox command, its reads too, runs on the domain open, which reads the device first
-/// and creates nothing without it; an unported inbox command still says so.
+/// Every inbox command, its reads too, runs on the domain open or the headless writer, which read
+/// the device first and create nothing without it.
 #[test]
 fn inbox_commands_need_device_id_pub() {
     let (_tmp, app_data, vault) = setup();
     std::fs::remove_file(app_data.join("device-id.pub")).unwrap();
 
-    for args in [&["inbox", "list"][..], &["inbox", "capture", "x"]] {
+    for args in [
+        &["inbox", "list"][..],
+        &["inbox", "capture", "x"],
+        &["inbox", "file", "x", "--folder", "P"],
+    ] {
         assert_eq!(refused(&app_data, &vault, args), NO_DEVICE, "{args:?}");
     }
     assert!(!vault.exists());
-    assert_eq!(
-        refused(&app_data, &vault, &["inbox", "file", "x"]),
-        "`memrynote inbox file` is not available in this build yet."
-    );
 }
 
 /// A capture's and an edit's tags take the app's rule: one tag per case-folded name, so a second

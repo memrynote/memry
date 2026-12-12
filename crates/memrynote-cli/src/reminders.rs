@@ -335,7 +335,7 @@ fn reminder_error(error: ReminderError, id: &str) -> CliError {
     }
 }
 
-fn now_ms() -> i64 {
+pub(crate) fn now_ms() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |since| {
