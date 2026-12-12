@@ -39,6 +39,8 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::Path;
 
+use memry_core::api::auth::ensure_device_identity;
+use memry_core::api::errors::AuthError;
 use memry_core::api::notes_write::NotesWriter;
 use memry_core::api::vault::Vault;
 use memry_core::domain::property_values::{IndexedProperty, indexed_properties};
@@ -397,6 +399,21 @@ impl NotesService {
                 }
             }
         })
+    }
+
+    /// The vault's property definitions, written under the device this service writes under:
+    /// the app's identity (minted on a profile's first synced write), or the public half the
+    /// command line read from `device-id.pub` ([`Device::Public`]), which holds no key.
+    pub fn property_definitions(&self, open: &OpenVault) -> Result<PropertyDefinitions, AuthError> {
+        let device = self.tier.device();
+        if let Device::Store(store) = device {
+            ensure_device_identity(store.clone())?;
+        }
+        Ok(PropertyDefinitions::new(
+            open.path.clone(),
+            device.property_definition_records(&open.vault)?,
+            Some(open.search.clone()),
+        ))
     }
 
     /// Each defined property's type, by name ([`definition_types`]).

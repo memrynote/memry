@@ -243,5 +243,61 @@
     "rust": "The app's own writes, each a synced record with its clock ticked under the device of `device-id.pub`: a deleted event stays as a tombstone that syncs (the command still prints `{\"success\":true}`, for a missing event too); `select-source` on an account exits 1 with `only calendars can be shown or hidden`; the Google default moves a stored `calendar.defaultWriteTarget` along, as the app's settings do (provider_calendars::set_default). Printed output is the same.",
     "approval": "Proposed in the OWNER-35-CALENDAR PR (#3552); pending Kaan's review, conservative default meanwhile.",
     "test": "crates/memrynote-cli/tests/calendar.rs a_deleted_event_leaves_a_tombstone"
+  },
+  {
+    "case": "`readwise set-options`: where the options go, a vault whose app data folder holds no `device-id.pub`, and the notice on stderr",
+    "typescript": "Rewrote the whole Electron `settings` row `readwise` as one JSON value with no clock (apps/cli/src/app-core/readwise.ts:224-283), so the change never synced to the user's other devices and a concurrent change on another device to a different option was lost; it ran with no device key.",
+    "rust": "Writes one synced leaf per given option (`readwise.cadence`, `readwise.categories.tweets`, ...) through the app's own writer (memry_desktop::readwise::options_write::OptionLeaves, the code behind the app's Readwise page), each ticking the field clock of the device `device-id.pub` names, and flags the next run as a full read when a category or Reader documents went from off to on, as the TypeScript did. Without `device-id.pub` it exits 1 with `Open MemryNote once, then run this command again.` before the vault is opened. After a write it prints `If MemryNote is open, its Readwise settings show these options once you open them again, and its next Readwise check uses them.` to stderr; stdout and the argument errors keep the TypeScript's bytes, zod's issue list included.",
+    "approval": "Step 35 audit lane OWNER-35-READWISE (#3552 comment 7632370563) ports set-options on the readwise owner; #3552 design comment 7262880155 section 3 (\"No key yet\") for the device key. Pending review on the Step 35 readwise PR.",
+    "test": "crates/memrynote-cli/tests/readwise.rs options_sync_under_this_device_and_a_switch_turned_on_flags_a_full_read"
+  },
+  {
+    "case": "`readwise status`: the run state it reads and which device is this one",
+    "typescript": "Read `readwise.lastRun` and `readwise.cursor` from Electron's `settings` table and printed `lastRun` as stored, any key included; `pullingDevice.isThisDevice` compared the claim with Electron's current `sync_devices` row (apps/cli/src/app-core/readwise.ts:144-201).",
+    "rust": "Reads the app's device-local run state (`readwise_run_state`, memry_desktop::readwise::run_state::RunState) and prints `lastRun` as the app's seven counts; a stored run the app cannot read (an attention kind this build does not know) reads as none, as on the app's Readwise page. `isThisDevice` compares the claim with the registered sync device id the app keeps in `memry-config.json` (`sync.deviceId`, memry_desktop::account::registered_device_id). On a vault no run touched the output is the TypeScript's (golden).",
+    "approval": "Step 35 audit lane OWNER-35-READWISE (#3552 comment 7632370563): the readwise owner and core `vault.readwise()` are the sources. Pending review on the Step 35 readwise PR.",
+    "test": "crates/memrynote-cli/tests/readwise.rs status_shows_the_last_run_and_the_pulling_device"
+  },
+  {
+    "case": "`properties define|update-definition|delete-definition|ensure|option-*|calendar-visibility`: what a definition write leaves in the vault and prints",
+    "typescript": "Upserted a `property_definitions` row in data.db with no clock (apps/cli/src/app-core/properties.ts:221-266), stored `--options` as given, then rewrote `.memry/properties.md`; `define` over an existing name replaced every field; `relation` and `project` were accepted as rows the app never reads; a list type with no `--options` printed `options: null` and a new status printed `options: null`.",
+    "rust": "Runs the app's own PropertyDefinitions on the headless writer: `.memry/properties.md` and the definition's synced record, whose clock ticks under the device `device-id.pub` names. The row prints what the app holds: `\"[]\"` for a text, number, checkbox or url with no options, the default categories for a new status; `define` over an existing name keeps what the new type shares with the old one and the colour (`notes:create-property-definition`); `relation` exits 1 with `A relation property takes its type from its values; it has no definition to set.` and `project` with the app's `the project property is managed by the app`; `--options` on a status or a date exits 1 instead of being dropped; `--options` takes a JSON list of `{value, color}` options or bare values (colour `stone`).",
+    "approval": "Brief OWNER-35-PROPS (#3552 audit comment 7632370563): the owners are memry-desktop notes/property_definitions (through NotesService::property_definitions, under the writer's device) and notes.update for the values. Proposed in the OWNER-35-PROPS PR (#3552); pending Kaan's review, conservative default meanwhile.",
+    "test": "crates/memrynote-cli/tests/properties.rs a_definition_lands_in_the_file_and_its_record_under_the_public_device, definitions_hold_what_the_app_holds"
+  },
+  {
+    "case": "`properties update-definition <name>` without `--options` or `--default`",
+    "typescript": "Passed every field to the row, so `'options' in updates` was always true and a colour or type change wiped the options and the default (apps/cli/src/app-core/properties.ts:255-263).",
+    "rust": "Changes only the fields given (`notes:update-property-definition`): the options and the default stay.",
+    "approval": "Electron bug fixed Tauri-side (Kaan, 9 Nov rule L123). Brief OWNER-35-PROPS (#3552 audit comment 7632370563): the owners are memry-desktop notes/property_definitions (through NotesService::property_definitions, under the writer's device) and notes.update for the values. Proposed in the OWNER-35-PROPS PR (#3552); pending Kaan's review, conservative default meanwhile.",
+    "test": "crates/memrynote-cli/tests/properties.rs update_definition_keeps_what_it_is_not_given"
+  },
+  {
+    "case": "`properties set|rename|merge`: the order of the note's keys, and a journal day",
+    "typescript": "notes.update wrote every property again in the order given (frontmatterWithProperties, apps/cli/src/app-core/note-properties.ts:62-73), so a renamed key kept its place; `merge` and `rename` wrote back every value they had read before the write (property-tools.ts:228-243, properties.ts:268-283), undoing an edit of another key that landed in between; a journal day's file was written.",
+    "rust": "Writes through notes update (NotesService::update): a key that stays keeps its line, a new or renamed key goes last. `set` replaces the whole map; `merge` and `rename` send only the keys they name, applied to the file the note's write turn reads, so every other key keeps the value it holds then. A journal day exits 1 with `Refusing to update \"<id>\": it is a journal day, which the command line cannot change. Change it in MemryNote.` before anything is written.",
+    "approval": "Brief OWNER-35-PROPS (#3552 audit comment 7632370563): the owners are memry-desktop notes/property_definitions (through NotesService::property_definitions, under the writer's device) and notes.update for the values. Proposed in the OWNER-35-PROPS PR (#3552); pending Kaan's review, conservative default meanwhile.",
+    "test": "crates/memrynote-cli/tests/properties.rs value_writes_keep_the_files_order, merge_and_rename_keep_an_edit_that_landed_while_they_waited, a_journal_days_values_are_refused"
+  },
+  {
+    "case": "`properties option-rename <name> <old> <new>`",
+    "typescript": "Renamed the option in the definition only, and a `new` the definition already listed was taken, listing the label twice (apps/cli/src/app-core/property-tools.ts:213-222).",
+    "rust": "The app's rename (PropertyDefinitions::rename_option): a `new` the definition already lists exits 1 with `\"<new>\" is already an option of this property; pick another name`; otherwise the rename is queued so the notes holding the old option follow it when the app next opens the vault (#3517).",
+    "approval": "Brief OWNER-35-PROPS (#3552 audit comment 7632370563): the owners are memry-desktop notes/property_definitions (through NotesService::property_definitions, under the writer's device) and notes.update for the values. Proposed in the OWNER-35-PROPS PR (#3552); pending Kaan's review, conservative default meanwhile.",
+    "test": "crates/memrynote-cli/tests/properties.rs an_option_renamed_onto_another_is_refused"
+  },
+  {
+    "case": "`properties definitions` and `properties calendar-names`: which definitions they read",
+    "typescript": "`definitions` listed the data.db rows the CLI had written; `calendar-names` unioned the rows and `.memry/properties.md`.",
+    "rust": "`definitions` lists the app's union of `.memry/properties.md` and the synced records (`notes:get-property-definitions`), a definition only the file holds with `createdAt: \"\"`; `calendar-names` reads the file, where the app keeps the calendar flag, sorted as the TypeScript sorted it.",
+    "approval": "Brief OWNER-35-PROPS (#3552 audit comment 7632370563): the owners are memry-desktop notes/property_definitions (through NotesService::property_definitions, under the writer's device) and notes.update for the values. Proposed in the OWNER-35-PROPS PR (#3552); pending Kaan's review, conservative default meanwhile.",
+    "test": "crates/memrynote-cli/tests/properties.rs definitions_list_the_files_definitions"
+  },
+  {
+    "case": "`properties` verbs other than `get` when the app's data folder holds no `device-id.pub`",
+    "typescript": "Read and wrote the tables with no device.",
+    "rust": "Every verb but `get` opens the vault through the headless writer, because the app's definitions and relation targets are read through it; without `device-id.pub` it exits 1 with `Open MemryNote once, then run this command again.` `get` reads without it.",
+    "approval": "Brief OWNER-35-PROPS (#3552 audit comment 7632370563): the owners are memry-desktop notes/property_definitions (through NotesService::property_definitions, under the writer's device) and notes.update for the values. Proposed in the OWNER-35-PROPS PR (#3552); pending Kaan's review, conservative default meanwhile.",
+    "test": "crates/memrynote-cli/tests/properties.rs verbs_other_than_get_need_device_id_pub"
   }
 ]

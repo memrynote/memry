@@ -1817,15 +1817,38 @@ jobs:
           # macOS bash may be 3.2, which has no mapfile.
           selection=()
           while IFS= read -r arg; do selection+=("$arg"); done <<<"$args"
-          .github/scripts/xcodebuild-stall-watchdog.sh 420 "$RUNNER_TEMP/unit.xcresult" "$RUNNER_TEMP/ios-unit-hang" -- \
-            xcodebuild test-without-building \
-            -xctestrun "$XCTESTRUN" \
-            -destination "platform=iOS Simulator,id=$SIM_UDID" \
-            "${selection[@]}" \
-            -test-timeouts-enabled YES \
-            -default-test-execution-time-allowance 120 \
-            -maximum-test-execution-time-allowance 300 \
-            -resultBundlePath "$RUNNER_TEMP/unit.xcresult"
+          run_tests() {
+            rm -rf "$RUNNER_TEMP/unit.xcresult"
+            .github/scripts/xcodebuild-stall-watchdog.sh 420 "$RUNNER_TEMP/unit.xcresult" "$RUNNER_TEMP/ios-unit-hang" -- \
+              xcodebuild test-without-building \
+              -xctestrun "$XCTESTRUN" \
+              -destination "platform=iOS Simulator,id=$SIM_UDID" \
+              "${selection[@]}" \
+              -test-timeouts-enabled YES \
+              -default-test-execution-time-allowance 120 \
+              -maximum-test-execution-time-allowance 300 \
+              -resultBundlePath "$RUNNER_TEMP/unit.xcresult"
+          }
+          # On the macos-26 image of 20261130, xcodebuild now and then finds no simulator at all ("Unable to find a device
+          # matching the provided destination specifier", with only the Mac and the placeholder destinations listed) for
+          # a simulator `simctl` listed minutes earlier, and fails before one test runs (#3967: runs 48801284308 on 11 Dec and
+          # 48434464438 and 48481284788 on 10 Dec). Only that failure is retried, once, after CoreSimulator restarts
+          # and the simulator boots again: a test failure is never rerun here.
+          status=0
+          run_tests || status=$?
+          if [ "$status" -ne 0 ] && grep -q "Unable to find a device matching" "$RUNNER_TEMP/ios-unit-hang/xcodebuild.log"; then
+            echo "::warning::xcodebuild lost the simulator before the first test ran; restarting CoreSimulator and trying once more."
+            # The watchdog truncates its log at each start; the report uploaded on failure keeps the first attempt's.
+            cp "$RUNNER_TEMP/ios-unit-hang/xcodebuild.log" "$RUNNER_TEMP/ios-unit-hang/xcodebuild-attempt1.log"
+            cat "$RUNNER_TEMP/simulator-boot.log" || true
+            xcrun simctl list devices || true
+            xcrun simctl shutdown all || true
+            sudo killall -9 com.apple.CoreSimulator.CoreSimulatorService || true
+            xcrun simctl bootstatus "$SIM_UDID" -b
+            status=0
+            run_tests || status=$?
+          fi
+          exit "$status"
 
       # Per-test durations, the input of `unit-shards.mjs plan` when the shards drift out of balance.
       - name: Export test durations
