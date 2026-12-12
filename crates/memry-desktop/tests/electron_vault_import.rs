@@ -52,6 +52,8 @@ mod first_open;
 mod fixture;
 #[path = "electron_vault_import/inbox_calendar.rs"]
 mod inbox_calendar;
+#[path = "electron_vault_import/intents.rs"]
+mod intents;
 #[path = "electron_vault_import/journal_templates.rs"]
 mod journal_templates;
 #[path = "electron_vault_import/ledger_ends.rs"]

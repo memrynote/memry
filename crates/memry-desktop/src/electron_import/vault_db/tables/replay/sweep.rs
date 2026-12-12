@@ -1,7 +1,7 @@
 //! The dirty sweeps of `dirty-recovery.ts` ([`KINDS`]) and the clocks a queued push carries
 //! when the replay mints or rebinds them ([`push_minted`]).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 
 use memry_core::storage::import::ImportWriter;
 use memry_core::storage::repositories::instants;
@@ -201,6 +201,7 @@ pub(super) const KINDS: &[Dirty] = &[
 pub(super) fn plan_dirty(
     plan: &mut RuntimeStart,
     dirty: &Dirty,
+    intent_owned: &HashSet<(String, String)>,
     source: &Connection,
     writer: &ImportWriter,
     device_id: Option<&str>,
@@ -237,6 +238,10 @@ pub(super) fn plan_dirty(
     );
     for_each_row(source, &sql, |row, rowid| {
         let id = read_source_id(row, SourceDb::Data, dirty.table, "id")?;
+        // `intentOwned`: its intent's replay queued it with the clock that intent owed.
+        if intent_owned.contains(&(dirty.item_type.to_owned(), id.clone())) {
+            return Ok(());
+        }
         // A pending delete made it a tombstone, and Electron's later delete wins the fold.
         if writer.live_record_type(&id, &[dirty.item_type])?.is_none() {
             return Ok(());

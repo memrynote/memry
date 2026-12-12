@@ -107,6 +107,7 @@ pub enum ImportError {
     /// A note re-created after this device deleted it needs its first clock minted as Electron's
     /// next runtime start would (`pushClocklessContentRecreate`), and `memry-config.json` names
     /// no device to mint it under. A pending delete is only ever recorded under a device.
+    /// A task or project change still owed as a `sync_intents` row needs the same.
     #[error(
         "Changes in this vault have not synced yet, and MemryNote cannot send them without the \
          previous app's sync device. Nothing was changed. Open the previous MemryNote app, sign \
