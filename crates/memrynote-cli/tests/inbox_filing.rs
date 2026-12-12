@@ -79,19 +79,8 @@ impl Rig {
         String::from_utf8_lossy(&out.stderr).trim_end().to_owned()
     }
 
-    /// A new capture from `args` and its stderr. An id that starts with `--` reads as a flag on
-    /// a later command line, so such a capture is made again.
-    fn create(&self, args: &[&str]) -> (Value, String) {
-        loop {
-            let (item, stderr) = self.cli_with_stderr(args);
-            if !text(&item["id"]).starts_with("--") {
-                return (item, stderr);
-            }
-        }
-    }
-
     fn capture(&self, words: &str) -> String {
-        text(&self.create(&["inbox", "capture", words]).0["id"]).to_owned()
+        text(&self.cli(&["inbox", "capture", words])["id"]).to_owned()
     }
 
     fn file(&self, name: &str, bytes: &[u8]) -> String {
@@ -118,7 +107,8 @@ fn text(value: &Value) -> &str {
 fn captured_files_are_stored_as_the_app_stores_them() {
     let rig = Rig::new();
     let photo = rig.file("photo.png", b"not really a png");
-    let (item, stderr) = rig.create(&["inbox", "capture-file", &photo, "--title", "Holiday"]);
+    let (item, stderr) =
+        rig.cli_with_stderr(&["inbox", "capture-file", &photo, "--title", "Holiday"]);
     let id = text(&item["id"]);
     let stored = text(&item["attachmentPath"]);
     let name = stored
@@ -149,19 +139,17 @@ fn captured_files_are_stored_as_the_app_stores_them() {
     );
 
     let audio = rig.file("memo.wav", b"not really audio");
-    let filed_audio = rig.create(&["inbox", "capture-file", &audio]).0;
+    let filed_audio = rig.cli(&["inbox", "capture-file", &audio]);
     let jobs = |id: &str| rig.cli(&["inbox", "jobs", "--item", id])["jobs"].clone();
     assert_eq!(jobs(text(&filed_audio["id"])), json!([]));
 
-    let (memo, stderr) = rig.create(&["inbox", "capture-voice", &audio]);
+    let (memo, stderr) = rig.cli_with_stderr(&["inbox", "capture-voice", &audio]);
     let memo_jobs = jobs(text(&memo["id"]));
     assert_eq!(memo_jobs[0]["type"], "transcription", "{memo_jobs}");
     assert_eq!(memo_jobs[0]["status"], "pending", "{memo_jobs}");
     assert!(stderr.contains(VOICE_NOTICE), "{stderr}");
 
-    let silent = rig
-        .create(&["inbox", "capture-voice", &audio, "--transcribe", "false"])
-        .0;
+    let silent = rig.cli(&["inbox", "capture-voice", &audio, "--transcribe", "false"]);
     assert_eq!(jobs(text(&silent["id"])), json!([]));
 }
 
@@ -185,9 +173,7 @@ fn a_link_capture_is_the_apps() {
     assert_eq!(page["processingStatus"], "pending");
     assert!(stderr.contains(LINK_NOTICE), "{stderr}");
 
-    let memo = rig
-        .create(&["inbox", "capture-voice", &rig.file("m.mp3", b"mp3")])
-        .0;
+    let memo = rig.cli(&["inbox", "capture-voice", &rig.file("m.mp3", b"mp3")]);
     let (retried, stderr) = rig.cli_with_stderr(&["inbox", "retry", text(&memo["id"])]);
     assert_eq!(retried, json!({ "success": true }));
     assert!(stderr.contains(VOICE_NOTICE), "{stderr}");
@@ -249,7 +235,7 @@ fn filings_make_the_apps_notes_and_tasks() {
 fn a_filed_file_capture_keeps_its_file_in_the_folder() {
     let rig = Rig::new();
     let photo = rig.file("photo.png", b"pixels");
-    let id = text(&rig.create(&["inbox", "capture-file", &photo]).0["id"]).to_owned();
+    let id = text(&rig.cli(&["inbox", "capture-file", &photo])["id"]).to_owned();
     let answer = rig.cli(&["inbox", "file", &id, "--folder", "Pictures"]);
     let filed_to = text(&answer["filedTo"]).to_owned();
     assert!(filed_to.starts_with("Pictures/"), "{answer}");
@@ -331,4 +317,22 @@ fn a_reminder_time_is_an_iso_instant() {
     );
     assert_eq!(rig.cli(&["inbox", "get", &id])["filedAt"], Value::Null);
     assert!(!Path::new(&rig.vault.join("remind me.md")).exists());
+}
+
+/// An id the app mints can start with `--` (about 1 in 4096, #7530). It is read as an id, as a
+/// positional and as a flag's value, never as a flag.
+#[test]
+fn an_id_that_starts_with_two_dashes_is_an_id() {
+    let rig = Rig::new();
+    let id = "--Ab3_def-ghIJ4klmnOP";
+    assert_eq!(rig.cli(&["inbox", "get", id]), Value::Null);
+    assert_eq!(
+        rig.refused(&["inbox", "add-tag", id, "work"]),
+        format!("Inbox item not found: {id}")
+    );
+    let item = rig.capture("Thought");
+    assert_eq!(
+        rig.cli(&["inbox", "update", &item, "--title", id])["title"],
+        id
+    );
 }
