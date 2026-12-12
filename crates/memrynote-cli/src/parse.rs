@@ -99,17 +99,25 @@ pub fn parse_cli(args: &[String]) -> ParsedCli {
     }
 }
 
-/// A record id the app mints (nanoid: 21 of `[A-Za-z0-9_-]`, alone or with a project status
-/// suffix) reads as a value even when it starts with `--`, about 1 id in 4096. The TypeScript CLI
-/// read it as a flag (`cli-support.ts:88,96`); its own ids had a prefix and never started with
-/// `-`. No flag name is 19 characters long, so no flag has this shape.
+/// A record id the app mints reads as a value even when it starts with `--`, about 1 id in 4096:
+/// a nanoid (21 of `[A-Za-z0-9_-]`), alone or with a project status suffix, `-todo`,
+/// `-in-progress` or `-done` for the default statuses and `-<order>` for custom ones
+/// (`status_list.rs` `custom_statuses`, Electron `projects.ts:518`). The TypeScript CLI read it
+/// as a flag (`cli-support.ts:88,96`); its own ids had a prefix and never started with `-`. No
+/// flag name has this shape (`no_flag_name_has_the_shape_of_an_id`).
 fn is_record_id(token: &str) -> bool {
-    let id = ["-todo", "-in-progress", "-done"]
-        .iter()
-        .find_map(|suffix| token.strip_suffix(suffix))
-        .filter(|id| id.len() == 21)
-        .unwrap_or(token);
-    id.len() == 21
+    let Some((id, suffix)) = token.split_at_checked(21) else {
+        return false;
+    };
+    let suffix = match suffix.strip_prefix('-') {
+        None => suffix.is_empty(),
+        Some("todo" | "in-progress" | "done") => true,
+        Some(order) => {
+            let digits = order.strip_prefix('-').unwrap_or(order);
+            !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit())
+        }
+    };
+    suffix
         && id
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
@@ -117,6 +125,9 @@ fn is_record_id(token: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+    use std::path::Path;
+
     use super::*;
 
     fn parse(args: &[&str]) -> ParsedCli {
@@ -180,6 +191,71 @@ mod tests {
         assert_eq!(parsed.flags.get("status"), Some(status));
         assert_eq!(parsed.flags.get("yes"), Some("true"));
         assert!(!parsed.flags.has(&id[2..]));
+    }
+
+    #[test]
+    fn a_custom_status_id_that_starts_with_two_dashes_is_a_value_not_a_flag() {
+        let first = "--Ab3_def-ghIJ4klmnOP-0";
+        let second = "--Ab3_def-ghIJ4klmnOP-12";
+        let parsed = parse(&["projects", "status-update", first, "--name", "Doing"]);
+        assert_eq!(parsed.positionals, [first]);
+        assert_eq!(parsed.flags.get("name"), Some("Doing"));
+        let parsed = parse(&["projects", "status-delete", second, "--yes"]);
+        assert_eq!(parsed.positionals, [second]);
+        assert_eq!(parsed.flags.get("yes"), Some("true"));
+        let parsed = parse(&[
+            "projects",
+            "status-reorder",
+            first,
+            "--position",
+            "1",
+            second,
+            "--position",
+            "0",
+        ]);
+        assert_eq!(parsed.positionals, [first, second]);
+        assert_eq!(parsed.flags.list("position"), ["1", "0"]);
+        let parsed = parse(&["tasks", "update", "t1", "--status", second]);
+        assert_eq!(parsed.flags.get("status"), Some(second));
+        let negative = "--Ab3_def-ghIJ4klmnOP--3";
+        let parsed = parse(&["tasks", "list", "--status", negative]);
+        assert_eq!(parsed.flags.get("status"), Some(negative));
+        let parsed = parse(&["tasks", "list", "--status", "--Ab3_def-ghIJ4klmnOP-1x"]);
+        assert_eq!(parsed.flags.get("status"), Some("true"));
+    }
+
+    /// Every string literal of this crate whose `--` form has an id's shape. None is a flag: a
+    /// flag with such a name would be read as an id.
+    const NOT_FLAGS: &[&str] = &[
+        "calendar-visibility",
+        "cli-no-drop-staging",
+        "onboardingCompleted",
+        "set-stale-threshold",
+    ];
+
+    #[test]
+    fn no_flag_name_has_the_shape_of_an_id() {
+        let literal = regex::Regex::new(r#""([A-Za-z0-9_-]+)""#).unwrap();
+        let mut found = BTreeSet::new();
+        let mut dirs = vec![Path::new(env!("CARGO_MANIFEST_DIR")).join("src")];
+        while let Some(dir) = dirs.pop() {
+            for entry in std::fs::read_dir(dir).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    dirs.push(path);
+                    continue;
+                }
+                let text = std::fs::read_to_string(&path).unwrap();
+                found.extend(
+                    literal
+                        .captures_iter(&text)
+                        .map(|c| c[1].to_owned())
+                        .filter(|name| is_record_id(&format!("--{name}"))),
+                );
+            }
+        }
+        let allowed: BTreeSet<String> = NOT_FLAGS.iter().map(|n| (*n).to_owned()).collect();
+        assert_eq!(found, allowed, "a new name here must not be a flag");
     }
 
     #[test]
