@@ -6,7 +6,8 @@ import {
   CLOSED_PORT,
   appKeychainItems,
   rewriteProfile,
-  runtimeConfig
+  runtimeConfig,
+  staysOffline
 } from './rehearse-first-launch.mjs'
 
 const profile = path.join('/', 'Users', 'k', 'Library', 'Application Support', 'memrynote')
@@ -127,4 +128,12 @@ test('only a non-production runtime config line on the closed port passes', () =
     runtimeConfig('runtime config: env production, sync server https://sync.memrynote.com'),
     { env: 'production', syncServer: 'https://sync.memrynote.com' }
   )
+})
+
+test('only a build that is not production and syncs to the closed port stays offline', () => {
+  assert.equal(staysOffline({ env: 'development', syncServer: CLOSED_PORT }), true)
+  assert.equal(staysOffline({ env: 'staging', syncServer: CLOSED_PORT }), true)
+  assert.equal(staysOffline({ env: 'production', syncServer: CLOSED_PORT }), false)
+  assert.equal(staysOffline({ env: 'staging', syncServer: 'https://staging.example' }), false)
+  assert.equal(staysOffline({ env: 'development', syncServer: `${CLOSED_PORT}0` }), false)
 })

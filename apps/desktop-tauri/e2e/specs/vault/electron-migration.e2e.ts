@@ -255,16 +255,18 @@ test('the first launch imports the Electron profile once and leaves it untouched
     skipped: []
   })
   expect(snapshot(profile)).toEqual(before)
-  // The keychain holds each token's text, decoded once from Electron's base64: a profile sealed
-  // with the base64 encoded twice would leave the base64 text here.
+  // The import decodes Electron's base64 once to the token's bytes, and `KeyringStore::set`
+  // stores base64 of the bytes (`seams/secure_store/mod.rs`), so each slot holds the fixture's
+  // value exactly and decodes to the token's text. A profile sealed with a second base64 would
+  // import the fixture's base64 text as the token, and the slot would hold base64 of that.
   const store = JSON.parse(
     readFileSync(join(app.dirs.appDataDir, E2E_SECURE_STORE), 'utf8')
   ) as Record<string, number[]>
   for (const account of TOKENS) {
-    const raw = Buffer.from(expected.plaintexts[SYNC_SERVICE][account], 'base64').toString('utf8')
-    expect(raw).toMatch(/^fixture[.-]/)
+    const stored = expected.plaintexts[SYNC_SERVICE][account]
     const held = store[`com.memrynote.memry\0${account}-${device}`]
-    expect(held && Buffer.from(held).toString('utf8')).toBe(raw)
+    expect(held && Buffer.from(held).toString('utf8')).toBe(stored)
+    expect(Buffer.from(stored, 'base64').toString('utf8')).toMatch(/^fixture[.-]/)
   }
 
   const savedText = readFileSync(report, 'utf8')

@@ -22,16 +22,23 @@
 // port. It reads the app's own `runtime config: env <env>, sync server <url>` log line
 // (`apps/desktop-tauri/src-tauri/src/shell/services.rs`) and refuses unless the env is not
 // production and the URL is the closed port. The rehearsal run checks the same line again and
-// stops the app at once when it differs or does not appear. A first sync pass against production
-// is out of this script's scope: it needs Kaan's approval and a run of its own.
+// stops the app at once when it differs or does not appear. Both launches also set
+// `MEMRY_TELEMETRY_ENABLED=false`, which every build honours, so the probe of a production build
+// sends no telemetry or log line before it is refused. Both turn off the updater's startup check
+// (`updater.autoCheck`, in the probe's data dir and in the profile copy's config). The run stops
+// the app as soon as the migration's marker exists. That leaves the opened vault's integrations
+// (calendar, Readwise) next to no time to reach their providers. A first sync pass against
+// production is out of this script's scope: it needs Kaan's approval and a run of its own.
 //
 // The keychain. The secrets phase decrypts with the login keychain's `memrynote Safe Storage`
 // item (macOS asks once) and writes this app's items under `com.memrynote.memry` and
 // `com.memrynote.memry.<rest>` (`electron_import/secrets_import.rs`). The script lists those
 // services' items (names only: `security dump-keychain` without `-d`) before the probe. Whatever
 // the probe or the run added is deleted on every exit: a normal end, an error, or SIGINT, SIGTERM
-// or SIGHUP. Items present before are never touched. A ledger in the home folder records a run
-// in progress. If it is still there, the last run did not clean up: the script refuses to start
+// or SIGHUP. Items present before are never touched. The script refuses to start while a
+// `memrynote` process (Electron or this app) runs. If one runs at cleanup, an item it may have
+// added cannot be told from the run's, so nothing is removed and the ledger stays. A ledger in
+// the home folder records a run in progress. If it is still there, the last run did not clean up: the script refuses to start
 // and prints the items to check.
 //
 // Checks, after the app exited: the report has no failure and every imported vault passed checks
@@ -44,6 +51,7 @@ import { createHash } from 'node:crypto'
 import {
   cpSync,
   existsSync,
+  realpathSync,
   lstatSync,
   mkdirSync,
   readdirSync,
@@ -205,12 +213,16 @@ function launch(app, env) {
  * Waits up to `seconds` for the app's runtime config line under `logDir`; throws (the caller
  * stops the app) unless the build honours the closed port.
  */
+/** Whether a runtime config line shows a build that stays on the closed port. */
+export const staysOffline = (config) =>
+  config.env !== 'production' && config.syncServer === CLOSED_PORT
+
 async function requireClosedPort(logDir, app, seconds) {
   const deadline = Date.now() + seconds * 1000
   for (;;) {
     const config = runtimeConfig(readLogs(logDir))
     if (config) {
-      if (config.env === 'production' || config.syncServer !== CLOSED_PORT) {
+      if (!staysOffline(config)) {
         throw new Error(`the build syncs to ${config.syncServer} (${config.env}); use a dev build`)
       }
       return
@@ -222,6 +234,20 @@ async function requireClosedPort(logDir, app, seconds) {
   }
 }
 
+/** The real path of `p`, through its nearest existing parent when `p` does not exist yet. */
+function realOf(p) {
+  if (existsSync(p)) return realpathSync(p)
+  const parent = path.dirname(p)
+  return parent === p ? p : path.join(realOf(parent), path.basename(p))
+}
+
+/**
+ * The updater's startup check reads `updater.autoCheck` of the data dir's config: off, so no
+ * feed request leaves either launch. The probe's data dir starts with it; the run's comes from
+ * the profile copy's config, which the migration carries.
+ */
+const NO_UPDATE_CHECK = { autoCheck: false, autoDownload: false }
+
 function offlineEnv(dirs) {
   const env = {
     ...process.env,
@@ -229,7 +255,10 @@ function offlineEnv(dirs) {
     MEMRY_ELECTRON_PROFILE_DIR: dirs.profile,
     MEMRY_TEST_LOG_DIR: dirs.logs,
     SYNC_SERVER_URL: CLOSED_PORT,
-    TELEMETRY_ENDPOINT: CLOSED_PORT
+    TELEMETRY_ENDPOINT: CLOSED_PORT,
+    // Honoured in every build, production included (`config.rs` `telemetry_enabled`): no event
+    // or shipped log line leaves the probe before a production build is refused.
+    MEMRY_TELEMETRY_ENABLED: 'false'
   }
   delete env.MEMRY_DEVICE
   delete env.MEMRY_ENV
@@ -263,8 +292,13 @@ async function main(argv) {
     .map((v) => v.path)
     .filter((p) => typeof p === 'string' && !inside(p, profile))
   const out = path.resolve(values.out)
+  // Real paths, so a symlink or `/tmp` against `/private/tmp` cannot hide an overlap.
+  const outReal = realOf(out)
   for (const real of [profile, ...listed]) {
-    if (inside(out, real) || inside(real, out)) throw new Error(`--out overlaps ${real}`)
+    const resolved = realOf(real)
+    if (inside(outReal, resolved) || inside(resolved, outReal)) {
+      throw new Error(`--out overlaps ${real}`)
+    }
   }
   if (existsSync(out) && readdirSync(out).length > 0) throw new Error(`${out} is not empty`)
   if (running()) throw new Error(`quit ${APP_PROCESS} first: it writes the profile and vaults`)
@@ -290,6 +324,12 @@ async function main(argv) {
     if (cleaned) return
     cleaned = true
     await current?.stop()
+    // An item added while another MemryNote runs may be that app's: keep everything for a
+    // look by hand, and the ledger, which blocks the next run until then.
+    if (running()) {
+      console.log(`${APP_PROCESS} is running: no keychain item removed; ${LEDGER} kept`)
+      return
+    }
     for (const item of keychainItems()) {
       if (keychainBefore.has(item)) continue
       const [service, account] = item.split('\0')
@@ -319,6 +359,8 @@ async function main(argv) {
       logs: path.join(out, 'probe', 'logs')
     }
     mkdirSync(probe.profile, { recursive: true })
+    mkdirSync(probe.appData, { recursive: true })
+    writeFileSync(path.join(probe.appData, CONFIG), JSON.stringify({ updater: NO_UPDATE_CHECK }))
     current = launch(values.app, offlineEnv(probe))
     try {
       await requireClosedPort(probe.logs, current, 120)
@@ -330,7 +372,11 @@ async function main(argv) {
     for (const [real, copy] of vaults) {
       cpSync(real, copy, { recursive: true, verbatimSymlinks: true })
     }
-    writeFileSync(path.join(profileCopy, CONFIG), JSON.stringify(rewritten.config, null, 2))
+    const copyConfig = {
+      ...rewritten.config,
+      updater: { ...rewritten.config.updater, ...NO_UPDATE_CHECK }
+    }
+    writeFileSync(path.join(profileCopy, CONFIG), JSON.stringify(copyConfig, null, 2))
     if (rewritten.journal) {
       writeFileSync(path.join(profileCopy, JOURNAL), JSON.stringify(rewritten.journal, null, 2))
     }
@@ -348,10 +394,9 @@ async function main(argv) {
     const failed = () => existsSync(reportFile) && readJson(reportFile).failure
     while (!existsSync(path.join(run.appData, MARKER)) && !failed() && !current.exited()) {
       if (Date.now() > deadline) break
-      await sleep(2000)
+      await sleep(500)
     }
-    // The marker is written last; give the first open a moment before the stop.
-    await sleep(5000)
+    // The marker is written last: stop at once, before the opened vault's integrations run.
     await current.stop()
 
     const rows = []
