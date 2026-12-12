@@ -13,7 +13,7 @@ use super::scene_file::{
 };
 use crate::vault::layout::CANVAS_DIR;
 
-fn library_path() -> String {
+pub(crate) fn library_path() -> String {
     format!("{CANVAS_DIR}/{CANVAS_LIBRARY_FILE}")
 }
 

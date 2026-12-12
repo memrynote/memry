@@ -13,6 +13,7 @@ fn imports(w: &World) -> DeferredImports {
         tauri_data_dir: ctx.tauri_data_dir,
         telemetry: Arc::new(Quiet),
         crash_after: None,
+        keychain: None,
     }
 }
 

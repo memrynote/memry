@@ -23,6 +23,7 @@ use memry_desktop::readwise::run_types::system_time_zone;
 use memry_desktop::readwise::types::{CategorySwitches, ReadwiseBook, SavedImages};
 use memry_desktop::readwise::writer::{Outcome, PlanBase, UpsertOptions, Writer};
 use serde_json::{Value, json};
+use tokio_util::sync::CancellationToken;
 
 /// Readwise: the export answers the books its `ids=` names, Reader's list the document its `id=`
 /// names. Both lists can change between calls; every request target is recorded.
@@ -153,7 +154,7 @@ impl Fixture {
             library,
             state: &state,
             base: &base,
-            cancel: None,
+            cancel: &CancellationToken::new(),
         };
         match writer.upsert(&book, &plan, UpsertOptions::default()) {
             Outcome::Created(id) => id,
