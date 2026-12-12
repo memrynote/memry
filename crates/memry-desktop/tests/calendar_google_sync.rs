@@ -70,12 +70,16 @@ type Hooks = Arc<Mutex<Option<Hook>>>;
 /// `sync-2`, and a sync token `refused` answers 410. The work calendar answers 500. `hooks` sees
 /// each request first.
 /// `quiet` makes the primary answer with no events, `cancelled` with `e1` deleted, `watch_down`
-/// its watch with 503.
+/// its watch with 503, `stop_down` a channel stop with 503. The API refuses the access token
+/// `stale` with 401, which sends the client to `/token`. `revoked` is the account's one grant, which linked devices share: a
+/// `/revoke` ends it, and from then on Google refuses every token of it.
 fn responder(
     hooks: Hooks,
     quiet: Arc<AtomicBool>,
     cancelled: Arc<AtomicBool>,
     watch_down: Arc<AtomicBool>,
+    stop_down: Arc<AtomicBool>,
+    revoked: Arc<AtomicBool>,
 ) -> impl Fn(&Seen) -> Reply + Send + Sync + 'static {
     let base = google(tokens("acc-1", Some("ref-1"), GRANTED));
     move |seen| {
@@ -84,7 +88,26 @@ fn responder(
         if let Some(hook) = hook {
             tokio::task::block_in_place(|| hook(&path));
         }
-        if path == PRIMARY_WATCH && watch_down.load(Ordering::SeqCst) {
+        if path.starts_with("/calendar/v3/")
+            && seen.authorization.as_deref() == Some("Bearer stale")
+        {
+            return reply(401, json!({"error": {"status": "UNAUTHENTICATED"}}));
+        }
+        if path == "/revoke" {
+            revoked.store(true, Ordering::SeqCst);
+            return reply(200, json!({}));
+        }
+        if revoked.load(Ordering::SeqCst) {
+            if path == "/token" {
+                return reply(400, json!({"error": "invalid_grant"}));
+            }
+            if path.starts_with("/calendar/v3/") {
+                return reply(401, json!({"error": {"status": "UNAUTHENTICATED"}}));
+            }
+        }
+        if path == PRIMARY_WATCH && watch_down.load(Ordering::SeqCst)
+            || path == STOP && stop_down.load(Ordering::SeqCst)
+        {
             return reply(503, json!({}));
         }
         if path == PRIMARY && quiet.load(Ordering::SeqCst) {
@@ -145,18 +168,34 @@ struct Rig {
     quiet: Arc<AtomicBool>,
     cancelled: Arc<AtomicBool>,
     watch_down: Arc<AtomicBool>,
+    stop_down: Arc<AtomicBool>,
+    /// The account's grant at Google, shared by the rigs of linked devices.
+    revoked: Arc<AtomicBool>,
     /// What each pass reported changed.
     changes: Arc<Mutex<Vec<CalendarChange>>>,
 }
 
 impl Rig {
     async fn new() -> Self {
+        Self::sharing_grant(Arc::new(AtomicBool::new(false))).await
+    }
+
+    /// A device whose Google account shares `revoked`'s grant with another rig's.
+    async fn sharing_grant(revoked: Arc<AtomicBool>) -> Self {
         let hooks = Hooks::default();
         let quiet = Arc::new(AtomicBool::new(false));
         let cancelled = Arc::new(AtomicBool::new(false));
         let watch_down = Arc::new(AtomicBool::new(false));
+        let stop_down = Arc::new(AtomicBool::new(false));
         let flags = (quiet.clone(), cancelled.clone(), watch_down.clone());
-        let responder = responder(hooks.clone(), flags.0, flags.1, flags.2);
+        let responder = responder(
+            hooks.clone(),
+            flags.0,
+            flags.1,
+            flags.2,
+            stop_down.clone(),
+            revoked.clone(),
+        );
         let fake = Fake::new(None, responder).await;
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().to_path_buf();
@@ -181,6 +220,8 @@ impl Rig {
             quiet,
             cancelled,
             watch_down,
+            stop_down,
+            revoked,
             changes,
         }
     }
@@ -385,14 +426,24 @@ async fn a_disconnect_during_the_list_call_leaves_no_mirror_and_no_cursor() {
     assert!(!mirrored(&open, &mine, "e1"), "no mirror over the purge");
 }
 
-/// Records whether the runner polled when Google's `/revoke` arrived.
-fn polling_at_revoke(rig: &Rig, runner: &Arc<GoogleRunner>) -> Arc<Mutex<Option<bool>>> {
+/// Runs `hook` before each keychain delete of the account's tokens on this device.
+fn on_forget(rig: &Rig, hook: impl Fn() + Send + Sync + 'static) {
+    *rig.fake.secrets.2.lock().unwrap() = Some(Arc::new(move |account: &str| {
+        if account.ends_with(EMAIL) {
+            hook();
+        }
+    }));
+}
+
+/// Records whether the runner polled when the account's tokens were first deleted here.
+fn polling_at_forget(rig: &Rig, runner: &Arc<GoogleRunner>) -> Arc<Mutex<Option<bool>>> {
     let seen = Arc::new(Mutex::new(None));
     let (record, runner) = (seen.clone(), runner.clone());
-    rig.hook(move |path| {
-        if path == "/revoke" {
-            *record.lock().unwrap() = Some(runner.is_running());
-        }
+    on_forget(rig, move || {
+        record
+            .lock()
+            .unwrap()
+            .get_or_insert_with(|| runner.is_running());
     });
     seen
 }
@@ -404,10 +455,10 @@ async fn sign_out_stops_the_runner_before_it_forgets_the_tokens() {
     let runner = rig.runner(Duration::from_secs(3600));
     runner.start(&open);
     eventually(|| rig.fake.seen(PRIMARY).len() == 1).await;
-    let at_revoke = polling_at_revoke(&rig, &runner);
+    let at_forget = polling_at_forget(&rig, &runner);
 
     runner.sign_out().await;
-    assert_eq!(*at_revoke.lock().unwrap(), Some(false));
+    assert_eq!(*at_forget.lock().unwrap(), Some(false));
     assert_eq!(rig.fake.secret("refresh-token"), None);
     eventually(|| !runner.is_running()).await;
 }
@@ -419,11 +470,62 @@ async fn disconnecting_every_account_stops_the_runner_before_it_forgets_the_toke
     let runner = rig.runner(Duration::from_secs(3600));
     runner.start(&open);
     eventually(|| rig.fake.seen(PRIMARY).len() == 1).await;
-    let at_revoke = polling_at_revoke(&rig, &runner);
+    let at_forget = polling_at_forget(&rig, &runner);
 
     assert_eq!(runner.disconnect(&open, None).await.unwrap(), 1);
-    assert_eq!(*at_revoke.lock().unwrap(), Some(false));
+    assert_eq!(*at_forget.lock().unwrap(), Some(false));
     assert_eq!(rig.fake.secret("refresh-token"), None);
+}
+
+/// #7458 review M1: a pass's token refresh is in flight at Google when Disconnect forgets the
+/// tokens. Its answer is dropped, so the account stays disconnected here and no later pass
+/// reaches Google.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_refresh_in_flight_during_a_disconnect_never_writes_the_tokens_back() {
+    use memry_desktop::calendar_providers::provider_status::AccountConnection;
+    let rig = Rig::new().await;
+    let open = rig.connected().await;
+    rig.fake
+        .secrets
+        .set_secret(SERVICE, &format!("access-token-{EMAIL}"), b"stale")
+        .unwrap();
+    let (arrived_tx, arrived) = mpsc::channel::<()>();
+    let (release, released) = mpsc::channel::<()>();
+    let (arrived_tx, released) = (Mutex::new(arrived_tx), Mutex::new(released));
+    let once = AtomicBool::new(false);
+    rig.hook(move |path| {
+        if path == "/token" && !once.swap(true, Ordering::SeqCst) {
+            arrived_tx.lock().unwrap().send(()).unwrap();
+            released.lock().unwrap().recv().unwrap();
+        }
+    });
+    let pass = tokio::spawn({
+        let (sync, open) = (rig.sync.clone(), open.clone());
+        async move { sync.sync_now(&open).await }
+    });
+    tokio::task::spawn_blocking(move || arrived.recv().unwrap())
+        .await
+        .unwrap();
+
+    let runner = rig.runner(Duration::from_secs(3600));
+    runner.disconnect(&open, Some(EMAIL)).await.unwrap();
+    release.send(()).unwrap();
+    let _ = pass.await.unwrap();
+
+    assert_eq!(rig.fake.secret("refresh-token"), None);
+    assert_eq!(rig.fake.secret("access-token"), None);
+    let status = rig.accounts.status(&open).await.unwrap();
+    assert_eq!(
+        status.accounts[0].status,
+        AccountConnection::ReconnectRequired
+    );
+    let asked = rig.fake.harness.seen().len();
+    rig.sync.sync_now(&open).await.unwrap();
+    assert_eq!(
+        rig.fake.harness.seen().len(),
+        asked,
+        "no pass reaches Google"
+    );
 }
 
 /// A vault holding a Google account other than the fake's, with its tokens on this device.
@@ -466,8 +568,9 @@ async fn a_sign_out_that_ends_after_a_vault_switch_leaves_the_new_vaults_runner_
     let (arrived_tx, arrived) = mpsc::channel::<()>();
     let (release, released) = mpsc::channel::<()>();
     let (arrived_tx, released) = (Mutex::new(arrived_tx), Mutex::new(released));
-    rig.hook(move |path| {
-        if path == "/revoke" {
+    let once = AtomicBool::new(false);
+    on_forget(&rig, move || {
+        if !once.swap(true, Ordering::SeqCst) {
             arrived_tx.lock().unwrap().send(()).unwrap();
             released.lock().unwrap().recv().unwrap();
         }
@@ -995,6 +1098,7 @@ mod push_channels {
 
     use super::*;
     use crate::caldav_server::{Harness, serve_for};
+    use crate::on_warning::logged;
 
     const WEBHOOK: &str = "https://sync.example/webhooks/google-calendar";
 
@@ -1029,12 +1133,6 @@ mod push_channels {
             .as_str()
             .unwrap()
             .to_owned()
-    }
-
-    /// Google's request paths in order.
-    fn google_paths(rig: &Rig) -> Vec<String> {
-        let seen = rig.fake.harness.seen();
-        seen.iter().map(|s| url_of(s).path().to_owned()).collect()
     }
 
     /// The pinned transport's part the channels use: one request to the fake sync server, its
@@ -1318,17 +1416,30 @@ mod push_channels {
         assert_eq!(body(&stopped[0])["id"], channel.as_str());
     }
 
+    /// A rig connected with a live push channel on its primary calendar; returns the channel.
+    async fn watching(rig: &Rig, server: &Harness) -> (OpenVault, String) {
+        let open = rig.connected().await;
+        rig.sync
+            .enable_push(channels(server, Signed(Some("memry-session")), TTL));
+        rig.sync.sync_now(&open).await.unwrap();
+        rig.sync.push_settled().await;
+        (open, watched_id(rig, 0))
+    }
+
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-    async fn disconnect_and_sign_out_stop_the_channels_before_the_token_is_revoked() {
+    async fn disconnect_and_sign_out_stop_the_channels_before_the_auth_is_deleted() {
         for case in ["one account", "every account", "sign-out"] {
             let rig = Rig::new().await;
-            let open = rig.connected().await;
             let server = sync_server().await;
-            rig.sync
-                .enable_push(channels(&server, Signed(Some("memry-session")), TTL));
-            rig.sync.sync_now(&open).await.unwrap();
-            rig.sync.push_settled().await;
-            let channel = watched_id(&rig, 0);
+            let (open, channel) = watching(&rig, &server).await;
+            let auth_at_stop = Arc::new(Mutex::new(None));
+            let (record, secrets) = (auth_at_stop.clone(), rig.fake.secrets.clone());
+            let key = format!("refresh-token-{EMAIL}");
+            rig.hook(move |path| {
+                if path == STOP {
+                    *record.lock().unwrap() = Some(secrets.get(SERVICE, &key).is_some());
+                }
+            });
 
             let runner = rig.runner(Duration::from_secs(3600));
             match case {
@@ -1340,16 +1451,122 @@ mod push_channels {
                 }
                 _ => runner.sign_out().await,
             }
-            let paths = google_paths(&rig);
-            let stop = paths.iter().position(|p| p == STOP).expect(case);
-            let revoke = paths.iter().position(|p| p == "/revoke").expect(case);
-            assert!(stop < revoke, "{case}: Google stop before the revoke");
+            assert_eq!(*auth_at_stop.lock().unwrap(), Some(true), "{case}");
             assert!(rig.fake.seen(STOP)[0].authorization.is_some(), "{case}");
+            assert_eq!(rig.fake.secret("refresh-token"), None, "{case}");
+            assert!(rig.fake.seen("/revoke").is_empty(), "{case}: no revoke");
             assert!(
                 calls(&server).contains(&format!("DELETE /calendar/channels/{channel}")),
                 "{case}"
             );
         }
+    }
+
+    /// #7458: B is linked from A, so both hold the account's one grant and see the same synced
+    /// rows (one vault stands for both after sync). B's disconnect ends only B's part: A still
+    /// lists the account as connected, pulls, and stops its own channel at Google; B reads
+    /// reconnect-required and sends Google nothing, however often it is asked.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn one_devices_disconnect_leaves_the_other_connected_pulling_and_able_to_stop_its_channel()
+     {
+        use memry_desktop::calendar_providers::provider_status::AccountConnection;
+        use memry_desktop::seams::secure_store::GenericSecrets;
+        let a = Rig::new().await;
+        let b = Rig::sharing_grant(a.revoked.clone()).await;
+        let server = sync_server().await;
+        let (open, a_channel) = watching(&a, &server).await;
+        for (key, value) in [("access-token", "acc-1"), ("refresh-token", "ref-1")] {
+            let account = format!("{key}-{EMAIL}");
+            b.fake
+                .secrets
+                .set_secret(SERVICE, &account, value.as_bytes())
+                .unwrap();
+        }
+        assert!(
+            b.sync.connected(&open).await.unwrap(),
+            "B imported A's token"
+        );
+
+        let disconnected = b.runner(Duration::from_secs(3600));
+        disconnected.disconnect(&open, Some(EMAIL)).await.unwrap();
+        assert_eq!(b.fake.secret("refresh-token"), None);
+
+        let status = a.accounts.status(&open).await.unwrap();
+        assert_eq!(status.accounts[0].status, AccountConnection::Connected);
+        let pulls = a.fake.seen(PRIMARY).len();
+        a.sync.sync_now(&open).await.unwrap();
+        assert_eq!(a.fake.seen(PRIMARY).len(), pulls + 1);
+        assert_eq!(a.fake.secret("refresh-token").as_deref(), Some("ref-1"));
+
+        let status = b.accounts.status(&open).await.unwrap();
+        assert!(status.connected && !status.has_local_auth);
+        assert_eq!(
+            status.accounts[0].status,
+            AccountConnection::ReconnectRequired
+        );
+        assert!(!b.sync.connected(&open).await.unwrap());
+        let asked = b.fake.harness.seen().len();
+        for _ in 0..3 {
+            b.sync.sync_now(&open).await.unwrap();
+            b.sync.push_now(&open).await.unwrap();
+        }
+        assert_eq!(b.fake.harness.seen().len(), asked, "B sends Google nothing");
+
+        let runner = a.runner(Duration::from_secs(3600));
+        runner.disconnect(&open, Some(EMAIL)).await.unwrap();
+        let stopped = a.fake.seen(STOP);
+        assert_eq!(stopped.len(), 1);
+        assert_eq!(body(&stopped[0])["id"], a_channel.as_str());
+        assert!(
+            !a.revoked.load(Ordering::SeqCst),
+            "the grant stays at Google"
+        );
+        assert!(
+            a.fake.seen("/token").len() == 1,
+            "only the connect's exchange: no call was refused"
+        );
+    }
+
+    /// A channel stop Google refuses is logged, and the disconnect still forgets the auth; the
+    /// synced rows stay.
+    #[test]
+    fn a_failed_channel_stop_is_logged_and_the_disconnect_goes_on() {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let ((rig, open), lines) = logged(
+            "memry_desktop::calendar_providers::google::channels",
+            || {
+                runtime.block_on(async {
+                    let rig = Rig::new().await;
+                    let server = sync_server().await;
+                    let (open, channel) = watching(&rig, &server).await;
+                    rig.stop_down.store(true, Ordering::SeqCst);
+
+                    let runner = rig.runner(Duration::from_secs(3600));
+                    assert_eq!(runner.disconnect(&open, Some(EMAIL)).await.unwrap(), 1);
+                    assert_eq!(rig.fake.seen(STOP).len(), 1);
+                    assert!(
+                        calls(&server).contains(&format!("DELETE /calendar/channels/{channel}"))
+                    );
+                    (rig, open)
+                })
+            },
+        );
+        assert!(
+            lines
+                .iter()
+                .any(|l| l.starts_with("WARN") && l.contains("stopChannel on Google failed")),
+            "{lines:?}"
+        );
+        assert_eq!(rig.fake.secret("refresh-token"), None);
+        assert_eq!(rig.fake.secret("access-token"), None);
+        let sources = open.vault.calendar(with_device_key()).unwrap().sources();
+        assert!(
+            sources.unwrap().iter().any(|s| s.provider == "google"),
+            "the synced rows stay"
+        );
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

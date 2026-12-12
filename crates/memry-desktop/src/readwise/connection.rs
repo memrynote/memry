@@ -24,6 +24,7 @@ use super::scheduler::{Cadence, ReadwiseRuns, SyncNowError};
 use super::telemetry::{ConnectSource, connected, disconnected};
 use super::token::ConnectError;
 use super::types::{FolderLayout, ReadwiseCategory};
+use crate::i18n::{self, Arg, Args};
 use crate::telemetry::events::TelemetryEvent;
 
 /// `ReadwiseFolderLayout`.
@@ -162,6 +163,27 @@ pub enum Sentence {
     /// `errors:importer.readwiseSyncsOnDevice`; `None` reads as "another device".
     SyncsOnDevice(Option<String>),
     Raw(String),
+}
+
+impl Sentence {
+    /// The sentence in `locale`.
+    pub fn render(self, locale: &str) -> String {
+        match self {
+            Self::Key(key) => i18n::t(locale, key, &Args::new()),
+            Self::SyncsOnDevice(name) => {
+                let device = name.unwrap_or_else(|| {
+                    i18n::t(
+                        locale,
+                        "errors:importer.readwiseAnotherDevice",
+                        &Args::new(),
+                    )
+                });
+                let args = Args::from([("device".to_owned(), Arg::from(device.as_str()))]);
+                i18n::t(locale, "errors:importer.readwiseSyncsOnDevice", &args)
+            }
+            Self::Raw(text) => text,
+        }
+    }
 }
 
 /// Why connect did not store the token.

@@ -7,7 +7,7 @@
 
 use std::sync::Arc;
 
-use memry_desktop::i18n::{self, Arg, Args};
+use memry_desktop::i18n::{self, Args};
 use memry_desktop::import::ImportPreview;
 use memry_desktop::import::runner::ImportRunner;
 use memry_desktop::locale::LocaleService;
@@ -30,22 +30,7 @@ fn locale<R: Runtime>(app: &AppHandle<R>) -> &'static str {
 }
 
 fn sentence<R: Runtime>(app: &AppHandle<R>, sentence: Sentence) -> String {
-    let locale = locale(app);
-    match sentence {
-        Sentence::Key(key) => i18n::t(locale, key, &Args::new()),
-        Sentence::SyncsOnDevice(name) => {
-            let device = name.unwrap_or_else(|| {
-                i18n::t(
-                    locale,
-                    "errors:importer.readwiseAnotherDevice",
-                    &Args::new(),
-                )
-            });
-            let args = Args::from([("device".to_owned(), Arg::from(device.as_str()))]);
-            i18n::t(locale, "errors:importer.readwiseSyncsOnDevice", &args)
-        }
-        Sentence::Raw(text) => text,
-    }
+    sentence.render(locale(app))
 }
 
 fn failed(command: &'static str, code: &'static str, message: impl Into<String>) -> CommandError {
