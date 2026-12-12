@@ -35,7 +35,7 @@ test('a call outside the subset throws NotInSubset naming the call', () => {
   assert.throws(() => page.keyboard.sendCharacter, /NotInSubset: page\.keyboard\.sendCharacter/)
   assert.throws(() => page.mouse.dblclick, /NotInSubset: page\.mouse\.dblclick/)
   // pw-compat implements these, but no scene uses them, so they stay outside the subset.
-  assert.throws(() => page.reload, /NotInSubset: page\.reload/)
+  assert.throws(() => page.waitForLoadState, /NotInSubset: page\.waitForLoadState/)
   const button = page.getByRole('button', { name: 'Save' }).first()
   assert.throws(() => button.selectOption, /NotInSubset: locator\.selectOption/)
   assert.throws(() => button.dragTo, /NotInSubset: locator\.dragTo/)
@@ -49,6 +49,17 @@ test('locators chain through the guard and can be awaited from an async function
   // A promise that resolves to a locator reads its `then`; that must not throw.
   const resolved = await (async () => page.getByTestId('save'))()
   assert.equal(typeof resolved.waitFor, 'function')
+})
+
+test('filter takes visible and a locator to have, as the tutorials use them', () => {
+  const page = wrapPage(fakeBrowser())
+  const shown = page.getByText('Inbox', { exact: true }).filter({ visible: true })
+  assert.equal(String(shown), 'getByText("Inbox").filter({ visible: true })')
+  const picked = page
+    .locator('[data-selected=true]')
+    .filter({ has: page.getByText('Plan', { exact: true }) })
+  assert.equal(String(picked), 'locator("[data-selected=true]").filter({ has: getByText("Plan") })')
+  assert.equal(typeof picked.count, 'function')
 })
 
 test('pointer and key input are W3C actions in viewport CSS px', async () => {
@@ -202,7 +213,7 @@ test('mouse.move with steps moves in even steps from the last position', async (
   ])
 })
 
-test('addStyleTag and goto run in the page', async () => {
+test('addStyleTag, goto and reload run in the page', async () => {
   const browser = fakeBrowser()
   // The second probe sees a new document.
   let probes = 0
@@ -225,6 +236,9 @@ test('addStyleTag and goto run in the page', async () => {
     )
   )
   assert.equal(probes, 2)
+  await page.reload()
+  assert.ok(browser.sent.scripts.some(({ script }) => script.includes('location.reload()')))
+  assert.equal(probes, 3)
   await assert.rejects(
     page.addStyleTag({ url: 'x.css' }),
     /NotInSubset: page\.addStyleTag without content/
@@ -234,8 +248,8 @@ test('addStyleTag and goto run in the page', async () => {
 test('arguments pw-compat would ignore or misread throw NotInSubset', () => {
   const page = wrapPage(fakeBrowser())
   assert.throws(
-    () => page.getByRole('row').filter({ has: page.locator('b') }),
-    /NotInSubset: locator\.filter\(\{ has \}\)/
+    () => page.getByRole('row').filter({ hasNot: page.locator('b') }),
+    /NotInSubset: locator\.filter\(\{ hasNot \}\)/
   )
   assert.throws(
     () => page.locator('xpath=self::*'),

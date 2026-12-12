@@ -10,7 +10,13 @@ export type Step =
   | { kind: 'text'; text: TextMatcher; exact?: boolean }
   | { kind: 'label'; text: TextMatcher; exact?: boolean }
   | { kind: 'placeholder'; text: TextMatcher; exact?: boolean }
-  | { kind: 'filter'; hasText?: TextMatcher; hasNotText?: TextMatcher }
+  | {
+      kind: 'filter'
+      hasText?: TextMatcher
+      hasNotText?: TextMatcher
+      has?: LocatorSpec
+      visible?: boolean
+    }
   | { kind: 'nth'; index: number }
 
 export interface LocatorSpec {
@@ -30,6 +36,14 @@ export function append(spec: LocatorSpec, step: Step): LocatorSpec {
 export interface ByRoleOptions {
   name?: string | RegExp
   exact?: boolean
+}
+
+export interface FilterOptions {
+  hasText?: string | RegExp
+  hasNotText?: string | RegExp
+  /** Matches elements with a descendant this spec finds, resolved from each element. */
+  has?: LocatorSpec
+  visible?: boolean
 }
 
 export interface TextOptions {
@@ -53,14 +67,13 @@ export const specs = {
     append(spec, { kind: 'label', text: toMatcher(text), exact: options.exact }),
   placeholder: (spec: LocatorSpec, text: string | RegExp, options: TextOptions = {}): LocatorSpec =>
     append(spec, { kind: 'placeholder', text: toMatcher(text), exact: options.exact }),
-  filter: (
-    spec: LocatorSpec,
-    options: { hasText?: string | RegExp; hasNotText?: string | RegExp }
-  ): LocatorSpec =>
+  filter: (spec: LocatorSpec, options: FilterOptions): LocatorSpec =>
     append(spec, {
       kind: 'filter',
       hasText: options.hasText === undefined ? undefined : toMatcher(options.hasText),
-      hasNotText: options.hasNotText === undefined ? undefined : toMatcher(options.hasNotText)
+      hasNotText: options.hasNotText === undefined ? undefined : toMatcher(options.hasNotText),
+      has: options.has,
+      visible: options.visible
     }),
   nth: (spec: LocatorSpec, index: number): LocatorSpec => append(spec, { kind: 'nth', index })
 }
@@ -89,8 +102,15 @@ export function describeSpec(spec: LocatorSpec): string {
           return `getByLabel(${matcher(step.text)})`
         case 'placeholder':
           return `getByPlaceholder(${matcher(step.text)})`
-        case 'filter':
-          return `filter({ hasText: ${matcher(step.hasText)} })`
+        case 'filter': {
+          const parts = [
+            step.hasText === undefined ? '' : `hasText: ${matcher(step.hasText)}`,
+            step.hasNotText === undefined ? '' : `hasNotText: ${matcher(step.hasNotText)}`,
+            step.has === undefined ? '' : `has: ${describeSpec(step.has)}`,
+            step.visible === undefined ? '' : `visible: ${step.visible}`
+          ].filter(Boolean)
+          return `filter({ ${parts.join(', ')} })`
+        }
         case 'nth':
           return step.index === 0 ? 'first()' : step.index === -1 ? 'last()' : `nth(${step.index})`
         default:

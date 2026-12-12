@@ -315,6 +315,9 @@ export function memryPwInstall(win) {
           if (step.hasText !== undefined && !matches(textOf(el), step.hasText, false)) return false
           if (step.hasNotText !== undefined && matches(textOf(el), step.hasNotText, false))
             return false
+          if (step.visible !== undefined && isVisible(el) !== step.visible) return false
+          if (step.has !== undefined && step.has.steps.reduce(applyStep, [el]).length === 0)
+            return false
           return true
         })
       case 'nth': {

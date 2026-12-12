@@ -252,6 +252,26 @@ test('css supports :visible like Playwright', () => {
   assert.deepEqual(ids('#visible-tag'), ['visible-tag'])
 })
 
+test('filter keeps the visible matches, or those with a descendant the inner spec finds', () => {
+  const { dom, q } = page(`
+    <div class="tab" id="hidden" style="display: none"><b>Plan</b></div>
+    <div class="tab" id="shown"><b>Plan</b></div>
+    <div class="tab" id="other"><i>Plan</i></div>`)
+  dom.window.Element.prototype.getBoundingClientRect = () => ({ x: 0, y: 0, width: 10, height: 10 })
+  const ids = (filter) =>
+    q([
+      { kind: 'css', selector: '.tab' },
+      { kind: 'filter', ...filter }
+    ]).map((el) => el.id)
+  assert.deepEqual(ids({ visible: true }), ['shown', 'other'])
+  assert.deepEqual(ids({ visible: false }), ['hidden'])
+  // The inner spec resolves inside each element, not from the document.
+  const bold = { steps: [{ kind: 'css', selector: 'b' }] }
+  assert.deepEqual(ids({ has: bold }), ['hidden', 'shown'])
+  assert.deepEqual(ids({ has: bold, visible: true }), ['shown'])
+  assert.deepEqual(ids({ has: { steps: [{ kind: 'css', selector: '.tab' }] } }), [])
+})
+
 test('inspect reports counts and reads only a single match', () => {
   const { pw } = page(
     '<input id="a" value="x"><input id="b" type="checkbox" checked><input id="c" disabled>'
