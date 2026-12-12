@@ -48,6 +48,9 @@ pub struct VaultContext {
     pub path: String,
     pub root: PathBuf,
     pub vault: Arc<Vault>,
+    /// The app data folder ([`CliDeps::data_dir`]), for a command that reads the app's own
+    /// config (`agent local-settings`).
+    pub data_dir: Option<PathBuf>,
 }
 
 /// The app-level guard. A profile search that fails blocks: the data it could not look at may
@@ -77,6 +80,7 @@ pub fn open(vault: &str, deps: &CliDeps) -> Result<VaultContext, CliError> {
             path: vault.to_owned(),
             root,
             vault: Arc::new(opened),
+            data_dir: deps.data_dir.clone(),
         }),
         refused => Err(refusal(refused)),
     }
@@ -99,6 +103,7 @@ pub fn open_writer(
                 path: vault.to_owned(),
                 root,
                 vault: writer.open.vault.clone(),
+                data_dir: deps.data_dir.clone(),
             },
             writer,
         )),
@@ -125,6 +130,7 @@ pub fn open_domain(
                 path: vault.to_owned(),
                 root,
                 vault: domain.open.vault.clone(),
+                data_dir: deps.data_dir.clone(),
             },
             domain,
         )),

@@ -6,6 +6,7 @@
 //! that is not ported yet exits 1 with [`not_ported`]; `tests/golden/pending.json` lists those,
 //! and it may only shrink.
 
+mod agent;
 pub mod console;
 mod context;
 mod folders;
@@ -62,7 +63,6 @@ const NOT_PORTED: &[&str] = &[
     "saved-filters",
     "calendar",
     "sync",
-    "agent",
     "graph",
     "search",
     "canvas",
@@ -101,6 +101,7 @@ const GROUPS: &[(&str, Opens)] = &[
     ("notes", notes::opener),
     ("folders", folders::opener),
     ("tags", tags::opener),
+    ("agent", |_| Opener::Read(agent::run)),
 ];
 
 /// Where the output lines go. Each call is one line without its newline.

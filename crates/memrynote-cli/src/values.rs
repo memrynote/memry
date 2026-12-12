@@ -4,6 +4,7 @@
 use serde_json::{Map, Value};
 
 use crate::CliError;
+use crate::parse::Flags;
 
 /// `requireFirst`: the first positional, which must not be empty.
 pub fn require_first<'a>(positionals: &'a [String], label: &str) -> Result<&'a str, CliError> {
@@ -38,6 +39,19 @@ pub fn parse_object_value(
     match serde_json::from_str(value) {
         Ok(Value::Object(map)) if !scalar => Ok(map),
         _ => Err(format!("{label} must be a JSON object").into()),
+    }
+}
+
+/// `parseBooleanFlag`: `None` without the flag; a bare flag is `true`; any value but `true` or
+/// `false` is an error.
+pub fn parse_boolean_flag(flags: &Flags, key: &str) -> Result<Option<bool>, CliError> {
+    if !flags.has(key) {
+        return Ok(None);
+    }
+    match flags.get(key).unwrap_or("true") {
+        "true" => Ok(Some(true)),
+        "false" => Ok(Some(false)),
+        _ => Err(format!("Invalid boolean: --{key}").into()),
     }
 }
 

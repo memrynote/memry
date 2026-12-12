@@ -286,39 +286,58 @@ impl LocalProviderStore {
     /// to the keychain before the config, so a refused update writes nothing.
     pub fn write(
         &self,
-        update: AgentLocalProviderSettingsUpdate,
+        mut update: AgentLocalProviderSettingsUpdate,
     ) -> Result<AgentLocalProviderSettings, LocalProviderError> {
         check_base_url(&update.base_url, update.allow_non_loopback)?;
         let _guard = self.write.lock().unwrap_or_else(PoisonError::into_inner);
         let key = if update.clear_api_key == Some(true) {
             Some(None)
         } else {
-            update.api_key.map(|key| key.filter(|key| !key.is_empty()))
+            update
+                .api_key
+                .take()
+                .map(|key| key.filter(|key| !key.is_empty()))
         };
         if let Some(key) = key {
             self.key
                 .set(&self.account, key.map(Zeroizing::new))
                 .map_err(LocalProviderError::Keychain)?;
         }
-        let mut patch = Map::new();
-        patch.insert("preset".into(), serde_json::json!(update.preset));
-        patch.insert("baseUrl".into(), Value::String(update.base_url));
-        patch.insert("model".into(), Value::String(update.model));
-        patch.insert(
-            "allowNonLoopback".into(),
-            Value::Bool(update.allow_non_loopback),
-        );
-        if let Some(thinking) = update.thinking {
-            patch.insert("thinking".into(), serde_json::json!(thinking));
-        }
-        let mut stored = self.config.agent().local_provider.unwrap_or_default();
-        stored.extend(patch);
-        self.config
-            .set_agent_field(CONFIG_KEY, Some(Value::Object(stored)))?;
+        write_fields(&self.config, update)?;
         Ok(self.settings())
     }
 
     fn stored(&self) -> LocalProvider {
-        from_config(self.config.agent().local_provider.as_ref())
+        read_stored(&self.config)
     }
+}
+
+/// The settings `config` holds, without the key: what a process that never reads the keychain
+/// (the command line) sees.
+pub fn read_stored(config: &AppConfig) -> LocalProvider {
+    from_config(config.agent().local_provider.as_ref())
+}
+
+/// The config half of [`LocalProviderStore::write`]: the URL gate, then the non-secret fields.
+/// The key fields of `update` are not read, so the keychain stays as it is.
+pub fn write_fields(
+    config: &AppConfig,
+    update: AgentLocalProviderSettingsUpdate,
+) -> Result<(), LocalProviderError> {
+    check_base_url(&update.base_url, update.allow_non_loopback)?;
+    let mut patch = Map::new();
+    patch.insert("preset".into(), serde_json::json!(update.preset));
+    patch.insert("baseUrl".into(), Value::String(update.base_url));
+    patch.insert("model".into(), Value::String(update.model));
+    patch.insert(
+        "allowNonLoopback".into(),
+        Value::Bool(update.allow_non_loopback),
+    );
+    if let Some(thinking) = update.thinking {
+        patch.insert("thinking".into(), serde_json::json!(thinking));
+    }
+    let mut stored = config.agent().local_provider.unwrap_or_default();
+    stored.extend(patch);
+    config.set_agent_field(CONFIG_KEY, Some(Value::Object(stored)))?;
+    Ok(())
 }
