@@ -154,7 +154,7 @@ fn secrets_code(error: &SecretsError) -> &'static str {
 fn import_code(error: &ImportError) -> String {
     match error {
         ImportError::CheckFailed { check, .. } => format!("check-{check}"),
-        ImportError::NotReady { .. } => "not-ready".into(),
+        ImportError::UnfinishedTagRename => "unfinished-tag-rename".into(),
         ImportError::ProfileInUse(_) => "electron-running".into(),
         ImportError::SourceSchema { .. } => "electron-schema".into(),
         ImportError::DeleteWithoutDevice => "delete-without-device".into(),

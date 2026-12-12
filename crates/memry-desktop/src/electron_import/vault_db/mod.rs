@@ -7,9 +7,9 @@
 //! a staging directory, which the next run deletes and rebuilds. `install` renames the staged
 //! pair into place, `data.db` last, and that rename is the commit point.
 //!
-//! Stage 36a ships the frame: staging, the preflight, the install order and the checks. The
-//! importers arrive per owner area in 36b to 36f; until a table's importer exists, a source with
-//! rows in it fails with [`ImportError::NotReady`] before anything is written.
+//! The preflight refuses a source this build cannot read completely before anything is written;
+//! every mapped table that carries rows then runs its importer, and the checks hold the staged
+//! pair to the source.
 //!
 //! [`ProfileLock`] is a probe, not a lock: do not run two imports of one vault at once.
 
@@ -35,7 +35,6 @@ use zeroize::Zeroizing;
 pub use super::ImportError;
 use super::ProfileLock;
 pub use source::read_source_id;
-use tables::Importer;
 use tables::canvas_library::LibraryWrite;
 pub use tables::canvas_library::VaultKeySource;
 
@@ -274,7 +273,7 @@ fn stage(
             dropped: 0,
         };
         match mapping.class.importer() {
-            Some(Importer::Ready(import)) => {
+            Some(import) => {
                 if let Some(progress) = &input.progress {
                     progress(ImportProgress {
                         table: mapping.table,
@@ -304,8 +303,6 @@ fn stage(
                     *report.notices.entry(reason.to_owned()).or_default() += count;
                 }
             }
-            // The preflight refused a pending table with rows, so this one is empty.
-            Some(Importer::Pending(_)) => {}
             None => table.dropped = source_count,
         }
         report
@@ -358,9 +355,9 @@ fn stage(
     Ok((report, library))
 }
 
-/// The `electron_import.v1` value: `{version, importedAt, tables, pending}`. `pending` lists
-/// the tables this build could not import yet, all empty in the source (else the run fails
-/// `NotReady`), so a later build can tell that nothing was owed.
+/// The `electron_import.v1` value: `{version, importedAt, tables, pending}`. `pending` once
+/// listed the tables a build could not import yet; every table has an importer now, and the
+/// key stays, empty, so the stored marker keeps the shape older builds wrote.
 fn marker(report: &VaultStageReport, now_ms: i64) -> String {
     let tables: BTreeMap<&str, u64> = report
         .tables
@@ -368,16 +365,11 @@ fn marker(report: &VaultStageReport, now_ms: i64) -> String {
         .filter(|(_, t)| t.class == "copy" || t.class == "convert")
         .map(|(name, t)| (name.as_str(), t.target_count))
         .collect();
-    let pending: Vec<String> = tables::TABLE_MAP
-        .iter()
-        .filter(|m| matches!(m.class.importer(), Some(Importer::Pending(_))))
-        .map(|m| format!("{}/{}", m.db.name(), m.table))
-        .collect();
     serde_json::json!({
         "version": 1,
         "importedAt": now_ms,
         "tables": tables,
-        "pending": pending,
+        "pending": [],
     })
     .to_string()
 }

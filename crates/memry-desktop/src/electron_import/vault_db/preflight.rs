@@ -2,10 +2,9 @@
 //! a source this build cannot read completely is refused, never imported in part.
 //!
 //! In order: the drizzle ledger ends at the frozen migration `TABLE_MAP` describes; every table
-//! is mapped (shadow tables of a mapped virtual table excepted); no table whose importer is
-//! still pending holds rows. An
-//! unknown `sync_state` key is reported by the table's importer, not refused: Electron refuses
-//! none.
+//! is mapped (shadow tables of a mapped virtual table excepted); no `settings` key holds work
+//! the import refuses ([`SettingRule::Refused`]). An unknown `sync_state` key is reported by the
+//! table's importer, not refused: Electron refuses none.
 
 use rusqlite::Connection;
 
@@ -13,8 +12,8 @@ use super::ImportError;
 use super::source::{Sources, source_error};
 use super::tables::settings::{self, SettingRule};
 use super::tables::{
-    ELECTRON_DATA_LEDGER_ENDS, ELECTRON_INDEX_LEDGER_ENDS, Importer, LEDGER_TABLE, SourceDb,
-    TableMapping, mapping, pending_area,
+    ELECTRON_DATA_LEDGER_ENDS, ELECTRON_INDEX_LEDGER_ENDS, LEDGER_TABLE, SourceDb, TableMapping,
+    mapping,
 };
 
 /// Shadow tables per module, as Electron's DDL creates them: fts5 always makes these five, and
@@ -50,23 +49,12 @@ pub(super) fn run(sources: &Sources) -> Result<Preflight, ImportError> {
     };
     tables.sort_by_key(|(m, _)| order(m));
 
-    pending_settings_keys(sources.conn(SourceDb::Data))?;
-
-    for (table, count) in &tables {
-        if let Some(Importer::Pending(stage)) = table.class.importer()
-            && *count > 0
-        {
-            return Err(not_ready(
-                stage,
-                format!("{}/{} ({stage})", table.db.name(), table.table),
-            ));
-        }
-    }
+    refused_settings_keys(sources.conn(SourceDb::Data))?;
     Ok(Preflight { tables })
 }
 
-/// [`ImportError::NotReady`] for the first `settings` key whose stage is still pending.
-fn pending_settings_keys(conn: &Connection) -> Result<(), ImportError> {
+/// [`ImportError::UnfinishedTagRename`] for a `settings` key the import refuses.
+fn refused_settings_keys(conn: &Connection) -> Result<(), ImportError> {
     let db = SourceDb::Data;
     let mut stmt = conn
         .prepare("SELECT key FROM settings ORDER BY key")
@@ -76,21 +64,14 @@ fn pending_settings_keys(conn: &Connection) -> Result<(), ImportError> {
         .map_err(|e| source_error(db, e))?
         .collect::<Result<Vec<_>, _>>()
         .map_err(|e| source_error(db, e))?;
-    for key in keys {
-        if let SettingRule::Pending(stage) = settings::rule(&key) {
-            return Err(not_ready(stage, format!("settings key {key} ({stage})")));
-        }
+    if keys
+        .iter()
+        .any(|key| settings::rule(key) == SettingRule::Refused)
+    {
+        tracing::warn!("electron import refused: a tag rename the previous app has not finished");
+        return Err(ImportError::UnfinishedTagRename);
     }
     Ok(())
-}
-
-/// [`ImportError::NotReady`] for a pending stage, in the user's words.
-fn not_ready(stage: &str, detail: String) -> ImportError {
-    tracing::warn!(%detail, "the vault import is not built for this data yet");
-    ImportError::NotReady {
-        area: pending_area(stage).unwrap_or("data"),
-        detail,
-    }
 }
 
 /// The newest `__drizzle_migrations.created_at` must be one of `expected`, the frozen journal

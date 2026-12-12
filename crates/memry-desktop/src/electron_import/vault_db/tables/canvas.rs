@@ -341,8 +341,13 @@ fn unnamed_documents(
         if named.contains(&canvas_path_key(&path)) {
             continue;
         }
-        let Ok(Some(document)) = read_document(vault, &path)? else {
-            continue;
+        let document = match read_document(vault, &path)? {
+            Ok(Some(document)) => document,
+            Ok(None) => continue,
+            Err(cause) => {
+                tracing::warn!(%cause, "an unnamed canvas document does not read; it is skipped");
+                continue;
+            }
         };
         if let Some(meta) = read_file_meta(&document.text, 0) {
             unnamed.entry(meta.id).or_insert(path);

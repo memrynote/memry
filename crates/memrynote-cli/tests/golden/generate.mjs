@@ -275,6 +275,8 @@ function pendingAt(ref) {
 /** Every entry of the working tree's `pending/<group>.json`. */
 function pendingHere() {
   const dir = path.join(here, 'pending')
+  // git drops the empty folder once every group is ported
+  if (!fs.existsSync(dir)) return []
   return fs
     .readdirSync(dir)
     .filter((name) => name.endsWith('.json'))

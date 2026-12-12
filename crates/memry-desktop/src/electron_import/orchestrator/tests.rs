@@ -22,18 +22,14 @@ use crate::registry::VaultRegistry;
 use crate::seams::secure_store::tests::fake::{Rig, rig};
 use crate::session::{OpenSource, Session, SessionError};
 
-/// A pending `settings` key (`settings.rs` `rule`): no data.db table is pending any more.
-const NOT_READY_KEY: &str = "syncPaused";
+/// Electron's unfinished tag rename (`settings.rs` `TAG_RENAME_JOB`), which Step 36 refuses.
+const REFUSED_KEY: &str = "tags.renameJob";
 
-/// Seeds [`NOT_READY_KEY`] once, however often called, so the import stops at `NotReady`.
-fn seed_not_ready(conn: &Connection) {
-    use vault_db::tables::settings::{SettingRule, rule};
-    assert!(
-        matches!(rule(NOT_READY_KEY), SettingRule::Pending(_)),
-        "with NotReady gone, delete the NotReady tests that call seed_not_ready"
-    );
-    let sql = "INSERT OR IGNORE INTO settings (key, value) VALUES (?1, '')";
-    conn.execute(sql, [NOT_READY_KEY]).unwrap();
+/// Seeds [`REFUSED_KEY`] once, however often called, so the import stops at
+/// `UnfinishedTagRename` before anything is written.
+fn seed_refusal(conn: &Connection) {
+    let sql = "INSERT OR IGNORE INTO settings (key, value) VALUES (?1, '{}')";
+    conn.execute(sql, [REFUSED_KEY]).unwrap();
 }
 
 #[derive(Default)]
@@ -429,15 +425,15 @@ fn a_vault_at_another_electron_schema_stops_before_any_write() {
 }
 
 #[test]
-fn not_ready_stops_the_whole_run() {
+fn a_refused_vault_stops_the_whole_run() {
     let w = two_vault_world();
     let conn = Connection::open(Path::new(&w.vault("Home")).join(".memry/data.db")).unwrap();
-    seed_not_ready(&conn);
+    seed_refusal(&conn);
     drop(conn);
 
     let error = w.run().unwrap_err();
 
-    assert_eq!(error.check(), "not-ready", "{error}");
+    assert_eq!(error.check(), "unfinished-tag-rename", "{error}");
     assert!(
         error.to_string().contains(&w.vault("Home")),
         "names the vault"
@@ -446,11 +442,14 @@ fn not_ready_stops_the_whole_run() {
     assert!(!w.core_data("Home").exists());
     let report = VerificationReport::parse(&fs::read(w.data.join(REPORT_FILE)).unwrap()).unwrap();
     let failure = report.failure.unwrap();
-    assert_eq!(failure.check, "not-ready");
+    assert_eq!(failure.check, "unfinished-tag-rename");
     assert_eq!(failure.vault, Some(w.vault("Home")));
     assert_eq!(
         w.telemetry.names().last(),
-        Some(&(MigrationEventName::Failed, Some("not-ready".into())))
+        Some(&(
+            MigrationEventName::Failed,
+            Some("unfinished-tag-rename".into())
+        ))
     );
 }
 

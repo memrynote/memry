@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 use memry_core::storage::import::{DATA_FILE, INDEX_FILE};
 use memry_desktop::electron_import::ProfileLock;
 use memry_desktop::electron_import::vault_db::sync_state::{KeyMatch, SYNC_STATE_KEYS};
-use memry_desktop::electron_import::vault_db::tables::{Importer, SourceDb, TABLE_MAP, mapping};
+use memry_desktop::electron_import::vault_db::tables::{SourceDb, TABLE_MAP, mapping};
 use memry_desktop::electron_import::vault_db::{VaultImportInput, stage_vault_import};
 use rusqlite::Connection;
 use rusqlite::types::Value;
@@ -47,7 +47,7 @@ fn every_table_has_a_typed_builder_with_its_columns() {
     }
 }
 
-fn full_vault() -> Vault {
+pub(super) fn full_vault() -> Vault {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().join("vault");
     std::fs::create_dir_all(&root).unwrap();
@@ -162,12 +162,9 @@ enum Kept {
     IsoAndMs,
     /// Neither, for the reason given.
     Dropped(&'static str),
-    /// The table's importer is still pending: its rows refuse the import (`NotReady`). The stage
-    /// that builds the importer classifies the column here.
-    Pending,
 }
 
-use Kept::{Dropped, Iso, IsoAndMs, Ms, Pending};
+use Kept::{Dropped, Iso, IsoAndMs, Ms};
 
 const BODY_DEBT: &str = "a body debt is owed afresh with its failure count at 0 (docs.rs body_debts): \
      the core pulls the body at once";
@@ -357,33 +354,7 @@ fn every_instant_the_import_carries_keeps_its_meaning() {
         Vec::<&(&str, &str, &str)>::new(),
         "stale entries"
     );
-    for (db, table, column, kept) in INSTANTS {
-        let pending = matches!(
-            mapping(source_db(db), table).and_then(|m| m.class.importer()),
-            Some(Importer::Pending(_))
-        );
-        assert_eq!(
-            pending,
-            *kept == Pending,
-            "{db}/{table}.{column}: the importer is {}; classify the instant",
-            if pending { "pending" } else { "built" }
-        );
-    }
-
-    // The pending tables' rows refuse the import, so they leave the source this test imports;
-    // the dirty capture of a vault with a device is refused too (never_synced.rs).
-    for m in TABLE_MAP {
-        if let Some(Importer::Pending(_)) = m.class.importer() {
-            let path = match m.db {
-                SourceDb::Data => &vault.pair.data,
-                SourceDb::Index => &vault.pair.index,
-            };
-            Connection::open(path)
-                .unwrap()
-                .execute(&format!("DELETE FROM \"{}\"", m.table), [])
-                .unwrap();
-        }
-    }
+    // The dirty capture of a vault with a device is refused (never_synced.rs).
     vault
         .data_conn()
         .execute(
@@ -409,9 +380,6 @@ fn every_instant_the_import_carries_keeps_its_meaning() {
         let Some((.., kept)) = INSTANTS.iter().find(|(db, t, c, _)| (*db, *t, *c) == key) else {
             continue;
         };
-        if *kept == Pending {
-            continue;
-        }
         let (ms, iso) = (instant_ms(n), instant_iso(n));
         let found = |hit: &dyn Fn(&Value) -> bool| -> Vec<&str> {
             values
@@ -432,7 +400,6 @@ fn every_instant_the_import_carries_keeps_its_meaning() {
             Ms => !as_ms.is_empty() && as_seconds.is_empty(),
             IsoAndMs => !as_iso.is_empty() && !as_ms.is_empty(),
             Dropped(_) => as_iso.is_empty() && as_ms.is_empty() && as_seconds.is_empty(),
-            Pending => unreachable!(),
         };
         if !ok {
             wrong.push(format!(
