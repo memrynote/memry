@@ -59,6 +59,8 @@ mod notes_write;
 // projects
 
 // properties
+mod properties;
+mod property_options;
 
 // readwise
 mod readwise;
@@ -160,7 +162,7 @@ fn group(command: &str) -> Option<Option<Opens>> {
 
         "projects" => None,
 
-        "properties" => None,
+        "properties" => Some(properties::opener),
 
         "readwise" => Some(readwise::opener),
 
