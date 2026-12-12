@@ -21,6 +21,7 @@ mod nav;
 pub(super) mod note_file;
 mod notes;
 pub mod queue;
+mod readwise;
 pub mod records;
 mod reminders;
 pub mod replay;
@@ -202,8 +203,8 @@ pub const TABLE_MAP: &[TableMapping] = &[
     map!(Data Migration "project_links" [21, Convert => tasks::project_links]: "links of the project record's payload, projected into core project_links"),
     map!(Data Migration "projects" [21, Convert => tasks::projects]: "project records as Electron pushes them, statuses and links nested; clock and field clocks kept"),
     map!(Data Migration "property_definitions" [13, Convert => records::property_definitions]: "core property_definitions table"),
-    map!(Data Migration "readwise_highlights" [32, Convert, "36f"]: "Step 33 Readwise highlight rows"),
-    map!(Data Migration "readwise_links" [32, Convert, "36f"]: "Step 33 Readwise link rows"),
+    map!(Data Migration "readwise_highlights" [32, Copy => readwise::readwise_highlights]: "Step 33 readwise_highlights (data 0039, device-local), rows as stored: the dates stay the ISO text the journal compares"),
+    map!(Data Migration "readwise_links" [32, Convert => readwise::readwise_links]: "Step 33 readwise_links (data 0039, device-local), ids kept, updated_at ISO to ms; the readwise.* settings rows go to readwise_run_state (settings.rs)"),
     map!(Data Migration "recently_opened" [29, Convert => nav::recently_opened]: "Step 30 recently_opened (device-local) through domain::recently_opened::record, oldest first: ISO time to ms, the newest 50 kept"),
     map!(Data Migration "reminders" [21, Convert => reminders::reminders]: "reminder records as toOutboundReminderPayload sends them (triggeredAt dropped, triggered sent as pending, no remindAt when anchored); a triggered row also writes its reminder_fires rows and an anchored row keeps its local fire time"),
     map!(Data Migration "saved_filters" [21, Convert => reminders::saved_filters]: "filter records, the drizzle row Electron pushes; projected into core saved_filters (data 0003) and saved_filter_expressions (data 0015)"),
@@ -272,7 +273,7 @@ pub fn pending_area(stage: &str) -> Option<&'static str> {
         "36c4" => "note edit history",
         "36d1" => "inbox items, calendars or bookmarks",
         "36d2" => "unsent task changes",
-        "36f" => "whiteboards or Readwise highlights",
+        "36f" => "whiteboards",
         // `settings.rs` `TAG_RENAME_JOB`: the previous app finishes it at its next start.
         "tagRename" => "tag rename that has not finished",
         _ => return None,
