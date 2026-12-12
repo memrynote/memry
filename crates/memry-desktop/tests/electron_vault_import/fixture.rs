@@ -294,7 +294,7 @@ const INSTANTS: &[(&str, &str, &str, Kept)] = &[
     ("data.db", "sticky_drafts", "synced_at", IsoAndMs),
     ("data.db", "suggestion_feedback", "created_at", Ms),
     ("data.db", "sync_history", "created_at", Ms),
-    ("data.db", "sync_intents", "created_at", Pending),
+    ("data.db", "sync_intents", "created_at", Dropped("read by no Electron code: the drain queues at its next start (sync-intents.ts:133-196), and the import queues at the import time")),
     ("data.db", "sync_pending_deletes", "created_at", Ms),
     ("data.db", "sync_queue", "created_at", Ms),
     ("data.db", "sync_state", "updated_at", Dropped("read, not kept: the crdtUnmergedDebt rule compares it with crdtBodyDebtMirrorAt (sync_state.rs unconverted_debt, owed_work.rs)")),
