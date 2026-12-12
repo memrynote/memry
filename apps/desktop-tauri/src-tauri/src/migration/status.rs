@@ -37,6 +37,8 @@ pub struct MigrationStatus {
     pub check_line: Option<String>,
     /// The error message, in English like the log.
     pub details: Option<String>,
+    /// The failure offers Sign in again (Secrets rule 1): an Electron secret could not be read.
+    pub sign_in_again: bool,
 }
 
 impl MigrationStatus {
@@ -52,6 +54,7 @@ impl MigrationStatus {
             check: None,
             check_line: None,
             details: None,
+            sign_in_again: false,
         }
     }
 }
@@ -120,7 +123,14 @@ pub fn failed(locale: &str, failure: &MigrationFailure) -> MigrationStatus {
     ));
     status.check = Some(failure.check.clone());
     status.details = Some(failure.details.clone());
+    status.sign_in_again = offers_sign_in_again(&failure.check);
     status
+}
+
+/// The secrets failures Sign in again gets past (`SecretsError::Unreadable` and
+/// `KeytarUnlisted`): it skips the sync secrets and every unreadable entry.
+fn offers_sign_in_again(check: &str) -> bool {
+    matches!(check, "secrets:unreadable" | "secrets:keytar-unlisted")
 }
 
 /// How many journal day files the advice names before it counts the rest.
@@ -191,6 +201,7 @@ fn failure_body(check: &str) -> &'static str {
         "secrets:KeyVerifierMismatch" => "system:migration.failed.keyVerifierMismatch",
         // A sign-in this app made before the import (the boot pause blocks one during it).
         "secrets:target-occupied" => "system:migration.failed.targetOccupied",
+        check if offers_sign_in_again(check) => "system:migration.failed.secretsSignInAgain",
         check if check.starts_with("secrets:") => "system:migration.failed.secrets",
         _ => "system:migration.failed.verification",
     }
@@ -209,6 +220,10 @@ pub fn done(locale: &str) -> MigrationStatus {
 pub fn page_slots(locale: &str) -> Vec<(&'static str, String)> {
     vec![
         ("retry", text(locale, "system:migration.retry")),
+        (
+            "sign-in-again",
+            text(locale, "system:migration.signInAgain"),
+        ),
         ("show-details", text(locale, "system:migration.showDetails")),
         (
             "report-missing",
@@ -278,9 +293,49 @@ mod tests {
         );
         assert_eq!(
             status.body,
-            text("en", "system:migration.failed.secrets"),
-            "a secrets check gets the secrets advice"
+            text("en", "system:migration.failed.secretsSignInAgain"),
+            "an unreadable secret gets the advice that names Sign in again"
         );
+        assert!(status.sign_in_again);
+    }
+
+    /// Secrets rule 1: only an unreadable Electron secret (or an unlisted legacy keychain)
+    /// offers Sign in again; every other failure offers Try again alone.
+    #[test]
+    fn only_an_unreadable_secret_offers_sign_in_again() {
+        let offered = |check: &str| {
+            let failure = MigrationFailure {
+                check: check.to_owned(),
+                details: String::new(),
+                day_files: Vec::new(),
+            };
+            failed("en", &failure).sign_in_again
+        };
+        assert!(offered("secrets:unreadable"));
+        assert!(offered("secrets:keytar-unlisted"));
+        for check in [
+            "secrets:read",
+            "secrets:target-occupied",
+            "secrets:device_key_mismatch",
+            "secrets:KeyVerifierMismatch",
+            "disk-space",
+            "check-3",
+        ] {
+            assert!(!offered(check), "{check}");
+        }
+        assert!(!running("en", &update(Phase::Secrets, 0, 1)).sign_in_again);
+        assert!(
+            text("en", failure_body("secrets:keytar-unlisted")).contains("Sign in again"),
+            "the advice names the button"
+        );
+        assert_eq!(
+            page_slots("en")[1],
+            ("sign-in-again", "Sign in again".to_owned())
+        );
+        for locale in memry_desktop::locale::SUPPORTED {
+            let key = "system:migration.signInAgain";
+            assert_ne!(text(locale, key), key, "{locale}");
+        }
     }
 
     #[test]
@@ -303,6 +358,8 @@ mod tests {
             "secrets:device_key_mismatch",
             "secrets:KeyVerifierMismatch",
             "secrets:target-occupied",
+            "secrets:unreadable",
+            "secrets:keytar-unlisted",
             "check-3",
         ];
         for locale in memry_desktop::locale::SUPPORTED {
@@ -406,7 +463,7 @@ mod tests {
             assert!(!general.contains(&failure_body(check)), "{check}");
         }
         assert_eq!(failure_body("import"), general[0]);
-        assert_eq!(failure_body("secrets:unreadable"), general[1]);
+        assert_eq!(failure_body("secrets:read"), general[1]);
     }
 
     /// An unfinished tag rename sends the user to the previous app to open the vault once, with

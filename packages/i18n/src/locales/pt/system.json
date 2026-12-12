@@ -113,6 +113,7 @@
       "sharedStore": "Alguns cofres compartilham o mesmo histórico de sincronização, então não podem ser movidos. Continue usando o app anterior do MemryNote para eles.",
       "vaultUnreachable": "Não é possível ler um cofre agora. Verifique se a unidade dele está conectada e tente de novo.",
       "secrets": "Não foi possível ler alguns dados de login salvos. Tente de novo. Se continuar acontecendo, verifique se o seu chaveiro está desbloqueado.",
+      "secretsSignInAgain": "Não foi possível ler alguns dados de login salvos. Tente de novo e verifique se o seu chaveiro está desbloqueado. Ou escolha Entrar de novo: suas notas e configurações são movidas agora, e você entra para sincronizar quando o MemryNote abrir. Digite de novo as chaves de provedor que não puderam ser lidas.",
       "verification": "Uma verificação dos dados movidos não passou, então o MemryNote deixou tudo como estava.",
       "io": "Não foi possível ler ou gravar um arquivo ao mover seus dados. Verifique se o disco tem espaço livre e se as pastas dos seus cofres permitem gravação, e tente de novo.",
       "sourceChanged": "O app anterior do MemryNote alterou seus dados durante a transferência. Feche-o e tente de novo.",
@@ -133,6 +134,7 @@
       "body": "Abrindo o MemryNote…"
     },
     "retry": "Tentar de novo",
+    "signInAgain": "Entrar de novo",
     "showDetails": "Mostrar detalhes",
     "reportMissing": "Ainda não há relatório.",
     "completed": {

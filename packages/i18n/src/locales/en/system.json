@@ -113,6 +113,7 @@
       "sharedStore": "Some vaults share one sync history, so they can't be moved. Keep using the previous MemryNote app for them.",
       "vaultUnreachable": "A vault can't be read right now. Check that its drive is connected, then try again.",
       "secrets": "Some saved sign-in details couldn't be read. Try again. If it keeps happening, check that your keychain is unlocked.",
+      "secretsSignInAgain": "Some saved sign-in details couldn't be read. Try again, and check that your keychain is unlocked. Or choose Sign in again: your notes and settings move now, and you sign in to sync once MemryNote opens. Re-enter any provider keys that couldn't be read.",
       "verification": "A check of your moved data didn't pass, so MemryNote kept everything as it was.",
       "io": "A file couldn't be read or written while your data was moving. Check that your disk has free space and that your vault folders can be written to, then try again.",
       "sourceChanged": "The previous MemryNote app changed its data during the move. Quit it, then try again.",
@@ -133,6 +134,7 @@
       "body": "Opening MemryNote…"
     },
     "retry": "Try again",
+    "signInAgain": "Sign in again",
     "showDetails": "Show details",
     "reportMissing": "There's no report yet.",
     "completed": {

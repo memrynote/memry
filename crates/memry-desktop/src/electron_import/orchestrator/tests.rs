@@ -585,6 +585,7 @@ fn pending_notes_salvage_a_torn_write() {
 }
 
 mod canvas_library;
+mod change_notice;
 mod disk_space;
 mod guards;
 mod move_electron;

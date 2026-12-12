@@ -113,6 +113,7 @@
       "sharedStore": "Certains coffres partagent un même historique de synchronisation et ne peuvent donc pas être transférés. Continuez à utiliser l'ancienne app MemryNote pour eux.",
       "vaultUnreachable": "Un coffre ne peut pas être lu pour le moment. Vérifiez que son disque est connecté, puis réessayez.",
       "secrets": "Certaines informations de connexion enregistrées n'ont pas pu être lues. Réessayez. Si cela continue, vérifiez que votre trousseau est déverrouillé.",
+      "secretsSignInAgain": "Certaines informations de connexion enregistrées n'ont pas pu être lues. Réessayez, et vérifiez que votre trousseau est déverrouillé. Ou choisissez Se reconnecter : vos notes et vos réglages sont déplacés maintenant, et vous vous connectez à la synchronisation une fois MemryNote ouvert. Saisissez à nouveau les clés de fournisseur qui n'ont pas pu être lues.",
       "verification": "Une vérification de vos données transférées a échoué, MemryNote a donc tout laissé tel quel.",
       "io": "Un fichier n'a pas pu être lu ou écrit pendant le transfert de vos données. Vérifiez que le disque a de l'espace libre et que les dossiers de vos coffres sont accessibles en écriture, puis réessayez.",
       "sourceChanged": "L'ancienne app MemryNote a modifié ses données pendant le transfert. Quittez-la, puis réessayez.",
@@ -133,6 +134,7 @@
       "body": "Ouverture de MemryNote…"
     },
     "retry": "Réessayer",
+    "signInAgain": "Se reconnecter",
     "showDetails": "Afficher les détails",
     "reportMissing": "Il n'y a pas encore de rapport.",
     "completed": {

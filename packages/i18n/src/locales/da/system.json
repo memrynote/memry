@@ -113,6 +113,7 @@
       "sharedStore": "Nogle bokse deler én synkroniseringshistorik og kan derfor ikke flyttes. Bliv ved med at bruge den tidligere MemryNote-app til dem.",
       "vaultUnreachable": "En boks kan ikke læses lige nu. Kontrollér, at dens drev er tilsluttet, og prøv igen.",
       "secrets": "Nogle gemte loginoplysninger kunne ikke læses. Prøv igen. Hvis det bliver ved, så kontrollér, at din nøglering er låst op.",
+      "secretsSignInAgain": "Nogle gemte loginoplysninger kunne ikke læses. Prøv igen, og kontrollér, at din nøglering er låst op. Eller vælg Log ind igen: dine noter og indstillinger flyttes nu, og du logger ind på synkronisering, når MemryNote åbner. Indtast igen de udbydernøgler, der ikke kunne læses.",
       "verification": "En kontrol af dine flyttede data bestod ikke, så MemryNote lod alt være, som det var.",
       "io": "En fil kunne ikke læses eller skrives, mens dine data blev flyttet. Tjek, at der er ledig plads på disken, og at der kan skrives til dine vault-mapper, og prøv igen.",
       "sourceChanged": "Den tidligere MemryNote-app ændrede sine data under flytningen. Luk den, og prøv igen.",
@@ -133,6 +134,7 @@
       "body": "Åbner MemryNote…"
     },
     "retry": "Prøv igen",
+    "signInAgain": "Log ind igen",
     "showDetails": "Vis detaljer",
     "reportMissing": "Der er ingen rapport endnu.",
     "completed": {

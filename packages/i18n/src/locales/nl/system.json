@@ -113,6 +113,7 @@
       "sharedStore": "Sommige kluizen delen één synchronisatiegeschiedenis en kunnen daarom niet worden verplaatst. Blijf de vorige MemryNote-app voor deze kluizen gebruiken.",
       "vaultUnreachable": "Een kluis kan nu niet worden gelezen. Controleer of de schijf ervan is aangesloten en probeer het opnieuw.",
       "secrets": "Sommige opgeslagen inloggegevens konden niet worden gelezen. Probeer het opnieuw. Blijft het gebeuren, controleer dan of je sleutelhanger ontgrendeld is.",
+      "secretsSignInAgain": "Sommige opgeslagen inloggegevens konden niet worden gelezen. Probeer het opnieuw en controleer of je sleutelhanger ontgrendeld is. Of kies Opnieuw inloggen: je notities en instellingen worden nu verplaatst, en je logt in voor synchronisatie zodra MemryNote opent. Voer providersleutels die niet gelezen konden worden opnieuw in.",
       "verification": "Een controle van je verplaatste gegevens is niet geslaagd, dus MemryNote heeft alles gelaten zoals het was.",
       "io": "Een bestand kon niet worden gelezen of geschreven tijdens het verplaatsen van je gegevens. Controleer of er vrije ruimte op de schijf is en of je kluismappen beschrijfbaar zijn, en probeer het opnieuw.",
       "sourceChanged": "De vorige MemryNote-app heeft zijn gegevens tijdens het verplaatsen gewijzigd. Sluit hem af en probeer het opnieuw.",
@@ -133,6 +134,7 @@
       "body": "MemryNote wordt geopend…"
     },
     "retry": "Opnieuw proberen",
+    "signInAgain": "Opnieuw inloggen",
     "showDetails": "Details tonen",
     "reportMissing": "Er is nog geen rapport.",
     "completed": {

@@ -1,14 +1,15 @@
 //! The window gate of the first-launch migration commands (`registry::window_gate`), through
-//! the IPC a page calls: the `preboot` window reaches the three commands of its migration view
+//! the IPC a page calls: the `preboot` window reaches the four commands of its migration view
 //! and nothing else, the `startup-error` window reaches no command, and no other window reaches
-//! the three.
+//! the four.
 
 use std::path::PathBuf;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use memry_desktop::electron_import::progress::ProgressSink;
+use memry_desktop::electron_import::secrets_import::SecretsMode;
 use memry_desktop::paths::AppPaths;
 use memry_desktop::telemetry::events::TelemetryEvent;
 use memry_tauri::instance::window_to_raise;
@@ -29,15 +30,20 @@ const LOCAL_ORIGIN: &str = "http://tauri.localhost";
 #[cfg(not(windows))]
 const LOCAL_ORIGIN: &str = "tauri://localhost";
 
-const ALL_COMMANDS: [&str; 4] = [
+const ALL_COMMANDS: [&str; 5] = [
     "migration_status",
     "migration_retry",
+    "migration_sign_in_again",
     "migration_open_report",
     "migration_localstorage_applied",
 ];
 
-/// Fails its first run with `disk-space` and passes every later one.
-struct FailOnce(AtomicU32);
+/// Fails its first run with `check` and passes every later one, and keeps each run's mode.
+struct FailOnce {
+    check: &'static str,
+    runs: AtomicU32,
+    modes: Mutex<Vec<SecretsMode>>,
+}
 
 impl Backend for FailOnce {
     fn needed(&self) -> bool {
@@ -46,12 +52,14 @@ impl Backend for FailOnce {
 
     fn run(
         &self,
+        mode: SecretsMode,
         _progress: &dyn ProgressSink,
         _telemetry: &dyn TelemetrySink,
     ) -> Result<(), MigrationFailure> {
-        if self.0.fetch_add(1, Ordering::SeqCst) == 0 {
+        self.modes.lock().unwrap().push(mode);
+        if self.runs.fetch_add(1, Ordering::SeqCst) == 0 {
             return Err(MigrationFailure {
-                check: "disk-space".to_owned(),
+                check: self.check.to_owned(),
                 details: "need 3 GB".to_owned(),
                 day_files: Vec::new(),
             });
@@ -63,8 +71,8 @@ impl Backend for FailOnce {
         PathBuf::new()
     }
 
-    fn take_change_notice(&self) -> bool {
-        false
+    fn take_change_notice(&self) -> Option<PathBuf> {
+        None
     }
 }
 
@@ -77,19 +85,25 @@ impl TelemetrySink for NoTelemetry {
 struct Fixture {
     _dir: tempfile::TempDir,
     migration: Arc<Migration>,
+    backend: Arc<FailOnce>,
     main: WebviewWindow<MockRuntime>,
     preboot: WebviewWindow<MockRuntime>,
     startup_error: WebviewWindow<MockRuntime>,
 }
 
-/// A mock app whose migration has failed once, with the three windows.
+/// A mock app whose migration has failed once on `disk-space`, with the three windows.
 fn fixture() -> Fixture {
+    fixture_failing("disk-space")
+}
+
+fn fixture_failing(check: &'static str) -> Fixture {
     let dir = tempfile::tempdir().unwrap();
     let typed = tauri_specta::Builder::<MockRuntime>::new()
         .error_handling(ErrorHandlingMode::Throw)
         .commands(collect_commands![
             memry_tauri::commands::migration::migration_status::<MockRuntime>,
             memry_tauri::commands::migration::migration_retry::<MockRuntime>,
+            memry_tauri::commands::migration::migration_sign_in_again::<MockRuntime>,
             memry_tauri::commands::migration::migration_open_report::<MockRuntime>,
             memry_tauri::commands::migration::migration_localstorage_applied::<MockRuntime>,
         ]);
@@ -97,8 +111,13 @@ fn fixture() -> Fixture {
         .invoke_handler(window_gate(typed.invoke_handler()))
         .build(mock_context(noop_assets()))
         .unwrap();
+    let backend = Arc::new(FailOnce {
+        check,
+        runs: AtomicU32::new(0),
+        modes: Mutex::new(Vec::new()),
+    });
     let migration = Arc::new(Migration::new(
-        Arc::new(FailOnce(AtomicU32::new(0))),
+        backend.clone(),
         "en",
         dir.path(),
         Arc::new(NoTelemetry),
@@ -123,6 +142,7 @@ fn fixture() -> Fixture {
     Fixture {
         _dir: dir,
         migration,
+        backend,
         main,
         preboot,
         startup_error,
@@ -157,7 +177,7 @@ fn refused(window: &WebviewWindow<MockRuntime>, cmd: &str) -> bool {
 }
 
 #[test]
-fn the_preboot_window_reaches_its_three_commands_and_nothing_else() {
+fn the_preboot_window_reaches_its_four_commands_and_nothing_else() {
     let fixture = fixture();
 
     let status: MigrationStatus = invoke(&fixture.preboot, "migration_status")
@@ -168,9 +188,38 @@ fn the_preboot_window_reaches_its_three_commands_and_nothing_else() {
     let missing = invoke(&fixture.preboot, "migration_open_report").unwrap_err();
     assert_eq!(missing["code"], "migration_report_missing");
     assert!(refused(&fixture.preboot, "migration_localstorage_applied"));
+    let not_offered = invoke(&fixture.preboot, "migration_sign_in_again").unwrap_err();
+    assert_eq!(not_offered["code"], "migration_sign_in_again_not_offered");
+    assert_eq!(fixture.migration.status().state, MigrationState::Failed);
 
     invoke(&fixture.preboot, "migration_retry").unwrap();
     wait_for(&fixture.migration, MigrationState::Done);
+    assert_eq!(
+        *fixture.backend.modes.lock().unwrap(),
+        [SecretsMode::Full, SecretsMode::Full]
+    );
+}
+
+/// Secrets rule 1: an unreadable Electron secret offers Sign in again, which runs the import
+/// again without the sync secrets and lets the boot go on.
+#[test]
+fn sign_in_again_after_an_unreadable_secret_runs_without_the_sync_secrets() {
+    let fixture = fixture_failing("secrets:unreadable");
+    let status: MigrationStatus = invoke(&fixture.preboot, "migration_status")
+        .unwrap()
+        .deserialize()
+        .unwrap();
+    assert!(status.sign_in_again);
+    assert!(refused(&fixture.main, "migration_sign_in_again"));
+
+    invoke(&fixture.preboot, "migration_sign_in_again").unwrap();
+    wait_for(&fixture.migration, MigrationState::Done);
+    assert_eq!(
+        *fixture.backend.modes.lock().unwrap(),
+        [SecretsMode::Full, SecretsMode::SignInAgain]
+    );
+    let again = invoke(&fixture.preboot, "migration_sign_in_again").unwrap_err();
+    assert_eq!(again["code"], "migration_sign_in_again_not_offered");
 }
 
 #[test]
@@ -200,7 +249,7 @@ fn the_startup_error_window_reaches_no_command() {
 
 /// The boot waits in the migration stage, before any vault opens and before the main window
 /// exists, so no sign-in, token refresh or vault open may run before the import marker does
-/// (#5140). Every command the app registers is refused to the preboot window but the three of
+/// (#5140). Every command the app registers is refused to the preboot window but the four of
 /// its view.
 #[test]
 fn the_preboot_window_reaches_no_sign_in_token_or_vault_command() {

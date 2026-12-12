@@ -1642,6 +1642,12 @@ export const commands = {
 	 *  succeeded, and on a launch without one.
 	 */
 	migrationRetry: () => __TAURI_INVOKE<null>("migration_retry"),
+	/**
+	 *  Sign in again: runs the import again without the sync secrets, after a failure that offers
+	 *  it (an Electron secret could not be read). The user signs in once the app opens. Refused
+	 *  otherwise.
+	 */
+	migrationSignInAgain: () => __TAURI_INVOKE<null>("migration_sign_in_again"),
 	/**  What the migration view shows now; `idle` on a launch that migrates nothing. */
 	migrationStatus: () => __TAURI_INVOKE<MigrationStatus>("migration_status"),
 	/**
@@ -5305,6 +5311,8 @@ export type MigrationStatus = {
 	checkLine: string | null,
 	/**  The error message, in English like the log. */
 	details: string | null,
+	/**  The failure offers Sign in again (Secrets rule 1): an Electron secret could not be read. */
+	signInAgain: boolean,
 };
 
 /**

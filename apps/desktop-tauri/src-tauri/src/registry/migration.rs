@@ -7,6 +7,7 @@ macro_rules! migration {
             crate::commands::migration::migration_localstorage_applied::<Wry>,
             crate::commands::migration::migration_open_report::<Wry>,
             crate::commands::migration::migration_retry::<Wry>,
+            crate::commands::migration::migration_sign_in_again::<Wry>,
             crate::commands::migration::migration_status::<Wry>,
         ] $($chain)*)
     };

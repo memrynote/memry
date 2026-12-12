@@ -113,6 +113,7 @@
       "sharedStore": "Noen hvelv deler én synkroniseringshistorikk og kan derfor ikke flyttes. Fortsett å bruke den forrige MemryNote-appen for dem.",
       "vaultUnreachable": "Et hvelv kan ikke leses akkurat nå. Kontroller at stasjonen er koblet til, og prøv igjen.",
       "secrets": "Noen lagrede påloggingsopplysninger kunne ikke leses. Prøv igjen. Hvis det fortsetter, kontroller at nøkkelringen er låst opp.",
+      "secretsSignInAgain": "Noen lagrede påloggingsopplysninger kunne ikke leses. Prøv igjen, og kontroller at nøkkelringen er låst opp. Eller velg Logg inn på nytt: notatene og innstillingene dine flyttes nå, og du logger inn for synkronisering når MemryNote åpnes. Skriv inn igjen leverandørnøkler som ikke kunne leses.",
       "verification": "En kontroll av de flyttede dataene dine besto ikke, så MemryNote lot alt være som det var.",
       "io": "En fil kunne ikke leses eller skrives mens dataene dine ble flyttet. Sjekk at disken har ledig plass, og at det kan skrives til vault-mappene dine, og prøv igjen.",
       "sourceChanged": "Den forrige MemryNote-appen endret dataene sine under flyttingen. Avslutt den, og prøv igjen.",
@@ -133,6 +134,7 @@
       "body": "Åpner MemryNote…"
     },
     "retry": "Prøv igjen",
+    "signInAgain": "Logg inn på nytt",
     "showDetails": "Vis detaljer",
     "reportMissing": "Det finnes ingen rapport ennå.",
     "completed": {
