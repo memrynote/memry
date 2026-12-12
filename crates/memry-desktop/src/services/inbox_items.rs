@@ -7,6 +7,7 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
 use chrono::{DateTime, SecondsFormat};
+use memry_core::api::auth::LocalDevice;
 use memry_core::api::errors::{AuthError, StorageError};
 use memry_core::api::inbox::Inbox;
 use memry_core::api::inbox_records::InboxItemRecord;
@@ -474,13 +475,27 @@ impl InboxItems {
     /// Writes go under the device identity in `store`, as every inbox write.
     pub fn open(open: &OpenVault, store: Arc<dyn SecureStore>) -> Result<Self, AuthError> {
         let local = open.vault.app_settings(store.clone())?;
-        Ok(Self {
-            inbox: open.vault.inbox(store)?,
+        Ok(Self::over(open, open.vault.inbox(store)?, local))
+    }
+
+    /// [`Self::open`] for a process that holds only the public half of the device key (the
+    /// command line, #3552): writes go under `device`.
+    pub fn open_for(open: &OpenVault, device: &LocalDevice) -> Self {
+        Self::over(
+            open,
+            open.vault.inbox_for(device),
+            open.vault.app_settings_for(device),
+        )
+    }
+
+    fn over(open: &OpenVault, inbox: Arc<Inbox>, local: AppSettings) -> Self {
+        Self {
+            inbox,
             search: open.search.clone(),
             vault: open.path.clone(),
             stale_days: queries::stale_threshold(&local),
             local,
-        })
+        }
     }
 
     fn shape(&self) -> ItemShape<'_> {
