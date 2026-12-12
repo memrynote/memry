@@ -114,8 +114,8 @@ static ID_RUN: LazyLock<Regex> = LazyLock::new(|| {
     let rules: Vec<String> = files("id-rules", "txt")
         .iter()
         .flat_map(|path| {
-            let text = std::fs::read_to_string(path)
-                .unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+            let text =
+                std::fs::read_to_string(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
             text.lines()
                 .map(str::trim)
                 .filter(|line| !line.is_empty() && !line.starts_with('#'))
@@ -396,7 +396,10 @@ fn pending_is_sorted_by_group_and_in_the_manifest() {
             .iter()
             .filter(|key| key.split(' ').next() != Some(group))
             .collect();
-        assert!(strays.is_empty(), "{file} holds other groups' entries: {strays:?}");
+        assert!(
+            strays.is_empty(),
+            "{file} holds other groups' entries: {strays:?}"
+        );
     }
     let pending = pending();
     let keys = manifest_keys();
