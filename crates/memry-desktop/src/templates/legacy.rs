@@ -136,6 +136,16 @@ impl Templates {
         if self.store.legacy_imported().map_err(storage)? {
             return Ok(run);
         }
+        // No folder, nothing to import: answered before Electron's flag, whose read copies its
+        // whole `data.db`, so a vault without the folder never pays that copy on an open.
+        let entries = match fs::read_dir(self.vault.join(MEMRY_DIR).join(LEGACY_DIR)) {
+            Ok(entries) => entries,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                run.outcome = LegacyOutcome::NoFolder;
+                return Ok(run);
+            }
+            Err(error) => return Err(error),
+        };
         if self.vault.join(MEMRY_DIR).join("data.db").is_file() {
             let beside = self.store.beside_electron().map_err(storage)?;
             if beside.imported {
@@ -148,14 +158,6 @@ impl Templates {
                 return Ok(run);
             }
         }
-        let entries = match fs::read_dir(self.vault.join(MEMRY_DIR).join(LEGACY_DIR)) {
-            Ok(entries) => entries,
-            Err(error) if error.kind() == io::ErrorKind::NotFound => {
-                run.outcome = LegacyOutcome::NoFolder;
-                return Ok(run);
-            }
-            Err(error) => return Err(error),
-        };
         let now = to_iso8601(now_ms).unwrap_or_default();
         let mut names = Vec::new();
         for entry in entries {
