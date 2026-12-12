@@ -12,7 +12,7 @@ use memry_core::api::calendar_records::{
 };
 use memry_core::api::errors::{AuthError, StorageError};
 use memry_core::domain::calendar_items::projection::RangeInput;
-use memry_core::seams::secure_store::SecureStore;
+use memry_core::domain::calendar_items::rows::{BindingRow, ExternalEventRow};
 use memry_core::storage::repositories::instants;
 use serde::{Deserialize, Deserializer};
 
@@ -25,6 +25,7 @@ use crate::error::{CoreError, FailureKind};
 use crate::notes::property_definitions::PropertyDefinitions;
 use crate::session::OpenVault;
 use crate::settings::{SettingsError, SettingsService};
+use crate::vault::device::Device;
 
 #[derive(Debug, thiserror::Error)]
 pub enum CalendarError {
@@ -220,17 +221,29 @@ const DEFAULT_SEARCH_LIMIT: u32 = 20;
 const MAX_SEARCH_LIMIT: u32 = 100;
 
 pub struct CalendarService {
-    store: Arc<dyn SecureStore>,
+    /// The app's store, or the public half of the device key the command line holds.
+    device: Device,
     settings: SettingsService,
 }
 
 impl CalendarService {
-    pub fn new(store: Arc<dyn SecureStore>, settings: SettingsService) -> Self {
-        Self { store, settings }
+    pub fn new(device: Device, settings: SettingsService) -> Self {
+        Self { device, settings }
     }
 
     fn calendar(&self, open: &OpenVault) -> Result<Arc<VaultCalendar>, CalendarError> {
-        Ok(open.vault.calendar(self.store.clone())?)
+        Ok(self.device.calendar(&open.vault)?)
+    }
+
+    fn property_definitions(&self, open: &OpenVault) -> Result<PropertyDefinitions, AuthError> {
+        match &self.device {
+            Device::Store(store) => PropertyDefinitions::open(open, store.clone()),
+            Device::Public(_) => Ok(PropertyDefinitions::new(
+                open.path.clone(),
+                self.device.property_definition_records(&open.vault)?,
+                Some(open.search.clone()),
+            )),
+        }
     }
 
     /// `GET_RANGE`: the projection over the system zone, with the calendar's enabled date
@@ -249,8 +262,7 @@ impl CalendarService {
         {
             return Err(invalid("externalProviders holds at most 64 provider ids"));
         }
-        let enabled_property_names =
-            PropertyDefinitions::open(open, self.store.clone())?.calendar_names();
+        let enabled_property_names = self.property_definitions(open)?.calendar_names();
         let settings = self.settings.read_group(Some(open), "calendar")?.value;
         let zone = system_zone(start, end);
         let range = RangeInput {
@@ -437,6 +449,20 @@ impl CalendarService {
     /// with the reason.
     pub fn promote(&self, open: &OpenVault, external_id: String) -> Result<String, CalendarError> {
         self.calendar(open)?.promote(external_id).map_err(refused)
+    }
+
+    /// Every imported event as stored, archived ones included (the command line's
+    /// `calendar external list|get`).
+    pub fn external_event_rows(
+        &self,
+        open: &OpenVault,
+    ) -> Result<Vec<ExternalEventRow>, CalendarError> {
+        Ok(self.calendar(open)?.external_event_rows()?)
+    }
+
+    /// Every binding as stored, archived ones included (`calendar bindings list|get`).
+    pub fn binding_rows(&self, open: &OpenVault) -> Result<Vec<BindingRow>, CalendarError> {
+        Ok(self.calendar(open)?.binding_rows()?)
     }
 
     /// `LIST_SOURCES`, filtered as `listCalendarSourceRows` filters.
