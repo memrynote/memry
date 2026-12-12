@@ -9,6 +9,7 @@
 pub mod console;
 mod context;
 mod folders;
+mod import;
 mod journal;
 mod locale;
 mod migrate_installer;
@@ -71,7 +72,6 @@ const NOT_PORTED: &[&str] = &[
     "canvas",
     "home-pages",
     "icons",
-    "import",
     "readwise",
 ];
 
@@ -101,6 +101,7 @@ const GROUPS: &[(&str, Opens)] = &[
     ("folders", folders::opener),
     ("tags", tags::opener),
     ("journal", journal::opener),
+    ("import", import::opener),
 ];
 
 /// Where the output lines go. Each call is one line without its newline.

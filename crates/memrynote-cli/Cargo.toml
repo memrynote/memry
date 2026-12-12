@@ -21,6 +21,8 @@ memry-core = { path = "../memry-core", default-features = false, features = ["ma
 memry-desktop = { path = "../memry-desktop" }
 regex = "1"
 serde_json = { workspace = true }
+# `CancellationToken` for the Roam mapper (`memry_desktop::import::roam::map_pages`).
+tokio-util = "0.7.19"
 
 [target.'cfg(unix)'.dependencies]
 # `O_NOFOLLOW` and `access(W_OK)` for the terminal command shim.

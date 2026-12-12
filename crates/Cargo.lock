@@ -4662,6 +4662,7 @@ dependencies = [
  "static_vcruntime",
  "tempfile",
  "tokio",
+ "tokio-util",
  "windows-sys 0.61.2",
 ]
 
