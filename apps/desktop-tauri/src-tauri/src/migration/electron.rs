@@ -146,6 +146,7 @@ impl Backend for ElectronBackend {
             crash_after: self.crash_after.clone(),
             now_ms: wall_clock_ms,
             volume_of: preflight::volume_of,
+            keychain: Some(&*keyring),
         };
         let input = FirstLaunchInput {
             app_config: &self.config,
@@ -209,6 +210,10 @@ pub fn install_vault_migrator(app: &AppHandle<Wry>, session: &Session) {
         tauri_data_dir: app.state::<AppPaths>().data_dir.clone(),
         telemetry: Arc::new(Owned(telemetry)),
         crash_after: ImportContext::crash_after_from(&launch),
+        // `manage_settings` (the Handlers stage) opened it before this VaultOpen stage.
+        keychain: app
+            .try_state::<Arc<KeyringStore>>()
+            .map(|keychain| keychain.inner().clone() as _),
     };
     session.set_vault_migrator(imports.migrator());
     // "Move this vault now" runs the same import (`vault_move_electron`).

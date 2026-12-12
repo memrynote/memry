@@ -63,7 +63,6 @@ pub(super) struct GoogleEndpoints {
     pub(super) consent: Url,
     /// The OAuth token endpoint.
     pub(super) grant_url: String,
-    pub(super) revoke: String,
     pub(super) userinfo: String,
     /// The Calendar API v3 base; a call appends its path.
     pub(super) api: String,
@@ -75,7 +74,6 @@ impl GoogleEndpoints {
             consent: Url::parse("https://accounts.google.com/o/oauth2/v2/auth")
                 .expect("the Google consent URL parses"),
             grant_url: "https://oauth2.googleapis.com/token".to_owned(),
-            revoke: "https://oauth2.googleapis.com/revoke".to_owned(),
             userinfo: "https://www.googleapis.com/oauth2/v2/userinfo".to_owned(),
             api: "https://www.googleapis.com/calendar/v3".to_owned(),
         }
@@ -91,7 +89,6 @@ impl GoogleEndpoints {
         Self {
             consent,
             grant_url: format!("{origin}/token"),
-            revoke: format!("{origin}/revoke"),
             userinfo: format!("{origin}/oauth2/v2/userinfo"),
             api: format!("{origin}/calendar/v3"),
         }
@@ -114,8 +111,18 @@ pub struct GoogleAuth {
     pub(super) timeout: Duration,
     pub(super) endpoints: GoogleEndpoints,
     credentials: Arc<ProviderCredentials>,
-    /// One refresh at a time per account (`pendingRefreshes`).
-    refreshing: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
+    /// Each account's locks ([`AccountLocks`]).
+    accounts: Mutex<HashMap<String, Arc<AccountLocks>>>,
+}
+
+/// One account's locks: one refresh at a time (`pendingRefreshes`), and the count of
+/// [`GoogleAuth::clear`]s, held while a refresh saves or a clear deletes. A refresh saves only
+/// when no clear ran since it read the tokens, so a Disconnect during its `/token` round trip
+/// stays disconnected (#7458) and never waits for Google.
+#[derive(Default)]
+struct AccountLocks {
+    refresh: tokio::sync::Mutex<()>,
+    clears: tokio::sync::Mutex<u64>,
 }
 
 impl GoogleAuth {
@@ -191,7 +198,7 @@ impl GoogleAuth {
             timeout,
             endpoints,
             credentials,
-            refreshing: Mutex::new(HashMap::new()),
+            accounts: Mutex::new(HashMap::new()),
         })
     }
 
@@ -249,8 +256,21 @@ impl GoogleAuth {
         .await
     }
 
-    /// `clearGoogleCalendarTokens`.
+    fn locks(&self, account_id: &str) -> Arc<AccountLocks> {
+        Arc::clone(
+            self.accounts
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .entry(account_id.to_owned())
+                .or_default(),
+        )
+    }
+
+    /// `clearGoogleCalendarTokens`. A refresh in flight does not save its answer afterwards.
     pub async fn clear(&self, account_id: &str) -> Result<(), GoogleError> {
+        let locks = self.locks(account_id);
+        let mut clears = locks.clears.lock().await;
+        *clears += 1;
         let account = account_id.to_owned();
         self.keychain(move |creds| {
             creds.delete(PROVIDER, &account, SecretKind::AccessToken)?;
@@ -276,14 +296,10 @@ impl GoogleAuth {
         account_id: &str,
         stale: Option<&str>,
     ) -> Result<Zeroizing<String>, GoogleError> {
-        let lock = Arc::clone(
-            self.refreshing
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .entry(account_id.to_owned())
-                .or_default(),
-        );
-        let _one_at_a_time = lock.lock().await;
+        let locks = self.locks(account_id);
+        let _one_at_a_time = locks.refresh.lock().await;
+        // Read before the tokens: a clear after this point keeps the answer from being saved.
+        let cleared = *locks.clears.lock().await;
         let tokens = self.tokens(account_id).await?;
         if let Some(access) = tokens.access
             && Some(access.as_str()) != stale
@@ -331,7 +347,16 @@ impl GoogleAuth {
             .refresh
             .as_ref()
             .map_or(refresh.as_str(), |r| r.as_str());
+        let clears = locks.clears.lock().await;
+        if *clears != cleared {
+            tracing::warn!(
+                scope = SCOPE,
+                "Google Calendar was disconnected during a token refresh; the answer is dropped"
+            );
+            return Err(GoogleError::NotConnected);
+        }
         self.store(account_id, &answer.access, rotated).await?;
+        drop(clears);
         Ok(answer.access)
     }
 }
