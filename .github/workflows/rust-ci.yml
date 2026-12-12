@@ -1324,14 +1324,17 @@ jobs:
         env:
           PARTITION: ${{ matrix.partition }}
         run: |
-          # SCRATCH (flake repeat): Windows partition 1 only, the editor test repeated under CPU and fsync burners.
-          if [ "$RUNNER_OS" != Windows ] || [ "${PARTITION%%/*}" != 1 ]; then echo "scratch: skipped"; exit 0; fi
-          cargo nextest run --archive-file "$RUNNER_TEMP/nextest-archive/nextest-archive.tar.zst" --workspace-remap . --extract-to . --extract-overwrite --no-fail-fast --no-tests=pass --success-output immediate -E 'package(memry-desktop) & binary(editor_flush_quit)' && echo "baseline ok" || echo "baseline failed"
-          for ms in 60 150 300; do
-            echo "=== SCRATCH_SLOW_PASS_MS=$ms"
-            SCRATCH_SLOW_PASS_MS=$ms cargo nextest run --archive-file "$RUNNER_TEMP/nextest-archive/nextest-archive.tar.zst" --workspace-remap . --extract-to . --extract-overwrite --no-fail-fast --no-tests=pass --success-output immediate -E 'package(memry-desktop) & binary(editor_flush_quit)' || true
-          done
-          exit 0
+          # SCRATCH (flake repeat): Windows partitions 1 and 2 only, under CPU burners.
+          if [ "$RUNNER_OS" != Windows ]; then echo "scratch: skipped"; exit 0; fi
+          case "${PARTITION%%/*}" in
+            1) FILTER='package(memry-desktop) & binary(integration) & test(lock_outside_edits::a_tool_rewriting_a_locked_note)'; COUNT=60 ;;
+            2) FILTER='package(memry-desktop) & binary(integration) & (test(lock_outside_edits::) | test(lock_set::))'; COUNT=20 ;;
+            *) echo "scratch: skipped"; exit 0 ;;
+          esac
+          for _ in $(seq "${SCRATCH_BURNERS:-4}"); do (while :; do :; done) & done
+          cargo nextest run --archive-file "$RUNNER_TEMP/nextest-archive/nextest-archive.tar.zst" --workspace-remap . --extract-to . --extract-overwrite --no-fail-fast --no-tests=pass --stress-count "$COUNT" -E "$FILTER" && status=0 || status=$?
+          kill $(jobs -p) 2>/dev/null || true
+          exit $status
 
       - name: Upload the JUnit report (merge queue)
         if: ${{ !cancelled() && github.event_name == 'merge_group' }}
