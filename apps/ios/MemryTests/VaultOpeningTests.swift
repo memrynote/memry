@@ -122,13 +122,6 @@ struct VaultOpeningTests {
         // A clean close. Dropping the handle frees the Rust object, which drops
         // the connection, which checkpoints and removes `-wal` and `-shm`.
         vault = nil
-        // The core closes the connection when its last reference goes, and a reference still held
-        // by a call that has returned to Swift but not finished unwinding on a loaded runner delays
-        // that, so the sidecars are awaited rather than read at once (#3967). 30 s bounds a handle
-        // that never closes.
-        for _ in 0 ..< 1_500 where exists("data.db-wal") || exists("data.db-shm") {
-            try await Task.sleep(for: .milliseconds(20))
-        }
         #expect(!exists("data.db-wal"), "a clean close should have removed the write-ahead log")
         #expect(!exists("data.db-shm"))
 

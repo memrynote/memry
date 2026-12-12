@@ -1,0 +1,15 @@
+[
+  "tasks archive",
+  "tasks bulk-archive",
+  "tasks bulk-complete",
+  "tasks bulk-delete",
+  "tasks bulk-done",
+  "tasks bulk-move",
+  "tasks move",
+  "tasks overdue",
+  "tasks reorder",
+  "tasks stats",
+  "tasks today",
+  "tasks unarchive",
+  "tasks upcoming"
+]

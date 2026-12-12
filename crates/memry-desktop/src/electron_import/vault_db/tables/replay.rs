@@ -1,6 +1,7 @@
 //! What Electron would queue at its next sync runtime start (`recoverDirtyItems`,
 //! `apps/desktop/src/main/sync/dirty-recovery.ts`):
 //!
+//! - the changes committed with no push yet (`sync_intents`, [`intents`]);
 //! - the deletes it still owes the server (`sync_pending_deletes`, `flushPendingLocalDeletes` in
 //!   `sync/local-mutations.ts`), and the re-create of a note whose delete that replay retires;
 //! - the clocked rows edited since their last push (the dirty sweeps), `_offline`-clocked ones
@@ -33,8 +34,11 @@ use super::{SourceDb, TableStats, js_json};
 use crate::electron_import::vault_db::source::source_error;
 use crate::electron_import::vault_db::{ImportError, TableCtx, read_source_id};
 
+mod intents;
 pub(super) mod never_synced;
 mod sweep;
+
+pub use intents::sync_intents;
 
 use sweep::{KINDS, Mint, plan_dirty, push_minted};
 
@@ -123,6 +127,7 @@ pub fn plan_deletes(
              ORDER BY rowid",
         )
         .map_err(|e| source_error(SourceDb::Data, e))?;
+    let stale_intents = intents::stale_deletes(source)?;
     let mut rows = stmt
         .query([])
         .map_err(|e| source_error(SourceDb::Data, e))?;
@@ -147,9 +152,12 @@ pub fn plan_deletes(
         } else {
             vec![item_type.as_str()]
         };
-        if RECREATABLE_AFTER_PURGE_ITEM_TYPES.contains(&item_type.as_str())
-            && writer.live_record_type(&item_id, &family)?.is_some()
-            && !soft_deleted_folder(source, &item_type, &item_id)?
+        // `dropStaleDelete` (`sync-intents.ts:299-313`) retires it before this replay runs.
+        let stale_intent = stale_intents.contains(&(item_type.clone(), item_id.clone()));
+        if stale_intent
+            || RECREATABLE_AFTER_PURGE_ITEM_TYPES.contains(&item_type.as_str())
+                && writer.live_record_type(&item_id, &family)?.is_some()
+                && !soft_deleted_folder(source, &item_type, &item_id)?
         {
             plan.stale += 1;
             continue;
@@ -173,7 +181,7 @@ pub fn plan_deletes(
                     continue;
                 }
                 let device_id = device_id.ok_or(ImportError::DeleteWithoutDevice)?;
-                let (body, ticked) = with_incremented_clock(&payload, device_id, rowid)?;
+                let (body, ticked) = with_incremented_clock(&payload, device_id, PENDING, rowid)?;
                 if let Some(ticked) = ticked
                     && RECREATABLE_AFTER_PURGE_ITEM_TYPES.contains(&item_type.as_str())
                 {
@@ -331,6 +339,7 @@ fn canvas_delete(
 fn with_incremented_clock(
     payload: &str,
     device_id: &str,
+    table: &'static str,
     rowid: i64,
 ) -> Result<(String, Option<VectorClock>), ImportError> {
     let Ok(Value::Object(mut body)) = serde_json::from_str::<Value>(payload) else {
@@ -338,7 +347,7 @@ fn with_incremented_clock(
     };
     let current = match body.get("clock") {
         None | Some(Value::Null) => VectorClock::new(),
-        Some(clock) => vector_clock(clock.clone(), PENDING, rowid)?,
+        Some(clock) => vector_clock(clock.clone(), table, rowid)?,
     };
     let ticked = clock::increment(&current, device_id);
     body.insert("clock".to_owned(), json!(ticked));
@@ -372,7 +381,8 @@ pub fn sync_pending_deletes(ctx: &mut TableCtx<'_>) -> Result<TableStats, Import
     Ok(stats)
 }
 
-/// The dirty sweeps, then the re-creates of the retired note deletes, in Electron's order.
+/// The intents, the dirty sweeps, then the re-creates of the retired note
+/// deletes, in Electron's order.
 #[derive(Default)]
 pub struct RuntimeStart {
     pub queued: Vec<ImportQueued>,
@@ -384,7 +394,8 @@ pub struct RuntimeStart {
     pub never_synced: u64,
 }
 
-/// What Electron's runtime start (`recoverDirtyItems`) queues. Without a device Electron's
+/// What Electron's runtime start (`recoverDirtyItems`) queues: the intents
+/// first ([`intents`]), then the dirty sweeps, which skip every item that had one. Without a device Electron's
 /// runtime starts at sign-in (`device-registration.ts` restarts it), and its sweep then pushes
 /// the rows edited without a session, `_offline`-clocked; the core has no such sweep, so the
 /// dirty rows are queued here either way. A note re-created after its delete needs a device to
@@ -399,8 +410,17 @@ pub fn plan_runtime_start(
         return Err(ImportError::ClockWithoutDevice);
     }
     let mut plan = RuntimeStart::default();
+    let intent_owned = intents::plan(&mut plan, source, writer, device_id, now_ms)?.owned;
     for dirty in KINDS {
-        plan_dirty(&mut plan, dirty, source, writer, device_id, now_ms)?;
+        plan_dirty(
+            &mut plan,
+            dirty,
+            &intent_owned,
+            source,
+            writer,
+            device_id,
+            now_ms,
+        )?;
     }
     match device_id {
         Some(device_id) => plan_recreates(&mut plan, source, writer, device_id, now_ms)?,

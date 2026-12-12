@@ -1,0 +1,11 @@
+[
+  "settings ai",
+  "settings delete",
+  "settings get",
+  "settings group",
+  "settings groups",
+  "settings list",
+  "settings set",
+  "settings set-ai",
+  "settings set-group"
+]

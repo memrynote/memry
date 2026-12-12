@@ -36,6 +36,7 @@ pub mod projection;
 pub mod projection_sources;
 pub mod providers;
 pub mod reads;
+pub mod rows;
 pub mod selection;
 mod task_occurrences;
 pub mod writer_compat;
