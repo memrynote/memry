@@ -181,3 +181,14 @@ pub(super) fn drop_journal(vault: &Path, id: &str) {
         }
     }
 }
+
+/// Whether a filing journal for capture `id` is on disk: a filing is under way, or a crash left
+/// it for the next open's sweep. A journal folder that cannot be reached answers `true`, since
+/// the journal may be there.
+pub(super) fn has_journal(vault: &Path, id: &str) -> bool {
+    match journal_path(vault, id, false) {
+        Ok(Some(path)) => path.try_exists().unwrap_or(true),
+        Ok(None) => false,
+        Err(_) => true,
+    }
+}
