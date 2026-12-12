@@ -228,7 +228,10 @@ impl Searcher<'_> {
         let semantic = self.semantic_hits(text);
         let start = Instant::now();
         let found = logged(self.vault.search.grouped_quick(text, &types, &semantic));
-        let response = found.map(|found| {
+        let response = found.map(|(found, failed)| {
+            for (kind, error) in &failed {
+                tracing::error!(scope = "Search", "quick search failed ({kind:?}): {error}");
+            }
             let tags = self.tags(found.iter().map(|item| item.id.as_str()));
             QuickSearchResponse {
                 results: found

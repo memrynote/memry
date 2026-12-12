@@ -135,6 +135,9 @@ pub struct Group {
     pub results: Vec<GroupedItem>,
 }
 
+/// The types whose read failed, each with its error.
+pub type FailedReads = Vec<(SearchType, StorageError)>;
+
 /// `SearchResponse` without the timing, which the shell measures.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct GroupedResponse {
@@ -144,7 +147,7 @@ pub struct GroupedResponse {
     pub total_count: usize,
     /// The types whose read failed, each left out of `groups`: the caller logs them, or fails
     /// when it must tell a broken index from no matches.
-    pub failed: Vec<(SearchType, StorageError)>,
+    pub failed: FailedReads,
 }
 
 /// `SearchStats` without `lastIndexedAt`, which desktop always reports as null.
@@ -253,14 +256,15 @@ fn group(
 }
 
 /// Desktop's `quickSearch`: five per group, every group, then the best twenty by
-/// normalised score (`search.ts:661-685`).
+/// normalised score (`search.ts:661-685`), and the types whose read failed, for the caller to
+/// log.
 pub fn quick_search(
     data: &Connection,
     index: &Connection,
     text: &str,
     note_file_types: &[String],
     semantic: &[SemanticHit],
-) -> Vec<GroupedItem> {
+) -> (Vec<GroupedItem>, FailedReads) {
     let query = GroupedQuery {
         text: text.to_owned(),
         note_file_types: note_file_types.to_vec(),
@@ -268,9 +272,6 @@ pub fn quick_search(
         ..GroupedQuery::default()
     };
     let response = search_all(data, index, &query, semantic);
-    for (kind, error) in &response.failed {
-        eprintln!("memry search: the {kind:?} group failed: {error}");
-    }
     let mut results: Vec<GroupedItem> = response
         .groups
         .into_iter()
@@ -278,7 +279,7 @@ pub fn quick_search(
         .collect();
     results.sort_by(|a, b| b.normalized_score.total_cmp(&a.normalized_score));
     results.truncate(QUICK_LIMIT);
-    results
+    (results, response.failed)
 }
 
 /// Desktop's `getSearchStats` (`search.ts:687-737`) over the live rows of `data.db`.

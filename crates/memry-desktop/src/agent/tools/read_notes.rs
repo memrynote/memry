@@ -95,6 +95,13 @@ fn search(args: &Value, open: &OpenVault) -> Result<Vec<Value>, ToolError> {
         limit: usize::try_from(limit).unwrap_or(usize::MAX),
     };
     let response = open.search.grouped(&query, &[]).map_err(internal)?;
+    // A note read that failed is the tool's error, never "no notes": the index needs the app's
+    // repair, and the agent must not take the empty list as the vault's answer.
+    if let Some((_, error)) = response.failed.first() {
+        return Err(internal(format!(
+            "The search index cannot be read: {error}"
+        )));
+    }
     let notes = response
         .groups
         .into_iter()

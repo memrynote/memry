@@ -6,7 +6,7 @@ use rusqlite::params;
 use crate::api::errors::StorageError;
 use crate::domain::body_tags::ALL_NOTE_TAGS;
 use crate::domain::search::grouped::{
-    self, GroupedItem, GroupedQuery, GroupedResponse, GroupedStats, SemanticHit,
+    self, FailedReads, GroupedItem, GroupedQuery, GroupedResponse, GroupedStats, SemanticHit,
 };
 
 use super::Search;
@@ -30,13 +30,14 @@ impl Search {
         })
     }
 
-    /// [`grouped::quick_search`] over both databases.
+    /// [`grouped::quick_search`] over both databases: the results, and the types whose read
+    /// failed.
     pub fn grouped_quick(
         &self,
         text: &str,
         note_file_types: &[String],
         semantic: &[SemanticHit],
-    ) -> Result<Vec<GroupedItem>, StorageError> {
+    ) -> Result<(Vec<GroupedItem>, FailedReads), StorageError> {
         let index = self.index.clone();
         self.data.read_blocking(move |data| {
             index.read_blocking(|index| {

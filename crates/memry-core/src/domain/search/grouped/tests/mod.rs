@@ -372,7 +372,8 @@ fn quick_search_flattens_by_normalised_score_and_stats_count_live_rows() {
     );
     reindex(&data, &index);
 
-    let results = quick_search(&data, &index, "quick", &[], &[]);
+    let (results, failed) = quick_search(&data, &index, "quick", &[], &[]);
+    assert!(failed.is_empty(), "{failed:?}");
     assert_eq!(results.len(), 6, "five notes and the task");
     assert!(
         results
