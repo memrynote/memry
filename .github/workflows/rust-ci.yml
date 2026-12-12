@@ -1831,8 +1831,8 @@ jobs:
           }
           # On the macos-26 image of 20261130, xcodebuild now and then finds no simulator at all ("Unable to find a device
           # matching the provided destination specifier", with only the Mac and the placeholder destinations listed) for
-          # a simulator `simctl` listed minutes earlier, and fails before one test runs (#3967: runs 48801284308 and, on
-          # 9 and 10 Dec, 48434464438 and 48481284788). Only that failure is retried, once, after CoreSimulator restarts
+          # a simulator `simctl` listed minutes earlier, and fails before one test runs (#3967: runs 48801284308 on 11 Dec and
+          # 48434464438 and 48481284788 on 10 Dec). Only that failure is retried, once, after CoreSimulator restarts
           # and the simulator boots again: a test failure is never rerun here.
           status=0
           run_tests || status=$?
