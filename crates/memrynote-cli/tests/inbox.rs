@@ -240,3 +240,84 @@ fn a_filed_capture_is_listed_counted_and_suggested_from() {
     assert_eq!(first["destination"]["type"], "folder", "{suggestions}");
     assert_eq!(first["destination"]["path"], "Projects", "{suggestions}");
 }
+
+/// A filed capture's files belong to the note filing made, which embeds them; deleting the
+/// capture keeps them, and an unfiled capture's files go with it.
+#[test]
+fn deleting_a_filed_capture_keeps_the_files_its_note_embeds() {
+    let (_tmp, app_data, vault) = setup();
+    let filed = capture(&app_data, &vault, &["filed"]);
+    let loose = capture(&app_data, &vault, &["loose"]);
+    for id in [&filed, &loose] {
+        let dir = vault.join("attachments/inbox").join(id);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("hero.png"), b"png").unwrap();
+    }
+    mark_filed(&app_data, &vault, &filed, "Projects/filed.md");
+
+    for id in [&filed, &loose] {
+        assert_eq!(
+            cli(&app_data, &vault, &["inbox", "delete", id, "--yes"]),
+            json!({ "success": true })
+        );
+        assert_eq!(cli(&app_data, &vault, &["inbox", "get", id]), Value::Null);
+    }
+    assert!(
+        vault
+            .join("attachments/inbox")
+            .join(&filed)
+            .join("hero.png")
+            .exists()
+    );
+    assert!(!vault.join("attachments/inbox").join(&loose).exists());
+}
+
+/// The app's filing lock is per process: while a filing journal names a capture (a filing the
+/// app runs, or one a crash left for its next open), archive and delete refuse and change
+/// nothing.
+#[test]
+fn archive_and_delete_refuse_while_a_filing_journal_names_the_capture() {
+    let (_tmp, app_data, vault) = setup();
+    let id = capture(&app_data, &vault, &["being filed"]);
+    let journal = vault.join(".memry/inbox-filing").join(format!("{id}.json"));
+    std::fs::create_dir_all(journal.parent().unwrap()).unwrap();
+    std::fs::write(&journal, r#"{"noteId":"n","folder":"Projects"}"#).unwrap();
+
+    let filing = "MemryNote is filing this inbox item, or a filing of it did not finish. Open MemryNote and let it finish, then run this command again.";
+    assert_eq!(
+        refused(&app_data, &vault, &["inbox", "archive", &id]),
+        filing
+    );
+    assert_eq!(
+        refused(&app_data, &vault, &["inbox", "delete", &id, "--yes"]),
+        filing
+    );
+    assert!(journal.exists());
+    assert_eq!(
+        cli(&app_data, &vault, &["inbox", "get", &id])["archivedAt"],
+        Value::Null
+    );
+
+    std::fs::remove_file(&journal).unwrap();
+    assert_ne!(
+        cli(&app_data, &vault, &["inbox", "archive", &id])["archivedAt"],
+        Value::Null
+    );
+}
+
+/// A stale threshold the vault refuses to save fails the command; the TypeScript threw too.
+#[test]
+fn a_stale_threshold_that_is_not_saved_fails_the_command() {
+    let (_tmp, app_data, vault) = setup();
+    cli(&app_data, &vault, &["inbox", "stale-threshold"]);
+    let db = rusqlite::Connection::open(vault.join(".memry/core/data.db")).unwrap();
+    db.execute_batch(
+        "CREATE TRIGGER refuse BEFORE INSERT ON local_settings BEGIN SELECT RAISE(ABORT, 'refused'); END;",
+    )
+    .unwrap();
+    drop(db);
+
+    let error = refused(&app_data, &vault, &["inbox", "set-stale-threshold", "30"]);
+    assert!(error.contains("refused"), "{error}");
+    assert_eq!(cli(&app_data, &vault, &["inbox", "stale-threshold"]), 7);
+}

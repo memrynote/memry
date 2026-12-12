@@ -56,6 +56,9 @@ const PORTED: [&str; 22] = [
 
 const ID: &str = "inbox item id";
 
+/// A filing journal names the capture ([`Opened::not_filing`]).
+const FILING: &str = "MemryNote is filing this inbox item, or a filing of it did not finish. Open MemryNote and let it finish, then run this command again.";
+
 /// The [`PORTED`] subcommands run on the domain open, the rest on a read open, which fails them
 /// as the group's other unported or unknown commands fail.
 pub(crate) fn opener(parsed: &ParsedCli) -> Opener {
@@ -86,6 +89,16 @@ impl Opened {
             .get(id.to_owned())
             .map_err(storage_error)?
             .ok_or_else(|| not_found(id))
+    }
+
+    /// Refuses while a filing journal names capture `id`: the app's filing lock is per process,
+    /// so an archive or delete here could cut into a filing the app is running, or one a crash
+    /// left for the app's next open to finish.
+    fn not_filing(&self, id: &str) -> CliResult {
+        if self.items.filing_pending(id) {
+            return Err(FILING.into());
+        }
+        Ok(())
     }
 }
 
@@ -147,6 +160,7 @@ fn run(
         "archive" => {
             let id = id()?;
             inbox.found(id)?;
+            inbox.not_filing(id)?;
             answered(inbox.items.archive(id.to_owned()).response.error)?;
             record(inbox.found(id)?)
         }
@@ -161,7 +175,9 @@ fn run(
             if !parsed.flags.has("yes") {
                 return Err("Pass --yes to delete an inbox item".into());
             }
-            delete(&inbox, id()?)?
+            let id = id()?;
+            inbox.not_filing(id)?;
+            delete(&inbox, id)?
         }
         "stale-threshold" => Value::from(inbox.items.stale_threshold()),
         "set-stale-threshold" => {
@@ -169,7 +185,11 @@ fn run(
                 Some(require_first(&parsed.positionals, "stale threshold days")?),
                 7.0,
             )?;
-            json!(inbox.items.set_stale_threshold(days.trunc()))
+            inbox
+                .items
+                .save_stale_threshold(days.trunc())
+                .map_err(storage_error)?;
+            json!({ "success": true })
         }
         "patterns" => json!(inbox.items.patterns().map_err(refused)?),
         "filing-history" => {
@@ -324,8 +344,8 @@ fn snooze(inbox: &Opened, id: &str, until: &str, reason: Option<&str>) -> Result
     }
 }
 
-/// `deletePermanent`: the app's delete (a tombstone, then the capture's files); an id with no
-/// capture answers `success` as the TypeScript's `DELETE` did.
+/// `deletePermanent`: the app's delete (a tombstone, then an unfiled capture's files); an id with
+/// no capture answers `success` as the TypeScript's `DELETE` did.
 fn delete(inbox: &Opened, id: &str) -> Result<Value, CliError> {
     match inbox.items.delete_permanent(id.to_owned()).response.error {
         None => Ok(json!({ "success": true })),
