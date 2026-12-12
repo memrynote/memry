@@ -21,6 +21,7 @@ pub(super) mod note_file;
 mod notes;
 pub mod queue;
 pub mod records;
+mod reminders;
 pub mod replay;
 mod row_dumps;
 pub mod settings;
@@ -144,14 +145,20 @@ macro_rules! map {
 /// The journal entries (`when`) of the frozen Electron migration directories
 /// (`tests/fixtures/electron-schema`) at which a source's `__drizzle_migrations` ledger may end,
 /// oldest first; the last is the directory's last entry. data.db: `0084_notes_created_here`.
-/// index.db: `0037_note_pending_write_hash` (the last shipped Electron release, v2026-11-23),
-/// `0038_note_property_yaml_string` and `0039_note_embedding_input_hash`, which `TABLE_MAP`
-/// reads alike (note_properties is rebuilt, note_embedding_state copied or dropped). A ledger
-/// ending elsewhere has another schema than the one `TABLE_MAP` describes, and the import
-/// refuses it.
+/// index.db: `0037_note_pending_write_hash` (release v2026-11-23), `0038_note_property_yaml_string`,
+/// `0039_note_embedding_input_hash` (v2026-11-26 to v2026-12-02) and `0040_note_frontmatter_hash`
+/// (v2026-12-07 on, #7484), which `TABLE_MAP` reads alike (note_properties is rebuilt,
+/// note_embedding_state copied or dropped, note_cache rebuilt, so its frontmatter_hash is never
+/// read). A ledger ending elsewhere has another schema than the one `TABLE_MAP` describes, and
+/// the import refuses it. `scripts/check-electron-import-migrations.mjs` fails CI when main ships
+/// a migration missing here.
 pub const ELECTRON_DATA_LEDGER_ENDS: &[i64] = &[1_794_238_491_237];
-pub const ELECTRON_INDEX_LEDGER_ENDS: &[i64] =
-    &[1_792_900_400_000, 1_792_900_500_000, 1_792_900_600_000];
+pub const ELECTRON_INDEX_LEDGER_ENDS: &[i64] = &[
+    1_792_900_400_000,
+    1_792_900_500_000,
+    1_792_900_600_000,
+    1_792_900_700_000,
+];
 
 /// The drizzle migration ledger; never imported, and the core refuses a database holding it.
 pub const LEDGER_TABLE: &str = "__drizzle_migrations";
@@ -197,8 +204,8 @@ pub const TABLE_MAP: &[TableMapping] = &[
     map!(Data Migration "readwise_highlights" [32, Convert, "36f"]: "Step 33 Readwise highlight rows"),
     map!(Data Migration "readwise_links" [32, Convert, "36f"]: "Step 33 Readwise link rows"),
     map!(Data Migration "recently_opened" [29, Convert => nav::recently_opened]: "Step 30 recently_opened (device-local) through domain::recently_opened::record, oldest first: ISO time to ms, the newest 50 kept"),
-    map!(Data Migration "reminders" [21, Convert, "36d2"]: "core reminders; triggered becomes pending plus a reminder_fires row"),
-    map!(Data Migration "saved_filters" [21, Convert, "36d2"]: "core saved_filters (data 0003) and saved_filter_expressions (data 0015)"),
+    map!(Data Migration "reminders" [21, Convert => reminders::reminders]: "reminder records as toOutboundReminderPayload sends them (triggeredAt dropped, triggered sent as pending, no remindAt when anchored); a triggered row also writes its reminder_fires rows and an anchored row keeps its local fire time"),
+    map!(Data Migration "saved_filters" [21, Convert => reminders::saved_filters]: "filter records, the drizzle row Electron pushes; projected into core saved_filters (data 0003) and saved_filter_expressions (data 0015)"),
     map!(Data Migration "search_reasons" [29, Convert => nav::search_reasons]: "core search_recents and search_recent_icons (device-local) through domain::search::recents::record, oldest first: ISO time to ms, the newest 20 kept"),
     map!(Data Migration "settings" [9, Convert => settings::settings]: "per-key rules in tables/settings.rs: synced record, meta, local_settings, skipped config caches"),
     map!(Data Migration "statuses" [21, Convert => tasks::statuses]: "statuses of the project record's payload, projected into core project_statuses"),
@@ -263,7 +270,7 @@ pub fn pending_area(stage: &str) -> Option<&'static str> {
         "36c3" => "sync progress",
         "36c4" => "note edit history",
         "36d1" => "inbox items, calendars or bookmarks",
-        "36d2" => "reminders, saved filters or unsent task changes",
+        "36d2" => "unsent task changes",
         "36f" => "whiteboards or Readwise highlights",
         // `settings.rs` `TAG_RENAME_JOB`: the previous app finishes it at its next start.
         "tagRename" => "tag rename that has not finished",
