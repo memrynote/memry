@@ -277,7 +277,10 @@ impl AppEdit {
         // the document from.
         let to_file = self.sink == BodySink::File;
         let unread = row.content_hash.is_none();
-        if to_file && unread && self.document_has_body(note_id)? {
+        let file_whole = to_file
+            && file_is_whole_note(&self.vault, note_id, row.content_hash.as_deref())
+                .map_err(AppEditError::from)?;
+        if to_file && unread && !file_whole {
             return Ok(Edited::Kept(Kept::AppWriting));
         }
         let mut outside = false;
@@ -293,7 +296,7 @@ impl AppEdit {
             | Precondition::HeldAt(_)
             | Precondition::HeldOver(_)
             | Precondition::Replace
-                if to_file && unread =>
+                if file_whole =>
             {
                 None
             }
@@ -524,13 +527,6 @@ impl AppEdit {
         Ok(self.vault.excluded().covers(path).then_some(Kept::Excluded))
     }
 
-    /// Whether the note's document may hold a body its file lacks: it has an update or a
-    /// snapshot, or its server body is still to be pulled.
-    fn document_has_body(&self, note_id: &str) -> Result<bool, AppEditError> {
-        let files = self.vault.note_files();
-        Ok(files.has_document(note_id)? || files.server_body_owed(note_id)?)
-    }
-
     /// The record takes what an outside edit not fed yet, the file `file` that replaced the
     /// one hashed `previous`, says of it (see the module comment).
     fn take_outside(
@@ -551,6 +547,23 @@ impl AppEdit {
                 IdentityError::Other(what) => StorageError::Failed { what },
             })
     }
+}
+
+/// Whether the file of a note whose row is hashed `row_hash` is the whole note: its row has no
+/// hash, and its document has no update or snapshot and no server body still to pull, so it
+/// holds no body the file lacks. The command line's writer
+/// (`BodySink::File`) edits such a file's own text, which the app's next feed fills the empty
+/// document from; any other file the command line leaves to the app.
+pub(crate) fn file_is_whole_note(
+    vault: &Vault,
+    note_id: &str,
+    row_hash: Option<&str>,
+) -> Result<bool, StorageError> {
+    if row_hash.is_some() {
+        return Ok(false);
+    }
+    let files = vault.note_files();
+    Ok(!files.has_document(note_id)? && !files.server_body_owed(note_id)?)
 }
 
 fn bare(text: &str) -> &str {
