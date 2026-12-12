@@ -1,0 +1,30 @@
+[
+  {
+    "case": "`search stats` (and the `indexed` count of `search rebuild-index`) on a vault with items",
+    "typescript": "Counted the notes, journal days, tasks and captures it listed and gave `lastIndexedAt` as the newest of their `modifiedAt` (packages/app-core/src/search-tools.ts:65-93).",
+    "rust": "The app's `search:get-stats` (memry_desktop::search::view::stats over core grouped_stats): the live rows of each kind, and `lastIndexedAt` is always null, as Electron's handler answers (apps/desktop/src/main/database/queries/search.ts:735). A failed read exits 1 instead of answering zeros.",
+    "approval": "Proposed in the OWNER-35-SEARCH PR (#3552); pending Kaan's review, the app's owner meanwhile.",
+    "test": "crates/memrynote-cli/tests/search_graph.rs search_stats_and_tags_are_the_apps_and_a_text_search_is_not_ported"
+  },
+  {
+    "case": "`search tags`",
+    "typescript": "Every tag `tags list` names (defined tags with no item included) and every tag of a template, sorted (packages/app-core/src/search-tools.ts:180-193).",
+    "rust": "The app's `search:get-all-tags` (core Search::all_tag_names): the tags notes, journal days, live tasks and live captures carry, in the same UTF-16 order. A tag only a definition or a template holds is not listed.",
+    "approval": "Proposed in the OWNER-35-SEARCH PR (#3552); pending Kaan's review, the app's owner meanwhile.",
+    "test": "crates/memrynote-cli/tests/search_graph.rs search_stats_and_tags_are_the_apps_and_a_text_search_is_not_ported"
+  },
+  {
+    "case": "`search add-reason|reasons|clear-reasons`",
+    "typescript": "Wrote its own `search_reasons` rows: a random `search_reason_<12>` id, an empty title or query accepted, every row listed whether or not its item still exists, and no device needed (packages/app-core/src/search-tools.ts:98-163).",
+    "rust": "The app's recents (memry_desktop::search::{reasons, add_reason, clear_reasons}): the id is `<itemType>:<itemId>`, an add with no title or query exits 1 with `Missing item title` or `Missing search query`, `reasons` lists only those whose item still exists, and `add-reason` and `clear-reasons` need `device-id.pub` (`Open MemryNote once, then run this command again.`); `reasons` reads without it.",
+    "approval": "Proposed in the OWNER-35-SEARCH PR (#3552); pending Kaan's review, the app's owner meanwhile.",
+    "test": "crates/memrynote-cli/tests/search_graph.rs search_reasons_are_the_apps_recents"
+  },
+  {
+    "case": "`search <text>` (the full text search, `runSearch`'s default)",
+    "typescript": "Searched notes, journal days, tasks, captures, reminders, templates and calendar events (apps/cli/src/app-core/memry-app.ts:526-715).",
+    "rust": "Exits 1 with `` `memrynote search <first word>` is not available in this build yet. ``: it has no manifest label and its reminder, template and calendar owners are other lanes'; a later Step 35 lane ports it before stage G deletes `not_ported`.",
+    "approval": "Proposed in the OWNER-35-SEARCH PR (#3552); pending Kaan's review, the app's owner meanwhile.",
+    "test": "crates/memrynote-cli/tests/search_graph.rs search_stats_and_tags_are_the_apps_and_a_text_search_is_not_ported"
+  }
+]

@@ -131,3 +131,28 @@ pub(crate) fn graph(parsed: &ParsedCli, io: &mut dyn CliIo, vault: &VaultContext
     );
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    /// Search reason writes open the domain owners; stats, reasons, tags and the graph need no device.
+    #[test]
+    fn search_writes_open_the_domain_and_reads_open_to_read() {
+        for line in ["search add-reason a note", "search clear-reasons"] {
+            assert!(
+                matches!(crate::opener_of(line), Some(crate::Opener::Domain(_))),
+                "{line}"
+            );
+        }
+        for line in [
+            "search stats",
+            "search reasons",
+            "search tags",
+            "graph data",
+        ] {
+            assert!(
+                matches!(crate::opener_of(line), Some(crate::Opener::Read(_))),
+                "{line}"
+            );
+        }
+    }
+}

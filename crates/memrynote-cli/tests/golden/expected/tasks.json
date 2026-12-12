@@ -1,0 +1,469 @@
+{
+  "name": "tasks",
+  "steps": [
+    {
+      "argv": [
+        "--json",
+        "tasks",
+        "list"
+      ],
+      "exit": 0,
+      "stdout": "[]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tasks",
+        "create",
+        "Write report",
+        "--priority",
+        "2",
+        "--due",
+        "2026-03-01",
+        "--tag",
+        "home",
+        "--tag",
+        "work",
+        "--description",
+        "Quarterly numbers"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id1>\",\"projectId\":\"inbox\",\"statusId\":\"inbox-todo\",\"parentId\":null,\"title\":\"Write report\",\"description\":\"Quarterly numbers\",\"priority\":2,\"position\":0,\"dueDate\":\"2026-03-01\",\"dueTime\":null,\"durationMinutes\":null,\"startDate\":null,\"repeatConfig\":null,\"repeatFrom\":null,\"sourceNoteId\":null,\"completedAt\":null,\"archivedAt\":null,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"tags\":[\"home\",\"work\"],\"linkedNoteIds\":[],\"linkedCanvasIds\":[],\"fields\":{}}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tasks",
+        "create",
+        "Call back",
+        "--due",
+        "2026-02-01",
+        "--due-time",
+        "09:30",
+        "--duration",
+        "30",
+        "--field",
+        "effort=3"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id2>\",\"projectId\":\"inbox\",\"statusId\":\"inbox-todo\",\"parentId\":null,\"title\":\"Call back\",\"description\":null,\"priority\":0,\"position\":1,\"dueDate\":\"2026-02-01\",\"dueTime\":\"09:30\",\"durationMinutes\":30,\"startDate\":null,\"repeatConfig\":null,\"repeatFrom\":null,\"sourceNoteId\":null,\"completedAt\":null,\"archivedAt\":null,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"tags\":[],\"linkedNoteIds\":[],\"linkedCanvasIds\":[],\"fields\":{\"effort\":3}}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tasks",
+        "create"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing task title\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "tasks",
+        "create",
+        "Bad",
+        "--duration",
+        "0"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Invalid --duration: 0. Use a positive whole number of minutes\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "tasks",
+        "get",
+        "{a}"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id1>\",\"projectId\":\"inbox\",\"statusId\":\"inbox-todo\",\"parentId\":null,\"title\":\"Write report\",\"description\":\"Quarterly numbers\",\"priority\":2,\"position\":0,\"dueDate\":\"2026-03-01\",\"dueTime\":null,\"durationMinutes\":null,\"startDate\":null,\"repeatConfig\":null,\"repeatFrom\":null,\"sourceNoteId\":null,\"completedAt\":null,\"archivedAt\":null,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"tags\":[\"home\",\"work\"],\"linkedNoteIds\":[],\"linkedCanvasIds\":[],\"fields\":{}}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tasks",
+        "get",
+        "missing"
+      ],
+      "exit": 0,
+      "stdout": "null\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "tasks",
+        "get"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing task id\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "tasks",
+        "list"
+      ],
+      "exit": 0,
+      "stdout": "[{\"id\":\"<id1>\",\"projectId\":\"inbox\",\"statusId\":\"inbox-todo\",\"parentId\":null,\"title\":\"Write report\",\"description\":\"Quarterly numbers\",\"priority\":2,\"position\":0,\"dueDate\":\"2026-03-01\",\"dueTime\":null,\"durationMinutes\":null,\"startDate\":null,\"repeatConfig\":null,\"repeatFrom\":null,\"sourceNoteId\":null,\"completedAt\":null,\"archivedAt\":null,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"tags\":[\"home\",\"work\"],\"linkedNoteIds\":[],\"linkedCanvasIds\":[],\"fields\":{}},{\"id\":\"<id2>\",\"projectId\":\"inbox\",\"statusId\":\"inbox-todo\",\"parentId\":null,\"title\":\"Call back\",\"description\":null,\"priority\":0,\"position\":1,\"dueDate\":\"2026-02-01\",\"dueTime\":\"09:30\",\"durationMinutes\":30,\"startDate\":null,\"repeatConfig\":null,\"repeatFrom\":null,\"sourceNoteId\":null,\"completedAt\":null,\"archivedAt\":null,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"tags\":[],\"linkedNoteIds\":[],\"linkedCanvasIds\":[],\"fields\":{\"effort\":3}}]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tasks",
+        "list",
+        "--tag",
+        "work"
+      ],
+      "exit": 0,
+      "stdout": "[{\"id\":\"<id1>\",\"projectId\":\"inbox\",\"statusId\":\"inbox-todo\",\"parentId\":null,\"title\":\"Write report\",\"description\":\"Quarterly numbers\",\"priority\":2,\"position\":0,\"dueDate\":\"2026-03-01\",\"dueTime\":null,\"durationMinutes\":null,\"startDate\":null,\"repeatConfig\":null,\"repeatFrom\":null,\"sourceNoteId\":null,\"completedAt\":null,\"archivedAt\":null,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"tags\":[\"home\",\"work\"],\"linkedNoteIds\":[],\"linkedCanvasIds\":[],\"fields\":{}}]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tasks",
+        "list",
+        "--search",
+        "REPORT"
+      ],
+      "exit": 0,
+      "stdout": "[{\"id\":\"<id1>\",\"projectId\":\"inbox\",\"statusId\":\"inbox-todo\",\"parentId\":null,\"title\":\"Write report\",\"description\":\"Quarterly numbers\",\"priority\":2,\"position\":0,\"dueDate\":\"2026-03-01\",\"dueTime\":null,\"durationMinutes\":null,\"startDate\":null,\"repeatConfig\":null,\"repeatFrom\":null,\"sourceNoteId\":null,\"completedAt\":null,\"archivedAt\":null,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"tags\":[\"home\",\"work\"],\"linkedNoteIds\":[],\"linkedCanvasIds\":[],\"fields\":{}}]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tasks",
+        "list",
+        "--limit",
+        "1",
+        "--offset",
+        "1"
+      ],
+      "exit": 0,
+      "stdout": "[{\"id\":\"<id2>\",\"projectId\":\"inbox\",\"statusId\":\"inbox-todo\",\"parentId\":null,\"title\":\"Call back\",\"description\":null,\"priority\":0,\"position\":1,\"dueDate\":\"2026-02-01\",\"dueTime\":\"09:30\",\"durationMinutes\":30,\"startDate\":null,\"repeatConfig\":null,\"repeatFrom\":null,\"sourceNoteId\":null,\"completedAt\":null,\"archivedAt\":null,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"tags\":[],\"linkedNoteIds\":[],\"linkedCanvasIds\":[],\"fields\":{\"effort\":3}}]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tasks",
+        "list",
+        "--sort-by",
+        "priority",
+        "--sort-order",
+        "desc"
+      ],
+      "exit": 0,
+      "stdout": "[{\"id\":\"<id1>\",\"projectId\":\"inbox\",\"statusId\":\"inbox-todo\",\"parentId\":null,\"title\":\"Write report\",\"description\":\"Quarterly numbers\",\"priority\":2,\"position\":0,\"dueDate\":\"2026-03-01\",\"dueTime\":null,\"durationMinutes\":null,\"startDate\":null,\"repeatConfig\":null,\"repeatFrom\":null,\"sourceNoteId\":null,\"completedAt\":null,\"archivedAt\":null,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"tags\":[\"home\",\"work\"],\"linkedNoteIds\":[],\"linkedCanvasIds\":[],\"fields\":{}},{\"id\":\"<id2>\",\"projectId\":\"inbox\",\"statusId\":\"inbox-todo\",\"parentId\":null,\"title\":\"Call back\",\"description\":null,\"priority\":0,\"position\":1,\"dueDate\":\"2026-02-01\",\"dueTime\":\"09:30\",\"durationMinutes\":30,\"startDate\":null,\"repeatConfig\":null,\"repeatFrom\":null,\"sourceNoteId\":null,\"completedAt\":null,\"archivedAt\":null,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"tags\":[],\"linkedNoteIds\":[],\"linkedCanvasIds\":[],\"fields\":{\"effort\":3}}]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tasks",
+        "list",
+        "--due-before",
+        "2026-02-15"
+      ],
+      "exit": 0,
+      "stdout": "[{\"id\":\"<id2>\",\"projectId\":\"inbox\",\"statusId\":\"inbox-todo\",\"parentId\":null,\"title\":\"Call back\",\"description\":null,\"priority\":0,\"position\":1,\"dueDate\":\"2026-02-01\",\"dueTime\":\"09:30\",\"durationMinutes\":30,\"startDate\":null,\"repeatConfig\":null,\"repeatFrom\":null,\"sourceNoteId\":null,\"completedAt\":null,\"archivedAt\":null,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"tags\":[],\"linkedNoteIds\":[],\"linkedCanvasIds\":[],\"fields\":{\"effort\":3}}]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tasks",
+        "list",
+        "--parent",
+        "null",
+        "--status",
+        "inbox-todo"
+      ],
+      "exit": 0,
+      "stdout": "[{\"id\":\"<id1>\",\"projectId\":\"inbox\",\"statusId\":\"inbox-todo\",\"parentId\":null,\"title\":\"Write report\",\"description\":\"Quarterly numbers\",\"priority\":2,\"position\":0,\"dueDate\":\"2026-03-01\",\"dueTime\":null,\"durationMinutes\":null,\"startDate\":null,\"repeatConfig\":null,\"repeatFrom\":null,\"sourceNoteId\":null,\"completedAt\":null,\"archivedAt\":null,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"tags\":[\"home\",\"work\"],\"linkedNoteIds\":[],\"linkedCanvasIds\":[],\"fields\":{}},{\"id\":\"<id2>\",\"projectId\":\"inbox\",\"statusId\":\"inbox-todo\",\"parentId\":null,\"title\":\"Call back\",\"description\":null,\"priority\":0,\"position\":1,\"dueDate\":\"2026-02-01\",\"dueTime\":\"09:30\",\"durationMinutes\":30,\"startDate\":null,\"repeatConfig\":null,\"repeatFrom\":null,\"sourceNoteId\":null,\"completedAt\":null,\"archivedAt\":null,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"tags\":[],\"linkedNoteIds\":[],\"linkedCanvasIds\":[],\"fields\":{\"effort\":3}}]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "tasks",
+        "list",
+        "--tag",
+        "work"
+      ],
+      "exit": 0,
+      "stdout": "[\n  {\n    \"id\": \"<id1>\",\n    \"projectId\": \"inbox\",\n    \"statusId\": \"inbox-todo\",\n    \"parentId\": null,\n    \"title\": \"Write report\",\n    \"description\": \"Quarterly numbers\",\n    \"priority\": 2,\n    \"position\": 0,\n    \"dueDate\": \"2026-03-01\",\n    \"dueTime\": null,\n    \"durationMinutes\": null,\n    \"startDate\": null,\n    \"repeatConfig\": null,\n    \"repeatFrom\": null,\n    \"sourceNoteId\": null,\n    \"completedAt\": null,\n    \"archivedAt\": null,\n    \"createdAt\": \"<iso>\",\n    \"modifiedAt\": \"<iso>\",\n    \"tags\": [\n      \"home\",\n      \"work\"\n    ],\n    \"linkedNoteIds\": [],\n    \"linkedCanvasIds\": [],\n    \"fields\": {}\n  }\n]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tasks",
+        "update",
+        "{a}",
+        "--title",
+        "Write the report",
+        "--priority",
+        "3"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id1>\",\"projectId\":\"inbox\",\"statusId\":\"inbox-todo\",\"parentId\":null,\"title\":\"Write the report\",\"description\":\"Quarterly numbers\",\"priority\":3,\"position\":0,\"dueDate\":\"2026-03-01\",\"dueTime\":null,\"durationMinutes\":null,\"startDate\":null,\"repeatConfig\":null,\"repeatFrom\":null,\"sourceNoteId\":null,\"completedAt\":null,\"archivedAt\":null,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"tags\":[\"home\",\"work\"],\"linkedNoteIds\":[],\"linkedCanvasIds\":[],\"fields\":{}}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tasks",
+        "update",
+        "missing",
+        "--title",
+        "x"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Task not found: missing\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "tasks",
+        "complete",
+        "missing"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Task not found: missing\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "tasks",
+        "done",
+        "missing"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Task not found: missing\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "tasks",
+        "reopen",
+        "{c}"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id2>\",\"projectId\":\"inbox\",\"statusId\":\"inbox-todo\",\"parentId\":null,\"title\":\"Call back\",\"description\":null,\"priority\":0,\"position\":1,\"dueDate\":\"2026-02-01\",\"dueTime\":\"09:30\",\"durationMinutes\":30,\"startDate\":null,\"repeatConfig\":null,\"repeatFrom\":null,\"sourceNoteId\":null,\"completedAt\":null,\"archivedAt\":null,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"tags\":[],\"linkedNoteIds\":[],\"linkedCanvasIds\":[],\"fields\":{\"effort\":3}}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tasks",
+        "reopen",
+        "missing"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Task not found: missing\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "tasks",
+        "duplicate",
+        "missing"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Task not found: missing\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "tasks",
+        "tags"
+      ],
+      "exit": 0,
+      "stdout": "[{\"tag\":\"home\",\"count\":1},{\"tag\":\"work\",\"count\":1}]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "tasks",
+        "tags"
+      ],
+      "exit": 0,
+      "stdout": "[\n  {\n    \"tag\": \"home\",\n    \"count\": 1\n  },\n  {\n    \"tag\": \"work\",\n    \"count\": 1\n  }\n]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tasks",
+        "get-linked-tasks",
+        "nothing"
+      ],
+      "exit": 0,
+      "stdout": "[]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "tasks",
+        "get-linked-tasks"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing note id\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "tasks",
+        "get-subtasks",
+        "{a}"
+      ],
+      "exit": 0,
+      "stdout": "[]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "tasks",
+        "get-subtasks"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing task id\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "tasks",
+        "convert-to-subtask"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing task id\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "tasks",
+        "convert-to-subtask",
+        "{c}",
+        "{a}"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id2>\",\"projectId\":\"inbox\",\"statusId\":\"inbox-todo\",\"parentId\":\"<id1>\",\"title\":\"Call back\",\"description\":null,\"priority\":0,\"position\":1,\"dueDate\":\"2026-02-01\",\"dueTime\":\"09:30\",\"durationMinutes\":30,\"startDate\":null,\"repeatConfig\":null,\"repeatFrom\":null,\"sourceNoteId\":null,\"completedAt\":null,\"archivedAt\":null,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"tags\":[],\"linkedNoteIds\":[],\"linkedCanvasIds\":[],\"fields\":{\"effort\":3}}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tasks",
+        "convert-to-task",
+        "{c}"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id2>\",\"projectId\":\"inbox\",\"statusId\":\"inbox-todo\",\"parentId\":null,\"title\":\"Call back\",\"description\":null,\"priority\":0,\"position\":1,\"dueDate\":\"2026-02-01\",\"dueTime\":\"09:30\",\"durationMinutes\":30,\"startDate\":null,\"repeatConfig\":null,\"repeatFrom\":null,\"sourceNoteId\":null,\"completedAt\":null,\"archivedAt\":null,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"tags\":[],\"linkedNoteIds\":[],\"linkedCanvasIds\":[],\"fields\":{\"effort\":3}}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tasks",
+        "convert-to-task",
+        "missing"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Task not found: missing\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "tasks",
+        "delete",
+        "{a}"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Pass --yes to delete a task\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "tasks",
+        "delete"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Pass --yes to delete a task\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "tasks",
+        "delete",
+        "{c}",
+        "--yes"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":true}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tasks",
+        "delete",
+        "{a}",
+        "--yes",
+        "--keep-subtasks"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":true}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tasks",
+        "list",
+        "--completed",
+        "--archived"
+      ],
+      "exit": 0,
+      "stdout": "[]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "tasks"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Usage: memrynote [--vault <path>] tasks create|list|get|update|done|reopen|archive|unarchive|move|get-subtasks|get-linked-tasks|today|upcoming|overdue|stats|tags|convert-to-subtask|convert-to-task|duplicate|bulk-done|bulk-archive|bulk-move|bulk-delete|reorder|delete|activity\n"
+    },
+    {
+      "argv": [
+        "tasks",
+        "nope"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Usage: memrynote [--vault <path>] tasks create|list|get|update|done|reopen|archive|unarchive|move|get-subtasks|get-linked-tasks|today|upcoming|overdue|stats|tags|convert-to-subtask|convert-to-task|duplicate|bulk-done|bulk-archive|bulk-move|bulk-delete|reorder|delete|activity\n"
+    }
+  ]
+}

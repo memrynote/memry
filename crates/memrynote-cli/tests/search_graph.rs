@@ -1,6 +1,6 @@
 //! `search` and `graph` of `memrynote-cli` (#3552) over the app's owners: the real binary, with
 //! the app closed, prints the app's graph, counts, tags and recents where the TypeScript CLI
-//! computed its own (`deliberate-differences.json`, the `search` and `graph` entries).
+//! computed its own (`deliberate-differences/`, the `search` and `graph` entries).
 
 #[path = "../../memry-desktop/tests/device_key/mod.rs"]
 mod device_key;

@@ -1,0 +1,2 @@
+# A Rust reminder id (`rem_` and 21).
+rem_[A-Za-z0-9_-]{21}
