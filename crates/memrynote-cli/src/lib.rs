@@ -21,6 +21,7 @@ pub mod shim;
 mod tag_categories;
 mod tag_schema;
 mod tags;
+mod tasks;
 mod values;
 mod vault;
 mod vault_admin;
@@ -51,7 +52,6 @@ const USAGE: &str = "Usage: memrynote [--vault <path>] <vault|notes|folders|prop
 const NOT_PORTED: &[&str] = &[
     "properties",
     "folder-view",
-    "tasks",
     "projects",
     "inbox",
     "journal",
@@ -80,10 +80,6 @@ enum Opener {
     /// [`context::open_writer`]: the app's note, folder and tag operations.
     Writer(fn(&ParsedCli, &mut dyn CliIo, &VaultContext, &HeadlessWriter) -> CliResult),
     /// [`context::open_domain`]: the app's domain owners (tasks, inbox, calendar, ...).
-    #[expect(
-        dead_code,
-        reason = "the first group a domain owner serves opens with it (#3552 Wave 1)"
-    )]
     Domain(fn(&ParsedCli, &mut dyn CliIo, &VaultContext, &HeadlessDomain) -> CliResult),
 }
 
@@ -101,6 +97,7 @@ const GROUPS: &[(&str, Opens)] = &[
     ("notes", notes::opener),
     ("folders", folders::opener),
     ("tags", tags::opener),
+    ("tasks", tasks::opener),
 ];
 
 /// Where the output lines go. Each call is one line without its newline.
@@ -334,6 +331,15 @@ mod tests {
         ] {
             assert!(matches!(opener_of(line), Some(Opener::Writer(_))), "{line}");
         }
-        assert!(opener_of("tasks list").is_none());
+        assert!(matches!(opener_of("tasks list"), Some(Opener::Domain(_))));
+        assert!(matches!(
+            opener_of("tasks complete x"),
+            Some(Opener::Writer(_))
+        ));
+        assert!(matches!(
+            opener_of("tasks archive x"),
+            Some(Opener::Read(_))
+        ));
+        assert!(opener_of("inbox list").is_none());
     }
 }

@@ -24,20 +24,34 @@
 //! after the write-back's [`DEBOUNCE`], [`TRIES`] tries in all: enough to outlast a big note's
 //! pass, which the write-back holds up to [`MAX_COOLDOWN`] after its last one, then debounces.
 //! A note whose file still does not take it is logged; the task write stands, as Electron's does.
+//!
+//! The command line (#3552) has no write-back and no thread that outlives the command. It
+//! collects the notes from the same follower and gives each file, in one edit after the write,
+//! what the write-back and this follow would give it: the document's body and the record's
+//! header status ([`NotesService::follow_task_status_in_file`]). The edit goes to the file alone
+//! (`BodySink::File`), so the app takes it as an outside edit, as Electron's command line wrote
+//! the status through its notes service (`apps/cli/src/app-core/memry-app.ts:270`).
 
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 use std::thread::{self, sleep};
 
 use memry_core::api::vault::Vault;
+use memry_core::domain::app_settings::AppSettings;
 use memry_core::domain::note_status::is_header_status_property;
+use memry_core::markdown::frontmatter::{
+    YamlMap, YamlValue, deep_strict_equal, parse_markdown_note, serialize_updated_note,
+};
 use serde_json::Map;
 
-use super::edit::PropertyEdit;
+use super::edit::{PropertyEdit, edited};
 use crate::notes::error::{NotesError, SCOPE, kept_is_retryable};
 use crate::notes::service::NotesService;
 use crate::session::{OpenStage, OpenVault, Session};
-use crate::vault::writeback::{DEBOUNCE, MAX_COOLDOWN};
+use crate::vault::app_edit::{AppEdit, Edited, Kept, Precondition};
+use crate::vault::consumer::ChangeSource;
+use crate::vault::note_file::read_note;
+use crate::vault::writeback::{DEBOUNCE, Keep, MAX_COOLDOWN, Outcome, Over, output_over};
 
 /// The type a header status property declares (`note_status`'s rule).
 const STATUS_TYPE: &str = "status";
@@ -208,6 +222,33 @@ impl NotesService {
         }
     }
 
+    /// The command line's follow of a landed task write: the note's file takes the checkbox
+    /// lines core wrote into its document, as a write-back pass writes them ([`output_over`]),
+    /// and the header status its record holds, in one edit. Only a file the document holds (its
+    /// row names it) is written: an outside edit not fed yet is [`Kept::FileChanged`], left for
+    /// the app, which brings the file and the document together. The edit goes to the file
+    /// alone, so the app takes it as an outside edit.
+    pub fn follow_task_status_in_file(
+        &self,
+        open: &OpenVault,
+        note_id: &str,
+    ) -> Result<(), NotesError> {
+        let status = self.record_header_status(open, note_id)?;
+        let settings = self.tier.device().app_settings(&open.vault).ok();
+        let own = self.tier.own_files();
+        let seam = AppEdit::new(&self.tier, open)?;
+        let save = Precondition::Save(&own, None);
+        let written = self.order.run(note_id, |turn| {
+            seam.run(turn, save, ChangeSource::AppEdit, |_| {
+                task_status_text(open, settings.as_ref(), note_id, &status)
+            })
+        })?;
+        match written {
+            Edited::Kept(kept) => Err(NotesError::EditKept(kept)),
+            Edited::Wrote { .. } | Edited::Unchanged { .. } => Ok(()),
+        }
+    }
+
     /// The edit that gives the file the header status the note's record holds; an empty merge,
     /// which writes nothing, for a note with none.
     fn record_header_status(
@@ -229,6 +270,51 @@ impl NotesService {
         });
         Ok(PropertyEdit::Merge(Map::from_iter(status)))
     }
+}
+
+/// The note's file with its document's body and `status` (the header status edit), read under
+/// the rows' lane; `None` leaves the file.
+fn task_status_text(
+    open: &OpenVault,
+    settings: Option<&AppSettings>,
+    note_id: &str,
+    status: &PropertyEdit,
+) -> Result<Option<String>, NotesError> {
+    let Some(row) = open.vault.note_files().by_id(note_id)? else {
+        return Ok(None);
+    };
+    let Some(file) = read_note(&open.path, &row.path)? else {
+        return Ok(None);
+    };
+    if row.content_hash.as_deref() != Some(file.hash.as_str()) {
+        return Err(NotesError::EditKept(Kept::FileChanged));
+    }
+    let made = (&*open.vault, settings, open.path.as_path());
+    let text =
+        output_over(made, note_id, &row.path, &file, Over::OnDisk, None).map_err(|outcome| {
+            match outcome {
+                Outcome::FrontmatterUnreadable(_) => NotesError::FrontmatterUnreadable,
+                Outcome::Kept(Keep::FileAhead) => NotesError::EditKept(Kept::FileAhead),
+                Outcome::Kept(Keep::BodyNotPulled) => NotesError::EditKept(Kept::BodyNotPulled),
+                Outcome::Kept(Keep::NoNote) => NotesError::EditKept(Kept::NoBody),
+                _ => NotesError::EditKept(Kept::NotRepresentable),
+            }
+        })?;
+    let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
+    let parsed = parse_markdown_note(text).map_err(|_| NotesError::FrontmatterUnreadable)?;
+    let read = match &parsed.frontmatter {
+        YamlValue::Map(map) => (**map).clone(),
+        _ if parsed.raw_frontmatter_block.is_none() => YamlMap::new(),
+        _ => return Err(NotesError::FrontmatterNotAMap),
+    };
+    let next = edited(&read, status)?;
+    if deep_strict_equal(&YamlValue::map(read.clone()), &YamlValue::map(next.clone())) {
+        return Ok(Some(text.to_owned()));
+    }
+    let body = parsed.content.clone();
+    Ok(Some(serialize_updated_note(
+        parsed, &read, next, &body, true,
+    )?))
 }
 
 fn lock<T>(slot: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {

@@ -27,6 +27,15 @@
     "output": "{\"id\":\"<id1>\"} \"<id2>\" <id1> x0123456789abcdef0123456789abcdef"
   },
   {
+    "input": "{\"id\":\"task_UQ03Lo2wgbqH\",\"parentId\":\"task_V1St-GXR8_Z5\"} xtask_UQ03Lo2wgbqH",
+    "dirs": {
+      "tmp": "/tmp/x",
+      "vault": "/tmp/x/vault",
+      "home": "/tmp/x/home"
+    },
+    "output": "{\"id\":\"<id1>\",\"parentId\":\"<id2>\"} xtask_UQ03Lo2wgbqH"
+  },
+  {
     "input": "2026-01-02T03:04:05.678Z 2026-01-02T03:04:05Z 2026-01-02T03:04:05.678+03:00 2026-01-02",
     "dirs": {
       "tmp": "/tmp/x",
