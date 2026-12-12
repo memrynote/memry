@@ -21,6 +21,7 @@ mod shell;
 mod shell_integrations;
 pub mod sticky;
 mod sync;
+pub mod terminal_command;
 mod updater;
 pub mod vault_writeback;
 mod window;
@@ -142,6 +143,7 @@ fn manage_dialog_queue(app: &AppHandle<Wry>) -> Result<(), CommandError> {
     app.manage(reveal::OsOpenLog::default());
     app.manage(shell::ContextMenuProbe::default());
     app.manage(sticky::OpenTimes::new(std::time::Instant::now()));
+    app.manage(terminal_command::TerminalCommandDirs::default());
     Ok(())
 }
 
