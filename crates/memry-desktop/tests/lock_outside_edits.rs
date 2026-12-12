@@ -14,6 +14,7 @@
 //! - a body ahead of its file does not win over the lock.
 
 use std::fs;
+use std::io::ErrorKind;
 use std::time::{Duration, Instant};
 
 use memry_core::domain::vault_locks::TargetKind;
@@ -36,14 +37,24 @@ pub(crate) fn until(what: &str, done: impl Fn() -> bool) {
     }
 }
 
-/// An editor's in-place save of a read-only file: it makes the file writable first.
+/// An editor's in-place save of a read-only file: it makes the file writable first. The app
+/// reads that change of attributes within a millisecond and makes a writable locked file
+/// read-only again (`Locks::protect_if_locked`), so the write can land after that and be
+/// refused: the lock holding, as it does against any tool. The editor saves again, as it would
+/// after a failed save, until the write lands.
 pub(crate) fn edit_outside(e: &Env, rel: &str, text: &str) {
     let path = e.vault.join(rel);
-    let mut permissions = fs::metadata(&path).unwrap().permissions();
-    #[allow(clippy::permissions_set_readonly_false)]
-    permissions.set_readonly(false);
-    fs::set_permissions(&path, permissions).unwrap();
-    fs::write(path, text).unwrap();
+    until("the outside write lands", || {
+        let mut permissions = fs::metadata(&path).unwrap().permissions();
+        #[allow(clippy::permissions_set_readonly_false)]
+        permissions.set_readonly(false);
+        fs::set_permissions(&path, permissions).unwrap();
+        match fs::write(&path, text) {
+            Ok(()) => true,
+            Err(error) if error.kind() == ErrorKind::PermissionDenied => false,
+            Err(error) => panic!("the outside write failed: {error}"),
+        }
+    });
 }
 
 fn kept_outside_text(e: &Env, id: &str) -> usize {

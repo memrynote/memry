@@ -1,5 +1,5 @@
 //! `import` (#3552 OWNER-35-IMPORT) where it differs from the TypeScript CLI on purpose
-//! (`tests/golden/deliberate-differences.json`), through the real binary.
+//! (`tests/golden/deliberate-differences/`), through the real binary.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;

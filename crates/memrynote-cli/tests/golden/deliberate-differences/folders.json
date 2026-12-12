@@ -1,0 +1,9 @@
+[
+  {
+    "case": "`folders list` when `.memry/config.json` cannot be read or is not valid JSON: the reason inside the parentheses",
+    "typescript": "`<path> cannot be read (<Node or V8 error message>); the folders it excludes are unknown. Fix the file and retry.`",
+    "rust": "The same sentence and exit 1, with the app's config reader's reason inside the parentheses (the system's words for a read error, `not valid JSON: <serde message>`). `not a JSON object` and an `excludePatterns` that is not a list read the same as the TypeScript (golden scenarios folders-config-unusable, folders-config-patterns).",
+    "approval": "#3552 Low from 6a (handoff comment 7311656653); the reason text belongs to memry_desktop::vault::config, the owner of the file.",
+    "test": "crates/memrynote-cli/tests/notes_write.rs folders_list_fails_on_an_unreadable_folder_or_config_as_the_typescript_does"
+  }
+]

@@ -299,3 +299,49 @@ fn a_note_file_linked_out_of_the_vault_is_refused_with_its_remedy() {
     assert!(std::fs::symlink_metadata(&file).unwrap().is_symlink());
     assert!(!file.with_file_name("Renamed.md").exists(), "not renamed");
 }
+
+/// `notes list` reads its files on several threads (#7503) and still prints the rows last
+/// modified first, as a single reader does, and, when more than one file is refused, fails with
+/// the error of the first one listed: here the newest is linked out of the vault and the oldest
+/// is over the cap.
+#[cfg(unix)]
+#[test]
+fn a_long_list_keeps_its_order_and_fails_on_its_first_refused_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let (vault, deps) = writable(dir.path());
+    let files: std::collections::HashMap<String, std::path::PathBuf> = (0..40)
+        .map(|n| create(&deps, &vault, &format!("Note {n}")))
+        .collect();
+    let notes: Value = serde_json::from_str(&cli(&deps, &vault, &["notes", "list"])).unwrap();
+    let listed: Vec<(String, String)> = notes
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|note| {
+            let field = |name: &str| note[name].as_str().unwrap().to_owned();
+            (field("modifiedAt"), field("id"))
+        })
+        .collect();
+    let mut newest_first = listed.clone();
+    newest_first.sort_by(|a, b| b.cmp(a));
+    assert_eq!(listed.len(), 40);
+    assert_eq!(listed, newest_first, "last modified first");
+
+    let outside = dir.path().join("outside.md");
+    std::fs::write(&outside, "secret\n").unwrap();
+    let newest = &files[&newest_first[0].1];
+    std::fs::remove_file(newest).unwrap();
+    std::os::unix::fs::symlink(&outside, newest).unwrap();
+    std::fs::OpenOptions::new()
+        .write(true)
+        .open(&files[&newest_first[39].1])
+        .unwrap()
+        .set_len(MAX_NOTE_BYTES + 1)
+        .unwrap();
+    refused(
+        &deps,
+        &vault,
+        &["notes", "list"],
+        "note file resolves outside the vault",
+    );
+}
