@@ -20,9 +20,12 @@ path = "src/main.rs"
 memry-core = { path = "../memry-core", default-features = false, features = ["markdown", "vec"] }
 memry-desktop = { path = "../memry-desktop" }
 regex = "1"
+# The app installs its TLS provider at boot; `notes attach --url` installs it here.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 serde = { workspace = true }
 serde_json = { workspace = true }
-# `agent backends|local-models|test-local` run the app's async probes on a runtime of their own.
+# `notes attach --url` runs the app's async image fetch to its end, and `agent backends|local-models|test-local`
+# run the app's async probes on a runtime of their own.
 tokio = { workspace = true }
 
 [target.'cfg(unix)'.dependencies]

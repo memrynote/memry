@@ -52,10 +52,13 @@ mod journal;
 mod locale;
 
 // notes
+mod note_attachments;
+mod note_import;
 mod note_lines;
 mod note_links;
 mod note_record;
 mod note_tools;
+mod note_versions;
 mod notes;
 mod notes_write;
 

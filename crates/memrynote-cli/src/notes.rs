@@ -1,8 +1,9 @@
 //! `notes` (`runNotes`, `apps/cli/src/cli-commands-vault.ts:93-340`;
 //! `apps/cli/src/app-core/notes.ts`): `exists`, `local-only-count`, `get` and `list` read the
 //! vault; the [`WRITES`] go through the headless writer ([`crate::notes_write`]); the note tools go
-//! to [`crate::note_tools`]. The rest of `runNoteTools` is not ported yet; anything else prints
-//! `runNotes`' usage.
+//! to [`crate::note_tools`], the attachments to [`crate::note_attachments`], the versions to
+//! [`crate::note_versions`], `import-files` to [`crate::note_import`]. The exports are not
+//! ported yet; anything else prints `runNotes`' usage.
 
 use std::path::Path;
 
@@ -16,7 +17,10 @@ use crate::note_record::record;
 use crate::output::print;
 use crate::parse::ParsedCli;
 use crate::values::{parse_number, require_first};
-use crate::{CliError, CliIo, CliResult, Opener, not_ported, note_tools, notes_write};
+use crate::{
+    CliError, CliIo, CliResult, Opener, not_ported, note_attachments, note_import, note_tools,
+    note_versions, notes_write,
+};
 
 /// The usage error of `runNotes` (`cli-commands-vault.ts:335-338`); it names every subcommand of it and of `runNoteTools`.
 const USAGE: &str = "Usage: memrynote [--vault <path>] notes create|list|get|exists|preview|resolve|links|update|rename|move|set-local-only|local-only-count|delete|attach|attachments|delete-attachment|import-files|export-html|export-pdf|export-markdown|snapshot|versions|version|restore-version|delete-version|aliases|apply-template|unlinked-mentions|link-mention|carried-tasks|similar|suggest-tags|positions|reorder|read-lines|grep|attachment-rename";
@@ -31,14 +35,24 @@ const WRITES: [&str; 6] = [
     "set-local-only",
 ];
 
-/// The [`WRITES`] run on the headless writer ([`notes_write::run`]), the note tools as
-/// [`note_tools::opener`] decides, the rest on a read open.
+/// The [`WRITES`] run on the headless writer ([`notes_write::run`]), the note tools and the
+/// versions as their openers decide, the attachment writes and `import-files` on the headless
+/// writer, an attachment listing on the domain open, the rest on a read open.
 pub(crate) fn opener(parsed: &ParsedCli) -> Opener {
     let subcommand = parsed.subcommand.as_deref().unwrap_or_default();
     if WRITES.contains(&subcommand) {
         Opener::Writer(notes_write::run)
     } else if note_tools::TOOLS.contains(&subcommand) {
         note_tools::opener(parsed)
+    } else if note_attachments::ATTACHMENTS.contains(&subcommand) {
+        match note_attachments::writes(subcommand) {
+            true => Opener::Writer(note_attachments::write),
+            false => Opener::Domain(note_attachments::list),
+        }
+    } else if note_versions::VERSIONS.contains(&subcommand) {
+        note_versions::opener(parsed)
+    } else if subcommand == "import-files" {
+        Opener::Writer(note_import::run)
     } else {
         Opener::Read(run)
     }

@@ -1,0 +1,108 @@
+{
+  "name": "notes-attachments-versions",
+  "registry": {
+    "vaults": [
+      {
+        "path": "{vault}",
+        "name": "Vault",
+        "noteCount": 0,
+        "taskCount": 0,
+        "lastOpened": "2026-01-02T03:04:05.678Z",
+        "isDefault": true
+      }
+    ]
+  },
+  "files": {
+    "appdata/device-id.pub": "11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=\n"
+  },
+  "steps": [
+    {
+      "argv": ["notes", "attach"]
+    },
+    {
+      "argv": ["notes", "attach", "nope", "{tmp}/a.png"]
+    },
+    {
+      "argv": ["notes", "attach", "x", "--existing", "a/b", "--url", "https://example.com/a.png"]
+    },
+    {
+      "argv": ["notes", "attach", "x", "--existing", "bad"]
+    },
+    {
+      "argv": ["notes", "attach", "x", "--existing", "owner/"]
+    },
+    {
+      "argv": ["notes", "attachments", "nope"]
+    },
+    {
+      "argv": ["--json", "notes", "attachments", "--all"]
+    },
+    {
+      "argv": ["notes", "snapshot"]
+    },
+    {
+      "argv": ["notes", "snapshot", "nope"]
+    },
+    {
+      "argv": ["notes", "versions"]
+    },
+    {
+      "argv": ["--json", "notes", "versions", "nope"]
+    },
+    {
+      "argv": ["notes", "version"]
+    },
+    {
+      "argv": ["--json", "notes", "version", "nope"]
+    },
+    {
+      "argv": ["notes", "restore-version", "nope"]
+    },
+    {
+      "argv": ["notes", "delete-version", "nope"]
+    },
+    {
+      "argv": ["--json", "notes", "delete-version", "nope", "--yes"]
+    },
+    {
+      "argv": ["--json", "notes", "import-files"]
+    },
+    {
+      "argv": ["--json", "notes", "carried-tasks"]
+    },
+    {
+      "argv": ["--json", "notes", "create", "Alpha", "--content", "Alpha body"],
+      "capture": {
+        "a": "id"
+      },
+      "sleepMs": 20
+    },
+    {
+      "argv": ["--json", "notes", "attach", "{a}", "{tmp}/run.exe"]
+    },
+    {
+      "argv": ["--json", "notes", "attachments", "{a}"]
+    },
+    {
+      "argv": ["notes", "attachment-rename", "{a}", "x.png"]
+    },
+    {
+      "argv": ["notes", "attachment-rename", "{a}", "missing.png", "New", "name"]
+    },
+    {
+      "argv": ["notes", "delete-attachment", "{a}", "x.png"]
+    },
+    {
+      "argv": ["--json", "notes", "delete-attachment", "{a}", "x.png", "--yes"]
+    },
+    {
+      "argv": ["notes", "delete-attachment", "../x", "y.png", "--yes"]
+    },
+    {
+      "argv": ["--json", "notes", "versions", "{a}"]
+    },
+    {
+      "argv": ["--json", "notes", "carried-tasks", "{a}", "--folder", "notes"]
+    }
+  ]
+}

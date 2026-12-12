@@ -18,7 +18,9 @@ use memry_desktop::notes::apply_template::{ApplyTemplateInput, TemplateMode};
 use memry_desktop::notes::error::NotesError;
 use memry_desktop::notes::frontmatter::aliases;
 use memry_desktop::notes::positions;
-use memry_desktop::session::HeadlessWriter;
+use memry_desktop::session::{HeadlessDomain, HeadlessWriter};
+use memry_desktop::tasks::note_carried::{CarriedTasksInput, carried_task_ids};
+use memry_desktop::tasks::service::TasksService;
 use serde_json::{Map, Value, json};
 
 use crate::context::{VaultContext, notes_error};
@@ -30,10 +32,10 @@ use crate::parse::ParsedCli;
 use crate::values::{parse_number, require_first};
 use crate::{CliError, CliIo, CliResult, Opener, note_lines, note_links};
 
-/// The subcommands this module answers. `carried-tasks` waits for a task store the command line
-/// can open (#3552 OWNER-35-OPEN).
-pub const TOOLS: [&str; 13] = [
+/// The subcommands this module answers.
+pub const TOOLS: [&str; 14] = [
     "aliases",
+    "carried-tasks",
     "resolve",
     "preview",
     "links",
@@ -53,6 +55,9 @@ const NEEDS_EMBEDDINGS: &str = " It reads the on-device embeddings index, which 
 /// The headless writer for a command that writes (`aliases` only with an edit), else a read
 /// open.
 pub(crate) fn opener(parsed: &ParsedCli) -> Opener {
+    if parsed.subcommand.as_deref() == Some("carried-tasks") {
+        return Opener::Domain(carried_tasks);
+    }
     match writes(parsed) {
         true => Opener::Writer(|parsed, io, vault, writer| run(parsed, io, vault, Some(writer))),
         false => Opener::Read(|parsed, io, vault| run(parsed, io, vault, None)),
@@ -133,6 +138,38 @@ fn run(
         _ => unreachable!("`opener` opens the writer for every write of the TOOLS"),
     };
     print(io, parsed.json, Some(&value));
+    Ok(())
+}
+
+/// `carriedTasks` (`note-tools.ts:338-370`): the app's `carried_task_ids` over the task store
+/// of the device `device-id.pub` names, for the notes given by id and those under `--folder`.
+fn carried_tasks(
+    parsed: &ParsedCli,
+    io: &mut dyn CliIo,
+    _vault: &VaultContext,
+    domain: &HeadlessDomain,
+) -> CliResult {
+    let input = CarriedTasksInput {
+        note_ids: Some(parsed.positionals.clone()),
+        folder_paths: Some(
+            parsed
+                .flags
+                .list("folder")
+                .iter()
+                .map(|folder| normalize_path(folder))
+                .collect(),
+        ),
+    };
+    if input.out_of_bounds() {
+        return Err("Too many notes or folders for one carried-tasks call".into());
+    }
+    let tasks = TasksService::new(domain.open.vault.task_store_for(&domain.local_device));
+    let carried = carried_task_ids(&domain.open, &tasks, input).map_err(notes_error)?;
+    print(
+        io,
+        parsed.json,
+        Some(&json!({ "taskIds": carried.task_ids })),
+    );
     Ok(())
 }
 

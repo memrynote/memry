@@ -1,0 +1,315 @@
+{
+  "name": "notes-attachments-versions",
+  "steps": [
+    {
+      "argv": [
+        "notes",
+        "attach"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing note id\n"
+    },
+    {
+      "argv": [
+        "notes",
+        "attach",
+        "nope",
+        "{tmp}/a.png"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Note not found: nope\n"
+    },
+    {
+      "argv": [
+        "notes",
+        "attach",
+        "x",
+        "--existing",
+        "a/b",
+        "--url",
+        "https://example.com/a.png"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Use --existing or --url, not both\n"
+    },
+    {
+      "argv": [
+        "notes",
+        "attach",
+        "x",
+        "--existing",
+        "bad"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "--existing takes <owner-note-id>/<stored-filename>\n"
+    },
+    {
+      "argv": [
+        "notes",
+        "attach",
+        "x",
+        "--existing",
+        "owner/"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "--existing takes <owner-note-id>/<stored-filename>\n"
+    },
+    {
+      "argv": [
+        "notes",
+        "attachments",
+        "nope"
+      ],
+      "exit": 0,
+      "stdout": "[]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "attachments",
+        "--all"
+      ],
+      "exit": 0,
+      "stdout": "[]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "notes",
+        "snapshot"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing note id\n"
+    },
+    {
+      "argv": [
+        "notes",
+        "snapshot",
+        "nope"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Note not found: nope\n"
+    },
+    {
+      "argv": [
+        "notes",
+        "versions"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing note id\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "versions",
+        "nope"
+      ],
+      "exit": 0,
+      "stdout": "[]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "notes",
+        "version"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing snapshot id\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "version",
+        "nope"
+      ],
+      "exit": 0,
+      "stdout": "null\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "notes",
+        "restore-version",
+        "nope"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Snapshot not found: nope\n"
+    },
+    {
+      "argv": [
+        "notes",
+        "delete-version",
+        "nope"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Pass --yes to delete a snapshot\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "delete-version",
+        "nope",
+        "--yes"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":true}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "import-files"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":true,\"imported\":0,\"failed\":0,\"errors\":[],\"importedFiles\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "carried-tasks"
+      ],
+      "exit": 0,
+      "stdout": "{\"taskIds\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "create",
+        "Alpha",
+        "--content",
+        "Alpha body"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id1>\",\"path\":\"Alpha.md\",\"title\":\"Alpha\",\"content\":\"Alpha body\\n\",\"tags\":[],\"properties\":{},\"emoji\":null,\"localOnly\":false,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"journalDate\":null,\"wordCount\":2,\"snippet\":\"Alpha body\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "attach",
+        "{a}",
+        "{tmp}/run.exe"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":false,\"error\":\"File type \\\".exe\\\" is not allowed\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "attachments",
+        "{a}"
+      ],
+      "exit": 0,
+      "stdout": "[]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "notes",
+        "attachment-rename",
+        "{a}",
+        "x.png"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "New attachment name is empty\n"
+    },
+    {
+      "argv": [
+        "notes",
+        "attachment-rename",
+        "{a}",
+        "missing.png",
+        "New",
+        "name"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Attachment not found for note <id1>: missing.png\n"
+    },
+    {
+      "argv": [
+        "notes",
+        "delete-attachment",
+        "{a}",
+        "x.png"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Pass --yes to delete an attachment\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "delete-attachment",
+        "{a}",
+        "x.png",
+        "--yes"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":true}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "notes",
+        "delete-attachment",
+        "../x",
+        "y.png",
+        "--yes"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Refusing to delete attachment \"y.png\": \"../x\" is not a note id.\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "versions",
+        "{a}"
+      ],
+      "exit": 0,
+      "stdout": "[]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "carried-tasks",
+        "{a}",
+        "--folder",
+        "notes"
+      ],
+      "exit": 0,
+      "stdout": "{\"taskIds\":[]}\n",
+      "stderr": ""
+    }
+  ]
+}
