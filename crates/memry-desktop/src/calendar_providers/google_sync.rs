@@ -540,7 +540,7 @@ impl GoogleRunner {
     }
 
     /// Sign-out (`session-teardown.ts:61-75`): the runner stops, every Google account of the open
-    /// vault is revoked and forgotten (its rows stay), then the runner starts again, which ends
+    /// vault is forgotten here (its rows stay), then the runner starts again, which ends
     /// at once with no token left. Nothing to forget with no vault open.
     pub async fn sign_out(self: &Arc<Self>) {
         let runner = self.clone();
@@ -554,7 +554,7 @@ impl GoogleRunner {
         let Some(open) = self.session.current() else {
             return;
         };
-        if let Err(error) = self.sync.accounts.forget_local(&open).await {
+        if let Err(error) = self.sync.accounts.disconnect(&open, None).await {
             tracing::warn!(scope = SCOPE, "Google Calendar sign-out failed: {error}");
         }
         self.start(&open);
@@ -562,8 +562,8 @@ impl GoogleRunner {
 
     /// `disconnectGoogle`: with every account going the runner stops first
     /// (`stopGoogleCalendarSyncRunner`), so no pass reads a token being forgotten; one account's
-    /// calendars drop out of the next pass with its token, and the core refuses a pass's answer
-    /// for a disconnected calendar.
+    /// calendars drop out of the next pass with its token. The synced rows stay for the other
+    /// devices ([`GoogleAccounts::disconnect`]).
     pub async fn disconnect(
         self: &Arc<Self>,
         open: &OpenVault,

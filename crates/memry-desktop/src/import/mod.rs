@@ -205,6 +205,9 @@ pub enum ImportError {
     /// The whole run failed: a folder of the selection could not be listed, say.
     #[error(transparent)]
     Io(#[from] io::Error),
+    /// The run was refused or failed with a sentence for the user (Readwise's).
+    #[error("{0}")]
+    Refused(String),
     /// The importer's thread panicked; nothing after the panic was imported.
     #[error("the import stopped unexpectedly")]
     Crashed,
