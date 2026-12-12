@@ -1,5 +1,5 @@
 //! `memrynote sync` where it does not print the TypeScript's bytes (golden scenario `sync` holds
-//! the rest), each a `deliberate-differences.json` entry: what the process cannot know without
+//! the rest), each a `deliberate-differences/` entry: what the process cannot know without
 //! the app's sync session, the app's synced settings, the history page bounds, the domain
 //! open's device, and the pause the app's next start reads.
 

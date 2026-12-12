@@ -884,9 +884,9 @@ fn seed_sync(data: &Connection) {
     SyncIntents {
         seq: i(1),
         r#type: t("task"),
-        item_id: t("task-1"),
-        op: t("update"),
-        args: t(r#"{"changedFields":["title"]}"#),
+        item_id: t("task-gone"),
+        op: t("delete"),
+        args: t(r#"["{\"clock\":{\"dev-A\":4}}"]"#),
         attempts: i(0),
         ..Default::default()
     }

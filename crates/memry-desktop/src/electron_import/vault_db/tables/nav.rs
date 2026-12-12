@@ -160,7 +160,7 @@ pub fn graph_layouts(ctx: &mut TableCtx<'_>) -> Result<TableStats, ImportError> 
 }
 
 /// The rows `build` reads, and how many it could not (`None`), in rowid order.
-fn read<T>(
+pub(super) fn read<T>(
     ctx: &TableCtx<'_>,
     db: SourceDb,
     sql: &str,
@@ -182,18 +182,22 @@ fn read<T>(
 }
 
 /// A text column's value; `None` for any other storage class.
-fn text(row: &Row<'_>, db: SourceDb, column: &str) -> Result<Option<String>, ImportError> {
+pub(super) fn text(
+    row: &Row<'_>,
+    db: SourceDb,
+    column: &str,
+) -> Result<Option<String>, ImportError> {
     Ok(match row.get_ref(column).map_err(error(db))? {
         ValueRef::Text(bytes) => std::str::from_utf8(bytes).ok().map(str::to_owned),
         _ => None,
     })
 }
 
-fn error(db: SourceDb) -> impl Fn(rusqlite::Error) -> ImportError {
+pub(super) fn error(db: SourceDb) -> impl Fn(rusqlite::Error) -> ImportError {
     move |e| source_error(db, e)
 }
 
-fn stats<const N: usize>(written: u64, drops: [(&'static str, u64); N]) -> TableStats {
+pub(super) fn stats<const N: usize>(written: u64, drops: [(&'static str, u64); N]) -> TableStats {
     TableStats {
         written,
         dropped: drops.into_iter().filter(|(_, n)| *n > 0).collect(),

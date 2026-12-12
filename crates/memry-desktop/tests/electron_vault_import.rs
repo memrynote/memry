@@ -52,6 +52,8 @@ mod first_open;
 mod fixture;
 #[path = "electron_vault_import/inbox_calendar.rs"]
 mod inbox_calendar;
+#[path = "electron_vault_import/intents.rs"]
+mod intents;
 #[path = "electron_vault_import/journal_templates.rs"]
 mod journal_templates;
 #[path = "electron_vault_import/ledger_ends.rs"]
@@ -68,6 +70,8 @@ mod perf;
 mod queue;
 #[path = "electron_vault_import/queue_deletes.rs"]
 mod queue_deletes;
+#[path = "electron_vault_import/readwise.rs"]
+mod readwise;
 #[path = "electron_vault_import/records.rs"]
 mod records;
 #[path = "electron_vault_import/reimport.rs"]
@@ -337,13 +341,13 @@ fn rows_whose_importer_is_pending_abort_before_any_write() {
         &vault.data_conn(),
         "settings",
         &[
-            ("key", Value::Text("readwise.cursor".into())),
-            ("value", Value::Text("\"c\"".into())),
+            ("key", Value::Text("syncPaused".into())),
+            ("value", Value::Text("true".into())),
         ],
     );
     assert_refused(
         &vault,
-        |e| matches!(e, ImportError::NotReady { detail, .. } if detail.contains("readwise.cursor")),
+        |e| matches!(e, ImportError::NotReady { detail, .. } if detail.contains("syncPaused")),
     );
 }
 

@@ -24,6 +24,7 @@ use crate::domain::calendar_items::event_search::{self, EventSearchHit};
 use crate::domain::calendar_items::projection::{self, ProjectionItem, RangeInput};
 use crate::domain::calendar_items::providers;
 use crate::domain::calendar_items::reads;
+use crate::domain::calendar_items::rows;
 use crate::domain::calendar_items::selection::{self, SelectionRefusal};
 use crate::domain::calendar_items::write::{self, EventPatch, NewEvent, PromoteRefusal};
 use crate::seams::secure_store::SecureStore;
@@ -162,6 +163,17 @@ impl VaultCalendar {
                 .ok_or_else(|| invalid("the event could not be read back"))?;
             Ok((record, changed))
         })
+    }
+
+    /// Every imported event, archived ones and this device's subscribed-calendar mirrors
+    /// included ([`rows::external_events`]).
+    pub fn external_event_rows(&self) -> Result<Vec<rows::ExternalEventRow>, StorageError> {
+        self.db.read_blocking(rows::external_events)
+    }
+
+    /// Every binding, archived ones included ([`rows::bindings`]).
+    pub fn binding_rows(&self) -> Result<Vec<rows::BindingRow>, StorageError> {
+        self.db.read_blocking(rows::bindings)
     }
 
     /// The device-local sources of `provider` ([`device_sources`]): macOS Calendar's rows,
