@@ -2,7 +2,7 @@
 //! commands and tag hub on the headless writer: the real binary, with the app closed, writes
 //! tag schemas, property definitions and categories under the device `device-id.pub` names, and
 //! the places where it answers differently from the TypeScript CLI
-//! (`deliberate-differences.json`, the `tags schema` and `tags categories` entries).
+//! (`deliberate-differences/`, the `tags schema` and `tags categories` entries).
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};

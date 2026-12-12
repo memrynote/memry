@@ -54,6 +54,8 @@ mod first_open;
 mod fixture;
 #[path = "electron_vault_import/inbox_calendar.rs"]
 mod inbox_calendar;
+#[path = "electron_vault_import/intents.rs"]
+mod intents;
 #[path = "electron_vault_import/journal_templates.rs"]
 mod journal_templates;
 #[path = "electron_vault_import/ledger_ends.rs"]
@@ -235,7 +237,11 @@ fn an_empty_electron_pair_installs_a_core_pair_that_opens() {
         serde_json::from_str(&installed_marker(&vault).unwrap()).unwrap();
     assert_eq!(marker["version"], 1);
     assert_eq!(marker["importedAt"], NOW_MS);
-    assert!(!marker["pending"].as_array().unwrap().is_empty());
+    assert_eq!(
+        marker["pending"],
+        serde_json::json!([]),
+        "every table has an importer"
+    );
 
     for name in [DATA_FILE, INDEX_FILE] {
         let conn = Connection::open(vault.core().join(name)).unwrap();

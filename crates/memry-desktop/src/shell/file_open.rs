@@ -298,7 +298,8 @@ pub enum LinkPolicy {
     /// the root: containment cannot be checked by path, and a save that renames over it
     /// would quietly split the two names. The default; logged without the path.
     RejectHardLinks,
-    /// Serve it. For a folder that deliberately holds linked files (deduplicated attachments).
+    /// Serve it. For a folder that deliberately holds linked files (deduplicated attachments),
+    /// and for the Electron import's one-time read of a canvas document, which never writes it.
     Allow,
 }
 
@@ -326,8 +327,10 @@ pub fn open_checked(
     links: LinkPolicy,
     between: &mut dyn FnMut(),
 ) -> Result<Option<(File, PathBuf)>, OpenError> {
+    // Made canonical once for the open and its re-check, as `UnderRoot` does for many paths.
+    let under = UnderRoot::new(root)?;
     for attempt in 1..=REPLACED_RETRIES {
-        let path = match resolve_under_root(root, rel)? {
+        let path = match under.resolve(rel)? {
             Resolution::Outside => return Err(OpenError::Outside),
             Resolution::Missing => return Ok(None),
             Resolution::Inside(path) => path,
@@ -349,13 +352,10 @@ pub fn open_checked(
             );
             return Err(OpenError::HardLinked);
         }
-        match resolve_under_root(root, rel)? {
+        match under.resolve(rel)? {
             Resolution::Outside => return Err(OpenError::Outside),
             Resolution::Inside(now) => {
-                // Opened the same way as the file: a FIFO swapped in meanwhile must not block.
-                if let Ok(current) = open_read(&now)
-                    && file_identity(&current)?.0 == opened
-                {
+                if identity_at(&now)? == Some(opened) {
                     return Ok(Some((file, now)));
                 }
             }
@@ -366,6 +366,26 @@ pub fn open_checked(
         }
     }
     Err(OpenError::KeptChanging)
+}
+
+/// The identity of the file `path` names now, or `None` when it cannot be looked up.
+/// On Unix a `stat`, which never opens the file, so a FIFO swapped in never blocks it.
+#[cfg(unix)]
+fn identity_at(path: &Path) -> io::Result<Option<FileId>> {
+    use std::os::unix::fs::MetadataExt;
+    Ok(fs::metadata(path)
+        .ok()
+        .map(|meta| FileId(meta.dev(), u128::from(meta.ino()))))
+}
+
+/// Windows has the file index only on a handle. Opened the same way as the file: a FIFO
+/// swapped in meanwhile must not block.
+#[cfg(windows)]
+fn identity_at(path: &Path) -> io::Result<Option<FileId>> {
+    match open_read(path) {
+        Ok(current) => Ok(Some(file_identity(&current)?.0)),
+        Err(_) => Ok(None),
+    }
 }
 
 #[cfg(unix)]

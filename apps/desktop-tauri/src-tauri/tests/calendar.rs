@@ -23,6 +23,7 @@ use memry_desktop::seams::transport::NativeTransport;
 use memry_desktop::settings::SettingsService;
 use memry_desktop::telemetry::Service;
 use memry_desktop::telemetry::service::{Context, Sender};
+use memry_desktop::vault::device::Device;
 use memry_tauri::events::CalendarChangedEvent;
 use serde_json::{Value, json};
 use support::{MemoryStore, Mocked};
@@ -115,7 +116,7 @@ fn opened(files: &[(&str, &str)]) -> Calendar {
     let config = Arc::new(AppConfig::load(dir.path().join("memry-config.json")));
     let app = mocked.webview.app_handle().clone();
     app.manage(Arc::new(CalendarService::new(
-        store.clone(),
+        Device::Store(store.clone()),
         SettingsService::new(store, config),
     )));
     let context = Context {

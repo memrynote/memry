@@ -1,7 +1,7 @@
 //! The dirty sweeps of `dirty-recovery.ts` ([`KINDS`]) and the clocks a queued push carries
 //! when the replay mints or rebinds them ([`push_minted`]).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 
 use memry_core::storage::import::ImportWriter;
 use memry_core::storage::repositories::instants;
@@ -201,6 +201,7 @@ pub(super) const KINDS: &[Dirty] = &[
 pub(super) fn plan_dirty(
     plan: &mut RuntimeStart,
     dirty: &Dirty,
+    intent_owned: &HashSet<(String, String)>,
     source: &Connection,
     writer: &ImportWriter,
     device_id: Option<&str>,
@@ -237,6 +238,10 @@ pub(super) fn plan_dirty(
     );
     for_each_row(source, &sql, |row, rowid| {
         let id = read_source_id(row, SourceDb::Data, dirty.table, "id")?;
+        // `intentOwned`: its intent's replay queued it with the clock that intent owed.
+        if intent_owned.contains(&(dirty.item_type.to_owned(), id.clone())) {
+            return Ok(());
+        }
         // A pending delete made it a tombstone, and Electron's later delete wins the fold.
         if writer.live_record_type(&id, &[dirty.item_type])?.is_none() {
             return Ok(());
@@ -333,10 +338,12 @@ fn check_4(item_type: &str, what: impl std::fmt::Display) -> ImportError {
 /// none (`initAllFieldClocks`), each field of `fields` ticked when `tick`. A `{_offline: 0}`
 /// entry, which a rebind leaves (`offline-clock.ts:51-59`), is removed as the core push removes
 /// it from the record clock (`seal.rs` `wire_clock`). Ticks minted under `_offline`
-/// ([`super::never_synced`]) stay for the core push to rebind.
+/// ([`super::never_synced`], [`super::intents`]) stay for the core push to rebind: rebinding
+/// `_offline` onto itself would double them.
 fn field_clocks(mint: &Mint, device_id: &str) -> BTreeMap<String, VectorClock> {
     let mut clocks: BTreeMap<String, VectorClock> = match &mint.field_clocks {
         None => init_all_field_clocks(&mint.base, mint.fields),
+        Some(stored) if device_id == OFFLINE_CLOCK_DEVICE_ID => stored.clone(),
         Some(stored) => stored
             .iter()
             .map(|(field, clock)| (field.clone(), clock::rebind_clock_device(clock, device_id)))
