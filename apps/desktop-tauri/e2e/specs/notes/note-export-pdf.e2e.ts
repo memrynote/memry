@@ -3,53 +3,23 @@
 // answers `not_found` without a file, a note whose raw HTML reaches for the web prints with
 // nothing fetched, opened or left behind, and a call naming its own `outputPath` is refused. The
 // file is chosen through the save dialog, answered from the e2e dialog queue. Pixel fidelity
-// against the Electron baselines is stage D.
+// against the Electron baselines is `note-export-pdf-fidelity.e2e.ts`.
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { networkInterfaces, tmpdir } from 'node:os'
 import { join } from 'node:path'
 
+import {
+  type PageSize,
+  SIZES,
+  exportPdf,
+  exportPdfTo,
+  readExportFixture
+} from '../../harness/export-pdf'
 import { invokeTest } from '../../harness/invoke-test'
 import { createNote, vaultOpen } from '../../harness/notes'
-import type { Page } from '../../harness/pw-compat/page'
-import type { TauriApp } from '../../harness/tauri-lifecycle'
 import { test, expect } from '../../harness/test'
-import { invoke } from '../../harness/vault-commands'
-
-/** `ExportNoteInput` of `commands/export.rs`. */
-interface ExportInput {
-  noteId: string
-  includeMetadata?: boolean
-  pageSize?: 'A4' | 'Letter' | 'Legal'
-}
-
-interface ExportResult {
-  success: boolean
-  path?: string
-  code?: 'cancelled' | 'not_found' | 'failed'
-  error?: string
-}
-
-const SIZES = {
-  A4: [595.28, 841.89],
-  Letter: [612, 792],
-  Legal: [612, 1008]
-} as const
-
-const exportPdf = (page: Page, input: ExportInput) =>
-  invoke<ExportResult>(page, 'notes_export_pdf', { input })
-
-/** The export with the save dialog answering `out`. */
-async function exportPdfTo(
-  app: TauriApp,
-  page: Page,
-  input: ExportInput,
-  out: string
-): Promise<ExportResult> {
-  await invokeTest(app, 'e2e_dialog_queue_push', { kind: 'SaveFile', paths: [out] })
-  return exportPdf(page, input)
-}
 
 /** Every page's `/MediaBox` width and height, in points. */
 function pageBoxes(pdf: Buffer): Array<[number, number]> {
@@ -59,27 +29,17 @@ function pageBoxes(pdf: Buffer): Array<[number, number]> {
   return [...boxes].map((m) => [Number(m[3]) - Number(m[1]), Number(m[4]) - Number(m[2])])
 }
 
-/** A note several pages long at any of the sizes. */
-function longNote(): string {
-  const para =
-    'Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. '.repeat(
-      5
-    )
-  const sections = Array.from({ length: 30 }, (_, i) => `## Section ${i}\n\n${para}`)
-  return `# Long note\n\n\`\`\`js\nconst x = 1\n\`\`\`\n\n| A | B |\n|---|---|\n| one | two |\n\n${sections.join('\n\n')}\n\nThe last paragraph.\n`
-}
-
 test('each page size prints pages of that size', async ({ app, page }) => {
   await vaultOpen(page)
   const note = await createNote(page, {
     title: `PDF sizes ${Date.now()}`,
-    content: longNote(),
+    content: readExportFixture('long.md'),
     folder: 'notes'
   })
   const dir = mkdtempSync(join(tmpdir(), 'memry-export-pdf-'))
   try {
     for (const [size, [width, height]] of Object.entries(SIZES) as Array<
-      [keyof typeof SIZES, readonly [number, number]]
+      [PageSize, readonly [number, number]]
     >) {
       const out = join(dir, `${size}.pdf`)
       const result = await exportPdfTo(app, page, { noteId: note.id, pageSize: size }, out)

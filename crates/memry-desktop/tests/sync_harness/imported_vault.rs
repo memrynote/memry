@@ -11,7 +11,7 @@ use memry_core::sync::outbox;
 use memry_desktop::account::AccountService;
 use memry_desktop::account::binding::BindingState;
 use memry_desktop::electron_import::vault_db::{
-    StageOutcome, VaultImportInput, stage_vault_import,
+    StageOutcome, VaultImportInput, VaultKeySource, stage_vault_import,
 };
 use memry_desktop::electron_import::{AppNameCandidates, ElectronProfile, HostOs, ProfileLock};
 use memry_desktop::registry::config::AppConfig;
@@ -94,7 +94,7 @@ fn import_signed_in_vault(dir: &Path, user_id: &str, device: &str, prefix: &str)
         electron_index_db: pair.index.clone(),
         docs: Vec::new(),
         extra_owed_docs: Vec::new(),
-        vault_key: None,
+        vault_key: VaultKeySource::Unavailable,
         electron_device_id: Some(device.into()),
         now_ms: 1_800_000_000_000,
         progress: None,
