@@ -7,5 +7,14 @@
       "home": "/tmp/x/home"
     },
     "output": "{\"id\":\"<id1>\",\"statusId\":\"<id2>\"} <id3> <id4> <id5> V1StGXR8_Z5jdHi6B-myT-later project_kickoff_meeting status_V1St-GXR8_Z6x"
+  },
+  {
+    "input": "{\"id\":\"plink_bp1qwZUEuPUC\"} plink_bp1qwZUEuPUCx",
+    "dirs": {
+      "tmp": "/tmp/x",
+      "vault": "/tmp/x/vault",
+      "home": "/tmp/x/home"
+    },
+    "output": "{\"id\":\"<id1>\"} plink_bp1qwZUEuPUCx"
   }
 ]

@@ -1,0 +1,648 @@
+{
+  "name": "projects-links",
+  "steps": [
+    {
+      "argv": [
+        "--json",
+        "projects",
+        "create",
+        "Alpha",
+        "--color",
+        "#112233",
+        "--icon",
+        "star"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id1>\",\"name\":\"Alpha\",\"description\":null,\"color\":\"#112233\",\"icon\":\"star\",\"position\":1,\"isInbox\":false,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"archivedAt\":null}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "create",
+        "Plan",
+        "--content",
+        "plan body"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id2>\",\"path\":\"Plan.md\",\"title\":\"Plan\",\"content\":\"plan body\\n\",\"tags\":[],\"properties\":{},\"emoji\":null,\"localOnly\":false,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"journalDate\":null,\"wordCount\":2,\"snippet\":\"plan body\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "create",
+        "Spare",
+        "--content",
+        "spare body"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id3>\",\"path\":\"Spare.md\",\"title\":\"Spare\",\"content\":\"spare body\\n\",\"tags\":[],\"properties\":{},\"emoji\":null,\"localOnly\":false,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"journalDate\":null,\"wordCount\":2,\"snippet\":\"spare body\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "calendar",
+        "events",
+        "create",
+        "Standup",
+        "--start",
+        "2026-03-02T09:00:00.000Z",
+        "--end",
+        "2026-03-02T09:30:00.000Z"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id4>\",\"title\":\"Standup\",\"description\":null,\"location\":null,\"startAt\":\"<iso>\",\"endAt\":\"<iso>\",\"timezone\":\"UTC\",\"isAllDay\":false,\"recurrenceRule\":null,\"recurrenceExceptions\":null,\"attendees\":null,\"reminders\":null,\"visibility\":null,\"colorId\":null,\"conferenceData\":null,\"targetCalendarId\":null,\"archivedAt\":null,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "projects",
+        "link",
+        "{a}",
+        "--note",
+        "{n}",
+        "--pin"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":true}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "projects",
+        "link",
+        "{a}",
+        "--event",
+        "{e}"
+      ],
+      "exit": 0,
+      "stdout": "{\n  \"success\": true\n}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "projects",
+        "link",
+        "{a}",
+        "--file",
+        "{m}"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":true}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "projects",
+        "link",
+        "{a}",
+        "--note",
+        "{n}"
+      ],
+      "exit": 0,
+      "stdout": "{\n  \"success\": true\n}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "projects",
+        "link",
+        "{a}",
+        "--note",
+        "missing"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Note not found\n"
+    },
+    {
+      "argv": [
+        "projects",
+        "link",
+        "{a}",
+        "--file",
+        "missing"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "File not found\n"
+    },
+    {
+      "argv": [
+        "projects",
+        "link",
+        "{a}",
+        "--event",
+        "missing"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Calendar event not found\n"
+    },
+    {
+      "argv": [
+        "projects",
+        "link",
+        "missing",
+        "--note",
+        "{n}"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Project not found\n"
+    },
+    {
+      "argv": [
+        "projects",
+        "link",
+        "{a}"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Pass exactly one of --note <id>, --file <id> or --event <id>\n"
+    },
+    {
+      "argv": [
+        "projects",
+        "link",
+        "{a}",
+        "--note"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing id for --note\n"
+    },
+    {
+      "argv": [
+        "projects",
+        "link",
+        "{a}",
+        "--note",
+        "{n}",
+        "--event",
+        "{e}"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Pass exactly one of --note <id>, --file <id> or --event <id>\n"
+    },
+    {
+      "argv": [
+        "projects",
+        "link"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing project id\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "projects",
+        "links",
+        "{a}"
+      ],
+      "exit": 0,
+      "stdout": "[{\"id\":\"<id5>\",\"projectId\":\"<id1>\",\"itemType\":\"note\",\"itemId\":\"<id2>\",\"position\":0,\"pinned\":1,\"createdAt\":\"<iso>\"},{\"id\":\"<id6>\",\"projectId\":\"<id1>\",\"itemType\":\"calendar_event\",\"itemId\":\"<id4>\",\"position\":0,\"pinned\":0,\"createdAt\":\"<iso>\"},{\"id\":\"<id7>\",\"projectId\":\"<id1>\",\"itemType\":\"note\",\"itemId\":\"<id3>\",\"position\":0,\"pinned\":0,\"createdAt\":\"<iso>\"}]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "projects",
+        "links",
+        "{a}"
+      ],
+      "exit": 0,
+      "stdout": "[\n  {\n    \"id\": \"<id5>\",\n    \"projectId\": \"<id1>\",\n    \"itemType\": \"note\",\n    \"itemId\": \"<id2>\",\n    \"position\": 0,\n    \"pinned\": 1,\n    \"createdAt\": \"<iso>\"\n  },\n  {\n    \"id\": \"<id6>\",\n    \"projectId\": \"<id1>\",\n    \"itemType\": \"calendar_event\",\n    \"itemId\": \"<id4>\",\n    \"position\": 0,\n    \"pinned\": 0,\n    \"createdAt\": \"<iso>\"\n  },\n  {\n    \"id\": \"<id7>\",\n    \"projectId\": \"<id1>\",\n    \"itemType\": \"note\",\n    \"itemId\": \"<id3>\",\n    \"position\": 0,\n    \"pinned\": 0,\n    \"createdAt\": \"<iso>\"\n  }\n]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "projects",
+        "links",
+        "missing"
+      ],
+      "exit": 0,
+      "stdout": "[]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "projects",
+        "links"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing project id\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "projects",
+        "for-item",
+        "--note",
+        "{n}"
+      ],
+      "exit": 0,
+      "stdout": "[{\"id\":\"<id1>\",\"name\":\"Alpha\",\"color\":\"#112233\",\"icon\":\"star\"}]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "projects",
+        "for-item",
+        "--event",
+        "{e}"
+      ],
+      "exit": 0,
+      "stdout": "[\n  {\n    \"id\": \"<id1>\",\n    \"name\": \"Alpha\",\n    \"color\": \"#112233\",\n    \"icon\": \"star\"\n  }\n]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "projects",
+        "for-item",
+        "--file",
+        "{m}"
+      ],
+      "exit": 0,
+      "stdout": "[]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "projects",
+        "for-item",
+        "--note",
+        "missing"
+      ],
+      "exit": 0,
+      "stdout": "[]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "projects",
+        "for-item"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Pass exactly one of --note <id>, --file <id> or --event <id>\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "projects",
+        "contents",
+        "{a}"
+      ],
+      "exit": 0,
+      "stdout": "{\"notes\":[{\"id\":\"<id2>\",\"title\":\"Plan\",\"emoji\":null,\"modifiedAt\":\"<iso>\",\"pinned\":true},{\"id\":\"<id3>\",\"title\":\"Spare\",\"emoji\":null,\"modifiedAt\":\"<iso>\",\"pinned\":false}],\"files\":[],\"events\":[{\"id\":\"<id4>\",\"title\":\"Standup\",\"startAt\":\"<iso>\",\"endAt\":\"<iso>\",\"isAllDay\":false}],\"counts\":{\"notes\":2,\"files\":0,\"events\":1}}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "projects",
+        "contents",
+        "{a}"
+      ],
+      "exit": 0,
+      "stdout": "{\n  \"notes\": [\n    {\n      \"id\": \"<id2>\",\n      \"title\": \"Plan\",\n      \"emoji\": null,\n      \"modifiedAt\": \"<iso>\",\n      \"pinned\": true\n    },\n    {\n      \"id\": \"<id3>\",\n      \"title\": \"Spare\",\n      \"emoji\": null,\n      \"modifiedAt\": \"<iso>\",\n      \"pinned\": false\n    }\n  ],\n  \"files\": [],\n  \"events\": [\n    {\n      \"id\": \"<id4>\",\n      \"title\": \"Standup\",\n      \"startAt\": \"<iso>\",\n      \"endAt\": \"<iso>\",\n      \"isAllDay\": false\n    }\n  ],\n  \"counts\": {\n    \"notes\": 2,\n    \"files\": 0,\n    \"events\": 1\n  }\n}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "projects",
+        "contents",
+        "{a}",
+        "--type",
+        "note,event"
+      ],
+      "exit": 0,
+      "stdout": "{\"notes\":[{\"id\":\"<id2>\",\"title\":\"Plan\",\"emoji\":null,\"modifiedAt\":\"<iso>\",\"pinned\":true},{\"id\":\"<id3>\",\"title\":\"Spare\",\"emoji\":null,\"modifiedAt\":\"<iso>\",\"pinned\":false}],\"files\":[],\"events\":[{\"id\":\"<id4>\",\"title\":\"Standup\",\"startAt\":\"<iso>\",\"endAt\":\"<iso>\",\"isAllDay\":false}],\"counts\":{\"notes\":2,\"files\":0,\"events\":1}}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "projects",
+        "contents",
+        "{a}",
+        "--type",
+        "file",
+        "--type",
+        " event "
+      ],
+      "exit": 0,
+      "stdout": "{\"notes\":[],\"files\":[],\"events\":[{\"id\":\"<id4>\",\"title\":\"Standup\",\"startAt\":\"<iso>\",\"endAt\":\"<iso>\",\"isAllDay\":false}],\"counts\":{\"notes\":0,\"files\":0,\"events\":1}}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "projects",
+        "contents",
+        "{a}",
+        "--type",
+        "bogus"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Invalid --type: bogus. Use note, file, event\n"
+    },
+    {
+      "argv": [
+        "projects",
+        "contents",
+        "missing"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Project not found\n"
+    },
+    {
+      "argv": [
+        "projects",
+        "contents"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing project id\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "projects",
+        "set-home-note",
+        "{a}",
+        "{n}"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id1>\",\"name\":\"Alpha\",\"description\":null,\"color\":\"#112233\",\"icon\":\"star\",\"position\":1,\"isInbox\":false,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"archivedAt\":null}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "projects",
+        "set-home-note",
+        "{a}",
+        "missing"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Note not found: missing\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "projects",
+        "set-home-note",
+        "{a}",
+        "null"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id1>\",\"name\":\"Alpha\",\"description\":null,\"color\":\"#112233\",\"icon\":\"star\",\"position\":1,\"isInbox\":false,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"archivedAt\":null}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "projects",
+        "set-home-note",
+        "missing",
+        "{n}"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Project not found\n"
+    },
+    {
+      "argv": [
+        "projects",
+        "set-home-note",
+        "{a}"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing note id (or null to clear)\n"
+    },
+    {
+      "argv": [
+        "projects",
+        "set-home-note"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing note id (or null to clear)\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "projects",
+        "capture-url",
+        "{a}",
+        "http://127.0.0.1:1/docs/page/"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":true,\"noteId\":\"<id8>\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "get",
+        "{c}"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id8>\",\"path\":\"127.0.0.11docspage.md\",\"title\":\"127.0.0.1:1/docs/page\",\"content\":\"[http://127.0.0.1:1/docs/page/](http://127.0.0.1:1/docs/page/)\\n\",\"tags\":[],\"properties\":{\"project\":[\"Alpha\"]},\"emoji\":null,\"localOnly\":false,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"journalDate\":null,\"wordCount\":1,\"snippet\":\"http://127.0.0.1:1/docs/page/\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "projects",
+        "capture-url",
+        "missing",
+        "http://127.0.0.1:1/x"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Project not found\n"
+    },
+    {
+      "argv": [
+        "projects",
+        "capture-url",
+        "{a}"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing url\n"
+    },
+    {
+      "argv": [
+        "projects",
+        "capture-url"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing project id\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "projects",
+        "import-files",
+        "{a}",
+        "{tmp}/src/photo.png"
+      ],
+      "exit": 1,
+      "stdout": "{\"success\":false,\"linked\":[],\"failed\":[{\"path\":\"<vault>/photo.png\",\"error\":\"File was imported but has no id yet. Open Memry so it indexes the file, then run `projects link <project> --file <id>`.\"}]}\n",
+      "stderr": "Failed to link 1 file(s)\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "projects",
+        "import-files",
+        "missing",
+        "{tmp}/src/photo.png"
+      ],
+      "exit": 1,
+      "stdout": "{\"success\":false,\"linked\":[],\"failed\":[{\"path\":\"\",\"error\":\"Project not found\"}]}\n",
+      "stderr": "Failed to link 1 file(s)\n"
+    },
+    {
+      "argv": [
+        "projects",
+        "import-files",
+        "{a}"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing file paths\n"
+    },
+    {
+      "argv": [
+        "projects",
+        "import-files"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing project id\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "projects",
+        "contents",
+        "{a}"
+      ],
+      "exit": 0,
+      "stdout": "{\"notes\":[{\"id\":\"<id8>\",\"title\":\"127.0.0.1:1/docs/page\",\"emoji\":null,\"modifiedAt\":\"<iso>\",\"pinned\":false},{\"id\":\"<id2>\",\"title\":\"Plan\",\"emoji\":null,\"modifiedAt\":\"<iso>\",\"pinned\":true},{\"id\":\"<id3>\",\"title\":\"Spare\",\"emoji\":null,\"modifiedAt\":\"<iso>\",\"pinned\":false}],\"files\":[],\"events\":[{\"id\":\"<id4>\",\"title\":\"Standup\",\"startAt\":\"<iso>\",\"endAt\":\"<iso>\",\"isAllDay\":false}],\"counts\":{\"notes\":3,\"files\":0,\"events\":1}}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "projects",
+        "unlink",
+        "{a}",
+        "--note",
+        "{n}"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":true}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "projects",
+        "unlink",
+        "{a}",
+        "--event",
+        "{e}"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":true}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "projects",
+        "unlink",
+        "{a}",
+        "--file",
+        "{m}"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":true}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "projects",
+        "links",
+        "{a}"
+      ],
+      "exit": 0,
+      "stdout": "[{\"id\":\"<id9>\",\"projectId\":\"<id1>\",\"itemType\":\"note\",\"itemId\":\"<id8>\",\"position\":0,\"pinned\":0,\"createdAt\":\"<iso>\"}]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "projects",
+        "for-item",
+        "--note",
+        "{n}"
+      ],
+      "exit": 0,
+      "stdout": "[]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "projects",
+        "unlink",
+        "missing",
+        "--note",
+        "{n}"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Project not found\n"
+    },
+    {
+      "argv": [
+        "projects",
+        "unlink",
+        "{a}",
+        "--note"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing id for --note\n"
+    },
+    {
+      "argv": [
+        "projects",
+        "unlink"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing project id\n"
+    }
+  ]
+}

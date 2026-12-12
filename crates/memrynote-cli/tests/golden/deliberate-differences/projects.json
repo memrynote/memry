@@ -47,5 +47,26 @@
     "rust": "The app's rename and delete (ProjectWrite::finish_waiting): each linked note's file takes the new name, or loses the deleted one, with every try run before the command answers. A note whose file refused every try makes the command exit 1 with `The project was renamed, but these notes could not be written and still name \"<old>\": <note ids>. Open MemryNote and change their project from \"<old>\" to \"<new>\".` (or `deleted` ... `remove \"<name>\" from their project`); the project write itself landed.",
     "approval": "Electron CLI bug, the app's behaviour kept (Kaan, 9 Nov rule L123). Accepted by Kaan on the OWNER-35-PROJECTS-1 PR once the CLI waits for and reports the tries (#7498 review M1, #3552).",
     "test": "crates/memrynote-cli/tests/projects.rs a_rename_a_note_file_refuses_fails_naming_the_note"
+  },
+  {
+    "case": "`projects capture-url` of a page that has an `og:title`, `twitter:title` or a Reddit link",
+    "typescript": "The note took the page's `<title>` alone, read by its own fetch (apps/cli/src/app-core/project-links.ts:162-180).",
+    "rust": "The note takes the title the app's link capture reads (memry_desktop::tasks::project_capture::page_title over the Inbox's WebFetch: Reddit's JSON first, else the scraped page, which prefers `og:title`), as Electron's `tasks:project-capture-url` does (apps/desktop/src/main/tasks/capture-url.ts). A page that cannot be read still leaves the URL's host and path.",
+    "approval": "Electron CLI drift from the app, the app's behaviour kept (Kaan, 9 Nov rule L123). For review on the OWNER-35-PROJECTS-2 PR (#3552).",
+    "test": "crates/memrynote-cli/tests/project_links.rs a_captured_link_takes_the_title_the_app_reads"
+  },
+  {
+    "case": "`projects import-files` of a markdown file, or of any file while the app is closed",
+    "typescript": "Indexed a copied markdown file itself and linked it at once; other files failed with `File was imported but has no id yet...` (apps/cli/src/app-core/project-links.ts:513-541, note-files.ts:595-598).",
+    "rust": "The app's copy (NotesService::import_files), which writes no note row: each copied file is linked once the app's indexer gave it an id, waited for as the app waits (INDEX_ATTEMPTS looks INDEX_INTERVAL apart, about 5 s, shared by the command's files). With the app closed every copied file fails with the TypeScript's `File was imported but has no id yet...` and the command exits 1; the file stays in the vault. Names and types follow the app's copy (the `notes import-files` rules).",
+    "approval": "Electron CLI drift from the app, the app's behaviour kept (Kaan, 9 Nov rule L123). For review on the OWNER-35-PROJECTS-2 PR (#3552).",
+    "test": "crates/memrynote-cli/tests/project_links.rs an_import_with_the_app_closed_names_each_file_left_unlinked"
+  },
+  {
+    "case": "`projects contents` of a project that links a note or file whose file is gone from the vault",
+    "typescript": "Listed it and counted it (apps/cli/src/app-core/project-links.ts:425-470).",
+    "rust": "Left out with the counts following, as the app's `tasks:project-list-contents` does (`withoutMissingVaultItems`, memry_desktop::tasks::projects project_contents), so every entry can be opened.",
+    "approval": "Electron CLI drift from the app, the app's behaviour kept (Kaan, 9 Nov rule L123). For review on the OWNER-35-PROJECTS-2 PR (#3552).",
+    "test": "crates/memrynote-cli/tests/project_links.rs contents_leave_out_a_note_whose_file_is_gone"
   }
 ]

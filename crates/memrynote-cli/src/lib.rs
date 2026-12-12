@@ -74,6 +74,7 @@ mod notes;
 mod notes_write;
 
 // projects
+mod project_links;
 mod projects;
 
 // properties

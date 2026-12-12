@@ -4,7 +4,7 @@
 //! owner, [`TasksService`]. `update` and `delete` run on the headless writer, because a rename
 //! or a delete reaches each linked markdown note's `project` property through the app's note
 //! writer ([`memry_desktop::tasks::project_notes`]); the rest run on the domain open. The other
-//! link verbs (`link`, `contents`, ...) are not ported yet.
+//! link verbs (`link`, `contents`, ...) are [`crate::project_links`].
 
 use memry_core::api::auth::LocalDevice;
 use memry_core::api::task_store::NoteNames;
@@ -24,11 +24,10 @@ use memry_desktop::tasks::service::TasksService;
 use serde_json::{Value, json};
 
 use crate::context::{VaultContext, storage_error};
-use crate::notes::usage_names;
 use crate::output::print;
 use crate::parse::ParsedCli;
 use crate::values::{parse_boolean_flag, parse_number, parse_position_flags, require_first};
-use crate::{CliError, CliIo, CliResult, Opener, not_ported};
+use crate::{CliError, CliIo, CliResult, Opener, project_links};
 
 /// The usage error of `runProjects` (`cli-commands-work.ts:349-351`); it names the subcommands
 /// of `runProjectLinks` too.
@@ -55,15 +54,18 @@ pub(crate) fn opener(parsed: &ParsedCli) -> Opener {
     match parsed.subcommand.as_deref().unwrap_or_default() {
         "update" | "delete" => Opener::Writer(write),
         subcommand if DOMAIN.contains(&subcommand) => Opener::Domain(run),
-        _ => Opener::Read(unported),
+        subcommand if project_links::WRITES.contains(&subcommand) => {
+            Opener::Writer(project_links::write)
+        }
+        subcommand if project_links::DOMAIN.contains(&subcommand) => {
+            Opener::Domain(project_links::run)
+        }
+        _ => Opener::Read(usage),
     }
 }
 
-fn unported(parsed: &ParsedCli, _: &mut dyn CliIo, _: &VaultContext) -> CliResult {
-    match parsed.subcommand.as_deref() {
-        Some(subcommand) if usage_names(USAGE, subcommand) => Err(not_ported(parsed)),
-        _ => Err(USAGE.into()),
-    }
+fn usage(_: &ParsedCli, _: &mut dyn CliIo, _: &VaultContext) -> CliResult {
+    Err(USAGE.into())
 }
 
 fn run(
@@ -268,7 +270,7 @@ fn unwritten_notes(unwritten: &NoteNames) -> CliError {
 /// The project owner under `device`, on a vault that holds the Inbox: the app seeds it at every
 /// open (`memry_desktop::tasks::defaults`), and so did the TypeScript CLI's open, so a vault
 /// the app never opened gets it here (no clock, no outbox row, as the app's seed).
-fn service(vault: &Vault, device: &LocalDevice) -> Result<TasksService, CliError> {
+pub(crate) fn service(vault: &Vault, device: &LocalDevice) -> Result<TasksService, CliError> {
     vault
         .tasks_for(device)
         .ensure_inbox()
@@ -281,7 +283,7 @@ fn flag(parsed: &ParsedCli, key: &str) -> Option<String> {
 }
 
 /// The project as `get` prints it, `null` when no vault holds the id.
-fn read_back(service: &TasksService, id: &str) -> Result<Value, CliError> {
+pub(crate) fn read_back(service: &TasksService, id: &str) -> Result<Value, CliError> {
     let found = service.project(id).map_err(storage_error)?;
     Ok(found.map_or(Value::Null, |view| project(view.project)))
 }
@@ -301,7 +303,9 @@ fn landed(
 }
 
 /// `succeed` of `project-links.ts`: a refusal's own words.
-fn succeeded(mutation: ProjectMutation) -> Result<Option<ProjectWithStatusesView>, CliError> {
+pub(crate) fn succeeded(
+    mutation: ProjectMutation,
+) -> Result<Option<ProjectWithStatusesView>, CliError> {
     if mutation.success {
         return Ok(mutation.project);
     }
@@ -372,20 +376,31 @@ mod tests {
             "projects list",
             "projects status-create p Done",
             "projects pin p i",
+            "projects links p",
+            "projects for-item --note n",
+            "projects contents p",
+            "projects set-home-note p n",
         ] {
             assert!(
                 matches!(crate::opener_of(line), Some(crate::Opener::Domain(_))),
                 "{line}"
             );
         }
-        for line in ["projects update p --name N", "projects delete p --yes"] {
+        for line in [
+            "projects update p --name N",
+            "projects delete p --yes",
+            "projects link p --note n",
+            "projects unlink p --note n",
+            "projects capture-url p u",
+            "projects import-files p f",
+        ] {
             assert!(
                 matches!(crate::opener_of(line), Some(crate::Opener::Writer(_))),
                 "{line}"
             );
         }
         assert!(matches!(
-            crate::opener_of("projects link p"),
+            crate::opener_of("projects nope"),
             Some(crate::Opener::Read(_))
         ));
     }
