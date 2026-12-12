@@ -1,0 +1,116 @@
+{
+  "name": "search-text",
+  "registry": {
+    "vaults": [
+      {
+        "path": "{vault}",
+        "name": "Vault",
+        "noteCount": 0,
+        "taskCount": 0,
+        "lastOpened": "2026-01-02T03:04:05.678Z",
+        "isDefault": true
+      }
+    ]
+  },
+  "files": {
+    "appdata/device-id.pub": "11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=\n"
+  },
+  "steps": [
+    {
+      "argv": ["--json", "search"]
+    },
+    {
+      "argv": ["search", "   "]
+    },
+    {
+      "argv": ["search", "--type", "bogus"]
+    },
+    {
+      "argv": ["--json", "tasks", "create", "alpha task"],
+      "sleepMs": 20
+    },
+    {
+      "argv": ["--json", "tasks", "create", "beta task"],
+      "sleepMs": 20
+    },
+    {
+      "argv": ["--json", "search", "alpha"]
+    },
+    {
+      "argv": ["search", "alpha"]
+    },
+    {
+      "argv": ["--json", "search", "zzz", "nothing"]
+    },
+    {
+      "argv": ["--json", "search", "alpha", "--type", "inbox"]
+    },
+    {
+      "argv": ["--json", "search", "alpha", "--type", "inbox,task"]
+    },
+    {
+      "argv": ["--json", "search", "alpha", "--offset", "1"]
+    },
+    {
+      "argv": ["--json", "search", "alpha", "--limit", "1"]
+    },
+    {
+      "argv": ["--json", "search", "alpha", "--type", "reminder,template,calendar"]
+    },
+    {
+      "argv": ["search", "alpha", "--type", "bogus"]
+    },
+    {
+      "argv": ["search", "alpha", "--limit", "0"]
+    },
+    {
+      "argv": ["search", "alpha", "--limit", "1.5"]
+    },
+    {
+      "argv": ["search", "alpha", "--offset", "-1"]
+    },
+    {
+      "argv": ["search", "alpha", "--limit", "x"]
+    },
+    {
+      "argv": ["search", "alpha", "--from"]
+    },
+    {
+      "argv": ["search", "alpha", "--project"]
+    },
+    {
+      "argv": ["folders", "template"]
+    },
+    {
+      "argv": ["--json", "folders", "template", "."]
+    },
+    {
+      "argv": ["folders", "template", ".", "nope"]
+    },
+    {
+      "argv": ["--json", "templates", "create", "Daily"],
+      "capture": {
+        "d": "id"
+      },
+      "sleepMs": 20
+    },
+    {
+      "argv": ["--json", "folders", "create", "Work/Deep"]
+    },
+    {
+      "argv": ["--json", "folders", "template", "Work", "{d}"]
+    },
+    {
+      "argv": ["--json", "folders", "template", "Work/Deep"]
+    },
+    {
+      "argv": ["folders", "template", "/Work/"]
+    },
+    {
+      "argv": ["--json", "folders", "template", "Work", "--clear"]
+    },
+    {
+      "argv": ["--json", "folders", "template", "Work/Deep"]
+    }
+  ]
+}

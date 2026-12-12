@@ -379,6 +379,20 @@ fn words(argv: &[String]) -> Vec<String> {
         .collect()
 }
 
+/// Whether a step's words start with `key`'s. A `<word>` in the key (`search <text>`) stands for
+/// any word that does not make another key (`search stats`).
+fn covers(key: &str, step: &[String], keys: &BTreeSet<String>) -> bool {
+    let key: Vec<&str> = key.split(' ').collect();
+    step.len() >= key.len()
+        && key.iter().zip(step).enumerate().all(|(at, (want, word))| {
+            if want.starts_with('<') && want.ends_with('>') {
+                !keys.contains(&[&step[..at], std::slice::from_ref(word)].concat().join(" "))
+            } else {
+                want == word
+            }
+        })
+}
+
 #[test]
 fn every_manifest_entry_has_a_scenario_step() {
     let pending: BTreeSet<String> = pending().into_iter().collect();
@@ -393,18 +407,11 @@ fn every_manifest_entry_has_a_scenario_step() {
                 .collect::<Vec<_>>()
         })
         .collect();
-    let uncovered: Vec<_> = manifest_keys()
-        .into_iter()
-        .filter(|key| !pending.contains(key))
-        .filter(|key| {
-            let key: Vec<&str> = key.split(' ').collect();
-            !steps.iter().any(|step| {
-                step.iter()
-                    .map(String::as_str)
-                    .take(key.len())
-                    .eq(key.iter().copied())
-            })
-        })
+    let keys = manifest_keys();
+    let uncovered: Vec<_> = keys
+        .iter()
+        .filter(|key| !pending.contains(*key))
+        .filter(|key| !steps.iter().any(|step| covers(key, step, &keys)))
         .collect();
     assert!(
         uncovered.is_empty(),

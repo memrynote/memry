@@ -16,16 +16,20 @@ use crate::context::{VaultContext, storage_error};
 use crate::output::print;
 use crate::parse::ParsedCli;
 use crate::values::{parse_number, require_first};
-use crate::{CliError, CliIo, CliResult, Opener, not_ported};
+use crate::{CliError, CliIo, CliResult, Opener, search_text};
 
 /// The usage error of `runGraph` (`cli-commands-misc.ts:356`).
 const GRAPH_USAGE: &str = "Usage: memrynote [--vault <path>] graph data|local";
 
-/// `add-reason` and `clear-reasons` write the recents under the device; the rest read.
+/// `add-reason` and `clear-reasons` write the recents under the device, and a text search reads
+/// through the app's searcher, which takes the device's settings; the rest read.
 pub(crate) fn opener(parsed: &ParsedCli) -> Opener {
     match parsed.subcommand.as_deref() {
         Some("add-reason" | "clear-reasons") => Opener::Domain(write),
-        _ => Opener::Read(read),
+        Some("stats" | "rebuild-index" | "reasons" | "tags") => Opener::Read(read),
+        // `app.search` answers `[]` for a query that is blank once trimmed.
+        _ if search_text::query(parsed).trim().is_empty() => Opener::Read(search_text::empty),
+        _ => Opener::Domain(search_text::run),
     }
 }
 
@@ -38,7 +42,7 @@ fn read(parsed: &ParsedCli, io: &mut dyn CliIo, vault: &VaultContext) -> CliResu
             owner::reasons(&vault.vault).map_err(storage_error)?,
         )),
         Some("tags") => Value::from(search(vault)?.all_tag_names().map_err(storage_error)?),
-        _ => return Err(not_ported(parsed)),
+        _ => unreachable!("search::opener routes only the reads here"),
     };
     print(io, parsed.json, Some(&value));
     Ok(())
@@ -134,10 +138,16 @@ pub(crate) fn graph(parsed: &ParsedCli, io: &mut dyn CliIo, vault: &VaultContext
 
 #[cfg(test)]
 mod tests {
-    /// Search reason writes open the domain owners; stats, reasons, tags and the graph need no device.
+    /// Search reason writes and a text search open the domain owners; stats, reasons, tags, a
+    /// search with no words and the graph need no device.
     #[test]
     fn search_writes_open_the_domain_and_reads_open_to_read() {
-        for line in ["search add-reason a note", "search clear-reasons"] {
+        for line in [
+            "search add-reason a note",
+            "search clear-reasons",
+            "search alpha",
+            "search stat",
+        ] {
             assert!(
                 matches!(crate::opener_of(line), Some(crate::Opener::Domain(_))),
                 "{line}"
@@ -147,6 +157,7 @@ mod tests {
             "search stats",
             "search reasons",
             "search tags",
+            "search",
             "graph data",
         ] {
             assert!(

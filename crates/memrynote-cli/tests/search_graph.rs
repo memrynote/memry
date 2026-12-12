@@ -223,9 +223,9 @@ fn search_reasons_are_the_apps_recents() {
 
 /// The counts are the app's `search:get-stats`, which never dates the index; `search tags` is
 /// the app's `search:get-all-tags`: the tags notes, tasks and captures carry, not one only a
-/// definition holds. A full text search is not ported yet.
+/// definition holds.
 #[test]
-fn search_stats_and_tags_are_the_apps_and_a_text_search_is_not_ported() {
+fn search_stats_and_tags_are_the_apps() {
     let (_tmp, app_data, vault) = setup();
     cli(
         &app_data,
@@ -258,11 +258,146 @@ fn search_stats_and_tags_are_the_apps_and_a_text_search_is_not_ported() {
         })
     );
     assert_eq!(cli(&app_data, &vault, &["search", "tags"]), json!(["Work"]));
+}
+
+/// `search <text>` is the app's `search:query` as one flat list in the TypeScript's fields:
+/// notes, then journal days, tasks and captures, each kind ranked by the app, a snippet only
+/// where the app marks a match, a path only for notes. A note this process wrote is found once
+/// an index pass ran (the app's, or `vault reindex`). The kinds only the TypeScript searched find
+/// nothing, and a text search runs under the device, as the app's settings read does.
+#[test]
+fn search_text_is_the_apps_search_as_a_flat_list() {
+    let (_tmp, app_data, vault) = setup();
+    let note = create(&app_data, &vault, "Alpha", "alpha body");
+    let task = cli(
+        &app_data,
+        &vault,
+        &["tasks", "create", "alpha task", "--description", "do alpha"],
+    )["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let capture = cli(&app_data, &vault, &["inbox", "capture", "alpha capture"])["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let task_hit = json!({
+        "kind": "task", "id": task, "title": "alpha task", "snippet": "do <mark>alpha</mark>"
+    });
+    let capture_hit = json!({
+        "kind": "inbox", "id": capture, "title": "alpha capture",
+        "snippet": "<mark>alpha</mark> capture"
+    });
     assert_eq!(
-        refused(&app_data, &vault, &["search", "alpha", "--type", "note"]),
+        cli(&app_data, &vault, &["search", "alpha"]),
+        json!([task_hit, capture_hit])
+    );
+
+    cli(&app_data, &vault, &["vault", "reindex"]);
+    let note_hit = json!({ "kind": "note", "id": note, "title": "Alpha", "path": "Alpha.md" });
+    assert_eq!(
+        cli(&app_data, &vault, &["search", "alpha"]),
+        json!([note_hit, task_hit, capture_hit])
+    );
+    assert_eq!(
+        cli(
+            &app_data,
+            &vault,
+            &["search", "alpha", "--type", "inbox,note"]
+        ),
+        json!([note_hit, capture_hit])
+    );
+    assert_eq!(
+        cli(
+            &app_data,
+            &vault,
+            &["search", "alpha", "--offset", "1", "--limit", "1"]
+        ),
+        json!([task_hit])
+    );
+    assert_eq!(
+        cli(
+            &app_data,
+            &vault,
+            &[
+                "search",
+                "alpha",
+                "--from",
+                "2000-01-01",
+                "--to",
+                "2000-12-31"
+            ]
+        ),
+        json!([])
+    );
+    assert_eq!(
+        cli(
+            &app_data,
+            &vault,
+            &["search", "alpha", "--type", "reminder,calendar"]
+        ),
+        json!([])
+    );
+    assert_eq!(
+        refused(&app_data, &vault, &["search", "alpha", "--from", "soon"]),
         (
             Some(1),
-            "`memrynote search alpha` is not available in this build yet.\n".to_owned()
+            "--from and --to take a date (YYYY-MM-DD) or an ISO time\n".to_owned()
         )
+    );
+
+    std::fs::remove_file(app_data.join("device-id.pub")).unwrap();
+    assert_eq!(
+        refused(&app_data, &vault, &["search", "alpha"]),
+        (
+            Some(1),
+            "Open MemryNote once, then run this command again.\n".to_owned()
+        )
+    );
+    assert_eq!(cli(&app_data, &vault, &["search"]), json!([]));
+}
+
+/// `folders template` reads the template a new note in the folder takes, from the nearest folder
+/// that names one, and sets or clears the folder's own in its `.folder.md`, keeping the file's
+/// icon. An id that is not one of the vault's templates is refused.
+#[test]
+fn folders_template_reads_and_sets_the_apps_folder_template() {
+    let (_tmp, app_data, vault) = setup();
+    let template = cli(&app_data, &vault, &["templates", "create", "Daily"])["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    cli(&app_data, &vault, &["folders", "create", "Work/Deep"]);
+    std::fs::write(vault.join("Work/.folder.md"), "---\nicon: star\n---\n").unwrap();
+
+    assert_eq!(
+        cli(
+            &app_data,
+            &vault,
+            &["folders", "template", "Work", &template]
+        ),
+        json!({ "folder": "Work", "template": template })
+    );
+    assert_eq!(
+        cli(&app_data, &vault, &["folders", "template", "Work/Deep"]),
+        json!({ "folder": "Work/Deep", "template": template })
+    );
+    let file = std::fs::read_to_string(vault.join("Work/.folder.md")).unwrap();
+    assert!(file.contains("icon: star"), "{file}");
+    assert_eq!(
+        refused(&app_data, &vault, &["folders", "template", ".", "nope"]),
+        (Some(1), "Template not found: nope\n".to_owned())
+    );
+    assert_eq!(
+        cli(
+            &app_data,
+            &vault,
+            &["folders", "template", "Work", "--clear"]
+        ),
+        json!({ "folder": "Work", "template": null })
+    );
+    assert_eq!(
+        cli(&app_data, &vault, &["folders", "template", "."]),
+        json!({ "folder": "", "template": null })
     );
 }
