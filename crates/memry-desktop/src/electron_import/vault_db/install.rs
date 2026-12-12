@@ -1,7 +1,9 @@
 //! Moving a staged pair into `<vault>/.memry/core/`.
 //!
-//! Order: fsync both staged files, refuse a native core, move a `core/index.db` into staging,
-//! rename `index.db`, fsync `core/`, rename `data.db`, fsync `core/`. Every rename stays inside
+//! Order: fsync both staged files, refuse a native core, write the canvas library file the stage
+//! planned, move a `core/index.db` into staging, rename `index.db`, fsync `core/`, rename
+//! `data.db`, fsync `core/`. The library file is the only vault file written, and before the
+//! commit point: a rerun after a crash plans against the merged file and finds nothing to add. Every rename stays inside
 //! `<vault>/.memry/`, so each is atomic. The `data.db` rename is the commit point:
 //! - a crash before it leaves no `core/data.db`, so the next run stages again and replaces the
 //!   `core/index.db` it may have left;
@@ -133,6 +135,9 @@ impl StagedVault {
             refuse_if_present(&path)?;
         }
         refuse_if_present(&marker_path(&data))?;
+        if let Some(library) = &self.library {
+            library.write(&self.vault_dir)?;
+        }
 
         // A `core/index.db` with no `core/data.db` is an earlier run's, cut off between the two
         // renames, or a rebuildable index; the staged one replaces it once `data.db` follows.
