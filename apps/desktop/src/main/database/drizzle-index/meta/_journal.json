@@ -281,6 +281,13 @@
       "when": 1792900600000,
       "tag": "0039_note_embedding_input_hash",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "6",
+      "when": 1792900700000,
+      "tag": "0040_note_frontmatter_hash",
+      "breakpoints": true
     }
   ]
 }

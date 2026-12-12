@@ -90,14 +90,7 @@ pub fn fire(
     now_ms: i64,
 ) -> Result<Option<Fired>, StorageError> {
     let tx = nested_tx::begin(conn).map_err(failed)?;
-    let recorded = tx
-        .execute(
-            "INSERT INTO reminder_fires (reminder_id, fired_for_ms, fired_at_ms) VALUES (?1, ?2, ?3)
-             ON CONFLICT (reminder_id, fired_for_ms) DO NOTHING",
-            params![due.reminder.id, due.fire_at_ms, now_ms],
-        )
-        .map_err(failed)?;
-    if recorded == 0 {
+    if !record_fire(&tx, &due.reminder.id, due.fire_at_ms, now_ms)? {
         return Ok(None);
     }
     let inbox_id = inbox_id(&due.reminder.id, due.fire_at_ms);
@@ -118,6 +111,23 @@ pub fn fire(
         inbox_id,
         fired_for_ms: due.fire_at_ms,
     }))
+}
+
+/// Records that this device showed `reminder_id` for `fired_for_ms`; `false` when it already
+/// had. The Electron import records the fires Electron showed through it.
+pub(crate) fn record_fire(
+    conn: &Connection,
+    reminder_id: &str,
+    fired_for_ms: i64,
+    fired_at_ms: i64,
+) -> Result<bool, StorageError> {
+    conn.execute(
+        "INSERT INTO reminder_fires (reminder_id, fired_for_ms, fired_at_ms) VALUES (?1, ?2, ?3)
+         ON CONFLICT (reminder_id, fired_for_ms) DO NOTHING",
+        params![reminder_id, fired_for_ms, fired_at_ms],
+    )
+    .map(|recorded| recorded > 0)
+    .map_err(failed)
 }
 
 /// Live `pending` and `snoozed` reminders not yet fired for their current

@@ -41,6 +41,22 @@ pub fn parse_object_value(
     }
 }
 
+/// `parseCliValue`: `true`, `false` and `null` as themselves, a non-empty string `Number` reads
+/// as that number, else `JSON.parse`, else the string.
+pub fn parse_cli_value(value: &str) -> Value {
+    match value {
+        "true" => return Value::Bool(true),
+        "false" => return Value::Bool(false),
+        "null" => return Value::Null,
+        _ => {}
+    }
+    let number = js_number(value);
+    if !value.is_empty() && number.is_finite() {
+        return serde_json::Number::from_f64(number).map_or(Value::Null, Value::Number);
+    }
+    serde_json::from_str(value).unwrap_or_else(|_| Value::String(value.to_owned()))
+}
+
 /// `Number(string)`: surrounding white space is ignored, an empty string is 0, `0x`, `0o` and
 /// `0b` prefixes are integers, `Infinity` takes a sign, and anything else is a decimal literal
 /// or `NaN`.
@@ -130,6 +146,20 @@ mod tests {
                 parse_object_value(text, "vault config").unwrap_err().0,
                 "vault config must be a JSON object"
             );
+        }
+    }
+
+    #[test]
+    fn cli_values_follow_parse_cli_value() {
+        for (text, want) in [
+            ("true", serde_json::json!(true)),
+            ("null", Value::Null),
+            (" 12 ", serde_json::json!(12.0)),
+            (r#"{"filters":{}}"#, serde_json::json!({ "filters": {} })),
+            ("", Value::String(String::new())),
+            ("{oops", Value::String("{oops".to_owned())),
+        ] {
+            assert_eq!(parse_cli_value(text), want, "{text:?}");
         }
     }
 
