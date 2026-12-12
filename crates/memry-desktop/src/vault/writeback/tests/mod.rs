@@ -379,6 +379,7 @@ pub(super) fn assert_kept(f: &mut Fixture, outcome: &Outcome, keep: Keep, rel: &
     assert!(f.facts().is_empty());
 }
 
+mod after_passes;
 mod attachments;
 mod body_waits;
 mod day_note;

@@ -16,6 +16,7 @@ use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 
 use crate::api::errors::StorageError;
+use crate::storage::nested_tx;
 use crate::sync::first_sync_store::{read_meta, write_meta};
 
 const JOBS: &str = "properties.optionRenameJobs";
@@ -75,43 +76,59 @@ fn entries(conn: &Connection) -> Result<(Vec<Entry>, Option<String>), StorageErr
 
 /// Queues `job` after the recorded ones (see the module comment: an equal job is queued again).
 pub fn record(conn: &Connection, job: &OptionRenameJob) -> Result<(), StorageError> {
-    let mut entries = entries(conn)?.0;
-    entries.push(Entry {
-        job: job.clone(),
-        attempts: 0,
-    });
-    write(conn, &entries)
+    edit(conn, |entries| {
+        entries.push(Entry {
+            job: job.clone(),
+            attempts: 0,
+        });
+    })
 }
 
 /// Drops the first recorded `job`: the one a run took from the head.
 pub fn finish(conn: &Connection, job: &OptionRenameJob) -> Result<(), StorageError> {
-    let mut entries = entries(conn)?.0;
-    if let Some(at) = entries.iter().position(|held| held.job == *job) {
-        entries.remove(at);
-    }
-    write(conn, &entries)
+    edit(conn, |entries| {
+        if let Some(at) = entries.iter().position(|held| held.job == *job) {
+            entries.remove(at);
+        }
+    })
 }
 
 /// Drops the last recorded `job`: the one [`record`] queued for a rename that did not land.
 pub fn take_back(conn: &Connection, job: &OptionRenameJob) -> Result<(), StorageError> {
-    let mut entries = entries(conn)?.0;
-    if let Some(at) = entries.iter().rposition(|held| held.job == *job) {
-        entries.remove(at);
-    }
-    write(conn, &entries)
+    edit(conn, |entries| {
+        if let Some(at) = entries.iter().rposition(|held| held.job == *job) {
+            entries.remove(at);
+        }
+    })
 }
 
 /// Counts one more run that held the first recorded `job` for a note to try again, and returns
 /// how many held it so far (0 when it is not queued).
 pub fn hold(conn: &Connection, job: &OptionRenameJob) -> Result<u32, StorageError> {
-    let mut entries = entries(conn)?.0;
-    let Some(entry) = entries.iter_mut().find(|held| held.job == *job) else {
-        return Ok(0);
+    edit(conn, |entries| {
+        let entry = entries.iter_mut().find(|held| held.job == *job)?;
+        entry.attempts += 1;
+        Some(entry.attempts)
+    })
+    .map(Option::unwrap_or_default)
+}
+
+/// Reads the queue, changes it and writes it back in one transaction, which takes the write lock
+/// before the read (`BEGIN IMMEDIATE`): the command line queues renames from a second process, and
+/// a queue another connection wrote between this read and this write would be lost.
+fn edit<T>(
+    conn: &Connection,
+    change: impl FnOnce(&mut Vec<Entry>) -> T,
+) -> Result<T, StorageError> {
+    let failed = |error: rusqlite::Error| StorageError::Failed {
+        what: error.to_string(),
     };
-    entry.attempts += 1;
-    let attempts = entry.attempts;
-    write(conn, &entries)?;
-    Ok(attempts)
+    let tx = nested_tx::begin(conn).map_err(failed)?;
+    let mut entries = entries(&tx)?.0;
+    let out = change(&mut entries);
+    write(&tx, &entries)?;
+    tx.commit().map_err(failed)?;
+    Ok(out)
 }
 
 fn write(conn: &Connection, entries: &[Entry]) -> Result<(), StorageError> {
@@ -196,5 +213,49 @@ mod tests {
         assert!(queue.jobs.is_empty());
         assert!(queue.dropped.is_some());
         assert_eq!(read_meta(&conn, JOBS).unwrap(), None);
+    }
+
+    /// Set by [`busy`] once the queue's writer first waited on the other connection's lock.
+    static WAITED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+    fn busy(_tries: i32) -> bool {
+        WAITED.store(true, std::sync::atomic::Ordering::SeqCst);
+        std::thread::sleep(std::time::Duration::from_millis(1));
+        true
+    }
+
+    /// A second process (the command line beside the app) queues a rename while this one holds
+    /// the write lock: once the queue's writer waits, the holder writes its own job and commits.
+    /// The writer reads the queue only after that commit, so both jobs stay; a read taken before
+    /// the wait would write the queue back without the holder's job.
+    #[test]
+    fn a_queue_written_while_this_edit_waits_keeps_both_jobs() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("data.db");
+        let holder = Connection::open(&path).unwrap();
+        holder
+            .execute_batch(
+                "PRAGMA journal_mode = WAL;
+                 CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);",
+            )
+            .unwrap();
+        let held = nested_tx::begin(&holder).unwrap();
+        let writer = std::thread::spawn(move || {
+            let conn = Connection::open(path).unwrap();
+            conn.busy_handler(Some(busy)).unwrap();
+            record(&conn, &job("A", "B")).unwrap();
+            pending(&conn).unwrap().jobs
+        });
+        while !WAITED.load(std::sync::atomic::Ordering::SeqCst) {
+            std::thread::yield_now();
+        }
+        let queued = serde_json::to_string(&[Entry {
+            job: job("X", "Y"),
+            attempts: 0,
+        }])
+        .unwrap();
+        write_meta(&held, JOBS, &queued).unwrap();
+        held.commit().unwrap();
+        assert_eq!(writer.join().unwrap(), [job("X", "Y"), job("A", "B")]);
     }
 }

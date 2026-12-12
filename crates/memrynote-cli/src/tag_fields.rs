@@ -235,3 +235,26 @@ fn schema_error(error: SchemaError) -> CliError {
 fn tags_error(error: TagsError) -> CliError {
     CliError(error.to_string())
 }
+
+#[cfg(test)]
+mod tests {
+    /// `tags fill-status` reads; the field, pin and order commands write through the note writer.
+    #[test]
+    fn tag_fields_read_or_write_through_the_writer() {
+        assert!(matches!(
+            crate::opener_of("tags fill-status"),
+            Some(crate::Opener::Read(_))
+        ));
+        for line in [
+            "tags impact delete-tag a",
+            "tags objects",
+            "tags pin a b",
+            "tags reorder a",
+        ] {
+            assert!(
+                matches!(crate::opener_of(line), Some(crate::Opener::Writer(_))),
+                "{line}"
+            );
+        }
+    }
+}

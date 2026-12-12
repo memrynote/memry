@@ -1,7 +1,7 @@
 //! `tags impact|objects|linked-here|pin|unpin|reorder` of `memrynote-cli` (#3552) on the app's
 //! own reads and tag hub: the real binary writes with the app closed, the app's next open
 //! indexes what it wrote, and the command line's reads then answer from that index. Where it
-//! answers differently from the TypeScript CLI is in `deliberate-differences.json` (the
+//! answers differently from the TypeScript CLI is in `deliberate-differences/` (the
 //! `tags impact|objects|linked-here` and `tags pin|unpin` entries).
 
 #[path = "../../memry-desktop/tests/device_key/mod.rs"]

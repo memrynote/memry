@@ -3,7 +3,9 @@
 //! quit steps (`VaultTier::quit_steps`: `flush-writebacks`, `flush-activity-log`,
 //! `close-snapshots`) and the shell's `close-vault` run in one five-second budget, without
 //! waiting out the write-back's debounce. Every file holds its note's last edit, and every note
-//! has a `close` version of that file.
+//! has a `close` version of that file. The same holds when the flush leaves passes undone (a slow
+//! disk: it runs out of its two seconds): the vault close writes them, and the version of each of
+//! those notes is of what the close wrote.
 //!
 //! ```text
 //! cargo test -p memry-desktop --test editor_flush_quit
@@ -41,6 +43,16 @@ fn last_edit(n: usize) -> String {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_quit_right_after_typing_writes_every_last_edit_and_keeps_a_close_version() {
+    quit_after_typing(true).await;
+}
+
+/// The flush ran out of time with every pass still to run: no `flush-writebacks` step.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_quit_whose_flush_left_every_pass_undone_still_keeps_a_close_version_of_each_last_edit() {
+    quit_after_typing(false).await;
+}
+
+async fn quit_after_typing(flush: bool) {
     let store = Mutex::new(None);
     let mut e = env(|s| {
         *store.lock().unwrap() = Some(s.clone());
@@ -82,7 +94,9 @@ async fn a_quit_right_after_typing_writes_every_last_edit_and_keeps_a_close_vers
 
     let core = ShutdownCore::default();
     for (name, step) in e.tier.quit_steps(&e.session) {
-        core.registry.register(name, step).unwrap();
+        if flush || name != "flush-writebacks" {
+            core.registry.register(name, step).unwrap();
+        }
     }
     // The shell's `close-vault` (`memry-tauri` `shutdown::steps`): the session closes.
     let session = e.session.clone();

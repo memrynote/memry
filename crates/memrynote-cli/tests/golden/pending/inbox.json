@@ -1,0 +1,20 @@
+[
+  "inbox bulk-archive",
+  "inbox bulk-file",
+  "inbox bulk-snooze",
+  "inbox bulk-tag",
+  "inbox capture-file",
+  "inbox capture-image",
+  "inbox capture-link",
+  "inbox capture-pdf",
+  "inbox capture-voice",
+  "inbox convert-event",
+  "inbox convert-note",
+  "inbox convert-reminder",
+  "inbox convert-task",
+  "inbox file",
+  "inbox file-all-stale",
+  "inbox link-note",
+  "inbox retry",
+  "inbox undo"
+]

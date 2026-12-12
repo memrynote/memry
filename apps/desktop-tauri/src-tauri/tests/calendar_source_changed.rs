@@ -16,6 +16,7 @@ use std::time::Duration;
 use memry_desktop::calendar::service::CalendarService;
 use memry_desktop::registry::AppConfig;
 use memry_desktop::settings::SettingsService;
+use memry_desktop::vault::device::Device;
 use memry_tauri::events::CalendarChangedEvent;
 use serde_json::{Value, json};
 use tauri::Manager;
@@ -194,7 +195,7 @@ fn with_calendar(f: &Fixture) {
     let config = Arc::new(AppConfig::load(f.mocked.vault.join("memry-config.json")));
     let store = f.mocked.store.clone();
     app.manage(Arc::new(CalendarService::new(
-        store.clone(),
+        Device::Store(store.clone()),
         SettingsService::new(store, config),
     )));
 }

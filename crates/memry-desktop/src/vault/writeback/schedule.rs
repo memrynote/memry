@@ -120,6 +120,9 @@ fn cooled(last: Cost) -> Instant {
     last.finished + last.took.saturating_mul(COOLDOWN_FACTOR).min(MAX_COOLDOWN)
 }
 
+/// Work for the write-back thread to do once no pass is scheduled ([`WriteBack::after_passes`]).
+type Job = Box<dyn FnOnce() + Send>;
+
 #[derive(Default)]
 struct Queue {
     /// When each scheduled note's pass is due.
@@ -140,7 +143,10 @@ struct Queue {
     settles: u64,
     /// Notes edited in this app since their last pass wrote ([`WriteBack::schedule_edit`]).
     edited: HashSet<String>,
-    running: bool,
+    /// The note whose pass is running.
+    running: Option<String>,
+    /// Run, in order, once no pass is due and none is running.
+    later: Vec<Job>,
     /// Flushes waiting: every pass is due now while one is.
     flushes: usize,
     /// The session is closing: every pass is due now, and the thread ends once none is left.
@@ -157,7 +163,7 @@ impl Queue {
     }
 
     fn idle(&self) -> bool {
-        self.closed || (!self.running && self.due.is_empty())
+        self.closed || (self.running.is_none() && self.due.is_empty())
     }
 }
 
@@ -268,6 +274,32 @@ impl WriteBack {
         }
     }
 
+    /// The notes whose pass is scheduled or running: their files do not hold their bodies yet.
+    pub fn pending(&self) -> HashSet<String> {
+        let queue = self.shared.lock();
+        queue
+            .due
+            .keys()
+            .cloned()
+            .chain(queue.running.clone())
+            .collect()
+    }
+
+    /// Runs `job` on the write-back thread once no pass is scheduled or running, before a stop
+    /// returns: the files of the notes [`Self::pending`] named hold their bodies then. On the
+    /// calling thread when the thread has ended, which has no pass left either.
+    pub fn after_passes(&self, job: impl FnOnce() + Send + 'static) {
+        let mut queue = self.shared.lock();
+        if queue.closed {
+            drop(queue);
+            job();
+            return;
+        }
+        queue.later.push(Box::new(job));
+        drop(queue);
+        self.shared.changed.notify_all();
+    }
+
     /// Runs every scheduled pass now and waits, at most `timeout`, until they and the one
     /// running have finished and their failure notices are sent. True when they did.
     pub fn flush(&self, timeout: Duration) -> bool {
@@ -287,7 +319,7 @@ impl WriteBack {
             tracing::error!(
                 scope = SCOPE,
                 waiting = queue.due.len(),
-                running = queue.running,
+                running = queue.running.is_some(),
                 "the write-back flush ran out of time"
             );
         }
@@ -332,6 +364,17 @@ impl Drop for WriteBack {
 fn work(shared: &Shared, runner: &impl Runner, failures: &broadcast::Sender<WriteBackFailed>) {
     let mut queue = shared.lock();
     loop {
+        if queue.due.is_empty() && !queue.later.is_empty() {
+            let jobs = std::mem::take(&mut queue.later);
+            drop(queue);
+            for job in jobs {
+                if std::panic::catch_unwind(AssertUnwindSafe(job)).is_err() {
+                    tracing::error!(scope = SCOPE, "a job after the passes panicked");
+                }
+            }
+            queue = shared.lock();
+            continue;
+        }
         let now = Instant::now();
         let next = next_pass(&queue);
         match next {
@@ -352,7 +395,7 @@ fn work(shared: &Shared, runner: &impl Runner, failures: &broadcast::Sender<Writ
             Some((note_id, _)) => {
                 // Taken off before the pass, so a schedule during it gives one more.
                 queue.due.remove(&note_id);
-                queue.running = true;
+                queue.running = Some(note_id.clone());
                 let settles = queue.settles;
                 let retrying = queue.retries.contains_key(&note_id);
                 let edited = queue.edited.remove(&note_id);
@@ -448,7 +491,7 @@ fn work(shared: &Shared, runner: &impl Runner, failures: &broadcast::Sender<Writ
                 }
                 // Running until the notice is out, so a flush returns after it.
                 queue = shared.lock();
-                queue.running = false;
+                queue.running = None;
                 shared.changed.notify_all();
             }
         }
