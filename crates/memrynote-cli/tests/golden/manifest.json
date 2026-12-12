@@ -405,6 +405,11 @@
     "line": 386
   },
   {
+    "key": "search <text>",
+    "file": "apps/cli/src/cli-commands-misc.ts",
+    "line": 391
+  },
+  {
     "key": "vault init",
     "file": "apps/cli/src/cli-commands-vault.ts",
     "line": 26
@@ -1443,6 +1448,11 @@
     "key": "notes attach",
     "file": "apps/cli/src/commands/note-tools.ts",
     "line": 149
+  },
+  {
+    "key": "folders template",
+    "file": "apps/cli/src/commands/note-tools.ts",
+    "line": 188
   },
   {
     "key": "properties ensure",

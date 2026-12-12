@@ -135,6 +135,9 @@ pub struct Group {
     pub results: Vec<GroupedItem>,
 }
 
+/// The types whose read failed, each with its error.
+pub type FailedReads = Vec<(SearchType, StorageError)>;
+
 /// `SearchResponse` without the timing, which the shell measures.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct GroupedResponse {
@@ -142,6 +145,9 @@ pub struct GroupedResponse {
     /// journals, tasks, inbox).
     pub groups: Vec<Group>,
     pub total_count: usize,
+    /// The types whose read failed, each left out of `groups`: the caller logs them, or fails
+    /// when it must tell a broken index from no matches.
+    pub failed: FailedReads,
 }
 
 /// `SearchStats` without `lastIndexedAt`, which desktop always reports as null.
@@ -175,6 +181,7 @@ pub fn search_all(
     }
     let active = active_types(&query.filter);
     let mut groups = Vec::new();
+    let mut failed = Vec::new();
     for kind in &active {
         match group(data, index, text, query, *kind) {
             Ok(results) if results.is_empty() => {}
@@ -182,7 +189,7 @@ pub fn search_all(
                 kind: *kind,
                 results,
             }),
-            Err(error) => eprintln!("memry search: the {kind:?} group failed: {error}"),
+            Err(error) => failed.push((*kind, error)),
         }
     }
     if !semantic.is_empty() {
@@ -199,6 +206,7 @@ pub fn search_all(
     GroupedResponse {
         groups,
         total_count,
+        failed,
     }
 }
 
@@ -248,28 +256,30 @@ fn group(
 }
 
 /// Desktop's `quickSearch`: five per group, every group, then the best twenty by
-/// normalised score (`search.ts:661-685`).
+/// normalised score (`search.ts:661-685`), and the types whose read failed, for the caller to
+/// log.
 pub fn quick_search(
     data: &Connection,
     index: &Connection,
     text: &str,
     note_file_types: &[String],
     semantic: &[SemanticHit],
-) -> Vec<GroupedItem> {
+) -> (Vec<GroupedItem>, FailedReads) {
     let query = GroupedQuery {
         text: text.to_owned(),
         note_file_types: note_file_types.to_vec(),
         limit: QUICK_GROUP_LIMIT,
         ..GroupedQuery::default()
     };
-    let mut results: Vec<GroupedItem> = search_all(data, index, &query, semantic)
+    let response = search_all(data, index, &query, semantic);
+    let mut results: Vec<GroupedItem> = response
         .groups
         .into_iter()
         .flat_map(|group| group.results)
         .collect();
     results.sort_by(|a, b| b.normalized_score.total_cmp(&a.normalized_score));
     results.truncate(QUICK_LIMIT);
-    results
+    (results, response.failed)
 }
 
 /// Desktop's `getSearchStats` (`search.ts:687-737`) over the live rows of `data.db`.

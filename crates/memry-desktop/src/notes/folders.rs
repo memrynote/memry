@@ -34,7 +34,7 @@ use crate::locks::Locks;
 use crate::session::OpenVault;
 use crate::shell::file_open::Resolution;
 use crate::vault::config::read_vault_config;
-use crate::vault::folder_file::{self, FolderConfigView, FolderFileError};
+use crate::vault::folder_file::{self, FolderConfigView, FolderFile, FolderFileError};
 use crate::vault::layout::{ATTACHMENTS_DIR, CANVAS_DIR};
 use crate::vault::path_key::folded_key;
 use crate::vault::paths::resolve_vault_file;
@@ -334,9 +334,9 @@ pub fn config(open: &OpenVault, folder: &str) -> Result<Option<FolderConfigView>
     Ok(Some(config))
 }
 
-/// `notes:get-folder-template`.
-pub fn template(open: &OpenVault, folder: &str) -> Result<Option<String>, NotesError> {
-    let root = open.path.as_path();
+/// `notes:get-folder-template` in the vault at `root`: a read of the folder files alone, so a
+/// process with no device (the command line) reads it.
+pub fn template(root: &Path, folder: &str) -> Result<Option<String>, NotesError> {
     Ok(folder_file::template_of(root, &vault_folder(root, folder)?))
 }
 
@@ -396,12 +396,41 @@ impl NotesService {
 
     /// `notes:set-folder-config`: the icon, the template and `inherit` in the folder's file,
     /// which keeps its views; then the icon in the folder's record. An absent icon keeps the
-    /// one the folder shows ([`shown_icon`]).
+    /// one the folder shows ([`shown_icon`]); an absent `inherit` is `true`, as
+    /// `FolderConfigSchema` defaults it.
     pub fn set_folder_config(
         &self,
         open: &OpenVault,
         folder: &str,
         input: &FolderConfigInput,
+    ) -> Result<(), NotesError> {
+        let inherit = input.inherit.unwrap_or(true);
+        self.write_folder_config(open, folder, input, |_| inherit)
+    }
+
+    /// The folder's own template set (`Some`) or cleared (`None`), its icon and `inherit` kept
+    /// as the file holds them when it is written, so a change the app makes between a read and
+    /// this write is not lost (`folders template` of the command line).
+    pub fn set_folder_template(
+        &self,
+        open: &OpenVault,
+        folder: &str,
+        template: Option<String>,
+    ) -> Result<(), NotesError> {
+        let input = FolderConfigInput {
+            icon: None,
+            template,
+            inherit: None,
+        };
+        self.write_folder_config(open, folder, &input, FolderFile::inherit)
+    }
+
+    fn write_folder_config(
+        &self,
+        open: &OpenVault,
+        folder: &str,
+        input: &FolderConfigInput,
+        inherit: impl FnOnce(&FolderFile) -> bool,
     ) -> Result<(), NotesError> {
         let root = open.path.as_path();
         let folder = vault_folder(root, folder)?;
@@ -412,11 +441,8 @@ impl NotesService {
                 Some(given) => given.clone(),
                 None => shown_icon(recorded, || file.icon().map(str::to_owned)),
             };
-            file.set(
-                icon.as_deref(),
-                input.template.as_deref(),
-                input.inherit.unwrap_or(true),
-            );
+            let inherit = inherit(file);
+            file.set(icon.as_deref(), input.template.as_deref(), inherit);
         })?;
         if folder.is_empty() || valid_path(&folder).is_err() {
             return Ok(());

@@ -153,7 +153,7 @@ fn custom(vault: &VaultContext, id: &str) -> Result<Option<Template>, CliError> 
         .map_err(storage_error)
 }
 
-fn require_custom(vault: &VaultContext, id: &str) -> CliResult {
+pub(crate) fn require_custom(vault: &VaultContext, id: &str) -> CliResult {
     match custom(vault, id)? {
         Some(_) => Ok(()),
         None => Err(CliError(format!("Template not found: {id}"))),

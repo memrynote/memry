@@ -88,6 +88,15 @@ const PREFIX = {
   'runVaultAdmin#0': 'vault'
 }
 
+// The commands no `case` label names, each found by its line inside its function so the entry
+// follows the code: `runSearch`'s default searches the words after `search`, and
+// `runFolderTools` answers `folders template` from an `if`. A `<word>` in a key stands for any
+// word that is not another key's.
+const UNLABELLED = [
+  { fn: 'runSearch', line: /^\s+default:/, key: 'search <text>' },
+  { fn: 'runFolderTools', line: /subcommand !== 'template'/, key: 'folders template' }
+]
+
 function manifest() {
   const dir = path.join(repo, 'apps/cli/src')
   const files = [
@@ -120,6 +129,16 @@ function manifest() {
           if (!(current in PREFIX))
             throw new Error(`no prefix for ${current} (${file}:${index + 1})`)
         }
+        for (const unlabelled of UNLABELLED) {
+          if (unlabelled.fn !== fn || !unlabelled.line.test(line)) continue
+          if (unlabelled.found) throw new Error(`${unlabelled.key} matched twice`)
+          unlabelled.found = true
+          entries.push({
+            key: unlabelled.key,
+            file: path.relative(repo, file).split(path.sep).join('/'),
+            line: index + 1
+          })
+        }
         for (const match of line.matchAll(/case '([^']+)'/g)) {
           if (!current) throw new Error(`case outside a switch at ${file}:${index + 1}`)
           entries.push({
@@ -130,6 +149,8 @@ function manifest() {
         }
       })
   }
+  const missing = UNLABELLED.filter((unlabelled) => !unlabelled.found)
+  if (missing.length > 0) throw new Error(`not found: ${missing.map((m) => m.key).join(', ')}`)
   return entries
 }
 

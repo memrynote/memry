@@ -1,11 +1,12 @@
 //! `search` and `graph` (`runSearch`, `runGraph`, `apps/cli/src/cli-commands-misc.ts:340-404`)
 //! over the app's owners: the counts, tags and graph of core `Search`, and the recently opened
-//! results of `memry_desktop::search`. The reads open the vault to read; `add-reason` and
-//! `clear-reasons` open it under the device, as the app's own writes of the recents do. A full
-//! text search (`search <query>`) is not ported yet.
+//! results of `memry_desktop::search`, and a text search on the app's searcher
+//! ([`search_text`]). The reads open the vault to read; `add-reason` and `clear-reasons` open it
+//! under the device, as the app's own writes of the recents do.
 
 use std::sync::Arc;
 
+use memry_core::api::errors::StorageError;
 use memry_core::api::search::Search;
 use memry_desktop::search::view::{self, AddReasonInput, ContentType, SearchStats};
 use memry_desktop::search::{self as owner, AddError};
@@ -16,7 +17,7 @@ use crate::context::{VaultContext, storage_error};
 use crate::output::print;
 use crate::parse::ParsedCli;
 use crate::values::{parse_number, require_first};
-use crate::{CliError, CliIo, CliResult, Opener, not_ported};
+use crate::{CliError, CliIo, CliResult, Opener, search_text};
 
 /// The usage error of `runGraph` (`cli-commands-misc.ts:356`).
 const GRAPH_USAGE: &str = "Usage: memrynote [--vault <path>] graph data|local";
@@ -25,7 +26,10 @@ const GRAPH_USAGE: &str = "Usage: memrynote [--vault <path>] graph data|local";
 pub(crate) fn opener(parsed: &ParsedCli) -> Opener {
     match parsed.subcommand.as_deref() {
         Some("add-reason" | "clear-reasons") => Opener::Domain(write),
-        _ => Opener::Read(read),
+        Some("stats" | "rebuild-index" | "reasons" | "tags") => Opener::Read(read),
+        // `app.search` answers `[]` for a query that is blank once trimmed.
+        _ if search_text::query(parsed).trim().is_empty() => Opener::Read(search_text::empty),
+        _ => Opener::Read(search_text::run),
     }
 }
 
@@ -38,7 +42,7 @@ fn read(parsed: &ParsedCli, io: &mut dyn CliIo, vault: &VaultContext) -> CliResu
             owner::reasons(&vault.vault).map_err(storage_error)?,
         )),
         Some("tags") => Value::from(search(vault)?.all_tag_names().map_err(storage_error)?),
-        _ => return Err(not_ported(parsed)),
+        _ => unreachable!("search::opener routes only the reads here"),
     };
     print(io, parsed.json, Some(&value));
     Ok(())
@@ -95,12 +99,15 @@ fn stats(vault: &VaultContext) -> Result<SearchStats, CliError> {
 
 /// The vault's search over its index as the app keeps it: an index that needs a rebuild is
 /// left for the app.
-fn search(vault: &VaultContext) -> Result<Arc<Search>, CliError> {
-    vault.vault.search_keeping_index().map_err(|error| {
-        CliError(format!(
-            "The search index cannot be read here ({error}). Open MemryNote, which repairs it, then run this command again."
-        ))
-    })
+pub(crate) fn search(vault: &VaultContext) -> Result<Arc<Search>, CliError> {
+    vault.vault.search_keeping_index().map_err(index_unreadable)
+}
+
+/// A read of the search index that failed: the app repairs it, the command line does not.
+pub(crate) fn index_unreadable(error: StorageError) -> CliError {
+    CliError(format!(
+        "The search index cannot be read here ({error}). Open MemryNote, which repairs it, then run this command again."
+    ))
 }
 
 /// A view of the app's owner as JSON, in its fields' order.
@@ -134,7 +141,8 @@ pub(crate) fn graph(parsed: &ParsedCli, io: &mut dyn CliIo, vault: &VaultContext
 
 #[cfg(test)]
 mod tests {
-    /// Search reason writes open the domain owners; stats, reasons, tags and the graph need no device.
+    /// Search reason writes open the domain owners; stats, reasons, tags, a text search, a
+    /// search with no words and the graph need no device.
     #[test]
     fn search_writes_open_the_domain_and_reads_open_to_read() {
         for line in ["search add-reason a note", "search clear-reasons"] {
@@ -144,9 +152,12 @@ mod tests {
             );
         }
         for line in [
+            "search alpha",
+            "search stat",
             "search stats",
             "search reasons",
             "search tags",
+            "search",
             "graph data",
         ] {
             assert!(

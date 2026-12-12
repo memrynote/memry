@@ -92,6 +92,7 @@ mod saved_filters;
 
 // search
 mod search;
+mod search_text;
 
 // settings
 mod settings;

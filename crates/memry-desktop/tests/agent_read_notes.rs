@@ -117,6 +117,38 @@ async fn search_notes_answers_electrons_note_summary_with_sync() {
     assert_eq!(titles, [&json!("beta")]);
 }
 
+/// A note search whose index read fails is the tool's error, never an empty list the agent takes
+/// for "no such notes".
+#[tokio::test(flavor = "multi_thread")]
+async fn search_notes_fails_on_an_index_it_cannot_read() {
+    let app = app();
+    let index = app
+        .e
+        .session
+        .current()
+        .unwrap()
+        .path
+        .join(".memry/core/index.db");
+    // A notes table the index keeps by name and no search can read.
+    rusqlite::Connection::open(&index)
+        .unwrap()
+        .execute_batch("DROP TABLE fts_notes; CREATE TABLE fts_notes(x);")
+        .unwrap();
+
+    let (refused, error) = app
+        .reply("vault_search_notes", json!({ "query": "zebracorn" }))
+        .await;
+    assert!(refused, "{error}");
+    assert_eq!(error["code"], json!("INTERNAL"), "{error}");
+    assert!(
+        error["message"]
+            .as_str()
+            .unwrap()
+            .starts_with("The search index cannot be read: "),
+        "{error}"
+    );
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn list_folder_lists_direct_children_or_everything_below() {
     let app = app();

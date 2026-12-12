@@ -241,7 +241,7 @@ pub async fn notes_get_folder_template<R: Runtime>(
     folder_path: String,
 ) -> Result<Option<String>, CommandError> {
     blocking("notes_get_folder_template", move || {
-        folders::template(&open_vault(&app)?, &folder_path).map_err(|error| failed(&error))
+        folders::template(&open_vault(&app)?.path, &folder_path).map_err(|error| failed(&error))
     })
     .await
 }
