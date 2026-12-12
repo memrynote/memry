@@ -27,6 +27,15 @@
     "output": "{\"id\":\"<id1>\"} \"<id2>\" <id1> x0123456789abcdef0123456789abcdef"
   },
   {
+    "input": "{\"id\":\"inbox_V1St-GXR8_Z5\"} inbox_V1St-GXR8_Z5 xinbox_V1St-GXR8_Z5 inbox_kickoff_notes note_V1St-GXR8_Z5x",
+    "dirs": {
+      "tmp": "/tmp/x",
+      "vault": "/tmp/x/vault",
+      "home": "/tmp/x/home"
+    },
+    "output": "{\"id\":\"<id1>\"} <id1> xinbox_V1St-GXR8_Z5 inbox_kickoff_notes note_V1St-GXR8_Z5x"
+  },
+  {
     "input": "2026-01-02T03:04:05.678Z 2026-01-02T03:04:05Z 2026-01-02T03:04:05.678+03:00 2026-01-02",
     "dirs": {
       "tmp": "/tmp/x",
@@ -70,6 +79,15 @@
       "home": "/tmp/x/home"
     },
     "output": "{\"restoreSessionOnStart\":true,\"id\":\"<id1>\"} {\n  \"reviewReminderEnabled\": false\n}"
+  },
+  {
+    "input": "{\"note_FTal-M3VKwNz\":\"person\",\"V1StGXR8_Z5jdHi6B-myT\":1}",
+    "dirs": {
+      "tmp": "/tmp/x",
+      "vault": "/tmp/x/vault",
+      "home": "/tmp/x/home"
+    },
+    "output": "{\"<id1>\":\"person\",\"V1StGXR8_Z5jdHi6B-myT\":1}"
   },
   {
     "input": "{\"id\":\"filter_2Mngat32UAXx\"} \"rem_V1StGXR8_Z5jdHi6B-myT\" rem_short",

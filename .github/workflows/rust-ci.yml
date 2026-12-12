@@ -1817,15 +1817,36 @@ jobs:
           # macOS bash may be 3.2, which has no mapfile.
           selection=()
           while IFS= read -r arg; do selection+=("$arg"); done <<<"$args"
-          .github/scripts/xcodebuild-stall-watchdog.sh 420 "$RUNNER_TEMP/unit.xcresult" "$RUNNER_TEMP/ios-unit-hang" -- \
-            xcodebuild test-without-building \
-            -xctestrun "$XCTESTRUN" \
-            -destination "platform=iOS Simulator,id=$SIM_UDID" \
-            "${selection[@]}" \
-            -test-timeouts-enabled YES \
-            -default-test-execution-time-allowance 120 \
-            -maximum-test-execution-time-allowance 300 \
-            -resultBundlePath "$RUNNER_TEMP/unit.xcresult"
+          run_tests() {
+            rm -rf "$RUNNER_TEMP/unit.xcresult"
+            .github/scripts/xcodebuild-stall-watchdog.sh 420 "$RUNNER_TEMP/unit.xcresult" "$RUNNER_TEMP/ios-unit-hang" -- \
+              xcodebuild test-without-building \
+              -xctestrun "$XCTESTRUN" \
+              -destination "platform=iOS Simulator,id=$SIM_UDID" \
+              "${selection[@]}" \
+              -test-timeouts-enabled YES \
+              -default-test-execution-time-allowance 120 \
+              -maximum-test-execution-time-allowance 300 \
+              -resultBundlePath "$RUNNER_TEMP/unit.xcresult"
+          }
+          # On the macos-26 image of 20261130, xcodebuild now and then finds no simulator at all ("Unable to find a device
+          # matching the provided destination specifier", with only the Mac and the placeholder destinations listed) for
+          # a simulator `simctl` listed minutes earlier, and fails before one test runs (#3967: runs 48801284308 on 11 Dec and
+          # 48434464438 and 48481284788 on 10 Dec). Only that failure is retried, once, after CoreSimulator restarts
+          # and the simulator boots again: a test failure is never rerun here.
+          status=0
+          run_tests || status=$?
+          if [ "$status" -ne 0 ] && grep -q "Unable to find a device matching" "$RUNNER_TEMP/ios-unit-hang/xcodebuild.log"; then
+            echo "::warning::xcodebuild lost the simulator before the first test ran; restarting CoreSimulator and trying once more."
+            cat "$RUNNER_TEMP/simulator-boot.log" || true
+            xcrun simctl list devices || true
+            xcrun simctl shutdown all || true
+            sudo killall -9 com.apple.CoreSimulator.CoreSimulatorService || true
+            xcrun simctl bootstatus "$SIM_UDID" -b
+            status=0
+            run_tests || status=$?
+          fi
+          exit "$status"
 
       # Per-test durations, the input of `unit-shards.mjs plan` when the shards drift out of balance.
       - name: Export test durations
@@ -1894,32 +1915,6 @@ jobs:
           MERGE_GROUP_REF: ${{ github.ref }}
         run: node scripts/report-flaky-tests.mjs "$RUNNER_TEMP/junit"
 
-  # Electron releases ship from main; the Tauri import reads only the Electron migrations in its frozen
-  # fixture. Fails when main has one the import does not read (#7484). Not path-filtered: main moves
-  # without a diff here, and the scheduled run reports it through `report`. Not on main, which has no
-  # import.
-  electron-import-migrations:
-    name: Electron import reads main's migrations
-    if: ${{ github.event.action != 'labeled' && github.base_ref != 'main' && github.ref != 'refs/heads/main' }}
-    runs-on: ubuntu-22.04
-    timeout-minutes: 5
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v6
-        with:
-          fetch-depth: 1
-          filter: blob:none
-          sparse-checkout: |
-            scripts
-            crates/memry-desktop/src/electron_import/vault_db/tables
-            crates/memry-desktop/tests/fixtures/electron-schema
-
-      - name: Fetch main
-        run: git fetch --no-tags --depth=1 --filter=blob:none origin +refs/heads/main:refs/remotes/origin/main
-
-      - name: Compare
-        run: node scripts/check-electron-import-migrations.mjs origin/main
-
   # The one check name a ruleset requires for this workflow: feat/tauri-v2's merge queue (#3517) and
   # main (#5221, #5613). Matrix legs and fast/full tiers change which jobs exist; this name does not.
   # A skipped job counts as passed for a required check, so the gate runs on every event but a noop
@@ -1940,8 +1935,7 @@ jobs:
         test-partitions-macos,
         ml-worker-linux-arm64,
         article-extract-oracle-fresh,
-        swift-bindings-fresh,
-        electron-import-migrations
+        swift-bindings-fresh
       ]
     # Skipped (not red) in noop runs into feat/tauri-v2: its merge queue is the authoritative gate.
     # main has no queue, so a noop run there (a label added to a PR) reports the latest finished

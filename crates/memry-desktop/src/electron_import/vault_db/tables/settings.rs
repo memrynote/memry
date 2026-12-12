@@ -19,13 +19,14 @@
 //! - Electron's flat `journal.defaultTemplate` and `journal.weekdayTemplates` rows
 //!   ([`fold_templates`]) become the paths the synced record does not clock, the one place the
 //!   core reads them, valued as Electron's reader reads the rows;
-//! - Readwise run state, the sync state rows and a tag rename cut off mid-run wait for their
-//!   stages;
+//! - the Readwise run state ([`READWISE_RUN_STATE`]) goes to `readwise_run_state` under its
+//!   key without the `readwise.` prefix, value text unchanged, and never into `local_settings`;
+//! - the sync state rows and a tag rename cut off mid-run wait for their stages;
 //! - every other row is device-local and lands in `local_settings` under its key, value
 //!   verbatim (`ai-inline` with its key: the desktop `InlineAiStore` moves it into the keychain
 //!   on its first read). A key outside [`KNOWN_LOCAL_KEYS`] is copied too and counted.
 
-use memry_core::storage::import::{ImportLocalSetting, ImportRecord};
+use memry_core::storage::import::{ImportLocalSetting, ImportReadwiseRunState, ImportRecord};
 use memry_core::storage::repositories::instants::to_epoch_ms;
 use memry_core::sync::server_vault::META_SERVER_VAULT_ID;
 use serde_json::{Map, Value};
@@ -95,7 +96,9 @@ fn binds_server_vault(ctx: &TableCtx<'_>, value: &str) -> Result<bool, ImportErr
 /// next start, so a vault holding one is refused until it has.
 const TAG_RENAME_JOB: &str = "tags.renameJob";
 
-/// The Readwise run state (`readwise/run-state.ts`), owned by Step 33's `readwise_run_state`.
+/// The Readwise run state (`readwise/sync-state.ts:13-21`), owned by Step 33's
+/// `readwise_run_state` (`readwise/run_state.rs`) under the key after [`READWISE_PREFIX`].
+const READWISE_PREFIX: &str = "readwise.";
 const READWISE_RUN_STATE: [&str; 9] = [
     "readwise.cursor",
     "readwise.errorToastShown",
@@ -207,6 +210,8 @@ pub enum SettingRule {
     Skip(&'static str),
     /// Carried once the named stage writes it; a source holding it fails with `NotReady`.
     Pending(&'static str),
+    /// A `readwise_run_state` row.
+    ReadwiseRunState,
     /// A field of a core group's `local_settings` row.
     GroupField {
         group: &'static str,
@@ -226,7 +231,7 @@ pub fn rule(key: &str) -> SettingRule {
         // The sync state table's rules (`sync_state.rs`): session status, then 36c3's keys.
         "lastSyncAt" => SettingRule::Skip("settingsSessionStatus"),
         "syncPaused" | "quarantinedItems" => SettingRule::Pending("36c3"),
-        key if READWISE_RUN_STATE.contains(&key) => SettingRule::Pending("36f"),
+        key if READWISE_RUN_STATE.contains(&key) => SettingRule::ReadwiseRunState,
         // A row under a `GROUP_FIELDS` group's own name (only a raw `set` writes one) is never
         // read by Electron's `readScalarGroup`; imported, the core's group read would take its
         // fields over the defaults Electron showed.
@@ -276,6 +281,7 @@ pub fn settings(ctx: &mut TableCtx<'_>) -> Result<TableStats, ImportError> {
     let mut synced: (Option<&Row>, Option<&Row>) = (None, None);
     let mut templates: (Option<&Row>, Option<&Row>) = (None, None);
     let mut local = Vec::new();
+    let mut run_state = Vec::new();
     let mut unknown = 0;
     let mut grouped: Vec<(&str, Map<String, Value>, i64)> = Vec::new();
     for row in &rows {
@@ -299,6 +305,11 @@ pub fn settings(ctx: &mut TableCtx<'_>) -> Result<TableStats, ImportError> {
                     detail: format!("settings key of stage {stage} reached its importer"),
                 });
             }
+            SettingRule::ReadwiseRunState => run_state.push(ImportReadwiseRunState {
+                key: row.key[READWISE_PREFIX.len()..].to_owned(),
+                value: row.value.clone(),
+                modified_at: row.updated_at,
+            }),
             SettingRule::GroupField {
                 group,
                 field,
@@ -329,7 +340,8 @@ pub fn settings(ctx: &mut TableCtx<'_>) -> Result<TableStats, ImportError> {
     if unknown > 0 {
         stats.notices.push(("unknownSettingsKeys", unknown));
     }
-    stats.written += local.len() as u64;
+    ctx.writer.put_readwise_run_state(&run_state)?;
+    stats.written += (local.len() + run_state.len()) as u64;
     local.extend(
         grouped
             .into_iter()
