@@ -48,9 +48,14 @@ const profile = join(root, 'Application Support', 'memrynote')
 const vault = join(root, 'Documents', 'Fixture Vault ğ')
 /** The app's `MEMRY_DEVICE`, fixed before launch so the profile's sync accounts can carry it. */
 const device = `e2e-${randomUUID()}`
-/** Electron's sync service (`KEYCHAIN_ENTRIES`); the tokens are stored as base64 of the text. */
+/**
+ * Electron's sync service (`KEYCHAIN_ENTRIES`). `expected.plaintexts` holds each item as Electron
+ * stored it: the tokens are already base64 of their text (`storeToken` -> `storeKey`).
+ */
 const SYNC_SERVICE = 'com.memry.sync'
-const TOKENS = new Set(['access-token', 'refresh-token', 'setup-token'])
+const TOKENS = ['access-token', 'refresh-token', 'setup-token']
+/** The e2e build's credential file (`seams/secure_store/e2e_file.rs`): `service\0account` -> bytes. */
+const E2E_SECURE_STORE = 'e2e-secure-store.json'
 
 /**
  * Electron's macOS safeStorage ciphertext of `plain`, base64 as `secure-secrets.json` holds it:
@@ -69,7 +74,7 @@ function sealed(plain: string): string {
  * Electron migrations the capture predates applied. The unsynced Inbox capture is removed: a
  * vault with a sync device that still owes one is refused (`never_synced.rs` `refuse_if_owed`).
  * The sync secrets are re-sealed under this run's `MEMRY_DEVICE` accounts, as an Electron
- * started with that device names them, with the tokens base64 as `storeToken` writes them.
+ * started with that device names them, each sealed as the fixture stored it.
  * Returns the fixture's task.
  */
 function installFixture(): { id: string; title: string } {
@@ -108,7 +113,7 @@ function installFixture(): { id: string; title: string } {
   secrets.entries[SYNC_SERVICE] = Object.fromEntries(
     Object.entries(expected.plaintexts[SYNC_SERVICE]).map(([account, plain]) => [
       `${account}-${device}`,
-      sealed(TOKENS.has(account) ? Buffer.from(plain).toString('base64') : plain)
+      sealed(plain)
     ])
   )
   writeFileSync(secretsFile, JSON.stringify(secrets, null, 2))
@@ -250,6 +255,17 @@ test('the first launch imports the Electron profile once and leaves it untouched
     skipped: []
   })
   expect(snapshot(profile)).toEqual(before)
+  // The keychain holds each token's text, decoded once from Electron's base64: a profile sealed
+  // with the base64 encoded twice would leave the base64 text here.
+  const store = JSON.parse(
+    readFileSync(join(app.dirs.appDataDir, E2E_SECURE_STORE), 'utf8')
+  ) as Record<string, number[]>
+  for (const account of TOKENS) {
+    const raw = Buffer.from(expected.plaintexts[SYNC_SERVICE][account], 'base64').toString('utf8')
+    expect(raw).toMatch(/^fixture[.-]/)
+    const held = store[`com.memrynote.memry\0${account}-${device}`]
+    expect(held && Buffer.from(held).toString('utf8')).toBe(raw)
+  }
 
   const savedText = readFileSync(report, 'utf8')
   await restart(app)

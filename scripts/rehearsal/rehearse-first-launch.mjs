@@ -3,30 +3,42 @@
 // Work "Rehearsal on real copies" and the acceptance row "Rehearsal on real vault copies").
 //
 //   node scripts/rehearsal/rehearse-first-launch.mjs --app <MemryNote binary> --out <empty dir>
-//     [--profile <dir>] [--vault <path>]... [--sync <url>] [--timeout <s>]
+//     [--profile <dir>] [--vault <path>]... [--timeout <s>]
 //
-// macOS only. Reads the profile (default `~/Library/Application Support/memrynote`) and the
-// vaults its `memry-config.json` lists, and never writes to them: it copies the profile to
+// macOS only. `--app` is the executable inside the `.app`, of a non-production build (below).
+//
+// Copies. The script reads the profile (default `~/Library/Application Support/memrynote`) and
+// the vaults its `memry-config.json` lists, and never writes to them. It copies the profile to
 // `<out>/profile` and each chosen vault (default: every listed one outside the profile) to
-// `<out>/vaults/<n>-<name>`, points the copy's config and bulk-apply journal at the copies, and
-// drops the vaults it did not copy from the copy's config. The Sandbox vault stays inside the
-// profile copy, where the migration leaves it out. Then it starts the Tauri build with
-// `MEMRY_APP_DATA_DIR=<out>/app-data` and `MEMRY_ELECTRON_PROFILE_DIR=<out>/profile`, waits for the
-// migration's marker or a failed report, stops the app and checks:
-//   - the report has no failure and every imported vault passed checks 1-8;
-//   - the real profile and the real vaults' `.memry` trees hash as before;
-//   - the profile copy hashes as before (the migration writes nothing into a profile).
-// It writes `<out>/report.json` with the copies' paths shortened to `<out>` and the home folder to
-// `~`; the report holds counts, ids and check names, no note content. Exit 0 only when every
-// check holds.
+// `<out>/vaults/<n>-<name>`. It points the copy's config and bulk-apply journal at the copies and
+// drops the vaults it did not copy. It throws when any config string still names a real vault or
+// the real profile. The Sandbox vault stays inside the profile copy, where the migration leaves it
+// out. `--out` may not lie inside the profile or a listed vault, nor hold either.
+//
+// No network. A production build ignores `SYNC_SERVER_URL` (`crates/memry-desktop/src/config.rs`
+// `RuntimeConfig::resolve`), and with the migrated tokens it would sign in and sync the copies
+// against the real account. So before the copies exist, the script starts `--app` once over an
+// empty profile and data dir with `SYNC_SERVER_URL` and `TELEMETRY_ENDPOINT` on a closed local
+// port. It reads the app's own `runtime config: env <env>, sync server <url>` log line
+// (`apps/desktop-tauri/src-tauri/src/shell/services.rs`) and refuses unless the env is not
+// production and the URL is the closed port. The rehearsal run checks the same line again and
+// stops the app at once when it differs or does not appear. A first sync pass against production
+// is out of this script's scope: it needs Kaan's approval and a run of its own.
 //
 // The keychain. The secrets phase decrypts with the login keychain's `memrynote Safe Storage`
-// item (macOS asks once) and writes this app's sync items under `com.memrynote.memry`, as a real
-// first launch does. The script refuses to start while that service holds one of the five sync
-// accounts, and prints the `security delete-generic-password` lines that remove what the run left,
-// so the real migration later finds the slots empty.
-// Sync. `SYNC_SERVER_URL` defaults to a closed local port, so the copy never pushes to the real
-// account. `--sync <url>` (production, for the "first sync pass" row) needs Kaan's approval.
+// item (macOS asks once) and writes this app's items under `com.memrynote.memry` and
+// `com.memrynote.memry.<rest>` (`electron_import/secrets_import.rs`). The script lists those
+// services' items (names only: `security dump-keychain` without `-d`) before the probe. Whatever
+// the probe or the run added is deleted on every exit: a normal end, an error, or SIGINT, SIGTERM
+// or SIGHUP. Items present before are never touched. A ledger in the home folder records a run
+// in progress. If it is still there, the last run did not clean up: the script refuses to start
+// and prints the items to check.
+//
+// Checks, after the app exited: the report has no failure and every imported vault passed checks
+// 1-8; the real profile and every real vault hash as before (the whole tree); the profile copy
+// hashes as before (the migration writes nothing into a profile). `<out>/report.json` is the
+// report with the copies' paths shortened to `<out>` and the home folder to `~`. It holds counts,
+// ids and check names, no note content. Exit 0 only when every check holds.
 import { spawn, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import {
@@ -37,6 +49,7 @@ import {
   readdirSync,
   readFileSync,
   readlinkSync,
+  rmSync,
   writeFileSync
 } from 'node:fs'
 import os from 'node:os'
@@ -51,15 +64,9 @@ const JOURNAL = 'sync-bulk-apply-journal.json'
 const MARKER = 'electron-import.json'
 const REPORT = 'electron-import-report.json'
 const KEYCHAIN_SERVICE = 'com.memrynote.memry'
-const SYNC_ACCOUNTS = [
-  'master-key',
-  'device-signing-key',
-  'access-token',
-  'refresh-token',
-  'setup-token'
-]
 const APP_PROCESS = 'memrynote'
-const CLOSED_PORT = 'http://127.0.0.1:9'
+export const CLOSED_PORT = 'http://127.0.0.1:9'
+const LEDGER = path.join(os.homedir(), '.memry-first-launch-rehearsal.json')
 
 const inside = (child, parent) => child === parent || child.startsWith(parent + path.sep)
 
@@ -106,6 +113,38 @@ export function rewriteProfile(config, journal, { profile, profileCopy, vaults }
   return { config: out, journal: outJournal }
 }
 
+/**
+ * The generic-password items of `security dump-keychain` (attributes only) whose service is this
+ * app's, `com.memrynote.memry` or `com.memrynote.memry.<rest>`, as `service\0account` keys.
+ */
+export function appKeychainItems(dump) {
+  const items = new Set()
+  for (const block of dump.split(/^keychain: /m)) {
+    if (!/^class: "genp"$/m.test(block)) continue
+    const attr = (name) => {
+      const line = block.match(new RegExp(`^\\s*"${name}"<blob>=(.*)$`, 'm'))?.[1] ?? '<NULL>'
+      if (line === '<NULL>') return ''
+      // A value with bytes outside printable ASCII prints as hex first: `0x<hex>  "<escaped>"`.
+      const hex = line.match(/^0x([0-9A-Fa-f]*)/)
+      if (hex) return Buffer.from(hex[1], 'hex').toString('utf8')
+      const quoted = line.match(/^"(.*)"$/)
+      if (!quoted) throw new Error(`a keychain ${name} the script cannot read: ${line}`)
+      return quoted[1]
+    }
+    const service = attr('svce')
+    if (service === KEYCHAIN_SERVICE || service.startsWith(`${KEYCHAIN_SERVICE}.`)) {
+      items.add(`${service}\0${attr('acct')}`)
+    }
+  }
+  return items
+}
+
+/** The env and sync URL of the app's `runtime config` log line, or null before it is written. */
+export function runtimeConfig(logText) {
+  const line = logText.match(/runtime config: env (\S+), sync server (\S+)/)
+  return line && { env: line[1], syncServer: line[2] }
+}
+
 function treeHash(root) {
   const hash = createHash('sha256')
   const walk = (dir, rel) => {
@@ -129,14 +168,73 @@ function treeHash(root) {
 
 const readJson = (file) => JSON.parse(readFileSync(file, 'utf8'))
 const running = () => spawnSync('pgrep', ['-x', '-i', APP_PROCESS]).status === 0
-/** The sync accounts this app's keychain service holds: names only, never a secret. */
-const heldAccounts = () =>
-  SYNC_ACCOUNTS.filter(
-    (account) =>
-      spawnSync('security', ['find-generic-password', '-s', KEYCHAIN_SERVICE, '-a', account], {
-        stdio: 'ignore'
-      }).status === 0
-  )
+
+function keychainItems() {
+  const dump = spawnSync('security', ['dump-keychain'], { encoding: 'utf8', maxBuffer: 1 << 28 })
+  if (dump.status !== 0) throw new Error(`security dump-keychain failed: ${dump.stderr}`)
+  return appKeychainItems(dump.stdout)
+}
+
+function readLogs(dir) {
+  if (!existsSync(dir)) return ''
+  return readdirSync(dir, { recursive: true })
+    .map((name) => path.join(dir, name))
+    .filter((file) => lstatSync(file).isFile())
+    .map((file) => readFileSync(file, 'utf8'))
+    .join('\n')
+}
+
+/** Starts `app`; `stop()` ends it (SIGTERM, then SIGKILL after 30 s) and resolves on its exit. */
+function launch(app, env) {
+  const child = spawn(app, [], { env, stdio: 'ignore' })
+  const exited = new Promise((resolve) => {
+    if (child.exitCode !== null || child.signalCode !== null) resolve()
+    child.once('exit', resolve)
+    child.once('error', resolve)
+  })
+  const stop = async () => {
+    if (child.exitCode === null && child.signalCode === null) child.kill('SIGTERM')
+    const killed = setTimeout(() => child.kill('SIGKILL'), 30_000)
+    await exited
+    clearTimeout(killed)
+  }
+  return { child, exited: () => child.exitCode !== null || child.signalCode !== null, stop }
+}
+
+/**
+ * Waits up to `seconds` for the app's runtime config line under `logDir`; throws (the caller
+ * stops the app) unless the build honours the closed port.
+ */
+async function requireClosedPort(logDir, app, seconds) {
+  const deadline = Date.now() + seconds * 1000
+  for (;;) {
+    const config = runtimeConfig(readLogs(logDir))
+    if (config) {
+      if (config.env === 'production' || config.syncServer !== CLOSED_PORT) {
+        throw new Error(`the build syncs to ${config.syncServer} (${config.env}); use a dev build`)
+      }
+      return
+    }
+    if (app.exited() || Date.now() > deadline) {
+      throw new Error('the app wrote no runtime config line; it cannot be shown to stay offline')
+    }
+    await sleep(200)
+  }
+}
+
+function offlineEnv(dirs) {
+  const env = {
+    ...process.env,
+    MEMRY_APP_DATA_DIR: dirs.appData,
+    MEMRY_ELECTRON_PROFILE_DIR: dirs.profile,
+    MEMRY_TEST_LOG_DIR: dirs.logs,
+    SYNC_SERVER_URL: CLOSED_PORT,
+    TELEMETRY_ENDPOINT: CLOSED_PORT
+  }
+  delete env.MEMRY_DEVICE
+  delete env.MEMRY_ENV
+  return env
+}
 
 async function main(argv) {
   const { values } = parseArgs({
@@ -146,27 +244,31 @@ async function main(argv) {
       out: { type: 'string' },
       profile: { type: 'string' },
       vault: { type: 'string', multiple: true },
-      sync: { type: 'string' },
       timeout: { type: 'string', default: '900' }
     }
   })
   if (process.platform !== 'darwin') throw new Error('macOS only')
   if (!values.app || !values.out) throw new Error('--app and --out are required')
+  if (existsSync(LEDGER)) {
+    throw new Error(
+      `${LEDGER} exists: an earlier rehearsal did not finish its keychain cleanup. Remove the ` +
+        `${KEYCHAIN_SERVICE} items it lists under "before" as absent, then delete the file.`
+    )
+  }
   const profile = path.resolve(
     values.profile ?? path.join(os.homedir(), 'Library/Application Support/memrynote')
   )
-  const out = path.resolve(values.out)
-  if (existsSync(out) && readdirSync(out).length > 0) throw new Error(`${out} is not empty`)
-  if (inside(out, profile)) throw new Error('--out is inside the profile')
-  if (running()) throw new Error(`quit ${APP_PROCESS} first: it writes the profile and vaults`)
-  const held = heldAccounts()
-  if (held.length > 0) throw new Error(`${KEYCHAIN_SERVICE} already holds ${held.join(', ')}`)
-
   const config = readJson(path.join(profile, CONFIG))
-  const listed = (config.vaults ?? []).map((v) => v.path).filter((p) => typeof p === 'string')
-  const chosen = (values.vault?.map((v) => path.resolve(v)) ?? listed).filter(
-    (p) => !inside(p, profile)
-  )
+  const listed = (config.vaults ?? [])
+    .map((v) => v.path)
+    .filter((p) => typeof p === 'string' && !inside(p, profile))
+  const out = path.resolve(values.out)
+  for (const real of [profile, ...listed]) {
+    if (inside(out, real) || inside(real, out)) throw new Error(`--out overlaps ${real}`)
+  }
+  if (existsSync(out) && readdirSync(out).length > 0) throw new Error(`${out} is not empty`)
+  if (running()) throw new Error(`quit ${APP_PROCESS} first: it writes the profile and vaults`)
+  const chosen = values.vault?.map((v) => path.resolve(v)) ?? listed
   for (const p of chosen) if (!listed.includes(p)) throw new Error(`not in vaults[]: ${p}`)
   const profileCopy = path.join(out, 'profile')
   const vaults = new Map(
@@ -178,66 +280,111 @@ async function main(argv) {
     profileCopy,
     vaults
   })
-  const before = new Map(
-    [profile, ...chosen.map((p) => path.join(p, '.memry'))].map((p) => [p, treeHash(p)])
-  )
+  const before = new Map([profile, ...listed].map((p) => [p, treeHash(p)]))
 
-  mkdirSync(out, { recursive: true })
-  cpSync(profile, profileCopy, { recursive: true, verbatimSymlinks: true })
-  for (const [real, copy] of vaults) cpSync(real, copy, { recursive: true, verbatimSymlinks: true })
-  writeFileSync(path.join(profileCopy, CONFIG), JSON.stringify(rewritten.config, null, 2))
-  if (rewritten.journal) {
-    writeFileSync(path.join(profileCopy, JOURNAL), JSON.stringify(rewritten.journal, null, 2))
+  const keychainBefore = keychainItems()
+  writeFileSync(LEDGER, JSON.stringify({ out, before: [...keychainBefore] }, null, 2))
+  let current = null
+  let cleaned = false
+  const cleanup = async () => {
+    if (cleaned) return
+    cleaned = true
+    await current?.stop()
+    for (const item of keychainItems()) {
+      if (keychainBefore.has(item)) continue
+      const [service, account] = item.split('\0')
+      const removed = spawnSync('security', [
+        'delete-generic-password',
+        '-s',
+        service,
+        '-a',
+        account
+      ])
+      console.log(`${removed.status === 0 ? 'removed' : 'NOT REMOVED'}  ${service} / ${account}`)
+    }
+    const left = [...keychainItems()].filter((item) => !keychainBefore.has(item))
+    if (left.length === 0) rmSync(LEDGER)
+    else console.log(`keychain items left; ${LEDGER} kept`)
   }
-  const copyBefore = treeHash(profileCopy)
+  const onSignal = (signal) => {
+    void cleanup().finally(() => process.exit(128 + os.constants.signals[signal]))
+  }
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.once(signal, onSignal)
 
-  const appData = path.join(out, 'app-data')
-  const env = {
-    ...process.env,
-    MEMRY_APP_DATA_DIR: appData,
-    MEMRY_ELECTRON_PROFILE_DIR: profileCopy,
-    MEMRY_TEST_LOG_DIR: path.join(out, 'logs'),
-    SYNC_SERVER_URL: values.sync ?? CLOSED_PORT
-  }
-  delete env.MEMRY_DEVICE
-  const app = spawn(values.app, [], { env, stdio: 'ignore' })
-  const deadline = Date.now() + Number(values.timeout) * 1000
-  const reportFile = path.join(appData, REPORT)
-  const failed = () => existsSync(reportFile) && readJson(reportFile).failure
-  while (!existsSync(path.join(appData, MARKER)) && !failed() && app.exitCode === null) {
-    if (Date.now() > deadline) break
-    await sleep(2000)
-  }
-  // The marker is written last; give the first open a moment before the stop.
-  await sleep(5000)
-  app.kill('SIGTERM')
+  try {
+    mkdirSync(out, { recursive: true })
+    const probe = {
+      appData: path.join(out, 'probe', 'data'),
+      profile: path.join(out, 'probe', 'profile'),
+      logs: path.join(out, 'probe', 'logs')
+    }
+    mkdirSync(probe.profile, { recursive: true })
+    current = launch(values.app, offlineEnv(probe))
+    try {
+      await requireClosedPort(probe.logs, current, 120)
+    } finally {
+      await current.stop()
+    }
 
-  const rows = []
-  const check = (name, ok) => rows.push(`${ok ? 'PASS' : 'FAIL'}  ${name}`)
-  const report = existsSync(reportFile) ? readJson(reportFile) : null
-  check('report written', report !== null)
-  check('marker written', existsSync(path.join(appData, MARKER)))
-  check(`no failure (${report?.failure?.check ?? 'none'})`, report !== null && !report.failure)
-  for (const v of report?.vaults ?? []) {
-    const passed = (v.checksPassed ?? []).join(',')
-    const ok = v.status !== 'imported' || passed === '1,2,3,4,5,6,7,8'
-    check(`${path.basename(v.path)}: ${v.status}, checks ${passed || '-'}`, ok)
+    cpSync(profile, profileCopy, { recursive: true, verbatimSymlinks: true })
+    for (const [real, copy] of vaults) {
+      cpSync(real, copy, { recursive: true, verbatimSymlinks: true })
+    }
+    writeFileSync(path.join(profileCopy, CONFIG), JSON.stringify(rewritten.config, null, 2))
+    if (rewritten.journal) {
+      writeFileSync(path.join(profileCopy, JOURNAL), JSON.stringify(rewritten.journal, null, 2))
+    }
+    const copyBefore = treeHash(profileCopy)
+
+    const run = {
+      appData: path.join(out, 'app-data'),
+      profile: profileCopy,
+      logs: path.join(out, 'logs')
+    }
+    current = launch(values.app, offlineEnv(run))
+    await requireClosedPort(run.logs, current, 60)
+    const deadline = Date.now() + Number(values.timeout) * 1000
+    const reportFile = path.join(run.appData, REPORT)
+    const failed = () => existsSync(reportFile) && readJson(reportFile).failure
+    while (!existsSync(path.join(run.appData, MARKER)) && !failed() && !current.exited()) {
+      if (Date.now() > deadline) break
+      await sleep(2000)
+    }
+    // The marker is written last; give the first open a moment before the stop.
+    await sleep(5000)
+    await current.stop()
+
+    const rows = []
+    const check = (name, ok) => rows.push(`${ok ? 'PASS' : 'FAIL'}  ${name}`)
+    const report = existsSync(reportFile) ? readJson(reportFile) : null
+    check('report written', report !== null)
+    check('marker written', existsSync(path.join(run.appData, MARKER)))
+    check(`no failure (${report?.failure?.check ?? 'none'})`, report !== null && !report.failure)
+    for (const v of report?.vaults ?? []) {
+      const passed = (v.checksPassed ?? []).join(',')
+      const ok = v.status !== 'imported' || passed === '1,2,3,4,5,6,7,8'
+      check(`${path.basename(v.path)}: ${v.status}, checks ${passed || '-'}`, ok)
+    }
+    for (const [p, hash] of before) check(`untouched: ${p}`, treeHash(p) === hash)
+    check('profile copy untouched', treeHash(profileCopy) === copyBefore)
+    if (report) {
+      const text = JSON.stringify(report, null, 2)
+        .replaceAll(JSON.stringify(out).slice(1, -1), '<out>')
+        .replaceAll(JSON.stringify(os.homedir()).slice(1, -1), '~')
+      writeFileSync(path.join(out, 'report.json'), text)
+    }
+    console.log(rows.join('\n'))
+    return rows.some((row) => row.startsWith('FAIL')) ? 1 : 0
+  } finally {
+    await cleanup()
   }
-  for (const [p, hash] of before) check(`untouched: ${p}`, treeHash(p) === hash)
-  check('profile copy untouched', treeHash(profileCopy) === copyBefore)
-  if (report) {
-    const text = JSON.stringify(report, null, 2)
-      .replaceAll(JSON.stringify(out).slice(1, -1), '<out>')
-      .replaceAll(JSON.stringify(os.homedir()).slice(1, -1), '~')
-    writeFileSync(path.join(out, 'report.json'), text)
-  }
-  console.log(rows.join('\n'))
-  for (const account of heldAccounts()) {
-    console.log(`security delete-generic-password -s ${KEYCHAIN_SERVICE} -a ${account}`)
-  }
-  return rows.some((row) => row.startsWith('FAIL')) ? 1 : 0
 }
 
 if (isMain(import.meta)) {
-  process.exitCode = await main(process.argv.slice(2))
+  try {
+    process.exitCode = await main(process.argv.slice(2))
+  } catch (error) {
+    console.error(error.message)
+    process.exitCode = 1
+  }
 }

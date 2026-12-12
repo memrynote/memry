@@ -2,7 +2,12 @@ import assert from 'node:assert/strict'
 import path from 'node:path'
 import { test } from 'node:test'
 
-import { rewriteProfile } from './rehearse-first-launch.mjs'
+import {
+  CLOSED_PORT,
+  appKeychainItems,
+  rewriteProfile,
+  runtimeConfig
+} from './rehearse-first-launch.mjs'
 
 const profile = path.join('/', 'Users', 'k', 'Library', 'Application Support', 'memrynote')
 const work = path.join('/', 'Users', 'k', 'Documents', 'Work')
@@ -77,4 +82,49 @@ test('a vault whose name only starts like a copied one is not taken for it', () 
     [path.join(out, 'vaults', '1-Work')]
   )
   assert.equal(result.config.currentVault, null)
+})
+
+/** A `security dump-keychain` block (attributes only), as macOS prints one item. */
+const item = (cls, svce, acct) => `keychain: "/Users/k/Library/Keychains/login.keychain-db"
+version: 512
+class: ${cls}
+attributes:
+    0x00000007 <blob>=${svce}
+    "acct"<blob>=${acct}
+    "cdat"<timedate>=0x32303236313231323130303030305A00  "20261212100000Z\\000"
+    "svce"<blob>=${svce}
+`
+
+test("the dump lists this app's items of every service it writes, and nothing else", () => {
+  const dump = [
+    item('"genp"', '"com.memrynote.memry"', '"master-key"'),
+    item('"genp"', '"com.memrynote.memry.calendar.google"', '"refresh"'),
+    // A non-ASCII account prints as hex: `tökén`.
+    item('"genp"', '"com.memrynote.memry.readwise"', '0x74C3B66BC3A96E  "t\\303\\266k\\303\\251n"'),
+    item('"genp"', '"com.memrynote.memryx"', '"other"'),
+    item('"genp"', '"com.memry.sync"', '"master-key"'),
+    item('"genp"', '0x6EC3A9  "n\\303\\251"', '"x"'),
+    item('"inet"', '"com.memrynote.memry"', '"web"'),
+    item('"genp"', '<NULL>', '<NULL>')
+  ].join('')
+  assert.deepEqual(
+    [...appKeychainItems(dump)],
+    [
+      'com.memrynote.memry\0master-key',
+      'com.memrynote.memry.calendar.google\0refresh',
+      'com.memrynote.memry.readwise\0tökén'
+    ]
+  )
+})
+
+test('only a non-production runtime config line on the closed port passes', () => {
+  assert.equal(runtimeConfig('[info] starting\n'), null)
+  assert.deepEqual(
+    runtimeConfig(`x [INFO] Config: runtime config: env development, sync server ${CLOSED_PORT}\n`),
+    { env: 'development', syncServer: CLOSED_PORT }
+  )
+  assert.deepEqual(
+    runtimeConfig('runtime config: env production, sync server https://sync.memrynote.com'),
+    { env: 'production', syncServer: 'https://sync.memrynote.com' }
+  )
 })
