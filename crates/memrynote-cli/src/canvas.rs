@@ -190,7 +190,8 @@ fn export(service: &CanvasService, id: &str, out: Option<&str>) -> Result<String
 }
 
 /// Writes `content` to a file that must not exist yet. The check is the create itself, so a
-/// file that appears meanwhile is never replaced; a write that fails removes what it made.
+/// file that appears meanwhile, or a link (dangling or not), is never replaced; a write that
+/// fails removes what it made.
 fn write_new(path: &Path, content: &str) -> Result<(), CliError> {
     let refused = || {
         CliError(format!(
@@ -198,9 +199,6 @@ fn write_new(path: &Path, content: &str) -> Result<(), CliError> {
             path.display()
         ))
     };
-    if std::fs::symlink_metadata(path).is_ok() {
-        return Err(refused());
-    }
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(|error| node_error(&error, "mkdir", parent))?;
     }
