@@ -98,6 +98,20 @@
     "test": "crates/memrynote-cli/tests/tags_schema.rs a_built_in_template_can_be_a_tags_template"
   },
   {
+    "case": "`journal write|append` (a new day, a day written over or appended to, and a day deleted then written again) and the day records `journal get|month|properties` print after them",
+    "typescript": "upsertJournal (apps/cli/src/app-core/notes.ts:592-627): a new day was its own `journal_<nanoid>` row and a file holding the text as given with no frontmatter; an existing day was rewritten as a note (`notes.update`); any `YYYY-MM-DD`-shaped or other text was taken as the date. Its reads listed every file under `journal/` (`listNoteMetadata` journalOnly), days or not.",
+    "rust": "The app's own day operations on the headless writer (NotesService::update_day; `delete` through delete_day): the day's record id `j<date>`, the file Electron's createJournalEntry writes (`date:` first, so `date` shows among the record's properties and in the `properties` summary), its text trimmed, a date that is not a real `YYYY-MM-DD` day refused with the app's message, and a day written over a deleted one is the same record revived. `append` still adds its text on a line of its own as the TypeScript did (`trim(body + \"\\n\" + text)`), as an app write of the whole text. The reads list the days the vault's index holds a file for, wherever the journal folder is.",
+    "approval": "Pending Kaan's review on the Step 35 journal PR (#3552, OWNER-35-JOURNAL); one owner per operation (root AGENTS.md), as the notes writes (#3552 handoff comment 7313236176 step 5).",
+    "test": "crates/memrynote-cli/tests/journal.rs a_day_the_cli_writes_appends_deletes_and_writes_again_is_one_day_the_app_takes, the_reads_count_the_days_the_cli_wrote, properties_rows_and_summary_cover_the_days"
+  },
+  {
+    "case": "`journal context` and `journal properties` when the app's data folder holds no `device-id.pub`",
+    "typescript": "Read the tasks and the property definitions from its own data.db with no device.",
+    "rust": "Exit 1 with `Open MemryNote once, then run this command again.` and create nothing: both read through the app's owners (the tasks, the property definitions), which take the device the app published. The other `journal` reads run without it.",
+    "approval": "Pending Kaan's review on the Step 35 journal PR (#3552, OWNER-35-JOURNAL); the domain open of OWNER-35-OPEN (#7467) and the `tags schema` reads row above.",
+    "test": "crates/memrynote-cli/tests/journal.rs without_device_id_pub_context_and_properties_are_refused"
+  },
+  {
     "case": "`reminders create|update|snooze`: the values a reminder takes",
     "typescript": "Wrote what it was given (packages/app-core/src/reminders.ts:139-252): any `--at` or `--until` text, a missing `--at` as an empty remindAt, a time in the past, a highlight with only `--highlight-text`, a note_date reminder with no anchor, a journal reminder on any id, and fractional highlight offsets.",
     "rust": "The app's reminder service (memry_desktop::tasks::reminder_service) decides, and the command exits 1 with its words: `reminder time must be in the future`, `Snooze time must be in the future`, `` `<text>` is not an ISO datetime``, `a highlight reminder needs highlightStart` (and `highlightEnd`), `a note_date reminder needs anchorId` (the command line has no anchor: note date reminders come from a note's date pills), the core's ``storage failure: `<id>` is not a YYYY-MM-DD calendar date`` for a journal id that is not a day, and `--highlight-start must be a whole number`. The TypeScript's own checks (target type, empty target id, highlight text, `Reminder not found: <id>`) keep its words, and a missing id still prints null for `update`.",

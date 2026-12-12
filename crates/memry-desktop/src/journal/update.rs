@@ -125,7 +125,7 @@ impl NotesService {
     ) -> Result<Option<DayUpdated>, NotesError> {
         let date = valid_date(date)?.to_owned();
         self.order.run(&order_key(&date), |_| {
-            let journal = open.vault.journal(self.store.clone())?;
+            let journal = self.tier.device().journal(&open.vault)?;
             if existing_day(open, &journal, &date)?.is_some() {
                 return Ok(None);
             }
@@ -199,7 +199,7 @@ impl NotesService {
         append: bool,
         seed: Option<JournalDaySeed>,
     ) -> Result<DayUpdated, NotesError> {
-        let journal = open.vault.journal(self.store.clone())?;
+        let journal = self.tier.device().journal(&open.vault)?;
         if entry(open, &journal, date)?.is_none() {
             // A live record with no file (made on another device) keeps its own fields and text
             // through the create; the update then goes over them as a save.
@@ -298,7 +298,7 @@ impl NotesService {
             tags: names_tags.then_some(&file_tags as &dyn Fn() -> Result<Vec<String>, NotesError>),
             mirrored: RefCell::new(None),
         };
-        let writer = open.vault.notes_writer(self.store.clone())?;
+        let writer = self.tier.device().notes_writer(&open.vault)?;
         // The record's tags and the property keys the edit set or dropped, once the file holds
         // it. Not `set_properties`: it takes the day's turn, which this save holds.
         let landed = || -> Result<bool, NotesError> {
