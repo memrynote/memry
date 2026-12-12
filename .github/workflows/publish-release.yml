@@ -139,6 +139,15 @@ jobs:
           SYNC_SERVER_URL: ${{ secrets.SYNC_SERVER_URL }}
         run: node scripts/release/assert-production-config.mjs pre
 
+      # Fails before any build: Electron releases ship from main, and a Tauri build whose import
+      # lacks a migration main shipped refuses every current Electron profile at first launch
+      # with `electron-schema` (#7484).
+      - name: The Electron import reads every migration on main
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 origin +refs/heads/main:refs/remotes/origin/main
+          node scripts/check-electron-import-migrations.mjs origin/main
+
       # The inputs every build job reads: the version overlay for `tauri build --config`, the
       # humanized notes of the draft for `vpk --releaseNotes`, and each pack target's `--delta`
       # against the previous published release.
