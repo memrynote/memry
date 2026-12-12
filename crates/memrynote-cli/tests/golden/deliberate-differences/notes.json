@@ -61,5 +61,26 @@
     "rust": "Each write goes through the app's edit seam, which keeps such a file as it is: the command exits 1 with `MemryNote and this note's file are not in step yet. Open MemryNote, let it load the note, then run this command again.`, in place of the app's `the note changed while it was being edited; try again` (context::notes_error over memry_desktop's kept_is_retryable), and changes nothing. `link-mention` says so instead of `{\"linked\":false}` (NotesService::link_mention_checked). A write the app has taken is kept: beside the running app its consumer feeds the file at once, and with the app closed its next open does, the body an apply replaced kept as a version.",
     "approval": "Accepted on REVIEW-7468 (#7468 comment 7635415396); F2/F3: a refused write is visible and no body is lost.",
     "test": "crates/memrynote-cli/tests/note_tools_app.rs beside_the_running_app_the_app_keeps_each_note_tool_write, with_the_app_closed_its_next_open_keeps_each_write_and_a_second_write_is_refused"
+  },
+  {
+    "case": "`notes export-html` on a note that spells a character reference other than `&amp;`, `&lt;`, `&gt;` and `&quot;` (`&copy;`, `&#169;`, `&#x00A9;`)",
+    "typescript": "`marked` wrote the reference as spelled (`&copy;`).",
+    "rust": "The body renders through Step 34's `marked` writer over comrak's tree (memry_desktop::export::render_markdown), where comrak has decoded the reference, so the file holds the character (`©`). The page shows the same text.",
+    "approval": "#3552 audit comment 7632370563, K1 (reuse Step 34's export/marked.rs, byte equality otherwise); the decoding is Step 34's recorded departure (#4917, `entities` in crates/memry-desktop/tests/export_vectors.rs DEPARTURES).",
+    "test": "crates/memrynote-cli/tests/export.rs an_export_writes_a_character_reference_as_its_character"
+  },
+  {
+    "case": "`notes export-pdf` with a `--page-size` other than `A4`, `Letter` or `Legal` (a bare `--page-size` included)",
+    "typescript": "Made the target's folder, then crashed in renderNotePdf: exit 1 with `Cannot read properties of undefined (reading 'height')` (apps/cli/src/app-core/note-files.ts:314,333).",
+    "rust": "Exits 1 with `Invalid page size: <value>. Use A4, Letter or Legal.` after the note is found, before any folder or file is made. A note that is not found still prints `{success:false,error}` first, as in the TypeScript.",
+    "approval": "Electron bug, not ported (worker rule L123: Electron's bugs are not ported); recorded on the Step 35 EXPORT PR (#3552) for Kaan's review.",
+    "test": "crates/memrynote-cli/tests/export.rs an_export_to_an_unknown_page_size_is_refused_in_words"
+  },
+  {
+    "case": "`notes export-markdown` of a note whose file is a link that resolves outside the vault",
+    "typescript": "fs.copyFile followed the link and copied the file it pointed at (apps/cli/src/app-core/note-files.ts:660).",
+    "rust": "Exits 1 with `note file resolves outside the vault, which MemryNote does not open; move the file into the vault to use it, copyfile '<file>' -> '<target>'` and copies nothing, as `notes get`, `export-html` and `export-pdf` refuse to read that file (note_record::read_raw). A file inside the vault is copied byte for byte.",
+    "approval": "Review checklist item 12 (never build a path from untrusted input without validating it): the note path comes from the vault index, which sync and imports fill; recorded on the Step 35 EXPORT PR (#3552) for Kaan's review.",
+    "test": "crates/memrynote-cli/tests/export.rs an_export_does_not_copy_a_note_file_linked_out_of_the_vault"
   }
 ]

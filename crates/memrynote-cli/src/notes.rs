@@ -1,6 +1,7 @@
 //! `notes` (`runNotes`, `apps/cli/src/cli-commands-vault.ts:93-340`;
 //! `apps/cli/src/app-core/notes.ts`): `exists`, `local-only-count`, `get` and `list` read the
-//! vault; the [`WRITES`] go through the headless writer ([`crate::notes_write`]); the note tools go
+//! vault; `export-html|export-pdf|export-markdown` write a file outside it ([`crate::export`]);
+//! the [`WRITES`] go through the headless writer ([`crate::notes_write`]); the note tools go
 //! to [`crate::note_tools`]. The rest of `runNoteTools` is not ported yet; anything else prints
 //! `runNotes`' usage.
 
@@ -16,7 +17,7 @@ use crate::note_record::record;
 use crate::output::print;
 use crate::parse::ParsedCli;
 use crate::values::{parse_number, require_first};
-use crate::{CliError, CliIo, CliResult, Opener, not_ported, note_tools, notes_write};
+use crate::{CliError, CliIo, CliResult, Opener, export, not_ported, note_tools, notes_write};
 
 /// The usage error of `runNotes` (`cli-commands-vault.ts:335-338`); it names every subcommand of it and of `runNoteTools`.
 const USAGE: &str = "Usage: memrynote [--vault <path>] notes create|list|get|exists|preview|resolve|links|update|rename|move|set-local-only|local-only-count|delete|attach|attachments|delete-attachment|import-files|export-html|export-pdf|export-markdown|snapshot|versions|version|restore-version|delete-version|aliases|apply-template|unlinked-mentions|link-mention|carried-tasks|similar|suggest-tags|positions|reorder|read-lines|grep|attachment-rename";
@@ -45,6 +46,9 @@ pub(crate) fn opener(parsed: &ParsedCli) -> Opener {
 }
 
 fn run(parsed: &ParsedCli, io: &mut dyn CliIo, vault: &VaultContext) -> CliResult {
+    if let Some(result) = export::run(parsed, io, vault) {
+        return result;
+    }
     match parsed.subcommand.as_deref() {
         Some("get") => {
             let id_or_path = require_first(&parsed.positionals, "note id or path")?;

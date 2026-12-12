@@ -15,6 +15,7 @@ use memrynote_cli::parse::parse_cli;
 use memrynote_cli::{CliDeps, CliIo, not_ported, run_cli};
 use regex::Regex;
 use serde_json::Value;
+use sha2::{Digest, Sha256};
 
 fn golden(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -261,6 +262,18 @@ fn js_string(value: &Value) -> String {
     }
 }
 
+/// `outputDigest` of `generate.mjs`: the SHA-256 of the file's normalized text with each date
+/// `<date>`, `None` when the step left no file.
+fn output_digest(path: &str, dirs: &Dirs) -> Option<String> {
+    static DATE: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"[0-9]{4}-[0-9]{2}-[0-9]{2}").expect("regex"));
+    let bytes = std::fs::read(path).ok()?;
+    let text = normalize(&String::from_utf8_lossy(&bytes), dirs, &mut HashMap::new());
+    Some(hex::encode(Sha256::digest(
+        DATE.replace_all(&text, "<date>").as_bytes(),
+    )))
+}
+
 #[test]
 fn scenarios_match_the_typescript_cli() {
     let mut failures = Vec::new();
@@ -283,6 +296,7 @@ fn scenarios_match_the_typescript_cli() {
             let argv = strings(&expand(&step["argv"], &rig.dirs, &aliases));
             let mut io = Captured::default();
             let exit = run_cli(&argv, &mut io, &rig.deps);
+            let want_outputs = &want["outputs"];
             let got = (
                 i64::from(exit),
                 normalize(&io.stdout, &rig.dirs, &mut ids),
@@ -297,6 +311,17 @@ fn scenarios_match_the_typescript_cli() {
                 failures.push(format!(
                     "{file} step {index} {argv:?}\n  want {want:?}\n  got  {got:?}"
                 ));
+            }
+            for path in step["outputs"].as_array().into_iter().flatten() {
+                let path = path.as_str().expect("output path");
+                let target = expand(&Value::String(path.to_owned()), &rig.dirs, &aliases);
+                let got = output_digest(target.as_str().expect("path"), &rig.dirs);
+                let want = want_outputs[path].as_str();
+                if got.as_deref() != want {
+                    failures.push(format!(
+                        "{file} step {index} {argv:?} output {path}\n  want {want:?}\n  got  {got:?}"
+                    ));
+                }
             }
             if let Some(capture) = step["capture"].as_object() {
                 let output: Value = serde_json::from_str(&io.stdout).expect("captured JSON");

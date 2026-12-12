@@ -42,3 +42,6 @@ tempfile = "3"
 # `tests/agent.rs` writes agent conversations the way the app does, under a vault key.
 zeroize = { workspace = true }
 base64 = { workspace = true }
+# `tests/golden.rs` holds a file a step writes to the SHA-256 the TypeScript run recorded.
+hex = { workspace = true }
+sha2 = { workspace = true }

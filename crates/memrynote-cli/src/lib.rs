@@ -53,6 +53,8 @@ mod journal;
 mod locale;
 
 // notes
+mod export;
+mod export_pdf;
 mod note_lines;
 mod note_links;
 mod note_record;
