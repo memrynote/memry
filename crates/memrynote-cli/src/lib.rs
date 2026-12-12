@@ -78,6 +78,7 @@ mod saved_filters;
 // search
 
 // settings
+mod settings;
 
 // sync
 
@@ -161,7 +162,7 @@ fn group(command: &str) -> Option<Option<Opens>> {
 
         "journal" => Some(journal::opener),
 
-        "locale" => Some(|_| Opener::Read(|parsed, io, _| locale::run(parsed, io))),
+        "locale" => Some(|_| Opener::Read(locale::run)),
 
         "notes" => Some(notes::opener),
 
@@ -177,7 +178,7 @@ fn group(command: &str) -> Option<Option<Opens>> {
 
         "search" => None,
 
-        "settings" => None,
+        "settings" => Some(|_| Opener::Read(settings::run)),
 
         "sync" => None,
 

@@ -154,12 +154,15 @@ fn normalize(text: &str, dirs: &Dirs, ids: &mut HashMap<String, String>) -> Stri
             caps[0].replace(r"\\", "/").replace('\\', "/")
         })
         .into_owned();
+    let text = out.clone();
     out = UUID
-        .replace_all(&out, |caps: &regex::Captures<'_>| {
-            if caps
-                .get(1)
-                .is_some_and(|run| !ID_RUN.is_match(run.as_str()))
-            {
+        .replace_all(&text, |caps: &regex::Captures<'_>| {
+            // A bare 21-character JSON key (`restoreSessionOnStart`) is a name, not an id; a
+            // prefixed id (`note_...`) stays an id as a key too.
+            if caps.get(1).is_some_and(|run| {
+                let key = run.len() == 21 && text[run.end()..].starts_with("\":");
+                !ID_RUN.is_match(run.as_str()) || key
+            }) {
                 return caps[0].to_owned();
             }
             let next = format!("<id{}>", ids.len() + 1);

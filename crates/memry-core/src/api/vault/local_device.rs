@@ -1,6 +1,7 @@
 //! The local writers on [`Vault`] for a process that holds only the public half of the device key
 //! (desktop's command line, #3552). Each writes exactly what its store-taking accessor does, under
-//! the device the [`LocalDevice`] names. None is part of the FFI surface.
+//! the device the [`LocalDevice`] names; [`Vault::settings_reader`] needs no device at all. None is
+//! part of the FFI surface.
 
 use std::sync::Arc;
 
@@ -17,7 +18,7 @@ use crate::api::tag_schemas::TagSchemas;
 use crate::api::task_store::TaskStore;
 use crate::api::tasks::Tasks;
 use crate::api::vault::Vault;
-use crate::domain::app_settings::AppSettings;
+use crate::domain::app_settings::{AppSettings, SettingsReader};
 use crate::domain::custom_icons::CustomIconStore;
 use crate::domain::property_admin::records::DefinitionRecords;
 use crate::domain::template_store::TemplateStore;
@@ -81,6 +82,13 @@ impl Vault {
     #[doc(hidden)]
     pub fn app_settings_for(&self, device: &LocalDevice) -> AppSettings {
         AppSettings::for_device(self.db.clone(), device)
+    }
+
+    /// This vault's settings for reading only: needs no device identity and never writes
+    /// (#3552).
+    #[doc(hidden)]
+    pub fn settings_reader(&self) -> SettingsReader {
+        SettingsReader::over(self.db.clone())
     }
 
     /// [`Vault::settings`] under `device`.

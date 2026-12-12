@@ -1,0 +1,128 @@
+{
+  "name": "settings",
+  "registry": {
+    "vaults": [
+      {
+        "path": "{vault}",
+        "name": "Vault",
+        "noteCount": 0,
+        "taskCount": 0,
+        "lastOpened": "2026-01-02T03:04:05.678Z",
+        "isDefault": true
+      }
+    ]
+  },
+  "files": {
+    "appdata/device-id.pub": "11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=\n"
+  },
+  "steps": [
+    {
+      "argv": ["--json", "settings", "list"]
+    },
+    {
+      "argv": ["settings", "list"]
+    },
+    {
+      "argv": ["--vault", "{tmp}/appdata/memry-config.json", "settings", "groups"]
+    },
+    {
+      "argv": ["--json", "settings", "group", "tabs"]
+    },
+    {
+      "argv": ["--json", "settings", "group", "noteEditor"]
+    },
+    {
+      "argv": ["--json", "settings", "group", "features"]
+    },
+    {
+      "argv": ["--json", "settings", "group", "inbox"]
+    },
+    {
+      "argv": ["--json", "settings", "group", "sticky"]
+    },
+    {
+      "argv": ["--json", "settings", "group", "graph"]
+    },
+    {
+      "argv": ["--json", "settings", "group", "voiceTranscription"]
+    },
+    {
+      "argv": ["--json", "settings", "group", "backup"]
+    },
+    {
+      "argv": ["--json", "settings", "group", "calendar.ics"]
+    },
+    {
+      "argv": ["--json", "settings", "group", "calendar.caldav"]
+    },
+    {
+      "argv": ["--json", "settings", "group", "graphViews"]
+    },
+    {
+      "argv": ["--json", "settings", "group", "tagSearches"]
+    },
+    {
+      "argv": ["settings", "group", "features"]
+    },
+    {
+      "argv": ["--json", "settings", "group", "bogus"]
+    },
+    {
+      "argv": ["settings", "group"]
+    },
+    {
+      "argv": ["--json", "settings", "ai"]
+    },
+    {
+      "argv": ["settings", "ai"]
+    },
+    {
+      "argv": ["--json", "settings", "get", "ai.enabled"]
+    },
+    {
+      "argv": ["settings", "get", "ai.enabled"]
+    },
+    {
+      "argv": ["settings", "get"]
+    },
+    {
+      "argv": ["settings", "set"]
+    },
+    {
+      "argv": ["settings", "set-group"]
+    },
+    {
+      "argv": ["settings", "set-group", "general", "[1]"]
+    },
+    {
+      "argv": ["settings", "set-group", "bogus", "{}"]
+    },
+    {
+      "argv": ["settings", "set-ai"]
+    },
+    {
+      "argv": ["settings", "set-ai", "maybe"]
+    },
+    {
+      "argv": ["settings", "delete", "ai.enabled"]
+    },
+    {
+      "argv": ["settings", "delete", "--yes"]
+    },
+    {
+      "argv": ["settings"]
+    },
+    {
+      "argv": ["settings", "bogus"]
+    },
+    {
+      "argv": ["--json", "locale", "get"]
+    },
+    {
+      "argv": ["locale", "get"]
+    },
+    {
+      "argv": ["locale", "set"]
+    }
+  ]
+}
