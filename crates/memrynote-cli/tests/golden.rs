@@ -31,8 +31,14 @@ fn read_json(path: &Path) -> Value {
 
 /// The files of a golden folder with extension `ext`, sorted by name.
 fn files(dir: &str, ext: &str) -> Vec<PathBuf> {
-    let mut files: Vec<_> = std::fs::read_dir(golden(dir))
-        .expect("golden dir")
+    // `pending/` is gone once every group is ported: git drops the empty folder.
+    let entries = match std::fs::read_dir(golden(dir)) {
+        Err(e) if dir == "pending" && e.kind() == std::io::ErrorKind::NotFound => {
+            return Vec::new();
+        }
+        entries => entries.expect("golden dir"),
+    };
+    let mut files: Vec<_> = entries
         .map(|entry| entry.expect("entry").path())
         .filter(|path| path.extension().is_some_and(|e| e == ext))
         .collect();
