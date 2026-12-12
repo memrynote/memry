@@ -175,7 +175,8 @@ function treeHash(root) {
 }
 
 const readJson = (file) => JSON.parse(readFileSync(file, 'utf8'))
-const running = () => spawnSync('pgrep', ['-x', '-i', APP_PROCESS]).status === 0
+// `memry-tauri` is the dev binary's name.
+const running = () => spawnSync('pgrep', ['-x', '-i', `${APP_PROCESS}|memry-tauri`]).status === 0
 
 function keychainItems() {
   const dump = spawnSync('security', ['dump-keychain'], { encoding: 'utf8', maxBuffer: 1 << 28 })
@@ -258,7 +259,10 @@ function offlineEnv(dirs) {
     TELEMETRY_ENDPOINT: CLOSED_PORT,
     // Honoured in every build, production included (`config.rs` `telemetry_enabled`): no event
     // or shipped log line leaves the probe before a production build is refused.
-    MEMRY_TELEMETRY_ENABLED: 'false'
+    MEMRY_TELEMETRY_ENABLED: 'false',
+    // Honoured in every build (`session/startup.rs` `FORCE_VAULT_PICKER_VAR`): no vault opens, so
+    // no calendar sync can push a copied, still-queued edit into Kaan's real calendars.
+    MEMRY_FORCE_VAULT_PICKER: '1'
   }
   delete env.MEMRY_DEVICE
   delete env.MEMRY_ENV
