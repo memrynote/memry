@@ -23,6 +23,7 @@ use memry_desktop::readwise::run_types::system_time_zone;
 use memry_desktop::readwise::types::{CategorySwitches, ReadwiseBook, SavedImages};
 use memry_desktop::readwise::writer::{Outcome, PlanBase, UpsertOptions, Writer};
 use serde_json::{Value, json};
+use tokio_util::sync::CancellationToken;
 
 /// Readwise: the export answers the books its `ids=` names, Reader's list the document its `id=`
 /// names. Both lists can change between calls; every request target is recorded.
@@ -153,7 +154,7 @@ impl Fixture {
             library,
             state: &state,
             base: &base,
-            cancel: None,
+            cancel: &CancellationToken::new(),
         };
         match writer.upsert(&book, &plan, UpsertOptions::default()) {
             Outcome::Created(id) => id,
@@ -493,12 +494,14 @@ fn restore_writes_the_reader_article_when_full_text_is_on() {
         .set("readwise.readerFullText".to_owned(), "true".to_owned())
         .unwrap();
     let store = f.runs.library().store();
+    // Not `doc-1`: one restore per document runs at a time process-wide (`RESTORING`), and the
+    // test above restores `doc-1` on another thread of this binary.
     store
-        .upsert_link(None, Some("doc-1"), "gone-note", LinkState::NoteDeleted)
+        .upsert_link(None, Some("doc-2"), "gone-note", LinkState::NoteDeleted)
         .unwrap();
     readwise.documents.lock().unwrap().push(json!({
-        "id": "doc-1",
-        "url": "https://read.readwise.io/read/doc-1",
+        "id": "doc-2",
+        "url": "https://read.readwise.io/read/doc-2",
         "title": "Saved article",
         "category": "article",
         "updated_at": "2026-01-02T10:00:00Z",
@@ -507,7 +510,7 @@ fn restore_writes_the_reader_article_when_full_text_is_on() {
 
     let restored = f.book_command(
         "import_readwise_restore_book",
-        json!({ "readerDocumentId": "doc-1" }),
+        json!({ "readerDocumentId": "doc-2" }),
     );
     assert_eq!(restored, Ok(Value::Null));
     let requests = readwise.requests.lock().unwrap().clone();
@@ -515,7 +518,7 @@ fn restore_writes_the_reader_article_when_full_text_is_on() {
         requests.iter().any(|r| r.contains("withHtmlContent=true")),
         "{requests:?}"
     );
-    let link = store.link_by_reader_document("doc-1").unwrap().unwrap();
+    let link = store.link_by_reader_document("doc-2").unwrap().unwrap();
     let content = f.note(&link.note_id).unwrap().content;
     assert!(
         content

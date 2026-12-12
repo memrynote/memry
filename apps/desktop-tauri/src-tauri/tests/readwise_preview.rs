@@ -21,13 +21,13 @@ const BROKEN: &str = "broken-token";
 /// Readwise: `books` on the export and `documents` in Reader's `new` location. A wrong token is
 /// refused, [`BROKEN`] fails. Every request target is recorded; with `held`, an export request
 /// gets no answer until the sender is dropped.
-struct Readwise {
-    origin: url::Url,
-    requests: Arc<Mutex<Vec<String>>>,
-    release: Option<mpsc::Sender<()>>,
+pub(crate) struct Readwise {
+    pub(crate) origin: url::Url,
+    pub(crate) requests: Arc<Mutex<Vec<String>>>,
+    pub(crate) release: Option<mpsc::Sender<()>>,
 }
 
-fn readwise(books: Value, documents: Value, held: bool) -> Readwise {
+pub(crate) fn readwise(books: Value, documents: Value, held: bool) -> Readwise {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let origin = url::Url::parse(&format!("http://{}", listener.local_addr().unwrap())).unwrap();
     let requests = Arc::new(Mutex::new(Vec::new()));
@@ -85,7 +85,7 @@ fn readwise(books: Value, documents: Value, held: bool) -> Readwise {
 }
 
 impl Readwise {
-    fn asked(&self, path: &str) -> bool {
+    pub(crate) fn asked(&self, path: &str) -> bool {
         self.requests
             .lock()
             .unwrap()
@@ -94,11 +94,11 @@ impl Readwise {
     }
 }
 
-fn book(id: i64, category: &str, title: &str, highlights: Value) -> Value {
+pub(crate) fn book(id: i64, category: &str, title: &str, highlights: Value) -> Value {
     json!({ "user_book_id": id, "category": category, "title": title, "highlights": highlights })
 }
 
-fn live(id: i64) -> Value {
+pub(crate) fn live(id: i64) -> Value {
     json!({ "id": id, "text": "kept" })
 }
 
@@ -133,7 +133,7 @@ impl Fixture {
     }
 }
 
-fn files(root: &Path, dir: &Path) -> Vec<String> {
+pub(crate) fn files(root: &Path, dir: &Path) -> Vec<String> {
     let mut found = Vec::new();
     for entry in std::fs::read_dir(dir).unwrap() {
         let path = entry.unwrap().path();

@@ -50,6 +50,7 @@ fn session(w: &World) -> Session {
                     available: u64::MAX,
                 })
             },
+            keychain: None,
         };
         migrate_vault(&ctx, path).map_err(SessionError::from)
     }));

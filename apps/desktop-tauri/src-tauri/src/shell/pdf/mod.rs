@@ -55,6 +55,36 @@ impl Paper {
     }
 }
 
+/// What only the printed page gets on top of the export stylesheet, which stays Electron's byte
+/// for byte (`export_vectors.rs`).
+///
+/// The body drops its 800 px cap. A note wider than the paper (a wide table) makes the engine
+/// shrink the page to fit, the shrunk page is wider than 800 px, and the capped body then sits
+/// centred with the overflow cut at the right margin. Electron's `printToPDF` cuts it the same
+/// way (Chromium centres the body too), so this fixes an Electron bug.
+///
+/// WebKit (macOS, Linux) also zooms to 0.9375. WebCore lays a point of paper out as at least
+/// 1.25 CSS px (`printingMinimumShrinkFactor`), so a px prints 0.8 pt, where Chromium (Electron
+/// and WebView2) prints 0.75 pt: text came out a fifteenth larger and a long note ran pages
+/// longer. The zoom gives WebKit Chromium's 0.75 pt.
+pub fn print_styles() -> &'static str {
+    if cfg!(any(target_os = "macos", target_os = "linux")) {
+        "@media print { html { zoom: 0.9375; } body { max-width: none; } }"
+    } else {
+        "@media print { body { max-width: none; } }"
+    }
+}
+
+/// `html` with [`print_styles`] closing its head. The export template's own `</head>` is the
+/// first one: the note's HTML comes after it, in the body.
+pub fn with_print_styles(html: &str) -> String {
+    html.replacen(
+        "</head>",
+        &format!("<style>{}</style>\n</head>", print_styles()),
+        1,
+    )
+}
+
 /// Answered once, when the engine has written the file or failed (the engine's error text).
 pub type Done = oneshot::Sender<Result<(), String>>;
 
@@ -196,6 +226,17 @@ mod tests {
         assert!(route.may_load(&page));
         assert!(!route.may_load(&url("about:blank")));
         assert!(route.may_load(&page));
+    }
+
+    #[test]
+    fn the_print_styles_close_the_template_head_only() {
+        let html =
+            "<html><head><style>a{}</style></head><body><p>&lt;/head&gt;</p></head></body></html>";
+        let printed = with_print_styles(html);
+        assert_eq!(printed.matches("max-width: none").count(), 1);
+        let head = &printed[..printed.find("</head>").expect("head")];
+        assert!(head.contains(print_styles()));
+        assert!(printed.ends_with("<body><p>&lt;/head&gt;</p></head></body></html>"));
     }
 
     #[test]

@@ -10,6 +10,7 @@ use std::sync::Arc;
 
 use memry_core::crdt::{DocumentRegistry, canonical_fragment};
 use memry_core::domain::notes::identity::VAULT_ORIGIN_META_KEY;
+use memry_core::seams::secure_store::SecureStore;
 use memry_core::storage::import::{DATA_FILE, DocumentState, INDEX_FILE, read_marker};
 use rusqlite::{Connection, OpenFlags};
 use serde_json::Value;
@@ -19,7 +20,8 @@ use super::{Run, RunError};
 use crate::electron_import::journal_replay::BulkApplyJournal;
 use crate::electron_import::report::{VaultSection, VaultStatus};
 use crate::electron_import::vault_db::{
-    CORE_DIR, STAGING_DIR, StageOutcome, StagedVault, VaultImportInput, stage_vault_import,
+    CORE_DIR, STAGING_DIR, StageOutcome, StagedVault, VaultImportInput, VaultKeySource,
+    stage_vault_import,
 };
 use crate::electron_import::vault_prep::{
     DeferReason, Disposition, PlannedVault, PreparedVault, VaultId, VaultPlan, prepare_vault,
@@ -43,6 +45,9 @@ pub(super) struct VaultPhase<'a> {
     pub legacy_read_by: Option<&'a str>,
     pub lock: &'a ProfileLock,
     pub now_ms: i64,
+    /// The keychain holding the migrated master key ([`VaultKeySource::Keychain`]); `None`
+    /// when this run has none, which fails a vault with canvas library rows.
+    pub keychain: Option<&'a dyn SecureStore>,
 }
 
 /// The section of a vault that needs no import, or `None` for an importable one.
@@ -186,7 +191,9 @@ pub(super) fn stage(
         electron_index_db: memry.join("index.db"),
         docs: std::mem::take(&mut prepared.fold.docs),
         extra_owed_docs: owed,
-        vault_key: None,
+        vault_key: phase
+            .keychain
+            .map_or(VaultKeySource::Unavailable, VaultKeySource::Keychain),
         electron_device_id: phase
             .config
             .and_then(ElectronConfig::device_id)

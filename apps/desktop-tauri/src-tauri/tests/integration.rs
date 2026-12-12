@@ -92,6 +92,9 @@ mod e2e;
 #[cfg(feature = "e2e")]
 #[path = "e2e_cli.rs"]
 mod e2e_cli;
+#[cfg(feature = "e2e")]
+#[path = "e2e_terminal_command.rs"]
+mod e2e_terminal_command;
 #[path = "editor.rs"]
 mod editor;
 #[cfg(windows)]
@@ -183,6 +186,8 @@ mod quick_capture;
 mod readwise;
 #[path = "readwise_books.rs"]
 mod readwise_books;
+#[path = "readwise_import.rs"]
+mod readwise_import;
 #[path = "readwise_preview.rs"]
 mod readwise_preview;
 #[path = "registration_layout.rs"]

@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, PoisonError};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
+use memry_core::seams::secure_store::SecureStore;
 use memry_core::storage::import::{DATA_FILE, read_marker};
 
 use super::marker::{Marker, MarkerVault};
@@ -35,6 +36,8 @@ pub struct DeferredImports {
     pub tauri_data_dir: PathBuf,
     pub telemetry: Arc<dyn MigrationTelemetry>,
     pub crash_after: Option<String>,
+    /// [`ImportContext::keychain`].
+    pub keychain: Option<Arc<dyn SecureStore>>,
 }
 
 impl DeferredImports {
@@ -47,6 +50,7 @@ impl DeferredImports {
             crash_after: self.crash_after.clone(),
             now_ms: wall_clock_ms,
             volume_of: preflight::volume_of,
+            keychain: self.keychain.as_deref(),
         })
     }
 
@@ -101,7 +105,7 @@ pub fn wall_clock_ms() -> i64 {
 /// then never moves), and refuses a folder holding Electron data that the marker does not list.
 pub fn migrate_vault(ctx: &ImportContext<'_>, vault: &Path) -> Result<(), RunError> {
     // A re-import the user started, which a crash cut off before its core was in place.
-    reimport::resume_interrupted(&ctx.env, vault, (ctx.now_ms)())?;
+    reimport::resume_interrupted(&ctx.env, ctx.keychain, vault, (ctx.now_ms)())?;
     if let Some(marker) = Marker::read(&ctx.tauri_data_dir)?
         && matches!(lookup(&marker, vault), Lookup::Settled)
     {
@@ -292,6 +296,7 @@ fn deferred_import(
         legacy_read_by: None,
         lock: &lock,
         now_ms: (ctx.now_ms)(),
+        keychain: ctx.keychain,
     };
     let section = match &planned.disposition {
         Disposition::Import(id) => {
