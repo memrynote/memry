@@ -93,7 +93,9 @@ impl ReadwiseError {
     }
 }
 
-/// `work`, or [`ReadwiseError::Cancelled`] as soon as `cancel` fires.
+/// `work`, or [`ReadwiseError::Cancelled`] as soon as `cancel` fires. A stop that lands after
+/// the select checked it but before `work` finished in the same poll still wins: `work` is
+/// dropped, so a download that completed under a stop is never saved.
 pub(crate) async fn cancellable<T>(
     cancel: &CancellationToken,
     work: impl Future<Output = T>,
@@ -101,7 +103,10 @@ pub(crate) async fn cancellable<T>(
     tokio::select! {
         biased;
         () = cancel.cancelled() => Err(ReadwiseError::Cancelled),
-        out = work => Ok(out),
+        out = work => match cancel.is_cancelled() {
+            true => Err(ReadwiseError::Cancelled),
+            false => Ok(out),
+        },
     }
 }
 

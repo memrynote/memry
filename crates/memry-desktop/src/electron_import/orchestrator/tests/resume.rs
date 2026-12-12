@@ -29,9 +29,9 @@ fn core_tags(w: &World, name: &str) -> i64 {
 /// Home holds a row Step 36 cannot import yet: the run stops at `NotReady` on it.
 fn block(w: &World, name: &str, blocked: bool) {
     let conn = Connection::open(electron_db(w, name)).unwrap();
-    let table = seed_not_ready(&conn);
+    seed_not_ready(&conn);
     if !blocked {
-        conn.execute(&format!("DELETE FROM \"{table}\""), [])
+        conn.execute("DELETE FROM settings WHERE key = ?1", [NOT_READY_KEY])
             .unwrap();
     }
 }

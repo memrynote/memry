@@ -287,6 +287,50 @@ pub fn list(
     Ok(conversations)
 }
 
+/// A live conversation without its sealed title, with its count of live messages: what a
+/// process that holds no vault key reads (the command line's `agent conversations`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Summary {
+    pub id: String,
+    pub backend: String,
+    pub backend_model: Option<String>,
+    pub pinned: bool,
+    pub message_count: i64,
+    pub created_at: i64,
+    pub updated_at: i64,
+}
+
+/// Every live conversation of this `data.db`, or only `id`, most recently updated first. Reads
+/// the projection's plain columns only, so it needs no key.
+pub fn summaries(conn: &Connection, id: Option<&str>) -> Result<Vec<Summary>, StorageError> {
+    let mut statement = conn
+        .prepare_cached(
+            "SELECT c.id, c.backend, c.backend_model, c.pinned,
+                    (SELECT COUNT(*) FROM agent_messages m
+                     WHERE m.conversation_id = c.id AND m.deleted_at IS NULL),
+                    c.created_at, c.updated_at
+             FROM agent_conversations c
+             WHERE c.deleted_at IS NULL AND (?1 IS NULL OR c.id = ?1)
+             ORDER BY c.updated_at DESC, c.id",
+        )
+        .map_err(failed)?;
+    statement
+        .query_map(params![id], |row| {
+            Ok(Summary {
+                id: row.get(0)?,
+                backend: row.get(1)?,
+                backend_model: row.get(2)?,
+                pinned: row.get(3)?,
+                message_count: row.get(4)?,
+                created_at: row.get::<_, Option<i64>>(5)?.unwrap_or(0),
+                updated_at: row.get::<_, Option<i64>>(6)?.unwrap_or(0),
+            })
+        })
+        .map_err(failed)?
+        .collect::<Result<_, _>>()
+        .map_err(failed)
+}
+
 fn is_live(conn: &Connection, id: &str) -> Result<bool, StorageError> {
     conn.query_row(
         "SELECT COUNT(*) FROM agent_conversations WHERE id = ?1 AND deleted_at IS NULL",

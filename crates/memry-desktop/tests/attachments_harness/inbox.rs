@@ -104,6 +104,17 @@ impl Wired {
             })
             .collect()
     }
+
+    /// Waits for the round that landed or uploaded a file to tell it: the event follows the pass,
+    /// so it can come after the file is there.
+    async fn until_told(&self) {
+        for _ in 0..600 {
+            if !self.told().is_empty() {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    }
 }
 
 /// `device` captures `bytes` as an image, its file under the vault root as the Inbox stores it.
@@ -220,7 +231,9 @@ async fn a_capture_on_a_lands_under_bs_vault_root() {
     assert_eq!(attachment_id(&b, &id), Some(uploaded));
     assert_eq!(core_images(&a), Vec::<String>::new(), "no core copy on A");
     assert_eq!(core_images(&b), Vec::<String>::new(), "no core copy on B");
+    a_sync.until_told().await;
     assert_eq!(a_sync.told(), vec![(vec![id.clone()], Vec::new())]);
+    b_sync.until_told().await;
     assert!(
         b_sync.told().contains(&(Vec::new(), vec![id])),
         "{:?}",
@@ -266,6 +279,7 @@ async fn an_electron_upload_named_by_a_capture_lands_under_bs_vault_root() {
         "B holds the file"
     );
     assert_eq!(attachment_id(&b, &id), Some(uploaded));
+    b_sync.until_told().await;
     assert!(
         b_sync.told().contains(&(Vec::new(), vec![id])),
         "{:?}",
@@ -389,6 +403,61 @@ async fn a_pass_running_when_sync_pauses_uploads_no_later_capture() {
     let pending = a.db.call(|conn| files::pending_ids(conn)).await.unwrap();
     assert_eq!(pending, vec![id], "the capture is still owed");
     assert!(a_sync.told().is_empty(), "{:?}", a_sync.told());
+}
+
+/// A capture pulled while B's Inbox pass waits for the vault's pass gate lands on that pass and is
+/// told. C, a second install of B's device, holds the gate with an upload held in flight. Red before
+/// #3967: B read what was owed before the gate, so the pass landed the file and told nothing, and
+/// the round the pulled capture started found the file already there.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_capture_pulled_while_the_pass_waits_for_the_gate_is_told() {
+    let server = Server::start();
+    let (a, b, c) = (
+        Device::new(&server, 0),
+        Device::new(&server, 1),
+        Device::new(&server, 1),
+    );
+    let (held, release) = HeldInbox::new(&b);
+    let auto = Arc::clone(&held);
+    let b_sync = Wired::over(&b, held.clone(), Arc::new(move || auto.auto_download())).await;
+    held.redrove().await;
+
+    let bytes = content(4096, 47);
+    let id = capture(&a, &bytes);
+    let a_sync = Wired::of(&a).await;
+    until_uploaded(&a, &id).await;
+    a_sync.pass().await;
+
+    capture(&c, &content(4096, 48));
+    let gate = c
+        .wire
+        .hold(|request| request.url.ends_with("/sync/attachments/upload/initiate"));
+    let _c_sync = Wired::of(&c).await;
+    gate.reached().await;
+
+    held.arm_next.store(true, Ordering::SeqCst);
+    b_sync.reconnect();
+    held.redrove().await;
+    held.arrived.acquire().await.unwrap().forget();
+    release.send(()).unwrap();
+    // Lets B's round reach the gate; a shorter wait only weakens the red.
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    b_sync.pass().await;
+    gate.release();
+
+    let landed = b.vault.join(format!("attachments/inbox/{id}/{FILE}"));
+    for _ in 0..600 {
+        if std::fs::read(&landed).is_ok_and(|held| held == bytes) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert!(
+        std::fs::read(&landed).is_ok_and(|held| held == bytes),
+        "B holds A's file"
+    );
+    b_sync.until_told().await;
+    assert_eq!(b_sync.told(), vec![(Vec::new(), vec![id])]);
 }
 
 /// An upload the network cuts off keeps the capture owed; the next run sends it.
