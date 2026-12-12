@@ -45,6 +45,7 @@ mod home_pages;
 mod icons;
 
 // import
+mod import;
 
 // inbox
 mod inbox;
@@ -167,7 +168,7 @@ fn group(command: &str) -> Option<Option<Opens>> {
 
         "icons" => Some(icons::opener),
 
-        "import" => None,
+        "import" => Some(import::opener),
 
         "inbox" => Some(inbox::opener),
 

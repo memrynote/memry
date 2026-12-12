@@ -22,6 +22,8 @@ memry-desktop = { path = "../memry-desktop" }
 regex = "1"
 serde = { workspace = true }
 serde_json = { workspace = true }
+# `CancellationToken` for the Roam mapper (`memry_desktop::import::roam::map_pages`).
+tokio-util = "0.7.19"
 # `agent backends|local-models|test-local` run the app's async probes on a runtime of their own.
 tokio = { workspace = true }
 

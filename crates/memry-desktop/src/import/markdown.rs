@@ -120,13 +120,14 @@ pub struct PlannedNote {
     pub root: PathBuf,
 }
 
-fn is_markdown_file(name: &str) -> bool {
+/// `MD_EXTENSIONS`: a `.md` or `.markdown` name, in any case.
+pub fn is_markdown_file(name: &str) -> bool {
     let ext = extension(name);
     ext.eq_ignore_ascii_case("md") || ext.eq_ignore_ascii_case("markdown")
 }
 
 /// `mapFiles` for one file `rel` (its path under `root`, `/`-separated).
-fn plan_note(rel: &str, path: PathBuf, root: &Path) -> PlannedNote {
+pub fn plan_note(rel: &str, path: PathBuf, root: &Path) -> PlannedNote {
     let (dir, name) = rel.rsplit_once('/').unwrap_or(("", rel));
     let ext = extension(name);
     PlannedNote {
@@ -144,7 +145,7 @@ fn plan_note(rel: &str, path: PathBuf, root: &Path) -> PlannedNote {
 /// `collectMarkdownFiles`: the markdown files under `root` in depth-first order, entries of a
 /// folder by name. Links are neither files nor folders, as for Node's `Dirent`, so a link loop
 /// is never entered. Iterative, so a deep tree cannot exhaust the stack.
-fn collect(root: &Path, out: &mut Vec<PlannedNote>) -> std::io::Result<()> {
+pub fn collect(root: &Path, out: &mut Vec<PlannedNote>) -> std::io::Result<()> {
     let mut stack = vec![sorted_entries(root, "")?.into_iter()];
     while let Some(entries) = stack.last_mut() {
         let Some((rel, path, kind)) = entries.next() else {
