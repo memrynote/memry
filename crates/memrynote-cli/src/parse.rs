@@ -43,9 +43,9 @@ impl Flags {
 
 /// `--vault` takes the next token wherever it appears and `--json` is dropped; the first two
 /// remaining tokens are the command and subcommand. A `--flag` takes the next token unless it
-/// is missing, empty or starts with `--`, and is `true` otherwise. When the next token is the
-/// word `true`, the TypeScript compares the value and not the token, so the word is also kept
-/// as a positional; that quirk is part of the contract.
+/// is missing or a flag, and is `true` otherwise; an empty token is a value. When the next token
+/// is the word `true`, the TypeScript compares the value and not the token, so the word is also
+/// kept as a positional; that quirk is part of the contract.
 pub fn parse_cli(args: &[String]) -> ParsedCli {
     let mut globals = Vec::new();
     let mut vault_path = None;
@@ -72,14 +72,14 @@ pub fn parse_cli(args: &[String]) -> ParsedCli {
     let mut index = 0;
     while index < rest.len() {
         let arg = &rest[index];
-        let Some(key) = arg.strip_prefix("--") else {
+        let Some(key) = arg.strip_prefix("--").filter(|_| !is_record_id(arg)) else {
             positionals.push(arg.clone());
             index += 1;
             continue;
         };
         // `--folder ''` passes an empty value, not the boolean `true` (`cli-support.ts:95-97`).
         let value = match rest.get(index + 1) {
-            Some(next) if !next.starts_with("--") => next.clone(),
+            Some(next) if !next.starts_with("--") || is_record_id(next) => next.clone(),
             _ => "true".to_owned(),
         };
         if value != "true" {
@@ -97,6 +97,22 @@ pub fn parse_cli(args: &[String]) -> ParsedCli {
         positionals,
         flags,
     }
+}
+
+/// A record id the app mints (nanoid: 21 of `[A-Za-z0-9_-]`, alone or with a project status
+/// suffix) reads as a value even when it starts with `--`, about 1 id in 4096. The TypeScript CLI
+/// read it as a flag (`cli-support.ts:88,96`); its own ids had a prefix and never started with
+/// `-`. No flag name is 19 characters long, so no flag has this shape.
+fn is_record_id(token: &str) -> bool {
+    let id = ["-todo", "-in-progress", "-done"]
+        .iter()
+        .find_map(|suffix| token.strip_suffix(suffix))
+        .filter(|id| id.len() == 21)
+        .unwrap_or(token);
+    id.len() == 21
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
 }
 
 #[cfg(test)]
@@ -150,6 +166,35 @@ mod tests {
         assert_eq!(parsed.flags.get("tag"), Some("b"));
         assert_eq!(parsed.flags.list("missing"), [] as [String; 0]);
         assert_eq!(parsed.positionals, ["T"]);
+    }
+
+    #[test]
+    fn a_record_id_that_starts_with_two_dashes_is_a_value_not_a_flag() {
+        let id = "--Ab3_def-ghIJ4klmnOP";
+        let status = "--Ab3_def-ghIJ4klmnOP-in-progress";
+        let parsed = parse(&[
+            "inbox", "get", id, "--item", id, "--status", status, "--yes",
+        ]);
+        assert_eq!(parsed.positionals, [id]);
+        assert_eq!(parsed.flags.list("item"), [id]);
+        assert_eq!(parsed.flags.get("status"), Some(status));
+        assert_eq!(parsed.flags.get("yes"), Some("true"));
+        assert!(!parsed.flags.has(&id[2..]));
+    }
+
+    #[test]
+    fn a_flag_name_is_not_read_as_an_id() {
+        // 19 characters after `--` is an id; 18 and 20 stay flags.
+        let parsed = parse(&[
+            "notes",
+            "list",
+            "--abcdefghijklmnopqr",
+            "--abcdefghijklmnopqrst",
+            "x",
+        ]);
+        assert_eq!(parsed.flags.get("abcdefghijklmnopqr"), Some("true"));
+        assert_eq!(parsed.flags.get("abcdefghijklmnopqrst"), Some("x"));
+        assert!(parsed.positionals.is_empty());
     }
 
     #[test]
