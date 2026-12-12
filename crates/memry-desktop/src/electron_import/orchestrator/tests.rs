@@ -32,7 +32,9 @@ fn seed_not_ready(conn: &Connection) -> &'static str {
         .filter(|m| m.db == SourceDb::Data)
         .filter(|m| matches!(m.class.importer(), Some(Importer::Pending(_))))
         .find(|m| conn.query_row(sql, [m.table], |row| row.get(0)).unwrap())
-        .expect("a table whose importer is pending")
+        .unwrap_or_else(|| {
+            panic!("no data.db table without a foreign key has a pending importer left; with NotReady gone, delete the NotReady tests that call seed_not_ready")
+        })
         .table;
     electron_db::seed(conn, table, &[]);
     table

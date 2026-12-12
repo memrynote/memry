@@ -21,6 +21,8 @@ const S: &str = "2026-01-04T03:04:05.000Z";
 const FIRED: &str = "2026-05-01T09:00:01.000Z";
 /// After [`NOW_MS`] (2027-01-15T08:00:00Z).
 const LATER: &str = "2027-03-01T09:00:00.000Z";
+/// After [`NOW_MS`], before [`LATER`].
+const SNOOZED: &str = "2027-02-01T09:00:00.000Z";
 
 fn reminder(conn: &Connection, id: &str, extra: &[(&str, Value)]) {
     let mut values = vec![
@@ -146,12 +148,41 @@ fn reminders_and_filters_import_as_electron_pushes_them_and_nothing_fires_twice(
             ("dismissed_at", text(M)),
         ],
     );
+    // Fired, then dismissed or snoozed: Electron keeps `triggered_at` through both.
+    reminder(
+        &conn,
+        "r-fired-dismissed",
+        &[
+            ("status", text("dismissed")),
+            ("dismissed_at", text(M)),
+            ("triggered_at", text(FIRED)),
+        ],
+    );
+    reminder(
+        &conn,
+        "r-fired-snoozed",
+        &[
+            ("status", text("snoozed")),
+            ("snoozed_until", text(SNOOZED)),
+            ("triggered_at", text(FIRED)),
+        ],
+    );
+    // Past due and never shown here: each rings once at first launch.
+    reminder(&conn, "r-due", &[]);
+    reminder(
+        &conn,
+        "r-snooze-due",
+        &[
+            ("status", text("snoozed")),
+            ("snoozed_until", text("2026-07-01T09:00:00.000Z")),
+        ],
+    );
     filter(&conn, "f-1", &[]);
     drop(conn);
 
     let report = import(&vault);
     let r = &report.tables["data.db/reminders"];
-    assert_eq!((r.source_count, r.target_count, r.dropped), (6, 6, 0));
+    assert_eq!((r.source_count, r.target_count, r.dropped), (10, 10, 0));
     let f = &report.tables["data.db/saved_filters"];
     assert_eq!((f.source_count, f.target_count, f.dropped), (1, 1, 0));
     assert!(report.dropped.is_empty(), "{:?}", report.dropped);
@@ -176,13 +207,13 @@ fn reminders_and_filters_import_as_electron_pushes_them_and_nothing_fires_twice(
     );
     assert_eq!(column(&core, "clock", "reminder", "r-pill-later"), None);
 
-    // Every reminder Electron showed stays shown; the core reads each as `pending`.
-    assert_eq!(fire::due(&core, NOW_MS).unwrap(), Vec::new());
-    let fired = reminders::get(&core, "r-fired").unwrap().unwrap();
+    // `recoverDirtyReminders` re-pushes the fired reminder once, at its stored clock.
+    assert_eq!(outbox(&core), ["reminder:r-fired:upsert"]);
     assert_eq!(
-        (fired.status.as_str(), fired.fired_at_ms),
-        ("pending", Some(ms(FIRED)))
+        column(&core, "clock", "reminder", "r-fired").as_deref(),
+        Some(r#"{"dev-A":3}"#)
     );
+
     let fires: Vec<(String, i64, i64)> = core
         .prepare("SELECT reminder_id, fired_for_ms, fired_at_ms FROM reminder_fires ORDER BY 1, 2")
         .unwrap()
@@ -190,26 +221,56 @@ fn reminders_and_filters_import_as_electron_pushes_them_and_nothing_fires_twice(
         .unwrap()
         .collect::<Result<_, _>>()
         .unwrap();
+    let remind_at = ms("2026-05-01T09:00:00.000Z");
     assert_eq!(
         fires,
         [
-            ("r-fired".into(), ms("2026-05-01T09:00:00.000Z"), ms(FIRED)),
+            ("r-fired".into(), remind_at, ms(FIRED)),
+            ("r-fired-dismissed".into(), remind_at, ms(FIRED)),
+            ("r-fired-snoozed".into(), remind_at, ms(FIRED)),
             ("r-pill".into(), ms("2026-06-01T09:00:00.000Z"), ms(FIRED)),
-            ("r-snoozed".into(), ms("2026-05-01T09:00:00.000Z"), NOW_MS),
+            ("r-snoozed".into(), remind_at, NOW_MS),
             ("r-snoozed".into(), ms("2026-05-02T09:00:00.000Z"), NOW_MS),
         ]
     );
-    // The anchored reminders keep the fire time Electron derived here, so they still ring.
+    // Every reminder Electron showed keeps its fired state (`triggeredAt`, the red pill); the
+    // core reads a `triggered` one as `pending`.
+    let get = |id: &str| reminders::get(&core, id).unwrap().unwrap();
+    for (id, status) in [
+        ("r-fired", "pending"),
+        ("r-fired-dismissed", "dismissed"),
+        ("r-fired-snoozed", "snoozed"),
+        ("r-pill", "pending"),
+    ] {
+        let reminder = get(id);
+        assert_eq!(
+            (reminder.status.as_str(), reminder.triggered_at_ms),
+            (status, Some(ms(FIRED))),
+            "{id}"
+        );
+    }
+    assert_eq!(get("r-due").triggered_at_ms, None);
+
+    // Only the past-due reminders Electron never showed ring, each once.
+    let due = |at: i64| -> Vec<String> {
+        fire::due(&core, at)
+            .unwrap()
+            .into_iter()
+            .map(|due| due.reminder.id)
+            .collect()
+    };
+    assert_eq!(due(NOW_MS), ["r-due", "r-snooze-due"]);
+    for reminder in fire::due(&core, NOW_MS).unwrap() {
+        assert!(fire::fire(&core, &reminder, NOW_MS).unwrap().is_some());
+    }
+    assert_eq!(due(NOW_MS), Vec::<String>::new());
+    // The anchored reminders keep the fire time Electron derived here, and the reminder snoozed
+    // after its fire still rings at its snooze.
+    assert_eq!(get("r-pill").remind_at, "2026-06-01T09:00:00.000Z");
     assert_eq!(
-        reminders::get(&core, "r-pill").unwrap().unwrap().remind_at,
-        "2026-06-01T09:00:00.000Z"
+        due(ms(LATER)),
+        ["r-fired-snoozed", "r-later", "r-pill-later"]
     );
-    let due: Vec<String> = fire::due(&core, ms(LATER))
-        .unwrap()
-        .into_iter()
-        .map(|due| due.reminder.id)
-        .collect();
-    assert_eq!(due, ["r-later", "r-pill-later"]);
 
     assert_eq!(
         column(&core, "payload", "filter", "f-1").unwrap(),
@@ -222,13 +283,6 @@ fn reminders_and_filters_import_as_electron_pushes_them_and_nothing_fires_twice(
     assert_eq!(
         saved.expression,
         Some(serde_json::json!({"match": "all", "rules": []}))
-    );
-
-    // `recoverDirtyReminders` re-pushes the fired reminder once, at its stored clock.
-    assert_eq!(outbox(&core), ["reminder:r-fired:upsert"]);
-    assert_eq!(
-        column(&core, "clock", "reminder", "r-fired").as_deref(),
-        Some(r#"{"dev-A":3}"#)
     );
 }
 
@@ -311,4 +365,46 @@ fn unclocked_reminders_and_filters_of_a_never_signed_in_vault_are_queued() {
     );
     assert_eq!(column(&core, "clock", "reminder", "r-pill"), None);
     assert_eq!(report.queued.get("neverSyncedRecordsQueued"), Some(&2));
+}
+
+/// Fire state is device-local and never syncs: a time that does not read loses only that state,
+/// counted, and the record goes out byte for byte as Electron pushes it.
+#[test]
+fn a_reminder_time_that_does_not_read_keeps_its_record_and_is_counted() {
+    let vault = Vault::new();
+    let conn = vault.data_conn();
+    reminder(
+        &conn,
+        "r-fired",
+        &[
+            ("status", text("triggered")),
+            ("remind_at", text("soon")),
+            ("triggered_at", int(42)),
+        ],
+    );
+    reminder(
+        &conn,
+        "r-pill",
+        &[
+            ("target_type", text("note_date")),
+            ("anchor_id", text("a-1")),
+            ("remind_at", text("never")),
+        ],
+    );
+    drop(conn);
+
+    let report = import(&vault);
+    assert_eq!(report.notices.get("reminderFireTimesUnreadable"), Some(&1));
+    assert_eq!(report.notices.get("reminderLocalTimesUnreadable"), Some(&1));
+    let core = core(&vault);
+    let payload = column(&core, "payload", "reminder", "r-fired").unwrap();
+    assert!(payload.contains(r#""remindAt":"soon""#), "{payload}");
+    let fires: i64 = core
+        .query_row("SELECT count(*) FROM reminder_fires", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(fires, 0);
+    assert_eq!(
+        reminders::get(&core, "r-pill").unwrap().unwrap().remind_at,
+        ""
+    );
 }
