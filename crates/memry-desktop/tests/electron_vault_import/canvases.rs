@@ -93,6 +93,18 @@ fn outbox(vault: &Vault) -> Vec<String> {
     )
 }
 
+/// The installed vault's canvas service, as the app opens it.
+fn service(vault: &Vault) -> CanvasService {
+    let opened = CoreVault::open(
+        "vault-1".into(),
+        vault.core().to_string_lossy().into_owned(),
+    )
+    .unwrap();
+    let index = opened.search(None).unwrap().index_handle();
+    let canvases = opened.canvases(device_key::with_device_key()).unwrap();
+    CanvasService::new(vault.root.clone(), canvases, index, |_| Err("no".into()))
+}
+
 /// `nesting` levels of arrays under one key: past serde_json's 128.
 fn nested(nesting: usize) -> String {
     format!(
@@ -250,14 +262,7 @@ fn canvases_import_as_electron_pushes_them_and_the_first_reconcile_finds_them_se
     assert_eq!(outbox(&vault), Vec::<String>::new());
     drop(core);
 
-    let opened = CoreVault::open(
-        "vault-1".into(),
-        vault.core().to_string_lossy().into_owned(),
-    )
-    .unwrap();
-    let index = opened.search(None).unwrap().index_handle();
-    let canvases = opened.canvases(device_key::with_device_key()).unwrap();
-    let service = CanvasService::new(vault.root.clone(), canvases, index, |_| Err("no".into()));
+    let service = service(&vault);
     let done = service.reconcile(NOW_MS, &|| false).unwrap();
     assert_eq!(
         (
@@ -424,14 +429,7 @@ fn a_canvas_whose_document_moved_imports_from_where_it_is_now() {
     );
     drop(core);
 
-    let opened = CoreVault::open(
-        "vault-1".into(),
-        vault.core().to_string_lossy().into_owned(),
-    )
-    .unwrap();
-    let index = opened.search(None).unwrap().index_handle();
-    let canvases = opened.canvases(device_key::with_device_key()).unwrap();
-    let service = CanvasService::new(vault.root.clone(), canvases, index, |_| Err("no".into()));
+    let service = service(&vault);
     let done = service.reconcile(NOW_MS, &|| false).unwrap();
     assert_eq!(
         (
@@ -473,4 +471,74 @@ fn a_canvas_document_that_does_not_read_now_fails_the_import_until_it_does() {
     let report = import(&vault);
     assert_eq!(report.checks_passed, vec![1, 2, 4, 5, 6]);
     assert_eq!(report.tables["data.db/canvases"].target_count, 1);
+}
+
+/// Electron reads a document with more than one hard link (`lib/paths.ts:254-306`), so the
+/// canvas imports as Electron pushes it, id, clock, icon and owner note kept. The core's
+/// reconcile refuses the file while the extra link exists, and once the link is gone it finds
+/// the canvas settled instead of adopting the file as a new canvas with those fields cleared.
+#[test]
+fn a_hard_linked_canvas_imports_and_no_reconcile_recreates_it_once_the_link_goes() {
+    let vault = Vault::new();
+    let conn = vault.data_conn();
+    canvas(
+        &conn,
+        "c-linked",
+        &[("icon", text("pen")), ("owner_note_id", text("n-1"))],
+    );
+    drop(conn);
+    let rel = "canvases/c-linked.excalidraw";
+    let file = document(&vault, rel, "c-linked", DRAWN);
+    let backup = vault
+        .root
+        .parent()
+        .unwrap()
+        .join("c-linked backup.excalidraw");
+    fs::hard_link(vault.root.join(rel), &backup).unwrap();
+
+    let report = import(&vault);
+    assert_eq!(report.checks_passed, vec![1, 2, 4, 5, 6]);
+    assert_eq!(report.dropped.get("canvasDocumentsUnreadable"), None);
+    let scene = canonical_scene(DRAWN).unwrap();
+    let pushed = vec![
+        json!({"id": "c-linked", "vaultId": "vault-1", "title": "c-linked", "scene": scene,
+               "folder": null, "icon": "pen", "ownerNoteId": "n-1",
+               "clock": {"dev-A": 2}, "deletedAt": null})
+        .to_string(),
+    ];
+    let payloads = || {
+        strings(
+            &core(&vault),
+            "SELECT payload FROM sync_items WHERE item_type = 'canvas'",
+        )
+    };
+    assert_eq!(payloads(), pushed);
+    assert_eq!(
+        strings(
+            &core(&vault),
+            "SELECT f.file_path || '|' || f.scene_sha256 || '|' || m.record_sha256
+               FROM canvas_files f JOIN canvas_scene_marks m USING (canvas_id)"
+        ),
+        vec![format!("{rel}|{}|{}", sha256(&file), sha256(&scene))]
+    );
+
+    let service = service(&vault);
+    let linked = service.reconcile(NOW_MS, &|| false).unwrap();
+    fs::remove_file(&backup).unwrap();
+    let unlinked = service.reconcile(NOW_MS, &|| false).unwrap();
+    for done in [linked, unlinked] {
+        assert_eq!(
+            (
+                done.adopted,
+                done.repointed,
+                done.conflict_copies,
+                done.missing_files,
+                done.removed
+            ),
+            (0, 0, 0, 0, 0),
+            "{done:?}"
+        );
+    }
+    assert_eq!(payloads(), pushed, "id, clock, icon and owner note kept");
+    assert_eq!(outbox(&vault), Vec::<String>::new(), "nothing to push");
 }

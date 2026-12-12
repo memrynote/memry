@@ -10,10 +10,13 @@
 //!   reconcile re-points the row (`canvas/reconcile.ts:522-541`). Left without one, the first
 //!   reconcile would adopt that document as a new create under the same id, with a fresh clock
 //!   and its icon and owner note cleared on every device.
+//! - A document with more than one hard link is read as Electron reads it
+//!   (`lib/paths.ts:254-306`), so its canvas imports with its fields. The core's reconcile refuses
+//!   that file while the extra link exists, and finds it settled once the link is gone.
 //! - A live canvas with no document anywhere, or one that never reads (a link out of the vault,
-//!   a file past V8's string limit or with more than one hard link), is dropped and counted:
-//!   Electron never pushes it either (`canvas-handler.ts:421-433`), the core's reconcile never
-//!   adopts it, and nothing is deleted. Any other read error fails the import
+//!   a file past V8's string limit), is dropped and counted: Electron never pushes it either
+//!   (`canvas-handler.ts:421-433`), the core's reconcile never adopts it, and nothing is deleted.
+//!   Any other read error fails the import
 //!   ([`ImportError::UnreadableCanvas`]), and the next start tries again. A document that is no
 //!   drawing is dropped and counted too: the core refuses such a scene, and its reconcile leaves
 //!   the file.
@@ -51,11 +54,11 @@ use super::records::{parse_clock, text};
 use super::{SourceDb, TableStats, js_json};
 use crate::canvas::files::scene_sha256;
 use crate::canvas::scene_file::{
-    CanvasDocument, ReadError, folder_of_canvas_path, list_canvas_files, read_canvas_file,
+    CanvasDocument, ReadError, folder_of_canvas_path, list_canvas_files, read_canvas_file_with,
 };
 use crate::electron_import::vault_db::source::source_error;
 use crate::electron_import::vault_db::{ImportError, TableCtx, read_source_id};
-use crate::shell::file_open::OpenError;
+use crate::shell::file_open::{LinkPolicy, OpenError};
 
 const TABLE: &str = "canvases";
 const ASSETS: &str = "canvas_assets";
@@ -182,7 +185,7 @@ fn read(source: &Connection, vault: &Path) -> Result<Vec<Canvas>, ImportError> {
         let path = text(row, "file_path")?;
         let mut folder = text(row, "folder")?;
         let at_path = match path.as_deref() {
-            Some(path) => read_document(vault, &id, path)?,
+            Some(path) => read_document(vault, path)?,
             None => Ok(None),
         };
         let mut scene = None;
@@ -193,7 +196,14 @@ fn read(source: &Connection, vault: &Path) -> Result<Vec<Canvas>, ImportError> {
                     .flatten()
                     .map(|doc| canvas_file(&id, path.clone().unwrap_or_default(), &doc, None)),
             ),
-            (None, Err(reason)) => Document::Dropped(reason),
+            (None, Err(cause)) => {
+                tracing::warn!(
+                    %id,
+                    %cause,
+                    "a canvas document never reads; the canvas is not imported"
+                );
+                Document::Dropped("canvasDocumentsUnreadable")
+            }
             (None, Ok(found)) => {
                 let found = match (found, path.clone()) {
                     (Some(doc), Some(path)) => Some((path, doc, false)),
@@ -261,38 +271,32 @@ fn canvas_file(
     }
 }
 
-/// The document at `path`, `None` where there is none, or the drop reason for one that will
-/// never read: a link out of the vault (refused by Electron too), a file past V8's string limit
-/// (on which Electron's read throws) or with more than one hard link. The core's reconcile skips
-/// such a document on every open, so it never comes back as a new canvas. Any other read error
-/// may pass, and dropping the canvas then would let that reconcile recreate it, so it fails the
-/// import instead.
+/// The document at `path`, `None` where there is none, or the cause for one that will never
+/// read: a link out of the vault (refused by Electron too) or a file past V8's string limit (on
+/// which Electron's read throws). The core's reconcile skips such a document on every open, so
+/// it never comes back as a new canvas. A document with more than one hard link is read, as
+/// Electron reads it: this read never writes the file. Any other read error may pass, and
+/// dropping the canvas then would let that reconcile recreate it, so it fails the import
+/// instead.
 fn read_document(
     vault: &Path,
-    id: &str,
     path: &str,
-) -> Result<Result<Option<CanvasDocument>, &'static str>, ImportError> {
-    match read_canvas_file(vault, path) {
+) -> Result<Result<Option<CanvasDocument>, String>, ImportError> {
+    match read_canvas_file_with(vault, path, LinkPolicy::Allow) {
         Ok(document) => Ok(Ok(document)),
-        Err(
-            error @ (ReadError::Outside
-            | ReadError::Unreadable(OpenError::Outside | OpenError::HardLinked)),
-        ) => Ok(Err(never_reads(id, &error))),
+        Err(error @ (ReadError::Outside | ReadError::Unreadable(OpenError::Outside))) => {
+            Ok(Err(error.to_string()))
+        }
         Err(ReadError::Unreadable(OpenError::Io(error)))
             if error.kind() == io::ErrorKind::FileTooLarge =>
         {
-            Ok(Err(never_reads(id, &error)))
+            Ok(Err(error.to_string()))
         }
         Err(error) => Err(ImportError::UnreadableCanvas {
             path: path.to_owned(),
             cause: error.to_string(),
         }),
     }
-}
-
-fn never_reads(id: &str, error: &dyn std::fmt::Display) -> &'static str {
-    tracing::warn!(id, %error, "a canvas document never reads; the canvas is not imported");
-    "canvasDocumentsUnreadable"
 }
 
 /// The document of live canvas `id` moved away from its path (`canvas/reconcile.ts:522-541`):
@@ -310,7 +314,7 @@ fn moved_document(
     let Some(path) = unnamed.as_ref().and_then(|unnamed| unnamed.get(id)) else {
         return Ok(None);
     };
-    Ok(match read_document(vault, id, path)? {
+    Ok(match read_document(vault, path)? {
         Ok(Some(document)) => Some((path.clone(), document, true)),
         _ => None,
     })
@@ -337,7 +341,7 @@ fn unnamed_documents(
         if named.contains(&canvas_path_key(&path)) {
             continue;
         }
-        let Ok(Some(document)) = read_document(vault, "", &path)? else {
+        let Ok(Some(document)) = read_document(vault, &path)? else {
             continue;
         };
         if let Some(meta) = read_file_meta(&document.text, 0) {
