@@ -12,6 +12,7 @@ use memry_desktop::readwise::plan_append::{PlanAppendOptions, plan_append};
 use memry_desktop::readwise::plan_note::{BookPlan, PlanNoteOptions, plan_note};
 use memry_desktop::readwise::reader::{PlanReaderNoteOptions, plan_reader_note};
 use memry_desktop::readwise::reader_full_text::{ReaderFullText, source_visits};
+use memry_desktop::readwise::section::strip_stray_markers;
 use memry_desktop::readwise::section::{
     SECTION_START, SectionProblem, SectionRead, hash_section_body, read_section, seal_section,
 };
@@ -21,7 +22,6 @@ use memry_desktop::readwise::types::{
     CategorySwitches, FolderLayout, PublishedDate, ReaderDocument, ReadwiseBook, ReadwiseHighlight,
     ReadwiseTag, SavedImages,
 };
-use memry_desktop::readwise::writer::strip_stray_markers;
 use memry_desktop::readwise::{PlanError, planner_steps};
 use memry_test_kit::{
     assert_output_bounded, assert_steps_at_most, on_small_stack, output_bound, proptest_config,

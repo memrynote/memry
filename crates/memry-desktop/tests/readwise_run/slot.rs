@@ -11,7 +11,8 @@
 //! | a quit holds no build that reaches the slot after it                  | `stopReadwiseScheduler`  |
 //! | a quit mid image download leaves the sync stop its turn               | `runtime-effects.ts:94-97` |
 //! | a quit mid book re-import image download cancels it, exits clean      | `book-commands.ts` (departure) |
-//! | a vault close waits for a book command and it writes nothing          | `book-commands.ts` (departure) |
+//! | a vault close ends a book command's slow image download, no write     | `book-commands.ts` (departure) |
+//! | a vault close waits for a book command it cannot interrupt            | `book-commands.ts` (departure) |
 
 use std::fs;
 use std::sync::Condvar;
@@ -210,9 +211,9 @@ impl Gate {
     }
 }
 
-/// A book write is not cancellable: its image download (up to 90 s each) runs to its end. The
-/// quit's `stop-schedulers` step must not wait for it, or the quit's budget runs out before
-/// `stop-sync-runtime` pushes the last changes. The vault close behind it waits for the run.
+/// The quit's `stop-schedulers` step must not wait for a run in its image download, or the
+/// quit's budget runs out before `stop-sync-runtime` pushes the last changes. The vault close
+/// behind it waits for the run.
 #[test]
 fn a_quit_mid_image_download_leaves_the_sync_stop_its_turn() {
     let l = lane();
@@ -357,19 +358,41 @@ fn a_quit_mid_book_reimport_image_download_cancels_it_and_exits_clean() {
         before,
         "the cancelled re-import wrote the note"
     );
+    assert_eq!(
+        l.r.v.attachment_files(&note.id),
+        Vec::<String>::new(),
+        "the image answered after the quit was saved"
+    );
+    let retry = l.r.v.state().retry_list().unwrap();
+    assert_eq!(
+        retry.iter().map(|e| e.readwise_book_id).collect::<Vec<_>>(),
+        [1],
+        "the next run finishes the cancelled book"
+    );
     assert!(
         matches!(runs.reimport_book("no-such-note"), Err(Sentence::Raw(text)) if text.is_empty()),
         "a book command started after the quit"
     );
 }
 
-/// The vault close waits for a book command as it waits for a run, and the command it
-/// cancelled writes nothing.
+/// The vault close cancels a book command held in a slow image download (#3550 L1): the
+/// download ends at once instead of after its 90 s timeout, and the command writes neither the
+/// note nor the image.
 #[test]
-fn a_vault_close_waits_for_a_book_command_that_then_writes_nothing() {
+fn a_vault_close_ends_a_book_commands_slow_image_download_and_it_writes_nothing() {
     let l = lane();
-    let gate = Arc::new(Gate::default());
-    let (runs, note, downloading) = imported_with_held_image(&l, &gate);
+    let runs = l.r.service();
+    l.slot
+        .settle(&l.r.v.e.session, &l.open(), Some(Arc::clone(&runs)));
+    runs.sync_now().expect("the import");
+    let image = format!("![]({}/img/slow.png)", l.r.v.server_url);
+    l.r.v.add_highlight(13, &image, "2026-10-23T09:00:00.000Z");
+    let (reached, downloading) = mpsc::channel();
+    let reached = Mutex::new(reached);
+    *l.r.v.image.lock().unwrap() = Some(Box::new(move || {
+        let _ = reached.lock().unwrap().send(());
+    }));
+    let note = l.r.v.note(1);
     let before = l.r.v.file(&note);
     let outcome = reimport(&runs, &note);
     downloading
@@ -382,12 +405,46 @@ fn a_vault_close_waits_for_a_book_command_that_then_writes_nothing() {
         session.close();
         let _ = closed.send(());
     });
-    // A lower bound only: the close cannot end while the download it waits for is held.
+    close_ended
+        .recv_timeout(Duration::from_secs(60))
+        .expect("the close ended");
+    ended_cancelled(&outcome);
+    assert_eq!(
+        l.r.v.file(&note),
+        before,
+        "the cancelled re-import wrote the note"
+    );
+    assert_eq!(l.r.v.attachment_files(&note.id), Vec::<String>::new());
+}
+
+/// The vault close waits for a book command in flight even where the stop cannot reach it, here
+/// its keychain read, so the command never writes into a closed vault.
+#[test]
+fn a_vault_close_waits_for_a_book_command_it_cannot_interrupt() {
+    let l = lane();
+    let runs = l.r.service();
+    l.slot
+        .settle(&l.r.v.e.session, &l.open(), Some(Arc::clone(&runs)));
+    runs.sync_now().expect("the import");
+    let note = l.r.v.note(1);
+    let before = l.r.v.file(&note);
+    let reads = l.r.keychain.2.load(Ordering::SeqCst);
+    let held = l.r.keychain.0.lock().unwrap();
+    let outcome = reimport(&runs, &note);
+    super::schedule::wait_until(|| l.r.keychain.2.load(Ordering::SeqCst) > reads);
+
+    let (closed, close_ended) = mpsc::channel();
+    let session = l.r.v.e.session.clone();
+    std::thread::spawn(move || {
+        session.close();
+        let _ = closed.send(());
+    });
+    // A lower bound only: the close cannot end while the command it waits for is held.
     assert!(
         close_ended.recv_timeout(Duration::from_secs(2)).is_err(),
         "the vault closed under a book command"
     );
-    gate.open();
+    drop(held);
     close_ended
         .recv_timeout(Duration::from_secs(60))
         .expect("the close ended");

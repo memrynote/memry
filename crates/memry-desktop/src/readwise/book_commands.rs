@@ -221,7 +221,7 @@ impl ReadwiseRuns {
             library: self.library(),
             state: &state,
             base,
-            cancel: Some(self.closing()),
+            cancel: self.closing(),
         };
         failure_of(writer.upsert(book, &plan, options))
     }
@@ -264,7 +264,9 @@ impl ReadwiseRuns {
                 &note.id,
                 &note.path,
                 std::slice::from_ref(cover),
-            );
+                self.closing(),
+            )
+            .ok_or_else(cancelled)?;
             plan = full_plan(&base, &book, &images)?;
         }
 
@@ -447,9 +449,10 @@ impl ReadwiseRuns {
             restore: true,
         };
         self.check_closing()?;
-        match write_reader_note(library, &document, &options) {
+        match write_reader_note(library, &document, &options, self.closing()) {
             ReaderOutcome::Failed(reason) => Err(Sentence::Raw(reason)),
             ReaderOutcome::Skipped(_) => Err(Sentence::Key(BOOK_BUSY)),
+            ReaderOutcome::Cancelled => Err(cancelled()),
             ReaderOutcome::Created(_) | ReaderOutcome::Unchanged(_) => Ok(()),
         }
     }

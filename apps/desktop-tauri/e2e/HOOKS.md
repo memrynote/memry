@@ -299,6 +299,18 @@ copies blocks from the block menu and pastes them back. `e2e_clipboard_read_imag
 `specs/editor/clipboard-image.e2e.ts` checks the mind map's Copy as image with it, through the
 webview and through `clipboard_write_image`.
 
+## Terminal command
+
+The `memrynote` shim goes into the user's PATH directories (`ShimOptions::current`: `/usr/local/bin`,
+`~/.local/bin`, `%LOCALAPPDATA%\Microsoft\WindowsApps`), and the harness keeps the real `HOME`. With
+an open gate the four `settings_*_terminal_command*` commands fail until a spec calls
+`e2e_terminal_command_dirs` with `{ binDirs }`, the candidate directories in preference order, and
+then use only those (`src-tauri/src/e2e/terminal_command.rs`). An e2e run never refreshes the shims
+at launch (`shell/terminal_shim.rs`), so `e2e_terminal_command_refresh` runs that refresh
+(`memrynote_cli::shim::refresh`) once over the same directories and answers the paths it could not
+refresh. The e2e app carries the `memrynote-cli` sidecar beside it (`desktop-tauri-ci.yml`), and
+`specs/settings/terminal-command.e2e.ts` runs the installed shim.
+
 ## Control file
 
 Each app instance reads `<temp dir>/memry-e2e/control-<port>.json`, keyed by its own

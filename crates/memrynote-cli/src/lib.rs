@@ -9,6 +9,7 @@
 pub mod console;
 mod context;
 mod folders;
+mod journal;
 mod locale;
 mod migrate_installer;
 mod note_record;
@@ -55,7 +56,6 @@ const NOT_PORTED: &[&str] = &[
     "tasks",
     "projects",
     "inbox",
-    "journal",
     "settings",
     "reminders",
     "templates",
@@ -97,6 +97,7 @@ const GROUPS: &[(&str, Opens)] = &[
     ("notes", notes::opener),
     ("folders", folders::opener),
     ("tags", tags::opener),
+    ("journal", journal::opener),
     ("sync", sync::opener),
 ];
 

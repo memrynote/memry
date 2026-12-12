@@ -64,6 +64,8 @@
           "e2e_spell_ready",
           "e2e_sticky_window_state",
           "e2e_sync_completed_pulls",
+          "e2e_terminal_command_dirs",
+          "e2e_terminal_command_refresh",
           "e2e_traffic_lights",
           "e2e_tray_probe",
           "e2e_trigger_crash",

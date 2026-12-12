@@ -16,6 +16,7 @@
 //! | a large note that names a document is adopted; the cursor moves    | `reader-notes.ts`, D11                |
 //! | a failed Reader document holds the Reader cursor                   | `sync-service.ts` step 4              |
 //! | a Reader article gets its cover image                              | `reader-notes.ts`, D14                |
+//! | a Reader document cancelled mid image download is written next pass | - (Electron cannot cancel it)      |
 //! | an unreadable features setting keeps the owed journal days         | `journal-sync.ts` `flushJournal`      |
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -445,6 +446,36 @@ fn a_reader_article_gets_its_cover_image() {
         .expect("the Reader note");
     let file = String::from_utf8(v.file(&note)).unwrap();
     assert!(file.contains("\ncover: "), "{file}");
+}
+
+/// A stop during a Reader article's cover download writes no note and keeps the Reader cursor.
+/// The next pass creates the note whole, cover included: D11 never writes a note twice, so a
+/// note created before the stop would keep its section without the cover for good.
+#[test]
+fn a_reader_document_cancelled_in_its_image_download_is_written_whole_next_pass() {
+    let v = reader_vault(&[]);
+    v.docs.lock().unwrap()[0]["image_url"] = json!(format!("{}/img/cover.png", v.server_url));
+    let cancel = CancellationToken::new();
+    let stop = cancel.clone();
+    *v.image.lock().unwrap() = Some(Box::new(move || stop.cancel()));
+
+    let run = v.run_with(&Unobserved, &cancel);
+    assert!(run.cancelled, "{run:?}");
+    let store = v.library.store();
+    assert!(
+        store.link_by_reader_document("doc1").unwrap().is_none(),
+        "no note"
+    );
+
+    *v.image.lock().unwrap() = None;
+    assert_eq!(v.run().documents, 1);
+    let link = store.link_by_reader_document("doc1").unwrap();
+    let note = read::get(&v.library.open, &link.unwrap().note_id, None)
+        .unwrap()
+        .expect("the Reader note");
+    let file = String::from_utf8(v.file(&note)).unwrap();
+    assert!(file.contains("\ncover: "), "{file}");
+    assert_eq!(v.attachment_files(&note.id).len(), 1);
 }
 
 /// The features group cannot be read: the journal is neither on nor off. The day is not
