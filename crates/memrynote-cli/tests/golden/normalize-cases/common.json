@@ -99,15 +99,6 @@
     "output": "rem_V1StGXR8_Z5jdHi6B-myTx <id1> xrem_V1StGXR8_Z5jdHi6B-myT"
   },
   {
-    "input": "{\"id\":\"task_UQ03Lo2wgbqH\",\"parentId\":\"task_V1St-GXR8_Z5\"} xtask_UQ03Lo2wgbqH task_UQ03Lo2wgbq task_UQ03Lo2wgbqHx task_UQ03Lo2wgbqH-",
-    "dirs": {
-      "tmp": "/tmp/x",
-      "vault": "/tmp/x/vault",
-      "home": "/tmp/x/home"
-    },
-    "output": "{\"id\":\"<id1>\",\"parentId\":\"<id2>\"} xtask_UQ03Lo2wgbqH task_UQ03Lo2wgbq task_UQ03Lo2wgbqHx task_UQ03Lo2wgbqH-"
-  },
-  {
     "input": "{\"durationMs\":12} {\n  \"durationMs\": 3,\n  \"notes\": 0\n}",
     "dirs": {
       "tmp": "/tmp/x",

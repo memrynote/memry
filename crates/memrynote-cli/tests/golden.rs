@@ -1,8 +1,9 @@
 //! The golden scenarios: this CLI against the output the TypeScript CLI recorded
 //! (`tests/golden/generate.mjs`), plus the coverage ratchet over its case labels.
 //!
-//! `pending.json` lists the manifest entries without a Rust port. It may only shrink: CI holds it
-//! to the base branch's (`generate.mjs --pending-base`). Every other entry needs a scenario step.
+//! `pending/<group>.json` lists the manifest entries without a Rust port. It may only shrink: CI
+//! holds it to the base branch's (`generate.mjs --pending-base`). Every other entry needs a
+//! scenario step.
 
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
@@ -27,14 +28,19 @@ fn read_json(path: &Path) -> Value {
     serde_json::from_str(&text).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
 }
 
-fn json_files(dir: &str) -> Vec<(String, Value)> {
+/// The files of a golden folder with extension `ext`, sorted by name.
+fn files(dir: &str, ext: &str) -> Vec<PathBuf> {
     let mut files: Vec<_> = std::fs::read_dir(golden(dir))
         .expect("golden dir")
         .map(|entry| entry.expect("entry").path())
-        .filter(|path| path.extension().is_some_and(|ext| ext == "json"))
+        .filter(|path| path.extension().is_some_and(|e| e == ext))
         .collect();
     files.sort();
     files
+}
+
+fn json_files(dir: &str) -> Vec<(String, Value)> {
+    files(dir, "json")
         .iter()
         .map(|path| {
             let name = path
@@ -101,13 +107,23 @@ static UUID: LazyLock<Regex> = LazyLock::new(|| {
     )
     .expect("regex")
 });
-/// A Rust record id, a TypeScript note, inbox, saved-filter or task id, or a Rust reminder id, as a whole
-/// run.
+/// The id rules of `id-rules/<group>.txt`, which `normalize.mjs` reads too: one regex per line, `#`
+/// starts a comment. A rule names an id only as a whole run (`^(?:...)$`), so both of its ends are
+/// bounded.
 static ID_RUN: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r"^(?:[A-Za-z0-9_-]{21}|(?:note|inbox|filter|task)_[A-Za-z0-9_-]{12}|rem_[A-Za-z0-9_-]{21})$",
-    )
-    .expect("regex")
+    let rules: Vec<String> = files("id-rules", "txt")
+        .iter()
+        .flat_map(|path| {
+            let text =
+                std::fs::read_to_string(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+            text.lines()
+                .map(str::trim)
+                .filter(|line| !line.is_empty() && !line.starts_with('#'))
+                .map(|rule| format!("(?:{rule})"))
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    Regex::new(&format!("^(?:{})$", rules.join("|"))).expect("id rule regex")
 });
 static ISO: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]+)?(?:Z|[+-][0-9]{2}:[0-9]{2})")
@@ -309,8 +325,19 @@ fn manifest_keys() -> BTreeSet<String> {
         .collect()
 }
 
+/// Every `pending/<group>.json`, by file name.
+fn pending_files() -> Vec<(String, Vec<String>)> {
+    json_files("pending")
+        .into_iter()
+        .map(|(file, value)| (file, strings(&value)))
+        .collect()
+}
+
 fn pending() -> Vec<String> {
-    strings(&read_json(&golden("pending.json")))
+    pending_files()
+        .into_iter()
+        .flat_map(|(_, keys)| keys)
+        .collect()
 }
 
 /// The command words of a step: command, subcommand and positionals, without the global
@@ -358,16 +385,24 @@ fn every_manifest_entry_has_a_scenario_step() {
 }
 
 #[test]
-fn pending_is_sorted_and_in_the_manifest() {
+fn pending_is_sorted_by_group_and_in_the_manifest() {
+    for (file, keys) in pending_files() {
+        let mut sorted = keys.clone();
+        sorted.sort();
+        sorted.dedup();
+        assert_eq!(keys, sorted, "{file} is sorted and has no duplicates");
+        let group = file.trim_end_matches(".json");
+        let strays: Vec<_> = keys
+            .iter()
+            .filter(|key| key.split(' ').next() != Some(group))
+            .collect();
+        assert!(
+            strays.is_empty(),
+            "{file} holds other groups' entries: {strays:?}"
+        );
+    }
     let pending = pending();
     let keys = manifest_keys();
-    let mut sorted = pending.clone();
-    sorted.sort();
-    sorted.dedup();
-    assert_eq!(
-        pending, sorted,
-        "pending.json is sorted and has no duplicates"
-    );
     let unknown: Vec<_> = pending.iter().filter(|key| !keys.contains(*key)).collect();
     assert!(
         unknown.is_empty(),
@@ -399,8 +434,10 @@ fn every_pending_entry_is_not_ported() {
 /// its approval and has a test of its own that pins the Rust behaviour.
 #[test]
 fn every_deliberate_difference_is_described_and_approved() {
-    let entries = read_json(&golden("deliberate-differences.json"));
-    for entry in entries.as_array().expect("a list") {
+    for entry in json_files("deliberate-differences")
+        .iter()
+        .flat_map(|(_, entries)| entries.as_array().expect("a list"))
+    {
         for field in ["case", "typescript", "rust", "approval", "test"] {
             let text = entry[field].as_str().unwrap_or_default();
             assert!(!text.trim().is_empty(), "{entry}: no {field}");
@@ -410,9 +447,11 @@ fn every_deliberate_difference_is_described_and_approved() {
 
 #[test]
 fn normalization_matches_the_generator() {
-    for case in read_json(&golden("normalize-cases.json"))
-        .as_array()
-        .expect("cases")
+    let cases = json_files("normalize-cases");
+    assert!(!cases.is_empty(), "no normalize cases");
+    for case in cases
+        .iter()
+        .flat_map(|(_, cases)| cases.as_array().expect("cases"))
     {
         let dirs = &case["dirs"];
         let dirs = Dirs {

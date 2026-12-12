@@ -1,7 +1,7 @@
 //! The tag writes of `memrynote-cli` (#3552 Q4) through the app's own tag operations on the
 //! headless writer: the real binary, with the app closed, renames, merges and colours tags
 //! under the device `device-id.pub` names, and the vault's files and definitions take the
-//! app's rules (`deliberate-differences.json`, the `tags` entries).
+//! app's rules (`deliberate-differences/`, the `tags` entries).
 
 use std::path::Path;
 use std::process::{Command, Output};

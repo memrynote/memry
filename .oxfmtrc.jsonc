@@ -70,7 +70,7 @@
     // Written by crates/memrynote-cli/tests/golden/generate.mjs, which `--check`s them byte for byte.
     "crates/memrynote-cli/tests/golden/expected/",
     "crates/memrynote-cli/tests/golden/manifest.json",
-    "crates/memrynote-cli/tests/golden/normalize-cases.json",
+    "crates/memrynote-cli/tests/golden/normalize-cases/",
     // Importer vectors (Step 32): inputs byte for byte (BOM, CRLF), JSON the generator writes.
     "packages/contracts/test-vectors/importers/",
     // Sandbox template and rebase vectors (Step 32): written by apps/cli/src/sandbox/export-template.ts, replayed byte for byte.
