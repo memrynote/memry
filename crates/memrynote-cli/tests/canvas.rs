@@ -199,6 +199,102 @@ fn a_scene_file_over_the_document_cap_is_refused_before_it_is_read() {
     assert!(rig.canvas_files().is_empty());
 }
 
+/// The binary with `args`, killed and failed if it has not exited within a minute: a read that
+/// never ends would otherwise hang the suite.
+#[cfg(unix)]
+fn exits_within_a_minute(rig: &Rig, args: &[&str]) -> Output {
+    use std::process::Stdio;
+    use std::time::{Duration, Instant};
+    let mut child = Command::new(env!("CARGO_BIN_EXE_memrynote-cli"))
+        .arg("--vault")
+        .arg(&rig.vault)
+        .arg("--json")
+        .args(args)
+        .env("MEMRY_APP_DATA_DIR", &rig.app_data)
+        .env(
+            "MEMRY_ELECTRON_PROFILE_DIR",
+            rig.app_data.join("no-electron-profile"),
+        )
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("run memrynote-cli");
+    let deadline = Instant::now() + Duration::from_secs(60);
+    while child.try_wait().unwrap().is_none() {
+        if Instant::now() > deadline {
+            child.kill().unwrap();
+            child.wait().unwrap();
+            panic!("{args:?} did not exit within a minute");
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    child.wait_with_output().unwrap()
+}
+
+/// A `--scene-file` that is not a regular file is refused before it is opened: `/dev/zero`
+/// reports length 0 and never ends, and a FIFO blocks the open and can feed any length.
+#[cfg(unix)]
+#[test]
+fn a_scene_file_that_is_not_a_regular_file_is_refused_unread() {
+    let rig = setup();
+    let fifo = rig.tmp.path().join("scene.fifo");
+    let made = Command::new("mkfifo").arg(&fifo).status().unwrap();
+    assert!(made.success());
+
+    for source in ["/dev/zero", fifo.to_str().unwrap()] {
+        let out = exits_within_a_minute(&rig, &["canvas", "create", "--scene-file", source]);
+
+        assert_eq!(out.status.code(), Some(1), "{source}");
+        assert_eq!(
+            String::from_utf8(out.stderr).unwrap(),
+            format!("scene file is not a regular file, open '{source}'\n")
+        );
+    }
+    assert!(rig.canvas_files().is_empty());
+}
+
+/// The process cannot tell an open app of a canvas it made or deleted, so each such write says
+/// on stderr when the app shows it; stdout keeps the TypeScript's bytes. A scene over the sync
+/// cap also says it stays on this device, as the app's `canvas:too-large` does.
+#[test]
+fn each_write_says_when_an_open_app_shows_it() {
+    let rig = setup();
+    let notice = "If MemryNote is open, it shows this change after you reopen the canvas list; close the canvas there first if it is open.\n";
+    let stderr = |args: &[&str]| {
+        let out = run(&rig.app_data, &rig.vault, args);
+        assert!(out.status.success(), "{args:?}");
+        (
+            serde_json::from_slice::<Value>(&out.stdout).unwrap(),
+            String::from_utf8(out.stderr).unwrap(),
+        )
+    };
+
+    let (created, said) = stderr(&["canvas", "create"]);
+    assert_eq!(said, notice);
+    let id = created["id"].as_str().unwrap();
+    let (copy, said) = stderr(&["canvas", "duplicate", id]);
+    assert_eq!(said, notice);
+    let (_, said) = stderr(&["canvas", "delete", id, "--yes"]);
+    assert_eq!(said, notice);
+    assert_eq!(stderr(&["canvas", "list"]).1, "");
+    assert_eq!(
+        stderr(&["canvas", "get", copy["id"].as_str().unwrap()]).1,
+        ""
+    );
+
+    let padding = "x".repeat(memry_core::domain::canvas::CANVAS_SCENE_SYNC_CAP_BYTES);
+    let big =
+        rig.scene_file(&json!({ "elements": [], "appState": { "pad": padding } }).to_string());
+    let (_, said) = stderr(&["canvas", "create", "--scene-file", big.as_str()]);
+    let (held, rest) = said.split_once('\n').unwrap();
+    assert!(
+        held.starts_with("This canvas is ")
+            && held.ends_with(" bytes, too large to sync: it stays on this device."),
+        "{said}"
+    );
+    assert_eq!(rest, notice);
+}
+
 /// `export --out` never replaces what is at the path, a link included.
 #[cfg(unix)]
 #[test]

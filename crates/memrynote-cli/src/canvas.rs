@@ -8,7 +8,7 @@
 //! its synced scene, a delete is a synced delete with the document in the OS trash, and a scene
 //! that is not a JSON object is refused.
 
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::Path;
 
 use memry_core::domain::canvas::edges;
@@ -29,6 +29,10 @@ use crate::values::require_first;
 use crate::{CliError, CliIo, CliResult, Opener};
 
 const USAGE: &str = "Usage: memrynote canvas <list|get|create|duplicate|delete|export> [args]";
+
+/// The process cannot tell whether the app is open, and an open app learns of a canvas the
+/// command line made or deleted only when it reloads its canvas list, so each such write says so.
+const APP_NOTICE: &str = "If MemryNote is open, it shows this change after you reopen the canvas list; close the canvas there first if it is open.";
 
 pub(crate) fn opener(_: &ParsedCli) -> Opener {
     Opener::Domain(run)
@@ -78,6 +82,7 @@ fn run(
                 owner_note_id: None,
             };
             let written = service.create(&input, now_ms()).map_err(canvas_error)?;
+            notice(written.too_large);
             print(io, parsed.json, Some(&record(&written.canvas, true)));
         }
         Some("duplicate") => {
@@ -90,6 +95,7 @@ fn run(
                         "Canvas not found or its document is unreadable: {id}"
                     ))
                 })?;
+            notice(copy.too_large);
             print(io, parsed.json, Some(&record(&copy.canvas, true)));
         }
         Some("delete") => {
@@ -103,6 +109,7 @@ fn run(
             if !service.delete(id, now_ms()).map_err(canvas_error)? {
                 return Err(not_found(id));
             }
+            notice(None);
             // The delete is the synced one: nothing is left for the app to send.
             let result = json!({ "deleted": true, "syncPending": false });
             print(io, parsed.json, Some(&result));
@@ -222,18 +229,51 @@ fn write_new(path: &Path, content: &str) -> Result<(), CliError> {
     Ok(())
 }
 
-/// The text of `--scene-file`, as Node's `readFileSync(path, 'utf8')` gives it, refused before
-/// it is read when it is larger than a canvas document the app opens.
+/// [`APP_NOTICE`] after a write, and when the scene is over the sync cap, that the canvas stays
+/// on this device (the app's `canvas:too-large`). Straight to the process's stderr, as
+/// `warn_config` warns: stdout keeps the TypeScript's bytes.
+fn notice(too_large: Option<usize>) {
+    let mut stderr = std::io::stderr().lock();
+    if let Some(bytes) = too_large {
+        let _ = writeln!(
+            stderr,
+            "This canvas is {bytes} bytes, too large to sync: it stays on this device."
+        );
+    }
+    let _ = writeln!(stderr, "{APP_NOTICE}");
+}
+
+/// The text of `--scene-file`, as Node's `readFileSync(path, 'utf8')` gives it. Only a regular
+/// file is opened (a FIFO would block the open, a device never ends), and it is read through a
+/// cap, so one that is or grows larger than a canvas document the app opens is refused.
 fn read_scene_file(file: &str) -> Result<String, CliError> {
     let path = Path::new(file);
     let error = |error: std::io::Error| node_error(&error, "open", path);
-    let size = std::fs::metadata(path).map_err(error)?.len();
-    if size > MAX_CANVAS_FILE_BYTES {
-        return Err(CliError(format!(
+    let too_large = || {
+        CliError(format!(
             "scene file is larger than {MAX_CANVAS_FILE_BYTES} bytes, which MemryNote does not open, open '{file}'"
-        )));
+        ))
+    };
+    let not_a_file = || CliError(format!("scene file is not a regular file, open '{file}'"));
+    let metadata = std::fs::metadata(path).map_err(error)?;
+    if !metadata.is_file() {
+        return Err(not_a_file());
     }
-    let bytes = std::fs::read(path).map_err(error)?;
+    if metadata.len() > MAX_CANVAS_FILE_BYTES {
+        return Err(too_large());
+    }
+    let opened = std::fs::File::open(path).map_err(error)?;
+    if !opened.metadata().map_err(error)?.is_file() {
+        return Err(not_a_file());
+    }
+    let mut bytes = Vec::new();
+    opened
+        .take(MAX_CANVAS_FILE_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|error| node_error(&error, "read", path))?;
+    if bytes.len() as u64 > MAX_CANVAS_FILE_BYTES {
+        return Err(too_large());
+    }
     Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
