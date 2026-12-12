@@ -17,7 +17,8 @@ pub struct Proc {
     pub private_bytes: u64,
 }
 
-/// Every process running now.
+/// Every process running now. Linux's `/proc/<pid>/task/*` entries are threads that share their
+/// process's memory, so they stay out: each would be charged the whole process's `Pss` again.
 pub fn snapshot() -> Vec<Proc> {
     let mut system = System::new();
     system.refresh_processes_specifics(
@@ -25,7 +26,8 @@ pub fn snapshot() -> Vec<Proc> {
         true,
         ProcessRefreshKind::nothing()
             .with_memory()
-            .with_cmd(UpdateKind::Always),
+            .with_cmd(UpdateKind::Always)
+            .without_tasks(),
     );
     system
         .processes()
@@ -322,6 +324,42 @@ mod tests {
         let rollup = "55d0-7ff rw-p 00000000 00:00 0 [rollup]\nRss:  20480 kB\nPss:  12345 kB\nPss_Anon:  100 kB\n";
         assert_eq!(parse_pss_kib(rollup), Some(12345));
         assert_eq!(parse_pss_kib("Rss: 1 kB\n"), None);
+    }
+
+    /// The 25x inflation of the Linux subtotals (#7550): every thread of the app was listed as a
+    /// process of its own, each charged the whole process's memory.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_threaded_process_is_one_entry_not_one_per_thread() {
+        use std::sync::{Arc, Barrier, mpsc};
+
+        let release = Arc::new(Barrier::new(4));
+        let (tids_tx, tids_rx) = mpsc::channel();
+        let workers: Vec<_> = (0..3)
+            .map(|_| {
+                let (release, tids_tx) = (Arc::clone(&release), tids_tx.clone());
+                std::thread::spawn(move || {
+                    // SAFETY: `gettid` takes no arguments and only reads the caller's thread id.
+                    let tid = unsafe { libc::gettid() };
+                    tids_tx
+                        .send(u32::try_from(tid).expect("tid"))
+                        .expect("send");
+                    release.wait();
+                })
+            })
+            .collect();
+        let tids: Vec<u32> = (0..3).map(|_| tids_rx.recv().expect("tid")).collect();
+
+        let me = std::process::id();
+        let pids: Vec<u32> = snapshot().iter().map(|p| p.pid).collect();
+
+        release.wait();
+        for worker in workers {
+            worker.join().expect("worker");
+        }
+        assert_eq!(pids.iter().filter(|pid| **pid == me).count(), 1);
+        let listed: Vec<u32> = tids.into_iter().filter(|tid| pids.contains(tid)).collect();
+        assert!(listed.is_empty(), "threads listed as processes: {listed:?}");
     }
 
     /// This test process, measured the way the app's processes are.
