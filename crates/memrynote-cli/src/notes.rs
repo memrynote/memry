@@ -4,6 +4,8 @@
 //! to [`crate::note_tools`]. The rest of `runNoteTools` is not ported yet; anything else prints
 //! `runNotes`' usage.
 
+use std::path::Path;
+
 use memry_core::api::vault::Vault;
 use memry_core::domain::note_list::{ListedNote, NoteListQuery, NoteSort};
 use serde_json::{Value, json};
@@ -97,10 +99,37 @@ fn list(vault: &VaultContext, folder: Option<&str>, limit: f64) -> Result<Vec<Va
         .note_files()
         .list_notes(query)
         .map_err(|error| CliError(error.to_string()))?;
-    page.notes
-        .iter()
-        .map(|row| record(&vault.root, row))
-        .collect()
+    records(&vault.root, &page.notes)
+}
+
+/// The most threads [`records`] reads note files on.
+const READERS: usize = 8;
+
+/// [`record`] of each row, in order. Each one opens, reads and parses its file, and the guarded
+/// open is most of a record's time, so a long list reads its files on up to [`READERS`]
+/// threads. The error is the first row's in order, as one thread reading the rows in turn gives.
+fn records(root: &Path, rows: &[ListedNote]) -> Result<Vec<Value>, CliError> {
+    let readers = std::thread::available_parallelism().map_or(1, |n| n.get().min(READERS));
+    let chunk = rows.len().div_ceil(readers).max(1);
+    let parts: Vec<Result<Vec<Value>, CliError>> = std::thread::scope(|scope| {
+        let threads: Vec<_> = rows
+            .chunks(chunk)
+            .map(|part| scope.spawn(move || part.iter().map(|row| record(root, row)).collect()))
+            .collect();
+        threads
+            .into_iter()
+            .map(|thread| {
+                thread
+                    .join()
+                    .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+            })
+            .collect()
+    });
+    let mut out = Vec::with_capacity(rows.len());
+    for part in parts {
+        out.extend(part?);
+    }
+    Ok(out)
 }
 
 /// `getMetadata` (`notes.ts:137-154`): the note or journal day with that id, else the first of

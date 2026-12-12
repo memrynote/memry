@@ -131,6 +131,23 @@ impl VaultTier {
             .is_none_or(|open| open.writeback.flush(timeout))
     }
 
+    /// The notes whose write-back is scheduled or running ([`WriteBack::pending`]); none while no
+    /// vault is open.
+    pub fn pending_writebacks(&self) -> HashSet<String> {
+        self.current()
+            .map(|open| open.writeback.pending())
+            .unwrap_or_default()
+    }
+
+    /// Runs `job` once the open vault's write-back has no pass left ([`WriteBack::after_passes`]):
+    /// at the latest in the vault close, while its databases are open. Dropped while no vault is
+    /// open: nothing is left to write.
+    pub fn after_writebacks(&self, job: impl FnOnce() + Send + 'static) {
+        if let Some(open) = self.current() {
+            open.writeback.after_passes(job);
+        }
+    }
+
     /// The quit steps of the vault the shell registers, by step name: `flush-writebacks`
     /// ([`Self::flush_step`]), `flush-activity-log` and `close-snapshots`
     /// (`editor::versions::close_step`).
@@ -138,7 +155,7 @@ impl VaultTier {
         [
             ("flush-writebacks", self.flush_step()),
             ("flush-activity-log", self.activity().flush_step()),
-            ("close-snapshots", close_step(session.clone())),
+            ("close-snapshots", close_step(session.clone(), self.clone())),
         ]
     }
 

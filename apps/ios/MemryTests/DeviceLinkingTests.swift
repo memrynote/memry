@@ -21,6 +21,13 @@ import Testing
 // MARK: - The core, replaced
 
 /// A `DeviceLink` that answers from a script and counts what it was asked.
+///
+/// A poll answers the script's next entry, and the last entry again for every
+/// poll after it, as a server stays in its state until something changes it.
+/// The model's own timer polls this link from the moment a scan is accepted, and
+/// a test that calls `pollTick()` by hand polls it at the same time. Which of
+/// the two receives a one-shot answer is a race the runner's load decides, so
+/// the answer has to hold for both.
 private final class ScriptedDeviceLink: DeviceLinkProtocol, @unchecked Sendable {
     struct Scanned: Sendable { let payload: String }
 
@@ -46,7 +53,7 @@ private final class ScriptedDeviceLink: DeviceLinkProtocol, @unchecked Sendable 
 
     func pollOnce() async throws -> LinkingPoll {
         let next = pollAnswers.withLock { answers -> Result<LinkingPoll, LinkingError> in
-            answers.isEmpty ? .success(.awaitingApproval) : answers.removeFirst()
+            answers.count > 1 ? answers.removeFirst() : (answers.first ?? .success(.awaitingApproval))
         }
         return try next.get()
     }
