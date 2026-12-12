@@ -15,7 +15,7 @@ use memry_core::api::auth::LocalDevice;
 use memry_core::api::errors::StorageError;
 use memry_core::api::vault::Vault;
 use memry_desktop::electron_import::profile::locate_profile;
-use memry_desktop::notes::error::NotesError;
+use memry_desktop::notes::error::{NotesError, kept_is_retryable};
 use memry_desktop::seams::secure_store::{DevicePublicError, read_device_public};
 use memry_desktop::session::{
     HeadlessDomain, HeadlessDomainOpen, HeadlessOpen, HeadlessWriter, HeadlessWriterError,
@@ -35,6 +35,10 @@ pub const DAMAGED: &str = "This vault's database is damaged. Open MemryNote and 
 pub const NO_DEVICE: &str = "Open MemryNote once, then run this command again.";
 /// The app held the vault's rows past [`memry_desktop::session::ROWS_WAIT`] (design section 2).
 pub const BUSY: &str = "MemryNote is busy writing this vault. Try again in a moment.";
+/// A note write the app's edit seam refused until the note's file and document agree
+/// ([`kept_is_retryable`]): the file holds a change the app has not taken (an earlier write of
+/// this process with the app closed, an outside edit), or the document one the file lacks.
+pub const NOT_IN_STEP: &str = "MemryNote and this note's file are not in step yet. Open MemryNote, let it load the note, then run this command again.";
 /// The vault's volume has no file locks, so the app beside this process could not see a write.
 pub const UNLOCKABLE: &str = "This vault is on a drive that cannot lock files, so the command line cannot write its notes. Edit this vault's notes in MemryNote.";
 
@@ -148,12 +152,14 @@ fn local_device(deps: &CliDeps) -> Result<LocalDevice, CliError> {
     })
 }
 
-/// The message of a note or folder operation's error: the lane's two refusals in the command
-/// line's words, the rest as the app words them.
+/// The message of a note or folder operation's error: the lane's two refusals, and a note whose
+/// file or document holds a change the app has not taken, in the command line's words; the rest
+/// as the app words them.
 pub fn notes_error(error: NotesError) -> CliError {
     match error {
         NotesError::Busy => BUSY.into(),
         NotesError::Unlockable => UNLOCKABLE.into(),
+        NotesError::EditKept(kept) if kept_is_retryable(&kept) => NOT_IN_STEP.into(),
         NotesError::Storage(error) => storage_error(error),
         error => CliError(error.to_string()),
     }
