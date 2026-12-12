@@ -152,5 +152,54 @@
     "rust": "Each write goes through the app's edit seam, which keeps such a file as it is: the command exits 1 with `MemryNote and this note's file are not in step yet. Open MemryNote, let it load the note, then run this command again.`, in place of the app's `the note changed while it was being edited; try again` (context::notes_error over memry_desktop's kept_is_retryable), and changes nothing. `link-mention` says so instead of `{\"linked\":false}` (NotesService::link_mention_checked). A write the app has taken is kept: beside the running app its consumer feeds the file at once, and with the app closed its next open does, the body an apply replaced kept as a version.",
     "approval": "Accepted on REVIEW-7468 (#7468 comment 7635415396); F2/F3: a refused write is visible and no body is lost.",
     "test": "crates/memrynote-cli/tests/note_tools_app.rs beside_the_running_app_the_app_keeps_each_note_tool_write, with_the_app_closed_its_next_open_keeps_each_write_and_a_second_write_is_refused"
+  },
+  {
+    "case": "`notes attach <note> <file>` and `notes attach <note> --url <url>`: the stored name, the size limit and the allowed types",
+    "typescript": "Stored the copy as `file_<12 nanoid>-<name>` (apps/cli/src/app-core/note-files.ts:167-169), refused over 10 MB (`:91`) and anything but png/jpg/jpeg/gif/webp/svg/pdf/doc/docx/xls/xlsx/txt/md (`:92-93`), and wrote an `attachment_upload_queue` row (`:490-512`).",
+    "rust": "Saves through the app's `attachments::upload` / `save_fetched`: the app's `<6 of 0-9a-z>-<name>` stored name (the shape self-heal and the rename reconcile key on), the app's 100 MB limit and its allowed types (mp4/webm/mov and html too), the lock and excluded-folder refusals. No upload queue row: the app queues no upload when it saves an attachment either; its sync reads the embed in the body. The output keeps the TypeScript keys.",
+    "approval": "Proposed in the OWNER-35-NOTES-B PR (#3552); the app's attachment owner (memry_desktop::attachments) is the product behaviour (root AGENTS.md: one owner per responsibility); pending Kaan's review, conservative default meanwhile.",
+    "test": "crates/memrynote-cli/tests/note_files_app.rs an_attach_beside_the_running_app_stores_the_file_as_the_app_does_and_embeds_it"
+  },
+  {
+    "case": "`notes attach` and `notes attachment-rename` whose body write fails or the app's edit seam refuses (context::notes_error)",
+    "typescript": "Wrote the file, then the body over whatever the file held (note-files.ts:470-488; attachment-tools.ts:177-200).",
+    "rust": "The body goes through the app's edit seam. When the body write fails or the seam refuses it, the command exits 1 with the reason and the file goes too: an attach removes the copy it made, a rename moves the file back to its old name. No file is left that the body does not name.",
+    "approval": "Proposed in the OWNER-35-NOTES-B PR (#3552); the app's attachment owner (memry_desktop::attachments) is the product behaviour (root AGENTS.md: one owner per responsibility); pending Kaan's review, conservative default meanwhile.",
+    "test": "crates/memrynote-cli/tests/note_files_app.rs a_refused_attach_takes_its_file_away, a_rename_follows_the_body_and_a_refused_body_moves_the_file_back"
+  },
+  {
+    "case": "`notes attachments <note>` and `notes attachments --all`: the listing",
+    "typescript": "Listed every file of the folder, dot files and any extension included, through a read open.",
+    "rust": "The app's listings (`attachments::list`, `list_vault`): dot files and names holding a `\\\\` are skipped, as in the app's attachments dialog. They take the app's `OpenVault`, so they run on the domain open, which needs `device-id.pub` (NO_DEVICE without it), as `notes carried-tasks` does.",
+    "approval": "Proposed in the OWNER-35-NOTES-B PR (#3552); the app's attachment owner (memry_desktop::attachments) is the product behaviour (root AGENTS.md: one owner per responsibility); pending Kaan's review, conservative default meanwhile.",
+    "test": "crates/memrynote-cli/tests/note_files_app.rs an_attach_beside_the_running_app_stores_the_file_as_the_app_does_and_embeds_it, a_listing_without_device_id_pub_says_open_memrynote"
+  },
+  {
+    "case": "`notes delete-attachment <note> <file> --yes` on a file that exists",
+    "typescript": "Unlinked the file (`fs.rm`, note-files.ts:548-562) and answered `{\"success\":true}`, even when another note embedded it.",
+    "rust": "The app's delete (`attachments::delete`): it moves the file to the OS trash only when its reference scan read every note and none but the owner names the file. The scan needs the app's walk of the vault, which the command line never runs, so the file stays and the command exits 1 with `Kept <file>: MemryNote could not confirm that no other note embeds it. Delete it in MemryNote.` A file already gone still answers `{\"success\":true}`.",
+    "approval": "Proposed in the OWNER-35-NOTES-B PR (#3552); the app's attachment owner (memry_desktop::attachments) is the product behaviour (root AGENTS.md: one owner per responsibility); pending Kaan's review, conservative default meanwhile.",
+    "test": "crates/memrynote-cli/tests/note_files_app.rs a_delete_keeps_a_file_the_command_line_cannot_vouch_for"
+  },
+  {
+    "case": "`notes snapshot`, `notes versions`, `notes version`, `notes delete-version`: where versions live and their rules",
+    "typescript": "Kept versions in `index.db` `note_snapshots` (app-core/versions.ts:96-130), any `--reason` text, a duplicate refused only by hash, no interval rule, `wordCount` from the index row.",
+    "rust": "Versions live where the app keeps them (`data.db`, core `Vault::versions`) under its rules (memry_core::domain::note_snapshots::keep): a duplicate text moves its version up and answers `null`, an `auto` or `timer` version needs 5 minutes since the note's last, `wordCount` is the body's. `--reason` takes manual, auto, timer, significant or close; another exits 1 with `Unknown snapshot reason: ...`. `versions` lists at most the app's 50.",
+    "approval": "Proposed in the OWNER-35-NOTES-B PR (#3552); the app's version owner (core Vault::versions) is the product behaviour (root AGENTS.md: one owner per responsibility); pending Kaan's review, conservative default meanwhile.",
+    "test": "crates/memrynote-cli/tests/note_files_app.rs a_snapshot_keeps_the_file_once_and_again_with_force"
+  },
+  {
+    "case": "`notes restore-version <id>`",
+    "typescript": "Kept a forced version, then rewrote the title, body, tags and properties from the version's file over whatever the note's file held (versions.ts:145-166).",
+    "rust": "The app's restore (memry_desktop::editor::versions::restore): the text it replaces is kept as the newest version, the body becomes the version's, and the note's frontmatter (title, tags, properties) stays as it is. The restore point is kept before the body changes, also over a command line write the app has not taken yet; a note the edit seam refuses changes nothing.",
+    "approval": "Proposed in the OWNER-35-NOTES-B PR (#3552); the app's restore (memry_desktop::editor::versions) is the product behaviour (root AGENTS.md: one owner per responsibility); pending Kaan's review, conservative default meanwhile.",
+    "test": "crates/memrynote-cli/tests/note_files_app.rs a_restore_keeps_the_replaced_text"
+  },
+  {
+    "case": "`notes import-files <path>...`",
+    "typescript": "Sanitized each name (spaces and parentheses to `-`), took `<name> (n)` on a clash, refused types other than markdown, pdf, image, audio and video, answered the destination name as `filename`, and indexed each markdown file at once (note-files.ts:566-619).",
+    "rust": "The app's copy (`NotesService::import_files`): each file keeps its name, `filename` is the name it came with, a locked or outside target folder refuses the call, and no note row is written: the app's watcher, or its next open's walk, indexes the file, as for a file dropped in the app. The command says so on stderr after an import that copied a file. A path that names no file fails alone with `Failed to import <name>: <reason>`.",
+    "approval": "Proposed in the OWNER-35-NOTES-B PR (#3552); the app's import copy (memry_desktop::notes::import_files) is the product behaviour (root AGENTS.md: one owner per responsibility); pending Kaan's review, conservative default meanwhile.",
+    "test": "crates/memrynote-cli/tests/note_files_app.rs an_import_copies_the_file_and_the_app_indexes_it"
   }
 ]

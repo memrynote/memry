@@ -4658,6 +4658,7 @@ dependencies = [
  "memry-desktop",
  "regex",
  "rusqlite",
+ "rustls",
  "serde_json",
  "static_vcruntime",
  "tempfile",
