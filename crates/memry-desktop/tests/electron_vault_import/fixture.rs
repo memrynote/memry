@@ -171,6 +171,8 @@ use Kept::{Dropped, Iso, IsoAndMs, Ms, Pending};
 
 const BODY_DEBT: &str = "a body debt is owed afresh with its failure count at 0 (docs.rs body_debts): \
      the core pulls the body at once";
+const LIBRARY_ITEM: &str = "the library file holds the items alone, as Electron's migration writes \
+     them (canvas/reconcile.ts:460-470); library items never sync";
 const NOT_PUSHED: &str = "not in the payload Electron pushes, so no other device has it either";
 
 /// Every instant column of a table the import carries (`copy` or `convert`), by database,
@@ -218,10 +220,10 @@ const INSTANTS: &[(&str, &str, &str, Kept)] = &[
     ("data.db", "canvas_folders", "updated_at", Dropped(NOT_PUSHED)),
     ("data.db", "canvas_folders", "deleted_at", Ms),
     ("data.db", "canvas_folders", "synced_at", Ms),
-    ("data.db", "canvas_library_items", "created_at", Pending),
-    ("data.db", "canvas_library_items", "updated_at", Pending),
-    ("data.db", "canvas_library_items", "deleted_at", Pending),
-    ("data.db", "canvas_library_items", "last_synced_at", Pending),
+    ("data.db", "canvas_library_items", "created_at", Dropped(LIBRARY_ITEM)),
+    ("data.db", "canvas_library_items", "updated_at", Dropped(LIBRARY_ITEM)),
+    ("data.db", "canvas_library_items", "deleted_at", Dropped(LIBRARY_ITEM)),
+    ("data.db", "canvas_library_items", "last_synced_at", Dropped(LIBRARY_ITEM)),
     ("data.db", "canvases", "created_at", Pending),
     ("data.db", "canvases", "updated_at", Pending),
     ("data.db", "canvases", "deleted_at", Pending),
