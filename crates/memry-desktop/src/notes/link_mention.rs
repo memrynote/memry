@@ -41,7 +41,8 @@ const SCOPE: &str = "link_mention";
 
 impl NotesService {
     /// `linkUnlinkedMentionInSource`: `true` once the source's `ordinal`-th mention of the
-    /// target is a wiki link to it.
+    /// target is a wiki link to it; `false` for a mention that is gone, and for a source the
+    /// seam keeps as it is (the panel lists again).
     pub fn link_mention(
         &self,
         open: &OpenVault,
@@ -49,6 +50,41 @@ impl NotesService {
         target_id: &str,
         ordinal: usize,
     ) -> Result<bool, NotesError> {
+        match self.link_mention_or_kept(open, source_id, target_id, ordinal)? {
+            Ok(linked) => Ok(linked),
+            Err(kept) => {
+                tracing::info!(
+                    scope = SCOPE,
+                    note_id = source_id,
+                    ?kept,
+                    "a mention was not linked: the note's file is kept as it is"
+                );
+                Ok(false)
+            }
+        }
+    }
+
+    /// [`Self::link_mention`] for a caller with no panel to list again (the command line): a
+    /// source the seam keeps is the error that says why (`NotesError::kept`), not `false`.
+    pub fn link_mention_checked(
+        &self,
+        open: &OpenVault,
+        source_id: &str,
+        target_id: &str,
+        ordinal: usize,
+    ) -> Result<bool, NotesError> {
+        self.link_mention_or_kept(open, source_id, target_id, ordinal)?
+            .map_err(|kept| NotesError::kept(source_id, kept))
+    }
+
+    /// Whether the mention was linked, or why the seam kept the source as it is.
+    fn link_mention_or_kept(
+        &self,
+        open: &OpenVault,
+        source_id: &str,
+        target_id: &str,
+        ordinal: usize,
+    ) -> Result<Result<bool, Kept>, NotesError> {
         let names = open.search.mention_names(target_id)?;
         if names.is_empty() {
             return Err(NotesError::NotFound(target_id.to_owned()));
@@ -78,22 +114,14 @@ impl NotesService {
                         "a linked mention is in the file; the watcher brings it to the note"
                     );
                 }
-                Ok(true)
+                Ok(Ok(true))
             }
-            Edited::Unchanged { .. } => Ok(false),
+            Edited::Unchanged { .. } => Ok(Ok(false)),
             Edited::Kept(Kept::NoRow) => Err(NotesError::NotFound(source_id.to_owned())),
             // Electron refuses a locked source (`unlinked-mentions.ts`, `assertNoteWritable`),
             // and does not hold an excluded one.
             Edited::Kept(kept @ (Kept::Locked | Kept::Excluded)) => Err(NotesError::EditKept(kept)),
-            Edited::Kept(kept) => {
-                tracing::info!(
-                    scope = SCOPE,
-                    note_id = source_id,
-                    ?kept,
-                    "a mention was not linked: the note's file is kept as it is"
-                );
-                Ok(false)
-            }
+            Edited::Kept(kept) => Ok(Err(kept)),
         }
     }
 }
