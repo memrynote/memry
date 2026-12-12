@@ -5,7 +5,7 @@
 
 use std::time::Instant;
 
-use super::{Vault, electron_db, electron_profile, import};
+use super::{Vault, electron_db, electron_profile, import, peak_rss::peak_rss_mib};
 use memry_desktop::electron_import::ProfileLock;
 
 fn scaled_vault(notes: usize) -> Vault {
@@ -22,28 +22,6 @@ fn scaled_vault(notes: usize) -> Vault {
         lock,
         device_id: Some(super::ELECTRON_DEVICE),
     }
-}
-
-/// The process's peak resident set in MiB (`ru_maxrss`: bytes on macOS, KiB elsewhere).
-#[cfg(unix)]
-fn peak_rss_mib() -> String {
-    let mut usage = std::mem::MaybeUninit::<libc::rusage>::zeroed();
-    // SAFETY: `getrusage` fills the struct it is given.
-    let usage = unsafe {
-        assert_eq!(libc::getrusage(libc::RUSAGE_SELF, usage.as_mut_ptr()), 0);
-        usage.assume_init()
-    };
-    let bytes = if cfg!(target_os = "macos") {
-        usage.ru_maxrss as u64
-    } else {
-        usage.ru_maxrss as u64 * 1024
-    };
-    format!("{} MiB", bytes / (1024 * 1024))
-}
-
-#[cfg(not(unix))]
-fn peak_rss_mib() -> String {
-    "n/a".to_owned()
 }
 
 #[test]

@@ -125,7 +125,13 @@ pub fn create_pair(memry_dir: &Path) -> ElectronPair {
 /// the file's, as Electron leaves a note it last read.
 pub fn create_scaled_pair(memry_dir: &Path, notes: usize) -> ElectronPair {
     let pair = create_pair(memry_dir);
-    let notes_dir = memry_dir.parent().unwrap().join("notes");
+    add_scaled_notes(&pair, notes);
+    pair
+}
+
+/// Adds the `notes` notes of [`create_scaled_pair`] to an existing pair, `scale0000000` on.
+pub fn add_scaled_notes(pair: &ElectronPair, notes: usize) {
+    let notes_dir = pair.data.parent().unwrap().parent().unwrap().join("notes");
     std::fs::create_dir_all(&notes_dir).unwrap();
     let data = Connection::open(&pair.data).unwrap();
     let index = Connection::open(&pair.index).unwrap();
@@ -177,7 +183,6 @@ pub fn create_scaled_pair(memry_dir: &Path, notes: usize) -> ElectronPair {
     }
     data.execute_batch("COMMIT").unwrap();
     index.execute_batch("COMMIT").unwrap();
-    pair
 }
 
 /// Electron's `EMBEDDING_DIMENSION`, the width of every vec0 table [`create_pair`] makes.
