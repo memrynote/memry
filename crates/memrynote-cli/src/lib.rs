@@ -12,6 +12,8 @@ mod context;
 mod folders;
 mod home_pages;
 mod icons;
+mod inbox;
+mod inbox_reads;
 mod journal;
 mod locale;
 mod migrate_installer;
@@ -24,6 +26,8 @@ mod notes_write;
 pub mod output;
 pub mod parse;
 mod registry;
+mod reminders;
+mod saved_filters;
 pub mod shim;
 mod tag_categories;
 mod tag_schema;
@@ -60,11 +64,8 @@ const NOT_PORTED: &[&str] = &[
     "folder-view",
     "tasks",
     "projects",
-    "inbox",
     "settings",
-    "reminders",
     "templates",
-    "saved-filters",
     "calendar",
     "sync",
     "agent",
@@ -103,7 +104,10 @@ const GROUPS: &[(&str, Opens)] = &[
     ("bookmarks", bookmarks::opener),
     ("home-pages", home_pages::opener),
     ("icons", icons::opener),
+    ("inbox", inbox::opener),
     ("journal", journal::opener),
+    ("reminders", reminders::opener),
+    ("saved-filters", saved_filters::opener),
 ];
 
 /// Where the output lines go. Each call is one line without its newline.
@@ -346,7 +350,25 @@ mod tests {
         ] {
             assert!(matches!(opener_of(line), Some(Opener::Domain(_))), "{line}");
         }
-        for line in ["bookmarks list", "bookmarks has note n1", "icons frob"] {
+        for line in ["inbox list", "inbox capture x", "inbox delete x --yes"] {
+            assert!(matches!(opener_of(line), Some(Opener::Domain(_))), "{line}");
+        }
+        assert!(matches!(opener_of("inbox file x"), Some(Opener::Read(_))));
+        for line in [
+            "reminders create",
+            "reminders bulk-dismiss",
+            "saved-filters reorder",
+            "saved-filters delete",
+        ] {
+            assert!(matches!(opener_of(line), Some(Opener::Domain(_))), "{line}");
+        }
+        for line in [
+            "reminders due",
+            "saved-filters list",
+            "bookmarks list",
+            "bookmarks has note n1",
+            "icons frob",
+        ] {
             assert!(matches!(opener_of(line), Some(Opener::Read(_))), "{line}");
         }
         assert!(opener_of("tasks list").is_none());

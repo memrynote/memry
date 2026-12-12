@@ -154,6 +154,69 @@
     "test": "crates/memrynote-cli/tests/note_tools_app.rs beside_the_running_app_the_app_keeps_each_note_tool_write, with_the_app_closed_its_next_open_keeps_each_write_and_a_second_write_is_refused"
   },
   {
+    "case": "`reminders create|update|snooze`: the values a reminder takes",
+    "typescript": "Wrote what it was given (packages/app-core/src/reminders.ts:139-252): any `--at` or `--until` text, a missing `--at` as an empty remindAt, a time in the past, a highlight with only `--highlight-text`, a note_date reminder with no anchor, a journal reminder on any id, and fractional highlight offsets.",
+    "rust": "The app's reminder service (memry_desktop::tasks::reminder_service) decides, and the command exits 1 with its words: `reminder time must be in the future`, `Snooze time must be in the future`, `` `<text>` is not an ISO datetime``, `a highlight reminder needs highlightStart` (and `highlightEnd`), `a note_date reminder needs anchorId` (the command line has no anchor: note date reminders come from a note's date pills), the core's ``storage failure: `<id>` is not a YYYY-MM-DD calendar date`` for a journal id that is not a day, and `--highlight-start must be a whole number`. The TypeScript's own checks (target type, empty target id, highlight text, `Reminder not found: <id>`) keep its words, and a missing id still prints null for `update`.",
+    "approval": "#3552 audit comment 7632370563 section 2 (each command calls the app's owner, never SQL against core tables); one owner per operation (root AGENTS.md). Accepted on review REVIEW-7496 (#7496 comment 7642115595; orchestrator decision logged).",
+    "test": "crates/memrynote-cli/tests/reminders.rs reminder_values_take_the_apps_rules"
+  },
+  {
+    "case": "`reminders list|upcoming`: the bounds of a page and a window",
+    "typescript": "`list` took any `--limit` and `--offset` and compared `--from`/`--to` as text; `upcoming` took any `--days` (fractions included) as days of 24 hours and returned every match (packages/app-core/src/reminders.ts:194-232).",
+    "rust": "The app's bounds: `--limit` 1 to 200 (`limit is 1 to 200`), a whole `--offset` of 0 or more (`Invalid offset: <x>`), `--from`/`--to` ISO instants compared as instants, `--days` 1 to 365 (`days is 1 to 365`) counted as local calendar days, at most 100 upcoming reminders. `due` leaves out a reminder this device already fired, as the app's scheduler does.",
+    "approval": "#3552 audit comment 7632370563 section 2 (each command calls the app's owner, never SQL against core tables); one owner per operation (root AGENTS.md). Accepted on review REVIEW-7496 (#7496 comment 7642115595; orchestrator decision logged).",
+    "test": "crates/memrynote-cli/tests/reminders.rs reminder_values_take_the_apps_rules"
+  },
+  {
+    "case": "`saved-filters create|update|reorder`: the config a filter keeps",
+    "typescript": "Stored any `--config` value, `{}` when none was given; an update replaced the config whole; an update with neither `--name` nor `--config` exited 1 with drizzle's `No values to set`; positions could be fractions (packages/app-core/src/saved-filters.ts:66-116).",
+    "rust": "The app's task service (memry_desktop::tasks::saved_filters) decides: a create without `--config` keeps `{\"filters\":{}}` (no rules, as the app writes it), a config without a `filters` object exits 1 with `refused: a saved filter's config needs a `filters` object`, an update merges `--config` into the stored config so a key a newer build wrote survives (as the app's own edit does; a key left out is kept, so remove one by sending it as `null` or `[]`), an update with nothing to change prints the filter unchanged, and a fractional `--position` exits 1 with `--position must be a whole number: <x>`. A name is 1 to 100 characters, as the app checks.",
+    "approval": "#3552 audit comment 7632370563 section 2 (each command calls the app's owner, never SQL against core tables); one owner per operation (root AGENTS.md). Accepted on review REVIEW-7496 (#7496 comment 7642115595; orchestrator decision logged).",
+    "test": "crates/memrynote-cli/tests/reminders.rs saved_filter_configs_take_the_apps_rules"
+  },
+  {
+    "case": "every `inbox` command that is ported (its reads too) when the app's data folder holds no `device-id.pub`",
+    "typescript": "Read and wrote the Electron inbox tables with no device; a write ticked no clock.",
+    "rust": "Every ported `inbox` command opens the vault through the domain open, because the app's inbox owner (services::inbox_items::InboxItems) is built under the device whose clock its writes tick; without `device-id.pub` it exits 1 with `Open MemryNote once, then run this command again.` and creates nothing. The unported `inbox` commands still exit 1 as not available in this build.",
+    "approval": "#3552 design comment 7262880155 section 3 (\"No key yet\"); Accepted in REVIEW-7500 (#7500 comment 7641283819), decision logged for Kaan.",
+    "test": "crates/memrynote-cli/tests/inbox.rs inbox_commands_need_device_id_pub"
+  },
+  {
+    "case": "`inbox capture|add-tag|remove-tag|update`: tag case and the capture and edit limits",
+    "typescript": "Wrote each tag as given (trimmed), so `Work` and `work` were two tags; `remove-tag` removed the exact spelling only; no length or count limit on the content, the title or the tags (apps/cli/src/app-core/inbox.ts:36-44,222-243,617-647).",
+    "rust": "The app's rules (memry_core domain::inbox::states insert_tag/remove_tag, services::inbox_items::check_capture_text and update): one tag per case-folded name, so a second spelling is not added and `remove-tag` matches any case; the tags one capture brought list in the core's order (`ORDER BY created_at, tag`), not as given; a capture's content is 1 to 50000 characters, its title 1 to 200, at most 20 tags of at most 50 characters; an update's title at most 200 and content at most 50000. A refusal exits 1 with the app's message (`at most 20 tags`, `title must be 1 to 200 characters`, ...). A capture is never answered as a duplicate, as in the TypeScript, and its title is still the content's first 80 characters.",
+    "approval": "One owner per operation (root AGENTS.md): inbox tags are folded by the core for every writer (§13.7.7). Accepted in REVIEW-7500 (#7500 comment 7641283819), decision logged for Kaan.",
+    "test": "crates/memrynote-cli/tests/inbox.rs tags_fold_case_and_the_capture_schema_holds"
+  },
+  {
+    "case": "`inbox snooze --until <value>`: the values it takes, what `snoozedUntil` prints, and a filed capture",
+    "typescript": "Took anything JavaScript's `new Date` reads (`June 1, 2999`, local-time forms, ...), stored the text as given and printed it back unchanged in `snoozedUntil`; it snoozed a filed capture.",
+    "rust": "Takes an RFC 3339 instant or a `YYYY-MM-DD` date (UTC midnight, as `new Date` reads a date); anything else exits 1 with `Invalid snooze date`. `snoozedUntil` prints the instant as `toISOString` would (`2999-06-01T00:00:00.000Z`). A filed capture exits 1 with `Cannot snooze a filed item` (the core's rule, as the app's snooze).",
+    "approval": "The core stores the instant as epoch milliseconds, the synced format (§13); the app refuses to snooze a filed capture (inbox/snooze.ts). Accepted in REVIEW-7500 (#7500 comment 7641283819), decision logged for Kaan.",
+    "test": "crates/memrynote-cli/tests/inbox.rs a_snooze_takes_an_instant_or_a_date_and_never_a_filed_capture"
+  },
+  {
+    "case": "`inbox jobs --status <status>` with a status the app does not know, or more than 200 `--item` or 10 `--status` values",
+    "typescript": "Matched no job and printed `{\"jobs\":[]}`.",
+    "rust": "Exits 1 with the app's request check (`InboxJobListSchema`): `` `<status>` is not a job status``, `at most 200 item ids`, `at most 10 statuses`.",
+    "approval": "One owner per operation (root AGENTS.md): services::inbox_items::InboxItems::jobs. Accepted in REVIEW-7500 (#7500 comment 7641283819), decision logged for Kaan.",
+    "test": "crates/memrynote-cli/tests/inbox.rs an_unknown_job_status_is_refused"
+  },
+  {
+    "case": "`inbox suggestions <id>` once captures have been filed, and `inbox patterns`",
+    "typescript": "`suggestions` grouped the Electron filing_history rows of the capture's type filed to a folder (`<n> of <total> similar <type> items were filed here`, apps/cli/src/app-core/inbox-filing.ts:489-528). `patterns` ordered type and tag ties by first appearance and counted tags by exact spelling.",
+    "rust": "Both are the app's: `suggestions` ranks with the app's signals (filing patterns of the type, recent folders, and the note index's tag and folder signals) without the text model, which the command line does not load, through services::inbox_items::InboxItems::suggestions; its reasons and confidences are the app's. `patterns` is InboxItems::patterns: type ties by name, tags folded by case. An empty vault prints the same as the TypeScript.",
+    "approval": "One owner per operation (root AGENTS.md); the TypeScript's suggestions were its own history-only stand-in for the app's. Accepted in REVIEW-7500 (#7500 comment 7641283819), decision logged for Kaan.",
+    "test": "crates/memrynote-cli/tests/inbox.rs a_filed_capture_is_listed_counted_and_suggested_from"
+  },
+  {
+    "case": "`inbox delete <id> --yes` (and `inbox archive <id>`): what the delete writes, the capture's files, and a capture a filing journal names",
+    "typescript": "Deleted the inbox_items row for good (its tags by cascade) and left `attachments/inbox/<id>/` on disk; the delete never reached another device (apps/cli/src/app-core/inbox.ts:655-658). Archive and delete ran whatever the app was doing.",
+    "rust": "The app's delete (services::inbox_items::InboxItems::delete_permanent): a tombstone that syncs, then `attachments/inbox/<id>/` is removed only for an unfiled capture; a filed capture's files stay, since the note filing made embeds them (Electron's app delete, apps/desktop/src/main/inbox/crud.ts:246, removed them for filed captures too; the owner fix covers the app's delete as well). The output is the same `{\"success\":true}`, an unknown id included. While `.memry/inbox-filing/<id>.json` exists (a filing the app runs, or one a crash cut, which the app keeps for its retry), or the `.memry/inbox-filing` folder cannot be read, `delete` and `archive` exit 1 with `MemryNote is filing this inbox item, or a filing of it did not finish. Open MemryNote and file, archive or delete it there.` and change nothing.",
+    "approval": "REVIEW-7500 M1 and L3 (#7500 comment 7641283819): the tombstone is accepted; a filed capture's files belong to its note; the app's filing lock is per process, so the command line refuses rather than cut into a filing.",
+    "test": "crates/memrynote-cli/tests/inbox.rs deleting_a_filed_capture_keeps_the_files_its_note_embeds, archive_and_delete_refuse_while_a_filing_journal_names_the_capture"
+  },
+  {
     "case": "`bookmarks add|toggle|remove|delete|reorder|bulk-create|bulk-delete`: what a write leaves in the vault",
     "typescript": "Wrote Electron's bookmarks table with no clock and no sync record: `delete`, `remove` and `toggle` removed the row (packages/app-core/src/bookmarks.ts:104-126), and `bulk-create` added the items one at a time, so an item that failed `add`'s checks left the items before it bookmarked (:134-138).",
     "rust": "The app's bookmark writes (memry_desktop::bookmarks::BookmarkWrites, under the device of `device-id.pub`): each write is one transaction that ticks the record's clock and queues its push, and a removed bookmark stays as a tombstone for the sync. `bulk-create` checks every item before it writes and creates them in one transaction, so a bad item writes nothing. The printed output is the TypeScript CLI's.",

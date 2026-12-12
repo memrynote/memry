@@ -8,6 +8,7 @@ fn base() -> BindingInputs {
         binding: None,
         user_id: "user-b".into(),
         local_vault_uuid: "local-vault".into(),
+        server_vault_bound: true,
         has_local_content: true,
         has_foreign_history: false,
         account_vaults: Some(Vec::new()),
@@ -112,6 +113,40 @@ fn the_binding_table() {
         (
             "an empty account asks with nothing to merge into",
             base(),
+            Decision::Hold(BindingState::NeedsDecision {
+                account_vault_count: 0,
+                merge_target: None,
+            }),
+        ),
+        (
+            "#7489: our sync binding without a server vault, known to the account",
+            BindingInputs {
+                binding: bound("user-b", BindingMode::Sync),
+                server_vault_bound: false,
+                has_foreign_history: true,
+                account_vaults: Some(vec![vault("local-vault")]),
+                ..base()
+            },
+            BIND,
+        ),
+        (
+            "#7489: our sync binding without a server vault, offline",
+            BindingInputs {
+                binding: bound("user-b", BindingMode::Sync),
+                server_vault_bound: false,
+                account_vaults: None,
+                ..base()
+            },
+            Decision::Hold(BindingState::Unknown),
+        ),
+        (
+            "#7489: our sync binding without a server vault the account lacks asks, never foreign",
+            BindingInputs {
+                binding: bound("user-b", BindingMode::Sync),
+                server_vault_bound: false,
+                has_foreign_history: true,
+                ..base()
+            },
             Decision::Hold(BindingState::NeedsDecision {
                 account_vault_count: 0,
                 merge_target: None,
