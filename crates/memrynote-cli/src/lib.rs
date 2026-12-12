@@ -49,6 +49,8 @@ mod import;
 
 // inbox
 mod inbox;
+mod inbox_capture;
+mod inbox_filing;
 mod inbox_reads;
 
 // journal
@@ -437,7 +439,6 @@ mod tests {
         for line in ["inbox list", "inbox capture x", "inbox delete x --yes"] {
             assert!(matches!(opener_of(line), Some(Opener::Domain(_))), "{line}");
         }
-        assert!(matches!(opener_of("inbox file x"), Some(Opener::Read(_))));
         for line in [
             "reminders create",
             "reminders bulk-dismiss",
