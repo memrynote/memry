@@ -114,7 +114,7 @@ pub async fn search_get_reasons<R: Runtime>(
         let Some(vault) = current(&app) else {
             return Ok(Vec::new());
         };
-        Ok(search::reasons(&vault)
+        Ok(search::reasons(&vault.vault)
             .inspect_err(|error| tracing::error!(scope = "Search", "get reasons failed: {error}"))
             .unwrap_or_default())
     })

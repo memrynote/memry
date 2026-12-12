@@ -82,6 +82,7 @@ mod reminders;
 mod saved_filters;
 
 // search
+mod search;
 
 // settings
 mod settings;
@@ -159,7 +160,7 @@ fn group(command: &str) -> Option<Option<Opens>> {
 
         "folders" => Some(folders::opener),
 
-        "graph" => None,
+        "graph" => Some(|_| Opener::Read(search::graph)),
 
         "home-pages" => Some(home_pages::opener),
 
@@ -185,7 +186,7 @@ fn group(command: &str) -> Option<Option<Opens>> {
 
         "saved-filters" => Some(saved_filters::opener),
 
-        "search" => None,
+        "search" => Some(search::opener),
 
         "settings" => Some(|_| Opener::Read(settings::run)),
 
