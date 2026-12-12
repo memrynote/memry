@@ -12,7 +12,8 @@
 //!   the names owes the edit ([`OWED`]) and is tried again on its own thread ([`RETRY_THREAD`]);
 //!   one still refused after the last try is logged, then `propagate_failed` once with their
 //!   count (Electron logs `propagate_failed` and succeeds). It never undoes or hides the project
-//!   write.
+//!   write. The command line, which ends with its command, runs those tries before it answers
+//!   and is told the notes still refused ([`ProjectWrite::finish_waiting`]).
 //!
 //! A write the file does not take (an outside edit not fed yet, an I/O error) is tried again
 //! after the write-back's [`DEBOUNCE`], [`NOTE_TRIES`] tries in all, as a pulled place is.
@@ -99,12 +100,7 @@ impl ProjectWrite {
             }
             NoteWrite::Propagation(names) => {
                 announce(&self.written);
-                let owner = NEXT_OWNER.fetch_add(1, Ordering::Relaxed);
-                let taken: Vec<String> = names
-                    .note_ids
-                    .into_iter()
-                    .filter(|note_id| first_try(notes, open, note_id, &names.edit, owner))
-                    .collect();
+                let (owner, taken) = first_tries(notes, open, &names);
                 if !taken.is_empty() {
                     retry_off_command(notes.clone(), open.clone(), owner, taken);
                 }
@@ -112,6 +108,41 @@ impl ProjectWrite {
         }
         self.written.mutation
     }
+
+    /// [`Self::finish`] for a process that ends with its command (the command line), with no
+    /// events to send: a rename's or delete's later tries run here, before it answers, since a
+    /// thread would die with the process and leave the edits owed in its memory only. Answers
+    /// the envelope and, when a note's last try was refused, those notes and the edit their
+    /// files still lack.
+    pub fn finish_waiting(
+        self,
+        notes: &Arc<NotesService>,
+        open: &OpenVault,
+    ) -> (ProjectMutation, Option<NoteNames>) {
+        let NoteWrite::Propagation(names) = self.notes else {
+            return (self.finish(notes, open, |_| {}), None);
+        };
+        let (owner, taken) = first_tries(notes, open, &names);
+        let failed = retry_owned(notes, open, owner, taken);
+        let unwritten = (!failed.is_empty()).then_some(NoteNames {
+            note_ids: failed,
+            edit: names.edit,
+        });
+        (self.written.mutation, unwritten)
+    }
+}
+
+/// Try 1 of a rename's or delete's names for each note, under a new owner; answers the owner
+/// and the notes it owns, whose later tries are its to run.
+fn first_tries(notes: &NotesService, open: &OpenVault, names: &NoteNames) -> (Owner, Vec<String>) {
+    let owner = NEXT_OWNER.fetch_add(1, Ordering::Relaxed);
+    let taken = names
+        .note_ids
+        .iter()
+        .filter(|note_id| first_try(notes, open, note_id, &names.edit, owner))
+        .cloned()
+        .collect();
+    (owner, taken)
 }
 
 /// A note of one vault.
@@ -300,12 +331,7 @@ fn refused(note_id: &str, tries: u32, error: &NotesError) {
 /// the caller's subscriber, each [`DEBOUNCE`] after the last; `propagate_failed` once with the
 /// notes whose last try was refused. A thread that does not start leaves the notes `owner`
 /// owns owed no more.
-fn retry_off_command(
-    notes: Arc<NotesService>,
-    open: OpenVault,
-    owner: Owner,
-    mut taken: Vec<String>,
-) {
+fn retry_off_command(notes: Arc<NotesService>, open: OpenVault, owner: Owner, taken: Vec<String>) {
     let vault_id = open.vault_id.clone();
     let note_ids = taken.clone();
     let dispatch = tracing::dispatcher::get_default(Dispatch::clone);
@@ -313,21 +339,7 @@ fn retry_off_command(
         .name(RETRY_THREAD.to_owned())
         .spawn(move || {
             tracing::dispatcher::with_default(&dispatch, || {
-                let mut failed = 0_usize;
-                while !taken.is_empty() {
-                    sleep(DEBOUNCE);
-                    taken.retain(|note_id| match retry_owed(&notes, &open, note_id, owner) {
-                        Retried::Refused => true,
-                        Retried::Settled => false,
-                        Retried::GaveUp => {
-                            failed += 1;
-                            false
-                        }
-                    });
-                }
-                if failed > 0 {
-                    tracing::error!(scope = SCOPE, failed, "propagate_failed");
-                }
+                retry_owned(&notes, &open, owner, taken);
             });
         });
     if let Err(error) = spawned {
@@ -347,6 +359,33 @@ fn retry_off_command(
             "propagate_failed: the later tries did not start: {error}"
         );
     }
+}
+
+/// `owner`'s later tries of the notes it owns, each [`DEBOUNCE`] after the last, until each is
+/// settled or its last try was refused; `propagate_failed` once with the count of those, which
+/// it answers.
+fn retry_owned(
+    notes: &NotesService,
+    open: &OpenVault,
+    owner: Owner,
+    mut taken: Vec<String>,
+) -> Vec<String> {
+    let mut failed = Vec::new();
+    while !taken.is_empty() {
+        sleep(DEBOUNCE);
+        taken.retain(|note_id| match retry_owed(notes, open, note_id, owner) {
+            Retried::Refused => true,
+            Retried::Settled => false,
+            Retried::GaveUp => {
+                failed.push(note_id.clone());
+                false
+            }
+        });
+    }
+    if !failed.is_empty() {
+        tracing::error!(scope = SCOPE, failed = failed.len(), "propagate_failed");
+    }
+    failed
 }
 
 /// The note's `project` names after `edits` in order, into its file; nothing when they do not

@@ -5,7 +5,7 @@
 //! entries).
 
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::{Command, Output, Stdio};
 
 use serde_json::{Value, json};
 
@@ -32,8 +32,9 @@ impl Rig {
         }
     }
 
-    fn run(&self, args: &[&str]) -> Output {
-        Command::new(env!("CARGO_BIN_EXE_memrynote-cli"))
+    fn command(&self, args: &[&str]) -> Command {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_memrynote-cli"));
+        command
             .arg("--vault")
             .arg(&self.vault)
             .arg("--json")
@@ -43,8 +44,13 @@ impl Rig {
                 "MEMRY_ELECTRON_PROFILE_DIR",
                 self.app_data.join("no-electron-profile"),
             )
-            .output()
-            .expect("run memrynote-cli")
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        command
+    }
+
+    fn run(&self, args: &[&str]) -> Output {
+        self.command(args).output().expect("run memrynote-cli")
     }
 
     fn ok(&self, args: &[&str]) -> Value {
@@ -105,6 +111,103 @@ fn a_rename_and_a_delete_reach_the_linked_notes_files() {
 
     let file = rig.note_file(note_id);
     assert!(!file.contains("Orchard"), "{file}");
+}
+
+/// A project `Garden` and a note in the folder `sub` whose `project` property links it; answers
+/// the project's and the note's ids.
+#[cfg(unix)]
+fn garden_with_a_note_in_sub(rig: &Rig) -> (String, String) {
+    let project = rig.ok(&["projects", "create", "Garden"]);
+    let note = rig.ok(&["notes", "create", "Plan", "--folder", "sub"]);
+    let note_id = note["id"].as_str().unwrap().to_owned();
+    rig.ok(&[
+        "notes",
+        "update",
+        &note_id,
+        "--properties",
+        r#"{"project":"Garden"}"#,
+    ]);
+    (project["id"].as_str().unwrap().to_owned(), note_id)
+}
+
+/// Whether the folder takes new files: a read-only folder refuses the note file's write.
+#[cfg(unix)]
+fn set_writable(dir: &Path, writable: bool) {
+    use std::os::unix::fs::PermissionsExt;
+    let mode = if writable { 0o755 } else { 0o555 };
+    std::fs::set_permissions(dir, std::fs::Permissions::from_mode(mode)).unwrap();
+}
+
+/// A note whose file refuses every try of a rename: the command used to exit 0 with its later
+/// tries on a thread the exit killed, and the note named a project that no longer existed, with
+/// nothing to repair it. Now every try runs before the command answers, and the command fails
+/// naming the note and what to change, with the rename itself landed.
+#[cfg(unix)]
+#[test]
+fn a_rename_a_note_file_refuses_fails_naming_the_note() {
+    let rig = Rig::new();
+    let (id, note_id) = garden_with_a_note_in_sub(&rig);
+    set_writable(&rig.vault.join("sub"), false);
+
+    let refused = rig.refused(&["projects", "update", &id, "--name", "Orchard"]);
+
+    set_writable(&rig.vault.join("sub"), true);
+    assert_eq!(
+        refused,
+        format!(
+            "The project was renamed, but these notes could not be written and still name \"Garden\": {note_id}. Open MemryNote and change their project from \"Garden\" to \"Orchard\"."
+        )
+    );
+    assert_eq!(rig.ok(&["projects", "get", &id])["name"], "Orchard");
+}
+
+/// A note whose file refuses the first try of a rename and takes a later one: the command
+/// waits for the later tries, so the file has the new name when it answers.
+#[cfg(unix)]
+#[test]
+fn a_rename_waits_for_the_later_tries_of_a_note() {
+    let rig = Rig::new();
+    let (id, note_id) = garden_with_a_note_in_sub(&rig);
+    let sub = rig.vault.join("sub");
+    set_writable(&sub, false);
+    let db = rig.vault.join(".memry/core/data.db");
+    let mut child = rig
+        .command(&["projects", "update", &id, "--name", "Orchard"])
+        .spawn()
+        .unwrap();
+
+    // The first try runs as soon as the rename commits, and the later ones a debounce (500 ms)
+    // apart: the folder takes files again after the second try and before the last, so only a
+    // command that runs every try finds it writable. Any sooner, and a command that left its
+    // tries to a thread could still win, since the vault's close after the answer can outlast
+    // a debounce.
+    let renamed = || -> Option<String> {
+        let db =
+            rusqlite::Connection::open_with_flags(&db, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+                .ok()?;
+        db.query_row("SELECT name FROM projects WHERE id = ?1", [&id], |row| {
+            row.get(0)
+        })
+        .ok()
+    };
+    while renamed().as_deref() != Some("Orchard") {
+        assert!(child.try_wait().unwrap().is_none(), "the CLI ended first");
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    std::thread::sleep(std::time::Duration::from_millis(750));
+    set_writable(&sub, true);
+    let out = child.wait_with_output().unwrap();
+
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let file = rig.note_file(&note_id);
+    assert!(
+        file.contains("Orchard") && !file.contains("Garden"),
+        "{file}"
+    );
 }
 
 /// A vault the app never opened gets the Inbox the app's open seeds, with its `📥` icon; the

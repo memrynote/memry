@@ -20,14 +20,14 @@ export function expandTokens(value, dirs, aliases) {
   return value
 }
 
-// A uuid, a TypeScript note, project or status id (`createId`: the prefix and 12 nanoid
-// characters), a Rust note id (`NotesWriter::new_note_id`: 32 lowercase hex digits), or a Rust
-// record id (`new_task_id`: a nanoid, 21 characters of `A-Za-z0-9_-`) or default status id (a
-// project id and `-todo`, `-in-progress` or `-done`), which is a whole run of those characters
-// (group 1).
+// A uuid, a TypeScript note id (`createId`: the prefix and 12 nanoid characters), a Rust note id
+// (`NotesWriter::new_note_id`: 32 lowercase hex digits), or a whole run of `A-Za-z0-9_-` (group 1)
+// that is an id: a Rust record id (`new_task_id`: a nanoid, 21 characters), a Rust default status
+// id (a project id and `-todo`, `-in-progress` or `-done`) or a TypeScript project or status id.
 const UUID =
-  /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\b(?:note|project|status)_[A-Za-z0-9_-]{12}|\b[0-9a-f]{32}\b|([A-Za-z0-9_-]+)/g
-const DEFAULT_STATUS = /^[A-Za-z0-9_-]{21}-(?:todo|in-progress|done)$/
+  /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\bnote_[A-Za-z0-9_-]{12}|\b[0-9a-f]{32}\b|([A-Za-z0-9_-]+)/g
+const RUN_ID =
+  /^(?:[A-Za-z0-9_-]{21}|[A-Za-z0-9_-]{21}-(?:todo|in-progress|done)|(?:project|status)_[A-Za-z0-9_-]{12})$/
 const ISO = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})/g
 const MS = /\b\d{13}\b/g
 // A measured run time (`vault reindex`): it differs between any two runs.
@@ -51,7 +51,7 @@ export function normalize(text, dirs, ids = new Map()) {
   }
   out = out.replace(BELOW_TOKEN, (run) => run.replace(/\\\\|\\/g, '/'))
   out = out.replace(UUID, (id, run) => {
-    if (run !== undefined && run.length !== 21 && !DEFAULT_STATUS.test(run)) return run
+    if (run !== undefined && !RUN_ID.test(run)) return run
     if (!ids.has(id)) ids.set(id, `<id${ids.size + 1}>`)
     return ids.get(id)
   })
@@ -69,7 +69,7 @@ export const NORMALIZE_CASES = [
   '1767225600000 12345678901234 123456789012 a1767225600000',
   'undefined\n\n',
   '{"id":"V1StGXR8_Z5jdHi6B-myT"} -IBCDGZTMsdH8qraIPTOT,kGc49Erge1Pf3m17iBVfu-x V1StGXR8_Z5jdHi6B-myT_ short-run',
-  '{"id":"project_V1St-GXR8_Z5","statusId":"status_V1St-GXR8_Z6"} V1StGXR8_Z5jdHi6B-myT-todo V1StGXR8_Z5jdHi6B-myT-in-progress V1StGXR8_Z5jdHi6B-myT-done V1StGXR8_Z5jdHi6B-myT-later',
+  '{"id":"project_V1St-GXR8_Z5","statusId":"status_V1St-GXR8_Z6"} V1StGXR8_Z5jdHi6B-myT-todo V1StGXR8_Z5jdHi6B-myT-in-progress V1StGXR8_Z5jdHi6B-myT-done V1StGXR8_Z5jdHi6B-myT-later project_kickoff_meeting status_V1St-GXR8_Z6x',
   '{"durationMs":12} {\n  "durationMs": 3,\n  "notes": 0\n}',
   String.raw`mkdir '/tmp/x\appdata\f\.memry' "/tmp/x/vault\\a\\b" "/tmp/x/home\""`
 ]

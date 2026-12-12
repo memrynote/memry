@@ -7,7 +7,9 @@
 //! link verbs (`link`, `contents`, ...) are not ported yet.
 
 use memry_core::api::auth::LocalDevice;
+use memry_core::api::task_store::NoteNames;
 use memry_core::api::vault::Vault;
+use memry_core::domain::projects::NameEdit;
 use memry_desktop::session::{HeadlessDomain, HeadlessWriter};
 use memry_desktop::tasks::PROJECT_NOT_FOUND;
 use memry_desktop::tasks::contract::{
@@ -205,7 +207,12 @@ fn write(
     writer: &HeadlessWriter,
 ) -> CliResult {
     let service = service(&writer.open.vault, &writer.local_device)?;
-    let finish = |written: ProjectWrite| written.finish(&writer.notes, &writer.open, |_| {});
+    let finish = |written: ProjectWrite| -> Result<ProjectMutation, CliError> {
+        match written.finish_waiting(&writer.notes, &writer.open) {
+            (_, Some(unwritten)) => Err(unwritten_notes(&unwritten)),
+            (mutation, None) => Ok(mutation),
+        }
+    };
     let value = match parsed.subcommand.as_deref() {
         Some("update") => {
             let id = require_first(&parsed.positionals, "project id")?;
@@ -218,7 +225,7 @@ fn write(
                 statuses: None,
             };
             let updated = service.update_project(input).map_err(storage_error)?;
-            landed(finish(updated), id)?;
+            landed(finish(updated)?, id)?;
             read_back(&service, id)?
         }
         Some("delete") => {
@@ -226,13 +233,36 @@ fn write(
                 return Err("Pass --yes to delete a project".into());
             }
             let id = require_first(&parsed.positionals, "project id")?;
-            succeeded(finish(service.delete_project(id).map_err(storage_error)?))?;
+            succeeded(finish(service.delete_project(id).map_err(storage_error)?)?)?;
             json!({ "success": true })
         }
         _ => unreachable!("projects::opener routes only update and delete here"),
     };
     print(io, parsed.json, Some(&value));
     Ok(())
+}
+
+/// The failure of a rename or delete that landed while some linked notes' files did not take
+/// it after every try: names those notes and what to change in each, since nothing tries them
+/// again (the app's open repair follows a file, never writes one).
+fn unwritten_notes(unwritten: &NoteNames) -> CliError {
+    let ids = unwritten.note_ids.join(", ");
+    let (done, from, fix) = match &unwritten.edit {
+        NameEdit::Rename { from, to } => (
+            "renamed",
+            from,
+            format!("change their project from \"{from}\" to \"{to}\""),
+        ),
+        NameEdit::Remove(name) => (
+            "deleted",
+            name,
+            format!("remove \"{name}\" from their project"),
+        ),
+        NameEdit::Add(name) => ("linked", name, format!("add \"{name}\" to their project")),
+    };
+    CliError(format!(
+        "The project was {done}, but these notes could not be written and still name \"{from}\": {ids}. Open MemryNote and {fix}."
+    ))
 }
 
 /// The project owner under `device`, on a vault that holds the Inbox: the app seeds it at every
