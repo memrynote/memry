@@ -276,6 +276,7 @@
           "migration_localstorage_applied",
           "migration_open_report",
           "migration_retry",
+          "migration_sign_in_again",
           "migration_status",
           "notes_add_property_option",
           "notes_add_status_option",

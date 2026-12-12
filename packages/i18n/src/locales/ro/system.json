@@ -113,6 +113,7 @@
       "sharedStore": "Unele seifuri au același istoric de sincronizare, așa că nu pot fi mutate. Folosește în continuare aplicația MemryNote anterioară pentru ele.",
       "vaultUnreachable": "Un seif nu poate fi citit acum. Verifică dacă unitatea lui este conectată, apoi încearcă din nou.",
       "secrets": "Unele date de conectare salvate nu au putut fi citite. Încearcă din nou. Dacă se repetă, verifică dacă brelocul de chei este deblocat.",
+      "secretsSignInAgain": "Unele date de conectare salvate nu au putut fi citite. Încearcă din nou și verifică dacă brelocul de chei este deblocat. Sau alege Conectează-te din nou: notițele și setările tale se mută acum, iar pentru sincronizare te conectezi după ce MemryNote se deschide. Introdu din nou cheile de furnizor care nu au putut fi citite.",
       "verification": "O verificare a datelor mutate nu a trecut, așa că MemryNote a lăsat totul cum era.",
       "io": "Un fișier nu a putut fi citit sau scris în timpul mutării datelor. Verifică dacă discul are spațiu liber și dacă se poate scrie în folderele seifurilor tale, apoi încearcă din nou.",
       "sourceChanged": "Aplicația MemryNote anterioară și-a modificat datele în timpul mutării. Închide-o, apoi încearcă din nou.",
@@ -133,6 +134,7 @@
       "body": "Se deschide MemryNote…"
     },
     "retry": "Încearcă din nou",
+    "signInAgain": "Conectează-te din nou",
     "showDetails": "Afișează detaliile",
     "reportMissing": "Nu există încă un raport.",
     "completed": {

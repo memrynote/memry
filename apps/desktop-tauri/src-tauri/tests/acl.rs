@@ -1,7 +1,7 @@
 //! The app-command ACL: the permissions in `permissions/` name exactly the registered commands,
 //! and Tauri's own IPC check, on the ACL that `tauri-build` resolves from this crate's
-//! capabilities, lets the main window call every command, the sticky, edge tab and quick capture
-//! windows exactly their own commands, and refuses every other window.
+//! capabilities, lets the main window call every command, the sticky, edge tab, quick capture and
+//! preboot windows exactly their own commands, and refuses every other window.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -147,12 +147,12 @@ fn every_permission_names_a_registered_command() {
 }
 
 #[test]
-fn only_main_sticky_quick_capture_and_e2e_builds_get_capabilities_with_app_commands() {
+fn only_main_sticky_quick_capture_preboot_and_e2e_builds_get_capabilities_with_app_commands() {
     let set = |names: &[&str]| names.iter().map(|name| (*name).to_owned()).collect();
     let enabled = strings(&read_json("tauri.conf.json")["app"]["security"]["capabilities"]);
     assert_eq!(
         enabled,
-        set(&["main", "sticky", "sticky-tab", "quick-capture"])
+        set(&["main", "sticky", "sticky-tab", "quick-capture", "preboot"])
     );
     let main = read_json("capabilities/main.json");
     assert_eq!(strings(&main["windows"]), set(&["main"]));
@@ -189,11 +189,25 @@ fn only_main_sticky_quick_capture_and_e2e_builds_get_capabilities_with_app_comma
         ])
     );
     assert_eq!(permissions()["quick-capture"], set(&QUICK_CAPTURE));
+    // The migration view's commands: the window gate's list, so neither drifts from the other.
+    let preboot = read_json("capabilities/preboot.json");
+    assert_eq!(strings(&preboot["windows"]), set(&["preboot"]));
+    assert_eq!(strings(&preboot["permissions"]), set(&["preboot"]));
+    assert_eq!(permissions()["preboot"], set(&registry::PREBOOT_COMMANDS));
 
     let e2e = read_json("tauri.e2e.conf.json");
-    let granted: BTreeSet<String> = e2e["app"]["security"]["capabilities"]
+    let listed = e2e["app"]["security"]["capabilities"]
         .as_array()
-        .expect("e2e capabilities")
+        .expect("e2e capabilities");
+    let named: BTreeSet<String> = listed
+        .iter()
+        .filter_map(|capability| capability.as_str().map(str::to_owned))
+        .collect();
+    assert_eq!(
+        named, enabled,
+        "an e2e build keeps every release capability"
+    );
+    let granted: BTreeSet<String> = listed
         .iter()
         .filter(|capability| capability.is_object())
         .flat_map(|capability| strings(&capability["permissions"]))
@@ -296,7 +310,7 @@ const QUICK_CAPTURE: [&str; 14] = [
 ];
 
 /// Labels no capability names in either config.
-const NO_CAPABILITY: [&str; 3] = ["preboot", "pdf-print-1", "unknown"];
+const NO_CAPABILITY: [&str; 2] = ["pdf-print-1", "unknown"];
 
 /// Each window label with the commands it must reach and the commands it must be refused.
 fn table(e2e: bool) -> Vec<(&'static str, Vec<String>, Vec<String>)> {
@@ -336,6 +350,14 @@ fn table(e2e: bool) -> Vec<(&'static str, Vec<String>, Vec<String>)> {
         .iter()
         .filter(|command| !quick.contains(*command))
         .cloned()
+        .collect();
+    // The preboot window reaches exactly its migration view's commands, in either build.
+    let preboot: Vec<String> = names(&registry::PREBOOT_COMMANDS);
+    let preboot_refused: Vec<String> = app_all
+        .iter()
+        .filter(|command| !preboot.contains(*command))
+        .cloned()
+        .chain(names(&["e2e_app_info"]))
         .collect();
     let mut rows = if e2e {
         let everything = [app_all, e2e_all.clone()].concat();
@@ -389,6 +411,7 @@ fn table(e2e: bool) -> Vec<(&'static str, Vec<String>, Vec<String>)> {
             ),
         ]
     };
+    rows.push(("preboot", preboot, preboot_refused));
     for label in NO_CAPABILITY {
         rows.push((label, Vec::new(), none_of_them.clone()));
     }

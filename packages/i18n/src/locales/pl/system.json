@@ -113,6 +113,7 @@
       "sharedStore": "Niektóre sejfy mają wspólną historię synchronizacji, więc nie można ich przenieść. Używaj dla nich nadal poprzedniej aplikacji MemryNote.",
       "vaultUnreachable": "Nie można teraz odczytać sejfu. Sprawdź, czy jego dysk jest podłączony, a potem spróbuj ponownie.",
       "secrets": "Nie udało się odczytać niektórych zapisanych danych logowania. Spróbuj ponownie. Jeśli to się powtarza, sprawdź, czy pęk kluczy jest odblokowany.",
+      "secretsSignInAgain": "Nie udało się odczytać niektórych zapisanych danych logowania. Spróbuj ponownie i sprawdź, czy pęk kluczy jest odblokowany. Możesz też wybrać Zaloguj się ponownie: notatki i ustawienia zostaną przeniesione teraz, a do synchronizacji zalogujesz się po otwarciu MemryNote. Wpisz ponownie klucze dostawców, których nie udało się odczytać.",
       "verification": "Sprawdzenie przeniesionych danych nie powiodło się, więc MemryNote zostawił wszystko bez zmian.",
       "io": "Podczas przenoszenia danych nie udało się odczytać lub zapisać pliku. Sprawdź, czy na dysku jest wolne miejsce i czy foldery Twoich sejfów są zapisywalne, a potem spróbuj ponownie.",
       "sourceChanged": "Poprzednia aplikacja MemryNote zmieniła swoje dane w trakcie przenoszenia. Zamknij ją, a potem spróbuj ponownie.",
@@ -133,6 +134,7 @@
       "body": "Otwieranie MemryNote…"
     },
     "retry": "Spróbuj ponownie",
+    "signInAgain": "Zaloguj się ponownie",
     "showDetails": "Pokaż szczegóły",
     "reportMissing": "Nie ma jeszcze raportu.",
     "completed": {

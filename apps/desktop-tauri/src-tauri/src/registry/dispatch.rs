@@ -24,18 +24,19 @@ pub fn dispatcher<R: Runtime>(
     }
 }
 
-/// The commands of the preboot window's migration view (`crate::migration`).
-pub const PREBOOT_COMMANDS: [&str; 3] = [
+/// The commands of the preboot window's migration view (`crate::migration`), which the `preboot`
+/// capability grants that window (`permissions/preboot.json`, `tests/acl.rs` keeps both equal).
+pub const PREBOOT_COMMANDS: [&str; 4] = [
     "migration_status",
     "migration_retry",
+    "migration_sign_in_again",
     "migration_open_report",
 ];
 
 /// Whether the window labelled `label` may call the app command `command`: the `preboot`
 /// window only [`PREBOOT_COMMANDS`], the `startup-error` window none, and every other window
-/// all but those. Tauri checks app commands against the capability files only once the app
-/// declares an app manifest, which would have to list every command, so this gate keeps the
-/// preboot page to what it needs instead.
+/// all but those. The ACL grants the main window `app-all`, which holds these four too, so this
+/// gate keeps them to the preboot page.
 pub fn window_allows(label: &str, command: &str) -> bool {
     match WindowKind::of_label(label) {
         Some(WindowKind::Preboot) => PREBOOT_COMMANDS.contains(&command),

@@ -19,6 +19,7 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use memry_desktop::electron_import::orchestrator::RunError;
 use memry_desktop::electron_import::progress::{ProgressSink, ProgressUpdate};
 use memry_desktop::electron_import::report::{REPORT_FILE, VaultStatus, VerificationReport};
+use memry_desktop::electron_import::secrets_import::SecretsMode;
 use memry_desktop::i18n::{self, Arg, Args};
 use memry_desktop::locale::LocaleService;
 use memry_desktop::paths::AppPaths;
@@ -59,17 +60,20 @@ pub trait Backend: Send + Sync {
     /// Whether this launch migrates: no import marker yet, and an Electron profile with a config
     /// or a secret store.
     fn needed(&self) -> bool;
-    /// Runs the import. Called again by Try again after a failure, so it repeats cleanly.
+    /// Runs the import. Called again by Try again (`Full`) or Sign in again (`SignInAgain`)
+    /// after a failure, so it repeats cleanly.
     fn run(
         &self,
+        mode: SecretsMode,
         progress: &dyn ProgressSink,
         telemetry: &dyn TelemetrySink,
     ) -> Result<(), MigrationFailure>;
     /// The Electron profile directory, which the import leaves untouched as the backup.
     fn backup(&self) -> PathBuf;
-    /// True once for each change the Electron app made to an imported vault after the import
-    /// (the downgrade fingerprint of the import marker), so the user hears of it once.
-    fn take_change_notice(&self) -> bool;
+    /// The backup the import read, once for each change the Electron app made to an imported
+    /// vault after the import (the downgrade fingerprint of the import marker), so the user
+    /// hears of it once. Hashes the vaults' Electron databases: called off the boot path.
+    fn take_change_notice(&self) -> Option<PathBuf>;
 }
 
 /// Where a run sends Step 37e2's `migration_started`, `migration_completed` and
@@ -187,11 +191,11 @@ impl Migration {
         &self.report
     }
 
-    /// Moves to `next` when the state is one of `from`, under one lock with the page update,
-    /// so updates reach the page in order and two Try again clicks start one run.
-    fn transition(&self, from: &[MigrationState], next: MigrationStatus) -> bool {
+    /// Moves to `next` when `from` accepts the current status, under one lock with the page
+    /// update, so updates reach the page in order and two Try again clicks start one run.
+    fn transition(&self, from: impl Fn(&MigrationStatus) -> bool, next: MigrationStatus) -> bool {
         let mut current = self.status.lock().unwrap_or_else(PoisonError::into_inner);
-        if !from.contains(&current.state) {
+        if !from(&current) {
             return false;
         }
         let seq = current.seq + 1;
@@ -205,13 +209,31 @@ impl Migration {
     /// Starts a run from the idle state (the stage) or after a failure (Try again). False when
     /// a run is going or done.
     pub fn start(self: &Arc<Self>) -> bool {
+        self.launch(SecretsMode::Full, |current| {
+            matches!(current.state, MigrationState::Idle | MigrationState::Failed)
+        })
+    }
+
+    /// Sign in again (Secrets rule 1): runs again without the sync secrets, after a failure
+    /// that offers it. False otherwise.
+    pub fn sign_in_again(self: &Arc<Self>) -> bool {
+        self.launch(SecretsMode::SignInAgain, |current| {
+            current.state == MigrationState::Failed && current.sign_in_again
+        })
+    }
+
+    fn launch(
+        self: &Arc<Self>,
+        mode: SecretsMode,
+        from: impl Fn(&MigrationStatus) -> bool,
+    ) -> bool {
         let first = status::running(self.locale, &first_update());
-        if !self.transition(&[MigrationState::Idle, MigrationState::Failed], first) {
+        if !self.transition(from, first) {
             return false;
         }
         let this = self.clone();
         std::thread::spawn(move || {
-            if this.run_once() {
+            if this.run_once(mode) {
                 (this.finished)();
             }
         });
@@ -219,21 +241,23 @@ impl Migration {
     }
 
     /// One run of the backend; true when it succeeded.
-    fn run_once(&self) -> bool {
+    fn run_once(&self, mode: SecretsMode) -> bool {
         let progress = Progress(self);
         let telemetry = &*self.telemetry;
-        let outcome = catch_unwind(AssertUnwindSafe(|| self.backend.run(&progress, telemetry)))
-            .unwrap_or_else(|_| {
-                Err(MigrationFailure {
-                    check: "panic".to_owned(),
-                    details: "the import stopped unexpectedly".to_owned(),
-                    day_files: Vec::new(),
-                })
-            });
+        let outcome = catch_unwind(AssertUnwindSafe(|| {
+            self.backend.run(mode, &progress, telemetry)
+        }))
+        .unwrap_or_else(|_| {
+            Err(MigrationFailure {
+                check: "panic".to_owned(),
+                details: "the import stopped unexpectedly".to_owned(),
+                day_files: Vec::new(),
+            })
+        });
         match outcome {
             Ok(()) => {
                 tracing::info!(scope = "Migration", "first-launch migration done");
-                self.transition(&[MigrationState::Running], status::done(self.locale))
+                self.transition(running, status::done(self.locale))
             }
             Err(failure) => {
                 // The check only: the message can name a vault path.
@@ -242,10 +266,7 @@ impl Migration {
                     check = failure.check,
                     "first-launch migration failed"
                 );
-                self.transition(
-                    &[MigrationState::Running],
-                    status::failed(self.locale, &failure),
-                );
+                self.transition(running, status::failed(self.locale, &failure));
                 false
             }
         }
@@ -267,8 +288,12 @@ struct Progress<'a>(&'a Migration);
 impl ProgressSink for Progress<'_> {
     fn update(&self, update: ProgressUpdate) {
         let next = status::running(self.0.locale, &update);
-        self.0.transition(&[MigrationState::Running], next);
+        self.0.transition(running, next);
     }
+}
+
+fn running(current: &MigrationStatus) -> bool {
+    current.state == MigrationState::Running
 }
 
 pub fn register_stages() {
@@ -282,16 +307,19 @@ pub fn register_stages() {
 fn first_launch_migration(app: &AppHandle<Wry>) -> Result<(), CommandError> {
     let backend = backend(app);
     let locale = preboot::locale(app);
-    if backend.take_change_notice() {
-        // After the main window shows: a message asked for while the boot runs, before the
-        // event loop does, never appears.
-        let shown = app.clone();
-        let backup = backend.backup();
-        crate::post_reveal::once_window_shown("tell of changes in the previous app", move || {
-            let body = i18n::t(locale, "system:migration.notice.body", &path_args(&backup));
-            tell(&shown, locale, "system:migration.notice.title", &body);
+    // After the main window shows: a message asked for while the boot runs, before the event
+    // loop does, never appears. The check hashes the vaults' Electron databases, so it runs on
+    // its own thread. A launch that migrates compares against fingerprints it just took.
+    let shown = app.clone();
+    let noticed = backend.clone();
+    crate::post_reveal::once_window_shown("tell of changes in the previous app", move || {
+        std::thread::spawn(move || {
+            if let Some(backup) = noticed.take_change_notice() {
+                let body = i18n::t(locale, "system:migration.notice.body", &path_args(&backup));
+                tell(&shown, locale, "system:migration.notice.title", &body);
+            }
         });
-    }
+    });
     if !backend.needed() {
         return Ok(());
     }

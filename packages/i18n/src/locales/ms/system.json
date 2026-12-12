@@ -113,6 +113,7 @@
       "sharedStore": "Sesetengah bilik kebal berkongsi satu sejarah penyegerakan, jadi ia tidak boleh dipindahkan. Teruskan menggunakan apl MemryNote sebelumnya untuknya.",
       "vaultUnreachable": "Sebuah bilik kebal tidak dapat dibaca sekarang. Pastikan pemacunya disambungkan, kemudian cuba lagi.",
       "secrets": "Sesetengah butiran log masuk yang disimpan tidak dapat dibaca. Cuba lagi. Jika ia berterusan, pastikan rantai kunci anda tidak berkunci.",
+      "secretsSignInAgain": "Sesetengah butiran log masuk yang disimpan tidak dapat dibaca. Cuba lagi, dan pastikan rantai kunci anda tidak berkunci. Atau pilih Log masuk semula: nota dan tetapan anda dipindahkan sekarang, dan anda log masuk untuk penyegerakan selepas MemryNote dibuka. Masukkan semula mana-mana kunci penyedia yang tidak dapat dibaca.",
       "verification": "Semakan data yang dipindahkan tidak lulus, jadi MemryNote membiarkan semuanya seperti asal.",
       "io": "Fail tidak dapat dibaca atau ditulis semasa data anda dipindahkan. Pastikan cakera mempunyai ruang kosong dan folder vault anda boleh ditulis, kemudian cuba lagi.",
       "sourceChanged": "Apl MemryNote sebelumnya menukar datanya semasa pemindahan. Keluar daripadanya, kemudian cuba lagi.",
@@ -133,6 +134,7 @@
       "body": "Membuka MemryNote…"
     },
     "retry": "Cuba lagi",
+    "signInAgain": "Log masuk semula",
     "showDetails": "Tunjukkan butiran",
     "reportMissing": "Belum ada laporan.",
     "completed": {

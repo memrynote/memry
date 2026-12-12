@@ -113,6 +113,7 @@
       "sharedStore": "May mga vault na iisa ang history ng sync, kaya hindi sila mailipat. Patuloy na gamitin ang dating MemryNote app para sa mga ito.",
       "vaultUnreachable": "Hindi mabasa ang isang vault ngayon. Tiyaking nakakonekta ang drive nito, pagkatapos ay subukang muli.",
       "secrets": "Hindi nabasa ang ilang naka-save na detalye sa pag-sign in. Subukang muli. Kung patuloy itong mangyari, tiyaking naka-unlock ang iyong keychain.",
+      "secretsSignInAgain": "Hindi nabasa ang ilang naka-save na detalye sa pag-sign in. Subukang muli, at tiyaking naka-unlock ang iyong keychain. O piliin ang Mag-sign in muli: maililipat na ngayon ang iyong mga tala at setting, at magsa-sign in ka para sa sync kapag nagbukas na ang MemryNote. Ilagay muli ang anumang provider key na hindi nabasa.",
       "verification": "Hindi pumasa ang isang pagsusuri sa nailipat na data, kaya iniwan ng MemryNote ang lahat gaya ng dati.",
       "io": "Hindi nabasa o naisulat ang isang file habang inililipat ang iyong data. Tiyaking may bakanteng espasyo ang disk at puwedeng sulatan ang mga folder ng iyong mga vault, pagkatapos ay subukang muli.",
       "sourceChanged": "Binago ng dating MemryNote app ang data nito habang naglilipat. Isara ito, pagkatapos ay subukang muli.",
@@ -133,6 +134,7 @@
       "body": "Binubuksan ang MemryNote…"
     },
     "retry": "Subukang muli",
+    "signInAgain": "Mag-sign in muli",
     "showDetails": "Ipakita ang mga detalye",
     "reportMissing": "Wala pang ulat.",
     "completed": {

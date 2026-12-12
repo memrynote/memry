@@ -53,6 +53,10 @@ pub struct MarkerVault {
     /// another one learns the previous app wrote the vault since (Kaan Q2: the notice is 37f's).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source_fingerprint: Option<String>,
+    /// The changed fingerprint the user was last told of ([`take_change_notice`]), so each
+    /// change is told once.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub noticed_fingerprint: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub shared_with: Vec<String>,
     #[serde(flatten)]
@@ -100,6 +104,40 @@ impl Marker {
     pub fn vault_mut(&mut self, path: &str) -> Option<&mut MarkerVault> {
         self.vaults.iter_mut().find(|v| v.path == path)
     }
+}
+
+/// The Electron profile the import read (the backup the notice names), when the previous app
+/// wrote an imported vault's `data.db` since its import (the fingerprint differs from
+/// `sourceFingerprint`) and the user has not been told of that change yet (Kaan Q2: a notice,
+/// no automatic re-import). Records the change as told. A vault whose `data.db` is gone or
+/// unreachable counts as unchanged: a disconnected drive is no change.
+pub fn take_change_notice(data_dir: &Path) -> Result<Option<String>, ImportError> {
+    let _one = super::IMPORT_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let Some(mut marker) = Marker::read(data_dir)? else {
+        return Ok(None);
+    };
+    let mut changed = false;
+    for vault in &mut marker.vaults {
+        let Some(imported) = vault.source_fingerprint.as_deref() else {
+            continue;
+        };
+        let path = Path::new(&vault.path);
+        if !path.join(".memry").join("data.db").is_file() {
+            continue;
+        }
+        let now = super::vault::source_fingerprint(path)?;
+        if now != imported && vault.noticed_fingerprint.as_deref() != Some(now.as_str()) {
+            vault.noticed_fingerprint = Some(now);
+            changed = true;
+        }
+    }
+    if !changed {
+        return Ok(None);
+    }
+    marker.write(data_dir)?;
+    Ok(Some(marker.electron_profile))
 }
 
 /// Atomic: a temp file renamed over the target, so a reader sees the old file or the new one.

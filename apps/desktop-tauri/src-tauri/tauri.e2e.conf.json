@@ -8,6 +8,7 @@
         "sticky",
         "sticky-tab",
         "quick-capture",
+        "preboot",
         {
           "identifier": "e2e",
           "windows": ["main", "e2e-*", "startup-error", "sticky", "sticky-tab", "quick-capture"],

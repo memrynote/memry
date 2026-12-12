@@ -32,6 +32,7 @@ function status(seq: number, overrides: Record<string, unknown> = {}): Record<st
     check: null,
     checkLine: null,
     details: null,
+    signInAgain: false,
     ...overrides
   }
 }
@@ -161,6 +162,37 @@ describe('migration view', () => {
     testWindow.memryMigration!.update(status(2))
     expect(slot('retry')).toBeDisabled()
     expect(slot('check-line').hidden).toBe(true)
+  })
+
+  it('offers Sign in again only on a failure that names an unreadable secret', () => {
+    loadPage('migration', vi.fn())
+    testWindow.memryMigration!.update(status(1, FAILED))
+    expect(slot('sign-in-again').hidden).toBe(true)
+
+    testWindow.memryMigration!.update(
+      status(2, { ...FAILED, check: 'secrets:unreadable', signInAgain: true })
+    )
+    expect(slot('sign-in-again').hidden).toBe(false)
+    expect(slot('sign-in-again')).not.toBeDisabled()
+
+    testWindow.memryMigration!.update(status(3, { signInAgain: true }))
+    expect(slot('sign-in-again').hidden).toBe(true)
+  })
+
+  it('Sign in again calls migration_sign_in_again and disables the actions', async () => {
+    const invoke = vi.fn(async () => undefined)
+    loadPage('migration', invoke)
+    testWindow.memryMigration!.update(
+      status(1, { ...FAILED, check: 'secrets:unreadable', signInAgain: true })
+    )
+    slot('sign-in-again').click()
+    await flush()
+
+    expect(invoke).toHaveBeenCalledWith('migration_sign_in_again')
+    expect(invoke).not.toHaveBeenCalledWith('migration_retry')
+    expect(slot('retry')).toBeDisabled()
+    expect(slot('sign-in-again')).toBeDisabled()
+    expect(slot('show-details')).toBeDisabled()
   })
 
   it('a refused Try again gives the actions back', async () => {

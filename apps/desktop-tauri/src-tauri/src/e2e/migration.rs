@@ -5,7 +5,7 @@
 //! - `kept`: as `done`, and the report it writes keeps the second vault (`VaultStatus::Kept`),
 //!   so the completion message names it.
 //! - `fail:<check>`: fails with `<check>` after the app state and writes a report; Try again
-//!   then succeeds.
+//!   or Sign in again then succeeds.
 //! - `hold:<phase>:<current>:<total>`: stops in that phase until the app quits.
 //! - `notice`: nothing to migrate; the change notice shows.
 //!
@@ -21,6 +21,7 @@ use memry_desktop::electron_import::progress::{Phase, ProgressSink, ProgressUpda
 use memry_desktop::electron_import::report::{
     REPORT_FILE, VaultSection, VaultStatus, VerificationReport,
 };
+use memry_desktop::electron_import::secrets_import::SecretsMode;
 use memry_desktop::launch_env::LaunchEnv;
 use memry_desktop::paths::AppPaths;
 use memry_desktop::telemetry::service::Service;
@@ -135,6 +136,7 @@ impl Backend for Scripted {
 
     fn run(
         &self,
+        _mode: SecretsMode,
         progress: &dyn ProgressSink,
         telemetry: &dyn TelemetrySink,
     ) -> Result<(), MigrationFailure> {
@@ -184,7 +186,9 @@ impl Backend for Scripted {
         self.backup.clone()
     }
 
-    fn take_change_notice(&self) -> bool {
-        self.notice.swap(false, Ordering::SeqCst)
+    fn take_change_notice(&self) -> Option<PathBuf> {
+        self.notice
+            .swap(false, Ordering::SeqCst)
+            .then(|| self.backup.clone())
     }
 }

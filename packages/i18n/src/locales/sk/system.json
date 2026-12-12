@@ -113,6 +113,7 @@
       "sharedStore": "Niektoré trezory zdieľajú jednu históriu synchronizácie, a preto ich nemožno presunúť. Pre ne naďalej používajte predchádzajúcu aplikáciu MemryNote.",
       "vaultUnreachable": "Trezor sa teraz nedá prečítať. Skontrolujte, či je jeho disk pripojený, a skúste to znova.",
       "secrets": "Niektoré uložené prihlasovacie údaje sa nepodarilo prečítať. Skúste to znova. Ak sa to opakuje, skontrolujte, či je kľúčenka odomknutá.",
+      "secretsSignInAgain": "Niektoré uložené prihlasovacie údaje sa nepodarilo prečítať. Skúste to znova a skontrolujte, či je kľúčenka odomknutá. Alebo zvoľte Prihlásiť sa znova: poznámky a nastavenia sa presunú hneď a na synchronizáciu sa prihlásite, keď sa MemryNote otvorí. Znova zadajte kľúče poskytovateľov, ktoré sa nepodarilo prečítať.",
       "verification": "Kontrola presunutých údajov neprešla, preto MemryNote nechal všetko tak, ako bolo.",
       "io": "Počas presunu údajov sa nepodarilo prečítať alebo zapísať súbor. Skontrolujte, či je na disku voľné miesto a či sa dá zapisovať do priečinkov vašich trezorov, a skúste to znova.",
       "sourceChanged": "Predchádzajúca aplikácia MemryNote počas presunu zmenila svoje údaje. Ukončite ju a skúste to znova.",
@@ -133,6 +134,7 @@
       "body": "Otvára sa MemryNote…"
     },
     "retry": "Skúsiť znova",
+    "signInAgain": "Prihlásiť sa znova",
     "showDetails": "Zobraziť podrobnosti",
     "reportMissing": "Zatiaľ neexistuje žiadna správa.",
     "completed": {

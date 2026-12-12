@@ -9,7 +9,7 @@ use memry_desktop::e2e::E2eGate;
 #[cfg(feature = "e2e")]
 use memry_desktop::electron_import::HostOs;
 use memry_desktop::electron_import::ProfileEnv;
-use memry_desktop::electron_import::orchestrator::marker::Marker;
+use memry_desktop::electron_import::orchestrator::marker::{Marker, take_change_notice};
 use memry_desktop::electron_import::orchestrator::{
     DeferredImports, FirstLaunch, FirstLaunchInput, ImportContext, MigrationEvent,
     MigrationEventName, MigrationTelemetry, preflight, run_first_launch, wall_clock_ms,
@@ -118,6 +118,7 @@ impl Backend for ElectronBackend {
 
     fn run(
         &self,
+        mode: SecretsMode,
         progress: &dyn ProgressSink,
         telemetry: &dyn TelemetrySink,
     ) -> Result<(), MigrationFailure> {
@@ -154,7 +155,7 @@ impl Backend for ElectronBackend {
             identity: &identity,
             key_source: self.keys.key_source(),
             keytar: self.keys.keytar(),
-            secrets_mode: SecretsMode::Full,
+            secrets_mode: mode,
         };
         match run_first_launch(&ctx, &input) {
             Ok(outcome) => {
@@ -178,10 +179,16 @@ impl Backend for ElectronBackend {
             .unwrap_or_default()
     }
 
-    /// The downgrade notice is not computed yet (#3554 follow-up): the marker keeps each
-    /// vault's fingerprint for it.
-    fn take_change_notice(&self) -> bool {
-        false
+    /// The marker's fingerprint of each imported vault against its Electron `data.db` now.
+    /// A launch that reads no Electron profile imported nothing to compare.
+    fn take_change_notice(&self) -> Option<PathBuf> {
+        self.env.as_ref()?;
+        take_change_notice(&self.data_dir)
+            .unwrap_or_else(|error| {
+                tracing::warn!(scope = "Migration", "change notice not checked: {error}");
+                None
+            })
+            .map(PathBuf::from)
     }
 }
 
