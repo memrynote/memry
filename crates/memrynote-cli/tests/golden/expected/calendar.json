@@ -1,0 +1,908 @@
+{
+  "name": "calendar",
+  "steps": [
+    {
+      "argv": [
+        "calendar"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Usage: memrynote [--vault <path>] calendar events create|get|list|update|delete OR calendar sources|select-source|provider-status|google-settings|set-default-google-calendar|range|external|bindings|linked-notes|providers|provider-calendars|refresh|set-default-calendar|ics|retry-sync|writer-compat (events also: search)\n"
+    },
+    {
+      "argv": [
+        "calendar",
+        "events"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing calendar events action\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "calendar",
+        "events",
+        "create",
+        "Standup",
+        "--start",
+        "2026-03-02T09:00:00.000Z",
+        "--end",
+        "2026-03-02T09:30:00.000Z",
+        "--location",
+        "Room 1",
+        "--description",
+        "Daily"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id1>\",\"title\":\"Standup\",\"description\":\"Daily\",\"location\":\"Room 1\",\"startAt\":\"<iso>\",\"endAt\":\"<iso>\",\"timezone\":\"UTC\",\"isAllDay\":false,\"recurrenceRule\":null,\"recurrenceExceptions\":null,\"attendees\":null,\"reminders\":null,\"visibility\":null,\"colorId\":null,\"conferenceData\":null,\"targetCalendarId\":null,\"archivedAt\":null,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "calendar",
+        "events",
+        "create",
+        "  Lunch  ",
+        "--start",
+        "2026-03-03T12:00:00.000Z",
+        "--all-day",
+        "--timezone",
+        "Europe/Istanbul"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id2>\",\"title\":\"Lunch\",\"description\":null,\"location\":null,\"startAt\":\"<iso>\",\"endAt\":null,\"timezone\":\"Europe/Istanbul\",\"isAllDay\":true,\"recurrenceRule\":null,\"recurrenceExceptions\":null,\"attendees\":null,\"reminders\":null,\"visibility\":null,\"colorId\":null,\"conferenceData\":null,\"targetCalendarId\":null,\"archivedAt\":null,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "calendar",
+        "events",
+        "create",
+        "   ",
+        "--start",
+        "2026-03-02T09:00:00.000Z"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Calendar event title is required\n"
+    },
+    {
+      "argv": [
+        "calendar",
+        "events",
+        "create",
+        "NoStart"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Calendar event start is required\n"
+    },
+    {
+      "argv": [
+        "calendar",
+        "events",
+        "create"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing calendar event title\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "calendar",
+        "events",
+        "get",
+        "{standup}"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id1>\",\"title\":\"Standup\",\"description\":\"Daily\",\"location\":\"Room 1\",\"startAt\":\"<iso>\",\"endAt\":\"<iso>\",\"timezone\":\"UTC\",\"isAllDay\":false,\"recurrenceRule\":null,\"recurrenceExceptions\":null,\"attendees\":null,\"reminders\":null,\"visibility\":null,\"colorId\":null,\"conferenceData\":null,\"targetCalendarId\":null,\"archivedAt\":null,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "calendar",
+        "events",
+        "get",
+        "missing-event"
+      ],
+      "exit": 0,
+      "stdout": "null\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "calendar",
+        "events",
+        "get",
+        "missing-event"
+      ],
+      "exit": 0,
+      "stdout": "\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "calendar",
+        "events",
+        "get"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing calendar event id\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "calendar",
+        "events",
+        "list"
+      ],
+      "exit": 0,
+      "stdout": "[{\"id\":\"<id1>\",\"title\":\"Standup\",\"description\":\"Daily\",\"location\":\"Room 1\",\"startAt\":\"<iso>\",\"endAt\":\"<iso>\",\"timezone\":\"UTC\",\"isAllDay\":false,\"recurrenceRule\":null,\"recurrenceExceptions\":null,\"attendees\":null,\"reminders\":null,\"visibility\":null,\"colorId\":null,\"conferenceData\":null,\"targetCalendarId\":null,\"archivedAt\":null,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\"},{\"id\":\"<id2>\",\"title\":\"Lunch\",\"description\":null,\"location\":null,\"startAt\":\"<iso>\",\"endAt\":null,\"timezone\":\"Europe/Istanbul\",\"isAllDay\":true,\"recurrenceRule\":null,\"recurrenceExceptions\":null,\"attendees\":null,\"reminders\":null,\"visibility\":null,\"colorId\":null,\"conferenceData\":null,\"targetCalendarId\":null,\"archivedAt\":null,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\"}]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "calendar",
+        "events",
+        "list",
+        "--start",
+        "2026-03-03T00:00:00.000Z"
+      ],
+      "exit": 0,
+      "stdout": "[{\"id\":\"<id2>\",\"title\":\"Lunch\",\"description\":null,\"location\":null,\"startAt\":\"<iso>\",\"endAt\":null,\"timezone\":\"Europe/Istanbul\",\"isAllDay\":true,\"recurrenceRule\":null,\"recurrenceExceptions\":null,\"attendees\":null,\"reminders\":null,\"visibility\":null,\"colorId\":null,\"conferenceData\":null,\"targetCalendarId\":null,\"archivedAt\":null,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\"}]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "calendar",
+        "events",
+        "list",
+        "--end",
+        "2026-03-02T23:00:00.000Z"
+      ],
+      "exit": 0,
+      "stdout": "[{\"id\":\"<id1>\",\"title\":\"Standup\",\"description\":\"Daily\",\"location\":\"Room 1\",\"startAt\":\"<iso>\",\"endAt\":\"<iso>\",\"timezone\":\"UTC\",\"isAllDay\":false,\"recurrenceRule\":null,\"recurrenceExceptions\":null,\"attendees\":null,\"reminders\":null,\"visibility\":null,\"colorId\":null,\"conferenceData\":null,\"targetCalendarId\":null,\"archivedAt\":null,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\"}]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "calendar",
+        "events",
+        "list"
+      ],
+      "exit": 0,
+      "stdout": "[\n  {\n    \"id\": \"<id1>\",\n    \"title\": \"Standup\",\n    \"description\": \"Daily\",\n    \"location\": \"Room 1\",\n    \"startAt\": \"<iso>\",\n    \"endAt\": \"<iso>\",\n    \"timezone\": \"UTC\",\n    \"isAllDay\": false,\n    \"recurrenceRule\": null,\n    \"recurrenceExceptions\": null,\n    \"attendees\": null,\n    \"reminders\": null,\n    \"visibility\": null,\n    \"colorId\": null,\n    \"conferenceData\": null,\n    \"targetCalendarId\": null,\n    \"archivedAt\": null,\n    \"createdAt\": \"<iso>\",\n    \"modifiedAt\": \"<iso>\"\n  },\n  {\n    \"id\": \"<id2>\",\n    \"title\": \"Lunch\",\n    \"description\": null,\n    \"location\": null,\n    \"startAt\": \"<iso>\",\n    \"endAt\": null,\n    \"timezone\": \"Europe/Istanbul\",\n    \"isAllDay\": true,\n    \"recurrenceRule\": null,\n    \"recurrenceExceptions\": null,\n    \"attendees\": null,\n    \"reminders\": null,\n    \"visibility\": null,\n    \"colorId\": null,\n    \"conferenceData\": null,\n    \"targetCalendarId\": null,\n    \"archivedAt\": null,\n    \"createdAt\": \"<iso>\",\n    \"modifiedAt\": \"<iso>\"\n  }\n]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "calendar",
+        "events",
+        "update",
+        "{standup}",
+        "--title",
+        "Sync",
+        "--description",
+        "",
+        "--location",
+        "Room 2",
+        "--all-day",
+        "false"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id1>\",\"title\":\"Sync\",\"description\":\"\",\"location\":\"Room 2\",\"startAt\":\"<iso>\",\"endAt\":\"<iso>\",\"timezone\":\"UTC\",\"isAllDay\":false,\"recurrenceRule\":null,\"recurrenceExceptions\":null,\"attendees\":null,\"reminders\":null,\"visibility\":null,\"colorId\":null,\"conferenceData\":null,\"targetCalendarId\":null,\"archivedAt\":null,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "calendar",
+        "events",
+        "update",
+        "missing-event",
+        "--title",
+        "X"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Calendar event not found: missing-event\n"
+    },
+    {
+      "argv": [
+        "calendar",
+        "events",
+        "update"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing calendar event id\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "calendar",
+        "events",
+        "search",
+        "sync"
+      ],
+      "exit": 0,
+      "stdout": "{\"events\":[{\"id\":\"<id1>\",\"title\":\"Sync\",\"startAt\":\"<iso>\",\"endAt\":\"<iso>\",\"isAllDay\":false}]}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "calendar",
+        "events",
+        "search",
+        "LUN",
+        "--limit",
+        "1",
+        "--include-external"
+      ],
+      "exit": 0,
+      "stdout": "{\"events\":[{\"id\":\"<id2>\",\"title\":\"Lunch\",\"startAt\":\"<iso>\",\"endAt\":null,\"isAllDay\":true}]}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "calendar",
+        "events",
+        "search",
+        "   "
+      ],
+      "exit": 0,
+      "stdout": "{\"events\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "calendar",
+        "events",
+        "search"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing search text\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "calendar",
+        "linked-notes",
+        "{standup}"
+      ],
+      "exit": 0,
+      "stdout": "{\"notes\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "calendar",
+        "linked-notes",
+        "ext-1",
+        "--external"
+      ],
+      "exit": 0,
+      "stdout": "{\"notes\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "calendar",
+        "linked-notes"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing calendar event id\n"
+    },
+    {
+      "argv": [
+        "calendar",
+        "events",
+        "delete",
+        "{lunch}"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Pass --yes to delete a calendar event\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "calendar",
+        "events",
+        "delete",
+        "{lunch}",
+        "--yes"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":true}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "calendar",
+        "events",
+        "delete",
+        "missing-event",
+        "--yes"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":true}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "calendar",
+        "events",
+        "get",
+        "{lunch}"
+      ],
+      "exit": 0,
+      "stdout": "null\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "calendar",
+        "events",
+        "list",
+        "--archived"
+      ],
+      "exit": 0,
+      "stdout": "[{\"id\":\"<id1>\",\"title\":\"Sync\",\"description\":\"\",\"location\":\"Room 2\",\"startAt\":\"<iso>\",\"endAt\":\"<iso>\",\"timezone\":\"UTC\",\"isAllDay\":false,\"recurrenceRule\":null,\"recurrenceExceptions\":null,\"attendees\":null,\"reminders\":null,\"visibility\":null,\"colorId\":null,\"conferenceData\":null,\"targetCalendarId\":null,\"archivedAt\":null,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\"}]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "calendar",
+        "events",
+        "nope"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Usage: memrynote [--vault <path>] calendar events create|get|list|update|delete\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "calendar",
+        "providers"
+      ],
+      "exit": 0,
+      "stdout": "{\"providers\":[{\"id\":\"google\",\"connected\":false,\"sourceCount\":0},{\"id\":\"caldav\",\"connected\":false,\"sourceCount\":0},{\"id\":\"apple-eventkit\",\"connected\":false,\"sourceCount\":0},{\"id\":\"ics\",\"connected\":false,\"sourceCount\":0}]}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "calendar",
+        "providers"
+      ],
+      "exit": 0,
+      "stdout": "{\n  \"providers\": [\n    {\n      \"id\": \"google\",\n      \"connected\": false,\n      \"sourceCount\": 0\n    },\n    {\n      \"id\": \"caldav\",\n      \"connected\": false,\n      \"sourceCount\": 0\n    },\n    {\n      \"id\": \"apple-eventkit\",\n      \"connected\": false,\n      \"sourceCount\": 0\n    },\n    {\n      \"id\": \"ics\",\n      \"connected\": false,\n      \"sourceCount\": 0\n    }\n  ]\n}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "calendar",
+        "provider-calendars",
+        "google"
+      ],
+      "exit": 0,
+      "stdout": "{\"provider\":\"google\",\"calendars\":[],\"primary\":null,\"currentDefaultId\":null}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "calendar",
+        "provider-calendars",
+        "--provider",
+        "ics"
+      ],
+      "exit": 0,
+      "stdout": "{\"provider\":\"ics\",\"calendars\":[],\"primary\":null,\"currentDefaultId\":null}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "calendar",
+        "provider-calendars",
+        "nope"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Unknown calendar provider: nope\n"
+    },
+    {
+      "argv": [
+        "calendar",
+        "provider-calendars"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing --provider\n"
+    },
+    {
+      "argv": [
+        "calendar",
+        "refresh",
+        "google"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Refreshing google needs the Memry desktop app: it runs the provider sign-in and network sync. Open Memry and use Settings > Calendar.\n"
+    },
+    {
+      "argv": [
+        "calendar",
+        "refresh",
+        "nope"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Unknown calendar provider: nope\n"
+    },
+    {
+      "argv": [
+        "calendar",
+        "refresh"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing --provider\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "calendar",
+        "google-settings"
+      ],
+      "exit": 0,
+      "stdout": "{\"defaultTargetCalendarId\":null,\"onboardingCompleted\":false,\"promoteConfirmDismissed\":false}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "calendar",
+        "set-default-calendar",
+        "cal-1",
+        "--mark-onboarding",
+        "false"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":true}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "calendar",
+        "google-settings"
+      ],
+      "exit": 0,
+      "stdout": "{\"defaultTargetCalendarId\":\"cal-1\",\"onboardingCompleted\":false,\"promoteConfirmDismissed\":false}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "calendar",
+        "set-default-calendar",
+        "--calendar",
+        "null"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":true}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "calendar",
+        "google-settings"
+      ],
+      "exit": 0,
+      "stdout": "{\"defaultTargetCalendarId\":null,\"onboardingCompleted\":true,\"promoteConfirmDismissed\":false}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "calendar",
+        "set-default-calendar",
+        "cal-1",
+        "--provider",
+        "caldav"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Setting the default caldav calendar needs the Memry desktop app: it runs the provider sign-in and network sync. Open Memry and use Settings > Calendar.\n"
+    },
+    {
+      "argv": [
+        "calendar",
+        "set-default-calendar"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing --calendar (or \"null\" to clear)\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "calendar",
+        "set-default-google-calendar",
+        "primary-1"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":true}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "calendar",
+        "google-settings"
+      ],
+      "exit": 0,
+      "stdout": "{\"defaultTargetCalendarId\":\"primary-1\",\"onboardingCompleted\":true,\"promoteConfirmDismissed\":false}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "calendar",
+        "set-default-google-calendar",
+        "null"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":true}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "calendar",
+        "set-default-google-calendar"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing calendar id\n"
+    },
+    {
+      "argv": [
+        "calendar",
+        "google-settings"
+      ],
+      "exit": 0,
+      "stdout": "{\n  \"defaultTargetCalendarId\": null,\n  \"onboardingCompleted\": true,\n  \"promoteConfirmDismissed\": false\n}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "calendar",
+        "sources"
+      ],
+      "exit": 0,
+      "stdout": "{\"sources\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "calendar",
+        "sources",
+        "--provider",
+        "google",
+        "--kind",
+        "calendar",
+        "--selected"
+      ],
+      "exit": 0,
+      "stdout": "{\"sources\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "calendar",
+        "select-source",
+        "missing-source"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":false,\"source\":null}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "calendar",
+        "select-source",
+        "missing-source",
+        "--selected",
+        "false"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":false,\"source\":null}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "calendar",
+        "select-source"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing calendar source id\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "calendar",
+        "provider-status",
+        "google"
+      ],
+      "exit": 0,
+      "stdout": "{\"provider\":\"google\",\"connected\":false,\"sourceCount\":0}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "calendar",
+        "provider-status",
+        "--provider",
+        "caldav",
+        "--account",
+        "acc-1"
+      ],
+      "exit": 0,
+      "stdout": "{\"provider\":\"caldav\",\"accountId\":\"acc-1\",\"connected\":false,\"sourceCount\":0}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "calendar",
+        "provider-status"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Pass --provider to provider-status\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "calendar",
+        "external",
+        "list"
+      ],
+      "exit": 0,
+      "stdout": "{\"events\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "calendar",
+        "external",
+        "list",
+        "--source",
+        "s1",
+        "--archived",
+        "--start",
+        "2026-01-01T00:00:00.000Z",
+        "--end",
+        "2027-01-01T00:00:00.000Z"
+      ],
+      "exit": 0,
+      "stdout": "{\"events\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "calendar",
+        "external",
+        "get",
+        "missing-external"
+      ],
+      "exit": 0,
+      "stdout": "null\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "calendar",
+        "external",
+        "promote",
+        "missing-external"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "External calendar event not found: missing-external\n"
+    },
+    {
+      "argv": [
+        "calendar",
+        "external",
+        "get"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing external calendar event id\n"
+    },
+    {
+      "argv": [
+        "calendar",
+        "external",
+        "nope"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Usage: memrynote [--vault <path>] calendar external list|get|promote\n"
+    },
+    {
+      "argv": [
+        "calendar",
+        "external"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing calendar external action\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "calendar",
+        "bindings",
+        "list"
+      ],
+      "exit": 0,
+      "stdout": "{\"bindings\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "calendar",
+        "bindings",
+        "list",
+        "--source-type",
+        "event",
+        "--source",
+        "x",
+        "--provider",
+        "google",
+        "--archived"
+      ],
+      "exit": 0,
+      "stdout": "{\"bindings\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "calendar",
+        "bindings",
+        "get",
+        "missing-binding"
+      ],
+      "exit": 0,
+      "stdout": "null\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "calendar",
+        "bindings",
+        "get"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing binding id\n"
+    },
+    {
+      "argv": [
+        "calendar",
+        "bindings",
+        "nope"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Usage: memrynote [--vault <path>] calendar bindings list|get\n"
+    },
+    {
+      "argv": [
+        "calendar",
+        "bindings"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing calendar bindings action\n"
+    },
+    {
+      "argv": [
+        "calendar",
+        "retry-sync",
+        "missing-source"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Calendar source not found: missing-source\n"
+    },
+    {
+      "argv": [
+        "calendar",
+        "retry-sync"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing calendar source id\n"
+    },
+    {
+      "argv": [
+        "calendar",
+        "writer-compat",
+        "google"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "The writer compatibility check needs the Memry desktop app: it runs the provider sign-in and network sync. Open Memry and use Settings > Calendar.\n"
+    },
+    {
+      "argv": [
+        "calendar",
+        "writer-compat",
+        "--provider",
+        "caldav"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "The writer compatibility check needs the Memry desktop app: it runs the provider sign-in and network sync. Open Memry and use Settings > Calendar.\n"
+    },
+    {
+      "argv": [
+        "calendar",
+        "writer-compat",
+        "nope"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Unknown calendar provider: nope\n"
+    },
+    {
+      "argv": [
+        "calendar",
+        "writer-compat"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing --provider\n"
+    },
+    {
+      "argv": [
+        "calendar",
+        "nope"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Usage: memrynote [--vault <path>] calendar events create|get|list|update|delete OR calendar sources|select-source|provider-status|google-settings|set-default-google-calendar|range|external|bindings|linked-notes|providers|provider-calendars|refresh|set-default-calendar|ics|retry-sync|writer-compat (events also: search)\n"
+    }
+  ]
+}

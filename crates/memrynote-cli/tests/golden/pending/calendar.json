@@ -1,25 +1,7 @@
 [
-  "calendar bindings get",
-  "calendar bindings list",
-  "calendar events",
-  "calendar events create",
-  "calendar events delete",
-  "calendar events get",
-  "calendar events list",
-  "calendar events update",
-  "calendar external get",
-  "calendar external list",
-  "calendar external promote",
   "calendar ics",
   "calendar ics refresh",
   "calendar ics subscribe",
   "calendar ics unsubscribe",
-  "calendar ics update",
-  "calendar linked-notes",
-  "calendar provider-calendars",
-  "calendar providers",
-  "calendar refresh",
-  "calendar retry-sync",
-  "calendar set-default-calendar",
-  "calendar writer-compat"
+  "calendar ics update"
 ]

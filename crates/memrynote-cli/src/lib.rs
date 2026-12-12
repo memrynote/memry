@@ -22,6 +22,8 @@ mod values;
 // bookmarks
 
 // calendar
+mod calendar;
+mod calendar_extras;
 
 // canvas
 
@@ -83,6 +85,7 @@ mod tag_schema;
 mod tags;
 
 // tasks
+mod tasks;
 
 // templates
 
@@ -136,7 +139,7 @@ fn group(command: &str) -> Option<Option<Opens>> {
 
         "bookmarks" => None,
 
-        "calendar" => None,
+        "calendar" => Some(calendar::opener),
 
         "canvas" => None,
 
@@ -178,7 +181,7 @@ fn group(command: &str) -> Option<Option<Opens>> {
 
         "tags" => Some(tags::opener),
 
-        "tasks" => None,
+        "tasks" => Some(tasks::opener),
 
         "templates" => None,
 
@@ -425,12 +428,22 @@ mod tests {
             "reminders bulk-dismiss",
             "saved-filters reorder",
             "saved-filters delete",
+            "calendar events list",
         ] {
             assert!(matches!(opener_of(line), Some(Opener::Domain(_))), "{line}");
         }
         for line in ["reminders due", "saved-filters list"] {
             assert!(matches!(opener_of(line), Some(Opener::Read(_))), "{line}");
         }
+        assert!(matches!(opener_of("tasks list"), Some(Opener::Domain(_))));
+        assert!(matches!(
+            opener_of("tasks complete x"),
+            Some(Opener::Writer(_))
+        ));
+        assert!(matches!(
+            opener_of("tasks archive x"),
+            Some(Opener::Read(_))
+        ));
         assert!(opener_of("frob list").is_none());
     }
 }
