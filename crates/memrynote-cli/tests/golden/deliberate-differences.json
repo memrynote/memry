@@ -154,6 +154,27 @@
     "test": "crates/memrynote-cli/tests/note_tools_app.rs beside_the_running_app_the_app_keeps_each_note_tool_write, with_the_app_closed_its_next_open_keeps_each_write_and_a_second_write_is_refused"
   },
   {
+    "case": "`reminders create|update|snooze`: the values a reminder takes",
+    "typescript": "Wrote what it was given (packages/app-core/src/reminders.ts:139-252): any `--at` or `--until` text, a missing `--at` as an empty remindAt, a time in the past, a highlight with only `--highlight-text`, a note_date reminder with no anchor, a journal reminder on any id, and fractional highlight offsets.",
+    "rust": "The app's reminder service (memry_desktop::tasks::reminder_service) decides, and the command exits 1 with its words: `reminder time must be in the future`, `Snooze time must be in the future`, `` `<text>` is not an ISO datetime``, `a highlight reminder needs highlightStart` (and `highlightEnd`), `a note_date reminder needs anchorId` (the command line has no anchor: note date reminders come from a note's date pills), the core's ``storage failure: `<id>` is not a YYYY-MM-DD calendar date`` for a journal id that is not a day, and `--highlight-start must be a whole number`. The TypeScript's own checks (target type, empty target id, highlight text, `Reminder not found: <id>`) keep its words, and a missing id still prints null for `update`.",
+    "approval": "#3552 audit comment 7632370563 section 2 (each command calls the app's owner, never SQL against core tables); one owner per operation (root AGENTS.md). Accepted on review REVIEW-7496 (#7496 comment 7642115595; orchestrator decision logged).",
+    "test": "crates/memrynote-cli/tests/reminders.rs reminder_values_take_the_apps_rules"
+  },
+  {
+    "case": "`reminders list|upcoming`: the bounds of a page and a window",
+    "typescript": "`list` took any `--limit` and `--offset` and compared `--from`/`--to` as text; `upcoming` took any `--days` (fractions included) as days of 24 hours and returned every match (packages/app-core/src/reminders.ts:194-232).",
+    "rust": "The app's bounds: `--limit` 1 to 200 (`limit is 1 to 200`), a whole `--offset` of 0 or more (`Invalid offset: <x>`), `--from`/`--to` ISO instants compared as instants, `--days` 1 to 365 (`days is 1 to 365`) counted as local calendar days, at most 100 upcoming reminders. `due` leaves out a reminder this device already fired, as the app's scheduler does.",
+    "approval": "#3552 audit comment 7632370563 section 2 (each command calls the app's owner, never SQL against core tables); one owner per operation (root AGENTS.md). Accepted on review REVIEW-7496 (#7496 comment 7642115595; orchestrator decision logged).",
+    "test": "crates/memrynote-cli/tests/reminders.rs reminder_values_take_the_apps_rules"
+  },
+  {
+    "case": "`saved-filters create|update|reorder`: the config a filter keeps",
+    "typescript": "Stored any `--config` value, `{}` when none was given; an update replaced the config whole; an update with neither `--name` nor `--config` exited 1 with drizzle's `No values to set`; positions could be fractions (packages/app-core/src/saved-filters.ts:66-116).",
+    "rust": "The app's task service (memry_desktop::tasks::saved_filters) decides: a create without `--config` keeps `{\"filters\":{}}` (no rules, as the app writes it), a config without a `filters` object exits 1 with `refused: a saved filter's config needs a `filters` object`, an update merges `--config` into the stored config so a key a newer build wrote survives (as the app's own edit does; a key left out is kept, so remove one by sending it as `null` or `[]`), an update with nothing to change prints the filter unchanged, and a fractional `--position` exits 1 with `--position must be a whole number: <x>`. A name is 1 to 100 characters, as the app checks.",
+    "approval": "#3552 audit comment 7632370563 section 2 (each command calls the app's owner, never SQL against core tables); one owner per operation (root AGENTS.md). Accepted on review REVIEW-7496 (#7496 comment 7642115595; orchestrator decision logged).",
+    "test": "crates/memrynote-cli/tests/reminders.rs saved_filter_configs_take_the_apps_rules"
+  },
+  {
     "case": "every `calendar` command but `calendar ics` (reads too) when the app's data folder holds no `device-id.pub` (or a damaged one)",
     "typescript": "Read and wrote Electron's calendar tables with no device (apps/cli/src/app-core/memry-app.ts:279).",
     "rust": "Exits 1 before the vault is opened or created, with the domain open's message (`Open MemryNote once, then run this command again.`): every calendar command runs on the app's calendar service (memry_desktop::calendar::service::CalendarService), which is built under the device `device-id.pub` names.",
