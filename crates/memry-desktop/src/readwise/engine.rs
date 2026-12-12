@@ -363,11 +363,12 @@ impl Run<'_> {
         let writing = progress(Stage::Writing, Some(total as u64), 0);
         self.engine.status.set_progress(Some(writing), false);
 
+        let signal = self.signal.clone();
         let writer = Writer {
             library: self.library,
             state: self.state,
             base: &base,
-            cancel: None,
+            cancel: &signal,
         };
         for book in &retry_books {
             self.check()?;
@@ -441,6 +442,8 @@ impl Run<'_> {
             }
         }
 
+        // A book the stop cut short is read again: the cursor must not move past it.
+        self.check()?;
         // Later books win: a full fetch overrides the export's partial payload.
         let seen: Vec<&ReadwiseBook> = (exported.iter())
             .chain(&retry_books)

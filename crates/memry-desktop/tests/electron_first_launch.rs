@@ -160,6 +160,7 @@ impl Launch {
                     available: u64::MAX,
                 })
             },
+            keychain: None,
         }
     }
 
