@@ -127,6 +127,24 @@ impl Server {
         assert_eq!(reply["harnessPolicy"], true, "{reply}");
     }
 
+    /// Registers the device a client already holds the key of, `device_id` signing with
+    /// `public_key` (base64), for the bootstrap user, and returns its access token.
+    #[allow(dead_code)] // One binary adopts.
+    pub fn adopt(&mut self, device_id: &str, public_key: &str) -> String {
+        let reply = self.command(&format!("adopt {device_id} {public_key}"));
+        reply["harnessAdopted"]["accessToken"]
+            .as_str()
+            .expect("an access token")
+            .to_owned()
+    }
+
+    /// Moves the bootstrap user's change cursor to `to`, as a server that served `to` changes.
+    #[allow(dead_code)] // One binary moves it.
+    pub fn advance_cursor(&mut self, to: u64) {
+        let reply = self.command(&format!("cursor {to}"));
+        assert_eq!(reply["harnessCursor"], true, "{reply}");
+    }
+
     fn command(&mut self, line: &str) -> Value {
         let stdin = self.child.stdin.as_mut().expect("its stdin");
         stdin
