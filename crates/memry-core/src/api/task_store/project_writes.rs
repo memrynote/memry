@@ -244,7 +244,7 @@ impl TaskStore {
         item_id: &str,
     ) -> Answer<Option<NoteNames>> {
         self.live_write(id, move |conn, device, now| {
-            if let Some(notes) = markdown_names(conn, id, item_type, item_id, NameEdit::Add)? {
+            if let Some(notes) = markdown_names(conn, id, item_id, NameEdit::Add)? {
                 return names_or_links(conn, notes, device, now);
             }
             projects::link(conn, id, item_type, item_id, device, now)?.map(|w| w.acknowledge());
@@ -261,7 +261,7 @@ impl TaskStore {
         item_id: &str,
     ) -> Answer<Option<NoteNames>> {
         self.live_write(id, move |conn, device, now| {
-            if let Some(notes) = markdown_names(conn, id, item_type, item_id, NameEdit::Remove)? {
+            if let Some(notes) = markdown_names(conn, id, item_id, NameEdit::Remove)? {
                 return names_or_links(conn, notes, device, now);
             }
             projects::unlink(conn, id, item_type, item_id, device, now)?.map(|w| w.acknowledge());
@@ -369,15 +369,16 @@ impl TaskStore {
     }
 }
 
-/// The names a link or unlink gives `item_id` when it is a markdown note (`isMarkdownNote`).
+/// The names a link or unlink gives `item_id` when it is a markdown note (`isMarkdownNote`),
+/// whatever `item_type` the caller named it by: `linkProjectItem` decides by the note itself, so
+/// a markdown note a project import names a `file` still joins through its file (#7535).
 fn markdown_names(
     conn: &Connection,
     project_id: &str,
-    item_type: LinkItemType,
     item_id: &str,
     edit: fn(String) -> NameEdit,
 ) -> Result<Option<NoteNames>, StorageError> {
-    if item_type != LinkItemType::Note || !projects::is_markdown_note(conn, item_id)? {
+    if !projects::is_markdown_note(conn, item_id)? {
         return Ok(None);
     }
     let Some(project) = projects::get(conn, project_id)? else {

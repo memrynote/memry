@@ -295,13 +295,9 @@ struct Link<'a> {
 }
 
 impl Link<'_> {
-    /// A markdown note is linked as a note whatever `flag_type` says: its file is its
-    /// membership (`linkProjectItem`).
-    fn write(&self, link: bool, flag_type: &str, item_id: &str) -> Result<(), CliError> {
-        let item_type = match is_markdown(&self.writer.open, item_id)? {
-            true => "note",
-            false => flag_type,
-        };
+    /// A markdown note joins through its file whatever `item_type` says; the project owner
+    /// decides that (`linkProjectItem`).
+    fn write(&self, link: bool, item_type: &str, item_id: &str) -> Result<(), CliError> {
         let input = ProjectLinkItemInput {
             project_id: self.project_id.to_owned(),
             item_type: item_type.to_owned(),
