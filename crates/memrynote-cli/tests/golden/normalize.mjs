@@ -20,11 +20,15 @@ export function expandTokens(value, dirs, aliases) {
   return value
 }
 
-// A uuid, a TypeScript note or task id (`createId`: the prefix and 12 nanoid characters), a Rust note id
-// (`NotesWriter::new_note_id`: 32 lowercase hex digits), or a Rust record id (`new_task_id`: a
-// nanoid, 21 characters of `A-Za-z0-9_-`), which is a whole run of those characters (group 1).
+// A uuid, a TypeScript note id (`createId`: the prefix and 12 nanoid characters), a Rust note id
+// (`NotesWriter::new_note_id`: 32 lowercase hex digits), or a whole run of `A-Za-z0-9_-` (group 1)
+// that `ID_RUN` names an id.
 const UUID =
-  /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\b(?:note|task)_[A-Za-z0-9_-]{12}|\b[0-9a-f]{32}\b|([A-Za-z0-9_-]+)/g
+  /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\bnote_[A-Za-z0-9_-]{12}|\b[0-9a-f]{32}\b|([A-Za-z0-9_-]+)/g
+// A Rust record id (`new_task_id`: 21 nanoid characters), a TypeScript saved-filter or task id
+// (`createId('filter')`, `createId('task')`: the prefix and 12) or a Rust reminder id (`rem_` and
+// 21), as a whole run.
+const ID_RUN = /^(?:[A-Za-z0-9_-]{21}|(?:filter|task)_[A-Za-z0-9_-]{12}|rem_[A-Za-z0-9_-]{21})$/
 const ISO = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})/g
 const MS = /\b\d{13}\b/g
 // A measured run time (`vault reindex`): it differs between any two runs.
@@ -48,7 +52,7 @@ export function normalize(text, dirs, ids = new Map()) {
   }
   out = out.replace(BELOW_TOKEN, (run) => run.replace(/\\\\|\\/g, '/'))
   out = out.replace(UUID, (id, run) => {
-    if (run !== undefined && run.length !== 21) return run
+    if (run !== undefined && !ID_RUN.test(run)) return run
     if (!ids.has(id)) ids.set(id, `<id${ids.size + 1}>`)
     return ids.get(id)
   })
@@ -62,11 +66,14 @@ export const NORMALIZE_CASES = [
   '{"path":"/tmp/x/vault/a","home":"/tmp/x/home/b","other":"/tmp/x/c","near":"/tmp/xy"}',
   '0f8fad5b-d9cb-469f-a165-70867728950e 7c9e6679-7425-40de-944b-e07fc1f90ae7 0f8fad5b-d9cb-469f-a165-70867728950e',
   '{"id":"note_V1St-GXR8_Z5"} "0123456789abcdef0123456789abcdef" note_V1St-GXR8_Z5 x0123456789abcdef0123456789abcdef',
-  '{"id":"task_UQ03Lo2wgbqH","parentId":"task_V1St-GXR8_Z5"} xtask_UQ03Lo2wgbqH',
   '2026-01-02T03:04:05.678Z 2026-01-02T03:04:05Z 2026-01-02T03:04:05.678+03:00 2026-01-02',
   '1767225600000 12345678901234 123456789012 a1767225600000',
   'undefined\n\n',
   '{"id":"V1StGXR8_Z5jdHi6B-myT"} -IBCDGZTMsdH8qraIPTOT,kGc49Erge1Pf3m17iBVfu-x V1StGXR8_Z5jdHi6B-myT_ short-run',
+  '{"id":"filter_2Mngat32UAXx"} "rem_V1StGXR8_Z5jdHi6B-myT" rem_short',
+  'filter_kickoff_notes_x filter_2Mngat32UAX- filter_2Mngat32UAXx-',
+  'rem_V1StGXR8_Z5jdHi6B-myTx rem_V1StGXR8_Z5jdHi6B-my- xrem_V1StGXR8_Z5jdHi6B-myT',
+  '{"id":"task_UQ03Lo2wgbqH","parentId":"task_V1St-GXR8_Z5"} xtask_UQ03Lo2wgbqH task_UQ03Lo2wgbq',
   '{"durationMs":12} {\n  "durationMs": 3,\n  "notes": 0\n}',
   String.raw`mkdir '/tmp/x\appdata\f\.memry' "/tmp/x/vault\\a\\b" "/tmp/x/home\""`
 ]
