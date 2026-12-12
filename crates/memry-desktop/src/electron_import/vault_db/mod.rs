@@ -344,6 +344,7 @@ fn stage(
         &mut report,
         &sources,
         &writer,
+        &input.vault_dir,
         input.electron_device_id.as_deref(),
         &input.docs,
         input.now_ms,

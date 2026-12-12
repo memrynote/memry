@@ -26,6 +26,8 @@ mod attachments;
 mod calendar_push;
 #[path = "electron_vault_import/canvas_library.rs"]
 mod canvas_library;
+#[path = "electron_vault_import/canvases.rs"]
+mod canvases;
 #[path = "electron_vault_import/derived.rs"]
 mod derived;
 #[path = "electron_vault_import/desktop_records.rs"]
