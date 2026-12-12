@@ -14,6 +14,12 @@ import UIKit
 
 @testable import Memry
 
+/// How many 25 ms polls a wait below makes before it gives up, which is 30 s. Each wait ends the
+/// moment its condition holds; this bound only stops one that never does. The 2 s it replaced ended
+/// the waits on a loaded runner before the Return's new block had taken the caret, and the test
+/// then typed into no text view (#3967). The test's own time limit is the real bound.
+private let patience = 0 ..< 1_200
+
 /// A note body held in memory, applying the edits the editor sends.
 private final class BodyEditor: BlockEditing, @unchecked Sendable {
     let blocks: Mutex<[Block]>
@@ -195,7 +201,7 @@ private final class Screen {
     /// Waits for the first block's row, and puts the caret in it at `caret`
     /// (its end when `nil`).
     func start(caret: Int? = nil) async throws -> BlockTextView {
-        for _ in 0 ..< 40 where textViews().isEmpty { try await Task.sleep(for: .milliseconds(25)) }
+        for _ in patience where textViews().isEmpty { try await Task.sleep(for: .milliseconds(25)) }
         let first = try #require(textViews().first)
         #expect(first.becomeFirstResponder())
         first.selectedRange = NSRange(location: caret ?? first.textStorage.length, length: 0)
@@ -237,7 +243,7 @@ private final class Screen {
     /// block. Ended sooner, the edit keeps the held keys where they were
     /// typed (#4777).
     func finish(blocks count: Int) async throws {
-        for _ in 0 ..< 80 where editor.all.count < count || focused == nil || model.session.returnBurst != nil {
+        for _ in patience where editor.all.count < count || focused == nil || model.session.returnBurst != nil {
             try await Task.sleep(for: .milliseconds(25))
         }
         try await Task.sleep(for: .milliseconds(200))
@@ -299,7 +305,7 @@ extension KeyWindowSuites {
             let (caret, shown) = try await Screen.run(text: "") { screen in
                 _ = try await screen.start()
                 screen.keys("Alpha1\nBeta1")
-                for _ in 0 ..< 80 where screen.focused?.text != "Beta1" { try await Task.sleep(for: .milliseconds(25)) }
+                for _ in patience where screen.focused?.text != "Beta1" { try await Task.sleep(for: .milliseconds(25)) }
                 let caret = screen.focused?.text
                 try await screen.finish(blocks: 2)
                 return (caret, screen.editor.shown)
@@ -352,7 +358,7 @@ extension KeyWindowSuites {
             let (text, caret) = try await Screen.run(text: "helloworld") { screen in
                 let first = try await screen.start(caret: 5)
                 screen.keys("\n")
-                for _ in 0 ..< 80 where screen.focused == nil || screen.focused === first {
+                for _ in patience where screen.focused == nil || screen.focused === first {
                     try await Task.sleep(for: .milliseconds(25))
                 }
                 return (screen.focused?.text, screen.focused?.selectedRange)
@@ -429,7 +435,7 @@ extension KeyWindowSuites {
             let shown = try await Screen.run(text: "helloworld") { screen in
                 let first = try await screen.start(caret: 5)
                 screen.keys("\n")
-                for _ in 0 ..< 80 where screen.focused == nil || screen.focused === first || screen.model.session.returnBurst != nil {
+                for _ in patience where screen.focused == nil || screen.focused === first || screen.model.session.returnBurst != nil {
                     try await Task.sleep(for: .milliseconds(25))
                 }
                 screen.model.session.blocks = { screen.editor.all }
@@ -449,13 +455,13 @@ extension KeyWindowSuites {
             let (seen, shown) = try await Screen.run(text: "helloworld") { screen in
                 let first = try await screen.start(caret: 5)
                 screen.keys("\n")
-                for _ in 0 ..< 80 where screen.focused == nil || screen.focused === first || screen.model.session.returnBurst != nil {
+                for _ in patience where screen.focused == nil || screen.focused === first || screen.model.session.returnBurst != nil {
                     try await Task.sleep(for: .milliseconds(25))
                 }
                 screen.model.session.blocks = { screen.editor.all }
                 screen.backspace()
                 screen.keys("xy")
-                for _ in 0 ..< 80 where screen.editor.all.count > 1 { try await Task.sleep(for: .milliseconds(25)) }
+                for _ in patience where screen.editor.all.count > 1 { try await Task.sleep(for: .milliseconds(25)) }
                 try await Task.sleep(for: .milliseconds(200))
                 let seen = screen.focused?.text
                 try await screen.finish(blocks: 1)
@@ -488,11 +494,11 @@ extension KeyWindowSuites {
                 defer { NotificationCenter.default.removeObserver(observer) }
                 screen.model.session.blocks = { screen.editor.all }
                 screen.keys("\n")
-                for _ in 0 ..< 80 where !late || screen.focused == nil || screen.model.session.returnBurst != nil {
+                for _ in patience where !late || screen.focused == nil || screen.model.session.returnBurst != nil {
                     try await Task.sleep(for: .milliseconds(25))
                 }
                 screen.keys("xy")
-                for _ in 0 ..< 80 where screen.editor.all.count > 1 { try await Task.sleep(for: .milliseconds(25)) }
+                for _ in patience where screen.editor.all.count > 1 { try await Task.sleep(for: .milliseconds(25)) }
                 try await Task.sleep(for: .milliseconds(200))
                 let seen = screen.focused?.text
                 try await screen.finish(blocks: 1)
@@ -552,7 +558,7 @@ extension KeyWindowSuites {
             let (typed, afterTypingUndo, shown) = try await Screen.run(text: "") { screen in
                 _ = try await screen.start()
                 screen.keys("Alpha1\nBeta1")
-                for _ in 0 ..< 80 where screen.editor.all.count < 2 || screen.focused?.text != "Beta1" {
+                for _ in patience where screen.editor.all.count < 2 || screen.focused?.text != "Beta1" {
                     try await Task.sleep(for: .milliseconds(25))
                 }
                 let session = screen.model.session
@@ -581,7 +587,7 @@ extension KeyWindowSuites {
             let blocks = try await Screen.run(kind, depth: depth, text: "") { screen in
                 let item = try await screen.start()
                 screen.keys("\n")
-                for _ in 0 ..< 80 where screen.editor.all.first?.kind != "paragraph" || screen.textViews().contains(item) {
+                for _ in patience where screen.editor.all.first?.kind != "paragraph" || screen.textViews().contains(item) {
                     try await Task.sleep(for: .milliseconds(25))
                 }
                 try await Task.sleep(for: .milliseconds(200))
@@ -600,7 +606,7 @@ extension KeyWindowSuites {
             let (caret, blocks) = try await Screen.run("checkListItem", text: "") { screen in
                 let item = try await screen.start()
                 screen.keys("\nabc")
-                for _ in 0 ..< 80 where screen.textViews().contains(item) || screen.focused?.text != "abc" {
+                for _ in patience where screen.textViews().contains(item) || screen.focused?.text != "abc" {
                     try await Task.sleep(for: .milliseconds(25))
                 }
                 let caret = screen.focused?.text
@@ -625,7 +631,7 @@ extension KeyWindowSuites {
                     if window == nil, seen.held == nil { seen.held = screen.focused != nil }
                 }
                 screen.keys("\n")
-                for _ in 0 ..< 80 where seen.held == nil { try await Task.sleep(for: .milliseconds(25)) }
+                for _ in patience where seen.held == nil { try await Task.sleep(for: .milliseconds(25)) }
                 return seen.held
             }
             #expect(held == true, "a text view holds the caret as the old row leaves")
@@ -641,11 +647,11 @@ extension KeyWindowSuites {
                 let item = try await screen.start()
                 screen.editor.props.withLock { $0 = .wait }
                 screen.keys("[] ")
-                for _ in 0 ..< 80 where screen.editor.all.first?.kind != "checkListItem" {
+                for _ in patience where screen.editor.all.first?.kind != "checkListItem" {
                     try await Task.sleep(for: .milliseconds(25))
                 }
                 screen.page.blocks = screen.editor.all
-                for _ in 0 ..< 80 where screen.textViews().contains(item) { try await Task.sleep(for: .milliseconds(25)) }
+                for _ in patience where screen.textViews().contains(item) { try await Task.sleep(for: .milliseconds(25)) }
                 let focused = screen.focused != nil
                 screen.keys("milk")
                 screen.editor.props.withLock { $0 = .land }
@@ -667,11 +673,11 @@ extension KeyWindowSuites {
                 let item = try await screen.start()
                 if redrawFirst { screen.editor.inserts.withLock { $0 = .wait } }
                 screen.keys("\n\nabc")
-                for _ in 0 ..< 80 where redrawFirst && screen.textViews().contains(item) {
+                for _ in patience where redrawFirst && screen.textViews().contains(item) {
                     try await Task.sleep(for: .milliseconds(25))
                 }
                 screen.editor.inserts.withLock { $0 = .land }
-                for _ in 0 ..< 80 where screen.focused?.text != "abc" { try await Task.sleep(for: .milliseconds(25)) }
+                for _ in patience where screen.focused?.text != "abc" { try await Task.sleep(for: .milliseconds(25)) }
                 try await screen.finish(blocks: 2)
                 return (screen.editor.all, screen.model.session.history.undoable)
             }
@@ -759,11 +765,11 @@ extension KeyWindowSuites {
                 let item = try await screen.start()
                 if redrawFirst { screen.editor.inserts.withLock { $0 = .wait } }
                 screen.keys("\n\nabc")
-                for _ in 0 ..< 80 where screen.textViews().contains(item) || screen.focused == nil {
+                for _ in patience where screen.textViews().contains(item) || screen.focused == nil {
                     try await Task.sleep(for: .milliseconds(25))
                 }
                 if !redrawFirst {
-                    for _ in 0 ..< 80 where screen.focused?.text != "abc" { try await Task.sleep(for: .milliseconds(25)) }
+                    for _ in patience where screen.focused?.text != "abc" { try await Task.sleep(for: .milliseconds(25)) }
                 }
                 screen.keys(later)
                 screen.editor.inserts.withLock { $0 = .land }
@@ -781,12 +787,12 @@ extension KeyWindowSuites {
                 let item = try await screen.start()
                 screen.editor.inserts.withLock { $0 = .wait }
                 screen.keys("\n\nabc")
-                for _ in 0 ..< 80 where screen.textViews().contains(item) || screen.focused == nil {
+                for _ in patience where screen.textViews().contains(item) || screen.focused == nil {
                     try await Task.sleep(for: .milliseconds(25))
                 }
                 screen.keys("def")
                 screen.editor.inserts.withLock { $0 = .refuse }
-                for _ in 0 ..< 80 where screen.model.session.returnBurst != nil { try await Task.sleep(for: .milliseconds(25)) }
+                for _ in patience where screen.model.session.returnBurst != nil { try await Task.sleep(for: .milliseconds(25)) }
                 screen.keys("g")
                 try await screen.finish(blocks: 1)
                 return screen.editor.all
@@ -801,7 +807,7 @@ extension KeyWindowSuites {
             let (blocks, steps) = try await Screen.run("checkListItem", text: "") { screen in
                 _ = try await screen.start()
                 screen.keys("\nab\ncd")
-                for _ in 0 ..< 80 where screen.focused?.text != "cd" { try await Task.sleep(for: .milliseconds(25)) }
+                for _ in patience where screen.focused?.text != "cd" { try await Task.sleep(for: .milliseconds(25)) }
                 try await screen.finish(blocks: 2)
                 return (screen.editor.all, screen.model.session.history.undoable)
             }
@@ -830,12 +836,12 @@ extension KeyWindowSuites {
                 screen.keys(shortcut + "mi")
                 if twice { screen.notifications.post(name: UIApplication.willResignActiveNotification, object: nil) }
                 screen.keys("l")
-                for _ in 0 ..< 80 where screen.textViews().contains(paragraph) || screen.focused?.text != "mil" {
+                for _ in patience where screen.textViews().contains(paragraph) || screen.focused?.text != "mil" {
                     try await Task.sleep(for: .milliseconds(25))
                 }
                 screen.keys("k\n")
                 screen.editor.texts.withLock { $0 = .land }
-                for _ in 0 ..< 80 where screen.editor.shown.first != "milk" { try await Task.sleep(for: .milliseconds(25)) }
+                for _ in patience where screen.editor.shown.first != "milk" { try await Task.sleep(for: .milliseconds(25)) }
                 try await Task.sleep(for: .milliseconds(200))
                 screen.keys("eggs\n")
                 screen.editor.inserts.withLock { $0 = .land }
@@ -879,7 +885,7 @@ extension KeyWindowSuites {
                 }
                 defer { NotificationCenter.default.removeObserver(observer) }
                 screen.keys("[] milk\neg")
-                for _ in 0 ..< 80 where screen.textViews().contains(paragraph) || screen.focused == nil {
+                for _ in patience where screen.textViews().contains(paragraph) || screen.focused == nil {
                     try await Task.sleep(for: .milliseconds(25))
                 }
                 screen.keys("s\n")
@@ -997,7 +1003,7 @@ extension KeyWindowSuites {
                 _ = try await screen.start()
                 screen.keys("Alpha\nBeta")
                 var failed = false
-                for _ in 0 ..< 80 where !failed {
+                for _ in patience where !failed {
                     if case .failed = screen.model.status { failed = true } else { try await Task.sleep(for: .milliseconds(25)) }
                 }
                 try await screen.finish(blocks: 1)
@@ -1034,7 +1040,7 @@ extension KeyWindowSuites {
                 screen.notifications.post(name: UIApplication.willResignActiveNotification, object: nil)
                 screen.editor.inserts.withLock { $0 = .land }
                 // No resign here: what lands is what leaving the app committed.
-                for _ in 0 ..< 80 where screen.editor.all.count < 2 { try await Task.sleep(for: .milliseconds(25)) }
+                for _ in patience where screen.editor.all.count < 2 { try await Task.sleep(for: .milliseconds(25)) }
                 try await Task.sleep(for: .milliseconds(200))
                 screen.model.session.enqueue {}
                 await screen.model.session.tail?.value
@@ -1049,7 +1055,7 @@ extension KeyWindowSuites {
             let shown = try await Screen.run(text: "") { screen in
                 let first = try await screen.start()
                 screen.keys("Alpha\n")
-                for _ in 0 ..< 80 where screen.focused == nil || screen.focused === first || screen.editor.all.count < 2 {
+                for _ in patience where screen.focused == nil || screen.focused === first || screen.editor.all.count < 2 {
                     try await Task.sleep(for: .milliseconds(25))
                 }
                 try await Task.sleep(for: .milliseconds(200))

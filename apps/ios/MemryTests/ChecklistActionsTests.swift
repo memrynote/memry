@@ -20,9 +20,11 @@ struct ChecklistActionsTests {
         block?.props.first { $0.name == name }?.value
     }
 
-    /// Waits for `condition` to hold while `EditorSession`'s queued work finishes.
+    /// Waits for `condition` to hold while `EditorSession`'s queued work finishes. The deadline
+    /// guards a condition that never comes: a shard on a CI runner stretched this test to 21 and
+    /// 34 seconds, and a 3 s deadline ended it before the queued write had landed (#3967).
     private static func waitUntil(
-        timeout: Duration = .seconds(3),
+        timeout: Duration = .seconds(30),
         _ condition: @MainActor () throws -> Bool
     ) async throws {
         let deadline = ContinuousClock.now + timeout
