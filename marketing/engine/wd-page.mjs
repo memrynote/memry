@@ -63,6 +63,7 @@ export const SUBSET = {
     'waitForFunction',
     'screenshot',
     'goto',
+    'reload',
     'addStyleTag',
     'waitForEvent',
     'keyboard',
@@ -104,11 +105,13 @@ const optionKeys =
       .filter((key) => !allowed.includes(key))
       .map((key) => `${name}({ ${key} })`)
 
+const FILTER_KEYS = new Set(['hasText', 'hasNotText', 'has', 'visible'])
+
 /** Arguments pw-compat would take and silently ignore or misread. */
 const ARGUMENT_CHECKS = {
   filter: ([options = {}]) =>
     Object.keys(options)
-      .filter((key) => key !== 'hasText' && key !== 'hasNotText')
+      .filter((key) => !FILTER_KEYS.has(key))
       .map((key) => `filter({ ${key} })`),
   locator: ([selector, options]) =>
     PLAYWRIGHT_SELECTOR.test(selector) || options !== undefined
@@ -123,13 +126,22 @@ const ARGUMENT_CHECKS = {
 const isLocator = (value) =>
   value !== null && typeof value === 'object' && 'spec' in value && 'core' in value
 
+/** The object behind each guard, so a call can read the locators it is handed (`filter({ has })`). */
+const guarded = new WeakMap()
+
+const unguard = (value) => {
+  if (guarded.has(value)) return guarded.get(value)
+  if (value === null || typeof value !== 'object' || !guarded.has(value.has)) return value
+  return { ...value, has: guarded.get(value.has) }
+}
+
 /**
  * Lets through the `allowed` members of `target`. A member named in SUBSET (`keyboard`, `mouse`)
  * is guarded with its own list, and a locator a call returns is guarded as a locator.
  */
 export function guard(target, allowed, name) {
   const names = new Set(allowed)
-  return new Proxy(target, {
+  const proxy = new Proxy(target, {
     get(object, prop) {
       // `await` and a promise that resolves to this object read `then`; it must not throw.
       if (typeof prop === 'symbol' || prop === 'then') return undefined
@@ -142,11 +154,13 @@ export function guard(target, allowed, name) {
       return (...args) => {
         const [unsupported] = ARGUMENT_CHECKS[prop]?.(args) ?? []
         if (unsupported) throw new NotInSubset(`${name}.${unsupported}`)
-        const result = value.apply(object, args)
+        const result = value.apply(object, args.map(unguard))
         return isLocator(result) ? guard(result, SUBSET.locator, 'locator') : result
       }
     }
   })
+  guarded.set(proxy, target)
+  return proxy
 }
 
 /**
@@ -199,8 +213,9 @@ function caretAtPoint({ x, y }) {
 }
 
 /**
- * pw-compat's Page with the two calls it lacks, `mouse.move`'s `steps`, the caret and the
- * text of a click and `keyboard.type` in a contenteditable, and Enter on a focused button.
+ * pw-compat's Page with the two calls it lacks, `goto` and `reload` by script (the client has no
+ * navigate or refresh), `mouse.move`'s `steps`, the caret and the text of a click and
+ * `keyboard.type` in a contenteditable, and Enter on a focused button.
  */
 class FilmPage extends Page {
   constructor(browser) {
@@ -305,12 +320,21 @@ class FilmPage extends Page {
   }
 
   /** Navigates the webview and resolves once the new document has loaded. */
-  async goto(url) {
+  goto(url) {
+    return this.#navigate(`goto ${url}`, 'location.assign(arguments[1])', url)
+  }
+
+  /** Reloads the webview and resolves once the new document has loaded. */
+  reload() {
+    return this.#navigate('reload', 'location.reload()')
+  }
+
+  async #navigate(name, start, url) {
     const { browser } = this.core
     const mark = `${Date.now()}-${Math.random()}`
     // The script returns before the navigation starts, so its answer is not lost to the unload.
     await browser.execute(
-      'window.__memryFilmDocument = arguments[0]; setTimeout(() => location.assign(arguments[1]), 0)',
+      `window.__memryFilmDocument = arguments[0]; setTimeout(() => ${start}, 0)`,
       mark,
       url
     )
@@ -323,13 +347,11 @@ class FilmPage extends Page {
         )
         .catch(() => false)
       if (loaded === true) return
-      if (Date.now() >= deadline) throw new Error(`goto ${url}: no new document within 20 s`)
+      if (Date.now() >= deadline) throw new Error(`${name}: no new document within 20 s`)
       await new Promise((done) => setTimeout(done, 100))
     }
   }
 }
-
-const unsupported = (call) => () => Promise.reject(new NotInSubset(call))
 
 /** The PwBrowser surface pw-compat drives, over one session of `webdriver-client.mjs`. */
 export function webdriverBrowser(client, sessionId) {
@@ -340,9 +362,7 @@ export function webdriverBrowser(client, sessionId) {
     releaseActions: () => client.releaseActions(sessionId),
     takeScreenshot: async () => (await client.screenshot(sessionId)).toString('base64'),
     getUrl: () => client.execute(sessionId, 'return location.href', []),
-    getTitle: () => client.execute(sessionId, 'return document.title', []),
-    refresh: unsupported('page.reload'),
-    setTimeout: unsupported('page.reload')
+    getTitle: () => client.execute(sessionId, 'return document.title', [])
   }
 }
 

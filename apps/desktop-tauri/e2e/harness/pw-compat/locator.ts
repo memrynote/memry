@@ -5,6 +5,7 @@ import { sleep } from '../wait'
 import { type MouseButton, type PageCore } from './driver'
 import {
   type ByRoleOptions,
+  type FilterOptions,
   type LocatorSpec,
   type TextOptions,
   describeSpec,
@@ -62,8 +63,8 @@ export class Locator {
   getByPlaceholder(text: string | RegExp, options?: TextOptions): Locator {
     return this.derive(specs.placeholder(this.spec, text, options))
   }
-  filter(options: { hasText?: string | RegExp; hasNotText?: string | RegExp }): Locator {
-    return this.derive(specs.filter(this.spec, options))
+  filter(options: Omit<FilterOptions, 'has'> & { has?: Locator }): Locator {
+    return this.derive(specs.filter(this.spec, { ...options, has: options.has?.spec }))
   }
   first(): Locator {
     return this.nth(0)
