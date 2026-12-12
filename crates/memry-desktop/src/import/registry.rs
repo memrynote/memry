@@ -4,15 +4,13 @@ use std::cmp::Ordering;
 use std::sync::Arc;
 
 use super::onenote::importer::{OneNoteImporter, SignIn};
-use super::{FileSpec, ImportError, Importer, ImporterMeta};
+use super::{ImportError, Importer, ImporterMeta};
 use crate::config::RuntimeConfig;
+use crate::readwise::importer::ReadwiseImporter;
 
 #[derive(Default)]
 pub struct Registry {
     importers: Vec<Arc<dyn Importer>>,
-    /// Listed importers whose runs go through their own commands, never through the runner:
-    /// Readwise (`import_readwise_*`).
-    own_commands: Vec<ImporterMeta>,
 }
 
 impl Registry {
@@ -20,8 +18,14 @@ impl Registry {
         Self::default()
     }
 
-    /// Every importer but OneNote, with Electron's gate: Apple Notes only on macOS.
+    /// [`Self::with_readwise`] with a Readwise that sees no open vault, so its runs are refused.
     pub fn builtin() -> Self {
+        let detached = ReadwiseImporter::new(Arc::new(|| None), Arc::new(|| "en"));
+        Self::with_readwise(detached)
+    }
+
+    /// Every importer but OneNote, with Electron's gate: Apple Notes only on macOS.
+    pub fn with_readwise(readwise: ReadwiseImporter) -> Self {
         let mut registry = Self::new();
         for importer in [
             Arc::new(super::markdown::MarkdownImporter) as Arc<dyn Importer>,
@@ -47,14 +51,21 @@ impl Registry {
         registry
             .register(Arc::new(super::apple_notes::AppleNotesImporter))
             .expect("built-in importer ids are distinct");
-        registry.own_commands.push(readwise_meta());
+        registry
+            .register(Arc::new(readwise))
+            .expect("built-in importer ids are distinct");
         registry
     }
 
-    /// [`Self::builtin`] and, in a build with a OneNote client id (`isOneNoteConfigured`), the
-    /// OneNote importer, whose runs look up `sign_in` when they start.
-    pub fn builtin_for(config: &RuntimeConfig, sign_in: SignIn) -> Self {
-        let mut registry = Self::builtin();
+    /// [`Self::builtin`] with Readwise over the open vault's runs and, in a build with a OneNote
+    /// client id (`isOneNoteConfigured`), the OneNote importer, whose runs look up `sign_in`
+    /// when they start.
+    pub fn builtin_for(
+        config: &RuntimeConfig,
+        sign_in: SignIn,
+        readwise: ReadwiseImporter,
+    ) -> Self {
+        let mut registry = Self::with_readwise(readwise);
         if config.onenote_client_id.is_some() {
             registry
                 .register(Arc::new(OneNoteImporter::new(sign_in)))
@@ -83,24 +94,8 @@ impl Registry {
     /// case second.
     pub fn list_meta(&self) -> Vec<ImporterMeta> {
         let mut metas: Vec<ImporterMeta> = self.importers.iter().map(|i| i.meta()).collect();
-        metas.extend(self.own_commands.iter().cloned());
         metas.sort_by(|a, b| by_name(&a.name, &b.name));
         metas
-    }
-}
-
-/// `readwiseImporter` (`readwise/readwise-importer.ts:76-85`): an account to connect, no files.
-fn readwise_meta() -> ImporterMeta {
-    ImporterMeta {
-        id: "readwise".to_owned(),
-        name: "Readwise".to_owned(),
-        description_key: "import.sources.readwise".to_owned(),
-        file_spec: FileSpec {
-            label: "Readwise".to_owned(),
-            ..FileSpec::default()
-        },
-        supports_preview: true,
-        account_based: true,
     }
 }
 
@@ -116,7 +111,7 @@ mod tests {
 
     use serde_json::{Value, json};
 
-    use super::{Registry, RuntimeConfig, SignIn};
+    use super::{ReadwiseImporter, Registry, RuntimeConfig, SignIn};
     use crate::config::MemryEnv;
 
     fn row(id: &str, name: &str, file_spec: Value, preview: bool, account: bool) -> Value {
@@ -282,11 +277,12 @@ mod tests {
             unsplash_access_key: None,
         };
         let sign_in: SignIn = Arc::new(|| None);
-        let without = Registry::builtin_for(&config(None), sign_in.clone());
+        let readwise = || ReadwiseImporter::new(Arc::new(|| None), Arc::new(|| "en"));
+        let without = Registry::builtin_for(&config(None), sign_in.clone(), readwise());
         assert!(without.get("onenote").is_none());
         assert_eq!(without.list_meta(), Registry::builtin().list_meta());
 
-        let with = Registry::builtin_for(&config(Some("client")), sign_in);
+        let with = Registry::builtin_for(&config(Some("client")), sign_in, readwise());
         let listed = with.list_meta();
         let onenote = listed.iter().find(|meta| meta.id == "onenote").unwrap();
         assert_eq!(
@@ -304,9 +300,10 @@ mod tests {
         assert!(with.get("onenote").is_some());
     }
 
-    /// Readwise runs through its own commands (`import_readwise_*`): it is listed, never run.
+    /// `register-builtins.ts:49`: Readwise is a runner importer, so the Import dialog's run
+    /// reaches it (#7460).
     #[test]
-    fn readwise_is_listed_but_not_a_runner_importer() {
-        assert!(Registry::builtin().get("readwise").is_none());
+    fn readwise_is_a_runner_importer() {
+        assert!(Registry::builtin().get("readwise").is_some());
     }
 }
