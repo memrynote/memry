@@ -8,11 +8,13 @@ use serde_json::{Value, json};
 use zeroize::Zeroizing;
 
 use super::{
-    ConversationPatch, ITEM_TYPE, NewConversation, create, get, list, soft_delete, update_fields,
+    ConversationPatch, ITEM_TYPE, NewConversation, Summary, create, get, list, soft_delete,
+    summaries, update_fields,
 };
 use crate::api::errors::StorageError;
 use crate::crypto::agent_envelope::{AtRestKey, Purpose};
 use crate::crypto::agent_payload::open_payload;
+use crate::domain::agent_message::{self, NewMessage};
 use crate::domain::agent_records::{AgentError, seal_pending};
 use crate::domain::desktop_records::testing::{
     DEVICE, NOW, open, payload, queued, remote, remote_delete,
@@ -530,4 +532,47 @@ fn a_bound_vault_states_the_server_id_and_lists_every_conversation() {
         Ok(())
     })
     .expect("bound vault");
+}
+
+/// The keyless summaries: live conversations only, most recently updated first, each with its
+/// count of live messages.
+#[test]
+fn summaries_need_no_key_and_count_live_messages() {
+    let (db, _dir) = open("agent-conversation-summaries");
+    db.call_blocking(|conn| {
+        let key = key();
+        let older = create(conn, &key, &NEW, Queue::Outbox, DEVICE, NOW).map_err(storage)?;
+        let newer = create(conn, &key, &NEW, Queue::Outbox, DEVICE, NOW + 1).map_err(storage)?;
+        let gone = create(conn, &key, &NEW, Queue::Outbox, DEVICE, NOW + 2).map_err(storage)?;
+        soft_delete(conn, &gone.id, Queue::Outbox, DEVICE, NOW + 3)?;
+        let content = json!({"role": "user", "data": {"text": "hi"}});
+        for id in ["m1", "m2"] {
+            let new = NewMessage {
+                id: Some(id),
+                conversation_id: &older.id,
+                role: "user",
+                content: &content,
+                attachments: &json!([]),
+                tool_call_id: None,
+                status: "completed",
+            };
+            agent_message::append(conn, &key, &new, Queue::Outbox, DEVICE, NOW).map_err(storage)?;
+        }
+        agent_message::delete(conn, "m2", DEVICE, NOW + 4)?;
+        let summary = |c: &super::Conversation, count| Summary {
+            id: c.id.clone(),
+            backend: "local".into(),
+            backend_model: Some("llama3".into()),
+            pinned: false,
+            message_count: count,
+            created_at: c.created_at,
+            updated_at: c.updated_at,
+        };
+        let all = summaries(conn, None)?;
+        assert_eq!(all, vec![summary(&newer, 0), summary(&older, 1)]);
+        assert_eq!(summaries(conn, Some(&older.id))?, vec![summary(&older, 1)]);
+        assert!(summaries(conn, Some(&gone.id))?.is_empty());
+        Ok(())
+    })
+    .expect("summaries");
 }

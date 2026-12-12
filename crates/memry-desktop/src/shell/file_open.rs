@@ -298,7 +298,8 @@ pub enum LinkPolicy {
     /// the root: containment cannot be checked by path, and a save that renames over it
     /// would quietly split the two names. The default; logged without the path.
     RejectHardLinks,
-    /// Serve it. For a folder that deliberately holds linked files (deduplicated attachments).
+    /// Serve it. For a folder that deliberately holds linked files (deduplicated attachments),
+    /// and for the Electron import's one-time read of a canvas document, which never writes it.
     Allow,
 }
 

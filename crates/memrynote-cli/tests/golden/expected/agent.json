@@ -1,0 +1,377 @@
+{
+  "name": "agent",
+  "steps": [
+    {
+      "argv": [
+        "--json",
+        "agent",
+        "models"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Agent backend must be claude_cli, codex_cli or antigravity_cli\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "agent",
+        "models",
+        "claude_cli"
+      ],
+      "exit": 0,
+      "stdout": "{\"backend\":\"claude_cli\",\"supportsCustomModel\":true,\"models\":[{\"id\":\"sonnet\",\"label\":\"Sonnet\"},{\"id\":\"haiku\",\"label\":\"Haiku\"},{\"id\":\"opus\",\"label\":\"Opus\"}]}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "agent",
+        "models",
+        "--backend",
+        "codex_cli"
+      ],
+      "exit": 0,
+      "stdout": "{\n  \"backend\": \"codex_cli\",\n  \"supportsCustomModel\": true,\n  \"models\": [\n    {\n      \"id\": \"gpt-5.5\",\n      \"label\": \"GPT-5.5\"\n    },\n    {\n      \"id\": \"gpt-5.4\",\n      \"label\": \"GPT-5.4\"\n    },\n    {\n      \"id\": \"gpt-5.4-mini\",\n      \"label\": \"GPT-5.4 Mini\"\n    }\n  ]\n}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "agent",
+        "models",
+        "--backend",
+        "antigravity_cli"
+      ],
+      "exit": 0,
+      "stdout": "{\"backend\":\"antigravity_cli\",\"supportsCustomModel\":true,\"models\":[{\"id\":\"gemini-3.8-flash-high\",\"label\":\"Gemini 3.8 Flash (High)\"},{\"id\":\"gemini-3.8-flash-medium\",\"label\":\"Gemini 3.8 Flash (Medium)\"},{\"id\":\"gemini-3.1-pro-high\",\"label\":\"Gemini 3.1 Pro (High)\"},{\"id\":\"gemini-3.1-pro-low\",\"label\":\"Gemini 3.1 Pro (Low)\"},{\"id\":\"claude-sonnet-4-6\",\"label\":\"Claude Sonnet 4.6 (Thinking)\"}]}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "agent",
+        "models",
+        "bogus"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Agent backend must be claude_cli, codex_cli or antigravity_cli\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "agent",
+        "local-settings"
+      ],
+      "exit": 0,
+      "stdout": "{\"preset\":\"ollama\",\"baseUrl\":\"http://localhost:11434/v1\",\"model\":\"\",\"apiKeyConfigured\":false,\"allowNonLoopback\":false,\"thinking\":\"default\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "agent",
+        "local-settings"
+      ],
+      "exit": 0,
+      "stdout": "{\n  \"preset\": \"ollama\",\n  \"baseUrl\": \"http://localhost:11434/v1\",\n  \"model\": \"\",\n  \"apiKeyConfigured\": false,\n  \"allowNonLoopback\": false,\n  \"thinking\": \"default\"\n}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "agent",
+        "set-local-settings",
+        "--preset",
+        "bogus"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Local provider preset must be ollama, lm_studio, llama_cpp, or custom\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "agent",
+        "set-local-settings",
+        "--base-url",
+        "http://example.com/v1"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Non-loopback local provider endpoints require explicit confirmation.\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "agent",
+        "set-local-settings",
+        "--allow-non-loopback",
+        "maybe"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Invalid boolean: --allow-non-loopback\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "agent",
+        "set-local-settings",
+        "--preset",
+        "lm_studio"
+      ],
+      "exit": 0,
+      "stdout": "{\"preset\":\"lm_studio\",\"baseUrl\":\"http://localhost:1234/v1\",\"model\":\"\",\"apiKeyConfigured\":false,\"allowNonLoopback\":false,\"thinking\":\"default\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "agent",
+        "set-local-settings",
+        "--preset",
+        "lm_studio",
+        "--model",
+        "qwen"
+      ],
+      "exit": 0,
+      "stdout": "{\"preset\":\"lm_studio\",\"baseUrl\":\"http://localhost:1234/v1\",\"model\":\"qwen\",\"apiKeyConfigured\":false,\"allowNonLoopback\":false,\"thinking\":\"default\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "agent",
+        "set-local-settings",
+        "--preset",
+        "custom"
+      ],
+      "exit": 0,
+      "stdout": "{\"preset\":\"custom\",\"baseUrl\":\"http://localhost:11434/v1\",\"model\":\"\",\"apiKeyConfigured\":false,\"allowNonLoopback\":false,\"thinking\":\"default\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "agent",
+        "set-local-settings",
+        "--base-url",
+        "http://example.com/v1",
+        "--allow-non-loopback"
+      ],
+      "exit": 0,
+      "stdout": "{\"preset\":\"custom\",\"baseUrl\":\"http://example.com/v1\",\"model\":\"\",\"apiKeyConfigured\":false,\"allowNonLoopback\":true,\"thinking\":\"default\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "agent",
+        "set-local-settings",
+        "--allow-non-loopback",
+        "false"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Non-loopback local provider endpoints require explicit confirmation.\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "agent",
+        "set-local-settings",
+        "--base-url",
+        "http://127.0.0.1:9/v1",
+        "--model",
+        "qwen"
+      ],
+      "exit": 0,
+      "stdout": "{\"preset\":\"custom\",\"baseUrl\":\"http://127.0.0.1:9/v1\",\"model\":\"qwen\",\"apiKeyConfigured\":false,\"allowNonLoopback\":true,\"thinking\":\"default\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "agent",
+        "local-settings"
+      ],
+      "exit": 0,
+      "stdout": "{\"preset\":\"custom\",\"baseUrl\":\"http://127.0.0.1:9/v1\",\"model\":\"qwen\",\"apiKeyConfigured\":false,\"allowNonLoopback\":true,\"thinking\":\"default\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "agent",
+        "local-models"
+      ],
+      "exit": 0,
+      "stdout": "{\"models\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--vault",
+        "{tmp}/appdata/memry-config.json",
+        "agent",
+        "test-local"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "ENOTDIR: not a directory, mkdir '<tmp>/appdata/memry-config.json/.memry'\n"
+    },
+    {
+      "argv": [
+        "--vault",
+        "{tmp}/appdata/memry-config.json",
+        "agent",
+        "backends"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "ENOTDIR: not a directory, mkdir '<tmp>/appdata/memry-config.json/.memry'\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "agent",
+        "conversations"
+      ],
+      "exit": 0,
+      "stdout": "[]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "agent",
+        "conversations"
+      ],
+      "exit": 0,
+      "stdout": "[]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "agent",
+        "conversation"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing agent conversation id\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "agent",
+        "conversation",
+        "missing"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Agent conversation not found: missing\n"
+    },
+    {
+      "argv": [
+        "agent",
+        "preferences"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Agent chat preferences needs the Memry desktop app: it holds that state in memory or its own config.\n"
+    },
+    {
+      "argv": [
+        "agent",
+        "set-preferences"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Changing agent chat preferences needs the Memry desktop app: it holds that state in memory or its own config.\n"
+    },
+    {
+      "argv": [
+        "agent",
+        "local-models",
+        "--json"
+      ],
+      "exit": 0,
+      "stdout": "{\"models\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "agent",
+        "mcp-status"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "The agent MCP server status needs the Memry desktop app: it holds that state in memory or its own config.\n"
+    },
+    {
+      "argv": [
+        "agent",
+        "mcp"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing mcp action\n"
+    },
+    {
+      "argv": [
+        "agent",
+        "mcp",
+        "status"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "The agent MCP server status needs the Memry desktop app: it holds that state in memory or its own config.\n"
+    },
+    {
+      "argv": [
+        "agent",
+        "mcp",
+        "rotate-token"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Pass --yes to rotate the MCP token\n"
+    },
+    {
+      "argv": [
+        "agent",
+        "mcp",
+        "rotate-token",
+        "--yes"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Rotating the agent MCP token needs the Memry desktop app: it holds that state in memory or its own config.\n"
+    },
+    {
+      "argv": [
+        "agent",
+        "mcp",
+        "bogus"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Usage: memrynote [--vault <path>] agent mcp status|rotate-token\n"
+    },
+    {
+      "argv": [
+        "agent"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Usage: memrynote [--vault <path>] agent backends|models|local-settings|set-local-settings|conversations|conversation|preferences|set-preferences|local-models|test-local|mcp-status|mcp\n"
+    },
+    {
+      "argv": [
+        "agent",
+        "bogus"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Usage: memrynote [--vault <path>] agent backends|models|local-settings|set-local-settings|conversations|conversation|preferences|set-preferences|local-models|test-local|mcp-status|mcp\n"
+    }
+  ]
+}

@@ -50,6 +50,7 @@ pub const RECORD_TABLES: &[(&str, &str, &str, &str)] = &[
     ("task_activity", "id", "task_activity", "1"),
     ("reminders", "id", "reminder", "1"),
     ("saved_filters", "id", "filter", "1"),
+    ("canvases", "id", "canvas", "1"),
     (
         "calendar_external_events",
         "id",
@@ -108,6 +109,22 @@ pub(super) fn run(
         }
         let staged: BTreeMap<String, Option<String>> =
             writer.record_clocks(item_type)?.into_iter().collect();
+        if *item_type == "canvas" {
+            // `tables/canvas.rs` drops and counts the live canvases without a document: exactly
+            // that many may be missing.
+            let dropped = report
+                .tables
+                .get("data.db/canvases")
+                .map_or(0, |t| t.dropped);
+            let missing: Vec<String> = expected
+                .keys()
+                .filter(|id| !staged.contains_key(*id))
+                .cloned()
+                .collect();
+            if missing.len() as u64 == dropped {
+                expected.retain(|id, _| !missing.contains(id));
+            }
+        }
         if !expected.keys().eq(staged.keys()) {
             let missing = expected
                 .keys()
