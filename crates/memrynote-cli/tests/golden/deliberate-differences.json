@@ -114,64 +114,64 @@
   {
     "case": "`sync status`: `lastSyncAt`",
     "typescript": "Added `lastSyncAt` from Electron's `sync_state` row `lastSyncAt` when the row existed (apps/cli/src/app-core/sync.ts:210-218).",
-    "rust": "Never prints `lastSyncAt`: the app holds its last sync time in memory only (crates/memry-desktop/src/sync/run_loop.rs:119, run_loop_pass.rs:392), and persisting it is a sync-mechanism change. `status` is `paused` or `idle` from the app's persisted pause (core meta `sync.paused`) and `pendingCount` the app's waiting record rows; the bytes are the TypeScript's otherwise (golden scenario sync).",
-    "approval": "#3552 Step 35 audit (comment 7632370563) K3 and BLOCKED-KAAN default: omit the field.",
+    "rust": "Never prints `lastSyncAt`: the app holds its last sync time in memory only (crates/memry-desktop/src/sync/run_loop.rs:119, run_loop_pass.rs:392), and persisting it is a sync-mechanism change. `status` is `paused` or `idle` from the saved pause (core meta `sync.paused`), not the running app's in-memory one, which can differ after a CLI `pause` or `resume` until the app's sync next starts, and `pendingCount` the app's waiting record rows; the bytes are the TypeScript's otherwise (golden scenario sync).",
+    "approval": "#3552 Step 35 audit (comment 7632370563) K3 and BLOCKED-KAAN default: omit the field; Accepted for Kaan in the #7487 review (REVIEW-7487, #3552 Step 35, comment 7641441321).",
     "test": "crates/memrynote-cli/tests/sync.rs a_pause_is_the_one_the_app_reads_at_its_next_start"
   },
   {
     "case": "`sync pause` and `sync resume`: where the pause is kept",
     "typescript": "Wrote Electron's `sync_state` row `syncPaused` (`true`/`false`); a running Electron app read it at its next engine start.",
-    "rust": "Writes the app's persisted pause (memry_core::sync::pause::write, core meta `sync.paused`), which the app's sync loop reads when it next starts; a running app keeps the pause it holds in memory until then, as Electron's did. Output bytes unchanged.",
-    "approval": "#3552 Step 35 audit (comment 7632370563) K3.",
-    "test": "crates/memrynote-cli/tests/sync.rs a_pause_is_the_one_the_app_reads_at_its_next_start"
+    "rust": "Writes the app's persisted pause (memry_core::sync::pause::write, core meta `sync.paused`, read and written in one transaction), which the app's sync loop reads only when it next starts (crates/memry-desktop/src/sync/run_loop.rs:199-205). A running app keeps the pause it holds in memory until then, so after each `pause` and `resume` the binary prints to stderr `If MemryNote is open, it keeps its current sync state until it restarts. Pause or resume in the app to change it now.` (always: the process cannot tell whether the app is open). Stdout bytes unchanged.",
+    "approval": "#3552 Step 35 audit (comment 7632370563) K3; Accepted for Kaan in the #7487 review (REVIEW-7487, #3552 Step 35, comment 7641441321).",
+    "test": "crates/memrynote-cli/tests/sync.rs a_pause_is_the_one_the_app_reads_at_its_next_start, of_concurrent_pauses_one_finds_sync_running"
   },
   {
     "case": "`sync queue-size`: `deadLetter` and `total`",
     "typescript": "Counted Electron's `sync_queue`: `failed` 1 to 4 attempts, `deadLetter` 5 or more, `total` every row, note bodies included (apps/cli/src/app-core/sync.ts:220-230).",
     "rust": "The app's counts (memry_desktop::sync::ops::queue_size): `pending` record rows never tried, `failed` record rows tried at least once; `deadLetter` is always 0 because the core retries without a cap, and `total` is `pending + failed`. Note body rows are left out, as the app leaves them out. Same keys and order.",
-    "approval": "Proposed in the OWNER-35-SYNC PR (#3552): one queue owner; pending Kaan's review, conservative default meanwhile.",
+    "approval": "Accepted for Kaan in the #7487 review (REVIEW-7487, #3552 Step 35, comment 7641441321).",
     "test": "crates/memrynote-cli/tests/sync.rs the_queue_counts_the_apps_record_rows"
   },
   {
     "case": "`sync history --limit <n> --offset <n>` outside a page the app reads",
     "typescript": "Passed any finite number to SQLite: a limit of 0 printed no entries, a negative limit every entry, a fraction failed in SQLite.",
     "rust": "The app's history reader (memry_desktop::sync::ops::history) takes 1 to 1000 entries: any other limit exits 1 with `--limit must be an integer from 1 to 1000`; a fractional offset exits 1 with `--offset must be a whole number`, and a negative one reads from the start as SQLite's did. Entries keep the TypeScript's keys, `null` for no direction, details or duration.",
-    "approval": "Proposed in the OWNER-35-SYNC PR (#3552); pending Kaan's review, conservative default meanwhile.",
+    "approval": "Accepted for Kaan in the #7487 review (REVIEW-7487, #3552 Step 35, comment 7641441321).",
     "test": "crates/memrynote-cli/tests/sync.rs history_takes_a_page_the_app_takes"
   },
   {
     "case": "`sync settings` on a vault with no synced settings",
     "typescript": "Printed `null` (no `synced_settings` row; `formatHuman` an empty line).",
     "rust": "Prints the app's synced settings (memry_desktop::sync::ops::synced_settings): `{}` when the vault holds none, as the app's settings panel reads it.",
-    "approval": "Proposed in the OWNER-35-SYNC PR (#3552): one settings owner; pending Kaan's review, conservative default meanwhile.",
+    "approval": "Accepted for Kaan in the #7487 review (REVIEW-7487, #3552 Step 35, comment 7641441321).",
     "test": "crates/memrynote-cli/tests/sync.rs synced_settings_are_read_and_never_written"
   },
   {
     "case": "`sync update-setting <path> <value>`",
     "typescript": "Wrote the field into Electron's `synced_settings` row with no clock and no validation (apps/cli/src/app-core/sync.ts:297-311).",
     "rust": "Exits 1 after the `Missing synced setting path` check with `Changing settings needs the desktop app: it checks each value and syncs it to your other devices. Change it in Memry's Settings.` and writes nothing: the app's settings owner validates, mirrors and signs the write with the device key, which this process does not hold. The words of `settings set`.",
-    "approval": "#3552 Step 35 audit (comment 7632370563) K2, Kaan Q1 (b) 19 Nov (#3552 comment 6998768961).",
+    "approval": "#3552 Step 35 audit (comment 7632370563) K2, Kaan Q1 (b) 19 Nov (#3552 comment 6998768961); Accepted for Kaan in the #7487 review (REVIEW-7487, #3552 Step 35, comment 7641441321).",
     "test": "crates/memrynote-cli/tests/sync.rs synced_settings_are_read_and_never_written"
   },
   {
     "case": "`sync devices` and `sync storage`",
     "typescript": "`devices` listed Electron's local `sync_devices` table (`email` undefined); `storage` summed folder sizes with `limit` 0, and with the default note folder `''` counted the whole vault twice (apps/cli/src/app-core/sync.ts:256-273, 313-330).",
     "rust": "Both exit 1 after the vault opens: `Listing devices needs the Memry desktop app: it holds the sync session and keys.` and `Storage usage needs the Memry desktop app: it holds the sync session and keys.` The app has no local device table; its device list and storage usage are the server's, read through the sync session (memry_desktop::account::devices, account::storage).",
-    "approval": "Proposed in the OWNER-35-SYNC PR (#3552); pending Kaan's review, conservative default meanwhile.",
+    "approval": "Accepted for Kaan in the #7487 review (REVIEW-7487, #3552 Step 35, comment 7641441321).",
     "test": "crates/memrynote-cli/tests/sync.rs devices_and_storage_need_the_app"
   },
   {
     "case": "`sync status|queue-size|history|quarantine|pause|resume|settings|note-state|large-notes|unsent-notes|binding` when the app's data folder holds no `device-id.pub`",
     "typescript": "Read and wrote Electron's tables; no device involved.",
     "rust": "Exits 1 with `Open MemryNote once, then run this command again.` and creates nothing: these run on the app's sync readers, which take the domain open (memry_desktop::session::open_headless_domain) and its device. `check-device` and the refusals still run.",
-    "approval": "#3552 Step 35 audit (comment 7632370563): Wave 1 lanes use OWNER-35-OPEN's domain open; proposed in the OWNER-35-SYNC PR, pending Kaan's review.",
+    "approval": "#3552 Step 35 audit (comment 7632370563): Wave 1 lanes use OWNER-35-OPEN's domain open; proposed in the OWNER-35-SYNC PR, pending Kaan's review; Accepted for Kaan in the #7487 review (REVIEW-7487, #3552 Step 35, comment 7641441321).",
     "test": "crates/memrynote-cli/tests/sync.rs sync_state_needs_the_published_device"
   },
   {
     "case": "`sync note-state` and `sync unsent-notes`: whether the vault syncs",
     "typescript": "A note had a sync state when Electron's `sync_devices` held a current device row (`syncEligible`, apps/cli/src/app-core/sync-extras.ts:127-133); otherwise `not_syncing`.",
-    "rust": "A note has a sync state when the vault is bound to an account for sync (the app's binding, core meta `sync.account-binding.v1` mode `sync`); unbound or kept on this device it is `not_syncing`. The states are the app's (memry_desktop::sync::ops::note_sync_state, unsent_notes); `note-state` takes a note id or its stored vault path, as the TypeScript did. A note the command line wrote shows the app's queue: its `waitingSince` is the write's queue time, where the TypeScript's writes queued nothing and printed `null`.",
-    "approval": "Proposed in the OWNER-35-SYNC PR (#3552): the app has no device table; pending Kaan's review.",
+    "rust": "A note has a sync state when the vault is bound to an account for sync (the app's binding, core meta `sync.account-binding.v1` mode `sync`); unbound or kept on this device it is `not_syncing`. The states are the app's (memry_desktop::sync::ops::note_sync_state, unsent_notes); `note-state` takes a note id or its stored vault path, as the TypeScript did. A note the command line wrote shows the app's queue: its `waitingSince` is the write's queue time, where the TypeScript's writes queued nothing and printed `null`. A vault bound for sync that the running app holds anyway (signed out, bound to another account, keychain locked) reads as syncing here, where the app says `not_syncing`; `unsent-notes` lists the same notes either way.",
+    "approval": "Accepted for Kaan in the #7487 review (REVIEW-7487, #3552 Step 35, comment 7641441321).",
     "test": "crates/memrynote-cli/tests/sync.rs a_vault_bound_for_sync_shows_its_notes_waiting"
   }
 ]

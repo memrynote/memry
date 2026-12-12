@@ -13,6 +13,7 @@ use memrynote_cli::{CliDeps, CliIo, run_cli};
 use serde_json::{Value, json};
 
 const NO_DEVICE: &str = "Open MemryNote once, then run this command again.\n";
+const NOTICE: &str = "If MemryNote is open, it keeps its current sync state until it restarts. Pause or resume in the app to change it now.\n";
 
 #[derive(Default)]
 struct Captured {
@@ -83,6 +84,29 @@ impl Rig {
         let (code, out, err) = self.run(args);
         assert_eq!((code, out.as_str()), (1, ""), "{args:?}");
         err
+    }
+
+    /// The `memrynote-cli` binary with `--json`: its stdout and its stderr, after a success.
+    fn binary(&self, args: &[&str]) -> (String, String) {
+        let out = std::process::Command::new(env!("CARGO_BIN_EXE_memrynote-cli"))
+            .arg("--vault")
+            .arg(self.vault())
+            .arg("--json")
+            .args(args)
+            .env("MEMRY_APP_DATA_DIR", self.dir.path().join("appdata"))
+            .env(
+                "MEMRY_ELECTRON_PROFILE_DIR",
+                self.dir.path().join("no-electron-profile"),
+            )
+            .output()
+            .expect("run memrynote-cli");
+        let text = |bytes: Vec<u8>| String::from_utf8(bytes).expect("utf-8");
+        assert!(
+            out.status.success(),
+            "{args:?}: {}",
+            text(out.stderr.clone())
+        );
+        (text(out.stdout), text(out.stderr))
     }
 
     fn core(&self) -> rusqlite::Connection {
@@ -173,23 +197,42 @@ fn sync_state_needs_the_published_device() {
 }
 
 /// The pause is the app's persisted one (core `meta` `sync.paused`), which its next sync start
-/// reads; the TypeScript wrote Electron's `sync_state` row.
+/// reads; the TypeScript wrote Electron's `sync_state` row. A running app keeps the pause it holds
+/// until then, so the binary says so on stderr after each pause and resume, past the
+/// TypeScript's stdout bytes; `status` reports the saved pause.
 #[test]
 fn a_pause_is_the_one_the_app_reads_at_its_next_start() {
     let rig = Rig::new(true);
 
-    assert_eq!(
-        rig.json(&["sync", "pause"]),
-        json!({ "success": true, "wasPaused": false })
-    );
+    let (stdout, stderr) = rig.binary(&["sync", "pause"]);
+    assert_eq!(stdout, "{\"success\":true,\"wasPaused\":false}\n");
+    assert_eq!(stderr, NOTICE);
     assert!(memry_core::sync::pause::read(&rig.core()).expect("read the pause"));
     assert_eq!(rig.json(&["sync", "status"])["status"], json!("paused"));
 
-    assert_eq!(
-        rig.json(&["sync", "resume"]),
-        json!({ "success": true, "pendingCount": 0 })
-    );
+    let (stdout, stderr) = rig.binary(&["sync", "resume"]);
+    assert_eq!(stdout, "{\"success\":true,\"pendingCount\":0}\n");
+    assert_eq!(stderr, NOTICE);
     assert!(!memry_core::sync::pause::read(&rig.core()).expect("read the pause"));
+    assert_eq!(rig.binary(&["sync", "status"]).1, "", "status adds nothing");
+}
+
+/// Pauses from several processes at once: the read and the write are one transaction, so
+/// exactly one of them found sync running.
+#[test]
+fn of_concurrent_pauses_one_finds_sync_running() {
+    let rig = Rig::new(true);
+    rig.json(&["sync", "status"]);
+
+    let found: Vec<Value> = std::thread::scope(|scope| {
+        let runs: Vec<_> = (0..8)
+            .map(|_| scope.spawn(|| rig.json(&["sync", "pause"])["wasPaused"].clone()))
+            .collect();
+        runs.into_iter().map(|run| run.join().unwrap()).collect()
+    });
+
+    let running = found.iter().filter(|was| **was == json!(false)).count();
+    assert_eq!(running, 1, "{found:?}");
 }
 
 /// The queue counts the app's record rows: none is dead-lettered (the core retries without a

@@ -5,6 +5,10 @@
 //! the running app knows (Sync now, transfer progress, the account's devices and storage) exits
 //! 1 and names the app, as the TypeScript did for most of it.
 
+use std::io::Write as _;
+
+use memry_core::api::errors::StorageError;
+use memry_core::storage::nested_tx;
 use memry_core::sync::pause;
 use memry_desktop::account::binding::{BindingMode, read_binding};
 use memry_desktop::session::HeadlessDomain;
@@ -94,6 +98,7 @@ fn run_domain(
 ) -> CliResult {
     let open = Some(&domain.open);
     let value = match parsed.subcommand.as_deref().unwrap_or_default() {
+        // The saved pause: a running app holds its own until its sync next starts.
         "status" => {
             let paused = vault
                 .vault
@@ -125,11 +130,15 @@ fn run_domain(
                 .vault
                 .db_handle()
                 .call_blocking(|conn| {
+                    // One write transaction, so of two pauses only one reports sync running.
+                    let tx = nested_tx::begin(conn).map_err(sqlite_failed)?;
                     let was_paused = pause::read(conn)?;
                     pause::write(conn, true)?;
+                    tx.commit().map_err(sqlite_failed)?;
                     Ok(was_paused)
                 })
                 .map_err(storage_error)?;
+            warn_running_app();
             json!({ "success": true, "wasPaused": was_paused })
         }
         "resume" => {
@@ -138,12 +147,15 @@ fn run_domain(
                 .db_handle()
                 .call_blocking(|conn| pause::write(conn, false))
                 .map_err(storage_error)?;
+            warn_running_app();
             json!({ "success": true, "pendingCount": pending_count(domain)? })
         }
-        "settings" => match ops::synced_settings(open).map_err(storage_error)? {
-            Some(settings) => Value::Object(settings),
-            None => Value::Null,
-        },
+        // A domain open always has a vault, so the app's answer is its settings, `{}` for none.
+        "settings" => Value::Object(
+            ops::synced_settings(open)
+                .map_err(storage_error)?
+                .unwrap_or_default(),
+        ),
         "note-state" => {
             let id_or_path = require_first(&parsed.positionals, "note id or path")?;
             let not_found = || CliError(format!("Note not found: {id_or_path}"));
@@ -172,6 +184,22 @@ fn run_domain(
     };
     print(io, parsed.json, Some(&value));
     Ok(())
+}
+
+/// What a pause or resume from here does to a running app: nothing until its sync next starts,
+/// since its loop reads the saved pause only then. This process cannot tell whether the app is
+/// open, so it always says so. Straight to the process's stderr, as `context::warn_config`
+/// writes, so the command's output stays the TypeScript's; a closed stderr is not an error.
+pub(crate) const RUNNING_APP_NOTICE: &str = "If MemryNote is open, it keeps its current sync state until it restarts. Pause or resume in the app to change it now.";
+
+fn warn_running_app() {
+    let _ = writeln!(std::io::stderr().lock(), "{RUNNING_APP_NOTICE}");
+}
+
+fn sqlite_failed(error: impl std::fmt::Display) -> StorageError {
+    StorageError::Failed {
+        what: error.to_string(),
+    }
 }
 
 /// `pendingCount` of `status` and `resume`: the record rows never tried and those waiting on a
