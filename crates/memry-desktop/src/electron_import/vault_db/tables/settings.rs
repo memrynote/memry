@@ -6,7 +6,8 @@
 //! - the vault key verifier and the account binding go to the core `meta` table under the same
 //!   keys, before any key is installed, so Step 37's first `set_at_rest_key` checks the key
 //!   against Electron's verifier; so do the tag field rename job and the preset offer flag,
-//!   which the core reads from `meta` under Electron's keys and values;
+//!   which the core reads from `meta` under Electron's keys and values; a sync binding also binds
+//!   the server vault the vault synced with ([`binds_server_vault`]);
 //! - `general` and `editor` are copied verbatim like every local row: Electron's rows alone
 //!   hold this device's fields (`onboardingCompleted`, `clockFormat`, `zoomFactor`, editor
 //!   `width`), and the core reads of a group skip the synced fields of its row, so the synced
@@ -26,12 +27,15 @@
 
 use memry_core::storage::import::{ImportLocalSetting, ImportRecord};
 use memry_core::storage::repositories::instants::to_epoch_ms;
+use memry_core::sync::server_vault::META_SERVER_VAULT_ID;
 use serde_json::{Map, Value};
 
 use super::js_json::{self, JsonError};
 use super::locks::read_rows;
 use super::records::{malformed, text};
 use super::{SourceDb, TableStats};
+use crate::account::binding::{BindingMode, StoredBinding};
+use crate::electron_import::vault_db::source::source_error;
 use crate::electron_import::vault_db::{ImportError, TableCtx, read_source_id};
 
 const TABLE: &str = "settings";
@@ -54,10 +58,36 @@ const WEEKDAYS: [&str; 7] = ["0", "1", "2", "3", "4", "5", "6"];
 /// dismissed preset offer (`presets.ts:17`, core `tag_schema::preset_offer_dismissed`).
 const META_KEYS: [&str; 4] = [
     "vault.crypto.verifier.v1",
-    "sync.account-binding.v1",
+    ACCOUNT_BINDING,
     "tags.fieldRenameJob",
     "tagFields.presetOfferDismissed",
 ];
+
+/// `VAULT_ACCOUNT_BINDING_SETTING` (`vault-account-binding.ts:39`).
+const ACCOUNT_BINDING: &str = "sync.account-binding.v1";
+
+/// Whether the account binding `value` is a sync binding of a vault Electron synced under its
+/// `vault_metadata` uuid, the core vault id. Electron keeps no separate server vault id: every
+/// request names the vault by that uuid (`getSyncVaultId`, `sync/sync-vault-id.ts:7-23`, through
+/// `getOrCreateVaultUuid`, `agent/storage/vault-id.ts:35-56`), and a merge adopts the server's
+/// uuid into it before binding (`vault-binding-resolve.ts:44`). The core keeps it in its own
+/// `meta` key, which sync requires (#7489). A binding the core reads as none
+/// ([`read_binding`](crate::account::binding::read_binding)) and a vault with no singleton, whose
+/// id this import minted, bind nothing: the first open decides them.
+fn binds_server_vault(ctx: &TableCtx<'_>, value: &str) -> Result<bool, ImportError> {
+    let sync = serde_json::from_str::<StoredBinding>(value)
+        .is_ok_and(|b| !b.user_id.is_empty() && b.mode == BindingMode::Sync);
+    if !sync {
+        return Ok(false);
+    }
+    ctx.source
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM vault_metadata WHERE id = 'singleton')",
+            [],
+            |row| row.get(0),
+        )
+        .map_err(|e| source_error(SourceDb::Data, e))
+}
 
 /// Electron's tag rename in progress (`rename-tag.ts:33`, `{from, to, runId}`). The core's
 /// (`tags.rename_job`) carries the plan Electron recomputes: the name pairs and the holders not
@@ -256,6 +286,9 @@ pub fn settings(ctx: &mut TableCtx<'_>) -> Result<TableStats, ImportError> {
             SettingRule::JournalTemplate => templates.1 = Some(row),
             SettingRule::Meta => {
                 ctx.writer.put_meta(&row.key, &row.value)?;
+                if row.key == ACCOUNT_BINDING && binds_server_vault(ctx, &row.value)? {
+                    ctx.writer.put_meta(META_SERVER_VAULT_ID, ctx.vault_id)?;
+                }
                 stats.written += 1;
             }
             SettingRule::Skip(reason) => count(&mut stats.dropped, reason),
