@@ -136,9 +136,9 @@ pub fn create_scaled_pair(memry_dir: &Path, notes: usize) -> ElectronPair {
         let title = format!("Note {n}");
         let path = format!("notes/{title}.md");
         let body = format!(
-            "---\ntags: [scale, batch{}]\n---\n# {title}\n\n{}",
+            "---\ntags: [scale, batch{}]\n---\n{}",
             n % 100,
-            "A paragraph of scale note text with a [[Note 0]] link. ".repeat(16)
+            scaled_note_body(n)
         );
         std::fs::write(notes_dir.join(format!("{title}.md")), &body).unwrap();
         let text = |v: &str| Value::Text(v.to_owned());
@@ -178,6 +178,54 @@ pub fn create_scaled_pair(memry_dir: &Path, notes: usize) -> ElectronPair {
     data.execute_batch("COMMIT").unwrap();
     index.execute_batch("COMMIT").unwrap();
     pair
+}
+
+/// Electron's `EMBEDDING_DIMENSION`, the width of every vec0 table [`create_pair`] makes.
+pub const VECTOR_WIDTH: usize = 256;
+
+/// [`create_scaled_pair`] whose notes Electron embedded from the text it last read: note `n`
+/// has the `vec_notes` row `vector(n)` and a current `note_embedding_state` row, as
+/// `note-embedding-projector.ts` leaves a note it has nothing left to do for.
+pub fn create_scaled_pair_with_vectors(
+    memry_dir: &Path,
+    notes: usize,
+    vector: impl Fn(usize) -> Vec<f32>,
+) -> ElectronPair {
+    let pair = create_scaled_pair(memry_dir, notes);
+    let index = Connection::open(&pair.index).unwrap();
+    index.execute_batch("BEGIN").unwrap();
+    for n in 0..notes {
+        let id = format!("scale{n:07}");
+        let embedding = vector(n);
+        assert_eq!(embedding.len(), VECTOR_WIDTH);
+        let blob: Vec<u8> = embedding.iter().flat_map(|v| v.to_le_bytes()).collect();
+        index
+            .execute(
+                "INSERT INTO vec_notes (note_id, embedding) VALUES (?1, ?2)",
+                rusqlite::params![id, blob],
+            )
+            .unwrap();
+        index
+            .execute(
+                "INSERT INTO note_embedding_state (note_id, input_version, chunk_count)
+                 VALUES (?1, ?2, 0)",
+                rusqlite::params![
+                    id,
+                    memry_core::domain::embedding_input::UNCAPPED_EMBEDDING_INPUT_VERSION
+                ],
+            )
+            .unwrap();
+    }
+    index.execute_batch("COMMIT").unwrap();
+    pair
+}
+
+/// The markdown under the frontmatter of note `n` of [`create_scaled_pair`].
+pub fn scaled_note_body(n: usize) -> String {
+    format!(
+        "# Note {n}\n\n{}",
+        "A paragraph of scale note text with a [[Note 0]] link. ".repeat(16)
+    )
 }
 
 /// A writer that keeps its WAL: autocheckpoint off and the connection held open, as a running
