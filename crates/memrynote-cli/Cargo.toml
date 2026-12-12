@@ -22,8 +22,10 @@ memry-desktop = { path = "../memry-desktop" }
 regex = "1"
 # The app installs its TLS provider at boot; `notes attach --url` installs it here.
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+serde = { workspace = true }
 serde_json = { workspace = true }
-# `notes attach --url` runs the app's async image fetch to its end.
+# `notes attach --url` runs the app's async image fetch to its end, and `agent backends|local-models|test-local`
+# run the app's async probes on a runtime of their own.
 tokio = { workspace = true }
 
 [target.'cfg(unix)'.dependencies]
@@ -40,7 +42,6 @@ static_vcruntime = "3.0.0"
 [dev-dependencies]
 rusqlite = { workspace = true }
 tempfile = "3"
-# `tests/notes_write.rs` opens the app's session after the command line wrote, with memry-desktop's
-# own test helpers (`tests/vault_env`), which hear its facts on a tokio channel.
-tokio = { workspace = true }
+# `tests/agent.rs` writes agent conversations the way the app does, under a vault key.
+zeroize = { workspace = true }
 base64 = { workspace = true }

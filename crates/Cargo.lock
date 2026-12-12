@@ -4659,11 +4659,13 @@ dependencies = [
  "regex",
  "rusqlite",
  "rustls",
+ "serde",
  "serde_json",
  "static_vcruntime",
  "tempfile",
  "tokio",
  "windows-sys 0.61.2",
+ "zeroize",
 ]
 
 [[package]]

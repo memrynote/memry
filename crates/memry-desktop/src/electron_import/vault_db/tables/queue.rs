@@ -345,6 +345,12 @@ fn dispose(
         // The push coordinator would send the frozen payload of a row gone locally; the core
         // outbox retires such a row unsent ("no live sync_items row at send time").
         (_, None) => Disposition::Drop("queueRowsWithoutRecord"),
+        // `canvas/sync-bridge.ts:67-73,85-93`: a scene over the cap is saved and never pushed.
+        (_, Some(item_type))
+            if super::canvas::held_from_sync(writer, &item_type, &item.item_id)? =>
+        {
+            Disposition::Drop("overSyncCapQueueRows")
+        }
         (Folded::Create, Some(item_type)) => queued(item_type, RecordOp::Create, None),
         (Folded::Update, Some(item_type)) => queued(item_type, RecordOp::Upsert, None),
     })
