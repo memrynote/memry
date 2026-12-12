@@ -7,6 +7,10 @@
 mod electron_db;
 #[path = "electron_profile/mod.rs"]
 mod electron_profile;
+#[path = "support/peak_rss.rs"]
+mod peak_rss;
+#[path = "electron_first_launch/perf.rs"]
+mod perf;
 
 use std::fs;
 use std::panic::{AssertUnwindSafe, catch_unwind};

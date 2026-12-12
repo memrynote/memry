@@ -67,6 +67,8 @@ mod nav;
 mod notes;
 #[path = "electron_vault_import/owed_work.rs"]
 mod owed_work;
+#[path = "support/peak_rss.rs"]
+mod peak_rss;
 #[path = "electron_vault_import/perf.rs"]
 mod perf;
 #[path = "electron_vault_import/queue.rs"]
