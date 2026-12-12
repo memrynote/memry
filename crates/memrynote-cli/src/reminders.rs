@@ -190,7 +190,14 @@ fn write(
             } else {
                 let done = service.bulk_dismiss(&ids, now);
                 if let Some(error) = done.failure {
-                    return Err(reminder_error(error, ""));
+                    // Each dismiss is its own write: say how many landed, so a rerun is safe.
+                    let CliError(message) = reminder_error(error, "");
+                    return Err(format!(
+                        "{message} ({} of {} reminders were dismissed before it; run the command again to dismiss the rest)",
+                        done.dismissed.len(),
+                        ids.len()
+                    )
+                    .into());
                 }
                 done.dismissed.len()
             };

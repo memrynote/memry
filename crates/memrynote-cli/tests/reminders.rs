@@ -260,3 +260,54 @@ fn saved_filter_configs_take_the_apps_rules() {
     assert_eq!(updated["config"]["future"], 1, "{updated}");
     assert_eq!(updated["config"]["filters"]["done"], true, "{updated}");
 }
+
+/// A `bulk-dismiss` that fails part way says how many reminders it dismissed before the
+/// failure, so the user knows a rerun finishes the batch.
+#[test]
+fn a_stopped_bulk_dismiss_says_how_many_landed() {
+    let (_tmp, app_data, vault) = setup();
+    publish_device(&app_data);
+    let at = "2099-01-02T09:00:00.000Z";
+    let first = cli(
+        &app_data,
+        &vault,
+        &["reminders", "create", "note", "a", "--at", at],
+    );
+    let second = cli(
+        &app_data,
+        &vault,
+        &["reminders", "create", "note", "b", "--at", at],
+    );
+    let ids = [
+        first["id"].as_str().unwrap(),
+        second["id"].as_str().unwrap(),
+    ];
+    // The second reminder's write fails, as a write the app's lock held past the timeout would.
+    let db = rusqlite::Connection::open(vault.join(".memry/core/data.db")).unwrap();
+    db.execute_batch(&format!(
+        "CREATE TRIGGER hold BEFORE UPDATE ON reminders WHEN NEW.id = '{}'
+         BEGIN SELECT RAISE(ABORT, 'held'); END",
+        ids[1]
+    ))
+    .unwrap();
+
+    let stderr = refused(
+        &app_data,
+        &vault,
+        &["reminders", "bulk-dismiss", ids[0], ids[1]],
+    );
+
+    assert!(
+        stderr.ends_with(
+            " (1 of 2 reminders were dismissed before it; run the command again to dismiss the rest)\n"
+        ),
+        "{stderr}"
+    );
+    db.execute_batch("DROP TRIGGER hold").unwrap();
+    let dismissed = cli(
+        &app_data,
+        &vault,
+        &["reminders", "bulk-dismiss", ids[0], ids[1]],
+    );
+    assert_eq!(dismissed, json!({ "success": true, "dismissedCount": 2 }));
+}

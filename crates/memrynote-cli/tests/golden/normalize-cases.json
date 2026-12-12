@@ -72,6 +72,24 @@
     "output": "{\"id\":\"<id1>\"} \"<id2>\" rem_short"
   },
   {
+    "input": "filter_kickoff_notes_x filter_2Mngat32UAX- filter_2Mngat32UAXx-",
+    "dirs": {
+      "tmp": "/tmp/x",
+      "vault": "/tmp/x/vault",
+      "home": "/tmp/x/home"
+    },
+    "output": "filter_kickoff_notes_x <id1> filter_2Mngat32UAXx-"
+  },
+  {
+    "input": "rem_V1StGXR8_Z5jdHi6B-myTx rem_V1StGXR8_Z5jdHi6B-my- xrem_V1StGXR8_Z5jdHi6B-myT",
+    "dirs": {
+      "tmp": "/tmp/x",
+      "vault": "/tmp/x/vault",
+      "home": "/tmp/x/home"
+    },
+    "output": "rem_V1StGXR8_Z5jdHi6B-myTx <id1> xrem_V1StGXR8_Z5jdHi6B-myT"
+  },
+  {
     "input": "{\"durationMs\":12} {\n  \"durationMs\": 3,\n  \"notes\": 0\n}",
     "dirs": {
       "tmp": "/tmp/x",
