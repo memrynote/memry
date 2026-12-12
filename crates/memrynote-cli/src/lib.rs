@@ -2,9 +2,7 @@
 //! desktop services, with the same commands, flags, output bytes and exit codes.
 //!
 //! `run.ts` and `cli-support.ts` are the source of truth until Step 43 freezes them. The golden
-//! scenarios in `tests/golden/` hold this crate to their output byte for byte. A command group
-//! that is not ported yet exits 1 with [`not_ported`]; `tests/golden/pending/<group>.json` lists
-//! those, and it may only shrink.
+//! scenarios in `tests/golden/` hold this crate to their output byte for byte.
 
 pub mod console;
 mod context;
@@ -155,65 +153,66 @@ enum Opener {
 /// as `tags categories` takes.
 type Opens = fn(&ParsedCli) -> Opener;
 
-/// Each command group of `route` and how a command line of it opens the vault, `None` while the
-/// group has no Rust port; `None` outside for a command `route` does not know. One arm per group,
-/// a blank line between arms, so a port changes only its own arm (`AGENTS.md`).
-fn group(command: &str) -> Option<Option<Opens>> {
-    Some(match command {
-        "agent" => Some(|_| Opener::Read(agent::run)),
+/// Each command group of `route` and how a command line of it opens the vault; `None` for a
+/// command `route` does not know. One arm per group, a blank line between arms, so a change to
+/// one group touches only its own arm (`AGENTS.md`).
+fn group(command: &str) -> Option<Opens> {
+    let opens: Opens = match command {
+        "agent" => |_| Opener::Read(agent::run),
 
-        "bookmarks" => Some(bookmarks::opener),
+        "bookmarks" => bookmarks::opener,
 
-        "calendar" => Some(calendar::opener),
+        "calendar" => calendar::opener,
 
-        "canvas" => Some(canvas::opener),
+        "canvas" => canvas::opener,
 
-        "folder-view" => Some(|_| Opener::Read(folder_view::run)),
+        "folder-view" => |_| Opener::Read(folder_view::run),
 
-        "folders" => Some(folders::opener),
+        "folders" => folders::opener,
 
-        "graph" => Some(|_| Opener::Read(search::graph)),
+        "graph" => |_| Opener::Read(search::graph),
 
-        "home-pages" => Some(home_pages::opener),
+        "home-pages" => home_pages::opener,
 
-        "icons" => Some(icons::opener),
+        "icons" => icons::opener,
 
-        "import" => Some(import::opener),
+        "import" => import::opener,
 
-        "inbox" => Some(inbox::opener),
+        "inbox" => inbox::opener,
 
-        "journal" => Some(journal::opener),
+        "journal" => journal::opener,
 
-        "locale" => Some(|_| Opener::Read(locale::run)),
+        "locale" => |_| Opener::Read(locale::run),
 
-        "notes" => Some(notes::opener),
+        "notes" => notes::opener,
 
-        "projects" => Some(projects::opener),
+        "projects" => projects::opener,
 
-        "properties" => Some(properties::opener),
+        "properties" => properties::opener,
 
-        "readwise" => Some(readwise::opener),
+        "readwise" => readwise::opener,
 
-        "reminders" => Some(reminders::opener),
+        "reminders" => reminders::opener,
 
-        "saved-filters" => Some(saved_filters::opener),
+        "saved-filters" => saved_filters::opener,
 
-        "search" => Some(search::opener),
+        "search" => search::opener,
 
-        "settings" => Some(|_| Opener::Read(settings::run)),
+        "settings" => |_| Opener::Read(settings::run),
 
-        "sync" => Some(sync::opener),
+        "sync" => sync::opener,
 
-        "tags" => Some(tags::opener),
+        "tags" => tags::opener,
 
-        "tasks" => Some(tasks::opener),
+        "tasks" => tasks::opener,
 
-        "templates" => Some(templates::opener),
+        "templates" => templates::opener,
 
-        "vault" => Some(|_| Opener::Read(vault::run)),
+        "vault" => |_| Opener::Read(vault::run),
 
         _ => return None,
-    })
+    };
+    Some(opens)
 }
 
 /// Where the output lines go. Each call is one line without its newline.
@@ -339,18 +338,14 @@ fn run(parsed: &ParsedCli, io: &mut dyn CliIo, deps: &CliDeps) -> CliResult {
     }
     context::check_app(deps)?;
     // Resolved, checked and opened before any group runs (`createMemryApp`), so a command fails
-    // on a missing, unusable or unmigrated vault the same way whether or not it is ported.
+    // on a missing, unusable or unmigrated vault the same way whether or not `route` knows it.
     let vault = match &parsed.vault_path {
         Some(path) => path.clone(),
         None => registry::resolve_default_vault_path(&deps.registry()?)?,
     };
     vault::check_path(&vault, &deps.cwd)?;
-    let command = parsed.command.as_deref().unwrap_or_default();
     let Some(opener) = opener(parsed) else {
         context::open(&vault, deps)?;
-        if group(command).is_some() {
-            return Err(not_ported(parsed));
-        }
         return Err(USAGE.into());
     };
     match opener {
@@ -366,11 +361,9 @@ fn run(parsed: &ParsedCli, io: &mut dyn CliIo, deps: &CliDeps) -> CliResult {
     }
 }
 
-/// The [`Opener`] of a command line, `None` for a group with no port.
+/// The [`Opener`] of a command line, `None` for a command `route` does not know.
 fn opener(parsed: &ParsedCli) -> Option<Opener> {
-    group(parsed.command.as_deref().unwrap_or_default())
-        .flatten()
-        .map(|opens| opens(parsed))
+    group(parsed.command.as_deref().unwrap_or_default()).map(|opens| opens(parsed))
 }
 
 /// The [`Opener`] of a command line given as space-separated words. A group's module tests its
@@ -379,19 +372,6 @@ fn opener(parsed: &ParsedCli) -> Option<Opener> {
 fn opener_of(line: &str) -> Option<Opener> {
     let args: Vec<String> = line.split(' ').map(str::to_owned).collect();
     opener(&parse::parse_cli(&args))
-}
-
-/// The error of a command that has no Rust port yet. Only builds of feat/tauri-v2 reach it:
-/// Step 35 stage G deletes it with `tests/golden/pending/`.
-pub fn not_ported(parsed: &ParsedCli) -> CliError {
-    let words = [parsed.command.as_deref(), parsed.subcommand.as_deref()]
-        .into_iter()
-        .flatten()
-        .collect::<Vec<_>>()
-        .join(" ");
-    CliError(format!(
-        "`memrynote {words}` is not available in this build yet."
-    ))
 }
 
 /// Writes each line with a newline. A closed pipe is not an error of the command.

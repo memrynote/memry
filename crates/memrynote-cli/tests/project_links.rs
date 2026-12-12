@@ -155,6 +155,29 @@ fn a_captured_link_takes_the_title_the_app_reads() {
     assert_eq!(note["properties"]["project"], json!(["Garden"]));
 }
 
+/// A mistyped path fails as `notes import-files` says it, with the system's own reason.
+#[test]
+fn an_import_of_a_missing_path_says_there_is_no_such_file() {
+    let rig = Rig::new();
+    let project = rig.id(&["projects", "create", "Garden"]);
+    let missing = rig.tmp.path().join("Missing.md");
+    let reason = std::fs::canonicalize(&missing).unwrap_err().to_string();
+
+    let out = rig.run(&[
+        "projects",
+        "import-files",
+        &project,
+        missing.to_str().unwrap(),
+    ]);
+
+    assert_eq!(out.status.code(), Some(1));
+    let result: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(
+        result["failed"],
+        json!([{ "path": "", "error": format!("Failed to import Missing.md: {reason}") }])
+    );
+}
+
 /// The TypeScript CLI indexed an imported markdown file itself and linked it at once. The app's
 /// copy leaves the id to the app's indexer, so with the app closed the file is copied, waited
 /// for, and named as not linked yet.

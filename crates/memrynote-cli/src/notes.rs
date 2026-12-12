@@ -19,8 +19,8 @@ use crate::output::print;
 use crate::parse::ParsedCli;
 use crate::values::{parse_number, require_first};
 use crate::{
-    CliError, CliIo, CliResult, Opener, export, not_ported, note_attachments, note_import,
-    note_tools, note_versions, notes_write,
+    CliError, CliIo, CliResult, Opener, export, note_attachments, note_import, note_tools,
+    note_versions, notes_write,
 };
 
 /// The usage error of `runNotes` (`cli-commands-vault.ts:335-338`); it names every subcommand of it and of `runNoteTools`.
@@ -94,7 +94,6 @@ fn run(parsed: &ParsedCli, io: &mut dyn CliIo, vault: &VaultContext) -> CliResul
             print(io, parsed.json, Some(&json!({ "count": count })));
             Ok(())
         }
-        Some(subcommand) if usage_names(USAGE, subcommand) => Err(not_ported(parsed)),
         _ => Err(USAGE.into()),
     }
 }
@@ -188,12 +187,4 @@ pub fn find(vault: &Vault, id_or_path: &str) -> Result<Option<ListedNote>, CliEr
         }
     }
     Ok(None)
-}
-
-/// Whether `subcommand` is one of the `a|b|c` names that end `usage`.
-pub fn usage_names(usage: &str, subcommand: &str) -> bool {
-    usage
-        .rsplit(' ')
-        .next()
-        .is_some_and(|names| names.split('|').any(|name| name == subcommand))
 }

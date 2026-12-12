@@ -5,8 +5,6 @@
 //   node crates/memrynote-cli/tests/golden/generate.mjs              scenarios -> expected/
 //   node crates/memrynote-cli/tests/golden/generate.mjs --manifest   case labels -> manifest.json
 //   ... --check                                                      writes nothing, fails on a stale file
-//   node crates/memrynote-cli/tests/golden/generate.mjs --pending-base <git ref>
-//                       fails when pending/ lists an entry the ref had ported (CI, pull requests)
 //
 // better-sqlite3 must be built for Node: `pnpm --filter @memry/desktop rebuild:node`.
 
@@ -23,7 +21,6 @@ const here = path.dirname(fileURLToPath(import.meta.url))
 const repo = path.resolve(here, '../../../..')
 const args = new Set(process.argv.slice(2))
 const check = args.has('--check')
-const pendingBase = process.argv[process.argv.indexOf('--pending-base') + 1]
 let stale = 0
 
 function emit(file, value) {
@@ -235,79 +232,7 @@ function outputDigest(text, dirs) {
   return createHash('sha256').update(stable).digest('hex')
 }
 
-// --- pending ----------------------------------------------------------------------------------
-
-/** `git` in the repo, its stdout; `null` when `missing` matches its stderr. */
-function git(gitArgs, missing) {
-  const result = spawnSync('git', gitArgs, {
-    cwd: repo,
-    encoding: 'utf8',
-    maxBuffer: 64 * 1024 * 1024
-  })
-  if (result.status === 0) return result.stdout
-  if (missing.test(result.stderr)) return null
-  throw new Error(`git ${gitArgs.join(' ')} failed:\n${result.stderr}`)
-}
-
-const golden = path.relative(repo, here).split(path.sep).join('/')
-
-/** The file at `ref`, `null` when the ref has none. */
-function showAt(ref, name) {
-  const text = git(
-    ['show', `${ref}:${golden}/${name}`],
-    /does not exist|exists on disk, but not in/
-  )
-  return text === null ? null : JSON.parse(text)
-}
-
-/** Every entry of `pending/<group>.json` at `ref`; `null` when the ref has no pending list. A ref
- *  from before the split has the single `pending.json` (remove the fallback once no open pull
- *  request's base predates `pending/`). */
-function pendingAt(ref) {
-  const names = git(['ls-tree', '--name-only', `${ref}:${golden}/pending`], /Not a valid object/)
-  if (names === null) return showAt(ref, 'pending.json')
-  return names
-    .split('\n')
-    .filter((name) => name.endsWith('.json'))
-    .flatMap((name) => showAt(ref, `pending/${name}`))
-}
-
-/** Every entry of the working tree's `pending/<group>.json`. */
-function pendingHere() {
-  const dir = path.join(here, 'pending')
-  // git drops the empty folder once every group is ported
-  if (!fs.existsSync(dir)) return []
-  return fs
-    .readdirSync(dir)
-    .filter((name) => name.endsWith('.json'))
-    .flatMap((name) => JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8')))
-}
-
-/** pending/ may only shrink: an entry the base ported stays ported. An entry new to the manifest
- *  (a command the TypeScript CLI gained) may join it. */
-function checkPendingShrinks(ref) {
-  const basePending = pendingAt(ref)
-  const baseManifest = showAt(ref, 'manifest.json')
-  if (basePending === null || baseManifest === null) {
-    console.log(`${ref} has no golden files; nothing to compare`)
-    return
-  }
-  const known = new Set(baseManifest.map((entry) => entry.key))
-  const before = new Set(basePending)
-  const pending = pendingHere()
-  const regressed = pending.filter((key) => known.has(key) && !before.has(key))
-  if (regressed.length > 0) {
-    console.error(`pending/ gained entries ${ref} had ported: ${regressed.join(', ')}`)
-    process.exit(1)
-  }
-  console.log(`pending/: ${pending.length} entries, ${basePending.length} on ${ref}`)
-}
-
-if (args.has('--pending-base')) {
-  if (!pendingBase || pendingBase.startsWith('--'))
-    throw new Error('--pending-base needs a git ref')
-  checkPendingShrinks(pendingBase)
-} else if (args.has('--manifest')) {
+if (args.has('--manifest')) {
   const entries = manifest()
   emit(path.join(here, 'manifest.json'), entries)
   console.log(`${entries.length} entries`)
